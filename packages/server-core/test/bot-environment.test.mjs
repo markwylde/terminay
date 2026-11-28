@@ -1056,3 +1056,109 @@ test('a slow home measurement does not delay stats or log reads', async (t) => {
 		await pending;
 	}
 });
+
+test('preparing a session links the declared native memory folder, after config, and reports the status', async (t) => {
+	const { service, driver } = setup(t);
+	const NATIVE = '.claude/projects/-home-bot/memory';
+	service.register({
+		id: botId,
+		configFiles: [{ path: '.claude/settings.json', content: '{}' }],
+		nativeMemory: NATIVE,
+	});
+	const exec = driver.exec;
+	let output = 'linked\n';
+	driver.exec = async (container, command, options) => {
+		const result = await exec(container, command, options);
+		return command[1] === '--memory-link' ? output : result;
+	};
+	const prepared = await service.prepareSession(botId);
+	assert.deepEqual(prepared, { environment: {}, memoryLink: 'linked' });
+	const links = driver.calls.filter(
+		(args) => args[0] === 'exec' && args[2][1] === '--memory-link',
+	);
+	assert.equal(links.length, 1);
+	assert.equal(links[0][1], name);
+	assert.deepEqual(links[0][2], ['terminay-init', '--memory-link', NATIVE]);
+	assert.equal(links[0][3].user, 'root');
+	const config = driver.calls.findLastIndex(
+		(args) => args[0] === 'exec' && args[2][1] === '--config',
+	);
+	assert.ok(config >= 0 && config < driver.calls.indexOf(links[0]));
+	output = 'unchanged';
+	assert.equal((await service.prepareSession(botId)).memoryLink, 'unchanged');
+	// A refusal, odd output or a failed exec is logged and never fails the start.
+	const logged = [];
+	t.mock.method(console, 'error', (line) => logged.push(String(line)));
+	output = 'refused:foreign-link\n';
+	assert.equal(
+		(await service.prepareSession(botId)).memoryLink,
+		'refused:foreign-link',
+	);
+	assert.match(logged.at(-1), /memory link not placed: bot=\w+ foreign-link/);
+	output = 'something else';
+	assert.equal(
+		(await service.prepareSession(botId)).memoryLink,
+		'refused:unexpected-output',
+	);
+	driver.exec = async (container, command, options) => {
+		if (command[1] === '--memory-link') throw new Error('exec failed');
+		return exec(container, command, options);
+	};
+	assert.equal(
+		(await service.prepareSession(botId)).memoryLink,
+		'refused:exec-failed',
+	);
+	assert.equal(service.state(botId), 'running');
+	assert.throws(
+		() => service.register({ id: botId, nativeMemory: 'memories/x' }),
+		/native memory/,
+	);
+	assert.throws(
+		() => service.register({ id: botId, nativeMemory: '../escape' }),
+		/native memory/,
+	);
+});
+
+test('an agent with no native memory folder (Codex) gets no link step', async (t) => {
+	const { service, driver } = setup(t);
+	service.register({
+		id: botId,
+		configFiles: [{ path: '.codex/config.toml', content: 'fixed' }],
+	});
+	assert.deepEqual(await service.prepareSession(botId), {
+		environment: {},
+		memoryLink: null,
+	});
+	assert.equal(
+		driver.calls.some(
+			(args) => args[0] === 'exec' && args[2][1] === '--memory-link',
+		),
+		false,
+	);
+});
+
+test('two preparations of one bot run the link step one after the other', async (t) => {
+	const { service, driver } = setup(t);
+	service.register({ id: botId, nativeMemory: '.claude/projects/-home-bot/memory' });
+	await service.start(botId);
+	const exec = driver.exec;
+	const events = [];
+	let running = 0;
+	driver.exec = async (container, command, options) => {
+		if (command[1] !== '--memory-link') return exec(container, command, options);
+		running++;
+		events.push(`start:${running}`);
+		assert.equal(running, 1, 'link steps overlapped');
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		running--;
+		events.push('end');
+		return events.length === 2 ? 'linked' : 'unchanged';
+	};
+	const [first, second] = await Promise.all([
+		service.prepareSession(botId),
+		service.prepareSession(botId),
+	]);
+	assert.deepEqual(events, ['start:1', 'end', 'start:1', 'end']);
+	assert.equal(first.memoryLink, 'linked');
+	assert.equal(second.memoryLink, 'unchanged');
+});

@@ -45,6 +45,7 @@ import { BOT_KILL_DEADLINE_MS, type EngineDriver } from './engine.js';
 import type {
 	BotEnvironmentDefinition,
 	BotEnvironmentService,
+	BotPreparedSession,
 } from './environment.js';
 import { botFailure, botFailureCause } from './failure.js';
 import { BotFailureFollowUps } from './failureFollowUps.js';
@@ -623,6 +624,9 @@ export class BotService extends EventEmitter {
 						content: f.contents,
 					}))
 				: previous?.configFiles,
+			nativeMemory: agent
+				? agent.nativeMemory?.directory
+				: previous?.nativeMemory,
 		});
 	}
 	additionalOperations(): OperationRegistries {
@@ -1713,9 +1717,8 @@ export class BotService extends EventEmitter {
 					this.sessions.get(record.id).retryLimit ??
 					BOT_STARTUP_RETRIES_DEFAULT;
 				let driver!: EngineDriver;
-				let sessionEnvironment!: Awaited<
-					ReturnType<BotServiceHooks['environment']['prepareSession']>
-				>;
+				// Test doubles may prepare nothing at all.
+				let prepared: BotPreparedSession | undefined;
 				let credential!: BotCredentialLease;
 				// Startup attempts. Only failures before hand-over that are
 				// temporary, with confirmed cleanup, are retried (ADR-0109).
@@ -1730,7 +1733,7 @@ export class BotService extends EventEmitter {
 							return { cleanup: 'ok' };
 						failureReason = 'container engine unavailable';
 						driver = await this.hooks.driver();
-						sessionEnvironment = await this.hooks.environment.prepareSession(
+						prepared = await this.hooks.environment.prepareSession(
 							record.botId,
 						);
 						if (this.cancelledStarts.delete(record.id))
@@ -1875,7 +1878,10 @@ export class BotService extends EventEmitter {
 					snapshot: record.snapshot,
 					images: imagePaths,
 					agent,
-					sessionEnvironment: { ...sessionEnvironment, ...bridge.environment },
+					sessionEnvironment: {
+						...prepared?.environment,
+						...bridge.environment,
+					},
 					credential: bridge.wrapCredential(credential),
 					mcpServers: bridge.servers,
 					cleanupRuntime: () => bridge!.close(),
