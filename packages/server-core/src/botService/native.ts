@@ -23,6 +23,40 @@ function isForwarded(name: string): boolean {
 	);
 }
 
+/**
+ * Whether a launch signs in with an API key from its credential environment.
+ * Claude Code then runs with `--bare`; Codex reads the key directly.
+ */
+export function nativeApiKeyLaunch(
+	driver: BotNativeDriver,
+	environment: Readonly<Record<string, string | undefined>>,
+): boolean {
+	return (
+		!!environment.ANTHROPIC_API_KEY ||
+		(driver === 'codex-cli' && !!environment.CODEX_API_KEY)
+	);
+}
+/**
+ * Whether this launch loads the memory index natively: the agent declares a
+ * native memory directory, the link to `memories` is in place, and the launch
+ * leaves native memory on. `--bare` (Claude Code with an API key) turns it
+ * off. Whether the agent really reads the link is established per pinned CLI
+ * version by the canary test, not here.
+ */
+export function launchLoadsNativeMemory(
+	driver: BotNativeDriver,
+	nativeMemory: string | undefined,
+	link: string | null | undefined,
+	environment: Readonly<Record<string, string | undefined>>,
+): boolean {
+	const bare =
+		driver === 'claude-code-cli' && nativeApiKeyLaunch(driver, environment);
+	return (
+		nativeMemory !== undefined &&
+		(link === 'linked' || link === 'unchanged') &&
+		!bare
+	);
+}
 export function nativeArguments(
 	driver: BotNativeDriver,
 	model: string | null,

@@ -3,7 +3,12 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import test from 'node:test';
 import { noBotCredentials } from '../dist/botService/credentials.js';
-import { BotNativeClient, nativeArguments } from '../dist/botService/native.js';
+import {
+	BotNativeClient,
+	launchLoadsNativeMemory,
+	nativeApiKeyLaunch,
+	nativeArguments,
+} from '../dist/botService/native.js';
 
 function fixture(
 	mode = 'ask',
@@ -470,4 +475,58 @@ test('Codex receives message images as --image arguments before the stdin prompt
 		nativeArguments('claude-code-cli', null, 'ask', [], false, paths).includes('--image'),
 		false,
 	);
+});
+
+test('a launch loads native memory only with a declared folder, a placed link and no --bare', () => {
+	const NATIVE = '.claude/projects/-home-bot/memory';
+	const token = { CLAUDE_CODE_OAUTH_TOKEN: 'sign-in-token' };
+	const apiKey = { ANTHROPIC_API_KEY: 'api-key' };
+	// A sign-in token leaves auto-memory on.
+	assert.equal(
+		launchLoadsNativeMemory('claude-code-cli', NATIVE, 'linked', token),
+		true,
+	);
+	assert.equal(
+		launchLoadsNativeMemory('claude-code-cli', NATIVE, 'unchanged', {}),
+		true,
+	);
+	assert.equal(
+		nativeArguments(
+			'claude-code-cli',
+			null,
+			'autonomous',
+			[],
+			nativeApiKeyLaunch('claude-code-cli', token),
+		).includes('--bare'),
+		false,
+	);
+	// An API key launches with --bare, which turns auto-memory off.
+	assert.equal(nativeApiKeyLaunch('claude-code-cli', apiKey), true);
+	assert.ok(
+		nativeArguments(
+			'claude-code-cli',
+			null,
+			'autonomous',
+			[],
+			nativeApiKeyLaunch('claude-code-cli', apiKey),
+		).includes('--bare'),
+	);
+	assert.equal(
+		launchLoadsNativeMemory('claude-code-cli', NATIVE, 'linked', apiKey),
+		false,
+	);
+	// Codex declares no native memory folder.
+	assert.equal(
+		launchLoadsNativeMemory('codex-cli', undefined, null, {
+			CODEX_API_KEY: 'k',
+		}),
+		false,
+	);
+	assert.equal(launchLoadsNativeMemory('codex-cli', undefined, null, {}), false);
+	// A link that could not be placed.
+	for (const link of ['refused:foreign-link', 'refused:exec-failed', null])
+		assert.equal(
+			launchLoadsNativeMemory('claude-code-cli', NATIVE, link, token),
+			false,
+		);
 });

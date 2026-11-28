@@ -8,6 +8,7 @@ import { BOT_KILL_DEADLINE_MS, type EngineDriver } from './engine.js';
 import {
 	BotNativeClient,
 	type BotNativeTimers,
+	nativeApiKeyLaunch,
 	nativeArguments,
 } from './native.js';
 import { BotError } from './store.js';
@@ -103,8 +104,7 @@ export class BotAgentProcess {
 				o.snapshot.modelId,
 				o.snapshot.approvalMode,
 				o.mcpServers ?? [],
-				!!environment.ANTHROPIC_API_KEY ||
-					(o.agent.nativeDriver === 'codex-cli' && !!environment.CODEX_API_KEY),
+				nativeApiKeyLaunch(o.agent.nativeDriver, environment),
 				o.agent.nativeDriver === 'codex-cli' ? (o.images ?? []) : [],
 			);
 			const command = [
