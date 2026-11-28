@@ -30,6 +30,8 @@ The Profile SHALL say beside the Inspect other bots switch that the bot can then
 
 The Profile SHALL say beside the Remember rules switch that after each message the user sends, a small separate session on the bot's own sign-in checks it for a rule to keep and adds any rule it finds to the bot's memory index.
 
+Remember rules SHALL be available only for a bot whose agent's launch can turn every tool off (see bot-cli-runtime, Remember executions are launched without tools). For any other agent, the Profile SHALL show the switch as unavailable with the reason, and no remember execution SHALL run, whatever the saved value.
+
 Saving a profile SHALL apply to sessions that start after the save, except that turning Terminay MCP access off, or turning Inspect other bots on or off, SHALL also apply at once to sessions already running (see Bot authority and bot-inspection). Turning Remember rules off SHALL also cancel the bot's remember executions that have not started.
 
 #### Scenario: Agents come from extensions
@@ -82,6 +84,11 @@ Saving a profile SHALL apply to sessions that start after the save, except that 
 - **WHEN** a user creates a bot without touching Remember rules, or opens a bot whose saved profile has no value for it
 - **THEN** the profile shows Remember rules on, with the note about the separate session beside it
 
+#### Scenario: Remember rules unavailable for an agent that cannot turn tools off
+
+- **WHEN** a user opens the Profile of a Codex bot and then posts it a message
+- **THEN** the Remember rules switch is shown as unavailable with the reason that this agent cannot run without tools, and no remember execution is queued
+
 #### Scenario: Remember rules turned off
 
 - **WHEN** a user turns Remember rules off and saves while one remember execution of the bot is waiting to start, and then posts a message
@@ -104,7 +111,7 @@ Saving a profile SHALL apply to sessions that start after the save, except that 
 
 ### Requirement: Bounded concurrent execution admission
 
-The server SHALL admit four work executions and one reserved user-message coordination execution per bot, plus one check-in execution in a slot of its own that no other execution uses, plus one remember execution in another slot of its own that no other execution uses, with at most twenty waiting executions. Remember executions SHALL wait in a queue of their own of at most ten, which does not count toward the twenty; when it is full, a further remember execution SHALL be skipped without being recorded. Each trigger SHALL have at most one pending firing. Every admitted execution, including one in the reserved coordination slot, SHALL be able to use the bot's shell and desktop alongside the bot's other live executions, without acquiring ownership of either. When an ordinary work slot frees while an execution occupies the reserved coordination slot, the server SHALL move that execution into the ordinary slot so the reserved slot is available for the next user message. A remember execution SHALL never move into another slot, and no other execution SHALL move into the remember slot. Instructions, pinned memories, agent, model, sign-in and approval mode SHALL be snapshotted per execution. Completed providers SHALL close rather than remaining idle for later messages.
+The server SHALL admit four work executions and one reserved user-message coordination execution per bot, plus one check-in execution in a slot of its own that no other execution uses, plus one remember execution in another slot of its own that no other execution uses, with at most twenty waiting executions. Remember executions SHALL wait in a queue of their own of at most ten, which does not count toward the twenty; when it is full, a further remember execution SHALL be skipped without being recorded. Each trigger SHALL have at most one pending firing. Every admitted execution other than a remember execution, including one in the reserved coordination slot, SHALL be able to use the bot's shell and desktop alongside the bot's other live executions, without acquiring ownership of either. A remember execution SHALL have no shell or desktop access. When an ordinary work slot frees while an execution occupies the reserved coordination slot, the server SHALL move that execution into the ordinary slot so the reserved slot is available for the next user message. A remember execution SHALL never move into another slot, and no other execution SHALL move into the remember slot. Instructions, pinned memories, agent, model, sign-in and approval mode SHALL be snapshotted per execution. Completed providers SHALL close rather than remaining idle for later messages.
 
 #### Scenario: Coordination while work capacity is full
 
@@ -125,6 +132,11 @@ The server SHALL admit four work executions and one reserved user-message coordi
 
 - **WHEN** four work executions and a reserved-slot execution run and a user posts a message
 - **THEN** the message's remember execution runs in the remember slot, and the message's reply execution waits for a work slot as it would without remembering
+
+#### Scenario: Remember pass has no shell or desktop
+
+- **WHEN** a remember execution is running
+- **THEN** it holds no capability for the bot's shell or desktop, and a shell or desktop request made with its identity is refused
 
 #### Scenario: Remember passes wait for one another
 
@@ -278,7 +290,12 @@ Settings SHALL say what redaction cannot catch:
 #### Scenario: Remember sessions do not crowd out work
 
 - **WHEN** a bot has 200 chat sessions older than 30 days and the user posts 300 more messages in one day, each with a remember session
-- **THEN** the bot keeps every one of the 500 chat sessions from the counted bound and its remember sessions from the last 7 days, and no chat session is removed to make room for a remember session
+- **THEN** the bot keeps the 300 chat sessions from the last 30 days, which are more than the newest 200, removes the 200 older chat sessions, and keeps all 300 remember sessions from the last 7 days; no remember session is counted toward the chat bound
+
+#### Scenario: Newest remember sessions are kept when all are old
+
+- **WHEN** a bot has 60 remember sessions, all older than 7 days
+- **THEN** it keeps the newest 50 of them and removes the 10 oldest
 
 ### Requirement: Memories
 
@@ -286,14 +303,14 @@ A bot's memories SHALL be the Markdown files in the `memories` directory of its 
 
 The Memories tab SHALL show the index as its own entry, above the ordinary memories and marked as the index. The user SHALL be able to read and edit the index there. The tab SHALL NOT offer to pin or delete the index. It SHALL show the index's line count and size. When the index has more than 200 lines or more than 25 KB, the tab SHALL show a warning beside it saying that only the first 200 lines, up to 25 KB, reach a session. Terminay SHALL NOT shorten, prune or reorder the index to clear that warning.
 
-At the start of each session, Terminay SHALL give the agent a context block containing:
+At the start of each session other than a remember execution, Terminay SHALL give the agent a context block containing:
 
 - the bot's instructions;
 - what the session is told about its memories (see What a session is told about its memories);
 - its pinned memories, newest first, up to 16 KiB in total;
 - the memory index, cut at a line boundary to its first 200 lines and at most 25 KB, but only when the session's launch does not load the index natively (see bot-environment, Native memory location).
 
-Every fresh session SHALL therefore start with the memory index in its context, whether the agent loads it natively or Terminay supplies it.
+Every fresh session other than a remember execution SHALL therefore start with the memory index in its context, whether the agent loads it natively or Terminay supplies it. A remember execution SHALL receive no context block; its prompt carries the index instead (see Remembering rules).
 
 Terminay SHALL NOT write any agent instruction file, such as `CLAUDE.md` or `AGENTS.md`, and SHALL NOT change an agent's own settings. The memory index is not an agent instruction file: it is a bot memory in the bot's `memories` directory, which the user, the bot and Terminay all edit. Terminay writes to it only as Memory index and Remembering rules require. A memory the bot writes SHALL appear in the Memories tab without the user reloading.
 
@@ -332,6 +349,125 @@ Terminay SHALL NOT write any agent instruction file, such as `CLAUDE.md` or `AGE
 - **WHEN** a Claude Code session signed in with a sign-in token starts
 - **THEN** the context block does not repeat the memory index, and the agent loads it from its native memory location
 
+### Requirement: Stopping a turn and closing an agent
+
+**Stop** SHALL ask the agent to cancel the running turn. It SHALL then end the session's process group, so that no session-owned command the turn started keeps running: once the agent acknowledges the cancel, or after 10 seconds if it does not, first with a termination signal and then, 5 seconds later, with a kill signal. The turn SHALL be marked stopped, and the agent closed.
+
+Stop SHALL revoke the execution capability, close the execution and retain its diagnostics. The next user message SHALL start a fresh execution.
+
+An agent SHALL be closed whenever its session ends or is suspended, and whenever its bot stops. Closing SHALL first close the agent's input, then end its process group after 5 seconds. An agent SHALL count as closed only once its process group is confirmed gone.
+
+Each session SHALL run under a root supervisor that leads its process group for the whole session. That supervisor SHALL hold a root-only record of the group, the leader's start time, and a random session nonce, and SHALL retire the record once the group is empty. A signal SHALL be sent to a group only while its recorded leader is alive with a matching start time. Otherwise, it SHALL be sent only to processes that are in that group and carry the session's nonce, so that a reused group number never reaches unrelated work. The session view SHALL say that a process the agent moved into its own process group is not ended by Stop, but is ended by stopping the bot.
+
+A turn SHALL have no maximum duration, except a remember execution's. The server SHALL run no timer that ends a turn other than the bound that Remembering rules sets for a remember execution, and SHALL launch each agent with its own background-work time limit turned off, so a session runs until its work ends, it fails, or it is stopped. A remember execution that reaches its bound SHALL be stopped as Stop requires, with the same process-group cleanup.
+
+Each request to the container engine that ends a session's process group, or every process group in a bot container, SHALL be allowed 5 minutes to complete before the server treats that request as failed. The limit applies to each request, so closing an agent and its runtime relays can take longer in total.
+
+An execution's cleanup has failed when ending its agent's process group is not confirmed. A failure to end one of its runtime relays SHALL be logged with its error but SHALL NOT count as a cleanup failure. After a cleanup failure, the server SHALL still revoke the execution's capability, release any shared shell or desktop ownership it held, and durably record the execution. Except at the blocking threshold below, a cleanup failure SHALL NOT change the outcome the turn already recorded: a turn whose agent answered stays completed, and a stopped, timed-out or failed turn keeps that outcome. The server SHALL durably append the cleanup failure to that execution's runner output and log it with its error to the server diagnostics, both redacted with the bot's secrets.
+
+Cleanup failures SHALL be counted per bot in the order executions finish. A bot SHALL keep admitting executions until 3 consecutive finished executions of that bot have failed cleanup. An execution that finishes with confirmed cleanup SHALL reset that count while the bot is not blocked. On the third consecutive failure, the bot SHALL be blocked: that execution SHALL be marked failed with cause `engine` and a reason saying the bot is blocked after repeated cleanup failures, waiting work SHALL be cancelled, and new executions SHALL be refused. An execution that finishes after the bot is blocked SHALL NOT unblock it. The bot SHALL be unblocked when the server's startup reconciliation confirms it has ended every session process group in the bot's container, or when the retry below confirms every unconfirmed cleanup.
+
+Before admitting a new execution for a blocked bot, the server SHALL retry ending the process group of each execution whose cleanup has been unconfirmed since the bot's last confirmed cleanup. It SHALL NOT end any other running execution. When every retry is confirmed, the bot SHALL be unblocked and the new execution admitted, without a server restart, and each retried execution's runner output SHALL record the confirmation. While a retry fails, the new execution SHALL be refused, and a user message SHALL be refused with a reason naming the unconfirmed cleanup and the container engine, not sign-in. Enabling a blocked bot or saving its profile SHALL NOT fail; the bot stays blocked until a retry or reconciliation confirms cleanup.
+
+Any other failure while finishing an execution SHALL block the bot at once, with the same recovery.
+
+Desktop-owned graphical applications SHALL remain outside execution process groups and SHALL survive execution closure and Stop. Stopping the bot container SHALL end them. The session view SHALL explain this lifetime distinction.
+
+#### Scenario: Agent honours cancel, but its command keeps running
+
+- **WHEN** a user chooses Stop while the agent runs `sleep 300`, and the agent acknowledges the cancel at once
+- **THEN** the session's process group is ended, `sleep 300` no longer runs, the turn is marked stopped, and the user's next message starts a fresh execution
+
+#### Scenario: Agent ignores cancel
+
+- **WHEN** a user chooses Stop and the agent is still running after 10 seconds
+- **THEN** the session's process group is ended, no process from that group remains, and the turn is marked stopped
+
+#### Scenario: Agent crashes
+
+- **WHEN** the agent process exits during a turn
+- **THEN** the session is marked failed, the reason and runner output are kept, and the bot's card shows the failure
+
+#### Scenario: Slow engine finishes cleanup within the deadline
+
+- **WHEN** a turn completes and the container engine takes 45 seconds to run the request that ends its process group
+- **THEN** the cleanup succeeds, the turn stays completed, and the bot's next trigger firing runs
+
+#### Scenario: One cleanup failure after a completed turn
+
+- **WHEN** a trigger turn's agent answers and ending its agent's process group then fails
+- **THEN** the turn stays completed, its capability is revoked, its shared-work ownership is released, its stored runner output records the redacted cleanup failure, the failure is logged, and the trigger's next firing starts a new execution
+
+#### Scenario: Cleanup failure keeps a stopped or timed-out outcome
+
+- **WHEN** a turn is recorded as stopped or timed out and ending its agent's process group then fails
+- **THEN** the turn stays stopped or timed out, and the cleanup failure is counted and recorded
+
+#### Scenario: Relay cleanup failure
+
+- **WHEN** a turn completes, its agent's process group is confirmed ended, and ending one of its runtime relays fails
+- **THEN** the relay failure is logged, the turn stays completed, and the consecutive cleanup-failure count resets
+
+#### Scenario: Successful cleanup resets the count
+
+- **WHEN** two consecutive executions fail cleanup and the next execution to finish has confirmed cleanup
+- **THEN** the bot is not blocked, and two further cleanup failures still do not block it
+
+#### Scenario: Concurrent executions finish out of order
+
+- **WHEN** executions A, B and C of one bot start in that order, B and C fail cleanup, and A then finishes with confirmed cleanup
+- **THEN** the count is reset when A finishes, and the bot is not blocked
+
+#### Scenario: Third consecutive cleanup failure blocks the bot
+
+- **WHEN** three consecutive finished executions of a bot fail cleanup
+- **THEN** the third execution is marked failed with cause `engine` and a reason saying the bot is blocked after repeated cleanup failures, no failure investigation is started for it, its waiting work is cancelled, and new messages and trigger firings are refused while the retried cleanup still fails
+
+#### Scenario: A success after blocking does not unblock
+
+- **WHEN** a bot is blocked by its third consecutive cleanup failure and another execution that was already running then finishes with confirmed cleanup
+- **THEN** the bot stays blocked
+
+#### Scenario: Reconciliation unblocks only after confirmed cleanup
+
+- **WHEN** the server starts with a blocked bot and ending every session process group in its container fails
+- **THEN** the bot stays blocked, and when a later reconciliation confirms those groups are gone, the bot admits new executions
+
+#### Scenario: Blocked bot recovers on the next message
+
+- **WHEN** a bot is blocked by three consecutive cleanup failures, the engine has recovered, and the user sends it a message
+- **THEN** the server ends each of those three executions' process groups again, records the confirmation in their runner output, unblocks the bot, and runs the message without a server restart
+
+#### Scenario: Retried cleanup still fails
+
+- **WHEN** a blocked bot is sent a message and ending an unconfirmed execution's process group fails again
+- **THEN** the message is refused with a reason naming the unconfirmed cleanup and the container engine, not sign-in, and the next message retries the cleanup again
+
+#### Scenario: Re-enabling a blocked bot
+
+- **WHEN** a user disables and re-enables a blocked bot
+- **THEN** neither action fails, and the bot's next execution retries the unconfirmed cleanup before it runs
+
+#### Scenario: Turn runs for hours
+
+- **WHEN** a turn is still working after several hours
+- **THEN** the server does not time it out and the session stays running
+
+#### Scenario: Background monitor outlasts ten minutes
+
+- **WHEN** a Claude Code bot ends its turn with a background monitor that finishes 40 minutes later
+- **THEN** the agent is still running when the monitor finishes, and the monitor wakes it
+
+#### Scenario: Stop preserves the desktop application
+
+- **WHEN** a user stops an execution with a desktop-owned Gridcraft workbook and a session-owned `sleep 300` command
+- **THEN** the command ends, Gridcraft stays open with its workbook, and the session view explains that stopping the bot container ends desktop apps
+
+#### Scenario: A remember execution is the one bounded turn
+
+- **WHEN** a remember execution has run for 2 minutes while a chat execution of the same bot has run for 3 hours
+- **THEN** the remember execution is stopped with its process group ended and confirmed, and the chat execution keeps running
+
 ## ADDED Requirements
 
 ### Requirement: Memory index
@@ -339,9 +475,13 @@ Terminay SHALL NOT write any agent instruction file, such as `CLAUDE.md` or `AGE
 Every bot SHALL have a memory index, `MEMORY.md` in its `memories` directory, in which each line names one memory. Terminay SHALL make every ordinary memory reachable from the index. Each time it prepares an execution of the bot, and each time a memory is created through the Memories tab, Terminay SHALL:
 
 - create the index when it is missing;
-- append one line for each ordinary memory whose file name the index does not contain, in the form `- [<title>](<file name>): <description>`, where the title and description come from the memory's frontmatter `name` and `description`. When there is no frontmatter title, the title SHALL come from the memory's first `#` heading, or else from its file name. A memory with no description SHALL get a line without the `: <description>` part.
+- append one line for each ordinary memory that the index does not reference, in the form `- [<title>](<file name>): <description>`, where the title and description come from the memory's frontmatter `name` and `description`. When there is no frontmatter title, the title SHALL come from the memory's first `#` heading, or else from its file name. A memory with no description SHALL get a line without the `: <description>` part.
 
-Terminay SHALL only append to the index, writing at its end and never replacing the file. It SHALL NEVER rewrite, reorder or remove a line that is already there. Each appended line SHALL be at most 500 bytes, cut on a UTF-8 boundary. Appends to one bot's index, from reconciliation and from Remembering rules, SHALL be made one at a time. A failure to read or append to the index SHALL be logged and SHALL NOT stop or fail the execution being prepared.
+The index SHALL reference a memory only when it holds a Markdown link whose target is exactly that memory's file name, or holds the file name as a whole word, neither preceded nor followed by a letter, digit, `-`, `_` or `.`. A file name that appears only inside a longer name SHALL NOT count, so `notes.md` is not referenced by `release-notes.md`.
+
+A generated title and description SHALL each be made one line: line breaks and tabs become single spaces, and `[`, `]` and `\` in the title are escaped with a backslash. A generated line SHALL be at most 500 bytes. To fit, the description SHALL be cut first and then the title, each on a UTF-8 boundary, and the `](<file name>)` reference SHALL always be kept whole.
+
+Terminay SHALL only append to the index, writing at its end and never replacing the file. When the index does not end with a line break, Terminay SHALL write one before the first line it appends. It SHALL NEVER rewrite, reorder or remove a line that is already there. Every line Terminay appends SHALL end with a line break. Appends to one bot's index, from reconciliation and from Remembering rules, SHALL be made one at a time. A failure to read or append to the index SHALL be logged and SHALL NOT stop or fail the execution being prepared.
 
 #### Scenario: Existing bot with no index
 
@@ -358,6 +498,21 @@ Terminay SHALL only append to the index, writing at its end and never replacing 
 - **WHEN** the user rewrites the index's first line in the Memories tab and deletes its second line, while both memories still exist
 - **THEN** at the next execution Terminay keeps the rewritten first line, and appends a line only for the memory whose file name no longer appears in the index
 
+#### Scenario: A longer name does not hide a memory
+
+- **WHEN** the index holds a line linking `release-notes.md` and the memories directory also holds `notes.md`, which no line references
+- **THEN** reconciliation appends a line for `notes.md`
+
+#### Scenario: Index without a trailing line break
+
+- **WHEN** the user's last edit left the index ending in `- [Deploy](deploy.md)` with no line break, and a memory is missing from it
+- **THEN** the appended line starts on a new line, and the user's last line is unchanged
+
+#### Scenario: Multi-line frontmatter and a long title
+
+- **WHEN** a memory's frontmatter description spans three lines and its title is 600 bytes long
+- **THEN** its index line is a single line of at most 500 bytes that ends with the complete `](<file name>)` reference, with the description dropped and the title cut to fit
+
 #### Scenario: Index cannot be read
 
 - **WHEN** reading a bot's index fails while an execution is being prepared
@@ -365,7 +520,7 @@ Terminay SHALL only append to the index, writing at its end and never replacing 
 
 ### Requirement: Remembering rules
 
-When Remember rules is on, then each time the server accepts a user-authored chat message for a bot, whether top-level or a thread reply, it SHALL queue one remember execution for that message. It SHALL NOT queue one for a trigger firing, a Run now, a failure or check-in execution, a bot post, an action entry, an edit of an existing message, or a retry of a message whose execution failed to start.
+When Remember rules is on and available for the bot's agent, then each time the server accepts a user-authored chat message for a bot, whether top-level or a thread reply, it SHALL queue one remember execution for that message. It SHALL NOT queue one for a trigger firing, a Run now, a failure or check-in execution, a bot post, an action entry, an edit of an existing message, or a retry of a message whose execution failed to start.
 
 A remember execution SHALL run side by side with the message's reply execution. Neither SHALL wait for the other, and the reply execution SHALL be dispatched exactly as it would be with Remember rules off. A remember execution SHALL be given:
 
@@ -375,9 +530,9 @@ A remember execution SHALL run side by side with the message's reply execution. 
 
 It SHALL be told that it is not the bot and must not do or answer the user's request, and that it decides only whether the new message states or implies a rule, preference or correction that applies to future work of the same kind. It SHALL answer either `NONE` or exactly one line of the form `- When <situation>: <what to do>.`, written so that someone who has never seen the chat can follow it, and naming the concrete tool or mechanism (for example a bot trigger) whenever the rule involves one.
 
-The server SHALL record a line only when the execution completed and its final answer is exactly one such line of at most 500 bytes. It SHALL redact that line like a bot post, and SHALL then append it to the end of the memory index (see Memory index), unless the index already contains the same line. Every other answer, including `NONE`, more than one line or malformed text, SHALL record nothing. The remember execution itself SHALL NOT write any file.
+The server SHALL record a line only when the execution completed and its final answer is exactly one such line of at most 500 bytes. It SHALL redact that line like a bot post, and SHALL then append it to the end of the memory index, with the same line-break handling as Memory index, unless the index already holds that exact line (see Recording a remembered rule completes once). Every other answer, including `NONE`, more than one line or malformed text, SHALL record nothing. The remember execution itself SHALL NOT write any file.
 
-A remember execution SHALL be bounded: it SHALL be stopped when it has run for 2 minutes or its output passes 16 KiB, and then it records nothing. A remember execution that fails, times out, is stopped or cannot start, including because the bot is not signed in or its container cannot start, SHALL record nothing. It SHALL NOT fail, delay or change the user's message or its reply execution, raise a notification, show a start-failure warning, start a failure execution, or appear among recent failures in a briefing.
+A remember execution SHALL be bounded: it SHALL be stopped when it has run for 2 minutes or its output passes 16 KiB, and then it records nothing. A remember execution that fails, times out, is stopped or cannot start, including because the bot is not signed in or its container cannot start, SHALL record nothing. It SHALL NOT fail, delay or change the user's message or its reply execution, raise a notification, show a start-failure warning, start a failure execution, or appear among recent failures in a briefing. The one exception is process cleanup, which a remember execution shares with every execution. A remember execution whose process-group cleanup is not confirmed SHALL count toward the bot's consecutive cleanup failures, and any other failure while finishing it SHALL block the bot, exactly as Stopping a turn and closing an agent requires. A bot blocked that way SHALL refuse later replies until its cleanup is confirmed.
 
 #### Scenario: Standing rule is remembered
 
@@ -399,6 +554,11 @@ A remember execution SHALL be bounded: it SHALL be stopped when it has run for 2
 - **WHEN** a remember execution is still running after 2 minutes
 - **THEN** it is stopped and records nothing, and the next queued remember execution starts
 
+#### Scenario: Remember cleanup failures count like any other
+
+- **WHEN** two work executions of a bot have just failed cleanup, and a remember execution then finishes with its process-group cleanup unconfirmed
+- **THEN** the bot is blocked after three consecutive cleanup failures, and the user's next message is refused with a reason naming the unconfirmed cleanup until a retry confirms it
+
 #### Scenario: Duplicate rule
 
 - **WHEN** a remember execution answers with a line that the index already contains
@@ -416,7 +576,7 @@ A remember execution SHALL be bounded: it SHALL be stopped when it has run for 2
 
 ### Requirement: Remember executions stay in the background
 
-A remember execution SHALL hold no bot-runtime capability and no Terminay MCP capability. It SHALL NOT appear in a runtime session list, in a briefing's other or queued executions, in the context rail's recent sessions, in the Needs you list, or as a bot card's latest session. It SHALL NOT make a bot card's activity read working, and it SHALL NOT get a check-in. It SHALL count as a running session for idle stop, so the container is not stopped under it.
+A remember execution SHALL hold no bot-runtime capability and no Terminay MCP capability, SHALL register no tools, and SHALL receive no context block, no execution briefing, and no shell or desktop access. It SHALL NOT appear in a runtime session list, in a briefing's other or queued executions, in the context rail's recent sessions, in the Needs you list, or as a bot card's latest session. It SHALL NOT make a bot card's activity read working, and it SHALL NOT get a check-in. It SHALL count as a running session for idle stop, so the container is not stopped under it.
 
 #### Scenario: Remember pass is not a sibling
 
@@ -430,9 +590,44 @@ A remember execution SHALL hold no bot-runtime capability and no Terminay MCP ca
 
 ### Requirement: What a session is told about its memories
 
-The context block SHALL tell every session that its memory index, `/home/bot/memories/MEMORY.md`, is already in its context, with one line per memory. It SHALL tell the session to read a memory file when that file's index line is relevant to its task, and to write durable notes as Markdown files in `/home/bot/memories`, each with a line in the index.
+The context block SHALL tell every session other than a remember execution that its memory index, `/home/bot/memories/MEMORY.md`, is already in its context, with one line per memory. It SHALL tell the session to read a memory file when that file's index line is relevant to its task, and to write durable notes as Markdown files in `/home/bot/memories`, each with a line in the index.
 
 #### Scenario: Session is told where its memory is
 
-- **WHEN** any execution of a bot starts
+- **WHEN** any execution of a bot other than a remember execution starts
 - **THEN** its context block says the index is already loaded, to read a memory file when its line is relevant, and to write durable notes in `/home/bot/memories` with an index line
+
+### Requirement: Recording a remembered rule completes once
+
+Once a remember execution's answer has been validated, the server SHALL complete its recording in three steps, in this order, and SHALL persist the step reached on the remember session record before taking the next:
+
+1. **Marked.** Under the bot's index lock, the server SHALL persist the redacted line, whether the index already held that exact line, and the message log's epoch at that moment.
+2. **Appended.** When the index did not already hold the line, the server SHALL append it. When it already did, it SHALL append nothing, and recording SHALL end there with no entry.
+3. **Entry recorded.** The server SHALL record the Remembered entry for that remember execution, at most once, and SHALL then mark the recording done. When the message log's epoch has changed since step 1, because the chat was cleared, the server SHALL record no entry and SHALL mark the recording done. The rule stays in the index.
+
+At startup, the server SHALL finish every recording that is not done from the step it reached, exactly once. At step 2 it SHALL append the line only when the index still lacks it, so a crash after the append neither duplicates the line nor loses its entry. A failed append SHALL leave the recording at step 1, to be retried at each later startup and before each later execution of the bot is prepared, at most three attempts in all. After the third failure, the server SHALL log the failure, record nothing, and mark the recording done. Recording an entry SHALL be keyed by the remember execution, so a retry never adds a second entry.
+
+#### Scenario: Crash after the append
+
+- **WHEN** the server stops after appending a remember line and before recording its entry
+- **THEN** at the next startup the index holds the line once and Chat gains exactly one Remembered entry for it
+
+#### Scenario: Crash before the append
+
+- **WHEN** the server stops after persisting step 1 and before appending
+- **THEN** at the next startup the line is appended once and its Remembered entry is recorded once
+
+#### Scenario: Line already in the index
+
+- **WHEN** a remember execution answers a line that the index already held at step 1
+- **THEN** nothing is appended, no entry is recorded, and a restart does not record one later
+
+#### Scenario: Append fails
+
+- **WHEN** appending a remember line fails because the Files helper is unavailable, and succeeds when the bot's next execution is prepared
+- **THEN** the line is appended then, once, and its Remembered entry is recorded then
+
+#### Scenario: Chat cleared during completion
+
+- **WHEN** the user clears the bot's chat after step 1 of a recording and before its entry is recorded
+- **THEN** the rule stays in the index, and the cleared log gains no Remembered entry

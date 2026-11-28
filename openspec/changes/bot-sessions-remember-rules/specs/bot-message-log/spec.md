@@ -157,10 +157,33 @@ When the window holds the inventory the target belongs to (the projects and term
 - **WHEN** the user activates Open memories on a Remembered row
 - **THEN** the bot's Memories tab opens with the memory index selected, where the user can edit or remove the recorded line
 
+### Requirement: Shared resources and admission
+Fresh message executions SHALL not wait behind a single per-bot conversation turn. Normal concurrency SHALL be bounded with reserved coordination capacity. Every live execution other than a remember execution SHALL be able to use the shared shell and desktop at the same time as the bot's other live executions; the server SHALL NOT grant exclusive ownership of either. A remember execution SHALL have no shell or desktop access (see terminay-bots, Remember executions stay in the background). Executions SHALL coordinate overlapping work through the runtime coordination tools. The execution briefing SHALL tell the agent that the desktop and browser are shared, that it must not drive them while another active execution is using them, and that it should re-check active executions with the runtime tools before taking the desktop, because the briefing is a startup snapshot. Two executions that start together MAY still race; the server SHALL NOT resolve that race with an exclusive lease. Process groups and credentials SHALL remain execution-scoped; sibling executions share the bot container and are not security-isolated from one another.
+
+#### Scenario: Busy desktop
+- **WHEN** an execution is using the desktop and a correction arrives
+- **THEN** the correction execution can inspect it and stop, message or replace it, and has shell and desktop access of its own
+
+#### Scenario: Desktop tools through the shell prefix
+- **WHEN** an agent launches the desktop or browser MCP server through the bot's shell prefix and calls a tool while its execution is live
+- **THEN** the call reaches the desktop, the server it wraps does not inherit the runtime token, and the same call is refused once the execution is revoked
+
+#### Scenario: Briefing warns about the shared desktop
+- **WHEN** an execution starts while another execution is active
+- **THEN** its briefing warns not to drive the desktop or browser while another active execution uses them and to re-check active executions before doing so
+
+#### Scenario: A refused command does not break later commands
+- **WHEN** an execution's shell command is refused and the execution then runs further commands while its capability is live
+- **THEN** those later commands run, and none fails because an earlier command stripped its runtime token
+
+#### Scenario: Remember execution cannot use the shell
+- **WHEN** a request to run a shell command or desktop tool is made with a remember execution's identity
+- **THEN** it is refused, because a remember execution holds no shell or desktop capability
+
 ## ADDED Requirements
 
 ### Requirement: Remembered entries
-When the server appends a line to a bot's memory index for a remember execution (see terminay-bots, Remembering rules), it SHALL record one action entry in that bot's message log. The entry SHALL be linked to the remember execution, SHALL have the tool name `remember`, the outcome done, and the bot's memory index as its link target. Its description SHALL be `Remembered: ` followed by the line that was appended, after the line has been redacted and cut to fit the 512-byte description limit. The server SHALL record no entry when nothing was appended, and no failed Remembered entry. A Remembered entry SHALL be an action entry in every other respect: it raises no notification, is not unread, starts no execution, cannot be edited or deleted alone, folds like any other action entry, and is left out of briefings. Removing or editing the line in the memory index SHALL NOT change the entry.
+When the server appends a line to a bot's memory index for a remember execution (see terminay-bots, Remembering rules), it SHALL record one action entry in that bot's message log. The entry SHALL be linked to the remember execution, SHALL have the tool name `remember`, the outcome done, and the bot's memory index as its link target. Its description SHALL be `Remembered: ` followed by the line that was appended, after the line has been redacted and cut to fit the 512-byte description limit. The server SHALL record at most one Remembered entry per remember execution, in the order and with the recovery that terminay-bots' Recording a remembered rule completes once sets out. It SHALL record no entry when nothing was appended, no entry when the log was cleared after the rule was marked, and no failed Remembered entry. A Remembered entry SHALL be an action entry in every other respect: it raises no notification, is not unread, starts no execution, cannot be edited or deleted alone, folds like any other action entry, and is left out of briefings. Removing or editing the line in the memory index SHALL NOT change the entry.
 
 #### Scenario: Rule recorded
 - **WHEN** a remember execution's line is appended to the index while the user's Chat is open
@@ -173,3 +196,7 @@ When the server appends a line to a bot's memory index for a remember execution 
 #### Scenario: Secret in a rule
 - **WHEN** the recorded line contains a value Terminay injected into the bot as a secret
 - **THEN** both the index line and the Remembered entry show that value redacted
+
+#### Scenario: Restart completes a missing entry
+- **WHEN** the server stops after a remember line was appended and before its entry was recorded
+- **THEN** after restart the bot's log holds exactly one Remembered entry for that remember execution

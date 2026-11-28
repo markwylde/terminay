@@ -29,14 +29,17 @@ Seams that already exist and are reused here:
 - Coalescing several rapid messages into one remember pass.
 - Changes to steering, check-ins or how sessions coordinate.
 - Native memory for Codex. It declares none, so it gets the context-block fallback.
+- Rule recording for Codex, or for any driver that cannot turn every tool off.
 
 ## Decisions
 
 ### 1. The agent contribution declares its native memory directory; the host places a link
 
-`BotAgentContribution` gains `nativeMemory?: { directory: string }`, a home-relative path that `validateBotAgentContribution` checks: not empty, relative, no `.` or `..` segments, and not inside `memories` or `.terminay`. Claude Code declares `.claude/projects/-home-bot/memory`. `prepareSession` runs a new `terminay-init --memory-link <directory>` after `restoreConfig`. It drops to `bot` and walks the path with directory descriptors and `O_NOFOLLOW`, exactly like `--config`, and creates, replaces or leaves the link as the bot-environment delta specifies. When it moves files in, it renames them with `renameat` and a free numeric suffix, so nothing is overwritten. It prints one status word (`linked`, `unchanged`, `refused:<reason>`). `prepareSession` returns that status beside the environment it already returns.
+`BotAgentContribution` gains `nativeMemory?: { directory: string }`, a home-relative path that `validateBotAgentContribution` checks: not empty, relative, no `.` or `..` segments, and not inside `memories` or `.terminay`. Claude Code declares `.claude/projects/-home-bot/memory`. `prepareSession` runs a new `terminay-init --memory-link <directory>` after `restoreConfig`. It drops to `bot` and walks the path with directory descriptors and `O_NOFOLLOW`, exactly like `--config`, and creates, replaces or leaves the link as the bot-environment delta specifies. When it moves a file in, it uses `renameat2(…, RENAME_NOREPLACE)`, falling back to `link` plus `unlink` where the kernel or filesystem lacks it. Either way the move fails rather than replaces when the destination exists, so a file the agent creates at the same moment is never overwritten. On `EEXIST` it tries the next numeric suffix. `prepareSession` already runs inside `BotEnvironment.enqueue(id, …)`, which serialises one bot's environment operations, so two preparations never run the link step at the same time. A test pins that serialisation. It prints one status word (`linked`, `unchanged`, `refused:<reason>`). `prepareSession` returns that status beside the environment it already returns.
 
 Whether a launch loads native memory is decided in Terminay's driver code, not by the extension. It needs a declared directory, a `linked` or `unchanged` status, and a launch that leaves memory on. For `claude-code-cli` that means no `--bare`, so no API key. `nativeArguments` already makes the `--bare` decision, so that predicate sits beside it in `native.ts`.
+
+The predicate cannot tell whether the agent actually reads the linked folder. Nothing at run time detects that. Compatibility is established for each pinned CLI version by the canary test (task 7.2), which is rerun whenever `runtimeVersion` changes. If a future Claude Code derived its folder differently, the link would stay valid, the fallback would not trigger, and only the canary test would catch it, before that version ships.
 
 *Alternatives considered:*
 
@@ -52,7 +55,7 @@ The context snapshot is taken when the execution is queued, before `prepareSessi
 
 ### 3. The index is reconciled before each hand-over and only ever appended to
 
-`BotMemories` gains `reconcileIndex(botId)`, `appendIndex(botId, line)` and a per-bot promise chain, so appends never interleave. `BotMemoryFiles` gains `appendText(path, text)`, served by the Files helper with an `O_APPEND` write of the whole line. The file is never replaced, so a concurrent edit by the agent or the user is not clobbered by Terminay. A line is added for each ordinary memory whose file name the index does not contain. Its title and description come from frontmatter `name` and `description`, then the first `#` heading, then the file name. The format `- [Title](file.md): description` matches what Claude Code's own memory writes, so the two kinds of line look alike.
+`BotMemories` gains `reconcileIndex(botId)`, `appendIndex(botId, line)` and a per-bot promise chain, so appends never interleave. `BotMemoryFiles` gains `appendText(path, text)`, served by the Files helper with an `O_APPEND` write of the whole line. The file is never replaced, so a concurrent edit by the agent or the user is not clobbered by Terminay. A line is added for each ordinary memory that the index does not reference. A memory counts as referenced when the index holds a Markdown link to exactly its file name, or holds that file name as a whole word, bounded by anything other than a letter, digit, `-`, `_` or `.`. So `notes.md` is not referenced by `release-notes.md`. A generated title and description are flattened to one line, and `[`, `]` and `\` in the title are escaped. A line longer than 500 bytes is cut in two stages, description first and then title, so the `](file.md)` reference is always whole. When the file does not end in a line break, the first append writes one first. Its title and description come from frontmatter `name` and `description`, then the first `#` heading, then the file name. The format `- [Title](file.md): description` matches what Claude Code's own memory writes, so the two kinds of line look alike.
 
 Reconciliation runs in `BotService` right after `prepareSession`, under the bot's index lock. It also runs after a create through the Memories tab. A failure is logged and never fails the execution. A bot with 35 files and no index gets 35 lines at its next execution.
 
@@ -70,14 +73,22 @@ A new origin, `{ kind: 'remember', messageId }`, is added to `BotSessionOrigin` 
 
 - `nativeArguments` passes no MCP servers.
 - For Claude it adds `--tools ""`, as used in evidence method (a), and `--model <backgroundModel>`.
-- For Codex it replaces `--dangerously-bypass-approvals-and-sandbox` with `--sandbox read-only`. This must be verified against the pinned 0.165.0. If it does not hold, the pass is unavailable for Codex and records nothing.
+- Codex has no way to turn every tool off. Its `--sandbox read-only` still allows shell reads of the bot's home, so it does not meet the boundary. Remembering is unavailable for the `codex-cli` driver. The driver exposes `canDisableAllTools`, and the Profile shows **Remember rules** as unavailable with that reason.
 - A `can_use_tool` request is denied in the native client instead of creating a permission record.
 
-`backgroundModel?: string` is a new optional contribution field, validated against the agent's model list. Claude Code declares `haiku`, which recorded correctly in 3 of 3 single runs.
+`backgroundModel?: string` is a new optional contribution field, validated in two stages. `validateBotAgentContribution` checks only its shape, because the contribution validator has no model list. When a remember execution is launched, `BotRemember` checks it against the runtime's `models(signal)`. If discovery fails, or the model is no longer listed, the pass uses the bot's own model. Claude Code declares `haiku`, which recorded correctly in 3 of 3 single runs.
+
+The remember launch bypasses the normal paths. It builds no context block (the snapshot's `context` is empty for this origin), no briefing, and no MCP server list. It never reaches `runtime.register`, which hands out shell, desktop and tool capabilities. Each of these bypasses has its own test.
 
 A 2-minute timer, which bounds the execution and is not a poll (ADR-0028), and a 16 KiB output cap both end the pass through the existing Stop path.
 
-On completion, `BotRemember` reads the final answer from the native client's result event and runs `parseRememberAnswer`. It accepts `NONE`, or exactly one line matching `^- When .+: .+$` of at most 500 bytes. It then redacts the line with `redactMessage`, takes the index lock, skips an exact duplicate, appends the line, and calls `recordActivity` with tool `remember`, target `{ kind: 'memory' }` and text `Remembered: <line>`. It honours the log epoch, so a Clear chat during the pass records nothing. The recorded line, or null, is patched onto the session record for the Sessions view.
+On completion, `BotRemember` reads the final answer from the native client's result event and runs `parseRememberAnswer`. It accepts `NONE`, or exactly one line matching `^- When .+: .+$` of at most 500 bytes. It then redacts the line with `redactMessage`, and completes recording in three steps, each persisted on the session record as `remember: { line, preexisting, epoch, step, attempts }` before the next:
+
+1. **Marked.** Under the index lock, the server records the line, whether the index already held that exact line (`preexisting`), and the log epoch.
+2. **Appended.** Unless the line was `preexisting`, the server appends it with `appendIndex`. A `preexisting` line ends the recording here, so duplicate suppression only ever applies to a line that was there before this pass, and can never hide a missing entry.
+3. **Entry recorded.** `recordActivity` is called with tool `remember`, target `{ kind: 'memory' }`, text `Remembered: <line>`, and an idempotency key equal to the remember execution's id, so a retry finds the existing row and does not add a second one. If the epoch differs from the one marked, the chat was cleared. The rule stays in the index and no entry is recorded. The step then becomes `done`.
+
+At startup, `BotService` resumes every remember record whose step is not `done`. A step-2 resume appends only if the index still lacks the line. A failed append stays at step 1 and is retried at startup and before the bot's next prepared execution, three attempts in all, after which it is logged and dropped. This adds one field and one startup scan. There is no new store.
 
 *Alternatives considered:*
 
@@ -139,7 +150,7 @@ The last line of `BOT_ENVIRONMENT_NOTE` becomes: "Your memory index, /home/bot/m
 ### Boundaries crossed
 
 - **Bot home and container.** The link is written inside the bot's own container, as `bot`, by the fixed `terminay-init` program. No path is opened from a link, and root never opens a bot-owned path. This is the same discipline `--config` follows, and it matches the bot-environment Files rule that never follows a link. Files keeps refusing to follow the link.
-- **Agent observation (ADR-0051, ADR-0067, ADR-0093).** Bots are already the owner-approved exception in which Terminay runs agents. This change adds one more server-started execution per user message, approved by the owner in this change and recorded in ADR-0152. It holds no runtime or Terminay MCP capability, so it reaches nothing beyond its prompt.
+- **Agent observation (ADR-0051, ADR-0067, ADR-0093).** Bots are already the owner-approved exception in which Terminay runs agents. This change adds one more server-started execution per user message, approved by the owner in this change and recorded in ADR-0152. It runs only on Claude Code with `--tools ""`, with no MCP servers, no runtime capability, and no shell or desktop. Its only input is its prompt. It still runs as `bot` in the bot's container under the session supervisor, so it shares process cleanup, and a failed cleanup counts toward the bot's blocking rule like any other execution. That is the one way a pass can affect later replies, and it is the price of keeping confirmed process cleanup.
 - **Persistent prompt context.** A recorded line is read by every later session. The only source the pass may record from is the user's own new message. Earlier messages, which can carry bot posts derived from web pages, are context only. The output is validated as one line and written by the server, not by the pass. Every recorded line is shown in Chat and can be removed in Memories.
 - **Message log words (ADR-0134).** A Remembered entry quotes model-written text. That diverges from ADR-0134's "words come from the server, never from the agent". ADR-0152 supersedes it for this entry only. The link target stays server-resolved.
 - **Credentials (ADR-0091).** The pass uses the bot's own sign-in under the same lease and redaction as any execution.
@@ -148,12 +159,14 @@ The last line of `BOT_ENVIRONMENT_NOTE` becomes: "Your memory index, /home/bot/m
 
 - [A wrong rule applies to every later session until removed] → It is shown at once as a Remembered entry with Open memories. The line is plain text in the index and can be edited or deleted there. Remember rules can be turned off.
 - [The index grows past the 200-line or 25 KB native load limit, so later lines silently stop loading] → The Memories tab warns. Pruning is out of scope and deliberately not automatic.
-- [The native folder name depends on the session's cwd being `/home/bot`] → bot-cli-runtime fixes the cwd to `/home/bot`. The Claude contribution declares the derived name, and a unit test pins it. If Claude Code changes how it derives the name, the canary e2e and the fallback check catch it. The fallback is used whenever the link is not confirmed.
+- [The native folder name depends on the session's cwd being `/home/bot`, and on Claude Code's derivation of the folder name] → bot-cli-runtime fixes the cwd to `/home/bot`, and the Claude contribution declares the derived name. There is no runtime detection that the agent reads the link. Compatibility is established for each pinned CLI version by the canary test, which must pass before a new `runtimeVersion` ships. The fallback covers only a link that could not be placed and `--bare` launches.
 - [One extra small execution per user message: cost, sign-in quota, container time] → It uses the cheap background model, one slot, at most 10 waiting, a 2-minute and 16 KiB bound, and a per-bot off switch. Measured cost per pass was $0.001 to $0.02.
 - [The agent rewrites `MEMORY.md` with its Edit tool while a Remembered line is being appended, so the line is lost] → The append is `O_APPEND` and never replaces the file. A rewrite that started from an older read can still drop a line. The Remembered entry stays in Chat, so the loss is visible.
 - [False positives on ambiguous or sarcastic messages, which were not tested] → The control message produced no false positive in 4 runs. Every record is visible and can be undone.
-- [Codex has no tool-off flag] → The pass runs Codex read-only, with no MCP servers. It is disabled for Codex if read-only cannot be verified on the pinned CLI.
-- [The recorded line names a mechanism vaguely (E2E-3)] → The prompt now requires the concrete mechanism. This addition is untested, and the e2e checks the wording on a fixed fake-agent answer only.
+- [Codex bots get no rule recording] → Remembering is unavailable for drivers that cannot turn every tool off, and the Profile says so. Codex still gets the larger briefing and the index fallback.
+- [A remember pass's failed cleanup can block the bot] → This is accepted, to keep confirmed process cleanup. The pass has no tools, so it starts no child processes, and its group is just the CLI.
+- [A crash between append and entry] → The persisted step marker and the idempotent entry key complete the recording exactly once at startup.
+- [The recorded line names a mechanism vaguely (E2E-3)] → The prompt now requires the concrete mechanism. The bounded real-agent evaluation (task 7.3) measures this, along with false positives on harder negatives. The e2e covers only plumbing, on a fixed fake-agent answer.
 
 ## Migration Plan
 
@@ -161,5 +174,4 @@ Nothing is migrated ahead of time. At each bot's next execution, the link is pla
 
 ## Open Questions
 
-- Does `codex exec --sandbox read-only` hold under the pinned 0.165.0 with no approvals prompt? This is verified in task 4.4. If it fails, the pass is marked unavailable for Codex.
 - No in-force ADR needs revisiting beyond ADR-0134, which ADR-0152 supersedes in part.

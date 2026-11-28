@@ -105,3 +105,7 @@ Use only the Read and Edit tools, and only on /home/bot/memories/MEMORY.md.
 ```
 
 The production prompt (design.md, decision 5) keeps this wording, with two changes. It asks the pass to reply with the line instead of editing the file. It also requires the line to name the concrete tool or mechanism, such as a bot trigger rather than "a recurring check", which addresses the E2E-3 miss.
+
+## Production prompt evaluation
+
+This section is pending, to be filled by task 7.3 of `bot-sessions-remember-rules`. That task runs a bounded real-agent evaluation of the production prompt on the background model: about 20 short runs over soft and firm standing rules, a one-off request, a quoted instruction, an ambiguous correction and bot-post context, plus an end-to-end replay checking that the next session follows the recorded rule.
