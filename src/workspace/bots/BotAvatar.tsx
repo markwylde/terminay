@@ -12,8 +12,8 @@ const ACTIVITY_DOT: Readonly<Record<BotActivity, string>> = {
 	working: 'var(--bots-work-dot)',
 };
 
-/** Activities in which a bot is not doing anything: its avatar loses its colour. */
-const DORMANT: ReadonlySet<BotActivity> = new Set(['idle', 'stopped']);
+/** Activities in which a bot's machine is off: its avatar loses its colour. */
+const DORMANT: ReadonlySet<BotActivity> = new Set(['stopped']);
 
 /** What an animated Critter does for each activity. */
 const CRITTER_STATE: Readonly<Record<BotActivity, AvatarState>> = {
@@ -44,7 +44,7 @@ function greyOf(colour: string): string {
 
 /**
  * A bot's Chara Critter or character/picture badge, with an activity dot.
- * While the bot is idle or stopped the avatar is drawn in greyscale; the
+ * While the bot's machine is stopped the avatar is drawn in greyscale; the
  * activity dot keeps its colour. A Critter given an activity animates it,
  * unless the `animateBotAvatars` setting is off.
  */
@@ -55,7 +55,7 @@ export function BotAvatar({
 }: Readonly<{
 	bot: Pick<BotProfile, 'name' | 'colour' | 'avatar' | 'avatarStyle'>;
 	activity?: BotActivity;
-	size?: 'sm' | 'md' | 'lg';
+	size?: 'sm' | 'md' | 'lg' | 'xl';
 }>) {
 	const rawId = useId();
 	const animate = useBotAvatarsAnimated();
