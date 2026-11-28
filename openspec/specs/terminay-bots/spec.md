@@ -1147,7 +1147,7 @@ The context block SHALL tell every session other than a remember execution that 
 
 Once a remember execution's answer has been validated, the server SHALL complete its recording in three steps, in this order, and SHALL persist the step reached on the remember session record before taking the next:
 
-1. **Marked.** Under the bot's index lock, the server SHALL persist the redacted line, whether the index already held that exact line, and the message log's epoch at that moment. When the index cannot be read, the line SHALL be persisted as not already held, and step 2's check decides whether it is appended.
+1. **Marked.** Under the bot's index lock, the server SHALL persist the redacted line, whether the index already held that exact line, and the message log's epoch at that moment. When the index cannot be read, the line SHALL be persisted as not yet checked. Step 2 SHALL then check the index first: when it already holds the line, the line SHALL be recorded as already held, nothing SHALL be appended and no entry SHALL be recorded; otherwise the line SHALL be recorded as not already held before it is appended.
 2. **Appended.** When the index did not already hold the line, the server SHALL append it. When it already did, it SHALL append nothing, and recording SHALL end there with no entry.
 3. **Entry recorded.** The server SHALL record the Remembered entry for that remember execution, at most once, and SHALL then mark the recording done. When the message log's epoch has changed since step 1, because the chat was cleared, the server SHALL record no entry and SHALL mark the recording done. The rule stays in the index.
 
@@ -1178,7 +1178,12 @@ When the index is larger than 1 MiB, whether it already holds the line SHALL be 
 #### Scenario: Index unreadable when the line is marked
 
 - **WHEN** a remember execution completes with a valid line while the Files helper is unavailable, and the helper is back when the bot's next execution is prepared
-- **THEN** the line is marked as not already held, appended then, once, and its Remembered entry is recorded then
+- **THEN** the line is marked as not yet checked, appended then, once, and its Remembered entry is recorded then
+
+#### Scenario: Duplicate rule while the index is unreadable
+
+- **WHEN** a remember execution completes with a line the index already holds while the Files helper is unavailable, and the helper is back when the bot's next execution is prepared
+- **THEN** the line is recorded as already held, the index is unchanged, and Chat shows no Remembered entry
 
 #### Scenario: Append fails three times
 
