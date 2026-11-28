@@ -139,6 +139,7 @@ export function createBotServerService(options: BotServerOptions): BotService {
 		{
 			runningSessions: number;
 			queuedSessions: number;
+			rememberSessions: number;
 			shells: number;
 			desktops: number;
 			previews: number;
@@ -149,6 +150,7 @@ export function createBotServerService(options: BotServerOptions): BotService {
 		update: Partial<{
 			runningSessions: number;
 			queuedSessions: number;
+			rememberSessions: number;
 			shells: number;
 			desktops: number;
 			previews: number;
@@ -157,6 +159,7 @@ export function createBotServerService(options: BotServerOptions): BotService {
 		const value = {
 			runningSessions: 0,
 			queuedSessions: 0,
+			rememberSessions: 0,
 			shells: 0,
 			desktops: 0,
 			previews: 0,
@@ -331,8 +334,8 @@ export function createBotServerService(options: BotServerOptions): BotService {
 		},
 		driver: () => images.driver(),
 		removeHelpers: () => files.reconcile(),
-		activity: (id, runningSessions, queuedSessions) =>
-			activity(id, { runningSessions, queuedSessions }),
+		activity: (id, runningSessions, queuedSessions, rememberSessions) =>
+			activity(id, { runningSessions, queuedSessions, rememberSessions }),
 		credentials: {
 			acquire: async (id, snapshot) => {
 				// The login is in the bot's own home; nothing is passed in.

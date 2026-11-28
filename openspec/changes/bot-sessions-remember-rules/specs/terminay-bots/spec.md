@@ -586,12 +586,22 @@ A remember execution SHALL be bounded: it SHALL be stopped when it has run for 2
 
 ### Requirement: Remember executions stay in the background
 
-A remember execution SHALL hold no bot-runtime capability and no Terminay MCP capability, SHALL register no tools, and SHALL receive no context block, no execution briefing, and no shell or desktop access. It SHALL NOT appear in a runtime session list, in a briefing's other or queued executions, in the context rail's recent sessions, in the Needs you list, or as a bot card's latest session. It SHALL NOT make a bot card's activity read working, and it SHALL NOT get a check-in. It SHALL count as a running session for idle stop, so the container is not stopped under it.
+A remember execution SHALL hold no bot-runtime capability and no Terminay MCP capability, SHALL register no tools, and SHALL receive no context block, no execution briefing, and no shell or desktop access. It SHALL NOT appear in a runtime session list, in a briefing's other or queued executions, in the context rail's recent sessions, in the Needs you list, or as a bot card's latest session. It SHALL NOT make a bot card's activity read working, and it SHALL NOT get a check-in. It SHALL count as a running session for idle stop, so the container is not stopped under it. When a run decides whether to update an out-of-date container, a remember execution that has not begun preparing the container SHALL NOT count as a running session, and it SHALL begin preparing only after the work executions that were already starting have prepared. From the moment a remember execution begins preparing until it ends, no run SHALL recreate the container: the run proceeds on the running container without waiting, and the update stays ready for a later run. A remember execution SHALL never update the container itself.
 
 #### Scenario: Remember pass is not a sibling
 
 - **WHEN** a reply execution starts while the same message's remember execution runs
 - **THEN** its briefing reports no other active execution, and its sessions_list shows no remember execution
+
+#### Scenario: Waiting remember pass does not hold back an update
+
+- **WHEN** a user posts a message with Remember rules on while the bot's running container is out of date and no shell or desktop is open
+- **THEN** the reply's container is recreated from the current image before the reply runs, and the message's remember execution then runs in the new container
+
+#### Scenario: Running remember pass keeps its container
+
+- **WHEN** a run is about to start while a remember execution is running in the bot's out-of-date container
+- **THEN** the run starts at once on the running container, the remember execution is not stopped, and the Overview shows that an update is ready
 
 #### Scenario: Dashboard stays idle
 

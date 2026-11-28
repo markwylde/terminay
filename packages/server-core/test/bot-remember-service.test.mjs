@@ -229,6 +229,42 @@ test('the reply is dispatched first and exactly as it is with remembering off', 
 	assert.deepEqual(rememberSessions(off.r), []);
 });
 
+test('a remember pass prepares after the reply beside it, so the reply alone decides a container update', async (t) => {
+	const r = await setup(t);
+	const calls = [];
+	let release;
+	const held = new Promise((resolve) => {
+		release = resolve;
+	});
+	r.environment.prepareSession = async (botId, ...options) => {
+		calls.push({ botId, options });
+		// The reply's preparation is slow, as an image update is.
+		if (calls.length === 1) await held;
+		return { environment: {}, memoryLink: null };
+	};
+	const s = service(r);
+	const posted = await s.postUserMessage(r.bot.id, 'keep me posted', 'k1');
+	await until(s, 'changed', () =>
+		s.queue.active(r.bot.id).some((i) => i.origin.kind === 'remember'),
+	);
+	// Both are active; the pass is only waiting, and is reported as such.
+	await new Promise((resolve) => setTimeout(resolve, 50));
+	assert.equal(calls.length, 1);
+	assert.deepEqual(calls[0].options, []);
+	const [, running, , remembering] = r.activity.at(-1);
+	assert.equal(running, 2);
+	assert.equal(remembering, 1);
+	release();
+	await quiet(r);
+	assert.equal(calls.length, 2);
+	assert.deepEqual(calls[1].options, [{ remember: true }]);
+	assert.equal(r.state.sessions.get(posted.sessionId).state, 'completed');
+	assert.equal(rememberSessions(r)[0].state, 'completed');
+	// Every report counts the remember executions among the running ones.
+	for (const [, active, , pass] of r.activity) assert.ok(pass <= active);
+	assert.deepEqual(r.activity.at(-1).slice(1), [0, 0, 0]);
+});
+
 test('nothing is remembered from a trigger, a retry, an edit, a bot post or an action entry', async (t) => {
 	const r = await setup(t);
 	const s = service(r);

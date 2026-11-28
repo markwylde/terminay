@@ -189,6 +189,36 @@ test('remember passes run one after another, in order, and never take or give up
 	ends.get('r3').resolve();
 	await flush();
 });
+test('activity reports the active remember execution apart from work, and never as a work slot', async () => {
+	const runs = [],
+		ends = new Map(),
+		reports = [];
+	const q = new BotTurnQueue({
+		run: async (i) => {
+			runs.push(i);
+			await new Promise((resolve) => ends.set(i.sessionId, resolve));
+		},
+		suspend: async () => {},
+		cancelled() {},
+		changed: (...a) => reports.push(a.slice(1)),
+		failure() {},
+	});
+	q.enqueue(item('reply'));
+	q.enqueue(remembering('r1'));
+	q.enqueue(remembering('r2'));
+	// Running, queued, and the remember executions among the running.
+	assert.deepEqual(reports.at(-1), [2, 1, 1]);
+	ends.get('reply')();
+	await flush();
+	assert.deepEqual(reports.at(-1), [1, 1, 1]);
+	ends.get('r1')();
+	await flush();
+	assert.deepEqual(reports.at(-1), [1, 0, 1]);
+	ends.get('r2')();
+	await flush();
+	assert.deepEqual(reports.at(-1), [0, 0, 0]);
+	for (const [running, , remember] of reports) assert.ok(remember <= running);
+});
 test('ten remember passes may wait, the eleventh is skipped, and none counts toward the twenty', async () => {
 	const { q, runs, ends, cancelled } = fixture();
 	q.enqueue(remembering('running'));

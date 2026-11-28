@@ -810,6 +810,42 @@ test('an out-of-date running container updates itself before a run only while id
 	assert.equal(creates(driver), 1);
 });
 
+test('a remember execution waiting to start never holds back an idle update; one preparing or running does', async (t) => {
+	const { service, fingerprint } = setup(t);
+	await service.start(botId);
+	const reply = { ...idle, runningSessions: 2, rememberSessions: 1 };
+	// The reply is the only work execution and the pass has not prepared:
+	// the reply gets the current image.
+	fingerprint('fingerprint-2');
+	service.setActivity(botId, reply);
+	await service.prepareSession(botId);
+	assert.equal((await service.overview(botId)).current, true);
+	// A remember execution never updates the container itself.
+	fingerprint('fingerprint-3');
+	service.setActivity(botId, { ...idle, rememberSessions: 1 });
+	await service.prepareSession(botId, { remember: true });
+	assert.equal((await service.overview(botId)).current, false);
+	// From its preparation until it ends, nothing replaces the container
+	// under it; the reply still prepares, on the old container.
+	service.setActivity(botId, reply);
+	await service.prepareSession(botId);
+	assert.equal((await service.overview(botId)).current, false);
+	assert.equal(service.state(botId), 'running');
+	// Once no remember execution is active, the next run updates again.
+	service.setActivity(botId, idle);
+	await service.prepareSession(botId);
+	assert.equal((await service.overview(botId)).current, true);
+	// Two work executions still keep the old container, whatever the pass.
+	fingerprint('fingerprint-4');
+	service.setActivity(botId, {
+		...idle,
+		runningSessions: 3,
+		rememberSessions: 1,
+	});
+	await service.prepareSession(botId);
+	assert.equal((await service.overview(botId)).current, false);
+});
+
 test('an unknown fingerprint never updates; an AppArmor-only change does', async (t) => {
 	const { service, driver, fingerprint } = setup(t);
 	await service.start(botId);

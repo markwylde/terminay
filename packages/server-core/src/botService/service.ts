@@ -182,7 +182,13 @@ export interface BotServiceHooks {
 	};
 	readonly removeHelpers: () => Promise<void>;
 	/** Combine with Shell/Desktop counts before calling environment.setActivity. */
-	readonly activity: (botId: string, running: number, queued: number) => void;
+	/** `remembering` counts the remember executions among `running`. */
+	readonly activity: (
+		botId: string,
+		running: number,
+		queued: number,
+		remembering: number,
+	) => void;
 	readonly process?: (options: BotAgentProcessOptions) => BotAgentProcess;
 	readonly now?: () => number;
 	/** Timers for the done check; tests inject a fake clock. */
@@ -329,6 +335,10 @@ export class BotService extends EventEmitter {
 	}
 	/** Turns this process is starting: running, but with no live runner yet. */
 	private readonly starting = new Set<string>();
+	/** Per bot, work executions that have not yet had their first container
+	 * preparation, so a remember execution queued after them prepares after
+	 * them and never holds back a container update they would apply. */
+	private readonly workPreparations = new Map<string, Set<Promise<void>>>();
 	private readonly stoppingBots = new Set<string>();
 	/**
 	 * Bumped whenever a bot's Terminay MCP access is taken away, so an
@@ -489,11 +499,12 @@ export class BotService extends EventEmitter {
 						: { firing: 'skipped', state: 'stopped', open: false, reason }),
 				});
 			},
-			changed: (id, active, queued) => {
+			changed: (id, active, queued, remembering) => {
 				this.hooks.activity(
 					id,
 					active,
 					this.bots.get(id).enabled === false ? 0 : queued,
+					remembering,
 				);
 				this.changed(id);
 			},
@@ -905,7 +916,13 @@ export class BotService extends EventEmitter {
 			if (!this.queue.blocked(botId)) this.queue.unblock(botId);
 		} else {
 			this.queue.pause(botId);
-			this.hooks.activity(botId, this.queue.active(botId).length, 0);
+			const active = this.queue.active(botId);
+			this.hooks.activity(
+				botId,
+				active.length,
+				0,
+				active.filter((i) => i.origin.kind === 'remember').length,
+			);
 		}
 	}
 	driverForRuntime(): Promise<EngineDriver> {
@@ -1738,14 +1755,41 @@ export class BotService extends EventEmitter {
 		return 'finishing';
 	}
 	private run(item: BotQueuedTurn): Promise<BotRunResult> {
-		const task = this.runNow(item);
+		const preparationSettled =
+			item.origin.kind === 'remember'
+				? () => {}
+				: this.trackWorkPreparation(item.botId);
+		const task = this.runNow(item, preparationSettled);
 		this.activeRuns.set(item.sessionId, { botId: item.botId, task });
 		void task
-			.finally(() => this.activeRuns.delete(item.sessionId))
+			.finally(() => {
+				preparationSettled();
+				this.activeRuns.delete(item.sessionId);
+			})
 			.catch(() => undefined);
 		return task;
 	}
-	private async runNow(item: BotQueuedTurn): Promise<BotRunResult> {
+	/** Registers a work execution's first preparation; the returned call
+	 * marks it settled and may be called more than once. */
+	private trackWorkPreparation(botId: string): () => void {
+		let settle!: () => void;
+		const preparation = new Promise<void>((resolve) => {
+			settle = resolve;
+		});
+		const pending = this.workPreparations.get(botId) ?? new Set();
+		pending.add(preparation);
+		this.workPreparations.set(botId, pending);
+		return () => {
+			pending.delete(preparation);
+			if (!pending.size && this.workPreparations.get(botId) === pending)
+				this.workPreparations.delete(botId);
+			settle();
+		};
+	}
+	private async runNow(
+		item: BotQueuedTurn,
+		preparationSettled: () => void,
+	): Promise<BotRunResult> {
 		const record = this.sessions.get(item.sessionId);
 		// The watched execution may have ended or begun waiting on the user
 		// while this check-in was queued.
@@ -1842,6 +1886,11 @@ export class BotService extends EventEmitter {
 				for (let attempt = 1; ; attempt++) {
 					stage = 'prepare';
 					try {
+						// A remember execution prepares after the work executions
+						// already starting, so the reply it sits beside can update an
+						// out-of-date container first (ADR-0152).
+						if (remember)
+							await Promise.all(this.workPreparations.get(record.botId) ?? []);
 						startupPermit = await this.acquireStartup(
 							record.id,
 							this.retryDeadline(record.id, firstAttemptAt),
@@ -1853,9 +1902,15 @@ export class BotService extends EventEmitter {
 						// Recordings whose append failed are retried before the
 						// bot's next execution is prepared. Never throws.
 						await this.remember.resume([record.botId]);
-						prepared = await this.hooks.environment.prepareSession(
-							record.botId,
-						);
+						try {
+							prepared = await (remember
+								? this.hooks.environment.prepareSession(record.botId, {
+										remember: true,
+									})
+								: this.hooks.environment.prepareSession(record.botId));
+						} finally {
+							preparationSettled();
+						}
 						if (this.cancelledStarts.delete(record.id))
 							return { cleanup: 'ok' };
 						// Logged and never thrown: a failure cannot stop the start.
@@ -2568,7 +2623,7 @@ export class BotService extends EventEmitter {
 							['terminay-run', '--kill-all'],
 							{ user: 'root', deadlineMs: BOT_KILL_DEADLINE_MS },
 						);
-					this.hooks.activity(bot.id, 0, 0);
+					this.hooks.activity(bot.id, 0, 0, 0);
 					this.queue.unblock(bot.id, true);
 					if (bot.enabled === false) this.queue.pause(bot.id);
 				} catch {

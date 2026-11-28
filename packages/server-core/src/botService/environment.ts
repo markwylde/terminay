@@ -134,6 +134,9 @@ export class BotEnvironmentService extends EventEmitter {
 	private readonly queues = new Map<string, Promise<unknown>>();
 	private readonly deadlines = new Map<string, BotIdleDeadline>();
 	private readonly activity = new Map<string, BotActivity>();
+	/** Bots whose remember execution has begun preparing its container, and
+	 * may have a process in it, until no remember execution is active. */
+	private readonly rememberInContainer = new Set<string>();
 	private readonly appArmorDecisions = new Map<
 		string,
 		Promise<BotAppArmorDecision>
@@ -622,8 +625,10 @@ export class BotEnvironmentService extends EventEmitter {
 		}
 	}
 	/** A running container is updated on its own only when it is out of date
-	 * and idle: the session being prepared is the only one, and no shell or
-	 * desktop is open. An unknown image fingerprint never counts as out of date. */
+	 * and idle: the session being prepared is the only work execution, no
+	 * remember execution has begun preparing (one only waiting to start does
+	 * not count), and no shell or desktop is open. An unknown image
+	 * fingerprint never counts as out of date. */
 	private async outdatedWhileIdle(
 		driver: EngineDriver,
 		id: string,
@@ -633,7 +638,8 @@ export class BotEnvironmentService extends EventEmitter {
 		if (!fingerprint) return false;
 		const activity = this.activity.get(id) ?? noActivity;
 		if (
-			activity.runningSessions > 1 ||
+			activity.runningSessions - (activity.rememberSessions ?? 0) > 1 ||
+			this.rememberInContainer.has(id) ||
 			activity.shells > 0 ||
 			activity.desktops > 0
 		)
@@ -700,6 +706,7 @@ export class BotEnvironmentService extends EventEmitter {
 		this.deadlines.delete(id);
 		this.bots.delete(id);
 		this.activity.delete(id);
+		this.rememberInContainer.delete(id);
 		this.states.delete(id);
 	}
 	async cleanupDeleted(
@@ -713,10 +720,16 @@ export class BotEnvironmentService extends EventEmitter {
 	/** Called after acquiring the turn lease: the container runs, the agent's
 	 * own config files are in place, and its native memory directory is linked
 	 * to the bot's memories. The per-bot queue runs the link step for one
-	 * preparation at a time. */
-	prepareSession(id: string): Promise<BotPreparedSession> {
+	 * preparation at a time. A remember execution never updates the container
+	 * itself, and from its preparation on, no other preparation replaces the
+	 * container under it (ADR-0152). */
+	prepareSession(
+		id: string,
+		options: { readonly remember?: boolean } = {},
+	): Promise<BotPreparedSession> {
 		return this.enqueue(id, async () => {
-			await this.startNow(id, true);
+			if (options.remember) this.rememberInContainer.add(id);
+			await this.startNow(id, !options.remember);
 			const driver = await this.hooks.engine();
 			const bot = this.definition(id);
 			await this.restoreConfig(driver, bot);
@@ -860,6 +873,7 @@ export class BotEnvironmentService extends EventEmitter {
 		)
 			throw new TypeError('invalid bot activity');
 		this.activity.set(id, { ...activity });
+		if (!activity.rememberSessions) this.rememberInContainer.delete(id);
 		this.armIdle(id);
 	}
 	private armIdle(id: string): void {

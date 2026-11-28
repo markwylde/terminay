@@ -40,7 +40,13 @@ export interface BotQueueHooks {
 	run(item: BotQueuedTurn): Promise<BotRunResult | undefined>;
 	suspend(sessionId: string): Promise<void>;
 	cancelled(item: BotQueuedTurn, reason: string): void;
-	changed(botId: string, running: number, queued: number): void;
+	/** `remembering` counts the remember executions among `running`. */
+	changed(
+		botId: string,
+		running: number,
+		queued: number,
+		remembering: number,
+	): void;
 	failure(item: BotQueuedTurn, failure: BotQueueFailure): void | Promise<void>;
 }
 const isCheckIn = (item: BotQueuedTurn): boolean =>
@@ -250,6 +256,7 @@ export class BotTurnQueue {
 			id,
 			lane.active.size,
 			lane.waiting.length + lane.remembering.length,
+			[...lane.active.values()].filter(isRemember).length,
 		);
 	}
 	/** Moves reserved-slot executions into free ordinary slots, oldest first,
