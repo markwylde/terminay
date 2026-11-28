@@ -70,10 +70,12 @@ export function memoryHelper() {
 	const files = new Map();
 	const changes = new EventEmitter();
 	const writes = [];
+	const appends = [];
 	let references = 0;
 	return {
 		files,
 		writes,
+		appends,
 		changes,
 		get references() {
 			return references;
@@ -97,6 +99,14 @@ export function memoryHelper() {
 				async writeText(path, contents) {
 					writes.push(path);
 					files.set(path.slice(9), { text: contents, at: Date.now() });
+					changes.emit('changed');
+				},
+				async appendText(path, text) {
+					appends.push(path);
+					const name = path.slice(9);
+					const old = files.get(name)?.text ?? '';
+					const gap = old && !old.endsWith('\n') ? '\n' : '';
+					files.set(name, { text: old + gap + text, at: Date.now() });
 					changes.emit('changed');
 				},
 				async remove(path) {

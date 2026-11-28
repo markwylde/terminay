@@ -609,6 +609,7 @@ function memoryHelper(files: BotFilesService): BotMemoryHelper {
 						})(),
 					);
 				},
+				appendText: (path, text) => view.append(path, Buffer.from(text)),
 				remove: (path) => view.delete(path),
 				watch: (_path, changed) => {
 					let closed = false;

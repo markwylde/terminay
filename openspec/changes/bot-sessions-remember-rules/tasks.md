@@ -12,7 +12,7 @@
 
 ## 3. Memory index
 
-- [ ] 3.1 Add `appendText` to `BotMemoryFiles` and to the Files helper behind it, as an `O_APPEND` write of whole lines that never replaces the file. When the file lacks a trailing line break, the helper writes one first. Verified by files-helper tests: a concurrent writer's content survives an append, and a file without a trailing line break gets the new line on its own line.
+- [x] 3.1 Add `appendText` to `BotMemoryFiles` and to the Files helper behind it, as an `O_APPEND` write of whole lines that never replaces the file. When the file lacks a trailing line break, the helper writes one first. Verified by files-helper tests: a concurrent writer's content survives an append, and a file without a trailing line break gets the new line on its own line.
 - [ ] 3.2 In `memories.ts`, add `reconcileIndex`, `appendIndex` and a per-bot promise chain. The index is created when missing. A memory counts as referenced only through an exact link target or a whole-word file name. A missing memory gets a `- [Title](file.md): description` line, taken from frontmatter, then the heading, then the file name. Title and description are flattened to one line, with `[`, `]` and `\` in the title escaped. Lines are cut to 500 bytes, description first and then title, always keeping the complete `](file.md)` reference. Existing lines are never changed. Verified by `bot-memories.test.mjs`:
   - 35 files and no index give 35 lines;
   - `notes.md` is not hidden by a `release-notes.md` line;

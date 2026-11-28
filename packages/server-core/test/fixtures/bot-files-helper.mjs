@@ -164,6 +164,14 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
 		writes.delete(id);
 		send({ id, ok: true });
 		changed(w.path);
+	} else if (m.op === 'append') {
+		const data = Buffer.from(m.data, 'base64');
+		const old = files.get(m.path) ?? Buffer.alloc(0);
+		const gap = old.length && old[old.length - 1] !== 10 ? '\n' : '';
+		files.set(m.path, Buffer.concat([old, Buffer.from(gap), data]));
+		home.set(m.path, 'file');
+		send({ id, ok: true });
+		changed(m.path);
 	} else if (m.op === 'watch') {
 		watchers.add(id);
 		send({ id, ok: true });

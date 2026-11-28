@@ -28,6 +28,11 @@ export interface BotMemoryFiles {
 	): Promise<readonly { name: string; type: string; modifiedAt: number }[]>;
 	readText(path: string, maxBytes: number): Promise<string>;
 	writeText(path: string, contents: string): Promise<void>;
+	/**
+	 * Appends whole lines with one O_APPEND write, never replacing the file. A
+	 * missing final line break is written first.
+	 */
+	appendText(path: string, text: string): Promise<void>;
 	remove(path: string): Promise<void>;
 	watch(path: 'memories', changed: () => void): () => void;
 	release(): void;
