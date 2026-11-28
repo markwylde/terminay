@@ -7,7 +7,7 @@ working, sleeping, …) and draw it in greys, and Terminay uses neither.
 
 ## What Changes
 
-- While a bot is idle or stopped, every avatar that carries its activity dot is
+- While a bot is stopped (its machine is off), every avatar that carries its activity dot is
   drawn in greyscale: a Critter in Chara's mono, a picture desaturated, and a
   Character tile in the grey of its colour's luminance. The dot keeps its
   colour.

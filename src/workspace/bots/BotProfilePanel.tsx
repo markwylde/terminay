@@ -264,7 +264,7 @@ export function BotProfilePanel({
 									avatarStyle: form.avatarStyle,
 									colour: form.colour,
 								}}
-								size="lg"
+								size="xl"
 							/>
 						</div>
 						<div className="bots-avatar-picker__controls">

@@ -7,15 +7,17 @@ it, and the avatar draws the activity dot as a child `<i>`. Critters come from
 
 ## Goals / Non-Goals
 
-- Goal: a bot's avatar shows at a glance whether it is busy or dormant.
+- Goal: a bot's avatar shows at a glance whether its machine is running.
 - Goal: anyone who finds the motion distracting can turn it off.
 - Non-goal: changing activity states or dot colours, or animating avatars that
   have no activity.
 
 ## Decisions
 
-- **Dormant means `idle` or `stopped`.** Those draw in greys. `working`,
-  `queued` and `needs-you` stay in colour.
+- **Dormant means `stopped`** (environment stopped, not created or failed).
+  Only that draws in greys. `idle` keeps its colour: the machine is on and
+  ready, and grey on an idle bot read as "off". `working`, `queued` and
+  `needs-you` stay in colour.
 - **Activity → Chara state.** working → `working`, queued → `thinking`,
   stopped → `sleeping`, idle → `idle`. needs-you → `idle`: Chara's `error`
   would misreport a bot that is only waiting, and the red dot already asks for
@@ -36,6 +38,7 @@ it, and the avatar draws the activity dot as a child `<i>`. Critters come from
 
 ## Risks / Trade-offs
 
-- An idle bot no longer shows its chosen colour in the roster until it works.
+- An idle and a working bot both show colour; the activity dot and the
+  Critter's animation tell them apart.
 - Changing `mono` rebuilds the Critter's SVG; this happens only when a bot
   moves between dormant and active.

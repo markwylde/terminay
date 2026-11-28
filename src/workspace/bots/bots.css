@@ -311,7 +311,7 @@ button.bots-chip.bots-chip--on {
 	border-radius: inherit;
 	object-fit: cover;
 }
-/* An idle or stopped bot's picture is greyscale; its activity dot is not.
+/* A stopped bot's picture is greyscale; its activity dot is not.
    A Critter draws itself in greys (Chara's mono). */
 .bots-avatar--dormant img {
 	filter: grayscale(1);
@@ -714,6 +714,12 @@ button.bots-chip.bots-chip--on {
 	align-items: flex-start;
 	gap: 14px;
 	flex-wrap: wrap;
+}
+.bots-avatar--xl {
+	width: 56px;
+	height: 56px;
+	border-radius: 12px;
+	font-size: 18px;
 }
 .bots-avatar-picker__preview {
 	padding-top: 20px;

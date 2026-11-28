@@ -1,18 +1,18 @@
 ## ADDED Requirements
 
-### Requirement: Dormant bots have greyscale avatars
+### Requirement: Stopped bots have greyscale avatars
 
-While a bot is idle or stopped, every surface showing its avatar with its activity dot SHALL draw the avatar in greyscale: a Critter or picture desaturated, a Character tile in the grey of its colour's luminance. While the bot is working, queued, or needs you, the avatar SHALL be in colour. The activity dot SHALL keep its colour. Avatars without an activity dot SHALL be in colour.
+While a bot is stopped, every surface showing its avatar with its activity dot SHALL draw the avatar in greyscale: a Critter or picture desaturated, a Character tile in the grey of its colour's luminance. While the bot is idle, working, queued, or needs you, the avatar SHALL be in colour. The activity dot SHALL keep its colour. Avatars without an activity dot SHALL be in colour.
 
 #### Scenario: Idle bot in the sidebar roster
 
 - **WHEN** a bot with a Critter avatar has no live, queued, or waiting session and its environment is running
-- **THEN** its avatar in Home's sidebar roster is greyscale and its activity dot is green
+- **THEN** its avatar in Home's sidebar roster is in colour and its activity dot is green
 
 #### Scenario: Bot starts working
 
 - **WHEN** that bot starts a session
-- **THEN** its avatar returns to colour and its activity dot turns amber
+- **THEN** its avatar stays in colour and its activity dot turns amber
 
 #### Scenario: Stopped Character bot
 
@@ -36,4 +36,4 @@ While the device's **Animate bot avatars** setting is on, a Critter avatar shown
 #### Scenario: Animation turned off
 
 - **WHEN** the user turns Accessibility › Animate bot avatars off on this device
-- **THEN** every Critter avatar is still, and a dormant bot's avatar is still greyscale
+- **THEN** every Critter avatar is still, and a stopped bot's avatar is still greyscale
