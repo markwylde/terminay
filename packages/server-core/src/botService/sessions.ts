@@ -639,15 +639,39 @@ export class BotSessionStore extends EventEmitter {
 		e.dirty = false;
 		this.emit('changed', { botId: e.record.botId });
 	}
+	/**
+	 * Keeps the newest 200 sessions or 30 days, whichever is more, counting
+	 * no remember session; and, apart from them, the newest 50 remember
+	 * sessions or 7 days, whichever is more (ADR-0152).
+	 */
 	retain(botId: string): void {
 		const records = this.list(botId);
-		const cutoff = this.now() - 30 * 24 * 60 * 60_000;
-		for (const record of records.slice(200))
-			if (
-				record.startedAt < cutoff &&
-				!['running', 'needs-you', 'suspended', 'queued'].includes(record.state)
-			)
-				this.remove(record.id);
+		const day = 24 * 60 * 60_000;
+		const bound = (
+			kept: readonly BotSessionRecord[],
+			newest: number,
+			days: number,
+		) => {
+			const cutoff = this.now() - days * day;
+			for (const record of kept.slice(newest))
+				if (
+					record.startedAt < cutoff &&
+					!['running', 'needs-you', 'suspended', 'queued'].includes(
+						record.state,
+					)
+				)
+					this.remove(record.id);
+		};
+		bound(
+			records.filter((r) => r.origin.kind !== 'remember'),
+			200,
+			30,
+		);
+		bound(
+			records.filter((r) => r.origin.kind === 'remember'),
+			50,
+			7,
+		);
 	}
 	removeBot(botId: string): void {
 		for (const r of this.list(botId)) this.remove(r.id);

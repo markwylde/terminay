@@ -309,3 +309,75 @@ test('a remember origin and its recording marker load; malformed ones are refuse
 	])
 		assert.throws(() => parseBotSessionRecord(base({ remember: bad })));
 });
+/** Write ended session records straight to disk, as a restart would find them. */
+function seedRecords(root, template, specs) {
+	const ids = [];
+	for (const [n, spec] of specs.entries()) {
+		const id = `${spec.prefix}${n.toString(16).padStart(24 - spec.prefix.length, '0')}`;
+		mkdirSync(join(root, id));
+		writeFileSync(
+			join(root, id, 'session.json'),
+			JSON.stringify({
+				...template,
+				id,
+				origin: spec.origin,
+				firing: spec.origin.kind === 'chat' ? null : 'sent',
+				state: 'completed',
+				open: false,
+				startedAt: spec.at,
+				endedAt: spec.at,
+			}),
+		);
+		ids.push(id);
+	}
+	return ids;
+}
+const DAY = 24 * 60 * 60_000;
+const rememberOrigin = { kind: 'remember', messageId: 'a'.repeat(24) };
+test('remember sessions are retained under their own bound and never crowd out chat sessions', (t) => {
+	const { root, store: seeder } = setup(t);
+	const seed = seeder.create(botId, { kind: 'chat' }, snapshot);
+	const template = JSON.parse(readFileSync(join(root, seed.id, 'session.json'), 'utf8'));
+	rmSync(join(root, seed.id), { recursive: true });
+	const now = 100 * DAY;
+	const old = seedRecords(
+		root,
+		template,
+		Array.from({ length: 200 }, (_, n) => ({ prefix: 'a', origin: { kind: 'chat' }, at: now - 40 * DAY + n })),
+	);
+	const recent = seedRecords(
+		root,
+		template,
+		Array.from({ length: 300 }, (_, n) => ({ prefix: 'b', origin: { kind: 'chat' }, at: now - 3_600_000 + n })),
+	);
+	const remember = seedRecords(
+		root,
+		template,
+		Array.from({ length: 300 }, (_, n) => ({ prefix: 'c', origin: rememberOrigin, at: now - 3_600_000 + n })),
+	);
+	const store = new BotSessionStore(root, undefined, () => now);
+	store.retain(botId);
+	const kept = new Set(store.list(botId).map((r) => r.id));
+	assert.equal(kept.size, 600);
+	assert.ok(recent.every((id) => kept.has(id)), 'the 300 recent chat sessions are kept');
+	assert.ok(old.every((id) => !kept.has(id)), 'the 200 old chat sessions are removed');
+	assert.ok(remember.every((id) => kept.has(id)), 'all 300 remember sessions from today are kept');
+});
+test('when every remember session is older than 7 days the newest 50 are kept', (t) => {
+	const { root, store: seeder } = setup(t);
+	const seed = seeder.create(botId, { kind: 'chat' }, snapshot);
+	const template = JSON.parse(readFileSync(join(root, seed.id, 'session.json'), 'utf8'));
+	rmSync(join(root, seed.id), { recursive: true });
+	const now = 100 * DAY;
+	const ids = seedRecords(
+		root,
+		template,
+		Array.from({ length: 60 }, (_, n) => ({ prefix: 'c', origin: rememberOrigin, at: now - 10 * DAY + n })),
+	);
+	const store = new BotSessionStore(root, undefined, () => now);
+	store.retain(botId);
+	const kept = new Set(store.list(botId).map((r) => r.id));
+	assert.equal(kept.size, 50);
+	assert.ok(ids.slice(0, 10).every((id) => !kept.has(id)), 'the 10 oldest are removed');
+	assert.ok(ids.slice(10).every((id) => kept.has(id)));
+});
