@@ -589,6 +589,36 @@ export class BotMessageStore extends EventEmitter {
 		const { change: _, deleted: __, ...message } = row;
 		return structuredClone(thread ? { ...message, thread } : message);
 	}
+	/**
+	 * The posts before a message in the same place, oldest first: the top
+	 * level, or the message's thread (its root and replies). Actions are left
+	 * out. Used for a remember execution's context (ADR-0152).
+	 */
+	before(
+		botId: string,
+		messageId: string,
+		limit: number,
+	): { readonly author: 'user' | 'bot'; readonly text: string }[] {
+		const s = this.state(botId),
+			message = this.row(s, messageId),
+			thread = message.threadId;
+		return this.latest(s)
+			.filter(
+				(r) =>
+					r.sequence < message.sequence &&
+					r.activity === undefined &&
+					(thread ? r.id === thread || r.threadId === thread : !r.threadId),
+			)
+			.slice(0, Math.max(0, limit))
+			.reverse()
+			.map((r) => ({ author: r.author, text: r.text }));
+	}
+	/** Whether the log holds an action entry of this execution with this tool. */
+	hasActivity(botId: string, executionId: string, tool: string): boolean {
+		return this.latest(this.state(botId)).some(
+			(r) => r.executionId === executionId && r.activity?.tool === tool,
+		);
+	}
 	get(botId: string, messageId: string): BotMessage {
 		const s = this.state(botId),
 			row = this.row(s, messageId);

@@ -20,6 +20,7 @@ export * from './process.js';
 export * from './processExhaustion.js';
 export * from './protocol.js';
 export * from './queue.js';
+export * from './remember.js';
 export * from './rfb.js';
 export * from './service.js';
 export * from './sessions.js';
