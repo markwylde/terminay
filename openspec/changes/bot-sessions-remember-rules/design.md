@@ -175,3 +175,16 @@ Nothing is migrated ahead of time. At each bot's next execution, the link is pla
 ## Open Questions
 
 - No in-force ADR needs revisiting beyond ADR-0134, which ADR-0152 supersedes in part.
+
+## Implementation notes
+
+Groups 1, 2, 3 and 5 against the real code. Small corrections and the shapes later groups build on:
+
+- **Preparation result.** `BotEnvironment.prepareSession` returns `BotPreparedSession = { environment, memoryLink }`, where `memoryLink` is `'linked' | 'unchanged' | 'refused:<reason>' | null` (null when the agent declares no native memory). `terminay-init --memory-link` always exits 0 and prints its status; an exec failure or unexpected output becomes `refused:exec-failed` or `refused:unexpected-output`. Each refusal is logged.
+- **Briefing page budget.** `BotMessages.list`'s page byte cap (6.5 KiB) would hold only about five of eight 1 KiB user excerpts. `list` gains `pageBytes` beside `excerptBytes`; the briefing passes its 12 KiB budget. Runtime tools pass neither, so their pages are unchanged.
+- **Referenced memories.** The whole-word rule alone decides whether the index references a memory. A Markdown link to exactly that file name already satisfies it, because `(` and `)` are boundaries.
+- **Index lock.** `BotMemories.withIndex(botId, fn)` runs `fn({ read, append })` alone among the bot's index changes (not re-entrant). `appendIndex` and `reconcileIndex` use it. The remember pass's step 1 (mark `preexisting` under the lock) should use it too.
+- **Creating an empty index.** When no index exists and there is nothing to append, reconciliation creates an empty `MEMORY.md` with a plain write. Otherwise the index is only ever appended to, and an append creates it.
+- **Context fallback.** At hand-over, the bounded index is added after the snapshot's context block (instructions, notes, pinned memories) under the heading `## Memory index (/home/bot/memories/MEMORY.md)`, ahead of the briefing. It is read at hand-over, so it holds lines added while the execution waited.
+- **Remember origin in 3.4.** The 3.4 tests assert that a `remember` execution neither reconciles nor carries the index. The assertion that its first message holds only its prompt depends on the 4.4 briefing bypass, so it lands with 4.4.
+- **Workspace compile shims.** The new `remember` origin and `memory` target need entries in the workspace's exhaustive maps for it to type-check. The workspace now has a Remember origin label and chip, an **Open memories** label with the Memories icon, and an App-level reveal that returns `elsewhere` for `memory`, as it does for `trigger`. The Memories panel shows `listing.memories` until 6.1 adds the index row. Group 6 replaces these.

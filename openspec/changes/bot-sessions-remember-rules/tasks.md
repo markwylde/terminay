@@ -55,7 +55,7 @@
 ## 5. Briefing
 
 - [x] 5.1 In `messages.ts`, add `excerptBytes: { user, bot }` to `list` (default 256/256) and `counts(botId, now)` returning `{ total, lastHour, lastDay }`, both leaving actions out. Verified by unit tests: runtime `chat_list` output is unchanged; counts ignore 300 action entries; the excerpt bound is UTF-8 safe.
-- [ ] 5.2 In `runtime.ts` `briefing`, use 8 messages with 1 KiB user and 256-byte bot excerpts, add `now`, `messageCounts` and `shown`, raise the budget to 12,288 bytes, implement the new trim order, and replace the closing line with the tested C1 text. Verified by `bot-runtime.test.mjs`: the 700-byte user message is kept whole; counts and shown are present after trimming; trimming happens in the specified order; the worst-case failure-text scenario stays within budget; "Fetch older context only when needed" is gone.
+- [x] 5.2 In `runtime.ts` `briefing`, use 8 messages with 1 KiB user and 256-byte bot excerpts, add `now`, `messageCounts` and `shown`, raise the budget to 12,288 bytes, implement the new trim order, and replace the closing line with the tested C1 text. Verified by `bot-runtime.test.mjs`: the 700-byte user message is kept whole; counts and shown are present after trimming; trimming happens in the specified order; the worst-case failure-text scenario stays within budget; "Fetch older context only when needed" is gone.
 
 ## 6. Workspace UI
 

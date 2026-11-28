@@ -3,7 +3,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import test from 'node:test';
-import {BOT_RUNTIME_TOOLS,BotExecutionRuntime} from '../dist/botService/runtime.js';
+import {BOT_RUNTIME_TOOLS,BRIEFING_BYTES,BotExecutionRuntime} from '../dist/botService/runtime.js';
 import {BotMessageStore} from '../dist/botService/messages.js';
 import {BotSessionStore} from '../dist/botService/sessions.js';
 const bot='abc123def456',other='abc123def457';
@@ -11,7 +11,7 @@ function setup(t){const root=mkdtempSync(join(tmpdir(),'bot-runtime-'));t.after(
  const triggers=[];const service={messages,sessions,now:()=>Date.now(),triggers:{list:()=>({revision:1,triggers})},queue:{promote:()=>true,active:()=>[]},redactMessage:async(_bot,text)=>runtime.sanitizeSecrets(_bot,text).replaceAll('secret','[redacted]'),postBotMessage:async(id,text,key,_captured,threadId)=>{runtime.assert(id);const record=sessions.get(id);return messages.post(record.botId,'bot',text,id,key,[],[],threadId);},stop:async(_bot,id)=>{sessions.patch(id,{state:'stopped',open:false,endedAt:Date.now()});}};
  runtime=new BotExecutionRuntime(service,async()=>{throw Error('no engine access');},'server');
  const create=(botId=bot,text='Open BBC')=>{const message=messages.post(botId,'user',text,null,Math.random().toString());const record=sessions.create(botId,{kind:'chat',messageId:message.id},{agentId:'fake',modelId:null,signIn:{kind:'none'},approvalMode:'autonomous',instructions:'',context:''});runtime.register(record.id);sessions.patch(record.id,{state:'running'});return sessions.get(record.id);};return {runtime,messages,sessions,service,create,triggers};}
-test('fresh execution context is bounded and provider output is not communication',async t=>{const r=setup(t);for(let i=0;i<50;i++)r.messages.post(bot,'user','Context '+i+'x'.repeat(2000),null,'history-'+i);const current=r.create();assert.ok(Buffer.byteLength(r.runtime.briefing(current.id))<12000);r.sessions.append(current.id,{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'Private output'}});assert.ok(!r.messages.list(bot).items.some(i=>i.excerpt.includes('Private output')));const page=await r.runtime.call(current.id,'chat_list',{});assert.equal(page.items.length,10);assert.ok(Buffer.byteLength(JSON.stringify(page))<=8192);await assert.rejects(r.runtime.call(current.id,'chat_list',{limit:100}));});
+test('fresh execution context is bounded and provider output is not communication',async t=>{const r=setup(t);for(let i=0;i<50;i++)r.messages.post(bot,'user','Context '+i+'x'.repeat(2000),null,'history-'+i);const current=r.create();assert.ok(Buffer.byteLength(r.runtime.briefing(current.id).split('\n').at(-1))<=BRIEFING_BYTES);r.sessions.append(current.id,{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'Private output'}});assert.ok(!r.messages.list(bot).items.some(i=>i.excerpt.includes('Private output')));const page=await r.runtime.call(current.id,'chat_list',{});assert.equal(page.items.length,10);assert.ok(Buffer.byteLength(JSON.stringify(page))<=8192);await assert.rejects(r.runtime.call(current.id,'chat_list',{limit:100}));});
 test('live executions pass the shell/desktop gate side by side; revoked, ended and stale ones do not',async t=>{const r=setup(t),a=r.create(),b=r.create(bot,'Unrelated task');r.runtime.assert(a.id);r.runtime.assert(b.id);assert.equal(BOT_RUNTIME_TOOLS.some(x=>/^work_/.test(x.name)),false);await assert.rejects(r.runtime.call(a.id,'work_acquire',{}),/Unknown bot runtime tool/);const ended=r.create(bot,'Done');r.sessions.patch(ended.id,{state:'completed',open:false,endedAt:Date.now()});assert.throws(()=>r.runtime.assert(ended.id),/no longer active/);const stale=r.create(bot,'Old epoch');r.sessions.patch(stale.id,{runtime:{...r.sessions.get(stale.id).runtime,epoch:'stale'}});assert.throws(()=>r.runtime.assert(stale.id),/no longer active/);r.runtime.assert(a.id);r.runtime.assert(b.id);});
 test('replacement revokes late posts and shell access before cleanup',async t=>{const r=setup(t),a=r.create(),b=r.create(bot,'Sports instead');let finish,started;const began=new Promise(resolve=>started=resolve);r.service.stop=async(_bot,id)=>{started();await new Promise(resolve=>finish=resolve);r.sessions.patch(id,{state:'stopped',open:false});};const replace=r.runtime.call(b.id,'sessions_replace',{sessionId:a.id,revision:a.runtime.revision,key:'correction'});await began;await assert.rejects(r.runtime.call(a.id,'chat_post',{text:'Late BBC confirmation',key:'late'}),/active/);assert.throws(()=>r.runtime.assert(a.id),/no longer active/,'the replaced execution loses its shell gate while cleanup is pending');r.runtime.assert(b.id);finish();const receipt=await replace;assert.equal(receipt.status,'replaced');assert.equal('ownsWork' in receipt,false);assert.equal((await r.runtime.call(b.id,'sessions_replace',{sessionId:a.id,revision:a.runtime.revision,key:'correction'})).status,'replaced');assert.equal(r.messages.list(bot).items.filter(m=>m.author==='bot').length,0);});
 test('inbox delivery is accepted then consumed, idempotent and scoped',async t=>{const r=setup(t),a=r.create(),b=r.create(),outside=r.create(other);const delivered=await r.runtime.call(b.id,'sessions_post',{sessionId:a.id,text:'Use Sports',key:'one'});assert.equal(delivered.status,'accepted');await assert.rejects(r.runtime.call(a.id,'chat_post',{text:'Done',key:'before-ack'}),/inbox/);const inbox=await r.runtime.call(a.id,'sessions_inbox',{});assert.equal(inbox.items.length,1);await r.runtime.call(a.id,'sessions_ack',{messageId:delivered.messageId});assert.equal((await r.runtime.call(b.id,'sessions_post',{sessionId:a.id,text:'Use Sports',key:'one'})).status,'consumed');await assert.rejects(r.runtime.call(b.id,'sessions_post',{sessionId:a.id,text:'Different',key:'one'}),/different content/);await assert.rejects(r.runtime.call(b.id,'sessions_get',{sessionId:outside.id}),/not found/);});
@@ -26,7 +26,7 @@ test('execution summaries carry a compact origin, a short reason and the cause',
 test('failure-origin rows fit a page and a single read trims listed failures to 8 KiB',async t=>{const r=setup(t),me=r.create();for(let i=0;i<25;i++){const s=r.sessions.create(bot,{kind:'failure',failures:Array.from({length:20},(_,j)=>ref(j)),overflow:3},{agentId:'fake',modelId:null,signIn:{kind:'none'},approvalMode:'autonomous',instructions:'',context:''});r.runtime.register(s.id);r.sessions.patch(s.id,{state:'failed',open:false,endedAt:Date.now(),reason:worst(1024)});}let page=await r.runtime.call(me.id,'sessions_list',{limit:25});const rows=[];for(;;){assert.ok(Buffer.byteLength(JSON.stringify(page))<=8192);if(page.nextCursor)assert.ok(page.items.length>=5);rows.push(...page.items);if(!page.nextCursor)break;page=await r.runtime.call(me.id,'sessions_list',{limit:25,cursor:page.nextCursor});}assert.equal(rows.filter(i=>i.trigger.kind==='failure').length,25);const row=rows.find(i=>i.trigger.kind==='failure');assert.deepEqual(row.trigger,{kind:'failure',failureCount:23});const got=await r.runtime.call(me.id,'sessions_get',{sessionId:row.id});assert.ok(Buffer.byteLength(JSON.stringify(got))<=8192);assert.ok(got.failures.length>0&&got.failures.length<20);assert.equal(got.failures.length+got.failuresOmitted,23);});
 test('runner output reads tail first, continues to the start and is scoped to ended executions of this bot',async t=>{const r=setup(t),me=r.create();const output=`start\n${worst(20000)}\nError: spawn /usr/local/bin/codex EAGAIN`;const failed=fail(r,bot,'x',output);let page=await r.runtime.call(me.id,'sessions_output',{sessionId:failed.id});assert.match(page.text,/EAGAIN$/);assert.ok(Buffer.byteLength(page.text)<=6144);assert.ok(Buffer.byteLength(JSON.stringify(page))<=8192);const parts=[page.text];while(page.nextCursor){page=await r.runtime.call(me.id,'sessions_output',{sessionId:failed.id,cursor:page.nextCursor});assert.ok(lossless(page.text));parts.unshift(page.text);}assert.equal(parts.join(''),output);assert.ok(parts.length>3);await assert.rejects(r.runtime.call(me.id,'sessions_output',{sessionId:r.create().id}),/has not started/);const outside=fail(r,other,'x','secret output');await assert.rejects(r.runtime.call(me.id,'sessions_output',{sessionId:outside.id}),(e)=>/Execution not found/.test(e.message));await assert.rejects(r.runtime.call(me.id,'sessions_output',{sessionId:'b'.repeat(24)}),(e)=>/Execution not found/.test(e.message));const first=await r.runtime.call(me.id,'sessions_output',{sessionId:failed.id});const forged=first.nextCursor.replace(/.$/,(c)=>c==='0'?'1':'0');await assert.rejects(r.runtime.call(me.id,'sessions_output',{sessionId:failed.id,cursor:forged}),/Invalid cursor/);const sibling=fail(r,bot,'x',output);await assert.rejects(r.runtime.call(me.id,'sessions_output',{sessionId:sibling.id,cursor:first.nextCursor}),/another query/);const empty=fail(r,bot,'x','');assert.deepEqual(await r.runtime.call(me.id,'sessions_output',{sessionId:empty.id}),{sessionId:empty.id,state:'failed',text:'',nextCursor:null,truncated:false});});
 test('briefings list recent failures and unhealthy triggers within the budget',async t=>{const r=setup(t);const old=fail(r);r.sessions.patch(old.id,{endedAt:Date.now()-2*86_400_000});const recent=fail(r);r.triggers.push({id:'t'.repeat(24),name:'Gitea poll',health:{state:'failed',error:'condition exited 1: tea: command not found',cause:null}},{id:'u'.repeat(24),name:'Fine',health:{state:'healthy',error:null}});const me=r.create();const context=JSON.parse(r.runtime.briefing(me.id).split('\n').at(-1));assert.deepEqual(context.recentFailures.map(f=>f.id),[recent.id]);assert.equal(context.recentFailures[0].reason,'spawn /usr/local/bin/codex EAGAIN');assert.deepEqual(context.unhealthyTriggers,[{id:'t'.repeat(24),name:'Gitea poll',state:'failed',error:'condition exited 1: tea: command not found',cause:null}]);assert.match(r.runtime.briefing(me.id),/sessions_output/);});
-test('briefing trims messages, then triggers, then failures, then executions, with ten worst-case entries each',async t=>{const r=setup(t);for(let i=0;i<10;i++)r.messages.post(bot,'user',worst(1500),null,'m'+i);for(let i=0;i<10;i++)fail(r,bot,worst(1024));for(let i=0;i<10;i++)r.triggers.push({id:String(i).repeat(24),name:worst(128),health:{state:i%2?'blocked':'failed',error:worst(1024),cause:i%2?'processes':null}});for(let i=0;i<5;i++)r.create(bot,worst(1500));const me=r.create(bot,'Current task');const briefing=r.runtime.briefing(me.id),line=briefing.split('\n').at(-1),context=JSON.parse(line);assert.ok(line.startsWith('{"executionId":'));assert.ok(Buffer.byteLength(line)<=8192);assert.equal(context.recentMessages.items.length,1);assert.ok(context.recentFailures.length<=5&&context.unhealthyTriggers.length<=5);for(const f of context.recentFailures)assert.ok(Buffer.byteLength(f.reason)<=256&&lossless(f.reason));for(const g of context.unhealthyTriggers)assert.ok(Buffer.byteLength(g.error)<=256&&lossless(g.error));assert.equal(context.triggerMessage.text,'Current task');if(context.unhealthyTriggers.length<5)assert.equal(context.recentFailures.length+context.otherExecutions.length>0,true);if(context.recentFailures.length<5)assert.equal(context.unhealthyTriggers.length,0);if(context.otherExecutions.length<5)assert.equal(context.recentFailures.length,0);});
+test('briefing trims messages, then triggers, then failures, then executions, with ten worst-case entries each',async t=>{const r=setup(t);for(let i=0;i<10;i++)r.messages.post(bot,'user',worst(1500),null,'m'+i);for(let i=0;i<10;i++)fail(r,bot,worst(1024));for(let i=0;i<10;i++)r.triggers.push({id:String(i).repeat(24),name:worst(128),health:{state:i%2?'blocked':'failed',error:worst(1024),cause:i%2?'processes':null}});for(let i=0;i<5;i++)r.create(bot,worst(1500));const me=r.create(bot,'Current task');const briefing=r.runtime.briefing(me.id),line=briefing.split('\n').at(-1),context=JSON.parse(line);assert.ok(line.startsWith('{"executionId":'));assert.ok(Buffer.byteLength(line)<=BRIEFING_BYTES);const shown=context.recentMessages.items.length;assert.ok(shown>=1&&shown<4);for(const m of context.recentMessages.items)assert.ok(Buffer.byteLength(m.excerpt)<=256);assert.deepEqual(context.shown,{recent:shown,of:context.recentMessages.total});assert.ok(context.shown.of>=10);if(context.unhealthyTriggers.length<5)assert.equal(shown,1);assert.ok(context.recentFailures.length<=5&&context.unhealthyTriggers.length<=5);for(const f of context.recentFailures)assert.ok(Buffer.byteLength(f.reason)<=256&&lossless(f.reason));for(const g of context.unhealthyTriggers)assert.ok(Buffer.byteLength(g.error)<=256&&lossless(g.error));assert.equal(context.triggerMessage.text,'Current task');if(context.unhealthyTriggers.length<5)assert.equal(context.recentFailures.length+context.otherExecutions.length>0,true);if(context.recentFailures.length<5)assert.equal(context.unhealthyTriggers.length,0);if(context.otherExecutions.length<5)assert.equal(context.recentFailures.length,0);});
 
 test('the briefing claims no Terminay authority only for an execution without the terminay server', async t => {
 	const r = setup(t);
@@ -137,7 +137,7 @@ test('thread context trims first and keeps the root id within the budget', async
 	for (let i = 0; i < 200; i++) r.messages.post(bot, i % 2 ? 'bot' : 'user', worst(1500), i % 2 ? 'a'.repeat(24) : null, 'r' + i, [], [], root.id);
 	const me = replyExecution(r, root.id);
 	const line = r.runtime.briefing(me.id).split('\n').at(-1), context = JSON.parse(line);
-	assert.ok(Buffer.byteLength(line) <= 8192);
+	assert.ok(Buffer.byteLength(line) <= BRIEFING_BYTES);
 	assert.equal(context.thread.rootId, root.id);
 	assert.equal(context.thread.replyCount, 201);
 	assert.ok(lossless(context.thread.root.excerpt));
@@ -168,3 +168,77 @@ test('a running execution exposes its latest output and activity kinds, never th
 test('a check-in cannot stop or replace a watched execution waiting on the user',async t=>{const r=setup(t),watched=r.create();const record=r.sessions.create(bot,{kind:'check-in',watchedSessionId:watched.id,runningMinutes:15},{agentId:'fake',modelId:null,signIn:{kind:'none'},approvalMode:'autonomous',instructions:'',context:''});r.runtime.register(record.id);r.sessions.patch(record.id,{state:'running'});r.sessions.patch(watched.id,{state:'needs-you'});const revision=r.sessions.get(watched.id).runtime.revision;for(const tool of ['sessions_stop','sessions_replace'])await assert.rejects(r.runtime.call(record.id,tool,{sessionId:watched.id,revision,key:tool}),/waiting on the user/);assert.equal(r.sessions.get(watched.id).state,'needs-you');});
 test('a watched execution that starts waiting during the request is not stopped or replaced',async t=>{for(const tool of ['sessions_stop','sessions_replace']){const r=setup(t),watched=r.create();const record=r.sessions.create(bot,{kind:'check-in',watchedSessionId:watched.id,runningMinutes:15},{agentId:'fake',modelId:null,signIn:{kind:'none'},approvalMode:'autonomous',instructions:'',context:''});r.runtime.register(record.id);r.sessions.patch(record.id,{state:'running'});const redact=r.service.redactMessage;r.service.redactMessage=async(id,value)=>{r.sessions.patch(watched.id,{state:'needs-you'});return redact(id,value);};const revision=r.sessions.get(watched.id).runtime.revision;await assert.rejects(r.runtime.call(record.id,tool,{sessionId:watched.id,revision,key:tool}),/waiting on the user|Execution changed/);assert.equal(r.sessions.get(watched.id).state,'needs-you');}});
 test('live output is a capped latest slice, and ended output pages from its tail',async t=>{const r=setup(t),me=r.create(),target=r.create();r.service.lastActivity=()=>null;r.sessions.patch(target.id,{dispatchedAt:1000});r.sessions.runner(target.id,`START${'x'.repeat(30000)}`);let got=await r.runtime.call(me.id,'sessions_output',{sessionId:target.id});assert.equal(got.nextCursor,null);assert.ok(Buffer.byteLength(JSON.stringify(got))<=8192);assert.equal(got.text.includes('START'),false);r.sessions.runner(target.id,'NEWEST');got=await r.runtime.call(me.id,'sessions_output',{sessionId:target.id});assert.match(got.text,/NEWEST$/);await assert.rejects(r.runtime.call(me.id,'sessions_output',{sessionId:target.id,cursor:'x'}),/without a cursor/);r.sessions.patch(target.id,{state:'completed',open:false,endedAt:Date.now()});let page=await r.runtime.call(me.id,'sessions_output',{sessionId:target.id});assert.match(page.text,/NEWEST$/);assert.ok(page.nextCursor);const parts=[page.text];while(page.nextCursor){page=await r.runtime.call(me.id,'sessions_output',{sessionId:target.id,cursor:page.nextCursor});parts.unshift(page.text);}assert.ok(parts.join('').startsWith('START'));});
+
+test('a 700-byte user message is kept whole and bot posts stay at 256 bytes', t => {
+	const r = setup(t);
+	const rule = `${'Please keep this in mind for later. '.repeat(18).slice(0, 640)} for every workflow you start, add a trigger.`;
+	assert.ok(Buffer.byteLength(rule) >= 680 && Buffer.byteLength(rule) <= 720);
+	const user = r.messages.post(bot, 'user', rule, null, 'rule');
+	for (let i = 0; i < 3; i++)
+		r.messages.post(bot, 'bot', 'x'.repeat(2000), 'a'.repeat(24), 'b' + i);
+	const context = contextOf(r, r.create(bot, 'Start the release workflow').id);
+	const item = context.recentMessages.items.find((m) => m.id === user.id);
+	assert.equal(item.excerpt, rule);
+	assert.match(item.excerpt, /add a trigger\.$/);
+	for (const m of context.recentMessages.items.filter((m) => m.author === 'bot'))
+		assert.equal(Buffer.byteLength(m.excerpt), 256);
+});
+
+test('the briefing gives the server time, message counts and how many messages it shows', t => {
+	const r = setup(t);
+	const noon = Date.parse('2026-11-28T12:00:00.000Z');
+	let at = noon;
+	r.messages.now = () => at;
+	r.service.now = () => noon;
+	for (let i = 0; i < 161; i++) {
+		at = i < 122 ? noon - 3 * 86_400_000 + i : i < 150 ? noon - 2 * 3_600_000 + i : noon - 30 * 60_000 + i;
+		r.messages.post(bot, i % 3 ? 'user' : 'bot', `message ${i}`, i % 3 ? null : 'a'.repeat(24), 'm' + i);
+	}
+	at = noon - 60_000;
+	for (let i = 0; i < 300; i++)
+		r.messages.recordActivity(bot, 'b'.repeat(24), { text: `Opened terminal ${i}`, tool: 'open_terminal', outcome: 'done' });
+	const me = r.create(bot, 'What did I ask for?');
+	const context = contextOf(r, me.id);
+	assert.equal(context.now, '2026-11-28T12:00:00.000Z');
+	assert.deepEqual(context.messageCounts, { total: 162, lastHour: 12, lastDay: 40 });
+	assert.deepEqual(context.shown, { recent: 8, of: 162 });
+	assert.equal(context.recentMessages.items.length, 8);
+	assert.ok(context.recentMessages.items.every((m) => !m.activity));
+});
+
+test('older messages go before user excerpts are cut, and counts survive trimming', t => {
+	const r = setup(t);
+	// Active executions, failures and failing triggers put the briefing under pressure.
+	for (let i = 0; i < 5; i++) fail(r, bot, worst(1024));
+	for (let i = 0; i < 5; i++) r.create(bot, worst(1500));
+	for (let i = 0; i < 5; i++) r.triggers.push({ id: String(i).repeat(24), name: worst(128), health: { state: 'failed', error: worst(1024), cause: null } });
+	for (let i = 0; i < 9; i++) r.messages.post(bot, 'user', `${i}${'u'.repeat(1499)}`, null, 'm' + i);
+	const me = r.create(bot, 'Current task');
+	const line = r.runtime.briefing(me.id).split('\n').at(-1), context = JSON.parse(line);
+	assert.ok(Buffer.byteLength(line) <= BRIEFING_BYTES);
+	const items = context.recentMessages.items;
+	// Every trigger is kept, so messages and excerpts were trimmed first.
+	assert.equal(context.unhealthyTriggers.length, 5);
+	assert.ok(items.length < 8, 'the budget is under pressure');
+	const cut = items.filter((m) => m.author === 'user' && m.textBytes > 1024 && Buffer.byteLength(m.excerpt) <= 256);
+	// Excerpts are cut only once four messages remain, oldest first.
+	assert.ok(cut.length > 0, 'some user excerpts were cut');
+	if (cut.length) {
+		assert.ok(items.length <= 4);
+		assert.deepEqual(items.slice(items.length - cut.length), cut);
+	}
+	for (const m of items.slice(0, items.length - cut.length))
+		if (m.author === 'user' && m.textBytes > 1024) assert.ok(Buffer.byteLength(m.excerpt) > 1020);
+	assert.deepEqual(context.shown, { recent: items.length, of: context.recentMessages.total });
+	assert.ok(context.messageCounts.total >= 15);
+	assert.match(context.now, /^\d{4}-\d\d-\d\dT/);
+	assert.equal(context.otherExecutions.length, 5);
+});
+
+test('the briefing closes by asking to check the chat first, and never to fetch older context only when needed', t => {
+	const r = setup(t);
+	const briefing = r.runtime.briefing(r.create().id);
+	assert.ok(briefing.includes('Before acting or asking the user anything, check whether the chat already covers it: earlier messages may hold rules that still apply. Asking something the chat already answers is a failure.'));
+	assert.ok(briefing.includes('Do not infer completion from an old execution or replay old actions from message history.'));
+	assert.ok(!briefing.includes('Fetch older context only when needed'));
+});

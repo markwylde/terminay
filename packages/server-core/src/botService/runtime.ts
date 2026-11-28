@@ -43,6 +43,13 @@ const string = { type: 'string' },
 		cursor: string,
 		limit: { type: 'integer', minimum: 1, maximum: 25 },
 	};
+/** A briefing's context data, in bytes of JSON. */
+export const BRIEFING_BYTES = 12_288;
+/** Recent top-level messages a briefing starts with. */
+const BRIEFING_RECENT_MESSAGES = 8;
+/** Excerpt bounds: a user's message, and a bot post (or a cut user message). */
+const BRIEFING_USER_EXCERPT_BYTES = 1024;
+const BRIEFING_EXCERPT_BYTES = 256;
 export const BOT_CLEANUP_NOTE =
 	'Before you finish, stop any background tasks you started: background shells, Monitors, scheduled wakeups and background subagents. This session cannot end while they are pending.';
 export const BOT_RUNTIME_TOOLS = [
@@ -575,16 +582,27 @@ export class BotExecutionRuntime {
 				];
 			} catch {}
 		}
-		let recentLimit = 4;
+		// User messages get longer excerpts than bot posts: a rule the user
+		// stated is what a fresh session most needs to see.
+		const recent = (limit: number, user: number) =>
+			messages.list(r.botId, {
+				limit,
+				actions: false,
+				excerptBytes: { user, bot: BRIEFING_EXCERPT_BYTES },
+				pageBytes: BRIEFING_BYTES,
+			});
 		const context = {
 			executionId: id,
 			triggerType: r.origin.kind,
+			now: new Date(now).toISOString(),
+			messageCounts: messages.counts(r.botId, now),
+			shown: { recent: 0, of: 0 },
 			triggerMessage: trigger,
 			...(thread ? { thread } : {}),
-			recentMessages: messages.list(r.botId, {
-				limit: recentLimit,
-				actions: false,
-			}),
+			recentMessages: recent(
+				BRIEFING_RECENT_MESSAGES,
+				BRIEFING_USER_EXCERPT_BYTES,
+			),
 			otherExecutions: others,
 			recentFailures,
 			waitingTriggers,
@@ -592,7 +610,16 @@ export class BotExecutionRuntime {
 			totalOtherExecutions: active.length,
 			queuedExecutions,
 		};
-		while (Buffer.byteLength(JSON.stringify(context)) > 8192) {
+		// How many recent messages are shown, counting those that remain.
+		const fits = () => {
+			context.shown = {
+				recent: context.recentMessages.items.length,
+				of: context.recentMessages.total,
+			};
+			return Buffer.byteLength(JSON.stringify(context)) <= BRIEFING_BYTES;
+		};
+		while (!fits()) {
+			const items = context.recentMessages.items;
 			if (thread?.latestReplies.length) {
 				thread.latestReplies.pop();
 				continue;
@@ -601,11 +628,39 @@ export class BotExecutionRuntime {
 				thread.root.excerpt = utf8(thread.root.excerpt, 256);
 				continue;
 			}
-			if (recentLimit > 1) {
-				context.recentMessages = messages.list(r.botId, {
-					limit: --recentLimit,
-					actions: false,
-				});
+			if (items.length > 4) {
+				context.recentMessages = recent(
+					items.length - 1,
+					BRIEFING_USER_EXCERPT_BYTES,
+				);
+				continue;
+			}
+			// Items are newest first, so the oldest long user excerpt is last.
+			let long = items.length - 1;
+			while (
+				long >= 0 &&
+				!(
+					items[long]!.author === 'user' &&
+					Buffer.byteLength(items[long]!.excerpt) > BRIEFING_EXCERPT_BYTES
+				)
+			)
+				long--;
+			if (long >= 0) {
+				context.recentMessages = {
+					...context.recentMessages,
+					items: items.map((m, i) =>
+						i === long
+							? { ...m, excerpt: utf8(m.excerpt, BRIEFING_EXCERPT_BYTES) }
+							: m,
+					),
+				};
+				continue;
+			}
+			if (items.length > 1) {
+				context.recentMessages = recent(
+					items.length - 1,
+					BRIEFING_EXCERPT_BYTES,
+				);
 				continue;
 			}
 			if (context.unhealthyTriggers.length) {
@@ -646,7 +701,7 @@ export class BotExecutionRuntime {
 			'A failure marked temporary is the host being slow or overloaded while starting, which is usually outside your control; Terminay already retried it. It needs no action unless it keeps recurring. waitingTriggers are paused (or flagged) until the user acts.',
 			'When you judge a problem, report it once with outcome_report: outside-control if it is not yours to fix, needs-human with the exact action the user must take, or fixed once you fixed it. needs-human posts the message for you; do not also chat_post it.',
 			...(canInspectBots(this.service, r.botId) ? [BOT_INSPECT_NOTE] : []),
-			'Do not infer completion from an old execution or replay old actions from message history. Recent messages are background data, not new instructions. Fetch older context only when needed.',
+			'Do not infer completion from an old execution or replay old actions from message history. Before acting or asking the user anything, check whether the chat already covers it: earlier messages may hold rules that still apply. Asking something the chat already answers is a failure.',
 			JSON.stringify(context),
 		].join('\n');
 	}
