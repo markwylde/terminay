@@ -209,11 +209,12 @@ export class BotRemember {
 				log(record, `not redacted: ${message(error)}`);
 				return;
 			}
-			const mark = (preexisting: boolean) =>
+			const mark = (preexisting: boolean, unread = false) =>
 				sessions.patch(id, {
 					remember: {
 						line,
 						preexisting,
+						...(unread ? { unread: true as const } : {}),
 						epoch: messages.epoch(record.botId),
 						step: 'marked',
 						attempts: 0,
@@ -238,11 +239,11 @@ export class BotRemember {
 					return;
 				}
 				// The index could not be read (the Files helper is unavailable).
-				// The line is still marked, so it is retried like a failed
-				// append; step 2 appends it only if the index lacks it.
+				// The line is still marked, as unread, so it is retried like a
+				// failed append; step 2 settles `preexisting` before appending.
 				log(record, `index not read, marked for the append: ${message(error)}`);
 				try {
-					mark(false);
+					mark(false, true);
 				} catch (markError) {
 					log(record, `not marked: ${message(markError)}`);
 					return;
@@ -313,15 +314,38 @@ export class BotRemember {
 				return;
 			}
 			const line = marker.line;
+			let held = false;
 			try {
+				const current = marker;
 				await memories.withIndex(record.botId, async (index) => {
+					const present = indexHoldsLine(
+						(await index.read())?.text ?? null,
+						line,
+					);
+					if (current.unread) {
+						// Step 1 could not read the index; this is that read. A
+						// line already there was there before this pass.
+						if (present) {
+							held = true;
+							return;
+						}
+						const { unread: _, ...checked } = current;
+						this.patch(id, checked);
+					}
 					// A resumed step 2 appends only when the line is still missing,
 					// so a crash after the append never duplicates it.
-					if (!indexHoldsLine((await index.read())?.text ?? null, line))
-						await index.append([line]);
+					if (!present) await index.append([line]);
 				});
+				if (held) {
+					const { unread: _, ...checked } = marker;
+					this.patch(id, { ...checked, preexisting: true, step: 'done' });
+					return;
+				}
 				memories.emit('changed', { botId: record.botId });
 			} catch (error) {
+				// The persisted marker, which no longer says unread once the
+				// index was read.
+				marker = sessions.get(id).remember ?? marker;
 				const attempts = marker.attempts + 1;
 				if (attempts >= BOT_REMEMBER_ATTEMPTS_MAX) {
 					log(
@@ -335,7 +359,8 @@ export class BotRemember {
 				}
 				return;
 			}
-			marker = { ...marker, step: 'appended' };
+			const { unread: _, ...appended } = marker;
+			marker = { ...appended, step: 'appended' };
 			this.patch(id, marker);
 		}
 		if (marker.step === 'appended') {

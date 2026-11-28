@@ -182,6 +182,11 @@ export interface BotRememberMarker {
 	readonly line: string;
 	/** The index already held this exact line when it was marked. */
 	readonly preexisting: boolean;
+	/**
+	 * The index could not be read when it was marked, so `preexisting` is not
+	 * known yet: step 2 checks it before it appends.
+	 */
+	readonly unread?: true;
 	/** The message log epoch when it was marked; a change means Clear chat. */
 	readonly epoch: string;
 	readonly step: BotRememberStep;

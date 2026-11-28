@@ -290,6 +290,8 @@ test('a remember origin and its recording marker load; malformed ones are refuse
 	// means dropped. A line appended after failed attempts stays done.
 	const read = (m) =>
 		parseBotSessionRecord(base({ remember: { ...marker, ...m } })).remember;
+	assert.equal(read({ unread: true }).unread, true);
+	assert.equal('unread' in read({}), false);
 	assert.equal(read({ step: 'done', attempts: 3 }).step, 'dropped');
 	assert.equal(read({ step: 'done', attempts: 2 }).step, 'done');
 	assert.equal(
@@ -316,6 +318,8 @@ test('a remember origin and its recording marker load; malformed ones are refuse
 		{ ...marker, attempts: -1 },
 		{ ...marker, attempts: 1.5 },
 		{ ...marker, extra: true },
+		{ ...marker, unread: false },
+		{ ...marker, unread: 'yes' },
 	])
 		assert.throws(() => parseBotSessionRecord(base({ remember: bad })));
 });

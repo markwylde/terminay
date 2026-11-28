@@ -742,6 +742,7 @@ test('a line whose index cannot be read at completion is marked, then appended a
 		{
 			line: RULE,
 			preexisting: false,
+			unread: true,
 			epoch: undefined,
 			step: 'marked',
 			attempts: 1,
@@ -757,6 +758,24 @@ test('a line whose index cannot be read at completion is marked, then appended a
 	);
 	assert.equal(remembered(r).length, 1);
 	assert.equal(r.state.sessions.get(pass.id).remember.step, 'done');
+	assert.equal('unread' in r.state.sessions.get(pass.id).remember, false);
+});
+
+test('a line the index already held, unread at step 1, is settled as already held with no entry', async (t) => {
+	const r = await setup(t);
+	r.helper.files.set('MEMORY.md', { text: `${RULE}\n`, at: 1 });
+	r.failing.afterRememberPrompt = 2;
+	await post(r, `remember: ${RULE}`);
+	const [pass] = rememberSessions(r);
+	assert.equal(r.state.sessions.get(pass.id).remember.unread, true);
+	await post(r, 'hello');
+	const marker = r.state.sessions.get(pass.id).remember;
+	assert.equal(marker.preexisting, true);
+	assert.equal(marker.step, 'done');
+	assert.equal('unread' in marker, false);
+	assert.equal(index(r), `${RULE}\n`);
+	assert.equal(indexAppends(r), 0);
+	assert.equal(remembered(r).length, 0);
 });
 
 test('three failed appends drop the line with a logged reason', async (t) => {

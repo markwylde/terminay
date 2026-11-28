@@ -179,6 +179,7 @@ export function parseRememberMarker(value: unknown): BotRememberMarker {
 		m.line.includes('\r') ||
 		Buffer.byteLength(m.line) > BOT_REMEMBER_LINE_BYTES ||
 		typeof m.preexisting !== 'boolean' ||
+		(m.unread !== undefined && m.unread !== true) ||
 		typeof m.epoch !== 'string' ||
 		!/^[a-f0-9]{32}$/.test(m.epoch) ||
 		!BOT_REMEMBER_STEPS.includes(m.step as BotRememberMarker['step']) ||
@@ -187,7 +188,14 @@ export function parseRememberMarker(value: unknown): BotRememberMarker {
 		(m.attempts as number) > BOT_REMEMBER_ATTEMPTS_MAX ||
 		Object.keys(m).some(
 			(key) =>
-				!['line', 'preexisting', 'epoch', 'step', 'attempts'].includes(key),
+				![
+					'line',
+					'preexisting',
+					'unread',
+					'epoch',
+					'step',
+					'attempts',
+				].includes(key),
 		)
 	)
 		throw new Error('invalid remember marker');
@@ -195,6 +203,7 @@ export function parseRememberMarker(value: unknown): BotRememberMarker {
 	return {
 		line: m.line,
 		preexisting: m.preexisting,
+		...(m.unread === true ? { unread: true as const } : {}),
 		epoch: m.epoch,
 		// A record written before `dropped` existed ended `done` at the last
 		// failed attempt; a line that was appended never reaches that count.
