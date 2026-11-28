@@ -70,10 +70,14 @@ export function memoryHelper() {
 	const files = new Map();
 	const changes = new EventEmitter();
 	const writes = [];
+	const appends = [];
+	const creates = [];
 	let references = 0;
 	return {
 		files,
 		writes,
+		appends,
+		creates,
 		changes,
 		get references() {
 			return references;
@@ -86,7 +90,28 @@ export function memoryHelper() {
 						name,
 						type: 'file',
 						modifiedAt: f.at,
+						size: Buffer.byteLength(f.text),
 					}));
+				},
+				async readHead(path, max) {
+					const f = files.get(path.slice(9));
+					if (!f) throw new Error('not found');
+					const bytes = Buffer.from(f.text);
+					return {
+						text: bytes
+							.subarray(0, max)
+							.toString('utf8')
+							.replace(/\uFFFD+$/, ''),
+						truncated: bytes.length > max,
+					};
+				},
+				async createText(path, text) {
+					const name = path.slice(9);
+					if (files.has(name)) return false;
+					creates.push(path);
+					files.set(name, { text, at: Date.now() });
+					changes.emit('changed');
+					return true;
 				},
 				async readText(path, max) {
 					const f = files.get(path.slice(9));
@@ -97,6 +122,14 @@ export function memoryHelper() {
 				async writeText(path, contents) {
 					writes.push(path);
 					files.set(path.slice(9), { text: contents, at: Date.now() });
+					changes.emit('changed');
+				},
+				async appendText(path, text) {
+					appends.push(path);
+					const name = path.slice(9);
+					const old = files.get(name)?.text ?? '';
+					const gap = old && !old.endsWith('\n') ? '\n' : '';
+					files.set(name, { text: old + gap + text, at: Date.now() });
 					changes.emit('changed');
 				},
 				async remove(path) {
@@ -294,6 +327,18 @@ export async function runtime(root, options = {}) {
 		},
 	};
 	const service = new BotService(bots, sessions, memories, hooks);
+	// The fake agent is Claude Code, which can remember. Tests of other
+	// behaviour save bots with Remember rules off, so no remember execution
+	// runs beside theirs; `remember: true`, or a draft that names the
+	// setting, keeps it.
+	if (!options.remember) {
+		const save = service.save.bind(service);
+		service.save = (draft, revision) =>
+			save(
+				'rememberRules' in draft ? draft : { ...draft, rememberRules: false },
+				revision,
+			);
+	}
 	await service.reconcile();
 	return {
 		hooks,

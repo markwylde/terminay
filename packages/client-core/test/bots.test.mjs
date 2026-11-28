@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BOT_OPERATIONS as op } from '@terminay/protocol';
-import { BotsClient } from '../dist/index.js';
+import { BotsClient, botMemoryListing } from '../dist/index.js';
 
 const profile = {
 	id: 'abc123def456',
@@ -207,4 +207,88 @@ test('upload responses enforce positive integer sizes and per-kind limits', asyn
 	mime = 'text/html';
 	size = 1;
 	await assert.rejects(upload(), /Invalid upload response/);
+});
+
+test('Remember rules is optional, saved, and must be a boolean', async () => {
+	let stored = { ...profile };
+	const wire = transport(stored);
+	wire.queryWithBody = async () => {
+		const body = new TextEncoder().encode(JSON.stringify(stored));
+		return {
+			result: { encoding: 'json', offset: 0, version: 'stable', totalBytes: body.byteLength },
+			body,
+		};
+	};
+	const client = new BotsClient(wire);
+	assert.equal((await client.get(profile.id)).rememberRules, undefined);
+	stored = { ...profile, rememberRules: false };
+	assert.equal((await client.get(profile.id)).rememberRules, false);
+	stored = { ...profile, rememberRules: 'off' };
+	await assert.rejects(client.get(profile.id), /invalid bot profile/);
+});
+
+test('the memory listing keeps the index apart and rejects malformed shapes', async () => {
+	const memory = { path: 'notes.md', title: 'Notes', modifiedAt: 1, pinned: false };
+	const index = { modifiedAt: 2, lines: 201, bytes: 9000, overLimit: true };
+	assert.deepEqual(botMemoryListing({ index, memories: [memory] }), {
+		index,
+		memories: [memory],
+	});
+	assert.deepEqual(botMemoryListing({ index: null, memories: [] }), {
+		index: null,
+		memories: [],
+	});
+	for (const bad of [
+		[memory],
+		{ memories: [memory] },
+		{ index, memories: null },
+		{ index: { ...index, lines: -1 }, memories: [] },
+		{ index: { ...index, bytes: 1.5 }, memories: [] },
+		{ index: { ...index, overLimit: 'yes' }, memories: [] },
+		{ index: { ...index, linesCapped: 'yes' }, memories: [] },
+		{ index: { ...index, modifiedAt: null }, memories: [] },
+		{ index, memories: [{ ...memory, pinned: 'no' }] },
+	])
+		assert.throws(() => botMemoryListing(bad), /invalid bot/);
+	// An index past the 1 MiB that is counted says it has more lines.
+	const capped = { ...index, lines: 74_000, bytes: 1_050_034, linesCapped: true };
+	assert.deepEqual(botMemoryListing({ index: capped, memories: [] }).index, capped);
+	const client = new BotsClient(transport({ index, memories: [memory] }));
+	assert.equal((await client.memories(profile.id)).index.overLimit, true);
+});
+
+test('an agent reports whether it can remember rules, with a reason when it cannot', async () => {
+	const agent = {
+		extensionId: 'x',
+		extensionName: 'X',
+		id: 'x/agent',
+		displayName: 'Agent',
+		autonomousOnly: true,
+		canLoad: true,
+		signInMethods: ['token'],
+		deviceSignIn: null,
+		status: { state: 'ready' },
+		models: { available: true, value: [] },
+	};
+	for (const remember of [
+		undefined,
+		{ available: true },
+		{ available: false, reason: 'This agent cannot turn every tool off.' },
+	])
+		assert.deepEqual(
+			(await new BotsClient(transport([{ ...agent, remember }])).agents())[0]
+				.remember,
+			remember,
+		);
+	for (const remember of [
+		{ available: false },
+		{ available: false, reason: '' },
+		{ available: 'no' },
+		{ available: true, reason: 'x' },
+		'available',
+	])
+		await assert.rejects(
+			new BotsClient(transport([{ ...agent, remember }])).agents(),
+			/invalid bot agent/,
+		);
 });

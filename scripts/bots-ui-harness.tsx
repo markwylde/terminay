@@ -18,6 +18,7 @@ import { createRoot } from 'react-dom/client';
 import { BotsSection } from '../src/workspace/bots/BotsSection';
 import { BotsSidebarList } from '../src/workspace/bots/BotsSidebarList';
 import { BotTab } from '../src/workspace/bots/BotTab';
+import { requestBotFocus } from '../src/workspace/bots/botFocus';
 import type { BotTabHost } from '../src/workspace/bots/botTabHost';
 import type {
 	BotAgentOption,
@@ -59,6 +60,14 @@ type Scenario = {
 	startRefusal?: string;
 	/** Message rows to seed per bot, oldest first, instead of transcripts. */
 	messages?: Record<string, Partial<BotMessage>[]>;
+	/** The Memories listing's index; null when there is none. */
+	memoryIndex?: {
+		modifiedAt: number;
+		lines: number;
+		bytes: number;
+		overLimit: boolean;
+		linesCapped?: boolean;
+	} | null;
 };
 
 /** Controls for `bots.messages.list` pages after the first (those with a cursor). */
@@ -91,6 +100,8 @@ declare global {
 		__dismissElsewhere: (botId: string, messageId: string) => void;
 		__opened: unknown[];
 		__closed: unknown[];
+		/** Ask a bot's tab to show a session, as Needs you or a card does. */
+		__focusBot: typeof requestBotFocus;
 	}
 }
 
@@ -104,6 +115,7 @@ if (!crypto.randomUUID)
 const scenario = window.__scenario;
 window.__calls = [];
 window.__opened = [];
+window.__focusBot = requestBotFocus;
 window.__closed = [];
 const record =
 	(op: string, result: (...args: unknown[]) => unknown = () => undefined) =>
@@ -474,7 +486,12 @@ const client = {
 		updatedAt: Date.now(),
 	})),
 	remove: record('remove', () => ({ warning: scenario.deleteWarning ?? null })),
-	sessions: record('sessions', (botId) => sessionsNow.get(String(botId)) ?? []),
+	sessions: record('sessions', (botId, filter) => {
+		const origin = (filter as { origin?: string } | undefined)?.origin;
+		return (sessionsNow.get(String(botId)) ?? []).filter(
+			(s) => origin === undefined || s.origin.kind === origin,
+		);
+	}),
 	session: record('session', (botId, id) => session(String(botId), String(id))),
 	send: record('send', (botId) => {
 		if (scenario.sendRefusal) throw new Error(scenario.sendRefusal);
@@ -524,15 +541,25 @@ const client = {
 	control: record('control'),
 	cancelQueued: record('cancelQueued'),
 	decide: record('decide'),
-	memories: record('memories', () => [
-		{
-			path: 'deploy-notes.md',
-			title: 'Deploy notes',
-			modifiedAt: Date.now(),
-			pinned: true,
-		},
-	]),
-	memory: record('memory', () => '# Deploy notes\n\nUse blue/green.'),
+	memories: record('memories', () => ({
+		index:
+			scenario.memoryIndex === undefined
+				? { modifiedAt: Date.now(), lines: 2, bytes: 96, overLimit: false }
+				: scenario.memoryIndex,
+		memories: [
+			{
+				path: 'deploy-notes.md',
+				title: 'Deploy notes',
+				modifiedAt: Date.now(),
+				pinned: true,
+			},
+		],
+	})),
+	memory: record('memory', (_botId, path) =>
+		path === 'MEMORY.md'
+			? '- [Deploy notes](deploy-notes.md): how we deploy\n- When deploying: use canaries.\n'
+			: '# Deploy notes\n\nUse blue/green.',
+	),
 	writeMemory: record('writeMemory'),
 	pinMemory: record('pinMemory'),
 	deleteMemory: record('deleteMemory'),

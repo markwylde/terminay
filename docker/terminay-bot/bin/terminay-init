@@ -8,11 +8,15 @@ the container exits.
   terminay-init               run as the container entrypoint
   terminay-init --bootstrap   (via `docker exec -i -u root`) read one JSON
                               document on stdin, hand it to PID 1, wait for ready
+  terminay-init --memory-link DIR
+                              (via `docker exec -u root`) as bot, make DIR under
+                              /home/bot a link to /home/bot/memories; print one
+                              status word: linked, unchanged or refused:<reason>
 
 Bootstrap document:
   {"botId": "abc123def456", "vncPassword": "..."}
 """
-import ctypes, json, os, select, signal, socket, stat, subprocess, sys, threading, time
+import ctypes, errno, json, os, select, signal, socket, stat, subprocess, sys, threading, time
 import secrets
 
 RUN = "/run/terminay"
@@ -247,6 +251,137 @@ def main_config():
         os.close(root)
 
 
+RENAME_NOREPLACE = 1
+
+
+class MemoryLinkRefused(Exception):
+    pass
+
+
+def rename_noreplace(src_fd, src, dst_fd, dst):
+    """Move a file, failing with FileExistsError rather than replacing."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    renameat2 = getattr(libc, "renameat2", None)
+    if renameat2 is not None:
+        if renameat2(src_fd, src.encode(), dst_fd, dst.encode(), RENAME_NOREPLACE) == 0:
+            return
+        err = ctypes.get_errno()
+        if err == errno.EEXIST:
+            raise FileExistsError(err, "destination exists", dst)
+        if err not in (errno.EINVAL, errno.ENOSYS, errno.EOPNOTSUPP):
+            raise OSError(err, os.strerror(err), src)
+    # Without RENAME_NOREPLACE: a hard link never replaces its destination.
+    os.link(src, dst, src_dir_fd=src_fd, dst_dir_fd=dst_fd, follow_symlinks=False)
+    os.unlink(src, dir_fd=src_fd)
+
+
+def suffixed(name, n):
+    if n == 0:
+        return name
+    stem, dot, ext = name.rpartition(".")
+    return f"{stem}-{n}.{ext}" if dot and stem else f"{name}-{n}"
+
+
+def move_into_memories(src_fd, name, memories_fd):
+    for n in range(0, 10000):
+        try:
+            rename_noreplace(src_fd, name, memories_fd, suffixed(name, n))
+            return
+        except FileExistsError:
+            continue
+    raise MemoryLinkRefused("no-free-name")
+
+
+def link_memory(directory):
+    """Run as bot. Walks with directory descriptors and never follows a link."""
+    parts = directory.split("/") if isinstance(directory, str) else []
+    if (not parts or any(p in ("", ".", "..") for p in parts)
+            or parts[0] in ("memories", ".terminay") or "\0" in directory):
+        raise MemoryLinkRefused("invalid-path")
+    target = HOME + "/memories"
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    root = os.open(HOME, flags)
+    fds = [root]
+    try:
+        try:
+            os.mkdir("memories", mode=0o755, dir_fd=root)
+        except FileExistsError:
+            pass
+        try:
+            memories = os.open("memories", flags, dir_fd=root)
+        except OSError as e:
+            if e.errno in (errno.ELOOP, errno.ENOTDIR):
+                raise MemoryLinkRefused("memories-not-a-directory")
+            raise
+        fds.append(memories)
+        parent = os.dup(root)
+        fds.append(parent)
+        for part in parts[:-1]:
+            try:
+                os.mkdir(part, mode=0o700, dir_fd=parent)
+            except FileExistsError:
+                pass
+            try:
+                next_fd = os.open(part, flags, dir_fd=parent)
+            except OSError as e:
+                if e.errno in (errno.ELOOP, errno.ENOTDIR):
+                    raise MemoryLinkRefused("parent-not-a-directory")
+                raise
+            fds.append(next_fd)
+            parent = next_fd
+        name = parts[-1]
+        try:
+            existing = os.stat(name, dir_fd=parent, follow_symlinks=False)
+        except FileNotFoundError:
+            os.symlink(target, name, dir_fd=parent)
+            return "linked"
+        if stat.S_ISLNK(existing.st_mode):
+            if os.readlink(name, dir_fd=parent) == target:
+                return "unchanged"
+            raise MemoryLinkRefused("foreign-link")
+        if not stat.S_ISDIR(existing.st_mode):
+            raise MemoryLinkRefused("not-a-directory")
+        try:
+            native = os.open(name, flags, dir_fd=parent)
+        except OSError as e:
+            if e.errno in (errno.ELOOP, errno.ENOTDIR):
+                raise MemoryLinkRefused("changed")
+            raise
+        fds.append(native)
+        entries = os.listdir(native)
+        for entry in entries:
+            if not stat.S_ISREG(os.stat(entry, dir_fd=native, follow_symlinks=False).st_mode):
+                raise MemoryLinkRefused("other-entries")
+        for entry in entries:
+            move_into_memories(native, entry, memories)
+        try:
+            os.rmdir(name, dir_fd=parent)
+        except OSError as e:
+            if e.errno in (errno.ENOTEMPTY, errno.EEXIST):
+                raise MemoryLinkRefused("busy")
+            raise
+        os.symlink(target, name, dir_fd=parent)
+        return "linked"
+    finally:
+        for fd in reversed(fds):
+            os.close(fd)
+
+
+def main_memory_link(directory):
+    uid, gid = bot_ids()
+    # Root never opens a bot-owned path; this fixed program only places a link.
+    os.setgroups([])
+    os.setgid(gid)
+    os.setuid(uid)
+    try:
+        status = link_memory(directory)
+    except MemoryLinkRefused as e:
+        status = f"refused:{e}"
+    except OSError as e:
+        status = f"refused:{errno.errorcode.get(e.errno, 'error').lower()}"
+    print(status, flush=True)
+
+
 def main_init():
     if os.getpid() != 1:
         log("warning: not PID 1")
@@ -361,6 +496,8 @@ if __name__ == "__main__":
         main_tunnel(sys.argv[2])
     elif sys.argv[1:] == ["--config"]:
         main_config()
+    elif len(sys.argv) == 3 and sys.argv[1] == "--memory-link":
+        main_memory_link(sys.argv[2])
     elif not sys.argv[1:]:
         main_init()
     else:

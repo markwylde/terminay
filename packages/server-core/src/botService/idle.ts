@@ -20,6 +20,10 @@ export interface BotActivity {
 	/** Desktop previews, such as the thumbnail beside Chat. They keep a bot
 	 * from idling like a desktop, but never hold back a container update. */
 	readonly previews?: number;
+	/** Remember executions among `runningSessions` (ADR-0152). They keep a
+	 * bot from idling, but never take a work slot, so one that is waiting to
+	 * start never holds back a container update. */
+	readonly rememberSessions?: number;
 }
 
 /** Event-driven inactivity deadline. An unchanged idle state never rearms it. */

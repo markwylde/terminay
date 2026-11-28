@@ -8,6 +8,8 @@ import { BOT_KILL_DEADLINE_MS, type EngineDriver } from './engine.js';
 import {
 	BotNativeClient,
 	type BotNativeTimers,
+	type BotNativePurpose,
+	nativeApiKeyLaunch,
 	nativeArguments,
 } from './native.js';
 import { BotError } from './store.js';
@@ -37,6 +39,13 @@ export interface BotAgentProcessOptions {
 	/** Container paths of the triggering message's images. */
 	readonly images?: readonly string[];
 	readonly cleanupRuntime?: () => Promise<void>;
+	/**
+	 * `remember`: no MCP servers, every tool off, Autonomous mode, and any
+	 * permission request denied at once (ADR-0152). Defaults to `work`.
+	 */
+	readonly purpose?: BotNativePurpose;
+	/** The model to launch with instead of the snapshot's (remember only). */
+	readonly modelId?: string | null;
 }
 async function deadline<T>(
 	promise: Promise<T>,
@@ -79,8 +88,11 @@ export class BotAgentProcess {
 	}
 	async open(): Promise<BotNativeClient> {
 		const o = this.options;
+		const remember = o.purpose === 'remember';
+		const model = o.modelId === undefined ? o.snapshot.modelId : o.modelId;
+		const mode = remember ? 'autonomous' : o.snapshot.approvalMode;
 		try {
-			const launch = await o.launch(o.snapshot.modelId);
+			const launch = await o.launch(model);
 			if (launch.args.length)
 				throw new BotError(
 					'validation',
@@ -100,12 +112,14 @@ export class BotAgentProcess {
 			};
 			const args = nativeArguments(
 				o.agent.nativeDriver,
-				o.snapshot.modelId,
-				o.snapshot.approvalMode,
-				o.mcpServers ?? [],
-				!!environment.ANTHROPIC_API_KEY ||
-					(o.agent.nativeDriver === 'codex-cli' && !!environment.CODEX_API_KEY),
-				o.agent.nativeDriver === 'codex-cli' ? (o.images ?? []) : [],
+				model,
+				mode,
+				remember ? [] : (o.mcpServers ?? []),
+				nativeApiKeyLaunch(o.agent.nativeDriver, environment),
+				o.agent.nativeDriver === 'codex-cli' && !remember
+					? (o.images ?? [])
+					: [],
+				o.purpose ?? 'work',
 			);
 			const command = [
 				'terminay-run',
@@ -132,7 +146,7 @@ export class BotAgentProcess {
 				child,
 				o.credential,
 				o.agent.nativeDriver,
-				o.snapshot.approvalMode,
+				mode,
 				async () => {
 					await o.driver.exec(
 						`terminay-bot-${o.botId}`,
@@ -141,11 +155,12 @@ export class BotAgentProcess {
 					);
 				},
 				o.timers,
+				o.purpose ?? 'work',
 			);
 			this.clientValue = client;
 			o.onClient(client);
 			await client.initialize();
-			await client.open(null, o.snapshot.modelId);
+			await client.open(null, model);
 			return client;
 		} catch (error) {
 			await this.close('end').catch(() => undefined);

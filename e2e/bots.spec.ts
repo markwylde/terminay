@@ -28,6 +28,9 @@ const CLAUDE = 'com.terminay.builtin-agents/claude-code';
 const CODEX = 'com.terminay.builtin-agents/codex';
 const TOKEN = 'e2e-token-value-7f3a';
 
+const escapeRegExp = (text: string) =>
+	text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 const fakeRoot = (tempDir: string) => path.join(tempDir, 'fake-bots');
 
 async function setEngineDown(tempDir: string, down: boolean): Promise<void> {
@@ -142,6 +145,19 @@ async function createBot(
 		'data-terminay-bot-signin',
 		'token',
 	);
+	return tab;
+}
+
+/** Saves the bot's profile with Remember rules off, and returns its tab. */
+async function withoutRememberRules(tab: Locator): Promise<Locator> {
+	await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+	await tab.locator('[data-terminay-bot-config-tab="profile"]').click();
+	const toggle = tab.locator('[data-terminay-bot-remember-rules]');
+	await expect(toggle).toHaveAttribute('aria-checked', 'true');
+	await toggle.click();
+	await tab.locator('[data-terminay-bot-profile-save]').click();
+	await expect(tab.locator('.bots-done')).toContainText('Saved');
+	await expect(toggle).toHaveAttribute('aria-checked', 'false');
 	return tab;
 }
 
@@ -841,7 +857,11 @@ test.describe('Home: Bots', () => {
 		tempDir,
 	}) => {
 		await engineReady(mainWindow);
-		const tab = await chat(await createBot(mainWindow, 'MCP denied'));
+		// A remember pass launches the agent with no MCP servers, so it would
+		// run here; this test is about the reply path alone.
+		const tab = await chat(
+			await withoutRememberRules(await createBot(mainWindow, 'MCP denied')),
+		);
 		await writeFile(
 			path.join(fakeRoot(tempDir), 'mcp-state-denied.json'),
 			'true',
@@ -1144,6 +1164,172 @@ test.describe('Home: Bots', () => {
 		).toBeVisible();
 		await mainWindow.screenshot({
 			path: testInfo.outputPath('bot-chat-terminay-action-opened.png'),
+		});
+	});
+
+	test('Remember rules records a standing rule as a Remembered row, keeps it in the memory index, and lists its sessions only under Remember', async ({
+		mainWindow,
+		tempDir,
+	}, testInfo) => {
+		test.setTimeout(240_000);
+		// The fake agent answers a remember prompt with what follows
+		// `remember: ` in the new message, and NONE otherwise.
+		const line = '- When asked to watch a pull request: create a bot trigger.';
+		await setEngineDown(tempDir, false);
+		await engineReady(mainWindow);
+		const tab = await createBot(mainWindow, 'Keeper');
+
+		// A Claude Code bot remembers rules unless its profile turns it off.
+		await tab.locator('[data-terminay-bot-config-tab="profile"]').click();
+		const toggle = tab.locator('[data-terminay-bot-remember-rules]');
+		await expect(toggle).toHaveAttribute(
+			'data-terminay-bot-remember-rules',
+			'true',
+		);
+		await expect(toggle).toHaveAttribute('aria-checked', 'true');
+		await expect(toggle).toBeEnabled();
+		await expect(
+			tab.locator('[data-terminay-bot-remember-rules-unavailable]'),
+		).toHaveCount(0);
+		await toggle.scrollIntoViewIfNeeded();
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('remember-rules-profile.png'),
+		});
+
+		const transcript = tab.locator('[data-terminay-bot-transcript]');
+		const remembered = transcript.locator(
+			'[data-terminay-bot-action="remember"]',
+		);
+		const sessionRows = tab.locator('[data-terminay-bot-session-row]');
+		const origin = tab.locator('[data-terminay-bot-sessions-origin]');
+		const openSessions = async () => {
+			await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+			await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
+		};
+
+		// A message with no standing rule: its remember pass answers NONE and
+		// records nothing.
+		await chat(tab);
+		await send(tab, 'hello');
+		await expect(transcript).toContainText('secret', { timeout: 60_000 });
+		await openSessions();
+		await origin.selectOption('remember');
+		await expect(sessionRows).toHaveCount(1, { timeout: 60_000 });
+		await expect(sessionRows.first()).toHaveAttribute(
+			'data-terminay-bot-session-state',
+			'completed',
+			{ timeout: 60_000 },
+		);
+		await expect(
+			tab.locator('[data-terminay-bot-session-remember]'),
+		).toHaveAttribute('data-terminay-bot-session-remember', 'nothing');
+		await chat(tab);
+		await expect(remembered).toHaveCount(0);
+
+		// A standing rule is recorded once, as a Remembered row in Chat.
+		await send(tab, `Always use a trigger to watch PRs. remember: ${line}`);
+		await expect(remembered).toHaveCount(1, { timeout: 60_000 });
+		await expect(remembered).toContainText(`Remembered: ${line}`);
+		await expect(remembered).toHaveAttribute(
+			'data-terminay-bot-action-outcome',
+			'done',
+		);
+		await remembered.scrollIntoViewIfNeeded();
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('remember-remembered-row.png'),
+		});
+
+		// Open memories selects the index, which holds the line.
+		await remembered.getByRole('button', { name: 'Open memories' }).click();
+		await expect(
+			tab.locator(
+				'[data-terminay-bot-config-tab="memories"][aria-selected="true"]',
+			),
+		).toBeVisible();
+		const indexRow = tab.locator('[data-terminay-bot-memory-index]');
+		await expect(indexRow).toHaveAttribute(
+			'data-terminay-bot-memory-index',
+			'true',
+		);
+		await expect(indexRow).toHaveClass(/bots-srow--on/);
+		await expect(
+			indexRow.locator('[data-terminay-bot-memory-index-size]'),
+		).toHaveText(/^1 line ·/);
+		const editor = tab.locator('[data-terminay-bot-memory-editor="MEMORY.md"]');
+		const text = editor.locator('[data-terminay-bot-memory-text]');
+		await expect(text).toHaveValue(new RegExp(`^${escapeRegExp(line)}$`, 'm'));
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('remember-memory-index.png'),
+		});
+
+		// Editing the line out of the index leaves the Remembered row.
+		const kept = (await text.inputValue())
+			.split('\n')
+			.filter((l) => l !== line)
+			.join('\n');
+		await text.fill(kept);
+		await editor.locator('[data-terminay-bot-memory-save]').click();
+		await expect(
+			editor.locator('[data-terminay-bot-memory-save]'),
+		).toBeDisabled();
+		await expect(text).not.toHaveValue(
+			new RegExp(`^${escapeRegExp(line)}$`, 'm'),
+		);
+		await chat(tab);
+		await expect(remembered).toHaveCount(1);
+		await expect(remembered).toContainText(`Remembered: ${line}`);
+
+		// Remember sessions are listed only under the Remember filter, each
+		// saying what it recorded.
+		await openSessions();
+		await origin.selectOption('all');
+		await expect(sessionRows.first()).toBeVisible();
+		await expect(sessionRows.filter({ hasText: 'Remember rules' })).toHaveCount(
+			0,
+		);
+		await origin.selectOption('remember');
+		await expect(sessionRows).toHaveCount(2, { timeout: 30_000 });
+		await expect(sessionRows.filter({ hasText: 'Remember rules' })).toHaveCount(
+			2,
+		);
+		await sessionRows.first().click();
+		const recorded = tab.locator(
+			'[data-terminay-bot-session-remember="recorded"]',
+		);
+		await expect(
+			recorded.locator('[data-terminay-bot-session-remember-line]'),
+		).toHaveText(line);
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('remember-session.png'),
+		});
+		await sessionRows.nth(1).click();
+		await expect(
+			tab.locator('[data-terminay-bot-session-remember]'),
+		).toHaveAttribute('data-terminay-bot-session-remember', 'nothing');
+
+		// An index past 200 lines warns that sessions see only its start.
+		await tab.locator('[data-terminay-bot-config-tab="memories"]').click();
+		await indexRow.click();
+		await expect(text).toBeVisible();
+		await text.fill(
+			Array.from(
+				{ length: 201 },
+				(_, n) => `- When step ${n + 1} runs: note it.`,
+			).join('\n') + '\n',
+		);
+		await editor.locator('[data-terminay-bot-memory-save]').click();
+		await expect(indexRow).toHaveAttribute(
+			'data-terminay-bot-memory-index',
+			'over-limit',
+		);
+		await expect(
+			indexRow.locator('[data-terminay-bot-memory-index-size]'),
+		).toHaveText(/^201 lines ·/);
+		await expect(
+			indexRow.locator('[data-terminay-bot-memory-index-warning]'),
+		).toBeVisible();
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('remember-memory-index-over-limit.png'),
 		});
 	});
 

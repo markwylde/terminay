@@ -327,3 +327,130 @@ test('closing a helper the engine is already auto-removing waits for it instead 
 		),
 	);
 });
+
+test('append writes whole lines with O_APPEND: a concurrent writer survives and a missing line break comes first', () => {
+	const helper = fileURLToPath(
+		new URL('../../../docker/terminay-bot/bin/terminay-files', import.meta.url),
+	);
+	const result = spawnSync(
+		'python3',
+		[
+			'-c',
+			`import importlib.machinery,importlib.util,os,tempfile,json,sys,base64
+sys.dont_write_bytecode=True
+loader=importlib.machinery.SourceFileLoader('files',${JSON.stringify(helper)})
+spec=importlib.util.spec_from_loader(loader.name,loader);m=importlib.util.module_from_spec(spec);loader.exec_module(m)
+b64=lambda s: base64.b64encode(s.encode()).decode()
+with tempfile.TemporaryDirectory() as d:
+ m.HOME=d;h=m.Home([]);s=m.Server(h);messages=[];m.send=messages.append
+ os.mkdir(d+'/memories')
+ path=d+'/memories/MEMORY.md'
+ # Created when missing.
+ s.handle({'id':1,'op':'append','path':'memories/MEMORY.md','data':b64('- [A](a.md)\\n')})
+ assert messages[-1]=={'id':1,'ok':True}
+ assert open(path).read()=='- [A](a.md)\\n'
+ inode=os.stat(path).st_ino
+ # A writer holding the file open keeps its content and its place.
+ writer=os.open(path, os.O_WRONLY|os.O_APPEND)
+ os.write(writer, b'- agent line\\n')
+ s.handle({'id':2,'op':'append','path':'memories/MEMORY.md','data':b64('- [B](b.md)\\n')})
+ os.write(writer, b'- later agent line\\n')
+ os.close(writer)
+ assert open(path).read()=='- [A](a.md)\\n- agent line\\n- [B](b.md)\\n- later agent line\\n', open(path).read()
+ assert os.stat(path).st_ino==inode, 'file was replaced'
+ # A user edit that left no final line break: the new line starts on its own.
+ with open(path,'a') as f: f.write('- [Deploy](deploy.md)')
+ s.handle({'id':3,'op':'append','path':'memories/MEMORY.md','data':b64('- [C](c.md)\\n')})
+ assert open(path).read().endswith('- [Deploy](deploy.md)\\n- [C](c.md)\\n')
+ # Only whole lines, never through a link, never onto a non-file.
+ os.symlink('/etc/passwd', d+'/memories/link.md')
+ os.mkdir(d+'/memories/dir.md')
+ for req in [{'path':'memories/MEMORY.md','data':b64('no line break')},{'path':'memories/MEMORY.md','data':''},{'path':'memories/link.md','data':b64('x\\n')},{'path':'memories/dir.md','data':b64('x\\n')},{'path':'../x','data':b64('x\\n')}]:
+  try:
+   s.handle({'id':4,'op':'append',**req});raise AssertionError('not refused %r' % req)
+  except (m.Refused,OSError):pass
+ assert os.readlink(d+'/memories/link.md')=='/etc/passwd'
+`,
+		],
+		{ encoding: 'utf8' },
+	);
+	assert.equal(result.status, 0, result.stderr);
+});
+
+test('a Files view appends whole lines only', async (t) => {
+	const f = await fixture(t),
+		view = await f.service.acquire(botId);
+	await view.append('appended', Buffer.from('one'.concat('\n')));
+	await view.append('appended', Buffer.from('two\n'));
+	let text = '';
+	for await (const chunk of view.read('appended'))
+		text += Buffer.from(chunk).toString();
+	assert.equal(text, 'one\ntwo\n');
+	await assert.rejects(view.append('appended', Buffer.from('no break')), /whole lines/);
+	await assert.rejects(view.append('appended', Buffer.alloc(0)), /whole lines/);
+	await assert.rejects(
+		view.append('appended', Buffer.alloc(64 * 1024 + 1, 10)),
+		/whole lines/,
+	);
+	view.close();
+});
+
+test('create makes a file only when nothing is there: an existing file, link or directory is reported and kept', () => {
+	const helper = fileURLToPath(
+		new URL('../../../docker/terminay-bot/bin/terminay-files', import.meta.url),
+	);
+	const result = spawnSync(
+		'python3',
+		[
+			'-c',
+			`import importlib.machinery,importlib.util,os,tempfile,json,sys,base64
+sys.dont_write_bytecode=True
+loader=importlib.machinery.SourceFileLoader('files',${JSON.stringify(helper)})
+spec=importlib.util.spec_from_loader(loader.name,loader);m=importlib.util.module_from_spec(spec);loader.exec_module(m)
+b64=lambda s: base64.b64encode(s.encode()).decode()
+with tempfile.TemporaryDirectory() as d:
+ m.HOME=d;h=m.Home([]);s=m.Server(h);messages=[];m.send=messages.append
+ os.mkdir(d+'/memories')
+ path=d+'/memories/MEMORY.md'
+ s.handle({'id':1,'op':'create','path':'memories/MEMORY.md','data':''})
+ assert messages[-1]=={'id':1,'ok':True,'created':True}, messages[-1]
+ assert open(path).read()==''
+ # Someone else's index, created first, is never replaced.
+ with open(path,'w') as f: f.write('- mine\\n')
+ inode=os.stat(path).st_ino
+ s.handle({'id':2,'op':'create','path':'memories/MEMORY.md','data':b64('- [A](a.md)\\n')})
+ assert messages[-1]=={'id':2,'ok':True,'created':False}, messages[-1]
+ assert open(path).read()=='- mine\\n'
+ assert os.stat(path).st_ino==inode
+ s.handle({'id':3,'op':'create','path':'memories/new.md','data':b64('- [A](a.md)\\n')})
+ assert messages[-1]=={'id':3,'ok':True,'created':True}
+ assert open(d+'/memories/new.md').read()=='- [A](a.md)\\n'
+ os.symlink('/etc/passwd', d+'/memories/link.md')
+ os.mkdir(d+'/memories/dir.md')
+ for p in ['memories/link.md','memories/dir.md']:
+  s.handle({'id':4,'op':'create','path':p,'data':''})
+  assert messages[-1]=={'id':4,'ok':True,'created':False}, messages[-1]
+ assert os.readlink(d+'/memories/link.md')=='/etc/passwd'
+ for req in [{'path':'memories/x.md','data':b64('no line break')},{'path':'../x','data':''}]:
+  try:
+   s.handle({'id':5,'op':'create',**req});raise AssertionError('not refused %r' % req)
+  except (m.Refused,OSError):pass
+`,
+		],
+		{ encoding: 'utf8' },
+	);
+	assert.equal(result.status, 0, result.stderr);
+});
+
+test('a Files view creates a file only when it is absent', async (t) => {
+	const f = await fixture(t),
+		view = await f.service.acquire(botId);
+	assert.equal(await view.create('created', Buffer.alloc(0)), true);
+	assert.equal(await view.create('created', Buffer.from('two\n')), false);
+	let text = '';
+	for await (const chunk of view.read('created'))
+		text += Buffer.from(chunk).toString();
+	assert.equal(text, '');
+	await assert.rejects(view.create('other', Buffer.from('no break')), /whole lines/);
+	view.close();
+});

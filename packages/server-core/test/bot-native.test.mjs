@@ -3,12 +3,21 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import test from 'node:test';
 import { noBotCredentials } from '../dist/botService/credentials.js';
-import { BotNativeClient, nativeArguments } from '../dist/botService/native.js';
+import {
+	BOT_REMEMBER_UNAVAILABLE_REASON,
+	BotNativeClient,
+	botAgentRememberFact,
+	canDisableAllTools,
+	launchLoadsNativeMemory,
+	nativeApiKeyLaunch,
+	nativeArguments,
+} from '../dist/botService/native.js';
 
 function fixture(
 	mode = 'ask',
 	driver = 'claude-code-cli',
 	credential = noBotCredentials(),
+	purpose = 'work',
 ) {
 	const process = new EventEmitter();
 	Object.assign(process, {
@@ -29,7 +38,15 @@ function fixture(
 			i = input.indexOf('\n');
 		}
 	});
-	const client = new BotNativeClient(process, credential, driver, mode);
+	const client = new BotNativeClient(
+		process,
+		credential,
+		driver,
+		mode,
+		undefined,
+		undefined,
+		purpose,
+	);
 	const receive = (e) => process.stdout.write(`${JSON.stringify(e)}\n`);
 	return { process, sent, client, receive };
 }
@@ -470,4 +487,119 @@ test('Codex receives message images as --image arguments before the stdin prompt
 		nativeArguments('claude-code-cli', null, 'ask', [], false, paths).includes('--image'),
 		false,
 	);
+});
+
+test('a launch loads native memory only with a declared folder, a placed link and no --bare', () => {
+	const NATIVE = '.claude/projects/-home-bot/memory';
+	const token = { CLAUDE_CODE_OAUTH_TOKEN: 'sign-in-token' };
+	const apiKey = { ANTHROPIC_API_KEY: 'api-key' };
+	// A sign-in token leaves auto-memory on.
+	assert.equal(
+		launchLoadsNativeMemory('claude-code-cli', NATIVE, 'linked', token),
+		true,
+	);
+	assert.equal(
+		launchLoadsNativeMemory('claude-code-cli', NATIVE, 'unchanged', {}),
+		true,
+	);
+	assert.equal(
+		nativeArguments(
+			'claude-code-cli',
+			null,
+			'autonomous',
+			[],
+			nativeApiKeyLaunch('claude-code-cli', token),
+		).includes('--bare'),
+		false,
+	);
+	// An API key launches with --bare, which turns auto-memory off.
+	assert.equal(nativeApiKeyLaunch('claude-code-cli', apiKey), true);
+	assert.ok(
+		nativeArguments(
+			'claude-code-cli',
+			null,
+			'autonomous',
+			[],
+			nativeApiKeyLaunch('claude-code-cli', apiKey),
+		).includes('--bare'),
+	);
+	assert.equal(
+		launchLoadsNativeMemory('claude-code-cli', NATIVE, 'linked', apiKey),
+		false,
+	);
+	// Codex declares no native memory folder.
+	assert.equal(
+		launchLoadsNativeMemory('codex-cli', undefined, null, {
+			CODEX_API_KEY: 'k',
+		}),
+		false,
+	);
+	assert.equal(launchLoadsNativeMemory('codex-cli', undefined, null, {}), false);
+	// A link that could not be placed.
+	for (const link of ['refused:foreign-link', 'refused:exec-failed', null])
+		assert.equal(
+			launchLoadsNativeMemory('claude-code-cli', NATIVE, link, token),
+			false,
+		);
+});
+
+// ADR-0152: remember executions.
+test('only a driver that can turn every tool off can remember', () => {
+	assert.equal(canDisableAllTools('claude-code-cli'), true);
+	assert.equal(canDisableAllTools('codex-cli'), false);
+	assert.deepEqual(botAgentRememberFact('claude-code-cli'), { available: true });
+	assert.deepEqual(botAgentRememberFact('codex-cli'), {
+		available: false,
+		reason: BOT_REMEMBER_UNAVAILABLE_REASON,
+	});
+	assert.throws(
+		() => nativeArguments('codex-cli', null, 'autonomous', [], false, [], 'remember'),
+		/cannot run without tools/,
+	);
+});
+test('a Claude remember launch has every tool off, no MCP servers and its own model', () => {
+	const server = {
+		name: 'terminay_bot',
+		command: 'terminay-bot-mcp',
+		args: [],
+		env: [{ name: 'TERMINAY_RUNTIME_SOCKET', value: '/x' }],
+	};
+	const args = nativeArguments(
+		'claude-code-cli',
+		'haiku',
+		'autonomous',
+		[server],
+		false,
+		[],
+		'remember',
+	);
+	const tools = args.indexOf('--tools');
+	assert.ok(tools > 0);
+	assert.equal(args[tools + 1], '');
+	const config = JSON.parse(args[args.indexOf('--mcp-config') + 1]);
+	assert.deepEqual(config, { mcpServers: {} });
+	assert.ok(args.includes('--strict-mcp-config'));
+	assert.deepEqual(args.slice(args.indexOf('--model'), args.indexOf('--model') + 2), ['--model', 'haiku']);
+	// A work launch is unchanged: tools on, its servers given.
+	const work = nativeArguments('claude-code-cli', null, 'autonomous', [server], false);
+	assert.ok(!work.includes('--tools'));
+	assert.ok(JSON.parse(work[work.indexOf('--mcp-config') + 1]).mcpServers.terminay_bot);
+});
+test('a remember execution denies a permission request at once, with no permission record', async () => {
+	const f = fixture('ask', 'claude-code-cli', noBotCredentials(), 'remember');
+	const events = [];
+	for (const name of ['permission', 'permission-request', 'permission-answered'])
+		f.client.on(name, () => events.push(name));
+	const { turn } = await start(f);
+	f.receive(request);
+	await tick();
+	const response = f.sent.find((m) => m.type === 'control_response');
+	assert.equal(response.response.request_id, 'tool-1');
+	assert.equal(response.response.response.behavior, 'deny');
+	assert.deepEqual(f.client.permissions, []);
+	assert.deepEqual(events, []);
+	f.receive({ ...success, result: 'NONE' });
+	f.process.emit('close', 0);
+	await turn;
+	assert.equal(f.client.finalAnswer, 'NONE');
 });

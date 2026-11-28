@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { BOT_ACTION_TARGET_KINDS, botActionTarget } from '@terminay/protocol';
 import { BotMessagesClient } from '../dist/index.js';
 
 const base = {
@@ -80,4 +81,40 @@ test('detail refuses a malformed action rather than showing it as a post', async
 		detail({ tool: 'x', outcome: 'failed', reason: 'nope', count: 1 }),
 	).get(base.botId, base.id);
 	assert.equal(ok.message.activity.reason, 'nope');
+});
+
+test('a Remembered entry targets the memory index, and a malformed memory target is dropped', async () => {
+	const remembered = {
+		...base,
+		excerpt: 'Remembered: - When you start a workflow: add a trigger.',
+		activity: {
+			tool: 'remember',
+			outcome: 'done',
+			count: 1,
+			target: { kind: 'memory' },
+		},
+	};
+	const unknown = {
+		...base,
+		id: 'f'.repeat(24),
+		activity: { ...remembered.activity, target: { kind: 'memories' } },
+	};
+	const page = await client({
+		items: [remembered, unknown],
+		nextCursor: null,
+		eventsCursor: 'c',
+		total: 2,
+		truncated: false,
+	}).list(base.botId);
+	assert.deepEqual(
+		page.items.map((m) => m.id),
+		[remembered.id],
+	);
+	assert.deepEqual(page.items[0].activity.target, { kind: 'memory' });
+	assert.ok(BOT_ACTION_TARGET_KINDS.includes('memory'));
+	assert.deepEqual(botActionTarget({ kind: 'memory', path: '../x' }), {
+		kind: 'memory',
+	});
+	assert.equal(botActionTarget({ kind: 'memory' }).kind, 'memory');
+	assert.equal(botActionTarget('memory'), undefined);
 });

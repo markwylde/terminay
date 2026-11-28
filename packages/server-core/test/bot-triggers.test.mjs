@@ -282,6 +282,8 @@ async function setup(t, options = {}) {
 	};
 }
 async function finish(r, id) {
+	// Startup (preparation, memory index reconciliation) takes a few turns.
+	for (let i = 0; i < 50 && !r.clients.has(id); i++) await flush();
 	r.clients.get(id).finish();
 	await flush();
 }

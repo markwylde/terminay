@@ -2,11 +2,20 @@
  * A bot's memories: the Markdown files in its home's `memories` directory.
  * Works whether the container runs or not; a memory the bot writes appears
  * without reloading, because the tab watches the directory while it is open.
+ * The memory index, `MEMORY.md`, is its own row above them: it can be read
+ * and edited, never pinned or deleted (ADR-0152).
  */
 
-import type { BotMemory, BotProfile } from '@terminay/protocol';
-import { Pin, PinOff, Plus, Search, Trash2 } from 'lucide-react';
+import {
+	BOT_MEMORY_INDEX,
+	BOT_MEMORY_INDEX_LIMITS,
+	type BotMemory,
+	type BotMemoryIndex,
+	type BotProfile,
+} from '@terminay/protocol';
+import { BookMarked, Pin, PinOff, Plus, Search, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { formatBytes } from './BotEnvironmentPanel';
 import { shortAge } from './botsModel';
 import { useNow } from './useNow';
 import { refusalText, type ServerBots } from './useServerBots';
@@ -24,15 +33,39 @@ export function memoryFileName(title: string): string {
 	return `${slug.length > 0 ? slug : 'memory'}.md`;
 }
 
+/** What reaches a session from an index past the load limit. */
+export const MEMORY_INDEX_LIMIT_WARNING = `Only the first ${BOT_MEMORY_INDEX_LIMITS.lines} lines, up to ${BOT_MEMORY_INDEX_LIMITS.bytes / 1024} KB, reach a session.`;
+
+/** The index row's size line: its line count and size. */
+export function memoryIndexSize(index: BotMemoryIndex): string {
+	const lines = index.linesCapped
+		? `More than ${index.lines.toLocaleString('en-US')} lines`
+		: `${index.lines} line${index.lines === 1 ? '' : 's'}`;
+	return `${lines} · ${formatBytes(index.bytes)}`;
+}
+
 export function BotMemoriesPanel({
 	server,
 	bot,
-}: Readonly<{ server: ServerBots; bot: BotProfile }>) {
+	selectIndex,
+}: Readonly<{
+	server: ServerBots;
+	bot: BotProfile;
+	/** Changes each time something asks for the index to be selected. */
+	selectIndex?: number;
+}>) {
 	const now = useNow();
 	const [search, setSearch] = useState('');
 	const [memories, setMemories] = useState<readonly BotMemory[]>();
+	const [index, setIndex] = useState<BotMemoryIndex | null>();
 	const [selected, setSelected] = useState<string>();
 	const [creating, setCreating] = useState(false);
+	// Open memories on a Remembered row asks for the index.
+	useEffect(() => {
+		if (selectIndex === undefined) return;
+		setCreating(false);
+		setSelected(BOT_MEMORY_INDEX);
+	}, [selectIndex]);
 	const [error, setError] = useState<string>();
 	const { client } = server;
 
@@ -60,7 +93,8 @@ export function BotMemoriesPanel({
 				.memories(bot.id, search.trim())
 				.then((list) => {
 					if (!live) return;
-					setMemories(list);
+					setMemories(list.memories);
+					setIndex(list.index);
 					setError(undefined);
 				})
 				.catch((cause: unknown) => {
@@ -74,7 +108,18 @@ export function BotMemoriesPanel({
 	}, [client, bot.id, search, server.revision, bot.pinnedMemories]);
 
 	const pinnedCount = bot.pinnedMemories.length;
-	const current = memories?.find((m) => m.path === selected);
+	const current: (BotMemory & { index?: true }) | undefined =
+		selected === BOT_MEMORY_INDEX
+			? index
+				? {
+						path: BOT_MEMORY_INDEX,
+						title: 'Memory index',
+						modifiedAt: index.modifiedAt,
+						pinned: false,
+						index: true,
+					}
+				: undefined
+			: memories?.find((m) => m.path === selected);
 
 	return (
 		<div className="bots-sesswrap" data-terminay-bot-panel="memories">
@@ -110,6 +155,46 @@ export function BotMemoriesPanel({
 				<div className="bots-scroll bots-slist__rows">
 					{error ? (
 						<div className="bots-note bots-note--error">{error}</div>
+					) : null}
+					{index ? (
+						<button
+							type="button"
+							className={`bots-srow bots-srow--index${selected === BOT_MEMORY_INDEX ? ' bots-srow--on' : ''}`}
+							onClick={() => {
+								setCreating(false);
+								setSelected(BOT_MEMORY_INDEX);
+							}}
+							data-terminay-bot-memory-index={
+								index.overLimit ? 'over-limit' : 'true'
+							}
+						>
+							<span className="bots-srow__body">
+								<span className="bots-stitle">
+									<BookMarked
+										size={12}
+										aria-hidden="true"
+										className="bots-pin"
+									/>
+									Memory index
+									<span className="bots-tchip">Index</span>
+								</span>
+								<span className="bots-smeta">
+									<span className="bots-mono">{BOT_MEMORY_INDEX}</span>
+									<span data-terminay-bot-memory-index-size="true">
+										{memoryIndexSize(index)}
+									</span>
+									<span>{shortAge(index.modifiedAt, now)}</span>
+								</span>
+								{index.overLimit ? (
+									<span
+										className="bots-need bots-srow__warn"
+										data-terminay-bot-memory-index-warning="true"
+									>
+										{MEMORY_INDEX_LIMIT_WARNING}
+									</span>
+								) : null}
+							</span>
+						</button>
 					) : null}
 					{memories === undefined ? (
 						<p className="bots-faint bots-pad">Loading memories…</p>
@@ -173,7 +258,8 @@ export function BotMemoriesPanel({
 						<b>Memories</b>
 						<span>
 							Markdown notes in the bot’s home. The bot reads and writes them;
-							you can too.
+							you can too. The index lists them, one line each, and starts every
+							session.
 						</span>
 					</div>
 				)}
@@ -191,7 +277,7 @@ function MemoryEditor({
 }: Readonly<{
 	server: ServerBots;
 	bot: BotProfile;
-	memory: BotMemory | undefined;
+	memory: (BotMemory & { index?: true }) | undefined;
 	onSaved: (path: string) => void;
 	onDeleted: () => void;
 }>) {
@@ -271,7 +357,7 @@ function MemoryEditor({
 					</div>
 				)}
 				<div className="bots-row-actions">
-					{memory !== undefined ? (
+					{memory !== undefined && !memory.index ? (
 						<button
 							type="button"
 							className="bots-btn bots-btn--sm"
@@ -295,7 +381,7 @@ function MemoryEditor({
 							)}
 						</button>
 					) : null}
-					{memory !== undefined ? (
+					{memory !== undefined && !memory.index ? (
 						confirming ? (
 							<button
 								type="button"
@@ -337,6 +423,12 @@ function MemoryEditor({
 					</button>
 				</div>
 			</div>
+			{memory?.index ? (
+				<p className="bots-faint" data-terminay-bot-memory-index-note="true">
+					One line per memory, and the rules the bot remembers. Terminay adds
+					lines here and never changes yours.
+				</p>
+			) : null}
 			{error ? <div className="bots-note bots-note--error">{error}</div> : null}
 			{text === undefined ? (
 				<p className="bots-faint">Loading…</p>

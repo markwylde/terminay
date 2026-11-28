@@ -61,7 +61,7 @@ test('5.6 kill the server mid-turn, restart: kill-all, interrupted approvals, no
 	assert.equal(trigger.firing, 'skipped');
 	assert.equal(trigger.reason, 'server restarted');
 	assert.ok(restored.calls.some((c) => c[0] === 'remove-helpers'));
-	assert.deepEqual(restored.activity.at(-1), [ready.botId, 0, 0]);
+	assert.deepEqual(restored.activity.at(-1), [ready.botId, 0, 0, 0]);
 	assert.equal(await processEnded(pid), true);
 	pid = undefined;
 });

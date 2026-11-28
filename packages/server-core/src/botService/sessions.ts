@@ -7,8 +7,12 @@ import {
 	BOT_BACKGROUND_DESCRIPTION_BYTES,
 	BOT_BACKGROUND_ITEMS_MAX,
 	BOT_OPAQUE_ATTACHMENT_MIME,
+	BOT_REMEMBER_ATTEMPTS_MAX,
+	BOT_REMEMBER_LINE_BYTES,
+	BOT_REMEMBER_STEPS,
 	type BotFailureCause,
 	type BotFailureRef,
+	type BotRememberMarker,
 	type BotSession,
 	type BotSessionOrigin,
 	type BotSessionRecord,
@@ -165,6 +169,53 @@ function parseResilience(d: Record<string, unknown>): void {
 		optionalTime(o.at, 'outcome time');
 	}
 }
+/** A remember execution's persisted recording (ADR-0152). */
+export function parseRememberMarker(value: unknown): BotRememberMarker {
+	const m = object(value);
+	if (
+		typeof m.line !== 'string' ||
+		m.line.length === 0 ||
+		m.line.includes('\n') ||
+		m.line.includes('\r') ||
+		Buffer.byteLength(m.line) > BOT_REMEMBER_LINE_BYTES ||
+		typeof m.preexisting !== 'boolean' ||
+		(m.unread !== undefined && m.unread !== true) ||
+		typeof m.epoch !== 'string' ||
+		!/^[a-f0-9]{32}$/.test(m.epoch) ||
+		!BOT_REMEMBER_STEPS.includes(m.step as BotRememberMarker['step']) ||
+		!Number.isSafeInteger(m.attempts) ||
+		(m.attempts as number) < 0 ||
+		(m.attempts as number) > BOT_REMEMBER_ATTEMPTS_MAX ||
+		Object.keys(m).some(
+			(key) =>
+				![
+					'line',
+					'preexisting',
+					'unread',
+					'epoch',
+					'step',
+					'attempts',
+				].includes(key),
+		)
+	)
+		throw new Error('invalid remember marker');
+	const step = m.step as BotRememberMarker['step'];
+	return {
+		line: m.line,
+		preexisting: m.preexisting,
+		...(m.unread === true ? { unread: true as const } : {}),
+		epoch: m.epoch,
+		// A record written before `dropped` existed ended `done` at the last
+		// failed attempt; a line that was appended never reaches that count.
+		step:
+			step === 'done' &&
+			!m.preexisting &&
+			m.attempts === BOT_REMEMBER_ATTEMPTS_MAX
+				? 'dropped'
+				: step,
+		attempts: m.attempts as number,
+	};
+}
 function parseBackgroundWait(value: unknown): void {
 	const w = object(value);
 	const count = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0;
@@ -254,6 +305,7 @@ function parseRecord(value: unknown): BotSessionRecord {
 	if (d.cause !== undefined && d.cause !== null) failureCause(d.cause);
 	parseResilience(d);
 	if (d.backgroundWait !== undefined) parseBackgroundWait(d.backgroundWait);
+	if (d.remember !== undefined) d.remember = parseRememberMarker(d.remember);
 	const origin = object(d.origin);
 	if (origin.kind === 'failure') {
 		if (
@@ -271,6 +323,12 @@ function parseRecord(value: unknown): BotSessionRecord {
 			(origin.runningMinutes as number) < 0
 		)
 			throw new Error('invalid check-in origin');
+	} else if (origin.kind === 'remember') {
+		if (
+			typeof origin.messageId !== 'string' ||
+			!/^[a-f0-9]{24}$/.test(origin.messageId)
+		)
+			throw new Error('invalid remember origin');
 	} else if (origin.kind !== 'chat') {
 		text(origin.triggerId, 256, 'trigger id');
 		text(origin.triggerName, 1024, 'trigger name');
@@ -281,7 +339,7 @@ function parseRecord(value: unknown): BotSessionRecord {
 			throw new Error('invalid fire time');
 	}
 	if (
-		!['chat', 'trigger', 'run-now', 'failure', 'check-in'].includes(
+		!['chat', 'trigger', 'run-now', 'failure', 'check-in', 'remember'].includes(
 			String(origin.kind),
 		) ||
 		typeof snapshot.agentId !== 'string' ||
@@ -371,6 +429,8 @@ function parseRecord(value: unknown): BotSessionRecord {
 	return structuredClone(d) as unknown as BotSessionRecord;
 }
 /** Segments are committed before metadata counts them; no append-in-place writes. */
+/** Validates a stored session record; throws when it is malformed. */
+export { parseRecord as parseBotSessionRecord };
 export class BotSessionStore extends EventEmitter {
 	private readonly entries = new Map<string, Entry>();
 	constructor(
@@ -596,15 +656,39 @@ export class BotSessionStore extends EventEmitter {
 		e.dirty = false;
 		this.emit('changed', { botId: e.record.botId });
 	}
+	/**
+	 * Keeps the newest 200 sessions or 30 days, whichever is more, counting
+	 * no remember session; and, apart from them, the newest 50 remember
+	 * sessions or 7 days, whichever is more (ADR-0152).
+	 */
 	retain(botId: string): void {
 		const records = this.list(botId);
-		const cutoff = this.now() - 30 * 24 * 60 * 60_000;
-		for (const record of records.slice(200))
-			if (
-				record.startedAt < cutoff &&
-				!['running', 'needs-you', 'suspended', 'queued'].includes(record.state)
-			)
-				this.remove(record.id);
+		const day = 24 * 60 * 60_000;
+		const bound = (
+			kept: readonly BotSessionRecord[],
+			newest: number,
+			days: number,
+		) => {
+			const cutoff = this.now() - days * day;
+			for (const record of kept.slice(newest))
+				if (
+					record.startedAt < cutoff &&
+					!['running', 'needs-you', 'suspended', 'queued'].includes(
+						record.state,
+					)
+				)
+					this.remove(record.id);
+		};
+		bound(
+			records.filter((r) => r.origin.kind !== 'remember'),
+			200,
+			30,
+		);
+		bound(
+			records.filter((r) => r.origin.kind === 'remember'),
+			50,
+			7,
+		);
 	}
 	removeBot(botId: string): void {
 		for (const r of this.list(botId)) this.remove(r.id);

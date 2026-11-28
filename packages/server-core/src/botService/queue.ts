@@ -12,6 +12,8 @@ export interface BotQueuedTurn {
 }
 interface Lane {
 	waiting: BotQueuedTurn[];
+	/** Remember executions waiting for the remember slot, oldest first. */
+	remembering: BotQueuedTurn[];
 	active: Map<string, BotQueuedTurn>;
 	stopped: boolean;
 	failed: boolean;
@@ -38,19 +40,32 @@ export interface BotQueueHooks {
 	run(item: BotQueuedTurn): Promise<BotRunResult | undefined>;
 	suspend(sessionId: string): Promise<void>;
 	cancelled(item: BotQueuedTurn, reason: string): void;
-	changed(botId: string, running: number, queued: number): void;
+	/** `remembering` counts the remember executions among `running`. */
+	changed(
+		botId: string,
+		running: number,
+		queued: number,
+		remembering: number,
+	): void;
 	failure(item: BotQueuedTurn, failure: BotQueueFailure): void | Promise<void>;
 }
 const isCheckIn = (item: BotQueuedTurn): boolean =>
 	item.origin.kind === 'check-in';
+const isRemember = (item: Pick<BotQueuedTurn, 'origin'>): boolean =>
+	item.origin.kind === 'remember';
+/** Remember executions that may wait for the remember slot (ADR-0152). */
+export const BOT_REMEMBER_WAITING_MAX = 10;
 /** Active executions holding an ordinary work slot. */
 const workCount = (lane: Lane): number =>
-	[...lane.active.values()].filter((i) => !i.coordinationOnly && !isCheckIn(i))
-		.length;
+	[...lane.active.values()].filter(
+		(i) => !i.coordinationOnly && !isCheckIn(i) && !isRemember(i),
+	).length;
 /**
- * Four work executions, one user-message coordination slot, and one check-in
+ * Four work executions, one user-message coordination slot, one check-in
  * slot that nothing else uses, so a stuck check-in can never hold up work or
- * a user's correction (ADR-0149). No idle provider is retained.
+ * a user's correction (ADR-0149), and one remember slot with a waiting list
+ * of its own (ADR-0152). A remember execution never moves into another slot
+ * and nothing else moves into its slot. No idle provider is retained.
  */
 export class BotTurnQueue {
 	private lanes = new Map<string, Lane>();
@@ -60,6 +75,7 @@ export class BotTurnQueue {
 		if (!lane) {
 			lane = {
 				waiting: [],
+				remembering: [],
 				active: new Map(),
 				stopped: false,
 				failed: false,
@@ -75,6 +91,23 @@ export class BotTurnQueue {
 		now = Date.now(),
 	): BotQueuedTurn {
 		const lane = this.lane(input.botId);
+		if (isRemember(input)) {
+			if (
+				lane.stopped ||
+				lane.remembering.length >= BOT_REMEMBER_WAITING_MAX ||
+				lane.remembering.some((i) => i.sessionId === input.sessionId)
+			)
+				throw new BotError('busy', 'Remember queue is full or blocked');
+			const item = structuredClone({
+				...input,
+				id: input.id ?? randomBytes(12).toString('hex'),
+				arrival: now,
+			});
+			lane.remembering.push(item);
+			this.changed(input.botId, lane);
+			this.dispatch(input.botId, lane);
+			return structuredClone(item);
+		}
 		if (
 			lane.stopped ||
 			lane.waiting.length >= 20 ||
@@ -91,8 +124,20 @@ export class BotTurnQueue {
 		this.dispatch(input.botId, lane);
 		return structuredClone(item);
 	}
+	/** Waiting executions other than remember executions. */
 	list(botId: string): BotQueuedTurn[] {
 		return structuredClone(this.lane(botId).waiting);
+	}
+	/** Remember executions waiting for the remember slot, oldest first. */
+	remembering(botId: string): BotQueuedTurn[] {
+		return structuredClone(this.lane(botId).remembering);
+	}
+	/** Cancel every remember execution that has not started. */
+	cancelRemember(botId: string, reason = 'cancelled'): void {
+		const lane = this.lane(botId);
+		for (const item of lane.remembering.splice(0))
+			this.hooks.cancelled(item, reason);
+		this.changed(botId, lane);
 	}
 	active(botId: string): BotQueuedTurn[] {
 		return structuredClone([...this.lane(botId).active.values()]);
@@ -129,11 +174,14 @@ export class BotTurnQueue {
 		return true;
 	}
 	cancel(botId: string, id: string, reason = 'cancelled'): void {
-		const lane = this.lane(botId),
-			index = lane.waiting.findIndex((i) => i.id === id);
+		const lane = this.lane(botId);
+		const list = lane.waiting.some((i) => i.id === id)
+			? lane.waiting
+			: lane.remembering;
+		const index = list.findIndex((i) => i.id === id);
 		if (index < 0)
 			throw new BotError('not_found', 'Queued execution not found');
-		const [item] = lane.waiting.splice(index, 1);
+		const [item] = list.splice(index, 1);
 		this.hooks.cancelled(item!, reason);
 		this.changed(botId, lane);
 	}
@@ -149,7 +197,10 @@ export class BotTurnQueue {
 	async block(botId: string): Promise<void> {
 		const lane = this.lane(botId);
 		lane.stopped = true;
-		for (const item of lane.waiting.splice(0))
+		for (const item of [
+			...lane.waiting.splice(0),
+			...lane.remembering.splice(0),
+		])
 			this.hooks.cancelled(item, 'bot stopped');
 		this.changed(botId, lane);
 	}
@@ -184,7 +235,10 @@ export class BotTurnQueue {
 	private fail(lane: Lane): void {
 		lane.failed = true;
 		lane.stopped = true;
-		for (const item of lane.waiting.splice(0))
+		for (const item of [
+			...lane.waiting.splice(0),
+			...lane.remembering.splice(0),
+		])
 			this.hooks.cancelled(item, 'bot blocked after a cleanup failure');
 	}
 	private async report(
@@ -198,7 +252,12 @@ export class BotTurnQueue {
 		}
 	}
 	private changed(id: string, lane: Lane): void {
-		this.hooks.changed(id, lane.active.size, lane.waiting.length);
+		this.hooks.changed(
+			id,
+			lane.active.size,
+			lane.waiting.length + lane.remembering.length,
+			[...lane.active.values()].filter(isRemember).length,
+		);
 	}
 	/** Moves reserved-slot executions into free ordinary slots, oldest first,
 	 * so the reserve is free again for the next user message. A replacement's
@@ -215,7 +274,15 @@ export class BotTurnQueue {
 	}
 	private dispatch(id: string, lane: Lane): void {
 		this.returnReserve(lane);
-		if (lane.stopped || lane.reservation) return;
+		if (lane.stopped) return;
+		// One remember execution at a time, in its own slot; a reservation
+		// for a replacement never holds it up.
+		if (
+			lane.remembering.length &&
+			![...lane.active.values()].some(isRemember)
+		)
+			this.start(id, lane, lane.remembering.shift()!, false);
+		if (lane.reservation) return;
 		while (lane.waiting.length) {
 			const active = [...lane.active.values()];
 			const coordination = workCount(lane) >= 4;
@@ -228,43 +295,51 @@ export class BotTurnQueue {
 			);
 			if (index < 0) break;
 			const [item] = lane.waiting.splice(index, 1);
-			item!.coordinationOnly = coordination && !isCheckIn(item!);
-			lane.active.set(item!.id, item!);
-			this.changed(id, lane);
-			void this.hooks
-				.run(item!)
-				.then(
-					(result) => {
-						if (result?.cleanup !== 'failed') {
-							if (!lane.failed) {
-								lane.cleanupFailures = 0;
-								lane.uncleaned.clear();
-							}
-							return;
-						}
-						lane.cleanupFailures++;
-						lane.uncleaned.add(item!.sessionId);
-						const blocked =
-							!lane.failed && lane.cleanupFailures >= BOT_CLEANUP_FAILURE_LIMIT;
-						if (blocked) this.fail(lane);
-						return this.report(item!, {
-							error: result.error,
-							cleanup: true,
-							blocked,
-						});
-					},
-					(error: unknown) => {
-						lane.uncleaned.add(item!.sessionId);
-						const blocked = !lane.failed;
-						this.fail(lane);
-						return this.report(item!, { error, cleanup: false, blocked });
-					},
-				)
-				.finally(() => {
-					lane.active.delete(item!.id);
-					this.changed(id, lane);
-					this.dispatch(id, lane);
-				});
+			this.start(id, lane, item!, coordination && !isCheckIn(item!));
 		}
+	}
+	private start(
+		id: string,
+		lane: Lane,
+		item: BotQueuedTurn,
+		coordinationOnly: boolean,
+	): void {
+		item.coordinationOnly = coordinationOnly;
+		lane.active.set(item.id, item);
+		this.changed(id, lane);
+		void this.hooks
+			.run(item)
+			.then(
+				(result) => {
+					if (result?.cleanup !== 'failed') {
+						if (!lane.failed) {
+							lane.cleanupFailures = 0;
+							lane.uncleaned.clear();
+						}
+						return;
+					}
+					lane.cleanupFailures++;
+					lane.uncleaned.add(item.sessionId);
+					const blocked =
+						!lane.failed && lane.cleanupFailures >= BOT_CLEANUP_FAILURE_LIMIT;
+					if (blocked) this.fail(lane);
+					return this.report(item, {
+						error: result.error,
+						cleanup: true,
+						blocked,
+					});
+				},
+				(error: unknown) => {
+					lane.uncleaned.add(item.sessionId);
+					const blocked = !lane.failed;
+					this.fail(lane);
+					return this.report(item, { error, cleanup: false, blocked });
+				},
+			)
+			.finally(() => {
+				lane.active.delete(item.id);
+				this.changed(id, lane);
+				this.dispatch(id, lane);
+			});
 	}
 }

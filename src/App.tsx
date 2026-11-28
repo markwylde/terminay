@@ -10101,7 +10101,9 @@ function App({
 					if (!here) return 'elsewhere';
 					await auxiliaryRouteController.openSettings();
 					return 'shown';
+				// The bot's own tab opens its triggers and its memory index.
 				case 'trigger':
+				case 'memory':
 					return 'elsewhere';
 			}
 		},

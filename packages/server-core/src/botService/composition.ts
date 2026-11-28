@@ -29,6 +29,7 @@ import { readBotImage } from './images.js';
 import { BotIoProtocol } from './ioProtocol.js';
 import { BotMemories, type BotMemoryHelper } from './memories.js';
 import { createBotMessageOperations } from './messageProtocol.js';
+import { botAgentRememberFact } from './native.js';
 import { EngineProcess } from './process.js';
 import { createBotEnvironmentOperations } from './protocol.js';
 import { BotDesktopService } from './rfb.js';
@@ -138,6 +139,7 @@ export function createBotServerService(options: BotServerOptions): BotService {
 		{
 			runningSessions: number;
 			queuedSessions: number;
+			rememberSessions: number;
 			shells: number;
 			desktops: number;
 			previews: number;
@@ -148,6 +150,7 @@ export function createBotServerService(options: BotServerOptions): BotService {
 		update: Partial<{
 			runningSessions: number;
 			queuedSessions: number;
+			rememberSessions: number;
 			shells: number;
 			desktops: number;
 			previews: number;
@@ -156,6 +159,7 @@ export function createBotServerService(options: BotServerOptions): BotService {
 		const value = {
 			runningSessions: 0,
 			queuedSessions: 0,
+			rememberSessions: 0,
 			shells: 0,
 			desktops: 0,
 			previews: 0,
@@ -330,8 +334,8 @@ export function createBotServerService(options: BotServerOptions): BotService {
 		},
 		driver: () => images.driver(),
 		removeHelpers: () => files.reconcile(),
-		activity: (id, runningSessions, queuedSessions) =>
-			activity(id, { runningSessions, queuedSessions }),
+		activity: (id, runningSessions, queuedSessions, rememberSessions) =>
+			activity(id, { runningSessions, queuedSessions, rememberSessions }),
 		credentials: {
 			acquire: async (id, snapshot) => {
 				// The login is in the bot's own home; nothing is passed in.
@@ -412,6 +416,7 @@ export function createBotServerService(options: BotServerOptions): BotService {
 							available: models.available,
 							value: models.available ? models.value : [],
 						},
+						remember: botAgentRememberFact(a.nativeDriver),
 					};
 				}),
 			);
@@ -569,6 +574,13 @@ function credentialLease(token: BotTokenLease): Promise<BotCredentialLease> {
 	});
 }
 
+/** At most `max` bytes of `bytes` as text, cut on a character boundary. */
+function utf8Prefix(bytes: Buffer, max: number): string {
+	if (bytes.length <= max) return bytes.toString('utf8');
+	let end = max;
+	while (end > 0 && (bytes[end]! & 0xc0) === 0x80) end--;
+	return bytes.subarray(0, end).toString('utf8');
+}
 /** Memories use the same confined helper and lifetime as Files. */
 function memoryHelper(files: BotFilesService): BotMemoryHelper {
 	return {
@@ -588,6 +600,7 @@ function memoryHelper(files: BotFilesService): BotMemoryHelper {
 						name: e.name,
 						type: e.kind === 'file' ? 'file' : e.kind,
 						modifiedAt: e.mtime,
+						size: e.size,
 					})),
 				readText: async (path, max) => {
 					const chunks: Uint8Array[] = [];
@@ -599,6 +612,23 @@ function memoryHelper(files: BotFilesService): BotMemoryHelper {
 					}
 					return Buffer.concat(chunks).toString('utf8');
 				},
+				readHead: async (path, max) => {
+					const chunks: Uint8Array[] = [];
+					let bytes = 0;
+					// Returning early cancels the helper's read: no more is sent.
+					for await (const chunk of view.read(path)) {
+						chunks.push(chunk);
+						bytes += chunk.length;
+						if (bytes > max) break;
+					}
+					const all = Buffer.concat(chunks);
+					return {
+						text: utf8Prefix(all, max),
+						truncated: all.length > max,
+					};
+				},
+				createText: (path, contents) =>
+					view.create(path, Buffer.from(contents)),
 				writeText: async (path, contents) => {
 					const value = Buffer.from(contents);
 					await view.write(
@@ -609,6 +639,7 @@ function memoryHelper(files: BotFilesService): BotMemoryHelper {
 						})(),
 					);
 				},
+				appendText: (path, text) => view.append(path, Buffer.from(text)),
 				remove: (path) => view.delete(path),
 				watch: (_path, changed) => {
 					let closed = false;

@@ -524,3 +524,31 @@ test('opening an episode and listing its failure are one durable write', async (
 	writeFileSync(join(root, `${bot}.json`), JSON.stringify({ version: 1, pending: [], overflow: 0, dispatching: null }));
 	assert.equal(new BotFailureFollowUps(root, host).state(bot).openEpisodes, undefined);
 });
+
+test('a failed or timed-out remember execution wakes nothing', async (t) => {
+	const { host, follow } = setup(t);
+	for (const state of ['failed', 'timed-out'])
+		await follow.execution({
+			id: (state === 'failed' ? 'd' : 'e').repeat(24), botId: bot, state, reason: 'x', cause: null, endedAt: host.t,
+			origin: { kind: 'remember', messageId: 'f'.repeat(24) },
+		});
+	await follow.idle(bot);
+	assert.equal(host.dispatches.length, 0);
+});
+
+test('a remember pass that fails starts no failure execution and leaves the reply alone', async (t) => {
+	const r = await service(t, { remember: true });
+	t.mock.method(console, 'error', () => {});
+	const posted = await r.service.postUserMessage(r.bot.id, 'remember-fail', 'k');
+	await ended(r, posted.sessionId);
+	await until(r.service, 'changed', () => {
+		const passes = r.sessions.list(r.bot.id, { origin: 'remember' });
+		return passes.length === 1 && !['queued', 'running'].includes(passes[0].state);
+	});
+	await quiet(r);
+	const [pass] = r.sessions.list(r.bot.id, { origin: 'remember' });
+	assert.equal(pass.state, 'failed');
+	assert.equal(r.sessions.get(posted.sessionId).state, 'completed');
+	assert.deepEqual(failureRuns(r), []);
+	assert.equal(r.service.messages.get(r.bot.id, posted.message.id).dispatch.state, 'started');
+});

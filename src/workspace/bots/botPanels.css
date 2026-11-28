@@ -118,6 +118,10 @@
 .bots-toggle[aria-checked="true"]::after {
 	left: 16px;
 }
+.bots-toggle:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
 .bots-tbl {
 	width: 100%;
 	border-collapse: collapse;
@@ -953,6 +957,26 @@
 .bots-srow__body {
 	min-width: 0;
 	flex: 1;
+}
+.bots-srow--index {
+	border-bottom: 1px solid var(--bots-line);
+	border-radius: 7px 7px 0 0;
+	margin-bottom: 4px;
+}
+.bots-srow__warn {
+	display: block;
+	margin-top: 4px;
+	white-space: normal;
+}
+.bots-remember__line {
+	margin-top: 6px;
+	overflow-wrap: anywhere;
+	color: var(--bots-strong);
+}
+.bots-msg--focus {
+	outline: 1px solid var(--bots-accent);
+	outline-offset: 4px;
+	border-radius: 6px;
 }
 .bots-sicon {
 	width: 22px;

@@ -8,6 +8,7 @@ import { BOT_IMAGE } from './image.js';
 
 export const BOT_FILE_CHUNK_BYTES = 1024 * 1024;
 export const BOT_FILE_UPLOAD_BYTES = 1024 ** 3;
+export const BOT_FILE_APPEND_BYTES = 64 * 1024;
 
 import type { BotFileEntry, BotFileListing } from '@terminay/protocol';
 
@@ -23,6 +24,17 @@ export interface BotFilesView {
 		chunks: AsyncIterable<Uint8Array>,
 		signal?: AbortSignal,
 	): Promise<void>;
+	/** Appends whole lines without replacing the file (O_APPEND). */
+	append(path: string, data: Uint8Array, signal?: AbortSignal): Promise<void>;
+	/**
+	 * Creates a file holding `data` (empty, or whole lines) only when nothing
+	 * exists at `path` (O_EXCL). False, with nothing written, when it exists.
+	 */
+	create(
+		path: string,
+		data: Uint8Array,
+		signal?: AbortSignal,
+	): Promise<boolean>;
 	mkdir(path: string, signal?: AbortSignal): Promise<void>;
 	rename(from: string, to: string, signal?: AbortSignal): Promise<void>;
 	delete(path: string, signal?: AbortSignal): Promise<void>;
@@ -456,6 +468,44 @@ export class BotFilesService {
 			read: (p, signal) => helper.connection.read(path(p), bound(signal)),
 			write: (p, size, chunks, signal) =>
 				helper.connection.write(path(p), size, chunks, bound(signal)),
+			append: async (p, data, signal) => {
+				if (
+					data.length === 0 ||
+					data.length > BOT_FILE_APPEND_BYTES ||
+					data[data.length - 1] !== 0x0a
+				)
+					throw new RangeError('append must be whole lines');
+				const value = await request(
+					'append',
+					{ path: path(p), data: Buffer.from(data).toString('base64') },
+					signal,
+				);
+				if (value.ok !== true)
+					throw new Error(
+						typeof value.reason === 'string'
+							? `helper refused append: ${value.reason}`
+							: 'helper refused append',
+					);
+			},
+			create: async (p, data, signal) => {
+				if (
+					data.length > BOT_FILE_APPEND_BYTES ||
+					(data.length > 0 && data[data.length - 1] !== 0x0a)
+				)
+					throw new RangeError('create must be empty or whole lines');
+				const value = await request(
+					'create',
+					{ path: path(p), data: Buffer.from(data).toString('base64') },
+					signal,
+				);
+				if (value.ok !== true || typeof value.created !== 'boolean')
+					throw new Error(
+						typeof value.reason === 'string'
+							? `helper refused create: ${value.reason}`
+							: 'helper refused create',
+					);
+				return value.created;
+			},
 			mkdir: async (p, signal) => {
 				await request('mkdir', { path: path(p) }, signal);
 			},

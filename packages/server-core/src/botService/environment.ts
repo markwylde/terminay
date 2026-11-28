@@ -37,6 +37,19 @@ export interface BotEnvironmentDefinition {
 	readonly limits?: BotResourceLimits;
 	readonly idleStopMs?: number | null;
 	readonly configFiles?: readonly BotConfigFile[];
+	/** The agent's declared native memory directory, relative to /home/bot. */
+	readonly nativeMemory?: string;
+}
+/**
+ * What `terminay-init --memory-link` did: placed the link, found it already
+ * in place, or left the location alone for the given reason.
+ */
+export type BotMemoryLinkStatus = 'linked' | 'unchanged' | `refused:${string}`;
+/** What a session starts with once its container is prepared. */
+export interface BotPreparedSession {
+	readonly environment: Readonly<Record<string, string>>;
+	/** Null when the agent declares no native memory directory. */
+	readonly memoryLink: BotMemoryLinkStatus | null;
 }
 export interface BotEnvironmentHooks {
 	/** These callbacks are server-owned, never extension or renderer callbacks. */
@@ -121,6 +134,9 @@ export class BotEnvironmentService extends EventEmitter {
 	private readonly queues = new Map<string, Promise<unknown>>();
 	private readonly deadlines = new Map<string, BotIdleDeadline>();
 	private readonly activity = new Map<string, BotActivity>();
+	/** Bots whose remember execution has begun preparing its container, and
+	 * may have a process in it, until no remember execution is active. */
+	private readonly rememberInContainer = new Set<string>();
 	private readonly appArmorDecisions = new Map<
 		string,
 		Promise<BotAppArmorDecision>
@@ -143,6 +159,8 @@ export class BotEnvironmentService extends EventEmitter {
 		)
 			throw new TypeError('invalid idle stop');
 		validateConfigFiles(bot.configFiles ?? []);
+		if (bot.nativeMemory !== undefined)
+			validateNativeMemory(bot.nativeMemory);
 		this.bots.set(bot.id, structuredClone(bot));
 		if (!this.states.has(bot.id)) this.states.set(bot.id, 'not-created');
 		this.armIdle(bot.id);
@@ -607,8 +625,10 @@ export class BotEnvironmentService extends EventEmitter {
 		}
 	}
 	/** A running container is updated on its own only when it is out of date
-	 * and idle: the session being prepared is the only one, and no shell or
-	 * desktop is open. An unknown image fingerprint never counts as out of date. */
+	 * and idle: the session being prepared is the only work execution, no
+	 * remember execution has begun preparing (one only waiting to start does
+	 * not count), and no shell or desktop is open. An unknown image
+	 * fingerprint never counts as out of date. */
 	private async outdatedWhileIdle(
 		driver: EngineDriver,
 		id: string,
@@ -618,7 +638,8 @@ export class BotEnvironmentService extends EventEmitter {
 		if (!fingerprint) return false;
 		const activity = this.activity.get(id) ?? noActivity;
 		if (
-			activity.runningSessions > 1 ||
+			activity.runningSessions - (activity.rememberSessions ?? 0) > 1 ||
+			this.rememberInContainer.has(id) ||
 			activity.shells > 0 ||
 			activity.desktops > 0
 		)
@@ -685,6 +706,7 @@ export class BotEnvironmentService extends EventEmitter {
 		this.deadlines.delete(id);
 		this.bots.delete(id);
 		this.activity.delete(id);
+		this.rememberInContainer.delete(id);
 		this.states.delete(id);
 	}
 	async cleanupDeleted(
@@ -695,15 +717,55 @@ export class BotEnvironmentService extends EventEmitter {
 		await this.removeResources(driver, id, deleteHome);
 	}
 
-	/** Called after acquiring the turn lease: the container runs and the agent's
-	 * own config files are in place. */
-	prepareSession(id: string): Promise<Readonly<Record<string, string>>> {
+	/** Called after acquiring the turn lease: the container runs, the agent's
+	 * own config files are in place, and its native memory directory is linked
+	 * to the bot's memories. The per-bot queue runs the link step for one
+	 * preparation at a time. A remember execution never updates the container
+	 * itself, and from its preparation on, no other preparation replaces the
+	 * container under it (ADR-0152). */
+	prepareSession(
+		id: string,
+		options: { readonly remember?: boolean } = {},
+	): Promise<BotPreparedSession> {
 		return this.enqueue(id, async () => {
-			await this.startNow(id, true);
+			if (options.remember) this.rememberInContainer.add(id);
+			await this.startNow(id, !options.remember);
 			const driver = await this.hooks.engine();
-			await this.restoreConfig(driver, this.definition(id));
-			return {};
+			const bot = this.definition(id);
+			await this.restoreConfig(driver, bot);
+			return {
+				environment: {},
+				memoryLink: await this.linkMemory(driver, bot),
+			};
 		});
+	}
+	/** A link that cannot be placed is logged and never fails the start; the
+	 * session then gets its memory index in the context block instead. */
+	private async linkMemory(
+		driver: EngineDriver,
+		bot: BotEnvironmentDefinition,
+	): Promise<BotMemoryLinkStatus | null> {
+		if (bot.nativeMemory === undefined) return null;
+		let status: BotMemoryLinkStatus;
+		try {
+			const output = (
+				await driver.exec(
+					nameFor(bot.id),
+					['terminay-init', '--memory-link', bot.nativeMemory],
+					{ user: 'root', deadlineMs: 30_000 },
+				)
+			).trim();
+			status = /^(?:linked|unchanged|refused:[a-z0-9-]{1,64})$/.test(output)
+				? (output as BotMemoryLinkStatus)
+				: 'refused:unexpected-output';
+		} catch {
+			status = 'refused:exec-failed';
+		}
+		if (status.startsWith('refused:'))
+			console.error(
+				`[terminay] bot memory link not placed: bot=${bot.id} ${status.slice('refused:'.length)}`,
+			);
+		return status;
 	}
 	private async restoreConfig(
 		driver: EngineDriver,
@@ -811,6 +873,7 @@ export class BotEnvironmentService extends EventEmitter {
 		)
 			throw new TypeError('invalid bot activity');
 		this.activity.set(id, { ...activity });
+		if (!activity.rememberSessions) this.rememberInContainer.delete(id);
 		this.armIdle(id);
 	}
 	private armIdle(id: string): void {
@@ -1097,6 +1160,19 @@ function parseMemory(value: string): number | null {
 		GB: 1e9,
 	};
 	return Number(match[1]) * (scales[match[2] ?? 'B'] ?? 1);
+}
+function validateNativeMemory(directory: string): void {
+	if (
+		typeof directory !== 'string' ||
+		directory.length > 1024 ||
+		directory.startsWith('/') ||
+		directory
+			.split('/')
+			.some((part) => ['..', '.', ''].includes(part)) ||
+		['memories', '.terminay'].includes(directory.split('/')[0]!) ||
+		[...directory].some((character) => character.charCodeAt(0) < 32)
+	)
+		throw new TypeError('invalid native memory directory');
 }
 function validateConfigFiles(files: readonly BotConfigFile[]): void {
 	if (Buffer.byteLength(JSON.stringify(files)) > 64 * 1024 || files.length > 32)

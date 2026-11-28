@@ -21,6 +21,16 @@ export interface BotAgentContribution {
 	botConfigFiles?: { path: string; contents: string }[];
 	/** Fixed non-secret settings; the host supplies credential variables separately. */
 	launchEnvironment?: Record<string, string>;
+	/**
+	 * Where the agent loads a `MEMORY.md` index from on its own, relative to
+	 * /home/bot. The host links it to the bot's `memories` directory.
+	 */
+	nativeMemory?: { directory: string };
+	/**
+	 * A cheap model for the host's background executions. Only its shape is
+	 * checked here; the host checks it against the runtime's model list.
+	 */
+	backgroundModel?: string;
 }
 
 /**
@@ -81,6 +91,8 @@ export type BotAgentResult<T> =
 	| { available: false; reason: 'unavailable' };
 
 export const BOT_ENVIRONMENT_VARIABLE_PATTERN = /^[A-Z][A-Z0-9_]*$/;
+/** A well-formed model ID: no spaces, quotes or shell syntax. */
+export const BOT_MODEL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:@/[\]-]*$/;
 /** Host-owned storage in the bot home. Paths are always relative to /home/bot. */
 export const BOT_RESERVED_DIRECTORIES: readonly string[] = Object.freeze([
 	'memories',
@@ -197,6 +209,8 @@ export function validateBotAgentContribution(
 			'autonomousOnly',
 			'botConfigFiles',
 			'launchEnvironment',
+			'nativeMemory',
+			'backgroundModel',
 		]),
 		'$',
 		'Unknown bot agent field',
@@ -405,6 +419,22 @@ export function validateBotAgentContribution(
 	if (record(device))
 		configFiles(device.configFiles, '$.deviceSignIn.configFiles');
 
+	const memory = value.nativeMemory;
+	if (memory !== undefined)
+		check(
+			record(memory) &&
+				closed(memory, ['directory']) &&
+				relativePath(memory.directory, true),
+			'$.nativeMemory.directory',
+			'Native memory directory must be relative, contain no . or .. segments, and avoid memories and Terminay-reserved directories',
+		);
+	if (value.backgroundModel !== undefined)
+		check(
+			text(value.backgroundModel, EXTENSION_LIMITS.agentModelLength) &&
+				BOT_MODEL_ID_PATTERN.test(value.backgroundModel),
+			'$.backgroundModel',
+			'Background model must be a well-formed model ID',
+		);
 	if (value.launchEnvironment !== undefined && issues.length === 0)
 		check(
 			environment(

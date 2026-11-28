@@ -49,7 +49,9 @@ export class BotCheckIns {
 
 	/** Bring one execution's timer in line with its current state. */
 	sync(record: BotSessionRecord): void {
-		if (record.origin.kind === 'check-in') return;
+		// Neither a check-in nor a remember execution gets a check-in.
+		if (record.origin.kind === 'check-in' || record.origin.kind === 'remember')
+			return;
 		if (LIVE.includes(record.state) && record.dispatchedAt != null) {
 			if (!this.timers.has(record.id))
 				this.arm(record.id, record.dispatchedAt, this.host.now());

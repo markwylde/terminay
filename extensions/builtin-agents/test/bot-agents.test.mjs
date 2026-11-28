@@ -14,6 +14,30 @@ const manifest = JSON.parse(
 ).terminay;
 const signal = () => new AbortController().signal;
 
+test('Claude Code declares its native memory folder and background model; Codex declares neither', async () => {
+	const claude = manifest.contributes.botAgents.find(
+		(a) => a.id === BOT_AGENT_IDS.claude,
+	);
+	const codex = manifest.contributes.botAgents.find(
+		(a) => a.id === BOT_AGENT_IDS.codex,
+	);
+	// Claude Code keeps per-project memory under ~/.claude/projects/<cwd>,
+	// where <cwd> is the session's working directory with every character
+	// other than a letter or digit replaced by '-'. Bot sessions run in
+	// /home/bot (bot-cli-runtime), so the folder is -home-bot.
+	const cwd = '/home/bot';
+	assert.equal(
+		claude.nativeMemory.directory,
+		`.claude/projects/${cwd.replace(/[^A-Za-z0-9]/g, '-')}/memory`,
+	);
+	assert.equal(claude.nativeMemory.directory, '.claude/projects/-home-bot/memory');
+	assert.equal(claude.backgroundModel, 'haiku');
+	const listed = await createBotAgent('claude').models(signal());
+	assert.ok(listed.some((m) => m.id === claude.backgroundModel));
+	assert.equal(codex.nativeMemory, undefined);
+	assert.equal(codex.backgroundModel, undefined);
+});
+
 test('3.1 manifest validates and README records exact adapter pins', async () => {
 	const result = validateExtensionManifest(manifest);
 	assert.equal(result.ok, true, JSON.stringify(result));

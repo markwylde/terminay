@@ -126,6 +126,11 @@ const AGENTS = [
 		models: [{ id: 'gpt-luna', displayName: 'GPT Luna' }],
 		modelsAvailable: true,
 		status: { state: 'ready' },
+		remember: {
+			available: false,
+			reason:
+				'This agent cannot run without tools, so it cannot check messages for rules to remember.',
+		},
 	},
 	{
 		extensionId: 'terminay.builtin-agents',
@@ -137,6 +142,7 @@ const AGENTS = [
 		signInMethods: ['token'],
 		models: [{ id: 'haiku', displayName: 'Claude Haiku' }],
 		modelsAvailable: true,
+		remember: { available: true },
 		status: {
 			state: 'not-signed-in',
 			action: { label: 'Add a sign-in token', kind: 'sign-in' },
@@ -1574,6 +1580,197 @@ test('Memories lists, pins and edits memories', async () => {
 	}
 });
 
+test('Memories shows the index above the memories, with Edit only, its size, and no warning under the limit', async () => {
+	const page = await configure('memories', {
+		memoryIndex: { modifiedAt: NOW, lines: 42, bytes: 3_200, overLimit: false },
+	});
+	try {
+		const row = page.locator('[data-terminay-bot-memory-index]');
+		await row.waitFor();
+		assert.equal(
+			await row.getAttribute('data-terminay-bot-memory-index'),
+			'true',
+		);
+		assert.equal(
+			await page.locator('[data-terminay-bot-memory-index-size]').innerText(),
+			'42 lines · 3.1 KiB',
+		);
+		assert.equal(
+			await page.locator('[data-terminay-bot-memory-index-warning]').count(),
+			0,
+		);
+		// The index comes first and is not one of the listed memories.
+		const order = await page
+			.locator('[data-terminay-bot-panel="memories"] .bots-srow')
+			.evaluateAll((rows) =>
+				rows.map(
+					(r) =>
+						r.getAttribute('data-terminay-bot-memory') ??
+						(r.hasAttribute('data-terminay-bot-memory-index') ? 'index' : ''),
+				),
+			);
+		assert.deepEqual(order, ['index', 'deploy-notes.md']);
+		await row.click();
+		const editor = page.locator(
+			'[data-terminay-bot-memory-editor="MEMORY.md"]',
+		);
+		await editor.waitFor();
+		assert.match(
+			await page.locator('[data-terminay-bot-memory-text]').inputValue(),
+			/When deploying: use canaries\./,
+		);
+		assert.equal(
+			await editor.locator('[data-terminay-bot-memory-pin]').count(),
+			0,
+		);
+		assert.equal(
+			await editor.getByRole('button', { name: 'Delete memory' }).count(),
+			0,
+		);
+		await page
+			.locator('[data-terminay-bot-memory-text]')
+			.fill('- When deploying: use canaries and say so.\n');
+		await page.locator('[data-terminay-bot-memory-save]').click();
+		await page.waitForFunction(() =>
+			window.__calls.some((c) => c.op === 'writeMemory'),
+		);
+		const [write] = await calls(page, 'writeMemory');
+		assert.deepEqual(write.args.slice(0, 3), [
+			BIRD,
+			'MEMORY.md',
+			'- When deploying: use canaries and say so.\n',
+		]);
+		await shot(page, 'memories-index');
+	} finally {
+		await page.close();
+	}
+});
+
+test('Memories warns beside an index past 200 lines or 25 KB', async () => {
+	const page = await configure('memories', {
+		memoryIndex: {
+			modifiedAt: NOW,
+			lines: 240,
+			bytes: 18_000,
+			overLimit: true,
+		},
+	});
+	try {
+		await page
+			.locator('[data-terminay-bot-memory-index="over-limit"]')
+			.waitFor();
+		assert.equal(
+			await page
+				.locator('[data-terminay-bot-memory-index-warning]')
+				.innerText(),
+			'Only the first 200 lines, up to 25 KB, reach a session.',
+		);
+		await shot(page, 'memories-index-over-limit');
+	} finally {
+		await page.close();
+	}
+});
+
+test('Memories says an index past the 1 MiB it counts has more lines than it counted', async () => {
+	const page = await configure('memories', {
+		memoryIndex: {
+			modifiedAt: NOW,
+			lines: 74_898,
+			bytes: 1_050_034,
+			overLimit: true,
+			linesCapped: true,
+		},
+	});
+	try {
+		await page
+			.locator('[data-terminay-bot-memory-index="over-limit"]')
+			.waitFor();
+		assert.match(
+			await page.locator('[data-terminay-bot-memory-index-size]').innerText(),
+			/^More than 74,898 lines · 1\.0 MiB$/,
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+test('Memories shows no index row when the bot has no index yet', async () => {
+	const page = await configure('memories', { memoryIndex: null });
+	try {
+		await page
+			.locator('[data-terminay-bot-memory="deploy-notes.md"]')
+			.waitFor();
+		assert.equal(
+			await page.locator('[data-terminay-bot-memory-index]').count(),
+			0,
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a Remembered row shows the memory icon and Open memories, which selects the index', async () => {
+	const line = '- When asked to watch a pull request: create a bot trigger.';
+	const page = await open(
+		TAB({
+			messages: {
+				[BIRD]: [
+					{ author: 'user', text: 'Always use a trigger to watch PRs' },
+					{
+						author: 'bot',
+						text: `Remembered: ${line}`,
+						activity: {
+							tool: 'remember',
+							outcome: 'done',
+							target: { kind: 'memory' },
+							count: 1,
+						},
+					},
+				],
+			},
+		}),
+	);
+	try {
+		const row = page.locator('[data-terminay-bot-action="remember"]');
+		await row.waitFor();
+		assert.equal(
+			await row.locator('.bots-action__text').innerText(),
+			`Remembered: ${line}`,
+		);
+		assert.equal(
+			await row
+				.locator('svg.bots-action__icon')
+				.getAttribute('class')
+				.then((c) => /lucide-brain/.test(c ?? '')),
+			true,
+		);
+		await shot(page, 'remembered-row');
+		await row.getByRole('button', { name: 'Open memories' }).click();
+		await page
+			.locator(
+				'[data-terminay-bot-config-tab="memories"][aria-selected="true"]',
+			)
+			.waitFor();
+		await page
+			.locator('[data-terminay-bot-memory-index].bots-srow--on')
+			.waitFor();
+		await page
+			.locator('[data-terminay-bot-memory-editor="MEMORY.md"]')
+			.waitFor();
+		// Choosing the tab again leaves the index request behind.
+		await page.locator('[data-terminay-bot-memory="deploy-notes.md"]').click();
+		await page.locator('[data-terminay-bot-config-tab="profile"]').click();
+		await page.locator('[data-terminay-bot-config-tab="memories"]').click();
+		await page.locator('[data-terminay-bot-memory-index]').waitFor();
+		assert.equal(
+			await page.locator('[data-terminay-bot-memory-editor]').count(),
+			0,
+		);
+	} finally {
+		await page.close();
+	}
+});
+
 test('Triggers shows plain words, missed firings, upcoming, and Run now on a disabled trigger', async () => {
 	const page = await configure('triggers');
 	try {
@@ -1688,6 +1885,238 @@ test('Sessions filters and reads diagnostics without conversation continuation',
 		await page.locator('[data-terminay-bot-session-row="s1"]').click();
 		await page.locator('[data-terminay-bot-session-stop]').waitFor();
 		await shot(page, 'sessions');
+	} finally {
+		await page.close();
+	}
+});
+
+const REMEMBER_LINE =
+	'- When asked to watch a pull request: create a bot trigger.';
+const REMEMBER_SESSIONS = {
+	sessions: {
+		[BIRD]: [
+			session('r2', BIRD, {
+				origin: { kind: 'remember', messageId: 'm3' },
+				startedAt: NOW - 100_000,
+			}),
+			session('r1', BIRD, {
+				origin: { kind: 'remember', messageId: 'm1' },
+				startedAt: NOW - 200_000,
+				remember: {
+					line: REMEMBER_LINE,
+					preexisting: false,
+					epoch: 'e1',
+					step: 'done',
+					attempts: 1,
+				},
+			}),
+			session('c1', BIRD, { startedAt: NOW - 300_000 }),
+		],
+	},
+	messages: {
+		[BIRD]: [
+			{ author: 'user', text: 'Always use a trigger to watch PRs' },
+			{ author: 'bot', text: 'Will do.' },
+			{ author: 'user', text: 'Thanks, that is all', threadId: 'm1' },
+		],
+	},
+};
+
+test('Sessions hides remember sessions until the Remember origin filter is set', async () => {
+	const page = await configure('sessions', REMEMBER_SESSIONS);
+	try {
+		await page.locator('[data-terminay-bot-session-row="c1"]').waitFor();
+		assert.equal(
+			await page.locator('[data-terminay-bot-session-row]').count(),
+			1,
+		);
+		await page
+			.locator('[data-terminay-bot-sessions-origin]')
+			.selectOption('remember');
+		await page.locator('[data-terminay-bot-session-row="r1"]').waitFor();
+		assert.deepEqual(
+			await page
+				.locator('[data-terminay-bot-session-row]')
+				.evaluateAll((rows) =>
+					rows.map((r) => r.getAttribute('data-terminay-bot-session-row')),
+				),
+			['r2', 'r1'],
+		);
+		// The newest is selected first: it recorded nothing.
+		const nothing = page.locator('[data-terminay-bot-session-remember]');
+		await page.locator('[data-terminay-bot-session="r2"]').waitFor();
+		assert.equal(
+			await nothing.getAttribute('data-terminay-bot-session-remember'),
+			'nothing',
+		);
+		assert.match(await nothing.innerText(), /^Nothing recorded\./);
+		await page.locator('[data-terminay-bot-session-row="r1"]').click();
+		await page.locator('[data-terminay-bot-session="r1"]').waitFor();
+		const recorded = page.locator(
+			'[data-terminay-bot-session-remember="recorded"]',
+		);
+		assert.equal(
+			await recorded
+				.locator('[data-terminay-bot-session-remember-line]')
+				.innerText(),
+			REMEMBER_LINE,
+		);
+		await shot(page, 'remember-session');
+		await recorded.locator('[data-terminay-bot-remember-message="m1"]').click();
+		await page
+			.locator('[data-terminay-message-key="m1"].bots-msg--focus')
+			.waitFor();
+		assert.equal(
+			await page
+				.locator('[data-terminay-bot-tab]')
+				.getAttribute('data-terminay-bot-mode'),
+			'chat',
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a remember session whose line could not be written says it was not recorded', async () => {
+	const page = await configure('sessions', {
+		...REMEMBER_SESSIONS,
+		sessions: {
+			[BIRD]: [
+				session('r4', BIRD, {
+					origin: { kind: 'remember', messageId: 'm1' },
+					startedAt: NOW - 100_000,
+					// What the server persists after the last failed append.
+					remember: {
+						line: REMEMBER_LINE,
+						preexisting: false,
+						epoch: 'e1',
+						step: 'dropped',
+						attempts: 3,
+					},
+				}),
+			],
+		},
+	});
+	try {
+		await page
+			.locator('[data-terminay-bot-sessions-origin]')
+			.selectOption('remember');
+		await page.locator('[data-terminay-bot-session="r4"]').waitFor();
+		const outcome = page.locator('[data-terminay-bot-session-remember]');
+		assert.equal(
+			await outcome.getAttribute('data-terminay-bot-session-remember'),
+			'dropped',
+		);
+		assert.match(
+			await outcome.innerText(),
+			/^Not recorded\. The line could not be written to the memory index\./,
+		);
+		assert.equal(
+			await outcome
+				.locator('[data-terminay-bot-session-remember-line]')
+				.innerText(),
+			REMEMBER_LINE,
+		);
+		assert.doesNotMatch(
+			await outcome.innerText(),
+			/Recorded in the memory index/,
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a remember session about a thread reply opens that thread', async () => {
+	const page = await configure('sessions', REMEMBER_SESSIONS);
+	try {
+		await page
+			.locator('[data-terminay-bot-sessions-origin]')
+			.selectOption('remember');
+		await page.locator('[data-terminay-bot-session="r2"]').waitFor();
+		await page.locator('[data-terminay-bot-remember-message="m3"]').click();
+		await page.locator('[data-terminay-bot-thread="m1"]').waitFor();
+	} finally {
+		await page.close();
+	}
+});
+
+test('a remember session about a message older than the loaded history loads through it and shows it', async () => {
+	const page = await configure('sessions', {
+		sessions: {
+			[BIRD]: [
+				session('r5', BIRD, {
+					origin: { kind: 'remember', messageId: 'm1' },
+					startedAt: NOW - 100_000,
+				}),
+			],
+		},
+		// Chat loads the newest 25 first; m1 is two older pages back.
+		messages: {
+			[BIRD]: Array.from({ length: 60 }, (_, i) => ({
+				author: i % 2 ? 'bot' : 'user',
+				text: `Earlier message ${i}`,
+			})),
+		},
+	});
+	try {
+		await page
+			.locator('[data-terminay-bot-sessions-origin]')
+			.selectOption('remember');
+		await page.locator('[data-terminay-bot-session="r5"]').waitFor();
+		await page.locator('[data-terminay-bot-remember-message="m1"]').click();
+		await page
+			.locator('[data-terminay-message-key="m1"].bots-msg--focus')
+			.waitFor();
+		assert.equal(
+			await page
+				.locator('[data-terminay-bot-tab]')
+				.getAttribute('data-terminay-bot-mode'),
+			'chat',
+		);
+		assert.ok(
+			await page
+				.locator('[data-terminay-message-key="m1"]')
+				.first()
+				.evaluate((el) => {
+					const box = el.getBoundingClientRect();
+					const view = el.closest('.bots-msgs').getBoundingClientRect();
+					return box.bottom > view.top && box.top < view.bottom;
+				}),
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+test('opening a remember session by request shows it without the Remember filter', async () => {
+	const page = await configure('sessions', REMEMBER_SESSIONS);
+	try {
+		await page.locator('[data-terminay-bot-session-row="c1"]').waitFor();
+		await page.evaluate((botId) => {
+			window.__focusBot({ serverId: 'local', botId, sessionId: 'r1' });
+		}, BIRD);
+		await page.locator('[data-terminay-bot-session="r1"]').waitFor();
+		await page.locator('[data-terminay-bot-session-row="r1"]').waitFor();
+		assert.equal(
+			await page.locator('[data-terminay-bot-sessions-origin]').inputValue(),
+			'all',
+		);
+		assert.equal(
+			await page.locator('[data-terminay-bot-session-row="r2"]').count(),
+			0,
+		);
+		// Choosing an origin again lists by the filter alone.
+		await page
+			.locator('[data-terminay-bot-sessions-origin]')
+			.selectOption('chat');
+		await page
+			.locator('[data-terminay-bot-sessions-origin]')
+			.selectOption('all');
+		await page.waitForFunction(
+			() =>
+				document.querySelectorAll('[data-terminay-bot-session-row]').length ===
+				1,
+		);
 	} finally {
 		await page.close();
 	}
@@ -1954,6 +2383,81 @@ test('a check-in session names and opens the session it watches', async () => {
 		await shot(page, 'check-in-session');
 		await page.locator('[data-terminay-bot-check-in-session]').click();
 		await page.locator('[data-terminay-bot-session="w1"]').waitFor();
+	} finally {
+		await page.close();
+	}
+});
+
+test('Remember rules is on by default for a Claude bot, with its note, and saves off', async () => {
+	const page = await configure('profile');
+	try {
+		const toggle = page.locator('[data-terminay-bot-remember-rules]');
+		await toggle.waitFor();
+		assert.equal(
+			await toggle.getAttribute('data-terminay-bot-remember-rules'),
+			'true',
+		);
+		assert.equal(await toggle.getAttribute('aria-checked'), 'true');
+		assert.equal(await toggle.isDisabled(), false);
+		assert.match(
+			await page.locator('#bots-remember-rules-help').innerText(),
+			/a small separate session on the bot’s own sign-in checks it for a rule/,
+		);
+		assert.equal(
+			await page
+				.locator('[data-terminay-bot-remember-rules-unavailable]')
+				.count(),
+			0,
+		);
+		await shot(page, 'profile-remember-rules');
+		await toggle.click();
+		assert.equal(await toggle.getAttribute('aria-checked'), 'false');
+		await page.locator('[data-terminay-bot-profile-save]').click();
+		await page.waitForFunction(() =>
+			window.__calls.some((c) => c.op === 'save'),
+		);
+		const saved = (await calls(page, 'save')).at(-1)?.args[0];
+		assert.equal(saved.rememberRules, false);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a saved profile keeps Remember rules on when it is not touched', async () => {
+	const page = await configure('profile');
+	try {
+		await page
+			.locator('[data-terminay-bot-profile="description"]')
+			.fill('Keeps an eye on builds.');
+		await page.locator('[data-terminay-bot-profile-save]').click();
+		await page.waitForFunction(() =>
+			window.__calls.some((c) => c.op === 'save'),
+		);
+		const saved = (await calls(page, 'save')).at(-1)?.args[0];
+		assert.equal(saved.rememberRules, true);
+	} finally {
+		await page.close();
+	}
+});
+
+test('Remember rules is unavailable for a Codex bot, with the reason', async () => {
+	const page = await configure('profile', {
+		bots: [bot(BIRD, 'Bird')],
+	});
+	try {
+		const toggle = page.locator(
+			'[data-terminay-bot-remember-rules="unavailable"]',
+		);
+		await toggle.waitFor();
+		assert.equal(await toggle.isDisabled(), true);
+		assert.equal(await toggle.getAttribute('aria-checked'), 'false');
+		assert.equal(
+			await page
+				.locator('[data-terminay-bot-remember-rules-unavailable]')
+				.innerText(),
+			'Unavailable: This agent cannot run without tools, so it cannot check messages for rules to remember.',
+		);
+		await shot(page, 'profile-remember-rules-unavailable');
 	} finally {
 		await page.close();
 	}
@@ -3340,7 +3844,9 @@ test('bots default to Chara Critter avatars, Profile switches between Critter an
 		);
 		assert.equal(await imagineAvatar.locator('svg').count(), 1);
 		assert.equal(
-			await imagineAvatar.locator('svg rect[width="100"][height="100"]').count(),
+			await imagineAvatar
+				.locator('svg rect[width="100"][height="100"]')
+				.count(),
 			0,
 			'Critter avatars must render without a background tile rect',
 		);

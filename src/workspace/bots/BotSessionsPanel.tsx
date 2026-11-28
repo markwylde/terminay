@@ -4,10 +4,10 @@ import { PermissionPrompt } from './BotPermissionPrompt';
  * running execution. Completed executions remain diagnostic records.
  */
 
-import type {
-	BotProfile,
-	BotSessionRecord,
-	BotSessionState,
+import {
+	type BotProfile,
+	type BotSessionRecord,
+	type BotSessionState,
 } from '@terminay/protocol';
 import { Search, Square, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -90,8 +90,11 @@ export function BotSessionsPanel({
 	selectedId,
 	trigger,
 	onClearTrigger,
+	onOpenMessage,
 }: Readonly<{
 	selectedId?: string;
+	/** Show a message of the bot's chat, such as the one a remember session read. */
+	onOpenMessage?: (messageId: string) => void;
 	onOpenTriggers?: () => void;
 	trigger?: SessionsTrigger;
 	onClearTrigger?: () => void;
@@ -106,8 +109,14 @@ export function BotSessionsPanel({
 	const [query, setQuery] = useState('');
 	const [list, setList] = useState<readonly BotSessionRecord[]>();
 	const [selected, setSelected] = useState<string>();
+	// A session opened by request stays listed even when it is a remember
+	// session and the origin filter is not Remember.
+	const [opened, setOpened] = useState<string>();
 	useEffect(() => {
-		if (selectedId) setSelected(selectedId);
+		if (selectedId) {
+			setSelected(selectedId);
+			setOpened(selectedId);
+		}
 	}, [selectedId]);
 	// Applying a trigger filter selects the newest of that trigger's sessions.
 	const triggerId = trigger?.id;
@@ -134,7 +143,11 @@ export function BotSessionsPanel({
 			})
 			.then((sessions) => {
 				if (!live) return;
-				setList([...sessions].sort((a, b) => b.startedAt - a.startedAt));
+				setList(
+					listedSessions(sessions, origin, opened).sort(
+						(a, b) => b.startedAt - a.startedAt,
+					),
+				);
 				setError(undefined);
 			})
 			.catch((cause: unknown) => {
@@ -143,7 +156,16 @@ export function BotSessionsPanel({
 		return () => {
 			live = false;
 		};
-	}, [server.client, bot.id, origin, outcome, query, triggerId, recent]);
+	}, [
+		server.client,
+		bot.id,
+		origin,
+		outcome,
+		query,
+		triggerId,
+		recent,
+		opened,
+	]);
 
 	const record =
 		list?.find((s) => s.id === selected) ?? (selected ? undefined : list?.[0]);
@@ -167,9 +189,10 @@ export function BotSessionsPanel({
 							className="bots-in"
 							aria-label="Origin"
 							value={origin}
-							onChange={(event) =>
-								setOrigin(event.target.value as OriginFilter)
-							}
+							onChange={(event) => {
+								setOpened(undefined);
+								setOrigin(event.target.value as OriginFilter);
+							}}
 							data-terminay-bot-sessions-origin="true"
 						>
 							{(Object.keys(ORIGIN_LABELS) as OriginFilter[]).map((key) => (
@@ -271,11 +294,13 @@ export function BotSessionsPanel({
 						record={record}
 						onOpenInChat={onOpenInChat}
 						onOpenTriggers={onOpenTriggers}
+						onOpenMessage={onOpenMessage}
 						onSelect={(id) => {
 							// The failed session may be outside the current filter.
 							setOrigin('all');
 							setOutcome('all');
 							setSearch('');
+							setOpened(id);
 							setSelected(id);
 						}}
 					/>
@@ -298,12 +323,51 @@ const STATE_GLYPHS: Readonly<Record<BotSessionRecord['state'], string>> = {
 };
 const ORIGIN_CHIPS = SESSION_ORIGIN_CHIPS;
 
+/**
+ * The sessions a list shows: remember sessions only under the Remember
+ * origin filter, or the one session opened by request.
+ */
+export function listedSessions(
+	sessions: readonly BotSessionRecord[],
+	origin: OriginFilter,
+	opened?: string,
+): BotSessionRecord[] {
+	if (origin === 'remember') return [...sessions];
+	return sessions.filter(
+		(s) => s.origin.kind !== 'remember' || s.id === opened,
+	);
+}
+
+/** What a remember session recorded, as its detail says it. */
+export function rememberOutcome(
+	record: BotSessionRecord,
+): Readonly<{ line?: string; text: string }> {
+	const marker = record.remember;
+	if (record.state === 'queued' || record.state === 'running')
+		return { text: 'Still reading the message.' };
+	if (!marker) return { text: 'Nothing recorded.' };
+	if (marker.preexisting)
+		return {
+			line: marker.line,
+			text: 'Nothing recorded. The index already had this line.',
+		};
+	if (marker.step === 'dropped')
+		return {
+			line: marker.line,
+			text: 'Not recorded. The line could not be written to the memory index.',
+		};
+	if (marker.step === 'marked')
+		return { line: marker.line, text: 'Adding this line to the index.' };
+	return { line: marker.line, text: 'Recorded in the memory index.' };
+}
+
 function SessionDetail({
 	server,
 	bot,
 	record,
 	onOpenInChat,
 	onOpenTriggers,
+	onOpenMessage,
 	onSelect,
 }: Readonly<{
 	server: ServerBots;
@@ -311,6 +375,7 @@ function SessionDetail({
 	record: BotSessionRecord;
 	onOpenInChat: (sessionId: string) => void;
 	onOpenTriggers?: () => void;
+	onOpenMessage?: (messageId: string) => void;
 	onSelect: (sessionId: string) => void;
 }>) {
 	const { session, error: readError } = useBotSession(server, bot.id, record);
@@ -369,11 +434,14 @@ function SessionDetail({
 				</div>
 			</div>
 
-			<p className="bots-note" data-terminay-bot-session-lifetime="true">
-				Stop ends this execution and its commands. Desktop apps stay open,
-				including unsaved workbooks. Stopping the bot container ends desktop
-				apps.
-			</p>
+			{/* A remember session has no shell or desktop to outlive it. */}
+			{record.origin.kind === 'remember' ? null : (
+				<p className="bots-note" data-terminay-bot-session-lifetime="true">
+					Stop ends this execution and its commands. Desktop apps stay open,
+					including unsaved workbooks. Stopping the bot container ends desktop
+					apps.
+				</p>
+			)}
 
 			{record.state === 'interrupted' ? (
 				<div className="bots-note bots-note--warn">
@@ -498,6 +566,13 @@ function SessionDetail({
 					</div>
 				</div>
 			) : null}
+			{record.origin.kind === 'remember' ? (
+				<RememberOutcome
+					record={record}
+					messageId={record.origin.messageId}
+					onOpenMessage={onOpenMessage}
+				/>
+			) : null}
 			{record.origin.kind === 'failure' ? (
 				<div data-terminay-bot-session-failures="true">
 					<h4 className="bots-lab">Failures</h4>
@@ -572,6 +647,50 @@ function SessionDetail({
 						: record.runnerOutput}
 				</pre>
 			</details>
+		</div>
+	);
+}
+
+function RememberOutcome({
+	record,
+	messageId,
+	onOpenMessage,
+}: Readonly<{
+	record: BotSessionRecord;
+	messageId: string;
+	onOpenMessage?: (messageId: string) => void;
+}>) {
+	const outcome = rememberOutcome(record);
+	const marker = record.remember;
+	const state =
+		marker === undefined || marker.preexisting || marker.step === 'marked'
+			? 'nothing'
+			: marker.step === 'dropped'
+				? 'dropped'
+				: 'recorded';
+	return (
+		<div className="bots-note" data-terminay-bot-session-remember={state}>
+			<p>{outcome.text}</p>
+			{outcome.line ? (
+				<p
+					className="bots-mono bots-remember__line"
+					data-terminay-bot-session-remember-line="true"
+				>
+					{outcome.line}
+				</p>
+			) : null}
+			{onOpenMessage ? (
+				<div className="bots-row-actions">
+					<button
+						type="button"
+						className="bots-btn bots-btn--sm"
+						onClick={() => onOpenMessage(messageId)}
+						data-terminay-bot-remember-message={messageId}
+					>
+						Open message
+					</button>
+				</div>
+			) : null}
 		</div>
 	);
 }

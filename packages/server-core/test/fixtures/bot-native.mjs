@@ -257,6 +257,56 @@ function answerDoneCheck(prompt) {
 }
 const result = () =>
 	send({ type: 'result', subtype: 'success', is_error: false });
+/**
+ * A remember prompt (ADR-0152). The new message picks the answer:
+ * `remember: <answer>` answers that text (`\\n` for a line break),
+ * `remember-wait` never answers, `remember-flood` streams past 16 KiB,
+ * `remember-tool` asks to use a tool, `remember-fail` fails,
+ * `remember-credential` answers a line holding its credential; anything
+ * else answers NONE.
+ */
+function answerRemember(prompt) {
+	const start = prompt.indexOf('<new-message>\n') + '<new-message>\n'.length;
+	const message = prompt.slice(start, prompt.indexOf('\n</new-message>', start));
+	send({ type: 'system', subtype: 'init' });
+	if (message.includes('remember-wait')) return;
+	if (message.includes('remember-flood')) {
+		for (let n = 0; n < 20; n++)
+			send({
+				type: 'stream_event',
+				event: {
+					type: 'content_block_delta',
+					delta: { type: 'text_delta', text: 'x'.repeat(1024) },
+				},
+			});
+		return;
+	}
+	if (message.includes('remember-tool')) {
+		send({
+			type: 'control_request',
+			request_id: 'remember-tool',
+			request: { subtype: 'can_use_tool', tool_name: 'Bash', input: {} },
+		});
+		return;
+	}
+	if (message.includes('remember-fail')) {
+		send({ type: 'result', subtype: 'error_during_execution', is_error: true });
+		return;
+	}
+	if (message.includes('remember-credential')) {
+		// The agent's own credential, which the server must redact.
+		send({
+			type: 'result',
+			subtype: 'success',
+			is_error: false,
+			result: `- When deploying: sign in with ${process.env.FAKE_KEY}.`,
+		});
+		return;
+	}
+	const asked = /remember: (.*)$/m.exec(message)?.[1];
+	const answer = asked === undefined ? 'NONE' : asked.replaceAll('\\n', '\n');
+	send({ type: 'result', subtype: 'success', is_error: false, result: answer });
+}
 const lines = createInterface({ input: process.stdin });
 lines.on('line', async (line) => {
 	const e = JSON.parse(line);
@@ -288,7 +338,17 @@ lines.on('line', async (line) => {
 			.split('\n')
 			.find((line) => line.startsWith('{"executionId":'));
 		const context = briefing ? JSON.parse(briefing) : undefined;
-		if (context) prompt = context.triggerMessage?.text ?? prompt;
+		// The task's own words: the chat message, or the server prompt after the
+		// briefing. Terminay's fixed briefing text must not pick a behaviour.
+		if (context)
+			prompt =
+				context.triggerMessage?.text ??
+				(prompt.slice(prompt.indexOf(briefing) + briefing.length).trim() ||
+					prompt);
+		if (prompt.startsWith("You keep a bot's list of standing rules.")) {
+			answerRemember(prompt);
+			return;
+		}
 		ignoreCancel = prompt.includes('ignore-cancel');
 		if (prompt.startsWith('Terminay check')) {
 			answerDoneCheck(prompt);

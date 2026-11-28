@@ -23,6 +23,11 @@ Requests:
   {"id":6,"op":"rename","from":"a","to":"b"}
   {"id":7,"op":"delete","path":"dir"}
   {"id":8,"op":"watch","paths":["memories","."]}        -> {"id":8,"event":{...}}...
+  {"id":10,"op":"append","path":"memories/MEMORY.md","data":"<b64>"}
+                                                        whole lines, O_APPEND, never replaces
+  {"id":11,"op":"create","path":"memories/MEMORY.md","data":""}
+                                                        -> {"id":11,"ok":true,"created":true|false}
+                                                        O_EXCL: only when nothing is there
   {"id":9,"op":"cancel","target":3}
 """
 import base64, json, os, stat, subprocess, sys, threading, secrets
@@ -32,6 +37,7 @@ CHUNK = 1024 * 1024
 MAX_UPLOAD = 1024 * 1024 * 1024
 MAX_LIST = 10000
 MAX_LINE = 2 * 1024 * 1024
+MAX_APPEND = 64 * 1024
 AGENT_HOMES = {".codex", ".claude"}
 DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 
@@ -270,6 +276,70 @@ class Server:
         finally:
             os.close(w["pfd"])
         send({"id": req["id"], "ok": True, "size": w["written"]})
+
+    def op_append(self, req):
+        """Append whole lines in one O_APPEND write. The file is never replaced,
+        so a concurrent writer's content survives. A missing final line break
+        is written first, so the lines start on a line of their own."""
+        parts = split(req["path"])
+        self.h.guard(parts, True)
+        data = base64.b64decode(req.get("data", ""), validate=True)
+        if not parts or not data or len(data) > MAX_APPEND or not data.endswith(b"\n"):
+            raise Refused("append must be whole lines")
+        pfd = self.h.parent_fd(parts)
+        try:
+            try:
+                fd = os.open(parts[-1], os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC,
+                             0o644, dir_fd=pfd)
+            except OSError as e:
+                if e.errno in (40, 20):
+                    raise Refused("link or non-directory in path")
+                raise
+        finally:
+            os.close(pfd)
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode):
+                raise Refused("target is not a regular file")
+            if st.st_size > 0 and os.pread(fd, 1, st.st_size - 1) != b"\n":
+                data = b"\n" + data
+            view = memoryview(data)
+            while view:
+                view = view[os.write(fd, view):]
+        finally:
+            os.close(fd)
+        send({"id": req["id"], "ok": True})
+
+    def op_create(self, req):
+        """Create a file holding empty data or whole lines, only when nothing
+        exists at the path (O_EXCL, so not even a link is followed or
+        replaced). An existing path is reported, never changed."""
+        parts = split(req["path"])
+        self.h.guard(parts, True)
+        data = base64.b64decode(req.get("data", ""), validate=True)
+        if not parts or len(data) > MAX_APPEND or (data and not data.endswith(b"\n")):
+            raise Refused("create must be empty or whole lines")
+        pfd = self.h.parent_fd(parts)
+        try:
+            try:
+                fd = os.open(parts[-1], os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
+                             0o644, dir_fd=pfd)
+            except FileExistsError:
+                send({"id": req["id"], "ok": True, "created": False})
+                return
+            except OSError as e:
+                if e.errno in (40, 20):
+                    raise Refused("link or non-directory in path")
+                raise
+        finally:
+            os.close(pfd)
+        try:
+            view = memoryview(data)
+            while view:
+                view = view[os.write(fd, view):]
+        finally:
+            os.close(fd)
+        send({"id": req["id"], "ok": True, "created": True})
 
     def op_mkdir(self, req):
         parts = split(req["path"])

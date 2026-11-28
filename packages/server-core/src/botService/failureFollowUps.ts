@@ -206,7 +206,12 @@ export class BotFailureFollowUps {
 
 	/** An execution moved into failed or timed out. */
 	execution(record: BotSessionRecord): Promise<void> {
-		if (record.origin.kind === 'failure' || record.origin.kind === 'check-in')
+		// A remember execution's failure is silent: it never wakes the bot.
+		if (
+			record.origin.kind === 'failure' ||
+			record.origin.kind === 'check-in' ||
+			record.origin.kind === 'remember'
+		)
 			return Promise.resolve();
 		const trigger = botTriggerOrigin(record.origin);
 		if (record.state === 'completed')

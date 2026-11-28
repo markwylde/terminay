@@ -14,6 +14,7 @@ import {
 	BOT_RUNNER_LIMIT,
 	BOT_TRANSCRIPT_LIMIT,
 	BotSessionStore,
+	parseBotSessionRecord,
 } from '../dist/botService/index.js';
 import { botId, fakeClock } from './fixtures/bot-driver.mjs';
 export const snapshot = {
@@ -241,4 +242,156 @@ test('transcript search ignores the top-level admission time only', (t) => {
 	assert.deepEqual(store.list(botId, { search: '123456' }), []);
 	assert.equal(store.list(botId, { search: 'deploy the' }).length, 1);
 	assert.equal(store.list(botId, { search: 'nested-987654' }).length, 1);
+});
+
+test('a remember origin and its recording marker load; malformed ones are refused', () => {
+	const base = (overrides) => ({
+		id: 'a'.repeat(24),
+		botId,
+		origin: { kind: 'remember', messageId: 'b'.repeat(24) },
+		snapshot,
+		state: 'completed',
+		startedAt: 1,
+		endedAt: 2,
+		durationMs: 1,
+		open: false,
+		acpSessionId: null,
+		canLoad: false,
+		segments: 0,
+		transcriptBytes: 0,
+		truncated: false,
+		runnerOutput: '',
+		permission: null,
+		permissions: [],
+		queuedMessage: null,
+		firing: null,
+		reason: null,
+		recoveryMayHaveLostUpdates: false,
+		...overrides,
+	});
+	const marker = {
+		line: '- When you start a workflow: add a trigger that checks it every 15 minutes.',
+		preexisting: false,
+		epoch: 'c'.repeat(32),
+		step: 'marked',
+		attempts: 0,
+	};
+	assert.deepEqual(parseBotSessionRecord(base({})).origin, {
+		kind: 'remember',
+		messageId: 'b'.repeat(24),
+	});
+	for (const step of ['marked', 'appended', 'done', 'dropped'])
+		assert.equal(
+			parseBotSessionRecord(base({ remember: { ...marker, step } })).remember
+				.step,
+			step,
+		);
+	// A record from before `dropped` existed: done at the last failed append
+	// means dropped. A line appended after failed attempts stays done.
+	const read = (m) =>
+		parseBotSessionRecord(base({ remember: { ...marker, ...m } })).remember;
+	assert.equal(read({ unread: true }).unread, true);
+	assert.equal('unread' in read({}), false);
+	assert.equal(read({ step: 'done', attempts: 3 }).step, 'dropped');
+	assert.equal(read({ step: 'done', attempts: 2 }).step, 'done');
+	assert.equal(
+		read({ step: 'done', attempts: 3, preexisting: true }).step,
+		'done',
+	);
+	for (const origin of [
+		{ kind: 'remember' },
+		{ kind: 'remember', messageId: 'not-a-message' },
+		{ kind: 'remember', messageId: 'B'.repeat(24) },
+		{ kind: 'remembered', messageId: 'b'.repeat(24) },
+	])
+		assert.throws(() => parseBotSessionRecord(base({ origin })));
+	for (const bad of [
+		null,
+		'line',
+		{ ...marker, line: '' },
+		{ ...marker, line: 'two\nlines' },
+		{ ...marker, line: `- When x: ${'é'.repeat(250)}` },
+		{ ...marker, preexisting: 'no' },
+		{ ...marker, epoch: 'short' },
+		{ ...marker, step: 'appending' },
+		{ ...marker, attempts: 4 },
+		{ ...marker, attempts: -1 },
+		{ ...marker, attempts: 1.5 },
+		{ ...marker, extra: true },
+		{ ...marker, unread: false },
+		{ ...marker, unread: 'yes' },
+	])
+		assert.throws(() => parseBotSessionRecord(base({ remember: bad })));
+});
+/** Write ended session records straight to disk, as a restart would find them. */
+function seedRecords(root, template, specs) {
+	const ids = [];
+	for (const [n, spec] of specs.entries()) {
+		const id = `${spec.prefix}${n.toString(16).padStart(24 - spec.prefix.length, '0')}`;
+		mkdirSync(join(root, id));
+		writeFileSync(
+			join(root, id, 'session.json'),
+			JSON.stringify({
+				...template,
+				id,
+				origin: spec.origin,
+				firing: spec.origin.kind === 'chat' ? null : 'sent',
+				state: 'completed',
+				open: false,
+				startedAt: spec.at,
+				endedAt: spec.at,
+			}),
+		);
+		ids.push(id);
+	}
+	return ids;
+}
+const DAY = 24 * 60 * 60_000;
+const rememberOrigin = { kind: 'remember', messageId: 'a'.repeat(24) };
+test('remember sessions are retained under their own bound and never crowd out chat sessions', (t) => {
+	const { root, store: seeder } = setup(t);
+	const seed = seeder.create(botId, { kind: 'chat' }, snapshot);
+	const template = JSON.parse(readFileSync(join(root, seed.id, 'session.json'), 'utf8'));
+	rmSync(join(root, seed.id), { recursive: true });
+	const now = 100 * DAY;
+	const old = seedRecords(
+		root,
+		template,
+		Array.from({ length: 200 }, (_, n) => ({ prefix: 'a', origin: { kind: 'chat' }, at: now - 40 * DAY + n })),
+	);
+	const recent = seedRecords(
+		root,
+		template,
+		Array.from({ length: 300 }, (_, n) => ({ prefix: 'b', origin: { kind: 'chat' }, at: now - 3_600_000 + n })),
+	);
+	const remember = seedRecords(
+		root,
+		template,
+		Array.from({ length: 300 }, (_, n) => ({ prefix: 'c', origin: rememberOrigin, at: now - 3_600_000 + n })),
+	);
+	const store = new BotSessionStore(root, undefined, () => now);
+	store.retain(botId);
+	const kept = new Set(store.list(botId).map((r) => r.id));
+	assert.equal(kept.size, 600);
+	assert.ok(recent.every((id) => kept.has(id)), 'the 300 recent chat sessions are kept');
+	assert.ok(old.every((id) => !kept.has(id)), 'the 200 old chat sessions are removed');
+	assert.ok(remember.every((id) => kept.has(id)), 'all 300 remember sessions from today are kept');
+});
+test('when every remember session is older than 7 days the newest 50 are kept', (t) => {
+	const { root, store: seeder } = setup(t);
+	const seed = seeder.create(botId, { kind: 'chat' }, snapshot);
+	const template = JSON.parse(readFileSync(join(root, seed.id, 'session.json'), 'utf8'));
+	rmSync(join(root, seed.id), { recursive: true });
+	const now = 100 * DAY;
+	const ids = seedRecords(
+		root,
+		template,
+		Array.from({ length: 60 }, (_, n) => ({ prefix: 'c', origin: rememberOrigin, at: now - 10 * DAY + n })),
+	);
+	const store = new BotSessionStore(root, undefined, () => now);
+	store.retain(botId);
+	const kept = new Set(store.list(botId).map((r) => r.id));
+	assert.equal(kept.size, 50);
+	assert.ok(ids.slice(0, 10).every((id) => !kept.has(id)), 'the 10 oldest are removed');
+	assert.ok(ids.slice(10).every((id) => kept.has(id)));
 });

@@ -134,3 +134,134 @@ test('a failure hook that rejects does not wedge the lane', async (t) => {
 	ends.get('b')({ cleanup: 'ok' });
 	await flush();
 });
+// ADR-0152: the remember slot.
+const remembering = (id) => ({
+	botId,
+	sessionId: id,
+	origin: { kind: 'remember', messageId: 'a'.repeat(24) },
+	prompt: id,
+});
+const checkIn = (id) => ({
+	botId,
+	sessionId: id,
+	origin: { kind: 'check-in', watchedSessionId: 'w'.repeat(24), runningMinutes: 15 },
+	prompt: id,
+});
+test('a remember pass runs in its own slot while four work, one coordination and one check-in run', async () => {
+	const { q, runs, ends } = fixture();
+	for (let n = 0; n < 4; n++) q.enqueue(item(`work${n}`, 'trigger'));
+	q.enqueue(item('correction'));
+	q.enqueue(checkIn('check'));
+	q.enqueue(item('waiting-trigger', 'trigger'));
+	q.enqueue(remembering('remember'));
+	const pass = runs.find((r) => r.sessionId === 'remember');
+	assert.ok(pass, 'the remember pass starts at once');
+	assert.equal(pass.coordinationOnly, false);
+	assert.equal(runs.find((r) => r.sessionId === 'correction').coordinationOnly, true);
+	assert.ok(!runs.some((r) => r.sessionId === 'waiting-trigger'));
+	// It takes no work capacity and is not listed as ordinary waiting work.
+	assert.deepEqual(q.list(botId).map((i) => i.sessionId), ['waiting-trigger']);
+	assert.deepEqual(q.remembering(botId), []);
+	for (const end of ends.values()) end.resolve();
+	await flush();
+	for (const end of ends.values()) end.resolve();
+	await flush();
+});
+test('remember passes run one after another, in order, and never take or give up another slot', async () => {
+	const { q, runs, ends } = fixture();
+	for (const id of ['r1', 'r2', 'r3']) q.enqueue(remembering(id));
+	assert.deepEqual(runs.map((r) => r.sessionId), ['r1']);
+	assert.deepEqual(q.remembering(botId).map((i) => i.sessionId), ['r2', 'r3']);
+	// A freed work slot never pulls a waiting remember pass into it, and a
+	// running pass is never promoted.
+	q.enqueue(item('work'));
+	assert.equal(q.promote(botId, 'r1'), true);
+	assert.deepEqual(runs.map((r) => r.sessionId), ['r1', 'work']);
+	ends.get('work').resolve();
+	await flush();
+	assert.deepEqual(runs.map((r) => r.sessionId), ['r1', 'work']);
+	ends.get('r1').resolve();
+	await flush();
+	assert.deepEqual(runs.map((r) => r.sessionId), ['r1', 'work', 'r2']);
+	ends.get('r2').resolve();
+	await flush();
+	assert.deepEqual(runs.map((r) => r.sessionId), ['r1', 'work', 'r2', 'r3']);
+	ends.get('r3').resolve();
+	await flush();
+});
+test('activity reports the active remember execution apart from work, and never as a work slot', async () => {
+	const runs = [],
+		ends = new Map(),
+		reports = [];
+	const q = new BotTurnQueue({
+		run: async (i) => {
+			runs.push(i);
+			await new Promise((resolve) => ends.set(i.sessionId, resolve));
+		},
+		suspend: async () => {},
+		cancelled() {},
+		changed: (...a) => reports.push(a.slice(1)),
+		failure() {},
+	});
+	q.enqueue(item('reply'));
+	q.enqueue(remembering('r1'));
+	q.enqueue(remembering('r2'));
+	// Running, queued, and the remember executions among the running.
+	assert.deepEqual(reports.at(-1), [2, 1, 1]);
+	ends.get('reply')();
+	await flush();
+	assert.deepEqual(reports.at(-1), [1, 1, 1]);
+	ends.get('r1')();
+	await flush();
+	assert.deepEqual(reports.at(-1), [1, 0, 1]);
+	ends.get('r2')();
+	await flush();
+	assert.deepEqual(reports.at(-1), [0, 0, 0]);
+	for (const [running, , remember] of reports) assert.ok(remember <= running);
+});
+test('ten remember passes may wait, the eleventh is skipped, and none counts toward the twenty', async () => {
+	const { q, runs, ends, cancelled } = fixture();
+	q.enqueue(remembering('running'));
+	for (let n = 0; n < 10; n++) q.enqueue(remembering(`waiting${n}`));
+	assert.throws(() => q.enqueue(remembering('eleventh')), /Remember queue is full/);
+	assert.equal(q.remembering(botId).length, 10);
+	// Ordinary admission still has all twenty waiting places.
+	for (let n = 0; n < 5; n++) q.enqueue(item(`active${n}`));
+	for (let n = 0; n < 20; n++) q.enqueue(item(`queued${n}`));
+	assert.throws(() => q.enqueue(item('overflow')), /full or blocked/);
+	q.cancelRemember(botId, 'Remember rules was turned off.');
+	assert.equal(q.remembering(botId).length, 0);
+	assert.equal(cancelled.length, 10);
+	assert.ok(cancelled.every((c) => c.origin.kind === 'remember'));
+	assert.equal(q.list(botId).length, 20);
+	assert.equal(runs.filter((r) => r.origin.kind === 'remember').length, 1);
+	for (const end of ends.values()) end.resolve();
+	await flush();
+	for (const end of ends.values()) end.resolve();
+	await flush();
+});
+test('a remember pass whose cleanup fails counts toward the blocking threshold like any other', async () => {
+	const r = counted();
+	for (const id of ['a', 'b']) {
+		r.q.enqueue(item(id));
+		r.ends.get(id).resolve(r.failed);
+		await flush();
+	}
+	r.q.enqueue(remembering('pass'));
+	r.q.enqueue(remembering('next-pass'));
+	r.ends.get('pass').resolve(r.failed);
+	await flush();
+	assert.deepEqual(
+		r.failures.map((f) => [f.id, f.blocked]),
+		[
+			['a', false],
+			['b', false],
+			['pass', true],
+		],
+	);
+	assert.equal(r.q.blocked(botId), true);
+	assert.ok(r.cancelled.some((c) => c.id === 'next-pass'));
+	assert.deepEqual(r.q.uncleaned(botId).sort(), ['a', 'b', 'pass']);
+	assert.throws(() => r.q.enqueue(item('new')), /blocked/);
+	assert.throws(() => r.q.enqueue(remembering('later')), /blocked/);
+});

@@ -257,7 +257,9 @@ export type BotActionTarget =
 	| { readonly kind: 'automation'; readonly automationId: string }
 	| { readonly kind: 'workflowTemplate'; readonly templateId: string }
 	| { readonly kind: 'trigger'; readonly triggerId: string }
-	| { readonly kind: 'settings' };
+	| { readonly kind: 'settings' }
+	/** The bot's memory index; a Remembered entry links here. */
+	| { readonly kind: 'memory' };
 export const BOT_ACTION_TARGET_KINDS = Object.freeze([
 	'project',
 	'terminal',
@@ -266,6 +268,7 @@ export const BOT_ACTION_TARGET_KINDS = Object.freeze([
 	'workflowTemplate',
 	'trigger',
 	'settings',
+	'memory',
 ] as const);
 /** A server-recorded Terminay action of one execution (ADR-0134). */
 export interface BotMessageActivity {
@@ -310,6 +313,8 @@ export function botActionTarget(value: unknown): BotActionTarget | undefined {
 				: undefined;
 		case 'settings':
 			return { kind: 'settings' };
+		case 'memory':
+			return { kind: 'memory' };
 		default:
 			return undefined;
 	}

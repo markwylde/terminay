@@ -109,6 +109,19 @@ export interface MessagePageOptions {
 	threadId?: string;
 	/** False leaves recorded Terminay actions out (briefings). */
 	actions?: boolean;
+	/**
+	 * Excerpt bounds in UTF-8 bytes, by author. Briefings give user messages
+	 * more; runtime tools keep the default 256/256.
+	 */
+	excerptBytes?: { readonly user: number; readonly bot: number };
+	/** The page's byte budget; briefings pass their own. Default 6.5 KiB. */
+	pageBytes?: number;
+}
+/** How many posts a bot's log holds, leaving action entries out. */
+export interface BotMessageCounts {
+	readonly total: number;
+	readonly lastHour: number;
+	readonly lastDay: number;
 }
 /** A Terminay action to record; `text` is its description (ADR-0134). */
 export interface BotActionRecord {
@@ -576,6 +589,36 @@ export class BotMessageStore extends EventEmitter {
 		const { change: _, deleted: __, ...message } = row;
 		return structuredClone(thread ? { ...message, thread } : message);
 	}
+	/**
+	 * The posts before a message in the same place, oldest first: the top
+	 * level, or the message's thread (its root and replies). Actions are left
+	 * out. Used for a remember execution's context (ADR-0152).
+	 */
+	before(
+		botId: string,
+		messageId: string,
+		limit: number,
+	): { readonly author: 'user' | 'bot'; readonly text: string }[] {
+		const s = this.state(botId),
+			message = this.row(s, messageId),
+			thread = message.threadId;
+		return this.latest(s)
+			.filter(
+				(r) =>
+					r.sequence < message.sequence &&
+					r.activity === undefined &&
+					(thread ? r.id === thread || r.threadId === thread : !r.threadId),
+			)
+			.slice(0, Math.max(0, limit))
+			.reverse()
+			.map((r) => ({ author: r.author, text: r.text }));
+	}
+	/** Whether the log holds an action entry of this execution with this tool. */
+	hasActivity(botId: string, executionId: string, tool: string): boolean {
+		return this.latest(this.state(botId)).some(
+			(r) => r.executionId === executionId && r.activity?.tool === tool,
+		);
+	}
 	get(botId: string, messageId: string): BotMessage {
 		const s = this.state(botId),
 			row = this.row(s, messageId);
@@ -704,6 +747,17 @@ export class BotMessageStore extends EventEmitter {
 		rmSync(this.directory(botId), { recursive: true, force: true });
 		this.emit('removed', botId);
 	}
+	/** Posts in the log, leaving action entries out: all, last hour, last day. */
+	counts(botId: string, now: number): BotMessageCounts {
+		const posts = this.latest(this.state(botId)).filter(
+			(r) => r.activity === undefined,
+		);
+		return {
+			total: posts.length,
+			lastHour: posts.filter((r) => r.createdAt >= now - 3_600_000).length,
+			lastDay: posts.filter((r) => r.createdAt >= now - 86_400_000).length,
+		};
+	}
 	list(botId: string, options: MessagePageOptions = {}): BotMessagePage {
 		return this.listPage(botId, options, this.state(botId), 'messages');
 	}
@@ -745,7 +799,15 @@ export class BotMessageStore extends EventEmitter {
 			thread =
 				options.threadId === undefined ? undefined : id(options.threadId),
 			posts = options.actions === false,
-			limit = this.limit(options.limit);
+			limit = this.limit(options.limit),
+			excerpts = options.excerptBytes ?? { user: 256, bot: 256 },
+			pageBytes = Math.min(
+				12 * 1024,
+				Math.max(1024, options.pageBytes ?? PAGE_BYTES - 1536),
+			);
+		for (const bound of [excerpts.user, excerpts.bot])
+			if (!Number.isSafeInteger(bound) || bound < 0 || bound > 4096)
+				throw new BotError('validation', 'Excerpt bound must be 0..4096');
 		if (thread !== undefined) {
 			const root = this.latest(s).find((r) => r.id === thread);
 			if (!root || root.threadId || root.activity !== undefined)
@@ -793,12 +855,15 @@ export class BotMessageStore extends EventEmitter {
 			} = this.public(row, row.threadId ? undefined : threads.get(row.id));
 			const item = {
 				...message,
-				excerpt: utf8(body, 256),
+				excerpt: utf8(
+					body,
+					row.author === 'user' ? excerpts.user : excerpts.bot,
+				),
 				textBytes: Buffer.byteLength(body),
 				attachmentCount: attachments.length,
 			};
 			const size = Buffer.byteLength(JSON.stringify(item));
-			if (items.length >= limit || bytes + size > PAGE_BYTES - 1536) break;
+			if (items.length >= limit || bytes + size > pageBytes) break;
 			items.push(item);
 			bytes += size;
 		}

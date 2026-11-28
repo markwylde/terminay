@@ -5,7 +5,7 @@ import {
 	type BotAgent,
 	type BotDraft,
 	type BotInvalidation,
-	type BotMemory,
+	type BotMemoryListing,
 	type BotProfile,
 	type BotQueue,
 	type BotSession,
@@ -56,10 +56,53 @@ function profile(value: unknown): BotProfile {
 		(r.terminayMcpAccess !== undefined &&
 			typeof r.terminayMcpAccess !== 'boolean') ||
 		(r.inspectOtherBots !== undefined &&
-			typeof r.inspectOtherBots !== 'boolean')
+			typeof r.inspectOtherBots !== 'boolean') ||
+		(r.rememberRules !== undefined && typeof r.rememberRules !== 'boolean')
 	)
 		throw new TypeError('invalid bot profile');
 	return structuredClone(r) as unknown as BotProfile;
+}
+/** Absent, available, or unavailable with a bounded reason. */
+function rememberAvailability(value: unknown): boolean {
+	if (value === undefined) return true;
+	if (!value || typeof value !== 'object' || Array.isArray(value))
+		return false;
+	const r = value as Record<string, unknown>;
+	return r.available === true
+		? Object.keys(r).length === 1
+		: r.available === false &&
+				typeof r.reason === 'string' &&
+				r.reason.length > 0 &&
+				r.reason.length <= 512 &&
+				Object.keys(r).length === 2;
+}
+const count = (value: unknown): boolean =>
+	Number.isSafeInteger(value) && (value as number) >= 0;
+/** The Memories listing: the index apart from the ordinary memories. */
+export function botMemoryListing(value: unknown): BotMemoryListing {
+	const r = record(value);
+	const index = r.index === null ? null : record(r.index);
+	if (
+		(index !== null &&
+			(!Number.isFinite(index.modifiedAt) ||
+				!count(index.lines) ||
+				!count(index.bytes) ||
+				typeof index.overLimit !== 'boolean' ||
+				(index.linesCapped !== undefined &&
+					typeof index.linesCapped !== 'boolean'))) ||
+		!Array.isArray(r.memories) ||
+		r.memories.some(
+			(v) =>
+				typeof record(v).path !== 'string' ||
+				typeof record(v).title !== 'string' ||
+				typeof record(v).pinned !== 'boolean',
+		)
+	)
+		throw new TypeError('invalid bot memories');
+	return structuredClone({
+		index: r.index,
+		memories: r.memories,
+	}) as unknown as BotMemoryListing;
 }
 function session(value: unknown): BotSessionRecord {
 	const r = record(value);
@@ -426,7 +469,8 @@ export class BotsClient {
 					(model) =>
 						typeof record(model).id !== 'string' ||
 						typeof record(model).displayName !== 'string',
-				)
+				) ||
+				!rememberAvailability(r.remember)
 			)
 				throw new TypeError('invalid bot agent');
 			return structuredClone(r) as unknown as BotAgent;
@@ -612,19 +656,10 @@ export class BotsClient {
 		botId: string,
 		search = '',
 		options: QueryOptions = {},
-	): Promise<BotMemory[]> {
-		const r = await this.read(op.memories, { botId, search }, options);
-		if (
-			!Array.isArray(r) ||
-			r.some(
-				(v) =>
-					typeof record(v).path !== 'string' ||
-					typeof record(v).title !== 'string' ||
-					typeof record(v).pinned !== 'boolean',
-			)
-		)
-			throw new TypeError('invalid bot memories');
-		return r as unknown as BotMemory[];
+	): Promise<BotMemoryListing> {
+		return botMemoryListing(
+			await this.read(op.memories, { botId, search }, options),
+		);
 	}
 	async memory(
 		botId: string,
