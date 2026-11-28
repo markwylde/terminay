@@ -87,6 +87,8 @@ const INDEX_PATH = `memories/${BOT_MEMORY_INDEX}`;
 export const BOT_MEMORY_INDEX_READ_BYTES = 1024 * 1024;
 /** The longest line reconciliation writes, in UTF-8 bytes. */
 export const BOT_MEMORY_INDEX_LINE_BYTES = 500;
+/** How much of a memory reconciliation reads for its title and description. */
+const MEMORY_HEAD_BYTES = 64 * 1024;
 /** One helper append; larger reconciliations are split on line boundaries. */
 const APPEND_BATCH_BYTES = 60 * 1024;
 const fileTitle = (path: string) =>
@@ -96,12 +98,13 @@ const fileTitle = (path: string) =>
 		.replace(/^./, (c) => c.toUpperCase());
 const oneLine = (value: string) =>
 	value.replace(/\s*[\r\n\t]+\s*/g, ' ').trim();
+const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---\s*(?:\r?\n|$)/;
 /** `name` and `description` from a leading `---` frontmatter block. */
 function frontmatter(contents: string): {
 	name?: string;
 	description?: string;
 } {
-	const match = /^---\r?\n([\s\S]*?)\r?\n---\s*(?:\r?\n|$)/.exec(contents);
+	const match = FRONTMATTER.exec(contents);
 	if (!match) return {};
 	const fields: Record<string, string> = {};
 	let key: string | undefined;
@@ -127,7 +130,9 @@ function frontmatter(contents: string): {
 function memoryTitle(path: string, contents: string): string {
 	return (
 		frontmatter(contents).name ??
-		/^#\s+(.+)$/m.exec(contents)?.[1]?.trim() ??
+		// The heading is searched after the frontmatter, so a YAML comment
+		// there is never taken for it.
+		/^#\s+(.+)$/m.exec(contents.replace(FRONTMATTER, ''))?.[1]?.trim() ??
 		fileTitle(path)
 	);
 }
@@ -461,10 +466,20 @@ export class BotMemories extends EventEmitter {
 					}
 					if (current !== null && memoryIndexReferences(current.text, path))
 						continue;
-					const contents = await files.readText(
-						`memories/${path}`,
-						1024 * 1024,
-					);
+					// Only the head is read, for its frontmatter and first heading.
+					// A memory that cannot be read still gets a line, titled by
+					// its file name, so one bad file never hides the others.
+					let contents = '';
+					try {
+						contents = (
+							await files.readHead(`memories/${path}`, MEMORY_HEAD_BYTES)
+						).text;
+					} catch (error) {
+						console.error(
+							`[terminay] bot memory not read for the index: bot=${botId} memory=${path}:`,
+							error instanceof Error ? error.message : error,
+						);
+					}
 					lines.push(memoryIndexLine(path, contents));
 				}
 				if (lines.length) await index.append(lines);
