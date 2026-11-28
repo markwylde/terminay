@@ -55,15 +55,23 @@ async function setup(
 			const prompt = client.prompt.bind(client);
 			client.prompt = (text, images) => {
 				prompts.push({ sessionId: o.sessionId, text });
+				if (o.purpose === 'remember' && failing.afterRememberPrompt > 0) {
+					failing.acquires = failing.afterRememberPrompt;
+					failing.afterRememberPrompt = 0;
+				}
 				return prompt(text, images);
 			};
 			return client;
 		};
 		return process;
 	};
-	const failing = { appends: 0 };
+	const failing = { appends: 0, acquires: 0, afterRememberPrompt: 0 };
 	const acquire = r.helper.acquire.bind(r.helper);
 	r.helper.acquire = async (botId) => {
+		if (failing.acquires > 0) {
+			failing.acquires--;
+			throw new Error('Files helper unavailable');
+		}
 		const files = await acquire(botId);
 		return {
 			...files,
@@ -385,6 +393,86 @@ test('saving Remember rules off cancels the waiting passes, and a later message 
 	assert.equal(rememberSessions(r).length, before);
 });
 
+test('Remember rules saved off while a pass is being dispatched cancels it before it is queued', async (t) => {
+	const r = await setup(t);
+	const s = service(r);
+	let release;
+	const gate = new Promise((resolve) => {
+		release = resolve;
+	});
+	let held;
+	const hit = new Promise((resolve) => {
+		held = resolve;
+	});
+	const acquire = r.hooks.credentials.acquire;
+	r.hooks.credentials.acquire = async (...args) => {
+		// The pass's second lease, taken after its record exists and before
+		// it is queued.
+		if (
+			rememberSessions(r).some((p) => !p.queuedMessage && p.state === 'queued')
+		) {
+			held();
+			await gate;
+		}
+		return acquire(...args);
+	};
+	await s.postUserMessage(r.bot.id, `remember: ${RULE}`, 'rule');
+	await hit;
+	await s.save({ ...r.bots.get(r.bot.id), rememberRules: false });
+	release();
+	await quiet(r);
+	const [pass] = rememberSessions(r);
+	assert.equal(pass.state, 'stopped');
+	assert.match(pass.reason, /off or unavailable/);
+	assert.ok(!r.processes.some((o) => o.purpose === 'remember'));
+	assert.ok(!index(r).includes(RULE));
+	assert.equal(remembered(r).length, 0);
+});
+
+test('a 2-minute bound that fires while the background model is checked stops the pass before launch', async (t) => {
+	const r = await setup(t, { backgroundModel: 'haiku' });
+	const s = service(r);
+	const timers = [];
+	r.hooks.setTimeout = (fn, ms) => {
+		if (ms === BOT_REMEMBER_TIMEOUT_MS) {
+			timers.push(fn);
+			return timers.length;
+		}
+		return setTimeout(fn, ms);
+	};
+	r.hooks.clearTimeout = (handle) => {
+		if (typeof handle !== 'number') clearTimeout(handle);
+	};
+	let release;
+	const listed = new Promise((resolve) => {
+		release = resolve;
+	});
+	let asked;
+	const checking = new Promise((resolve) => {
+		asked = resolve;
+	});
+	r.hooks.agents.botAgentModels = async () => {
+		asked();
+		await listed;
+		return { available: true, value: [{ id: 'haiku', name: 'Haiku' }] };
+	};
+	await s.postUserMessage(r.bot.id, `remember: ${RULE}`, 'rule');
+	await checking;
+	assert.equal(timers.length, 1);
+	timers[0]();
+	release();
+	await quiet(r);
+	const [pass] = rememberSessions(r);
+	assert.equal(pass.state, 'stopped');
+	assert.match(pass.reason, /2 minutes/);
+	assert.ok(
+		!r.processes.some((o) => o.sessionId === pass.id),
+		'no agent process is launched for it',
+	);
+	assert.ok(!index(r).includes(RULE));
+	assert.equal(remembered(r).length, 0);
+});
+
 // 4.5 Launch
 
 test('a remember launch has no MCP servers, no runtime capability and every tool off', async (t) => {
@@ -641,6 +729,34 @@ test('a failed append is retried when the next execution is prepared and recorde
 	assert.equal(r.state.sessions.get(pass.id).remember.step, 'done');
 	await post(r, 'again');
 	assert.equal(remembered(r).length, 1);
+});
+
+test('a line whose index cannot be read at completion is marked, then appended and recorded once', async (t) => {
+	const r = await setup(t);
+	// The helper is unavailable for step 1 and for the first append.
+	r.failing.afterRememberPrompt = 2;
+	await post(r, `remember: ${RULE}`);
+	const [pass] = rememberSessions(r);
+	assert.deepEqual(
+		{ ...r.state.sessions.get(pass.id).remember, epoch: undefined },
+		{
+			line: RULE,
+			preexisting: false,
+			epoch: undefined,
+			step: 'marked',
+			attempts: 1,
+		},
+	);
+	assert.equal(remembered(r).length, 0);
+	await post(r, 'hello');
+	assert.equal(
+		index(r)
+			.split('\n')
+			.filter((l) => l === RULE).length,
+		1,
+	);
+	assert.equal(remembered(r).length, 1);
+	assert.equal(r.state.sessions.get(pass.id).remember.step, 'done');
 });
 
 test('three failed appends drop the line with a logged reason', async (t) => {

@@ -230,6 +230,61 @@ test('the background ceiling setting reaches the launched agent', async (t) => {
 	await owner.close('end');
 });
 
+test('a remember process launches Claude with every tool off, no MCP servers and its own model', async (t) => {
+	const { BotAgentProcess } = await import('../dist/botService/index.js');
+	const { agent, credential } = await import('./fixtures/bot-test-runtime.mjs');
+	let child;
+	const commands = [];
+	const options = (purpose) => ({
+		botId: 'abc123def456',
+		sessionId: '123456789012345678901234',
+		snapshot: {
+			agentId: agent.id,
+			modelId: 'opus',
+			signIn: { kind: 'none' },
+			approvalMode: 'ask',
+			instructions: '',
+			context: '',
+		},
+		agent,
+		credential: credential('secret', () => {}),
+		mcpServers: [
+			{ name: 'terminay_bot', command: 'terminay-bot-mcp', args: [], env: [] },
+		],
+		...(purpose ? { purpose, modelId: 'haiku' } : {}),
+		loadId: null,
+		launch: async () => ({ args: [], env: {} }),
+		onClient() {},
+		driver: { exec: async () => {} },
+		spawn(command) {
+			commands.push(command);
+			child = spawn(
+				process.execPath,
+				[new URL('./fixtures/bot-native.mjs', import.meta.url).pathname],
+				{ stdio: ['pipe', 'pipe', 'pipe'] },
+			);
+			return child;
+		},
+	});
+	t.after(() => child?.kill('SIGKILL'));
+	for (const purpose of ['remember', undefined]) {
+		const owner = new BotAgentProcess(options(purpose));
+		await owner.open();
+		await owner.close('end');
+	}
+	const [remember, work] = commands;
+	const value = (args, flag) => args[args.indexOf(flag) + 1];
+	assert.equal(value(remember, '--tools'), '');
+	assert.deepEqual(JSON.parse(value(remember, '--mcp-config')), {
+		mcpServers: {},
+	});
+	assert.equal(value(remember, '--model'), 'haiku');
+	// The same process for work keeps its tools, its server and the bot model.
+	assert.ok(!work.includes('--tools'));
+	assert.ok(JSON.parse(value(work, '--mcp-config')).mcpServers.terminay_bot);
+	assert.equal(value(work, '--model'), 'opus');
+});
+
 test('native interrupt targets owned children and preserves the supervisor record', () => {
 	python(`
 with tempfile.TemporaryDirectory() as d:

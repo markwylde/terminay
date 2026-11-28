@@ -115,7 +115,9 @@ function hasControl(value: string): boolean {
  * or exactly one line that starts with `- When ` and has content after it, of
  * at most 500 UTF-8 bytes; anything else records nothing. The prompt asks for
  * `- When <situation>: <what to do>.`, but the separator is not checked: a
- * comma in place of the colon is as safe and as useful.
+ * comma in place of the colon is as safe and as useful. Tabs and runs of
+ * whitespace become single spaces, the same normalisation an action entry's
+ * description gets, so the index line and its Remembered entry are identical.
  */
 export function parseRememberAnswer(
 	answer: string | undefined,
@@ -128,11 +130,12 @@ export function parseRememberAnswer(
 		return { kind: 'invalid', reason: 'more than one line' };
 	if (hasControl(value))
 		return { kind: 'invalid', reason: 'control characters' };
-	if (!/^- When \S/u.test(value))
+	const line = value.replace(/\s+/gu, ' ');
+	if (!/^- When \S/u.test(line))
 		return { kind: 'invalid', reason: 'not a "- When …" line' };
-	if (Buffer.byteLength(value) > BOT_REMEMBER_LINE_BYTES)
+	if (Buffer.byteLength(line) > BOT_REMEMBER_LINE_BYTES)
 		return { kind: 'invalid', reason: 'longer than 500 bytes' };
-	return { kind: 'line', line: value };
+	return { kind: 'line', line };
 }
 /** Whether the index already holds this exact line. */
 export function indexHoldsLine(index: string | null, line: string): boolean {
@@ -206,7 +209,18 @@ export class BotRemember {
 				log(record, `not redacted: ${message(error)}`);
 				return;
 			}
+			const mark = (preexisting: boolean) =>
+				sessions.patch(id, {
+					remember: {
+						line,
+						preexisting,
+						epoch: messages.epoch(record.botId),
+						step: 'marked',
+						attempts: 0,
+					},
+				});
 			// Step 1: marked, under the index lock, so `preexisting` is exact.
+			let read = false;
 			try {
 				await memories.withIndex(record.botId, async (index) => {
 					// Past 1 MiB only the part read counts: a line there is
@@ -215,19 +229,24 @@ export class BotRemember {
 						(await index.read())?.text ?? null,
 						line,
 					);
-					sessions.patch(id, {
-						remember: {
-							line,
-							preexisting,
-							epoch: messages.epoch(record.botId),
-							step: 'marked',
-							attempts: 0,
-						},
-					});
+					read = true;
+					mark(preexisting);
 				});
 			} catch (error) {
-				log(record, `not marked: ${message(error)}`);
-				return;
+				if (read) {
+					log(record, `not marked: ${message(error)}`);
+					return;
+				}
+				// The index could not be read (the Files helper is unavailable).
+				// The line is still marked, so it is retried like a failed
+				// append; step 2 appends it only if the index lacks it.
+				log(record, `index not read, marked for the append: ${message(error)}`);
+				try {
+					mark(false);
+				} catch (markError) {
+					log(record, `not marked: ${message(markError)}`);
+					return;
+				}
 			}
 			await this.step(id);
 		})();

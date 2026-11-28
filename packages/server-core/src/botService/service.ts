@@ -1069,6 +1069,11 @@ export class BotService extends EventEmitter {
 			`Check message ${messageId} for a rule to remember.`,
 			undefined,
 			{ kind: 'remember', messageId },
+			// Checked again right before it is queued: Remember rules saved off
+			// while the pass was being dispatched cancels it too.
+			() =>
+				this.rememberAvailable(this.bots.get(botId)) ||
+				'Remember rules is off or unavailable.',
 		).catch(() => undefined);
 	}
 	/** The agent's declared background model when its runtime still lists
@@ -2062,6 +2067,13 @@ export class BotService extends EventEmitter {
 				const rememberModel = remember
 					? await this.rememberModel(agent, record.snapshot.modelId)
 					: undefined;
+				// A bound that fired while the model list was read stopped the
+				// start; launching now would run the pass with no time bound.
+				if (remember && this.cancelledStarts.delete(record.id)) {
+					credential.release();
+					pendingCredential = undefined;
+					return { cleanup: 'ok' };
+				}
 				if (remember)
 					this.sessions.runner(
 						record.id,
@@ -2292,10 +2304,12 @@ export class BotService extends EventEmitter {
 			this.sessions.commit(record.id);
 			this.sessions.retain(record.botId);
 		}
-		// Only a completed pass records; it never fails the execution.
+		// Only a completed pass whose cleanup was confirmed records; a failed
+		// cleanup fails it, even when it does not block the bot.
 		if (
 			remember &&
 			rememberLimit === undefined &&
+			cleanupFailure === undefined &&
 			this.sessions.get(record.id).state === 'completed'
 		)
 			await this.remember.complete(record.id, rememberAnswer);

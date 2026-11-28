@@ -145,6 +145,16 @@ test('the answer is NONE or exactly one "- When …" line of at most 500 bytes',
 		{ kind: 'line', line: '- When a workflow starts, add a trigger.' },
 		'a comma in place of the colon',
 	);
+	assert.deepEqual(
+		parseRememberAnswer('- When a  workflow\tstarts:\u00a0 add a trigger.'),
+		{ kind: 'line', line: '- When a workflow starts: add a trigger.' },
+		'tabs and runs of whitespace become single spaces, as in the entry',
+	);
+	assert.equal(
+		parseRememberAnswer('- When\ta workflow starts: add a trigger.').kind,
+		'line',
+		'a tab after the prefix reads as its space',
+	);
 	assert.equal(parseRememberAnswer('- When ').kind, 'invalid', 'no content');
 	assert.equal(
 		parseRememberAnswer('- When    ').kind,

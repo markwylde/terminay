@@ -111,10 +111,11 @@ test('a remember execution whose cleanup is unconfirmed counts toward the block,
 	}
 	assert.equal(r.service.queue.blocked(r.bot.id), false);
 	await r.service.save({ ...r.bots.get(r.bot.id), rememberRules: true });
+	const rule = '- When a release is cut: tag it.';
 	const message = r.service.messages.post(
 		r.bot.id,
 		'user',
-		'a rule',
+		`remember: ${rule}`,
 		null,
 		'rule',
 	);
@@ -127,6 +128,16 @@ test('a remember execution whose cleanup is unconfirmed counts toward the block,
 	assert.match(
 		r.sessions.get(pass.sessionId).reason,
 		/consecutive cleanup failures/,
+	);
+	// A pass whose cleanup failed records nothing, though it answered a rule.
+	await r.service.remember.idle();
+	assert.equal(r.sessions.get(pass.sessionId).remember, undefined);
+	assert.ok(!(r.helper.files.get('MEMORY.md')?.text ?? '').includes(rule));
+	assert.equal(
+		r.service.messages
+			.list(r.bot.id, { limit: 25 })
+			.items.filter((m) => m.activity?.tool === 'remember').length,
+		0,
 	);
 
 	const refused = await r.service.postUserMessage(r.bot.id, 'normal', 'next');
