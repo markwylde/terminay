@@ -288,7 +288,13 @@ lines.on('line', async (line) => {
 			.split('\n')
 			.find((line) => line.startsWith('{"executionId":'));
 		const context = briefing ? JSON.parse(briefing) : undefined;
-		if (context) prompt = context.triggerMessage?.text ?? prompt;
+		// The task's own words: the chat message, or the server prompt after the
+		// briefing. Terminay's fixed briefing text must not pick a behaviour.
+		if (context)
+			prompt =
+				context.triggerMessage?.text ??
+				(prompt.slice(prompt.indexOf(briefing) + briefing.length).trim() ||
+					prompt);
 		ignoreCancel = prompt.includes('ignore-cancel');
 		if (prompt.startsWith('Terminay check')) {
 			answerDoneCheck(prompt);

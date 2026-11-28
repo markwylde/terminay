@@ -175,7 +175,7 @@ test('a 700-byte user message is kept whole and bot posts stay at 256 bytes', t 
 	assert.ok(Buffer.byteLength(rule) >= 680 && Buffer.byteLength(rule) <= 720);
 	const user = r.messages.post(bot, 'user', rule, null, 'rule');
 	for (let i = 0; i < 3; i++)
-		r.messages.post(bot, 'bot', 'x'.repeat(2000), 'a'.repeat(24), 'b' + i);
+		r.messages.post(bot, 'bot', 'x'.repeat(2000), 'a'.repeat(24), `b${i}`);
 	const context = contextOf(r, r.create(bot, 'Start the release workflow').id);
 	const item = context.recentMessages.items.find((m) => m.id === user.id);
 	assert.equal(item.excerpt, rule);
@@ -192,7 +192,7 @@ test('the briefing gives the server time, message counts and how many messages i
 	r.service.now = () => noon;
 	for (let i = 0; i < 161; i++) {
 		at = i < 122 ? noon - 3 * 86_400_000 + i : i < 150 ? noon - 2 * 3_600_000 + i : noon - 30 * 60_000 + i;
-		r.messages.post(bot, i % 3 ? 'user' : 'bot', `message ${i}`, i % 3 ? null : 'a'.repeat(24), 'm' + i);
+		r.messages.post(bot, i % 3 ? 'user' : 'bot', `message ${i}`, i % 3 ? null : 'a'.repeat(24), `m${i}`);
 	}
 	at = noon - 60_000;
 	for (let i = 0; i < 300; i++)
@@ -212,7 +212,7 @@ test('older messages go before user excerpts are cut, and counts survive trimmin
 	for (let i = 0; i < 5; i++) fail(r, bot, worst(1024));
 	for (let i = 0; i < 5; i++) r.create(bot, worst(1500));
 	for (let i = 0; i < 5; i++) r.triggers.push({ id: String(i).repeat(24), name: worst(128), health: { state: 'failed', error: worst(1024), cause: null } });
-	for (let i = 0; i < 9; i++) r.messages.post(bot, 'user', `${i}${'u'.repeat(1499)}`, null, 'm' + i);
+	for (let i = 0; i < 9; i++) r.messages.post(bot, 'user', `${i}${'u'.repeat(1499)}`, null, `m${i}`);
 	const me = r.create(bot, 'Current task');
 	const line = r.runtime.briefing(me.id).split('\n').at(-1), context = JSON.parse(line);
 	assert.ok(Buffer.byteLength(line) <= BRIEFING_BYTES);

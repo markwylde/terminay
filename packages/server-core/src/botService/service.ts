@@ -1805,7 +1805,8 @@ export class BotService extends EventEmitter {
 								agent.nativeDriver,
 								agent.nativeMemory?.directory,
 								prepared?.memoryLink,
-								credential.environment,
+								// Test doubles may lease no environment.
+								credential.environment ?? {},
 							);
 						if (this.cancelledStarts.delete(record.id)) {
 							credential.release();
