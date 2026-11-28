@@ -24,6 +24,7 @@ import {
 	needsYou,
 	recentSessions,
 	recoveryNotice,
+	remembersRules,
 	retainRecentSessions,
 	SESSION_ORIGIN_CHIPS,
 	SESSION_ORIGIN_FILTER_LABELS,
@@ -193,6 +194,28 @@ test('Investigate failures reads as on unless a profile turns it off', () => {
 	);
 });
 
+test('remember sessions have their own filter, chip, label and title', () => {
+	const pass = session('r', 'completed', {
+		origin: { kind: 'remember', messageId: 'm'.repeat(24) },
+	});
+	assert.equal(SESSION_ORIGIN_FILTER_LABELS.remember, 'Remember');
+	assert.equal(SESSION_ORIGIN_CHIPS.remember, 'Remember');
+	assert.equal(sessionTitle(pass), 'Remember rules');
+	assert.equal(sessionOriginLabel(pass.origin), 'Remember rules');
+});
+
+test('Remember rules reads as on unless a profile turns it off', () => {
+	assert.equal(remembersRules(bot('b', 'Bird')), true);
+	assert.equal(
+		remembersRules({ ...bot('b', 'Bird'), rememberRules: true }),
+		true,
+	);
+	assert.equal(
+		remembersRules({ ...bot('b', 'Bird'), rememberRules: false }),
+		false,
+	);
+});
+
 test('failure investigations have their own filter, chip, label and title', () => {
 	assert.deepEqual(Object.keys(SESSION_ORIGIN_FILTER_LABELS), [
 		'all',
@@ -201,6 +224,7 @@ test('failure investigations have their own filter, chip, label and title', () =
 		'run-now',
 		'failure',
 		'check-in',
+		'remember',
 	]);
 	assert.equal(SESSION_ORIGIN_FILTER_LABELS.failure, 'Failure');
 	assert.equal(SESSION_ORIGIN_CHIPS.failure, 'Investigate');

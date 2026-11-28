@@ -18,6 +18,7 @@ import {
 	TerminayClientFacade,
 } from '@terminay/client-core';
 import type {
+	BotAgent,
 	BotProfile,
 	BotSessionRecord,
 	BotUpcomingFiring,
@@ -59,6 +60,8 @@ export type BotAgentOption = Readonly<{
 		detail?: string;
 		action?: Readonly<{ label: string; kind: string }>;
 	}>;
+	/** Whether the agent can run remember executions; absent until reported. */
+	remember?: BotAgent['remember'];
 }>;
 
 const AGENT_STATES: readonly BotAgentState[] = [
@@ -132,6 +135,16 @@ function environmentSummary(state: unknown): BotEnvironmentSummary {
 	}
 }
 
+/** An agent's reported remember availability, when it is well formed. */
+function rememberOf(value: unknown): Pick<BotAgentOption, 'remember'> {
+	if (typeof value !== 'object' || value === null) return {};
+	const r = value as Record<string, unknown>;
+	if (r.available === true) return { remember: { available: true } };
+	if (r.available === false && typeof r.reason === 'string')
+		return { remember: { available: false, reason: r.reason } };
+	return {};
+}
+
 function parseAgents(value: unknown): BotAgentOption[] {
 	if (!Array.isArray(value)) return [];
 	const agents: BotAgentOption[] = [];
@@ -177,6 +190,7 @@ function parseAgents(value: unknown): BotAgentOption[] {
 						]
 					: [],
 			),
+			...rememberOf(r.remember),
 			status: {
 				state: AGENT_STATES.includes(statusValue.state as BotAgentState)
 					? (statusValue.state as BotAgentState)

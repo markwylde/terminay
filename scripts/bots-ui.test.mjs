@@ -126,6 +126,10 @@ const AGENTS = [
 		models: [{ id: 'gpt-luna', displayName: 'GPT Luna' }],
 		modelsAvailable: true,
 		status: { state: 'ready' },
+		remember: {
+			available: false,
+			reason: 'This agent cannot run without tools.',
+		},
 	},
 	{
 		extensionId: 'terminay.builtin-agents',
@@ -137,6 +141,7 @@ const AGENTS = [
 		signInMethods: ['token'],
 		models: [{ id: 'haiku', displayName: 'Claude Haiku' }],
 		modelsAvailable: true,
+		remember: { available: true },
 		status: {
 			state: 'not-signed-in',
 			action: { label: 'Add a sign-in token', kind: 'sign-in' },
@@ -2257,6 +2262,81 @@ test('a check-in session names and opens the session it watches', async () => {
 		await shot(page, 'check-in-session');
 		await page.locator('[data-terminay-bot-check-in-session]').click();
 		await page.locator('[data-terminay-bot-session="w1"]').waitFor();
+	} finally {
+		await page.close();
+	}
+});
+
+test('Remember rules is on by default for a Claude bot, with its note, and saves off', async () => {
+	const page = await configure('profile');
+	try {
+		const toggle = page.locator('[data-terminay-bot-remember-rules]');
+		await toggle.waitFor();
+		assert.equal(
+			await toggle.getAttribute('data-terminay-bot-remember-rules'),
+			'true',
+		);
+		assert.equal(await toggle.getAttribute('aria-checked'), 'true');
+		assert.equal(await toggle.isDisabled(), false);
+		assert.match(
+			await page.locator('#bots-remember-rules-help').innerText(),
+			/a small separate session on the bot’s own sign-in checks it for a rule/,
+		);
+		assert.equal(
+			await page
+				.locator('[data-terminay-bot-remember-rules-unavailable]')
+				.count(),
+			0,
+		);
+		await shot(page, 'profile-remember-rules');
+		await toggle.click();
+		assert.equal(await toggle.getAttribute('aria-checked'), 'false');
+		await page.locator('[data-terminay-bot-profile-save]').click();
+		await page.waitForFunction(() =>
+			window.__calls.some((c) => c.op === 'save'),
+		);
+		const saved = (await calls(page, 'save')).at(-1)?.args[0];
+		assert.equal(saved.rememberRules, false);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a saved profile keeps Remember rules on when it is not touched', async () => {
+	const page = await configure('profile');
+	try {
+		await page
+			.locator('[data-terminay-bot-profile="description"]')
+			.fill('Keeps an eye on builds.');
+		await page.locator('[data-terminay-bot-profile-save]').click();
+		await page.waitForFunction(() =>
+			window.__calls.some((c) => c.op === 'save'),
+		);
+		const saved = (await calls(page, 'save')).at(-1)?.args[0];
+		assert.equal(saved.rememberRules, true);
+	} finally {
+		await page.close();
+	}
+});
+
+test('Remember rules is unavailable for a Codex bot, with the reason', async () => {
+	const page = await configure('profile', {
+		bots: [bot(BIRD, 'Bird')],
+	});
+	try {
+		const toggle = page.locator(
+			'[data-terminay-bot-remember-rules="unavailable"]',
+		);
+		await toggle.waitFor();
+		assert.equal(await toggle.isDisabled(), true);
+		assert.equal(await toggle.getAttribute('aria-checked'), 'false');
+		assert.equal(
+			await page
+				.locator('[data-terminay-bot-remember-rules-unavailable]')
+				.innerText(),
+			'Unavailable: This agent cannot run without tools.',
+		);
+		await shot(page, 'profile-remember-rules-unavailable');
 	} finally {
 		await page.close();
 	}

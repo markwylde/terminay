@@ -21,6 +21,7 @@ import {
 	ENVIRONMENT_LABELS,
 	hasTerminayMcpAccess,
 	investigatesFailures,
+	remembersRules,
 } from './botsModel';
 import { GroupedSelect } from './GroupedSelect';
 import {
@@ -73,6 +74,7 @@ type ProfileForm = Readonly<{
 	investigateFailures: boolean;
 	terminayMcpAccess: boolean;
 	inspectOtherBots: boolean;
+	rememberRules: boolean;
 }>;
 
 function formFromBot(bot: BotProfile): ProfileForm {
@@ -89,6 +91,7 @@ function formFromBot(bot: BotProfile): ProfileForm {
 		investigateFailures: investigatesFailures(bot),
 		terminayMcpAccess: hasTerminayMcpAccess(bot),
 		inspectOtherBots: canInspectOtherBots(bot),
+		rememberRules: remembersRules(bot),
 	};
 }
 
@@ -170,6 +173,10 @@ export function BotProfilePanel({
 
 	const agent = server.agents.find((a) => a.id === form.agentId);
 	const autonomousOnly = agent?.autonomousOnly === true;
+	// An agent that cannot turn every tool off never runs a remember pass,
+	// whatever the saved value says.
+	const rememberUnavailable =
+		agent?.remember?.available === false ? agent.remember.reason : undefined;
 	const approvalMode: BotApprovalMode = autonomousOnly
 		? 'autonomous'
 		: form.approvalMode;
@@ -209,6 +216,7 @@ export function BotProfilePanel({
 				investigateFailures: form.investigateFailures,
 				terminayMcpAccess: form.terminayMcpAccess,
 				inspectOtherBots: form.inspectOtherBots,
+				rememberRules: form.rememberRules,
 			})
 			.then((next) => {
 				setBase(next);
@@ -244,7 +252,10 @@ export function BotProfilePanel({
 							/>
 						</label>
 					</div>
-					<div className="bots-avatar-picker" data-terminay-bot-avatar-picker="true">
+					<div
+						className="bots-avatar-picker"
+						data-terminay-bot-avatar-picker="true"
+					>
 						<div className="bots-avatar-picker__preview">
 							<BotAvatar
 								bot={{
@@ -464,6 +475,41 @@ export function BotProfilePanel({
 								When a session, trigger run or trigger check fails, the bot
 								starts a session to find out why. At most six an hour.
 							</small>
+						</div>
+					</div>
+					<div className="bots-form__row">
+						<div className="bots-field">
+							<span id="bots-remember-rules-label">Remember rules</span>
+							<div className="bots-check">
+								<button
+									type="button"
+									role="switch"
+									aria-checked={
+										rememberUnavailable === undefined && form.rememberRules
+									}
+									aria-labelledby="bots-remember-rules-label"
+									aria-describedby="bots-remember-rules-help"
+									className="bots-toggle"
+									disabled={rememberUnavailable !== undefined}
+									onClick={() => update({ rememberRules: !form.rememberRules })}
+									data-terminay-bot-remember-rules={
+										rememberUnavailable === undefined ? 'true' : 'unavailable'
+									}
+								/>
+							</div>
+							<small id="bots-remember-rules-help" className="bots-faint">
+								After each message you send, a small separate session on the
+								bot’s own sign-in checks it for a rule to keep, and adds any
+								rule it finds to the bot’s memory index.
+							</small>
+							{rememberUnavailable !== undefined ? (
+								<small
+									className="bots-need"
+									data-terminay-bot-remember-rules-unavailable="true"
+								>
+									Unavailable: {rememberUnavailable}
+								</small>
+							) : null}
 						</div>
 					</div>
 					<div className="bots-form__row">

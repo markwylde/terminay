@@ -239,6 +239,13 @@ export function hasTerminayMcpAccess(
 	return bot.terminayMcpAccess === true;
 }
 
+/** Remember rules is on unless the profile turns it off (ADR-0152). */
+export function remembersRules(
+	bot: Pick<BotProfile, 'rememberRules'>,
+): boolean {
+	return bot.rememberRules !== false;
+}
+
 /** Inspecting other bots is off unless the profile turns it on (ADR-0138). */
 export function canInspectOtherBots(
 	bot: Pick<BotProfile, 'inspectOtherBots'>,
