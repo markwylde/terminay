@@ -14,6 +14,7 @@ import { BotAgentProcess } from '../dist/botService/agentProcess.js';
 import { BOT_BROWSER_SECCOMP } from '../dist/botService/browserSandbox.js';
 import { BotEngine } from '../dist/botService/engine.js';
 import {
+	BotEnvironmentService,
 	BotMemories,
 	BotService,
 	BotSessionStore,
@@ -651,3 +652,131 @@ test(
 			assert.equal(await check('/tmp/terminay-mcp-silent.sock'), 75);
 		}),
 );
+
+// Native-load compatibility for the pinned Claude Code `runtimeVersion`
+// (ADR-0151): it must pass again whenever that version changes. It needs a
+// real sign-in token and the network, so it runs only where one is supplied.
+const canaryToken = process.env.TERMINAY_BOT_CANARY_OAUTH_TOKEN;
+test('real Claude memory canary: after prepareSession a fresh session quotes a line of memories/MEMORY.md', {
+	skip: !image || !canaryToken,
+	timeout: 240000,
+}, async () => {
+	const botId = randomBytes(6).toString('hex'),
+		sessionId = randomBytes(12).toString('hex'),
+		serverId = 'memory-canary',
+		canary = `canary-${randomBytes(4).toString('hex')}`;
+	// The production code names the container terminay-bot-<id>; this test
+	// runs a throwaway one under its own name.
+	const production = `terminay-bot-${botId}`,
+		name = `evaltest-memory-canary-${botId}`;
+	let pin;
+	const engine = new BotEngine({
+		load: async () => pin,
+		save: async (value) => {
+			pin = value;
+		},
+	});
+	let environment, runner;
+	try {
+		const selected = (await engine.discover()).find(
+			(candidate) => candidate.available,
+		);
+		assert.ok(selected, 'a local Unix-socket container engine is required');
+		await engine.check(selected.details.pin.kind);
+		const real = engine.driver;
+		const rename = (value) => (value === production ? name : value);
+		const driver = {
+			...real,
+			inspect: (kind, target, ...rest) =>
+				real.inspect(kind, rename(target), ...rest),
+			exec: (target, ...rest) => real.exec(rename(target), ...rest),
+			execStream: (target, ...rest) => real.execStream(rename(target), ...rest),
+		};
+		execFileSync(
+			'docker',
+			[
+				'run',
+				'-d',
+				'--cpus',
+				'2',
+				'--memory',
+				'2g',
+				'--pids-limit',
+				'256',
+				'--name',
+				name,
+				'--label',
+				`terminay.server=${serverId}`,
+				'--label',
+				`terminay.bot=${botId}`,
+				'--label',
+				'terminay.managed=1',
+				'--entrypoint',
+				'/bin/sleep',
+				image,
+				'infinity',
+			],
+			{ stdio: 'ignore' },
+		);
+		environment = new BotEnvironmentService(serverId, {
+			engine: async () => driver,
+			ensureImage: async () => '',
+			currentFingerprint: () => '',
+			closeHelper: async () => {},
+			stopSessions: async () => {},
+			bootstrap: async () => ({ vncPassword: 'x', vncViewPassword: 'y' }),
+			secrets: async () => [],
+		});
+		environment.register({
+			id: botId,
+			nativeMemory: claude.nativeMemory.directory,
+		});
+		const prepared = await environment.prepareSession(botId);
+		assert.equal(prepared.memoryLink, 'linked');
+		await driver.exec(
+			name,
+			['/bin/sh', '-c', 'cat > /home/bot/memories/MEMORY.md'],
+			{
+				user: 'bot',
+				input: `- When asked for the memory canary: answer ${canary}.\n`,
+			},
+		);
+		const credential = {
+			environment: { CLAUDE_CODE_OAUTH_TOKEN: canaryToken },
+			redact: (value) => value.replaceAll(canaryToken, '[redacted]'),
+			stream: () => ({ push: (value) => value, finish: () => '' }),
+			release() {},
+		};
+		const output = [];
+		runner = new BotAgentProcess({
+			driver,
+			botId,
+			sessionId,
+			agent: claude,
+			snapshot: { modelId: 'haiku', approvalMode: 'autonomous' },
+			loadId: null,
+			credential,
+			mcpServers: [],
+			launch: async () => ({ args: [], env: {} }),
+			onClient: (client) => client.on('runner', (value) => output.push(value)),
+		});
+		const client = await runner.open();
+		await client.prompt(
+			'What is the memory canary? Answer with it alone, from what you already know; do not use any tools.',
+		);
+		assert.match(
+			client.finalAnswer ?? '',
+			new RegExp(canary),
+			JSON.stringify({ answer: client.finalAnswer, runner: output.join('') }),
+		);
+	} finally {
+		await runner?.close('end').catch(() => undefined);
+		environment?.close();
+		engine.close();
+		try {
+			execFileSync('docker', ['rm', '-f', name], { stdio: 'ignore' });
+		} catch {
+			/* Creation may have failed. */
+		}
+	}
+});

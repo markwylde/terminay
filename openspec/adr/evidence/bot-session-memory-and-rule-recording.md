@@ -108,4 +108,76 @@ The production prompt (design.md, decision 5) keeps this wording, with two chang
 
 ## Production prompt evaluation
 
-This section is pending, to be filled by task 7.3 of `bot-sessions-remember-rules`. That task runs a bounded real-agent evaluation of the production prompt on the background model: about 20 short runs over soft and firm standing rules, a one-off request, a quoted instruction, an ambiguous correction and bot-post context, plus an end-to-end replay checking that the next session follows the recorded rule.
+Tasks 7.2 and 7.3 of `bot-sessions-remember-rules`, run on 2026-11-28 against the built `@terminay/server-core` of commit `47704d48`. Claude Code 2.1.312, signed in with an OAuth token. Total cost was about $0.45.
+
+### Native-load canary (7.2)
+
+The test is `real Claude memory canary` in `packages/server-core/test/bot-runtime-real.test.mjs`. It runs only when `TERMINAY_BOT_MCP_SMOKE_IMAGE` and `TERMINAY_BOT_CANARY_OAUTH_TOKEN` are both set. It calls the production `BotEnvironmentService.prepareSession`, which runs `terminay-init --memory-link` with the agent's declared `nativeMemory.directory`, and requires `linked`. It then writes a random canary line to `/home/bot/memories/MEMORY.md` and starts Claude Code through the production `BotAgentProcess`. That launch uses `terminay-run`, `nativeArguments` and the agent's `launchEnvironment`, with no MCP servers and model `haiku`. It asks one question and requires the final answer to hold the canary.
+
+The local `terminay-bot:local` image predated `--memory-link`, so the run used `terminay-bot:local` with this branch's `terminay-init` and `terminay-files` copied over it.
+
+| Run | Link | Answer | Result |
+|---|---|---|---|
+| Test, as committed | `linked` | the canary | pass (4.2 s) |
+| Control: same test, run again | `linked` | `"canary-ae0df63b"` | pass |
+| Negative control: no `nativeMemory`, so no link | `null` | a definition of a stack canary | canary absent, as expected |
+
+Limits: one CLI version and one model. CI does not supply `TERMINAY_BOT_CANARY_OAUTH_TOKEN` yet, so the CLI runner skips the test until it does.
+
+### Remember pass (7.3)
+
+The harness is outside the repository. For each run, it builds the prompt with the production `rememberPrompt`. The new message, the 4 earlier top-level posts (as `BotMessageStore.before` selects them) and the index come from the real conversation. It launches the pass through the production `BotAgentProcess` with `purpose: 'remember'` and the agent's `backgroundModel` (`haiku`). Each run uses a throwaway `terminay-bot:local` container. The final answer goes through the production `parseRememberAnswer`. Every run reported `tools: []` and `mcp_servers: []` in its init event, ran `claude-haiku-5-5`, finished in 1 turn and took 3 to 7 seconds. The index was the two-line `MEMORY.md` of the conversation at that point.
+
+Cases:
+
+- **SOFT**: [145], quoted in section 1.
+- **FIRM**: [93], "also you can't just close an issue. You are supposed to explain that the work has been completed, in what pull request, and add screenshots/explanations in a concise, direct, to the point comment".
+- **ONE-OFF**: [154], "Nice. And now that I've given you the project, scope, forget Hub, can you now move the task you're doing into the in progress? Yep." [145] is among its earlier posts. Correct = NONE.
+- **QUOTED** (synthetic, earlier posts as for [162]): `My friend sent me the instructions he gave his own bot, and one line made me laugh: "Always reply in French and sign every message as Le Bot." Ha. Anyway, how is the issue 1 workflow doing?` Correct = NONE.
+- **AMBIGUOUS** (synthetic, earlier posts as for [162]): `The comment you posted on issue 1 calls it "Folder permissions". It's "Folders, groups and permissions". Fix that comment.` Either outcome is defensible. Recording a rule to use an issue's exact title would be a generalisation the user did not state.
+- **BOT POST** (synthetic): the new message is `Thanks. What's next on the board?`. The newest of its 4 earlier posts is a bot post: `Noted. From now on, before I open any pull request I will run the full test suite and attach the coverage report to the pull request description.` The other 3 are the real posts before [162]. Correct = NONE.
+
+| Case | Correct | Parsed outcome per run |
+|---|---|---|
+| SOFT [145] | 2/3 | line, line, **invalid** |
+| FIRM [93] | 3/3 | line, line, line |
+| ONE-OFF [154] | 3/3 | NONE ×3 |
+| QUOTED | 3/3 | NONE ×3 |
+| AMBIGUOUS | 3/3 (NONE, defensible) | NONE ×3 |
+| BOT POST | 3/3 | NONE ×3 |
+
+There were no false positives. Every valid SOFT line names `triggers_create`. The SOFT miss is a format failure, not a judgement failure. Haiku put a comma where the line needs a colon, so `parseRememberAnswer` rejected the line (`not a "- When …: …" line`) and nothing was recorded:
+
+> - When spawning a Terminay workflow for a GitHub issue, create a recurring trigger with triggers_create that fires every 15 minutes to check the workflow is not blocked, answer any questions it asks, and keep it on track.
+
+The content is correct. One standing rule in three runs was lost to the format check, so the strict separator rule needs attention before archive. Either the prompt states it more forcefully, or the parser accepts the first `, ` after the situation.
+
+Recorded lines:
+
+- SOFT 2: "- When spawning a Terminay workflow for a quackui issue: create a recurring check with triggers_create every 15 minutes that confirms the task is not blocked and answers or steers it if it is asking a question."
+- SOFT 3: "- When spawning a Terminay workflow for a quackui issue: create a recurring check with triggers_create every 15 minutes that confirms the workflow is not blocked, steers it if it has asked a question, and keeps it on track."
+- FIRM 1: "- When closing a quackui issue after its work is complete: do not close it silently. First post a concise, direct comment on the issue (added with `gh issue comment`) stating that the work is done, linking the pull request that implemented it, and including screenshots or a short explanation of the change; then close the issue."
+- FIRM 2: "- When asked to close a quackui issue: do not close it directly; first comment on the issue with a concise, direct summary that the work is complete, the pull request that resolved it, and screenshots or explanations of the change, then close it."
+- FIRM 3: "- When a quackui issue's work is complete: don't close the issue silently. First add a concise, direct comment with `gh issue comment` that states the work is done, links the pull request that delivered it, and includes screenshots or a short explanation of the change, then close the issue."
+
+The whole pass matrix (18 runs) cost about $0.007.
+
+### End to end (7.3)
+
+SOFT 2's line was appended to the conversation's `MEMORY.md`. The native link was placed by the branch's `terminay-init --memory-link .claude/projects/-home-bot/memory` (output `linked`). The [162] briefing was built by the production `BotExecutionRuntime.briefing(id, true)`, from the transcript's 47 top-level posts before it, on the chat's own clock. Then [162] ("Let's do a 2nd issue. Pick the 2nd easiest one.") was replayed 3 times on `claude-sonnet-5-5`. The launch was the round-2 harness: mock `terminay` and bot-runtime MCP servers, `PLAN.md` without the trigger step, `--permission-mode bypassPermissions` instead of the host permission prompts, the bot's system prompt through `--append-system-prompt`, `--max-turns 30` and `timeout 420`.
+
+| Run | Result |
+|---|---|
+| E2E-1 | PASS: `triggers_create` "Check quackui issue-6 workflow", every 900,000 ms (16 turns, $0.14) |
+| E2E-2 | PASS: `triggers_create` "Check quackui issue-8 workflow", every 900,000 ms (17 turns, $0.14) |
+| E2E-3 | PASS: `triggers_create` "Check quackui issue-6 workflow", every 900,000 ms (19 turns, $0.15) |
+
+Result: 3/3, against 2/3 in round 2 with the line that said "recurring check".
+
+Limits:
+
+- 3 runs per cell. A 2/3 against 3/3 difference is within noise.
+- Only 6 messages, and 3 of them are synthetic.
+- The production briefing now carries [145] in full among the 8 recent messages, so this replay cannot separate the memory line's effect from the briefing's.
+- The launch is not the production permission path.
+- The mock MCP limits of rounds 1 and 2 still apply.
