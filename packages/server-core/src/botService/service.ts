@@ -70,6 +70,7 @@ import {
 	type BotNativeClient,
 	type BotNativeTimers,
 	type BotNativeWait,
+	launchLoadsNativeMemory,
 } from './native.js';
 import {
 	botProcessCount,
@@ -1695,6 +1696,8 @@ export class BotService extends EventEmitter {
 		let filePaths: string[] = [];
 		let imagePaths: string[] = [];
 		let fileDriver: EngineDriver | undefined;
+		/** The launch does not load the memory index natively (bot-environment). */
+		let indexInContext = false;
 		try {
 			this.requireSignIn(this.bots.get(record.botId).signIn);
 			const snapshot = record.runtime?.triggerAttachments ?? [];
@@ -1719,6 +1722,9 @@ export class BotService extends EventEmitter {
 				let driver!: EngineDriver;
 				// Test doubles may prepare nothing at all.
 				let prepared: BotPreparedSession | undefined;
+				// A remember execution gets no context block, so it neither
+				// reconciles nor carries the memory index.
+				const remember = record.origin.kind === 'remember';
 				let credential!: BotCredentialLease;
 				// Startup attempts. Only failures before hand-over that are
 				// temporary, with confirmed cleanup, are retried (ADR-0109).
@@ -1738,6 +1744,8 @@ export class BotService extends EventEmitter {
 						);
 						if (this.cancelledStarts.delete(record.id))
 							return { cleanup: 'ok' };
+						// Logged and never thrown: a failure cannot stop the start.
+						if (!remember) await this.memories.reconcileIndex(record.botId);
 						failureReason = 'agent not ready';
 						stage = 'agent-check';
 						const status = await this.hooks.agents.botAgentStatus(agent.id);
@@ -1791,6 +1799,14 @@ export class BotService extends EventEmitter {
 							record.snapshot,
 						);
 						pendingCredential = credential;
+						indexInContext =
+							!remember &&
+							!launchLoadsNativeMemory(
+								agent.nativeDriver,
+								agent.nativeMemory?.directory,
+								prepared?.memoryLink,
+								credential.environment,
+							);
 						if (this.cancelledStarts.delete(record.id)) {
 							credential.release();
 							pendingCredential = undefined;
@@ -1926,9 +1942,14 @@ export class BotService extends EventEmitter {
 				await live.stop;
 				return { cleanup: 'ok' };
 			}
+			const first = record.acpSessionId === null;
+			// Read at hand-over, so it holds lines added while this waited.
+			const memoryIndex =
+				first && indexInContext
+					? await this.memories.indexContext(record.botId)
+					: '';
 			live.turn = true;
 			this.sessions.append(record.id, { kind: 'user', text: item.prompt });
-			const first = record.acpSessionId === null;
 			// The hand-over marker is durable before the agent sees its task: from
 			// here the execution counts as having started work, and is never retried.
 			this.sessions.patch(record.id, {
@@ -1941,7 +1962,7 @@ export class BotService extends EventEmitter {
 			startupPermit?.();
 			startupPermit = undefined;
 			await live.runner.client.prompt(
-				`${first ? `${record.snapshot.context}\n\n` : ''}${this.runtime.briefing(record.id, live.terminay)}\n\n${record.origin.kind === 'chat' ? '' : item.prompt}`,
+				`${first ? `${record.snapshot.context}${memoryIndex}\n\n` : ''}${this.runtime.briefing(record.id, live.terminay)}\n\n${record.origin.kind === 'chat' ? '' : item.prompt}`,
 				first ? images : [],
 			);
 			if (!live.closing) bridge?.assertConnected();

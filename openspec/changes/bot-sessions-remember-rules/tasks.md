@@ -24,8 +24,8 @@
   - concurrent appends do not interleave;
   - a read failure is logged and not thrown.
 - [x] 3.3 Split `MEMORY.md` out of `BotMemories.list` into `index` (lines, bytes, `overLimit` above 200 lines or 25 KB). Refuse `pin` and `remove` on it, and run `reconcileIndex` after a create through the Memories tab. Verified by unit tests for the listing shape, the refusals, and over-limit at 201 lines and at 25 KB plus one byte.
-- [ ] 3.4 In `BotService`, run `reconcileIndex` after `prepareSession` and before hand-over. When the launch does not load native memory, put the first 200 lines of the index (at most 25 KB, cut on a line boundary) into the first user message, ahead of the briefing. Never do either for a remember execution. Verified by service tests: a Claude token bot gets no index text; an API-key bot and a Codex bot get it bounded; it reflects a line appended while the execution was queued; and a remember execution's first message holds only its prompt.
-- [ ] 3.5 Replace the last line of `BOT_ENVIRONMENT_NOTE` with the memory note from design decision 8. Verified by a unit test asserting the new text and the absence of "Memories are Markdown notes in /home/bot/memories."
+- [x] 3.4 In `BotService`, run `reconcileIndex` after `prepareSession` and before hand-over. When the launch does not load native memory, put the first 200 lines of the index (at most 25 KB, cut on a line boundary) into the first user message, ahead of the briefing. Never do either for a remember execution. Verified by service tests: a Claude token bot gets no index text; an API-key bot and a Codex bot get it bounded; it reflects a line appended while the execution was queued; and a remember execution's first message holds only its prompt.
+- [x] 3.5 Replace the last line of `BOT_ENVIRONMENT_NOTE` with the memory note from design decision 8. Verified by a unit test asserting the new text and the absence of "Memories are Markdown notes in /home/bot/memories."
 
 ## 4. Remember pass
 

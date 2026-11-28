@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
+	BOT_ENVIRONMENT_NOTE,
 	BotMemories,
 	BotStore,
 	boundedMemoryIndex,
@@ -33,9 +34,7 @@ test('5.7 helper CRUD/watch/pins work while stopped; pinned context is newest fi
 	assert.match(context, /Launch acceptance does not prove a window appeared/);
 	assert.match(context, /survive execution completion and Stop/);
 	assert.match(context, /terminay-app\/<executable>\.log/);
-	const block = context.split(
-		'Memories are Markdown notes in /home/bot/memories.\n',
-	)[1];
+	const block = context.split('and add a line for each to MEMORY.md.\n')[1];
 	assert.ok(Buffer.byteLength(block) <= 16384);
 	assert.match(block, /new.md/);
 	assert.ok(!block.includes('old.md'));
@@ -281,4 +280,17 @@ test('the index is over the load limit past 200 lines or 25 KB', async (t) => {
 	assert.equal(boundedMemoryIndex('- x\n'.repeat(240)).split('\n').length - 1, 200);
 	const bounded = boundedMemoryIndex(`${'a'.repeat(20000)}\n${'b'.repeat(6000)}\nc\n`);
 	assert.equal(bounded, `${'a'.repeat(20000)}\n`);
+});
+
+test('the environment note says the index is already loaded and where durable notes go', () => {
+	const last = BOT_ENVIRONMENT_NOTE.trimEnd().split('\n').at(-1);
+	assert.equal(
+		last,
+		'Your memory index, /home/bot/memories/MEMORY.md, is already in your context: one line per memory. When a line is relevant to your task, read that memory file before acting. Write durable notes as Markdown files in /home/bot/memories, and add a line for each to MEMORY.md.',
+	);
+	assert.ok(
+		!BOT_ENVIRONMENT_NOTE.includes(
+			'Memories are Markdown notes in /home/bot/memories.',
+		),
+	);
 });
