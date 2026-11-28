@@ -274,6 +274,10 @@
 						"CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": "0",
 						"CLAUDE_CODE_SHELL_PREFIX": "/usr/local/bin/terminay-tool-shell"
 					},
+					"nativeMemory": {
+						"directory": ".claude/projects/-home-bot/memory"
+					},
+					"backgroundModel": "haiku",
 					"nativeDriver": "claude-code-cli",
 					"runtimeVersion": "2.1.312",
 					"runtimeProtocol": "native-cli-v1"

@@ -212,6 +212,67 @@ const badDeclarations = [
 		/Unknown bot agent field/,
 	],
 ];
+for (const directory of [
+	'',
+	'/home/bot/.claude/projects/-home-bot/memory',
+	'.claude/../memory',
+	'./memory',
+	'.claude/./memory',
+	'..',
+	'memories',
+	'memories/native',
+	'.terminay/memory',
+	'.claude//memory',
+]) {
+	badDeclarations.push([
+		`native memory directory ${JSON.stringify(directory)}`,
+		(a) => {
+			a.nativeMemory = { directory };
+		},
+		/Native memory directory/,
+	]);
+}
+for (const model of ['', 'has space', 'x;rm -rf', '-flag', `m${'x'.repeat(256)}`, 42])
+	badDeclarations.push([
+		`malformed background model ${JSON.stringify(model)}`,
+		(a) => {
+			a.backgroundModel = model;
+		},
+		/Background model must be a well-formed model ID/,
+	]);
+badDeclarations.push(
+	[
+		'native memory extra field',
+		(a) => {
+			a.nativeMemory = { directory: '.example/memory', follow: true };
+		},
+		/Native memory directory/,
+	],
+	[
+		'native memory as a bare string',
+		(a) => {
+			a.nativeMemory = '.example/memory';
+		},
+		/Native memory directory/,
+	],
+);
+test('the Claude Code native memory and background model declaration is accepted', () => {
+	const agent = structuredClone(contribution);
+	agent.nativeMemory = { directory: '.claude/projects/-home-bot/memory' };
+	agent.backgroundModel = 'haiku';
+	const result = validateBotAgentContribution(agent, validManifestFixture.id);
+	assert.equal(result.ok, true, JSON.stringify(result));
+	assert.deepEqual(result.value.nativeMemory, {
+		directory: '.claude/projects/-home-bot/memory',
+	});
+	assert.equal(result.value.backgroundModel, 'haiku');
+	// Only the shape is checked: a model no runtime lists is still accepted.
+	agent.backgroundModel = 'claude-unlisted-4-5[1m]';
+	assert.equal(
+		validateBotAgentContribution(agent, validManifestFixture.id).ok,
+		true,
+	);
+});
 for (const path of [
 	'../escape',
 	'/home/bot/config',
