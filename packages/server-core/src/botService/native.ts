@@ -387,7 +387,8 @@ export class BotNativeClient extends EventEmitter {
 		});
 	}
 	/**
-	 * The final answer of the last turn, from Claude Code's result event, cut
+	 * The final answer of the last turn, from Claude Code's result event,
+	 * redacted with this execution's credential lease when it arrives and cut
 	 * to 64 KiB. Untrusted agent text; a remember execution's server validates
 	 * it before using it.
 	 */
@@ -748,8 +749,11 @@ export class BotNativeClient extends EventEmitter {
 			} else if (e.type === 'result') {
 				if (!this.textDelta && typeof e.result === 'string')
 					this.text(e.result);
+				// Redacted here, under this execution's own lease, so no
+				// unredacted answer outlives it: a sign-in changed later could
+				// not cover this credential.
 				if (typeof e.result === 'string')
-					this.lastResult = e.result.slice(0, 65536);
+					this.lastResult = this.credential.redact(e.result).slice(0, 65536);
 				// The done answer already decided the outcome.
 				if (this.done) return;
 				const failed = e.is_error === true || e.subtype !== 'success';

@@ -8,7 +8,12 @@ import {
 	BotService,
 	BotSessionStore,
 } from '../dist/botService/index.js';
-import { agent, runtime, until } from './fixtures/bot-test-runtime.mjs';
+import {
+	agent,
+	credential,
+	runtime,
+	until,
+} from './fixtures/bot-test-runtime.mjs';
 
 const RULE =
 	'- When a workflow is spawned for a task: create a bot trigger with triggers_create that checks it every 15 minutes.';
@@ -678,4 +683,36 @@ test('a secret in the answer is redacted in both the index and the entry', async
 	assert.ok(index(r).includes(`${line}\n`));
 	assert.ok(!index(r).includes('secret'));
 	assert.equal(remembered(r)[0].excerpt, `Remembered: ${line}`);
+});
+
+test("an answer is redacted with its own execution's credential when the sign-in changes before it is recorded", async (t) => {
+	const r = await setup(t);
+	// The sign-in changes while the pass runs: every later lease holds a new
+	// credential, and the pass's own lease is released before recording.
+	let secret = 'secret';
+	r.hooks.credentials.acquire = async () => credential(secret);
+	const make = r.hooks.process;
+	r.hooks.process = (o) => {
+		const process = make(o);
+		if (o.purpose !== 'remember') return process;
+		const open = process.open.bind(process);
+		process.open = async () => {
+			const client = await open();
+			const prompt = client.prompt.bind(client);
+			client.prompt = async (text, images) => {
+				await prompt(text, images);
+				secret = 'rotated';
+			};
+			return client;
+		};
+		return process;
+	};
+	await post(r, 'remember-credential');
+	const line = '- When deploying: sign in with [redacted].';
+	assert.ok(index(r).includes(`${line}\n`));
+	assert.ok(!index(r).includes('secret'));
+	assert.equal(remembered(r)[0].excerpt, `Remembered: ${line}`);
+	const [record] = rememberSessions(r);
+	assert.equal(record.remember.line, line);
+	assert.ok(!JSON.stringify(r.state.sessions.get(record.id)).includes('secret'));
 });
