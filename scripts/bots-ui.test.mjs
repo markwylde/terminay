@@ -1977,6 +1977,50 @@ test('Sessions hides remember sessions until the Remember origin filter is set',
 	}
 });
 
+test('a remember session whose line could not be written says it was not recorded', async () => {
+	const page = await configure('sessions', {
+		...REMEMBER_SESSIONS,
+		sessions: {
+			[BIRD]: [
+				session('r4', BIRD, {
+					origin: { kind: 'remember', messageId: 'm1' },
+					startedAt: NOW - 100_000,
+					// What the server persists after the last failed append.
+					remember: {
+						line: REMEMBER_LINE,
+						preexisting: false,
+						epoch: 'e1',
+						step: 'dropped',
+						attempts: 3,
+					},
+				}),
+			],
+		},
+	});
+	try {
+		await page
+			.locator('[data-terminay-bot-sessions-origin]')
+			.selectOption('remember');
+		await page.locator('[data-terminay-bot-session="r4"]').waitFor();
+		const outcome = page.locator('[data-terminay-bot-session-remember]');
+		assert.equal(
+			await outcome.getAttribute('data-terminay-bot-session-remember'),
+			'dropped',
+		);
+		assert.match(
+			await outcome.innerText(),
+			/^Not recorded\. The line could not be written to the memory index\./,
+		);
+		assert.equal(
+			await outcome.locator('[data-terminay-bot-session-remember-line]').innerText(),
+			REMEMBER_LINE,
+		);
+		assert.doesNotMatch(await outcome.innerText(), /Recorded in the memory index/);
+	} finally {
+		await page.close();
+	}
+});
+
 test('a remember session about a thread reply opens that thread', async () => {
 	const page = await configure('sessions', REMEMBER_SESSIONS);
 	try {

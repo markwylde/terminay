@@ -5,7 +5,6 @@ import { PermissionPrompt } from './BotPermissionPrompt';
  */
 
 import {
-	BOT_REMEMBER_ATTEMPTS_MAX,
 	type BotProfile,
 	type BotSessionRecord,
 	type BotSessionState,
@@ -352,13 +351,13 @@ export function rememberOutcome(
 			line: marker.line,
 			text: 'Nothing recorded. The index already had this line.',
 		};
+	if (marker.step === 'dropped')
+		return {
+			line: marker.line,
+			text: 'Not recorded. The line could not be written to the memory index.',
+		};
 	if (marker.step === 'marked')
-		return marker.attempts >= BOT_REMEMBER_ATTEMPTS_MAX
-			? {
-					line: marker.line,
-					text: 'Nothing recorded. The line could not be added to the index.',
-				}
-			: { line: marker.line, text: 'Adding this line to the index.' };
+		return { line: marker.line, text: 'Adding this line to the index.' };
 	return { line: marker.line, text: 'Recorded in the memory index.' };
 }
 
@@ -662,14 +661,17 @@ function RememberOutcome({
 	onOpenMessage?: (messageId: string) => void;
 }>) {
 	const outcome = rememberOutcome(record);
-	const recorded =
-		record.remember !== undefined &&
-		!record.remember.preexisting &&
-		record.remember.step !== 'marked';
+	const marker = record.remember;
+	const state =
+		marker === undefined || marker.preexisting || marker.step === 'marked'
+			? 'nothing'
+			: marker.step === 'dropped'
+				? 'dropped'
+				: 'recorded';
 	return (
 		<div
 			className="bots-note"
-			data-terminay-bot-session-remember={recorded ? 'recorded' : 'nothing'}
+			data-terminay-bot-session-remember={state}
 		>
 			<p>{outcome.text}</p>
 			{outcome.line ? (

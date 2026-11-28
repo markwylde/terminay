@@ -191,11 +191,19 @@ export function parseRememberMarker(value: unknown): BotRememberMarker {
 		)
 	)
 		throw new Error('invalid remember marker');
+	const step = m.step as BotRememberMarker['step'];
 	return {
 		line: m.line,
 		preexisting: m.preexisting,
 		epoch: m.epoch,
-		step: m.step as BotRememberMarker['step'],
+		// A record written before `dropped` existed ended `done` at the last
+		// failed attempt; a line that was appended never reaches that count.
+		step:
+			step === 'done' &&
+			!m.preexisting &&
+			m.attempts === BOT_REMEMBER_ATTEMPTS_MAX
+				? 'dropped'
+				: step,
 		attempts: m.attempts as number,
 	};
 }
@@ -288,7 +296,7 @@ function parseRecord(value: unknown): BotSessionRecord {
 	if (d.cause !== undefined && d.cause !== null) failureCause(d.cause);
 	parseResilience(d);
 	if (d.backgroundWait !== undefined) parseBackgroundWait(d.backgroundWait);
-	if (d.remember !== undefined) parseRememberMarker(d.remember);
+	if (d.remember !== undefined) d.remember = parseRememberMarker(d.remember);
 	const origin = object(d.origin);
 	if (origin.kind === 'failure') {
 		if (

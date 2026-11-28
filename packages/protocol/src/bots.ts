@@ -157,12 +157,17 @@ export function botTriggerOrigin(
 ): BotTriggerOrigin | null {
 	return origin.kind === 'trigger' || origin.kind === 'run-now' ? origin : null;
 }
-/** How far a remember execution's recording has got (ADR-0152). */
-export type BotRememberStep = 'marked' | 'appended' | 'done';
+/**
+ * How far a remember execution's recording has got (ADR-0152). `done` and
+ * `dropped` are final: `dropped` means the line was never written, because
+ * every append attempt failed.
+ */
+export type BotRememberStep = 'marked' | 'appended' | 'done' | 'dropped';
 export const BOT_REMEMBER_STEPS: readonly BotRememberStep[] = Object.freeze([
 	'marked',
 	'appended',
 	'done',
+	'dropped',
 ]);
 /** The most append attempts a recorded line gets before it is dropped. */
 export const BOT_REMEMBER_ATTEMPTS_MAX = 3;

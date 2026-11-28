@@ -653,7 +653,7 @@ test('three failed appends drop the line with a logged reason', async (t) => {
 	await restart(r);
 	const marker = r.state.sessions.get(pass.id).remember;
 	assert.equal(marker.attempts, 3);
-	assert.equal(marker.step, 'done');
+	assert.equal(marker.step, 'dropped');
 	assert.ok(
 		console.error.mock.calls.some((c) =>
 			/dropped after 3 failed appends/.test(String(c.arguments[0])),
@@ -661,6 +661,16 @@ test('three failed appends drop the line with a logged reason', async (t) => {
 	);
 	r.failing.appends = 0;
 	await restart(r);
+	assert.ok(!index(r).includes(RULE));
+	assert.equal(remembered(r).length, 0);
+});
+
+test('a dropped line, persisted before dropped existed, is never retried', async (t) => {
+	const r = await setup(t);
+	r.helper.files.set('MEMORY.md', { text: '', at: 1 });
+	const id = crashedAt(r, { step: 'done', attempts: 3 });
+	await restart(r);
+	assert.equal(r.state.sessions.get(id).remember.step, 'dropped');
 	assert.ok(!index(r).includes(RULE));
 	assert.equal(remembered(r).length, 0);
 });

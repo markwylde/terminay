@@ -252,6 +252,7 @@ export class BotRemember {
 				if (
 					r.remember &&
 					r.remember.step !== 'done' &&
+					r.remember.step !== 'dropped' &&
 					!this.advancing.has(r.id)
 				)
 					pending.push(this.track(r.id, this.step(r.id)));
@@ -308,7 +309,7 @@ export class BotRemember {
 						record,
 						`line dropped after ${attempts} failed appends: ${message(error)}`,
 					);
-					this.patch(id, { ...marker, attempts, step: 'done' });
+					this.patch(id, { ...marker, attempts, step: 'dropped' });
 				} else {
 					log(record, `append failed, will retry: ${message(error)}`);
 					this.patch(id, { ...marker, attempts });

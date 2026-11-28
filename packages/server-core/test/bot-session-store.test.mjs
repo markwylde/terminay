@@ -280,12 +280,22 @@ test('a remember origin and its recording marker load; malformed ones are refuse
 		kind: 'remember',
 		messageId: 'b'.repeat(24),
 	});
-	for (const step of ['marked', 'appended', 'done'])
+	for (const step of ['marked', 'appended', 'done', 'dropped'])
 		assert.equal(
 			parseBotSessionRecord(base({ remember: { ...marker, step } })).remember
 				.step,
 			step,
 		);
+	// A record from before `dropped` existed: done at the last failed append
+	// means dropped. A line appended after failed attempts stays done.
+	const read = (m) =>
+		parseBotSessionRecord(base({ remember: { ...marker, ...m } })).remember;
+	assert.equal(read({ step: 'done', attempts: 3 }).step, 'dropped');
+	assert.equal(read({ step: 'done', attempts: 2 }).step, 'done');
+	assert.equal(
+		read({ step: 'done', attempts: 3, preexisting: true }).step,
+		'done',
+	);
 	for (const origin of [
 		{ kind: 'remember' },
 		{ kind: 'remember', messageId: 'not-a-message' },
