@@ -2035,6 +2035,54 @@ test('a remember session about a thread reply opens that thread', async () => {
 	}
 });
 
+test('a remember session about a message older than the loaded history loads through it and shows it', async () => {
+	const page = await configure('sessions', {
+		sessions: {
+			[BIRD]: [
+				session('r5', BIRD, {
+					origin: { kind: 'remember', messageId: 'm1' },
+					startedAt: NOW - 100_000,
+				}),
+			],
+		},
+		// Chat loads the newest 25 first; m1 is two older pages back.
+		messages: {
+			[BIRD]: Array.from({ length: 60 }, (_, i) => ({
+				author: i % 2 ? 'bot' : 'user',
+				text: `Earlier message ${i}`,
+			})),
+		},
+	});
+	try {
+		await page
+			.locator('[data-terminay-bot-sessions-origin]')
+			.selectOption('remember');
+		await page.locator('[data-terminay-bot-session="r5"]').waitFor();
+		await page.locator('[data-terminay-bot-remember-message="m1"]').click();
+		await page
+			.locator('[data-terminay-message-key="m1"].bots-msg--focus')
+			.waitFor();
+		assert.equal(
+			await page
+				.locator('[data-terminay-bot-tab]')
+				.getAttribute('data-terminay-bot-mode'),
+			'chat',
+		);
+		assert.ok(
+			await page
+				.locator('[data-terminay-message-key="m1"]')
+				.first()
+				.evaluate((el) => {
+					const box = el.getBoundingClientRect();
+					const view = el.closest('.bots-msgs').getBoundingClientRect();
+					return box.bottom > view.top && box.top < view.bottom;
+				}),
+		);
+	} finally {
+		await page.close();
+	}
+});
+
 test('opening a remember session by request shows it without the Remember filter', async () => {
 	const page = await configure('sessions', REMEMBER_SESSIONS);
 	try {
