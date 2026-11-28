@@ -1,6 +1,6 @@
 # ADR-0152: A bot's standing rules are recorded by a separate server-run pass, and the server writes and shows each one
 
-Status: proposed, supersedes ADR-0134 in part
+Status: accepted, supersedes ADR-0134 in part
 Date: 2026-11-28
 Supersedes: ADR-0134 (decision 3, "words come from the server, never from the agent", for Remembered entries only)
 

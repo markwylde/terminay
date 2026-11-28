@@ -26,4 +26,4 @@
 
 ## Notes
 
-Both ADRs are `proposed` and become accepted when this change is archived. The supporting measurements are in openspec/adr/evidence/bot-session-memory-and-rule-recording.md.
+Both ADRs were `proposed` during design and implementation, and were accepted when the deltas were synced into the main specs (task 7.5). ADR-0134 stays accepted and unchanged; its index row records that ADR-0152 supersedes it in part. The supporting measurements are in openspec/adr/evidence/bot-session-memory-and-rule-recording.md.

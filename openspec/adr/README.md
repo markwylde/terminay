@@ -148,7 +148,7 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0129](./0129-a-bot-desktop-shares-the-clipboard-only-while-the-user-controls-it.md) | A bot desktop shares the clipboard only while the user controls it | accepted | 2026-11-16 |
 | [0132](./0132-desktop-pastes-into-a-bot-desktop-through-the-terminal-paste-bridge.md) | Desktop pastes into a bot desktop through the terminal paste bridge | accepted, supersedes 0129 in part | 2026-11-16 |
 | [0133](./0133-a-selected-control-desktop-synchronizes-clipboard-text.md) | A selected control desktop synchronizes clipboard text independently of paste shortcuts | accepted, supersedes 0129 and 0132 in part | 2026-11-16 |
-| [0134](./0134-a-bots-terminay-actions-are-recorded-by-the-server-in-its-message-log.md) | A bot's Terminay actions are recorded by the server in its message log | accepted | 2026-11-17 |
+| [0134](./0134-a-bots-terminay-actions-are-recorded-by-the-server-in-its-message-log.md) | A bot's Terminay actions are recorded by the server in its message log | accepted (superseded by 0152 in part) | 2026-11-17 |
 | [0135](./0135-bot-message-threads-live-in-the-message-log.md) | Bot message threads are one level deep and live in the message log | accepted | 2026-11-17 |
 | [0137](./0137-the-workspace-admits-terminay-com-as-its-only-hosted-content-origin.md) | The workspace admits terminay.com as its only hosted content origin, in a sandboxed frame with a closed message bridge | accepted | 2026-11-17 |
 | [0138](./0138-a-permitted-bot-reads-other-bots-through-allowlisted-runtime-tools.md) | A permitted bot reads other bots through allowlisted runtime tools | accepted, supersedes 0100 and 0093 in part | 2026-11-23 |
@@ -162,5 +162,5 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0148](./0148-host-packages-are-installed-only-by-a-root-helper-with-a-fixed-command-line.md) | Host packages are installed only by a root helper with a fixed command line | accepted | 2026-11-27 |
 | [0149](./0149-a-bot-session-waiting-on-background-work-is-asked-whether-it-is-done.md) | A bot session waiting on background work is asked whether it is done | accepted, supersedes 0140 | 2026-11-28 |
 | [0150](./0150-storage-failures-are-classified-at-the-dispatcher-from-the-error-cause-chain.md) | Storage failures are classified at the dispatcher from the error cause chain | accepted | 2026-11-28 |
-| [0151](./0151-a-bots-memory-index-loads-through-the-agents-native-memory-location.md) | A bot's memory index loads through the agent's native memory location, linked to the bot's memories | proposed | 2026-11-28 |
-| [0152](./0152-a-bots-standing-rules-are-recorded-by-a-separate-server-run-pass.md) | A bot's standing rules are recorded by a separate server-run pass, and the server writes and shows each one | proposed, supersedes 0134 in part | 2026-11-28 |
+| [0151](./0151-a-bots-memory-index-loads-through-the-agents-native-memory-location.md) | A bot's memory index loads through the agent's native memory location, linked to the bot's memories | accepted | 2026-11-28 |
+| [0152](./0152-a-bots-standing-rules-are-recorded-by-a-separate-server-run-pass.md) | A bot's standing rules are recorded by a separate server-run pass, and the server writes and shows each one | accepted, supersedes 0134 in part | 2026-11-28 |

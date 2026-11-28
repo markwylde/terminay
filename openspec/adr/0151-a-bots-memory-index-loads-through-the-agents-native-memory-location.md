@@ -1,6 +1,6 @@
 # ADR-0151: A bot's memory index loads through the agent's native memory location, linked to the bot's memories
 
-Status: proposed
+Status: accepted
 Date: 2026-11-28
 
 ## Context
