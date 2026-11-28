@@ -472,3 +472,164 @@ assert '--no-sandbox' not in open(launcher).read()
 assert 'browser_env["TERMINAY_BROWSER_SANDBOX"]' in open(m.__file__).read()
 `);
 });
+
+const memoryLinkSetup = `
+import atexit, errno, shutil
+NATIVE='.claude/projects/-home-bot/memory'
+_real_mkdtemp=tempfile.mkdtemp
+def _mkdtemp():
+    d=_real_mkdtemp()
+    atexit.register(shutil.rmtree, d, True)
+    return d
+tempfile.mkdtemp=_mkdtemp
+def home():
+    d=tempfile.mkdtemp()
+    m.HOME=d
+    m.bot_ids=lambda: (os.getuid(), os.getgid())
+    m.os.setgroups=lambda _: None
+    return d
+def native(d):
+    return os.path.join(d, NATIVE)
+def link(d):
+    out=io.StringIO()
+    stdout=sys.stdout
+    sys.stdout=out
+    try:
+        m.main_memory_link(NATIVE)
+    finally:
+        sys.stdout=stdout
+    return out.getvalue().strip()
+`;
+
+test('memory link: missing, already linked, empty directory and a directory of files', () => {
+	python(`${memoryLinkSetup}
+d=home()
+assert link(d)=='linked'
+assert os.readlink(native(d))==d+'/memories'
+assert stat.S_IMODE(os.stat(d+'/.claude/projects').st_mode)==0o700
+assert os.path.isdir(d+'/memories')
+assert link(d)=='unchanged'
+# An empty folder left by the agent is replaced.
+d=home()
+os.makedirs(native(d))
+assert link(d)=='linked' and os.path.islink(native(d))
+# Files are moved in without overwriting: MEMORY.md becomes MEMORY-1.md.
+d=home()
+os.makedirs(native(d)); os.makedirs(d+'/memories')
+open(native(d)+'/MEMORY.md','w').write('agent index')
+open(native(d)+'/notes.md','w').write('agent notes')
+open(native(d)+'/plain','w').write('no extension')
+open(d+'/memories/MEMORY.md','w').write('bot index')
+open(d+'/memories/plain','w').write('kept')
+assert link(d)=='linked'
+assert open(d+'/memories/MEMORY.md').read()=='bot index'
+assert open(d+'/memories/MEMORY-1.md').read()=='agent index'
+assert open(d+'/memories/notes.md').read()=='agent notes'
+assert open(d+'/memories/plain').read()=='kept'
+assert open(d+'/memories/plain-1').read()=='no extension'
+assert os.readlink(native(d))==d+'/memories'
+# The next suffix is tried when the first is taken too.
+d=home()
+os.makedirs(native(d)); os.makedirs(d+'/memories')
+for name in ('MEMORY.md','MEMORY-1.md'):
+    open(d+'/memories/'+name,'w').write(name)
+open(native(d)+'/MEMORY.md','w').write('agent')
+assert link(d)=='linked'
+assert open(d+'/memories/MEMORY-2.md').read()=='agent'
+assert open(d+'/memories/MEMORY-1.md').read()=='MEMORY-1.md'
+`);
+});
+
+test('memory link: other entries, a file, a foreign link and a linked parent are left alone', () => {
+	python(`${memoryLinkSetup}
+d=home()
+os.makedirs(native(d)+'/nested')
+open(native(d)+'/notes.md','w').write('x')
+assert link(d)=='refused:other-entries'
+assert os.path.isdir(native(d)+'/nested') and os.path.exists(native(d)+'/notes.md')
+assert not os.path.exists(d+'/memories/notes.md')
+d=home()
+os.makedirs(native(d))
+os.symlink('/etc/passwd', native(d)+'/passwd')
+assert link(d)=='refused:other-entries'
+assert os.path.islink(native(d)+'/passwd')
+d=home()
+os.makedirs(os.path.dirname(native(d)))
+open(native(d),'w').write('file')
+assert link(d)=='refused:not-a-directory' and open(native(d)).read()=='file'
+d=home()
+elsewhere=tempfile.mkdtemp()
+os.makedirs(os.path.dirname(native(d)))
+os.symlink(elsewhere, native(d))
+assert link(d)=='refused:foreign-link' and os.readlink(native(d))==elsewhere
+# A link in a parent component is never followed.
+d=home()
+os.makedirs(d+'/.claude')
+os.symlink(elsewhere, d+'/.claude/projects')
+assert link(d)=='refused:parent-not-a-directory'
+assert os.listdir(elsewhere)==[]
+# memories itself must be a real directory.
+d=home()
+os.symlink(elsewhere, d+'/memories')
+assert link(d)=='refused:memories-not-a-directory'
+assert os.listdir(elsewhere)==[]
+for bad in ('', '/abs', 'a/../b', './a', 'memories/x', '.terminay/x', 'a//b'):
+    try:
+        m.link_memory(bad)
+        raise AssertionError('accepted %r' % bad)
+    except m.MemoryLinkRefused as e:
+        assert str(e)=='invalid-path'
+`);
+});
+
+test('memory link races: a link swapped in during the walk, and a destination created before the move', () => {
+	python(`${memoryLinkSetup}
+# The native folder is a directory when inspected, then swapped for a link.
+d=home()
+os.makedirs(native(d))
+open(native(d)+'/notes.md','w').write('x')
+elsewhere=tempfile.mkdtemp()
+real_stat=m.os.stat
+def swapping(path, *args, **kwargs):
+    result=real_stat(path, *args, **kwargs)
+    if path=='memory':
+        shutil.rmtree(native(d))
+        os.symlink(elsewhere, native(d))
+    return result
+m.os.stat=swapping
+try:
+    assert link(d)=='refused:changed'
+finally:
+    m.os.stat=real_stat
+assert os.readlink(native(d))==elsewhere and os.listdir(elsewhere)==[]
+# The agent writes memories/notes.md between the free-name check and the
+# move: neither file is overwritten.
+d=home()
+os.makedirs(native(d)); os.makedirs(d+'/memories')
+open(native(d)+'/notes.md','w').write('moved')
+real_rename=m.rename_noreplace
+def racing(src_fd, src, dst_fd, dst):
+    if dst=='notes.md':
+        fd=os.open('notes.md', os.O_WRONLY|os.O_CREAT|os.O_EXCL, 0o644, dir_fd=dst_fd)
+        os.write(fd, b'agent'); os.close(fd)
+    return real_rename(src_fd, src, dst_fd, dst)
+m.rename_noreplace=racing
+try:
+    assert link(d)=='linked'
+finally:
+    m.rename_noreplace=real_rename
+assert open(d+'/memories/notes.md').read()=='agent'
+assert open(d+'/memories/notes-1.md').read()=='moved'
+# Without renameat2, a hard link plus unlink still never replaces.
+d=home()
+os.makedirs(native(d)); os.makedirs(d+'/memories')
+open(native(d)+'/notes.md','w').write('moved')
+open(d+'/memories/notes.md','w').write('kept')
+class NoRenameat2:
+    def __init__(self, *a, **k): pass
+m.ctypes.CDLL=NoRenameat2
+assert link(d)=='linked'
+assert open(d+'/memories/notes.md').read()=='kept'
+assert open(d+'/memories/notes-1.md').read()=='moved'
+`);
+});
