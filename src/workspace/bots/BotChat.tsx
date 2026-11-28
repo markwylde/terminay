@@ -55,6 +55,7 @@ export function BotChat({
 	draft,
 	onDraftChange,
 	onConfigure,
+	onOpenMemoryIndex,
 	visible,
 	interaction,
 	onRevealAction,
@@ -71,6 +72,8 @@ export function BotChat({
 	draft: string;
 	onDraftChange: (value: string) => void;
 	onConfigure: (tab: BotConfigTab, sub?: BotEnvironmentSubTab) => void;
+	/** Open the Memories tab with the memory index selected. */
+	onOpenMemoryIndex?: () => void;
 	visible: boolean;
 	/** Counts what the user has done with this bot; see `BotTab`. */
 	interaction: number;
@@ -617,9 +620,15 @@ export function BotChat({
 				onConfigure('triggers');
 				return 'shown';
 			}
+			// A Remembered entry's index is always this bot's own.
+			if (target.kind === 'memory') {
+				if (!onOpenMemoryIndex) return 'elsewhere';
+				onOpenMemoryIndex();
+				return 'shown';
+			}
 			return onRevealAction ? onRevealAction(target) : 'elsewhere';
 		},
-		[server.client, bot.id, onConfigure, onRevealAction],
+		[server.client, bot.id, onConfigure, onOpenMemoryIndex, onRevealAction],
 	);
 	const quote = (text: string, inThread: string | undefined) => {
 		if (inThread) {

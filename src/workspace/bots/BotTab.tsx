@@ -65,6 +65,9 @@ export function BotTab({
 	// Sessions filtered to one trigger, entered from that trigger's Sessions
 	// action. The name is the one the trigger had when the filter was applied.
 	const [sessionsTrigger, setSessionsTrigger] = useState<SessionsTrigger>();
+	// Set when Open memories asks the Memories tab to select the index; a
+	// tab the user chooses clears it.
+	const [memoryIndexRequest, setMemoryIndexRequest] = useState<number>();
 	const [draft, setDraft] = useState('');
 	const [availabilityError, setAvailabilityError] = useState<string>();
 	// How many times the user has done something with this bot: asked for it,
@@ -241,8 +244,14 @@ export function BotTab({
 						: {})}
 					onConfigure={(tab, sub) => {
 						if (tab === 'sessions') setSessionsTrigger(undefined);
+						setMemoryIndexRequest(undefined);
 						setConfigTab(tab);
 						if (sub !== undefined) setEnvTab(sub);
+						setMode('configure');
+					}}
+					onOpenMemoryIndex={() => {
+						setMemoryIndexRequest((count) => (count ?? 0) + 1);
+						setConfigTab('memories');
 						setMode('configure');
 					}}
 				/>
@@ -258,6 +267,7 @@ export function BotTab({
 								className={configTab === tab ? 'bots-ctabs--on' : ''}
 								onClick={() => {
 									if (tab === 'sessions') setSessionsTrigger(undefined);
+									setMemoryIndexRequest(undefined);
 									setConfigTab(tab);
 								}}
 								data-terminay-bot-config-tab={tab}
@@ -285,7 +295,11 @@ export function BotTab({
 								visible={host.isVisible}
 							/>
 						) : configTab === 'memories' ? (
-							<BotMemoriesPanel server={server} bot={bot} />
+							<BotMemoriesPanel
+								server={server}
+								bot={bot}
+								selectIndex={memoryIndexRequest}
+							/>
 						) : configTab === 'triggers' ? (
 							<BotTriggersPanel
 								server={server}

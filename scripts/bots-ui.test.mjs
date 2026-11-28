@@ -1574,6 +1574,174 @@ test('Memories lists, pins and edits memories', async () => {
 	}
 });
 
+test('Memories shows the index above the memories, with Edit only, its size, and no warning under the limit', async () => {
+	const page = await configure('memories', {
+		memoryIndex: { modifiedAt: NOW, lines: 42, bytes: 3_200, overLimit: false },
+	});
+	try {
+		const row = page.locator('[data-terminay-bot-memory-index]');
+		await row.waitFor();
+		assert.equal(
+			await row.getAttribute('data-terminay-bot-memory-index'),
+			'true',
+		);
+		assert.equal(
+			await page.locator('[data-terminay-bot-memory-index-size]').innerText(),
+			'42 lines · 3.1 KiB',
+		);
+		assert.equal(
+			await page.locator('[data-terminay-bot-memory-index-warning]').count(),
+			0,
+		);
+		// The index comes first and is not one of the listed memories.
+		const order = await page
+			.locator('[data-terminay-bot-panel="memories"] .bots-srow')
+			.evaluateAll((rows) =>
+				rows.map(
+					(r) =>
+						r.getAttribute('data-terminay-bot-memory') ??
+						(r.hasAttribute('data-terminay-bot-memory-index') ? 'index' : ''),
+				),
+			);
+		assert.deepEqual(order, ['index', 'deploy-notes.md']);
+		await row.click();
+		const editor = page.locator(
+			'[data-terminay-bot-memory-editor="MEMORY.md"]',
+		);
+		await editor.waitFor();
+		assert.match(
+			await page.locator('[data-terminay-bot-memory-text]').inputValue(),
+			/When deploying: use canaries\./,
+		);
+		assert.equal(
+			await editor.locator('[data-terminay-bot-memory-pin]').count(),
+			0,
+		);
+		assert.equal(
+			await editor.getByRole('button', { name: 'Delete memory' }).count(),
+			0,
+		);
+		await page
+			.locator('[data-terminay-bot-memory-text]')
+			.fill('- When deploying: use canaries and say so.\n');
+		await page.locator('[data-terminay-bot-memory-save]').click();
+		await page.waitForFunction(() =>
+			window.__calls.some((c) => c.op === 'writeMemory'),
+		);
+		const [write] = await calls(page, 'writeMemory');
+		assert.deepEqual(write.args.slice(0, 3), [
+			BIRD,
+			'MEMORY.md',
+			'- When deploying: use canaries and say so.\n',
+		]);
+		await shot(page, 'memories-index');
+	} finally {
+		await page.close();
+	}
+});
+
+test('Memories warns beside an index past 200 lines or 25 KB', async () => {
+	const page = await configure('memories', {
+		memoryIndex: {
+			modifiedAt: NOW,
+			lines: 240,
+			bytes: 18_000,
+			overLimit: true,
+		},
+	});
+	try {
+		await page
+			.locator('[data-terminay-bot-memory-index="over-limit"]')
+			.waitFor();
+		assert.equal(
+			await page
+				.locator('[data-terminay-bot-memory-index-warning]')
+				.innerText(),
+			'Only the first 200 lines, up to 25 KB, reach a session.',
+		);
+		await shot(page, 'memories-index-over-limit');
+	} finally {
+		await page.close();
+	}
+});
+
+test('Memories shows no index row when the bot has no index yet', async () => {
+	const page = await configure('memories', { memoryIndex: null });
+	try {
+		await page
+			.locator('[data-terminay-bot-memory="deploy-notes.md"]')
+			.waitFor();
+		assert.equal(
+			await page.locator('[data-terminay-bot-memory-index]').count(),
+			0,
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a Remembered row shows the memory icon and Open memories, which selects the index', async () => {
+	const line = '- When asked to watch a pull request: create a bot trigger.';
+	const page = await open(
+		TAB({
+			messages: {
+				[BIRD]: [
+					{ author: 'user', text: 'Always use a trigger to watch PRs' },
+					{
+						author: 'bot',
+						text: `Remembered: ${line}`,
+						activity: {
+							tool: 'remember',
+							outcome: 'done',
+							target: { kind: 'memory' },
+							count: 1,
+						},
+					},
+				],
+			},
+		}),
+	);
+	try {
+		const row = page.locator('[data-terminay-bot-action="remember"]');
+		await row.waitFor();
+		assert.equal(
+			await row.locator('.bots-action__text').innerText(),
+			`Remembered: ${line}`,
+		);
+		assert.equal(
+			await row
+				.locator('svg.bots-action__icon')
+				.getAttribute('class')
+				.then((c) => /lucide-brain/.test(c ?? '')),
+			true,
+		);
+		await shot(page, 'remembered-row');
+		await row.getByRole('button', { name: 'Open memories' }).click();
+		await page
+			.locator(
+				'[data-terminay-bot-config-tab="memories"][aria-selected="true"]',
+			)
+			.waitFor();
+		await page
+			.locator('[data-terminay-bot-memory-index].bots-srow--on')
+			.waitFor();
+		await page
+			.locator('[data-terminay-bot-memory-editor="MEMORY.md"]')
+			.waitFor();
+		// Choosing the tab again leaves the index request behind.
+		await page.locator('[data-terminay-bot-memory="deploy-notes.md"]').click();
+		await page.locator('[data-terminay-bot-config-tab="profile"]').click();
+		await page.locator('[data-terminay-bot-config-tab="memories"]').click();
+		await page.locator('[data-terminay-bot-memory-index]').waitFor();
+		assert.equal(
+			await page.locator('[data-terminay-bot-memory-editor]').count(),
+			0,
+		);
+	} finally {
+		await page.close();
+	}
+});
+
 test('Triggers shows plain words, missed firings, upcoming, and Run now on a disabled trigger', async () => {
 	const page = await configure('triggers');
 	try {
@@ -3340,7 +3508,9 @@ test('bots default to Chara Critter avatars, Profile switches between Critter an
 		);
 		assert.equal(await imagineAvatar.locator('svg').count(), 1);
 		assert.equal(
-			await imagineAvatar.locator('svg rect[width="100"][height="100"]').count(),
+			await imagineAvatar
+				.locator('svg rect[width="100"][height="100"]')
+				.count(),
 			0,
 			'Critter avatars must render without a background tile rect',
 		);

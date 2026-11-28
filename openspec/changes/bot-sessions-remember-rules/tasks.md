@@ -59,10 +59,10 @@
 
 ## 6. Workspace UI
 
-- [ ] 6.1 In `BotMemoriesPanel.tsx`, show the index row above the memories with Edit only, its line count and size, and the over-limit warning. Verified by a component test and by the e2e test in 7.1.
+- [x] 6.1 In `BotMemoriesPanel.tsx`, show the index row above the memories with Edit only, its line count and size, and the over-limit warning. Verified by a component test and by the e2e test in 7.1.
 - [ ] 6.2 In `BotSessionsPanel.tsx`, add the Remember origin filter, hide remember sessions by default, show the recorded line or "Nothing recorded" with a link to the message, and let an explicit open show a remember session. Verified by component tests.
 - [ ] 6.3 Add the Profile **Remember rules** switch, default on, with its note, and an unavailable state with its reason for agents that cannot turn tools off. Verified by component tests for a Claude bot and a Codex bot, and by the Profile save path test.
-- [ ] 6.4 Give action rows the `memory` target kind: a memory icon and **Open memories**, which opens the Memories tab with the index selected. Verified by an action-row component test.
+- [x] 6.4 Give action rows the `memory` target kind: a memory icon and **Open memories**, which opens the Memories tab with the index selected. Verified by an action-row component test.
 
 ## 7. End-to-end, evaluation and verification
 

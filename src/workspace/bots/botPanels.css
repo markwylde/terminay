@@ -954,6 +954,16 @@
 	min-width: 0;
 	flex: 1;
 }
+.bots-srow--index {
+	border-bottom: 1px solid var(--bots-line);
+	border-radius: 7px 7px 0 0;
+	margin-bottom: 4px;
+}
+.bots-srow__warn {
+	display: block;
+	margin-top: 4px;
+	white-space: normal;
+}
 .bots-sicon {
 	width: 22px;
 	height: 22px;

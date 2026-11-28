@@ -59,6 +59,13 @@ type Scenario = {
 	startRefusal?: string;
 	/** Message rows to seed per bot, oldest first, instead of transcripts. */
 	messages?: Record<string, Partial<BotMessage>[]>;
+	/** The Memories listing's index; null when there is none. */
+	memoryIndex?: {
+		modifiedAt: number;
+		lines: number;
+		bytes: number;
+		overLimit: boolean;
+	} | null;
 };
 
 /** Controls for `bots.messages.list` pages after the first (those with a cursor). */
@@ -524,15 +531,25 @@ const client = {
 	control: record('control'),
 	cancelQueued: record('cancelQueued'),
 	decide: record('decide'),
-	memories: record('memories', () => [
-		{
-			path: 'deploy-notes.md',
-			title: 'Deploy notes',
-			modifiedAt: Date.now(),
-			pinned: true,
-		},
-	]),
-	memory: record('memory', () => '# Deploy notes\n\nUse blue/green.'),
+	memories: record('memories', () => ({
+		index:
+			scenario.memoryIndex === undefined
+				? { modifiedAt: Date.now(), lines: 2, bytes: 96, overLimit: false }
+				: scenario.memoryIndex,
+		memories: [
+			{
+				path: 'deploy-notes.md',
+				title: 'Deploy notes',
+				modifiedAt: Date.now(),
+				pinned: true,
+			},
+		],
+	})),
+	memory: record('memory', (_botId, path) =>
+		path === 'MEMORY.md'
+			? '- [Deploy notes](deploy-notes.md): how we deploy\n- When deploying: use canaries.\n'
+			: '# Deploy notes\n\nUse blue/green.',
+	),
 	writeMemory: record('writeMemory'),
 	pinMemory: record('pinMemory'),
 	deleteMemory: record('deleteMemory'),
