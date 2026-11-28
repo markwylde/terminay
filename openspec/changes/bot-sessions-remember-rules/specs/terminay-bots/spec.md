@@ -177,7 +177,7 @@ The Sessions tab SHALL:
 - show the trigger filter as a removable control naming the trigger, with the name the trigger had when the filter was applied;
 - show a selected session's transcript and its runner output;
 - for a failure session, show the failures it was started for, each linking to the failed session or trigger;
-- for a remember session, show the line it recorded, or that it recorded nothing, and link to the message it read;
+- for a remember session, show the line it recorded, that it recorded nothing, or that its line could not be written to the memory index, and link to the message it read. Following that link SHALL show the message in Chat, first loading older history as far as the message when it is older than the history shown;
 - offer Stop on a running session;
 - offer a return to the shared message log without resuming the selected execution.
 
@@ -209,6 +209,16 @@ The trigger filter SHALL match a session by the trigger id recorded in its origi
 
 - **WHEN** the user sets the origin filter to Remember
 - **THEN** the list shows the bot's remember sessions newest first, and selecting one shows the line it recorded or that it recorded nothing, with a link to the message it read
+
+#### Scenario: Remember session whose line could not be written
+
+- **WHEN** the user selects a remember session whose line was dropped after every append to the memory index failed
+- **THEN** it shows the line and says it was not recorded because the line could not be written to the memory index, and does not say it was recorded
+
+#### Scenario: Opening an older message from a remember session
+
+- **WHEN** the user follows the message link of a remember session whose top-level message is older than the history Chat has loaded
+- **THEN** Chat loads older history up to that message, scrolls it into view and highlights it
 
 #### Scenario: Filtering by trigger
 
@@ -301,7 +311,7 @@ Settings SHALL say what redaction cannot catch:
 
 A bot's memories SHALL be the Markdown files in the `memories` directory of its home. One of them, `MEMORY.md`, SHALL be the bot's memory index (see Memory index); every other Markdown file there SHALL be an ordinary memory. The Memories tab SHALL list the ordinary memories, showing each memory's title, when it last changed, and whether it is pinned. It SHALL let the user search, read, create, edit, pin, unpin, and delete memories, whether the bot's container is running or stopped.
 
-The Memories tab SHALL show the index as its own entry, above the ordinary memories and marked as the index. The user SHALL be able to read and edit the index there. The tab SHALL NOT offer to pin or delete the index. It SHALL show the index's line count and size. When the index has more than 200 lines or more than 25 KB, the tab SHALL show a warning beside it saying that only the first 200 lines, up to 25 KB, reach a session. Terminay SHALL NOT shorten, prune or reorder the index to clear that warning.
+The Memories tab SHALL show the index as its own entry, above the ordinary memories and marked as the index. The user SHALL be able to read and edit the index there. The tab SHALL NOT offer to pin or delete the index. It SHALL show the index's line count and size. The size SHALL be the whole file's. The line count SHALL be counted in at most the index's first 1 MiB; for a larger index the tab SHALL show it as more than that many lines. When the index has more than 200 lines or more than 25 KB, the tab SHALL show a warning beside it saying that only the first 200 lines, up to 25 KB, reach a session. Terminay SHALL NOT shorten, prune or reorder the index to clear that warning.
 
 At the start of each session other than a remember execution, Terminay SHALL give the agent a context block containing:
 
@@ -348,6 +358,11 @@ Terminay SHALL NOT write any agent instruction file, such as `CLAUDE.md` or `AGE
 
 - **WHEN** a Claude Code session signed in with a sign-in token starts
 - **THEN** the context block does not repeat the memory index, and the agent loads it from its native memory location
+
+#### Scenario: Index larger than 1 MiB
+
+- **WHEN** a bot's index has grown past 1 MiB and a session starts whose launch does not load the index natively
+- **THEN** the session's context block holds the index's first 200 lines, at most 25 KB, and the Memories tab shows the index's size and that it has more than the number of lines in its first 1 MiB
 
 ### Requirement: Stopping a turn and closing an agent
 
@@ -474,7 +489,7 @@ Desktop-owned graphical applications SHALL remain outside execution process grou
 
 Every bot SHALL have a memory index, `MEMORY.md` in its `memories` directory, in which each line names one memory. Terminay SHALL make every ordinary memory reachable from the index. Each time it prepares an execution of the bot, and each time a memory is created through the Memories tab, Terminay SHALL:
 
-- create the index when it is missing;
+- create the index when it is missing, with an exclusive create that leaves alone an index the user or the agent created in the meantime;
 - append one line for each ordinary memory that the index does not reference, in the form `- [<title>](<file name>): <description>`, where the title and description come from the memory's frontmatter `name` and `description`. When there is no frontmatter title, the title SHALL come from the memory's first `#` heading, or else from its file name. A memory with no description SHALL get a line without the `: <description>` part.
 
 The index SHALL reference a memory only when it holds a Markdown link whose target is exactly that memory's file name, or holds the file name as a whole word, neither preceded nor followed by a letter, digit, `-`, `_` or `.`. A file name that appears only inside a longer name SHALL NOT count, so `notes.md` is not referenced by `release-notes.md`.
@@ -482,6 +497,8 @@ The index SHALL reference a memory only when it holds a Markdown link whose targ
 A generated title and description SHALL each be made one line: line breaks and tabs become single spaces, and `[`, `]` and `\` in the title are escaped with a backslash. A generated line SHALL be at most 500 bytes. To fit, the description SHALL be cut first and then the title, each on a UTF-8 boundary, and the `](<file name>)` reference SHALL always be kept whole.
 
 Terminay SHALL only append to the index, writing at its end and never replacing the file. When the index does not end with a line break, Terminay SHALL write one before the first line it appends. It SHALL NEVER rewrite, reorder or remove a line that is already there. Every line Terminay appends SHALL end with a line break. Appends to one bot's index, from reconciliation and from Remembering rules, SHALL be made one at a time. A failure to read or append to the index SHALL be logged and SHALL NOT stop or fail the execution being prepared.
+
+Terminay SHALL never read more of the index than it needs: what reaches a session or a remember execution SHALL be read only as far as its first 200 lines and 25 KB, and every other read SHALL stop after the first 1 MiB. Reconciliation of an index larger than 1 MiB SHALL append nothing, because it cannot tell which memories the unread part references, and SHALL log that the index was not reconciled. It SHALL NOT rewrite or shorten the index, and the execution SHALL be prepared as it would be otherwise.
 
 #### Scenario: Existing bot with no index
 
@@ -513,6 +530,16 @@ Terminay SHALL only append to the index, writing at its end and never replacing 
 - **WHEN** a memory's frontmatter description spans three lines and its title is 600 bytes long
 - **THEN** its index line is a single line of at most 500 bytes that ends with the complete `](<file name>)` reference, with the description dropped and the title cut to fit
 
+#### Scenario: Index created meanwhile
+
+- **WHEN** a bot has no index and no ordinary memories, and the user creates `MEMORY.md` with a line of their own after reconciliation found it missing and before it creates it
+- **THEN** the index holds the user's line, unchanged, and reconciliation reports no error
+
+#### Scenario: Index too large to reconcile
+
+- **WHEN** a bot's index is larger than 1 MiB and a memory exists that its first 1 MiB does not reference
+- **THEN** the next execution is prepared and starts as usual, nothing is appended to the index, the index is unchanged, and the skipped reconciliation is logged
+
 #### Scenario: Index cannot be read
 
 - **WHEN** reading a bot's index fails while an execution is being prepared
@@ -530,7 +557,7 @@ A remember execution SHALL run side by side with the message's reply execution. 
 
 It SHALL be told that it is not the bot and must not do or answer the user's request, and that it decides only whether the new message states or implies a rule, preference or correction that applies to future work of the same kind. It SHALL answer either `NONE` or exactly one line of the form `- When <situation>: <what to do>.`, written so that someone who has never seen the chat can follow it, and naming the concrete tool or mechanism (for example a bot trigger) whenever the rule involves one.
 
-The server SHALL record a line only when the execution completed and its final answer, with surrounding whitespace removed, is exactly one line of at most 500 bytes, without control characters, that starts with `- When ` followed by content. The server SHALL NOT require the colon between situation and action, so a line that uses another separator, such as a comma, is recorded. It SHALL redact that line like a bot post, and SHALL then append it to the end of the memory index, with the same line-break handling as Memory index, unless the index already holds that exact line (see Recording a remembered rule completes once). Every other answer, including `NONE`, more than one line or malformed text, SHALL record nothing. The remember execution itself SHALL NOT write any file.
+The server SHALL record a line only when the execution completed and its final answer, with surrounding whitespace removed, is exactly one line of at most 500 bytes, without control characters, that starts with `- When ` followed by content. The server SHALL NOT require the colon between situation and action, so a line that uses another separator, such as a comma, is recorded. The final answer SHALL be redacted with the remember execution's own credential lease as it arrives, before that lease is released, so that no unredacted answer outlives the execution, and the line SHALL then be redacted like a bot post. A sign-in changed after the execution started SHALL therefore never let that execution's credential reach the index, the session record, a log or the Remembered entry. It SHALL then append the line to the end of the memory index, with the same line-break handling as Memory index, unless the index already holds that exact line (see Recording a remembered rule completes once). Every other answer, including `NONE`, more than one line or malformed text, SHALL record nothing. The remember execution itself SHALL NOT write any file.
 
 A remember execution SHALL be bounded: it SHALL be stopped when it has run for 2 minutes or its output passes 16 KiB, and then it records nothing. A remember execution that fails, times out, is stopped or cannot start, including because the bot is not signed in or its container cannot start, SHALL record nothing. It SHALL NOT fail, delay or change the user's message or its reply execution, raise a notification, show a start-failure warning, start a failure execution, or appear among recent failures in a briefing. The one exception is process cleanup, which a remember execution shares with every execution. A remember execution whose process-group cleanup is not confirmed SHALL count toward the bot's consecutive cleanup failures, and any other failure while finishing it SHALL block the bot, exactly as Stopping a turn and closing an agent requires. A bot blocked that way SHALL refuse later replies until its cleanup is confirmed.
 
@@ -573,6 +600,11 @@ A remember execution SHALL be bounded: it SHALL be stopped when it has run for 2
 
 - **WHEN** a remember execution answers with a line that the index already contains
 - **THEN** the index is unchanged and Chat shows no Remembered entry
+
+#### Scenario: Sign-in changes during a pass
+
+- **WHEN** a remember execution answers a line containing its own sign-in credential, and the bot's sign-in changes before the server records the line
+- **THEN** the index line, the session record and the Remembered entry show the credential redacted
 
 #### Scenario: Trigger firing
 
@@ -625,7 +657,9 @@ Once a remember execution's answer has been validated, the server SHALL complete
 2. **Appended.** When the index did not already hold the line, the server SHALL append it. When it already did, it SHALL append nothing, and recording SHALL end there with no entry.
 3. **Entry recorded.** The server SHALL record the Remembered entry for that remember execution, at most once, and SHALL then mark the recording done. When the message log's epoch has changed since step 1, because the chat was cleared, the server SHALL record no entry and SHALL mark the recording done. The rule stays in the index.
 
-At startup, the server SHALL finish every recording that is not done from the step it reached, exactly once. At step 2 it SHALL append the line only when the index still lacks it, so a crash after the append neither duplicates the line nor loses its entry. A failed append SHALL leave the recording at step 1, to be retried at each later startup and before each later execution of the bot is prepared, at most three attempts in all. After the third failure, the server SHALL log the failure, record nothing, and mark the recording done. Recording an entry SHALL be keyed by the remember execution, so a retry never adds a second entry.
+At startup, the server SHALL finish every recording that is not done from the step it reached, exactly once. At step 2 it SHALL append the line only when the index still lacks it, so a crash after the append neither duplicates the line nor loses its entry. A failed append SHALL leave the recording at step 1, to be retried at each later startup and before each later execution of the bot is prepared, at most three attempts in all. After the third failure, the server SHALL log the failure, record nothing, and mark the recording dropped, a final step of its own that is never retried and is never shown as recorded. Recording an entry SHALL be keyed by the remember execution, so a retry never adds a second entry.
+
+When the index is larger than 1 MiB, whether it already holds the line SHALL be decided from its first 1 MiB alone: a line found there is a duplicate, and a copy beyond it is not seen, so the line is appended again rather than lost.
 
 #### Scenario: Crash after the append
 
@@ -646,6 +680,11 @@ At startup, the server SHALL finish every recording that is not done from the st
 
 - **WHEN** appending a remember line fails because the Files helper is unavailable, and succeeds when the bot's next execution is prepared
 - **THEN** the line is appended then, once, and its Remembered entry is recorded then
+
+#### Scenario: Append fails three times
+
+- **WHEN** all three attempts to append a remember line fail
+- **THEN** the recording is marked dropped, the failure is logged, no entry is recorded, no later startup or execution retries it, and the remember session says the line was not recorded
 
 #### Scenario: Chat cleared during completion
 
