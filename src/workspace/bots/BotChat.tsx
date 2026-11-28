@@ -644,7 +644,15 @@ export function BotChat({
 		return () => {
 			live = false;
 		};
-	}, [focusMessageId, loading, client, bot.id, fetchOlder, applyOlder, revealTopLevel]);
+	}, [
+		focusMessageId,
+		loading,
+		client,
+		bot.id,
+		fetchOlder,
+		applyOlder,
+		revealTopLevel,
+	]);
 	const history = useOlderHistory({
 		scroller,
 		sentinel,

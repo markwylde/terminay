@@ -669,10 +669,7 @@ function RememberOutcome({
 				? 'dropped'
 				: 'recorded';
 	return (
-		<div
-			className="bots-note"
-			data-terminay-bot-session-remember={state}
-		>
+		<div className="bots-note" data-terminay-bot-session-remember={state}>
 			<p>{outcome.text}</p>
 			{outcome.line ? (
 				<p

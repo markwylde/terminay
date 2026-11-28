@@ -30,7 +30,11 @@ export interface BotFilesView {
 	 * Creates a file holding `data` (empty, or whole lines) only when nothing
 	 * exists at `path` (O_EXCL). False, with nothing written, when it exists.
 	 */
-	create(path: string, data: Uint8Array, signal?: AbortSignal): Promise<boolean>;
+	create(
+		path: string,
+		data: Uint8Array,
+		signal?: AbortSignal,
+	): Promise<boolean>;
 	mkdir(path: string, signal?: AbortSignal): Promise<void>;
 	rename(from: string, to: string, signal?: AbortSignal): Promise<void>;
 	delete(path: string, signal?: AbortSignal): Promise<void>;

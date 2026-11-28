@@ -724,5 +724,7 @@ test("an answer is redacted with its own execution's credential when the sign-in
 	assert.equal(remembered(r)[0].excerpt, `Remembered: ${line}`);
 	const [record] = rememberSessions(r);
 	assert.equal(record.remember.line, line);
-	assert.ok(!JSON.stringify(r.state.sessions.get(record.id)).includes('secret'));
+	assert.ok(
+		!JSON.stringify(r.state.sessions.get(record.id)).includes('secret'),
+	);
 });

@@ -2012,10 +2012,15 @@ test('a remember session whose line could not be written says it was not recorde
 			/^Not recorded\. The line could not be written to the memory index\./,
 		);
 		assert.equal(
-			await outcome.locator('[data-terminay-bot-session-remember-line]').innerText(),
+			await outcome
+				.locator('[data-terminay-bot-session-remember-line]')
+				.innerText(),
 			REMEMBER_LINE,
 		);
-		assert.doesNotMatch(await outcome.innerText(), /Recorded in the memory index/);
+		assert.doesNotMatch(
+			await outcome.innerText(),
+			/Recorded in the memory index/,
+		);
 	} finally {
 		await page.close();
 	}
