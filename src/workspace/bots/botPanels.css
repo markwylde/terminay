@@ -964,6 +964,16 @@
 	margin-top: 4px;
 	white-space: normal;
 }
+.bots-remember__line {
+	margin-top: 6px;
+	overflow-wrap: anywhere;
+	color: var(--bots-strong);
+}
+.bots-msg--focus {
+	outline: 1px solid var(--bots-accent);
+	outline-offset: 4px;
+	border-radius: 6px;
+}
 .bots-sicon {
 	width: 22px;
 	height: 22px;

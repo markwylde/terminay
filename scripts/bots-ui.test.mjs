@@ -1861,6 +1861,141 @@ test('Sessions filters and reads diagnostics without conversation continuation',
 	}
 });
 
+const REMEMBER_LINE =
+	'- When asked to watch a pull request: create a bot trigger.';
+const REMEMBER_SESSIONS = {
+	sessions: {
+		[BIRD]: [
+			session('r2', BIRD, {
+				origin: { kind: 'remember', messageId: 'm3' },
+				startedAt: NOW - 100_000,
+			}),
+			session('r1', BIRD, {
+				origin: { kind: 'remember', messageId: 'm1' },
+				startedAt: NOW - 200_000,
+				remember: {
+					line: REMEMBER_LINE,
+					preexisting: false,
+					epoch: 'e1',
+					step: 'done',
+					attempts: 1,
+				},
+			}),
+			session('c1', BIRD, { startedAt: NOW - 300_000 }),
+		],
+	},
+	messages: {
+		[BIRD]: [
+			{ author: 'user', text: 'Always use a trigger to watch PRs' },
+			{ author: 'bot', text: 'Will do.' },
+			{ author: 'user', text: 'Thanks, that is all', threadId: 'm1' },
+		],
+	},
+};
+
+test('Sessions hides remember sessions until the Remember origin filter is set', async () => {
+	const page = await configure('sessions', REMEMBER_SESSIONS);
+	try {
+		await page.locator('[data-terminay-bot-session-row="c1"]').waitFor();
+		assert.equal(
+			await page.locator('[data-terminay-bot-session-row]').count(),
+			1,
+		);
+		await page
+			.locator('[data-terminay-bot-sessions-origin]')
+			.selectOption('remember');
+		await page.locator('[data-terminay-bot-session-row="r1"]').waitFor();
+		assert.deepEqual(
+			await page
+				.locator('[data-terminay-bot-session-row]')
+				.evaluateAll((rows) =>
+					rows.map((r) => r.getAttribute('data-terminay-bot-session-row')),
+				),
+			['r2', 'r1'],
+		);
+		// The newest is selected first: it recorded nothing.
+		const nothing = page.locator('[data-terminay-bot-session-remember]');
+		await page.locator('[data-terminay-bot-session="r2"]').waitFor();
+		assert.equal(
+			await nothing.getAttribute('data-terminay-bot-session-remember'),
+			'nothing',
+		);
+		assert.match(await nothing.innerText(), /^Nothing recorded\./);
+		await page.locator('[data-terminay-bot-session-row="r1"]').click();
+		await page.locator('[data-terminay-bot-session="r1"]').waitFor();
+		const recorded = page.locator(
+			'[data-terminay-bot-session-remember="recorded"]',
+		);
+		assert.equal(
+			await recorded
+				.locator('[data-terminay-bot-session-remember-line]')
+				.innerText(),
+			REMEMBER_LINE,
+		);
+		await shot(page, 'remember-session');
+		await recorded.locator('[data-terminay-bot-remember-message="m1"]').click();
+		await page
+			.locator('[data-terminay-message-key="m1"].bots-msg--focus')
+			.waitFor();
+		assert.equal(
+			await page
+				.locator('[data-terminay-bot-tab]')
+				.getAttribute('data-terminay-bot-mode'),
+			'chat',
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a remember session about a thread reply opens that thread', async () => {
+	const page = await configure('sessions', REMEMBER_SESSIONS);
+	try {
+		await page
+			.locator('[data-terminay-bot-sessions-origin]')
+			.selectOption('remember');
+		await page.locator('[data-terminay-bot-session="r2"]').waitFor();
+		await page.locator('[data-terminay-bot-remember-message="m3"]').click();
+		await page.locator('[data-terminay-bot-thread="m1"]').waitFor();
+	} finally {
+		await page.close();
+	}
+});
+
+test('opening a remember session by request shows it without the Remember filter', async () => {
+	const page = await configure('sessions', REMEMBER_SESSIONS);
+	try {
+		await page.locator('[data-terminay-bot-session-row="c1"]').waitFor();
+		await page.evaluate((botId) => {
+			window.__focusBot({ serverId: 'local', botId, sessionId: 'r1' });
+		}, BIRD);
+		await page.locator('[data-terminay-bot-session="r1"]').waitFor();
+		await page.locator('[data-terminay-bot-session-row="r1"]').waitFor();
+		assert.equal(
+			await page.locator('[data-terminay-bot-sessions-origin]').inputValue(),
+			'all',
+		);
+		assert.equal(
+			await page.locator('[data-terminay-bot-session-row="r2"]').count(),
+			0,
+		);
+		// Choosing an origin again lists by the filter alone.
+		await page
+			.locator('[data-terminay-bot-sessions-origin]')
+			.selectOption('chat');
+		await page
+			.locator('[data-terminay-bot-sessions-origin]')
+			.selectOption('all');
+		await page.waitForFunction(
+			() =>
+				document.querySelectorAll('[data-terminay-bot-session-row]').length ===
+				1,
+		);
+	} finally {
+		await page.close();
+	}
+});
+
 test('Sessions shows when each transcript entry happened, with the full time on hover', async () => {
 	const day = new Date(NOW);
 	const at = (h, m, sec) =>

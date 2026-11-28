@@ -18,6 +18,7 @@ import { createRoot } from 'react-dom/client';
 import { BotsSection } from '../src/workspace/bots/BotsSection';
 import { BotsSidebarList } from '../src/workspace/bots/BotsSidebarList';
 import { BotTab } from '../src/workspace/bots/BotTab';
+import { requestBotFocus } from '../src/workspace/bots/botFocus';
 import type { BotTabHost } from '../src/workspace/bots/botTabHost';
 import type {
 	BotAgentOption,
@@ -98,6 +99,8 @@ declare global {
 		__dismissElsewhere: (botId: string, messageId: string) => void;
 		__opened: unknown[];
 		__closed: unknown[];
+		/** Ask a bot's tab to show a session, as Needs you or a card does. */
+		__focusBot: typeof requestBotFocus;
 	}
 }
 
@@ -111,6 +114,7 @@ if (!crypto.randomUUID)
 const scenario = window.__scenario;
 window.__calls = [];
 window.__opened = [];
+window.__focusBot = requestBotFocus;
 window.__closed = [];
 const record =
 	(op: string, result: (...args: unknown[]) => unknown = () => undefined) =>
@@ -481,7 +485,12 @@ const client = {
 		updatedAt: Date.now(),
 	})),
 	remove: record('remove', () => ({ warning: scenario.deleteWarning ?? null })),
-	sessions: record('sessions', (botId) => sessionsNow.get(String(botId)) ?? []),
+	sessions: record('sessions', (botId, filter) => {
+		const origin = (filter as { origin?: string } | undefined)?.origin;
+		return (sessionsNow.get(String(botId)) ?? []).filter(
+			(s) => origin === undefined || s.origin.kind === origin,
+		);
+	}),
 	session: record('session', (botId, id) => session(String(botId), String(id))),
 	send: record('send', (botId) => {
 		if (scenario.sendRefusal) throw new Error(scenario.sendRefusal);

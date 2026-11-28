@@ -56,6 +56,8 @@ export function BotChat({
 	onDraftChange,
 	onConfigure,
 	onOpenMemoryIndex,
+	focusMessageId,
+	onMessageFocused,
 	visible,
 	interaction,
 	onRevealAction,
@@ -74,6 +76,9 @@ export function BotChat({
 	onConfigure: (tab: BotConfigTab, sub?: BotEnvironmentSubTab) => void;
 	/** Open the Memories tab with the memory index selected. */
 	onOpenMemoryIndex?: () => void;
+	/** A message to bring into view, or open the thread of; cleared once done. */
+	focusMessageId?: string;
+	onMessageFocused?: () => void;
 	visible: boolean;
 	/** Counts what the user has done with this bot; see `BotTab`. */
 	interaction: number;
@@ -530,6 +535,50 @@ export function BotChat({
 		});
 	}, []);
 	const openThread = useCallback((root: string) => setThread(root), []);
+	// Bring a requested message into view once the first page has loaded:
+	// a reply opens its thread, a top-level message scrolls into view.
+	const focusDone = useRef(onMessageFocused);
+	focusDone.current = onMessageFocused;
+	const loadedMessages = useRef(messages);
+	loadedMessages.current = messages;
+	useEffect(() => {
+		if (focusMessageId === undefined || loading) return;
+		const id = focusMessageId;
+		let live = true;
+		const reveal = (threadId: string | undefined) => {
+			if (threadId) setThread(threadId);
+			else {
+				const element = scroller.current?.querySelector(
+					`[data-terminay-message-key="${CSS.escape(id)}"]`,
+				);
+				if (element) {
+					jumpPending.current = false;
+					pinned.current = false;
+					element.scrollIntoView({ block: 'center' });
+					element.classList.add('bots-msg--focus');
+					setTimeout(() => element.classList.remove('bots-msg--focus'), 2000);
+				}
+			}
+			focusDone.current?.();
+		};
+		if (loadedMessages.current.has(id)) {
+			reveal(undefined);
+			return;
+		}
+		client
+			.get(bot.id, id)
+			.then((detail) => {
+				if (live) reveal(detail.message.threadId);
+			})
+			.catch(() => {
+				if (!live) return;
+				setError('That message no longer exists.');
+				focusDone.current?.();
+			});
+		return () => {
+			live = false;
+		};
+	}, [focusMessageId, loading, client, bot.id]);
 	// Closing hands focus back to the root in the main stream.
 	const closeThread = useCallback(() => {
 		const root = threadRef.current;

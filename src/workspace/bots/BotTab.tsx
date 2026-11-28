@@ -68,6 +68,8 @@ export function BotTab({
 	// Set when Open memories asks the Memories tab to select the index; a
 	// tab the user chooses clears it.
 	const [memoryIndexRequest, setMemoryIndexRequest] = useState<number>();
+	// A message Chat should bring into view, such as a remember session's.
+	const [messageFocus, setMessageFocus] = useState<string>();
 	const [draft, setDraft] = useState('');
 	const [availabilityError, setAvailabilityError] = useState<string>();
 	// How many times the user has done something with this bot: asked for it,
@@ -249,6 +251,8 @@ export function BotTab({
 						if (sub !== undefined) setEnvTab(sub);
 						setMode('configure');
 					}}
+					focusMessageId={messageFocus}
+					onMessageFocused={() => setMessageFocus(undefined)}
 					onOpenMemoryIndex={() => {
 						setMemoryIndexRequest((count) => (count ?? 0) + 1);
 						setConfigTab('memories');
@@ -320,6 +324,10 @@ export function BotTab({
 								onClearTrigger={() => setSessionsTrigger(undefined)}
 								onOpenInChat={(sessionId) => {
 									setChatSessionId(sessionId);
+									setMode('chat');
+								}}
+								onOpenMessage={(messageId) => {
+									setMessageFocus(messageId);
 									setMode('chat');
 								}}
 							/>
