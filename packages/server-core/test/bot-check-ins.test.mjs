@@ -159,6 +159,14 @@ test('a check-in gets no check-ins of its own', async () => {
 	assert.equal(h.dispatched.length, 0);
 });
 
+test('a remember execution gets no check-in', async () => {
+	const h = harness();
+	h.watch({ origin: { kind: 'remember', messageId: 'c'.repeat(24) } });
+	assert.equal(h.timers.size, 0);
+	await h.advance(60 * MINUTE);
+	assert.equal(h.dispatched.length, 0);
+});
+
 test('a mark is skipped while a check-in is active, and the next still fires', async () => {
 	const h = harness();
 	h.watch();

@@ -70,6 +70,8 @@ import {
 	type BotNativeClient,
 	type BotNativeTimers,
 	type BotNativeWait,
+	botAgentRememberFact,
+	canDisableAllTools,
 	launchLoadsNativeMemory,
 } from './native.js';
 import {
@@ -81,8 +83,14 @@ import {
 	type BotQueuedTurn,
 	type BotQueueFailure,
 	type BotRunResult,
+	BOT_REMEMBER_WAITING_MAX,
 	BotTurnQueue,
 } from './queue.js';
+import {
+	BOT_REMEMBER_OUTPUT_BYTES,
+	BOT_REMEMBER_TIMEOUT_MS,
+	BotRemember,
+} from './remember.js';
 import { BotExecutionRuntime } from './runtime.js';
 import {
 	type BotRuntimeBridge,
@@ -243,6 +251,8 @@ export function botAgentConfigFiles(
 /** The server owns profiles, arbitration, ACP, permissions and all stored content. */
 export class BotService extends EventEmitter {
 	readonly messages: BotMessageStore;
+	/** Remember executions' prompts and recordings (ADR-0152). */
+	readonly remember: BotRemember;
 	readonly runtime: BotExecutionRuntime;
 	private readonly messageDispatches = new Map<
 		string,
@@ -345,6 +355,12 @@ export class BotService extends EventEmitter {
 			});
 			this.changed(botId);
 		};
+		this.remember = new BotRemember({
+			sessions,
+			messages: this.messages,
+			memories,
+			redact: (botId, value) => this.redactMessage(botId, value),
+		});
 		this.messages.on('changed', messageChanged);
 		this.detach.push(() => this.messages.off('changed', messageChanged));
 		this.triggers = new BotTriggers(this, bots, this.now);
@@ -674,6 +690,7 @@ export class BotService extends EventEmitter {
 							available: models.available,
 							value: models.available ? models.value : [],
 						},
+						remember: botAgentRememberFact(entry.contribution.nativeDriver),
 						status: status.available
 							? status.value.state === 'ready'
 								? { state: 'ready' }
@@ -748,6 +765,9 @@ export class BotService extends EventEmitter {
 		this.register(bot);
 		if (bot.investigateFailures === false || bot.enabled === false)
 			this.failureFollowUps.clear(bot.id);
+		// Turning Remember rules off cancels the passes that have not started.
+		if (!this.rememberAvailable(bot))
+			this.queue.cancelRemember(bot.id, 'Remember rules was turned off.');
 		if (previous && previous.enabled !== bot.enabled) {
 			this.triggers.availability(bot.id, bot.enabled !== false);
 			if (bot.enabled === false) this.queue.pause(bot.id);
@@ -1000,7 +1020,54 @@ export class BotService extends EventEmitter {
 			return { message, sessionId: message.dispatch.executionId };
 		if (message.dispatch?.state === 'failed')
 			return { message, error: message.dispatch.error };
-		return this.startUserMessage(botId, message);
+		const reply = this.startUserMessage(botId, message);
+		// Side by side with the reply, which is dispatched exactly as it would
+		// be without remembering; neither waits for the other (ADR-0152).
+		const remember = () => this.queueRemember(botId, message.id);
+		void reply.then(remember, remember);
+		return reply;
+	}
+	/** Whether a remember execution may run for this bot now. */
+	private rememberAvailable(bot: BotProfile): boolean {
+		if (bot.rememberRules === false) return false;
+		try {
+			return canDisableAllTools(this.agent(bot.agentId).nativeDriver);
+		} catch {
+			return false;
+		}
+	}
+	/**
+	 * Queue one remember execution for a user-authored message. A failure,
+	 * a full remember queue or an unavailable agent records nothing and
+	 * never reaches the user.
+	 */
+	private queueRemember(botId: string, messageId: string): void {
+		try {
+			if (!this.rememberAvailable(this.bots.get(botId))) return;
+		} catch {
+			return;
+		}
+		void this.dispatchExecution(
+			botId,
+			`Check message ${messageId} for a rule to remember.`,
+			undefined,
+			{ kind: 'remember', messageId },
+		).catch(() => undefined);
+	}
+	/** The agent's declared background model when its runtime still lists
+	 * it, otherwise the bot's own model, including when discovery fails. */
+	private async rememberModel(
+		agent: BotAgentContribution,
+		own: string | null,
+	): Promise<string | null> {
+		const wanted = agent.backgroundModel;
+		if (!wanted) return own;
+		try {
+			const models = await this.hooks.agents.botAgentModels(agent.id);
+			if (models.available && models.value.some((m) => m.id === wanted))
+				return wanted;
+		} catch {}
+		return own;
 	}
 	/**
 	 * Retry a user message whose start failed. The guard runs under the bot's
@@ -1278,8 +1345,29 @@ export class BotService extends EventEmitter {
 			await this.retryCleanup(botId);
 			this.queue.unblock(botId);
 			const bot = this.bots.get(botId);
+			const remember = origin.kind === 'remember';
 			if (origin.kind === 'chat' && origin.messageId)
 				this.messages.get(botId, origin.messageId);
+			if (origin.kind === 'remember') {
+				const message = this.messages.get(botId, origin.messageId);
+				if (message.author !== 'user' || message.activity !== undefined)
+					throw new BotSkippedError('Only a user message is remembered.');
+				if (!this.rememberAvailable(bot))
+					throw new BotSkippedError('Remember rules is off or unavailable.');
+				if (
+					this.sessions
+						.list(botId, { origin: 'remember' })
+						.some(
+							(r) =>
+								r.origin.kind === 'remember' &&
+								r.origin.messageId === origin.messageId,
+						)
+				)
+					throw new BotSkippedError('This message is already remembered.');
+				// A full remember queue skips the pass without recording it.
+				if (this.queue.remembering(botId).length >= BOT_REMEMBER_WAITING_MAX)
+					throw new BotSkippedError('The remember queue is full.');
+			}
 			this.requireSignIn(bot.signIn);
 			if (id) this.ownedSession(botId, id);
 			let record: BotSessionRecord | undefined;
@@ -1301,7 +1389,7 @@ export class BotService extends EventEmitter {
 					record = existing;
 				}
 			}
-			const waiting = this.queue.list(botId);
+			const waiting = remember ? [] : this.queue.list(botId);
 			if (
 				waiting.length >= 20 ||
 				waiting.some((i) =>
@@ -1320,7 +1408,8 @@ export class BotService extends EventEmitter {
 					signIn: structuredClone(bot.signIn),
 					approvalMode: agent.autonomousOnly ? 'autonomous' : bot.approvalMode,
 					instructions: bot.instructions,
-					context: await this.memories.context(bot),
+					// A remember execution gets no context block (ADR-0152).
+					context: remember ? '' : await this.memories.context(bot),
 				};
 				const lease = await this.hooks.credentials.acquire(botId, snapshot);
 				try {
@@ -1361,7 +1450,7 @@ export class BotService extends EventEmitter {
 			}
 			if (this.deleting.has(botId))
 				throw new BotError('conflict', 'This bot is being deleted.');
-			const queued = this.queue.list(botId);
+			const queued = remember ? [] : this.queue.list(botId);
 			if (
 				queued.length >= 20 ||
 				queued.some((i) =>
@@ -1385,7 +1474,9 @@ export class BotService extends EventEmitter {
 				if (typeof admitted === 'string') throw new BotSkippedError(skip);
 				throw new BotError('conflict', 'firing cancelled');
 			}
-			this.runtime.register(record.id);
+			// A remember execution holds no runtime capability: no tools, no
+			// shell and no desktop (ADR-0152).
+			if (!remember) this.runtime.register(record.id);
 			const queueId = randomBytes(12).toString('hex');
 			this.sessions.patch(record.id, {
 				queuedMessage: { id: queueId, text: safe, status: 'queued' },
@@ -1433,7 +1524,10 @@ export class BotService extends EventEmitter {
 	async stop(botId: string, id: string): Promise<void> {
 		this.ownedSession(botId, id);
 		this.runtime.revoke(id);
-		for (const item of this.queue.list(botId))
+		for (const item of [
+			...this.queue.list(botId),
+			...this.queue.remembering(botId),
+		])
 			if (item.sessionId === id) this.queue.cancel(botId, item.id);
 		await this.closeLive(id, 'stop');
 	}
@@ -1698,6 +1792,26 @@ export class BotService extends EventEmitter {
 		let fileDriver: EngineDriver | undefined;
 		/** The launch does not load the memory index natively (bot-environment). */
 		let indexInContext = false;
+		// A remember execution gets no context block, briefing, runtime
+		// capability or MCP server, and is bounded in time and output.
+		const remember = record.origin.kind === 'remember';
+		let rememberAnswer: string | undefined;
+		let rememberLimit: string | undefined;
+		const limitRemember = (reason: string) => {
+			if (rememberLimit !== undefined) return;
+			rememberLimit = reason;
+			void this.closeLive(record.id, 'stop').catch(() => undefined);
+		};
+		// ADR-0028: this bounds one execution and is not a poll (ADR-0152).
+		const rememberTimer = remember
+			? (this.hooks.setTimeout ?? setTimeout)(
+					() =>
+						limitRemember(
+							'The remember pass was stopped after running for 2 minutes.',
+						),
+					BOT_REMEMBER_TIMEOUT_MS,
+				)
+			: undefined;
 		try {
 			this.requireSignIn(this.bots.get(record.botId).signIn);
 			const snapshot = record.runtime?.triggerAttachments ?? [];
@@ -1722,9 +1836,6 @@ export class BotService extends EventEmitter {
 				let driver!: EngineDriver;
 				// Test doubles may prepare nothing at all.
 				let prepared: BotPreparedSession | undefined;
-				// A remember execution gets no context block, so it neither
-				// reconciles nor carries the memory index.
-				const remember = record.origin.kind === 'remember';
 				let credential!: BotCredentialLease;
 				// Startup attempts. Only failures before hand-over that are
 				// temporary, with confirmed cleanup, are retried (ADR-0109).
@@ -1739,6 +1850,9 @@ export class BotService extends EventEmitter {
 							return { cleanup: 'ok' };
 						failureReason = 'container engine unavailable';
 						driver = await this.hooks.driver();
+						// Recordings whose append failed are retried before the
+						// bot's next execution is prepared. Never throws.
+						await this.remember.resume([record.botId]);
 						prepared = await this.hooks.environment.prepareSession(
 							record.botId,
 						);
@@ -1817,20 +1931,22 @@ export class BotService extends EventEmitter {
 							'The terminay_bot MCP relay could not start. See Runner output for details.';
 						stage = 'relay';
 						const lease = credential;
-						bridge = await openBotRuntimeBridge(
-							driver,
-							record.botId,
-							record.id,
-							this.runtime,
-							(value) =>
-								this.sessions.runner(
-									record.id,
-									`Bot MCP: ${lease.redact(value)}\n`,
-								),
-							this.terminayMcpOpener(record.botId, record.id),
-						);
+						// A remember execution gets no MCP server, so no relay.
+						if (!remember)
+							bridge = await openBotRuntimeBridge(
+								driver,
+								record.botId,
+								record.id,
+								this.runtime,
+								(value) =>
+									this.sessions.runner(
+										record.id,
+										`Bot MCP: ${lease.redact(value)}\n`,
+									),
+								this.terminayMcpOpener(record.botId, record.id),
+							);
 						if (this.cancelledStarts.delete(record.id)) {
-							await bridge.close();
+							await bridge?.close();
 							credential.release();
 							pendingCredential = undefined;
 							return { cleanup: 'ok' };
@@ -1888,6 +2004,15 @@ export class BotService extends EventEmitter {
 				failureReason =
 					'The agent process failed. See Runner output for details.';
 				stage = 'agent-launch';
+				const rememberModel = remember
+					? await this.rememberModel(agent, record.snapshot.modelId)
+					: undefined;
+				if (remember)
+					this.sessions.runner(
+						record.id,
+						`Remember pass: no tools, no MCP servers, model ${rememberModel ?? 'default'}.\n`,
+					);
+				const relay = bridge;
 				const runner = (this.hooks.process ?? ((o) => new BotAgentProcess(o)))({
 					driver,
 					botId: record.botId,
@@ -1897,11 +2022,16 @@ export class BotService extends EventEmitter {
 					agent,
 					sessionEnvironment: {
 						...prepared?.environment,
-						...bridge.environment,
+						...relay?.environment,
 					},
-					credential: bridge.wrapCredential(credential),
-					mcpServers: bridge.servers,
-					cleanupRuntime: () => bridge!.close(),
+					credential: relay ? relay.wrapCredential(credential) : credential,
+					mcpServers: relay?.servers ?? [],
+					cleanupRuntime: async () => {
+						await relay?.close();
+					},
+					...(remember
+						? { purpose: 'remember' as const, modelId: rememberModel ?? null }
+						: {}),
 					loadId: record.acpSessionId,
 					launch: async (modelId) => {
 						const launch = await this.hooks.agents.botAgentLaunch(agent.id, {
@@ -1920,7 +2050,7 @@ export class BotService extends EventEmitter {
 					runner,
 					closing: false,
 					turn: true,
-					terminay: bridge.servers.some(
+					terminay: (relay?.servers ?? []).some(
 						(server) =>
 							typeof server === 'object' &&
 							server !== null &&
@@ -1932,6 +2062,29 @@ export class BotService extends EventEmitter {
 				this.live.set(record.id, live);
 				const client = await runner.open();
 				live.client = client;
+				if (remember) {
+					let output = 0;
+					client.on('update', (update: JsonValue) => {
+						const content =
+							typeof update === 'object' &&
+							update !== null &&
+							!Array.isArray(update)
+								? update.content
+								: undefined;
+						const text =
+							typeof content === 'object' &&
+							content !== null &&
+							!Array.isArray(content) &&
+							typeof content.text === 'string'
+								? content.text
+								: '';
+						output += Buffer.byteLength(text);
+						if (output > BOT_REMEMBER_OUTPUT_BYTES)
+							limitRemember(
+								'The remember pass was stopped when its output passed 16 KiB.',
+							);
+					});
+				}
 				this.sessions.patch(record.id, {
 					acpSessionId: client.session,
 					runtimeDriver: agent.nativeDriver,
@@ -1949,8 +2102,19 @@ export class BotService extends EventEmitter {
 				first && indexInContext
 					? await this.memories.indexContext(record.botId)
 					: '';
+			// Read at hand-over too, so a pass sees the previous pass's line.
+			const rememberText =
+				record.origin.kind === 'remember'
+					? await this.redactMessage(
+							record.botId,
+							await this.remember.prompt(record.botId, record.origin.messageId),
+						)
+					: undefined;
 			live.turn = true;
-			this.sessions.append(record.id, { kind: 'user', text: item.prompt });
+			this.sessions.append(record.id, {
+				kind: 'user',
+				text: rememberText ?? item.prompt,
+			});
 			// The hand-over marker is durable before the agent sees its task: from
 			// here the execution counts as having started work, and is never retried.
 			this.sessions.patch(record.id, {
@@ -1962,11 +2126,15 @@ export class BotService extends EventEmitter {
 			this.checkIns.sync(this.sessions.get(record.id));
 			startupPermit?.();
 			startupPermit = undefined;
+			// A remember execution's one user message is its prompt alone.
 			await live.runner.client.prompt(
-				`${first ? `${record.snapshot.context}${memoryIndex}\n\n` : ''}${this.runtime.briefing(record.id, live.terminay)}\n\n${record.origin.kind === 'chat' ? '' : item.prompt}`,
-				first ? images : [],
+				rememberText ??
+					`${first ? `${record.snapshot.context}${memoryIndex}\n\n` : ''}${this.runtime.briefing(record.id, live.terminay)}\n\n${record.origin.kind === 'chat' ? '' : item.prompt}`,
+				first && !remember ? images : [],
 			);
 			if (!live.closing) bridge?.assertConnected();
+			if (remember && !live.closing)
+				rememberAnswer = live.runner.client.finalAnswer;
 			if (!live.closing)
 				this.sessions.patch(record.id, {
 					state: 'completed',
@@ -2030,11 +2198,15 @@ export class BotService extends EventEmitter {
 					permission: null,
 					permissions: [],
 				});
-				if (error instanceof BotBackgroundStoppedError)
+				if (error instanceof BotBackgroundStoppedError && !remember)
 					this.postBackgroundStoppedNotice(record);
 				if (live) await this.closeLive(record.id, 'failure');
 			}
 		} finally {
+			if (rememberTimer !== undefined)
+				(this.hooks.clearTimeout ?? clearTimeout)(
+					rememberTimer as ReturnType<typeof setTimeout>,
+				);
 			startupPermit?.();
 			this.replacedStarts.delete(record.id);
 			this.starting.delete(record.id);
@@ -2060,9 +2232,18 @@ export class BotService extends EventEmitter {
 				await removeExecutionAttachments(fileDriver, record.botId, record.id);
 			this.runtime.revoke(record.id);
 			this.runtime.changed(record.id, 'execution.finished');
+			if (rememberLimit !== undefined)
+				this.sessions.patch(record.id, { reason: rememberLimit });
 			this.sessions.commit(record.id);
 			this.sessions.retain(record.botId);
 		}
+		// Only a completed pass records; it never fails the execution.
+		if (
+			remember &&
+			rememberLimit === undefined &&
+			this.sessions.get(record.id).state === 'completed'
+		)
+			await this.remember.complete(record.id, rememberAnswer);
 		return cleanupFailure === undefined
 			? { cleanup: 'ok' }
 			: { cleanup: 'failed', error: cleanupFailure };
@@ -2450,6 +2631,8 @@ export class BotService extends EventEmitter {
 		);
 		if (cleaned)
 			void this.failureFollowUps.reconcile(this.bots.list().map((b) => b.id));
+		// Recordings a stopped server left unfinished complete exactly once.
+		void this.remember.resume(this.bots.list().map((b) => b.id));
 	}
 
 	async shutdown(): Promise<void> {

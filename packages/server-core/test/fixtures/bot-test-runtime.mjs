@@ -304,6 +304,18 @@ export async function runtime(root, options = {}) {
 		},
 	};
 	const service = new BotService(bots, sessions, memories, hooks);
+	// The fake agent is Claude Code, which can remember. Tests of other
+	// behaviour save bots with Remember rules off, so no remember execution
+	// runs beside theirs; `remember: true`, or a draft that names the
+	// setting, keeps it.
+	if (!options.remember) {
+		const save = service.save.bind(service);
+		service.save = (draft, revision) =>
+			save(
+				'rememberRules' in draft ? draft : { ...draft, rememberRules: false },
+				revision,
+			);
+	}
 	await service.reconcile();
 	return {
 		hooks,

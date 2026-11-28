@@ -486,9 +486,10 @@ export class BotExecutionRuntime {
 		// Active means admitted and live: running or waiting on the user, and
 		// not revoked. Queued records are counted separately so they neither
 		// inflate the count nor crowd running executions out of the list.
+		// Remember executions stay in the background: never a peer.
 		const peers = this.service.sessions
 			.list(r.botId)
-			.filter((s) => s.id !== id);
+			.filter((s) => s.id !== id && s.origin.kind !== 'remember');
 		const active = peers.filter(
 			(s) => ['running', 'needs-you'].includes(s.state) && !s.runtime?.revoked,
 		);
@@ -500,6 +501,7 @@ export class BotExecutionRuntime {
 			.filter(
 				(s) =>
 					s.id !== id &&
+					s.origin.kind !== 'remember' &&
 					(s.state === 'failed' || s.state === 'timed-out') &&
 					(s.endedAt ?? s.startedAt) >= now - 86_400_000,
 			)
@@ -893,8 +895,9 @@ export class BotExecutionRuntime {
 					.list(source.botId)
 					.filter(
 						(r) =>
-							!a.activeOnly ||
-							['queued', 'running', 'needs-you'].includes(r.state),
+							r.origin.kind !== 'remember' &&
+							(!a.activeOnly ||
+								['queued', 'running', 'needs-you'].includes(r.state)),
 					)
 					.sort(
 						(x, y) =>

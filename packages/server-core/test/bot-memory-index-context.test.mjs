@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { rememberPrompt } from '../dist/botService/index.js';
 import {
 	agent,
 	credential,
@@ -17,9 +18,12 @@ const HEADING = '## Memory index (/home/bot/memories/MEMORY.md)';
  * A bot whose agent may declare native memory, whose preparation reports a
  * link status, and whose first prompt of each execution is recorded.
  */
-async function setup(t, { nativeMemory, link = 'linked', apiKey = false } = {}) {
+async function setup(
+	t,
+	{ nativeMemory, link = 'linked', apiKey = false, remember = false } = {},
+) {
 	const root = mkdtempSync(join(tmpdir(), 'bots-memory-index-'));
-	const r = await runtime(root);
+	const r = await runtime(root, { remember });
 	t.after(async () => {
 		await r.service.shutdown();
 		await r.kill();
@@ -137,15 +141,29 @@ test('the index text reflects a line appended while the execution waited', async
 	assert.ok(text.includes('every 15 minutes'));
 });
 
-test('a remember execution neither reconciles nor carries the index', async (t) => {
-	const r = await setup(t);
+test('a remember execution neither reconciles nor carries the index, and its first message holds only its prompt', async (t) => {
+	const r = await setup(t, { remember: true });
 	const before = index(r);
-	const text = await run(r, 'normal', {
+	// Posted without a reply execution, so only the remember execution runs.
+	const message = r.service.messages.post(
+		r.bot.id,
+		'user',
+		'deploy on Fridays only',
+		null,
+		'remember-only',
+	);
+	const text = await run(r, 'Check this message', {
 		kind: 'remember',
-		messageId: 'a'.repeat(24),
+		messageId: message.id,
 	});
 	assert.ok(!text.includes(HEADING));
-	assert.ok(!text.includes('every 15 minutes'));
 	assert.equal(index(r), before);
 	assert.ok(r.prepared.length > 0);
+	// No context block, no briefing, no instructions: the prompt alone.
+	assert.equal(
+		text,
+		rememberPrompt({ message: 'deploy on Fridays only', earlier: [], index: before }),
+	);
+	assert.ok(!text.includes('"executionId"'));
+	assert.ok(!text.includes('You run in your own Linux container'));
 });

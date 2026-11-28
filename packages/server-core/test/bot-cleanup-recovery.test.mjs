@@ -100,3 +100,45 @@ test('re-enabling a blocked bot does not fail, and its next execution recovers',
 	await ended(r, next.sessionId);
 	assert.equal(r.sessions.get(next.sessionId).state, 'completed');
 });
+
+test('a remember execution whose cleanup is unconfirmed counts toward the block, and the next message is refused until a retry confirms it', async (t) => {
+	// Two work cleanups, the remember pass's cleanup, and the first retry fail.
+	const failing = { agentKills: BOT_CLEANUP_FAILURE_LIMIT + 1 };
+	const r = await setup(t, failing);
+	for (let n = 0; n < BOT_CLEANUP_FAILURE_LIMIT - 1; n++) {
+		const run = await r.service.send(r.bot.id, 'normal');
+		await ended(r, run.sessionId);
+	}
+	assert.equal(r.service.queue.blocked(r.bot.id), false);
+	await r.service.save({ ...r.bots.get(r.bot.id), rememberRules: true });
+	const message = r.service.messages.post(
+		r.bot.id,
+		'user',
+		'a rule',
+		null,
+		'rule',
+	);
+	const pass = await r.service.send(r.bot.id, 'check', undefined, {
+		kind: 'remember',
+		messageId: message.id,
+	});
+	await ended(r, pass.sessionId);
+	assert.equal(r.service.queue.blocked(r.bot.id), true);
+	assert.match(
+		r.sessions.get(pass.sessionId).reason,
+		/consecutive cleanup failures/,
+	);
+
+	const refused = await r.service.postUserMessage(r.bot.id, 'normal', 'next');
+	assert.match(refused.error, /could not be cleaned up/);
+	assert.doesNotMatch(refused.error, /sign-in/i);
+
+	const retry = await r.service.postUserMessage(r.bot.id, 'normal', 'again');
+	assert.equal(retry.error, undefined);
+	await ended(r, retry.sessionId);
+	assert.equal(r.sessions.get(retry.sessionId).state, 'completed');
+	assert.match(
+		r.sessions.get(pass.sessionId).runnerOutput,
+		/cleanup confirmed on retry/,
+	);
+});

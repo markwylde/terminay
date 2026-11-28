@@ -242,3 +242,39 @@ test('the briefing closes by asking to check the chat first, and never to fetch 
 	assert.ok(briefing.includes('Do not infer completion from an old execution or replay old actions from message history.'));
 	assert.ok(!briefing.includes('Fetch older context only when needed'));
 });
+// ADR-0152: remember executions stay in the background.
+function rememberRecord(r, state, endedAt = null) {
+	const message = r.messages.post(bot, 'user', 'a rule', null, Math.random().toString());
+	const record = r.sessions.create(bot, { kind: 'remember', messageId: message.id }, { agentId: 'fake', modelId: null, signIn: { kind: 'none' }, approvalMode: 'autonomous', instructions: '', context: '' });
+	r.sessions.patch(record.id, { state, ...(endedAt === null ? {} : { open: false, endedAt, reason: 'timed out' }) });
+	return r.sessions.get(record.id);
+}
+test('a running remember execution is not a briefing peer and is not in sessions_list', async (t) => {
+	const r = setup(t);
+	const pass = rememberRecord(r, 'running');
+	const queued = rememberRecord(r, 'queued');
+	const reply = r.create();
+	const context = JSON.parse(r.runtime.briefing(reply.id).split('\n').at(-1));
+	assert.equal(context.totalOtherExecutions, 0);
+	assert.deepEqual(context.otherExecutions, []);
+	assert.equal(context.queuedExecutions, 0);
+	const listed = await r.runtime.call(reply.id, 'sessions_list', {});
+	const ids = listed.items.map((i) => i.id);
+	assert.ok(ids.includes(reply.id));
+	assert.ok(!ids.includes(pass.id) && !ids.includes(queued.id));
+	const active = await r.runtime.call(reply.id, 'sessions_list', { activeOnly: true });
+	assert.ok(!active.items.some((i) => i.id === pass.id));
+	// It holds no runtime capability of its own.
+	assert.throws(() => r.runtime.assert(pass.id), /no longer active/);
+});
+test('a failed or timed-out remember execution is not a recent failure', (t) => {
+	const r = setup(t);
+	const tenMinutesAgo = Date.now() - 600_000;
+	rememberRecord(r, 'timed-out', tenMinutesAgo);
+	rememberRecord(r, 'failed', tenMinutesAgo);
+	const failed = r.create(bot, 'Earlier work');
+	r.sessions.patch(failed.id, { state: 'failed', open: false, endedAt: tenMinutesAgo, reason: 'boom' });
+	const reply = r.create();
+	const context = JSON.parse(r.runtime.briefing(reply.id).split('\n').at(-1));
+	assert.deepEqual(context.recentFailures.map((f) => f.id), [failed.id]);
+});
