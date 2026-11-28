@@ -29,6 +29,7 @@ import { readBotImage } from './images.js';
 import { BotIoProtocol } from './ioProtocol.js';
 import { BotMemories, type BotMemoryHelper } from './memories.js';
 import { createBotMessageOperations } from './messageProtocol.js';
+import { botAgentRememberFact } from './native.js';
 import { EngineProcess } from './process.js';
 import { createBotEnvironmentOperations } from './protocol.js';
 import { BotDesktopService } from './rfb.js';
@@ -412,6 +413,7 @@ export function createBotServerService(options: BotServerOptions): BotService {
 							available: models.available,
 							value: models.available ? models.value : [],
 						},
+						remember: botAgentRememberFact(a.nativeDriver),
 					};
 				}),
 			);

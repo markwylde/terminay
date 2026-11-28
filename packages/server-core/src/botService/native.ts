@@ -57,6 +57,32 @@ export function launchLoadsNativeMemory(
 		!bare
 	);
 }
+/**
+ * What an execution is for. A `remember` execution reads one message for a
+ * rule and must run with every tool off (ADR-0152).
+ */
+export type BotNativePurpose = 'work' | 'remember';
+/**
+ * Whether the driver's pinned CLI can turn every built-in tool off. Only such
+ * a driver runs remember executions. Codex's `--sandbox read-only` still
+ * allows shell reads of the bot's home, so it cannot.
+ */
+export function canDisableAllTools(driver: BotNativeDriver): boolean {
+	return driver === 'claude-code-cli';
+}
+/** Why remembering is unavailable for a driver that cannot turn tools off. */
+export const BOT_REMEMBER_UNAVAILABLE_REASON =
+	'This agent cannot run without tools, so it cannot check messages for rules to remember.';
+/** The agent-status fact the Profile shows beside Remember rules. */
+export function botAgentRememberFact(
+	driver: BotNativeDriver,
+):
+	| { readonly available: true }
+	| { readonly available: false; readonly reason: string } {
+	return canDisableAllTools(driver)
+		? { available: true }
+		: { available: false, reason: BOT_REMEMBER_UNAVAILABLE_REASON };
+}
 export function nativeArguments(
 	driver: BotNativeDriver,
 	model: string | null,
@@ -65,7 +91,13 @@ export function nativeArguments(
 	token: boolean,
 	/** Container paths of the triggering message's images (Codex only). */
 	images: readonly string[] = [],
+	purpose: BotNativePurpose = 'work',
 ): string[] {
+	const remember = purpose === 'remember';
+	if (remember && !canDisableAllTools(driver))
+		throw new BotError('unavailable', BOT_REMEMBER_UNAVAILABLE_REASON);
+	// A remember execution gets no MCP server at all, whatever it is handed.
+	if (remember) servers = [];
 	// Each server's socket and secret are forwarded from the agent process by
 	// name, never written into argv or the MCP config.
 	const forwarded: Record<string, string[]> = {};
@@ -115,6 +147,8 @@ export function nativeArguments(
 			'--permission-mode',
 			'manual',
 			...(token ? ['--bare'] : []),
+			// Every built-in tool off: the pass can only answer (ADR-0152).
+			...(remember ? ['--tools', ''] : []),
 			...(model ? ['--model', model] : []),
 		];
 	if (mode !== 'autonomous')
@@ -310,6 +344,7 @@ export class BotNativeClient extends EventEmitter {
 		private readonly mode: BotApprovalMode,
 		private readonly interrupt?: () => Promise<void>,
 		private readonly timers: BotNativeTimers = nativeTimers,
+		private readonly purpose: BotNativePurpose = 'work',
 	) {
 		super();
 		this.runner = credential.stream();
@@ -351,6 +386,15 @@ export class BotNativeClient extends EventEmitter {
 			this.emit('closed');
 		});
 	}
+	/**
+	 * The final answer of the last turn, from Claude Code's result event, cut
+	 * to 64 KiB. Untrusted agent text; a remember execution's server validates
+	 * it before using it.
+	 */
+	get finalAnswer(): string | undefined {
+		return this.lastResult;
+	}
+	private lastResult?: string;
 	get permissions(): BotPermission[] {
 		return structuredClone(
 			[...this.approvals.values()].map((a) => a.permission),
@@ -559,6 +603,19 @@ export class BotNativeClient extends EventEmitter {
 					this.fail();
 					return;
 				}
+				// A remember execution has no tools to approve: deny at once,
+				// with no permission record and no needs-you (ADR-0152).
+				if (this.purpose === 'remember') {
+					this.write({
+						type: 'control_response',
+						response: {
+							subtype: 'success',
+							request_id: e.request_id,
+							response: { behavior: 'deny', message: 'Denied by Terminay' },
+						},
+					});
+					return;
+				}
 				const permission: BotPermission = {
 					id: randomBytes(12).toString('hex'),
 					options: [
@@ -691,6 +748,8 @@ export class BotNativeClient extends EventEmitter {
 			} else if (e.type === 'result') {
 				if (!this.textDelta && typeof e.result === 'string')
 					this.text(e.result);
+				if (typeof e.result === 'string')
+					this.lastResult = e.result.slice(0, 65536);
 				// The done answer already decided the outcome.
 				if (this.done) return;
 				const failed = e.is_error === true || e.subtype !== 'success';
