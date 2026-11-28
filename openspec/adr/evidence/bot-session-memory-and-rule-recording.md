@@ -152,6 +152,8 @@ There were no false positives. Every valid SOFT line names `triggers_create`. Th
 
 The content is correct. One standing rule in three runs was lost to the format check, so the strict separator rule needs attention before archive. Either the prompt states it more forcefully, or the parser accepts the first `, ` after the situation.
 
+Fix: `parseRememberAnswer` no longer checks the separator. It accepts one line that starts with `- When ` and has content after it, under the same single-line, control-character and 500-byte bounds. The prompt still asks for the colon. Under the fixed parser the rejected answer above records as written, so SOFT would read 3/3. The results above are left as recorded.
+
 Recorded lines:
 
 - SOFT 2: "- When spawning a Terminay workflow for a quackui issue: create a recurring check with triggers_create every 15 minutes that confirms the task is not blocked and answers or steers it if it is asking a question."

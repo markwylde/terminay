@@ -114,7 +114,7 @@ test('untrusted text cannot close a tagged block', () => {
 	assert.equal(text.split('<memory-index>').length, 2);
 });
 
-test('the answer is NONE or exactly one "- When …: …" line of at most 500 bytes', () => {
+test('the answer is NONE or exactly one "- When …" line of at most 500 bytes', () => {
 	assert.deepEqual(parseRememberAnswer('NONE'), { kind: 'none' });
 	assert.deepEqual(parseRememberAnswer('  NONE\n'), { kind: 'none' });
 	const line =
@@ -140,10 +140,35 @@ test('the answer is NONE or exactly one "- When …: …" line of at most 500 by
 		'invalid',
 		'missing prefix',
 	);
+	assert.deepEqual(
+		parseRememberAnswer('- When a workflow starts, add a trigger.'),
+		{ kind: 'line', line: '- When a workflow starts, add a trigger.' },
+		'a comma in place of the colon',
+	);
+	assert.equal(parseRememberAnswer('- When ').kind, 'invalid', 'no content');
 	assert.equal(
-		parseRememberAnswer('- When a workflow starts, add a trigger.').kind,
+		parseRememberAnswer('- When    ').kind,
 		'invalid',
-		'missing colon',
+		'only spaces after the prefix',
+	);
+	assert.equal(
+		parseRememberAnswer('-When a workflow starts: add a trigger.').kind,
+		'invalid',
+		'prefix without its space',
+	);
+	assert.equal(
+		parseRememberAnswer(
+			'Here is the rule: - When a workflow starts: add a trigger.',
+		).kind,
+		'invalid',
+		'prose before the line',
+	);
+	assert.equal(
+		parseRememberAnswer(
+			'- When a workflow starts: add a trigger.\nThat is the rule.',
+		).kind,
+		'invalid',
+		'prose after the line',
 	);
 	assert.equal(parseRememberAnswer('none').kind, 'invalid');
 	assert.equal(parseRememberAnswer(undefined).kind, 'invalid');

@@ -530,7 +530,7 @@ A remember execution SHALL run side by side with the message's reply execution. 
 
 It SHALL be told that it is not the bot and must not do or answer the user's request, and that it decides only whether the new message states or implies a rule, preference or correction that applies to future work of the same kind. It SHALL answer either `NONE` or exactly one line of the form `- When <situation>: <what to do>.`, written so that someone who has never seen the chat can follow it, and naming the concrete tool or mechanism (for example a bot trigger) whenever the rule involves one.
 
-The server SHALL record a line only when the execution completed and its final answer is exactly one such line of at most 500 bytes. It SHALL redact that line like a bot post, and SHALL then append it to the end of the memory index, with the same line-break handling as Memory index, unless the index already holds that exact line (see Recording a remembered rule completes once). Every other answer, including `NONE`, more than one line or malformed text, SHALL record nothing. The remember execution itself SHALL NOT write any file.
+The server SHALL record a line only when the execution completed and its final answer, with surrounding whitespace removed, is exactly one line of at most 500 bytes, without control characters, that starts with `- When ` followed by content. The server SHALL NOT require the colon between situation and action, so a line that uses another separator, such as a comma, is recorded. It SHALL redact that line like a bot post, and SHALL then append it to the end of the memory index, with the same line-break handling as Memory index, unless the index already holds that exact line (see Recording a remembered rule completes once). Every other answer, including `NONE`, more than one line or malformed text, SHALL record nothing. The remember execution itself SHALL NOT write any file.
 
 A remember execution SHALL be bounded: it SHALL be stopped when it has run for 2 minutes or its output passes 16 KiB, and then it records nothing. A remember execution that fails, times out, is stopped or cannot start, including because the bot is not signed in or its container cannot start, SHALL record nothing. It SHALL NOT fail, delay or change the user's message or its reply execution, raise a notification, show a start-failure warning, start a failure execution, or appear among recent failures in a briefing. The one exception is process cleanup, which a remember execution shares with every execution. A remember execution whose process-group cleanup is not confirmed SHALL count toward the bot's consecutive cleanup failures, and any other failure while finishing it SHALL block the bot, exactly as Stopping a turn and closing an agent requires. A bot blocked that way SHALL refuse later replies until its cleanup is confirmed.
 
@@ -538,6 +538,16 @@ A remember execution SHALL be bounded: it SHALL be stopped when it has run for 2
 
 - **WHEN** a user posts "every time you spawn a workflow, also make a trigger that checks on it every 15 minutes"
 - **THEN** the reply execution starts at once, and a remember execution appends one line to the index that says when a workflow is spawned for a task, a bot trigger is created that checks it every 15 minutes
+
+#### Scenario: Rule written with a comma is remembered
+
+- **WHEN** a remember execution answers "- When a workflow is spawned for a task, create a bot trigger that checks it every 15 minutes."
+- **THEN** that line is appended to the index
+
+#### Scenario: Prose around the line records nothing
+
+- **WHEN** a remember execution answers "Here is the rule:" on one line and a `- When` line on the next
+- **THEN** the index is unchanged and Chat shows no Remembered entry
 
 #### Scenario: One-off request is not remembered
 

@@ -112,8 +112,10 @@ function hasControl(value: string): boolean {
 }
 /**
  * A remember execution's final answer is untrusted model text. It is `NONE`,
- * or exactly one `- When …: …` line of at most 500 UTF-8 bytes; anything
- * else records nothing.
+ * or exactly one line that starts with `- When ` and has content after it, of
+ * at most 500 UTF-8 bytes; anything else records nothing. The prompt asks for
+ * `- When <situation>: <what to do>.`, but the separator is not checked: a
+ * comma in place of the colon is as safe and as useful.
  */
 export function parseRememberAnswer(
 	answer: string | undefined,
@@ -126,8 +128,8 @@ export function parseRememberAnswer(
 		return { kind: 'invalid', reason: 'more than one line' };
 	if (hasControl(value))
 		return { kind: 'invalid', reason: 'control characters' };
-	if (!/^- When .+: .+$/u.test(value))
-		return { kind: 'invalid', reason: 'not a "- When …: …" line' };
+	if (!/^- When \S/u.test(value))
+		return { kind: 'invalid', reason: 'not a "- When …" line' };
 	if (Buffer.byteLength(value) > BOT_REMEMBER_LINE_BYTES)
 		return { kind: 'invalid', reason: 'longer than 500 bytes' };
 	return { kind: 'line', line: value };

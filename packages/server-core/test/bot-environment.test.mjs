@@ -104,10 +104,7 @@ test('4.3 lazy creation, defaults, bootstrap stdin and config restoration before
 	);
 	assert.equal(bootstrap[3].user, 'root');
 	assert.equal(JSON.parse(bootstrap[3].input).vncPassword, 'fake-password');
-	assert.equal(
-		JSON.parse(bootstrap[3].input).vncViewPassword,
-		'view-password',
-	);
+	assert.equal(JSON.parse(bootstrap[3].input).vncViewPassword, 'view-password');
 	assert.equal(create.join(' ').includes('fake-password'), false);
 	assert.equal(create.join(' ').includes('view-password'), false);
 	await service.prepareSession(botId);
@@ -1119,6 +1116,39 @@ test('preparing a session links the declared native memory folder, after config,
 	);
 });
 
+test('an older image whose terminay-init predates --memory-link is not linked and still starts', async (t) => {
+	const { service, driver } = setup(t);
+	service.register({
+		id: botId,
+		configFiles: [{ path: '.claude/settings.json', content: '{}' }],
+		nativeMemory: '.claude/projects/-home-bot/memory',
+	});
+	// The old init logs "invalid arguments" to stderr and exits 2, which the
+	// engine driver reports as a failed container process.
+	const exec = driver.exec;
+	driver.exec = async (container, command, options) => {
+		if (command[1] === '--memory-link')
+			throw new EngineCommandError('not-running', 'container process failed', {
+				exitCode: 2,
+			});
+		return exec(container, command, options);
+	};
+	const logged = [];
+	t.mock.method(console, 'error', (line) => logged.push(String(line)));
+	assert.deepEqual(await service.prepareSession(botId), {
+		environment: {},
+		memoryLink: 'refused:exec-failed',
+	});
+	assert.equal(service.state(botId), 'running');
+	assert.match(logged.at(-1), /memory link not placed: bot=\w+ exec-failed/);
+	assert.ok(
+		driver.calls.some(
+			(args) => args[0] === 'exec' && args[2][1] === '--config',
+		),
+		'config is still restored',
+	);
+});
+
 test('an agent with no native memory folder (Codex) gets no link step', async (t) => {
 	const { service, driver } = setup(t);
 	service.register({
@@ -1139,13 +1169,17 @@ test('an agent with no native memory folder (Codex) gets no link step', async (t
 
 test('two preparations of one bot run the link step one after the other', async (t) => {
 	const { service, driver } = setup(t);
-	service.register({ id: botId, nativeMemory: '.claude/projects/-home-bot/memory' });
+	service.register({
+		id: botId,
+		nativeMemory: '.claude/projects/-home-bot/memory',
+	});
 	await service.start(botId);
 	const exec = driver.exec;
 	const events = [];
 	let running = 0;
 	driver.exec = async (container, command, options) => {
-		if (command[1] !== '--memory-link') return exec(container, command, options);
+		if (command[1] !== '--memory-link')
+			return exec(container, command, options);
 		running++;
 		events.push(`start:${running}`);
 		assert.equal(running, 1, 'link steps overlapped');
