@@ -145,3 +145,75 @@ test('empty and oversized uploads write no attachment bytes', (t) => {
 	const files = readdirSync(join(root, bot), { recursive: true });
 	assert.ok(!files.some((file) => file.startsWith('attachments/')));
 });
+
+test('briefing excerpts are bounded per author on UTF-8 boundaries; the default list is unchanged', (t) => {
+	const { store } = setup(t);
+	const user = store.post(bot, 'user', `${'a'.repeat(1023)}😀 tail`, null, 'u');
+	store.post(bot, 'bot', '😀'.repeat(200), 'a'.repeat(24), 'b');
+	const plain = store.list(bot, { actions: false });
+	assert.deepEqual(
+		plain.items.map((m) => Buffer.byteLength(m.excerpt)),
+		[256, 256],
+	);
+	// Runtime tools pass no excerpt bounds, so their output is what it was.
+	assert.deepEqual(store.list(bot, {}), store.list(bot, { excerptBytes: { user: 256, bot: 256 } }));
+	const page = store.list(bot, {
+		actions: false,
+		excerptBytes: { user: 1024, bot: 256 },
+	});
+	const [botPost, userPost] = page.items;
+	assert.equal(userPost.id, user.id);
+	// The 4-byte emoji straddles 1024, so the cut ends before it.
+	assert.equal(userPost.excerpt, 'a'.repeat(1023));
+	assert.equal(userPost.textBytes, Buffer.byteLength(user.text));
+	assert.equal(Buffer.byteLength(botPost.excerpt), 256);
+	assert.ok(!botPost.excerpt.includes('�'));
+	assert.throws(
+		() => store.list(bot, { excerptBytes: { user: 1e9, bot: 256 } }),
+		/Excerpt bound/,
+	);
+});
+
+test('a briefing page may hold eight 1 KiB user messages within its own budget', (t) => {
+	const { store } = setup(t);
+	for (let i = 0; i < 10; i++)
+		store.post(bot, 'user', `${i}${'x'.repeat(1100)}`, null, `k${i}`);
+	assert.ok(store.list(bot, { limit: 8, actions: false, excerptBytes: { user: 1024, bot: 256 } }).items.length < 8);
+	const page = store.list(bot, {
+		limit: 8,
+		actions: false,
+		excerptBytes: { user: 1024, bot: 256 },
+		pageBytes: 12 * 1024,
+	});
+	assert.equal(page.items.length, 8);
+	assert.equal(page.total, 10);
+	assert.ok(page.items.every((m) => Buffer.byteLength(m.excerpt) === 1024));
+});
+
+test('message counts leave action entries out and count the last hour and day', (t) => {
+	let now = Date.parse('2026-11-28T12:00:00Z');
+	const root = mkdtempSync(join(tmpdir(), 'bot-log-'));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const store = new BotMessageStore(root, () => now);
+	const at = (ms, i, author = 'user') => {
+		now = ms;
+		store.post(bot, author, `message ${i}`, author === 'bot' ? 'a'.repeat(24) : null, `m${i}`);
+	};
+	const noon = Date.parse('2026-11-28T12:00:00Z');
+	for (let i = 0; i < 110; i++) at(noon - 3 * 86_400_000 + i, i);
+	for (let i = 110; i < 138; i++) at(noon - 2 * 3_600_000 + i, i, 'bot');
+	for (let i = 138; i < 150; i++) at(noon - 30 * 60_000 + i, i);
+	now = noon - 10 * 60_000;
+	for (let i = 0; i < 300; i++)
+		store.recordActivity(bot, 'b'.repeat(24), {
+			text: `Opened terminal ${i}`,
+			tool: 'open_terminal',
+			outcome: 'done',
+		});
+	assert.deepEqual(store.counts(bot, noon), {
+		total: 150,
+		lastHour: 12,
+		lastDay: 40,
+	});
+	assert.equal(store.list(bot, { actions: false }).total, 150);
+});
