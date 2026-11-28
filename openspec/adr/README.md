@@ -162,3 +162,5 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0148](./0148-host-packages-are-installed-only-by-a-root-helper-with-a-fixed-command-line.md) | Host packages are installed only by a root helper with a fixed command line | accepted | 2026-11-27 |
 | [0149](./0149-a-bot-session-waiting-on-background-work-is-asked-whether-it-is-done.md) | A bot session waiting on background work is asked whether it is done | accepted, supersedes 0140 | 2026-11-28 |
 | [0150](./0150-storage-failures-are-classified-at-the-dispatcher-from-the-error-cause-chain.md) | Storage failures are classified at the dispatcher from the error cause chain | accepted | 2026-11-28 |
+| [0151](./0151-a-bots-memory-index-loads-through-the-agents-native-memory-location.md) | A bot's memory index loads through the agent's native memory location, linked to the bot's memories | proposed | 2026-11-28 |
+| [0152](./0152-a-bots-standing-rules-are-recorded-by-a-separate-server-run-pass.md) | A bot's standing rules are recorded by a separate server-run pass, and the server writes and shows each one | proposed, supersedes 0134 in part | 2026-11-28 |
