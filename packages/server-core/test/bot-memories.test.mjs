@@ -3,7 +3,13 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { BotMemories, BotStore } from '../dist/botService/index.js';
+import {
+	BotMemories,
+	BotStore,
+	boundedMemoryIndex,
+	memoryIndexLine,
+	memoryIndexReferences,
+} from '../dist/botService/index.js';
 import { memoryHelper } from './fixtures/bot-test-runtime.mjs';
 
 test('5.7 helper CRUD/watch/pins work while stopped; pinned context is newest first, bounded and writes no instruction file', async (t) => {
@@ -34,11 +40,13 @@ test('5.7 helper CRUD/watch/pins work while stopped; pinned context is newest fi
 	assert.match(block, /new.md/);
 	assert.ok(!block.includes('old.md'));
 	assert.ok(!context.endsWith('\uFFFD'));
-	assert.equal((await memories.list(bot.id, 'Old'))[0].title, 'Old');
+	assert.equal((await memories.list(bot.id, 'Old')).memories[0].title, 'Old');
 	let changed = 0;
 	const close = await memories.watch(bot.id, () => changed++);
 	await memories.write(bot.id, 'made.md', '# Made');
-	assert.equal(changed, 1);
+	// The new memory, then its line appended to the index.
+	assert.equal(changed, 2);
+	assert.deepEqual(helper.appends, ['memories/MEMORY.md']);
 	assert.equal(await memories.read(bot.id, 'made.md'), '# Made');
 	await memories.remove(bot.id, 'old.md');
 	assert.ok(!store.get(bot.id).pinnedMemories.includes('old.md'));
@@ -49,4 +57,228 @@ test('5.7 helper CRUD/watch/pins work while stopped; pinned context is newest fi
 	assert.ok(helper.writes.every((p) => p.startsWith('memories/')));
 	await assert.rejects(memories.read(bot.id, '../auth.json'));
 	assert.throws(() => memories.pin(bot.id, '../../etc.md', true));
+});
+
+function setup(t) {
+	const root = mkdtempSync(join(tmpdir(), 'bots-memory-index-'));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const store = new BotStore(join(root, 'bots.json'));
+	const bot = store.save({ name: 'Bird', agentId: 'fake.agent' });
+	const helper = memoryHelper();
+	return { store, bot, helper, memories: new BotMemories(helper, store) };
+}
+const index = (helper) => helper.files.get('MEMORY.md')?.text;
+
+test('a bot with 35 memories and no index gets 35 lines, one per file', async (t) => {
+	const { bot, helper, memories } = setup(t);
+	for (let i = 0; i < 35; i++)
+		helper.files.set(`note-${String(i).padStart(2, '0')}.md`, {
+			text: `# Note ${i}\nbody`,
+			at: i,
+		});
+	await memories.reconcileIndex(bot.id);
+	const lines = index(helper).split('\n');
+	assert.equal(lines.pop(), '');
+	assert.equal(lines.length, 35);
+	assert.equal(lines[0], '- [Note 0](note-00.md)');
+	for (let i = 0; i < 35; i++)
+		assert.ok(memoryIndexReferences(index(helper), `note-${String(i).padStart(2, '0')}.md`));
+	// Nothing is missing any more, so a second pass appends nothing.
+	const before = index(helper);
+	await memories.reconcileIndex(bot.id);
+	assert.equal(index(helper), before);
+	// The index was created by appending; no file was replaced.
+	assert.deepEqual(helper.writes, []);
+});
+
+test('reconciliation appends the missing line in the frontmatter form and keeps every earlier line', async (t) => {
+	const { bot, helper, memories } = setup(t);
+	helper.files.set('MEMORY.md', { text: '- [Deploy](deploy.md): how we deploy\n- my own note\n', at: 1 });
+	helper.files.set('deploy.md', { text: '# Deploy', at: 1 });
+	helper.files.set('release-steps.md', {
+		text: '---\nname: Release steps\ndescription: how to cut a release\n---\n# Ignored heading\n',
+		at: 2,
+	});
+	await memories.reconcileIndex(bot.id);
+	assert.equal(
+		index(helper),
+		'- [Deploy](deploy.md): how we deploy\n- my own note\n- [Release steps](release-steps.md): how to cut a release\n',
+	);
+	assert.deepEqual(helper.writes, []);
+});
+
+test('a longer name does not hide a memory, and user-edited lines are kept', async (t) => {
+	const { bot, helper, memories } = setup(t);
+	helper.files.set('release-notes.md', { text: '# Release notes', at: 1 });
+	helper.files.set('notes.md', { text: '# Notes', at: 1 });
+	helper.files.set('a.md', { text: '# A', at: 1 });
+	helper.files.set('b.md', { text: '# B', at: 1 });
+	// The user rewrote a's line and deleted b's.
+	helper.files.set('MEMORY.md', {
+		text: '- see a.md for the alphabet, rewritten by hand\n- [Release notes](release-notes.md)\n',
+		at: 1,
+	});
+	assert.equal(memoryIndexReferences('- [R](release-notes.md)', 'notes.md'), false);
+	assert.equal(memoryIndexReferences('- [R](./notes.md)', 'notes.md'), true);
+	assert.equal(memoryIndexReferences('notes.md.bak', 'notes.md'), false);
+	assert.equal(memoryIndexReferences('my_notes.md', 'notes.md'), false);
+	assert.equal(memoryIndexReferences('(notes.md)', 'notes.md'), true);
+	await memories.reconcileIndex(bot.id);
+	assert.equal(
+		index(helper),
+		'- see a.md for the alphabet, rewritten by hand\n- [Release notes](release-notes.md)\n- [B](b.md)\n- [Notes](notes.md)\n',
+	);
+});
+
+test('an index without a trailing line break gets the new line on a line of its own', async (t) => {
+	const { bot, helper, memories } = setup(t);
+	helper.files.set('MEMORY.md', { text: '- [Deploy](deploy.md)', at: 1 });
+	helper.files.set('deploy.md', { text: '# Deploy', at: 1 });
+	helper.files.set('extra.md', { text: 'no heading', at: 1 });
+	await memories.reconcileIndex(bot.id);
+	assert.equal(index(helper), '- [Deploy](deploy.md)\n- [Extra](extra.md)\n');
+});
+
+test('index lines are one line, escaped, and at most 500 bytes with the whole reference', () => {
+	const line = memoryIndexLine(
+		'deploy.md',
+		'---\nname: Deploy\ndescription: >-\n  first line\n  second line\n  third line\n---\nbody',
+	);
+	assert.equal(line, '- [Deploy](deploy.md): first line second line third line');
+	const plain = memoryIndexLine(
+		'deploy.md',
+		'---\nname: "Deploy"\ndescription: first\n  second\n\tthird\n---\n',
+	);
+	assert.equal(plain, '- [Deploy](deploy.md): first second third');
+	assert.equal(
+		memoryIndexLine('x.md', '# A [link] \\ thing\n'),
+		'- [A \\[link\\] \\\\ thing](x.md)',
+	);
+	const long = memoryIndexLine(
+		'long-title.md',
+		`---\nname: ${'é'.repeat(300)}\ndescription: a\n  b\n  c\n---\n`,
+	);
+	assert.ok(Buffer.byteLength(long) <= 500, String(Buffer.byteLength(long)));
+	assert.ok(long.endsWith('](long-title.md)'));
+	assert.ok(!long.includes('\n'));
+	assert.ok(!long.includes('\uFFFD'));
+	// A cut never leaves a dangling escape before the reference.
+	const brackets = memoryIndexLine('b.md', `# ${'['.repeat(400)}\n`);
+	assert.ok(Buffer.byteLength(brackets) <= 500);
+	assert.match(brackets, /^- \[(\\\[)+\]\(b\.md\)$/);
+	// A long description is cut before the title.
+	const description = memoryIndexLine(
+		'd.md',
+		`---\nname: Short\ndescription: ${'word '.repeat(200)}\n---\n`,
+	);
+	assert.ok(Buffer.byteLength(description) <= 500);
+	assert.match(description, /^- \[Short\]\(d\.md\): word/);
+});
+
+test('concurrent appends do not interleave', async (t) => {
+	const { bot, helper, memories } = setup(t);
+	const acquire = helper.acquire.bind(helper);
+	let active = 0;
+	let overlapped = false;
+	helper.acquire = async (id) => {
+		const files = await acquire(id);
+		const append = files.appendText.bind(files);
+		files.appendText = async (path, text) => {
+			active++;
+			if (active > 1) overlapped = true;
+			await new Promise((resolve) => setTimeout(resolve, 5));
+			await append(path, text);
+			active--;
+		};
+		return files;
+	};
+	helper.files.set('one.md', { text: '# One', at: 1 });
+	await Promise.all([
+		memories.appendIndex(bot.id, '- When a: b.'),
+		memories.reconcileIndex(bot.id),
+		memories.appendIndex(bot.id, '- When c: d.'),
+		memories.appendIndex(bot.id, '- When e: f.'),
+	]);
+	assert.equal(overlapped, false);
+	assert.equal(
+		index(helper),
+		'- When a: b.\n- [One](one.md)\n- When c: d.\n- When e: f.\n',
+	);
+	await assert.rejects(memories.appendIndex(bot.id, 'two\nlines'), /one line/);
+});
+
+test('a read failure during reconciliation is logged and not thrown', async (t) => {
+	const { bot, helper, memories } = setup(t);
+	helper.files.set('MEMORY.md', { text: '- x\n', at: 1 });
+	helper.files.set('a.md', { text: '# A', at: 1 });
+	const acquire = helper.acquire.bind(helper);
+	helper.acquire = async (id) => {
+		const files = await acquire(id);
+		files.readText = async () => {
+			throw new Error('read failed');
+		};
+		return files;
+	};
+	const logged = [];
+	t.mock.method(console, 'error', (...args) => logged.push(args.join(' ')));
+	await memories.reconcileIndex(bot.id);
+	assert.match(logged[0], /memory index not reconciled: bot=\w+:.*read failed/);
+	assert.equal(index(helper), '- x\n');
+	assert.equal(await memories.indexContext(bot.id), '');
+	assert.match(logged[1], /memory index not read/);
+	assert.equal(helper.references, 0);
+});
+
+test('the listing keeps the index apart; it cannot be pinned or deleted; a created memory is indexed', async (t) => {
+	const { store, bot, helper, memories } = setup(t);
+	helper.files.set('MEMORY.md', { text: '- [A](a.md)\n', at: 5 });
+	helper.files.set('a.md', { text: '# A', at: 1 });
+	helper.files.set('b.md', { text: '# B', at: 2 });
+	const listing = await memories.list(bot.id);
+	assert.deepEqual(listing.index, {
+		modifiedAt: 5,
+		lines: 1,
+		bytes: 12,
+		overLimit: false,
+	});
+	assert.deepEqual(
+		listing.memories.map((m) => m.path),
+		['b.md', 'a.md'],
+	);
+	assert.throws(() => memories.pin(bot.id, 'MEMORY.md', true), /cannot be pinned/);
+	assert.deepEqual(store.get(bot.id).pinnedMemories, []);
+	await assert.rejects(memories.remove(bot.id, 'MEMORY.md'), /cannot be deleted/);
+	assert.ok(helper.files.has('MEMORY.md'));
+	// Editing the index is allowed, and is not a create.
+	await memories.write(bot.id, 'MEMORY.md', '- [A](a.md)\n- mine\n');
+	assert.equal(index(helper), '- [A](a.md)\n- mine\n');
+	// Editing an existing memory does not reconcile; creating one does.
+	await memories.write(bot.id, 'a.md', '# A again');
+	assert.equal(index(helper), '- [A](a.md)\n- mine\n');
+	await memories.write(bot.id, 'c.md', '---\nname: Cee\ndescription: the third\n---\n');
+	assert.equal(index(helper), '- [A](a.md)\n- mine\n- [B](b.md)\n- [Cee](c.md): the third\n');
+	const none = setup(t);
+	assert.equal((await none.memories.list(none.bot.id)).index, null);
+});
+
+test('the index is over the load limit past 200 lines or 25 KB', async (t) => {
+	const { bot, helper, memories } = setup(t);
+	const listed = async (text) => {
+		helper.files.set('MEMORY.md', { text, at: 1 });
+		return (await memories.list(bot.id)).index;
+	};
+	assert.equal((await listed('- x\n'.repeat(200))).overLimit, false);
+	const over = await listed('- x\n'.repeat(201));
+	assert.equal(over.lines, 201);
+	assert.equal(over.overLimit, true);
+	assert.equal((await listed('- x\n'.repeat(200).slice(0, -1))).lines, 200);
+	const exact = `${'x'.repeat(25 * 1024 - 1)}\n`;
+	assert.equal((await listed(exact)).overLimit, false);
+	assert.equal((await listed(`${exact}y`)).bytes, 25 * 1024 + 1);
+	assert.equal((await listed(`${exact}y`)).overLimit, true);
+	assert.equal((await listed('')).lines, 0);
+	// What reaches a session stops at a line boundary within both limits.
+	assert.equal(boundedMemoryIndex('- x\n'.repeat(240)).split('\n').length - 1, 200);
+	const bounded = boundedMemoryIndex(`${'a'.repeat(20000)}\n${'b'.repeat(6000)}\nc\n`);
+	assert.equal(bounded, `${'a'.repeat(20000)}\n`);
 });

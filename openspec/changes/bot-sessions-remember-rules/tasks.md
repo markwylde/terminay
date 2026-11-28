@@ -13,7 +13,7 @@
 ## 3. Memory index
 
 - [x] 3.1 Add `appendText` to `BotMemoryFiles` and to the Files helper behind it, as an `O_APPEND` write of whole lines that never replaces the file. When the file lacks a trailing line break, the helper writes one first. Verified by files-helper tests: a concurrent writer's content survives an append, and a file without a trailing line break gets the new line on its own line.
-- [ ] 3.2 In `memories.ts`, add `reconcileIndex`, `appendIndex` and a per-bot promise chain. The index is created when missing. A memory counts as referenced only through an exact link target or a whole-word file name. A missing memory gets a `- [Title](file.md): description` line, taken from frontmatter, then the heading, then the file name. Title and description are flattened to one line, with `[`, `]` and `\` in the title escaped. Lines are cut to 500 bytes, description first and then title, always keeping the complete `](file.md)` reference. Existing lines are never changed. Verified by `bot-memories.test.mjs`:
+- [x] 3.2 In `memories.ts`, add `reconcileIndex`, `appendIndex` and a per-bot promise chain. The index is created when missing. A memory counts as referenced only through an exact link target or a whole-word file name. A missing memory gets a `- [Title](file.md): description` line, taken from frontmatter, then the heading, then the file name. Title and description are flattened to one line, with `[`, `]` and `\` in the title escaped. Lines are cut to 500 bytes, description first and then title, always keeping the complete `](file.md)` reference. Existing lines are never changed. Verified by `bot-memories.test.mjs`:
   - 35 files and no index give 35 lines;
   - `notes.md` is not hidden by a `release-notes.md` line;
   - a missing trailing line break is handled;
@@ -23,7 +23,7 @@
   - user-edited lines are kept;
   - concurrent appends do not interleave;
   - a read failure is logged and not thrown.
-- [ ] 3.3 Split `MEMORY.md` out of `BotMemories.list` into `index` (lines, bytes, `overLimit` above 200 lines or 25 KB). Refuse `pin` and `remove` on it, and run `reconcileIndex` after a create through the Memories tab. Verified by unit tests for the listing shape, the refusals, and over-limit at 201 lines and at 25 KB plus one byte.
+- [x] 3.3 Split `MEMORY.md` out of `BotMemories.list` into `index` (lines, bytes, `overLimit` above 200 lines or 25 KB). Refuse `pin` and `remove` on it, and run `reconcileIndex` after a create through the Memories tab. Verified by unit tests for the listing shape, the refusals, and over-limit at 201 lines and at 25 KB plus one byte.
 - [ ] 3.4 In `BotService`, run `reconcileIndex` after `prepareSession` and before hand-over. When the launch does not load native memory, put the first 200 lines of the index (at most 25 KB, cut on a line boundary) into the first user message, ahead of the briefing. Never do either for a remember execution. Verified by service tests: a Claude token bot gets no index text; an API-key bot and a Codex bot get it bounded; it reflects a line appended while the execution was queued; and a remember execution's first message holds only its prompt.
 - [ ] 3.5 Replace the last line of `BOT_ENVIRONMENT_NOTE` with the memory note from design decision 8. Verified by a unit test asserting the new text and the absence of "Memories are Markdown notes in /home/bot/memories."
 
