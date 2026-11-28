@@ -1,5 +1,6 @@
 import type { BotActionTarget } from '@terminay/protocol';
 import {
+	Brain,
 	Check,
 	Clock,
 	Folder,
@@ -33,6 +34,7 @@ const ICONS: Record<BotActionTarget['kind'], LucideIcon> = {
 	workflowTemplate: LayoutTemplate,
 	trigger: Clock,
 	settings: Settings,
+	memory: Brain,
 };
 
 export type RevealAction = (

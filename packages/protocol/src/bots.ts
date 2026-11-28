@@ -91,6 +91,12 @@ export interface BotProfile {
 	 * read-only inspection tools (ADR-0138). Missing reads as false.
 	 */
 	readonly inspectOtherBots?: boolean;
+	/**
+	 * After each message the user sends, run a tool-less remember execution
+	 * that may add one rule to the memory index (ADR-0152). Missing reads as
+	 * true. Ignored for agents that cannot run one.
+	 */
+	readonly rememberRules?: boolean;
 	readonly pinnedMemories: readonly string[];
 	readonly createdAt: number;
 	readonly updatedAt: number;
@@ -136,6 +142,11 @@ export type BotSessionOrigin =
 			readonly watchedSessionId: string;
 			/** Whole minutes the watched execution had run at creation. */
 			readonly runningMinutes: number;
+	  }
+	| {
+			readonly kind: 'remember';
+			/** The user-authored message the pass reads for a rule. */
+			readonly messageId: string;
 	  };
 export type BotTriggerOrigin = Extract<
 	BotSessionOrigin,
@@ -145,6 +156,32 @@ export function botTriggerOrigin(
 	origin: BotSessionOrigin,
 ): BotTriggerOrigin | null {
 	return origin.kind === 'trigger' || origin.kind === 'run-now' ? origin : null;
+}
+/** How far a remember execution's recording has got (ADR-0152). */
+export type BotRememberStep = 'marked' | 'appended' | 'done';
+export const BOT_REMEMBER_STEPS: readonly BotRememberStep[] = Object.freeze([
+	'marked',
+	'appended',
+	'done',
+]);
+/** The most append attempts a recorded line gets before it is dropped. */
+export const BOT_REMEMBER_ATTEMPTS_MAX = 3;
+/** The longest line a remember execution may record, in UTF-8 bytes. */
+export const BOT_REMEMBER_LINE_BYTES = 500;
+/**
+ * A remember execution's recording, persisted step by step on its session
+ * record so a restart completes it exactly once.
+ */
+export interface BotRememberMarker {
+	/** The redacted line, one `- When …: …` line of at most 500 bytes. */
+	readonly line: string;
+	/** The index already held this exact line when it was marked. */
+	readonly preexisting: boolean;
+	/** The message log epoch when it was marked; a change means Clear chat. */
+	readonly epoch: string;
+	readonly step: BotRememberStep;
+	/** Append attempts made so far, at most 3. */
+	readonly attempts: number;
 }
 export interface BotSessionSnapshot {
 	readonly agentId: string;
@@ -226,6 +263,8 @@ export interface BotSessionRecord {
 	readonly outcome?: BotExecutionOutcome | null;
 	/** Present once the execution has waited on its own background work. */
 	readonly backgroundWait?: BotBackgroundWait;
+	/** A remember execution's recording, once it has a line to record. */
+	readonly remember?: BotRememberMarker;
 }
 export const BOT_BACKGROUND_ITEMS_MAX = 32;
 export const BOT_BACKGROUND_DESCRIPTION_BYTES = 256;
@@ -306,6 +345,25 @@ export interface BotMemory {
 	readonly title: string;
 	readonly modifiedAt: number;
 	readonly pinned: boolean;
+}
+/** The memory index file in a bot's memories directory. */
+export const BOT_MEMORY_INDEX = 'MEMORY.md';
+/** How much of the index reaches a session: Claude Code's native load limit. */
+export const BOT_MEMORY_INDEX_LIMITS = Object.freeze({
+	lines: 200,
+	bytes: 25 * 1024,
+});
+export interface BotMemoryIndex {
+	readonly modifiedAt: number;
+	readonly lines: number;
+	readonly bytes: number;
+	/** More than 200 lines or 25 KB: later lines do not reach a session. */
+	readonly overLimit: boolean;
+}
+/** The Memories tab: the index apart from the ordinary memories. */
+export interface BotMemoryListing {
+	readonly index: BotMemoryIndex | null;
+	readonly memories: readonly BotMemory[];
 }
 export interface BotInvalidation {
 	readonly botId: string;
@@ -435,4 +493,11 @@ export interface BotAgent {
 			readonly displayName: string;
 		}[];
 	};
+	/**
+	 * Whether the agent can run remember executions: only a driver that can
+	 * turn every tool off can. Absent means not yet reported.
+	 */
+	readonly remember?:
+		| { readonly available: true }
+		| { readonly available: false; readonly reason: string };
 }

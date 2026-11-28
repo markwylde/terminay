@@ -60,7 +60,7 @@ export function BotMemoriesPanel({
 				.memories(bot.id, search.trim())
 				.then((list) => {
 					if (!live) return;
-					setMemories(list);
+					setMemories(list.memories);
 					setError(undefined);
 				})
 				.catch((cause: unknown) => {

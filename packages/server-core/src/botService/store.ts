@@ -177,6 +177,17 @@ function profile(value: unknown): BotProfile {
 								'invalid investigate failures setting',
 							);
 						})(),
+		rememberRules:
+			d.rememberRules === undefined
+				? true
+				: typeof d.rememberRules === 'boolean'
+					? d.rememberRules
+					: (() => {
+							throw new BotError(
+								'validation',
+								'invalid Remember rules setting',
+							);
+						})(),
 		terminayMcpAccess:
 			d.terminayMcpAccess === undefined
 				? false
@@ -392,6 +403,7 @@ export class BotStore extends EventEmitter {
 			signIn: { kind: 'none' },
 			approvalMode: 'autonomous',
 			investigateFailures: true,
+			rememberRules: true,
 			terminayMcpAccess: false,
 			inspectOtherBots: false,
 			pinnedMemories: [],

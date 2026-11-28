@@ -50,6 +50,8 @@ export function actionLinkLabel(target: BotActionTarget): string {
 			return 'Open triggers';
 		case 'settings':
 			return 'Open settings';
+		case 'memory':
+			return 'Open memories';
 	}
 }
 

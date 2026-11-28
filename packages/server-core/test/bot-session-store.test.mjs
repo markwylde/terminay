@@ -14,6 +14,7 @@ import {
 	BOT_RUNNER_LIMIT,
 	BOT_TRANSCRIPT_LIMIT,
 	BotSessionStore,
+	parseBotSessionRecord,
 } from '../dist/botService/index.js';
 import { botId, fakeClock } from './fixtures/bot-driver.mjs';
 export const snapshot = {
@@ -241,4 +242,70 @@ test('transcript search ignores the top-level admission time only', (t) => {
 	assert.deepEqual(store.list(botId, { search: '123456' }), []);
 	assert.equal(store.list(botId, { search: 'deploy the' }).length, 1);
 	assert.equal(store.list(botId, { search: 'nested-987654' }).length, 1);
+});
+
+test('a remember origin and its recording marker load; malformed ones are refused', () => {
+	const base = (overrides) => ({
+		id: 'a'.repeat(24),
+		botId,
+		origin: { kind: 'remember', messageId: 'b'.repeat(24) },
+		snapshot,
+		state: 'completed',
+		startedAt: 1,
+		endedAt: 2,
+		durationMs: 1,
+		open: false,
+		acpSessionId: null,
+		canLoad: false,
+		segments: 0,
+		transcriptBytes: 0,
+		truncated: false,
+		runnerOutput: '',
+		permission: null,
+		permissions: [],
+		queuedMessage: null,
+		firing: null,
+		reason: null,
+		recoveryMayHaveLostUpdates: false,
+		...overrides,
+	});
+	const marker = {
+		line: '- When you start a workflow: add a trigger that checks it every 15 minutes.',
+		preexisting: false,
+		epoch: 'c'.repeat(32),
+		step: 'marked',
+		attempts: 0,
+	};
+	assert.deepEqual(parseBotSessionRecord(base({})).origin, {
+		kind: 'remember',
+		messageId: 'b'.repeat(24),
+	});
+	for (const step of ['marked', 'appended', 'done'])
+		assert.equal(
+			parseBotSessionRecord(base({ remember: { ...marker, step } })).remember
+				.step,
+			step,
+		);
+	for (const origin of [
+		{ kind: 'remember' },
+		{ kind: 'remember', messageId: 'not-a-message' },
+		{ kind: 'remember', messageId: 'B'.repeat(24) },
+		{ kind: 'remembered', messageId: 'b'.repeat(24) },
+	])
+		assert.throws(() => parseBotSessionRecord(base({ origin })));
+	for (const bad of [
+		null,
+		'line',
+		{ ...marker, line: '' },
+		{ ...marker, line: 'two\nlines' },
+		{ ...marker, line: `- When x: ${'é'.repeat(250)}` },
+		{ ...marker, preexisting: 'no' },
+		{ ...marker, epoch: 'short' },
+		{ ...marker, step: 'appending' },
+		{ ...marker, attempts: 4 },
+		{ ...marker, attempts: -1 },
+		{ ...marker, attempts: 1.5 },
+		{ ...marker, extra: true },
+	])
+		assert.throws(() => parseBotSessionRecord(base({ remember: bad })));
 });

@@ -370,6 +370,7 @@ export function sessionTitle(session: BotSessionRecord): string {
 	}
 	if (session.origin.kind === 'check-in')
 		return `Check-in at ${session.origin.runningMinutes} minutes`;
+	if (session.origin.kind === 'remember') return 'Remember rules';
 	if (session.origin.kind !== 'chat') return session.origin.triggerName;
 	const text = session.queuedMessage?.text?.trim();
 	if (text) return text.length > 80 ? `${text.slice(0, 79)}…` : text;
@@ -388,6 +389,7 @@ export const SESSION_ORIGIN_FILTER_LABELS: Readonly<
 	'run-now': 'Run now',
 	failure: 'Failure',
 	'check-in': 'Check-in',
+	remember: 'Remember',
 };
 /** The short chip on a session row. */
 export const SESSION_ORIGIN_CHIPS: Readonly<Record<SessionOrigin, string>> = {
@@ -396,6 +398,7 @@ export const SESSION_ORIGIN_CHIPS: Readonly<Record<SessionOrigin, string>> = {
 	trigger: 'Trigger',
 	failure: 'Investigate',
 	'check-in': 'Check-in',
+	remember: 'Remember',
 };
 /** What started a session, as its detail view says it. */
 export function sessionOriginLabel(origin: BotSessionRecord['origin']): string {
@@ -410,6 +413,8 @@ export function sessionOriginLabel(origin: BotSessionRecord['origin']): string {
 			return `Run now · ${origin.triggerName}`;
 		case 'trigger':
 			return `Trigger · ${origin.triggerName}`;
+		case 'remember':
+			return 'Remember rules';
 	}
 }
 export const FAILURE_KIND_LABELS: Readonly<

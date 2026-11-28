@@ -7,8 +7,12 @@ import {
 	BOT_BACKGROUND_DESCRIPTION_BYTES,
 	BOT_BACKGROUND_ITEMS_MAX,
 	BOT_OPAQUE_ATTACHMENT_MIME,
+	BOT_REMEMBER_ATTEMPTS_MAX,
+	BOT_REMEMBER_LINE_BYTES,
+	BOT_REMEMBER_STEPS,
 	type BotFailureCause,
 	type BotFailureRef,
+	type BotRememberMarker,
 	type BotSession,
 	type BotSessionOrigin,
 	type BotSessionRecord,
@@ -165,6 +169,36 @@ function parseResilience(d: Record<string, unknown>): void {
 		optionalTime(o.at, 'outcome time');
 	}
 }
+/** A remember execution's persisted recording (ADR-0152). */
+export function parseRememberMarker(value: unknown): BotRememberMarker {
+	const m = object(value);
+	if (
+		typeof m.line !== 'string' ||
+		m.line.length === 0 ||
+		m.line.includes('\n') ||
+		m.line.includes('\r') ||
+		Buffer.byteLength(m.line) > BOT_REMEMBER_LINE_BYTES ||
+		typeof m.preexisting !== 'boolean' ||
+		typeof m.epoch !== 'string' ||
+		!/^[a-f0-9]{32}$/.test(m.epoch) ||
+		!BOT_REMEMBER_STEPS.includes(m.step as BotRememberMarker['step']) ||
+		!Number.isSafeInteger(m.attempts) ||
+		(m.attempts as number) < 0 ||
+		(m.attempts as number) > BOT_REMEMBER_ATTEMPTS_MAX ||
+		Object.keys(m).some(
+			(key) =>
+				!['line', 'preexisting', 'epoch', 'step', 'attempts'].includes(key),
+		)
+	)
+		throw new Error('invalid remember marker');
+	return {
+		line: m.line,
+		preexisting: m.preexisting,
+		epoch: m.epoch,
+		step: m.step as BotRememberMarker['step'],
+		attempts: m.attempts as number,
+	};
+}
 function parseBackgroundWait(value: unknown): void {
 	const w = object(value);
 	const count = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0;
@@ -254,6 +288,7 @@ function parseRecord(value: unknown): BotSessionRecord {
 	if (d.cause !== undefined && d.cause !== null) failureCause(d.cause);
 	parseResilience(d);
 	if (d.backgroundWait !== undefined) parseBackgroundWait(d.backgroundWait);
+	if (d.remember !== undefined) parseRememberMarker(d.remember);
 	const origin = object(d.origin);
 	if (origin.kind === 'failure') {
 		if (
@@ -271,6 +306,12 @@ function parseRecord(value: unknown): BotSessionRecord {
 			(origin.runningMinutes as number) < 0
 		)
 			throw new Error('invalid check-in origin');
+	} else if (origin.kind === 'remember') {
+		if (
+			typeof origin.messageId !== 'string' ||
+			!/^[a-f0-9]{24}$/.test(origin.messageId)
+		)
+			throw new Error('invalid remember origin');
 	} else if (origin.kind !== 'chat') {
 		text(origin.triggerId, 256, 'trigger id');
 		text(origin.triggerName, 1024, 'trigger name');
@@ -281,7 +322,7 @@ function parseRecord(value: unknown): BotSessionRecord {
 			throw new Error('invalid fire time');
 	}
 	if (
-		!['chat', 'trigger', 'run-now', 'failure', 'check-in'].includes(
+		!['chat', 'trigger', 'run-now', 'failure', 'check-in', 'remember'].includes(
 			String(origin.kind),
 		) ||
 		typeof snapshot.agentId !== 'string' ||
@@ -371,6 +412,8 @@ function parseRecord(value: unknown): BotSessionRecord {
 	return structuredClone(d) as unknown as BotSessionRecord;
 }
 /** Segments are committed before metadata counts them; no append-in-place writes. */
+/** Validates a stored session record; throws when it is malformed. */
+export { parseRecord as parseBotSessionRecord };
 export class BotSessionStore extends EventEmitter {
 	private readonly entries = new Map<string, Entry>();
 	constructor(

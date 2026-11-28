@@ -10097,6 +10097,7 @@ function App({
 					await auxiliaryRouteController.openSettings();
 					return 'shown';
 				case 'trigger':
+				case 'memory':
 					return 'elsewhere';
 			}
 		},

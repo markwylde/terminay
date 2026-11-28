@@ -343,7 +343,9 @@ function useTabCounts(
 			if (!live) return;
 			setCounts({
 				memories:
-					memories.status === 'fulfilled' ? memories.value.length : undefined,
+					memories.status === 'fulfilled'
+						? memories.value.memories.length
+						: undefined,
 				triggers:
 					triggers.status === 'fulfilled'
 						? triggers.value.triggers.length
