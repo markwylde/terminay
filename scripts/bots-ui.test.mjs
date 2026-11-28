@@ -128,7 +128,8 @@ const AGENTS = [
 		status: { state: 'ready' },
 		remember: {
 			available: false,
-			reason: 'This agent cannot run without tools.',
+			reason:
+				'This agent cannot run without tools, so it cannot check messages for rules to remember.',
 		},
 	},
 	{
@@ -2334,7 +2335,7 @@ test('Remember rules is unavailable for a Codex bot, with the reason', async () 
 			await page
 				.locator('[data-terminay-bot-remember-rules-unavailable]')
 				.innerText(),
-			'Unavailable: This agent cannot run without tools.',
+			'Unavailable: This agent cannot run without tools, so it cannot check messages for rules to remember.',
 		);
 		await shot(page, 'profile-remember-rules-unavailable');
 	} finally {

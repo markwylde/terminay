@@ -23,7 +23,11 @@ import type {
 	BotEntry,
 	BotEnvironmentSummary,
 } from './bots/botsModel.ts';
-import { botActivity, sessionTitle } from './bots/botsModel.ts';
+import {
+	botActivity,
+	foregroundSessions,
+	sessionTitle,
+} from './bots/botsModel.ts';
 import type { DashboardServerSource } from './crossServerRows.ts';
 import type { DashboardAgent, DashboardStatusCounts } from './dashboardRows.ts';
 import { buildDashboardGroups } from './dashboardRows.ts';
@@ -403,7 +407,7 @@ export function needsYouBotSessions(
 ): HomeAttentionItem[] {
 	const items: HomeAttentionItem[] = [];
 	for (const entry of entries) {
-		for (const session of entry.sessions) {
+		for (const session of foregroundSessions(entry.sessions)) {
 			if (!waitsOnUser(session)) continue;
 			const tool = toolTitle(session.permission?.toolCall);
 			items.push(
@@ -513,7 +517,8 @@ export function buildBotItems(
 					bot: entry.bot,
 					activity: botActivity(entry.sessions, entry.environment),
 					environment: entry.environment,
-					needsYou: entry.sessions.filter(waitsOnUser).length,
+					needsYou: foregroundSessions(entry.sessions).filter(waitsOnUser)
+						.length,
 					...(entry.nextTrigger === undefined
 						? {}
 						: { nextTrigger: entry.nextTrigger }),
@@ -553,7 +558,7 @@ export function buildBotSessionItems(
 ): readonly HomeBotSessionItem[] {
 	const items: HomeBotSessionItem[] = [];
 	for (const entry of entries)
-		for (const session of entry.sessions)
+		for (const session of foregroundSessions(entry.sessions))
 			items.push(
 				Object.freeze({
 					...server(entry.serverId, entry.serverLabel, nameServers),

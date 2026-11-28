@@ -7,6 +7,7 @@
  */
 
 import type {
+	BotAgent,
 	BotAvatarStyle,
 	BotEnvironmentOverview,
 	BotEnvironmentState,
@@ -87,14 +88,48 @@ export type BotEntry = Readonly<{
 const LIVE_STATES: ReadonlySet<BotSessionState> = new Set(['running']);
 
 /**
+ * Whether a session is a remember execution. It runs in the background, so
+ * the dashboard, the context rail and Needs you leave it out (ADR-0152); only
+ * the Sessions tab lists it, under its own filter.
+ */
+export function isRememberSession(
+	session: Pick<BotSessionRecord, 'origin'>,
+): boolean {
+	return session.origin.kind === 'remember';
+}
+
+/** The sessions a bot's foreground views show: all but remember executions. */
+export function foregroundSessions(
+	sessions: readonly BotSessionRecord[],
+): BotSessionRecord[] {
+	return sessions.filter((s) => !isRememberSession(s));
+}
+
+/**
+ * An agent's reported remember availability, when it is well formed. A
+ * malformed or missing fact reads as not yet reported.
+ */
+export function botAgentRemember(
+	value: unknown,
+): BotAgent['remember'] | undefined {
+	if (typeof value !== 'object' || value === null) return undefined;
+	const r = value as Record<string, unknown>;
+	if (r.available === true) return { available: true };
+	if (r.available === false && typeof r.reason === 'string')
+		return { available: false, reason: r.reason };
+	return undefined;
+}
+
+/**
  * A bot's activity. A session waiting on the user outranks one that runs,
  * which outranks one queued; with none of those, a bot whose container is
  * down is stopped, and otherwise idle.
  */
 export function botActivity(
-	sessions: readonly BotSessionRecord[],
+	all: readonly BotSessionRecord[],
 	environment: BotEnvironmentSummary,
 ): BotActivity {
+	const sessions = foregroundSessions(all);
 	if (sessions.some((s) => s.state === 'needs-you' || s.permission !== null))
 		return 'needs-you';
 	if (sessions.some((s) => LIVE_STATES.has(s.state))) return 'working';
@@ -202,7 +237,7 @@ function toolTitle(toolCall: unknown): string | undefined {
 export function needsYou(entries: readonly BotEntry[]): NeedsYouEntry[] {
 	const result: NeedsYouEntry[] = [];
 	for (const entry of entries) {
-		for (const session of entry.sessions) {
+		for (const session of foregroundSessions(entry.sessions)) {
 			if (session.state !== 'needs-you' && session.permission === null)
 				continue;
 			const tool = toolTitle(session.permission?.toolCall);
@@ -467,7 +502,7 @@ export function recentSessions(
 	sessions: readonly BotSessionRecord[],
 	limit: number,
 ): BotSessionRecord[] {
-	const sorted = [...sessions].sort(newestFirst);
+	const sorted = foregroundSessions(sessions).sort(newestFirst);
 	return [
 		...sorted.filter(isActiveSession),
 		...sorted.filter((s) => !isActiveSession(s)),
@@ -476,13 +511,15 @@ export function recentSessions(
 
 /**
  * The sessions a device keeps for a bot: the `limit` newest, plus any older
- * active session so it is never lost from view. Newest first.
+ * active session so it is never lost from view. Newest first. Remember
+ * executions are left out, so they neither show in the bot's views nor take
+ * a place from its other sessions; the Sessions tab reads them itself.
  */
 export function retainRecentSessions(
 	sessions: readonly BotSessionRecord[],
 	limit: number,
 ): BotSessionRecord[] {
-	return [...sessions]
+	return foregroundSessions(sessions)
 		.sort(newestFirst)
 		.filter((s, index) => index < limit || isActiveSession(s));
 }

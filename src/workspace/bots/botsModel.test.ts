@@ -11,16 +11,19 @@ import {
 	type BotEntry,
 	backgroundWaitView,
 	botActivity,
+	botAgentRemember,
 	botAvatarStyle,
 	chatFileKind,
 	chatSendAttempt,
 	filterCounts,
+	foregroundSessions,
 	formatFileSize,
 	formatPlaybackTime,
 	hasTerminayMcpAccess,
 	initials,
 	investigatesFailures,
 	isActiveSession,
+	isRememberSession,
 	needsYou,
 	recentSessions,
 	recoveryNotice,
@@ -675,4 +678,96 @@ test('a held session says what holds it, what was asked and how it answered', ()
 		'Asked once whether it is done, last at T4.',
 		'It said it is done.',
 	]);
+});
+
+const remembering = (
+	id: string,
+	state: BotSessionRecord['state'],
+	startedAt = 900,
+	extra: Partial<BotSessionRecord> = {},
+): BotSessionRecord =>
+	session(id, state, {
+		origin: { kind: 'remember', messageId: 'm'.repeat(24) },
+		startedAt,
+		...extra,
+	});
+
+test('only remember executions are remember sessions', () => {
+	assert.equal(isRememberSession(remembering('r', 'running')), true);
+	assert.equal(isRememberSession(session('c', 'running')), false);
+	assert.deepEqual(
+		ids(
+			foregroundSessions([
+				remembering('r', 'running'),
+				session('c', 'completed'),
+			]),
+		),
+		['c'],
+	);
+});
+
+test('a running remember execution leaves the card idle and the dashboard filters unmoved', () => {
+	const only = [remembering('r', 'running'), session('c', 'completed')];
+	assert.equal(botActivity(only, 'running'), 'idle');
+	assert.equal(botActivity([remembering('r', 'queued')], 'running'), 'idle');
+	assert.equal(botActivity([remembering('r', 'queued')], 'stopped'), 'stopped');
+	const counts = filterCounts([entry('Bird', only)]);
+	assert.equal(counts.working, 0);
+	assert.equal(counts['needs-you'], 0);
+	assert.deepEqual(
+		visibleBots([entry('Bird', only)], 'working', '').map((e) => e.bot.name),
+		[],
+	);
+	// A real session still reads as it did.
+	assert.equal(
+		botActivity([...only, session('w', 'running')], 'running'),
+		'working',
+	);
+});
+
+test('a remember execution never appears in Needs you, even holding a permission', () => {
+	const held = remembering('r', 'needs-you', 900, {
+		permission: { id: 'p', options: [], toolCall: { title: 'rm -rf /' } },
+	});
+	assert.deepEqual(needsYou([entry('Bird', [held])]), []);
+	assert.equal(botActivity([held], 'running'), 'idle');
+	const waiting = session('w', 'needs-you', { startedAt: 50 });
+	assert.deepEqual(
+		needsYou([entry('Bird', [held, waiting])]).map((i) => i.sessionId),
+		['w'],
+	);
+});
+
+test('the context rail leaves remember executions out of recent sessions', () => {
+	const input = [
+		remembering('r-run', 'running', 999),
+		remembering('r-done', 'completed', 998),
+		at('chat-done', 'completed', 500),
+		at('chat-run', 'running', 100),
+	];
+	assert.deepEqual(ids(recentSessions(input, 6)), ['chat-run', 'chat-done']);
+});
+
+test('retained sessions leave remember executions out, so they take no place', () => {
+	const passes = Array.from({ length: 30 }, (_, i) =>
+		remembering(`r-${i}`, i === 0 ? 'running' : 'completed', 1000 + i),
+	);
+	const chats = Array.from({ length: 5 }, (_, i) =>
+		at(`c-${i}`, 'completed', 100 + i),
+	);
+	const kept = retainRecentSessions([...passes, ...chats], 20);
+	assert.deepEqual(ids(kept), ['c-4', 'c-3', 'c-2', 'c-1', 'c-0']);
+	assert.equal(kept[0]?.id, 'c-4', 'the card latest session is a chat');
+});
+
+test('an agent reports remember availability, or nothing when malformed', () => {
+	assert.deepEqual(botAgentRemember({ available: true }), { available: true });
+	assert.deepEqual(
+		botAgentRemember({ available: false, reason: 'No tools-off mode.' }),
+		{ available: false, reason: 'No tools-off mode.' },
+	);
+	assert.equal(botAgentRemember({ available: false }), undefined);
+	assert.equal(botAgentRemember({ available: 'yes' }), undefined);
+	assert.equal(botAgentRemember(null), undefined);
+	assert.equal(botAgentRemember(undefined), undefined);
 });

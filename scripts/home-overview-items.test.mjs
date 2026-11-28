@@ -380,6 +380,35 @@ test('bot sessions are listed newest first across bots', () => {
 	);
 });
 
+test('remember executions stay out of Needs you, the bot cards and bot sessions', () => {
+	const remember = { kind: 'remember', messageId: 'm'.repeat(24) };
+	const overview = buildHomeOverview({
+		sources: [source()],
+		bots: [
+			bot('quiet', {
+				sessions: [
+					session('r-run', 'running', 40, { origin: remember }),
+					session('r-ask', 'needs-you', 30, {
+						origin: remember,
+						permission: { id: 'p', options: [], toolCall: { title: 'ls' } },
+					}),
+					session('chat', 'completed', 10),
+				],
+			}),
+		],
+	});
+	assert.deepEqual(
+		overview.attention.items.filter((item) => item.kind === 'bot'),
+		[],
+	);
+	assert.equal(overview.bots.items[0].activity, 'idle');
+	assert.equal(overview.bots.items[0].needsYou, 0);
+	assert.deepEqual(
+		overview.botSessions.map((item) => item.sessionId),
+		['chat'],
+	);
+});
+
 test('run success rate counts succeeded over succeeded, failed, and timed out', () => {
 	const outcomes = [
 		...Array(26).fill('success'),

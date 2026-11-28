@@ -27,6 +27,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
 	type BotEntry,
 	type BotEnvironmentSummary,
+	botAgentRemember,
 	retainRecentSessions,
 } from './botsModel';
 
@@ -137,12 +138,8 @@ function environmentSummary(state: unknown): BotEnvironmentSummary {
 
 /** An agent's reported remember availability, when it is well formed. */
 function rememberOf(value: unknown): Pick<BotAgentOption, 'remember'> {
-	if (typeof value !== 'object' || value === null) return {};
-	const r = value as Record<string, unknown>;
-	if (r.available === true) return { remember: { available: true } };
-	if (r.available === false && typeof r.reason === 'string')
-		return { remember: { available: false, reason: r.reason } };
-	return {};
+	const remember = botAgentRemember(value);
+	return remember === undefined ? {} : { remember };
 }
 
 function parseAgents(value: unknown): BotAgentOption[] {
