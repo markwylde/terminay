@@ -771,7 +771,8 @@ Each time Terminay prepares an execution of a bot whose agent declares a native 
 - when the location is already a symbolic link to `/home/bot/memories`, nothing SHALL change;
 - when it does not exist, Terminay SHALL create its parent directories and a symbolic link there to `/home/bot/memories`;
 - when it is an empty directory, Terminay SHALL replace it with that link;
-- when it is a directory that holds files, Terminay SHALL move each regular file into `memories`, except that a file whose name `memories` already uses SHALL be moved in under a new name, the original name with a numeric suffix added. Each move SHALL be one atomic operation that fails, rather than replaces, when the destination exists, such as `renameat2` with `RENAME_NOREPLACE`, or a hard link followed by an unlink. On that failure Terminay SHALL try the next suffix. Terminay SHALL then replace the emptied directory with the link. It SHALL never overwrite a file, and it SHALL leave the directory in place when anything other than regular files remains in it;
+- when it is a directory that holds only regular files, Terminay SHALL move each of them into `memories`, except that a file whose name `memories` already uses SHALL be moved in under a new name, the original name with a numeric suffix added. Each move SHALL be one atomic operation that fails, rather than replaces, when the destination exists, such as `renameat2` with `RENAME_NOREPLACE`, or a hard link followed by an unlink. On that failure Terminay SHALL try the next suffix. Terminay SHALL then replace the emptied directory with the link. It SHALL never overwrite a file;
+- when it is a directory that holds anything other than regular files, such as a subdirectory or a link, Terminay SHALL move nothing and SHALL leave the directory and everything in it in place;
 - when it is anything else, such as a file or a link to another place, Terminay SHALL leave it unchanged.
 
 Terminay SHALL NOT follow a symbolic link while it does this. For one bot, the link step SHALL run for at most one execution preparation at a time. When the link cannot be put in place, Terminay SHALL log why and SHALL treat that execution's launch as one that does not load native memory, so the context block carries the index instead (see terminay-bots, Memories).
@@ -806,6 +807,11 @@ The Memories tab and Files SHALL keep reading `memories` itself. Files SHALL kee
 
 - **WHEN** `.claude/projects/-home-bot/memory` is a symbolic link to `/tmp/elsewhere`
 - **THEN** it is left unchanged, the reason is logged, and that execution's context block carries the memory index
+
+#### Scenario: Native folder holds a subdirectory
+
+- **WHEN** `.claude/projects/-home-bot/memory` holds `notes.md` and a subdirectory `nested`
+- **THEN** neither is moved, the directory is left in place, the reason is logged, and that execution's context block carries the memory index
 
 #### Scenario: API key launch
 
