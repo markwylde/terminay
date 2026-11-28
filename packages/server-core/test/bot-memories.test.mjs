@@ -216,6 +216,9 @@ test('a read failure during reconciliation is logged and not thrown', async (t) 
 		files.readText = async () => {
 			throw new Error('read failed');
 		};
+		files.readHead = async () => {
+			throw new Error('read failed');
+		};
 		return files;
 	};
 	const logged = [];
@@ -293,4 +296,100 @@ test('the environment note says the index is already loaded and where durable no
 			'Memories are Markdown notes in /home/bot/memories.',
 		),
 	);
+});
+
+test('a bot with no memories and no index gets an empty index, created only if it is still absent', async (t) => {
+	const { bot, helper, memories } = setup(t);
+	await memories.reconcileIndex(bot.id);
+	assert.equal(index(helper), '');
+	assert.deepEqual(helper.writes, []);
+	// Someone creates the index between the server's absence check and its
+	// create: their content is kept, never replaced by an empty file.
+	const race = setup(t);
+	const acquire = race.helper.acquire.bind(race.helper);
+	let lists = 0;
+	race.helper.acquire = async (id) => {
+		const files = await acquire(id);
+		const list = files.list.bind(files);
+		files.list = async (path) => {
+			const entries = await list(path);
+			// The second listing is the index's absence check.
+			if (++lists === 2)
+				race.helper.files.set('MEMORY.md', {
+					text: '- When deploying: use the staging stack first.\n',
+					at: 1,
+				});
+			return entries;
+		};
+		return files;
+	};
+	const logged = [];
+	t.mock.method(console, 'error', (...args) => logged.push(args.join(' ')));
+	await race.memories.reconcileIndex(race.bot.id);
+	assert.equal(lists, 2);
+	assert.equal(
+		index(race.helper),
+		'- When deploying: use the staging stack first.\n',
+	);
+	assert.deepEqual(race.helper.writes, []);
+	assert.deepEqual(logged, []);
+});
+
+/** An index past the 1 MiB that is ever read whole: 1,050,034 bytes. */
+function oversizedIndex() {
+	const head = Array.from(
+		{ length: 240 },
+		(_, i) => `- [Note ${i}](note-${i}.md)\n`,
+	).join('');
+	return head + '- filler line\n'.repeat(
+		Math.ceil((1_050_034 - Buffer.byteLength(head)) / 14),
+	);
+}
+
+test('an index over 1 MiB still loads its first 200 lines, lists, and is never rewritten', async (t) => {
+	const { bot, helper, memories } = setup(t);
+	const text = oversizedIndex();
+	assert.ok(Buffer.byteLength(text) > 1024 * 1024);
+	helper.files.set('MEMORY.md', { text, at: 7 });
+	helper.files.set('note-3.md', { text: '# Note 3', at: 1 });
+	helper.files.set('unindexed.md', { text: '# Unindexed', at: 1 });
+	const logged = [];
+	t.mock.method(console, 'error', (...args) => logged.push(args.join(' ')));
+	// The context fallback carries the bounded prefix.
+	const context = await memories.indexContext(bot.id);
+	assert.match(context, /^\n## Memory index \(\/home\/bot\/memories\/MEMORY\.md\)\n- \[Note 0\]\(note-0\.md\)\n/);
+	assert.equal(context.split('\n').filter((l) => l.startsWith('- ')).length, 200);
+	assert.ok(!context.includes('Note 200'));
+	// The listing counts what it reads and says there is more.
+	const listing = await memories.list(bot.id);
+	assert.equal(listing.index.bytes, Buffer.byteLength(text));
+	assert.equal(listing.index.modifiedAt, 7);
+	assert.equal(listing.index.overLimit, true);
+	assert.equal(listing.index.linesCapped, true);
+	const counted = Buffer.from(text).subarray(0, 1024 * 1024).toString().split('\n').length - 1;
+	assert.equal(listing.index.lines, counted);
+	assert.deepEqual(
+		listing.memories.map((m) => m.path).sort(),
+		['note-3.md', 'unindexed.md'],
+	);
+	// The remember pass's view: the bounded prefix, and the exact text it can see.
+	const seen = await memories.withIndex(bot.id, (i) => i.read());
+	assert.equal(seen.complete, false);
+	assert.ok(Buffer.byteLength(seen.text) <= 1024 * 1024);
+	assert.ok(seen.text.endsWith('\n'));
+	assert.ok(text.startsWith(seen.text));
+	const head = await memories.withIndex(bot.id, (i) => i.head());
+	assert.equal(head.split('\n').length - 1, 200);
+	// Reconciliation cannot tell what the unread part references: it appends
+	// nothing, logs it, and never fails or rewrites the file.
+	await memories.reconcileIndex(bot.id);
+	assert.equal(index(helper), text);
+	assert.deepEqual(helper.writes, []);
+	assert.deepEqual(helper.appends, []);
+	assert.equal(logged.length, 1);
+	assert.match(logged[0], /memory index not reconciled: bot=\w+: the index is larger than 1 MiB/);
+	// An append still works.
+	await memories.appendIndex(bot.id, '- When a: b.');
+	assert.ok(index(helper).endsWith('- filler line\n- When a: b.\n'));
+	assert.equal(helper.references, 0);
 });

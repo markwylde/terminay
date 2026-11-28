@@ -574,6 +574,13 @@ function credentialLease(token: BotTokenLease): Promise<BotCredentialLease> {
 	});
 }
 
+/** At most `max` bytes of `bytes` as text, cut on a character boundary. */
+function utf8Prefix(bytes: Buffer, max: number): string {
+	if (bytes.length <= max) return bytes.toString('utf8');
+	let end = max;
+	while (end > 0 && (bytes[end]! & 0xc0) === 0x80) end--;
+	return bytes.subarray(0, end).toString('utf8');
+}
 /** Memories use the same confined helper and lifetime as Files. */
 function memoryHelper(files: BotFilesService): BotMemoryHelper {
 	return {
@@ -593,6 +600,7 @@ function memoryHelper(files: BotFilesService): BotMemoryHelper {
 						name: e.name,
 						type: e.kind === 'file' ? 'file' : e.kind,
 						modifiedAt: e.mtime,
+						size: e.size,
 					})),
 				readText: async (path, max) => {
 					const chunks: Uint8Array[] = [];
@@ -604,6 +612,23 @@ function memoryHelper(files: BotFilesService): BotMemoryHelper {
 					}
 					return Buffer.concat(chunks).toString('utf8');
 				},
+				readHead: async (path, max) => {
+					const chunks: Uint8Array[] = [];
+					let bytes = 0;
+					// Returning early cancels the helper's read: no more is sent.
+					for await (const chunk of view.read(path)) {
+						chunks.push(chunk);
+						bytes += chunk.length;
+						if (bytes > max) break;
+					}
+					const all = Buffer.concat(chunks);
+					return {
+						text: utf8Prefix(all, max),
+						truncated: all.length > max,
+					};
+				},
+				createText: (path, contents) =>
+					view.create(path, Buffer.from(contents)),
 				writeText: async (path, contents) => {
 					const value = Buffer.from(contents);
 					await view.write(

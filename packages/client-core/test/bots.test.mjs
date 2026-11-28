@@ -245,10 +245,14 @@ test('the memory listing keeps the index apart and rejects malformed shapes', as
 		{ index: { ...index, lines: -1 }, memories: [] },
 		{ index: { ...index, bytes: 1.5 }, memories: [] },
 		{ index: { ...index, overLimit: 'yes' }, memories: [] },
+		{ index: { ...index, linesCapped: 'yes' }, memories: [] },
 		{ index: { ...index, modifiedAt: null }, memories: [] },
 		{ index, memories: [{ ...memory, pinned: 'no' }] },
 	])
 		assert.throws(() => botMemoryListing(bad), /invalid bot/);
+	// An index past the 1 MiB that is counted says it has more lines.
+	const capped = { ...index, lines: 74_000, bytes: 1_050_034, linesCapped: true };
+	assert.deepEqual(botMemoryListing({ index: capped, memories: [] }).index, capped);
 	const client = new BotsClient(transport({ index, memories: [memory] }));
 	assert.equal((await client.memories(profile.id)).index.overLimit, true);
 });

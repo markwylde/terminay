@@ -1671,6 +1671,29 @@ test('Memories warns beside an index past 200 lines or 25 KB', async () => {
 	}
 });
 
+test('Memories says an index past the 1 MiB it counts has more lines than it counted', async () => {
+	const page = await configure('memories', {
+		memoryIndex: {
+			modifiedAt: NOW,
+			lines: 74_898,
+			bytes: 1_050_034,
+			overLimit: true,
+			linesCapped: true,
+		},
+	});
+	try {
+		await page
+			.locator('[data-terminay-bot-memory-index="over-limit"]')
+			.waitFor();
+		assert.match(
+			await page.locator('[data-terminay-bot-memory-index-size]').innerText(),
+			/^More than 74,898 lines · 1\.0 MiB$/,
+		);
+	} finally {
+		await page.close();
+	}
+});
+
 test('Memories shows no index row when the bot has no index yet', async () => {
 	const page = await configure('memories', { memoryIndex: null });
 	try {

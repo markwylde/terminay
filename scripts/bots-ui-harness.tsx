@@ -66,6 +66,7 @@ type Scenario = {
 		lines: number;
 		bytes: number;
 		overLimit: boolean;
+		linesCapped?: boolean;
 	} | null;
 };
 

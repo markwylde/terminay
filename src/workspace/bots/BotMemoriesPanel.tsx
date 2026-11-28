@@ -38,7 +38,10 @@ export const MEMORY_INDEX_LIMIT_WARNING = `Only the first ${BOT_MEMORY_INDEX_LIM
 
 /** The index row's size line: its line count and size. */
 export function memoryIndexSize(index: BotMemoryIndex): string {
-	return `${index.lines} line${index.lines === 1 ? '' : 's'} · ${formatBytes(index.bytes)}`;
+	const lines = index.linesCapped
+		? `More than ${index.lines.toLocaleString('en-US')} lines`
+		: `${index.lines} line${index.lines === 1 ? '' : 's'}`;
+	return `${lines} · ${formatBytes(index.bytes)}`;
 }
 
 export function BotMemoriesPanel({

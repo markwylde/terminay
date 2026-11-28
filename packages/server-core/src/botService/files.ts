@@ -26,6 +26,11 @@ export interface BotFilesView {
 	): Promise<void>;
 	/** Appends whole lines without replacing the file (O_APPEND). */
 	append(path: string, data: Uint8Array, signal?: AbortSignal): Promise<void>;
+	/**
+	 * Creates a file holding `data` (empty, or whole lines) only when nothing
+	 * exists at `path` (O_EXCL). False, with nothing written, when it exists.
+	 */
+	create(path: string, data: Uint8Array, signal?: AbortSignal): Promise<boolean>;
 	mkdir(path: string, signal?: AbortSignal): Promise<void>;
 	rename(from: string, to: string, signal?: AbortSignal): Promise<void>;
 	delete(path: string, signal?: AbortSignal): Promise<void>;
@@ -477,6 +482,25 @@ export class BotFilesService {
 							? `helper refused append: ${value.reason}`
 							: 'helper refused append',
 					);
+			},
+			create: async (p, data, signal) => {
+				if (
+					data.length > BOT_FILE_APPEND_BYTES ||
+					(data.length > 0 && data[data.length - 1] !== 0x0a)
+				)
+					throw new RangeError('create must be empty or whole lines');
+				const value = await request(
+					'create',
+					{ path: path(p), data: Buffer.from(data).toString('base64') },
+					signal,
+				);
+				if (value.ok !== true || typeof value.created !== 'boolean')
+					throw new Error(
+						typeof value.reason === 'string'
+							? `helper refused create: ${value.reason}`
+							: 'helper refused create',
+					);
+				return value.created;
 			},
 			mkdir: async (p, signal) => {
 				await request('mkdir', { path: path(p) }, signal);

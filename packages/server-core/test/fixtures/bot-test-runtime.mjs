@@ -71,11 +71,13 @@ export function memoryHelper() {
 	const changes = new EventEmitter();
 	const writes = [];
 	const appends = [];
+	const creates = [];
 	let references = 0;
 	return {
 		files,
 		writes,
 		appends,
+		creates,
 		changes,
 		get references() {
 			return references;
@@ -88,7 +90,28 @@ export function memoryHelper() {
 						name,
 						type: 'file',
 						modifiedAt: f.at,
+						size: Buffer.byteLength(f.text),
 					}));
+				},
+				async readHead(path, max) {
+					const f = files.get(path.slice(9));
+					if (!f) throw new Error('not found');
+					const bytes = Buffer.from(f.text);
+					return {
+						text: bytes
+							.subarray(0, max)
+							.toString('utf8')
+							.replace(/\uFFFD+$/, ''),
+						truncated: bytes.length > max,
+					};
+				},
+				async createText(path, text) {
+					const name = path.slice(9);
+					if (files.has(name)) return false;
+					creates.push(path);
+					files.set(name, { text, at: Date.now() });
+					changes.emit('changed');
+					return true;
 				},
 				async readText(path, max) {
 					const f = files.get(path.slice(9));

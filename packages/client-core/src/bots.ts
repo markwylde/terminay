@@ -87,7 +87,9 @@ export function botMemoryListing(value: unknown): BotMemoryListing {
 			(!Number.isFinite(index.modifiedAt) ||
 				!count(index.lines) ||
 				!count(index.bytes) ||
-				typeof index.overLimit !== 'boolean')) ||
+				typeof index.overLimit !== 'boolean' ||
+				(index.linesCapped !== undefined &&
+					typeof index.linesCapped !== 'boolean'))) ||
 		!Array.isArray(r.memories) ||
 		r.memories.some(
 			(v) =>

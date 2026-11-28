@@ -172,6 +172,14 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
 		home.set(m.path, 'file');
 		send({ id, ok: true });
 		changed(m.path);
+	} else if (m.op === 'create') {
+		if (home.has(m.path)) send({ id, ok: true, created: false });
+		else {
+			files.set(m.path, Buffer.from(m.data, 'base64'));
+			home.set(m.path, 'file');
+			send({ id, ok: true, created: true });
+			changed(m.path);
+		}
 	} else if (m.op === 'watch') {
 		watchers.add(id);
 		send({ id, ok: true });

@@ -359,6 +359,12 @@ export interface BotMemoryIndex {
 	readonly bytes: number;
 	/** More than 200 lines or 25 KB: later lines do not reach a session. */
 	readonly overLimit: boolean;
+	/**
+	 * Lines are counted in the index's first 1 MiB only. When true, the index
+	 * is larger than that and has more than `lines` lines. Absent means
+	 * `lines` counts the whole index.
+	 */
+	readonly linesCapped?: boolean;
 }
 /** The Memories tab: the index apart from the ordinary memories. */
 export interface BotMemoryListing {

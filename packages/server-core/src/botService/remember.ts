@@ -164,7 +164,7 @@ export class BotRemember {
 	async prompt(botId: string, messageId: string): Promise<string> {
 		const { messages, memories } = this.host;
 		const message = messages.get(botId, messageId);
-		const index = await memories.withIndex(botId, (i) => i.read());
+		const index = await memories.withIndex(botId, (i) => i.head());
 		return rememberPrompt({
 			message: message.text,
 			earlier: messages.before(botId, messageId, BOT_REMEMBER_EARLIER_MESSAGES),
@@ -209,7 +209,12 @@ export class BotRemember {
 			// Step 1: marked, under the index lock, so `preexisting` is exact.
 			try {
 				await memories.withIndex(record.botId, async (index) => {
-					const preexisting = indexHoldsLine(await index.read(), line);
+					// Past 1 MiB only the part read counts: a line there is
+					// exact; one further on is missed and appended again.
+					const preexisting = indexHoldsLine(
+						(await index.read())?.text ?? null,
+						line,
+					);
 					sessions.patch(id, {
 						remember: {
 							line,
@@ -292,7 +297,7 @@ export class BotRemember {
 				await memories.withIndex(record.botId, async (index) => {
 					// A resumed step 2 appends only when the line is still missing,
 					// so a crash after the append never duplicates it.
-					if (!indexHoldsLine(await index.read(), line))
+					if (!indexHoldsLine((await index.read())?.text ?? null, line))
 						await index.append([line]);
 				});
 				memories.emit('changed', { botId: record.botId });

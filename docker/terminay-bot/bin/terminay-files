@@ -25,6 +25,9 @@ Requests:
   {"id":8,"op":"watch","paths":["memories","."]}        -> {"id":8,"event":{...}}...
   {"id":10,"op":"append","path":"memories/MEMORY.md","data":"<b64>"}
                                                         whole lines, O_APPEND, never replaces
+  {"id":11,"op":"create","path":"memories/MEMORY.md","data":""}
+                                                        -> {"id":11,"ok":true,"created":true|false}
+                                                        O_EXCL: only when nothing is there
   {"id":9,"op":"cancel","target":3}
 """
 import base64, json, os, stat, subprocess, sys, threading, secrets
@@ -306,6 +309,37 @@ class Server:
         finally:
             os.close(fd)
         send({"id": req["id"], "ok": True})
+
+    def op_create(self, req):
+        """Create a file holding empty data or whole lines, only when nothing
+        exists at the path (O_EXCL, so not even a link is followed or
+        replaced). An existing path is reported, never changed."""
+        parts = split(req["path"])
+        self.h.guard(parts, True)
+        data = base64.b64decode(req.get("data", ""), validate=True)
+        if not parts or len(data) > MAX_APPEND or (data and not data.endswith(b"\n")):
+            raise Refused("create must be empty or whole lines")
+        pfd = self.h.parent_fd(parts)
+        try:
+            try:
+                fd = os.open(parts[-1], os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
+                             0o644, dir_fd=pfd)
+            except FileExistsError:
+                send({"id": req["id"], "ok": True, "created": False})
+                return
+            except OSError as e:
+                if e.errno in (40, 20):
+                    raise Refused("link or non-directory in path")
+                raise
+        finally:
+            os.close(pfd)
+        try:
+            view = memoryview(data)
+            while view:
+                view = view[os.write(fd, view):]
+        finally:
+            os.close(fd)
+        send({"id": req["id"], "ok": True, "created": True})
 
     def op_mkdir(self, req):
         parts = split(req["path"])

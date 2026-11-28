@@ -30,11 +30,31 @@ You have full control of the user's Terminay through the \`terminay\` MCP server
 
 /** Small seam for group 4.9's shared, confined helper. No host path access. */
 export interface BotMemoryFiles {
-	list(
-		path: 'memories',
-	): Promise<readonly { name: string; type: string; modifiedAt: number }[]>;
+	list(path: 'memories'): Promise<
+		readonly {
+			name: string;
+			type: string;
+			modifiedAt: number;
+			/** Bytes, from the helper's stat. */
+			size: number;
+		}[]
+	>;
+	/** The whole file; rejects one larger than `maxBytes`. */
 	readText(path: string, maxBytes: number): Promise<string>;
+	/**
+	 * At most the first `maxBytes` bytes, cut on a character boundary, and
+	 * whether the file holds more. Never reads further than that.
+	 */
+	readHead(
+		path: string,
+		maxBytes: number,
+	): Promise<{ text: string; truncated: boolean }>;
 	writeText(path: string, contents: string): Promise<void>;
+	/**
+	 * Creates the file with `contents` only when nothing exists at `path`
+	 * (an exclusive create): false, with nothing written, when it exists.
+	 */
+	createText(path: string, contents: string): Promise<boolean>;
 	/**
 	 * Appends whole lines with one O_APPEND write, never replacing the file. A
 	 * missing final line break is written first.
@@ -60,6 +80,11 @@ function utf8Cut(value: string, limit: number): string {
 	return bytes.subarray(0, end).toString('utf8');
 }
 const INDEX_PATH = `memories/${BOT_MEMORY_INDEX}`;
+/**
+ * The most of the index ever read: enough to count its lines for the
+ * listing, and the text reconciliation and duplicate checks look at.
+ */
+export const BOT_MEMORY_INDEX_READ_BYTES = 1024 * 1024;
 /** The longest line reconciliation writes, in UTF-8 bytes. */
 export const BOT_MEMORY_INDEX_LINE_BYTES = 500;
 /** One helper append; larger reconciliations are split on line boundaries. */
@@ -143,18 +168,36 @@ export function memoryIndexReferences(index: string, path: string): boolean {
 		'u',
 	).test(index);
 }
-/** Lines and bytes of the index, and whether it passes the load limit. */
-function indexFacts(text: string, modifiedAt: number): BotMemoryIndex {
-	const bytes = Buffer.byteLength(text);
-	const lines =
-		text === '' ? 0 : text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
+/**
+ * Lines and bytes of the index, and whether it passes the load limit.
+ * `bytes` is the file's size. `head` is its first 1 MiB at most: past that,
+ * `lines` counts the whole lines in that part and `linesCapped` says the
+ * index has more than that many.
+ */
+function indexFacts(
+	head: { text: string; truncated: boolean },
+	size: number,
+	modifiedAt: number,
+): BotMemoryIndex {
+	const { text, truncated } = head;
+	const bytes = Number.isSafeInteger(size)
+		? Math.max(size, Buffer.byteLength(text))
+		: Buffer.byteLength(text);
+	const breaks = text.split('\n').length - 1;
+	const lines = truncated
+		? breaks
+		: text === ''
+			? 0
+			: breaks + (text.endsWith('\n') ? 0 : 1);
 	return {
 		modifiedAt,
 		lines,
 		bytes,
 		overLimit:
+			truncated ||
 			lines > BOT_MEMORY_INDEX_LIMITS.lines ||
 			bytes > BOT_MEMORY_INDEX_LIMITS.bytes,
+		...(truncated ? { linesCapped: true } : {}),
 	};
 }
 /** The part of the index that reaches a session: 200 lines, 25 KB, whole lines. */
@@ -172,10 +215,25 @@ export function boundedMemoryIndex(text: string): string {
 	}
 	return out;
 }
+/** What a whole read of the index sees. */
+export interface BotMemoryIndexText {
+	/** The index, or its first 1 MiB cut on a line boundary. */
+	readonly text: string;
+	/** Whether `text` is the whole index. */
+	readonly complete: boolean;
+}
 /** Reads and appends to one bot's index, alone among its index changes. */
 export interface BotMemoryIndexAccess {
-	/** The index's text, or null when it does not exist. */
-	read(): Promise<string | null>;
+	/**
+	 * The index's text, or null when it does not exist. An index over 1 MiB
+	 * is read only that far, and `complete` is false.
+	 */
+	read(): Promise<BotMemoryIndexText | null>;
+	/**
+	 * What reaches a session: the first 200 lines, at most 25 KB, cut on a
+	 * line boundary, read no further. Empty when there is no index.
+	 */
+	head(): Promise<string>;
 	/** Appends whole lines; never replaces the file. */
 	append(lines: readonly string[]): Promise<void>;
 }
@@ -217,11 +275,16 @@ export class BotMemories extends EventEmitter {
 				} catch {
 					continue;
 				}
-				const contents = await files.readText(`memories/${path}`, 1024 * 1024);
 				if (path === BOT_MEMORY_INDEX) {
-					index = indexFacts(contents, entry.modifiedAt);
+					// Never read whole: an index can grow without bound.
+					index = indexFacts(
+						await files.readHead(INDEX_PATH, BOT_MEMORY_INDEX_READ_BYTES),
+						entry.size,
+						entry.modifiedAt,
+					);
 					continue;
 				}
+				const contents = await files.readText(`memories/${path}`, 1024 * 1024);
 				const title = /^#\s+(.+)$/m.exec(contents)?.[1] ?? fileTitle(path);
 				if (
 					!search ||
@@ -320,6 +383,13 @@ export class BotMemories extends EventEmitter {
 				this.use(botId, (files) =>
 					fn(files, {
 						read: () => this.readIndex(files),
+						head: async () => {
+							const text = await this.readIndexHead(
+								files,
+								BOT_MEMORY_INDEX_LIMITS.bytes,
+							);
+							return boundedMemoryIndex(text?.text ?? '');
+						},
 						append: async (lines) => {
 							for (const batch of appendBatches(lines))
 								await files.appendText(INDEX_PATH, batch);
@@ -335,11 +405,23 @@ export class BotMemories extends EventEmitter {
 			.catch(() => undefined);
 		return run;
 	}
-	private async readIndex(files: BotMemoryFiles): Promise<string | null> {
+	private async readIndex(
+		files: BotMemoryFiles,
+	): Promise<BotMemoryIndexText | null> {
+		return this.readIndexHead(files, BOT_MEMORY_INDEX_READ_BYTES);
+	}
+	/** The index's first `bytes`, cut on a line boundary when it holds more. */
+	private async readIndexHead(
+		files: BotMemoryFiles,
+		bytes: number,
+	): Promise<BotMemoryIndexText | null> {
 		const entries = await files.list('memories');
 		if (!entries.some((e) => e.type === 'file' && e.name === BOT_MEMORY_INDEX))
 			return null;
-		return files.readText(INDEX_PATH, 1024 * 1024);
+		const head = await files.readHead(INDEX_PATH, bytes);
+		if (!head.truncated) return { text: head.text, complete: true };
+		const end = head.text.lastIndexOf('\n');
+		return { text: head.text.slice(0, end + 1), complete: false };
 	}
 	/** Appends one line to the index; throws when it cannot. */
 	async appendIndex(botId: string, line: string): Promise<void> {
@@ -359,6 +441,12 @@ export class BotMemories extends EventEmitter {
 			const appended = await this.indexed(botId, async (files, index) => {
 				const entries = await files.list('memories');
 				const current = await index.read();
+				// What the unread part references is unknown, so appending would
+				// duplicate lines on every execution. Nothing is changed.
+				if (current && !current.complete)
+					throw new Error(
+						`the index is larger than ${BOT_MEMORY_INDEX_READ_BYTES / 1024 / 1024} MiB, so it is not reconciled`,
+					);
 				const lines: string[] = [];
 				for (const entry of [...entries].sort((a, b) =>
 					a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
@@ -371,7 +459,7 @@ export class BotMemories extends EventEmitter {
 					} catch {
 						continue;
 					}
-					if (current !== null && memoryIndexReferences(current, path))
+					if (current !== null && memoryIndexReferences(current.text, path))
 						continue;
 					const contents = await files.readText(
 						`memories/${path}`,
@@ -380,8 +468,10 @@ export class BotMemories extends EventEmitter {
 					lines.push(memoryIndexLine(path, contents));
 				}
 				if (lines.length) await index.append(lines);
-				else if (current === null) await files.writeText(INDEX_PATH, '');
-				return lines.length > 0 || current === null;
+				// Exclusive, so an index the user or the agent created since the
+				// read above is kept as it is.
+				else if (current === null) return files.createText(INDEX_PATH, '');
+				return lines.length > 0;
 			});
 			if (appended) this.emit('changed', { botId });
 		} catch (error) {
@@ -398,8 +488,7 @@ export class BotMemories extends EventEmitter {
 	 */
 	async indexContext(botId: string): Promise<string> {
 		try {
-			const text = await this.withIndex(botId, (index) => index.read());
-			const bounded = boundedMemoryIndex(text ?? '');
+			const bounded = await this.withIndex(botId, (index) => index.head());
 			return bounded.trim()
 				? `\n## Memory index (/home/bot/memories/${BOT_MEMORY_INDEX})\n${bounded}${bounded.endsWith('\n') ? '' : '\n'}`
 				: '';
