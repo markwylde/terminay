@@ -186,6 +186,7 @@ test('Home shows every workflow as columns, filters, groups and remembers its vi
 	const panelC = terminalPanelForSession(mainWindow, c);
 	const finished = await mcp(panelC, 'create_workflow', {
 		name: 'OpenSpec: Propose → Ship',
+		title: '#42 Security headers',
 		steps: OPENSPEC.map((title) => ({ title })),
 	});
 	for (const step of finished.result?.workflow?.steps ?? [])
@@ -222,6 +223,8 @@ test('Home shows every workflow as columns, filters, groups and remembers its vi
 	await expect(columnA.locator('.workflow-name')).toHaveText('#35 Login rate limiter lockout', { timeout: READY_TIMEOUT_MS });
 	await expect(columnA.locator('.workflow-subname')).toHaveText('OpenSpec: Propose → Ship');
 	await expect(columnA.locator('.workflows-home__terminal')).toHaveText('claude · home');
+	// The other workflow of that name is told apart by its own title.
+	await expect(columns(mainWindow).filter({ hasText: '#42 Security headers' }).locator('.workflow-subname')).toHaveText('OpenSpec: Propose → Ship');
 	await shot(mainWindow, testInfo, '01b-titled');
 	const titleFilter = section(mainWindow).getByRole('searchbox', { name: 'Filter workflows' });
 	await titleFilter.fill('rate limiter');
