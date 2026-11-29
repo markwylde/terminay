@@ -866,7 +866,18 @@ test('runtime refusals name the wrong arguments and the accepted ones', async (t
 	);
 	const bounded = await refusal('chat_list', many);
 	assert.match(bounded, /and 492 more/);
-	assert.ok(bounded.length < 1500);
+	// The bridge cuts errors at 1,024 characters; the accepted list must survive.
+	const escapes = Object.fromEntries(
+		Array.from({ length: 20 }, (_, i) => [`${'\u0001'.repeat(100)}${i}`, 1]),
+	);
+	for (const message of [
+		bounded,
+		await refusal('chat_list', escapes),
+		await refusal('triggers_create', { draft: escapes }),
+	]) {
+		assert.ok(message.length <= 1024, String(message.length));
+		assert.match(message, /Required: .*\.$/);
+	}
 	// An inspect tool without permission is refused before its arguments.
 	await assert.rejects(
 		call('bots_list', { nonsense: 1 }),
@@ -985,6 +996,79 @@ test('listed source tools reach the trigger service and reset and retry are reco
 		.items.map((m) => m.activity?.tool);
 	assert.ok(tools.includes('triggers_reset'));
 	assert.ok(tools.includes('triggers_retry'));
+});
+
+test('an oversized source test or memory page is cut, and an abort stops the test', async (t) => {
+	let observed;
+	let aborted = false;
+	const sources = {
+		protect: async (_b, _t, s) => s,
+		run: async (_b, _s, options, observe) => {
+			if (observed) return observe(observed);
+			await new Promise((resolve) =>
+				options.signal.addEventListener('abort', resolve, { once: true }),
+			);
+			aborted = true;
+			throw new Error('Source cancelled');
+		},
+	};
+	const r = await setup(t, { sources });
+	const { sessionId } = await r.service.send(r.bot.id, 'Manage schedules');
+	const condition = {
+		kind: 'command',
+		command: 'check',
+		intervalMs: 5 * MINUTE,
+		match: { kind: 'contains', text: 'x' },
+	};
+	const stop = new AbortController();
+	const testing = r.service.runtime.call(
+		sessionId,
+		'triggers_test',
+		{ condition },
+		stop.signal,
+	);
+	await flush();
+	stop.abort();
+	await assert.rejects(testing);
+	assert.equal(aborted, true);
+	observed = { stdout: 'x"\\\n'.repeat(2000), stderr: '', exitCode: 0 };
+	const cut = await r.service.runtime.call(sessionId, 'triggers_test', {
+		condition,
+	});
+	assert.equal(cut.truncated, true);
+	assert.ok(cut.diagnostics.length > 0);
+	assert.ok(Buffer.byteLength(JSON.stringify(cut)) <= 8192);
+	const { trigger } = await r.service.runtime.call(
+		sessionId,
+		'triggers_create',
+		{ draft: draft() },
+	);
+	const stored = r.bots.trigger(r.bot.id, trigger.id);
+	const ids = Array.from(
+		{ length: 30 },
+		(_, i) => `${i}-${'"'.repeat(i === 5 ? 4000 : 500)}`,
+	);
+	r.triggers.observations.commit(
+		stored,
+		{ ...r.triggers.observations.checkpoint(stored), ids },
+		[],
+		start,
+		start,
+	);
+	const seen = [];
+	let offset = 0;
+	while (offset !== null) {
+		const page = await r.service.runtime.call(sessionId, 'triggers_memory', {
+			triggerId: trigger.id,
+			offset,
+		});
+		seen.push(...page.ids.map((id) => Number.parseInt(id, 10)));
+		offset = page.next;
+	}
+	assert.deepEqual(
+		seen,
+		ids.map((_, i) => i),
+	);
 });
 
 test('no runtime tool or briefing speaks of a server revision', async (t) => {

@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto';
-import type { BotTrigger, BotTriggerDraft } from '@terminay/protocol';
+import type {
+	BotSourceTest,
+	BotTrigger,
+	BotTriggerDraft,
+} from '@terminay/protocol';
+import { utf8 } from './messages.js';
 import type { BotService } from './service.js';
 import { BotError, text } from './store.js';
 import { checkFields } from './toolArguments.js';
@@ -291,25 +296,67 @@ function summary(trigger: BotTrigger) {
 	return { ...metadata, promptBytes: Buffer.byteLength(prompt) };
 }
 
+/** Below the 8 KiB tool response, whose refusal would come after a test ran. */
+const RESULT_BYTES = 7168;
+const fits = (value: unknown) =>
+	Buffer.byteLength(JSON.stringify(value)) <= RESULT_BYTES;
+function cut(value: string, fitsWith: (value: string) => boolean): string {
+	let shown = value;
+	while (shown && !fitsWith(shown))
+		shown = utf8(shown, Buffer.byteLength(shown) / 2);
+	return shown;
+}
+function boundedTest(result: BotSourceTest) {
+	if (fits(result)) return result;
+	const events = [...result.events];
+	const diagnostics = cut(result.diagnostics, (d) =>
+		fits({ ...result, diagnostics: d + d, events: [] }),
+	);
+	const shown = { ...result, diagnostics, events, truncated: true };
+	while (events.length && !fits(shown)) events.pop();
+	return shown;
+}
+function boundedMemory(
+	page: { total: number; ids: string[]; next: number | null },
+	offset: number,
+) {
+	const ids = [...page.ids];
+	while (ids.length > 1 && !fits({ ...page, ids })) ids.pop();
+	if (!fits({ ...page, ids }))
+		ids[0] = cut(ids[0] as string, (id) => fits({ ...page, ids: [id] }));
+	return {
+		...page,
+		ids,
+		next: ids.length < page.ids.length ? offset + ids.length : page.next,
+	};
+}
+
 export async function callTriggerTool(
 	service: BotService,
 	botId: string,
 	name: string,
 	a: Record<string, unknown>,
 	assertLive: () => void = () => undefined,
+	signal?: AbortSignal,
 ): Promise<unknown> {
 	const triggers = service.triggers;
 	if (name === 'triggers_test')
-		return triggers.test(
-			botId,
-			parseCondition(a.condition),
-			a.triggerId as string | undefined,
+		return boundedTest(
+			await triggers.test(
+				botId,
+				parseCondition(a.condition),
+				a.triggerId === undefined ? undefined : triggerId(a.triggerId),
+				signal,
+			),
 		);
 	if (name === 'triggers_memory')
-		return triggers.memory(
-			botId,
-			triggerId(a.triggerId),
-			a.offset as number | undefined,
+		return boundedMemory(
+			triggers.memory(
+				botId,
+				triggerId(a.triggerId),
+				a.offset as number | undefined,
+			),
+			(a.offset as number | undefined) ?? 0,
 		);
 	if (name === 'triggers_preview')
 		return {

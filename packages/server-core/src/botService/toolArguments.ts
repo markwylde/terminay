@@ -3,11 +3,17 @@ import { BotError } from './store.js';
 const MAX_NAMES = 8;
 const MAX_NAME_LENGTH = 64;
 
-/** Agent-supplied names: quoted, cut and counted, so a refusal stays bounded. */
+/** Agent-supplied names: quoted, cut and counted, so a refusal stays bounded.
+ * Cut after escaping, so the accepted list still fits the bridge's error limit. */
 function names(values: readonly string[]): string {
 	const shown = values
 		.slice(0, MAX_NAMES)
-		.map((value) => JSON.stringify(value.slice(0, MAX_NAME_LENGTH)));
+		.map(
+			(value) =>
+				`"${JSON.stringify(value.slice(0, MAX_NAME_LENGTH))
+					.slice(1, -1)
+					.slice(0, MAX_NAME_LENGTH)}"`,
+		);
 	const rest = values.length - shown.length;
 	return shown.join(', ') + (rest > 0 ? ` and ${rest} more` : '');
 }

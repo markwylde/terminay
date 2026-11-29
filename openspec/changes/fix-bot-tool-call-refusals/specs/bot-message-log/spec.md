@@ -37,6 +37,10 @@ Lists SHALL return bounded metadata without prompts, with scope/filter/revision-
 - **WHEN** an execution tests a condition, reads a trigger's memory, resets it with confirmation, or retries it with its current revision
 - **THEN** the trigger service carries out the request and the result says what happened
 
+#### Scenario: Large test result or memory
+- **WHEN** a source test or a page of observation memory is larger than the response budget
+- **THEN** the result is cut to fit, says it is truncated or where to continue, and is not refused
+
 #### Scenario: Refused run, reset or retry
 - **WHEN** a run is refused because its source is already running, a reset because it was not confirmed, or a run because the bot is disabled
 - **THEN** the trigger's revision, pending work and observation memory are unchanged

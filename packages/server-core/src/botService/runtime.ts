@@ -719,9 +719,10 @@ export class BotExecutionRuntime {
 		executionId: string,
 		name: string,
 		a: Record<string, unknown>,
+		signal?: AbortSignal,
 	): Promise<unknown> {
 		if (!TRIGGER_ACTIONS.has(name))
-			return callTriggerTool(this.service, botId, name, a);
+			return callTriggerTool(this.service, botId, name, a, undefined, signal);
 		const epoch = this.service.messages.epoch(botId);
 		const record = (
 			outcome: 'done' | 'failed',
@@ -818,7 +819,13 @@ export class BotExecutionRuntime {
 			case 'triggers_memory':
 			case 'triggers_reset':
 			case 'triggers_retry':
-				result = await this.recordingTriggerAction(source.botId, id, name, a);
+				result = await this.recordingTriggerAction(
+					source.botId,
+					id,
+					name,
+					a,
+					signal,
+				);
 				break;
 			case 'chat_list':
 				result = this.service.messages.list(source.botId, {

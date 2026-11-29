@@ -11,7 +11,7 @@
 - [x] 2.2 Drop `revision` from `triggers_create` and refuse a duplicate name inside the synchronous save. Verify: sequential and concurrent repeated creates make one trigger; two different names make two; a renamed or deleted name is free; several same-named triggers give the lowest ID.
 - [x] 2.3 Check the trigger's revision in `outcome_report`, again after its last await and before storing, and return it. Verify: `bot-outcome-report.test.mjs`, with a trigger changed during redaction, unrelated store changes, and a replay after the revision moved.
 - [x] 2.4 Update the briefing and tool descriptions. Verify: a test that no runtime tool text says "server revision".
-- [x] 2.5 Route `triggers_test`, `triggers_memory`, `triggers_reset` and `triggers_retry`, and record reset and retry. Verify: a test that every listed trigger tool returns a result or a refusal, and that another bot's trigger stays not found.
+- [x] 2.5 Route `triggers_test`, `triggers_memory`, `triggers_reset` and `triggers_retry`, and record reset and retry. Verify: a test that every listed trigger tool returns a result or a refusal, that another bot's trigger stays not found, and that an oversized test result or memory page is cut and an aborted call stops its test.
 
 ## 3. Refusals and loading
 

@@ -44,7 +44,7 @@ One validation error lists all unexpected and missing arguments, then the accept
 
 ### 5. Every listed trigger tool is routed
 
-`triggers_test`, `triggers_memory`, `triggers_reset` and `triggers_retry` are listed and implemented in `callTriggerTool`, but `BotExecutionRuntime.call` has no case for them, so a call returns nothing. They are routed, and reset and retry are recorded in chat like other trigger actions (their wording already exists). Boundary: they keep the execution capability's bot scope, and a test still runs in the bot's own container.
+`triggers_test`, `triggers_memory`, `triggers_reset` and `triggers_retry` are listed and implemented in `callTriggerTool`, but `BotExecutionRuntime.call` has no case for them, so a call returns nothing. They are routed, and reset and retry are recorded in chat like other trigger actions (their wording already exists). Boundary: they keep the execution capability's bot scope, and a test still runs in the bot's own container. A test result or memory page over the tool response limit is cut and says so, or continues at a later offset, because a refusal would come after the test had run. The call's abort signal stops the test.
 
 ### 6. Everyday tools are marked always-load
 
