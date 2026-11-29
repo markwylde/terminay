@@ -24,7 +24,11 @@ import {
 	writeFileDurablySync,
 } from '../durableFile.js';
 
-import { storedFiring, storedTrigger } from './triggerState.js';
+import {
+	storedFiring,
+	storedTrigger,
+	triggerSubstance,
+} from './triggerState.js';
 
 export class BotError extends Error {
 	readonly code: string;
@@ -446,10 +450,44 @@ export class BotStore extends EventEmitter {
 		if (!found) throw new BotError('not_found', 'trigger not found');
 		return structuredClone(found);
 	}
-	putTrigger(trigger: BotTrigger, expectedRevision?: number): void {
+	/** Refuses a trigger that changed since the caller read it (ADR-0153). */
+	expectTrigger(botId: string, id: string, expected: number): void {
+		if (this.trigger(botId, id).revision !== expected)
+			throw new BotError(
+				'conflict',
+				'Trigger revision changed; re-read it with triggers_get before changing it',
+			);
+	}
+	/** Accepts a write that changes no definition: checks the revision the
+	 * caller read and advances it, so a repeat of the request is stale. */
+	touchTrigger(botId: string, id: string, expected: number): void {
+		this.putTrigger(this.trigger(botId, id), undefined, expected);
+	}
+	/**
+	 * The store owns a trigger's revision. It advances when the definition or
+	 * blocker differs, and with every write that names the revision it expects.
+	 */
+	putTrigger(
+		trigger: BotTrigger,
+		expectedRevision?: number,
+		expectedTriggerRevision?: number,
+	): BotTrigger {
 		this.checkRevision(expectedRevision);
 		this.get(trigger.botId);
-		const safe = storedTrigger(trigger);
+		if (expectedTriggerRevision !== undefined)
+			this.expectTrigger(trigger.botId, trigger.id, expectedTriggerRevision);
+		const previous = this.current.triggers.find((t) => t.id === trigger.id);
+		const safe = storedTrigger({
+			...trigger,
+			revision: previous?.revision ?? 0,
+		});
+		const advances =
+			previous !== undefined &&
+			(expectedTriggerRevision !== undefined ||
+				triggerSubstance(previous) !== triggerSubstance(safe));
+		const next: BotTrigger = advances
+			? { ...safe, revision: safe.revision! + 1 }
+			: safe;
 		if (
 			!this.current.triggers.some((t) => t.id === safe.id) &&
 			this.triggers(safe.botId).length >= 50
@@ -458,12 +496,20 @@ export class BotStore extends EventEmitter {
 		this.commit(this.current.bots, safe.botId, {
 			triggers: [
 				...this.current.triggers.filter((t) => t.id !== safe.id),
-				safe,
+				next,
 			],
 		});
+		return structuredClone(next);
 	}
-	removeTrigger(botId: string, id: string, expectedRevision?: number): void {
+	removeTrigger(
+		botId: string,
+		id: string,
+		expectedRevision?: number,
+		expectedTriggerRevision?: number,
+	): void {
 		this.checkRevision(expectedRevision);
+		if (expectedTriggerRevision !== undefined)
+			this.expectTrigger(botId, id, expectedTriggerRevision);
 		this.trigger(botId, id);
 		this.commit(this.current.bots, botId, {
 			triggers: this.current.triggers.filter((t) => t.id !== id),

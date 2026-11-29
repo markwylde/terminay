@@ -68,6 +68,15 @@ function blockerMessage(trigger: string, reason: string, action: string) {
 	return `The trigger "${trigger}" needs you: ${reason}\n\nWhat to do: ${action}\n\nIt runs again when you choose Resume on the trigger, or when I confirm the fix.`;
 }
 
+/** What a bot's own write expects. User commands pass none. */
+export interface TriggerGuard {
+	/** Recheck the execution capability after asynchronous source protection. */
+	readonly beforeWrite?: () => void;
+	/** The trigger's own revision the caller read. */
+	readonly revision?: number;
+	/** Refuse a name another of the bot's triggers has. */
+	readonly uniqueName?: boolean;
+}
 /** Server-owned admission and schedules. Observations run only in bot containers. */
 export class BotTriggers {
 	readonly observations: BotSourceStore;
@@ -129,8 +138,13 @@ export class BotTriggers {
 		const saved = this.find(t.id);
 		return !!saved && saved.generation === t.generation && this.active(saved);
 	}
-	private changed(botId: string, id: string, type = 'trigger.updated'): void {
-		this.service.messages.emitEvent(botId, type, id, this.store.revision);
+	private changed(
+		botId: string,
+		id: string,
+		type = 'trigger.updated',
+		revision = this.find(id)?.revision ?? 0,
+	): void {
+		this.service.messages.emitEvent(botId, type, id, revision);
 		this.service.invalidate(botId);
 	}
 	private patch(id: string, patch: Partial<BotTrigger>): void {
@@ -639,6 +653,7 @@ export class BotTriggers {
 		due: number,
 		recovery?: { after: number; through: number },
 		origin: 'trigger' | 'run-now' = 'trigger',
+		admit?: () => void,
 	): PendingSourceEvent {
 		const cp = this.observations.checkpoint(t);
 		const event = this.observations.commit(
@@ -649,6 +664,7 @@ export class BotTriggers {
 			due,
 			origin,
 			recovery,
+			admit,
 		)[0]!;
 		this.recordPending(t, event);
 		return event;
@@ -1353,9 +1369,14 @@ export class BotTriggers {
 		id: string | undefined,
 		draft: BotTriggerDraft,
 		revision?: number,
+		guard: TriggerGuard = {},
 	): Promise<BotTrigger> {
 		this.store.get(botId);
 		if (id) this.store.trigger(botId, triggerId(id));
+		// Before header secrets are stored; checked again with the write.
+		if (id && guard.revision !== undefined)
+			this.store.expectTrigger(botId, id, guard.revision);
+		if (guard.uniqueName) this.assertNameFree(botId, id, draft.name);
 		const condition = triggerCondition(draft.condition, this.now());
 		const tid = id ?? randomBytes(12).toString('hex');
 		const protectedSource =
@@ -1368,7 +1389,26 @@ export class BotTriggers {
 			{ ...draft, condition: protectedSource },
 			revision,
 			tid,
+			guard,
 		);
+	}
+	/** What stops a bot's repeated create from making a duplicate (ADR-0153). */
+	private assertNameFree(
+		botId: string,
+		id: string | undefined,
+		value: unknown,
+	): void {
+		const name = text(value, 256, 'trigger name').trim();
+		const [taken] = this.store
+			.triggers(botId)
+			.filter((t) => t.id !== id && t.name.trim() === name)
+			.map((t) => t.id)
+			.sort();
+		if (taken)
+			throw new BotError(
+				'conflict',
+				`A trigger with that name already exists: ${taken}. Update it, or choose another name`,
+			);
 	}
 	private save(
 		botId: string,
@@ -1376,6 +1416,7 @@ export class BotTriggers {
 		draft: BotTriggerDraft,
 		revision?: number,
 		newId?: string,
+		guard: TriggerGuard = {},
 	): BotTrigger {
 		this.store.get(botId);
 		const d = object(draft);
@@ -1438,17 +1479,27 @@ export class BotTriggers {
 			!previewSchedule(schedule, this.now(), 1, this.timeZone, 60000).length
 		)
 			throw new BotError('validation', 'schedule never matches');
-		this.store.putTrigger(t, revision);
+		if (guard.uniqueName) this.assertNameFree(botId, id, t.name);
+		guard.beforeWrite?.();
+		const saved = this.store.putTrigger(t, revision, guard.revision);
 		if (!same) this.stopSource(t.id);
 		if (!t.enabled) this.cancelPending(t);
 		this.changed(botId, t.id, id ? 'trigger.updated' : 'trigger.created');
 		this.reconcileSources();
-		return t;
+		return saved;
 	}
-	enable(botId: string, id: string, enabled: boolean, revision?: number): void {
+	enable(
+		botId: string,
+		id: string,
+		enabled: boolean,
+		revision?: number,
+		guard: TriggerGuard = {},
+	): void {
 		if (typeof enabled !== 'boolean')
 			throw new BotError('validation', 'enabled must be boolean');
 		const t = this.store.trigger(botId, triggerId(id));
+		if (guard.revision !== undefined)
+			this.store.expectTrigger(botId, id, guard.revision);
 		if (t.condition.kind === 'event' && enabled)
 			throw new BotError('validation', 'Choose a supported source');
 		this.stopSource(id);
@@ -1466,6 +1517,7 @@ export class BotTriggers {
 						: t.condition,
 			},
 			revision,
+			guard.revision,
 		);
 		if (!enabled) {
 			this.cancelPending(t);
@@ -1504,13 +1556,20 @@ export class BotTriggers {
 		this.observations.cancel(t);
 		this.service.queue.disableTrigger(t.botId, t.id);
 	}
-	remove(botId: string, id: string, revision?: number): void {
+	remove(
+		botId: string,
+		id: string,
+		revision?: number,
+		guard: TriggerGuard = {},
+	): void {
 		const t = this.store.trigger(botId, triggerId(id));
+		if (guard.revision !== undefined)
+			this.store.expectTrigger(botId, id, guard.revision);
 		this.cancelPending(t);
 		this.observations.cancel(t, true);
-		this.store.removeTrigger(botId, id, revision);
+		this.store.removeTrigger(botId, id, revision, guard.revision);
 		void this.service.failureFollowUps.closeEpisode(botId, id);
-		this.changed(botId, id, 'trigger.deleted');
+		this.changed(botId, id, 'trigger.deleted', t.revision);
 	}
 	removeBot(botId: string): void {
 		for (const t of this.store.triggers(botId)) this.remove(botId, t.id);
@@ -1595,7 +1654,13 @@ export class BotTriggers {
 					: null,
 		};
 	}
-	async runNow(botId: string, id: string): Promise<BotTriggerFiring | null> {
+	/** `admit` is called once, after every refusal and with no await since the
+	 * call, so a caller can consume its revision with the work it starts. */
+	async runNow(
+		botId: string,
+		id: string,
+		admit: () => void = () => undefined,
+	): Promise<BotTriggerFiring | null> {
 		this.service.assertEnabled(botId);
 		const t = this.store.trigger(botId, triggerId(id));
 		if (t.condition.kind === 'event')
@@ -1606,6 +1671,7 @@ export class BotTriggers {
 					'resource',
 					'Source is already running; use Test source',
 				);
+			admit();
 			const events: PendingSourceEvent[] = [];
 			await this.launch(t, true, async (v) => {
 				if (v.status && !v.snapshot) return;
@@ -1618,7 +1684,8 @@ export class BotTriggers {
 				? (this.firings(botId, id).find((f) => f.id === events[0]!.id) ?? null)
 				: null;
 		}
-		const e = this.acceptTime(t, this.now(), undefined, 'run-now');
+		// Check backlog limits before admission, then persist only if admitted.
+		const e = this.acceptTime(t, this.now(), undefined, 'run-now', admit);
 		await this.drain(botId);
 		return (
 			this.store.firings(botId).find((f) => f.id === e.id) ?? {
@@ -1713,22 +1780,29 @@ export class BotTriggers {
 			next: offset + 25 < ids.length ? offset + 25 : null,
 		};
 	}
-	reset(botId: string, id: string, confirmed: boolean): void {
+	reset(
+		botId: string,
+		id: string,
+		confirmed: boolean,
+		admit: () => void = () => undefined,
+	): void {
 		if (!confirmed)
 			throw new BotError(
 				'validation',
 				'Confirm memory reset; items may be processed again',
 			);
 		const t = this.store.trigger(botId, triggerId(id));
+		admit();
 		this.stopSource(id);
 		this.observations.reset(t);
 		void this.service.failureFollowUps.closeEpisode(botId, id);
 		this.changed(botId, id);
 		this.reconcileSources();
 	}
-	retry(botId: string, id: string): void {
+	retry(botId: string, id: string, admit: () => void = () => undefined): void {
 		this.service.assertEnabled(botId);
 		const t = this.store.trigger(botId, triggerId(id));
+		admit();
 		this.attempts.delete(id);
 		this.health(t, { state: 'waiting', error: null, nextRetry: null });
 		this.stopSource(id);

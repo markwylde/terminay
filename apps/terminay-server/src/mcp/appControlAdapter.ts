@@ -15,6 +15,7 @@ import {
 	type ControlRequestContext,
 } from './controlEndpoint.js';
 import {
+	PROJECT_UNAVAILABLE,
 	type ProjectHandleCodec,
 	reachOf,
 	type WindowHandleCodec,
@@ -110,7 +111,7 @@ export function createAppControlAdapter(
 				handle === undefined ? 'bad_request' : 'not_found',
 				handle === undefined
 					? 'project must be a project handle from list_projects'
-					: 'The requested project is unavailable.',
+					: PROJECT_UNAVAILABLE,
 			);
 		return project;
 	};

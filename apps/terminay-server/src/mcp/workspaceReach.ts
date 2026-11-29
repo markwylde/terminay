@@ -44,6 +44,11 @@ export function canAddressSession(
 		: session.projectId === context.projectId;
 }
 
+/** One text for every handle that names no project the caller reaches, so it
+ * tells an unknown handle from an expired one for nobody. */
+export const PROJECT_UNAVAILABLE =
+	'The requested project is unavailable. Project handles last only until the server restarts; call list_projects for current ones.';
+
 export function isProjectHandle(value: unknown): value is string {
 	return typeof value === 'string' && PROJECT_HANDLE_PATTERN.test(value);
 }
@@ -165,10 +170,7 @@ export function resolveOpenTerminalProject(options: {
 	if (project !== undefined) {
 		target = state === undefined ? undefined : codec.resolve(project, state);
 		if (target === undefined)
-			throw new ControlEndpointError(
-				'not_found',
-				'The requested project is unavailable.',
-			);
+			throw new ControlEndpointError('not_found', PROJECT_UNAVAILABLE);
 	} else {
 		// The caller is itself in the automation space; the canonical space is
 		// preferred so a stale context can never pick an ordinary project.

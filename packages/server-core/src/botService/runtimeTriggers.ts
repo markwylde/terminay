@@ -1,13 +1,23 @@
 import { createHash } from 'node:crypto';
-import type { BotTrigger, BotTriggerDraft } from '@terminay/protocol';
+import type {
+	BotSourceTest,
+	BotTrigger,
+	BotTriggerDraft,
+} from '@terminay/protocol';
+import { utf8 } from './messages.js';
 import type { BotService } from './service.js';
-import { BotError, object, text } from './store.js';
+import { BotError, text } from './store.js';
+import { checkFields } from './toolArguments.js';
 import { triggerId } from './triggerState.js';
 
 const string = { type: 'string' };
-const revision = { type: 'integer', minimum: 0 };
-const schema = (
-	properties: Record<string, unknown>,
+const revision = {
+	type: 'integer',
+	minimum: 0,
+	description: 'The revision you read on this trigger.',
+};
+const schema = <P extends Record<string, unknown>>(
+	properties: P,
 	required: string[] = [],
 ) => ({
 	type: 'object',
@@ -170,7 +180,7 @@ export const BOT_TRIGGER_TOOLS = [
 	{
 		name: 'triggers_list',
 		description:
-			'List/search your own trigger metadata without prompts. Default 10, max 25; paginate. Re-list if the server revision changes.',
+			'List/search your own trigger metadata without prompts, each with its own revision. Default 10, max 25; paginate. Re-list if a cursor is refused.',
 		inputSchema: schema({
 			cursor: string,
 			limit: { type: 'integer', minimum: 1, maximum: 25 },
@@ -180,19 +190,19 @@ export const BOT_TRIGGER_TOOLS = [
 	{
 		name: 'triggers_get',
 		description:
-			'Read one of your triggers and a bounded prompt slice. Follow nextCursor for the rest.',
+			'Read one of your triggers, with its revision, and a bounded prompt slice. Follow nextCursor for the rest.',
 		inputSchema: schema({ triggerId: string, cursor: string }, ['triggerId']),
 	},
 	{
 		name: 'triggers_create',
 		description:
-			'Create a trigger for your bot using the current server revision. Maximum 50 triggers; intervals must be at least 1 minute. Give the trigger a gate (see draft.gate) whenever a cheap script can tell that a run would have nothing to do, so it does not start wasteful AI sessions.',
-		inputSchema: schema({ revision, draft }, ['revision', 'draft']),
+			'Create a trigger for your bot. Takes no revision. A name one of your triggers already has is refused with its ID. Maximum 50 triggers; intervals must be at least 1 minute. Give the trigger a gate (see draft.gate) whenever a cheap script can tell that a run would have nothing to do, so it does not start wasteful AI sessions.',
+		inputSchema: schema({ draft }, ['draft']),
 	},
 	{
 		name: 'triggers_update',
 		description:
-			'Replace your trigger definition with a complete draft, using the current server revision. Use triggers_enable for a simple enable/disable. The draft replaces the gate too: repeat it to keep it. Give the trigger a gate (see draft.gate) whenever a cheap script can tell that a run would have nothing to do, so it does not start wasteful AI sessions.',
+			'Replace your trigger definition with a complete draft, using its revision. Use triggers_enable for a simple enable/disable. The draft replaces the gate too: repeat it to keep it. Give the trigger a gate (see draft.gate) whenever a cheap script can tell that a run would have nothing to do, so it does not start wasteful AI sessions.',
 		inputSchema: schema({ triggerId: string, revision, draft }, [
 			'triggerId',
 			'revision',
@@ -202,7 +212,7 @@ export const BOT_TRIGGER_TOOLS = [
 	{
 		name: 'triggers_delete',
 		description:
-			'Delete your trigger and cancel its pending firing, using the current server revision. Already running work is not undone.',
+			'Delete your trigger and cancel its pending firing, using its revision. Already running work is not undone.',
 		inputSchema: schema({ triggerId: string, revision }, [
 			'triggerId',
 			'revision',
@@ -211,7 +221,7 @@ export const BOT_TRIGGER_TOOLS = [
 	{
 		name: 'triggers_enable',
 		description:
-			'Enable or disable your trigger using the current server revision. Disabling cancels pending firings.',
+			'Enable or disable your trigger using its revision. Disabling cancels pending firings.',
 		inputSchema: schema(
 			{ triggerId: string, enabled: { type: 'boolean' }, revision },
 			['triggerId', 'enabled', 'revision'],
@@ -226,7 +236,7 @@ export const BOT_TRIGGER_TOOLS = [
 	{
 		name: 'triggers_run',
 		description:
-			'Run your trigger now as an independent session, even if disabled. Use the current server revision; inspect after a conflict rather than retrying blindly.',
+			'Run your trigger now as an independent session, even if disabled. Use its revision; inspect after a conflict rather than retrying blindly.',
 		inputSchema: schema({ triggerId: string, revision }, [
 			'triggerId',
 			'revision',
@@ -234,39 +244,44 @@ export const BOT_TRIGGER_TOOLS = [
 	},
 ] as const;
 
-function exact(
-	value: unknown,
-	keys: readonly string[],
-): Record<string, unknown> {
-	const result = object(value);
-	if (Object.keys(result).some((key) => !keys.includes(key)))
-		throw new BotError('validation', 'Unknown trigger argument');
-	return result;
-}
+const conditions = new Map(
+	condition.oneOf.map((variant) => [
+		variant.properties.kind.const as string,
+		variant,
+	]),
+);
+/** Field names against the listed variant; the trigger service validates values. */
 function parseCondition(value: unknown): unknown {
-	const c = object(value);
-	if (['command', 'http', 'sse', 'files'].includes(String(c.kind))) return c;
-	const keys =
-		c.kind === 'once'
-			? ['kind', 'at']
-			: c.kind === 'every'
-				? ['kind', 'intervalMs']
-				: c.kind === 'cron'
-					? ['kind', 'cron']
-					: ['kind', 'event'];
-	return exact(c, keys);
+	const kinds = `kind must be one of: ${[...conditions.keys()].join(', ')}`;
+	if (!value || typeof value !== 'object' || Array.isArray(value))
+		throw new BotError(
+			'validation',
+			`Invalid condition: it must be an object, not ${Array.isArray(value) ? 'an array' : `a ${value === null ? 'null' : typeof value}`}; ${kinds}`,
+		);
+	const kind = (value as Record<string, unknown>).kind;
+	// Project events are refused by the service, with what to use instead.
+	if (kind === 'event')
+		return checkFields('condition', value, ['kind', 'event'], []);
+	const variant = typeof kind === 'string' ? conditions.get(kind) : undefined;
+	if (!variant) throw new BotError('validation', `Invalid condition: ${kinds}`);
+	return checkFields(
+		`${kind as string} condition`,
+		value,
+		[
+			...Object.keys(variant.properties),
+			// Read back with a periodic source; the service sets it again.
+			...(kind === 'command' || kind === 'http' ? ['anchor'] : []),
+		],
+		variant.required,
+	);
 }
 function parseDraft(value: unknown): BotTriggerDraft {
-	const d = exact(value, [
-		'name',
-		'enabled',
-		'prompt',
-		'condition',
-		'recovery',
-		'startupRetries',
-		'onNeedsHuman',
-		'gate',
-	]);
+	const d = checkFields(
+		'draft',
+		value,
+		Object.keys(draft.properties),
+		draft.required,
+	);
 	parseCondition(d.condition);
 	// BotTriggers owns all value validation and normalization, shared with the UI.
 	return d as unknown as BotTriggerDraft;
@@ -281,20 +296,67 @@ function summary(trigger: BotTrigger) {
 	return { ...metadata, promptBytes: Buffer.byteLength(prompt) };
 }
 
+/** Below the 8 KiB tool response, whose refusal would come after a test ran. */
+const RESULT_BYTES = 7168;
+const fits = (value: unknown) =>
+	Buffer.byteLength(JSON.stringify(value)) <= RESULT_BYTES;
+function cut(value: string, fitsWith: (value: string) => boolean): string {
+	let shown = value;
+	while (shown && !fitsWith(shown))
+		shown = utf8(shown, Buffer.byteLength(shown) / 2);
+	return shown;
+}
+function boundedTest(result: BotSourceTest) {
+	if (fits(result)) return result;
+	const events = [...result.events];
+	const diagnostics = cut(result.diagnostics, (d) =>
+		fits({ ...result, diagnostics: d + d, events: [] }),
+	);
+	const shown = { ...result, diagnostics, events, truncated: true };
+	while (events.length && !fits(shown)) events.pop();
+	return shown;
+}
+function boundedMemory(
+	page: { total: number; ids: string[]; next: number | null },
+	offset: number,
+) {
+	const ids = [...page.ids];
+	while (ids.length > 1 && !fits({ ...page, ids })) ids.pop();
+	if (!fits({ ...page, ids }))
+		ids[0] = cut(ids[0] as string, (id) => fits({ ...page, ids: [id] }));
+	return {
+		...page,
+		ids,
+		next: ids.length < page.ids.length ? offset + ids.length : page.next,
+	};
+}
+
 export async function callTriggerTool(
 	service: BotService,
 	botId: string,
 	name: string,
 	a: Record<string, unknown>,
+	assertLive: () => void = () => undefined,
+	signal?: AbortSignal,
 ): Promise<unknown> {
 	const triggers = service.triggers;
 	if (name === 'triggers_test')
-		return triggers.test(botId, a.condition, a.triggerId as string | undefined);
+		return boundedTest(
+			await triggers.test(
+				botId,
+				parseCondition(a.condition),
+				a.triggerId === undefined ? undefined : triggerId(a.triggerId),
+				signal,
+			),
+		);
 	if (name === 'triggers_memory')
-		return triggers.memory(
-			botId,
-			triggerId(a.triggerId),
-			a.offset as number | undefined,
+		return boundedMemory(
+			triggers.memory(
+				botId,
+				triggerId(a.triggerId),
+				a.offset as number | undefined,
+			),
+			(a.offset as number | undefined) ?? 0,
 		);
 	if (name === 'triggers_preview')
 		return {
@@ -303,7 +365,6 @@ export async function callTriggerTool(
 		};
 	const snapshot = triggers.list(botId);
 	const context = () => ({
-		revision: triggers.list(botId).revision,
 		eventsCursor: service.messages.eventCursor(botId),
 		timeZone: triggers.timeZoneName,
 	});
@@ -325,7 +386,10 @@ export async function callTriggerTool(
 			...service.messages.pageRecords(
 				botId,
 				'triggers',
-				`${snapshot.revision}:${search}`,
+				// Bound to these rows, not to unrelated server changes.
+				createHash('sha256')
+					.update(JSON.stringify([search, rows.map((t) => [t.id, t.revision])]))
+					.digest('hex'),
 				rows.map(summary),
 				a.cursor === undefined ? undefined : text(a.cursor, 4096, 'cursor'),
 				a.limit as number | undefined,
@@ -343,7 +407,13 @@ export async function callTriggerTool(
 		const metadata = { ...context(), trigger: summary(trigger) };
 		// Content binding stays stable across scheduler evaluation and unrelated edits.
 		const hash = createHash('sha256')
-			.update(JSON.stringify({ ...summary(trigger), prompt: trigger.prompt }))
+			.update(
+				JSON.stringify({
+					...summary(trigger),
+					revision: undefined,
+					prompt: trigger.prompt,
+				}),
+			)
 			.digest('hex');
 		return {
 			...metadata,
@@ -358,58 +428,59 @@ export async function callTriggerTool(
 			),
 		};
 	}
-	if (!Number.isSafeInteger(a.revision) || (a.revision as number) < 0)
-		throw new BotError('validation', 'revision must be a non-negative integer');
-	if (a.revision !== snapshot.revision)
-		throw new BotError(
-			'conflict',
-			'Trigger server revision changed; re-read triggers before changing them',
-		);
 	if (name === 'triggers_create') {
 		const created = await triggers.prepare(
 			botId,
 			undefined,
 			parseDraft(a.draft),
-			snapshot.revision,
+			undefined,
+			{ uniqueName: true, beforeWrite: assertLive },
 		);
 		return { ...context(), trigger: summary(created) };
 	}
+	if (!Number.isSafeInteger(a.revision) || (a.revision as number) < 0)
+		throw new BotError('validation', 'revision must be a non-negative integer');
 	const trigger = get();
+	const expected = a.revision as number;
+	const guard = { revision: expected, beforeWrite: assertLive };
+	service.bots.expectTrigger(botId, trigger.id, expected);
+	const admit = () => service.bots.touchTrigger(botId, trigger.id, expected);
+	const current = () => {
+		const live = triggers.list(botId).triggers.find((t) => t.id === trigger.id);
+		return live ? summary(live) : null;
+	};
 	switch (name) {
 		case 'triggers_reset':
-			triggers.reset(botId, triggerId(a.triggerId), a.confirmed === true);
-			return context();
+			triggers.reset(botId, trigger.id, a.confirmed === true, admit);
+			return { ...context(), trigger: current() };
 		case 'triggers_retry':
-			triggers.retry(botId, triggerId(a.triggerId));
-			return context();
+			triggers.retry(botId, trigger.id, admit);
+			return { ...context(), trigger: current() };
 		case 'triggers_update': {
 			const updated = await triggers.prepare(
 				botId,
 				trigger.id,
 				parseDraft(a.draft),
-				snapshot.revision,
+				undefined,
+				guard,
 			);
 			return { ...context(), trigger: summary(updated) };
 		}
 		case 'triggers_delete':
-			triggers.remove(botId, trigger.id, snapshot.revision);
+			triggers.remove(botId, trigger.id, undefined, guard);
 			return { ...context(), deleted: trigger.id };
 		case 'triggers_enable':
 			triggers.enable(
 				botId,
 				trigger.id,
 				a.enabled as boolean,
-				snapshot.revision,
+				undefined,
+				guard,
 			);
-			return {
-				...context(),
-				trigger: summary(
-					triggers.list(botId).triggers.find((t) => t.id === trigger.id)!,
-				),
-			};
+			return { ...context(), trigger: current() };
 		case 'triggers_run': {
-			const firing = await triggers.runNow(botId, trigger.id);
-			return { ...context(), firing };
+			const firing = await triggers.runNow(botId, trigger.id, admit);
+			return { ...context(), trigger: current(), firing };
 		}
 		default:
 			throw new BotError('validation', 'Unknown trigger tool');

@@ -63,7 +63,7 @@ async function postReply(
 						},
 					},
 		];
-		// A trigger execution that needs a human reports it with the revision it read.
+		// A trigger execution that needs a human reports it with its trigger's revision.
 		if (needsHuman)
 			requests.push((listed) => ({
 				method: 'tools/call',
@@ -73,7 +73,7 @@ async function postReply(
 						disposition: 'needs-human',
 						reason: 'The support portal refused the login.',
 						action: 'Add the support portal password to the bot’s secrets',
-						revision: listed.revision,
+						revision: listed.items[0].revision,
 						key: 'fixture-needs-human',
 					},
 				},

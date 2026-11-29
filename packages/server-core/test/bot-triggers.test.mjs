@@ -298,10 +298,8 @@ test('runtime trigger CRUD shares UI persistence, validation and events', async 
 		'ownsWork' in (await call('sessions_get', { sessionId })),
 		false,
 	);
-	const created = await call('triggers_create', {
-		revision: initial.revision,
-		draft: draft(),
-	});
+	assert.equal('revision' in initial, false);
+	const created = await call('triggers_create', { draft: draft() });
 	const id = created.trigger.id;
 	assert.equal(created.trigger.prompt, undefined);
 	assert.equal(
@@ -309,13 +307,13 @@ test('runtime trigger CRUD shares UI persistence, validation and events', async 
 		draft().prompt,
 	);
 	await assert.rejects(
-		call('triggers_create', { revision: initial.revision, draft: draft() }),
-		/revision changed/,
+		call('triggers_create', { draft: draft(undefined, { name: ' Nightly ' }) }),
+		(e) => e.code === 'conflict' && e.message.includes(id),
 	);
 	assert.equal(r.triggers.list(r.bot.id).triggers.length, 1);
 	const changed = await call('triggers_update', {
 		triggerId: id,
-		revision: created.revision,
+		revision: created.trigger.revision,
 		draft: draft(
 			{ kind: 'cron', cron: '0 9 * * 1-5' },
 			{ name: 'Weekday review', prompt: 'Review this morning' },
@@ -329,18 +327,21 @@ test('runtime trigger CRUD shares UI persistence, validation and events', async 
 	assert.equal(restored.prompt, 'Review this morning');
 	const disabled = await call('triggers_enable', {
 		triggerId: id,
-		revision: changed.revision,
+		revision: changed.trigger.revision,
 		enabled: false,
 	});
 	assert.equal(disabled.trigger.enabled, false);
 	assert.equal(r.triggers.list(r.bot.id).triggers[0].prompt, restored.prompt);
 	await assert.rejects(
-		call('triggers_delete', { triggerId: id, revision: changed.revision }),
+		call('triggers_delete', {
+			triggerId: id,
+			revision: changed.trigger.revision,
+		}),
 		/revision changed/,
 	);
 	const deleted = await call('triggers_delete', {
 		triggerId: id,
-		revision: disabled.revision,
+		revision: disabled.trigger.revision,
 	});
 	assert.equal(deleted.deleted, id);
 	assert.equal(
@@ -447,6 +448,9 @@ test('runtime trigger reads paginate metadata, slice escaped UTF-8 prompts and r
 		['triggers_delete', { revision: r.bots.revision }],
 		['triggers_enable', { revision: r.bots.revision, enabled: false }],
 		['triggers_run', { revision: r.bots.revision }],
+		['triggers_reset', { revision: r.bots.revision, confirmed: true }],
+		['triggers_retry', { revision: r.bots.revision }],
+		['triggers_memory', {}],
 	])
 		await assert.rejects(
 			call(name, { triggerId: outside.id, ...args }),
@@ -495,12 +499,11 @@ test('runtime trigger preview, Run now and scheduled firing use the shared sched
 		/1 minutes/,
 	);
 	const created = await call('triggers_create', {
-		revision: r.bots.revision,
 		draft: draft({ kind: 'once', at: start + MINUTE }, { enabled: false }),
 	});
 	const run = await call('triggers_run', {
 		triggerId: created.trigger.id,
-		revision: created.revision,
+		revision: created.trigger.revision,
 	});
 	assert.notEqual(run.firing.sessionId, sessionId);
 	assert.equal(r.sessions.get(run.firing.sessionId).origin.kind, 'run-now');
@@ -508,7 +511,7 @@ test('runtime trigger preview, Run now and scheduled firing use the shared sched
 	await assert.rejects(
 		call('triggers_run', {
 			triggerId: created.trigger.id,
-			revision: created.revision,
+			revision: created.trigger.revision,
 		}),
 		/revision changed/,
 	);
@@ -516,7 +519,7 @@ test('runtime trigger preview, Run now and scheduled firing use the shared sched
 	await finish(r, run.firing.sessionId);
 	await call('triggers_enable', {
 		triggerId: created.trigger.id,
-		revision: r.bots.revision,
+		revision: run.trigger.revision,
 		enabled: true,
 	});
 	const cursor = r.service.messages.eventCursor(r.bot.id);
@@ -546,19 +549,16 @@ test('runtime trigger mutation guards reject invalid drafts, forged scope, limit
 		draft(undefined, { botId: 'forged' }),
 		draft({ kind: 'every', intervalMs: 300000, anchor: 0 }),
 	])
-		await assert.rejects(
-			call('triggers_create', { revision: r.bots.revision, draft: bad }),
-		);
+		await assert.rejects(call('triggers_create', { draft: bad }));
 	await assert.rejects(
-		call('triggers_create', { revision: null, draft: draft() }),
-		/revision/,
+		call('triggers_create', { revision: 0, draft: draft() }),
+		/unexpected "revision"/,
 	);
 	await assert.rejects(call('triggers_list', { botId: 'forged' }), /argument/);
 	assert.equal(r.bots.triggers(r.bot.id).length, 0);
-	const revision = r.bots.revision;
 	const racing = await Promise.allSettled([
-		call('triggers_create', { revision, draft: draft() }),
-		call('triggers_create', { revision, draft: draft() }),
+		call('triggers_create', { draft: draft() }),
+		call('triggers_create', { draft: draft() }),
 	]);
 	assert.equal(
 		racing.filter((result) => result.status === 'fulfilled').length,
@@ -572,8 +572,513 @@ test('runtime trigger mutation guards reject invalid drafts, forged scope, limit
 	r.triggers.remove(r.bot.id, r.bots.triggers(r.bot.id)[0].id);
 	for (let i = 0; i < 50; i++) r.triggers.create(r.bot.id, draft());
 	await assert.rejects(
-		call('triggers_create', { revision: r.bots.revision, draft: draft() }),
+		call('triggers_create', { draft: draft(undefined, { name: 'New' }) }),
 		/50 triggers/,
+	);
+});
+
+test('a trigger revision counts definition and blocker changes, never bookkeeping (ADR-0153)', async (t) => {
+	const r = await setup(t);
+	const made = r.triggers.create(r.bot.id, draft());
+	assert.equal(made.revision, 0);
+	const revision = () => r.bots.trigger(r.bot.id, made.id).revision;
+	const put = (patch) =>
+		r.bots.putTrigger({ ...r.bots.trigger(r.bot.id, made.id), ...patch });
+	put({ evaluatedThrough: start + MINUTE });
+	put({ missedCount: 4, missedLatest: start });
+	put({ revision: 99 });
+	r.bots.putFiring({
+		id: 'a'.repeat(24),
+		botId: r.bot.id,
+		triggerId: made.id,
+		triggerName: made.name,
+		firedAt: start,
+		origin: 'trigger',
+		sessionId: null,
+		outcome: 'skipped',
+		reason: 'x',
+	});
+	assert.equal(revision(), 0);
+	let expected = 0;
+	for (const patch of [
+		{ name: 'Other' },
+		{ prompt: 'Other' },
+		{ enabled: false },
+		{ condition: { kind: 'cron', cron: '0 0 * * *' } },
+		{ recovery: 'once' },
+		{ startupRetries: 1 },
+		{ onNeedsHuman: 'keep-running' },
+		{ gate: '/home/bot/gate' },
+	]) {
+		put(patch);
+		assert.equal(revision(), ++expected, JSON.stringify(patch));
+	}
+	r.triggers.block(r.bot.id, made.id, 'Login', 'Add it', 'c'.repeat(24));
+	// The notice is posted in the same call and is bookkeeping.
+	assert.equal(revision(), ++expected);
+	r.triggers.unblock(r.bot.id, made.id);
+	assert.equal(revision(), ++expected);
+	// Naming the expected revision always advances it.
+	r.bots.putTrigger(r.bots.trigger(r.bot.id, made.id), undefined, expected);
+	assert.equal(revision(), ++expected);
+	const path = join(r.root, 'bots.json');
+	assert.equal(
+		new BotStore(path).trigger(r.bot.id, made.id).revision,
+		expected,
+	);
+	const saved = JSON.parse(readFileSync(path, 'utf8'));
+	delete saved.triggers[0].revision;
+	const other = join(r.root, 'older.json');
+	writeFileSync(other, JSON.stringify(saved));
+	assert.equal(new BotStore(other).trigger(r.bot.id, made.id).revision, 0);
+	const { storedTrigger } = await import('../dist/botService/triggerState.js');
+	for (const invalid of [null, -1, 0.5, '0', Number.MAX_SAFE_INTEGER + 1])
+		assert.throws(
+			() => storedTrigger({ ...made, revision: invalid }),
+			/invalid trigger revision/,
+		);
+});
+
+test('a bot write survives unrelated work and yields to a user edit', async (t) => {
+	const r = await setup(t);
+	const { sessionId } = await r.service.send(r.bot.id, 'Manage schedules');
+	const call = (name, args = {}) =>
+		r.service.runtime.call(sessionId, name, args);
+	const { trigger: mine } = await call('triggers_create', { draft: draft() });
+	const { trigger: second } = await call('triggers_create', {
+		draft: draft({ kind: 'cron', cron: '0 0 * * *' }, { name: 'Second' }),
+	});
+	const other = r.bots.save({
+		name: 'Other',
+		agentId: agent.id,
+		signIn: r.bot.signIn,
+	});
+	const before = r.bots.revision;
+	await r.time.advance(start + 5 * MINUTE, r.engine);
+	const fired = r.sessions
+		.list(r.bot.id)
+		.find((s) => s.origin.kind === 'trigger');
+	await finish(r, fired.id);
+	r.triggers.create(other.id, draft());
+	r.triggers.enable(r.bot.id, second.id, false);
+	assert.ok(r.bots.revision > before);
+	const updated = await call('triggers_update', {
+		triggerId: mine.id,
+		revision: mine.revision,
+		draft: draft(),
+	});
+	assert.equal(updated.trigger.revision, mine.revision + 1);
+	// An unchanged update and a repeated disable are stale too.
+	await assert.rejects(
+		call('triggers_update', {
+			triggerId: mine.id,
+			revision: mine.revision,
+			draft: draft(),
+		}),
+		/revision changed/,
+	);
+	const disable = {
+		triggerId: mine.id,
+		revision: updated.trigger.revision,
+		enabled: false,
+	};
+	await call('triggers_enable', disable);
+	await assert.rejects(call('triggers_enable', disable), /revision changed/);
+	const read = (await call('triggers_get', { triggerId: mine.id })).trigger;
+	r.triggers.update(r.bot.id, mine.id, draft(undefined, { prompt: 'Edited' }));
+	const pending = {
+		id: 'b'.repeat(24),
+		botId: r.bot.id,
+		triggerId: mine.id,
+		triggerName: mine.name,
+		firedAt: start,
+		origin: 'trigger',
+		sessionId: null,
+		outcome: 'pending',
+		reason: null,
+	};
+	r.bots.putFiring(pending);
+	for (const [name, args] of [
+		['triggers_update', { draft: draft() }],
+		['triggers_delete', {}],
+		['triggers_enable', { enabled: false }],
+		['triggers_run', {}],
+		['triggers_reset', { confirmed: true }],
+		['triggers_retry', {}],
+	])
+		await assert.rejects(
+			call(name, { triggerId: mine.id, revision: read.revision, ...args }),
+			(e) => e.code === 'conflict',
+			name,
+		);
+	assert.equal(r.bots.trigger(r.bot.id, mine.id).prompt, 'Edited');
+	assert.equal(
+		r.bots.firings(r.bot.id).find((f) => f.id === pending.id).outcome,
+		'pending',
+	);
+});
+
+test('creation is guarded by name while a trigger has it', async (t) => {
+	const r = await setup(t);
+	const { sessionId } = await r.service.send(r.bot.id, 'Manage schedules');
+	const call = (name, args = {}) =>
+		r.service.runtime.call(sessionId, name, args);
+	const create = (name) =>
+		call('triggers_create', { draft: draft(undefined, { name }) });
+	const [a, b] = await Promise.all([create('One'), create('Two')]);
+	await call('triggers_update', {
+		triggerId: a.trigger.id,
+		revision: a.trigger.revision,
+		draft: draft(undefined, { name: 'Renamed' }),
+	});
+	await create('One');
+	await call('triggers_delete', {
+		triggerId: b.trigger.id,
+		revision: b.trigger.revision,
+	});
+	await create('Two');
+	const same = [1, 2].map(
+		() => r.triggers.create(r.bot.id, draft(undefined, { name: 'Same' })).id,
+	);
+	await assert.rejects(
+		create('Same'),
+		(e) => e.code === 'conflict' && e.message.includes(same.sort()[0]),
+	);
+});
+
+test('a refused run or reset leaves the trigger and its memory alone', async (t) => {
+	const r = await setup(t);
+	const { sessionId } = await r.service.send(r.bot.id, 'Manage schedules');
+	const call = (name, args = {}) =>
+		r.service.runtime.call(sessionId, name, args);
+	const { trigger } = await call('triggers_create', { draft: draft() });
+	const at = { triggerId: trigger.id, revision: trigger.revision };
+	await assert.rejects(
+		call('triggers_reset', { ...at, confirmed: false }),
+		/Confirm/,
+	);
+	const enabled = r.service.assertEnabled;
+	r.service.assertEnabled = () => {
+		throw new Error('bot is disabled');
+	};
+	await assert.rejects(call('triggers_run', at), /disabled/);
+	await assert.rejects(call('triggers_retry', at), /disabled/);
+	r.service.assertEnabled = enabled;
+	assert.equal(r.bots.trigger(r.bot.id, trigger.id).revision, trigger.revision);
+	assert.equal(r.triggers.firings(r.bot.id).length, 0);
+	const reset = await call('triggers_reset', { ...at, confirmed: true });
+	assert.equal(reset.trigger.revision, trigger.revision + 1);
+	await assert.rejects(
+		call('triggers_reset', { ...at, confirmed: true }),
+		/revision changed/,
+	);
+});
+
+test('timed Run now admits before effects and checks backlog limits before admission', async (t) => {
+	const r = await setup(t);
+	const trigger = r.triggers.create(r.bot.id, draft());
+	const observations = r.triggers.observations;
+	const checkpoint = observations.checkpoint(trigger);
+	await assert.rejects(
+		r.triggers.runNow(r.bot.id, trigger.id, () => {
+			throw new Error('Admission refused');
+		}),
+		/Admission refused/,
+	);
+	assert.deepEqual(observations.checkpoint(trigger), checkpoint);
+	assert.deepEqual(observations.pending(r.bot.id), []);
+	assert.deepEqual(r.triggers.firings(r.bot.id), []);
+	observations.commit(trigger, checkpoint, Array(1000).fill({}), start, start);
+	const full = observations.checkpoint(trigger);
+	let admitted = false;
+	await assert.rejects(
+		r.triggers.runNow(r.bot.id, trigger.id, () => {
+			admitted = true;
+		}),
+		/Pending source event limit/,
+	);
+	assert.equal(admitted, false);
+	assert.deepEqual(observations.checkpoint(trigger), full);
+	assert.equal(observations.pending(r.bot.id).length, 1000);
+});
+
+test('runtime refusals name the wrong arguments and the accepted ones', async (t) => {
+	const r = await setup(t);
+	const { sessionId } = await r.service.send(r.bot.id, 'Manage schedules');
+	const call = (name, args = {}) =>
+		r.service.runtime.call(sessionId, name, args);
+	const refusal = async (name, args) => {
+		try {
+			await call(name, args);
+		} catch (error) {
+			assert.equal(error.code, 'validation');
+			return error.message;
+		}
+		assert.fail(`${name} was accepted`);
+	};
+	assert.equal(
+		await refusal('triggers_get', { id: 'x' }),
+		'Invalid arguments for triggers_get: unexpected "id"; missing "triggerId". Accepted: triggerId, cursor. Required: triggerId.',
+	);
+	assert.match(
+		await refusal('chat_post', { text: 'hi' }),
+		/missing "key"\. Accepted: text, key, threadId, attachments\. Required: text, key\./,
+	);
+	const { prompt: _prompt, ...rest } = draft();
+	assert.match(
+		await refusal('triggers_create', { draft: { ...rest, text: 'x' } }),
+		/Invalid draft: unexpected "text"; missing "prompt"\. Accepted: .*prompt/,
+	);
+	assert.match(
+		await refusal('triggers_create', { draft: 'x' }),
+		/it must be an object, not a string/,
+	);
+	for (const args of [[], 'wrong', 42])
+		assert.match(
+			await refusal('chat_post', args),
+			/it must be an object.*Accepted: text, key/,
+		);
+	const conditions = [
+		[
+			{ kind: 'every', minutes: 5 },
+			/unexpected "minutes"; missing "intervalMs"/,
+		],
+		[{ kind: 'once' }, /missing "at"/],
+		[{ kind: 'cron', expression: '* * * * *' }, /missing "cron"/],
+		[{ kind: 'command', command: 'ls' }, /missing "intervalMs", "match"/],
+		[{ kind: 'http', url: 'https://x.test' }, /missing "intervalMs"/],
+		[{ kind: 'sse', url: 'https://x.test', match: {} }, /unexpected "match"/],
+		[{ kind: 'files' }, /missing "path"/],
+		[{ kind: 'weekly' }, /kind must be one of: once, every, cron/],
+		[{}, /kind must be one of/],
+		['{"kind":"every"}', /an object, not a string; kind must be one of/],
+	];
+	for (const [condition, expected] of conditions) {
+		assert.match(await refusal('triggers_preview', { condition }), expected);
+		assert.match(await refusal('triggers_test', { condition }), expected);
+		assert.match(
+			await refusal('triggers_create', { draft: draft(condition) }),
+			expected,
+		);
+	}
+	const many = Object.fromEntries(
+		Array.from({ length: 500 }, (_, i) => [`${i}${'x'.repeat(5000)}`, 1]),
+	);
+	const bounded = await refusal('chat_list', many);
+	assert.match(bounded, /and 492 more/);
+	// The bridge cuts errors at 1,024 characters; the accepted list must survive.
+	const escapes = Object.fromEntries(
+		Array.from({ length: 20 }, (_, i) => [`${'\u0001'.repeat(100)}${i}`, 1]),
+	);
+	for (const message of [
+		bounded,
+		await refusal('chat_list', escapes),
+		await refusal('triggers_create', { draft: escapes }),
+	]) {
+		assert.ok(message.length <= 1024, String(message.length));
+		assert.match(message, /Required: .*\.$/);
+	}
+	// An inspect tool without permission is refused before its arguments.
+	await assert.rejects(
+		call('bots_list', { nonsense: 1 }),
+		(e) => !/nonsense|Accepted/.test(e.message),
+	);
+	for (const args of [[], 'wrong', 42])
+		await assert.rejects(
+			call('bots_list', args),
+			(e) => e.code === 'forbidden',
+		);
+	assert.equal(r.bots.triggers(r.bot.id).length, 0);
+});
+
+test('revocation during source protection prevents trigger creates and updates', async (t) => {
+	for (const update of [false, true]) {
+		let release;
+		let entered;
+		const protecting = new Promise((resolve) => {
+			entered = resolve;
+		});
+		const r = await setup(t, {
+			sources: {
+				async protect(_botId, _triggerId, condition) {
+					entered();
+					await new Promise((resolve) => {
+						release = resolve;
+					});
+					return condition;
+				},
+				async run() {},
+			},
+		});
+		const original = update ? r.triggers.create(r.bot.id, draft()) : undefined;
+		const before = r.bots.triggers(r.bot.id);
+		const { sessionId } = await r.service.send(r.bot.id, 'Manage schedules');
+		const result = r.service.runtime.call(
+			sessionId,
+			update ? 'triggers_update' : 'triggers_create',
+			{
+				draft: draft({
+					kind: 'http',
+					url: 'https://example.test',
+					intervalMs: MINUTE,
+				}),
+				...(original
+					? { triggerId: original.id, revision: original.revision }
+					: {}),
+			},
+		);
+		await protecting;
+		r.service.runtime.revoke(sessionId);
+		release();
+		await assert.rejects(result, /active/);
+		assert.deepEqual(r.bots.triggers(r.bot.id), before);
+	}
+});
+
+test('a run refused because its source is running consumes no revision', async (t) => {
+	let release;
+	const sources = {
+		protect: async (_b, _t, s) => s,
+		run: () =>
+			new Promise((resolve) => {
+				release = resolve;
+			}),
+	};
+	const r = await setup(t, { sources });
+	const { sessionId } = await r.service.send(r.bot.id, 'Manage schedules');
+	const call = (name, args = {}) =>
+		r.service.runtime.call(sessionId, name, args);
+	const { trigger } = await call('triggers_create', {
+		draft: draft({
+			kind: 'command',
+			command: 'check',
+			intervalMs: 5 * MINUTE,
+			match: { kind: 'changed' },
+		}),
+	});
+	const at = (revision) => ({ triggerId: trigger.id, revision });
+	const running = call('triggers_run', at(trigger.revision));
+	await flush();
+	const held = r.bots.trigger(r.bot.id, trigger.id).revision;
+	assert.equal(held, trigger.revision + 1);
+	await assert.rejects(call('triggers_run', at(held)), /already running/);
+	assert.equal(r.bots.trigger(r.bot.id, trigger.id).revision, held);
+	release();
+	await running;
+});
+
+test('listed source tools reach the trigger service and reset and retry are recorded', async (t) => {
+	const r = await setup(t);
+	const { sessionId } = await r.service.send(r.bot.id, 'Manage schedules');
+	const call = (name, args = {}) =>
+		r.service.runtime.call(sessionId, name, args);
+	const { trigger } = await call('triggers_create', { draft: draft() });
+	const tested = await call('triggers_test', { condition: draft().condition });
+	assert.match(tested.diagnostics, /Time source/);
+	assert.deepEqual(await call('triggers_memory', { triggerId: trigger.id }), {
+		total: 0,
+		ids: [],
+		next: null,
+	});
+	const reset = await call('triggers_reset', {
+		triggerId: trigger.id,
+		revision: trigger.revision,
+		confirmed: true,
+	});
+	const retried = await call('triggers_retry', {
+		triggerId: trigger.id,
+		revision: reset.trigger.revision,
+	});
+	assert.equal(retried.trigger.revision, trigger.revision + 2);
+	for (let i = 0; i < 5; i++) await flush();
+	const tools = r.service.messages
+		.list(r.bot.id, { limit: 25 })
+		.items.map((m) => m.activity?.tool);
+	assert.ok(tools.includes('triggers_reset'));
+	assert.ok(tools.includes('triggers_retry'));
+});
+
+test('an oversized source test or memory page is cut, and an abort stops the test', async (t) => {
+	let observed;
+	let aborted = false;
+	const sources = {
+		protect: async (_b, _t, s) => s,
+		run: async (_b, _s, options, observe) => {
+			if (observed) return observe(observed);
+			await new Promise((resolve) =>
+				options.signal.addEventListener('abort', resolve, { once: true }),
+			);
+			aborted = true;
+			throw new Error('Source cancelled');
+		},
+	};
+	const r = await setup(t, { sources });
+	const { sessionId } = await r.service.send(r.bot.id, 'Manage schedules');
+	const condition = {
+		kind: 'command',
+		command: 'check',
+		intervalMs: 5 * MINUTE,
+		match: { kind: 'contains', text: 'x' },
+	};
+	const stop = new AbortController();
+	const testing = r.service.runtime.call(
+		sessionId,
+		'triggers_test',
+		{ condition },
+		stop.signal,
+	);
+	await flush();
+	stop.abort();
+	await assert.rejects(testing);
+	assert.equal(aborted, true);
+	observed = { stdout: 'x"\\\n'.repeat(2000), stderr: '', exitCode: 0 };
+	const cut = await r.service.runtime.call(sessionId, 'triggers_test', {
+		condition,
+	});
+	assert.equal(cut.truncated, true);
+	assert.ok(cut.diagnostics.length > 0);
+	assert.ok(Buffer.byteLength(JSON.stringify(cut)) <= 8192);
+	const { trigger } = await r.service.runtime.call(
+		sessionId,
+		'triggers_create',
+		{ draft: draft() },
+	);
+	const stored = r.bots.trigger(r.bot.id, trigger.id);
+	const ids = Array.from(
+		{ length: 30 },
+		(_, i) => `${i}-${'"'.repeat(i === 5 ? 4000 : 500)}`,
+	);
+	r.triggers.observations.commit(
+		stored,
+		{ ...r.triggers.observations.checkpoint(stored), ids },
+		[],
+		start,
+		start,
+	);
+	const seen = [];
+	let offset = 0;
+	while (offset !== null) {
+		const page = await r.service.runtime.call(sessionId, 'triggers_memory', {
+			triggerId: trigger.id,
+			offset,
+		});
+		seen.push(...page.ids.map((id) => Number.parseInt(id, 10)));
+		offset = page.next;
+	}
+	assert.deepEqual(
+		seen,
+		ids.map((_, i) => i),
+	);
+});
+
+test('no runtime tool or briefing speaks of a server revision', async (t) => {
+	const r = await setup(t);
+	const { sessionId } = await r.service.send(r.bot.id, 'Hello');
+	const { BOT_RUNTIME_TOOLS } = await import('../dist/botService/runtime.js');
+	assert.doesNotMatch(JSON.stringify(BOT_RUNTIME_TOOLS), /server revision/i);
+	assert.doesNotMatch(
+		r.service.runtime.briefing(sessionId),
+		/server revision/i,
 	);
 });
 
@@ -2487,14 +2992,10 @@ test('runtime trigger changes are recorded as actions in the chat (ADR-0134)', a
 		r.service.messages
 			.list(r.bot.id, { limit: 25 })
 			.items.filter((m) => m.activity !== undefined);
-	const initial = await call('triggers_list');
 	await call('triggers_preview', { condition: draft().condition });
 	await settle();
 	assert.equal(actions().length, 0, 'reads and previews record nothing');
-	const created = await call('triggers_create', {
-		revision: initial.revision,
-		draft: draft(),
-	});
+	const created = await call('triggers_create', { draft: draft() });
 	await settle();
 	const [create] = actions();
 	assert.equal(create.activity.tool, 'triggers_create');
@@ -2508,7 +3009,7 @@ test('runtime trigger changes are recorded as actions in the chat (ADR-0134)', a
 	await assert.rejects(
 		call('triggers_update', {
 			triggerId: 'f'.repeat(24),
-			revision: created.revision,
+			revision: created.trigger.revision,
 			draft: draft(),
 		}),
 	);
@@ -2523,7 +3024,7 @@ test('runtime trigger changes are recorded as actions in the chat (ADR-0134)', a
 	assert.match(failed.excerpt, /^Couldn't change a trigger/);
 	await call('triggers_delete', {
 		triggerId: created.trigger.id,
-		revision: created.revision,
+		revision: created.trigger.revision,
 	});
 	await settle();
 	const deleted = actions()[0];

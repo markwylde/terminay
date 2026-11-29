@@ -16,6 +16,26 @@ import {
 	temporaryEngineCode,
 } from './startup.js';
 
+/** What an ordinary execution uses. Claude Code defers MCP tool definitions
+ * behind a search unless a tool carries this mark; other clients ignore it. */
+const EVERYDAY_TOOLS: ReadonlySet<string> = new Set([
+	'chat_post',
+	'chat_get',
+	'chat_list',
+	'triggers_list',
+	'triggers_get',
+	'triggers_create',
+	'triggers_update',
+	'triggers_delete',
+	'triggers_enable',
+	'outcome_report',
+]);
+const LISTED_TOOLS = BOT_RUNTIME_TOOLS.map((tool) =>
+	EVERYDAY_TOOLS.has(tool.name)
+		? { ...tool, _meta: { 'anthropic/alwaysLoad': true } }
+		: tool,
+);
+
 const RELAY_START_DEADLINE_MS = 60_000;
 const RELAY_READY_DEADLINE_MS = 10_000;
 const ADAPTER_START_DEADLINE_MS = 60_000;
@@ -244,7 +264,7 @@ export async function openBotRuntimeBridge(
 						'Agent connected to terminay_bot and loaded its tools.',
 					);
 				}
-				reply({ tools: BOT_RUNTIME_TOOLS });
+				reply({ tools: LISTED_TOOLS });
 				return;
 			}
 			if (request.method === 'runtime/check-work') {

@@ -11,7 +11,11 @@ import {
 	type ControlRequestContext,
 	ControlEndpointError,
 } from './controlEndpoint.js';
-import { type ProjectHandleCodec, reachOf } from './workspaceReach.js';
+import {
+	PROJECT_UNAVAILABLE,
+	type ProjectHandleCodec,
+	reachOf,
+} from './workspaceReach.js';
 import type {
 	TabRef,
 	WorkspaceViewControlAdapter,
@@ -91,7 +95,7 @@ export function createWorkspaceViewAdapter(
 		if (projectId === undefined || !reaches(context, state, projectId))
 			throw new ControlEndpointError(
 				'not_found',
-				'The requested project is unavailable.',
+				PROJECT_UNAVAILABLE,
 			);
 		return projectId;
 	};
@@ -336,7 +340,7 @@ export function createWorkspaceViewAdapter(
 			if (!reaches(context, state, projectId))
 				throw new ControlEndpointError(
 					'not_found',
-					'The requested project is unavailable.',
+					PROJECT_UNAVAILABLE,
 				);
 			const before = new Set(Object.keys(state.folders));
 			await applyOrRefuse(options, context, {

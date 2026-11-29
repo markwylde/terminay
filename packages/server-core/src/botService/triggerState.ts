@@ -83,6 +83,9 @@ export function storedTrigger(value: unknown): BotTrigger {
 		(d.missedCount as number) < 0
 	)
 		throw new BotError('validation', 'invalid trigger');
+	const revision = d.revision === undefined ? 0 : d.revision;
+	if (!Number.isSafeInteger(revision) || (revision as number) < 0)
+		throw new BotError('validation', 'invalid trigger revision');
 	const raw = object(d.condition);
 	const condition = triggerCondition(
 		raw,
@@ -114,6 +117,7 @@ export function storedTrigger(value: unknown): BotTrigger {
 			typeof d.generation === 'string'
 				? triggerId(d.generation)
 				: triggerId(d.id),
+		revision: revision as number,
 		...(condition.kind === 'event'
 			? {
 					unsupported:
@@ -131,6 +135,24 @@ export function storedTrigger(value: unknown): BotTrigger {
 			? {}
 			: { blocker: triggerBlocker(d.blocker) }),
 	};
+}
+/**
+ * What a trigger's revision covers (ADR-0153): its definition and what it waits
+ * for. Evaluation, missed counts and notice delivery are bookkeeping.
+ */
+export function triggerSubstance(t: BotTrigger): string {
+	return JSON.stringify([
+		t.name,
+		t.enabled,
+		t.prompt,
+		t.condition,
+		t.recovery,
+		t.startupRetries,
+		t.onNeedsHuman,
+		t.gate,
+		t.generation,
+		t.blocker ? [t.blocker.id, t.blocker.reason, t.blocker.action] : null,
+	]);
 }
 /** A gate is a container path: trimmed, omitted when empty, bounded, and free
  * of line breaks and NUL so it stays one shell word. */
