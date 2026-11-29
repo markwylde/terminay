@@ -96,7 +96,7 @@ import {
 	type BotRuntimeBridge,
 	openBotRuntimeBridge,
 } from './runtimeBridge.js';
-import { BotSessionStore } from './sessions.js';
+import { BOT_SERVER_STOPPED_REASON, BotSessionStore } from './sessions.js';
 import {
 	BotStartupError,
 	classifyStartup,
@@ -317,6 +317,7 @@ export class BotService extends EventEmitter {
 	readonly now: () => number;
 	private revision = 0;
 	private initialized = false;
+	private shuttingDown = false;
 	private reconciling?: Promise<void>;
 	private readonly cancelledStarts = new Set<string>();
 	/** Executions the next firing of their trigger replaces or finishes. */
@@ -566,6 +567,33 @@ export class BotService extends EventEmitter {
 				`Session ${record.id} ended because its background work was stopped at a time limit, so its task may be unfinished. Open it in Sessions to see what it completed.`,
 				record.id,
 				`background-stopped:${record.id}`,
+			);
+		} catch (error) {
+			console.error(
+				`[terminay] bot notice failed: bot=${record.botId} session=${record.id}:`,
+				error,
+			);
+		}
+	}
+	/** Tell the user once about work the server cut off when it stopped. */
+	private postServerStoppedNotice(record: BotSessionRecord): void {
+		if (
+			record.state !== 'interrupted' ||
+			record.reason !== BOT_SERVER_STOPPED_REASON ||
+			record.origin.kind === 'remember' ||
+			record.origin.kind === 'check-in' ||
+			// Nothing was cut off before hand-over, except a user's message.
+			(record.dispatchedAt == null && record.origin.kind !== 'chat') ||
+			(record.endedAt ?? 0) <= this.messages.clearedAt(record.botId)
+		)
+			return;
+		try {
+			this.messages.post(
+				record.botId,
+				'bot',
+				`The server stopped while session ${record.id} was running, so its task may be unfinished. Send a message to start a new session and carry on.`,
+				record.id,
+				`server-stopped:${record.id}`,
 			);
 		} catch (error) {
 			console.error(
@@ -1578,20 +1606,37 @@ export class BotService extends EventEmitter {
 			throw new BotError('conflict', 'permission request is no longer active');
 		live.client.answer(permissionId, optionId);
 	}
-	async stopBot(botId: string): Promise<void> {
+	stopBot(botId: string): Promise<void> {
+		return this.stopBotFor(botId, 'bot-stop');
+	}
+	private async stopBotFor(
+		botId: string,
+		reason: 'bot-stop' | 'shutdown',
+	): Promise<void> {
+		const failures: unknown[] = [];
 		this.stoppingBots.add(botId);
 		try {
-			if (this.bots.get(botId).enabled === false) this.queue.pause(botId);
-			else await this.queue.block(botId);
+			if (reason !== 'shutdown' && this.bots.get(botId).enabled === false)
+				this.queue.pause(botId);
+			else
+				await this.queue.block(
+					botId,
+					reason === 'shutdown' ? 'server restarted' : undefined,
+				);
 			for (const record of this.sessions.list(botId))
 				if (
 					this.live.has(record.id) ||
 					['running', 'needs-you'].includes(record.state)
 				)
-					await this.closeLive(record.id, 'bot-stop');
+					await this.closeLive(record.id, reason).catch((error) => {
+						// A shutdown still closes, and records, every other execution.
+						if (reason !== 'shutdown') throw error;
+						failures.push(error);
+					});
 		} finally {
 			this.stoppingBots.delete(botId);
 		}
+		if (failures.length) throw failures[0];
 	}
 	/**
 	 * A bot blocked by unconfirmed process cleanup retries ending only those
@@ -2029,6 +2074,9 @@ export class BotService extends EventEmitter {
 							),
 							256,
 						);
+						// Shutdown may have cancelled the start while secrets were read.
+						if (this.cancelledStarts.delete(record.id))
+							return { cleanup: 'ok' };
 						const attempts = [
 							...(this.sessions.get(record.id).attempts ?? []),
 							{ ...failure.failure, at, cause },
@@ -2177,6 +2225,11 @@ export class BotService extends EventEmitter {
 							await this.remember.prompt(record.botId, record.origin.messageId),
 						)
 					: undefined;
+			// Closed while those were read: the task is not handed over.
+			if (live.closing) {
+				await live.stop;
+				return { cleanup: 'ok' };
+			}
 			live.turn = true;
 			this.sessions.append(record.id, {
 				kind: 'user',
@@ -2238,6 +2291,10 @@ export class BotService extends EventEmitter {
 						botFailure(error)?.message ??
 						failureReason,
 				).catch(() => failureReason);
+				// Diagnostics await engine and credential reads too. A cancelled
+				// startup keeps the outcome closeLive already recorded.
+				if (!live && this.cancelledStarts.delete(record.id))
+					return { cleanup: 'ok' };
 				this.sessions.runner(
 					record.id,
 					`\nBot execution failed: ${reason}\n${detail}\n`,
@@ -2302,7 +2359,8 @@ export class BotService extends EventEmitter {
 			if (rememberLimit !== undefined)
 				this.sessions.patch(record.id, { reason: rememberLimit });
 			this.sessions.commit(record.id);
-			this.sessions.retain(record.botId);
+			// Startup retains, after posting the notices this shutdown leaves.
+			if (!this.shuttingDown) this.sessions.retain(record.botId);
 		}
 		// Only a completed pass whose cleanup was confirmed records; a failed
 		// cleanup fails it, even when it does not block the bot.
@@ -2490,7 +2548,7 @@ export class BotService extends EventEmitter {
 	}
 	private closeLive(
 		id: string,
-		reason: 'stop' | 'end' | 'suspend' | 'bot-stop' | 'failure',
+		reason: 'stop' | 'end' | 'suspend' | 'bot-stop' | 'shutdown' | 'failure',
 	): Promise<void> {
 		try {
 			this.runtime.revoke(id);
@@ -2508,6 +2566,7 @@ export class BotService extends EventEmitter {
 				// process left behind when it died, before reconcile reached it.
 				this.sessions.patch(id, {
 					state: 'interrupted',
+					reason: BOT_SERVER_STOPPED_REASON,
 					open: false,
 					permission: null,
 					permissions: [],
@@ -2524,11 +2583,14 @@ export class BotService extends EventEmitter {
 						new BotStartupError('prepare', 'other', false, 'stopped'),
 					);
 				this.sessions.patch(id, {
-					state: 'stopped',
+					...(reason === 'shutdown'
+						? { state: 'interrupted', reason: BOT_SERVER_STOPPED_REASON }
+						: { state: 'stopped' }),
 					open: false,
 					permission: null,
 					permissions: [],
 					endedAt: this.now(),
+					retryAt: null,
 				});
 			}
 			return Promise.resolve();
@@ -2538,7 +2600,13 @@ export class BotService extends EventEmitter {
 		live.stop = (async () => {
 			let cleanup: unknown;
 			try {
-				await live.runner.close(reason === 'failure' ? 'end' : reason);
+				await live.runner.close(
+					reason === 'failure'
+						? 'end'
+						: reason === 'shutdown'
+							? 'bot-stop'
+							: reason,
+				);
 			} catch (error) {
 				// The session is still recorded and its capability revoked;
 				// the caller counts the failure.
@@ -2553,10 +2621,13 @@ export class BotService extends EventEmitter {
 						? 'failed'
 						: reason === 'end'
 							? 'completed'
-							: 'stopped';
+							: reason === 'shutdown'
+								? 'interrupted'
+								: 'stopped';
 			const open = false;
 			this.sessions.patch(id, {
 				state,
+				...(reason === 'shutdown' ? { reason: BOT_SERVER_STOPPED_REASON } : {}),
 				permission: null,
 				permissions: [],
 				open,
@@ -2611,6 +2682,7 @@ export class BotService extends EventEmitter {
 					...(interrupted
 						? {
 								state: 'interrupted',
+								reason: BOT_SERVER_STOPPED_REASON,
 								open: false,
 								endedAt: this.now(),
 								retryAt: null,
@@ -2625,7 +2697,10 @@ export class BotService extends EventEmitter {
 						? { state: 'stopped', open: false, reason: 'server restarted' }
 						: {}),
 					...(r.firing === 'pending'
-						? { firing: 'skipped', reason: 'server restarted' }
+						? {
+								firing: 'skipped',
+								...(!interrupted ? { reason: 'server restarted' } : {}),
+							}
 						: {}),
 				});
 			}
@@ -2644,6 +2719,9 @@ export class BotService extends EventEmitter {
 					cleaned = false;
 				}
 			}
+			// Before retention, which may remove an old execution's record.
+			for (const session of this.sessions.list(bot.id))
+				this.postServerStoppedNotice(session);
 			this.sessions.retain(bot.id);
 		}
 		if (driver) {
@@ -2705,16 +2783,22 @@ export class BotService extends EventEmitter {
 	}
 
 	async shutdown(): Promise<void> {
+		this.shuttingDown = true;
 		this.checkIns.stop();
 		this.failureFollowUps.stop();
 		this.triggers.stop();
 		await this.triggers.idle();
 		this.initialized = false;
-		for (const bot of this.bots.list()) await this.stopBot(bot.id);
+		const failures: unknown[] = [];
+		for (const bot of this.bots.list())
+			await this.stopBotFor(bot.id, 'shutdown').catch((error) => {
+				failures.push(error);
+			});
 		this.connections.close();
 		this.sessions.close();
 		for (const detach of this.detach) detach();
 		await this.hooks.dispose?.();
+		if (failures.length) throw failures[0];
 	}
 	private serialize<T>(botId: string, work: () => Promise<T>): Promise<T> {
 		const next = (this.mutations.get(botId) ?? Promise.resolve())
