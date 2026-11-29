@@ -109,6 +109,24 @@ test('private MCP relay serves only scoped tools, preserves framing, redacts tok
 	const catalog = await request(2, 'tools/list');
 	bridge.assertConnected();
 	assert.ok(catalog.result.tools.some((tool) => tool.name === 'chat_post'));
+	assert.deepEqual(
+		catalog.result.tools
+			.filter((tool) => tool._meta?.['anthropic/alwaysLoad'] === true)
+			.map((tool) => tool.name)
+			.sort(),
+		[
+			'chat_get',
+			'chat_list',
+			'chat_post',
+			'outcome_report',
+			'triggers_create',
+			'triggers_delete',
+			'triggers_enable',
+			'triggers_get',
+			'triggers_list',
+			'triggers_update',
+		],
+	);
 	assert.equal(
 		catalog.result.tools.filter((tool) => tool.name.startsWith('triggers_'))
 			.length,
@@ -247,10 +265,14 @@ test('private MCP relay serves only scoped tools, preserves framing, redacts tok
 	writeFileSync(envFile, guard);
 	writeFileSync(prefixFile, claudeGuard, { mode: 0o755 });
 	const claudeShell = async (command) => {
-		const child = spawn('/bin/bash', ['-c', '-l', `${prefixFile} '${command}'`], {
-			env: { ...process.env, ...environment, BASH_ENV: envFile },
-			stdio: ['ignore', 'pipe', 'pipe'],
-		});
+		const child = spawn(
+			'/bin/bash',
+			['-c', '-l', `${prefixFile} '${command}'`],
+			{
+				env: { ...process.env, ...environment, BASH_ENV: envFile },
+				stdio: ['ignore', 'pipe', 'pipe'],
+			},
+		);
 		let output = '',
 			stderr = '';
 		child.stdout.on('data', (b) => (output += b));
@@ -269,7 +291,9 @@ test('private MCP relay serves only scoped tools, preserves framing, redacts tok
 	}
 	assert.equal((await claudeShell('printf nested-ok')).output, 'nested-ok');
 	assert.equal(
-		(await claudeShell('env | grep -c ^TERMINAY_RUNTIME_ || true')).output.trim(),
+		(
+			await claudeShell('env | grep -c ^TERMINAY_RUNTIME_ || true')
+		).output.trim(),
 		'0',
 	);
 	active = false;

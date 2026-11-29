@@ -18,6 +18,7 @@ import {
 	type ProjectHandleCodec,
 	reachOf,
 	type WindowHandleCodec,
+	PROJECT_UNAVAILABLE,
 } from './workspaceReach.js';
 import { requestAgentView } from './workspaceViewAdapter.js';
 
@@ -110,7 +111,7 @@ export function createAppControlAdapter(
 				handle === undefined ? 'bad_request' : 'not_found',
 				handle === undefined
 					? 'project must be a project handle from list_projects'
-					: 'The requested project is unavailable.',
+					: PROJECT_UNAVAILABLE,
 			);
 		return project;
 	};

@@ -740,9 +740,7 @@ test('runtime trigger tools read and write the gate and explain it', async (t) =
 	const { sessionId } = await r.service.send(r.bot.id, 'Manage my triggers');
 	const call = (name, args = {}) =>
 		r.service.runtime.call(sessionId, name, args);
-	const { revision } = await call('triggers_list');
 	const created = await call('triggers_create', {
-		revision,
 		draft: draft(
 			{ gate: '/home/bot/gates/new-pulls.sh' },
 			{ kind: 'cron', cron: '0 0 * * *' },
@@ -753,7 +751,7 @@ test('runtime trigger tools read and write the gate and explain it', async (t) =
 	await assert.rejects(
 		call('triggers_update', {
 			triggerId: created.trigger.id,
-			revision: created.revision,
+			revision: created.trigger.revision,
 			draft: draft(
 				{ gate: 'x'.repeat(4097) },
 				{ kind: 'cron', cron: '0 0 * * *' },
@@ -763,7 +761,7 @@ test('runtime trigger tools read and write the gate and explain it', async (t) =
 	);
 	const cleared = await call('triggers_update', {
 		triggerId: created.trigger.id,
-		revision: created.revision,
+		revision: created.trigger.revision,
 		draft: draft({ gate: '' }, { kind: 'cron', cron: '0 0 * * *' }),
 	});
 	assert.equal('gate' in cleared.trigger, false);

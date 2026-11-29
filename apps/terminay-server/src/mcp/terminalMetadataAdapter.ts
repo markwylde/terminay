@@ -8,7 +8,11 @@ import {
 	type ControlRequestContext,
 } from './controlEndpoint.js';
 import type { TerminalControlAdapter } from './dispatcher.js';
-import { type ProjectHandleCodec, reachOf } from './workspaceReach.js';
+import {
+	type ProjectHandleCodec,
+	reachOf,
+	PROJECT_UNAVAILABLE,
+} from './workspaceReach.js';
 
 /**
  * `update_terminal` and `move_terminal_to_project` (ADR-0072) over the
@@ -113,10 +117,7 @@ export function createTerminalMetadataAdapter(
 			const to =
 				projectId === undefined ? undefined : state.projects[projectId];
 			if (to === undefined)
-				throw new ControlEndpointError(
-					'not_found',
-					'The requested project is unavailable.',
-				);
+				throw new ControlEndpointError('not_found', PROJECT_UNAVAILABLE);
 			if (
 				isAutomationSpace(to) ||
 				isAutomationSpace(state.projects[panel.projectId])

@@ -22,6 +22,7 @@ import {
 import { BOT_TRIGGER_TOOLS, callTriggerTool } from './runtimeTriggers.js';
 import type { BotService } from './service.js';
 import { BotError, object, text } from './store.js';
+import { checkFields } from './toolArguments.js';
 import { triggerId } from './triggerState.js';
 
 /** Trigger tools that change or run a trigger, and so are recorded. */
@@ -31,6 +32,8 @@ const TRIGGER_ACTIONS: ReadonlySet<string> = new Set([
 	'triggers_delete',
 	'triggers_enable',
 	'triggers_run',
+	'triggers_reset',
+	'triggers_retry',
 ]);
 
 const schema = (
@@ -163,7 +166,7 @@ export const BOT_RUNTIME_TOOLS = [
 	{
 		name: 'outcome_report',
 		description:
-			'Report what you judged about the problem you were woken for or met: outside-control (not yours to fix), needs-human (blocked until the user acts; give the action), or fixed (you fixed what was yours). Naming a trigger, or a needs-human/fixed report for one, needs the current server revision. needs-human pauses that trigger and posts once; fixed resumes it.',
+			"Report what you judged about the problem you were woken for or met: outside-control (not yours to fix), needs-human (blocked until the user acts; give the action), or fixed (you fixed what was yours). Naming a trigger, or a needs-human/fixed report for one, needs that trigger's current revision. needs-human pauses that trigger and posts once; fixed resumes it.",
 		inputSchema: schema(
 			{
 				disposition: { enum: ['outside-control', 'needs-human', 'fixed'] },
@@ -693,7 +696,7 @@ export class BotExecutionRuntime {
 			terminay
 				? "Use the scoped bot-runtime MCP tools for communication, coordination and managing your own triggers. You also have the `terminay` MCP server, with full control of the user's Terminay: projects, terminals, tabs, the window layout and settings. When the user asks for anything in Terminay, do it with those tools; never tell them you cannot or to ask Pixel."
 				: 'Use the scoped bot-runtime MCP tools for communication, coordination and managing your own triggers. You have no Terminay workspace/project/terminal authority.',
-			'Use triggers_list to find your schedules, triggers_get to read prompt slices, and triggers_preview to check the next five dates in the server time zone. You can create/update/delete, enable/disable or run your own triggers. Mutations require the latest server revision returned by list/get or a previous mutation. On conflict, re-read and inspect before retrying; do not create duplicate schedules. Give a trigger a gate, a cheap read-only script that prints why there is nothing to do, whenever one can rule out a pointless run: it stops the trigger starting wasteful AI sessions.',
+			"Use triggers_list to find your schedules, triggers_get to read prompt slices, and triggers_preview to check the next five dates in the server time zone. You can create/update/delete, enable/disable or run your own triggers. Creating takes no revision, and refuses a name you already use. Every other change takes that trigger's own revision, returned by list/get or a previous change to it. On conflict, re-read and inspect before retrying; do not create duplicate schedules. Give a trigger a gate, a cheap read-only script that prints why there is nothing to do, whenever one can rule out a pointless run: it stops the trigger starting wasteful AI sessions.",
 			`There ${active.length === 1 ? 'is' : 'are'} currently ${active.length} other active execution${active.length === 1 ? '' : 's'} of this bot (otherExecutions; queuedExecutions are waiting to start). They run alongside you, and you can use the shell and desktop without waiting for them. Decide how your task relates to each one: stop it with sessions_stop, steer it with sessions_post, replace it with sessions_replace using its observed revision, or leave it running and do your own work.`,
 			'The desktop and browser are shared with every other execution of this bot. Do not drive them while another active execution is using them. This briefing is a snapshot from when you started, so re-check with sessions_list or events_next before taking the desktop, and coordinate first if another execution is on it. Shell work in separate directories can run side by side.',
 			'sessions_post means accepted into an inbox, not delivered to the provider. Read/ack your inbox before posting a result. Check events_next when relevant; it supports bounded waiting and cursor continuation.',
@@ -784,13 +787,12 @@ export class BotExecutionRuntime {
 		if (!tool) throw new BotError('validation', 'Unknown bot runtime tool');
 		// Before any argument is examined, so a refusal reveals nothing.
 		if (isInspectTool(name)) assertCanInspect(this.service, source.botId);
-		const properties = tool.inputSchema.properties;
-		for (const key of Object.keys(a))
-			if (!(key in properties))
-				throw new BotError('validation', 'Unknown tool argument');
-		for (const key of tool.inputSchema.required)
-			if (a[key] === undefined)
-				throw new BotError('validation', `Missing argument: ${key}`);
+		checkFields(
+			`arguments for ${name}`,
+			a,
+			Object.keys(tool.inputSchema.properties),
+			tool.inputSchema.required,
+		);
 		const page = {
 			cursor:
 				a.cursor === undefined ? undefined : text(a.cursor, 4096, 'cursor'),
@@ -811,6 +813,10 @@ export class BotExecutionRuntime {
 			case 'triggers_enable':
 			case 'triggers_preview':
 			case 'triggers_run':
+			case 'triggers_test':
+			case 'triggers_memory':
+			case 'triggers_reset':
+			case 'triggers_retry':
 				result = await this.recordingTriggerAction(source.botId, id, name, a);
 				break;
 			case 'chat_list':
@@ -1152,16 +1158,20 @@ export class BotExecutionRuntime {
 						'validation',
 						'revision is required when a report names or changes a trigger; read it with triggers_get',
 					);
-				if (a.revision !== triggers.list(botId).revision)
+			}
+			const find = () =>
+				trigger === null
+					? undefined
+					: triggers.list(botId).triggers.find((t) => t.id === trigger);
+			const assertObserved = () => {
+				const found = find();
+				if (found && (named || changesTrigger) && a.revision !== found.revision)
 					throw new BotError(
 						'conflict',
-						'Trigger server revision changed; re-read the trigger before reporting',
+						'Trigger revision changed; re-read it with triggers_get before reporting',
 					);
-			}
-			// A trigger that has since been deleted is reported, not changed.
-			const live =
-				trigger !== null &&
-				triggers.list(botId).triggers.some((t) => t.id === trigger);
+			};
+			assertObserved();
 			const reason = utf8(
 				await this.service.redactMessage(botId, rawReason),
 				512,
@@ -1171,6 +1181,10 @@ export class BotExecutionRuntime {
 					? null
 					: utf8(await this.service.redactMessage(botId, rawAction), 512);
 			current = this.current(source.id);
+			// Again, with no await before the outcome and blocker are written.
+			assertObserved();
+			// A trigger that has since been deleted is reported, not changed.
+			const live = find() !== undefined;
 			const outcome = {
 				disposition,
 				reason,
@@ -1203,11 +1217,8 @@ export class BotExecutionRuntime {
 				disposition,
 				triggerId: outcome.triggerId,
 				posted,
-				waitingForUser:
-					live &&
-					!!triggers.list(botId).triggers.find((t) => t.id === trigger)
-						?.blocker,
-				revision: triggers.list(botId).revision,
+				waitingForUser: live && !!find()?.blocker,
+				revision: find()?.revision ?? null,
 			};
 			const r = this.current(source.id);
 			this.update(

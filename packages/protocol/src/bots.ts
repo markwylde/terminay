@@ -431,6 +431,8 @@ export interface BotTrigger extends Omit<BotTriggerDraft, 'condition'> {
 	/** Present while the trigger waits for the user. */
 	readonly blocker?: BotTriggerBlocker | null;
 	readonly generation?: string;
+	/** Advances when this trigger changes, never with scheduler bookkeeping. */
+	readonly revision?: number;
 	readonly health?: BotSourceHealth;
 	readonly unsupported?: string;
 	readonly id: string;

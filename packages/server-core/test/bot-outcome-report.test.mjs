@@ -30,8 +30,11 @@ function setup(t) {
 	const sessions = new BotSessionStore(join(root, 'sessions'));
 	t.after(() => sessions.close());
 	const state = {
-		revision: 7,
-		triggers: [{ id: TRIGGER, name: 'Tickets', onNeedsHuman: 'pause' }],
+		// The server's own number moves with everything; nothing may compare it.
+		revision: 400,
+		triggers: [
+			{ id: TRIGGER, name: 'Tickets', onNeedsHuman: 'pause', revision: 7 },
+		],
 	};
 	const triggers = {
 		list: (botId) => ({
@@ -46,7 +49,7 @@ function setup(t) {
 				reason,
 				action,
 			};
-			state.revision++;
+			t.revision++;
 			if (fresh)
 				messages.post(
 					bot,
@@ -58,8 +61,9 @@ function setup(t) {
 			return fresh;
 		},
 		unblock(_bot, id) {
-			delete state.triggers.find((x) => x.id === id).blocker;
-			state.revision++;
+			const t = state.triggers.find((x) => x.id === id);
+			delete t.blocker;
+			t.revision++;
 		},
 	};
 	let runtime;
@@ -69,8 +73,10 @@ function setup(t) {
 		triggers,
 		now: () => Date.now(),
 		queue: { promote: () => true, active: () => [] },
-		redactMessage: async (_bot, text) =>
-			text.replaceAll('hunter2', '[redacted]'),
+		redactMessage: async (_bot, text) => {
+			state.onRedact?.();
+			return text.replaceAll('hunter2', '[redacted]');
+		},
 		postBotMessage: async (id, text, key) => {
 			runtime.assert(id);
 			return messages.post(sessions.get(id).botId, 'bot', text, id, key);
@@ -269,6 +275,50 @@ test('a stale revision is refused and the blocker stays; the current one clears 
 	});
 	assert.equal(fixed.waitingForUser, false);
 	assert.equal(r.state.triggers[0].blocker, undefined);
+});
+
+test('unrelated store changes do not make a report stale, and a replay outlives the revision', async (t) => {
+	const r = setup(t);
+	const me = r.fromTrigger();
+	const args = {
+		disposition: 'needs-human',
+		reason: 'Login refused',
+		action: 'Add the password',
+		revision: 7,
+		key: 'a',
+	};
+	r.state.onRedact = () => {
+		r.state.revision++;
+	};
+	const first = await r.runtime.call(me.id, 'outcome_report', args);
+	assert.equal(first.revision, 8);
+	r.state.triggers[0].revision = 20;
+	assert.deepEqual(await r.runtime.call(me.id, 'outcome_report', args), first);
+	assert.equal(r.posts().length, 1);
+});
+
+test('a trigger changed while the report is being redacted refuses it whole', async (t) => {
+	const r = setup(t);
+	const me = r.fromTrigger();
+	// Key, reason, action: change it at the last one.
+	let redactions = 0;
+	r.state.onRedact = () => {
+		if (++redactions === 3) r.state.triggers[0].revision++;
+	};
+	await assert.rejects(
+		r.runtime.call(me.id, 'outcome_report', {
+			disposition: 'needs-human',
+			reason: 'Login refused',
+			action: 'Add the password',
+			revision: 7,
+			key: 'a',
+		}),
+		(e) => e instanceof BotError && e.code === 'conflict',
+	);
+	assert.equal(redactions, 3);
+	assert.equal(r.sessions.get(me.id).outcome ?? null, null);
+	assert.equal(r.state.triggers[0].blocker, undefined);
+	assert.equal(r.posts().length, 0);
 });
 
 test('another bot’s trigger is not found and changes nothing', async (t) => {

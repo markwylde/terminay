@@ -400,7 +400,7 @@ function registerTools(
 		'open_terminal',
 		{
 			description:
-				'Open exactly one new terminal. With split, the new terminal is placed in a new pane on that side of beside (a tab id or terminal handle; by default your own terminal) in the Terminay window you are talking from, and opens in that tab\'s project. With focus: true it is brought to the front there; without it, what the user is looking at does not change. From an automation terminal or a chat with no beside, it opens in the automation space unless project names a project handle from list_terminals or get_layout. The result reports placed and the window\'s layout afterwards; placed: false says why it could not be placed. Call once per terminal you want.',
+				'Open exactly one new terminal. With split, the new terminal is placed in a new pane on that side of beside (a tab id or terminal handle; by default your own terminal) in the Terminay window you are talking from, and opens in that tab\'s project. With focus: true it is brought to the front there; without it, what the user is looking at does not change. From an automation terminal or a chat with no beside, it opens in the automation space unless project names a project handle from list_projects, list_terminals or get_layout; handles last only until the server restarts, so do not store them. The result reports placed and the window\'s layout afterwards; placed: false says why it could not be placed. Call once per terminal you want.',
 			inputSchema: {
 				name: name.optional(),
 				cwd: cwd.optional(),
@@ -732,7 +732,7 @@ function registerAppControlTools(
 		'list_projects',
 		{
 			description:
-				'List projects with their opaque project handles, names, icons, colours, root folders (null when a project has none), default shell profiles, and the workspace window each is in with its position there. From a project terminal it lists only your own project; from a terminal under Home or a chat it lists every project and the automation space.',
+				'List projects with their opaque project handles, names, icons, colours, root folders (null when a project has none), default shell profiles, and the workspace window each is in with its position there. From a project terminal it lists only your own project; from a terminal under Home or a chat it lists every project and the automation space. Project handles last only until the server restarts: list again instead of storing them.',
 			inputSchema: {},
 			annotations: READ_ONLY_TOOL_ANNOTATIONS,
 		},

@@ -537,16 +537,21 @@ test('workspace reach never crosses servers', async () => {
 		),
 		undefined,
 	);
-	const opened = await call(workspaceContext, 'open_terminal', {
-		project: foreign,
-	});
-	assert.deepEqual(opened, {
-		ok: false,
-		error: {
-			code: 'not_found',
-			message: 'The requested project is unavailable.',
-		},
-	});
+	// Nor one from an earlier run of this server, whose key is gone, nor one
+	// that never existed: all three get the same refusal.
+	const expired = new ProjectHandleCodec('server-a').handleFor('project-a');
+	for (const project of [foreign, expired, `prj_${'A'.repeat(22)}`])
+		assert.deepEqual(
+			await call(workspaceContext, 'open_terminal', { project }),
+			{
+				ok: false,
+				error: {
+					code: 'not_found',
+					message:
+						'The requested project is unavailable. Project handles last only until the server restarts; call list_projects for current ones.',
+				},
+			},
+		);
 });
 
 test('open_terminal defaults to the automation space with workspace reach, or opens in a listed project with project reach', async () => {
@@ -676,9 +681,8 @@ test('open_terminal respects the automation-space terminal cap with a bounded er
 
 test('automation tools are the same for project and workspace reach, and unsupported without a host binding', async () => {
 	const { call, workspaceContext, projectContext, dispatch } = await fixture();
-	const workspaceTools = (
-		await call(workspaceContext, 'get_mcp_capabilities')
-	).tools;
+	const workspaceTools = (await call(workspaceContext, 'get_mcp_capabilities'))
+		.tools;
 	const projectTools = (await call(projectContext, 'get_mcp_capabilities'))
 		.tools;
 	// Workspace reach widens which terminals are addressable; the app-level
