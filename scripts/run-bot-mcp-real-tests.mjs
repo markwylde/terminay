@@ -20,6 +20,18 @@ const harness = `terminay-bot-mcp-harness:${suffix}`;
 const runDocker = (args, { capture = false } = {}) =>
 	execFileSync('docker', args, { stdio: capture ? 'pipe' : 'inherit', encoding: capture ? 'utf8' : undefined, cwd: root, timeout: ['build'].includes(args[0]) ? 1200000 : ['pull', 'push', 'run'].includes(args[0]) ? 240000 : 30000 });
 const docker = (...args) => runDocker(args);
+const mirrorHoldsBases = (dockerfile, mirror) => {
+	for (const [, base] of dockerfile.matchAll(/^FROM (\S+)/gmu)) {
+		if (!base.startsWith(`${mirror}/`)) continue;
+		try {
+			runDocker(['manifest', 'inspect', base], { capture: true });
+		} catch {
+			console.warn(`${base} is not available; building from Docker Hub`);
+			return false;
+		}
+	}
+	return true;
+};
 let cache;
 try {
 	execFileSync(
@@ -92,11 +104,13 @@ try {
 	const botContext = path.join(context, 'bot');
 	await cp(source, botContext, { recursive: true });
 	// The shipped Dockerfile pulls from Docker Hub. The internal Gitea CI takes
-	// its base from the mirror instead (scripts/docker-hub-build-args.sh).
+	// its base from the mirror instead (scripts/docker-hub-build-args.sh), unless
+	// the mirror no longer holds that tag.
 	const mirror = process.env.TERMINAY_DOCKER_HUB_MIRROR;
-	const dockerfile = mirror
+	const mirrored = mirror
 		? plan.dockerfile.replace(/^FROM docker\.io\/library\//gmu, `FROM ${mirror}/`)
 		: plan.dockerfile;
+	const dockerfile = mirror && mirrorHoldsBases(mirrored, mirror) ? mirrored : plan.dockerfile;
 	await writeFile(path.join(botContext, 'Dockerfile'), dockerfile);
 	const cacheRepository = process.env.TERMINAY_BOT_MCP_IMAGE_CACHE;
 	if (cacheRepository) {
