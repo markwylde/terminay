@@ -237,7 +237,32 @@ test('compact section pages: seeded Tabs, Workflows, Automations, and Recordings
 	await expect(row('api server')).toContainText('OpenSpec: Propose → Ship');
 	await expect(row('docs').locator('.crow__title')).toHaveText('docs');
 	await expect(row('docs')).toContainText('OpenSpec: Propose → Ship');
+	await expect(row('api server').locator('.crow__subtitle')).toHaveText('OpenSpec: Propose → Ship');
+	// The progress bar is drawn, two-thirds full, and not just present.
+	const bar = row('api server').locator('.crow__progress');
+	const barWidth = (await bar.boundingBox())?.width ?? 0;
+	const fillWidth = (await bar.locator('span').boundingBox())?.width ?? 0;
+	expect(barWidth).toBeGreaterThan(200);
+	expect(fillWidth / barWidth).toBeCloseTo(0.67, 1);
 	await shot(mainWindow, testInfo, '04-workflows');
+	// Long names shorten one by one; none is pushed off, and the age stays whole.
+	const setText = (selector: string, text: string) =>
+		row('api server').locator(selector).evaluate((element, next) => {
+			const previous = element.firstChild?.nodeValue ?? '';
+			if (element.firstChild !== null) element.firstChild.nodeValue = next;
+			return previous;
+		}, text);
+	const long = ['.crow__subtitle', '[data-workflow-context="project"] .crow__context-text', '[data-workflow-context="terminal"] .crow__context-text'];
+	const before: string[] = [];
+	for (const selector of long) before.push(await setText(selector, 'A very long name that cannot possibly fit on a phone in one line'));
+	const rowBox = await row('api server').boundingBox();
+	for (const part of ['project', 'terminal', 'age']) {
+		const box = await row('api server').locator(`[data-workflow-context="${part}"]`).boundingBox();
+		expect(box?.width ?? 0, part).toBeGreaterThan(15);
+		expect((box?.x ?? 0) + (box?.width ?? 0), part).toBeLessThanOrEqual((rowBox?.x ?? 0) + (rowBox?.width ?? 0));
+	}
+	await shot(mainWindow, testInfo, '04b-workflows-long');
+	for (const [index, selector] of long.entries()) await setText(selector, before[index] ?? '');
 	await workflows.locator('[data-compact-view-options]').click();
 	await shot(mainWindow, testInfo, '05-workflows-sheet');
 	await mainWindow.keyboard.press('Escape');
@@ -249,6 +274,11 @@ test('compact section pages: seeded Tabs, Workflows, Automations, and Recordings
 	const detail = frontHomeTab(mainWindow).locator('[data-workflows-home-detail]');
 	await expect(detail.locator('.cdetail__step')).toHaveCount(9);
 	await expect(detail.locator('.cdetail__title')).toHaveText('#35 Refresh tokens expire early');
+	const detailBar = await detail.locator('.crow__progress').boundingBox();
+	const detailFill = await detail.locator('.crow__progress > span').boundingBox();
+	expect(detailBar?.height ?? 0).toBeGreaterThanOrEqual(5);
+	expect((detailFill?.width ?? 0) / (detailBar?.width ?? 1)).toBeCloseTo(0.67, 1);
+	expect(detailFill?.height ?? 0).toBeGreaterThanOrEqual(5);
 	await shot(mainWindow, testInfo, '07-workflow-detail');
 	await detail.locator('[data-workflows-home-back]').click();
 

@@ -187,13 +187,18 @@ On a compact workspace the Workflows section's status tabs SHALL be **All**, **N
 - the workflow's tone and label;
 - its done and total steps as `n/m`, with a progress bar;
 - the current step, or what the workflow needs;
-- the project, the age, and, as the workflow's label requirement allows, the name and the terminal.
+- on its own line, the name;
+- the project and terminal, each shortened on its own, and the age, always in full.
 
-Activating a row SHALL open the workflow's detail page.
+The name and terminal SHALL show as the workflow's label requirement allows. Activating a row SHALL open the workflow's detail page.
 
 #### Scenario: A row shows progress
 - **WHEN** a workflow has six of nine steps done and its seventh step needs the user
 - **THEN** its row reads 6/9, shows a progress bar two-thirds full, and says what the seventh step needs
+
+#### Scenario: Long names on a row
+- **WHEN** a workflow's project, name, and terminal are each too long for a phone
+- **THEN** each is shortened on its own, part of each is still shown, and the age is shown in full
 
 ### Requirement: Workflows view options on a compact workspace
 
@@ -208,7 +213,7 @@ The Workflows View options sheet SHALL offer **Sort**, **Group** (None, Project,
 The workflow detail page SHALL fill the section, with a back control naming Workflows. It SHALL show:
 
 - the label, as its heading;
-- the project, and, as the workflow's label requirement allows, the name and the terminal;
+- the project, and, as the workflow's label requirement allows, the name and the terminal, each on its own line;
 - progress as a bar, with done and total counts and elapsed time;
 - an **Open terminal** control;
 - the brief;

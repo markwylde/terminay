@@ -21,6 +21,7 @@
 - [x] 4.2 Add the label functions and use them in Home's rows, filter, sort, and grouping; verified by `workflows-home-model` tests
 - [x] 4.3 Lead with the label on the wide columns, compact rows, compact detail page, and Workflows widget, with the name and terminal title secondary and unrepeated; verified by `workflows-home-ui` and `home-overview-items` tests
 - [x] 4.4 Lead with the title in the panel, rail, drawer, strip tooltip, removal confirmation, Resume entry (found by title and by name), and replace confirmation; verified by `workflow-ui` tests, including equal title and name, a cleared title, and long headings at the 200-pixel panel
+- [x] 4.5 Give the phone row and detail page a line for the name, separately shortened project and terminal, an age that always shows, and a visible progress bar; verified by the phone end-to-end test with long names
 
 ## 5. Verification
 

@@ -139,6 +139,41 @@ function currentLine(row: WorkflowsHomeRow): Readonly<{
 	};
 }
 
+/** Where the workflow is: its project and terminal, and its age at the end. */
+function RowContext(props: {
+	readonly row: WorkflowsHomeRow;
+	readonly showProject: boolean;
+	readonly terminalTitle: string | undefined;
+	readonly age: string | undefined;
+}): ReactElement {
+	const { row, showProject, terminalTitle, age } = props;
+	return (
+		<span className="crow__context">
+			{showProject ? (
+				<span className="crow__context-part" data-workflow-context="project">
+					<span
+						className="crow-group__swatch"
+						style={{ background: row.projectColor }}
+						aria-hidden="true"
+					/>
+					<span className="crow__context-text">{row.projectTitle}</span>
+				</span>
+			) : null}
+			{terminalTitle === undefined ? null : (
+				<span className="crow__context-part" data-workflow-context="terminal">
+					<SquareTerminal size={13} aria-hidden="true" />
+					<span className="crow__context-text">{terminalTitle}</span>
+				</span>
+			)}
+			{age === undefined ? null : (
+				<span className="crow__context-age" data-workflow-context="age">
+					{age}
+				</span>
+			)}
+		</span>
+	);
+}
+
 export function WorkflowsCompactPage(props: {
 	readonly rows: readonly WorkflowsHomeRow[];
 	readonly loading: boolean;
@@ -250,16 +285,17 @@ export function WorkflowsCompactPage(props: {
 				}
 				title={workflowRowLabel(row)}
 				trailing={row.total === 0 ? undefined : `${row.done}/${row.total}`}
+				subtitle={context.name}
 				detail={line.text}
 				detailTone={line.attention ? 'attention' : undefined}
-				meta={[
-					view.group === 'project' ? undefined : row.projectTitle,
-					context.name,
-					context.terminalTitle,
-					shortSince(row.lastChange, now),
-				]
-					.filter(Boolean)
-					.join(' · ')}
+				meta={
+					<RowContext
+						row={row}
+						showProject={view.group !== 'project'}
+						terminalTitle={context.terminalTitle}
+						age={shortSince(row.lastChange, now)}
+					/>
+				}
 				chips={
 					row.total === 0 ? undefined : (
 						<span className="crow__progress" aria-hidden="true">
@@ -479,11 +515,22 @@ function WorkflowDetail(props: {
 						style={{ background: row.projectColor }}
 						aria-hidden="true"
 					/>
-					{[row.projectTitle, context.name, context.terminalTitle]
-						.filter(Boolean)
-						.join(' · ')}
+					{row.projectTitle}
 				</p>
-				<h1 className="cdetail__title">{workflowRowLabel(row)}</h1>
+				<h1
+					className={`cdetail__title${context.name === undefined && context.terminalTitle === undefined ? '' : ' cdetail__title--named'}`}
+				>
+					{workflowRowLabel(row)}
+				</h1>
+				{context.name === undefined ? null : (
+					<p className="cdetail__name">{context.name}</p>
+				)}
+				{context.terminalTitle === undefined ? null : (
+					<p className="cdetail__terminal">
+						<SquareTerminal size={14} aria-hidden="true" />
+						<span className="crow__context-text">{context.terminalTitle}</span>
+					</p>
+				)}
 				{workflow === undefined ? (
 					<p className="cdetail__note" role="status">
 						This terminal’s workflow could not be restored.

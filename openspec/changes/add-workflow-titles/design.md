@@ -29,8 +29,8 @@ In-force ADRs that bear on this: 0097 (agents drive and report; Terminay never r
 ## Risks / Trade-offs
 
 - [The hint adds a sentence to results while untitled] → fixed, short, and gone after one call.
-- [An untitled workflow's label is whatever its terminal is called, such as a shell name] → the name is on the small line, and agents are asked for a title.
-- [The small line can be long on a phone] → it already shortens with an ellipsis, and repeated text is left out.
+- [An untitled workflow's label is whatever its terminal is called, such as a shell name] → the name is under it, and agents are asked for a title.
+- [Name, project, terminal, and age do not fit one phone line] → the name has its own line, the project and terminal each shorten on their own, and the age is always shown.
 - [`fast-pwa-resume`, `server-notification-manager`, `bot-sessions-remember-rules`, and `phone-review-fixes` hold full copies of requirements this change also modifies, and `phone-review-fixes` adds compact-workspace requirements that name the workflow, and are awaiting archive] → this change's addition to each requirement is made in their deltas too, keeping what they add, so archiving in any order keeps both.
 
 ## Migration Plan

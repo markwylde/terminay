@@ -71,6 +71,7 @@ export function CompactRow({
 	lead,
 	title,
 	trailing,
+	subtitle,
 	detail,
 	detailTone,
 	meta,
@@ -85,6 +86,8 @@ export function CompactRow({
 	lead: ReactNode;
 	title: ReactNode;
 	trailing?: ReactNode;
+	/** One muted line under the title. */
+	subtitle?: ReactNode;
 	detail?: ReactNode;
 	detailTone?: 'attention';
 	meta?: ReactNode;
@@ -107,6 +110,9 @@ export function CompactRow({
 						<span className="crow__trailing">{trailing}</span>
 					)}
 				</span>
+				{subtitle === undefined ? null : (
+					<span className="crow__subtitle">{subtitle}</span>
+				)}
 				{detail === undefined ? null : (
 					<span
 						className={`crow__detail${detailTone === 'attention' ? ' crow__detail--attention' : ''}`}

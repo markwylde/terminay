@@ -7,12 +7,12 @@ On Home, a workflow's label SHALL be its title, or its terminal's title when it 
 #### Scenario: Titled workflow on a phone
 
 - **WHEN** a phone shows the Workflows section with a workflow named "Bot Triggered OpenSpec Workflow", titled "#35 Login rate limiter lockout", on the terminal "issue-35" in the project "quackui"
-- **THEN** its row's first line is "#35 Login rate limiter lockout" and its small line names "quackui", "Bot Triggered OpenSpec Workflow", and "issue-35"
+- **THEN** its row's first line is "#35 Login rate limiter lockout" "Bot Triggered OpenSpec Workflow" is on its own line under it, and a line below names "quackui" and "issue-35"
 
 #### Scenario: Untitled workflow on a phone
 
 - **WHEN** a workflow has no title and its terminal is titled "#42 Security headers"
-- **THEN** its row's first line is "#42 Security headers" and its small line names the workflow's name, and does not repeat the terminal's title
+- **THEN** its row's first line is "#42 Security headers" the workflow's name is on its own line under it, and the terminal's title is not repeated
 
 #### Scenario: Title equal to the terminal's title
 
