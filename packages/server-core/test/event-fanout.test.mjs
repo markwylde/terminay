@@ -260,3 +260,53 @@ test('failure of a consumer or error reporter cannot prevent delivery to others'
 	]);
 	fanout.stop();
 });
+
+test('becoming or ceasing to be unknown fires nothing; evidence ending while unknown does', () => {
+	const { fanout, activity } = setup();
+	const { events } = collect(fanout, 'idle');
+	fanout.start();
+	const unknown = () =>
+		activity.emit(activityEvent('terminal', 'idle', { uncertain: true }));
+	activity.emit(activityEvent('terminal', 'working'));
+	unknown();
+	activity.emit(activityEvent('terminal', 'working'));
+	unknown();
+	activity.emit(
+		activityEvent('terminal', 'idle', { source: 'provider:Claude' }),
+	);
+	assert.deepEqual(events, []);
+	// Known again, and working: a later idle is ordinary.
+	activity.emit(activityEvent('terminal', 'working'));
+	unknown();
+	activity.emit(
+		activityEvent('terminal', 'idle', {
+			source: 'structured:command',
+			exitCode: 0,
+		}),
+	);
+	assert.deepEqual(
+		events.map((event) => event.event).sort(),
+		['terminal.commandFinished', 'terminal.idle'],
+	);
+	// First seen unknown: the running command is what ends.
+	activity.emit(activityEvent('second', 'idle', { uncertain: true }));
+	activity.emit(activityEvent('second', 'idle'));
+	assert.equal(events.length, 3);
+});
+
+test('losing an agent observer without foreground evidence fires no idle trigger', () => {
+	const { fanout, activity } = setup();
+	const { events } = collect(fanout, 'observer-loss');
+	fanout.start();
+	activity.emit(activityEvent('terminal', 'working', { source: 'provider:Claude' }));
+	// A terminal without foreground observations cannot become unknown when
+	// its provider is released. Observer loss still is not command completion.
+	activity.emit(activityEvent('terminal', 'idle', { source: 'structured:released' }));
+	assert.deepEqual(events, []);
+	activity.emit(activityEvent('terminal', 'working', { source: 'structured:command' }));
+	activity.emit(activityEvent('terminal', 'idle', { source: 'structured:command', exitCode: 0 }));
+	assert.deepEqual(events.map(({ event }) => event).sort(), [
+		'terminal.commandFinished', 'terminal.idle',
+	]);
+	fanout.stop();
+});

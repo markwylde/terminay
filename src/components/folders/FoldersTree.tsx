@@ -1195,6 +1195,7 @@ function PanelRow({
 			{panel.kind === 'terminal' ? (
 				<AgentStatusIndicator
 					state={panel.status}
+					unknown={panel.unknown}
 					showIdle
 					className="folders-tree__status"
 				/>

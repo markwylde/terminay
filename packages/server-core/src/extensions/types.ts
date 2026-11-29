@@ -122,6 +122,16 @@ export interface ExtensionAgentBroker {
 			diagnostic: unknown;
 		}>,
 	): void;
+	/** Which enabled harnesses a source says are not live. Resolves false when
+	 * the report was refused. */
+	readiness?(
+		request: Readonly<{
+			extensionId: string;
+			sourceId: string;
+			pending: unknown;
+			failed: unknown;
+		}>,
+	): Promise<boolean>;
 	/** A source stopped: disposed, its extension stopped, or its child died. */
 	sourceStopped?(
 		request: Readonly<{ extensionId: string; sourceId: string }>,

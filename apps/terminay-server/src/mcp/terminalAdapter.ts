@@ -830,7 +830,8 @@ function waitForIdle(
 		context,
 		signal,
 		params.timeout ?? maxWaitSeconds,
-		(snapshot) => snapshot.status === 'idle',
+		// Unknown is projected as idle, and is not idleness.
+		(snapshot) => snapshot.status === 'idle' && snapshot.uncertain !== true,
 		{ terminal: params.terminal, idle: true },
 		{ terminal: params.terminal, idle: false },
 	);
@@ -852,6 +853,7 @@ function waitForCommand(
 		(snapshot, event) =>
 			event !== undefined &&
 			snapshot.status === 'idle' &&
+			snapshot.uncertain !== true &&
 			snapshot.exitCode !== undefined &&
 			snapshot.source.includes('command'),
 		{ terminal: params.terminal, completed: true },
@@ -1043,17 +1045,33 @@ function throwIfAborted(signal: AbortSignal): void {
 		);
 }
 
+/** A terminal's activity as the MCP reports it, tracked or not. */
+export function mcpActivityStatus(
+	activity: ReturnType<TerminalActivityService['get']>,
+): 'working' | 'idle' | 'unknown' {
+	if (activity?.uncertain) return 'unknown';
+	return activity?.status ?? 'idle';
+}
+
 function activitySnapshot(
 	activity: TerminalActivityService | undefined,
 	session: Pick<TerminalSessionSnapshot, 'projectId' | 'sessionId'>,
-): ReturnType<TerminalActivityService['get']> | undefined {
+):
+	| (Omit<
+			NonNullable<ReturnType<TerminalActivityService['get']>>,
+			'status' | 'uncertain'
+	  > & { readonly status: 'working' | 'idle' | 'unknown' })
+	| undefined {
 	if (activity === undefined) return undefined;
 	try {
-		return activity.get({
+		const snapshot = activity.get({
 			serverId: activity.serverId,
 			projectId: session.projectId,
 			sessionId: session.sessionId,
 		});
+		if (snapshot === undefined) return undefined;
+		const { uncertain: _uncertain, ...known } = snapshot;
+		return { ...known, status: mcpActivityStatus(snapshot) };
 	} catch {
 		return undefined;
 	}

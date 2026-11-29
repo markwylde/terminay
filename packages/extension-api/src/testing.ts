@@ -33,6 +33,7 @@ import type {
 	AgentSessionPublisher,
 	AgentSessionSnapshot,
 	AgentSessionSourceDiagnostic,
+	AgentSessionSourceReadiness,
 	AgentSessionSourceRuntime,
 	Disposable,
 	ExtensionContext,
@@ -58,6 +59,7 @@ import {
 	validateAgentSessionReset,
 	validateAgentSessionSnapshot,
 	validateAgentSessionSourceDiagnostic,
+	validateAgentSessionSourceReadiness,
 	validateMcpInstallTargetActionResult,
 	validateMcpInstallTargetStatus,
 	validateMcpServerCommand,
@@ -241,7 +243,7 @@ export type SessionPublication =
 /** A contract breach the harness observed. The host would refuse the same call. */
 export interface HarnessViolation {
 	sourceId: string;
-	call: 'reset' | 'upsert' | 'remove' | 'diagnostic';
+	call: 'reset' | 'upsert' | 'remove' | 'diagnostic' | 'readiness';
 	issues: SchemaIssue[];
 }
 
@@ -274,6 +276,8 @@ export interface AgentExtensionHarness {
 	sessions(sourceId?: string): readonly AgentSessionSnapshot[];
 	publications(): readonly SessionPublication[];
 	diagnostics(): readonly AgentSessionSourceDiagnostic[];
+	/** The running source's latest readiness report, if it made one. */
+	readiness(sourceId?: string): AgentSessionSourceReadiness | undefined;
 	violations(): readonly HarnessViolation[];
 	/** Throws when any publication breached the contract. */
 	assertConformant(): void;
@@ -382,6 +386,7 @@ interface RunningSource {
 	enabled: Set<string>;
 	listeners: Set<(enabled: readonly string[]) => void>;
 	live: Map<string, AgentSessionSnapshot>;
+	readiness?: AgentSessionSourceReadiness;
 }
 
 /**
@@ -627,6 +632,22 @@ export async function createAgentExtensionHarness(
 				diagnostics.push({ ...result.value });
 				notify();
 			},
+			readiness(report) {
+				if (!active()) return;
+				const result = validateAgentSessionSourceReadiness(
+					report,
+					new Set(
+						sourceDeclarations.get(sourceId)?.harnesses.map(({ id }) => id) ??
+							state.enabled,
+					),
+				);
+				if (!result.ok) return violate('readiness', result.issues);
+				state.readiness = {
+					pending: result.value.pending.filter((id) => state.enabled.has(id)),
+					failed: result.value.failed.filter((id) => state.enabled.has(id)),
+				};
+				notify();
+			},
 		};
 	}
 
@@ -724,6 +745,11 @@ export async function createAgentExtensionHarness(
 			const state = running.get(id);
 			if (!state) throw new Error(`Source is not running: ${id}`);
 			state.enabled = new Set(enabledHarnesses);
+			if (state.readiness !== undefined)
+				state.readiness = {
+					pending: state.readiness.pending.filter((id) => state.enabled.has(id)),
+					failed: state.readiness.failed.filter((id) => state.enabled.has(id)),
+				};
 			// The host stops showing a harness the moment it is switched off.
 			for (const [sessionId, session] of state.live)
 				if (!state.enabled.has(session.harness)) state.live.delete(sessionId);
@@ -746,6 +772,9 @@ export async function createAgentExtensionHarness(
 		},
 		diagnostics() {
 			return diagnostics;
+		},
+		readiness(sourceId) {
+			return running.get(pickSource(sourceId))?.readiness;
 		},
 		violations() {
 			return violations;

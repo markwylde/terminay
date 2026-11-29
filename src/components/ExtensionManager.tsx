@@ -31,6 +31,11 @@ export type ExtensionSummaryDto = Readonly<{
 		id: string;
 		displayName: string;
 		harnesses: readonly Readonly<{ id: string; displayName: string }>[];
+		/** What the server is doing with it; absent while it runs no such source. */
+		status?: 'starting' | 'reconnecting' | 'live';
+		/** Enabled harnesses that are still catching up, and that could not start. */
+		pending?: readonly string[];
+		failed?: readonly string[];
 	}>[];
 	/** Worktree insight sources this extension contributes. */
 	worktreeInsights?: readonly Readonly<{ id: string; displayName: string }>[];
@@ -39,6 +44,17 @@ export type ExtensionSummaryDto = Readonly<{
 /** The Install item of the Extensions list column. */
 export const EXTENSIONS_INSTALL_ID = '__install__';
 
+/** The least settled of an extension's session sources, when one is not live. */
+function unsettledSource(
+	extension: ExtensionSummaryDto,
+): 'Starting' | 'Reconnecting' | undefined {
+	const states = (extension.agentSessionSources ?? []).map(
+		(source) => source.status,
+	);
+	if (states.includes('reconnecting')) return 'Reconnecting';
+	return states.includes('starting') ? 'Starting' : undefined;
+}
+
 /** One line under an extension's name in the Extensions list column. */
 export function extensionListStatus(extension: ExtensionSummaryDto): {
 	status: string;
@@ -46,7 +62,12 @@ export function extensionListStatus(extension: ExtensionSummaryDto): {
 } {
 	switch (extension.state) {
 		case 'installed':
-			return { status: 'On', tone: 'ok' };
+			{
+				const unsettled = unsettledSource(extension);
+				return unsettled === undefined
+					? { status: 'On', tone: 'ok' }
+					: { status: unsettled, tone: 'warn' };
+			}
 		case 'disabled':
 			return { status: 'Off', tone: 'off' };
 		case 'available':
@@ -324,6 +345,8 @@ function ExtensionCard({ extension, busy, onInstall, onUpdate, onAction, harness
 	signInPromptsEnabled: boolean;
 	onSignInPromptsChange?: (extensionId: string, enabled: boolean) => void;
 }>) {
+	const unsettled =
+		extension.state === 'installed' ? unsettledSource(extension) : undefined;
 	return (
 		<article className="settings-group extension-card">
 			<div className="settings-row extension-card-heading">
@@ -334,7 +357,11 @@ function ExtensionCard({ extension, busy, onInstall, onUpdate, onAction, harness
 					</span>
 					<span className="settings-row-description">{extension.description}</span>
 				</div>
-				<span className={`extension-state extension-state--${extension.state}`}>{extension.state}</span>
+				{unsettled === undefined ? (
+					<span className={`extension-state extension-state--${extension.state}`}>{extension.state}</span>
+				) : (
+					<span className="extension-state extension-state--pending" role="status">{unsettled}</span>
+				)}
 			</div>
 			<div className="settings-row">
 				<div className="settings-row-info">
@@ -388,10 +415,19 @@ function ExtensionCard({ extension, busy, onInstall, onUpdate, onAction, harness
 					{source.harnesses.map((harness) => {
 						const key = harnessSwitchKey(source.id, harness.id);
 						const enabled = isHarnessEnabled(harnessSwitches, source.id, harness.id);
+						const note =
+							!enabled || unsettled !== undefined || extension.state !== 'installed'
+								? undefined
+								: source.failed?.includes(harness.id)
+									? 'Could not start. Trying again…'
+									: source.pending?.includes(harness.id)
+										? 'Starting…'
+										: undefined;
 						return (
 							<div className="settings-row extension-harness-row" key={key} data-harness-switch={key}>
 								<div className="settings-row-info">
 									<span className="settings-row-label">{harness.displayName}</span>
+									{note === undefined ? null : <span className="settings-row-description" role="status">{note}</span>}
 								</div>
 								<div className="settings-row-control">
 									<label className="settings-switch" aria-label={`Report ${harness.displayName} sessions`}>

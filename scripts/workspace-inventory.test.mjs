@@ -394,3 +394,28 @@ test('panel colour follows the tab appearance rules', () => {
 		['#336699', '#ff0000', '#00ff00'],
 	);
 });
+
+test('an unknown terminal is neutral, counts nowhere, and honours its settings', () => {
+	const entryFor = (params) =>
+		build([
+			{
+				id: 'p1',
+				params: {
+					sessionId: 's1',
+					terminalActivityState: 'unknown',
+					...params,
+				},
+			},
+		])[0];
+	const shown = entryFor({ showActiveTabActivityIndicator: true });
+	assert.equal(shown.status, 'idle');
+	assert.equal(shown.unknown, true);
+	assert.equal(isNotableInventoryEntry(shown), false);
+	for (const params of [
+		{},
+		{ showActiveTabActivityIndicator: false },
+		{ showActiveTabActivityIndicator: true, activityIndicatorsEnabled: false },
+		{ showActiveTabActivityIndicator: true, agentState: 'idle' },
+	])
+		assert.equal('unknown' in entryFor(params), false);
+});

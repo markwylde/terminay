@@ -164,3 +164,5 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0150](./0150-storage-failures-are-classified-at-the-dispatcher-from-the-error-cause-chain.md) | Storage failures are classified at the dispatcher from the error cause chain | accepted | 2026-11-28 |
 | [0151](./0151-a-bots-memory-index-loads-through-the-agents-native-memory-location.md) | A bot's memory index loads through the agent's native memory location, linked to the bot's memories | accepted | 2026-11-28 |
 | [0152](./0152-a-bots-standing-rules-are-recorded-by-a-separate-server-run-pass.md) | A bot's standing rules are recorded by a separate server-run pass, and the server writes and shows each one | accepted, supersedes 0134 in part | 2026-11-28 |
+| [0154](./0154-the-host-recovers-session-sources-within-a-bounded-budget.md) | The host recovers session sources within a bounded budget, and each harness is live on its own | accepted | 2026-11-29 |
+| [0155](./0155-missing-agent-observation-is-unknown-not-working.md) | Missing agent observation is shown as unknown, not guessed as working | accepted | 2026-11-29 |

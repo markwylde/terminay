@@ -79,8 +79,10 @@ type Tracked = {
 /**
  * Reports every live session the library sees on this machine. All detection,
  * status, titles, and subagents come from the library; this adapter only
- * bounds what crosses to the host and restarts the library when the set of
- * enabled harnesses changes.
+ * bounds what crosses to the host.
+ *
+ * Each harness has a library instance of its own, so one that is slow, hung, or
+ * broken delays only itself. Starting does not wait for any of them.
  */
 export function createSessionSource(
 	options: SessionSourceOptions = {},
@@ -88,14 +90,12 @@ export function createSessionSource(
 	const harnesses = options.harnesses ?? HARNESSES;
 	const processWatchAvailable =
 		options.processWatchAvailable ?? libraryProcessWatchAvailable;
+	// Settles once a harness's last instance has stopped. It outlives one start,
+	// so starting the source again never runs two instances of a harness.
+	const stopped = new Map<string, Promise<void>>();
 
 	return defineSessionSource({
-		async start({
-			enabledHarnesses,
-			publisher,
-			signal,
-			onEnabledHarnessesChanged,
-		}) {
+		start({ enabledHarnesses, publisher, signal, onEnabledHarnessesChanged }) {
 			if (!processWatchAvailable()) {
 				publisher.diagnostic({
 					code: 'process-watch-degraded',
@@ -103,73 +103,107 @@ export function createSessionSource(
 						'Native process-exit watching is unavailable; closed agents are noticed on their next file change.',
 				});
 			}
-
-			let running: Running | undefined;
-			// Restarts run one at a time, in the order the switches changed.
-			let queue: Promise<void> = Promise.resolve();
-			const restart = (enabled: readonly string[]): Promise<void> => {
-				queue = queue.then(async () => {
-					await running?.stop();
-					running = undefined;
-					if (signal.aborted) return;
-					const selected = harnesses.filter((harness) =>
-						enabled.includes(harness.id),
-					);
-					if (selected.length === 0) {
-						publisher.reset([]);
-						return;
-					}
-					running = await run(
-						selected,
-						publisher,
-						options.instanceOptions,
-						signal,
-					);
+			const runs = new Map<string, HarnessRun>();
+			const report = (): void => {
+				const inState = (state: HarnessRun['state']): string[] =>
+					harnesses
+						.map(({ id }) => id)
+						.filter((id) => runs.get(id)?.state === state);
+				publisher.readiness({
+					pending: inState('pending'),
+					failed: inState('failed'),
 				});
-				return queue;
+			};
+			const scope = (enabled: readonly string[]): void => {
+				for (const harness of harnesses) {
+					const current = runs.get(harness.id);
+					if (signal.aborted || !enabled.includes(harness.id)) {
+						runs.delete(harness.id);
+						current?.stop();
+					} else if (current === undefined || current.state === 'failed') {
+						runs.set(
+							harness.id,
+							launch(harness, {
+								publisher,
+								instanceOptions: options.instanceOptions,
+								stopped,
+								changed: report,
+							}),
+						);
+					}
+				}
+				if (!signal.aborted) report();
 			};
 
-			const subscription = onEnabledHarnessesChanged((next) => {
-				void restart(next);
-			});
+			const subscription = onEnabledHarnessesChanged(scope);
 			signal.addEventListener(
 				'abort',
 				() => {
 					void subscription.dispose();
-					void restart([]);
+					scope([]);
 				},
 				{ once: true },
 			);
-			await restart(enabledHarnesses);
+			publisher.reset([]);
+			scope(enabledHarnesses);
 		},
 	});
 }
 
-type Running = { stop(): Promise<void> };
+type HarnessRun = {
+	state: 'pending' | 'live' | 'failed';
+	stop(): void;
+};
 
-async function run(
-	selected: readonly HarnessDefinition[],
-	publisher: AgentSessionPublisher,
-	instanceOptions: SessionSourceOptions['instanceOptions'],
-	signal: AbortSignal,
-): Promise<Running> {
-	const providers = selected.map((harness) => ({
-		harness: harness.id,
-		provider: harness.createProvider(),
-	}));
-	const harnessByProvider = new Map(
-		providers.map(({ harness, provider }) => [provider.id, harness]),
-	);
-	const aya: AllYourAgentsInstance = AllYourAgents({
-		...instanceOptions,
-		providers: providers.map(({ provider }) => provider),
-	});
+/** Run one harness. Nothing it does can throw into, or wait on, another. */
+function launch(
+	harness: HarnessDefinition,
+	{
+		publisher,
+		instanceOptions,
+		stopped,
+		changed,
+	}: {
+		publisher: AgentSessionPublisher;
+		instanceOptions: SessionSourceOptions['instanceOptions'];
+		stopped: Map<string, Promise<void>>;
+		changed: () => void;
+	},
+): HarnessRun {
 	const tracked = new Map<string, Tracked>();
 	// Ids the host currently holds, so a removal is sent only for a session it knows.
 	const published = new Set<string>();
-	let ready = false;
-	let stopped = false;
-	const active = (): boolean => ready && !stopped && !signal.aborted;
+	let ended = false;
+	let aya: AllYourAgentsInstance | undefined;
+	const release = (): void => {
+		const instance = aya;
+		aya = undefined;
+		if (instance === undefined) return;
+		// The library finishes a start in flight before it stops.
+		stopped.set(
+			harness.id,
+			instance.stop().catch(() => undefined),
+		);
+	};
+	const run: HarnessRun = {
+		state: 'pending',
+		stop() {
+			ended = true;
+			tracked.clear();
+			release();
+		},
+	};
+	const fail = (): void => {
+		if (ended) return;
+		run.state = 'failed';
+		ended = true;
+		for (const id of published) publisher.remove(id);
+		published.clear();
+		tracked.clear();
+		release();
+		changed();
+	};
+	const active = (): boolean => run.state === 'live' && !ended;
 
 	const publish = (entry: Tracked): void => {
 		if (!active()) return;
@@ -182,79 +216,110 @@ async function run(
 		}
 	};
 
-	const track = (session: Session): Tracked | undefined => {
-		const harness = harnessByProvider.get(session.provider);
-		if (harness === undefined) return undefined;
-		const existing = tracked.get(session.id);
-		if (existing) {
-			existing.session = session;
-			return existing;
+	const begin = (): void => {
+		if (ended) return;
+		const provider = harness.createProvider();
+		let watchFailed = false;
+		const watched: Provider = Object.assign(Object.create(provider), {
+			id: provider.id,
+			async watch(context: Parameters<Provider['watch']>[0]) {
+				try {
+					return await provider.watch(context);
+				} catch (error) {
+					watchFailed = true;
+					throw error;
+				}
+			},
+		});
+		const instance = AllYourAgents({ ...instanceOptions, providers: [watched] });
+		aya = instance;
+
+		const track = (session: Session): Tracked | undefined => {
+			if (session.provider !== provider.id) return undefined;
+			const existing = tracked.get(session.id);
+			if (existing) {
+				existing.session = session;
+				return existing;
+			}
+			const entry: Tracked = {
+				session,
+				harness: harness.id,
+				subagents: new Map(),
+			};
+			tracked.set(session.id, entry);
+			return entry;
+		};
+		const onSession = (session: Session, _meta: EventMeta): void => {
+			if (ended) return;
+			const entry = track(session);
+			if (entry) publish(entry);
+		};
+		instance.on('session:create', onSession);
+		instance.on('session:open', onSession);
+		instance.on('session:status', onSession);
+		instance.on('session:update', onSession);
+		instance.on('session:activity', onSession);
+		instance.on('session:close', (session: Session) => {
+			tracked.delete(session.id);
+			if (active() && published.delete(session.id))
+				publisher.remove(session.id);
+		});
+		const onSubagent = (subagent: Subagent, session: Session): void => {
+			if (ended) return;
+			const entry = track(session);
+			if (!entry) return;
+			entry.subagents.set(subagent.id, toSubagent(subagent));
+			publish(entry);
+		};
+		instance.on('subagent:start', onSubagent);
+		instance.on('subagent:end', onSubagent);
+		instance.on('ready', () => {
+			if (ended) return;
+			if (watchFailed) return fail();
+			run.state = 'live';
+			const sessions: AgentSessionSnapshot[] = [];
+			for (const entry of tracked.values()) {
+				const snapshot = toSnapshot(entry);
+				if (snapshot) sessions.push(snapshot);
+			}
+			for (const snapshot of sessions.slice(
+				0,
+				EXTENSION_LIMITS.agentSessionsPerReset,
+			)) {
+				published.add(snapshot.id);
+				publisher.upsert(snapshot);
+			}
+			changed();
+		});
+		instance.on('error', (error: AgentsError) => {
+			if (ended) return;
+			// Provider and listener failures carry paths and conversation text; only their kind crosses.
+			publisher.diagnostic(
+				error.source === 'provider'
+					? {
+							code: 'provider-error',
+							message: `The ${error.provider} provider failed.`,
+						}
+					: {
+							code: 'listener-error',
+							message: `Handling ${error.event} failed.`,
+						},
+			);
+		});
+		instance.start().catch(fail);
+	};
+
+	const attempt = (): void => {
+		try {
+			begin();
+		} catch {
+			fail();
 		}
-		const entry: Tracked = { session, harness, subagents: new Map() };
-		tracked.set(session.id, entry);
-		return entry;
 	};
-
-	const upsert = (session: Session): void => {
-		const entry = track(session);
-		if (entry) publish(entry);
-	};
-
-	const onSession = (session: Session, _meta: EventMeta): void =>
-		upsert(session);
-	aya.on('session:create', onSession);
-	aya.on('session:open', onSession);
-	aya.on('session:status', onSession);
-	aya.on('session:update', onSession);
-	aya.on('session:activity', onSession);
-	aya.on('session:close', (session: Session) => {
-		tracked.delete(session.id);
-		if (active() && published.delete(session.id)) publisher.remove(session.id);
-	});
-	const onSubagent = (subagent: Subagent, session: Session): void => {
-		const entry = track(session);
-		if (!entry) return;
-		entry.subagents.set(subagent.id, toSubagent(subagent));
-		publish(entry);
-	};
-	aya.on('subagent:start', onSubagent);
-	aya.on('subagent:end', onSubagent);
-	aya.on('ready', () => {
-		if (stopped || signal.aborted) return;
-		ready = true;
-		const sessions: AgentSessionSnapshot[] = [];
-		for (const entry of tracked.values()) {
-			const snapshot = toSnapshot(entry);
-			if (snapshot) sessions.push(snapshot);
-		}
-		const reset = sessions.slice(0, EXTENSION_LIMITS.agentSessionsPerReset);
-		for (const snapshot of reset) published.add(snapshot.id);
-		publisher.reset(reset);
-	});
-	aya.on('error', (error: AgentsError) => {
-		if (stopped || signal.aborted) return;
-		// Provider and listener failures carry paths and conversation text; only their kind crosses.
-		publisher.diagnostic(
-			error.source === 'provider'
-				? {
-						code: 'provider-error',
-						message: `The ${error.provider} provider failed.`,
-					}
-				: {
-						code: 'listener-error',
-						message: `Handling ${error.event} failed.`,
-					},
-		);
-	});
-
-	await aya.start();
-	return {
-		async stop() {
-			stopped = true;
-			tracked.clear();
-			await aya.stop();
-		},
-	};
+	const previous = stopped.get(harness.id);
+	if (previous === undefined) attempt();
+	else void previous.then(attempt);
+	return run;
 }
 
 /** Only live sessions with a usable id and absolute cwd cross to the host. */

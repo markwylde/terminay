@@ -42,6 +42,7 @@ export function panelFactsFromInventory(
 	for (const entry of entries)
 		facts.set(entry.panelId, {
 			status: dashboardStatusFor(entry.status),
+			...(entry.unknown ? { unknown: true as const } : {}),
 			title: entry.title,
 			color: entry.color,
 		});

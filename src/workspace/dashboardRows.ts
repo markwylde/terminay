@@ -98,6 +98,8 @@ export type DashboardPanelRow = {
 	title: string;
 	/** Track activity is off: always idle, and on the Board, Untracked. */
 	untracked?: true;
+	/** Nobody can currently tell: idle, and shown as unknown. */
+	unknown?: true;
 	/** The pull request and checks of the panel's folder, as its Folders row
 	 * shows them. */
 	worktree?: WorkspaceInventoryWorktreeFacts;
@@ -347,6 +349,7 @@ export function buildDashboardGroups(
 				status: dashboardStatusFor(entry.status),
 				title: entry.title,
 				...(entry.untracked ? { untracked: true as const } : {}),
+				...(entry.unknown ? { unknown: true as const } : {}),
 				...(entry.folderId === undefined ? {} : { folderId: entry.folderId }),
 				...(entry.worktree === undefined ? {} : { worktree: entry.worktree }),
 				...(entry.sessionId === undefined

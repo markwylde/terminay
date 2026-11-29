@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createExtensionOperationHandlers } from "../dist/extensions/index.js";
+import { createServerCoreComposition } from "../dist/index.js";
 
 const context = (permissions, expectedRevision) => ({ connectionId: "conn", clientId: "client", authScope: "write", permissions, claims: {}, signal: new AbortController().signal, expectedRevision });
 const query = (operation, payload, permissions = ["extensions:read"]) => ({ envelope: { type: "query", queryId: "query", operation, payload }, body: new Uint8Array(), context: context(permissions) });
@@ -139,4 +140,56 @@ test("a mutation retried from another window of the same device is the same muta
     (error) => error.code === "conflict",
   );
   assert.equal(confirms, 1);
+});
+
+test("an enabled extension's session sources carry what the server is doing with them", async () => {
+  const extensionId = "com.terminay.builtin-agents";
+  const id = `${extensionId}/agents`;
+  const manifest = { displayName: "Agents", id: extensionId, contributes: { agentSessionSources: [{ id, displayName: "Agents", harnesses: [{ id: "claude-code", displayName: "Claude Code" }, { id: "antigravity", displayName: "Antigravity" }] }] } };
+  const slot = { slotId: "s", version: "1.0.0", receipt: { source: "built-in", manifest } };
+  let enabled = true;
+  let status = { state: "reconnecting", pending: [], failed: [] };
+  const handlers = createExtensionOperationHandlers({
+    installer: { snapshot: async () => ({ schemaVersion: 1, revision: 1, extensions: { [extensionId]: { extensionId, packageName: "p", enabled, state: "installed", activeSlotId: "s", slots: { s: slot } } } }) },
+    authorityLabel: "This server",
+    hosts: { statuses: () => [{ extensionId, state: "running" }] },
+    sourceStatus: (sourceId) => (sourceId === id ? status : undefined),
+  });
+  const read = async () => (await handlers.queries["extensions.list"](query("extensions.list", {}))).extensions[0].agentSessionSources[0];
+  assert.equal((await read()).status, "reconnecting");
+  status = { state: "live", pending: ["antigravity"], failed: [] };
+  assert.deepEqual([(await read()).status, (await read()).pending, (await read()).failed], ["live", ["antigravity"], []]);
+  assert.deepEqual((await handlers.queries["extensions.get"](query("extensions.get", { extensionId }))).agentSessionSources[0].pending, ["antigravity"]);
+  enabled = false;
+  assert.equal((await read()).status, undefined);
+  enabled = true; status = undefined;
+  assert.equal((await read()).status, undefined);
+});
+
+test("a source changing state tells every client its extensions list changed", () => {
+  let changed;
+  let status = { state: "starting", pending: [], failed: [] };
+  const composition = createServerCoreComposition({
+    allowUnresolvedTestSessions: true,
+    serverId: "server-a",
+    serverVersion: "1.0.0",
+    capabilities: [],
+    ptyFactory: { spawn() { throw new Error("not used"); } },
+    extensions: { installer: installer(), authorityLabel: "This server" },
+    agentSessions: {
+      supervisor: {
+        sourceStatus: () => status,
+        observeStatus(listener) { changed = listener; return () => undefined; },
+        harnessSwitches: () => ({}),
+        observeHarnessSwitches: () => () => undefined,
+        dispose: async () => undefined,
+      },
+      bridge: { dispose() {} },
+      scope: { dispose() {} },
+    },
+  });
+  const events = [];
+  composition.eventJournal.subscribe((event) => events.push([event.event, event.payload]));
+  changed();
+  assert.deepEqual(events, [["extensions.changed", {}]]);
 });

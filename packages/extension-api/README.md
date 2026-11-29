@@ -53,7 +53,7 @@ running. Publication rules:
 - **Ordering.** Calls take effect in the order made. `reset(sessions)`
   replaces everything the source reported before; `upsert(session)` replaces
   one session by id; `remove(sessionId)` forgets one live session. Send a reset
-  after starting and after every enabled-harness change.
+  after starting. Terminay drops a harness's sessions when it is switched off.
 - **Bounds.** A snapshot is a closed object: `id`, `harness`, `pid`, absolute
   `cwd`, and optional `title`, `model`, `status` (`running`, `waiting`,
   `blocked`, `idle`), `waitingFor`, `tool`, `lastTurn` (`completed`, `failed`,
@@ -73,6 +73,13 @@ running. Publication rules:
 - **Diagnostics.** `publisher.diagnostic({ code, message })` records a typed,
   kebab-case problem with a bounded message and no paths or conversation
   content.
+- **Readiness.** Optional, since API 3.8. `publisher.readiness({ pending,
+  failed })` says which switched-on harnesses are still catching up and which
+  could not start, by declared id, each named at most once. A report replaces
+  the last and applies after every publication made before it, so resolve
+  `start` promptly and let each harness become live on its own. Terminay
+  delivers the enabled set again, on a growing delay, to ask for failed
+  harnesses. A source that never reports is live once `start` resolves.
 - **Cancellation.** `signal` aborts when the source is disposed, the extension
   is disabled, or agent status is switched off. Release every watch; later
   publisher calls are ignored.
@@ -215,7 +222,7 @@ cancel each other out.
 `createAgentExtensionHarness(extension, { manifest })` activates an extension
 in memory and applies the host's rules. `start()`, `setEnabledHarnesses()`,
 and `stop()` drive a session source; `sessions()`, `publications()`,
-`diagnostics()`, and `violations()` report what it published, and
+`diagnostics()`, `readiness()`, and `violations()` report what it published, and
 `assertConformant()` fails on any contract breach. `mcpStatus()`,
 `mcpInstall()`, and `mcpUninstall()` drive install targets with
 `fixtureMcpServerCommand` or a command you pass. `chatAvailability()` and

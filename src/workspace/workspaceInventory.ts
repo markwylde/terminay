@@ -61,7 +61,7 @@ export function areTerminalActivityIndicatorsEnabled(
 export function isTerminalActivityIndicatorStateVisible(
 	state: TerminalActivityState | undefined,
 	params: PanelTabAppearance | undefined,
-): state is TerminalPresentationActivityState {
+): state is TerminalPresentationActivityState | 'unknown' {
 	if (!areTerminalActivityIndicatorsEnabled(params)) {
 		return false;
 	}
@@ -70,7 +70,7 @@ export function isTerminalActivityIndicatorStateVisible(
 		return true;
 	}
 
-	if (state === 'recent') {
+	if (state === 'recent' || state === 'unknown') {
 		return params?.showActiveTabActivityIndicator === true;
 	}
 
@@ -206,6 +206,9 @@ export type WorkspaceInventoryEntry = {
 	 * the dashboard summary branch on this to place and count it.
 	 */
 	untracked?: true;
+	/** Set when nobody can currently tell what the terminal is doing. Its status
+	 * is then `idle`, so nothing counts it as working or finished. */
+	unknown?: true;
 	/** The pull request and checks of the folder's worktree, when it has any. */
 	worktree?: WorkspaceInventoryWorktreeFacts;
 };
@@ -345,6 +348,10 @@ export function buildProjectInventoryEntries(options: {
 				? {}
 				: { since: params.terminalActivitySince }),
 			status,
+			...(activityState === 'unknown' &&
+			isTerminalActivityIndicatorStateVisible(activityState, params)
+				? { unknown: true as const }
+				: {}),
 		});
 	}
 

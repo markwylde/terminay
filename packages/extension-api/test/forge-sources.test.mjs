@@ -27,8 +27,8 @@ const query = {
   pageSize: 50,
 };
 
-test("the API version is 3.7.0", () => {
-  assert.equal(EXTENSION_API_VERSION, "3.7.0");
+test("the API version is 3.8.0", () => {
+  assert.equal(EXTENSION_API_VERSION, "3.8.0");
 });
 
 test("a valid pull request and issue are accepted", () => {

@@ -210,6 +210,27 @@ export class TerminalActivityService {
 		return event;
 	}
 
+	/** See {@link TerminalActivityReducer.setObservationSettled}. */
+	setObservationSettled(settled: boolean): readonly ActivityEvent[] {
+		const events = this.reducer.setObservationSettled(settled, this.now());
+		this.reconcileDeadline();
+		return events;
+	}
+
+	/** The observer of this terminal's agent was lost; the agent was not. */
+	releaseProvider(
+		identity: ActivitySessionIdentity,
+		provider: string,
+	): ActivityEvent | undefined {
+		this.requireActive(identity);
+		const event = this.reducer.releaseProvider(identity.sessionId, provider, {
+			projectId: identity.projectId,
+			now: this.now(),
+		});
+		this.reconcileDeadline();
+		return event;
+	}
+
 	/**
 	 * Acknowledge a terminal's activity. A passive acknowledgement is a client
 	 * judging that activity was not news to a user who did nothing; it clears

@@ -12,10 +12,17 @@ import type {
 	InstalledExtensionRecord,
 } from './installerTypes.js';
 import type { ExtensionHostManager } from './manager.js';
+import type { SessionSourceStatus } from './sessionSources.js';
+
+/** How the server knows what a session source is doing, if it runs one. */
+export type SessionSourceStatusReader = (
+	sourceId: string,
+) => SessionSourceStatus | undefined;
 
 export interface ExtensionOperationOptions {
 	readonly installer: ExtensionInstaller;
 	readonly hosts?: ExtensionHostManager;
+	readonly sourceStatus?: SessionSourceStatusReader;
 	readonly authorityLabel: string;
 	readonly onChanged?: (payload: JsonValue) => void;
 	readonly restart?: (extensionId: string) => Promise<void>;
@@ -48,6 +55,7 @@ export function createExtensionOperationHandlers(
 				await options.installer.snapshot(),
 				options.authorityLabel,
 				options.hosts,
+				options.sourceStatus,
 			);
 		},
 		'extensions.get': async (request) => {
@@ -57,7 +65,12 @@ export function createExtensionOperationHandlers(
 			const value = state.extensions[text(payload, 'extensionId')];
 			if (value === undefined)
 				throw failure('not_found', 'extension is not installed');
-			return extensionDto(value, state.revision, options.hosts);
+			return extensionDto(
+				value,
+				state.revision,
+				options.hosts,
+				options.sourceStatus,
+			);
 		},
 		'extensions.preview-install': async (request) => {
 			permission(request.context, 'extensions:manage');
@@ -116,7 +129,12 @@ export function createExtensionOperationHandlers(
 				const before = await options.installer.snapshot();
 				revision(payload, request.context, before.revision);
 				const next = await work(payload, request.context.signal);
-				const result = listDto(next, options.authorityLabel, options.hosts);
+				const result = listDto(
+					next,
+					options.authorityLabel,
+					options.hosts,
+					options.sourceStatus,
+				);
 				options.onChanged?.({ revision: next.revision });
 				await options.audit?.({
 					kind: request.envelope.operation,
@@ -263,6 +281,7 @@ function listDto(
 	state: ExtensionRegistrySnapshot,
 	authorityLabel: string,
 	hosts?: ExtensionHostManager,
+	sourceStatus?: SessionSourceStatusReader,
 ): JsonValue {
 	const installedIds = new Set(Object.keys(state.extensions));
 	return {
@@ -279,13 +298,14 @@ function listDto(
 		})),
 		extensions: Object.values(state.extensions)
 			.sort((a, b) => a.extensionId.localeCompare(b.extensionId))
-			.map((item) => extensionDto(item, state.revision, hosts)),
+			.map((item) => extensionDto(item, state.revision, hosts, sourceStatus)),
 	} as JsonValue;
 }
 function extensionDto(
 	value: InstalledExtensionRecord,
 	revisionValue: number,
 	hosts?: ExtensionHostManager,
+	sourceStatus?: SessionSourceStatusReader,
 ): JsonValue {
 	const active =
 		value.activeSlotId === undefined
@@ -335,6 +355,7 @@ function extensionDto(
 		...agentSessionSourcesDto(
 			active?.receipt.manifest.contributes?.agentSessionSources ??
 				bundled?.receipt.manifest.contributes?.agentSessionSources,
+			value.enabled ? sourceStatus : undefined,
 		),
 		...worktreeInsightsDto(
 			active?.receipt.manifest.contributes?.worktreeInsights ??
@@ -391,17 +412,28 @@ function agentSessionSourcesDto(
 	value:
 		| readonly import('@terminay/extension-api').AgentSessionSourceContribution[]
 		| undefined,
+	sourceStatus: SessionSourceStatusReader | undefined,
 ): Record<string, JsonValue> {
 	if (value === undefined || value.length === 0) return {};
 	return {
-		agentSessionSources: value.slice(0, 32).map((contribution) => ({
-			id: contribution.id,
-			displayName: contribution.displayName,
-			harnesses: contribution.harnesses.slice(0, 16).map((harness) => ({
-				id: harness.id,
-				displayName: harness.displayName,
-			})),
-		})),
+		agentSessionSources: value.slice(0, 32).map((contribution) => {
+			const status = sourceStatus?.(contribution.id);
+			return {
+				id: contribution.id,
+				displayName: contribution.displayName,
+				harnesses: contribution.harnesses.slice(0, 16).map((harness) => ({
+					id: harness.id,
+					displayName: harness.displayName,
+				})),
+				...(status === undefined
+					? {}
+					: {
+							status: status.state,
+							pending: [...status.pending],
+							failed: [...status.failed],
+						}),
+			};
+		}),
 	} as Record<string, JsonValue>;
 }
 

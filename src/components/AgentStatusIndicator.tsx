@@ -7,6 +7,8 @@ export type AgentStatusIndicatorProps = {
 	state: AgentState;
 	needsAttention?: boolean;
 	showIdle?: boolean;
+	/** Nobody can currently tell: shown neutrally, whatever `state` says. */
+	unknown?: boolean;
 	size?: AgentStatusIndicatorSize;
 	className?: string;
 	label?: string;
@@ -19,6 +21,8 @@ const STATE_LABELS: Record<AgentState, string> = {
 	done: 'Agent done',
 	idle: 'Agent idle',
 };
+
+export const UNKNOWN_ACTIVITY_LABEL = 'Terminal activity unknown';
 
 export function getAgentStatusLabel(
 	state: AgentState,
@@ -33,15 +37,21 @@ export function AgentStatusIndicator({
 	state,
 	needsAttention = false,
 	showIdle = false,
+	unknown = false,
 	size = 'small',
 	className,
 	label,
 }: AgentStatusIndicatorProps) {
-	if (state === 'idle' && !needsAttention && !showIdle) {
+	if (state === 'idle' && !needsAttention && !showIdle && !unknown) {
 		return null;
 	}
 
-	const visualState = needsAttention ? 'attention' : state;
+	const visualState = needsAttention ? 'attention' : unknown ? 'unknown' : state;
+	const text =
+		label ??
+		(unknown && !needsAttention
+			? UNKNOWN_ACTIVITY_LABEL
+			: getAgentStatusLabel(state, needsAttention));
 	const classes = [
 		'agent-status-indicator',
 		`agent-status-indicator--${visualState}`,
@@ -54,11 +64,11 @@ export function AgentStatusIndicator({
 	return (
 		<span
 			className={classes}
-			data-agent-state={state}
+			data-agent-state={unknown && !needsAttention ? 'unknown' : state}
 			data-needs-attention={needsAttention || undefined}
 			role="img"
-			aria-label={label ?? getAgentStatusLabel(state, needsAttention)}
-			title={label ?? getAgentStatusLabel(state, needsAttention)}
+			aria-label={text}
+			title={text}
 		>
 			<span className="agent-status-indicator__glyph" aria-hidden="true" />
 		</span>

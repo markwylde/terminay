@@ -21,6 +21,7 @@ import type { AgentState } from '../types/agentStatus';
 /** What is known about a panel beyond the workspace projection. */
 export type FolderTreePanelFacts = {
 	status: AgentState;
+	unknown?: true;
 	title?: string;
 	/** The colour the panel's tab is drawn in. */
 	color?: string;
@@ -115,6 +116,7 @@ export type FolderTreeTerminalRow = {
 	sessionId: string;
 	title: string;
 	status: AgentState;
+	unknown?: true;
 	isActive: boolean;
 	/** The colour the terminal's tab is drawn in, when known. */
 	color?: string;
@@ -282,6 +284,9 @@ export function buildFolderTree(input: FolderTreeInput): FolderTreeFolderRow[] {
 				sessionId: panel.sessionId,
 				title: titleOf(panel),
 				status: input.panelFacts?.(panelId)?.status ?? 'idle',
+				...(input.panelFacts?.(panelId)?.unknown
+					? { unknown: true as const }
+					: {}),
 				isActive,
 				...(color === undefined
 					? {}

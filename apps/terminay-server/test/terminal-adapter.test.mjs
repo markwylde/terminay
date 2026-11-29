@@ -749,6 +749,26 @@ test("server terminal adapter waits on canonical activity transitions with bound
     exitCode: 3,
   });
 
+  // Unknown is reported as unknown, and is never the idleness a wait asks for.
+  activity.ingestSignal(identity, { kind: "userInput" });
+  activity.setObservationSettled(false);
+  activity.ingestSignal(identity, { kind: "command", phase: "executing" });
+  const unknown = await request("unknown", "get_terminal_status", { terminal: "caller" });
+  assert.equal(unknown.activity.status, "unknown");
+  assert.equal("uncertain" in unknown.activity, false);
+  subscribed = once();
+  let woke = false;
+  const unknownWait = request("unknown-idle", "wait_for_idle", { terminal: "caller", seconds: 1, timeout: 1 })
+    .then((result) => { woke = true; return result; });
+  await subscribed;
+  activity.setObservationSettled(true);
+  activity.setObservationSettled(false);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(woke, false);
+  activity.ingestSignal(identity, { kind: "command", phase: "finished", exitCode: 3 });
+  assert.equal((await unknownWait).idle, true);
+  activity.setObservationSettled(true);
+
   activity.ingestSignal(identity, { kind: "userInput" });
   assert.deepEqual(
     await request("zero-idle", "wait_for_idle", {

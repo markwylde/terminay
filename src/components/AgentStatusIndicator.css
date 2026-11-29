@@ -52,6 +52,18 @@
 	opacity: 0.52;
 }
 
+/* Neutral: a ring in the surface's own text colour, so it is legible on any
+   tab and is never one of the status colours. */
+.agent-status-indicator--unknown {
+	color: inherit;
+	opacity: 0.75;
+}
+
+.agent-status-indicator--unknown .agent-status-indicator__glyph {
+	background: transparent;
+	box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
 .agent-status-indicator--working .agent-status-indicator__glyph {
 	animation: agent-status-breathe 2.2s ease-in-out infinite;
 }

@@ -358,6 +358,16 @@ export interface AgentSessionSourceDiagnostic {
 }
 
 /**
+ * Which switched-on harnesses are not live: `pending` ones are still catching
+ * up, and `failed` ones could not start. Each declared id appears at most once
+ * across both lists.
+ */
+export interface AgentSessionSourceReadiness {
+	pending: readonly string[];
+	failed: readonly string[];
+}
+
+/**
  * Publishes a source's live sessions. A `reset` replaces every session the
  * source reported before; `upsert` replaces one session by id; `remove`
  * forgets one. Calls take effect in order. After the start signal aborts,
@@ -368,6 +378,14 @@ export interface AgentSessionPublisher {
 	upsert(session: AgentSessionSnapshot): void;
 	remove(sessionId: string): void;
 	diagnostic(diagnostic: AgentSessionSourceDiagnostic): void;
+	/**
+	 * Optional to call. Replaces the previous report, and applies after every
+	 * publication made before it. A source that never calls it is taken to be
+	 * live in every harness once `start` resolves. The host delivers the enabled
+	 * set again to ask for failed harnesses; launch any that is not running.
+	 * Since API 3.8.
+	 */
+	readiness(report: AgentSessionSourceReadiness): void;
 }
 
 export interface AgentSessionSourceStart {

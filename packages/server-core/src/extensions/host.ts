@@ -218,7 +218,10 @@ export class ExtensionHost {
 	private mcpInstallTargets: readonly McpInstallTargetContribution[] =
 		Object.freeze([]);
 	/** Sources the host started and has not yet seen stop. */
-	private readonly runningSources = new Set<string>();
+	/** Running sources and the run each is on. Frames a child sent for an
+	 * earlier run are dropped, and that run's result changes nothing. */
+	private readonly runningSources = new Map<string, number>();
+	private sourceRuns = 0;
 	private worktreeInsightSources: readonly WorktreeInsightSourceContribution[] =
 		Object.freeze([]);
 	/** Worktree insight sources the host started and has not yet seen stop. */
@@ -617,27 +620,45 @@ export class ExtensionHost {
 			await this.setSessionSourceHarnesses(sourceId, enabledHarnesses);
 			return;
 		}
-		this.runningSources.add(sourceId);
+		const run = ++this.sourceRuns;
+		this.runningSources.set(sourceId, run);
 		try {
 			await this.call(
 				'agent.source.start',
-				{ sourceId, enabledHarnesses: [...enabledHarnesses] },
+				{ sourceId, run, enabledHarnesses: [...enabledHarnesses] },
 				this.limits.invocationTimeoutMs,
 			);
 		} catch (error) {
-			this.sourceStopped(sourceId);
+			// The child may still be starting: a deadline ends the wait, not the
+			// work. Cancel it without waiting, so a child too busy to answer cannot
+			// hold up the next attempt.
+			if (this.runningSources.get(sourceId) === run) {
+				this.runningSources.delete(sourceId);
+				this.cancelSource(sourceId);
+			}
 			throw error;
 		}
 	}
 
-	async stopSessionSource(sourceId: string): Promise<void> {
-		if (!this.runningSources.has(sourceId)) return;
-		await this.call(
+	private cancelSource(sourceId: string): void {
+		void this.call(
 			'agent.source.stop',
 			{ sourceId },
 			this.limits.shutdownTimeoutMs,
 		).catch(() => undefined);
+	}
+
+	async stopSessionSource(sourceId: string): Promise<void> {
+		if (!this.runningSources.has(sourceId)) return;
+		const stopped = this.call(
+			'agent.source.stop',
+			{ sourceId },
+			this.limits.shutdownTimeoutMs,
+		).catch(() => undefined);
+		// Forgotten now rather than when the child answers, so a run started
+		// meanwhile is not the one that ends.
 		this.sourceStopped(sourceId);
+		await stopped;
 	}
 
 	async setSessionSourceHarnesses(
@@ -1207,7 +1228,7 @@ export class ExtensionHost {
 	}
 
 	private async stopSessionSources(): Promise<void> {
-		for (const sourceId of [...this.runningSources])
+		for (const sourceId of [...this.runningSources.keys()])
 			await this.stopSessionSource(sourceId);
 	}
 
@@ -1380,6 +1401,10 @@ export class ExtensionHost {
 		}
 		if (message.kind === 'agent.source.diagnostic') {
 			this.handleSessionDiagnostic(message);
+			return;
+		}
+		if (message.kind === 'agent.source.readiness') {
+			this.handleSessionReadiness(message);
 			return;
 		}
 		if (message.kind === 'language.diagnostics') {
@@ -1619,7 +1644,7 @@ export class ExtensionHost {
 			(removals === undefined || Array.isArray(removals));
 		if (
 			!shapeValid ||
-			!this.runningSources.has(sourceId) ||
+			!this.isCurrentRun(sourceId, payload?.run) ||
 			this.options.agents === undefined
 		) {
 			this.sendSessionAck(frame.id, {
@@ -1681,7 +1706,8 @@ export class ExtensionHost {
 	private handleSessionDiagnostic(frame: ChildFrame): void {
 		const payload = record(frame.payload);
 		const sourceId = boundedId(payload?.sourceId);
-		if (sourceId === undefined || !this.runningSources.has(sourceId)) return;
+		if (sourceId === undefined || !this.isCurrentRun(sourceId, payload?.run))
+			return;
 		try {
 			this.options.agents?.diagnostic?.({
 				extensionId: this.extensionId,
@@ -1691,6 +1717,29 @@ export class ExtensionHost {
 		} catch {
 			/* a diagnostic sink cannot affect the extension */
 		}
+	}
+
+	private handleSessionReadiness(frame: ChildFrame): void {
+		const payload = record(frame.payload);
+		const sourceId = boundedId(payload?.sourceId);
+		if (sourceId === undefined || !this.isCurrentRun(sourceId, payload?.run))
+			return;
+		try {
+			void Promise.resolve(
+				this.options.agents?.readiness?.({
+					extensionId: this.extensionId,
+					sourceId,
+					pending: payload?.pending,
+					failed: payload?.failed,
+				}),
+			).catch(() => undefined);
+		} catch {
+			/* a supervisor cannot affect the extension */
+		}
+	}
+
+	private isCurrentRun(sourceId: string, run: unknown): boolean {
+		return this.runningSources.get(sourceId) === run && run !== undefined;
 	}
 
 	private sendSessionAck(
@@ -1886,7 +1935,7 @@ export class ExtensionHost {
 		for (const controller of this.activeBrokerCalls.values())
 			controller.abort();
 		this.activeBrokerCalls.clear();
-		for (const sourceId of [...this.runningSources])
+		for (const sourceId of [...this.runningSources.keys()])
 			this.sourceStopped(sourceId);
 		for (const sourceId of [...this.runningInsightSources])
 			this.insightSourceStopped(sourceId);
@@ -1927,7 +1976,7 @@ export class ExtensionHost {
 			this.crashTimes.shift();
 		const crashes = this.crashTimes.length;
 		this.rejectPending(error);
-		for (const sourceId of [...this.runningSources])
+		for (const sourceId of [...this.runningSources.keys()])
 			this.sourceStopped(sourceId);
 		for (const sourceId of [...this.runningInsightSources])
 			this.insightSourceStopped(sourceId);

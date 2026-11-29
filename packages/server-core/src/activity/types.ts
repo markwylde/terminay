@@ -87,6 +87,11 @@ export interface TerminalActivitySessionSnapshot {
 	/** `limited` means this session cannot currently provide a safe foreground answer. */
 	readonly foregroundObservation: ForegroundObservationState;
 	readonly status: TerminalActivityStatus;
+	/** Present, and `true`, only while the status is idle for want of anything
+	 * better: agent observation is unsettled and nothing but a quiet running
+	 * command says otherwise. `acknowledged` then reads true unless there is
+	 * attention, so a client that does not know this mark shows plain idle. */
+	readonly uncertain?: true;
 	readonly attention: boolean;
 	readonly acknowledged: boolean;
 	readonly claimed: boolean;

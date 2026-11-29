@@ -320,3 +320,53 @@ test("composition holds a quiet terminal's wait while its agent works and releas
 
   await composition.shutdown();
 });
+
+test("an inactivity wait is the same before, during, and after a terminal is unknown", async () => {
+  const pty = createPtyFactory();
+  const timer = createInactivityTimer();
+  const activity = new TerminalActivityService({ serverId: "server-a" });
+  const agents = new AgentStatusService({ activity, now: () => 1_000 });
+  await agents.start();
+  const composition = createServerCoreComposition({
+    allowUnresolvedTestSessions: true,
+    serverId: "server-a",
+    serverVersion: "1.0.0",
+    capabilities: ["agents"],
+    ptyFactory: pty,
+    activity,
+    agents,
+    terminalOptions: { inactivityTimer: timer },
+  });
+  await composition.start();
+  const identity = { serverId: "server-a", projectId: "project-a", sessionId: "session-a" };
+  await composition.terminal.createSession({ projectId: identity.projectId, sessionId: identity.sessionId, cols: 80, rows: 24 });
+  activity.ingestSignal(identity, { kind: "foreground", busy: true, processName: "claude" });
+  const wait = track(composition.terminal.waitForInactivity(identity, 3_000));
+  timer.advanceBy(1_000);
+  activity.setObservationSettled(false);
+  assert.equal(activity.get(identity).uncertain, true);
+  timer.advanceBy(1_000);
+  activity.setObservationSettled(true);
+  timer.advanceBy(999);
+  await settle();
+  assert.equal(wait.resolved, false, "becoming or ceasing to be unknown is neither output nor quiet");
+  timer.advanceBy(1);
+  await wait.done;
+
+  // Output still restarts it while unknown, and a working agent still holds it.
+  activity.setObservationSettled(false);
+  const second = track(composition.terminal.waitForInactivity(identity, 3_000));
+  timer.advanceBy(2_000);
+  pty.processes[0].emitData("building");
+  timer.advanceBy(2_999);
+  await settle();
+  assert.equal(second.resolved, false);
+  agents.applyEntries([entry()]);
+  timer.advanceBy(10_000);
+  await settle();
+  assert.equal(second.resolved, false);
+  agents.applyEntries([entry({ state: "idle", updatedAt: 2 })]);
+  timer.advanceBy(3_000);
+  await second.done;
+  await composition.shutdown();
+});

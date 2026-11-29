@@ -48,6 +48,7 @@ async function start(
 		harnesses,
 		enabledHarnesses = ['claude-code'],
 		processWatchAvailable = () => true,
+		caughtUp = true,
 	} = {},
 ) {
 	const extension = createBuiltInAgentsExtension({
@@ -60,14 +61,10 @@ async function start(
 	const harness = await createAgentExtensionHarness(extension, { manifest });
 	t.after(() => harness.dispose());
 	await harness.start(SOURCE, { enabledHarnesses });
+	if (caughtUp)
+		await harness.waitFor((h) => h.readiness()?.pending.length === 0);
 	return harness;
 }
-
-const lastReset = (harness) =>
-	harness
-		.publications()
-		.filter((publication) => publication.kind === 'reset')
-		.at(-1);
 
 test('registers one session source and six MCP install targets', async (t) => {
 	const harness = await createAgentExtensionHarness(
@@ -140,10 +137,11 @@ test('the library runs only the providers whose harness is switched on', async (
 	started.length = 0;
 	harness.setEnabledHarnesses(['claude-code', 'antigravity']);
 	await harness.waitFor(() => started.includes('antigravity'));
-	assert.deepEqual(started.sort(), ['antigravity', 'claude-code']);
+	// Claude Code keeps running; only the harness switched on is launched.
+	assert.deepEqual(started, ['antigravity']);
 });
 
-test('catch-up is published as one reset when the library is ready', async (t) => {
+test('catch-up is published when its harness is ready, after one empty reset', async (t) => {
 	const { driver, harnesses } = memoryHarnesses();
 	await driver.createLiveSession({
 		id: 'a',
@@ -165,8 +163,10 @@ test('catch-up is published as one reset when the library is ready', async (t) =
 		.publications()
 		.filter((publication) => publication.kind === 'reset');
 	assert.equal(resets.length, 1);
+	assert.deepEqual(resets[0].sessions, []);
 	assert.deepEqual(
-		resets[0].sessions
+		harness
+			.sessions()
 			.map((session) => [
 				session.id,
 				session.harness,
@@ -371,9 +371,7 @@ test('switching a harness off clears its sessions and switching it on reports th
 	assert.equal(harness.sessions().length, 1);
 
 	harness.setEnabledHarnesses([]);
-	await harness.waitFor(
-		(h) => lastReset(h)?.sessions.length === 0 && h.sessions().length === 0,
-	);
+	await harness.waitFor((h) => h.sessions().length === 0);
 
 	harness.setEnabledHarnesses(['claude-code']);
 	await harness.waitFor((h) =>
@@ -535,8 +533,9 @@ test('with Claude Code and Antigravity live, every publication stays valid throu
 		enabledHarnesses: ['claude-code', 'antigravity'],
 	});
 	assert.deepEqual(
-		lastReset(harness)
-			.sessions.map((session) => [session.id, session.harness])
+		harness
+			.sessions()
+			.map((session) => [session.id, session.harness])
 			.sort(),
 		[
 			['agy', 'antigravity'],
@@ -563,9 +562,9 @@ test('with Claude Code and Antigravity live, every publication stays valid throu
 	harness.assertConformant();
 });
 
-test('a fractional turn end time reported during catch-up is floored in the reset', async (t) => {
+test('a fractional turn end time reported during catch-up is floored', async (t) => {
 	// The turn ends while the library is catching up, before `ready`, so it is
-	// part of the one reset rather than a later upsert.
+	// part of what its harness publishes on becoming ready.
 	const { claude, agy, harnesses } = twoMemoryHarnesses({
 		onAgyWatch: (driver) => {
 			const mock = t.mock.method(Date, 'now', () => AGY_ENDED_AT);
@@ -583,21 +582,18 @@ test('a fractional turn end time reported during catch-up is floored in the rese
 		enabledHarnesses: ['claude-code', 'antigravity'],
 	});
 
-	const resets = harness
-		.publications()
-		.filter((publication) => publication.kind === 'reset');
-	assert.equal(resets.length, 1);
+	const sessions = harness.sessions();
 	assert.deepEqual(
-		resets[0].sessions.map((session) => [session.id, session.harness]).sort(),
+		sessions.map((session) => [session.id, session.harness]).sort(),
 		[
 			['agy', 'antigravity'],
 			['claude', 'claude-code'],
 		],
 	);
-	const published = resets[0].sessions.find((session) => session.id === 'agy');
+	const published = sessions.find((session) => session.id === 'agy');
 	assert.equal(published.lastTurn, 'completed');
 	assert.equal(published.lastTurnEndedAt, 1795772970190);
-	assert.equal(validateAgentSessionReset(resets[0].sessions).ok, true);
+	assert.equal(validateAgentSessionReset(sessions).ok, true);
 	harness.assertConformant();
 });
 
@@ -647,4 +643,201 @@ test('an unusable turn end time is omitted; a whole one is unchanged', async (t)
 	await driver.createLiveSession({ id: 'fresh', pid: 605, cwd: '/work/app' });
 	await harness.waitFor((h) => h.sessions().length === 1);
 	assert.equal(Object.hasOwn(harness.sessions()[0], 'lastTurnEndedAt'), false);
+});
+
+/** A harness whose provider hangs until told otherwise. */
+function controlled(id) {
+	const launches = [];
+	return {
+		launches,
+		definition: {
+			...HARNESSES.find((harness) => harness.id === id),
+			createProvider: () => {
+				const memory = createMemoryHarness();
+				const launch = { driver: memory.driver, stops: 0 };
+				const held = new Promise((resolve, reject) => {
+					launch.ready = resolve;
+					launch.fail = reject;
+				});
+				launches.push(launch);
+				return {
+					...memory.provider,
+					async watch(ctx) {
+						launch.reportError = ctx.reportError;
+						await held;
+						const stop = await memory.provider.watch(ctx);
+						return async () => {
+							launch.stops += 1;
+							await stop();
+						};
+					},
+				};
+			},
+		},
+	};
+}
+
+function withControlled(...ids) {
+	const { driver, harnesses } = memoryHarnesses();
+	const held = Object.fromEntries(ids.map((id) => [id, controlled(id)]));
+	return {
+		driver,
+		held,
+		harnesses: harnesses.map(
+			(harness) => held[harness.id]?.definition ?? harness,
+		),
+	};
+}
+const turns = async () => {
+	for (let turn = 0; turn < 50; turn += 1)
+		await new Promise((resolve) => setImmediate(resolve));
+};
+
+test('a hung harness never holds up start or another harness', async (t) => {
+	const { driver, held, harnesses } = withControlled('antigravity');
+	await driver.createLiveSession({ id: 'a', pid: 801, cwd: '/work/app' });
+	const harness = await start(t, {
+		harnesses,
+		enabledHarnesses: ['claude-code', 'antigravity'],
+		caughtUp: false,
+	});
+	await harness.waitFor((h) => h.sessions().length === 1);
+	assert.deepEqual(harness.readiness(), {
+		pending: ['antigravity'],
+		failed: [],
+	});
+	// Later changes flow too.
+	await driver.rewriteStatus('a', 'busy');
+	await harness.waitFor((h) => h.sessions()[0]?.status === 'running');
+	held.antigravity.launches[0].ready();
+	await harness.waitFor((h) => h.readiness().pending.length === 0);
+	harness.assertConformant();
+});
+
+test('a harness that fails to start is reported and relaunched alone', async (t) => {
+	const { driver, held, harnesses } = withControlled('grok');
+	await driver.createLiveSession({ id: 'a', pid: 811, cwd: '/work/app' });
+	const enabled = ['claude-code', 'grok'];
+	const harness = await start(t, {
+		harnesses,
+		enabledHarnesses: enabled,
+		caughtUp: false,
+	});
+	held.grok.launches[0].fail(new Error('/secret/path'));
+	await harness.waitFor((h) => h.readiness().failed.includes('grok'));
+	assert.deepEqual(harness.readiness(), { pending: [], failed: ['grok'] });
+	assert.equal(harness.sessions().length, 1);
+	assert.doesNotMatch(JSON.stringify(harness.diagnostics()), /secret/u);
+
+	const before = harness.publications().length;
+	harness.setEnabledHarnesses(enabled);
+	await harness.waitFor((h) => h.readiness().pending.includes('grok'));
+	await turns();
+	assert.equal(held.grok.launches.length, 2);
+	held.grok.launches[1].ready();
+	await harness.waitFor((h) => h.readiness().pending.length === 0);
+	assert.deepEqual(harness.readiness(), { pending: [], failed: [] });
+	assert.equal(harness.publications().length, before, 'Claude Code untouched');
+	harness.assertConformant();
+});
+
+test('the enabled set delivered again does not restart what is running', async (t) => {
+	const { held, harnesses } = withControlled('antigravity');
+	const harness = await start(t, {
+		harnesses,
+		enabledHarnesses: ['antigravity'],
+		caughtUp: false,
+	});
+	harness.setEnabledHarnesses(['antigravity']);
+	harness.setEnabledHarnesses(['antigravity']);
+	await turns();
+	assert.equal(held.antigravity.launches.length, 1);
+});
+
+test('restarting during a hung start is immediate and never doubles the hung harness', async (t) => {
+	const { driver, held, harnesses } = withControlled('antigravity');
+	await driver.createLiveSession({ id: 'a', pid: 821, cwd: '/work/app' });
+	const enabledHarnesses = ['claude-code', 'antigravity'];
+	const harness = await start(t, {
+		harnesses,
+		enabledHarnesses,
+		caughtUp: false,
+	});
+	await harness.waitFor((h) => h.sessions().length === 1);
+	for (let restart = 0; restart < 3; restart += 1) {
+		harness.stop();
+		await harness.start(SOURCE, { enabledHarnesses });
+		await harness.waitFor((h) => h.sessions().length === 1);
+	}
+	await turns();
+	assert.equal(held.antigravity.launches.length, 1, 'only one in flight');
+	held.antigravity.launches[0].ready();
+	for (let turn = 0; held.antigravity.launches.length < 2; turn += 1) {
+		assert.ok(turn < 1_000, 'the next instance starts once the first stops');
+		await turns();
+	}
+	assert.equal(held.antigravity.launches[0].stops, 1);
+	held.antigravity.launches[1].ready();
+	await harness.waitFor((h) => h.readiness().pending.length === 0);
+	await turns();
+	assert.equal(held.antigravity.launches.length, 2);
+	harness.assertConformant();
+});
+
+test('a session that closes during catch-up is never published', async (t) => {
+	const { held, harnesses } = withControlled('grok');
+	const harness = await start(t, {
+		harnesses,
+		enabledHarnesses: ['grok'],
+		caughtUp: false,
+	});
+	const [launch] = held.grok.launches;
+	await launch.driver.createLiveSession({ id: 'x', pid: 831, cwd: '/work' });
+	await launch.driver.remove('x');
+	launch.ready();
+	await harness.waitFor((h) => h.readiness().pending.length === 0);
+	assert.equal(
+		harness.publications().filter(({ kind }) => kind !== 'reset').length,
+		0,
+	);
+});
+
+test('a harness switched off while hung is not pending and publishes nothing later', async (t) => {
+	const { held, harnesses } = withControlled('antigravity');
+	const harness = await start(t, {
+		harnesses,
+		enabledHarnesses: ['claude-code', 'antigravity'],
+		caughtUp: false,
+	});
+	const [launch] = held.antigravity.launches;
+	await launch.driver.createLiveSession({ id: 'x', pid: 841, cwd: '/work' });
+	harness.setEnabledHarnesses(['claude-code']);
+	assert.deepEqual(harness.readiness().pending.includes('antigravity'), false);
+	launch.ready();
+	await turns();
+	assert.equal(harness.sessions().length, 0);
+	harness.assertConformant();
+});
+
+test('a provider error while live is a diagnostic and the harness stays live', async (t) => {
+	const { held, harnesses } = withControlled('grok');
+	const harness = await start(t, {
+		harnesses,
+		enabledHarnesses: ['grok'],
+		caughtUp: false,
+	});
+	const [launch] = held.grok.launches;
+	await launch.driver.createLiveSession({ id: 'x', pid: 841, cwd: '/work' });
+	launch.ready();
+	await harness.waitFor((h) => h.sessions().length === 1);
+	launch.reportError(new Error('/secret/path'));
+	await harness.waitFor((h) =>
+		h.diagnostics().some(({ code }) => code === 'provider-error'),
+	);
+	await turns();
+	assert.deepEqual(harness.readiness(), { pending: [], failed: [] });
+	assert.equal(harness.sessions().length, 1);
+	assert.equal(held.grok.launches.length, 1);
+	assert.doesNotMatch(JSON.stringify(harness.diagnostics()), /secret/u);
+	harness.assertConformant();
 });

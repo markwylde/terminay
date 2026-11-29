@@ -42,6 +42,10 @@ let callbacks: Record<
 interface ChildSessionSource {
 	readonly runtime: { start(start: unknown): unknown };
 	controller?: AbortController;
+	/** The host's number for the current run, echoed on every frame. */
+	run?: unknown;
+	/** The latest readiness report not yet sent, kept behind publications. */
+	readiness?: Record<string, unknown>;
 	enabled: readonly string[];
 	readonly listeners: Set<(enabled: readonly string[]) => void>;
 	/** What the host holds once every sent batch applies. */
@@ -53,6 +57,8 @@ interface ChildSessionSource {
 		removals: Set<string>;
 	};
 	flushing: boolean;
+	/** Called once nothing is left to send. */
+	readonly flushWaiters: Array<() => void>;
 }
 const sessionSources = new Map<string, ChildSessionSource>();
 const mcpTargets = new Map<string, Record<string, unknown>>();
@@ -393,6 +399,7 @@ async function activateExtension(frame: HostFrame): Promise<void> {
 							live: new Map(),
 							pending: { upserts: new Map(), removals: new Set() },
 							flushing: false,
+							flushWaiters: [],
 						});
 						agentSessionSources.push(sourceId);
 						let disposed = false;
@@ -584,6 +591,8 @@ async function startSource(frame: HostFrame): Promise<void> {
 		source.controller?.abort();
 		const controller = new AbortController();
 		source.controller = controller;
+		source.run = object(frame.payload)?.run;
+		source.readiness = undefined;
 		source.enabled = enabledHarnessesOf(frame.payload);
 		source.listeners.clear();
 		source.live = new Map();
@@ -628,8 +637,20 @@ async function startSource(frame: HostFrame): Promise<void> {
 					protocolVersion: 1,
 					kind: 'agent.source.diagnostic',
 					id: `agent-diagnostic:${++sequence}`,
-					payload: { sourceId, diagnostic } as Record<string, unknown>,
+					payload: { sourceId, run: source.run, diagnostic } as Record<
+						string,
+						unknown
+					>,
 				});
+			},
+			readiness(report: unknown) {
+				if (!active()) return;
+				const value = object(report);
+				source.readiness = {
+					pending: value?.pending,
+					failed: value?.failed,
+				};
+				scheduleFlush(sourceId, source);
 			},
 		});
 		await source.runtime.start(
@@ -651,6 +672,8 @@ async function startSource(frame: HostFrame): Promise<void> {
 				},
 			}),
 		);
+		// A report made during start reaches the host before the start's result.
+		if (active() && source.readiness !== undefined) await flushed(source);
 		send({ protocolVersion: 1, kind: 'result', id: frame.id });
 	} catch (error) {
 		failure(frame.id, error);
@@ -682,6 +705,15 @@ function setSourceHarnesses(frame: HostFrame): void {
 	try {
 		const [, source] = sourceFor(frame);
 		source.enabled = enabledHarnessesOf(frame.payload);
+		// The host has already dropped these; a resend must not bring them back.
+		for (const sessions of [
+			source.live,
+			source.pending.upserts,
+			source.pending.reset,
+		])
+			for (const [id, session] of sessions ?? [])
+				if (!source.enabled.includes(String(object(session)?.harness)))
+					sessions?.delete(id);
 		for (const listener of [...source.listeners]) listener(source.enabled);
 		send({ protocolVersion: 1, kind: 'result', id: frame.id });
 	} catch (error) {
@@ -702,11 +734,21 @@ function scheduleFlush(sourceId: string, source: ChildSessionSource): void {
 			source.flushing = false;
 			if (hasPending(source) && source.controller !== undefined)
 				scheduleFlush(sourceId, source);
+			else for (const done of source.flushWaiters.splice(0)) done();
 		});
 	});
 }
 
+function flushed(source: ChildSessionSource): Promise<void> {
+	if (!source.flushing) return Promise.resolve();
+	return new Promise((resolve) => source.flushWaiters.push(resolve));
+}
+
 function hasPending(source: ChildSessionSource): boolean {
+	return hasPublications(source) || source.readiness !== undefined;
+}
+
+function hasPublications(source: ChildSessionSource): boolean {
 	return (
 		source.pending.reset !== undefined ||
 		source.pending.upserts.size > 0 ||
@@ -720,10 +762,22 @@ async function flushSource(
 ): Promise<void> {
 	while (hasPending(source) && source.controller !== undefined) {
 		const controller = source.controller;
+		if (!hasPublications(source)) {
+			// Nothing published before this report is still unsent.
+			const report = source.readiness;
+			source.readiness = undefined;
+			send({
+				protocolVersion: 1,
+				kind: 'agent.source.readiness',
+				id: `agent-readiness:${++sequence}`,
+				payload: { sourceId, run: source.run, ...report },
+			});
+			continue;
+		}
 		const batch = source.pending;
 		source.pending = { upserts: new Map(), removals: new Set() };
 		for (const payload of publicationFrames(sourceId, batch)) {
-			const ack = await sessionRequest(payload);
+			const ack = await sessionRequest({ ...payload, run: source.run });
 			if (source.controller !== controller) return;
 			if (ack.resend === true) {
 				// The host dropped what it had queued: send the whole live set.

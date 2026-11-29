@@ -10,7 +10,7 @@ export const EXTENSION_MANIFEST_VERSION = 1 as const;
  * launchers and the agent icon marks. 3.4 added terminal command defaults. 3.5 added bot agents. 3.7 added forge
  * sources, the forge-source permission, and launchers' `initialPrompt`.
  */
-export const EXTENSION_API_VERSION = '3.7.0' as const;
+export const EXTENSION_API_VERSION = '3.8.0' as const;
 
 export const EXTENSION_LIMITS = Object.freeze({
 	manifestBytes: 64 * 1024,
