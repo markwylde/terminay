@@ -81,6 +81,9 @@ const states = [
 	'failed',
 	'interrupted',
 ];
+/** The reason on an execution that was running when the server stopped. */
+export const BOT_SERVER_STOPPED_REASON =
+	'The server stopped while this was running.';
 const failureCauses = ['engine', 'agent', 'image', 'disabled', 'processes'];
 export function failureCause(value: unknown): BotFailureCause {
 	if (!failureCauses.includes(String(value)))

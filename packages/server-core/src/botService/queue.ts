@@ -194,14 +194,14 @@ export class BotTurnQueue {
 	pause(botId: string): void {
 		this.lane(botId).stopped = true;
 	}
-	async block(botId: string): Promise<void> {
+	async block(botId: string, reason = 'bot stopped'): Promise<void> {
 		const lane = this.lane(botId);
 		lane.stopped = true;
 		for (const item of [
 			...lane.waiting.splice(0),
 			...lane.remembering.splice(0),
 		])
-			this.hooks.cancelled(item, 'bot stopped');
+			this.hooks.cancelled(item, reason);
 		this.changed(botId, lane);
 	}
 	unblock(botId: string, reset = false): void {

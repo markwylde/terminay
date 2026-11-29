@@ -54,6 +54,7 @@ test('5.6 kill the server mid-turn, restart: kill-all, interrupted approvals, no
 	);
 	const active = restored.sessions.find((s) => s.id === ready.active);
 	assert.equal(active.state, 'interrupted');
+	assert.equal(active.reason, 'The server stopped while this was running.');
 	assert.equal(active.permission, null);
 	assert.equal(active.queuedMessage,null);
     assert.equal(active.open,false);
