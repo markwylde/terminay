@@ -83,7 +83,7 @@ export function storedTrigger(value: unknown): BotTrigger {
 		(d.missedCount as number) < 0
 	)
 		throw new BotError('validation', 'invalid trigger');
-	const revision = d.revision ?? 0;
+	const revision = d.revision === undefined ? 0 : d.revision;
 	if (!Number.isSafeInteger(revision) || (revision as number) < 0)
 		throw new BotError('validation', 'invalid trigger revision');
 	const raw = object(d.condition);

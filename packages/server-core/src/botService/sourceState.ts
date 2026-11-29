@@ -385,7 +385,7 @@ export class BotSourceStore {
 		this.states.set(botId, s);
 		return s;
 	}
-	private save(botId: string, next: State): void {
+	private save(botId: string, next: State, admit?: () => void): void {
 		if (
 			next.pending.length > 1000 ||
 			Buffer.byteLength(JSON.stringify(next.pending)) > 16 * 1024 * 1024
@@ -398,6 +398,7 @@ export class BotSourceStore {
 			16 * 1024 * 1024
 		)
 			throw new BotError('resource', 'Remembered identity limit reached');
+		admit?.();
 		writeFileDurablySync(
 			join(this.root, `${botId}.json`),
 			JSON.stringify(next),
@@ -419,6 +420,7 @@ export class BotSourceStore {
 		due: number,
 		origin: 'trigger' | 'run-now' = 'trigger',
 		recovery?: { after: number; through: number },
+		admit?: () => void,
 	): PendingSourceEvent[] {
 		const s = structuredClone(this.get(t.botId));
 		const pending = events.map((payload) => {
@@ -450,7 +452,7 @@ export class BotSourceStore {
 		cp.failureEpisode = false;
 		s.checkpoints[t.id] = structuredClone(cp);
 		s.pending.push(...pending);
-		this.save(t.botId, s);
+		this.save(t.botId, s, admit);
 		return pending;
 	}
 	update(t: BotTrigger, fn: (cp: SourceCheckpoint) => void): void {

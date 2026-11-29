@@ -15,10 +15,10 @@ import {
 	type ControlRequestContext,
 } from './controlEndpoint.js';
 import {
+	PROJECT_UNAVAILABLE,
 	type ProjectHandleCodec,
 	reachOf,
 	type WindowHandleCodec,
-	PROJECT_UNAVAILABLE,
 } from './workspaceReach.js';
 import { requestAgentView } from './workspaceViewAdapter.js';
 

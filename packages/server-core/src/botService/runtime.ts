@@ -747,7 +747,9 @@ export class BotExecutionRuntime {
 				)
 				.catch(() => undefined);
 		try {
-			const result = await callTriggerTool(this.service, botId, name, a);
+			const result = await callTriggerTool(this.service, botId, name, a, () => {
+				this.current(executionId);
+			});
 			const created = (result as { trigger?: { id?: unknown } } | null)?.trigger
 				?.id;
 			void record('done', created ?? a.triggerId);
@@ -780,16 +782,15 @@ export class BotExecutionRuntime {
 		raw: unknown,
 		signal?: AbortSignal,
 	): Promise<unknown> {
-		const source = this.current(id),
-			a = object(raw ?? {});
+		const source = this.current(id);
 		signal?.throwIfAborted();
 		const tool = BOT_RUNTIME_TOOLS.find((t) => t.name === name);
 		if (!tool) throw new BotError('validation', 'Unknown bot runtime tool');
 		// Before any argument is examined, so a refusal reveals nothing.
 		if (isInspectTool(name)) assertCanInspect(this.service, source.botId);
-		checkFields(
+		const a = checkFields(
 			`arguments for ${name}`,
-			a,
+			raw ?? {},
 			Object.keys(tool.inputSchema.properties),
 			tool.inputSchema.required,
 		);

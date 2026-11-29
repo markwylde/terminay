@@ -631,6 +631,12 @@ test('a trigger revision counts definition and blocker changes, never bookkeepin
 	const other = join(r.root, 'older.json');
 	writeFileSync(other, JSON.stringify(saved));
 	assert.equal(new BotStore(other).trigger(r.bot.id, made.id).revision, 0);
+	const { storedTrigger } = await import('../dist/botService/triggerState.js');
+	for (const invalid of [null, -1, 0.5, '0', Number.MAX_SAFE_INTEGER + 1])
+		assert.throws(
+			() => storedTrigger({ ...made, revision: invalid }),
+			/invalid trigger revision/,
+		);
 });
 
 test('a bot write survives unrelated work and yields to a user edit', async (t) => {
@@ -768,6 +774,34 @@ test('a refused run or reset leaves the trigger and its memory alone', async (t)
 	);
 });
 
+test('timed Run now admits before effects and checks backlog limits before admission', async (t) => {
+	const r = await setup(t);
+	const trigger = r.triggers.create(r.bot.id, draft());
+	const observations = r.triggers.observations;
+	const checkpoint = observations.checkpoint(trigger);
+	await assert.rejects(
+		r.triggers.runNow(r.bot.id, trigger.id, () => {
+			throw new Error('Admission refused');
+		}),
+		/Admission refused/,
+	);
+	assert.deepEqual(observations.checkpoint(trigger), checkpoint);
+	assert.deepEqual(observations.pending(r.bot.id), []);
+	assert.deepEqual(r.triggers.firings(r.bot.id), []);
+	observations.commit(trigger, checkpoint, Array(1000).fill({}), start, start);
+	const full = observations.checkpoint(trigger);
+	let admitted = false;
+	await assert.rejects(
+		r.triggers.runNow(r.bot.id, trigger.id, () => {
+			admitted = true;
+		}),
+		/Pending source event limit/,
+	);
+	assert.equal(admitted, false);
+	assert.deepEqual(observations.checkpoint(trigger), full);
+	assert.equal(observations.pending(r.bot.id).length, 1000);
+});
+
 test('runtime refusals name the wrong arguments and the accepted ones', async (t) => {
 	const r = await setup(t);
 	const { sessionId } = await r.service.send(r.bot.id, 'Manage schedules');
@@ -799,6 +833,11 @@ test('runtime refusals name the wrong arguments and the accepted ones', async (t
 		await refusal('triggers_create', { draft: 'x' }),
 		/it must be an object, not a string/,
 	);
+	for (const args of [[], 'wrong', 42])
+		assert.match(
+			await refusal('chat_post', args),
+			/it must be an object.*Accepted: text, key/,
+		);
 	const conditions = [
 		[
 			{ kind: 'every', minutes: 5 },
@@ -833,7 +872,56 @@ test('runtime refusals name the wrong arguments and the accepted ones', async (t
 		call('bots_list', { nonsense: 1 }),
 		(e) => !/nonsense|Accepted/.test(e.message),
 	);
+	for (const args of [[], 'wrong', 42])
+		await assert.rejects(
+			call('bots_list', args),
+			(e) => e.code === 'forbidden',
+		);
 	assert.equal(r.bots.triggers(r.bot.id).length, 0);
+});
+
+test('revocation during source protection prevents trigger creates and updates', async (t) => {
+	for (const update of [false, true]) {
+		let release;
+		let entered;
+		const protecting = new Promise((resolve) => {
+			entered = resolve;
+		});
+		const r = await setup(t, {
+			sources: {
+				async protect(_botId, _triggerId, condition) {
+					entered();
+					await new Promise((resolve) => {
+						release = resolve;
+					});
+					return condition;
+				},
+				async run() {},
+			},
+		});
+		const original = update ? r.triggers.create(r.bot.id, draft()) : undefined;
+		const before = r.bots.triggers(r.bot.id);
+		const { sessionId } = await r.service.send(r.bot.id, 'Manage schedules');
+		const result = r.service.runtime.call(
+			sessionId,
+			update ? 'triggers_update' : 'triggers_create',
+			{
+				draft: draft({
+					kind: 'http',
+					url: 'https://example.test',
+					intervalMs: MINUTE,
+				}),
+				...(original
+					? { triggerId: original.id, revision: original.revision }
+					: {}),
+			},
+		);
+		await protecting;
+		r.service.runtime.revoke(sessionId);
+		release();
+		await assert.rejects(result, /active/);
+		assert.deepEqual(r.bots.triggers(r.bot.id), before);
+	}
 });
 
 test('a run refused because its source is running consumes no revision', async (t) => {

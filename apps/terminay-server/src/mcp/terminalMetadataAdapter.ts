@@ -9,9 +9,9 @@ import {
 } from './controlEndpoint.js';
 import type { TerminalControlAdapter } from './dispatcher.js';
 import {
+	PROJECT_UNAVAILABLE,
 	type ProjectHandleCodec,
 	reachOf,
-	PROJECT_UNAVAILABLE,
 } from './workspaceReach.js';
 
 /**

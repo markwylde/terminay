@@ -68,14 +68,16 @@ function blockerMessage(trigger: string, reason: string, action: string) {
 	return `The trigger "${trigger}" needs you: ${reason}\n\nWhat to do: ${action}\n\nIt runs again when you choose Resume on the trigger, or when I confirm the fix.`;
 }
 
-/** Server-owned admission and schedules. Observations run only in bot containers. */
 /** What a bot's own write expects. User commands pass none. */
 export interface TriggerGuard {
+	/** Recheck the execution capability after asynchronous source protection. */
+	readonly beforeWrite?: () => void;
 	/** The trigger's own revision the caller read. */
 	readonly revision?: number;
 	/** Refuse a name another of the bot's triggers has. */
 	readonly uniqueName?: boolean;
 }
+/** Server-owned admission and schedules. Observations run only in bot containers. */
 export class BotTriggers {
 	readonly observations: BotSourceStore;
 	private detach: (() => void)[] = [];
@@ -651,6 +653,7 @@ export class BotTriggers {
 		due: number,
 		recovery?: { after: number; through: number },
 		origin: 'trigger' | 'run-now' = 'trigger',
+		admit?: () => void,
 	): PendingSourceEvent {
 		const cp = this.observations.checkpoint(t);
 		const event = this.observations.commit(
@@ -661,6 +664,7 @@ export class BotTriggers {
 			due,
 			origin,
 			recovery,
+			admit,
 		)[0]!;
 		this.recordPending(t, event);
 		return event;
@@ -1476,6 +1480,7 @@ export class BotTriggers {
 		)
 			throw new BotError('validation', 'schedule never matches');
 		if (guard.uniqueName) this.assertNameFree(botId, id, t.name);
+		guard.beforeWrite?.();
 		const saved = this.store.putTrigger(t, revision, guard.revision);
 		if (!same) this.stopSource(t.id);
 		if (!t.enabled) this.cancelPending(t);
@@ -1679,9 +1684,8 @@ export class BotTriggers {
 				? (this.firings(botId, id).find((f) => f.id === events[0]!.id) ?? null)
 				: null;
 		}
-		const e = this.acceptTime(t, this.now(), undefined, 'run-now');
-		// Accepting can refuse (a full backlog), so it comes first.
-		admit();
+		// Check backlog limits before admission, then persist only if admitted.
+		const e = this.acceptTime(t, this.now(), undefined, 'run-now', admit);
 		await this.drain(botId);
 		return (
 			this.store.firings(botId).find((f) => f.id === e.id) ?? {

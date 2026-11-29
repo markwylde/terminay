@@ -296,6 +296,7 @@ export async function callTriggerTool(
 	botId: string,
 	name: string,
 	a: Record<string, unknown>,
+	assertLive: () => void = () => undefined,
 ): Promise<unknown> {
 	const triggers = service.triggers;
 	if (name === 'triggers_test')
@@ -386,7 +387,7 @@ export async function callTriggerTool(
 			undefined,
 			parseDraft(a.draft),
 			undefined,
-			{ uniqueName: true },
+			{ uniqueName: true, beforeWrite: assertLive },
 		);
 		return { ...context(), trigger: summary(created) };
 	}
@@ -394,7 +395,7 @@ export async function callTriggerTool(
 		throw new BotError('validation', 'revision must be a non-negative integer');
 	const trigger = get();
 	const expected = a.revision as number;
-	const guard = { revision: expected };
+	const guard = { revision: expected, beforeWrite: assertLive };
 	service.bots.expectTrigger(botId, trigger.id, expected);
 	const admit = () => service.bots.touchTrigger(botId, trigger.id, expected);
 	const current = () => {
