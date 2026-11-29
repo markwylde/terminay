@@ -244,6 +244,19 @@ test('Home shows every workflow as columns, filters, groups and remembers its vi
 	await expect(columns(mainWindow).first()).toHaveAttribute('data-workflows-home-column', 'release');
 	await shot(mainWindow, testInfo, '02-needs-you');
 
+	// The overview's widgets lead with the same label, then the step.
+	await mainWindow.locator('[data-terminay-home-section-tab="home"]').click();
+	const overviewRow = (widget: string, text: string) =>
+		frontHomeTab(mainWindow).locator(`[data-terminay-home-widget="${widget}"] .home-widget__row`).filter({ hasText: text });
+	const titledRow = overviewRow('workflows', '#35 Login rate limiter lockout');
+	await expect(titledRow.locator('.home-widget__row-title')).toHaveText('#35 Login rate limiter lockout', { timeout: READY_TIMEOUT_MS });
+	await expect(titledRow.locator('.home-widget__row-sub')).toHaveText('Implement');
+	const waitingRow = overviewRow('needs-you', 'Notarize');
+	await expect(waitingRow.locator('.home-widget__row-title')).toHaveText('release');
+	await expect(waitingRow.locator('.home-widget__row-sub')).toHaveText('Notarize needs you · Project');
+	await shot(mainWindow, testInfo, '02b-home-overview');
+	await showWorkflows(mainWindow);
+
 	// Live: a step update shows without leaving the section.
 	await setA(3, 'done', 'Implemented');
 	await expect(columnA).toContainText('4 of 7 done', { timeout: READY_TIMEOUT_MS });

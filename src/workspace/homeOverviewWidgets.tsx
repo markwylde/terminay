@@ -261,16 +261,24 @@ function WorkflowLabel({ workflow }: Readonly<{ workflow: HomeWorkflowItem }>) {
 	return homeWorkflowLabel({ title: workflow.title ?? '', terminalTitle });
 }
 
-function workflowHeadline(workflow: HomeWorkflowItem): ReactNode {
+/** A row's first line: the workflow's label. */
+function workflowTitle(workflow: HomeWorkflowItem): ReactNode {
 	if (workflow.title === undefined) return 'Workflow could not be restored';
+	return (
+		<b>
+			<WorkflowLabel workflow={workflow} />
+		</b>
+	);
+}
+
+/** Where the workflow is, in words; undefined when it has no steps to name. */
+function workflowStepLine(workflow: HomeWorkflowItem): ReactNode {
+	if (workflow.title === undefined)
+		return <WorkflowLabel workflow={workflow} />;
 	if (workflow.rank === 'finished')
-		return <b>All {workflow.summary.total} steps done</b>;
+		return `All ${workflow.summary.total} steps done`;
 	const current = workflow.current;
-	if (current === undefined) return (
-			<b>
-				<WorkflowLabel workflow={workflow} />
-			</b>
-		);
+	if (current === undefined) return undefined;
 	const verb =
 		current.status === 'needs_input'
 			? ' needs you'
@@ -279,11 +287,13 @@ function workflowHeadline(workflow: HomeWorkflowItem): ReactNode {
 				: current.status === 'not_started'
 					? ' is next'
 					: '';
-	return (
-		<>
-			<b>{current.title}</b>
-			{verb}
-		</>
+	return `${current.title}${verb}`;
+}
+
+function WorkflowStep({ workflow }: Readonly<{ workflow: HomeWorkflowItem }>) {
+	const line = workflowStepLine(workflow);
+	return line === undefined ? null : (
+		<span className="home-widget__row-sub">{line}</span>
 	);
 }
 
@@ -420,11 +430,11 @@ export function NeedsYouWidget({ overview, actions, now }: HomeWidgetProps) {
 							/>
 						) : (
 							<Text
-								title={workflowHeadline(item.workflow)}
+								title={workflowTitle(item.workflow)}
 								sub={
 									<>
-										{item.workflow.projectTitle} ›{' '}
-										<WorkflowLabel workflow={item.workflow} />
+										{workflowStepLine(item.workflow)} ·{' '}
+										{item.workflow.projectTitle}
 									</>
 								}
 							/>
@@ -552,14 +562,9 @@ export function WorkflowsWidget({ overview, actions, now }: HomeWidgetProps) {
 						<WorkflowRing workflow={workflow} />
 						<span className="home-widget__row-text">
 							<span className="home-widget__row-title">
-								{workflowHeadline(workflow)}
-								{workflow.title === undefined || workflow.current !== undefined || workflow.rank === 'finished' ? (
-									<span className="home-widget__row-sub-inline">
-										{' '}
-										· <WorkflowLabel workflow={workflow} />
-									</span>
-								) : null}
+								{workflowTitle(workflow)}
 							</span>
+							<WorkflowStep workflow={workflow} />
 							<StepBar workflow={workflow} />
 						</span>
 						<span className="home-widget__row-meta">

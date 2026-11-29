@@ -2,17 +2,17 @@
 
 ### Requirement: A workflow's label on Home
 
-On Home, a workflow's label SHALL be its title, or its terminal's title when it has none. Beneath or beside the label, less prominently, the Workflows section SHALL show the workflow's name and the terminal's title, leaving out whichever equals the label, and leaving out the name where the workflow's group shows it. The Workflows and Needs you widgets SHALL name a workflow by its label. The label SHALL follow the workflow's title and the terminal's title as they change. The name SHALL still group workflows, so that titled workflows from one template form one group. A workflow that could not be restored SHALL keep "Workflow could not be restored" as its label.
+On Home, a workflow's label SHALL be its title, or its terminal's title when it has none. Beneath or beside the label, less prominently, the Workflows section SHALL show the workflow's name and the terminal's title, leaving out whichever equals the label, and leaving out the name where the workflow's group shows it. The Workflows and Needs you widgets SHALL lead a workflow's row with its label. The label SHALL follow the workflow's title and the terminal's title as they change. The name SHALL still group workflows, so that titled workflows from one template form one group. A workflow that could not be restored SHALL keep "Workflow could not be restored" as its label.
 
 #### Scenario: Titled workflow on a phone
 
 - **WHEN** a phone shows the Workflows section with a workflow named "Bot Triggered OpenSpec Workflow", titled "#35 Login rate limiter lockout", on the terminal "issue-35" in the project "quackui"
-- **THEN** its row's first line is "#35 Login rate limiter lockout" "Bot Triggered OpenSpec Workflow" is on its own line under it, and a line below names "quackui" and "issue-35"
+- **THEN** its row's first line is "#35 Login rate limiter lockout", "Bot Triggered OpenSpec Workflow" is on its own line under it, and a line below names "quackui" and "issue-35"
 
 #### Scenario: Untitled workflow on a phone
 
 - **WHEN** a workflow has no title and its terminal is titled "#42 Security headers"
-- **THEN** its row's first line is "#42 Security headers" the workflow's name is on its own line under it, and the terminal's title is not repeated
+- **THEN** its row's first line is "#42 Security headers", the workflow's name is on its own line under it, and the terminal's title is not repeated
 
 #### Scenario: Title equal to the terminal's title
 
@@ -37,7 +37,7 @@ On Home, a workflow's label SHALL be its title, or its terminal's title when it 
 #### Scenario: Opened workflow on a phone
 
 - **WHEN** a user opens a titled workflow's page on a phone
-- **THEN** the page's heading is its label, and its project, name, and terminal title are shown above the heading, less prominently
+- **THEN** the page's heading is its label, and its project is shown above the heading, and its name and terminal title below it, less prominently
 
 ## MODIFIED Requirements
 
@@ -114,7 +114,7 @@ The section SHALL offer four sorts. **Needs you first** SHALL order by tone (Nee
 
 ### Requirement: Workflows widget
 
-The Workflows widget SHALL list every workflow attached to a running terminal of the server whose panels the window holds, each with its label, its progress dial, its step bar, its current step in words as the workflow names it, and how many steps are done. Unfinished workflows SHALL come first: those with a step needing input or failed, then those with a step running, then the rest; finished workflows SHALL follow, most recently finished first. The current step SHALL be the first of the workflow's current steps. Elapsed time SHALL be the time since the current step started, and SHALL be shown only while that step is running or needs input. A workflow that could not be restored SHALL be listed as such.
+The Workflows widget SHALL list every workflow attached to a running terminal of the server whose panels the window holds, each led by its label, with its current step in words as the workflow names it beneath, less prominently, and with its progress dial, its step bar, and how many steps are done. Unfinished workflows SHALL come first: those with a step needing input or failed, then those with a step running, then the rest; finished workflows SHALL follow, most recently finished first. The current step SHALL be the first of the workflow's current steps. Elapsed time SHALL be the time since the current step started, and SHALL be shown only while that step is running or needs input. A workflow that could not be restored SHALL be listed as such.
 
 #### Scenario: A running workflow
 
@@ -134,4 +134,4 @@ The Workflows widget SHALL list every workflow attached to a running terminal of
 #### Scenario: A titled workflow in the widget
 
 - **WHEN** a workflow titled "#35 Login rate limiter lockout" has a step running
-- **THEN** its widget row names "#35 Login rate limiter lockout" beside the running step, in place of the workflow's name
+- **THEN** its widget row's first line is "#35 Login rate limiter lockout" and its second line is the running step's title
