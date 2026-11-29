@@ -888,12 +888,20 @@
 	min-width: 0;
 }
 .bots-slist {
-	width: 340px;
+	width: var(--bots-list-width, 340px);
 	flex: none;
 	border-right: 1px solid var(--bots-line);
 	display: flex;
 	flex-direction: column;
 	min-height: 0;
+}
+/* Straddles the list's border without taking room from either side. */
+.bots-slist__separator {
+	position: relative;
+	z-index: 2;
+	flex: none;
+	align-self: stretch;
+	margin-inline: -3px;
 }
 .bots-stool {
 	padding: 14px 12px 10px;
@@ -1591,13 +1599,21 @@
 	min-width: 0;
 }
 .bots-files__preview {
-	width: 360px;
+	width: var(--bots-files-preview-width, 360px);
 	flex: none;
 	display: flex;
 	flex-direction: column;
 	overflow: hidden;
 	padding: 8px;
 	gap: 8px;
+}
+/* In the middle of the row's 12px gap, which its margins keep at 12px. */
+.bots-files__separator {
+	position: relative;
+	z-index: 2;
+	flex: none;
+	align-self: stretch;
+	margin-inline: -9px;
 }
 .bots-files__preview pre {
 	margin: 0;
@@ -3809,7 +3825,8 @@
 	display: inline-flex;
 }
 .bots-thread {
-	width: 400px;
+	position: relative;
+	width: var(--bots-thread-width, 400px);
 	flex: none;
 	display: flex;
 	flex-direction: column;
@@ -3817,6 +3834,15 @@
 	border-left: 1px solid var(--bots-line);
 	background: var(--bots-rail);
 	animation: bots-thread-in 160ms ease-out;
+}
+/* Straddles the panel's border. */
+.bots-thread__separator {
+	position: absolute;
+	z-index: 2;
+	top: 0;
+	bottom: 0;
+	left: 0;
+	transform: translateX(-3px);
 }
 @keyframes bots-thread-in {
 	from {

@@ -1,6 +1,7 @@
 /**
- * The left edge of a pane on the right of its row: Home's Pull Requests and
- * Issues detail preview, and the Bots rail. It follows the workspace
+ * The edge of a side pane that faces the column beside it: the left edge of a
+ * pane on the right of its row, such as Home's Pull Requests and Issues detail
+ * preview, or the right edge of one on the left. It follows the workspace
  * separators' gesture rules: a drag starts from the drawn width and previews
  * live; releasing commits once, and only if the pointer moved; a cancelled
  * drag, a lost window, or unmounting commits nothing.
@@ -16,6 +17,8 @@ export type PaneEdgeSeparatorProps = Readonly<{
 	label: string;
 	/** How far one arrow key moves the edge, in pixels. */
 	step: number;
+	/** Which side of its row the pane is on; the right unless said. */
+	paneSide?: 'left' | 'right';
 	/** Data attributes that identify this separator to tests and styles. */
 	data?: Readonly<Record<`data-${string}`, string>>;
 	/** The width the pane is drawn at now. */
@@ -40,6 +43,7 @@ export function PaneEdgeSeparator({
 	className,
 	label,
 	step: arrowStep,
+	paneSide = 'right',
 	data,
 	width,
 	min,
@@ -47,6 +51,8 @@ export function PaneEdgeSeparator({
 	onPreview,
 	onCommit,
 }: PaneEdgeSeparatorProps) {
+	// Moving the edge away from the pane widens it.
+	const widening = paneSide === 'left' ? 1 : -1;
 	const dragRef = useRef<Drag | null>(null);
 	const latest = useRef({ min, max, onPreview, onCommit });
 	latest.current = { min, max, onPreview, onCommit };
@@ -61,7 +67,10 @@ export function PaneEdgeSeparator({
 		if (drag === null) return;
 		dragRef.current = null;
 		drag.removeListeners();
-		if (commit && drag.moved) latest.current.onCommit(drag.latest);
+		// The bounds may have moved since the pointer last did.
+		const final = clamp(drag.latest);
+		if (commit && drag.moved && final !== drag.startWidth)
+			latest.current.onCommit(final);
 		latest.current.onPreview(null);
 	};
 	const endRef = useRef(end);
@@ -82,17 +91,18 @@ export function PaneEdgeSeparator({
 			aria-valuetext={`${width} pixels`}
 			tabIndex={0}
 			onKeyDown={(event) => {
-				// The pane sits on the right, so moving its edge left widens it.
 				const step =
 					event.key === 'ArrowLeft'
-						? arrowStep
+						? -arrowStep * widening
 						: event.key === 'ArrowRight'
-							? -arrowStep
+							? arrowStep * widening
 							: 0;
 				if (step === 0) return;
 				event.preventDefault();
 				event.stopPropagation();
-				onCommit(clamp(width + step));
+				// Already at the bound it is drawn to: the chosen width stands.
+				const next = clamp(width + step);
+				if (next !== width) onCommit(next);
 			}}
 			onPointerDown={(event) => {
 				if (event.button !== 0 || dragRef.current !== null) return;
@@ -106,7 +116,7 @@ export function PaneEdgeSeparator({
 					moveEvent.preventDefault();
 					if (moveEvent.clientX !== drag.startX) drag.moved = true;
 					const next = clamp(
-						drag.startWidth - (moveEvent.clientX - drag.startX),
+						drag.startWidth + widening * (moveEvent.clientX - drag.startX),
 					);
 					if (next === drag.latest) return;
 					drag.latest = next;

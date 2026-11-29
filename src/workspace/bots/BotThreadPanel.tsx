@@ -8,6 +8,7 @@ import type { BotIoTransport, BotMessagesClient } from '@terminay/client-core';
 import type { BotMessage, BotProfile } from '@terminay/protocol';
 import { X } from 'lucide-react';
 import {
+	type ReactNode,
 	useCallback,
 	useEffect,
 	useLayoutEffect,
@@ -41,6 +42,7 @@ export function BotThreadPanel({
 	clearSentDraft,
 	inputRef,
 	escapeDisabled,
+	separator,
 	onClose,
 	onRootGone,
 	onObserved,
@@ -59,6 +61,8 @@ export function BotThreadPanel({
 	clearSentDraft: (sent: string) => void;
 	inputRef?: (element: HTMLTextAreaElement | null) => void;
 	escapeDisabled?: boolean;
+	/** The panel's resize separator, where it can be resized. */
+	separator?: ReactNode;
 	onClose: () => void;
 	/** The root was deleted or the chat cleared. */
 	onRootGone: () => void;
@@ -79,6 +83,10 @@ export function BotThreadPanel({
 	const scroller = useRef<HTMLDivElement>(null),
 		sentinel = useRef<HTMLDivElement>(null),
 		panel = useRef<HTMLElement>(null),
+		separatorFocused = useRef(false),
+		// The scroller's width as last followed, so a scroll a resize caused is not
+		// taken for the reader leaving the end.
+		followedWidth = useRef<number>(undefined),
 		pinned = useRef(true),
 		// Bumped whenever the panel starts over; late responses are dropped.
 		generation = useRef(0);
@@ -242,6 +250,17 @@ export function BotThreadPanel({
 		const viewport = scroller.current;
 		if (viewport && pinned.current) viewport.scrollTop = viewport.scrollHeight;
 	}, [items, rootItems, failures]);
+	// Resizing the panel rewraps its replies; a reader at the end stays there.
+	useEffect(() => {
+		const viewport = scroller.current;
+		if (!viewport || typeof ResizeObserver === 'undefined') return;
+		const observer = new ResizeObserver(() => {
+			followedWidth.current = viewport.clientWidth;
+			if (pinned.current) viewport.scrollTop = viewport.scrollHeight;
+		});
+		observer.observe(viewport);
+		return () => observer.disconnect();
+	}, []);
 	// Older replies arrive as the reader scrolls up; see useOlderHistory.
 	const fetchOlder = useCallback(
 		async (next: string) => {
@@ -295,6 +314,14 @@ export function BotThreadPanel({
 			setRecovering(undefined);
 		}
 	};
+	// A separator that leaves with focus, because the panel now covers the chat,
+	// hands it to the panel, where Escape still closes the thread.
+	useLayoutEffect(() => {
+		if (!separatorFocused.current) return;
+		if (panel.current?.querySelector('.bots-thread__separator')) return;
+		separatorFocused.current = false;
+		panel.current?.focus({ preventScroll: true });
+	});
 	const count = root?.thread?.replyCount ?? replies.size;
 	return (
 		<aside
@@ -303,6 +330,14 @@ export function BotThreadPanel({
 			className="bots-thread"
 			aria-label="Thread"
 			data-terminay-bot-thread={rootId}
+			onFocus={(event) => {
+				separatorFocused.current = event.target.classList.contains(
+					'bots-thread__separator',
+				);
+			}}
+			onBlur={() => {
+				separatorFocused.current = false;
+			}}
 			onKeyDown={(event) => {
 				if (event.key !== 'Escape' || event.defaultPrevented || escapeDisabled)
 					return;
@@ -331,6 +366,11 @@ export function BotThreadPanel({
 				ref={scroller}
 				onScroll={(event) => {
 					const el = event.currentTarget;
+					if (
+						followedWidth.current !== undefined &&
+						followedWidth.current !== el.clientWidth
+					)
+						return;
 					pinned.current =
 						el.scrollHeight - el.scrollTop - el.clientHeight < 80;
 				}}
@@ -403,6 +443,8 @@ export function BotThreadPanel({
 				}}
 				onSignIn={onSignIn}
 			/>
+			{/* Last, so Tab from the opened panel reaches its header first. */}
+			{separator}
 		</aside>
 	);
 }

@@ -21,8 +21,8 @@ import { BotComposer, type BotPostResult } from './BotComposer';
 import { BotContextRail } from './BotContextRail';
 import type { BotEnvironmentSubTab } from './BotEnvironmentPanel';
 import { BotHistoryEdge } from './BotHistoryEdge';
+import { BotPaneSeparator } from './BotPaneSeparator';
 import { BotStartFailures } from './BotStartFailures';
-import { BotsRailSeparator } from './BotsRailSeparator';
 import type { BotConfigTab } from './BotTab';
 import { BotThreadPanel } from './BotThreadPanel';
 import {
@@ -42,7 +42,11 @@ import {
 	threadIsNew,
 	visibleStartFailures,
 } from './threadModel';
-import { botsRailStyle, useBotsRailWidth } from './useBotsRailWidth';
+import {
+	botPaneStyle,
+	useBotPaneRow,
+	useBotPaneWidth,
+} from './useBotPaneWidth';
 import { useOlderHistory } from './useOlderHistory';
 import { refusalText, type ServerBots } from './useServerBots';
 
@@ -83,7 +87,9 @@ export function BotChat({
 	/** Counts what the user has done with this bot; see `BotTab`. */
 	interaction: number;
 }>) {
-	const rail = useBotsRailWidth();
+	const row = useBotPaneRow();
+	const rail = useBotPaneWidth('botsRail', row);
+	const threadPane = useBotPaneWidth('botThread', row);
 	const client = useMemo(
 		() => new BotMessagesClient(server.transport as never),
 		[server.transport],
@@ -751,8 +757,8 @@ export function BotChat({
 			className={
 				thread ? 'bots-chatwrap bots-chatwrap--thread' : 'bots-chatwrap'
 			}
-			ref={rail.rowRef}
-			style={botsRailStyle(rail)}
+			ref={row.rowRef}
+			style={botPaneStyle({ botsRail: rail, botThread: threadPane })}
 		>
 			{menu ? (
 				<ContextMenu
@@ -999,6 +1005,7 @@ export function BotChat({
 			{thread ? (
 				<BotThreadPanel
 					key={thread}
+					separator={<BotPaneSeparator pane="botThread" width={threadPane} />}
 					client={client}
 					bot={bot}
 					transport={server.transport}
@@ -1020,7 +1027,7 @@ export function BotChat({
 				/>
 			) : (
 				<>
-					<BotsRailSeparator rail={rail} />
+					<BotPaneSeparator pane="botsRail" width={rail} />
 					<BotContextRail
 						server={server}
 						bot={bot}

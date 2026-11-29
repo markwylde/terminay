@@ -775,6 +775,26 @@ test('the Bots rail remembers its width apart from the columns, across a relaunc
   }
 })
 
+test('each bot side pane remembers its width apart from the rail, across a relaunch', async () => {
+  const storage = fakeStorage()
+  globalThis.localStorage = storage
+  try {
+    const { module } = await loadModule()
+    assert.equal(module.recallColumnWidth('botThread'), 400)
+    assert.equal(module.recallColumnWidth('botList'), 340)
+    assert.equal(module.recallColumnWidth('botFilesPreview'), 360)
+    module.rememberColumnWidth('botThread', 500.4)
+    module.rememberColumnWidth('botList', 410)
+    assert.equal(module.recallColumnWidth('botFilesPreview'), 360)
+    assert.equal(module.recallColumnWidth('botsRail'), 300)
+    globalThis.localStorage = fakeStorage(Object.fromEntries(storage.raw))
+    assert.equal(module.recallColumnWidth('botThread'), 500)
+    assert.equal(module.recallColumnWidth('botList'), 410)
+  } finally {
+    delete globalThis.localStorage
+  }
+})
+
 test('each column remembers its own width, rounded, without touching the others', async () => {
   const { module } = await loadModule()
   globalThis.localStorage = fakeStorage()

@@ -732,6 +732,322 @@ test.describe('Home: Bots', () => {
 		);
 	});
 
+	test('a bot tab’s side panes resize: thread panel, Sessions and Memories lists, Files preview', async ({
+		electronApp,
+		mainWindow,
+		tempDir,
+	}, testInfo) => {
+		test.setTimeout(180_000);
+		await setEngineDown(tempDir, false);
+		await engineReady(mainWindow);
+		const nativeWindow = await electronApp.browserWindow(mainWindow);
+		const original = await nativeWindow.evaluate((window) =>
+			window.getBounds(),
+		);
+		const resizeWindow = (width: number) =>
+			nativeWindow.evaluate((window, next) => window.setBounds(next), {
+				...original,
+				width,
+				height: 860,
+			});
+		await resizeWindow(1280);
+		const remembered = (column: string) =>
+			mainWindow.evaluate(
+				(name) =>
+					JSON.parse(
+						localStorage.getItem('terminay.view.column-widths.v1') ?? '{}',
+					)[name] as number | undefined,
+				column,
+			);
+		const widthOf = async (locator: Locator) =>
+			Math.round((await locator.boundingBox())?.width ?? 0);
+		const centre = async (locator: Locator) => {
+			const box = await locator.boundingBox();
+			if (box === null) throw new Error('the separator has no box');
+			return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+		};
+		const drag = async (separator: Locator, by: number) => {
+			const { x, y } = await centre(separator);
+			await mainWindow.mouse.move(x, y);
+			await mainWindow.mouse.down();
+			await mainWindow.mouse.move(x + by, y, { steps: 5 });
+			await mainWindow.mouse.up();
+		};
+		const shot = (name: string) =>
+			mainWindow.screenshot({
+				path: testInfo.outputPath(`${name}.png`),
+				animations: 'disabled',
+			});
+		const openThread = async (tab: Locator) => {
+			const message = tab
+				.locator('[data-terminay-bot-transcript]')
+				.first()
+				.locator(':scope > .bots-msg')
+				.first();
+			await message.hover();
+			await message.locator('[data-terminay-bot-reply-in-thread]').click();
+			await expect(tab.locator('[data-terminay-bot-thread]')).toBeFocused();
+		};
+
+		await createBot(mainWindow, 'Otter');
+		await chat(frontHomeTab(mainWindow));
+		await send(
+			frontHomeTab(mainWindow),
+			'A long message that wraps. '.repeat(150),
+		);
+		await expect(
+			frontHomeTab(mainWindow).locator('[data-terminay-bot-transcript]'),
+		).toContainText('secret', { timeout: 30_000 });
+		const tab = await chat(await createBot(mainWindow, 'Heron'));
+		await send(tab, 'Plan the release');
+		const transcript = tab.locator('[data-terminay-bot-transcript]').first();
+		await expect(transcript).toContainText('secret', { timeout: 30_000 });
+		await openThread(tab);
+
+		// The thread panel: a drag previews live and commits once on release.
+		const panel = tab.locator('[data-terminay-bot-thread]');
+		const separator = tab.locator('[data-bots-thread-separator]');
+		await expect(separator).toHaveAttribute('aria-valuenow', '400');
+		await expect(separator).toHaveAttribute('aria-valuemin', '300');
+		await expect.poll(() => widthOf(panel)).toBe(400);
+		await shot('bot-panes-01-thread-default');
+		const { x, y } = await centre(separator);
+		await mainWindow.mouse.move(x, y);
+		await mainWindow.mouse.down();
+		await mainWindow.mouse.move(x - 60, y, { steps: 5 });
+		await expect.poll(() => widthOf(panel)).toBe(460);
+		expect(await remembered('botThread')).toBeUndefined();
+		await mainWindow.mouse.move(x - 100, y, { steps: 5 });
+		await mainWindow.mouse.up();
+		await expect.poll(() => widthOf(panel)).toBe(500);
+		expect(await remembered('botThread')).toBe(500);
+		await shot('bot-panes-02-thread-widened');
+
+		// A press without a move, and a cancelled drag, change nothing.
+		await mainWindow.mouse.move(x - 100, y);
+		await mainWindow.mouse.down();
+		await mainWindow.mouse.up();
+		expect(await remembered('botThread')).toBe(500);
+		await mainWindow.mouse.down();
+		await mainWindow.mouse.move(x - 130, y, { steps: 5 });
+		await expect.poll(() => widthOf(panel)).toBe(530);
+		await mainWindow.evaluate(() =>
+			window.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1 })),
+		);
+		await mainWindow.mouse.up();
+		await expect.poll(() => widthOf(panel)).toBe(500);
+		expect(await remembered('botThread')).toBe(500);
+
+		// The drag stops at the bounds, and the chat keeps its room.
+		const row = await widthOf(tab.locator('.bots-chatwrap'));
+		await mainWindow.mouse.move(x - 100, y);
+		await mainWindow.mouse.down();
+		await mainWindow.mouse.move(x - 800, y, { steps: 5 });
+		await expect.poll(() => widthOf(panel)).toBe(Math.min(720, row - 420));
+		await mainWindow.mouse.move(x + 300, y, { steps: 5 });
+		await expect.poll(() => widthOf(panel)).toBe(300);
+		await mainWindow.mouse.move(x - 100, y, { steps: 5 });
+		await mainWindow.mouse.up();
+		await expect.poll(() => widthOf(panel)).toBe(500);
+
+		// Arrow keys step it; Escape on the separator closes the thread, and the
+		// rail that returns keeps its own width.
+		await separator.focus();
+		await mainWindow.keyboard.press('ArrowLeft');
+		await mainWindow.keyboard.press('ArrowLeft');
+		await mainWindow.keyboard.press('ArrowRight');
+		await expect.poll(() => widthOf(panel)).toBe(516);
+		expect(await remembered('botThread')).toBe(516);
+		await mainWindow.keyboard.press('Escape');
+		await expect(panel).toHaveCount(0);
+		await expect.poll(() => widthOf(tab.locator('aside.bots-rail'))).toBe(300);
+		expect(await remembered('botsRail')).toBeUndefined();
+		await openThread(tab);
+		await expect.poll(() => widthOf(panel)).toBe(516);
+
+		// The bot tab's own width decides between beside and over the chat, and a
+		// drag the layout interrupts commits nothing.
+		const setTabWidth = (width: string) =>
+			tab.locator('.bots-tab').evaluate((element, next) => {
+				(element as HTMLElement).style.width = next;
+			}, width);
+		await setTabWidth('861px');
+		await expect(separator).toBeVisible();
+		await expect.poll(() => widthOf(panel)).toBe(441);
+		const narrowEdge = await centre(separator);
+		await mainWindow.mouse.move(narrowEdge.x, narrowEdge.y);
+		await mainWindow.mouse.down();
+		await mainWindow.mouse.move(narrowEdge.x + 40, narrowEdge.y, { steps: 5 });
+		await setTabWidth('860px');
+		await expect(separator).toHaveCount(0);
+		await mainWindow.mouse.up();
+		await expect
+			.poll(() => panel.evaluate((el) => getComputedStyle(el).position))
+			.toBe('absolute');
+		await expect.poll(() => widthOf(panel)).toBe(860);
+		expect(await remembered('botThread')).toBe(516);
+		await shot('bot-panes-03-thread-over-chat');
+		// Focus on a separator that goes away stays in the panel.
+		await setTabWidth('861px');
+		await separator.focus();
+		await setTabWidth('860px');
+		await expect(separator).toHaveCount(0);
+		await expect(panel).toBeFocused();
+		// Widening a panel already at its room keeps the chosen width.
+		await setTabWidth('900px');
+		await expect.poll(() => widthOf(panel)).toBe(480);
+		await separator.focus();
+		await mainWindow.keyboard.press('ArrowLeft');
+		expect(await remembered('botThread')).toBe(516);
+		// Room lost mid-drag bounds what the release sets.
+		await setTabWidth('');
+		const edge = await centre(separator);
+		await mainWindow.mouse.move(edge.x, edge.y);
+		await mainWindow.mouse.down();
+		await mainWindow.mouse.move(edge.x - 60, edge.y, { steps: 5 });
+		await expect.poll(() => widthOf(panel)).toBe(576);
+		await setTabWidth('950px');
+		await expect.poll(() => widthOf(panel)).toBe(530);
+		await mainWindow.mouse.up();
+		await expect.poll(() => remembered('botThread')).toBe(530);
+		await setTabWidth('');
+		await separator.focus();
+		await mainWindow.keyboard.press('ArrowRight');
+		await expect.poll(() => widthOf(panel)).toBe(514);
+		await panel.focus();
+		await expect.poll(() => widthOf(panel)).toBe(514);
+
+		await mainWindow.keyboard.press('Escape');
+		await expect(panel).toHaveCount(0);
+
+		// Another bot's thread is drawn at the same width.
+		const second = await openBotChat(mainWindow, 'Otter');
+		await openThread(second);
+		await expect
+			.poll(() => widthOf(second.locator('[data-terminay-bot-thread]')))
+			.toBe(514);
+
+		// A thread read to its end stays there as the panel narrows.
+		const body = second.locator('.bots-thread__body');
+		const belowTheFold = () =>
+			body.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+		const height = () => body.evaluate((el) => el.scrollHeight);
+		await body.evaluate((el) => {
+			el.scrollTop = el.scrollHeight;
+		});
+		await expect.poll(belowTheFold).toBeLessThan(2);
+		const before = await height();
+		const secondSeparator = second.locator('[data-bots-thread-separator]');
+		await drag(secondSeparator, 214);
+		await expect
+			.poll(() => widthOf(second.locator('[data-terminay-bot-thread]')))
+			.toBe(300);
+		expect(await height()).toBeGreaterThan(before);
+		await expect.poll(belowTheFold).toBeLessThan(2);
+		await drag(secondSeparator, -214);
+		expect(await remembered('botThread')).toBe(514);
+
+		// The Sessions list is on the left: dragging right widens it, and the
+		// Memories list shares its width.
+		const bot = await openBotChat(mainWindow, 'Heron');
+		await bot.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await bot.locator('[data-terminay-bot-config-tab="sessions"]').click();
+		const list = bot.locator('.bots-slist');
+		const listSeparator = bot.locator('[data-bots-list-separator]');
+		await expect.poll(() => widthOf(list)).toBe(340);
+		await drag(listSeparator, 60);
+		await expect.poll(() => widthOf(list)).toBe(400);
+		expect(await remembered('botList')).toBe(400);
+		await listSeparator.focus();
+		await mainWindow.keyboard.press('ArrowRight');
+		await mainWindow.keyboard.press('ArrowRight');
+		await mainWindow.keyboard.press('ArrowLeft');
+		await expect.poll(() => widthOf(list)).toBe(416);
+		await shot('bot-panes-04-sessions');
+		await bot.locator('[data-terminay-bot-config-tab="memories"]').click();
+		await expect(
+			bot.locator('[data-terminay-bot-panel="memories"]'),
+		).toBeVisible();
+		await expect.poll(() => widthOf(list)).toBe(416);
+		await shot('bot-panes-05-memories');
+
+		// A row with no room for both minimums draws the list at its own.
+		const wrap = bot.locator('.bots-sesswrap');
+		const setWrapWidth = (width: string) =>
+			wrap.evaluate((element, next) => {
+				(element as HTMLElement).style.flex = next === '' ? '' : 'none';
+				(element as HTMLElement).style.width = next;
+			}, width);
+		await setWrapWidth('600px');
+		await expect(listSeparator).toHaveCount(0);
+		await expect.poll(() => widthOf(list)).toBe(240);
+		await setWrapWidth('');
+		await expect.poll(() => widthOf(list)).toBe(416);
+
+		// The Files preview: no separator without a preview, and a 12px gap.
+		await bot.locator('[data-terminay-bot-config-tab="environment"]').click();
+		await bot.locator('[data-terminay-bot-env-tab="files"]').click();
+		const files = bot.locator('[data-terminay-bot-files]');
+		await expect(files.locator('[data-terminay-bot-file="notes"]')).toBeVisible(
+			{ timeout: 30_000 },
+		);
+		const filesSeparator = bot.locator('[data-bots-files-separator]');
+		await expect(filesSeparator).toHaveCount(0);
+		await files.getByRole('button', { name: 'More actions for notes' }).click();
+		await mainWindow
+			.getByRole('menuitem', { name: 'Open', exact: true })
+			.click();
+		await files
+			.getByRole('button', { name: 'More actions for todo.md' })
+			.click();
+		await mainWindow
+			.getByRole('menuitem', { name: 'Preview', exact: true })
+			.click();
+		const preview = bot.getByRole('complementary', { name: 'Preview' });
+		const gap = async () => {
+			const listBox = await bot.locator('.bots-files__list').boundingBox();
+			const previewBox = await preview.boundingBox();
+			return listBox === null || previewBox === null
+				? undefined
+				: Math.round(previewBox.x - listBox.x - listBox.width);
+		};
+		await expect.poll(() => widthOf(preview)).toBe(360);
+		expect(await gap()).toBe(12);
+		await drag(filesSeparator, -40);
+		await expect.poll(() => widthOf(preview)).toBe(400);
+		expect(await gap()).toBe(12);
+		expect(await remembered('botFilesPreview')).toBe(400);
+		await shot('bot-panes-06-files');
+
+		// A narrow window hides the preview and sizes the list to its row.
+		await resizeWindow(800);
+		await expect(preview).toBeHidden({ timeout: 20_000 });
+		await expect(filesSeparator).toHaveCount(0);
+		await bot.locator('[data-terminay-bot-config-tab="sessions"]').click();
+		await expect(listSeparator).toHaveCount(0);
+		await expect
+			.poll(async () =>
+				Math.abs((await widthOf(list)) - 0.44 * (await widthOf(wrap))),
+			)
+			.toBeLessThan(1);
+		await shot('bot-panes-07-narrow');
+		await resizeWindow(1280);
+		await expect(listSeparator).toBeVisible({ timeout: 20_000 });
+		await expect.poll(() => widthOf(list)).toBe(416);
+
+		// The widths survive a reload.
+		await mainWindow.reload();
+		const reloaded = await openBotChat(mainWindow, 'Heron');
+		await openThread(reloaded);
+		await expect
+			.poll(() => widthOf(reloaded.locator('[data-terminay-bot-thread]')))
+			.toBe(514);
+		await nativeWindow.evaluate(
+			(window, next) => window.setBounds(next),
+			original,
+		);
+	});
+
 	test('on a phone, Bots is a compact section page with status tabs, avatar rows, and the engine card', async ({
 		electronApp,
 		mainWindow,

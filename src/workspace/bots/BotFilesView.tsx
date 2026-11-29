@@ -36,7 +36,13 @@ import {
 } from '../../components/ContextMenu';
 import { saveDownload } from '../../host/nativeActions';
 import { formatBytes } from './BotEnvironmentPanel';
+import { BotPaneSeparator } from './BotPaneSeparator';
 import { shortAge } from './botsModel';
+import {
+	botPaneStyle,
+	useBotPaneRow,
+	useBotPaneWidth,
+} from './useBotPaneWidth';
 import { useNow } from './useNow';
 import { refusalText, type ServerBots } from './useServerBots';
 
@@ -165,6 +171,8 @@ export function BotFilesView({
 	const truncated = entries !== undefined && listing?.truncated === true;
 	const [error, setError] = useState<string>();
 	const [preview, setPreview] = useState<Preview>();
+	const row = useBotPaneRow();
+	const previewPane = useBotPaneWidth('botFilesPreview', row);
 	const [renaming, setRenaming] = useState<string>();
 	const [confirmDelete, setConfirmDelete] = useState<string>();
 	const [menu, setMenu] = useState<RowMenu>();
@@ -539,7 +547,11 @@ export function BotFilesView({
 			</div>
 			{error ? <div className="bots-note bots-note--error">{error}</div> : null}
 			{progress ? <div className="bots-note">{progress}</div> : null}
-			<div className="bots-files__body">
+			<div
+				className="bots-files__body"
+				ref={row.rowRef}
+				style={botPaneStyle({ botFilesPreview: previewPane })}
+			>
 				<div className="bots-scroll bots-files__list">
 					{entries === undefined ? (
 						<p className="bots-faint bots-pad">
@@ -735,6 +747,9 @@ export function BotFilesView({
 						</p>
 					) : null}
 				</div>
+				{preview !== undefined ? (
+					<BotPaneSeparator pane="botFilesPreview" width={previewPane} />
+				) : null}
 				{preview !== undefined ? (
 					<aside className="bots-card bots-files__preview" aria-label="Preview">
 						<div className="bots-toolbar bots-toolbar--tight">

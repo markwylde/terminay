@@ -1,5 +1,5 @@
 /*
- * The left edge of a pane on the right of its row. Each user positions it; the
+ * The edge of a side pane that faces the column beside it. Each user positions it; the
  * line it draws, and how that line answers hover, drag, and focus, is shared.
  */
 .pane-edge-separator {
