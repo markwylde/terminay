@@ -54,12 +54,13 @@ export function useBotPaneRow() {
 		if (row === null) return;
 		const rowView = row.ownerDocument.defaultView;
 		setView(rowView);
-		setRowWidth(row.clientWidth || undefined);
+		// Fractional, as the CSS breakpoints the panes follow are.
+		const measure = () =>
+			setRowWidth(row.getBoundingClientRect().width || undefined);
+		measure();
 		const View = rowView?.ResizeObserver;
 		if (View === undefined) return;
-		observer.current = new View(() =>
-			setRowWidth(row.clientWidth || undefined),
-		);
+		observer.current = new View(measure);
 		observer.current.observe(row);
 	}, []);
 	return { rowRef, rowWidth, narrowWindow };

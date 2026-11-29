@@ -44,8 +44,9 @@ layouts; changing the context rail's width or bounds.
    thumbnail, and the panel's present default would shrink to 300.
 4. **When the separator is offered.** The thread panel: while its row is wider
    than 860 pixels, whatever the window width. The Chat row fills the bot tab,
-   so this is the container query's width; the query also hides the separator.
-   The separator is unmounted, not only hidden, so a live drag is cancelled. The list and the preview: while the window is wider than 860
+   so this is the container query's width, measured with its fraction. The
+   separator is unmounted, not hidden, so a live drag is cancelled, and a
+   focused one hands focus to the thread panel. The list and the preview: while the window is wider than 860
    pixels and the row leaves more than one possible width.
    In a row too narrow for both minimums the pane takes its minimum.
 5. **The thread separator is the panel's last child**, positioned on its left

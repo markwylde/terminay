@@ -35,6 +35,12 @@ press that does not move, SHALL leave the chosen width unchanged.
   and releases its separator without moving
 - **THEN** the chosen width is unchanged
 
+#### Scenario: Room lost while dragging
+
+- **WHEN** the user drags the thread panel to 600 pixels, the bot tab narrows to
+  1,000 pixels, and the user releases without moving again
+- **THEN** the chosen width is the 580 pixels the panel is drawn at
+
 #### Scenario: A drag interrupted by the layout
 
 - **WHEN** the user is dragging a separator and the layout changes so that the
@@ -54,6 +60,12 @@ thread SHALL NOT focus it.
 
 - **WHEN** the thread panel's separator has focus and the user presses Escape
 - **THEN** the thread panel closes
+
+#### Scenario: The separator goes away while focused
+
+- **WHEN** the thread panel's separator has focus and the bot tab narrows so
+  that the panel covers the chat
+- **THEN** the thread panel has focus, and Escape closes it
 
 #### Scenario: Resizing with the keyboard
 

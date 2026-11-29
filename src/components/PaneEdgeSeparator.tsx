@@ -67,7 +67,8 @@ export function PaneEdgeSeparator({
 		if (drag === null) return;
 		dragRef.current = null;
 		drag.removeListeners();
-		if (commit && drag.moved) latest.current.onCommit(drag.latest);
+		// The bounds may have moved since the pointer last did.
+		if (commit && drag.moved) latest.current.onCommit(clamp(drag.latest));
 		latest.current.onPreview(null);
 	};
 	const endRef = useRef(end);

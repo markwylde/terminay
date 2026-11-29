@@ -884,8 +884,29 @@ test.describe('Home: Bots', () => {
 		await expect.poll(() => widthOf(panel)).toBe(860);
 		expect(await remembered('botThread')).toBe(516);
 		await shot('bot-panes-03-thread-over-chat');
+		// Focus on a separator that goes away stays in the panel.
+		await setTabWidth('861px');
+		await separator.focus();
+		await setTabWidth('860px');
+		await expect(separator).toHaveCount(0);
+		await expect(panel).toBeFocused();
+		// Room lost mid-drag bounds what the release sets.
 		await setTabWidth('');
-		await expect.poll(() => widthOf(panel)).toBe(516);
+		const edge = await centre(separator);
+		await mainWindow.mouse.move(edge.x, edge.y);
+		await mainWindow.mouse.down();
+		await mainWindow.mouse.move(edge.x - 60, edge.y, { steps: 5 });
+		await expect.poll(() => widthOf(panel)).toBe(576);
+		await setTabWidth('950px');
+		await expect.poll(() => widthOf(panel)).toBe(530);
+		await mainWindow.mouse.up();
+		await expect.poll(() => remembered('botThread')).toBe(530);
+		await setTabWidth('');
+		await separator.focus();
+		await mainWindow.keyboard.press('ArrowRight');
+		await expect.poll(() => widthOf(panel)).toBe(514);
+		await panel.focus();
+		await expect.poll(() => widthOf(panel)).toBe(514);
 
 		await mainWindow.keyboard.press('Escape');
 		await expect(panel).toHaveCount(0);
@@ -895,7 +916,7 @@ test.describe('Home: Bots', () => {
 		await openThread(second);
 		await expect
 			.poll(() => widthOf(second.locator('[data-terminay-bot-thread]')))
-			.toBe(516);
+			.toBe(514);
 
 		// The Sessions list is on the left: dragging right widens it, and the
 		// Memories list shares its width.
@@ -991,7 +1012,7 @@ test.describe('Home: Bots', () => {
 		await openThread(reloaded);
 		await expect
 			.poll(() => widthOf(reloaded.locator('[data-terminay-bot-thread]')))
-			.toBe(516);
+			.toBe(514);
 		await nativeWindow.evaluate(
 			(window, next) => window.setBounds(next),
 			original,

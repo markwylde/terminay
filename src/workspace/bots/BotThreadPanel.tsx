@@ -83,6 +83,7 @@ export function BotThreadPanel({
 	const scroller = useRef<HTMLDivElement>(null),
 		sentinel = useRef<HTMLDivElement>(null),
 		panel = useRef<HTMLElement>(null),
+		separatorFocused = useRef(false),
 		pinned = useRef(true),
 		// Bumped whenever the panel starts over; late responses are dropped.
 		generation = useRef(0);
@@ -299,6 +300,14 @@ export function BotThreadPanel({
 			setRecovering(undefined);
 		}
 	};
+	// A separator that leaves with focus, because the panel now covers the chat,
+	// hands it to the panel, where Escape still closes the thread.
+	useLayoutEffect(() => {
+		if (!separatorFocused.current) return;
+		if (panel.current?.querySelector('.bots-thread__separator')) return;
+		separatorFocused.current = false;
+		panel.current?.focus({ preventScroll: true });
+	});
 	const count = root?.thread?.replyCount ?? replies.size;
 	return (
 		<aside
@@ -307,6 +316,14 @@ export function BotThreadPanel({
 			className="bots-thread"
 			aria-label="Thread"
 			data-terminay-bot-thread={rootId}
+			onFocus={(event) => {
+				separatorFocused.current = event.target.classList.contains(
+					'bots-thread__separator',
+				);
+			}}
+			onBlur={() => {
+				separatorFocused.current = false;
+			}}
 			onKeyDown={(event) => {
 				if (event.key !== 'Escape' || event.defaultPrevented || escapeDisabled)
 					return;
