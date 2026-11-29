@@ -428,10 +428,6 @@ button.home-widget__row {
 	color: var(--home-ink-3);
 }
 
-.home-widget__row-sub-inline {
-	color: var(--home-ink-2);
-}
-
 .home-widget__row-meta {
 	flex: 0 0 auto;
 	font-size: 11.5px;

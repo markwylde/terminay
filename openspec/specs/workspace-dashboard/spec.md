@@ -722,12 +722,17 @@ Every panel the dashboard presents, and every agent card for an agent running in
 
 ### Requirement: Needs you widget
 
-The Needs you widget SHALL list, in this order: first every agent in Needs you, every bot session waiting on a decision or permission, and every workflow whose current step needs input, ordered oldest first by when each entered that state (an agent's state start, a session's start, a step's start); then every workflow with a failed step and no step needing input, oldest failure first. It SHALL show how many items are waiting and, when none are, say that nothing needs the user.
+The Needs you widget SHALL list, in this order: first every agent in Needs you, every bot session waiting on a decision or permission, and every workflow whose current step needs input, ordered oldest first by when each entered that state (an agent's state start, a session's start, a step's start); then every workflow with a failed step and no step needing input, oldest failure first. It SHALL show how many items are waiting and, when none are, say that nothing needs the user. A workflow's row SHALL lead with its label, with the step that needs the user or failed, and its project, beneath, less prominently.
 
 #### Scenario: Everything that needs the user in one place
 
 - **WHEN** one agent is waiting, one bot session asks for permission, and one workflow step needs input
 - **THEN** the Needs you widget lists all three, and activating the bot session opens that bot's tab
+
+#### Scenario: A workflow that needs the user
+
+- **WHEN** a workflow titled "#35 Login rate limiter lockout" has the step "Approve rollout" needing input
+- **THEN** its Needs you row's first line is "#35 Login rate limiter lockout" and its second line says "Approve rollout" needs the user
 
 #### Scenario: Nothing waiting
 
@@ -736,7 +741,7 @@ The Needs you widget SHALL list, in this order: first every agent in Needs you, 
 
 ### Requirement: Workflows widget
 
-The Workflows widget SHALL list every workflow attached to a running terminal of the server whose panels the window holds, each with its label, its progress dial, its step bar, its current step in words as the workflow names it, and how many steps are done. Unfinished workflows SHALL come first: those with a step needing input or failed, then those with a step running, then the rest; finished workflows SHALL follow, most recently finished first. The current step SHALL be the first of the workflow's current steps. Elapsed time SHALL be the time since the current step started, and SHALL be shown only while that step is running or needs input. A workflow that could not be restored SHALL be listed as such.
+The Workflows widget SHALL list every workflow attached to a running terminal of the server whose panels the window holds, each led by its label, with its current step in words as the workflow names it beneath, less prominently, and with its progress dial, its step bar, and how many steps are done. Unfinished workflows SHALL come first: those with a step needing input or failed, then those with a step running, then the rest; finished workflows SHALL follow, most recently finished first. The current step SHALL be the first of the workflow's current steps. Elapsed time SHALL be the time since the current step started, and SHALL be shown only while that step is running or needs input. A workflow that could not be restored SHALL be listed as such.
 
 #### Scenario: A running workflow
 
@@ -756,7 +761,7 @@ The Workflows widget SHALL list every workflow attached to a running terminal of
 #### Scenario: A titled workflow in the widget
 
 - **WHEN** a workflow titled "#35 Login rate limiter lockout" has a step running
-- **THEN** its widget row names "#35 Login rate limiter lockout" beside the running step, in place of the workflow's name
+- **THEN** its widget row's first line is "#35 Login rate limiter lockout" and its second line is the running step's title
 
 ### Requirement: Pull requests widget
 
@@ -1385,17 +1390,17 @@ Each bot row in the Home sidebar's Bots roster SHALL render the bot's avatar at 
 
 ### Requirement: A workflow's label on Home
 
-On Home, a workflow's label SHALL be its title, or its terminal's title when it has none. Beneath or beside the label, less prominently, the Workflows section SHALL show the workflow's name and the terminal's title, leaving out whichever equals the label, and leaving out the name where the workflow's group shows it. The Workflows and Needs you widgets SHALL name a workflow by its label. The label SHALL follow the workflow's title and the terminal's title as they change. The name SHALL still group workflows, so that titled workflows from one template form one group. A workflow that could not be restored SHALL keep "Workflow could not be restored" as its label.
+On Home, a workflow's label SHALL be its title, or its terminal's title when it has none. Beneath or beside the label, less prominently, the Workflows section SHALL show the workflow's name and the terminal's title, leaving out whichever equals the label, and leaving out the name where the workflow's group shows it. The Workflows and Needs you widgets SHALL lead a workflow's row with its label. The label SHALL follow the workflow's title and the terminal's title as they change. The name SHALL still group workflows, so that titled workflows from one template form one group. A workflow that could not be restored SHALL keep "Workflow could not be restored" as its label.
 
 #### Scenario: Titled workflow on a phone
 
 - **WHEN** a phone shows the Workflows section with a workflow named "Bot Triggered OpenSpec Workflow", titled "#35 Login rate limiter lockout", on the terminal "issue-35" in the project "quackui"
-- **THEN** its row's first line is "#35 Login rate limiter lockout" "Bot Triggered OpenSpec Workflow" is on its own line under it, and a line below names "quackui" and "issue-35"
+- **THEN** its row's first line is "#35 Login rate limiter lockout", "Bot Triggered OpenSpec Workflow" is on its own line under it, and a line below names "quackui" and "issue-35"
 
 #### Scenario: Untitled workflow on a phone
 
 - **WHEN** a workflow has no title and its terminal is titled "#42 Security headers"
-- **THEN** its row's first line is "#42 Security headers" the workflow's name is on its own line under it, and the terminal's title is not repeated
+- **THEN** its row's first line is "#42 Security headers", the workflow's name is on its own line under it, and the terminal's title is not repeated
 
 #### Scenario: Title equal to the terminal's title
 
@@ -1420,4 +1425,4 @@ On Home, a workflow's label SHALL be its title, or its terminal's title when it 
 #### Scenario: Opened workflow on a phone
 
 - **WHEN** a user opens a titled workflow's page on a phone
-- **THEN** the page's heading is its label, and its project, name, and terminal title are shown above the heading, less prominently
+- **THEN** the page's heading is its label, and its project is shown above the heading, and its name and terminal title below it, less prominently

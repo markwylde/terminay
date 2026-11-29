@@ -323,3 +323,38 @@ test('the Workflows widget names an idle workflow once, with escaped text', asyn
 		assert.doesNotMatch(html, /<Login>/);
 	}
 });
+
+// home-workflow-widget-titles
+test('the Workflows and Needs you widgets lead with the label, then the step', async () => {
+	const { WorkflowsWidget, NeedsYouWidget } = await bundle('src/workspace/homeOverviewWidgets.tsx', 'widgets.cjs');
+	const item = (overrides = {}) => ({
+		key: 's:session-a1', panelId: 'a1', sessionId: 'session-a1',
+		serverId: 's', projectId: 'a', projectTitle: 'quackui', terminalTitle: 'issue-35', title: '#35 <Login>',
+		rank: 'running', steps: ['done', 'running'],
+		summary: { total: 2, done: 1, tone: 'running' },
+		current: { title: 'Implement', status: 'running' },
+		...overrides,
+	});
+	const lines = (html) => [
+		html.match(/class="home-widget__row-title">(.*?)<\/span>/)?.[1].replace(/<\/?b>/g, ''),
+		html.match(/class="home-widget__row-sub">(.*?)<\/span>/)?.[1].replace(/<!-- -->/g, ''),
+	];
+	const row = (overrides) => lines(renderToStaticMarkup(React.createElement(WorkflowsWidget, {
+		overview: { workflows: { items: [item(overrides)] } }, actions: {}, now: NOW,
+	})));
+	const label = '#35 &lt;Login&gt;';
+	assert.deepEqual(row({}), [label, 'Implement']);
+	assert.deepEqual(row({ current: { title: 'Approve', status: 'needs_input' } }), [label, 'Approve needs you']);
+	assert.deepEqual(row({ current: { title: 'Tests', status: 'failed' } }), [label, 'Tests failed']);
+	assert.deepEqual(row({ rank: 'idle', current: { title: 'Plan', status: 'not_started' } }), [label, 'Plan is next']);
+	assert.deepEqual(row({ rank: 'finished', current: undefined }), [label, 'All 2 steps done']);
+	assert.deepEqual(row({ rank: 'idle', current: undefined, steps: [] }), [label, undefined]);
+	assert.deepEqual(row({ title: '' }), ['issue-35', 'Implement']);
+	assert.deepEqual(row({ title: undefined, current: undefined, rank: 'alert' }), ['Workflow could not be restored', 'issue-35']);
+
+	const needs = renderToStaticMarkup(React.createElement(NeedsYouWidget, {
+		overview: { attention: { items: [{ kind: 'workflow', key: 'w', serverId: 's', since: NOW, workflow: item({ current: { title: 'Approve', status: 'needs_input' } }) }] } },
+		actions: {}, now: NOW,
+	}));
+	assert.deepEqual(lines(needs), [label, 'Approve needs you · quackui']);
+});
