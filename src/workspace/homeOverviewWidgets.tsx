@@ -34,7 +34,9 @@ import {
 	type HomeOverviewRunOutcome,
 } from './homeOverviewModel';
 import { notificationHeadline } from './notificationText';
+import { useLiveTerminalTitle } from '../shared/useWorkspaceProjection';
 import { formatDuration } from './workflows/workflowPanelModel';
+import { homeWorkflowLabel } from './workflows/workflowsHomeModel';
 
 /** What activating an automation widget asks the Automations section to show. */
 export type HomeOverviewAutomationTarget =
@@ -251,12 +253,24 @@ function workflowMeta(workflow: HomeWorkflowItem, now: number): string {
 	return parts.join(' · ');
 }
 
+/** What Home calls a workflow, following its terminal's title when untitled. */
+function WorkflowLabel({ workflow }: Readonly<{ workflow: HomeWorkflowItem }>) {
+	const terminalTitle =
+		useLiveTerminalTitle(workflow.panelId, workflow.terminalTitle) ??
+		workflow.terminalTitle;
+	return homeWorkflowLabel({ title: workflow.title ?? '', terminalTitle });
+}
+
 function workflowHeadline(workflow: HomeWorkflowItem): ReactNode {
-	if (workflow.name === undefined) return 'Workflow could not be restored';
+	if (workflow.title === undefined) return 'Workflow could not be restored';
 	if (workflow.rank === 'finished')
 		return <b>All {workflow.summary.total} steps done</b>;
 	const current = workflow.current;
-	if (current === undefined) return <b>{workflow.name}</b>;
+	if (current === undefined) return (
+			<b>
+				<WorkflowLabel workflow={workflow} />
+			</b>
+		);
 	const verb =
 		current.status === 'needs_input'
 			? ' needs you'
@@ -407,7 +421,12 @@ export function NeedsYouWidget({ overview, actions, now }: HomeWidgetProps) {
 						) : (
 							<Text
 								title={workflowHeadline(item.workflow)}
-								sub={`${item.workflow.projectTitle} › ${item.workflow.terminalTitle}`}
+								sub={
+									<>
+										{item.workflow.projectTitle} ›{' '}
+										<WorkflowLabel workflow={item.workflow} />
+									</>
+								}
 							/>
 						)}
 						<span className="home-widget__row-meta">
@@ -534,10 +553,12 @@ export function WorkflowsWidget({ overview, actions, now }: HomeWidgetProps) {
 						<span className="home-widget__row-text">
 							<span className="home-widget__row-title">
 								{workflowHeadline(workflow)}
-								<span className="home-widget__row-sub-inline">
-									{' '}
-									· {workflow.name ?? workflow.terminalTitle}
-								</span>
+								{workflow.title === undefined || workflow.current !== undefined || workflow.rank === 'finished' ? (
+									<span className="home-widget__row-sub-inline">
+										{' '}
+										· <WorkflowLabel workflow={workflow} />
+									</span>
+								) : null}
 							</span>
 							<StepBar workflow={workflow} />
 						</span>

@@ -116,7 +116,7 @@ test("every operation but capability discovery has exactly one fixed permission 
     "focus_home", "focus_project", "focus_tab", "focus_terminal", "list_macros", "move_tab",
     "move_tab_to_folder", "move_terminal_to_project", "open_file", "open_terminal",
     "rename_folder", "rename_terminal", "reorder_folders", "resize_pane", "run_command", "run_macro",
-    "select_folder", "split_terminal", "update_terminal", "update_workflow_step", "write_terminal",
+    "select_folder", "set_workflow_title", "split_terminal", "update_terminal", "update_workflow_step", "write_terminal",
   ])
   assert.deepEqual(byGroup.automationsRead.sort(), ["get_automation", "list_automation_runs", "list_automations"])
   assert.deepEqual(byGroup.automationsManage.sort(), [

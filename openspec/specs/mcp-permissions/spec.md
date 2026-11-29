@@ -10,7 +10,7 @@ Terminay lets the user decide, per kind of operation, what agents may do through
 Every MCP operation other than `get_mcp_capabilities` SHALL belong to exactly one permission group, fixed in the server's operation table:
 
 - **Read Terminals**: `list_terminals`, `read_terminal`, `search_terminal`, `get_terminal_status`, `get_layout`, `wait_for_idle`, `wait_for_command`, `wait_for_attention`, `get_workflow`, `list_workflow_templates`, and `get_workflow_template`.
-- **Full Terminal Management**: `open_terminal`, `close_terminal`, `write_terminal`, `run_command`, `focus_terminal`, `rename_terminal`, `update_terminal`, `move_terminal_to_project`, `split_terminal`, `focus_tab`, `move_tab`, `resize_pane`, `arrange_tabs`, `focus_project`, `focus_home`, `select_folder`, `create_folder`, `rename_folder`, `delete_folder`, `reorder_folders`, `move_tab_to_folder`, `open_file`, `close_tab`, `list_macros`, `run_macro`, `cancel_macro`, `create_workflow`, and `update_workflow_step`.
+- **Full Terminal Management**: `open_terminal`, `close_terminal`, `write_terminal`, `run_command`, `focus_terminal`, `rename_terminal`, `update_terminal`, `move_terminal_to_project`, `split_terminal`, `focus_tab`, `move_tab`, `resize_pane`, `arrange_tabs`, `focus_project`, `focus_home`, `select_folder`, `create_folder`, `rename_folder`, `delete_folder`, `reorder_folders`, `move_tab_to_folder`, `open_file`, `close_tab`, `list_macros`, `run_macro`, `cancel_macro`, `create_workflow`, `update_workflow_step`, and `set_workflow_title`.
 - **Workflow Templates**: `create_workflow_template`, `update_workflow_template`, and `delete_workflow_template`.
 - **Read Automations**: `list_automations`, `get_automation`, and `list_automation_runs`.
 - **Full Automation Management**: `create_automation`, `update_automation`, `delete_automation`, `set_automation_enabled`, `run_automation`, `stop_automation_run`, `remove_automation_run`, `prune_automation_runs`, and `dismiss_missed_runs`.
@@ -102,6 +102,11 @@ Every MCP operation other than `get_mcp_capabilities` SHALL belong to exactly on
 
 - **WHEN** an agent calls `create_workflow` with a `template_id`
 - **THEN** the server evaluates it under Full Terminal Management only
+
+#### Scenario: Titling a workflow
+
+- **WHEN** an agent calls `set_workflow_title`
+- **THEN** the server evaluates it under Full Terminal Management
 
 ### Requirement: MCP permission policy settings
 

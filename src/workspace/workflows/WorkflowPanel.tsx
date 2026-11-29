@@ -42,6 +42,8 @@ import {
 	WORKFLOW_PANEL_WIDTH,
 	type WorkflowPanelMode,
 	type WorkflowPanelNotes,
+	workflowHeading,
+	workflowSubheading,
 } from './workflowPanelModel';
 import {
 	setWorkflowPanelSetting,
@@ -192,9 +194,9 @@ function WorkflowRail(
 				<RailStages workflow={view.workflow} />
 			)}
 			{view.state === 'attached' ? (
-				// The workflow's name, read bottom to top along the foot of the rail.
-				<span className="workflow-rail-name" title={view.workflow.name}>
-					{view.workflow.name}
+				// The workflow's heading, read bottom to top along the foot of the rail.
+				<span className="workflow-rail-name" title={workflowHeading(view.workflow)}>
+					{workflowHeading(view.workflow)}
 				</span>
 			) : null}
 		</div>
@@ -298,16 +300,18 @@ function ExpandedWorkflow(
 
 /**
  * The header's text. The eyebrow shares its row with the header's buttons;
- * the name and progress take the panel's whole width beneath them.
+ * the heading, the name beneath it, and progress take the panel's whole width.
  */
 function WorkflowSummary({ workflow }: { readonly workflow: Workflow }) {
 	const now = useNow(workflow);
+	const name = workflowSubheading(workflow);
 	return (
 		<div className="workflow-summary">
 			<span className="workflow-eyebrow" aria-hidden="true">
 				Workflow
 			</span>
-			<span className="workflow-name">{workflow.name}</span>
+			<span className="workflow-name">{workflowHeading(workflow)}</span>
+			{name === undefined ? null : <span className="workflow-subname">{name}</span>}
 			<WorkflowProgress workflow={workflow} now={now} />
 		</div>
 	);

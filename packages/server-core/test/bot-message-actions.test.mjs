@@ -262,6 +262,35 @@ test('wording: past tense when done, "Couldn\'t" when failed, quoting only what 
 		'Created the trigger “Nightly”',
 	);
 	assert.equal(
+		describeBotAction(
+			'set_workflow_title',
+			{ title: '#35 Login lockout' },
+			'done',
+			{ terminal: 'api' },
+		),
+		'Titled the workflow in the terminal “api” “#35 Login lockout”',
+	);
+	const longTitle = describeBotAction(
+		'set_workflow_title',
+		{ title: 't'.repeat(100) },
+		'done',
+		{ terminal: 'api' },
+	);
+	assert.ok(longTitle.includes(`${'t'.repeat(59)}…`));
+	assert.ok(!longTitle.includes('t'.repeat(60)));
+	assert.equal(
+		describeBotAction('set_workflow_title', { title: ' ' }, 'done', {
+			terminal: 'api',
+		}),
+		'Cleared the workflow’s title in the terminal “api”',
+	);
+	assert.equal(
+		describeBotAction('set_workflow_title', { title: 'T' }, 'failed', {
+			terminal: 'api',
+		}),
+		"Couldn't title the workflow in the terminal “api” “T”",
+	);
+	assert.equal(
 		describeBotAction('mystery_tool', {}, 'done'),
 		'Used mystery_tool',
 	);

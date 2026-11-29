@@ -28,6 +28,7 @@ const {
   parseCreateWorkflow,
   parseCreateWorkflowTemplate,
   parseGetWorkflow,
+  parseSetWorkflowTitle,
   parseTemplateId,
   parseUpdateWorkflowTemplate,
   parseUpdateWorkflowStep,
@@ -484,7 +485,7 @@ test("template_not_found reaches the agent through stdio, and every description 
     const description = (name) => tools.find((tool) => tool.name === name).description;
     for (const name of ["list_workflow_templates", "get_workflow_template", "create_workflow_template", "update_workflow_template", "delete_workflow_template"])
       assert.match(description(name), /^A workflow template is a reusable definition/, name);
-    for (const name of ["get_workflow", "create_workflow", "update_workflow_step"])
+    for (const name of ["get_workflow", "create_workflow", "update_workflow_step", "set_workflow_title"])
       assert.match(description(name), /^A workflow is the one checklist attached to a single terminal/, name);
     assert.equal(tools.filter((tool) => /workflow/.test(tool.name) && !/workflow_template/.test(tool.name)).every((tool) => !/template/.test(tool.name)), true);
   });
@@ -582,5 +583,88 @@ test("long request ids count against the 56 KiB bound through stdio, inside the 
     const over = await client.callTool({ name: "create_workflow", arguments: { ...build(bytes + 1), replace_workflow_id: parsed(fits).workflow.id } });
     assert.equal(over.isError, true);
     assert.match(over.content[0].text, /^bad_request: .*bytes/u);
+  });
+});
+
+// workflow titles
+
+test("a title is parsed as one bounded line, and set_workflow_title needs the workflow's id", () => {
+  assert.equal(parseCreateWorkflow({ template_id: "tpl-1", title: "  Ship " }).title, "Ship");
+  assert.equal(parseCreateWorkflow({ name: "Flow", steps, title: "Ship" }).title, "Ship");
+  const emoji = "\u{1F600}".repeat(120);
+  assert.equal(parseSetWorkflowTitle({ workflow_id: "wf-1", title: emoji }).title, emoji);
+  assert.deepEqual(parseSetWorkflowTitle({ terminal: "t", workflow_id: "wf-1", title: " " }), { terminal: "t", workflowId: "wf-1", title: "" });
+  for (const title of [`${emoji}x`, "two\nlines", "bell\u0007", "two\u2028lines", "two\u2029lines", "next\u0085line", "control\u009f", 7, null]) {
+    assert.equal(parseCreateWorkflow({ name: "Flow", steps, title }).error?.code, "bad_request");
+    assert.equal(parseSetWorkflowTitle({ workflow_id: "wf-1", title }).error?.code, "bad_request");
+  }
+  assert.equal(parseSetWorkflowTitle({ workflow_id: "wf-1" }).error?.code, "bad_request");
+  assert.equal(parseSetWorkflowTitle({ title: "T" }).error?.code, "bad_request");
+  assert.equal(CONTROL_PERMISSION_GROUPS.set_workflow_title, "terminalsManage");
+});
+
+test("every result asks for a title while an unfinished workflow has none, in fixed words", async () => {
+  const { call } = service();
+  const created = await call("create_workflow", { name: "Flow <x>", steps });
+  const hint = created.title_hint;
+  assert.match(hint, /set_workflow_title/);
+  assert.equal("title" in created.workflow, false);
+  assert.equal((await call("get_workflow")).title_hint, hint);
+  const [first, second] = created.workflow.steps;
+  assert.equal((await call("update_workflow_step", { step_id: first.id, status: "running" })).title_hint, hint);
+  const workflow_id = created.workflow.id;
+  const titled = await call("set_workflow_title", { workflow_id, title: "#35 Login lockout" });
+  assert.equal(titled.workflow.title, "#35 Login lockout");
+  assert.equal("title_hint" in titled, false);
+  assert.equal("title_hint" in (await call("get_workflow")), false);
+  assert.equal((await call("set_workflow_title", { workflow_id, title: "" })).title_hint, hint);
+  await call("update_workflow_step", { step_id: first.id, status: "done" });
+  const finished = await call("update_workflow_step", { step_id: second.id, status: "skipped" });
+  assert.equal("title_hint" in finished, false);
+  assert.equal((await call("update_workflow_step", { step_id: second.id, status: "not_started" })).title_hint, hint);
+  // Other text in another workflow: the same words.
+  const other = await call("create_workflow", { name: "Other", steps, replace_workflow_id: workflow_id });
+  assert.equal(other.title_hint, hint);
+  const given = await call("create_workflow", { name: "Third", steps, title: "Given", replace_workflow_id: other.workflow.id });
+  assert.equal(given.workflow.title, "Given");
+  assert.equal("title_hint" in given, false);
+});
+
+test("a title for another workflow, none, or an unreachable terminal is refused", async () => {
+  const { call } = service();
+  failure(await call("set_workflow_title", { workflow_id: "wf-1", title: "T" }), "no_workflow");
+  const created = await call("create_workflow", { name: "Flow", steps });
+  failure(await call("set_workflow_title", { workflow_id: "wf-old", title: "T" }), "no_workflow");
+  assert.equal("title" in (await call("get_workflow")).workflow, false);
+  failure(await call("set_workflow_title", { terminal: "session-b", workflow_id: created.workflow.id, title: "T" }), "terminal_not_found");
+});
+
+test("a maximal workflow travels with the longest title, a quote-heavy one, and the hint", async () => {
+  await withStdio(async (client) => {
+    const list = stepsOfSize(WORKFLOW_TOOL_LIMITS.maxSerializedBytes, "\"\\\t\n\r\"\\");
+    const created = await client.callTool({ name: "create_workflow", arguments: { name: "Sized", steps: list } });
+    assert.notEqual(created.isError, true, created.content[0].text);
+    const { workflow, title_hint } = parsed(created);
+    assert.match(title_hint, /set_workflow_title/);
+    for (const title of ["\u{1F600}".repeat(120), "\"\\".repeat(60)]) {
+      const set = await client.callTool({ name: "set_workflow_title", arguments: { workflow_id: workflow.id, title } });
+      assert.notEqual(set.isError, true, set.content[0].text);
+      const read = parsed(await client.callTool({ name: "get_workflow", arguments: {} }));
+      assert.equal(read.workflow.title, title);
+      assert.deepEqual(read.workflow.steps.map((step) => step.prompt ?? ""), list.map((step) => step.prompt));
+    }
+    // The title also fits beside maximal content in the create request frame.
+    const title = "\u{1F600}".repeat(120);
+    const replaced = await client.callTool({ name: "create_workflow", arguments: {
+      name: "Sized", steps: list, title, replace_workflow_id: workflow.id,
+    } });
+    assert.notEqual(replaced.isError, true, replaced.content[0].text);
+    assert.equal(parsed(replaced).workflow.title, title);
+    const reread = parsed(await client.callTool({ name: "get_workflow", arguments: {} }));
+    assert.equal(reread.workflow.title, title);
+    assert.deepEqual(reread.workflow.steps.map((step) => step.prompt ?? ""), list.map((step) => step.prompt));
+    const { tools } = await client.listTools();
+    for (const name of ["create_workflow", "set_workflow_title"])
+      assert.match(tools.find((tool) => tool.name === name).description, /naming the task.*not the routine/u, name);
   });
 });

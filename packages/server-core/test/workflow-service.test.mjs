@@ -13,6 +13,7 @@ import {
   serializedWorkflowSize,
   validateTemplate,
   validateWorkflowInput,
+  validateWorkflowTitle,
   WORKFLOW_LAUNCH_INSTRUCTION,
   WORKFLOW_LIMITS,
   WORKFLOW_RESUME_INSTRUCTION,
@@ -41,6 +42,7 @@ function workflowOf(steps) {
   return {
     id: "wf-1",
     name: "Flow",
+    title: "",
     openingPrompt: "",
     templateId: null,
     createdAt: 0,
@@ -269,6 +271,7 @@ const fresh = (name = "Flow") => ({
   ...content,
   id: `wf-${name}`,
   name,
+  title: "",
   templateId: null,
   createdAt: 0,
   steps: content.steps.map((item, index) => ({
@@ -545,4 +548,93 @@ test("launch and resume instructions name skipped and every unsettled step", () 
   assert.match(WORKFLOW_LAUNCH_INSTRUCTION, /Continue until every step is done or skipped\./u);
   assert.match(WORKFLOW_RESUME_INSTRUCTION, /then every other step that is not done or skipped as its after list allows/u);
   assert.match(WORKFLOW_RESUME_INSTRUCTION, /set it to skipped with a one-line reason/u);
+});
+
+// workflow titles
+
+test("a workflow title is one line of at most 120 characters, trimmed, empty for none", () => {
+  assert.equal(validateWorkflowTitle("  #35 Login lockout  "), "#35 Login lockout");
+  for (const none of [undefined, "", "   "]) assert.equal(validateWorkflowTitle(none), "");
+  const emoji = "\u{1F600}".repeat(120);
+  assert.equal(validateWorkflowTitle(emoji), emoji);
+  for (const bad of [`${emoji}x`, "t".repeat(121), "two\nlines", "bell\u0007", "two\u2028lines", "two\u2029lines", "next\u0085line", "control\u009f", null, 7, {}])
+    assert.throws(() => validateWorkflowTitle(bad), code("invalid_workflow"));
+});
+
+test("a stored workflow without a title has none, and one whose title is not text is corrupt", () => {
+  const reload = (edit) => {
+    const directory = root();
+    const store = new WorkflowStore({ directory });
+    store.attach("s1", fresh());
+    const path = join(directory, workflowFileName("s1"));
+    const record = JSON.parse(readFileSync(path, "utf8"));
+    edit(record.workflow);
+    writeFileSync(path, JSON.stringify(record));
+    const restored = new WorkflowStore({ directory });
+    restored.restore(["s1"]);
+    return restored.get("s1");
+  };
+  assert.equal(reload((workflow) => { delete workflow.title; }).workflow.title, "");
+  assert.equal(reload((workflow) => { workflow.title = "Kept"; }).workflow.title, "Kept");
+  for (const title of [null, 7, ["x"]])
+    assert.equal(reload((workflow) => { workflow.title = title; }).state, "unrestorable");
+
+  const directory = root();
+  const store = new WorkflowStore({ directory });
+  store.attach("s1", fresh());
+  store.setTitle("s1", "wf-Flow", "First");
+  store.setTitle("s1", "wf-Flow", "Second");
+  const path = join(directory, workflowFileName("s1"));
+  const record = JSON.parse(readFileSync(path, "utf8"));
+  record.workflow.title = 7;
+  writeFileSync(path, JSON.stringify(record));
+  const restored = new WorkflowStore({ directory });
+  restored.restore(["s1"]);
+  assert.equal(restored.get("s1").workflow.title, "First");
+});
+
+test("a title survives restore, changes no step, and setting it again writes nothing", () => {
+  const directory = root();
+  const store = new WorkflowStore({ directory });
+  const before = store.attach("s1", fresh()).workflow;
+  let published = 0;
+  store.onChange(() => (published += 1));
+  const titled = store.setTitle("s1", "wf-Flow", "Ship it");
+  assert.deepEqual(titled.workflow, { ...before, title: "Ship it" });
+  assert.equal(store.setTitle("s1", "wf-Flow", "Ship it").workflow.title, "Ship it");
+  assert.equal(published, 1);
+  const restored = new WorkflowStore({ directory });
+  restored.restore(["s1"]);
+  assert.equal(restored.get("s1").workflow.title, "Ship it");
+  assert.equal(store.setTitle("s1", "wf-Flow", "").workflow.title, "");
+});
+
+test("a title for a replaced, missing, or unrestorable workflow is refused and changes nothing", () => {
+  const directory = root();
+  const store = new WorkflowStore({ directory });
+  assert.throws(() => store.setTitle("s1", "wf-Flow", "T"), code("no_workflow"));
+  store.attach("s1", fresh("W1"));
+  store.attach("s1", fresh("W2"), "wf-W1");
+  assert.throws(() => store.setTitle("s1", "wf-W1", "T"), code("no_workflow"));
+  assert.equal(store.get("s1").workflow.title, "");
+  writeFileSync(join(directory, workflowFileName("s1")), "{");
+  writeFileSync(join(directory, `${workflowFileName("s1")}.previous`), "{");
+  const broken = new WorkflowStore({ directory });
+  broken.restore(["s1"]);
+  assert.throws(() => broken.setTitle("s1", "wf-W2", "T"), code("no_workflow"));
+});
+
+test("a title that cannot be written changes nothing and publishes nothing", () => {
+  let full = false;
+  const store = new WorkflowStore({
+    directory: root(),
+    fileOps: { ...fs, writeSync: (...args) => { if (full) throw new Error("disk full"); return fs.writeSync(...args); } },
+  });
+  store.attach("s1", fresh());
+  let published = 0;
+  store.onChange(() => (published += 1));
+  full = true;
+  assert.throws(() => store.setTitle("s1", "wf-Flow", "T"), code("write_failed"));
+  assert.equal(store.get("s1").workflow.title, "");
+  assert.equal(published, 0);
 });

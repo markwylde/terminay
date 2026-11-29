@@ -61,6 +61,21 @@ export function statusLabel(status: WorkflowStepStatus): string {
 	return STATUS_LABELS[status];
 }
 
+/**
+ * What a terminal's own surfaces call its workflow: its title, or its name.
+ * The terminal's name is already on the tab above them.
+ */
+export function workflowHeading(workflow: Pick<Workflow, 'name' | 'title'>): string {
+	return workflow.title === '' ? workflow.name : workflow.title;
+}
+
+/** The name, to show beneath a heading that is not already it. */
+export function workflowSubheading(
+	workflow: Pick<Workflow, 'name' | 'title'>,
+): string | undefined {
+	return workflowHeading(workflow) === workflow.name ? undefined : workflow.name;
+}
+
 /** A marker's accessible name: the step's title and its status. */
 export function markerName(step: Pick<WorkflowStep, 'title' | 'status'>): string {
 	return `${step.title}: ${statusLabel(step.status)}`;

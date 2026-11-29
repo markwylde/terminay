@@ -88,6 +88,7 @@ const expectedTools = [
 	'update_workflow_template',
 	'delete_workflow_template',
 	'update_workflow_step',
+	'set_workflow_title',
 	'show_window',
 	'close_window',
 	'list_windows',

@@ -85,6 +85,8 @@ export interface WorkflowStep extends WorkflowTemplateStep {
 export interface Workflow {
   readonly id: string;
   readonly name: string;
+  /** What this workflow is for; empty for none. */
+  readonly title: string;
   readonly openingPrompt: string;
   readonly templateId: string | null;
   readonly createdAt: number;
@@ -436,6 +438,7 @@ export function validateSessionWorkflow(value: unknown): SessionWorkflow | undef
     workflow: Object.freeze({
       id: workflow.id,
       name: text(workflow.name, 256),
+      title: text(workflow.title, 256),
       openingPrompt: text(workflow.openingPrompt, 16 * 1024),
       templateId: typeof workflow.templateId === "string" ? workflow.templateId : null,
       createdAt: time(workflow.createdAt) ?? 0,

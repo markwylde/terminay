@@ -46,6 +46,7 @@ export const BOT_ACTION_OPERATIONS: ReadonlySet<string> = new Set([
 	'close_workspace_window',
 	'create_workflow',
 	'update_workflow_step',
+	'set_workflow_title',
 	'create_workflow_template',
 	'update_workflow_template',
 	'delete_workflow_template',
@@ -81,8 +82,13 @@ const TERMINAL_NAMED = new Set([
 	'close_terminal',
 	'create_workflow',
 	'update_workflow_step',
+	'set_workflow_title',
 ]);
-const WORKFLOW_TARGET = new Set(['create_workflow', 'update_workflow_step']);
+const WORKFLOW_TARGET = new Set([
+	'create_workflow',
+	'update_workflow_step',
+	'set_workflow_title',
+]);
 const PROJECT_TARGET = new Set([
 	'update_project',
 	'move_project',

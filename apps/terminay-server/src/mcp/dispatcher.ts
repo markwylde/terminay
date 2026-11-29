@@ -58,6 +58,7 @@ import {
 	parseGetWorkflow,
 	parseListWorkflowTemplates,
 	parseTemplateId,
+	parseSetWorkflowTitle,
 	parseUpdateWorkflowStep,
 	parseUpdateWorkflowTemplate,
 	WORKFLOW_CONTROL_OPERATIONS,
@@ -411,6 +412,7 @@ export interface ServerControlHandlers {
 	readonly getWorkflow?: OperationHandler;
 	readonly createWorkflow?: OperationHandler;
 	readonly updateWorkflowStep?: OperationHandler;
+	readonly setWorkflowTitle?: OperationHandler;
 	readonly listWorkflowTemplates?: OperationHandler;
 	readonly getWorkflowTemplate?: OperationHandler;
 	readonly createWorkflowTemplate?: OperationHandler;
@@ -517,6 +519,7 @@ export const CONTROL_PERMISSION_GROUPS: Readonly<
 	get_workflow: 'terminalsRead',
 	create_workflow: 'terminalsManage',
 	update_workflow_step: 'terminalsManage',
+	set_workflow_title: 'terminalsManage',
 	list_workflow_templates: 'terminalsRead',
 	get_workflow_template: 'terminalsRead',
 	create_workflow_template: 'workflowTemplates',
@@ -836,6 +839,7 @@ const DEFAULT_SCOPES: Readonly<
 	get_workflow: 'read',
 	create_workflow: 'write',
 	update_workflow_step: 'write',
+	set_workflow_title: 'write',
 	list_workflow_templates: 'read',
 	get_workflow_template: 'read',
 	create_workflow_template: 'write',
@@ -922,6 +926,7 @@ const HANDLER_BY_OPERATION: Readonly<
 	get_workflow: 'getWorkflow',
 	create_workflow: 'createWorkflow',
 	update_workflow_step: 'updateWorkflowStep',
+	set_workflow_title: 'setWorkflowTitle',
 	list_workflow_templates: 'listWorkflowTemplates',
 	get_workflow_template: 'getWorkflowTemplate',
 	create_workflow_template: 'createWorkflowTemplate',
@@ -1866,6 +1871,9 @@ export function createTerminalControlAdapter(
 					createWorkflow: workflowHandler(parseCreateWorkflow, (a, p, c, s) => a.createWorkflow(p, c, s)),
 					updateWorkflowStep: workflowHandler(parseUpdateWorkflowStep, (a, p, c, s) =>
 						a.updateWorkflowStep(p, c, s),
+					),
+					setWorkflowTitle: workflowHandler(parseSetWorkflowTitle, (a, p, c, s) =>
+						a.setWorkflowTitle(p, c, s),
 					),
 					listWorkflowTemplates: workflowHandler(parseListWorkflowTemplates, (a, p, c, s) =>
 						a.listWorkflowTemplates(p, c, s),

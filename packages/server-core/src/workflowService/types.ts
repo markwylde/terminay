@@ -15,6 +15,8 @@ export const WORKFLOW_LIMITS = Object.freeze({
 	/** Characters (code points). */
 	maxNameChars: 120,
 	maxTitleChars: 120,
+	/** A workflow's own title; not counted in `maxSerializedBytes`. */
+	maxWorkflowTitleChars: 120,
 	maxDescriptionChars: 1024,
 	/** UTF-8 bytes. */
 	maxPromptBytes: 8 * 1024,
@@ -111,6 +113,8 @@ export interface WorkflowStep {
 export interface Workflow {
 	readonly id: string;
 	readonly name: string;
+	/** What this workflow is for, as its agent says. Empty for none. */
+	readonly title: string;
 	readonly openingPrompt: string;
 	/** The template it was launched from, if any. */
 	readonly templateId: string | null;

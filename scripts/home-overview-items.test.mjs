@@ -86,6 +86,7 @@ function workflow(sessionId, steps, overrides = {}) {
 		workflow: {
 			id: `wf-${sessionId}`,
 			name: `Workflow ${sessionId}`,
+			title: '',
 			openingPrompt: '',
 			templateId: null,
 			createdAt: 0,
@@ -462,4 +463,31 @@ test('project items carry their counts and tab totals', () => {
 	assert.equal(overview.projectItems[0].title, 'Alpha');
 	assert.equal(overview.projectItems[0].tabs, 4);
 	assert.equal(overview.projectItems[0].terminals, 4);
+});
+
+test('a workflow item carries its title, and an unrestorable one has none', () => {
+	const titled = workflow('s1', [step('a', 'running')]);
+	titled.workflow.title = '#35 Login lockout';
+	const overview = buildHomeOverview({
+		sources: [
+			source({ projects: [project('p-a')], inventoryByProject: terminals }),
+		],
+		workflowsByServer: new Map([
+			[
+				'server-a',
+				[
+					titled,
+					workflow('s2', [step('a', 'running')]),
+					{ sessionId: 's3', state: 'unrestorable' },
+				],
+			],
+		]),
+	});
+	const titles = new Map(
+		overview.workflows.items.map((item) => [item.sessionId, item.title]),
+	);
+	assert.deepEqual(
+		[titles.get('s1'), titles.get('s2'), titles.get('s3')],
+		['#35 Login lockout', '', undefined],
+	);
 });

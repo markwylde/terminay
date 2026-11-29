@@ -184,10 +184,10 @@ The Tabs View options sheet SHALL offer **Layout** (List or Projects) and **Untr
 
 On a compact workspace the Workflows section's status tabs SHALL be **All**, **Needs you**, **Running**, and **Done**. A row SHALL show:
 
-- the workflow's tone and name;
+- the workflow's tone and label;
 - its done and total steps as `n/m`, with a progress bar;
 - the current step, or what the workflow needs;
-- the project, the terminal, and the age.
+- the project, the age, and, as the workflow's label requirement allows, the name and the terminal.
 
 Activating a row SHALL open the workflow's detail page.
 
@@ -207,8 +207,8 @@ The Workflows View options sheet SHALL offer **Sort**, **Group** (None, Project,
 
 The workflow detail page SHALL fill the section, with a back control naming Workflows. It SHALL show:
 
-- the project and terminal;
-- the name;
+- the label, as its heading;
+- the project, and, as the workflow's label requirement allows, the name and the terminal;
 - progress as a bar, with done and total counts and elapsed time;
 - an **Open terminal** control;
 - the brief;
@@ -633,7 +633,7 @@ The selected mode SHALL be per-device presentation state, SHALL NEVER be written
 
 ### Requirement: Workflow column content
 
-Each column, and on a compact workspace each workflow's detail page, SHALL show the workflow's name, its project and terminal title, steps done out of total, the time since its first step started or that it is finished, the brief holding the opening prompt, and each step's marker, time, and note as the expanded workflow panel shows them. Every `running`, `failed`, or `needs_input` step SHALL be highlighted. All workflow text SHALL be rendered as plain text.
+Each column, and on a compact workspace each workflow's detail page, SHALL show the workflow's label as its heading, its project, name, and terminal title as the workflow's label requirement allows, steps done out of total, the time since its first step started or that it is finished, the brief holding the opening prompt, and each step's marker, time, and note as the expanded workflow panel shows them. Every `running`, `failed`, or `needs_input` step SHALL be highlighted. All workflow text SHALL be rendered as plain text.
 
 #### Scenario: Running step
 

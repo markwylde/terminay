@@ -34,6 +34,9 @@ import { elapsed, statusLabel, stepTime } from './workflowPanelModel';
 import {
 	applyWorkflowsHomeView,
 	isHighlighted,
+	workflowRowContext,
+	workflowRowLabel,
+	workflowRowSpoken,
 	type WorkflowsHomeRow,
 	type WorkflowsHomeTone,
 } from './workflowsHomeModel';
@@ -235,6 +238,7 @@ export function WorkflowsCompactPage(props: {
 
 	const renderRow = (row: WorkflowsHomeRow) => {
 		const line = currentLine(row);
+		const context = workflowRowContext(row, view.group);
 		return (
 			<CompactRow
 				key={row.key}
@@ -244,13 +248,14 @@ export function WorkflowsCompactPage(props: {
 						label={row.tone === 'alert' ? 'Needs you' : undefined}
 					/>
 				}
-				title={row.name}
+				title={workflowRowLabel(row)}
 				trailing={row.total === 0 ? undefined : `${row.done}/${row.total}`}
 				detail={line.text}
 				detailTone={line.attention ? 'attention' : undefined}
 				meta={[
 					view.group === 'project' ? undefined : row.projectTitle,
-					row.terminalTitle,
+					context.name,
+					context.terminalTitle,
 					shortSince(row.lastChange, now),
 				]
 					.filter(Boolean)
@@ -263,7 +268,7 @@ export function WorkflowsCompactPage(props: {
 					)
 				}
 				onActivate={() => openDetail(row)}
-				activateLabel={`${row.name}, ${row.terminalTitle}${row.total === 0 ? '' : `, ${row.done} of ${row.total} done`}${row.tone === 'alert' ? ', needs you' : ''}`}
+				activateLabel={`${workflowRowSpoken(row)}${row.total === 0 ? '' : `, ${row.done} of ${row.total} done`}${row.tone === 'alert' ? ', needs you' : ''}`}
 				rowProps={{
 					'data-workflows-home-row': row.key,
 					'data-workflows-home-column': row.terminalTitle,
@@ -433,6 +438,7 @@ function WorkflowDetail(props: {
 	readonly onOpen: () => void;
 }) {
 	const { row, now } = props;
+	const context = workflowRowContext(row, 'none');
 	const backRef = useRef<HTMLButtonElement>(null);
 	useEffect(() => {
 		backRef.current?.focus();
@@ -473,10 +479,11 @@ function WorkflowDetail(props: {
 						style={{ background: row.projectColor }}
 						aria-hidden="true"
 					/>
-					{row.projectTitle}
-					{` · ${row.terminalTitle}`}
+					{[row.projectTitle, context.name, context.terminalTitle]
+						.filter(Boolean)
+						.join(' · ')}
 				</p>
-				<h1 className="cdetail__title">{row.name}</h1>
+				<h1 className="cdetail__title">{workflowRowLabel(row)}</h1>
 				{workflow === undefined ? (
 					<p className="cdetail__note" role="status">
 						This terminal’s workflow could not be restored.

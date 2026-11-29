@@ -22,6 +22,9 @@ import { elapsed, statusLabel, stepTime, tabSummary } from './workflowPanelModel
 import {
 	applyWorkflowsHomeView,
 	isHighlighted,
+	workflowRowContext,
+	workflowRowLabel,
+	workflowRowSpoken,
 	type WorkflowsHomeGroupModel,
 	type WorkflowsHomeRow,
 } from './workflowsHomeModel';
@@ -386,7 +389,7 @@ function WorkflowsToolbar(props: {
 			<input
 				className="workflows-home__search"
 				type="search"
-				placeholder="Filter by name, terminal or project"
+				placeholder="Filter by title, name or terminal"
 				aria-label="Filter workflows"
 				value={view.text}
 				maxLength={200}
@@ -649,7 +652,7 @@ function WorkflowColumn(props: {
 }) {
 	const { row, view, now } = props;
 	const showProject = view.group !== 'project';
-	const showName = view.group !== 'workflow';
+	const context = workflowRowContext(row, view.group);
 	const workflow = row.view.state === 'attached' ? row.view.workflow : undefined;
 	// The same arrangement as the panel: brackets from dependencies (ADR-0128).
 	const stages = useMemo(
@@ -674,7 +677,7 @@ function WorkflowColumn(props: {
 			className="workflows-home__column"
 			data-tone={row.tone}
 			data-workflows-home-column={row.terminalTitle}
-			aria-label={`${row.name}, ${row.terminalTitle}${row.tone === 'alert' ? ', needs you' : ''}`}
+			aria-label={`${workflowRowSpoken(row)}${row.tone === 'alert' ? ', needs you' : ''}`}
 		>
 			<header className="workflows-home__column-head">
 				<div className="workflows-home__summary">
@@ -691,8 +694,13 @@ function WorkflowColumn(props: {
 							</span>
 						) : null}
 					</span>
-					{showName ? <span className="workflow-name">{row.name}</span> : null}
-					<span className="workflows-home__terminal">{row.terminalTitle}</span>
+					<span className="workflow-name">{workflowRowLabel(row)}</span>
+					{context.name === undefined ? null : (
+						<span className="workflow-subname">{context.name}</span>
+					)}
+					{context.terminalTitle === undefined ? null : (
+						<span className="workflows-home__terminal">{context.terminalTitle}</span>
+					)}
 					{progress === undefined ? null : <span className="workflow-progress">{progress}</span>}
 				</div>
 				<button

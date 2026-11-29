@@ -56,6 +56,7 @@ const PAST: Readonly<Record<string, string>> = {
 	stop: 'Stopped',
 	switch: 'Switched',
 	'switch to': 'Switched to',
+	title: 'Titled',
 	'turn off': 'Turned off',
 	'turn on': 'Turned on',
 	'type into': 'Typed into',
@@ -220,6 +221,12 @@ function phraseFor(
 			return phrase('attach', `a workflow to ${terminal}`);
 		case 'update_workflow_step':
 			return phrase('update', `a workflow step in ${terminal}`);
+		case 'set_workflow_title': {
+			const title = quoted(params.title, 60);
+			return title === ''
+				? phrase('clear', `the workflow’s title in ${terminal}`)
+				: phrase('title', `the workflow in ${terminal} “${title}”`);
+		}
 		case 'create_workflow_template':
 			return phrase('save', named('workflow template', params.name));
 		case 'update_workflow_template':

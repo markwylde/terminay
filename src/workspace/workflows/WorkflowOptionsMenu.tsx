@@ -26,7 +26,7 @@ import {
 	useWorkflowPanelNotes,
 	type WorkflowLayout,
 } from './workflowPanelSetting';
-import type { WorkflowPanelNotes } from './workflowPanelModel';
+import { type WorkflowPanelNotes, workflowHeading } from './workflowPanelModel';
 
 export interface WorkflowOptionsMenuProps {
 	readonly view: SessionWorkflow;
@@ -206,7 +206,7 @@ export function WorkflowOptionsMenu(props: WorkflowOptionsMenuProps) {
 	};
 
 	const name =
-		props.view.state === 'attached' ? props.view.workflow.name : 'this workflow';
+		props.view.state === 'attached' ? workflowHeading(props.view.workflow) : 'this workflow';
 
 	return (
 		<span className="workflow-options">

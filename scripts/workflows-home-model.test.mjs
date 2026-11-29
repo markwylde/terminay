@@ -5,7 +5,10 @@ import {
 	buildWorkflowRows,
 	isHighlighted,
 	needsYouCount,
+	homeWorkflowLabel,
 	UNRESTORABLE_WORKFLOW_NAME,
+	workflowRowContext,
+	workflowRowLabel,
 	workflowTone,
 } from '../src/workspace/workflows/workflowsHomeModel.ts';
 import {
@@ -31,7 +34,7 @@ const step = (id, status, extra = {}) => ({
 const attached = (sessionId, name, steps) => ({
 	sessionId,
 	state: 'attached',
-	workflow: { id: `wf-${sessionId}`, name, openingPrompt: '', templateId: null, createdAt: 0, steps },
+	workflow: { id: `wf-${sessionId}`, name, title: '', openingPrompt: '', templateId: null, createdAt: 0, steps },
 	resumeStepId: null,
 	unfinished: true,
 });
@@ -192,8 +195,8 @@ test('1.3 sorts', () => {
 	assert.deepEqual(keys('attention'), ['session-a2', 'session-a1', 'session-b1']);
 	assert.deepEqual(keys('recent'), ['session-a1', 'session-a2', 'session-b1']);
 	assert.deepEqual(keys('progress'), ['session-b1', 'session-a1', 'session-a2']);
-	// Same name: by terminal title, "b1" before "claude · pairing".
-	assert.deepEqual(keys('name'), ['session-b1', 'session-a1', 'session-a2']);
+	// By label; without titles those are the terminals' titles: a2, b1, claude · pairing.
+	assert.deepEqual(keys('name'), ['session-a2', 'session-b1', 'session-a1']);
 });
 
 test('1.3 a workflow with no step times sorts last by recency', () => {
@@ -322,4 +325,49 @@ test('a skipped step counts as done for tone, progress, finished, and sort', () 
 	);
 	assert.deepEqual(applyWorkflowsHomeView(skippedRows, view({ showFinished: false })).shown.map((r) => r.sessionId), ['session-y']);
 	assert.deepEqual(applyWorkflowsHomeView(skippedRows, view({ sort: 'progress' })).shown.map((r) => r.sessionId), ['session-x', 'session-y']);
+});
+
+// workflow titles
+
+const titled = (sessionId, name, title) => {
+	const value = attached(sessionId, name, [step('1', 'running')]);
+	return { ...value, workflow: { ...value.workflow, title } };
+};
+const titledRows = (...entries) =>
+	buildWorkflowRows(
+		[source('s', [['p', 'Proj', entries.map(([panel, title]) => terminal(panel, title))]])],
+		new Map([['s', server(...entries.map(([panel, , name, title]) => titled(`session-${panel}`, name, title)))]]),
+	);
+
+test('a label is the title, else the terminal title, and nothing is said twice', () => {
+	assert.equal(homeWorkflowLabel({ title: '', terminalTitle: 'issue-35' }), 'issue-35');
+	const [withTitle, without, sameAsName, sameAsTerminal] = titledRows(
+		['t1', 'issue-35', 'Flow', 'Login lockout'],
+		['t2', 'issue-36', 'Flow', ''],
+		['t3', 'issue-37', 'Flow', 'Flow'],
+		['t4', 'issue-38', 'Flow', 'issue-38'],
+	);
+	assert.deepEqual([withTitle, without, sameAsName, sameAsTerminal].map(workflowRowLabel), ['Login lockout', 'issue-36', 'Flow', 'issue-38']);
+	assert.deepEqual(workflowRowContext(withTitle, 'none'), { name: 'Flow', terminalTitle: 'issue-35' });
+	assert.deepEqual(workflowRowContext(withTitle, 'workflow'), { terminalTitle: 'issue-35' });
+	assert.deepEqual(workflowRowContext(without, 'none'), { name: 'Flow' });
+	assert.deepEqual(workflowRowContext(sameAsName, 'none'), { terminalTitle: 'issue-37' });
+	assert.deepEqual(workflowRowContext(sameAsTerminal, 'project'), { name: 'Flow' });
+	// A terminal named after the routine is still shown under another label.
+	const [named] = titledRows(['t5', 'Flow', 'Flow', 'Lockout']);
+	assert.deepEqual(workflowRowContext(named, 'workflow'), { terminalTitle: 'Flow' });
+});
+
+test('the text filter matches titles, the name sort follows labels, and grouping stays by name', () => {
+	const list = titledRows(
+		['t1', 'a', 'Flow', 'Zebra'],
+		['t2', 'b', 'Flow', 'Apple'],
+		['t3', 'm', 'Other', ''],
+	);
+	assert.deepEqual(applyWorkflowsHomeView(list, view({ text: 'zEb' })).shown.map((r) => r.title), ['Zebra']);
+	assert.deepEqual(applyWorkflowsHomeView(list, view({ sort: 'name' })).shown.map(workflowRowLabel), ['Apple', 'm', 'Zebra']);
+	assert.deepEqual(
+		applyWorkflowsHomeView(list, view({ group: 'workflow', sort: 'name' })).groups.map((g) => [g.title, g.rows.length]),
+		[['Flow', 2], ['Other', 1]],
+	);
 });

@@ -195,6 +195,26 @@ export class WorkflowStore {
 		return this.commit(sessionId, { state: 'attached', workflow: next });
 	}
 
+	/** Title the workflow `workflowId` names; one since replaced is refused. */
+	setTitle(
+		sessionId: string,
+		workflowId: string,
+		title: string,
+	): SessionWorkflowView {
+		const workflow = this.workflowOf(sessionId);
+		if (workflow.id !== workflowId)
+			throw new WorkflowServiceError(
+				'no_workflow',
+				'that workflow is no longer attached to this terminal',
+			);
+		if (workflow.title === title)
+			return viewOf(sessionId, { state: 'attached', workflow });
+		return this.commit(sessionId, {
+			state: 'attached',
+			workflow: { ...workflow, title },
+		});
+	}
+
 	workflowOf(sessionId: string): Workflow {
 		const entry = this.entries.get(sessionId);
 		if (entry === undefined || entry.state !== 'attached')

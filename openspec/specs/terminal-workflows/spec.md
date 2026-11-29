@@ -120,7 +120,7 @@ The editor SHALL edit the name, description, category, opening prompt, and steps
 
 ### Requirement: A workflow belongs to one terminal session
 
-A workflow SHALL be a server-owned record with its own id, bound to exactly one terminal session. A terminal session SHALL have at most one workflow. A workflow SHALL hold a name, an opening prompt, and an ordered list of steps, each with a stable id, a title, a prompt, an optional icon, a dependency list, a status, an optional note, and the times it started and ended. A workflow created from a template SHALL hold a copy of the template's steps at launch, and later edits to the template SHALL NOT change it. A workflow SHALL follow its terminal when the terminal moves between projects, and SHALL be visible only to clients that can see that terminal.
+A workflow SHALL be a server-owned record with its own id, bound to exactly one terminal session. A terminal session SHALL have at most one workflow. A workflow SHALL hold a name, an optional title, an opening prompt, and an ordered list of steps, each with a stable id, a title, a prompt, an optional icon, a dependency list, a status, an optional note, and the times it started and ended. A workflow created from a template SHALL hold a copy of the template's steps at launch, and later edits to the template SHALL NOT change it. A workflow SHALL follow its terminal when the terminal moves between projects, and SHALL be visible only to clients that can see that terminal.
 
 #### Scenario: Editing a template after launch
 
@@ -274,7 +274,7 @@ In the vertical layout, a terminal with a workflow SHALL show a workflow panel a
 
 ### Requirement: Collapsed workflow rail
 
-Collapsed, the vertical panel SHALL be a narrow rail of one marker per step, arranged as the expanded panel arranges them: steps in sequence joined by a line, and each bracket drawn as a capsule around its tracks, coloured as the bracket is, with a short rule between tracks when any track holds more than one step. The rail SHALL be 36 pixels wide, wider by 8 pixels for each level a capsule nests inside another, and never wider than 72 pixels. A marker SHALL show the step's icon, or, when the step has none, a check for `done`, a dot for `running`, a cross for `failed`, an exclamation mark for `needs_input`, a dash for `skipped`, and nothing for `not_started`. The marker SHALL be filled green for `done`, outlined amber for `running`, filled red for `failed` and `needs_input`, outlined grey for `not_started`, and dashed grey and dimmed for `skipped`. Each marker SHALL have an accessible name made of the step's title and status. At the foot of the rail, below the markers, the rail SHALL show the workflow's name rotated to read from bottom to top, shortened with an ellipsis when the rail is too short for it.
+Collapsed, the vertical panel SHALL be a narrow rail of one marker per step, arranged as the expanded panel arranges them: steps in sequence joined by a line, and each bracket drawn as a capsule around its tracks, coloured as the bracket is, with a short rule between tracks when any track holds more than one step. The rail SHALL be 36 pixels wide, wider by 8 pixels for each level a capsule nests inside another, and never wider than 72 pixels. A marker SHALL show the step's icon, or, when the step has none, a check for `done`, a dot for `running`, a cross for `failed`, an exclamation mark for `needs_input`, a dash for `skipped`, and nothing for `not_started`. The marker SHALL be filled green for `done`, outlined amber for `running`, filled red for `failed` and `needs_input`, outlined grey for `not_started`, and dashed grey and dimmed for `skipped`. Each marker SHALL have an accessible name made of the step's title and status. At the foot of the rail, below the markers, the rail SHALL show the workflow's title, or its name when it has none, rotated to read from bottom to top, shortened with an ellipsis when the rail is too short for it.
 
 #### Scenario: Collapsed rail
 
@@ -303,7 +303,7 @@ Collapsed, the vertical panel SHALL be a narrow rail of one marker per step, arr
 
 ### Requirement: Expanded workflow panel
 
-Expanded, the vertical panel SHALL also show the workflow's name, how many steps are done, how many are running and need input, the time elapsed since the first step started, a collapsible brief holding the opening prompt, and each step's title, its duration once it has ended or running time while it runs, and its note as the panel's step note density allows, in the arrangement its dependencies give. Every `running` or `needs_input` step SHALL be highlighted. A skipped step's title SHALL be struck through and dimmed, and it SHALL show no duration and its note as the density allows.
+Expanded, the vertical panel SHALL also show the workflow's title and name, how many steps are done, how many are running and need input, the time elapsed since the first step started, a collapsible brief holding the opening prompt, and each step's title, its duration once it has ended or running time while it runs, and its note as the panel's step note density allows, in the arrangement its dependencies give. Every `running` or `needs_input` step SHALL be highlighted. A skipped step's title SHALL be struck through and dimmed, and it SHALL show no duration and its note as the density allows.
 
 #### Scenario: Reading the brief
 
@@ -419,7 +419,7 @@ A terminal's tab SHALL show its workflow's progress as a progress dial: a ring w
 
 ### Requirement: Workflow text is shown as text
 
-Workflow names, opening prompts, step titles, step prompts, and notes SHALL be rendered as plain text. No markup, link, or script in them SHALL be interpreted.
+Workflow names, titles, opening prompts, step titles, step prompts, and notes SHALL be rendered as plain text. No markup, link, or script in them SHALL be interpreted.
 
 #### Scenario: Note containing markup
 
@@ -456,7 +456,7 @@ When the active terminal has an unfinished workflow, choosing a template SHALL a
 
 ### Requirement: Launch text
 
-Launching SHALL create the terminal's workflow from the template with every step `not_started`, then type the launch text into the terminal and submit it once. The launch text SHALL be `/goal `, followed by the template's opening prompt, followed by a fixed instruction: call `get_workflow`; start a step only once every step in its `after` list is done or skipped; steps that are ready at the same time may be worked at the same time; set each step to `running` before starting it, follow its prompt, and set it to `done` with a one-line note, `failed` with the reason, or `needs_input` when it needs the user; set a step it has been told to drop, or that does not apply, to `skipped` with a one-line reason; and continue until every step is done or skipped. The launch text SHALL be bounded to 16 KiB, and a launch over the bound SHALL be refused before anything changes.
+Launching SHALL create the terminal's workflow from the template with every step `not_started`, then type the launch text into the terminal and submit it once. The launch text SHALL be `/goal `, followed by the template's opening prompt, followed by a fixed instruction: call `get_workflow`; when the workflow has no title, call `set_workflow_title` with a short title naming the task; start a step only once every step in its `after` list is done or skipped; steps that are ready at the same time may be worked at the same time; set each step to `running` before starting it, follow its prompt, and set it to `done` with a one-line note, `failed` with the reason, or `needs_input` when it needs the user; set a step it has been told to drop, or that does not apply, to `skipped` with a one-line reason; and continue until every step is done or skipped. The launch text SHALL be bounded to 16 KiB, and a launch over the bound SHALL be refused before anything changes.
 
 Typing SHALL write the text as one line, with each line break or tab, and the whitespace around it, replaced by a single space. It SHALL write that line without bracketed-paste markers, whether or not the terminal has enabled bracketed paste, in chunks of at most 128 characters with a pause of about 10 ms between chunks, so a program that reads its own keyboard, such as Claude Code, receives typed keys and not a paste. The Enter that submits the text SHALL be written on its own, about 50 ms after the last chunk, never in the same write as text. Typing SHALL stop, without writing the rest of the text or the Enter, when the launch or resume request is cancelled or a write fails. The workflow template editor's launch preview SHALL show the same one-line text.
 
@@ -500,9 +500,14 @@ Typing SHALL write the text as one line, with each line break or tab, and the wh
 - **WHEN** a template is launched
 - **THEN** the launch text tells the agent to start a step only once every step in its `after` list is done or skipped, and that ready steps may be worked at the same time
 
+#### Scenario: The instruction asks for a title
+
+- **WHEN** a template is launched
+- **THEN** the launch text tells the agent to give the workflow a short title naming the task with `set_workflow_title`, passing the workflow's id, when it has none
+
 ### Requirement: Resuming a workflow
 
-While the active terminal's workflow is unfinished, the Command Bar SHALL list **Resume workflow** with the workflow's name above every other workflow entry. Choosing it SHALL type the resume text into that terminal and submit it once, as launching does, and SHALL change no step. The resume text SHALL be `/goal `, followed by the workflow's opening prompt, followed by a fixed instruction to call `get_workflow`, treat it as the source of truth, continue every active step and then every other step that is not done or skipped as its dependencies allow, starting from the resume point, with ready steps worked at the same time when possible, and set a step that does not apply to `skipped` with a one-line reason.
+While the active terminal's workflow is unfinished, the Command Bar SHALL list **Resume workflow** with the workflow's title, or its name when it has none, above every other workflow entry. Choosing it SHALL type the resume text into that terminal and submit it once, as launching does, and SHALL change no step. The resume text SHALL be `/goal `, followed by the workflow's opening prompt, followed by a fixed instruction to call `get_workflow`, treat it as the source of truth, give it a title with `set_workflow_title` when it has none, continue every active step and then every other step that is not done or skipped as its dependencies allow, starting from the resume point, with ready steps worked at the same time when possible, and set a step that does not apply to `skipped` with a one-line reason.
 
 #### Scenario: Agent session restarted mid-run
 
@@ -550,11 +555,12 @@ A workflow's resume point SHALL be its first active step in step order when it h
 
 ### Requirement: Workflow MCP tools
 
-Terminay SHALL expose `create_workflow`, `get_workflow`, and `update_workflow_step`. Each SHALL take an optional terminal and act on the calling terminal when none is given. A given terminal SHALL be resolved within the caller's reach, and one outside it SHALL fail with `terminal_not_found`. A step SHALL be addressed only by its id, never by its title or position.
+Terminay SHALL expose `create_workflow`, `get_workflow`, `update_workflow_step`, and `set_workflow_title`. Each SHALL take an optional terminal and act on the calling terminal when none is given. A given terminal SHALL be resolved within the caller's reach, and one outside it SHALL fail with `terminal_not_found`. A step SHALL be addressed only by its id, never by its title or position.
 
-- `create_workflow` takes either a `template_id`, or a name, an optional opening prompt, and one to 50 steps each with a title, a prompt, an optional icon, an optional `id`, and an optional `after`, under the workflow size bounds. A step's `after` SHALL name earlier steps of the same request by the `id` given to them; the server SHALL assign every step a new id and map `after` to the new ids. It also takes an optional `replaceWorkflowId`. It attaches a new workflow with every step `not_started` and returns the workflow with its id and step ids. With a `template_id`, the workflow SHALL be a copy of that template's name, opening prompt, steps, and dependencies, recording the template it came from, with new workflow and step ids. A call that gives both a `template_id` and a name, opening prompt, or steps SHALL fail with `bad_request`. A call whose `after` names an id given to no earlier step of the request, or whose given ids repeat, SHALL fail with `bad_request` naming the step. An unknown `template_id` SHALL fail with `template_not_found`. `create_workflow` SHALL fail with `workflow_exists`, naming the attached workflow's id, when the terminal has an unfinished workflow whose id is not `replaceWorkflowId`. Every refusal SHALL change nothing.
-- `get_workflow` returns the terminal's workflow: its id, name, opening prompt, resume point, ready step ids, every step's id, title, prompt, icon, `after`, status, note, and times, and the id of the template it was copied from, or none. It SHALL fail with `no_workflow` when the terminal has none.
+- `create_workflow` takes either a `template_id`, or a name, an optional opening prompt, and one to 50 steps each with a title, a prompt, an optional icon, an optional `id`, and an optional `after`, under the workflow size bounds. A step's `after` SHALL name earlier steps of the same request by the `id` given to them; the server SHALL assign every step a new id and map `after` to the new ids. It also takes, with either form, an optional `title` and an optional `replaceWorkflowId`. It attaches a new workflow with every step `not_started` and returns the workflow with its id and step ids. With a `template_id`, the workflow SHALL be a copy of that template's name, opening prompt, steps, and dependencies, recording the template it came from, with new workflow and step ids. A call that gives both a `template_id` and a name, opening prompt, or steps SHALL fail with `bad_request`. A call whose `after` names an id given to no earlier step of the request, or whose given ids repeat, SHALL fail with `bad_request` naming the step. An unknown `template_id` SHALL fail with `template_not_found`. `create_workflow` SHALL fail with `workflow_exists`, naming the attached workflow's id, when the terminal has an unfinished workflow whose id is not `replaceWorkflowId`. Every refusal SHALL change nothing.
+- `get_workflow` returns the terminal's workflow: its id, name, title, opening prompt, resume point, ready step ids, every step's id, title, prompt, icon, `after`, status, note, and times, and the id of the template it was copied from, or none. It SHALL fail with `no_workflow` when the terminal has none.
 - `update_workflow_step` takes a step id, a status, and an optional note, and applies the step status and time rules. An unknown step id SHALL fail with `step_not_found` and change nothing.
+- `set_workflow_title` takes a workflow id and a title, and replaces that workflow's title; a title that is empty once trimmed clears it. When the id is not the attached workflow's, the call SHALL fail with `no_workflow` and change nothing. It returns the workflow, and SHALL fail with `no_workflow` when the terminal has none or its workflow could not be restored.
 
 #### Scenario: Agent creates its own workflow
 
@@ -610,6 +616,26 @@ Terminay SHALL expose `create_workflow`, `get_workflow`, and `update_workflow_st
 
 - **WHEN** an agent calls `create_workflow` on a terminal whose workflow is unfinished, without that workflow's id as `replaceWorkflowId`
 - **THEN** the call fails with `workflow_exists` naming the attached workflow, and it is unchanged
+
+#### Scenario: Agent titles its workflow
+
+- **WHEN** an agent in a terminal with a workflow calls `set_workflow_title` with that workflow's id, "#42 Security headers", and no terminal
+- **THEN** the result carries that title, every client shows it, and no step, name, or terminal title changes
+
+#### Scenario: Clearing a title
+
+- **WHEN** an agent calls `set_workflow_title` with its workflow's id and a title of only spaces
+- **THEN** the workflow has no title
+
+#### Scenario: Titling a workflow that was replaced
+
+- **WHEN** an agent calls `set_workflow_title` with the id of a workflow that has since been replaced
+- **THEN** the call fails with `no_workflow` and the attached workflow's title is unchanged
+
+#### Scenario: Titling without a workflow
+
+- **WHEN** an agent calls `set_workflow_title` on a terminal that has no workflow
+- **THEN** the call fails with `no_workflow`
 
 ### Requirement: Workflow tools for chats
 
@@ -907,7 +933,7 @@ The expanded workflow panel, and its narrow-pane overlay, SHALL offer in its ⋯
 #### Scenario: The rail shows no notes
 
 - **WHEN** the user has chosen Full and collapses the panel
-- **THEN** the rail shows the step markers and the workflow name and no note
+- **THEN** the rail shows the step markers and the workflow's title, or its name when it has none, and no note
 
 #### Scenario: Choosing a density in the overlay
 
@@ -916,8 +942,8 @@ The expanded workflow panel, and its narrow-pane overlay, SHALL offer in its ⋯
 
 #### Scenario: The header at the narrowest panel
 
-- **WHEN** the panel is drawn at its 200-pixel minimum, or the overlay narrower than that, with a workflow name longer than the panel is wide
-- **THEN** the name wraps, the progress line wraps only between its parts, the ⋯ control and the collapse control are both fully visible and usable, and the opened menu lies inside the window
+- **WHEN** the panel is drawn at its 200-pixel minimum, or the overlay narrower than that, with a workflow title and a workflow name each longer than the panel is wide
+- **THEN** the title and the name wrap, the progress line wraps only between its parts, the ⋯ control and the collapse control are both fully visible and usable, and the opened menu lies inside the window
 
 ### Requirement: Panel note density is a device-local setting
 
@@ -1071,7 +1097,7 @@ The expanded panel, the collapsed rail, the expanded drawer, and the collapsed s
 
 ### Requirement: Expanded workflow drawer
 
-Expanded, the horizontal drawer SHALL show the workflow's name, how many steps are done, how many are running and need input, the time elapsed since the first step started, its ⋯ control, and a collapse control, above a metro map of the workflow. The map SHALL place each step as a station in a column one further right than the furthest of the steps it waits on, with steps that wait on nothing in the first column, and SHALL draw a line from each step to each step that waits on it: solid green once the step it leaves is done, dashed otherwise. A station SHALL show the step's marker as the rail draws it, the step's title shortened with an ellipsis to fit, and its duration once it has ended or its running time while it runs. The expanded drawer SHALL be as tall as its header and map need, and no taller than 240 pixels; when the map is wider or taller than the drawer, the map SHALL scroll inside the drawer and the terminal SHALL keep its size. Stations SHALL be reachable with Tab and movable between with the arrow keys, and Enter or a click SHALL select one. Selecting a station SHALL show that step's title, status, time, and note in full beneath the map, with the panel's Skip or Restore action when the step offers one.
+Expanded, the horizontal drawer SHALL show the workflow's title and name, how many steps are done, how many are running and need input, the time elapsed since the first step started, its ⋯ control, and a collapse control, above a metro map of the workflow. The map SHALL place each step as a station in a column one further right than the furthest of the steps it waits on, with steps that wait on nothing in the first column, and SHALL draw a line from each step to each step that waits on it: solid green once the step it leaves is done, dashed otherwise. A station SHALL show the step's marker as the rail draws it, the step's title shortened with an ellipsis to fit, and its duration once it has ended or its running time while it runs. The expanded drawer SHALL be as tall as its header and map need, and no taller than 240 pixels; when the map is wider or taller than the drawer, the map SHALL scroll inside the drawer and the terminal SHALL keep its size. Stations SHALL be reachable with Tab and movable between with the arrow keys, and Enter or a click SHALL select one. Selecting a station SHALL show that step's title, status, time, and note in full beneath the map, with the panel's Skip or Restore action when the step offers one.
 
 #### Scenario: The drawer draws the plan
 
@@ -1319,3 +1345,130 @@ The dial SHALL have a tooltip and an accessible name that state its progress wit
 
 - **WHEN** a step started 20 minutes ago, was set to `needs_input`, and then back to `running`
 - **THEN** the dial's time reads 20m
+
+### Requirement: A workflow's title names its task
+
+A workflow SHALL hold an optional title: one line of text of at most 120 Unicode characters, counted after surrounding whitespace is trimmed, that says which task this workflow is for. An empty title SHALL mean none. A template SHALL have no title, and a workflow launched from a template SHALL start with none. The title SHALL be set only through `create_workflow` and `set_workflow_title`, SHALL be kept with the workflow as its other canonical state is, and SHALL NOT count toward the serialized size bound. A title that is not text, is over the bound, or holds a line break, tab, or other control character once trimmed SHALL be refused and change nothing. A stored workflow without a title SHALL be read as having none, and one whose title is not text SHALL be recovered as any corrupt workflow file is. Setting the title it already holds SHALL succeed and change nothing. Changing a title SHALL NOT change any step, the workflow's name, or the terminal's title, and SHALL type nothing.
+
+#### Scenario: Titled when created from a template
+
+- **WHEN** an agent calls `create_workflow` with a template's id and the title "#35 Login rate limiter lockout"
+- **THEN** the workflow holds that title and the template's name, and the template is unchanged
+
+#### Scenario: Title survives a restart
+
+- **WHEN** a workflow is given a title and the server restarts while its session keeps running
+- **THEN** the workflow still holds that title
+
+#### Scenario: Workflow saved without a title
+
+- **WHEN** the server restores a workflow file that has no title
+- **THEN** the workflow is restored with its steps and has no title
+
+#### Scenario: Stored title is not text
+
+- **WHEN** the server restores a workflow file whose title is a number and whose previous copy is valid
+- **THEN** the workflow is restored from the previous copy
+
+#### Scenario: Largest workflow with a title
+
+- **WHEN** an agent creates a workflow at the serialized size bound with a 120-character title, then calls `get_workflow`
+- **THEN** both calls succeed and the title is returned in full
+
+#### Scenario: Title with a line break
+
+- **WHEN** an agent calls `set_workflow_title` with a title holding a line break
+- **THEN** the call fails with `bad_request` and the title is unchanged
+
+#### Scenario: Title over the bound
+
+- **WHEN** an agent calls `set_workflow_title` with 121 characters
+- **THEN** the call fails with `bad_request` and the title is unchanged
+
+#### Scenario: Title of 120 emoji
+
+- **WHEN** an agent calls `set_workflow_title` with 120 emoji and spaces around them
+- **THEN** the title is those 120 emoji
+
+#### Scenario: Title of a replaced workflow
+
+- **WHEN** a titled workflow is replaced by launching a template
+- **THEN** the new workflow has no title
+
+#### Scenario: Title containing markup
+
+- **WHEN** an agent sets the title `<img src=x onerror=alert(1)>`
+- **THEN** every surface that shows it shows those characters and nothing else happens
+
+### Requirement: Agents are asked to title a workflow
+
+While a workflow is unfinished and has no title, every successful `create_workflow`, `get_workflow`, `update_workflow_step`, and `set_workflow_title` result SHALL carry a `title_hint`, a fixed sentence asking for a short title naming the task through `set_workflow_title`, with an example. A result for a workflow that has a title, or is finished, SHALL NOT carry it. The hint SHALL be fixed text and SHALL NOT contain any workflow, terminal, or template text. The descriptions of `create_workflow` and `set_workflow_title` SHALL ask for a title that names the task and not the routine.
+
+#### Scenario: Bot starts a template without a title
+
+- **WHEN** an agent calls `create_workflow` with only a `template_id`
+- **THEN** the result carries `title_hint`
+
+#### Scenario: Agent reports a step on an untitled workflow
+
+- **WHEN** an agent that never received the launch text calls `update_workflow_step` on an untitled, unfinished workflow
+- **THEN** the step is updated and the result carries `title_hint`
+
+#### Scenario: Titled workflow
+
+- **WHEN** a workflow has a title and an agent calls `get_workflow`
+- **THEN** the result carries the title and no `title_hint`
+
+#### Scenario: Finished workflow
+
+- **WHEN** an agent sets the last step of an untitled workflow to done or skipped
+- **THEN** the result carries no `title_hint`
+
+#### Scenario: Reopened workflow
+
+- **WHEN** an agent sets a step of a finished, untitled workflow back to running
+- **THEN** the result carries `title_hint`
+
+#### Scenario: Cleared title
+
+- **WHEN** an agent clears the title of an unfinished workflow
+- **THEN** the result carries `title_hint`
+
+### Requirement: The title leads wherever a terminal's workflow is named
+
+Where a terminal's own workflow surfaces name its workflow (the expanded panel and its overlay, the rail, the expanded drawer, the strip's tooltip, the removal confirmation, the Command Bar's Resume workflow entry, and the confirmation to replace it) they SHALL use the workflow's title, or its name when it has no title. The expanded panel and drawer SHALL also show the name, less prominently, when the workflow has a title that differs from it. The Resume workflow entry SHALL be found by either.
+
+#### Scenario: Titled workflow in the panel
+
+- **WHEN** a workflow named "Bot Triggered OpenSpec Workflow" has the title "#35 Login rate limiter lockout" and its panel is expanded
+- **THEN** the panel shows "#35 Login rate limiter lockout" as its heading and "Bot Triggered OpenSpec Workflow" in smaller, dimmer text
+
+#### Scenario: Untitled workflow in the panel
+
+- **WHEN** that workflow has no title
+- **THEN** the panel shows "Bot Triggered OpenSpec Workflow" as its heading, once
+
+#### Scenario: Title set while the panel is shown
+
+- **WHEN** an agent sets the title while the panel, rail, or drawer is shown
+- **THEN** it shows the new title without the user doing anything
+
+#### Scenario: Title equal to the name
+
+- **WHEN** a workflow's title equals its name
+- **THEN** the panel and drawer show it once
+
+#### Scenario: Title cleared while shown
+
+- **WHEN** an agent clears the title while the panel is shown
+- **THEN** the panel's heading becomes the workflow's name
+
+#### Scenario: Finding Resume workflow
+
+- **WHEN** the user types part of an unfinished workflow's title, or part of its name, in the Command Bar
+- **THEN** Resume workflow is listed
+
+#### Scenario: Replacing a titled workflow
+
+- **WHEN** the user launches a template on a terminal whose unfinished workflow is titled "#35 Login rate limiter lockout"
+- **THEN** the confirmation names "#35 Login rate limiter lockout"

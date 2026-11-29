@@ -46,7 +46,10 @@ socket.on('error', (error) => {
 
 type Response = {
 	ok: boolean;
-	result?: { workflow?: { steps: { id: string; status: string }[] } };
+	result?: {
+		title_hint?: string;
+		workflow?: { id: string; title?: string; steps: { id: string; status: string }[] };
+	};
 	error?: { code: string; message: string };
 };
 
@@ -203,7 +206,27 @@ test('Home shows every workflow as columns, filters, groups and remembers its vi
 	await expect(columnA).toContainText('3 of 7 done');
 	await expect(columnA).toContainText('Editing the section');
 	await expect(columnA.locator('.workflow-step--active')).toHaveCount(1);
+	// Two workflows share a name: untitled, each is named by its terminal.
+	await expect(columnA.locator('.workflow-name')).toHaveText('claude · home');
+	await expect(columnA.locator('.workflow-subname')).toHaveText('OpenSpec: Propose → Ship');
 	await shot(mainWindow, testInfo, '01-columns');
+
+	// The agent is asked for a title; once given, it leads everywhere, live.
+	expect(openspec.result?.title_hint).toContain('set_workflow_title');
+	const titled = await agent('set_workflow_title', {
+		terminal: a,
+		workflow_id: openspec.result?.workflow?.id,
+		title: '#35 Login rate limiter lockout',
+	});
+	expect(titled.result?.title_hint).toBeUndefined();
+	await expect(columnA.locator('.workflow-name')).toHaveText('#35 Login rate limiter lockout', { timeout: READY_TIMEOUT_MS });
+	await expect(columnA.locator('.workflow-subname')).toHaveText('OpenSpec: Propose → Ship');
+	await expect(columnA.locator('.workflows-home__terminal')).toHaveText('claude · home');
+	await shot(mainWindow, testInfo, '01b-titled');
+	const titleFilter = section(mainWindow).getByRole('searchbox', { name: 'Filter workflows' });
+	await titleFilter.fill('rate limiter');
+	await expect(columns(mainWindow)).toHaveCount(1);
+	await titleFilter.fill('');
 
 	// A step that needs the user: the column is marked, and the sidebar counts it.
 	await setB(0, 'done');
