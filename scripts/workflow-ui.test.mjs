@@ -78,6 +78,7 @@ const attached = (steps, extra = {}) => ({
 	workflow: {
 		id: 'wf-1',
 		name: 'Standard flow',
+		title: '',
 		openingPrompt: '',
 		templateId: null,
 		createdAt: 0,
@@ -178,7 +179,7 @@ test('workflow text is rendered literally, never as markup', () => {
 		mode: 'expanded',
 		view: {
 			...attached([]),
-			workflow: { id: 'wf-1', name: hostile, openingPrompt: hostile, templateId: null, createdAt: 0, steps: [step('a', 'done', { title: hostile, note: hostile, after: [] })] },
+			workflow: { id: 'wf-1', name: hostile, title: '', openingPrompt: hostile, templateId: null, createdAt: 0, steps: [step('a', 'done', { title: hostile, note: hostile, after: [] })] },
 		},
 	});
 	assert.ok(!markup.includes('<img'));
@@ -867,7 +868,7 @@ const commandTemplates = templateState(
 );
 const unfinishedView = (name = 'Standard flow', id = 'wf-1') => ({
 	...attached([step('a', 'done'), step('b', 'running')]),
-	workflow: { id, name, openingPrompt: '', templateId: 'std', createdAt: 0, steps: [step('a', 'done'), step('b', 'running')] },
+	workflow: { id, name, title: '', openingPrompt: '', templateId: 'std', createdAt: 0, steps: [step('a', 'done'), step('b', 'running')] },
 	unfinished: true,
 });
 const grouped = (items, query = '') =>
@@ -1124,7 +1125,7 @@ const renderDrawer = (props) =>
 const dag = (steps) => ({
 	sessionId: 'session-a',
 	state: 'attached',
-	workflow: { id: 'wf-1', name: 'Standard flow', openingPrompt: '', templateId: null, createdAt: 0, steps },
+	workflow: { id: 'wf-1', name: 'Standard flow', title: '', openingPrompt: '', templateId: null, createdAt: 0, steps },
 	resumeStepId: null,
 	unfinished: true,
 });
@@ -1303,4 +1304,39 @@ test('the strip shows the count, the small map and every active step; the expand
 	// One station is in the tab order; the rest are reached with the arrow keys.
 	assert.equal(expanded.match(/class="workflow-station[^"]*"[^>]*tabindex="0"/g).length, 1);
 	assert.match(expanded, /aria-label="Collapse workflow"/);
+});
+
+// workflow titles
+
+const titledView = (title) => {
+	const value = unfinishedView();
+	return { ...value, workflow: { ...value.workflow, title, steps: attached([step('a', 'done'), step('b', 'running')]).workflow.steps } };
+};
+
+test('the panel, rail and drawer lead with the title, and the name follows only when it differs', () => {
+	const expanded = render({ mode: 'expanded', view: titledView('#35 <Login>') });
+	assert.match(expanded, /class="workflow-name">#35 &lt;Login&gt;<\/span><span class="workflow-subname">Standard flow</);
+	assert.match(render({ view: titledView('Ship') }), /class="workflow-rail-name" title="Ship">Ship</);
+	const open = renderDrawer({ mode: 'expanded', view: titledView('Ship') });
+	assert.match(open, /class="workflow-drawer-name">Ship<\/span><span class="workflow-subname">Standard flow</);
+	assert.match(renderDrawer({ view: titledView('Ship') }), /title="Ship"/);
+	for (const title of ['', 'Standard flow']) {
+		const plain = render({ mode: 'expanded', view: titledView(title) });
+		assert.match(plain, /class="workflow-name">Standard flow</);
+		assert.doesNotMatch(plain, /workflow-subname/);
+		assert.doesNotMatch(renderDrawer({ mode: 'expanded', view: titledView(title) }), /workflow-subname/);
+	}
+});
+
+test('Resume and the replace confirmation use the title, and Resume is found by either', async () => {
+	const items = commands.workflowCommandItems({ templates: commandTemplates, view: titledView('Lockout'), onLaunch() {}, onResume() {} });
+	assert.equal(items[0].description, 'Lockout');
+	for (const word of ['lockout', 'standard flow']) assert.ok(items[0].searchText.includes(word));
+	const asked = [];
+	const server = fakeServer('server-b', commandTemplates);
+	await commands.launchWorkflow(
+		{ client: server.entry.client, target: launchTarget, current: titledView('Lockout'), confirm: async (name) => { asked.push(name); return false; } },
+		'std',
+	);
+	assert.deepEqual(asked, ['Lockout']);
 });

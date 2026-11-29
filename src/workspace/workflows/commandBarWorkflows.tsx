@@ -17,6 +17,7 @@ import { ListChecks, RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CommandBarItem } from '../CommandBar';
 import type { ServerWorkflows } from './useServerWorkflows';
+import { workflowHeading } from './workflowPanelModel';
 
 export const WORKFLOW_COMMAND_GROUP = 'Workflows';
 export const WORKFLOW_GROUP_KEY_PREFIX = 'workflow-category:';
@@ -69,8 +70,8 @@ export function workflowCommandItems({
 			icon: <RotateCcw size={18} strokeWidth={2.1} />,
 			id: 'workflow:resume',
 			title: 'Resume workflow',
-			description: unfinished.workflow.name,
-			searchText: `resume workflow continue goal ${unfinished.workflow.name}`.toLowerCase(),
+			description: workflowHeading(unfinished.workflow),
+			searchText: `resume workflow continue goal ${unfinished.workflow.title} ${unfinished.workflow.name}`.toLowerCase(),
 			shortcutLabel: '',
 			onSelect: onResume,
 		});
@@ -122,7 +123,7 @@ export async function launchWorkflow(
 		const unfinished = unfinishedOf(current);
 		let replaceWorkflowId: string | undefined;
 		if (unfinished !== undefined) {
-			if (!(await deps.confirm(unfinished.workflow.name))) return 'cancelled';
+			if (!(await deps.confirm(workflowHeading(unfinished.workflow)))) return 'cancelled';
 			replaceWorkflowId = unfinished.workflow.id;
 		}
 		try {

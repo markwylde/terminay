@@ -187,6 +187,8 @@ export function describeChatMcpCall(
 			return `Attaching a workflow to ${terminal()}`;
 		case 'update_workflow_step':
 			return `Updating a workflow step in ${terminal()}`;
+		case 'set_workflow_title':
+			return `Titling the workflow of ${terminal()}`;
 		case 'list_workflow_templates':
 			return 'Looking at the workflow templates';
 		case 'get_workflow_template':

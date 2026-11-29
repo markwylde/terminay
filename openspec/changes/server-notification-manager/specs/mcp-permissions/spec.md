@@ -6,7 +6,7 @@
 Every MCP operation other than `get_mcp_capabilities` SHALL belong to exactly one permission group, fixed in the server's operation table:
 
 - **Read Terminals**: `list_terminals`, `read_terminal`, `search_terminal`, `get_terminal_status`, `wait_for_idle`, `wait_for_command`, and `wait_for_attention`.
-- **Full Terminal Management**: `open_terminal`, `close_terminal`, `write_terminal`, `run_command`, `focus_terminal`, `rename_terminal`, and `split_terminal`.
+- **Full Terminal Management**: `open_terminal`, `close_terminal`, `write_terminal`, `run_command`, `focus_terminal`, `rename_terminal`, `split_terminal`, and `set_workflow_title`.
 - **Read Automations**: `list_automations`, `get_automation`, and `list_automation_runs`.
 - **Full Automation Management**: `create_automation`, `update_automation`, `delete_automation`, `set_automation_enabled`, `run_automation`, and `stop_automation_run`.
 - **App Windows**: `show_window`, `close_window`, and `list_windows`, and the opening of a window for a connected server's tool that declares a UI.
@@ -69,6 +69,11 @@ Every MCP operation other than `get_mcp_capabilities` SHALL belong to exactly on
 
 - **WHEN** Change Settings is Ask Permission and an agent in a project terminal calls `update_settings`
 - **THEN** the call fails with `out_of_scope` and no approval prompt appears
+
+#### Scenario: Titling a workflow
+
+- **WHEN** an agent calls `set_workflow_title`
+- **THEN** the server evaluates it under Full Terminal Management
 
 ### Requirement: MCP permission policy settings
 

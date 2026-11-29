@@ -94,13 +94,15 @@ export function createWorkflowControlAdapter(
 		},
 		createWorkflow: async (params, context, signal) => {
 			const where = target(context, params.terminal);
-			const replace =
-				params.replaceWorkflowId === undefined
+			const common = {
+				...(params.title === undefined ? {} : { title: params.title }),
+				...(params.replaceWorkflowId === undefined
 					? {}
-					: { replaceWorkflowId: params.replaceWorkflowId };
+					: { replaceWorkflowId: params.replaceWorkflowId }),
+			};
 			const payload =
 				params.templateId !== undefined
-					? { target: { ...where }, templateId: params.templateId, ...replace }
+					? { target: { ...where }, templateId: params.templateId, ...common }
 					: {
 							target: { ...where },
 							workflow: {
@@ -108,7 +110,7 @@ export function createWorkflowControlAdapter(
 								openingPrompt: params.openingPrompt,
 								steps: params.steps.map(stepPayload),
 							},
-							...replace,
+							...common,
 						};
 			const view = (await run(() =>
 				options.command(
@@ -129,6 +131,21 @@ export function createWorkflowControlAdapter(
 						stepId: params.stepId,
 						status: params.status,
 						...(params.note === undefined ? {} : { note: params.note }),
+					} as JsonValue,
+					signal,
+				),
+			)) as SessionWorkflowView;
+			return describe(where.sessionId, view);
+		},
+		setWorkflowTitle: async (params, context, signal) => {
+			const where = target(context, params.terminal);
+			const view = (await run(() =>
+				options.command(
+					WORKFLOW_OPERATIONS.setTitle,
+					{
+						target: { ...where },
+						workflowId: params.workflowId,
+						title: params.title,
 					} as JsonValue,
 					signal,
 				),
@@ -285,6 +302,14 @@ function describeTemplate(template: WorkflowTemplate): unknown {
 	};
 }
 
+/**
+ * Asked in every result while an unfinished workflow has no title, since an
+ * agent another agent started never saw the launch text. Fixed words only:
+ * stored text never becomes an instruction.
+ */
+export const WORKFLOW_TITLE_HINT =
+	'This workflow has no title, so the user cannot tell it from others of the same name. Call set_workflow_title with this terminal, this workflow’s id, and a short title naming the task, such as "#35 Login rate limiter lockout".';
+
 /** What an agent reads: the workflow, its resume point, and nothing else. */
 function describe(
 	terminal: string,
@@ -306,6 +331,9 @@ function describe(
 		resume_step_id: view.resumeStepId,
 		ready_step_ids: view.readyStepIds,
 		unfinished: view.unfinished,
+		...(view.unfinished && view.workflow.title === ''
+			? { title_hint: WORKFLOW_TITLE_HINT }
+			: {}),
 	};
 }
 
@@ -313,6 +341,7 @@ function describeWorkflow(workflow: Workflow): unknown {
 	return {
 		id: workflow.id,
 		name: workflow.name,
+		...(workflow.title === '' ? {} : { title: workflow.title }),
 		template_id: workflow.templateId,
 		...(workflow.openingPrompt === ''
 			? {}

@@ -383,3 +383,41 @@ test("a step update naming a terminal outside the caller's reach, or another ser
     await server.close();
   }
 });
+
+// workflow titles
+
+test("a title is given on create or set later, a replacement starts without one, and the template never has one", async () => {
+  const server = await composed();
+  try {
+    const { client } = await server.connect("writer");
+    const launched = await client.command(WORKFLOW_OPERATIONS.launch, { target, templateId: template.id });
+    assert.equal(launched.workflow.title, "");
+    const set = (workflowId, title, where = target) =>
+      client.command(WORKFLOW_OPERATIONS.setTitle, { target: where, workflowId, title });
+    const titled = await set(launched.workflow.id, "  #35 Login lockout ");
+    assert.equal(titled.workflow.title, "#35 Login lockout");
+    const created = await client.command(WORKFLOW_OPERATIONS.create, {
+      target, templateId: template.id, title: "Given", replaceWorkflowId: launched.workflow.id,
+    });
+    assert.equal(created.workflow.title, "Given");
+    await rejectsWith(set(launched.workflow.id, "Stale"), "not_found");
+    const inline = await client.command(WORKFLOW_OPERATIONS.create, {
+      target, workflow: { name: "Inline", steps: [{ title: "A" }] }, title: "Inline title", replaceWorkflowId: created.workflow.id,
+    });
+    assert.equal(inline.workflow.title, "Inline title");
+    for (const bad of ["two\nlines", "two\u2028lines", "two\u2029lines", "next\u0085line", "control\u009f", "t".repeat(121), undefined, 7])
+      await assert.rejects(set(inline.workflow.id, bad));
+    await assert.rejects(set(inline.workflow.id, "T", { ...target, serverId: "other" }));
+    await assert.rejects(set(inline.workflow.id, "T", { ...target, projectId: "project-b" }));
+    const outside = await server.connect("bound-writer");
+    await assert.rejects(outside.client.command(WORKFLOW_OPERATIONS.setTitle, { target, workflowId: inline.workflow.id, title: "T" }));
+    const reader = await server.connect("reader");
+    await assert.rejects(reader.client.command(WORKFLOW_OPERATIONS.setTitle, { target, workflowId: inline.workflow.id, title: "T" }));
+    const again = await client.command(WORKFLOW_OPERATIONS.launch, { target, templateId: template.id, replaceWorkflowId: inline.workflow.id });
+    assert.equal(again.workflow.title, "");
+    const { templates } = await client.query(WORKFLOW_OPERATIONS.templatesGet, {});
+    assert.equal("title" in templates[0], false);
+  } finally {
+    await server.close();
+  }
+});

@@ -241,6 +241,7 @@
 }
 
 .crow-group__swatch {
+	flex: none;
 	width: 8px;
 	height: 8px;
 	border-radius: 2px;
@@ -364,6 +365,7 @@
 	font-size: 12px;
 }
 
+.crow__subtitle,
 .crow__detail,
 .crow__meta {
 	font-size: 13px;
@@ -375,6 +377,38 @@
 
 .crow__detail--attention {
 	color: var(--c-attention);
+}
+
+/* A context line: each part shortens on its own, and the age always shows. */
+.crow__context {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+}
+
+.crow__context-part {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.crow__context-part > svg {
+	flex: none;
+}
+
+.crow__context-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.crow__context-age {
+	flex: none;
+	margin-left: auto;
+	font-size: 12px;
 }
 
 .crow__chips {
@@ -436,6 +470,11 @@
 	border-radius: 2px;
 	background: var(--c-raise-2);
 	overflow: hidden;
+}
+
+/* In a row the bar fills the chips line, which is a flex row. */
+.crow__chips > .crow__progress {
+	flex: 1 0 100%;
 }
 
 .crow__progress > span {
@@ -879,6 +918,35 @@
 	font-size: 21px;
 	font-weight: 700;
 	line-height: 1.25;
+}
+
+.cdetail__title--named {
+	margin-bottom: 4px;
+}
+
+.cdetail__name {
+	margin: 0 0 4px;
+	color: var(--c-muted);
+	font-size: 14px;
+	overflow-wrap: anywhere;
+}
+
+.cdetail__terminal {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin: 0 0 12px;
+	color: var(--c-muted);
+	font-size: 13px;
+	min-width: 0;
+}
+
+.cdetail__terminal > svg {
+	flex: none;
+}
+
+.cdetail__name:not(:has(+ .cdetail__terminal)) {
+	margin-bottom: 12px;
 }
 
 .cdetail__note {

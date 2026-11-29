@@ -223,6 +223,14 @@ test('targets: created project by handle, moved terminal in its new project, unk
 		op('update_settings', { settings: { theme: 'dark' } }),
 		botContext(),
 	);
+	await withBotActions(async () => ({}), deps)(
+		op('set_workflow_title', {
+			terminal: 'api',
+			workflow_id: 'wf-1',
+			title: 'Ship',
+		}),
+		botContext(),
+	);
 	flush();
 	const targets = recorded.map((r) => r.action.target);
 	assert.deepEqual(targets[0], { kind: 'project', projectId: 'project-a' });
@@ -244,6 +252,8 @@ test('targets: created project by handle, moved terminal in its new project, unk
 		sessionId: 's-1',
 	});
 	assert.deepEqual(targets[7], { kind: 'settings' });
+	assert.deepEqual(targets[8], targets[6]);
+	assert.match(recorded[8].action.text, /^Titled the workflow in .*“Ship”$/u);
 	assert.equal(recorded[0].action.text, 'Created the project “api”');
 	assert.equal(recorded[7].action.text, 'Changed the setting theme');
 });

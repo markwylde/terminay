@@ -813,7 +813,7 @@ When a live execution of a bot makes a recorded Terminay call, the server SHALL 
 - terminals: `open_terminal`, `split_terminal`, `write_terminal`, `run_command`, `close_terminal`, `focus_terminal`, `rename_terminal`, `update_terminal`, `move_terminal_to_project`, `run_macro`, `cancel_macro`;
 - tabs, folders and files: `focus_tab`, `move_tab`, `resize_pane`, `arrange_tabs`, `close_tab`, `focus_home`, `select_folder`, `create_folder`, `rename_folder`, `delete_folder`, `reorder_folders`, `move_tab_to_folder`, `open_file`;
 - projects and windows: `create_project`, `update_project`, `move_project`, `close_project`, `focus_project`, `open_workspace_window`, `rename_workspace_window`, `close_workspace_window`;
-- workflows: `create_workflow`, `update_workflow_step`, `create_workflow_template`, `update_workflow_template`, `delete_workflow_template`;
+- workflows: `create_workflow`, `update_workflow_step`, `set_workflow_title`, `create_workflow_template`, `update_workflow_template`, `delete_workflow_template`;
 - automations: `create_automation`, `update_automation`, `delete_automation`, `set_automation_enabled`, `run_automation`, `stop_automation_run`, `remove_automation_run`, `prune_automation_runs`, `dismiss_missed_runs`;
 - settings: `update_settings`, `save_shell_profile`, `delete_shell_profile`, `reorder_shell_profiles`, `set_default_shell_profile`;
 - the bot's runtime trigger tools `triggers_create`, `triggers_update`, `triggers_delete`, `triggers_enable` and `triggers_run`.
@@ -845,6 +845,11 @@ A call refused before its operation is dispatched, because the capability is inv
 #### Scenario: Chat cleared during a call
 - **WHEN** the user clears a bot's chat while one of its `run_command` calls is still running
 - **THEN** the cleared log gains no entry for that call
+
+#### Scenario: Bot titles a workflow
+
+- **WHEN** an execution calls `set_workflow_title` with "#35 Login rate limiter lockout" for a terminal and it succeeds
+- **THEN** the bot's log gains one action entry that quotes that title, names the terminal, and links to it
 
 ### Requirement: Action entry content
 An action entry SHALL be authored by the bot, linked to its execution, and SHALL carry the tool's name, a description in Terminay's own words, its outcome, a failure reason for a failed call, a count, and a link target when the call created or addressed one. The description SHALL be in the past tense when the call was done and SHALL start "Couldn't" when it failed. The description and reason SHALL be redacted like the bot's own posts before they are cut and stored; when redaction fails, nothing SHALL be recorded. The description SHALL be at most 512 bytes and SHALL name terminals and projects by their display names. It SHALL quote only what the agent asked for, cut to 80 characters for a command and 60 for a name, and SHALL NEVER contain terminal output, setting values, file contents or a tool's result. The reason SHALL be at most 200 bytes, taken from the error code and message the tool returned. A Remembered entry is the one exception to what a description may quote: it quotes the line the server added to the memory index, as Remembered entries specifies.

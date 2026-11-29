@@ -179,6 +179,22 @@ export function validateNote(value: unknown): string {
 	return lineText(value, 'note', WORKFLOW_LIMITS.maxNoteChars, false);
 }
 
+/** Validate a workflow's title: one line, at most 120 characters, empty for none. */
+export function validateWorkflowTitle(value: unknown): string {
+	if (value !== undefined && typeof value !== 'string')
+		invalid('title must be text', { field: 'title' });
+	const title = lineText(
+		value,
+		'title',
+		WORKFLOW_LIMITS.maxWorkflowTitleChars,
+		false,
+	);
+	// Unicode line separators and C1 controls also violate the one-line contract.
+	if (/[\u0080-\u009f\u2028\u2029]/u.test(title))
+		invalid('title must be one line without control characters', { field: 'title' });
+	return title;
+}
+
 function stepObjects(input: unknown): readonly Record<string, unknown>[] {
 	if (!Array.isArray(input) || input.length === 0)
 		invalid('a workflow needs at least one step', { field: 'steps' });
@@ -379,6 +395,7 @@ export function instantiateWorkflow(
 	},
 	templateId: string | null,
 	now: number,
+	title = '',
 ): Workflow {
 	// New ids for the copy, with each step's dependencies following them.
 	const fresh = new Map(
@@ -387,6 +404,7 @@ export function instantiateWorkflow(
 	return {
 		id: newWorkflowId('wf'),
 		name: content.name,
+		title,
 		openingPrompt: content.openingPrompt,
 		templateId,
 		createdAt: now,
@@ -511,6 +529,9 @@ function validateStoredWorkflow(raw: unknown): Workflow | undefined {
 	if (!isWorkflowId(value.id)) return undefined;
 	if (typeof value.name !== 'string' || typeof value.openingPrompt !== 'string')
 		return undefined;
+	// A record written without a title has none.
+	const title = value.title === undefined ? '' : value.title;
+	if (typeof title !== 'string') return undefined;
 	if (!Array.isArray(value.steps) || value.steps.length === 0) return undefined;
 	const steps: WorkflowStep[] = [];
 	const ids = new Set<string>();
@@ -539,6 +560,7 @@ function validateStoredWorkflow(raw: unknown): Workflow | undefined {
 	return {
 		id: value.id,
 		name: value.name,
+		title,
 		openingPrompt: value.openingPrompt,
 		templateId: isWorkflowId(value.templateId) ? value.templateId : null,
 		createdAt: timeOrNull(value.createdAt) ?? 0,

@@ -54,3 +54,10 @@ test("the serialized size counts after as server ids only where it is not the de
     Buffer.byteLength(JSON.stringify({ name: "T", openingPrompt: "", steps: [{ title: "A", prompt: "", icon: "" }] })),
   );
 });
+
+test("a workflow's title is read, and one without a title has none", () => {
+  assert.equal(validateSessionWorkflow(view([step("a")])).workflow.title, "");
+  const titled = view([step("a")]);
+  titled.workflow.title = "#35 Login lockout";
+  assert.equal(validateSessionWorkflow(titled).workflow.title, "#35 Login lockout");
+});

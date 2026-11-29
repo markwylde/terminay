@@ -912,6 +912,7 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 			getWorkflow: (p, c, s) => bound().getWorkflow(p, c, s),
 			createWorkflow: (p, c, s) => bound().createWorkflow(p, c, s),
 			updateWorkflowStep: (p, c, s) => bound().updateWorkflowStep(p, c, s),
+			setWorkflowTitle: (p, c, s) => bound().setWorkflowTitle(p, c, s),
 			listWorkflowTemplates: (p, c, s) =>
 				bound().listWorkflowTemplates(p, c, s),
 			getWorkflowTemplate: (p, c, s) => bound().getWorkflowTemplate(p, c, s),
@@ -1318,6 +1319,7 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 				'get_workflow',
 				'create_workflow',
 				'update_workflow_step',
+				'set_workflow_title',
 				'list_workflow_templates',
 				'get_workflow_template',
 				'create_workflow_template',
@@ -1696,6 +1698,10 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 		// The workflow tools default to the calling terminal.
 		const workflowTerminal = () =>
 			params.terminal === undefined ? 'this terminal' : targetTitle();
+		const titleDetail = (title: unknown) =>
+			text(title).trim() === ''
+				? []
+				: [{ label: 'Title', value: text(title).trim() }];
 		// A template is named by its name, with its id when it cannot be read.
 		const templateName = async (): Promise<string> => {
 			const id = text(params.template_id);
@@ -1959,16 +1965,19 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 				if (params.template_id !== undefined)
 					return {
 						summary: `attach a copy of the workflow template ${text(params.template_id)} to ${workflowTerminal()}`,
-						details: [],
+						details: titleDetail(params.title),
 					};
 				return {
 					summary: `attach the workflow ${text(params.name)} to ${workflowTerminal()}`,
-					details: (Array.isArray(params.steps) ? params.steps : [])
-						.slice(0, 50)
-						.map((step, index) => ({
-							label: `Step ${index + 1}`,
-							value: text((step as { title?: unknown } | null)?.title),
-						})),
+					details: [
+						...titleDetail(params.title),
+						...(Array.isArray(params.steps) ? params.steps : [])
+							.slice(0, 50)
+							.map((step, index) => ({
+								label: `Step ${index + 1}`,
+								value: text((step as { title?: unknown } | null)?.title),
+							})),
+					],
 				};
 			case 'list_workflow_templates':
 				return { summary: 'list the workflow templates', details: [] };
@@ -2023,6 +2032,13 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 						typeof params.note === 'string' && params.note !== ''
 							? [{ label: 'Note', value: params.note }]
 							: [],
+				};
+			case 'set_workflow_title':
+				return {
+					summary: `title the workflow in ${workflowTerminal()}`,
+					details: [
+						{ label: 'Title', value: text(params.title).trim() || 'None' },
+					],
 				};
 			case 'update_terminal':
 				return {

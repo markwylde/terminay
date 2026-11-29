@@ -356,7 +356,8 @@ test('an agent skips a step with a reason, and the user skips and restores a ste
 	try {
 		const sessionId = await settledTerminalSessionId(mainWindow.locator('.terminal-panel:visible'));
 		const created = await callWithIds(mainWindow, sessionId, userDataDir, 'create_workflow', {
-			name: 'Skip flow',
+			name: 'OpenSpec: Propose → Ship',
+			title: '#35 Login rate limiter lockout',
 			opening_prompt: 'If this is not a visual change, drop the screenshots step.',
 			steps: [
 				{ title: 'Propose', prompt: 'Propose it.', icon: 'lightbulb' },
@@ -387,6 +388,9 @@ test('an agent skips a step with a reason, and the user skips and restores a ste
 		await workflowPanel(mainWindow, sessionId).getByRole('button', { name: 'Expand workflow' }).click();
 		const expanded = mainWindow.locator('.workflow-expanded:visible');
 		await expect(expanded).toBeVisible({ timeout: READY_TIMEOUT_MS });
+		// The panel leads with the workflow's title; its name is beneath.
+		await expect(expanded.locator('.workflow-name')).toHaveText('#35 Login rate limiter lockout');
+		await expect(expanded.locator('.workflow-subname')).toHaveText('OpenSpec: Propose → Ship');
 		const skippedRow = expanded.locator('.workflow-step[data-status="skipped"]');
 		await expect(skippedRow).toContainText('Screenshots');
 		await expect(skippedRow).toContainText('not a visual change');

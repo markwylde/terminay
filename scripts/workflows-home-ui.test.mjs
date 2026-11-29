@@ -55,6 +55,7 @@ const attached = (sessionId, name, steps, openingPrompt = '') => ({
 	workflow: {
 		id: `wf-${sessionId}`,
 		name,
+		title: '',
 		openingPrompt,
 		templateId: null,
 		createdAt: 0,
@@ -152,7 +153,7 @@ test('3.1 a failed step and a running step are both highlighted, and the column 
 	const html = render({ initialView: view({ text: 'release' }) });
 	assert.equal(count(html, 'workflow-step--active'), 2);
 	assert.match(html, /data-tone="alert"/);
-	assert.match(html, /aria-label="Release beta, release, needs you"/);
+	assert.match(html, /aria-label="release, needs you"/);
 });
 
 test('3.1 Current only keeps the notes of failed, running and waiting steps only', () => {
@@ -188,11 +189,12 @@ test('3.1 grouping by project in rows: one row per project, columns do not repea
 	assert.match(html, /1 need you<\/span><span>1 running/);
 });
 
-test('3.1 grouping by workflow drops the repeated name from columns', () => {
+test('3.1 grouping by workflow drops the repeated name from columns, keeping their labels', () => {
 	const html = render({ initialView: view({ group: 'workflow' }) });
 	assert.match(html, /data-workflows-home-layout="side"/);
 	assert.match(html, /data-workflows-home-group="OpenSpec: Propose → Ship"/);
-	assert.equal(count(html, 'class="workflow-name"'), 0);
+	assert.equal(count(html, 'class="workflow-subname"'), 0);
+	assert.match(html, /class="workflow-name">claude · pairing</);
 });
 
 test('3.1 a folded group keeps its header and a dial per workflow, and says it is collapsed', () => {
@@ -294,4 +296,30 @@ test('a column draws steps that run alongside each other as a bracket, as the pa
 	assert.match(html, /class="workflow-group workflow-group--alert"/);
 	assert.equal(count(html, 'class="workflow-track"'), 2);
 	assert.doesNotMatch(html, /workflow-step-after/);
+});
+
+// workflow titles
+test('a titled column leads with its title, then its name and terminal', () => {
+	const value = { ...running, workflow: { ...running.workflow, title: '#35 <Login>' } };
+	const html = render({ rows: rowsFor([['a', 'Alpha', [terminal('a1', 'issue-35')]]], [value]) });
+	assert.match(html, /class="workflow-name">#35 &lt;Login&gt;<\/span><span class="workflow-subname">OpenSpec: Propose → Ship<\/span><span class="workflows-home__terminal">issue-35</);
+	assert.match(html, /aria-label="#35 &lt;Login&gt;, issue-35/);
+});
+
+test('the Workflows widget names an idle workflow once, with escaped text', async () => {
+	const { WorkflowsWidget } = await bundle('src/workspace/homeOverviewWidgets.tsx', 'widgets.cjs');
+	for (const title of ['#35 <Login>', '']) {
+		const workflow = {
+			key: 's:session-a1', panelId: 'a1', sessionId: 'session-a1',
+			serverId: 's', projectId: 'a', terminalTitle: 'issue-35', title,
+			rank: 'idle', steps: ['not_started'],
+			summary: { total: 1, done: 0, tone: 'idle' },
+		};
+		const html = renderToStaticMarkup(React.createElement(WorkflowsWidget, {
+			overview: { workflows: { items: [workflow] } }, actions: {}, now: NOW,
+		}));
+		const label = title === '' ? 'issue-35' : '#35 &lt;Login&gt;';
+		assert.equal(html.split(label).length - 1, 1, html);
+		assert.doesNotMatch(html, /<Login>/);
+	}
 });

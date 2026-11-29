@@ -15,6 +15,7 @@ import {
 	isWorkflowId,
 	isWorkflowStepStatus,
 	validateWorkflowInput,
+	validateWorkflowTitle,
 } from './normalize.js';
 import type { WorkflowStore } from './store.js';
 import type { WorkflowTemplateRepository } from './templateRepository.js';
@@ -36,6 +37,7 @@ export const WORKFLOW_OPERATIONS = Object.freeze({
 	resume: 'workflow.resume',
 	create: 'workflow.create',
 	updateStep: 'workflow.update-step',
+	setTitle: 'workflow.set-title',
 	remove: 'workflow.remove',
 } as const);
 
@@ -132,6 +134,7 @@ export function createWorkflowOperationRegistry(
 			[WORKFLOW_OPERATIONS.resume]: resume,
 			[WORKFLOW_OPERATIONS.create]: create,
 			[WORKFLOW_OPERATIONS.updateStep]: updateStep,
+			[WORKFLOW_OPERATIONS.setTitle]: setTitle,
 			[WORKFLOW_OPERATIONS.remove]: remove,
 		},
 		policies: {
@@ -146,6 +149,7 @@ export function createWorkflowOperationRegistry(
 			[WORKFLOW_OPERATIONS.resume]: { scope: 'write' },
 			[WORKFLOW_OPERATIONS.create]: { scope: 'write' },
 			[WORKFLOW_OPERATIONS.updateStep]: { scope: 'write' },
+			[WORKFLOW_OPERATIONS.setTitle]: { scope: 'write' },
 			[WORKFLOW_OPERATIONS.remove]: { scope: 'write' },
 		},
 	};
@@ -287,9 +291,15 @@ export function createWorkflowOperationRegistry(
 				'workflow id',
 			);
 			const templateId = optionalId(payload.templateId, 'template id');
+			const title = validateWorkflowTitle(payload.title);
 			if (templateId === undefined) {
 				const content = validateWorkflowInput(objectPayload(payload.workflow));
-				const workflow = instantiateWorkflow(content, null, Date.now());
+				const workflow = instantiateWorkflow(
+					content,
+					null,
+					Date.now(),
+					title,
+				);
 				return asJson(
 					store.attach(where.sessionId, workflow, replaceWorkflowId),
 				);
@@ -311,7 +321,12 @@ export function createWorkflowOperationRegistry(
 					{ templateId },
 				);
 			store.assertReplaceable(where.sessionId, replaceWorkflowId);
-			const workflow = instantiateWorkflow(template, template.id, Date.now());
+			const workflow = instantiateWorkflow(
+				template,
+				template.id,
+				Date.now(),
+				title,
+			);
 			return asJson(store.attach(where.sessionId, workflow, replaceWorkflowId));
 		} catch (error) {
 			throw toProtocolError(error);
@@ -343,6 +358,30 @@ export function createWorkflowOperationRegistry(
 					payload.status,
 					payload.note,
 					expected,
+				),
+			);
+		} catch (error) {
+			throw toProtocolError(error);
+		}
+	}
+
+	async function setTitle(request: CommandRequest): Promise<JsonValue> {
+		try {
+			const payload = objectPayload(request.envelope.payload);
+			const where = target(request);
+			const workflowId = boundedId(payload.workflowId, 'workflow id');
+			// Clearing is an empty title, never a missing one.
+			if (typeof payload.title !== 'string')
+				throw new WorkflowServiceError(
+					'invalid_workflow',
+					'title must be text',
+					{ field: 'title' },
+				);
+			return asJson(
+				store.setTitle(
+					where.sessionId,
+					workflowId,
+					validateWorkflowTitle(payload.title),
 				),
 			);
 		} catch (error) {

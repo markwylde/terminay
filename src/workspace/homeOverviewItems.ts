@@ -101,8 +101,8 @@ export type HomeWorkflowItem = HomeItemServer &
 		panelId: string;
 		sessionId: string;
 		terminalTitle: string;
-		/** Undefined for a workflow that could not be restored. */
-		name?: string;
+		/** Empty for none. Undefined for one that could not be restored. */
+		title?: string;
 		summary: WorkflowTabSummary;
 		steps: readonly WorkflowStepStatus[];
 		rank: HomeWorkflowRank;
@@ -334,7 +334,7 @@ export function buildWorkflowItems(
 		items.push(
 			Object.freeze({
 				...base,
-				name: view.workflow.name,
+				title: view.workflow.title,
 				steps: Object.freeze(steps.map((step) => step.status)),
 				rank,
 				...(current === undefined

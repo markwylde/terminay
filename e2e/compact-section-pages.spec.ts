@@ -49,7 +49,7 @@ socket.on('error', (error) => {
 type Response = {
 	ok: boolean;
 	result?: {
-		workflow?: { steps: { id: string }[] };
+		workflow?: { id: string; steps: { id: string }[] };
 		automation?: { id: string };
 		id?: string;
 	};
@@ -134,9 +134,13 @@ test('compact section pages: seeded Tabs, Workflows, Automations, and Recordings
 
 	// Workflows: one waiting on the user, one running, one finished.
 	const ship = await mcp(panel, 'create_workflow', {
-		name: 'Ship token refresh fix',
+		name: 'OpenSpec: Propose → Ship',
 		opening_prompt: 'Refresh tokens expire a minute early on mobile. Find the clock skew, fix it, and ship it behind the existing flag.',
 		steps: ['Reproduce', 'Find the skew', 'Fix', 'Write tests', 'Review', 'Changelog', 'Approve rollout', 'Deploy', 'Watch metrics'].map((title) => ({ title })),
+	});
+	await mcp(panel, 'set_workflow_title', {
+		workflow_id: ship.result?.workflow?.id,
+		title: '#35 Refresh tokens expire early',
 	});
 	const shipIds = (ship.result?.workflow?.steps ?? []).map((step) => step.id);
 	for (const [index, note] of ['Seen on iOS 18 only', 'Server clock leads by 61s', 'Leeway now 90s', '4 new cases', 'Approved by Sam', 'Added under Fixed'].entries())
@@ -150,7 +154,7 @@ test('compact section pages: seeded Tabs, Workflows, Automations, and Recordings
 	const panel2 = terminalPanelForSession(mainWindow, second);
 	await mcp(panel2, 'rename_terminal', { terminal: second, name: 'docs' });
 	const docs = await mcp(panel2, 'create_workflow', {
-		name: 'Rewrite onboarding docs',
+		name: 'OpenSpec: Propose → Ship',
 		steps: [{ title: 'Outline' }, { title: 'Draft' }, { title: 'Screenshots' }, { title: 'Review' }],
 	});
 	const docIds = (docs.result?.workflow?.steps ?? []).map((step) => step.id);
@@ -227,7 +231,38 @@ test('compact section pages: seeded Tabs, Workflows, Automations, and Recordings
 	await expect(runningMark).toBeVisible();
 	expect(await runningMark.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(232, 185, 49)');
 	expect(await runningMark.evaluate((element) => getComputedStyle(element).animationName)).toBe('agent-status-breathe');
+	// A titled workflow leads with its title; an untitled one with its terminal.
+	const row = (terminal: string) => workflows.locator(`[data-workflows-home-column="${terminal}"]`);
+	await expect(row('api server').locator('.crow__title')).toHaveText('#35 Refresh tokens expire early');
+	await expect(row('api server')).toContainText('OpenSpec: Propose → Ship');
+	await expect(row('docs').locator('.crow__title')).toHaveText('docs');
+	await expect(row('docs')).toContainText('OpenSpec: Propose → Ship');
+	await expect(row('api server').locator('.crow__subtitle')).toHaveText('OpenSpec: Propose → Ship');
+	// The progress bar is drawn, two-thirds full, and not just present.
+	const bar = row('api server').locator('.crow__progress');
+	const barWidth = (await bar.boundingBox())?.width ?? 0;
+	const fillWidth = (await bar.locator('span').boundingBox())?.width ?? 0;
+	expect(barWidth).toBeGreaterThan(200);
+	expect(fillWidth / barWidth).toBeCloseTo(0.67, 1);
 	await shot(mainWindow, testInfo, '04-workflows');
+	// Long names shorten one by one; none is pushed off, and the age stays whole.
+	const setText = (selector: string, text: string) =>
+		row('api server').locator(selector).evaluate((element, next) => {
+			const previous = element.firstChild?.nodeValue ?? '';
+			if (element.firstChild !== null) element.firstChild.nodeValue = next;
+			return previous;
+		}, text);
+	const long = ['.crow__subtitle', '[data-workflow-context="project"] .crow__context-text', '[data-workflow-context="terminal"] .crow__context-text'];
+	const before: string[] = [];
+	for (const selector of long) before.push(await setText(selector, 'A very long name that cannot possibly fit on a phone in one line'));
+	const rowBox = await row('api server').boundingBox();
+	for (const part of ['project', 'terminal', 'age']) {
+		const box = await row('api server').locator(`[data-workflow-context="${part}"]`).boundingBox();
+		expect(box?.width ?? 0, part).toBeGreaterThan(15);
+		expect((box?.x ?? 0) + (box?.width ?? 0), part).toBeLessThanOrEqual((rowBox?.x ?? 0) + (rowBox?.width ?? 0));
+	}
+	await shot(mainWindow, testInfo, '04b-workflows-long');
+	for (const [index, selector] of long.entries()) await setText(selector, before[index] ?? '');
 	await workflows.locator('[data-compact-view-options]').click();
 	await shot(mainWindow, testInfo, '05-workflows-sheet');
 	await mainWindow.keyboard.press('Escape');
@@ -238,6 +273,12 @@ test('compact section pages: seeded Tabs, Workflows, Automations, and Recordings
 	await workflows.locator('[data-workflows-home-column="api server"] .crow__main').click();
 	const detail = frontHomeTab(mainWindow).locator('[data-workflows-home-detail]');
 	await expect(detail.locator('.cdetail__step')).toHaveCount(9);
+	await expect(detail.locator('.cdetail__title')).toHaveText('#35 Refresh tokens expire early');
+	const detailBar = await detail.locator('.crow__progress').boundingBox();
+	const detailFill = await detail.locator('.crow__progress > span').boundingBox();
+	expect(detailBar?.height ?? 0).toBeGreaterThanOrEqual(5);
+	expect((detailFill?.width ?? 0) / (detailBar?.width ?? 1)).toBeCloseTo(0.67, 1);
+	expect(detailFill?.height ?? 0).toBeGreaterThanOrEqual(5);
 	await shot(mainWindow, testInfo, '07-workflow-detail');
 	await detail.locator('[data-workflows-home-back]').click();
 

@@ -22,6 +22,7 @@ export const WORKFLOW_TOOL_LIMITS = Object.freeze({
 	maxSteps: 50,
 	maxNameChars: 120,
 	maxTitleChars: 120,
+	maxWorkflowTitleChars: 120,
 	maxPromptBytes: 8 * 1024,
 	maxSerializedBytes: 56 * 1024,
 	maxNoteChars: 200,
@@ -41,6 +42,7 @@ export type CreateWorkflowParams =
 			readonly name: string;
 			readonly openingPrompt: string;
 			readonly steps: readonly WorkflowStepContent[];
+			readonly title?: string;
 			readonly replaceWorkflowId?: string;
 			readonly templateId?: undefined;
 	  }
@@ -48,6 +50,7 @@ export type CreateWorkflowParams =
 			readonly terminal?: string;
 			/** Copy this workflow template into the terminal's workflow. */
 			readonly templateId: string;
+			readonly title?: string;
 			readonly replaceWorkflowId?: string;
 	  };
 export interface WorkflowStepContent {
@@ -89,6 +92,13 @@ export interface UpdateWorkflowStepParams {
 	readonly note?: string;
 }
 
+export interface SetWorkflowTitleParams {
+	readonly terminal?: string;
+	readonly workflowId: string;
+	/** Empty clears it. */
+	readonly title: string;
+}
+
 type Failure = { readonly ok: false; readonly error: ControlError };
 type Parsed<T> = T | Failure;
 type Handler<P> = (
@@ -102,6 +112,7 @@ export interface WorkflowControlAdapter {
 	readonly getWorkflow: Handler<GetWorkflowParams>;
 	readonly createWorkflow: Handler<CreateWorkflowParams>;
 	readonly updateWorkflowStep: Handler<UpdateWorkflowStepParams>;
+	readonly setWorkflowTitle: Handler<SetWorkflowTitleParams>;
 	readonly listWorkflowTemplates: Handler<Record<string, never>>;
 	readonly getWorkflowTemplate: Handler<TemplateIdParams>;
 	readonly createWorkflowTemplate: Handler<CreateWorkflowTemplateParams>;
@@ -114,6 +125,7 @@ export const WORKFLOW_CONTROL_OPERATIONS = Object.freeze([
 	'get_workflow',
 	'create_workflow',
 	'update_workflow_step',
+	'set_workflow_title',
 	'list_workflow_templates',
 	'get_workflow_template',
 	'create_workflow_template',
@@ -155,8 +167,12 @@ export function parseCreateWorkflow(
 		return badRequest(
 			'replace_workflow_id must be the workflow id get_workflow returned',
 		);
+	const title =
+		params.title === undefined ? undefined : titleOf(params.title);
+	if (isWorkflowParamFailure(title)) return title;
 	const common = {
 		...(terminal === undefined ? {} : { terminal }),
+		...(title === undefined ? {} : { title }),
 		...(replace === undefined ? {} : { replaceWorkflowId: replace }),
 	};
 	if (params.template_id !== undefined) {
@@ -282,6 +298,21 @@ function nameOf(value: unknown): string | Failure {
 			`name must be 1 to ${WORKFLOW_TOOL_LIMITS.maxNameChars} characters`,
 		);
 	return value;
+}
+
+/** A workflow's title: one line of text, trimmed; empty for none. */
+function titleOf(value: unknown): string | Failure {
+	const title = typeof value === 'string' ? value.trim() : undefined;
+	if (
+		title === undefined ||
+		[...title].length > WORKFLOW_TOOL_LIMITS.maxWorkflowTitleChars ||
+		// biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting them is the point
+		/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u.test(title)
+	)
+		return badRequest(
+			`title must be one line of at most ${WORKFLOW_TOOL_LIMITS.maxWorkflowTitleChars} characters; empty for none`,
+		);
+	return title;
 }
 
 function descriptionOf(value: unknown): string | Failure {
@@ -437,6 +468,25 @@ export function parseUpdateWorkflowStep(
 		stepId: params.step_id,
 		status: params.status as WorkflowStepStatus,
 		...(note === undefined ? {} : { note }),
+	};
+}
+
+export function parseSetWorkflowTitle(
+	params: Record<string, unknown>,
+): Parsed<SetWorkflowTitleParams> {
+	const terminal = optionalTerminal(params.terminal);
+	if (isWorkflowParamFailure(terminal)) return terminal;
+	if (
+		typeof params.workflow_id !== 'string' ||
+		!ID_PATTERN.test(params.workflow_id)
+	)
+		return badRequest('workflow_id must be the workflow id get_workflow returned');
+	const title = titleOf(params.title);
+	if (isWorkflowParamFailure(title)) return title;
+	return {
+		...(terminal === undefined ? {} : { terminal }),
+		workflowId: params.workflow_id,
+		title,
 	};
 }
 

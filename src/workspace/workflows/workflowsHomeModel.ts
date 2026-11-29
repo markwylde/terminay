@@ -29,6 +29,8 @@ export type WorkflowsHomeRow = Readonly<{
 	view: SessionWorkflow;
 	/** The workflow's name, or what an unrestorable one is called. */
 	name: string;
+	/** The workflow's title; empty for none. */
+	title: string;
 	projectKey: string;
 	projectId: string;
 	projectTitle: string;
@@ -105,6 +107,7 @@ export function buildWorkflowRows(
 						sessionId: panel.sessionId,
 						view,
 						name: attached ? view.workflow.name : UNRESTORABLE_WORKFLOW_NAME,
+						title: attached ? view.workflow.title : '',
 						projectKey: projectKeyOf(source.serverId, group.project.projectId),
 						projectId: group.project.projectId,
 						projectTitle: group.project.title,
@@ -122,6 +125,39 @@ export function buildWorkflowRows(
 		}
 	}
 	return Object.freeze(rows);
+}
+
+/**
+ * What Home calls a workflow: its title, or its terminal's title. The name
+ * says only which routine it is, and many workflows share one.
+ */
+export function homeWorkflowLabel(
+	workflow: Readonly<{ title: string; terminalTitle: string }>,
+): string {
+	return workflow.title === '' ? workflow.terminalTitle : workflow.title;
+}
+
+/** A row's label; an unrestorable workflow keeps saying so. */
+export function workflowRowLabel(row: WorkflowsHomeRow): string {
+	return row.view.state === 'attached' ? homeWorkflowLabel(row) : row.name;
+}
+
+/** The name and terminal title, without what the label or a group already says. */
+export function workflowRowContext(
+	row: WorkflowsHomeRow,
+	group: WorkflowsHomeView['group'],
+): Readonly<{ name?: string; terminalTitle?: string }> {
+	const label = workflowRowLabel(row);
+	return {
+		...(group === 'workflow' || row.name === label ? {} : { name: row.name }),
+		...(row.terminalTitle === label ? {} : { terminalTitle: row.terminalTitle }),
+	};
+}
+
+/** The row in one accessible phrase: its label, and its terminal if not that. */
+export function workflowRowSpoken(row: WorkflowsHomeRow): string {
+	const label = workflowRowLabel(row);
+	return row.terminalTitle === label ? label : `${label}, ${row.terminalTitle}`;
 }
 
 /** How many rows need the user, whatever the section's filters. */
@@ -155,6 +191,7 @@ export function compareWorkflowRows(
 			return (a, b) => b.fraction - a.fraction || tieBreak(a, b);
 		case 'name':
 			return (a, b) =>
+				workflowRowLabel(a).localeCompare(workflowRowLabel(b)) ||
 				a.name.localeCompare(b.name) ||
 				a.terminalTitle.localeCompare(b.terminalTitle) ||
 				tieBreak(a, b);
@@ -207,7 +244,7 @@ function countTones(rows: readonly WorkflowsHomeRow[]) {
 function matchesText(row: WorkflowsHomeRow, text: string): boolean {
 	const needle = text.trim().toLocaleLowerCase();
 	if (needle === '') return true;
-	return [row.name, row.terminalTitle, row.projectTitle].some((field) =>
+	return [row.title, row.name, row.terminalTitle, row.projectTitle].some((field) =>
 		field.toLocaleLowerCase().includes(needle),
 	);
 }

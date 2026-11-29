@@ -107,6 +107,7 @@ export const CONTROL_OPERATIONS = [
 	'get_workflow',
 	'create_workflow',
 	'update_workflow_step',
+	'set_workflow_title',
 	'list_workflow_templates',
 	'get_workflow_template',
 	'create_workflow_template',

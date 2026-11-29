@@ -52,3 +52,8 @@ test('launch and resume instructions follow dependencies (ADR-0128)', () => {
 	const text = composeWorkflowGoal('p'.repeat(8 * 1024), WORKFLOW_LAUNCH_INSTRUCTION);
 	assert.ok(Buffer.byteLength(text, 'utf8') <= 16 * 1024);
 });
+
+test('launch and resume text ask for a title naming the task', () => {
+	for (const instruction of [WORKFLOW_LAUNCH_INSTRUCTION, WORKFLOW_RESUME_INSTRUCTION])
+		assert.match(instruction, /no title, call set_workflow_title with its id .*task, not the routine/u);
+});

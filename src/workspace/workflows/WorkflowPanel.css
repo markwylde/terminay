@@ -217,6 +217,7 @@
 }
 
 .workflow-summary > .workflow-name,
+.workflow-summary > .workflow-subname,
 .workflow-summary > .workflow-progress {
   grid-column: 1 / -1;
 }
@@ -238,6 +239,21 @@
   font-weight: 700;
   line-height: 19px;
   overflow-wrap: anywhere;
+}
+
+.workflow-subname {
+  color: var(--text-secondary, #9aa4af);
+  font-size: 11px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.workflow-drawer-summary .workflow-subname {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .workflow-progress {

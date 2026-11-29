@@ -36,6 +36,8 @@ import {
 	WORKFLOW_DRAWER_HEADER_HEIGHT,
 	WORKFLOW_STRIP_HEIGHT,
 	type WorkflowPanelMode,
+	workflowHeading,
+	workflowSubheading,
 } from './workflowPanelModel';
 import { setWorkflowDrawerSetting } from './workflowPanelSetting';
 import './WorkflowPanel.css';
@@ -118,7 +120,7 @@ function WorkflowStrip(props: WorkflowDrawerProps & { readonly onExpand: () => v
 						{done}/{view.workflow.steps.length}
 					</span>
 					<SmallMap workflow={view.workflow} />
-					<span className="workflow-strip-now" title={view.workflow.name}>
+					<span className="workflow-strip-now" title={workflowHeading(view.workflow)}>
 						{typeof words === 'string' || words === undefined
 							? words
 							: words.map((word, index) => (
@@ -205,9 +207,11 @@ function ExpandedDrawer(props: WorkflowDrawerProps & { readonly onCollapse: () =
 
 function DrawerSummary({ workflow }: { readonly workflow: Workflow }) {
 	const now = useNow(workflow);
+	const name = workflowSubheading(workflow);
 	return (
 		<div className="workflow-drawer-summary">
-			<span className="workflow-drawer-name">{workflow.name}</span>
+			<span className="workflow-drawer-name">{workflowHeading(workflow)}</span>
+			{name === undefined ? null : <span className="workflow-subname">{name}</span>}
 			<WorkflowProgress workflow={workflow} now={now} />
 		</div>
 	);

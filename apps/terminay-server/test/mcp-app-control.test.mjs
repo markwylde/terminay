@@ -84,6 +84,7 @@ const SPEC_GROUPS = {
 		'cancel_macro',
 		'create_workflow',
 		'update_workflow_step',
+		'set_workflow_title',
 	],
 	automationsRead: [
 		'list_automations',
