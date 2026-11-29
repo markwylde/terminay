@@ -416,8 +416,10 @@ export function recallHomeSidebarVisible(): boolean {
  * never makes a column jump. Home's sidebar keeps its own, and so does the
  * detail preview beside Home's Pull Requests and Issues lists, which both
  * sections share, and so does the Bots rail, which the Bots section and every
- * bot tab share. Nothing here travels to a server. A device with no answer, or an answer it cannot read, uses the
- * column's default.
+ * bot tab share. A bot's thread panel and Files preview each keep their own,
+ * and its Sessions and Memories lists share one; every bot shares all three.
+ * Nothing here travels to a server. A device with no answer, or an answer it
+ * cannot read, uses the column's default.
  */
 export type ResizableColumn =
 	| 'folders'

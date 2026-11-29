@@ -68,7 +68,9 @@ export function PaneEdgeSeparator({
 		dragRef.current = null;
 		drag.removeListeners();
 		// The bounds may have moved since the pointer last did.
-		if (commit && drag.moved) latest.current.onCommit(clamp(drag.latest));
+		const final = clamp(drag.latest);
+		if (commit && drag.moved && final !== drag.startWidth)
+			latest.current.onCommit(final);
 		latest.current.onPreview(null);
 	};
 	const endRef = useRef(end);
@@ -98,7 +100,9 @@ export function PaneEdgeSeparator({
 				if (step === 0) return;
 				event.preventDefault();
 				event.stopPropagation();
-				onCommit(clamp(width + step));
+				// Already at the bound it is drawn to: the chosen width stands.
+				const next = clamp(width + step);
+				if (next !== width) onCommit(next);
 			}}
 			onPointerDown={(event) => {
 				if (event.button !== 0 || dragRef.current !== null) return;

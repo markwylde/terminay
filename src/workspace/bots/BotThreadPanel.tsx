@@ -84,6 +84,9 @@ export function BotThreadPanel({
 		sentinel = useRef<HTMLDivElement>(null),
 		panel = useRef<HTMLElement>(null),
 		separatorFocused = useRef(false),
+		// The scroller's width as last followed, so a scroll a resize caused is not
+		// taken for the reader leaving the end.
+		followedWidth = useRef<number>(undefined),
 		pinned = useRef(true),
 		// Bumped whenever the panel starts over; late responses are dropped.
 		generation = useRef(0);
@@ -247,6 +250,17 @@ export function BotThreadPanel({
 		const viewport = scroller.current;
 		if (viewport && pinned.current) viewport.scrollTop = viewport.scrollHeight;
 	}, [items, rootItems, failures]);
+	// Resizing the panel rewraps its replies; a reader at the end stays there.
+	useEffect(() => {
+		const viewport = scroller.current;
+		if (!viewport || typeof ResizeObserver === 'undefined') return;
+		const observer = new ResizeObserver(() => {
+			followedWidth.current = viewport.clientWidth;
+			if (pinned.current) viewport.scrollTop = viewport.scrollHeight;
+		});
+		observer.observe(viewport);
+		return () => observer.disconnect();
+	}, []);
 	// Older replies arrive as the reader scrolls up; see useOlderHistory.
 	const fetchOlder = useCallback(
 		async (next: string) => {
@@ -352,6 +366,11 @@ export function BotThreadPanel({
 				ref={scroller}
 				onScroll={(event) => {
 					const el = event.currentTarget;
+					if (
+						followedWidth.current !== undefined &&
+						followedWidth.current !== el.clientWidth
+					)
+						return;
 					pinned.current =
 						el.scrollHeight - el.scrollTop - el.clientHeight < 80;
 				}}

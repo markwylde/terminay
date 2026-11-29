@@ -791,7 +791,10 @@ test.describe('Home: Bots', () => {
 
 		await createBot(mainWindow, 'Otter');
 		await chat(frontHomeTab(mainWindow));
-		await send(frontHomeTab(mainWindow), 'Hello from the second');
+		await send(
+			frontHomeTab(mainWindow),
+			'A long message that wraps. '.repeat(150),
+		);
 		await expect(
 			frontHomeTab(mainWindow).locator('[data-terminay-bot-transcript]'),
 		).toContainText('secret', { timeout: 30_000 });
@@ -890,6 +893,12 @@ test.describe('Home: Bots', () => {
 		await setTabWidth('860px');
 		await expect(separator).toHaveCount(0);
 		await expect(panel).toBeFocused();
+		// Widening a panel already at its room keeps the chosen width.
+		await setTabWidth('900px');
+		await expect.poll(() => widthOf(panel)).toBe(480);
+		await separator.focus();
+		await mainWindow.keyboard.press('ArrowLeft');
+		expect(await remembered('botThread')).toBe(516);
 		// Room lost mid-drag bounds what the release sets.
 		await setTabWidth('');
 		const edge = await centre(separator);
@@ -917,6 +926,26 @@ test.describe('Home: Bots', () => {
 		await expect
 			.poll(() => widthOf(second.locator('[data-terminay-bot-thread]')))
 			.toBe(514);
+
+		// A thread read to its end stays there as the panel narrows.
+		const body = second.locator('.bots-thread__body');
+		const belowTheFold = () =>
+			body.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+		const height = () => body.evaluate((el) => el.scrollHeight);
+		await body.evaluate((el) => {
+			el.scrollTop = el.scrollHeight;
+		});
+		await expect.poll(belowTheFold).toBeLessThan(2);
+		const before = await height();
+		const secondSeparator = second.locator('[data-bots-thread-separator]');
+		await drag(secondSeparator, 214);
+		await expect
+			.poll(() => widthOf(second.locator('[data-terminay-bot-thread]')))
+			.toBe(300);
+		expect(await height()).toBeGreaterThan(before);
+		await expect.poll(belowTheFold).toBeLessThan(2);
+		await drag(secondSeparator, -214);
+		expect(await remembered('botThread')).toBe(514);
 
 		// The Sessions list is on the left: dragging right widens it, and the
 		// Memories list shares its width.

@@ -102,6 +102,18 @@ within them. Drawing narrower SHALL NOT change the chosen width.
   to 1,000 pixels and then widens to 1,400 pixels
 - **THEN** the panel is drawn 580 pixels wide and then 720 pixels wide
 
+#### Scenario: Widening a pane already at its room
+
+- **WHEN** the thread panel's chosen width is 720 pixels, it is drawn 580 pixels
+  wide in a 1,000-pixel bot tab, and the user presses Arrow Left on its separator
+- **THEN** it stays 580 pixels wide and the chosen width stays 720 pixels
+
+#### Scenario: A thread read to its end
+
+- **WHEN** the user is at the end of a thread and drags its panel narrower, so
+  that its replies take more lines
+- **THEN** the end of the thread stays in view
+
 #### Scenario: A row too narrow for both minimums
 
 - **WHEN** a bot's Sessions row is 600 pixels wide in a 1,600-pixel window
