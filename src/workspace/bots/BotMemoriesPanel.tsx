@@ -16,7 +16,13 @@ import {
 import { BookMarked, Pin, PinOff, Plus, Search, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { formatBytes } from './BotEnvironmentPanel';
+import { BotPaneSeparator } from './BotPaneSeparator';
 import { shortAge } from './botsModel';
+import {
+	botPaneStyle,
+	useBotPaneRow,
+	useBotPaneWidth,
+} from './useBotPaneWidth';
 import { useNow } from './useNow';
 import { refusalText, type ServerBots } from './useServerBots';
 
@@ -55,6 +61,8 @@ export function BotMemoriesPanel({
 	selectIndex?: number;
 }>) {
 	const now = useNow();
+	const row = useBotPaneRow();
+	const listPane = useBotPaneWidth('botList', row);
 	const [search, setSearch] = useState('');
 	const [memories, setMemories] = useState<readonly BotMemory[]>();
 	const [index, setIndex] = useState<BotMemoryIndex | null>();
@@ -122,7 +130,12 @@ export function BotMemoriesPanel({
 			: memories?.find((m) => m.path === selected);
 
 	return (
-		<div className="bots-sesswrap" data-terminay-bot-panel="memories">
+		<div
+			className="bots-sesswrap"
+			data-terminay-bot-panel="memories"
+			ref={row.rowRef}
+			style={botPaneStyle({ botList: listPane })}
+		>
 			<div className="bots-slist">
 				<div className="bots-stool">
 					<div className="bots-toolbar bots-toolbar--tight">
@@ -231,6 +244,7 @@ export function BotMemoriesPanel({
 					)}
 				</div>
 			</div>
+			<BotPaneSeparator pane="botList" width={listPane} />
 			<div className="bots-sdetail bots-scroll">
 				{creating ? (
 					<MemoryEditor

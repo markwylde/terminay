@@ -8,6 +8,7 @@ import type { BotIoTransport, BotMessagesClient } from '@terminay/client-core';
 import type { BotMessage, BotProfile } from '@terminay/protocol';
 import { X } from 'lucide-react';
 import {
+	type ReactNode,
 	useCallback,
 	useEffect,
 	useLayoutEffect,
@@ -41,6 +42,7 @@ export function BotThreadPanel({
 	clearSentDraft,
 	inputRef,
 	escapeDisabled,
+	separator,
 	onClose,
 	onRootGone,
 	onObserved,
@@ -59,6 +61,8 @@ export function BotThreadPanel({
 	clearSentDraft: (sent: string) => void;
 	inputRef?: (element: HTMLTextAreaElement | null) => void;
 	escapeDisabled?: boolean;
+	/** The panel's resize separator, where it can be resized. */
+	separator?: ReactNode;
 	onClose: () => void;
 	/** The root was deleted or the chat cleared. */
 	onRootGone: () => void;
@@ -403,6 +407,8 @@ export function BotThreadPanel({
 				}}
 				onSignIn={onSignIn}
 			/>
+			{/* Last, so Tab from the opened panel reaches its header first. */}
+			{separator}
 		</aside>
 	);
 }

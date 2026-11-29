@@ -11,6 +11,7 @@ import { MessageSquare, Plus, Search, Settings } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useCompactHome } from '../compact/CompactHomeContext';
 import { BotAvatar } from './BotAvatar';
+import { BotPaneSeparator } from './BotPaneSeparator';
 import { BotsCompactPage } from './BotsCompactPage';
 import { subscribeNewBot } from './botFocus';
 import {
@@ -30,14 +31,17 @@ import {
 	visibleBots,
 } from './botsModel';
 import type { BotTabHost } from './botTabHost';
-import { BotsRailSeparator } from './BotsRailSeparator';
 import { NewBotDialog } from './NewBotDialog';
 import {
 	type BotEngineView,
 	ENGINE_REASON_TEXT,
 	useBotEngine,
 } from './useBotEngine';
-import { botsRailStyle, useBotsRailWidth } from './useBotsRailWidth';
+import {
+	botPaneStyle,
+	useBotPaneRow,
+	useBotPaneWidth,
+} from './useBotPaneWidth';
 import { useNow } from './useNow';
 import { botEntries, type ServerBots } from './useServerBots';
 import '../../components/AgentStatusIndicator.css';
@@ -51,7 +55,8 @@ export type BotsSectionProps = Readonly<{
 
 export function BotsSection({ servers, host }: BotsSectionProps) {
 	const now = useNow();
-	const rail = useBotsRailWidth();
+	const row = useBotPaneRow();
+	const rail = useBotPaneWidth('botsRail', row);
 	const [filter, setFilter] = useState<BotFilter>('all');
 	const [search, setSearch] = useState('');
 	const [creating, setCreating] = useState(false);
@@ -228,7 +233,11 @@ export function BotsSection({ servers, host }: BotsSectionProps) {
 					) : null}
 				</fieldset>
 			</header>
-			<div className="bots-dbody" ref={rail.rowRef} style={botsRailStyle(rail)}>
+			<div
+				className="bots-dbody"
+				ref={row.rowRef}
+				style={botPaneStyle({ botsRail: rail })}
+			>
 				<div className="bots-scroll bots-dmain">
 					{[...servers.values()]
 						.filter((s) => s.warning)
@@ -311,7 +320,7 @@ export function BotsSection({ servers, host }: BotsSectionProps) {
 						</div>
 					)}
 				</div>
-				<BotsRailSeparator rail={rail} />
+				<BotPaneSeparator pane="botsRail" width={rail} />
 				<aside className="bots-rail bots-scroll" aria-label="Bots overview">
 					<EngineSummary
 						engine={engine}

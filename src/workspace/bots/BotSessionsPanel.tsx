@@ -11,6 +11,7 @@ import {
 } from '@terminay/protocol';
 import { Search, Square, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { BotPaneSeparator } from './BotPaneSeparator';
 import { BotTranscript } from './BotTranscript';
 import { formatWhen } from './BotTriggersPanel';
 import {
@@ -27,6 +28,11 @@ import {
 	startupSummary,
 } from './botsModel';
 import { foldTranscript } from './transcriptModel';
+import {
+	botPaneStyle,
+	useBotPaneRow,
+	useBotPaneWidth,
+} from './useBotPaneWidth';
 import { useBotSession } from './useBotSession';
 import { useNow } from './useNow';
 import { refusalText, type ServerBots } from './useServerBots';
@@ -103,6 +109,8 @@ export function BotSessionsPanel({
 	onOpenInChat: (sessionId: string) => void;
 }>) {
 	const now = useNow();
+	const row = useBotPaneRow();
+	const listPane = useBotPaneWidth('botList', row);
 	const [origin, setOrigin] = useState<OriginFilter>('all');
 	const [outcome, setOutcome] = useState<OutcomeFilter>('all');
 	const [search, setSearch] = useState('');
@@ -171,7 +179,12 @@ export function BotSessionsPanel({
 		list?.find((s) => s.id === selected) ?? (selected ? undefined : list?.[0]);
 
 	return (
-		<div className="bots-sesswrap" data-terminay-bot-panel="sessions">
+		<div
+			className="bots-sesswrap"
+			data-terminay-bot-panel="sessions"
+			ref={row.rowRef}
+			style={botPaneStyle({ botList: listPane })}
+		>
 			<div className="bots-slist">
 				<div className="bots-stool">
 					<label className="bots-filter-input">
@@ -281,6 +294,7 @@ export function BotSessionsPanel({
 					)}
 				</div>
 			</div>
+			<BotPaneSeparator pane="botList" width={listPane} />
 			<div className="bots-sdetail bots-scroll">
 				{record === undefined ? (
 					<div className="bots-placeholder">

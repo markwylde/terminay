@@ -424,13 +424,25 @@ export type ResizableColumn =
 	| 'sidebar'
 	| 'home'
 	| 'forgeDetail'
-	| 'botsRail';
+	| 'botsRail'
+	| 'botThread'
+	| 'botList'
+	| 'botFilesPreview';
 
 export const COLUMN_WIDTHS_STORAGE_KEY = 'terminay.view.column-widths.v1';
 
 /** Home's sidebar is a short menu, so it starts narrower than a project's. */
 export const DEFAULT_COLUMN_WIDTHS: Readonly<Record<ResizableColumn, number>> =
-	{ folders: 232, sidebar: 280, home: 220, forgeDetail: 380, botsRail: 300 };
+	{
+		folders: 232,
+		sidebar: 280,
+		home: 220,
+		forgeDetail: 380,
+		botsRail: 300,
+		botThread: 400,
+		botList: 340,
+		botFilesPreview: 360,
+	};
 
 const MINIMUM_COLUMN_WIDTH = 30;
 const MAXIMUM_COLUMN_WIDTH = 2_000;
