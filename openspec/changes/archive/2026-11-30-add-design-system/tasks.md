@@ -22,4 +22,4 @@
 ## 5. Finish
 
 - [x] 5.1 `openspec validate --all`, lint, typecheck and affected suites. Verified by a clean run.
-- [ ] 5.2 Pull request with phone and desktop screenshots, and every Gitea status read back green. Verified by the commit status.
+- [x] 5.2 Pull request with phone and desktop screenshots, and every Gitea status read back green. Verified by the commit status.

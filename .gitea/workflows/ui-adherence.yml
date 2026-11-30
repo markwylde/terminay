@@ -1,0 +1,72 @@
+name: Check UI Adherence
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terminay-ui-adherence-${{ github.ref }}
+  cancel-in-progress: true
+
+# Two checks on every pull request's UI changes. The counts are exact: the
+# things the rules forbid may not grow. The review is a reading by Claude of
+# the change against packages/design-system/rules; a blocking finding fails it.
+jobs:
+  check-ui-adherence:
+    name: Check UI Adherence
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The review puts its report on the pull request as one comment.
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24.15.0
+          package-manager-cache: false
+
+      - name: Count what the rules forbid
+        run: node scripts/ui-adherence/counts.mjs
+
+      # Nothing from the pull request is installed or built here: the reviewer
+      # is the only program that runs beside the token, and it may only read.
+      # A count that rose fails the job, and the review still runs: the
+      # author gets both answers from one push.
+      - name: Install the reviewer
+        if: ${{ !cancelled() }}
+        run: |
+          timeout --signal=TERM --kill-after=10s 240s npm install --global --prefix "$RUNNER_TEMP/reviewer" \
+            --no-audit --no-fund --fetch-timeout=30000 --fetch-retries=3 \
+            @anthropic-ai/claude-code@2.1.332
+          # The runner's npm skips lifecycle scripts; this one places the native program.
+          (cd "$RUNNER_TEMP/reviewer/lib/node_modules/@anthropic-ai/claude-code" && node install.cjs)
+          "$RUNNER_TEMP/reviewer/bin/claude" --version
+
+      - name: Review the change against the rules
+        if: ${{ !cancelled() }}
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          UI_REVIEW_COMMENT_TOKEN: ${{ github.token }}
+          UI_REVIEW_API: ${{ github.api_url }}
+          UI_REVIEW_REPOSITORY: ${{ github.repository }}
+          UI_REVIEW_PULL: ${{ github.event.pull_request.number }}
+          UI_REVIEW_PULL_BODY: ${{ github.event.pull_request.body }}
+          UI_REVIEW_BASE: ${{ github.event.pull_request.base.sha }}
+          UI_REVIEW_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          export CLAUDE_BIN="$RUNNER_TEMP/reviewer/bin/claude"
+          export UI_REVIEW_HOME="$RUNNER_TEMP/reviewer-home"
+          mkdir -p "$UI_REVIEW_HOME"
+          timeout --signal=TERM --kill-after=10s 780s node scripts/ui-adherence/review.mjs "$UI_REVIEW_BASE" "$UI_REVIEW_HEAD"
