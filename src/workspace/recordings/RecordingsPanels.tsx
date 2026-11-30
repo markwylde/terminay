@@ -13,6 +13,14 @@
  */
 
 import { RecordingsClient, TerminayClientFacade } from '@terminay/client-core';
+import {
+	Dark,
+	EmptyState,
+	Form,
+	Page,
+	PageHeader,
+	Section,
+} from '@terminay/design-system';
 import { FEATURE_CAPABILITIES } from '@terminay/protocol';
 import { useMemo, useState } from 'react';
 import {
@@ -85,56 +93,53 @@ export function RecordingsListPanel({
 
 	if (serverId === undefined || client === undefined)
 		return (
-			<div className="home-section home-recordings" data-terminay-recordings>
-				<header className="workspace-dashboard__header automations-header">
-					<div className="workspace-dashboard__header-top">
-						<div className="workspace-dashboard__heading-box automations-header__heading-box">
-							<h2 className="workspace-dashboard__heading automations-header__title">
-								Recordings
-							</h2>
-						</div>
-					</div>
-				</header>
-				<p
-					className="workspace-dashboard__empty automations-empty"
-					data-terminay-recordings-unsupported="true"
-				>
-					{selection.unsupported.length === 0
-						? 'Recordings appear here once a server is connected.'
-						: `${selection.unsupported.map((choice) => choice.label).join(', ')} ${selection.unsupported.length === 1 ? 'does' : 'do'} not support recordings. Update Terminay Server there to use them.`}
-				</p>
-			</div>
+			<Dark>
+				<div className="home-section home-recordings" data-terminay-recordings>
+					<Page label="Recordings" header={<PageHeader title="Recordings" />}>
+						<Section title="Recordings">
+							<Form card label="Recordings">
+								<div data-terminay-recordings-unsupported="true">
+									<EmptyState
+										text={
+											selection.unsupported.length === 0
+												? 'Recordings appear here once a server is connected.'
+												: `${selection.unsupported.map((choice) => choice.label).join(', ')} ${selection.unsupported.length === 1 ? 'does' : 'do'} not support recordings. Update Terminay Server there to use them.`
+										}
+									/>
+								</div>
+							</Form>
+						</Section>
+					</Page>
+				</div>
+			</Dark>
 		);
 
-	const serverSelector = selection.showsSelector ? (
-		<select
-			className="recordings-server-select"
-			aria-label="Server"
-			value={serverId}
-			onChange={(event) => setRequestedServer(event.target.value)}
-			data-terminay-recordings-server-selector="true"
-		>
-			{selection.choices.map((choice) => (
-				<option key={choice.serverId} value={choice.serverId}>
-					{choice.label}
-				</option>
-			))}
-		</select>
-	) : null;
-
 	return (
-		<div className="home-section home-recordings" data-terminay-recordings>
-			<RecordingsTimeline
-				// A different server is a different timeline.
-				key={serverId}
-				client={client}
-				headerAccessory={serverSelector}
-				isVisible={isVisible}
-				onOpen={({ recordingId }) =>
-					host.openRecording({ serverId, recordingId })
-				}
-			/>
-		</div>
+		<Dark>
+			<div className="home-section home-recordings" data-terminay-recordings>
+				<RecordingsTimeline
+					// A different server is a different timeline.
+					key={serverId}
+					client={client}
+					{...(selection.showsSelector
+						? {
+								server: {
+									value: serverId,
+									options: selection.choices.map((choice) => ({
+										value: choice.serverId,
+										label: choice.label,
+									})),
+									onChange: setRequestedServer,
+								},
+							}
+						: {})}
+					isVisible={isVisible}
+					onOpen={({ recordingId }) =>
+						host.openRecording({ serverId, recordingId })
+					}
+				/>
+			</div>
+		</Dark>
 	);
 }
 
@@ -155,18 +160,32 @@ export function RecordingReplayPanel({
 	const client = useRecordingsClient(server?.context);
 	if (client === undefined)
 		return (
-			<p className="workspace-dashboard__empty automations-empty" role="status">
-				{server === undefined
-					? 'This recording’s server is not attached to this window.'
-					: `${server.label} is not connected.`}
-			</p>
+			<Dark>
+				<Page label="Recording" header={<PageHeader title="Recording" />}>
+					<Section title="Recording">
+						<Form card label="Recording">
+							<div role="status">
+								<EmptyState
+									text={
+										server === undefined
+											? 'This recording’s server is not attached to this window.'
+											: `${server.label} is not connected.`
+									}
+								/>
+							</div>
+						</Form>
+					</Section>
+				</Page>
+			</Dark>
 		);
 	return (
-		<RecordingReplay
-			client={client}
-			recordingId={recordingId}
-			onDeleted={host.close}
-			onTitle={host.setTitle}
-		/>
+		<Dark>
+			<RecordingReplay
+				client={client}
+				recordingId={recordingId}
+				onDeleted={host.close}
+				onTitle={host.setTitle}
+			/>
+		</Dark>
 	);
 }
