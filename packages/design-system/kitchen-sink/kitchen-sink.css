@@ -4,7 +4,7 @@ body,
 	height: 100%;
 	margin: 0;
 	overflow: hidden;
-	background: #0d0f12;
+	background: var(--tds-backdrop);
 }
 .ks {
 	display: grid;
