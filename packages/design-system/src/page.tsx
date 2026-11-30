@@ -6,6 +6,7 @@ import {
 	useCallback,
 	useContext,
 	useEffect,
+	useId,
 	useMemo,
 	useRef,
 	useState,
@@ -507,4 +508,38 @@ export function Text({ children, reading }: { children: ReactNode; reading?: boo
 /** Buttons that belong to a page or section. The primary comes first. */
 export function Actions({ children }: { children: ReactNode }) {
 	return <div className="tds-actions">{children}</div>;
+}
+
+export type CardPartProps = {
+	/** Names what it holds, on the card's ground. */
+	label?: string;
+	help?: ReactNode;
+	children?: ReactNode;
+	className?: string;
+	data?: Data;
+};
+
+/**
+ * Something of the product's own in a `Form card`: an editor, a table, a
+ * note. It gets the card's line, edge and ground, so nothing sits on the page.
+ */
+export function CardPart({ label, help, children, className, data }: CardPartProps) {
+	const id = useId();
+	return (
+		// biome-ignore lint/a11y/useSemanticElements: a fieldset draws its own frame inside the card.
+		<div
+			className={`tds-card-part${className ? ` ${className}` : ''}`}
+			role="group"
+			aria-labelledby={label ? id : undefined}
+			{...data}
+		>
+			{label ? (
+				<div className="tds-label" id={id}>
+					{label}
+				</div>
+			) : null}
+			{children}
+			{help ? <div className="tds-help">{help}</div> : null}
+		</div>
+	);
 }

@@ -147,6 +147,7 @@ const ENTRIES = [
 	'headers',
 	'form',
 	'card',
+	'card-pane',
 	'rows',
 	'tree',
 	'search',
@@ -479,6 +480,49 @@ test('a card of settings is a band to both edges on a phone and a card with cont
 	const wide = await box();
 	expect(wide).toMatchObject({ left: 8, helpInside: true, radius: '10px' });
 	expect(wide.choiceEnd).toBeCloseTo(16, 0);
+});
+
+test('a card beside a list puts each control under its label while the pane is narrow, and at its end once there is room', async ({
+	page,
+}) => {
+	const layout = () =>
+		page.evaluate(() => {
+			const card = document.querySelector(
+				'[data-entry="card-pane"] .tds-card',
+			) as HTMLElement;
+			const field = card.querySelector('.tds-field') as HTMLElement;
+			const label = field.querySelector('.tds-label') as HTMLElement;
+			const input = field.querySelector('.tds-input') as HTMLElement;
+			const choice = card.querySelector('.tds-choice-box') as HTMLElement;
+			const choiceLabel = card.querySelector('.tds-choice-label') as HTMLElement;
+			return {
+				paneWidth: (card.closest('.tds-pane') as HTMLElement).clientWidth,
+				inputUnderLabel:
+					input.getBoundingClientRect().top >= label.getBoundingClientRect().bottom,
+				inputStartsAtLabel: Math.round(
+					input.getBoundingClientRect().left - label.getBoundingClientRect().left,
+				),
+				labelWidth: Math.round(label.getBoundingClientRect().width),
+				choiceUnderLabel:
+					choice.getBoundingClientRect().top >=
+					choiceLabel.getBoundingClientRect().bottom,
+				radius: getComputedStyle(card).borderTopLeftRadius,
+			};
+		});
+	await open(page, 'card-pane', 700);
+	const narrow = await layout();
+	expect(narrow.paneWidth).toBeLessThan(480);
+	expect(narrow).toMatchObject({
+		inputUnderLabel: true,
+		inputStartsAtLabel: 0,
+		choiceUnderLabel: true,
+		radius: '10px',
+	});
+	expect(narrow.labelWidth).toBeGreaterThan(200);
+	await open(page, 'card-pane', 1100);
+	const roomy = await layout();
+	expect(roomy.paneWidth).toBeGreaterThanOrEqual(480);
+	expect(roomy).toMatchObject({ inputUnderLabel: false, choiceUnderLabel: false });
 });
 
 for (const scheme of ['light', 'dark'] as const) {

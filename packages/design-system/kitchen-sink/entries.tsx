@@ -6,6 +6,7 @@ import {
 	Banner,
 	Body,
 	Button,
+	CardPart,
 	Choice,
 	Code,
 	ColumnHeads,
@@ -398,6 +399,7 @@ function SettingsCardDemo() {
 	);
 	const [copy, setCopy] = useState(true);
 	const [bell, setBell] = useState(false);
+	const [find, setFind] = useState('');
 	return (
 		<Page header={<PageHeader title="Settings card" />}>
 			<Section title="Terminal">
@@ -443,8 +445,53 @@ function SettingsCardDemo() {
 						onChange={setNotes}
 						help="Read at the start of every session."
 					/>
+					<CardPart label="Launch text" help="Typed into the terminal when it starts.">
+						<Code>{'rainy --station lofi'}</Code>
+					</CardPart>
 				</Form>
 			</Section>
+			<Section title="Stations">
+				<Form card label="Stations">
+					<Search label="Search stations" value={find} onChange={setFind} count={0} />
+					<EmptyState text="No stations yet." action={{ label: 'Add station', kind: 'outlined', onPress: nothing }} />
+				</Form>
+			</Section>
+		</Page>
+	);
+}
+
+/** A card beside a list: the pane is narrow in a wide page, so each control sits under its label. */
+function CardPaneDemo() {
+	const [name, setName] = useState('Deploy');
+	const [shell, setShell] = useState('zsh');
+	const [ask, setAsk] = useState(true);
+	const macros = ['Deploy', 'Rebase', 'Tail logs'];
+	return (
+		<Page panes header={<PageHeader title="Macros" />}>
+			<ListDetail
+				list={macros.map((each) => (
+					<Row key={each} title={each} detail="3 steps" selected={each === 'Deploy'} onPress={nothing} />
+				))}
+				detail={
+					<Section title="Macro">
+						<Form card label="Macro">
+							<Field label="Name" value={name} onChange={setName} help="Shown in the Command Bar." />
+							<Choice
+								label="Shell"
+								help="Runs the macro."
+								value={shell}
+								onChange={setShell}
+								options={[
+									{ value: 'zsh', label: 'zsh' },
+									{ value: 'bash', label: 'bash' },
+								]}
+							/>
+							<SwitchRow label="Ask first" detail="Shows the text before it is typed." checked={ask} onChange={setAsk} />
+							<Row title="Delete macro" detail="It is removed from every device." action={<Button kind="danger">Delete…</Button>} />
+						</Form>
+					</Section>
+				}
+			/>
 		</Page>
 	);
 }
@@ -784,7 +831,8 @@ export const entries: Entry[] = [
 	{ id: 'sidebar', title: 'Sidebar page', group: 'Pages', components: ['SidebarPage'], Demo: SidebarDemo },
 	{ id: 'headers', title: 'Headers and tabs', group: 'Pages', components: ['Page', 'PageHeader', 'EntityHeader', 'Tabs', 'PlaceRows'], Demo: HeadersDemo },
 	{ id: 'form', title: 'Form', group: 'Pages', components: ['Form'], Demo: FormDemo },
-	{ id: 'card', title: 'Settings card', group: 'Pages', components: ['Form', 'Section'], Demo: SettingsCardDemo },
+	{ id: 'card', title: 'Settings card', group: 'Pages', components: ['Form', 'Section', 'CardPart'], Demo: SettingsCardDemo },
+	{ id: 'card-pane', title: 'Settings card beside a list', group: 'Pages', components: ['Form', 'ListDetail'], Demo: CardPaneDemo },
 	{ id: 'rows', title: 'Rows', group: 'Lists', components: ['Row', 'Section', 'ColumnHeads', 'Body'], Demo: RowsDemo },
 	{ id: 'tree', title: 'Tree', group: 'Lists', components: ['TreeRow'], Demo: TreeDemo },
 	{ id: 'search', title: 'Search and filters', group: 'Lists', components: ['Search', 'FilterStrip'], Demo: SearchDemo },

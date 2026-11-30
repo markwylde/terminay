@@ -854,9 +854,13 @@ textarea.tds-input {
 .tds-card > * {
 	margin-top: -1px;
 }
-.tds-card :is(.tds-field, .tds-choice-field, .tds-row, .tds-card-part) {
+.tds-card :is(.tds-field, .tds-choice-field, .tds-row, .tds-card-part, .tds-find) {
 	border-top: 1px solid var(--tds-line);
 	border-bottom: 0;
+}
+/* Search is the first row of the list in its card. */
+.tds-card .tds-find:has(input:focus-visible) {
+	box-shadow: inset 0 0 0 2px var(--tds-accent);
 }
 .tds-card .tds-row {
 	border-radius: 0;
@@ -895,6 +899,20 @@ textarea.tds-input {
 .tds-card .tds-actions {
 	border-top: 1px solid var(--tds-line);
 	padding-block: 10px;
+}
+/* Something of the product's own in a card: an editor, a table, a note. */
+.tds-card-part {
+	padding: 10px var(--tds-g) 12px;
+}
+.tds-card-part > .tds-label {
+	padding-inline: 0;
+	color: var(--tds-strong);
+}
+.tds-card-part > .tds-help {
+	padding-inline: 0;
+}
+.tds-card .tds-empty {
+	border-top: 1px solid var(--tds-line);
 }
 
 /* Menus, sheets and dialogs */
@@ -1739,6 +1757,11 @@ textarea.tds-input {
 		justify-self: end;
 		width: min(240px, 100%);
 	}
+	/* With no help under it, a label is level with its control. */
+	.tds-card .tds-field:not(:has(> .tds-help, > .tds-msg)) > :is(.tds-input, .tds-ranged),
+	.tds-card .tds-choice-field:not(:has(> .tds-help, > .tds-msg)) .tds-choice-box {
+		grid-row: 1;
+	}
 	.tds-card .tds-ranged {
 		flex-direction: row-reverse;
 		padding: 0;
@@ -1760,12 +1783,41 @@ textarea.tds-input {
 	.tds-card .tds-row {
 		max-width: none;
 		min-height: var(--tds-r2);
-		margin: 0;
+		margin: -1px 0 0;
 		padding-block: 10px;
 	}
 	.tds-card .tds-row[data-switch] {
 		max-width: none;
-		margin-top: 0;
+		margin-top: -1px;
+	}
+	.tds-card .tds-find {
+		max-width: none;
+		margin: -1px 0 0;
+		padding-inline: var(--tds-g);
+		border-width: 1px 0 0;
+		border-color: var(--tds-line);
+		border-radius: 0;
+	}
+	/* Beside a list the pane can be narrow in a wide page: the control goes
+	   back under its label, and the card stays a card. */
+	@container tds-pane (max-width: 479px) {
+		.tds-card :is(.tds-field, .tds-choice-field) {
+			grid-template-columns: minmax(0, 1fr);
+			row-gap: 6px;
+		}
+		.tds-card .tds-field > :is(.tds-input, .tds-ranged),
+		.tds-card .tds-choice-box {
+			grid-column: 1;
+			grid-row: auto;
+			justify-self: stretch;
+			width: 100%;
+		}
+		.tds-card .tds-ranged {
+			flex-direction: row;
+		}
+		.tds-card .tds-field:has(> textarea) > .tds-input {
+			margin-top: 0;
+		}
 	}
 	.tds-toast {
 		inset: auto auto 12px calc(var(--tds-g) - 12px);
