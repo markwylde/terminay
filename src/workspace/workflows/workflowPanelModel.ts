@@ -3,6 +3,7 @@
  * server's workflow (ADR-0097). Nothing here talks to a server.
  */
 
+import { formatDuration as formatSharedDuration } from '@terminay/design-system';
 import type {
 	SessionWorkflow,
 	Workflow,
@@ -279,14 +280,9 @@ export function tabSummary(
 	};
 }
 
-/** Milliseconds as "45s", "12m", or "1h 05m". */
+/** Milliseconds as "45s", "12m 30s", or "1h 5m"; a clock that ran backwards reads "0s". */
 export function formatDuration(milliseconds: number): string {
-	const seconds = Math.max(0, Math.floor(milliseconds / 1000));
-	if (seconds < 60) return `${seconds}s`;
-	const minutes = Math.floor(seconds / 60);
-	if (minutes < 60) return `${minutes}m`;
-	const hours = Math.floor(minutes / 60);
-	return `${hours}h ${String(minutes % 60).padStart(2, '0')}m`;
+	return formatSharedDuration(Math.max(0, milliseconds));
 }
 
 /** A step's duration once it ended, its running time while active, or nothing. */

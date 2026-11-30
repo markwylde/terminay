@@ -131,56 +131,44 @@ test('a failed close preflight query is limited, never an invisible hang', async
 
 test('limited observation without a known running process closes immediately', async () => {
 	let prompted = false;
-	const originalConfirm = globalThis.window?.confirm;
-	globalThis.window = {
-		confirm() {
-			prompted = true;
-			return false;
-		},
+	const ask = async () => {
+		prompted = true;
+		return false;
 	};
-	try {
-		assert.equal(await confirmTerminalClose('terminal', {
-			observation: 'limited',
-			runningSessionIds: [],
-			sessions: [],
-		}), true);
-		assert.equal(await confirmTerminalClose('project', {
-			observation: 'limited',
-			runningSessionIds: [],
-			sessions: [],
-		}), true);
-		assert.equal(prompted, false);
-	} finally {
-		if (originalConfirm === undefined) delete globalThis.window;
-		else globalThis.window.confirm = originalConfirm;
-	}
+	assert.equal(await confirmTerminalClose('terminal', {
+		observation: 'limited',
+		runningSessionIds: [],
+		sessions: [],
+	}, ask), true);
+	assert.equal(await confirmTerminalClose('project', {
+		observation: 'limited',
+		runningSessionIds: [],
+		sessions: [],
+	}, ask), true);
+	assert.equal(prompted, false);
 });
 
 test('a known running process still prompts when observation is limited', async () => {
-	const messages = [];
-	const originalConfirm = globalThis.window?.confirm;
-	globalThis.window = {
-		confirm(message) {
-			messages.push(message);
-			return false;
-		},
+	const questions = [];
+	const ask = async (question) => {
+		questions.push(question);
+		return false;
 	};
-	try {
-		assert.equal(await confirmTerminalClose('terminal', {
+	assert.equal(await confirmTerminalClose('terminal', {
+		observation: 'limited',
+		runningSessionIds: ['session-a'],
+		sessions: [{
+			sessionId: 'session-a',
+			projectId: 'project-a',
 			observation: 'limited',
-			runningSessionIds: ['session-a'],
-			sessions: [{
-				sessionId: 'session-a',
-				projectId: 'project-a',
-				observation: 'limited',
-				foregroundBusy: true,
-			}],
-		}), false);
-		assert.match(messages[0], /A process is still running in this terminal/u);
-	} finally {
-		if (originalConfirm === undefined) delete globalThis.window;
-		else globalThis.window.confirm = originalConfirm;
-	}
+			foregroundBusy: true,
+		}],
+	}, ask), false);
+	assert.deepEqual(questions, [{
+		title: 'Close this terminal?',
+		body: 'A process is still running in this terminal. Closing ends it.',
+		verb: 'Close',
+	}]);
 });
 
 async function importCloseProtection() {

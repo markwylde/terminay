@@ -8,6 +8,7 @@
  * switches. Only the client that controls a terminal runs its views.
  */
 
+import { formatSize } from '@terminay/design-system';
 import type { AppWindow, AppWindowClient } from '@terminay/client-core';
 import {
 	type MouseEvent as ReactMouseEvent,
@@ -1199,19 +1200,6 @@ type AttachmentSend =
 			cancel: () => void;
 	  }>;
 
-/** A file size for a person to read. */
-export function formatAttachmentSize(bytes: number): string {
-	if (bytes < 1024) return `${bytes} B`;
-	const units = ['KB', 'MB', 'GB', 'TB'];
-	let value = bytes / 1024;
-	let unit = 0;
-	while (value >= 1024 && unit < units.length - 1) {
-		value /= 1024;
-		unit += 1;
-	}
-	return `${value >= 10 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`;
-}
-
 /**
  * The strip under a view while a message with files waits on the person or is
  * on its way. It is the workspace's own, outside the sandbox: a view cannot
@@ -1224,7 +1212,7 @@ function AttachmentSendBar(props: { sending: AttachmentSend }): ReactElement {
 		return (
 			<div className="app-window__send" role="alertdialog" aria-label="Send large attachments?">
 				<span className="app-window__send-text">
-					Send {files} ({formatAttachmentSize(sending.total)}) to this terminal's server?
+					Send {files} ({formatSize(sending.total)}) to this terminal's server?
 				</span>
 				<button type="button" onClick={() => sending.answer(false)}>
 					Don't send
@@ -1243,8 +1231,8 @@ function AttachmentSendBar(props: { sending: AttachmentSend }): ReactElement {
 	return (
 		<div className="app-window__send" role="status">
 			<span className="app-window__send-text">
-				Sending {files}: {formatAttachmentSize(sending.sent)} of{' '}
-				{formatAttachmentSize(sending.total)}
+				Sending {files}: {formatSize(sending.sent)} of{' '}
+				{formatSize(sending.total)}
 			</span>
 			<progress className="app-window__send-progress" max={100} value={percent} />
 			<button type="button" onClick={sending.cancel}>

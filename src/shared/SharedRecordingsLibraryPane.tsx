@@ -1,3 +1,4 @@
+import { formatSize } from '@terminay/design-system'
 import { useState, type ReactNode } from 'react'
 import { RecordingsCompactPage, type RecordingsCompactTab } from './RecordingsCompactPage'
 import { Film, RefreshCw, Search, Trash2 } from 'lucide-react'
@@ -237,7 +238,7 @@ function formatStartTime(startedAt: string): string {
 }
 
 function recordingDetail(recording: TerminalRecordingListItem): string {
-  return [recording.projectTitle, recording.cwdLabel, shellLabel(recording.shellName), formatSize(recording.bytesWritten)]
+  return [recording.projectTitle, recording.cwdLabel, shellLabel(recording.shellName), sizeLabel(recording.bytesWritten)]
     .filter(Boolean)
     .join(' · ')
 }
@@ -248,11 +249,9 @@ function shellLabel(shell: string | null): string | null {
   return shell.split(/[\\/]/u).at(-1) || null
 }
 
-function formatSize(bytes: number): string | null {
-  if (!Number.isFinite(bytes) || bytes <= 0) return null
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+/** Nothing for an empty recording: "0 B" is not worth a column. */
+function sizeLabel(bytes: number): string | null {
+  return bytes > 0 ? formatSize(bytes) || null : null
 }
 
 /** "Today", "Yesterday", or the weekday and date for a `YYYY-MM-DD` group. */

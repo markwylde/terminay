@@ -7,7 +7,7 @@ import {
 	resolveFileViewerEngine,
 	resolveFileViewerMode,
 } from '../src/services/fileViewer/capabilities.ts';
-import { formatStatusBarFileSize } from '../src/workspace/workspaceStatusBarModel.ts';
+import { formatSize } from '@terminay/design-system';
 
 /**
  * A file as the server describes it. The capability snapshot is what decides
@@ -178,12 +178,12 @@ test('a large file is not read whole until Monaco is chosen for it', () => {
 });
 
 test('status bar file sizes stay short', () => {
-	assert.equal(formatStatusBarFileSize(0), '0 B');
-	assert.equal(formatStatusBarFileSize(1023), '1023 B');
-	assert.equal(formatStatusBarFileSize(7844), '7.7 KB');
-	assert.equal(formatStatusBarFileSize(1024 * 1024), '1.0 MB');
-	assert.equal(formatStatusBarFileSize(150 * 1024 * 1024), '150 MB');
-	assert.equal(formatStatusBarFileSize(Number.NaN), '');
+	assert.equal(formatSize(0), '0 B');
+	assert.equal(formatSize(1023), '1023 B');
+	assert.equal(formatSize(7844), '7.7 KB');
+	assert.equal(formatSize(1024 * 1024), '1 MB');
+	assert.equal(formatSize(150 * 1024 * 1024), '150 MB');
+	assert.equal(formatSize(Number.NaN), '');
 });
 
 test('an HTML file opens in Preview with Text beside it', () => {

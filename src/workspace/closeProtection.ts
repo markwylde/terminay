@@ -1,3 +1,4 @@
+import { askConfirm } from '@terminay/design-system';
 import type { ActivityClient, ActivityClosePreflight, ActivitySnapshot } from '@terminay/client-core';
 
 export type TerminalCloseKind = 'project' | 'terminal';
@@ -80,21 +81,33 @@ export async function observeTerminalClosePreflight(
 	}
 }
 
+type AskClose = (question: ReturnType<typeof runningTerminalCloseQuestion>) => Promise<boolean>;
+
 export async function confirmTerminalClose(
 	kind: TerminalCloseKind,
 	preflight: ActivityClosePreflight,
+	ask: AskClose = askConfirm,
 ): Promise<boolean> {
 	if (preflight.runningSessionIds.length > 0) {
-		return confirmRunningTerminalClose(kind, preflight.runningSessionIds.length);
+		return confirmRunningTerminalClose(kind, preflight.runningSessionIds.length, ask);
 	}
 	return true;
+}
+
+/** What is asked before closing something with a process still running. */
+export function runningTerminalCloseQuestion(kind: TerminalCloseKind) {
+	return {
+		title: kind === 'terminal' ? 'Close this terminal?' : 'Close this project?',
+		body: `A process is still running in this ${kind}. Closing ends it.`,
+		verb: 'Close',
+	};
 }
 
 export async function confirmRunningTerminalClose(
 	kind: TerminalCloseKind,
 	runningTerminalCount: number,
+	ask: AskClose = askConfirm,
 ): Promise<boolean> {
 	if (runningTerminalCount === 0) return true;
-	const noun = kind === 'terminal' ? 'this terminal' : 'this project';
-	return window.confirm(`A process is still running in ${noun}. Close anyway?`);
+	return ask(runningTerminalCloseQuestion(kind));
 }

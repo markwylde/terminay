@@ -15,4 +15,4 @@
 ## 4. Finish
 
 - [x] 4.1 Skill and docs name the check. Verified by the skill-copies test.
-- [ ] 4.2 `openspec validate --all`, lint, and every Gitea status green. Verified by the commit status.
+- [x] 4.2 `openspec validate --all`, lint, and every Gitea status green. Verified by the commit status.

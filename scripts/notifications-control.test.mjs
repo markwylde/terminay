@@ -203,9 +203,9 @@ test('a row reads as a notification: what happened, where, and how long ago', ()
 	]);
 	assert.match(
 		markup,
-		/Agent finished<\/span>[\s\S]*?Terminal 1<\/span>[\s\S]*?Project 2<\/span>[\s\S]*?23 seconds ago/,
+		/Agent finished<\/span>[\s\S]*?Terminal 1<\/span>[\s\S]*?Project 2<\/span>[\s\S]*?>now</,
 	);
-	assert.match(markup, /Command finished<\/span>[\s\S]*?2 hours ago/);
+	assert.match(markup, /Command finished<\/span>[\s\S]*?>2h</);
 	assert.match(markup, /Agent is waiting for you/);
 	// A row whose time is unknown simply has no age line.
 	assert.equal(markup.match(/terminal-activity-menu__age/g)?.length, 2);

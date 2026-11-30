@@ -6,6 +6,7 @@
  * of All, which opens their list. The server selector is the only View option.
  */
 
+import { formatAgo } from '@terminay/design-system';
 import type {
 	AutomationDefinition,
 	AutomationRunEntry,
@@ -80,20 +81,9 @@ const OUTCOME_CHIP = {
 	neutral: undefined,
 } as const;
 
-/** "in 12m", "3h ago": a time relative to now, short. */
+/** "3h" for a run that happened, "Today 18:00" for one to come. */
 function relative(at: number, now: number): string {
-	const minutes = Math.round((at - now) / 60_000);
-	const size = Math.abs(minutes);
-	const text =
-		size < 1
-			? 'now'
-			: size < 60
-				? `${size}m`
-				: size < 48 * 60
-					? `${Math.round(size / 60)}h`
-					: `${Math.round(size / 1440)}d`;
-	if (text === 'now') return text;
-	return minutes > 0 ? `in ${text}` : `${text} ago`;
+	return formatAgo(at, { now });
 }
 
 export function AutomationsCompactPage({

@@ -2,6 +2,7 @@
  * A bot's environment: Overview, Files, Shell, Desktop, and Containers.
  */
 
+import { formatDuration, formatSize } from '@terminay/design-system';
 import type {
 	BotEnvironmentOverview,
 	BotProfile,
@@ -51,24 +52,11 @@ const TAB_LABELS: Readonly<Record<BotEnvironmentSubTab, string>> = {
 };
 
 export function formatBytes(bytes: number | null): string {
-	if (bytes === null) return '—';
-	const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
-	let value = bytes;
-	let unit = 0;
-	while (value >= 1024 && unit < units.length - 1) {
-		value /= 1024;
-		unit += 1;
-	}
-	return `${value.toFixed(value >= 10 || unit === 0 ? 0 : 1)} ${units[unit]}`;
+	return bytes === null ? '—' : formatSize(bytes);
 }
 
 export function formatUptime(ms: number): string {
-	if (ms <= 0) return '—';
-	const m = Math.floor(ms / 60_000);
-	if (m < 60) return `${m}m`;
-	const h = Math.floor(m / 60);
-	if (h < 48) return `${h}h ${m % 60}m`;
-	return `${Math.floor(h / 24)}d ${h % 24}h`;
+	return ms <= 0 ? '—' : formatDuration(ms);
 }
 
 /** The protocol carries the engine's port bindings as JSON. Never display that wire format. */
@@ -101,8 +89,7 @@ function containerPorts(value: string): string[] {
 function containerAge(createdAt: string): string {
 	const date = Date.parse(createdAt);
 	if (!Number.isFinite(date)) return 'Unknown';
-	const age = shortAge(date, Date.now());
-	return age === 'now' ? 'Just now' : `${age} ago`;
+	return shortAge(date, Date.now());
 }
 
 export function BotEnvironmentPanel({
@@ -514,7 +501,7 @@ function OverviewView({
 									</span>
 									<span className="bots-faint">
 										{SESSION_STATE_LABELS[session.state]} ·{' '}
-										{shortAge(session.startedAt, Date.now())} ago
+										{shortAge(session.startedAt, Date.now())}
 									</span>
 								</li>
 							))}

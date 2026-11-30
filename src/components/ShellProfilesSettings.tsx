@@ -5,6 +5,7 @@ import type {
 	ShellProfileDefinition,
 	ShellProfilesClient,
 } from '@terminay/client-core';
+import { useConfirm } from '@terminay/design-system';
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 
 type EditableProfile = {
@@ -79,6 +80,7 @@ function mutationMessage(error: unknown): string {
 }
 
 export function ShellProfilesSettings({ client, serverIdentity }: ShellProfilesSettingsProps) {
+	const confirm = useConfirm();
 	const [catalogue, setCatalogue] = useState<ShellProfileCatalogue | null>(null);
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
@@ -199,11 +201,11 @@ export function ShellProfilesSettings({ client, serverIdentity }: ShellProfilesS
 	};
 	const deleteProfile = async (profile: ShellProfileCatalogueEntry) => {
 		if (!catalogue || catalogue.defaultProfileId === profile.id || profile.projectReferences.length > 0) return;
-		if (!confirm(`Delete ${profile.name}? Existing terminals will not change.`)) return;
+		if (!(await confirm({ title: `Delete ${profile.name}?`, body: 'The profile is removed. Existing terminals will not change.', verb: 'Delete' }))) return;
 		await runMutation((revision) => client.delete(profile.id, { expectedRevision: revision }), `${profile.name} deleted.`);
 	};
 	const resetProfiles = async () => {
-		if (!confirm('Reset shell profiles? Custom profiles will be removed and new terminals will use System default with the current-panel directory policy. Existing terminals will not change.')) return;
+		if (!(await confirm({ title: 'Reset shell profiles?', body: 'Custom profiles will be removed and new terminals will use System default with the current-panel directory policy. Existing terminals will not change.', verb: 'Reset' }))) return;
 		await runMutation((revision) => client.reset({ expectedRevision: revision }), 'Shell profiles reset.');
 	};
 

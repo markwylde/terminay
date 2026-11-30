@@ -1445,7 +1445,7 @@ test('Containers presents readable workloads without overflow or stacked actions
 			await row.locator('.bots-container__port').innerText(),
 			'8080 → 8080',
 		);
-		assert.match(await row.locator('time').innerText(), /2m ago/);
+		assert.match(await row.locator('time').innerText(), /^2m$/);
 		assert.ok(await row.locator('time').getAttribute('title'));
 		assert.match(
 			await page
@@ -1593,7 +1593,7 @@ test('Memories shows the index above the memories, with Edit only, its size, and
 		);
 		assert.equal(
 			await page.locator('[data-terminay-bot-memory-index-size]').innerText(),
-			'42 lines · 3.1 KiB',
+			'42 lines · 3.1 KB',
 		);
 		assert.equal(
 			await page.locator('[data-terminay-bot-memory-index-warning]').count(),
@@ -1687,7 +1687,7 @@ test('Memories says an index past the 1 MiB it counts has more lines than it cou
 			.waitFor();
 		assert.match(
 			await page.locator('[data-terminay-bot-memory-index-size]').innerText(),
-			/^More than 74,898 lines · 1\.0 MiB$/,
+			/^More than 74,898 lines · 1 MB$/,
 		);
 	} finally {
 		await page.close();
@@ -4428,7 +4428,7 @@ test('a large image is resized to fit, keeping shape and transparency', async ()
 		await shot(page, 'composer-large-image-resized');
 		assert.match(
 			await page.locator('.bots-composer__image-size').innerText(),
-			/^\d+\.\d [KM]B$/,
+			/^\d+(\.\d)? [KM]B$/,
 		);
 		// The keyboard stays in the composer once the choice has gone.
 		assert.equal(

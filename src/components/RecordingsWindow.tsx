@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { formatAgo, formatDuration, formatSize, useConfirm } from '@terminay/design-system'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { Terminal } from '@xterm/xterm'
 import {
@@ -110,21 +111,8 @@ function formatDate(value: string | null): string {
   }
 }
 
-function formatDuration(ms: number | null): string {
-  if (typeof ms !== 'number') {
-    return 'Unknown'
-  }
-
-  const totalSeconds = Math.max(0, Math.round(ms / 1000))
-  const minutes = Math.floor(totalSeconds / 60)
-  const seconds = totalSeconds % 60
-  return `${minutes}:${String(seconds).padStart(2, '0')}`
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+function recordingLength(ms: number | null): string {
+  return typeof ms === 'number' ? formatDuration(Math.max(0, ms)) : 'Unknown'
 }
 
 /** Only what is known: no "Unknown folder" or "exit unknown" filler. */
@@ -136,18 +124,17 @@ function replayDetail(recording: TerminalRecordingListItem): string {
   return [
     formatDate(recording.startedAt),
     recording.cwdLabel,
-    recording.durationMs === null ? null : formatDuration(recording.durationMs),
-    recording.bytesWritten > 0 ? formatBytes(recording.bytesWritten) : null,
+    recording.durationMs === null ? null : recordingLength(recording.durationMs),
+    recording.bytesWritten > 0 ? formatSize(recording.bytesWritten) : null,
     exit,
   ]
     .filter(Boolean)
     .join(' · ')
 }
 
-/** "Updated just now" / "Updated 3 min ago", as the Pull Requests page says it. */
+/** "Updated now" / "Updated 3m", as the Pull Requests page says it. */
 function updatedAgo(loadedAt: number, now: number): string {
-  const minutes = Math.floor((now - loadedAt) / 60_000)
-  return minutes < 1 ? 'Updated just now' : `Updated ${minutes} min ago`
+  return `Updated ${formatAgo(loadedAt, { now })}`
 }
 
 function formatPlaybackTime(seconds: number): string {
@@ -513,8 +500,18 @@ export function RecordingsWindow({ client }: { readonly client: RecordingsClient
   return <RecordingsWindowContent client={client} />
 }
 
+/** What is asked before a recording is deleted (rule 31). */
+function deleteRecordingQuestion(recording: TerminalRecordingListItem | undefined) {
+  return {
+    title: recording === undefined ? 'Delete this recording?' : `Delete ${getRecordingDisplayTitle(recording)}?`,
+    body: 'The recording is permanently removed. This cannot be undone.',
+    verb: 'Delete',
+  }
+}
+
 /** One server's recordings, newest first, with search and date groups. */
 function useRecordingsLibrary(client: RecordingsClient) {
+  const confirm = useConfirm()
   const [recordings, setRecordings] = useState<TerminalRecordingListItem[]>([])
   const [query, setQuery] = useState('')
   const [isLoading, setIsLoading] = useState(true)
@@ -579,7 +576,8 @@ function useRecordingsLibrary(client: RecordingsClient) {
 
   const deleteRecording = useCallback(
     async (recordingId: string): Promise<boolean> => {
-      if (!confirm('Delete this recording? This cannot be undone.')) return false
+      const listed = recordings.find((recording) => recording.recordingId === recordingId)
+      if (!(await confirm(deleteRecordingQuestion(listed)))) return false
       try {
         await client.delete(recordingId)
       } catch (error) {
@@ -590,13 +588,14 @@ function useRecordingsLibrary(client: RecordingsClient) {
       void loadRecordings()
       return true
     },
-    [client, loadRecordings],
+    [client, confirm, loadRecordings, recordings],
   )
 
   return { deleteRecording, groupedRecordings, isLoading, listErrorText, loadRecordings, loadedAt, query, recordings, setQuery }
 }
 
 function RecordingsWindowContent({ client }: { readonly client: RecordingsClient }) {
+  const confirm = useConfirm()
   const library = useRecordingsLibrary(client)
   const { loadRecordings, recordings } = library
   const [selectedRecordingId, setSelectedRecordingId] = useState<string | null>(null)
@@ -611,10 +610,10 @@ function RecordingsWindowContent({ client }: { readonly client: RecordingsClient
   const selectedRecording = recordings.find((recording) => recording.recordingId === selectedRecordingId) ?? null
 
   const onDelete = async () => {
-    if (!selectedRecordingId || !confirm('Delete this recording?')) {
+    if (!selectedRecordingId || !selectedRecording) {
       return
     }
-    if (!selectedRecording) {
+    if (!(await confirm(deleteRecordingQuestion(selectedRecording)))) {
       return
     }
     await client.delete(selectedRecording.recordingId)
@@ -633,7 +632,7 @@ function RecordingsWindowContent({ client }: { readonly client: RecordingsClient
         recordings={recordings}
         selectedRecordingId={selectedRecordingId}
         titleFor={getRecordingDisplayTitle}
-        durationFor={formatDuration}
+        durationFor={recordingLength}
       />}>
         {library.listErrorText ? <div className="recordings-error" role="alert">{library.listErrorText}</div> : null}
         <RecordingsReplayPane
@@ -701,7 +700,7 @@ export function RecordingsTimeline({
         recordings={recordings}
         selectedRecordingId={null}
         titleFor={getRecordingDisplayTitle}
-        durationFor={formatDuration}
+        durationFor={recordingLength}
         layout="page"
         compact={compact}
       />
@@ -722,6 +721,7 @@ export function RecordingReplay({
   readonly onTitle?: (title: string) => void
   readonly recordingId: string
 }) {
+  const confirm = useConfirm()
   const [recording, setRecording] = useState<TerminalRecordingListItem | null>(null)
   const [errorText, setErrorText] = useState<string | null>(null)
 
@@ -754,7 +754,7 @@ export function RecordingReplay({
   }, [onTitle, recording])
 
   const onDelete = async () => {
-    if (recording === null || !confirm('Delete this recording?')) return
+    if (recording === null || !(await confirm(deleteRecordingQuestion(recording)))) return
     await client.delete(recording.recordingId)
     onDeleted()
   }

@@ -45,9 +45,9 @@ test('figures and tooltip detail for each metric', () => {
 	assert.equal(by.cpu?.figure, '42%');
 	assert.equal(by.cpu?.detail, 'Host CPU 42% of 8 cores');
 	assert.equal(by.memory?.figure, '38%');
-	assert.equal(by.memory?.detail, 'Host Memory 38%: 6.0 GB used of 16.0 GB');
+	assert.equal(by.memory?.detail, 'Host Memory 38%: 6 GB used of 16 GB');
 	assert.equal(by.network?.figure, '1.2 MB/s');
-	assert.equal(by.network?.detail, 'Host Network: 1.0 MB/s received, 200 KB/s sent');
+	assert.equal(by.network?.detail, 'Host Network: 1 MB/s received, 200 KB/s sent');
 	assert.equal(by.disk?.figure, '512 B/s');
 	assert.equal(by.disk?.detail, 'Host Disk I/O: 0 B/s read, 512 B/s written');
 	assert.equal(by.cpu?.max, 100);
@@ -74,7 +74,7 @@ test('rate graphs scale to the busiest sample in view', () => {
 test('rates read in short human units', () => {
 	assert.equal(formatHostStatsRate(0), '0 B/s');
 	assert.equal(formatHostStatsRate(1536), '1.5 KB/s');
-	assert.equal(formatHostStatsRate(5 * 1024 ** 2), '5.0 MB/s');
+	assert.equal(formatHostStatsRate(5 * 1024 ** 2), '5 MB/s');
 });
 
 test('sparkline points sit newest at the right, scaled to the graph', () => {

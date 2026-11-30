@@ -1,6 +1,13 @@
 export * from './buttons.tsx';
 export * from './content.tsx';
-export { Confirm, type ConfirmProps, ConfirmProvider, useConfirm } from './dialogs.tsx';
+export {
+	askConfirm,
+	Confirm,
+	type ConfirmProps,
+	type ConfirmQuestion,
+	ConfirmProvider,
+	useConfirm,
+} from './dialogs.tsx';
 export * from './fields.tsx';
 export * from './format.ts';
 export { Icon, type LucideIcon } from './icons.tsx';

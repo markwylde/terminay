@@ -5,7 +5,7 @@
  */
 
 import type { HostStatsSample } from '@terminay/protocol';
-import { formatStatusBarFileSize } from './workspaceStatusBarModel.ts';
+import { formatSize } from '@terminay/design-system';
 
 /** Samples kept for the graphs. At the default 5 s that is two and a half minutes. */
 export const HOST_STATS_HISTORY = 30;
@@ -50,7 +50,7 @@ export function appendHostStatsSample(
 
 export function formatHostStatsRate(bytesPerSecond: number): string {
 	const rounded = Math.round(bytesPerSecond);
-	return `${formatStatusBarFileSize(rounded)}/s`;
+	return `${formatSize(rounded)}/s`;
 }
 
 export function formatHostStatsPercent(percent: number): string {
@@ -95,7 +95,7 @@ function describe(metric: HostStatsMetric, sample: HostStatsSample): { figure: s
 			const figure = formatHostStatsPercent(memoryPercent(memory));
 			return {
 				figure,
-				detail: `Memory ${figure}: ${formatStatusBarFileSize(memory.usedBytes)} used of ${formatStatusBarFileSize(memory.totalBytes)}`,
+				detail: `Memory ${figure}: ${formatSize(memory.usedBytes)} used of ${formatSize(memory.totalBytes)}`,
 			};
 		}
 		case 'network': {

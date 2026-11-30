@@ -282,6 +282,7 @@ function OptionPopup({
 						<Icon of={SearchIcon} />
 					</span>
 					<input
+						className="tds-find-input"
 						ref={search}
 						type="search"
 						aria-label={`Search ${label.toLowerCase()}`}
@@ -412,6 +413,7 @@ export function Search({ label, value, onChange, count, onKeyDown, inputRef, dat
 				<Icon of={SearchIcon} />
 			</span>
 			<input
+				className="tds-find-input"
 				type="search"
 				ref={inputRef}
 				aria-label={label}

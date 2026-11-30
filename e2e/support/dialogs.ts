@@ -65,6 +65,34 @@ function installDialogStubsInPage(): void {
     return response
   }
 
+  // The design system's confirmation (`Confirm` in @terminay/design-system) is
+  // real DOM: an alertdialog holding a title, a body, the verb button and
+  // Cancel. It is answered here from the same queue as `window.confirm`, and
+  // recorded the same way, with the title and body as the message.
+  const answered = new WeakSet<Element>()
+  const answerDesignSystemConfirms = () => {
+    for (const dialog of document.querySelectorAll('.tds-dialog[role="alertdialog"]')) {
+      if (answered.has(dialog)) continue
+      const buttons = [...dialog.querySelectorAll<HTMLButtonElement>('.tds-dialog-actions button')]
+      const cancelButton = buttons.find((button) => button.textContent?.trim() === 'Cancel')
+      const verbButton = buttons.find((button) => button !== cancelButton)
+      if (!cancelButton || !verbButton) continue
+      answered.add(dialog)
+      const response =
+        dialogState.confirmQueue.length > 0 ? dialogState.confirmQueue.shift() ?? true : dialogState.confirmDefault
+      const title = dialog.querySelector('h2')?.textContent ?? ''
+      const body = dialog.querySelector('p')?.textContent ?? ''
+      dialogState.calls.push({
+        kind: 'confirm',
+        message: body ? `${title}\n\n${body}` : title,
+        response,
+      })
+      ;(response ? verbButton : cancelButton).click()
+    }
+  }
+  new MutationObserver(answerDesignSystemConfirms).observe(document, { childList: true, subtree: true })
+  answerDesignSystemConfirms()
+
   window.prompt = (message?: string, defaultValue?: string) => {
     const response =
       dialogState.promptQueue.length > 0 ? dialogState.promptQueue.shift() ?? null : dialogState.promptDefault

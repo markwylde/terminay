@@ -8,6 +8,7 @@
  * opens the workflow's terminal. Every piece of workflow text is a text node.
  */
 
+import { formatAgo } from '@terminay/design-system';
 import { ChevronLeft, SquareTerminal } from 'lucide-react';
 import { type ReactElement, useEffect, useLayoutEffect, useRef } from 'react';
 import { CompactSectionPage } from '../compact/CompactSectionPage';
@@ -101,16 +102,9 @@ const GROUP_OPTIONS: readonly Readonly<{
 	{ value: 'workflow', label: 'Workflow' },
 ];
 
-/** "4m", "2h", "3d": how long ago, for a row's trailing age. */
+/** "4m", "2h", "3d ago": how long ago, for a row's trailing age. */
 export function shortSince(at: number | null, now: number): string | undefined {
-	if (at === null) return undefined;
-	const seconds = Math.max(0, Math.round((now - at) / 1000));
-	if (seconds < 60) return 'now';
-	const minutes = Math.round(seconds / 60);
-	if (minutes < 60) return `${minutes}m`;
-	const hours = Math.round(minutes / 60);
-	if (hours < 48) return `${hours}h`;
-	return `${Math.round(hours / 24)}d`;
+	return at === null ? undefined : formatAgo(Math.min(at, now), { now });
 }
 
 /** The one line a row says about where the workflow is. */

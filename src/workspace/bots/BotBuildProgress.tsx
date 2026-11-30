@@ -1,3 +1,4 @@
+import { formatDuration } from '@terminay/design-system';
 import type { BotBuildProgress, BotBuildStepState } from '@terminay/protocol';
 import { Check, ChevronRight, Circle, LoaderCircle, X } from 'lucide-react';
 import {
@@ -289,10 +290,7 @@ function BuildProgressPage({
 		};
 	}, [onBack]);
 	const elapsed = progress
-		? Math.max(
-				0,
-				Math.floor(((progress.endedAt ?? now) - progress.startedAt) / 1000),
-			)
+		? Math.max(0, (progress.endedAt ?? now) - progress.startedAt)
 		: 0;
 	const outcome =
 		progress?.state === 'completed'
@@ -340,7 +338,7 @@ function BuildProgressPage({
 						</h1>
 						<p className="bots-faint">
 							{progress
-								? `${Math.floor(elapsed / 60)}m ${elapsed % 60}s · ${done} of ${total} steps`
+								? `${formatDuration(elapsed)} · ${done} of ${total} steps`
 								: 'Reading build progress…'}
 						</p>
 					</div>
