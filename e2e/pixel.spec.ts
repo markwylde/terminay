@@ -1,7 +1,7 @@
 import { execSync } from 'node:child_process';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { chooseOption } from './support/settings';
+import { chooseOption, settingsSwitch } from './support/settings';
 import { createStartedProject } from './support/project-start';
 import { activeTerminalPanel } from './support/terminal-session';
 
@@ -22,7 +22,7 @@ async function setPixel(
 	enabled: boolean,
 ) {
 	const settings = await appHarness.openSettingsWindow({ page, sectionId: 'pixel' });
-	const toggle = settings.getByLabel('Enable Pixel');
+	const toggle = settingsSwitch(settings, 'Enable Pixel');
 	if (enabled) await toggle.check();
 	else await toggle.uncheck();
 	await expect(settings.locator('.settings-status')).toContainText('Saved');

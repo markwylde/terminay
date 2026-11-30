@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { settingsSwitch } from './support/settings';
 import { waitUntilBusy } from './support/busy-terminals';
 import {
 	activeFolderWorkspace,
@@ -1289,11 +1290,9 @@ test('a terminal that runs git worktree add is moved into the new folder with no
 		page: mainWindow,
 		sectionId: 'shell-lifecycle',
 	});
-	const toggle = settings
-		.getByLabel('Move terminals into new worktree folders')
-		.locator('input[type="checkbox"]');
+	const toggle = settingsSwitch(settings, 'Move terminals into new worktree folders');
 	await expect(toggle).toBeChecked();
-	await toggle.evaluate((element) => (element as HTMLInputElement).click());
+	await toggle.click();
 	await expect(toggle).not.toBeChecked();
 	await settings.close();
 

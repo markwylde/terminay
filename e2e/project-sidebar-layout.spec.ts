@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, test } from './fixtures';
+import { settingsSwitch } from './support/settings';
 import { sendAppCommand } from './support/app';
 import {
 	openFileExplorer,
@@ -1312,10 +1313,9 @@ test('the left column switches between Tabs and Agents from icon tabs in its ban
 		page: mainWindow,
 		sectionId: 'agent-integration',
 	});
-	const toggle = settingsWindow
-		.getByLabel('Agent status and sidebar')
-		.locator('input[type="checkbox"]');
-	await toggle.evaluate((element) => (element as HTMLInputElement).click());
+	const toggle = settingsSwitch(settingsWindow, 'Agent status and sidebar');
+	await expect(toggle).toBeChecked();
+	await toggle.click();
 	await expect(toggle).not.toBeChecked();
 	await settingsWindow.close();
 	await expect(leftColumn(mainWindow).getByRole('tab')).toHaveCount(0);
