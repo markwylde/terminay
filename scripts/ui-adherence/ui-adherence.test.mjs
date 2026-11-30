@@ -167,7 +167,7 @@ test('an answer that is an error or has no shape is refused', (t) => {
 	chmodSync(fake, 0o755);
 	assert.throws(() => ask(directory, 'x', { bin: fake, token: 't' }), /stopped early: Credit balance is too low/);
 	writeFileSync(fake, '#!/bin/sh\ncat >/dev/null\necho not json\nexit 3\n');
-	assert.throws(() => ask(directory, 'x', { bin: fake, token: 't' }), /gave no answer \(exit 3\)/);
+	assert.throws(() => ask(directory, 'x', { bin: fake, token: 't' }), /gave no answer \(exit 3\): not json/);
 });
 
 test('what the reviewer writes cannot break out of the report', () => {

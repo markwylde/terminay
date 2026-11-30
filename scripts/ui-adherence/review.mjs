@@ -182,7 +182,9 @@ export function ask(root, prompt, { bin = process.env.CLAUDE_BIN || 'claude', to
 	try {
 		out = JSON.parse(result.stdout);
 	} catch {
-		throw new Error(`the reviewer gave no answer (exit ${result.status})`);
+		// Say what it said instead, so a failed sign-in or a bad flag can be told apart.
+		const said = `${result.stderr ?? ''} ${result.stdout ?? ''}`.replace(/\s+/g, ' ').trim().slice(0, 300);
+		throw new Error(`the reviewer gave no answer (exit ${result.status})${said ? `: ${said}` : ''}`);
 	}
 	if (out.is_error || !out.structured_output) throw new Error(`the reviewer stopped early: ${String(out.result ?? out.subtype ?? 'no answer').slice(0, 200)}`);
 	return out.structured_output;
