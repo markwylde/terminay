@@ -32,6 +32,7 @@ import {
 	EmptyState,
 	Field,
 	Form,
+	formatAgo,
 	formatFull,
 	formatWhen,
 	Icon,
@@ -157,6 +158,11 @@ const AUTOMATION_SPACE_KIND = 'automations';
 /** A time as every automation screen writes it: Today 06:00, Mon 09:00, 1 Dec 08:00. */
 function formatTime(at: number, now: number): string {
 	return formatWhen(at, { now });
+}
+
+/** A time that has passed, as every screen writes it: now, 4m, 13h, 6d ago, 12 Oct. */
+function formatPast(at: number, now: number): string {
+	return formatAgo(at, { now: Math.max(now, at) });
 }
 
 /** The automation space and its terminals on one connection, kept live. */
@@ -1058,7 +1064,7 @@ export function AutomationsListPanel({ data: shared, host }: PanelProps) {
 												{...(group.run === undefined
 													? {}
 													: {
-															detail: `${automationName(group.run.automationId)} · ${formatTime(group.run.startedAt, now)}`,
+															detail: `${automationName(group.run.automationId)} · ${formatPast(group.run.startedAt, now)}`,
 														})}
 												onOpen={(panelId) =>
 													host.open({ kind: 'terminal', serverId, panelId })
@@ -1394,7 +1400,7 @@ export function AutomationDetailPanel({
 										key={run.runId}
 										data-terminay-automation-run={run.runId}
 										mark={<StatusDot status={runStatus(run).status} />}
-										title={formatTime(run.startedAt, now)}
+										title={formatPast(run.startedAt, now)}
 										detail={
 											<>
 												<span
@@ -1414,7 +1420,7 @@ export function AutomationDetailPanel({
 											run.status === 'running' ? undefined : (
 												<Button
 													kind="quiet"
-													aria-label={`Delete run from ${formatTime(run.startedAt, now)}`}
+													aria-label={`Delete the run from ${formatFull(run.startedAt)}`}
 													data-terminay-automation-delete-run={run.runId}
 													onClick={() =>
 														void perform(async () => {
@@ -1561,7 +1567,7 @@ export function AutomationRunPanel({
 	const name = automation?.name ?? 'Deleted automation';
 	useTabTitle(
 		host,
-		run === undefined ? undefined : `${name} · ${formatTime(run.startedAt, now)}`,
+		run === undefined ? undefined : `${name} · ${formatPast(run.startedAt, now)}`,
 	);
 	useCloseWhenGone(
 		host,
@@ -1594,7 +1600,7 @@ export function AutomationRunPanel({
 	return (
 		<AutomationPage
 			title={name}
-			note={`Run from ${formatTime(run.startedAt, now)}`}
+			note={`Run · ${formatPast(run.startedAt, now)}`}
 			data={{ 'data-terminay-automation-run-page': run.runId }}
 			{...(host.compact ? { onBack: host.requestClose } : {})}
 			actions={
@@ -1818,7 +1824,7 @@ export function AutomationTerminalPanel({
 			note={
 				group?.run === undefined
 					? 'Automation terminal'
-					: `${automationName} · ${formatTime(group.run.startedAt, now)}`
+					: `${automationName} · ${formatPast(group.run.startedAt, now)}`
 			}
 			data={{ 'data-terminay-automation-terminal-page': terminal.sessionId }}
 			{...(host.compact ? { onBack: host.requestClose } : {})}

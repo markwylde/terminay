@@ -78,6 +78,7 @@ import {
 	type DashboardBoardItem,
 	type DashboardBoardLane,
 	type DashboardViewMode,
+	boardColumnFor,
 	boardColumnForItem,
 	buildDashboardBoardItems,
 	buildDashboardBoardLanes,
@@ -415,9 +416,9 @@ function PanelRow({
 				</span>
 			}
 			value={
-				// The word the dot stands for, as the cards word it.
+				// The word the dot stands for: the Board column the row is in.
 				<span className="workspace-dashboard__row-state">
-					{rowStatusText(row)}
+					{rowStatusWords(row)}
 				</span>
 			}
 		/>
@@ -434,6 +435,18 @@ const CHECKS_ICON: Readonly<Record<ChecksTone, typeof CircleX>> = {
 	pending: CircleDashed,
 	passed: CircleCheck,
 };
+
+/**
+ * A row's status in the dashboard's own words (Idle, Working, Needs you, Done,
+ * Untracked), with the finer state as detail: "Needs you, blocked".
+ */
+function rowStatusWords(row: DashboardPanelRow): string {
+	if (row.untracked) return DASHBOARD_BOARD_COLUMN_LABELS.untracked;
+	const column = boardColumnFor(row.status);
+	const word = DASHBOARD_BOARD_COLUMN_LABELS[column];
+	if (row.unknown) return `${word}, unknown`;
+	return column === 'attention' ? `${word}, ${row.status}` : word;
+}
 
 /** A panel's state as a word. */
 function rowStatusText(row: DashboardPanelRow): string {

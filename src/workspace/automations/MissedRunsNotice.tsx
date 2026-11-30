@@ -13,7 +13,7 @@ import {
 	Button,
 	Dark,
 	Form,
-	formatWhen,
+	formatAgo,
 	Row,
 } from '@terminay/design-system';
 import { useState } from 'react';
@@ -84,8 +84,8 @@ export function MissedRunsNotice({ automations }: MissedRunsNoticeProps) {
 										title={`${name}${namesServers ? ` · ${server.label}` : ''}`}
 										detail={
 											record.missedCount === 1
-												? `Missed ${formatWhen(record.latestDueAt)}`
-												: `Missed ${record.missedCount} times, last ${formatWhen(record.latestDueAt)}`
+												? `Missed ${formatAgo(record.latestDueAt)}`
+												: `Missed ${record.missedCount} times, last ${formatAgo(record.latestDueAt)}`
 										}
 										action={
 											<Button
