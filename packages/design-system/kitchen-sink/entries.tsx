@@ -389,6 +389,66 @@ function FieldsDemo() {
 	);
 }
 
+function SettingsCardDemo() {
+	const [size, setSize] = useState('14');
+	const [shell, setShell] = useState('zsh');
+	const [name, setName] = useState('Rainy');
+	const [notes, setNotes] = useState(
+		'Keep the stations tidy.\nAsk before deleting.',
+	);
+	const [copy, setCopy] = useState(true);
+	const [bell, setBell] = useState(false);
+	return (
+		<Page header={<PageHeader title="Settings card" />}>
+			<Section title="Terminal">
+				<Form card label="Terminal">
+					<SwitchRow
+						label="Copy on select"
+						detail="Copies what you select as soon as you let go."
+						checked={copy}
+						onChange={setCopy}
+					/>
+					<SwitchRow label="Bell" checked={bell} onChange={setBell} />
+					<Choice
+						label="Shell"
+						help="Starts in every new terminal."
+						value={shell}
+						onChange={setShell}
+						options={[
+							{ value: 'zsh', label: 'zsh' },
+							{ value: 'bash', label: 'bash' },
+						]}
+					/>
+					<Field
+						label="Font size"
+						value={size}
+						onChange={setSize}
+						range={{ min: 8, max: 32, step: 1 }}
+						help="From 8 to 32 points."
+					/>
+				</Form>
+			</Section>
+			<Section title="Bot">
+				<Form card label="Bot">
+					<Field
+						label="Name"
+						value={name}
+						onChange={setName}
+						help="Shown on its tab."
+					/>
+					<Field
+						label="Instructions"
+						rows={3}
+						value={notes}
+						onChange={setNotes}
+						help="Read at the start of every session."
+					/>
+				</Form>
+			</Section>
+		</Page>
+	);
+}
+
 function FormDemo() {
 	const [name, setName] = useState('');
 	const [wrong, setWrong] = useState(false);
@@ -724,6 +784,7 @@ export const entries: Entry[] = [
 	{ id: 'sidebar', title: 'Sidebar page', group: 'Pages', components: ['SidebarPage'], Demo: SidebarDemo },
 	{ id: 'headers', title: 'Headers and tabs', group: 'Pages', components: ['Page', 'PageHeader', 'EntityHeader', 'Tabs', 'PlaceRows'], Demo: HeadersDemo },
 	{ id: 'form', title: 'Form', group: 'Pages', components: ['Form'], Demo: FormDemo },
+	{ id: 'card', title: 'Settings card', group: 'Pages', components: ['Form', 'Section'], Demo: SettingsCardDemo },
 	{ id: 'rows', title: 'Rows', group: 'Lists', components: ['Row', 'Section', 'ColumnHeads', 'Body'], Demo: RowsDemo },
 	{ id: 'tree', title: 'Tree', group: 'Lists', components: ['TreeRow'], Demo: TreeDemo },
 	{ id: 'search', title: 'Search and filters', group: 'Lists', components: ['Search', 'FilterStrip'], Demo: SearchDemo },

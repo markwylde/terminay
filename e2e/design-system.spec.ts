@@ -113,8 +113,9 @@ function measure(page: Page) {
 				'label',
 			);
 		}
+		// In a card a field is a box inside the row, or at the row's end: its label holds the edge.
 		for (const element of all('.tds-input'))
-			check(element, textLeft(element), edge, 'field text');
+			if (!element.closest('.tds-card')) check(element, textLeft(element), edge, 'field text');
 		for (const element of all('.tds-choice-label'))
 			check(
 				element,
@@ -145,6 +146,7 @@ const ENTRIES = [
 	'sidebar',
 	'headers',
 	'form',
+	'card',
 	'rows',
 	'tree',
 	'search',
@@ -438,6 +440,45 @@ test('list and detail are side by side from 600px and one at a time below it', a
 	await page.getByRole('button', { name: 'Memories' }).click();
 	await page.locator('.tds-back', { hasText: 'Rainy' }).click();
 	await expect(page.getByRole('button', { name: 'Triggers' })).toBeVisible();
+});
+
+test('a card of settings is a band to both edges on a phone and a card with controls at its end when wide', async ({
+	page,
+}) => {
+	await open(page, 'card', 390);
+	const box = () =>
+		page.evaluate(() => {
+			const card = document.querySelector(
+				'[data-entry="card"] .tds-card',
+			) as HTMLElement;
+			const pane = card.closest('.tds-pane, .tds-page') as HTMLElement;
+			const choice = card.querySelector('.tds-choice-box') as HTMLElement;
+			const help = card.querySelector('.tds-help') as HTMLElement;
+			return {
+				left:
+					card.getBoundingClientRect().left - pane.getBoundingClientRect().left,
+				right:
+					pane.getBoundingClientRect().right -
+					card.getBoundingClientRect().right,
+				bar: pane.offsetWidth - pane.clientWidth,
+				choiceEnd:
+					card.getBoundingClientRect().right -
+					choice.getBoundingClientRect().right,
+				helpInside: card.contains(help),
+				radius: getComputedStyle(card).borderTopLeftRadius,
+			};
+		});
+	expect(await box()).toMatchObject({
+		left: 0,
+		right: 0,
+		bar: 0,
+		helpInside: true,
+		radius: '0px',
+	});
+	await open(page, 'card', 960);
+	const wide = await box();
+	expect(wide).toMatchObject({ left: 8, helpInside: true, radius: '10px' });
+	expect(wide.choiceEnd).toBeCloseTo(16, 0);
 });
 
 for (const scheme of ['light', 'dark'] as const) {

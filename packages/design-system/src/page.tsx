@@ -448,15 +448,21 @@ export function Body({ children }: { children: ReactNode }) {
 	return <div className="tds-body tds-pane">{children}</div>;
 }
 
-/** Fields and settings, up to 640px, on the left ruler (rule 20). */
+/**
+ * Fields and settings, up to 640px, on the left ruler (rule 20). `card` groups
+ * them on one ground: a band from edge to edge under 600px, and a bordered
+ * card with each control at its end above.
+ */
 export function Form({
 	children,
 	onSubmit,
 	submit,
 	busy,
 	label,
+	card,
 }: {
 	children: ReactNode;
+	card?: boolean;
 	/** Returns the name of the first field in error, to focus it. */
 	onSubmit?: () => undefined | string | Promise<undefined | string>;
 	/** Names what it makes. Never disabled (rule 34). */
@@ -477,7 +483,7 @@ export function Form({
 				if (wrong) form.current?.querySelector<HTMLElement>(`[name="${CSS.escape(wrong)}"]`)?.focus();
 			}}
 		>
-			{children}
+			{card ? <div className="tds-card">{children}</div> : children}
 			{submit ? (
 				<div className="tds-actions">
 					<Button kind="primary" type="submit" busy={busy}>

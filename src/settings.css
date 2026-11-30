@@ -1536,17 +1536,33 @@
   background: linear-gradient(90deg, #ff5f57, #ffbd2e, #28c840, #0a84ff, #bf5af2);
 }
 
+/* A colour's value and its picker share one row: the picker sits in the end of the box. */
+.settings-color-value {
+  position: relative;
+}
+
+.settings-color-value .tds-input {
+  padding-inline-end: 44px;
+}
+
 .settings-color-swatch {
+  position: absolute;
+  inset: auto calc(var(--tds-g) + 8px) 24px auto;
   display: block;
-  width: 32px;
-  height: 32px;
-  margin-top: var(--settings-space-2);
+  width: 24px;
+  height: 24px;
   border-radius: var(--tds-radius);
   border: 1px solid var(--tds-field-line);
   padding: 0;
   overflow: hidden;
   cursor: pointer;
   background: transparent;
+}
+
+@container tds-page (min-width: 600px) {
+  .settings-color-swatch {
+    inset-block-end: calc(50% - 12px);
+  }
 }
 
 .settings-color-swatch::-webkit-color-swatch-wrapper {

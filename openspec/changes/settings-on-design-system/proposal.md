@@ -6,6 +6,7 @@ Settings is the screen with the most controls and it breaks the written UI rules
 
 - Settings is a sidebar page built from the design system: categories in a sidebar from 600px, and below that a list of categories that opens one category with a Back link.
 - Ordinary settings use the shared parts: a switch row for on/off, the shared choice for one of several, the shared field for text and numbers, shared sections and buttons. Number settings with a range keep their slider.
+- Settings are grouped in cards: each group's name sits above one ground that holds all its settings, with the control at the end of each row from 600px, and a band that reaches both edges on a phone. Categories keep their icons in the sidebar.
 - Save status and "Reset to defaults…" move to the page header. A failed save shows a banner that names the setting and the value it went back to.
 - Deleting the stored OpenAI key asks first through the shared confirmation.
 - The shared parts take light colours when the system is light and dark colours when it is dark.

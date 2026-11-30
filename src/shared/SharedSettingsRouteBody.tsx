@@ -23,6 +23,8 @@ import {
 export interface SharedSettingsRouteCategory {
   readonly id: string
   readonly label: string
+  /** The mark beside its name in the list of categories. */
+  readonly icon?: ReactNode
   /** Number of items in a collection category, shown beside its name. */
   readonly count?: number
 }
@@ -197,6 +199,7 @@ export function SharedSettingsRouteBody({
     section.categories.map((category) => ({
       id: category.id,
       label: category.label,
+      ...(category.icon === undefined ? {} : { icon: category.icon }),
       ...(section.label === '' ? {} : { group: section.label }),
       ...(category.count === undefined ? {} : { count: category.count }),
       data: { 'data-settings-category': category.id },

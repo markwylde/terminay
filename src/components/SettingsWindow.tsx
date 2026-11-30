@@ -31,6 +31,7 @@ import {
 	useConfirm,
 } from '@terminay/design-system';
 import type { ReactNode } from 'react';
+import { getCategoryIcon } from './settings/categoryIcons';
 import {
 	useCallback,
 	useEffect,
@@ -1208,6 +1209,7 @@ export function SettingsWindow({
 				visibleCategories.map((category) => ({
 					id: category.id,
 					label: category.label,
+					icon: getCategoryIcon(category.id),
 				})),
 				{
 					...(macrosAvailable && macroEditor.isReady
@@ -1959,7 +1961,7 @@ export function SettingsWindow({
 					}}
 				/>
 			) : (
-				<Form label="Custom extension defaults">
+				<Form card label="Custom extension defaults">
 					{draft.fileViewer.customFileExtensions.map((entry, index) => (
 						<CustomFileExtensionRow
 							key={entry.extension}
@@ -2350,23 +2352,21 @@ export function SettingsWindow({
 								help="From 0 to 100 percent."
 							/>
 						) : (
-							<>
+							<div className="settings-color-value">
 								<Field
 									label={`${field.label} value`}
 									mono
 									value={stringValue}
 									onChange={(next) => void updateField(field, next)}
 								/>
-								<div className="settings-edge">
-									<input
-										className="settings-color-swatch"
-										type="color"
-										aria-label={`${field.label} picker`}
-										value={colorValue.slice(0, 7)}
-										onChange={(e) => void updateField(field, e.target.value)}
-									/>
-								</div>
-							</>
+								<input
+									className="settings-color-swatch"
+									type="color"
+									aria-label={`${field.label} picker`}
+									value={colorValue.slice(0, 7)}
+									onChange={(e) => void updateField(field, e.target.value)}
+								/>
+							</div>
 						)}
 					</>
 				);
@@ -2456,7 +2456,7 @@ export function SettingsWindow({
 						</div>
 					) : null}
 					{fields.length > 0 ? (
-						<Form label={heading}>
+						<Form card label={heading}>
 							{fields.map((field) => (
 								<div key={field.key} data-settings-field={field.key}>
 									{renderField(field)}
@@ -3022,7 +3022,7 @@ export function SettingsWindow({
 			{displayedCategories.some((category) => category.id === 'diagnostics') ? (
 				<div id="section-diagnostics" data-settings-section="diagnostics">
 					<Section title="Performance logging">
-						<Form label="Performance logging">
+						<Form card label="Performance logging">
 							<SwitchRow
 								label="Performance logging"
 								detail="Record process CPU, memory, event-loop delay, renderer call stacks, and occasional Chromium traces in the Diagnostics folder. Off by default. Logs stay on this device and are never uploaded. Help → Reveal Diagnostics Folder opens the same folder. For startup timing and live terminal usage you do not need this on: open Help → Performance Log."

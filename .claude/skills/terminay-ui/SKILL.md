@@ -30,7 +30,7 @@ Each rule has a **Do**, a **Don't** and what checks it. `npm run design-system` 
 | A list with detail | `ListDetail` | your own panes, or a third pane |
 | A list | `Section`, `Row`, `ColumnHeads` | cards, or a table |
 | Folders, files, agents | `TreeRow` | your own indent |
-| A setting | `SwitchRow`, `Choice`, `Field` inside `Form` | a native `select`, or label, control and help stacked by hand |
+| A setting | `SwitchRow`, `Choice`, `Field` inside `Form card`, one card per named `Section` | a native `select`, or label, control and help stacked by hand |
 | An action | `Button`, `IconButton` | a styled `button` |
 | More actions | `MenuButton`, `ContextMenu` with `useContextMenu` | a floating card |
 | A question | `Confirm` or `useConfirm` | `window.confirm`, or asking when Undo would do |
