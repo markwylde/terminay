@@ -1317,6 +1317,8 @@ test('the left column switches between Tabs and Agents from icon tabs in its ban
 	await expect(toggle).toBeChecked();
 	await toggle.click();
 	await expect(toggle).not.toBeChecked();
+	// The change is saved before the window goes.
+	await expect(settingsWindow.locator('.settings-status')).toHaveText('Saved');
 	await settingsWindow.close();
 	await expect(leftColumn(mainWindow).getByRole('tab')).toHaveCount(0);
 	await expect(leftColumn(mainWindow).getByRole('tablist')).toHaveCount(0);

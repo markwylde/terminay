@@ -87,6 +87,8 @@ test('turning the setting off stops programs copying', async ({
 	await expect(toggle).toBeChecked();
 	await toggle.uncheck();
 	await expect(toggle).not.toBeChecked();
+	// The change is saved before the window goes.
+	await expect(settingsWindow.locator('.settings-status')).toHaveText('Saved');
 	await settingsWindow.close();
 
 	// The setting reaches the terminal asynchronously; once it has, a copy is

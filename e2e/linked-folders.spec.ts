@@ -1294,6 +1294,8 @@ test('a terminal that runs git worktree add is moved into the new folder with no
 	await expect(toggle).toBeChecked();
 	await toggle.click();
 	await expect(toggle).not.toBeChecked();
+	// The change is saved before the window goes.
+	await expect(settings.locator('.settings-status')).toHaveText('Saved');
 	await settings.close();
 
 	await terminalRowOf(mainWindow, sessionId).click();

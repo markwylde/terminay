@@ -128,6 +128,8 @@ test('turning shell integration off leaves new terminals without the function', 
 	await expect(toggle).toBeChecked();
 	await toggle.click();
 	await expect(toggle).not.toBeChecked();
+	// The change is saved before the window goes.
+	await expect(settingsWindow.locator('.settings-status')).toHaveText('Saved');
 	await settingsWindow.close();
 
 	const panel = await runInNewTerminal(
