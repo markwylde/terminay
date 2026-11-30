@@ -14,6 +14,18 @@
  */
 
 import {
+	Banner,
+	Confirm,
+	Dark,
+	EmptyState,
+	Form,
+	Icon,
+	Page,
+	PageHeader,
+	Row,
+	Section,
+} from '@terminay/design-system';
+import {
 	type DockviewApi,
 	DockviewReact,
 	type DockviewReadyEvent,
@@ -26,6 +38,7 @@ import {
 	Film,
 	GitPullRequest,
 	Monitor,
+	Search,
 	SquareTerminal,
 	Workflow,
 	X,
@@ -450,36 +463,45 @@ function HomeTabChip({
 function HomeEmptyState() {
 	const home = useHomeTabs();
 	return (
-		<div className="home-empty" data-terminay-home-empty="true">
-			<h2 className="home-empty__title">Nothing open in Home</h2>
-			<p className="home-empty__text">Open a section to get started.</p>
-			<div className="home-empty__sections">
-				{visibleHomeSections(home.hiddenSections).map((section) => (
-					<button
-						key={section}
-						type="button"
-						className="home-empty__section"
-						aria-label={`Open ${HOME_SECTION_LABELS[section]}`}
-						data-terminay-home-empty-section={section}
-						onClick={() => home.openSection(section)}
-					>
-						{HOME_SECTION_ICONS[section]}
-						{HOME_SECTION_LABELS[section]}
-					</button>
-				))}
-			</div>
-			<button
-				type="button"
-				className="home-empty__search"
-				data-terminay-home-empty-command-bar="true"
-				onClick={home.onOpenCommandBar}
+		<Dark>
+			<Page
+				label="Home"
+				className="home-empty"
+				data={{ 'data-terminay-home-empty': 'true' }}
+				header={<PageHeader title="Home" />}
 			>
-				Search projects, tabs, agents, and automations
-				{home.commandBarShortcutLabel ? (
-					<kbd className="home-empty__key">{home.commandBarShortcutLabel}</kbd>
-				) : null}
-			</button>
-		</div>
+				<Section title="Nothing open in Home">
+					<Form card label="Home sections">
+						<EmptyState text="Open a section to get started." />
+						{visibleHomeSections(home.hiddenSections).map((section) => (
+							<Row
+								key={section}
+								mark={HOME_SECTION_ICONS[section]}
+								title={HOME_SECTION_LABELS[section]}
+								end="next"
+								pressLabel={`Open ${HOME_SECTION_LABELS[section]}`}
+								pressData={{ 'data-terminay-home-empty-section': section }}
+								onPress={() => home.openSection(section)}
+							/>
+						))}
+						<Row
+							mark={<Icon of={Search} />}
+							title="Search projects, tabs, agents, and automations"
+							wrap
+							value={
+								home.commandBarShortcutLabel ? (
+									<kbd className="home-empty__key">
+										{home.commandBarShortcutLabel}
+									</kbd>
+								) : undefined
+							}
+							pressData={{ 'data-terminay-home-empty-command-bar': 'true' }}
+							onPress={home.onOpenCommandBar}
+						/>
+					</Form>
+				</Section>
+			</Page>
+		</Dark>
 	);
 }
 
@@ -906,19 +928,6 @@ export const HomeWorkspace = forwardRef<
 		if (!isCompact && api.hasMaximizedGroup()) api.exitMaximizedGroup();
 	}, [activeId, isCompact]);
 
-	// Escape answers the discard question with the safe answer.
-	useEffect(() => {
-		if (confirming === undefined) return;
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key !== 'Escape') return;
-			event.preventDefault();
-			event.stopPropagation();
-			setConfirming(undefined);
-		};
-		window.addEventListener('keydown', onKeyDown, true);
-		return () => window.removeEventListener('keydown', onKeyDown, true);
-	}, [confirming]);
-
 	const activeDescriptor = parseHomeTabId(activeId);
 	const currentSection =
 		activeDescriptor === undefined
@@ -1004,21 +1013,18 @@ export const HomeWorkspace = forwardRef<
 				<CompactHomeContext.Provider value={isCompact}>
 					<CompactDrawerEpochContext.Provider value={compactDrawerEpoch}>
 						{notice === undefined ? null : (
-							<div
-								className="home-notice"
-								role="status"
-								data-terminay-home-notice="true"
-							>
-								<span>{notice}</span>
-								<button
-									type="button"
-									className="home-notice__dismiss"
-									aria-label="Dismiss"
-									onClick={() => setNotice(undefined)}
-								>
-									<X size={12} aria-hidden="true" />
-								</button>
-							</div>
+							<Dark>
+								<div className="home-notice">
+									<Banner
+										title={notice}
+										action={{
+											label: 'Dismiss',
+											onPress: () => setNotice(undefined),
+										}}
+										data={{ 'data-terminay-home-notice': 'true' }}
+									/>
+								</div>
+							</Dark>
 						)}
 						<div
 							className={`home-tabs workspace dockview-theme-dark${isCompact ? ' workspace--compact-chrome' : ''}`}
@@ -1032,45 +1038,21 @@ export const HomeWorkspace = forwardRef<
 								onReady={handleReady}
 							/>
 						</div>
-						{confirming === undefined ? null : (
-							<div
-								className="home-confirm-overlay"
-								onClick={() => setConfirming(undefined)}
-							>
-								<div
-									className="home-confirm"
-									role="alertdialog"
-									aria-modal="true"
-									aria-label="Discard unsaved edits"
-									data-terminay-home-discard-dialog={confirming.id}
-									onClick={(event) => event.stopPropagation()}
-								>
-									<p className="home-confirm__text">
-										“{confirming.title}” has unsaved edits. Closing it discards
-										them.
-									</p>
-									<div className="home-confirm__actions">
-										<button
-											type="button"
-											className="automations-button"
-											data-terminay-home-keep-editing="true"
-											autoFocus
-											onClick={() => setConfirming(undefined)}
-										>
-											Keep editing
-										</button>
-										<button
-											type="button"
-											className="automations-button automations-button--danger"
-											data-terminay-home-discard="true"
-											onClick={() => forceClose(confirming.id)}
-										>
-											Discard
-										</button>
-									</div>
-								</div>
-							</div>
-						)}
+						<Dark>
+							<Confirm
+								open={confirming !== undefined}
+								title={`Discard unsaved edits to “${confirming?.title ?? ''}”?`}
+								body="Closing the tab discards them. Cancel keeps the tab open with what you typed."
+								verb="Discard edits"
+								data={{
+									'data-terminay-home-discard-dialog': confirming?.id ?? '',
+								}}
+								onAnswer={(yes) => {
+									if (yes && confirming !== undefined) forceClose(confirming.id);
+									else setConfirming(undefined);
+								}}
+							/>
+						</Dark>
 					</CompactDrawerEpochContext.Provider>
 				</CompactHomeContext.Provider>
 			</HomeTabsContext.Provider>

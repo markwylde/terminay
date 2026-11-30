@@ -20,14 +20,19 @@ import {
 } from '@terminay/client-core';
 import type { CronPreset, CronWeekday } from '@terminay/cron';
 import {
-	type FormEvent,
-	type ReactNode,
-	useEffect,
-	useId,
-	useMemo,
-	useState,
-	useRef,
-} from 'react';
+	Actions,
+	Banner,
+	Body,
+	Button,
+	CardPart,
+	Choice,
+	Field,
+	Form,
+	formatWhen,
+	Section,
+	SwitchRow,
+} from '@terminay/design-system';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
 	ACTION_LABELS,
 	AUTOMATION_EVENT_LABELS,
@@ -37,6 +42,7 @@ import {
 	launchesRunTerminal,
 	combinationProblem,
 	cronForPresetKind,
+	type DraftField,
 	formToDraft,
 	formTrigger,
 	presetForCron,
@@ -65,8 +71,6 @@ export type AutomationEditorProps = Readonly<{
 	now: number;
 	/** The IANA zone the server evaluates schedules in. Previews use it. */
 	timeZone?: string;
-	/** The page header, given the Cancel and Save controls to place in it. */
-	renderHeader: (controls: ReactNode) => ReactNode;
 	/**
 	 * What is in the form now, and whether it differs from what the editor was
 	 * opened with. Its tab uses this to title itself and to mark unsaved edits.
@@ -78,16 +82,13 @@ function pad(value: number): string {
 	return String(value).padStart(2, '0');
 }
 
-function formatPreviewTime(at: number, timeZone?: string): string {
-	return new Date(at).toLocaleString([], {
-		...(timeZone === undefined ? {} : { timeZone }),
-		weekday: 'short',
-		month: 'short',
-		day: 'numeric',
-		hour: '2-digit',
-		minute: '2-digit',
-	});
-}
+/** The form's own refusals, each on the field it names. */
+const FIELD_ATTRIBUTE: Readonly<Record<DraftField, string>> = {
+	maxDuration: 'max-duration',
+	cooldown: 'cooldown',
+	keepHistory: 'keep-history',
+	macro: 'macro',
+};
 
 /** Macros and shell profiles of the automation's server, best effort. */
 function useServerCatalogues(applicationClient: TerminayClient | undefined) {
@@ -127,71 +128,51 @@ function MacroFieldInput({
 	value: MacroFieldValue | undefined;
 	onChange: (value: MacroFieldValue) => void;
 }>) {
-	const id = useId();
-	const label = `${field.label || field.name}${field.required ? ' *' : ''}`;
+	const name = field.label || field.name;
+	const label = field.required ? `${name} (required)` : name;
 	switch (field.type) {
 		case 'checkbox':
 			return (
-				<Row label={label}>
-					<label className="automation-editor__check">
-						<input
-							id={id}
-							type="checkbox"
-							checked={
-								typeof value === 'boolean' ? value : field.defaultValue === true
-							}
-							onChange={(event) => onChange(event.target.checked)}
-						/>
-						{field.label || field.name}
-					</label>
-				</Row>
+				<SwitchRow
+					label={name}
+					checked={
+						typeof value === 'boolean' ? value : field.defaultValue === true
+					}
+					onChange={onChange}
+				/>
 			);
-		case 'select':
+		case 'select': {
+			const chosen = String(value ?? field.defaultValue ?? '');
 			return (
-				<Row label={label} htmlFor={id}>
-					<select
-						id={id}
-						className="automation-editor__input automation-editor__input--auto"
-						value={String(value ?? field.defaultValue ?? '')}
-						onChange={(event) => onChange(event.target.value)}
-					>
-						<option value="">Choose…</option>
-						{field.options.map((option) => (
-							<option key={option.value} value={option.value}>
-								{option.label}
-							</option>
-						))}
-					</select>
-				</Row>
+				<Choice
+					label={label}
+					value={chosen === '' ? null : chosen}
+					options={field.options.map((option) => ({
+						value: option.value,
+						label: option.label,
+					}))}
+					onChange={onChange}
+				/>
 			);
+		}
 		case 'number':
 			return (
-				<Row label={label} htmlFor={id}>
-					<input
-						id={id}
-						type="number"
-						className="automation-editor__input automation-editor__input--number"
-						value={String(value ?? '')}
-						placeholder={String(field.defaultValue ?? field.placeholder)}
-						onChange={(event) =>
-							onChange(
-								event.target.value === '' ? '' : Number(event.target.value),
-							)
-						}
-					/>
-				</Row>
+				<Field
+					label={label}
+					type="number"
+					value={String(value ?? '')}
+					placeholder={String(field.defaultValue ?? field.placeholder)}
+					onChange={(next) => onChange(next === '' ? '' : Number(next))}
+				/>
 			);
 		default:
 			return (
-				<Row label={label} htmlFor={id}>
-					<input
-						id={id}
-						className="automation-editor__input"
-						value={String(value ?? '')}
-						placeholder={field.placeholder || String(field.defaultValue ?? '')}
-						onChange={(event) => onChange(event.target.value)}
-					/>
-				</Row>
+				<Field
+					label={label}
+					value={String(value ?? '')}
+					placeholder={field.placeholder || String(field.defaultValue ?? '')}
+					onChange={onChange}
+				/>
 			);
 	}
 }
@@ -203,7 +184,6 @@ export function AutomationEditor({
 	onCancel,
 	onChange,
 	onSave,
-	renderHeader,
 	timeZone,
 }: AutomationEditorProps) {
 	const clientTimeZone = useMemo(
@@ -212,12 +192,18 @@ export function AutomationEditor({
 	);
 	const [form, setForm] = useState<AutomationForm>(initial);
 	const [saving, setSaving] = useState(false);
+	/** Why the server refused the save. */
 	const [error, setError] = useState<string>();
+	/** What the form itself refused, on the field it is about. */
+	const [wrong, setWrong] = useState<
+		Readonly<{ field: DraftField; message: string }>
+	>();
 	const { macros, profiles } = useServerCatalogues(applicationClient);
-	const baseId = useId();
-	const fieldId = (name: string) => `${baseId}-${name}`;
-	const update = (patch: Partial<AutomationForm>) =>
+	const root = useRef<HTMLElement>(null);
+	const update = (patch: Partial<AutomationForm>) => {
+		setWrong(undefined);
 		setForm((current) => ({ ...current, ...patch }));
+	};
 
 	// The editor's tab fixes what it edits for as long as it is open: what was
 	// typed is never replaced by a newer copy of the automation arriving.
@@ -272,15 +258,26 @@ export function AutomationEditor({
 		setPreset({ ...preset, hour, minute });
 	};
 
-	const submit = async (event: FormEvent) => {
-		event.preventDefault();
+	// The button always answers (rule 34): what the form cannot send is said on
+	// its field, which takes focus; everything else is the server's to refuse.
+	const submit = async () => {
+		if (saving) return;
 		const result = formToDraft(form);
 		if (!result.ok) {
-			setError(result.error);
+			setError(undefined);
+			setWrong({ field: result.field, message: result.error });
+			window.requestAnimationFrame(() =>
+				root.current
+					?.querySelector<HTMLElement>(
+						`[data-terminay-automation-field="${FIELD_ATTRIBUTE[result.field]}"]`,
+					)
+					?.focus(),
+			);
 			return;
 		}
 		setSaving(true);
 		setError(undefined);
+		setWrong(undefined);
 		try {
 			await onSave(result.draft);
 		} catch (cause) {
@@ -289,519 +286,429 @@ export function AutomationEditor({
 			setSaving(false);
 		}
 	};
-
-	const controls = (
-		<>
-			<button
-				type="button"
-				className="automations-button"
-				onClick={onCancel}
-				disabled={saving}
-			>
-				Cancel
-			</button>
-			<button
-				type="submit"
-				className="automations-button automations-button--primary"
-				disabled={saving}
-				data-terminay-automation-save="true"
-			>
-				{saving ? 'Saving…' : 'Save'}
-			</button>
-		</>
-	);
+	const errorFor = (field: DraftField) =>
+		wrong?.field === field ? wrong.message : undefined;
 
 	return (
-		<form
+		<section
+			ref={root}
 			className="automation-editor"
+			aria-label="Automation editor"
 			data-terminay-automation-editor={form.id ?? 'new'}
-			onSubmit={(event) => void submit(event)}
-			noValidate
+			onKeyDown={(event) => {
+				// Enter in a one-line field saves, as it does in any form.
+				if (
+					event.key !== 'Enter' ||
+					event.defaultPrevented ||
+					event.shiftKey ||
+					event.altKey ||
+					event.ctrlKey ||
+					event.metaKey ||
+					!(event.target instanceof HTMLInputElement)
+				)
+					return;
+				event.preventDefault();
+				void submit();
+			}}
 		>
-			{renderHeader(controls)}
-			<div className="automation-editor__body">
+			<Body>
 				{error === undefined ? null : (
-					<p
-						className="automations-banner automations-banner--error automation-editor__error"
+					<Banner
 						role="alert"
-						data-terminay-automation-error="true"
-					>
-						{error}
-					</p>
-				)}
-
-				<Row label="Name" htmlFor={fieldId('name')}>
-					<input
-						id={fieldId('name')}
-						className="automation-editor__input"
-						value={form.name}
-						placeholder="Fix conflicted pull requests"
-						onChange={(event) => update({ name: event.target.value })}
-						data-terminay-automation-field="name"
+						title="The automation was not saved"
+						detail={<span data-terminay-automation-error="true">{error}</span>}
 					/>
-				</Row>
-				<Row label="Enabled">
-					<label className="automation-editor__check">
-						<input
-							type="checkbox"
-							checked={form.enabled}
-							onChange={(event) => update({ enabled: event.target.checked })}
-							data-terminay-automation-field="enabled"
+				)}
+				<Section title="Automation">
+					<Form card label="Automation">
+						<Field
+							label="Name"
+							value={form.name}
+							placeholder="Fix conflicted pull requests"
+							onChange={(name) => update({ name })}
+							data={{ 'data-terminay-automation-field': 'name' }}
 						/>
-						Run on its trigger
-					</label>
-				</Row>
+						<SwitchRow
+							label="Enabled"
+							detail="Runs on its trigger"
+							checked={form.enabled}
+							onChange={(enabled) => update({ enabled })}
+							data={{ 'data-terminay-automation-field': 'enabled' }}
+						/>
+					</Form>
+				</Section>
 
-				<h3 className="automation-editor__section">When</h3>
-				<Row label="Trigger">
-					<div
-						className="workspace-dashboard__modes automation-editor__modes"
-						role="radiogroup"
-						aria-label="Trigger"
-					>
-						{(['schedule', 'event'] as const).map((kind) => (
-							<label
-								key={kind}
-								className={`workspace-dashboard__mode${form.triggerKind === kind ? ' workspace-dashboard__mode--selected' : ''}`}
-							>
-								<input
-									type="radio"
-									className="automation-editor__radio-input"
-									name={fieldId('trigger-kind')}
-									checked={form.triggerKind === kind}
-									onChange={() => update({ triggerKind: kind })}
-									data-terminay-automation-trigger-kind={kind}
-								/>
-								{kind === 'schedule'
-									? 'On a schedule'
-									: 'When something happens'}
-							</label>
-						))}
-					</div>
-				</Row>
-
-				{form.triggerKind === 'schedule' ? (
-					<>
-						<Row label="Repeat" htmlFor={fieldId('preset')}>
-							<div className="automation-editor__inline">
-								<select
-									id={fieldId('preset')}
-									className="automation-editor__input automation-editor__input--auto"
+				<Section title="When">
+					<Form card label="When">
+						<Choice
+							label="Trigger"
+							value={form.triggerKind}
+							options={[
+								{ value: 'schedule', label: 'On a schedule' },
+								{ value: 'event', label: 'When something happens' },
+							]}
+							onChange={(kind) =>
+								update({ triggerKind: kind as AutomationForm['triggerKind'] })
+							}
+							data={{ 'data-terminay-automation-field': 'trigger-kind' }}
+						/>
+						{form.triggerKind === 'schedule' ? (
+							<>
+								<Choice
+									label="Repeat"
 									value={preset.kind}
-									onChange={(event) =>
-										setPresetKind(event.target.value as SchedulePresetKind)
-									}
-									data-terminay-automation-field="preset"
-								>
-									{SCHEDULE_PRESET_KINDS.map((kind) => (
-										<option key={kind} value={kind}>
-											{SCHEDULE_PRESET_LABELS[kind]}
-										</option>
-									))}
-								</select>
+									options={SCHEDULE_PRESET_KINDS.map((kind) => ({
+										value: kind,
+										label: SCHEDULE_PRESET_LABELS[kind],
+									}))}
+									onChange={(kind) => setPresetKind(kind as SchedulePresetKind)}
+									data={{ 'data-terminay-automation-field': 'preset' }}
+								/>
 								{preset.kind === 'everyNMinutes' ? (
-									<label className="automation-editor__inline-field">
-										<span>every</span>
-										<input
-											type="number"
-											min={1}
-											max={59}
-											className="automation-editor__input automation-editor__input--number"
-											value={preset.minutes}
-											aria-label="Minutes"
-											onChange={(event) => {
-												const minutes = Number(event.target.value);
-												if (
-													Number.isInteger(minutes) &&
-													minutes >= 1 &&
-													minutes <= 59
-												)
-													setPreset({ ...preset, minutes });
-											}}
-										/>
-										<span>minutes</span>
-									</label>
+									<Field
+										label="Every (minutes)"
+										type="number"
+										min={1}
+										max={59}
+										value={String(preset.minutes)}
+										onChange={(value) => {
+											const minutes = Number(value);
+											if (
+												Number.isInteger(minutes) &&
+												minutes >= 1 &&
+												minutes <= 59
+											)
+												setPreset({ ...preset, minutes });
+										}}
+									/>
 								) : null}
 								{preset.kind === 'hourly' ? (
-									<label className="automation-editor__inline-field">
-										<span>at minute</span>
-										<input
-											type="number"
-											min={0}
-											max={59}
-											className="automation-editor__input automation-editor__input--number"
-											value={preset.minute}
-											aria-label="At minute"
-											onChange={(event) => {
-												const minute = Number(event.target.value);
-												if (
-													Number.isInteger(minute) &&
-													minute >= 0 &&
-													minute <= 59
-												)
-													setPreset({ ...preset, minute });
-											}}
-										/>
-									</label>
+									<Field
+										label="At minute"
+										type="number"
+										min={0}
+										max={59}
+										value={String(preset.minute)}
+										onChange={(value) => {
+											const minute = Number(value);
+											if (
+												Number.isInteger(minute) &&
+												minute >= 0 &&
+												minute <= 59
+											)
+												setPreset({ ...preset, minute });
+										}}
+									/>
 								) : null}
 								{preset.kind === 'weekly' ? (
-									<label className="automation-editor__inline-field">
-										<span>on</span>
-										<select
-											className="automation-editor__input automation-editor__input--auto"
-											value={preset.dayOfWeek}
-											aria-label="Day"
-											onChange={(event) =>
-												setPreset({
-													...preset,
-													dayOfWeek: Number(event.target.value) as CronWeekday,
-												})
-											}
-										>
-											{WEEKDAYS.map((day, index) => (
-												<option key={day} value={index}>
-													{day}
-												</option>
-											))}
-										</select>
-									</label>
+									<Choice
+										label="Day"
+										value={String(preset.dayOfWeek)}
+										options={WEEKDAYS.map((day, index) => ({
+											value: String(index),
+											label: day,
+										}))}
+										onChange={(day) =>
+											setPreset({
+												...preset,
+												dayOfWeek: Number(day) as CronWeekday,
+											})
+										}
+									/>
 								) : null}
 								{'hour' in preset ? (
-									<label className="automation-editor__inline-field">
-										<span>at</span>
-										<input
-											type="time"
-											className="automation-editor__input automation-editor__input--time"
-											value={`${pad(preset.hour)}:${pad(preset.minute)}`}
-											aria-label="At"
-											onChange={(event) => setTime(event.target.value)}
-										/>
-									</label>
+									<Field
+										label="At"
+										type="time"
+										value={`${pad(preset.hour)}:${pad(preset.minute)}`}
+										onChange={setTime}
+									/>
 								) : null}
-							</div>
-						</Row>
-						<Row label="Cron" htmlFor={fieldId('cron')}>
-							<input
-								id={fieldId('cron')}
-								className="automation-editor__input automation-editor__input--mono automation-editor__input--cron"
-								value={form.cron}
-								spellCheck={false}
-								onChange={(event) => update({ cron: event.target.value })}
-								data-terminay-automation-field="cron"
-							/>
-						</Row>
-						<Row label="">
-							<div
-								className="automation-editor__preview"
-								data-terminay-automation-schedule-preview={
-									preview?.ok === true ? 'valid' : 'invalid'
-								}
-								aria-live="polite"
-							>
-								{preview === null ? null : preview.ok ? (
-									<>
-										<span
-											className="automation-editor__description"
-											data-terminay-automation-schedule-description="true"
+								<div
+									className="automation-editor__schedule"
+									data-terminay-automation-schedule-preview={
+										preview?.ok === true ? 'valid' : 'invalid'
+									}
+								>
+									<Field
+										label="Cron expression"
+										mono
+										value={form.cron}
+										spellCheck={false}
+										onChange={(cron) => update({ cron })}
+										data={{ 'data-terminay-automation-field': 'cron' }}
+										{...(preview !== null && !preview.ok
+											? { error: preview.error }
+											: {
+													help: 'Five fields: minute, hour, day of month, month, day of week.',
+												})}
+									/>
+									{preview?.ok === true ? (
+										<CardPart
+											label="Next runs"
+											className="automation-editor__preview"
+											{...(timeZone !== undefined && timeZone !== clientTimeZone
+												? {
+														help: (
+															<span
+																data-terminay-automation-schedule-zone={timeZone}
+															>
+																Times are in {timeZone}, the server’s time zone.
+															</span>
+														),
+													}
+												: {})}
 										>
-											{preview.description}
-										</span>
-										<ol className="automation-editor__next-list">
-											{preview.next.map((at) => (
-												<li key={at}>{formatPreviewTime(at, timeZone)}</li>
-											))}
-										</ol>
-										{timeZone !== undefined && timeZone !== clientTimeZone ? (
 											<span
-												className="automation-editor__next"
-												data-terminay-automation-schedule-zone={timeZone}
+												className="automation-editor__description"
+												data-terminay-automation-schedule-description="true"
+												aria-live="polite"
 											>
-												Times are in {timeZone}, the server’s time zone.
+												{preview.description}
 											</span>
-										) : null}
-									</>
-								) : (
-									<span className="automation-editor__warning">
-										{preview.error}
-									</span>
-								)}
-							</div>
-						</Row>
-					</>
-				) : (
-					<Row label="Event" htmlFor={fieldId('event')}>
-						<select
-							id={fieldId('event')}
-							className="automation-editor__input automation-editor__input--auto"
-							value={form.event}
-							onChange={(event) =>
-								update({
-									event: event.target.value as AutomationForm['event'],
-								})
-							}
-							data-terminay-automation-field="event"
-						>
-							{AUTOMATION_EVENT_KINDS.map((kind) => (
-								<option key={kind} value={kind}>
-									{AUTOMATION_EVENT_LABELS[kind]}
-								</option>
-							))}
-						</select>
-					</Row>
-				)}
-
-				<h3 className="automation-editor__section">Do</h3>
-				<Row label="Action" htmlFor={fieldId('action')}>
-					<select
-						id={fieldId('action')}
-						className="automation-editor__input automation-editor__input--auto"
-						value={form.actionKind}
-						onChange={(event) =>
-							update({ actionKind: event.target.value as AutomationActionKind })
-						}
-						data-terminay-automation-field="action"
-					>
-						{actionChoices.map((kind) => (
-							<option key={kind} value={kind}>
-								{ACTION_LABELS[kind]}
-							</option>
-						))}
-					</select>
-					{problem === undefined ? null : (
-						<p
-							className="automation-editor__hint"
-							data-terminay-automation-combination-hint
-						>
-							{problem} Choose “Run a command” or “Prompt an agent”, or a
-							terminal event.
-						</p>
-					)}
-				</Row>
-
-				{launchesRunTerminal(form.actionKind) ? (
-					<>
-						<Row label="Command" htmlFor={fieldId('command')}>
-							<input
-								id={fieldId('command')}
-								className="automation-editor__input automation-editor__input--mono"
-								value={form.command}
-								spellCheck={false}
-								placeholder={
-									form.actionKind === 'promptAgent'
-										? 'agent "$PROMPT"'
-										: '~/bin/fix-conflicted-prs.sh'
-								}
-								onChange={(event) => update({ command: event.target.value })}
-								data-terminay-automation-field="command"
-							/>
-							{form.actionKind === 'promptAgent' ? (
-								<p className="automation-editor__hint">
-									The prompt below reaches this command as <code>$PROMPT</code>.
-									Write it in quotes — <code>"$PROMPT"</code> — so every shell
-									passes it as one argument.
-								</p>
-							) : null}
-						</Row>
-						{form.actionKind === 'promptAgent' ? (
-							<Row label="Prompt" htmlFor={fieldId('prompt')}>
-								<textarea
-									id={fieldId('prompt')}
-									className="automation-editor__input automation-editor__textarea"
-									rows={8}
-									value={form.prompt}
-									onChange={(event) => update({ prompt: event.target.value })}
-									data-terminay-automation-field="prompt"
-								/>
-							</Row>
-						) : null}
-						<Row label="Working directory" htmlFor={fieldId('cwd')}>
-							<input
-								id={fieldId('cwd')}
-								className="automation-editor__input automation-editor__input--mono"
-								value={form.cwd}
-								placeholder="~ (home directory)"
-								spellCheck={false}
-								onChange={(event) => update({ cwd: event.target.value })}
-							/>
-						</Row>
-						<Row label="Shell" htmlFor={fieldId('profile')}>
-							<select
-								id={fieldId('profile')}
-								className="automation-editor__input automation-editor__input--auto"
-								value={form.shellProfileId}
+											<ol className="automation-editor__next-list">
+												{preview.next.map((at) => (
+													<li key={at}>
+														{formatWhen(at, {
+															now,
+															...(timeZone === undefined ? {} : { timeZone }),
+														})}
+													</li>
+												))}
+											</ol>
+										</CardPart>
+									) : null}
+								</div>
+							</>
+						) : (
+							<Choice
+								label="Event"
+								value={form.event}
+								options={AUTOMATION_EVENT_KINDS.map((kind) => ({
+									value: kind,
+									label: AUTOMATION_EVENT_LABELS[kind],
+								}))}
 								onChange={(event) =>
-									update({ shellProfileId: event.target.value })
+									update({ event: event as AutomationForm['event'] })
 								}
-							>
-								<option value="">Server default</option>
-								{profiles.map((profile) => (
-									<option
-										key={profile.id}
-										value={profile.id}
-										disabled={!profile.availability.available}
-									>
-										{profile.name}
-									</option>
-								))}
-							</select>
-						</Row>
-						<Row label="Stop after" htmlFor={fieldId('max')}>
-							<label className="automation-editor__inline-field">
-								<input
-									id={fieldId('max')}
+								data={{ 'data-terminay-automation-field': 'event' }}
+							/>
+						)}
+					</Form>
+				</Section>
+
+				<Section title="Do">
+					<Form card label="Do">
+						<Choice
+							label="Action"
+							value={form.actionKind}
+							options={actionChoices.map((kind) => ({
+								value: kind,
+								label: ACTION_LABELS[kind],
+							}))}
+							onChange={(kind) =>
+								update({ actionKind: kind as AutomationActionKind })
+							}
+							data={{ 'data-terminay-automation-field': 'action' }}
+							{...(problem === undefined
+								? {}
+								: {
+										error: (
+											<span data-terminay-automation-combination-hint>
+												{problem} Choose “Run a command” or “Prompt an agent”, or
+												a terminal event.
+											</span>
+										),
+									})}
+						/>
+
+						{launchesRunTerminal(form.actionKind) ? (
+							<>
+								<Field
+									label="Command"
+									mono
+									value={form.command}
+									spellCheck={false}
+									placeholder={
+										form.actionKind === 'promptAgent'
+											? 'agent "$PROMPT"'
+											: '~/bin/fix-conflicted-prs.sh'
+									}
+									onChange={(command) => update({ command })}
+									data={{ 'data-terminay-automation-field': 'command' }}
+									{...(form.actionKind === 'promptAgent'
+										? {
+												help: (
+													<>
+														The prompt below reaches this command as{' '}
+														<code>$PROMPT</code>. Write it in quotes,{' '}
+														<code>"$PROMPT"</code>, so every shell passes it as
+														one argument.
+													</>
+												),
+											}
+										: {})}
+								/>
+								{form.actionKind === 'promptAgent' ? (
+									<Field
+										label="Prompt"
+										rows={8}
+										value={form.prompt}
+										onChange={(prompt) => update({ prompt })}
+										data={{ 'data-terminay-automation-field': 'prompt' }}
+									/>
+								) : null}
+								<Field
+									label="Working directory"
+									mono
+									value={form.cwd}
+									placeholder="~ (home directory)"
+									spellCheck={false}
+									onChange={(cwd) => update({ cwd })}
+								/>
+								<Choice
+									label="Shell"
+									value={form.shellProfileId}
+									options={[
+										{ value: '', label: 'Server default' },
+										...profiles.map((profile) => ({
+											value: profile.id,
+											label: profile.name,
+											...(profile.availability.available
+												? {}
+												: { off: 'Not available on this server' }),
+										})),
+									]}
+									onChange={(shellProfileId) => update({ shellProfileId })}
+								/>
+								<Field
+									label="Stop after (minutes)"
 									type="number"
 									min={1}
-									className="automation-editor__input automation-editor__input--number"
 									value={form.maxDurationMinutes}
-									onChange={(event) =>
-										update({ maxDurationMinutes: event.target.value })
+									onChange={(maxDurationMinutes) =>
+										update({ maxDurationMinutes })
 									}
+									data={{ 'data-terminay-automation-field': 'max-duration' }}
+									{...(errorFor('maxDuration') === undefined
+										? { help: 'A run still going after this long is stopped.' }
+										: { error: errorFor('maxDuration') })}
 								/>
-								<span>minutes</span>
-							</label>
-						</Row>
-					</>
-				) : null}
+							</>
+						) : null}
 
-				{form.actionKind === 'runMacro' ? (
-					<>
-						<Row label="Macro" htmlFor={fieldId('macro')}>
-							<select
-								id={fieldId('macro')}
-								className="automation-editor__input automation-editor__input--auto"
-								value={form.macroId}
-								onChange={(event) =>
-									update({ macroId: event.target.value, fieldValues: {} })
-								}
-								data-terminay-automation-field="macro"
-							>
-								<option value="">Choose a Macro…</option>
-								{macros.map((candidate) => (
-									<option key={candidate.id} value={candidate.id}>
-										{candidate.title}
-									</option>
+						{form.actionKind === 'runMacro' ? (
+							<>
+								<Choice
+									label="Macro"
+									value={form.macroId === '' ? null : form.macroId}
+									placeholder="Choose a Macro"
+									options={macros.map((candidate) => ({
+										value: candidate.id,
+										label: candidate.title,
+									}))}
+									onChange={(macroId) => update({ macroId, fieldValues: {} })}
+									data={{ 'data-terminay-automation-field': 'macro' }}
+									{...(errorFor('macro') === undefined
+										? {}
+										: { error: errorFor('macro') })}
+								/>
+								{macro?.fields.map((field) => (
+									<MacroFieldInput
+										key={field.id}
+										field={field}
+										value={form.fieldValues[field.name]}
+										onChange={(value) =>
+											update({
+												fieldValues: {
+													...form.fieldValues,
+													[field.name]: value,
+												},
+											})
+										}
+									/>
 								))}
-							</select>
-						</Row>
-						{macro?.fields.map((field) => (
-							<MacroFieldInput
-								key={field.id}
-								field={field}
-								value={form.fieldValues[field.name]}
-								onChange={(value) =>
-									update({
-										fieldValues: { ...form.fieldValues, [field.name]: value },
-									})
-								}
-							/>
-						))}
-					</>
-				) : null}
+							</>
+						) : null}
 
-				{form.actionKind === 'writeText' ? (
-					<>
-						<Row label="Text" htmlFor={fieldId('text')}>
-							<textarea
-								id={fieldId('text')}
-								className="automation-editor__input automation-editor__input--mono automation-editor__textarea"
-								rows={3}
-								value={form.text}
-								onChange={(event) => update({ text: event.target.value })}
-								data-terminay-automation-field="text"
-							/>
-						</Row>
-						<Row label="">
-							<label className="automation-editor__check">
-								<input
-									type="checkbox"
-									checked={form.submit}
-									onChange={(event) => update({ submit: event.target.checked })}
+						{form.actionKind === 'writeText' ? (
+							<>
+								<Field
+									label="Text"
+									mono
+									rows={3}
+									value={form.text}
+									onChange={(text) => update({ text })}
+									data={{ 'data-terminay-automation-field': 'text' }}
 								/>
-								Press Enter after writing
-							</label>
-						</Row>
-					</>
-				) : null}
+								<SwitchRow
+									label="Press Enter after writing"
+									checked={form.submit}
+									onChange={(submitText) => update({ submit: submitText })}
+								/>
+							</>
+						) : null}
+					</Form>
+				</Section>
 
-				<h3 className="automation-editor__section">After it runs</h3>
-				<Row label="Terminal">
-					<label className="automation-editor__check">
-						<input
-							type="checkbox"
+				<Section title="After it runs">
+					<Form card label="After it runs">
+						<SwitchRow
+							label="Keep the terminal open"
+							detail="After the command exits"
 							checked={form.keepTerminalAfterRun}
-							onChange={(event) =>
-								update({ keepTerminalAfterRun: event.target.checked })
+							onChange={(keepTerminalAfterRun) =>
+								update({ keepTerminalAfterRun })
 							}
-							data-terminay-automation-field="keep-terminal"
+							data={{ 'data-terminay-automation-field': 'keep-terminal' }}
 						/>
-						Keep it open after the command exits
-					</label>
-				</Row>
-				<Row label="Recording">
-					<label className="automation-editor__check">
-						<input
-							type="checkbox"
+						<SwitchRow
+							label="Record the session"
 							checked={form.recordSession}
-							onChange={(event) =>
-								update({ recordSession: event.target.checked })
-							}
+							onChange={(recordSession) => update({ recordSession })}
 						/>
-						Record the session
-					</label>
-				</Row>
-				<Row label="Cooldown" htmlFor={fieldId('cooldown')}>
-					<label className="automation-editor__inline-field">
-						<input
-							id={fieldId('cooldown')}
+						<Field
+							label="Cooldown (seconds)"
 							type="number"
 							min={0}
-							className="automation-editor__input automation-editor__input--number"
 							value={form.cooldownSeconds}
-							onChange={(event) =>
-								update({ cooldownSeconds: event.target.value })
-							}
+							onChange={(cooldownSeconds) => update({ cooldownSeconds })}
+							data={{ 'data-terminay-automation-field': 'cooldown' }}
+							{...(errorFor('cooldown') === undefined
+								? { help: 'Before it fires again for the same terminal.' }
+								: { error: errorFor('cooldown') })}
 						/>
-						<span>seconds before firing again for the same terminal</span>
-					</label>
-				</Row>
-				<Row label="Keep history" htmlFor={fieldId('keep-history')}>
-					<label className="automation-editor__inline-field">
-						<input
-							id={fieldId('keep-history')}
+						<Field
+							label="Keep history for (days)"
 							type="number"
 							min={1}
 							max={3650}
 							placeholder="Forever"
-							className="automation-editor__input automation-editor__input--number"
 							value={form.keepHistoryDays}
-							onChange={(event) =>
-								update({ keepHistoryDays: event.target.value })
-							}
-							data-terminay-automation-field="keep-history"
+							onChange={(keepHistoryDays) => update({ keepHistoryDays })}
+							data={{ 'data-terminay-automation-field': 'keep-history' }}
+							{...(errorFor('keepHistory') === undefined
+								? { help: 'Finished runs older than this are removed.' }
+								: { error: errorFor('keepHistory') })}
 						/>
-						<span>days, then finished runs are removed</span>
-					</label>
-				</Row>
+					</Form>
+				</Section>
+			</Body>
+			<div className="automation-editor__foot">
+				<Actions>
+					<Button
+						kind="primary"
+						busy={saving}
+						data-terminay-automation-save="true"
+						onClick={() => void submit()}
+					>
+						{form.id === undefined ? 'Create automation' : 'Save automation'}
+					</Button>
+					<Button off={saving} onClick={onCancel}>
+						Cancel
+					</Button>
+				</Actions>
 			</div>
-		</form>
-	);
-}
-
-function Row({
-	children,
-	htmlFor,
-	label,
-}: Readonly<{ label: string; htmlFor?: string; children: ReactNode }>) {
-	return (
-		<div className="automation-editor__row">
-			{htmlFor === undefined ? (
-				<span className="automation-editor__label">{label}</span>
-			) : (
-				<label className="automation-editor__label" htmlFor={htmlFor}>
-					{label}
-				</label>
-			)}
-			<div className="automation-editor__control">{children}</div>
-		</div>
+		</section>
 	);
 }

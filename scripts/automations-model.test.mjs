@@ -382,7 +382,11 @@ test('keep history round-trips through the form, empty meaning off', () => {
 	assert.equal('keepHistoryDays' in off.draft.settings, false);
 	assert.equal(emptyAutomationForm().keepHistoryDays, '');
 	const bad = formToDraft({ ...form, keepHistoryDays: '1.5' });
-	assert.deepEqual(bad, { ok: false, error: 'Keep history must be a whole number of days.' });
+	assert.deepEqual(bad, {
+		ok: false,
+		error: 'Keep history must be a whole number of days.',
+		field: 'keepHistory',
+	});
 });
 
 test('the prune preview counts finished runs older than the days entered', () => {

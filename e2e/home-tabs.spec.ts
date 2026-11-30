@@ -144,7 +144,7 @@ test.describe('Home tabs', () => {
 		// Opening it again from the list finds its tab rather than a second.
 		await sectionTab(mainWindow, 'automations').click();
 		await front(mainWindow)
-			.locator('[data-terminay-automation-row] .automations-row__main')
+			.locator('[data-terminay-automation-row] [data-terminay-automation-open]')
 			.click();
 		await expect(saved).toHaveCount(1);
 		expect(await frontHomeTabId(mainWindow)).toMatch(/^automation:/);
@@ -153,8 +153,14 @@ test.describe('Home tabs', () => {
 	});
 
 	test('closing a tab with unsaved edits asks first, and one without does not', async ({
+		appHarness,
 		mainWindow,
 	}) => {
+		const dialogs = await appHarness.dialogs(mainWindow);
+		const asked = async () =>
+			(await dialogs.getCalls()).filter((call) =>
+				call.message.startsWith('Discard unsaved edits to'),
+			);
 		await openAutomations(mainWindow);
 		const drafts = homeTabChip(mainWindow, 'automation-new:');
 
@@ -164,24 +170,28 @@ test.describe('Home tabs', () => {
 			.getByRole('button', { name: 'Cancel', exact: true })
 			.click();
 		await expect(drafts).toHaveCount(0);
-		await expect(discardDialog(mainWindow)).toHaveCount(0);
+		expect(await asked()).toHaveLength(0);
 
 		// Something typed: the tab's own close control asks, and keeping it
 		// keeps what was typed.
 		await newAutomation(mainWindow);
 		await field(mainWindow, 'name').fill('Not yet saved');
 		const id = await frontHomeTabId(mainWindow);
+		await dialogs.queueConfirm(false);
 		await mainWindow.locator(`[data-terminay-home-tab-close="${id}"]`).click();
-		await expect(discardDialog(mainWindow)).toBeVisible();
-		await mainWindow.locator('[data-terminay-home-keep-editing]').click();
+		await expect.poll(async () => (await asked()).length).toBe(1);
+		expect((await asked())[0]).toMatchObject({
+			message: expect.stringContaining('Closing the tab discards them'),
+			response: false,
+		});
 		await expect(discardDialog(mainWindow)).toHaveCount(0);
 		await expect(field(mainWindow, 'name')).toHaveValue('Not yet saved');
 
 		// The keyboard's close asks too, and closes Home's tab — never a panel
 		// of the project behind Home.
+		await dialogs.queueConfirm(false);
 		await sendAppCommand(mainWindow, 'close-active');
-		await expect(discardDialog(mainWindow)).toBeVisible();
-		await mainWindow.keyboard.press('Escape');
+		await expect.poll(async () => (await asked()).length).toBe(2);
 		await expect(discardDialog(mainWindow)).toHaveCount(0);
 		await expect(drafts).toHaveCount(1);
 
@@ -189,14 +199,17 @@ test.describe('Home tabs', () => {
 		await front(mainWindow)
 			.getByRole('button', { name: 'Cancel', exact: true })
 			.click();
-		await mainWindow.locator('[data-terminay-home-discard]').click();
+		await expect.poll(async () => (await asked()).length).toBe(3);
+		expect((await asked())[2]?.response).toBe(true);
 		await expect(drafts).toHaveCount(0);
 		await expect(mainWindow.locator('.project-workspace .terminal-panel')).toHaveCount(1);
 	});
 
 	test('deleting an automation closes its tabs and says which edits went with it', async ({
+		appHarness,
 		mainWindow,
 	}) => {
+		const dialogs = await appHarness.dialogs(mainWindow);
 		await openAutomations(mainWindow);
 		await createAutomation(mainWindow, 'Doomed');
 		await front(mainWindow).locator('[data-terminay-automation-edit]').click();
@@ -210,11 +223,17 @@ test.describe('Home tabs', () => {
 		const detailChip = homeTabChip(mainWindow, 'automation:');
 		await detailChip.click();
 		await front(mainWindow)
-			.getByRole('button', { name: 'Delete', exact: true })
+			.getByRole('button', { name: 'More for Doomed', exact: true })
 			.click();
-		await front(mainWindow)
-			.locator('[data-terminay-automation-confirm-delete]')
+		await mainWindow
+			.getByRole('menuitem', { name: 'Delete automation…', exact: true })
 			.click();
+		// Deleting cannot be undone, so it asks, naming the automation.
+		await expect
+			.poll(async () =>
+				(await dialogs.getCalls()).map((call) => call.message),
+			)
+			.toContainEqual(expect.stringContaining('Delete Doomed?'));
 
 		await expect(detailChip).toHaveCount(0);
 		await expect(editorChip).toHaveCount(0);
@@ -333,7 +352,9 @@ test.describe('Home tabs', () => {
 		).toContainText('On a phone');
 
 		// Its own control closes it and returns to the tab it was opened from.
-		await front(mainWindow).locator('[data-terminay-automations-back]').click();
+		await front(mainWindow)
+			.getByRole('button', { name: 'Automations', exact: true })
+			.click();
 		await expect(homeTabChip(mainWindow, 'automation:')).toHaveCount(0);
 		await expect(
 			front(mainWindow).locator('[data-terminay-automations-list]'),

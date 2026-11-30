@@ -316,6 +316,46 @@ export function describeRunOutcome(
 	}
 }
 
+/**
+ * A run's outcome as one of the shared status words (rule 39), with the finer
+ * state as detail: "Failed, exit 2", "Failed, timed out", "Stopped, skipped".
+ */
+export function runStatus(
+	run: Pick<
+		AutomationRunEntry,
+		'status' | 'outcome' | 'exitCode' | 'skipReason' | 'reason'
+	>,
+): Readonly<{
+	status: 'working' | 'done' | 'failed' | 'stopped';
+	detail?: string;
+}> {
+	if (run.status === 'running') return { status: 'working' };
+	switch (run.outcome) {
+		case 'succeeded':
+			return { status: 'done' };
+		case 'failed':
+			return run.exitCode === undefined
+				? { status: 'failed' }
+				: { status: 'failed', detail: `exit ${run.exitCode}` };
+		case 'timedOut':
+			return { status: 'failed', detail: 'timed out' };
+		case 'stopped':
+			return { status: 'stopped' };
+		case 'skipped': {
+			const why =
+				run.skipReason === undefined
+					? run.reason
+					: SKIP_REASONS[run.skipReason];
+			return {
+				status: 'stopped',
+				detail: why === undefined ? 'skipped' : `skipped: ${why}`,
+			};
+		}
+		default:
+			return { status: 'done' };
+	}
+}
+
 /** The overview widget's outcome vocabulary. */
 export function overviewOutcome(
 	run: Pick<AutomationRunEntry, 'status' | 'outcome'>,
@@ -552,9 +592,12 @@ export function formTrigger(form: AutomationForm): AutomationTrigger {
 		: { kind: 'event', event: form.event };
 }
 
+/** The fields the form itself can refuse, so the reason is shown on them. */
+export type DraftField = 'maxDuration' | 'cooldown' | 'keepHistory' | 'macro';
+
 export type DraftResult =
 	| Readonly<{ ok: true; draft: AutomationDraft }>
-	| Readonly<{ ok: false; error: string }>;
+	| Readonly<{ ok: false; error: string; field: DraftField }>;
 
 /**
  * The draft the server validates. Only what the form cannot express at all
@@ -565,16 +608,16 @@ export type DraftResult =
 export function formToDraft(form: AutomationForm): DraftResult {
 	const maxMinutes = wholeNumber(form.maxDurationMinutes);
 	if (launchesRunTerminal(form.actionKind) && maxMinutes === undefined)
-		return fail('Maximum duration must be a whole number of minutes.');
+		return fail('Maximum duration must be a whole number of minutes.', 'maxDuration');
 	const cooldown = wholeNumber(form.cooldownSeconds);
 	if (cooldown === undefined)
-		return fail('Cooldown must be a whole number of seconds.');
+		return fail('Cooldown must be a whole number of seconds.', 'cooldown');
 	const keepHistoryDays =
 		form.keepHistoryDays.trim() === ''
 			? undefined
 			: wholeNumber(form.keepHistoryDays);
 	if (form.keepHistoryDays.trim() !== '' && keepHistoryDays === undefined)
-		return fail('Keep history must be a whole number of days.');
+		return fail('Keep history must be a whole number of days.', 'keepHistory');
 	let action: AutomationDraft['action'];
 	switch (form.actionKind) {
 		case 'runCommand':
@@ -594,7 +637,7 @@ export function formToDraft(form: AutomationForm): DraftResult {
 			break;
 		}
 		case 'runMacro':
-			if (form.macroId === '') return fail('Choose a Macro to run.');
+			if (form.macroId === '') return fail('Choose a Macro to run.', 'macro');
 			action = {
 				kind: 'runMacro',
 				macroId: form.macroId,
@@ -675,6 +718,6 @@ function wholeNumber(value: string): number | undefined {
 	return Number.isSafeInteger(parsed) ? parsed : undefined;
 }
 
-function fail(error: string): DraftResult {
-	return Object.freeze({ ok: false, error });
+function fail(error: string, field: DraftField): DraftResult {
+	return Object.freeze({ ok: false, error, field });
 }

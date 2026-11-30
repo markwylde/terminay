@@ -13,6 +13,7 @@ import {
 	type TerminalStreamExitEvent,
 	TerminayTerminalPanelClient,
 } from '@terminay/client-core';
+import { Banner, Button } from '@terminay/design-system';
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
@@ -134,7 +135,7 @@ export function ExitedAutomationTerminalView({
 					{terminal.title}
 				</span>
 				<span
-					className="automations-muted"
+					className="automations-exited-terminal__exit"
 					data-terminay-automation-exited-terminal-exit="true"
 				>
 					{state.kind === 'ready'
@@ -145,20 +146,19 @@ export function ExitedAutomationTerminalView({
 								? 'Interrupted'
 								: 'Exited'}
 				</span>
-				<button
-					type="button"
-					className="automations-button automations-button--quiet"
+				<Button
+					kind="quiet"
 					data-terminay-automation-exited-terminal-close="true"
 					onClick={() => onClose(terminal.panelId)}
 				>
 					Close
-				</button>
+				</Button>
 			</div>
 			{state.kind === 'unavailable' ? (
-				<p className="automations-muted automations-exited-terminal__notice">
-					The server no longer holds this terminal’s output. Its run keeps
-					the final output in the run’s detail above.
-				</p>
+				<Banner
+					title="The server no longer holds this terminal’s output"
+					detail="Its run keeps the final output in the run’s detail."
+				/>
 			) : null}
 			<div
 				ref={hostRef}
