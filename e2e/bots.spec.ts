@@ -468,6 +468,7 @@ test.describe('Home: Bots', () => {
 	});
 
 	test('reset at the same socket shows recovery on old and new bots, then rebuilds in place', async ({
+		appHarness,
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
@@ -514,6 +515,14 @@ test.describe('Home: Bots', () => {
 		});
 		await recovery.getByRole('button', { name: 'Use this engine' }).click();
 		// The switch asks through the shared confirmation, which the harness answers.
+		const dialogs = await appHarness.dialogs(mainWindow);
+		await expect
+			.poll(async () => (await dialogs.getCalls()).at(-1))
+			.toMatchObject({
+				kind: 'confirm',
+				message: expect.stringMatching(/^Switch to /u),
+				response: true,
+			});
 		await expect(
 			recovery.getByRole('button', { name: 'Build image' }),
 		).toBeVisible();
@@ -549,7 +558,7 @@ test.describe('Home: Bots', () => {
 				`Recovered execution failed: ${await detail.textContent()}`,
 			);
 		}
-		await expect(recoveredOutcome).toContainText('Completed');
+		await expect(recoveredOutcome).toContainText('Done');
 		expect(await mainWindow.content()).not.toContain('query failed');
 		await mainWindow.screenshot({
 			path: testInfo.outputPath('engine-reset-recovered.png'),
@@ -1040,7 +1049,14 @@ test.describe('Home: Bots', () => {
 		await resizeWindow(800);
 		await expect(preview).toBeHidden({ timeout: 20_000 });
 		await expect(filesSeparator).toHaveCount(0);
-		await bot.locator('[data-terminay-bot-config-tab="sessions"]').click();
+		// Files is inside Environment, and a narrow tab lists its places behind the back link.
+		await backToEnvironment(bot);
+		const sessionsPlace = bot.locator(
+			'[data-terminay-bot-config-tab="sessions"]',
+		);
+		if (!(await sessionsPlace.isVisible()))
+			await bot.locator('[data-terminay-bot-header] .tds-back').click();
+		await sessionsPlace.click();
 		await expect(listSeparator).toHaveCount(0);
 		await expect
 			.poll(async () =>
@@ -2154,7 +2170,11 @@ test.describe('Home: Bots', () => {
 		).toBeVisible();
 	});
 
-	test('deleting a bot can keep its home', async ({ mainWindow, tempDir }) => {
+	test('deleting a bot can keep its home', async ({
+		appHarness,
+		mainWindow,
+		tempDir,
+	}) => {
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
 		const tab = await chat(await createBot(mainWindow, 'Moth'));
@@ -2179,6 +2199,16 @@ test.describe('Home: Bots', () => {
 			tab.locator('[data-terminay-bot-delete-home]'),
 		).not.toBeChecked();
 		await tab.locator('[data-terminay-bot-delete]').click();
+		const dialogs = await appHarness.dialogs(mainWindow);
+		await expect
+			.poll(async () => (await dialogs.getCalls()).at(-1))
+			.toMatchObject({
+				kind: 'confirm',
+				message: expect.stringMatching(
+					/^Delete Moth\?[\s\S]*home volume, with its files and memories, is kept/u,
+				),
+				response: true,
+			});
 
 		const dashboard = await openBots(mainWindow);
 		await expect(
@@ -3190,9 +3220,15 @@ test.describe('Home: Bots', () => {
 		// Sessions on the card opens the sessions of its own trigger.
 		const id = (await row.getAttribute('data-terminay-bot-trigger')) ?? '';
 		await row.locator('[data-terminay-bot-trigger-sessions]').click();
+		// A narrow tab names the place it shows in its header, in place of tabs.
 		await expect(
-			tab.locator('[data-terminay-bot-config-tab="sessions"]'),
-		).toHaveAttribute('aria-selected', 'true');
+			tab
+				.locator('[data-terminay-bot-header]')
+				.getByText('Sessions', { exact: true }),
+		).toBeVisible();
+		await expect(
+			tab.locator('[data-terminay-bot-panel="sessions"]'),
+		).toBeVisible();
 		await expect(
 			tab.locator('[data-terminay-bot-sessions-trigger]'),
 		).toHaveAttribute('data-terminay-bot-sessions-trigger', id);
