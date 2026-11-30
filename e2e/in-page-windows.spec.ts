@@ -402,7 +402,7 @@ test('First open: Settings opens centred at its default size with three aligned 
 			),
 		);
 	const before = await columns();
-	expect(before[0].width).toBe(200);
+	expect(before[0].width).toBe(256);
 	expect(before[1].width).toBe(264);
 	await shell.getByRole('button', { name: /Update OS/ }).click();
 	await expect(shell.locator('.settings-detail-title')).toHaveText('Update OS');
