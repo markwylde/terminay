@@ -2684,11 +2684,19 @@ export function SettingsWindow({
 	const serverUnavailable = placeKind === 'server' ? selectedServer?.unavailable : undefined;
 	const placeSubtitle =
 		placeKind === 'device' ? places.deviceSubtitle : selectedServer?.subtitle;
-	// What a search found: the settings shown, and the collection items.
+	// What a search found: everything the results page draws. The settings
+	// shown, the collection items, and the pages that are not settings fields.
 	const shownCategoryIds = new Set<string>(displayedCategories.map((category) => category.id));
 	const matchCount =
+		(shownCategoryIds.has('diagnostics') ? 1 : 0) +
+		(shownCategoryIds.has('extensions') ? 1 : 0) +
+		(shownCategoryIds.has('updates') && placeKind === 'server' ? 1 : 0) +
 		filteredSections
-			.filter((section) => shownCategoryIds.has(section.categoryId))
+			.filter(
+				(section) =>
+					shownCategoryIds.has(section.categoryId) &&
+					!(section.categoryId === 'updates' && placeKind === 'server'),
+			)
 			.reduce((count, section) => count + section.fields.filter(isFieldVisible).length, 0) +
 		macroMatches.length +
 		workflowMatches.length +

@@ -232,8 +232,7 @@ export function SharedSettingsRouteBody({
       <Banner
         role="alert"
         title="Not saved"
-        detail="Your last change was not saved. Change the setting again to retry."
-        technical={problem}
+        detail={`The setting is back at its saved value. ${problem}`}
         data={{ 'data-settings-problem': '' }}
       />
     )
