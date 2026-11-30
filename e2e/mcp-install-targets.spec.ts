@@ -32,8 +32,10 @@ test('lists the built-in agents extension install targets and explains when it i
   const settingsWindow = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'extensions' })
   await settingsWindow.locator('.settings-list-item', { hasText: 'Built-in Agents' }).click()
   const agentsCard = settingsWindow.getByRole('article').filter({ hasText: 'terminay-builtin-agents' })
-  await agentsCard.getByRole('button', { name: 'Disable' }).click()
-  await expect(agentsCard.getByRole('button', { name: 'Enable' })).toBeVisible({ timeout: 30_000 })
+  const enabled = agentsCard.getByRole('switch', { name: 'Enabled', exact: true })
+  await expect(enabled).toBeChecked()
+  await enabled.click()
+  await expect(enabled).not.toBeChecked({ timeout: 30_000 })
 
   dialog = await openMcpInstallModal(appHarness, mainWindow)
   await expect(dialog.getByRole('note')).toContainText('Built-in Agents extension', { timeout: 30_000 })
@@ -41,6 +43,6 @@ test('lists the built-in agents extension install targets and explains when it i
   await expect(dialog.getByRole('button', { name: /^(Install|Uninstall)$/u })).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Close', exact: true }).click()
 
-  await agentsCard.getByRole('button', { name: 'Enable' }).click()
-  await expect(agentsCard.getByRole('button', { name: 'Disable' })).toBeVisible({ timeout: 30_000 })
+  await enabled.click()
+  await expect(enabled).toBeChecked({ timeout: 30_000 })
 })

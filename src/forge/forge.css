@@ -822,34 +822,6 @@
 	}
 }
 
-.forge-settings > .settings-section-title:not(:first-child) {
-	margin-top: var(--settings-space-5);
-}
-
-.forge-settings__buttons {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-}
-
-.forge-settings__choice {
-	display: flex;
-	align-items: flex-start;
-	gap: 10px;
-	cursor: pointer;
-}
-
-.forge-settings__owners {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px 16px;
-}
-
-.forge-settings__add {
-	display: grid;
-	gap: 8px;
-}
-
 /* Home's Account control: as narrow as its longest label allows, never wider than the toolbar. */
 .forge-account-select {
 	max-width: min(280px, 100%);

@@ -5,6 +5,7 @@ import {
 	type TerminayClient,
 	TerminayGitClient,
 } from '@terminay/client-core';
+import { Banner } from '@terminay/design-system';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import {
 	type SettingsCategoryParts,
@@ -20,7 +21,6 @@ import {
 } from './ExtensionManager';
 import { ForgeExtensionSettings } from '../forge/ForgeSettings';
 import { createForgeClient } from '../forge/useForge';
-import './extensionManager.css';
 
 export function ExtensionSettingsSection({
 	applicationClient,
@@ -153,10 +153,11 @@ export function ExtensionSettingsSection({
 	}, [extensions, onExtensionsChange]);
 
 	const errorBanner = error ? (
-		<div className="settings-inline-error" role="alert">
-			<span>{error}</span>
-			<button type="button" className="settings-secondary-button settings-secondary-button--small" onClick={() => void refresh()}>Retry</button>
-		</div>
+		<Banner
+			role="alert"
+			title={error}
+			action={{ label: 'Try again', onPress: () => void refresh() }}
+		/>
 	) : null;
 	const manager = (selectedId?: string) => (
 		<ExtensionManager
@@ -182,8 +183,8 @@ export function ExtensionSettingsSection({
 	);
 	const statusLines = (
 		<>
-			{busy ? <div className="settings-status-message" role="status"><progress /> Working on {authorityLabel}…</div> : null}
-			{announcement ? <div className="settings-status-message" role="status">{announcement}</div> : null}
+			{busy ? <Banner role="status" title={`Working on ${authorityLabel}…`} /> : null}
+			{announcement ? <Banner role="status" title={announcement} /> : null}
 		</>
 	);
 
@@ -243,40 +244,10 @@ export function ExtensionSettingsSection({
 	}
 
 	return (
-		<section id="section-extensions" className="settings-section" aria-busy={busy}>
-			<div className="settings-category-header">
-				<h2>Extensions</h2>
-				<p>
-					Install and manage extensions on <strong>{authorityLabel}</strong>.
-				</p>
-			</div>
-			{error ? (
-				<div className="settings-inline-error" role="alert">
-					<span>{error}</span>
-					<button type="button" className="settings-secondary-button settings-secondary-button--small" onClick={() => void refresh()}>Retry</button>
-				</div>
-			) : null}
-			<ExtensionManager
-					extensions={extensions}
-					serverName={authorityLabel}
-					revision={revision}
-					onPreview={(spec) => client!.previewInstall(spec)}
-					onPreviewPackageFile={async (file) => client!.previewPackageFile(file.name, new Uint8Array(await file.arrayBuffer()))}
-					onInstall={(digest) => run(() => client!.install(digest, revision), 'Extension installed.')}
-					onUpdate={(id, digest) => run(() => client!.update(id, digest, revision), 'Extension updated.')}
-					onAction={(action, id) => run(() => client!.action(action, id, revision), `Extension ${action} completed.`)}
-					harnessSwitches={harnessSwitches}
-					onHarnessSwitchChange={onHarnessSwitchChange}
-					suppressedSignInPrompts={suppressedSignInPrompts}
-					onSignInPromptsChange={gitClient === undefined ? undefined : (extensionId, enabled) => {
-						void run(async () => {
-							await gitClient.setInsightPrompts(extensionId, enabled);
-							await refreshSignInPrompts();
-						}, enabled ? 'Sign-in prompts switched on.' : 'Sign-in prompts switched off.');
-					}}
-			/>
-			{busy ? <div className="settings-status-message" role="status"><progress /> Working on {authorityLabel}…</div> : null}
-			{announcement ? <div className="settings-status-message" role="status">{announcement}</div> : null}
+		<section id="section-extensions" aria-busy={busy}>
+			{errorBanner}
+			{manager()}
+			{statusLines}
 		</section>
 	);
 }

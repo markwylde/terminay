@@ -39,7 +39,7 @@ test('shows selected-server extensions and installs an uploaded extension', asyn
   await expect(settingsSidebar(settingsWindow).getByRole('heading', { name: 'Local', level: 2 })).toBeVisible()
   await expect(navItem(settingsWindow, 'Extensions')).toHaveAttribute('aria-current', 'true')
   // Extensions is a collection: the Install item is selected first.
-  await expect(listItem(settingsWindow, 'Install extension…')).toHaveAttribute('aria-current', 'true')
+  await expect(listItem(settingsWindow, 'Install extension…').getByRole('button')).toHaveAttribute('aria-current', 'true')
   await expect(settingsWindow.locator('.settings-detail-title')).toHaveText('Install extension')
   await expect(settingsWindow.getByText('Third-party extensions are trusted code')).toBeVisible()
   await expect(settingsWindow.locator('[data-settings-more]')).toHaveCount(0)
@@ -52,23 +52,25 @@ test('shows selected-server extensions and installs an uploaded extension', asyn
   const agentsCard = settingsWindow.getByRole('article').filter({ hasText: 'terminay-builtin-agents' })
   await expect(agentsCard).toBeVisible()
   await expect(settingsWindow.getByRole('article')).toHaveCount(1)
-  const harnessSwitches = agentsCard.locator('[data-harness-switch] input[type="checkbox"]')
+  // Each harness is a switch in the card named Agents.
+  const agents = agentsCard.getByRole('form', { name: 'Agents', exact: true })
+  const harnessSwitches = agents.locator('[data-harness-switch]').getByRole('switch')
   await expect(harnessSwitches).toHaveCount(5)
   for (const harness of ['Claude Code', 'Codex', 'Grok', 'oh-my-pi', 'Antigravity']) {
-    await expect(agentsCard.getByLabel(`Report ${harness} sessions`)).toBeChecked()
+    await expect(settingsSwitch(agents, harness)).toBeChecked()
   }
   // A harness switch is a persisted server setting: it survives reopening Settings.
   // A switch shows its new state once the server has committed it.
-  await agentsCard.getByLabel('Report Grok sessions').click()
-  await expect(agentsCard.getByLabel('Report Grok sessions')).not.toBeChecked()
+  await settingsSwitch(agentsCard, 'Grok').click()
+  await expect(settingsSwitch(agentsCard, 'Grok')).not.toBeChecked()
   await settingsWindow.close()
   const reopenedSettings = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'extensions' })
   await listItem(reopenedSettings, 'Built-in Agents').click()
   const reopenedAgentsCard = reopenedSettings.getByRole('article').filter({ hasText: 'terminay-builtin-agents' })
-  await expect(reopenedAgentsCard.getByLabel('Report Grok sessions')).not.toBeChecked()
-  await expect(reopenedAgentsCard.getByLabel('Report Codex sessions')).toBeChecked()
-  await reopenedAgentsCard.getByLabel('Report Grok sessions').click()
-  await expect(reopenedAgentsCard.getByLabel('Report Grok sessions')).toBeChecked()
+  await expect(settingsSwitch(reopenedAgentsCard, 'Grok')).not.toBeChecked()
+  await expect(settingsSwitch(reopenedAgentsCard, 'Codex')).toBeChecked()
+  await settingsSwitch(reopenedAgentsCard, 'Grok').click()
+  await expect(settingsSwitch(reopenedAgentsCard, 'Grok')).toBeChecked()
 
   await listItem(reopenedSettings, 'Install extension…').click()
   const packageJson = JSON.stringify({ name: 'terminay-e2e-uploaded-extension', version: '1.0.0', type: 'module', exports: { '.': './dist/extension.js' }, terminay: { manifestVersion: 1, id: 'dev.terminay.e2e-uploaded', displayName: 'E2E uploaded agent', api: '^3.0.0', engines: { terminay: '>=1', node: '>=22' }, entrypoint: 'dist/extension.js', permissions: ['agent-observation'], contributes: { agentSessionSources: [{ id: 'dev.terminay.e2e-uploaded/sessions', displayName: 'E2E uploaded', harnesses: [{ id: 'e2e-uploaded', displayName: 'E2E uploaded' }] }] } } })
@@ -386,7 +388,7 @@ test('custom dictation settings persist endpoint, model and scoped TLS choice', 
   await settings.getByRole('textbox', { name: 'Model ID', exact: true }).fill('profile:hL9sOEcV4rY37MUWN7BZSDJ2')
   await settingsSwitch(settings, 'Bypass TLS verification').click()
   await expect(settingsSwitch(settings, 'Bypass TLS verification')).toBeChecked()
-  await expect(settings.getByLabel('Custom transcription API key')).toHaveAttribute('type', 'password')
+  await expect(settings.getByRole('textbox', { name: 'API key (optional)', exact: true })).toHaveAttribute('type', 'password')
   await expect(settings.getByText('API key (optional)', { exact: true })).toBeVisible()
   await expect(settings.getByText('Saved', { exact: true })).toBeVisible()
   await expect(settings.getByRole('textbox', { name: 'Model ID', exact: true })).toHaveValue('profile:hL9sOEcV4rY37MUWN7BZSDJ2')

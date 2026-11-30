@@ -151,7 +151,7 @@ test('a lost agent feed reads as Reconnecting and unknown, and recovers by itsel
 		await item.click();
 		await expect(
 			settings.getByRole('article').getByRole('status'),
-		).toHaveText('Reconnecting');
+		).toHaveText('Working, reconnecting');
 		await shot(settings, testInfo, 'extension-reconnecting');
 	});
 
