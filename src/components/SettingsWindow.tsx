@@ -2110,9 +2110,17 @@ export function SettingsWindow({
 						<Button
 							kind="danger"
 							off={!dictationOpenAiKeyConfigured || isSavingDictationOpenAiKey}
-							onClick={() => void clearDictationOpenAiKey()}
+							onClick={() =>
+								void confirm({
+									title: 'Delete the OpenAI API key?',
+									body: `The key saved on ${placeTitle} is deleted, and dictation with OpenAI stops until a key is saved again. This cannot be undone.`,
+									verb: 'Delete',
+								}).then((yes) => {
+									if (yes) void clearDictationOpenAiKey();
+								})
+							}
 						>
-							Delete key
+							Delete key…
 						</Button>
 					</Actions>
 				</>
@@ -2233,6 +2241,15 @@ export function SettingsWindow({
 						min={field.min}
 						max={field.max}
 						step={field.step}
+						{...(field.min === undefined || field.max === undefined
+							? {}
+							: {
+									range: {
+										min: field.min,
+										max: field.max,
+										...(field.step === undefined ? {} : { step: field.step }),
+									},
+								})}
 						value={String(value)}
 						onChange={(next) => void updateField(field, Number(next))}
 						help={field.description}
@@ -2325,9 +2342,7 @@ export function SettingsWindow({
 								label={`${field.label} brightness`}
 								type="number"
 								inputMode="numeric"
-								min={0}
-								max={100}
-								step={1}
+								range={{ min: 0, max: 100, step: 1 }}
 								value={String(tabHueBrightness)}
 								onChange={(next) =>
 									void updateField(field, buildTabThemeHueValue(Number(next)))
@@ -2642,11 +2657,11 @@ export function SettingsWindow({
 						<Button kind="primary" onClick={() => void settleLeave('save')}>
 							Save
 						</Button>
-						<Button kind="danger" onClick={() => void settleLeave('discard')}>
-							Discard
-						</Button>
 						<Button autoFocus onClick={() => void settleLeave('keep')}>
 							Keep editing
+						</Button>
+						<Button kind="danger" onClick={() => void settleLeave('discard')}>
+							Discard
 						</Button>
 					</div>
 				</div>
