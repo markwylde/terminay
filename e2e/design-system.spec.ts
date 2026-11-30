@@ -155,6 +155,7 @@ const ENTRIES = [
 	'fields',
 	'menus',
 	'confirm',
+	'dark',
 	'toast',
 	'status',
 	'states',
@@ -484,6 +485,29 @@ test('a card of settings is a band to both edges on a phone and a card with cont
 	expect(wide.choiceEnd).toBeCloseTo(16, 0);
 });
 
+test('a long text area in a card sits under its label at the full width of the card, with or without help', async ({
+	page,
+}) => {
+	for (const width of [390, 960]) {
+		await open(page, 'card', width);
+		const areas = await page.evaluate(() =>
+			[...document.querySelectorAll('[data-entry="card"] .tds-card textarea')].map((area) => {
+				const field = area.closest('.tds-field') as HTMLElement;
+				const label = field.querySelector('.tds-label') as HTMLElement;
+				return {
+					labelAbove: label.getBoundingClientRect().bottom <= area.getBoundingClientRect().top,
+					spare: field.clientWidth - area.getBoundingClientRect().width,
+				};
+			}),
+		);
+		expect(areas).toHaveLength(2);
+		for (const area of areas) {
+			expect(area.labelAbove).toBe(true);
+			expect(area.spare).toBeLessThanOrEqual(32);
+		}
+	}
+});
+
 test('a card beside a list puts each control under its label while the pane is narrow, and at its end once there is room', async ({
 	page,
 }) => {
@@ -579,3 +603,77 @@ for (const scheme of ['light', 'dark'] as const) {
 		expect(ground).toBe(scheme === 'light' ? '#f5f6f8' : '#1a1c20');
 	});
 }
+
+test('a dark surface stays dark in a light system, with the menu and question it opens', async ({
+	page,
+}) => {
+	await page.emulateMedia({ colorScheme: 'light' });
+	await open(page, 'dark', 960);
+	const token = (selector: string, name: string) =>
+		page
+			.locator(selector)
+			.first()
+			.evaluate(
+				(element, property) =>
+					getComputedStyle(element).getPropertyValue(property).trim(),
+				name,
+			);
+	expect(await token('[data-entry="dark"] .tds-page', '--tds-page')).toBe(
+		'#1a1c20',
+	);
+	// Every colour token the light palette changes is held to its dark value.
+	const held = await page.evaluate(() => {
+		const dark = getComputedStyle(
+			document.querySelector('[data-entry="dark"] .tds-page') as Element,
+		);
+		const root = getComputedStyle(document.documentElement);
+		const same: string[] = [];
+		for (const sheet of Array.from(document.styleSheets))
+			for (const rule of Array.from(sheet.cssRules))
+				if (rule instanceof CSSMediaRule && /light/.test(rule.conditionText))
+					for (const inner of Array.from(rule.cssRules))
+						if (
+							inner instanceof CSSStyleRule &&
+							inner.selectorText === ':root'
+						)
+							for (const name of Array.from(inner.style))
+								if (
+									dark.getPropertyValue(name) === root.getPropertyValue(name)
+								)
+									same.push(name);
+		return same;
+	});
+	expect(held).toEqual([]);
+	await page.getByRole('button', { name: 'View' }).click();
+	const menu = page.getByRole('menu', { name: 'View' });
+	await expect(
+		menu.getByRole('menuitemradio', { name: 'Chat' }),
+	).toHaveAttribute('aria-checked', 'true');
+	await expect(menu.getByRole('menuitemradio', { name: 'Chat' })).toBeFocused();
+	expect(await token('.tds-menu', '--tds-overlay')).toBe('#262a31');
+	await page.keyboard.press('Escape');
+	await page.getByRole('button', { name: 'Delete…' }).click();
+	await expect(page.getByRole('alertdialog')).toBeVisible();
+	expect(await token('.tds-dialog', '--tds-overlay')).toBe('#262a31');
+	await page.getByRole('button', { name: 'Cancel' }).click();
+	// A page outside the surface follows the system.
+	await open(page, 'fields', 960);
+	expect(await token('[data-entry="fields"] .tds-page', '--tds-page')).toBe(
+		'#f5f6f8',
+	);
+});
+
+test('a tab shows how many things its place holds, and a pressed button says it is the view shown', async ({
+	page,
+}) => {
+	await open(page, 'headers', 960);
+	const tab = page.getByRole('tab', { name: /^Memories/ });
+	await expect(tab.locator('.tds-tab-count')).toHaveText('12 items');
+	await open(page, 'buttons', 960);
+	const chat = page.getByRole('button', { name: 'Chat', exact: true });
+	const configure = page.getByRole('button', { name: 'Configure', exact: true });
+	await expect(chat).toHaveAttribute('aria-pressed', 'true');
+	await configure.click();
+	await expect(configure).toHaveAttribute('aria-pressed', 'true');
+	await expect(chat).toHaveAttribute('aria-pressed', 'false');
+});

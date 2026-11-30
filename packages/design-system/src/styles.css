@@ -1815,7 +1815,7 @@ textarea.tds-input {
 		width: min(240px, 100%);
 	}
 	/* With no help under it, a label is level with its control. */
-	.tds-card .tds-field:not(:has(> .tds-help, > .tds-msg)) > :is(.tds-input, .tds-ranged),
+	.tds-card .tds-field:not(:has(> .tds-help, > .tds-msg, > textarea)) > :is(.tds-input, .tds-ranged),
 	.tds-card .tds-choice-field:not(:has(> .tds-help, > .tds-msg)) .tds-choice-box {
 		grid-row: 1;
 	}
@@ -1863,7 +1863,9 @@ textarea.tds-input {
 			row-gap: 6px;
 		}
 		.tds-card .tds-field > :is(.tds-input, .tds-ranged),
-		.tds-card .tds-choice-box {
+		.tds-card .tds-choice-box,
+		.tds-card .tds-field:not(:has(> .tds-help, > .tds-msg, > textarea)) > :is(.tds-input, .tds-ranged),
+		.tds-card .tds-choice-field:not(:has(> .tds-help, > .tds-msg)) .tds-choice-box {
 			grid-column: 1;
 			grid-row: auto;
 			justify-self: stretch;

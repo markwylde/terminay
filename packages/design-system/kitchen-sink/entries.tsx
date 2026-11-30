@@ -459,6 +459,7 @@ function SettingsCardDemo() {
 						onChange={setNotes}
 						help="Read at the start of every session."
 					/>
+					<Field label="Notes" rows={2} value={notes} onChange={setNotes} />
 					<CardPart label="Launch text" help="Typed into the terminal when it starts.">
 						<Code>{'rainy --station lofi'}</Code>
 					</CardPart>
@@ -603,11 +604,23 @@ function ButtonsDemo() {
 	);
 }
 
+/** Asks from inside the surface, so the question is dark too. */
+function DarkDelete() {
+	const ask = useConfirm();
+	return (
+		<Button
+			kind="danger"
+			onClick={() => void ask({ title: 'Delete Rainy?', body: 'Its memories are deleted with it.', verb: 'Delete' })}
+		>
+			Delete…
+		</Button>
+	);
+}
+
 /** A screen held dark in a workspace with no light theme, with the menu and question it opens. */
 function DarkDemo() {
 	const [copy, setCopy] = useState(true);
 	const [view, setView] = useState('chat');
-	const ask = useConfirm();
 	return (
 		<Dark>
 			<Page header={<PageHeader title="Dark surface" actions={<MenuButton label="View" items={viewItems(view, setView)} />} />}>
@@ -617,12 +630,7 @@ function DarkDemo() {
 					</Form>
 				</Section>
 				<Actions>
-					<Button
-						kind="danger"
-						onClick={() => void ask({ title: 'Delete Rainy?', body: 'Its memories are deleted with it.', verb: 'Delete' })}
-					>
-						Delete…
-					</Button>
+					<DarkDelete />
 				</Actions>
 			</Page>
 		</Dark>

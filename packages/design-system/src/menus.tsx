@@ -45,8 +45,9 @@ function MenuList({ items, onClose }: { items: MenuItem[]; onClose: () => void }
 					{index > 0 && (item.line || index === firstDanger) ? <hr className="tds-item-line" /> : null}
 					<button
 						type="button"
-						role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
-						aria-checked={item.checked}
+						{...(item.checked === undefined
+							? { role: 'menuitem' }
+							: { role: 'menuitemradio', 'aria-checked': item.checked })}
 						className="tds-item"
 						tabIndex={-1}
 						data-danger={item.danger || undefined}

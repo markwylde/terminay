@@ -4,13 +4,14 @@ import {
 	type ReactNode,
 	type RefObject,
 	useCallback,
+	useContext,
 	useLayoutEffect,
 	useRef,
 	useState,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { IconButton } from './buttons.tsx';
-import { useFocusReturn, useOnlyOverlay, useRoot, WIDE } from './root.tsx';
+import { SchemeContext, useFocusReturn, useOnlyOverlay, useRoot, WIDE } from './root.tsx';
 
 export type Join = 'bottom' | 'top' | 'sheet';
 
@@ -56,6 +57,7 @@ export function Popup({
 	children,
 }: PopupProps) {
 	const root = useRoot();
+	const scheme = useContext(SchemeContext);
 	const wrap = useRef<HTMLDivElement>(null);
 	const [place, setPlace] = useState<Place | null>(null);
 	useOnlyOverlay(open, onClose);
@@ -192,13 +194,21 @@ export function Popup({
 			)}
 		</>
 	);
+	// Opened from a surface held dark, it is dark too.
+	const shown = scheme ? (
+		<div className="tds-dark" style={{ display: 'contents' }}>
+			{content}
+		</div>
+	) : (
+		content
+	);
 	return createPortal(
 		elsewhere ? (
 			<div className="tds-root" style={{ display: 'contents' }}>
-				<div className="tds-layer">{content}</div>
+				<div className="tds-layer">{shown}</div>
 			</div>
 		) : (
-			content
+			shown
 		),
 		host,
 	);
