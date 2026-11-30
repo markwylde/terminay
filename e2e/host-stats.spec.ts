@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { settingsSwitch } from './support/settings';
 
 /**
  * Host stats in the status bar: off by default, switched on per device in
@@ -16,7 +17,7 @@ async function setHostStats(
 	enabled: boolean,
 ) {
 	const settings = await appHarness.openSettingsWindow({ page, sectionId: 'status-bar' });
-	const toggle = settings.getByLabel('Show host stats');
+	const toggle = settingsSwitch(settings, 'Show host stats');
 	if (enabled) await toggle.check();
 	else await toggle.uncheck();
 	await expect(settings.locator('.settings-status')).toContainText('Saved');

@@ -28,15 +28,19 @@ for (const scheme of ['dark', 'light'] as const) {
       await settings.emulateMedia({ colorScheme: scheme })
       await settings.setViewportSize({ width: 1280, height: 820 })
       await expect(settings.locator('.settings-shell')).toBeVisible()
-      const headers = settings.locator('.settings-column-header')
-      const boxes = await headers.evaluateAll((nodes) =>
-        nodes
-          .filter((node) => (node as HTMLElement).offsetParent !== null)
-          .map((node) => node.getBoundingClientRect())
-          .map((rect) => ({ top: Math.round(rect.top), height: Math.round(rect.height) })),
-      )
-      expect(new Set(boxes.map((box) => box.top)).size).toBe(1)
-      expect(new Set(boxes.map((box) => box.height)).size).toBe(1)
+      // The page's header rows share one line, and so do a collection's
+      // list and detail header bands under it.
+      for (const band of ['.settings-shell .tds-hd', '.settings-column-header']) {
+        const boxes = await settings.locator(band).evaluateAll((nodes) =>
+          nodes
+            .filter((node) => (node as HTMLElement).offsetParent !== null)
+            .map((node) => node.getBoundingClientRect())
+            .map((rect) => ({ top: Math.round(rect.top), height: Math.round(rect.height) })),
+        )
+        if (band === '.settings-column-header' && boxes.length === 0) continue
+        expect(new Set(boxes.map((box) => box.top)).size).toBe(1)
+        expect(new Set(boxes.map((box) => box.height)).size).toBe(1)
+      }
       await shoot(settings, `${scheme}-${label}-1280`, testInfo)
       if (sectionId === 'servers' || sectionId === 'macros' || sectionId === 'extensions') {
         await settings.setViewportSize({ width: 760, height: 820 })

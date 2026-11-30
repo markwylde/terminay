@@ -159,11 +159,11 @@ type AppHarness = {
  */
 async function useLightTerminalTheme(appHarness: AppHarness, page: Page): Promise<void> {
 	const settings = await appHarness.openSettingsWindow({ page, sectionId: 'surface' });
-	const row = settings
-		.locator('#section-surface .settings-row')
-		.filter({ has: settings.getByText('Background', { exact: true }) });
-	await row.getByLabel('Tab theme hue brightness').fill('95');
-	await expect(row.locator('.settings-tab-hue-brightness-value')).toHaveText('95%');
+	const brightness = settings
+		.locator('#section-surface')
+		.getByLabel('Background brightness', { exact: true });
+	await brightness.fill('95');
+	await expect(brightness).toHaveValue('95');
 	await expect(settings.locator('.settings-status')).toContainText('Saved');
 	await settings.close();
 }

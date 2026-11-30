@@ -1,3 +1,5 @@
+import { DesignRoot } from '@terminay/design-system';
+import '@terminay/design-system/styles.css';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { InPageWindow } from '../../src/shared/inPageWindow/InPageWindow';
@@ -29,7 +31,6 @@ function SettingsColumns() {
 			status="Saved"
 			onQueryChange={() => undefined}
 			onCategorySelect={() => undefined}
-			listTitle="Macros"
 			listColumn={
 				<SettingsListColumn title="Macros">
 					<SettingsListSections
@@ -122,4 +123,8 @@ function Harness() {
 	);
 }
 
-createRoot(document.getElementById('root') as HTMLElement).render(<Harness />);
+createRoot(document.getElementById('root') as HTMLElement).render(
+	<DesignRoot>
+		<Harness />
+	</DesignRoot>,
+);

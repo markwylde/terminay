@@ -1,3 +1,5 @@
+import { DesignRoot } from '@terminay/design-system';
+import '@terminay/design-system/styles.css';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
@@ -92,7 +94,6 @@ function Fixture() {
 							</label>
 						}
 						listColumn={list}
-						listTitle="Remote Access"
 						detailTitle={detailTitle}
 					>
 						{detail}
@@ -124,4 +125,8 @@ function Fixture() {
 }
 
 const root = document.getElementById('root');
-if (root !== null) createRoot(root).render(<Fixture />);
+if (root !== null) createRoot(root).render(
+		<DesignRoot>
+			<Fixture />
+		</DesignRoot>,
+	);

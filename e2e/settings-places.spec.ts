@@ -1,5 +1,11 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import {
+	settingsBack,
+	settingsCategory,
+	settingsSearch,
+	settingsSidebar,
+} from './support/settings';
 
 const DEVICE_NAME = /^This (Mac|PC)$/u;
 
@@ -7,8 +13,7 @@ const deviceTile = (settings: Page) => settings.locator('[data-settings-place="d
 const serverTile = (settings: Page, name: string) =>
 	settings.locator(`[data-settings-place-name="${name}"]`);
 const scopeLine = (settings: Page) => settings.locator('.settings-scope-line');
-const navItem = (settings: Page, name: string) =>
-	settings.locator('.settings-nav-item', { hasText: name });
+const navItem = settingsCategory;
 
 test('the rail lists this device, then each attached server, then Connect a server', async ({
 	appHarness,
@@ -54,7 +59,7 @@ test('search looks only in the selected place and keeps its query across places'
 }) => {
 	await mainWindow.locator('.project-tabbar').waitFor({ state: 'visible' });
 	const settings = await appHarness.openSettingsAt('device', 'appearance');
-	const search = settings.locator('.settings-search-input');
+	const search = settingsSearch(settings);
 	await search.fill('indicator for active tabs');
 	await expect(settings.getByText('Show indicator for active tabs')).toHaveCount(0);
 
@@ -69,14 +74,14 @@ test('This device Updates says what its channel reaches; Local follows it', asyn
 }) => {
 	await mainWindow.locator('.project-tabbar').waitFor({ state: 'visible' });
 	const settings = await appHarness.openSettingsAt('device', 'updates');
-	await expect(navItem(settings, 'Updates')).toHaveClass(/settings-nav-item--active/u);
+	await expect(navItem(settings, 'Updates')).toHaveAttribute('aria-current', 'true');
 	await expect(settings.locator('.settings-updates-reach')).toContainText(
 		'Local server built into it. It does not change any other server',
 	);
 	await expect(settings.locator('[data-version-line="Running"]')).toBeVisible();
 
 	await serverTile(settings, 'Local').click();
-	await expect(navItem(settings, 'Updates')).toHaveClass(/settings-nav-item--active/u);
+	await expect(navItem(settings, 'Updates')).toHaveAttribute('aria-current', 'true');
 	await expect(
 		settings.getByText('The Local server is built into Terminay Desktop and follows its update channel.'),
 	).toBeVisible();
@@ -101,7 +106,7 @@ test('leaving a server with pending macro edits asks first', async ({
 	await expect(prompt).toContainText('Save changes to your macros?');
 	await prompt.getByRole('button', { name: 'Keep editing' }).click();
 	await expect(serverTile(settings, 'Local')).toHaveAttribute('aria-pressed', 'true');
-	await expect(navItem(settings, 'Macros')).toHaveClass(/settings-nav-item--active/u);
+	await expect(navItem(settings, 'Macros')).toHaveAttribute('aria-current', 'true');
 });
 
 test('a narrow Settings window shows the rail as a row above the categories', async ({
@@ -110,18 +115,26 @@ test('a narrow Settings window shows the rail as a row above the categories', as
 }) => {
 	await mainWindow.locator('.project-tabbar').waitFor({ state: 'visible' });
 	const settings = await appHarness.openSettingsAt('device', 'appearance');
-	await settings.setViewportSize({ width: 600, height: 820 });
+	await settings.setViewportSize({ width: 560, height: 820 });
 	const shell = settings.locator('.settings-shell');
 	await expect(shell).toHaveAttribute('data-settings-layout', 'narrow');
 	// A narrow window opens on the page; going back shows the places and categories.
 	await expect(settings.locator('.settings-rail')).toBeHidden();
-	await settings.getByRole('button', { name: DEVICE_NAME }).first().click();
+	await expect(settingsBack(settings)).toHaveText(DEVICE_NAME);
+	await settingsBack(settings).click();
 	const rail = settings.locator('.settings-rail');
 	await expect(rail).toBeVisible();
+	// One row of tiles, above the search field and the categories.
+	const tiles = await rail.locator('button').evaluateAll((buttons) =>
+		buttons.map((button) => Math.round(button.getBoundingClientRect().top)),
+	);
+	expect(new Set(tiles).size).toBe(1);
 	const railBox = await rail.boundingBox();
-	const sidebarBox = await settings.locator('.settings-sidebar').boundingBox();
-	expect(railBox && sidebarBox && railBox.y + railBox.height <= sidebarBox.y + 1).toBe(true);
+	const searchBox = await settingsSearch(settings).boundingBox();
+	const firstCategory = await settings.locator('[data-settings-category]').first().boundingBox();
+	expect(railBox && searchBox && railBox.y + railBox.height <= searchBox.y + 1).toBe(true);
+	expect(searchBox && firstCategory && searchBox.y + searchBox.height <= firstCategory.y + 1).toBe(true);
 	await serverTile(settings, 'Local').click();
 	await navItem(settings, 'Macros').click();
-	await expect(settings.locator('.settings-sidebar')).toBeHidden();
+	await expect(settingsSidebar(settings)).toBeHidden();
 });

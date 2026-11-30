@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { settingsSwitch } from './support/settings';
 import { sendAppCommand } from './support/app';
 import { typeInVisibleTerminal } from './support/terminal-input';
 import {
@@ -1805,7 +1806,7 @@ test.describe('terminal behavior', () => {
 			page: mainWindow,
 			sectionId: 'shell-lifecycle',
 		});
-		await settingsWindow.getByLabel('Close tabs on successful exit').check();
+		await settingsSwitch(settingsWindow, 'Close tabs on successful exit').check();
 		await expect(settingsWindow.locator('.settings-status')).toContainText(
 			'Saved',
 		);

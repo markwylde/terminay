@@ -2,6 +2,7 @@ import { mkdir, readFile, readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
+import { recordShortcut, settingsSwitch, shortcutRow } from './support/settings'
 import { openMacroLauncher, sendAppCommand } from './support/app'
 import {
   closeFrontHomeTab,
@@ -231,8 +232,8 @@ async function recordTerminalOutput(
 ): Promise<void> {
   await mkdir(recordingDir, { recursive: true })
   const settings = await appHarness.openSettingsWindow({ page, sectionId: 'recording-defaults' })
-  await settings.locator('#section-recording-defaults .settings-row').filter({ hasText: 'Recording directory' }).locator('input').fill(recordingDir)
-  await settings.getByLabel('Open timeline after saving').uncheck()
+  await settings.locator('#section-recording-defaults').getByLabel('Recording directory', { exact: true }).fill(recordingDir)
+  await settingsSwitch(settings, 'Open timeline after saving').uncheck()
   await expect(settings.locator('.settings-status')).toContainText('Saved')
   await settings.close()
 
@@ -297,10 +298,10 @@ test.describe('recordings in Home', () => {
     // Through its configurable shortcut.
     const isMac = await mainWindow.evaluate(() => navigator.userAgent.includes('Mac'))
     const shortcuts = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'keyboard-shortcuts' })
-    const row = shortcuts.locator('.settings-row').filter({ hasText: /^Recordings/ })
-    await row.getByRole('button', { name: 'Listen' }).click()
+    const row = shortcutRow(shortcuts, /^Recordings/)
+    await recordShortcut(row)
     await shortcuts.keyboard.press(isMac ? 'Meta+Shift+Y' : 'Control+Shift+Y')
-    await expect(row.locator('input')).toHaveValue('CmdOrCtrl+Shift+Y')
+    await expect(row).toHaveAttribute('data-shortcut', 'CmdOrCtrl+Shift+Y')
     await expect(shortcuts.getByText('Saved', { exact: true })).toBeVisible()
     await shortcuts.close()
     await closeFrontHomeTab(mainWindow)

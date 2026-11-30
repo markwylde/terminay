@@ -2,6 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { pickOption, settingsChoice } from './support/settings';
 import { submitTerminalCommand } from './support/terminal';
 import { activeTerminalPanel, createTerminal } from './support/terminal-session';
 
@@ -234,12 +235,9 @@ test('Notifications is set from one window and governs sends asked for in anothe
 		page: mainWindow,
 		sectionId: 'terminay-mcp',
 	});
-	const policy = settings
-		.locator('.settings-row', { hasText: 'Notifications' })
-		.first()
-		.locator('select');
-	await expect(policy).toHaveValue('allow');
-	await policy.selectOption('ask');
+	const policy = settingsChoice(settings, 'Notifications');
+	await expect(policy).toHaveAttribute('data-value', 'allow');
+	await pickOption(policy, 'ask');
 	await expect(settings.getByText('Saved', { exact: true })).toBeVisible();
 	await mainWindow.bringToFront();
 	await run('get_mcp_capabilities', 'asking');
@@ -270,14 +268,11 @@ test('Notifications is set from one window and governs sends asked for in anothe
 		page: mainWindow,
 		sectionId: 'terminay-mcp',
 	});
-	const reread = reopened
-		.locator('.settings-row', { hasText: 'Notifications' })
-		.first()
-		.locator('select');
-	await expect(reread).toHaveValue('ask');
+	const reread = settingsChoice(reopened, 'Notifications');
+	await expect(reread).toHaveAttribute('data-value', 'ask');
 
 	// --- Never Allow refuses without asking ---------------------------------
-	await reread.selectOption('deny');
+	await pickOption(reread, 'deny');
 	await expect(reopened.getByText('Saved', { exact: true })).toBeVisible();
 	await mainWindow.bringToFront();
 	await run('send_notification', 'denied', true);

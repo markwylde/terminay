@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import { normalizeTerminalSettings } from '../src/terminalSettings'
 import type { AiTabMetadataProvider } from '../src/types/terminay'
 import { expect, test } from './fixtures'
+import { pickOption, settingsChoice } from './support/settings'
 import { sendAppCommand } from './support/app'
 import {
   activateDockTab,
@@ -16,12 +17,8 @@ const isRealCodexRun = process.env.TERMINAY_TEST_USE_REAL_CODEX === '1'
 const isRealClaudeCodeRun = process.env.TERMINAY_TEST_USE_REAL_CLAUDE_CODE === '1'
 const isRealProviderRun = isRealCodexRun || isRealClaudeCodeRun
 
-function aiMetadataRows(page: Page) {
-  return page.locator('#section-ai-tab-metadata .settings-row')
-}
-
 function aiMetadataSelect(page: Page, label: string) {
-  return aiMetadataRows(page).filter({ hasText: label }).locator('select')
+  return settingsChoice(page.locator('#section-ai-tab-metadata'), label)
 }
 
 async function writeToActiveTerminal(page: Page, data: string): Promise<void> {
@@ -34,8 +31,8 @@ async function firstAiProviderModel(
   provider: AiTabMetadataProvider,
 ): Promise<string> {
   const settingsWindow = await appHarness.openSettingsWindow({ page, sectionId: 'ai-tab-metadata' })
-  await aiMetadataSelect(settingsWindow, 'Set title with AI').selectOption(provider)
-  const model = await aiMetadataSelect(settingsWindow, 'Title model').inputValue()
+  await pickOption(aiMetadataSelect(settingsWindow, 'Set title with AI'), provider)
+  const model = await aiMetadataSelect(settingsWindow, 'Title model').getAttribute('data-value')
   if (!model) {
     throw new Error(`No ${provider} model is available for AI tab metadata tests.`)
   }
@@ -50,10 +47,10 @@ async function configureAiTabMetadata(
   model = 'codex-test-model',
 ) {
   const settings = await appHarness.openSettingsWindow({ page, sectionId: 'ai-tab-metadata' })
-  await aiMetadataSelect(settings, 'Set title with AI').selectOption(provider)
-  await aiMetadataSelect(settings, 'Title model').selectOption(model)
-  await aiMetadataSelect(settings, 'Set note with AI').selectOption(provider)
-  await aiMetadataSelect(settings, 'Note model').selectOption(model)
+  await pickOption(aiMetadataSelect(settings, 'Set title with AI'), provider)
+  await pickOption(aiMetadataSelect(settings, 'Title model'), model)
+  await pickOption(aiMetadataSelect(settings, 'Set note with AI'), provider)
+  await pickOption(aiMetadataSelect(settings, 'Note model'), model)
   await expect(settings.locator('.settings-status')).toContainText('Saved')
   await settings.close()
 }
@@ -127,25 +124,25 @@ test.describe('AI tab metadata settings', () => {
     const settingsWindow = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'ai-tab-metadata' })
 
     await expect(settingsWindow.getByRole('heading', { name: 'Tab Metadata' })).toBeVisible()
-    await expect(aiMetadataSelect(settingsWindow, 'Set title with AI')).toHaveValue('disabled')
-    await expect(aiMetadataSelect(settingsWindow, 'Set note with AI')).toHaveValue('disabled')
+    await expect(aiMetadataSelect(settingsWindow, 'Set title with AI')).toHaveAttribute('data-value', 'disabled')
+    await expect(aiMetadataSelect(settingsWindow, 'Set note with AI')).toHaveAttribute('data-value', 'disabled')
     await expect(aiMetadataRows(settingsWindow).filter({ hasText: 'Title model' })).toHaveCount(0)
 
-    await aiMetadataSelect(settingsWindow, 'Set title with AI').selectOption('codex')
+    await pickOption(aiMetadataSelect(settingsWindow, 'Set title with AI'), 'codex')
     await expect(aiMetadataRows(settingsWindow).filter({ hasText: 'Title model' })).toBeVisible()
-    await expect(aiMetadataSelect(settingsWindow, 'Title model')).toHaveValue('codex-test-model')
+    await expect(aiMetadataSelect(settingsWindow, 'Title model')).toHaveAttribute('data-value', 'codex-test-model')
 
-    await aiMetadataSelect(settingsWindow, 'Set note with AI').selectOption('claudeCode')
+    await pickOption(aiMetadataSelect(settingsWindow, 'Set note with AI'), 'claudeCode')
     await expect(aiMetadataRows(settingsWindow).filter({ hasText: 'Note model' })).toBeVisible()
-    await expect(aiMetadataSelect(settingsWindow, 'Note model')).toHaveValue('codex-test-model')
+    await expect(aiMetadataSelect(settingsWindow, 'Note model')).toHaveAttribute('data-value', 'codex-test-model')
   })
 
 	test('keeps provider selected when model loading fails', async ({ appHarness, mainWindow }) => {
 		await setAiMock(mainWindow, { models: [] })
     const settingsWindow = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'ai-tab-metadata' })
 
-    await aiMetadataSelect(settingsWindow, 'Set note with AI').selectOption('codex')
-    await expect(aiMetadataSelect(settingsWindow, 'Set note with AI')).toHaveValue('codex')
+    await pickOption(aiMetadataSelect(settingsWindow, 'Set note with AI'), 'codex')
+    await expect(aiMetadataSelect(settingsWindow, 'Set note with AI')).toHaveAttribute('data-value', 'codex')
     await expect(settingsWindow.getByText('No Codex models are available.')).toBeVisible()
   })
 })

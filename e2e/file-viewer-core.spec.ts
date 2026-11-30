@@ -258,7 +258,7 @@ test('custom extension defaults choose the first file viewer tab', async ({ appH
   })
 
   const settingsWindow = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'file-viewer-refresh' })
-  await settingsWindow.getByRole('button', { name: 'Add Extension' }).click()
+  await settingsWindow.getByRole('button', { name: 'Add extension' }).click()
   const row = settingsWindow.locator('.settings-custom-extensions__item').last()
   await row.getByLabel('File extension').fill('.e2etext')
   await row.getByLabel('File extension').press('Enter')

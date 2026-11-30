@@ -2,6 +2,20 @@ import { gzipSync } from 'node:zlib'
 import type { Page } from '@playwright/test'
 import { defaultTerminalSettings, normalizeTerminalSettings } from '../src/terminalSettings'
 import { expect, test } from './fixtures'
+import {
+  chooseOption,
+  resetSettingsToDefaults,
+  settingsBack,
+  settingsCategoriesIn,
+  settingsCategory,
+  settingsCategoryCount,
+  settingsCategoryGroups,
+  settingsChoice,
+  settingsField,
+  settingsSearch,
+  settingsSidebar,
+  settingsSwitch,
+} from './support/settings'
 import { typeInVisibleTerminal } from './support/terminal-input'
 
 function customExtensionRows(page: Page) {
@@ -12,9 +26,7 @@ async function writeToActiveTerminal(page: Page, data: string): Promise<void> {
   await typeInVisibleTerminal(page, data)
 }
 
-function navItem(page: Page, label: string) {
-  return page.locator('.settings-nav-item').filter({ has: page.locator('.settings-nav-label', { hasText: new RegExp(`^${label}$`, 'u') }) })
-}
+const navItem = settingsCategory
 
 function listItem(page: Page, label: string) {
   return page.locator('.settings-list-column .settings-list-item').filter({ has: page.locator('.settings-list-item-label', { hasText: label }) })
@@ -24,16 +36,16 @@ test('shows selected-server extensions and installs an uploaded extension', asyn
   const settingsWindow = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'extensions' })
 
   // Extensions are the server's: Settings opens on the Local server.
-  await expect(settingsWindow.getByRole('heading', { name: 'Local', level: 1 })).toBeVisible()
+  await expect(settingsSidebar(settingsWindow).getByRole('heading', { name: 'Local', level: 2 })).toBeVisible()
   await expect(navItem(settingsWindow, 'Extensions')).toHaveAttribute('aria-current', 'true')
   // Extensions is a collection: the Install item is selected first.
   await expect(listItem(settingsWindow, 'Install extension…')).toHaveAttribute('aria-current', 'true')
   await expect(settingsWindow.locator('.settings-detail-title')).toHaveText('Install extension')
   await expect(settingsWindow.getByText('Third-party extensions are trusted code')).toBeVisible()
-  await expect(settingsWindow.getByRole('button', { name: 'Reset to defaults' })).toHaveCount(0)
+  await expect(settingsWindow.locator('[data-settings-more]')).toHaveCount(0)
   await expect(settingsWindow.locator('.settings-list-section-title')).toContainText(['Built-in'])
   await expect(listItem(settingsWindow, 'Built-in Agents')).toContainText('On')
-  await expect(navItem(settingsWindow, 'Extensions').locator('.settings-nav-count')).toHaveText(/\d+/u)
+  await expect(settingsCategoryCount(settingsWindow, 'Extensions')).toHaveText(/\d+/u)
 
   await listItem(settingsWindow, 'Built-in Agents').click()
   await expect(settingsWindow.locator('.settings-detail-title')).toHaveText('Built-in Agents')
@@ -76,17 +88,16 @@ test('shows selected-server extensions and installs an uploaded extension', asyn
 
 test('Group order: each place groups its own categories, with counts for collections', async ({ appHarness }) => {
   const settings = await appHarness.openSettingsAt('Local', 'macros')
-  const groups = settings.locator('.settings-nav-section-title')
-  const section = (label: string) => settings.locator('.settings-nav-section').filter({ has: settings.locator('.settings-nav-section-title', { hasText: label }) })
+  const groups = settingsCategoryGroups(settings)
   await expect(groups).toHaveText(['General', 'Terminal', 'Connections', 'Automation', 'Extensions', 'System'])
-  await expect(section('Connections').locator('.settings-nav-label')).toHaveText(['Remote Access'])
-  await expect(section('Automation').locator('.settings-nav-label')).toHaveText(['Macros', 'Workflows', 'Recording'])
-  await expect(navItem(settings, 'Macros').locator('.settings-nav-count')).toHaveText(/^3/u)
+  await expect.poll(() => settingsCategoriesIn(settings, 'Connections')).toEqual(['Remote Access'])
+  await expect.poll(() => settingsCategoriesIn(settings, 'Automation')).toEqual(['Macros', 'Workflows', 'Recording'])
+  await expect(settingsCategoryCount(settings, 'Macros')).toHaveText(/^3/u)
 
   await settings.locator('[data-settings-place="device"]').click()
   await expect(groups).toHaveText(['General', 'Terminal', 'Connections', 'System'])
-  await expect(section('Connections').locator('.settings-nav-label')).toHaveText(['Servers', 'Import & Export'])
-  await expect(section('System').locator('.settings-nav-label')).toHaveText(['Updates', 'Diagnostics'])
+  await expect.poll(() => settingsCategoriesIn(settings, 'Connections')).toEqual(['Servers', 'Import & Export'])
+  await expect.poll(() => settingsCategoriesIn(settings, 'System')).toEqual(['Updates', 'Diagnostics'])
 })
 
 test('Opening Settings at a macro selects it', async ({ appHarness, mainWindow }) => {
@@ -99,26 +110,38 @@ test('Opening Settings at a macro selects it', async ({ appHarness, mainWindow }
 test('Narrow window and widening again: one column at a time, selection kept', async ({ appHarness, mainWindow }) => {
   const settings = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'macros' })
   const shell = settings.locator('.settings-shell')
+  const sidebar = settingsSidebar(settings)
   await settings.setViewportSize({ width: 1280, height: 820 })
   await expect(shell).toHaveAttribute('data-settings-layout', 'columns')
   await settings.locator('.settings-list-column').getByRole('button', { name: /Create a pull request/u }).click()
   await expect(settings.locator('.settings-detail-title')).toHaveText('Create a pull request')
 
+  // Too narrow for the list beside its detail: the categories stay, and the
+  // list and the detail take turns.
   await settings.setViewportSize({ width: 760, height: 820 })
   await expect(shell).toHaveAttribute('data-settings-layout', 'narrow')
   await expect(shell).toHaveAttribute('data-settings-stage', 'detail')
-  await expect(settings.locator('.settings-sidebar')).toBeHidden()
+  await expect(sidebar).toBeVisible()
   await expect(settings.locator('.settings-list-column')).toBeHidden()
-  const back = settings.locator('.settings-right-pane .settings-back-button')
+  await expect(settings.locator('.settings-detail-title')).toHaveText('Create a pull request')
+
+  // Too narrow for the categories beside a page: one column at a time.
+  await settings.setViewportSize({ width: 560, height: 820 })
+  await expect(shell).toHaveAttribute('data-settings-layout', 'narrow')
+  await expect(shell).toHaveAttribute('data-settings-stage', 'detail')
+  await expect(sidebar).toBeHidden()
+  await expect(settings.locator('.settings-list-column')).toBeHidden()
+  await expect(settings.locator('.settings-detail-title')).toHaveText('Create a pull request')
+  const back = settingsBack(settings)
   await expect(back).toHaveText(/Macros/u)
   await back.click()
   await expect(shell).toHaveAttribute('data-settings-stage', 'list')
   await expect(settings.locator('.settings-right-pane')).toBeHidden()
-  const listBack = settings.locator('.settings-list-column > .settings-back-button')
   // It goes back to the place's categories, named for the place.
-  await expect(listBack).toHaveText(/Local/u)
-  await listBack.click()
+  await expect(back).toHaveText(/Local/u)
+  await back.click()
   await expect(shell).toHaveAttribute('data-settings-stage', 'sidebar')
+  await expect(sidebar).toBeVisible()
   await navItem(settings, 'Macros').click()
   await expect(shell).toHaveAttribute('data-settings-stage', 'list')
   await settings.locator('.settings-list-column').getByRole('button', { name: /Update OS/u }).click()
@@ -135,12 +158,12 @@ test('Narrow window and widening again: one column at a time, selection kept', a
 test('Finding a macro by its script', async ({ appHarness }) => {
   // Macros are the server's: search looks in the place that holds them.
   const settings = await appHarness.openSettingsAt('Local', 'appearance')
-  await settings.getByLabel(/^Search .+ settings$/u).fill('apt-get upgrade')
-  const result = settings.locator('.settings-row--button').filter({ hasText: 'Update OS' })
+  await settingsSearch(settings).fill('apt-get upgrade')
+  const result = settings.locator('[data-settings-result]').filter({ hasText: 'Update OS' })
   await expect(result).toContainText('Macros')
   await result.click()
   await expect(navItem(settings, 'Macros')).toHaveAttribute('aria-current', 'true')
-  await expect(settings.getByLabel(/^Search .+ settings$/u)).toHaveValue('')
+  await expect(settingsSearch(settings)).toHaveValue('')
   await expect(settings.locator('.settings-detail-title')).toHaveText('Update OS')
   await expect(settings.locator('.settings-list-column').getByRole('button', { name: /Update OS/u })).toHaveAttribute('aria-current', 'true')
 })
@@ -162,19 +185,12 @@ test('shows recording settings and saves recording defaults', async ({ appHarnes
   await expect(settingsWindow.getByRole('heading', { name: 'Session Recording' })).toBeVisible()
   await expect(settingsWindow.getByRole('button', { name: /Recording/ })).toBeVisible()
 
-  await settingsWindow.getByLabel('Record new terminals').check()
-  await settingsWindow
-    .locator('#section-recording-defaults .settings-row')
-    .filter({ hasText: 'Recording directory' })
-    .locator('input')
-    .fill(recordingDir)
-  await settingsWindow.getByLabel('Capture input').check()
-  await settingsWindow
-    .locator('#section-recording-defaults .settings-row')
-    .filter({ hasText: 'Sensitive input' })
-    .locator('select')
-    .selectOption('mask')
-  await settingsWindow.getByLabel('Open timeline after saving').check()
+  const recording = settingsWindow.locator('#section-recording-defaults')
+  await settingsSwitch(settingsWindow, 'Record new terminals').check()
+  await recording.getByLabel('Recording directory', { exact: true }).fill(recordingDir)
+  await settingsSwitch(settingsWindow, 'Capture input').check()
+  await chooseOption(recording, 'Sensitive input', 'mask')
+  await settingsSwitch(settingsWindow, 'Open timeline after saving').check()
   await expect(settingsWindow.locator('.settings-status')).toContainText('Saved')
 
 	await settingsWindow.close()
@@ -182,21 +198,17 @@ test('shows recording settings and saves recording defaults', async ({ appHarnes
 		page: mainWindow,
 		sectionId: 'recording-defaults',
 	})
-	await expect(reopened.getByLabel('Record new terminals')).toBeChecked()
+	const reopenedRecording = reopened.locator('#section-recording-defaults')
+	await expect(settingsSwitch(reopened, 'Record new terminals')).toBeChecked()
 	await expect(
-		reopened
-			.locator('#section-recording-defaults .settings-row')
-			.filter({ hasText: 'Recording directory' })
-			.locator('input'),
+		reopenedRecording.getByLabel('Recording directory', { exact: true }),
 	).toHaveValue(recordingDir)
-	await expect(reopened.getByLabel('Capture input')).toBeChecked()
-	await expect(
-		reopened
-			.locator('#section-recording-defaults .settings-row')
-			.filter({ hasText: 'Sensitive input' })
-			.locator('select'),
-	).toHaveValue('mask')
-	await expect(reopened.getByLabel('Open timeline after saving')).toBeChecked()
+	await expect(settingsSwitch(reopened, 'Capture input')).toBeChecked()
+	await expect(settingsChoice(reopenedRecording, 'Sensitive input')).toHaveAttribute(
+		'data-value',
+		'mask',
+	)
+	await expect(settingsSwitch(reopened, 'Open timeline after saving')).toBeChecked()
 })
 
 test('Remote exposure shows App Server and Session Server with production defaults and explains an invalid value', async ({ appHarness, mainWindow }) => {
@@ -295,12 +307,12 @@ test('saves custom file extension default tabs in settings', async ({ appHarness
   const settingsWindow = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'file-viewer-refresh' })
 
   await expect(settingsWindow.getByRole('heading', { name: 'File Viewer' })).toBeVisible()
-  await settingsWindow.getByRole('button', { name: 'Add Extension' }).click()
+  await settingsWindow.getByRole('button', { name: 'Add extension' }).click()
 
   const row = customExtensionRows(settingsWindow).first()
   await row.getByLabel('File extension').fill('.e2eunknown')
   await row.getByLabel('File extension').press('Enter')
-  await row.getByLabel('Default file viewer tab').selectOption('text')
+  await chooseOption(row, 'Default file viewer tab', 'Text')
   await expect(settingsWindow.locator('.settings-status')).toContainText('Saved')
 
 	await settingsWindow.close()
@@ -312,7 +324,8 @@ test('saves custom file extension default tabs in settings', async ({ appHarness
 		has: reopened.locator('input[value=".e2eunknown"]'),
 	})
 	await expect(savedRow).toHaveCount(1)
-	await expect(savedRow.getByLabel('Default file viewer tab')).toHaveValue(
+	await expect(settingsChoice(savedRow, 'Default file viewer tab')).toHaveAttribute(
+		'data-value',
 		'text',
 	)
 })
@@ -327,10 +340,9 @@ test('keeps the active terminal visible after changing settings and closing sett
   await expect(mainWindow.locator('.xterm-rows')).toContainText(sentinel)
 
   const settingsWindow = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'typography' })
-  const fontSizeInput = settingsWindow
-    .locator('#section-typography .settings-row')
-    .filter({ hasText: 'Font size' })
-    .locator('input[type="number"]')
+  const fontSizeInput = settingsField(settingsWindow.locator('#section-typography'), 'Font size').locator(
+    'input[type="number"]',
+  )
 
   await fontSizeInput.fill('14')
   await expect(settingsWindow.locator('.settings-status')).toContainText('Saved')
@@ -343,15 +355,14 @@ test('resets settings back to defaults', async ({ appHarness, mainWindow }) => {
   const settingsWindow = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'typography' })
   const dialogs = await appHarness.dialogs(settingsWindow)
 
-  const fontSizeInput = settingsWindow
-    .locator('#section-typography .settings-row')
-    .filter({ hasText: 'Font size' })
-    .locator('input[type="number"]')
+  const fontSizeInput = settingsField(settingsWindow.locator('#section-typography'), 'Font size').locator(
+    'input[type="number"]',
+  )
   await fontSizeInput.fill(String(defaultTerminalSettings.fontSize + 1))
   await expect(settingsWindow.locator('.settings-status')).toContainText('Saved')
 
   await dialogs.queueConfirm(true)
-  await settingsWindow.getByRole('button', { name: 'Reset to defaults' }).click()
+  await resetSettingsToDefaults(settingsWindow)
 
   await expect(fontSizeInput).toHaveValue(String(defaultTerminalSettings.fontSize))
   await expect(settingsWindow.locator('.settings-status')).toContainText('Saved')
@@ -361,14 +372,13 @@ test('resets settings back to defaults', async ({ appHarness, mainWindow }) => {
 test('custom dictation settings persist endpoint, model and scoped TLS choice', async ({ appHarness, mainWindow }, testInfo) => {
   const settings = await appHarness.openSettingsAt('Local', 'dictation')
   await settings.setViewportSize({ width: 1280, height: 1000 })
-  const provider = settings.getByRole('combobox', { name: 'Transcription provider' })
-  await provider.selectOption('openai-compatible')
+  await chooseOption(settings, 'Transcription provider', 'openai-compatible')
   await expect(settings.getByRole('textbox', { name: 'Transcription URL', exact: true })).toBeVisible()
-  await expect(settings.getByRole('checkbox', { name: 'Bypass TLS verification' })).not.toBeChecked()
+  await expect(settingsSwitch(settings, 'Bypass TLS verification')).not.toBeChecked()
   await settings.getByRole('textbox', { name: 'Transcription URL', exact: true }).fill('https://pop-os:2345/sherpaonnx/v1/audio/transcriptions')
   await settings.getByRole('textbox', { name: 'Model ID', exact: true }).fill('profile:hL9sOEcV4rY37MUWN7BZSDJ2')
-  await settings.locator('.settings-switch[aria-label="Bypass TLS verification"]').click()
-  await expect(settings.getByRole('checkbox', { name: 'Bypass TLS verification' })).toBeChecked()
+  await settingsSwitch(settings, 'Bypass TLS verification').click()
+  await expect(settingsSwitch(settings, 'Bypass TLS verification')).toBeChecked()
   await expect(settings.getByLabel('Custom transcription API key')).toHaveAttribute('type', 'password')
   await expect(settings.getByText('API key (optional)', { exact: true })).toBeVisible()
   await expect(settings.getByText('Saved', { exact: true })).toBeVisible()
@@ -376,13 +386,15 @@ test('custom dictation settings persist endpoint, model and scoped TLS choice', 
   const path = testInfo.outputPath('openai-compatible-dictation.png')
   await settings.screenshot({ path, fullPage: true })
   await testInfo.attach('OpenAI-compatible dictation settings', { path, contentType: 'image/png' })
-  await provider.selectOption('openai')
+  await chooseOption(settings, 'Transcription provider', 'openai')
   await expect(settings.getByRole('textbox', { name: 'Transcription URL', exact: true })).toHaveCount(0)
-  await provider.selectOption('openai-compatible')
+  await chooseOption(settings, 'Transcription provider', 'openai-compatible')
   await expect(settings.getByRole('textbox', { name: 'Model ID', exact: true })).toHaveValue('profile:hL9sOEcV4rY37MUWN7BZSDJ2')
+  // The provider is saved before the window goes.
+  await expect(settings.locator('.settings-status')).toHaveText('Saved')
   await settings.close()
   const reopened = await appHarness.openSettingsAt('Local', 'dictation')
-  await expect(reopened.getByRole('combobox', { name: 'Transcription provider' })).toHaveValue('openai-compatible')
+  await expect(settingsChoice(reopened, 'Transcription provider')).toHaveAttribute('data-value', 'openai-compatible')
   await expect(reopened.getByRole('textbox', { name: 'Transcription URL', exact: true })).toHaveValue('https://pop-os:2345/sherpaonnx/v1/audio/transcriptions')
-  await expect(reopened.getByRole('checkbox', { name: 'Bypass TLS verification' })).toBeChecked()
+  await expect(settingsSwitch(reopened, 'Bypass TLS verification')).toBeChecked()
 })
