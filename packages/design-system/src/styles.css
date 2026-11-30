@@ -709,6 +709,25 @@
 	font-size: var(--tds-input);
 	line-height: 22px;
 }
+/* A slider beside its number box. The slider starts on the ruler. */
+.tds-ranged {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	padding-inline: var(--tds-g) calc(var(--tds-g) - var(--tds-hang));
+}
+.tds-range {
+	flex: 1;
+	min-width: 0;
+	min-height: var(--tds-hit);
+	margin: 0;
+	accent-color: var(--tds-accent);
+}
+.tds-ranged .tds-input {
+	flex: none;
+	width: 96px;
+	margin-inline: 0;
+}
 textarea.tds-input {
 	resize: none;
 	field-sizing: content;

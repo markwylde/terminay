@@ -340,6 +340,7 @@ function FieldsDemo() {
 	const [name, setName] = useState('Rainy');
 	const [address, setAddress] = useState('not a url');
 	const [notes, setNotes] = useState('Keep the stations tidy.\nAsk before deleting.');
+	const [size, setSize] = useState('14');
 	const [shell, setShell] = useState('zsh');
 	const [model, setModel] = useState('Opus 5.5');
 	const [copy, setCopy] = useState(true);
@@ -356,6 +357,13 @@ function FieldsDemo() {
 					retry={nothing}
 				/>
 				<Field label="Instructions" rows={3} value={notes} onChange={setNotes} help="Read at the start of every session." />
+				<Field
+					label="Font size"
+					value={size}
+					onChange={setSize}
+					range={{ min: 8, max: 32, step: 1 }}
+					help="From 8 to 32 points."
+				/>
 				<Choice
 					label="Shell"
 					value={shell}

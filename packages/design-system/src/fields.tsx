@@ -52,6 +52,8 @@ export type FieldProps = FieldNote & {
 	/** Lines shown at rest. One is a single-line input. It grows as it is typed in. */
 	rows?: number;
 	mono?: boolean;
+	/** A number with known ends: a slider beside its number box. */
+	range?: { min: number; max: number; step?: number };
 	data?: Data;
 	inputRef?: Ref<HTMLInputElement & HTMLTextAreaElement>;
 } & Omit<
@@ -66,6 +68,7 @@ export function Field({
 	onChange,
 	rows = 1,
 	mono,
+	range,
 	help,
 	error,
 	retry,
@@ -97,6 +100,28 @@ export function Field({
 					style={{ '--tds-rows': rows } as CSSProperties}
 					onChange={(event) => onChange(event.target.value)}
 				/>
+			) : range ? (
+				<div className="tds-ranged">
+					<input
+						className="tds-range"
+						type="range"
+						aria-label={label}
+						min={range.min}
+						max={range.max}
+						step={range.step}
+						value={value}
+						onChange={(event) => onChange(event.target.value)}
+					/>
+					<input
+						{...shared}
+						type="number"
+						min={range.min}
+						max={range.max}
+						step={range.step}
+						ref={inputRef}
+						onChange={(event) => onChange(event.target.value)}
+					/>
+				</div>
 			) : (
 				<input {...shared} ref={inputRef} onChange={(event) => onChange(event.target.value)} />
 			)}
