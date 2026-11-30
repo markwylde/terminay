@@ -229,7 +229,13 @@ export function SharedSettingsRouteBody({
 
   const banner =
     problem === undefined ? null : (
-      <Banner role="alert" title="Not saved" detail={problem} data={{ 'data-settings-problem': '' }} />
+      <Banner
+        role="alert"
+        title="Not saved"
+        detail="Your last change was not saved. Change the setting again to retry."
+        technical={problem}
+        data={{ 'data-settings-problem': '' }}
+      />
     )
   const scope =
     scopeLine === undefined ? null : (

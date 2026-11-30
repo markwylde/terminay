@@ -1050,19 +1050,6 @@
   flex-shrink: 0;
 }
 
-.settings-custom-extensions__item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.settings-custom-extensions__item {
-  padding: var(--settings-space-3);
-  border: 1px solid var(--settings-border);
-  border-radius: 6px;
-  background: var(--settings-input-bg);
-}
-
 .settings-shortcut-editor {
   width: min(520px, 46vw);
   display: grid;
@@ -1544,7 +1531,6 @@
   width: 32px;
   height: 32px;
   margin-top: var(--settings-space-2);
-  margin-left: -12px;
   border-radius: var(--tds-radius);
   border: 1px solid var(--tds-field-line);
   padding: 0;
