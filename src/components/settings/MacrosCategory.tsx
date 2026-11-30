@@ -162,14 +162,8 @@ export function MacrosCategory({
     </>
   )
 
-  const deleteMacro = async (title: string) => {
-    const yes = await confirm({
-      title: `Delete ${title || 'this macro'}?`,
-      body: 'The macro leaves the list now and is deleted when you save. Until then, Discard brings it back.',
-      verb: 'Delete',
-    })
-    if (yes) editor.deleteSelectedMacro()
-  }
+  // No question: the macro is only deleted on save, and Discard brings it back.
+  const deleteMacro = () => editor.deleteSelectedMacro()
 
   const resetMacros = async () => {
     const yes = await confirm({
@@ -283,11 +277,11 @@ export function MacrosCategory({
               />
               <Row
                 title="Delete this macro"
-                detail="It is deleted when you save."
+                detail="It is deleted when you save. Until then, Discard brings it back."
                 wrap
                 action={
-                  <Button kind="danger" onClick={() => void deleteMacro(selectedMacro.title)}>
-                    Delete…
+                  <Button kind="danger" onClick={deleteMacro}>
+                    Delete
                   </Button>
                 }
               />

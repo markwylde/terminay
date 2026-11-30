@@ -1,5 +1,5 @@
 import { WORKFLOW_CLIENT_LIMITS, WORKFLOW_ICON_NAMES, type WorkflowIconName } from '@terminay/client-core'
-import { askConfirm, Banner, Button, Choice, EmptyState, Field, Form, Row, Section } from '@terminay/design-system'
+import { Banner, Button, Choice, EmptyState, Field, Form, Row, Section } from '@terminay/design-system'
 import { FileText, GripVertical, X } from 'lucide-react'
 import { type DragEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { SharedMacroLibraryPane } from '../../shared/SharedMacroLibraryPane'
@@ -222,14 +222,8 @@ function TemplateDetail({
     editor.assignNewCategory(value)
   }
   // Asked without the hook, so the editor also draws where no provider is mounted.
-  const deleteTemplate = async () => {
-    const yes = await askConfirm({
-      title: `Delete ${template.name || 'this workflow'}?`,
-      body: 'The workflow leaves the list now and is deleted when you save. Until then, Discard brings it back.',
-      verb: 'Delete',
-    })
-    if (yes) editor.deleteSelected()
-  }
+  // No question: the workflow is only deleted on save, and Discard brings it back.
+  const deleteTemplate = () => editor.deleteSelected()
 
   return (
     <>
@@ -323,11 +317,11 @@ function TemplateDetail({
           />
           <Row
             title="Delete this workflow"
-            detail="It is deleted when you save."
+            detail="It is deleted when you save. Until then, Discard brings it back."
             wrap
             action={
-              <Button kind="danger" onClick={() => void deleteTemplate()}>
-                Delete…
+              <Button kind="danger" onClick={deleteTemplate}>
+                Delete
               </Button>
             }
           />

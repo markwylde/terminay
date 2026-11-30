@@ -201,7 +201,7 @@
 	overflow: auto;
 	padding: 8px;
 	border-radius: var(--tds-radius);
-	background: var(--tds-terminal);
+	background: var(--tds-hover);
 	color: var(--tds-text);
 	font-family: var(--tds-mono);
 	white-space: pre-wrap;

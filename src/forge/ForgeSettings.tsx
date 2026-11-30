@@ -161,7 +161,7 @@ export function ForgeSettingsView({
 			/>
 		</div>
 	);
-	const canAdd = adding !== undefined && /^https:\/\/[^\s/]+/u.test(adding.trim()) && token.trim().length > 0;
+	const [addErrors, setAddErrors] = useState<{ server?: string; token?: string }>({});
 	return (
 		<div className="forge-settings" data-forge-settings="true" aria-busy={busy}>
 			{error === undefined ? null : <Banner role="alert" title={error} />}
@@ -170,7 +170,16 @@ export function ForgeSettingsView({
 					card
 					label="Accounts"
 					onSubmit={() => {
-						if (adding === undefined || busy || !canAdd) return undefined;
+						if (adding === undefined || busy) return undefined;
+						// Pressing Add account says what is missing instead of doing nothing.
+						const errors = {
+							...(/^https:\/\/[^\s/]+/u.test(adding.trim())
+								? {}
+								: { server: 'Enter the server\u2019s address, starting with https://.' }),
+							...(token.trim().length > 0 ? {} : { token: 'Enter an access token.' }),
+						};
+						setAddErrors(errors);
+						if (errors.server !== undefined || errors.token !== undefined) return undefined;
 						void Promise.resolve(onAddAccount(adding.trim(), token)).then(() => {
 							setAdding(undefined);
 							setToken('');
@@ -252,22 +261,37 @@ export function ForgeSettingsView({
 								label="Server"
 								placeholder="https://git.example.com"
 								value={adding}
-								onChange={setAdding}
+								onChange={(value) => {
+									setAdding(value);
+									setAddErrors((now) => ({ ...(now.token === undefined ? {} : { token: now.token }) }));
+								}}
 								autoComplete="off"
 								spellCheck={false}
+								{...(addErrors.server === undefined ? {} : { error: addErrors.server })}
 							/>
 							<Field
 								label="Access token"
 								type="password"
 								autoComplete="off"
 								value={token}
-								onChange={setToken}
+								onChange={(value) => {
+									setToken(value);
+									setAddErrors((now) => ({ ...(now.server === undefined ? {} : { server: now.server }) }));
+								}}
+								{...(addErrors.token === undefined ? {} : { error: addErrors.token })}
 							/>
 							<Actions>
-								<Button type="submit" busy={busy} off={!canAdd}>
-									Add
+								<Button type="submit" busy={busy}>
+									Add account
 								</Button>
-								<Button onClick={() => setAdding(undefined)}>Cancel</Button>
+								<Button
+									onClick={() => {
+										setAdding(undefined);
+										setAddErrors({});
+									}}
+								>
+									Cancel
+								</Button>
 							</Actions>
 						</div>
 					)}
