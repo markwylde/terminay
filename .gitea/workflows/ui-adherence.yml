@@ -50,6 +50,9 @@ jobs:
           timeout --signal=TERM --kill-after=10s 240s npm install --global --prefix "$RUNNER_TEMP/reviewer" \
             --no-audit --no-fund --fetch-timeout=30000 --fetch-retries=3 \
             @anthropic-ai/claude-code@2.1.332
+          # The runner's npm skips lifecycle scripts; this one places the native program.
+          (cd "$RUNNER_TEMP/reviewer/lib/node_modules/@anthropic-ai/claude-code" && node install.cjs)
+          "$RUNNER_TEMP/reviewer/bin/claude" --version
 
       - name: Review the change against the rules
         if: ${{ !cancelled() }}
