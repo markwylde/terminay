@@ -1535,6 +1535,10 @@
 	align-items: center;
 	gap: 8px;
 }
+/* The table keeps Run now and puts the rest in More; a narrow page's cards have room for the words. */
+.bots-trigrow__words {
+	display: none;
+}
 /* Only a narrow page's cards and Coming up use these. */
 .bots-trigrow__brief,
 .bots-trigrow__attention,
@@ -1718,6 +1722,12 @@
 	.bots-trigrow__buttons {
 		display: flex;
 		flex-wrap: wrap;
+	}
+	.bots-trigrow__words {
+		display: contents;
+	}
+	.bots-trigrow__menu {
+		display: none;
 	}
 	.bots-trigrow__buttons .tds-button,
 	.bots-trigrow__missed .tds-button,

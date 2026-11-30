@@ -180,6 +180,15 @@ async function send(tab: Locator, text: string): Promise<void> {
 	await tab.locator('[data-terminay-bot-send]').click();
 }
 
+/** Sessions for a trigger, from the More menu of its table row. */
+async function triggerSessions(row: Locator): Promise<void> {
+	await row.getByRole('button', { name: /^More for / }).click();
+	await row
+		.page()
+		.locator('[data-terminay-bot-trigger-more="sessions"]')
+		.click();
+}
+
 async function newTrigger(
 	tab: Locator,
 	name: string,
@@ -3513,9 +3522,7 @@ test.describe('Home: Bots', () => {
 
 		// The row action lists only that trigger's sessions, newest selected.
 		await tab.locator('[data-terminay-bot-config-tab="triggers"]').click();
-		await alpha
-			.locator(`[data-terminay-bot-trigger-sessions="${alphaId}"]`)
-			.click();
+		await triggerSessions(alpha);
 		await expect(chip).toHaveAttribute(
 			'data-terminay-bot-sessions-trigger',
 			alphaId ?? '',
@@ -3539,9 +3546,7 @@ test.describe('Home: Bots', () => {
 
 		// Choosing the Sessions tab clears only the trigger filter.
 		await tab.locator('[data-terminay-bot-config-tab="triggers"]').click();
-		await alpha
-			.locator(`[data-terminay-bot-trigger-sessions="${alphaId}"]`)
-			.click();
+		await triggerSessions(alpha);
 		await expect(chip).toHaveCount(1);
 		await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
 		await expect(chip).toHaveCount(0);
@@ -3580,7 +3585,7 @@ test.describe('Home: Bots', () => {
 
 		// A trigger that never ran keeps its filter and says nothing matches.
 		const gamma = await newTrigger(tab, 'Gamma check', 'check gamma');
-		await gamma.locator('[data-terminay-bot-trigger-sessions]').click();
+		await triggerSessions(gamma);
 		await expect(chip).toContainText('Gamma check');
 		await expect(rows).toHaveCount(0);
 		await expect(

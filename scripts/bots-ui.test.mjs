@@ -1730,8 +1730,15 @@ test('Memories lists, pins and edits memories', async () => {
 		const written = (await calls(page, 'writeMemory')).length;
 		await page.locator('[data-terminay-bot-memory-new]').click();
 		const make = page.locator('[data-terminay-bot-memory-save]');
+		await page.locator('[data-terminay-bot-memory-title]').waitFor();
 		assert.equal(await make.innerText(), 'Create memory');
-		assert.equal(await make.isDisabled(), false);
+		// Once the empty memory is shown the button is on, with nothing typed.
+		await page.waitForFunction(() => {
+			const button = document.querySelector('[data-terminay-bot-memory-save]');
+			return (
+				!button.disabled && button.getAttribute('aria-disabled') !== 'true'
+			);
+		});
 		await make.click();
 		await page.getByText('Give the memory a title.').waitFor();
 		assert.equal(
@@ -3921,7 +3928,12 @@ test('a narrow Triggers page shows quiet closed cards that open one at a time', 
 				all.every((el) => el.getBoundingClientRect().height >= 36),
 			);
 		const buttons = card('tr4').locator(
-			'[data-terminay-bot-trigger-part="actions"] button',
+			'[data-terminay-bot-trigger-part="actions"] button:visible',
+		);
+		// A card names each action in words; the table's More menu is not drawn.
+		assert.deepEqual(
+			(await buttons.allInnerTexts()).map((text) => text.trim()),
+			['Run now', 'Sessions', 'Delete'],
 		);
 		assert.ok(await tall(buttons));
 		assert.ok(await tall(details('tr4')));

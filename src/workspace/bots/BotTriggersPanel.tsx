@@ -6,6 +6,7 @@ import {
 	EmptyState,
 	Form,
 	formatWhen,
+	MenuButton,
 	Placeholder,
 	Row,
 	STATUSES,
@@ -570,6 +571,7 @@ export function BotTriggersPanel({
 																	>
 																		Run now
 																	</Button>
+																	<span className="bots-trigrow__words">
 																	<Button
 																		icon={History}
 																		aria-label={`Sessions for ${t.name}`}
@@ -589,6 +591,38 @@ export function BotTriggersPanel({
 																	>
 																		Delete
 																	</Button>
+																	</span>
+																	<span className="bots-trigrow__menu">
+																		<MenuButton
+																			icon="more"
+																			label={`More for ${t.name}`}
+																			items={[
+																				{
+																					id: 'sessions',
+																					label: 'Sessions',
+																					icon: History,
+																					onSelect: () =>
+																						onShowSessions({
+																							id: t.id,
+																							name: t.name,
+																						}),
+																					data: {
+																						'data-terminay-bot-trigger-more': 'sessions',
+																					},
+																				},
+																				{
+																					id: 'delete',
+																					label: 'Delete…',
+																					icon: Trash2,
+																					danger: true,
+																					onSelect: () => setConfirmDelete(t.id),
+																					data: {
+																						'data-terminay-bot-trigger-more': 'delete',
+																					},
+																				},
+																			]}
+																		/>
+																	</span>
 																</>
 															)}
 														</span>
