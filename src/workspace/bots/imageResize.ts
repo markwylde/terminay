@@ -24,8 +24,9 @@ function scaleImageSize(
 	scale: number,
 ): { width: number; height: number } {
 	return {
-		width: Math.max(1, Math.round(size.width * scale)),
-		height: Math.max(1, Math.round(size.height * scale)),
+		// Rounded down, so the product stays within the pixel bound.
+		width: Math.max(1, Math.floor(size.width * scale)),
+		height: Math.max(1, Math.floor(size.height * scale)),
 	};
 }
 

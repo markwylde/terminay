@@ -9,7 +9,9 @@ import {
 test('a size within the canvas bounds is kept, and larger ones keep their shape', () => {
 	assert.deepEqual(fitImageSize(4000, 3000), { width: 4000, height: 3000 });
 	const photo = fitImageSize(8064, 6048);
-	assert.ok(photo.width * photo.height <= 16_010_000);
+	assert.ok(photo.width * photo.height <= 16_000_000);
+	const square = fitImageSize(5335, 5331);
+	assert.ok(square.width * square.height <= 16_000_000);
 	assert.ok(Math.abs(photo.width / photo.height - 4 / 3) < 0.01);
 	assert.deepEqual(fitImageSize(16000, 100), { width: 8000, height: 50 });
 	assert.deepEqual(fitImageSize(80000, 1), { width: 8000, height: 1 });

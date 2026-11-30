@@ -595,7 +595,8 @@ export function chatImageMayAnimate(head: Uint8Array): boolean {
 				);
 				at += 12 + size;
 			}
-			return false;
+			// The image data lies past these bytes, so a later `acTL` is possible.
+			return true;
 		default:
 			return false;
 	}

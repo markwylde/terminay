@@ -4168,9 +4168,19 @@ test('a large image is resized to fit, keeping shape and transparency', async ()
 		await shot(page, 'composer-large-image-choice');
 		await page.locator('[data-terminay-bot-composer]').press('Enter');
 		assert.equal((await calls(page, 'transport.commandWithBody')).length, 0);
-		await page.locator('[data-terminay-bot-image-resize]').click();
+		await page.locator('[data-terminay-bot-image-resize]').focus();
+		await page.keyboard.press('Enter');
 		await choiceOf(page).waitFor({ state: 'detached' });
 		await shot(page, 'composer-large-image-resized');
+		assert.match(
+			await page.locator('.bots-composer__image-size').innerText(),
+			/^\d+\.\d [KM]B$/,
+		);
+		// The keyboard stays in the composer once the choice has gone.
+		assert.equal(
+			await page.evaluate(() => document.activeElement?.tagName),
+			'TEXTAREA',
+		);
 		assert.equal(await send.isDisabled(), false);
 		await send.click();
 		await page.waitForFunction(() =>

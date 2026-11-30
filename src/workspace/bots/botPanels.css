@@ -2463,6 +2463,18 @@
 .bots-composer__remove:hover {
 	background: rgba(0, 0, 0, 0.9);
 }
+/* The size of an answered large image, over its thumbnail. */
+.bots-composer__image-size {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	padding: 1px 4px;
+	background: rgba(0, 0, 0, 0.7);
+	color: var(--bots-strong);
+	font-size: 10px;
+	text-align: center;
+}
 /* A pending image over 2 MiB: its thumbnail beside the question. */
 .bots-composer__image--asks {
 	display: flex;

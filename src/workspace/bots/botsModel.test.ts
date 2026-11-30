@@ -313,7 +313,7 @@ test('an image over 2 MiB asks; over 7 MiB its original cannot be sent', () => {
 	const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0]);
 	const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 	assert.deepEqual(chatImageChoice(3 * MiB, jpeg), { notes: [] });
-	assert.deepEqual(chatImageChoice(3 * MiB, png), { notes: [] });
+	assert.match(chatImageChoice(3 * MiB, png).notes.join(), /first frame/);
 	const gif = new TextEncoder().encode('GIF89a');
 	assert.match(chatImageChoice(3 * MiB, gif).notes.join(), /first frame/);
 	assert.match(chatImageChoice(5 * MiB, jpeg).notes.join(), /Claude/);
@@ -339,7 +339,8 @@ test('only an image that may be animated is called animated', () => {
 		Uint8Array.from([...signature, ...types.flatMap((t) => chunk(t, 8))]);
 	assert.equal(chatImageMayAnimate(png('IHDR', 'acTL', 'IDAT')), true);
 	assert.equal(chatImageMayAnimate(png('IHDR', 'IDAT', 'acTL')), false);
-	assert.equal(chatImageMayAnimate(Uint8Array.from(signature)), false);
+	// A chunk past the given bytes: it cannot be ruled out.
+	assert.equal(chatImageMayAnimate(png('IHDR', 'iCCP')), true);
 	const webp = (flags: number) =>
 		Uint8Array.from([...ascii('RIFF....WEBPVP8X'), 10, 0, 0, 0, flags, 0]);
 	assert.equal(chatImageMayAnimate(webp(0x02)), true);

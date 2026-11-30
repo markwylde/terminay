@@ -35,6 +35,8 @@ interface PendingFile {
 	readonly name: string;
 	/** Thumbnail object URL, for images only. */
 	readonly url: string | undefined;
+	/** An answered large image shows the size that will be sent. */
+	readonly showsSize?: boolean;
 	/** An image over 2 MiB that the user has not answered for yet. */
 	readonly asks?: {
 		readonly originalRefusal?: string;
@@ -90,7 +92,9 @@ function LargeImageChoice({
 				<button
 					type="button"
 					className="bots-btn bots-btn--sm bots-btn--primary"
-					disabled={busy}
+					disabled={sending}
+					// Not `disabled` while resizing: that would drop the focus.
+					aria-disabled={asks.resizing || undefined}
 					data-terminay-bot-image-resize="true"
 					onClick={onResize}
 				>
@@ -167,6 +171,7 @@ export function BotComposer({
 		[attachError, setAttachError] = useState<string>(),
 		[dragging, setDragging] = useState(false);
 	const picker = useRef<HTMLInputElement>(null),
+		form = useRef<HTMLFormElement>(null),
 		mounted = useRef(false),
 		pendingRef = useRef(pending),
 		attempt = useRef<ChatSendAttempt | undefined>(undefined),
@@ -258,7 +263,13 @@ export function BotComposer({
 	};
 	const answered = (item: PendingFile): PendingFile => {
 		const { asks: _, ...rest } = item;
-		return rest;
+		return { ...rest, showsSize: true };
+	};
+	/** The answered choice is about to go: if it holds the focus, the textarea
+	 * takes it, so the keyboard stays in the composer. */
+	const keepFocus = () => {
+		if (document.activeElement?.closest('.bots-composer__choice'))
+			form.current?.querySelector('textarea')?.focus();
 	};
 	const resizeFile = async (item: PendingFile) => {
 		if (!item.asks || item.asks.resizing) return;
@@ -292,6 +303,7 @@ export function BotComposer({
 		}
 		// Removed, or the composer closed, while it was resizing.
 		if (!mounted.current) return;
+		if (pendingRef.current.some((other) => other.key === item.key)) keepFocus();
 		const url = URL.createObjectURL(resized);
 		const kept = updateFile(item.key, (current) => ({
 			...answered(current),
@@ -415,6 +427,7 @@ export function BotComposer({
 				</div>
 			) : null}
 			<form
+				ref={form}
 				className={dragging ? 'bots-composer--drop' : undefined}
 				data-terminay-bot-composer-form="true"
 				onSubmit={(event) => {
@@ -465,13 +478,21 @@ export function BotComposer({
 										<PendingFileText item={item} />
 									</>
 								)}
+								{item.showsSize ? (
+									<span className="bots-composer__image-size">
+										{formatFileSize(item.file.size)}
+									</span>
+								) : null}
 								{item.asks ? (
 									<LargeImageChoice
 										item={item}
 										asks={item.asks}
 										sending={sending}
 										onResize={() => void resizeFile(item)}
-										onOriginal={() => updateFile(item.key, answered)}
+										onOriginal={() => {
+											keepFocus();
+											updateFile(item.key, answered);
+										}}
 									/>
 								) : null}
 								<button
