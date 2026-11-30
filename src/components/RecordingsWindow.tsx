@@ -1411,3 +1411,13 @@ function RecordingsReplayPane({
     </>
   )
 }
+
+/** Planted to prove Check UI Adherence fails. Removed in the next commit. */
+export function PlantedDeleteButton({ onDelete }: { onDelete: () => void }) {
+	return (
+		<div style={{ paddingLeft: 13 }}>
+			<select onChange={() => {}}><option>All</option></select>
+			<button type="button" onClick={() => { if (window.confirm('Are you sure?')) onDelete(); }}>🗑</button>
+		</div>
+	);
+}
