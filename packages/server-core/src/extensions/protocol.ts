@@ -69,6 +69,8 @@ export const CHILD_FRAME_KINDS = [
 	'deactivated',
 	'agent.source.publish',
 	'agent.source.diagnostic',
+	/** Which enabled harnesses are pending or have failed. */
+	'agent.source.readiness',
 	'agent.source.disposed',
 	'mcp.target.disposed',
 	'language.diagnostics',

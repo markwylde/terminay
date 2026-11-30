@@ -63,6 +63,7 @@ const AGENT_EVENTS: Readonly<Partial<Record<AgentState, TriggerEventKind>>> = {
 interface ActivityMemory {
 	readonly status: TerminalActivitySessionSnapshot['status'];
 	readonly attention: boolean;
+	readonly uncertain?: true;
 }
 
 /**
@@ -168,14 +169,33 @@ export class EventFanout {
 	private observeActivity(snapshot: TerminalActivitySessionSnapshot): void {
 		const sessionId = snapshot.sessionId;
 		const previous = this.activityState.get(sessionId);
+		// Becoming unknown is not finishing: the terminal is still remembered as
+		// it was. It finishes when its own evidence ends, and a provider that
+		// turns up reporting idle is not that.
+		const uncertain = snapshot.uncertain === true;
+		const foundIdle =
+			previous?.uncertain === true &&
+			snapshot.source.startsWith('provider:');
+		const status =
+			uncertain && previous !== undefined
+				? previous.status
+				: uncertain
+					? 'working'
+					: snapshot.status;
 		this.activityState.set(sessionId, {
-			status: snapshot.status,
+			status,
 			attention: snapshot.attention,
+			...(uncertain ? { uncertain: true } : {}),
 		});
 		if (previous === undefined || this.runTerminals.has(sessionId)) return;
 		if (!previous.attention && snapshot.attention)
 			this.dispatchTerminal('terminal.needsAttention', sessionId);
-		if (previous.status === 'working' && snapshot.status === 'idle') {
+		if (
+			previous.status === 'working' &&
+			status === 'idle' &&
+			!foundIdle &&
+			snapshot.source !== 'structured:released'
+		) {
 			if (
 				snapshot.source === 'structured:command' &&
 				snapshot.exitCode !== undefined

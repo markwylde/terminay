@@ -862,6 +862,7 @@ async function createServerComposition(
 	const agentSources = new SessionSourceSupervisor({
 		bridge: agentBridge,
 		agents,
+		onSettledChange: (settled) => activity.setObservationSettled(settled),
 		onStartFailure: (sourceId, error) => {
 			process.stderr.write(
 				`[terminay-server] agent source ${sourceId} failed to start: ${error instanceof Error ? error.message : String(error)}\n`,

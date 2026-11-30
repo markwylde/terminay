@@ -1955,10 +1955,21 @@ export function createServerCoreComposition(
 			? undefined
 			: createExtensionOperationHandlers({
 					...options.extensions,
+					...(options.agentSessions === undefined
+						? {}
+						: {
+								sourceStatus: (sourceId) =>
+									options.agentSessions?.supervisor.sourceStatus(sourceId),
+							}),
 					onChanged: (payload) => {
 						eventJournal.append('extensions.changed', payload);
 					},
 				});
+	if (options.extensions !== undefined)
+		options.agentSessions?.supervisor.observeStatus(() => {
+			// Nothing durable changed, only what a list would now say.
+			eventJournal.publishTransient('extensions.changed', {});
+		});
 	const botOperations =
 		options.bots === undefined
 			? {}

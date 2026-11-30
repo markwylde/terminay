@@ -148,6 +148,9 @@ export class ExtensionHostManager {
 	/** Source and target id → owning extension. */
 	private readonly contributionOwners = new Map<string, string>();
 	private readonly publishedExtensions = new Set<string>();
+	/** Extensions stopped on request. A quarantined host keeps saying so when it
+	 * is disabled, so its state alone cannot tell "wanted" from "disabled". */
+	private readonly stoppedOnRequest = new Set<string>();
 	private readonly contributionListeners = new Set<
 		() => void | Promise<void>
 	>();
@@ -197,6 +200,7 @@ export class ExtensionHostManager {
 	private async startOne(
 		descriptor: ExtensionLaunchDescriptor,
 	): Promise<ExtensionHostStatus> {
+		this.stoppedOnRequest.delete(descriptor.extensionId);
 		let host = this.hosts.get(descriptor.extensionId);
 		if (host === undefined) {
 			host = new ExtensionHost(descriptor.extensionId, {
@@ -275,6 +279,28 @@ export class ExtensionHostManager {
 							Object.freeze({ extensionId: status.extensionId, contribution }),
 						)
 					: [],
+			),
+		);
+	}
+
+	/** Every session source of an extension that is meant to be running, whether
+	 * or not its host is: one that crashed or is quarantined is still expected. */
+	expectedSessionSources(): readonly Readonly<{
+		extensionId: string;
+		sourceId: string;
+	}>[] {
+		return Object.freeze(
+			[...this.hosts.values()].flatMap((host) =>
+				host.status().state === 'stopped' ||
+				this.stoppedOnRequest.has(host.extensionId)
+					? []
+					: (host.launchDescriptor()?.agentSessionSources ?? []).map(
+							({ id }) =>
+								Object.freeze({
+									extensionId: host.extensionId,
+									sourceId: id,
+								}),
+						),
 			),
 		);
 	}
@@ -699,6 +725,7 @@ export class ExtensionHostManager {
 	}
 
 	async stop(extensionId: string): Promise<void> {
+		this.stoppedOnRequest.add(extensionId);
 		await this.hosts.get(extensionId)?.stop();
 		await this.mutateContributions(() =>
 			this.removeContributionOwnership(extensionId),

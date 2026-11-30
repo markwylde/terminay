@@ -250,6 +250,7 @@ export class AgentStatusService {
 	applyEntries(
 		upserts: readonly AgentStatusEntry[],
 		removals: readonly string[] = [],
+		options: { readonly observationLost?: boolean } = {},
 	): boolean {
 		if (!this.enabled) return false;
 		const before = this.store.getSnapshot();
@@ -265,6 +266,7 @@ export class AgentStatusService {
 			this.forwardActivity(
 				previous as RootAgentStatusEntry | undefined,
 				next as RootAgentStatusEntry | undefined,
+				options.observationLost === true,
 			);
 		}
 		return true;
@@ -298,9 +300,20 @@ export class AgentStatusService {
 	private forwardActivity(
 		previous: RootAgentStatusEntry | undefined,
 		next: RootAgentStatusEntry | undefined,
+		observationLost: boolean,
 	): void {
 		const previousTerminal = previous?.activationTerminalSessionId ?? null;
 		const nextTerminal = next?.activationTerminalSessionId ?? null;
+		if (observationLost && previousTerminal !== null && next === undefined) {
+			const terminal = this.terminals.get(previousTerminal);
+			if (terminal === undefined) return;
+			try {
+				this.activity.releaseProvider(terminal.identity, previous!.provider);
+			} catch {
+				/* a terminal leaving activity supervision cannot fail agent status */
+			}
+			return;
+		}
 		if (previousTerminal !== null && previousTerminal !== nextTerminal)
 			this.ingestActivity(previousTerminal, previous!, 'idle');
 		if (

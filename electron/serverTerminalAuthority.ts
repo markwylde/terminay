@@ -570,6 +570,8 @@ export class ServerTerminalAuthority {
 		this.agentSources = new SessionSourceSupervisor({
 			bridge: agentBridge,
 			agents: this.agents,
+			onSettledChange: (settled) =>
+				this.activity.setObservationSettled(settled),
 			...(options.agentHarnessSwitches === undefined
 				? {}
 				: { harnessSwitches: options.agentHarnessSwitches }),

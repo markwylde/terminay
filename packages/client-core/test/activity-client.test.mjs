@@ -297,3 +297,18 @@ test("activity client rejects a query-command-only compatibility transport befor
     /activity subscriptions are required/u,
   );
 });
+
+test("the unknown mark survives normalization and only true is accepted", async () => {
+  const read = async (extra) => {
+    const client = new ActivityClient({
+      query: async () => ({ revision: 1, cursor: "1", sessions: { "session-a": { ...session(), ...extra } } }),
+      command: async () => null,
+      subscribe: async () => () => undefined,
+    });
+    await client.refresh();
+    return client.store.snapshot.sessions["session-a"];
+  };
+  assert.equal((await read({ uncertain: true })).uncertain, true);
+  assert.equal("uncertain" in (await read({})), false);
+  await assert.rejects(read({ uncertain: "yes" }), TypeError);
+});

@@ -50,6 +50,10 @@ interface MutableSession {
 	lastResizeAt?: number;
 	inputQuietDeadline?: number;
 	providerSequence?: number;
+	/** Last output that was neither echo nor redraw. Kept only while agent
+	 * observation is unsettled, and for claimed sessions too. */
+	lastOutputAt?: number;
+	uncertain: boolean;
 }
 
 export interface ApplyActivityOptions {
@@ -70,6 +74,7 @@ export class TerminalActivityReducer {
 	private readonly events: ActivityEvent[] = [];
 	private readonly listeners = new Set<ActivityListener>();
 	private currentRevision: number;
+	private observationSettled = true;
 
 	constructor(options: TerminalActivityReducerOptions = {}) {
 		this.maxEvents = normalizePositive(
@@ -258,7 +263,7 @@ export class TerminalActivityReducer {
 				session.lastResizeAt = at;
 				break;
 		}
-		if (session.provider === undefined) derive(session, at, this.rawActivityMs);
+		if (session.provider === undefined) this.derive(session, at);
 		return this.commitIfChanged(session, before);
 	}
 
@@ -275,7 +280,8 @@ export class TerminalActivityReducer {
 			return undefined;
 		const session = this.ensure(sessionId, options.projectId, at);
 		this.expire(session, at);
-		if (session.provider !== undefined || session.claimed) return undefined;
+		if (session.provider !== undefined) return undefined;
+		if (session.claimed && this.observationSettled) return undefined;
 		const before = snapshotOf(session);
 		// Output directly after input is the echo of the user's own typing, or a
 		// repaint answering it, and is not work. Output directly after a resize
@@ -283,12 +289,15 @@ export class TerminalActivityReducer {
 		// nor extends raw working; the derive below still publishes a period
 		// `expire` ended.
 		if (!recentInput(session, at) && !recentResize(session, at)) {
-			session.authority = 'raw';
-			session.source = 'raw:output';
-			session.rawActivityAt = at;
-			if (session.settled) session.acknowledged = false;
+			if (!this.observationSettled) session.lastOutputAt = at;
+			if (!session.claimed) {
+				session.authority = 'raw';
+				session.source = 'raw:output';
+				session.rawActivityAt = at;
+				if (session.settled) session.acknowledged = false;
+			}
 		}
-		derive(session, at, this.rawActivityMs);
+		this.derive(session, at);
 		return this.commitIfChanged(session, before);
 	}
 
@@ -349,13 +358,84 @@ export class TerminalActivityReducer {
 			? boundSource(update.source)
 			: `provider:${update.provider}`;
 		session.status = state === 'working' ? 'working' : 'idle';
+		session.uncertain = false;
 		session.attention =
 			update.attention ?? (state === 'waiting' || state === 'blocked');
 		// Provider transitions are meaningful by default. An explicit
 		// acknowledgement only applies to acknowledgement metadata, never state.
-		session.acknowledged = update.acknowledged ?? false;
+		// Finding an idle agent in an unknown terminal is not a transition: it was
+		// idle all along, so there is nothing to acknowledge.
+		session.acknowledged =
+			update.acknowledged ??
+			(before.uncertain === true && state === 'idle' && before.acknowledged);
 		if (update.exitCode !== undefined) session.exitCode = update.exitCode;
 		session.updatedAt = at;
+		return this.commitIfChanged(session, before);
+	}
+
+	/**
+	 * Whether every wanted agent is being observed. While it is not, a quiet
+	 * running command may be an idle agent nobody can see yet, so it is reported
+	 * as unknown rather than working.
+	 */
+	setObservationSettled(
+		settled: boolean,
+		at = this.now(),
+	): readonly ActivityEvent[] {
+		const time = normalizeTime(at);
+		if (settled === this.observationSettled) return [];
+		this.observationSettled = settled;
+		const changed: ActivityEvent[] = [];
+		for (const session of this.sessionsById.values()) {
+			if (settled) session.lastOutputAt = undefined;
+			else if (session.rawActivityAt !== undefined)
+				session.lastOutputAt = session.rawActivityAt;
+			if (session.provider !== undefined) continue;
+			const before = snapshotOf(session);
+			const when = Math.max(time, session.updatedAt);
+			this.expire(session, when);
+			this.derive(session, when);
+			const event = this.commitIfChanged(session, before);
+			if (event) changed.push(event);
+		}
+		return changed;
+	}
+
+	/**
+	 * Forget a provider whose observer was lost. The agent did not finish, so
+	 * nothing is reported: the terminal goes back to its own evidence.
+	 */
+	releaseProvider(
+		sessionId: string,
+		provider: string,
+		options: ApplyActivityOptions = {},
+	): ActivityEvent | undefined {
+		assertSessionId(sessionId);
+		const session = this.sessionsById.get(sessionId);
+		if (session === undefined || session.provider !== provider)
+			return undefined;
+		const at = normalizeTime(options.now ?? this.now());
+		if (!matchesProject(session, options.projectId) || isStale(session, at))
+			return undefined;
+		const before = snapshotOf(session);
+		session.provider = undefined;
+		session.providerState = undefined;
+		session.agentId = undefined;
+		session.providerSequence = undefined;
+		session.authority = 'structured';
+		session.source = 'structured:released';
+		// Attention and the unread mark were the agent's and leave with it.
+		session.attention = false;
+		session.acknowledged = true;
+		// Command markers are not followed while a provider owns the terminal, so
+		// a shell back in front is the proof that an earlier command has ended.
+		if (
+			session.foregroundObservation === 'available' &&
+			!session.foregroundBusy
+		)
+			session.commandExecuting = false;
+		this.expire(session, at);
+		this.derive(session, at);
 		return this.commitIfChanged(session, before);
 	}
 
@@ -404,7 +484,7 @@ export class TerminalActivityReducer {
 				? 'structured:acknowledge'
 				: session.source;
 		if (session.provider === undefined) {
-			derive(session, at, this.rawActivityMs);
+			this.derive(session, at);
 		}
 		return this.commitIfChanged(session, before);
 	}
@@ -465,7 +545,7 @@ export class TerminalActivityReducer {
 			// Provider state is canonical; fallback timeout bookkeeping is allowed
 			// to drain, but must never derive a replacement status or source.
 			if (session.provider === undefined)
-				derive(session, time, this.rawActivityMs);
+				this.derive(session, time);
 			const event = this.commitIfChanged(session, before);
 			if (event) changed.push(event);
 		}
@@ -481,6 +561,11 @@ export class TerminalActivityReducer {
 				deadline = minDefined(
 					deadline,
 					session.rawActivityAt + this.rawActivityMs,
+				);
+			if (session.lastOutputAt !== undefined)
+				deadline = minDefined(
+					deadline,
+					session.lastOutputAt + this.rawActivityMs,
 				);
 			if (session.inputQuietDeadline !== undefined)
 				deadline = minDefined(deadline, session.inputQuietDeadline);
@@ -534,6 +619,10 @@ export class TerminalActivityReducer {
 		this.events.length = 0;
 	}
 
+	private derive(session: MutableSession, at: number): void {
+		derive(session, at, this.rawActivityMs, this.observationSettled);
+	}
+
 	private ensure(
 		sessionId: string,
 		projectId: string | undefined,
@@ -566,6 +655,12 @@ export class TerminalActivityReducer {
 			at >= session.rawActivityAt + this.rawActivityMs
 		) {
 			session.rawActivityAt = undefined;
+		}
+		if (
+			session.lastOutputAt !== undefined &&
+			at >= session.lastOutputAt + this.rawActivityMs
+		) {
+			session.lastOutputAt = undefined;
 		}
 		if (
 			session.inputQuietDeadline !== undefined &&
@@ -705,6 +800,7 @@ function createSession(
 		foregroundBusy: false,
 		foregroundObservation: 'available',
 		explicitSeen: false,
+		uncertain: false,
 		settled: false,
 	};
 }
@@ -713,6 +809,7 @@ function derive(
 	session: MutableSession,
 	at: number,
 	rawActivityMs: number,
+	observationSettled: boolean,
 ): void {
 	// Once an explicit progress/command protocol claims the session, prior raw
 	// shell echo must stop contributing immediately. Otherwise a completion
@@ -722,12 +819,17 @@ function derive(
 		!session.explicitSeen &&
 		session.rawActivityAt !== undefined &&
 		at < session.rawActivityAt + rawActivityMs;
-	const working =
-		session.progressBusy ||
+	const running =
 		session.commandExecuting ||
-		(session.foregroundBusy && !session.explicitSeen) ||
-		rawWorking;
-	session.status = working ? 'working' : 'idle';
+		(session.foregroundBusy && !session.explicitSeen);
+	session.uncertain =
+		!observationSettled &&
+		running &&
+		!session.progressBusy &&
+		!rawWorking &&
+		session.lastOutputAt === undefined;
+	const working = session.progressBusy || running || rawWorking;
+	session.status = working && !session.uncertain ? 'working' : 'idle';
 	session.claimed = session.provider !== undefined || session.explicitSeen;
 	if (session.provider !== undefined) session.authority = 'provider';
 	session.updatedAt = at;
@@ -742,8 +844,10 @@ function snapshotOf(session: MutableSession): TerminalActivitySessionSnapshot {
 		foregroundBusy: session.foregroundBusy,
 		foregroundObservation: session.foregroundObservation,
 		status: session.status,
+		...(session.uncertain ? { uncertain: true as const } : {}),
 		attention: session.attention,
-		acknowledged: session.acknowledged,
+		acknowledged:
+			session.acknowledged || (session.uncertain && !session.attention),
 		claimed: session.claimed,
 		authority: session.authority,
 		source: session.source,

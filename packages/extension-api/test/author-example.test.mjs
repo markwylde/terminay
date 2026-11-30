@@ -193,3 +193,67 @@ test("example package tests pass against the published SDK", async (t) => {
   const result = spawnSync(process.execPath, ["--test", "test.mjs"], { cwd: exampleRoot, encoding: "utf8" });
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
+
+test("readiness replaces the last report, is bounded to declared harnesses, and is never required", async () => {
+  const declared = manifest.contributes.agentSessionSources.find(({ id }) => id === sourceId).harnesses.map(({ id }) => id);
+  const [first] = declared;
+  let publisher;
+  const harness = await createAgentExtensionHarness(sourceExtension((context) => { publisher = context.publisher; }), { manifest });
+  await harness.start(sourceId, { enabledHarnesses: declared });
+  assert.equal(harness.readiness(), undefined, "a source that never reports is valid");
+  publisher.readiness({ pending: [first], failed: [] });
+  assert.deepEqual(harness.readiness(), { pending: [first], failed: [] });
+  publisher.readiness({ pending: [], failed: [first] });
+  assert.deepEqual(harness.readiness(), { pending: [], failed: [first] });
+  harness.assertConformant();
+  for (const report of [
+    { pending: ["undeclared"], failed: [] },
+    { pending: [first], failed: [first] },
+    { pending: [first, first], failed: [] },
+    { pending: [first] },
+    { pending: "x", failed: [] },
+    { pending: [], failed: [], extra: 1 },
+    null,
+  ]) {
+    const before = harness.violations().length;
+    publisher.readiness(report);
+    assert.equal(harness.violations().length, before + 1, JSON.stringify(report));
+    assert.deepEqual(harness.readiness(), { pending: [], failed: [first] }, "a bad report changes nothing");
+  }
+  harness.stop();
+  const ended = harness.violations().length;
+  publisher.readiness({ pending: [first], failed: [] });
+  assert.equal(harness.violations().length, ended, "a stopped source is not heard");
+  await harness.dispose();
+});
+
+test("readiness reports and publications keep the order the source made them in", async () => {
+  const seen = [];
+  let publisher;
+  const harness = await createAgentExtensionHarness(sourceExtension((context) => { publisher = context.publisher; }), { manifest });
+  const enabledHarnesses = manifest.contributes.agentSessionSources.find(({ id }) => id === sourceId).harnesses.map(({ id }) => id);
+  await harness.start(sourceId, { enabledHarnesses });
+  publisher.readiness({ pending: enabledHarnesses.slice(0, 1), failed: [] });
+  seen.push([harness.publications().length, harness.readiness().pending.length]);
+  publisher.reset([]);
+  seen.push([harness.publications().length, harness.readiness().pending.length]);
+  publisher.readiness({ pending: [], failed: [] });
+  seen.push([harness.publications().length, harness.readiness().pending.length]);
+  assert.deepEqual(seen, [[0, 1], [1, 1], [1, 0]]);
+  await harness.dispose();
+});
+
+test("readiness ignores declared harnesses switched off, including reports in flight", async () => {
+  let publisher;
+  const declared = manifest.contributes.agentSessionSources.find(({ id }) => id === sourceId).harnesses.map(({ id }) => id);
+  const [first] = declared;
+  const harness = await createAgentExtensionHarness(sourceExtension((context) => { publisher = context.publisher; }), { manifest });
+  await harness.start(sourceId, { enabledHarnesses: declared });
+  publisher.readiness({ pending: [first], failed: [] });
+  harness.setEnabledHarnesses([], sourceId);
+  assert.deepEqual(harness.readiness(), { pending: [], failed: [] });
+  publisher.readiness({ pending: [], failed: [first] });
+  assert.deepEqual(harness.readiness(), { pending: [], failed: [] });
+  harness.assertConformant();
+  await harness.dispose();
+});

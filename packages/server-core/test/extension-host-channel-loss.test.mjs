@@ -27,7 +27,7 @@ process.on('message', (frame) => {
     let written = 0;
     for (let index = 0; index < 10; index += 1) {
       process.send({ protocolVersion: 1, kind: 'agent.source.publish', id: 'publication-' + index, payload: {
-        sourceId: '${PROVIDER}',
+        sourceId: '${PROVIDER}', run: frame.payload.run,
         upserts: [{ id: 'session-' + index, harness: 'fixture', pid: 100 + index, cwd: '/work', title: 'Publication ' + index }],
       } }, () => { written += 1; if (written === 10) process.exit(9); });
     }

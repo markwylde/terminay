@@ -9,7 +9,9 @@ export type DockTabChromeProps = {
 	panelId: string;
 	isActive: boolean;
 	hasCustomColor?: boolean;
-	activityState?: 'viewed' | 'recent' | 'unviewed' | 'attention';
+	activityState?: 'viewed' | 'recent' | 'unviewed' | 'attention' | 'unknown';
+	/** Show the neutral unknown mark: no agent state is claimed. */
+	activityUnknown?: boolean;
 	agentState?: AgentState;
 	agentNeedsAttention?: boolean;
 	agentStatusLabel?: string;
@@ -30,6 +32,7 @@ export function DockTabChrome({
 	isActive,
 	hasCustomColor = false,
 	activityState,
+	activityUnknown = false,
 	agentState,
 	agentNeedsAttention = false,
 	agentStatusLabel,
@@ -83,6 +86,7 @@ export function DockTabChrome({
 			{agentState ? (
 				<AgentStatusIndicator
 					state={agentState}
+					unknown={activityUnknown}
 					needsAttention={agentNeedsAttention}
 					label={agentStatusLabel}
 				/>

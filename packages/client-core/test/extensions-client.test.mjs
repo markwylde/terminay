@@ -76,3 +76,24 @@ test("a malformed session source is rejected rather than shown", async () => {
     /invalid text/u,
   );
 });
+
+test("a session source's state reaches Settings, and an unknown state is left out", async () => {
+  const read = async (extra) => {
+    const catalogue = await clientFor({
+      revision: 1,
+      extensions: [{
+        extensionId: "e", packageName: "p", official: true, enabled: true, runtimeState: "running",
+        agentSessionSources: [{ id: "e/agents", displayName: "Agents", harnesses: [], ...extra }],
+      }],
+    }).list();
+    return catalogue.extensions[0].agentSessionSources[0];
+  };
+  const live = await read({ status: "live", pending: ["antigravity"], failed: ["grok"] });
+  assert.deepEqual([live.status, live.pending, live.failed], ["live", ["antigravity"], ["grok"]]);
+  assert.equal((await read({ status: "reconnecting" })).status, "reconnecting");
+  for (const extra of [{}, { status: "later-state", pending: ["x"] }]) {
+    const source = await read(extra);
+    assert.equal("status" in source, false);
+    assert.equal("pending" in source, false);
+  }
+});

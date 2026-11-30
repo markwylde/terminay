@@ -474,9 +474,9 @@ function PanelRow({
 			>
 				<span
 					className="compact-drawer__row-state"
-					aria-hidden={panel.state === 'idle'}
+					aria-hidden={panel.state === 'idle' && !panel.unknown}
 				>
-					<AgentStatusIndicator state={panel.state} size="small" showIdle />
+					<AgentStatusIndicator state={panel.state} unknown={panel.unknown} size="small" showIdle />
 				</span>
 				<span className="compact-drawer__row-text">
 					<span className="compact-drawer__row-title">

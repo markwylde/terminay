@@ -355,9 +355,10 @@ function PanelRow({
 			<AgentStatusIndicator
 				showIdle
 				state={row.status}
+				unknown={row.unknown}
 				{...(row.isAgentStatus
 					? {}
-					: { label: `${KIND_LABEL[row.panelKind]} ${row.status}` })}
+					: { label: `${KIND_LABEL[row.panelKind]} ${rowStatusText(row)}` })}
 			/>
 			<span className="workspace-dashboard__swatch" aria-hidden="true" />
 			<KindIcon
@@ -397,6 +398,11 @@ const CHECKS_ICON: Readonly<Record<ChecksTone, typeof CircleX>> = {
 	pending: CircleDashed,
 	passed: CircleCheck,
 };
+
+/** A panel's state as a word. */
+function rowStatusText(row: DashboardPanelRow): string {
+	return row.unknown ? 'unknown' : row.status;
+}
 
 /**
  * The pull request and checks of the panel's folder, worded as its Folders row
@@ -551,7 +557,8 @@ function PanelCard({
 						showIdle
 						size="medium"
 						state={row.status}
-						label={`${KIND_LABEL[row.panelKind]} ${row.status}`}
+						unknown={row.unknown}
+						label={`${KIND_LABEL[row.panelKind]} ${rowStatusText(row)}`}
 					/>
 				)}
 				<KindIcon
@@ -570,7 +577,7 @@ function PanelCard({
 			<span className="workspace-dashboard__footnotes">
 				<span className="workspace-dashboard__state">
 					{KIND_LABEL[row.panelKind]} ·{' '}
-					{row.untracked ? 'untracked' : row.status}
+					{row.untracked ? 'untracked' : rowStatusText(row)}
 				</span>
 			</span>
 			<WorktreeChips worktree={row.worktree} />
@@ -1443,16 +1450,17 @@ function TabsCompactRow({
 				// The same indicator a dashboard card shows on a wide window, so a
 				// phone and a desktop never disagree about a status colour.
 				column === 'untracked' ||
-				(agent === undefined && column === 'idle') ? (
+				(agent === undefined && column === 'idle' && !panel?.unknown) ? (
 					<KindIcon aria-hidden="true" size={15} />
 				) : (
 					<AgentStatusIndicator
 						showIdle
 						size="medium"
 						state={item.state}
+						unknown={agent === undefined && panel?.unknown}
 						{...(agent !== undefined || panel === undefined
 							? {}
-							: { label: `${KIND_LABEL[panel.panelKind]} ${item.state}` })}
+							: { label: `${KIND_LABEL[panel.panelKind]} ${rowStatusText(panel)}` })}
 					/>
 				)
 			}

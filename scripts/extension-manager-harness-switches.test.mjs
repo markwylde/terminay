@@ -22,7 +22,7 @@ await build({
 	loader: { '.css': 'empty' },
 	logLevel: 'silent',
 });
-const { ExtensionManager, harnessSwitchKey, isHarnessEnabled } = require(
+const { ExtensionManager, extensionListStatus, harnessSwitchKey, isHarnessEnabled } = require(
 	outfile,
 );
 test.after(async () => {
@@ -164,4 +164,46 @@ test('settings keep only well-formed harness switches', async () => {
 			.agentIntegration,
 		{ enabled: false, harnesses: {} },
 	);
+});
+
+function withSource(extra, rest = {}) {
+	return {
+		...agentsExtension,
+		...rest,
+		agentSessionSources: [
+			{ ...agentsExtension.agentSessionSources[0], ...extra },
+		],
+	};
+}
+
+test('an installed extension is On only while its sources are live', () => {
+	for (const [extra, rest, expected] of [
+		[{}, {}, { status: 'On', tone: 'ok' }],
+		[{ status: 'live' }, {}, { status: 'On', tone: 'ok' }],
+		[{ status: 'live', pending: ['antigravity'] }, {}, { status: 'On', tone: 'ok' }],
+		[{ status: 'starting' }, {}, { status: 'Starting', tone: 'warn' }],
+		[{ status: 'reconnecting' }, {}, { status: 'Reconnecting', tone: 'warn' }],
+		[{ status: 'reconnecting' }, { state: 'disabled' }, { status: 'Off', tone: 'off' }],
+		[{ status: 'reconnecting' }, { state: 'quarantined' }, { status: 'Quarantined', tone: 'bad' }],
+	])
+		assert.deepEqual(extensionListStatus(withSource(extra, rest)), expected);
+});
+
+test('a live source names only the harnesses that are not live', () => {
+	const rowOf = (html, id) =>
+		html
+			.split('data-harness-switch="')
+			.slice(1)
+			.find((row) => row.startsWith(`${SOURCE}/${id}"`));
+	const html = render({
+		extensions: [
+			withSource({ status: 'live', pending: ['antigravity'], failed: ['grok'] }),
+		],
+	});
+	assert.match(rowOf(html, 'antigravity'), /Starting…/u);
+	assert.match(rowOf(html, 'grok'), /Could not start\. Trying again…/u);
+	assert.doesNotMatch(rowOf(html, 'codex'), /Starting|Could not/u);
+	const lost = render({ extensions: [withSource({ status: 'reconnecting' })] });
+	assert.match(lost, /Reconnecting/u);
+	assert.doesNotMatch(lost, /Starting…|Could not start/u);
 });

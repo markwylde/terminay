@@ -105,6 +105,7 @@ import {
 } from './workspaceReach.js';
 import { createWorkspaceViewAdapter } from './workspaceViewAdapter.js';
 import { type WorkspaceViewControlAdapter } from './workspaceViewTools.js';
+import { mcpActivityStatus } from './terminalAdapter.js';
 
 /** The host-supplied command that starts the Terminay MCP stdio entry, the
  * same shape an install target writes into its client's configuration. */
@@ -969,7 +970,7 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 										?.activePanelId,
 								self: entry.id === context.terminalSessionId,
 								cwd: entry.cwd,
-								activity: activity?.status ?? 'idle',
+								activity: mcpActivityStatus(activity),
 								attention: activity?.attention ?? false,
 								output_position: snapshot?.outputPosition ?? 0,
 								replay_from: snapshot?.replayFrom ?? 0,
@@ -1053,7 +1054,7 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 					terminal: target.id,
 					status: target.status,
 					cwd: target.cwd,
-					activity: activity?.status ?? 'idle',
+					activity: mcpActivityStatus(activity),
 					attention: activity?.attention ?? false,
 					output_position:
 						authority.service.getSession(target.id)?.outputPosition ?? 0,

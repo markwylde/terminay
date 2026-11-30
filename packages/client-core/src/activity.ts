@@ -17,6 +17,8 @@ export interface ActivitySessionSnapshot {
   readonly foregroundBusy: boolean;
   readonly foregroundObservation: ForegroundObservationState;
   readonly status: ActivityStatus;
+  /** Idle only because the server cannot yet tell: present it as unknown. */
+  readonly uncertain?: true;
   readonly attention: boolean;
   readonly acknowledged: boolean;
   readonly claimed: boolean;
@@ -196,7 +198,7 @@ export class ActivitySnapshotStore {
   }
 
   private normalizeSession(value: ActivitySessionSnapshot): ActivitySessionSnapshot {
-    if (!value || typeof value !== "object" || !ID_PATTERN.test(value.sessionId) || (value.projectId !== undefined && !ID_PATTERN.test(value.projectId)) || (value.foregroundBusy !== undefined && typeof value.foregroundBusy !== "boolean") || (value.foregroundObservation !== undefined && value.foregroundObservation !== "available" && value.foregroundObservation !== "limited") || (value.status !== "working" && value.status !== "idle") || typeof value.attention !== "boolean" || typeof value.acknowledged !== "boolean" || typeof value.claimed !== "boolean" || !["none", "raw", "structured", "provider"].includes(value.authority) || typeof value.source !== "string" || value.source.length > SOURCE_MAX_LENGTH || !Number.isFinite(value.updatedAt)) throw new TypeError("activity session snapshot is invalid");
+    if (!value || typeof value !== "object" || !ID_PATTERN.test(value.sessionId) || (value.projectId !== undefined && !ID_PATTERN.test(value.projectId)) || (value.uncertain !== undefined && value.uncertain !== true) || (value.foregroundBusy !== undefined && typeof value.foregroundBusy !== "boolean") || (value.foregroundObservation !== undefined && value.foregroundObservation !== "available" && value.foregroundObservation !== "limited") || (value.status !== "working" && value.status !== "idle") || typeof value.attention !== "boolean" || typeof value.acknowledged !== "boolean" || typeof value.claimed !== "boolean" || !["none", "raw", "structured", "provider"].includes(value.authority) || typeof value.source !== "string" || value.source.length > SOURCE_MAX_LENGTH || !Number.isFinite(value.updatedAt)) throw new TypeError("activity session snapshot is invalid");
     return Object.freeze({
       ...value,
       foregroundBusy: value.foregroundBusy ?? false,

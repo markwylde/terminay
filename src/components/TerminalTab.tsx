@@ -54,7 +54,9 @@ export type TerminalActivityState =
 	| 'viewed'
 	| 'recent'
 	| 'unviewed'
-	| 'attention';
+	| 'attention'
+	/** The server cannot currently tell. Neutral: neither working nor finished. */
+	| 'unknown';
 
 export type TerminalContextSnapshot = {
 	recentOutput: string;
@@ -162,7 +164,8 @@ export function TerminalTab(
 	const trackedAgentState = trackedTerminalTabAgentState(params);
 	const displayedActivityState =
 		isUntracked ||
-		(terminalActivityState === 'recent' &&
+		((terminalActivityState === 'recent' ||
+			terminalActivityState === 'unknown') &&
 			params?.showActiveTabActivityIndicator !== true) ||
 		(terminalActivityState === 'unviewed' &&
 			params?.showFinishedTabActivityIndicator === false)
@@ -175,7 +178,9 @@ export function TerminalTab(
 				? 'done'
 				: displayedActivityState === 'attention'
 					? 'blocked'
-					: undefined;
+					: displayedActivityState === 'unknown'
+						? 'idle'
+						: undefined;
 	// A pending MCP approval always asks for the user, whatever else the tab shows.
 	const terminalClientContext = useContext(TerminalPanelClientContext);
 	const pendingMcpApproval =
@@ -206,6 +211,8 @@ export function TerminalTab(
 				? 'Terminal needs attention'
 				: displayedActivityState === 'recent'
 					? 'Terminal active'
+					: displayedActivityState === 'unknown'
+						? 'Terminal activity unknown'
 					: 'Terminal finished';
 	const isFocused = params?.isFocused === true;
 	const hasCustomColor =
@@ -689,6 +696,11 @@ export function TerminalTab(
 				activityState={displayedActivityState}
 				agentState={displayedAgentState}
 				agentNeedsAttention={displayedAgentNeedsAttention}
+				activityUnknown={
+					!pendingMcpApproval &&
+					trackedAgentState === undefined &&
+					displayedActivityState === 'unknown'
+				}
 				agentStatusLabel={displayedAgentStatusLabel}
 				style={style}
 				onClick={onClick}

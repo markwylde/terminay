@@ -38,6 +38,7 @@ export type CompactSwitcherPanelRow = Readonly<{
 	serverId: string;
 	sessionId?: string;
 	state: DashboardStatus;
+	unknown?: true;
 	title: string;
 }>;
 
@@ -223,6 +224,7 @@ export function buildCompactSwitcherGroups(
 									projectId: panel.projectId,
 									serverId: source.serverId,
 									state: panel.status,
+									...(panel.unknown ? { unknown: true as const } : {}),
 									title: panel.title,
 									...(panel.sessionId === undefined
 										? {}

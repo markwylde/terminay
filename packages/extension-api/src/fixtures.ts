@@ -185,7 +185,7 @@ export const validForgeManifestFixture: TerminayExtensionManifest =
 		manifestVersion: 1,
 		id: forgeFixtureExtensionId,
 		displayName: 'Fixture Forge Extension',
-		api: '^3.7.0',
+		api: '^3.8.0',
 		engines: { terminay: '>=1.0.0', node: '>=22' },
 		entrypoint: 'dist/extension.js',
 		permissions: ['forge-source', 'network'],

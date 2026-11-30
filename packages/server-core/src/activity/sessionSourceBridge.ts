@@ -170,8 +170,12 @@ export class SessionSourceBridge {
 		return this.sources.has(sourceId);
 	}
 
-	/** Forget a source and every entry it reported. */
-	retireSource(sourceId: string): void {
+	/** Forget a source and every entry it reported. `observationLost` says its
+	 * agents were not seen to end: their terminals report nothing. */
+	retireSource(
+		sourceId: string,
+		options: { readonly observationLost?: boolean } = {},
+	): void {
 		const source = this.sources.get(sourceId);
 		if (source === undefined) return;
 		source.retired = true;
@@ -182,7 +186,12 @@ export class SessionSourceBridge {
 		);
 		for (const session of source.sessions.values())
 			this.ancestry.forget(session.snapshot.pid);
-		this.agents.applyEntries([], removals);
+		this.agents.applyEntries([], removals, options);
+	}
+
+	/** Resolves once everything the source published so far is bound. */
+	async sourceSettled(sourceId: string): Promise<void> {
+		await this.sources.get(sourceId)?.tail;
 	}
 
 	/** Host-side filter: a harness switched off is dropped at once, whatever
@@ -303,7 +312,7 @@ export class SessionSourceBridge {
 		let reset: readonly AgentSessionSnapshot[] | undefined;
 		if (publication.reset !== undefined) {
 			const result = validateAgentSessionReset(
-				publication.reset,
+				withoutSwitchedOff(source, publication.reset),
 				source.enabled,
 			);
 			if (!result.ok) return 'session source reset is invalid';
@@ -316,7 +325,15 @@ export class SessionSourceBridge {
 			upsertValues.length > EXTENSION_LIMITS.agentSessionsPerReset
 		)
 			return 'session source upserts are invalid';
-		for (const value of upsertValues) {
+		const wantedUpserts = withoutSwitchedOff(source, upsertValues);
+		if (
+			wantedUpserts.length === 0 &&
+			upsertValues.length > 0 &&
+			reset === undefined &&
+			(publication.removals ?? []).length === 0
+		)
+			return 'session source snapshot is invalid';
+		for (const value of wantedUpserts) {
 			const result = validateAgentSessionSnapshot(value, source.enabled);
 			if (!result.ok) return 'session source snapshot is invalid';
 			upserts.push(result.value);
@@ -714,6 +731,29 @@ export class SessionSourceBridge {
 			}
 		})();
 	}
+}
+
+/**
+ * Leave out sessions of declared harnesses that are switched off. A batch sent
+ * just before a switch may still hold one, and it must not take the other
+ * harnesses' sessions down with it.
+ */
+function withoutSwitchedOff(
+	source: SourceState,
+	sessions: readonly unknown[],
+): readonly unknown[] {
+	if (!Array.isArray(sessions)) return sessions;
+	return sessions.filter((session) => {
+		const harness =
+			typeof session === 'object' && session !== null
+				? (session as { harness?: unknown }).harness
+				: undefined;
+		return (
+			typeof harness !== 'string' ||
+			!source.harnesses.has(harness) ||
+			source.enabled.has(harness)
+		);
+	});
 }
 
 function rootState(

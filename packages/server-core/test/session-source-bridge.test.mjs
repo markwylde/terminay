@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+	activityNotificationKind,
 	AgentStatusService,
+	EventFanout,
 	ProcessAncestry,
 	ProjectAgentScope,
 	SessionSourceBridge,
@@ -580,6 +582,19 @@ test('a harness that is switched off is dropped by the host and refused afterwar
 	);
 });
 
+test('a batch caught by a harness switch keeps the other harnesses', async () => {
+	const { bridge, publish, entries } = await fixture();
+	bridge.setEnabledHarnesses(sourceId, ['claude-code']);
+	const result = await publish({
+		upserts: [session(), session({ id: 'codex-2', harness: 'codex', pid: 3 })],
+	});
+	assert.equal(result.ok, true);
+	assert.deepEqual(
+		entries().map((entry) => entry.harness),
+		['claude-code'],
+	);
+});
+
 test('a closed terminal revokes its binding and the entry becomes external', async () => {
 	const { terminal, publish, root, agents } = await fixture({
 		parents: { 500: 300 },
@@ -746,4 +761,49 @@ test('the host still refuses a fractional turn end time', async () => {
 		entries().some((entry) => entry.kind === 'root'),
 		false,
 	);
+});
+
+test('a terminal adopted after a restart settles on its idle agent without reporting anything', async () => {
+	const { activity, agents, terminal, publish } = await fixture({
+		parents: { 500: 100, 100: 1 },
+	});
+	activity.setObservationSettled(false);
+	const identity = terminal('session-a', 'project-1', 100);
+	activity.ingestSignal(identity, {
+		kind: 'foreground',
+		busy: true,
+		processName: 'claude',
+	});
+	assert.equal(activity.get(identity).uncertain, true);
+	const fired = [];
+	const fanout = new EventFanout({
+		serverId,
+		agents,
+		activity,
+		eventJournal: { subscribe: () => () => undefined },
+		describeTerminal: () => ({ projectId: 'project-1' }),
+	});
+	fanout.registerSource('every', {
+		accepts: () => true,
+		onEvent: ({ event }) => fired.push(event),
+	});
+	fanout.start();
+	const seen = [];
+	activity.subscribe((event) => seen.push(event.snapshot));
+	const adopted = session({
+		status: 'idle',
+		lastTurn: 'completed',
+		lastTurnEndedAt: 500,
+	});
+	assert.deepEqual(await publish({ reset: [adopted] }), { ok: true });
+	activity.setObservationSettled(true);
+	const settled = activity.get(identity);
+	assert.equal(settled.status, 'idle');
+	assert.equal(settled.uncertain, undefined);
+	assert.equal(settled.acknowledged, true);
+	assert.deepEqual(fired, []);
+	for (const snapshot of seen) {
+		assert.equal(snapshot.status, 'idle');
+		assert.equal(activityNotificationKind(snapshot), undefined);
+	}
 });

@@ -1,4 +1,5 @@
 import {
+	EXTENSION_EVENTS,
 	ExtensionsClient,
 	TerminayClientFacade,
 	type TerminayClient,
@@ -95,6 +96,41 @@ export function ExtensionSettingsSection({
 		}
 	}, [client]);
 	useEffect(() => { void refresh(); }, [refresh]);
+	// What a source is doing changes on its own, so the list follows the server.
+	// Quietly: nothing was asked for, so nothing reads as busy or failed.
+	useEffect(() => {
+		if (applicationClient === undefined || client === undefined) return;
+		let reading = false;
+		let again = false;
+		let closed = false;
+		const follow = async (): Promise<void> => {
+			again = true;
+			if (reading) return;
+			reading = true;
+			while (again && !closed) {
+				again = false;
+				try {
+					const snapshot = await client.list();
+					if (!closed) {
+						setExtensions(snapshot.extensions);
+						setRevision(snapshot.revision);
+					}
+				} catch {
+					/* the next change, or Retry, reads it again */
+				}
+			}
+			reading = false;
+		};
+		const stop = new TerminayClientFacade(applicationClient).subscribe(
+			EXTENSION_EVENTS.changed,
+			() => void follow(),
+			() => void follow(),
+		);
+		return () => {
+			closed = true;
+			stop();
+		};
+	}, [applicationClient, client]);
 	const run = useCallback(async (action: () => Promise<unknown>, success: string) => {
 		setBusy(true);
 		setError('');

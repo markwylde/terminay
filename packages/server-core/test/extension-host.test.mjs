@@ -1,13 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EXTENSION_API_VERSION } from "@terminay/extension-api";
 import {
   ExtensionHost,
+  AgentStatusService,
   ExtensionHostManager,
+  ProjectAgentScope,
   ServerVaultService,
+  SessionSourceBridge,
+  SessionSourceSupervisor,
+  TerminalActivityService,
   assertExtensionCompatible,
   extensionChildEnvironment,
   extensionLaunchDescriptor,
@@ -246,6 +251,112 @@ test("a child that dies stops every running source exactly once", async (t) => {
   // the failure; the failed state says that pass has finished.
   assert.equal(host.status().state, "failed");
   assert.deepEqual(agents.stopped, ["example.sources/agents"]);
+});
+
+/** Starts hang while the gate file says so; `starts` counts them by pid. */
+const GATED_SOURCE = `
+import { existsSync, appendFileSync } from "node:fs";
+export function activate(context) {
+  context.agents.registerSessionSource("example.sources/agents", {
+    async start({ publisher, signal }) {
+      appendFileSync(new URL("./starts", import.meta.url), process.pid + "\\n");
+      signal.addEventListener("abort", () => appendFileSync(new URL("./aborts", import.meta.url), "x"));
+      if (existsSync(new URL("./hang", import.meta.url))) await new Promise(() => {});
+      publisher.reset([]);
+      publisher.upsert({ id: "s1", harness: "fixture", pid: 101, cwd: "/work/app" });
+      publisher.readiness({ pending: ["fixture"], failed: [] });
+    },
+  });
+}`;
+
+async function gated(t, { hang, limits = {} } = {}) {
+  const descriptor = sourceDescriptor(await fixture("example.sources", GATED_SOURCE));
+  const path = (name) => join(descriptor.packageRoot, name);
+  if (hang) await writeFile(path("hang"), "");
+  const agents = recordingBroker();
+  const order = [];
+  agents.publish = async (request) => { order.push("publish"); agents.publications.push(request); return { ok: true }; };
+  agents.readiness = async (request) => { order.push(["readiness", request.pending, request.failed]); return true; };
+  const host = new ExtensionHost("example.sources", { broker: { async request() {} }, agents, limits });
+  t.after(() => host.stop());
+  await host.start(descriptor);
+  return { host, agents, order, path };
+}
+
+test("a source's readiness reaches the broker after what it published and before its start resolves", async (t) => {
+  const { host, order } = await gated(t);
+  await host.startSessionSource("example.sources/agents", ["fixture"]);
+  assert.deepEqual(order, ["publish", ["readiness", ["fixture"], []]]);
+});
+
+test("a start that misses its deadline is cancelled in the child and starts again in the same child", async (t) => {
+  const { host, order, path, agents } = await gated(t, { hang: true, limits: { invocationTimeoutMs: 400 } });
+  await assert.rejects(host.startSessionSource("example.sources/agents", ["fixture"]), /timed out/);
+  assert.deepEqual(agents.stopped, [], "the caller was told by the rejection");
+  await unlink(path("hang"));
+  await host.startSessionSource("example.sources/agents", ["fixture"]);
+  assert.equal(order.length, 2);
+  assert.equal(await readFile(path("aborts"), "utf8"), "x");
+  const pids = (await readFile(path("starts"), "utf8")).trim().split("\n");
+  assert.equal(pids.length, 2);
+  assert.equal(pids[0], pids[1]);
+  assert.equal(host.status().state, "running");
+});
+
+test("a real source with a hung harness is live and names it, and undeclared harnesses are refused", async (t) => {
+  const descriptor = sourceDescriptor(await fixture("example.sources", `
+    export function activate(context) {
+      context.agents.registerSessionSource("example.sources/agents", {
+        start({ publisher }) {
+          publisher.reset([]);
+          publisher.readiness({ pending: ["hung"], failed: [] });
+          void (async () => {
+            for (const report of [{ pending: ["undeclared"], failed: [] }, { pending: [], failed: ["hung", "hung"] }]) {
+              await new Promise((resolve) => setTimeout(resolve, 200));
+              publisher.readiness(report);
+            }
+          })();
+        },
+      });
+    }`));
+  descriptor.agentSessionSources[0].harnesses.push({ id: "hung", displayName: "Hung" });
+  const agents = new AgentStatusService({ activity: new TerminalActivityService({ serverId: "s" }) });
+  await agents.start();
+  const bridge = new SessionSourceBridge({ agents, scope: new ProjectAgentScope({ resolveWorktrees: async () => undefined }) });
+  const supervisor = new SessionSourceSupervisor({ bridge, agents, harnessSwitches: {} });
+  const answers = [];
+  let finished;
+  const done = new Promise((resolve) => { finished = resolve; });
+  const manager = new ExtensionHostManager({
+    broker: { async request() {} },
+    agents: {
+      publish: (request, signal) => supervisor.publish(request, signal),
+      sourceStopped: (request) => supervisor.sourceStopped(request),
+      readiness: async (request) => { const ok = await supervisor.readiness(request); answers.push(ok); if (answers.length === 3) finished(); return ok; },
+      diagnostic() {},
+    },
+  });
+  t.after(async () => { await supervisor.dispose(); await manager.shutdown(); });
+  supervisor.attach(manager);
+  await manager.start(descriptor);
+  await done;
+  assert.deepEqual(answers, [true, false, false]);
+  const status = supervisor.sourceStatus("example.sources/agents");
+  assert.equal(status.state, "live");
+  assert.deepEqual([...status.pending], ["hung"]);
+  assert.deepEqual([...status.failed], []);
+});
+
+test("stopping during a hung start frees the source to start again at once", async (t) => {
+  const { host, path, agents } = await gated(t, { hang: true });
+  const first = host.startSessionSource("example.sources/agents", ["fixture"]);
+  first.catch(() => undefined);
+  const stopping = host.stopSessionSource("example.sources/agents");
+  await stopping;
+  await unlink(path("hang"));
+  await host.startSessionSource("example.sources/agents", ["fixture"]);
+  assert.deepEqual(agents.stopped, ["example.sources/agents"]);
+  await agents.until(() => agents.publications.length === 1);
 });
 
 test("MCP install targets are invoked with the host command and their results validated", async (t) => {

@@ -1060,6 +1060,9 @@ function serverActivityEvaluation(
 	if (snapshot.attention && !snapshot.acknowledged) {
 		return { nextDeadline: null, state: 'attention' };
 	}
+	if (snapshot.uncertain) {
+		return { nextDeadline: null, state: 'unknown' };
+	}
 	if (snapshot.status === 'working') {
 		return { nextDeadline: null, state: 'recent' };
 	}

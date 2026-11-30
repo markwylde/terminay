@@ -26,6 +26,7 @@ import type {
 	AgentSessionSnapshot,
 	AgentSessionSourceContribution,
 	AgentSessionSourceDiagnostic,
+	AgentSessionSourceReadiness,
 	ExtensionPermission,
 	LanguageServerContribution,
 	LanguageServerLaunch,
@@ -1359,6 +1360,40 @@ export function validateAgentSessionSourceDiagnostic(
 	);
 	return out.length === 0
 		? { ok: true, value: value as unknown as AgentSessionSourceDiagnostic }
+		: { ok: false, issues: out };
+}
+
+/** Validates a readiness report against the harnesses a source declared. */
+export function validateAgentSessionSourceReadiness(
+	value: unknown,
+	declaredHarnesses: ReadonlySet<string>,
+): ValidationResult<AgentSessionSourceReadiness> {
+	const out: SchemaIssue[] = [];
+	if (!record(value)) return invalidObject();
+	closed(value, new Set(['pending', 'failed']), '$', out);
+	const seen = new Set<string>();
+	for (const key of ['pending', 'failed'] as const) {
+		const ids = value[key];
+		if (!Array.isArray(ids) || ids.length > declaredHarnesses.size) {
+			out.push({
+				path: `$.${key}`,
+				code: 'invalid_harnesses',
+				message: 'Expected a list of declared harness ids',
+			});
+			continue;
+		}
+		for (const id of ids as unknown[]) {
+			if (typeof id !== 'string' || !declaredHarnesses.has(id) || seen.has(id))
+				out.push({
+					path: `$.${key}`,
+					code: 'invalid_harness',
+					message: 'Name each declared harness at most once',
+				});
+			else seen.add(id);
+		}
+	}
+	return out.length === 0
+		? { ok: true, value: value as unknown as AgentSessionSourceReadiness }
 		: { ok: false, issues: out };
 }
 
