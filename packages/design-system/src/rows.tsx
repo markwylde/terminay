@@ -115,16 +115,18 @@ export type ColumnHeadsProps = {
 	/** The rows have a mark. */
 	mark?: boolean;
 	end?: 'next';
+	/** The rows end in a control of their own this many pixels wide, such as a switch. */
+	action?: number;
 };
 
 /** Quiet headings over a list's columns. Hidden when the list is under 560px. */
-export function ColumnHeads({ title, columns, grid, mark, end }: ColumnHeadsProps) {
+export function ColumnHeads({ title, columns, grid, mark, end, action }: ColumnHeadsProps) {
 	return (
 		<div
 			className="tds-col-heads"
 			data-mark={mark ? '' : undefined}
 			data-end={end}
-			style={{ '--tds-grid': grid } as CSSProperties}
+			style={{ '--tds-grid': grid, '--tds-heads-action': action ? `${action + 12}px` : undefined } as CSSProperties}
 			aria-hidden="true"
 		>
 			<span>{title}</span>

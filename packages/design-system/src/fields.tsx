@@ -419,6 +419,37 @@ export function SwitchRow({ label, detail, checked, onChange, error, off, mark, 
 	);
 }
 
+export type SwitchProps = {
+	/** What it turns on, spoken: the row beside it shows the words. */
+	label: string;
+	checked: boolean;
+	onChange: (checked: boolean) => void;
+	/** It cannot be changed. Say why in the row. */
+	off?: boolean;
+	data?: Data;
+};
+
+/**
+ * A switch on its own, at the end of a row that also opens a page (rule 8):
+ * pressing the switch changes it, and the rest of the row opens.
+ */
+export function Switch({ label, checked, onChange, off, data }: SwitchProps) {
+	return (
+		<button
+			type="button"
+			role="switch"
+			className="tds-switch-button"
+			aria-label={label}
+			aria-checked={checked}
+			aria-disabled={off ? true : undefined}
+			{...data}
+			onClick={() => !off && onChange(!checked)}
+		>
+			<span className="tds-switch" aria-hidden="true" />
+		</button>
+	);
+}
+
 export type SearchProps = {
 	label: string;
 	/** What the empty field shows, when its label is too long to fit. */
