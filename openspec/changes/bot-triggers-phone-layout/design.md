@@ -29,9 +29,12 @@ long its last-firing text is.
   line's row would keep its gaps; `table` and `tbody` become blocks so a card takes its
   width from the list. A second, card-only React tree was rejected because
   every row action and test hook would exist twice.
-- **The switch sits on the status line.** Its cell follows the status cell in
-  the document with no control between, so focus order matches what is drawn.
-  Beside the name it would be drawn before Resume and Retry but focused after.
+- **Closed by default.** Laying every field out per card fits a phone but is
+  too much to read with several triggers. A card keeps what tells triggers
+  apart and what can be acted on at a glance; details are one press away.
+- **The details control shares the switch's cell**, so the table gains no
+  column; wide pages hide it. Which card is open is panel state and is not
+  saved. Pressing a card's name or body still opens the editor.
 - **Labels are generated content** from a `data-label` attribute on the cell,
   so the table's cell text is unchanged. They replace the column headers that
   cards do not have.
@@ -48,7 +51,8 @@ boundary.
 - [Changing `display` on table elements can drop table semantics in some
   browsers] → A test asserts the rows stay in Chromium's accessibility tree;
   control names are unchanged.
-- [A card is taller than before] → It is the same information, readable.
+- [Run now, Sessions and Delete take two presses on a phone] → Accepted for a
+  list that can be scanned.
 
 ## Open Questions
 

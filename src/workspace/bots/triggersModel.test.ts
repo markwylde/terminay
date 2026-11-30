@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+	attentionOf,
 	describeCondition,
 	distinctUpcoming,
 	emptyTriggerForm,
@@ -274,4 +275,31 @@ test('the gate is optional, trimmed, and round-trips through the form', () => {
 		0,
 	);
 	assert.equal(back.gate, './check-new-pulls.sh');
+});
+
+test('a closed card marks only a trigger that needs attention', () => {
+	const ok = { label: 'Waiting', tone: 'done' } as const;
+	const quiet = { health: undefined, blocker: undefined, missedCount: 0 };
+	assert.equal(attentionOf(quiet, ok), undefined);
+	assert.equal(
+		attentionOf(quiet, { label: 'Disabled', tone: 'idle' }),
+		undefined,
+	);
+	assert.deepEqual(attentionOf({ ...quiet, missedCount: 2 }, ok), {
+		label: '2 missed',
+		tone: 'work',
+	});
+	const retrying = { label: 'Retrying', tone: 'work' } as const;
+	assert.deepEqual(
+		attentionOf({ ...quiet, missedCount: 2 }, retrying),
+		retrying,
+	);
+	const blocked = {
+		...quiet,
+		blocker: {} as NonNullable<Parameters<typeof attentionOf>[0]['blocker']>,
+	};
+	assert.equal(
+		attentionOf(blocked, { label: 'Disabled', tone: 'idle' })?.label,
+		'Needs you',
+	);
 });

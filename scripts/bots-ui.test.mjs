@@ -3526,7 +3526,7 @@ const waitingTrigger = (id, patch = {}) => ({
 	...patch,
 });
 
-test('a narrow Triggers page shows aligned cards with every control reachable', async () => {
+test('a narrow Triggers page shows quiet closed cards that open one at a time', async () => {
 	const LONG_NAME = `watch-${'unbroken'.repeat(12)}`;
 	const page = await configure('triggers', {
 		extraTriggers: [
@@ -3601,59 +3601,87 @@ test('a narrow Triggers page shows aligned cards with every control reachable', 
 					})
 					.map((el) => `${el.tagName}.${el.className}`);
 			});
+		const details = (id) =>
+			page.locator(`[data-terminay-bot-trigger-details="${id}"]`);
+		const mark = (id) =>
+			page.locator(`[data-terminay-bot-trigger-attention="${id}"]`);
 		for (const width of [320, 390]) {
 			await page.setViewportSize({ width, height: 844 });
-			assert.deepEqual(await outside(), [], `${width}px: inside the list`);
+			assert.deepEqual(await outside(), [], `${width}px closed`);
 			assert.equal(
 				await page
 					.locator('[data-terminay-bot-panel="triggers"]')
 					.evaluate((el) => el.scrollWidth > el.clientWidth),
 				false,
-				`${width}px: no horizontal scroll`,
 			);
-			for (const part of ['switch', 'actions', 'state', 'fired']) {
-				const lefts = await page
-					.locator(`td.bots-trigrow__${part}`)
-					.evaluateAll((cells) =>
-						cells.map((cell) => Math.round(cell.getBoundingClientRect().left)),
-					);
-				assert.equal(lefts.length, 4);
-				assert.equal(new Set(lefts).size, 1, `${width}px: ${part} align`);
-			}
-			const heights = await page
-				.locator('.bots-trigrow__actions button')
-				.evaluateAll((all) =>
-					all.map((el) => el.getBoundingClientRect().height),
-				);
-			assert.ok(heights.every((height) => height >= 36));
-			// Coming up: heading above, one line each, long names truncated.
-			const upcoming = await page
-				.locator('[data-terminay-bot-upcoming-strip]')
-				.evaluate((strip) => {
-					const names = [...strip.querySelectorAll('.bots-nextline__name')];
-					return {
-						stacked:
-							strip.querySelector('h3').getBoundingClientRect().bottom <=
-							strip.querySelector('ol').getBoundingClientRect().top,
-						lefts: new Set(
-							names.map((n) => Math.round(n.getBoundingClientRect().left)),
-						).size,
-						oneLine: [...strip.querySelectorAll('li')].every(
-							(li) => li.getBoundingClientRect().height < 24,
+			// Closed cards: no status, times, reasons or actions.
+			for (const hidden of [
+				'.bots-trigrow__state',
+				'.bots-trigrow__fired',
+				'.bots-trigrow__checked',
+				'.bots-trigrow__next',
+				'.bots-trigrow__actions',
+				'.bots-trigrow__problem',
+				'.bots-trigpage__intro',
+			]) {
+				assert.deepEqual(
+					await page
+						.locator(hidden)
+						.evaluateAll((all) =>
+							all.filter((el) => el.getBoundingClientRect().height > 0).map(String),
 						),
-						truncated: names.at(-1).scrollWidth > names.at(-1).clientWidth,
-					};
-				});
-			assert.deepEqual(upcoming, {
-				stacked: true,
-				lefts: 1,
-				oneLine: true,
-				truncated: true,
-			});
-			await page.setViewportSize({ width, height: 1600 });
+					[],
+					hidden,
+				);
+			}
+			assert.match(
+				await card('tr4').locator('.bots-trigrow__desc').first().innerText(),
+				/^Every 4 hours · Next /,
+			);
+			assert.ok((await card('tr4').boundingBox()).height < 110);
+			assert.equal(await mark('tr1').innerText(), '1 missed');
+			assert.equal(await mark('tr2').innerText(), 'Needs you');
+			assert.equal(await mark('tr4').innerText(), '2 missed');
+			assert.equal(await mark('tr5').innerText(), 'Problem');
+			const heading = await page
+				.locator('.bots-trigpage > .bots-toolbar h3')
+				.boundingBox();
+			const create = await page
+				.locator('[data-terminay-bot-trigger-new]')
+				.boundingBox();
+			assert.ok(create.y < heading.y + heading.height);
 			await shot(page, `triggers-cards-${width}`);
+			// Opened cards keep everything inside the list.
+			for (const id of ['tr2', 'tr5', 'tr4']) {
+				await details(id).click();
+				assert.deepEqual(await outside(), [], `${width}px ${id} open`);
+				assert.equal(
+					await page.locator('.bots-trigrow--open').count(),
+					1,
+					'one card is open',
+				);
+				assert.equal(await details(id).getAttribute('aria-expanded'), 'true');
+				await shot(page, `triggers-cards-${width}-${id}`);
+			}
+			await details('tr4').click();
+			assert.equal(await page.locator('.bots-trigrow--open').count(), 0);
 		}
-		// Labels replace the column headers; a time without a value has no line.
+		// Coming up: the next firing, then all of them on one line each.
+		const firings = page.locator('[data-terminay-bot-upcoming-strip] li');
+		assert.equal(
+			(await firings.evaluateAll((all) =>
+				all.filter((el) => el.getBoundingClientRect().height > 0),
+			)).length,
+			1,
+		);
+		await page.getByRole('button', { name: 'Show all' }).click();
+		const heights = await firings.evaluateAll((all) =>
+			all.map((el) => el.getBoundingClientRect().height),
+		);
+		assert.equal(heights.length, 3);
+		assert.ok(heights.every((height) => height > 0 && height < 24));
+		await page.getByRole('button', { name: 'Show less' }).click();
+		// Open details: labels replace the column headers, empty times are omitted.
 		const label = (id, part) =>
 			card(id)
 				.locator(`td.bots-trigrow__${part}`)
@@ -3662,21 +3690,30 @@ test('a narrow Triggers page shows aligned cards with every control reachable', 
 						? getComputedStyle(el, '::before').content
 						: null,
 				);
-		assert.equal(await label('tr4', 'fired'), '"Last fired"');
-		assert.equal(await label('tr4', 'next'), '"Next"');
-		assert.equal(await label('tr4', 'checked'), null);
+		await details('tr5').click();
 		assert.equal(await label('tr5', 'checked'), '"Last checked"');
+		await details('tr2').click();
 		assert.equal(await label('tr2', 'next'), '"Next"');
 		assert.equal(
 			await card('tr2').locator('td.bots-trigrow__next').innerText(),
 			'Paused',
 		);
 		await card('tr2').locator('[data-terminay-bot-trigger-resume]').waitFor();
-		// A long reason wraps, up to three lines.
+		await details('tr4').click();
+		assert.equal(await label('tr4', 'fired'), '"Last fired"');
+		assert.equal(await label('tr4', 'next'), '"Next"');
+		assert.equal(await label('tr4', 'checked'), null);
 		const reason = await card('tr4')
 			.locator('.bots-trigrow__reason')
 			.evaluate((el) => [el.clientHeight, el.scrollHeight]);
 		assert.ok(reason[0] > 20 && reason[0] < 64 && reason[1] > reason[0]);
+		const tall = (scope) =>
+			scope.evaluateAll((all) =>
+				all.every((el) => el.getBoundingClientRect().height >= 36),
+			);
+		const buttons = card('tr4').locator('.bots-trigrow__actions button');
+		assert.ok(await tall(buttons));
+		assert.ok(await tall(details('tr4')));
 		// Chromium's own tree: getByRole reads the tag, whatever its display.
 		const cdp = await page.context().newCDPSession(page);
 		const { nodes } = await cdp.send('Accessibility.getFullAXTree');
@@ -3686,26 +3723,6 @@ test('a narrow Triggers page shows aligned cards with every control reachable', 
 			4,
 			'cards stay rows for assistive technology',
 		);
-		// Focus follows the drawn order.
-		await card('tr4').locator('.bots-trigrow__name').focus();
-		const order = [];
-		for (let i = 0; i < 5; i++) {
-			await page.keyboard.press('Tab');
-			order.push(
-				await page.evaluate(
-					() =>
-						document.activeElement.getAttribute('aria-label') ??
-						document.activeElement.textContent.trim(),
-				),
-			);
-		}
-		assert.deepEqual(order, [
-			'Dismiss',
-			'Disable Terminay new issue check',
-			'Run now',
-			'Sessions for Terminay new issue check',
-			'Delete Terminay new issue check',
-		]);
 		// The switch's target is 36px high: a press beside the drawn switch lands.
 		const drawn = await card('tr4').getByRole('switch').boundingBox();
 		for (const y of [drawn.y - 8, drawn.y + drawn.height + 8]) {
@@ -3727,15 +3744,7 @@ test('a narrow Triggers page shows aligned cards with every control reachable', 
 			.click();
 		await card('tr4').getByRole('button', { name: 'Cancel delete' }).waitFor();
 		assert.deepEqual(await outside(), []);
-		assert.ok(
-			(
-				await card('tr4')
-					.locator('.bots-trigrow__actions button')
-					.evaluateAll((all) =>
-						all.map((el) => el.getBoundingClientRect().height),
-					)
-			).every((height) => height >= 36),
-		);
+		assert.ok(await tall(buttons));
 		await shot(page, 'triggers-cards-delete');
 		await card('tr4').getByRole('button', { name: 'Cancel delete' }).click();
 		// The container decides, not the window: cards at 520px, table at 521px.
@@ -3750,13 +3759,14 @@ test('a narrow Triggers page shows aligned cards with every control reachable', 
 				return getComputedStyle(content.querySelector('.bots-trigrow')).display;
 			}, width);
 			assert.equal(drawnAs, display, `${width}px`);
+			assert.equal(await details('tr4').isVisible(), display === 'grid');
 		}
 		await page.evaluate(() => {
 			document.querySelector('.bots-trigpage').style.width = '';
 		});
 		// Pressing a card opens its editor.
 		await page.setViewportSize({ width: 390, height: 844 });
-		await card('tr5').locator('td.bots-trigrow__fired').click();
+		await card('tr5').locator('.bots-trigrow__desc').first().click();
 		await page.locator('[data-terminay-bot-trigger-editor]').waitFor();
 	} finally {
 		await page.close();

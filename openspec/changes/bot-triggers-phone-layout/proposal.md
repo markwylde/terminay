@@ -10,16 +10,15 @@ width of every row.
 
 ## What Changes
 
-- When the Triggers page is 520px wide or narrower, each trigger is a card:
-  name and condition first; then status and the enable switch; then labelled
-  Last fired, Last checked and Next lines; then Run now, Sessions and Delete in one
-  row. Every card uses the same layout and nothing extends past the list.
-- Names, conditions, reasons and problems wrap in cards. A reason is limited to
-  three lines.
-- Last checked and Next are shown in cards when they have a value.
-- Card controls have touch-sized targets.
-- The Coming up heading sits above its list, with times in one column and
-  names truncated on one line.
+- When the Triggers page is 520px wide or narrower, each trigger is a closed
+  card: name, one summary line with the next firing, the enable switch, and a
+  control that opens its details. A short mark appears only when the trigger
+  needs attention.
+- Opening a card shows status, problems, times, Run now, Sessions and Delete.
+  One card is open at a time.
+- The introduction is omitted there, New trigger sits beside the heading, and
+  Coming up shows its next firing with Show all.
+- Nothing is clipped, and card controls have touch-sized targets.
 - Wider Triggers pages keep the table.
 
 ## Capabilities

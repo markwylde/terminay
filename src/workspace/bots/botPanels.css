@@ -3249,6 +3249,13 @@
 	height: 26px;
 	vertical-align: middle;
 }
+/* Only a narrow page's cards and Coming up use these. */
+.bots-trigrow__brief,
+.bots-trigrow__attention,
+.bots-nextline__more,
+.bots-ui .bots-iconbtn.bots-trigrow__more {
+	display: none;
+}
 @container bot-triggers (max-width: 760px) {
 	.bots-trigtable__opt {
 		display: none;
@@ -3258,7 +3265,22 @@
    layout too, or the widest unbroken line sets every card's width. */
 @container bot-triggers (max-width: 520px) {
 	.bots-trigpage > .bots-toolbar {
+		flex-wrap: nowrap;
 		margin-bottom: 0;
+	}
+	.bots-trigpage__intro,
+	.bots-nextline ol[data-all="false"] li + li {
+		display: none;
+	}
+	.bots-nextline {
+		position: relative;
+	}
+	.bots-nextline__more {
+		display: block;
+		position: absolute;
+		top: -12px;
+		right: 0;
+		min-height: 36px;
 	}
 	.bots-nextline {
 		flex-direction: column;
@@ -3295,7 +3317,7 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
 		gap: 6px 12px;
-		padding: 14px;
+		padding: 10px 8px 10px 14px;
 	}
 	.bots-trigrow + .bots-trigrow {
 		border-top: 1px solid var(--bots-line2);
@@ -3307,29 +3329,64 @@
 		border: 0;
 	}
 	.bots-trigtable td.bots-trigrow__main {
+		grid-column: 1;
+		align-self: center;
 		width: auto;
 		max-width: none;
 	}
-	.bots-trigrow__cell {
-		align-items: flex-start;
+	.bots-trigrow__icon,
+	.bots-trigrow__kind {
+		display: none;
+	}
+	.bots-trigrow__brief {
+		display: inline;
+	}
+	.bots-trigrow__attention {
+		display: inline-flex;
+		margin-top: 4px;
 	}
 	.bots-ui .bots-trigrow__name {
 		font-size: 14px;
 		overflow-wrap: anywhere;
 	}
-	.bots-trigrow__desc,
+	.bots-trigrow--open .bots-trigrow__desc,
 	.bots-trigrow__missed {
 		white-space: normal;
 		overflow-wrap: anywhere;
 	}
-	.bots-trigtable td.bots-trigrow__state,
-	.bots-trigtable td.bots-trigrow__switch {
-		grid-column: auto;
-		align-self: center;
-		margin: 6px 0;
-	}
 	.bots-trigtable td.bots-trigrow__switch {
 		display: flex;
+		grid-column: 2;
+		grid-row: 1;
+		align-items: center;
+		align-self: start;
+		gap: 10px;
+		min-height: 40px;
+	}
+	.bots-ui .bots-iconbtn.bots-trigrow__more {
+		display: inline-flex;
+		width: 36px;
+		height: 36px;
+	}
+	.bots-trigrow--open .bots-trigrow__more svg {
+		transform: rotate(180deg);
+	}
+	.bots-trigrow:not(.bots-trigrow--open) .bots-trigrow__name {
+		display: -webkit-box;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+	}
+	/* Closed: the summary line only. Open: everything else. */
+	.bots-trigrow:not(.bots-trigrow--open)
+		> td:not(.bots-trigrow__main, .bots-trigrow__switch),
+	.bots-trigrow:not(.bots-trigrow--open) .bots-trigrow__problem,
+	.bots-trigrow--open .bots-trigrow__attention,
+	.bots-trigrow--open .bots-trigrow__brief {
+		display: none;
+	}
+	.bots-trigtable td.bots-trigrow__state {
+		margin: 4px 0;
 	}
 	/* The drawn switch keeps its size; its target does not. */
 	.bots-trigrow__switch .bots-toggle::before {

@@ -533,3 +533,17 @@ export function statusOf(
 		tone: 'done',
 	};
 }
+
+/** The one mark a closed trigger card carries, if its trigger needs attention. */
+export function attentionOf(
+	t: Pick<BotTrigger, 'health' | 'blocker' | 'missedCount'>,
+	status: { label: string; tone: TriggerStatusTone },
+): { label: string; tone: TriggerStatusTone } | undefined {
+	if (t.blocker) return { label: 'Needs you', tone: 'need' };
+	if (status.tone === 'need' || status.tone === 'work') return status;
+	if (t.health?.error || t.health?.gap)
+		return { label: 'Problem', tone: 'need' };
+	if (t.missedCount > 0)
+		return { label: `${t.missedCount} missed`, tone: 'work' };
+	return undefined;
+}

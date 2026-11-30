@@ -3081,7 +3081,7 @@ test.describe('Home: Bots', () => {
 		await expect(status).toHaveText('Waiting');
 	});
 
-	test('a phone-width Triggers page keeps every control inside its cards', async ({
+	test('a phone-width Triggers page shows closed cards whose details open in place', async ({
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
@@ -3109,11 +3109,19 @@ test.describe('Home: Bots', () => {
 		const rows = tab.locator('[data-terminay-bot-trigger]');
 		await expect(rows).toHaveCount(2);
 		const list = tab.locator('.bots-trigtable-wrap');
-		const controls = rows.locator('button');
-		// A card has name, switch, Run now, Sessions and Delete.
-		await expect(controls).toHaveCount(10);
+		// Closed: name, switch and details; the rest is out of sight.
+		const run = row.locator('[data-terminay-bot-trigger-run]');
+		await expect(run).toBeHidden();
+		await expect(row.locator('.bots-trigrow__state')).toBeHidden();
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('triggers-phone.png'),
+		});
+		const details = row.locator('[data-terminay-bot-trigger-details]');
+		await details.click();
+		await expect(details).toHaveAttribute('aria-expanded', 'true');
+		await expect(run).toBeVisible();
 		const edge = (await list.boundingBox())!;
-		for (const control of await controls.all()) {
+		for (const control of await row.locator('button').all()) {
 			await expect(control).toBeVisible();
 			const box = (await control.boundingBox())!;
 			expect(box.x).toBeGreaterThanOrEqual(edge.x);
@@ -3123,16 +3131,12 @@ test.describe('Home: Bots', () => {
 		expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
 			true,
 		);
-		const strip = tab.locator('[data-terminay-bot-upcoming-strip]');
-		const heading = (await strip.locator('h3').boundingBox())!;
-		const firings = (await strip.locator('ol').boundingBox())!;
-		expect(heading.y + heading.height).toBeLessThanOrEqual(firings.y);
-		await mainWindow.screenshot({
-			path: testInfo.outputPath('triggers-phone.png'),
-		});
+		const firings = tab.locator('[data-terminay-bot-upcoming-strip] li');
+		await expect(firings.nth(0)).toBeVisible();
+		await expect(firings.nth(1)).toBeHidden();
 		await row.scrollIntoViewIfNeeded();
 		await mainWindow.screenshot({
-			path: testInfo.outputPath('triggers-phone-scrolled.png'),
+			path: testInfo.outputPath('triggers-phone-open.png'),
 		});
 		await row
 			.getByRole('button', { name: 'Delete Check the open issues' })

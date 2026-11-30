@@ -4,7 +4,7 @@ import type {
 	BotTriggerFiring,
 	BotUpcomingFiring,
 } from '@terminay/protocol';
-import { History, Play, Plus, Trash2, X, Zap } from 'lucide-react';
+import { ChevronDown, History, Play, Plus, Trash2, X, Zap } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { SessionsTrigger } from './BotSessionsPanel';
 import {
@@ -14,6 +14,7 @@ import {
 } from './BotTriggerEditor';
 import { shortAge } from './botsModel';
 import {
+	attentionOf,
 	describeCondition,
 	FIRING_OUTCOME_LABELS,
 	lastFirings,
@@ -62,6 +63,9 @@ export function BotTriggersPanel({
 	// trigger again, returns to the unsaved draft.
 	const [editorHidden, setEditorHidden] = useState(false);
 	const [confirmDelete, setConfirmDelete] = useState<string>();
+	// A narrow page shows triggers as cards, at most one of them open.
+	const [openCard, setOpenCard] = useState<string>();
+	const [allUpcoming, setAllUpcoming] = useState(false);
 	const load = useCallback(async () => {
 		try {
 			const from = Date.now();
@@ -128,7 +132,7 @@ export function BotTriggersPanel({
 					<div className="bots-toolbar">
 						<div>
 							<h3 className="bots-h3">Triggers</h3>
-							<p className="bots-faint">
+							<p className="bots-faint bots-trigpage__intro">
 								Watch files, services and command results in this bot’s
 								container. {triggers?.length ?? 0} of {MAX_TRIGGERS}.
 							</p>
@@ -177,7 +181,7 @@ export function BotTriggersPanel({
 									data-terminay-bot-upcoming-strip="true"
 								>
 									<h3 className="bots-lab">Coming up</h3>
-									<ol>
+									<ol data-all={allUpcoming}>
 										{upcoming.slice(0, 5).map((f) => (
 											<li key={`${f.triggerId}:${f.at}`}>
 												<span className="bots-mono">{formatWhen(f.at)}</span>{' '}
@@ -187,6 +191,16 @@ export function BotTriggersPanel({
 											</li>
 										))}
 									</ol>
+									{upcoming.length > 1 ? (
+										<button
+											type="button"
+											className="bots-link bots-nextline__more"
+											aria-expanded={allUpcoming}
+											onClick={() => setAllUpcoming((all) => !all)}
+										>
+											{allUpcoming ? 'Show less' : 'Show all'}
+										</button>
+									) : null}
 								</section>
 							) : null}
 							<div className="bots-trigtable-wrap">
@@ -218,12 +232,14 @@ export function BotTriggersPanel({
 											const next = nextFor.get(t.id) ?? health?.nextCheck;
 											const paused =
 												!!t.blocker && (t.onNeedsHuman ?? 'pause') === 'pause';
+											const attention = attentionOf(t, status);
+											const open = openCard === t.id;
 											const selected =
 												showEditor && editing !== 'new' && editing?.id === t.id;
 											return (
 												<tr
 													key={t.id}
-													className={`bots-trigrow${selected ? ' bots-trigrow--selected' : ''}${t.enabled ? '' : ' bots-trigrow--off'}`}
+													className={`bots-trigrow${selected ? ' bots-trigrow--selected' : ''}${t.enabled ? '' : ' bots-trigrow--off'}${open ? ' bots-trigrow--open' : ''}`}
 													data-terminay-bot-trigger={t.id}
 													onClick={(event) => {
 														if (
@@ -254,9 +270,25 @@ export function BotTriggersPanel({
 																	{t.name}
 																</button>
 																<span className="bots-trigrow__desc">
-																	{TRIGGER_KIND_LABELS[t.condition.kind]} ·{' '}
+																	<span className="bots-trigrow__kind">
+																		{TRIGGER_KIND_LABELS[t.condition.kind]} ·{' '}
+																	</span>
 																	{describeCondition(t.condition)}
+																	{next && !paused && t.enabled ? (
+																		<span className="bots-trigrow__brief">
+																			{' '}
+																			· Next {formatWhen(next)}
+																		</span>
+																	) : null}
 																</span>
+																{attention ? (
+																	<span
+																		className={`bots-trigstatus bots-trigstatus--${attention.tone} bots-trigrow__attention`}
+																		data-terminay-bot-trigger-attention={t.id}
+																	>
+																		{attention.label}
+																	</span>
+																) : null}
 																{t.blocker ? (
 																	<span
 																		className="bots-trigrow__problem"
@@ -393,6 +425,20 @@ export function BotTriggersPanel({
 																)
 															}
 														/>
+														<button
+															type="button"
+															className="bots-iconbtn bots-trigrow__more"
+															aria-label={`Details of ${t.name}`}
+															aria-expanded={open}
+															title="Details"
+															onClick={() => {
+																setOpenCard(open ? undefined : t.id);
+																setConfirmDelete(undefined);
+															}}
+															data-terminay-bot-trigger-details={t.id}
+														>
+															<ChevronDown size={16} aria-hidden="true" />
+														</button>
 													</td>
 													<td className="bots-trigrow__actions">
 														{confirmDelete === t.id ? (
