@@ -87,7 +87,8 @@ export interface SharedSettingsRouteBodyProps {
 /** The page shows its sidebar from this width (the design system's wide page). */
 export const SETTINGS_PAGE_WIDE = 600
 export const SETTINGS_LIST_WIDTH = 264
-export const SETTINGS_DETAIL_MIN_WIDTH = 380
+/** With the 72px rail, the 256px sidebar and the list, a 916px window still shows all of them. */
+export const SETTINGS_DETAIL_MIN_WIDTH = 324
 export const SETTINGS_RAIL_WIDTH = 72
 
 type NarrowStage = 'sidebar' | 'list' | 'detail'
