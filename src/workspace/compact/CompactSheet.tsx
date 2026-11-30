@@ -7,7 +7,7 @@
  */
 
 import { Button, Choice, SwitchRow } from '@terminay/design-system';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { CompactEdgeDrawer } from '../CompactEdgeDrawer';
 
@@ -19,13 +19,6 @@ import { CompactEdgeDrawer } from '../CompactEdgeDrawer';
 const noChoiceOpen = () =>
 	document.querySelector('.tds-layer .tds-sheet, .tds-layer .tds-menu-wrap') ===
 	null;
-
-/**
- * From this many options a choice searches, in a field the sheet's shell does
- * not count as a layer of its own: focus would be taken back from it. Longer
- * lists keep the device's own picker.
- */
-const CHOICE_SEARCHES_FROM = 8;
 
 export function CompactSheet({
 	title,
@@ -151,33 +144,13 @@ export function SheetSelect<V extends string>({
 	options: readonly Readonly<{ value: V; label: string }>[];
 	onChange: (value: V) => void;
 }>) {
-	if (options.length < CHOICE_SEARCHES_FROM)
-		return (
-			<Choice
-				label={label}
-				value={value}
-				options={options.map((option) => ({ ...option }))}
-				onChange={(next) => onChange(next as V)}
-			/>
-		);
 	return (
-		<label className="csheet__row csheet__row--select">
-			<span className="csheet__row-label">{label}</span>
-			<span className="csheet__select">
-				<select
-					value={value}
-					onChange={(event) => onChange(event.target.value as V)}
-					aria-label={label}
-				>
-					{options.map((option) => (
-						<option key={option.value} value={option.value}>
-							{option.label}
-						</option>
-					))}
-				</select>
-				<ChevronDown size={15} aria-hidden="true" />
-			</span>
-		</label>
+		<Choice
+			label={label}
+			value={value}
+			options={options.map((option) => ({ ...option }))}
+			onChange={(next) => onChange(next as V)}
+		/>
 	);
 }
 

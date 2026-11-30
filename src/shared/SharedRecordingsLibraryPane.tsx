@@ -176,9 +176,9 @@ export function SharedRecordingsLibraryPane({
     recordings.length === 0 ? (
       isLoading ? (
         <Placeholder rows={4} two mark={layout === 'page'} waitingFor="Loading recordings" />
-      ) : (
+      ) : error === undefined ? (
         <EmptyState text={NO_RECORDINGS} />
-      )
+      ) : null // The banner says the read failed; "none yet" would be untrue.
     ) : shown === 0 ? (
       <EmptyState
         text="No recordings match."
