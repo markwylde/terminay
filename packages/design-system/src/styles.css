@@ -75,6 +75,40 @@
 		--tds-backdrop: #e9ebef;
 	}
 }
+/* A screen inside a workspace that has no light theme stays dark, with what it opens. */
+.tds-dark {
+	color: var(--tds-text);
+	color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+	.tds-dark {
+		--tds-page: #1a1c20;
+		--tds-row: #1f2227;
+		--tds-line: #2a2e35;
+		--tds-text: #dce2f0;
+		--tds-strong: #f2f5fb;
+		--tds-second: #9aa2b0;
+		--tds-link: #a9c8ff;
+		--tds-error-text: #ff9a91;
+		--tds-hover: #24282f;
+		--tds-selected: #2b3038;
+		--tds-overlay: #262a31;
+		--tds-overlay-edge: #4a515c;
+		--tds-removed: #3a2226;
+		--tds-added: #1c3327;
+		--tds-scrim: #000000aa;
+		--tds-accent: #78aaff;
+		--tds-field-line: #6b7482;
+		--tds-disabled: #77818c;
+		--tds-working: #e8b931;
+		--tds-failed: #ee6258;
+		--tds-done: #45c874;
+		--tds-overlay-line: #343942;
+		--tds-overlay-hover: #323842;
+		--tds-shadow: #00000088;
+		--tds-backdrop: #0d0f12;
+	}
+}
 .tds-root {
 	--tds-hit: 32px;
 	--tds-r1: 36px;
@@ -286,6 +320,12 @@
 .tds-tab[aria-selected="true"] {
 	color: var(--tds-strong);
 	box-shadow: inset 0 -2px var(--tds-accent);
+}
+.tds-tab-count {
+	margin-left: 6px;
+	color: var(--tds-second);
+	font-size: var(--tds-size-small);
+	font-variant-numeric: tabular-nums;
 }
 .tds-hd:has(+ .tds-tabs) {
 	border-color: transparent;
@@ -654,6 +694,12 @@
 }
 .tds-button[data-kind="quiet"]:hover {
 	text-decoration: underline;
+}
+/* One of a few views of the same thing: the one shown is filled. */
+.tds-button[aria-pressed="true"] {
+	border-color: var(--tds-field-line);
+	background: var(--tds-selected);
+	color: var(--tds-strong);
 }
 .tds-button[aria-disabled="true"] {
 	color: var(--tds-disabled);
@@ -1624,6 +1670,10 @@ textarea.tds-input {
 	}
 	/* Beside a sidebar the page's cards take its width, so its header's actions end where they do. */
 	.tds-panes[data-kind="sidebar"] .tds-hd {
+		padding-right: var(--tds-g);
+	}
+	/* An entity's places hold cards as wide as the page, so its header's actions end where they do. */
+	.tds-page[data-entity] > .tds-page-in > .tds-header .tds-hd {
 		padding-right: var(--tds-g);
 	}
 	/* A sidebar is a quiet list: marks, plain names, and small group names. */

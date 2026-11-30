@@ -14,6 +14,7 @@ import type {
 	BotSiblingContainer,
 } from '@terminay/protocol';
 import { botAttachmentType } from '@terminay/protocol';
+import { ConfirmProvider, DesignRoot } from '@terminay/design-system';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BotsSection } from '../src/workspace/bots/BotsSection';
@@ -840,4 +841,10 @@ function Harness() {
 	);
 }
 
-createRoot(document.getElementById('root') as HTMLElement).render(<Harness />);
+createRoot(document.getElementById('root') as HTMLElement).render(
+	<DesignRoot>
+		<ConfirmProvider>
+			<Harness />
+		</ConfirmProvider>
+	</DesignRoot>,
+);

@@ -6,7 +6,7 @@
  * environment. Nothing here talks to a server, so it can be tested alone.
  */
 
-import { formatAgo } from '@terminay/design-system';
+import { formatAgo, type StatusName } from '@terminay/design-system';
 import type {
 	BotAgent,
 	BotAvatarStyle,
@@ -466,6 +466,38 @@ export const FAILURE_KIND_LABELS: Readonly<
 	execution: 'Execution failed',
 	firing: 'Firing could not start',
 	condition: 'Condition check failed',
+};
+
+/**
+ * A session's state as one of the eight shared status words (rule 39), with
+ * the finer state as its detail where the word alone would lose it.
+ */
+export const SESSION_STATUS: Readonly<
+	Record<BotSessionState, Readonly<{ status: StatusName; detail?: string }>>
+> = {
+	completed: { status: 'done' },
+	failed: { status: 'failed' },
+	interrupted: { status: 'stopped', detail: 'interrupted' },
+	'needs-you': { status: 'needs-you' },
+	queued: { status: 'queued' },
+	running: { status: 'working' },
+	stopped: { status: 'stopped' },
+	suspended: { status: 'stopped', detail: 'suspended' },
+	'timed-out': { status: 'failed', detail: 'timed out' },
+};
+
+/** A bot machine's state as one of the eight shared status words. */
+export const ENVIRONMENT_STATUS: Readonly<
+	Record<BotEnvironmentSummary, Readonly<{ status: StatusName; detail?: string }>>
+> = {
+	'not-created': { status: 'idle', detail: 'not created' },
+	building: { status: 'working', detail: 'building image' },
+	starting: { status: 'working', detail: 'starting' },
+	running: { status: 'working' },
+	stopping: { status: 'working', detail: 'stopping' },
+	stopped: { status: 'stopped' },
+	failed: { status: 'failed' },
+	unknown: { status: 'offline', detail: 'state unknown' },
 };
 
 export const SESSION_STATE_LABELS: Readonly<Record<BotSessionState, string>> = {

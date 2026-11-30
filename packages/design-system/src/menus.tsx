@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react';
 import {
 	Fragment,
 	type MouseEvent,
@@ -24,12 +25,14 @@ export type MenuItem = {
 	off?: string;
 	/** Draws a line above it. */
 	line?: boolean;
+	/** One of a set of which exactly one is chosen: a tick ends the chosen one. */
+	checked?: boolean;
 	onSelect: () => void;
 	/** Passed to the element, for tests and analytics. */
 	data?: Record<`data-${string}`, string>;
 };
 
-const itemSelector = '[role="menuitem"]';
+const itemSelector = '[role^="menuitem"]';
 
 function MenuList({ items, onClose }: { items: MenuItem[]; onClose: () => void }) {
 	const icons = items.some((item) => item.icon);
@@ -42,7 +45,8 @@ function MenuList({ items, onClose }: { items: MenuItem[]; onClose: () => void }
 					{index > 0 && (item.line || index === firstDanger) ? <hr className="tds-item-line" /> : null}
 					<button
 						type="button"
-						role="menuitem"
+						role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+						aria-checked={item.checked}
 						className="tds-item"
 						tabIndex={-1}
 						data-danger={item.danger || undefined}
@@ -65,6 +69,7 @@ function MenuList({ items, onClose }: { items: MenuItem[]; onClose: () => void }
 							) : null}
 						</span>
 						{item.shortcut ? <span className="tds-item-end">{item.shortcut}</span> : null}
+						{item.checked ? <Icon of={Check} /> : null}
 					</button>
 				</Fragment>
 			))}
@@ -115,7 +120,7 @@ export function MenuButton({ items, label, icon, kind, children, width, data }: 
 				anchor={button}
 				title={label}
 				width={width}
-				focus={() => all()[0]}
+				focus={() => all().find((item) => item.ariaChecked === 'true') ?? all()[0]}
 				onKeyDown={(event) => moveFocus(event, all())}
 				onJoin={setJoin}
 			>

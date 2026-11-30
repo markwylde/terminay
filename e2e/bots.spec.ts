@@ -51,16 +51,23 @@ async function openBots(page: Page): Promise<Locator> {
 	return frontHomeTab(page);
 }
 
-/** Chooses an option in one of the Bots grouped dropdowns. */
+/**
+ * Chooses an option in a choice, by the value it stores. The options open in
+ * the design system's layer, outside `scope`.
+ */
 async function pick(
 	scope: Locator,
 	label: string,
 	value: string,
 ): Promise<void> {
 	await scope.getByRole('combobox', { name: label, exact: true }).click();
-	await scope
-		.getByRole('listbox', { name: label, exact: true })
-		.locator(`[data-grouped-select-value="${value}"]`)
+	const list = scope
+		.page()
+		.getByRole('listbox', { name: label, exact: true });
+	await list
+		.locator(`[role="option"][data-value=${JSON.stringify(value)}]`)
+		.or(list.locator(`[data-grouped-select-value=${JSON.stringify(value)}]`))
+		.first()
 		.click();
 }
 

@@ -1,36 +1,37 @@
 /* Home › Bots. Every rule is scoped under .bots-ui so nothing leaks into the
-   rest of Home; the palette matches the app's dark chrome. */
+   rest of Home. The palette is the design system's, so the parts that are
+   not built from shared components yet follow the same light or dark. */
 .bots-ui {
-	--bots-main: #1a1c20;
-	--bots-rail: #17191c;
-	--bots-card: #1f2227;
-	--bots-card2: #24272c;
-	--bots-input: #202328;
-	--bots-line: #2a2e35;
-	--bots-line2: #2f343c;
-	--bots-fg: #dce2f0;
-	--bots-strong: #f2f5fb;
-	--bots-muted: rgba(220, 226, 240, 0.62);
-	--bots-faint: rgba(220, 226, 240, 0.48);
-	--bots-accent: #78aaff;
-	--bots-btn: #3b82f6;
-	--bots-hover: rgba(255, 255, 255, 0.06);
-	--bots-sel: rgba(255, 255, 255, 0.1);
-	--bots-work: #f3cf5f;
-	--bots-work-bg: rgba(232, 185, 49, 0.16);
-	--bots-work-dot: var(--status-working);
-	--bots-need: #ff9a91;
-	--bots-need-bg: rgba(238, 98, 88, 0.16);
-	--bots-need-dot: var(--status-attention);
-	--bots-done: #73c991;
-	--bots-done-bg: rgba(69, 200, 116, 0.16);
-	--bots-done-dot: var(--status-done);
-	--bots-idle: #a3abb9;
-	--bots-idle-bg: rgba(255, 255, 255, 0.06);
-	--bots-idle-dot: var(--status-idle);
-	--bots-start: #9ec0ff;
-	--bots-start-bg: rgba(120, 170, 255, 0.16);
-	--bots-term: #0f1318;
+	--bots-main: var(--tds-page);
+	--bots-rail: var(--tds-page);
+	--bots-card: var(--tds-row);
+	--bots-card2: var(--tds-hover);
+	--bots-input: var(--tds-row);
+	--bots-line: var(--tds-line);
+	--bots-line2: var(--tds-line);
+	--bots-fg: var(--tds-text);
+	--bots-strong: var(--tds-strong);
+	--bots-muted: var(--tds-second);
+	--bots-faint: var(--tds-second);
+	--bots-accent: var(--tds-accent);
+	--bots-btn: var(--tds-primary);
+	--bots-hover: var(--tds-hover);
+	--bots-sel: var(--tds-selected);
+	--bots-work: var(--tds-working);
+	--bots-work-bg: color-mix(in srgb, var(--tds-working) 16%, transparent);
+	--bots-work-dot: var(--tds-working);
+	--bots-need: var(--tds-error-text);
+	--bots-need-bg: color-mix(in srgb, var(--tds-failed) 16%, transparent);
+	--bots-need-dot: var(--tds-failed);
+	--bots-done: var(--tds-done);
+	--bots-done-bg: color-mix(in srgb, var(--tds-done) 16%, transparent);
+	--bots-done-dot: var(--tds-done);
+	--bots-idle: var(--tds-second);
+	--bots-idle-bg: var(--tds-hover);
+	--bots-idle-dot: var(--tds-disabled);
+	--bots-start: var(--tds-link);
+	--bots-start-bg: color-mix(in srgb, var(--tds-accent) 16%, transparent);
+	--bots-term: var(--tds-terminal);
 	--bots-mono-font:
 		"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 	position: relative;
@@ -324,6 +325,12 @@ button.bots-chip.bots-chip--on {
 	height: 8px;
 	border-radius: 50%;
 	border: 2px solid var(--bots-main);
+}
+.bots-avatar--hd {
+	width: 28px;
+	height: 28px;
+	border-radius: 7px;
+	font-size: 12px;
 }
 .bots-avatar--md {
 	width: 34px;

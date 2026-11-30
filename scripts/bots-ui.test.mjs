@@ -26,6 +26,7 @@ await build({
 	logLevel: 'silent',
 });
 const css = [
+	await readFile('packages/design-system/src/styles.css', 'utf8'),
 	await readFile('src/workspace/homeView.css', 'utf8'),
 	await readFile('src/workspace/bots/bots.css', 'utf8'),
 	(await readFile('src/App.css', 'utf8')).slice(
@@ -40,20 +41,28 @@ test.after(async () => {
 	await rm(directory, { recursive: true, force: true });
 });
 
-/** Chooses an option in one of the Bots grouped dropdowns. */
+/**
+ * Chooses an option in a choice, by the value it stores. The options open in
+ * the design system's layer, outside `scope`.
+ */
 async function pick(scope, label, value) {
+	const page = typeof scope.page === 'function' ? scope.page() : scope;
 	await scope.getByRole('combobox', { name: label, exact: true }).click();
-	await scope
-		.getByRole('listbox', { name: label, exact: true })
-		.locator(`[data-grouped-select-value="${value}"]`)
+	const list = page.getByRole('listbox', { name: label, exact: true });
+	await list
+		.locator(`[role="option"][data-value=${JSON.stringify(value)}]`)
+		.or(list.locator(`[data-grouped-select-value=${JSON.stringify(value)}]`))
+		.first()
 		.click();
 }
 
-/** The value a grouped dropdown currently holds. */
-function picked(scope, label) {
-	return scope
-		.getByRole('combobox', { name: label, exact: true })
-		.getAttribute('data-grouped-select-value');
+/** The value a choice currently holds. */
+async function picked(scope, label) {
+	const box = scope.getByRole('combobox', { name: label, exact: true });
+	return (
+		(await box.getAttribute('data-grouped-select-value')) ??
+		(await box.getAttribute('data-value'))
+	);
 }
 
 const NOW = Date.now();

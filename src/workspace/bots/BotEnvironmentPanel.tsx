@@ -43,7 +43,9 @@ export const BOT_ENVIRONMENT_TABS = [
 	'containers',
 ] as const;
 export type BotEnvironmentSubTab = (typeof BOT_ENVIRONMENT_TABS)[number];
-const TAB_LABELS: Readonly<Record<BotEnvironmentSubTab, string>> = {
+export const BOT_ENVIRONMENT_TAB_LABELS: Readonly<
+	Record<BotEnvironmentSubTab, string>
+> = {
 	overview: 'Overview',
 	files: 'Files',
 	shell: 'Shell',
@@ -119,7 +121,7 @@ export function BotEnvironmentPanel({
 							onClick={() => onTabChange(key)}
 							data-terminay-bot-env-tab={key}
 						>
-							{TAB_LABELS[key]}
+							{BOT_ENVIRONMENT_TAB_LABELS[key]}
 						</button>
 					))}
 				</div>

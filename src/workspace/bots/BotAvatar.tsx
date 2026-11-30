@@ -55,7 +55,7 @@ export function BotAvatar({
 }: Readonly<{
 	bot: Pick<BotProfile, 'name' | 'colour' | 'avatar' | 'avatarStyle'>;
 	activity?: BotActivity;
-	size?: 'sm' | 'md' | 'lg' | 'xl';
+	size?: 'sm' | 'hd' | 'md' | 'lg' | 'xl';
 }>) {
 	const rawId = useId();
 	const animate = useBotAvatarsAnimated();

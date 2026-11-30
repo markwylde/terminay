@@ -12,6 +12,7 @@ import {
 	ColumnHeads,
 	Composer,
 	Confirm,
+	Dark,
 	ContextMenu,
 	cutPath,
 	Diff,
@@ -207,7 +208,12 @@ function HeadersDemo() {
 						status="Idle"
 						actions={<IconButton icon="search" label="Search" />}
 					/>
-					<Tabs places={places.slice(0, 3)} place={tab} onPlace={setTab} label="Places" />
+					<Tabs
+						places={places.slice(0, 3).map((each) => (each.id === 'memories' ? { ...each, count: 12 } : each))}
+						place={tab}
+						onPlace={setTab}
+						label="Places"
+					/>
 				</>
 			}
 		>
@@ -302,6 +308,12 @@ function TreeDemo() {
 	);
 }
 
+const viewItems = (view: string, onView: (view: string) => void): MenuItem[] => [
+	{ id: 'chat', label: 'Chat', checked: view === 'chat', onSelect: () => onView('chat') },
+	{ id: 'configure', label: 'Configure', checked: view === 'configure', onSelect: () => onView('configure') },
+	{ id: 'disable', label: 'Disable bot', line: true, onSelect: nothing },
+];
+
 const menuItems: MenuItem[] = [
 	{ id: 'rename', label: 'Rename', icon: Pencil, shortcut: 'F2', onSelect: nothing },
 	{ id: 'copy', label: 'Copy path', icon: Copy, onSelect: nothing },
@@ -311,6 +323,7 @@ const menuItems: MenuItem[] = [
 
 function MenusDemo() {
 	const row = useContextMenu();
+	const [view, setView] = useState('chat');
 	return (
 		<Page
 			header={
@@ -319,6 +332,7 @@ function MenusDemo() {
 		>
 			<Actions>
 				<MenuButton label="Actions" items={menuItems} />
+				<MenuButton label="View" items={viewItems(view, setView)} />
 			</Actions>
 			<div {...row.handlers}>
 				<Row title="Right-click or hold me" detail="The same menu, at the pointer" onPress={nothing} selected={row.at !== null} />
@@ -548,6 +562,7 @@ function SearchDemo() {
 }
 
 function ButtonsDemo() {
+	const [view, setView] = useState('chat');
 	return (
 		<Page
 			header={
@@ -576,7 +591,41 @@ function ButtonsDemo() {
 				<Button off>Not ready</Button>
 				<Button kind="danger-filled">Delete</Button>
 			</Actions>
+			<Actions>
+				<Button pressed={view === 'chat'} onClick={() => setView('chat')}>
+					Chat
+				</Button>
+				<Button pressed={view === 'configure'} onClick={() => setView('configure')}>
+					Configure
+				</Button>
+			</Actions>
 		</Page>
+	);
+}
+
+/** A screen held dark in a workspace with no light theme, with the menu and question it opens. */
+function DarkDemo() {
+	const [copy, setCopy] = useState(true);
+	const [view, setView] = useState('chat');
+	const ask = useConfirm();
+	return (
+		<Dark>
+			<Page header={<PageHeader title="Dark surface" actions={<MenuButton label="View" items={viewItems(view, setView)} />} />}>
+				<Section title="Behaviour">
+					<Form card label="Behaviour">
+						<SwitchRow label="Copy on select" detail="Selecting text copies it." checked={copy} onChange={setCopy} />
+					</Form>
+				</Section>
+				<Actions>
+					<Button
+						kind="danger"
+						onClick={() => void ask({ title: 'Delete Rainy?', body: 'Its memories are deleted with it.', verb: 'Delete' })}
+					>
+						Delete…
+					</Button>
+				</Actions>
+			</Page>
+		</Dark>
 	);
 }
 
@@ -840,6 +889,7 @@ export const entries: Entry[] = [
 	{ id: 'fields', title: 'Fields', group: 'Controls', components: ['Field', 'Choice', 'SwitchRow'], Demo: FieldsDemo },
 	{ id: 'menus', title: 'Menus', group: 'Controls', components: ['MenuButton', 'ContextMenu'], Demo: MenusDemo },
 	{ id: 'confirm', title: 'Confirm', group: 'Controls', components: ['Confirm', 'ConfirmProvider', 'DesignRoot'], Demo: DialogsDemo },
+	{ id: 'dark', title: 'Dark surface', group: 'Pages', components: ['Dark'], Demo: DarkDemo },
 	{ id: 'toast', title: 'Toast', group: 'Controls', components: [], Demo: ToastDemo },
 	{ id: 'status', title: 'Status', group: 'States', components: ['Status', 'StatusDot', 'Avatar', 'Icon'], Demo: StatusDemo },
 	{ id: 'states', title: 'Empty, loading, errors', group: 'States', components: ['Banner', 'EmptyState', 'Placeholder'], Demo: StatesDemo },
