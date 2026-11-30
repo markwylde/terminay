@@ -4111,7 +4111,14 @@ async function addImages(page, specs) {
 			const blob = await new Promise((resolve) =>
 				canvas.toBlob(resolve, spec.type ?? 'image/png', 0.95),
 			);
-			const parts = spec.broken
+			// EXIF orientation 6: shown a quarter turn clockwise.
+			const exif = new Uint8Array([
+				0xff, 0xe1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0, 0x4d, 0x4d, 0, 42, 0,
+				0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0,
+			]);
+			const parts = spec.turned
+				? [blob.slice(0, 2), exif, blob.slice(2)]
+				: spec.broken
 				? [
 						new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
 						new Uint8Array(spec.pad),
@@ -4348,6 +4355,78 @@ test('finishing one resize leaves the focus on another image, and four images ke
 		// Answering it moves on to the next unanswered image.
 		await page.keyboard.press('Enter');
 		assert.equal(await focusedCard(), 'c.png');
+	} finally {
+		await page.close();
+	}
+});
+
+test('a turned photo is resized the way it is shown', async () => {
+	const page = await open(TAB());
+	try {
+		await addImages(page, [
+			{
+				name: 'turned.jpg',
+				type: 'image/jpeg',
+				width: 2400,
+				height: 1600,
+				turned: true,
+			},
+		]);
+		await page.locator('[data-terminay-bot-image-resize]').click();
+		await choiceOf(page).waitFor({ state: 'detached' });
+		await page.locator('[data-terminay-bot-send]').click();
+		await page.waitForFunction(() => window.__uploads.length === 1);
+		const [photo] = await uploads(page);
+		assert.ok(Math.abs(photo.width / photo.height - 1600 / 2400) < 0.01);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a large image added during a send stays unanswered', async () => {
+	const page = await open(TAB({ postDelayMs: 1500 }));
+	try {
+		const composer = page.locator('[data-terminay-bot-composer]');
+		await composer.fill('first');
+		await composer.press('Enter');
+		await addImages(page, [{ name: 'later.png' }]);
+		await choiceOf(page).waitFor();
+		await page.waitForFunction(
+			() => document.querySelector('[data-terminay-bot-composer]').value === '',
+		);
+		assert.equal(await choiceOf(page).count(), 1);
+		assert.equal((await uploads(page)).length, 0);
+	} finally {
+		await page.close();
+	}
+});
+
+test('the images of a message are read one at a time', async () => {
+	const page = await open(
+		TAB({
+			imageDelayMs: 60,
+			messages: {
+				[BIRD]: [
+					{
+						id: 'images',
+						author: 'user',
+						text: '',
+						attachments: ['a', 'b', 'c', 'd'].map((n) => ({
+							id: n.repeat(24),
+							name: `${n}.png`,
+							mime: 'image/png',
+							size: 7 * MIB,
+						})),
+					},
+				],
+			},
+		}),
+	);
+	try {
+		await page.locator('img[alt="d.png"]').waitFor();
+		const reads = await page.evaluate(() => window.__reads);
+		assert.ok(reads.total >= 4);
+		assert.equal(reads.most, 1);
 	} finally {
 		await page.close();
 	}

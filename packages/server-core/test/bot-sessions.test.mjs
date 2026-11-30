@@ -359,7 +359,8 @@ test('uploaded images reach only the triggering execution, in the container and 
 test('a large original is copied and listed, but is a content block only up to 3.5 MiB', async (t) => {
 	const execs = [];
 	const recordInput = join(mkdtempSync(join(tmpdir(), 'bot-input-')), 'in.jsonl');
-	const r = await setup(t, { execs, env: { FAKE_RECORD_INPUT: recordInput } });
+	let nativeImages;
+	const r = await setup(t, { execs, env: { FAKE_RECORD_INPUT: recordInput }, onProcess: (options) => { nativeImages = options.images; } });
 	const image = (size) => Buffer.concat([pngBytes(1), Buffer.alloc(size)]).subarray(0, size);
 	const limit = 3.5 * 1024 * 1024;
 	const native = image(limit);
@@ -382,6 +383,11 @@ test('a large original is copied and listed, but is a content block only up to 3
 	assert.equal(content[1].source.data, native.toString('base64'));
 	const briefing = JSON.parse(content[0].text.split('\n').find((line) => line.startsWith('{"executionId":')));
 	assert.equal(briefing.triggerMessage.attachments.length, 3);
+	// Codex takes paths, so it gets every image whatever its size.
+	assert.equal(nativeImages.length, 3);
+	const { nativeArguments } = await import('../dist/botService/native.js');
+	const codex = nativeArguments('codex-cli', null, 'autonomous', [], false, nativeImages);
+	assert.equal(codex.filter((arg) => arg === '--image').length, 3);
 });
 for (const [ending, options, text] of [
 	['stopped', {}, 'hold'],

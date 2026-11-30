@@ -101,6 +101,8 @@ declare global {
 		__dismissElsewhere: (botId: string, messageId: string) => void;
 		__opened: unknown[];
 		/** Every file the composer uploaded. */
+		/** Attachment reads: how many, and the most at once. */
+		__reads: { running: number; most: number; total: number };
 		__uploads: { name: string; bytes: Uint8Array }[];
 		__closed: unknown[];
 		/** Ask a bot's tab to show a session, as Needs you or a card does. */
@@ -119,6 +121,7 @@ const scenario = window.__scenario;
 window.__calls = [];
 window.__opened = [];
 window.__uploads = [];
+window.__reads = { running: 0, most: 0, total: 0 };
 window.__focusBot = requestBotFocus;
 window.__closed = [];
 const record =
@@ -457,10 +460,14 @@ const transport = {
 			if (op === 'bots.image.read' || op === 'bots.messages.attachment') {
 				if (payload.path === '/tmp/missing.png')
 					throw new Error('missing image');
+				const reads = window.__reads;
+				reads.total++;
+				reads.most = Math.max(reads.most, ++reads.running);
 				if (scenario.imageDelayMs)
 					await new Promise((resolve) =>
 						setTimeout(resolve, scenario.imageDelayMs),
 					);
+				reads.running--;
 				let base64 =
 					'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jD0kAAAAASUVORK5CYII=';
 				if (scenario.imageSize) {
