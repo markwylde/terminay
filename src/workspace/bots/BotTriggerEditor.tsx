@@ -844,14 +844,14 @@ export function BotTriggerEditor({
 						</Form>
 					</Section>
 				) : null}
-			</Body>
-			<footer className="bots-trigedit__foot">
 				{changed ? (
 					<Banner
 						title="Changing source settings resets comparison memory"
 						detail="Changing only the name or prompt preserves it."
 					/>
 				) : null}
+			</Body>
+			<footer className="bots-trigedit__foot">
 				{error && !errorAt ? <Banner role="alert" title={error} /> : null}
 				<Actions>
 					<Button

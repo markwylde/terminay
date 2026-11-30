@@ -697,7 +697,7 @@
 }
 /* One of a few views of the same thing: the one shown is filled. */
 .tds-button[aria-pressed="true"] {
-	border-color: var(--tds-field-line);
+	border-color: var(--tds-accent);
 	background: var(--tds-selected);
 	color: var(--tds-strong);
 }

@@ -204,6 +204,7 @@ export function BotsSection({ servers, host }: BotsSectionProps) {
 				<Page
 					panes
 					label="Bots"
+					data={{ 'data-entity': '' }}
 					header={
 						<PageHeader
 							title="Bots"
