@@ -77,7 +77,7 @@ test('a development build shows Install latest disabled, and the host refuses it
 	});
 	const row = settingsWindow.locator('[data-install-latest]');
 	await expect(row).toHaveAttribute('data-install-latest', 'disabled');
-	await expect(row.locator('.settings-row-label')).toHaveText(
+	await expect(row.locator('.tds-row-title')).toHaveText(
 		'Install latest on Stable',
 	);
 	await expect(row).toContainText('A development build has no release version.');

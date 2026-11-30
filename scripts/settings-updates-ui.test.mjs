@@ -102,7 +102,8 @@ test('an up-to-date server offers no upgrade', () => {
 		onCheck: () => {},
 		check: { checking: true },
 	});
-	assert.match(checking, /disabled=""[^>]*>Checking…/);
+	// The button keeps its name while it works: it is off and marked busy.
+	assert.match(checking, /data-server-update-check=""[^>]*aria-disabled="true"[^>]*aria-busy="true"[^>]*>Check for updates/);
 });
 
 test('a source install has no published latest, and lists every track', () => {
@@ -244,7 +245,7 @@ test('the install latest row and confirmation say what they install and warn on 
 			onChoose: () => {},
 		}),
 	);
-	assert.match(disabled, /disabled=""/);
+	assert.match(disabled, /aria-disabled="true"[^>]*>Install latest…/);
 	assert.match(disabled, /Not checked yet/);
 });
 

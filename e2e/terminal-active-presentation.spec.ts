@@ -1,5 +1,6 @@
 import { expect, test } from './fixtures';
 import { sendAppCommand } from './support/app';
+import { chooseOption } from './support/settings';
 
 test('a completed new-terminal command exposes only its active presentation', async ({
 	mainWindow,
@@ -28,11 +29,11 @@ test('a protocol-created terminal launches the configured shell', async ({
 	await settings.getByRole('button', { name: 'New profile' }).click();
 	const editor = settings.getByRole('dialog', { name: 'Create shell profile' });
 	await editor.getByLabel('Name').fill('E2E Bash');
-	await editor.getByLabel('Executable').fill('/bin/bash');
-	await editor.getByLabel('Startup mode').selectOption('non-login');
+	await editor.getByRole('textbox', { name: 'Executable', exact: true }).fill('/bin/bash');
+	await chooseOption(editor, 'Startup mode', 'non-login');
 	await editor.getByRole('button', { name: 'Validate and save' }).click();
 	await expect(settings.getByText('E2E Bash saved.')).toBeAttached();
-	await settings.getByLabel('Default shell profile').selectOption({ label: 'E2E Bash' });
+	await chooseOption(settings, 'Default shell profile', 'E2E Bash');
 	await settings.close();
 
 	const activeTerminal = mainWindow.locator('.terminal-panel:visible');

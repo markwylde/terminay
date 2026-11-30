@@ -1,12 +1,22 @@
 import type { TerminayAiClient } from '@terminay/client-core';
+import { Actions, Button, Field, useConfirm } from '@terminay/design-system';
 import { useEffect, useState } from 'react';
 
 /** The provider is explicit so a Settings switch cannot retarget a secret. */
 export function DictationCredentialControl({
 	client,
+	label,
+	description,
+	serverName,
 }: {
 	client: TerminayAiClient | undefined;
+	/** The setting's name and help, as the rest of its card shows them. */
+	label: string;
+	description: string;
+	/** Whose vault holds the key, named when it is deleted. */
+	serverName: string;
 }) {
+	const confirm = useConfirm();
 	const [configured, setConfigured] = useState(false);
 	const [draft, setDraft] = useState('');
 	const [busy, setBusy] = useState(false);
@@ -51,50 +61,46 @@ export function DictationCredentialControl({
 			setBusy(false);
 		}
 	};
+	const hasDraft = draft.trim().length > 0;
 	return (
-		<div className="settings-shortcut-editor settings-shortcut-editor--dictation">
-			<div className="settings-shortcut-value">
-				<input
-					aria-label="Custom transcription API key"
-					className="settings-input-text"
-					type="password"
-					autoComplete="off"
-					spellCheck={false}
-					value={draft}
-					placeholder={configured ? 'API key saved' : 'Optional Bearer API key'}
-					disabled={busy}
-					onChange={(event) => setDraft(event.target.value)}
-				/>
-				<span
-					className={`settings-shortcut-chip${configured ? '' : ' settings-shortcut-chip--muted'}`}
-				>
-					{configured ? 'Configured' : 'Not set'}
-				</span>
-			</div>
-			{error ? (
-				<span role="alert" className="settings-shortcut-warning">
-					{error}
-				</span>
-			) : null}
-			<div className="settings-shortcut-actions">
-				<button
-					type="button"
-					className="settings-secondary-button settings-secondary-button--small"
-					disabled={busy || !draft.trim() || client === undefined}
+		<>
+			<Field
+				label={label}
+				type="password"
+				autoComplete="off"
+				spellCheck={false}
+				value={draft}
+				placeholder={configured ? 'API key saved' : 'Optional Bearer API key'}
+				readOnly={busy}
+				onChange={setDraft}
+				help={`${description} ${configured ? 'A key is saved.' : 'No key is saved.'}`}
+				{...(error ? { error } : {})}
+			/>
+			<Actions>
+				<Button
+					busy={busy}
+					off={!hasDraft || client === undefined}
 					onClick={() => void mutate(false)}
 				>
-					{busy ? 'Saving' : 'Save Key'}
-				</button>
-				<button
-					type="button"
-					className="settings-secondary-button settings-secondary-button--small"
-					disabled={busy || !configured || client === undefined}
-					onClick={() => void mutate(true)}
+					Save key
+				</Button>
+				<Button
+					kind="danger"
+					off={busy || !configured || client === undefined}
+					onClick={() =>
+						void confirm({
+							title: 'Delete the transcription API key?',
+							body: `The key saved on ${serverName} is deleted, and requests to the transcription URL are sent without one until a key is saved again. This cannot be undone.`,
+							verb: 'Delete',
+						}).then((yes) => {
+							if (yes) void mutate(true);
+						})
+					}
 				>
-					Clear
-				</button>
-			</div>
-		</div>
+					Delete key…
+				</Button>
+			</Actions>
+		</>
 	);
 }
 
@@ -102,9 +108,13 @@ export function DictationCredentialControl({
 export function TranscriptionEndpointControl({
 	value,
 	save,
+	label,
+	description,
 }: {
 	value: string;
 	save: (value: string) => Promise<void>;
+	label: string;
+	description: string;
 }) {
 	const [draft, setDraft] = useState(value);
 	const [error, setError] = useState<string | null>(null);
@@ -136,28 +146,21 @@ export function TranscriptionEndpointControl({
 		if (trimmed !== value) await save(trimmed);
 	};
 	return (
-		<div className="settings-input-text-validated">
-			<input
-				aria-label="Transcription URL"
-				className="settings-input-text"
-				type="text"
-				value={draft}
-				placeholder="https://pop-os:2345/sherpaonnx/v1/audio/transcriptions"
-				aria-invalid={error !== null || undefined}
-				onChange={(event) => {
-					setDraft(event.target.value);
-					setError(null);
-				}}
-				onBlur={() => void commit()}
-				onKeyDown={(event) => {
-					if (event.key === 'Enter') void commit();
-				}}
-			/>
-			{error ? (
-				<p className="settings-field-error" role="alert">
-					{error}
-				</p>
-			) : null}
-		</div>
+		<Field
+			label={label}
+			value={draft}
+			placeholder="https://pop-os:2345/sherpaonnx/v1/audio/transcriptions"
+			spellCheck={false}
+			onChange={(next) => {
+				setDraft(next);
+				setError(null);
+			}}
+			onBlur={() => void commit()}
+			onKeyDown={(event) => {
+				if (event.key === 'Enter') void commit();
+			}}
+			help={description}
+			{...(error ? { error } : {})}
+		/>
 	);
 }
