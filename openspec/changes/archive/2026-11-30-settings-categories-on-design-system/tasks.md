@@ -15,4 +15,4 @@
 
 - [x] 3.1 Specs and source tests drive the categories by role and name. Verified by the E2E batches.
 - [x] 3.2 Phone and desktop screenshots of every category, before and after. Verified by the screenshots.
-- [ ] 3.3 Lint, typecheck, `openspec validate`, every Gitea status green. Verified by the commit status.
+- [x] 3.3 Lint, typecheck, `openspec validate`, every Gitea status green. Verified by the commit status.
