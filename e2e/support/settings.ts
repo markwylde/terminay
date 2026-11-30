@@ -1,0 +1,125 @@
+import { expect, type Locator, type Page } from '@playwright/test'
+
+/**
+ * Settings is a design-system sidebar page. These helpers find its parts the
+ * way a person does: by name and role.
+ */
+
+type Scope = Page | Locator
+
+const exactly = (text: string) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}$`, 'u')
+
+/** The pane that lists a place's categories. Hidden while a narrow window shows a page. */
+export function settingsSidebar(scope: Scope): Locator {
+  return scope.locator('.settings-shell .tds-panes[data-kind="sidebar"] > .tds-pane').first()
+}
+
+/** A category in the sidebar. It carries `aria-current="true"` while it is shown beside the sidebar. */
+export function settingsCategory(scope: Scope, label: string): Locator {
+  return scope.locator('[data-settings-category]').filter({ hasText: exactly(label) })
+}
+
+/** The number a collection category shows at the end of its row. */
+export function settingsCategoryCount(scope: Scope, label: string): Locator {
+  return settingsCategory(scope, label).locator('xpath=ancestor::div[contains(@class, "tds-row")][1]').locator('.tds-row-value')
+}
+
+/** The sidebar's group headings, in order. */
+export function settingsCategoryGroups(scope: Scope): Locator {
+  return settingsSidebar(scope).locator('nav h3')
+}
+
+/** The categories under one group heading, in order. */
+export async function settingsCategoriesIn(scope: Scope, group: string): Promise<string[]> {
+  return settingsSidebar(scope)
+    .locator('nav')
+    .last()
+    .evaluate((nav, wanted) => {
+      const names: string[] = []
+      let current = ''
+      for (const place of Array.from(nav.children)) {
+        const heading = place.querySelector('h3')
+        if (heading) current = heading.textContent ?? ''
+        const category = place.querySelector('[data-settings-category]')
+        if (category && current === wanted) names.push(category.textContent ?? '')
+      }
+      return names
+    }, group)
+}
+
+/** The title of the page shown beside (or, in a narrow window, in place of) the categories. */
+export function settingsPageTitle(scope: Scope): Locator {
+  return scope.locator('.settings-shell .tds-panes[data-kind="sidebar"] > .tds-pane:last-child > .tds-header .tds-hd-title')
+}
+
+/** The search field above the categories. */
+export function settingsSearch(scope: Scope): Locator {
+  return scope.getByLabel(/^Search .+ settings$/u)
+}
+
+/** The link back to the previous level, in a window too narrow to show both. */
+export function settingsBack(scope: Scope): Locator {
+  return scope.locator('.settings-shell .tds-back')
+}
+
+const pageOf = (scope: Scope): Page => ('page' in scope ? scope.page() : scope)
+
+/**
+ * One setting and everything drawn for it. A string is the setting's exact
+ * label; a pattern is matched against the setting's whole text, label first.
+ */
+export function settingsField(scope: Scope, label: string | RegExp): Locator {
+  return scope
+    .locator('[data-settings-field]')
+    .filter(typeof label === 'string' ? { has: pageOf(scope).getByText(label, { exact: true }) } : { hasText: label })
+}
+
+/** A choice (the design system's replacement for a select), by its label. */
+export function settingsChoice(scope: Scope, label: string): Locator {
+  return scope.getByRole('combobox', { name: label, exact: true })
+}
+
+/**
+ * Chooses an option the way a person does: presses the choice named `label`,
+ * then the option. `option` is the option's name, or the value it stores.
+ */
+export async function chooseOption(scope: Scope, label: string, option: string): Promise<void> {
+  await pickOption(settingsChoice(scope, label), option)
+}
+
+/** As `chooseOption`, for a choice already found. */
+export async function pickOption(choice: Locator, option: string): Promise<void> {
+  await choice.click()
+  const list = choice.page().getByRole('listbox')
+  const byName = list.getByRole('option', { name: option, exact: true })
+  const byValue = list.locator(`[role="option"][data-value=${JSON.stringify(option)}]`)
+  await byName.or(byValue).first().click()
+  await expect(list).toHaveCount(0)
+}
+
+/** An on/off setting, by its label. */
+export function settingsSwitch(scope: Scope, label: string): Locator {
+  return scope.getByRole('switch', { name: label, exact: true })
+}
+
+/** Opens the page's More menu and resets the place's settings. */
+export async function resetSettingsToDefaults(page: Page): Promise<void> {
+  await page.locator('[data-settings-more]').click()
+  await page.getByRole('menuitem', { name: /^Reset to defaults/u }).click()
+}
+
+/** A command's row under Shortcuts. `data-shortcut` holds the accelerator it stores. */
+export function shortcutRow(scope: Scope, command: RegExp): Locator {
+  return settingsField(scope, command).locator('[data-shortcut]')
+}
+
+/** Starts recording a shortcut for the row's command. The next keys pressed become it. */
+export async function recordShortcut(row: Locator): Promise<void> {
+  await row.getByRole('button', { name: 'Record', exact: true }).click()
+}
+
+/** Chooses from the row's More menu. */
+export async function shortcutMenu(row: Locator, item: 'Clear shortcut' | 'Reset to default'): Promise<void> {
+  await row.getByRole('button', { name: / shortcut$/u }).click()
+  await row.page().getByRole('menuitem', { name: item, exact: true }).click()
+}

@@ -122,7 +122,7 @@ async function saveMacros(page: Page) {
 }
 
 async function openCategory(page: Page, label: string) {
-	await page.locator('.settings-nav-item', { hasText: label }).first().click();
+	await page.locator('[data-settings-category]', { hasText: label }).first().click();
 }
 
 test('Import & Export copies items between attached servers and through a bundle file', async ({
@@ -163,7 +163,7 @@ test('Import & Export copies items between attached servers and through a bundle
 		const ie = await appHarness.openChildWindow(() =>
 			sendAppCommand(mainWindow, 'open-import-export'),
 		);
-		await expect(ie.locator('.settings-nav-item--active')).toContainText('Import & Export');
+		await expect(ie.locator('[data-settings-category][aria-current="true"]')).toContainText('Import & Export');
 		await expect(ie.locator('.import-export')).toBeVisible({ timeout: 30_000 });
 
 		// Local is the source by default; build-box is remembered and can be attached.

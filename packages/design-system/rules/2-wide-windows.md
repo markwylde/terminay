@@ -22,7 +22,7 @@ Tabs get their own 36px row under the name. Beside the name, they would start so
 
 ## 22. Use a sidebar when tabs do not fit
 
-Tabs suit a handful of places with short names. Settings has more, so its sections are a 200px sidebar.
+Tabs suit a handful of places with short names. Settings has more, so its sections are a 256px sidebar.
 
 If the line of tabs would overflow at 600px, the page uses a sidebar at every width above it.
 

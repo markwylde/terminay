@@ -384,22 +384,25 @@ test('First open: Settings opens centred at its default size with three aligned 
 	const shell = frame.locator('.settings-shell');
 	await expect(shell).toHaveAttribute('data-settings-layout', 'columns');
 
-	// One header line across sidebar, list column and detail.
-	const headers = shell.locator('.settings-column-header');
-	await expect(headers).toHaveCount(3);
-	const bands = await Promise.all((await headers.all()).map(boxOf));
-	expect(new Set(bands.map((band) => band.y)).size).toBe(1);
-	expect(new Set(bands.map((band) => band.height)).size).toBe(1);
+	// One header line across the sidebar and the page, and one across the
+	// list column and its detail under it.
+	for (const [band, count] of [['.tds-hd', 2], ['.settings-column-header', 2]] as const) {
+		const headers = shell.locator(band);
+		await expect(headers).toHaveCount(count);
+		const bands = await Promise.all((await headers.all()).map(boxOf));
+		expect(new Set(bands.map((each) => each.y)).size).toBe(1);
+		expect(new Set(bands.map((each) => each.height)).size).toBe(1);
+	}
 
 	// Choosing another item leaves every column where it was.
 	const columns = async () =>
 		Promise.all(
-			['.settings-sidebar', '.settings-list-column', '.settings-right-pane'].map((selector) =>
+			['.tds-panes[data-kind="sidebar"] > .tds-pane:first-child', '.settings-list-column', '.settings-right-pane'].map((selector) =>
 				boxOf(shell.locator(selector)),
 			),
 		);
 	const before = await columns();
-	expect(before[0].width).toBe(232);
+	expect(before[0].width).toBe(256);
 	expect(before[1].width).toBe(264);
 	await shell.getByRole('button', { name: /Update OS/ }).click();
 	await expect(shell.locator('.settings-detail-title')).toHaveText('Update OS');

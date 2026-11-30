@@ -1,3 +1,5 @@
+import { DesignRoot } from '@terminay/design-system';
+import '@terminay/design-system/styles.css';
 import {
 	ConnectionProfileStore,
 	FileViewerClient,
@@ -997,7 +999,7 @@ const panelClient = {
 } as unknown as TerminayTerminalPanelClient;
 
 createRoot(document.getElementById('root')!).render(
-	<>
+	<DesignRoot>
 		<SharedConnectionsRouteBody
 			state="ready"
 			profileStore={connectionProfiles}
@@ -1124,5 +1126,5 @@ createRoot(document.getElementById('root')!).render(
 		<MobileFileViewerWorkflow />
 		<MobileRecordingsWorkflow />
 		<MobileWorkspaceWorkflow />
-	</>,
+	</DesignRoot>,
 );

@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './fixtures'
+import { settingsCategory, settingsPageTitle } from './support/settings'
 import { setProjectRoot } from './support/ui'
 
 const script = (page: Page) => page.getByLabel('Text to type')
@@ -813,8 +814,7 @@ test('does not expose a host-local file search authority', async ({ createWorksp
 	await expect.poll(() => mainWindow.evaluate(() => 'terminayFileExplorerHost' in window)).toBe(false)
 })
 
-const navItem = (page: Page, label: string) =>
-  page.locator('.settings-nav').getByRole('button', { name: new RegExp(`^${label}`) })
+const navItem = settingsCategory
 
 test('keeps pending macro edits while another category is shown', async ({ appHarness, mainWindow }) => {
   const macros = await appHarness.openMacrosSettings(mainWindow)
@@ -823,7 +823,7 @@ test('keeps pending macro edits while another category is shown', async ({ appHa
   await expect(saveState(macros)).toHaveText('Unsaved changes in 1 macro')
 
   await navItem(macros, 'Interaction').click()
-  await expect(macros.locator('.settings-detail-title')).toHaveText('Interaction')
+  await expect(settingsPageTitle(macros)).toHaveText('Interaction')
   await expect(macros.getByLabel('Macro name')).toHaveCount(0)
 
   await navItem(macros, 'Macros').click()

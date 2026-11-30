@@ -52,6 +52,8 @@ export type FieldProps = FieldNote & {
 	/** Lines shown at rest. One is a single-line input. It grows as it is typed in. */
 	rows?: number;
 	mono?: boolean;
+	/** A number with known ends: its number box, and a slider beside it. */
+	range?: { min: number; max: number; step?: number };
 	data?: Data;
 	inputRef?: Ref<HTMLInputElement & HTMLTextAreaElement>;
 } & Omit<
@@ -66,6 +68,7 @@ export function Field({
 	onChange,
 	rows = 1,
 	mono,
+	range,
 	help,
 	error,
 	retry,
@@ -97,6 +100,28 @@ export function Field({
 					style={{ '--tds-rows': rows } as CSSProperties}
 					onChange={(event) => onChange(event.target.value)}
 				/>
+			) : range ? (
+				<div className="tds-ranged">
+					<input
+						{...shared}
+						type="number"
+						min={range.min}
+						max={range.max}
+						step={range.step}
+						ref={inputRef}
+						onChange={(event) => onChange(event.target.value)}
+					/>
+					<input
+						className="tds-range"
+						type="range"
+						aria-label={label}
+						min={range.min}
+						max={range.max}
+						step={range.step}
+						value={value}
+						onChange={(event) => onChange(event.target.value)}
+					/>
+				</div>
 			) : (
 				<input {...shared} ref={inputRef} onChange={(event) => onChange(event.target.value)} />
 			)}
@@ -396,6 +421,8 @@ export function SwitchRow({ label, detail, checked, onChange, error, off, mark, 
 
 export type SearchProps = {
 	label: string;
+	/** What the empty field shows, when its label is too long to fit. */
+	hint?: string;
 	value: string;
 	onChange: (value: string) => void;
 	/** How many match. Shown while something is typed. */
@@ -406,7 +433,7 @@ export type SearchProps = {
 };
 
 /** The first row of the list it searches (rule 36). */
-export function Search({ label, value, onChange, count, onKeyDown, inputRef, data }: SearchProps) {
+export function Search({ label, hint, value, onChange, count, onKeyDown, inputRef, data }: SearchProps) {
 	return (
 		<search className="tds-find">
 			<span className="tds-slot">
@@ -417,7 +444,7 @@ export function Search({ label, value, onChange, count, onKeyDown, inputRef, dat
 				type="search"
 				ref={inputRef}
 				aria-label={label}
-				placeholder={label}
+				placeholder={hint ?? label}
 				value={value}
 				{...data}
 				onChange={(event) => onChange(event.target.value)}

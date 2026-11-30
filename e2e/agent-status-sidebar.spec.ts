@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { _electron as electron } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { settingsSwitch } from './support/settings';
 import { sendAppCommand } from './support/app';
 import { runShellCommand } from './support/terminal-input';
 import { settledTerminalSessionId } from './support/terminal-session';
@@ -336,8 +337,8 @@ test('agent integration setting disables and restores session status', async ({
 		page: mainWindow,
 		sectionId: 'agent-integration',
 	});
-	const control = settingsWindow.getByLabel('Agent status and sidebar');
-	const toggle = control.locator('input[type="checkbox"]');
+	const control = settingsSwitch(settingsWindow, 'Agent status and sidebar');
+	const toggle = control;
 	// The switch initially shows defaults while settings load. Observe the
 	// loaded value, and the completed save, before closing this window.
 	await expect(settingsWindow.locator('.settings-status')).toHaveText('Saved');
@@ -355,8 +356,8 @@ test('agent integration setting disables and restores session status', async ({
 		page: mainWindow,
 		sectionId: 'agent-integration',
 	});
-	const restoredControl = restoredWindow.getByLabel('Agent status and sidebar');
-	const restoredToggle = restoredControl.locator('input[type="checkbox"]');
+	const restoredControl = settingsSwitch(restoredWindow, 'Agent status and sidebar');
+	const restoredToggle = restoredControl;
 	await expect(restoredWindow.locator('.settings-status')).toHaveText('Saved');
 	// Prove that disabling persisted before asking to enable it. A blind
 	// click on a still-loading default can disable the setting again.

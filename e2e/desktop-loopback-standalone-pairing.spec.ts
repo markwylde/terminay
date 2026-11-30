@@ -4,6 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { expect, launchDesktopApp, test } from './fixtures';
+import { settingsSidebar } from './support/settings';
 import {
 	prepareWindow,
 	presentNativeRoute,
@@ -157,7 +158,7 @@ test('Add server pairs Desktop with a standalone server over loopback HTTP', asy
 		}).toPass({ timeout: 45_000 });
 		await expect(row('Local')).toHaveAttribute('aria-checked', 'false');
 		await expect(
-			manager.getByRole('heading', { name: /^This (Mac|PC)$/u, level: 1 }),
+			settingsSidebar(manager).getByRole('heading', { name: /^This (Mac|PC)$/u, level: 2 }),
 		).toBeVisible();
 		await expect(
 			manager

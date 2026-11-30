@@ -43,7 +43,9 @@ async function open(page: Page, entry: string, width: number, touch = false) {
 	await page.setViewportSize({ width: Math.max(width, 400), height: 820 });
 	await page.goto('about:blank');
 	await page.goto(`${url}#/${entry}?w=${width}&touch=${touch ? 1 : 0}`);
-	await expect(page.locator(`[data-entry="${entry}"] .tds-page`).first()).toBeVisible();
+	await expect(
+		page.locator(`[data-entry="${entry}"] .tds-page`).first(),
+	).toBeVisible();
 }
 
 /** Every part that must start on the edge, and how far from it each one starts. */
@@ -52,47 +54,86 @@ function measure(page: Page) {
 		const found: string[] = [];
 		const frame = document.querySelector('.ks-frame') as HTMLElement;
 		const from = (element: Element) =>
-			(element.closest('.tds-pane, .tds-page') as HTMLElement).getBoundingClientRect().left;
+			(
+				element.closest('.tds-pane, .tds-page') as HTMLElement
+			).getBoundingClientRect().left;
 		const edge = frame.clientWidth < 600 ? 16 : 24;
 		const textLeft = (element: Element) => {
 			const style = getComputedStyle(element);
-			return element.getBoundingClientRect().left + parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth);
+			return (
+				element.getBoundingClientRect().left +
+				parseFloat(style.paddingLeft) +
+				parseFloat(style.borderLeftWidth)
+			);
 		};
-		const check = (element: Element, left: number, want: number, what: string) => {
+		const check = (
+			element: Element,
+			left: number,
+			want: number,
+			what: string,
+		) => {
 			if ((element as HTMLElement).offsetParent === null) return;
 			const off = left - from(element) - want;
 			if (Math.abs(off) > 0.6)
-				found.push(`${what} "${element.textContent?.trim().slice(0, 24)}" is ${off.toFixed(1)}px off`);
+				found.push(
+					`${what} "${element.textContent?.trim().slice(0, 24)}" is ${off.toFixed(1)}px off`,
+				);
 		};
 		const all = (selector: string) =>
 			[...frame.querySelectorAll(selector)].filter(
-				(element) => !element.closest('.tds-layer, .tds-tree-row, .tds-toast, .tds-table, .ks-terminal'),
+				(element) =>
+					!element.closest(
+						'.tds-layer, .tds-tree-row, .tds-toast, .tds-table, .ks-terminal',
+					),
 			);
-		for (const element of all('.tds-sec, .tds-label, .tds-help, .tds-msg, .tds-text, .tds-empty'))
+		for (const element of all(
+			'.tds-sec, .tds-label, .tds-help, .tds-msg, .tds-text, .tds-empty',
+		))
 			check(element, textLeft(element), edge, 'text');
 		for (const element of all('.tds-hd')) {
 			const first = element.firstElementChild as HTMLElement;
 			// A back link's chevron has its ink on the edge; its box starts before it.
-			if (first.matches('.tds-back')) check(first, first.querySelector('span')?.getBoundingClientRect().left ?? 0, edge + 17.5, 'back link');
+			if (first.matches('.tds-back'))
+				check(
+					first,
+					first.querySelector('span')?.getBoundingClientRect().left ?? 0,
+					edge + 17.5,
+					'back link',
+				);
 			else check(first, first.getBoundingClientRect().left, edge, 'header');
 		}
 		for (const element of all('.tds-row')) {
 			const slot = element.querySelector(':scope > .tds-slot');
 			const title = element.querySelector('.tds-row-title') as HTMLElement;
 			if (slot) check(slot, slot.getBoundingClientRect().left, edge, 'mark');
-			check(title, title.getBoundingClientRect().left, slot ? edge + 28 : edge, 'label');
+			check(
+				title,
+				title.getBoundingClientRect().left,
+				slot ? edge + 28 : edge,
+				'label',
+			);
 		}
-		for (const element of all('.tds-input')) check(element, textLeft(element), edge, 'field text');
-		for (const element of all('.tds-choice-label')) check(element, element.getBoundingClientRect().left, edge, 'choice label');
+		// In a card a field is a box inside the row, or at the row's end: its label holds the edge.
+		for (const element of all('.tds-input'))
+			if (!element.closest('.tds-card')) check(element, textLeft(element), edge, 'field text');
+		for (const element of all('.tds-choice-label'))
+			check(
+				element,
+				element.getBoundingClientRect().left,
+				edge,
+				'choice label',
+			);
 		for (const element of all('.tds-actions, .tds-dialog-actions')) {
 			const first = element.firstElementChild;
-			if (first) check(first, first.getBoundingClientRect().left, edge, 'button');
+			if (first)
+				check(first, first.getBoundingClientRect().left, edge, 'button');
 		}
 		for (const element of all('.tds-tabs')) {
 			const first = element.firstElementChild;
 			if (first) check(first, first.getBoundingClientRect().left, edge, 'tab');
 		}
-		for (const element of all('.tds-find > .tds-slot')) check(element, element.getBoundingClientRect().left, edge, 'search mark');
+		for (const element of all('.tds-find > .tds-slot'))
+			check(element, element.getBoundingClientRect().left, edge, 'search mark');
 		const sideways = [...frame.querySelectorAll('.tds-page-in, .tds-pane')]
 			.filter((element) => element.scrollWidth > element.clientWidth + 1)
 			.map((element) => `${element.className} scrolls sideways`);
@@ -101,38 +142,80 @@ function measure(page: Page) {
 }
 
 const ENTRIES = [
-	'entity', 'sidebar', 'headers', 'form', 'rows', 'tree', 'search', 'buttons', 'fields',
-	'menus', 'confirm', 'toast', 'status', 'states', 'terminals', 'content', 'chat', 'format',
+	'entity',
+	'sidebar',
+	'headers',
+	'form',
+	'card',
+	'rows',
+	'tree',
+	'search',
+	'buttons',
+	'fields',
+	'menus',
+	'confirm',
+	'toast',
+	'status',
+	'states',
+	'terminals',
+	'content',
+	'chat',
+	'format',
 ];
 
-test('the kitchen sink entries under test are all of them', async ({ page }) => {
+test('the kitchen sink entries under test are all of them', async ({
+	page,
+}) => {
 	await open(page, 'rows', 390);
-	expect(await page.evaluate(() => (window as unknown as { designSystemEntries: string[] }).designSystemEntries)).toEqual(ENTRIES);
+	expect(
+		await page.evaluate(
+			() =>
+				(window as unknown as { designSystemEntries: string[] })
+					.designSystemEntries,
+		),
+	).toEqual(ENTRIES);
 });
 
 for (const width of [320, 390, 599, 600, 960, 1440]) {
 	for (const touch of [false, true]) {
-		test(`every part starts on the edge at ${width}px with ${touch ? 'touch' : 'a mouse'}`, async ({ page }) => {
+		test(`every part starts on the edge at ${width}px with ${touch ? 'touch' : 'a mouse'}`, async ({
+			page,
+		}) => {
 			const problems: string[] = [];
 			for (const entry of ENTRIES) {
 				await open(page, entry, width, touch);
-				for (const problem of await measure(page)) problems.push(`${entry}: ${problem}`);
+				for (const problem of await measure(page))
+					problems.push(`${entry}: ${problem}`);
 			}
 			expect(problems).toEqual([]);
 		});
 	}
 }
 
-test('every native control is one of the package\'s own, so a host\'s element styles pass it by', async ({ page }) => {
+test("every native control is one of the package's own, so a host's element styles pass it by", async ({
+	page,
+}) => {
 	const bare: string[] = [];
 	for (const entry of ENTRIES) {
 		await open(page, entry, 960);
 		bare.push(
-			...(await page.evaluate(() =>
-				[...document.querySelectorAll('.ks-frame :is(button, input, textarea, select, label)')]
-					.filter((element) => !/(?:^| )tds-/.test(element.getAttribute('class') ?? ''))
-					.map((element) => `${element.tagName.toLowerCase()} "${element.textContent?.trim().slice(0, 24)}"`),
-			)).map((found) => `${entry}: ${found}`),
+			...(
+				await page.evaluate(() =>
+					[
+						...document.querySelectorAll(
+							'.ks-frame :is(button, input, textarea, select, label)',
+						),
+					]
+						.filter(
+							(element) =>
+								!/(?:^| )tds-/.test(element.getAttribute('class') ?? ''),
+						)
+						.map(
+							(element) =>
+								`${element.tagName.toLowerCase()} "${element.textContent?.trim().slice(0, 24)}"`,
+						),
+				)
+			).map((found) => `${entry}: ${found}`),
 		);
 	}
 	expect(bare).toEqual([]);
@@ -140,15 +223,22 @@ test('every native control is one of the package\'s own, so a host\'s element st
 
 test('a part moved by one pixel is caught', async ({ page }) => {
 	await open(page, 'rows', 390);
-	await page.addStyleTag({ content: '.tds-sec { padding-left: 17px !important; }' });
+	await page.addStyleTag({
+		content: '.tds-sec { padding-left: 17px !important; }',
+	});
 	expect((await measure(page)).length).toBeGreaterThan(0);
 });
 
-test('the pane decides layout and the pointer decides size', async ({ page }) => {
+test('the pane decides layout and the pointer decides size', async ({
+	page,
+}) => {
 	const sizes = async () =>
 		page.evaluate(() => {
-			const height = (selector: string) => document.querySelector(selector)?.getBoundingClientRect().height;
-			const row = document.querySelector('.tds-row:not([data-two])') as HTMLElement;
+			const height = (selector: string) =>
+				document.querySelector(selector)?.getBoundingClientRect().height;
+			const row = document.querySelector(
+				'.tds-row:not([data-two])',
+			) as HTMLElement;
 			return {
 				one: height('.tds-row:not([data-two])'),
 				two: height('.tds-row[data-two]'),
@@ -161,14 +251,24 @@ test('the pane decides layout and the pointer decides size', async ({ page }) =>
 	await open(page, 'rows', 1024, true);
 	expect(await sizes()).toEqual({ one: 48, two: 60, edge: 24, radius: '6px' });
 	await open(page, 'buttons', 390, true);
-	for (const box of await page.locator('.tds-button, .tds-icon-button').evaluateAll((all) => all.map((each) => each.getBoundingClientRect().height)))
+	for (const box of await page
+		.locator('.tds-button, .tds-icon-button')
+		.evaluateAll((all) =>
+			all.map((each) => each.getBoundingClientRect().height),
+		))
 		expect(box).toBeGreaterThanOrEqual(44);
 	await open(page, 'buttons', 960, false);
-	for (const box of await page.locator('.tds-button, .tds-icon-button').evaluateAll((all) => all.map((each) => each.getBoundingClientRect().height)))
+	for (const box of await page
+		.locator('.tds-button, .tds-icon-button')
+		.evaluateAll((all) =>
+			all.map((each) => each.getBoundingClientRect().height),
+		))
 		expect(box).toBeGreaterThanOrEqual(32);
 });
 
-test('a selected row keeps its text and hangs its fill and bar', async ({ page }) => {
+test('a selected row keeps its text and hangs its fill and bar', async ({
+	page,
+}) => {
 	await open(page, 'rows', 960);
 	const row = page.locator('.tds-row[data-selected]').first();
 	const box = await row.boundingBox();
@@ -178,7 +278,9 @@ test('a selected row keeps its text and hangs its fill and bar', async ({ page }
 	await expect(row).toHaveCSS('background-image', /linear-gradient/);
 });
 
-test('a menu is joined to its button and works from the keyboard', async ({ page }) => {
+test('a menu is joined to its button and works from the keyboard', async ({
+	page,
+}) => {
 	await open(page, 'menus', 960);
 	const button = page.getByRole('button', { name: 'Page' });
 	await button.focus();
@@ -186,10 +288,19 @@ test('a menu is joined to its button and works from the keyboard', async ({ page
 	const menu = page.getByRole('menu', { name: 'Page' });
 	await expect(menu.getByRole('menuitem').first()).toBeFocused();
 	await expect(button).toHaveAttribute('data-open', 'bottom');
-	const [edge, top] = await Promise.all([button.boundingBox(), page.locator('.tds-menu').boundingBox()]);
+	const [edge, top] = await Promise.all([
+		button.boundingBox(),
+		page.locator('.tds-menu').boundingBox(),
+	]);
 	// One shape: the menu starts where the button ends, and they share a right edge.
-	expect(Math.abs((edge?.y ?? 0) + (edge?.height ?? 0) - (top?.y ?? 0))).toBeLessThanOrEqual(1);
-	expect(Math.abs((edge?.x ?? 0) + (edge?.width ?? 0) - (top?.x ?? 0) - (top?.width ?? 0))).toBeLessThanOrEqual(1);
+	expect(
+		Math.abs((edge?.y ?? 0) + (edge?.height ?? 0) - (top?.y ?? 0)),
+	).toBeLessThanOrEqual(1);
+	expect(
+		Math.abs(
+			(edge?.x ?? 0) + (edge?.width ?? 0) - (top?.x ?? 0) - (top?.width ?? 0),
+		),
+	).toBeLessThanOrEqual(1);
 	await page.keyboard.press('ArrowDown');
 	await expect(menu.getByRole('menuitem', { name: 'Copy path' })).toBeFocused();
 	await page.keyboard.press('End');
@@ -202,7 +313,9 @@ test('a menu is joined to its button and works from the keyboard', async ({ page
 	// Only one is open at a time.
 	await button.click();
 	await page.getByRole('button', { name: 'Actions' }).focus();
-	await page.getByRole('button', { name: 'Actions' }).evaluate((element: HTMLElement) => element.click());
+	await page
+		.getByRole('button', { name: 'Actions' })
+		.evaluate((element: HTMLElement) => element.click());
 	await expect(page.getByRole('menu')).toHaveCount(1);
 	await expect(page.getByRole('menu', { name: 'Actions' })).toBeVisible();
 });
@@ -225,7 +338,9 @@ test('under 600px a menu is a titled sheet at the bottom', async ({ page }) => {
 	await expect(button).toBeFocused();
 });
 
-test('a long choice searches, and Escape clears the search before closing', async ({ page }) => {
+test('a long choice searches, and Escape clears the search before closing', async ({
+	page,
+}) => {
 	await open(page, 'fields', 960);
 	const model = page.getByRole('combobox', { name: 'Model' });
 	await model.click();
@@ -247,20 +362,33 @@ test('a long choice searches, and Escape clears the search before closing', asyn
 	await expect(page.getByRole('option', { name: 'zsh' })).toBeFocused();
 	await page.keyboard.press('ArrowDown');
 	await page.keyboard.press('Enter');
-	await expect(page.getByRole('combobox', { name: 'Shell' })).toHaveAttribute('data-value', 'bash');
+	await expect(page.getByRole('combobox', { name: 'Shell' })).toHaveAttribute(
+		'data-value',
+		'bash',
+	);
 });
 
-test('a field error is read with its field and its line has contrast', async ({ page }) => {
+test('a field error is read with its field and its line has contrast', async ({
+	page,
+}) => {
+	await page.emulateMedia({ colorScheme: 'dark' });
 	await open(page, 'fields', 390, true);
 	const address = page.getByRole('textbox', { name: 'Address' });
 	await expect(address).toHaveAttribute('aria-invalid', 'true');
-	await expect(address).toHaveAccessibleDescription(/Start the address with https/);
+	await expect(address).toHaveAccessibleDescription(
+		/Start the address with https/,
+	);
 	await expect(address).toHaveCSS('border-bottom-color', 'rgb(238, 98, 88)');
 	await expect(address).toHaveCSS('font-size', '16px');
-	await expect(page.getByRole('textbox', { name: 'Name' })).toHaveCSS('border-bottom-color', 'rgb(107, 116, 130)');
+	await expect(page.getByRole('textbox', { name: 'Name' })).toHaveCSS(
+		'border-bottom-color',
+		'rgb(107, 116, 130)',
+	);
 });
 
-test('a confirmation starts on Cancel, holds focus, and follows a closed menu', async ({ page }) => {
+test('a confirmation starts on Cancel, holds focus, and follows a closed menu', async ({
+	page,
+}) => {
 	await open(page, 'confirm', 960);
 	await page.getByRole('button', { name: 'From a menu' }).click();
 	await page.getByRole('menuitem', { name: 'Delete bot…' }).click();
@@ -287,18 +415,121 @@ test('a toast offers Undo on the page that caused it', async ({ page }) => {
 	await expect(page.getByText('In this list')).toBeVisible();
 });
 
-test('list and detail are side by side from 600px and one at a time below it', async ({ page }) => {
+test('list and detail are side by side from 600px and one at a time below it', async ({
+	page,
+}) => {
 	await open(page, 'entity', 960);
-	await expect(page.getByRole('tab', { name: 'Memories' })).toHaveAttribute('aria-selected', 'true');
-	await expect(page.getByRole('button', { name: 'Station scenes' })).toBeVisible();
-	await expect(page.getByRole('heading', { name: 'Memory index' })).toBeVisible();
+	await expect(page.getByRole('tab', { name: 'Memories' })).toHaveAttribute(
+		'aria-selected',
+		'true',
+	);
+	await expect(
+		page.getByRole('button', { name: 'Station scenes' }),
+	).toBeVisible();
+	await expect(
+		page.getByRole('heading', { name: 'Memory index' }),
+	).toBeVisible();
 	await open(page, 'entity', 390, true);
 	await expect(page.getByRole('tab')).toHaveCount(0);
 	await expect(page.getByRole('heading', { name: 'Rainy' })).toBeVisible();
 	await page.getByRole('button', { name: 'Station scenes' }).click();
-	await expect(page.getByRole('heading', { name: 'Station scenes' })).toBeVisible();
+	await expect(
+		page.getByRole('heading', { name: 'Station scenes' }),
+	).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Rainy' })).toBeVisible();
 	await page.getByRole('button', { name: 'Memories' }).click();
 	await page.locator('.tds-back', { hasText: 'Rainy' }).click();
 	await expect(page.getByRole('button', { name: 'Triggers' })).toBeVisible();
 });
+
+test('a card of settings is a band to both edges on a phone and a card with controls at its end when wide', async ({
+	page,
+}) => {
+	await open(page, 'card', 390);
+	const box = () =>
+		page.evaluate(() => {
+			const card = document.querySelector(
+				'[data-entry="card"] .tds-card',
+			) as HTMLElement;
+			const pane = card.closest('.tds-pane, .tds-page') as HTMLElement;
+			const choice = card.querySelector('.tds-choice-box') as HTMLElement;
+			const help = card.querySelector('.tds-help') as HTMLElement;
+			return {
+				left:
+					card.getBoundingClientRect().left - pane.getBoundingClientRect().left,
+				right:
+					pane.getBoundingClientRect().right -
+					card.getBoundingClientRect().right,
+				bar: pane.offsetWidth - pane.clientWidth,
+				choiceEnd:
+					card.getBoundingClientRect().right -
+					choice.getBoundingClientRect().right,
+				helpInside: card.contains(help),
+				radius: getComputedStyle(card).borderTopLeftRadius,
+			};
+		});
+	expect(await box()).toMatchObject({
+		left: 0,
+		right: 0,
+		bar: 0,
+		helpInside: true,
+		radius: '0px',
+	});
+	await open(page, 'card', 960);
+	const wide = await box();
+	expect(wide).toMatchObject({ left: 8, helpInside: true, radius: '10px' });
+	expect(wide.choiceEnd).toBeCloseTo(16, 0);
+});
+
+for (const scheme of ['light', 'dark'] as const) {
+	test(`text keeps its contrast in the ${scheme} palette`, async ({ page }) => {
+		await page.emulateMedia({ colorScheme: scheme });
+		await open(page, 'fields', 390, true);
+		const ratios = await page.evaluate(() => {
+			const style = getComputedStyle(document.documentElement);
+			const light = (name: string) => {
+				const hex = style.getPropertyValue(name).trim().slice(1, 7);
+				const [r, g, b] = [0, 2, 4].map((at) => {
+					const part = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
+					return part <= 0.04045
+						? part / 12.92
+						: ((part + 0.055) / 1.055) ** 2.4;
+				});
+				return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+			};
+			const out: Record<string, number> = {};
+			for (const text of [
+				'--tds-text',
+				'--tds-strong',
+				'--tds-second',
+				'--tds-link',
+				'--tds-error-text',
+			]) {
+				for (const ground of [
+					'--tds-page',
+					'--tds-row',
+					'--tds-overlay',
+					'--tds-selected',
+				]) {
+					const [a, b] = [light(text), light(ground)].sort((x, y) => y - x);
+					out[`${text} on ${ground}`] = (a + 0.05) / (b + 0.05);
+				}
+			}
+			// A line needs 3:1; lift it so one floor reads for both.
+			const [a, b] = [light('--tds-field-line'), light('--tds-row')].sort(
+				(x, y) => y - x,
+			);
+			out['--tds-field-line on --tds-row'] = ((a + 0.05) / (b + 0.05)) * 1.5;
+			return out;
+		});
+		expect(Object.entries(ratios).filter(([, ratio]) => ratio < 4.5)).toEqual(
+			[],
+		);
+		const ground = await page.evaluate(() =>
+			getComputedStyle(document.documentElement)
+				.getPropertyValue('--tds-page')
+				.trim(),
+		);
+		expect(ground).toBe(scheme === 'light' ? '#f5f6f8' : '#1a1c20');
+	});
+}

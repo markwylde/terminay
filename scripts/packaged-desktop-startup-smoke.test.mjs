@@ -389,7 +389,7 @@ async function requireBuiltInExtensionsInstalled(electronApp, window, failures) 
 	}, 30_000);
 	try {
 		// Extensions are the server's: Settings opens on the Local server, named in its header.
-		await settings.getByRole('heading', { name: 'Local', exact: true, level: 1 }).waitFor();
+		await settings.getByRole('heading', { name: 'Local', exact: true }).first().waitFor();
 		for (const [packageName, displayName] of [
 			['terminay-builtin-agents', 'Built-in Agents'],
 			['terminay-language-typescript', 'TypeScript'],

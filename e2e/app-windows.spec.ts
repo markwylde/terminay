@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { FrameLocator, Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { pickOption, settingsChoice, settingsField } from './support/settings';
 import { submitTerminalCommand } from './support/terminal';
 import { activeTerminalPanel, createTerminal } from './support/terminal-session';
 import { activateDockTab } from './support/ui';
@@ -555,11 +556,11 @@ test('a policy changed in Settings governs the next request, and the rail resize
 
 	// --- Ask Permission, set in the Settings window, applies in this one ----
 	const settings = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'terminay-mcp' });
-	const policy = settings.locator('.settings-row', { hasText: 'App Windows' }).first().locator('select');
-	await expect(policy).toHaveValue('allow');
-	await policy.selectOption('ask');
+	const policy = settingsChoice(settings, 'App Windows');
+	await expect(policy).toHaveAttribute('data-value', 'allow');
+	await pickOption(policy, 'ask');
 	await expect(settings.getByText('Saved', { exact: true })).toBeVisible();
-	await expect(policy).toHaveValue('ask');
+	await expect(policy).toHaveAttribute('data-value', 'ask');
 	await mainWindow.bringToFront();
 	await show();
 	await expect(strip).toContainText('App Windows');
@@ -574,7 +575,7 @@ test('a policy changed in Settings governs the next request, and the rail resize
 	await card.getByRole('button', { name: 'Close window' }).click();
 
 	// --- Never Allow refuses without asking ---------------------------------
-	await policy.selectOption('deny');
+	await pickOption(policy, 'deny');
 	await mainWindow.bringToFront();
 	await show();
 	await expect(rows(mainWindow)).toContainText('RESULT show_window permission_denied');
@@ -652,7 +653,7 @@ test('a connected server’s tool shows its MCP App in the calling terminal', as
 	await expect(servers).toContainText('No servers are connected.');
 	// The three new permission policies are listed and default to Always Allow.
 	for (const label of ['App Windows', 'Connected Server Tools', 'Window Messages'])
-		await expect(settings.locator('.settings-row', { hasText: label }).first()).toBeVisible();
+		await expect(settingsField(settings, label)).toBeVisible();
 
 	await servers.getByRole('button', { name: 'Add server' }).click();
 	const form = servers.locator('.connected-servers-form');

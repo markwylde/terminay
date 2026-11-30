@@ -5,7 +5,7 @@
 ## 2. Formatters
 
 - [x] 2.1 Replace hand-written size, age and duration formatters under `src/`. Verified by the updated unit suites and typecheck.
-- [ ] 2.2 E2E expectations for the new wording. Verified by the E2E shards.
+- [x] 2.2 E2E expectations for the new wording. Verified by the E2E shards.
 
 ## 3. Confirmations
 
@@ -14,5 +14,5 @@
 
 ## 4. Finish
 
-- [ ] 4.1 Screenshots at phone and desktop of a confirmation and of changed wording, before and after. Verified by the pull request.
-- [ ] 4.2 `openspec validate --all`, lint, typecheck, every Gitea status green. Verified by the commit status.
+- [x] 4.1 Screenshots at phone and desktop of a confirmation and of changed wording, before and after. Verified by the pull request.
+- [x] 4.2 `openspec validate --all`, lint, typecheck, every Gitea status green. Verified by the commit status.

@@ -173,6 +173,8 @@ export type Place = {
 	value?: ReactNode;
 	/** Heads a group of rows, in a sidebar or on a phone. */
 	group?: string;
+	/** How many things it holds. Ends its row, in a sidebar too. */
+	count?: number;
 	data?: Data;
 };
 
@@ -252,7 +254,16 @@ export function PlaceRows({
 						<Row
 							title={each.label}
 							detail={sidebar ? undefined : each.detail}
-							value={sidebar ? undefined : each.value}
+							value={
+								each.count === undefined ? (
+									sidebar ? undefined : each.value
+								) : (
+									<>
+										{each.count}
+										<span className="tds-sr"> items</span>
+									</>
+								)
+							}
 							mark={each.icon}
 							end="next"
 							selected={sidebar && each.id === place}
@@ -346,6 +357,11 @@ export type SidebarPageProps = {
 	/** Above the places. */
 	search?: ReactNode;
 	inside?: { title: ReactNode; onBack: () => void };
+	/**
+	 * Shown in the pane in place of any place: what a search found, or why no
+	 * place can be shown. On a phone it shows once `place` is not null.
+	 */
+	instead?: { title: ReactNode; content: ReactNode };
 	onLeave?: { label: string; onPress: () => void };
 	actions?: ReactNode;
 	children: (place: string) => ReactNode;
@@ -368,27 +384,33 @@ function SidebarPageBody({
 	onPlace,
 	search,
 	inside,
+	instead,
 	onLeave,
 	actions,
 	children,
 }: SidebarPageProps) {
 	const wide = usePageWide();
 	const shown = places.find((each) => each.id === place) ?? (wide ? places[0] : undefined);
-	const back = inside
-		? { label: shown?.label ?? title, onPress: inside.onBack }
-		: wide
-			? undefined
-			: { label: title, onPress: () => onPlace(null) };
+	const toPlaces = wide ? undefined : { label: title, onPress: () => onPlace(null) };
+	const back = inside ? { label: shown?.label ?? title, onPress: inside.onBack } : toPlaces;
+	const other = instead && (wide || place !== null) ? instead : null;
 	return (
 		<div className="tds-panes" data-kind="sidebar">
-			<div className="tds-pane" data-away={shown ? '' : undefined}>
+			<div className="tds-pane" data-away={shown || other ? '' : undefined}>
 				<div className="tds-header">
 					<PageHeader title={title} back={wide ? undefined : onLeave} />
 				</div>
 				{search}
 				<PlaceRows places={places} place={shown?.id} onPlace={onPlace} sidebar={wide} />
 			</div>
-			{shown ? (
+			{other ? (
+				<div className="tds-pane" key="instead">
+					<div className="tds-header">
+						<PageHeader title={other.title} back={toPlaces} actions={actions} />
+					</div>
+					{other.content}
+				</div>
+			) : shown ? (
 				<div className="tds-pane" key={shown.id}>
 					<div className="tds-header">
 						<PageHeader title={inside?.title ?? shown.label} back={back} actions={actions} />
@@ -426,15 +448,21 @@ export function Body({ children }: { children: ReactNode }) {
 	return <div className="tds-body tds-pane">{children}</div>;
 }
 
-/** Fields and settings, up to 640px, on the left ruler (rule 20). */
+/**
+ * Fields and settings, up to 640px, on the left ruler (rule 20). `card` groups
+ * them on one ground: a band from edge to edge under 600px, and a bordered
+ * card with each control at its end above.
+ */
 export function Form({
 	children,
 	onSubmit,
 	submit,
 	busy,
 	label,
+	card,
 }: {
 	children: ReactNode;
+	card?: boolean;
 	/** Returns the name of the first field in error, to focus it. */
 	onSubmit?: () => undefined | string | Promise<undefined | string>;
 	/** Names what it makes. Never disabled (rule 34). */
@@ -455,7 +483,7 @@ export function Form({
 				if (wrong) form.current?.querySelector<HTMLElement>(`[name="${CSS.escape(wrong)}"]`)?.focus();
 			}}
 		>
-			{children}
+			{card ? <div className="tds-card">{children}</div> : children}
 			{submit ? (
 				<div className="tds-actions">
 					<Button kind="primary" type="submit" busy={busy}>

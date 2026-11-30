@@ -1,6 +1,7 @@
 import { execSync } from 'node:child_process';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { chooseOption, settingsSwitch } from './support/settings';
 import { createStartedProject } from './support/project-start';
 import { activeTerminalPanel } from './support/terminal-session';
 
@@ -21,7 +22,7 @@ async function setPixel(
 	enabled: boolean,
 ) {
 	const settings = await appHarness.openSettingsWindow({ page, sectionId: 'pixel' });
-	const toggle = settings.getByLabel('Enable Pixel');
+	const toggle = settingsSwitch(settings, 'Enable Pixel');
 	if (enabled) await toggle.check();
 	else await toggle.uncheck();
 	await expect(settings.locator('.settings-status')).toContainText('Saved');
@@ -34,7 +35,7 @@ async function setTerminalManagement(
 	policy: 'allow' | 'ask',
 ) {
 	const settings = await appHarness.openSettingsWindow({ page, sectionId: 'terminay-mcp' });
-	await settings.getByLabel('Full Terminal Management').selectOption(policy);
+	await chooseOption(settings, 'Full Terminal Management', policy);
 	await expect(settings.locator('.settings-status')).toContainText('Saved');
 	await settings.close();
 }
@@ -277,7 +278,7 @@ test('when its chosen agent is not installed, Pixel says so and links the offici
 	// No `codex` is installed in the test container; the fake `claude` is.
 	await setPixel(appHarness, mainWindow, true);
 	const settings = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'pixel' });
-	await settings.getByLabel('Pixel agent').selectOption('Codex');
+	await chooseOption(settings, 'Pixel agent', 'Codex');
 	await expect(settings.locator('.settings-status')).toContainText('Saved');
 	await settings.close();
 

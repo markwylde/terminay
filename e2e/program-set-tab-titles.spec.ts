@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { settingsSwitch } from './support/settings';
 import { runShellCommand } from './support/terminal-input';
 import { openTerminalEditWindow, submitEditWindow } from './support/ui';
 
@@ -82,7 +83,7 @@ test('turning the setting off drops program titles and ignores new ones', async 
 		page: mainWindow,
 		sectionId: 'shell-lifecycle',
 	});
-	const toggle = settingsWindow.getByLabel('Let programs set tab titles');
+	const toggle = settingsSwitch(settingsWindow, 'Let programs set tab titles');
 	await expect(toggle).toBeChecked();
 	await toggle.uncheck();
 	await expect(title).toHaveText('Terminal 1');

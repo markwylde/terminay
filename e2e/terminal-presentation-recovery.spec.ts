@@ -1,6 +1,7 @@
 import { realpath } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { settingsField } from './support/settings';
 import { settledTerminalSessionId } from './support/terminal-session';
 import { submitTerminalCommand } from './support/terminal';
 
@@ -260,10 +261,10 @@ test('keeps a high-output local terminal interactive through sidebar, root, resi
 		page: mainWindow,
 		sectionId: 'typography',
 	});
-	const fontSize = settings
-		.locator('#section-typography .settings-row')
-		.filter({ hasText: 'Font size' })
-		.locator('input[type="number"]');
+	const fontSize = settingsField(
+		settings.locator('#section-typography'),
+		'Font size',
+	).locator('input[type="number"]');
 	await fontSize.fill('14');
 	await expect(settings.locator('.settings-status')).toContainText('Saved');
 	await settings.close();

@@ -20,6 +20,8 @@ An ellipsis means the action asks something first.
 
 On a phone a choice is a row with its value and a down chevron. From 600px it is a box under its label, like any other field, up to 320px wide. Its whole box opens it.
 
+In a card of settings the choice's box sits at the end of its row from 600px, up to 240px wide.
+
 How many options there are decides what opens:
 
 - 2 to 7: a menu, or a sheet on a phone.

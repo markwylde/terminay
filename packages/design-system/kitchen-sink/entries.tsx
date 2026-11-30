@@ -154,7 +154,7 @@ function Memories({ open, setOpen }: { open: string | null; setOpen: (name: stri
 const settings = [
 	{ id: 'general', label: 'General', group: 'This device' },
 	{ id: 'terminal', label: 'Terminal', group: 'This device' },
-	{ id: 'bots', label: 'Bots', group: 'This server' },
+	{ id: 'bots', label: 'Bots', group: 'This server', count: 3 },
 	{ id: 'remote', label: 'Remote access', group: 'This server' },
 ];
 
@@ -163,13 +163,21 @@ function SidebarDemo() {
 	const [text, setText] = useState('');
 	const [size, setSize] = useState('14');
 	const [copy, setCopy] = useState(true);
+	const found = settings.filter((each) => each.label.toLowerCase().includes(text.toLowerCase()));
 	return (
 		<SidebarPage
 			title="Settings"
-			places={settings.filter((each) => each.label.toLowerCase().includes(text.toLowerCase()))}
+			places={found}
 			place={place}
 			onPlace={setPlace}
-			search={<Search label="Search settings" value={text} onChange={setText} />}
+			search={
+				<Search label="Search Rainy settings" hint="Search settings" value={text} onChange={setText} count={found.length} />
+			}
+			instead={
+				text && found.length === 0
+					? { title: 'Search results', content: <EmptyState text="No settings match." /> }
+					: undefined
+			}
 		>
 			{() => (
 				<Form>
@@ -332,6 +340,7 @@ function FieldsDemo() {
 	const [name, setName] = useState('Rainy');
 	const [address, setAddress] = useState('not a url');
 	const [notes, setNotes] = useState('Keep the stations tidy.\nAsk before deleting.');
+	const [size, setSize] = useState('14');
 	const [shell, setShell] = useState('zsh');
 	const [model, setModel] = useState('Opus 5.5');
 	const [copy, setCopy] = useState(true);
@@ -348,6 +357,13 @@ function FieldsDemo() {
 					retry={nothing}
 				/>
 				<Field label="Instructions" rows={3} value={notes} onChange={setNotes} help="Read at the start of every session." />
+				<Field
+					label="Font size"
+					value={size}
+					onChange={setSize}
+					range={{ min: 8, max: 32, step: 1 }}
+					help="From 8 to 32 points."
+				/>
 				<Choice
 					label="Shell"
 					value={shell}
@@ -369,6 +385,66 @@ function FieldsDemo() {
 				/>
 				<SwitchRow label="Sync" checked={false} onChange={nothing} off="Sign in to use this." />
 			</Form>
+		</Page>
+	);
+}
+
+function SettingsCardDemo() {
+	const [size, setSize] = useState('14');
+	const [shell, setShell] = useState('zsh');
+	const [name, setName] = useState('Rainy');
+	const [notes, setNotes] = useState(
+		'Keep the stations tidy.\nAsk before deleting.',
+	);
+	const [copy, setCopy] = useState(true);
+	const [bell, setBell] = useState(false);
+	return (
+		<Page header={<PageHeader title="Settings card" />}>
+			<Section title="Terminal">
+				<Form card label="Terminal">
+					<SwitchRow
+						label="Copy on select"
+						detail="Copies what you select as soon as you let go."
+						checked={copy}
+						onChange={setCopy}
+					/>
+					<SwitchRow label="Bell" checked={bell} onChange={setBell} />
+					<Choice
+						label="Shell"
+						help="Starts in every new terminal."
+						value={shell}
+						onChange={setShell}
+						options={[
+							{ value: 'zsh', label: 'zsh' },
+							{ value: 'bash', label: 'bash' },
+						]}
+					/>
+					<Field
+						label="Font size"
+						value={size}
+						onChange={setSize}
+						range={{ min: 8, max: 32, step: 1 }}
+						help="From 8 to 32 points."
+					/>
+				</Form>
+			</Section>
+			<Section title="Bot">
+				<Form card label="Bot">
+					<Field
+						label="Name"
+						value={name}
+						onChange={setName}
+						help="Shown on its tab."
+					/>
+					<Field
+						label="Instructions"
+						rows={3}
+						value={notes}
+						onChange={setNotes}
+						help="Read at the start of every session."
+					/>
+				</Form>
+			</Section>
 		</Page>
 	);
 }
@@ -708,6 +784,7 @@ export const entries: Entry[] = [
 	{ id: 'sidebar', title: 'Sidebar page', group: 'Pages', components: ['SidebarPage'], Demo: SidebarDemo },
 	{ id: 'headers', title: 'Headers and tabs', group: 'Pages', components: ['Page', 'PageHeader', 'EntityHeader', 'Tabs', 'PlaceRows'], Demo: HeadersDemo },
 	{ id: 'form', title: 'Form', group: 'Pages', components: ['Form'], Demo: FormDemo },
+	{ id: 'card', title: 'Settings card', group: 'Pages', components: ['Form', 'Section'], Demo: SettingsCardDemo },
 	{ id: 'rows', title: 'Rows', group: 'Lists', components: ['Row', 'Section', 'ColumnHeads', 'Body'], Demo: RowsDemo },
 	{ id: 'tree', title: 'Tree', group: 'Lists', components: ['TreeRow'], Demo: TreeDemo },
 	{ id: 'search', title: 'Search and filters', group: 'Lists', components: ['Search', 'FilterStrip'], Demo: SearchDemo },

@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { settingsSwitch } from './support/settings';
 import { folderGroup, folderTerminals } from './support/folders';
 import { runShellCommand } from './support/terminal-input';
 import {
@@ -123,12 +124,12 @@ test('turning shell integration off leaves new terminals without the function', 
 		page: mainWindow,
 		sectionId: 'shell-integration',
 	});
-	const toggle = settingsWindow
-		.getByLabel('Shell integration')
-		.locator('input[type="checkbox"]');
+	const toggle = settingsSwitch(settingsWindow, 'Shell integration');
 	await expect(toggle).toBeChecked();
-	await toggle.evaluate((element) => (element as HTMLInputElement).click());
+	await toggle.click();
 	await expect(toggle).not.toBeChecked();
+	// The change is saved before the window goes.
+	await expect(settingsWindow.locator('.settings-status')).toHaveText('Saved');
 	await settingsWindow.close();
 
 	const panel = await runInNewTerminal(

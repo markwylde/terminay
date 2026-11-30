@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { pickOption, settingsChoice } from './support/settings';
 
 type UpdateStatus = { channel: string; checkedAt: string | null };
 
@@ -31,24 +32,21 @@ test('selecting each update channel starts a check on that channel', async ({
 		page: mainWindow,
 		sectionId: 'update-channel',
 	});
-	const select = settingsWindow
-		.locator('.settings-row', {
-			has: settingsWindow.locator('.settings-row-label', {
-				hasText: /^Update channel$/u,
-			}),
-		})
-		.locator('select');
+	const choice = settingsChoice(settingsWindow, 'Update channel');
 	await expect(settingsWindow.locator('.settings-status')).toHaveText('Saved');
-	await expect(select).toHaveValue('stable');
-	await expect(select.locator('option')).toHaveText([
+	await expect(choice).toHaveAttribute('data-value', 'stable');
+	await choice.click();
+	await expect(settingsWindow.getByRole('listbox').getByRole('option')).toHaveText([
 		'Stable',
 		'Nightly',
 		'Canary',
 	]);
+	await settingsWindow.keyboard.press('Escape');
+	await expect(settingsWindow.getByRole('listbox')).toHaveCount(0);
 
 	let previous = (await checkForUpdate(mainWindow)).checkedAt;
 	for (const channel of ['canary', 'nightly', 'stable']) {
-		await select.selectOption(channel);
+		await pickOption(choice, channel);
 		await expect(settingsWindow.locator('.settings-status')).toHaveText(
 			'Saved',
 		);

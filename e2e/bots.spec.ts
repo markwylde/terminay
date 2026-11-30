@@ -3,6 +3,7 @@ import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, launchDesktopApp, test } from './fixtures';
+import { settingsSwitch } from './support/settings';
 import { prepareWindow } from './support/app';
 import {
 	activeHome,
@@ -1354,7 +1355,7 @@ test.describe('Home: Bots', () => {
 			page: mainWindow,
 			sectionId: 'terminay-mcp',
 		});
-		await settings.getByLabel('Enable Terminay MCP server').uncheck();
+		await settingsSwitch(settings, 'Enable Terminay MCP server').uncheck();
 		await expect(settings.locator('.settings-status')).toContainText('Saved');
 		await settings.close();
 		await expect(hint).toBeVisible();

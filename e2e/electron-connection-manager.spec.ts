@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { settingsCategory, settingsSidebar } from './support/settings';
 import { openRemoteMenu } from './support/ui';
 
 test('Electron opens Remote Access as the Local server\'s exposure page', async ({
@@ -7,17 +8,17 @@ test('Electron opens Remote Access as the Local server\'s exposure page', async 
 }) => {
 	await mainWindow.locator('.project-tabbar').waitFor({ state: 'visible' });
 	const manager = await appHarness.openRemoteAccessSettings(mainWindow);
-	await expect(manager.locator('.settings-sidebar')).toBeVisible();
+	await expect(settingsSidebar(manager)).toBeVisible();
 	await expect(manager.locator('.settings-content')).toBeVisible();
 	await expect(
-		manager.getByRole('heading', { name: 'Local', level: 1 }),
+		settingsSidebar(manager).getByRole('heading', { name: 'Local', level: 2 }),
 	).toBeVisible();
 	// Remote Access belongs to the server it exposes: the Local tile is chosen.
 	await expect(
 		manager.locator('[data-settings-place="server"][aria-pressed="true"]'),
 	).toHaveAttribute('data-settings-place-name', 'Local');
 	await expect(
-		manager.locator('.settings-nav-item--active'),
+		manager.locator('[data-settings-category][aria-current="true"]'),
 	).toContainText('Remote Access');
 	await expect(manager.locator('[role="dialog"]')).toHaveCount(0);
 	const url = new URL(manager.url()).searchParams;
@@ -30,7 +31,7 @@ test('Electron opens Remote Access as the Local server\'s exposure page', async 
 	).toBeVisible();
 	await expect(manager.locator('#section-remote-access-host')).toBeVisible();
 	// No other Settings category draws the exposure options.
-	await manager.locator('.settings-nav-item', { hasText: 'Interaction' }).click();
+	await settingsCategory(manager, 'Interaction').click();
 	await expect(manager.locator('#section-remote-access-host')).toHaveCount(0);
 });
 
@@ -44,7 +45,7 @@ test('This device: Servers lists saved servers and adds one', async ({
 		manager.locator('[data-settings-place="device"]'),
 	).toHaveAttribute('aria-pressed', 'true');
 	await expect(
-		manager.locator('.settings-nav-item--active'),
+		manager.locator('[data-settings-category][aria-current="true"]'),
 	).toContainText('Servers');
 	const list = manager.getByRole('navigation', { name: 'Servers' });
 	await expect(list.locator('.settings-list-section-title')).toHaveText([

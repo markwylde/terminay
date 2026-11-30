@@ -127,7 +127,7 @@ test('the Macros shortcut opens Settings at Macros', async ({ electronApp, mainW
   const settings = await openChildWindow(electronApp, () =>
     mainWindow.keyboard.press(isMac ? 'Meta+;' : 'Control+;'),
   )
-  await expect(settings.locator('.settings-nav-item--active')).toContainText('Macros')
+  await expect(settings.locator('[data-settings-category][aria-current="true"]')).toContainText('Macros')
   await expect(settings.getByRole('button', { name: 'New macro', exact: true })).toBeVisible()
 })
 

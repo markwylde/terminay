@@ -3,6 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { settingsSwitch } from './support/settings';
 import { expectHomeSection } from './support/home-tabs';
 import { createStartedProject } from './support/project-start';
 import { submitTerminalCommand } from './support/terminal';
@@ -56,7 +57,7 @@ async function openPixel(
 		page,
 		sectionId: 'pixel',
 	});
-	await settings.getByLabel('Enable Pixel').check();
+	await settingsSwitch(settings, 'Enable Pixel').check();
 	await expect(settings.locator('.settings-status')).toContainText('Saved');
 	await settings.close();
 	const dock = page.locator('.workspace-status-bar .pixel-dock--status-bar');

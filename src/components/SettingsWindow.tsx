@@ -12,8 +12,26 @@ import { FitAddon } from '@xterm/addon-fit';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
-import { useConfirm } from '@terminay/design-system';
+import {
+	Actions,
+	Banner,
+	Button,
+	Choice,
+	EmptyState,
+	Field,
+	Form,
+	MenuButton,
+	type Option,
+	Placeholder,
+	Row,
+	Section,
+	Status,
+	SwitchRow,
+	Text,
+	useConfirm,
+} from '@terminay/design-system';
 import type { ReactNode } from 'react';
+import { getCategoryIcon } from './settings/categoryIcons';
 import {
 	useCallback,
 	useEffect,
@@ -432,26 +450,11 @@ function TerminalPreview({ settings }: { settings: TerminalSettings }) {
 	return <div className="settings-preview-terminal" ref={containerRef} />;
 }
 
-function Switch({
-	checked,
-	onChange,
-	label,
-}: {
-	checked: boolean;
-	onChange: (val: boolean) => void;
-	label: string;
-}) {
-	return (
-		<label className="settings-switch" aria-label={label}>
-			<input
-				type="checkbox"
-				checked={checked}
-				onChange={(e) => onChange(e.target.checked)}
-			/>
-			<span className="settings-slider"></span>
-		</label>
-	);
-}
+const FILE_VIEWER_MODES: Option[] = [
+	{ value: 'preview', label: 'Preview' },
+	{ value: 'text', label: 'Text' },
+	{ value: 'hex', label: 'Hex' },
+];
 
 function CustomFileExtensionRow({
 	defaultMode,
@@ -480,231 +483,43 @@ function CustomFileExtensionRow({
 	};
 
 	return (
-		<div className="settings-custom-extensions__item">
-			<input
-				className="settings-input-text settings-custom-extensions__extension"
-				type="text"
+		// biome-ignore lint/a11y/useSemanticElements: a fieldset would draw its own frame around fields the design system already lays out.
+		<div
+			className="settings-custom-extensions__item"
+			role="group"
+			aria-label={`${extension} files`}
+		>
+			<Field
+				label="File extension"
 				value={extensionDraft}
 				placeholder=".log"
-				aria-label="File extension"
 				onBlur={saveExtension}
-				onChange={(event) => setExtensionDraft(event.target.value)}
+				onChange={setExtensionDraft}
 				onKeyDown={(event) => {
 					if (event.key === 'Enter') {
 						event.currentTarget.blur();
 					}
 				}}
 			/>
-			<select
-				className="settings-select settings-custom-extensions__mode"
+			<Choice
+				label="Default file viewer tab"
 				value={defaultMode}
-				aria-label="Default file viewer tab"
-				onChange={(event) =>
-					onUpdate(index, {
-						defaultMode: event.target.value as FileViewerDefaultMode,
-					})
+				options={FILE_VIEWER_MODES}
+				onChange={(next) =>
+					onUpdate(index, { defaultMode: next as FileViewerDefaultMode })
 				}
-			>
-				<option value="preview">Preview</option>
-				<option value="text">Text</option>
-				<option value="hex">HEX</option>
-			</select>
-			<button
-				type="button"
-				className="settings-danger-button settings-danger-button--quiet"
-				onClick={() => onRemove(index)}
-			>
-				Remove
-			</button>
+			/>
+			<Actions>
+				<Button
+					kind="danger"
+					aria-label={`Delete the ${extension} default`}
+					onClick={() => onRemove(index)}
+				>
+					Delete
+				</Button>
+			</Actions>
 		</div>
 	);
-}
-
-function renderCategoryIcon(title: string, children: ReactNode) {
-	return (
-		<svg
-			width={16}
-			height={16}
-			viewBox="0 0 24 24"
-			fill="none"
-			stroke="currentColor"
-			strokeWidth={1.5}
-			strokeLinecap="round"
-			strokeLinejoin="round"
-			role="img"
-		>
-			<title>{title}</title>
-			{children}
-		</svg>
-	);
-}
-
-function getCategoryIcon(id: CategoryId) {
-	switch (id) {
-		case 'servers':
-			return renderCategoryIcon(
-				'Servers',
-				<>
-					<rect x="4" y="4" width="16" height="6" rx="1.5" />
-					<rect x="4" y="14" width="16" height="6" rx="1.5" />
-					<path d="M8 7h.01" />
-					<path d="M8 17h.01" />
-				</>,
-			);
-		case 'macros':
-			return renderCategoryIcon(
-				'Macros',
-				<>
-					<rect x="3" y="5" width="18" height="14" rx="2" />
-					<path d="m7 10 2.5 2L7 14" />
-					<path d="M12 14h5" />
-				</>,
-			);
-		case 'workflows':
-			return renderCategoryIcon(
-				'Workflows',
-				<>
-					<circle cx="6" cy="6" r="2" />
-					<circle cx="6" cy="18" r="2" />
-					<path d="M6 8v8" />
-					<path d="M11 6h9" />
-					<path d="M11 12h9" />
-					<path d="M11 18h9" />
-				</>,
-			);
-		case 'remote':
-			return renderCategoryIcon(
-				'Remote Access',
-				<>
-					<path d="M5 12a7 7 0 0 1 14 0" />
-					<path d="M8.5 12a3.5 3.5 0 0 1 7 0" />
-					<circle cx="12" cy="16" r="1.4" />
-					<path d="M12 17.5v2.5" />
-				</>,
-			);
-		case 'recording':
-			return renderCategoryIcon(
-				'Recording',
-				<>
-					<circle cx="12" cy="12" r="7" />
-					<circle cx="12" cy="12" r="2.5" fill="currentColor" />
-					<path d="M5 19l14-14" />
-				</>,
-			);
-		case 'ai':
-			return renderCategoryIcon(
-				'AI',
-				<>
-					<path d="M12 3l1.7 4.6L18 9.3l-4.3 1.7L12 16l-1.7-5L6 9.3l4.3-1.7z" />
-					<path d="M19 14l.9 2.1L22 17l-2.1.9L19 20l-.9-2.1L16 17l2.1-.9z" />
-					<path d="M5 14l.7 1.6L7 16l-1.3.4L5 18l-.7-1.6L3 16l1.3-.4z" />
-				</>,
-			);
-		case 'shell':
-			return renderCategoryIcon(
-				'Shell',
-				<>
-					<path d="M4 7h16v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
-					<path d="M4 7l3-3h10l3 3" />
-					<path d="m9 12 2 2-2 2" />
-					<line x1="13.5" y1="16" x2="16.5" y2="16" />
-				</>,
-			);
-		case 'files':
-			return renderCategoryIcon(
-				'Files',
-				<>
-					<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-					<path d="M14 2v6h6" />
-					<path d="M8 13h8M8 17h5" />
-				</>,
-			);
-		case 'appearance':
-			return renderCategoryIcon(
-				'Appearance',
-				<>
-					<circle cx="12" cy="12" r="5" />
-					<path d="M12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4" />
-				</>,
-			);
-		case 'cursor':
-			return renderCategoryIcon(
-				'Cursor',
-				<path d="m4 4 7.07 17 2.51-7.39L21 11.07z" />,
-			);
-		case 'interaction':
-			return renderCategoryIcon(
-				'Interaction',
-				<>
-					<rect x="2" y="4" width="20" height="16" rx="2" />
-					<path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10" />
-				</>,
-			);
-		case 'keyboard':
-			return renderCategoryIcon(
-				'Shortcuts',
-				<>
-					<rect x="3" y="5" width="18" height="14" rx="2" />
-					<path d="M7 9h.01M11 9h.01M15 9h.01M17 13h.01M13 13H7" />
-				</>,
-			);
-		case 'scrolling':
-			return renderCategoryIcon(
-				'Scrolling',
-				<>
-					<line x1="12" y1="5" x2="12" y2="19" />
-					<polyline points="19 12 12 19 5 12" />
-				</>,
-			);
-		case 'accessibility':
-			return renderCategoryIcon(
-				'Accessibility',
-				<>
-					<circle cx="12" cy="12" r="10" />
-					<circle cx="12" cy="10" r="3" />
-					<path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662" />
-				</>,
-			);
-		case 'updates':
-			return renderCategoryIcon(
-				'Updates',
-				<>
-					<path d="M21 12a9 9 0 1 1-2.64-6.36" />
-					<polyline points="21 3 21 9 15 9" />
-				</>,
-			);
-		case 'theme':
-			return renderCategoryIcon(
-				'Theme',
-				<>
-					<circle cx="13.5" cy="6.5" r=".5" fill="currentColor" />
-					<circle cx="17.5" cy="10.5" r=".5" fill="currentColor" />
-					<circle cx="8.5" cy="7.5" r=".5" fill="currentColor" />
-					<circle cx="6.5" cy="12.5" r=".5" fill="currentColor" />
-					<path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z" />
-				</>,
-			);
-		case 'import-export':
-			return renderCategoryIcon(
-				'Import & Export',
-				<>
-					<path d="M4 8h13" />
-					<path d="m14 5 3 3-3 3" />
-					<path d="M20 16H7" />
-					<path d="m10 13-3 3 3 3" />
-				</>,
-			);
-		case 'diagnostics':
-			return renderCategoryIcon(
-				'Diagnostics',
-				<>
-					<circle cx="12" cy="12" r="9" />
-					<path d="M12 8v4l2.5 2.5" />
-				</>,
-			);
-		default:
-			return renderCategoryIcon('Category', <circle cx="12" cy="12" r="10" />);
-	}
 }
 
 export function SettingsWindow({
@@ -1007,6 +822,8 @@ export function SettingsWindow({
 		useState(false);
 	const [isSaving, setIsSaving] = useState(false);
 	const [saveError, setSaveError] = useState<string | null>(null);
+	// The setting a failed save was for, and the value it still has.
+	const [saveErrorSubject, setSaveErrorSubject] = useState<string | null>(null);
 	const [showPreview, setShowPreview] = useState(true);
 	const [previewHeight, setPreviewHeight] = useState(240);
 	const [remoteStatus, setRemoteStatus] = useState<RemoteAccessStatus | null>(
@@ -1448,7 +1265,7 @@ export function SettingsWindow({
 	}, [activeCategoryId, activeSectionId, filteredSections, normalizedQuery]);
 
 	useEffect(() => {
-		const root = contentRef.current;
+		const root = contentRef.current?.closest('.tds-pane');
 		if (!root) {
 			return;
 		}
@@ -1525,13 +1342,14 @@ export function SettingsWindow({
 				setDraft(optimisticDraft);
 			}
 			setSaveError(null);
+			setSaveErrorSubject(null);
 			setIsSaving(true);
 
 			const result = await mutationCoordinatorRef.current.run(operation, () =>
 				settingsClient.get<TerminalSettings>(),
 			);
 			if (!result.current) {
-				return;
+				return false;
 			}
 			if (result.snapshot !== null) {
 				draftRef.current = result.snapshot;
@@ -1545,6 +1363,7 @@ export function SettingsWindow({
 				);
 			}
 			setIsSaving(false);
+			return result.error !== undefined;
 		},
 		[settingsClient],
 	);
@@ -1579,7 +1398,23 @@ export function SettingsWindow({
 					: 'gpt-4o-transcribe',
 			);
 		}
-		await saveDraft(nextDraft);
+		const failed = await saveDraft(nextDraft);
+		if (!failed) return;
+		// The draft is the server's again: say which setting, and what it still is.
+		const saved = getValueAtPath(draftRef.current, field.key);
+		const words =
+			field.input === 'boolean'
+				? saved
+					? 'on'
+					: 'off'
+				: field.input === 'select'
+					? (field.options?.find((option) => option.value === saved)?.label ?? String(saved))
+					: field.input === 'number' || field.input === 'text'
+						? String(saved)
+						: '';
+		setSaveErrorSubject(
+			words ? `${field.label} is still ${words}.` : `${field.label} is back at its saved value.`,
+		);
 	};
 
 	const updateShortcut = useCallback(
@@ -1794,68 +1629,47 @@ export function SettingsWindow({
 		const selectedDeviceStillAvailable =
 			selectedValue.length === 0 ||
 			options.some((option) => option.deviceId === selectedValue);
+		const allowed = dictationMicrophonePermissionStatus === 'granted';
+		const access = allowed
+			? 'Microphone access is allowed.'
+			: dictationMicrophonePermissionStatus === 'denied'
+				? 'Microphone access is blocked. Allow it to choose a microphone.'
+				: 'Allow microphone access to choose a microphone.';
+		const problem = !selectedDeviceStillAvailable
+			? 'The selected microphone is no longer available.'
+			: (dictationMicrophoneError ?? undefined);
 
 		return (
-			<div className="settings-shortcut-editor">
-				<div className="settings-shortcut-value">
-					<select
-						className="settings-select"
-						value={selectedDeviceStillAvailable ? selectedValue : ''}
-						disabled={
-							isLoadingDictationMicrophones ||
-							dictationMicrophonePermissionStatus !== 'granted'
-						}
-						onChange={(event) => void updateField(field, event.target.value)}
-					>
-						{options.map((device) => (
-							<option
-								key={device.deviceId || 'default'}
-								value={device.deviceId}
-							>
-								{device.label}
-							</option>
-						))}
-					</select>
-					<span
-						className={`settings-shortcut-chip${
-							dictationMicrophonePermissionStatus === 'granted'
-								? ''
-								: ' settings-shortcut-chip--muted'
-						}`}
-					>
-						{dictationMicrophonePermissionStatus}
-					</span>
-				</div>
-				{!selectedDeviceStillAvailable ? (
-					<span className="settings-shortcut-warning">
-						The selected microphone is no longer available.
-					</span>
-				) : dictationMicrophoneError ? (
-					<span className="settings-shortcut-warning">
-						{dictationMicrophoneError}
-					</span>
-				) : null}
-				<div className="settings-shortcut-actions">
-					{dictationMicrophonePermissionStatus !== 'granted' ? (
-						<button
-							type="button"
-							className="settings-secondary-button settings-secondary-button--small"
-							disabled={isLoadingDictationMicrophones}
+			<>
+				<Choice
+					label={field.label}
+					value={selectedDeviceStillAvailable ? selectedValue : ''}
+					options={options.map((device) => ({
+						value: device.deviceId,
+						label: device.label,
+					}))}
+					off={isLoadingDictationMicrophones || !allowed}
+					onChange={(next) => void updateField(field, next)}
+					help={`${field.description} ${access}`}
+					{...(problem === undefined ? {} : { error: problem })}
+				/>
+				<Actions>
+					{allowed ? null : (
+						<Button
+							busy={isLoadingDictationMicrophones}
 							onClick={() => void loadDictationMicrophones(true)}
 						>
-							Allow Access
-						</button>
-					) : null}
-					<button
-						type="button"
-						className="settings-secondary-button settings-secondary-button--small"
-						disabled={isLoadingDictationMicrophones}
+							Allow access
+						</Button>
+					)}
+					<Button
+						busy={isLoadingDictationMicrophones}
 						onClick={() => void loadDictationMicrophones(false)}
 					>
-						{isLoadingDictationMicrophones ? 'Refreshing' : 'Refresh'}
-					</button>
-				</div>
-			</div>
+						Refresh
+					</Button>
+				</Actions>
+			</>
 		);
 	};
 
@@ -2068,113 +1882,86 @@ export function SettingsWindow({
 		);
 	};
 
+	/** A provider's models as a choice, or why there are none to choose. */
+	const renderModelControl = (
+		field: SettingsFieldDefinition,
+		value: boolean | number | string,
+		provider: Readonly<{
+			name: string;
+			models: readonly AiModelOption[];
+			loading: boolean;
+			error: string | null;
+		}>,
+	) => {
+		const none = { label: field.label, value: null, options: [], off: true, onChange: () => {} };
+		if (provider.loading)
+			return (
+				<Choice
+					{...none}
+					placeholder={`Loading ${provider.name} models`}
+					help={field.description}
+				/>
+			);
+		if (provider.error)
+			return <Choice {...none} placeholder="Not available" error={provider.error} />;
+		if (provider.models.length === 0)
+			return (
+				<Choice
+					{...none}
+					placeholder="Not available"
+					error={`No ${provider.name} models are available.`}
+				/>
+			);
+		return (
+			<Choice
+				label={field.label}
+				value={String(value)}
+				options={provider.models.map((model) => ({
+					value: model.id,
+					label: model.label,
+				}))}
+				onChange={(next) => void updateField(field, next)}
+				help={field.description}
+			/>
+		);
+	};
+
 	const renderCodexModelControl = (
 		field: SettingsFieldDefinition,
 		value: boolean | number | string,
-	) => {
-		if (isLoadingCodexModels) {
-			return (
-				<span className="settings-row-description">
-					Loading Codex models...
-				</span>
-			);
-		}
-
-		if (codexModelsError) {
-			return (
-				<span className="settings-shortcut-warning">{codexModelsError}</span>
-			);
-		}
-
-		if (codexModels.length === 0) {
-			return (
-				<span className="settings-shortcut-warning">
-					No Codex models are available.
-				</span>
-			);
-		}
-
-		return (
-			<select
-				className="settings-select"
-				value={String(value)}
-				onChange={(e) => void updateField(field, e.target.value)}
-			>
-				{codexModels.map((model) => (
-					<option key={model.id} value={model.id}>
-						{model.label}
-					</option>
-				))}
-			</select>
-		);
-	};
+	) =>
+		renderModelControl(field, value, {
+			name: 'Codex',
+			models: codexModels,
+			loading: isLoadingCodexModels,
+			error: codexModelsError,
+		});
 
 	const renderClaudeCodeModelControl = (
 		field: SettingsFieldDefinition,
 		value: boolean | number | string,
-	) => {
-		if (isLoadingClaudeCodeModels) {
-			return (
-				<span className="settings-row-description">
-					Loading Claude Code models...
-				</span>
-			);
-		}
-
-		if (claudeCodeModelsError) {
-			return (
-				<span className="settings-shortcut-warning">
-					{claudeCodeModelsError}
-				</span>
-			);
-		}
-
-		if (claudeCodeModels.length === 0) {
-			return (
-				<span className="settings-shortcut-warning">
-					No Claude Code models are available.
-				</span>
-			);
-		}
-
-		return (
-			<select
-				className="settings-select"
-				value={String(value)}
-				onChange={(e) => void updateField(field, e.target.value)}
-			>
-				{claudeCodeModels.map((model) => (
-					<option key={model.id} value={model.id}>
-						{model.label}
-					</option>
-				))}
-			</select>
-		);
-	};
+	) =>
+		renderModelControl(field, value, {
+			name: 'Claude Code',
+			models: claudeCodeModels,
+			loading: isLoadingClaudeCodeModels,
+			error: claudeCodeModelsError,
+		});
 
 	const renderCustomFileExtensionDefaults = () => (
-		<div className="settings-custom-extensions">
-			<div className="settings-custom-extensions__header">
-				<div>
-					<span className="settings-row-label">Custom extension defaults</span>
-					<span className="settings-row-description">
-						Choose which tab opens first for specific file extensions.
-					</span>
-				</div>
-				<button
-					type="button"
-					className="settings-secondary-button settings-secondary-button--small"
-					onClick={() => void addCustomFileExtension()}
-				>
-					Add Extension
-				</button>
-			</div>
+		<Section title="Custom extension defaults">
+			<Text>Choose which tab opens first for specific file extensions.</Text>
 			{draft.fileViewer.customFileExtensions.length === 0 ? (
-				<p className="settings-empty-state settings-custom-extensions__empty">
-					No custom extension defaults.
-				</p>
+				<EmptyState
+					text="No custom extension defaults yet."
+					action={{
+						label: 'Add extension',
+						kind: 'outlined',
+						onPress: () => void addCustomFileExtension(),
+					}}
+				/>
 			) : (
-				<div className="settings-custom-extensions__list">
+				<Form card label="Custom extension defaults">
 					{draft.fileViewer.customFileExtensions.map((entry, index) => (
 						<CustomFileExtensionRow
 							key={entry.extension}
@@ -2189,133 +1976,156 @@ export function SettingsWindow({
 							}
 						/>
 					))}
-				</div>
+					<Actions>
+						<Button onClick={() => void addCustomFileExtension()}>
+							Add extension
+						</Button>
+					</Actions>
+				</Form>
 			)}
+		</Section>
+	);
+
+	/** A control that still draws itself, in the row it was made for. */
+	const legacyRow = (field: SettingsFieldDefinition, control: ReactNode) => (
+		<div className="settings-edge">
+			<div className="settings-row settings-row--on-edge">
+				<div className="settings-row-info">
+					<span className="settings-row-label">{field.label}</span>
+					<span className="settings-row-description">{field.description}</span>
+				</div>
+				<div className="settings-row-control">{control}</div>
+			</div>
 		</div>
 	);
 
-	const renderFieldControl = (field: SettingsFieldDefinition) => {
+	/** One setting: its label, its control, and its help or error. */
+	const renderField = (field: SettingsFieldDefinition) => {
 		const value = getValueAtPath(draft, field.key);
 
 		if (field.key === 'dictation.parakeetRuntime') {
 			const state = parakeetStatus?.state ?? 'not-installed';
 			const installProgress = Math.round((parakeetStatus?.progress ?? 0) * 100);
+			const message = parakeetStatus?.message;
 			return (
-				<div className="settings-shortcut-editor">
-					<div className="settings-shortcut-value">
-						<span
-							className={`settings-shortcut-chip${state === 'ready' ? '' : ' settings-shortcut-chip--muted'}`}
-						>
-							{state === 'ready'
-								? 'Ready'
-								: state === 'installing'
-									? 'Installing…'
-									: state === 'unsupported'
-										? 'Unsupported'
-										: state === 'error'
-											? 'Setup failed'
-											: 'Not installed'}
-						</span>
-					</div>
+				<>
+					<Row
+						title={field.label}
+						wrap
+						detail={
+							message && state !== 'unsupported'
+								? `${field.description} ${message}`
+								: field.description
+						}
+						{...(state === 'unsupported'
+							? { off: message ?? 'This device cannot run on-device dictation.' }
+							: {})}
+						value={
+							state === 'ready' ? (
+								<Status status="done" />
+							) : state === 'installing' ? (
+								<Status status="working" detail={`${installProgress}%`} />
+							) : state === 'error' ? (
+								<Status status="failed" />
+							) : state === 'unsupported' ? undefined : (
+								'Not installed'
+							)
+						}
+						action={
+							<Button
+								busy={isInstallingParakeet}
+								off={state === 'unsupported'}
+								onClick={() => void installParakeet()}
+							>
+								{state === 'ready' ? 'Reinstall' : 'Install engine and model'}
+							</Button>
+						}
+					/>
 					{state === 'installing' ? (
-						<progress
-							className="settings-parakeet-progress"
-							max={100}
-							value={installProgress}
-							aria-label={`Installing on-device dictation: ${installProgress}%`}
-						/>
+						<div className="settings-edge">
+							<progress
+								className="settings-parakeet-progress"
+								max={100}
+								value={installProgress}
+								aria-label={`Installing on-device dictation: ${installProgress}%`}
+							/>
+						</div>
 					) : null}
-					{parakeetStatus?.message ? (
-						<span
-							className={
-								state === 'error' || state === 'unsupported'
-									? 'settings-shortcut-warning'
-									: 'settings-parakeet-status'
-							}
-						>
-							{parakeetStatus.message}
-						</span>
-					) : null}
-					<div className="settings-shortcut-actions">
-						<button
-							type="button"
-							className="settings-secondary-button settings-secondary-button--small"
-							disabled={isInstallingParakeet || state === 'unsupported'}
-							onClick={() => void installParakeet()}
-						>
-							{state === 'ready' ? 'Reinstall' : 'Install engine and model'}
-						</button>
-					</div>
-				</div>
+				</>
 			);
 		}
 
 		if (field.key === 'dictation.endpointUrl') {
-			return <TranscriptionEndpointControl key={selectedServerPlaceId} value={String(value)} save={(next) => updateField(field, next)} />;
+			return (
+				legacyRow(
+					field,
+					<TranscriptionEndpointControl key={selectedServerPlaceId} value={String(value)} save={(next) => updateField(field, next)} />,
+				)
+			);
 		}
 
 		if (field.key === 'dictation.customApiKey') {
-			return <DictationCredentialControl key={selectedServerPlaceId} client={serverAiClient} />;
+			return (
+				legacyRow(
+					field,
+					<DictationCredentialControl key={selectedServerPlaceId} client={serverAiClient} />,
+				)
+			);
 		}
 
 		if (field.key === 'dictation.openaiApiKey') {
-			const canSaveKey =
-				dictationOpenAiKeyDraft.trim().length > 0 &&
-				!isSavingDictationOpenAiKey;
+			const hasDraft = dictationOpenAiKeyDraft.trim().length > 0;
+			const canSaveKey = hasDraft && !isSavingDictationOpenAiKey;
 			return (
-				<div className="settings-shortcut-editor">
-					<div className="settings-shortcut-value">
-						<input
-							className="settings-input-text"
-							type="password"
-							value={dictationOpenAiKeyDraft}
-							placeholder={
-								dictationOpenAiKeyConfigured ? 'OpenAI API key saved' : 'sk-...'
+				<>
+					<Field
+						label={field.label}
+						type="password"
+						value={dictationOpenAiKeyDraft}
+						placeholder={
+							dictationOpenAiKeyConfigured ? 'OpenAI API key saved' : 'sk-...'
+						}
+						autoComplete="off"
+						spellCheck={false}
+						onChange={setDictationOpenAiKeyDraft}
+						onKeyDown={(event) => {
+							if (event.key === 'Enter' && canSaveKey) {
+								event.preventDefault();
+								void saveDictationOpenAiKey();
 							}
-							autoComplete="off"
-							spellCheck={false}
-							onChange={(event) =>
-								setDictationOpenAiKeyDraft(event.target.value)
-							}
-							onKeyDown={(event) => {
-								if (event.key === 'Enter' && canSaveKey) {
-									event.preventDefault();
-									void saveDictationOpenAiKey();
-								}
-							}}
-						/>
-						<span
-							className={`settings-shortcut-chip${dictationOpenAiKeyConfigured ? '' : ' settings-shortcut-chip--muted'}`}
-						>
-							{dictationOpenAiKeyConfigured ? 'Configured' : 'Not set'}
-						</span>
-					</div>
-					{dictationOpenAiKeyError ? (
-						<span className="settings-shortcut-warning">
-							{dictationOpenAiKeyError}
-						</span>
-					) : null}
-					<div className="settings-shortcut-actions">
-						<button
-							type="button"
-							className="settings-secondary-button settings-secondary-button--small"
-							disabled={!canSaveKey}
+						}}
+						help={`${field.description} ${
+							dictationOpenAiKeyConfigured ? 'A key is saved.' : 'No key is saved.'
+						}`}
+						{...(dictationOpenAiKeyError
+							? { error: dictationOpenAiKeyError }
+							: {})}
+					/>
+					<Actions>
+						<Button
+							busy={isSavingDictationOpenAiKey}
+							off={!hasDraft}
 							onClick={() => void saveDictationOpenAiKey()}
 						>
-							{isSavingDictationOpenAiKey ? 'Saving' : 'Save Key'}
-						</button>
-						<button
-							type="button"
-							className="settings-secondary-button settings-secondary-button--small"
-							disabled={
-								!dictationOpenAiKeyConfigured || isSavingDictationOpenAiKey
+							Save key
+						</Button>
+						<Button
+							kind="danger"
+							off={!dictationOpenAiKeyConfigured || isSavingDictationOpenAiKey}
+							onClick={() =>
+								void confirm({
+									title: 'Delete the OpenAI API key?',
+									body: `The key saved on ${placeTitle} is deleted, and dictation with OpenAI stops until a key is saved again. This cannot be undone.`,
+									verb: 'Delete',
+								}).then((yes) => {
+									if (yes) void clearDictationOpenAiKey();
+								})
 							}
-							onClick={() => void clearDictationOpenAiKey()}
 						>
-							Clear
-						</button>
-					</div>
-				</div>
+							Delete key…
+						</Button>
+					</Actions>
+				</>
 			);
 		}
 
@@ -2327,6 +2137,7 @@ export function SettingsWindow({
 			const command = field.key.replace('keyboardShortcuts.', '') as AppCommand;
 			const normalizedValue = normalizeAccelerator(String(value));
 			const isDefault = normalizedValue === defaultKeyboardShortcuts[command];
+			const listening = listeningShortcutKey === field.key;
 			const displayValue = normalizedValue
 				? getCommandShortcutLabel(
 						draft.keyboardShortcuts,
@@ -2343,61 +2154,47 @@ export function SettingsWindow({
 				: null;
 
 			return (
-				<div className="settings-shortcut-editor">
-					<div className="settings-shortcut-value">
-						<input
-							className="settings-input-text settings-shortcut-input"
-							type="text"
-							value={
-								listeningShortcutKey === field.key
-									? 'Listening...'
-									: String(value)
-							}
-							placeholder={field.placeholder}
-							onFocus={() => {
-								if (listeningShortcutKey !== field.key) {
-									setListeningShortcutKey(field.key);
-								}
-							}}
-							onClick={() => setListeningShortcutKey(field.key)}
-							readOnly
-						/>
-						<span
-							className={`settings-shortcut-chip${normalizedValue ? '' : ' settings-shortcut-chip--muted'}`}
-						>
-							{displayValue}
-						</span>
-					</div>
-					{conflict ? (
-						<span className="settings-shortcut-warning">
-							Also used by {conflict[0].replace(/-/g, ' ')}
-						</span>
-					) : null}
-					<div className="settings-shortcut-actions">
-						<button
-							type="button"
-							className={`settings-secondary-button settings-secondary-button--small${listeningShortcutKey === field.key ? ' settings-shortcut-listen-button--active' : ''}`}
-							onClick={() => setListeningShortcutKey(field.key)}
-						>
-							{listeningShortcutKey === field.key ? 'Press keys' : 'Listen'}
-						</button>
-						<button
-							type="button"
-							className="settings-secondary-button settings-secondary-button--small"
-							onClick={() => void updateShortcut(field.key, '')}
-						>
-							Clear
-						</button>
-						<button
-							type="button"
-							className="settings-secondary-button settings-secondary-button--small"
-							disabled={isDefault}
-							onClick={() => resetShortcut(field)}
-						>
-							Reset
-						</button>
-					</div>
-				</div>
+				<Row
+					title={field.label}
+					wrap
+					detail={
+						conflict
+							? `Also used by ${conflict[0].replace(/-/g, ' ')}`
+							: field.description
+					}
+					value={listening ? 'Press keys' : displayValue}
+					data-shortcut={String(value)}
+					data-shortcut-listening={listening ? 'true' : undefined}
+					data-shortcut-conflict={conflict ? 'true' : undefined}
+					action={
+						<>
+							<Button
+								kind="quiet"
+								aria-pressed={listening}
+								onClick={() => setListeningShortcutKey(field.key)}
+							>
+								Record
+							</Button>
+							<MenuButton
+								icon="more"
+								label={`${field.label} shortcut`}
+								items={[
+									{
+										id: 'clear',
+										label: 'Clear shortcut',
+										onSelect: () => void updateShortcut(field.key, ''),
+									},
+									{
+										id: 'reset',
+										label: 'Reset to default',
+										...(isDefault ? { off: 'This is the default.' } : {}),
+										onSelect: () => resetShortcut(field),
+									},
+								]}
+							/>
+						</>
+					}
+				/>
 			);
 		}
 
@@ -2420,83 +2217,70 @@ export function SettingsWindow({
 		switch (field.input) {
 			case 'boolean':
 				return (
-					<Switch
-						checked={Boolean(value)}
-						onChange={(val) => void updateField(field, val)}
+					<SwitchRow
 						label={field.label}
+						detail={field.description}
+						checked={Boolean(value)}
+						onChange={(next) => void updateField(field, next)}
 					/>
 				);
 			case 'select':
 				return (
-					<select
-						className="settings-select"
-						aria-label={field.label}
+					<Choice
+						label={field.label}
 						value={String(value)}
-						onChange={(e) => void updateField(field, e.target.value)}
-					>
-						{field.options?.map((opt) => (
-							<option key={opt.value} value={opt.value}>
-								{opt.label}
-							</option>
-						))}
-					</select>
+						options={field.options ?? []}
+						onChange={(next) => void updateField(field, next)}
+						help={field.description}
+					/>
 				);
 			case 'number':
 				return (
-					<div className="settings-input-number-container">
-						<input
-							className="settings-input-range"
-							type="range"
-							min={field.min}
-							max={field.max}
-							step={field.step}
-							value={Number(value)}
-							onChange={(e) => void updateField(field, Number(e.target.value))}
-						/>
-						<input
-							className="settings-input-number"
-							type="number"
-							min={field.min}
-							max={field.max}
-							step={field.step}
-							value={Number(value)}
-							onChange={(e) => void updateField(field, Number(e.target.value))}
-						/>
-					</div>
+					<Field
+						label={field.label}
+						type="number"
+						inputMode="decimal"
+						min={field.min}
+						max={field.max}
+						step={field.step}
+						{...(field.min === undefined || field.max === undefined
+							? {}
+							: {
+									range: {
+										min: field.min,
+										max: field.max,
+										...(field.step === undefined ? {} : { step: field.step }),
+									},
+								})}
+						value={String(value)}
+						onChange={(next) => void updateField(field, Number(next))}
+						help={field.description}
+					/>
 				);
 			case 'text': {
 				const problem = field.validate?.(draft);
-				const input = (
-					<input
-						className="settings-input-text"
-						type="text"
-						aria-label={field.label}
+				return (
+					<Field
+						label={field.label}
 						value={String(value)}
 						placeholder={field.placeholder}
-						aria-invalid={problem === undefined ? undefined : true}
-						onChange={(e) => void updateField(field, e.target.value)}
+						onChange={(next) => void updateField(field, next)}
+						help={field.description}
+						{...(problem === undefined ? {} : { error: problem })}
 					/>
-				);
-				return problem === undefined ? (
-					input
-				) : (
-					<div className="settings-input-text-validated">
-						{input}
-						<p className="settings-field-error" role="alert">
-							{problem}
-						</p>
-					</div>
 				);
 			}
 			case 'textarea':
 				return (
-					<textarea
-						className="settings-input-textarea"
+					<Field
+						label={field.label}
+						rows={10}
+						mono
 						value={String(value)}
 						placeholder={field.placeholder}
-						rows={10}
 						spellCheck={false}
-						onChange={(e) => void updateField(field, e.target.value)}
+						onChange={(next) => void updateField(field, next)}
+						help={field.description}
 					/>
 				);
 			case 'color': {
@@ -2517,68 +2301,74 @@ export function SettingsWindow({
 					: fallbackValue;
 
 				return (
-					<div className="settings-color-container">
-						<select
-							className="settings-select settings-color-mode-select"
+					<>
+						<Choice
+							label={field.label}
 							value={isTabThemeHue ? TAB_THEME_HUE_COLOR_VALUE : 'custom'}
-							onChange={(e) => {
-								const nextValue =
-									e.target.value === TAB_THEME_HUE_COLOR_VALUE
+							options={[
+								{
+									value: 'custom',
+									label: 'Custom colour',
+									mark: (
+										<span
+											className="settings-color-chip"
+											style={{ background: colorValue }}
+											aria-hidden="true"
+										/>
+									),
+								},
+								{
+									value: TAB_THEME_HUE_COLOR_VALUE,
+									label: 'Tab theme hue',
+									mark: (
+										<span
+											className="settings-color-chip settings-color-chip--hue"
+											style={{ filter: `brightness(${tabHueBrightness / 60})` }}
+											aria-hidden="true"
+										/>
+									),
+								},
+							]}
+							onChange={(next) =>
+								void updateField(
+									field,
+									next === TAB_THEME_HUE_COLOR_VALUE
 										? TAB_THEME_HUE_COLOR_VALUE
-										: colorValue;
-								void updateField(field, nextValue);
-							}}
-						>
-							<option value="custom">Custom colour</option>
-							<option value={TAB_THEME_HUE_COLOR_VALUE}>Tab Theme Hue</option>
-						</select>
+										: colorValue,
+								)
+							}
+							help={field.description}
+						/>
 						{isTabThemeHue ? (
-							<div className="settings-tab-hue-controls">
-								<span className="settings-tab-hue-chip">
-									<span
-										className="settings-tab-hue-chip-swatch"
-										style={{ filter: `brightness(${tabHueBrightness / 60})` }}
-										aria-hidden="true"
-									/>
-									Tab Theme Hue
-								</span>
-								<input
-									className="settings-tab-hue-brightness"
-									type="range"
-									min={0}
-									max={100}
-									step={1}
-									value={tabHueBrightness}
-									aria-label="Tab theme hue brightness"
-									title="Brightness"
-									onChange={(e) =>
-										void updateField(
-											field,
-											buildTabThemeHueValue(Number(e.target.value)),
-										)
-									}
-								/>
-								<span className="settings-tab-hue-brightness-value">
-									{tabHueBrightness}%
-								</span>
-							</div>
+							<Field
+								label={`${field.label} brightness`}
+								type="number"
+								inputMode="numeric"
+								range={{ min: 0, max: 100, step: 1 }}
+								value={String(tabHueBrightness)}
+								onChange={(next) =>
+									void updateField(field, buildTabThemeHueValue(Number(next)))
+								}
+								help="From 0 to 100 percent."
+							/>
 						) : (
-							<>
+							<div className="settings-color-value">
+								<Field
+									label={`${field.label} value`}
+									mono
+									value={stringValue}
+									onChange={(next) => void updateField(field, next)}
+								/>
 								<input
 									className="settings-color-swatch"
 									type="color"
+									aria-label={`${field.label} picker`}
 									value={colorValue.slice(0, 7)}
 									onChange={(e) => void updateField(field, e.target.value)}
 								/>
-								<input
-									className="settings-input-text settings-color-text"
-									type="text"
-									value={stringValue}
-									onChange={(e) => void updateField(field, e.target.value)}
-								/>
-							</>
+							</div>
 						)}
-					</div>
+					</>
 				);
 			}
 			default:
@@ -2618,145 +2408,95 @@ export function SettingsWindow({
 		};
 	}, [listeningShortcutKey, updateShortcut]);
 
-	const settingsPreview =
-		['appearance', 'cursor', 'theme'].includes(activeCategoryId) &&
-		showPreview ? (
-			<>
-				<div
-					className="settings-preview-resizer"
-					onPointerDown={handleResizePointerDown}
-				/>
-				<div
-					className="settings-preview-dock"
-					style={{ height: previewHeight }}
-				>
-					<header className="settings-preview-header">
-						<span>Live Preview</span>
-						<button
-							onClick={() => setShowPreview(false)}
-							style={{
-								background: 'none',
-								border: 'none',
-								color: 'var(--settings-text-muted)',
-								cursor: 'pointer',
-								fontSize: 12,
-							}}
-						>
-							Hide
-						</button>
-					</header>
-					<TerminalPreview settings={draft} />
-				</div>
-			</>
-		) : undefined;
-
-	const collapsedSettingsPreview =
-		['appearance', 'cursor', 'theme'].includes(activeCategoryId) &&
-		!showPreview ? (
+	const previewShown = ['appearance', 'cursor', 'theme'].includes(activeCategoryId);
+	const settingsPreview = !previewShown ? undefined : showPreview ? (
+		<div className="settings-preview-dock" style={{ height: previewHeight }}>
 			<div
-				style={{
-					padding: '8px 16px',
-					borderTop: '1px solid var(--settings-border)',
-					background: 'var(--settings-sidebar-bg)',
-					textAlign: 'center',
-				}}
-			>
-				<button
-					onClick={() => setShowPreview(true)}
-					style={{
-						padding: '6px 16px',
-						borderRadius: 6,
-						background: 'var(--settings-accent)',
-						color: '#fff',
-						border: 'none',
-						cursor: 'pointer',
-						fontSize: 12,
-						fontWeight: 500,
-					}}
-				>
-					Show Live Preview
-				</button>
-			</div>
-		) : undefined;
-
-
-	const renderSettingsSection = (section: (typeof terminalSettingsSections)[number]) => (
-		<section
-			key={section.id}
-			id={`section-${section.id}`}
-			className="settings-section"
-		>
-			<div className="settings-section-title-row">
-				<h3 className="settings-section-title">{section.title}</h3>
-				{section.id === 'keyboard-shortcuts' ? (
-					<button
-						type="button"
-						className="settings-secondary-button settings-secondary-button--small"
-						onClick={() => void resetAllShortcuts()}
-					>
-						Reset All
-					</button>
-				) : null}
-			</div>
-			<div
-				className={
-					section.id === 'shell-launch'
-						? 'settings-shell-profile-container'
-						: 'settings-group'
-				}
-			>
-				{section.id === 'shell-launch' ? (
-					shellProfilesClient ? (
-						<ShellProfilesSettings
-							client={shellProfilesClient}
-							serverIdentity={serverIdentity}
-						/>
-					) : (
-						<div
-							className="settings-group shell-profiles-loading"
-							role="status"
-						>
-							Connect to a server to manage shell profiles.
-						</div>
-					)
-				) : null}
-				{section.fields.filter(isFieldVisible).map((field) => (
-					<div
-						key={field.key}
-						className={`settings-row${field.input === 'textarea' ? ' settings-row--stacked' : ''}`}
-					>
-						<div className="settings-row-info">
-							<span className="settings-row-label">
-								{field.label}
-							</span>
-							<span className="settings-row-description">
-								{field.description}
-							</span>
-						</div>
-						<div className="settings-row-control">
-							{renderFieldControl(field)}
-						</div>
-					</div>
-				))}
-				{section.id === 'remote-access-metrics' &&
-				applicationClient !== undefined ? (
-					<ConnectionMetricsSettings
-						client={applicationClient}
-						enabled={draft.remoteAccess.connectionMetrics}
-					/>
-				) : null}
-				{section.id === 'terminay-mcp' &&
-				connectedServersClient !== undefined ? (
-					<ConnectedMcpServersSettings client={connectedServersClient} />
-				) : null}
-				{section.id === 'file-viewer-refresh' ? (
-					<div className="settings-row settings-row--stacked">
-						{renderCustomFileExtensionDefaults()}
-					</div>
-				) : null}
-			</div>
-		</section>
+				className="settings-preview-resizer"
+				onPointerDown={handleResizePointerDown}
+			/>
+			<header className="settings-preview-header">
+				<span>Live preview</span>
+				<Button kind="quiet" onClick={() => setShowPreview(false)}>
+					Hide
+				</Button>
+			</header>
+			<TerminalPreview settings={draft} />
+		</div>
+	) : (
+		<div className="settings-preview-dock settings-preview-dock--closed">
+			<Actions>
+				<Button onClick={() => setShowPreview(true)}>Show live preview</Button>
+			</Actions>
+		</div>
 	);
+
+	const renderSettingsSection = (
+		section: (typeof terminalSettingsSections)[number],
+		heading: string = section.title,
+	) => {
+		const fields = section.fields.filter(isFieldVisible);
+		return (
+			<div
+				key={section.id}
+				id={`section-${section.id}`}
+				data-settings-section={section.id}
+			>
+				<Section title={heading}>
+					{section.id === 'shell-launch' ? (
+						<div className="settings-edge settings-shell-profile-container">
+							{shellProfilesClient ? (
+								<ShellProfilesSettings
+									client={shellProfilesClient}
+									serverIdentity={serverIdentity}
+								/>
+							) : (
+								<Text>Connect to a server to manage shell profiles.</Text>
+							)}
+						</div>
+					) : null}
+					{fields.length > 0 ? (
+						<Form card label={heading}>
+							{fields.map((field) => (
+								<div key={field.key} data-settings-field={field.key}>
+									{renderField(field)}
+								</div>
+							))}
+							{section.id === 'keyboard-shortcuts' ? (
+								<Actions>
+									<Button onClick={() => void resetAllShortcuts()}>
+										Reset all shortcuts
+									</Button>
+								</Actions>
+							) : null}
+						</Form>
+					) : null}
+					{section.id === 'file-viewer-refresh'
+						? renderCustomFileExtensionDefaults()
+						: null}
+					{section.id === 'remote-access-metrics' &&
+					applicationClient !== undefined ? (
+						<div className="settings-edge">
+							<div className="settings-group">
+								<ConnectionMetricsSettings
+									client={applicationClient}
+									enabled={draft.remoteAccess.connectionMetrics}
+								/>
+							</div>
+						</div>
+					) : null}
+					{section.id === 'terminay-mcp' &&
+					connectedServersClient !== undefined ? (
+						<div className="settings-edge">
+							<div className="settings-group">
+								<ConnectedMcpServersSettings client={connectedServersClient} />
+							</div>
+						</div>
+					) : null}
+				</Section>
+			</div>
+		);
+	};
 
 	/** A place's categories, in sidebar order, while no search is active. */
 	const categoryIdsFor = (kind: SettingsPlaceKind): string[] => {
@@ -2913,29 +2653,16 @@ export function SettingsWindow({
 							.join('. ')}
 						. Unsaved edits are lost if you leave now.
 					</p>
-					<div className="settings-inline-actions settings-modal-actions">
-						<button
-							type="button"
-							className="settings-secondary-button"
-							autoFocus
-							onClick={() => void settleLeave('keep')}
-						>
-							Keep editing
-						</button>
-						<button
-							type="button"
-							className="settings-danger-button"
-							onClick={() => void settleLeave('discard')}
-						>
-							Discard
-						</button>
-						<button
-							type="button"
-							className="settings-primary-button"
-							onClick={() => void settleLeave('save')}
-						>
+					<div className="settings-inline-actions settings-modal-actions tds-alone">
+						<Button kind="primary" onClick={() => void settleLeave('save')}>
 							Save
-						</button>
+						</Button>
+						<Button autoFocus onClick={() => void settleLeave('keep')}>
+							Keep editing
+						</Button>
+						<Button kind="danger" onClick={() => void settleLeave('discard')}>
+							Discard
+						</Button>
 					</div>
 				</div>
 			</InPageWindow>
@@ -2944,7 +2671,7 @@ export function SettingsWindow({
 	const statusText = isSaving
 		? 'Saving...'
 		: saveError
-			? `Not saved: ${saveError}`
+			? 'Not saved'
 			: isLoading
 				? 'Loading...'
 				: 'Saved';
@@ -2990,17 +2717,40 @@ export function SettingsWindow({
 	const serverUnavailable = placeKind === 'server' ? selectedServer?.unavailable : undefined;
 	const placeSubtitle =
 		placeKind === 'device' ? places.deviceSubtitle : selectedServer?.subtitle;
+	// What a search found: everything the results page draws. The settings
+	// shown, the collection items, and the pages that are not settings fields.
+	const shownCategoryIds = new Set<string>(displayedCategories.map((category) => category.id));
+	const matchCount =
+		(shownCategoryIds.has('diagnostics') ? 1 : 0) +
+		(shownCategoryIds.has('extensions') ? 1 : 0) +
+		(shownCategoryIds.has('updates') && placeKind === 'server' ? 1 : 0) +
+		filteredSections
+			.filter(
+				(section) =>
+					shownCategoryIds.has(section.categoryId) &&
+					!(section.categoryId === 'updates' && placeKind === 'server'),
+			)
+			.reduce((count, section) => count + section.fields.filter(isFieldVisible).length, 0) +
+		macroMatches.length +
+		workflowMatches.length +
+		serverMatches.length +
+		extensionMatches.length;
 	const renderShell = (
 		children: ReactNode,
 		parts?: Omit<SettingsCategoryParts, 'detail'>,
-		listTitle?: string,
+		page?: Readonly<{
+			/** Names a page that belongs to no category. */
+			title?: string;
+			/** The page is built from design-system parts. */
+			ownEdge?: boolean;
+		}>,
 	) => (
 		<SharedSettingsRouteBody
 			title={placeTitle}
 			{...(placeSubtitle === undefined ? {} : { subtitle: placeSubtitle })}
 			rail={rail}
 			{...(normalizedQuery
-				? {}
+				? { matchCount }
 				: {
 						scopeLine: placeScopeLine({
 							place: placeKind,
@@ -3016,6 +2766,11 @@ export function SettingsWindow({
 			}
 			activeCategoryId={activeCategoryId}
 			status={statusText}
+			{...(saveError === null
+				? {}
+				: {
+						problem: `${saveErrorSubject ?? 'The setting is back at its saved value.'} ${saveError}`,
+					})}
 			modal={leavePrompt}
 			onQueryChange={setQuery}
 			onCategorySelect={openCategory}
@@ -3032,24 +2787,24 @@ export function SettingsWindow({
 						? () => void resetDiagnostics()
 						: () => void resetAll()
 			}
+			// Resetting diagnostics asks nothing, so its name has no ellipsis.
+			resetLabel={
+				activeCategoryId === 'diagnostics' ? 'Reset to defaults' : 'Reset to defaults…'
+			}
 			{...(parts === undefined
-				? {
-						detailTitle: normalizedQuery
-							? 'Search results'
-							: visibleCategories.find((category) => category.id === activeCategoryId)
-									?.label,
-					}
+				? page?.title === undefined
+					? {}
+					: { detailTitle: page.title }
 				: {
 						listColumn: parts.list,
 						detailTitle: parts.detailTitle,
-						...(listTitle === undefined ? {} : { listTitle }),
 						...(parts.detailActions === undefined
 							? {}
 							: { detailActions: parts.detailActions }),
 					})}
+			{...(page?.ownEdge ? { ownEdge: true } : {})}
 			contentRef={contentRef}
 			preview={settingsPreview}
-			collapsedPreview={collapsedSettingsPreview}
 		>
 			{children}
 		</SharedSettingsRouteBody>
@@ -3057,27 +2812,36 @@ export function SettingsWindow({
 
 	if (awaitingServers) {
 		return renderShell(
-			<section className="settings-section" aria-label="Connecting" role="status">
-				<p className="settings-section-desc" data-settings-awaiting-servers="true">
-					Connecting to the server…
-				</p>
-			</section>,
+			<div data-settings-awaiting-servers="true">
+				<Placeholder rows={4} waitingFor="Connecting to the server" />
+			</div>,
+			undefined,
+			{ title: 'Connecting', ownEdge: true },
 		);
 	}
 
 	// A server that cannot answer shows its state, and is asked nothing.
 	if (serverUnavailable !== undefined) {
 		return renderShell(
-			<section className="settings-section" aria-label="Server unavailable" role="status">
-				<p className="settings-section-desc" data-settings-server-unavailable={serverUnavailable}>
-					{placeTitle}{' '}
-					{serverUnavailable === 'incompatible'
-						? 'runs a version this app cannot talk to. Upgrade it or this app, then its settings appear here.'
+			<Banner
+				title={
+					serverUnavailable === 'incompatible'
+						? `${placeTitle} runs a version this app cannot talk to`
 						: serverUnavailable === 'unreachable'
-							? 'cannot be reached. Its settings appear here once it reconnects.'
-							: 'is reconnecting. Its settings appear here once it is back.'}
-				</p>
-			</section>,
+							? `${placeTitle} cannot be reached`
+							: `${placeTitle} is reconnecting`
+				}
+				detail={
+					serverUnavailable === 'incompatible'
+						? 'Upgrade it or this app, then its settings appear here.'
+						: serverUnavailable === 'unreachable'
+							? 'Its settings appear here once it reconnects.'
+							: 'Its settings appear here once it is back.'
+				}
+				data={{ 'data-settings-server-unavailable': serverUnavailable }}
+			/>,
+			undefined,
+			{ title: 'Server unavailable', ownEdge: true },
 		);
 	}
 
@@ -3085,7 +2849,7 @@ export function SettingsWindow({
 		return (
 			<MacrosCategory
 				editor={macroEditor}
-				render={({ detail, ...parts }) => renderShell(detail, parts, 'Macros')}
+				render={({ detail, ...parts }) => renderShell(detail, parts)}
 			/>
 		);
 	}
@@ -3105,7 +2869,7 @@ export function SettingsWindow({
 				{...(workflowSettings.unavailable === undefined
 					? {}
 					: { unavailable: workflowSettings.unavailable })}
-				render={({ detail, ...parts }) => renderShell(detail, parts, 'Workflows')}
+				render={({ detail, ...parts }) => renderShell(detail, parts)}
 			/>
 		);
 	}
@@ -3127,7 +2891,7 @@ export function SettingsWindow({
 						: { selectedId: selectionFor('servers') }),
 					onSelect: (id) => selectCollectionItem('servers', id),
 					render: ({ detail, list, detailTitle }) =>
-						renderShell(detail, { list, detailTitle }, 'Servers'),
+						renderShell(detail, { list, detailTitle }),
 				})}
 			</>
 		);
@@ -3149,9 +2913,13 @@ export function SettingsWindow({
 						? `Exposed · ${trustedCount} trusted`
 						: 'Not exposed',
 					exposureActive: remoteStatus?.isRunning === true,
-					exposureDetail: filteredSections
-						.filter((section) => section.categoryId === 'remote')
-						.map(renderSettingsSection),
+					exposureDetail: (
+						<div className="settings-on-ruler">
+							{filteredSections
+								.filter((section) => section.categoryId === 'remote')
+								.map((section) => renderSettingsSection(section))}
+						</div>
+					),
 					selectedId: REMOTE_ACCESS_EXPOSURE_ID,
 					onSelect: () => {},
 					render: ({ detail }) => renderShell(detail),
@@ -3193,115 +2961,89 @@ export function SettingsWindow({
 					onSelect: (id) => selectCollectionItem('extensions', id),
 					onExtensionsChange: setKnownExtensions,
 					render: ({ detail, ...parts }) =>
-						renderShell(detail, parts, 'Extensions'),
+						renderShell(detail, parts),
 				}}
 			/>
 		);
 	}
 
+	const itemResult = (
+		key: string,
+		title: string,
+		categoryLabel: string,
+		open: () => void,
+	) => (
+		<Row
+			key={key}
+			title={title}
+			detail={categoryLabel}
+			end="next"
+			onPress={open}
+			data-settings-result={key}
+		/>
+	);
+
 	return renderShell(
 		<>
+			{normalizedQuery && matchCount === 0 ? (
+				<EmptyState
+					text="No settings match."
+					action={{ label: 'Clear search', kind: 'outlined', onPress: () => setQuery('') }}
+				/>
+			) : null}
 			{normalizedQuery &&
 			(macroMatches.length > 0 ||
 				workflowMatches.length > 0 ||
 				serverMatches.length > 0 ||
 				extensionMatches.length > 0) ? (
-				<section className="settings-section" aria-label="Matching items">
-					<h3 className="settings-section-title">Items</h3>
-					<div className="settings-group">
-						{macroMatches.map((macro) => (
-							<button
-								key={`macro:${macro.id}`}
-								type="button"
-								className="settings-row settings-row--button"
-								onClick={() => openCollectionItem('macros', macro.id)}
-							>
-								<span className="settings-row-info">
-									<span className="settings-row-label">{macro.title}</span>
-									<span className="settings-row-description">Macros</span>
-								</span>
-							</button>
-						))}
-						{workflowMatches.map((template) => (
-							<button
-								key={`workflow:${template.id}`}
-								type="button"
-								className="settings-row settings-row--button"
-								onClick={() => openCollectionItem('workflows', template.id)}
-							>
-								<span className="settings-row-info">
-									<span className="settings-row-label">{template.name}</span>
-									<span className="settings-row-description">Workflows</span>
-								</span>
-							</button>
-						))}
-						{serverMatches.map((profile) => (
-							<button
-								key={`server:${profile.id}`}
-								type="button"
-								className="settings-row settings-row--button"
-								onClick={() => openCollectionItem('servers', profile.id)}
-							>
-								<span className="settings-row-info">
-									<span className="settings-row-label">{profile.label}</span>
-									<span className="settings-row-description">Servers</span>
-								</span>
-							</button>
-						))}
-						{extensionMatches.map((extension) => (
-							<button
-								key={`extension:${extension.id}`}
-								type="button"
-								className="settings-row settings-row--button"
-								onClick={() => openCollectionItem('extensions', extension.id)}
-							>
-								<span className="settings-row-info">
-									<span className="settings-row-label">{extension.displayName}</span>
-									<span className="settings-row-description">Extensions</span>
-								</span>
-							</button>
-						))}
-					</div>
-				</section>
+				<Section title="Items">
+					{macroMatches.map((macro) =>
+						itemResult(`macro:${macro.id}`, macro.title, 'Macros', () =>
+							openCollectionItem('macros', macro.id),
+						),
+					)}
+					{workflowMatches.map((template) =>
+						itemResult(`workflow:${template.id}`, template.name, 'Workflows', () =>
+							openCollectionItem('workflows', template.id),
+						),
+					)}
+					{serverMatches.map((profile) =>
+						itemResult(`server:${profile.id}`, profile.label, 'Servers', () =>
+							openCollectionItem('servers', profile.id),
+						),
+					)}
+					{extensionMatches.map((extension) =>
+						itemResult(`extension:${extension.id}`, extension.displayName, 'Extensions', () =>
+							openCollectionItem('extensions', extension.id),
+						),
+					)}
+				</Section>
 			) : null}
 			{displayedCategories.some((category) => category.id === 'diagnostics') ? (
-				<section id="section-diagnostics" className="settings-section">
-					<div className="settings-section-title-row">
-						<h3 className="settings-section-title">Performance logging</h3>
-					</div>
-					<div className="settings-group">
-						<div className="settings-row">
-							<div className="settings-row-info">
-								<span className="settings-row-label">Performance logging</span>
-								<span className="settings-row-description">
-									Record process CPU, memory, event-loop delay, renderer call
-									stacks, and occasional Chromium traces in the Diagnostics
-									folder. Off by default. Logs stay on this device and are never
-									uploaded. Help → Reveal Diagnostics Folder opens the same
-									folder. For startup timing and live terminal usage you do not
-									need this on: open Help → Performance Log.
-								</span>
-							</div>
-							<div className="settings-row-control">
-								<Switch
-									checked={performanceLoggingEnabled}
-									label="Performance logging"
-									onChange={(enabled) => {
-										void togglePerformanceLogging(enabled);
-									}}
-								/>
-							</div>
-						</div>
-					</div>
-				</section>
+				<div id="section-diagnostics" data-settings-section="diagnostics">
+					<Section title="Performance logging">
+						<Form card label="Performance logging">
+							<SwitchRow
+								label="Performance logging"
+								detail="Record process CPU, memory, event-loop delay, renderer call stacks, and occasional Chromium traces in the Diagnostics folder. Off by default. Logs stay on this device and are never uploaded. Help → Reveal Diagnostics Folder opens the same folder. For startup timing and live terminal usage you do not need this on: open Help → Performance Log."
+								checked={performanceLoggingEnabled}
+								onChange={(enabled) => {
+									void togglePerformanceLogging(enabled);
+								}}
+							/>
+						</Form>
+					</Section>
+				</div>
 			) : null}
 			{displayedCategories.some((category) => category.id === 'extensions') ? (
-				<ExtensionSettingsSection
-					applicationClient={applicationClient}
-					serverName={serverIdentity}
-					harnessSwitches={draft.agentIntegration.harnesses}
-					onHarnessSwitchChange={onHarnessSwitchChange}
-				/>
+				<div className="settings-edge">
+					<ExtensionSettingsSection
+						applicationClient={applicationClient}
+						serverName={serverIdentity}
+						harnessSwitches={draft.agentIntegration.harnesses}
+						onHarnessSwitchChange={onHarnessSwitchChange}
+					/>
+				</div>
 			) : null}
 			{displayedCategories.map((cat) => {
 				if (cat.id === 'extensions' || cat.id === 'diagnostics' || cat.id === 'macros' || cat.id === 'workflows')
@@ -3309,7 +3051,7 @@ export function SettingsWindow({
 				// A server's Updates page is its release track, not settings fields.
 				if (cat.id === 'updates' && placeKind === 'server')
 					return (
-						<div key={cat.id}>
+						<div key={cat.id} className="settings-edge">
 							{renderServerUpdates?.({
 								openDeviceUpdates: () => selectPlace(DEVICE_PLACE_ID),
 							})}
@@ -3319,31 +3061,29 @@ export function SettingsWindow({
 					(s) => s.categoryId === cat.id,
 				);
 				if (sections.length === 0) return null;
+				// Search lists every category at once, so each section names its own.
+				const renderSection = (section: (typeof sections)[number]) =>
+					renderSettingsSection(
+						section,
+						normalizedQuery ? `${cat.label} › ${section.title}` : section.title,
+					);
 				if (cat.id === 'updates')
 					return (
 						<div key={cat.id}>
-							{query && (
-								<h3 className="settings-section-title settings-search-category-title">
-									{cat.label}
-								</h3>
-							)}
-							<DeviceUpdatesNote deviceName={deviceName} />
-							{sections.map(renderSettingsSection)}
-							<DeviceUpdateVersions channel={draft.updateChannel} />
+							<div className="settings-edge">
+								<DeviceUpdatesNote deviceName={deviceName} />
+							</div>
+							{sections.map(renderSection)}
+							<div className="settings-edge">
+								<DeviceUpdateVersions channel={draft.updateChannel} />
+							</div>
 						</div>
 					);
 
-				return (
-					<div key={cat.id}>
-						{query && (
-							<h3 className="settings-section-title settings-search-category-title">
-								{cat.label}
-							</h3>
-						)}
-						{sections.map(renderSettingsSection)}
-					</div>
-				);
+				return <div key={cat.id}>{sections.map(renderSection)}</div>;
 			})}
 		</>,
+		undefined,
+		{ ownEdge: true, ...(normalizedQuery ? { title: 'Search results' } : {}) },
 	);
 }

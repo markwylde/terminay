@@ -1,6 +1,7 @@
 import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { presentNativeRoute, sendAppCommand as sendCanonicalAppCommand } from './support/app'
+import { recordShortcut, settingsSearch, settingsSidebar, shortcutMenu, shortcutRow } from './support/settings'
 
 async function sendAppCommand(page: Page, command: string): Promise<void> {
   await sendCanonicalAppCommand(page, command as import('../src/types/terminay').AppCommand)
@@ -134,8 +135,8 @@ test('opens the settings window', async ({ electronApp, mainWindow }) => {
   })
 
   // The header names the place shown: this device or a server.
-  await expect(settingsWindow.getByRole('heading', { level: 1 })).toHaveText(/^(This (Mac|PC)|Local)$/u)
-  await expect(settingsWindow.getByPlaceholder('Search settings...')).toBeVisible()
+  await expect(settingsSidebar(settingsWindow).getByRole('heading', { level: 2 })).toHaveText(/^(This (Mac|PC)|Local)$/u)
+  await expect(settingsSearch(settingsWindow)).toBeVisible()
 })
 
 test('captures and resets command shortcuts in settings', async ({ electronApp, mainWindow }) => {
@@ -146,33 +147,34 @@ test('captures and resets command shortcuts in settings', async ({ electronApp, 
   await settingsWindow.getByRole('button', { name: /Shortcuts/ }).click()
 
   const isMac = await settingsWindow.evaluate(() => navigator.platform.toLowerCase().includes('mac'))
-  const terminalShortcutRow = settingsWindow.locator('.settings-row').filter({ hasText: /^New Terminal Tab/ })
-  const shortcutInput = terminalShortcutRow.locator('input')
+  const terminalShortcutRow = shortcutRow(settingsWindow, /^New Terminal Tab/)
 
-  await terminalShortcutRow.getByRole('button', { name: 'Listen' }).click()
+  await recordShortcut(terminalShortcutRow)
   await settingsWindow.keyboard.press(isMac ? 'Meta+Y' : 'Control+Y')
-  await expect(shortcutInput).toHaveValue('CmdOrCtrl+Y')
+  await expect(terminalShortcutRow).toHaveAttribute('data-shortcut', 'CmdOrCtrl+Y')
 
-  await terminalShortcutRow.getByRole('button', { name: 'Reset' }).click()
-  await expect(shortcutInput).toHaveValue('CmdOrCtrl+T')
+  await shortcutMenu(terminalShortcutRow, 'Reset to default')
+  await expect(terminalShortcutRow).toHaveAttribute('data-shortcut', 'CmdOrCtrl+T')
 
-  await terminalShortcutRow.getByRole('button', { name: 'Clear' }).click()
-  await expect(shortcutInput).toHaveValue('')
-  await expect(terminalShortcutRow.locator('.settings-shortcut-chip')).toHaveText('Disabled')
+  await shortcutMenu(terminalShortcutRow, 'Clear shortcut')
+  await expect(terminalShortcutRow).toHaveAttribute('data-shortcut', '')
+  await expect(terminalShortcutRow.locator('.tds-row-value')).toHaveText('Disabled')
 
-  await settingsWindow.getByRole('button', { name: 'Reset All' }).click()
-  await expect(shortcutInput).toHaveValue('CmdOrCtrl+T')
+  await settingsWindow.getByRole('button', { name: 'Reset all shortcuts' }).click()
+  await expect(terminalShortcutRow).toHaveAttribute('data-shortcut', 'CmdOrCtrl+T')
 
-  await terminalShortcutRow.getByRole('button', { name: 'Listen' }).click()
-  await expect(shortcutInput).toHaveValue('Listening...')
+  await recordShortcut(terminalShortcutRow)
+  await expect(terminalShortcutRow).toHaveAttribute('data-shortcut-listening', 'true')
+  await expect(terminalShortcutRow.locator('.tds-row-value')).toHaveText('Press keys')
   await settingsWindow.keyboard.press('Escape')
-  await expect(shortcutInput).toHaveValue('CmdOrCtrl+T')
+  await expect(terminalShortcutRow).not.toHaveAttribute('data-shortcut-listening', 'true')
+  await expect(terminalShortcutRow).toHaveAttribute('data-shortcut', 'CmdOrCtrl+T')
 
-  const projectShortcutRow = settingsWindow.locator('.settings-row').filter({ hasText: /^New Project/ })
-  await projectShortcutRow.getByRole('button', { name: 'Listen' }).click()
+  const projectShortcutRow = shortcutRow(settingsWindow, /^New Project/)
+  await recordShortcut(projectShortcutRow)
   await settingsWindow.keyboard.press(isMac ? 'Meta+T' : 'Control+T')
-  await expect(projectShortcutRow.locator('input')).toHaveValue('CmdOrCtrl+T')
-  await expect(projectShortcutRow.locator('.settings-shortcut-warning')).toHaveText('Also used by new terminal')
+  await expect(projectShortcutRow).toHaveAttribute('data-shortcut', 'CmdOrCtrl+T')
+  await expect(projectShortcutRow.locator('.tds-row-detail')).toHaveText('Also used by new terminal')
 })
 
 test('updates menu accelerators when command shortcuts are cleared and reset', async ({ electronApp, mainWindow }) => {
@@ -182,17 +184,16 @@ test('updates menu accelerators when command shortcuts are cleared and reset', a
 
   await settingsWindow.getByRole('button', { name: /Shortcuts/ }).click()
 
-  const terminalShortcutRow = settingsWindow.locator('.settings-row').filter({ hasText: /^New Terminal Tab/ })
-  const shortcutInput = terminalShortcutRow.locator('input')
+  const terminalShortcutRow = shortcutRow(settingsWindow, /^New Terminal Tab/)
 
   await expect(getAppMenuItemAccelerator(electronApp, 'New Terminal Tab')).resolves.toBe('CmdOrCtrl+T')
 
-  await terminalShortcutRow.getByRole('button', { name: 'Clear' }).click()
-  await expect(shortcutInput).toHaveValue('')
+  await shortcutMenu(terminalShortcutRow, 'Clear shortcut')
+  await expect(terminalShortcutRow).toHaveAttribute('data-shortcut', '')
   await expect.poll(() => getAppMenuItemAccelerator(electronApp, 'New Terminal Tab')).toBeNull()
 
-  await settingsWindow.getByRole('button', { name: 'Reset All' }).click()
-  await expect(shortcutInput).toHaveValue('CmdOrCtrl+T')
+  await settingsWindow.getByRole('button', { name: 'Reset all shortcuts' }).click()
+  await expect(terminalShortcutRow).toHaveAttribute('data-shortcut', 'CmdOrCtrl+T')
   await expect.poll(() => getAppMenuItemAccelerator(electronApp, 'New Terminal Tab')).toBe('CmdOrCtrl+T')
 })
 
@@ -241,12 +242,10 @@ test('runs customized app shortcuts from the keyboard', async ({ appHarness, mai
   const isMac = await mainWindow.evaluate(() => navigator.userAgent.includes('Mac'))
 
   const settingsWindow = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'keyboard-shortcuts' })
-  const terminalShortcutRow = settingsWindow.locator('.settings-row').filter({
-    hasText: /^New Terminal Tab/,
-  })
-  await terminalShortcutRow.getByRole('button', { name: 'Listen' }).click()
+  const terminalShortcutRow = shortcutRow(settingsWindow, /^New Terminal Tab/)
+  await recordShortcut(terminalShortcutRow)
   await settingsWindow.keyboard.press(isMac ? 'Meta+Y' : 'Control+Y')
-  await expect(terminalShortcutRow.locator('input')).toHaveValue('CmdOrCtrl+Y')
+  await expect(terminalShortcutRow).toHaveAttribute('data-shortcut', 'CmdOrCtrl+Y')
   // The shortcut value is commit-gated: once visible, both the selected-server
   // settings and the isolated Desktop device-host projection have completed.
   await expect(settingsWindow.getByText('Saved', { exact: true })).toBeVisible()
