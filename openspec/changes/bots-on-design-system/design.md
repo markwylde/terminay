@@ -19,7 +19,7 @@ ADR 0156 puts shared UI in `packages/design-system` and measures it against the 
 - **Explicit Save stays** on the profile, trigger editor, memory editor and environment settings. Saving on change is a behaviour change left for a later change.
 
 - **Left as they are:** the Files table with its context menu and inline delete, the trigger row's in-place delete, the chat's Clear chat dialog, message actions and attachment buttons. Open specs and tests pin their focus and layout.
-- **The dashboard keeps one card a bot.** A list of rows under column heads was tried and read as worse than the tiles, so the grid stays, drawn with the shared tokens, status and buttons.
+- **The dashboard keeps one card a bot.** A list of rows under column heads was tried and read as worse than the tiles, so the grid stays, drawn with the shared tokens, status and buttons. Its filter is the shared search as the first row above the cards, not a box in the header, because rule 36 puts search at the top of what it searches.
 - **A form's button always answers (rule 34).** Create bot, Create memory, Save limits, a token's Save and a trigger's Save are never disabled; pressing one shows each wrong field's error and focuses the first. Saving an existing memory with nothing changed stays off, because there is nothing to make.
 - **Shell and Desktop stay openable while the machine is stopped,** because the open view is where the machine is created or started, as specified. Their rows say so instead of being turned off.
 - **Not done, because they change behaviour:** Undo and drafts (rules 32 and 33), and the offline and lost-connection rules (44 and 57).

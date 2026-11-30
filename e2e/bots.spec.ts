@@ -3198,8 +3198,13 @@ test.describe('Home: Bots', () => {
 		await expect(details).toHaveAttribute('aria-expanded', 'true');
 		await expect(run).toBeVisible();
 		const edge = (await list.boundingBox())!;
-		for (const control of await row.locator('button').all()) {
-			await expect(control).toBeVisible();
+		// The card names each action in words; the table's More menu is not drawn.
+		for (const name of ['Run now', 'Sessions', 'Delete'])
+			await expect(
+				row.getByRole('button', { name: new RegExp(`^${name}`) }),
+			).toBeVisible();
+		await expect(row.getByRole('button', { name: /^More for / })).toBeHidden();
+		for (const control of await row.locator('button:visible').all()) {
 			const box = (await control.boundingBox())!;
 			expect(box.x).toBeGreaterThanOrEqual(edge.x);
 			expect(box.x + box.width).toBeLessThanOrEqual(edge.x + edge.width);

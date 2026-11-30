@@ -306,26 +306,7 @@
 .bots-ui .tds-find input:focus-visible {
 	outline: none;
 }
-/* The filter sits in the header beside New bot, as a field of its own. */
-.bots-dfind {
-	width: min(250px, 40cqw);
-	font-size: var(--tds-size-body);
-	font-weight: 400;
-}
-.bots-dfind .tds-find {
-	max-width: none;
-	margin: 0;
-	padding-inline: 8px;
-	border: 1px solid var(--tds-line);
-	border-radius: var(--tds-radius);
-	background: var(--tds-row);
-}
 /* One card a bot, as wide as the pane allows. */
-.bots-engine__state {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-}
 .bots-agrid {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
@@ -490,7 +471,7 @@
 }
 /* New bot: outside a page, so it sets the page's measures itself. */
 .bots-newbot {
-	--tds-g: 20px;
+	--tds-g: 16px;
 	--tds-hang: 12px;
 	--tds-rr: var(--tds-radius);
 	--tds-rb: transparent;

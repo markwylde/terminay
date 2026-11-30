@@ -207,27 +207,14 @@ export function BotsSection({ servers, host }: BotsSectionProps) {
 						<PageHeader
 							title="Bots"
 							actions={
-								<>
-									{entries.length > 0 ? (
-										<div className="bots-dfind">
-											<Search
-												label="Filter bots"
-												value={search}
-												onChange={setSearch}
-												count={visible.length}
-												data={{ 'data-terminay-bots-search': 'true' }}
-											/>
-										</div>
-									) : null}
-									<Button
-										kind="primary"
-										icon={Plus}
-										onClick={() => setCreating(true)}
-										data-terminay-bots-new="true"
-									>
-										New bot
-									</Button>
-								</>
+								<Button
+									kind="primary"
+									icon={Plus}
+									onClick={() => setCreating(true)}
+									data-terminay-bots-new="true"
+								>
+									New bot
+								</Button>
 							}
 						/>
 					}
@@ -265,6 +252,15 @@ export function BotsSection({ servers, host }: BotsSectionProps) {
 										}))}
 										onChange={(next) => setFilter(next as BotFilter)}
 									/>
+									<Form card label="Filter bots">
+										<Search
+											label="Filter bots"
+											value={search}
+											onChange={setSearch}
+											count={visible.length}
+											data={{ 'data-terminay-bots-search': 'true' }}
+										/>
+									</Form>
 									<div className="bots-agrid" data-terminay-bots-cards="true">
 										{visible.map((entry) => (
 											<BotCard
@@ -487,10 +483,11 @@ export function EngineSummary({
 				title="Engine"
 				detail={
 					status === undefined ? undefined : (
-						<span className="bots-engine__state">
-							<StatusDot status={status.available ? 'done' : 'failed'} />
-							{status.available ? 'Available' : 'Unavailable'}
-						</span>
+						status.available ? (
+							'Available'
+						) : (
+							<Status status="offline" detail="unavailable" />
+						)
 					)
 				}
 				value={status !== undefined && !status.engine ? 'None found' : name}

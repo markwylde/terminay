@@ -880,7 +880,7 @@ export function BotTriggerEditor({
 						onClick={() => void save()}
 						data-terminay-bot-trigger-save="true"
 					>
-						Save trigger
+						{trigger ? 'Save trigger' : 'Create trigger'}
 					</Button>
 					<Button onClick={onClose}>Cancel</Button>
 					{trigger && onShowSessions ? (

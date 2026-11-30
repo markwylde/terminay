@@ -10,7 +10,7 @@ Settings is built from the design system and looks like one product. The bots sc
 - A bot's machine and its sessions use the eight shared status words. A finished session says Done, a running one Working.
 - Environment has no tabs inside a tab: Files, Shell, Desktop and Containers open from rows on it, with a back link in the tabs' row.
 - Destructive actions that cannot be undone ask through the shared confirmation, naming the thing and what is lost.
-- The Bots section keeps a card for each bot in a grid that fills the pane, with the bot's status as the shared status and its actions as shared buttons. The filter stays in the header beside New bot. The engine summary and Needs you are cards in the rail.
+- The Bots section keeps a card for each bot in a grid that fills the pane, with the bot's status as the shared status and its actions as shared buttons. The filter is the first row above the cards (rule 36). The engine summary and Needs you are cards in the rail.
 - Create bot, Create memory, Save limits, a token's Save and a trigger's Save are never disabled: pressing one says what is missing on its field and goes there (rule 34).
 - The image build page, the New bot dialog, the triggers list and its editor, Sessions, Memories and the chat rail are built from the same cards and rows. The triggers table above 520px, its cards at 520px and under, and the editor sheet keep their layout.
 - The bots screens stay dark, like the workspace around them, whatever the system's colour setting.

@@ -20,7 +20,7 @@ The bot tab, its places, the Bots section and the New bot dialog SHALL be built 
 - **THEN** the bot tab, its cards and the menus it opens are dark
 
 ### Requirement: The Bots section shows a card for each bot
-In the Bots section from 600px, each bot SHALL have a card of its own in a grid that fills the pane and wraps. The card SHALL show the bot's avatar, name, agent, status, machine state, description, latest session and next trigger, with Enable bot or Disable bot, Chat and Configure as named buttons. Pressing the avatar or name SHALL open the bot's chat. A New bot card SHALL follow the bots. The filter for bots SHALL be in the page header beside New bot.
+In the Bots section from 600px, each bot SHALL have a card of its own in a grid that fills the pane and wraps. The card SHALL show the bot's avatar, name, agent, status, machine state, description, latest session and next trigger, with Enable bot or Disable bot, Chat and Configure as named buttons. Pressing the avatar or name SHALL open the bot's chat. A New bot card SHALL follow the bots. The filter for bots SHALL be the first row above the cards.
 
 #### Scenario: Opening a bot from its card
 - **WHEN** a user presses Bird's name on its card
