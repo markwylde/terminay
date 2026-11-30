@@ -541,7 +541,11 @@ test('On a phone, Workflows is a compact section page with tabs, a View options 
 	const heights = await sheet.evaluate((root) =>
 		[...root.querySelectorAll<HTMLElement>('button, select, input[role="switch"]')]
 			.filter((element) => element.getClientRects().length > 0)
-			.map((element) => ({ what: element.outerHTML.slice(0, 80), height: element.getBoundingClientRect().height })),
+			// A choice or a switch row is pressed anywhere on its row: the row is its target.
+			.map((element) => ({
+				what: element.outerHTML.slice(0, 80),
+				height: (element.closest('.tds-choice, .tds-row') ?? element).getBoundingClientRect().height,
+			})),
 	);
 	for (const { what, height } of heights) expect(height, what).toBeGreaterThanOrEqual(26);
 	// Escape closes only the sheet, and focus goes back to View options.

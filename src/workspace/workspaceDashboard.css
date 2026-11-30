@@ -805,3 +805,14 @@
 		grid-template-columns: minmax(0, 1fr);
 	}
 }
+
+/* Group by project, in the header beside the view it refines. */
+.workspace-dashboard__group-by {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	color: var(--tds-text);
+	font-size: var(--tds-size-body);
+	white-space: nowrap;
+	cursor: pointer;
+}

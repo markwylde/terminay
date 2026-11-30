@@ -10,7 +10,7 @@ import {
 	Row,
 	Search,
 	Section,
-	SwitchRow,
+	Switch,
 } from '@terminay/design-system';
 import {
 	ChevronDown,
@@ -1187,7 +1187,25 @@ export function WorkspaceDashboard({
 					header={
 						<PageHeader
 							title="Tabs"
-							actions={<ViewModeSwitcher mode={mode} onChange={selectMode} />}
+							actions={
+								<>
+									{mode === 'board' ? (
+										// biome-ignore lint/a11y/noLabelWithoutControl: the switch is the label's control.
+										<label className="workspace-dashboard__group-by">
+											<span>Group by project</span>
+											<Switch
+												label="Group by project"
+												checked={boardGrouped}
+												onChange={selectBoardGrouped}
+												data={{
+													'data-terminay-dashboard-group-by-project': 'true',
+												}}
+											/>
+										</label>
+									) : null}
+									<ViewModeSwitcher mode={mode} onChange={selectMode} />
+								</>
+							}
 						/>
 					}
 				>
@@ -1249,14 +1267,6 @@ export function WorkspaceDashboard({
 										) : null}
 									</div>
 								</CardPart>
-								{mode === 'board' ? (
-									<SwitchRow
-										label="Group by project"
-										checked={boardGrouped}
-										onChange={selectBoardGrouped}
-										data={{ 'data-terminay-dashboard-group-by-project': 'true' }}
-									/>
-								) : null}
 							</Form>
 						</Section>
 					</div>
