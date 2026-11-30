@@ -1,12 +1,31 @@
 /**
  * The View options sheet (ADR-0125): a compact drawer from the bottom edge,
  * drawn through `CompactEdgeDrawer`. Options apply as they change; Done only
- * closes. The building blocks below keep every section's sheet alike.
+ * closes. The building blocks below keep every section's sheet alike, and are
+ * the design system's where it has the part: its buttons, its switch row and
+ * its choice.
  */
 
+import { Button, Choice, SwitchRow } from '@terminay/design-system';
 import { Check, ChevronDown } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { CompactEdgeDrawer } from '../CompactEdgeDrawer';
+
+/**
+ * A choice opens its options in the window's overlay layer, above the sheet.
+ * While one is open the dismiss key is its own: it closes the options and
+ * leaves the sheet, which closes on the next press.
+ */
+const noChoiceOpen = () =>
+	document.querySelector('.tds-layer .tds-sheet, .tds-layer .tds-menu-wrap') ===
+	null;
+
+/**
+ * From this many options a choice searches, in a field the sheet's shell does
+ * not count as a layer of its own: focus would be taken back from it. Longer
+ * lists keep the device's own picker.
+ */
+const CHOICE_SEARCHES_FROM = 8;
 
 export function CompactSheet({
 	title,
@@ -26,34 +45,34 @@ export function CompactSheet({
 			edge="bottom"
 			label={title}
 			onPressOutside={onClose}
+			isEscapeEnabled={noChoiceOpen}
 			scrimClassName="csheet-scrim"
 			className="csheet"
 			drawerProps={{ 'data-compact-sheet': 'true' }}
 		>
-			<div className="csheet__grab" aria-hidden="true" />
 			<div className="csheet__head">
 				<h2 className="csheet__title">{title}</h2>
 				{canReset ? (
-					<button
-						type="button"
+					<Button
+						kind="quiet"
 						className="csheet__reset"
 						onClick={onReset}
 						data-compact-sheet-reset="true"
 					>
 						Reset
-					</button>
+					</Button>
 				) : null}
 			</div>
 			<div className="csheet__body">{children}</div>
 			<div className="csheet__foot">
-				<button
-					type="button"
+				<Button
+					kind="primary"
 					className="csheet__done"
 					onClick={onClose}
 					data-compact-sheet-done="true"
 				>
 					Done
-				</button>
+				</Button>
 			</div>
 		</CompactEdgeDrawer>
 	);
@@ -86,15 +105,14 @@ export function SheetSegment<V extends string>({
 		<SheetSection label={label}>
 			<fieldset className="csheet__segment" aria-label={label}>
 				{options.map((option) => (
-					<button
+					<Button
 						key={option.value}
-						type="button"
-						aria-pressed={option.value === value}
+						pressed={option.value === value}
 						onClick={() => onChange(option.value)}
 						data-compact-sheet-option={`${label}:${option.value}`}
 					>
 						{option.label}
-					</button>
+					</Button>
 				))}
 			</fieldset>
 		</SheetSection>
@@ -113,20 +131,12 @@ export function SheetToggle({
 	onChange: (checked: boolean) => void;
 }>) {
 	return (
-		<div className="csheet__item">
-			<label className="csheet__row">
-				<span className="csheet__row-label">{label}</span>
-				<input
-					type="checkbox"
-					role="switch"
-					aria-checked={checked}
-					className="csheet__switch"
-					checked={checked}
-					onChange={(event) => onChange(event.target.checked)}
-				/>
-			</label>
-			{hint === undefined ? null : <p className="csheet__hint">{hint}</p>}
-		</div>
+		<SwitchRow
+			label={label}
+			detail={hint}
+			checked={checked}
+			onChange={onChange}
+		/>
 	);
 }
 
@@ -141,6 +151,15 @@ export function SheetSelect<V extends string>({
 	options: readonly Readonly<{ value: V; label: string }>[];
 	onChange: (value: V) => void;
 }>) {
+	if (options.length < CHOICE_SEARCHES_FROM)
+		return (
+			<Choice
+				label={label}
+				value={value}
+				options={options.map((option) => ({ ...option }))}
+				onChange={(next) => onChange(next as V)}
+			/>
+		);
 	return (
 		<label className="csheet__row csheet__row--select">
 			<span className="csheet__row-label">{label}</span>
@@ -182,13 +201,9 @@ export function SheetChecklist({
 	return (
 		<SheetSection label={label}>
 			{onAll === undefined ? null : (
-				<button
-					type="button"
-					className="csheet__all"
-					onClick={onAll.onActivate}
-				>
+				<Button kind="quiet" className="csheet__all" onClick={onAll.onActivate}>
 					{onAll.label}
-				</button>
+				</Button>
 			)}
 			<ul className="csheet__list">
 				{items.map((item) => (

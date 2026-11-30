@@ -5,6 +5,8 @@
  * more control) sits outside that button so it is never nested in it.
  */
 
+import { Button } from '@terminay/design-system';
+import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 // The shared status colours and breathing keyframes the row marks use.
 import '../../components/AgentStatusIndicator.css';
@@ -149,6 +151,11 @@ export function CompactRow({
 	);
 }
 
+/**
+ * What an empty list says, on the rows' own ground: what is empty, then the
+ * one action. The shared EmptyState takes one sentence and no icon, so this
+ * keeps the icon and second line the sections pass and uses its button.
+ */
 export function CompactEmpty({
 	icon,
 	title,
@@ -172,20 +179,15 @@ export function CompactEmpty({
 				<p className="cempty__body">{children}</p>
 			)}
 			{action === undefined ? null : (
-				<button
-					type="button"
-					className="cempty__action"
-					onClick={action.onActivate}
-					data-home-clear-filters="true"
-				>
+				<Button onClick={action.onActivate} data-home-clear-filters="true">
 					{action.label}
-				</button>
+				</Button>
 			)}
 		</div>
 	);
 }
 
-/** A card at the end of a list that opens something: the engine, a sub-list. */
+/** A band at the end of a list that opens something: the engine, a sub-list. */
 export function CompactLinkRow({
 	icon,
 	label,
@@ -220,9 +222,7 @@ export function CompactLinkRow({
 			{count === undefined ? null : (
 				<span className="clink__count">{count}</span>
 			)}
-			<span className="clink__chevron" aria-hidden="true">
-				›
-			</span>
+			<ChevronRight className="clink__chevron" size={20} aria-hidden="true" />
 		</button>
 	);
 }

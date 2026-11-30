@@ -6,9 +6,16 @@
  * then the list. The View options sheet rises from the bottom edge over the
  * page. Every section draws through this one component, so seven sections
  * read as one design and cannot drift apart.
+ *
+ * Its controls are the design system's: Search, View options (the header's
+ * More) and create are its bare icons, the search field is its Search, and
+ * Cancel and Clear are its quiet buttons. The status tabs and the applied
+ * tokens have no shared equivalent, so they are drawn here from its tokens.
+ * The page is dark with the workspace around it, whatever the system's theme.
  */
 
-import { Plus, Search, SlidersHorizontal, X } from 'lucide-react';
+import { Button, Dark, IconButton, Search } from '@terminay/design-system';
+import { X } from 'lucide-react';
 import {
 	type KeyboardEvent,
 	type ReactNode,
@@ -162,171 +169,167 @@ export function CompactSectionPage<K extends string>({
 	const isApplied = applied !== undefined && applied.tokens.length > 0;
 
 	return (
-		<div className="cpage" data-compact-section={section}>
-			<div className="cpage__top">
-				{isSearching ? (
-					<div className="cpage__search" data-compact-search="true">
-						<label className="cpage__field">
-							<Search size={16} aria-hidden="true" />
-							<input
-								ref={searchFieldRef}
-								type="search"
+		<div className="cpage tds-dark" data-compact-section={section}>
+			<Dark>
+				<div className="cpage__top">
+					{isSearching ? (
+						// Escape ends the search as Cancel does, text or no text, so
+						// it is taken here before the field's own clearing sees it.
+						<div
+							className="cpage__search"
+							data-compact-search="true"
+							onKeyDownCapture={(event) => {
+								if (event.key !== 'Escape') return;
+								event.preventDefault();
+								event.stopPropagation();
+								endSearch();
+							}}
+						>
+							<Search
+								label={search.label}
+								hint={search.placeholder}
 								value={search.value}
-								placeholder={search.placeholder}
-								aria-label={search.label}
-								onChange={(event) => search.onChange(event.target.value)}
-								onKeyDown={(event) => {
-									if (event.key !== 'Escape') return;
-									event.preventDefault();
-									event.stopPropagation();
-									endSearch();
-								}}
-								data-compact-search-field="true"
+								onChange={search.onChange}
+								inputRef={searchFieldRef}
+								data={{ 'data-compact-search-field': 'true' }}
 							/>
-						</label>
-						<button
-							type="button"
-							className="cpage__cancel"
-							onClick={endSearch}
-							data-compact-search-cancel="true"
-						>
-							Cancel
-						</button>
-					</div>
-				) : (
-					<div className="cpage__head">
-						<h1 className="cpage__title">
-							{title}
-							{summary === undefined ? null : (
-								<span className="cpage__summary">{summary}</span>
-							)}
-						</h1>
-						{search === undefined ? null : (
-							<button
-								ref={searchButtonRef}
-								type="button"
-								className="cpage__action"
-								aria-label="Search"
-								title="Search"
-								onClick={() => {
-									focusSearchRequested.current = true;
-									setIsSearchOpen(true);
-								}}
-								data-compact-search-open="true"
+							<Button
+								kind="quiet"
+								className="cpage__cancel"
+								onClick={endSearch}
+								data-compact-search-cancel="true"
 							>
-								<Search size={19} aria-hidden="true" />
-							</button>
-						)}
-						{sheet === undefined || sheet.offerControl === false ? null : (
-							<button
-								ref={sheetButtonRef}
-								type="button"
-								className="cpage__action"
-								aria-label={viewOptionsLabel(isApplied)}
-								title="View options"
-								aria-haspopup="dialog"
-								aria-expanded={isSheetOpen}
-								onClick={() => setSheetOpen(true)}
-								data-compact-view-options="true"
-								data-applied={isApplied ? 'true' : 'false'}
-							>
-								<SlidersHorizontal size={19} aria-hidden="true" />
-								{isApplied ? (
-									<span className="cpage__applied-dot" aria-hidden="true" />
-								) : null}
-							</button>
-						)}
-						{create === undefined ? null : (
-							<button
-								type="button"
-								className="cpage__action cpage__action--create"
-								aria-label={create.label}
-								title={create.label}
-								onClick={create.onActivate}
-								data-compact-create="true"
-							>
-								<Plus size={21} aria-hidden="true" />
-							</button>
-						)}
-					</div>
-				)}
-				<div
-					ref={tabsRef}
-					className="cpage__tabs"
-					role="tablist"
-					aria-label={`${title} status`}
-					id={tabsId}
-					onKeyDown={onTabsKeyDown}
-					data-compact-tabs="true"
-				>
-					{tabs.map((tab) => {
-						const selected = tab.id === selectedTab;
-						const marked = tab.attention === true && (tab.count ?? 0) > 0;
-						return (
-							<button
-								key={tab.id}
-								type="button"
-								role="tab"
-								aria-selected={selected}
-								tabIndex={selected ? 0 : -1}
-								className={`cpage__tab${marked ? ' cpage__tab--attention' : ''}`}
-								onClick={() => onSelectTab(tab.id)}
-								data-compact-tab={tab.id}
-							>
-								{tab.label}
-								{tab.count === undefined ? null : (
-									<span
-										className="cpage__count"
-										data-compact-tab-count={tab.count}
-										data-marked={marked ? 'true' : 'false'}
-									>
-										{tab.countLabel ?? tab.count}
-									</span>
+								Cancel
+							</Button>
+						</div>
+					) : (
+						<div className="cpage__head">
+							<h1 className="cpage__title">
+								{title}
+								{summary === undefined ? null : (
+									<span className="cpage__summary">{summary}</span>
 								)}
-							</button>
-						);
-					})}
-				</div>
-				{isApplied ? (
-					<div className="cpage__applied" data-compact-applied="true">
-						{applied.tokens.map((token) => (
-							<button
-								key={token.id}
-								type="button"
-								className="cpage__token"
-								onClick={token.reset}
-								aria-label={`Remove ${token.label}`}
-								data-compact-applied-token={token.id}
-							>
-								{token.label}
-								<X size={13} aria-hidden="true" />
-							</button>
-						))}
-						<button
-							type="button"
-							className="cpage__clear"
-							onClick={applied.clear}
-							data-compact-applied-clear="true"
-						>
-							Clear
-						</button>
+							</h1>
+							{search === undefined ? null : (
+								<IconButton
+									ref={searchButtonRef}
+									icon="search"
+									label="Search"
+									className="cpage__action"
+									onClick={() => {
+										focusSearchRequested.current = true;
+										setIsSearchOpen(true);
+									}}
+									data-compact-search-open="true"
+								/>
+							)}
+							{sheet === undefined || sheet.offerControl === false ? null : (
+								<IconButton
+									ref={sheetButtonRef}
+									icon="more"
+									label={viewOptionsLabel(isApplied)}
+									title="View options"
+									className="cpage__action"
+									aria-haspopup="dialog"
+									aria-expanded={isSheetOpen}
+									onClick={() => setSheetOpen(true)}
+									data-compact-view-options="true"
+									data-applied={isApplied ? 'true' : 'false'}
+								>
+									{isApplied ? (
+										<span className="cpage__applied-dot" aria-hidden="true" />
+									) : null}
+								</IconButton>
+							)}
+							{create === undefined ? null : (
+								<IconButton
+									icon="add"
+									label={create.label}
+									className="cpage__action cpage__action--create"
+									onClick={create.onActivate}
+									data-compact-create="true"
+								/>
+							)}
+						</div>
+					)}
+					<div
+						ref={tabsRef}
+						className="cpage__tabs"
+						role="tablist"
+						aria-label={`${title} status`}
+						id={tabsId}
+						onKeyDown={onTabsKeyDown}
+						data-compact-tabs="true"
+					>
+						{tabs.map((tab) => {
+							const selected = tab.id === selectedTab;
+							const marked = tab.attention === true && (tab.count ?? 0) > 0;
+							return (
+								<button
+									key={tab.id}
+									type="button"
+									role="tab"
+									aria-selected={selected}
+									tabIndex={selected ? 0 : -1}
+									className={`cpage__tab${marked ? ' cpage__tab--attention' : ''}`}
+									onClick={() => onSelectTab(tab.id)}
+									data-compact-tab={tab.id}
+								>
+									{tab.label}
+									{tab.count === undefined ? null : (
+										<span
+											className="cpage__count"
+											data-compact-tab-count={tab.count}
+											data-marked={marked ? 'true' : 'false'}
+										>
+											{tab.countLabel ?? tab.count}
+										</span>
+									)}
+								</button>
+							);
+						})}
 					</div>
+					{isApplied ? (
+						<div className="cpage__applied" data-compact-applied="true">
+							{applied.tokens.map((token) => (
+								<button
+									key={token.id}
+									type="button"
+									className="cpage__token"
+									onClick={token.reset}
+									aria-label={`Remove ${token.label}`}
+									data-compact-applied-token={token.id}
+								>
+									{token.label}
+									<X size={13} aria-hidden="true" />
+								</button>
+							))}
+							<Button
+								kind="quiet"
+								className="cpage__clear"
+								onClick={applied.clear}
+								data-compact-applied-clear="true"
+							>
+								Clear
+							</Button>
+						</div>
+					) : null}
+				</div>
+				<div className="cpage__body" role="tabpanel" aria-labelledby={tabsId}>
+					{banner}
+					{children}
+				</div>
+				{sheet !== undefined && isSheetOpen ? (
+					<CompactSheet
+						title={sheet.title}
+						canReset={sheet.canReset}
+						onReset={sheet.onReset}
+						onClose={closeSheet}
+					>
+						{sheet.content}
+					</CompactSheet>
 				) : null}
-			</div>
-			<div className="cpage__body" role="tabpanel" aria-labelledby={tabsId}>
-				{banner}
-				{children}
-			</div>
-			{sheet !== undefined && isSheetOpen ? (
-				<CompactSheet
-					title={sheet.title}
-					canReset={sheet.canReset}
-					onReset={sheet.onReset}
-					onClose={closeSheet}
-				>
-					{sheet.content}
-				</CompactSheet>
-			) : null}
+			</Dark>
 		</div>
 	);
 }

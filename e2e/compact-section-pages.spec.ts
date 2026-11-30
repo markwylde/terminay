@@ -317,8 +317,12 @@ test('compact section pages: seeded Tabs, Workflows, Automations, and Recordings
 	await expect(tab(recordings, 'today')).toBeVisible();
 	await shot(mainWindow, testInfo, '11-recordings');
 	await recordings.locator('[data-terminay-recording-more]').first().click();
-	await expect(recordings.getByRole('button', { name: /^Delete / })).toBeVisible();
+	// The shared menu opens in the window's overlay layer, as a sheet on a phone.
+	const deleteRecording = mainWindow.getByRole('menuitem', { name: /^Delete recording/ });
+	await expect(deleteRecording).toBeVisible();
 	await shot(mainWindow, testInfo, '12-recordings-more');
+	await mainWindow.keyboard.press('Escape');
+	await expect(deleteRecording).toHaveCount(0);
 	await recordings.locator('[data-compact-view-options]').click();
 	await expect(mainWindow.locator('[data-terminay-recordings-refresh]')).toBeVisible();
 	await shot(mainWindow, testInfo, '13-recordings-sheet');

@@ -13,24 +13,31 @@
    under the folder's. The widths below are that grid: change one and the
    column it names drifts out of line. */
 
+/* The palette is the design system's: these variables are mapped onto its
+   tokens once, so the parts drawn here match its buttons beside them. Status
+   colours alias the shared source the row indicators use. The drawer is the
+   phone layout, so it holds the touch size whatever the pointer. */
 .compact-drawer-scrim {
-	--compact-attention: #ee6258;
-	--compact-working: #e8b931;
-	--compact-done: #45c874;
-	--compact-surface: #14171e;
-	--compact-rail: #0f1217;
-	--compact-line: rgba(255, 255, 255, 0.08);
-	--compact-muted: rgba(220, 226, 240, 0.66);
-	--compact-faint: rgba(220, 226, 240, 0.5);
-	--compact-press: rgba(255, 255, 255, 0.08);
+	--compact-attention: var(--status-attention);
+	--compact-working: var(--status-working);
+	--compact-done: var(--status-done);
+	--compact-surface: var(--tds-page);
+	--compact-rail: var(--tds-backdrop);
+	--compact-line: var(--tds-line);
+	--compact-muted: var(--tds-second);
+	--compact-faint: var(--tds-second);
+	--compact-hover: var(--tds-hover);
+	--compact-press: var(--tds-selected);
 	--compact-inset: 6px;
 	--compact-lead: 28px;
 	--compact-glyph: 22px;
 	--compact-gap: 6px;
 	--compact-trail: 36px;
+	--tds-hit: 44px;
+	--tds-g: 16px;
 
-	font-family: "Open Sans", "Segoe UI", Roboto, sans-serif;
-	color: #e7ecf5;
+	font-family: var(--tds-font);
+	color: var(--tds-text);
 }
 
 .compact-drawer {
@@ -108,39 +115,39 @@
 	width: 44px;
 	height: 44px;
 	box-sizing: border-box;
-	border-radius: 14px;
+	border-radius: var(--tds-radius-overlay);
 	transition:
-		transform 120ms ease,
-		box-shadow 120ms ease;
+		transform var(--tds-fast) ease,
+		box-shadow var(--tds-fast) ease;
 }
 
 .compact-drawer__rail-label {
 	max-width: 58px;
 	overflow: hidden;
 	color: var(--compact-faint);
-	font-size: 10px;
+	font-size: var(--tds-size-small);
 	font-weight: 600;
-	line-height: 12px;
+	line-height: 1.2;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
 .compact-drawer__rail-item--selected .compact-drawer__rail-label {
-	color: #fff;
+	color: var(--tds-strong);
 }
 
 .compact-drawer__rail-item--selected .compact-drawer__rail-tile {
 	box-shadow:
 		0 0 0 2px var(--compact-rail),
-		0 0 0 4px rgba(255, 255, 255, 0.85);
+		0 0 0 4px var(--tds-strong);
 }
 
 /* Servers and Home are not projects: neutral glyphs, filled only while
    selected, so neither reads as selected beside the project that is. */
 .compact-drawer__rail-servers .compact-drawer__rail-tile,
 .compact-drawer__rail-home .compact-drawer__rail-tile {
-	border: 1px solid rgba(255, 255, 255, 0.1);
-	color: #dfe6f2;
+	border: 1px solid var(--compact-line);
+	color: var(--tds-text);
 }
 
 .compact-drawer__rail-servers.compact-drawer__rail-item--selected
@@ -148,7 +155,7 @@
 .compact-drawer__rail-home.compact-drawer__rail-item--selected
 	.compact-drawer__rail-tile {
 	border-color: transparent;
-	background: rgba(255, 255, 255, 0.14);
+	background: var(--tds-selected);
 }
 
 .compact-drawer__rail-divider {
@@ -156,7 +163,7 @@
 	width: 28px;
 	height: 1px;
 	margin: 0 0 2px;
-	background: rgba(255, 255, 255, 0.12);
+	background: var(--compact-line);
 }
 
 .compact-drawer__rail-scroll {
@@ -189,11 +196,9 @@
 	max-width: 56px;
 	overflow: hidden;
 	color: var(--compact-muted);
-	font-size: 9px;
-	font-weight: 700;
-	letter-spacing: 0.04em;
+	font-size: var(--tds-size-small);
+	font-weight: 600;
 	text-overflow: ellipsis;
-	text-transform: uppercase;
 	white-space: nowrap;
 }
 
@@ -203,9 +208,13 @@
 }
 
 .compact-drawer__rail-item .compact-drawer__rail-tile {
-	background: color-mix(in srgb, var(--compact-project, #4db5ff) 78%, #000);
-	color: #fff;
-	font-size: 15px;
+	background: color-mix(
+		in srgb,
+		var(--compact-project, var(--tds-accent)) 78%,
+		var(--tds-backdrop)
+	);
+	color: var(--tds-on-primary);
+	font-size: var(--tds-size-body);
 	font-weight: 700;
 }
 
@@ -232,21 +241,21 @@
 	opacity: 0.8;
 }
 
-.compact-drawer__rail-close {
-	all: unset;
+.compact-drawer .compact-drawer__rail-close {
 	position: absolute;
 	top: -7px;
 	right: -1px;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
 	width: 24px;
 	height: 24px;
 	border-radius: 50%;
-	background: #3a404d;
+	background: var(--tds-overlay-edge);
 	box-shadow: 0 0 0 2px var(--compact-rail);
-	color: #fff;
-	cursor: pointer;
+	color: var(--tds-strong);
+}
+
+.compact-drawer__rail-close > .tds-icon {
+	width: 12px;
+	height: 12px;
 }
 
 /* The disc stays small; the press it answers to does not. */
@@ -257,7 +266,7 @@
 }
 
 .compact-drawer__rail-add .compact-drawer__rail-tile {
-	border: 1px dashed rgba(255, 255, 255, 0.28);
+	border: 1px dashed var(--tds-field-line);
 	color: var(--compact-muted);
 }
 
@@ -267,15 +276,15 @@
 	   ring instead of crowding it. */
 	top: -7px;
 	right: -7px;
-	z-index: 1;
+	z-index: calc(var(--tds-z-header) - 1);
 	min-width: 18px;
 	height: 18px;
 	padding: 0 4px;
 	box-sizing: border-box;
-	border-radius: 9px;
+	border-radius: 999px;
 	box-shadow: 0 0 0 2px var(--compact-rail);
-	color: #111;
-	font-size: 11px;
+	color: var(--tds-backdrop);
+	font-size: var(--tds-size-small);
 	font-weight: 700;
 	line-height: 18px;
 	text-align: center;
@@ -283,7 +292,7 @@
 
 .compact-drawer__badge--attention {
 	background: var(--compact-attention);
-	color: #fff;
+	color: var(--tds-on-primary);
 }
 
 .compact-drawer__badge--working {
@@ -307,8 +316,14 @@
 	align-items: center;
 	gap: 2px;
 	min-height: 56px;
-	padding: 6px 4px 6px 14px;
+	/* The name starts on the ruler, and Close's glyph ends on it. */
+	padding: 6px 0 6px 16px;
 	border-bottom: 1px solid var(--compact-line);
+}
+
+/* While searching, the field's fill sits on the ruler at both ends. */
+.compact-drawer__head--searching {
+	padding-right: 16px;
 }
 
 .compact-drawer__title {
@@ -325,7 +340,7 @@
 	gap: 7px;
 	min-width: 0;
 	overflow: hidden;
-	font-size: 15px;
+	font-size: var(--tds-size-title);
 	font-weight: 700;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -336,14 +351,14 @@
 	width: 9px;
 	height: 9px;
 	border-radius: 50%;
-	background: var(--compact-project, #4db5ff);
+	background: var(--compact-project, var(--tds-accent));
 }
 
 .compact-drawer__summary {
 	margin-top: 2px;
 	overflow: hidden;
 	color: var(--compact-muted);
-	font-size: 12px;
+	font-size: var(--tds-size-small);
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
@@ -360,31 +375,20 @@
 	color: var(--compact-done);
 }
 
-.compact-drawer__icon,
-.compact-drawer__edit {
-	all: unset;
-	box-sizing: border-box;
-	flex: none;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	min-width: 44px;
+/* The header's Search and Close are the shared bare icons, and Edit the
+   shared quiet button, each a 44px target. */
+.compact-drawer .compact-drawer__icon {
+	width: 44px;
 	height: 44px;
-	border-radius: 12px;
-	color: rgba(220, 226, 240, 0.8);
-	cursor: pointer;
 	touch-action: manipulation;
 }
 
-.compact-drawer__edit {
-	padding: 0 10px;
-	color: #8fd0ff;
-	font-size: 14px;
-	font-weight: 600;
-}
-
-.compact-drawer__edit--on {
-	background: rgba(77, 181, 255, 0.16);
+.compact-drawer .compact-drawer__edit {
+	flex: none;
+	min-width: 44px;
+	min-height: 44px;
+	padding-inline: 10px;
+	touch-action: manipulation;
 }
 
 .compact-drawer__search {
@@ -395,13 +399,13 @@
 	min-width: 0;
 	height: 40px;
 	padding: 0 0 0 12px;
-	border-radius: 12px;
-	background: rgba(255, 255, 255, 0.07);
+	border-radius: var(--tds-radius);
+	background: var(--compact-hover);
 	color: var(--compact-muted);
 }
 
-.compact-drawer__search .compact-drawer__icon {
-	min-width: 40px;
+.compact-drawer .compact-drawer__search .compact-drawer__icon {
+	width: 40px;
 	height: 40px;
 }
 
@@ -424,7 +428,8 @@
 	left: 0;
 	width: 118.5185%; /* 100 / 0.84375 */
 	height: 118.5185%;
-	color: #e7ecf5;
+	color: var(--tds-strong);
+	/* A literal, not the type scale: these three numbers are one sum. */
 	font-size: 16px;
 	line-height: 23.7px;
 	transform: scale(0.84375);
@@ -440,20 +445,20 @@
 .compact-drawer .compact-drawer__tabs {
 	flex: none;
 	height: 36px;
-	margin: 8px 10px 2px;
+	margin: 8px 16px 2px;
 	padding: 3px;
 	gap: 3px;
 	border-bottom: none;
-	border-radius: 9px;
-	background: rgba(255, 255, 255, 0.06);
+	border-radius: var(--tds-radius);
+	background: var(--compact-hover);
 }
 
 .compact-drawer .compact-drawer__tabs .sidebar-group-tab {
 	flex: 1 1 0;
 	width: auto;
 	gap: 7px;
-	border-radius: 7px;
-	font-size: 13px;
+	border-radius: var(--tds-radius);
+	font-size: var(--tds-size-body);
 }
 
 .compact-drawer__body {
@@ -465,9 +470,7 @@
 }
 
 .compact-drawer__empty {
-	margin: 24px 16px;
 	color: var(--compact-muted);
-	font-size: 13px;
 }
 
 /* ---- tree ---- */
@@ -484,7 +487,7 @@
 	display: flex;
 	align-items: center;
 	min-height: 44px;
-	margin: 0 var(--compact-inset);
+	padding: 0 var(--compact-inset);
 }
 
 .compact-drawer__chevron,
@@ -499,35 +502,34 @@
 	color: var(--compact-faint);
 }
 
-.compact-drawer__grip,
-.compact-drawer__folder-add,
-.compact-drawer__folder-more,
-.compact-drawer__row-more,
-.compact-drawer__row-close {
+.compact-drawer__grip {
 	all: unset;
 	box-sizing: border-box;
 	flex: none;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	height: 44px;
-	border-radius: 10px;
-	color: var(--compact-muted);
-	cursor: pointer;
-	touch-action: manipulation;
-}
-
-.compact-drawer__grip {
 	width: var(--compact-lead);
+	height: 44px;
+	border-radius: var(--tds-radius);
+	color: var(--compact-muted);
 	cursor: grab;
 	touch-action: none;
 }
 
-.compact-drawer__folder-add,
-.compact-drawer__folder-more,
-.compact-drawer__row-more,
-.compact-drawer__row-close {
+/* The tree's Add, More and Close are the shared bare icons, as wide as the
+   trailing column they share. */
+.compact-drawer
+	:is(
+		.compact-drawer__folder-add,
+		.compact-drawer__folder-more,
+		.compact-drawer__row-more,
+		.compact-drawer__row-close
+	) {
 	width: var(--compact-trail);
+	height: 44px;
+	color: var(--compact-muted);
+	touch-action: manipulation;
 }
 
 .compact-drawer__folder-name {
@@ -538,10 +540,9 @@
 	align-items: center;
 	min-width: 0;
 	height: 44px;
-	border-radius: 10px;
-	color: rgba(220, 226, 240, 0.88);
-	font-size: 13px;
-	font-weight: 700;
+	color: var(--tds-text);
+	font-size: var(--tds-size-body);
+	font-weight: 600;
 	cursor: pointer;
 	touch-action: manipulation;
 }
@@ -566,7 +567,7 @@
 }
 
 .compact-drawer__folder-glyph {
-	color: #9bb6ff;
+	color: var(--tds-link);
 }
 
 .compact-drawer__folder-label {
@@ -582,10 +583,10 @@
 	margin-left: 7px;
 	padding: 0 5px;
 	box-sizing: border-box;
-	border-radius: 9px;
-	background: rgba(255, 255, 255, 0.07);
+	border-radius: 999px;
+	background: var(--tds-selected);
 	color: var(--compact-muted);
-	font-size: 11px;
+	font-size: var(--tds-size-small);
 	font-weight: 600;
 	line-height: 18px;
 	text-align: center;
@@ -597,12 +598,11 @@
 	box-sizing: border-box;
 	display: flex;
 	align-items: center;
-	width: calc(100% - 2 * var(--compact-inset));
+	width: 100%;
 	min-height: 44px;
-	margin: 0 var(--compact-inset);
-	border-radius: 10px;
+	padding: 0 var(--compact-inset);
 	color: var(--compact-muted);
-	font-size: 13.5px;
+	font-size: var(--tds-size-body);
 	cursor: pointer;
 	touch-action: manipulation;
 }
@@ -621,13 +621,12 @@
 	display: flex;
 	align-items: center;
 	min-height: 48px;
-	margin: 0 var(--compact-inset);
-	border-radius: 10px;
+	padding: 0 var(--compact-inset);
 	transition: transform 160ms ease;
 }
 
 .compact-drawer__row--current {
-	background: var(--terminal-tab-active, #4b3d96);
+	background: var(--terminal-tab-active, var(--tds-selected));
 }
 
 .compact-drawer__row-main {
@@ -660,24 +659,24 @@
 }
 
 .compact-drawer__row-title {
-	font-size: 14px;
+	font-size: var(--tds-size-body);
 	font-weight: 600;
 }
 
 .compact-drawer__row-sub {
 	margin-top: 1px;
 	color: var(--compact-muted);
-	font-family: "SFMono-Regular", Menlo, Consolas, monospace;
-	font-size: 11.5px;
+	font-family: var(--tds-mono);
+	font-size: var(--tds-size-small);
 }
 
 .compact-drawer__row-sub[data-workflow-step] {
 	font-family: inherit;
-	color: rgba(220, 226, 240, 0.76);
+	color: var(--compact-muted);
 }
 
 .compact-drawer__row--current .compact-drawer__row-sub {
-	color: rgba(255, 255, 255, 0.7);
+	color: var(--tds-text);
 }
 
 /* The dial's own column, just before ⋯: every dial in the tree lines up, and
@@ -703,12 +702,8 @@
 	width: var(--compact-trail);
 }
 
-.compact-drawer__row-more {
-	color: var(--compact-faint);
-}
-
-.compact-drawer__row--current .compact-drawer__row-more {
-	color: rgba(255, 255, 255, 0.78);
+.compact-drawer .compact-drawer__row--current .compact-drawer__row-more {
+	color: var(--tds-strong);
 }
 
 /* ---- filter results ---- */
@@ -722,8 +717,8 @@
 	align-items: center;
 	gap: 7px;
 	margin: 6px 16px 2px;
-	color: rgba(220, 226, 240, 0.86);
-	font-size: 12px;
+	color: var(--tds-text);
+	font-size: var(--tds-size-small);
 	font-weight: 700;
 }
 
@@ -739,13 +734,12 @@
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	width: calc(100% - 2 * var(--compact-inset));
+	width: 100%;
 	min-height: 44px;
-	margin: 0 var(--compact-inset);
-	padding-left: var(--compact-lead);
-	border-radius: 10px;
-	color: rgba(220, 226, 240, 0.76);
-	font-size: 12.5px;
+	padding: 0 var(--compact-inset) 0
+		calc(var(--compact-inset) + var(--compact-lead));
+	color: var(--compact-muted);
+	font-size: var(--tds-size-small);
 	font-weight: 600;
 	cursor: pointer;
 }
@@ -754,7 +748,7 @@
 
 .compact-drawer__sections {
 	margin: 0;
-	padding: 6px;
+	padding: 6px 0;
 	list-style: none;
 }
 
@@ -766,33 +760,32 @@
 	justify-content: center;
 	width: 100%;
 	min-height: 52px;
-	padding: 6px 12px;
-	border-radius: 10px;
+	padding: 6px 16px;
 	cursor: pointer;
 	touch-action: manipulation;
 }
 
 .compact-drawer__section--current {
-	background: rgba(77, 181, 255, 0.14);
+	background:
+		linear-gradient(var(--tds-accent), var(--tds-accent)) 0 0 / 2px 100%
+		no-repeat var(--tds-selected);
 }
 
 .compact-drawer__section-name {
-	font-size: 14px;
+	font-size: var(--tds-size-body);
 	font-weight: 600;
 }
 
 .compact-drawer__section-summary {
 	color: var(--compact-muted);
-	font-size: 12px;
+	font-size: var(--tds-size-small);
 }
 
 .compact-drawer__needs-heading {
-	margin: 10px 16px 4px;
+	margin: 12px 16px 4px;
 	color: var(--compact-attention);
-	font-size: 11px;
-	font-weight: 700;
-	letter-spacing: 0.06em;
-	text-transform: uppercase;
+	font-size: var(--tds-size-body);
+	font-weight: 600;
 }
 
 .compact-drawer__needs-where {
@@ -801,7 +794,7 @@
 	gap: 6px;
 	margin: 4px 16px 0;
 	color: var(--compact-muted);
-	font-size: 11.5px;
+	font-size: var(--tds-size-small);
 }
 
 /* Out of the tree a row has no folder to sit under. */
@@ -818,7 +811,7 @@
 	display: flex;
 	gap: 8px;
 	/* The home indicator's inset is the floor, not an addition to it. */
-	padding: 8px 10px max(8px, env(safe-area-inset-bottom, 0px));
+	padding: 8px 16px max(8px, env(safe-area-inset-bottom, 0px));
 	border-top: 1px solid var(--compact-line);
 	background: var(--compact-surface);
 }
@@ -827,15 +820,13 @@
 	flex: 1 1 auto;
 	display: flex;
 	min-width: 0;
-	border-radius: 12px;
+	border-radius: var(--tds-radius);
 	overflow: hidden;
-	background: #2b6fd6;
+	background: var(--tds-primary);
 }
 
 .compact-drawer__split-main,
-.compact-drawer__split-more,
-.compact-drawer__create-wide,
-.compact-drawer__create-icon {
+.compact-drawer__split-more {
 	all: unset;
 	box-sizing: border-box;
 	display: inline-flex;
@@ -843,8 +834,8 @@
 	justify-content: center;
 	gap: 10px;
 	min-height: 48px;
-	color: #fff;
-	font-size: 14px;
+	color: var(--tds-on-primary);
+	font-size: var(--tds-size-body);
 	font-weight: 600;
 	cursor: pointer;
 	touch-action: manipulation;
@@ -878,14 +869,15 @@
 }
 
 .compact-drawer__split-target {
-	color: rgba(255, 255, 255, 0.76);
-	font-size: 11.5px;
+	color: color-mix(in srgb, var(--tds-on-primary) 76%, transparent);
+	font-size: var(--tds-size-small);
 	font-weight: 500;
 }
 
 .compact-drawer__split-more {
 	flex: 0 0 44px;
-	border-left: 1px solid rgba(255, 255, 255, 0.25);
+	border-left: 1px solid
+		color-mix(in srgb, var(--tds-on-primary) 25%, transparent);
 }
 
 .compact-drawer__split-more svg {
@@ -896,17 +888,19 @@
 	transform: rotate(180deg);
 }
 
-.compact-drawer__create-wide {
+/* New project and Add connection are the shared buttons, at the bar's
+   height: the wide one is the bar's one next step. */
+.compact-drawer .compact-drawer__create-wide {
 	flex: 1 1 auto;
-	border-radius: 12px;
-	background: #2b6fd6;
+	min-height: 48px;
+	touch-action: manipulation;
 }
 
-.compact-drawer__create-icon {
-	flex: 0 0 48px;
-	border-radius: 12px;
-	background: rgba(255, 255, 255, 0.07);
-	color: #dfe6f2;
+.compact-drawer .compact-drawer__create-icon {
+	width: 48px;
+	height: 48px;
+	background: var(--compact-hover);
+	touch-action: manipulation;
 }
 
 /* ---- sheets ---- */
@@ -914,31 +908,35 @@
 .compact-drawer__sheet-scrim {
 	position: absolute;
 	inset: 0;
-	z-index: 5;
+	z-index: calc(var(--tds-z-header) + 3);
 	display: flex;
 	flex-direction: column;
 	justify-content: flex-end;
-	background: rgba(5, 7, 10, 0.45);
+	background: var(--tds-scrim);
 }
 
 .compact-drawer__sheet {
+	--compact-hover: var(--tds-overlay-hover);
+	--compact-press: var(--tds-overlay-hover);
+	--compact-line: var(--tds-overlay-line);
 	max-height: 80%;
 	overflow-y: auto;
-	padding: 8px 6px max(8px, env(safe-area-inset-bottom, 0px));
-	border-top: 1px solid rgba(255, 255, 255, 0.12);
-	border-radius: 16px 16px 0 0;
-	background: #1b1f28;
-	box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.5);
+	padding: 8px 0 max(8px, env(safe-area-inset-bottom, 0px));
+	border-top: 1px solid var(--tds-overlay-edge);
+	border-radius: var(--tds-radius-overlay) var(--tds-radius-overlay) 0 0;
+	background: var(--tds-overlay);
+	box-shadow: 0 -12px 32px var(--tds-shadow);
 }
 
 .compact-drawer__sheet-title {
 	display: flex;
 	align-items: center;
 	gap: 7px;
-	padding: 6px 12px 8px;
+	padding: 6px 16px 8px;
 	overflow: hidden;
-	font-size: 13px;
-	font-weight: 700;
+	color: var(--tds-strong);
+	font-size: var(--tds-size-title);
+	font-weight: 600;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
@@ -955,21 +953,20 @@
 	align-items: center;
 	gap: 12px;
 	min-height: 48px;
-	padding: 0 12px;
-	border-radius: 10px;
-	font-size: 14.5px;
+	padding: 0 16px;
+	font-size: var(--tds-size-body);
 	cursor: pointer;
 	touch-action: manipulation;
 }
 
 .compact-drawer__sheet-item:disabled {
-	opacity: 0.4;
+	color: var(--tds-disabled);
 	cursor: default;
 }
 
 .compact-drawer__sheet-item:focus-visible,
 .compact-drawer__sheet-item:hover:not(:disabled) {
-	background: rgba(255, 255, 255, 0.07);
+	background: var(--tds-overlay-hover);
 }
 
 .compact-drawer__sheet-item[aria-checked="true"] {
@@ -977,7 +974,7 @@
 }
 
 .compact-drawer__sheet-item--danger {
-	color: #ff8a80;
+	color: var(--tds-error-text);
 }
 
 .compact-drawer__sheet-icon {
@@ -999,21 +996,19 @@
 .compact-drawer__sheet-hint {
 	flex: none;
 	color: var(--compact-muted);
-	font-size: 11.5px;
+	font-size: var(--tds-size-small);
 }
 
 .compact-drawer__sheet-note {
-	margin: 6px 12px 2px;
+	margin: 8px 16px 2px;
 	color: var(--compact-muted);
-	font-size: 11px;
-	font-weight: 700;
-	letter-spacing: 0.06em;
-	text-transform: uppercase;
+	font-size: var(--tds-size-body);
+	font-weight: 600;
 }
 
 .compact-drawer__sheet-separator {
-	width: calc(100% - 24px);
-	margin: 4px 12px;
+	width: 100%;
+	margin: 4px 0;
 	border: 0;
 	border-top: 1px solid var(--compact-line);
 }
@@ -1030,13 +1025,11 @@
 	display: flex;
 	align-items: center;
 	gap: 7px;
-	width: calc(100% - 12px);
+	width: 100%;
 	min-height: 44px;
-	margin: 0 6px;
-	padding: 0 12px;
-	border-radius: 10px;
-	color: rgba(220, 226, 240, 0.82);
-	font-size: 13.5px;
+	padding: 0 16px;
+	color: var(--tds-text);
+	font-size: var(--tds-size-body);
 	cursor: pointer;
 	touch-action: manipulation;
 }
@@ -1048,10 +1041,8 @@
 .compact-drawer__open-in-label {
 	flex: none;
 	color: var(--compact-muted);
-	font-size: 11px;
-	font-weight: 700;
-	letter-spacing: 0.06em;
-	text-transform: uppercase;
+	font-size: var(--tds-size-body);
+	font-weight: 600;
 }
 
 .compact-drawer__open-in-glyph {
@@ -1063,7 +1054,7 @@
 	flex: 1 1 auto;
 	min-width: 0;
 	overflow: hidden;
-	color: #fff;
+	color: var(--tds-strong);
 	font-weight: 600;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -1084,18 +1075,18 @@
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
-	padding: 4px 6px 0;
+	padding: 4px 0 0;
 }
 
 .compact-drawer__picker-search {
 	flex: none;
-	margin: 0 6px;
+	margin: 0 16px;
 }
 
 .compact-drawer__picker-empty {
-	margin: 10px 12px;
+	margin: 10px 16px;
 	color: var(--compact-muted);
-	font-size: 13px;
+	font-size: var(--tds-size-body);
 }
 
 /* The list scrolls on its own, so the filter stays put above a long one. */
@@ -1118,10 +1109,9 @@
 	align-items: center;
 	gap: 10px;
 	min-height: 44px;
-	padding: 0 12px;
-	border-radius: 10px;
-	color: rgba(220, 226, 240, 0.82);
-	font-size: 14px;
+	padding: 0 16px;
+	color: var(--tds-text);
+	font-size: var(--tds-size-body);
 	cursor: pointer;
 	touch-action: manipulation;
 }
@@ -1139,22 +1129,22 @@
 }
 
 .compact-drawer__folder-option[aria-selected="true"] {
-	color: #fff;
+	color: var(--tds-strong);
 	font-weight: 600;
 }
 
 .compact-drawer__folder-option-check {
-	color: #4db5ff;
+	color: var(--tds-accent);
 }
 
 .compact-drawer__folder-option--highlight {
-	background: rgba(77, 181, 255, 0.16);
+	background: color-mix(in srgb, var(--tds-accent) 16%, transparent);
 }
 
 /* ---- Servers ---- */
 
 .compact-drawer__servers {
-	padding: 6px;
+	padding: 6px 0;
 }
 
 .compact-drawer__server-list {
@@ -1169,15 +1159,16 @@
 	align-items: center;
 	gap: 12px;
 	min-height: 52px;
-	padding: 0 12px;
-	border-radius: 10px;
-	font-size: 14.5px;
+	padding: 0 16px;
+	font-size: var(--tds-size-body);
 	cursor: pointer;
 	touch-action: manipulation;
 }
 
 .compact-drawer__server-row--current {
-	background: rgba(77, 181, 255, 0.14);
+	background:
+		linear-gradient(var(--tds-accent), var(--tds-accent)) 0 0 / 2px 100%
+		no-repeat var(--tds-selected);
 	font-weight: 600;
 }
 
@@ -1209,24 +1200,23 @@
 .compact-drawer__server-hint {
 	flex: none;
 	color: var(--compact-muted);
-	font-size: 11.5px;
+	font-size: var(--tds-size-small);
 	font-weight: 500;
 }
 
 .compact-drawer__server-check {
 	flex: none;
-	color: #4db5ff;
+	color: var(--tds-accent);
 }
 
 .compact-drawer__show-desktop {
 	width: 100%;
 	margin-top: 6px;
-	border-top: 1px solid var(--compact-line, rgba(255, 255, 255, 0.08));
-	border-radius: 0 0 10px 10px;
+	border-top: 1px solid var(--compact-line);
 }
 
 .compact-drawer__show-desktop:focus-visible {
-	outline: 2px solid #4db5ff;
+	outline: 2px solid var(--tds-accent);
 	outline-offset: -2px;
 }
 
@@ -1235,12 +1225,10 @@
 }
 
 .compact-drawer__panel-heading {
-	margin: 6px 12px 4px;
+	margin: 12px 16px 4px;
 	color: var(--compact-muted);
-	font-size: 11px;
-	font-weight: 700;
-	letter-spacing: 0.06em;
-	text-transform: uppercase;
+	font-size: var(--tds-size-body);
+	font-weight: 600;
 }
 
 .compact-drawer__live {
@@ -1263,7 +1251,6 @@
 		.compact-drawer__rail-home,
 		.compact-drawer__rail-item,
 		.compact-drawer__rail-add,
-		.compact-drawer__edit,
 		.compact-drawer__row-main,
 		.compact-drawer__split-main,
 		.compact-drawer__split-more
@@ -1271,16 +1258,25 @@
 	background: transparent;
 }
 
-.compact-drawer .compact-drawer__edit--on:hover {
-	background: rgba(77, 181, 255, 0.16);
+/* The shared icon buttons fill under the pointer; a phone would keep that
+   fill on the one tapped last, so here it shows only where a pointer hovers. */
+.compact-drawer
+	:is(
+		.compact-drawer__icon,
+		.compact-drawer__folder-add,
+		.compact-drawer__folder-more,
+		.compact-drawer__row-more,
+		.compact-drawer__row-close
+	):hover {
+	background: none;
 }
 
 .compact-drawer .compact-drawer__create-icon:hover {
-	background: rgba(255, 255, 255, 0.07);
+	background: var(--compact-hover);
 }
 
-.compact-drawer .compact-drawer__create-wide:hover {
-	background: #2b6fd6;
+.compact-drawer .compact-drawer__rail-close:hover {
+	background: var(--tds-overlay-edge);
 }
 
 /* ---- press feedback ----
@@ -1289,7 +1285,6 @@
 .compact-drawer
 	:is(
 		.compact-drawer__icon,
-		.compact-drawer__edit:not(.compact-drawer__edit--on),
 		.compact-drawer__folder-name,
 		.compact-drawer__folder-add,
 		.compact-drawer__folder-more,
@@ -1321,8 +1316,7 @@
 	:is(
 		.compact-drawer__split-main,
 		.compact-drawer__split-more,
-		.compact-drawer__create-wide,
-		.compact-drawer__create-icon
+		.compact-drawer__create-wide
 	):active {
 	filter: brightness(1.15);
 }
@@ -1355,18 +1349,18 @@
 				.compact-drawer__folder-option--highlight
 			)
 		):hover {
-		background: rgba(255, 255, 255, 0.05);
+		background: var(--compact-hover);
 	}
 
 	.compact-drawer__folder-head:not(.compact-drawer__folder-head--editing)
 		.compact-drawer__folder-name:hover,
 	.compact-drawer__row:not(.compact-drawer__row--current):hover {
-		background: rgba(255, 255, 255, 0.04);
+		background: var(--compact-hover);
 	}
 }
 
 .compact-drawer :focus-visible {
-	outline: 2px solid var(--accent, #4db5ff);
+	outline: 2px solid var(--tds-accent);
 	outline-offset: -2px;
 }
 

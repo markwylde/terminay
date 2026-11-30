@@ -1,24 +1,50 @@
 /* Compact section pages: one design for every Home list section on a phone.
-   Colours are variables on the page and the sheet so a light theme can
-   redefine them in one place. */
+
+   The palette is the design system's: the variables below are mapped onto its
+   tokens once, so the parts drawn here match the shared parts beside them.
+   The page is always the phone layout, so it holds the touch sizes and the
+   16px ruler whatever the pointer, and gives the shared rows, search and
+   choices the edges a page would. */
 
 .cpage,
 .csheet {
-	--c-bg: #12151b;
-	--c-raise: #191d25;
-	--c-raise-2: #20252f;
-	--c-line: rgba(255, 255, 255, 0.08);
-	--c-text: #e7ecf5;
-	--c-muted: #8d97a8;
-	--c-accent: #4db5ff;
+	--c-bg: var(--tds-page);
+	--c-raise: var(--tds-row);
+	--c-raise-2: var(--tds-selected);
+	--c-line: var(--tds-line);
+	--c-text: var(--tds-text);
+	--c-strong: var(--tds-strong);
+	--c-muted: var(--tds-second);
+	--c-accent: var(--tds-accent);
 	/* Status colours alias the shared source (ADR-0126). */
 	--c-working: var(--status-working);
 	--c-attention: var(--status-attention);
-	--c-danger: #ff6b6b;
+	--c-danger: var(--tds-error-text);
 	--c-done: var(--status-done);
 	--c-idle: var(--status-idle);
+	/* A merged pull request's purple: not a status the design system names. */
 	--c-merged: #a58bff;
+	--tds-hit: 44px;
+	--tds-r1: 48px;
+	--tds-r2: 60px;
+	--tds-input: 1rem;
+	--tds-g: 16px;
+	--tds-hang: 16px;
+	--tds-rr: 0px;
+	--tds-rb: var(--tds-row);
+	--tds-hl: var(--tds-line);
 	color: var(--c-text);
+	font-family: var(--tds-font);
+	font-size: var(--tds-size-body);
+}
+
+/* The sheet is an overlay: its ground, lines and hover are the overlay's. */
+.csheet {
+	--tds-row: var(--tds-overlay);
+	--tds-line: var(--tds-overlay-line);
+	--tds-hover: var(--tds-overlay-hover);
+	--tds-selected: var(--tds-overlay-hover);
+	--tds-rb: transparent;
 }
 
 .cpage {
@@ -34,7 +60,7 @@
 	flex: none;
 	background: var(--c-bg);
 	border-bottom: 1px solid var(--c-line);
-	z-index: 2;
+	z-index: var(--tds-z-header);
 }
 
 .cpage__head,
@@ -43,14 +69,15 @@
 	align-items: center;
 	gap: 4px;
 	min-height: 56px;
-	padding: 6px 8px 0 16px;
+	padding: 6px 16px 0;
 }
 
 .cpage__title {
 	flex: 1;
 	min-width: 0;
 	margin: 0;
-	font-size: 22px;
+	color: var(--c-strong);
+	font-size: var(--tds-size-head);
 	font-weight: 700;
 	line-height: 1.2;
 	overflow: hidden;
@@ -60,27 +87,18 @@
 
 .cpage__summary {
 	margin-left: 8px;
-	font-size: 14px;
+	font-size: var(--tds-size-body);
 	font-weight: 500;
 	color: var(--c-muted);
 }
 
-.cpage .cpage__action {
-	position: relative;
-	display: inline-grid;
-	place-items: center;
-	width: 44px;
-	height: 44px;
-	padding: 0;
-	border: 0;
-	border-radius: 12px;
-	background: transparent;
-	color: var(--c-text);
+/* The last control's glyph ends on the ruler, as a page header's does. */
+.cpage__head > .cpage__action:last-child {
+	margin-right: calc((var(--tds-hit) - 20px) / -2 - var(--tds-ink-end, 3px));
 }
 
-.cpage .cpage__action:active,
 .cpage .cpage__action[aria-expanded="true"] {
-	background: var(--c-raise-2);
+	background: var(--tds-selected);
 }
 
 .cpage .cpage__action--create {
@@ -98,45 +116,23 @@
 	box-shadow: 0 0 0 2px var(--c-bg);
 }
 
+/* The field is the shared Search: its glyph is on the ruler, its line is the
+   row's. Cancel ends on the trailing ruler. */
 .cpage__search {
-	padding-right: 8px;
+	gap: 12px;
+	padding-left: 0;
 }
 
-.cpage__field {
-	flex: 1;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	height: 40px;
-	padding: 0 12px;
-	border-radius: 12px;
-	background: var(--c-raise-2);
-	color: var(--c-muted);
-}
-
-.cpage__field input {
+.cpage__search > .tds-find {
 	flex: 1;
 	min-width: 0;
-	border: 0;
-	background: transparent;
-	color: var(--c-text);
-	font-size: 16px;
-	outline: none;
-}
-
-.cpage .cpage__cancel {
-	height: 44px;
-	padding: 0 8px;
-	border: 0;
-	background: transparent;
-	color: var(--c-accent);
-	font-size: 15px;
 }
 
 .cpage__tabs {
 	display: flex;
 	gap: 4px;
-	padding: 0 8px;
+	/* With a tab's own 10px, its label starts on the ruler. */
+	padding: 0 6px;
 	overflow-x: auto;
 	scrollbar-width: none;
 }
@@ -157,14 +153,19 @@
 	border-radius: 0;
 	background: transparent;
 	color: var(--c-muted);
-	font-size: 14px;
+	font-size: var(--tds-size-body);
 	font-weight: 600;
 	white-space: nowrap;
 }
 
 .cpage .cpage__tab[aria-selected="true"] {
-	color: var(--c-text);
+	color: var(--c-strong);
 	border-bottom-color: var(--c-accent);
+}
+
+.cpage .cpage__tab:focus-visible {
+	outline: 2px solid var(--c-accent);
+	outline-offset: -2px;
 }
 
 .cpage__count {
@@ -173,19 +174,19 @@
 	border-radius: 999px;
 	background: var(--c-raise-2);
 	color: var(--c-muted);
-	font-size: 12px;
+	font-size: var(--tds-size-small);
 	text-align: center;
 }
 
 .cpage__count[data-marked="true"] {
 	background: var(--c-attention);
-	color: #1a1306;
+	color: var(--tds-backdrop);
 }
 
 .cpage__applied {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: 8px;
 	padding: 8px 16px;
 	overflow-x: auto;
 	scrollbar-width: none;
@@ -198,21 +199,16 @@
 	gap: 4px;
 	height: 32px;
 	padding: 0 10px;
-	border: 1px solid rgba(77, 181, 255, 0.4);
+	border: 1px solid color-mix(in srgb, var(--c-accent) 40%, transparent);
 	border-radius: 999px;
-	background: rgba(77, 181, 255, 0.12);
+	background: color-mix(in srgb, var(--c-accent) 12%, transparent);
 	color: var(--c-text);
-	font-size: 13px;
+	font-size: var(--tds-size-small);
 }
 
 .cpage .cpage__clear {
 	flex: none;
-	height: 32px;
-	padding: 0 8px;
-	border: 0;
-	background: transparent;
-	color: var(--c-accent);
-	font-size: 13px;
+	font-size: var(--tds-size-small);
 }
 
 .cpage__body {
@@ -222,22 +218,20 @@
 	padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
 }
 
-/* Rows */
+/* Rows: a band from edge to edge, a line between each, text on the ruler. */
 
 .crow-group {
 	position: sticky;
 	top: 0;
-	z-index: 1;
+	z-index: calc(var(--tds-z-header) - 1);
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	padding: 14px 16px 6px;
+	padding: 16px 16px 8px;
 	background: var(--c-bg);
 	color: var(--c-muted);
-	font-size: 12px;
-	font-weight: 700;
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
+	font-size: var(--tds-size-body);
+	font-weight: 600;
 }
 
 .crow-group__swatch {
@@ -255,10 +249,16 @@
 	white-space: nowrap;
 }
 
+.crow-group__count {
+	flex: none;
+	font-weight: 500;
+}
+
 .crow {
 	display: flex;
 	align-items: stretch;
 	border-bottom: 1px solid var(--c-line);
+	background: var(--c-raise);
 }
 
 .crow--dimmed {
@@ -282,7 +282,12 @@
 }
 
 .cpage button.crow__main:active {
-	background: var(--c-raise);
+	background: var(--tds-hover);
+}
+
+.cpage button.crow__main:focus-visible {
+	outline: 2px solid var(--c-accent);
+	outline-offset: -2px;
 }
 
 .crow__lead {
@@ -332,7 +337,7 @@
 }
 
 .crow__mark--muted {
-	background: #4a5262;
+	background: var(--tds-overlay-edge);
 }
 
 .crow__body {
@@ -352,7 +357,8 @@
 .crow__title {
 	flex: 1;
 	min-width: 0;
-	font-size: 15px;
+	color: var(--c-strong);
+	font-size: var(--tds-size-body);
 	font-weight: 600;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -362,13 +368,13 @@
 .crow__trailing {
 	flex: none;
 	color: var(--c-muted);
-	font-size: 12px;
+	font-size: var(--tds-size-small);
 }
 
 .crow__subtitle,
 .crow__detail,
 .crow__meta {
-	font-size: 13px;
+	font-size: var(--tds-size-small);
 	color: var(--c-muted);
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -408,7 +414,7 @@
 .crow__context-age {
 	flex: none;
 	margin-left: auto;
-	font-size: 12px;
+	font-size: var(--tds-size-small);
 }
 
 .crow__chips {
@@ -424,10 +430,10 @@
 	gap: 4px;
 	height: 20px;
 	padding: 0 7px;
-	border-radius: 6px;
+	border-radius: var(--tds-radius);
 	background: var(--c-raise-2);
 	color: var(--c-muted);
-	font-size: 11.5px;
+	font-size: var(--tds-size-small);
 	font-weight: 600;
 }
 
@@ -442,7 +448,7 @@
 }
 
 .crow__chip--info {
-	background: rgba(77, 181, 255, 0.14);
+	background: color-mix(in srgb, var(--c-accent) 14%, transparent);
 	color: var(--c-accent);
 }
 
@@ -452,7 +458,7 @@
 }
 
 .crow__chip--merged {
-	background: rgba(165, 139, 255, 0.16);
+	background: color-mix(in srgb, var(--c-merged) 16%, transparent);
 	color: var(--c-merged);
 }
 
@@ -460,7 +466,12 @@
 	flex: none;
 	display: flex;
 	align-items: center;
-	padding-right: 12px;
+	padding-right: 16px;
+}
+
+/* A bare icon at the row's end puts its glyph, not its box, on the ruler. */
+.crow__aside > .tds-icon-button:last-child {
+	margin-right: calc((var(--tds-hit) - 20px) / -2 - var(--tds-ink-end, 3px));
 }
 
 .crow__progress {
@@ -483,29 +494,40 @@
 	background: var(--c-accent);
 }
 
-/* Link rows at the end of a list */
+/* Link rows at the end of a list: a band of their own, edge to edge. */
 
 .cpage .clink {
 	display: flex;
 	align-items: center;
 	gap: 12px;
-	width: calc(100% - 32px);
-	min-height: 56px;
-	margin: 16px 16px 0;
-	padding: 12px 14px;
-	border: 1px solid var(--c-line);
-	border-radius: 14px;
+	width: 100%;
+	min-height: 60px;
+	margin: 16px 0 0;
+	padding: 8px 16px;
+	border: 0;
+	border-block: 1px solid var(--c-line);
+	border-radius: 0;
 	background: var(--c-raise);
 	color: var(--c-text);
 	text-align: left;
 }
 
+.cpage .clink:active {
+	background: var(--tds-hover);
+}
+
+.cpage .clink:focus-visible {
+	outline: 2px solid var(--c-accent);
+	outline-offset: -2px;
+}
+
 .clink__icon {
+	flex: none;
 	display: grid;
 	place-items: center;
 	width: 32px;
 	height: 32px;
-	border-radius: 9px;
+	border-radius: var(--tds-radius);
 	background: var(--c-raise-2);
 	color: var(--c-muted);
 }
@@ -519,32 +541,36 @@
 }
 
 .clink__label {
-	font-size: 15px;
+	color: var(--c-strong);
+	font-size: var(--tds-size-body);
 	font-weight: 600;
 }
 
 .clink__detail {
-	font-size: 13px;
+	font-size: var(--tds-size-small);
 	color: var(--c-muted);
 }
 
 .clink__count {
+	flex: none;
 	color: var(--c-muted);
-	font-size: 14px;
+	font-size: var(--tds-size-body);
 }
 
+/* The chevron's ink ends on the ruler, as a row's does. */
 .clink__chevron {
+	flex: none;
+	margin-right: -6px;
 	color: var(--c-muted);
-	font-size: 20px;
 }
 
-/* Cards (Bots Needs you) */
+/* Cards (Bots Needs you): a band, lined in the attention colour. */
 
 .ccard {
-	margin: 12px 16px 0;
-	padding: 14px;
-	border: 1px solid color-mix(in srgb, var(--c-attention) 30%, transparent);
-	border-radius: 14px;
+	margin: 12px 0 0;
+	padding: 12px 16px;
+	border-block: 1px solid
+		color-mix(in srgb, var(--c-attention) 30%, transparent);
 	background: var(--c-raise);
 }
 
@@ -558,18 +584,19 @@
 .ccard__title {
 	flex: 1;
 	min-width: 0;
+	color: var(--c-strong);
 	font-weight: 600;
 }
 
 .ccard__age {
 	color: var(--c-muted);
-	font-size: 12px;
+	font-size: var(--tds-size-small);
 }
 
 .ccard__body {
 	margin: 0 0 12px;
 	color: var(--c-text);
-	font-size: 14px;
+	font-size: var(--tds-size-body);
 }
 
 .ccard__actions {
@@ -582,15 +609,17 @@
 	min-height: 40px;
 }
 
-/* Empty state */
+/* Empty state: one sentence on the ruler, on the rows' ground, then one
+   action. */
 
 .cempty {
 	display: flex;
 	flex-direction: column;
-	align-items: center;
+	align-items: flex-start;
 	gap: 8px;
-	padding: 48px 24px;
-	text-align: center;
+	padding: 16px;
+	border-bottom: 1px solid var(--c-line);
+	background: var(--c-raise);
 	color: var(--c-muted);
 }
 
@@ -600,170 +629,120 @@
 
 .cempty__title {
 	margin: 0;
-	color: var(--c-text);
-	font-size: 16px;
+	color: var(--c-strong);
+	font-size: var(--tds-size-body);
 	font-weight: 600;
 }
 
 .cempty__body {
 	margin: 0;
-	font-size: 14px;
+	font-size: var(--tds-size-body);
+	overflow-wrap: anywhere;
 }
 
-.cpage .cempty__action {
-	min-height: 40px;
-	margin-top: 8px;
-	padding: 0 16px;
-	border-color: rgba(77, 181, 255, 0.5);
-	color: var(--c-accent);
+.cempty > .tds-button {
+	margin-top: 4px;
 }
 
 /* The View options sheet */
 
 .compact-edge-drawer.csheet {
-	background: var(--c-raise);
-}
-
-.csheet__grab {
-	width: 36px;
-	height: 4px;
-	margin: 8px auto 0;
-	border-radius: 2px;
-	background: rgba(255, 255, 255, 0.2);
+	border-top-color: var(--tds-overlay-edge);
+	background: var(--tds-overlay);
 }
 
 .csheet__head {
+	flex: none;
 	display: flex;
 	align-items: center;
-	padding: 10px 16px 6px;
+	gap: 8px;
+	min-height: 48px;
+	padding: 0 16px;
+	border-bottom: 1px solid var(--tds-overlay-edge);
 }
 
 .csheet__title {
 	flex: 1;
+	min-width: 0;
 	margin: 0;
-	font-size: 17px;
-	font-weight: 700;
+	color: var(--c-strong);
+	font-size: var(--tds-size-title);
+	font-weight: 600;
 }
 
-.csheet .csheet__reset {
-	height: 40px;
-	border: 0;
-	background: transparent;
-	color: var(--c-accent);
-}
-
+/* Options are bands of the sheet: each reaches both edges, text on the
+   ruler. */
 .csheet__body {
 	flex: 1;
 	min-height: 0;
 	overflow-y: auto;
-	padding: 0 16px 8px;
+	padding-bottom: 8px;
 }
 
 .csheet__foot {
+	flex: none;
+	display: flex;
+	justify-content: flex-end;
 	padding: 8px 16px 12px;
 	border-top: 1px solid var(--c-line);
 }
 
-.csheet .csheet__done {
-	width: 100%;
-	height: 46px;
-	border: 0;
-	border-radius: 12px;
-	background: var(--c-accent);
-	color: #04121f;
-	font-size: 16px;
-	font-weight: 700;
+.csheet__section {
+	padding-bottom: 12px;
+	border-bottom: 1px solid var(--c-line);
 }
 
-.csheet__section {
-	padding: 10px 0;
+.csheet__section:has(> .csheet__list) {
+	padding-bottom: 0;
+	border-bottom: 0;
 }
 
 .csheet__label {
-	margin: 0 0 8px;
-	color: var(--c-muted);
-	font-size: 12px;
-	font-weight: 700;
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
-}
-
-.csheet__segment {
-	display: flex;
-	min-width: 0;
 	margin: 0;
-	border: 0;
-	padding: 3px;
-	border-radius: 11px;
-	background: var(--c-bg);
-}
-
-.csheet .csheet__segment button {
-	flex: 1;
-	min-height: 38px;
-	padding: 0 6px;
-	border: 0;
-	border-radius: 9px;
-	background: transparent;
+	padding: 12px 16px 8px;
 	color: var(--c-muted);
-	font-size: 14px;
+	font-size: var(--tds-size-body);
 	font-weight: 600;
 }
 
-.csheet .csheet__segment button[aria-pressed="true"] {
-	background: var(--c-raise-2);
-	color: var(--c-text);
+/* A few views of one thing: the one shown is the pressed button. */
+.csheet__segment {
+	display: flex;
+	gap: 8px;
+	min-width: 0;
+	margin: 0;
+	border: 0;
+	padding: 0 16px;
+}
+
+.csheet__segment > .tds-button {
+	flex: 1 1 0;
+	min-width: 0;
+}
+
+/* A choice in the sheet stands on the sheet's ground. */
+.csheet .tds-choice {
+	background: none;
 }
 
 .csheet__row {
 	display: flex;
 	align-items: center;
-	gap: 10px;
-	min-height: 44px;
+	gap: 12px;
+	min-height: 48px;
+	padding: 4px 16px;
+	border-bottom: 1px solid var(--c-line);
 }
 
 .csheet__row-label {
 	flex: 1;
 	min-width: 0;
-	font-size: 15px;
+	color: var(--c-strong);
 }
 
-.csheet__hint {
-	margin: -4px 0 6px;
-	color: var(--c-muted);
-	font-size: 13px;
-}
-
-.csheet__switch {
-	appearance: none;
-	position: relative;
-	width: 44px;
-	height: 26px;
-	margin: 0;
-	border-radius: 13px;
-	background: #3a4150;
-	cursor: pointer;
-	transition: background 120ms;
-}
-
-.csheet__switch::after {
-	content: "";
-	position: absolute;
-	top: 3px;
-	left: 3px;
-	width: 20px;
-	height: 20px;
-	border-radius: 50%;
-	background: #fff;
-	transition: transform 120ms;
-}
-
-.csheet__switch:checked {
-	background: var(--c-done);
-}
-
-.csheet__switch:checked::after {
-	transform: translateX(18px);
+/* A list too long for a choice keeps the device's own picker. */
+.csheet__row--select .csheet__row-label {
+	font-weight: 600;
 }
 
 .csheet__select {
@@ -775,13 +754,14 @@
 
 .csheet__select select {
 	appearance: none;
-	min-height: 36px;
+	min-height: 40px;
+	max-width: 50vw;
 	padding: 0 28px 0 10px;
-	border: 1px solid var(--c-line);
-	border-radius: 9px;
-	background: var(--c-bg);
+	border: 1px solid var(--tds-field-line);
+	border-radius: var(--tds-radius);
+	background: var(--tds-page);
 	color: var(--c-text);
-	font-size: 15px;
+	font-size: var(--tds-size-title);
 }
 
 .csheet__select svg {
@@ -804,19 +784,20 @@
 }
 
 .csheet__check {
+	flex: none;
 	display: grid;
 	place-items: center;
-	width: 22px;
-	height: 22px;
-	border: 2px solid #4a5262;
-	border-radius: 6px;
+	width: 20px;
+	height: 20px;
+	border: 2px solid var(--tds-field-line);
+	border-radius: var(--tds-radius);
 	color: transparent;
 }
 
 .csheet__check-input:checked + .csheet__check {
-	border-color: var(--c-accent);
-	background: var(--c-accent);
-	color: #04121f;
+	border-color: var(--tds-primary);
+	background: var(--tds-primary);
+	color: var(--tds-on-primary);
 }
 
 .csheet__check-input:focus-visible + .csheet__check {
@@ -825,6 +806,7 @@
 }
 
 .csheet__swatch {
+	flex: none;
 	width: 10px;
 	height: 10px;
 	border-radius: 3px;
@@ -832,23 +814,11 @@
 
 .csheet__count {
 	color: var(--c-muted);
-	font-size: 13px;
+	font-size: var(--tds-size-small);
 }
 
 .csheet .csheet__all {
-	height: 32px;
-	margin-bottom: 4px;
-	padding: 0;
-	border: 0;
-	background: transparent;
-	color: var(--c-accent);
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.csheet__switch,
-	.csheet__switch::after {
-		transition: none;
-	}
+	margin: 0 16px 4px;
 }
 
 /* Notices above the rows: a build banner, a server's warning. */
@@ -897,7 +867,7 @@
 	border: 0;
 	background: transparent;
 	color: var(--c-accent);
-	font-size: 16px;
+	font-size: var(--tds-size-title);
 }
 
 .cdetail__body {
@@ -910,12 +880,12 @@
 	gap: 6px;
 	margin: 8px 0 4px;
 	color: var(--c-muted);
-	font-size: 13px;
+	font-size: var(--tds-size-small);
 }
 
 .cdetail__title {
 	margin: 0 0 12px;
-	font-size: 21px;
+	font-size: var(--tds-size-head);
 	font-weight: 700;
 	line-height: 1.25;
 }
@@ -927,7 +897,7 @@
 .cdetail__name {
 	margin: 0 0 4px;
 	color: var(--c-muted);
-	font-size: 14px;
+	font-size: var(--tds-size-body);
 	overflow-wrap: anywhere;
 }
 
@@ -937,7 +907,7 @@
 	gap: 6px;
 	margin: 0 0 12px;
 	color: var(--c-muted);
-	font-size: 13px;
+	font-size: var(--tds-size-small);
 	min-width: 0;
 }
 
@@ -968,7 +938,7 @@
 
 .cdetail__progress-text {
 	color: var(--c-muted);
-	font-size: 13px;
+	font-size: var(--tds-size-small);
 }
 
 .cpage .cdetail__open {
@@ -979,10 +949,10 @@
 	width: 100%;
 	height: 46px;
 	border: 0;
-	border-radius: 12px;
-	background: var(--c-accent);
-	color: #04121f;
-	font-size: 15px;
+	border-radius: var(--tds-radius);
+	background: var(--tds-primary);
+	color: var(--tds-on-primary);
+	font-size: var(--tds-size-body);
 	font-weight: 700;
 }
 
@@ -993,9 +963,9 @@
 .cdetail__brief {
 	margin: 0;
 	padding: 12px;
-	border-radius: 12px;
+	border-radius: var(--tds-radius);
 	background: var(--c-raise);
-	font-size: 14px;
+	font-size: var(--tds-size-body);
 	line-height: 1.45;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
@@ -1012,7 +982,7 @@
 	align-items: flex-start;
 	gap: 10px;
 	padding: 10px 8px;
-	border-radius: 10px;
+	border-radius: var(--tds-radius);
 }
 
 .cdetail__step--active {
@@ -1037,13 +1007,13 @@
 }
 
 .cdetail__step-title {
-	font-size: 15px;
+	font-size: var(--tds-size-body);
 	font-weight: 600;
 }
 
 .cdetail__step-note {
 	color: var(--c-muted);
-	font-size: 13px;
+	font-size: var(--tds-size-small);
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }
@@ -1055,7 +1025,7 @@
 .cdetail__step-time {
 	flex: none;
 	color: var(--c-muted);
-	font-size: 12px;
+	font-size: var(--tds-size-small);
 }
 
 .cpage .cdetail__step-open {
@@ -1080,10 +1050,10 @@
 	gap: 0;
 }
 
+/* Each project is a band of its own, edge to edge. */
 .ctabs--projects .ctabs__group {
-	margin: 12px 12px 0;
-	border: 1px solid var(--c-line);
-	border-radius: 14px;
+	margin: 12px 0 0;
+	border-block: 1px solid var(--c-line);
 	background: var(--c-raise);
 	overflow: hidden;
 }
@@ -1101,7 +1071,7 @@
 	margin: 0;
 	padding: 6px 16px 12px;
 	color: var(--c-muted);
-	font-size: 13px;
+	font-size: var(--tds-size-small);
 }
 
 .crow__chips .workspace-dashboard__worktree {
@@ -1141,12 +1111,8 @@
 	align-items: center;
 	gap: 6px;
 	min-height: 40px;
-	border-color: rgba(255, 107, 107, 0.45);
+	border-color: color-mix(in srgb, var(--tds-failed) 45%, transparent);
 	color: var(--c-danger);
-}
-
-.csheet__accessory {
-	padding: 6px 0;
 }
 
 .csheet .csheet__button {
