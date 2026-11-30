@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import test from 'node:test';
+
+const root = new URL('../', import.meta.url);
+const repository = new URL('../../../', import.meta.url);
+const read = (path, base = root) => readFileSync(new URL(path, base), 'utf8');
+
+const rules = readdirSync(new URL('rules/', root))
+	.sort()
+	.flatMap((file) =>
+		[...read(`rules/${file}`).matchAll(/^## (\d+)\. (.*)\n([\s\S]*?)(?=^## |(?![\s\S]))/gm)].map(
+			([, number, title, body]) => ({ number: Number(number), title, body, file }),
+		),
+	);
+
+test('there are 62 rules, numbered in order, each with a do, a don\'t and a check', () => {
+	assert.deepEqual(
+		rules.map((rule) => rule.number),
+		Array.from({ length: 62 }, (_, index) => index + 1),
+	);
+	for (const rule of rules) {
+		assert.match(rule.body, /^- \*\*Do:\*\* \S/m, `rule ${rule.number} has no do`);
+		assert.match(rule.body, /^- \*\*Don't:\*\* \S/m, `rule ${rule.number} has no don't`);
+		assert.match(rule.body, /^- \*\*Checked by:\*\* (component|test|lint|review)$/m, `rule ${rule.number} has no check`);
+	}
+});
+
+test('the rules and the visual guide agree on every number and title', () => {
+	const guide = read('kitchen-sink/public/guide.html');
+	const drawn = [...guide.matchAll(/<h2><span class="num">(\d+)<\/span>(.*?)<\/h2>/g)].map(
+		([, number, title]) => `${number}. ${title.replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, '&')}`,
+	);
+	assert.deepEqual(
+		rules.map((rule) => `${rule.number}. ${rule.title}`),
+		drawn,
+	);
+});
+
+test('every exported component has a kitchen sink entry', () => {
+	const entries = read('kitchen-sink/entries.tsx');
+	const shown = new Set([...entries.matchAll(/components: \[(.*?)\]/g)].flatMap(([, list]) => [...list.matchAll(/'(\w+)'/g)].map(([, name]) => name)));
+	const missing = [];
+	for (const file of readdirSync(new URL('src/', root)).filter((name) => name.endsWith('.tsx'))) {
+		for (const [, name] of read(`src/${file}`).matchAll(/^export function ([A-Z]\w*)/gm)) {
+			const exported = new RegExp(`export \\* from './${file}'|export \\{[^}]*\\b${name}\\b[^}]*\\} from './${file}'`).test(read('src/index.ts'));
+			if (exported && !shown.has(name)) missing.push(name);
+		}
+	}
+	assert.deepEqual(missing, []);
+});
+
+test('the agent skill is the same in both skill directories and its links resolve', () => {
+	const skill = read('.agents/skills/terminay-ui/SKILL.md', repository);
+	assert.equal(read('.claude/skills/terminay-ui/SKILL.md', repository), skill);
+	const paths = [...skill.matchAll(/`(packages\/design-system\/[\w./-]+)`/g)].map(([, path]) => path);
+	assert.ok(paths.length >= 7);
+	for (const path of paths) assert.ok(existsSync(new URL(path, repository)), `${path} does not exist`);
+	const index = read('src/index.ts');
+	const sources = readdirSync(new URL('src/', root)).map((file) => read(`src/${file}`)).join('\n');
+	for (const [, name] of skill.matchAll(/`((?:use|format)?[A-Z]\w+|use\w+|format\w+)`/g)) {
+		if (name === 'SKILL') continue;
+		assert.match(sources, new RegExp(`export (?:function|const) ${name}\\b`), `${name} is not exported`);
+	}
+	assert.ok(index.length > 0);
+});
+
+/** WCAG relative luminance contrast of two #rrggbb colours. */
+function contrast(a, b) {
+	const light = (hex) => {
+		const [r, g, blue] = [1, 3, 5].map((at) => {
+			const value = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
+			return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+		});
+		return 0.2126 * r + 0.7152 * g + 0.0722 * blue;
+	};
+	const [high, low] = [light(a), light(b)].sort((x, y) => y - x);
+	return (high + 0.05) / (low + 0.05);
+}
+
+test('text is 4.5:1 and field lines are 3:1', () => {
+	const css = read('src/styles.css');
+	const token = (name) => css.match(new RegExp(`--tds-${name}: (#[0-9a-f]{6});`))?.[1] ?? assert.fail(`no ${name} token`);
+	for (const surface of ['page', 'row', 'overlay', 'selected']) {
+		for (const text of ['text', 'strong', 'second', 'link', 'error-text'])
+			assert.ok(contrast(token(text), token(surface)) >= 4.5, `${text} on ${surface} is ${contrast(token(text), token(surface)).toFixed(2)}`);
+	}
+	assert.ok(contrast(token('on-primary'), token('primary')) >= 4.5);
+	assert.ok(contrast(token('on-primary'), token('danger')) >= 4.5);
+	assert.ok(contrast(token('field-line'), token('page')) >= 3);
+	assert.ok(contrast(token('field-line'), token('row')) >= 3);
+	assert.ok(contrast(token('accent'), token('page')) >= 3);
+});

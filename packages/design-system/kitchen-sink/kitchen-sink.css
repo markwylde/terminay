@@ -1,0 +1,110 @@
+html,
+body,
+#root {
+	height: 100%;
+	margin: 0;
+	overflow: hidden;
+	background: #0d0f12;
+}
+.ks {
+	display: grid;
+	grid-template: auto minmax(0, 1fr) / 240px minmax(0, 1fr);
+	height: 100%;
+}
+.ks-nav {
+	grid-row: 1 / -1;
+	overflow: hidden auto;
+	border-right: 1px solid var(--tds-line);
+	background: var(--tds-page);
+}
+.ks-nav .tds-page {
+	height: auto;
+	min-height: 100%;
+}
+.ks-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 16px;
+	padding: 8px 24px;
+	border-bottom: 1px solid var(--tds-line);
+	color: var(--tds-text);
+}
+.ks-bar input[type="range"] {
+	flex: 1 1 160px;
+	max-width: 480px;
+	accent-color: var(--tds-accent);
+}
+.ks-bar label {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 32px;
+}
+.ks-bar output {
+	min-width: 56px;
+	font-weight: 600;
+}
+.ks-stage {
+	overflow: auto;
+	padding: 24px;
+}
+/* A frame stands in for a window, so what is fixed in it stays in it. */
+.ks-frame {
+	position: relative;
+	contain: layout paint;
+	height: calc(100% - 4px);
+	min-height: 480px;
+	border-radius: 10px;
+	overflow: hidden;
+	box-shadow: 0 0 0 1px var(--tds-line);
+}
+.ks-ruler {
+	position: absolute;
+	z-index: 5000;
+	inset-block: 0;
+	width: 1px;
+	background: #45c874;
+	pointer-events: none;
+}
+.ks-ruler[data-label] {
+	opacity: 0.5;
+}
+.ks-terminal {
+	position: relative;
+	height: 160px;
+	padding: 8px;
+	background: var(--tds-terminal);
+	font: 13px/1.6 var(--tds-mono);
+	white-space: pre;
+}
+.ks-split {
+	display: grid;
+	height: 200px;
+}
+.ks-rule {
+	max-width: 640px;
+	padding: 16px 24px;
+	border-bottom: 1px solid var(--tds-line);
+	line-height: 1.5;
+}
+.ks-rule h2 {
+	margin: 0 0 8px;
+	color: var(--tds-strong);
+	font-size: 16px;
+}
+.ks-rule p {
+	margin: 0 0 8px;
+}
+.ks-rule ul {
+	margin: 0;
+	padding-left: 16px;
+}
+.ks-guide {
+	width: 100%;
+	height: 100%;
+	border: 0;
+}
+.ks-split .ks-terminal {
+	height: 100%;
+}

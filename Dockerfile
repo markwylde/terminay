@@ -29,6 +29,7 @@ COPY extensions/github/package.json ./extensions/github/package.json
 COPY extensions/language-typescript/package.json ./extensions/language-typescript/package.json
 COPY packages/client-core/package.json ./packages/client-core/package.json
 COPY packages/cron/package.json ./packages/cron/package.json
+COPY packages/design-system/package.json ./packages/design-system/package.json
 COPY packages/extension-api/package.json ./packages/extension-api/package.json
 COPY packages/protocol/package.json ./packages/protocol/package.json
 COPY packages/protocol-conformance/package.json ./packages/protocol-conformance/package.json

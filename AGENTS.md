@@ -16,6 +16,9 @@ read the relevant capability spec before changing code.
 - `openspec/changes/archive/<date>-<name>/` — completed changes, kept as history.
 - `openspec/adr/` — durable architecture decision records, plus `evidence/` for
   the spikes and measurements behind them. See `openspec/adr/README.md`.
+- `packages/design-system/` — shared UI components, tokens and the 62 UI rules
+  (`rules/`). Read the `terminay-ui` skill before changing any screen;
+  `npm run design-system` opens the kitchen sink.
 - `docs/product-overview.md` — product purpose, core model, architecture
   boundaries.
 - `docs/operations/` — operator runbooks for standalone and embedded servers.

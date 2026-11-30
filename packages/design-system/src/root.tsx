@@ -1,0 +1,131 @@
+import {
+	createContext,
+	type ReactNode,
+	useCallback,
+	useContext,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from 'react';
+import { createPortal } from 'react-dom';
+
+/** A window, or a frame standing in for one, narrower than this uses sheets. */
+export const WIDE = 600;
+
+type Root = {
+	/** The window is under 600px, so overlays rise from its bottom. */
+	narrow: boolean;
+	layer: HTMLElement | null;
+	/** Lets the host close an overlay on Back. Returns how to stop. */
+	onOverlay?: (close: () => void) => () => void;
+};
+
+const RootContext = createContext<Root | null>(null);
+
+export type DesignRootProps = {
+	children: ReactNode;
+	/** Forces sizes for a pointer. Left out, the device's main pointer decides. */
+	pointer?: 'touch' | 'mouse';
+	/** Called as an overlay opens, so the host can close it on Back. */
+	onOverlay?: (close: () => void) => () => void;
+	className?: string;
+};
+
+/** Wraps the window once. Holds sizes, and the layer overlays open in. */
+export function DesignRoot({ children, pointer, onOverlay, className }: DesignRootProps) {
+	const [layer, setLayer] = useState<HTMLElement | null>(null);
+	const [narrow, setNarrow] = useState(false);
+	useLayoutEffect(() => {
+		if (!layer) return;
+		const measure = () => setNarrow(layer.clientWidth < WIDE);
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(layer);
+		return () => observer.disconnect();
+	}, [layer]);
+	const value = useMemo(() => ({ narrow, layer, onOverlay }), [narrow, layer, onOverlay]);
+	return (
+		<RootContext.Provider value={value}>
+			<div
+				className={`tds-root${className ? ` ${className}` : ''}`}
+				data-tds-pointer={pointer}
+				style={{ display: 'contents' }}
+			>
+				{children}
+				<div className="tds-layer" ref={setLayer} />
+			</div>
+		</RootContext.Provider>
+	);
+}
+
+export function useRoot(): Root {
+	const root = useContext(RootContext);
+	if (!root) throw new Error('Design system components need a DesignRoot above them.');
+	return root;
+}
+
+/** Renders into the window's overlay layer. */
+export function Layer({ children }: { children: ReactNode }) {
+	const { layer } = useRoot();
+	return layer ? createPortal(children, layer) : null;
+}
+
+let closeOpen: (() => void) | null = null;
+
+/** Only one overlay is open at a time, and Back closes it. */
+export function useOnlyOverlay(open: boolean, close: () => void) {
+	const { onOverlay } = useRoot();
+	const latest = useRef(close);
+	latest.current = close;
+	const onOverlayRef = useRef(onOverlay);
+	onOverlayRef.current = onOverlay;
+	useLayoutEffect(() => {
+		if (!open) return;
+		const mine = () => latest.current();
+		closeOpen?.();
+		closeOpen = mine;
+		const stop = onOverlayRef.current?.(mine);
+		return () => {
+			if (closeOpen === mine) closeOpen = null;
+			stop?.();
+		};
+	}, [open]);
+}
+
+/** Focuses `to` on open and returns focus to where it was on close. */
+export function useFocusReturn(open: boolean, to: () => HTMLElement | null | undefined) {
+	const latest = useRef(to);
+	latest.current = to;
+	useLayoutEffect(() => {
+		if (!open) return;
+		const before = document.activeElement as HTMLElement | null;
+		latest.current()?.focus({ preventScroll: true });
+		return () => {
+			// Focus may already have been moved on purpose, so only take it
+			// back if it was dropped with the overlay.
+			const now = document.activeElement;
+			if (now && now !== document.body && !now.closest('.tds-layer')) return;
+			if (before?.isConnected) before.focus({ preventScroll: true });
+		};
+	}, [open]);
+}
+
+/** Whether `ref` is at least `width` wide. */
+export function useWide(width: number): [(element: HTMLElement | null) => void, boolean] {
+	const [wide, setWide] = useState(false);
+	const observer = useRef<ResizeObserver | null>(null);
+	const ref = useCallback(
+		(element: HTMLElement | null) => {
+			observer.current?.disconnect();
+			observer.current = null;
+			if (!element) return;
+			const measure = () => setWide(element.clientWidth >= width);
+			measure();
+			observer.current = new ResizeObserver(measure);
+			observer.current.observe(element);
+		},
+		[width],
+	);
+	return [ref, wide];
+}

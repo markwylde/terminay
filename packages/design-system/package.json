@@ -1,0 +1,37 @@
+{
+	"name": "@terminay/design-system",
+	"version": "1.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
+		},
+		"./styles.css": "./src/styles.css"
+	},
+	"files": [
+		"dist",
+		"src/styles.css",
+		"rules"
+	],
+	"sideEffects": [
+		"*.css"
+	],
+	"dependencies": {
+		"lucide-react": "^1.72.0"
+	},
+	"peerDependencies": {
+		"react": ">=19",
+		"react-dom": ">=19"
+	},
+	"scripts": {
+		"build": "tsc -p tsconfig.json",
+		"typecheck": "tsc -p tsconfig.json --noEmit && tsc -p kitchen-sink/tsconfig.json",
+		"dev": "vite --config kitchen-sink/vite.config.ts",
+		"build:kitchen-sink": "vite build --config kitchen-sink/vite.config.ts",
+		"test": "npm run build && npm run test:ci",
+		"test:ci": "node --test --test-force-exit --test-timeout=120000 test/*.test.mjs"
+	}
+}

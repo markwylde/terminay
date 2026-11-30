@@ -1,0 +1,169 @@
+import { type ReactNode, useEffect, useState } from 'react';
+import { Button, type ButtonKind } from './buttons.tsx';
+
+/** The eight status words, and no others (rule 39). */
+export const STATUSES = {
+	working: 'Working',
+	'needs-you': 'Needs you',
+	queued: 'Queued',
+	done: 'Done',
+	failed: 'Failed',
+	stopped: 'Stopped',
+	idle: 'Idle',
+	offline: 'Offline',
+} as const;
+
+export type StatusName = keyof typeof STATUSES;
+
+/** The mark alone. Use it only where the word is beside it. */
+export function StatusDot({ status, solid }: { status: StatusName; solid?: boolean }) {
+	return <span className="tds-dot" aria-hidden="true" data-status={status} data-solid={solid ? '' : undefined} />;
+}
+
+/** The mark and its word, then when or why. */
+export function Status({ status, detail }: { status: StatusName; detail?: ReactNode }) {
+	return (
+		<span className="tds-status">
+			<StatusDot status={status} />
+			<span>
+				{STATUSES[status]}
+				{detail ? <>, {detail}</> : null}
+			</span>
+		</span>
+	);
+}
+
+/** 28px, whoever it is, so its side is on the ruler (rule 4). */
+export function Avatar({ name, image, status }: { name: string; image?: ReactNode; status?: StatusName }) {
+	return (
+		<span className="tds-avatar" aria-hidden="true">
+			{image ?? name.trim().charAt(0).toUpperCase()}
+			{status ? <StatusDot status={status} /> : null}
+		</span>
+	);
+}
+
+type Action = { label: string; onPress: () => void; kind?: ButtonKind };
+
+export type BannerProps = {
+	mark?: ReactNode;
+	/** What happened. */
+	title: ReactNode;
+	/** What is safe, and what to do. */
+	detail?: ReactNode;
+	action?: Action;
+	/** The technical text, one press away. */
+	technical?: string;
+	/** `alert` interrupts a screen reader; `status` waits. */
+	role?: 'alert' | 'status';
+	data?: Record<`data-${string}`, string>;
+};
+
+/** A page's problem, under its header (rules 43 and 44). */
+export function Banner({ mark, title, detail, action, technical, role = 'status', data }: BannerProps) {
+	const [open, setOpen] = useState(false);
+	return (
+		<div className="tds-banner" role={role} {...data}>
+			{mark ? <span className="tds-slot">{mark}</span> : null}
+			<span className="tds-banner-text">
+				<b>{title}</b>
+				{detail ? <span>{detail}</span> : null}
+			</span>
+			{technical ? (
+				<Button kind="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
+					Details
+				</Button>
+			) : null}
+			{action ? (
+				<Button kind={action.kind ?? 'outlined'} onClick={action.onPress}>
+					{action.label}
+				</Button>
+			) : null}
+			{technical && open ? (
+				<>
+					<pre>{technical}</pre>
+					<Button kind="quiet" onClick={() => void navigator.clipboard?.writeText(technical)}>
+						Copy
+					</Button>
+				</>
+			) : null}
+		</div>
+	);
+}
+
+/** One sentence on the ruler, then one action (rule 41). */
+export function EmptyState({ text, action }: { text: string; action?: Action }) {
+	return (
+		<div className="tds-empty">
+			<p>{text}</p>
+			{action ? (
+				<Button kind={action.kind ?? 'primary'} onClick={action.onPress}>
+					{action.label}
+				</Button>
+			) : null}
+		</div>
+	);
+}
+
+const QUIET = 300;
+const LONG = 10_000;
+
+/** Nothing for 300ms, then rows where the real ones will be, then what is awaited (rule 40). */
+export function Placeholder({
+	rows = 4,
+	two,
+	mark,
+	waitingFor,
+}: {
+	rows?: number;
+	two?: boolean;
+	mark?: boolean;
+	waitingFor?: string;
+}) {
+	const [stage, setStage] = useState(0);
+	useEffect(() => {
+		const first = setTimeout(() => setStage(1), QUIET);
+		const second = setTimeout(() => setStage(2), LONG);
+		return () => {
+			clearTimeout(first);
+			clearTimeout(second);
+		};
+	}, []);
+	return (
+		<div aria-busy="true" role="status" aria-label={waitingFor ?? 'Loading'}>
+			{stage > 0
+				? Array.from({ length: rows }, (_, index) => (
+						<div className="tds-row" data-two={two ? '' : undefined} key={index}>
+							{mark ? (
+								<span className="tds-slot">
+									<span className="tds-bone" />
+								</span>
+							) : null}
+							<span className="tds-row-text">
+								<span className="tds-bone" />
+								{two ? <span className="tds-bone" style={{ width: '60%' }} /> : null}
+							</span>
+						</div>
+					))
+				: null}
+			{stage > 1 && waitingFor ? <div className="tds-help">{waitingFor}</div> : null}
+		</div>
+	);
+}
+
+/** Over a terminal's last line when nothing typed would arrive (rule 57). */
+export function LostStrip({ since, onRetry }: { since: string; onRetry?: () => void }) {
+	return (
+		<div className="tds-lost" role="status">
+			<span className="tds-slot">
+				<StatusDot status="offline" />
+			</span>
+			<span>Offline since {since}. Reconnecting.</span>
+			{onRetry ? (
+				<Button kind="quiet" onClick={onRetry}>
+					Try now
+				</Button>
+			) : null}
+		</div>
+	);
+}

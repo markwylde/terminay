@@ -15,7 +15,8 @@
       "!node_modules",
       "!vendor",
       "!**/*.generated.ts",
-      "!openspec/adr/evidence/**/*.html"
+      "!openspec/adr/evidence/**/*.html",
+      "!packages/design-system/kitchen-sink/public/guide.html"
     ]
   },
   "formatter": {

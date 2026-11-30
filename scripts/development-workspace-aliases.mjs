@@ -29,6 +29,14 @@ export function developmentWorkspaceAliases(repositoryRoot) {
 			replacement: source('packages', 'protocol', 'src', 'index.ts'),
 		},
 		{
+			find: '@terminay/design-system/styles.css',
+			replacement: source('packages', 'design-system', 'src', 'styles.css'),
+		},
+		{
+			find: '@terminay/design-system',
+			replacement: source('packages', 'design-system', 'src', 'index.ts'),
+		},
+		{
 			find: '@terminay/cron',
 			replacement: source('packages', 'cron', 'src', 'index.ts'),
 		},

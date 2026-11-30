@@ -1,0 +1,227 @@
+import {
+	type CSSProperties,
+	type KeyboardEvent,
+	type ReactNode,
+	type RefObject,
+	useCallback,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from 'react';
+import { createPortal } from 'react-dom';
+import { IconButton } from './buttons.tsx';
+import { useFocusReturn, useOnlyOverlay, useRoot, WIDE } from './root.tsx';
+
+export type Join = 'bottom' | 'top' | 'sheet';
+
+type PopupProps = {
+	open: boolean;
+	onClose: () => void;
+	/** The button the menu grows out of. Left out for a menu at a point. */
+	anchor?: RefObject<HTMLElement | null>;
+	/** Where a right-click or long press was. */
+	at?: { x: number; y: number } | null;
+	title: string;
+	/** `box` is as wide as its button, as a choice is. */
+	fit?: 'box' | 'content';
+	width?: number;
+	focus: () => HTMLElement | null | undefined;
+	onKeyDown?: (event: KeyboardEvent) => void;
+	/** Says how the menu met its button, so the button can match it. */
+	onJoin?: (join: Join | null) => void;
+	children: ReactNode;
+};
+
+type Place = {
+	style: CSSProperties;
+	join: 'bottom' | 'top' | 'none';
+	align: 'box' | 'start' | 'end';
+	anchorWidth: number;
+};
+
+const EDGE = 8;
+
+/** A sheet under 600px of window, or a menu joined to its button. Holds focus and keys. */
+export function Popup({
+	open,
+	onClose,
+	anchor,
+	at,
+	title,
+	fit = 'content',
+	width = 220,
+	focus,
+	onKeyDown,
+	onJoin,
+	children,
+}: PopupProps) {
+	const root = useRoot();
+	const wrap = useRef<HTMLDivElement>(null);
+	const [place, setPlace] = useState<Place | null>(null);
+	useOnlyOverlay(open, onClose);
+
+	// A panel can be moved into another window, so the menu follows its button.
+	const owner = anchor?.current?.ownerDocument;
+	const elsewhere = owner && root.layer && owner !== root.layer.ownerDocument ? owner : null;
+	const host = elsewhere?.body ?? root.layer;
+	const narrow = elsewhere ? elsewhere.documentElement.clientWidth < WIDE : root.narrow;
+
+	const measure = useCallback(() => {
+		const box = wrap.current;
+		const layer = box?.closest('.tds-layer');
+		if (!box || !layer || narrow) return;
+		const frame = layer.getBoundingClientRect();
+		const target = anchor?.current?.getBoundingClientRect();
+		const menu = box.firstElementChild as HTMLElement;
+		const height = menu.scrollHeight + 2;
+		const wide = fit === 'box' && target ? target.width : Math.max(width, target?.width ?? 0);
+		if (!target) {
+			const x = Math.min((at?.x ?? 0) - frame.left, frame.width - wide - EDGE);
+			const y = Math.min((at?.y ?? 0) - frame.top, frame.height - height - EDGE);
+			setPlace({
+				style: {
+					left: Math.max(EDGE, x),
+					top: Math.max(EDGE, y),
+					width: wide,
+					maxHeight: frame.height - 2 * EDGE,
+				},
+				join: 'none',
+				align: 'start',
+				anchorWidth: 0,
+			});
+			return;
+		}
+		const below = frame.bottom - target.bottom - EDGE;
+		const above = target.top - frame.top - EDGE;
+		const join = below >= Math.min(height, 240) || below >= above ? 'bottom' : 'top';
+		const align =
+			fit === 'box' ? 'box' : target.right - wide - EDGE >= frame.left ? 'end' : 'start';
+		setPlace({
+			style: {
+				width: wide,
+				left: (align === 'end' ? target.right - wide : target.left) - frame.left,
+				...(join === 'bottom'
+					? { top: target.bottom - frame.top - 1 }
+					: { bottom: frame.bottom - target.top - 1 }),
+				maxHeight: join === 'bottom' ? below : above,
+			},
+			join,
+			align,
+			anchorWidth: target.width,
+		});
+	}, [anchor, at, fit, narrow, width]);
+
+	useLayoutEffect(() => {
+		if (!open) {
+			setPlace(null);
+			return;
+		}
+		measure();
+		const view = (elsewhere ?? document).defaultView ?? window;
+		view.addEventListener('resize', measure);
+		view.addEventListener('scroll', measure, true);
+		return () => {
+			view.removeEventListener('resize', measure);
+			view.removeEventListener('scroll', measure, true);
+		};
+	}, [open, measure, elsewhere]);
+
+	const join: Join | null = !open ? null : narrow ? 'sheet' : place?.join === 'top' ? 'top' : 'bottom';
+	const tell = useRef(onJoin);
+	tell.current = onJoin;
+	useLayoutEffect(() => {
+		tell.current?.(join);
+	}, [join]);
+
+	useFocusReturn(open, focus);
+	if (!open || !host) return null;
+
+	const keys = (event: KeyboardEvent) => {
+		onKeyDown?.(event);
+		if (!event.defaultPrevented && (event.key === 'Escape' || event.key === 'Tab')) {
+			event.preventDefault();
+			onClose();
+		}
+		// What is behind it, a terminal above all, never sees these keys.
+		event.stopPropagation();
+	};
+	const content = (
+		<>
+			<div
+				className="tds-scrim"
+				data-dim={narrow || undefined}
+				onPointerDown={(event) => {
+					// Closing must not move focus to what was pressed.
+					event.preventDefault();
+					event.stopPropagation();
+					onClose();
+				}}
+				onContextMenu={(event) => event.preventDefault()}
+			/>
+			{narrow ? (
+				<div className="tds-sheet" onKeyDown={keys} onKeyUp={(event) => event.stopPropagation()}>
+					<div className="tds-sheet-hd">
+						<span className="tds-cut">{title}</span>
+						<IconButton icon="close" label="Close" onClick={onClose} />
+					</div>
+					{children}
+				</div>
+			) : (
+				<div
+					ref={wrap}
+					className="tds-menu-wrap"
+					data-join={place?.join}
+					data-align={place?.align}
+					style={
+						{
+							...(place?.style ?? { opacity: 0, width }),
+							'--tds-tw': `${place?.anchorWidth ?? 0}px`,
+						} as CSSProperties
+					}
+					onKeyDown={keys}
+					onKeyUp={(event) => event.stopPropagation()}
+				>
+					<div className="tds-menu">{children}</div>
+					{place && place.join !== 'none' && place.align !== 'box' ? (
+						<>
+							<i className="tds-seam" />
+							{place.anchorWidth < Number(place.style.width) ? <i className="tds-fillet" /> : null}
+						</>
+					) : null}
+				</div>
+			)}
+		</>
+	);
+	return createPortal(
+		elsewhere ? (
+			<div className="tds-root" style={{ display: 'contents' }}>
+				<div className="tds-layer">{content}</div>
+			</div>
+		) : (
+			content
+		),
+		host,
+	);
+}
+
+/** Moves focus among items with the arrows, Home, End and letters. */
+export function moveFocus(event: KeyboardEvent, items: HTMLElement[]) {
+	if (items.length === 0) return;
+	const now = items.indexOf(event.target as HTMLElement);
+	let next = -1;
+	if (event.key === 'ArrowDown') next = (now + 1) % items.length;
+	else if (event.key === 'ArrowUp') next = now <= 0 ? items.length - 1 : now - 1;
+	else if (event.key === 'Home') next = 0;
+	else if (event.key === 'End') next = items.length - 1;
+	else if (event.key.length === 1 && /\S/.test(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey) {
+		const letter = event.key.toLowerCase();
+		const order = [...items.slice(now + 1), ...items.slice(0, now + 1)];
+		next = items.indexOf(
+			order.find((item) => item.textContent?.trim().toLowerCase().startsWith(letter)) as HTMLElement,
+		);
+	}
+	if (next === -1) return;
+	event.preventDefault();
+	items[next]?.focus();
+	items[next]?.scrollIntoView({ block: 'nearest' });
+}

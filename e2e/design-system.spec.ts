@@ -1,0 +1,288 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { expect, type Page, test } from '@playwright/test';
+import { build } from 'esbuild';
+
+/**
+ * The design system's layout contract, measured on its own components in the
+ * kitchen sink: one left edge, sizes by pointer, and overlays that hold focus.
+ */
+
+let directory = '';
+let url = '';
+
+test.describe.configure({ mode: 'default' });
+
+test.beforeAll(async () => {
+	directory = await mkdtemp(join(tmpdir(), 'terminay-design-system-'));
+	await build({
+		entryPoints: ['packages/design-system/kitchen-sink/test-entry.tsx'],
+		bundle: true,
+		format: 'iife',
+		jsx: 'automatic',
+		outfile: join(directory, 'entry.js'),
+		define: { 'process.env.NODE_ENV': '"production"' },
+		logLevel: 'silent',
+	});
+	const css = await readFile('packages/design-system/src/styles.css', 'utf8');
+	await writeFile(
+		join(directory, 'index.html'),
+		`<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#000}${css}</style><div id="root"></div><script src="entry.js"></script>`,
+	);
+	url = pathToFileURL(join(directory, 'index.html')).href;
+});
+
+test.afterAll(async () => {
+	await rm(directory, { recursive: true, force: true });
+});
+
+async function open(page: Page, entry: string, width: number, touch = false) {
+	await page.setViewportSize({ width: Math.max(width, 400), height: 820 });
+	await page.goto('about:blank');
+	await page.goto(`${url}#/${entry}?w=${width}&touch=${touch ? 1 : 0}`);
+	await expect(page.locator(`[data-entry="${entry}"] .tds-page`).first()).toBeVisible();
+}
+
+/** Every part that must start on the edge, and how far from it each one starts. */
+function measure(page: Page) {
+	return page.evaluate(() => {
+		const found: string[] = [];
+		const frame = document.querySelector('.ks-frame') as HTMLElement;
+		const from = (element: Element) =>
+			(element.closest('.tds-pane, .tds-page') as HTMLElement).getBoundingClientRect().left;
+		const edge = frame.clientWidth < 600 ? 16 : 24;
+		const textLeft = (element: Element) => {
+			const style = getComputedStyle(element);
+			return element.getBoundingClientRect().left + parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth);
+		};
+		const check = (element: Element, left: number, want: number, what: string) => {
+			if ((element as HTMLElement).offsetParent === null) return;
+			const off = left - from(element) - want;
+			if (Math.abs(off) > 0.6)
+				found.push(`${what} "${element.textContent?.trim().slice(0, 24)}" is ${off.toFixed(1)}px off`);
+		};
+		const all = (selector: string) =>
+			[...frame.querySelectorAll(selector)].filter(
+				(element) => !element.closest('.tds-layer, .tds-tree-row, .tds-toast, .tds-table, .ks-terminal'),
+			);
+		for (const element of all('.tds-sec, .tds-label, .tds-help, .tds-msg, .tds-text, .tds-empty'))
+			check(element, textLeft(element), edge, 'text');
+		for (const element of all('.tds-hd')) {
+			const first = element.firstElementChild as HTMLElement;
+			// A back link's chevron has its ink on the edge; its box starts before it.
+			if (first.matches('.tds-back')) check(first, first.querySelector('span')?.getBoundingClientRect().left ?? 0, edge + 17.5, 'back link');
+			else check(first, first.getBoundingClientRect().left, edge, 'header');
+		}
+		for (const element of all('.tds-row')) {
+			const slot = element.querySelector(':scope > .tds-slot');
+			const title = element.querySelector('.tds-row-title') as HTMLElement;
+			if (slot) check(slot, slot.getBoundingClientRect().left, edge, 'mark');
+			check(title, title.getBoundingClientRect().left, slot ? edge + 28 : edge, 'label');
+		}
+		for (const element of all('.tds-input')) check(element, textLeft(element), edge, 'field text');
+		for (const element of all('.tds-choice-label')) check(element, element.getBoundingClientRect().left, edge, 'choice label');
+		for (const element of all('.tds-actions, .tds-dialog-actions')) {
+			const first = element.firstElementChild;
+			if (first) check(first, first.getBoundingClientRect().left, edge, 'button');
+		}
+		for (const element of all('.tds-tabs')) {
+			const first = element.firstElementChild;
+			if (first) check(first, first.getBoundingClientRect().left, edge, 'tab');
+		}
+		for (const element of all('.tds-find > .tds-slot')) check(element, element.getBoundingClientRect().left, edge, 'search mark');
+		const sideways = [...frame.querySelectorAll('.tds-page-in, .tds-pane')]
+			.filter((element) => element.scrollWidth > element.clientWidth + 1)
+			.map((element) => `${element.className} scrolls sideways`);
+		return [...found, ...sideways];
+	});
+}
+
+const ENTRIES = [
+	'entity', 'sidebar', 'headers', 'form', 'rows', 'tree', 'search', 'buttons', 'fields',
+	'menus', 'confirm', 'toast', 'status', 'states', 'terminals', 'content', 'chat', 'format',
+];
+
+test('the kitchen sink entries under test are all of them', async ({ page }) => {
+	await open(page, 'rows', 390);
+	expect(await page.evaluate(() => (window as unknown as { designSystemEntries: string[] }).designSystemEntries)).toEqual(ENTRIES);
+});
+
+for (const width of [320, 390, 599, 600, 960, 1440]) {
+	for (const touch of [false, true]) {
+		test(`every part starts on the edge at ${width}px with ${touch ? 'touch' : 'a mouse'}`, async ({ page }) => {
+			const problems: string[] = [];
+			for (const entry of ENTRIES) {
+				await open(page, entry, width, touch);
+				for (const problem of await measure(page)) problems.push(`${entry}: ${problem}`);
+			}
+			expect(problems).toEqual([]);
+		});
+	}
+}
+
+test('a part moved by one pixel is caught', async ({ page }) => {
+	await open(page, 'rows', 390);
+	await page.addStyleTag({ content: '.tds-sec { padding-left: 17px !important; }' });
+	expect((await measure(page)).length).toBeGreaterThan(0);
+});
+
+test('the pane decides layout and the pointer decides size', async ({ page }) => {
+	const sizes = async () =>
+		page.evaluate(() => {
+			const height = (selector: string) => document.querySelector(selector)?.getBoundingClientRect().height;
+			const row = document.querySelector('.tds-row:not([data-two])') as HTMLElement;
+			return {
+				one: height('.tds-row:not([data-two])'),
+				two: height('.tds-row[data-two]'),
+				edge: parseFloat(getComputedStyle(row).getPropertyValue('--tds-g')),
+				radius: getComputedStyle(row).borderTopLeftRadius,
+			};
+		});
+	await open(page, 'rows', 360, false);
+	expect(await sizes()).toEqual({ one: 36, two: 52, edge: 16, radius: '0px' });
+	await open(page, 'rows', 1024, true);
+	expect(await sizes()).toEqual({ one: 48, two: 60, edge: 24, radius: '6px' });
+	await open(page, 'buttons', 390, true);
+	for (const box of await page.locator('.tds-button, .tds-icon-button').evaluateAll((all) => all.map((each) => each.getBoundingClientRect().height)))
+		expect(box).toBeGreaterThanOrEqual(44);
+	await open(page, 'buttons', 960, false);
+	for (const box of await page.locator('.tds-button, .tds-icon-button').evaluateAll((all) => all.map((each) => each.getBoundingClientRect().height)))
+		expect(box).toBeGreaterThanOrEqual(32);
+});
+
+test('a selected row keeps its text and hangs its fill and bar', async ({ page }) => {
+	await open(page, 'rows', 960);
+	const row = page.locator('.tds-row[data-selected]').first();
+	const box = await row.boundingBox();
+	const title = await row.locator('.tds-row-title').boundingBox();
+	expect(title?.x).toBe(24);
+	expect(box?.x).toBe(12);
+	await expect(row).toHaveCSS('background-image', /linear-gradient/);
+});
+
+test('a menu is joined to its button and works from the keyboard', async ({ page }) => {
+	await open(page, 'menus', 960);
+	const button = page.getByRole('button', { name: 'Page' });
+	await button.focus();
+	await page.keyboard.press('Enter');
+	const menu = page.getByRole('menu', { name: 'Page' });
+	await expect(menu.getByRole('menuitem').first()).toBeFocused();
+	await expect(button).toHaveAttribute('data-open', 'bottom');
+	const [edge, top] = await Promise.all([button.boundingBox(), page.locator('.tds-menu').boundingBox()]);
+	// One shape: the menu starts where the button ends, and they share a right edge.
+	expect(Math.abs((edge?.y ?? 0) + (edge?.height ?? 0) - (top?.y ?? 0))).toBeLessThanOrEqual(1);
+	expect(Math.abs((edge?.x ?? 0) + (edge?.width ?? 0) - (top?.x ?? 0) - (top?.width ?? 0))).toBeLessThanOrEqual(1);
+	await page.keyboard.press('ArrowDown');
+	await expect(menu.getByRole('menuitem', { name: 'Copy path' })).toBeFocused();
+	await page.keyboard.press('End');
+	await expect(menu.getByRole('menuitem', { name: 'Delete…' })).toBeFocused();
+	await page.keyboard.press('r');
+	await expect(menu.getByRole('menuitem', { name: /Rename/ })).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(menu).toBeHidden();
+	await expect(button).toBeFocused();
+	// Only one is open at a time.
+	await button.click();
+	await page.getByRole('button', { name: 'Actions' }).focus();
+	await page.getByRole('button', { name: 'Actions' }).evaluate((element: HTMLElement) => element.click());
+	await expect(page.getByRole('menu')).toHaveCount(1);
+	await expect(page.getByRole('menu', { name: 'Actions' })).toBeVisible();
+});
+
+test('under 600px a menu is a titled sheet at the bottom', async ({ page }) => {
+	await open(page, 'menus', 390, true);
+	const button = page.getByRole('button', { name: 'Page' });
+	await button.click();
+	const sheet = page.locator('.tds-sheet');
+	await expect(sheet).toContainText('Page');
+	// It rises into place, so wait for it to settle.
+	await expect
+		.poll(async () => {
+			const box = await sheet.boundingBox();
+			return [box?.width, (box?.y ?? 0) + (box?.height ?? 0)];
+		})
+		.toEqual([390, 800]);
+	await sheet.getByRole('button', { name: 'Close' }).click();
+	await expect(sheet).toBeHidden();
+	await expect(button).toBeFocused();
+});
+
+test('a long choice searches, and Escape clears the search before closing', async ({ page }) => {
+	await open(page, 'fields', 960);
+	const model = page.getByRole('combobox', { name: 'Model' });
+	await model.click();
+	const search = page.getByRole('searchbox', { name: 'Search model' });
+	await expect(search).toBeFocused();
+	await search.fill('son');
+	await expect(page.getByRole('option')).toHaveCount(1);
+	await page.keyboard.press('Escape');
+	await expect(search).toHaveValue('');
+	await expect(page.getByRole('listbox')).toBeVisible();
+	await search.fill('fable');
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('listbox')).toBeHidden();
+	await expect(model).toHaveAttribute('data-value', 'Fable 5.2');
+	await expect(model).toBeFocused();
+	// A short choice has no search and starts on its current option.
+	await page.getByRole('combobox', { name: 'Shell' }).click();
+	await expect(page.getByRole('searchbox')).toHaveCount(0);
+	await expect(page.getByRole('option', { name: 'zsh' })).toBeFocused();
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('combobox', { name: 'Shell' })).toHaveAttribute('data-value', 'bash');
+});
+
+test('a field error is read with its field and its line has contrast', async ({ page }) => {
+	await open(page, 'fields', 390, true);
+	const address = page.getByRole('textbox', { name: 'Address' });
+	await expect(address).toHaveAttribute('aria-invalid', 'true');
+	await expect(address).toHaveAccessibleDescription(/Start the address with https/);
+	await expect(address).toHaveCSS('border-bottom-color', 'rgb(238, 98, 88)');
+	await expect(address).toHaveCSS('font-size', '16px');
+	await expect(page.getByRole('textbox', { name: 'Name' })).toHaveCSS('border-bottom-color', 'rgb(107, 116, 130)');
+});
+
+test('a confirmation starts on Cancel, holds focus, and follows a closed menu', async ({ page }) => {
+	await open(page, 'confirm', 960);
+	await page.getByRole('button', { name: 'From a menu' }).click();
+	await page.getByRole('menuitem', { name: 'Delete bot…' }).click();
+	const dialog = page.getByRole('alertdialog', { name: 'Delete Rainy?' });
+	await expect(dialog).toBeVisible();
+	await expect(page.getByRole('menu')).toHaveCount(0);
+	await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+	await page.keyboard.press('Tab');
+	await expect(dialog.getByRole('button', { name: 'Delete' })).toBeFocused();
+	await page.keyboard.press('Tab');
+	await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(dialog).toBeHidden();
+	await expect(page.getByRole('status')).toHaveText('Kept');
+});
+
+test('a toast offers Undo on the page that caused it', async ({ page }) => {
+	await open(page, 'toast', 390, true);
+	await page.getByRole('button', { name: 'Remove' }).click();
+	const toast = page.locator('.tds-toast');
+	await expect(toast).toContainText('Station scenes removed.');
+	await toast.getByRole('button', { name: 'Undo' }).click();
+	await expect(toast).toBeHidden();
+	await expect(page.getByText('In this list')).toBeVisible();
+});
+
+test('list and detail are side by side from 600px and one at a time below it', async ({ page }) => {
+	await open(page, 'entity', 960);
+	await expect(page.getByRole('tab', { name: 'Memories' })).toHaveAttribute('aria-selected', 'true');
+	await expect(page.getByRole('button', { name: 'Station scenes' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Memory index' })).toBeVisible();
+	await open(page, 'entity', 390, true);
+	await expect(page.getByRole('tab')).toHaveCount(0);
+	await expect(page.getByRole('heading', { name: 'Rainy' })).toBeVisible();
+	await page.getByRole('button', { name: 'Station scenes' }).click();
+	await expect(page.getByRole('heading', { name: 'Station scenes' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Rainy' })).toBeVisible();
+	await page.getByRole('button', { name: 'Memories' }).click();
+	await page.locator('.tds-back', { hasText: 'Rainy' }).click();
+	await expect(page.getByRole('button', { name: 'Triggers' })).toBeVisible();
+});
