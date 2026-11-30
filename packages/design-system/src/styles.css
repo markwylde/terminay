@@ -1592,7 +1592,7 @@ textarea.tds-input {
 		grid-template-columns: 280px minmax(0, 1fr);
 	}
 	.tds-panes[data-kind="sidebar"] {
-		grid-template-columns: 200px minmax(0, 1fr);
+		grid-template-columns: 256px minmax(0, 1fr);
 	}
 	.tds-panes[data-kind] > .tds-pane[data-away] {
 		display: block;
