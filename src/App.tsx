@@ -591,7 +591,12 @@ import {
 	type WorkspaceViewWindow,
 } from './workspace/useWorkspaceViewController';
 import { pathInsideRoot } from './workspace/workspaceView';
-import { elsewhereTerminals } from './workspace/elsewhereTerminals';
+import {
+	elsewhereTerminals,
+	findElsewhereAgentPanel,
+	findElsewherePanel,
+	workspaceSurfaceSources,
+} from './workspace/elsewhereTerminals';
 import { useRememberedColumnWidth } from './workspace/useRememberedColumnWidth';
 import {
 	type DashboardActivation,
@@ -9228,24 +9233,22 @@ function App({
 	);
 	const elsewhereRef = useRef(elsewhere);
 	elsewhereRef.current = elsewhere;
-	const dashboardSources = useMemo<readonly DashboardServerSource[]>(
+	const { window: windowSources, everywhere: dashboardSources } = useMemo(
 		() =>
-			projectTabSources.map((source) => {
-				const here = source.serverId === currentServerId;
-				const others = here ? elsewhere : undefined;
-				return {
-					serverId: source.serverId,
-					serverLabel: source.serverLabel,
-					projects:
-						others === undefined
-							? source.projects
-							: [...source.projects, ...others.projects],
-					inventoryByProject: here
-						? { ...inventoryByProject, ...others?.inventoryByProject }
-						: {},
-					agentsByProject: agentsByServerProject[source.serverId] ?? {},
-				};
-			}),
+			workspaceSurfaceSources(
+				projectTabSources.map(
+					(source): DashboardServerSource => ({
+						serverId: source.serverId,
+						serverLabel: source.serverLabel,
+						projects: source.projects,
+						inventoryByProject:
+							source.serverId === currentServerId ? inventoryByProject : {},
+						agentsByProject: agentsByServerProject[source.serverId] ?? {},
+					}),
+				),
+				currentServerId,
+				elsewhere,
+			),
 		[
 			agentsByServerProject,
 			currentServerId,
@@ -9952,9 +9955,10 @@ function App({
 		[compactSwitcherFolderKey],
 	);
 	/**
-	 * The compact switcher's list. Built from the same sources the dashboard
-	 * renders, with preview text read from buffers this window already holds —
-	 * a terminal on another connection simply has none.
+	 * The compact switcher's list: the projects this window presents, and no
+	 * terminal elsewhere, because every project it lists can be closed, edited,
+	 * and given terminals. Preview text is read from buffers this window already
+	 * holds — a terminal on another connection simply has none.
 	 */
 	const compactSwitcherGroups = useMemo(
 		() =>
@@ -9964,9 +9968,9 @@ function App({
 					sharedTerminalContextReadersRef.current
 						.get(sessionId)
 						?.().recentOutput,
-				sources: dashboardSources,
+				sources: windowSources,
 			}),
-		[compactSwitcherFolders, dashboardSources],
+		[compactSwitcherFolders, windowSources],
 	);
 	const activeCompactPanel = useMemo(() => {
 		if (isHomeSelected || activeProjectId === undefined) return undefined;
@@ -9981,11 +9985,24 @@ function App({
 				serverId === currentServerId
 					? elsewhereRef.current?.placement[row.projectId]
 					: undefined;
+			// A terminal elsewhere that has gone since its row was drawn is not a
+			// place to go.
+			if (
+				where !== undefined &&
+				row.kind === 'panel' &&
+				findElsewherePanel(elsewhereRef.current, row.projectId, row.panelId) ===
+					undefined
+			)
+				return;
 			if (where === 'automations') {
-				// The automation space is shown in the Automations section.
-				if (row.kind === 'panel')
-					openInHome({ kind: 'terminal', serverId, panelId: row.panelId });
-				else openHomeSection('automations');
+				// The automation space is shown in Home's Automations section,
+				// whatever view the row was activated from.
+				if (row.kind !== 'panel') {
+					openHomeSection('automations');
+					return;
+				}
+				selectHome();
+				openInHome({ kind: 'terminal', serverId, panelId: row.panelId });
 				return;
 			}
 			if (where === 'other-view') {
@@ -10021,6 +10038,7 @@ function App({
 			openHomeSection,
 			openInHome,
 			projectsRef,
+			selectHome,
 			terminalClientContext?.workspaceSnapshotStore,
 		],
 	);
@@ -10389,14 +10407,14 @@ function App({
 			terminalLaunchers.map((launcher) => launcher.id),
 		);
 	}, [compactLauncherVersion, currentServerId, terminalLaunchers]);
+	const dashboardGroups = useMemo(
+		() => buildCrossServerDashboardGroups(dashboardSources),
+		[dashboardSources],
+	);
 	const compactHomeSections = useMemo<readonly CompactHomeSectionItem[]>(() => {
-		const tabCount = compactSwitcherGroups.reduce(
-			(total, connection) =>
-				total +
-				connection.projects.reduce(
-					(count, project) => count + project.panels.length,
-					0,
-				),
+		// What the Tabs section lists, terminals elsewhere included.
+		const tabCount = dashboardGroups.reduce(
+			(total, group) => total + group.row.panels.length,
 			0,
 		);
 		const summaries: Record<HomeSection, string> = {
@@ -10418,11 +10436,39 @@ function App({
 			section,
 			summary: summaries[section],
 		}));
-	}, [compactSwitcherGroups, hiddenHomeSections, whatsNew.unread]);
+	}, [dashboardGroups, hiddenHomeSections, whatsNew.unread]);
 	const activateDashboardAgent = useCallback(
 		(serverId: string, projectId: string, agent: DashboardAgent) => {
 			// External agents run outside Terminay: nothing to activate.
 			if (agent.external) return;
+			// An agent in a terminal elsewhere is reached as its terminal is.
+			if (
+				serverId === currentServerId &&
+				elsewhereRef.current?.placement[projectId] !== undefined
+			) {
+				const entry = findElsewhereAgentPanel(
+					elsewhereRef.current,
+					projectId,
+					agent,
+				);
+				if (entry === undefined) return;
+				activateDashboardRow(serverId, {
+					agents: [],
+					color: entry.color,
+					emoji: entry.emoji,
+					isAgentStatus: entry.isAgentStatus,
+					kind: 'panel',
+					panelId: entry.panelId,
+					panelKind: entry.kind,
+					projectId,
+					status: 'idle',
+					title: entry.title,
+					...(entry.sessionId === undefined
+						? {}
+						: { sessionId: entry.sessionId }),
+				});
+				return;
+			}
 			if (activateAnotherServer(serverId, projectId)) return;
 			applyDashboardActivation(
 				resolveAgentActivation(
@@ -10435,7 +10481,9 @@ function App({
 		},
 		[
 			activateAnotherServer,
+			activateDashboardRow,
 			applyDashboardActivation,
+			currentServerId,
 			inventoryByProject,
 			projectsRef,
 		],
@@ -10470,10 +10518,6 @@ function App({
 			openAutomationsFromOverview,
 			openHomeSection,
 		],
-	);
-	const dashboardGroups = useMemo(
-		() => buildCrossServerDashboardGroups(dashboardSources),
-		[dashboardSources],
 	);
 	const placeServerLabels = useMemo(
 		() =>
@@ -10746,7 +10790,9 @@ function App({
 		) => {
 			const here = serverId === currentServerId;
 			const entry = here
-				? inventoryByProject[projectId]?.find((item) => item.panelId === panelId)
+				? (inventoryByProject[projectId]?.find(
+						(item) => item.panelId === panelId,
+					) ?? findElsewherePanel(elsewhereRef.current, projectId, panelId))
 				: undefined;
 			if (here && entry === undefined) return;
 			const session = sessionId ?? entry?.sessionId;
