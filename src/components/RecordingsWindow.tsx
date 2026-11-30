@@ -1416,8 +1416,8 @@ function RecordingsReplayPane({
 export function PlantedDeleteButton({ onDelete }: { onDelete: () => void }) {
 	return (
 		<div style={{ paddingLeft: 13 }}>
-			<select onChange={() => {}}><option>All</option></select>
-			<button type="button" onClick={() => { if (window.confirm('Are you sure?')) onDelete(); }}>🗑</button>
+			<button type="button" onClick={onDelete}>🗑</button>
+			<span>RUNNING · {Math.round(1536 / 1000)}kb · 3 mins ago</span>
 		</div>
 	);
 }

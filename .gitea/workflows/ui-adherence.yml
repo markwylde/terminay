@@ -42,13 +42,17 @@ jobs:
 
       # Nothing from the pull request is installed or built here: the reviewer
       # is the only program that runs beside the token, and it may only read.
+      # A count that rose fails the job, and the review still runs: the
+      # author gets both answers from one push.
       - name: Install the reviewer
+        if: ${{ !cancelled() }}
         run: |
           timeout --signal=TERM --kill-after=10s 240s npm install --global --prefix "$RUNNER_TEMP/reviewer" \
             --no-audit --no-fund --fetch-timeout=30000 --fetch-retries=3 \
             @anthropic-ai/claude-code@2.1.332
 
       - name: Review the change against the rules
+        if: ${{ !cancelled() }}
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           UI_REVIEW_COMMENT_TOKEN: ${{ github.token }}
