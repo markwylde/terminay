@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { normalizeTerminalSettings } from '../src/terminalSettings'
 import type { AiTabMetadataProvider } from '../src/types/terminay'
 import { expect, test } from './fixtures'
-import { pickOption, settingsChoice } from './support/settings'
+import { pickOption, settingsChoice, settingsField } from './support/settings'
 import { sendAppCommand } from './support/app'
 import {
   activateDockTab,
@@ -16,6 +16,10 @@ import { typeInVisibleTerminal } from './support/terminal-input'
 const isRealCodexRun = process.env.TERMINAY_TEST_USE_REAL_CODEX === '1'
 const isRealClaudeCodeRun = process.env.TERMINAY_TEST_USE_REAL_CLAUDE_CODE === '1'
 const isRealProviderRun = isRealCodexRun || isRealClaudeCodeRun
+
+function aiMetadataField(page: Page, label: string) {
+  return settingsField(page.locator('#section-ai-tab-metadata'), label)
+}
 
 function aiMetadataSelect(page: Page, label: string) {
   return settingsChoice(page.locator('#section-ai-tab-metadata'), label)
@@ -126,14 +130,14 @@ test.describe('AI tab metadata settings', () => {
     await expect(settingsWindow.getByRole('heading', { name: 'Tab Metadata' })).toBeVisible()
     await expect(aiMetadataSelect(settingsWindow, 'Set title with AI')).toHaveAttribute('data-value', 'disabled')
     await expect(aiMetadataSelect(settingsWindow, 'Set note with AI')).toHaveAttribute('data-value', 'disabled')
-    await expect(aiMetadataRows(settingsWindow).filter({ hasText: 'Title model' })).toHaveCount(0)
+    await expect(aiMetadataField(settingsWindow, 'Title model')).toHaveCount(0)
 
     await pickOption(aiMetadataSelect(settingsWindow, 'Set title with AI'), 'codex')
-    await expect(aiMetadataRows(settingsWindow).filter({ hasText: 'Title model' })).toBeVisible()
+    await expect(aiMetadataField(settingsWindow, 'Title model')).toBeVisible()
     await expect(aiMetadataSelect(settingsWindow, 'Title model')).toHaveAttribute('data-value', 'codex-test-model')
 
     await pickOption(aiMetadataSelect(settingsWindow, 'Set note with AI'), 'claudeCode')
-    await expect(aiMetadataRows(settingsWindow).filter({ hasText: 'Note model' })).toBeVisible()
+    await expect(aiMetadataField(settingsWindow, 'Note model')).toBeVisible()
     await expect(aiMetadataSelect(settingsWindow, 'Note model')).toHaveAttribute('data-value', 'codex-test-model')
   })
 

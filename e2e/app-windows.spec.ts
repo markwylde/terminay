@@ -575,7 +575,7 @@ test('a policy changed in Settings governs the next request, and the rail resize
 	await card.getByRole('button', { name: 'Close window' }).click();
 
 	// --- Never Allow refuses without asking ---------------------------------
-	await policy.selectOption('deny');
+	await pickOption(policy, 'deny');
 	await mainWindow.bringToFront();
 	await show();
 	await expect(rows(mainWindow)).toContainText('RESULT show_window permission_denied');
