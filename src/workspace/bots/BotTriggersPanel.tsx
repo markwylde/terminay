@@ -181,7 +181,9 @@ export function BotTriggersPanel({
 										{upcoming.slice(0, 5).map((f) => (
 											<li key={`${f.triggerId}:${f.at}`}>
 												<span className="bots-mono">{formatWhen(f.at)}</span>{' '}
-												{f.triggerName}
+												<span className="bots-nextline__name">
+													{f.triggerName}
+												</span>
 											</li>
 										))}
 									</ol>
@@ -214,6 +216,8 @@ export function BotTriggersPanel({
 											const health = t.health;
 											const status = statusOf(t, bot.enabled !== false);
 											const next = nextFor.get(t.id) ?? health?.nextCheck;
+											const paused =
+												!!t.blocker && (t.onNeedsHuman ?? 'pause') === 'pause';
 											const selected =
 												showEditor && editing !== 'new' && editing?.id === t.id;
 											return (
@@ -304,7 +308,7 @@ export function BotTriggersPanel({
 															</span>
 														</div>
 													</td>
-													<td>
+													<td className="bots-trigrow__state">
 														<span
 															className={`bots-trigstatus bots-trigstatus--${status.tone}`}
 															data-terminay-bot-trigger-status={status.tone}
@@ -336,12 +340,18 @@ export function BotTriggersPanel({
 															</span>
 														) : null}
 													</td>
-													<td className="bots-trigtable__opt bots-trigrow__when">
+													<td
+														className={`bots-trigtable__opt bots-trigrow__when bots-trigrow__checked${health?.lastAttempt ? '' : ' bots-trigrow__when--none'}`}
+														data-label="Last checked"
+													>
 														{health?.lastAttempt
 															? shortAge(health.lastAttempt, now)
 															: '—'}
 													</td>
-													<td className="bots-trigrow__when">
+													<td
+														className="bots-trigrow__when bots-trigrow__fired"
+														data-label="Last fired"
+													>
 														{fired ? (
 															<>
 																{FIRING_OUTCOME_LABELS[fired.outcome]}
@@ -350,7 +360,7 @@ export function BotTriggersPanel({
 																	· {shortAge(fired.firedAt, now)}
 																</span>
 																{fired.reason ? (
-																	<span className="bots-trigrow__desc">
+																	<span className="bots-trigrow__desc bots-trigrow__reason">
 																		{fired.reason}
 																	</span>
 																) : null}
@@ -359,15 +369,13 @@ export function BotTriggersPanel({
 															<span className="bots-faint">Never</span>
 														)}
 													</td>
-													<td className="bots-trigtable__opt bots-trigrow__when bots-mono">
-														{t.blocker &&
-														(t.onNeedsHuman ?? 'pause') === 'pause'
-															? 'Paused'
-															: next
-																? formatWhen(next)
-																: '—'}
+													<td
+														className={`bots-trigtable__opt bots-trigrow__when bots-trigrow__next bots-mono${paused || next ? '' : ' bots-trigrow__when--none'}`}
+														data-label="Next"
+													>
+														{paused ? 'Paused' : next ? formatWhen(next) : '—'}
 													</td>
-													<td>
+													<td className="bots-trigrow__switch">
 														<button
 															type="button"
 															role="switch"

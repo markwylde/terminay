@@ -2830,6 +2830,8 @@
 	display: flex;
 	flex-direction: column;
 	gap: 22px;
+	/* Coming up and the list change layout together; see bot-triggers below. */
+	container: bot-triggers / inline-size;
 }
 .bots-trigpage > .bots-toolbar {
 	align-items: center;
@@ -3080,7 +3082,6 @@
 	border-radius: 10px;
 	overflow: hidden;
 	background: var(--bots-card);
-	container-type: inline-size;
 }
 .bots-trigtable {
 	width: 100%;
@@ -3248,33 +3249,144 @@
 	height: 26px;
 	vertical-align: middle;
 }
-@container (max-width: 760px) {
+@container bot-triggers (max-width: 760px) {
 	.bots-trigtable__opt {
 		display: none;
 	}
 }
-@container (max-width: 520px) {
+/* Narrow page: each trigger is a card. The table and its body must leave table
+   layout too, or the widest unbroken line sets every card's width. */
+@container bot-triggers (max-width: 520px) {
+	.bots-trigpage > .bots-toolbar {
+		margin-bottom: 0;
+	}
+	.bots-nextline {
+		flex-direction: column;
+		align-items: stretch;
+		gap: 8px;
+	}
+	.bots-nextline ol {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: 6px 12px;
+	}
+	.bots-nextline li {
+		display: grid;
+		grid-column: 1 / -1;
+		grid-template-columns: subgrid;
+		align-items: baseline;
+	}
+	.bots-nextline .bots-mono {
+		white-space: nowrap;
+	}
+	.bots-nextline__name {
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	.bots-trigtable,
+	.bots-trigtable tbody {
+		display: block;
+	}
 	.bots-trigtable thead {
 		display: none;
 	}
-	.bots-trigtable tr {
+	.bots-trigrow {
 		display: grid;
-		grid-template-columns: 1fr auto;
+		grid-template-columns: minmax(0, 1fr) auto;
 		gap: 6px 12px;
-		padding: 12px;
-		border-bottom: 1px solid var(--bots-line);
+		padding: 14px;
 	}
+	.bots-trigrow + .bots-trigrow {
+		border-top: 1px solid var(--bots-line2);
+	}
+	/* Full-width lines, so a line that is not drawn leaves no gap. */
 	.bots-trigtable td {
+		grid-column: 1 / -1;
 		padding: 0;
 		border: 0;
 	}
 	.bots-trigtable td.bots-trigrow__main {
-		grid-column: 1 / -1;
 		width: auto;
 		max-width: none;
 	}
+	.bots-trigrow__cell {
+		align-items: flex-start;
+	}
+	.bots-ui .bots-trigrow__name {
+		font-size: 14px;
+		overflow-wrap: anywhere;
+	}
+	.bots-trigrow__desc,
+	.bots-trigrow__missed {
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	.bots-trigtable td.bots-trigrow__state,
+	.bots-trigtable td.bots-trigrow__switch {
+		grid-column: auto;
+		align-self: center;
+		margin: 6px 0;
+	}
+	.bots-trigtable td.bots-trigrow__switch {
+		display: flex;
+	}
+	/* The drawn switch keeps its size; its target does not. */
+	.bots-trigrow__switch .bots-toggle::before {
+		content: "";
+		position: absolute;
+		inset: -9px -6px;
+	}
+	.bots-trigtable td.bots-trigrow__when {
+		display: block;
+		position: relative;
+		padding-left: 92px;
+		font-family: inherit;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	.bots-trigtable td.bots-trigrow__when--none {
+		display: none;
+	}
+	.bots-trigrow__when::before {
+		content: attr(data-label);
+		position: absolute;
+		left: 0;
+		color: var(--bots-faint);
+	}
+	.bots-trigrow__fired {
+		order: 1;
+	}
+	.bots-trigrow__reason {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 3;
+		margin-top: 2px;
+	}
+	.bots-trigrow__checked {
+		order: 2;
+	}
+	.bots-trigrow__next {
+		order: 3;
+	}
 	.bots-trigtable td.bots-trigrow__actions {
-		text-align: left;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px;
+		order: 4;
+		margin-top: 6px;
+	}
+	.bots-trigrow__actions > :first-child {
+		margin-right: auto;
+	}
+	.bots-trigrow__actions .bots-btn {
+		height: 36px;
+		padding: 0 14px;
+	}
+	.bots-ui .bots-trigrow__actions .bots-iconbtn {
+		width: 36px;
+		height: 36px;
 	}
 }
 

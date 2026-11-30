@@ -3526,6 +3526,243 @@ const waitingTrigger = (id, patch = {}) => ({
 	...patch,
 });
 
+test('a narrow Triggers page shows aligned cards with every control reachable', async () => {
+	const LONG_NAME = `watch-${'unbroken'.repeat(12)}`;
+	const page = await configure('triggers', {
+		extraTriggers: [
+			waitingTrigger('tr2'),
+			{
+				id: 'tr4',
+				botId: BIRD,
+				name: 'Terminay new issue check',
+				enabled: true,
+				prompt: 'Check issues',
+				condition: { kind: 'every', intervalMs: 14_400_000, anchor: 0 },
+				evaluatedThrough: 0,
+				missedCount: 2,
+				missedLatest: 1,
+			},
+			{
+				id: 'tr5',
+				botId: BIRD,
+				name: LONG_NAME,
+				enabled: true,
+				prompt: 'Check output',
+				condition: { kind: 'every', intervalMs: 900_000, anchor: 0 },
+				evaluatedThrough: 0,
+				missedCount: 0,
+				missedLatest: null,
+				health: {
+					state: 'waiting',
+					lastAttempt: NOW - 180_000,
+					error: `The source could not be read: ${'/var/lib/x'.repeat(12)}`,
+				},
+			},
+		],
+		extraFirings: [
+			{
+				id: 'f4',
+				botId: BIRD,
+				triggerId: 'tr4',
+				firedAt: NOW - 7_200_000,
+				outcome: 'skipped',
+				reason:
+					"gate: no eligible open issues that aren't already being worked on ".repeat(
+						6,
+					),
+			},
+			{
+				id: 'f5',
+				botId: BIRD,
+				triggerId: 'tr5',
+				firedAt: NOW - 180_000,
+				outcome: 'completed',
+			},
+		],
+		extraUpcoming: [
+			{ triggerId: 'tr4', triggerName: 'New issue check', at: NOW + 4_000_000 },
+			{ triggerId: 'tr5', triggerName: LONG_NAME, at: NOW + 5_000_000 },
+		],
+	});
+	try {
+		const list = page.locator('.bots-trigtable-wrap');
+		const card = (id) => page.locator(`[data-terminay-bot-trigger="${id}"]`);
+		await card('tr5').waitFor();
+		const outside = () =>
+			list.evaluate((wrap) => {
+				const edge = wrap.getBoundingClientRect();
+				return [...wrap.querySelectorAll('tbody *')]
+					.filter((el) => {
+						const box = el.getBoundingClientRect();
+						return (
+							box.width > 0 &&
+							(box.left < edge.left - 0.5 || box.right > edge.right + 0.5)
+						);
+					})
+					.map((el) => `${el.tagName}.${el.className}`);
+			});
+		for (const width of [320, 390]) {
+			await page.setViewportSize({ width, height: 844 });
+			assert.deepEqual(await outside(), [], `${width}px: inside the list`);
+			assert.equal(
+				await page
+					.locator('[data-terminay-bot-panel="triggers"]')
+					.evaluate((el) => el.scrollWidth > el.clientWidth),
+				false,
+				`${width}px: no horizontal scroll`,
+			);
+			for (const part of ['switch', 'actions', 'state', 'fired']) {
+				const lefts = await page
+					.locator(`td.bots-trigrow__${part}`)
+					.evaluateAll((cells) =>
+						cells.map((cell) => Math.round(cell.getBoundingClientRect().left)),
+					);
+				assert.equal(lefts.length, 4);
+				assert.equal(new Set(lefts).size, 1, `${width}px: ${part} align`);
+			}
+			const heights = await page
+				.locator('.bots-trigrow__actions button')
+				.evaluateAll((all) =>
+					all.map((el) => el.getBoundingClientRect().height),
+				);
+			assert.ok(heights.every((height) => height >= 36));
+			// Coming up: heading above, one line each, long names truncated.
+			const upcoming = await page
+				.locator('[data-terminay-bot-upcoming-strip]')
+				.evaluate((strip) => {
+					const names = [...strip.querySelectorAll('.bots-nextline__name')];
+					return {
+						stacked:
+							strip.querySelector('h3').getBoundingClientRect().bottom <=
+							strip.querySelector('ol').getBoundingClientRect().top,
+						lefts: new Set(
+							names.map((n) => Math.round(n.getBoundingClientRect().left)),
+						).size,
+						oneLine: [...strip.querySelectorAll('li')].every(
+							(li) => li.getBoundingClientRect().height < 24,
+						),
+						truncated: names.at(-1).scrollWidth > names.at(-1).clientWidth,
+					};
+				});
+			assert.deepEqual(upcoming, {
+				stacked: true,
+				lefts: 1,
+				oneLine: true,
+				truncated: true,
+			});
+			await page.setViewportSize({ width, height: 1600 });
+			await shot(page, `triggers-cards-${width}`);
+		}
+		// Labels replace the column headers; a time without a value has no line.
+		const label = (id, part) =>
+			card(id)
+				.locator(`td.bots-trigrow__${part}`)
+				.evaluate((el) =>
+					el.getBoundingClientRect().height > 0
+						? getComputedStyle(el, '::before').content
+						: null,
+				);
+		assert.equal(await label('tr4', 'fired'), '"Last fired"');
+		assert.equal(await label('tr4', 'next'), '"Next"');
+		assert.equal(await label('tr4', 'checked'), null);
+		assert.equal(await label('tr5', 'checked'), '"Last checked"');
+		assert.equal(await label('tr2', 'next'), '"Next"');
+		assert.equal(
+			await card('tr2').locator('td.bots-trigrow__next').innerText(),
+			'Paused',
+		);
+		await card('tr2').locator('[data-terminay-bot-trigger-resume]').waitFor();
+		// A long reason wraps, up to three lines.
+		const reason = await card('tr4')
+			.locator('.bots-trigrow__reason')
+			.evaluate((el) => [el.clientHeight, el.scrollHeight]);
+		assert.ok(reason[0] > 20 && reason[0] < 64 && reason[1] > reason[0]);
+		// Chromium's own tree: getByRole reads the tag, whatever its display.
+		const cdp = await page.context().newCDPSession(page);
+		const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+		assert.equal(
+			nodes.filter((node) => !node.ignored && node.role?.value === 'row')
+				.length,
+			4,
+			'cards stay rows for assistive technology',
+		);
+		// Focus follows the drawn order.
+		await card('tr4').locator('.bots-trigrow__name').focus();
+		const order = [];
+		for (let i = 0; i < 5; i++) {
+			await page.keyboard.press('Tab');
+			order.push(
+				await page.evaluate(
+					() =>
+						document.activeElement.getAttribute('aria-label') ??
+						document.activeElement.textContent.trim(),
+				),
+			);
+		}
+		assert.deepEqual(order, [
+			'Dismiss',
+			'Disable Terminay new issue check',
+			'Run now',
+			'Sessions for Terminay new issue check',
+			'Delete Terminay new issue check',
+		]);
+		// The switch's target is 36px high: a press beside the drawn switch lands.
+		const drawn = await card('tr4').getByRole('switch').boundingBox();
+		for (const y of [drawn.y - 8, drawn.y + drawn.height + 8]) {
+			const before = (await calls(page, 'enableTrigger')).length;
+			await page.mouse.click(drawn.x + drawn.width / 2, y);
+			await page.waitForFunction(
+				(n) =>
+					window.__calls.filter((c) => c.op === 'enableTrigger').length > n,
+				before,
+			);
+		}
+		assert.equal(
+			await page.locator('[data-terminay-bot-trigger-editor]').count(),
+			0,
+		);
+		// Delete asks first, inside the card.
+		await card('tr4')
+			.getByRole('button', { name: 'Delete Terminay new issue check' })
+			.click();
+		await card('tr4').getByRole('button', { name: 'Cancel delete' }).waitFor();
+		assert.deepEqual(await outside(), []);
+		assert.ok(
+			(
+				await card('tr4')
+					.locator('.bots-trigrow__actions button')
+					.evaluateAll((all) =>
+						all.map((el) => el.getBoundingClientRect().height),
+					)
+			).every((height) => height >= 36),
+		);
+		await shot(page, 'triggers-cards-delete');
+		await card('tr4').getByRole('button', { name: 'Cancel delete' }).click();
+		// The container decides, not the window: cards at 520px, table at 521px.
+		await page.setViewportSize({ width: 1280, height: 844 });
+		for (const [width, display] of [
+			[520, 'grid'],
+			[521, 'table-row'],
+		]) {
+			const drawnAs = await page.evaluate((w) => {
+				const content = document.querySelector('.bots-trigpage');
+				content.style.width = `${w}px`;
+				return getComputedStyle(content.querySelector('.bots-trigrow')).display;
+			}, width);
+			assert.equal(drawnAs, display, `${width}px`);
+		}
+		await page.evaluate(() => {
+			document.querySelector('.bots-trigpage').style.width = '';
+		});
+		// Pressing a card opens its editor.
+		await page.setViewportSize({ width: 390, height: 844 });
+		await card('tr5').locator('td.bots-trigrow__fired').click();
+		await page.locator('[data-terminay-bot-trigger-editor]').waitFor();
+	} finally {
+		await page.close();
+	}
+});
+
 test('a trigger waiting for the user shows Needs you with the action and Resume, also when disabled', async () => {
 	const page = await configure('triggers', {
 		extraTriggers: [
