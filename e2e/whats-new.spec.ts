@@ -202,7 +202,7 @@ test.describe("What's New", () => {
 			},
 		);
 		await expect(
-			mainWindow.getByRole('heading', { name: "Couldn't load What's New" }),
+			panel(mainWindow).getByText("Couldn't load What's New"),
 		).toBeVisible();
 		await expect(
 			mainWindow.getByRole('button', { name: 'Open in browser' }),

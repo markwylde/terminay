@@ -1,12 +1,15 @@
 /*
- * Three views, one surface.
+ * Three views, one surface, built on the shared page.
  *
  * In the List view every row is exactly one line, and truncation is CSS only —
- * fixed-width cells for the status, colour, kind and emoji, and text cells that
- * ellipsise — so a narrow window can only shorten a row, never reflow, reorder,
- * or hide one. The card views reflow into fewer columns as the window narrows,
+ * fixed-width cells for the status, colour and kind, and text cells that
+ * ellipsise — so a narrow pane can only shorten a row, never reflow, reorder,
+ * or hide one. The card views reflow into fewer columns as the pane narrows,
  * but every field inside a card still truncates rather than wrapping, and no
  * card is ever hidden.
+ *
+ * Colours are the design system's. Layout follows the page's width, never
+ * the window's.
  */
 
 .workspace-dashboard {
@@ -16,143 +19,19 @@
 	flex-direction: column;
 	min-width: 0;
 	min-height: 0;
-	background: var(--terminal-panel-surface, #0f1318);
-	color: #dce2f0;
+	background: var(--terminal-panel-surface);
 	overflow: hidden;
 }
 
-/* --- Header ------------------------------------------------------------- */
+/* --- Filter and summary --------------------------------------------------- */
 
-.workspace-dashboard__header {
-	flex: 0 0 auto;
-	display: flex;
-	flex-direction: column;
-	gap: 10px;
-	padding: 14px 20px 12px;
-	border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+/* Above the Board, whose columns take what height is left. */
+.workspace-dashboard__top {
+	flex: none;
 }
 
-.workspace-dashboard__header-top {
-	display: flex;
-	align-items: flex-start;
-	justify-content: space-between;
-	gap: 16px;
-	flex-wrap: wrap;
-}
-
-.workspace-dashboard__heading-box {
-	min-width: 0;
-}
-
-.workspace-dashboard__heading {
-	margin: 0;
-	font-size: 15px;
-	font-weight: 600;
-	letter-spacing: 0.01em;
-}
-
-.workspace-dashboard__subheading {
-	margin: 3px 0 0;
-	font-size: 12px;
-	color: rgba(220, 226, 240, 0.55);
-}
-
-.workspace-dashboard__controls {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	flex: 0 1 auto;
-	min-width: 0;
-}
-
-.workspace-dashboard__filter {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	min-width: 0;
-	max-width: 260px;
-	padding: 0 8px;
-	height: 26px;
-	border-radius: 6px;
-	background: rgba(255, 255, 255, 0.06);
-	color: rgba(220, 226, 240, 0.5);
-}
-
-.workspace-dashboard__filter:focus-within {
-	outline: 1px solid rgba(120, 170, 255, 0.75);
-	outline-offset: -1px;
-	color: rgba(220, 226, 240, 0.8);
-}
-
-.workspace-dashboard__filter-input {
-	all: unset;
-	box-sizing: border-box;
-	min-width: 0;
-	width: 190px;
-	max-width: 100%;
-	font-size: 12px;
-	color: #dce2f0;
-}
-
-.workspace-dashboard__filter-input::placeholder {
-	color: rgba(220, 226, 240, 0.38);
-}
-
-.workspace-dashboard__toggle {
-	display: flex;
-	align-items: center;
-	flex: 0 0 auto;
-	gap: 5px;
-	cursor: pointer;
-	font-size: 11.5px;
-	font-weight: 500;
-	white-space: nowrap;
-	color: rgba(220, 226, 240, 0.72);
-}
-
-.workspace-dashboard__toggle input {
-	margin: 0;
-	accent-color: #78aaff;
-}
-
-.workspace-dashboard__modes {
-	display: flex;
-	align-items: center;
-	flex: 0 0 auto;
-	gap: 2px;
-	padding: 2px;
-	border-radius: 7px;
-	background: rgba(255, 255, 255, 0.06);
-}
-
-.workspace-dashboard__mode {
-	all: unset;
-	box-sizing: border-box;
-	display: flex;
-	align-items: center;
-	gap: 5px;
-	height: 22px;
-	padding: 0 9px;
-	border-radius: 5px;
-	cursor: pointer;
-	font-size: 11.5px;
-	font-weight: 500;
-	white-space: nowrap;
-	color: rgba(220, 226, 240, 0.62);
-}
-
-.workspace-dashboard__mode:hover {
-	color: #dce2f0;
-}
-
-.workspace-dashboard__mode--selected {
-	background: rgba(255, 255, 255, 0.11);
-	color: #ffffff;
-}
-
-.workspace-dashboard__mode:focus-visible {
-	outline: 1px solid rgba(120, 170, 255, 0.75);
-	outline-offset: -1px;
+.workspace-dashboard__top .tds-form {
+	padding-bottom: 12px;
 }
 
 .workspace-dashboard__summary {
@@ -166,150 +45,130 @@
 .workspace-dashboard__summary-chip {
 	display: inline-flex;
 	align-items: baseline;
-	gap: 5px;
-	padding: 2px 9px;
+	gap: 6px;
+	padding: 2px 10px;
 	border-radius: 999px;
-	font-size: 11.5px;
+	font-size: var(--tds-size-small);
 	white-space: nowrap;
-	background: rgba(255, 255, 255, 0.05);
-	color: rgba(220, 226, 240, 0.55);
+	background: var(--tds-hover);
+	color: var(--tds-second);
 }
 
 .workspace-dashboard__summary-count {
-	font-size: 13px;
+	font-size: var(--tds-size-body);
 	font-weight: 700;
 	font-variant-numeric: tabular-nums;
 }
 
 .workspace-dashboard__summary-chip--attention {
-	color: #ffb4ae;
-	background: rgba(238, 98, 88, 0.16);
+	color: var(--tds-error-text);
+	background: color-mix(in srgb, var(--tds-failed) 16%, transparent);
 }
 
 .workspace-dashboard__summary-chip--working {
-	color: #f0d17c;
-	background: rgba(232, 185, 49, 0.16);
-}
-
-.workspace-dashboard__summary-chip--untracked {
-	color: rgba(220, 226, 240, 0.55);
-	background: rgba(255, 255, 255, 0.05);
+	color: var(--tds-working);
+	background: color-mix(in srgb, var(--tds-working) 16%, transparent);
 }
 
 .workspace-dashboard__summary-chip--done {
-	color: #8fe0ab;
-	background: rgba(69, 200, 116, 0.16);
+	color: var(--tds-done);
+	background: color-mix(in srgb, var(--tds-done) 16%, transparent);
 }
 
 .workspace-dashboard__summary-projects {
-	font-size: 11.5px;
-	color: rgba(220, 226, 240, 0.42);
+	font-size: var(--tds-size-small);
+	color: var(--tds-second);
 	white-space: nowrap;
 }
 
-.workspace-dashboard__clear-filter {
-	all: unset;
-	box-sizing: border-box;
+/* Says a filter is on, and clears it. */
+.workspace-dashboard__filtered {
 	display: inline-flex;
 	align-items: center;
-	gap: 5px;
+	gap: 12px;
+	min-width: 0;
 	margin-left: auto;
-	padding: 2px 9px;
-	border-radius: 999px;
-	cursor: pointer;
-	font-size: 11.5px;
-	white-space: nowrap;
+}
+
+.workspace-dashboard__filtered-by {
+	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
-	color: rgba(220, 226, 240, 0.72);
-	background: rgba(120, 170, 255, 0.16);
-}
-
-.workspace-dashboard__clear-filter:hover {
-	color: #ffffff;
-}
-
-.workspace-dashboard__clear-filter:focus-visible {
-	outline: 1px solid rgba(120, 170, 255, 0.75);
-	outline-offset: -1px;
+	white-space: nowrap;
+	font-size: var(--tds-size-small);
+	color: var(--tds-second);
 }
 
 /* --- List view ---------------------------------------------------------- */
 
 .workspace-dashboard__list {
-	flex: 1;
-	min-height: 0;
 	min-width: 0;
-	overflow-y: auto;
-	overflow-x: hidden;
-	padding: 8px 10px 16px;
 }
 
-.workspace-dashboard__empty {
-	margin: 18px 10px;
-	max-width: 46ch;
-	font-size: 13px;
-	line-height: 1.5;
-	color: rgba(220, 226, 240, 0.55);
+/* Holds a row's tooltip and draws nothing. */
+.workspace-dashboard__tip {
+	display: contents;
 }
 
-.workspace-dashboard__row {
-	all: unset;
-	box-sizing: border-box;
-	display: grid;
-	align-items: center;
-	width: 100%;
-	height: 28px;
-	padding: 0 10px;
-	border-radius: 6px;
-	cursor: pointer;
+/* One line each: a list of tabs is dense, so its rows are the one-line height. */
+.workspace-dashboard .tds-card .workspace-dashboard__row {
+	min-height: var(--tds-r1);
+	padding-block: 4px;
 	white-space: nowrap;
-	color: inherit;
 }
 
-.workspace-dashboard__row:hover {
-	background: rgba(255, 255, 255, 0.05);
+/* Colour, kind, title, then the agent detail that fills what is left, then the
+   folder's pull request and checks, then the server. The detail surrenders
+   width before the title does: which agent it is matters more than which
+   model it is running. Every cell has a fixed column, so a row without a
+   detail or chips never moves them into the wrong track, and never wraps
+   them onto a second grid line. */
+.workspace-dashboard__line {
+	display: grid;
+	grid-template-columns: 3px 15px minmax(0, auto) minmax(0, 1fr) auto auto;
+	align-items: center;
+	column-gap: 8px;
+	min-width: 0;
 }
 
-.workspace-dashboard__row:focus-visible {
-	outline: 1px solid rgba(120, 170, 255, 0.75);
-	outline-offset: -1px;
+.workspace-dashboard__line > .workspace-dashboard__swatch {
+	grid-column: 1;
 }
 
-.workspace-dashboard__row--project {
-	grid-template-columns: 3px minmax(0, 1fr) auto;
-	gap: 8px;
-	margin-top: 10px;
-	font-weight: 600;
+.workspace-dashboard__line > .workspace-dashboard__kind {
+	grid-column: 2;
 }
 
-.workspace-dashboard__list > .workspace-dashboard__row--project:first-child {
-	margin-top: 0;
+.workspace-dashboard__line > .workspace-dashboard__title {
+	grid-column: 3;
 }
 
-/* Status, colour, kind, title, then the agent detail that fills what is left,
-   then the folder's pull request and checks, then the server. The detail
-   surrenders width before the title does: which agent it is matters more than
-   which model it is running. The trailing cells have fixed columns so a row
-   without a detail or chips never moves them into the wrong track, and never
-   wraps them onto a second grid line. */
-.workspace-dashboard__row--panel {
-	grid-template-columns: 14px 3px 15px minmax(0, auto) minmax(0, 1fr) auto auto;
-	gap: 7px;
-	padding-left: 22px;
-	color: rgba(220, 226, 240, 0.82);
+.workspace-dashboard__line > .workspace-dashboard__row-detail {
+	grid-column: 4;
+}
+
+/* The facts are never clipped: the detail and title give way first. */
+.workspace-dashboard__line > .workspace-dashboard__worktree {
+	grid-column: 5;
+	min-width: max-content;
+	overflow: visible;
+}
+
+.workspace-dashboard__line > .workspace-dashboard__server {
+	grid-column: 6;
 }
 
 .workspace-dashboard__swatch {
+	display: block;
 	width: 3px;
-	height: 15px;
+	height: 16px;
 	border-radius: 999px;
-	background: var(--row-color, #4c5563);
+	background: var(--row-color, var(--tds-disabled));
 	flex: 0 0 auto;
 }
 
 .workspace-dashboard__kind {
-	color: rgba(220, 226, 240, 0.45);
+	color: var(--tds-second);
 	flex: 0 0 auto;
 }
 
@@ -318,7 +177,6 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	font-size: 12.5px;
 }
 
 .workspace-dashboard__row-detail {
@@ -326,21 +184,32 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	font-size: 11.5px;
-	color: rgba(220, 226, 240, 0.42);
+	font-size: var(--tds-size-small);
+	font-weight: 400;
+	color: var(--tds-second);
+}
+
+/* The status in a word, beside the dot that repeats it. */
+.workspace-dashboard__row-state {
+	font-size: var(--tds-size-small);
+	text-transform: capitalize;
+}
+
+.workspace-dashboard__row-end {
+	display: inline-flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
 }
 
 .workspace-dashboard__external {
 	flex: 0 0 auto;
-	padding: 0 5px;
-	border: 1px solid rgba(214, 227, 240, 0.18);
-	border-radius: 4px;
-	color: rgba(214, 227, 240, 0.55);
-	font-size: 9px;
+	padding: 0 6px;
+	border: 1px solid var(--tds-line);
+	border-radius: var(--tds-radius);
+	color: var(--tds-second);
+	font-size: var(--tds-size-small);
 	font-weight: 600;
-	letter-spacing: 0.04em;
-	line-height: 14px;
-	text-transform: uppercase;
 }
 
 .workspace-dashboard__unread {
@@ -349,7 +218,7 @@
 	height: 6px;
 	margin-left: 6px;
 	border-radius: 999px;
-	background: #78aaff;
+	background: var(--tds-accent);
 	vertical-align: middle;
 }
 
@@ -361,59 +230,57 @@
 }
 
 .workspace-dashboard__count {
-	font-size: 10.5px;
+	font-size: var(--tds-size-small);
 	font-weight: 600;
-	letter-spacing: 0.01em;
-	padding: 1px 7px;
+	padding: 1px 8px;
 	border-radius: 999px;
 	white-space: nowrap;
 }
 
 .workspace-dashboard__count--attention {
-	color: #ffb4ae;
-	background: rgba(238, 98, 88, 0.16);
+	color: var(--tds-error-text);
+	background: color-mix(in srgb, var(--tds-failed) 16%, transparent);
 }
 
 .workspace-dashboard__count--working {
-	color: #f0d17c;
-	background: rgba(232, 185, 49, 0.16);
+	color: var(--tds-working);
+	background: color-mix(in srgb, var(--tds-working) 16%, transparent);
 }
 
 .workspace-dashboard__count--done {
-	color: #8fe0ab;
-	background: rgba(69, 200, 116, 0.16);
+	color: var(--tds-done);
+	background: color-mix(in srgb, var(--tds-done) 16%, transparent);
 }
 
 .workspace-dashboard__count--quiet {
-	color: rgba(220, 226, 240, 0.42);
-	background: rgba(255, 255, 255, 0.05);
-	font-weight: 500;
+	color: var(--tds-second);
+	background: var(--tds-hover);
+	font-weight: 400;
 }
 
 /* The server a row belongs to. Rendered only when the window has more than
    one connection attached: with one server it says nothing. */
 .workspace-dashboard__server {
 	flex: 0 0 auto;
-	padding-left: 0.75rem;
-	opacity: 0.6;
-	font-size: 0.85em;
+	font-size: var(--tds-size-small);
+	font-weight: 400;
+	color: var(--tds-second);
 	white-space: nowrap;
-}
-
-.workspace-dashboard__row--project .workspace-dashboard__server {
-	margin-left: auto;
 }
 
 /* --- Board view --------------------------------------------------------- */
 
+/* Columns, lanes and project tiles are cards on the page: the row's ground, a
+   line around them, and their name above what they hold. They start where
+   the cards of the List start. */
 .workspace-dashboard__board {
 	flex: 1;
 	min-height: 0;
 	min-width: 0;
 	display: grid;
 	grid-template-columns: repeat(5, minmax(0, 1fr));
-	gap: 10px;
-	padding: 12px 14px 16px;
+	gap: 12px;
+	padding: 0 8px 16px;
 	overflow: hidden;
 }
 
@@ -421,41 +288,24 @@
 	grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
 }
 
-@media (max-width: 900px) {
-	.workspace-dashboard__board,
-	.workspace-dashboard__board--untracked-collapsed {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		overflow-y: auto;
-	}
-
-	.workspace-dashboard__board .workspace-dashboard__column--untracked {
-		grid-column: 1 / -1;
-	}
-}
-
-@media (max-width: 520px) {
-	.workspace-dashboard__board,
-	.workspace-dashboard__board--untracked-collapsed {
-		grid-template-columns: minmax(0, 1fr);
-	}
-}
-
 .workspace-dashboard__column {
 	display: flex;
 	flex-direction: column;
 	min-width: 0;
 	min-height: 0;
-	border-radius: 9px;
-	background: rgba(255, 255, 255, 0.03);
+	border: 1px solid var(--tds-line);
+	border-radius: var(--tds-radius);
+	background: var(--tds-row);
 }
 
 .workspace-dashboard__column-head {
 	display: flex;
 	align-items: center;
-	gap: 7px;
+	gap: 8px;
 	flex: 0 0 auto;
-	padding: 9px 11px 7px;
-	border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+	min-height: var(--tds-r1);
+	padding: 4px 12px;
+	border-bottom: 1px solid var(--tds-line);
 }
 
 .workspace-dashboard__column-name {
@@ -463,23 +313,21 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	font-size: 11.5px;
-	font-weight: 700;
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
-	color: rgba(220, 226, 240, 0.6);
+	font-size: var(--tds-size-body);
+	font-weight: 600;
+	color: var(--tds-second);
 }
 
 .workspace-dashboard__column--attention .workspace-dashboard__column-name {
-	color: #ffb4ae;
+	color: var(--tds-error-text);
 }
 
 .workspace-dashboard__column--working .workspace-dashboard__column-name {
-	color: #f0d17c;
+	color: var(--tds-working);
 }
 
 .workspace-dashboard__column--done .workspace-dashboard__column-name {
-	color: #8fe0ab;
+	color: var(--tds-done);
 }
 
 /* Untracked: a column for tabs whose activity is not watched. Closed, it is a
@@ -492,64 +340,37 @@
 	gap: 6px;
 	flex: 1;
 	min-width: 0;
+	min-height: calc(var(--tds-hit) - 8px);
+	border-radius: var(--tds-radius);
 	cursor: pointer;
-	color: rgba(220, 226, 240, 0.6);
+	color: var(--tds-second);
 }
 
 .workspace-dashboard__untracked-toggle:focus-visible {
-	outline: 1px solid rgba(120, 170, 255, 0.75);
+	outline: 2px solid var(--tds-accent);
 	outline-offset: 2px;
-	border-radius: 4px;
-}
-
-.workspace-dashboard__untracked-toggle .workspace-dashboard__column-name {
-	color: rgba(220, 226, 240, 0.45);
 }
 
 .workspace-dashboard__untracked-toggle:hover .workspace-dashboard__column-name {
-	color: rgba(220, 226, 240, 0.75);
-}
-
-@media (min-width: 901px) {
-	.workspace-dashboard__column--collapsed .workspace-dashboard__column-head {
-		border-bottom: none;
-		padding: 9px 8px;
-	}
-
-	.workspace-dashboard__column--collapsed .workspace-dashboard__untracked-toggle {
-		flex-direction: column;
-		align-items: center;
-	}
-
-	.workspace-dashboard__column--collapsed
-		.workspace-dashboard__untracked-toggle
-		.workspace-dashboard__column-name {
-		writing-mode: vertical-rl;
-	}
-
-	.workspace-dashboard__column--collapsed
-		.workspace-dashboard__untracked-toggle
-		.workspace-dashboard__column-count {
-		margin-left: 0;
-	}
+	color: var(--tds-text);
 }
 
 .workspace-dashboard__column-count {
 	margin-left: auto;
 	flex: 0 0 auto;
-	padding: 0 6px;
+	padding: 0 8px;
 	border-radius: 999px;
-	font-size: 11px;
+	font-size: var(--tds-size-small);
 	font-weight: 600;
 	font-variant-numeric: tabular-nums;
-	color: rgba(220, 226, 240, 0.6);
-	background: rgba(255, 255, 255, 0.07);
+	color: var(--tds-second);
+	background: var(--tds-hover);
 }
 
 .workspace-dashboard__column-body {
 	display: flex;
 	flex-direction: column;
-	gap: 7px;
+	gap: 8px;
 	min-height: 0;
 	min-width: 0;
 	padding: 8px;
@@ -558,9 +379,9 @@
 }
 
 .workspace-dashboard__column-empty {
-	margin: 6px 3px;
-	font-size: 11.5px;
-	color: rgba(220, 226, 240, 0.32);
+	margin: 4px;
+	font-size: var(--tds-size-small);
+	color: var(--tds-second);
 }
 
 /* --- Board view, grouped by project -------------------------------------- */
@@ -571,22 +392,35 @@
 	min-width: 0;
 	display: flex;
 	flex-direction: column;
-	gap: 10px;
-	padding: 0 14px 16px;
+	gap: 12px;
+	padding: 0 8px 16px;
 	overflow-x: hidden;
 	overflow-y: auto;
 }
 
+/* The column names, said once above every lane. Each is a card of its own,
+   and the strip hides the lanes that scroll under it. */
 .workspace-dashboard__lanes-head {
 	position: sticky;
 	top: 0;
-	z-index: 1;
+	z-index: var(--tds-z-header);
 	flex: 0 0 auto;
 	display: grid;
 	grid-template-columns: repeat(5, minmax(0, 1fr));
-	gap: 10px;
-	padding-top: 12px;
-	background: var(--terminal-panel-surface, #0f1318);
+	gap: 12px;
+	background: var(--tds-page);
+}
+
+.workspace-dashboard__lanes-head > .workspace-dashboard__column-head {
+	border: 1px solid var(--tds-line);
+	border-radius: var(--tds-radius);
+	background: var(--tds-row);
+}
+
+.workspace-dashboard__lanes-empty {
+	border: 1px solid var(--tds-line);
+	border-radius: var(--tds-radius);
+	background: var(--tds-row);
 }
 
 .workspace-dashboard__lane {
@@ -594,11 +428,14 @@
 	display: flex;
 	flex-direction: column;
 	min-width: 0;
-	border-radius: 9px;
-	background: rgba(255, 255, 255, 0.03);
+	border: 1px solid var(--tds-line);
+	border-radius: var(--tds-radius);
+	background: var(--tds-row);
 }
 
-.workspace-dashboard__lane-head {
+/* A lane's or a project tile's name, which opens the project. */
+.workspace-dashboard__lane-head,
+.workspace-dashboard__project-card-head {
 	all: unset;
 	box-sizing: border-box;
 	display: flex;
@@ -606,45 +443,44 @@
 	gap: 8px;
 	width: 100%;
 	min-width: 0;
-	padding: 8px 11px;
-	border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-	border-radius: 9px 9px 0 0;
+	min-height: var(--tds-r1);
+	padding: 4px 12px;
+	border-bottom: 1px solid var(--tds-line);
+	border-radius: var(--tds-radius) var(--tds-radius) 0 0;
 	cursor: pointer;
+	font-size: var(--tds-size-body);
 	font-weight: 600;
 	white-space: nowrap;
-	color: inherit;
+	color: var(--tds-strong);
 }
 
-.workspace-dashboard__lane-head .workspace-dashboard__swatch {
-	flex: 0 0 3px;
-	align-self: stretch;
-	min-height: 14px;
+.workspace-dashboard__lane-head > .workspace-dashboard__title,
+.workspace-dashboard__project-card-head > .workspace-dashboard__title {
+	flex: 1;
 }
 
-.workspace-dashboard__lane-head .workspace-dashboard__column-count {
-	margin-left: auto;
+.workspace-dashboard__lane-head:hover,
+.workspace-dashboard__project-card-head:hover {
+	background: var(--tds-hover);
 }
 
-.workspace-dashboard__lane-head:hover {
-	background: rgba(255, 255, 255, 0.04);
-}
-
-.workspace-dashboard__lane-head:focus-visible {
-	outline: 1px solid rgba(120, 170, 255, 0.75);
-	outline-offset: -1px;
+.workspace-dashboard__lane-head:focus-visible,
+.workspace-dashboard__project-card-head:focus-visible {
+	outline: 2px solid var(--tds-accent);
+	outline-offset: -2px;
 }
 
 .workspace-dashboard__lane-cells {
 	display: grid;
 	grid-template-columns: repeat(5, minmax(0, 1fr));
-	gap: 10px;
+	gap: 12px;
 	padding: 8px 0;
 }
 
 .workspace-dashboard__lane-cell {
 	display: flex;
 	flex-direction: column;
-	gap: 7px;
+	gap: 8px;
 	min-width: 0;
 	padding: 0 8px;
 }
@@ -653,104 +489,38 @@
 	display: none;
 }
 
-@media (min-width: 901px) {
-	.workspace-dashboard__lanes--untracked-collapsed .workspace-dashboard__lanes-head,
-	.workspace-dashboard__lanes--untracked-collapsed .workspace-dashboard__lane-cells {
-		grid-template-columns: repeat(4, minmax(0, 1fr)) 7em;
-	}
-}
-
-@media (max-width: 900px) {
-	.workspace-dashboard__lanes {
-		padding-top: 12px;
-	}
-
-	.workspace-dashboard__lanes-head {
-		display: none;
-	}
-
-	.workspace-dashboard__lane-cells {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
-
-	.workspace-dashboard__lane-cell--empty {
-		display: none;
-	}
-
-	.workspace-dashboard__lane-cell-label {
-		display: block;
-	}
-
-	.workspace-dashboard__untracked-toggle.workspace-dashboard__lane-cell-label {
-		display: flex;
-	}
-}
-
-@media (max-width: 520px) {
-	.workspace-dashboard__lane-cells {
-		grid-template-columns: minmax(0, 1fr);
-	}
-}
-
 /* --- Projects view ------------------------------------------------------ */
 
 .workspace-dashboard__projects {
-	flex: 1;
-	min-height: 0;
 	min-width: 0;
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
 	align-content: start;
-	gap: 10px;
-	padding: 12px 14px 16px;
-	overflow-y: auto;
-	overflow-x: hidden;
+	gap: 12px;
+	padding: 0 8px 24px;
 }
 
 .workspace-dashboard__project-card {
 	display: flex;
 	flex-direction: column;
 	min-width: 0;
-	border-radius: 9px;
-	background: rgba(255, 255, 255, 0.03);
+	border: 1px solid var(--tds-line);
+	border-radius: var(--tds-radius);
+	background: var(--tds-row);
 	overflow: hidden;
-}
-
-.workspace-dashboard__project-card-head {
-	all: unset;
-	box-sizing: border-box;
-	display: grid;
-	grid-template-columns: 3px minmax(0, 1fr) auto;
-	align-items: center;
-	gap: 8px;
-	width: 100%;
-	padding: 9px 11px;
-	border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-	cursor: pointer;
-	font-weight: 600;
-	white-space: nowrap;
-	color: inherit;
-}
-
-.workspace-dashboard__project-card-head:hover {
-	background: rgba(255, 255, 255, 0.04);
-}
-
-.workspace-dashboard__project-card-head:focus-visible {
-	outline: 1px solid rgba(120, 170, 255, 0.75);
-	outline-offset: -1px;
 }
 
 .workspace-dashboard__project-card-body {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
+	gap: 8px;
 	min-width: 0;
 	padding: 8px;
 }
 
 /* --- Cards -------------------------------------------------------------- */
 
+/* A tab or an agent, inside a column, lane or project tile. */
 .workspace-dashboard__card {
 	all: unset;
 	box-sizing: border-box;
@@ -759,31 +529,32 @@
 	gap: 4px;
 	width: 100%;
 	min-width: 0;
-	padding: 8px 10px;
-	border-radius: 7px;
-	border-left: 2px solid var(--row-color, #4c5563);
+	padding: 8px 12px;
+	border: 1px solid var(--tds-line);
+	border-left: 2px solid var(--row-color, var(--tds-disabled));
+	border-radius: var(--tds-radius);
 	cursor: pointer;
-	background: rgba(255, 255, 255, 0.045);
-	color: #dce2f0;
+	background: var(--tds-page);
+	color: var(--tds-text);
 }
 
 .workspace-dashboard__card:hover {
-	background: rgba(255, 255, 255, 0.08);
+	background: var(--tds-hover);
 }
 
 .workspace-dashboard__card:focus-visible {
-	outline: 1px solid rgba(120, 170, 255, 0.75);
-	outline-offset: -1px;
+	outline: 2px solid var(--tds-accent);
+	outline-offset: 0;
 }
 
 .workspace-dashboard__card--unread {
-	background: rgba(120, 170, 255, 0.1);
+	background: color-mix(in srgb, var(--tds-accent) 10%, var(--tds-page));
 }
 
 .workspace-dashboard__card-head {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: 8px;
 	min-width: 0;
 }
 
@@ -792,17 +563,18 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	font-size: 12.5px;
+	font-size: var(--tds-size-body);
 	font-weight: 600;
+	color: var(--tds-strong);
 }
 
 .workspace-dashboard__project-chip {
 	display: flex;
 	align-items: center;
-	gap: 5px;
+	gap: 6px;
 	min-width: 0;
-	font-size: 11px;
-	color: rgba(220, 226, 240, 0.5);
+	font-size: var(--tds-size-small);
+	color: var(--tds-second);
 }
 
 .workspace-dashboard__project-chip-name {
@@ -817,8 +589,8 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	font-size: 11px;
-	color: rgba(220, 226, 240, 0.45);
+	font-size: var(--tds-size-small);
+	color: var(--tds-second);
 }
 
 /* The prompt is the one field allowed two lines: it is a sentence, and one
@@ -830,9 +602,9 @@
 	line-clamp: 2;
 	min-width: 0;
 	overflow: hidden;
-	font-size: 11.5px;
+	font-size: var(--tds-size-small);
 	line-height: 1.4;
-	color: rgba(220, 226, 240, 0.68);
+	color: var(--tds-text);
 }
 
 .workspace-dashboard__footnotes {
@@ -842,32 +614,31 @@
 	min-width: 0;
 	overflow: hidden;
 	white-space: nowrap;
-	font-size: 10.5px;
-	color: rgba(220, 226, 240, 0.4);
+	font-size: var(--tds-size-small);
+	color: var(--tds-second);
 }
 
 .workspace-dashboard__state {
 	flex: 0 0 auto;
-	text-transform: uppercase;
-	letter-spacing: 0.04em;
-	font-weight: 700;
+	text-transform: capitalize;
+	font-weight: 600;
 }
 
-.workspace-dashboard__card[data-terminay-dashboard-status='waiting']
+.workspace-dashboard__card[data-terminay-dashboard-status="waiting"]
 	.workspace-dashboard__state,
-.workspace-dashboard__card[data-terminay-dashboard-status='blocked']
+.workspace-dashboard__card[data-terminay-dashboard-status="blocked"]
 	.workspace-dashboard__state {
-	color: #ffb4ae;
+	color: var(--tds-error-text);
 }
 
-.workspace-dashboard__card[data-terminay-dashboard-status='working']
+.workspace-dashboard__card[data-terminay-dashboard-status="working"]
 	.workspace-dashboard__state {
-	color: #f0d17c;
+	color: var(--tds-working);
 }
 
-.workspace-dashboard__card[data-terminay-dashboard-status='done']
+.workspace-dashboard__card[data-terminay-dashboard-status="done"]
 	.workspace-dashboard__state {
-	color: #8fe0ab;
+	color: var(--tds-done);
 }
 
 .workspace-dashboard__elapsed,
@@ -883,12 +654,13 @@
 
 /* --- Worktree facts ----------------------------------------------------- */
 
-/* The folder's pull request and checks, in the Folders row's own language. */
+/* The folder's pull request and checks, in the Folders row's own language
+   and its own colours. A phone's Tabs rows show the same chips. */
 .workspace-dashboard__worktree {
 	display: flex;
 	flex: 0 1 auto;
 	align-items: center;
-	gap: 5px;
+	gap: 6px;
 	min-width: 0;
 	overflow: hidden;
 }
@@ -902,14 +674,15 @@
 	display: inline-flex;
 	flex: none;
 	align-items: center;
-	gap: 5px;
-	padding: 1px 6px;
-	border: 1px solid rgba(255, 255, 255, 0.08);
-	border-radius: 3px;
-	background: rgba(0, 0, 0, 0.22);
-	color: rgba(220, 226, 240, 0.62);
-	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-	font-size: 10px;
+	gap: 4px;
+	padding: 0 6px;
+	border: 1px solid var(--tds-line);
+	border-radius: var(--tds-radius);
+	background: var(--tds-hover);
+	color: var(--tds-second);
+	font-family: var(--tds-mono);
+	font-size: var(--tds-size-small);
+	font-weight: 400;
 	font-variant-numeric: tabular-nums;
 	line-height: 1.5;
 	white-space: nowrap;
@@ -937,21 +710,98 @@
 	color: #cca700;
 }
 
-.workspace-dashboard__row .workspace-dashboard__worktree {
-	flex: none;
+/* --- By the page's width -------------------------------------------------- */
+
+/* From 600px the shared cards start 8px in and stop 16px short; so do these. */
+@container tds-page (min-width: 600px) {
+	.workspace-dashboard__board,
+	.workspace-dashboard__lanes {
+		padding-right: 16px;
+	}
+
+	.workspace-dashboard__projects {
+		padding-right: 16px;
+	}
 }
 
-.workspace-dashboard__row--panel > .workspace-dashboard__row-detail {
-	grid-column: 5;
+/* Room for the columns side by side. */
+@container tds-page (min-width: 680px) {
+	.workspace-dashboard__column--collapsed .workspace-dashboard__column-head {
+		border-bottom: none;
+		padding: 8px;
+	}
+
+	.workspace-dashboard__column--collapsed .workspace-dashboard__untracked-toggle {
+		flex-direction: column;
+		align-items: center;
+	}
+
+	.workspace-dashboard__column--collapsed
+		.workspace-dashboard__untracked-toggle
+		.workspace-dashboard__column-name {
+		writing-mode: vertical-rl;
+	}
+
+	.workspace-dashboard__column--collapsed
+		.workspace-dashboard__untracked-toggle
+		.workspace-dashboard__column-count {
+		margin-left: 0;
+	}
+
+	.workspace-dashboard__lanes--untracked-collapsed .workspace-dashboard__lanes-head,
+	.workspace-dashboard__lanes--untracked-collapsed .workspace-dashboard__lane-cells {
+		grid-template-columns: repeat(4, minmax(0, 1fr)) 7em;
+	}
 }
 
-/* The facts are never clipped: the detail and title give way first. */
-.workspace-dashboard__row--panel > .workspace-dashboard__worktree {
-	grid-column: 6;
-	min-width: max-content;
-	overflow: visible;
+/* Too narrow for five columns: two, and the page scrolls with the Board in
+   it, as it does for the other views. A lane drops the shared heads, so each
+   cell names its own column and an empty cell steps aside. */
+@container tds-page (max-width: 679px) {
+	.workspace-dashboard .tds-page-in {
+		overflow: hidden auto;
+	}
+
+	.workspace-dashboard__board,
+	.workspace-dashboard__lanes {
+		flex: none;
+		overflow: visible;
+	}
+
+	.workspace-dashboard__board,
+	.workspace-dashboard__board--untracked-collapsed {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.workspace-dashboard__board .workspace-dashboard__column--untracked {
+		grid-column: 1 / -1;
+	}
+
+	.workspace-dashboard__lanes-head {
+		display: none;
+	}
+
+	.workspace-dashboard__lane-cells {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.workspace-dashboard__lane-cell--empty {
+		display: none;
+	}
+
+	.workspace-dashboard__lane-cell-label {
+		display: block;
+	}
+
+	.workspace-dashboard__untracked-toggle.workspace-dashboard__lane-cell-label {
+		display: flex;
+	}
 }
 
-.workspace-dashboard__row--panel > .workspace-dashboard__server {
-	grid-column: 7;
+@container tds-page (max-width: 399px) {
+	.workspace-dashboard__board,
+	.workspace-dashboard__board--untracked-collapsed,
+	.workspace-dashboard__lane-cells {
+		grid-template-columns: minmax(0, 1fr);
+	}
 }

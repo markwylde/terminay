@@ -13,8 +13,8 @@
 	flex-direction: column;
 	min-width: 0;
 	min-height: 0;
-	background: var(--terminal-panel-surface, #0f1318);
-	color: #dce2f0;
+	background: var(--terminal-panel-surface, var(--tds-terminal));
+	color: var(--tds-text);
 }
 
 .home-view__layout.workspace-split-layout.workspace-split-layout {
@@ -128,7 +128,7 @@
 }
 
 .home-tab__close:focus-visible {
-	outline: 2px solid rgba(120, 170, 255, 0.9);
+	outline: 2px solid var(--tds-accent);
 	outline-offset: 1px;
 	opacity: 1;
 }
@@ -145,161 +145,34 @@
 	width: 7px;
 	height: 7px;
 	border-radius: 50%;
-	background: #f0b45c;
+	background: var(--tds-working);
 }
 
+/* A notice above Home's tabs: the design system's banner, off any page. */
 .home-notice {
+	--tds-g: 16px;
 	flex: 0 0 auto;
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	padding: 8px 14px;
-	font-size: 12.5px;
-	color: #f3d9a4;
-	background: rgba(240, 180, 92, 0.12);
-	border-bottom: 1px solid rgba(240, 180, 92, 0.25);
-}
-
-.home-notice > span {
-	flex: 1 1 auto;
-	min-width: 0;
-}
-
-.home-notice__dismiss {
-	all: unset;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: 20px;
-	height: 20px;
-	border-radius: 5px;
-	cursor: pointer;
-}
-
-.home-notice__dismiss:hover {
-	background: rgba(255, 255, 255, 0.1);
-}
-
-.home-notice__dismiss:focus-visible {
-	outline: 2px solid rgba(120, 170, 255, 0.9);
-	outline-offset: 1px;
+	font-size: var(--tds-size-body);
+	line-height: 1.35;
+	color: var(--tds-text);
 }
 
 /* --- With no tab open ------------------------------------------------------ */
 
-.home-empty {
+/* Dockview's watermark slot has no height of its own, so the page fills it. */
+.home-empty.tds-page {
 	position: absolute;
 	inset: 0;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: 10px;
-	padding: 24px;
-	box-sizing: border-box;
-	text-align: center;
-	background: var(--terminal-panel-surface, #0f1318);
-	color: #dce2f0;
-}
-
-.home-empty__title {
-	margin: 0;
-	font-size: 15px;
-	font-weight: 600;
-}
-
-.home-empty__text {
-	margin: 0;
-	font-size: 12.5px;
-	color: rgba(220, 226, 240, 0.55);
-}
-
-.home-empty__sections {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	gap: 8px;
-	margin-top: 6px;
-}
-
-.home-empty__section,
-.home-empty__search {
-	all: unset;
-	display: inline-flex;
-	align-items: center;
-	gap: 8px;
-	box-sizing: border-box;
-	padding: 8px 14px;
-	border-radius: 8px;
-	font-size: 13px;
-	cursor: pointer;
-	background: rgba(255, 255, 255, 0.06);
-	box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-	transition: background-color 120ms ease;
-}
-
-.home-empty__search {
-	margin-top: 8px;
-	font-size: 12.5px;
-	color: rgba(220, 226, 240, 0.7);
-	background: transparent;
-}
-
-.home-empty__section:hover,
-.home-empty__search:hover {
-	background: rgba(255, 255, 255, 0.11);
-}
-
-.home-empty__section:focus-visible,
-.home-empty__search:focus-visible {
-	outline: 2px solid rgba(120, 170, 255, 0.9);
-	outline-offset: 1px;
+	height: auto;
 }
 
 .home-empty__key {
 	padding: 1px 6px;
-	border-radius: 4px;
+	border-radius: var(--tds-radius);
 	font-family: inherit;
-	font-size: 11px;
-	background: rgba(255, 255, 255, 0.08);
-	color: rgba(220, 226, 240, 0.6);
-}
-
-/* --- Discarding unsaved edits ---------------------------------------------- */
-
-.home-confirm-overlay {
-	position: absolute;
-	inset: 0;
-	z-index: 20;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	padding: 20px;
-	box-sizing: border-box;
-	background: rgba(0, 0, 0, 0.45);
-}
-
-.home-confirm {
-	width: min(420px, 100%);
-	padding: 18px;
-	box-sizing: border-box;
-	border-radius: 10px;
-	border: 1px solid rgba(255, 255, 255, 0.09);
-	background: #161b22;
-	box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
-	color: #dce2f0;
-}
-
-.home-confirm__text {
-	margin: 0 0 14px;
-	font-size: 13px;
-	line-height: 1.5;
-}
-
-.home-confirm__actions {
-	display: flex;
-	justify-content: flex-end;
-	gap: 8px;
+	font-size: var(--tds-size-small);
+	background: var(--tds-selected);
+	color: var(--tds-second);
 }
 
 .home-view__panel {
@@ -320,7 +193,7 @@
 	min-height: 0;
 	overflow: hidden;
 	background: var(--terminal-panel-surface, var(--tab-bg-active));
-	border-right: 1px solid rgba(255, 255, 255, 0.06);
+	border-right: 1px solid var(--tds-line);
 }
 
 /* Drawn as the project sidebar's tab bar is, so it joins Home's tab strip. */
@@ -352,23 +225,23 @@
 	padding: 0 10px;
 	border-radius: 5px;
 	font-size: 13px;
-	color: rgba(220, 226, 240, 0.72);
+	color: var(--tds-second);
 	cursor: pointer;
 }
 
 .home-sidebar__section:hover {
-	color: #ffffff;
-	background: rgba(255, 255, 255, 0.06);
+	color: var(--tds-strong);
+	background: var(--tds-hover);
 }
 
 .home-sidebar__section--active {
-	color: #ffffff;
-	background: rgba(255, 255, 255, 0.1);
+	color: var(--tds-strong);
+	background: var(--tds-selected);
 }
 
 .home-sidebar__section:focus-visible {
-	outline: 1px solid rgba(87, 183, 255, 0.7);
-	outline-offset: -1px;
+	outline: 2px solid var(--tds-accent);
+	outline-offset: -2px;
 }
 
 .home-sidebar__label {
@@ -386,8 +259,8 @@
 	padding: 0 6px;
 	box-sizing: border-box;
 	border-radius: 9px;
-	color: #0d0f12;
-	background: #f85149;
+	color: var(--tds-backdrop);
+	background: var(--tds-failed);
 	font-family: var(
 		--terminal-font-family,
 		ui-monospace,
@@ -404,8 +277,8 @@
 
 /* A count to know about, such as pull requests awaiting review. */
 .home-sidebar__badge--neutral {
-	color: rgba(220, 226, 240, 0.95);
-	background: rgb(255 255 255 / 0.14);
+	color: var(--tds-text);
+	background: var(--tds-selected);
 }
 
 /* Something new rather than counted, such as a What's New post. */
@@ -415,7 +288,7 @@
 	height: 8px;
 	padding: 0;
 	border-radius: 50%;
-	background: #1687f8;
+	background: var(--tds-accent);
 }
 
 /* --- Sections ------------------------------------------------------------ */
@@ -428,14 +301,14 @@
 	min-width: 0;
 	min-height: 0;
 	overflow: auto;
-	background: var(--terminal-panel-surface, #0f1318);
-	color: #dce2f0;
+	background: var(--terminal-panel-surface, var(--tds-terminal));
+	color: var(--tds-text);
 }
 
 .home-section__header {
 	flex: 0 0 auto;
 	padding: 14px 20px 12px;
-	border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+	border-bottom: 1px solid var(--tds-line);
 }
 
 .home-section__heading {
@@ -448,18 +321,18 @@
 .home-section__subheading {
 	margin: 3px 0 0;
 	font-size: 12px;
-	color: rgba(220, 226, 240, 0.55);
+	color: var(--tds-second);
 }
 
 /* --- Bots roster --------------------------------------------------------- */
 
 .home-sidebar__bots {
-	--bots-main: var(--terminal-panel-surface, #1a1c20);
-	--bots-done-dot: #45c874;
-	--bots-need-dot: #ee6258;
-	--bots-work-dot: #e8b931;
-	--bots-idle-dot: #7f8794;
-	--bots-start: #9ec0ff;
+	--bots-main: var(--terminal-panel-surface, var(--tds-page));
+	--bots-done-dot: var(--tds-done);
+	--bots-need-dot: var(--tds-failed);
+	--bots-work-dot: var(--tds-working);
+	--bots-idle-dot: var(--tds-disabled);
+	--bots-start: var(--tds-link);
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
@@ -479,7 +352,7 @@
 	font-weight: 600;
 	letter-spacing: 0.06em;
 	text-transform: uppercase;
-	color: rgba(220, 226, 240, 0.48);
+	color: var(--tds-second);
 }
 
 .home-sidebar__heading button {
@@ -490,17 +363,17 @@
 	width: 20px;
 	height: 20px;
 	border-radius: 4px;
-	color: rgba(220, 226, 240, 0.62);
+	color: var(--tds-second);
 	cursor: pointer;
 }
 
 .home-sidebar__heading button:hover {
-	color: #ffffff;
-	background: rgba(255, 255, 255, 0.08);
+	color: var(--tds-strong);
+	background: var(--tds-hover);
 }
 
 .home-sidebar__heading button:focus-visible {
-	outline: 1px solid rgba(87, 183, 255, 0.7);
+	outline: 2px solid var(--tds-accent);
 }
 
 .home-sidebar__bot {
@@ -525,7 +398,7 @@
 .home-sidebar__meta {
 	margin-left: auto;
 	font-size: 11px;
-	color: rgba(220, 226, 240, 0.42);
+	color: var(--tds-second);
 }
 
 /* A bot's unread count follows its running time rather than splitting the row. */
@@ -537,17 +410,17 @@
 	margin: 2px 0 0;
 	padding: 0 10px;
 	font-size: 12px;
-	color: rgba(220, 226, 240, 0.42);
+	color: var(--tds-second);
 }
 
 /* A bot tab shows the bot's own avatar, as the roster does. */
 .home-tab__bot {
-	--bots-main: var(--terminal-panel-surface, #1a1c20);
-	--bots-done-dot: #45c874;
-	--bots-need-dot: #ee6258;
-	--bots-work-dot: #e8b931;
-	--bots-idle-dot: #7f8794;
-	--bots-start: #9ec0ff;
+	--bots-main: var(--terminal-panel-surface, var(--tds-page));
+	--bots-done-dot: var(--tds-done);
+	--bots-need-dot: var(--tds-failed);
+	--bots-work-dot: var(--tds-working);
+	--bots-idle-dot: var(--tds-disabled);
+	--bots-start: var(--tds-link);
 	display: inline-flex;
 }
 .home-tab__bot .bots-avatar {

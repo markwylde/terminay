@@ -1,4 +1,17 @@
-import { formatDuration } from '@terminay/design-system';
+import {
+	Button,
+	CardPart,
+	Dark,
+	EmptyState,
+	Form,
+	formatDuration,
+	Page,
+	PageHeader,
+	Row,
+	Search,
+	Section,
+	SwitchRow,
+} from '@terminay/design-system';
 import {
 	ChevronDown,
 	ChevronRight,
@@ -12,9 +25,7 @@ import {
 	LayoutGrid,
 	List,
 	Monitor,
-	Search,
 	TerminalSquare,
-	X,
 } from 'lucide-react';
 import { LiveTerminalTitle } from '../shared/useWorkspaceProjection';
 import {
@@ -263,38 +274,48 @@ function ProjectRow({
 	/** Present only when the window has more than one server attached. */
 	serverLabel?: string;
 }) {
-	const { counts } = row;
+	return (
+		<Row
+			className="workspace-dashboard__row workspace-dashboard__row--project"
+			data-terminay-dashboard-project={row.projectId}
+			mark={<span className="workspace-dashboard__swatch" aria-hidden="true" />}
+			onPress={onActivate}
+			style={{ '--row-color': row.color } as CSSProperties}
+			title={
+				<span className="workspace-dashboard__title">
+					{row.emoji ? `${row.emoji} ` : ''}
+					{row.title}
+				</span>
+			}
+			value={
+				<span className="workspace-dashboard__row-end">
+					{serverLabel === undefined ? null : (
+						<span className="workspace-dashboard__server">{serverLabel}</span>
+					)}
+					<ProjectCounts counts={row.counts} />
+				</span>
+			}
+		/>
+	);
+}
+
+/** A project's roll-up: what needs a person, what is running, what is done. */
+function ProjectCounts({ counts }: { counts: DashboardProjectRow['counts'] }) {
 	const quiet =
 		counts.attention === 0 && counts.working === 0 && counts.done === 0;
 	return (
-		<button
-			className="workspace-dashboard__row workspace-dashboard__row--project"
-			data-terminay-dashboard-project={row.projectId}
-			onClick={onActivate}
-			style={{ '--row-color': row.color } as CSSProperties}
-			type="button"
-		>
-			<span className="workspace-dashboard__swatch" aria-hidden="true" />
-			<span className="workspace-dashboard__title">
-				{row.emoji ? `${row.emoji} ` : ''}
-				{row.title}
-			</span>
-			{serverLabel === undefined ? null : (
-				<span className="workspace-dashboard__server">{serverLabel}</span>
-			)}
-			<span className="workspace-dashboard__counts">
-				<CountChip count={counts.attention} label="waiting" tone="attention" />
-				<CountChip count={counts.working} label="working" tone="working" />
-				<CountChip count={counts.done} label="done" tone="done" />
-				{quiet ? (
-					<span className="workspace-dashboard__count workspace-dashboard__count--quiet">
-						{counts.panels === 0
-							? 'no tabs'
-							: `${counts.panels} ${counts.panels === 1 ? 'tab' : 'tabs'}`}
-					</span>
-				) : null}
-			</span>
-		</button>
+		<span className="workspace-dashboard__counts">
+			<CountChip count={counts.attention} label="waiting" tone="attention" />
+			<CountChip count={counts.working} label="working" tone="working" />
+			<CountChip count={counts.done} label="done" tone="done" />
+			{quiet ? (
+				<span className="workspace-dashboard__count workspace-dashboard__count--quiet">
+					{counts.panels === 0
+						? 'no tabs'
+						: `${counts.panels} ${counts.panels === 1 ? 'tab' : 'tabs'}`}
+				</span>
+			) : null}
+		</span>
 	);
 }
 
@@ -302,6 +323,9 @@ function ProjectRow({
  * A panel's one line. When an agent owns it, the line is the agent's: its name
  * replaces a terminal title that would only have said `Terminal 1`, and the
  * panel title moves into the trailing detail beside the provider and model.
+ *
+ * The line is a grid of its own inside the shared row, so the pull request and
+ * checks are never clipped: the detail and then the title give way first.
  */
 function PanelRow({
 	now,
@@ -336,52 +360,68 @@ function PanelRow({
 				.join(' · ')
 		: undefined;
 	return (
-		<button
+		// The whole line, for when it is cut. The row's press target covers its
+		// words, so the tooltip is held by a box-less parent.
+		<div
+			className="workspace-dashboard__tip"
+			title={[agent?.name ?? row.title, detail, agent?.prompt]
+				.filter(Boolean)
+				.join('\n')}
+		>
+		<Row
 			className="workspace-dashboard__row workspace-dashboard__row--panel"
 			data-terminay-dashboard-agent={agent?.entryId}
 			data-terminay-dashboard-panel={row.panelId}
 			data-terminay-dashboard-status={row.status}
-			onClick={onActivate}
+			mark={
+				<AgentStatusIndicator
+					showIdle
+					state={row.status}
+					unknown={row.unknown}
+					{...(row.isAgentStatus
+						? {}
+						: { label: `${KIND_LABEL[row.panelKind]} ${rowStatusText(row)}` })}
+				/>
+			}
+			onPress={onActivate}
 			style={{ '--row-color': row.color } as CSSProperties}
-			title={[agent?.name ?? row.title, detail, agent?.prompt]
-				.filter(Boolean)
-				.join('\n')}
-			type="button"
-		>
-			<AgentStatusIndicator
-				showIdle
-				state={row.status}
-				unknown={row.unknown}
-				{...(row.isAgentStatus
-					? {}
-					: { label: `${KIND_LABEL[row.panelKind]} ${rowStatusText(row)}` })}
-			/>
-			<span className="workspace-dashboard__swatch" aria-hidden="true" />
-			<KindIcon
-				aria-hidden="true"
-				className="workspace-dashboard__kind"
-				size={13}
-			/>
-			<span className="workspace-dashboard__title">
-				{row.emoji ? `${row.emoji} ` : ''}
-				{agent?.name ?? <PanelRowTitle row={row} />}
-				{agent?.unread ? (
-					<span
-						aria-label="Unread result"
-						className="workspace-dashboard__unread"
-						role="img"
-						title="Unread result"
+			title={
+				<span className="workspace-dashboard__line">
+					<span className="workspace-dashboard__swatch" aria-hidden="true" />
+					<KindIcon
+						aria-hidden="true"
+						className="workspace-dashboard__kind"
+						size={15}
 					/>
-				) : null}
-			</span>
-			{detail ? (
-				<span className="workspace-dashboard__row-detail">{detail}</span>
-			) : null}
-			<WorktreeChips worktree={row.worktree} />
-			{serverLabel === undefined ? null : (
-				<span className="workspace-dashboard__server">{serverLabel}</span>
-			)}
-		</button>
+					<span className="workspace-dashboard__title">
+						{row.emoji ? `${row.emoji} ` : ''}
+						{agent?.name ?? <PanelRowTitle row={row} />}
+						{agent?.unread ? (
+							<span
+								aria-label="Unread result"
+								className="workspace-dashboard__unread"
+								role="img"
+								title="Unread result"
+							/>
+						) : null}
+					</span>
+					{detail ? (
+						<span className="workspace-dashboard__row-detail">{detail}</span>
+					) : null}
+					<WorktreeChips worktree={row.worktree} />
+					{serverLabel === undefined ? null : (
+						<span className="workspace-dashboard__server">{serverLabel}</span>
+					)}
+				</span>
+			}
+			value={
+				// The word the dot stands for, as the cards word it.
+				<span className="workspace-dashboard__row-state">
+					{rowStatusText(row)}
+				</span>
+			}
+		/>
+		</div>
 	);
 }
 
@@ -796,9 +836,9 @@ function BoardLanes({
 				)}
 			</div>
 			{lanes.length === 0 ? (
-				<p className="workspace-dashboard__column-empty">
-					Nothing is open in any project
-				</p>
+				<div className="workspace-dashboard__lanes-empty">
+					<EmptyState text="Nothing is open in any project" />
+				</div>
 			) : null}
 			{lanes.map((lane) => (
 				<section
@@ -908,9 +948,6 @@ function ProjectCard({
 	serverId: string;
 	serverLabel?: string;
 }) {
-	const { counts } = group.project;
-	const quiet =
-		counts.attention === 0 && counts.working === 0 && counts.done === 0;
 	return (
 		<section
 			className="workspace-dashboard__project-card"
@@ -931,22 +968,7 @@ function ProjectCard({
 				{serverLabel === undefined ? null : (
 					<span className="workspace-dashboard__server">{serverLabel}</span>
 				)}
-				<span className="workspace-dashboard__counts">
-					<CountChip
-						count={counts.attention}
-						label="waiting"
-						tone="attention"
-					/>
-					<CountChip count={counts.working} label="working" tone="working" />
-					<CountChip count={counts.done} label="done" tone="done" />
-					{quiet ? (
-						<span className="workspace-dashboard__count workspace-dashboard__count--quiet">
-							{counts.panels === 0
-								? 'no tabs'
-								: `${counts.panels} ${counts.panels === 1 ? 'tab' : 'tabs'}`}
-						</span>
-					) : null}
-				</span>
+				<ProjectCounts counts={group.project.counts} />
 			</button>
 			<div className="workspace-dashboard__project-card-body">
 				{group.panels.length === 0 && group.detachedAgents.length === 0 ? (
@@ -1020,6 +1042,7 @@ function SummaryChip({
 	);
 }
 
+/** Three views of the same thing: the one shown is pressed. */
 function ViewModeSwitcher({
 	mode,
 	onChange,
@@ -1028,26 +1051,20 @@ function ViewModeSwitcher({
 	onChange: (next: DashboardViewMode) => void;
 }) {
 	return (
-		<div className="workspace-dashboard__modes">
-			{DASHBOARD_VIEW_MODES.map((candidate) => {
-				const Icon = VIEW_MODE_ICON[candidate];
-				const selected = candidate === mode;
-				return (
-					<button
-						aria-label={`${DASHBOARD_VIEW_MODE_LABELS[candidate]} view`}
-						aria-pressed={selected}
-						className={`workspace-dashboard__mode${selected ? ' workspace-dashboard__mode--selected' : ''}`}
-						data-terminay-dashboard-mode={candidate}
-						key={candidate}
-						onClick={() => onChange(candidate)}
-						type="button"
-					>
-						<Icon aria-hidden="true" size={13} />
-						<span>{DASHBOARD_VIEW_MODE_LABELS[candidate]}</span>
-					</button>
-				);
-			})}
-		</div>
+		<>
+			{DASHBOARD_VIEW_MODES.map((candidate) => (
+				<Button
+					aria-label={`${DASHBOARD_VIEW_MODE_LABELS[candidate]} view`}
+					data-terminay-dashboard-mode={candidate}
+					icon={VIEW_MODE_ICON[candidate]}
+					key={candidate}
+					onClick={() => onChange(candidate)}
+					pressed={candidate === mode}
+				>
+					{DASHBOARD_VIEW_MODE_LABELS[candidate]}
+				</Button>
+			))}
+		</>
 	);
 }
 
@@ -1148,6 +1165,13 @@ export function WorkspaceDashboard({
 			</section>
 		);
 
+	const term = filter.trim();
+	// What the filter left: every tab and agent, and each project with neither.
+	const matches = groups.reduce(
+		(total, { row }) =>
+			total + Math.max(1, row.panels.length + row.detachedAgents.length),
+		0,
+	);
 	return (
 		<section
 			aria-label="Dashboard"
@@ -1155,96 +1179,119 @@ export function WorkspaceDashboard({
 			data-terminay-dashboard="true"
 			data-terminay-dashboard-view={mode}
 		>
-			<header className="workspace-dashboard__header">
-				<div className="workspace-dashboard__header-top">
-					<div className="workspace-dashboard__heading-box">
-						<h1 className="workspace-dashboard__heading">Dashboard</h1>
-						<p className="workspace-dashboard__subheading">
-							{namesServers
-								? 'Every project, tab, and agent on every attached server.'
-								: 'Every project, tab, and agent in this workspace.'}
-						</p>
-					</div>
-					<div className="workspace-dashboard__controls">
-						<label className="workspace-dashboard__filter">
-							<Search aria-hidden="true" size={13} />
-							<input
-								aria-label="Filter the dashboard"
-								className="workspace-dashboard__filter-input"
-								data-terminay-dashboard-filter="true"
-								onChange={(event) => setFilter(event.target.value)}
-								placeholder="Filter projects, tabs, agents…"
-								type="search"
-								value={filter}
-							/>
-						</label>
-						{mode === 'board' ? (
-							<label className="workspace-dashboard__toggle">
-								<input
-									checked={boardGrouped}
-									data-terminay-dashboard-group-by-project="true"
-									onChange={(event) => selectBoardGrouped(event.target.checked)}
-									type="checkbox"
-								/>
-								Group by project
-							</label>
-						) : null}
-						<ViewModeSwitcher mode={mode} onChange={selectMode} />
-					</div>
-				</div>
-				<div className="workspace-dashboard__summary">
-					<SummaryChip
-						count={summary.attention}
-						label="need you"
-						tone="attention"
-					/>
-					<SummaryChip count={summary.working} label="working" tone="working" />
-					<SummaryChip count={summary.done} label="done" tone="done" />
-					<SummaryChip count={summary.idle} label="idle" tone="idle" />
-					{summary.untracked > 0 ? (
-						<SummaryChip
-							count={summary.untracked}
-							label="untracked"
-							tone="untracked"
+			<Dark>
+				<Page
+					// The Board's columns scroll, so its page does not.
+					panes={mode === 'board'}
+					label="Tabs"
+					header={
+						<PageHeader
+							title="Tabs"
+							actions={<ViewModeSwitcher mode={mode} onChange={selectMode} />}
 						/>
-					) : null}
-					<span className="workspace-dashboard__summary-projects">
-						{summary.projects} project{summary.projects === 1 ? '' : 's'}
-					</span>
-					{filtering ? (
-						<button
-							className="workspace-dashboard__clear-filter"
-							data-terminay-dashboard-clear-filter="true"
-							onClick={() => setFilter('')}
-							type="button"
-						>
-							<X aria-hidden="true" size={12} />
-							Filtered by “{filter.trim()}” — clear
-						</button>
-					) : null}
-				</div>
-			</header>
-			<DashboardBody
-				boardGrouped={boardGrouped}
-				emptyLabel={
-					filtering
-						? 'Nothing matches this filter. The workspace is not empty — clear the filter to see it.'
-						: 'No projects in this workspace yet.'
-				}
-				groups={groups}
-				mode={mode}
-				now={now}
-				onActivate={onActivate}
-				onActivateAgent={onActivateAgent}
-				untracked={untracked}
-			/>
+					}
+				>
+					<div className="workspace-dashboard__top">
+						<Section title="Workspace">
+							<Form card label="Filter and summary">
+								<Search
+									label="Filter the dashboard"
+									hint="Filter projects, tabs, agents…"
+									value={filter}
+									onChange={setFilter}
+									count={matches}
+									data={{ 'data-terminay-dashboard-filter': 'true' }}
+								/>
+								<CardPart
+									help={
+										namesServers
+											? 'Every project, tab, and agent on every attached server.'
+											: 'Every project, tab, and agent in this workspace.'
+									}
+								>
+									<div className="workspace-dashboard__summary">
+										<SummaryChip
+											count={summary.attention}
+											label="need you"
+											tone="attention"
+										/>
+										<SummaryChip
+											count={summary.working}
+											label="working"
+											tone="working"
+										/>
+										<SummaryChip count={summary.done} label="done" tone="done" />
+										<SummaryChip count={summary.idle} label="idle" tone="idle" />
+										{summary.untracked > 0 ? (
+											<SummaryChip
+												count={summary.untracked}
+												label="untracked"
+												tone="untracked"
+											/>
+										) : null}
+										<span className="workspace-dashboard__summary-projects">
+											{summary.projects} project
+											{summary.projects === 1 ? '' : 's'}
+										</span>
+										{filtering ? (
+											<span className="workspace-dashboard__filtered">
+												<span className="workspace-dashboard__filtered-by">
+													Filtered by “{term}”
+												</span>
+												<Button
+													kind="quiet"
+													data-terminay-dashboard-clear-filter="true"
+													onClick={() => setFilter('')}
+												>
+													Clear filter
+												</Button>
+											</span>
+										) : null}
+									</div>
+								</CardPart>
+								{mode === 'board' ? (
+									<SwitchRow
+										label="Group by project"
+										checked={boardGrouped}
+										onChange={selectBoardGrouped}
+										data={{ 'data-terminay-dashboard-group-by-project': 'true' }}
+									/>
+								) : null}
+							</Form>
+						</Section>
+					</div>
+					<DashboardBody
+						boardGrouped={boardGrouped}
+						empty={
+							filtering ? (
+								<EmptyState
+									text="Nothing matches this filter. The workspace is not empty — clear the filter to see it."
+									action={{
+										label: 'Clear filter',
+										kind: 'outlined',
+										onPress: () => setFilter(''),
+									}}
+								/>
+							) : (
+								<EmptyState text="No projects in this workspace yet." />
+							)
+						}
+						groups={groups}
+						mode={mode}
+						now={now}
+						onActivate={onActivate}
+						onActivateAgent={onActivateAgent}
+						untracked={untracked}
+					/>
+				</Page>
+			</Dark>
 		</section>
 	);
 }
 
 function DashboardBody({
 	boardGrouped,
-	emptyLabel,
+	empty,
 	groups,
 	mode,
 	now,
@@ -1253,7 +1300,8 @@ function DashboardBody({
 	untracked,
 }: {
 	boardGrouped: boolean;
-	emptyLabel: string;
+	/** What to say when there is no project to show. */
+	empty: ReactNode;
 	groups: readonly ServerScopedRow<DashboardProjectGroup>[];
 	mode: DashboardViewMode;
 	now: number;
@@ -1275,18 +1323,29 @@ function DashboardBody({
 				: undefined,
 		[boardGrouped, groups, mode],
 	);
-	const rows = useMemo(
-		() => (mode === 'list' ? flattenCrossServerDashboardGroups(groups) : []),
-		[groups, mode],
-	);
+	// Each project heads the rows of its own panels.
+	const listGroups = useMemo(() => {
+		const out: {
+			head: ServerScopedRow<DashboardProjectRow>;
+			panels: ServerScopedRow<DashboardPanelRow>[];
+		}[] = [];
+		if (mode !== 'list') return out;
+		for (const { row, ...scoped } of flattenCrossServerDashboardGroups(groups)) {
+			if (row.kind === 'project') out.push({ head: { ...scoped, row }, panels: [] });
+			else out.at(-1)?.panels.push({ ...scoped, row });
+		}
+		return out;
+	}, [groups, mode]);
 
 	// The Board always shows its columns: an empty column is a true statement
 	// about the workspace, and hiding it would make an empty board look broken.
 	if (groups.length === 0 && mode !== 'board') {
 		return (
-			<div className="workspace-dashboard__list">
-				<p className="workspace-dashboard__empty">{emptyLabel}</p>
-			</div>
+			<Section title="Projects">
+				<Form card label="Projects">
+					<div className="workspace-dashboard__empty">{empty}</div>
+				</Form>
+			</Section>
 		);
 	}
 
@@ -1342,24 +1401,36 @@ function DashboardBody({
 
 	return (
 		<div className="workspace-dashboard__list">
-			{rows.map(({ key, row, serverId, serverLabel }) =>
-				row.kind === 'project' ? (
-					<ProjectRow
-						key={key}
-						onActivate={() => onActivate(serverId, row)}
-						row={row}
-						serverLabel={serverLabel}
-					/>
-				) : (
-					<PanelRow
-						key={key}
-						now={now}
-						onActivate={() => onActivate(serverId, row)}
-						row={row}
-						serverLabel={serverLabel}
-					/>
-				),
-			)}
+			{listGroups.map(({ head, panels }) => {
+				const name = `${head.row.emoji ? `${head.row.emoji} ` : ''}${head.row.title}`;
+				return (
+					<Section
+						key={head.key}
+						title={
+							head.serverLabel === undefined
+								? name
+								: `${name} · ${head.serverLabel}`
+						}
+					>
+						<Form card label={name}>
+							<ProjectRow
+								onActivate={() => onActivate(head.serverId, head.row)}
+								row={head.row}
+								serverLabel={head.serverLabel}
+							/>
+							{panels.map(({ key, row, serverId, serverLabel }) => (
+								<PanelRow
+									key={key}
+									now={now}
+									onActivate={() => onActivate(serverId, row)}
+									row={row}
+									serverLabel={serverLabel}
+								/>
+							))}
+						</Form>
+					</Section>
+				);
+			})}
 		</div>
 	);
 }
