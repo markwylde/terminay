@@ -486,11 +486,12 @@ export function EngineSummary({
 			<Row
 				title="Engine"
 				detail={
-					status === undefined
-						? undefined
-						: status.available
-							? 'Available'
-							: 'Unavailable'
+					status === undefined ? undefined : (
+						<span className="bots-engine__state">
+							<StatusDot status={status.available ? 'done' : 'failed'} />
+							{status.available ? 'Available' : 'Unavailable'}
+						</span>
+					)
 				}
 				value={status !== undefined && !status.engine ? 'None found' : name}
 			/>
