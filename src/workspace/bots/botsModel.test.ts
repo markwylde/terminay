@@ -7,6 +7,9 @@ import type {
 } from '@terminay/protocol';
 import {
 	acceptChatFiles,
+	chatImageAsks,
+	chatImageChoice,
+	chatImageMayAnimate,
 	attachmentView,
 	type BotEntry,
 	backgroundWaitView,
@@ -277,7 +280,7 @@ test('failure investigations have their own filter, chip, label and title', () =
 	assert.equal(sessionOriginLabel({ kind: 'chat' }), 'Chat');
 });
 
-test('composer accepts any file: images up to 2 MiB, others up to 5 MiB, four per message', () => {
+test('composer accepts any file: images up to 50 MiB, others up to 5 MiB, four per message', () => {
 	const MiB = 1024 * 1024;
 	const image = (size = 10) => ({ kind: 'image' as const, size });
 	const file = (size = 10) => ({ kind: 'file' as const, size });
@@ -286,10 +289,10 @@ test('composer accepts any file: images up to 2 MiB, others up to 5 MiB, four pe
 			.length,
 		4,
 	);
-	const big = acceptChatFiles(0, [image(2 * MiB + 1), file()]);
+	const big = acceptChatFiles(0, [image(50 * MiB + 1), file()]);
 	assert.equal(big.accepted.length, 1);
-	assert.match(big.refusal ?? '', /Images must be 2 MiB/);
-	assert.equal(acceptChatFiles(0, [image(2 * MiB)]).refusal, undefined);
+	assert.match(big.refusal ?? '', /Images must be 50 MiB/);
+	assert.equal(acceptChatFiles(0, [image(50 * MiB)]).refusal, undefined);
 	assert.equal(acceptChatFiles(0, [file(5 * MiB)]).refusal, undefined);
 	assert.match(
 		acceptChatFiles(0, [file(5 * MiB + 1)]).refusal ?? '',
@@ -300,6 +303,52 @@ test('composer accepts any file: images up to 2 MiB, others up to 5 MiB, four pe
 	assert.deepEqual(fifth.accepted, []);
 	assert.match(fifth.refusal ?? '', /at most 4 files/);
 	assert.equal(acceptChatFiles(3, [file(), image()]).accepted.length, 1);
+});
+
+test('an image over 2 MiB asks; over 7 MiB its original cannot be sent', () => {
+	const MiB = 1024 * 1024;
+	assert.equal(chatImageAsks({ kind: 'image', size: 2 * MiB }), false);
+	assert.equal(chatImageAsks({ kind: 'image', size: 2 * MiB + 1 }), true);
+	assert.equal(chatImageAsks({ kind: 'file', size: 4 * MiB }), false);
+	const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0]);
+	const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+	assert.deepEqual(chatImageChoice(3 * MiB, jpeg), { notes: [] });
+	assert.deepEqual(chatImageChoice(3 * MiB, png), { notes: [] });
+	const gif = new TextEncoder().encode('GIF89a');
+	assert.match(chatImageChoice(3 * MiB, gif).notes.join(), /first frame/);
+	assert.match(chatImageChoice(5 * MiB, jpeg).notes.join(), /Claude/);
+	assert.equal(chatImageChoice(7 * MiB, jpeg).originalRefusal, undefined);
+	assert.match(
+		chatImageChoice(7 * MiB + 1, jpeg).originalRefusal ?? '',
+		/over 7 MiB/,
+	);
+});
+
+test('only an image that may be animated is called animated', () => {
+	const ascii = (text: string) => [...new TextEncoder().encode(text)];
+	const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+	const chunk = (type: string, size: number) => [
+		0,
+		0,
+		0,
+		size,
+		...ascii(type),
+		...new Array(size + 4).fill(0),
+	];
+	const png = (...types: string[]) =>
+		Uint8Array.from([...signature, ...types.flatMap((t) => chunk(t, 8))]);
+	assert.equal(chatImageMayAnimate(png('IHDR', 'acTL', 'IDAT')), true);
+	assert.equal(chatImageMayAnimate(png('IHDR', 'IDAT', 'acTL')), false);
+	assert.equal(chatImageMayAnimate(Uint8Array.from(signature)), false);
+	const webp = (flags: number) =>
+		Uint8Array.from([...ascii('RIFF....WEBPVP8X'), 10, 0, 0, 0, flags, 0]);
+	assert.equal(chatImageMayAnimate(webp(0x02)), true);
+	assert.equal(chatImageMayAnimate(webp(0x10)), false);
+	assert.equal(chatImageMayAnimate(Uint8Array.from(ascii('GIF89a'))), true);
+	assert.equal(
+		chatImageMayAnimate(Uint8Array.from([0xff, 0xd8, 0xff, 0xe0])),
+		false,
+	);
 });
 
 test('file kind comes from content, never the claimed type or name', () => {

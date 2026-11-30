@@ -25,6 +25,7 @@ import {
 	BOT_BACKGROUND_ITEMS_MAX,
 	BOT_STARTUP_RETRIES_DEFAULT,
 	type BotBackgroundWait,
+	BOT_MESSAGE_UPLOAD_LIMITS,
 	botAttachmentLimit,
 	botAttachmentType,
 	botTriggerOrigin,
@@ -1018,7 +1019,7 @@ export class BotService extends EventEmitter {
 			throw new BotError(
 				'validation',
 				isBotImageMime(botAttachmentType(bytes))
-					? 'Images must be 2 MiB or smaller'
+					? 'Images must be 7 MiB or smaller'
 					: 'Files must be 5 MiB or smaller',
 			);
 		return this.serialize(botId, async () => {
@@ -1914,7 +1915,13 @@ export class BotService extends EventEmitter {
 					name: a.name,
 					...this.messages.attachment(record.botId, a.id),
 				}));
-				images = files.filter((f) => isBotImageMime(f.mime));
+				// A larger original is still copied into the container and listed in
+				// the briefing; the model API would refuse it as a content block.
+				images = files.filter(
+					(f) =>
+						isBotImageMime(f.mime) &&
+						f.bytes.length <= BOT_MESSAGE_UPLOAD_LIMITS.nativeImageBytes,
+				);
 			} catch {
 				throw new BotError(
 					'not_found',

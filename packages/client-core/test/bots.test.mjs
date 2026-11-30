@@ -169,7 +169,7 @@ test('opaque file uploads and attachment reads are accepted within their bound',
  assert.equal((await client.upload(profile.id,'logs.zip',new Uint8Array([0x50,0x4b]))).attachment.mime,'application/octet-stream');
  assert.equal((await client.attachment(profile.id,'a'.repeat(24))).bytes.length,size);
  size=5*1024*1024+1;await assert.rejects(client.attachment(profile.id,'a'.repeat(24)),/Invalid attachment/);
- mime='image/png';size=3*1024*1024;await assert.rejects(client.attachment(profile.id,'a'.repeat(24)),/Invalid attachment/);
+ mime='image/png';size=7*1024*1024;assert.equal((await client.attachment(profile.id,'a'.repeat(24))).bytes.length,size);size++;await assert.rejects(client.attachment(profile.id,'a'.repeat(24)),/Invalid attachment/);
  mime='text/html';size=10;await assert.rejects(client.attachment(profile.id,'a'.repeat(24)),/Invalid attachment/);
 });
 test('audio uploads and attachment reads are accepted within the file bound',async()=>{
@@ -200,7 +200,7 @@ test('upload responses enforce positive integer sizes and per-kind limits', asyn
 		await assert.rejects(upload(), /Invalid upload response/);
 	}
 	mime = 'image/png';
-	size = 2 * 1024 * 1024;
+	size = 7 * 1024 * 1024;
 	await upload();
 	size++;
 	await assert.rejects(upload(), /Invalid upload response/);

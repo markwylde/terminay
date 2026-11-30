@@ -12,8 +12,13 @@ export interface BotMessageUpload {
 /** The type of every attachment whose content is not a raster image. */
 export const BOT_OPAQUE_ATTACHMENT_MIME = 'application/octet-stream';
 export const BOT_MESSAGE_UPLOAD_LIMITS = Object.freeze({
-	/** Raster images: they are also sent to the model as native input. */
+	/** Raster images: over this the composer asks what to do, resizing fits
+	 * within it, and a bot's own post is refused. */
 	imageBytes: 2 * 1024 * 1024,
+	/** The largest image a user can send as it is; it fits one frame body. */
+	imageOriginalBytes: 7 * 1024 * 1024,
+	/** The largest image sent as a base64 content block: under 5 MB encoded. */
+	nativeImageBytes: 3.5 * 1024 * 1024,
 	/** Any other file, stored and delivered as opaque bytes. */
 	fileBytes: 5 * 1024 * 1024,
 	perMessage: 4,
@@ -237,8 +242,14 @@ export function isBotVideoMime(mime: string): boolean {
 export function isBotAudioMime(mime: string): boolean {
 	return (BOT_AUDIO_MIMES as readonly string[]).includes(mime);
 }
-/** The size limit for content of this type. */
+/** The size limit for stored content of this type. */
 export function botAttachmentLimit(mime: string): number {
+	return isBotImageMime(mime)
+		? BOT_MESSAGE_UPLOAD_LIMITS.imageOriginalBytes
+		: BOT_MESSAGE_UPLOAD_LIMITS.fileBytes;
+}
+/** The size limit for content of this type that a bot posts itself. */
+export function botPostLimit(mime: string): number {
 	return isBotImageMime(mime)
 		? BOT_MESSAGE_UPLOAD_LIMITS.imageBytes
 		: BOT_MESSAGE_UPLOAD_LIMITS.fileBytes;

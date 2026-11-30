@@ -13,6 +13,7 @@ import type {
 	BotSessionRecord,
 	BotSiblingContainer,
 } from '@terminay/protocol';
+import { botAttachmentType } from '@terminay/protocol';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BotsSection } from '../src/workspace/bots/BotsSection';
@@ -99,6 +100,8 @@ declare global {
 		/** Another client dismisses a start failure. */
 		__dismissElsewhere: (botId: string, messageId: string) => void;
 		__opened: unknown[];
+		/** Every file the composer uploaded. */
+		__uploads: { name: string; bytes: Uint8Array }[];
 		__closed: unknown[];
 		/** Ask a bot's tab to show a session, as Needs you or a card does. */
 		__focusBot: typeof requestBotFocus;
@@ -115,6 +118,7 @@ if (!crypto.randomUUID)
 const scenario = window.__scenario;
 window.__calls = [];
 window.__opened = [];
+window.__uploads = [];
 window.__focusBot = requestBotFocus;
 window.__closed = [];
 const record =
@@ -429,7 +433,24 @@ const transport = {
 			return { streamId: 'watch', botId: scenario.bots[0]?.id, generation: 1 };
 		return null;
 	}),
-	commandWithBody: record('transport.commandWithBody', () => null),
+	commandWithBody: async (
+		op: string,
+		payload: { name: string },
+		bytes: Uint8Array,
+	) => {
+		// The bytes stay out of `__calls`: they are megabytes in some tests.
+		window.__calls.push({ op: 'transport.commandWithBody', args: [op, payload] });
+		if (op !== 'bots.messages.upload') return null;
+		window.__uploads.push({ name: payload.name, bytes });
+		return {
+			token: window.__uploads.length.toString(16).padStart(24, '0'),
+			attachment: {
+				name: payload.name,
+				size: bytes.length,
+				mime: botAttachmentType(bytes),
+			},
+		};
+	},
 	queryWithBody: record(
 		'transport.queryWithBody',
 		async (op: unknown, payload: { path?: string }) => {

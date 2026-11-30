@@ -5,6 +5,7 @@ import {
 	botAttachmentLimit,
 	botAttachmentType,
 	botEnvironmentId,
+	botPostLimit,
 	isBotImageMime,
 } from '@terminay/protocol';
 import { type EngineDriver, ownedResource } from './engine.js';
@@ -253,7 +254,7 @@ export async function readBotAttachment(
 	if (bytes.length < 1)
 		throw new BotError('validation', `${displayName} is empty`);
 	const mime = botAttachmentType(bytes);
-	if (bytes.length > botAttachmentLimit(mime))
+	if (bytes.length > botPostLimit(mime))
 		throw attachmentSizeRefusal(displayName, bytes.length, mime);
 	return { mime, bytes };
 }
@@ -290,8 +291,8 @@ export function executionAttachmentPath(
 // into place, so a symlink is never followed and no partial image is left.
 const writer = `import os,sys
 execution,name=sys.argv[1],sys.argv[2]
-data=sys.stdin.buffer.read(${BOT_MESSAGE_UPLOAD_LIMITS.fileBytes + 1})
-if len(data)>${BOT_MESSAGE_UPLOAD_LIMITS.fileBytes}: raise ValueError('attachment too large')
+data=sys.stdin.buffer.read(${BOT_MESSAGE_UPLOAD_LIMITS.imageOriginalBytes + 1})
+if len(data)>${BOT_MESSAGE_UPLOAD_LIMITS.imageOriginalBytes}: raise ValueError('attachment too large')
 def sub(parent,part):
  try: os.mkdir(part,0o700,dir_fd=parent)
  except FileExistsError: pass
