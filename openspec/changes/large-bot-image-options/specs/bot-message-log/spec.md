@@ -52,6 +52,17 @@ An image over 2 MiB added to a bot chat composer SHALL become a pending file tha
 - **WHEN** the user removes an image while it is being resized
 - **THEN** the late result is discarded and the image is not attached
 
+### Requirement: Attachments are read one at a time
+A bot transcript SHALL read attachment bytes over a server connection one at a time, so large attachments cannot overfill that connection's outbound queue. A failed or abandoned read SHALL NOT hold up the next.
+
+#### Scenario: Four large originals
+- **WHEN** a message carries four 7 MiB images and its chat opens
+- **THEN** each image is requested only after the previous read ended, all four show, and the connection stays open
+
+#### Scenario: A read fails
+- **WHEN** one attachment's read fails
+- **THEN** the attachments after it still load
+
 ## MODIFIED Requirements
 
 ### Requirement: Durable messages and attachments

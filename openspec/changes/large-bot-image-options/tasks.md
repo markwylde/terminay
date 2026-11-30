@@ -10,6 +10,8 @@
 - [ ] 2.2 `imageResize.ts`: plan and encode under 2 MiB — verified by unit tests of the pure planning code and a browser component test of real output
 - [ ] 2.3 Choice card on a pending image: size, Resize to fit, Upload original (disabled over 7 MiB with the reason), remove, busy and error states; button and Enter sending blocked while unanswered; late results discarded — verified by `scripts/bots-ui.test.mjs`
 
+- [ ] 2.4 Attachment reads and resizes run one at a time — verified by `serialReads.test.ts` and `scripts/bots-ui.test.mjs`
+
 ## 3. Verification
 
 - [ ] 3.1 `e2e/bots.spec.ts`: the existing oversized-image refusal case becomes the choice case: an oversized image asks; resize attaches and sends an image under 2 MiB; original sends the exact bytes; over 7 MiB disables original — verified by `npm run test:e2e -- e2e/bots.spec.ts`

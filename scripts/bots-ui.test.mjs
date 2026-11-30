@@ -4305,3 +4305,50 @@ test('an image removed while it is resizing is not attached', async () => {
 		await page.close();
 	}
 });
+
+test('finishing one resize leaves the focus on another image, and four images keep Send in view', async () => {
+	const page = await open(TAB(), { width: 1280, height: 520 });
+	try {
+		await addImages(
+			page,
+			['a', 'b', 'c', 'd'].map((n) => ({ name: `${n}.png` })),
+		);
+		await choiceOf(page).nth(3).waitFor();
+		const send = await page.locator('[data-terminay-bot-send]').boundingBox();
+		assert.ok(send.y + send.height <= 520);
+		await page.evaluate(() => {
+			const decode = window.createImageBitmap.bind(window);
+			window.createImageBitmap = async (source) => {
+				await new Promise((resolve) => {
+					window.__decode = resolve;
+				});
+				return decode(source);
+			};
+		});
+		const resize = page.locator('[data-terminay-bot-image-resize]');
+		await resize.nth(0).focus();
+		await page.keyboard.press('Enter');
+		await page.waitForFunction(() => window.__decode);
+		const other = choiceOf(page).filter({ hasText: 'b.png' });
+		await other.locator('[data-terminay-bot-image-original]').focus();
+		await page.evaluate(() => window.__decode());
+		await page.waitForFunction(
+			() =>
+				document.querySelectorAll('[data-terminay-bot-pending-asks]').length ===
+				3,
+		);
+		const focusedCard = () =>
+			page.evaluate(
+				() =>
+					document.activeElement
+						?.closest('[data-terminay-bot-pending-asks]')
+						?.querySelector('.bots-composer__file-name')?.textContent,
+			);
+		assert.equal(await focusedCard(), 'b.png');
+		// Answering it moves on to the next unanswered image.
+		await page.keyboard.press('Enter');
+		assert.equal(await focusedCard(), 'c.png');
+	} finally {
+		await page.close();
+	}
+});

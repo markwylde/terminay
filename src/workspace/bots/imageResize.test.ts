@@ -27,5 +27,13 @@ test('a resized name follows its actual type', () => {
 	assert.equal(resizedImageName('shot.png', 'image/webp'), 'shot.webp');
 	assert.equal(resizedImageName('a.b.jpeg', 'image/jpeg'), 'a.b.jpg');
 	assert.equal(resizedImageName('noext', 'image/webp'), 'noext.webp');
+	assert.equal(
+		resizedImageName('Report v1.2 final', 'image/webp'),
+		'Report v1.2 final.webp',
+	);
+	assert.equal(resizedImageName('.png', 'image/webp'), 'image.webp');
+	const long = resizedImageName('é'.repeat(128), 'image/webp');
+	assert.ok(new TextEncoder().encode(long).length <= 256);
+	assert.ok(long.endsWith('é.webp'));
 	assert.equal(resizedImageName('.hidden', 'image/png'), '.hidden.png');
 });

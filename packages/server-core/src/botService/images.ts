@@ -167,7 +167,7 @@ const READ_REFUSALS: Readonly<Record<string, string>> = {
 	'not-regular': 'is not a regular file',
 };
 /**
- * Read one file a bot attaches to a post, under the user-upload rules. The
+ * Read one file a bot attaches to a post, under the bot post limits. The
  * bytes, size and path are untrusted; the name is used only in refusals.
  */
 export async function readBotAttachment(

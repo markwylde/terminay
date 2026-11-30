@@ -56,6 +56,12 @@ the server; a remembered default answer.
    opens it. The card says so. The 3.5 MiB figure keeps the base64 under the
    5 MB per-image limit Anthropic documents for its stricter platforms.
 
+6. **Attachment reads are serial per connection.** A connection's outbound
+   queue holds 16 MiB and overflowing it closes the connection. The transcript
+   reads attachment bytes one at a time, so a message of four originals cannot
+   queue 28 MiB. Resizes are serial too, and an image over 150 million pixels,
+   read from its header, is not decoded.
+
 ## Risks / Trade-offs
 
 - Four 7 MiB images use 28 MiB of the 64 MiB attachment storage; the existing

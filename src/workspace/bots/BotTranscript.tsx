@@ -565,6 +565,7 @@ import {
 	handleBotMarkdownClick,
 	renderBotMarkdown,
 } from './botMarkdown';
+import { serialRead } from './serialReads';
 import {
 	type PlanStep,
 	type TranscriptItem,
@@ -679,18 +680,28 @@ export const BotTranscript = memo(function BotTranscript({
 		const io = new BotIoClient(transport);
 		const messages = new BotMessagesClient(transport as never);
 		return (path: string, signal: AbortSignal) =>
-			path.startsWith('bot-attachment:')
-				? messages.attachment(
-						bot.id,
-						path.slice('bot-attachment:'.length),
-						signal,
-					)
-				: io.image(bot.id, path, { signal });
+			serialRead(
+				transport,
+				() =>
+					path.startsWith('bot-attachment:')
+						? messages.attachment(
+								bot.id,
+								path.slice('bot-attachment:'.length),
+								signal,
+							)
+						: io.image(bot.id, path, { signal }),
+				signal,
+			);
 	}, [transport, bot.id]);
 	const attachmentLoader = useMemo<AttachmentLoader | undefined>(() => {
 		if (!transport) return undefined;
 		const messages = new BotMessagesClient(transport as never);
-		return (id, signal) => messages.attachment(bot.id, id, signal);
+		return (id, signal) =>
+			serialRead(
+				transport,
+				() => messages.attachment(bot.id, id, signal),
+				signal,
+			);
 	}, [transport, bot.id]);
 	const separate = messageTimes !== undefined;
 	const blocks = useMemo(() => turnBlocks(items, separate), [items, separate]);

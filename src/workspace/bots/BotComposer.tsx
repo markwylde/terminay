@@ -16,10 +16,10 @@ import {
 import {
 	acceptChatFiles,
 	BOT_CHAT_ANIMATION_BYTES,
-	chatImageAsks,
-	chatImageChoice,
 	type ChatSendAttempt,
 	chatFileKind,
+	chatImageAsks,
+	chatImageChoice,
 	chatSendAttempt,
 	formatFileSize,
 } from './botsModel';
@@ -265,11 +265,26 @@ export function BotComposer({
 		const { asks: _, ...rest } = item;
 		return { ...rest, showsSize: true };
 	};
-	/** The answered choice is about to go: if it holds the focus, the textarea
-	 * takes it, so the keyboard stays in the composer. */
-	const keepFocus = () => {
-		if (document.activeElement?.closest('.bots-composer__choice'))
-			form.current?.querySelector('textarea')?.focus();
+	/** This item's choice is about to go. If the keyboard is on it, focus moves
+	 * to the next unanswered image, or to the textarea when none is left. */
+	const keepFocus = (key: string) => {
+		const cards = [
+			...(form.current?.querySelectorAll<HTMLElement>(
+				'[data-terminay-bot-pending-asks]',
+			) ?? []),
+		];
+		const index = pendingRef.current
+			.filter((item) => item.asks)
+			.findIndex((item) => item.key === key);
+		const focused = document.activeElement;
+		if (!focused?.matches(':focus-visible') || !cards[index]?.contains(focused))
+			return;
+		const next = cards[index + 1] ?? cards[index - 1];
+		(next ?? form.current)
+			?.querySelector<HTMLElement>(
+				next ? '[data-terminay-bot-image-resize]' : 'textarea',
+			)
+			?.focus();
 	};
 	const resizeFile = async (item: PendingFile) => {
 		if (!item.asks || item.asks.resizing) return;
@@ -303,7 +318,7 @@ export function BotComposer({
 		}
 		// Removed, or the composer closed, while it was resizing.
 		if (!mounted.current) return;
-		if (pendingRef.current.some((other) => other.key === item.key)) keepFocus();
+		keepFocus(item.key);
 		const url = URL.createObjectURL(resized);
 		const kept = updateFile(item.key, (current) => ({
 			...answered(current),
@@ -490,7 +505,7 @@ export function BotComposer({
 										sending={sending}
 										onResize={() => void resizeFile(item)}
 										onOriginal={() => {
-											keepFocus();
+											keepFocus(item.key);
 											updateFile(item.key, answered);
 										}}
 									/>

@@ -1,10 +1,13 @@
 /** Re-encodes an image on this device so it fits under a byte limit. */
+import { serialRead } from './serialReads.ts';
 
 /** Keeps canvases valid on phones, where the area limit is about 16.7 MP. */
 const MAX_PIXELS = 16_000_000;
 const MAX_SIDE = 8000;
 const QUALITIES = [0.9, 0.8, 0.7] as const;
 const SIZE_STEPS = 8;
+/** A full decode takes four bytes a pixel; larger images are not decoded. */
+const MAX_SOURCE_PIXELS = 150_000_000;
 
 /** The largest size, at most the natural one, within the canvas bounds. */
 export function fitImageSize(
@@ -42,11 +45,17 @@ const EXTENSIONS: Readonly<Record<string, string>> = {
 	'image/webp': 'webp',
 };
 
+/** The server's bound on an attachment's name. */
+const NAME_BYTES = 256;
+
 /** `photo.heic.png` → `photo.heic.webp`: the name follows the actual type. */
 export function resizedImageName(name: string, mime: string): string {
 	const extension = EXTENSIONS[mime] ?? 'png';
-	const dot = name.lastIndexOf('.');
-	return `${dot > 0 ? name.slice(0, dot) : name}.${extension}`;
+	// Only an image extension is replaced: "Report v1.2 final" has none.
+	const stem = [...(name.replace(/\.(png|jpe?g|gif|webp)$/i, '') || 'image')];
+	const size = () => new TextEncoder().encode(stem.join('')).length;
+	while (size() + extension.length + 1 > NAME_BYTES) stem.pop();
+	return `${stem.join('')}.${extension}`;
 }
 
 function encode(
@@ -64,12 +73,37 @@ function encode(
 	);
 }
 
+/** Reads only the header: an unattached image is not decoded to load it. */
+async function assertDecodable(file: Blob): Promise<void> {
+	const url = URL.createObjectURL(file);
+	try {
+		const image = new Image();
+		await new Promise<void>((resolve, reject) => {
+			image.onload = () => resolve();
+			image.onerror = () => reject(new Error('The image could not be read'));
+			image.src = url;
+		});
+		if (image.naturalWidth * image.naturalHeight > MAX_SOURCE_PIXELS)
+			throw new Error('The image has too many pixels to resize');
+	} finally {
+		URL.revokeObjectURL(url);
+	}
+}
+
+/** One resize at a time across the page: each may hold a whole decoded photo. */
+const RESIZES = {};
+
 /**
  * At most `limit` bytes, with the image's orientation applied and its aspect
  * ratio and transparency kept. JPEG stays JPEG; anything else becomes WebP, or
  * PNG where the browser cannot encode WebP. Rejects when it cannot be decoded.
  */
-export async function resizeImage(file: Blob, limit: number): Promise<Blob> {
+export function resizeImage(file: Blob, limit: number): Promise<Blob> {
+	return serialRead(RESIZES, () => resizeNow(file, limit));
+}
+
+async function resizeNow(file: Blob, limit: number): Promise<Blob> {
+	await assertDecodable(file);
 	const bitmap = await createImageBitmap(file);
 	const canvas = document.createElement('canvas');
 	try {

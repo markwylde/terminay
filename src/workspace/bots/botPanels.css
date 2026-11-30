@@ -2426,6 +2426,9 @@
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px;
+	/* Several unanswered images scroll, so Send stays in view. */
+	max-height: min(40vh, 320px);
+	overflow-y: auto;
 	margin: 0 0 10px;
 	padding: 0;
 	list-style: none;
@@ -2483,6 +2486,8 @@
 	height: auto;
 	padding: 8px 30px 8px 8px;
 	box-sizing: border-box;
+	/* A card is never squeezed below its content by the scrolling list. */
+	flex: none;
 }
 .bots-composer__image--asks > img {
 	flex: none;
