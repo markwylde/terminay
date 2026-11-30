@@ -154,7 +154,7 @@ function Memories({ open, setOpen }: { open: string | null; setOpen: (name: stri
 const settings = [
 	{ id: 'general', label: 'General', group: 'This device' },
 	{ id: 'terminal', label: 'Terminal', group: 'This device' },
-	{ id: 'bots', label: 'Bots', group: 'This server' },
+	{ id: 'bots', label: 'Bots', group: 'This server', count: 3 },
 	{ id: 'remote', label: 'Remote access', group: 'This server' },
 ];
 
@@ -163,13 +163,21 @@ function SidebarDemo() {
 	const [text, setText] = useState('');
 	const [size, setSize] = useState('14');
 	const [copy, setCopy] = useState(true);
+	const found = settings.filter((each) => each.label.toLowerCase().includes(text.toLowerCase()));
 	return (
 		<SidebarPage
 			title="Settings"
-			places={settings.filter((each) => each.label.toLowerCase().includes(text.toLowerCase()))}
+			places={found}
 			place={place}
 			onPlace={setPlace}
-			search={<Search label="Search settings" value={text} onChange={setText} />}
+			search={
+				<Search label="Search Rainy settings" hint="Search settings" value={text} onChange={setText} count={found.length} />
+			}
+			instead={
+				text && found.length === 0
+					? { title: 'Search results', content: <EmptyState text="No settings match." /> }
+					: undefined
+			}
 		>
 			{() => (
 				<Form>
