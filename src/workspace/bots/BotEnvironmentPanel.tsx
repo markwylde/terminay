@@ -117,13 +117,13 @@ const USE_ROWS: readonly Readonly<{
 		key: 'desktop',
 		icon: Monitor,
 		detail: 'Watch what the bot sees',
-		stopped: 'Needs the machine running',
+		stopped: 'Needs the machine running. Open it to start the machine.',
 	},
 	{
 		key: 'shell',
 		icon: SquareTerminal,
 		detail: 'A terminal inside the machine',
-		stopped: 'Needs the machine running',
+		stopped: 'Needs the machine running. Open it to start the machine.',
 	},
 	{ key: 'files', icon: FolderOpen, detail: 'The bot’s home folder' },
 	{

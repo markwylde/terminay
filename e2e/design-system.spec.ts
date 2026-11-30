@@ -521,7 +521,26 @@ test('a card beside a list puts each control under its label while the pane is n
 			const input = field.querySelector('.tds-input') as HTMLElement;
 			const choice = card.querySelector('.tds-choice-box') as HTMLElement;
 			const choiceLabel = card.querySelector('.tds-choice-label') as HTMLElement;
+			// A field with no help is one line when there is room, and stacks as the others do.
+			const bare = [...card.querySelectorAll('.tds-field')].find(
+				(each) => !each.querySelector('.tds-help'),
+			) as HTMLElement;
+			const bareLabel = bare.querySelector('.tds-label') as HTMLElement;
+			const bareInput = bare.querySelector('.tds-input') as HTMLElement;
 			return {
+				bareUnderLabel:
+					bareInput.getBoundingClientRect().top >=
+					bareLabel.getBoundingClientRect().bottom,
+				bareStartsAtLabel: Math.round(
+					bareInput.getBoundingClientRect().left -
+						bareLabel.getBoundingClientRect().left,
+				),
+				bareFillsCard:
+					Math.round(bareInput.getBoundingClientRect().width) ===
+					Math.round(
+						(card.querySelector('.tds-field .tds-input') as HTMLElement).getBoundingClientRect()
+							.width,
+					),
 				paneWidth: (card.closest('.tds-pane') as HTMLElement).clientWidth,
 				inputUnderLabel:
 					input.getBoundingClientRect().top >= label.getBoundingClientRect().bottom,
@@ -541,6 +560,9 @@ test('a card beside a list puts each control under its label while the pane is n
 	expect(narrow).toMatchObject({
 		inputUnderLabel: true,
 		inputStartsAtLabel: 0,
+		bareUnderLabel: true,
+		bareStartsAtLabel: 0,
+		bareFillsCard: true,
 		choiceUnderLabel: true,
 		radius: '10px',
 	});
@@ -548,7 +570,11 @@ test('a card beside a list puts each control under its label while the pane is n
 	await open(page, 'card-pane', 1100);
 	const roomy = await layout();
 	expect(roomy.paneWidth).toBeGreaterThanOrEqual(480);
-	expect(roomy).toMatchObject({ inputUnderLabel: false, choiceUnderLabel: false });
+	expect(roomy).toMatchObject({
+		inputUnderLabel: false,
+		bareUnderLabel: false,
+		choiceUnderLabel: false,
+	});
 });
 
 for (const scheme of ['light', 'dark'] as const) {

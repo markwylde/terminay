@@ -14,12 +14,15 @@ ADR 0156 puts shared UI in `packages/design-system` and measures it against the 
 - **Under 600px Configure opens on Profile, and its places are rows behind the back link.** Opening on Profile is specified. Tabs that scroll are not allowed, so the back link leads to the list of places.
 - **Environment's Files, Shell, Desktop and Containers are opened from rows,** and the tabs' row shows a back link while one is open. This removes the tabs inside a tab. Which view is open is the same state as before.
 - **The bots screens are held dark.** The workspace has no light theme, and a light page between a dark tab strip and a dark sidebar would look broken. `Dark` pins the dark tokens for a surface and for the menus, sheets and confirmations opened from it. The bots palette variables now read those tokens, so parts that are not rebuilt yet match. No security or protocol boundary is crossed: this is renderer styling only.
-- **Statuses use the eight words.** Session and machine states map to them in one place, with the finer state as detail where the word alone would lose it. "Disabled" for a bot or trigger stays a plain label because open specs name it.
+- **Statuses use the eight words.** Session and machine states map to them in one place, with the finer state as detail where the word alone would lose it. A bot that is turned off is Stopped with the detail "turned off", since rule 39 allows only the eight words; the open `compact-bot-tab-header` change is reworded to match. A trigger's "Disabled" stays, because the trigger specs name it.
 - **Specified layouts are kept and restyled:** the triggers table and its phone cards, the trigger editor sheet, the compact Bots page on a phone, the resizable rail and side panes, and the composer.
 - **Explicit Save stays** on the profile, trigger editor, memory editor and environment settings. Saving on change is a behaviour change left for a later change.
 
 - **Left as they are:** the Files table with its context menu and inline delete, the trigger row's in-place delete, the chat's Clear chat dialog, message actions and attachment buttons. Open specs and tests pin their focus and layout.
-- **Not done, because they change behaviour:** Undo and drafts (rules 32 and 33), a submit that is never disabled (rule 34: Save limits, Create bot, token Save and an unsupported trigger's Save stay off until valid), and the offline and lost-connection rules (44 and 57).
+- **The dashboard keeps one card a bot.** A list of rows under column heads was tried and read as worse than the tiles, so the grid stays, drawn with the shared tokens, status and buttons.
+- **A form's button always answers (rule 34).** Create bot, Create memory, Save limits, a token's Save and a trigger's Save are never disabled; pressing one shows each wrong field's error and focuses the first. Saving an existing memory with nothing changed stays off, because there is nothing to make.
+- **Shell and Desktop stay openable while the machine is stopped,** because the open view is where the machine is created or started, as specified. Their rows say so instead of being turned off.
+- **Not done, because they change behaviour:** Undo and drafts (rules 32 and 33), and the offline and lost-connection rules (44 and 57).
 
 ## Risks / Trade-offs
 

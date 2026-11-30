@@ -29,7 +29,7 @@ import {
 	type BotProfile,
 } from '@terminay/protocol';
 import { BookMarked, Pin, PinOff, Plus } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BotPaneSeparator } from './BotPaneSeparator';
 import { shortAge } from './botsModel';
 import {
@@ -315,8 +315,15 @@ function MemoryEditor({
 	}, [client, bot.id, path, memory?.modifiedAt]);
 
 	const dirty = text !== undefined && text !== saved;
+	const [asked, setAsked] = useState(false);
+	const titleRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
 	const save = () => {
 		if (text === undefined) return;
+		if (path === undefined && title.trim().length === 0) {
+			setAsked(true);
+			titleRef.current?.focus();
+			return;
+		}
 		const target = path ?? memoryFileName(title);
 		const contents =
 			path === undefined && title.trim().length > 0 && !text.startsWith('#')
@@ -359,14 +366,11 @@ function MemoryEditor({
 					<>
 						<Button
 							kind="primary"
-							off={
-								text === undefined ||
-								(path === undefined ? title.trim().length === 0 : !dirty)
-							}
+							off={text === undefined || (path !== undefined && !dirty)}
 							onClick={save}
 							data-terminay-bot-memory-save="true"
 						>
-							Save
+							{path === undefined ? 'Create memory' : 'Save'}
 						</Button>
 						{memory !== undefined && !memory.index ? (
 							<Button
@@ -397,7 +401,13 @@ function MemoryEditor({
 					{path === undefined ? (
 						<Field
 							label="Title"
+							inputRef={titleRef}
 							value={title}
+							error={
+								asked && title.trim().length === 0
+									? 'Give the memory a title.'
+									: undefined
+							}
 							placeholder="Deploy notes"
 							onChange={setTitle}
 							data={{ 'data-terminay-bot-memory-title': 'true' }}

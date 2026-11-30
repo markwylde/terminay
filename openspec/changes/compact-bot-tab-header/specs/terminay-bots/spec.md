@@ -49,7 +49,7 @@ A bot tab's header SHALL show the bot's avatar with its activity dot and the bot
 #### Scenario: Disabled bot on a narrow tab
 
 - **WHEN** a user disables a bot from the settings menu on a narrow bot tab
-- **THEN** the header shows a Disabled status chip and the menu offers Enable bot
+- **THEN** the header shows the status Stopped, turned off, and the menu offers Enable bot
 
 #### Scenario: Long bot name
 

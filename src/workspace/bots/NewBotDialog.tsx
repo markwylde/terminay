@@ -92,6 +92,7 @@ export function NewBotDialog({
 		setAsked(true);
 		if (name.trim().length === 0) return 'name';
 		if (avatarInvalid) return 'avatar';
+		if (agent === undefined) return 'agent';
 		if (!canCreate || busy) return undefined;
 		setBusy(true);
 		setError(undefined);
@@ -187,6 +188,13 @@ export function NewBotDialog({
 							off={agents.length === 0}
 							placeholder="No agents available"
 							onChange={setAgentId}
+							error={
+								asked && agent === undefined
+									? agents.length === 0
+										? 'No agent is installed. Agents come from extensions.'
+										: 'Choose an agent.'
+									: undefined
+							}
 							help="Agents come from extensions. You choose the model in the bot's Profile."
 							data={{ 'data-terminay-bots-new-agent': 'true' }}
 						/>
@@ -246,7 +254,6 @@ export function NewBotDialog({
 							<Button
 								kind="primary"
 								type="submit"
-								off={!canCreate}
 								busy={busy}
 								data-terminay-bots-new-create="true"
 							>

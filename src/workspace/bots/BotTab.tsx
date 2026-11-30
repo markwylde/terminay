@@ -434,7 +434,11 @@ function BotTabHeader({
 							className={wide || disabled ? undefined : 'tds-sr'}
 							data-terminay-bot-status={disabled ? 'disabled' : activity}
 						>
-							{disabled ? 'Disabled' : <Status status={activity} />}
+							{disabled ? (
+								<Status status="stopped" detail="turned off" />
+							) : (
+								<Status status={activity} />
+							)}
 						</span>
 					}
 					actions={

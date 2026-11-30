@@ -220,6 +220,7 @@ export function BotTriggerEditor({
 		next: number | null;
 	}>();
 	const testingAbort = useRef<AbortController | undefined>(undefined);
+	const [unsupported, setUnsupported] = useState(false);
 	// Problems are not shown on a form the user has not touched yet.
 	const [touched, setTouched] = useState(false);
 	const update = (patch: Partial<TriggerForm>) => {
@@ -327,8 +328,23 @@ export function BotTriggerEditor({
 	const save = async () => {
 		const result = formToDraft(form);
 		setTouched(true);
+		// Pressing Save always answers: what is wrong is said on its field, and focus goes there.
+		const focusProblem = () =>
+			requestAnimationFrame(() =>
+				document
+					.querySelector<HTMLElement>(
+						'[data-terminay-bot-trigger-editor] [aria-invalid="true"]',
+					)
+					?.focus(),
+			);
+		if (form.kind === 'event') {
+			setUnsupported(true);
+			focusProblem();
+			return;
+		}
 		if (!result.ok) {
 			setError(result.problem);
+			focusProblem();
 			return;
 		}
 		setBusy(true);
@@ -428,7 +444,11 @@ export function BotTriggerEditor({
 							options={sourceOptions(form.kind === 'event')}
 							onChange={(kind) => switchKind(kind as TriggerKind)}
 							error={
-								sourceProblem && !sourceProblemAt ? problemNote : undefined
+								unsupported && form.kind === 'event'
+									? 'This source is no longer supported. Choose another source to save.'
+									: sourceProblem && !sourceProblemAt
+										? problemNote
+										: undefined
 							}
 							data={{ 'data-terminay-bot-trigger-type': 'true' }}
 						/>
@@ -857,7 +877,6 @@ export function BotTriggerEditor({
 					<Button
 						kind="primary"
 						busy={busy}
-						off={form.kind === 'event'}
 						onClick={() => void save()}
 						data-terminay-bot-trigger-save="true"
 					>

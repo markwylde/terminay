@@ -365,8 +365,14 @@ function TokenOption({
 	const editing = !token.configured || replacing;
 	// A bot that lost its token since it was picked is no longer a choice.
 	const selected = copySources.some((b) => b.id === source) ? source : '';
+	const [asked, setAsked] = useState(false);
 	const save = () => {
-		if (busy || value.length === 0) return undefined;
+		if (value.length === 0) {
+			setAsked(true);
+			return 'value';
+		}
+		if (busy) return undefined;
+		setAsked(false);
 		onSave(value);
 		setValue('');
 		setReplacing(false);
@@ -415,6 +421,12 @@ function TokenOption({
 						<>
 							<Field
 								label={token.configured ? 'New value' : 'Value'}
+								name="value"
+								error={
+									asked && value.length === 0
+										? `Paste the ${token.label} first.`
+										: undefined
+								}
 								type="password"
 								autoComplete="off"
 								spellCheck={false}
@@ -424,7 +436,7 @@ function TokenOption({
 								data={{ 'data-terminay-bot-token-input': token.variable }}
 							/>
 							<Actions>
-								<Button type="submit" off={busy || value.length === 0}>
+								<Button type="submit" busy={busy}>
 									Save
 								</Button>
 								{replacing ? (

@@ -3023,10 +3023,10 @@ test.describe('Home: Bots', () => {
 		await expect(menu).toHaveCount(0);
 		await expect(settings).toBeFocused();
 
-		// Disabling from the menu shows a Disabled chip; enabling hides it again.
+		// Disabling from the menu shows the bot as Stopped, turned off; enabling hides it again.
 		await settings.click();
 		await menu.getByRole('menuitem', { name: 'Disable bot' }).click();
-		await expect(chip).toHaveText('Disabled');
+		await expect(chip).toHaveText('Stopped, turned off');
 		await expect(chip).toBeVisible();
 		expect((await chip.boundingBox())!.width).toBeGreaterThan(1);
 		await mainWindow.screenshot({
@@ -3034,7 +3034,7 @@ test.describe('Home: Bots', () => {
 		});
 		await settings.click();
 		await menu.getByRole('menuitem', { name: 'Enable bot' }).click();
-		await expect(chip).not.toHaveText('Disabled');
+		await expect(chip).not.toHaveText('Stopped, turned off');
 		expect((await chip.boundingBox())?.width ?? 0).toBeLessThanOrEqual(1);
 
 		// Back to Chat from the menu.
@@ -3111,7 +3111,7 @@ test.describe('Home: Bots', () => {
 
 		await toggle.click();
 		await expect(toggle).toHaveAttribute('aria-checked', 'false');
-		await expect(status).toHaveText('Disabled');
+		await expect(status).toHaveText('Stopped, turned off');
 		await expect(status).toHaveAttribute(
 			'data-terminay-bot-trigger-status',
 			'idle',
@@ -3130,7 +3130,7 @@ test.describe('Home: Bots', () => {
 
 		// Disabling the bot shows its switched-on trigger as Disabled.
 		await tab.getByRole('button', { name: 'Disable bot' }).click();
-		await expect(status).toHaveText('Disabled');
+		await expect(status).toHaveText('Stopped, turned off');
 		await expect(status).toHaveAttribute(
 			'data-terminay-bot-trigger-status',
 			'idle',

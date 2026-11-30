@@ -10,7 +10,8 @@ Settings is built from the design system and looks like one product. The bots sc
 - A bot's machine and its sessions use the eight shared status words. A finished session says Done, a running one Working.
 - Environment has no tabs inside a tab: Files, Shell, Desktop and Containers open from rows on it, with a back link in the tabs' row.
 - Destructive actions that cannot be undone ask through the shared confirmation, naming the thing and what is lost.
-- The Bots section lists bots as rows of one card under column headings, with Chat, Configure and Enable or Disable in each row's More menu. The engine summary and Needs you are cards in the rail.
+- The Bots section keeps a card for each bot in a grid that fills the pane, with the bot's status as the shared status and its actions as shared buttons. The filter stays in the header beside New bot. The engine summary and Needs you are cards in the rail.
+- Create bot, Create memory, Save limits, a token's Save and a trigger's Save are never disabled: pressing one says what is missing on its field and goes there (rule 34).
 - The image build page, the New bot dialog, the triggers list and its editor, Sessions, Memories and the chat rail are built from the same cards and rows. The triggers table above 520px, its cards at 520px and under, and the editor sheet keep their layout.
 - The bots screens stay dark, like the workspace around them, whatever the system's colour setting.
 - The design system gains a surface held dark, a count on a tab, a pressed button for a view switch, and a chosen item in a menu. A long text area in a card sits under its label whether or not it has help.
@@ -28,4 +29,4 @@ Settings is built from the design system and looks like one product. The bots sc
 - `src/workspace/bots/*` (the bot tab, panels, dashboard, dialogs and their styles); `packages/design-system` (`Dark`, `Tabs`, `Button`, `MenuButton`, styles, kitchen sink).
 - `scripts/bots-ui.test.mjs`, `scripts/bots-ui-harness.tsx`, `e2e/bots.spec.ts` and `e2e/design-system.spec.ts` drive the new parts by role, name and data attribute.
 - `scripts/ui-adherence/counts.json`: native selects, raw colours, window breakpoints and raw layers fall.
-- Visible: status words change (Completed is Done, Running is Working), labels are sentence case, the narrow header's gear is a More button, Environment's sub-tabs are rows and its details are always shown, bots are rows instead of tiles, times read "Today 22:00", and deleting a bot, deleting a token, removing a container, recreating a container, switching engine and resetting a trigger's memory ask through the shared confirmation.
+- Visible: status words change (Completed is Done, Running is Working), labels are sentence case, the narrow header's gear is a More button, Environment's sub-tabs are rows and its details are always shown, a bot that is turned off reads "Stopped, turned off" instead of "Disabled", times read "Today 22:00", and deleting a bot, deleting a token, removing a container, recreating a container, switching engine and resetting a trigger's memory ask through the shared confirmation.

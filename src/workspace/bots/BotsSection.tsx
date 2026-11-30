@@ -12,12 +12,10 @@ import {
 	Banner,
 	Button,
 	CardPart,
-	ColumnHeads,
 	Dark,
 	EmptyState,
 	FilterStrip,
 	Form,
-	MenuButton,
 	Page,
 	PageHeader,
 	Placeholder,
@@ -29,7 +27,7 @@ import {
 	StatusDot,
 	useConfirm,
 } from '@terminay/design-system';
-import { Plus } from 'lucide-react';
+import { MessageSquare, Plus, Settings } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useCompactHome } from '../compact/CompactHomeContext';
 import { BotAvatar } from './BotAvatar';
@@ -209,14 +207,27 @@ export function BotsSection({ servers, host }: BotsSectionProps) {
 						<PageHeader
 							title="Bots"
 							actions={
-								<Button
-									kind="primary"
-									icon={Plus}
-									onClick={() => setCreating(true)}
-									data-terminay-bots-new="true"
-								>
-									New bot
-								</Button>
+								<>
+									{entries.length > 0 ? (
+										<div className="bots-dfind">
+											<Search
+												label="Filter bots"
+												value={search}
+												onChange={setSearch}
+												count={visible.length}
+												data={{ 'data-terminay-bots-search': 'true' }}
+											/>
+										</div>
+									) : null}
+									<Button
+										kind="primary"
+										icon={Plus}
+										onClick={() => setCreating(true)}
+										data-terminay-bots-new="true"
+									>
+										New bot
+									</Button>
+								</>
 							}
 						/>
 					}
@@ -254,63 +265,51 @@ export function BotsSection({ servers, host }: BotsSectionProps) {
 										}))}
 										onChange={(next) => setFilter(next as BotFilter)}
 									/>
-									<Section title="Bots">
+									<div className="bots-agrid" data-terminay-bots-cards="true">
+										{visible.map((entry) => (
+											<BotCard
+												key={`${entry.serverId}:${entry.bot.id}`}
+												entry={entry}
+												showServer={servers.size > 1}
+												onToggle={() => toggle(entry)}
+												now={now}
+												onOpen={(mode) =>
+													host.openBot({
+														serverId: entry.serverId,
+														botId: entry.bot.id,
+														mode,
+													})
+												}
+											/>
+										))}
 										{visible.length > 0 ? (
-											<ColumnHeads
-												title="Bot"
-												columns={[
-													{ label: 'Status' },
-													{ label: 'Agent' },
-													{ label: 'Latest session' },
-												]}
-												grid={BOT_GRID}
-												mark
-												end="next"
-											/>
+											<button
+												type="button"
+												className="bots-acard bots-acard--new"
+												onClick={() => setCreating(true)}
+											>
+												<Plus size={20} aria-hidden="true" />
+												<span>New bot</span>
+											</button>
 										) : null}
+									</div>
+									{visible.length > 0 ? null : loading ? (
+										<Placeholder mark two waitingFor="Loading bots" />
+									) : (
 										<Form card label="Bots">
-											<Search
-												label="Filter bots"
-												value={search}
-												onChange={setSearch}
-												count={visible.length}
-												data={{ 'data-terminay-bots-search': 'true' }}
+											<EmptyState
+												text="No bots match."
+												action={{
+													label: 'Show all bots',
+													kind: 'outlined',
+													onPress: () => {
+														setFilter('all');
+														setSearch('');
+													},
+												}}
 											/>
-											<div data-terminay-bots-cards="true">
-												{visible.map((entry) => (
-													<BotRow
-														key={`${entry.serverId}:${entry.bot.id}`}
-														entry={entry}
-														showServer={servers.size > 1}
-														onToggle={() => toggle(entry)}
-														now={now}
-														onOpen={(mode) =>
-															host.openBot({
-																serverId: entry.serverId,
-																botId: entry.bot.id,
-																mode,
-															})
-														}
-													/>
-												))}
-											</div>
-											{visible.length > 0 ? null : loading ? (
-												<Placeholder mark two waitingFor="Loading bots" />
-											) : (
-												<EmptyState
-													text="No bots match."
-													action={{
-														label: 'Show all bots',
-														kind: 'outlined',
-														onPress: () => {
-															setFilter('all');
-															setSearch('');
-														},
-													}}
-												/>
-											)}
 										</Form>
-									</Section>
+									)}
 								</>
 							)}
 						</div>
@@ -345,7 +344,7 @@ export function BotsSection({ servers, host }: BotsSectionProps) {
 }
 
 /** One bot in the list: who, what it is doing, and its actions under More. */
-function BotRow({
+function BotCard({
 	entry,
 	showServer,
 	now,
@@ -363,77 +362,75 @@ function BotRow({
 	const latest = entry.sessions[0];
 	const live = entry.sessions.find((s) => s.state === 'running');
 	const machine = ENVIRONMENT_STATUS[entry.environment];
-	const agent = [entry.agentName ?? bot.agentId, bot.modelId]
-		.filter(Boolean)
-		.join(' · ');
-	const doing =
-		latest === undefined
-			? 'No sessions yet'
-			: `${sessionTitle(latest)} · ${STATUSES[SESSION_STATUS[latest.state].status].toLowerCase()} ${shortAge(latest.startedAt, now)}`;
-	const status =
-		bot.enabled === false ? (
-			'Disabled'
-		) : (
-			<Status
-				status={activity}
-				detail={live === undefined ? undefined : shortAge(live.startedAt, now)}
-			/>
-		);
 	return (
-		<Row
+		<article
+			className="bots-acard"
 			data-terminay-bot-card={bot.id}
 			data-terminay-bot-activity={activity}
-			mark={<BotAvatar bot={bot} activity={activity} size="sm" />}
-			title={bot.name}
-			pressLabel={`Open ${bot.name}`}
-			onPress={() => onOpen('chat')}
-			detail={
-				<span className="bots-botrow">
-					<span className="bots-botrow__col">{status}</span>
-					<span className="bots-botrow__col">{agent}</span>
-					<span className="bots-botrow__col">{doing}</span>
+		>
+			<button
+				type="button"
+				className="bots-acard__open"
+				onClick={() => onOpen('chat')}
+				aria-label={`Open ${bot.name}`}
+			>
+				<BotAvatar bot={bot} activity={activity} size="lg" />
+				<span className="bots-acard__name">
+					<b>{bot.name}</b>
 					<span>
-						Machine {STATUSES[machine.status].toLowerCase()}
-						{machine.detail ? `, ${machine.detail}` : ''}
+						{[
+							entry.agentName ?? bot.agentId,
+							bot.modelId,
+							showServer ? entry.serverLabel : null,
+						]
+							.filter(Boolean)
+							.join(' · ')}
 					</span>
-					<span>
-						{entry.nextTrigger === undefined
-							? 'No upcoming triggers'
-							: `Next: ${entry.nextTrigger.name}`}
-					</span>
-					{showServer ? <span>{entry.serverLabel}</span> : null}
-					<span>{bot.description || 'No description'}</span>
 				</span>
-			}
-			columns={[{ value: status }, { value: agent }, { value: doing }]}
-			grid={BOT_GRID}
-			action={
-				<MenuButton
-					icon="more"
-					label={`${bot.name} actions`}
-					items={[
-						{ id: 'chat', label: 'Chat', onSelect: () => onOpen('chat') },
-						{
-							id: 'configure',
-							label: 'Configure',
-							onSelect: () => onOpen('configure'),
-						},
-						{
-							id: 'availability',
-							label: bot.enabled === false ? 'Enable bot' : 'Disable bot',
-							line: true,
-							onSelect: onToggle,
-						},
-					]}
-				/>
-			}
-			end="next"
-		/>
+			</button>
+			<div className="bots-acard__state">
+				{bot.enabled === false ? (
+					<Status status="stopped" detail="turned off" />
+				) : (
+					<Status
+						status={activity}
+						detail={
+							live === undefined ? undefined : shortAge(live.startedAt, now)
+						}
+					/>
+				)}
+				<span className="bots-acard__env">
+					Machine {STATUSES[machine.status].toLowerCase()}
+					{machine.detail ? `, ${machine.detail}` : ''}
+				</span>
+			</div>
+			<p className="bots-acard__desc">{bot.description || 'No description'}</p>
+			<div className="bots-acard__meta">
+				<span>
+					{latest === undefined
+						? 'No sessions yet'
+						: `${sessionTitle(latest)} · ${STATUSES[SESSION_STATUS[latest.state].status].toLowerCase()} ${shortAge(latest.startedAt, now)}`}
+				</span>
+				<span>
+					{entry.nextTrigger === undefined
+						? 'No upcoming triggers'
+						: `Next: ${entry.nextTrigger.name}`}
+				</span>
+			</div>
+			<div className="bots-acard__actions">
+				<Button onClick={onToggle}>
+					{bot.enabled === false ? 'Enable bot' : 'Disable bot'}
+				</Button>
+				<Button icon={MessageSquare} onClick={() => onOpen('chat')}>
+					Chat
+				</Button>
+				<Button icon={Settings} onClick={() => onOpen('configure')}>
+					Configure
+				</Button>
+			</div>
+		</article>
 	);
 }
-
-/** Status, agent and latest session, beside the bot's name. */
-const BOT_GRID = '128px 112px 168px';
 
 const ENGINE_NAMES = { podman: 'Podman', docker: 'Docker' } as const;
 

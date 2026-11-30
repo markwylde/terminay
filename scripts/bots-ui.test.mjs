@@ -232,6 +232,15 @@ test('the dashboard shows each bot as a card, and filters them', async () => {
 			await filters.getByRole('button', { name: /^Working/ }).innerText(),
 			/1/,
 		);
+		// Each bot is a card of its own, with its actions as named buttons.
+		const owl = page.locator(`[data-terminay-bot-card="${OWL}"]`);
+		assert.equal(await owl.evaluate((card) => card.tagName), 'ARTICLE');
+		for (const name of ['Disable bot', 'Chat', 'Configure'])
+			await owl.getByRole('button', { name, exact: true }).waitFor();
+		await page
+			.locator('[data-terminay-bots-cards]')
+			.getByRole('button', { name: 'New bot', exact: true })
+			.waitFor();
 		await shot(page, 'dashboard');
 		await filters.getByRole('button', { name: /^Needs you/ }).click();
 		assert.deepEqual(
@@ -344,8 +353,24 @@ test('New bot creates a bot with a name and an agent, then opens Configure', asy
 	const page = await open(FLEET);
 	try {
 		await page.locator('[data-terminay-bots-new]').click();
+		// Create bot always answers: it says what is missing and goes there.
+		const create = page.locator('[data-terminay-bots-new-create]');
+		assert.equal(await create.isDisabled(), false);
+		await page.locator('[data-terminay-bots-new-name]').fill('');
+		await create.click();
+		await page
+			.locator('[data-terminay-bots-new-dialog]')
+			.getByText('Give the bot a name.')
+			.waitFor();
+		assert.equal(
+			await page
+				.locator('[data-terminay-bots-new-name]')
+				.evaluate((field) => field === document.activeElement),
+			true,
+		);
+		assert.equal((await calls(page, 'save')).length, 0);
 		await page.locator('[data-terminay-bots-new-name]').fill('Wren');
-		await page.locator('[data-terminay-bots-new-create]').click();
+		await create.click();
 		await page.waitForFunction(() => window.__opened.length > 0);
 		const [save] = await calls(page, 'save');
 		assert.equal(save.args[0].name, 'Wren');
@@ -574,6 +599,22 @@ test('Claude Code offers only tokens, and a saved secret is never shown', async 
 			0,
 		);
 		assert.equal(await page.locator('[data-terminay-bot-token]').count(), 2);
+		// Save always answers: with nothing pasted it says so and goes to the field.
+		const tokenSave = page.locator(
+			'[data-terminay-bot-token="ANTHROPIC_API_KEY"] button[type="submit"]',
+		);
+		assert.equal(await tokenSave.isDisabled(), false);
+		await tokenSave.click();
+		await page
+			.locator('[data-terminay-bot-token="ANTHROPIC_API_KEY"]')
+			.getByText('Paste the API key first.')
+			.waitFor();
+		assert.equal(
+			await page
+				.locator('[data-terminay-bot-token-input="ANTHROPIC_API_KEY"]')
+				.evaluate((field) => field === document.activeElement),
+			true,
+		);
 		const secret = 'sk-ant-secret-value-123';
 		await page
 			.locator('[data-terminay-bot-token-input="ANTHROPIC_API_KEY"]')
@@ -1200,6 +1241,15 @@ test('Environment › Overview settings: default proxy, limits and idle stop sav
 		const cpus = settings.locator('[data-terminay-bot-env-limit="cpus"]');
 		await cpus.fill('0');
 		assert.match(await settings.innerText(), /CPUs must be more than 0/);
+		// Save limits always answers: a wrong field gets the focus and nothing is saved.
+		const saveLimits = settings.locator('[data-terminay-bot-env-limits-save]');
+		assert.equal(await saveLimits.isDisabled(), false);
+		await saveLimits.click();
+		assert.equal(
+			await cpus.evaluate((field) => field === document.activeElement),
+			true,
+		);
+		assert.equal((await calls(page, 'setSettings')).length, 0);
 		await cpus.fill('4');
 		await settings.locator('[data-terminay-bot-env-limits-save]').click();
 		await page.waitForFunction(
@@ -1676,6 +1726,21 @@ test('Memories lists, pins and edits memories', async () => {
 		);
 		const [pin] = await calls(page, 'pinMemory');
 		assert.deepEqual(pin.args.slice(0, 3), [BIRD, 'deploy-notes.md', false]);
+		// Create memory always answers: without a title it says so and goes there.
+		const written = (await calls(page, 'writeMemory')).length;
+		await page.locator('[data-terminay-bot-memory-new]').click();
+		const make = page.locator('[data-terminay-bot-memory-save]');
+		assert.equal(await make.innerText(), 'Create memory');
+		assert.equal(await make.isDisabled(), false);
+		await make.click();
+		await page.getByText('Give the memory a title.').waitFor();
+		assert.equal(
+			await page
+				.locator('[data-terminay-bot-memory-title]')
+				.evaluate((field) => field === document.activeElement),
+			true,
+		);
+		assert.equal((await calls(page, 'writeMemory')).length, written);
 	} finally {
 		await page.close();
 	}
@@ -3996,6 +4061,14 @@ test('the trigger editor offers Startup retries and When the bot needs you, with
 		const editor = page.locator('[data-terminay-bot-trigger-editor]');
 		assert.equal(await picked(editor, 'Startup retries'), '3');
 		assert.equal(await picked(editor, 'When the bot needs you'), 'pause');
+		// Save always answers: the first field that is wrong gets the focus.
+		const saveTrigger = editor.locator('[data-terminay-bot-trigger-save]');
+		assert.equal(await saveTrigger.isDisabled(), false);
+		await saveTrigger.click();
+		await page.waitForFunction(
+			() => document.activeElement?.getAttribute('aria-invalid') === 'true',
+		);
+		assert.equal((await calls(page, 'createTrigger')).length, 0);
 		await editor
 			.locator('[data-terminay-bot-trigger-field="name"]')
 			.fill('Tickets');

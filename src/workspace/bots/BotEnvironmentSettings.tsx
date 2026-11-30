@@ -198,6 +198,12 @@ export function EnvironmentSettingsCard({
 						card
 						label="Limits"
 						onSubmit={() => {
+							if (invalid !== undefined)
+								return invalid.startsWith('CPUs')
+									? 'cpus'
+									: invalid.startsWith('Memory')
+										? 'memory'
+										: 'pids';
 							if (typeof parsed !== 'string' && limitsDirty && !busy)
 								save({ limits: parsed });
 							return undefined;
@@ -205,6 +211,7 @@ export function EnvironmentSettingsCard({
 					>
 						<Field
 							label="CPUs"
+							name="cpus"
 							inputMode="decimal"
 							value={draft.cpus}
 							onChange={(cpus) => setDraft({ ...draft, cpus })}
@@ -213,6 +220,7 @@ export function EnvironmentSettingsCard({
 						/>
 						<Field
 							label="Memory, in GiB"
+							name="memory"
 							inputMode="decimal"
 							value={draft.memoryGiB}
 							onChange={(memoryGiB) => setDraft({ ...draft, memoryGiB })}
@@ -221,6 +229,7 @@ export function EnvironmentSettingsCard({
 						/>
 						<Field
 							label="Processes"
+							name="pids"
 							inputMode="numeric"
 							value={draft.pids}
 							onChange={(pids) => setDraft({ ...draft, pids })}
@@ -237,7 +246,7 @@ export function EnvironmentSettingsCard({
 							action={
 								<Button
 									type="submit"
-									off={busy || !limitsDirty}
+									busy={busy}
 									data-terminay-bot-env-limits-save="true"
 								>
 									Save limits

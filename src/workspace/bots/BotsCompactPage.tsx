@@ -302,7 +302,9 @@ function BotRow({
 		(s) => s.state === 'needs-you' || s.permission !== null,
 	);
 	const label =
-		bot.enabled === false ? 'Disabled' : BOT_ACTIVITY_LABELS[activity];
+		bot.enabled === false
+			? 'Stopped, turned off'
+			: BOT_ACTIVITY_LABELS[activity];
 	const detail =
 		pending !== undefined
 			? pendingSummary(pending.permission?.toolCall)

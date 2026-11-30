@@ -1542,12 +1542,6 @@
 .bots-ui .bots-trignext__more {
 	display: none;
 }
-@container tds-pane (max-width: 1180px) {
-	/* The table has no room for the words; each button keeps its name. */
-	.bots-trigrow__word {
-		display: none;
-	}
-}
 @container tds-pane (max-width: 760px) {
 	.bots-trigtable__opt {
 		display: none;
@@ -1729,9 +1723,6 @@
 	.bots-trigrow__missed .tds-button,
 	.bots-trigrow__problem .tds-button {
 		min-height: 36px;
-	}
-	.bots-trigrow__word {
-		display: inline;
 	}
 }
 .bots-trigsheet {

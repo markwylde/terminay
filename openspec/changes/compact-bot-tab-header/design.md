@@ -39,7 +39,8 @@ over the status chip.
 - **The status chip is visually hidden unless the bot is disabled.** The
   avatar's dot shows activity, so a "Stopped" or "Working" chip repeats it; it
   stays in the accessibility tree because the avatar is `aria-hidden`. The dot
-  does not show availability, so a "Disabled" chip stays visible.
+  does not show availability, so the status of a bot that is turned off
+  ("Stopped, turned off") stays visible.
 - **The name truncates at every width.** `<b>` gets `overflow: hidden;
   text-overflow: ellipsis; white-space: nowrap`, which also fixes the overlap
   on mid-width windows.

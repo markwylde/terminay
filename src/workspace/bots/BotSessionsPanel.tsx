@@ -264,7 +264,27 @@ export function BotSessionsPanel({
 					{list === undefined ? (
 						<Placeholder rows={4} two mark waitingFor="Loading sessions" />
 					) : list.length === 0 ? (
-						<EmptyState text="No sessions match." />
+						origin === 'all' &&
+						outcome === 'all' &&
+						query === '' &&
+						!trigger ? (
+							<EmptyState text="No sessions yet. A session starts when you chat with the bot or one of its triggers runs." />
+						) : (
+							<EmptyState
+								text="No sessions match."
+								action={{
+									label: 'Show all sessions',
+									kind: 'outlined',
+									onPress: () => {
+										setOrigin('all');
+										setOutcome('all');
+										setSearch('');
+										setQuery('');
+										if (trigger) onClearTrigger?.();
+									},
+								}}
+							/>
+						)
 					) : (
 						list.map((s) => (
 							<Row

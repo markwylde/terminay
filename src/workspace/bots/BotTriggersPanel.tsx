@@ -579,9 +579,7 @@ export function BotTriggersPanel({
 																		}
 																		data-terminay-bot-trigger-sessions={t.id}
 																	>
-																		<span className="bots-trigrow__word">
-																			Sessions
-																		</span>
+																		Sessions
 																	</Button>
 																	<Button
 																		icon={Trash2}
@@ -589,9 +587,7 @@ export function BotTriggersPanel({
 																		title="Delete"
 																		onClick={() => setConfirmDelete(t.id)}
 																	>
-																		<span className="bots-trigrow__word">
-																			Delete
-																		</span>
+																		Delete
 																	</Button>
 																</>
 															)}

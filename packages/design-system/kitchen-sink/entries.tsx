@@ -479,6 +479,7 @@ function SettingsCardDemo() {
 function CardPaneDemo() {
 	const [name, setName] = useState('Deploy');
 	const [shell, setShell] = useState('zsh');
+	const [keys, setKeys] = useState('Ctrl+D');
 	const [ask, setAsk] = useState(true);
 	const macros = ['Deploy', 'Rebase', 'Tail logs'];
 	return (
@@ -491,6 +492,8 @@ function CardPaneDemo() {
 					<Section title="Macro">
 						<Form card label="Macro">
 							<Field label="Name" value={name} onChange={setName} help="Shown in the Command Bar." />
+							{/* No help: one line with room, and still under its label in a narrow pane. */}
+							<Field label="Keys" value={keys} onChange={setKeys} />
 							<Choice
 								label="Shell"
 								help="Runs the macro."

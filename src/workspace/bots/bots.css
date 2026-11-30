@@ -306,23 +306,131 @@
 .bots-ui .tds-find input:focus-visible {
 	outline: none;
 }
-.bots-botrow {
+/* The filter sits in the header beside New bot, as a field of its own. */
+.bots-dfind {
+	width: min(250px, 40cqw);
+	font-size: var(--tds-size-body);
+	font-weight: 400;
+}
+.bots-dfind .tds-find {
+	max-width: none;
+	margin: 0;
+	padding-inline: 8px;
+	border: 1px solid var(--tds-line);
+	border-radius: var(--tds-radius);
+	background: var(--tds-row);
+}
+/* One card a bot, as wide as the pane allows. */
+.bots-agrid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+	gap: 12px;
+	padding: 12px var(--tds-g) 24px;
+}
+.bots-agrid:empty {
+	display: none;
+}
+.bots-acard {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-width: 0;
+	padding: 14px;
+	border: 1px solid var(--tds-line);
+	border-radius: var(--tds-radius-overlay);
+	background: var(--tds-row);
+	color: var(--tds-text);
+	font: var(--tds-size-body) / 1.35 var(--tds-font);
+}
+.bots-acard__open {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--tds-radius);
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+.bots-acard__open:focus-visible,
+.bots-acard--new:focus-visible {
+	outline: 2px solid var(--tds-accent);
+	outline-offset: 2px;
+}
+.bots-acard__name {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+.bots-acard__name b {
+	overflow: hidden;
+	color: var(--tds-strong);
+	font-size: var(--tds-size-title);
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.bots-acard__open:hover .bots-acard__name b {
+	text-decoration: underline;
+}
+.bots-acard__name span,
+.bots-acard__env,
+.bots-acard__meta {
+	overflow: hidden;
+	color: var(--tds-second);
+	font-size: var(--tds-size-small);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.bots-acard__state {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+}
+.bots-acard__state .tds-status {
+	flex: none;
+}
+.bots-acard__desc {
+	display: -webkit-box;
+	overflow: hidden;
+	margin: 0;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+}
+.bots-acard__meta {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	white-space: normal;
+}
+.bots-acard__meta span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.bots-acard__actions {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 0 12px;
+	gap: 8px;
+	margin-top: auto;
 }
-/* Beside the columns, the second line keeps what the columns do not say.
-   The heads leave room for each row's More button as well as its chevron. */
-@container tds-pane (min-width: 560px) {
-	.bots-dmain .tds-row[data-cols] .tds-row-detail {
-		display: block;
-	}
-	.bots-botrow__col {
-		display: none;
-	}
-	.bots-dmain .tds-col-heads[data-end="next"] {
-		padding-right: calc(var(--tds-g) + 26px + var(--tds-hit) + 16px);
-	}
+.bots-acard--new {
+	align-items: center;
+	justify-content: center;
+	min-height: 160px;
+	border-style: dashed;
+	background: none;
+	color: var(--tds-second);
+	cursor: pointer;
+}
+.bots-acard--new:hover {
+	background: var(--tds-hover);
+	color: var(--tds-strong);
 }
 .bots-rail {
 	width: var(--bots-rail-width, 300px);
