@@ -1,0 +1,91 @@
+/* Settings › Macros and Workflows: the parts of a card that draw themselves. */
+.macro-card-part {
+  padding: 12px var(--tds-g);
+}
+
+.macro-card-part--flush {
+  padding: 0;
+}
+
+.macro-card-part > .macro-card-note {
+  margin: 0;
+  padding: 8px var(--tds-g);
+}
+
+.macro-card-part > .macro-card-note + .macro-card-note {
+  padding-top: 0;
+}
+
+/* The script editor is the card's own ground, not a card inside it. */
+.macro-card-part > .macro-script {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.macro-card-part .macro-script-insert {
+  padding: 8px var(--tds-g);
+  border-top: 1px solid var(--tds-line);
+  border-radius: 0;
+  background: none;
+}
+
+/* What reaches the terminal is drawn as terminal text in both themes. */
+.macro-preview-sequence {
+  margin: 0;
+  padding: 12px var(--tds-g) 12px calc(var(--tds-g) + 24px);
+  background: var(--tds-terminal);
+  color: var(--tds-on-primary);
+  font: 13px / 1.6 var(--tds-mono);
+}
+
+.macro-preview-sequence li::marker,
+.macro-preview-dim {
+  color: color-mix(in srgb, var(--tds-on-primary) 60%, var(--tds-terminal));
+}
+
+.macro-preview-sequence li:only-child.macro-preview-dim {
+  list-style: none;
+}
+
+.macro-preview-typed {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.macro-preview-missing,
+.macro-preview-raw {
+  color: color-mix(in srgb, var(--tds-working) 55%, var(--tds-on-primary));
+}
+
+.macro-preview-missing {
+  border-bottom: 1px dashed currentColor;
+}
+
+.macro-preview-raw {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* A file may be dropped on its field. */
+.macro-path-field--over .tds-input {
+  border-style: dashed;
+  border-color: var(--tds-accent);
+}
+
+/* The save state in the detail header: a dot while changes are unsaved. */
+.macro-save-state--dirty {
+  color: var(--tds-text);
+}
+
+.macro-save-state--dirty::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--tds-accent);
+  vertical-align: middle;
+}

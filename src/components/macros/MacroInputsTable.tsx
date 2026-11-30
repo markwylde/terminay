@@ -1,6 +1,7 @@
+import { Button, Choice, EmptyState, Field, Form, Row, Section, SwitchRow } from '@terminay/design-system'
 import type { MacroFieldDefinition, MacroFieldType, MacroFieldValue } from '../../types/macros'
 
-const FIELD_TYPES: readonly { value: MacroFieldType; label: string }[] = [
+const FIELD_TYPES: { value: MacroFieldType; label: string }[] = [
   { value: 'text', label: 'Text' },
   { value: 'textarea', label: 'Long text' },
   { value: 'select', label: 'Choice' },
@@ -8,6 +9,11 @@ const FIELD_TYPES: readonly { value: MacroFieldType; label: string }[] = [
   { value: 'checkbox', label: 'Checkbox' },
   { value: 'emoji', label: 'Emoji' },
   { value: 'file', label: 'File' },
+]
+
+const CHECKBOX_DEFAULTS = [
+  { value: 'false', label: 'Unchecked' },
+  { value: 'true', label: 'Checked' },
 ]
 
 export function serializeMacroFieldOptions(field: MacroFieldDefinition): string {
@@ -49,122 +55,89 @@ export function MacroInputsTable({
 }>) {
   if (fields.length === 0) {
     return (
-      <div className="settings-group">
-        <div className="settings-empty-state">
-          No inputs, so this macro runs straight away. Type <span className="settings-chip">{'{{name}}'}</span> in the text to ask for a value.
-        </div>
-      </div>
+      <Section title="Inputs">
+        <Form card label="Inputs">
+          <EmptyState text="No inputs, so this macro runs straight away. Type {{name}} in the text to ask for a value." />
+        </Form>
+      </Section>
     )
   }
 
   return (
-    <div className="settings-group macro-inputs">
-      <div className="macro-inputs-row macro-inputs-head">
-        <span>Name in text</span>
-        <span>Label when run</span>
-        <span>Type</span>
-        <span>Default</span>
-        <span>Required</span>
-        <span />
-      </div>
+    <>
       {fields.map((field) => {
         const isUnused = unusedNames.has(field.name)
+        const title = `Input {{${field.name}}}`
         return (
           <div key={field.id} className="macro-inputs-entry" data-input-name={field.name}>
-            <div className="macro-inputs-row">
-              <span className="settings-chip macro-inputs-name" title={`{{${field.name}}}`}>{`{{${field.name}}}`}</span>
-              <span>
-                <input
-                  className="settings-input-text"
-                  type="text"
+            <Section title={title}>
+              <Form card label={title}>
+                {isUnused ? (
+                  <Row
+                    title="Not used in the text any more"
+                    detail="It is kept until you remove it."
+                    wrap
+                    action={
+                      <Button aria-label={`Remove input ${field.name}`} onClick={() => onRemove(field.id)}>
+                        Remove
+                      </Button>
+                    }
+                  />
+                ) : null}
+                <Field
+                  label="Label when run"
                   aria-label={`Label for ${field.name}`}
                   value={field.label}
-                  onChange={(event) => onUpdate(field.id, (current) => ({ ...current, label: event.target.value }))}
+                  onChange={(label) => onUpdate(field.id, (current) => ({ ...current, label }))}
                 />
-              </span>
-              <span>
-                <select
-                  className="settings-select"
-                  aria-label={`Type for ${field.name}`}
+                <Choice
+                  label="Type"
                   value={field.type}
-                  onChange={(event) => {
-                    const type = event.target.value as MacroFieldType
+                  options={FIELD_TYPES}
+                  onChange={(value) => {
+                    const type = value as MacroFieldType
                     onUpdate(field.id, (current) => ({ ...current, type, defaultValue: defaultForType(current, type) }))
                   }}
-                >
-                  {FIELD_TYPES.map((option) => (
-                    <option key={option.value} value={option.value}>{option.label}</option>
-                  ))}
-                </select>
-              </span>
-              <span>
+                />
+                {field.type === 'select' ? (
+                  <Field
+                    label="Choices"
+                    aria-label={`Choices for ${field.name}`}
+                    rows={2}
+                    mono
+                    placeholder={'Staging|staging\nProduction|prod'}
+                    value={field.optionsText ?? serializeMacroFieldOptions(field)}
+                    onChange={(optionsText) => onUpdate(field.id, (current) => ({ ...current, optionsText }))}
+                    help="One per line. Write Label|value to send a different value."
+                  />
+                ) : null}
                 {field.type === 'checkbox' ? (
-                  <select
-                    className="settings-select"
-                    aria-label={`Default for ${field.name}`}
+                  <Choice
+                    label="Default"
                     value={String(field.defaultValue === true)}
-                    onChange={(event) => onUpdate(field.id, (current) => ({ ...current, defaultValue: event.target.value === 'true' }))}
-                  >
-                    <option value="false">Unchecked</option>
-                    <option value="true">Checked</option>
-                  </select>
+                    options={CHECKBOX_DEFAULTS}
+                    onChange={(value) => onUpdate(field.id, (current) => ({ ...current, defaultValue: value === 'true' }))}
+                  />
                 ) : (
-                  <input
-                    className="settings-input-text"
-                    type={field.type === 'number' ? 'number' : 'text'}
+                  <Field
+                    label="Default"
                     aria-label={`Default for ${field.name}`}
+                    type={field.type === 'number' ? 'number' : 'text'}
                     placeholder="None"
                     value={String(field.defaultValue ?? '')}
-                    onChange={(event) => onUpdate(field.id, (current) => ({ ...current, defaultValue: coerceDefault(current.type, event.target.value) }))}
+                    onChange={(value) => onUpdate(field.id, (current) => ({ ...current, defaultValue: coerceDefault(current.type, value) }))}
                   />
                 )}
-              </span>
-              <span>
-                <label className="settings-switch macro-inputs-switch">
-                  <input
-                    type="checkbox"
-                    aria-label={`${field.name} is required`}
-                    checked={field.required}
-                    onChange={(event) => onUpdate(field.id, (current) => ({ ...current, required: event.target.checked }))}
-                  />
-                  <span className="settings-slider" />
-                </label>
-              </span>
-              <span>
-                {isUnused ? (
-                  <button
-                    type="button"
-                    className="macro-inputs-remove"
-                    aria-label={`Remove input ${field.name}`}
-                    title="Remove input"
-                    onClick={() => onRemove(field.id)}
-                  >
-                    ✕
-                  </button>
-                ) : null}
-              </span>
-            </div>
-            {isUnused ? (
-              <p className="macro-inputs-note">Not used in the text any more. It is kept until you remove it.</p>
-            ) : null}
-            {field.type === 'select' ? (
-              <div className="macro-inputs-options">
-                <label htmlFor={`macro-input-options-${field.id}`}>
-                  Choices, one per line. Write <code>Label|value</code> to send a different value.
-                </label>
-                <textarea
-                  id={`macro-input-options-${field.id}`}
-                  className="settings-textarea settings-textarea--small"
-                  rows={2}
-                  placeholder={'Staging|staging\nProduction|prod'}
-                  value={field.optionsText ?? serializeMacroFieldOptions(field)}
-                  onChange={(event) => onUpdate(field.id, (current) => ({ ...current, optionsText: event.target.value }))}
+                <SwitchRow
+                  label="Required"
+                  checked={field.required}
+                  onChange={(required) => onUpdate(field.id, (current) => ({ ...current, required }))}
                 />
-              </div>
-            ) : null}
+              </Form>
+            </Section>
           </div>
         )
       })}
-    </div>
+    </>
   )
 }

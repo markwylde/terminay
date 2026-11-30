@@ -1,12 +1,4 @@
 /* Settings › Workflows: the step outline and launch preview. */
-.workflow-editor-textarea {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 2.5em;
-  resize: vertical;
-  font-family: inherit;
-}
-
 .workflow-steps-editor {
   display: flex;
   flex-direction: column;
@@ -27,18 +19,18 @@
 }
 
 .workflow-step-row {
-  border-radius: 8px;
+  border-radius: var(--tds-radius);
   list-style: none;
 }
 
 .workflow-step-row:hover,
 .workflow-step-row:focus-within,
 .workflow-step-row--open {
-  background: rgb(127 127 127 / 0.08);
+  background: var(--tds-hover);
 }
 
 .workflow-step-row--drop {
-  box-shadow: inset 0 2px 0 var(--settings-accent, #3b82f6);
+  box-shadow: inset 0 2px 0 var(--tds-accent);
 }
 
 .workflow-outline-row {
@@ -59,7 +51,7 @@
   height: 26px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--tds-radius);
   color: inherit;
   background: transparent;
   cursor: pointer;
@@ -82,7 +74,7 @@
 .workflow-outline-icon-button:hover,
 .workflow-outline-icon-button:focus-visible {
   opacity: 1;
-  background: rgb(127 127 127 / 0.15);
+  background: var(--tds-selected);
 }
 
 /* The step's icon as the panel draws its marker; the picker is the circle itself. */
@@ -95,9 +87,9 @@
   width: 30px;
   height: 30px;
   flex: none;
-  border: 1.5px solid var(--settings-text-muted, rgb(127 127 127 / 0.6));
+  border: 1.5px solid var(--tds-second);
   border-radius: 50%;
-  color: var(--settings-text-muted, inherit);
+  color: var(--tds-second);
 }
 
 .workflow-icon-picker[data-icon="none"] {
@@ -106,8 +98,8 @@
 
 .workflow-icon-picker:hover,
 .workflow-icon-picker:focus-within {
-  border-color: var(--settings-accent, #3b82f6);
-  color: var(--settings-text, inherit);
+  border-color: var(--tds-accent);
+  color: var(--tds-text);
 }
 
 .workflow-icon-picker-swatch {
@@ -143,31 +135,31 @@
   padding: 3px 6px;
   margin-left: -6px;
   border: 1px solid transparent;
-  border-radius: 6px;
-  color: var(--settings-text, inherit);
+  border-radius: var(--tds-radius);
+  color: var(--tds-text);
   background: transparent;
   font: inherit;
-  font-size: 15px;
+  font-size: var(--tds-size-body);
 }
 
 .workflow-outline-title:hover {
-  border-color: var(--settings-border, rgb(127 127 127 / 0.3));
+  border-color: var(--tds-field-line);
 }
 
 .workflow-outline-title:focus {
-  border-color: var(--settings-accent, #3b82f6);
+  border-color: var(--tds-accent);
   outline: none;
-  background: var(--settings-input-bg, rgb(127 127 127 / 0.06));
+  background: var(--tds-row);
 }
 
 .workflow-outline-excerpt {
   overflow: hidden;
   padding: 0;
   border: 0;
-  color: var(--settings-text-muted, inherit);
+  color: var(--tds-second);
   background: transparent;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--tds-size-small);
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -183,22 +175,22 @@
 .workflow-outline-action {
   padding: 4px 8px;
   border: 0;
-  border-radius: 6px;
-  color: var(--settings-text-muted, inherit);
+  border-radius: var(--tds-radius);
+  color: var(--tds-second);
   background: transparent;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--tds-size-body);
   opacity: 0.55;
   cursor: pointer;
 }
 
 .workflow-outline-icon-button {
-  color: var(--settings-text-muted, inherit);
+  color: var(--tds-second);
   opacity: 0.55;
 }
 
 .workflow-outline-icon-button--filled {
-  color: var(--settings-accent, #3b82f6);
+  color: var(--tds-accent);
 }
 
 .workflow-step-row:hover :is(.workflow-outline-action, .workflow-outline-icon-button),
@@ -209,8 +201,8 @@
 
 .workflow-outline-action:hover,
 .workflow-outline-action:focus-visible {
-  color: var(--settings-text, inherit);
-  background: rgb(127 127 127 / 0.15);
+  color: var(--tds-text);
+  background: var(--tds-selected);
 }
 
 .workflow-outline-action:disabled {
@@ -223,19 +215,23 @@
   padding: 0 12px 12px 66px;
 }
 
-.workflow-outline-prompt {
+/* A field of the card, sized by its step and not by the card's edge. */
+.workflow-outline-detail .workflow-outline-prompt {
+  width: 100%;
+  margin: 0;
+  resize: vertical;
   line-height: 1.5;
 }
 
 .workflow-outline-after {
-  font-size: 12px;
-  color: var(--settings-text-muted, inherit);
+  font-size: var(--tds-size-small);
+  color: var(--tds-second);
 }
 
 .workflow-outline-notice {
   margin: 0;
-  font-size: 12px;
-  opacity: 0.8;
+  color: var(--tds-second);
+  font-size: var(--tds-size-small);
 }
 
 /* A bracket: its tracks run at the same time, so a line runs down their left. */
@@ -259,7 +255,7 @@
   bottom: 8px;
   left: -12px;
   width: 7px;
-  border: 2px solid var(--settings-text-muted, rgb(127 127 127 / 0.6));
+  border: 2px solid var(--tds-second);
   border-right: 0;
   border-radius: 6px 0 0 6px;
   opacity: 0.6;
@@ -277,25 +273,25 @@
 .workflow-outline-track + .workflow-outline-track {
   margin-top: 2px;
   padding-top: 2px;
-  border-top: 1px dashed var(--settings-border, rgb(127 127 127 / 0.35));
+  border-top: 1px dashed var(--tds-line);
 }
 
 .workflow-outline-link {
   margin: 2px 0 6px 2px;
   padding: 4px 8px;
   border: 0;
-  border-radius: 6px;
-  color: var(--settings-text-muted, inherit);
+  border-radius: var(--tds-radius);
+  color: var(--tds-second);
   background: transparent;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--tds-size-body);
   cursor: pointer;
 }
 
 .workflow-outline-link:hover,
 .workflow-outline-link:focus-visible {
-  color: var(--settings-text, inherit);
-  background: rgb(127 127 127 / 0.12);
+  color: var(--tds-text);
+  background: var(--tds-selected);
 }
 
 .workflow-outline-link:disabled {
@@ -309,20 +305,19 @@
 }
 
 .workflow-launch-preview {
-  box-sizing: border-box;
   max-height: 16em;
   margin: 0;
-  padding: 8px 10px;
+  padding: 12px var(--tds-g);
   overflow: auto;
-  border-radius: 6px;
-  background: rgb(127 127 127 / 0.1);
+  background: var(--tds-page);
+  color: var(--tds-text);
+  font: 13px / 1.6 var(--tds-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 12px;
 }
 
 .workflow-size--over {
-  color: #f85149;
+  color: var(--tds-error-text);
 }
 
 /* Holds the editor; disabled while a save is in flight. */
