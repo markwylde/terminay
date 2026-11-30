@@ -22,6 +22,7 @@ Settings is built from the design system and looks like one product. The bots sc
 
 ### Modified Capabilities
 - `design-system`: a surface can be held dark with its overlays; tabs show counts; a button and a menu item can say which view is chosen.
+- `bot-triggers`: a trigger's status is one of the shared status words with its state as detail.
 - `terminay-bots`: the bots screens are built from shared parts in cards, use the shared status words, and ask before destructive actions.
 
 ## Impact
@@ -29,4 +30,4 @@ Settings is built from the design system and looks like one product. The bots sc
 - `src/workspace/bots/*` (the bot tab, panels, dashboard, dialogs and their styles); `packages/design-system` (`Dark`, `Tabs`, `Button`, `MenuButton`, styles, kitchen sink).
 - `scripts/bots-ui.test.mjs`, `scripts/bots-ui-harness.tsx`, `e2e/bots.spec.ts` and `e2e/design-system.spec.ts` drive the new parts by role, name and data attribute.
 - `scripts/ui-adherence/counts.json`: native selects, raw colours, window breakpoints and raw layers fall.
-- Visible: status words change (Completed is Done, Running is Working), labels are sentence case, the narrow header's gear is a More button, Environment's sub-tabs are rows and its details are always shown, a bot that is turned off reads "Stopped, turned off" instead of "Disabled", times read "Today 22:00", and deleting a bot, deleting a token, removing a container, recreating a container, switching engine and resetting a trigger's memory ask through the shared confirmation.
+- Visible: status words change (Completed is Done, Running is Working), labels are sentence case, the narrow header's gear is a More button, Environment's sub-tabs are rows and its details are always shown, a bot that is turned off or a trigger that is turned off reads "Stopped, turned off" instead of "Disabled", a waiting trigger reads "Idle, waiting", times read "Today 22:00", and deleting a bot, deleting a token, removing a container, recreating a container, switching engine and resetting a trigger's memory ask through the shared confirmation.

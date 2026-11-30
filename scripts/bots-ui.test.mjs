@@ -3848,10 +3848,10 @@ test('a narrow Triggers page shows quiet closed cards that open one at a time', 
 				/^Every 4 hours · Next /,
 			);
 			assert.ok((await card('tr4').boundingBox()).height < 110);
-			assert.equal(await mark('tr1').innerText(), '1 missed');
+			assert.equal(await mark('tr1').innerText(), 'Queued, 1 missed');
 			assert.equal(await mark('tr2').innerText(), 'Needs you');
-			assert.equal(await mark('tr4').innerText(), '2 missed');
-			assert.equal(await mark('tr5').innerText(), 'Problem');
+			assert.equal(await mark('tr4').innerText(), 'Queued, 2 missed');
+			assert.equal(await mark('tr5').innerText(), 'Needs you, problem');
 			const heading = await page
 				.locator('[data-terminay-bot-panel="triggers"]')
 				.getByRole('heading', { name: 'Triggers', exact: true })
@@ -4031,7 +4031,7 @@ test('a trigger waiting for the user shows Needs you with the action and Resume,
 		const off = page.locator('[data-terminay-bot-trigger="tr3"]');
 		assert.equal(
 			await off.locator('[data-terminay-bot-trigger-status]').innerText(),
-			'Disabled',
+			'Stopped, turned off',
 		);
 		await off.locator('[data-terminay-bot-trigger-resume="tr3"]').waitFor();
 		await shot(page, 'triggers-needs-you');

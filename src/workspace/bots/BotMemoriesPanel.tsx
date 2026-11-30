@@ -152,7 +152,12 @@ export function BotMemoriesPanel({
 		>
 			<div className="bots-slist">
 				<div className="bots-stool">
-					<Search label="Search memories" value={search} onChange={setSearch} />
+					<Search
+						label="Search memories"
+						value={search}
+						onChange={setSearch}
+						count={memories?.length}
+					/>
 					<Row
 						title={`${pinnedCount} pinned`}
 						detail="Pinned memories, newest first, up to 16 KiB, start every session."

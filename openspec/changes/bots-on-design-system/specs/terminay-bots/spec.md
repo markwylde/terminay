@@ -53,7 +53,7 @@ When a bot tab is narrower than 600px, Configure SHALL show one place at a time 
 - **THEN** the tabs' row shows a link back to Environment and the title Files
 
 ### Requirement: Bot states use the shared status words
-A bot's activity, its machine's state and a session's state SHALL be shown with one of the shared status words and its mark: Working, Needs you, Queued, Done, Failed, Stopped, Idle or Offline. A state the word alone would lose SHALL follow it as detail. A bot that is turned off SHALL be shown as Stopped, turned off. A trigger that is turned off SHALL be labelled Disabled.
+A bot's activity, its machine's state and a session's state SHALL be shown with one of the shared status words and its mark: Working, Needs you, Queued, Done, Failed, Stopped, Idle or Offline. A state the word alone would lose SHALL follow it as detail. A bot that is turned off SHALL be shown as Stopped, turned off.
 
 #### Scenario: A finished session
 - **WHEN** a session completed

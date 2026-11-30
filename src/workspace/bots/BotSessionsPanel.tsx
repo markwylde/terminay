@@ -221,6 +221,7 @@ export function BotSessionsPanel({
 						label="Search sessions"
 						value={search}
 						onChange={setSearch}
+						count={list?.length}
 						data={{ 'data-terminay-bot-sessions-search': 'true' }}
 					/>
 					<div className="bots-sfilters">

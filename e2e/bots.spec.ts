@@ -3109,7 +3109,7 @@ test.describe('Home: Bots', () => {
 
 		// Enabled and armed, before it has ever fired.
 		await expect(toggle).toHaveAttribute('aria-checked', 'true');
-		await expect(status).toHaveText('Waiting');
+		await expect(status).toHaveText('Idle, waiting');
 		await expect(status).toHaveAttribute(
 			'data-terminay-bot-trigger-status',
 			'done',
@@ -3132,7 +3132,7 @@ test.describe('Home: Bots', () => {
 		// Re-enabling never leaves a Disabled status beside a switch that is on.
 		await toggle.click();
 		await expect(toggle).toHaveAttribute('aria-checked', 'true');
-		await expect(status).toHaveText('Waiting');
+		await expect(status).toHaveText('Idle, waiting');
 		await mainWindow.screenshot({
 			path: testInfo.outputPath('trigger-reenabled-waiting.png'),
 		});
@@ -3153,7 +3153,7 @@ test.describe('Home: Bots', () => {
 			.locator('[data-terminay-bot-header]')
 			.getByRole('button', { name: 'Enable bot', exact: true })
 			.click();
-		await expect(status).toHaveText('Waiting');
+		await expect(status).toHaveText('Idle, waiting');
 	});
 
 	test('a phone-width Triggers page shows closed cards whose details open in place', async ({
@@ -3334,7 +3334,7 @@ test.describe('Home: Bots', () => {
 		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
 		await tab.locator('[data-terminay-bot-config-tab="triggers"]').click();
 		await row.locator(`[data-terminay-bot-trigger-resume="${id}"]`).click();
-		await expect(status).toHaveText('Waiting');
+		await expect(status).toHaveText('Idle, waiting');
 		await expect(needsYou).toHaveCount(0);
 		await expect(
 			row.locator('[data-terminay-bot-trigger-part="next"]'),

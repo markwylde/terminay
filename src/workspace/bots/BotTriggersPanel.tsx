@@ -11,7 +11,6 @@ import {
 	Row,
 	STATUSES,
 	Status,
-	StatusDot,
 	type StatusName,
 } from '@terminay/design-system';
 import type {
@@ -53,17 +52,20 @@ const MISSED_POLICY: Readonly<Record<string, string>> = {
 	'ignore-gap': 'gap ignored',
 };
 
-const TONE_MARK: Readonly<Record<TriggerStatusTone, StatusName>> = {
-	need: 'needs-you',
-	work: 'working',
-	done: 'done',
-	idle: 'idle',
+/** The shared word for each state a trigger reports; the state follows it as detail. */
+const TRIGGER_WORD: Readonly<Record<string, StatusName>> = {
+	Disabled: 'stopped',
+	Unsupported: 'needs-you',
+	Blocked: 'needs-you',
+	Problem: 'needs-you',
+	Retrying: 'working',
+	Checking: 'working',
 };
 
 /**
- * A trigger's status. One of the eight shared words is drawn as that status;
- * the words the trigger specs pin (Disabled, Waiting, Retrying…) keep their
- * word beside the shared mark.
+ * A trigger's status, as one of the eight shared words (rule 39). A state the
+ * word alone would lose follows it: "Idle, waiting", "Working, retrying",
+ * "Queued, 2 missed". A trigger that is turned off reads as a bot that is.
  */
 function TriggerMark({
 	label,
@@ -73,17 +75,12 @@ function TriggerMark({
 		(name) => STATUSES[name] === label,
 	);
 	if (shared) return <Status status={shared} />;
-	return (
-		<span className="tds-status">
-			{/* Only a retry is under way; missed firings wait. */}
-			<StatusDot
-				status={
-					tone === 'work' && label !== 'Retrying' ? 'queued' : TONE_MARK[tone]
-				}
-			/>
-			<span>{label}</span>
-		</span>
-	);
+	if (label === 'Disabled')
+		return <Status status="stopped" detail="turned off" />;
+	// Missed firings wait their turn; anything else that is well is idle until it fires.
+	const word =
+		TRIGGER_WORD[label] ?? (tone === 'work' ? 'queued' : ('idle' as const));
+	return <Status status={word} detail={label.toLowerCase()} />;
 }
 
 export function BotTriggersPanel({
@@ -584,6 +581,7 @@ export function BotTriggersPanel({
 																		Sessions
 																	</Button>
 																	<Button
+																		kind="danger"
 																		icon={Trash2}
 																		aria-label={`Delete ${t.name}`}
 																		title="Delete"
