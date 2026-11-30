@@ -1,7 +1,7 @@
 # bot-execution-resilience Specification
 
 ## Purpose
-TBD - created by archiving change bot-failure-resilience. Update Purpose after archive.
+Define how a bot execution records task hand-over and startup failures, and how temporary failures are retried within limits.
 
 ## Requirements
 

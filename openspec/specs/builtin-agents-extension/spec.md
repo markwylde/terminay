@@ -1,7 +1,7 @@
 # builtin-agents-extension Specification
 
 ## Purpose
-TBD - created by archiving change builtin-agents-extension. Update Purpose after archive.
+Define the built-in agents extension: how it detects supported agent harnesses and sessions, and the MCP install targets and chat providers it contributes.
 
 ## Requirements
 

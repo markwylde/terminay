@@ -1,7 +1,7 @@
 # forge-sources Specification
 
 ## Purpose
-TBD - created by archiving change forge-pull-requests-and-issues. Update Purpose after archive.
+Define the provider-neutral model, registration, queries and host service through which extensions supply pull requests and issues from a forge.
 
 ## Requirements
 

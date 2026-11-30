@@ -1,7 +1,7 @@
 # server-import-export Specification
 
 ## Purpose
-TBD - created by archiving change server-import-export. Update Purpose after archive.
+Define the Import & Export category of Desktop Settings: the matrix of items across attached servers and how items are compared, filtered and copied.
 
 ## Requirements
 

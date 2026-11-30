@@ -1,7 +1,7 @@
 # daemon-cli Specification
 
 ## Purpose
-TBD - created by archiving change local-container-ice-advertising. Update Purpose after archive.
+Define the Terminay daemon command line: its flags, status output, packaging, version resolution and archive verification.
 
 ## Requirements
 

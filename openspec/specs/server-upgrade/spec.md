@@ -1,7 +1,7 @@
 # server-upgrade Specification
 
 ## Purpose
-TBD - created by archiving change server-check-for-updates-on-request. Update Purpose after archive.
+Define how a paired device asks a server to check for a newer release and how upgrade status names the builds involved.
 
 ## Requirements
 
