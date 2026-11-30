@@ -286,7 +286,6 @@
 .settings-content {
   box-sizing: border-box;
   container: settings-detail / inline-size;
-  max-width: 760px;
   margin: 0;
   padding: var(--settings-space-2) var(--tds-g) var(--settings-space-6);
 }

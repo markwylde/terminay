@@ -479,6 +479,8 @@ test('a card of settings is a band to both edges on a phone and a card with cont
 	await open(page, 'card', 960);
 	const wide = await box();
 	expect(wide).toMatchObject({ left: 8, helpInside: true, radius: '10px' });
+	// It takes the pane's width: no cap leaves the page bare beside it.
+	expect(wide.right).toBe(16);
 	expect(wide.choiceEnd).toBeCloseTo(16, 0);
 });
 

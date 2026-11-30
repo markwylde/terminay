@@ -155,7 +155,7 @@ A choice is the same box, up to 320px. A switch ends its label's row, in line wi
 
 Touch inputs use 16px text, which stops iOS Safari zooming in.
 
-Settings are grouped in cards (`Form card`). Each group has its name above it and one ground under all its settings, with a line between each, so no label or help text sits on the bare page. On a phone the card is a band from edge to edge, both sides. From 600px it is a bordered card, with each label and its help at the start and the switch, choice or field at the end. A long text field takes the card's width under its label.
+Settings are grouped in cards (`Form card`). Each group has its name above it and one ground under all its settings, with a line between each, so no label or help text sits on the bare page. On a phone the card is a band from edge to edge, both sides. From 600px it is a bordered card as wide as its pane, with each label and its help at the start and the switch, choice or field at the end. A long text field takes the card's width under its label.
 
 - **Do:** Phone: **Label, field text and rows share one line.** Bio is focused. Wide: **Fields and choices are one box.** The switches end in line with the chevrons.
 - **Don't:** Phone: **The box pushes its text to 37px.** Each switch takes three lines. Wide: **A field as wide as the window** for a short answer, and text off its label.
