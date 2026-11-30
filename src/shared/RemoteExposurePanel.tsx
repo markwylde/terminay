@@ -1,3 +1,16 @@
+import {
+	Actions,
+	Banner,
+	Button,
+	EmptyState,
+	Form,
+	formatAgo,
+	formatFull,
+	formatWhen,
+	Row,
+	Section,
+	useConfirm,
+} from '@terminay/design-system';
 import { useState } from 'react';
 import {
 	groupLiveConnectionsByDevice,
@@ -19,7 +32,7 @@ export function RemoteExposurePanel({
 	statusClient?: RemoteAccessStatusClient;
 }>) {
 	const remote = useRemoteAccessController(statusClient, openSettings);
-	const [confirmReset, setConfirmReset] = useState(false);
+	const confirm = useConfirm();
 	const [busyDeviceId, setBusyDeviceId] = useState<string>();
 	const [busyConnectionId, setBusyConnectionId] = useState<string>();
 	const [revealedDeviceId, setRevealedDeviceId] = useState<string>();
@@ -40,8 +53,15 @@ export function RemoteExposurePanel({
 			? (status?.errorMessage ??
 				'WebRTC exposure is unavailable. Check Remote Access settings.')
 			: 'Expose this server to create a secure WebRTC pairing link.';
+	const toggleOff = remote.isToggling || webRtcUnavailable;
 
-	const revokeDevice = async (deviceId: string) => {
+	const revokeDevice = async (deviceId: string, name: string) => {
+		const yes = await confirm({
+			title: `Revoke ${name}?`,
+			body: 'It loses access to this server and its connections close. It must pair again to come back. This cannot be undone.',
+			verb: 'Revoke',
+		});
+		if (!yes) return;
 		setBusyDeviceId(deviceId);
 		try {
 			await remote.revokeDevice(deviceId);
@@ -59,290 +79,210 @@ export function RemoteExposurePanel({
 		}
 	};
 
+	const resetIdentity = async () => {
+		const count = pairedDevices.length;
+		const yes = await confirm({
+			title: 'Reset the server identity?',
+			body: `${count} ${count === 1 ? 'device' : 'devices'} will lose trust and must pair again. The server gets a new key. This cannot be undone.`,
+			verb: 'Reset',
+		});
+		if (yes) void remote.resetIdentity();
+	};
+
 	return (
-		<section className="settings-section" aria-label="Server exposure">
-			<header className="settings-remote-panel-header">
-				<div>
-					<p className="settings-remote-kicker">
-						<span
-							className={`settings-status-dot settings-status-dot--${status?.isRunning ? 'ok' : webRtcUnavailable ? 'bad' : 'off'}`}
-							aria-hidden="true"
-						/>
-						Exposure · {status?.isRunning ? 'Active' : 'Stopped'}
-					</p>
-					<h4>{summary}</h4>
-					<p>{description}</p>
-				</div>
-				<div className="settings-remote-panel-header-actions">
-					{status?.isRunning ? (
-						<button
-							type="button"
-							className="settings-secondary-button"
-							onClick={() => void remote.openPairingQr()}
-							disabled={remote.isToggling || webRtcUnavailable}
-						>
-							Create pairing link
-						</button>
-					) : null}
-					<button
-						type="button"
-						className="settings-primary-button"
-						onClick={() => void remote.toggleExposure()}
-						disabled={remote.isToggling || webRtcUnavailable}
-					>
-						{remote.isToggling
-							? 'Working…'
-							: status?.isRunning
-								? 'Stop exposure'
-								: 'Expose this server…'}
-					</button>
-				</div>
-			</header>
-			{/* The header already shows an error that stopped exposure. */}
+		<section aria-label="Server exposure" data-remote-exposure="">
+			{/* The exposure card already shows an error that stopped exposure. */}
 			{remote.statusMessage && remote.statusMessage !== description ? (
-				<p className="settings-section-desc" role="status">
-					{remote.statusMessage}
-				</p>
+				<Banner title={remote.statusMessage} />
 			) : null}
-			<div className="settings-remote-stack">
-				<section className="settings-remote-card settings-remote-card--exposure">
-					<div>
-						<span className="settings-remote-card-label">WebRTC exposure</span>
-						<p className="settings-remote-card-subtitle">
-							Terminay uses an authenticated WebRTC connection. The pairing link
-							enrolls one device; later visits use that device’s identity.
-						</p>
-					</div>
-					<div className="settings-remote-exposure-actions">
-						<div className="settings-remote-stat">
-							<span>Trusted devices</span>
-							<strong>{pairedDevices.length}</strong>
-						</div>
-						<div className="settings-remote-stat">
-							<span>Live connections</span>
-							<strong>{activeConnections.length}</strong>
-						</div>
-					</div>
-				</section>
-				{pendingApprovals.length > 0 ? (
-					<section
-						className="settings-remote-card settings-remote-card--list"
-						aria-label="Devices waiting for approval"
-					>
-						<header className="settings-remote-card-header">
-							<div>
-								<span className="settings-remote-card-label">
-									Waiting for approval
-								</span>
-								<p className="settings-remote-card-subtitle">
-									Approve only when the code on the device matches the code
-									shown here.
-								</p>
-							</div>
-						</header>
-						<div className="settings-remote-list">
-							{pendingApprovals.map((approval) => (
-								<div
-									key={approval.approvalId}
-									className="settings-remote-device settings-remote-approval"
+			<Section title="Exposure">
+				<Form card label="Exposure">
+					<Row
+						title={summary}
+						detail={description}
+						wrap
+						value={status?.isRunning ? 'Exposed' : 'Not exposed'}
+					/>
+					<Row
+						title="WebRTC exposure"
+						detail="Terminay uses an authenticated WebRTC connection. The pairing link enrolls one device; later visits use that device’s identity."
+						wrap
+					/>
+					<Row title="Trusted devices" value={pairedDevices.length} />
+					<Row title="Live connections" value={activeConnections.length} />
+					<div data-remote-exposure-actions="">
+						<Actions>
+							<Button
+								kind={status?.isRunning ? 'outlined' : 'primary'}
+								busy={remote.isToggling}
+								off={toggleOff}
+								onClick={() => void remote.toggleExposure()}
+							>
+								{status?.isRunning ? 'Stop exposure' : 'Expose this server…'}
+							</Button>
+							{status?.isRunning ? (
+								<Button
+									off={toggleOff}
+									onClick={() => void remote.openPairingQr()}
 								>
-									<div className="settings-remote-device-main">
-										<div className="settings-remote-device-title-row">
-											<strong>{approval.deviceName}</strong>
-										</div>
-										<p className="settings-remote-device-details">
-											Match code{' '}
-											<code className="settings-remote-match-code">
-												{approval.matchCode}
-											</code>
-											{' · '}expires {formatSeen(approval.expiresAt)}
-										</p>
-									</div>
-									<div className="settings-remote-approval-actions">
-										<button
-											type="button"
-											className="settings-primary-button"
-											disabled={remote.busyApprovalId === approval.approvalId}
-											onClick={() => void remote.approveDevice(approval.approvalId)}
+									Create pairing link
+								</Button>
+							) : null}
+						</Actions>
+					</div>
+				</Form>
+			</Section>
+			{pendingApprovals.length > 0 ? (
+				<Section title="Waiting for approval">
+					<Form card label="Devices waiting for approval">
+						<Row
+							title="Check the match code"
+							detail="Approve only when the code on the device matches the code shown here."
+							wrap
+						/>
+						{pendingApprovals.map((approval) => (
+							<Row
+								key={approval.approvalId}
+								title={approval.deviceName}
+								wrap
+								detail={
+									<>
+										Match code{' '}
+										<code className="settings-remote-match-code">
+											{approval.matchCode}
+										</code>
+										, expires {formatExpiry(approval.expiresAt)}
+									</>
+								}
+								action={
+									<>
+										<Button
+											off={remote.busyApprovalId === approval.approvalId}
+											onClick={() =>
+												void remote.approveDevice(approval.approvalId)
+											}
 										>
 											Approve
-										</button>
-										<button
-											type="button"
-											className="settings-danger-button"
-											disabled={remote.busyApprovalId === approval.approvalId}
+										</Button>
+										<Button
+											kind="danger"
+											off={remote.busyApprovalId === approval.approvalId}
 											onClick={() => void remote.denyDevice(approval.approvalId)}
 										>
 											Deny
-										</button>
-									</div>
-								</div>
-							))}
-						</div>
-					</section>
-				) : null}
-				<section className="settings-remote-card settings-remote-card--list">
-					<header className="settings-remote-card-header">
-						<div>
-							<span className="settings-remote-card-label">
-								Trusted devices
-							</span>
-							<p className="settings-remote-card-subtitle">
-								Devices that can open remote sessions.
-							</p>
-						</div>
-					</header>
-					<div className="settings-remote-list">
-						{pairedDevices.length === 0 ? (
-							<p className="settings-remote-empty">No trusted devices yet.</p>
-						) : (
-							pairedDevices.map((device) => (
-								<div key={device.deviceId} className="settings-remote-device">
-									<div className="settings-remote-device-main">
-										<div className="settings-remote-device-title-row">
-											<strong title={device.name}>
-												{deviceDisplayName(device.name)}
-											</strong>
-										</div>
-										<p className="settings-remote-device-details">
-											Last seen {formatSeen(device.lastSeenAt)}
-											{deviceNameIsAbbreviated(device.name) ? (
-												<>
-													{' · '}
-													<button
-														type="button"
-														className="settings-link-button"
-														aria-expanded={revealedDeviceId === device.deviceId}
-														onClick={() =>
-															setRevealedDeviceId((current) =>
-																current === device.deviceId
-																	? undefined
-																	: device.deviceId,
-															)
-														}
-													>
-														{revealedDeviceId === device.deviceId
-															? 'Hide details'
-															: 'Details'}
-													</button>
-												</>
+										</Button>
+									</>
+								}
+							/>
+						))}
+					</Form>
+				</Section>
+			) : null}
+			<Section title="Trusted devices">
+				<Form card label="Trusted devices">
+					{pairedDevices.length === 0 ? (
+						<EmptyState text="No trusted devices yet. Devices that pair with this server appear here." />
+					) : (
+						pairedDevices.map((device) => {
+							const revealed = revealedDeviceId === device.deviceId;
+							const name = deviceDisplayName(device.name);
+							return (
+								<Row
+									key={device.deviceId}
+									title={<span title={device.name}>{name}</span>}
+									wrap
+									detail={
+										<>
+											<span title={fullSeen(device.lastSeenAt)}>
+												Last seen {formatSeen(device.lastSeenAt)}
+											</span>
+											{revealed ? (
+												<span className="settings-remote-device-agent">
+													{device.name}
+												</span>
 											) : null}
-										</p>
-										{revealedDeviceId === device.deviceId ? (
-											<p className="settings-remote-device-agent">
-												{device.name}
-											</p>
-										) : null}
-									</div>
-									<button
-										type="button"
-										className="settings-danger-button"
-										disabled={busyDeviceId === device.deviceId}
-										onClick={() => void revokeDevice(device.deviceId)}
-									>
-										Revoke
-									</button>
-								</div>
-							))
-						)}
-					</div>
-				</section>
-				<section className="settings-remote-card settings-remote-card--list">
-					<header className="settings-remote-card-header">
-						<div>
-							<span className="settings-remote-card-label">
-								Active connections
-							</span>
-							<p className="settings-remote-card-subtitle">
-								Live sessions currently streaming to remote clients.
-							</p>
-						</div>
-					</header>
-					<div className="settings-remote-list">
-						{activeConnections.length === 0 ? (
-							<p className="settings-remote-empty">
-								No active browser connections.
-							</p>
-						) : (
-							groupLiveConnectionsByDevice(activeConnections).map((connection) => (
-								<div
-									key={connection.deviceId}
-									className="settings-remote-item"
-								>
-									<strong>
-										{connection.deviceName}
-										{connection.windowCount > 1
-											? ` · ${liveWindowsLabel(connection.windowCount)}`
-											: ''}
-									</strong>
-									<button
-										type="button"
-										className="settings-secondary-button"
-										disabled={busyConnectionId === connection.connectionId}
-										onClick={() =>
-											void closeConnection(connection.connectionId)
-										}
+										</>
+									}
+									action={
+										<>
+											{deviceNameIsAbbreviated(device.name) ? (
+												<Button
+													kind="quiet"
+													aria-expanded={revealed}
+													aria-label={`${revealed ? 'Hide details' : 'Details'} of ${name}`}
+													onClick={() =>
+														setRevealedDeviceId((current) =>
+															current === device.deviceId
+																? undefined
+																: device.deviceId,
+														)
+													}
+												>
+													{revealed ? 'Hide details' : 'Details'}
+												</Button>
+											) : null}
+											<Button
+												kind="danger"
+												aria-label={`Revoke ${name}…`}
+												busy={busyDeviceId === device.deviceId}
+												onClick={() => void revokeDevice(device.deviceId, name)}
+											>
+												Revoke…
+											</Button>
+										</>
+									}
+								/>
+							);
+						})
+					)}
+				</Form>
+			</Section>
+			<Section title="Active connections">
+				<Form card label="Active connections">
+					{activeConnections.length === 0 ? (
+						<EmptyState text="No active browser connections. Live sessions streaming to remote clients appear here." />
+					) : (
+						groupLiveConnectionsByDevice(activeConnections).map((connection) => (
+							<Row
+								key={connection.deviceId}
+								title={`${connection.deviceName}${
+									connection.windowCount > 1
+										? ` · ${liveWindowsLabel(connection.windowCount)}`
+										: ''
+								}`}
+								wrap
+								action={
+									<Button
+										aria-label={`Close the connection from ${connection.deviceName}`}
+										busy={busyConnectionId === connection.connectionId}
+										onClick={() => void closeConnection(connection.connectionId)}
 									>
 										Close
-									</button>
-								</div>
-							))
-						)}
-					</div>
-				</section>
-				<section
-					className="settings-remote-card settings-remote-card--list"
-					aria-label="Server identity"
-				>
-					<header className="settings-remote-card-header">
-						<div>
-							<span className="settings-remote-card-label">Server identity</span>
-							<p className="settings-remote-card-subtitle">
-								Resetting creates a new server key, revokes every paired
-								device, and requires each one to pair again.
-							</p>
-						</div>
-					</header>
-					<div className="settings-remote-exposure-actions">
-						{confirmReset ? (
-							<>
-								<p className="settings-remote-device-details" role="status">
-									{pairedDevices.length}{' '}
-									{pairedDevices.length === 1 ? 'device' : 'devices'} will lose
-									trust and must pair again.
-								</p>
-								<button
-									type="button"
-									className="settings-danger-button"
-									disabled={remote.isResettingIdentity}
-									onClick={() => {
-										setConfirmReset(false);
-										void remote.resetIdentity();
-									}}
-								>
-									{remote.isResettingIdentity ? 'Resetting…' : 'Confirm reset'}
-								</button>
-								<button
-									type="button"
-									className="settings-secondary-button"
-									onClick={() => setConfirmReset(false)}
-								>
-									Cancel
-								</button>
-							</>
-						) : (
-							<button
-								type="button"
-								className="settings-secondary-button"
-								disabled={remote.isResettingIdentity}
-								onClick={() => setConfirmReset(true)}
+									</Button>
+								}
+							/>
+						))
+					)}
+				</Form>
+			</Section>
+			<Section title="Server identity">
+				<Form card label="Server identity">
+					<Row
+						title="Reset server identity"
+						detail="Resetting creates a new server key, revokes every paired device, and requires each one to pair again."
+						wrap
+						action={
+							<Button
+								kind="danger"
+								busy={remote.isResettingIdentity}
+								onClick={() => void resetIdentity()}
 							>
 								Reset server identity…
-							</button>
-						)}
-					</div>
-				</section>
-			</div>
+							</Button>
+						}
+					/>
+				</Form>
+			</Section>
 			{remote.isPairingModalOpen ? (
 				<RemotePairingModal
 					busy={remote.busyApprovalId !== null}
@@ -361,9 +301,26 @@ export function RemoteExposurePanel({
 	);
 }
 
+function timeOf(value: string | null): number | undefined {
+	if (value === null) return undefined;
+	const time = new Date(value).getTime();
+	return Number.isNaN(time) ? undefined : time;
+}
+
 function formatSeen(value: string | null): string {
 	if (value === null) return 'never';
-	const parsed = new Date(value);
-	if (Number.isNaN(parsed.getTime())) return 'unknown';
-	return parsed.toLocaleString();
+	const time = timeOf(value);
+	return time === undefined ? 'unknown' : formatAgo(time);
+}
+
+/** The full date and time, for the tooltip of a short one. */
+function fullSeen(value: string | null): string | undefined {
+	const time = timeOf(value);
+	return time === undefined ? undefined : formatFull(time);
+}
+
+function formatExpiry(value: string | null): string {
+	if (value === null) return 'never';
+	const time = timeOf(value);
+	return time === undefined ? 'unknown' : formatWhen(time);
 }

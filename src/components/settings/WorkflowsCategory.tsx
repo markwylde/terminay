@@ -1,4 +1,5 @@
 import { WORKFLOW_CLIENT_LIMITS, WORKFLOW_ICON_NAMES, type WorkflowIconName } from '@terminay/client-core'
+import { Banner, Button, Choice, EmptyState, Field, Form, Row, Section } from '@terminay/design-system'
 import { FileText, GripVertical, X } from 'lucide-react'
 import { type DragEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { SharedMacroLibraryPane } from '../../shared/SharedMacroLibraryPane'
@@ -8,7 +9,9 @@ import { WorkflowIcon } from '../../workspace/workflows/workflowIcons'
 import type { WorkflowEditor } from '../workflows/useWorkflowEditor'
 import { type DraftTemplate, formatKiB, launchPreview, serializedSize, templateSearchText } from '../workflows/workflowLibraryModel'
 import { groupKey, type Outline, outlineKeys, trackOf } from '../workflows/workflowOutlineModel'
+import '../macros/MacrosCategory.css'
 import '../workflows/WorkflowsCategory.css'
+import { NewCategoryField } from './NewCategoryField'
 
 const NEW_CATEGORY = '\u0000new'
 const WORKFLOW_NOUN = Object.freeze({ one: 'workflow', many: 'workflows', title: 'Workflows' })
@@ -39,17 +42,15 @@ function WorkflowLibraryColumn({ onSelect, onCreate, ...props }: LibraryProps) {
 function NewWorkflowButton({ disabled, onCreate }: Readonly<{ disabled: boolean; onCreate: () => void }>) {
   const { showDetail } = useSettingsShellNavigation()
   return (
-    <button
-      type="button"
-      className="settings-list-add-button"
+    <Button
+      off={disabled}
       onClick={() => {
         onCreate()
         showDetail()
       }}
-      disabled={disabled}
     >
       New workflow
-    </button>
+    </Button>
   )
 }
 
@@ -79,7 +80,6 @@ export function WorkflowsCategory({
   render: (parts: SettingsCategoryParts) => ReactNode
 }>) {
   const { draft, loadError, isReady, isSaving, isDirty, errorText, saveState, filter, setFilter, selected, selectedId, focusNameFor } = editor
-  const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [isNamingCategory, setIsNamingCategory] = useState(false)
   const nameInput = useRef<HTMLInputElement | null>(null)
 
@@ -92,7 +92,6 @@ export function WorkflowsCategory({
 
   const select = (id: string) => {
     editor.select(id)
-    setConfirmingDelete(false)
     setIsNamingCategory(false)
   }
 
@@ -127,59 +126,66 @@ export function WorkflowsCategory({
 
   const detailActions =
     unavailable === undefined ? (
-      <div className="macro-save-bar" data-dirty={isDirty}>
-        <span className={`macro-save-state${isDirty ? ' macro-save-state--dirty' : ''}`} role="status" aria-live="polite">
+      <>
+        <span
+          className={`settings-status macro-save-state${isDirty ? ' macro-save-state--dirty' : ''}`}
+          role="status"
+          aria-live="polite"
+        >
           {saveState}
         </span>
-        <button type="button" className="settings-secondary-button" onClick={editor.discard} disabled={!isDirty || isSaving}>
-          Discard
-        </button>
-        <button
-          type="button"
-          className="settings-primary-button"
+        <Button
+          kind="primary"
+          off={!isDirty}
+          busy={isSaving}
           onClick={() => void editor.save()}
-          disabled={!isDirty || isSaving}
           aria-keyshortcuts="Meta+S Control+S"
         >
-          {isSaving ? 'Saving…' : 'Save'}
-        </button>
-      </div>
+          Save
+        </Button>
+        <Button off={!isDirty || isSaving} onClick={editor.discard}>
+          Discard
+        </Button>
+      </>
     ) : undefined
 
   const detail =
     unavailable !== undefined ? (
-      <div className="settings-empty-hero" role="status">
-        <h2>{unavailable === 'incompatible' ? 'This server does not support workflows' : 'Not connected'}</h2>
-        <p>
-          {unavailable === 'incompatible'
+      <Banner
+        title={unavailable === 'incompatible' ? 'This server does not support workflows' : 'Not connected'}
+        detail={
+          unavailable === 'incompatible'
             ? 'Update Terminay on the selected server to manage its workflows here.'
-            : 'Workflows appear once the selected server is connected.'}
-        </p>
-      </div>
+            : 'Workflows appear once the selected server is connected.'
+        }
+      />
     ) : (
       <>
-        {loadError ? <div className="settings-error-banner" role="alert">Workflows could not be loaded. {loadError.message}</div> : null}
-        {errorText ? <div className="settings-error-banner macro-save-error" role="alert">{errorText}</div> : null}
+        {loadError ? <Banner role="alert" title="Workflows could not be loaded" detail={loadError.message} /> : null}
+        {errorText ? (
+          <Banner role="alert" title="Not saved" detail={errorText} data={{ 'data-macro-save-error': '' }} />
+        ) : null}
         {selected === null ? (
-          <div className="settings-empty-hero">
-            <h2>{draft.templates.length === 0 ? 'No workflows yet' : 'Select a workflow to edit'}</h2>
-            <p>
-              {draft.templates.length === 0
-                ? 'Create one with New workflow. Launch it on a terminal from the Command Bar.'
-                : 'Choose one from the list, or create a new one.'}
-            </p>
-          </div>
+          <Section title="Workflows">
+            <Form card label="Workflows">
+              <EmptyState
+                text={
+                  draft.templates.length === 0
+                    ? 'No workflows yet. Create one with New workflow. Launch it on a terminal from the Command Bar.'
+                    : 'No workflow is selected. Choose one from the list, or create a new one.'
+                }
+              />
+            </Form>
+          </Section>
         ) : (
           <fieldset className="workflow-editor-fieldset" disabled={isSaving}>
-          <TemplateDetail
-            editor={editor}
-            template={selected}
-            nameInput={nameInput}
-            isNamingCategory={isNamingCategory}
-            setIsNamingCategory={setIsNamingCategory}
-            confirmingDelete={confirmingDelete}
-            setConfirmingDelete={setConfirmingDelete}
-          />
+            <TemplateDetail
+              editor={editor}
+              template={selected}
+              nameInput={nameInput}
+              isNamingCategory={isNamingCategory}
+              setIsNamingCategory={setIsNamingCategory}
+            />
           </fieldset>
         )}
       </>
@@ -199,16 +205,12 @@ function TemplateDetail({
   nameInput,
   isNamingCategory,
   setIsNamingCategory,
-  confirmingDelete,
-  setConfirmingDelete,
 }: Readonly<{
   editor: WorkflowEditor
   template: DraftTemplate
   nameInput: React.RefObject<HTMLInputElement | null>
   isNamingCategory: boolean
   setIsNamingCategory: (naming: boolean) => void
-  confirmingDelete: boolean
-  setConfirmingDelete: (confirming: boolean | ((current: boolean) => boolean)) => void
 }>) {
   const { draft, updateTemplate } = editor
   const set = (patch: Partial<DraftTemplate>) => updateTemplate(template.id, (current) => ({ ...current, ...patch }))
@@ -219,131 +221,112 @@ function TemplateDetail({
     setIsNamingCategory(false)
     editor.assignNewCategory(value)
   }
+  // Asked without the hook, so the editor also draws where no provider is mounted.
+  // No question: the workflow is only deleted on save, and Discard brings it back.
+  const deleteTemplate = () => editor.deleteSelected()
 
   return (
     <>
-      <section className="settings-section">
-        <div className="settings-group">
-          <label className="settings-row settings-row--field">
-            <span className="settings-row-label">Name</span>
-            <input
-              ref={nameInput}
-              className="settings-input-text"
-              type="text"
-              aria-label="Workflow name"
-              value={template.name}
-              maxLength={WORKFLOW_CLIENT_LIMITS.maxNameChars}
-              onChange={(event) => set({ name: event.target.value })}
-              placeholder="Workflow name"
-            />
-          </label>
-          <label className="settings-row settings-row--field">
-            <span className="settings-row-label">Description</span>
-            <input
-              className="settings-input-text"
-              type="text"
-              aria-label="Description"
-              value={template.description}
-              onChange={(event) => set({ description: event.target.value })}
-              placeholder="What this workflow is for…"
-            />
-          </label>
-          <div className="settings-row settings-row--field macro-category-row">
-            <label className="settings-row-label" htmlFor="workflow-category">Category</label>
-            {isNamingCategory ? (
-              <input
-                autoFocus
-                id="workflow-category"
-                className="settings-input-text"
-                placeholder="Category name"
-                maxLength={64}
-                onBlur={(event) => commitCategory(event.currentTarget.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault()
-                    commitCategory(event.currentTarget.value)
-                  } else if (event.key === 'Escape') {
-                    event.preventDefault()
-                    event.stopPropagation()
-                    setIsNamingCategory(false)
-                  }
-                }}
-              />
-            ) : (
-              <select
-                id="workflow-category"
-                className="settings-select"
-                value={category}
-                onChange={(event) => {
-                  if (event.target.value === NEW_CATEGORY) setIsNamingCategory(true)
-                  else set({ category: event.target.value })
-                }}
-              >
-                {draft.categories.map((name) => (
-                  <option key={name} value={name}>{name}</option>
-                ))}
-                <option value="">No category</option>
-                <option value={NEW_CATEGORY}>New category…</option>
-              </select>
-            )}
-          </div>
-        </div>
-      </section>
-
-      <section className="settings-section">
-        <div className="settings-section-title-row">
-          <h3 className="settings-section-title">Opening prompt</h3>
-          <span className="settings-status">Typed after /goal when the workflow is launched</span>
-        </div>
-        <textarea
-          className="settings-input-text workflow-editor-textarea"
-          aria-label="Opening prompt"
-          rows={4}
-          value={template.openingPrompt}
-          onChange={(event) => set({ openingPrompt: event.target.value })}
-          placeholder="Brief the agent: what this run is for and anything it must know…"
-        />
-      </section>
-
-      <section className="settings-section">
-        <div className="settings-section-title-row">
-          <h3 className="settings-section-title">Steps</h3>
-          <span className="settings-status">In order, except steps placed alongside each other, which run at the same time</span>
-        </div>
-        <StepOutline editor={editor} template={template} />
-      </section>
-
-      <section className="settings-section" aria-label="Launch text">
-        <div className="settings-section-title-row">
-          <h3 className="settings-section-title">Launch text</h3>
-          <span className={`settings-status${oversized ? ' workflow-size--over' : ''}`} data-testid="workflow-size">
-            {formatKiB(size)} of 56 KiB
-          </span>
-        </div>
-        <pre className="workflow-launch-preview" title="Text typed into the terminal">{launchPreview(template.openingPrompt)}</pre>
-      </section>
-
-      <section className="settings-section">
-        <h3 className="settings-section-title">Manage</h3>
-        <div className="settings-inline-actions">
-          <button type="button" className="settings-secondary-button" onClick={editor.duplicateSelected}>
-            Duplicate
-          </button>
-          <button
-            type="button"
-            className="settings-danger-button"
-            onClick={() => {
-              if (confirmingDelete) {
-                editor.deleteSelected()
-                setConfirmingDelete(false)
-              } else setConfirmingDelete(true)
+      <Section title="Workflow">
+        <Form card label="Workflow">
+          <Field
+            label="Name"
+            aria-label="Workflow name"
+            inputRef={(element: HTMLInputElement | null) => {
+              nameInput.current = element
             }}
-            onBlur={() => setConfirmingDelete(false)}
-          >
-            {confirmingDelete ? 'Click again to delete' : 'Delete'}
-          </button>
-        </div>
-      </section>
+            value={template.name}
+            maxLength={WORKFLOW_CLIENT_LIMITS.maxNameChars}
+            placeholder="Workflow name"
+            onChange={(name) => set({ name })}
+          />
+          <Field
+            label="Description"
+            value={template.description}
+            placeholder="What this workflow is for…"
+            onChange={(description) => set({ description })}
+          />
+          {isNamingCategory ? (
+            <NewCategoryField onCommit={commitCategory} onCancel={() => setIsNamingCategory(false)} />
+          ) : (
+            <Choice
+              label="Category"
+              value={category}
+              options={[
+                ...draft.categories.map((name) => ({ value: name, label: name })),
+                { value: '', label: 'No category' },
+                { value: NEW_CATEGORY, label: 'New category…' },
+              ]}
+              onChange={(value) => {
+                if (value === NEW_CATEGORY) setIsNamingCategory(true)
+                else set({ category: value })
+              }}
+            />
+          )}
+        </Form>
+      </Section>
+
+      <Section title="Launch">
+        <Form card label="Launch">
+          <Field
+            label="Opening prompt"
+            rows={4}
+            value={template.openingPrompt}
+            placeholder="Brief the agent: what this run is for and anything it must know…"
+            onChange={(openingPrompt) => set({ openingPrompt })}
+            help="Typed after /goal when the workflow is launched."
+          />
+          <Row
+            title="Launch text"
+            detail="What is typed into the terminal."
+            wrap
+            value={
+              <span className={oversized ? 'workflow-size--over' : undefined} data-testid="workflow-size">
+                {formatKiB(size)} of 56 KiB
+              </span>
+            }
+          />
+          <div className="tds-card-part macro-card-part macro-card-part--flush">
+            <pre className="workflow-launch-preview" title="Text typed into the terminal">
+              {launchPreview(template.openingPrompt)}
+            </pre>
+          </div>
+        </Form>
+      </Section>
+
+      <Section title="Steps">
+        <Form card label="Steps">
+          <div className="tds-card-part macro-card-part">
+            <StepOutline editor={editor} template={template} />
+          </div>
+          <div className="tds-card-part macro-card-part macro-card-part--flush">
+            <p className="tds-help macro-card-note">
+              In order, except steps placed alongside each other, which run at the same time.
+            </p>
+          </div>
+        </Form>
+      </Section>
+
+      <Section title="Manage">
+        <Form card label="Manage">
+          <Row
+            title="Duplicate this workflow"
+            detail="Makes a copy with the same prompt and steps."
+            wrap
+            action={<Button onClick={editor.duplicateSelected}>Duplicate</Button>}
+          />
+          <Row
+            title="Delete this workflow"
+            detail="It is deleted when you save. Until then, Discard brings it back."
+            wrap
+            action={
+              <Button kind="danger" onClick={deleteTemplate}>
+                Delete
+              </Button>
+            }
+          />
+        </Form>
+      </Section>
     </>
   )
 }
@@ -580,7 +563,7 @@ export function StepOutline({ editor, template }: Readonly<{ editor: OutlineEdit
             <div className="workflow-outline-detail">
               <textarea
                 id={promptId}
-                className="settings-input-text workflow-editor-textarea workflow-outline-prompt"
+                className="tds-input workflow-outline-prompt"
                 aria-label={`Step ${number} prompt text`}
                 rows={promptRows}
                 value={step.prompt}
@@ -601,7 +584,7 @@ export function StepOutline({ editor, template }: Readonly<{ editor: OutlineEdit
 
   return (
     <div className="workflow-steps-editor">
-      <p id="workflow-step-reorder-help" className="sr-only">
+      <p id="workflow-step-reorder-help" className="tds-sr">
         Press Alt and the up or down arrow to move this step within its track.
       </p>
       {anyUnshown ? (
@@ -611,14 +594,9 @@ export function StepOutline({ editor, template }: Readonly<{ editor: OutlineEdit
         </p>
       ) : null}
       <ol className="workflow-step-rows workflow-outline">{renderItems(template.outline)}</ol>
-      <button
-        type="button"
-        className="settings-secondary-button workflow-outline-add-end"
-        onClick={() => editor.addStep(template.id)}
-        disabled={full}
-      >
+      <Button className="workflow-outline-add-end" off={full} onClick={() => editor.addStep(template.id)}>
         + Add step at the end
-      </button>
+      </Button>
     </div>
   )
 }
@@ -631,7 +609,6 @@ export function IconPicker({ index, value, onChange }: Readonly<{ index: number;
         {value === '' ? null : <WorkflowIcon name={value} />}
       </span>
       <select
-        className="settings-select"
         aria-label={`Step ${index + 1} icon`}
         value={value}
         onChange={(event) => onChange(event.target.value as WorkflowIconName | '')}

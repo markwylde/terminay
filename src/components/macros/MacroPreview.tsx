@@ -1,3 +1,4 @@
+import { Choice, EmptyState, Field, Form, Section, SwitchRow } from '@terminay/design-system'
 import type { ReactNode } from 'react'
 import { MACRO_KEY_OPTIONS } from '../../macroScript'
 import { renderMacroDurationMs, renderMacroTemplate } from '../../macroSettings'
@@ -23,63 +24,80 @@ export function previewValueOf(field: MacroFieldDefinition, values: Readonly<Rec
   return values[field.name] ?? field.defaultValue
 }
 
+const FILE_HINT = 'Drop a file here, paste one, or type a path.'
+
 function PreviewFileInput({
-  id,
+  label,
+  required,
   value,
   onChange,
-}: Readonly<{ id: string; value: string; onChange: (value: string) => void }>) {
+}: Readonly<{ label: string; required: boolean; value: string; onChange: (value: string) => void }>) {
   const drop = useFilePathDrop(onChange)
   return (
     <div className={`macro-path-field${drop.isDragOver ? ' macro-path-field--over' : ''}`} {...drop.handlers}>
-      <input
-        id={id}
-        className="settings-input-text"
-        type="text"
+      <Field
+        label={label}
         value={value}
         placeholder="/path/to/file"
         spellCheck={false}
         autoComplete="off"
-        aria-describedby={`${id}-hint`}
-        onChange={(event) => {
+        onChange={(next) => {
           drop.clearNotice()
-          onChange(event.target.value)
+          onChange(next)
         }}
+        help={
+          <span role={drop.notice === null ? undefined : 'status'}>
+            {drop.notice ?? (required ? `Required. ${FILE_HINT}` : FILE_HINT)}
+          </span>
+        }
       />
-      <p id={`${id}-hint`} className="macro-path-field-hint" role={drop.notice === null ? undefined : 'status'}>
-        {drop.notice ?? 'Drop a file here, paste one, or type a path.'}
-      </p>
     </div>
   )
 }
 
 function PreviewControl({
   field,
-  id,
   value,
   onChange,
-}: Readonly<{ field: MacroFieldDefinition; id: string; value: MacroFieldValue; onChange: (value: MacroFieldValue) => void }>) {
+}: Readonly<{ field: MacroFieldDefinition; value: MacroFieldValue; onChange: (value: MacroFieldValue) => void }>) {
+  const label = field.label || field.name
+  const help = field.required ? { help: 'Required.' } : {}
   switch (field.type) {
     case 'textarea':
-      return <textarea id={id} className="settings-textarea settings-textarea--small" rows={2} value={String(value)} onChange={(event) => onChange(event.target.value)} />
+      return <Field label={label} rows={2} value={String(value)} onChange={onChange} {...help} />
     case 'select': {
       const options = optionsOf(field)
+      const current = String(value)
       return (
-        <select id={id} className="settings-select" value={String(value)} onChange={(event) => onChange(event.target.value)}>
-          {options.some((option) => option.value === String(value)) ? null : <option value={String(value)}>{String(value) || 'Choose…'}</option>}
-          {options.map((option) => (
-            <option key={option.value} value={option.value}>{option.label}</option>
-          ))}
-        </select>
+        <Choice
+          label={label}
+          value={current}
+          placeholder="Choose…"
+          options={[
+            ...(options.some((option) => option.value === current) || current === '' ? [] : [{ value: current, label: current }]),
+            ...options,
+          ]}
+          onChange={onChange}
+          {...help}
+        />
       )
     }
     case 'checkbox':
-      return <input id={id} type="checkbox" checked={value === true} onChange={(event) => onChange(event.target.checked)} />
+      return <SwitchRow label={label} checked={value === true} onChange={onChange} {...(field.required ? { detail: 'Required.' } : {})} />
     case 'number':
-      return <input id={id} className="settings-input-text" type="number" value={String(value)} onChange={(event) => onChange(event.target.value === '' ? '' : Number(event.target.value))} />
+      return (
+        <Field
+          label={label}
+          type="number"
+          value={String(value)}
+          onChange={(next) => onChange(next === '' ? '' : Number(next))}
+          {...help}
+        />
+      )
     case 'file':
-      return <PreviewFileInput id={id} value={String(value)} onChange={onChange} />
+      return <PreviewFileInput label={label} required={field.required} value={String(value)} onChange={onChange} />
     default:
-      return <input id={id} className="settings-input-text" type="text" value={String(value)} placeholder={field.placeholder} onChange={(event) => onChange(event.target.value)} />
+      return <Field label={label} value={String(value)} placeholder={field.placeholder} onChange={onChange} {...help} />
   }
 }
 
@@ -140,59 +158,54 @@ export function MacroPreview({
 
   return (
     <div className="macro-preview" data-testid="macro-preview">
-      <section className="settings-section">
-        <div className="settings-section-title-row macro-preview-title">
-          <h3 className="settings-section-title">You will be asked</h3>
-          {macro.fields.length > 0 ? <span className="settings-status">{macro.fields.length === 1 ? '1 input' : `${macro.fields.length} inputs`}</span> : null}
-        </div>
-        <div className="settings-group">
+      <Section title="You will be asked">
+        <Form card label="You will be asked">
           {macro.fields.length === 0 ? (
-            <div className="settings-empty-state">Nothing. It runs without asking anything.</div>
+            <EmptyState text="Nothing. It runs without asking anything." />
           ) : (
-            <div className="macro-preview-form">
-              {macro.fields.map((field) => {
-                const id = `macro-preview-${macro.id}-${field.id}`
-                return (
-                  <div key={field.id} className="macro-preview-field">
-                    <label htmlFor={id}>
-                      {field.label || field.name}
-                      {field.required ? <span className="macro-preview-required" title="Required"> *</span> : null}
-                    </label>
-                    <PreviewControl field={field} id={id} value={previewValueOf(field, values)} onChange={(value) => onValueChange(field.name, value)} />
-                  </div>
-                )
-              })}
-            </div>
+            macro.fields.map((field) => (
+              <PreviewControl
+                key={field.id}
+                field={field}
+                value={previewValueOf(field, values)}
+                onChange={(value) => onValueChange(field.name, value)}
+              />
+            ))
           )}
-        </div>
-      </section>
+        </Form>
+      </Section>
 
-      <section className="settings-section">
-        <div className="settings-section-title-row macro-preview-title">
-          <h3 className="settings-section-title">Then Terminay types</h3>
-        </div>
-        <ol className="macro-preview-sequence" aria-label="What the macro sends">
-          {macro.steps.length === 0 ? <li className="macro-preview-dim">Nothing yet.</li> : null}
-          {macro.steps.map((step) => (
-            <li key={step.id} data-step-type={step.type}>
-              {step.type === 'type' ? (
-                <span className="macro-preview-typed">{renderWithLabels(step.content, macro, values)}</span>
-              ) : (
-                <span className="macro-preview-dim">
-                  {step.type === 'key' ? `presses ${MACRO_KEY_OPTIONS.find((option) => option.value === step.key)?.label ?? step.key}` : null}
-                  {step.type === 'wait_time' ? `waits ${seconds(step.durationSeconds, resolved)}s` : null}
-                  {step.type === 'wait_inactivity' ? `waits for ${seconds(step.durationSeconds, resolved)}s of quiet` : null}
-                  {step.type === 'select_line' ? 'selects the current line' : null}
-                  {step.type === 'paste' ? 'paste clipboard: cannot run' : null}
-                  {step.type === 'unsupported' ? `${step.sourceType} step: cannot run` : null}
-                </span>
-              )}
-            </li>
-          ))}
-        </ol>
-        {cannotRun ? <p className="macro-preview-warning" role="status">This macro will not run until the step marked as unable to run is removed.</p> : null}
-        <p className="settings-status macro-preview-footnote">Preview only. Nothing is sent to a terminal from this window.</p>
-      </section>
+      <Section title="Then Terminay types">
+        <Form card label="Then Terminay types">
+          <div className="tds-card-part macro-card-part macro-card-part--flush">
+            <ol className="macro-preview-sequence" aria-label="What the macro sends">
+              {macro.steps.length === 0 ? <li className="macro-preview-dim">Nothing yet.</li> : null}
+              {macro.steps.map((step) => (
+                <li key={step.id} data-step-type={step.type}>
+                  {step.type === 'type' ? (
+                    <span className="macro-preview-typed">{renderWithLabels(step.content, macro, values)}</span>
+                  ) : (
+                    <span className="macro-preview-dim">
+                      {step.type === 'key' ? `presses ${MACRO_KEY_OPTIONS.find((option) => option.value === step.key)?.label ?? step.key}` : null}
+                      {step.type === 'wait_time' ? `waits ${seconds(step.durationSeconds, resolved)}s` : null}
+                      {step.type === 'wait_inactivity' ? `waits for ${seconds(step.durationSeconds, resolved)}s of quiet` : null}
+                      {step.type === 'select_line' ? 'selects the current line' : null}
+                      {step.type === 'paste' ? 'paste clipboard: cannot run' : null}
+                      {step.type === 'unsupported' ? `${step.sourceType} step: cannot run` : null}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ol>
+            {cannotRun ? (
+              <p className="tds-msg macro-card-note" role="status">
+                This macro will not run until the step marked as unable to run is removed.
+              </p>
+            ) : null}
+            <p className="tds-help macro-card-note">Preview only. Nothing is sent to a terminal from this window.</p>
+          </div>
+        </Form>
+      </Section>
     </div>
   )
 }

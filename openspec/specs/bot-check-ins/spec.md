@@ -1,7 +1,7 @@
 # bot-check-ins Specification
 
 ## Purpose
-TBD - created by archiving change bot-sessions-have-no-time-limit. Update Purpose after archive.
+Define the periodic check-in a running bot session receives: when it is sent, what it is told, and when it stops.
 
 ## Requirements
 

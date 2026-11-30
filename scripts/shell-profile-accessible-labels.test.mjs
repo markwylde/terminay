@@ -8,7 +8,8 @@ const source = await readFile(
 );
 
 test('shell target controls have explicit non-concatenated accessible names', () => {
-	assert.match(source, /<select aria-label="Target type"/u);
-	assert.match(source, /<select aria-label="Startup mode"/u);
-	assert.match(source, /<input aria-label="Executable"/u);
+	assert.match(source, /<Choice\s+label="Target type"/u);
+	assert.match(source, /<Choice\s+label="Startup mode"/u);
+	assert.match(source, /<Field\s+label="Executable"/u);
+	assert.doesNotMatch(source, /<select\b/u);
 });

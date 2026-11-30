@@ -1,6 +1,8 @@
-import { GripVertical, Pencil, Plus, X } from 'lucide-react'
+import { Actions, Button, EmptyState, MenuButton, Search } from '@terminay/design-system'
+import { GripVertical } from 'lucide-react'
 import { useState, type DragEvent, type KeyboardEvent } from 'react'
 import { groupMacroLibrary, moveCategory, stepCategory, type MacroLibraryEntry } from './macroLibraryGroups'
+import './SharedMacroLibraryPane.css'
 
 export type SharedMacroListItem = MacroLibraryEntry
 
@@ -50,17 +52,18 @@ function MacroLibraryItem({ macro, isActive, isDropTarget, onMove, onSelect, onD
   }
   return (
     <li
-      className={`macro-nav-item${isActive ? ' macro-nav-item--active' : ''}${isDropTarget ? ' macro-nav-item--drop' : ''}`}
+      className={`tds-row macro-nav-item${isActive ? ' macro-nav-item--active' : ''}${isDropTarget ? ' macro-nav-item--drop' : ''}`}
+      data-selected={isActive ? '' : undefined}
       data-macro-id={macro.id}
       draggable
       onDragStart={(event) => onDragStart(event, macro.id)}
       onDragOver={(event) => onDragOverItem(event, macro.id)}
       onDrop={(event) => onDropOnItem(event, macro.id)}
     >
-      <div className="macro-nav-item-inner">
+      <span className="tds-row-text">
         <button
           type="button"
-          className="macro-nav-item-button"
+          className="tds-row-title tds-row-press macro-nav-item-button"
           aria-current={isActive ? 'true' : undefined}
           aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
           aria-describedby="shared-macro-reorder-help"
@@ -70,7 +73,7 @@ function MacroLibraryItem({ macro, isActive, isDropTarget, onMove, onSelect, onD
           <span className="macro-nav-item-title">{macro.title || 'Untitled'}</span>
           {macro.isUnsaved ? <span className="macro-nav-item-unsaved" role="img" aria-label="Unsaved changes" title="Unsaved changes" /> : null}
         </button>
-      </div>
+      </span>
     </li>
   )
 }
@@ -219,33 +222,17 @@ export function SharedMacroLibraryPane({
 
   return (
     <section
-      className={`settings-nav-group macro-library${embedded ? ' macro-library--embedded' : ''}`}
+      className={`macro-library${embedded ? ' macro-library--embedded' : ''}`}
       data-shared-route-body="macro-library"
     >
-      <div className={embedded ? 'settings-list-toolbar' : 'settings-sidebar-header'}>
-        {embedded ? null : (
-          <div className="settings-brand macro-library-brand">
-            <h1>{noun.title}</h1>
-            <span className="settings-status" title={`${macros.length} macros`}>{isLoading ? '' : macros.length}</span>
-          </div>
-        )}
-        <div className="settings-search-container">
-          <input
-            className="settings-search-input"
-            type="search"
-            placeholder={`Filter ${noun.many}`}
-            aria-label={`Filter ${noun.many}`}
-            value={filter}
-            onChange={(event) => onFilterChange(event.target.value)}
-          />
-        </div>
-      </div>
-      <p id="shared-macro-reorder-help" className="sr-only">
+      {embedded ? null : <h2 className="tds-sec">{noun.title}</h2>}
+      <Search label={`Filter ${noun.many}`} value={filter} onChange={onFilterChange} />
+      <p id="shared-macro-reorder-help" className="tds-sr">
         Drag a {noun.one} to reorder it or to move it to another category, or use Alt+Up Arrow and Alt+Down Arrow on a {noun.one}.
         Drag a category by its handle to reorder it, or use Alt+Up Arrow and Alt+Down Arrow on the handle.
       </p>
       <div
-        className="settings-nav macro-library-list"
+        className="macro-library-list"
         onDragLeave={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropTarget(null)
         }}
@@ -271,7 +258,7 @@ export function SharedMacroLibraryPane({
             >
               {showHeader ? (
                 <div
-                  className={`settings-nav-group-title macro-library-category${dropTarget === key ? ' macro-library-category--drop' : ''}`}
+                  className={`macro-library-category${dropTarget === key ? ' macro-library-category--drop' : ''}`}
                   draggable={isNamed && renaming !== group.category}
                   onDragStart={(event) => onCategoryDragStart(event, group.category)}
                   onDragOver={(event) => onDragOverTarget(event, key)}
@@ -280,7 +267,7 @@ export function SharedMacroLibraryPane({
                   {group.category !== '' && renaming === group.category ? (
                     <input
                       autoFocus
-                      className="settings-input-text macro-library-category-input"
+                      className="tds-input macro-library-category-input"
                       aria-label="Category name"
                       value={renameText}
                       maxLength={64}
@@ -310,7 +297,7 @@ export function SharedMacroLibraryPane({
                           title="Drag to reorder"
                           onKeyDown={(event) => onCategoryHandleKeyDown(event, group.category)}
                         >
-                          <GripVertical size={12} aria-hidden="true" />
+                          <GripVertical size={14} aria-hidden="true" />
                         </button>
                       ) : (
                         <span className="macro-library-category-handle" aria-hidden="true" />
@@ -324,21 +311,25 @@ export function SharedMacroLibraryPane({
                       >
                         {group.category === '' ? 'No category' : group.category}
                       </span>
-                      {/* The count and the actions share one cell, so showing the actions never changes the row. */}
+                      {/* The count stays put; More takes no room it did not already have. */}
                       <span className="macro-library-category-trailing">
                         <span className="macro-library-category-count">{group.macros.length}</span>
                         {isNamed ? (
-                          <span className="macro-library-category-actions">
-                            <button type="button" aria-label={`New ${noun.one} in ${group.category}`} title={`New ${noun.one} in ${group.category}`} onClick={() => onCreate(group.category)}>
-                              <Plus size={13} aria-hidden="true" />
-                            </button>
-                            <button type="button" aria-label={`Rename category ${group.category}`} title="Rename category" onClick={() => startRename(group.category)}>
-                              <Pencil size={12} aria-hidden="true" />
-                            </button>
-                            <button type="button" aria-label={`Remove category ${group.category}`} title={`Remove category and keep its ${noun.many}`} onClick={() => onRemoveCategory(group.category)}>
-                              <X size={13} aria-hidden="true" />
-                            </button>
-                          </span>
+                          <MenuButton
+                            icon="more"
+                            label={`${group.category} category`}
+                            items={[
+                              { id: 'new', label: `New ${noun.one}`, onSelect: () => onCreate(group.category) },
+                              { id: 'rename', label: 'Rename', onSelect: () => startRename(group.category) },
+                              {
+                                id: 'remove',
+                                label: 'Remove category',
+                                detail: `Its ${noun.many} are kept.`,
+                                line: true,
+                                onSelect: () => onRemoveCategory(group.category),
+                              },
+                            ]}
+                          />
                         ) : null}
                       </span>
                     </>
@@ -354,7 +345,7 @@ export function SharedMacroLibraryPane({
                   Empty. Drag a {noun.one} here.
                 </div>
               ) : (
-                <ul className="settings-reorder-group">
+                <ul className="macro-library-items">
                   {group.macros.map((macro) => (
                     <MacroLibraryItem
                       key={macro.id}
@@ -373,37 +364,35 @@ export function SharedMacroLibraryPane({
             </div>
           )
         })}
-        {!isLoading && macros.length === 0 ? <p className="settings-empty-state">No macros yet.</p> : null}
+        {!isLoading && macros.length === 0 ? <EmptyState text={`No ${noun.many} yet.`} /> : null}
         {!isLoading && macros.length > 0 && groups.every((group) => group.macros.length === 0) && filter.trim().length > 0 ? (
-          <p className="settings-empty-state">No {noun.one} matches “{filter.trim()}”.</p>
+          <EmptyState text={`No ${noun.one} matches “${filter.trim()}”.`} />
         ) : null}
       </div>
-      <div className="settings-sidebar-footer macro-library-footer">
-        {embedded ? null : (
-          <button
-            type="button"
-            className="settings-secondary-button settings-secondary-button--small"
-            disabled={isLoading}
-            // A new macro starts beside the one being edited.
-            onClick={() => onCreate(macros.find((macro) => macro.id === activeMacroId)?.category ?? '')}
-          >
-            New {noun.one}
-          </button>
-        )}
-        {canManageCategories ? (
-          <button
-            type="button"
-            className="settings-secondary-button settings-secondary-button--small"
-            disabled={isLoading}
-            onClick={() => {
-              onFilterChange('')
-              startRename(onCreateCategory())
-            }}
-          >
-            New category
-          </button>
-        ) : null}
-      </div>
+      {embedded && !canManageCategories ? null : (
+        <Actions>
+          {embedded ? null : (
+            <Button
+              off={isLoading}
+              // A new macro starts beside the one being edited.
+              onClick={() => onCreate(macros.find((macro) => macro.id === activeMacroId)?.category ?? '')}
+            >
+              New {noun.one}
+            </Button>
+          )}
+          {canManageCategories ? (
+            <Button
+              off={isLoading}
+              onClick={() => {
+                onFilterChange('')
+                startRename(onCreateCategory())
+              }}
+            >
+              New category
+            </Button>
+          ) : null}
+        </Actions>
+      )}
     </section>
   )
 }

@@ -75,6 +75,14 @@ function render(props) {
 	);
 }
 
+/** The markup of each harness switch row, from its key on. */
+function harnessRows(markup) {
+	return markup
+		.split('data-harness-switch="')
+		.slice(1)
+		.map((row) => row.split('</div></div>')[0]);
+}
+
 test('a session source extension card shows one switch per declared harness, on by default', () => {
 	const markup = render({ onHarnessSwitchChange: () => {} });
 	for (const harness of ['claude-code', 'codex', 'grok', 'oh-my-pi', 'antigravity']) {
@@ -83,8 +91,11 @@ test('a session source extension card shows one switch per declared harness, on 
 			new RegExp(`data-harness-switch="${SOURCE}/${harness}"`),
 		);
 	}
-	assert.equal(markup.match(/aria-label="Report [^"]+ sessions"/g)?.length, 5);
-	assert.equal(markup.match(/checked=""/g)?.length, 5);
+	// Each is a switch named after its harness, saying what it reports.
+	const rows = harnessRows(markup);
+	assert.equal(rows.length, 5);
+	for (const row of rows) assert.match(row, /role="switch"[^>]*aria-checked="true"/u);
+	assert.equal(markup.match(/>Report [^<]+ sessions\.</g)?.length, 5);
 });
 
 test('a switched-off harness renders off and the others stay on', () => {
@@ -92,11 +103,10 @@ test('a switched-off harness renders off and the others stay on', () => {
 		harnessSwitches: { [`${SOURCE}/grok`]: false },
 		onHarnessSwitchChange: () => {},
 	});
-	assert.equal(markup.match(/checked=""/g)?.length, 4);
-	assert.match(
-		markup,
-		/data-harness-switch="com\.terminay\.builtin-agents\/agents\/grok"[\s\S]*?<input type="checkbox"\/>/,
-	);
+	const rows = harnessRows(markup);
+	assert.equal(rows.filter((row) => /role="switch"[^>]*aria-checked="true"/u.test(row)).length, 4);
+	const grok = rows.find((row) => row.startsWith(`${SOURCE}/grok"`));
+	assert.match(grok, /role="switch"[^>]*aria-checked="false"/u);
 });
 
 test('harness switch keys pair the source id with the harness id and default to on', () => {
@@ -204,6 +214,6 @@ test('a live source names only the harnesses that are not live', () => {
 	assert.match(rowOf(html, 'grok'), /Could not start\. Trying again…/u);
 	assert.doesNotMatch(rowOf(html, 'codex'), /Starting|Could not/u);
 	const lost = render({ extensions: [withSource({ status: 'reconnecting' })] });
-	assert.match(lost, /Reconnecting/u);
+	assert.match(lost, /Working, reconnecting/u);
 	assert.doesNotMatch(lost, /Starting…|Could not start/u);
 });

@@ -2,6 +2,19 @@ import type {
 	ConnectionProfile,
 	ConnectionProfileStore,
 } from '@terminay/client-core';
+import {
+	Actions,
+	Banner,
+	Button,
+	EmptyState,
+	Field,
+	Form,
+	Row,
+	Section,
+	Status,
+	type StatusName,
+	useToast,
+} from '@terminay/design-system';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
 	PAIRING_CONNECTION_LOST_COPY,
@@ -63,6 +76,15 @@ function statusTone(status: string | undefined): 'ok' | 'warn' | 'off' {
 		: status === 'connected'
 			? 'ok'
 			: 'warn';
+}
+
+/** A server's protocol status as one of the eight status words. */
+function statusWord(status: string): StatusName {
+	return status === 'connected'
+		? 'idle'
+		: status === 'reconnecting'
+			? 'working'
+			: 'offline';
 }
 
 let pairingAttemptSequence = 0;
@@ -202,6 +224,9 @@ export function SharedConnectionsRouteBody({
 	const [pairingUrl, setPairingUrl] = useState('');
 	const activePairingAttempt = useRef<string | null>(null);
 	const cancelledPairingAttempts = useRef(new Set<string>());
+	const pairingInput = useRef<
+		(HTMLInputElement & HTMLTextAreaElement) | null
+	>(null);
 	const exposureId = REMOTE_ACCESS_EXPOSURE_ID;
 	// Connect a server, or an Add server command, asks for the form.
 	const addRequest = settings?.addRequest;
@@ -427,25 +452,15 @@ export function SharedConnectionsRouteBody({
 
 	const emptyCopy =
 		visibleConnections.length === 0 && !showPair ? (
-			presentation === 'settings' ? (
-				<div className="settings-empty-hero">
-					<h2>No saved servers yet</h2>
-					<p>
-						Add a server with its pairing link. You can return here to open it
-						whenever you need it.
-					</p>
-				</div>
-			) : (
-				<div className="shared-connections__empty">
-					<p className="shared-connections__empty-title">
-						No saved servers yet
-					</p>
-					<p>
-						Add a server with its pairing link. You can return here to open it
-						whenever you need it.
-					</p>
-				</div>
-			)
+			<div className="shared-connections__empty">
+				<p className="shared-connections__empty-title">
+					No saved servers yet
+				</p>
+				<p>
+					Add a server with its pairing link. You can return here to open it
+					whenever you need it.
+				</p>
+			</div>
 		) : null;
 
 	const statusBlocks = (
@@ -564,6 +579,47 @@ export function SharedConnectionsRouteBody({
 		</section>
 	);
 
+	const submitPairing = () => {
+		const value = pairingUrl;
+		const attemptId = nextPairingAttemptId();
+		activePairingAttempt.current = attemptId;
+		void mutate(
+			'pair',
+			async () => {
+				try {
+					await onPairingHandoff?.({
+						attemptId,
+						pairingUrl: value,
+					});
+				} catch (cause) {
+					// A cancelled attempt rejects by design; that is the
+					// user's own decision, not an error to report.
+					if (cancelledPairingAttempts.current.delete(attemptId))
+						return false;
+					throw cause;
+				} finally {
+					if (activePairingAttempt.current === attemptId)
+						activePairingAttempt.current = null;
+				}
+				if (cancelledPairingAttempts.current.delete(attemptId))
+					return false;
+				setPairingUrl('');
+				setShowPair(false);
+				onServersChanged?.();
+			},
+			'Server added.',
+		);
+	};
+	const cancelPairing = () => {
+		const attemptId = activePairingAttempt.current;
+		if (attemptId !== null && onPairingCancel !== undefined) {
+			cancelledPairingAttempts.current.add(attemptId);
+			onPairingCancel(attemptId);
+		}
+		setShowPair(false);
+		onPairingPanelClose?.();
+	};
+
 	const pairPanel = showPair && (
 		<>
 			<form
@@ -571,35 +627,7 @@ export function SharedConnectionsRouteBody({
 				className="shared-connections__action-panel shared-connections__pair"
 				onSubmit={(event) => {
 					event.preventDefault();
-					const value = pairingUrl;
-					const attemptId = nextPairingAttemptId();
-					activePairingAttempt.current = attemptId;
-					void mutate(
-						'pair',
-						async () => {
-							try {
-								await onPairingHandoff?.({
-									attemptId,
-									pairingUrl: value,
-								});
-							} catch (cause) {
-								// A cancelled attempt rejects by design; that is the
-								// user's own decision, not an error to report.
-								if (cancelledPairingAttempts.current.delete(attemptId))
-									return false;
-								throw cause;
-							} finally {
-								if (activePairingAttempt.current === attemptId)
-									activePairingAttempt.current = null;
-							}
-							if (cancelledPairingAttempts.current.delete(attemptId))
-								return false;
-							setPairingUrl('');
-							setShowPair(false);
-							onServersChanged?.();
-						},
-						'Server added.',
-					);
+					submitPairing();
 				}}
 			>
 				<div className="shared-connections__action-panel-fields">
@@ -623,18 +651,7 @@ export function SharedConnectionsRouteBody({
 					<button type="submit" disabled={busy === 'pair'}>
 						{busy === 'pair' ? 'Pairing…' : 'Continue pairing'}
 					</button>
-					<button
-						type="button"
-						onClick={() => {
-							const attemptId = activePairingAttempt.current;
-							if (attemptId !== null && onPairingCancel !== undefined) {
-								cancelledPairingAttempts.current.add(attemptId);
-								onPairingCancel(attemptId);
-							}
-							setShowPair(false);
-							onPairingPanelClose?.();
-						}}
-					>
+					<button type="button" onClick={cancelPairing}>
 						Cancel
 					</button>
 				</div>
@@ -642,6 +659,94 @@ export function SharedConnectionsRouteBody({
 			{presentation !== 'pairing' && (
 				<ServerInstallGuide version={appVersion} />
 			)}
+		</>
+	);
+
+	/** What Settings shows above a detail: a problem, never a success. */
+	const settingsNotices = (
+		<>
+			{state === 'failed' ? (
+				<Banner
+					role="alert"
+					title={error ?? 'Terminay could not load connections.'}
+					{...(onRetry === undefined
+						? {}
+						: { action: { label: 'Retry connections', onPress: onRetry } })}
+				/>
+			) : null}
+			{state === 'unavailable' ? (
+				<Banner title="Connection management is unavailable in this host." />
+			) : null}
+			{actionError !== undefined ? (
+				<Banner role="alert" title={actionError} />
+			) : null}
+			{pairingProgress === 'connection-lost' && !showPair ? (
+				<Banner
+					role="alert"
+					title={PAIRING_CONNECTION_LOST_COPY}
+					{...(onPairingProgressDismiss === undefined
+						? {}
+						: {
+								action: {
+									label: 'Dismiss',
+									onPress: onPairingProgressDismiss,
+								},
+							})}
+				/>
+			) : null}
+			{message === undefined ? null : <Happened text={message} />}
+		</>
+	);
+	const pairingStatusShown =
+		pairingApproval !== null || busy === 'pair' || pairingProgress !== null;
+
+	/** Add server, as Settings draws it: the link in a card, then how to get one. */
+	const settingsPairPanel = (
+		<>
+			<Section title="Pairing link">
+				<Form
+					card
+					label="Add connection"
+					onSubmit={() => {
+						// The browser's own check of the link, as before this was a card.
+						const input = pairingInput.current;
+						if (input !== null && !input.checkValidity()) {
+							input.reportValidity();
+							return 'pairingUrl';
+						}
+						submitPairing();
+						return undefined;
+					}}
+				>
+					<Field
+						label="Pairing URL"
+						name="pairingUrl"
+						type="url"
+						inputRef={pairingInput}
+						value={pairingUrl}
+						onChange={setPairingUrl}
+						placeholder="https://"
+						required
+						help="Paste the pairing link from a Terminay server."
+					/>
+					{pairingStatusShown ? (
+						<div className="tds-card-part settings-pairing-status">
+							<PairingAttemptStatus
+								approval={pairingApproval}
+								busy={busy === 'pair'}
+								progress={pairingProgress}
+							/>
+						</div>
+					) : null}
+					<Actions>
+						<Button kind="primary" type="submit" busy={busy === 'pair'}>
+							Continue pairing
+						</Button>
+						<Button onClick={cancelPairing}>Cancel</Button>
+					</Actions>
+				</Form>
+			</Section>
+			<ServerInstallGuide card version={appVersion} />
 		</>
 	);
 
@@ -657,11 +762,8 @@ export function SharedConnectionsRouteBody({
 	if (presentation === 'settings' && settings?.part === 'exposure') {
 		return settings.render({
 			detail: (
-				<div
-					className="shared-connections"
-					data-shared-route-body="connections"
-				>
-					<div className="remote-control-notices">{statusBlocks}</div>
+				<div data-shared-route-body="connections">
+					{settingsNotices}
 					{exposurePanel}
 					{settings.exposureDetail}
 				</div>
@@ -780,67 +882,61 @@ export function SharedConnectionsRouteBody({
 					<section
 						key={action}
 						aria-label={`Confirm ${action}`}
-						className="settings-danger-confirm"
+						className="tds-card-part settings-danger-confirm"
 					>
 						<h4 className="settings-danger-confirm-title">
 							{action === 'revoke'
 								? `Revoke this device's access to ${row.label}?`
 								: `Forget ${row.label}?`}
 						</h4>
-						<p className="settings-row-description">
+						<p>
 							{action === 'revoke'
 								? 'This invalidates this device on the server and closes its connections. Connecting again needs a new pairing link.'
 								: `${row.label} and this device's key for it are removed from this computer. Forgetting does not revoke server access.`}
 						</p>
-						<div className="settings-inline-actions settings-danger-confirm-actions">
-							<button
-								type="button"
-								className="settings-secondary-button"
+						<div className="settings-danger-confirm-actions">
+							<Button
 								// The confirmation replaces the button that opened it;
 								// Cancel is the safe place for keyboard focus to land.
 								autoFocus
 								onClick={() => setConfirm(undefined)}
 							>
 								Cancel
-							</button>
-							<button
-								type="button"
-								className="settings-danger-button settings-danger-button--solid"
-								disabled={busy !== undefined}
+							</Button>
+							<Button
+								kind="danger-filled"
+								off={busy !== undefined}
 								onClick={confirmDestructiveAction}
 							>
 								{action === 'revoke' ? 'Revoke access' : 'Forget server'}
-							</button>
+							</Button>
 						</div>
 					</section>
 				) : (
-					<div key={action} className="settings-row">
-						<div className="settings-row-info">
-							<span className="settings-row-label">{label}</span>
-							<span className="settings-row-description">{description}</span>
-						</div>
-						<div className="settings-row-control">
-							<button
-								type="button"
-								className="settings-danger-button"
-								disabled={busy !== undefined}
+					<Row
+						key={action}
+						title={label}
+						detail={description}
+						wrap
+						action={
+							<Button
+								kind="danger"
+								off={busy !== undefined}
 								onClick={() => {
 									setRename(undefined);
 									setConfirm({ action, row });
 								}}
 							>
-								{action === 'revoke' ? 'Revoke access' : 'Forget'}
-							</button>
-						</div>
-					</div>
+								{action === 'revoke' ? 'Revoke access…' : 'Forget…'}
+							</Button>
+						}
+					/>
 				);
 			const actions = [
 				profile !== undefined && onSelect !== undefined && (
-					<button
+					<Button
 						key="select"
-						type="button"
-						className="settings-secondary-button"
-						disabled={busy !== undefined}
+						off={busy !== undefined}
 						onClick={() =>
 							void mutate(
 								`select:${profile.id}`,
@@ -853,18 +949,16 @@ export function SharedConnectionsRouteBody({
 						}
 					>
 						{isCurrent ? 'Reconnect' : `Switch to ${row.label}`}
-					</button>
+					</Button>
 				),
 				profile !== undefined &&
 					canExpose &&
 					onExpose !== undefined &&
 					isCurrent &&
 					profile.status === 'connected' && (
-						<button
+						<Button
 							key="expose"
-							type="button"
-							className="settings-secondary-button"
-							disabled={busy !== undefined}
+							off={busy !== undefined}
 							onClick={() =>
 								void mutate(
 									`expose:${profile.id}`,
@@ -874,14 +968,12 @@ export function SharedConnectionsRouteBody({
 							}
 						>
 							Expose server
-						</button>
+						</Button>
 					),
 				canRename(row) && (
-					<button
+					<Button
 						key="rename"
-						type="button"
-						className="settings-secondary-button"
-						disabled={busy !== undefined}
+						off={busy !== undefined}
 						onClick={() => {
 							setConfirm(undefined);
 							setRename(row);
@@ -889,87 +981,112 @@ export function SharedConnectionsRouteBody({
 						}}
 					>
 						Rename
-					</button>
+					</Button>
 				),
 			].filter(Boolean);
+			const saveName = () => {
+				const label = renameLabel.trim();
+				void mutate(
+					'rename',
+					async () => {
+						if (row.profile === undefined)
+							await onRenameServer?.(row.id, label);
+						else {
+							await onRename?.(row.profile, label);
+							profileStore?.rename(row.id, label);
+						}
+						setRename(undefined);
+					},
+					'Connection renamed.',
+				);
+				return undefined;
+			};
 			return (
-				<section
-					className="settings-section settings-server-detail"
-					aria-label={row.label}
-				>
-					<div className="settings-server-detail-block">
-						<h3 className="settings-section-title">Connection</h3>
-						<div className="settings-group">
-							<div className="settings-row">
-								<div className="settings-row-info">
-									<span className="settings-row-label">Status</span>
-									<span className="settings-row-description">
-										{statusDescription}
+				<section aria-label={row.label} data-settings-server-detail="">
+					<Section title="Connection">
+						<Form
+							card
+							label={renaming ? 'Rename connection' : 'Connection'}
+							{...(renaming ? { onSubmit: saveName } : {})}
+						>
+							<Row
+								title="Status"
+								detail={statusDescription}
+								wrap
+								value={
+									<span data-settings-server-status="">
+										{row.status === undefined ? (
+											'Saved'
+										) : (
+											<Status
+												status={statusWord(row.status)}
+												{...(row.status === 'offline'
+													? {}
+													: { detail: row.status })}
+											/>
+										)}
 									</span>
-								</div>
-								<div className="settings-row-control">
-									<span className="settings-status-pill">
-										<span
-											className={`settings-status-dot settings-status-dot--${statusTone(row.status)}`}
-											aria-hidden="true"
-										/>
-										{row.status === undefined ? 'Saved' : statusLabel(row.status)}
-									</span>
-								</div>
-							</div>
+								}
+							/>
 							{row.origin !== undefined && (
-								<div className="settings-row">
-									<div className="settings-row-info">
-										<span className="settings-row-label">Address</span>
-									</div>
-									<div className="settings-row-control">
-										<code className="settings-code">{row.origin}</code>
-									</div>
-								</div>
+								<Row
+									title="Address"
+									value={<code className="settings-code">{row.origin}</code>}
+								/>
 							)}
-						</div>
-						{renaming ? (
-							<div className="settings-server-rename">{renameForm}</div>
-						) : actions.length > 0 ? (
-							<div className="settings-inline-actions settings-detail-buttons">
-								{actions}
-							</div>
-						) : null}
-					</div>
+							{renaming ? (
+								<Field
+									label="Connection name"
+									value={renameLabel}
+									maxLength={256}
+									required
+									onChange={setRenameLabel}
+								/>
+							) : null}
+							{renaming ? (
+								<Actions>
+									<Button
+										kind="primary"
+										type="submit"
+										off={renameLabel.trim().length === 0}
+									>
+										Save name
+									</Button>
+									<Button onClick={() => setRename(undefined)}>Cancel</Button>
+								</Actions>
+							) : actions.length > 0 ? (
+								<Actions>{actions}</Actions>
+							) : null}
+						</Form>
+					</Section>
 					{!renaming && (forgettable || revocable) && (
-						<div className="settings-server-detail-block">
-							<h3 className="settings-section-title settings-section-title--danger">
-								Danger zone
-							</h3>
-							<div className="settings-group settings-group--danger">
-								{forgettable &&
-									dangerRow(
-										'forget',
-										'Forget this server',
-										"Remove it and this device's key for it from this computer. The server keeps this device's access.",
-									)}
-								{revocable &&
-									dangerRow(
-										'revoke',
-										'Revoke access',
-										'Invalidate this device on the server and close its connections.',
-									)}
-							</div>
+						<div className="settings-danger-zone">
+							<Section title="Danger zone">
+								<Form card label="Danger zone">
+									{forgettable &&
+										dangerRow(
+											'forget',
+											'Forget this server',
+											"Remove it and this device's key for it from this computer. The server keeps this device's access.",
+										)}
+									{revocable &&
+										dangerRow(
+											'revoke',
+											'Revoke access',
+											'Invalidate this device on the server and close its connections.',
+										)}
+								</Form>
+							</Section>
 						</div>
 					)}
 				</section>
 			);
 		};
 		const detail = (
-			<div className="shared-connections" data-shared-route-body="connections">
-				<div className="remote-control-notices">{statusBlocks}</div>
+			<div data-shared-route-body="connections">
+				{settingsNotices}
 				{showPair ? (
-					<section className="settings-section" aria-label="Add server">
-						<p className="settings-section-desc">
-							Paste the pairing link from a Terminay server.
-						</p>
-						{pairPanel}
-					</section>
+					settingsPairPanel
 				) : selectedId === exposureId ? (
 					<>
 						{exposurePanel}
@@ -977,9 +1094,15 @@ export function SharedConnectionsRouteBody({
 					</>
 				) : inspected !== undefined ? (
 					renderServerDetail(inspected)
-				) : (
-					emptyCopy
-				)}
+				) : visibleConnections.length === 0 ? (
+					<Section title="Saved servers">
+						<Form card label="Saved servers">
+							<EmptyState
+								text="No saved servers yet. Add a server with its pairing link, and return here to open it whenever you need it."
+							/>
+						</Form>
+					</Section>
+				) : null}
 			</div>
 		);
 		return settings.render({
@@ -1042,15 +1165,22 @@ export function SharedConnectionsRouteBody({
 function AddServerButton({ onClick }: Readonly<{ onClick: () => void }>) {
 	const { showDetail } = useSettingsShellNavigation();
 	return (
-		<button
-			type="button"
-			className="settings-list-add-button"
+		<Button
 			onClick={() => {
 				onClick();
 				showDetail();
 			}}
 		>
 			Add server…
-		</button>
+		</Button>
 	);
+}
+
+/** Says what was done as a toast on the Settings page it is drawn in. */
+function Happened({ text }: Readonly<{ text: string }>) {
+	const toast = useToast();
+	useEffect(() => {
+		toast({ text });
+	}, [toast, text]);
+	return null;
 }

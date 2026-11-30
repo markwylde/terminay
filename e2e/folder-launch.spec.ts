@@ -4,6 +4,7 @@ import path from 'node:path';
 import { expect, launchDesktopApp, test } from './fixtures';
 import { openSettingsWindow, prepareWindow } from './support/app';
 import { activeTerminalCwd } from './support/project-start';
+import { chooseOption, settingsChoice } from './support/settings';
 
 test('native and argv folder launches show fresh terminals at the exact local cwd', async ({
 	tempDir,
@@ -33,9 +34,10 @@ test('native and argv folder launches show fresh terminals at the exact local cw
 		const settings = await openSettingsWindow(app, page, {
 			sectionId: 'shell-launch',
 		});
-		const policy = settings.locator('#shell-profile-cwd-policy');
+		const policy = settingsChoice(settings, 'New terminals start in');
 		await expect(policy).toBeEnabled();
-		await policy.selectOption('home');
+		await chooseOption(settings, 'New terminals start in', 'home');
+		await expect(policy).toHaveAttribute('data-value', 'home');
 		await expect(policy).toBeEnabled();
 		// A failed operand must not block the subsequent valid request.
 		await app.evaluate(

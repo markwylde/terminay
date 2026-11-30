@@ -13,10 +13,12 @@ const testDirectory = await mkdtemp(join(process.cwd(), '.workflow-ui-test-'));
 // Removed however the run ends, even when a bundle fails before any test.
 process.on('exit', () => rmSync(testDirectory, { recursive: true, force: true }));
 
-async function bundle(entryPoint, outputName) {
+async function bundle(entryPoint, outputName, source) {
 	const outputPath = join(testDirectory, outputName);
 	await build({
-		entryPoints: [entryPoint],
+		...(source === undefined
+			? { entryPoints: [entryPoint] }
+			: { stdin: { contents: source, resolveDir: process.cwd(), loader: 'ts' } }),
 		outfile: outputPath,
 		bundle: true,
 		format: 'cjs',
@@ -27,6 +29,7 @@ async function bundle(entryPoint, outputName) {
 		alias: {
 			'@terminay/client-core': './packages/client-core/src/index.ts',
 			'@terminay/protocol': './packages/protocol/src/index.ts',
+			'@terminay/design-system': './packages/design-system/src/index.ts',
 		},
 		logLevel: 'silent',
 	});
@@ -54,7 +57,14 @@ const notesStore = await bundle('src/workspace/workflows/workflowPanelSetting.ts
 const homeView = await bundle('src/workspace/workflows/workflowsHomeView.ts', 'home-view.cjs');
 const homeModel = await bundle('src/workspace/workflows/workflowsHomeModel.ts', 'home-model.cjs');
 const library = await bundle('src/components/workflows/workflowLibraryModel.ts', 'library.cjs');
-const category = await bundle('src/components/settings/WorkflowsCategory.tsx', 'category.cjs');
+// The category draws design-system parts, which need the root that every
+// window has. It comes from the same bundle, so both share one context.
+const category = await bundle(
+	undefined,
+	'category.cjs',
+	"export * from './src/components/settings/WorkflowsCategory.tsx'; export { DesignRoot } from '@terminay/design-system';",
+);
+const inRoot = (element) => React.createElement(category.DesignRoot, null, element);
 const settingsClient = await bundle('src/components/workflows/useWorkflowSettingsClient.ts', 'settings-client.cjs');
 const groups = await bundle('src/shared/macroLibraryGroups.ts', 'groups.cjs');
 const commandBar = await bundle('src/workspace/CommandBar.tsx', 'command-bar.cjs');
@@ -758,7 +768,7 @@ test('a save is refused with a message for an empty template and for an oversize
 test('the editor shows the size against 56 KiB and the exact launch text', () => {
 	const template = { ...library.emptyTemplate(1, ''), openingPrompt: 'Ship <b>it</b>.' };
 	const markup = renderToStaticMarkup(
-		React.createElement(category.WorkflowsCategory, {
+		inRoot(React.createElement(category.WorkflowsCategory, {
 			editor: {
 				draft: { templates: [template], categories: [] },
 				loadError: null, isReady: true, isSaving: false, isDirty: false, errorText: null, saveState: 'All changes saved',
@@ -768,7 +778,7 @@ test('the editor shows the size against 56 KiB and the exact launch text', () =>
 				removeCategory() {}, assignNewCategory() {}, moveTemplate() {}, reorderTemplates() {}, reorderCategories() {}, save: async () => true, discard() {},
 			},
 			render: ({ detail }) => detail,
-		}),
+		})),
 	);
 	assert.match(markup, new RegExp(`${library.formatKiB(library.serializedSize(template)).replace('.', '\\.')} of 56 KiB`));
 	const preview = library.launchPreview(template.openingPrompt);
@@ -785,13 +795,13 @@ test('the editor shows the size against 56 KiB and the exact launch text', () =>
 test('while a save is in flight the editor takes no edits', () => {
 	const template = library.emptyTemplate(1, '');
 	const markup = renderToStaticMarkup(
-		React.createElement(category.WorkflowsCategory, {
+		inRoot(React.createElement(category.WorkflowsCategory, {
 			editor: {
 				draft: { templates: [template], categories: [] }, isReady: true, isSaving: true, isDirty: true, saveState: 'Saving…',
 				unsavedIds: new Set(), filter: '', setFilter() {}, selected: template, selectedId: template.id, select() {}, focusNameFor: { current: null },
 			},
 			render: ({ detail }) => detail,
-		}),
+		})),
 	);
 	assert.match(markup, /<fieldset class="workflow-editor-fieldset" disabled="">/);
 });
@@ -803,11 +813,11 @@ test('an incompatible or missing connection shows its state instead of templates
 	assert.equal(settingsClient.workflowsStateOf(undefined), 'disconnected');
 	assert.equal(settingsClient.workflowsStateOf({ snapshot: { negotiated: { capabilities: ['workflows.v1'] } } }), undefined);
 	const markup = renderToStaticMarkup(
-		React.createElement(category.WorkflowsCategory, {
+		inRoot(React.createElement(category.WorkflowsCategory, {
 			editor: { draft: { templates: [], categories: [] }, isReady: false, isDirty: false, filter: '', selected: null, selectedId: null, focusNameFor: { current: null }, addTemplate() {} },
 			unavailable: 'incompatible',
 			render: ({ list, detail }) => React.createElement(React.Fragment, null, list, detail),
-		}),
+		})),
 	);
 	assert.match(markup, /does not support workflows/);
 	assert.ok(!markup.includes('macro-nav'));

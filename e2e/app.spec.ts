@@ -266,7 +266,8 @@ test('opens Settings at Macros', async ({ appHarness, mainWindow }) => {
   const macrosWindow = await appHarness.openMacrosSettings(mainWindow)
 
   await expect(
-    macrosWindow.getByRole('region', { name: 'Macros', exact: true }).getByRole('heading', { name: 'Macros', exact: true }),
+    // The page's title and the list's own heading both say Macros.
+    macrosWindow.getByRole('region', { name: 'Macros', exact: true }).getByRole('heading', { name: 'Macros', exact: true }).first(),
   ).toBeVisible()
   await expect(macrosWindow.getByRole('button', { name: 'New macro', exact: true })).toBeVisible()
   await expect(macrosWindow.getByLabel('Filter macros')).toBeVisible()

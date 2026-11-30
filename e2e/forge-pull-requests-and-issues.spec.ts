@@ -521,11 +521,13 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 		const forge = settings.locator('[data-forge-settings]');
 		await expect(forge).toBeVisible({ timeout: 30_000 });
 		await expect(forge).toContainText('octo');
-		await expect(forge.getByRole('radiogroup', { name: 'Repositories' })).toBeVisible();
+		await expect(forge.getByRole('combobox', { name: 'Repositories', exact: true })).toBeVisible();
 		await shot(settings, testInfo, '06-settings');
-		const issuesSwitch = forge.locator('[data-forge-switch="issuesOnHome"] input[type="checkbox"]');
+		const issuesSwitch = forge
+			.locator('[data-forge-switch="issuesOnHome"]')
+			.getByRole('switch', { name: 'Issues on Home', exact: true });
 		await expect(issuesSwitch).toBeChecked();
-		await forge.locator('[data-forge-switch="issuesOnHome"] .settings-switch').click();
+		await issuesSwitch.click();
 		await expect(issuesSwitch).not.toBeChecked({ timeout: 30_000 });
 		await settings.close();
 		// The switch is per extension: the built-in forges still offer Issues, so

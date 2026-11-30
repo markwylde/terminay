@@ -16,6 +16,7 @@ import {
 	Actions,
 	Banner,
 	Button,
+	CardPart,
 	Choice,
 	EmptyState,
 	Field,
@@ -27,7 +28,6 @@ import {
 	Section,
 	Status,
 	SwitchRow,
-	Text,
 	useConfirm,
 } from '@terminay/design-system';
 import type { ReactNode } from 'react';
@@ -1950,53 +1950,35 @@ export function SettingsWindow({
 
 	const renderCustomFileExtensionDefaults = () => (
 		<Section title="Custom extension defaults">
-			<Text>Choose which tab opens first for specific file extensions.</Text>
-			{draft.fileViewer.customFileExtensions.length === 0 ? (
-				<EmptyState
-					text="No custom extension defaults yet."
-					action={{
-						label: 'Add extension',
-						kind: 'outlined',
-						onPress: () => void addCustomFileExtension(),
-					}}
-				/>
-			) : (
-				<Form card label="Custom extension defaults">
-					{draft.fileViewer.customFileExtensions.map((entry, index) => (
-						<CustomFileExtensionRow
-							key={entry.extension}
-							defaultMode={entry.defaultMode}
-							extension={entry.extension}
-							index={index}
-							onRemove={(entryIndex) =>
-								void removeCustomFileExtension(entryIndex)
-							}
-							onUpdate={(entryIndex, patch) =>
-								void updateCustomFileExtension(entryIndex, patch)
-							}
-						/>
-					))}
+			<Form card label="Custom extension defaults">
+				{draft.fileViewer.customFileExtensions.map((entry, index) => (
+					<CustomFileExtensionRow
+						key={entry.extension}
+						defaultMode={entry.defaultMode}
+						extension={entry.extension}
+						index={index}
+						onRemove={(entryIndex) => void removeCustomFileExtension(entryIndex)}
+						onUpdate={(entryIndex, patch) =>
+							void updateCustomFileExtension(entryIndex, patch)
+						}
+					/>
+				))}
+				{draft.fileViewer.customFileExtensions.length === 0 ? (
+					<EmptyState
+						text="No custom extension defaults yet. Add one to choose which tab opens first for its files."
+						action={{
+							label: 'Add extension',
+							kind: 'outlined',
+							onPress: () => void addCustomFileExtension(),
+						}}
+					/>
+				) : (
 					<Actions>
-						<Button onClick={() => void addCustomFileExtension()}>
-							Add extension
-						</Button>
+						<Button onClick={() => void addCustomFileExtension()}>Add extension</Button>
 					</Actions>
-				</Form>
-			)}
+				)}
+			</Form>
 		</Section>
-	);
-
-	/** A control that still draws itself, in the row it was made for. */
-	const legacyRow = (field: SettingsFieldDefinition, control: ReactNode) => (
-		<div className="settings-edge">
-			<div className="settings-row settings-row--on-edge">
-				<div className="settings-row-info">
-					<span className="settings-row-label">{field.label}</span>
-					<span className="settings-row-description">{field.description}</span>
-				</div>
-				<div className="settings-row-control">{control}</div>
-			</div>
-		</div>
 	);
 
 	/** One setting: its label, its control, and its help or error. */
@@ -2042,14 +2024,14 @@ export function SettingsWindow({
 						}
 					/>
 					{state === 'installing' ? (
-						<div className="settings-edge">
+						<CardPart>
 							<progress
 								className="settings-parakeet-progress"
 								max={100}
 								value={installProgress}
 								aria-label={`Installing on-device dictation: ${installProgress}%`}
 							/>
-						</div>
+						</CardPart>
 					) : null}
 				</>
 			);
@@ -2057,19 +2039,25 @@ export function SettingsWindow({
 
 		if (field.key === 'dictation.endpointUrl') {
 			return (
-				legacyRow(
-					field,
-					<TranscriptionEndpointControl key={selectedServerPlaceId} value={String(value)} save={(next) => updateField(field, next)} />,
-				)
+				<TranscriptionEndpointControl
+					key={selectedServerPlaceId}
+					label={field.label}
+					description={field.description}
+					value={String(value)}
+					save={(next) => updateField(field, next)}
+				/>
 			);
 		}
 
 		if (field.key === 'dictation.customApiKey') {
 			return (
-				legacyRow(
-					field,
-					<DictationCredentialControl key={selectedServerPlaceId} client={serverAiClient} />,
-				)
+				<DictationCredentialControl
+					key={selectedServerPlaceId}
+					client={serverAiClient}
+					label={field.label}
+					description={field.description}
+					serverName={placeTitle}
+				/>
 			);
 		}
 
@@ -2444,16 +2432,16 @@ export function SettingsWindow({
 			>
 				<Section title={heading}>
 					{section.id === 'shell-launch' ? (
-						<div className="settings-edge settings-shell-profile-container">
-							{shellProfilesClient ? (
-								<ShellProfilesSettings
-									client={shellProfilesClient}
-									serverIdentity={serverIdentity}
-								/>
-							) : (
-								<Text>Connect to a server to manage shell profiles.</Text>
-							)}
-						</div>
+						shellProfilesClient ? (
+							<ShellProfilesSettings
+								client={shellProfilesClient}
+								serverIdentity={serverIdentity}
+							/>
+						) : (
+							<Form card label={heading}>
+								<EmptyState text="Connect to a server to manage shell profiles." />
+							</Form>
+						)
 					) : null}
 					{fields.length > 0 ? (
 						<Form card label={heading}>
@@ -2469,6 +2457,9 @@ export function SettingsWindow({
 									</Button>
 								</Actions>
 							) : null}
+							{section.categoryId === 'updates' && placeKind === 'device' ? (
+								<DeviceUpdatesNote deviceName={deviceName} />
+							) : null}
 						</Form>
 					) : null}
 					{section.id === 'file-viewer-refresh'
@@ -2476,24 +2467,15 @@ export function SettingsWindow({
 						: null}
 					{section.id === 'remote-access-metrics' &&
 					applicationClient !== undefined ? (
-						<div className="settings-edge">
-							<div className="settings-group">
-								<ConnectionMetricsSettings
-									client={applicationClient}
-									enabled={draft.remoteAccess.connectionMetrics}
-								/>
-							</div>
-						</div>
-					) : null}
-					{section.id === 'terminay-mcp' &&
-					connectedServersClient !== undefined ? (
-						<div className="settings-edge">
-							<div className="settings-group">
-								<ConnectedMcpServersSettings client={connectedServersClient} />
-							</div>
-						</div>
+						<ConnectionMetricsSettings
+							client={applicationClient}
+							enabled={draft.remoteAccess.connectionMetrics}
+						/>
 					) : null}
 				</Section>
+				{section.id === 'terminay-mcp' && connectedServersClient !== undefined ? (
+					<ConnectedMcpServersSettings client={connectedServersClient} />
+				) : null}
 			</div>
 		);
 	};
@@ -2849,7 +2831,7 @@ export function SettingsWindow({
 		return (
 			<MacrosCategory
 				editor={macroEditor}
-				render={({ detail, ...parts }) => renderShell(detail, parts)}
+				render={({ detail, ...parts }) => renderShell(detail, parts, { ownEdge: true })}
 			/>
 		);
 	}
@@ -2859,7 +2841,7 @@ export function SettingsWindow({
 		activeCategoryId === 'import-export' &&
 		importExportAvailable
 	) {
-		return renderShell(<ImportExportCategory />);
+		return renderShell(<ImportExportCategory />, undefined, { ownEdge: true });
 	}
 
 	if (!normalizedQuery && activeCategoryId === 'workflows' && workflowsAvailable) {
@@ -2869,7 +2851,7 @@ export function SettingsWindow({
 				{...(workflowSettings.unavailable === undefined
 					? {}
 					: { unavailable: workflowSettings.unavailable })}
-				render={({ detail, ...parts }) => renderShell(detail, parts)}
+				render={({ detail, ...parts }) => renderShell(detail, parts, { ownEdge: true })}
 			/>
 		);
 	}
@@ -2891,7 +2873,7 @@ export function SettingsWindow({
 						: { selectedId: selectionFor('servers') }),
 					onSelect: (id) => selectCollectionItem('servers', id),
 					render: ({ detail, list, detailTitle }) =>
-						renderShell(detail, { list, detailTitle }),
+						renderShell(detail, { list, detailTitle }, { ownEdge: true }),
 				})}
 			</>
 		);
@@ -2914,15 +2896,15 @@ export function SettingsWindow({
 						: 'Not exposed',
 					exposureActive: remoteStatus?.isRunning === true,
 					exposureDetail: (
-						<div className="settings-on-ruler">
+						<>
 							{filteredSections
 								.filter((section) => section.categoryId === 'remote')
 								.map((section) => renderSettingsSection(section))}
-						</div>
+						</>
 					),
 					selectedId: REMOTE_ACCESS_EXPOSURE_ID,
 					onSelect: () => {},
-					render: ({ detail }) => renderShell(detail),
+					render: ({ detail }) => renderShell(detail, undefined, { ownEdge: true }),
 				})}
 			</>
 		);
@@ -2961,7 +2943,7 @@ export function SettingsWindow({
 					onSelect: (id) => selectCollectionItem('extensions', id),
 					onExtensionsChange: setKnownExtensions,
 					render: ({ detail, ...parts }) =>
-						renderShell(detail, parts),
+						renderShell(detail, parts, { ownEdge: true }),
 				}}
 			/>
 		);
@@ -3036,14 +3018,12 @@ export function SettingsWindow({
 				</div>
 			) : null}
 			{displayedCategories.some((category) => category.id === 'extensions') ? (
-				<div className="settings-edge">
-					<ExtensionSettingsSection
-						applicationClient={applicationClient}
-						serverName={serverIdentity}
-						harnessSwitches={draft.agentIntegration.harnesses}
-						onHarnessSwitchChange={onHarnessSwitchChange}
-					/>
-				</div>
+				<ExtensionSettingsSection
+					applicationClient={applicationClient}
+					serverName={serverIdentity}
+					harnessSwitches={draft.agentIntegration.harnesses}
+					onHarnessSwitchChange={onHarnessSwitchChange}
+				/>
 			) : null}
 			{displayedCategories.map((cat) => {
 				if (cat.id === 'extensions' || cat.id === 'diagnostics' || cat.id === 'macros' || cat.id === 'workflows')
@@ -3051,7 +3031,7 @@ export function SettingsWindow({
 				// A server's Updates page is its release track, not settings fields.
 				if (cat.id === 'updates' && placeKind === 'server')
 					return (
-						<div key={cat.id} className="settings-edge">
+						<div key={cat.id}>
 							{renderServerUpdates?.({
 								openDeviceUpdates: () => selectPlace(DEVICE_PLACE_ID),
 							})}
@@ -3070,13 +3050,8 @@ export function SettingsWindow({
 				if (cat.id === 'updates')
 					return (
 						<div key={cat.id}>
-							<div className="settings-edge">
-								<DeviceUpdatesNote deviceName={deviceName} />
-							</div>
 							{sections.map(renderSection)}
-							<div className="settings-edge">
-								<DeviceUpdateVersions channel={draft.updateChannel} />
-							</div>
+							<DeviceUpdateVersions channel={draft.updateChannel} />
 						</div>
 					);
 

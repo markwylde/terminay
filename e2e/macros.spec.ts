@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { settingsCategory, settingsPageTitle } from './support/settings'
+import { chooseOption, libraryCategoryMenu, libraryCategoryMore, settingsCategory, settingsChoice, settingsPageTitle } from './support/settings'
 import { setProjectRoot } from './support/ui'
 
 const script = (page: Page) => page.getByLabel('Text to type')
@@ -124,7 +124,7 @@ test('shows a starter macro as text, inputs and a preview', async ({ appHarness,
   await expect(macros.getByLabel('Macro name')).toHaveValue('Say hello to person')
   await expect(script(macros).first()).toHaveValue('Say hello to {{Name of person}} with a {{Emoji}} emoji')
   await expect(inputRow(macros, 'Name of person').getByLabel('Label for Name of person')).toHaveValue('Name of person')
-  await expect(inputRow(macros, 'Emoji').getByLabel('Type for Emoji')).toHaveValue('emoji')
+  await expect(settingsChoice(inputRow(macros, 'Emoji'), 'Type')).toHaveAttribute('data-value', 'emoji')
   // The input with no default shows as its label; the one with a default shows the value.
   await expect(sequence(macros).first()).toHaveText('Say hello to Name of person with a 👋 emoji')
 
@@ -207,8 +207,8 @@ test('typing a placeholder adds an input', async ({ appHarness, mainWindow }) =>
 
   await script(macros).first().fill('echo "Hello {{target_name}}"')
   await expect(inputRow(macros, 'target_name').getByLabel('Label for target_name')).toHaveValue('Target name')
-  await expect(inputRow(macros, 'target_name').getByLabel('Type for target_name')).toHaveValue('text')
-  await expect(inputRow(macros, 'target_name').getByLabel('target_name is required')).toBeChecked()
+  await expect(settingsChoice(inputRow(macros, 'target_name'), 'Type')).toHaveAttribute('data-value', 'text')
+  await expect(inputRow(macros, 'target_name').getByRole('switch', { name: 'Required', exact: true })).toBeChecked()
   await expect(preview(macros).getByLabel(/Target name/)).toBeVisible()
 
   // Untouched, the input follows the text: remove the reference and it goes.
@@ -238,7 +238,7 @@ test('an edited input that is no longer referenced is kept as unused', async ({ 
   await script(macros).first().fill('deploy')
 
   await expect(inputRow(macros, 'env')).toHaveCount(1)
-  await expect(inputRow(macros, 'env').getByText('Not used in the text any more.')).toBeVisible()
+  await expect(inputRow(macros, 'env').getByText('Not used in the text any more', { exact: true })).toBeVisible()
   await save(macros)
   await reopen(macros, 'Unused Input Macro')
   await expect(inputRow(macros, 'env').getByLabel('Label for env')).toHaveValue('Environment')
@@ -280,7 +280,7 @@ test('saves choice options after raw text editing', async ({ appHarness, mainWin
   await script(macros).first().fill(
     "This is a test message:<% if (message === 'one') { %>This is the first message<% } else { %>This is the second message<% } %>",
   )
-  await inputRow(macros, 'message').getByLabel('Type for message').selectOption('select')
+  await chooseOption(inputRow(macros, 'message'), 'Type', 'select')
 
   const optionsEditor = inputRow(macros, 'message').locator('textarea')
   // Incomplete text is left exactly as typed.
@@ -288,7 +288,7 @@ test('saves choice options after raw text editing', async ({ appHarness, mainWin
   await expect(optionsEditor).toHaveValue('First|')
   await optionsEditor.fill('First|one\nSecond|two')
 
-  await preview(macros).getByLabel(/Message/).selectOption('two')
+  await chooseOption(preview(macros), 'Message', 'two')
   await expect(sequence(macros).first()).toHaveText('This is a test message:This is the second message')
 
   await save(macros)
@@ -358,7 +358,7 @@ test('a rejected save keeps the edits and says why', async ({ appHarness, mainWi
 
   await newMacro(macros, 'Broken Choice')
   await script(macros).first().fill('deploy {{env}}')
-  await inputRow(macros, 'env').getByLabel('Type for env').selectOption('select')
+  await chooseOption(inputRow(macros, 'env'), 'Type', 'select')
 
   await macros.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(macros.getByRole('alert')).toContainText('"Broken Choice: Env" needs at least one choice.')
@@ -380,25 +380,22 @@ test('creates, renames and removes a category', async ({ appHarness, mainWindow 
   await expect(macros.locator('[data-macro-category="Release"]').getByText('Empty. Drag a macro here.')).toBeVisible()
 
   // Add a macro to it from the category, then rename the category under it.
-  await categoryHeader(macros, 'Release').hover()
-  await macros.getByRole('button', { name: 'New macro in Release' }).click()
+  await libraryCategoryMenu(macros, 'Release', 'New macro')
   await macros.getByLabel('Macro name').fill('Tag a release')
-  await expect(macros.locator('#macro-category')).toHaveValue('Release')
+  await expect(settingsChoice(macros, 'Category')).toHaveAttribute('data-value', 'Release')
 
-  await categoryHeader(macros, 'Release').hover()
-  await macros.getByRole('button', { name: 'Rename category Release' }).click()
+  await libraryCategoryMenu(macros, 'Release', 'Rename')
   await macros.getByLabel('Category name').fill('Shipping')
   await macros.getByLabel('Category name').press('Enter')
   await expect(macros.locator('[data-macro-category="Shipping"] .macro-nav-item')).toHaveText(['Tag a release'])
-  await expect(macros.locator('#macro-category')).toHaveValue('Shipping')
+  await expect(settingsChoice(macros, 'Category')).toHaveAttribute('data-value', 'Shipping')
 
   await save(macros)
   await macros.reload()
   await expect(macros.locator('[data-macro-category="Shipping"] .macro-nav-item')).toHaveText(['Tag a release'])
 
   // Removing a category keeps its macros, without a category.
-  await categoryHeader(macros, 'Shipping').hover()
-  await macros.getByRole('button', { name: 'Remove category Shipping' }).click()
+  await libraryCategoryMenu(macros, 'Shipping', 'Remove category')
   await expect(categoryHeader(macros, 'Shipping')).toHaveCount(0)
   await expect(macros.locator('[data-macro-category=""] .macro-nav-item', { hasText: 'Tag a release' })).toHaveCount(1)
 })
@@ -407,18 +404,18 @@ test('assigns a macro from the editor', async ({ appHarness, mainWindow }) => {
   const macros = await appHarness.openMacrosSettings(mainWindow)
 
   await libraryItem(macros, 'Update OS').getByRole('button').click()
-  await macros.locator('#macro-category').selectOption({ label: 'New category…' })
-  await macros.locator('#macro-category').fill('Maintenance')
-  await macros.locator('#macro-category').press('Enter')
+  await chooseOption(macros, 'Category', 'New category…')
+  await macros.getByLabel('Category name').fill('Maintenance')
+  await macros.getByLabel('Category name').press('Enter')
 
   await expect(macros.locator('[data-macro-category="Maintenance"] .macro-nav-item')).toHaveText(['Update OS'])
-  await expect(macros.locator('#macro-category')).toHaveValue('Maintenance')
+  await expect(settingsChoice(macros, 'Category')).toHaveAttribute('data-value', 'Maintenance')
 
   await save(macros)
   await reopen(macros, 'Update OS')
-  await expect(macros.locator('#macro-category')).toHaveValue('Maintenance')
+  await expect(settingsChoice(macros, 'Category')).toHaveAttribute('data-value', 'Maintenance')
 
-  await macros.locator('#macro-category').selectOption({ label: 'No category' })
+  await chooseOption(macros, 'Category', 'No category')
   await expect(macros.locator('[data-macro-category="Maintenance"]').getByText('Empty. Drag a macro here.')).toBeVisible()
 })
 
@@ -530,11 +527,11 @@ categorised('hovering a category shows its actions without moving anything', asy
   await macros.mouse.move(700, 500)
   const atRest = await positions()
   await macros.screenshot({ path: testInfo.outputPath('library-at-rest.png') })
-  await expect(macros.getByRole('button', { name: 'Rename category pr' })).toBeHidden()
+  await expect(libraryCategoryMore(macros, 'pr')).toBeHidden()
 
   for (const category of ['pr', 'action', 'spec']) {
     await categoryHeader(macros, category).hover()
-    await expect(macros.getByRole('button', { name: `Rename category ${category}` })).toBeVisible()
+    await expect(libraryCategoryMore(macros, category)).toBeVisible()
     await expect(macros.getByRole('button', { name: `Reorder category ${category}` })).toBeVisible()
     // Every header and every macro is exactly where it was, at exactly the size it was.
     expect(await positions()).toEqual(atRest)
@@ -542,13 +539,14 @@ categorised('hovering a category shows its actions without moving anything', asy
   await categoryHeader(macros, 'pr').hover()
   await macros.screenshot({ path: testInfo.outputPath('library-hovering-pr.png') })
 
-  // The count gives way to the actions in the same space; "No category" has neither handle nor actions.
-  await expect(categoryHeader(macros, 'pr').locator('.macro-library-category-count')).toBeHidden()
+  // The count stays beside More, which has its place kept; "No category" has neither handle nor More.
+  await expect(categoryHeader(macros, 'pr').locator('.macro-library-category-count')).toBeVisible()
   await expect(categoryHeader(macros, 'action').locator('.macro-library-category-count')).toBeVisible()
-  await expect(macros.getByRole('button', { name: /category No category/ })).toHaveCount(0)
+  await expect(macros.getByRole('button', { name: /category No category|^No category category$/ })).toHaveCount(0)
+  await expect(macros.locator('[data-macro-category=""] .macro-library-category').getByRole('button')).toHaveCount(0)
 
   // Renaming in place keeps the row the same height too.
-  await macros.getByRole('button', { name: 'Rename category pr' }).click()
+  await libraryCategoryMenu(macros, 'pr', 'Rename')
   await expect(macros.getByLabel('Category name')).toBeVisible()
   expect(await positions()).toEqual(atRest)
   await macros.screenshot({ path: testInfo.outputPath('library-renaming-pr.png') })
@@ -634,7 +632,7 @@ test('a file field takes a typed path, a pasted file URL, and a dropped path', a
 
   await newMacro(macros, 'File Macro')
   await script(macros).first().fill('cat {{file}}')
-  await inputRow(macros, 'file').getByLabel('Type for file').selectOption('file')
+  await chooseOption(inputRow(macros, 'file'), 'Type', 'file')
   const field = preview(macros).getByLabel(/File/)
 
   await field.fill('/tmp/typed.txt')

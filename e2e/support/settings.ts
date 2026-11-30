@@ -123,3 +123,25 @@ export async function shortcutMenu(row: Locator, item: 'Clear shortcut' | 'Reset
   await row.getByRole('button', { name: / shortcut$/u }).click()
   await row.page().getByRole('menuitem', { name: item, exact: true }).click()
 }
+
+/** A category's heading row in the Macros or Workflows library. */
+export function libraryCategory(scope: Scope, category: string): Locator {
+  return scope.locator(`[data-macro-category=${JSON.stringify(category)}] .macro-library-category`)
+}
+
+/** The More button of a library category. A mouse sees it once the category is pointed at. */
+export function libraryCategoryMore(scope: Scope, category: string): Locator {
+  return libraryCategory(scope, category).getByRole('button', { name: `${category} category`, exact: true })
+}
+
+/** Chooses from a library category's More menu, the way a person does: point, press More, press the item. */
+export async function libraryCategoryMenu(scope: Scope, category: string, item: string): Promise<void> {
+  await libraryCategory(scope, category).hover()
+  await libraryCategoryMore(scope, category).click()
+  // By the item's label: an item may also carry a line of detail under it.
+  const page = pageOf(scope)
+  await page
+    .getByRole('menuitem')
+    .filter({ has: page.locator('.tds-item-label', { hasText: exactly(item) }) })
+    .click()
+}

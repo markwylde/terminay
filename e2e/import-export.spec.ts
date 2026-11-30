@@ -221,13 +221,20 @@ test('Import & Export copies items between attached servers and through a bundle
 		await ie.getByRole('button', { name: /^Review/ }).click();
 		const clashNode = ie.getByTestId('import-export-node-macro-IE Clash');
 		await expect(clashNode).toContainText('Differs on this server');
-		await expect(clashNode.getByRole('radio')).toHaveCount(3);
-		for (const choice of await clashNode.getByRole('radio').all())
-			await expect(choice).not.toBeChecked();
+		// Nothing is decided yet, and all three decisions are offered.
+		const decision = clashNode.getByRole('combobox', { name: 'What happens to IE Clash', exact: true });
+		await expect(decision).toHaveAttribute('data-value', '');
+		await expect(decision).toHaveText('Choose');
 		const apply = ie.getByRole('button', { name: 'Apply', exact: true });
 		await expect(apply).toBeDisabled();
 		await ie.screenshot({ path: path.join(SCREENSHOTS, '02-review.png') });
-		await clashNode.getByRole('radio', { name: 'Replace' }).check();
+		await decision.click();
+		const decisions = ie.getByRole('listbox', { name: 'What happens to IE Clash' }).getByRole('option');
+		await expect(decisions).toHaveText(['Replace', 'Keep both', 'Skip']);
+		for (const option of await decisions.all())
+			await expect(option).toHaveAttribute('aria-selected', 'false');
+		await decisions.filter({ hasText: 'Replace' }).click();
+		await expect(decision).toHaveAttribute('data-value', 'replace');
 		await expect(apply).toBeEnabled();
 		await apply.click();
 		await expect(ie.getByTestId('import-export-result-macro-IE Clash')).toContainText('Replaced');
@@ -241,8 +248,15 @@ test('Import & Export copies items between attached servers and through a bundle
 		}, bundlePath);
 		await copyMe.getByRole('checkbox').check();
 		await ie.getByRole('button', { name: 'Export selected…' }).click();
-		await expect(ie.getByRole('alertdialog', { name: 'Export' })).toContainText('plain text');
-		await ie.getByRole('button', { name: 'Save…' }).click();
+		// Exporting asks first and says the file is plain text; the harness answers Save.
+		const dialogs = await appHarness.dialogs(ie);
+		await expect
+			.poll(async () => (await dialogs.getCalls()).at(-1))
+			.toMatchObject({
+				kind: 'confirm',
+				message: expect.stringMatching(/^Export 1 item from [\s\S]*plain text/u),
+				response: true,
+			});
 		await expect(ie.getByRole('status').filter({ hasText: 'Exported.' })).toBeVisible();
 		const exported = JSON.parse(await readFile(bundlePath, 'utf8')) as {
 			format: string;

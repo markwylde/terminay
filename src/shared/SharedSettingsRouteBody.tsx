@@ -2,8 +2,11 @@ import {
   Banner,
   MenuButton,
   type Place,
+  Row,
   Search,
   SidebarPage,
+  StatusDot,
+  type StatusName,
   Text,
   usePageWide,
 } from '@terminay/design-system'
@@ -389,6 +392,14 @@ export function SettingsListColumn({
   )
 }
 
+/** The dot a list item's tone draws. The words beside it say the state. */
+const TONE_STATUS: Readonly<Record<NonNullable<SettingsListItem['tone']>, StatusName>> = {
+  ok: 'done',
+  warn: 'needs-you',
+  off: 'idle',
+  bad: 'failed',
+}
+
 /** Grouped rows of a collection category: a name and one status line each. */
 export function SettingsListSections({
   sections,
@@ -402,44 +413,44 @@ export function SettingsListSections({
   label: string
 }>) {
   const { showDetail } = useSettingsShellNavigation()
+  // One item with a dot gives every row the slot, so the names share a line.
+  const marks = sections.some((section) => section.items.some((item) => item.tone !== undefined))
   return (
     <nav aria-label={label} className="settings-list-sections">
       {sections.map((section) => (
         <div key={section.id} className="settings-list-section">
-          {section.label === '' ? null : <h3 className="settings-list-section-title">{section.label}</h3>}
+          {section.label === '' ? null : <h3 className="tds-sec settings-list-section-title">{section.label}</h3>}
           {section.items.length === 0 && section.emptyNote !== undefined ? (
-            <p className="settings-list-empty">{section.emptyNote}</p>
+            <p className="tds-help settings-list-empty">{section.emptyNote}</p>
           ) : null}
           {section.items.map((item) => {
             const selected = item.id === selectedId
             return (
-              <button
+              <Row
                 key={item.id}
-                type="button"
-                aria-current={selected ? 'true' : undefined}
                 className={`settings-list-item${selected ? ' settings-list-item--active' : ''}`}
-                onClick={() => {
+                selected={selected}
+                {...(marks
+                  ? { mark: item.tone === undefined ? null : <StatusDot status={TONE_STATUS[item.tone]} solid /> }
+                  : {})}
+                title={
+                  <span className="settings-list-item-label">
+                    {item.label}
+                    {item.unsaved ? (
+                      <span className="settings-list-item-unsaved">
+                        <span className="sr-only">Unsaved changes</span>
+                      </span>
+                    ) : null}
+                  </span>
+                }
+                {...(item.status === undefined
+                  ? {}
+                  : { detail: <span className="settings-list-item-status-text">{item.status}</span> })}
+                onPress={() => {
                   onSelect(item.id)
                   showDetail()
                 }}
-              >
-                <span className="settings-list-item-label">
-                  {item.label}
-                  {item.unsaved ? (
-                    <span className="settings-list-item-unsaved">
-                      <span className="sr-only">Unsaved changes</span>
-                    </span>
-                  ) : null}
-                </span>
-                {item.status === undefined ? null : (
-                  <span className="settings-list-item-status">
-                    {item.tone === undefined ? null : (
-                      <span className={`settings-status-dot settings-status-dot--${item.tone}`} aria-hidden="true" />
-                    )}
-                    <span className="settings-list-item-status-text">{item.status}</span>
-                  </span>
-                )}
-              </button>
+              />
             )
           })}
         </div>

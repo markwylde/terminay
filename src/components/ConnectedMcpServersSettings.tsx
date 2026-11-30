@@ -5,12 +5,22 @@ import type {
 	ConnectedServerStatus,
 } from '@terminay/client-core';
 import {
-	type FormEvent,
-	type ReactElement,
-	useCallback,
-	useEffect,
-	useState,
-} from 'react';
+	Actions,
+	Banner,
+	Button,
+	CardPart,
+	Choice,
+	EmptyState,
+	Field,
+	Form,
+	MenuButton,
+	Row,
+	Section,
+	Status,
+	type StatusName,
+	useConfirm,
+} from '@terminay/design-system';
+import { type ReactElement, useCallback, useEffect, useState } from 'react';
 import './ConnectedMcpServersSettings.css';
 
 /**
@@ -121,10 +131,28 @@ export function connectedServerStatusText(
 	return `Not connected: ${status.reason ?? 'it did not answer'}`;
 }
 
+/** The shared status word for a server's state; the sentence beside it says the rest. */
+function connectedServerStatusName(
+	status: ConnectedServerStatus | undefined,
+	enabled: boolean,
+): StatusName {
+	if (!enabled || status?.state === 'disabled') return 'stopped';
+	if (status === undefined || status.state === 'idle' || status.state === 'connected') return 'idle';
+	return 'failed';
+}
+
+const lowerFirst = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
+
+const TRANSPORTS = [
+	{ value: 'stdio', label: 'Local command' },
+	{ value: 'http', label: 'Remote URL' },
+];
+
 export function ConnectedMcpServersSettings(props: {
 	readonly client: ConnectedServersClient;
 }): ReactElement {
 	const { client } = props;
+	const confirm = useConfirm();
 	const [servers, setServers] = useState<readonly ConnectedServer[]>([]);
 	const [status, setStatus] = useState<readonly ConnectedServerStatus[]>([]);
 	const [draft, setDraft] = useState<Draft | null>(null);
@@ -167,10 +195,19 @@ export function ConnectedMcpServersSettings(props: {
 		}
 	};
 
-	const submit = async (event: FormEvent): Promise<void> => {
-		event.preventDefault();
-		if (draft === null) return;
+	const submit = async (): Promise<undefined> => {
+		if (draft === null || busy) return undefined;
 		if (await run(() => client.save(toConnectedServerSave(draft)))) setDraft(null);
+		return undefined;
+	};
+
+	const remove = async (server: ConnectedServer): Promise<void> => {
+		const yes = await confirm({
+			title: `Remove ${server.name}?`,
+			body: 'Terminay forgets how to reach it and the values saved for it, and agents lose its tools. This cannot be undone.',
+			verb: 'Remove',
+		});
+		if (yes) void run(() => client.remove(server.name));
 	};
 
 	const credentialRows = (kind: 'env' | 'headers', label: string): ReactElement => {
@@ -185,17 +222,20 @@ export function ConnectedMcpServersSettings(props: {
 						},
 			);
 		return (
-			<fieldset className="connected-servers-credentials">
-				<legend>{label}</legend>
-				{rows.some((row) => row.stored) ? (
-					<p className="connected-servers-hint">
-						Saved values are kept only while the {kind === 'env' ? 'command and arguments' : 'address'} stay
-						the same. Change {kind === 'env' ? 'them' : 'it'} and you will need to enter the values again.
-					</p>
-				) : null}
+			<CardPart
+				label={label}
+				className="connected-servers-credentials"
+				{...(rows.some((row) => row.stored)
+					? {
+							help: `Saved values are kept only while the ${kind === 'env' ? 'command and arguments' : 'address'} stay the same. Change ${kind === 'env' ? 'them' : 'it'} and you will need to enter the values again.`,
+						}
+					: {})}
+			>
 				{rows.map((row) => (
 					<div key={row.id} className="connected-servers-credential">
 						<input
+							className="tds-input"
+							data-mono=""
 							aria-label={`${label} name`}
 							value={row.name}
 							disabled={row.stored}
@@ -203,6 +243,7 @@ export function ConnectedMcpServersSettings(props: {
 							onChange={(event) => update(row.id, { name: event.target.value })}
 						/>
 						<input
+							className="tds-input"
 							aria-label={`${label} value for ${row.name || 'new entry'}`}
 							type="password"
 							autoComplete="off"
@@ -211,8 +252,8 @@ export function ConnectedMcpServersSettings(props: {
 							placeholder={row.stored ? 'Set. Type to replace.' : 'Value'}
 							onChange={(event) => update(row.id, { value: event.target.value })}
 						/>
-						<button
-							type="button"
+						<Button
+							kind="quiet"
 							aria-pressed={row.remove}
 							onClick={() =>
 								row.stored
@@ -225,11 +266,10 @@ export function ConnectedMcpServersSettings(props: {
 							}
 						>
 							{row.remove ? 'Keep' : 'Remove'}
-						</button>
+						</Button>
 					</div>
 				))}
-				<button
-					type="button"
+				<Button
 					onClick={() =>
 						setDraft((current) =>
 							current === null
@@ -245,189 +285,196 @@ export function ConnectedMcpServersSettings(props: {
 					}
 				>
 					Add {kind === 'env' ? 'variable' : 'header'}
-				</button>
-			</fieldset>
+				</Button>
+			</CardPart>
 		);
 	};
 
+	const problem =
+		error === null ? null : <Banner role="alert" title="The change was not saved" detail={error} />;
+
 	return (
 		<div className="connected-servers">
-			<div className="settings-row settings-row--stacked">
-				<div className="settings-row-info">
-					<span className="settings-row-label">Connected MCP servers</span>
-					<span className="settings-row-description">
-						Terminay connects to these servers and offers their tools to agents
-						through the Terminay MCP server. A tool that has an app shows it in a
-						window in the terminal the agent is running in. Connect a server here
-						instead of in the agent; in both, its tools appear twice.
-					</span>
-				</div>
-				{servers.length === 0 ? (
-					<p className="connected-servers-empty">No servers are connected.</p>
-				) : (
-					<ul className="connected-servers-list">
-						{servers.map((server) => {
-							const state = status.find((entry) => entry.name === server.name);
-							return (
-								<li key={server.name} className="connected-servers-item">
-									<div className="connected-servers-item-main">
-										<span className="connected-servers-name">{server.name}</span>
-										<span className="connected-servers-target">
-											{server.transport === 'stdio'
-												? [server.command, ...(server.args ?? [])].join(' ')
-												: server.url}
-										</span>
-										<span
-											className="connected-servers-status"
-											data-state={server.enabled ? (state?.state ?? 'idle') : 'disabled'}
-										>
-											{connectedServerStatusText(state, server.enabled)}
-										</span>
-									</div>
-									<div className="connected-servers-actions">
-										<button
-											type="button"
-											disabled={busy}
-											onClick={() =>
-												void run(() =>
-													client.save({
-														previousName: server.name,
-														name: server.name,
-														enabled: !server.enabled,
-														transport: server.transport,
-														...(server.command === undefined ? {} : { command: server.command }),
-														...(server.args === undefined ? {} : { args: server.args }),
-														...(server.url === undefined ? {} : { url: server.url }),
-													}),
-												)
-											}
-										>
-											{server.enabled ? 'Disable' : 'Enable'}
-										</button>
-										<button
-											type="button"
-											disabled={busy}
-											aria-label={`Edit ${server.name}`}
+			<Section title="Connected MCP servers">
+				{draft === null ? problem : null}
+				<Form card label="Connected MCP servers">
+					<Row
+						title="Servers Terminay connects to"
+						wrap
+						detail="Terminay connects to these servers and offers their tools to agents through the Terminay MCP server. A tool that has an app shows it in a window in the terminal the agent is running in. Connect a server here instead of in the agent; in both, its tools appear twice."
+						{...(draft === null
+							? {
+									action: (
+										<Button
 											onClick={() => {
 												setError(null);
-												setDraft(draftOf(server));
+												setDraft(draftOf());
 											}}
 										>
-											Edit
-										</button>
-										<button
-											type="button"
-											disabled={busy}
-											aria-label={`Remove ${server.name}`}
-											onClick={() => void run(() => client.remove(server.name))}
-										>
-											Remove
-										</button>
-									</div>
-								</li>
+											Add server
+										</Button>
+									),
+								}
+							: {})}
+					/>
+					{servers.length === 0 ? (
+						<EmptyState text="No servers are connected." />
+					) : (
+						servers.map((server) => {
+							const state = status.find((entry) => entry.name === server.name);
+							return (
+								<Row
+									key={server.name}
+									className="connected-servers-item"
+									wrap
+									title={server.name}
+									detail={
+										<>
+											<span className="connected-servers-target">
+												{server.transport === 'stdio'
+													? [server.command, ...(server.args ?? [])].join(' ')
+													: server.url}
+											</span>
+											<span
+												className="connected-servers-status"
+												data-state={server.enabled ? (state?.state ?? 'idle') : 'disabled'}
+											>
+												<Status
+													status={connectedServerStatusName(state, server.enabled)}
+													detail={lowerFirst(connectedServerStatusText(state, server.enabled))}
+												/>
+											</span>
+										</>
+									}
+									action={
+										<>
+											<Button
+												off={busy}
+												aria-label={`Edit ${server.name}`}
+												onClick={() => {
+													setError(null);
+													setDraft(draftOf(server));
+												}}
+											>
+												Edit
+											</Button>
+											<MenuButton
+												icon="more"
+												label={`${server.name} server`}
+												items={[
+													{
+														id: 'toggle',
+														label: server.enabled ? 'Disable' : 'Enable',
+														...(busy ? { off: 'Another change is being saved.' } : {}),
+														onSelect: () =>
+															void run(() =>
+																client.save({
+																	previousName: server.name,
+																	name: server.name,
+																	enabled: !server.enabled,
+																	transport: server.transport,
+																	...(server.command === undefined ? {} : { command: server.command }),
+																	...(server.args === undefined ? {} : { args: server.args }),
+																	...(server.url === undefined ? {} : { url: server.url }),
+																}),
+															),
+													},
+													{
+														id: 'remove',
+														label: 'Remove…',
+														danger: true,
+														...(busy ? { off: 'Another change is being saved.' } : {}),
+														onSelect: () => void remove(server),
+													},
+												]}
+											/>
+										</>
+									}
+								/>
 							);
-						})}
-					</ul>
-				)}
-				{draft === null ? (
-					<button
-						type="button"
-						className="connected-servers-add"
-						onClick={() => {
-							setError(null);
-							setDraft(draftOf());
-						}}
-					>
-						Add server
-					</button>
-				) : (
-					<form className="connected-servers-form" onSubmit={(event) => void submit(event)}>
-						<label>
-							<span>Name</span>
-							<input
+						})
+					)}
+				</Form>
+			</Section>
+			{draft === null ? null : (
+				<div className="connected-servers-form">
+					<Section title={draft.previousName === undefined ? 'Connect a server' : `Edit ${draft.previousName}`}>
+						{problem}
+						<Form
+							card
+							label={draft.previousName === undefined ? 'Connect a server' : `Edit ${draft.previousName}`}
+							onSubmit={submit}
+						>
+							<Field
+								label="Name"
 								value={draft.name}
 								placeholder="diagrams"
 								autoCapitalize="none"
 								spellCheck={false}
-								onChange={(event) => setDraft({ ...draft, name: event.target.value })}
-							/>
-							<small>
-								Lowercase letters, digits, and hyphens. Agents see its tools as{' '}
-								<code>{(draft.name.trim() || 'name')}__tool</code>.
-							</small>
-						</label>
-						<label>
-							<span>Kind</span>
-							<select
-								value={draft.transport}
-								onChange={(event) =>
-									setDraft({ ...draft, transport: event.target.value === 'http' ? 'http' : 'stdio' })
+								onChange={(name) => setDraft({ ...draft, name })}
+								help={
+									<>
+										Lowercase letters, digits, and hyphens. Agents see its tools as{' '}
+										<code>{draft.name.trim() || 'name'}__tool</code>.
+									</>
 								}
-							>
-								<option value="stdio">Local command</option>
-								<option value="http">Remote URL</option>
-							</select>
-						</label>
-						{draft.transport === 'stdio' ? (
-							<>
-								<label>
-									<span>Command</span>
-									<input
+							/>
+							<Choice
+								label="Kind"
+								value={draft.transport}
+								options={TRANSPORTS}
+								onChange={(transport) =>
+									setDraft({ ...draft, transport: transport === 'http' ? 'http' : 'stdio' })
+								}
+							/>
+							{draft.transport === 'stdio' ? (
+								<>
+									<Field
+										label="Command"
+										mono
 										value={draft.command}
 										placeholder="npx"
 										spellCheck={false}
-										onChange={(event) => setDraft({ ...draft, command: event.target.value })}
+										onChange={(command) => setDraft({ ...draft, command })}
+										help="Runs once per project, in the project’s folder."
 									/>
-									<small>Runs once per project, in the project’s folder.</small>
-								</label>
-								<label>
-									<span>Arguments</span>
-									<textarea
-										value={draft.args}
+									<Field
+										label="Arguments"
+										mono
 										rows={3}
+										value={draft.args}
 										placeholder={'-y\n@example/mcp-server'}
 										spellCheck={false}
-										onChange={(event) => setDraft({ ...draft, args: event.target.value })}
+										onChange={(args) => setDraft({ ...draft, args })}
+										help="One per line."
 									/>
-									<small>One per line.</small>
-								</label>
-								{credentialRows('env', 'Environment variables')}
-							</>
-						) : (
-							<>
-								<label>
-									<span>URL</span>
-									<input
+									{credentialRows('env', 'Environment variables')}
+								</>
+							) : (
+								<>
+									<Field
+										label="URL"
+										mono
 										value={draft.url}
 										placeholder="https://mcp.example.com/mcp"
 										spellCheck={false}
-										onChange={(event) => setDraft({ ...draft, url: event.target.value })}
+										onChange={(url) => setDraft({ ...draft, url })}
 									/>
-								</label>
-								{credentialRows('headers', 'Request headers')}
-							</>
-						)}
-						{error === null ? null : (
-							<p className="connected-servers-error" role="alert">
-								{error}
-							</p>
-						)}
-						<div className="connected-servers-form-actions">
-							<button type="submit" disabled={busy}>
-								{draft.previousName === undefined ? 'Connect server' : 'Save changes'}
-							</button>
-							<button type="button" disabled={busy} onClick={() => setDraft(null)}>
-								Cancel
-							</button>
-						</div>
-					</form>
-				)}
-				{draft === null && error !== null ? (
-					<p className="connected-servers-error" role="alert">
-						{error}
-					</p>
-				) : null}
-			</div>
+									{credentialRows('headers', 'Request headers')}
+								</>
+							)}
+							<Actions>
+								<Button kind="primary" type="submit" busy={busy}>
+									{draft.previousName === undefined ? 'Connect server' : 'Save changes'}
+								</Button>
+								<Button off={busy} onClick={() => setDraft(null)}>
+									Cancel
+								</Button>
+							</Actions>
+						</Form>
+					</Section>
+				</div>
+			)}
 		</div>
 	);
 }

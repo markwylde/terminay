@@ -1,3 +1,4 @@
+import { Form, Section } from '@terminay/design-system';
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { openExternalUrl, writeClipboardText } from '../host/nativeActions';
 import {
@@ -19,14 +20,18 @@ const OPTIONS: readonly Readonly<{
 	{ id: 'linux', label: 'Linux host', hint: 'systemd service' },
 ];
 
+const HEADING = "Don't have a server yet?";
+
 export interface ServerInstallGuideProps {
 	/** The version of the client showing the guide, when its host supplies
 	 * one. It only chooses which image the commands name. */
 	readonly version?: string;
+	/** Drawn as a named card of settings, for a design-system page. */
+	readonly card?: boolean;
 }
 
 /** How to start a Terminay server, for a person who has no pairing link yet. */
-export function ServerInstallGuide({ version }: ServerInstallGuideProps) {
+export function ServerInstallGuide({ version, card }: ServerInstallGuideProps) {
 	const headingId = useId();
 	const [option, setOption] = useState<InstallOption>('docker');
 	const optionRefs = useRef(new Map<InstallOption, HTMLButtonElement>());
@@ -49,13 +54,14 @@ export function ServerInstallGuide({ version }: ServerInstallGuideProps) {
 		optionRefs.current.get(next.id)?.focus();
 	};
 
-	return (
-		<section className="server-install-guide" aria-labelledby={headingId}>
-			<h3 id={headingId}>Don't have a server yet?</h3>
-			<p className="server-install-guide__lede">
-				Start one on the machine you want to reach, then paste the link it
-				prints into the field above.
-			</p>
+	const lede = (
+		<p className="server-install-guide__lede">
+			Start one on the machine you want to reach, then paste the link it
+			prints into the field above.
+		</p>
+	);
+	const body = (
+		<>
 			<div
 				className="server-install-guide__options"
 				role="radiogroup"
@@ -142,6 +148,24 @@ export function ServerInstallGuide({ version }: ServerInstallGuideProps) {
 					Installation guide
 				</ExternalLink>
 			</p>
+		</>
+	);
+	if (card)
+		return (
+			<Section title={HEADING}>
+				<Form card label="How to start a server">
+					<div className="tds-card-part server-install-guide server-install-guide--card">
+						{lede}
+						{body}
+					</div>
+				</Form>
+			</Section>
+		);
+	return (
+		<section className="server-install-guide" aria-labelledby={headingId}>
+			<h3 id={headingId}>{HEADING}</h3>
+			{lede}
+			{body}
 		</section>
 	);
 }

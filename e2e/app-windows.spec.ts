@@ -668,7 +668,7 @@ test('a connected server’s tool shows its MCP App in the calling terminal', as
 	await form.getByPlaceholder('Value').fill('s3cret-value');
 	await form.getByRole('button', { name: 'Connect server' }).click();
 	const item = servers.locator('.connected-servers-item', { hasText: 'diagrams' });
-	await expect(item).toContainText('Starts when an agent first needs it');
+	await expect(item).toContainText('starts when an agent first needs it');
 
 	// A saved credential is write-only: its name comes back, its value does not.
 	await item.getByRole('button', { name: 'Edit diagrams' }).click();
@@ -693,8 +693,8 @@ test('a connected server’s tool shows its MCP App in the calling terminal', as
 	await expect(rows(mainWindow)).toContainText('diagrams__plain');
 	// The app-only tool is hidden from the agent.
 	await expect(rows(mainWindow)).not.toContainText('diagrams__poll');
-	await expect(item).toContainText('Connected · 4 tools');
-	await expect(servers.locator('.connected-servers-item', { hasText: 'broken' })).toContainText('Not connected:');
+	await expect(item).toContainText('connected · 4 tools');
+	await expect(servers.locator('.connected-servers-item', { hasText: 'broken' })).toContainText('not connected:');
 
 	// --- a tool with a UI opens its app in this terminal --------------------
 	await call('call_connected_tool', { name: 'diagrams__draw', arguments: { shape: 'circle' } });
@@ -722,8 +722,9 @@ test('a connected server’s tool shows its MCP App in the calling terminal', as
 	await expect(windows(mainWindow)).toHaveCount(1);
 
 	// --- disabling the server withdraws its tools ---------------------------
-	await item.getByRole('button', { name: 'Disable' }).click();
-	await expect(item).toContainText('Disabled');
+	await item.getByRole('button', { name: 'diagrams server', exact: true }).click();
+	await settings.getByRole('menuitem', { name: 'Disable', exact: true }).click();
+	await expect(item).toContainText('disabled');
 	await call('call_connected_tool', { name: 'diagrams__plain', arguments: {} });
 	await expect(rows(mainWindow)).toContainText('RESULT call_connected_tool not_found');
 });
@@ -765,5 +766,5 @@ test('a published MCP Apps example server renders its view through the gateway',
 	// The server's own view, built with the official SDK, shows the time its
 	// tool returned.
 	await expect(view(app).locator('body')).toContainText(/20\d\d-\d\d-\d\dT/, { timeout: 30_000 });
-	await expect(item).toContainText('Connected · 1 tool');
+	await expect(item).toContainText('connected · 1 tool');
 });

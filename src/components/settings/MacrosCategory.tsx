@@ -1,6 +1,13 @@
+import { Banner, Button, Choice, EmptyState, Field, Form, Row, Section, useConfirm } from '@terminay/design-system'
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
-import { type SettingsCategoryParts, SettingsListColumn, useSettingsShellNavigation } from '../../shared/SharedSettingsRouteBody'
 import { SharedMacroLibraryPane } from '../../shared/SharedMacroLibraryPane'
+import { type SettingsCategoryParts, SettingsListColumn, useSettingsShellNavigation } from '../../shared/SharedSettingsRouteBody'
+import { MacroInputsTable } from '../macros/MacroInputsTable'
+import { MacroPreview } from '../macros/MacroPreview'
+import { MacroScriptEditor } from '../macros/MacroScriptEditor'
+import type { MacroEditor } from '../macros/useMacroEditor'
+import { NewCategoryField } from './NewCategoryField'
+import '../macros/MacrosCategory.css'
 
 type LibraryProps = Parameters<typeof SharedMacroLibraryPane>[0]
 
@@ -26,23 +33,17 @@ function MacroLibraryColumn({ onSelect, onCreate, ...props }: LibraryProps) {
 function NewMacroButton({ disabled, onCreate }: Readonly<{ disabled: boolean; onCreate: () => void }>) {
   const { showDetail } = useSettingsShellNavigation()
   return (
-    <button
-      type="button"
-      className="settings-list-add-button"
+    <Button
+      off={disabled}
       onClick={() => {
         onCreate()
         showDetail()
       }}
-      disabled={disabled}
     >
       New macro
-    </button>
+    </Button>
   )
 }
-import { MacroInputsTable } from '../macros/MacroInputsTable'
-import { MacroPreview } from '../macros/MacroPreview'
-import { MacroScriptEditor } from '../macros/MacroScriptEditor'
-import type { MacroEditor } from '../macros/useMacroEditor'
 
 const NEW_CATEGORY = '\u0000new'
 
@@ -79,13 +80,12 @@ export function MacrosCategory({
     updateSteps,
     updateField,
   } = editor
-  const [confirming, setConfirming] = useState<'delete' | 'reset' | null>(null)
+  const confirm = useConfirm()
   const [isNamingCategory, setIsNamingCategory] = useState(false)
   const titleInput = useRef<HTMLInputElement | null>(null)
 
   const selectMacro = (macroId: string) => {
     editor.selectMacro(macroId)
-    setConfirming(null)
     setIsNamingCategory(false)
   }
 
@@ -133,190 +133,170 @@ export function MacrosCategory({
     </SettingsListColumn>
   )
 
+  const commitCategory = (value: string) => {
+    setIsNamingCategory(false)
+    editor.assignNewCategory(value)
+  }
+
   const detailActions = (
-    <div className="macro-save-bar" data-dirty={isDirty}>
-      <span className={`macro-save-state${isDirty ? ' macro-save-state--dirty' : ''}`} role="status" aria-live="polite">
+    <>
+      <span
+        className={`settings-status macro-save-state${isDirty ? ' macro-save-state--dirty' : ''}`}
+        role="status"
+        aria-live="polite"
+      >
         {saveState}
       </span>
-      <button type="button" className="settings-secondary-button" onClick={editor.discard} disabled={!isDirty || isSaving}>
-        Discard
-      </button>
-      <button
-        type="button"
-        className="settings-primary-button"
+      <Button
+        kind="primary"
+        off={!isDirty}
+        busy={isSaving}
         onClick={() => void editor.save()}
-        disabled={!isDirty || isSaving}
         aria-keyshortcuts="Meta+S Control+S"
       >
-        {isSaving ? 'Saving…' : 'Save'}
-      </button>
-    </div>
+        Save
+      </Button>
+      <Button off={!isDirty || isSaving} onClick={editor.discard}>
+        Discard
+      </Button>
+    </>
   )
+
+  // No question: the macro is only deleted on save, and Discard brings it back.
+  const deleteMacro = () => editor.deleteSelectedMacro()
+
+  const resetMacros = async () => {
+    const yes = await confirm({
+      title: 'Reset all macros?',
+      body: 'Every macro and category on this server is replaced with the starter set, including changes you have not saved. This cannot be undone.',
+      verb: 'Reset',
+    })
+    if (yes) void editor.reset()
+  }
 
   const detail = (
     <>
-      {loadError ? <div className="settings-error-banner" role="alert">Macros could not be loaded. {loadError.message}</div> : null}
-      {errorText ? <div className="settings-error-banner macro-save-error" role="alert">{errorText}</div> : null}
+      {loadError ? <Banner role="alert" title="Macros could not be loaded" detail={loadError.message} /> : null}
+      {errorText ? (
+        <Banner role="alert" title="Not saved" detail={errorText} data={{ 'data-macro-save-error': '' }} />
+      ) : null}
 
       {selectedMacro === null ? (
-        <div className="settings-empty-hero">
-          <h2>{draft.macros.length === 0 ? 'No macros yet' : 'Select a macro to edit'}</h2>
-          <p>{draft.macros.length === 0 ? 'Create one with New macro.' : 'Choose one from the list, or create a new one.'}</p>
-        </div>
+        <Section title="Macros">
+          <Form card label="Macros">
+            <EmptyState
+              text={
+                draft.macros.length === 0
+                  ? 'No macros yet. Create one with New macro.'
+                  : 'No macro is selected. Choose one from the list, or create a new one.'
+              }
+            />
+          </Form>
+        </Section>
       ) : (
         <>
-          <section className="settings-section">
-            <div className="settings-group">
-              <label className="settings-row settings-row--field">
-                <span className="settings-row-label">Name</span>
-                <input
-                  ref={titleInput}
-                  className="settings-input-text"
-                  type="text"
-                  aria-label="Macro name"
-                  value={selectedMacro.title}
-                  onChange={(event) => updateMacro(selectedMacro.id, (macro) => ({ ...macro, title: event.target.value }))}
-                  placeholder="Macro name"
+          <Section title="Macro">
+            <Form card label="Macro">
+              <Field
+                label="Name"
+                aria-label="Macro name"
+                inputRef={(element: HTMLInputElement | null) => {
+              titleInput.current = element
+            }}
+                value={selectedMacro.title}
+                placeholder="Macro name"
+                onChange={(title) => updateMacro(selectedMacro.id, (macro) => ({ ...macro, title }))}
+              />
+              <Field
+                label="Description"
+                value={selectedMacro.description}
+                placeholder="Describe what this macro does…"
+                onChange={(description) => updateMacro(selectedMacro.id, (macro) => ({ ...macro, description }))}
+              />
+              {!canManageCategories ? null : isNamingCategory ? (
+                <NewCategoryField onCommit={commitCategory} onCancel={() => setIsNamingCategory(false)} />
+              ) : (
+                <Choice
+                  label="Category"
+                  value={selectedCategory}
+                  options={[
+                    ...draft.categories.map((category) => ({ value: category, label: category })),
+                    { value: '', label: 'No category' },
+                    { value: NEW_CATEGORY, label: 'New category…' },
+                  ]}
+                  onChange={(value) => {
+                    if (value === NEW_CATEGORY) {
+                      setIsNamingCategory(true)
+                      return
+                    }
+                    updateMacro(selectedMacro.id, (macro) => ({ ...macro, category: value }))
+                  }}
                 />
-              </label>
-              <label className="settings-row settings-row--field">
-                <span className="settings-row-label">Description</span>
-                <input
-                  className="settings-input-text"
-                  type="text"
-                  aria-label="Description"
-                  value={selectedMacro.description}
-                  onChange={(event) => updateMacro(selectedMacro.id, (macro) => ({ ...macro, description: event.target.value }))}
-                  placeholder="Describe what this macro does…"
+              )}
+            </Form>
+          </Section>
+
+          {/* Not named "Text to type": that is the name of each text block in the editor. */}
+          <Section title="What it types">
+            <Form card label="What it types">
+              <div className="tds-card-part macro-card-part macro-card-part--flush">
+                <MacroScriptEditor
+                  key={selectedMacro.id}
+                  steps={selectedMacro.steps}
+                  onChange={(steps) => updateSteps(selectedMacro.id, steps)}
                 />
-              </label>
-              {canManageCategories ? (
-                <div className="settings-row settings-row--field macro-category-row">
-                  <label className="settings-row-label" htmlFor="macro-category">Category</label>
-                  {isNamingCategory ? (
-                    <input
-                      autoFocus
-                      id="macro-category"
-                      className="settings-input-text"
-                      placeholder="Category name"
-                      maxLength={64}
-                      onBlur={(event) => {
-                        setIsNamingCategory(false)
-                        editor.assignNewCategory(event.currentTarget.value)
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter') {
-                          event.preventDefault()
-                          setIsNamingCategory(false)
-                          editor.assignNewCategory(event.currentTarget.value)
-                        } else if (event.key === 'Escape') {
-                          event.preventDefault()
-                          event.stopPropagation()
-                          setIsNamingCategory(false)
-                        }
-                      }}
-                    />
-                  ) : (
-                    <select
-                      id="macro-category"
-                      className="settings-select"
-                      value={selectedCategory}
-                      onChange={(event) => {
-                        const value = event.target.value
-                        if (value === NEW_CATEGORY) {
-                          setIsNamingCategory(true)
-                          return
-                        }
-                        updateMacro(selectedMacro.id, (macro) => ({ ...macro, category: value }))
-                      }}
-                    >
-                      {draft.categories.map((category) => (
-                        <option key={category} value={category}>{category}</option>
-                      ))}
-                      <option value="">No category</option>
-                      <option value={NEW_CATEGORY}>New category…</option>
-                    </select>
-                  )}
-                </div>
-              ) : null}
-            </div>
-          </section>
+                <p className="tds-help macro-card-note">Sent to the active terminal, top to bottom.</p>
+              </div>
+            </Form>
+          </Section>
 
-          <section className="settings-section">
-            <div className="settings-section-title-row">
-              <h3 className="settings-section-title">Text to type</h3>
-              <span className="settings-status">Sent to the active terminal, top to bottom</span>
-            </div>
-            <MacroScriptEditor
-              key={selectedMacro.id}
-              steps={selectedMacro.steps}
-              onChange={(steps) => updateSteps(selectedMacro.id, steps)}
-            />
-          </section>
+          <MacroInputsTable
+            fields={selectedMacro.fields}
+            unusedNames={unusedNames}
+            onUpdate={updateField}
+            onRemove={(fieldId) =>
+              updateMacro(selectedMacro.id, (macro) => ({ ...macro, fields: macro.fields.filter((field) => field.id !== fieldId) }))
+            }
+          />
 
-          <section className="settings-section">
-            <div className="settings-section-title-row">
-              <h3 className="settings-section-title">Inputs</h3>
-              <span className="settings-status">Asked each time the macro runs</span>
-            </div>
-            <MacroInputsTable
-              fields={selectedMacro.fields}
-              unusedNames={unusedNames}
-              onUpdate={updateField}
-              onRemove={(fieldId) =>
-                updateMacro(selectedMacro.id, (macro) => ({ ...macro, fields: macro.fields.filter((field) => field.id !== fieldId) }))
-              }
-            />
-          </section>
+          <MacroPreview
+            macro={selectedMacro}
+            values={previewValues[selectedMacro.id] ?? {}}
+            onValueChange={(name, value) =>
+              setPreviewValues((current) => ({ ...current, [selectedMacro.id]: { ...current[selectedMacro.id], [name]: value } }))
+            }
+          />
 
-          <section className="settings-section macro-preview-section" aria-label="Macro preview">
-            <MacroPreview
-              macro={selectedMacro}
-              values={previewValues[selectedMacro.id] ?? {}}
-              onValueChange={(name, value) =>
-                setPreviewValues((current) => ({ ...current, [selectedMacro.id]: { ...current[selectedMacro.id], [name]: value } }))
-              }
-            />
-          </section>
-
-          <section className="settings-section">
-            <h3 className="settings-section-title">Manage</h3>
-            <div className="settings-inline-actions">
-              <button type="button" className="settings-secondary-button" onClick={editor.duplicateSelectedMacro}>
-                Duplicate
-              </button>
-              <button
-                type="button"
-                className="settings-danger-button"
-                onClick={() => {
-                  if (confirming === 'delete') {
-                    editor.deleteSelectedMacro()
-                    setConfirming(null)
-                  } else {
-                    setConfirming('delete')
-                  }
-                }}
-                onBlur={() => setConfirming((current) => (current === 'delete' ? null : current))}
-              >
-                {confirming === 'delete' ? 'Click again to delete' : 'Delete'}
-              </button>
-              <button
-                type="button"
-                className="settings-danger-button settings-danger-button--quiet"
-                onClick={() => {
-                  if (confirming === 'reset') {
-                    setConfirming(null)
-                    void editor.reset()
-                  } else {
-                    setConfirming('reset')
-                  }
-                }}
-                onBlur={() => setConfirming((current) => (current === 'reset' ? null : current))}
-              >
-                {confirming === 'reset' ? 'Click again to replace every macro' : 'Reset all macros to the starter set'}
-              </button>
-            </div>
-          </section>
+          <Section title="Manage">
+            <Form card label="Manage">
+              <Row
+                title="Duplicate this macro"
+                detail="Makes a copy with the same text and inputs."
+                wrap
+                action={<Button onClick={editor.duplicateSelectedMacro}>Duplicate</Button>}
+              />
+              <Row
+                title="Delete this macro"
+                detail="It is deleted when you save. Until then, Discard brings it back."
+                wrap
+                action={
+                  <Button kind="danger" onClick={deleteMacro}>
+                    Delete
+                  </Button>
+                }
+              />
+              <Row
+                title="Reset all macros to the starter set"
+                detail="Replaces every macro on this server."
+                wrap
+                action={
+                  <Button kind="danger" onClick={() => void resetMacros()}>
+                    Reset…
+                  </Button>
+                }
+              />
+            </Form>
+          </Section>
         </>
       )}
     </>

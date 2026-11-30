@@ -5,6 +5,17 @@
  */
 
 import type { ForgeClientSettings, TerminayForgeClient } from '@terminay/client-core';
+import {
+	Actions,
+	Banner,
+	Button,
+	Choice,
+	Field,
+	Form,
+	Row,
+	Section,
+	SwitchRow,
+} from '@terminay/design-system';
 import { useCallback, useEffect, useState } from 'react';
 
 export type ForgeAccountView = Readonly<{
@@ -139,98 +150,99 @@ export function ForgeSettingsView({
 	const ownersReach = data.sources.some((source) => source.allReach === 'owners');
 	const change = (patch: Partial<ForgeClientSettings>) => onSettingsChange({ ...settings, ...patch });
 	const switchRow = (key: 'pullRequestsOnHome' | 'issuesOnHome' | 'projectTabs', label: string, description: string) => (
-		<div className="settings-row" data-forge-switch={key}>
-			<div className="settings-row-info">
-				<span className="settings-row-label">{label}</span>
-				<span className="settings-row-description">{description}</span>
-			</div>
-			<div className="settings-row-control">
-				<label className="settings-switch" aria-label={label}>
-					<input
-						type="checkbox"
-						checked={settings[key]}
-						disabled={busy}
-						onChange={(event) => change({ [key]: event.target.checked })}
-					/>
-					<span className="settings-slider"></span>
-				</label>
-			</div>
+		<div data-forge-switch={key}>
+			<SwitchRow
+				label={label}
+				detail={description}
+				checked={settings[key]}
+				onChange={(next) => {
+					if (!busy) change({ [key]: next });
+				}}
+			/>
 		</div>
 	);
+	const [addErrors, setAddErrors] = useState<{ server?: string; token?: string }>({});
 	return (
 		<div className="forge-settings" data-forge-settings="true" aria-busy={busy}>
-			{error === undefined ? null : (
-				<div className="settings-inline-error" role="alert">
-					<span>{error}</span>
-				</div>
-			)}
-			<h3 className="settings-section-title">Accounts</h3>
-			<div className="settings-group">
-				{data.accounts.length === 0 ? (
-					<div className="settings-row">
-						<span className="settings-row-description">
-							No account found. Sign in with the CLI, or add one with a token.
-						</span>
-					</div>
-				) : null}
-				{data.accounts.map((account) => (
-					<div
-						className="settings-row"
-						key={account.origin}
-						data-forge-account={account.origin}
-						data-forge-account-state={account.state}
-					>
-						<div className="settings-row-info">
-							<span className="settings-row-label">
-								{account.login} · {new URL(account.origin).host}
-							</span>
-							<span className="settings-row-description">
-								{account.state === 'rejected'
+			{error === undefined ? null : <Banner role="alert" title={error} />}
+			<Section title="Accounts">
+				<Form
+					card
+					label="Accounts"
+					onSubmit={() => {
+						if (adding === undefined || busy) return undefined;
+						// Pressing Add account says what is missing instead of doing nothing.
+						const errors = {
+							...(/^https:\/\/[^\s/]+/u.test(adding.trim())
+								? {}
+								: { server: 'Enter the server\u2019s address, starting with https://.' }),
+							...(token.trim().length > 0 ? {} : { token: 'Enter an access token.' }),
+						};
+						setAddErrors(errors);
+						if (errors.server !== undefined || errors.token !== undefined) return undefined;
+						void Promise.resolve(onAddAccount(adding.trim(), token)).then(() => {
+							setAdding(undefined);
+							setToken('');
+						});
+						return undefined;
+					}}
+				>
+					{data.accounts.length === 0 ? (
+						<Row
+							wrap
+							title="No account found"
+							detail="Sign in with the CLI, or add one with a token."
+						/>
+					) : null}
+					{data.accounts.map((account) => (
+						<Row
+							key={account.origin}
+							data-forge-account={account.origin}
+							data-forge-account-state={account.state}
+							wrap
+							title={`${account.login} · ${new URL(account.origin).host}`}
+							detail={
+								account.state === 'rejected'
 									? 'The server refused this account’s token. Sign in again.'
-									: `${CREDENTIAL_LABELS[account.credentialSource] ?? account.credentialSource}${account.owners.length > 1 ? ` · ${account.owners.length - 1} organisation${account.owners.length === 2 ? '' : 's'}` : ''}`}
-							</span>
-						</div>
-						<div className="settings-row-control forge-settings__buttons">
-							{account.state === 'rejected' ? (
-								<button
-									type="button"
-									className="settings-secondary-button settings-secondary-button--small"
-									disabled={busy}
-									onClick={() => {
-										setAdding(account.origin);
-										setToken('');
-									}}
-								>
-									Sign in
-								</button>
-							) : null}
-							{account.removable ? (
-								<button
-									type="button"
-									className="settings-secondary-button settings-secondary-button--small"
-									disabled={busy}
-									onClick={() => onRemoveAccount(account.origin)}
-								>
-									Remove
-								</button>
-							) : null}
-						</div>
-					</div>
-				))}
-				{data.accountErrors.map((message) => (
-					<div className="settings-row" key={message}>
-						<span className="settings-row-description" role="alert">
-							{message}
-						</span>
-					</div>
-				))}
-				{adding === undefined ? (
-					<div className="settings-row">
-						<div className="settings-row-control forge-settings__buttons">
-							<button
-								type="button"
-								className="settings-secondary-button settings-secondary-button--small"
-								disabled={busy}
+									: `${CREDENTIAL_LABELS[account.credentialSource] ?? account.credentialSource}${account.owners.length > 1 ? ` · ${account.owners.length - 1} organisation${account.owners.length === 2 ? '' : 's'}` : ''}`
+							}
+							{...(account.state === 'rejected' || account.removable
+								? {
+										action: (
+											<>
+												{account.state === 'rejected' ? (
+													<Button
+														busy={busy}
+														onClick={() => {
+															setAdding(account.origin);
+															setToken('');
+														}}
+													>
+														Sign in
+													</Button>
+												) : null}
+												{account.removable ? (
+													<Button
+														busy={busy}
+														aria-label={`Remove ${account.login} on ${new URL(account.origin).host}`}
+														onClick={() => onRemoveAccount(account.origin)}
+													>
+														Remove
+													</Button>
+												) : null}
+											</>
+										),
+									}
+								: {})}
+						/>
+					))}
+					{data.accountErrors.map((message) => (
+						<Row key={message} role="alert" wrap title="An account could not be read" detail={message} />
+					))}
+					{adding === undefined ? (
+						<Actions>
+							<Button
+								busy={busy}
 								data-forge-add-account="true"
 								onClick={() => {
 									setAdding('');
@@ -238,129 +250,116 @@ export function ForgeSettingsView({
 								}}
 							>
 								Add account…
-							</button>
-							<button
-								type="button"
-								className="settings-secondary-button settings-secondary-button--small"
-								disabled={busy}
-								onClick={onRecheck}
-							>
+							</Button>
+							<Button busy={busy} onClick={onRecheck}>
 								Check again
-							</button>
-						</div>
-					</div>
-				) : (
-					<form
-						className="settings-row forge-settings__add"
-						data-forge-add-account-form="true"
-						onSubmit={(event) => {
-							event.preventDefault();
-							const origin = adding.trim();
-							void Promise.resolve(onAddAccount(origin, token)).then(() => {
-								setAdding(undefined);
-								setToken('');
-							});
-						}}
-					>
-						<label className="forge-field forge-field--stack">
-							<span className="settings-row-label">Server</span>
-							<input
-								className="settings-input-text"
+							</Button>
+						</Actions>
+					) : (
+						<div data-forge-add-account-form="true">
+							<Field
+								label="Server"
 								placeholder="https://git.example.com"
 								value={adding}
-								onChange={(event) => setAdding(event.target.value)}
+								onChange={(value) => {
+									setAdding(value);
+									setAddErrors((now) => ({ ...(now.token === undefined ? {} : { token: now.token }) }));
+								}}
+								autoComplete="off"
+								spellCheck={false}
+								{...(addErrors.server === undefined ? {} : { error: addErrors.server })}
 							/>
-						</label>
-						<label className="forge-field forge-field--stack">
-							<span className="settings-row-label">Access token</span>
-							<input
-								className="settings-input-text"
+							<Field
+								label="Access token"
 								type="password"
 								autoComplete="off"
 								value={token}
-								onChange={(event) => setToken(event.target.value)}
+								onChange={(value) => {
+									setToken(value);
+									setAddErrors((now) => ({ ...(now.server === undefined ? {} : { server: now.server }) }));
+								}}
+								{...(addErrors.token === undefined ? {} : { error: addErrors.token })}
 							/>
-						</label>
-						<div className="forge-settings__buttons">
-							<button
-								type="submit"
-								className="settings-secondary-button settings-secondary-button--small"
-								disabled={busy || !/^https:\/\/[^\s/]+/u.test(adding.trim()) || token.trim().length === 0}
-							>
-								Add
-							</button>
-							<button
-								type="button"
-								className="settings-secondary-button settings-secondary-button--small"
-								onClick={() => setAdding(undefined)}
-							>
-								Cancel
-							</button>
+							<Actions>
+								<Button type="submit" busy={busy}>
+									Add account
+								</Button>
+								<Button
+									onClick={() => {
+										setAdding(undefined);
+										setAddErrors({});
+									}}
+								>
+									Cancel
+								</Button>
+							</Actions>
 						</div>
-					</form>
-				)}
-			</div>
-			<h3 className="settings-section-title">Repositories</h3>
-			<div className="settings-group" role="radiogroup" aria-label="Repositories">
-				{(
-					[
-						[
-							'all',
-							ownersReach ? 'Everything my accounts and their organisations own' : 'Everything I can access',
-							ownersReach
-								? 'Others’ repositories you work on still appear under Involved.'
-								: 'Every repository your accounts can read.',
-						],
-						['openProjects', 'Repositories of open projects', 'Only repositories open as a project here.'],
-						['owners', 'Chosen owners', 'Only repositories owned by the users and organisations you choose.'],
-					] as const
-				).map(([value, label, description]) => (
-					<label className="settings-row forge-settings__choice" key={value} data-forge-repositories={value}>
-						<input
-							type="radio"
-							name={`forge-repositories-${data.sources[0]?.extensionId ?? ''}`}
-							checked={settings.repositories === value}
-							disabled={busy}
-							onChange={() => change({ repositories: value })}
-						/>
-						<span className="settings-row-info">
-							<span className="settings-row-label">{label}</span>
-							<span className="settings-row-description">{description}</span>
-						</span>
-					</label>
-				))}
-				{settings.repositories === 'owners' ? (
-					<div className="settings-row forge-settings__owners" data-forge-owner-catalogue="true">
-						{data.owners.length === 0 ? (
-							<span className="settings-row-description">No owners known yet. Add an account first.</span>
-						) : (
-							data.owners.map((owner) => (
-								<label key={owner} className="forge-check-label">
-									<input
-										type="checkbox"
+					)}
+				</Form>
+			</Section>
+			<Section title="Repositories">
+				<Form card label="Repositories">
+					<Choice
+						label="Repositories"
+						value={settings.repositories}
+						off={busy}
+						options={[
+							{
+								value: 'all',
+								label: ownersReach
+									? 'Everything my accounts and their organisations own'
+									: 'Everything I can access',
+								detail: ownersReach
+									? 'Others’ repositories you work on still appear under Involved.'
+									: 'Every repository your accounts can read.',
+							},
+							{
+								value: 'openProjects',
+								label: 'Repositories of open projects',
+								detail: 'Only repositories open as a project here.',
+							},
+							{
+								value: 'owners',
+								label: 'Chosen owners',
+								detail: 'Only repositories owned by the users and organisations you choose.',
+							},
+						]}
+						onChange={(value) => change({ repositories: value as ForgeClientSettings['repositories'] })}
+						help="Which repositories this extension lists."
+						data={{ 'data-forge-repositories': settings.repositories }}
+					/>
+					{settings.repositories === 'owners' ? (
+						<div data-forge-owner-catalogue="true">
+							{data.owners.length === 0 ? (
+								<Row wrap title="No owners known yet" detail="Add an account first." />
+							) : (
+								data.owners.map((owner) => (
+									<SwitchRow
+										key={owner}
+										label={owner}
 										checked={settings.owners.includes(owner)}
-										disabled={busy}
-										onChange={(event) =>
+										onChange={(next) => {
+											if (busy) return;
 											change({
-												owners: event.target.checked
+												owners: next
 													? [...settings.owners, owner]
 													: settings.owners.filter((candidate) => candidate !== owner),
-											})
-										}
+											});
+										}}
 									/>
-									{owner}
-								</label>
-							))
-						)}
-					</div>
-				) : null}
-			</div>
-			<h3 className="settings-section-title">Pull requests and issues</h3>
-			<div className="settings-group">
-				{switchRow('pullRequestsOnHome', 'Pull Requests on Home', 'List pull requests in Home’s sidebar.')}
-				{switchRow('issuesOnHome', 'Issues on Home', 'List issues in Home’s sidebar.')}
-				{switchRow('projectTabs', 'Project Git tab', 'Show issues and pull requests in a Git tab of a project whose remote this extension claims.')}
-			</div>
+								))
+							)}
+						</div>
+					) : null}
+				</Form>
+			</Section>
+			<Section title="Pull requests and issues">
+				<Form card label="Pull requests and issues">
+					{switchRow('pullRequestsOnHome', 'Pull requests on Home', 'List pull requests in Home’s sidebar.')}
+					{switchRow('issuesOnHome', 'Issues on Home', 'List issues in Home’s sidebar.')}
+					{switchRow('projectTabs', 'Project Git tab', 'Show issues and pull requests in a Git tab of a project whose remote this extension claims.')}
+				</Form>
+			</Section>
 		</div>
 	);
 }

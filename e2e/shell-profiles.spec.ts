@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { chooseOption, settingsChoice } from './support/settings';
 import { settledTerminalSessionId } from './support/terminal-session';
 import {
 	cancelEditWindow,
@@ -12,8 +13,26 @@ const profileSecret = 'not-visible-in-catalogue';
 
 function profileCard(page: Page, name: string): Locator {
 	return page.locator('.shell-profile-card').filter({
-		has: page.locator('.shell-profile-card__title strong', { hasText: name }),
+		has: page.locator('.shell-profile-card__title', { hasText: name }),
 	});
+}
+
+/** The options a choice offers, read the way a person does: open it, look, close it. */
+async function withOptions(
+	choice: Locator,
+	check: (list: Locator) => Promise<void>,
+): Promise<void> {
+	await choice.click();
+	const list = choice.page().getByRole('listbox');
+	await expect(list).toBeVisible();
+	await check(list);
+	await choice.page().keyboard.press('Escape');
+	await expect(list).toHaveCount(0);
+}
+
+/** Opens a custom profile's More menu. */
+async function openProfileMenu(card: Locator, name: string): Promise<void> {
+	await card.getByRole('button', { name: `${name} profile`, exact: true }).click();
 }
 
 async function openShellSettings(
@@ -49,8 +68,10 @@ async function createProfile(
 	});
 	await expect(editor).toBeVisible();
 	await editor.getByLabel('Name').fill(name);
-	await editor.getByLabel('Target type').selectOption('system');
-	await editor.getByText('Advanced launch options').click();
+	await chooseOption(editor, 'Target type', 'system');
+	await expect(
+		editor.getByRole('heading', { name: 'Advanced launch options' }),
+	).toBeVisible();
 	await editor.getByRole('button', { name: 'Add argument' }).click();
 	await editor
 		.getByRole('textbox', { name: 'Arguments 1', exact: true })
@@ -77,18 +98,18 @@ test.describe('shell profiles', () => {
 		);
 
 		const settingsWindow = await openShellSettings(appHarness, mainWindow);
+		// The defaults and each group of profiles sit in a card.
 		await expect(
-			settingsWindow.locator('.shell-profiles-overview'),
-		).toHaveClass(/settings-group/);
+			settingsWindow.locator('.shell-profiles-overview .tds-card'),
+		).toBeVisible();
 		await expect(
-			settingsWindow.locator('.shell-profile-list').first(),
-		).toHaveClass(/settings-group/);
+			settingsWindow.locator('.tds-card .shell-profile-list').first(),
+		).toBeVisible();
+		const defaultProfile = settingsChoice(settingsWindow, 'Default shell profile');
+		await expect(defaultProfile).toHaveAttribute('data-value', 'system');
 		await expect(
-			settingsWindow.getByLabel('Default shell profile'),
-		).toHaveValue('system');
-		await expect(
-			settingsWindow.getByLabel('New terminals start in'),
-		).toHaveValue('current');
+			settingsChoice(settingsWindow, 'New terminals start in'),
+		).toHaveAttribute('data-value', 'current');
 
 		const discoveredCards = settingsWindow
 			.locator('.shell-profile-group')
@@ -96,14 +117,17 @@ test.describe('shell profiles', () => {
 			.locator('.shell-profile-card');
 		await expect(discoveredCards.first()).toBeVisible();
 		const discoveredName = (
-			await discoveredCards.first().locator('strong').textContent()
+			await discoveredCards
+				.first()
+				.locator('.shell-profile-card__title')
+				.textContent()
 		)?.trim();
 		expect(discoveredName).toBeTruthy();
-		await expect(
-			settingsWindow
-				.getByLabel('Default shell profile')
-				.locator('option', { hasText: discoveredName! }),
-		).toHaveCount(0);
+		await withOptions(defaultProfile, async (list) => {
+			await expect(
+				list.getByRole('option', { name: discoveredName!, exact: true }),
+			).toHaveCount(0);
+		});
 		await discoveredCards.first().getByRole('button', { name: 'Copy' }).click();
 		const copiedEditor = settingsWindow.getByRole('dialog', {
 			name: 'Create shell profile',
@@ -124,19 +148,17 @@ test.describe('shell profiles', () => {
 		const editor = settingsWindow.getByRole('dialog', {
 			name: 'Edit shell profile',
 		});
-		await editor.getByText('Advanced launch options').click();
 		await expect(editor.getByLabel('Environment value 1')).toHaveValue(
 			profileSecret,
 		);
 		await editor.getByRole('button', { name: 'Cancel' }).click();
 
-		const defaultOption = settingsWindow
-			.getByLabel('Default shell profile')
-			.getByRole('option', { name: profileName, exact: true });
-		await expect(defaultOption).toBeEnabled();
-		await settingsWindow
-			.getByLabel('Default shell profile')
-			.selectOption({ label: profileName });
+		await withOptions(defaultProfile, async (list) => {
+			await expect(
+				list.getByRole('option', { name: profileName, exact: true }),
+			).not.toHaveAttribute('aria-disabled', 'true');
+		});
+		await chooseOption(settingsWindow, 'Default shell profile', profileName);
 		await expect(card).toContainText('Server default');
 		await settingsWindow.close();
 
@@ -161,12 +183,15 @@ test.describe('shell profiles', () => {
 		const referencedSettings = await openShellSettings(appHarness, mainWindow);
 		const referencedCard = profileCard(referencedSettings, profileName);
 		await expect(referencedCard).toContainText('1 project');
-		await expect(
-			referencedCard.getByRole('button', { name: 'Delete' }),
-		).toBeDisabled();
-		await expect(
-			referencedCard.getByRole('button', { name: 'Delete' }),
-		).toHaveAttribute('title', /server default|referenced projects/);
+		// Delete is off, and says why, in the profile's More menu.
+		await openProfileMenu(referencedCard, profileName);
+		const deleteItem = referencedSettings.getByRole('menuitem', {
+			name: /^Delete…/u,
+		});
+		await expect(deleteItem).toHaveAttribute('aria-disabled', 'true');
+		await expect(deleteItem).toContainText(
+			/server default|projects that use it/,
+		);
 	});
 
 	test('preserves editor input on a duplicate-name conflict', async ({
@@ -196,13 +221,25 @@ test.describe('shell profiles', () => {
 			'aria-invalid',
 			'true',
 		);
-		await expect(
-			conflictingEditor.locator('.shell-profile-field-error'),
-		).toContainText(/already|duplicate|unique/i);
+		await expect(conflictingEditor.getByRole('alert')).toContainText(
+			/already|duplicate|unique/i,
+		);
 		await conflictingEditor.getByRole('button', { name: 'Cancel' }).click();
 
 		const currentCard = profileCard(settingsWindow, 'Conflicting profile name');
-		await currentCard.getByRole('button', { name: 'Delete' }).click();
+		await openProfileMenu(currentCard, 'Conflicting profile name');
+		await settingsWindow
+			.getByRole('menuitem', { name: 'Delete…', exact: true })
+			.click();
+		// Deleting asks first, naming the profile; the harness answers yes.
+		const dialogs = await appHarness.dialogs(settingsWindow);
+		await expect
+			.poll(async () => (await dialogs.getCalls()).at(-1))
+			.toMatchObject({
+				kind: 'confirm',
+				message: expect.stringContaining('Delete Conflicting profile name?'),
+				response: true,
+			});
 		await expect(currentCard).toHaveCount(0);
 	});
 
@@ -227,14 +264,13 @@ test.describe('shell profiles', () => {
 			'Unavailable executable',
 		);
 		await expect(unavailableCard).toContainText(/unavailable/i);
-		await expect(
-			settingsWindow.getByLabel('Default shell profile'),
-		).toHaveValue('system');
-		await expect(
-			settingsWindow
-				.getByLabel('Default shell profile')
-				.locator('option', { hasText: 'Unavailable executable' }),
-		).toHaveAttribute('disabled', '');
+		const defaultProfile = settingsChoice(settingsWindow, 'Default shell profile');
+		await expect(defaultProfile).toHaveAttribute('data-value', 'system');
+		await withOptions(defaultProfile, async (list) => {
+			await expect(
+				list.getByRole('option', { name: /^Unavailable executable/u }),
+			).toHaveAttribute('aria-disabled', 'true');
+		});
 
 		await unavailableCard.getByRole('button', { name: 'Edit' }).click();
 		const repairEditor = settingsWindow.getByRole('dialog', {
@@ -267,30 +303,38 @@ test.describe('shell profiles', () => {
 		});
 		await closeButton.focus();
 		await settingsWindow.keyboard.press('Shift+Tab');
-		await expect(
-			editor.getByRole('button', { name: 'Validate and save' }),
-		).toBeFocused();
+		// Focus wraps to the editor's last control.
+		await expect(editor.getByRole('button', { name: 'Cancel' })).toBeFocused();
+		await settingsWindow.keyboard.press('Tab');
+		await expect(closeButton).toBeFocused();
 
 		await settingsWindow.keyboard.press('Escape');
 		await expect(editor).toHaveCount(0);
 		await expect(newProfileButton).toBeFocused();
 
 		await settingsWindow.setViewportSize({ width: 560, height: 720 });
+		// A narrow window shows the defaults as a band to both edges, with each
+		// choice inside it.
+		const band = settingsWindow.locator('.shell-profiles-overview .tds-card');
 		await expect
-			.poll(
-				async () =>
-					await settingsWindow
-						.locator('.shell-profiles-overview .settings-row')
-						.first()
-						.evaluate(
-							(element) =>
-								getComputedStyle(element).flexDirection,
-						),
-			)
-			.toBe('column');
-		await expect(
-			settingsWindow.locator('.shell-profile-card').first(),
-		).toHaveCSS('flex-direction', 'column');
+			.poll(async () => {
+				const box = await band.boundingBox();
+				return box === null ? null : [Math.round(box.x), Math.round(box.width)];
+			})
+			.toEqual([0, 560]);
+		const choiceBox = await settingsChoice(
+			settingsWindow,
+			'Default shell profile',
+		).boundingBox();
+		expect(choiceBox!.x).toBeGreaterThanOrEqual(0);
+		expect(choiceBox!.x + choiceBox!.width).toBeLessThanOrEqual(560);
+		const firstCard = settingsWindow.locator('.shell-profile-card').first();
+		await expect(firstCard).toBeVisible();
+		const cardBox = await firstCard.boundingBox();
+		const copyBox = await firstCard.getByRole('button').last().boundingBox();
+		expect(cardBox!.x).toBeGreaterThanOrEqual(0);
+		expect(cardBox!.x + cardBox!.width).toBeLessThanOrEqual(560);
+		expect(copyBox!.x + copyBox!.width).toBeLessThanOrEqual(560);
 		await newProfileButton.click();
 		const narrowEditor = settingsWindow.getByRole('dialog', {
 			name: 'Create shell profile',

@@ -33,7 +33,11 @@ async function bundle(entryPoint, outputName) {
 }
 
 const views = await bundle('src/forge/ForgeViews.tsx', 'views.cjs');
-const settingsModule = await bundle('src/forge/ForgeSettings.tsx', 'settings.cjs');
+// The settings are design-system parts, whose choices need the design root
+// above them: both come from one bundle so they share it.
+const settingsModule = await bundle('scripts/fixtures/forge-settings-entry.ts', 'settings.cjs');
+const settingsHtml = (props) =>
+	html(h(settingsModule.DesignRoot, null, h(settingsModule.ForgeSettingsView, props)));
 const homeModule = await bundle('src/forge/ForgeHome.tsx', 'forge-home.cjs');
 const separatorModule = await bundle('src/components/PaneEdgeSeparator.tsx', 'pane-edge-separator.cjs');
 const { HomeView } = await bundle('src/workspace/HomeView.tsx', 'home-view.cjs');
@@ -499,7 +503,7 @@ const settingsData = (overrides = {}) => ({
 });
 
 test('Settings lists detected accounts and asks a rejected one to sign in', () => {
-	const markup = html(h(settingsModule.ForgeSettingsView, { data: settingsData(), busy: false, onSettingsChange() {}, onAddAccount() {}, onRemoveAccount() {}, onRecheck() {} }));
+	const markup = settingsHtml({ data: settingsData(), busy: false, onSettingsChange() {}, onAddAccount() {}, onRemoveAccount() {}, onRecheck() {} });
 	assert.match(markup, /data-forge-account="https:\/\/github.com" data-forge-account-state="ready"/u);
 	assert.match(markup, /From the CLI login · 1 organisation/u);
 	assert.match(markup, /data-forge-account-state="rejected"[\s\S]*?Sign in again[\s\S]*?>Sign in<\/button>[\s\S]*?>Remove</u);
@@ -507,14 +511,23 @@ test('Settings lists detected accounts and asks a rejected one to sign in', () =
 });
 
 test('Settings shows the owner catalogue, the owners reach label, and the switches', () => {
-	const markup = html(h(settingsModule.ForgeSettingsView, { data: settingsData(), busy: false, onSettingsChange() {}, onAddAccount() {}, onRemoveAccount() {}, onRecheck() {} }));
-	assert.match(markup, /Everything my accounts and their organisations own/u);
+	const render = (data) => settingsHtml({ data, busy: false, onSettingsChange() {}, onAddAccount() {}, onRemoveAccount() {}, onRecheck() {} });
+	const markup = render(settingsData());
+	// Repositories is a choice: closed, it shows what is chosen.
+	assert.match(markup, /role="combobox"[^>]*data-value="owners"[^>]*>(?:<[^>]*>)*Chosen owners</u);
 	assert.match(markup, /data-forge-owner-catalogue="true"/u);
-	assert.match(markup, /<input type="checkbox" checked=""\/>acme/u);
-	assert.match(markup, /<input type="checkbox"\/>octo/u);
-	assert.match(markup, /data-forge-switch="issuesOnHome"[\s\S]*?<input type="checkbox"\/>/u);
-	const readable = settingsData({ sources: [{ ...settingsData().sources[0], allReach: 'readable' }] });
-	assert.match(html(h(settingsModule.ForgeSettingsView, { data: readable, busy: false, onSettingsChange() {}, onAddAccount() {}, onRemoveAccount() {}, onRecheck() {} })), /Everything I can access/u);
+	assert.match(markup, /role="switch"[^>]*aria-checked="true"[^>]*>acme</u);
+	assert.match(markup, /role="switch"[^>]*aria-checked="false"[^>]*>octo</u);
+	assert.match(markup, /data-forge-switch="pullRequestsOnHome">(?:<(?!button)[^>]*>)*<button[^>]*role="switch"[^>]*aria-checked="true"/u);
+	assert.match(markup, /data-forge-switch="issuesOnHome">(?:<(?!button)[^>]*>)*<button[^>]*role="switch"[^>]*aria-checked="false"/u);
+	const everything = (allReach) => {
+		const base = settingsData();
+		const settings = { ...base.settings, repositories: 'all' };
+		return render({ ...base, settings, sources: [{ ...base.sources[0], allReach, settings }] });
+	};
+	assert.match(everything('owners'), /data-value="all"[^>]*>(?:<[^>]*>)*Everything my accounts and their organisations own</u);
+	assert.doesNotMatch(everything('owners'), /data-forge-owner-catalogue/u);
+	assert.match(everything('readable'), /data-value="all"[^>]*>(?:<[^>]*>)*Everything I can access</u);
 });
 
 test('loadForgeSettings reads one extension\'s sources, accounts, and owners', async () => {

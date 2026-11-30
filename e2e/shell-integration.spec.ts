@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { settingsSwitch } from './support/settings';
+import { chooseOption, settingsSwitch } from './support/settings';
 import { folderGroup, folderTerminals } from './support/folders';
 import { runShellCommand } from './support/terminal-input';
 import {
@@ -92,13 +92,13 @@ test('a zsh terminal runs codex with --no-daemon', async ({
 		name: 'Create shell profile',
 	});
 	await editor.getByLabel('Name').fill('E2E zsh');
-	await editor.getByLabel('Target type').selectOption('executable');
-	await editor.getByLabel('Executable').fill('/usr/bin/zsh');
+	await chooseOption(editor, 'Target type', 'executable');
+	await editor
+		.getByRole('textbox', { name: 'Executable', exact: true })
+		.fill('/usr/bin/zsh');
 	await editor.getByRole('button', { name: 'Validate and save' }).click();
 	await expect(editor).toHaveCount(0);
-	await settingsWindow
-		.getByLabel('Default shell profile')
-		.selectOption({ label: 'E2E zsh' });
+	await chooseOption(settingsWindow, 'Default shell profile', 'E2E zsh');
 	await settingsWindow.close();
 
 	const sessionId = await terminalWithDefaults(mainWindow);

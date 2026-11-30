@@ -1,7 +1,7 @@
 # forge-release-distribution Specification
 
 ## Purpose
-TBD - created by archiving change add-forgejo-releases. Update Purpose after archive.
+Define how desktop releases are published to the canonical forge and to GitHub, each verified, versioned and described on its own.
 
 ## Requirements
 

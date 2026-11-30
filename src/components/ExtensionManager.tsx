@@ -2,7 +2,21 @@ import type {
 	ExtensionAction,
 	ExtensionInstallPreviewDto,
 } from '@terminay/client-core';
-import { useMemo, useState } from 'react';
+import {
+	Actions,
+	askConfirm,
+	Banner,
+	Button,
+	EmptyState,
+	Field,
+	Form,
+	Row,
+	Search,
+	Section,
+	Status,
+	SwitchRow,
+} from '@terminay/design-system';
+import { useMemo, useRef, useState } from 'react';
 export type ExtensionSummaryDto = Readonly<{
 	id: string;
 	packageName: string;
@@ -158,6 +172,7 @@ export function ExtensionManager({
 	const [previewError, setPreviewError] = useState('');
 	const [completion, setCompletion] = useState('');
 	const [busy, setBusy] = useState(false);
+	const packageFile = useRef<HTMLInputElement>(null);
 	const filtered = useMemo(() => {
 		const normalized = query.trim().toLowerCase();
 		return extensions.filter((item) =>
@@ -234,6 +249,7 @@ export function ExtensionManager({
 					preview={preview}
 					serverName={serverName}
 					update={previewUpdateId !== null}
+					busy={busy}
 					onCancel={() => {
 						setPreview(null);
 						setPreviewUpdateId(null);
@@ -241,7 +257,7 @@ export function ExtensionManager({
 					onConfirm={confirmPreview}
 				/>
 			)}
-			{completion ? <div className="settings-status-message" role="status">{completion}</div> : null}
+			{completion ? <Banner role="status" title={completion} /> : null}
 		</>
 	);
 	const selected =
@@ -251,87 +267,122 @@ export function ExtensionManager({
 	if (selected !== undefined) {
 		return (
 			<div className="extension-settings" aria-busy={busy}>
+				{/* An update is previewed from the extension's own page. */}
+				{previewError ? (
+					<Banner role="alert" title="The package could not be previewed" detail={previewError} />
+				) : null}
 				{review}
-				<section className="settings-section">{card(selected)}</section>
+				{card(selected)}
 			</div>
 		);
 	}
 	const installOnly = selectedId !== undefined;
+	const empty = npmPackage.trim() === '';
 
 	return (
 		<div className="extension-settings" aria-busy={busy}>
-			<section className="settings-section">
-				<h3 className="settings-section-title">Security</h3>
-				<div className="settings-group">
-					<div className="settings-row settings-row--stacked extension-trust-row" role="note">
-						<span className="settings-row-label">Third-party extensions are trusted code</span>
-						<span className="settings-row-description">
-							They run on {serverName} and can access files and networks available to that server account.
-						</span>
-					</div>
-				</div>
-			</section>
+			<Section title="Security">
+				<Form card label="Security">
+					<Row
+						role="note"
+						wrap
+						title="Third-party extensions are trusted code"
+						detail={`They run on ${serverName} and can access files and networks available to that server account.`}
+					/>
+				</Form>
+			</Section>
 
-			<section className="settings-section">
-				<h3 className="settings-section-title">Install from npm</h3>
-				<div className="settings-group">
-					<form
-						className="settings-row extension-install-row"
-						onSubmit={(event) => {
-							event.preventDefault();
-							void previewPackage();
+			<Section title="Install from npm">
+				<Form
+					card
+					label="Install from npm"
+					onSubmit={() => {
+						if (!busy && !empty) void previewPackage();
+						return undefined;
+					}}
+				>
+					<Field
+						label="Package"
+						value={npmPackage}
+						onChange={setNpmPackage}
+						placeholder="package-name@version"
+						autoComplete="off"
+						spellCheck={false}
+						help="Enter a public npm package name and optional version."
+						{...(previewError ? { error: previewError } : {})}
+					/>
+					<Actions>
+						<Button type="submit" busy={busy} off={empty}>
+							Preview
+						</Button>
+					</Actions>
+				</Form>
+			</Section>
+
+			<Section title="Install package file">
+				<Form card label="Install package file">
+					<Row
+						wrap
+						title="npm pack archive"
+						detail={`Upload a .tgz package (maximum 12 MiB) to ${serverName}.`}
+						action={
+							<Button busy={busy} onClick={() => packageFile.current?.click()}>
+								Choose package file…
+							</Button>
+						}
+					/>
+					<input
+						ref={packageFile}
+						type="file"
+						accept=".tgz,application/gzip"
+						hidden
+						aria-label="Package file to install"
+						disabled={busy}
+						onChange={(event) => {
+							const file = event.currentTarget.files?.[0];
+							event.currentTarget.value = '';
+							void previewFile(file);
 						}}
-					>
-						<div className="settings-row-info">
-							<label className="settings-row-label" htmlFor="extension-package">Package</label>
-							<span className="settings-row-description">Enter a public npm package name and optional version.</span>
-						</div>
-						<div className="settings-row-control extension-install-control">
-							<input
-								id="extension-package"
-								className="settings-input-text"
-								value={npmPackage}
-								onChange={(event) => setNpmPackage(event.target.value)}
-								placeholder="package-name@version"
-							/>
-							<button type="submit" className="settings-secondary-button" disabled={busy || npmPackage.trim() === ''}>Preview</button>
-						</div>
-					</form>
-				</div>
-				{previewError ? <p className="settings-inline-error" role="alert">{previewError}</p> : null}
-			</section>
-
-			<section className="settings-section">
-				<h3 className="settings-section-title">Install package file</h3>
-				<div className="settings-group">
-					<label className="settings-row extension-package-file-row">
-						<span className="settings-row-info"><span className="settings-row-label">npm pack archive</span><span className="settings-row-description">Upload a .tgz package (maximum 12 MiB) to {serverName}.</span></span>
-						<span className="settings-row-control"><span className="settings-secondary-button" aria-hidden="true">Choose package file…</span><input className="extension-package-file-input" type="file" accept=".tgz,application/gzip" disabled={busy} onChange={(event) => { const file=event.currentTarget.files?.[0]; event.currentTarget.value=''; void previewFile(file); }} /></span>
-					</label>
-				</div>
-			</section>
+					/>
+				</Form>
+			</Section>
 
 			{review}
 
-			{installOnly ? null : <section className="settings-section">
-				<div className="settings-section-title-row">
-					<h3 className="settings-section-title">Installed extensions</h3>
-					<input
-						type="search"
-						className="settings-search-input extension-search-input"
-						aria-label="Search extensions"
-						placeholder="Search"
+			{installOnly ? null : (
+				<Section title="Installed extensions">
+					<Search
+						label="Search extensions"
+						hint="Search"
 						value={query}
-						onChange={(event) => setQuery(event.target.value)}
+						onChange={setQuery}
+						count={filtered.length}
 					/>
-				</div>
-				<div className="extension-card-list">
 					{filtered.map(card)}
-					{filtered.length === 0 ? <p className="settings-empty-state">No matching extensions.</p> : null}
-				</div>
-			</section>}
+					{filtered.length === 0 ? <EmptyState text="No extensions match." /> : null}
+				</Section>
+			)}
 		</div>
 	);
+}
+
+/** What the extension is doing, when that is more than on or off. */
+function extensionStatus(extension: ExtensionSummaryDto, unsettled: 'Starting' | 'Reconnecting' | undefined) {
+	if (unsettled !== undefined) return <Status status="working" detail={unsettled.toLowerCase()} />;
+	switch (extension.state) {
+		case 'pending':
+			return <Status status="working" />;
+		case 'failed':
+			return <Status status="failed" />;
+		case 'quarantined':
+			return <Status status="stopped" detail="quarantined" />;
+		case 'incompatible':
+			return unsupportedPlatform(extension) === undefined ? (
+				<Status status="failed" detail="incompatible" />
+			) : undefined;
+		default:
+			return undefined;
+	}
 }
 
 function ExtensionCard({ extension, busy, onInstall, onUpdate, onAction, harnessSwitches, onHarnessSwitchChange, signInPromptsEnabled, onSignInPromptsChange }: Readonly<{
@@ -347,181 +398,242 @@ function ExtensionCard({ extension, busy, onInstall, onUpdate, onAction, harness
 }>) {
 	const unsettled =
 		extension.state === 'installed' ? unsettledSource(extension) : undefined;
+	const status = extensionStatus(extension, unsettled);
+	const platform = unsupportedPlatform(extension);
+	const installed = extension.version !== undefined;
+	const dependants = extension.dependants;
+	const uninstall = async () => {
+		const yes = await askConfirm({
+			title: `Uninstall ${extension.displayName}?`,
+			body: `${extension.packageName} is removed from this server, and what it adds stops working. You can install it again later.`,
+			verb: 'Uninstall',
+		});
+		if (yes) onAction('remove');
+	};
 	return (
-		<article className="settings-group extension-card">
-			<div className="settings-row extension-card-heading">
-				<div className="settings-row-info">
-					<span className="settings-row-label extension-card-title">
-						{extension.displayName}
-						{extension.official ? <span className="settings-chip">Official</span> : null}
-					</span>
-					<span className="settings-row-description">{extension.description}</span>
-				</div>
-				{unsettled === undefined ? (
-					<span className={`extension-state extension-state--${extension.state}`}>{extension.state}</span>
-				) : (
-					<span className="extension-state extension-state--pending" role="status">{unsettled}</span>
-				)}
-			</div>
-			<div className="settings-row">
-				<div className="settings-row-info">
-					<span className="settings-row-label">{extension.packageName}</span>
-					<span className="settings-row-description">
-						{extension.version === undefined ? 'Not installed' : `Version ${extension.version}`}
-						{extension.provenance === undefined ? '' : ` · ${extension.provenance}`}
-					</span>
-				</div>
-				<div className="settings-row-control settings-inline-actions">
-					{extension.state === 'available' ? (
-						<button type="button" className="settings-primary-button" disabled={busy} onClick={onInstall}>Install</button>
+		<article className="extension-card" aria-label={extension.displayName}>
+			<Section title="About">
+				<Form card label={`About ${extension.displayName}`}>
+					<Row
+						wrap
+						title={extension.displayName}
+						detail={extension.description}
+						{...(extension.official ? { value: 'Official' } : {})}
+					/>
+					<Row
+						wrap
+						title={extension.packageName}
+						detail={`${installed ? `Version ${extension.version}` : 'Not installed'}${
+							extension.provenance === undefined ? '' : ` · ${extension.provenance}`
+						}`}
+					/>
+					{status === undefined ? null : (
+						<Row title="Status" value={<span role="status">{status}</span>} />
+					)}
+					{extension.failureMessage === undefined ? null : platform !== undefined ? (
+						<Row
+							wrap
+							title={`Not available on ${platform}`}
+							detail="A server on another platform still provides it."
+						/>
 					) : (
-						<button type="button" className="settings-secondary-button" disabled={busy} onClick={() => onAction(extension.state === 'disabled' ? 'enable' : 'disable')}>{extension.state === 'disabled' ? 'Enable' : 'Disable'}</button>
+						<Row role="alert" wrap title="What went wrong" detail={extension.failureMessage} />
 					)}
-					{extension.version === undefined ? null : (
-						<>
-							<button type="button" className="settings-secondary-button" disabled={busy} onClick={onUpdate}>Update</button>
-							<button type="button" className="settings-secondary-button" disabled={busy} onClick={() => onAction('restart')}>Restart</button>
-							<button type="button" className="settings-secondary-button" disabled={busy} onClick={() => onAction('rollback')}>Rollback</button>
-							<button type="button" className="settings-danger-button" disabled={busy || extension.dependants.length > 0} onClick={() => onAction('remove')}>Uninstall</button>
-						</>
+					{extension.state === 'available' ? (
+						<Actions>
+							<Button kind="primary" busy={busy} onClick={onInstall}>
+								Install
+							</Button>
+						</Actions>
+					) : (
+						<SwitchRow
+							label="Enabled"
+							detail="Turn it off to stop it without uninstalling it."
+							checked={extension.state !== 'disabled'}
+							onChange={(enabled) => {
+								if (!busy) onAction(enabled ? 'enable' : 'disable');
+							}}
+						/>
 					)}
-				</div>
-			</div>
+				</Form>
+			</Section>
 			{extension.languageServers === undefined || extension.languageServers.length === 0 ? null : (
-				<div className="settings-group-footer extension-card-footer extension-card-languages">
-					<span className="settings-row-description">Languages</span>
-					{extension.languageServers.map((server) => (
-						<div className="extension-language-server" key={server.id}>
-							<div className="settings-chip-row">
-								{server.languageIds.map((languageId) => (
-									<span className="settings-chip" key={`${server.id}-language-${languageId}`}>{languageId}</span>
-								))}
-								{server.fileExtensions.map((fileExtension) => (
-									<span className="settings-chip settings-chip--muted" key={`${server.id}-extension-${fileExtension}`}>{fileExtension}</span>
-								))}
-							</div>
-							{server.runtimeNotes === undefined ? null : (
-								<span className="settings-row-description">{server.runtimeNotes}</span>
-							)}
-						</div>
-					))}
-				</div>
+				<Section title="Languages">
+					<Form card label="Languages">
+						{extension.languageServers.map((server) => (
+							<Row
+								key={server.id}
+								wrap
+								title={server.languageIds.join(', ')}
+								detail={[server.fileExtensions.join(' '), server.runtimeNotes]
+									.filter((text) => text !== undefined && text !== '')
+									.join(' · ')}
+							/>
+						))}
+					</Form>
+				</Section>
 			)}
-			{(extension.agentSessionSources ?? []).map((source) => (
-				<div className="settings-group-footer extension-card-footer extension-card-harnesses" key={source.id}>
-					<span className="settings-row-description">
-						{(extension.agentSessionSources?.length ?? 0) > 1 ? `${source.displayName} agents` : 'Agents'}
-					</span>
-					{source.harnesses.map((harness) => {
-						const key = harnessSwitchKey(source.id, harness.id);
-						const enabled = isHarnessEnabled(harnessSwitches, source.id, harness.id);
-						const note =
-							!enabled || unsettled !== undefined || extension.state !== 'installed'
-								? undefined
-								: source.failed?.includes(harness.id)
-									? 'Could not start. Trying again…'
-									: source.pending?.includes(harness.id)
-										? 'Starting…'
-										: undefined;
-						return (
-							<div className="settings-row extension-harness-row" key={key} data-harness-switch={key}>
-								<div className="settings-row-info">
-									<span className="settings-row-label">{harness.displayName}</span>
-									{note === undefined ? null : <span className="settings-row-description" role="status">{note}</span>}
-								</div>
-								<div className="settings-row-control">
-									<label className="settings-switch" aria-label={`Report ${harness.displayName} sessions`}>
-										<input
-											type="checkbox"
+			{(extension.agentSessionSources ?? []).map((source) => {
+				const heading =
+					(extension.agentSessionSources?.length ?? 0) > 1 ? `${source.displayName} agents` : 'Agents';
+				return (
+					<Section title={heading} key={source.id}>
+						<Form card label={heading}>
+							{source.harnesses.map((harness) => {
+								const key = harnessSwitchKey(source.id, harness.id);
+								const enabled = isHarnessEnabled(harnessSwitches, source.id, harness.id);
+								const note =
+									!enabled || unsettled !== undefined || extension.state !== 'installed'
+										? undefined
+										: source.failed?.includes(harness.id)
+											? 'Could not start. Trying again…'
+											: source.pending?.includes(harness.id)
+												? 'Starting…'
+												: undefined;
+								return (
+									<div key={key} data-harness-switch={key}>
+										<SwitchRow
+											label={harness.displayName}
+											detail={note ?? `Report ${harness.displayName} sessions.`}
 											checked={enabled}
-											disabled={onHarnessSwitchChange === undefined}
-											onChange={(event) => onHarnessSwitchChange?.(key, event.target.checked)}
+											onChange={(next) => onHarnessSwitchChange?.(key, next)}
+											{...(onHarnessSwitchChange === undefined && note === undefined
+												? { off: 'It cannot be changed from here.' }
+												: {})}
 										/>
-										<span className="settings-slider"></span>
-									</label>
-								</div>
-							</div>
-						);
-					})}
-				</div>
-			))}
+									</div>
+								);
+							})}
+						</Form>
+					</Section>
+				);
+			})}
 			{extension.worktreeInsights === undefined || extension.worktreeInsights.length === 0 ? null : (
-				<div className="settings-group-footer extension-card-footer" data-sign-in-prompts={extension.id}>
-					<div className="settings-row extension-harness-row">
-						<div className="settings-row-info">
-							<span className="settings-row-label">Ask me to sign in</span>
-							<span className="settings-row-description">Offer to connect a detected server so worktrees can show its pull requests and checks.</span>
+				<Section title="Sign-in">
+					<Form card label="Sign-in">
+						<div data-sign-in-prompts={extension.id}>
+							<SwitchRow
+								label="Ask me to sign in"
+								detail="Offer to connect a detected server so worktrees can show its pull requests and checks."
+								checked={signInPromptsEnabled}
+								onChange={(next) => onSignInPromptsChange?.(extension.id, next)}
+								{...(onSignInPromptsChange === undefined
+									? { off: 'It cannot be changed from here.' }
+									: {})}
+							/>
 						</div>
-						<div className="settings-row-control">
-							<label className="settings-switch" aria-label={`Ask me to sign in for ${extension.displayName}`}>
-								<input
-									type="checkbox"
-									checked={signInPromptsEnabled}
-									disabled={onSignInPromptsChange === undefined}
-									onChange={(event) => onSignInPromptsChange?.(extension.id, event.target.checked)}
-								/>
-								<span className="settings-slider"></span>
-							</label>
-						</div>
-					</div>
-				</div>
+					</Form>
+				</Section>
 			)}
 			{extension.permissions.length === 0 ? null : (
-				<div className="settings-group-footer extension-card-footer">
-					<span className="settings-row-description">Permissions</span>
-					<div className="settings-chip-row">{extension.permissions.map((permission) => <span className="settings-chip" key={permission}>{permission}</span>)}</div>
-				</div>
+				<Section title="Permissions">
+					<Form card label="Permissions">
+						{extension.permissions.map((permission) => (
+							<Row key={permission} title={permission} />
+						))}
+					</Form>
+				</Section>
 			)}
-			{extension.failureMessage === undefined ? null : unsupportedPlatform(extension) !== undefined ? (
-				<div className="settings-group-footer extension-card-footer">
-					<span className="settings-row-description">This extension is not available on {unsupportedPlatform(extension)}. A server on another platform still provides it.</span>
-				</div>
-			) : (
-				<div className="settings-group-footer extension-card-footer" role="alert">
-					<span className="settings-row-description">{extension.failureMessage}</span>
-				</div>
-			)}
+			{installed ? (
+				<Section title="Manage">
+					<Form card label={`Manage ${extension.displayName}`}>
+						<Row
+							wrap
+							title="Update"
+							detail="Preview the latest version before it is installed."
+							action={
+								<Button busy={busy} onClick={onUpdate}>
+									Update
+								</Button>
+							}
+						/>
+						<Row
+							wrap
+							title="Restart"
+							detail="Stop the extension and start it again."
+							action={
+								<Button busy={busy} onClick={() => onAction('restart')}>
+									Restart
+								</Button>
+							}
+						/>
+						<Row
+							wrap
+							title="Roll back"
+							detail="Return to the version before the last update."
+							action={
+								<Button busy={busy} onClick={() => onAction('rollback')}>
+									Roll back
+								</Button>
+							}
+						/>
+						<Row
+							wrap
+							title="Uninstall"
+							detail={
+								dependants.length > 0
+									? `Used by ${dependants.join(', ')}. Uninstall ${dependants.length === 1 ? 'it' : 'them'} first.`
+									: 'Remove the extension from this server.'
+							}
+							action={
+								<Button
+									kind="danger"
+									busy={busy}
+									off={dependants.length > 0}
+									onClick={() => void uninstall()}
+								>
+									Uninstall…
+								</Button>
+							}
+						/>
+					</Form>
+				</Section>
+			) : null}
 		</article>
 	);
 }
 
-function ExtensionPreview({ preview, serverName, update, onCancel, onConfirm }: Readonly<{
+function ExtensionPreview({ preview, serverName, update, busy, onCancel, onConfirm }: Readonly<{
 	preview: ExtensionInstallPreviewDto;
 	serverName: string;
 	update: boolean;
+	busy: boolean;
 	onCancel: () => void;
 	onConfirm: () => Promise<void>;
 }>) {
+	const title = `Review ${preview.packageName}@${preview.version}`;
 	return (
-		<section className="settings-section" aria-label="Extension installation preview">
-			<h3 className="settings-section-title">Review {preview.packageName}@{preview.version}</h3>
-			<div className="settings-group">
-				<div className="settings-row settings-row--stacked">
-					<span className="settings-row-label">Trusted code confirmation</span>
-					<span className="settings-row-description">Review this exact package before running it on {serverName}.</span>
-				</div>
-				<PreviewRow label="Publisher" value={preview.publisher ?? 'Not provided'} />
-				<PreviewRow label="Source" value={preview.source === 'uploaded' ? `Uploaded package${preview.filename ? ` · ${preview.filename}` : ''} · Unverified` : 'npmjs.com'} />
-				<PreviewRow label="Integrity" value={preview.integrity} />
-				<PreviewRow label="Provenance" value={preview.provenance ?? 'Unavailable'} />
-				<PreviewRow label="Audit" value={`${preview.audit.critical} critical · ${preview.audit.high} high · ${preview.audit.moderate} moderate · ${preview.audit.low} low`} />
-				<div className="settings-group-footer">
-					<span />
-					<div className="settings-inline-actions">
-						<button type="button" className="settings-secondary-button" onClick={onCancel}>Cancel</button>
-						<button type="button" className="settings-primary-button" onClick={() => void onConfirm()}>{update ? 'Update' : 'Install'} on {serverName}</button>
-					</div>
-				</div>
-			</div>
-		</section>
-	);
-}
-
-function PreviewRow({ label, value }: Readonly<{ label: string; value: string }>) {
-	return (
-		<div className="settings-row">
-			<div className="settings-row-info"><span className="settings-row-label">{label}</span></div>
-			<div className="settings-row-control extension-preview-value">{value}</div>
-		</div>
+		<Section title={title}>
+			<Form card label="Extension installation preview">
+				<Row
+					wrap
+					title="Trusted code confirmation"
+					detail={`Review this exact package before running it on ${serverName}.`}
+				/>
+				<Row wrap title="Publisher" detail={preview.publisher ?? 'Not provided'} />
+				<Row
+					wrap
+					title="Source"
+					detail={
+						preview.source === 'uploaded'
+							? `Uploaded package${preview.filename ? ` · ${preview.filename}` : ''} · Unverified`
+							: 'npmjs.com'
+					}
+				/>
+				<Row wrap title="Integrity" detail={preview.integrity} />
+				<Row wrap title="Provenance" detail={preview.provenance ?? 'Unavailable'} />
+				<Row
+					wrap
+					title="Audit"
+					detail={`${preview.audit.critical} critical · ${preview.audit.high} high · ${preview.audit.moderate} moderate · ${preview.audit.low} low`}
+				/>
+				<Actions>
+					<Button kind="primary" busy={busy} onClick={() => void onConfirm()}>
+						{update ? 'Update' : 'Install'} on {serverName}
+					</Button>
+					<Button onClick={onCancel}>Cancel</Button>
+				</Actions>
+			</Form>
+		</Section>
 	);
 }

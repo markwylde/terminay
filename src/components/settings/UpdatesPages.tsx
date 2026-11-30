@@ -1,3 +1,4 @@
+import { Button, CardPart, Form, Row, Section } from '@terminay/design-system';
 import { TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -20,86 +21,97 @@ function formatCheckTime(iso: string): string {
 	return Number.isNaN(date.getTime()) ? iso : date.toLocaleString();
 }
 
-/** Running and Latest, each with the exact version and what it means. */
+/** Running and Latest, each with the exact version and what it means. Rows for a card. */
 export function VersionLines({ lines }: Readonly<{ lines: readonly VersionLine[] }>) {
 	return (
-		<div className="settings-group settings-version-lines">
+		<>
 			{lines.map((line) => (
-				<div className="settings-row" key={line.label} data-version-line={line.label}>
-					<div className="settings-row-info">
-						<span className="settings-row-label">{line.label}</span>
-						{line.note === undefined ? null : (
-							<span
-								className={`settings-row-description settings-version-note${
-									line.tone === undefined ? '' : ` settings-version-note--${line.tone}`
-								}`}
-							>
-								{line.note}
-							</span>
-						)}
-					</div>
-					<div className="settings-row-control">
-						{line.version === undefined ? null : (
-							<code className="settings-code settings-version" title={line.version}>
-								{line.version}
-							</code>
-						)}
-					</div>
-				</div>
+				<Row
+					key={line.label}
+					title={line.label}
+					wrap
+					data-version-line={line.label}
+					{...(line.version === undefined && line.note === undefined
+						? {}
+						: {
+								detail: (
+									<>
+										{line.version === undefined ? null : (
+											<code className="settings-version">{line.version}</code>
+										)}
+										{line.version === undefined || line.note === undefined ? null : ' · '}
+										{line.note === undefined ? null : (
+											<span
+												className="settings-version-note"
+												data-tone={line.tone}
+											>
+												{line.note}
+											</span>
+										)}
+									</>
+								),
+							})}
+				/>
 			))}
-		</div>
+		</>
+	);
+}
+
+function CopyButton({ text, label }: Readonly<{ text: string; label: string }>) {
+	const [copied, setCopied] = useState(false);
+	return (
+		<Button
+			aria-label={label}
+			onClick={() => {
+				void navigator.clipboard
+					?.writeText(text)
+					.then(() => setCopied(true))
+					.catch(() => undefined);
+			}}
+		>
+			{copied ? 'Copied' : 'Copy'}
+		</Button>
 	);
 }
 
 /**
  * The Install latest row: the target build, and a button that opens the
- * confirmation. Disabled with its reason when it cannot run.
+ * confirmation. Off, with its reason said, when it cannot run.
  */
 export function InstallLatestRow({
 	action,
 	onChoose,
 }: Readonly<{ action: InstallLatestAction; onChoose: () => void }>) {
-	const [copied, setCopied] = useState(false);
 	const { command } = action;
 	return (
-		<div className="settings-row" data-install-latest={action.enabled ? 'enabled' : 'disabled'}>
-			<div className="settings-row-info">
-				<span className="settings-row-label">{action.label}</span>
-				<span className="settings-row-description">
-					{action.reason ??
-						(action.downgrade
-							? `Installs ${action.version}, which is older than the running build.`
-							: `Installs ${action.version}.`)}
-				</span>
-				{command === undefined ? null : (
-					<code className="settings-code settings-track-command">{command}</code>
-				)}
-			</div>
-			<div className="settings-row-control">
-				{command === undefined ? null : (
-					<button
-						type="button"
-						className="settings-secondary-button settings-secondary-button--small"
-						onClick={() => {
-							void navigator.clipboard
-								?.writeText(command)
-								.then(() => setCopied(true))
-								.catch(() => undefined);
-						}}
-					>
-						{copied ? 'Copied' : 'Copy'}
-					</button>
-				)}
-				<button
-					type="button"
-					className="settings-secondary-button"
-					disabled={!action.enabled}
-					onClick={onChoose}
-				>
-					Install latest…
-				</button>
-			</div>
-		</div>
+		<Row
+			title={action.label}
+			wrap
+			data-install-latest={action.enabled ? 'enabled' : 'disabled'}
+			detail={
+				<>
+					<span>
+						{action.reason ??
+							(action.downgrade
+								? `Installs ${action.version}, which is older than the running build.`
+								: `Installs ${action.version}.`)}
+					</span>
+					{command === undefined ? null : (
+						<code className="settings-track-command">{command}</code>
+					)}
+				</>
+			}
+			action={
+				<>
+					{command === undefined ? null : (
+						<CopyButton text={command} label={`Copy the ${action.label} command`} />
+					)}
+					<Button off={!action.enabled} onClick={onChoose}>
+						Install latest…
+					</Button>
+				</>
+			}
+		/>
 	);
 }
 
@@ -174,14 +186,13 @@ function downloadProgress(status: DeviceUpdateStatusLike): string | undefined {
 		: `Downloading ${status.installingLatest}…`;
 }
 
-/** What this device's update channel reaches, in one line. */
+/** What this device's update channel reaches, in one line, as the last part of its card. */
 export function DeviceUpdatesNote({ deviceName }: Readonly<{ deviceName: string }>) {
 	return (
-		<p className="settings-section-desc settings-updates-reach">
-			This channel updates Terminay Desktop on {deviceName.replace(/^This /, 'this ')} and
-			the Local server built into it. It does not change any other server; each server's
-			Updates page shows its own track.
-		</p>
+		<CardPart
+			className="settings-updates-reach"
+			help={`This channel updates Terminay Desktop on ${deviceName.replace(/^This /, 'this ')} and the Local server built into it. It does not change any other server; each server's Updates page shows its own track.`}
+		/>
 	);
 }
 
@@ -234,22 +245,21 @@ export function DeviceUpdateVersions({ channel }: Readonly<{ channel: string | u
 			.finally(() => setStarting(false));
 	};
 	return (
-		<section className="settings-section" id="section-device-versions" aria-label="Versions">
-			<div className="settings-section-title-row">
-				<h3 className="settings-section-title">Versions</h3>
-			</div>
-			<VersionLines lines={deviceVersionLines(status, channel, formatCheckTime)} />
-			{install === null ? null : (
-				<div className="settings-group">
-					<InstallLatestRow
-						action={install}
-						onChoose={() => {
-							setError(undefined);
-							setConfirming(true);
-						}}
-					/>
-				</div>
-			)}
+		<div id="section-device-versions">
+			<Section title="Versions">
+				<Form card label="Versions">
+					<VersionLines lines={deviceVersionLines(status, channel, formatCheckTime)} />
+					{install === null ? null : (
+						<InstallLatestRow
+							action={install}
+							onChoose={() => {
+								setError(undefined);
+								setConfirming(true);
+							}}
+						/>
+					)}
+				</Form>
+			</Section>
 			{confirming && status !== null && install?.version !== undefined
 				? createPortal(
 						<InPageWindow
@@ -272,33 +282,19 @@ export function DeviceUpdateVersions({ channel }: Readonly<{ channel: string | u
 						document.body,
 					)
 				: null}
-		</section>
+		</div>
 	);
 }
 
 function CopyCommand({ command }: Readonly<{ command: TrackCommand }>) {
-	const [copied, setCopied] = useState(false);
 	return (
-		<div className="settings-row" data-track-command={command.label}>
-			<div className="settings-row-info">
-				<span className="settings-row-label">Move to {command.label}</span>
-				<code className="settings-code settings-track-command">{command.command}</code>
-			</div>
-			<div className="settings-row-control">
-				<button
-					type="button"
-					className="settings-secondary-button settings-secondary-button--small"
-					onClick={() => {
-						void navigator.clipboard
-							?.writeText(command.command)
-							.then(() => setCopied(true))
-							.catch(() => undefined);
-					}}
-				>
-					{copied ? 'Copied' : 'Copy'}
-				</button>
-			</div>
-		</div>
+		<Row
+			title={`Move to ${command.label}`}
+			wrap
+			data-track-command={command.label}
+			detail={<code className="settings-track-command">{command.command}</code>}
+			action={<CopyButton text={command.command} label={`Copy the ${command.label} command`} />}
+		/>
 	);
 }
 
@@ -324,93 +320,92 @@ export function ServerUpdatesPage({
 }>) {
 	if (model.kind === 'local')
 		return (
-			<section className="settings-section" aria-label="Local server updates">
-				<div className="settings-section-title-row">
-					<h3 className="settings-section-title">Release track</h3>
-				</div>
-				<p className="settings-section-desc">
-					The Local server is built into Terminay Desktop and follows its update channel.
-				</p>
-				{model.running === undefined ? null : <VersionLines lines={[model.running]} />}
-				{onOpenDeviceUpdates === undefined ? null : (
-					<div className="settings-inline-actions settings-detail-buttons">
-						<button
-							type="button"
-							className="settings-secondary-button"
-							onClick={onOpenDeviceUpdates}
-						>
-							Open Terminay Desktop updates
-						</button>
-					</div>
-				)}
-			</section>
+			<Section title="Release track">
+				<Form card label="Release track">
+					<Row
+						title="Follows Terminay Desktop"
+						wrap
+						detail="The Local server is built into Terminay Desktop and follows its update channel."
+						{...(onOpenDeviceUpdates === undefined
+							? {}
+							: {
+									action: (
+										<Button onClick={onOpenDeviceUpdates}>Open Terminay Desktop updates</Button>
+									),
+								})}
+					/>
+					{model.running === undefined ? null : <VersionLines lines={[model.running]} />}
+				</Form>
+			</Section>
 		);
 	if (model.kind === 'no-status')
 		return (
-			<section className="settings-section" aria-label="Server updates">
-				{model.running === undefined ? null : <VersionLines lines={[model.running]} />}
-				<p className="settings-section-desc">
-					{serverName} does not report a release track.
-				</p>
-			</section>
+			<Section title="Release track">
+				<Form card label="Release track">
+					{model.running === undefined ? null : <VersionLines lines={[model.running]} />}
+					<Row title="Track" wrap detail={`${serverName} does not report a release track.`} />
+				</Form>
+			</Section>
 		);
 	return (
 		<>
-			<section className="settings-section" aria-label="Release track">
-				<div className="settings-section-title-row">
-					<h3 className="settings-section-title">Release track</h3>
-					<span className="settings-status-pill" data-server-track={model.trackLabel}>
-						{model.trackLabel}
-					</span>
-				</div>
-				<VersionLines lines={[model.running, model.latest]} />
-				{onCheck === undefined ? null : (
-					<div className="settings-inline-actions settings-detail-buttons">
-						<button
-							type="button"
-							className="settings-secondary-button"
-							data-server-update-check
-							disabled={check?.checking === true}
-							onClick={onCheck}
-						>
-							{check?.checking === true ? 'Checking…' : 'Check for updates'}
-						</button>
-						<span className="settings-section-desc" role="status">
-							{check?.checking === true ? '' : (check?.result ?? '')}
-						</span>
-					</div>
-				)}
-				{model.installLatest === undefined || onInstallLatest === undefined ? null : (
-					<div className="settings-group">
+			<Section title="Release track">
+				<Form card label="Release track">
+					<Row
+						title="Track"
+						value={<span data-server-track={model.trackLabel}>{model.trackLabel}</span>}
+					/>
+					<VersionLines lines={[model.running, model.latest]} />
+					{onCheck === undefined ? null : (
+						<Row
+							title="Look for a newer release"
+							wrap
+							detail={
+								<span role="status">{check?.checking === true ? '' : (check?.result ?? '')}</span>
+							}
+							action={
+								<Button data-server-update-check="" busy={check?.checking === true} onClick={onCheck}>
+									Check for updates
+								</Button>
+							}
+						/>
+					)}
+					{model.installLatest === undefined || onInstallLatest === undefined ? null : (
 						<InstallLatestRow action={model.installLatest} onChoose={onInstallLatest} />
-					</div>
-				)}
-				{model.upgradeAvailable && onUpgrade !== undefined ? (
-					<div className="settings-inline-actions settings-detail-buttons">
-						<button type="button" className="settings-primary-button" onClick={onUpgrade}>
-							Upgrade {serverName}…
-						</button>
-					</div>
-				) : null}
-			</section>
+					)}
+					{model.upgradeAvailable && onUpgrade !== undefined ? (
+						<Row
+							title="A newer release is ready"
+							wrap
+							detail="What it changes is shown before anything is installed."
+							action={
+								<Button kind="primary" onClick={onUpgrade}>
+									Upgrade {serverName}…
+								</Button>
+							}
+						/>
+					) : null}
+				</Form>
+			</Section>
 			{model.commands.length === 0 ? null : (
-				<section className="settings-section" aria-label="Change track">
-					<div className="settings-section-title-row">
-						<h3 className="settings-section-title">Change track</h3>
-					</div>
-					<p className="settings-section-desc">
-						Run one of these on the server's host. A system install runs it with{' '}
-						<code>sudo</code>. A host with both a system and a user install adds{' '}
-						<code>--system</code> or <code>--user</code>. A move to an older release
-						adds <code>--allow-downgrade</code>. A server in a container changes track
-						by its image tag instead.
-					</p>
-					<div className="settings-group">
+				<Section title="Change track">
+					<Form card label="Change track">
 						{model.commands.map((command) => (
 							<CopyCommand key={command.label} command={command} />
 						))}
-					</div>
-				</section>
+						<CardPart
+							help={
+								<>
+									Run one of these on the server's host. A system install runs it with{' '}
+									<code>sudo</code>. A host with both a system and a user install adds{' '}
+									<code>--system</code> or <code>--user</code>. A move to an older release adds{' '}
+									<code>--allow-downgrade</code>. A server in a container changes track by its image
+									tag instead.
+								</>
+							}
+						/>
+					</Form>
+				</Section>
 			)}
 		</>
 	);
