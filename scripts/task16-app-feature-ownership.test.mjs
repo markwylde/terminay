@@ -400,7 +400,11 @@ test('Create pairing link uses one Pair Device dialog', async () => {
 	assert.match(panel, /<RemotePairingModal\b/);
 	assert.match(settings, /<RemotePairingModal\b/);
 	assert.match(panel, /Create pairing link/);
-	assert.match(panel, /settings-remote-panel-header-actions/);
+	// It sits in the exposure card's actions, beside Stop exposure.
+	assert.match(
+		panel,
+		/data-remote-exposure-actions[\s\S]*Stop exposure[\s\S]*Create pairing link[\s\S]*<\/Actions>/u,
+	);
 	assert.doesNotMatch(panel, />\s*Pairing link\s*</u);
 	assert.doesNotMatch(settings, /RemotePairingQrImage/u);
 	assert.doesNotMatch(pairingModal, /Session origin/u);

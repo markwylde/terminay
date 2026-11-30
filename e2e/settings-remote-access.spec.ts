@@ -31,6 +31,13 @@ const remoteList = (page: Page) =>
 	page.getByRole('navigation', { name: 'Remote Access' });
 const listItem = (page: Page, name: string) =>
 	remoteList(page).getByRole('button', { name: new RegExp(`^${name}`, 'u') });
+/** The whole row of a list item: its name and, under it, its state. */
+const listRow = (page: Page, name: string) =>
+	remoteList(page)
+		.locator('.settings-list-item')
+		.filter({
+			has: page.getByRole('button', { name: new RegExp(`^${name}`, 'u') }),
+		});
 const savedServerLabels = (page: Page) =>
 	remoteList(page)
 		.locator('.settings-list-section')
@@ -46,7 +53,7 @@ test('Opening Remote Access shows This server, then the saved servers, with expo
 		remoteList(page).locator('.settings-list-section-title'),
 	).toHaveText(['This server', 'Saved servers']);
 	// This server is named after the selected server and says whether it is exposed.
-	await expect(listItem(page, 'Local')).toContainText('Not exposed');
+	await expect(listRow(page, 'Local')).toContainText('Not exposed');
 	await expect(listItem(page, 'Local')).toHaveAttribute('aria-current', 'true');
 	// Local is this computer, not a saved server: This server covers it.
 	await expect(savedServerLabels(page)).toHaveText([
@@ -79,7 +86,7 @@ test('a saved server is renamed and forgotten from its detail', async ({
 	const detail = page.getByRole('region', { name: 'Old build box' });
 	await expect(detailTitle(page)).toHaveText('Old build box');
 	// Only what can be done to a remembered server is offered.
-	await expect(detail.getByRole('button')).toHaveText(['Rename', 'Forget']);
+	await expect(detail.getByRole('button')).toHaveText(['Rename', 'Forget…']);
 
 	await detail.getByRole('button', { name: 'Rename' }).click();
 	await page.getByLabel('Connection name').fill('Build box');
@@ -278,23 +285,23 @@ test('A saved server says whether this window holds it, and keeps Forget in a da
 	await page.emulateMedia({ colorScheme: 'dark' });
 	await page.goto(fixtureUrl());
 	// An attached server shows its connection; a saved one says it is not attached.
-	await expect(listItem(page, 'studio.example')).toContainText(
+	await expect(listRow(page, 'studio.example')).toContainText(
 		'Connected · attached',
 	);
-	await expect(listItem(page, 'Old build box')).toContainText(
+	await expect(listRow(page, 'Old build box')).toContainText(
 		'Saved · not attached',
 	);
 
 	await listItem(page, 'studio.example').click();
 	const attached = page.getByRole('region', { name: 'studio.example' });
-	await expect(attached.locator('.settings-status-pill')).toHaveText(
-		'Connected',
+	await expect(attached.locator('[data-settings-server-status]')).toHaveText(
+		'Idle, connected',
 	);
 	await expect(attached).toContainText('Attached to this window.');
 
 	await listItem(page, 'Old build box').click();
 	const detail = page.getByRole('region', { name: 'Old build box' });
-	await expect(detail.locator('.settings-section-title')).toHaveText([
+	await expect(detail.getByRole('heading', { level: 3 })).toHaveText([
 		'Connection',
 		'Danger zone',
 	]);
@@ -304,7 +311,9 @@ test('A saved server says whether this window holds it, and keeps Forget in a da
 	const confirm = page.getByRole('region', { name: 'Confirm forget' });
 	await expect(confirm).toBeVisible();
 	// The confirmation sits in the danger zone, clear of the Connection card.
-	const card = await detail.locator('.settings-group').first().boundingBox();
+	const card = await detail
+		.getByRole('form', { name: 'Connection' })
+		.boundingBox();
 	const box = await confirm.boundingBox();
 	expect(card).not.toBeNull();
 	expect(box).not.toBeNull();
@@ -315,7 +324,7 @@ test('A saved server says whether this window holds it, and keeps Forget in a da
 	// Rename swaps the actions for its form and puts the danger zone away.
 	await detail.getByRole('button', { name: 'Rename' }).click();
 	await expect(confirm).toHaveCount(0);
-	await expect(detail.locator('.settings-section-title')).toHaveText([
+	await expect(detail.getByRole('heading', { level: 3 })).toHaveText([
 		'Connection',
 	]);
 	await shoot('saved-server-rename');

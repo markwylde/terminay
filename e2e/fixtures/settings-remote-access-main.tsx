@@ -95,6 +95,7 @@ function Fixture() {
 						}
 						listColumn={list}
 						detailTitle={detailTitle}
+						ownEdge
 					>
 						{detail}
 					</SharedSettingsRouteBody>

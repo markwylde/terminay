@@ -207,3 +207,17 @@
 		min-height: 36px;
 	}
 }
+
+/* In a design-system card: the card is the ground and names the group, so the
+   guide keeps only its content, in the card's colours. */
+.server-install-guide--card {
+	--connection-border: var(--tds-line);
+	--connection-text: var(--tds-text);
+	--connection-muted: var(--tds-second);
+	--connection-accent: var(--tds-accent);
+	--connection-surface-hover: var(--tds-hover);
+	--connection-code-bg: var(--tds-page);
+	--connection-code-text: var(--tds-text);
+	padding: 12px var(--tds-g) 14px;
+	color: var(--tds-text);
+}
