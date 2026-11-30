@@ -1,0 +1,49 @@
+# Long content
+
+Chat, code, changes, logs and tables.
+
+## 58. Scroll wide things inside themselves
+
+Code, logs and tables scroll sideways in their own block. The page never does. The text starts on the ruler and the block hangs past it.
+
+- **Do:** **Only the code scrolls,** and its first letter is on the ruler.
+- **Don't:** Phone: **The code pushes the page sideways.** Wide: **A box** moves the code off the line its text is on.
+- **Checked by:** test
+
+## 59. Keep chat on the ruler
+
+Every message starts on the same line. Yours has a tinted background that hangs like a row; the bot's has none.
+
+The composer is a field at the bottom, growing to six lines.
+
+- **Do:** **One line for both voices.** The tint says who.
+- **Don't:** **Bubbles on two sides** leave a third of the width empty and fit code badly.
+- **Checked by:** component
+
+## 60. Do not move what someone is reading
+
+New output follows only if you are already at the bottom. If you scrolled up, the page holds still and a button says how much is new. It may float over old output, never over a live prompt.
+
+Reload, resize and reconnect keep your place.
+
+- **Do:** **Still where you were,** with a way to the end.
+- **Don't:** **Each new line** throws you to the end.
+- **Checked by:** component
+
+## 61. Show changes in one column, then two
+
+These are the defaults: one column below 960px, side by side from there. The reader can pick either in settings, and their choice wins at every width.
+
+Signs as well as colour, and long lines wrap with a hanging indent.
+
+- **Do:** **Line number, sign, code.** The number starts on the ruler.
+- **Don't:** Phone: **Two halves** too narrow to read, told apart by colour. Wide: **Colour alone** says what changed.
+- **Checked by:** component
+
+## 62. Fold a table before it scrolls
+
+On a phone each row becomes a title and one line of details, most useful first. Numbers align right. Only data with no natural title, such as a CSV file, scrolls sideways.
+
+- **Do:** Phone: **Title, then details.** Wide: **Columns,** with numbers lined up.
+- **Don't:** **A grid of boxes** and numbers that do not line up.
+- **Checked by:** component

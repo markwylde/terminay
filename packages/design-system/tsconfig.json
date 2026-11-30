@@ -1,0 +1,16 @@
+{
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		"exactOptionalPropertyTypes": false,
+		"rootDir": "src",
+		"outDir": "dist",
+		"jsx": "react-jsx",
+		"rewriteRelativeImportExtensions": true,
+		"declaration": true,
+		"declarationMap": true,
+		"sourceMap": true,
+		"noEmitOnError": true,
+		"types": []
+	},
+	"include": ["src/**/*.ts", "src/**/*.tsx"]
+}

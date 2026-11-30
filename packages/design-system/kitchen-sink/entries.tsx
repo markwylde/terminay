@@ -1,0 +1,725 @@
+import { Bot, Copy, File, Folder, GitBranch, Pencil, Plus, Trash2 } from 'lucide-react';
+import { type ComponentType, useState } from 'react';
+import {
+	Actions,
+	Avatar,
+	Banner,
+	Body,
+	Button,
+	Choice,
+	Code,
+	ColumnHeads,
+	Composer,
+	Confirm,
+	ContextMenu,
+	cutPath,
+	Diff,
+	Divider,
+	EmptyState,
+	EntityHeader,
+	EntityPage,
+	Field,
+	FilterStrip,
+	Form,
+	formatAgo,
+	formatDate,
+	formatDuration,
+	formatFull,
+	formatSize,
+	formatWhen,
+	Icon,
+	IconButton,
+	KeyStrip,
+	ListDetail,
+	Log,
+	LostStrip,
+	MenuButton,
+	type MenuItem,
+	Message,
+	type Option,
+	Page,
+	PageHeader,
+	PlaceRows,
+	Placeholder,
+	Row,
+	Search,
+	Section,
+	SidebarPage,
+	SplitPane,
+	Status,
+	STATUSES,
+	StatusDot,
+	type StatusName,
+	SwitchRow,
+	Table,
+	Tabs,
+	Text,
+	TreeRow,
+	useConfirm,
+	useContextMenu,
+	usePageWide,
+	useToast,
+} from '../src/index.ts';
+
+export type Entry = {
+	id: string;
+	title: string;
+	group: string;
+	/** The exported components it shows. */
+	components: string[];
+	Demo: ComponentType;
+	/** False where the rulers would be drawn over something they do not govern. */
+	ruled?: boolean;
+};
+
+const nothing = () => {};
+const places = [
+	{ id: 'profile', label: 'Profile', icon: <Icon of={Bot} />, detail: 'Name, model and instructions' },
+	{ id: 'environment', label: 'Environment', icon: <Icon of={Folder} />, detail: 'Working, 2 GB' },
+	{ id: 'memories', label: 'Memories', icon: <Icon of={File} />, detail: '12 notes' },
+	{ id: 'triggers', label: 'Triggers', icon: <Icon of={GitBranch} />, detail: 'Next Today 18:00' },
+];
+const memories = ['Memory index', 'Station scenes', 'Lofi workflow', 'Daily trigger'];
+
+function EntityDemo() {
+	const [place, setPlace] = useState<string | null>('memories');
+	const [open, setOpen] = useState<string | null>(null);
+	return (
+		<EntityPage
+			name="Rainy"
+			avatar={<Avatar name="Rainy" status="done" />}
+			status="Idle"
+			actions={<MenuButton icon="more" label="Rainy" items={menuItems} />}
+			places={places}
+			place={place}
+			onPlace={(next) => {
+				setPlace(next);
+				setOpen(null);
+			}}
+			onLeave={{ label: 'Bots', onPress: nothing }}
+			panes
+		>
+			{(shown) =>
+				shown === 'memories' ? (
+					<Memories open={open} setOpen={setOpen} />
+				) : (
+					<Body>
+						<Text>{shown}</Text>
+					</Body>
+				)
+			}
+		</EntityPage>
+	);
+}
+
+function Memories({ open, setOpen }: { open: string | null; setOpen: (name: string | null) => void }) {
+	const wide = usePageWide();
+	const shown = open ?? (wide ? (memories[0] ?? null) : null);
+	return (
+		<ListDetail
+			list={
+				<>
+					{wide ? (
+						<PageHeader title="Memories" actions={<IconButton icon="add" label="New memory" />} />
+					) : null}
+					{memories.map((name) => (
+						<Row
+							key={name}
+							title={name}
+							detail="Pinned, 13h"
+							end="next"
+							selected={wide && name === shown}
+							onPress={() => setOpen(name)}
+						/>
+					))}
+				</>
+			}
+			detail={
+				shown ? (
+					<>
+						<PageHeader
+							title={shown}
+							back={wide ? undefined : { label: 'Memories', onPress: () => setOpen(null) }}
+						/>
+						<Text reading>
+							<p>Scenes rotate every 20 minutes. Each station has its own folder of artwork.</p>
+						</Text>
+					</>
+				) : null
+			}
+		/>
+	);
+}
+
+const settings = [
+	{ id: 'general', label: 'General', group: 'This device' },
+	{ id: 'terminal', label: 'Terminal', group: 'This device' },
+	{ id: 'bots', label: 'Bots', group: 'This server' },
+	{ id: 'remote', label: 'Remote access', group: 'This server' },
+];
+
+function SidebarDemo() {
+	const [place, setPlace] = useState<string | null>('terminal');
+	const [text, setText] = useState('');
+	const [size, setSize] = useState('14');
+	const [copy, setCopy] = useState(true);
+	return (
+		<SidebarPage
+			title="Settings"
+			places={settings.filter((each) => each.label.toLowerCase().includes(text.toLowerCase()))}
+			place={place}
+			onPlace={setPlace}
+			search={<Search label="Search settings" value={text} onChange={setText} />}
+		>
+			{() => (
+				<Form>
+					<Choice
+						label="Font size"
+						value={size}
+						onChange={setSize}
+						options={['12', '13', '14', '16'].map((value) => ({ value, label: value }))}
+					/>
+					<SwitchRow label="Copy on select" checked={copy} onChange={setCopy} />
+				</Form>
+			)}
+		</SidebarPage>
+	);
+}
+
+function HeadersDemo() {
+	const [tab, setTab] = useState('profile');
+	return (
+		<Page
+			header={
+				<>
+					<EntityHeader
+						name="Rainy"
+						avatar={<Avatar name="Rainy" status="done" />}
+						status="Idle"
+						actions={<IconButton icon="search" label="Search" />}
+					/>
+					<Tabs places={places.slice(0, 3)} place={tab} onPlace={setTab} label="Places" />
+				</>
+			}
+		>
+			<PageHeader
+				title="Station scenes"
+				back={{ label: 'Memories', onPress: nothing }}
+				actions={<MenuButton icon="more" label="Memory" items={menuItems} />}
+			/>
+			<PageHeader title="Bots" actions={<Button kind="primary">New bot</Button>} />
+			<PlaceRows places={places} place="profile" onPlace={nothing} />
+		</Page>
+	);
+}
+
+const grid = '160px 80px';
+
+function RowsDemo() {
+	const [pressed, setPressed] = useState('Browse files');
+	return (
+		<Page header={<PageHeader title="Rows" />}>
+			<Body>
+				<Section title="Marks">
+					<Row title="A dot" mark={<StatusDot status="done" />} end="next" onPress={nothing} />
+					<Row title="An icon" mark={<Icon of={Folder} />} end="next" onPress={nothing} />
+					<Row title="A trailing value" value="Today 18:00" end="choose" onPress={nothing} />
+				</Section>
+				<Section title="Selection">
+					{['Browse files', 'Open a terminal'].map((title) => (
+						<Row
+							key={title}
+							title={title}
+							detail="Press to select"
+							selected={pressed === title}
+							onPress={() => setPressed(title)}
+						/>
+					))}
+					<Row
+						title="Desktop"
+						off="The machine is stopped. Start it to open its desktop."
+						mark={<Icon of={Bot} />}
+						onPress={nothing}
+						action={<Button kind="quiet">Start</Button>}
+					/>
+				</Section>
+				<Section title="Columns">
+					<ColumnHeads
+						title="Name"
+						mark
+						columns={[{ label: 'Status' }, { label: 'Size', number: true }]}
+						grid={grid}
+					/>
+					{['Nightly build', 'Station check'].map((title, index) => (
+						<Row
+							key={title}
+							title={title}
+							mark={<StatusDot status={index ? 'failed' : 'done'} />}
+							detail={index ? 'Failed, 14h, 2.1 MB' : 'Done, 13h, 14 KB'}
+							columns={[
+								{ value: index ? 'Failed, 14h' : 'Done, 13h' },
+								{ value: index ? '2.1 MB' : '14 KB', number: true },
+							]}
+							grid={grid}
+						/>
+					))}
+				</Section>
+				<Section title="Nothing to press">
+					<Row title="A long title that has to be cut because it will not fit on one line" />
+					<Row title="A long title that wraps because it is the content of the row itself" wrap />
+				</Section>
+			</Body>
+		</Page>
+	);
+}
+
+function TreeDemo() {
+	const [open, setOpen] = useState(true);
+	return (
+		<Page header={<PageHeader title="Tree" />}>
+			<div role="tree" aria-label="Files">
+				<TreeRow level={0} label="src" icon={<Icon of={Folder} />} expanded={open} onToggle={() => setOpen(!open)} />
+				{open ? (
+					<>
+						<TreeRow level={1} label="workspace" icon={<Icon of={Folder} />} expanded={false} onToggle={nothing} />
+						<TreeRow level={1} label="App.tsx" icon={<Icon of={File} />} selected onPress={nothing} value="M" />
+						{[2, 3, 4, 5, 6].map((level) => (
+							<TreeRow key={level} level={level} label={`level ${level}`} icon={<Icon of={File} />} onPress={nothing} />
+						))}
+					</>
+				) : null}
+			</div>
+		</Page>
+	);
+}
+
+const menuItems: MenuItem[] = [
+	{ id: 'rename', label: 'Rename', icon: Pencil, shortcut: 'F2', onSelect: nothing },
+	{ id: 'copy', label: 'Copy path', icon: Copy, onSelect: nothing },
+	{ id: 'delete', label: 'Delete…', icon: Trash2, danger: true, onSelect: nothing },
+	{ id: 'branch', label: 'New branch', icon: GitBranch, off: 'There is nothing committed yet.', onSelect: nothing },
+];
+
+function MenusDemo() {
+	const row = useContextMenu();
+	return (
+		<Page
+			header={
+				<PageHeader title="Menus" actions={<MenuButton icon="more" label="Page" items={menuItems} />} />
+			}
+		>
+			<Actions>
+				<MenuButton label="Actions" items={menuItems} />
+			</Actions>
+			<div {...row.handlers}>
+				<Row title="Right-click or hold me" detail="The same menu, at the pointer" onPress={nothing} selected={row.at !== null} />
+			</div>
+			<ContextMenu at={row.at} items={menuItems} label="Row" onClose={row.close} />
+			<Row title="With its own button" onPress={nothing} action={<MenuButton icon="more" label="Row" items={menuItems} />} />
+		</Page>
+	);
+}
+
+const models: Option[] = ['Opus 5.5', 'Sonnet 5.5', 'Haiku 5.5', 'Fable 5.2'].map((label) => ({
+	value: label,
+	label,
+	group: 'Claude',
+}));
+for (const label of ['GPT one', 'GPT two', 'GPT three', 'GPT four', 'GPT five'])
+	models.push({ value: label, label, group: 'OpenAI' });
+
+function FieldsDemo() {
+	const [name, setName] = useState('Rainy');
+	const [address, setAddress] = useState('not a url');
+	const [notes, setNotes] = useState('Keep the stations tidy.\nAsk before deleting.');
+	const [shell, setShell] = useState('zsh');
+	const [model, setModel] = useState('Opus 5.5');
+	const [copy, setCopy] = useState(true);
+	return (
+		<Page header={<PageHeader title="Fields" />}>
+			<Form>
+				<Field label="Name" value={name} onChange={setName} />
+				<Field
+					label="Address"
+					name="address"
+					value={address}
+					onChange={setAddress}
+					error="Start the address with https://"
+					retry={nothing}
+				/>
+				<Field label="Instructions" rows={3} value={notes} onChange={setNotes} help="Read at the start of every session." />
+				<Choice
+					label="Shell"
+					value={shell}
+					onChange={setShell}
+					options={[
+						{ value: 'zsh', label: 'zsh' },
+						{ value: 'bash', label: 'bash' },
+						{ value: 'fish', label: 'fish', off: 'Not installed.' },
+					]}
+				/>
+				<Choice label="Model" value={model} onChange={setModel} options={models} />
+				<Choice label="Region" value={null} onChange={nothing} options={[]} error="Choose a region." />
+				<SwitchRow label="Copy on select" checked={copy} onChange={setCopy} />
+				<SwitchRow
+					label="Bell"
+					checked
+					onChange={nothing}
+					error="Still on. The server is offline, so it was not turned off."
+				/>
+				<SwitchRow label="Sync" checked={false} onChange={nothing} off="Sign in to use this." />
+			</Form>
+		</Page>
+	);
+}
+
+function FormDemo() {
+	const [name, setName] = useState('');
+	const [wrong, setWrong] = useState(false);
+	return (
+		<Page header={<PageHeader title="New trigger" back={{ label: 'Triggers', onPress: nothing }} />}>
+			<Form
+				submit="Create trigger"
+				onSubmit={() => {
+					setWrong(!name);
+					return name ? undefined : 'name';
+				}}
+			>
+				<Field
+					label="Name"
+					name="name"
+					value={name}
+					onChange={setName}
+					error={wrong && !name ? 'Name the trigger so you can find it.' : undefined}
+				/>
+			</Form>
+		</Page>
+	);
+}
+
+function SearchDemo() {
+	const [text, setText] = useState('');
+	const [filter, setFilter] = useState('all');
+	const found = memories.filter((name) => name.toLowerCase().includes(text.toLowerCase()));
+	return (
+		<Page header={<PageHeader title="Search" />}>
+			<Search label="Search memories" value={text} onChange={setText} count={found.length} />
+			<FilterStrip
+				label="Show"
+				value={filter}
+				onChange={setFilter}
+				options={[
+					{ value: 'all', label: 'All' },
+					{ value: 'pinned', label: 'Pinned' },
+					{ value: 'mine', label: 'Written by you' },
+				]}
+			/>
+			{found.map((name) => (
+				<Row key={name} title={name} mark={<Icon of={File} />} end="next" onPress={nothing} />
+			))}
+			{found.length === 0 ? (
+				<EmptyState text="No memories match." action={{ label: 'Clear search', kind: 'outlined', onPress: () => setText('') }} />
+			) : null}
+		</Page>
+	);
+}
+
+function ButtonsDemo() {
+	return (
+		<Page
+			header={
+				<PageHeader
+					title="Buttons"
+					actions={
+						<>
+							<IconButton icon="search" label="Search" shortcut="Ctrl+F" />
+							<IconButton icon="add" label="New memory" />
+						</>
+					}
+				/>
+			}
+		>
+			<Actions>
+				<Button kind="primary">Create trigger</Button>
+				<Button>Run now</Button>
+				<Button kind="danger">Delete…</Button>
+				<Button kind="quiet">Learn more</Button>
+			</Actions>
+			<Actions>
+				<Button kind="primary" icon={Plus}>
+					New bot
+				</Button>
+				<Button busy>Saving</Button>
+				<Button off>Not ready</Button>
+				<Button kind="danger-filled">Delete</Button>
+			</Actions>
+		</Page>
+	);
+}
+
+function DialogsDemo() {
+	const [open, setOpen] = useState(false);
+	const [answer, setAnswer] = useState('');
+	const ask = useConfirm();
+	return (
+		<Page header={<PageHeader title="Confirm" />}>
+			<Actions>
+				<Button kind="danger" onClick={() => setOpen(true)}>
+					Delete recording…
+				</Button>
+				<MenuButton
+					label="From a menu"
+					items={[
+						{
+							id: 'delete',
+							label: 'Delete bot…',
+							danger: true,
+							onSelect: async () => {
+								const yes = await ask({
+									title: 'Delete Rainy?',
+									body: 'Its memories and 12 sessions are deleted with it.',
+									verb: 'Delete',
+								});
+								setAnswer(yes ? 'Deleted' : 'Kept');
+							},
+						},
+					]}
+				/>
+			</Actions>
+			<Text>
+				<span role="status">{answer}</span>
+			</Text>
+			<Confirm
+				open={open}
+				title="Delete Nightly build, 4m 12s?"
+				body="The recording is gone for good."
+				verb="Delete"
+				onAnswer={(yes) => {
+					setOpen(false);
+					setAnswer(yes ? 'Deleted' : 'Kept');
+				}}
+			/>
+		</Page>
+	);
+}
+
+function ToastButton() {
+	const toast = useToast();
+	const [gone, setGone] = useState(false);
+	return (
+		<Row
+			title="Station scenes"
+			detail={gone ? 'Removed' : 'In this list'}
+			action={
+				<Button
+					kind="quiet"
+					onClick={() => {
+						setGone(true);
+						toast({ text: 'Station scenes removed.', undo: () => setGone(false) });
+					}}
+				>
+					Remove
+				</Button>
+			}
+		/>
+	);
+}
+
+function ToastDemo() {
+	return (
+		<Page header={<PageHeader title="Toast" />}>
+			<ToastButton />
+		</Page>
+	);
+}
+
+function StatusDemo() {
+	return (
+		<Page header={<PageHeader title="Status" />}>
+			{(Object.keys(STATUSES) as StatusName[]).map((status) => (
+				<Row key={status} title={STATUSES[status]} detail="4m" mark={<StatusDot status={status} />} />
+			))}
+			<Row title="In a workspace tab" detail="A solid dot" mark={<StatusDot status="working" solid />} />
+			<Text>
+				<Status status="working" detail="4m 12s" />
+			</Text>
+			<Text>
+				<Avatar name="Rainy" status="done" />
+			</Text>
+		</Page>
+	);
+}
+
+function StatesDemo() {
+	return (
+		<Page header={<PageHeader title="States" />}>
+			<Banner
+				mark={<StatusDot status="failed" />}
+				title="Cannot reach the container engine."
+				detail="Files are safe. Start the engine, then try again."
+				action={{ label: 'Try again', onPress: nothing }}
+				technical="connect ENOENT /var/run/docker.sock"
+				role="alert"
+			/>
+			<Banner
+				mark={<StatusDot status="offline" />}
+				title="build-server is offline."
+				detail="Showing 12:04. Trying again."
+			/>
+			<Section title="Empty">
+				<EmptyState text="No triggers yet." action={{ label: 'New trigger', onPress: nothing }} />
+			</Section>
+			<Section title="Loading">
+				<Placeholder rows={3} two mark waitingFor="Waiting for build-server." />
+			</Section>
+		</Page>
+	);
+}
+
+function TerminalDemo() {
+	const [size, setSize] = useState(240);
+	return (
+		<Page header={<PageHeader title="Terminals" />}>
+			<div className="ks-terminal">
+				{'~/terminay $ npm run build\nbuilt in 4.1s\n~/terminay $ '}
+				<LostStrip since="12:04" onRetry={nothing} />
+			</div>
+			<KeyStrip
+				keys={['Esc', 'Tab', 'Ctrl', '←', '↑', '↓', '→', 'Home', 'End'].map((label) => ({
+					id: label,
+					label,
+					pressed: label === 'Ctrl' ? true : undefined,
+				}))}
+				onKey={nothing}
+			/>
+			<div className="ks-split" style={{ gridTemplateColumns: `${size}px 1px minmax(0, 1fr)` }}>
+				<SplitPane focused>
+					<div className="ks-terminal">left</div>
+				</SplitPane>
+				<Divider label="Resize panes" value={size} min={80} max={600} onMove={setSize} />
+				<SplitPane>
+					<div className="ks-terminal">right</div>
+				</SplitPane>
+			</div>
+		</Page>
+	);
+}
+
+const firstLines = Array.from({ length: 60 }, (_, index) => `line ${index + 1}`);
+
+function ContentDemo() {
+	const [lines, setLines] = useState(firstLines);
+	return (
+		<Page header={<PageHeader title="Long content" />}>
+			<Section title="Code">
+				<Code>
+					{"const path = '/a/very/long/path/that/keeps/going/until/it/does/not/fit/on/a/phone/screen/at/all.ts';"}
+				</Code>
+			</Section>
+			<Section title="Log">
+				<Actions>
+					<Button onClick={() => setLines([...lines, `line ${lines.length + 1}`])}>Add a line</Button>
+				</Actions>
+				<Log label="Build" lines={lines} />
+			</Section>
+			<Section title="Changes">
+				<Diff
+					lines={[
+						{ kind: 'same', number: 1, text: 'export function edge(width: number) {' },
+						{ kind: 'removed', number: 2, text: '  return 20;' },
+						{ kind: 'added', number: 2, text: '  return width < 600 ? 16 : 24;' },
+						{ kind: 'same', number: 3, text: '}' },
+					]}
+				/>
+			</Section>
+			<Section title="Table">
+				<Table
+					caption="Sessions"
+					title="name"
+					columns={[
+						{ key: 'name', label: 'Name' },
+						{ key: 'status', label: 'Status' },
+						{ key: 'size', label: 'Size', number: true },
+					]}
+					rows={[
+						{ name: 'Nightly build', status: 'Done', size: '14 KB' },
+						{ name: 'Station check', status: 'Failed', size: '2.1 MB' },
+					]}
+				/>
+			</Section>
+		</Page>
+	);
+}
+
+function ChatDemo() {
+	const [text, setText] = useState('');
+	const [sent, setSent] = useState(['Tidy the stations.']);
+	return (
+		<Page
+			panes
+			header={<PageHeader title="Chat" back={{ label: 'Bots', onPress: nothing }} />}
+		>
+			<div className="tds-body tds-pane">
+				{sent.map((message) => (
+					<div key={message}>
+						<Message mine>{message}</Message>
+						<Message>I moved 12 scenes into their station folders.</Message>
+					</div>
+				))}
+			</div>
+			<Composer
+				label="Message Rainy"
+				value={text}
+				onChange={setText}
+				extras={<IconButton icon="add" label="Attach" />}
+				onSend={() => {
+					if (text.trim()) setSent([...sent, text]);
+					setText('');
+				}}
+			/>
+		</Page>
+	);
+}
+
+const now = Date.UTC(2026, 10, 30, 12);
+
+function FormatDemo() {
+	const time = (hours: number) => now + hours * 3_600_000;
+	const utc = { now, timeZone: 'UTC' };
+	return (
+		<Page header={<PageHeader title="Sizes and times" />}>
+			<Section title="Sizes">
+				<Row title="formatSize" value={[512, 1434, 39_845_888].map(formatSize).join(', ')} />
+			</Section>
+			<Section title="Times">
+				<Row title="formatAgo" value={[-0.005, -0.07, -13, -150, -1200].map((at) => formatAgo(time(at), utc)).join(', ')} />
+				<Row title="formatWhen" value={[6, 24, 480].map((at) => formatWhen(time(at), utc)).join(', ')} />
+				<Row title="formatDuration" value={[42_000, 252_000, 4_800_000].map(formatDuration).join(', ')} />
+				<Row title="formatDate" value={formatDate(time(-10_000), utc)} />
+				<Row title="formatFull" value={formatFull(now, utc)} />
+				<Row title="cutPath" value={cutPath('/var/lib/projects/terminay/src/App.tsx', 24)} />
+			</Section>
+		</Page>
+	);
+}
+
+export const entries: Entry[] = [
+	{ id: 'entity', title: 'Entity page', group: 'Pages', components: ['EntityPage', 'ListDetail'], Demo: EntityDemo },
+	{ id: 'sidebar', title: 'Sidebar page', group: 'Pages', components: ['SidebarPage'], Demo: SidebarDemo },
+	{ id: 'headers', title: 'Headers and tabs', group: 'Pages', components: ['Page', 'PageHeader', 'EntityHeader', 'Tabs', 'PlaceRows'], Demo: HeadersDemo },
+	{ id: 'form', title: 'Form', group: 'Pages', components: ['Form'], Demo: FormDemo },
+	{ id: 'rows', title: 'Rows', group: 'Lists', components: ['Row', 'Section', 'ColumnHeads', 'Body'], Demo: RowsDemo },
+	{ id: 'tree', title: 'Tree', group: 'Lists', components: ['TreeRow'], Demo: TreeDemo },
+	{ id: 'search', title: 'Search and filters', group: 'Lists', components: ['Search', 'FilterStrip'], Demo: SearchDemo },
+	{ id: 'buttons', title: 'Buttons', group: 'Controls', components: ['Button', 'IconButton', 'Actions'], Demo: ButtonsDemo },
+	{ id: 'fields', title: 'Fields', group: 'Controls', components: ['Field', 'Choice', 'SwitchRow'], Demo: FieldsDemo },
+	{ id: 'menus', title: 'Menus', group: 'Controls', components: ['MenuButton', 'ContextMenu'], Demo: MenusDemo },
+	{ id: 'confirm', title: 'Confirm', group: 'Controls', components: ['Confirm', 'ConfirmProvider', 'DesignRoot'], Demo: DialogsDemo },
+	{ id: 'toast', title: 'Toast', group: 'Controls', components: [], Demo: ToastDemo },
+	{ id: 'status', title: 'Status', group: 'States', components: ['Status', 'StatusDot', 'Avatar', 'Icon'], Demo: StatusDemo },
+	{ id: 'states', title: 'Empty, loading, errors', group: 'States', components: ['Banner', 'EmptyState', 'Placeholder'], Demo: StatesDemo },
+	{ id: 'terminals', title: 'Terminals', group: 'Content', components: ['LostStrip', 'KeyStrip', 'SplitPane', 'Divider'], Demo: TerminalDemo, ruled: false },
+	{ id: 'content', title: 'Long content', group: 'Content', components: ['Code', 'Log', 'Diff', 'Table', 'Text'], Demo: ContentDemo },
+	{ id: 'chat', title: 'Chat', group: 'Content', components: ['Message', 'Composer'], Demo: ChatDemo },
+	{ id: 'format', title: 'Sizes and times', group: 'Content', components: [], Demo: FormatDemo },
+];

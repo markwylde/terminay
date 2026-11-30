@@ -1,0 +1,71 @@
+# Wide windows
+
+A wide window has more room, a mouse and a keyboard. These pairs show what that changes.
+
+## 20. Cap the width, keep the edge
+
+Forms and text stop at 640px and stay on the left ruler. The space to the right is fine empty.
+
+Centring moves the left edge whenever the window changes size.
+
+- **Do:** **Title, labels and fields** start on one edge. Switches end in line with the chevrons.
+- **Don't:** **A centred column** leaves the ruler that its own title sits on.
+- **Checked by:** test
+
+## 21. Start tabs on the ruler
+
+Tabs get their own 36px row under the name. Beside the name, they would start somewhere different for every bot, and a long name would push them off a narrow window.
+
+- **Do:** **Profile starts at 24px** for every bot.
+- **Don't:** **Tabs beside the name** jump when you switch bots.
+- **Checked by:** test
+
+## 22. Use a sidebar when tabs do not fit
+
+Tabs suit a handful of places with short names. Settings has more, so its sections are a 200px sidebar.
+
+If the line of tabs would overflow at 600px, the page uses a sidebar at every width above it.
+
+There is no third pane. Something opened inside a section replaces that section, with a back link.
+
+- **Do:** **Every section can be read** in one straight line down the ruler.
+- **Don't:** **Eleven tabs** run off a narrow window, and are slow to scan on a wide one.
+- **Checked by:** component
+
+## 23. Turn second lines into columns
+
+When a list has 560px, its second line becomes aligned columns under quiet headings. Below that, it folds back under the title.
+
+The columns never sit further apart than their content needs: the list stops at 960px.
+
+- **Do:** **Name, schedule and last run** line up, so they can be compared down the page.
+- **Don't:** **A stretched phone list.** The switch is a whole window away from its name.
+- **Checked by:** component
+
+## 24. Never hide an action behind hover
+
+Hover may reveal shortcuts, but every action also sits in the row's More button. It shows on hover, on keyboard focus and on the selected row, and it is always there for touch.
+
+- **Do:** **More appears in one fixed place.** Station scenes is selected and Lofi workflow is hovered.
+- **Don't:** **Pin and Delete exist only under the mouse,** and appear where you were about to press.
+- **Checked by:** component
+
+## 25. Show where the keyboard is
+
+Focus is a 2px accent ring around the same shape hover uses. Arrow keys move through a list and Enter opens. Escape follows rule 49.
+
+Selection and focus look different, because they can be on different rows.
+
+- **Do:** **Station scenes is selected,** Lofi workflow has focus.
+- **Don't:** **Focus is on Lofi workflow,** but nothing shows it.
+- **Checked by:** component
+
+## 26. Measure the pane, not the window
+
+A page reads the width of the pane it was opened in. Parts inside the page follow the page, so a 280px list beside its detail stays in the wide layout. Window chrome reads the window.
+
+A narrow pane in a wide window shows the phone layout, still sized for its pointer.
+
+- **Do:** **The pane is 360px, so it shows one level,** as on a phone.
+- **Don't:** **The window is wide, so it shows two panes,** in 360px.
+- **Checked by:** component

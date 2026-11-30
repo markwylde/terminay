@@ -573,6 +573,9 @@ test.describe('Automation runs', () => {
 			.locator('[data-terminay-command-bar-group="Tabs"] .macro-launcher-item')
 			.filter({ hasText: keptTitle });
 		const searchForKept = async () => {
+			// A bar that was just used is still leaving; a second one beside it
+			// would make the input below ambiguous.
+			await expect(mainWindow.locator('.macro-launcher-input')).toHaveCount(0);
 			await sendAppCommand(mainWindow, 'open-command-bar');
 			await mainWindow.locator('.macro-launcher-input').fill(keptTitle);
 		};

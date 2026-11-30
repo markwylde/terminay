@@ -35,6 +35,7 @@ COPY --chown=node:node extensions/gitea/package.json extensions/gitea/package.js
 COPY --chown=node:node extensions/github/package.json extensions/github/package.json
 COPY --chown=node:node packages/client-core/package.json packages/client-core/package.json
 COPY --chown=node:node packages/cron/package.json packages/cron/package.json
+COPY --chown=node:node packages/design-system/package.json packages/design-system/package.json
 COPY --chown=node:node packages/extension-api/package.json packages/extension-api/package.json
 COPY --chown=node:node packages/protocol-conformance/package.json packages/protocol-conformance/package.json
 COPY --chown=node:node packages/remote-desktop/package.json packages/remote-desktop/package.json

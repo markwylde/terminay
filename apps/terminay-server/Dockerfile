@@ -11,6 +11,7 @@ COPY apps/terminay-server/package.json ./apps/terminay-server/package.json
 COPY apps/terminay-web/package.json ./apps/terminay-web/package.json
 COPY packages/client-core/package.json ./packages/client-core/package.json
 COPY packages/cron/package.json ./packages/cron/package.json
+COPY packages/design-system/package.json ./packages/design-system/package.json
 COPY packages/protocol/package.json ./packages/protocol/package.json
 COPY packages/protocol-conformance/package.json ./packages/protocol-conformance/package.json
 COPY packages/remote-desktop/package.json ./packages/remote-desktop/package.json

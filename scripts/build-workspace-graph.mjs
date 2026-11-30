@@ -12,6 +12,11 @@ const workspaces = {
 		tsconfig: 'packages/cron/tsconfig.json',
 		outputDirectory: 'packages/cron/dist',
 	},
+	'@terminay/design-system': {
+		dependencies: [],
+		tsconfig: 'packages/design-system/tsconfig.json',
+		outputDirectory: 'packages/design-system/dist',
+	},
 	'@terminay/protocol': {
 		dependencies: [],
 		tsconfig: 'packages/protocol/tsconfig.json',
