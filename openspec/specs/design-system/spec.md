@@ -1,0 +1,100 @@
+# design-system Specification
+
+## Purpose
+
+Define the shared UI package: the layout, sizing, control, status and formatting contract its components keep, the kitchen sink that shows them, and the written rules and agent skill that go with them.
+
+## Requirements
+
+### Requirement: One package owns shared UI
+The design system package SHALL provide the tokens, layout parts, controls, status marks and formatters that product screens share. It SHALL NOT import product code, Electron, Node or a transport.
+
+#### Scenario: Package stands alone
+- **WHEN** the workspace boundary check runs
+- **THEN** the package depends on nothing except React and its icon set
+
+### Requirement: One left edge at every width
+Every page part SHALL start its visible content on the page edge: 16px when its page is under 600px wide and 24px from 600px. A label that follows a mark SHALL start 28px after the edge, whatever the mark. A bot or person header is the only part whose label starts later.
+
+#### Scenario: Parts are measured on a phone
+- **WHEN** every kitchen sink page is shown at 320px, 390px and 599px
+- **THEN** every mark, heading and field text starts 16px in, and every label beside a mark starts 44px in
+
+#### Scenario: Parts are measured on a wide page
+- **WHEN** every kitchen sink page is shown at 600px, 960px and 1440px
+- **THEN** every mark, heading and field text starts 24px in, and every label beside a mark starts 52px in
+
+#### Scenario: Nothing scrolls sideways
+- **WHEN** a kitchen sink page is shown at any width from 320px
+- **THEN** the page itself does not scroll sideways
+
+### Requirement: The pane decides layout and the pointer decides size
+A page SHALL choose its layout from the width of the pane that holds it. Control and row sizes SHALL follow the device's main pointer at every width: targets are at least 44px for touch and 32px for a mouse, and rows are 48px or 60px for touch and 36px or 52px for a mouse, for one and two lines.
+
+#### Scenario: Narrow pane in a wide window
+- **WHEN** a page is in a 360px pane of a wide window used with a mouse
+- **THEN** it shows the phone layout with mouse-sized rows
+
+#### Scenario: Wide touchscreen
+- **WHEN** a page is 1024px wide and the main pointer is touch
+- **THEN** it shows the wide layout with touch-sized rows
+
+### Requirement: Row backgrounds hang outside the edge
+A row's text SHALL stay on the edge while its background reaches past it: to both sides of the page under 600px, and by 12px with a 6px radius from 600px. A selected row SHALL have a fill and a 2px accent bar at its left.
+
+#### Scenario: Selected row
+- **WHEN** a row is selected on a wide page
+- **THEN** its fill and bar start 12px before its text, and its text has not moved
+
+### Requirement: Menus and choices are one shape with their button
+Under 600px of window, a menu or choice SHALL open as a titled sheet at the bottom. From 600px it SHALL open joined to its button, as one fill and outline. Only one SHALL be open at a time. Escape, Back, Close and pressing outside SHALL dismiss it and return focus to its button.
+
+#### Scenario: Keyboard use
+- **WHEN** a menu is open and the arrow keys, Home, End, Enter or a letter is pressed
+- **THEN** focus moves among the options, and Enter chooses one and returns focus to the button
+
+#### Scenario: Long choice
+- **WHEN** a choice has more than seven options
+- **THEN** its list has a search field, and Escape clears the search before it closes the list
+
+### Requirement: Text fields line up with their labels
+Field text SHALL start directly under its label at every width. A field's line SHALL have at least 3:1 contrast with the page. An error SHALL replace the line and put its message on the edge, tied to the field for assistive technology.
+
+#### Scenario: Field error
+- **WHEN** a field has an error
+- **THEN** its line is the error colour, and a screen reader reads the message with the field
+
+### Requirement: Eight status words
+The status component SHALL show exactly Working, Needs you, Queued, Done, Failed, Stopped, Idle or Offline, each with its own shape and its word.
+
+#### Scenario: Status is not colour alone
+- **WHEN** any two statuses are shown without colour
+- **THEN** their shapes and words differ
+
+### Requirement: Sizes and times are written one way
+Formatters SHALL write sizes with 1,024-byte units, past times as now, minutes, hours, days, then a date, coming times with a day and clock time, and durations with at most two units. A date outside the current year SHALL carry its year.
+
+#### Scenario: Ages
+- **WHEN** a time is 30 seconds, 4 minutes, 13 hours and 6 days ago
+- **THEN** it is written as "now", "4m", "13h" and "6d ago"
+
+### Requirement: Confirmation starts on the safe answer
+A confirmation SHALL name the thing and its loss, put the verb on its button, start focus on Cancel, and keep focus inside it until dismissed.
+
+#### Scenario: Confirmation opens from a menu
+- **WHEN** a menu item opens a confirmation
+- **THEN** the menu has closed, Cancel has focus, and Escape cancels it
+
+### Requirement: A kitchen sink shows every component
+One command SHALL open a kitchen sink that shows every exported component in its states, at a chosen width, with a touch setting and rulers, and that contains the rules.
+
+#### Scenario: New component without an entry
+- **WHEN** a component is exported without a kitchen sink entry
+- **THEN** the package's tests fail and name it
+
+### Requirement: Rules are written once for people and agents
+The package SHALL hold each rule once, with its number, text, do, don't and what checks it. The agent skill SHALL point to those files rather than restating them.
+
+#### Scenario: Rules and guide disagree
+- **WHEN** a rule's number or title differs between the rules and the visual guide
+- **THEN** the package's tests fail and name it
