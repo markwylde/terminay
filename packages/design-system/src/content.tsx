@@ -104,6 +104,7 @@ export function Composer({ label, value, onChange, onSend, extras, send = 'Send'
 	return (
 		<div className="tds-composer">
 			<textarea
+				className="tds-composer-input"
 				ref={inputRef}
 				rows={1}
 				aria-label={label}
@@ -335,6 +336,7 @@ export function KeyStrip({ keys, onKey }: { keys: TerminalKey[]; onKey: (id: str
 			{keys.map((key) => (
 				<button
 					type="button"
+					className="tds-key"
 					key={key.id}
 					aria-pressed={key.pressed}
 					onPointerDown={(event) => event.preventDefault()}

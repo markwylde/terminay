@@ -5,6 +5,7 @@ import type {
 	GitWorktreeReference,
 	TerminayGitClient,
 } from '@terminay/client-core';
+import { askConfirm } from '@terminay/design-system';
 import {
 	createRefreshSchedule,
 	type RefreshSchedule,
@@ -799,7 +800,14 @@ export function useFileExplorerController({
 	const handleDelete = useCallback(
 		async (path: string) => {
 			const name = path.split(/[/\\]/).pop() || '';
-			if (!window.confirm(`Are you sure you want to delete "${name}"?`)) return;
+			if (
+				!(await askConfirm({
+					title: `Delete ${name}?`,
+					body: 'It is permanently removed, along with anything inside it.',
+					verb: 'Delete',
+				}))
+			)
+				return;
 			await deleteEntryAtPath(path);
 		},
 		[deleteEntryAtPath],
@@ -1196,11 +1204,11 @@ export function useFileExplorerController({
 		const targets = cleanWorktreesToDelete;
 		if (targets.length === 0) return;
 		if (
-			!window.confirm(
+			!(await askConfirm(
 				cleanWorktreeSweepConfirmation(
 					targets.map(cleanWorktreeSweepTargetName),
 				),
-			)
+			))
 		)
 			return;
 		// Marking every target up front shows the whole batch as in flight and
@@ -1253,7 +1261,9 @@ export function useFileExplorerController({
 		);
 		await queued;
 		const outcome = cleanWorktreeSweepOutcome(deletedCount, skipped);
-		if (outcome !== null) window.alert(outcome);
+		// A partial sweep is a failure, so it goes where this screen's other
+		// failures go rather than into a box of its own.
+		if (outcome !== null) onSetError(outcome);
 	}, [
 		cleanWorktreesToDelete,
 		gitClient,

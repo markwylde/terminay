@@ -1,3 +1,4 @@
+import { formatSize } from '@terminay/design-system';
 import {
 	BotIoClient,
 	type BotIoTransport,
@@ -43,7 +44,6 @@ import { saveDownload } from '../../host/nativeActions';
 import { BotAvatar } from './BotAvatar';
 import {
 	attachmentView,
-	formatFileSize,
 	formatPlaybackTime,
 } from './botsModel';
 import { replyCountLabel } from './threadModel';
@@ -174,7 +174,7 @@ function FileChip({
 				<span className="bots-file-chip__text">
 					<span className="bots-file-chip__name">{attachment.name}</span>
 					<span className="bots-file-chip__size">
-						{formatFileSize(attachment.size)}
+						{formatSize(attachment.size)}
 					</span>
 				</span>
 				{busy ? (
@@ -404,7 +404,7 @@ function AudioPlayer({
 					{name}
 				</span>
 				<span className="bots-audio__size">
-					{formatFileSize(attachment.size)}
+					{formatSize(attachment.size)}
 				</span>
 				<button
 					type="button"

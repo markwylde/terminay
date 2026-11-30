@@ -1,3 +1,4 @@
+import { formatSize } from '@terminay/design-system'
 import type { FileViewerEngine } from '../../types/fileViewer'
 import { MAX_MONACO_FILE_BYTES } from '../../services/fileViewer/capabilities'
 
@@ -7,20 +8,12 @@ type FileLargeFileChooserProps = {
   onChoose: (engine: Exclude<FileViewerEngine, 'auto'>) => void
 }
 
-function formatFileSize(fileSize: number): string {
-  if (fileSize >= 1024 * 1024 * 1024) {
-    return `${(fileSize / (1024 * 1024 * 1024)).toFixed(1)} GB`
-  }
-
-  return `${(fileSize / (1024 * 1024)).toFixed(1)} MB`
-}
-
 export function FileLargeFileChooser({
   fileName,
   fileSize,
   onChoose,
 }: FileLargeFileChooserProps) {
-  const maxMonacoFileSize = formatFileSize(MAX_MONACO_FILE_BYTES)
+  const maxMonacoFileSize = formatSize(MAX_MONACO_FILE_BYTES)
 
   return (
     <div className="large-file-open-chooser">
@@ -28,7 +21,7 @@ export function FileLargeFileChooser({
       <div className="large-file-open-chooser__header">
         <h3>Choose how to open this file</h3>
         <p>
-          <strong>{fileName}</strong> is {formatFileSize(fileSize)}. Performant mode keeps the viewer lighter, while
+          <strong>{fileName}</strong> is {formatSize(fileSize)}. Performant mode keeps the viewer lighter, while
           Monaco opens the full editor. Files above {maxMonacoFileSize} stay in Performant mode so the rich editor
           never loads an unbounded text model.
         </p>

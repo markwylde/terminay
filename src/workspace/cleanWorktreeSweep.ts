@@ -39,11 +39,11 @@ export function isBulkDeletableWorktree(
 
 const MAX_LISTED_WORKTREES = 20;
 
-function listedNames(names: readonly string[]): string {
-	const shown = names.slice(0, MAX_LISTED_WORKTREES).map((name) => `  ${name}`);
+function listedNames(names: readonly string[], separator: string): string {
+	const shown = names.slice(0, MAX_LISTED_WORKTREES);
 	const hidden = names.length - shown.length;
-	if (hidden > 0) shown.push(`  …and ${hidden} more`);
-	return shown.join('\n');
+	if (hidden > 0) shown.push(`…and ${hidden} more`);
+	return shown.join(separator);
 }
 
 function worktreeCount(count: number): string {
@@ -57,14 +57,21 @@ export function cleanWorktreeSweepTargetName(
 	return worktree.isLocked ? `${worktree.name} (locked)` : worktree.name;
 }
 
-export function cleanWorktreeSweepConfirmation(
-	names: readonly string[],
-): string {
-	return `Delete ${worktreeCount(names.length)}?\n\n${listedNames(names)}\n\n${
-		names.length === 1 ? 'This worktree has' : 'These worktrees have'
-	} no uncommitted or unmerged changes. ${
-		names.length === 1 ? 'Its folder is' : 'Their folders are'
-	} permanently removed. Branches are kept.`;
+/** The question asked before the sweep: the count, every name, what is lost. */
+export function cleanWorktreeSweepConfirmation(names: readonly string[]): {
+	title: string;
+	body: string;
+	verb: string;
+} {
+	return {
+		title: `Delete ${worktreeCount(names.length)}?`,
+		body: `${listedNames(names, ', ')}. ${
+			names.length === 1 ? 'This worktree has' : 'These worktrees have'
+		} no uncommitted or unmerged changes. ${
+			names.length === 1 ? 'Its folder is' : 'Their folders are'
+		} permanently removed. Branches are kept.`,
+		verb: 'Delete',
+	};
 }
 
 export type CleanWorktreeSweepSkip = {
@@ -80,7 +87,8 @@ export function cleanWorktreeSweepOutcome(
 	if (skipped.length === 0) return null;
 	return `Deleted ${worktreeCount(deletedCount)}. ${skipped.length} ${
 		skipped.length === 1 ? 'was' : 'were'
-	} not deleted:\n\n${listedNames(
+	} not deleted: ${listedNames(
 		skipped.map(({ name, reason }) => `${name} — ${reason}`),
+		'; ',
 	)}`;
 }

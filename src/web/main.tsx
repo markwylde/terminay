@@ -67,6 +67,8 @@ import {
 	leaveManagerSession,
 } from './sessionTransportHost';
 import { createWebClientId } from './webClientIdentity';
+import { ConfirmProvider, DesignRoot } from '@terminay/design-system';
+import '@terminay/design-system/styles.css';
 import './index.css';
 
 /** The window's own connection. Desktop's primary is always Local; a browser
@@ -655,5 +657,13 @@ async function openPrimaryConnection(
 }
 
 export function mountSessionWorkspace(root: HTMLElement): void {
-	createRoot(root).render(<SessionWorkspaceApp />);
+	// The design system's root holds its menus, sheets and dialogs, so it wraps
+	// every screen, built from its parts or not.
+	createRoot(root).render(
+		<DesignRoot>
+			<ConfirmProvider>
+				<SessionWorkspaceApp />
+			</ConfirmProvider>
+		</DesignRoot>,
+	);
 }

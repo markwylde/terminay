@@ -1075,7 +1075,7 @@ test('large attachments are sent only when the person confirms in the window fra
 	await settled(window);
 	await view(window).locator('#go').click();
 	const bar = window.locator('.app-window__send');
-	await expect(bar).toContainText('Send 1 file (9.0 MB)');
+	await expect(bar).toContainText('Send 1 file (9 MB)');
 	// It is the workspace's own, outside the view's frame.
 	await expect(view(window).locator('.app-window__send')).toHaveCount(0);
 	expect(await named(page, 'sendAttachments')).toEqual([]);

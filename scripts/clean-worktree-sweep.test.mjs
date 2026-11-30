@@ -67,15 +67,17 @@ test('a lock does not keep a clean worktree out of the bulk delete, and is named
 
 test('the confirmation counts and names every target, truncating a long list', () => {
   const three = cleanWorktreeSweepConfirmation(['one', 'two', 'three'])
-  assert.match(three, /^Delete 3 clean worktrees\?/)
-  for (const name of ['one', 'two', 'three']) assert.match(three, new RegExp(`^ {2}${name}$`, 'm'))
-  assert.match(three, /Branches are kept\./)
-  assert.match(cleanWorktreeSweepConfirmation(['only']), /^Delete 1 clean worktree\?/)
+  assert.equal(three.title, 'Delete 3 clean worktrees?')
+  assert.equal(three.verb, 'Delete')
+  assert.match(three.body, /^one, two, three\. These worktrees have/)
+  assert.match(three.body, /Branches are kept\.$/)
+  const only = cleanWorktreeSweepConfirmation(['only'])
+  assert.equal(only.title, 'Delete 1 clean worktree?')
+  assert.match(only.body, /^only\. This worktree has .* Its folder is permanently removed\./)
   const many = cleanWorktreeSweepConfirmation(Array.from({ length: 23 }, (_, index) => `wt-${index}`))
-  assert.match(many, /^Delete 23 clean worktrees\?/)
-  assert.match(many, /^ {2}wt-19$/m)
-  assert.doesNotMatch(many, /wt-20/)
-  assert.match(many, /…and 3 more/)
+  assert.equal(many.title, 'Delete 23 clean worktrees?')
+  assert.match(many.body, /, wt-19, …and 3 more\. /)
+  assert.doesNotMatch(many.body, /wt-20/)
 })
 
 test('the outcome is silent on full success and names each skipped worktree with its reason', () => {
@@ -83,4 +85,10 @@ test('the outcome is silent on full success and names each skipped worktree with
   const outcome = cleanWorktreeSweepOutcome(2, [{ name: 'late', reason: 'worktree is no longer clean' }])
   assert.match(outcome, /^Deleted 2 clean worktrees\. 1 was not deleted:/)
   assert.match(outcome, /late — worktree is no longer clean/)
+  // It is shown in a one-line banner, so nothing depends on a line break.
+  assert.doesNotMatch(outcome, /\n/)
+  assert.match(
+    cleanWorktreeSweepOutcome(0, [{ name: 'a', reason: 'x' }, { name: 'b', reason: 'y' }]),
+    /2 were not deleted: a — x; b — y$/,
+  )
 })

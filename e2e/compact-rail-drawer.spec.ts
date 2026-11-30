@@ -410,7 +410,9 @@ test('closing a busy terminal from its row menu still asks first', async ({
 		.click();
 	await expect
 		.poll(async () => (await dialogs.getCalls()).map((call) => call.message))
-		.toContain('A process is still running in this terminal. Close anyway?');
+		.toContain(
+			'Close this terminal?\n\nA process is still running in this terminal. Closing ends it.',
+		);
 	// Kept running: the terminal is still listed and the drawer still open.
 	await expect(drawer).toBeVisible();
 	await expect(drawer.locator('[data-compact-switcher-terminal]')).toHaveCount(

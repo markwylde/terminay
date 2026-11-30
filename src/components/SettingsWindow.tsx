@@ -12,6 +12,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
+import { useConfirm } from '@terminay/design-system';
 import type { ReactNode } from 'react';
 import {
 	useCallback,
@@ -738,6 +739,7 @@ export function SettingsWindow({
 	/** The item to select in the initial collection category. */
 	initialItemId?: string;
 }>) {
+	const confirm = useConfirm();
 	const serverAiClient = useMemo(
 		() =>
 			applicationClient === undefined
@@ -1673,7 +1675,13 @@ export function SettingsWindow({
 
 	const resetAll = async () => {
 		const placeName = placeKind === 'device' ? deviceName : serverIdentity;
-		if (!confirm(`Reset every setting saved on ${placeName} to its default?`))
+		if (
+			!(await confirm({
+				title: `Reset settings on ${placeName}?`,
+				body: `Every setting saved on ${placeName} goes back to its default.`,
+				verb: 'Reset',
+			}))
+		)
 			return;
 		await runSettingsMutation(async () => {
 			const saved =
@@ -1686,7 +1694,7 @@ export function SettingsWindow({
 	};
 
 	const resetDiagnostics = async () => {
-		if (!confirm('Turn off performance logging?')) return;
+		// Logging can be turned back on with its switch, so nothing is asked.
 		const enabled = await setDesktopPerformanceLogging(false);
 		if (enabled !== null) setPerformanceLoggingEnabled(enabled);
 	};

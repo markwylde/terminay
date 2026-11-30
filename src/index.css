@@ -129,7 +129,8 @@ body {
 	}
 }
 
-button {
+/* The design system's parts style themselves; these rules pass them by. */
+button:where(:not([class*="tds-"])) {
 	border: 1px solid #2f4158;
 	border-radius: 8px;
 	background: #1a2330;
@@ -138,7 +139,7 @@ button {
 	cursor: pointer;
 }
 
-button:hover {
+button:where(:not([class*="tds-"])):hover {
 	background: #243246;
 }
 .connection-manager-modal {

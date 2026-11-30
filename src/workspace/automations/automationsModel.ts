@@ -9,6 +9,7 @@
  * tested on its own.
  */
 
+import { formatDuration as formatSharedDuration } from '@terminay/design-system';
 import type {
 	AutomationAction,
 	AutomationDefinition,
@@ -335,16 +336,7 @@ export function overviewOutcome(
 }
 
 export function formatDuration(ms: number | undefined): string {
-	if (ms === undefined) return '—';
-	if (ms < 1000) return `${ms} ms`;
-	const seconds = Math.round(ms / 1000);
-	if (seconds < 60) return `${seconds} s`;
-	const minutes = Math.floor(seconds / 60);
-	const rest = seconds % 60;
-	if (minutes < 60)
-		return rest === 0 ? `${minutes} min` : `${minutes} min ${rest} s`;
-	const hours = Math.floor(minutes / 60);
-	return `${hours} h ${minutes % 60} min`;
+	return ms === undefined ? '—' : formatSharedDuration(ms);
 }
 
 /** The latest run of each automation, keyed by automation id. */

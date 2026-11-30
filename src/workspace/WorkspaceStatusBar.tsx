@@ -1,3 +1,4 @@
+import { formatSize } from '@terminay/design-system';
 import type { DockviewApi, IDockviewPanel } from 'dockview-react';
 import { Folder, GitBranch, Monitor, Smartphone, Tablet } from 'lucide-react';
 import { type Ref, useCallback, useEffect, useRef, useState } from 'react';
@@ -6,7 +7,6 @@ import { type HostStatsItem, hostStatsSparklinePoints } from './hostStatsModel';
 import {
 	firstChangedSegmentIndex,
 	findContainingWorktree,
-	formatStatusBarFileSize,
 	inferHomeDirectory,
 	type RemoteDeviceKind,
 	type RemoteIndicatorState,
@@ -315,7 +315,7 @@ export function FocusedFileSummary({ status, worktrees }: FocusedFileSummaryProp
 					className="workspace-status-bar__file-size"
 					title={`${status.size.toLocaleString()} bytes`}
 				>
-					{formatStatusBarFileSize(status.size)}
+					{formatSize(status.size)}
 				</span>
 			)}
 			{status.isDirty ? (

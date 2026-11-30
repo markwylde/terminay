@@ -35,7 +35,7 @@
 	--tds-radius: 6px;
 	--tds-radius-overlay: 10px;
 	--tds-z-header: 2;
-	--tds-z-overlay: 4000;
+	--tds-z-overlay: 11000;
 	--tds-fast: 120ms;
 	--tds-slow: 200ms;
 }
@@ -45,10 +45,22 @@
 	--tds-r2: 52px;
 	--tds-input: var(--tds-size-body);
 	--tds-tab-row: 36px;
+}
+/*
+ * The root wraps the whole window, and screens that are not built from these
+ * parts yet live inside it. So nothing here styles the root's descendants at
+ * large: text and box rules start at a page, the overlay layer, or a part.
+ */
+.tds-page,
+.tds-layer,
+.tds-alone {
 	color: var(--tds-text);
 	font-family: var(--tds-font);
 	font-size: var(--tds-size-body);
 	line-height: 1.35;
+}
+[class*="tds-"] {
+	font-family: var(--tds-font);
 }
 @media (pointer: coarse) {
 	.tds-root {
@@ -73,13 +85,15 @@
 	--tds-input: 1rem;
 	--tds-tab-row: 44px;
 }
-.tds-root,
-.tds-root *,
-.tds-root *::before,
-.tds-root *::after {
+:where(.tds-page, .tds-layer) *,
+:where(.tds-page, .tds-layer) *::before,
+:where(.tds-page, .tds-layer) *::after,
+[class*="tds-"],
+[class*="tds-"]::before,
+[class*="tds-"]::after {
 	box-sizing: border-box;
 }
-:where(.tds-root) :where(button, input, textarea) {
+:where([class*="tds-"]):where(button, input, textarea) {
 	margin: 0;
 	padding: 0;
 	border: 0;
@@ -90,13 +104,13 @@
 	letter-spacing: inherit;
 	text-align: left;
 }
-:where(.tds-root) :where(button) {
+:where([class*="tds-"]):where(button) {
 	cursor: pointer;
 }
-.tds-root :focus {
+[class*="tds-"]:focus {
 	outline: none;
 }
-.tds-root :focus-visible {
+[class*="tds-"]:focus-visible {
 	outline: 2px solid var(--tds-accent);
 	outline-offset: 0;
 }
@@ -1565,8 +1579,9 @@ textarea.tds-input {
 	}
 }
 @media (prefers-reduced-motion: reduce) {
-	.tds-root *,
-	.tds-root *::after {
+	[class*="tds-"],
+	[class*="tds-"]::before,
+	[class*="tds-"]::after {
 		animation: none !important;
 		transition: none !important;
 	}

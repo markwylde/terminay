@@ -4,6 +4,8 @@
  * server through the forge client and render what these functions decide.
  */
 
+import { formatAgo } from '@terminay/design-system';
+
 export type ForgeKind = 'pullRequest' | 'issue';
 export type ForgeItemState = 'open' | 'draft' | 'merged' | 'closed';
 
@@ -399,27 +401,16 @@ export function orderedChecks(checks: ForgeChecksView | undefined): NonNullable<
 	return [...(checks?.items ?? [])].sort((left, right) => order[left.state] - order[right.state]);
 }
 
-/** "now", "5m", "3h", "2d", "4w", or a date. */
+/** "now", "5m", "3h", "2d ago", then a date. */
 export function relativeTime(iso: string, now: number): string {
 	const at = Date.parse(iso);
-	if (!Number.isFinite(at)) return '';
-	const seconds = Math.max(0, Math.round((now - at) / 1_000));
-	if (seconds < 60) return 'now';
-	const minutes = Math.floor(seconds / 60);
-	if (minutes < 60) return `${minutes}m`;
-	const hours = Math.floor(minutes / 60);
-	if (hours < 24) return `${hours}h`;
-	const days = Math.floor(hours / 24);
-	if (days < 7) return `${days}d`;
-	if (days < 35) return `${Math.floor(days / 7)}w`;
-	return new Date(at).toISOString().slice(0, 10);
+	return Number.isFinite(at) ? formatAgo(Math.min(at, now), { now }) : '';
 }
 
-/** "Updated just now" / "Updated 3 min ago". */
+/** "Updated now" / "Updated 3m". */
 export function updatedAgo(fetchedAt: number | undefined, now: number): string | undefined {
 	if (fetchedAt === undefined) return undefined;
-	const minutes = Math.floor((now - fetchedAt) / 60_000);
-	return minutes < 1 ? 'Updated just now' : `Updated ${minutes} min ago`;
+	return `Updated ${formatAgo(Math.min(fetchedAt, now), { now })}`;
 }
 
 /** The forge's name for an origin, from the source that answered for it. */

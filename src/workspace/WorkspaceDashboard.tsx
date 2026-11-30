@@ -1,3 +1,4 @@
+import { formatDuration } from '@terminay/design-system';
 import {
 	ChevronDown,
 	ChevronRight,
@@ -130,17 +131,12 @@ export type DashboardActivateAgent = (
 	agent: DashboardAgent,
 ) => void;
 
-/** Coarse on purpose: a whole zero unit is noise, not precision. */
+/** Coarse on purpose: nothing under a minute, and whole minutes after, since
+ * the clock behind it ticks every few seconds. */
 function formatElapsed(startedAt: number, now: number): string | undefined {
-	const seconds = Math.floor((now - startedAt) / 1000);
-	if (!Number.isFinite(seconds) || seconds < 60) return undefined;
-	const minutes = Math.floor(seconds / 60);
-	if (minutes < 60) return `${minutes}m`;
-	const hours = Math.floor(minutes / 60);
-	if (hours < 24)
-		return minutes % 60 === 0 ? `${hours}h` : `${hours}h ${minutes % 60}m`;
-	const days = Math.floor(hours / 24);
-	return hours % 24 === 0 ? `${days}d` : `${days}d ${hours % 24}h`;
+	const minutes = Math.floor((now - startedAt) / 60_000);
+	if (!Number.isFinite(minutes) || minutes < 1) return undefined;
+	return formatDuration(minutes * 60_000);
 }
 
 /** A clock that only ticks while the dashboard is mounted. */

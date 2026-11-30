@@ -5,6 +5,7 @@ import type {
 	FolderMarkdownTaskItem,
 	FolderMarkdownTaskSection,
 } from '@terminay/client-core';
+import { formatSize } from '@terminay/design-system';
 import type { IDockviewPanelProps } from 'dockview-react';
 import { writeClipboardText } from '../../host/nativeActions';
 import {
@@ -280,20 +281,7 @@ function getMimeLabel(node: FolderTreeNode): string {
 }
 
 function formatFileSize(size: number | null | undefined): string {
-	if (size === null || size === undefined) {
-		return '—';
-	}
-	if (size < 1024) {
-		return `${size} B`;
-	}
-	const units = ['KB', 'MB', 'GB', 'TB'];
-	let value = size;
-	let unitIndex = -1;
-	do {
-		value /= 1024;
-		unitIndex += 1;
-	} while (value >= 1024 && unitIndex < units.length - 1);
-	return `${value >= 100 ? Math.round(value) : value.toFixed(1)} ${units[unitIndex]}`;
+	return size === null || size === undefined ? '—' : formatSize(size);
 }
 
 function formatTimestamp(timestampMs: number | null | undefined): string {

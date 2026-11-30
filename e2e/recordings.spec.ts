@@ -393,8 +393,18 @@ test.describe('recordings in Home', () => {
     await timelineItems(mainWindow).first().click()
     const replay = frontHomeTab(mainWindow)
     await expect(replay).toHaveAttribute('data-terminay-home-tab-panel', /^recording:/)
-    mainWindow.once('dialog', (dialog) => void dialog.accept())
+    const dialogs = await appHarness.dialogs()
+    await dialogs.clearCalls()
+    await dialogs.queueConfirm(true)
     await replay.getByRole('button', { name: 'Delete' }).click()
+    // The question names the recording and says it cannot be undone.
+    await expect
+      .poll(async () => (await dialogs.getCalls()).at(-1))
+      .toMatchObject({
+        kind: 'confirm',
+        message: expect.stringMatching(/^Delete .+\?\n\nThe recording is permanently removed\. This cannot be undone\.$/),
+        response: true,
+      })
 
     // The replay closes and the timeline, read afresh, no longer lists it.
     await expect(frontHomeTab(mainWindow)).toHaveAttribute('data-terminay-home-tab-panel', 'section:recordings')

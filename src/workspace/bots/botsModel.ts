@@ -6,6 +6,7 @@
  * environment. Nothing here talks to a server, so it can be tested alone.
  */
 
+import { formatAgo } from '@terminay/design-system';
 import type {
 	BotAgent,
 	BotAvatarStyle,
@@ -538,15 +539,9 @@ export function initials(name: string): string {
 	return (letters || '?').slice(0, 2).toUpperCase();
 }
 
-/** "4m", "2h", "3d": how long ago, short enough for a card. */
+/** "now", "4m", "2h", "3d ago", then a date: how long ago. */
 export function shortAge(from: number, now: number): string {
-	const seconds = Math.max(0, Math.round((now - from) / 1000));
-	if (seconds < 60) return 'now';
-	const minutes = Math.round(seconds / 60);
-	if (minutes < 60) return `${minutes}m`;
-	const hours = Math.round(minutes / 60);
-	if (hours < 48) return `${hours}h`;
-	return `${Math.round(hours / 24)}d`;
+	return formatAgo(Math.min(from, now), { now });
 }
 
 /** What the composer accepts; the server checks the same limits again. */
@@ -648,13 +643,6 @@ export function acceptChatFiles<
 		else accepted.push(file);
 	}
 	return refusal ? { accepted, refusal } : { accepted };
-}
-
-/** "512 B", "1.4 KB", "3.0 MB": a file chip's size. */
-export function formatFileSize(bytes: number): string {
-	if (bytes < 1024) return `${bytes} B`;
-	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 /** How a message attachment shows: raster images, playable video and audio

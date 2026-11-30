@@ -1,3 +1,4 @@
+import { formatSize } from '@terminay/design-system';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { readDesktopPerformanceSnapshot } from '../host/nativeActions';
 import { subscribeDesktopPerformanceSnapshot } from '../host/nativeEvents';
@@ -76,15 +77,7 @@ function formatMs(value: number | undefined): string {
 }
 
 function formatBytes(bytes: number): string {
-	if (bytes <= 0) return '0 B';
-	const units = ['B', 'KB', 'MB', 'GB'];
-	let value = bytes;
-	let unit = 0;
-	while (value >= 1024 && unit < units.length - 1) {
-		value /= 1024;
-		unit += 1;
-	}
-	return `${value < 10 && unit > 0 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`;
+	return formatSize(Math.max(0, bytes));
 }
 
 function formatRate(bytesPerSecond: number | undefined): string {

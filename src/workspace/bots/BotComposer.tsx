@@ -1,5 +1,6 @@
 /** A message composer: text, files by button, drop and paste, and an
  * idempotent send. Chat's main stream and each thread panel have their own. */
+import { formatSize } from '@terminay/design-system';
 import type { BotMessagesClient } from '@terminay/client-core';
 import { BOT_MESSAGE_UPLOAD_LIMITS, type BotMessage } from '@terminay/protocol';
 import { FileText, Paperclip, X } from 'lucide-react';
@@ -21,7 +22,6 @@ import {
 	chatImageAsks,
 	chatImageChoice,
 	chatSendAttempt,
-	formatFileSize,
 } from './botsModel';
 import { resizedImageName, resizeImage } from './imageResize';
 import { useFitTextarea } from './useFitTextarea';
@@ -53,7 +53,7 @@ function PendingFileText({ item }: Readonly<{ item: PendingFile }>) {
 				{item.name}
 			</span>
 			<span className="bots-composer__file-size">
-				{formatFileSize(item.file.size)}
+				{formatSize(item.file.size)}
 			</span>
 		</span>
 	);
@@ -495,7 +495,7 @@ export function BotComposer({
 								)}
 								{item.showsSize ? (
 									<span className="bots-composer__image-size">
-										{formatFileSize(item.file.size)}
+										{formatSize(item.file.size)}
 									</span>
 								) : null}
 								{item.asks ? (

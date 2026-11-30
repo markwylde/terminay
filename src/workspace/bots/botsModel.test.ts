@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { formatSize } from '@terminay/design-system';
 import type {
 	BotEnvironmentOverview,
 	BotProfile,
@@ -20,7 +21,6 @@ import {
 	chatSendAttempt,
 	filterCounts,
 	foregroundSessions,
-	formatFileSize,
 	formatPlaybackTime,
 	hasTerminayMcpAccess,
 	initials,
@@ -176,7 +176,7 @@ test('initials and ages are short enough for a card', () => {
 	assert.equal(shortAge(0, 30_000), 'now');
 	assert.equal(shortAge(0, 4 * 60_000), '4m');
 	assert.equal(shortAge(0, 3 * 3_600_000), '3h');
-	assert.equal(shortAge(0, 72 * 3_600_000), '3d');
+	assert.equal(shortAge(0, 72 * 3_600_000), '3d ago');
 });
 
 test('Investigate failures reads as on unless a profile turns it off', () => {
@@ -390,9 +390,9 @@ test('only raster images and known video and audio render; the rest are chips', 
 		'',
 	])
 		assert.equal(attachmentView(mime), 'file');
-	assert.equal(formatFileSize(512), '512 B');
-	assert.equal(formatFileSize(1536), '1.5 KB');
-	assert.equal(formatFileSize(3 * 1024 * 1024), '3.0 MB');
+	assert.equal(formatSize(512), '512 B');
+	assert.equal(formatSize(1536), '1.5 KB');
+	assert.equal(formatSize(3 * 1024 * 1024), '3 MB');
 });
 
 test('a retry of the same content reuses its idempotency key', () => {

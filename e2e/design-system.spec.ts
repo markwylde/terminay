@@ -123,6 +123,21 @@ for (const width of [320, 390, 599, 600, 960, 1440]) {
 	}
 }
 
+test('every native control is one of the package\'s own, so a host\'s element styles pass it by', async ({ page }) => {
+	const bare: string[] = [];
+	for (const entry of ENTRIES) {
+		await open(page, entry, 960);
+		bare.push(
+			...(await page.evaluate(() =>
+				[...document.querySelectorAll('.ks-frame :is(button, input, textarea, select, label)')]
+					.filter((element) => !/(?:^| )tds-/.test(element.getAttribute('class') ?? ''))
+					.map((element) => `${element.tagName.toLowerCase()} "${element.textContent?.trim().slice(0, 24)}"`),
+			)).map((found) => `${entry}: ${found}`),
+		);
+	}
+	expect(bare).toEqual([]);
+});
+
 test('a part moved by one pixel is caught', async ({ page }) => {
 	await open(page, 'rows', 390);
 	await page.addStyleTag({ content: '.tds-sec { padding-left: 17px !important; }' });

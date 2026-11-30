@@ -4,6 +4,7 @@ import {
 	type ReactNode,
 	useCallback,
 	useContext,
+	useEffect,
 	useId,
 	useRef,
 	useState,
@@ -89,7 +90,21 @@ export function Confirm({ open, title, body, verb, danger = true, onAnswer, data
 	);
 }
 
-type Question = Pick<ConfirmProps, 'title' | 'body' | 'verb' | 'danger'>;
+export type ConfirmQuestion = Pick<ConfirmProps, 'title' | 'body' | 'verb' | 'danger'>;
+type Question = ConfirmQuestion;
+type Ask = (question: Question) => Promise<boolean>;
+
+/** The mounted provider's `ask`, for code that is not a component. */
+let mountedAsk: Ask | null = null;
+
+/**
+ * Asks from outside a component. With no `ConfirmProvider` mounted there is
+ * nowhere to ask, so the answer is no: nothing destructive goes ahead unasked.
+ */
+export function askConfirm(question: Question): Promise<boolean> {
+	return mountedAsk ? mountedAsk(question) : Promise.resolve(false);
+}
+
 const ConfirmContext = createContext<((question: Question) => Promise<boolean>) | null>(null);
 
 /** Lets any component below ask with `useConfirm`. */
@@ -103,6 +118,12 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 			answer.current = resolve;
 		});
 	}, []);
+	useEffect(() => {
+		mountedAsk = ask;
+		return () => {
+			if (mountedAsk === ask) mountedAsk = null;
+		};
+	}, [ask]);
 	return (
 		<ConfirmContext.Provider value={ask}>
 			{children}
