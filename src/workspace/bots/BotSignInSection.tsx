@@ -9,6 +9,20 @@
  */
 
 import type { BotCredentialClient } from '@terminay/client-core';
+import {
+	Actions,
+	Banner,
+	Button,
+	CardPart,
+	Choice,
+	Field,
+	Form,
+	type Option,
+	Placeholder,
+	Row,
+	Section,
+	useConfirm,
+} from '@terminay/design-system';
 import type { BotProfile, BotSignIn } from '@terminay/protocol';
 import { useCallback, useEffect, useState } from 'react';
 import { BotShellView } from './BotShellView';
@@ -155,61 +169,118 @@ export function BotSignInSection({
 		(b) => b.id !== bot.id && b.agentId === bot.agentId,
 	);
 	const device = options?.device ?? null;
+	const name = agent?.displayName ?? bot.agentId;
+	const chosen =
+		bot.signIn.kind === 'device'
+			? 'device'
+			: bot.signIn.kind === 'token'
+				? bot.signIn.environmentVariable
+				: null;
+	const ways: Option[] = [
+		...(device
+			? [
+					{
+						value: 'device',
+						label: device.label,
+						detail: device.signedIn ? 'Signed in on this bot' : undefined,
+						off: device.signedIn ? undefined : 'Not signed in on this bot yet',
+					},
+				]
+			: []),
+		...(options?.tokens ?? []).map((token) => ({
+			value: token.variable,
+			label: token.label,
+			detail: token.configured ? 'Saved' : 'Not set',
+		})),
+	];
 
 	return (
-		<section className="bots-signin" data-terminay-bot-signin={bot.signIn.kind}>
-			<h3 className="bots-lab">Sign-in</h3>
-			<p className="bots-faint">
-				{bot.signIn.kind === 'none' ? (
-					<>
-						{agent?.displayName ?? bot.agentId} is <b>not signed in</b>. Choose
-						one way below.
-					</>
-				) : (
-					<>
-						{agent?.displayName ?? bot.agentId} signs in with{' '}
-						<b>{signInLabel(bot.signIn, options)}</b>. Changes apply to sessions
-						that start after them.
-					</>
-				)}
-			</p>
-			{error ? <p className="bots-need">{error}</p> : null}
-			{options === undefined ? (
-				<p className="bots-faint">Loading sign-in options…</p>
-			) : (
-				<div
-					className="bots-signin__options"
-					role="radiogroup"
-					aria-label="Sign-in"
-				>
-					{device ? (
-						<div
-							className="bots-card bots-signin__opt"
-							data-terminay-bot-device={
-								device.signedIn ? 'signed-in' : 'signed-out'
+		<div className="bots-signin" data-terminay-bot-signin={bot.signIn.kind}>
+			<Section title="Sign-in">
+				<Form card label="Sign-in">
+					{error ? (
+						<Banner
+							role="alert"
+							title="The sign-in did not change"
+							detail={error}
+						/>
+					) : null}
+					{options === undefined ? (
+						<Placeholder rows={2} two waitingFor="Loading sign-in options" />
+					) : ways.length === 0 ? (
+						<CardPart
+							help={`${name} is not signed in. This agent declares no way to sign in.`}
+						/>
+					) : (
+						<Choice
+							label={`${name} signs in with`}
+							value={chosen}
+							placeholder="Not signed in"
+							options={ways}
+							off={busy}
+							onChange={(way) =>
+								act(() =>
+									onSignInChange(
+										way === 'device'
+											? { kind: 'device' }
+											: { kind: 'token', environmentVariable: way },
+									),
+								)
 							}
-						>
-							<label className="bots-check">
-								<input
-									type="radio"
-									name={`signin-${bot.id}`}
-									checked={bot.signIn.kind === 'device'}
-									disabled={busy || !device.signedIn}
-									onChange={() => act(() => onSignInChange({ kind: 'device' }))}
-									data-terminay-bot-signin-option="device"
-								/>
-								<b>{device.label}</b>
-								<span className="bots-tag">
-									{device.signedIn ? 'Signed in on this bot' : 'Not signed in'}
-								</span>
-							</label>
-							{device.help ? (
-								<span className="bots-faint">{device.help}</span>
-							) : null}
+							help={
+								bot.signIn.kind === 'none'
+									? `${name} is not signed in. Choose one way below.`
+									: 'Changes apply to sessions that start after them.'
+							}
+							data={{ 'data-terminay-bot-signin-choice': 'true' }}
+						/>
+					)}
+				</Form>
+			</Section>
+			{device ? (
+				<div
+					data-terminay-bot-device={
+						device.signedIn ? 'signed-in' : 'signed-out'
+					}
+				>
+					<Section title={device.label}>
+						<Form card label={device.label}>
+							<Row
+								title={
+									device.signedIn ? 'Signed in on this bot' : 'Not signed in'
+								}
+								detail={device.help || undefined}
+								wrap
+								action={
+									signingIn ? undefined : (
+										<>
+											<Button
+												off={busy}
+												onClick={() => setSigningIn(true)}
+												data-terminay-bot-device-start="true"
+											>
+												{device.signedIn ? 'Sign in again' : 'Sign in'}
+											</Button>
+											{device.signedIn ? (
+												<Button
+													kind="danger"
+													off={busy}
+													onClick={() =>
+														act(() => credentials.deviceSignOut(bot.id))
+													}
+													data-terminay-bot-device-signout="true"
+												>
+													Sign out
+												</Button>
+											) : null}
+										</>
+									)
+								}
+							/>
 							{signingIn ? (
-								<div
+								<CardPart
 									className="bots-signin__term"
-									data-terminay-bot-device-terminal="true"
+									data={{ 'data-terminay-bot-device-terminal': 'true' }}
 								>
 									<BotShellView
 										server={server}
@@ -218,244 +289,185 @@ export function BotSignInSection({
 										purpose="sign-in"
 										onEnded={load}
 									/>
-									<div className="bots-token-row">
-										<button
-											type="button"
-											className="bots-btn bots-btn--sm"
-											onClick={() => {
-												setSigningIn(false);
-												load();
-											}}
-										>
-											Close
-										</button>
-									</div>
-								</div>
-							) : (
-								<div className="bots-token-row">
-									<button
-										type="button"
-										className={`bots-btn bots-btn--sm${device.signedIn ? '' : ' bots-btn--primary'}`}
-										disabled={busy}
-										onClick={() => setSigningIn(true)}
-										data-terminay-bot-device-start="true"
+									<Button
+										onClick={() => {
+											setSigningIn(false);
+											load();
+										}}
 									>
-										{device.signedIn ? 'Sign in again' : device.label}
-									</button>
-									{device.signedIn ? (
-										<button
-											type="button"
-											className="bots-btn bots-btn--sm bots-btn--danger"
-											disabled={busy}
-											onClick={() =>
-												act(() => credentials.deviceSignOut(bot.id))
-											}
-											data-terminay-bot-device-signout="true"
-										>
-											Sign out
-										</button>
-									) : null}
-								</div>
-							)}
-						</div>
-					) : null}
-					{options.tokens.map((token) => (
-						<TokenOption
-							key={token.variable}
-							bot={bot}
-							token={token}
-							chosen={
-								bot.signIn.kind === 'token' &&
-								bot.signIn.environmentVariable === token.variable
-							}
-							busy={busy}
-							copySources={otherBots.filter((other) =>
-								token.copySources.includes(other.id),
-							)}
-							onChoose={() =>
-								act(() =>
-									onSignInChange({
-										kind: 'token',
-										environmentVariable: token.variable,
-									}),
-								)
-							}
-							onSave={(value) =>
-								act(async () => {
-									await credentials.save(
-										bot.id,
-										token.variable,
-										new TextEncoder().encode(value),
-									);
-									// A bot with no sign-in uses the token it was just given.
-									if (bot.signIn.kind === 'none')
-										await onSignInChange({
-											kind: 'token',
-											environmentVariable: token.variable,
-										});
-								})
-							}
-							onCopy={(sourceBotId) =>
-								act(() => credentials.copy(sourceBotId, bot.id, token.variable))
-							}
-							onRemove={() =>
-								act(() => credentials.remove(bot.id, token.variable))
-							}
-						/>
-					))}
-					{device === null && options.tokens.length === 0 ? (
-						<p className="bots-faint">This agent declares no way to sign in.</p>
-					) : null}
-					{options.tokens.length > 0 ? (
-						<p className="bots-faint">{REDACTION_NOTE}</p>
-					) : null}
+										Close
+									</Button>
+								</CardPart>
+							) : null}
+						</Form>
+					</Section>
 				</div>
-			)}
-		</section>
+			) : null}
+			{(options?.tokens ?? []).map((token, index, all) => (
+				<TokenOption
+					key={token.variable}
+					bot={bot}
+					token={token}
+					busy={busy}
+					note={index === all.length - 1 ? REDACTION_NOTE : undefined}
+					copySources={otherBots.filter((other) =>
+						token.copySources.includes(other.id),
+					)}
+					onSave={(value) =>
+						act(async () => {
+							await credentials.save(
+								bot.id,
+								token.variable,
+								new TextEncoder().encode(value),
+							);
+							// A bot with no sign-in uses the token it was just given.
+							if (bot.signIn.kind === 'none')
+								await onSignInChange({
+									kind: 'token',
+									environmentVariable: token.variable,
+								});
+						})
+					}
+					onCopy={(sourceBotId) =>
+						act(() => credentials.copy(sourceBotId, bot.id, token.variable))
+					}
+					onRemove={() => act(() => credentials.remove(bot.id, token.variable))}
+				/>
+			))}
+		</div>
 	);
 }
 
 function TokenOption({
 	bot,
 	token,
-	chosen,
 	busy,
+	note,
 	copySources,
-	onChoose,
 	onSave,
 	onCopy,
 	onRemove,
 }: Readonly<{
 	bot: BotProfile;
 	token: SignInToken;
-	chosen: boolean;
 	busy: boolean;
+	/** Said once, under the last token. */
+	note: string | undefined;
 	copySources: readonly BotProfile[];
-	onChoose: () => void;
 	onSave: (value: string) => void;
 	onCopy: (sourceBotId: string) => void;
 	onRemove: () => void;
 }>) {
+	const confirm = useConfirm();
 	const [value, setValue] = useState('');
 	const [replacing, setReplacing] = useState(false);
 	const [source, setSource] = useState('');
 	const editing = !token.configured || replacing;
 	// A bot that lost its token since it was picked is no longer a choice.
 	const selected = copySources.some((b) => b.id === source) ? source : '';
+	const save = () => {
+		if (busy || value.length === 0) return undefined;
+		onSave(value);
+		setValue('');
+		setReplacing(false);
+		return undefined;
+	};
 	return (
 		<div
-			className="bots-card bots-signin__opt"
 			data-terminay-bot-token={token.variable}
 			data-terminay-bot-token-configured={token.configured}
 		>
-			<label className="bots-check">
-				<input
-					type="radio"
-					name={`signin-${bot.id}`}
-					checked={chosen}
-					disabled={busy}
-					onChange={onChoose}
-					data-terminay-bot-signin-option={token.variable}
-				/>
-				<b>{token.label}</b>
-				<span className="bots-tag">
-					{token.configured ? 'Saved' : 'Not set'}
-				</span>
-			</label>
-			{token.help ? <span className="bots-faint">{token.help}</span> : null}
-			<span className="bots-faint">{TOKEN_READABLE_NOTE}</span>
-			{editing ? (
-				<form
-					className="bots-token-row"
-					onSubmit={(event) => {
-						event.preventDefault();
-						if (value.length === 0) return;
-						onSave(value);
-						setValue('');
-						setReplacing(false);
-					}}
-				>
-					<input
-						type="password"
-						className="bots-in"
-						autoComplete="off"
-						spellCheck={false}
-						value={value}
-						aria-label={token.label}
-						placeholder={token.configured ? 'New value' : 'Paste the value'}
-						onChange={(event) => setValue(event.target.value)}
-						data-terminay-bot-token-input={token.variable}
+			<Section title={token.label}>
+				<Form card label={token.label} onSubmit={save}>
+					<Row
+						title={token.configured ? 'Saved, value hidden' : 'Not set'}
+						detail={
+							<>
+								{token.help ? `${token.help} ` : null}
+								{TOKEN_READABLE_NOTE}
+							</>
+						}
+						wrap
+						action={
+							editing ? undefined : (
+								<>
+									<Button onClick={() => setReplacing(true)}>Replace</Button>
+									<Button
+										kind="danger"
+										off={busy}
+										onClick={() =>
+											void confirm({
+												title: `Delete the saved ${token.label} of ${bot.name}?`,
+												body: 'The saved value is deleted from this bot. Sessions that start after this cannot sign in with it until a new value is saved.',
+												verb: 'Delete',
+											}).then((yes) => {
+												if (yes) onRemove();
+											})
+										}
+									>
+										Delete
+									</Button>
+								</>
+							)
+						}
 					/>
-					<button
-						type="submit"
-						className="bots-btn bots-btn--sm bots-btn--primary"
-						disabled={busy || value.length === 0}
-					>
-						Save
-					</button>
-					{replacing ? (
-						<button
-							type="button"
-							className="bots-btn bots-btn--sm"
-							onClick={() => {
-								setValue('');
-								setReplacing(false);
-							}}
-						>
-							Cancel
-						</button>
+					{editing ? (
+						<>
+							<Field
+								label={token.configured ? 'New value' : 'Value'}
+								type="password"
+								autoComplete="off"
+								spellCheck={false}
+								value={value}
+								placeholder="Paste the value"
+								onChange={setValue}
+								data={{ 'data-terminay-bot-token-input': token.variable }}
+							/>
+							<Actions>
+								<Button type="submit" off={busy || value.length === 0}>
+									Save
+								</Button>
+								{replacing ? (
+									<Button
+										onClick={() => {
+											setValue('');
+											setReplacing(false);
+										}}
+									>
+										Cancel
+									</Button>
+								) : null}
+							</Actions>
+						</>
 					) : null}
-				</form>
-			) : (
-				<div className="bots-token-row">
-					<span className="bots-mono bots-faint" title="Saved value hidden">
-						••••••••
-					</span>
-					<button
-						type="button"
-						className="bots-btn bots-btn--sm"
-						onClick={() => setReplacing(true)}
-					>
-						Replace
-					</button>
-					<button
-						type="button"
-						className="bots-btn bots-btn--sm bots-btn--danger"
-						disabled={busy}
-						onClick={onRemove}
-					>
-						Remove
-					</button>
-				</div>
-			)}
-			{copySources.length > 0 ? (
-				<div className="bots-token-row">
-					<select
-						className="bots-in"
-						aria-label="Copy from bot"
-						value={selected}
-						onChange={(event) => setSource(event.target.value)}
-					>
-						<option value="">Copy from another bot…</option>
-						{copySources.map((other) => (
-							<option key={other.id} value={other.id}>
-								{other.name}
-							</option>
-						))}
-					</select>
-					<button
-						type="button"
-						className="bots-btn bots-btn--sm"
-						disabled={busy || selected === ''}
-						onClick={() => {
-							onCopy(selected);
-							setSource('');
-						}}
-					>
-						Copy
-					</button>
-				</div>
-			) : null}
+					{copySources.length > 0 ? (
+						<>
+							<Choice
+								label="Copy from another bot"
+								value={selected || null}
+								placeholder="Choose a bot"
+								options={copySources.map((other) => ({
+									value: other.id,
+									label: other.name,
+								}))}
+								onChange={setSource}
+							/>
+							<Actions>
+								<Button
+									off={busy || selected === ''}
+									onClick={() => {
+										onCopy(selected);
+										setSource('');
+									}}
+								>
+									Copy
+								</Button>
+							</Actions>
+						</>
+					) : null}
+					{note ? <CardPart help={note} /> : null}
+				</Form>
+			</Section>
 		</div>
 	);
 }

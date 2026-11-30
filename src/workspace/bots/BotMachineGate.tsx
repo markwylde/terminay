@@ -5,6 +5,15 @@
  * the machine's state and one action that brings it up, so the user decides.
  */
 
+import {
+	Banner,
+	Body,
+	Button,
+	Form,
+	Icon,
+	Row,
+	Section,
+} from '@terminay/design-system';
 import type { BotProfile } from '@terminay/protocol';
 import { Monitor, SquareTerminal } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
@@ -97,37 +106,43 @@ export function BotMachineGate({
 			.catch((cause: unknown) => setError(refusalText(cause)))
 			.finally(() => setStarting(false));
 	};
-	const Icon = view === 'shell' ? SquareTerminal : Monitor;
-
 	return (
-		<div
-			className="bots-machine"
-			data-terminay-bot-machine={state}
-			data-terminay-bot-machine-view={view}
-		>
-			<div className={`bots-machine__icon bots-env-state--${state}`}>
-				<Icon size={22} aria-hidden="true" />
+		<Body>
+			<div
+				data-terminay-bot-machine={state}
+				data-terminay-bot-machine-view={view}
+			>
+				{error ? (
+					<Banner
+						role="alert"
+						title="The machine did not start"
+						detail={error}
+						data={{ 'data-terminay-bot-machine-error': 'true' }}
+					/>
+				) : null}
+				<Section title="Machine">
+					<Form card label="Machine">
+						<Row
+							wrap
+							mark={<Icon of={view === 'shell' ? SquareTerminal : Monitor} />}
+							title={text.title}
+							detail={text.detail || undefined}
+							action={
+								text.action ? (
+									<Button
+										kind="primary"
+										off={text.actionDisabled}
+										onClick={start}
+										data-terminay-bot-machine-start="true"
+									>
+										{text.action}
+									</Button>
+								) : undefined
+							}
+						/>
+					</Form>
+				</Section>
 			</div>
-			<b className="bots-machine__title">{text.title}</b>
-			{text.detail ? (
-				<span className="bots-machine__detail">{text.detail}</span>
-			) : null}
-			{text.action ? (
-				<button
-					type="button"
-					className="bots-btn bots-btn--primary"
-					disabled={text.actionDisabled}
-					onClick={start}
-					data-terminay-bot-machine-start="true"
-				>
-					{text.action}
-				</button>
-			) : null}
-			{error ? (
-				<div className="bots-note bots-note--error bots-machine__error">
-					{error}
-				</div>
-			) : null}
-		</div>
+		</Body>
 	);
 }

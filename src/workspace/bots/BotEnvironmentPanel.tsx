@@ -2,24 +2,35 @@
  * A bot's environment: Overview, Files, Shell, Desktop, and Containers.
  */
 
-import { formatDuration, formatSize } from '@terminay/design-system';
+import {
+	Banner,
+	Body,
+	Button,
+	CardPart,
+	Code,
+	EmptyState,
+	Form,
+	formatDuration,
+	formatFull,
+	formatSize,
+	Icon,
+	type LucideIcon,
+	MenuButton,
+	Placeholder,
+	Row,
+	Section,
+	STATUSES,
+	Status,
+	StatusDot,
+	type StatusName,
+	useConfirm,
+} from '@terminay/design-system';
 import type {
 	BotEnvironmentOverview,
 	BotProfile,
 	BotSiblingContainer,
 } from '@terminay/protocol';
-import {
-	ChevronDown,
-	FolderOpen,
-	Monitor,
-	Play,
-	RefreshCw,
-	RotateCw,
-	ScrollText,
-	Square,
-	SquareTerminal,
-	Trash2,
-} from 'lucide-react';
+import { Boxes, FolderOpen, Monitor, SquareTerminal } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BotDesktopView } from './BotDesktopView';
 import { EnvironmentSettingsCard } from './BotEnvironmentSettings';
@@ -27,8 +38,8 @@ import { BotFilesView } from './BotFilesView';
 import { BotMachineGate } from './BotMachineGate';
 import { BotShellView } from './BotShellView';
 import {
-	ENVIRONMENT_LABELS,
-	SESSION_STATE_LABELS,
+	ENVIRONMENT_STATUS,
+	SESSION_STATUS,
 	sessionTitle,
 	shortAge,
 	withPreviousUsage,
@@ -94,6 +105,43 @@ function containerAge(createdAt: string): string {
 	return shortAge(date, Date.now());
 }
 
+/** The views opened from the Overview's rows, in the order they are listed. */
+const USE_ROWS: readonly Readonly<{
+	key: Exclude<BotEnvironmentSubTab, 'overview'>;
+	icon: LucideIcon;
+	detail: string;
+	/** Said instead while the machine is not running, where that matters. */
+	stopped?: string;
+}>[] = [
+	{
+		key: 'desktop',
+		icon: Monitor,
+		detail: 'Watch what the bot sees',
+		stopped: 'Needs the machine running',
+	},
+	{
+		key: 'shell',
+		icon: SquareTerminal,
+		detail: 'A terminal inside the machine',
+		stopped: 'Needs the machine running',
+	},
+	{ key: 'files', icon: FolderOpen, detail: 'The bot’s home folder' },
+	{
+		key: 'containers',
+		icon: Boxes,
+		detail: 'Containers the bot started through its engine proxy',
+	},
+];
+
+/** A status word with its detail, as one line of text. */
+function statusWords(
+	status: Readonly<{ status: StatusName; detail?: string }>,
+): string {
+	return status.detail
+		? `${STATUSES[status.status]}, ${status.detail}`
+		: STATUSES[status.status];
+}
+
 export function BotEnvironmentPanel({
 	server,
 	bot,
@@ -109,47 +157,30 @@ export function BotEnvironmentPanel({
 }>) {
 	return (
 		<div className="bots-env" data-terminay-bot-panel="environment">
-			<div className="bots-env__nav">
-				<div className="bots-seg" role="tablist" aria-label="Environment">
-					{BOT_ENVIRONMENT_TABS.map((key) => (
-						<button
-							key={key}
-							type="button"
-							role="tab"
-							aria-selected={tab === key}
-							className={tab === key ? 'bots-seg--on' : ''}
-							onClick={() => onTabChange(key)}
-							data-terminay-bot-env-tab={key}
-						>
-							{BOT_ENVIRONMENT_TAB_LABELS[key]}
-						</button>
-					))}
-				</div>
-			</div>
-			<div className="bots-env__body">
-				{tab === 'overview' ? (
-					<OverviewView server={server} bot={bot} onTabChange={onTabChange} />
-				) : tab === 'files' ? (
-					<BotFilesView server={server} bot={bot} />
-				) : tab === 'shell' ? (
-					<BotMachineGate server={server} bot={bot} view="shell">
-						<BotShellView server={server} bot={bot} visible={visible} />
-					</BotMachineGate>
-				) : tab === 'desktop' ? (
-					<BotMachineGate server={server} bot={bot} view="desktop">
-						<BotDesktopView server={server} bot={bot} visible={visible} />
-					</BotMachineGate>
-				) : (
-					<ContainersView
-						server={server}
-						bot={bot}
-						onOverview={() => onTabChange('overview')}
-					/>
-				)}
-			</div>
+			{tab === 'overview' ? (
+				<OverviewView server={server} bot={bot} onTabChange={onTabChange} />
+			) : tab === 'files' ? (
+				<BotFilesView server={server} bot={bot} />
+			) : tab === 'shell' ? (
+				<BotMachineGate server={server} bot={bot} view="shell">
+					<BotShellView server={server} bot={bot} visible={visible} />
+				</BotMachineGate>
+			) : tab === 'desktop' ? (
+				<BotMachineGate server={server} bot={bot} view="desktop">
+					<BotDesktopView server={server} bot={bot} visible={visible} />
+				</BotMachineGate>
+			) : (
+				<ContainersView
+					server={server}
+					bot={bot}
+					onOverview={() => onTabChange('overview')}
+				/>
+			)}
 		</div>
 	);
 }
+
+type Problem = Readonly<{ title: string; detail: string }>;
 
 function OverviewView({
 	server,
@@ -160,12 +191,10 @@ function OverviewView({
 	bot: BotProfile;
 	onTabChange: (tab: BotEnvironmentSubTab) => void;
 }>) {
-	const [menu, setMenu] = useState(false);
-	const [details, setDetails] = useState(false);
+	const confirm = useConfirm();
 	const [overview, setOverview] = useState<BotEnvironmentOverview>();
-	const [error, setError] = useState<string>();
+	const [error, setError] = useState<Problem>();
 	const [busy, setBusy] = useState<string>();
-	const [confirm, setConfirm] = useState<'stop' | 'recreate'>();
 	const sessions = server.sessions.get(bot.id) ?? [];
 	const running = sessions.some(
 		(s) => s.state === 'running' || s.state === 'needs-you',
@@ -194,7 +223,11 @@ function OverviewView({
 					if (!fullFailed) setError(undefined);
 				})
 				.catch((cause: unknown) => {
-					if (!stale() && !fullLanded) setError(refusalText(cause));
+					if (!stale() && !fullLanded)
+						setError({
+							title: 'The machine’s state could not be read',
+							detail: refusalText(cause),
+						});
 				});
 			if (!full) return;
 			server.environment
@@ -220,7 +253,10 @@ function OverviewView({
 									usageRead: false,
 								},
 					);
-					setError(refusalText(cause));
+					setError({
+						title: 'The machine’s usage could not be read',
+						detail: refusalText(cause),
+					});
 				})
 				.finally(() => {
 					if (!stale()) setUsageLoading(false);
@@ -250,21 +286,42 @@ function OverviewView({
 				server.refreshBot(bot.id);
 				load(false);
 			})
-			.catch((cause: unknown) => setError(refusalText(cause)))
+			.catch((cause: unknown) =>
+				setError({
+					title: `The machine did not ${action}`,
+					detail: refusalText(cause),
+				}),
+			)
 			.finally(() => setBusy(undefined));
 	};
-	const ask = (action: 'stop' | 'recreate') =>
-		running ? setConfirm(action) : lifecycle(action, true);
+	// Stopping or recreating under a running session ends it, so that asks.
+	const ask = async (action: 'stop' | 'recreate') => {
+		if (
+			running &&
+			!(await confirm({
+				title:
+					action === 'stop' ? `Stop ${bot.name}?` : `Recreate ${bot.name}?`,
+				body: `A session is running. ${
+					action === 'stop' ? 'Stopping' : 'Recreating'
+				} ends it, and ends every process in the container.${
+					action === 'recreate' ? ' The home volume is kept.' : ''
+				}`,
+				verb: action === 'stop' ? 'Stop' : 'Recreate',
+			}))
+		)
+			return;
+		lifecycle(action, true);
+	};
 
 	if (overview === undefined)
 		return (
-			<div className="bots-cpad">
+			<Body>
 				{error ? (
-					<div className="bots-note bots-note--error">{error}</div>
+					<Banner role="alert" title={error.title} detail={error.detail} />
 				) : (
-					<p className="bots-faint">Reading the environment…</p>
+					<Placeholder rows={3} two mark waitingFor="Reading the environment" />
 				)}
-			</div>
+			</Body>
 		);
 
 	// Figures not yet read show as being read, not as blank.
@@ -285,395 +342,274 @@ function OverviewView({
 				: state === 'failed'
 					? 'Try again'
 					: 'Start';
+	const busyReason =
+		busy === undefined ? undefined : 'Another action is still running';
 	const activity = [...sessions]
 		.sort((a, b) => b.startedAt - a.startedAt)
 		.slice(0, 6);
+	const hint = up
+		? undefined
+		: settling
+			? 'Getting ready…'
+			: missing
+				? 'Create it to use the desktop and shell. Sessions also create it when they start, and files work without it.'
+				: state === 'failed'
+					? 'Try again, or recreate it from the current image. The home is kept.'
+					: 'Start it to use the desktop and shell. Files work while it is stopped.';
 	return (
-		<div className="bots-scroll bots-cpad" data-terminay-bot-env-state={state}>
-			<div className="bots-hero">
-				<div className={`bots-hero__icon bots-env-state--${state}`}>
-					<Monitor size={24} aria-hidden="true" />
-				</div>
-				<div className="bots-grow">
-					<h3 className="bots-hero__title">
-						{bot.name}’s machine{' '}
-						{state === 'failed'
-							? 'failed to start'
-							: `is ${ENVIRONMENT_LABELS[state].toLowerCase()}`}
-					</h3>
-					<p className="bots-faint">
-						{up
-							? reading
-								? `Up ${formatUptime(overview.uptimeMs)} · reading usage…`
-								: `Up ${formatUptime(overview.uptimeMs)} · ${
-										overview.cpuPercent === null
-											? '—'
-											: `${overview.cpuPercent.toFixed(0)}%`
-									} CPU · ${formatBytes(overview.memoryBytes)} memory`
-							: settling
-								? 'Getting ready…'
-								: missing
-									? 'Create it to use the desktop and shell. Sessions also create it when they start, and files work without it.'
-									: state === 'failed'
-										? 'Try again, or recreate it from the current image. The home is kept.'
-										: 'Start it to use the desktop and shell. Files work while it is stopped.'}
-					</p>
-				</div>
-				<div className="bots-row-actions">
-					{up ? (
-						<button
-							type="button"
-							className="bots-btn"
-							disabled={busy !== undefined}
-							onClick={() => ask('stop')}
-							data-terminay-bot-env-action="stop"
-						>
-							Stop
-						</button>
-					) : (
-						<button
-							type="button"
-							className="bots-btn bots-btn--primary"
-							disabled={busy !== undefined || settling}
-							onClick={() => lifecycle('start')}
-							data-terminay-bot-env-action="start"
-						>
-							{startLabel}
-						</button>
-					)}
-					<div className="bots-menuwrap">
-						<button
-							type="button"
-							className="bots-btn"
-							aria-expanded={menu}
-							aria-haspopup="menu"
-							onClick={() => setMenu((open) => !open)}
-							data-terminay-bot-env-actions="true"
-						>
-							Actions <ChevronDown size={12} aria-hidden="true" />
-						</button>
-						{menu ? (
-							<div className="bots-menu" role="menu">
-								{missing ? (
-									<button
-										type="button"
-										role="menuitem"
-										disabled={busy !== undefined}
-										onClick={() => {
-											setMenu(false);
-											lifecycle('start');
-										}}
-										data-terminay-bot-env-action="create"
-									>
-										Create environment
-									</button>
-								) : null}
-								<button
-									type="button"
-									role="menuitem"
-									disabled={busy !== undefined || !up}
-									onClick={() => {
-										setMenu(false);
-										lifecycle('restart', true);
-									}}
-									data-terminay-bot-env-action="restart"
-								>
-									Restart
-									{up ? null : <small>Needs a running machine</small>}
-								</button>
-								<button
-									type="button"
-									role="menuitem"
-									disabled={busy !== undefined || missing}
-									onClick={() => {
-										setMenu(false);
-										ask('recreate');
-									}}
-									data-terminay-bot-env-action="recreate"
-								>
-									Recreate
-									{missing ? <small>Nothing to recreate yet</small> : null}
-								</button>
-								<button
-									type="button"
-									role="menuitem"
-									onClick={() => {
-										setMenu(false);
-										onTabChange('containers');
-									}}
-								>
-									Containers
-								</button>
-							</div>
-						) : null}
-					</div>
-				</div>
-			</div>
-			{error ? <div className="bots-note bots-note--error">{error}</div> : null}
-			{!overview.current && up ? (
-				<div
-					className="bots-note bots-note--warn"
-					data-terminay-bot-env-outdated="true"
-				>
-					An update is ready. It installs before the next run, while no shell or
-					desktop is open.{' '}
-					<button
-						type="button"
-						className="bots-link"
-						onClick={() => ask('recreate')}
-						data-terminay-bot-env-update="true"
-					>
-						Update now
-					</button>
-					. The home volume is kept.
-				</div>
-			) : null}
-			{overview.limitsChangePending ? (
-				<div
-					className="bots-note bots-note--warn"
-					data-terminay-bot-env-pending="true"
-				>
-					The new limits apply when the container is recreated.{' '}
-					<button
-						type="button"
-						className="bots-link"
-						onClick={() => ask('recreate')}
-					>
-						Recreate now
-					</button>
-				</div>
-			) : null}
-			<div className="bots-ovgrid">
-				<section>
-					<h3 className="bots-lab">Use it</h3>
-					<div className="bots-usegrid">
-						<button
-							type="button"
-							className="bots-usecard"
-							disabled={!up}
-							onClick={() => onTabChange('desktop')}
-							data-terminay-bot-env-use="desktop"
-						>
-							<Monitor size={18} aria-hidden="true" />
-							<strong>Watch the desktop</strong>
-							<span className="bots-faint">
-								{up ? 'See what the bot sees.' : 'Runs while the machine runs.'}
-							</span>
-						</button>
-						<button
-							type="button"
-							className="bots-usecard"
-							disabled={!up}
-							onClick={() => onTabChange('shell')}
-							data-terminay-bot-env-use="shell"
-						>
-							<SquareTerminal size={18} aria-hidden="true" />
-							<strong>Open a shell</strong>
-							<span className="bots-faint">
-								{up
-									? 'A terminal inside the machine.'
-									: 'Runs while the machine runs.'}
-							</span>
-						</button>
-						<button
-							type="button"
-							className="bots-usecard"
-							onClick={() => onTabChange('files')}
-							data-terminay-bot-env-use="files"
-						>
-							<FolderOpen size={18} aria-hidden="true" />
-							<strong>Browse files</strong>
-							<span className="bots-faint">The bot’s home folder.</span>
-						</button>
-					</div>
-				</section>
-				<aside>
-					<h3 className="bots-lab">Activity</h3>
-					{activity.length === 0 ? (
-						<p className="bots-faint">Nothing yet.</p>
-					) : (
-						<ol className="bots-tline">
-							{activity.map((session) => (
-								<li
-									key={session.id}
-									className={`bots-tline__item bots-tline--${session.state}`}
-								>
-									<span className="bots-tline__text">
-										{sessionTitle(session)}
-									</span>
-									<span className="bots-faint">
-										{SESSION_STATE_LABELS[session.state]} ·{' '}
-										{shortAge(session.startedAt, Date.now())}
-									</span>
-								</li>
-							))}
-						</ol>
-					)}
-				</aside>
-			</div>
-			<div className="bots-envfoot">
-				<span>
-					{overview.limits.cpus} CPU ·{' '}
-					{formatBytes(overview.limits.memoryBytes)} ·{' '}
-					{overview.image || 'terminay-bot:local'} ·{' '}
-					{figure(formatBytes(overview.homeBytes))} home
-				</span>
-				<button
-					type="button"
-					className="bots-link"
-					aria-expanded={details}
-					onClick={() => setDetails((open) => !open)}
-					data-terminay-bot-env-details="true"
-				>
-					Machine details &amp; settings{' '}
-					<ChevronDown
-						size={12}
-						aria-hidden="true"
-						style={{ transform: details ? 'rotate(180deg)' : undefined }}
+		<Body>
+			<div data-terminay-bot-env-state={state}>
+				{error ? (
+					<Banner role="alert" title={error.title} detail={error.detail} />
+				) : null}
+				{!overview.current && up ? (
+					<Banner
+						title="An update is ready"
+						detail="It installs before the next run, while no shell or desktop is open. The home volume is kept."
+						action={{
+							label: 'Update now',
+							onPress: () => void ask('recreate'),
+						}}
+						data={{ 'data-terminay-bot-env-outdated': 'true' }}
 					/>
-				</button>
-			</div>
-			{details ? (
-				<div className="bots-ovgrid bots-ovgrid--details">
-					<div>
-						<section className="bots-card bots-kvcard">
-							<div className="bots-kv">
-								<span>Image</span>
+				) : null}
+				{overview.limitsChangePending ? (
+					<Banner
+						title="The new limits apply when the container is recreated"
+						action={{
+							label: 'Recreate now',
+							onPress: () => void ask('recreate'),
+						}}
+						data={{ 'data-terminay-bot-env-pending': 'true' }}
+					/>
+				) : null}
+				<Section title="Machine">
+					<Form card label="Machine">
+						<Row
+							mark={<Icon of={Monitor} />}
+							title={`${bot.name}’s machine`}
+							wrap
+							detail={
+								<>
+									<Status
+										status={ENVIRONMENT_STATUS[state].status}
+										detail={ENVIRONMENT_STATUS[state].detail}
+									/>
+									{up
+										? reading
+											? ` · Up ${formatUptime(overview.uptimeMs)} · reading usage…`
+											: ` · Up ${formatUptime(overview.uptimeMs)} · ${
+													overview.cpuPercent === null
+														? '—'
+														: `${overview.cpuPercent.toFixed(0)}%`
+												} CPU · ${formatBytes(overview.memoryBytes)} memory`
+										: null}
+								</>
+							}
+							action={
+								<>
+									{up ? (
+										<Button
+											off={busy !== undefined}
+											onClick={() => void ask('stop')}
+											data-terminay-bot-env-action="stop"
+										>
+											Stop
+										</Button>
+									) : (
+										<Button
+											kind="primary"
+											off={busy !== undefined || settling}
+											onClick={() => lifecycle('start')}
+											data-terminay-bot-env-action="start"
+										>
+											{startLabel}
+										</Button>
+									)}
+									<MenuButton
+										label="Machine actions"
+										data={{ 'data-terminay-bot-env-actions': 'true' }}
+										items={[
+											...(missing
+												? [
+														{
+															id: 'create',
+															label: 'Create environment',
+															off: busyReason,
+															onSelect: () => lifecycle('start'),
+															data: {
+																'data-terminay-bot-env-action': 'create',
+															} as const,
+														},
+													]
+												: []),
+											{
+												id: 'restart',
+												label: 'Restart',
+												off: up ? busyReason : 'Needs a running machine',
+												onSelect: () => lifecycle('restart', true),
+												data: { 'data-terminay-bot-env-action': 'restart' },
+											},
+											{
+												id: 'recreate',
+												label: running ? 'Recreate…' : 'Recreate',
+												detail:
+													'From the current image. The home volume is kept',
+												off: missing ? 'Nothing to recreate yet' : busyReason,
+												onSelect: () => void ask('recreate'),
+												data: { 'data-terminay-bot-env-action': 'recreate' },
+											},
+										]}
+									>
+										Actions
+									</MenuButton>
+								</>
+							}
+						/>
+						{hint ? <CardPart help={hint} /> : null}
+					</Form>
+				</Section>
+				<Section title="Use it">
+					<Form card label="Use it">
+						{USE_ROWS.map((use) => (
+							<Row
+								key={use.key}
+								mark={<Icon of={use.icon} />}
+								title={BOT_ENVIRONMENT_TAB_LABELS[use.key]}
+								detail={!up && use.stopped ? use.stopped : use.detail}
+								end="next"
+								onPress={() => onTabChange(use.key)}
+								pressData={{
+									'data-terminay-bot-env-tab': use.key,
+									'data-terminay-bot-env-use': use.key,
+								}}
+							/>
+						))}
+					</Form>
+				</Section>
+				<Section title="Activity">
+					<Form card label="Activity">
+						{activity.length === 0 ? (
+							<EmptyState text="No sessions yet." />
+						) : (
+							activity.map((session) => (
+								<Row
+									key={session.id}
+									mark={
+										<StatusDot status={SESSION_STATUS[session.state].status} />
+									}
+									title={sessionTitle(session)}
+									detail={`${statusWords(SESSION_STATUS[session.state])} · ${shortAge(session.startedAt, Date.now())}`}
+								/>
+							))
+						)}
+					</Form>
+				</Section>
+				<Section title="Usage">
+					<Form card label="Usage">
+						<Row
+							title="CPU"
+							value={figure(
+								overview.cpuPercent === null
+									? '—'
+									: `${overview.cpuPercent.toFixed(1)}%`,
+							)}
+						/>
+						<Row
+							title="Memory"
+							value={figure(formatBytes(overview.memoryBytes))}
+						/>
+						<Row
+							title="Home size"
+							value={figure(formatBytes(overview.homeBytes))}
+						/>
+						<Row
+							title="Read"
+							detail={formatFull(overview.sampledAt)}
+							action={
+								<Button
+									off={usageLoading}
+									onClick={measure}
+									data-terminay-bot-env-refresh="true"
+								>
+									Refresh
+								</Button>
+							}
+						/>
+					</Form>
+				</Section>
+				<Section title="Details">
+					<Form card label="Details">
+						<Row
+							title="Image"
+							wrap
+							detail={
 								<span className="bots-mono">
 									{overview.image || '—'}
 									{overview.current ? '' : ' · out of date'}
 								</span>
-							</div>
-							<div className="bots-kv">
-								<span>Home volume</span>
-								<span className="bots-mono">{overview.homeVolume}</span>
-							</div>
-							<div className="bots-kv">
-								<span>Limits</span>
-								<span>
-									{overview.limits.cpus} CPU ·{' '}
-									{formatBytes(overview.limits.memoryBytes)} ·{' '}
-									{overview.limits.pids} processes
-									{overview.limitsEnforced
-										? ''
-										: ' (not enforced by this engine)'}
-								</span>
-							</div>
-							<div className="bots-kv">
-								<span>Engine socket</span>
-								<span>
-									{overview.engineSocket === 'proxy'
-										? 'Proxied'
-										: overview.engineSocket === 'not-created'
-											? 'Available when started'
-											: 'Recreate to enable proxy'}
-								</span>
-							</div>
-						</section>
-						<h3 className="bots-lab bots-mt">Recent log</h3>
-						<pre className="bots-term" data-terminay-bot-env-log="true">
-							{reading
-								? 'Reading the log…'
-								: overview.usageRead === false
-									? 'The log could not be read.'
-									: overview.log.length === 0
-										? 'No output yet.'
-										: overview.log}
-						</pre>
-					</div>
-					<aside>
-						<section className="bots-card bots-kvcard">
-							<div className="bots-kv">
-								<span>CPU</span>
-								<span>
-									{figure(
-										overview.cpuPercent === null
-											? '—'
-											: `${overview.cpuPercent.toFixed(1)}%`,
-									)}
-								</span>
-							</div>
-							<div className="bots-kv">
-								<span>Memory</span>
-								<span>{figure(formatBytes(overview.memoryBytes))}</span>
-							</div>
-							<div className="bots-kv">
-								<span>Home size</span>
-								<span>{figure(formatBytes(overview.homeBytes))}</span>
-							</div>
-							<div className="bots-kv">
-								<span className="bots-faint">
-									Read{' '}
-									{new Date(overview.sampledAt).toLocaleTimeString(undefined, {
-										hour: '2-digit',
-										minute: '2-digit',
-										second: '2-digit',
-									})}
-								</span>
-								<button
-									type="button"
-									className="bots-btn bots-btn--sm"
-									onClick={measure}
-									disabled={usageLoading}
-									data-terminay-bot-env-refresh="true"
-								>
-									<RefreshCw size={12} aria-hidden="true" /> Refresh
-								</button>
-							</div>
-						</section>
-						<EnvironmentSettingsCard
-							server={server}
-							bot={bot}
-							reloadKey={overview.sampledAt}
-							onSaved={() => load(false)}
+							}
 						/>
-					</aside>
-				</div>
-			) : null}
-			{confirm !== undefined ? (
-				<div className="bots-modal" role="presentation">
-					<div
-						className="bots-dialog"
-						role="alertdialog"
-						aria-modal="true"
-						aria-labelledby="bots-env-confirm"
-					>
-						<h2 id="bots-env-confirm">
-							{confirm === 'stop'
-								? `Stop ${bot.name}?`
-								: `Recreate ${bot.name}?`}
-						</h2>
-						<p>
-							A session is running.{' '}
-							{confirm === 'stop' ? 'Stopping' : 'Recreating'} ends it, and ends
-							every process in the container.
-							{confirm === 'recreate' ? ' The home volume is kept.' : ''}
-						</p>
-						<footer className="bots-dialog__foot">
-							<button
-								type="button"
-								className="bots-btn"
-								onClick={() => setConfirm(undefined)}
-							>
-								Cancel
-							</button>
-							<button
-								type="button"
-								className="bots-btn bots-btn--danger"
-								onClick={() => {
-									const action = confirm;
-									setConfirm(undefined);
-									lifecycle(action, true);
-								}}
-							>
-								{confirm === 'stop' ? 'Stop' : 'Recreate'}
-							</button>
-						</footer>
-					</div>
-				</div>
-			) : null}
-		</div>
+						<Row
+							title="Home volume"
+							wrap
+							detail={<span className="bots-mono">{overview.homeVolume}</span>}
+						/>
+						<Row
+							title="Limits"
+							wrap
+							detail={`${overview.limits.cpus} CPU · ${formatBytes(
+								overview.limits.memoryBytes,
+							)} · ${overview.limits.pids} processes${
+								overview.limitsEnforced ? '' : ' (not enforced by this engine)'
+							}`}
+						/>
+						<Row
+							title="Engine socket"
+							detail={
+								overview.engineSocket === 'proxy'
+									? 'Proxied'
+									: overview.engineSocket === 'not-created'
+										? 'Available when started'
+										: 'Recreate to enable proxy'
+							}
+						/>
+					</Form>
+				</Section>
+				<EnvironmentSettingsCard
+					server={server}
+					bot={bot}
+					reloadKey={overview.sampledAt}
+					onSaved={() => load(false)}
+				/>
+				<Section title="Recent log">
+					<Form card label="Recent log">
+						<CardPart data={{ 'data-terminay-bot-env-log': 'true' }}>
+							<Code>
+								{reading
+									? 'Reading the log…'
+									: overview.usageRead === false
+										? 'The log could not be read.'
+										: overview.log.length === 0
+											? 'No output yet.'
+											: overview.log}
+							</Code>
+						</CardPart>
+					</Form>
+				</Section>
+			</div>
+		</Body>
 	);
+}
+
+/** A container's state as one of the eight status words. */
+function containerStatus(
+	state: string,
+): Readonly<{ status: StatusName; detail?: string }> {
+	if (state === 'running') return { status: 'working' };
+	return state === 'exited' || state === 'stopped'
+		? { status: 'stopped' }
+		: { status: 'stopped', detail: state };
 }
 
 function ContainersView({
@@ -681,16 +617,12 @@ function ContainersView({
 	bot,
 	onOverview,
 }: Readonly<{ server: ServerBots; bot: BotProfile; onOverview: () => void }>) {
+	const confirm = useConfirm();
 	const [list, setList] = useState<readonly BotSiblingContainer[]>();
 	const [socketMode, setSocketMode] =
 		useState<BotEnvironmentOverview['engineSocket']>();
 	const [error, setError] = useState<string>();
 	const [logs, setLogs] = useState<{ name: string; text: string }>();
-	const [confirmRemove, setConfirmRemove] = useState<string>();
-	const removeDialog = useRef<HTMLDialogElement>(null);
-	useEffect(() => {
-		if (confirmRemove) removeDialog.current?.showModal();
-	}, [confirmRemove]);
 
 	const load = useCallback(() => {
 		Promise.all([
@@ -720,210 +652,178 @@ function ContainersView({
 			})
 			.catch((cause: unknown) => setError(refusalText(cause)));
 	};
+	const remove = async (container: BotSiblingContainer) => {
+		if (
+			await confirm({
+				title: `Remove ${container.name}?`,
+				body: 'The container is removed with everything in it that is not on a volume. This cannot be undone.',
+				verb: 'Remove',
+				danger: true,
+			})
+		)
+			act(container, 'remove');
+	};
 
 	return (
-		<div
-			className="bots-scroll bots-cpad"
-			data-terminay-bot-env-containers="true"
-		>
-			<div className="bots-toolbar">
-				<div>
-					<h3 className="bots-h3">Containers</h3>
-					<p className="bots-faint">
-						Containers created through this bot’s engine proxy. The bot can also
-						control other containers on the shared engine.
-					</p>
-				</div>
-				<button type="button" className="bots-btn bots-btn--sm" onClick={load}>
-					<RefreshCw size={12} aria-hidden="true" /> Refresh
-				</button>
-			</div>
-			{error ? <div className="bots-note bots-note--error">{error}</div> : null}
-			{socketMode === 'recreate-required' ? (
-				<div
-					className="bots-card bots-explain"
-					data-terminay-bot-proxy-pending="true"
-				>
-					<b>Recreate to enable the engine proxy</b>
-					<span>
-						This container needs an update before it can use the shared engine
-						with automatic workload attribution. Its home and sign-in are kept.
-					</span>
-					<button
-						type="button"
-						className="bots-btn bots-btn--sm"
-						onClick={onOverview}
-					>
-						Open environment overview
-					</button>
-				</div>
-			) : null}
-			{list === undefined ? (
-				<p className="bots-faint">Loading containers…</p>
-			) : list.length === 0 ? (
-				<p className="bots-faint">No containers.</p>
-			) : (
-				<div className="bots-containers">
-					<div className="bots-containers__head" aria-hidden="true">
-						<span>Container</span>
-						<span>Status</span>
-						<span>Ports</span>
-						<span>Created</span>
-						<span />
-					</div>
-					<ul className="bots-containers__list" aria-label="Bot containers">
-						{list.map((container) => {
-							const ports = containerPorts(container.ports);
-							const running = container.state === 'running';
-							return (
-								<li
-									key={container.id}
-									className="bots-container"
-									data-terminay-bot-sibling={container.id}
-								>
-									<div className="bots-container__identity">
-										<strong title={container.name}>{container.name}</strong>
-										<span className="bots-mono" title={container.image}>
-											{container.image}
-										</span>
-									</div>
-									<span
-										className={`bots-state bots-container__state${running ? ' bots-state--completed' : ''}`}
-									>
-										{container.state.charAt(0).toUpperCase() +
-											container.state.slice(1)}
-									</span>
-									<div className="bots-container__ports">
-										<span className="bots-container__label">Ports</span>
-										{ports.length ? (
-											ports.map((port) => (
+		<Body>
+			<div data-terminay-bot-env-containers="true">
+				{error ? (
+					<Banner
+						role="alert"
+						title="The containers could not be read or changed"
+						detail={error}
+					/>
+				) : null}
+				{socketMode === 'recreate-required' ? (
+					<Banner
+						title="Recreate to enable the engine proxy"
+						detail="This container needs an update before it can use the shared engine with automatic workload attribution. Its home and sign-in are kept."
+						action={{
+							label: 'Open environment overview',
+							onPress: onOverview,
+						}}
+						data={{ 'data-terminay-bot-proxy-pending': 'true' }}
+					/>
+				) : null}
+				<Section title="Containers">
+					<Form card label="Containers">
+						<Row
+							wrap
+							title="Containers created through this bot’s engine proxy"
+							detail="The bot can also control other containers on the shared engine."
+							action={<Button onClick={load}>Refresh</Button>}
+						/>
+						{list === undefined ? (
+							<Placeholder rows={2} two mark waitingFor="Loading containers" />
+						) : list.length === 0 ? (
+							<EmptyState text="No containers yet." />
+						) : (
+							// biome-ignore lint/a11y/useSemanticElements: the rows are the shared Row, which is not a list item.
+							<div role="list" aria-label="Bot containers">
+								{list.map((container) => {
+									const ports = containerPorts(container.ports);
+									const isRunning = container.state === 'running';
+									const status = containerStatus(container.state);
+									const created = Date.parse(container.createdAt);
+									return (
+										<Row
+											key={container.id}
+											role="listitem"
+											data-terminay-bot-sibling={container.id}
+											mark={<StatusDot status={status.status} />}
+											wrap
+											title={
 												<span
-													key={port}
-													className="bots-container__port bots-mono"
-													title="Host → container"
+													title={container.name}
+													data-terminay-bot-sibling-name="true"
 												>
-													{port}
+													{container.name}
 												</span>
-											))
-										) : (
-											<span className="bots-faint">None published</span>
-										)}
-									</div>
-									<time
-										className="bots-container__created"
-										dateTime={container.createdAt || undefined}
-										title={
-											Number.isFinite(Date.parse(container.createdAt))
-												? new Date(container.createdAt).toLocaleString()
-												: undefined
-										}
-									>
-										<span className="bots-container__label">Created</span>{' '}
-										{containerAge(container.createdAt)}
-									</time>
-									<div className="bots-container__actions">
-										<button
-											type="button"
-											className="bots-btn bots-btn--sm"
-											onClick={() => act(container, running ? 'stop' : 'start')}
-										>
-											{running ? (
-												<Square size={12} aria-hidden="true" />
-											) : (
-												<Play size={12} aria-hidden="true" />
-											)}{' '}
-											{running ? 'Stop' : 'Start'}
-										</button>
-										{running ? (
-											<button
-												type="button"
-												className="bots-btn bots-btn--sm bots-container__icon"
-												aria-label={`Restart ${container.name}`}
-												title="Restart"
-												onClick={() => act(container, 'restart')}
-											>
-												<RotateCw size={15} aria-hidden="true" />
-											</button>
-										) : null}
-										<button
-											type="button"
-											className="bots-btn bots-btn--sm bots-container__icon"
-											aria-label={`Logs for ${container.name}`}
-											title="View logs"
-											onClick={() => act(container, 'logs')}
-										>
-											<ScrollText size={15} aria-hidden="true" />
-										</button>
-										<button
-											type="button"
-											className="bots-btn bots-btn--sm bots-container__icon"
-											aria-label={`Remove ${container.name}`}
-											title="Remove container"
-											onClick={() => setConfirmRemove(container.id)}
-										>
-											<Trash2 size={15} aria-hidden="true" />
-										</button>
-									</div>
-								</li>
-							);
-						})}
-					</ul>
-				</div>
-			)}
-			{confirmRemove ? (
-				<dialog
-					ref={removeDialog}
-					className="bots-dialog bots-container-remove"
-					role="alertdialog"
-					aria-labelledby="bots-container-remove-title"
-					onCancel={() => setConfirmRemove(undefined)}
-				>
-					<h2 id="bots-container-remove-title">Remove container?</h2>
-					<p>
-						<strong>
-							{list?.find((container) => container.id === confirmRemove)?.name}
-						</strong>{' '}
-						will be removed. This cannot be undone.
-					</p>
-					<footer className="bots-dialog__foot">
-						<button
-							type="button"
-							className="bots-btn"
-							onClick={() => setConfirmRemove(undefined)}
-						>
-							Cancel
-						</button>
-						<button
-							type="button"
-							className="bots-btn bots-btn--danger"
-							onClick={() => {
-								const container = list?.find(
-									(item) => item.id === confirmRemove,
-								);
-								setConfirmRemove(undefined);
-								if (container) act(container, 'remove');
-							}}
-						>
-							Remove container
-						</button>
-					</footer>
-				</dialog>
-			) : null}
-			{logs !== undefined ? (
-				<section className="bots-mt">
-					<div className="bots-toolbar">
-						<h3 className="bots-lab">Logs · {logs.name}</h3>
-						<button
-							type="button"
-							className="bots-link"
-							onClick={() => setLogs(undefined)}
-						>
-							Close
-						</button>
-					</div>
-					<pre className="bots-term">{logs.text || 'No output.'}</pre>
-				</section>
-			) : null}
-		</div>
+											}
+											detail={
+												<>
+													<span className="bots-mono" title={container.image}>
+														{container.image}
+													</span>
+													<br />
+													{statusWords(status)}
+													{' · Ports: '}
+													{ports.length ? (
+														ports.map((port, index) => (
+															<span key={port}>
+																{index > 0 ? ', ' : ''}
+																<span
+																	className="bots-mono"
+																	title="Host → container"
+																	data-terminay-bot-sibling-port="true"
+																>
+																	{port}
+																</span>
+															</span>
+														))
+													) : (
+														<span>None published</span>
+													)}
+													{' · Created '}
+													<time
+														dateTime={container.createdAt || undefined}
+														title={
+															Number.isFinite(created)
+																? formatFull(created)
+																: undefined
+														}
+													>
+														{containerAge(container.createdAt)}
+													</time>
+												</>
+											}
+											action={
+												<>
+													<Button
+														data-terminay-bot-sibling-action="toggle"
+														onClick={() =>
+															act(container, isRunning ? 'stop' : 'start')
+														}
+													>
+														{isRunning ? 'Stop' : 'Start'}
+													</Button>
+													<MenuButton
+														icon="more"
+														label={`Actions for ${container.name}`}
+														data={{
+															'data-terminay-bot-sibling-action': 'more',
+														}}
+														items={[
+															...(isRunning
+																? [
+																		{
+																			id: 'restart',
+																			label: 'Restart',
+																			onSelect: () => act(container, 'restart'),
+																		},
+																	]
+																: []),
+															{
+																id: 'logs',
+																label: 'View logs',
+																onSelect: () => act(container, 'logs'),
+															},
+															{
+																id: 'remove',
+																label: 'Remove…',
+																danger: true,
+																onSelect: () => void remove(container),
+															},
+														]}
+													/>
+												</>
+											}
+										/>
+									);
+								})}
+							</div>
+						)}
+					</Form>
+				</Section>
+				{logs !== undefined ? (
+					<Section title="Logs">
+						<Form card label="Logs">
+							<Row
+								wrap
+								title={logs.name}
+								action={
+									<Button kind="quiet" onClick={() => setLogs(undefined)}>
+										Close
+									</Button>
+								}
+							/>
+							<CardPart>
+								<Code>{logs.text || 'No output.'}</Code>
+							</CardPart>
+						</Form>
+					</Section>
+				) : null}
+			</div>
+		</Body>
 	);
 }

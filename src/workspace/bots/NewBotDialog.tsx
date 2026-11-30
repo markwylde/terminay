@@ -3,19 +3,29 @@
  * set in its Profile tab, which opens as soon as the bot is created.
  */
 
+import {
+	Actions,
+	Banner,
+	Button,
+	Choice,
+	Dark,
+	Field,
+	Form,
+	IconButton,
+} from '@terminay/design-system';
 import type { BotAvatarStyle } from '@terminay/protocol';
-import { X } from 'lucide-react';
-import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { BotAvatar } from './BotAvatar';
+import { agentStateLabel, groupAgents } from './BotProfilePanel';
 import { refusalText, type ServerBots } from './useServerBots';
 
 const COLOURS = [
-	'#7cc4f5',
-	'#b48cf5',
-	'#f5a97c',
-	'#7cf5b4',
-	'#f57ca8',
-	'#f5d97c',
+	{ value: '#7cc4f5', label: 'Blue' },
+	{ value: '#b48cf5', label: 'Purple' },
+	{ value: '#f5a97c', label: 'Orange' },
+	{ value: '#7cf5b4', label: 'Green' },
+	{ value: '#f57ca8', label: 'Pink' },
+	{ value: '#f5d97c', label: 'Yellow' },
 ] as const;
 
 export function NewBotDialog({
@@ -35,10 +45,11 @@ export function NewBotDialog({
 	const [agentId, setAgentId] = useState('');
 	const [avatarStyle, setAvatarStyle] = useState<BotAvatarStyle>('critter');
 	const [avatar, setAvatar] = useState('');
-	const [colour, setColour] = useState<string>(COLOURS[0]);
+	const [colour, setColour] = useState<string>(COLOURS[0].value);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string>();
-	const nameRef = useRef<HTMLInputElement>(null);
+	const [asked, setAsked] = useState(false);
+	const nameRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
 
 	useEffect(() => nameRef.current?.focus(), []);
 	useEffect(() => {
@@ -64,9 +75,24 @@ export function NewBotDialog({
 		agent !== undefined &&
 		!avatarInvalid;
 
-	const submit = (event: FormEvent) => {
-		event.preventDefault();
-		if (!canCreate || busy) return;
+	const options = useMemo(
+		() =>
+			groupAgents(agents).flatMap((group) =>
+				group.agents.map((candidate) => ({
+					value: candidate.id,
+					label: candidate.displayName,
+					group: group.extension,
+					detail: `${agentStateLabel(candidate.status)}${candidate.autonomousOnly ? ' · Autonomous only' : ''}`,
+				})),
+			),
+		[agents],
+	);
+
+	const submit = () => {
+		setAsked(true);
+		if (name.trim().length === 0) return 'name';
+		if (avatarInvalid) return 'avatar';
+		if (!canCreate || busy) return undefined;
 		setBusy(true);
 		setError(undefined);
 		server.client
@@ -88,165 +114,149 @@ export function NewBotDialog({
 				setError(refusalText(cause));
 				setBusy(false);
 			});
+		return undefined;
 	};
 
 	return (
-		<div
-			className="bots-modal"
-			role="presentation"
-			onMouseDown={(event) => {
-				if (event.target === event.currentTarget) onClose();
-			}}
-		>
-			<form
-				className="bots-dialog"
-				role="dialog"
-				aria-modal="true"
-				aria-labelledby="bots-new-title"
-				onSubmit={submit}
-				data-terminay-bots-new-dialog="true"
+		<Dark>
+			<div
+				className="bots-modal"
+				role="presentation"
+				onMouseDown={(event) => {
+					if (event.target === event.currentTarget) onClose();
+				}}
 			>
-				<header className="bots-dialog__head">
-					<BotAvatar
-						bot={{
-							name: name.trim() || '?',
-							colour,
-							avatar,
-							avatarStyle,
-						}}
-						size="md"
-					/>
-					<h2 id="bots-new-title">New bot</h2>
-					<button
-						type="button"
-						className="bots-icon-btn"
-						onClick={onClose}
-						aria-label="Close"
-					>
-						<X size={15} aria-hidden="true" />
-					</button>
-				</header>
-				<label className="bots-field">
-					<span>Name</span>
-					<input
-						ref={nameRef}
-						value={name}
-						maxLength={40}
-						placeholder="Bird"
-						onChange={(event) => setName(event.target.value)}
-						data-terminay-bots-new-name="true"
-					/>
-				</label>
-				{serverList.length > 1 ? (
-					<label className="bots-field">
-						<span>Server</span>
-						<select
-							value={serverId}
-							onChange={(event) => setServerId(event.target.value)}
-						>
-							{serverList.map((candidate) => (
-								<option key={candidate.serverId} value={candidate.serverId}>
-									{candidate.label}
-								</option>
-							))}
-						</select>
-					</label>
-				) : null}
-				<label className="bots-field">
-					<span>Agent</span>
-					<select
-						value={agentId}
-						disabled={agents.length === 0}
-						onChange={(event) => setAgentId(event.target.value)}
-						data-terminay-bots-new-agent="true"
-					>
-						{agents.length === 0 ? (
-							<option value="">No agents available</option>
-						) : null}
-						{agents.map((candidate) => (
-							<option key={candidate.id} value={candidate.id}>
-								{candidate.displayName}
-							</option>
-						))}
-					</select>
-					<small className="bots-faint">
-						Agents come from extensions. You choose the model in the bot's
-						Profile.
-					</small>
-				</label>
-				<div className="bots-field">
-					<span>Avatar</span>
-					<fieldset className="bots-seg" aria-label="Avatar style">
-						<button
-							type="button"
-							className={avatarStyle === 'critter' ? 'bots-seg--on' : ''}
-							aria-pressed={avatarStyle === 'critter'}
-							onClick={() => setAvatarStyle('critter')}
-							data-terminay-bots-new-avatar-style="critter"
-						>
-							Critter
-						</button>
-						<button
-							type="button"
-							className={avatarStyle === 'character' ? 'bots-seg--on' : ''}
-							aria-pressed={avatarStyle === 'character'}
-							onClick={() => setAvatarStyle('character')}
-							data-terminay-bots-new-avatar-style="character"
-						>
-							Character
-						</button>
-					</fieldset>
-				</div>
-				{avatarStyle === 'character' ? (
-					<div className="bots-avatar-picker__character">
-						<label className="bots-field bots-avatar-field">
-							<span>Character</span>
-							<input
-								value={avatar}
-								placeholder={[...name.trim()][0]?.toUpperCase() ?? 'B'}
-								maxLength={8}
-								onChange={(event) => setAvatar(event.target.value)}
-								data-terminay-bots-new-avatar="true"
+				<div
+					className="bots-newbot tds-alone"
+					role="dialog"
+					aria-modal="true"
+					aria-labelledby="bots-new-title"
+					data-terminay-bots-new-dialog="true"
+				>
+					<header className="bots-newbot__head">
+						<BotAvatar
+							bot={{
+								name: name.trim() || '?',
+								colour,
+								avatar,
+								avatarStyle,
+							}}
+							size="md"
+						/>
+						<h2 id="bots-new-title">New bot</h2>
+						<IconButton icon="close" label="Close" onClick={onClose} />
+					</header>
+					{error ? (
+						<Banner
+							role="alert"
+							title="The bot was not created"
+							detail={error}
+						/>
+					) : null}
+					<Form card label="New bot" onSubmit={submit}>
+						<Field
+							label="Name"
+							name="name"
+							inputRef={nameRef}
+							value={name}
+							maxLength={40}
+							placeholder="Bird"
+							onChange={setName}
+							error={
+								asked && name.trim().length === 0
+									? 'Give the bot a name.'
+									: undefined
+							}
+							data={{ 'data-terminay-bots-new-name': 'true' }}
+						/>
+						{serverList.length > 1 ? (
+							<Choice
+								label="Server"
+								value={serverId}
+								options={serverList.map((candidate) => ({
+									value: candidate.serverId,
+									label: candidate.label,
+								}))}
+								onChange={setServerId}
 							/>
-						</label>
-						<fieldset className="bots-field">
-							<legend>Colour</legend>
-							<div className="bots-swatches">
-								{COLOURS.map((candidate) => (
-									<button
-										key={candidate}
-										type="button"
-										className={`bots-swatch${candidate === colour ? ' bots-swatch--on' : ''}`}
-										style={{ background: candidate }}
-										aria-label={`Colour ${candidate}`}
-										aria-pressed={candidate === colour}
-										onClick={() => setColour(candidate)}
-									/>
-								))}
-							</div>
-						</fieldset>
-					</div>
-				) : null}
-				{avatarInvalid ? (
-					<p className="bots-note bots-note--warn">
-						The avatar is one emoji or one character.
-					</p>
-				) : null}
-				{error ? <p className="bots-note bots-note--warn">{error}</p> : null}
-				<footer className="bots-dialog__foot">
-					<button type="button" className="bots-btn" onClick={onClose}>
-						Cancel
-					</button>
-					<button
-						type="submit"
-						className="bots-btn bots-btn--primary"
-						disabled={!canCreate || busy}
-						data-terminay-bots-new-create="true"
-					>
-						{busy ? 'Creating…' : 'Create bot'}
-					</button>
-				</footer>
-			</form>
-		</div>
+						) : null}
+						<Choice
+							label="Agent"
+							value={agentId || null}
+							options={options}
+							off={agents.length === 0}
+							placeholder="No agents available"
+							onChange={setAgentId}
+							help="Agents come from extensions. You choose the model in the bot's Profile."
+							data={{ 'data-terminay-bots-new-agent': 'true' }}
+						/>
+						<Choice
+							label="Avatar"
+							value={avatarStyle}
+							options={[
+								{
+									value: 'critter',
+									label: 'Critter',
+									detail: 'Drawn from the bot’s name',
+								},
+								{
+									value: 'character',
+									label: 'Character',
+									detail: 'One emoji or character on a colour',
+								},
+							]}
+							onChange={(next) => setAvatarStyle(next as BotAvatarStyle)}
+							data={{ 'data-terminay-bots-new-avatar-style': 'true' }}
+						/>
+						{avatarStyle === 'character' ? (
+							<>
+								<Field
+									label="Character"
+									name="avatar"
+									value={avatar}
+									placeholder={[...name.trim()][0]?.toUpperCase() ?? 'B'}
+									maxLength={8}
+									onChange={setAvatar}
+									error={
+										avatarInvalid
+											? 'The avatar is one emoji or one character.'
+											: undefined
+									}
+									data={{ 'data-terminay-bots-new-avatar': 'true' }}
+								/>
+								<Choice
+									label="Colour"
+									value={colour}
+									options={COLOURS.map((candidate) => ({
+										value: candidate.value,
+										label: candidate.label,
+										mark: (
+											<span
+												className="bots-profile__swatch"
+												style={{ background: candidate.value }}
+											/>
+										),
+									}))}
+									onChange={setColour}
+									data={{ 'data-terminay-bots-new-colour': 'true' }}
+								/>
+							</>
+						) : null}
+						<Actions>
+							<Button
+								kind="primary"
+								type="submit"
+								off={!canCreate}
+								busy={busy}
+								data-terminay-bots-new-create="true"
+							>
+								Create bot
+							</Button>
+							<Button onClick={onClose}>Cancel</Button>
+						</Actions>
+					</Form>
+				</div>
+			</div>
+		</Dark>
 	);
 }

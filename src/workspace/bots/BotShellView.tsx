@@ -6,6 +6,7 @@
  */
 
 import { type BotByteStreamClient, BotIoClient } from '@terminay/client-core';
+import { Banner, Button } from '@terminay/design-system';
 import type { BotProfile } from '@terminay/protocol';
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
@@ -154,17 +155,25 @@ export function BotShellView({
 									: 'The shell could not open.'}
 				</span>
 				{state === 'ended' || state === 'failed' ? (
-					<button
-						type="button"
-						className="bots-btn bots-btn--sm"
+					<Button
 						onClick={() => setAttempt((n) => n + 1)}
 						data-terminay-bot-shell-reconnect="true"
 					>
 						Open again
-					</button>
+					</Button>
 				) : null}
 			</div>
-			{error ? <div className="bots-note bots-note--error">{error}</div> : null}
+			{error ? (
+				<Banner
+					role="alert"
+					title={
+						purpose === 'sign-in'
+							? 'Sign-in could not start'
+							: 'The shell could not open'
+					}
+					detail={error}
+				/>
+			) : null}
 			<div className="bots-shell__term" ref={host} />
 		</div>
 	);

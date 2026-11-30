@@ -7,7 +7,29 @@ import { BuildBanner } from './BotBuildProgress';
  * changes; nothing here polls.
  */
 
-import { MessageSquare, Plus, Search, Settings } from 'lucide-react';
+import {
+	Actions,
+	Banner,
+	Button,
+	CardPart,
+	ColumnHeads,
+	Dark,
+	EmptyState,
+	FilterStrip,
+	Form,
+	MenuButton,
+	Page,
+	PageHeader,
+	Placeholder,
+	Row,
+	Search,
+	Section,
+	STATUSES,
+	Status,
+	StatusDot,
+	useConfirm,
+} from '@terminay/design-system';
+import { Plus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useCompactHome } from '../compact/CompactHomeContext';
 import { BotAvatar } from './BotAvatar';
@@ -15,17 +37,16 @@ import { BotPaneSeparator } from './BotPaneSeparator';
 import { BotsCompactPage } from './BotsCompactPage';
 import { subscribeNewBot } from './botFocus';
 import {
-	BOT_ACTIVITY_LABELS,
 	BOT_FILTER_LABELS,
 	BOT_FILTERS,
 	type BotEntry,
 	type BotFilter,
 	botActivity,
-	ENVIRONMENT_LABELS,
+	ENVIRONMENT_STATUS,
 	filterCounts,
 	type NeedsYouEntry,
 	needsYou,
-	SESSION_STATE_LABELS,
+	SESSION_STATUS,
 	sessionTitle,
 	shortAge,
 	visibleBots,
@@ -84,280 +105,246 @@ export function BotsSection({ servers, host }: BotsSectionProps) {
 	const engineLabel = servers.size > 1 ? primary?.label : undefined;
 	const errors = [...servers.values()].filter((s) => s.status === 'error');
 
+	const notes = (
+		<>
+			{availabilityError ? (
+				<Banner
+					role="alert"
+					title="The bot's availability did not change"
+					detail={availabilityError}
+				/>
+			) : null}
+			{[...servers.values()]
+				.filter((s) => s.warning)
+				.map((s) => (
+					<Banner role="status" title={s.warning} key={s.serverId} />
+				))}
+			{errors.map((server) => (
+				<Banner
+					role="alert"
+					key={server.serverId}
+					title={`${server.label} could not list its bots`}
+					detail={server.error}
+					action={{ label: 'Try again', onPress: server.refresh }}
+				/>
+			))}
+		</>
+	);
+	const dialog = creating ? (
+		<NewBotDialog
+			servers={servers}
+			onClose={() => setCreating(false)}
+			onCreated={(serverId, botId) => {
+				setCreating(false);
+				host.openBot({ serverId, botId, mode: 'configure' });
+			}}
+		/>
+	) : null;
+
 	if (servers.size === 0)
 		return (
-			<div className="bots-ui bots-section" data-terminay-bots="unavailable">
-				<div className="bots-placeholder">
-					<b>Bots are not available</b>
-					<span>
-						No attached server offers bots. Bots run on a Terminay server with
-						Docker or Podman.
-					</span>
+			<Dark>
+				<div className="bots-ui bots-section" data-terminay-bots="unavailable">
+					<Page label="Bots" header={<PageHeader title="Bots" />}>
+						<Section title="Bots">
+							<Form card label="Bots">
+								<EmptyState text="No attached server offers bots. Bots run on a Terminay server with Docker or Podman." />
+							</Form>
+						</Section>
+					</Page>
 				</div>
-			</div>
+			</Dark>
 		);
 
 	if (compact)
 		return (
-			<div
-				className="bots-ui bots-section bots-section--compact"
-				data-terminay-bots="dashboard"
-			>
-				<BotsCompactPage
-					servers={servers}
-					entries={entries}
-					visible={visible}
-					counts={counts}
-					waiting={waiting}
-					filter={filter}
-					onFilter={setFilter}
-					search={search}
-					onSearch={setSearch}
-					engine={engine}
-					engineLabel={engineLabel}
-					isVisible={host.isVisible}
-					buildOpen={buildOpen}
-					onBuildOpenChange={setBuildOpen}
-					now={now}
-					loading={loading}
-					onCreate={() => setCreating(true)}
-					onOpenBot={host.openBot}
-					notes={
-						<div className="cpage__notes">
-							{availabilityError ? (
-								<div role="alert" className="bots-note bots-note--error">
-									{availabilityError}
-								</div>
-							) : null}
-							{[...servers.values()]
-								.filter((s) => s.warning)
-								.map((s) => (
-									<p
-										role="status"
-										className="bots-note bots-note--warn"
-										key={s.serverId}
-									>
-										{s.warning}
-									</p>
-								))}
-							{errors.map((server) => (
-								<div
-									className="bots-note bots-note--warn"
-									key={server.serverId}
-								>
-									{server.label}: {server.error}{' '}
-									<button
-										type="button"
-										className="bots-link"
-										onClick={server.refresh}
-									>
-										Try again
-									</button>
-								</div>
-							))}
-						</div>
-					}
-				/>
-				{creating ? (
-					<NewBotDialog
+			<Dark>
+				<div
+					className="bots-ui bots-section bots-section--compact tds-alone"
+					data-terminay-bots="dashboard"
+				>
+					<BotsCompactPage
 						servers={servers}
-						onClose={() => setCreating(false)}
-						onCreated={(serverId, botId) => {
-							setCreating(false);
-							host.openBot({ serverId, botId, mode: 'configure' });
-						}}
-					/>
-				) : null}
-			</div>
-		);
-
-	return (
-		<div className="bots-ui bots-section" data-terminay-bots="dashboard">
-			{availabilityError ? (
-				<div role="alert" className="bots-note bots-note--error">
-					{availabilityError}
-				</div>
-			) : null}
-			<header className="bots-dhead">
-				<div className="bots-dhead__row">
-					<div className="bots-dhead__title">
-						<h2>Bots</h2>
-						<p>
-							Long-lived teammates, each in its own container. Message them,
-							schedule them, give them triggers.
-						</p>
-					</div>
-					<label className="bots-filter-input">
-						<Search size={14} aria-hidden="true" />
-						<span className="bots-sr">Filter bots</span>
-						<input
-							value={search}
-							placeholder="Filter bots…"
-							onChange={(event) => setSearch(event.target.value)}
-							data-terminay-bots-search="true"
-						/>
-					</label>
-					<button
-						type="button"
-						className="bots-btn bots-btn--primary"
-						onClick={() => setCreating(true)}
-						data-terminay-bots-new="true"
-					>
-						<Plus size={14} aria-hidden="true" /> New bot
-					</button>
-				</div>
-				<fieldset className="bots-dhead__chips" aria-label="Show bots">
-					{BOT_FILTERS.map((candidate) => (
-						<button
-							key={candidate}
-							type="button"
-							className={`bots-chip bots-chip--${candidate}${filter === candidate ? ' bots-chip--on' : ''}`}
-							aria-pressed={filter === candidate}
-							onClick={() => setFilter(candidate)}
-							data-terminay-bots-filter={candidate}
-						>
-							<b>{counts[candidate]}</b> {BOT_FILTER_LABELS[candidate]}
-						</button>
-					))}
-					{filter !== 'all' || search !== '' ? (
-						<button
-							type="button"
-							className="bots-link"
-							onClick={() => {
-								setFilter('all');
-								setSearch('');
-							}}
-						>
-							Clear filter
-						</button>
-					) : null}
-				</fieldset>
-			</header>
-			<div
-				className="bots-dbody"
-				ref={row.rowRef}
-				style={botPaneStyle({ botsRail: rail })}
-			>
-				<div className="bots-scroll bots-dmain">
-					{[...servers.values()]
-						.filter((s) => s.warning)
-						.map((s) => (
-							<p
-								role="status"
-								className="bots-note bots-note--warn"
-								key={s.serverId}
-							>
-								{s.warning}
-							</p>
-						))}
-					{errors.map((server) => (
-						<div className="bots-note bots-note--warn" key={server.serverId}>
-							{server.label}: {server.error}{' '}
-							<button
-								type="button"
-								className="bots-link"
-								onClick={server.refresh}
-							>
-								Try again
-							</button>
-						</div>
-					))}
-					{visible.length > 0 ? (
-						<div className="bots-grid" data-terminay-bots-cards="true">
-							{visible.map((entry) => (
-								<BotCard
-									key={`${entry.serverId}:${entry.bot.id}`}
-									entry={entry}
-									showServer={servers.size > 1}
-									onToggle={() => {
-										const server = servers.get(entry.serverId);
-										if (server)
-											void server.client
-												.enableBot(entry.bot.id, entry.bot.enabled === false)
-												.catch((e) =>
-													setAvailabilityError(
-														e instanceof Error ? e.message : String(e),
-													),
-												);
-									}}
-									now={now}
-									onOpen={(mode) =>
-										host.openBot({
-											serverId: entry.serverId,
-											botId: entry.bot.id,
-											mode,
-										})
-									}
-								/>
-							))}
-							<button
-								type="button"
-								className="bots-newcard"
-								onClick={() => setCreating(true)}
-							>
-								<Plus size={20} aria-hidden="true" />
-								<span>New bot</span>
-							</button>
-						</div>
-					) : entries.length === 0 && !loading ? (
-						<div className="bots-emptyc" data-terminay-bots-empty="true">
-							<b>No bots yet</b>
-							<span>
-								A bot is an agent with its own container, desktop, files,
-								memories, and triggers.
-							</span>
-							<button
-								type="button"
-								className="bots-btn bots-btn--primary"
-								onClick={() => setCreating(true)}
-							>
-								<Plus size={14} aria-hidden="true" /> New bot
-							</button>
-						</div>
-					) : (
-						<div className="bots-empty">
-							{loading ? 'Loading bots…' : 'No bots match this filter.'}
-						</div>
-					)}
-				</div>
-				<BotPaneSeparator pane="botsRail" width={rail} />
-				<aside className="bots-rail bots-scroll" aria-label="Bots overview">
-					<EngineSummary
+						entries={entries}
+						visible={visible}
+						counts={counts}
+						waiting={waiting}
+						filter={filter}
+						onFilter={setFilter}
+						search={search}
+						onSearch={setSearch}
 						engine={engine}
-						label={engineLabel}
-						visible={host.isVisible}
+						engineLabel={engineLabel}
+						isVisible={host.isVisible}
 						buildOpen={buildOpen}
 						onBuildOpenChange={setBuildOpen}
-					/>
-					<NeedsYouList
-						entries={waiting}
 						now={now}
-						onOpen={(item) =>
-							host.openBot({
-								serverId: item.serverId,
-								botId: item.botId,
-								mode: 'chat',
-								sessionId: item.sessionId,
-							})
-						}
+						loading={loading}
+						onCreate={() => setCreating(true)}
+						onOpenBot={host.openBot}
+						notes={notes}
 					/>
-				</aside>
+					{dialog}
+				</div>
+			</Dark>
+		);
+
+	const toggle = (entry: BotEntry) => {
+		const server = servers.get(entry.serverId);
+		if (server)
+			void server.client
+				.enableBot(entry.bot.id, entry.bot.enabled === false)
+				.catch((e) =>
+					setAvailabilityError(e instanceof Error ? e.message : String(e)),
+				);
+	};
+	return (
+		<Dark>
+			<div className="bots-ui bots-section" data-terminay-bots="dashboard">
+				<Page
+					panes
+					label="Bots"
+					header={
+						<PageHeader
+							title="Bots"
+							actions={
+								<Button
+									kind="primary"
+									icon={Plus}
+									onClick={() => setCreating(true)}
+									data-terminay-bots-new="true"
+								>
+									New bot
+								</Button>
+							}
+						/>
+					}
+				>
+					<div
+						className="bots-dbody"
+						ref={row.rowRef}
+						style={botPaneStyle({ botsRail: rail })}
+					>
+						<div className="bots-dmain tds-pane">
+							{notes}
+							{entries.length === 0 && !loading ? (
+								<div data-terminay-bots-empty="true">
+									<Section title="Bots">
+										<Form card label="Bots">
+											<EmptyState
+												text="No bots yet. A bot is an agent with its own container, desktop, files, memories and triggers."
+												action={{
+													label: 'New bot',
+													kind: 'outlined',
+													onPress: () => setCreating(true),
+												}}
+											/>
+										</Form>
+									</Section>
+								</div>
+							) : (
+								<>
+									<FilterStrip
+										label="Show bots"
+										value={filter}
+										options={BOT_FILTERS.map((candidate) => ({
+											value: candidate,
+											label: `${BOT_FILTER_LABELS[candidate]} ${counts[candidate]}`,
+										}))}
+										onChange={(next) => setFilter(next as BotFilter)}
+									/>
+									<Section title="Bots">
+										{visible.length > 0 ? (
+											<ColumnHeads
+												title="Bot"
+												columns={[
+													{ label: 'Status' },
+													{ label: 'Agent' },
+													{ label: 'Latest session' },
+												]}
+												grid={BOT_GRID}
+												mark
+												end="next"
+											/>
+										) : null}
+										<Form card label="Bots">
+											<Search
+												label="Filter bots"
+												value={search}
+												onChange={setSearch}
+												count={visible.length}
+												data={{ 'data-terminay-bots-search': 'true' }}
+											/>
+											<div data-terminay-bots-cards="true">
+												{visible.map((entry) => (
+													<BotRow
+														key={`${entry.serverId}:${entry.bot.id}`}
+														entry={entry}
+														showServer={servers.size > 1}
+														onToggle={() => toggle(entry)}
+														now={now}
+														onOpen={(mode) =>
+															host.openBot({
+																serverId: entry.serverId,
+																botId: entry.bot.id,
+																mode,
+															})
+														}
+													/>
+												))}
+											</div>
+											{visible.length > 0 ? null : loading ? (
+												<Placeholder mark two waitingFor="Loading bots" />
+											) : (
+												<EmptyState
+													text="No bots match."
+													action={{
+														label: 'Show all bots',
+														kind: 'outlined',
+														onPress: () => {
+															setFilter('all');
+															setSearch('');
+														},
+													}}
+												/>
+											)}
+										</Form>
+									</Section>
+								</>
+							)}
+						</div>
+						<BotPaneSeparator pane="botsRail" width={rail} />
+						<aside className="bots-rail tds-pane" aria-label="Bots overview">
+							<EngineSummary
+								engine={engine}
+								label={engineLabel}
+								visible={host.isVisible}
+								buildOpen={buildOpen}
+								onBuildOpenChange={setBuildOpen}
+							/>
+							<NeedsYouList
+								entries={waiting}
+								now={now}
+								onOpen={(item) =>
+									host.openBot({
+										serverId: item.serverId,
+										botId: item.botId,
+										mode: 'chat',
+										sessionId: item.sessionId,
+									})
+								}
+							/>
+						</aside>
+					</div>
+				</Page>
+				{dialog}
 			</div>
-			{creating ? (
-				<NewBotDialog
-					servers={servers}
-					onClose={() => setCreating(false)}
-					onCreated={(serverId, botId) => {
-						setCreating(false);
-						host.openBot({ serverId, botId, mode: 'configure' });
-					}}
-				/>
-			) : null}
-		</div>
+		</Dark>
 	);
 }
 
-function BotCard({
+/** One bot in the list: who, what it is doing, and its actions under More. */
+function BotRow({
 	entry,
 	showServer,
 	now,
@@ -374,76 +361,80 @@ function BotCard({
 	const activity = botActivity(entry.sessions, entry.environment);
 	const latest = entry.sessions[0];
 	const live = entry.sessions.find((s) => s.state === 'running');
+	const machine = ENVIRONMENT_STATUS[entry.environment];
+	const agent = [entry.agentName ?? bot.agentId, bot.modelId]
+		.filter(Boolean)
+		.join(' · ');
+	const doing =
+		latest === undefined
+			? 'No sessions yet'
+			: `${sessionTitle(latest)} · ${STATUSES[SESSION_STATUS[latest.state].status].toLowerCase()} ${shortAge(latest.startedAt, now)}`;
+	const status =
+		bot.enabled === false ? (
+			'Disabled'
+		) : (
+			<Status
+				status={activity}
+				detail={live === undefined ? undefined : shortAge(live.startedAt, now)}
+			/>
+		);
 	return (
-		<article
-			className="bots-card bots-acard"
+		<Row
 			data-terminay-bot-card={bot.id}
 			data-terminay-bot-activity={activity}
-		>
-			<button
-				type="button"
-				className="bots-acard__open"
-				onClick={() => onOpen('chat')}
-				aria-label={`Open ${bot.name}`}
-			>
-				<BotAvatar bot={bot} activity={activity} size="lg" />
-				<span className="bots-acard__name">
-					<b>{bot.name}</b>
+			mark={<BotAvatar bot={bot} activity={activity} size="sm" />}
+			title={bot.name}
+			pressLabel={`Open ${bot.name}`}
+			onPress={() => onOpen('chat')}
+			detail={
+				<span className="bots-botrow">
+					<span className="bots-botrow__col">{status}</span>
+					<span className="bots-botrow__col">{agent}</span>
+					<span className="bots-botrow__col">{doing}</span>
 					<span>
-						{entry.agentName ?? bot.agentId}
-						{bot.modelId === null ? '' : ` · ${bot.modelId}`}
-						{showServer ? ` · ${entry.serverLabel}` : ''}
+						Machine {STATUSES[machine.status].toLowerCase()}
+						{machine.detail ? `, ${machine.detail}` : ''}
 					</span>
+					<span>
+						{entry.nextTrigger === undefined
+							? 'No upcoming triggers'
+							: `Next: ${entry.nextTrigger.name}`}
+					</span>
+					{showServer ? <span>{entry.serverLabel}</span> : null}
+					<span>{bot.description || 'No description'}</span>
 				</span>
-			</button>
-			<div className="bots-acard__state">
-				<span className={`bots-chip bots-chip--small bots-chip--${activity}`}>
-					{bot.enabled === false ? 'Disabled' : BOT_ACTIVITY_LABELS[activity]}
-					{live === undefined ? '' : ` · ${shortAge(live.startedAt, now)}`}
-				</span>
-				<span className="bots-acard__env">
-					{ENVIRONMENT_LABELS[entry.environment]}
-				</span>
-			</div>
-			<p className="bots-acard__desc">{bot.description || 'No description.'}</p>
-			<div className="bots-acard__meta">
-				<span>
-					{latest === undefined
-						? 'No sessions yet'
-						: `${sessionTitle(latest)} · ${SESSION_STATE_LABELS[latest.state]} · ${shortAge(latest.startedAt, now)}`}
-				</span>
-				<span>
-					{entry.nextTrigger === undefined
-						? 'No upcoming triggers'
-						: `Next: ${entry.nextTrigger.name}`}
-				</span>
-			</div>
-			<div className="bots-acard__actions">
-				<button
-					type="button"
-					className="bots-btn bots-btn--sm"
-					onClick={onToggle}
-				>
-					{bot.enabled === false ? 'Enable bot' : 'Disable bot'}
-				</button>
-				<button
-					type="button"
-					className="bots-btn bots-btn--sm"
-					onClick={() => onOpen('chat')}
-				>
-					<MessageSquare size={13} aria-hidden="true" /> Chat
-				</button>
-				<button
-					type="button"
-					className="bots-btn bots-btn--sm"
-					onClick={() => onOpen('configure')}
-				>
-					<Settings size={13} aria-hidden="true" /> Configure
-				</button>
-			</div>
-		</article>
+			}
+			columns={[{ value: status }, { value: agent }, { value: doing }]}
+			grid={BOT_GRID}
+			action={
+				<MenuButton
+					icon="more"
+					label={`${bot.name} actions`}
+					items={[
+						{ id: 'chat', label: 'Chat', onSelect: () => onOpen('chat') },
+						{
+							id: 'configure',
+							label: 'Configure',
+							onSelect: () => onOpen('configure'),
+						},
+						{
+							id: 'availability',
+							label: bot.enabled === false ? 'Enable bot' : 'Disable bot',
+							line: true,
+							onSelect: onToggle,
+						},
+					]}
+				/>
+			}
+			end="next"
+		/>
 	);
 }
+
+/** Status, agent and latest session, beside the bot's name. */
+const BOT_GRID = '128px 112px 168px';
+
+const ENGINE_NAMES = { podman: 'Podman', docker: 'Docker' } as const;
 
 export function EngineSummary({
 	engine,
@@ -472,63 +463,49 @@ export function EngineSummary({
 	onShowBuild?: () => void;
 }>) {
 	const { status } = engine;
+	const confirm = useConfirm();
 	const [ownBuildOpen, setOwnBuildOpen] = useState(false);
 	const setBuildOpen = onBuildOpenChange ?? setOwnBuildOpen;
 	// A dismissed ready notice leaves this as the way to the finished build.
 	const showBuild =
 		onShowBuild ?? (showBanner ? () => setBuildOpen(true) : undefined);
-	const [switching, setSwitching] = useState<string>();
 	const building =
 		status?.image.state === 'building' || status?.image.state === 'failed';
-	const name =
-		status?.engine === 'podman'
-			? 'Podman'
-			: status?.engine === 'docker'
-				? 'Docker'
-				: 'No engine';
-	return (
-		<section data-terminay-bots-engine={status?.available ? 'ready' : 'setup'}>
-			{showBanner ? (
-				<BuildBanner
-					engine={engine}
-					label={label}
-					visible={visible}
-					open={buildOpen ?? ownBuildOpen}
-					onOpenChange={setBuildOpen}
+	const name = status?.engine ? ENGINE_NAMES[status.engine] : '—';
+	const title = `Container engine${label === undefined ? '' : ` · ${label}`}`;
+	const candidates =
+		status?.candidates.filter(
+			(candidate) =>
+				candidate.available &&
+				candidate.address !== null &&
+				(!status.available ||
+					status.pinned === null ||
+					candidate.kind !== status.pinned.kind ||
+					candidate.address !== status.pinned.address),
+		) ?? [];
+	const card = (
+		<Form card label={title}>
+			<Row
+				title="Engine"
+				detail={
+					status === undefined
+						? undefined
+						: status.available
+							? 'Available'
+							: 'Unavailable'
+				}
+				value={status !== undefined && !status.engine ? 'None found' : name}
+			/>
+			{!compact ? (
+				<Row
+					title="Containers"
+					value={`${status?.runningContainers ?? 0} / ${status?.botContainers ?? 0} running`}
 				/>
 			) : null}
-			{!compact && !building ? (
-				<h3 className="bots-lab">
-					Container engine{label === undefined ? '' : ` · ${label}`}
-				</h3>
-			) : null}
-			<div
-				className="bots-card bots-engine"
-				hidden={building || (hideReady && status?.available)}
-			>
-				<div className="bots-kv">
-					<span>Engine</span>
-					<span>
-						{name}
-						{status === undefined
-							? ''
-							: status.available
-								? ' · available'
-								: ' · unavailable'}
-					</span>
-				</div>
-				{!compact ? (
-					<div className="bots-kv">
-						<span>Containers</span>
-						<span className="bots-mono">
-							{status?.runningContainers ?? 0} / {status?.botContainers ?? 0}{' '}
-							running
-						</span>
-					</div>
-				) : null}
-				{!compact || status?.available ? (
-					<div className="bots-kv">
-						<span>Image</span>
+			{!compact || status?.available ? (
+				<Row
+					title="Image"
+					value={
 						<span data-terminay-bots-image={status?.image.state ?? 'unknown'}>
 							{status === undefined
 								? '—'
@@ -540,124 +517,89 @@ export function EngineSummary({
 										failed: 'Build failed',
 									}[status.image.state]}
 						</span>
-					</div>
+					}
+				/>
+			) : null}
+			{status?.reason ? (
+				<CardPart
+					className="bots-engine__note"
+					data={{ 'data-terminay-bots-engine-reason': status.reason }}
+				>
+					{ENGINE_REASON_TEXT[status.reason]}
+					{!compact && status.detail ? ` ${status.detail}` : ''}
+				</CardPart>
+			) : null}
+			{status?.available && status.image.error ? (
+				<CardPart className="bots-engine__note">{status.image.error}</CardPart>
+			) : null}
+			{engine.error ? (
+				<CardPart className="bots-engine__note">{engine.error}</CardPart>
+			) : null}
+			<Actions>
+				<Button off={engine.busy} onClick={engine.checkAgain}>
+					Check again
+				</Button>
+				{status?.available && status.image.state !== 'current' ? (
+					<Button off={engine.busy} onClick={engine.buildImage}>
+						Build image
+					</Button>
 				) : null}
-				{status?.reason ? (
-					<p
-						className="bots-note bots-note--warn"
-						data-terminay-bots-engine-reason={status.reason}
+				{showBuild && status?.build?.state === 'completed' ? (
+					<Button onClick={showBuild} data-terminay-build-details>
+						Build details
+					</Button>
+				) : null}
+			</Actions>
+			{candidates.map((candidate) => {
+				const kindName = ENGINE_NAMES[candidate.kind];
+				return (
+					<CardPart
+						key={`${candidate.kind}:${candidate.address}`}
+						label={`${kindName} found`}
+						className="bots-engine__candidate"
+						data={{ 'data-terminay-bots-engine-candidate': '' }}
 					>
-						{ENGINE_REASON_TEXT[status.reason]}
-						{!compact && status.detail ? ` ${status.detail}` : ''}
-					</p>
-				) : null}
-				{status?.available && status.image.error ? (
-					<p className="bots-note bots-note--warn">{status.image.error}</p>
-				) : null}
-				{engine.error ? (
-					<p className="bots-note bots-note--warn">{engine.error}</p>
-				) : null}
-				<div className="bots-engine__actions">
-					<button
-						type="button"
-						className="bots-btn bots-btn--sm"
-						disabled={engine.busy}
-						onClick={engine.checkAgain}
-					>
-						Check again
-					</button>
-					{status?.available && status.image.state !== 'current' ? (
-						<button
-							type="button"
-							className="bots-btn bots-btn--sm bots-btn--primary"
-							disabled={engine.busy}
-							onClick={engine.buildImage}
+						<span className="bots-engine__address">{candidate.address}</span>
+						<Button
+							off={engine.busy}
+							onClick={async () => {
+								if (status?.pinned == null) {
+									engine.useEngine(candidate, false);
+									return;
+								}
+								const yes = await confirm({
+									title: `Switch to ${kindName}?`,
+									body: `New containers will use ${kindName}. Bots already on ${ENGINE_NAMES[status.pinned.kind]} keep their containers and homes there, untouched.`,
+									verb: 'Switch',
+									danger: false,
+								});
+								if (yes) engine.useEngine(candidate, true);
+							}}
+							data-terminay-bots-engine-use={candidate.kind}
 						>
-							Build image
-						</button>
-					) : null}
-					{showBuild && status?.build?.state === 'completed' ? (
-						<button
-							type="button"
-							className="bots-btn bots-btn--sm"
-							onClick={showBuild}
-							data-terminay-build-details
-						>
-							Build details
-						</button>
-					) : null}
-				</div>
-				{status?.candidates
-					.filter(
-						(candidate) =>
-							candidate.available &&
-							candidate.address !== null &&
-							(!status.available ||
-								status.pinned === null ||
-								candidate.kind !== status.pinned.kind ||
-								candidate.address !== status.pinned.address),
-					)
-					.map((candidate) => {
-						const key = `${candidate.kind}:${candidate.address}`;
-						const kindName = candidate.kind === 'podman' ? 'Podman' : 'Docker';
-						return (
-							<div key={key}>
-								<div
-									className="bots-engine__candidate"
-									data-terminay-bots-engine-candidate
-								>
-									<span>
-										{kindName} found
-										<span className="bots-engine__address bots-faint bots-mono">
-											{candidate.address}
-										</span>
-									</span>
-									<button
-										type="button"
-										className="bots-btn bots-btn--sm"
-										disabled={engine.busy}
-										onClick={() =>
-											status.pinned === null
-												? engine.useEngine(candidate, false)
-												: setSwitching(key)
-										}
-										data-terminay-bots-engine-use={candidate.kind}
-									>
-										Use this engine
-									</button>
-								</div>
-								{switching === key ? (
-									<div
-										className="bots-note bots-note--warn"
-										role="alertdialog"
-										aria-label={`Switch to ${kindName}?`}
-									>
-										New containers will use {kindName}. Bots already on{' '}
-										{status.pinned?.kind === 'podman' ? 'Podman' : 'Docker'}{' '}
-										keep their containers and homes there, untouched.{' '}
-										<button
-											type="button"
-											className="bots-link"
-											onClick={() => {
-												setSwitching(undefined);
-												engine.useEngine(candidate, true);
-											}}
-											data-terminay-bots-engine-confirm="true"
-										>
-											Switch
-										</button>{' '}
-										<button
-											type="button"
-											className="bots-link"
-											onClick={() => setSwitching(undefined)}
-										>
-											Cancel
-										</button>
-									</div>
-								) : null}
-							</div>
-						);
-					})}
+							Use this engine
+						</Button>
+					</CardPart>
+				);
+			})}
+		</Form>
+	);
+	return (
+		<section data-terminay-bots-engine={status?.available ? 'ready' : 'setup'}>
+			{showBanner ? (
+				<BuildBanner
+					engine={engine}
+					label={label}
+					visible={visible}
+					open={buildOpen ?? ownBuildOpen}
+					onOpenChange={setBuildOpen}
+				/>
+			) : null}
+			<div
+				className="bots-engine"
+				hidden={building || (hideReady && status?.available)}
+			>
+				{compact ? card : <Section title={title}>{card}</Section>}
 			</div>
 		</section>
 	);
@@ -673,28 +615,29 @@ function NeedsYouList({
 	onOpen: (entry: NeedsYouEntry) => void;
 }>) {
 	return (
-		<section data-terminay-bots-needs-you={entries.length}>
-			<h3 className="bots-lab">Needs you</h3>
-			{entries.length === 0 ? (
-				<p className="bots-faint">Nothing is waiting on you.</p>
-			) : (
-				<ul className="bots-needs">
-					{entries.map((entry) => (
-						<li key={`${entry.serverId}:${entry.sessionId}`}>
-							<button
-								type="button"
-								className="bots-card bots-needs__item"
-								onClick={() => onOpen(entry)}
-								data-terminay-bots-needs-session={entry.sessionId}
-							>
-								<b>{entry.botName}</b>
-								<span>{entry.summary}</span>
-								<span className="bots-faint">{shortAge(entry.since, now)}</span>
-							</button>
-						</li>
-					))}
-				</ul>
-			)}
-		</section>
+		<div data-terminay-bots-needs-you={entries.length}>
+			<Section title="Needs you">
+				<Form card label="Needs you">
+					{entries.length === 0 ? (
+						<EmptyState text="Nothing is waiting on you." />
+					) : (
+						entries.map((entry) => (
+							<Row
+								key={`${entry.serverId}:${entry.sessionId}`}
+								mark={<StatusDot status="needs-you" />}
+								title={entry.botName}
+								detail={entry.summary}
+								value={shortAge(entry.since, now)}
+								onPress={() => onOpen(entry)}
+								pressData={{
+									'data-terminay-bots-needs-session': entry.sessionId,
+								}}
+								wrap
+							/>
+						))
+					)}
+				</Form>
+			</Section>
+		</div>
 	);
 }

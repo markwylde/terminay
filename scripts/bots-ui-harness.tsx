@@ -43,6 +43,8 @@ type Scenario = {
 	socketShared?: boolean;
 	limitsChangePending?: boolean;
 	/** Triggers listed after the fixed `tr1`. */
+	/** The bot has no triggers at all. */
+	noTriggers?: boolean;
 	extraTriggers?: unknown[];
 	extraFirings?: unknown[];
 	extraUpcoming?: unknown[];
@@ -623,7 +625,7 @@ const client = {
 				missedLatest: 1,
 			},
 			...(scenario.extraTriggers ?? []),
-		],
+		].filter(() => !scenario.noTriggers),
 	})),
 	triggerFirings: record('triggerFirings', () => scenario.extraFirings ?? []),
 	upcomingTriggers: record('upcomingTriggers', () => ({

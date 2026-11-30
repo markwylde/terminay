@@ -1,20 +1,37 @@
-import { formatDuration } from '@terminay/design-system';
-import { PermissionPrompt } from './BotPermissionPrompt';
 /**
  * A bot's sessions: filter, search, and read any of them, with Stop on a
  * running execution. Completed executions remain diagnostic records.
  */
 
 import {
-	type BotProfile,
-	type BotSessionRecord,
-	type BotSessionState,
+	Banner,
+	Button,
+	CardPart,
+	Choice,
+	Code,
+	EmptyState,
+	Form,
+	formatDuration,
+	formatWhen,
+	PageHeader,
+	Placeholder,
+	Row,
+	Search,
+	Section,
+	STATUSES,
+	StatusDot,
+	type StatusName,
+} from '@terminay/design-system';
+import type {
+	BotProfile,
+	BotSessionRecord,
+	BotSessionState,
 } from '@terminay/protocol';
-import { Search, Square, X } from 'lucide-react';
+import { Square } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { BotPaneSeparator } from './BotPaneSeparator';
+import { PermissionPrompt } from './BotPermissionPrompt';
 import { BotTranscript } from './BotTranscript';
-import { formatWhen } from './BotTriggersPanel';
 import {
 	backgroundWaitView,
 	FAILURE_KIND_LABELS,
@@ -22,6 +39,7 @@ import {
 	SESSION_ORIGIN_CHIPS,
 	SESSION_ORIGIN_FILTER_LABELS,
 	SESSION_STATE_LABELS,
+	SESSION_STATUS,
 	type SessionOriginFilter,
 	sessionOriginLabel,
 	sessionTitle,
@@ -56,16 +74,36 @@ const OUTCOMES: readonly OutcomeFilter[] = [
 	'failed',
 	'interrupted',
 ];
+const ORIGIN_OPTIONS = (Object.keys(ORIGIN_LABELS) as OriginFilter[]).map(
+	(value) => ({ value, label: ORIGIN_LABELS[value] }),
+);
+const OUTCOME_OPTIONS = OUTCOMES.map((value) => ({
+	value,
+	label: value === 'all' ? 'Any outcome' : SESSION_STATE_LABELS[value],
+}));
+
+/** A session's status word, with the finer state where the word would lose it. */
+function statusWords(
+	status: Readonly<{ status: StatusName; detail?: string }>,
+): string {
+	return status.detail
+		? `${STATUSES[status.status]}, ${status.detail}`
+		: STATUSES[status.status];
+}
 
 function BackgroundWait({ record }: { record: BotSessionRecord }) {
 	const view = backgroundWaitView(record);
 	if (!view) return null;
 	return (
-		<div
-			className={`bots-note bots-held${view.waiting ? ' bots-note--warn' : ''}`}
-			data-terminay-bot-session-background={view.waiting ? 'waiting' : 'over'}
+		<CardPart
+			label={view.headline}
+			help={view.facts.join(' ')}
+			data={{
+				'data-terminay-bot-session-background': view.waiting
+					? 'waiting'
+					: 'over',
+			}}
 		>
-			<p className="bots-held__headline">{view.headline}</p>
 			{view.items.length ? (
 				<ul className="bots-held__items">
 					{view.items.map((item) => (
@@ -76,8 +114,7 @@ function BackgroundWait({ record }: { record: BotSessionRecord }) {
 					))}
 				</ul>
 			) : null}
-			<p className="bots-faint">{view.facts.join(' ')}</p>
-		</div>
+		</CardPart>
 	);
 }
 
@@ -180,119 +217,76 @@ export function BotSessionsPanel({
 		>
 			<div className="bots-slist">
 				<div className="bots-stool">
-					<label className="bots-filter-input">
-						<Search size={14} aria-hidden="true" />
-						<span className="bots-sr">Search sessions</span>
-						<input
-							value={search}
-							placeholder="Search sessions…"
-							onChange={(event) => setSearch(event.target.value)}
-							data-terminay-bot-sessions-search="true"
-						/>
-					</label>
-					<div className="bots-two">
-						<select
-							className="bots-in"
-							aria-label="Origin"
+					<Search
+						label="Search sessions"
+						value={search}
+						onChange={setSearch}
+						data={{ 'data-terminay-bot-sessions-search': 'true' }}
+					/>
+					<div className="bots-sfilters">
+						<Choice
+							label="Origin"
 							value={origin}
-							onChange={(event) => {
+							options={ORIGIN_OPTIONS}
+							onChange={(next) => {
 								setOpened(undefined);
-								setOrigin(event.target.value as OriginFilter);
+								setOrigin(next as OriginFilter);
 							}}
-							data-terminay-bot-sessions-origin="true"
-						>
-							{(Object.keys(ORIGIN_LABELS) as OriginFilter[]).map((key) => (
-								<option key={key} value={key}>
-									{ORIGIN_LABELS[key]}
-								</option>
-							))}
-						</select>
-						<select
-							className="bots-in"
-							aria-label="Outcome"
+							data={{ 'data-terminay-bot-sessions-origin': 'true' }}
+						/>
+						<Choice
+							label="Outcome"
 							value={outcome}
-							onChange={(event) =>
-								setOutcome(event.target.value as OutcomeFilter)
-							}
-							data-terminay-bot-sessions-outcome="true"
-						>
-							{OUTCOMES.map((key) => (
-								<option key={key} value={key}>
-									{key === 'all' ? 'Any outcome' : SESSION_STATE_LABELS[key]}
-								</option>
-							))}
-						</select>
+							options={OUTCOME_OPTIONS}
+							onChange={(next) => setOutcome(next as OutcomeFilter)}
+							data={{ 'data-terminay-bot-sessions-outcome': 'true' }}
+						/>
 					</div>
 					{trigger ? (
-						<div
-							className="bots-filterchip"
+						<Row
+							title={`Trigger: ${trigger.name}`}
 							data-terminay-bot-sessions-trigger={trigger.id}
-						>
-							<span className="bots-filterchip__label">
-								Trigger: <b>{trigger.name}</b>
-							</span>
-							<button
-								type="button"
-								className="bots-iconbtn bots-iconbtn--sm"
-								aria-label={`Show sessions from every trigger, not only ${trigger.name}`}
-								title="Clear trigger filter"
-								onClick={onClearTrigger}
-								data-terminay-bot-sessions-trigger-clear="true"
-							>
-								<X size={12} aria-hidden="true" />
-							</button>
-						</div>
+							action={
+								<Button
+									kind="quiet"
+									aria-label={`Show sessions from every trigger, not only ${trigger.name}`}
+									onClick={onClearTrigger}
+									data-terminay-bot-sessions-trigger-clear="true"
+								>
+									Clear
+								</Button>
+							}
+						/>
 					) : null}
 				</div>
-				<div className="bots-scroll bots-slist__rows">
-					{error ? (
-						<div className="bots-note bots-note--error">{error}</div>
-					) : null}
+				<div className="bots-slist__rows tds-pane">
+					{error ? <Banner role="alert" title={error} /> : null}
 					{list === undefined ? (
-						<p className="bots-faint bots-pad">Loading sessions…</p>
+						<Placeholder rows={4} two mark waitingFor="Loading sessions" />
 					) : list.length === 0 ? (
-						<p className="bots-faint bots-pad">No sessions match.</p>
+						<EmptyState text="No sessions match." />
 					) : (
 						list.map((s) => (
-							<button
+							<Row
 								key={s.id}
-								type="button"
-								className={`bots-srow${s.id === record?.id ? ' bots-srow--on' : ''}`}
-								onClick={() => setSelected(s.id)}
+								mark={<StatusDot status={SESSION_STATUS[s.state].status} />}
+								title={sessionTitle(s)}
+								detail={`${statusWords(SESSION_STATUS[s.state])} · ${SESSION_ORIGIN_CHIPS[s.origin.kind]} · ${
+									s.durationMs > 0 ? `${formatDuration(s.durationMs)} · ` : ''
+								}${shortAge(s.startedAt, now)}`}
+								selected={s.id === record?.id}
+								onPress={() => setSelected(s.id)}
 								data-terminay-bot-session-row={s.id}
 								data-terminay-bot-session-state={s.state}
-							>
-								<span
-									className={`bots-sicon bots-state--${s.state}`}
-									title={SESSION_STATE_LABELS[s.state]}
-								>
-									{STATE_GLYPHS[s.state]}
-								</span>
-								<span className="bots-srow__body">
-									<span className="bots-stitle">{sessionTitle(s)}</span>
-									<span className="bots-smeta">
-										<span className="bots-tchip">
-											{ORIGIN_CHIPS[s.origin.kind]}
-										</span>
-										<span>
-											{s.durationMs > 0
-												? `${formatDuration(s.durationMs)} · `
-												: ''}
-											{shortAge(s.startedAt, now)}
-										</span>
-									</span>
-								</span>
-							</button>
+							/>
 						))
 					)}
 				</div>
 			</div>
 			<BotPaneSeparator pane="botList" width={listPane} />
-			<div className="bots-sdetail bots-scroll">
+			<div className="bots-sdetail tds-body tds-pane">
 				{record === undefined ? (
-					<div className="bots-placeholder">
-						<span>Choose a session to read it.</span>
-					</div>
+					<EmptyState text="Choose a session to read it." />
 				) : (
 					<SessionDetail
 						key={record.id}
@@ -316,19 +310,6 @@ export function BotSessionsPanel({
 		</div>
 	);
 }
-
-const STATE_GLYPHS: Readonly<Record<BotSessionRecord['state'], string>> = {
-	completed: '✓',
-	failed: '✕',
-	interrupted: '!',
-	'needs-you': '!',
-	queued: '●',
-	running: '●',
-	stopped: '–',
-	suspended: '–',
-	'timed-out': '✕',
-};
-const ORIGIN_CHIPS = SESSION_ORIGIN_CHIPS;
 
 /**
  * The sessions a list shows: remember sessions only under the Remember
@@ -403,95 +384,88 @@ function SessionDetail({
 			.catch((cause: unknown) => setError(refusalText(cause)));
 	};
 	const origin = sessionOriginLabel(record.origin);
+	const summary = startupSummary(record);
 	return (
 		<div data-terminay-bot-session={record.id}>
-			<div className="bots-toolbar bots-sdetail__head">
-				<div className="bots-grow">
-					<h3 className="bots-sdetail__title">{sessionTitle(record)}</h3>
-					<div className="bots-sdetail__sub">
-						<span className={`bots-state bots-state--${record.state}`}>
-							{STATE_GLYPHS[record.state]} {SESSION_STATE_LABELS[record.state]}
-						</span>
-						<span className="bots-faint">
-							{origin} · {formatWhen(record.startedAt)} ·{' '}
-							{formatDuration(record.durationMs)}
-						</span>
-					</div>
-				</div>
-				<div className="bots-row-actions">
-					{running ? (
-						<button
-							type="button"
-							className="bots-btn bots-btn--sm bots-btn--danger"
-							onClick={() =>
-								act(server.client.control(bot.id, record.id, 'stop'))
-							}
-							data-terminay-bot-session-stop="true"
-						>
-							<Square size={12} aria-hidden="true" /> Stop
-						</button>
-					) : null}
-					<button
-						type="button"
-						className="bots-btn bots-btn--sm"
-						onClick={() => onOpenInChat(record.id)}
-					>
-						Back to messages
-					</button>
-				</div>
-			</div>
-
-			{/* A remember session has no shell or desktop to outlive it. */}
-			{record.origin.kind === 'remember' ? null : (
-				<p className="bots-note" data-terminay-bot-session-lifetime="true">
-					Stop ends this execution and its commands. Desktop apps stay open,
-					including unsaved workbooks. Stopping the bot container ends desktop
-					apps.
-				</p>
-			)}
-
+			<PageHeader
+				title={sessionTitle(record)}
+				actions={
+					<>
+						{running ? (
+							<Button
+								kind="danger"
+								icon={Square}
+								onClick={() =>
+									act(server.client.control(bot.id, record.id, 'stop'))
+								}
+								data-terminay-bot-session-stop="true"
+							>
+								Stop
+							</Button>
+						) : null}
+						<Button onClick={() => onOpenInChat(record.id)}>
+							Back to messages
+						</Button>
+					</>
+				}
+			/>
+			{error ? <Banner role="alert" title={error} /> : null}
 			{record.state === 'interrupted' ? (
-				<div className="bots-note bots-note--warn">
-					The server restarted during this session. Its execution commands were
-					ended and its transcript is kept up to the last saved update.
-					{record.recoveryMayHaveLostUpdates
-						? ' Some of the latest updates may be missing.'
-						: ''}
-				</div>
+				<Banner
+					title="The server restarted during this session"
+					detail={`Its execution commands were ended and its transcript is kept up to the last saved update.${
+						record.recoveryMayHaveLostUpdates
+							? ' Some of the latest updates may be missing.'
+							: ''
+					}`}
+				/>
 			) : null}
 			{record.state === 'suspended' ? (
-				<div className="bots-note">
-					Paused so other work could run. The next message resumes it.
-				</div>
+				<Banner
+					title="Paused so other work could run"
+					detail="The next message resumes it."
+				/>
 			) : null}
-			{error ? <div className="bots-note bots-note--error">{error}</div> : null}
-			<div className="bots-metagrid" data-terminay-bot-session-meta="true">
-				<div>
-					<span>Trigger</span>
-					<b>{origin}</b>
-				</div>
-				<div>
-					<span>Agent</span>
-					<b>
-						{server.agents.find((a) => a.id === record.snapshot.agentId)
-							?.displayName ?? record.snapshot.agentId}
-					</b>
-				</div>
-				<div>
-					<span>Model</span>
-					<b>{record.snapshot.modelId ?? 'Default'}</b>
-				</div>
-				<div>
-					<span>Duration</span>
-					<b>{formatDuration(record.durationMs)}</b>
-				</div>
-				<div>
-					<span>Session</span>
-					<b className="bots-mono" title={record.id}>
-						{record.id.slice(0, 12)}
-					</b>
-				</div>
-			</div>
+			<Section title="Session">
+				<Form card label="Session">
+					<Row
+						mark={<StatusDot status={SESSION_STATUS[record.state].status} />}
+						title={statusWords(SESSION_STATUS[record.state])}
+						detail={`${origin} · ${formatWhen(record.startedAt)} · ${formatDuration(record.durationMs)}`}
+						wrap
+					/>
+					{record.reason ? (
+						<Row title={`Reason: ${record.reason}`} wrap />
+					) : null}
+					<div data-terminay-bot-session-meta="true">
+						<Row title="Trigger" value={origin} />
+						<Row
+							title="Agent"
+							value={
+								server.agents.find((a) => a.id === record.snapshot.agentId)
+									?.displayName ?? record.snapshot.agentId
+							}
+						/>
+						<Row title="Model" value={record.snapshot.modelId ?? 'Default'} />
+						<Row title="Duration" value={formatDuration(record.durationMs)} />
+						<Row
+							title="Session"
+							value={
+								<span className="bots-mono" title={record.id}>
+									{record.id.slice(0, 12)}
+								</span>
+							}
+						/>
+					</div>
+					{/* A remember session has no shell or desktop to outlive it. */}
+					{record.origin.kind === 'remember' ? null : (
+						<CardPart
+							data={{ 'data-terminay-bot-session-lifetime': 'true' }}
+							help="Stop ends this execution and its commands. Desktop apps stay open, including unsaved workbooks. Stopping the bot container ends desktop apps."
+						/>
+					)}
+				</Form>
+			</Section>
 			{record.permission ? (
 				<PermissionPrompt
 					permission={record.permission}
@@ -507,71 +481,82 @@ function SessionDetail({
 					}
 				/>
 			) : null}
-			{record.reason ? (
-				<p className="bots-note bots-note--warn">Reason: {record.reason}</p>
+			{backgroundWaitView(record) ? (
+				<Section title="Background work">
+					<Form card label="Background work">
+						<BackgroundWait record={record} />
+					</Form>
+				</Section>
 			) : null}
-			<BackgroundWait record={record} />
-			{startupSummary(record) ? (
-				<div
-					className="bots-note"
-					data-terminay-bot-session-attempts={record.attempts?.length ?? 0}
-				>
-					<p className="bots-attempts__summary">{startupSummary(record)}</p>
-					<ol className="bots-attempts">
-						{(record.attempts ?? []).map((a, index) => (
-							<li key={`${a.at}-${index}`}>
-								<span className="bots-faint">
-									Attempt {index + 1} · {formatWhen(a.at)}
-								</span>{' '}
-								{a.cause}
-							</li>
-						))}
-					</ol>
-				</div>
+			{summary ? (
+				<Section title="Startup">
+					<Form card label="Startup">
+						<CardPart
+							label={summary}
+							data={{
+								'data-terminay-bot-session-attempts': String(
+									record.attempts?.length ?? 0,
+								),
+							}}
+						>
+							<ol className="bots-attempts">
+								{(record.attempts ?? []).map((a, index) => (
+									<li key={`${a.at}-${index}`}>
+										<span className="bots-faint">
+											Attempt {index + 1} · {formatWhen(a.at)}
+										</span>{' '}
+										{a.cause}
+									</li>
+								))}
+							</ol>
+						</CardPart>
+					</Form>
+				</Section>
 			) : null}
 			{record.outcome ? (
-				<div
-					className={`bots-note${record.outcome.disposition === 'needs-human' ? ' bots-note--need' : ''}`}
-					data-terminay-bot-session-outcome={record.outcome.disposition}
-				>
-					<p>
-						<strong>
-							The bot judged: {OUTCOME_LABELS[record.outcome.disposition]}.
-						</strong>{' '}
-						{record.outcome.reason}
-					</p>
-					{record.outcome.action ? (
-						<p>
-							<strong>What to do:</strong> {record.outcome.action}
-						</p>
-					) : null}
-				</div>
+				<Section title="Outcome">
+					<Form card label="Outcome">
+						<CardPart
+							label={`The bot judged: ${OUTCOME_LABELS[record.outcome.disposition]}.`}
+							data={{
+								'data-terminay-bot-session-outcome': record.outcome.disposition,
+							}}
+						>
+							<p className="bots-sdetail__p">{record.outcome.reason}</p>
+							{record.outcome.action ? (
+								<p className="bots-sdetail__p">
+									<strong>What to do:</strong> {record.outcome.action}
+								</p>
+							) : null}
+						</CardPart>
+					</Form>
+				</Section>
 			) : null}
 			{record.origin.kind === 'check-in' ? (
-				<div
-					className="bots-note"
-					data-terminay-bot-session-check-in={record.origin.watchedSessionId}
-				>
-					<p>
-						Checked on a session that had been running for{' '}
-						{record.origin.runningMinutes} minutes.
-					</p>
-					<div className="bots-row-actions">
-						<button
-							type="button"
-							className="bots-btn bots-btn--sm"
-							onClick={() =>
-								record.origin.kind === 'check-in' &&
-								onSelect(record.origin.watchedSessionId)
-							}
-							data-terminay-bot-check-in-session={
+				<Section title="Check-in">
+					<Form card label="Check-in">
+						<Row
+							title={`Checked on a session that had been running for ${record.origin.runningMinutes} minutes.`}
+							wrap
+							data-terminay-bot-session-check-in={
 								record.origin.watchedSessionId
 							}
-						>
-							Open watched session
-						</button>
-					</div>
-				</div>
+							action={
+								<Button
+									onClick={() =>
+										record.origin.kind === 'check-in' &&
+										onSelect(record.origin.watchedSessionId)
+									}
+									data-terminay-bot-check-in-session={
+										record.origin.watchedSessionId
+									}
+								>
+									Open watched session
+								</Button>
+							}
+						/>
+					</Form>
+				</Section>
 			) : null}
 			{record.origin.kind === 'remember' ? (
 				<RememberOutcome
@@ -581,79 +566,83 @@ function SessionDetail({
 				/>
 			) : null}
 			{record.origin.kind === 'failure' ? (
-				<div data-terminay-bot-session-failures="true">
-					<h4 className="bots-lab">Failures</h4>
-					<ul className="bots-failures">
-						{record.origin.failures.map((f) => (
-							<li
-								key={`${f.kind}-${f.sessionId ?? f.firingId ?? f.triggerId}-${f.at}`}
-								className="bots-failure"
-							>
-								<b>{FAILURE_KIND_LABELS[f.kind]}</b>
-								{f.triggerName ? <span> · {f.triggerName}</span> : null}
-								<span className="bots-faint"> · {formatWhen(f.at)}</span>
-								<div className="bots-failure__reason">{f.reason}</div>
-								<div className="bots-row-actions">
-									{f.sessionId ? (
-										<button
-											type="button"
-											className="bots-btn bots-btn--sm"
-											onClick={() => onSelect(f.sessionId!)}
-											data-terminay-bot-failure-session={f.sessionId}
-										>
-											Open session
-										</button>
-									) : null}
-									{f.triggerId && onOpenTriggers ? (
-										<button
-											type="button"
-											className="bots-btn bots-btn--sm"
-											onClick={onOpenTriggers}
-											data-terminay-bot-failure-trigger={f.triggerId}
-										>
-											Open triggers
-										</button>
-									) : null}
-								</div>
-							</li>
-						))}
-					</ul>
-					{record.origin.overflow > 0 ? (
-						<p className="bots-faint">
-							{record.origin.overflow} more failures were counted but not
-							listed.
-						</p>
-					) : null}
-				</div>
+				<Section title="Failures">
+					<Form card label="Failures">
+						<div data-terminay-bot-session-failures="true">
+							{record.origin.failures.map((f) => (
+								<Row
+									key={`${f.kind}-${f.sessionId ?? f.firingId ?? f.triggerId}-${f.at}`}
+									className="bots-failure"
+									mark={<StatusDot status="failed" />}
+									title={`${FAILURE_KIND_LABELS[f.kind]}${
+										f.triggerName ? ` · ${f.triggerName}` : ''
+									} · ${formatWhen(f.at)}`}
+									detail={f.reason}
+									wrap
+									action={
+										<>
+											{f.sessionId ? (
+												<Button
+													onClick={() => onSelect(f.sessionId!)}
+													data-terminay-bot-failure-session={f.sessionId}
+												>
+													Open session
+												</Button>
+											) : null}
+											{f.triggerId && onOpenTriggers ? (
+												<Button
+													onClick={onOpenTriggers}
+													data-terminay-bot-failure-trigger={f.triggerId}
+												>
+													Open triggers
+												</Button>
+											) : null}
+										</>
+									}
+								/>
+							))}
+							{record.origin.overflow > 0 ? (
+								<CardPart
+									help={`${record.origin.overflow} more failures were counted but not listed.`}
+								/>
+							) : null}
+						</div>
+					</Form>
+				</Section>
 			) : null}
-			<h4 className="bots-lab bots-sdetail__txlab">Transcript</h4>
-			<div className="bots-sdetail__tx">
-				{readError ? (
-					<div className="bots-note bots-note--error">{readError}</div>
-				) : null}
-				{session === undefined ? (
-					<p className="bots-faint">Loading transcript…</p>
-				) : items.length === 0 ? (
-					<p className="bots-faint">No messages.</p>
-				) : (
-					<BotTranscript
-						transport={server.transport}
-						items={items}
-						bot={bot}
-						active={
-							session.state === 'running' || session.state === 'needs-you'
-						}
-					/>
-				)}
-			</div>
-			<details className="bots-runner" data-terminay-bot-runner="true">
-				<summary>Runner output</summary>
-				<pre className="bots-tool__out bots-mono">
-					{record.runnerOutput.length === 0
-						? 'No output.'
-						: record.runnerOutput}
-				</pre>
-			</details>
+			<Section title="Transcript">
+				<Form card label="Transcript">
+					{readError ? <Banner role="alert" title={readError} /> : null}
+					{session === undefined ? (
+						<Placeholder rows={3} waitingFor="Loading transcript" />
+					) : items.length === 0 ? (
+						<EmptyState text="No messages." />
+					) : (
+						<CardPart className="bots-sdetail__tx">
+							<BotTranscript
+								transport={server.transport}
+								items={items}
+								bot={bot}
+								active={
+									session.state === 'running' || session.state === 'needs-you'
+								}
+							/>
+						</CardPart>
+					)}
+				</Form>
+			</Section>
+			<Section title="Diagnostics">
+				<Form card label="Diagnostics">
+					<details className="bots-runner" data-terminay-bot-runner="true">
+						<summary>Runner output</summary>
+						<Code>
+							{record.runnerOutput.length === 0
+								? 'No output.'
+								: record.runnerOutput}
+						</Code>
+					</details>
+				</Form>
+			</Section>
 		</div>
 	);
 }
@@ -676,28 +665,32 @@ function RememberOutcome({
 				? 'dropped'
 				: 'recorded';
 	return (
-		<div className="bots-note" data-terminay-bot-session-remember={state}>
-			<p>{outcome.text}</p>
-			{outcome.line ? (
-				<p
-					className="bots-mono bots-remember__line"
-					data-terminay-bot-session-remember-line="true"
+		<Section title="Remembered">
+			<Form card label="Remembered">
+				<CardPart
+					label={outcome.text}
+					data={{ 'data-terminay-bot-session-remember': state }}
 				>
-					{outcome.line}
-				</p>
-			) : null}
-			{onOpenMessage ? (
-				<div className="bots-row-actions">
-					<button
-						type="button"
-						className="bots-btn bots-btn--sm"
-						onClick={() => onOpenMessage(messageId)}
-						data-terminay-bot-remember-message={messageId}
-					>
-						Open message
-					</button>
-				</div>
-			) : null}
-		</div>
+					{outcome.line ? (
+						<p
+							className="bots-mono bots-remember__line"
+							data-terminay-bot-session-remember-line="true"
+						>
+							{outcome.line}
+						</p>
+					) : null}
+					{onOpenMessage ? (
+						<div className="bots-sdetail__acts">
+							<Button
+								onClick={() => onOpenMessage(messageId)}
+								data-terminay-bot-remember-message={messageId}
+							>
+								Open message
+							</Button>
+						</div>
+					) : null}
+				</CardPart>
+			</Form>
+		</Section>
 	);
 }

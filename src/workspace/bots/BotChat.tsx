@@ -1,5 +1,6 @@
 /** Shared communication log. Provider output lives exclusively in execution details. */
 import { BotMessagesClient } from '@terminay/client-core';
+import { Button } from '@terminay/design-system';
 import type {
 	BotActionTarget,
 	BotMessage,
@@ -838,21 +839,18 @@ export function BotChat({
 										: 'This changes the shared message log. Executions can discover the revision through events; actions already performed remain.'}
 								</p>
 								<footer className="bots-dialog__foot">
-									<button
-										type="button"
-										className="bots-btn"
-										disabled={mutating}
+									<Button
+										off={mutating}
 										onClick={() => {
 											setEditing(undefined);
 											setClearing(false);
 										}}
 									>
 										Cancel
-									</button>
-									<button
-										type="button"
-										className={`bots-btn ${clearing ? 'bots-btn--danger' : 'bots-btn--primary'}`}
-										disabled={mutating || (!!editing && !editing.text.trim())}
+									</Button>
+									<Button
+										kind={clearing ? 'danger-filled' : 'primary'}
+										off={mutating || (!!editing && !editing.text.trim())}
 										onClick={() =>
 											void act(() =>
 												clearing
@@ -871,7 +869,7 @@ export function BotChat({
 										}
 									>
 										{clearing ? 'Clear chat' : 'Save message'}
-									</button>
+									</Button>
 								</footer>
 							</div>
 						</div>
@@ -958,17 +956,16 @@ export function BotChat({
 						role="alert"
 						data-terminay-bot-chat-error="true"
 					>
-						{error}
-						<button
-							type="button"
-							className="bots-link"
+						<span>{error}</span>
+						<Button
+							kind="quiet"
 							onClick={() => {
 								setError(undefined);
 								reload.current();
 							}}
 						>
 							Reload messages
-						</button>
+						</Button>
 					</div>
 				) : null}
 				<BotComposer
@@ -984,14 +981,13 @@ export function BotChat({
 					actions={
 						<>
 							{messages.size ? (
-								<button
-									type="button"
-									className="bots-btn bots-btn--sm bots-btn--ghost"
-									disabled={mutating}
+								<Button
+									kind="quiet"
+									off={mutating}
 									onClick={() => setClearing(true)}
 								>
 									Clear chat
-								</button>
+								</Button>
 							) : null}
 							<span className="bots-faint">
 								{active.length
