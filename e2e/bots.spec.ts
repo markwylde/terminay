@@ -3720,14 +3720,22 @@ test.describe('Home: Bots', () => {
 		await expect(thumbs).toHaveCount(3);
 		await shot('composer-pending-images');
 
-		// An oversized image and an oversized file are refused; pending stay unchanged.
+		// An oversized image asks and can be removed; an oversized file is refused.
 		const input = tab.locator('[data-terminay-bot-attach-input]');
 		await input.setInputFiles({
 			name: 'huge.png',
 			mimeType: 'image/png',
 			buffer: Buffer.concat([pngHeader, Buffer.alloc(2 * 1024 * 1024)]),
 		});
-		await expect(refusal).toContainText('Images must be 2 MiB');
+		const asks = tab.locator('[data-terminay-bot-pending-asks]');
+		await expect(asks).toHaveCount(1);
+		await expect(tab.locator('[data-terminay-bot-send]')).toBeDisabled();
+		await expect(
+			asks.locator('[data-terminay-bot-image-original]'),
+		).toBeEnabled();
+		await shot('composer-large-image');
+		await tab.getByRole('button', { name: 'Remove huge.png' }).click();
+		await expect(asks).toHaveCount(0);
 		await expect(thumbs).toHaveCount(3);
 		await input.setInputFiles({
 			name: 'huge.zip',
@@ -3785,6 +3793,86 @@ test.describe('Home: Bots', () => {
 		await expect(transcript).toContainText('secret', { timeout: 30_000 });
 		await expect(tab.locator('[data-terminay-bot-send]')).toBeDisabled();
 		await shot('chat-image-sent');
+	});
+
+	test('a large image is resized to fit or sent as it is', async ({
+		mainWindow,
+		tempDir,
+	}, testInfo) => {
+		await setEngineDown(tempDir, false);
+		await engineReady(mainWindow);
+		const tab = await chat(await createBot(mainWindow, 'Jay'));
+		const input = tab.locator('[data-terminay-bot-attach-input]');
+		const send = tab.locator('[data-terminay-bot-send]');
+		const asks = tab.locator('[data-terminay-bot-pending-asks]');
+		const transcript = tab.locator('[data-terminay-bot-transcript]').first();
+		const shot = (name: string) =>
+			mainWindow.screenshot({ path: testInfo.outputPath(`${name}.png`) });
+		// Noise does not compress, so these PNGs are over 2 MiB.
+		const noise = async (width: number, height: number): Promise<Buffer> =>
+			Buffer.from(
+				await mainWindow.evaluate(
+					({ width, height }) => {
+						const canvas = document.createElement('canvas');
+						canvas.width = width;
+						canvas.height = height;
+						const g = canvas.getContext('2d')!;
+						const image = g.createImageData(width, height);
+						for (let i = 0; i < image.data.length; i++)
+							image.data[i] = i % 4 === 3 ? 255 : Math.random() * 256;
+						g.putImageData(image, 0, 0);
+						return canvas.toDataURL('image/png').split(',')[1]!;
+					},
+					{ width, height },
+				),
+				'base64',
+			);
+		const original = await noise(1300, 900);
+		expect(original.length).toBeGreaterThan(2 * 1024 * 1024);
+		expect(original.length).toBeLessThan(7 * 1024 * 1024);
+		await input.setInputFiles([
+			{ name: 'shrink.png', mimeType: 'image/png', buffer: original },
+			{ name: 'keep.png', mimeType: 'image/png', buffer: original },
+			{
+				name: 'too-big.png',
+				mimeType: 'image/png',
+				buffer: Buffer.concat([original, Buffer.alloc(5 * 1024 * 1024)]),
+			},
+		]);
+		await expect(asks).toHaveCount(3);
+		await expect(send).toBeDisabled();
+		const tooBig = asks.filter({ hasText: 'too-big.png' });
+		await expect(
+			tooBig.locator('[data-terminay-bot-image-original]'),
+		).toBeDisabled();
+		await expect(tooBig).toContainText('over 7 MiB');
+		await shot('large-image-choices');
+		await tab.getByRole('button', { name: 'Remove too-big.png' }).click();
+		await asks
+			.filter({ hasText: 'shrink.png' })
+			.locator('[data-terminay-bot-image-resize]')
+			.click();
+		await expect(asks).toHaveCount(1);
+		await expect(send).toBeDisabled();
+		await asks.locator('[data-terminay-bot-image-original]').click();
+		await expect(asks).toHaveCount(0);
+		await expect(send).toBeEnabled();
+		await shot('large-image-answered');
+		await send.click();
+		// Both arrive: the resized one under its actual type, the other as it was.
+		for (const name of ['shrink.webp', 'keep.png']) {
+			const image = transcript.locator(`img[alt="${name}"]`);
+			await expect(image).toBeVisible({ timeout: 30_000 });
+		}
+		const sizeOf = (name: string) =>
+			transcript.locator(`img[alt="${name}"]`).evaluate((el) =>
+				fetch((el as HTMLImageElement).src)
+					.then((response) => response.arrayBuffer())
+					.then((bytes) => bytes.byteLength),
+			);
+		expect(await sizeOf('keep.png')).toBe(original.length);
+		expect(await sizeOf('shrink.webp')).toBeLessThanOrEqual(2 * 1024 * 1024);
+		await shot('large-image-sent');
 	});
 
 	test('inline images are bounded by 40% of their transcript and keep their aspect ratio', async ({

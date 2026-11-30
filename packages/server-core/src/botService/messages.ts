@@ -1198,7 +1198,7 @@ export class BotMessageStore extends EventEmitter {
 			throw new BotError(
 				'validation',
 				isBotImageMime(mime)
-					? 'Images must be 2 MiB or smaller'
+					? 'Images must be 7 MiB or smaller'
 					: 'Files must be 5 MiB or smaller',
 			);
 		const s = this.state(botId);
@@ -1291,7 +1291,7 @@ export class BotMessageStore extends EventEmitter {
 			.find((a) => a.id === attachmentId);
 		if (!asset) throw new BotError('not_found', 'Attachment not found');
 		const file = join(this.directory(botId), 'attachments', attachmentId);
-		if (statSync(file).size > BOT_MESSAGE_UPLOAD_LIMITS.fileBytes)
+		if (statSync(file).size > BOT_MESSAGE_UPLOAD_LIMITS.imageOriginalBytes)
 			throw new BotError('validation', 'Attachment exceeds limit');
 		const bytes = readFileSync(file);
 		// The type is the content's, read again; it never comes from the record.

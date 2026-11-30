@@ -2426,6 +2426,9 @@
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px;
+	/* Several unanswered images scroll, so Send stays in view. */
+	max-height: min(40vh, 320px);
+	overflow-y: auto;
 	margin: 0 0 10px;
 	padding: 0;
 	list-style: none;
@@ -2462,6 +2465,64 @@
 }
 .bots-composer__remove:hover {
 	background: rgba(0, 0, 0, 0.9);
+}
+/* The size of an answered large image, over its thumbnail. */
+.bots-composer__image-size {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	padding: 1px 4px;
+	background: rgba(0, 0, 0, 0.7);
+	color: var(--bots-strong);
+	font-size: 10px;
+	text-align: center;
+}
+/* A pending image over 2 MiB: its thumbnail beside the question. */
+.bots-composer__image--asks {
+	display: flex;
+	gap: 10px;
+	width: 100%;
+	height: auto;
+	padding: 8px 30px 8px 8px;
+	box-sizing: border-box;
+	/* A card is never squeezed below its content by the scrolling list. */
+	flex: none;
+}
+.bots-composer__image--asks > img {
+	flex: none;
+	width: 64px;
+	height: 64px;
+	border-radius: 6px;
+}
+.bots-composer__choice {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+.bots-composer__choice p {
+	margin: 0;
+	font-size: 12px;
+}
+.bots-composer__choice-question {
+	color: var(--bots-fg);
+}
+.bots-composer__choice-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+.bots-composer__choice .bots-composer__choice-note {
+	color: var(--bots-faint);
+	font-size: 11px;
+}
+.bots-composer__choice-error {
+	color: var(--bots-need);
 }
 /* A pending non-image file: the same tile height as a thumbnail, wider. */
 .bots-composer__file {

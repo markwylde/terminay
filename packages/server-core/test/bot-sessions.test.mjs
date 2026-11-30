@@ -313,9 +313,9 @@ test('uploaded images reach only the triggering execution, in the container and 
 		r.service.uploadUserFile(
 			r.bot.id,
 			'big.png',
-			Buffer.concat([pngBytes(0), Buffer.alloc(2 * 1024 * 1024)]),
+			Buffer.concat([pngBytes(0), Buffer.alloc(7 * 1024 * 1024)]),
 		),
-		/2 MiB/,
+		/7 MiB/,
 	);
 	const a = await r.service.uploadUserFile(r.bot.id, 'my shot.png', pngBytes(1));
 	const b = await r.service.uploadUserFile(r.bot.id, '../../etc/passwd.png', pngBytes(2));
@@ -355,6 +355,39 @@ test('uploaded images reach only the triggering execution, in the container and 
 	assert.equal(r.sessions.get(later.sessionId).runtime.triggerAttachments, undefined);
 	const lines = readFileSync(recordInput, 'utf8').trim().split('\n');
 	assert.equal(typeof JSON.parse(lines.at(-1)).message.content, 'string');
+});
+test('a large original is copied and listed, but is a content block only up to 3.5 MiB', async (t) => {
+	const execs = [];
+	const recordInput = join(mkdtempSync(join(tmpdir(), 'bot-input-')), 'in.jsonl');
+	let nativeImages;
+	const r = await setup(t, { execs, env: { FAKE_RECORD_INPUT: recordInput }, onProcess: (options) => { nativeImages = options.images; } });
+	const image = (size) => Buffer.concat([pngBytes(1), Buffer.alloc(size)]).subarray(0, size);
+	const limit = 3.5 * 1024 * 1024;
+	const native = image(limit);
+	const over = image(limit + 1);
+	const largest = image(7 * 1024 * 1024);
+	const tokens = [];
+	for (const [name, bytes] of [['over.png', over], ['native.png', native], ['max.png', largest]])
+		tokens.push((await r.service.uploadUserFile(r.bot.id, name, bytes)).token);
+	const sent = await r.service.postUserMessage(r.bot.id, 'look', 'large-post', tokens);
+	await settled(r, sent.sessionId);
+	assert.equal(r.sessions.get(sent.sessionId).state, 'completed');
+	const writes = execs.filter((e) => e.args[0] === 'python3' && e.args[2]?.includes('os.replace'));
+	assert.deepEqual(writes.map((e) => Buffer.from(e.options.input).length), [over.length, native.length, largest.length]);
+	assert.ok(Buffer.from(writes[2].options.input).equals(largest));
+	const stored = r.service.messages.attachment(r.bot.id, sent.message.attachments[2].id);
+	assert.ok(Buffer.from(stored.bytes).equals(largest));
+	const { readFileSync } = await import('node:fs');
+	const { content } = JSON.parse(readFileSync(recordInput, 'utf8').trim().split('\n')[0]).message;
+	assert.equal(content.filter((x) => x.type === 'image').length, 1);
+	assert.equal(content[1].source.data, native.toString('base64'));
+	const briefing = JSON.parse(content[0].text.split('\n').find((line) => line.startsWith('{"executionId":')));
+	assert.equal(briefing.triggerMessage.attachments.length, 3);
+	// Codex takes paths, so it gets every image whatever its size.
+	assert.equal(nativeImages.length, 3);
+	const { nativeArguments } = await import('../dist/botService/native.js');
+	const codex = nativeArguments('codex-cli', null, 'autonomous', [], false, nativeImages);
+	assert.equal(codex.filter((arg) => arg === '--image').length, 3);
 });
 for (const [ending, options, text] of [
 	['stopped', {}, 'hold'],

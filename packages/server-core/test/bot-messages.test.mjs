@@ -134,12 +134,12 @@ test('opaque attachments round-trip exact bytes after restart, including files a
 });
 test('empty and oversized uploads write no attachment bytes', (t) => {
 	const { root, store } = setup(t);
-	const png = Buffer.alloc(2 * 1024 * 1024 + 1);
+	const png = Buffer.alloc(7 * 1024 * 1024 + 1);
 	Buffer.from('89504e470d0a1a0a', 'hex').copy(png);
 	for (const bytes of [Buffer.alloc(0), png, Buffer.alloc(5 * 1024 * 1024 + 1)])
 		assert.throws(
 			() => store.stage(bot, 'offered.file', bytes),
-			/empty|2 MiB|5 MiB/,
+			/empty|7 MiB|5 MiB/,
 		);
 	assert.equal(store.count(bot), 0);
 	const files = readdirSync(join(root, bot), { recursive: true });

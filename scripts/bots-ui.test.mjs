@@ -4089,3 +4089,345 @@ test('switching servers retires the ready notice on its owner and waits for the 
 		await page.close();
 	}
 });
+
+/** Adds images drawn in the page to the composer. `noise` makes them large;
+ * `pad` appends bytes, and `broken` keeps only the PNG signature. */
+async function addImages(page, specs) {
+	await page.evaluate(async (specs) => {
+		const data = new DataTransfer();
+		for (const spec of specs) {
+			const canvas = document.createElement('canvas');
+			canvas.width = spec.width ?? 1300;
+			canvas.height = spec.height ?? 900;
+			const context = canvas.getContext('2d');
+			const image = context.createImageData(canvas.width, canvas.height);
+			for (let i = 0; i < image.data.length; i += 4) {
+				const x = (i / 4) % canvas.width;
+				for (let c = 0; c < 3; c++)
+					image.data[i + c] = spec.small ? 90 : Math.random() * 256;
+				image.data[i + 3] = spec.clear && x < canvas.width / 2 ? 0 : 255;
+			}
+			context.putImageData(image, 0, 0);
+			const blob = await new Promise((resolve) =>
+				canvas.toBlob(resolve, spec.type ?? 'image/png', 0.95),
+			);
+			// EXIF orientation 6: shown a quarter turn clockwise.
+			const exif = new Uint8Array([
+				0xff, 0xe1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0, 0x4d, 0x4d, 0, 42, 0,
+				0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0,
+			]);
+			const parts = spec.turned
+				? [blob.slice(0, 2), exif, blob.slice(2)]
+				: spec.broken
+				? [
+						new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+						new Uint8Array(spec.pad),
+					]
+				: [blob, new Uint8Array(spec.pad ?? 0)];
+			data.items.add(new File(parts, spec.name, { type: blob.type }));
+		}
+		const input = document.querySelector('[data-terminay-bot-attach-input]');
+		input.files = data.files;
+		input.dispatchEvent(new Event('change', { bubbles: true }));
+	}, specs);
+}
+const uploads = (page) =>
+	page.evaluate(() =>
+		Promise.all(
+			window.__uploads.map(async ({ name, bytes }) => {
+				const bitmap = await createImageBitmap(new Blob([bytes]));
+				const canvas = document.createElement('canvas');
+				canvas.width = bitmap.width;
+				canvas.height = bitmap.height;
+				const context = canvas.getContext('2d');
+				context.drawImage(bitmap, 0, 0);
+				return {
+					name,
+					size: bytes.length,
+					width: bitmap.width,
+					height: bitmap.height,
+					cornerAlpha: context.getImageData(2, 2, 1, 1).data[3],
+					head: [...bytes.slice(0, 4)],
+				};
+			}),
+		),
+	);
+const MIB = 1024 * 1024;
+const choiceOf = (page) => page.locator('[data-terminay-bot-pending-asks]');
+
+test('a large image is resized to fit, keeping shape and transparency', async () => {
+	const page = await open(TAB());
+	try {
+		const send = page.locator('[data-terminay-bot-send]');
+		await page.locator('[data-terminay-bot-composer]').fill('look');
+		await addImages(page, [
+			{ name: 'clear.png', clear: true, width: 1600, height: 1200 },
+			{ name: 'small.png', small: true, width: 80, height: 60 },
+		]);
+		await choiceOf(page).waitFor();
+		// The small image is pending without a question; the large one blocks.
+		assert.equal(
+			await page.locator('[data-terminay-bot-pending-kind]').count(),
+			2,
+		);
+		assert.equal(await choiceOf(page).count(), 1);
+		assert.equal(await send.isDisabled(), true);
+		await shot(page, 'composer-large-image-choice');
+		await page.locator('[data-terminay-bot-composer]').press('Enter');
+		assert.equal((await calls(page, 'transport.commandWithBody')).length, 0);
+		await page.locator('[data-terminay-bot-image-resize]').focus();
+		await page.keyboard.press('Enter');
+		await choiceOf(page).waitFor({ state: 'detached' });
+		await shot(page, 'composer-large-image-resized');
+		assert.match(
+			await page.locator('.bots-composer__image-size').innerText(),
+			/^\d+\.\d [KM]B$/,
+		);
+		// The keyboard stays in the composer once the choice has gone.
+		assert.equal(
+			await page.evaluate(() => document.activeElement?.tagName),
+			'TEXTAREA',
+		);
+		assert.equal(await send.isDisabled(), false);
+		await send.click();
+		await page.waitForFunction(() =>
+			window.__calls.some((c) => c.args[0] === 'bots.messages.post'),
+		);
+		const [resized, small] = await uploads(page);
+		assert.equal(resized.name, 'clear.webp');
+		assert.ok(resized.size <= 2 * MIB);
+		assert.ok(Math.abs(resized.width / resized.height - 1600 / 1200) < 0.01);
+		assert.equal(resized.cornerAlpha, 0);
+		assert.equal(small.name, 'small.png');
+	} finally {
+		await page.close();
+	}
+});
+
+test('a resized JPEG stays a JPEG', async () => {
+	const page = await open(TAB());
+	try {
+		await addImages(page, [
+			{ name: 'photo.jpeg', type: 'image/jpeg', width: 2400, height: 1600 },
+		]);
+		await page.locator('[data-terminay-bot-image-resize]').click();
+		await choiceOf(page).waitFor({ state: 'detached' });
+		await page.locator('[data-terminay-bot-send]').click();
+		await page.waitForFunction(() => window.__uploads.length === 1);
+		const [photo] = await uploads(page);
+		assert.equal(photo.name, 'photo.jpg');
+		assert.deepEqual(photo.head.slice(0, 3), [0xff, 0xd8, 0xff]);
+		assert.ok(photo.size <= 2 * MIB);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a large original is sent as it is, and each image is answered alone', async () => {
+	const page = await open(TAB());
+	try {
+		await addImages(page, [
+			{ name: 'as-is.png' },
+			{ name: 'huge.png', pad: 8 * MIB },
+		]);
+		const first = choiceOf(page).filter({ hasText: 'as-is.png' });
+		const huge = choiceOf(page).filter({ hasText: 'huge.png' });
+		await huge.waitFor();
+		assert.equal(
+			await huge.locator('[data-terminay-bot-image-original]').isDisabled(),
+			true,
+		);
+		await huge.getByText('over 7 MiB').waitFor();
+		await shot(page, 'composer-large-image-over-limit');
+		await first.locator('[data-terminay-bot-image-original]').click();
+		assert.equal(await choiceOf(page).count(), 1);
+		assert.equal(
+			await page.locator('[data-terminay-bot-send]').isDisabled(),
+			true,
+		);
+		await page.getByRole('button', { name: 'Remove huge.png' }).click();
+		await page.locator('[data-terminay-bot-send]').click();
+		await page.waitForFunction(() => window.__uploads.length === 1);
+		const [original] = await uploads(page);
+		assert.equal(original.name, 'as-is.png');
+		assert.ok(original.size > 2 * MIB);
+		assert.deepEqual(original.head, [0x89, 0x50, 0x4e, 0x47]);
+	} finally {
+		await page.close();
+	}
+});
+
+test('an image that cannot be decoded keeps asking with an error', async () => {
+	const page = await open(TAB());
+	try {
+		await addImages(page, [
+			{ name: 'broken.png', broken: true, pad: 3 * MIB },
+		]);
+		await page.locator('[data-terminay-bot-image-resize]').click();
+		await choiceOf(page).getByRole('alert').waitFor();
+		assert.equal(
+			await page.locator('[data-terminay-bot-send]').isDisabled(),
+			true,
+		);
+		assert.equal(
+			await page.locator('[data-terminay-bot-image-original]').isDisabled(),
+			false,
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+test('an image removed while it is resizing is not attached', async () => {
+	const page = await open(TAB());
+	try {
+		await addImages(page, [{ name: 'gone.png' }]);
+		await choiceOf(page).waitFor();
+		await page.evaluate(() => {
+			const decode = window.createImageBitmap.bind(window);
+			window.createImageBitmap = async (source) => {
+				await new Promise((resolve) => {
+					window.__decode = resolve;
+				});
+				const bitmap = await decode(source);
+				window.__decoded = true;
+				return bitmap;
+			};
+		});
+		await page.locator('[data-terminay-bot-image-resize]').click();
+		await choiceOf(page).getByText('Resizing…').waitFor();
+		assert.equal(
+			await page.locator('[data-terminay-bot-image-original]').isDisabled(),
+			true,
+		);
+		await page.getByRole('button', { name: 'Remove gone.png' }).click();
+		await page.evaluate(() => window.__decode());
+		await page.waitForFunction(() => window.__decoded);
+		await page.waitForTimeout(500);
+		assert.equal(
+			await page.locator('[data-terminay-bot-pending-kind]').count(),
+			0,
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+test('finishing one resize leaves the focus on another image, and four images keep Send in view', async () => {
+	const page = await open(TAB(), { width: 1280, height: 520 });
+	try {
+		await addImages(
+			page,
+			['a', 'b', 'c', 'd'].map((n) => ({ name: `${n}.png` })),
+		);
+		await choiceOf(page).nth(3).waitFor();
+		const send = await page.locator('[data-terminay-bot-send]').boundingBox();
+		assert.ok(send.y + send.height <= 520);
+		await page.evaluate(() => {
+			const decode = window.createImageBitmap.bind(window);
+			window.createImageBitmap = async (source) => {
+				await new Promise((resolve) => {
+					window.__decode = resolve;
+				});
+				return decode(source);
+			};
+		});
+		const resize = page.locator('[data-terminay-bot-image-resize]');
+		await resize.nth(0).focus();
+		await page.keyboard.press('Enter');
+		await page.waitForFunction(() => window.__decode);
+		const other = choiceOf(page).filter({ hasText: 'b.png' });
+		await other.locator('[data-terminay-bot-image-original]').focus();
+		await page.evaluate(() => window.__decode());
+		await page.waitForFunction(
+			() =>
+				document.querySelectorAll('[data-terminay-bot-pending-asks]').length ===
+				3,
+		);
+		const focusedCard = () =>
+			page.evaluate(
+				() =>
+					document.activeElement
+						?.closest('[data-terminay-bot-pending-asks]')
+						?.querySelector('.bots-composer__file-name')?.textContent,
+			);
+		assert.equal(await focusedCard(), 'b.png');
+		// Answering it moves on to the next unanswered image.
+		await page.keyboard.press('Enter');
+		assert.equal(await focusedCard(), 'c.png');
+	} finally {
+		await page.close();
+	}
+});
+
+test('a turned photo is resized the way it is shown', async () => {
+	const page = await open(TAB());
+	try {
+		await addImages(page, [
+			{
+				name: 'turned.jpg',
+				type: 'image/jpeg',
+				width: 2400,
+				height: 1600,
+				turned: true,
+			},
+		]);
+		await page.locator('[data-terminay-bot-image-resize]').click();
+		await choiceOf(page).waitFor({ state: 'detached' });
+		await page.locator('[data-terminay-bot-send]').click();
+		await page.waitForFunction(() => window.__uploads.length === 1);
+		const [photo] = await uploads(page);
+		assert.ok(Math.abs(photo.width / photo.height - 1600 / 2400) < 0.01);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a large image added during a send stays unanswered', async () => {
+	const page = await open(TAB({ postDelayMs: 1500 }));
+	try {
+		const composer = page.locator('[data-terminay-bot-composer]');
+		await composer.fill('first');
+		await composer.press('Enter');
+		await addImages(page, [{ name: 'later.png' }]);
+		await choiceOf(page).waitFor();
+		await page.waitForFunction(
+			() => document.querySelector('[data-terminay-bot-composer]').value === '',
+		);
+		assert.equal(await choiceOf(page).count(), 1);
+		assert.equal((await uploads(page)).length, 0);
+	} finally {
+		await page.close();
+	}
+});
+
+test('the images of a message are read one at a time', async () => {
+	const page = await open(
+		TAB({
+			imageDelayMs: 60,
+			messages: {
+				[BIRD]: [
+					{
+						id: 'images',
+						author: 'user',
+						text: '',
+						attachments: ['a', 'b', 'c', 'd'].map((n) => ({
+							id: n.repeat(24),
+							name: `${n}.png`,
+							mime: 'image/png',
+							size: 7 * MIB,
+						})),
+					},
+				],
+			},
+		}),
+	);
+	try {
+		await page.locator('img[alt="d.png"]').waitFor();
+		const reads = await page.evaluate(() => window.__reads);
+		assert.ok(reads.total >= 4);
+		assert.equal(reads.most, 1);
+	} finally {
+		await page.close();
+	}
+});

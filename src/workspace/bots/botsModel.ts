@@ -557,10 +557,77 @@ export function chatFileKind(head: Uint8Array): 'image' | 'file' {
 	return isBotImageMime(botAttachmentType(head)) ? 'image' : 'file';
 }
 
+/** The largest image the composer will try to resize. */
+export const BOT_CHAT_RESIZE_BYTES = 50 * 1024 * 1024;
+
+/** Whether an image must be resized or confirmed as is before it is sent. */
+export function chatImageAsks(file: {
+	kind: 'image' | 'file';
+	size: number;
+}): boolean {
+	return (
+		file.kind === 'image' && file.size > BOT_MESSAGE_UPLOAD_LIMITS.imageBytes
+	);
+}
+
+/** Leading bytes enough to tell whether an image may be animated. */
+export const BOT_CHAT_ANIMATION_BYTES = 64 * 1024;
+
+/** Whether an image may have more than one frame, from its leading bytes. */
+export function chatImageMayAnimate(head: Uint8Array): boolean {
+	switch (botAttachmentType(head)) {
+		case 'image/gif':
+			return true;
+		case 'image/webp':
+			// The animation flag of an extended WebP header.
+			return (
+				String.fromCharCode(...head.subarray(12, 16)) === 'VP8X' &&
+				((head[20] ?? 0) & 0x02) !== 0
+			);
+		case 'image/png':
+			// An animated PNG carries an `acTL` chunk before its image data.
+			for (let at = 8; at + 8 <= head.length; ) {
+				const type = String.fromCharCode(...head.subarray(at + 4, at + 8));
+				if (type === 'acTL') return true;
+				if (type === 'IDAT') return false;
+				const size = new DataView(head.buffer, head.byteOffset + at).getUint32(
+					0,
+				);
+				at += 12 + size;
+			}
+			// The image data lies past these bytes, so a later `acTL` is possible.
+			return true;
+		default:
+			return false;
+	}
+}
+
+/** What a large image's choice offers: why its original cannot be sent, and
+ * what the user should know about either answer. */
+export function chatImageChoice(
+	size: number,
+	head: Uint8Array,
+): { originalRefusal?: string; notes: string[] } {
+	const notes: string[] = [];
+	if (chatImageMayAnimate(head))
+		notes.push('Resizing an animation keeps only its first frame.');
+	if (size > BOT_MESSAGE_UPLOAD_LIMITS.imageOriginalBytes)
+		return {
+			originalRefusal: 'The original is over 7 MiB, so it can only be resized.',
+			notes,
+		};
+	if (size > BOT_MESSAGE_UPLOAD_LIMITS.nativeImageBytes)
+		notes.push(
+			'Over 3.5 MiB, a Claude bot gets the original as a file to open.',
+		);
+	return { notes };
+}
+
 /**
  * Which offered files join the pending files. Any type is accepted: images up
- * to 2 MiB, other files up to 5 MiB, at most four per message. The first
- * refusal is reported, and files already pending are never touched.
+ * to 50 MiB (over 2 MiB they ask what to do), other files up to 5 MiB, at most
+ * four per message. The first refusal is reported, and files already pending
+ * are never touched.
  */
 export function acceptChatFiles<
 	F extends { kind: 'image' | 'file'; size: number },
@@ -569,11 +636,8 @@ export function acceptChatFiles<
 	let refusal: string | undefined;
 	for (const file of files) {
 		if (file.size < 1) refusal ??= 'Empty files cannot be attached.';
-		else if (
-			file.kind === 'image' &&
-			file.size > BOT_MESSAGE_UPLOAD_LIMITS.imageBytes
-		)
-			refusal ??= 'Images must be 2 MiB or smaller.';
+		else if (file.kind === 'image' && file.size > BOT_CHAT_RESIZE_BYTES)
+			refusal ??= 'Images must be 50 MiB or smaller.';
 		else if (
 			file.kind === 'file' &&
 			file.size > BOT_MESSAGE_UPLOAD_LIMITS.fileBytes

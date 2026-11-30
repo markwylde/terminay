@@ -1,7 +1,7 @@
 /** A message composer: text, files by button, drop and paste, and an
  * idempotent send. Chat's main stream and each thread panel have their own. */
 import type { BotMessagesClient } from '@terminay/client-core';
-import type { BotMessage } from '@terminay/protocol';
+import { BOT_MESSAGE_UPLOAD_LIMITS, type BotMessage } from '@terminay/protocol';
 import { FileText, Paperclip, X } from 'lucide-react';
 import {
 	type ClipboardEvent,
@@ -15,11 +15,15 @@ import {
 } from 'react';
 import {
 	acceptChatFiles,
+	BOT_CHAT_ANIMATION_BYTES,
 	type ChatSendAttempt,
 	chatFileKind,
+	chatImageAsks,
+	chatImageChoice,
 	chatSendAttempt,
 	formatFileSize,
 } from './botsModel';
+import { resizedImageName, resizeImage } from './imageResize';
 import { useFitTextarea } from './useFitTextarea';
 import { refusalText } from './useServerBots';
 
@@ -31,6 +35,93 @@ interface PendingFile {
 	readonly name: string;
 	/** Thumbnail object URL, for images only. */
 	readonly url: string | undefined;
+	/** An answered large image shows the size that will be sent. */
+	readonly showsSize?: boolean;
+	/** An image over 2 MiB that the user has not answered for yet. */
+	readonly asks?: {
+		readonly originalRefusal?: string;
+		readonly notes: readonly string[];
+		readonly resizing?: boolean;
+		readonly error?: string;
+	};
+}
+
+function PendingFileText({ item }: Readonly<{ item: PendingFile }>) {
+	return (
+		<span className="bots-composer__file-text">
+			<span className="bots-composer__file-name" title={item.name}>
+				{item.name}
+			</span>
+			<span className="bots-composer__file-size">
+				{formatFileSize(item.file.size)}
+			</span>
+		</span>
+	);
+}
+
+/** What to do with an image over 2 MiB; it is answered before it is sent. */
+function LargeImageChoice({
+	item,
+	asks,
+	sending,
+	onResize,
+	onOriginal,
+}: Readonly<{
+	item: PendingFile;
+	asks: NonNullable<PendingFile['asks']>;
+	sending: boolean;
+	onResize: () => void;
+	onOriginal: () => void;
+}>) {
+	const busy = sending || asks.resizing === true;
+	const notes = asks.originalRefusal
+		? [asks.originalRefusal, ...asks.notes]
+		: asks.notes;
+	return (
+		<fieldset
+			className="bots-composer__choice"
+			aria-label={`${item.name} is over 2 MiB`}
+		>
+			<PendingFileText item={item} />
+			<p className="bots-composer__choice-question" role="status">
+				{asks.resizing
+					? 'Resizing…'
+					: 'This image is over 2 MiB. What should be sent?'}
+			</p>
+			<div className="bots-composer__choice-actions">
+				<button
+					type="button"
+					className="bots-btn bots-btn--sm bots-btn--primary"
+					disabled={sending}
+					// Not `disabled` while resizing: that would drop the focus.
+					aria-disabled={asks.resizing || undefined}
+					data-terminay-bot-image-resize="true"
+					onClick={onResize}
+				>
+					Resize to fit
+				</button>
+				<button
+					type="button"
+					className="bots-btn bots-btn--sm"
+					disabled={busy || asks.originalRefusal !== undefined}
+					data-terminay-bot-image-original="true"
+					onClick={onOriginal}
+				>
+					Upload original
+				</button>
+			</div>
+			{asks.error ? (
+				<p className="bots-composer__choice-error" role="alert">
+					{asks.error}
+				</p>
+			) : null}
+			{notes.map((note) => (
+				<p key={note} className="bots-composer__choice-note">
+					{note}
+				</p>
+			))}
+		</fieldset>
+	);
 }
 
 export type BotPostResult = Readonly<{
@@ -80,6 +171,7 @@ export function BotComposer({
 		[attachError, setAttachError] = useState<string>(),
 		[dragging, setDragging] = useState(false);
 	const picker = useRef<HTMLInputElement>(null),
+		form = useRef<HTMLFormElement>(null),
 		mounted = useRef(false),
 		pendingRef = useRef(pending),
 		attempt = useRef<ChatSendAttempt | undefined>(undefined),
@@ -109,13 +201,12 @@ export function BotComposer({
 	const addFiles = async (files: readonly File[]) => {
 		if (!files.length) return;
 		const offered = await Promise.all(
-			files.map(async (file) => ({
-				file,
-				size: file.size,
-				kind: chatFileKind(
-					new Uint8Array(await file.slice(0, 12).arrayBuffer()),
-				),
-			})),
+			files.map(async (file) => {
+				const head = new Uint8Array(
+					await file.slice(0, BOT_CHAT_ANIMATION_BYTES).arrayBuffer(),
+				);
+				return { file, size: file.size, kind: chatFileKind(head), head };
+			}),
 		).catch(() => {
 			if (mounted.current)
 				setAttachError(
@@ -130,7 +221,7 @@ export function BotComposer({
 		);
 		setAttachError(refusal);
 		if (!accepted.length) return;
-		const added = accepted.map(({ file, kind }) => ({
+		const added = accepted.map(({ file, kind, size, head }) => ({
 			key: crypto.randomUUID(),
 			file,
 			kind,
@@ -141,18 +232,101 @@ export function BotComposer({
 						? `pasted-${++pasted.current}.${file.type.split('/')[1] || 'png'}`
 						: `pasted-${++pasted.current}`,
 			url: kind === 'image' ? URL.createObjectURL(file) : undefined,
+			...(chatImageAsks({ kind, size })
+				? { asks: chatImageChoice(size, head) }
+				: {}),
 		}));
 		pendingRef.current = [...pendingRef.current, ...added];
 		setPending((current) => [...current, ...added]);
 	};
 	const removeFile = (key: string) => {
-		setPending((current) => {
-			const gone = current.find((item) => item.key === key);
-			if (gone?.url) URL.revokeObjectURL(gone.url);
-			return current.filter((item) => item.key !== key);
-		});
+		const gone = pendingRef.current.find((item) => item.key === key);
+		if (gone?.url) URL.revokeObjectURL(gone.url);
+		const keep = (items: readonly PendingFile[]) =>
+			items.filter((item) => item.key !== key);
+		pendingRef.current = keep(pendingRef.current);
+		setPending(keep);
 		tokens.current.delete(key);
 		setAttachError(undefined);
+	};
+	/** Replaces one pending file; false once it has been removed. */
+	const updateFile = (
+		key: string,
+		update: (item: PendingFile) => PendingFile,
+	): boolean => {
+		if (!pendingRef.current.some((item) => item.key === key)) return false;
+		const apply = (items: readonly PendingFile[]) =>
+			items.map((item) => (item.key === key ? update(item) : item));
+		pendingRef.current = apply(pendingRef.current);
+		setPending(apply);
+		return true;
+	};
+	const answered = (item: PendingFile): PendingFile => {
+		const { asks: _, ...rest } = item;
+		return { ...rest, showsSize: true };
+	};
+	/** This item's choice is about to go. If the keyboard is on it, focus moves
+	 * to the next unanswered image, or to the textarea when none is left. */
+	const keepFocus = (key: string) => {
+		const cards = [
+			...(form.current?.querySelectorAll<HTMLElement>(
+				'[data-terminay-bot-pending-asks]',
+			) ?? []),
+		];
+		const index = pendingRef.current
+			.filter((item) => item.asks)
+			.findIndex((item) => item.key === key);
+		const focused = document.activeElement;
+		if (!focused?.matches(':focus-visible') || !cards[index]?.contains(focused))
+			return;
+		const next = cards[index + 1] ?? cards[index - 1];
+		(next ?? form.current)
+			?.querySelector<HTMLElement>(
+				next ? '[data-terminay-bot-image-resize]' : 'textarea',
+			)
+			?.focus();
+	};
+	const resizeFile = async (item: PendingFile) => {
+		if (!item.asks || item.asks.resizing) return;
+		const setAsks = (change: { resizing?: boolean; error?: string }) =>
+			updateFile(item.key, (current) =>
+				current.asks
+					? {
+							...current,
+							asks: {
+								...current.asks,
+								resizing: undefined,
+								error: undefined,
+								...change,
+							},
+						}
+					: current,
+			);
+		setAsks({ resizing: true });
+		let resized: File;
+		try {
+			const blob = await resizeImage(
+				item.file,
+				BOT_MESSAGE_UPLOAD_LIMITS.imageBytes,
+			);
+			const name = resizedImageName(item.name, blob.type);
+			resized = new File([blob], name, { type: blob.type });
+		} catch {
+			if (mounted.current)
+				setAsks({ error: 'This image could not be resized.' });
+			return;
+		}
+		// Removed, or the composer closed, while it was resizing.
+		if (!mounted.current) return;
+		keepFocus(item.key);
+		const url = URL.createObjectURL(resized);
+		const kept = updateFile(item.key, (current) => ({
+			...answered(current),
+			file: resized,
+			name: resized.name,
+			url,
+		}));
+		URL.revokeObjectURL(kept && item.url ? item.url : url);
 	};
 	const clearFiles = (sent: readonly PendingFile[]) => {
 		const keys = new Set(sent.map((item) => item.key));
@@ -175,6 +349,7 @@ export function BotComposer({
 	const send = async () => {
 		const images = pendingRef.current;
 		if (sending || (!draft.trim() && !images.length)) return;
+		if (images.some((image) => image.asks)) return;
 		// The thread is fixed when the send starts: a post already under way
 		// lands in its own thread even if the panel moves on.
 		const text = draft,
@@ -234,6 +409,7 @@ export function BotComposer({
 			if (mounted.current) setSending(false);
 		}
 	};
+	const asking = pending.some((item) => item.asks);
 	const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
 		if (
 			event.key === 'Enter' &&
@@ -266,6 +442,7 @@ export function BotComposer({
 				</div>
 			) : null}
 			<form
+				ref={form}
 				className={dragging ? 'bots-composer--drop' : undefined}
 				data-terminay-bot-composer-form="true"
 				onSubmit={(event) => {
@@ -299,30 +476,40 @@ export function BotComposer({
 							<li
 								key={item.key}
 								className={
-									item.url
-										? 'bots-composer__image'
-										: 'bots-composer__image bots-composer__file'
+									item.asks
+										? 'bots-composer__image bots-composer__image--asks'
+										: item.url
+											? 'bots-composer__image'
+											: 'bots-composer__image bots-composer__file'
 								}
 								data-terminay-bot-pending-kind={item.kind}
+								data-terminay-bot-pending-asks={item.asks ? 'true' : undefined}
 							>
 								{item.url ? (
 									<img src={item.url} alt={item.name} />
 								) : (
 									<>
 										<FileText size={18} aria-hidden="true" />
-										<span className="bots-composer__file-text">
-											<span
-												className="bots-composer__file-name"
-												title={item.name}
-											>
-												{item.name}
-											</span>
-											<span className="bots-composer__file-size">
-												{formatFileSize(item.file.size)}
-											</span>
-										</span>
+										<PendingFileText item={item} />
 									</>
 								)}
+								{item.showsSize ? (
+									<span className="bots-composer__image-size">
+										{formatFileSize(item.file.size)}
+									</span>
+								) : null}
+								{item.asks ? (
+									<LargeImageChoice
+										item={item}
+										asks={item.asks}
+										sending={sending}
+										onResize={() => void resizeFile(item)}
+										onOriginal={() => {
+											keepFocus(item.key);
+											updateFile(item.key, answered);
+										}}
+									/>
+								) : null}
 								<button
 									type="button"
 									className="bots-composer__remove"
@@ -386,7 +573,7 @@ export function BotComposer({
 					<button
 						type="submit"
 						className="bots-btn bots-btn--primary"
-						disabled={sending || (!draft.trim() && !pending.length)}
+						disabled={sending || asking || (!draft.trim() && !pending.length)}
 						data-terminay-bot-send="true"
 					>
 						{sending ? 'Posting…' : threadId ? 'Reply' : 'Send'}
