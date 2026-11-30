@@ -1018,6 +1018,13 @@
   border-bottom: 1px solid var(--settings-border);
 }
 
+/* A row that still draws itself among design-system fields: the page's edge
+   is its only inset. */
+.settings-row--on-edge {
+  padding-inline: 0;
+  border-bottom: 0;
+}
+
 .settings-row--stacked {
   display: block;
 }

@@ -232,7 +232,7 @@ export function SharedSettingsRouteBody({
       <Banner
         role="alert"
         title="Not saved"
-        detail={`The setting is back at its saved value. ${problem}`}
+        detail={problem}
         data={{ 'data-settings-problem': '' }}
       />
     )

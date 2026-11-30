@@ -821,6 +821,8 @@ export function SettingsWindow({
 		useState(false);
 	const [isSaving, setIsSaving] = useState(false);
 	const [saveError, setSaveError] = useState<string | null>(null);
+	// The setting a failed save was for, and the value it still has.
+	const [saveErrorSubject, setSaveErrorSubject] = useState<string | null>(null);
 	const [showPreview, setShowPreview] = useState(true);
 	const [previewHeight, setPreviewHeight] = useState(240);
 	const [remoteStatus, setRemoteStatus] = useState<RemoteAccessStatus | null>(
@@ -1338,13 +1340,14 @@ export function SettingsWindow({
 				setDraft(optimisticDraft);
 			}
 			setSaveError(null);
+			setSaveErrorSubject(null);
 			setIsSaving(true);
 
 			const result = await mutationCoordinatorRef.current.run(operation, () =>
 				settingsClient.get<TerminalSettings>(),
 			);
 			if (!result.current) {
-				return;
+				return false;
 			}
 			if (result.snapshot !== null) {
 				draftRef.current = result.snapshot;
@@ -1358,6 +1361,7 @@ export function SettingsWindow({
 				);
 			}
 			setIsSaving(false);
+			return result.error !== undefined;
 		},
 		[settingsClient],
 	);
@@ -1392,7 +1396,23 @@ export function SettingsWindow({
 					: 'gpt-4o-transcribe',
 			);
 		}
-		await saveDraft(nextDraft);
+		const failed = await saveDraft(nextDraft);
+		if (!failed) return;
+		// The draft is the server's again: say which setting, and what it still is.
+		const saved = getValueAtPath(draftRef.current, field.key);
+		const words =
+			field.input === 'boolean'
+				? saved
+					? 'on'
+					: 'off'
+				: field.input === 'select'
+					? (field.options?.find((option) => option.value === saved)?.label ?? String(saved))
+					: field.input === 'number' || field.input === 'text'
+						? String(saved)
+						: '';
+		setSaveErrorSubject(
+			words ? `${field.label} is still ${words}.` : `${field.label} is back at its saved value.`,
+		);
 	};
 
 	const updateShortcut = useCallback(
@@ -1967,14 +1987,12 @@ export function SettingsWindow({
 	/** A control that still draws itself, in the row it was made for. */
 	const legacyRow = (field: SettingsFieldDefinition, control: ReactNode) => (
 		<div className="settings-edge">
-			<div className="settings-group">
-				<div className="settings-row">
-					<div className="settings-row-info">
-						<span className="settings-row-label">{field.label}</span>
-						<span className="settings-row-description">{field.description}</span>
-					</div>
-					<div className="settings-row-control">{control}</div>
+			<div className="settings-row settings-row--on-edge">
+				<div className="settings-row-info">
+					<span className="settings-row-label">{field.label}</span>
+					<span className="settings-row-description">{field.description}</span>
 				</div>
+				<div className="settings-row-control">{control}</div>
 			</div>
 		</div>
 	);
@@ -2733,7 +2751,11 @@ export function SettingsWindow({
 			}
 			activeCategoryId={activeCategoryId}
 			status={statusText}
-			{...(saveError === null ? {} : { problem: saveError })}
+			{...(saveError === null
+				? {}
+				: {
+						problem: `${saveErrorSubject ?? 'The setting is back at its saved value.'} ${saveError}`,
+					})}
 			modal={leavePrompt}
 			onQueryChange={setQuery}
 			onCategorySelect={openCategory}
