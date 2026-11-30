@@ -346,6 +346,13 @@ test('keeps the active terminal visible after changing settings and closing sett
 
   await fontSizeInput.fill('14')
   await expect(settingsWindow.locator('.settings-status')).toContainText('Saved')
+  // The slider beside the number box shows the same value, and sets it.
+  const fontSizeSlider = settingsWindow.locator('#section-typography').getByRole('slider', { name: 'Font size', exact: true })
+  await expect(fontSizeSlider).toHaveValue('14')
+  await fontSizeSlider.focus()
+  await settingsWindow.keyboard.press('ArrowRight')
+  await expect(fontSizeInput).toHaveValue('15')
+  await expect(settingsWindow.locator('.settings-status')).toContainText('Saved')
   await settingsWindow.close()
 
   await expect(mainWindow.locator('.xterm-rows')).toContainText(sentinel)

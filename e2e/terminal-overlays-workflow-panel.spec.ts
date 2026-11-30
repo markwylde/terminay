@@ -161,7 +161,7 @@ async function useLightTerminalTheme(appHarness: AppHarness, page: Page): Promis
 	const settings = await appHarness.openSettingsWindow({ page, sectionId: 'surface' });
 	const brightness = settings
 		.locator('#section-surface')
-		.getByLabel('Background brightness', { exact: true });
+		.getByRole('spinbutton', { name: 'Background brightness', exact: true });
 	await brightness.fill('95');
 	await expect(brightness).toHaveValue('95');
 	await expect(settings.locator('.settings-status')).toContainText('Saved');
