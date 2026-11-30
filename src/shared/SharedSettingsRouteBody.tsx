@@ -1,4 +1,13 @@
 import {
+  Banner,
+  MenuButton,
+  type Place,
+  Search,
+  SidebarPage,
+  Text,
+  usePageWide,
+} from '@terminay/design-system'
+import {
   createContext,
   type ReactNode,
   type Ref,
@@ -14,7 +23,6 @@ import {
 export interface SharedSettingsRouteCategory {
   readonly id: string
   readonly label: string
-  readonly icon?: ReactNode
   /** Number of items in a collection category, shown beside its name. */
   readonly count?: number
 }
@@ -36,44 +44,49 @@ export interface SharedSettingsRouteBodyProps {
   readonly title?: string
   /** One line under the title: what the place is (Settings places rail). */
   readonly subtitle?: string
-  /** The places rail, drawn before the category list. */
+  /** The places rail: beside the page when there is room, above the categories when not. */
   readonly rail?: ReactNode
   /** Where the shown page's settings are saved and who they reach. */
   readonly scopeLine?: string
   readonly query: string
-  readonly queryPlaceholder?: string
+  /** How many settings and items the query found. */
+  readonly matchCount?: number
   readonly categories: readonly SharedSettingsRouteCategory[]
   readonly categorySections?: readonly SharedSettingsRouteCategorySection[]
   readonly activeCategoryId: string
   readonly status: string
+  /** Why the last change was not saved. Shown under the page's header. */
+  readonly problem?: string
   readonly onQueryChange: (query: string) => void
   readonly onCategorySelect: (categoryId: string) => void
   readonly onResetAll?: () => void
+  /** The reset action's name. End it in an ellipsis when it asks first. */
+  readonly resetLabel?: string
   readonly sidebarAction?: ReactNode
   /** The list column of a collection category. Absent for a plain page. */
   readonly listColumn?: ReactNode
-  /** The list column's title, used to label the narrow back control. */
-  readonly listTitle?: string
-  /** The heading drawn in the detail pane's header band. */
+  /**
+   * The heading of the detail. With a list column it names the selected item.
+   * Without one it replaces the category's own name, for a page that belongs
+   * to no category: what a search found, or why nothing can be shown.
+   */
   readonly detailTitle?: ReactNode
-  /** Controls drawn at the trailing end of the detail pane's header band. */
+  /** Controls drawn at the trailing end of a collection's detail header band. */
   readonly detailActions?: ReactNode
+  /** The page is built from design-system parts, which hold the edge themselves. */
+  readonly ownEdge?: boolean
   readonly contentRef?: Ref<HTMLDivElement>
   readonly children: ReactNode
+  /** Stays at the bottom of the page as it scrolls. */
   readonly preview?: ReactNode
-  readonly collapsedPreview?: ReactNode
   readonly modal?: ReactNode
 }
 
-/** Minimum column widths; the window shows one column at a time below their sum. */
-export const SETTINGS_SIDEBAR_WIDTH = 232
+/** The page shows its sidebar from this width (the design system's wide page). */
+export const SETTINGS_PAGE_WIDE = 600
 export const SETTINGS_LIST_WIDTH = 264
-export const SETTINGS_DETAIL_MIN_WIDTH = 420
+export const SETTINGS_DETAIL_MIN_WIDTH = 380
 export const SETTINGS_RAIL_WIDTH = 72
-/** With the rail beside them, the sidebar and detail give back its width, so a
- * window that held three columns without the rail still holds them with it. */
-export const SETTINGS_RAIL_SIDEBAR_WIDTH = 200
-export const SETTINGS_RAIL_DETAIL_MIN_WIDTH = 380
 
 type NarrowStage = 'sidebar' | 'list' | 'detail'
 
@@ -88,22 +101,29 @@ export function useSettingsShellNavigation(): SettingsShellNavigation {
   return useContext(SettingsShellContext)
 }
 
-function useElementWidth<T extends HTMLElement>(): [Ref<T>, number | null] {
-  const ref = useRef<T>(null)
+function useElementWidth(): [(element: HTMLElement | null) => void, number | null] {
   const [width, setWidth] = useState<number | null>(null)
-  useLayoutEffect(() => {
-    const element = ref.current
+  const observer = useRef<ResizeObserver | null>(null)
+  const ref = useCallback((element: HTMLElement | null) => {
+    observer.current?.disconnect()
+    observer.current = null
     if (element === null) return
     setWidth(element.getBoundingClientRect().width)
     if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver((entries) => {
+    observer.current = new ResizeObserver((entries) => {
       const entry = entries[0]
       if (entry !== undefined) setWidth(entry.contentRect.width)
     })
-    observer.observe(element)
-    return () => observer.disconnect()
+    observer.current.observe(element)
   }, [])
   return [ref, width]
+}
+
+/** Reports whether the page it sits in shows its sidebar. */
+function PageWidth({ onChange }: Readonly<{ onChange: (wide: boolean) => void }>) {
+  const wide = usePageWide()
+  useLayoutEffect(() => onChange(wide), [onChange, wide])
+  return null
 }
 
 /**
@@ -111,10 +131,9 @@ function useElementWidth<T extends HTMLElement>(): [Ref<T>, number | null] {
  *
  * The caller still owns settings data, commands, persistence, preview
  * implementation, and host permissions. This component owns only reusable
- * settings-route layout, navigation semantics, and stable class names used by
- * both Desktop and the responsive server UI: the grouped sidebar, the list
- * column of a collection category, the detail pane, and the narrow
- * presentation that shows one of them at a time.
+ * settings-route layout and navigation: the places rail beside a
+ * design-system sidebar page of categories, and, for a collection category,
+ * its list column beside its detail pane.
  */
 export function SharedSettingsRouteBody({
   title = 'Settings',
@@ -122,58 +141,154 @@ export function SharedSettingsRouteBody({
   rail,
   scopeLine,
   query,
-  queryPlaceholder = 'Search settings...',
+  matchCount,
   categories,
   categorySections,
   activeCategoryId,
   status,
+  problem,
   onQueryChange,
   onCategorySelect,
   onResetAll,
+  resetLabel = 'Reset to defaults',
   sidebarAction,
   listColumn,
-  listTitle,
   detailTitle,
   detailActions,
+  ownEdge,
   contentRef,
   children,
   preview,
-  collapsedPreview,
   modal,
 }: SharedSettingsRouteBodyProps) {
-  const [shellRef, width] = useElementWidth<HTMLDivElement>()
+  const [shellRef, width] = useElementWidth()
+  const [collectionRef, collectionWidth] = useElementWidth()
+  const [pageWide, setPageWide] = useState(false)
   const hasList = listColumn !== undefined
-  const neededWidth =
-    rail === undefined
-      ? SETTINGS_SIDEBAR_WIDTH + (hasList ? SETTINGS_LIST_WIDTH : 0) + SETTINGS_DETAIL_MIN_WIDTH
-      : SETTINGS_RAIL_WIDTH +
-        SETTINGS_RAIL_SIDEBAR_WIDTH +
-        (hasList ? SETTINGS_LIST_WIDTH : 0) +
-        SETTINGS_RAIL_DETAIL_MIN_WIDTH
-  const narrow = width !== null && width < neededWidth
+  // The rail keeps its own column while the page beside it still shows its sidebar.
+  const railBeside = rail !== undefined && (width === null || width >= SETTINGS_RAIL_WIDTH + SETTINGS_PAGE_WIDE)
+  const columns =
+    hasList && (collectionWidth === null || collectionWidth >= SETTINGS_LIST_WIDTH + SETTINGS_DETAIL_MIN_WIDTH)
+  const narrow = !pageWide || (hasList && !columns)
   const [stage, setStage] = useState<NarrowStage>('detail')
 
-  // A category without a list goes straight from the sidebar to its page.
+  // A category without a list goes straight from the sidebar to its page, and
+  // a page that shows its sidebar has no sidebar stage to be on.
   useEffect(() => {
     if (stage === 'list' && !hasList) setStage('detail')
-  }, [hasList, stage])
+    if (stage === 'sidebar' && pageWide) setStage(hasList ? 'list' : 'detail')
+  }, [hasList, pageWide, stage])
 
   const navigation = useMemo<SettingsShellNavigation>(() => ({ showDetail: () => setStage('detail') }), [])
-  const selectCategory = useCallback(
-    (categoryId: string) => {
+  const selectPlace = useCallback(
+    (categoryId: string | null) => {
+      if (categoryId === null) {
+        setStage('sidebar')
+        return
+      }
       setStage('list')
       onCategorySelect(categoryId)
     },
     [onCategorySelect],
   )
-  const back = (to: NarrowStage, label: string) =>
-    narrow ? (
-      <button type="button" className="settings-back-button" onClick={() => setStage(to)}>
-        <span aria-hidden="true">‹</span> {label}
-      </button>
-    ) : null
 
   const sections = categorySections ?? [{ id: 'default', label: '', categories }]
+  const places: Place[] = sections.flatMap((section) =>
+    section.categories.map((category) => ({
+      id: category.id,
+      label: category.label,
+      ...(section.label === '' ? {} : { group: section.label }),
+      ...(category.count === undefined ? {} : { count: category.count }),
+      data: { 'data-settings-category': category.id },
+    })),
+  )
+  const active = places.find((place) => place.id === activeCategoryId)
+
+  const railSlot =
+    rail === undefined ? null : (
+      <div className="settings-rail-slot" data-settings-rail-beside={railBeside ? 'true' : undefined}>
+        {rail}
+      </div>
+    )
+  const tools = (
+    <div data-settings-sidebar="">
+      <PageWidth onChange={setPageWide} />
+      {railBeside ? null : railSlot}
+      {subtitle === undefined ? null : <Text>{subtitle}</Text>}
+      {sidebarAction}
+      <Search
+        label={`Search ${title} settings`}
+        hint="Search settings"
+        value={query}
+        onChange={onQueryChange}
+        {...(matchCount === undefined ? {} : { count: matchCount })}
+        data={{ 'data-settings-search': '' }}
+      />
+    </div>
+  )
+
+  const banner =
+    problem === undefined ? null : (
+      <Banner role="alert" title="Not saved" detail={problem} data={{ 'data-settings-problem': '' }} />
+    )
+  const scope =
+    scopeLine === undefined ? null : (
+      <Text>
+        <p className="settings-scope-line" data-settings-scope-line="">
+          {scopeLine}
+        </p>
+      </Text>
+    )
+  const body = (
+    <div className={ownEdge ? 'settings-content settings-content--ruled' : 'settings-content'} ref={contentRef}>
+      {children}
+    </div>
+  )
+  const page = hasList ? (
+    <div className="settings-collection" ref={collectionRef}>
+      <div className="settings-list-column" hidden={!columns && stage === 'detail'}>
+        {listColumn}
+      </div>
+      <div className="settings-right-pane" hidden={!columns && stage !== 'detail'}>
+        {columns || detailActions !== undefined ? (
+          <header className="settings-column-header settings-detail-header">
+            {columns ? <h2 className="settings-detail-title">{detailTitle}</h2> : null}
+            {detailActions === undefined ? null : <div className="settings-detail-actions">{detailActions}</div>}
+          </header>
+        ) : null}
+        <div className="settings-main">
+          {banner}
+          {scope}
+          {body}
+        </div>
+      </div>
+    </div>
+  ) : (
+    <>
+      {banner}
+      {scope}
+      {body}
+      {preview}
+    </>
+  )
+
+  const insideItem = hasList && !columns && stage === 'detail'
+  const standsAlone = !hasList && (detailTitle !== undefined || active === undefined)
+  const actions = (
+    <>
+      <span className="settings-status" role="status">
+        {status}
+      </span>
+      {onResetAll === undefined ? null : (
+        <MenuButton
+          icon="more"
+          label={`${title} settings`}
+          items={[{ id: 'reset', label: resetLabel, danger: true, onSelect: onResetAll }]}
+          data={{ 'data-settings-more': '' }}
+        />
+      )}
+    </>
+  )
 
   return (
     <SettingsShellContext.Provider value={navigation}>
@@ -185,95 +300,34 @@ export function SharedSettingsRouteBody({
         data-settings-stage={narrow ? stage : undefined}
         data-settings-rail={rail === undefined ? undefined : 'true'}
       >
-        {rail === undefined ? null : (
-          <div className="settings-rail-slot" hidden={narrow && stage !== 'sidebar'}>
-            {rail}
-          </div>
-        )}
-        <aside className="settings-sidebar" hidden={narrow && stage !== 'sidebar'}>
-          <header className="settings-column-header settings-sidebar-header">
-            <div className="settings-brand">
-              <h1>{title}</h1>
-              {subtitle === undefined ? null : <p className="settings-brand-subtitle">{subtitle}</p>}
-            </div>
-          </header>
-          <div className="settings-sidebar-tools">
-            {sidebarAction}
-            <div className="settings-search-container">
-              <input
-                type="search"
-                className="settings-search-input"
-                aria-label={`Search ${title} settings`}
-                placeholder={queryPlaceholder}
-                value={query}
-                onChange={(event) => onQueryChange(event.target.value)}
-              />
-            </div>
-          </div>
-
-          <nav className="settings-nav" aria-label={`${title} categories`}>
-            {sections.map((section) => (
-              <div className="settings-nav-section" key={section.id}>
-                {section.label === '' ? null : <h2 className="settings-nav-section-title">{section.label}</h2>}
-                {section.categories.map((category) => (
-                  <button
-                    key={category.id}
-                    className={`settings-nav-item ${activeCategoryId === category.id ? 'settings-nav-item--active' : ''}`}
-                    aria-current={activeCategoryId === category.id ? 'true' : undefined}
-                    type="button"
-                    onClick={() => selectCategory(category.id)}
-                  >
-                    <span className="settings-nav-item-inner">
-                      {category.icon === undefined ? null : <span className="settings-nav-icon">{category.icon}</span>}
-                      <span className="settings-nav-label">{category.label}</span>
-                      {category.count === undefined ? null : (
-                        <span className="settings-nav-count">
-                          {category.count}
-                          <span className="sr-only"> items</span>
-                        </span>
-                      )}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            ))}
-          </nav>
-
-          <footer className="settings-sidebar-footer">
-            <div className="settings-status">{status}</div>
-            {onResetAll === undefined ? null : (
-              <button className="settings-reset-all" type="button" onClick={onResetAll}>
-                Reset to defaults
-              </button>
-            )}
-          </footer>
-        </aside>
-
-        {hasList ? (
-          <div className="settings-list-column" hidden={narrow && stage !== 'list'}>
-            {back('sidebar', title)}
-            {listColumn}
-          </div>
-        ) : null}
-
-        <div className="settings-right-pane" hidden={narrow && stage !== 'detail'}>
-          <header className="settings-column-header settings-detail-header">
-            {back(hasList ? 'list' : 'sidebar', hasList ? (listTitle ?? title) : title)}
-            <h2 className="settings-detail-title">{detailTitle}</h2>
-            {detailActions === undefined ? null : <div className="settings-detail-actions">{detailActions}</div>}
-          </header>
-          <main className="settings-main" ref={contentRef}>
-            <div className="settings-content">
-              {scopeLine === undefined ? null : (
-                <p className="settings-scope-line" data-settings-scope-line="">
-                  {scopeLine}
-                </p>
-              )}
-              {children}
-            </div>
-          </main>
-          {preview}
-          {collapsedPreview}
+        {railBeside ? railSlot : null}
+        <div className="settings-shell-page">
+          <SidebarPage
+            title={title}
+            places={places}
+            place={!pageWide && stage === 'sidebar' ? null : activeCategoryId}
+            onPlace={selectPlace}
+            search={tools}
+            actions={actions}
+            {...(insideItem
+              ? {
+                  inside: {
+                    title: <span className="settings-detail-title">{detailTitle}</span>,
+                    onBack: () => setStage('list'),
+                  },
+                }
+              : {})}
+            {...(standsAlone
+              ? {
+                  instead: {
+                    title: <span className="settings-detail-title">{detailTitle ?? title}</span>,
+                    content: page,
+                  },
+                }
+              : {})}
+          >
+            {() => page}
+          </SidebarPage>
         </div>
       </div>
       {modal}

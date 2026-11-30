@@ -35,13 +35,14 @@ test('settings route body chrome lives in a host-neutral shared component', asyn
 test('settings search has a durable accessible name independent of its placeholder', async () => {
   const source = await readFile(sharedPath, 'utf8')
 
-  assert.match(source, /type="search"[\s\S]*aria-label=\{`Search \$\{title\} settings`\}/)
+  assert.match(source, /<Search\s+label=\{`Search \$\{title\} settings`\}/)
 })
 
-test('generated select controls expose their visible settings label', async () => {
+test('generated choices are named by their visible settings label', async () => {
   const source = await readFile(settingsWindowPath, 'utf8')
 
-  assert.match(source, /<select[\s\S]{0,160}?aria-label=\{field\.label\}/u)
+  assert.match(source, /<Choice\s+label=\{field\.label\}/u)
+  assert.doesNotMatch(source, /<select\b/u)
 })
 
 test('desktop settings route consumes the shared settings route body', async () => {
@@ -49,7 +50,7 @@ test('desktop settings route consumes the shared settings route body', async () 
 
   assert.match(source, /from '..\/shared\/SharedSettingsRouteBody'/)
   assert.match(source, /<SharedSettingsRouteBody[\s\S]*query=\{query\}/)
-  assert.match(source, /categories=\{visibleCategories\.map/)
+  assert.match(source, /categorySections=\{/)
   assert.match(source, /preview=\{settingsPreview\}/)
   assert.doesNotMatch(source, /pairingPinModal|Remote Pairing PIN/u)
 
