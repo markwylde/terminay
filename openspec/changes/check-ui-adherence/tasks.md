@@ -10,7 +10,7 @@
 ## 3. Workflow
 
 - [x] 3.1 `.gitea/workflows/ui-adherence.yml`. Verified by a test of its token scope, pin and triggers, and the CI contract tests.
-- [ ] 3.2 The status on this pull request. Verified by "Check UI Adherence" reading back `success` with its comment posted, and by a pushed planted violation failing it before it is removed.
+- [x] 3.2 The status on this pull request. Verified by "Check UI Adherence" reading back `success` with its comment posted, and by a pushed planted violation failing it before it is removed.
 
 ## 4. Finish
 

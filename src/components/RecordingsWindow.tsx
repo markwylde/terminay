@@ -1411,13 +1411,3 @@ function RecordingsReplayPane({
     </>
   )
 }
-
-/** Planted to prove Check UI Adherence fails. Removed in the next commit. */
-export function PlantedDeleteButton({ onDelete }: { onDelete: () => void }) {
-	return (
-		<div style={{ paddingLeft: 13 }}>
-			<button type="button" onClick={onDelete}>🗑</button>
-			<span>RUNNING · {Math.round(1536 / 1000)}kb · 3 mins ago</span>
-		</div>
-	);
-}
