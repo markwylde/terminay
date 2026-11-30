@@ -111,8 +111,11 @@
   -webkit-app-region: no-drag;
 }
 
-/* Parts that still draw themselves start on the page's edge. */
+/* Parts that still draw themselves start on the page's edge, and stay as
+   narrow as they were. */
 .settings-edge {
+  box-sizing: border-box;
+  max-width: calc(712px + 2 * var(--tds-g));
   padding-inline: var(--tds-g);
 }
 
