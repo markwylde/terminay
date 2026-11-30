@@ -3799,6 +3799,8 @@ test.describe('Home: Bots', () => {
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
+		// Encoding and sending several megabytes takes over 20s on a busy runner.
+		test.setTimeout(120_000);
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
 		const tab = await chat(await createBot(mainWindow, 'Jay'));

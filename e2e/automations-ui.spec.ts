@@ -2,11 +2,13 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { sendAppCommand } from './support/app';
 import {
 	activeHome,
 	closeFrontHomeTab,
 	frontHomeTab as front,
 } from './support/home-tabs';
+import { createStartedProject } from './support/project-start';
 import {
 	activeTerminalPanel,
 	settledTerminalSessionId,
@@ -543,6 +545,87 @@ test.describe('Automation runs', () => {
 		await view.locator('[data-terminay-automation-exited-terminal-close]').click();
 		await expect(kept).toHaveCount(0);
 		await expect(view).toHaveCount(0);
+	});
+
+	// A kept run terminal once put an "Automations" project on a phone's rail
+	// that could not be closed, and its terminal did not open (issue #701).
+	test('on a phone a kept run terminal is no project of the switcher, and activating it shows it', async ({
+		electronApp,
+		mainWindow,
+	}, testInfo) => {
+		test.setTimeout(60_000);
+		const projectId = await createStartedProject(mainWindow);
+		await openAutomations(mainWindow);
+		await createCommandAutomation(mainWindow, {
+			name: 'Echo and keep',
+			command: 'echo automation-e2e-phone',
+			keepTerminal: true,
+		});
+		await front(mainWindow).locator('[data-terminay-automation-run-now]').click();
+		const kept = front(mainWindow).locator('[data-terminay-automation-terminal]');
+		await expect(kept).toContainText('Exited', { timeout: 20_000 });
+		const keptTitle =
+			(await kept.locator('.workspace-dashboard__title').textContent())?.trim() ??
+			'';
+		expect(keptTitle).not.toBe('');
+		// The terminal is named after its automation; the Tabs group is terminals.
+		const keptPlace = mainWindow
+			.locator('[data-terminay-command-bar-group="Tabs"] .macro-launcher-item')
+			.filter({ hasText: keptTitle });
+		const searchForKept = async () => {
+			await sendAppCommand(mainWindow, 'open-command-bar');
+			await mainWindow.locator('.macro-launcher-input').fill(keptTitle);
+		};
+
+		// The project is in front, as it is when the switcher is used.
+		await mainWindow.locator(`.project-tab[data-project-id="${projectId}"]`).click();
+		await expect(activeHome(mainWindow)).toHaveCount(0);
+		await resize(mainWindow, electronApp, { x: 40, y: 40, width: 390, height: 740 });
+		await mainWindow.locator('[data-compact-breadcrumb="true"]').click();
+		const drawer = mainWindow.getByRole('dialog', { name: 'Switch terminal' });
+		await expect(drawer).toBeVisible();
+		await drawer.evaluate((element) =>
+			Promise.all(element.getAnimations().map((animation) => animation.finished)),
+		);
+		await testInfo.attach('switcher', {
+			body: await mainWindow.screenshot(),
+			contentType: 'image/png',
+		});
+		const railLabels = drawer.locator(
+			'[data-compact-switcher-project] .compact-drawer__rail-label',
+		);
+		await expect(railLabels).not.toHaveCount(0);
+		await expect.soft(railLabels.filter({ hasText: 'Automations' })).toHaveCount(0);
+		await mainWindow.keyboard.press('Escape');
+		await expect(drawer).toHaveCount(0);
+
+		// Wherever it is activated from, it comes to the front, in Home.
+		await searchForKept();
+		await keptPlace.click();
+		await expect(activeHome(mainWindow)).toBeVisible();
+		const view = front(mainWindow).locator('[data-terminay-automation-exited-terminal]');
+		await expect(view).toHaveAttribute(
+			'data-terminay-automation-exited-terminal-state',
+			'ready',
+			{ timeout: 15_000 },
+		);
+		await expect(view.locator('.xterm-rows')).toContainText('automation-e2e-phone');
+		await testInfo.attach('terminal', {
+			body: await mainWindow.screenshot(),
+			contentType: 'image/png',
+		});
+
+		// And it can be closed there, on the server: nothing lists it any more.
+		await view.locator('[data-terminay-automation-exited-terminal-close]').click();
+		await expect(view).toHaveCount(0);
+		await expect(
+			mainWindow.locator('[data-terminay-automation-terminal]'),
+		).toHaveCount(0);
+		await searchForKept();
+		await expect(
+			mainWindow.locator('[data-terminay-command-bar-group="Automations"]'),
+		).toBeVisible();
+		await expect(keptPlace).toHaveCount(0);
 	});
 });
 

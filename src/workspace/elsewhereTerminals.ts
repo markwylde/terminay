@@ -13,7 +13,8 @@ import type {
 	ServerWorkspaceProject,
 	ServerWorkspaceSnapshot,
 } from '../shared/serverWorkspaceReconciliation.ts';
-import type { DashboardProjectSource } from './dashboardRows.ts';
+import type { DashboardServerSource } from './crossServerRows.ts';
+import type { DashboardAgent, DashboardProjectSource } from './dashboardRows.ts';
 import type { WorkspaceInventoryEntry } from './workspaceInventory.ts';
 
 export type ElsewherePlacement = 'automations' | 'other-view';
@@ -107,4 +108,71 @@ export function elsewhereTerminals(
 			title: panel.title ?? 'Terminal',
 		};
 	}
+}
+
+/** The terminal an elsewhere row stands for, or undefined once it has gone. */
+export function findElsewherePanel(
+	elsewhere: ElsewhereTerminals | undefined,
+	projectId: string,
+	panelId: string,
+): WorkspaceInventoryEntry | undefined {
+	return elsewhere?.inventoryByProject[projectId]?.find(
+		(entry) => entry.panelId === panelId,
+	);
+}
+
+/** The terminal elsewhere that an agent runs in. An external agent runs in
+ * none, and neither does one whose terminal has gone. */
+export function findElsewhereAgentPanel(
+	elsewhere: ElsewhereTerminals | undefined,
+	projectId: string,
+	agent: Pick<DashboardAgent, 'activationTerminalSessionId' | 'external'>,
+): WorkspaceInventoryEntry | undefined {
+	if (agent.external || agent.activationTerminalSessionId === null)
+		return undefined;
+	return elsewhere?.inventoryByProject[projectId]?.find(
+		(entry) => entry.sessionId === agent.activationTerminalSessionId,
+	);
+}
+
+/** What each Home and navigation surface lists, per attached server. */
+export type WorkspaceSurfaceSources = Readonly<{
+	/** The projects this window presents, and nothing else. Every project here
+	 * can be closed, edited, and given terminals from this window. */
+	window: readonly DashboardServerSource[];
+	/** Those projects, then the terminals this window does not show. */
+	everywhere: readonly DashboardServerSource[];
+}>;
+
+/**
+ * The window's own sources, and the same with the terminals it does not show
+ * appended to its current server.
+ *
+ * They are kept apart because what is elsewhere is not a project here: it can
+ * be gone to, and nothing more. A surface that acts on projects, such as the
+ * compact switcher, reads `window`; one that only goes to terminals, such as
+ * Tabs, reads `everywhere`.
+ */
+export function workspaceSurfaceSources(
+	windowSources: readonly DashboardServerSource[],
+	currentServerId: string,
+	elsewhere: ElsewhereTerminals | undefined,
+): WorkspaceSurfaceSources {
+	if (elsewhere === undefined || elsewhere.projects.length === 0)
+		return { window: windowSources, everywhere: windowSources };
+	return {
+		window: windowSources,
+		everywhere: windowSources.map((source) =>
+			source.serverId !== currentServerId
+				? source
+				: {
+						...source,
+						projects: [...source.projects, ...elsewhere.projects],
+						inventoryByProject: {
+							...source.inventoryByProject,
+							...elsewhere.inventoryByProject,
+						},
+					},
+		),
+	};
 }

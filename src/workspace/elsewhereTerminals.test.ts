@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { elsewhereTerminals } from './elsewhereTerminals.ts';
+import { buildCompactSwitcherGroups, compactNeedsYou, filterCompactSwitcherGroups } from './compactSwitcherModel.ts';
+import { buildCrossServerDashboardGroups } from './crossServerRows.ts';
+import { elsewhereTerminals, findElsewhereAgentPanel, findElsewherePanel, workspaceSurfaceSources } from './elsewhereTerminals.ts';
 
 const terminal = (id: string, projectId: string, title?: string) => ({
 	id,
@@ -48,4 +50,57 @@ test('a project this window shows, or one with no terminal, is not listed', () =
 	assert.deepEqual(found.projects.map((project) => project.id), ['system:automations']);
 	assert.equal(found.inventoryByProject.empty, undefined);
 	assert.equal(found.inventoryByProject.here, undefined);
+});
+
+const own = [{
+	serverId: 'srv',
+	serverLabel: 'Server',
+	projects: [{ id: 'here', title: 'Terminay', color: '', emoji: '' }],
+	inventoryByProject: {
+		here: [{ color: '', emoji: '', isAgentStatus: false, kind: 'terminal', panelId: 'h1', projectEmoji: '', projectId: 'here', projectTitle: 'Terminay', sessionId: 's-h1', status: 'idle', title: 'Shell' }],
+	},
+}] as never;
+
+test('the switcher lists only the window\'s projects, and Tabs lists every terminal', () => {
+	const found = elsewhereTerminals(snapshot, new Set(['here']));
+	const sources = workspaceSurfaceSources(own, 'srv', {
+		...found,
+		// Both of the projects elsewhere have a terminal that needs the user.
+		inventoryByProject: Object.fromEntries(
+			Object.entries(found.inventoryByProject).map(([id, entries]) => [id, entries.map((entry) => ({ ...entry, status: 'waiting' as const }))]),
+		),
+	});
+	const groups = buildCompactSwitcherGroups({ sources: sources.window });
+	assert.deepEqual(groups.map((group) => group.projects.map((project) => project.title)), [['Terminay']]);
+	assert.deepEqual(filterCompactSwitcherGroups(groups, 'automations'), []);
+	assert.deepEqual(filterCompactSwitcherGroups(groups, 'worker'), []);
+	assert.deepEqual(compactNeedsYou(groups), []);
+	// The same rows do need the user where every terminal is listed.
+	assert.equal(compactNeedsYou(buildCompactSwitcherGroups({ sources: sources.everywhere })).length, 3);
+	const tabs = buildCrossServerDashboardGroups(sources.everywhere);
+	assert.deepEqual(tabs.map(({ row }) => [row.project.title, row.panels.length]), [
+		['Terminay', 1],
+		['Beta · not in this window', 1],
+		['Automations', 2],
+	]);
+});
+
+test('terminals elsewhere are added to the current server alone', () => {
+	const elsewhere = elsewhereTerminals(snapshot, new Set(['here']));
+	const sources = workspaceSurfaceSources(own, 'another', elsewhere);
+	assert.deepEqual(sources.everywhere, sources.window);
+	assert.equal(workspaceSurfaceSources(own, 'srv', undefined).everywhere, own);
+});
+
+test('a terminal elsewhere is found by its row or its agent until it goes', () => {
+	const elsewhere = elsewhereTerminals(snapshot, new Set(['here']));
+	const agent = (activationTerminalSessionId: string | null, external = false) => ({ activationTerminalSessionId, external });
+	assert.equal(findElsewherePanel(elsewhere, 'system:automations', 'x1')?.sessionId, 's-x1');
+	assert.equal(findElsewherePanel(elsewhere, 'system:automations', 'a1'), undefined);
+	assert.equal(findElsewherePanel(elsewhere, 'system:automations', 'gone'), undefined);
+	assert.equal(findElsewherePanel(undefined, 'system:automations', 'x1'), undefined);
+	assert.equal(findElsewhereAgentPanel(elsewhere, 'system:automations', agent('s-x1'))?.panelId, 'x1');
+	assert.equal(findElsewhereAgentPanel(elsewhere, 'system:automations', agent('s-gone')), undefined);
+	assert.equal(findElsewhereAgentPanel(elsewhere, 'system:automations', agent(null)), undefined);
+	assert.equal(findElsewhereAgentPanel(elsewhere, 'system:automations', agent('s-x1', true)), undefined);
 });

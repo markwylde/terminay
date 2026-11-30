@@ -878,7 +878,7 @@ A terminal created from the compact switcher SHALL become the active terminal of
 
 ### Requirement: Unified compact switcher
 
-A compact workspace SHALL provide one switcher, presented as a drawer, that reaches every terminal, file, and folder panel of every project of every attached connection. The drawer SHALL hold a project rail along its leading edge and a panel beside it that presents the rail item that is selected. When the drawer opens, the rail item selected SHALL be Home while Home is the selected view and the project in front otherwise. Selecting a project in the rail SHALL present that project in the panel without activating it; only choosing a panel, a folder, or a create action SHALL change what is on screen. The switcher SHALL offer a new terminal in every folder it lists, a new terminal for a presented project whose folders it does not list, a new terminal where the user already is, New project, and Add connection, so every create action absorbed from the collapsed chrome remains reachable. The new terminal where the user already is SHALL be absent when no project is in front rather than acting on an arbitrary one. The switcher SHALL open from the title block and from the connection control, presenting the same content from both.
+A compact workspace SHALL provide one switcher, presented as a drawer, that reaches every terminal, file, and folder panel of every project the window presents, on every attached connection. A project the window does not present, such as one in another workspace window, and the automation terminal space SHALL NOT appear in the switcher: not in its rail, its panel, its filter results, or its list of terminals that need the user. Their terminals are reached from the Tabs section. The drawer SHALL hold a project rail along its leading edge and a panel beside it that presents the rail item that is selected. When the drawer opens, the rail item selected SHALL be Home while Home is the selected view and the project in front otherwise. Selecting a project in the rail SHALL present that project in the panel without activating it; only choosing a panel, a folder, or a create action SHALL change what is on screen. The switcher SHALL offer a new terminal in every folder it lists, a new terminal for a presented project whose folders it does not list, a new terminal where the user already is, New project, and Add connection, so every create action absorbed from the collapsed chrome remains reachable. The new terminal where the user already is SHALL be absent when no project is in front rather than acting on an arbitrary one. The switcher SHALL open from the title block and from the connection control, presenting the same content from both.
 
 #### Scenario: Grouped by connection and project
 - **WHEN** the switcher opens with two attached connections holding projects with terminals
@@ -915,6 +915,14 @@ A compact workspace SHALL provide one switcher, presented as a drawer, that reac
 #### Scenario: Single connection still names its server
 - **WHEN** exactly one connection is attached
 - **THEN** the rail's server control names that server
+
+#### Scenario: A kept automation terminal is not a project
+- **WHEN** the automation terminal space holds a terminal and the switcher opens
+- **THEN** no Automations project is in the rail, and filtering for that terminal's title lists nothing from the automation space
+
+#### Scenario: A project of another workspace window
+- **WHEN** a project with a terminal is in a workspace view this window does not present and the switcher opens
+- **THEN** that project is not in the rail, and the Tabs section lists it
 
 ### Requirement: Compact project editing survives the collapse
 
@@ -1322,7 +1330,7 @@ The keyboard terminal switcher SHALL open on a chord that the operating system l
 
 ### Requirement: Compact switcher project rail
 
-The switcher's rail SHALL present, from top to bottom: a server control, the Home item, a divider, every project of every attached connection, and a New project control. Projects SHALL be grouped by connection: the window's current server first, then each other attached connection in the order the server menu lists them. Within a group, projects SHALL appear in the order they hold in the window's project composition. When more than one connection is attached, each group SHALL be headed by that connection's short name. Each project item SHALL show the project's colour, a short form of its name on its tile, and the project's name as a visible label beneath the tile, truncated to the rail's width. It SHALL carry an accessible name made of the project's name followed by the accessible text of its status summary when it has one, and SHALL carry the badge the activity presentation requirement defines, drawn clear of the selection mark. Only the selected item SHALL be marked as selected. Outside edit mode a swipe that starts on a rail item SHALL scroll the rail. The rail SHALL scroll when its items do not fit.
+The switcher's rail SHALL present, from top to bottom: a server control, the Home item, a divider, every project the window presents on every attached connection, and a New project control. Projects SHALL be grouped by connection: the window's current server first, then each other attached connection in the order the server menu lists them. Within a group, projects SHALL appear in the order they hold in the window's project composition. When more than one connection is attached, each group SHALL be headed by that connection's short name. Each project item SHALL show the project's colour, a short form of its name on its tile, and the project's name as a visible label beneath the tile, truncated to the rail's width. It SHALL carry an accessible name made of the project's name followed by the accessible text of its status summary when it has one, and SHALL carry the badge the activity presentation requirement defines, drawn clear of the selection mark. Only the selected item SHALL be marked as selected. Outside edit mode a swipe that starts on a rail item SHALL scroll the rail. The rail SHALL scroll when its items do not fit.
 
 #### Scenario: Rail order
 - **WHEN** the switcher opens with one connection holding projects terminay, paged, and dotfiles in that order
@@ -1561,7 +1569,7 @@ The rail's server control SHALL show the reachability of the window's current se
 
 ### Requirement: Compact switcher Home panel
 
-When the Home item is selected in the rail, the panel SHALL present a header naming Home, a search control, the Home sidebar sections in the Home sidebar's order each with a one-line summary, and beneath them the terminals that need the user across every project. The section that owns the Home tab in front SHALL be marked current while Home is the selected view. Choosing a section SHALL select Home, open that section as the Home sidebar does, and dismiss the switcher. Pressing a listed terminal SHALL activate it as a panel row does. The Home panel SHALL offer no edit control and no folder tree.
+When the Home item is selected in the rail, the panel SHALL present a header naming Home, a search control, the Home sidebar sections in the Home sidebar's order each with a one-line summary, and beneath them the terminals that need the user across every project the window presents. The section that owns the Home tab in front SHALL be marked current while Home is the selected view. Choosing a section SHALL select Home, open that section as the Home sidebar does, and dismiss the switcher. Pressing a listed terminal SHALL activate it as a panel row does. The Home panel SHALL offer no edit control and no folder tree.
 
 #### Scenario: Opening Workflows from the drawer
 - **WHEN** a user selects Home in the rail and chooses Workflows
