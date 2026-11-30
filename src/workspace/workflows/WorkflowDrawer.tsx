@@ -13,6 +13,7 @@ import type {
 	WorkflowStep,
 	WorkflowTarget,
 } from '@terminay/client-core';
+import { Dark } from '@terminay/design-system';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import {
 	type CSSProperties,
@@ -86,22 +87,25 @@ export function WorkflowDrawer(props: WorkflowDrawerProps) {
 		'--workflow-drawer-overlay-height': `${props.overlayHeight}px`,
 	} as CSSProperties;
 	return (
-		<aside
-			className={`workflow-drawer workflow-drawer--${expanded ? 'expanded' : 'collapsed'}`}
-			aria-label="Workflow"
-			data-workflow-mode={props.mode}
-			data-workflow-layout="horizontal"
-			style={style}
-		>
-			{expanded ? (
-				<ExpandedDrawer {...props} onCollapse={collapse} />
-			) : overlay ? null : (
-				// The overlay replaces the strip; the aside keeps the strip's height so
-				// the terminal does not refit.
-				<WorkflowStrip {...props} onExpand={expand} />
-			)}
-			{overlay ? <DrawerOverlay {...props} onClose={collapse} /> : null}
-		</aside>
+		// Dark whatever the system's setting, as the pane around it is.
+		<Dark>
+			<aside
+				className={`workflow-drawer workflow-drawer--${expanded ? 'expanded' : 'collapsed'}`}
+				aria-label="Workflow"
+				data-workflow-mode={props.mode}
+				data-workflow-layout="horizontal"
+				style={style}
+			>
+				{expanded ? (
+					<ExpandedDrawer {...props} onCollapse={collapse} />
+				) : overlay ? null : (
+					// The overlay replaces the strip; the aside keeps the strip's height so
+					// the terminal does not refit.
+					<WorkflowStrip {...props} onExpand={expand} />
+				)}
+				{overlay ? <DrawerOverlay {...props} onClose={collapse} /> : null}
+			</aside>
+		</Dark>
 	);
 }
 

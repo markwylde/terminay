@@ -131,6 +131,13 @@ const section = (page: Page) => frontHomeTab(page).locator('[data-terminay-home-
 const columns = (page: Page) => section(page).locator('[data-workflows-home-column]');
 const column = (page: Page, terminal: string) =>
 	section(page).locator(`[data-workflows-home-column="${terminal}"]`);
+/** One option of the view, as the button in the section's filters that opens its choices. */
+const viewMenu = (page: Page, menu: string) => section(page).locator(`[data-workflows-home-menu="${menu}"]`);
+/** Chooses one option of the view from its menu, which opens in the window's overlay layer. */
+async function chooseView(page: Page, menu: string, option: string): Promise<void> {
+	await viewMenu(page, menu).click();
+	await page.locator(`[data-workflows-home-option="${menu}:${option}"]`).click();
+}
 
 async function shot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
 	await page.screenshot({ path: testInfo.outputPath('screenshots', `${name}.png`) });
@@ -249,11 +256,11 @@ test('Home shows every workflow as columns, filters, groups and remembers its vi
 	const overviewRow = (widget: string, text: string) =>
 		frontHomeTab(mainWindow).locator(`[data-terminay-home-widget="${widget}"] .home-widget__row`).filter({ hasText: text });
 	const titledRow = overviewRow('workflows', '#35 Login rate limiter lockout');
-	await expect(titledRow.locator('.home-widget__row-title')).toHaveText('#35 Login rate limiter lockout', { timeout: READY_TIMEOUT_MS });
-	await expect(titledRow.locator('.home-widget__row-sub')).toHaveText('Implement');
+	await expect(titledRow.getByRole('button')).toHaveText('#35 Login rate limiter lockout', { timeout: READY_TIMEOUT_MS });
+	await expect(titledRow.locator('.home-workflow__line')).toHaveText('Implement');
 	const waitingRow = overviewRow('needs-you', 'Notarize');
-	await expect(waitingRow.locator('.home-widget__row-title')).toHaveText('release');
-	await expect(waitingRow.locator('.home-widget__row-sub')).toHaveText('Notarize needs you · Project');
+	await expect(waitingRow.getByRole('button')).toHaveText('release');
+	await expect(waitingRow.locator('.home-workflow__line')).toHaveText('Notarize needs you · Project');
 	await shot(mainWindow, testInfo, '02b-home-overview');
 	await showWorkflows(mainWindow);
 
@@ -280,21 +287,28 @@ test('Home shows every workflow as columns, filters, groups and remembers its vi
 	await expect(columns(mainWindow)).toHaveCount(3);
 
 	// Project filter: leave the second project out.
-	await section(mainWindow).locator('[data-workflows-home-projects]').click();
-	const projectBoxes = section(mainWindow).locator('[data-workflows-home-project]');
-	await expect(projectBoxes).toHaveCount(2);
-	await projectBoxes.nth(1).uncheck();
+	const projectsMenu = section(mainWindow).locator('[data-workflows-home-projects]');
+	// The menu opens in the window's overlay layer, outside the section.
+	const projectItems = mainWindow.locator('[data-workflows-home-project]');
+	await projectsMenu.click();
+	await expect(projectItems).toHaveCount(2);
+	await expect(projectItems.nth(1)).toHaveAttribute('aria-checked', 'true');
+	await projectItems.nth(1).click();
 	await expect(columns(mainWindow)).toHaveCount(2);
+	// Choosing closes the menu. Opened again it shows the project left out, and Escape closes it.
+	await expect(projectItems).toHaveCount(0);
+	await projectsMenu.click();
+	await expect(projectItems.nth(1)).toHaveAttribute('aria-checked', 'false');
 	await mainWindow.keyboard.press('Escape');
-	await expect(projectBoxes).toHaveCount(0);
+	await expect(projectItems).toHaveCount(0);
 
 	// Group by project, as rows; fold the first by keyboard.
-	await section(mainWindow).locator('[data-workflows-home-projects]').click();
-	await section(mainWindow).getByRole('button', { name: 'Include all' }).click();
-	await mainWindow.keyboard.press('Escape');
+	await projectsMenu.click();
+	await mainWindow.getByRole('menuitem', { name: 'Include all' }).click();
+	await expect(projectItems).toHaveCount(0);
 	await expect(columns(mainWindow)).toHaveCount(3);
-	await section(mainWindow).locator('[data-workflows-home-option="group:project"]').click();
-	await section(mainWindow).locator('[data-workflows-home-option="layout:rows"]').click();
+	await chooseView(mainWindow, 'group', 'project');
+	await chooseView(mainWindow, 'layout', 'rows');
 	const groups = section(mainWindow).locator('[data-workflows-home-group]');
 	await expect(groups).toHaveCount(2);
 	await expect(section(mainWindow).locator('.workflows-home__row-scroller')).toHaveCount(2);
@@ -319,9 +333,9 @@ test('Home shows every workflow as columns, filters, groups and remembers its vi
 	await expect(section(mainWindow).locator('[data-workflows-home-fold][aria-expanded="false"]')).toHaveCount(1);
 
 	// Group by workflow, side by side, notes for the current step only.
-	await section(mainWindow).locator('[data-workflows-home-option="group:workflow"]').click();
-	await section(mainWindow).locator('[data-workflows-home-option="layout:side"]').click();
-	await section(mainWindow).locator('[data-workflows-home-option="notes:current"]').click();
+	await chooseView(mainWindow, 'group', 'workflow');
+	await chooseView(mainWindow, 'layout', 'side');
+	await chooseView(mainWindow, 'notes', 'current');
 	await expect(section(mainWindow).locator('[data-workflows-home-group="OpenSpec: Propose → Ship"] [data-workflows-home-column]')).toHaveCount(2);
 	await expect(column(mainWindow, 'claude · home')).not.toContainText('Step 1 done');
 	await expect(column(mainWindow, 'release')).toContainText('Notarize with which identity?');
@@ -443,9 +457,11 @@ test('On a phone, Workflows is a compact section page with tabs, a View options 
 	await expect(section(mainWindow)).toHaveAttribute('data-workflows-home-compact', 'false');
 	await expect(section(mainWindow).locator('[data-workflows-home-options-toggle]')).toHaveCount(0);
 	// Remember a non-default view: by project, as rows, with narrow columns.
-	await section(mainWindow).locator('[data-workflows-home-option="group:project"]').click();
-	await section(mainWindow).locator('[data-workflows-home-option="layout:rows"]').click();
-	await section(mainWindow).getByLabel('Narrow columns').check();
+	await chooseView(mainWindow, 'group', 'project');
+	await chooseView(mainWindow, 'layout', 'rows');
+	const narrowColumns = section(mainWindow).getByRole('button', { name: 'Narrow columns' });
+	await narrowColumns.click();
+	await expect(narrowColumns).toHaveAttribute('aria-pressed', 'true');
 	await shot(mainWindow, testInfo, '10-desktop');
 
 	// A Home tab exactly 600px wide is narrow; 601px is not.
@@ -624,7 +640,8 @@ test('On a phone, Workflows is a compact section page with tabs, a View options 
 	await expect(section(mainWindow).getByRole('searchbox', { name: 'Filter workflows' })).toHaveValue('short');
 	await expect(section(mainWindow).locator('[data-workflows-home-status="alert"]')).toHaveAttribute('aria-pressed', 'true');
 	await expect(section(mainWindow).locator('[data-workflows-home-status="running"]')).toHaveAttribute('aria-pressed', 'true');
-	await expect(section(mainWindow).locator('[data-workflows-home-option="group:project"]')).toHaveAttribute('aria-pressed', 'true');
-	await expect(section(mainWindow).locator('[data-workflows-home-option="layout:rows"]')).toHaveAttribute('aria-pressed', 'true');
-	await expect(section(mainWindow).getByLabel('Narrow columns')).toBeChecked();
+	// Each menu's button names the option in force.
+	await expect(viewMenu(mainWindow, 'group')).toHaveText('Group: Project');
+	await expect(viewMenu(mainWindow, 'layout')).toHaveText('Layout: Rows');
+	await expect(narrowColumns).toHaveAttribute('aria-pressed', 'true');
 });

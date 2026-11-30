@@ -10,6 +10,7 @@ import type {
 	WorkflowClient,
 	WorkflowTarget,
 } from '@terminay/client-core';
+import { Button } from '@terminay/design-system';
 import { Check, Ellipsis } from 'lucide-react';
 import {
 	type KeyboardEvent,
@@ -253,26 +254,18 @@ export function WorkflowOptionsMenu(props: WorkflowOptionsMenuProps) {
 								</p>
 							) : null}
 							<div className="workflow-menu-confirm-actions">
-								<button
-									type="button"
+								<Button
 									role="menuitem"
-									className="workflow-menu-button"
 									onClick={() => {
 										setConfirming(false);
 										setFailed(false);
 									}}
 								>
 									Cancel
-								</button>
-								<button
-									type="button"
-									role="menuitem"
-									className="workflow-menu-button workflow-menu-button--danger"
-									disabled={pending}
-									onClick={remove}
-								>
+								</Button>
+								<Button role="menuitem" kind="danger-filled" busy={pending} onClick={remove}>
 									Remove
-								</button>
+								</Button>
 							</div>
 						</div>
 					) : (

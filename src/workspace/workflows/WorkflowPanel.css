@@ -1,3 +1,35 @@
+/* Tones as the terminal chrome draws them. A mark drawn outside a panel (a
+   tab's dial, a marker in a list) keeps these. */
+:root {
+  --workflow-done: #3fb950;
+  --workflow-running: #d29922;
+  --workflow-alert: #f85149;
+  --workflow-idle: #6e7681;
+  --workflow-on-tone: #0d0f12;
+  --workflow-alert-text: var(--workflow-alert);
+}
+
+/* The panel, the drawer and Home's Workflows board take the design system's
+   palette. Each is held dark, as the workspace around it is. */
+.workflow-panel,
+.workflow-drawer,
+.workflows-home--board {
+  --workflow-fg: var(--tds-text);
+  --workflow-muted: var(--tds-second);
+  --workflow-line: var(--tds-line);
+  --workflow-line-strong: var(--tds-overlay-edge);
+  --workflow-hover: var(--tds-hover);
+  --workflow-focus: var(--tds-accent);
+  --workflow-done: var(--tds-done);
+  --workflow-running: var(--tds-working);
+  --workflow-alert: var(--tds-failed);
+  --workflow-alert-text: var(--tds-error-text);
+  --workflow-idle: var(--tds-disabled);
+  --workflow-on-tone: var(--tds-backdrop);
+  /* Over the pane, so it follows the terminal's own theme. */
+  --workflow-surface: color-mix(in srgb, var(--tds-backdrop) 22%, transparent);
+}
+
 /* The workflow panel sits in the padding a terminal pane reserves at its
    right edge, so the terminal fits what is left (ADR-0097). */
 .workflow-panel {
@@ -9,9 +41,9 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  color: var(--text-primary, #e6e6e6);
-  background: rgb(0 0 0 / 0.22);
-  border-left: 1px solid rgb(255 255 255 / 0.08);
+  color: var(--workflow-fg);
+  background: var(--workflow-surface);
+  border-left: 1px solid var(--workflow-line);
   font-size: 12px;
 }
 
@@ -41,17 +73,17 @@
   width: 24px;
   height: 24px;
   padding: 0;
-  border: 1px solid rgb(255 255 255 / 0.14);
+  border: 1px solid var(--workflow-line-strong);
   border-radius: 6px;
-  color: var(--text-secondary, #9aa4af);
+  color: var(--workflow-muted);
   background: transparent;
   cursor: pointer;
 }
 
 .workflow-toggle:hover,
 .workflow-toggle:focus-visible {
-  color: var(--text-primary, #e6e6e6);
-  background: rgb(255 255 255 / 0.08);
+  color: var(--workflow-fg);
+  background: var(--workflow-hover);
 }
 
 .workflow-rail {
@@ -73,7 +105,7 @@
   min-height: 0;
   margin-top: auto;
   overflow: hidden;
-  color: var(--text-secondary, #9aa4af);
+  color: var(--workflow-muted);
   font-family: var(--terminal-font-family, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 11px;
   letter-spacing: 0.02em;
@@ -118,7 +150,7 @@
   left: 50%;
   width: 2px;
   height: 14px;
-  background: rgb(255 255 255 / 0.14);
+  background: var(--workflow-line-strong);
   transform: translateX(-50%);
 }
 
@@ -129,13 +161,13 @@
   left: 20px;
   width: 2px;
   height: calc(100% - 22px);
-  background: rgb(255 255 255 / 0.14);
+  background: var(--workflow-line-strong);
   transform: translateX(-50%);
 }
 
 .workflow-rail-step:has(.workflow-marker--done)::after,
 .workflow-step[data-status="done"]::after {
-  background: rgb(63 185 80 / 0.55);
+  background: color-mix(in srgb, var(--workflow-done) 55%, transparent);
 }
 
 .workflow-marker {
@@ -151,7 +183,7 @@
   border: 2px solid var(--workflow-tone);
   border-radius: 50%;
   color: var(--workflow-tone);
-  background: var(--terminal-panel-surface, #111316);
+  background: var(--workflow-ground, var(--terminal-panel-surface, #111316));
   font-weight: 700;
   font-size: 12px;
 }
@@ -162,29 +194,29 @@
 }
 
 .workflow-marker--filled {
-  color: #0d0f12;
+  color: var(--workflow-on-tone);
   background: var(--workflow-tone);
 }
 
 .workflow-marker--done {
-  --workflow-tone: #3fb950;
+  --workflow-tone: var(--workflow-done);
 }
 
 .workflow-marker--running {
-  --workflow-tone: #d29922;
+  --workflow-tone: var(--workflow-running);
 }
 
 .workflow-marker--alert {
-  --workflow-tone: #f85149;
+  --workflow-tone: var(--workflow-alert);
 }
 
 .workflow-marker--idle {
-  --workflow-tone: #6e7681;
+  --workflow-tone: var(--workflow-idle);
 }
 
 .workflow-rail-step--active .workflow-marker,
 .workflow-step--active .workflow-marker {
-  box-shadow: 0 0 0 3px rgb(210 153 34 / 0.25);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--workflow-running) 25%, transparent);
 }
 
 .workflow-expanded {
@@ -204,7 +236,7 @@
   column-gap: 10px;
   row-gap: 4px;
   padding: 12px 12px 14px 16px;
-  border-bottom: 1px solid rgb(255 255 255 / 0.08);
+  border-bottom: 1px solid var(--workflow-line);
 }
 
 .workflow-summary {
@@ -225,7 +257,7 @@
 .workflow-eyebrow {
   grid-row: 1;
   grid-column: 1;
-  color: var(--text-secondary, #9aa4af);
+  color: var(--workflow-muted);
   font-size: 10px;
   line-height: 14px;
   font-weight: 600;
@@ -242,7 +274,7 @@
 }
 
 .workflow-subname {
-  color: var(--text-secondary, #9aa4af);
+  color: var(--workflow-muted);
   font-size: 11px;
   line-height: 16px;
   overflow-wrap: anywhere;
@@ -257,7 +289,7 @@
 }
 
 .workflow-progress {
-  color: var(--text-secondary, #9aa4af);
+  color: var(--workflow-muted);
   font-size: 12px;
   line-height: 16px;
 }
@@ -283,7 +315,7 @@
 
 .workflow-brief summary {
   cursor: pointer;
-  color: var(--text-secondary, #9aa4af);
+  color: var(--workflow-muted);
 }
 
 /* Agent and template text: always literal, never laid out as markup. */
@@ -312,12 +344,12 @@
 }
 
 .workflow-step--active {
-  background: rgb(210 153 34 / 0.12);
+  background: color-mix(in srgb, var(--workflow-running) 12%, transparent);
 }
 
 .workflow-step[data-status="needs_input"].workflow-step--active,
 .workflow-step[data-status="failed"] {
-  background: rgb(248 81 73 / 0.1);
+  background: color-mix(in srgb, var(--workflow-alert) 10%, transparent);
 }
 
 .workflow-step-body {
@@ -334,7 +366,7 @@
 }
 
 .workflow-step[data-status="not_started"] .workflow-step-title {
-  color: var(--text-secondary, #9aa4af);
+  color: var(--workflow-muted);
 }
 
 .workflow-step--active .workflow-step-title {
@@ -343,7 +375,7 @@
 
 .workflow-step-note {
   margin-top: 4px;
-  color: var(--text-secondary, #9aa4af);
+  color: var(--workflow-muted);
   font-size: 12px;
 }
 
@@ -351,18 +383,18 @@
   flex: 0 0 auto;
   padding-top: 2px;
   line-height: 18px;
-  color: var(--text-secondary, #9aa4af);
+  color: var(--workflow-muted);
   font-family: var(--terminal-font-family, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
 .workflow-step--active .workflow-step-time {
-  color: #d29922;
+  color: var(--workflow-running);
 }
 
 .workflow-step[data-status="needs_input"] .workflow-step-time {
-  color: #f85149;
+  color: var(--workflow-alert-text);
 }
 
 .workflow-visually-hidden {
@@ -378,30 +410,8 @@
   margin: 8px;
 }
 
-.workflow-footer {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 6px 8px;
-  border-top: 1px solid rgb(255 255 255 / 0.08);
-}
-
-.workflow-footer button {
-  padding: 2px 8px;
-  border: 1px solid rgb(255 255 255 / 0.16);
-  border-radius: 4px;
-  color: inherit;
-  background: transparent;
-  cursor: pointer;
-}
-
-.workflow-footer .workflow-remove {
-  border-color: #f85149;
-  color: #f85149;
-}
-
 .workflow-error {
-  color: #f85149;
+  color: var(--workflow-alert-text);
 }
 
 /* In a narrow pane the expanded panel opens over the terminal instead. */
@@ -412,9 +422,9 @@
   bottom: 0;
   z-index: 2;
   width: min(var(--workflow-overlay-width, 264px), 85vw);
-  background: var(--terminal-panel-surface, #111316);
-  border-left: 1px solid rgb(255 255 255 / 0.16);
-  box-shadow: -8px 0 24px rgb(0 0 0 / 0.4);
+  background: var(--workflow-ground, var(--terminal-panel-surface, #111316));
+  border-left: 1px solid var(--workflow-line-strong);
+  box-shadow: -8px 0 24px var(--tds-shadow);
   outline: none;
 }
 
@@ -422,7 +432,7 @@
 /* A terminal's workflow progress dial, on its tab and its rows. The same
    tones as the rail's markers. Never shrinks: titles shorten first. */
 .workflow-dial {
-  --workflow-tone: #6e7681;
+  --workflow-tone: var(--workflow-idle);
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
@@ -447,15 +457,15 @@
 }
 
 .workflow-dial--done {
-  --workflow-tone: #3fb950;
+  --workflow-tone: var(--workflow-done);
 }
 
 .workflow-dial--running {
-  --workflow-tone: #d29922;
+  --workflow-tone: var(--workflow-running);
 }
 
 .workflow-dial--alert {
-  --workflow-tone: #f85149;
+  --workflow-tone: var(--workflow-alert);
 }
 
 /* A red dial is red all the way round its track too, so it reads at a glance. */
@@ -522,13 +532,13 @@
 
 /* A deliberately skipped step: settled, but visibly not done. */
 .workflow-marker--skipped {
-  --workflow-tone: #6e7681;
+  --workflow-tone: var(--workflow-idle);
   border-style: dashed;
   opacity: 0.6;
 }
 
 .workflow-step--skipped .workflow-step-title {
-  color: var(--text-secondary, #9aa4af);
+  color: var(--workflow-muted);
   text-decoration: line-through;
   opacity: 0.75;
 }
@@ -545,9 +555,9 @@
 
 .workflow-step-button {
   padding: 0 6px;
-  border: 1px solid rgb(255 255 255 / 0.16);
+  border: 1px solid var(--workflow-line-strong);
   border-radius: 4px;
-  color: var(--text-secondary, #9aa4af);
+  color: var(--workflow-muted);
   background: transparent;
   font: inherit;
   line-height: 18px;
@@ -569,7 +579,7 @@
 
 .workflow-step-button:hover {
   color: inherit;
-  border-color: rgb(255 255 255 / 0.32);
+  border-color: var(--tds-field-line);
 }
 
 .workflow-step-button:disabled {
@@ -583,22 +593,22 @@
    runs, green once all are settled, grey otherwise. */
 .workflow-group,
 .workflow-capsule {
-  --workflow-group-tone: #6e7681;
+  --workflow-group-tone: var(--workflow-idle);
 }
 
 .workflow-group--alert,
 .workflow-capsule--alert {
-  --workflow-group-tone: #f85149;
+  --workflow-group-tone: var(--workflow-alert);
 }
 
 .workflow-group--running,
 .workflow-capsule--running {
-  --workflow-group-tone: #d29922;
+  --workflow-group-tone: var(--workflow-running);
 }
 
 .workflow-group--done,
 .workflow-capsule--done {
-  --workflow-group-tone: #3fb950;
+  --workflow-group-tone: var(--workflow-done);
 }
 
 /* The expanded panel: a bracket down the left of its tracks. */
@@ -630,7 +640,7 @@
 .workflow-group--divided > .workflow-track + .workflow-track {
   margin-top: 3px;
   padding-top: 3px;
-  border-top: 1px dashed rgb(255 255 255 / 0.14);
+  border-top: 1px dashed var(--workflow-line-strong);
 }
 
 .workflow-group .workflow-step {
@@ -648,7 +658,7 @@
 
 .workflow-step-after {
   margin-top: 2px;
-  color: var(--text-secondary, #9aa4af);
+  color: var(--workflow-muted);
   font-size: 11px;
   line-height: 15px;
 }
@@ -657,15 +667,15 @@
   margin-left: 6px;
   padding: 1px 5px;
   border-radius: 4px;
-  color: #fff;
-  background: #f85149;
+  color: var(--tds-on-primary);
+  background: var(--workflow-alert);
   font-size: 10px;
   font-weight: 600;
   vertical-align: 1px;
 }
 
 .workflow-step:focus-visible {
-  outline: 2px solid rgb(88 166 255 / 0.7);
+  outline: 2px solid var(--workflow-focus);
   outline-offset: -2px;
 }
 
@@ -713,7 +723,7 @@
   flex: none;
   width: 10px;
   margin: 1px 0;
-  border-top: 1.5px dashed rgb(255 255 255 / 0.2);
+  border-top: 1.5px dashed var(--workflow-line-strong);
 }
 
 /* ---------- The ⋯ options menu ---------- */
@@ -745,11 +755,11 @@
   flex-direction: column;
   width: 236px;
   padding: 5px;
-  border: 1px solid rgb(255 255 255 / 0.14);
-  border-radius: 10px;
-  color: var(--text-primary, #e6e6e6);
-  background: #191c20;
-  box-shadow: 0 10px 34px rgb(0 0 0 / 0.55);
+  border: 1px solid var(--tds-overlay-edge);
+  border-radius: var(--tds-radius-overlay);
+  color: var(--workflow-fg);
+  background: var(--tds-overlay);
+  box-shadow: 0 10px 34px var(--tds-shadow);
   font-size: 13px;
   text-align: left;
 }
@@ -760,7 +770,7 @@
 
 .workflow-menu-label {
   padding: 6px 9px 3px;
-  color: var(--text-secondary, #9aa4af);
+  color: var(--workflow-muted);
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.09em;
@@ -774,7 +784,7 @@
   align-items: center;
   padding: 7px 9px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--tds-radius);
   color: inherit;
   background: transparent;
   font: inherit;
@@ -785,35 +795,35 @@
 .workflow-menu-item:hover,
 .workflow-menu-item:focus-visible {
   outline: none;
-  background: rgb(255 255 255 / 0.07);
+  background: var(--tds-overlay-hover);
 }
 
 .workflow-menu-check {
   display: inline-flex;
-  color: #3fb950;
+  color: var(--workflow-fg);
 }
 
 .workflow-menu-glyph {
   fill: none;
-  stroke: var(--text-secondary, #9aa4af);
+  stroke: var(--workflow-muted);
   stroke-width: 1.6;
 }
 
 .workflow-menu-text small {
   display: block;
-  color: var(--text-secondary, #9aa4af);
+  color: var(--workflow-muted);
   font-size: 11.5px;
 }
 
 .workflow-menu-item--danger {
   grid-template-columns: 1fr;
-  color: #f85149;
+  color: var(--workflow-alert-text);
 }
 
 .workflow-menu-rule {
   margin: 4px 3px;
   border: 0;
-  border-top: 1px solid rgb(255 255 255 / 0.1);
+  border-top: 1px solid var(--tds-overlay-line);
 }
 
 .workflow-menu-confirm {
@@ -826,39 +836,18 @@
 
 .workflow-menu-confirm p {
   margin: 0;
-  color: var(--text-secondary, #9aa4af);
+  color: var(--workflow-muted);
   overflow-wrap: anywhere;
 }
 
 .workflow-menu-confirm b {
-  color: var(--text-primary, #e6e6e6);
+  color: var(--workflow-fg);
 }
 
 .workflow-menu-confirm-actions {
   display: flex;
   justify-content: flex-end;
   gap: 6px;
-}
-
-.workflow-menu-button {
-  padding: 4px 10px;
-  border: 1px solid rgb(255 255 255 / 0.16);
-  border-radius: 6px;
-  color: inherit;
-  background: transparent;
-  font: inherit;
-  cursor: pointer;
-}
-
-.workflow-menu-button:focus-visible {
-  outline: 2px solid rgb(88 166 255 / 0.7);
-  outline-offset: 1px;
-}
-
-.workflow-menu-button--danger {
-  border-color: #da3633;
-  color: #fff;
-  background: #da3633;
 }
 
 /* ---------- The horizontal drawer (ADR-0128) ---------- */
@@ -873,9 +862,9 @@
   display: flex;
   flex-direction: column;
   height: var(--workflow-drawer-height, 46px);
-  color: var(--text-primary, #e6e6e6);
-  background: rgb(0 0 0 / 0.22);
-  border-top: 1px solid rgb(255 255 255 / 0.08);
+  color: var(--workflow-fg);
+  background: var(--workflow-surface);
+  border-top: 1px solid var(--workflow-line);
   font-size: 12px;
 }
 
@@ -947,11 +936,11 @@
 }
 
 .workflow-edge--done {
-  stroke: rgb(63 185 80 / 0.75);
+  stroke: color-mix(in srgb, var(--workflow-done) 75%, transparent);
 }
 
 .workflow-edge--waiting {
-  stroke: rgb(255 255 255 / 0.22);
+  stroke: var(--workflow-line-strong);
   stroke-dasharray: 2 5;
   stroke-linecap: round;
 }
@@ -974,17 +963,17 @@
 }
 
 .workflow-station:focus-visible {
-  outline: 2px solid rgb(88 166 255 / 0.7);
+  outline: 2px solid var(--workflow-focus);
   outline-offset: 2px;
 }
 
 .workflow-station--selected .workflow-marker {
-  box-shadow: 0 0 0 3px rgb(88 166 255 / 0.45);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--workflow-focus) 45%, transparent);
 }
 
 .workflow-station[data-status="running"] .workflow-marker,
 .workflow-station[data-status="needs_input"] .workflow-marker {
-  box-shadow: 0 0 0 3px rgb(210 153 34 / 0.25);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--workflow-running) 25%, transparent);
 }
 
 .workflow-station-label {
@@ -1000,7 +989,7 @@
 
 .workflow-station[data-status="not_started"] .workflow-station-label,
 .workflow-station[data-status="skipped"] .workflow-station-label {
-  color: var(--text-secondary, #9aa4af);
+  color: var(--workflow-muted);
 }
 
 .workflow-station[data-status="skipped"] .workflow-station-label {
@@ -1008,7 +997,7 @@
 }
 
 .workflow-station-time {
-  color: var(--text-secondary, #9aa4af);
+  color: var(--workflow-muted);
   font-family: var(--terminal-font-family, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 10px;
   line-height: 12px;
@@ -1016,11 +1005,11 @@
 }
 
 .workflow-station[data-status="running"] .workflow-station-time {
-  color: #d29922;
+  color: var(--workflow-running);
 }
 
 .workflow-station[data-status="needs_input"] .workflow-station-time {
-  color: #f85149;
+  color: var(--workflow-alert-text);
 }
 
 .workflow-station-detail {
@@ -1030,12 +1019,12 @@
   margin-top: 6px;
   padding: 8px 10px;
   border-radius: 8px;
-  background: rgb(255 255 255 / 0.04);
+  background: var(--workflow-hover);
   font-size: 12.5px;
 }
 
 .workflow-station-detail-status {
-  color: var(--text-secondary, #9aa4af);
+  color: var(--workflow-muted);
   font-size: 11.5px;
 }
 
@@ -1056,7 +1045,7 @@
 
 .workflow-strip-count {
   flex: none;
-  color: var(--text-secondary, #9aa4af);
+  color: var(--workflow-muted);
   font-family: var(--terminal-font-family, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 11.5px;
   font-weight: 600;
@@ -1071,7 +1060,7 @@
 }
 
 .workflow-strip-dot {
-  fill: var(--terminal-panel-surface, #111316);
+  fill: var(--workflow-ground, var(--terminal-panel-surface, #111316));
   stroke: var(--workflow-tone);
   stroke-width: 1.6;
 }
@@ -1084,19 +1073,19 @@
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
-  color: var(--text-secondary, #9aa4af);
+  color: var(--workflow-muted);
   font-size: 12px;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
 .workflow-strip-now b {
-  color: #d29922;
+  color: var(--workflow-running);
   font-weight: 600;
 }
 
 .workflow-strip-now b.workflow-strip-word--alert {
-  color: #f85149;
+  color: var(--workflow-alert-text);
 }
 
 /* In a short pane the expanded drawer opens over the bottom of the terminal. */
@@ -1107,8 +1096,8 @@
   left: 0;
   z-index: 2;
   height: var(--workflow-drawer-overlay-height, 240px);
-  background: var(--terminal-panel-surface, #111316);
-  border-top: 1px solid rgb(255 255 255 / 0.16);
-  box-shadow: 0 -8px 24px rgb(0 0 0 / 0.4);
+  background: var(--workflow-ground, var(--terminal-panel-surface, #111316));
+  border-top: 1px solid var(--workflow-line-strong);
+  box-shadow: 0 -8px 24px var(--tds-shadow);
   outline: none;
 }

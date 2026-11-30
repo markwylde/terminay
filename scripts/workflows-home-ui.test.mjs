@@ -12,10 +12,12 @@ const require = createRequire(import.meta.url);
 const testDirectory = await mkdtemp(join(process.cwd(), '.workflows-home-ui-test-'));
 process.on('exit', () => rmSync(testDirectory, { recursive: true, force: true }));
 
-async function bundle(entryPoint, outputName) {
+async function bundle(entryPoint, outputName, source) {
 	const outputPath = join(testDirectory, outputName);
 	await build({
-		entryPoints: [entryPoint],
+		...(source === undefined
+			? { entryPoints: [entryPoint] }
+			: { stdin: { contents: source, resolveDir: process.cwd(), loader: 'ts' } }),
 		outfile: outputPath,
 		bundle: true,
 		format: 'cjs',
@@ -25,13 +27,21 @@ async function bundle(entryPoint, outputName) {
 		alias: {
 			'@terminay/client-core': './packages/client-core/src/index.ts',
 			'@terminay/protocol': './packages/protocol/src/index.ts',
+			// From source: the fast CI gate runs before any package is built.
+			'@terminay/design-system': './packages/design-system/src/index.ts',
 		},
 		logLevel: 'silent',
 	});
 	return require(outputPath);
 }
 
-const { WorkflowsHome } = await bundle('src/workspace/workflows/WorkflowsHome.tsx', 'home.cjs');
+// The section draws design-system parts, which need the root that every
+// window has. It comes from the same bundle, so both share one context.
+const { WorkflowsHome, DesignRoot } = await bundle(
+	undefined,
+	'home.cjs',
+	"export * from './src/workspace/workflows/WorkflowsHome.tsx'; export { DesignRoot } from '@terminay/design-system';",
+);
 const model = await bundle('src/workspace/workflows/workflowsHomeModel.ts', 'model.cjs');
 const viewModule = await bundle('src/workspace/workflows/workflowsHomeView.ts', 'view.cjs');
 const { HomeView } = await bundle('src/workspace/HomeView.tsx', 'home-view.cjs');
@@ -120,14 +130,18 @@ const rows = rowsFor(
 const view = (overrides = {}) => ({ ...viewModule.DEFAULT_WORKFLOWS_HOME_VIEW, ...overrides });
 const render = (props = {}) =>
 	renderToStaticMarkup(
-		React.createElement(WorkflowsHome, {
-			rows,
-			loading: false,
-			onOpen: () => {},
-			now: NOW,
-			initialView: view(),
-			...props,
-		}),
+		React.createElement(
+			DesignRoot,
+			null,
+			React.createElement(WorkflowsHome, {
+				rows,
+				loading: false,
+				onOpen: () => {},
+				now: NOW,
+				initialView: view(),
+				...props,
+			}),
+		),
 	);
 const count = (html, needle) => html.split(needle).length - 1;
 
@@ -173,8 +187,8 @@ test('3.1 notes are text, never markup', () => {
 
 test('3.1 status chips count and expose their pressed state', () => {
 	const html = render({ initialView: view({ statuses: ['alert'] }) });
-	assert.match(html, /aria-pressed="true" data-workflows-home-status="alert">.*?Needs you<span class="workflows-home__chip-count">1</);
-	assert.match(html, /aria-pressed="false" data-workflows-home-status="done">.*?Done<span class="workflows-home__chip-count">1</);
+	assert.match(html, /data-workflows-home-status="alert"[^>]*aria-pressed="true"[^>]*>.*?Needs you<span class="workflows-home__chip-count">1</);
+	assert.match(html, /data-workflows-home-status="done"[^>]*aria-pressed="false"[^>]*>.*?Done<span class="workflows-home__chip-count">1</);
 	assert.equal(count(html, 'data-workflows-home-column='), 1);
 	assert.match(html, /Reset view/);
 });
@@ -185,7 +199,7 @@ test('3.1 grouping by project in rows: one row per project, columns do not repea
 	assert.equal(count(html, 'data-workflows-home-group='), 2);
 	assert.equal(count(html, 'workflows-home__row-scroller'), 2);
 	assert.equal(count(html, 'class="workflows-home__project"'), 0);
-	assert.match(html, /data-workflows-home-option="layout:rows"/);
+	assert.match(html, /data-workflows-home-menu="layout"[^>]*>Layout: Rows</);
 	assert.match(html, /1 need you<\/span><span>1 running/);
 });
 
@@ -206,8 +220,11 @@ test('3.1 a folded group keeps its header and a dial per workflow, and says it i
 });
 
 test('3.1 the layout option shows only while grouped', () => {
-	assert.doesNotMatch(render(), /layout:side/);
-	assert.match(render({ initialView: view({ group: 'project' }) }), /layout:side/);
+	assert.doesNotMatch(render(), /data-workflows-home-menu="layout"/);
+	assert.match(
+		render({ initialView: view({ group: 'project' }) }),
+		/data-workflows-home-menu="layout"[^>]*>Layout: Side by side</,
+	);
 });
 
 test('3.1 loading, empty, and no-match states', () => {
@@ -336,8 +353,8 @@ test('the Workflows and Needs you widgets lead with the label, then the step', a
 		...overrides,
 	});
 	const lines = (html) => [
-		html.match(/class="home-widget__row-title">(.*?)<\/span>/)?.[1].replace(/<\/?b>/g, ''),
-		html.match(/class="home-widget__row-sub">(.*?)<\/span>/)?.[1].replace(/<!-- -->/g, ''),
+		html.match(/class="tds-row-title tds-row-press">(.*?)<\/button>/)?.[1],
+		html.match(/class="home-workflow__line">(.*?)<\/span>/)?.[1].replace(/<!-- -->/g, ''),
 	];
 	const row = (overrides) => lines(renderToStaticMarkup(React.createElement(WorkflowsWidget, {
 		overview: { workflows: { items: [item(overrides)] } }, actions: {}, now: NOW,
