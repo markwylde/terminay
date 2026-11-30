@@ -38,7 +38,6 @@ import {
 	OUTCOME_LABELS,
 	SESSION_ORIGIN_CHIPS,
 	SESSION_ORIGIN_FILTER_LABELS,
-	SESSION_STATE_LABELS,
 	SESSION_STATUS,
 	type SessionOriginFilter,
 	sessionOriginLabel,
@@ -79,7 +78,8 @@ const ORIGIN_OPTIONS = (Object.keys(ORIGIN_LABELS) as OriginFilter[]).map(
 );
 const OUTCOME_OPTIONS = OUTCOMES.map((value) => ({
 	value,
-	label: value === 'all' ? 'Any outcome' : SESSION_STATE_LABELS[value],
+	// The same words the rows show, so a choice reads as what it finds.
+	label: value === 'all' ? 'Any outcome' : statusWords(SESSION_STATUS[value]),
 }));
 
 /** A session's status word, with the finer state where the word would lose it. */

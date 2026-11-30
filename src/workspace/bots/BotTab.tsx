@@ -19,6 +19,7 @@ import {
 	type Place,
 	Placeholder,
 	PlaceRows,
+	STATUSES,
 	Status,
 	Tabs,
 	usePageWide,
@@ -46,7 +47,11 @@ import { BotSessionsPanel, type SessionsTrigger } from './BotSessionsPanel';
 import { BotTriggersPanel } from './BotTriggersPanel';
 import type { BotActionReveal } from './botActions';
 import { subscribeBotFocus } from './botFocus';
-import { type BotActivity, botActivity, ENVIRONMENT_LABELS } from './botsModel';
+import {
+	type BotActivity,
+	botActivity,
+	ENVIRONMENT_STATUS,
+} from './botsModel';
 import type { BotTabHost } from './botTabHost';
 import type { ServerBots } from './useServerBots';
 import '../../components/AgentStatusIndicator.css';
@@ -61,6 +66,12 @@ export const BOT_CONFIG_TABS = [
 	'sessions',
 ] as const;
 export type BotConfigTab = (typeof BOT_CONFIG_TABS)[number];
+/** The machine's state in the shared status words, as one line. */
+function machineWords(environment: keyof typeof ENVIRONMENT_STATUS): string {
+	const { status, detail } = ENVIRONMENT_STATUS[environment];
+	return detail ? `${STATUSES[status]}, ${detail}` : STATUSES[status];
+}
+
 const CONFIG_LABELS: Readonly<Record<BotConfigTab, string>> = {
 	profile: 'Profile',
 	environment: 'Environment',
@@ -208,7 +219,7 @@ export function BotTab({
 			tab === 'profile'
 				? `${agent?.displayName ?? bot.agentId} / ${bot.modelId ?? 'Default model'}`
 				: tab === 'environment'
-					? ENVIRONMENT_LABELS[environment]
+					? machineWords(environment)
 					: undefined,
 		count: counts[tab],
 		data: { 'data-terminay-bot-config-tab': tab },
