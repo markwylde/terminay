@@ -57,4 +57,6 @@ A piece used in one place may stay where it is. A piece used in two belongs in t
 
 - `npx turbo run test:ci --filter=@terminay/design-system` for formatters, rules and coverage of the kitchen sink.
 - `npm run test:e2e -- e2e/design-system.spec.ts` measures every part's left edge from 320 to 1440px, for touch and mouse.
+- `npm run check:ui` counts native selects, browser dialogs, raw colours, window breakpoints and raw layers in `src/`. A count may fall, never rise; record a fall with `npm run check:ui -- --update`.
+- Every pull request gets a "Check UI Adherence" review of its changed lines against these rules. Fix what it marks "Must fix".
 - Look at it at 390px with touch and at 960px with a mouse before you call it done.
