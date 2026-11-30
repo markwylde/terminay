@@ -3081,6 +3081,86 @@ test.describe('Home: Bots', () => {
 		await expect(status).toHaveText('Waiting');
 	});
 
+	test('a phone-width Triggers page shows closed cards whose details open in place', async ({
+		mainWindow,
+		tempDir,
+	}, testInfo) => {
+		await setEngineDown(tempDir, false);
+		await engineReady(mainWindow);
+		const tab = await createBot(mainWindow, 'Sandpiper');
+		await newTrigger(tab, 'Nightly docs sync', 'sync the docs');
+		const row = await newTrigger(
+			tab,
+			'Check the open issues and their workflows',
+			'check the issues',
+		);
+		await row.locator('[data-terminay-bot-trigger-run]').click();
+		await expect(row).toContainText('Completed', { timeout: 30_000 });
+
+		await mainWindow.setViewportSize({ width: 390, height: 844 });
+		const sidebar = mainWindow.locator('[data-compact-sidebar-toggle="true"]');
+		if (
+			(await sidebar.count()) > 0 &&
+			(await sidebar.getAttribute('aria-pressed')) === 'true'
+		) {
+			await sidebar.click();
+			await expect(sidebar).toHaveAttribute('aria-pressed', 'false');
+		}
+		const rows = tab.locator('[data-terminay-bot-trigger]');
+		await expect(rows).toHaveCount(2);
+		const list = tab.locator('.bots-trigtable-wrap');
+		// Closed: name, switch and details; the rest is out of sight.
+		const run = row.locator('[data-terminay-bot-trigger-run]');
+		await expect(run).toBeHidden();
+		await expect(row.locator('.bots-trigrow__state')).toBeHidden();
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('triggers-phone.png'),
+		});
+		const details = row.locator('[data-terminay-bot-trigger-details]');
+		await details.click();
+		await expect(details).toHaveAttribute('aria-expanded', 'true');
+		await expect(run).toBeVisible();
+		const edge = (await list.boundingBox())!;
+		for (const control of await row.locator('button').all()) {
+			await expect(control).toBeVisible();
+			const box = (await control.boundingBox())!;
+			expect(box.x).toBeGreaterThanOrEqual(edge.x);
+			expect(box.x + box.width).toBeLessThanOrEqual(edge.x + edge.width);
+		}
+		const panel = tab.locator('[data-terminay-bot-panel="triggers"]');
+		expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+			true,
+		);
+		const firings = tab.locator('[data-terminay-bot-upcoming-strip] li');
+		await expect(firings.nth(0)).toBeVisible();
+		await expect(firings.nth(1)).toBeHidden();
+		await row.scrollIntoViewIfNeeded();
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('triggers-phone-open.png'),
+		});
+		await row
+			.getByRole('button', { name: 'Delete Check the open issues' })
+			.click();
+		await expect(
+			row.getByRole('button', { name: 'Cancel delete' }),
+		).toBeVisible();
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('triggers-phone-delete.png'),
+		});
+		await row.getByRole('button', { name: 'Cancel delete' }).click();
+
+		// Sessions on the card opens the sessions of its own trigger.
+		const id = (await row.getAttribute('data-terminay-bot-trigger')) ?? '';
+		await row.locator('[data-terminay-bot-trigger-sessions]').click();
+		await expect(
+			tab.locator('[data-terminay-bot-config-tab="sessions"]'),
+		).toHaveAttribute('aria-selected', 'true');
+		await expect(
+			tab.locator('[data-terminay-bot-sessions-trigger]'),
+		).toHaveAttribute('data-terminay-bot-sessions-trigger', id);
+		await mainWindow.setViewportSize({ width: 1280, height: 850 });
+	});
+
 	test('a trigger the bot reports as needing a human pauses as Needs you, posts once, and Resume clears it', async ({
 		mainWindow,
 		tempDir,

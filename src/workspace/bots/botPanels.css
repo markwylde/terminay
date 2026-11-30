@@ -2830,6 +2830,8 @@
 	display: flex;
 	flex-direction: column;
 	gap: 22px;
+	/* Coming up and the list change layout together; see bot-triggers below. */
+	container: bot-triggers / inline-size;
 }
 .bots-trigpage > .bots-toolbar {
 	align-items: center;
@@ -3080,7 +3082,6 @@
 	border-radius: 10px;
 	overflow: hidden;
 	background: var(--bots-card);
-	container-type: inline-size;
 }
 .bots-trigtable {
 	width: 100%;
@@ -3248,33 +3249,201 @@
 	height: 26px;
 	vertical-align: middle;
 }
-@container (max-width: 760px) {
+/* Only a narrow page's cards and Coming up use these. */
+.bots-trigrow__brief,
+.bots-trigrow__attention,
+.bots-nextline__more,
+.bots-ui .bots-iconbtn.bots-trigrow__more {
+	display: none;
+}
+@container bot-triggers (max-width: 760px) {
 	.bots-trigtable__opt {
 		display: none;
 	}
 }
-@container (max-width: 520px) {
+/* Narrow page: each trigger is a card. The table and its body must leave table
+   layout too, or the widest unbroken line sets every card's width. */
+@container bot-triggers (max-width: 520px) {
+	.bots-trigpage > .bots-toolbar {
+		flex-wrap: nowrap;
+		margin-bottom: 0;
+	}
+	.bots-trigpage__intro,
+	.bots-nextline ol[data-all="false"] li + li {
+		display: none;
+	}
+	.bots-nextline {
+		position: relative;
+	}
+	.bots-nextline__more {
+		display: block;
+		position: absolute;
+		top: -12px;
+		right: 0;
+		min-height: 36px;
+	}
+	.bots-nextline {
+		flex-direction: column;
+		align-items: stretch;
+		gap: 8px;
+	}
+	.bots-nextline ol {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: 6px 12px;
+	}
+	.bots-nextline li {
+		display: grid;
+		grid-column: 1 / -1;
+		grid-template-columns: subgrid;
+		align-items: baseline;
+	}
+	.bots-nextline .bots-mono {
+		white-space: nowrap;
+	}
+	.bots-nextline__name {
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	.bots-trigtable,
+	.bots-trigtable tbody {
+		display: block;
+	}
 	.bots-trigtable thead {
 		display: none;
 	}
-	.bots-trigtable tr {
+	.bots-trigrow {
 		display: grid;
-		grid-template-columns: 1fr auto;
+		grid-template-columns: minmax(0, 1fr) auto;
 		gap: 6px 12px;
-		padding: 12px;
-		border-bottom: 1px solid var(--bots-line);
+		padding: 10px 8px 10px 14px;
 	}
+	.bots-trigrow + .bots-trigrow {
+		border-top: 1px solid var(--bots-line2);
+	}
+	/* Full-width lines, so a line that is not drawn leaves no gap. */
 	.bots-trigtable td {
+		grid-column: 1 / -1;
 		padding: 0;
 		border: 0;
 	}
 	.bots-trigtable td.bots-trigrow__main {
-		grid-column: 1 / -1;
+		grid-column: 1;
+		align-self: center;
 		width: auto;
 		max-width: none;
 	}
+	.bots-trigrow__icon,
+	.bots-trigrow__kind {
+		display: none;
+	}
+	.bots-trigrow__brief {
+		display: inline;
+	}
+	.bots-trigrow__attention {
+		display: inline-flex;
+		margin-top: 4px;
+	}
+	.bots-ui .bots-trigrow__name {
+		font-size: 14px;
+		overflow-wrap: anywhere;
+	}
+	.bots-trigrow--open .bots-trigrow__desc,
+	.bots-trigrow__missed {
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	.bots-trigtable td.bots-trigrow__switch {
+		display: flex;
+		grid-column: 2;
+		grid-row: 1;
+		align-items: center;
+		align-self: start;
+		gap: 10px;
+		min-height: 40px;
+	}
+	.bots-ui .bots-iconbtn.bots-trigrow__more {
+		display: inline-flex;
+		width: 36px;
+		height: 36px;
+	}
+	.bots-trigrow--open .bots-trigrow__more svg {
+		transform: rotate(180deg);
+	}
+	.bots-trigrow:not(.bots-trigrow--open) .bots-trigrow__name {
+		display: -webkit-box;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+	}
+	/* Closed: the summary line only. Open: everything else. */
+	.bots-trigrow:not(.bots-trigrow--open)
+		> td:not(.bots-trigrow__main, .bots-trigrow__switch),
+	.bots-trigrow:not(.bots-trigrow--open) .bots-trigrow__problem,
+	.bots-trigrow--open .bots-trigrow__attention,
+	.bots-trigrow--open .bots-trigrow__brief {
+		display: none;
+	}
+	.bots-trigtable td.bots-trigrow__state {
+		margin: 4px 0;
+	}
+	/* The drawn switch keeps its size; its target does not. */
+	.bots-trigrow__switch .bots-toggle::before {
+		content: "";
+		position: absolute;
+		inset: -9px -6px;
+	}
+	.bots-trigtable td.bots-trigrow__when {
+		display: block;
+		position: relative;
+		padding-left: 92px;
+		font-family: inherit;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	.bots-trigtable td.bots-trigrow__when--none {
+		display: none;
+	}
+	.bots-trigrow__when::before {
+		content: attr(data-label);
+		position: absolute;
+		left: 0;
+		color: var(--bots-faint);
+	}
+	.bots-trigrow__fired {
+		order: 1;
+	}
+	.bots-trigrow__reason {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 3;
+		margin-top: 2px;
+	}
+	.bots-trigrow__checked {
+		order: 2;
+	}
+	.bots-trigrow__next {
+		order: 3;
+	}
 	.bots-trigtable td.bots-trigrow__actions {
-		text-align: left;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px;
+		order: 4;
+		margin-top: 6px;
+	}
+	.bots-trigrow__actions > :first-child {
+		margin-right: auto;
+	}
+	.bots-trigrow__actions .bots-btn {
+		height: 36px;
+		padding: 0 14px;
+	}
+	.bots-ui .bots-trigrow__actions .bots-iconbtn {
+		width: 36px;
+		height: 36px;
 	}
 }
 

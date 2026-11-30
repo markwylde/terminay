@@ -44,6 +44,7 @@ type Scenario = {
 	/** Triggers listed after the fixed `tr1`. */
 	extraTriggers?: unknown[];
 	extraFirings?: unknown[];
+	extraUpcoming?: unknown[];
 	settingsRefusal?: string;
 	deleteWarning?: string;
 	sendRefusal?: string;
@@ -631,6 +632,7 @@ const client = {
 				triggerName: 'Nightly build',
 				at: Date.now() + 3_600_000,
 			},
+			...(scenario.extraUpcoming ?? []),
 		],
 		next: null,
 	})),
