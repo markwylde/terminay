@@ -304,7 +304,11 @@ export function AutomationEditor({
 					event.altKey ||
 					event.ctrlKey ||
 					event.metaKey ||
-					!(event.target instanceof HTMLInputElement)
+					!(
+						event.target instanceof HTMLInputElement ||
+						(event.target instanceof HTMLTextAreaElement &&
+							event.target.dataset.terminayAutomationField === 'command')
+					)
 				)
 					return;
 				event.preventDefault();
@@ -527,6 +531,7 @@ export function AutomationEditor({
 								<Field
 									label="Command"
 									mono
+									rows={2}
 									value={form.command}
 									spellCheck={false}
 									placeholder={
@@ -534,7 +539,10 @@ export function AutomationEditor({
 											? 'agent "$PROMPT"'
 											: '~/bin/fix-conflicted-prs.sh'
 									}
-									onChange={(command) => update({ command })}
+									// One line, shown at the card's width: a command is long.
+									onChange={(command) =>
+										update({ command: command.replace(/[\r\n]+/g, '') })
+									}
 									data={{ 'data-terminay-automation-field': 'command' }}
 									{...(form.actionKind === 'promptAgent'
 										? {

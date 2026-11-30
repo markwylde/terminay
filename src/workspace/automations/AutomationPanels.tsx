@@ -827,14 +827,18 @@ export function AutomationsListPanel({ data: shared, host }: PanelProps) {
 		<>
 			<Section title="Automations">
 				<Form card label="Automations">
-					<EmptyState
-						text="No automations yet. Run a command, a Macro or some text on a schedule, or when something happens in your workspace."
-						action={{
-							label: 'New automation',
-							kind: 'outlined',
-							onPress: () => openNew(),
-						}}
-					/>
+					<EmptyState text="No automations yet. Run a command, a Macro or some text on a schedule, or when something happens in your workspace." />
+					{/* A wide page has New automation in its header. */}
+					{compact ? (
+						<Actions>
+							<Button
+								data-terminay-automation-new="true"
+								onClick={() => openNew()}
+							>
+								New automation
+							</Button>
+						</Actions>
+					) : null}
 				</Form>
 			</Section>
 			<Section title="Start from">

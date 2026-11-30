@@ -51,16 +51,6 @@
 	background: var(--tds-disabled);
 }
 
-/* The phone page has no banner of its own for a failed read. */
-.recordings-error {
-	padding: 12px 16px;
-	border-top: 1px solid var(--tds-line);
-	color: var(--tds-error-text);
-	background: var(--tds-row);
-	font-size: var(--tds-size-body);
-	overflow-wrap: anywhere;
-}
-
 /* --- The list beside its replay ------------------------------------------ */
 
 .tds-page.recordings-window-page {

@@ -80,6 +80,7 @@ export function RecordingsCompactPage({
 	detailFor,
 	timeFor,
 	groupLabel,
+	banner,
 	tab,
 	onTab,
 }: Readonly<{
@@ -98,6 +99,8 @@ export function RecordingsCompactPage({
 	detailFor: (recording: TerminalRecordingListItem) => string;
 	timeFor: (startedAt: string) => string;
 	groupLabel: (date: string) => string;
+	/** A failed read, shown under the header with its next step. */
+	banner?: ReactNode;
 	tab: RecordingsCompactTab;
 	onTab: (tab: RecordingsCompactTab) => void;
 }>) {
@@ -242,6 +245,7 @@ export function RecordingsCompactPage({
 				placeholder: 'Search recordings',
 				label: 'Search recordings',
 			}}
+			{...(banner === undefined ? {} : { banner })}
 			tabs={tabs}
 			selectedTab={tab}
 			onSelectTab={onTab}

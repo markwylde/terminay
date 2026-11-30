@@ -6,7 +6,7 @@ import {
   Form,
   formatDate,
   formatSize,
-  formatWhen,
+  formatAgo,
   MenuButton,
   Page,
   PageHeader,
@@ -122,15 +122,22 @@ export function SharedRecordingsLibraryPane({
           durationFor={durationFor}
           detailFor={compactDetail}
           timeFor={formatStartTime}
+          {...(error === undefined
+            ? {}
+            : {
+                banner: (
+                  <Banner
+                    role="alert"
+                    title={error.title}
+                    {...(error.detail === undefined ? {} : { detail: error.detail })}
+                    action={{ label: 'Try again', onPress: onRefresh }}
+                  />
+                ),
+              })}
           groupLabel={formatGroupDate}
           tab={compactTab}
           onTab={setCompactTab}
         />
-        {error === undefined ? null : (
-          <div className="recordings-error" role="alert">
-            {error.detail === undefined ? error.title : `${error.title}: ${error.detail}`}
-          </div>
-        )}
       </section>
     )
   }
@@ -310,10 +317,10 @@ function startTime(startedAt: string | null): number | null {
   return Number.isNaN(time) ? null : time
 }
 
-/** The time of day alone, for a row that sits under its day: the end of "Today 06:00". */
+/** How long ago it started, for a row that sits under its day. */
 function formatStartTime(startedAt: string): string {
   const time = startTime(startedAt)
-  return time === null ? '' : formatWhen(time).slice(-5)
+  return time === null ? '' : formatAgo(time)
 }
 
 /** When, how long and how big, then where and how it ran. Only what is known. */
@@ -323,7 +330,7 @@ function recordingDetail(
 ): string {
   const time = startTime(recording.startedAt)
   return [
-    time === null ? null : formatWhen(time),
+    time === null ? null : formatAgo(time),
     recording.durationMs === null ? null : durationFor(recording.durationMs),
     sizeLabel(recording.bytesWritten),
     recording.cwdLabel,

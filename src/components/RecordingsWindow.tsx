@@ -16,7 +16,6 @@ import {
   formatDuration,
   formatFull,
   formatSize,
-  formatWhen,
   MenuButton,
   Page,
   PageHeader,
@@ -1316,7 +1315,7 @@ function RecordingsReplayPane({
         {selectedRecording ? (
           <Form card label="About this recording">
             <Row
-              title={started === null ? 'Recorded at an unknown time' : `Recorded ${formatWhen(started)}`}
+              title={started === null ? 'Recorded at an unknown time' : `Recorded ${formatAgo(started)}`}
               detail={replayDetail(selectedRecording)}
               {...(status === null ? {} : { value: <Status {...status} /> })}
               action={
