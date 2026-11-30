@@ -709,12 +709,17 @@
 	font-size: var(--tds-input);
 	line-height: 22px;
 }
-/* A slider beside its number box. The slider starts on the ruler. */
+/* A number box on the ruler like any field, and its slider beside it. */
 .tds-ranged {
 	display: flex;
 	align-items: center;
 	gap: 16px;
-	padding-inline: var(--tds-g) calc(var(--tds-g) - var(--tds-hang));
+	padding-inline-end: var(--tds-g);
+}
+.tds-ranged .tds-input {
+	flex: none;
+	width: 96px;
+	margin-inline-end: 0;
 }
 .tds-range {
 	flex: 1;
@@ -722,11 +727,6 @@
 	min-height: var(--tds-hit);
 	margin: 0;
 	accent-color: var(--tds-accent);
-}
-.tds-ranged .tds-input {
-	flex: none;
-	width: 96px;
-	margin-inline: 0;
 }
 textarea.tds-input {
 	resize: none;
