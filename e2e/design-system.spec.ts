@@ -719,6 +719,26 @@ test('a tab shows how many things its place holds, and a pressed button says it 
 	await expect(chat).toHaveAttribute('aria-pressed', 'false');
 });
 
+test('code in a card is as wide as the card, however wide the pane', async ({
+	page,
+}) => {
+	await open(page, 'card', 1440);
+	const edges = await page.evaluate(() => {
+		const code = document.querySelector(
+			'[data-entry="card"] .tds-card .tds-code',
+		) as HTMLElement;
+		const card = code.closest('.tds-card') as HTMLElement;
+		const field = card.querySelector('textarea.tds-input') as HTMLElement;
+		return {
+			code: code.getBoundingClientRect().right,
+			field: field.getBoundingClientRect().right,
+			wide: card.getBoundingClientRect().width,
+		};
+	});
+	expect(edges.wide).toBeGreaterThan(1100);
+	expect(Math.abs(edges.code - edges.field)).toBeLessThanOrEqual(1);
+});
+
 test('a switch at the end of a row turns on without opening the row, and the headings of a list in a card line up with its columns', async ({
 	page,
 }) => {
@@ -752,6 +772,18 @@ test('a switch at the end of a row turns on without opening the row, and the hea
 	});
 	expect(offsets).toHaveLength(2);
 	for (const offset of offsets) expect(Math.abs(offset)).toBeLessThanOrEqual(1);
+	// The page names the list, so its section has no name and stands off the header itself.
+	const gap = await page.evaluate(() => {
+		const entry = document.querySelector('[data-entry="list-card"]') as HTMLElement;
+		const header = entry.querySelector('.tds-hd') as HTMLElement;
+		const card = entry.querySelector('.tds-card') as HTMLElement;
+		return {
+			named: entry.querySelectorAll('.tds-sec').length,
+			off: card.getBoundingClientRect().top - header.getBoundingClientRect().bottom,
+		};
+	});
+	expect(gap.named).toBe(0);
+	expect(Math.round(gap.off)).toBe(16);
 	// The target is as tall as a finger needs under touch.
 	await open(page, 'list-card', 390, true);
 	const height = await page

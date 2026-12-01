@@ -255,6 +255,7 @@
 	align-items: center;
 	gap: 8px;
 	min-height: 48px;
+	/* A header's actions end on the pane's edge at every width, where its cards do (rule 20). */
 	padding: 0 var(--tds-g);
 	border-bottom: 1px solid var(--tds-line);
 	color: var(--tds-strong);
@@ -1659,8 +1660,9 @@ textarea.tds-input {
 	.tds-sec {
 		padding-top: 20px;
 	}
-	.tds-hd {
-		padding-right: max(var(--tds-g), calc(100% - 960px - var(--tds-g)));
+	/* A group with no name of its own stands off what is above it, as a search card does. */
+	.tds-unnamed {
+		padding-top: 16px;
 	}
 	.tds-hd + .tds-hd {
 		min-height: var(--tds-tab-row);
@@ -1692,14 +1694,6 @@ textarea.tds-input {
 	}
 	.tds-panes > .tds-pane:first-child .tds-end-next {
 		display: none;
-	}
-	/* Beside a sidebar the page's cards take its width, so its header's actions end where they do. */
-	.tds-panes[data-kind="sidebar"] .tds-hd {
-		padding-right: var(--tds-g);
-	}
-	/* An entity's places hold cards as wide as the page, so its header's actions end where they do. */
-	.tds-page[data-entity] > .tds-page-in > .tds-header .tds-hd {
-		padding-right: var(--tds-g);
 	}
 	/* A sidebar is a quiet list: marks, plain names, and small group names. */
 	.tds-panes[data-kind="sidebar"] > .tds-pane:first-child .tds-row-title {
@@ -1874,6 +1868,10 @@ textarea.tds-input {
 	}
 	/* A list in a card is as wide as the card, and so are its headings. */
 	.tds-card .tds-col-heads {
+		max-width: none;
+	}
+	/* Code in a card is as wide as the card (rule 20). */
+	.tds-card .tds-code {
 		max-width: none;
 	}
 	.tds-card .tds-find {

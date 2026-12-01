@@ -8,6 +8,8 @@ Forms and text stop at 640px and stay on the left ruler. The space to the right 
 
 Centring moves the left edge whenever the window changes size.
 
+A card takes the width of its pane (rule 16), and a page header's actions end on the pane's edge with it. The 640px stop is for prose and for fields that sit on the page with no card.
+
 - **Do:** **Title, labels and fields** start on one edge. Switches end in line with the chevrons.
 - **Don't:** **A centred column** leaves the ruler that its own title sits on.
 - **Checked by:** test
@@ -38,6 +40,8 @@ When a list has 560px, its second line becomes aligned columns under quiet headi
 
 The columns never sit further apart than their content needs: the list stops at 960px.
 
+Things known by their picture stay tiles in a grid: bots, Home's widgets and workflows. Rows are for what is compared down the page.
+
 - **Do:** **Name, schedule and last run** line up, so they can be compared down the page.
 - **Don't:** **A stretched phone list.** The switch is a whole window away from its name.
 - **Checked by:** component
@@ -65,6 +69,8 @@ Selection and focus look different, because they can be on different rows.
 A page reads the width of the pane it was opened in. Parts inside the page follow the page, so a 280px list beside its detail stays in the wide layout. Window chrome reads the window.
 
 A narrow pane in a wide window shows the phone layout, still sized for its pointer.
+
+A side pane beside a terminal is a narrow pane. Its edge is the phone's 16px, with every chevron, mark and heading on it. It is a dense tool, so its rows keep their own height.
 
 - **Do:** **The pane is 360px, so it shows one level,** as on a phone.
 - **Don't:** **The window is wide, so it shows two panes,** in 360px.

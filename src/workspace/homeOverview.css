@@ -74,11 +74,6 @@
 		border: 1px solid var(--tds-line);
 		border-radius: var(--tds-radius);
 	}
-
-	/* The grid is as wide as the page, so the header's actions end where it does. */
-	.home-overview .tds-hd {
-		padding-right: var(--tds-g);
-	}
 }
 
 .home-widget--wide {
