@@ -73,7 +73,7 @@ export function FolderDetailsTooltip({
 	return createPortal(
 		<div
 			ref={ref}
-			className="folders-tree-details"
+			className="folders-tree-details tds-dark"
 			role="tooltip"
 			style={position}
 		>
