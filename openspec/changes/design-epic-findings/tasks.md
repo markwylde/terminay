@@ -1,0 +1,32 @@
+## 1. Wording (rules 27, 39 and 46)
+
+- [x] 1.1 Workflows say Working: filter, status word, counts, progress line, step word. Verified by `e2e/home-workflows.spec.ts`, `e2e/workflow-dag.spec.ts` and `scripts/workflows-home-ui.test.mjs`.
+- [x] 1.2 Command titles, the application menu's own items, the browser menu bar and native dialogs are sentence case. Verified by `scripts/terminay-menu.test.mjs`, `scripts/native-menu-host-contract.test.mjs` and `e2e/keyboard-shortcuts.spec.ts`.
+- [x] 1.3 Settings section and field labels, MCP permission groups and policies are sentence case. Verified by `e2e/settings.spec.ts`, `e2e/mcp-approvals.spec.ts` and `packages/server-core/test/mcp-approvals.test.mjs`.
+- [x] 1.4 "Pull requests" and "What's new" are the place names. Verified by `e2e/forge-pull-requests-and-issues.spec.ts`, `e2e/whats-new.spec.ts` and `e2e/home-sidebar.spec.ts`.
+- [x] 1.5 An ellipsis only where the item asks first. Verified by `e2e/file-explorer-sidebar.spec.ts`, `e2e/linked-folders.spec.ts` and `scripts/folder-menu-model.test.mjs`.
+- [x] 1.6 A recording's row says "Delete" on both layouts. Verified by `e2e/recordings.spec.ts`.
+- [x] 1.7 The `add-workflow-titles` delta says Working.
+
+## 2. Pane actions (rule 35)
+
+- [x] 2.1 Files and Documentation: Reload and Stop are words. Verified by `e2e/file-explorer-sidebar.spec.ts` and `e2e/documentation-background-index.spec.ts`.
+- [x] 2.2 Git tab panes: Refresh and Show all on Home in one More menu. Verified by `e2e/forge-pull-requests-and-issues.spec.ts` and `scripts/forge-ui.test.mjs`.
+
+## 3. Package parts and tokens (rule 28)
+
+- [x] 3.1 `Choice` takes `bare`, with a kitchen-sink entry. Verified by `packages/design-system/test/fields.test.mjs` and `e2e/design-system.spec.ts`.
+- [x] 3.2 The three native selects are `Choice`. Verified by `e2e/workflows.spec.ts`, `e2e/macros.spec.ts` and the `native-select` count of 0 in `scripts/ui-adherence/counts.json`.
+- [x] 3.3 The folder delete dialog's radios are one `Choice`. Verified by `e2e/linked-folders.spec.ts` and `scripts/folder-delete-dialog.test.mjs`.
+- [x] 3.4 The macro parameter dialog is one `Form card`; a missing input is said under its field; the preview reads the macro's steps. Verified by `e2e/macros.spec.ts`.
+- [x] 3.5 The pairing dialog, the Edit tab window and the compact edge drawer use tokens. Verified by the lower `raw-colour` and `raw-layer` counts in `scripts/ui-adherence/counts.json`.
+
+## 4. Narrow pages (rules 10, 12, 13, 38 and 62)
+
+- [x] 4.1 Bots: Sessions and Memories one level at a time, Files folds, the rail and preview follow the page at 600px. Verified by `e2e/bots.spec.ts` and `src/workspace/bots/botPaneWidth.test.ts`.
+- [x] 4.2 Compact section tabs fold into one choice when they do not fit. Verified by `e2e/forge-pull-requests-and-issues.spec.ts` and `e2e/compact-section-pages.spec.ts`.
+
+## 5. Checks
+
+- [x] 5.1 `npx tsc --noEmit`, `npx biome lint` on the changed files, `npm run test:ui-adherence`, and `node scripts/ui-adherence/counts.mjs` pass; `counts.json` records the lower counts.
+- [x] 5.2 `openspec validate design-epic-findings --strict` passes, and `openspec validate --all` fails only where `main` does.

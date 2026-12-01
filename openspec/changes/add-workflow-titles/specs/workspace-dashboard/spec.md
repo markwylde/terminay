@@ -81,7 +81,7 @@ The section SHALL offer a text filter that shows only workflows whose title, nam
 
 ### Requirement: Workflows grouping
 
-The section SHALL offer grouping by **None**, **Project**, or **Workflow**. By Project, each project's workflows SHALL form one group named by the project; by Workflow, workflows sharing a name SHALL form one group named by it. Each group SHALL state how many workflows it holds and how many have each of the Needs you, Running, and Done tones. Groups SHALL be ordered by their first workflow under the chosen sort. A column SHALL NOT repeat the project or workflow name its group shows, except as its label.
+The section SHALL offer grouping by **None**, **Project**, or **Workflow**. By Project, each project's workflows SHALL form one group named by the project; by Workflow, workflows sharing a name SHALL form one group named by it. Each group SHALL state how many workflows it holds and how many have each of the Needs you, Working, and Done tones. Groups SHALL be ordered by their first workflow under the chosen sort. A column SHALL NOT repeat the project or workflow name its group shows, except as its label.
 
 #### Scenario: Grouping by project
 
@@ -95,7 +95,7 @@ The section SHALL offer grouping by **None**, **Project**, or **Workflow**. By P
 
 ### Requirement: Workflows sort
 
-The section SHALL offer four sorts. **Needs you first** SHALL order by tone (Needs you, Running, Idle, Done), then by most recent step time. **Recently updated** SHALL order by the latest start or end time of any step, newest first, with workflows that have none last. **Most progress** SHALL order by share of steps done, most first. **Name** SHALL order by the label shown, then workflow name, then terminal title.
+The section SHALL offer four sorts. **Needs you first** SHALL order by tone (Needs you, Working, Idle, Done), then by most recent step time. **Recently updated** SHALL order by the latest start or end time of any step, newest first, with workflows that have none last. **Most progress** SHALL order by share of steps done, most first. **Name** SHALL order by the label shown, then workflow name, then terminal title.
 
 #### Scenario: Needs you first
 
