@@ -1329,10 +1329,11 @@ textarea.tds-input {
 	width: 6px;
 	height: 6px;
 	margin: 2px;
-	background: var(--tds-accent);
+	/* Needs you is the urgent colour everywhere; its ring tells it from Failed. */
+	background: var(--tds-failed);
 	box-shadow:
 		0 0 0 1px var(--tds-page),
-		0 0 0 2px var(--tds-accent);
+		0 0 0 2px var(--tds-failed);
 }
 .tds-dot[data-status="queued"] {
 	border: 2px dotted var(--tds-second);

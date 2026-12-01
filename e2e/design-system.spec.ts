@@ -719,6 +719,32 @@ test('a tab shows how many things its place holds, and a pressed button says it 
 	await expect(chat).toHaveAttribute('aria-pressed', 'false');
 });
 
+test('Needs you is marked in the urgent colour, the same as Failed, and keeps its own shape', async ({
+	page,
+}) => {
+	await open(page, 'status', 390);
+	const marks = await page.evaluate(() => {
+		const style = (status: string) =>
+			getComputedStyle(
+				document.querySelector(
+					`[data-entry="status"] .tds-dot[data-status="${status}"]`,
+				) as HTMLElement,
+			);
+		const needs = style('needs-you');
+		const failed = style('failed');
+		return {
+			needs: needs.backgroundColor,
+			ring: needs.boxShadow,
+			failed: failed.backgroundColor,
+			needsRadius: needs.borderTopLeftRadius,
+			failedRadius: failed.borderTopLeftRadius,
+		};
+	});
+	expect(marks.needs).toBe(marks.failed);
+	expect(marks.ring).toContain(marks.failed);
+	expect(marks.needsRadius).not.toBe(marks.failedRadius);
+});
+
 test('code in a card is as wide as the card, however wide the pane', async ({
 	page,
 }) => {

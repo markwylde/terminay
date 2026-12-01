@@ -94,14 +94,6 @@
 	border-color: color-mix(in srgb, var(--home-needs) 55%, var(--tds-line));
 }
 
-/* The shared needs-you mark, in Home's needs-you colour. */
-.home-overview .tds-dot[data-status="needs-you"] {
-	background: var(--home-needs);
-	box-shadow:
-		0 0 0 1px var(--tds-page),
-		0 0 0 2px var(--home-needs);
-}
-
 .home-widget__title {
 	display: flex;
 	align-items: center;
