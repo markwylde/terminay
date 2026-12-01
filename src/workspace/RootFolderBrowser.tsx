@@ -1,4 +1,5 @@
 import type { BrowseRootFoldersResult } from '@terminay/client-core';
+import { Button } from '@terminay/design-system';
 import { Folder, FolderOpen } from 'lucide-react';
 import {
 	type JSX,
@@ -431,7 +432,7 @@ export function RootFolderBrowserView({
 
 	return (
 		<div
-			className="project-edit-modal root-folder-browser"
+			className="project-edit-modal root-folder-browser tds-dark"
 			data-terminay-root-folder-browser="true"
 			data-state={listing?.state ?? 'none'}
 			aria-busy={listing?.state === 'loading' || choosing || undefined}
@@ -576,20 +577,18 @@ export function RootFolderBrowserView({
 						<kbd>↵</kbd> open
 					</span>
 				</div>
-				<button type="button" onClick={onCancel}>
-					Cancel
-				</button>
-				<button
-					type="button"
+				<Button
+					kind="primary"
 					className="root-folder-browser__choose"
-					disabled={targetName === null || choosing}
+					off={targetName === null || choosing}
 					onMouseDown={(event) => event.preventDefault()}
 					onClick={onChoose}
 					title={targetName === null ? undefined : `Open ${targetName}`}
 					data-terminay-root-folder-choose="true"
 				>
 					{targetName === null ? 'Open' : `Open “${targetName}”`}
-				</button>
+				</Button>
+				<Button onClick={onCancel}>Cancel</Button>
 			</div>
 		</div>
 	);
