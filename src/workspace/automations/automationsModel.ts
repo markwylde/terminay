@@ -278,27 +278,30 @@ const SKIP_REASONS: Readonly<Record<AutomationSkipReason, string>> =
 
 export type RunTone = 'running' | 'success' | 'failure' | 'neutral';
 
-/** A run's outcome in words, and the tone to show it in. */
+/**
+ * A run's outcome in words, and the tone to show it in. The words are the ones
+ * `runStatus` gives the wide pages, so a phone and a desktop say the same.
+ */
 export function describeRunOutcome(
 	run: Pick<
 		AutomationRunEntry,
 		'status' | 'outcome' | 'exitCode' | 'skipReason' | 'reason'
 	>,
 ): Readonly<{ label: string; tone: RunTone }> {
-	if (run.status === 'running') return { label: 'Running', tone: 'running' };
+	if (run.status === 'running') return { label: 'Working', tone: 'running' };
 	switch (run.outcome) {
 		case 'succeeded':
-			return { label: 'Succeeded', tone: 'success' };
+			return { label: 'Done', tone: 'success' };
 		case 'failed':
 			return {
 				label:
 					run.exitCode === undefined
 						? 'Failed'
-						: `Failed (exit ${run.exitCode})`,
+						: `Failed, exit ${run.exitCode}`,
 				tone: 'failure',
 			};
 		case 'timedOut':
-			return { label: 'Timed out', tone: 'failure' };
+			return { label: 'Failed, timed out', tone: 'failure' };
 		case 'stopped':
 			return { label: 'Stopped', tone: 'neutral' };
 		case 'skipped': {
@@ -307,12 +310,12 @@ export function describeRunOutcome(
 					? run.reason
 					: SKIP_REASONS[run.skipReason];
 			return {
-				label: why === undefined ? 'Skipped' : `Skipped: ${why}`,
+				label: why === undefined ? 'Stopped, skipped' : `Stopped, skipped: ${why}`,
 				tone: 'neutral',
 			};
 		}
 		default:
-			return { label: 'Finished', tone: 'neutral' };
+			return { label: 'Done', tone: 'neutral' };
 	}
 }
 

@@ -210,11 +210,13 @@ export function SharedRecordingsLibraryPane({
           }
         >
           {problem}
-          <Form card label="Find recordings">
-            {search}
-            {serverChoice}
-            {state}
-          </Form>
+          <div className="recordings-page__find">
+            <Form card label="Find recordings">
+              {search}
+              {serverChoice}
+              {state}
+            </Form>
+          </div>
           {groupedRecordings.map(([date, items]) => (
             <Section key={date} title={formatGroupDate(date)}>
               <Form card label={formatGroupDate(date)}>

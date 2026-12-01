@@ -200,12 +200,12 @@ test('subject actions are offered only for terminal-subject events', () => {
 
 test('run outcomes read as words with a tone', () => {
 	assert.deepEqual(describeRunOutcome({ status: 'running' }), {
-		label: 'Running',
+		label: 'Working',
 		tone: 'running',
 	});
 	assert.deepEqual(
 		describeRunOutcome({ status: 'finished', outcome: 'failed', exitCode: 2 }),
-		{ label: 'Failed (exit 2)', tone: 'failure' },
+		{ label: 'Failed, exit 2', tone: 'failure' },
 	);
 	assert.equal(
 		describeRunOutcome({
@@ -213,7 +213,7 @@ test('run outcomes read as words with a tone', () => {
 			outcome: 'skipped',
 			skipReason: 'previousRunStillRunning',
 		}).label,
-		'Skipped: the previous run was still running',
+		'Stopped, skipped: the previous run was still running',
 	);
 	assert.equal(overviewOutcome({ status: 'finished', outcome: 'succeeded' }), 'success');
 	assert.equal(overviewOutcome({ status: 'finished', outcome: 'stopped' }), 'cancelled');

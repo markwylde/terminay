@@ -6,7 +6,7 @@ Settings and the bots screens are built from the design system and look like one
 
 - Automations: the list, an automation, a run, the editor and the missed-schedules notice are named cards of rows. Selects are the shared choice, on/off settings are switches, text is the shared field. A run's outcome is one of the shared status words. Delete is under More and asks through the shared confirmation. Save always answers and says what is wrong on its field.
 - Home overview: the widget grid stays a grid; each tile is a card with its name and icon above its content, and the lists inside are shared rows. Customise and Done are shared buttons in the header; Reset is under More beside Done.
-- Tabs dashboard: List is a named card for each project; Board and Projects keep their columns and tiles as cards. The filter is the first row of the first card, with the summary; Group by project stays in the header.
+- Tabs dashboard: List is a card for each project, whose first row is the project; Board and Projects keep their columns and tiles as cards. The filter is the first row of the first card, with the summary and no other words; Group by project stays in the header.
 - Workflows: filters are one card with the search first; view options are shared menus and buttons; workflow tiles stay tiles.
 - Recordings: the search is the first row, each day is a named card of rows, Replay and Delete are under More on the row, and the replay's facts are a card.
 - Compact switcher and compact section pages: shared icon buttons, buttons, search, switches and choices; rows are bands to both edges; both palettes read the shared tokens.

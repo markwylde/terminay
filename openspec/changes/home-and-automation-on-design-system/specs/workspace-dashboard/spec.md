@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Home screens are built from shared parts in cards
-The Home overview, the Tabs dashboard, the Workflows section, Home's empty state and Home's notices SHALL be built from the shared parts. Each group SHALL have its name above a card that holds its rows, and no label, help or empty message SHALL sit on the bare page. The screens SHALL be dark whatever the system's colour setting.
+The Home overview, the Tabs dashboard, the Workflows section, Home's empty state and Home's notices SHALL be built from the shared parts. Each group SHALL be a card that holds its rows, named above the card or by its first row, and no label, help or empty message SHALL sit on the bare page. The screens SHALL be dark whatever the system's colour setting.
 
 #### Scenario: The overview on a wide Home
 - **WHEN** a user opens Home 1280px wide
@@ -9,7 +9,8 @@ The Home overview, the Tabs dashboard, the Workflows section, Home's empty state
 
 #### Scenario: The Tabs list
 - **WHEN** a user opens Tabs in the List view with two projects
-- **THEN** each project is a named card holding one row for each of its panels, with the panel's status indicator, icon and title
+- **THEN** each project is a card whose first row is the project, with its colour and counts, followed by one row for each of its panels, with the panel's status indicator, icon and title
+- **AND** the project's name appears once
 
 #### Scenario: A filter that matches nothing
 - **WHEN** a user types a filter that matches nothing in Tabs

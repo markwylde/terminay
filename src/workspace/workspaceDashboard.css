@@ -713,6 +713,16 @@
 
 /* From 600px the shared cards start 8px in and stop 16px short; so do these. */
 @container tds-page (min-width: 600px) {
+	/* The cards are as wide as the page, so the header's actions end where they do. */
+	.workspace-dashboard .tds-hd {
+		padding-right: var(--tds-g);
+	}
+
+	/* The first card has no name above it, so it stands off the header itself. */
+	.workspace-dashboard__top {
+		padding-top: 16px;
+	}
+
 	.workspace-dashboard__board,
 	.workspace-dashboard__lanes {
 		padding-right: 16px;

@@ -27,4 +27,6 @@ ADR 0156 puts shared UI in `packages/design-system` and measures it against the 
 
 - Tests that read status text, class names or native selects changed with the wording and markup. They now use roles, names and data attributes.
 - A confirmation opened from these screens is dark while one opened from the rest of the workspace follows the system.
-- In the Tabs list a project's name is above its card and on its first row, because the row is what activates the project.
+- In the Tabs list a project's name is on its card's first row only, with its colour and counts, because that row is what activates the project. The filter card has no name above it either: the search says what it is.
+- Needs you on the Home overview is the failed red, on the tile's border, its marks, the legend and a workflow's segment, because the Workflows section draws it so and blue reads as selected or working.
+- A phone's Automations list says a run's outcome in the same words as the wide list.

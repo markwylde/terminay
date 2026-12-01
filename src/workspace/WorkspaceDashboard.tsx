@@ -1223,65 +1223,57 @@ export function WorkspaceDashboard({
 					}
 				>
 					<div className="workspace-dashboard__top">
-						<Section title="Workspace">
-							<Form card label="Filter and summary">
-								<Search
-									label="Filter the dashboard"
-									hint="Filter projects, tabs, agents…"
-									value={filter}
-									onChange={setFilter}
-									count={matches}
-									data={{ 'data-terminay-dashboard-filter': 'true' }}
-								/>
-								<CardPart
-									help={
-										namesServers
-											? 'Every project, tab, and agent on every attached server.'
-											: 'Every project, tab, and agent in this workspace.'
-									}
-								>
-									<div className="workspace-dashboard__summary">
+						<Form card label="Filter and summary">
+							<Search
+								label="Filter the dashboard"
+								hint="Filter projects, tabs, agents…"
+								value={filter}
+								onChange={setFilter}
+								count={matches}
+								data={{ 'data-terminay-dashboard-filter': 'true' }}
+							/>
+							<CardPart>
+								<div className="workspace-dashboard__summary">
+									<SummaryChip
+										count={summary.attention}
+										label="need you"
+										tone="attention"
+									/>
+									<SummaryChip
+										count={summary.working}
+										label="working"
+										tone="working"
+									/>
+									<SummaryChip count={summary.done} label="done" tone="done" />
+									<SummaryChip count={summary.idle} label="idle" tone="idle" />
+									{summary.untracked > 0 ? (
 										<SummaryChip
-											count={summary.attention}
-											label="need you"
-											tone="attention"
+											count={summary.untracked}
+											label="untracked"
+											tone="untracked"
 										/>
-										<SummaryChip
-											count={summary.working}
-											label="working"
-											tone="working"
-										/>
-										<SummaryChip count={summary.done} label="done" tone="done" />
-										<SummaryChip count={summary.idle} label="idle" tone="idle" />
-										{summary.untracked > 0 ? (
-											<SummaryChip
-												count={summary.untracked}
-												label="untracked"
-												tone="untracked"
-											/>
-										) : null}
-										<span className="workspace-dashboard__summary-projects">
-											{summary.projects} project
-											{summary.projects === 1 ? '' : 's'}
-										</span>
-										{filtering ? (
-											<span className="workspace-dashboard__filtered">
-												<span className="workspace-dashboard__filtered-by">
-													Filtered by “{term}”
-												</span>
-												<Button
-													kind="quiet"
-													data-terminay-dashboard-clear-filter="true"
-													onClick={() => setFilter('')}
-												>
-													Clear filter
-												</Button>
+									) : null}
+									<span className="workspace-dashboard__summary-projects">
+										{summary.projects} project
+										{summary.projects === 1 ? '' : 's'}
+									</span>
+									{filtering ? (
+										<span className="workspace-dashboard__filtered">
+											<span className="workspace-dashboard__filtered-by">
+												Filtered by “{term}”
 											</span>
-										) : null}
-									</div>
-								</CardPart>
-							</Form>
-						</Section>
+											<Button
+												kind="quiet"
+												data-terminay-dashboard-clear-filter="true"
+												onClick={() => setFilter('')}
+											>
+												Clear filter
+											</Button>
+										</span>
+									) : null}
+								</div>
+							</CardPart>
+						</Form>
 					</div>
 					<DashboardBody
 						boardGrouped={boardGrouped}
@@ -1427,31 +1419,22 @@ function DashboardBody({
 			{listGroups.map(({ head, panels }) => {
 				const name = `${head.row.emoji ? `${head.row.emoji} ` : ''}${head.row.title}`;
 				return (
-					<Section
-						key={head.key}
-						title={
-							head.serverLabel === undefined
-								? name
-								: `${name} · ${head.serverLabel}`
-						}
-					>
-						<Form card label={name}>
-							<ProjectRow
-								onActivate={() => onActivate(head.serverId, head.row)}
-								row={head.row}
-								serverLabel={head.serverLabel}
+					<Form card key={head.key} label={name}>
+						<ProjectRow
+							onActivate={() => onActivate(head.serverId, head.row)}
+							row={head.row}
+							serverLabel={head.serverLabel}
+						/>
+						{panels.map(({ key, row, serverId, serverLabel }) => (
+							<PanelRow
+								key={key}
+								now={now}
+								onActivate={() => onActivate(serverId, row)}
+								row={row}
+								serverLabel={serverLabel}
 							/>
-							{panels.map(({ key, row, serverId, serverLabel }) => (
-								<PanelRow
-									key={key}
-									now={now}
-									onActivate={() => onActivate(serverId, row)}
-									row={row}
-									serverLabel={serverLabel}
-								/>
-							))}
-						</Form>
-					</Section>
+						))}
+					</Form>
 				);
 			})}
 		</div>
