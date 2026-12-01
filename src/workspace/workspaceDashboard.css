@@ -192,7 +192,6 @@
 /* The status in a word, beside the dot that repeats it. */
 .workspace-dashboard__row-state {
 	font-size: var(--tds-size-small);
-	text-transform: capitalize;
 }
 
 .workspace-dashboard__row-end {

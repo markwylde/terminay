@@ -123,6 +123,9 @@ export function RecordingsCompactPage({
 	let body: ReactNode;
 	if (isLoading && recordings.length === 0) {
 		body = <CompactEmpty title="Loading recordings…" />;
+	} else if (recordings.length === 0 && banner !== undefined) {
+		// The banner says the read failed; "none yet" would be untrue.
+		body = null;
 	} else if (recordings.length === 0) {
 		body = (
 			<CompactEmpty title="No recordings yet">
