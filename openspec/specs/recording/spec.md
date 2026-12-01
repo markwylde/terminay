@@ -439,7 +439,7 @@ When reading the recordings fails after they were read before, the timeline SHAL
 - **THEN** the notice goes and the timeline shows what was read
 
 ### Requirement: Deleting a recording offers Undo
-In the Recordings section of Home, where the timeline is a page, deleting a finished recording from its row or its replay SHALL ask nothing: it leaves the timeline and a toast there offers Undo for 10 seconds. The server SHALL be told only when the toast goes. Undo SHALL put the recording back. A refused deletion SHALL put it back and say why. Where no timeline can show the toast, deleting SHALL ask through the shared confirmation.
+In the Recordings section of Home, on a wide window and on a phone alike, deleting a finished recording from its row or its replay SHALL ask nothing: it leaves the timeline and a toast there offers Undo for 10 seconds. The server SHALL be told only when the toast goes. Undo SHALL put the recording back. A refused deletion SHALL put it back and say why. Where no timeline can show the toast, deleting SHALL ask through the shared confirmation.
 
 #### Scenario: Deleting from a replay
 - **WHEN** a user deletes a recording from its replay tab
@@ -453,6 +453,14 @@ In the Recordings section of Home, where the timeline is a page, deleting a fini
 - **WHEN** the toast is closed or its time runs out
 - **THEN** the cast and metadata files are deleted and a fresh read no longer lists the recording
 
+#### Scenario: Deleting on a phone
+- **WHEN** a user chooses Delete recording from a row's More control on a phone's Recordings page
+- **THEN** nothing is asked, the row leaves the page and a toast along its bottom edge offers Undo
+
+#### Scenario: Undo on a phone
+- **WHEN** the user presses Undo on that toast on a phone
+- **THEN** the recording is listed again under its day
+
 #### Scenario: No timeline to show the toast
-- **WHEN** a user deletes a recording from the Recordings window or from a phone's Recordings page
+- **WHEN** a user deletes a recording from the Recordings window
 - **THEN** the workspace asks before deleting and names the recording
