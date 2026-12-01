@@ -148,6 +148,12 @@ export type ChoiceProps = FieldNote & {
 	/** Shown when nothing is chosen. */
 	placeholder?: string;
 	off?: boolean;
+	/**
+	 * Only its box, for a place inside a sentence or a row of the product's own.
+	 * The label is spoken, not shown. `'mark'` shows the chosen option's mark
+	 * without its words.
+	 */
+	bare?: boolean | 'mark';
 	data?: Data;
 };
 
@@ -164,6 +170,7 @@ export function Choice({
 	help,
 	error,
 	retry,
+	bare,
 	data,
 }: ChoiceProps) {
 	const id = useId();
@@ -173,6 +180,62 @@ export function Choice({
 	const current = options.find((option) => option.value === value);
 	const close = () => setOpen(false);
 	const searches = options.length >= SEARCH_FROM;
+	const popup = (
+		<OptionPopup
+			id={`${id}-list`}
+			open={open}
+			onClose={close}
+			anchor={button}
+			label={label}
+			value={value}
+			options={options}
+			searches={searches}
+			fit={bare ? 'content' : 'box'}
+			onJoin={setJoin}
+			onPick={(next) => {
+				close();
+				if (next !== value) onChange(next);
+			}}
+		/>
+	);
+	const opens = {
+		type: 'button' as const,
+		ref: button,
+		role: 'combobox',
+		'aria-haspopup': 'listbox' as const,
+		'aria-expanded': open,
+		'aria-controls': open ? `${id}-list` : undefined,
+		'aria-disabled': off || undefined,
+		'data-value': value ?? '',
+		'data-open': join ?? undefined,
+		...data,
+		onClick: () => !off && setOpen((now) => !now),
+		onKeyDown: (event: KeyboardEvent) => {
+			if (off || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return;
+			event.preventDefault();
+			setOpen(true);
+		},
+	};
+	if (bare)
+		return (
+			<>
+				<button
+					{...opens}
+					className="tds-choice-bare tds-joined"
+					aria-label={label}
+					data-bare={bare === 'mark' ? 'mark' : ''}
+				>
+					{current?.mark || bare === 'mark' ? (
+						<span className="tds-slot">{current?.mark}</span>
+					) : null}
+					{bare === 'mark' ? null : (
+						<span className="tds-cut">{current?.label ?? value ?? placeholder}</span>
+					)}
+					<Icon of={ChevronDown} />
+				</button>
+				{popup}
+			</>
+		);
 	return (
 		<div className="tds-choice-field">
 			<div className="tds-choice">
@@ -180,26 +243,11 @@ export function Choice({
 					{label}
 				</span>
 				<button
-					type="button"
-					ref={button}
-					role="combobox"
+					{...opens}
 					className="tds-choice-box tds-joined"
-					aria-haspopup="listbox"
-					aria-expanded={open}
-					aria-controls={open ? `${id}-list` : undefined}
 					aria-labelledby={`${id}-label`}
 					aria-describedby={error || help ? `${id}-note` : undefined}
 					aria-invalid={error ? true : undefined}
-					aria-disabled={off || undefined}
-					data-value={value ?? ''}
-					data-open={join ?? undefined}
-					{...data}
-					onClick={() => !off && setOpen((now) => !now)}
-					onKeyDown={(event) => {
-						if (off || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return;
-						event.preventDefault();
-						setOpen(true);
-					}}
 				>
 					{current?.mark ? <span className="tds-slot">{current.mark}</span> : null}
 					<span className="tds-cut">{current?.label ?? value ?? placeholder}</span>
@@ -207,21 +255,7 @@ export function Choice({
 				</button>
 			</div>
 			<Note id={`${id}-note`} help={help} error={error} retry={retry} />
-			<OptionPopup
-				id={`${id}-list`}
-				open={open}
-				onClose={close}
-				anchor={button}
-				label={label}
-				value={value}
-				options={options}
-				searches={searches}
-				onJoin={setJoin}
-				onPick={(next) => {
-					close();
-					if (next !== value) onChange(next);
-				}}
-			/>
+			{popup}
 		</div>
 	);
 }
@@ -235,6 +269,7 @@ type OptionPopupProps = {
 	value: string | null;
 	options: Option[];
 	searches: boolean;
+	fit: 'box' | 'content';
 	onPick: (value: string) => void;
 	onJoin: (join: Join | null) => void;
 };
@@ -248,6 +283,7 @@ function OptionPopup({
 	value,
 	options,
 	searches,
+	fit,
 	onPick,
 	onJoin,
 }: OptionPopupProps) {
@@ -294,7 +330,7 @@ function OptionPopup({
 			onClose={onClose}
 			anchor={anchor}
 			title={label}
-			fit="box"
+			fit={fit}
 			focus={() =>
 				search.current ?? all().find((item) => item.ariaSelected === 'true') ?? all()[0]
 			}

@@ -911,8 +911,40 @@ textarea.tds-input {
 	cursor: default;
 	opacity: 0.5;
 }
-.tds-choice-box > .tds-icon {
+.tds-choice-box > .tds-icon,
+.tds-choice-bare > .tds-icon {
 	color: var(--tds-second);
+}
+/* A choice inside a sentence or a row of the product's own: only its box. */
+.tds-choice-bare {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	max-width: 100%;
+	min-height: var(--tds-hit);
+	padding: 4px 7px 4px 11px;
+	border: 1px solid var(--tds-field-line);
+	border-radius: var(--tds-radius);
+	background: var(--tds-row);
+	color: var(--tds-strong);
+	cursor: pointer;
+}
+.tds-choice-bare[data-bare="mark"] {
+	gap: 4px;
+	padding-inline: 7px 3px;
+}
+.tds-choice-bare[aria-disabled="true"] {
+	color: var(--tds-disabled);
+	cursor: default;
+}
+.tds-choice-bare:focus-visible {
+	outline: 2px solid var(--tds-accent);
+}
+.tds-choice-bare[data-open="bottom"],
+.tds-choice-bare[data-open="top"] {
+	outline: none;
+	border-color: transparent;
 }
 
 /* A card of settings: one ground, a line between each, nothing on the page behind. */
