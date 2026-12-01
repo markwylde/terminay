@@ -12,7 +12,7 @@
 - [x] 2.2 The Folders column uses the shared More glyph. Verified by `e2e/linked-folders.spec.ts`.
 - [x] 2.3 One wording for new files and folders, renames, the Kanban column and the macro dialog. Verified by `e2e/file-explorer-sidebar.spec.ts`, `e2e/folder-panel.spec.ts` and `e2e/linked-folders.spec.ts`.
 - [x] 2.4 The terminal link menu reads Copy text, Copy link, Open link, Open in browser. Verified by `scripts/terminal-context-menu.test.mjs` and `e2e/terminal-touch-tui.spec.ts`.
-- [x] 2.5 A folder counts "1 file · 1 folder", and its list shows Name and Size under 600px. Verified by `e2e/folder-panel.spec.ts` and the after screenshots.
+- [x] 2.5 A folder counts "1 file · 1 folder", and under 600px a List row is the name over one line of details. Verified by `e2e/folder-panel.spec.ts` and the after screenshots.
 - [x] 2.6 Waiting text uses the ellipsis character. Verified by `e2e/ai-tab-metadata.spec.ts` and `e2e/keyboard-shortcuts.spec.ts`.
 - [x] 2.7 The macro parameter dialog's buttons are the package's, action first. Verified by `npx tsc --noEmit`; no E2E reaches this dialog.
 

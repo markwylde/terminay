@@ -22,7 +22,7 @@ async function ignoreMissing<T>(operation: () => Promise<T>): Promise<T | undefi
   }
 }
 
-test('folder panel supports view modes navigation and refresh', async ({ createWorkspace, mainWindow }) => {
+test('folder panel supports view modes navigation and refresh', async ({ createWorkspace, electronApp, mainWindow }) => {
   const workspace = await createWorkspace({
     name: 'folder-panel',
     seed: {
@@ -62,6 +62,36 @@ test('folder panel supports view modes navigation and refresh', async ({ createW
   const subRow = mainWindow.locator('.folder-viewer__list-row').filter({ hasText: 'sub' })
   await expect(subRow).toContainText('folder')
   await expect(subRow).toContainText('16 B')
+
+  // Under 600px a row is its name over one line of details, and nothing
+  // scrolls sideways.
+  const browserWindow = await electronApp.browserWindow(mainWindow)
+  const wideBounds = await browserWindow.evaluate((win) => win.getBounds())
+  await browserWindow.evaluate((win, bounds) => win.setBounds(bounds), {
+    ...wideBounds,
+    width: 390,
+  })
+  await expect
+    .poll(() =>
+      innerRow.evaluate((row) => {
+        const [name, type, size, modified, created] = Array.from(row.children).map((cell) =>
+          (cell as HTMLElement).getBoundingClientRect(),
+        )
+        const list = row.closest('.folder-viewer__list') as HTMLElement
+        const scroller = list.parentElement as HTMLElement
+        return {
+          detailsUnderName: size.top >= name.bottom - 1 && Math.abs(size.top - modified.top) <= 1,
+          sizeFirst: size.left < modified.left && modified.left < type.left,
+          createdHidden: created.width === 0,
+          fits:
+            list.scrollWidth <= list.clientWidth + 1 &&
+            scroller.scrollWidth <= scroller.clientWidth + 1,
+        }
+      }),
+    )
+    .toEqual({ detailsUnderName: true, sizeFirst: true, createdHidden: true, fits: true })
+  await browserWindow.evaluate((win, bounds) => win.setBounds(bounds), wideBounds)
+  await expect(listHeader).toBeVisible()
 
   const upRow = mainWindow.locator('.folder-viewer__list-row--up')
   await expect(upRow).toBeVisible()
