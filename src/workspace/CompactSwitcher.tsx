@@ -1144,7 +1144,7 @@ function FolderPicker({
 			</div>
 			{shown.length === 0 ? (
 				<p className="compact-drawer__picker-empty" role="status">
-					No folders match “{query.trim()}”.
+					No folders match.
 				</p>
 			) : null}
 			<div

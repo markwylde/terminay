@@ -237,11 +237,10 @@ function HomeTabPanel({ api, params }: IDockviewPanelProps<HomeTabParams>) {
 		() => ({
 			close: () => forceClose(id),
 			openRecording: (target) => openRecording(target, id),
-			// A phone's timeline has no toast, so it is not brought forward.
-			...(isCompact ? {} : { showTimeline: () => openSection('recordings') }),
+			showTimeline: () => openSection('recordings'),
 			setTitle: host.setTitle,
 		}),
-		[forceClose, host.setTitle, id, isCompact, openRecording, openSection],
+		[forceClose, host.setTitle, id, openRecording, openSection],
 	);
 	const data = home.automations;
 	const { openBot } = home;

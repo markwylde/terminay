@@ -1628,7 +1628,7 @@ function TabsCompactPage({
 				<CompactEmpty title={`Nothing is ${TABS_COMPACT_LABELS[selected].toLowerCase()}`} />
 			) : (
 				<CompactEmpty
-					title={`Nothing matches “${term}”`}
+					title="Nothing matches this search."
 					action={{ label: 'Clear search', onActivate: () => onFilter('') }}
 				>
 					The workspace is not empty — clear the search to see it.

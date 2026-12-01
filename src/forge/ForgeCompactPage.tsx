@@ -34,13 +34,16 @@ import {
 	type ForgeKind,
 	type ForgeListItemView,
 	type ForgeRepositoryFocus,
+	type ForgeScopeOption,
 	type ForgeSourceOutcomeView,
 	type ForgeViewPreferences,
 	failedSourcesText,
 	forgeName,
 	groupByRepository,
+	ISSUE_SCOPES,
 	ISSUE_STATES,
 	itemKey,
+	PULL_REQUEST_SCOPES,
 	PULL_REQUEST_STATES,
 	relativeTime,
 	sameAccount,
@@ -50,21 +53,10 @@ import {
 } from './forgeModel.ts';
 import { ChecksChip, StateMark } from './ForgeViews.tsx';
 
-const SHORT_SCOPES: Readonly<
-	Record<ForgeKind, readonly Readonly<{ id: string; label: string }>[]>
-> = {
-	pullRequest: [
-		{ id: 'reviewRequested', label: 'Review' },
-		{ id: 'authored', label: 'Mine' },
-		{ id: 'involved', label: 'Involved' },
-		{ id: 'all', label: 'All' },
-	],
-	issue: [
-		{ id: 'assigned', label: 'Assigned' },
-		{ id: 'authored', label: 'Created' },
-		{ id: 'mentioned', label: 'Mentioned' },
-		{ id: 'all', label: 'All' },
-	],
+/** The scopes are named as the wide page names them. */
+const SCOPES: Readonly<Record<ForgeKind, readonly ForgeScopeOption[]>> = {
+	pullRequest: PULL_REQUEST_SCOPES,
+	issue: ISSUE_SCOPES,
 };
 
 /** The key a scope's result is counted under. */
@@ -139,7 +131,7 @@ export function ForgeCompactPage(
 			: props.accountOptions.find((option) =>
 					sameAccount(option.account, props.account),
 				);
-	const tabs: CompactTab[] = SHORT_SCOPES[kind].map((scope) => {
+	const tabs: CompactTab[] = SCOPES[kind].map((scope) => {
 		const seen = props.counts.get(
 			forgeCountKey(scope.id, preferences.state, props.repository, accountKey),
 		);
@@ -151,7 +143,7 @@ export function ForgeCompactPage(
 		};
 	});
 	const countLabels = new Map(
-		SHORT_SCOPES[kind].map((scope) => {
+		SCOPES[kind].map((scope) => {
 			const seen = props.counts.get(
 				forgeCountKey(scope.id, preferences.state, props.repository, accountKey),
 			);

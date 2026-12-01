@@ -586,7 +586,7 @@ test('On a phone, Workflows is a compact section page with tabs, a View options 
 	await expect(count('all')).toHaveText('1');
 	await expect(count('alert')).toHaveText('0');
 	await field.fill('zzz');
-	await expect(phone.locator('[data-compact-empty]')).toContainText('No workflow matches “zzz”');
+	await expect(phone.locator('[data-compact-empty]')).toContainText('No workflows match.');
 	await phone.getByRole('button', { name: 'Clear search' }).click();
 	await expect(rows).toHaveCount(2);
 	// Clearing keeps the field open, for another try.

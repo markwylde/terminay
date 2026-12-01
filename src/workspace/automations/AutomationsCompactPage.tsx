@@ -6,7 +6,7 @@
  * of All, which opens their list. The server selector is the only View option.
  */
 
-import { formatAgo, Switch } from '@terminay/design-system';
+import { formatAgo, Status, Switch } from '@terminay/design-system';
 import type {
 	AutomationDefinition,
 	AutomationRunEntry,
@@ -180,7 +180,14 @@ export function AutomationsCompactPage({
 									key={terminal.panelId}
 									lead={<SquareTerminal size={15} aria-hidden="true" />}
 									title={terminal.title}
-									detail={terminal.status === 'running' ? 'Running' : 'Exited'}
+									detail={
+										// The shared status words, as the wide list says them.
+										terminal.status === 'running' ? (
+											<Status status="working" />
+										) : (
+											<Status status="stopped" detail="exited" />
+										)
+									}
 									onActivate={() => onOpenTerminal(terminal.panelId)}
 									rowProps={{
 										'data-terminay-automation-terminal': terminal.sessionId,
