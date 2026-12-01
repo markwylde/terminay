@@ -454,7 +454,7 @@ test('only a not-controller refusal is retried; a declined permission is an answ
 	for (const other of [
 		{ code: 'forbidden' },
 		{ code: 'forbidden', details: { reason: 'declined' } },
-		{ code: 'forbidden', message: 'App Windows is set to Never Allow' },
+		{ code: 'forbidden', message: 'App windows is set to Never allow' },
 		{ code: 'validation', details: { reason: 'not-controller' } },
 		Object.assign(new Error('x'), { cause: { code: 'forbidden' } }),
 		new Error('network'),

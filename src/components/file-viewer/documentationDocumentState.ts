@@ -34,19 +34,19 @@ export function documentationUnsupportedMessage(
 ): string {
 	switch (reason) {
 		case 'too-large':
-			return 'This document is too large for Documentation mode. Open it in the normal File Viewer.';
+			return 'This document is too large for Documentation mode. Open it in the normal file viewer.';
 		case 'binary':
-			return 'Binary files cannot be edited in Documentation mode. Open this file in the normal File Viewer.';
+			return 'Binary files cannot be edited in Documentation mode. Open this file in the normal file viewer.';
 		case 'invalid-encoding':
-			return 'This document is not valid UTF-8. Open it in the normal File Viewer.';
+			return 'This document is not valid UTF-8. Open it in the normal file viewer.';
 		case 'missing':
 			return 'This document is no longer available at its canonical path.';
 		case 'unavailable':
 			return 'The file session authority is unavailable. Reconnect to the selected server and retry.';
 		case 'parser-failure':
-			return 'The editor could not parse this document. Your draft is retained; retry or open the File Viewer.';
+			return 'The editor could not parse this document. Your draft is retained; retry or open the file viewer.';
 		case 'not-markdown':
-			return 'Documentation mode requires a Markdown or MDX document. Open this file in the normal File Viewer.';
+			return 'Documentation mode requires a Markdown or MDX document. Open this file in the normal file viewer.';
 		case 'ready':
 			return '';
 	}

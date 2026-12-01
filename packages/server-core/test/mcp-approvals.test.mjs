@@ -77,14 +77,14 @@ test("defaults keep terminal tools frictionless and ask before managing automati
   );
 });
 
-test("allow runs at once and Never Allow refuses without a prompt", async () => {
+test("allow runs at once and Never allow refuses without a prompt", async () => {
   const events = journal();
   const service = new McpApprovalService({ eventJournal: events, policies: { ...DEFAULT_MCP_PERMISSIONS, automationsRead: "deny" } });
   assert.deepEqual(await service.authorize(request({ group: "terminalsManage" })), { ok: true });
   const denied = await service.authorize(request({ group: "automationsRead" }));
   assert.equal(denied.ok, false);
   assert.equal(denied.error.code, "permission_denied");
-  assert.match(denied.error.message, /Read Automations.*Settings > AI > Terminay MCP/);
+  assert.match(denied.error.message, /Read automations.*Settings > AI > Terminay MCP/);
   assert.equal(service.list().length, 0);
   assert.equal(events.events.length, 0);
 });
@@ -97,7 +97,7 @@ test("ask waits for a decision with no time limit, and the first decision wins",
   await tick();
   const [approval] = service.list();
   assert.equal(approval.summary, 'add the automation "Digest"');
-  assert.equal(approval.groupLabel, "Full Automation Management");
+  assert.equal(approval.groupLabel, "Full automation management");
   assert.equal(settled, undefined);
   // Journal events carry ids only; details are fetched with authority.
   assert.deepEqual(events.events.at(-1), {
@@ -125,7 +125,7 @@ test("decline refuses with permission_declined", async () => {
   assert.equal(outcome.error.code, "permission_declined");
 });
 
-test("Allow this session covers only the requesting terminal and never Never Allow", async () => {
+test("Allow this session covers only the requesting terminal and never Never allow", async () => {
   const service = new McpApprovalService();
   const first = service.authorize(request());
   await tick();

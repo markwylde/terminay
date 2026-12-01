@@ -212,7 +212,7 @@ test("a chat must name a terminal; naming one within reach works", async () => {
 
 // 4.3 groups and capabilities
 
-test("get_workflow is Read Terminals; create and update are Full Terminal Management", () => {
+test("get_workflow is Read terminals; create and update are Full terminal management", () => {
   assert.equal(CONTROL_PERMISSION_GROUPS.get_workflow, "terminalsRead");
   assert.equal(CONTROL_PERMISSION_GROUPS.create_workflow, "terminalsManage");
   assert.equal(CONTROL_PERMISSION_GROUPS.update_workflow_step, "terminalsManage");
@@ -462,7 +462,7 @@ test("create_workflow copies a template into the terminal and types nothing", as
   assert.equal((await call("get_workflow")).workflow.id, inline.workflow.id);
 });
 
-test("template reads are Read Terminals and writes are Workflow Templates, from either reach", async () => {
+test("template reads are Read terminals and writes are Workflow templates, from either reach", async () => {
   for (const op of ["list_workflow_templates", "get_workflow_template"])
     assert.equal(CONTROL_PERMISSION_GROUPS[op], "terminalsRead", op);
   for (const op of ["create_workflow_template", "update_workflow_template", "delete_workflow_template"])

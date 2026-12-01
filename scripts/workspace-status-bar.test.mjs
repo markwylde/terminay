@@ -4,22 +4,22 @@ import test from 'node:test';
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
-test('the Desktop View menu offers Show Status Bar as a checkbox bound to the setting', async () => {
+test('the Desktop View menu offers Show status bar as a checkbox bound to the setting', async () => {
 	const main = await read('electron/main.ts');
-	const item = main.slice(main.indexOf("label: 'Show Status Bar'"));
-	assert.notEqual(main.indexOf("label: 'Show Status Bar'"), -1);
+	const item = main.slice(main.indexOf("label: 'Show status bar'"));
+	assert.notEqual(main.indexOf("label: 'Show status bar'"), -1);
 	const block = item.slice(0, item.indexOf('}'));
 	assert.match(block, /type: 'checkbox'/u);
 	assert.match(block, /checked: settings\.showStatusBar/u);
 	assert.match(block, /sendCommandToFocusedWindow\('toggle-status-bar'\)/u);
 });
 
-test('the browser View menu offers a checked Show Status Bar item', async () => {
+test('the browser View menu offers a checked Show status bar item', async () => {
 	const workspace = await read('src/web/ConnectedWebRendererWorkspace.tsx');
 	const view = workspace.slice(workspace.indexOf('view: ['));
 	assert.match(
 		view,
-		/id: 'toggle-status-bar',\s*label: 'Show Status Bar',\s*checked: statusBarVisible,\s*onSelect: \(\) => dispatchCommand\('toggle-status-bar'\)/u,
+		/id: 'toggle-status-bar',\s*label: 'Show status bar',\s*checked: statusBarVisible,\s*onSelect: \(\) => dispatchCommand\('toggle-status-bar'\)/u,
 	);
 });
 
@@ -78,7 +78,7 @@ test('the Settings window can change the nested host stats setting', async () =>
 	assert.match(roots, /'hostStats'/u);
 });
 
-test('Settings offers the status bar items under Appearance > Status Bar and saves each move', async () => {
+test('Settings offers the status bar items under Appearance > Status bar and saves each move', async () => {
 	const source = await read('src/components/SettingsWindow.tsx');
 	assert.match(
 		source,

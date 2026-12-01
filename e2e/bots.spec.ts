@@ -913,21 +913,28 @@ test.describe('Home: Bots', () => {
 		await mainWindow.mouse.move(narrowEdge.x, narrowEdge.y);
 		await mainWindow.mouse.down();
 		await mainWindow.mouse.move(narrowEdge.x + 40, narrowEdge.y, { steps: 5 });
-		await setTabWidth('860px');
+		await setTabWidth('599px');
 		await expect(separator).toHaveCount(0);
 		await mainWindow.mouse.up();
 		await expect
 			.poll(() => panel.evaluate((el) => getComputedStyle(el).position))
 			.toBe('absolute');
-		await expect.poll(() => widthOf(panel)).toBe(860);
+		await expect.poll(() => widthOf(panel)).toBe(599);
 		expect(await remembered('botThread')).toBe(516);
 		await shot('bot-panes-03-thread-over-chat');
 		// Focus on a separator that goes away stays in the panel.
 		await setTabWidth('861px');
 		await separator.focus();
-		await setTabWidth('860px');
+		await setTabWidth('599px');
 		await expect(separator).toHaveCount(0);
 		await expect(panel).toBeFocused();
+		// From 600 pixels the panel is beside the chat again, at its minimum.
+		await setTabWidth('600px');
+		await expect
+			.poll(() => panel.evaluate((el) => getComputedStyle(el).position))
+			.not.toBe('absolute');
+		await expect.poll(() => widthOf(panel)).toBe(300);
+		await expect(separator).toHaveCount(0);
 		// Widening a panel already at its room keeps the chosen width.
 		await setTabWidth('900px');
 		await expect.poll(() => widthOf(panel)).toBe(480);
@@ -1054,10 +1061,34 @@ test.describe('Home: Bots', () => {
 		expect(await remembered('botFilesPreview')).toBe(400);
 		await shot('bot-panes-06-files');
 
-		// A narrow window hides the preview and sizes the list to its row.
-		await resizeWindow(800);
-		await expect(preview).toBeHidden({ timeout: 20_000 });
+		// Under 600 pixels of the page, whatever the window's width, a preview
+		// takes the file list's place and Close brings the list back.
+		const setPageWidth = (width: string) =>
+			bot.locator('.bots-tab').evaluate((element, next) => {
+				(element as HTMLElement).style.width = next;
+			}, width);
+		await setPageWidth('560px');
+		const fileList = bot.locator('.bots-files__list');
+		await expect(preview).toBeVisible();
+		await expect(fileList).toBeHidden();
 		await expect(filesSeparator).toHaveCount(0);
+		await shot('bot-panes-07-narrow-preview');
+		await preview.getByRole('button', { name: 'Close' }).click();
+		await expect(preview).toHaveCount(0);
+		// The table folds: a file is its name over its details, with no headings
+		// and nothing scrolling sideways.
+		const fileRow = files.locator('[data-terminay-bot-file="todo.md"]');
+		await expect(fileRow).toBeVisible();
+		expect(
+			(await files.locator('.bots-tbl thead').boundingBox())?.width ?? 0,
+		).toBeLessThanOrEqual(1);
+		const nameBox = (await fileRow.locator('td').nth(0).boundingBox())!;
+		const sizeBox = (await fileRow.locator('td').nth(1).boundingBox())!;
+		expect(sizeBox.y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height - 1);
+		expect(
+			await fileList.evaluate((el) => el.scrollWidth <= el.clientWidth),
+		).toBe(true);
+		await shot('bot-panes-07-narrow-files');
 		// Files is inside Environment, and a narrow tab lists its places behind the back link.
 		await backToEnvironment(bot);
 		const sessionsPlace = bot.locator(
@@ -1066,13 +1097,30 @@ test.describe('Home: Bots', () => {
 		if (!(await sessionsPlace.isVisible()))
 			await bot.locator('[data-terminay-bot-header] .tds-back').click();
 		await sessionsPlace.click();
+		// Sessions shows its list alone, then the session alone with a way back.
+		const sessionDetail = bot.locator('[data-terminay-bot-session]');
 		await expect(listSeparator).toHaveCount(0);
+		await expect(list).toBeVisible();
+		await expect(sessionDetail).toHaveCount(0);
 		await expect
-			.poll(async () =>
-				Math.abs((await widthOf(list)) - 0.44 * (await widthOf(wrap))),
-			)
+			.poll(async () => Math.abs((await widthOf(list)) - (await widthOf(wrap))))
 			.toBeLessThan(1);
 		await shot('bot-panes-07-narrow');
+		await bot.locator('[data-terminay-bot-session-row]').first().click();
+		await expect(sessionDetail).toBeVisible();
+		await expect(list).toBeHidden();
+		const sessionsBack = bot
+			.locator('[data-terminay-bot-header] .tds-back')
+			.filter({ hasText: 'Sessions' });
+		await expect(sessionsBack).toBeVisible();
+		await expect(
+			sessionDetail.getByRole('button', { name: 'Back to messages' }),
+		).toBeVisible();
+		await shot('bot-panes-08-narrow-session');
+		await sessionsBack.click();
+		await expect(list).toBeVisible();
+		await expect(sessionDetail).toHaveCount(0);
+		await setPageWidth('');
 		await resizeWindow(1280);
 		await expect(listSeparator).toBeVisible({ timeout: 20_000 });
 		await expect.poll(() => widthOf(list)).toBe(416);
@@ -1108,8 +1156,13 @@ test.describe('Home: Bots', () => {
 			'[data-compact-section="bots"]',
 		);
 		await expect(page).toBeVisible({ timeout: 20_000 });
+		// Four tabs with their counts do not fit 390px, so they are one choice
+		// (rule 13); the tabs stay in the page for a wider one.
 		for (const id of ['all', 'working', 'needs-you', 'stopped'])
-			await expect(page.locator(`[data-compact-tab="${id}"]`)).toBeVisible();
+			await expect(page.locator(`[data-compact-tab="${id}"]`)).toHaveCount(1);
+		await expect(page.locator('[data-compact-tabs-choice]')).toContainText(
+			'All (1)',
+		);
 		await expect(
 			page.locator('[data-compact-tab="all"] [data-compact-tab-count]'),
 		).toHaveText('1');

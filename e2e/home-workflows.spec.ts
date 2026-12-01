@@ -632,7 +632,7 @@ test('On a phone, Workflows is a compact section page with tabs, a View options 
 	await setWindowSize(mainWindow, electronApp, { x: desktop.x, y: desktop.y, ...PHONE });
 	await expect(phone).toBeVisible({ timeout: READY_TIMEOUT_MS });
 	await expect(tab('all')).toHaveAttribute('aria-selected', 'true');
-	await expect(phone.locator('[data-compact-applied-token="statuses"]')).toHaveText('Needs you, Running');
+	await expect(phone.locator('[data-compact-applied-token="statuses"]')).toHaveText('Needs you, Working');
 	await expect(rows).toHaveCount(0);
 	// A search typed on the phone is the wide filter's text.
 	await phone.locator('[data-compact-search-open]').click();

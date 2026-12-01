@@ -208,7 +208,7 @@ export class DesktopServerOwnedExposure {
 
 	async createPairingLink(): Promise<RemoteAccessStatus> {
 		if (this.requireExposure().status.exposure.state !== 'exposed')
-			throw new Error('Remote Access is not exposed.');
+			throw new Error('Remote access is not exposed.');
 		const hosted = this.hosted;
 		if (hosted === undefined)
 			throw new Error('Hosted pairing is not available.');
@@ -219,14 +219,14 @@ export class DesktopServerOwnedExposure {
 	async rotate(): Promise<RemoteAccessStatus> {
 		const current = this.requireExposure();
 		if (current.status.exposure.state !== 'exposed')
-			throw new Error('Remote Access is not exposed.');
+			throw new Error('Remote access is not exposed.');
 		if (this.webRtcUnavailableReason !== undefined)
 			throw new Error(this.webRtcUnavailableReason);
 		this.hostKey = this.requireHostKey();
 		await this.ensureWebRtcRuntimeAvailable?.();
 		const origin = this.sessionOrigin;
 		if (origin === undefined)
-			throw new Error('Remote Access session origin is unavailable.');
+			throw new Error('Remote access session origin is unavailable.');
 		const candidate = this.factory(origin);
 		candidate.start();
 		let hosted: HostedPairingHost | undefined;
@@ -414,7 +414,7 @@ export class DesktopServerOwnedExposure {
 
 	private requireExposure(): ServerRemoteExposure {
 		if (this.exposure === undefined)
-			throw new Error('Remote Access session origin is unavailable.');
+			throw new Error('Remote access session origin is unavailable.');
 		return this.exposure;
 	}
 }
@@ -424,7 +424,7 @@ function normalizeSessionOrigin(address: string): string {
 	try {
 		parsed = new URL(address);
 	} catch {
-		throw new TypeError('Remote Access session origin is invalid.');
+		throw new TypeError('Remote access session origin is invalid.');
 	}
 	const loopbackHttp =
 		parsed.protocol === 'http:' &&
@@ -438,7 +438,7 @@ function normalizeSessionOrigin(address: string): string {
 		parsed.hash
 	) {
 		throw new TypeError(
-			'Remote Access session origin must be an exact HTTPS or loopback HTTP origin.',
+			'Remote access session origin must be an exact HTTPS or loopback HTTP origin.',
 		);
 	}
 	return parsed.origin;

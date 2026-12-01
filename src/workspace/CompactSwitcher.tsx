@@ -1032,7 +1032,7 @@ function ServersPanel({
 					<span className="compact-drawer__server-glyph" aria-hidden="true">
 						<Monitor size={16} />
 					</span>
-					<span className="compact-drawer__server-name">Show Desktop</span>
+					<span className="compact-drawer__server-name">Show desktop</span>
 				</button>
 			)}
 			{upgrades ? (
@@ -1413,7 +1413,7 @@ export function CompactSwitcher(props: CompactSwitcherProps) {
 				items.push({
 					kind: 'action',
 					key: 'rename',
-					label: 'Rename',
+					label: 'Rename…',
 					icon: <Pencil size={14} />,
 					onSelect: () => {
 						setLayer(null);

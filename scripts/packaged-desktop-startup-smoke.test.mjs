@@ -445,7 +445,7 @@ async function stubTerminayDotCom(context) {
 				body: JSON.stringify({ id: '2026-11', title: 'November 2026', published: '2026-11-17' }),
 			});
 		}
-		return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>What’s New</title>' });
+		return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>What’s new</title>' });
 	});
 }
 

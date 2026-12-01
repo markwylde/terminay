@@ -28,7 +28,7 @@ const hostActions = (page: Page) =>
 	);
 
 const remoteList = (page: Page) =>
-	page.getByRole('navigation', { name: 'Remote Access' });
+	page.getByRole('navigation', { name: 'Remote access' });
 const listItem = (page: Page, name: string) =>
 	remoteList(page).getByRole('button', { name: new RegExp(`^${name}`, 'u') });
 /** The whole row of a list item: its name and, under it, its state. */
@@ -45,7 +45,7 @@ const savedServerLabels = (page: Page) =>
 		.locator('.settings-list-item-label');
 const detailTitle = (page: Page) => page.locator('.settings-detail-title');
 
-test('Opening Remote Access shows This server, then the saved servers, with exposure selected', async ({
+test('Opening Remote access shows This server, then the saved servers, with exposure selected', async ({
 	page,
 }) => {
 	await page.goto(fixtureUrl());
@@ -246,7 +246,7 @@ test('a development build and an absent version name the untagged image', async 
 	}
 });
 
-test('at phone width Remote Access shows one column at a time and commands wrap', async ({
+test('at phone width Remote access shows one column at a time and commands wrap', async ({
 	browser,
 }) => {
 	const context = await browser.newContext({
@@ -259,7 +259,7 @@ test('at phone width Remote Access shows one column at a time and commands wrap'
 	const shell = page.locator('.settings-shell');
 	await expect(shell).toHaveAttribute('data-settings-layout', 'narrow');
 	// The back control is labelled by the column it returns to.
-	await page.getByRole('button', { name: /Remote Access/u }).first().tap();
+	await page.getByRole('button', { name: /Remote access/u }).first().tap();
 	await expect(listItem(page, 'studio.example')).toBeVisible();
 	await page.getByRole('button', { name: 'Add server…' }).tap();
 	await expect(page.getByRole('form', { name: 'Add connection' })).toBeVisible();

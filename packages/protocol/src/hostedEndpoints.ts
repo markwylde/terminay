@@ -101,7 +101,7 @@ function parseOriginLike(
 
 function compileTemplate(raw: string): CompiledTemplate {
 	const field = 'sessionServer';
-	const label = 'Session Server';
+	const label = 'Session server';
 	const value = String(raw ?? '').trim().toLowerCase();
 	if (!value) throw new HostedEndpointsError(field, `${label} is required.`);
 	if (value.includes(PLACEHOLDER_SENTINEL)) {
@@ -200,19 +200,19 @@ export function parseHostedEndpoints(
 	input: Readonly<{ appServer?: unknown; sessionServer?: unknown }>,
 ): HostedEndpoints {
 	const rawApp = String(input.appServer ?? '').trim().toLowerCase();
-	if (!rawApp) throw new HostedEndpointsError('appServer', 'App Server is required.');
+	if (!rawApp) throw new HostedEndpointsError('appServer', 'App server is required.');
 	if (rawApp.includes(SESSION_PLACEHOLDER)) {
 		throw new HostedEndpointsError(
 			'appServer',
-			`App Server is one exact origin and must not contain ${SESSION_PLACEHOLDER}.`,
+			`App server is one exact origin and must not contain ${SESSION_PLACEHOLDER}.`,
 		);
 	}
-	const appServer = parseOriginLike('appServer', 'App Server', rawApp).origin;
+	const appServer = parseOriginLike('appServer', 'App server', rawApp).origin;
 	const template = compileTemplate(String(input.sessionServer ?? ''));
 	if (matchTemplate(template, appServer) !== undefined) {
 		throw new HostedEndpointsError(
 			'appServer',
-			'App Server must not be a host the Session Server template can produce.',
+			'App server must not be a host the Session server template can produce.',
 		);
 	}
 	const endpoints: HostedEndpoints = Object.freeze({

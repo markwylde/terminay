@@ -473,7 +473,7 @@ export function describeConnectionMetrics(
 		...(summary.enabled
 			? {}
 			: {
-					note: 'Recording is off. Turn on Settings > Remote Access > Record connection timings to collect samples.',
+					note: 'Recording is off. Turn on Settings > Remote access > Record connection timings to collect samples.',
 				}),
 		samples: summary.count,
 		...(summary.since === undefined

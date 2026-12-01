@@ -10,7 +10,8 @@ import {
 } from '../../src/shared/SharedSettingsRouteBody';
 import '../../src/settings.css';
 
-type Open = 'settings' | 'performance-log' | 'about' | 'edit-tab' | 'settings-columns' | null;
+type WindowName = 'settings' | 'performance-log' | 'settings-columns';
+type DialogName = 'about' | 'edit-tab';
 
 /** The Settings default size in the connected browser workspace. */
 const SETTINGS_DEFAULT_SIZE = { width: 1480, height: 820 };
@@ -48,62 +49,93 @@ function SettingsColumns() {
 	);
 }
 
-/** The real window frame around stand-in content, one opener per kind. */
-function Harness() {
-	const [open, setOpen] = useState<Open>(null);
+/** A management window with stand-in content and a dialog of its own. */
+function ManagementWindow({
+	front,
+	id,
+	onClose,
+}: Readonly<{ front: number; id: 'settings' | 'performance-log'; onClose: () => void }>) {
 	const [pairing, setPairing] = useState(false);
-	const close = () => setOpen(null);
+	return (
+		<InPageWindow
+			front={front}
+			kind={{ resizable: true, id, defaultSize: { width: 900, height: 600 } }}
+			name={id}
+			title={id === 'settings' ? 'Settings' : 'Performance log'}
+			onClose={onClose}
+		>
+			<div className="harness-content">
+				<input aria-label={`Search ${id}`} />
+				<select aria-label="Theme" defaultValue="dark">
+					<option value="dark">Dark</option>
+					<option value="light">Light</option>
+				</select>
+				<button type="button" data-open-pairing onClick={() => setPairing(true)}>
+					Pair
+				</button>
+				{pairing ? (
+					<InPageWindow
+						kind={{ resizable: false, width: 400 }}
+						name="remote-pairing"
+						title="Pair device"
+						onClose={() => setPairing(false)}
+					>
+						<p className="harness-content">One-time pairing link</p>
+					</InPageWindow>
+				) : null}
+			</div>
+		</InPageWindow>
+	);
+}
+
+/**
+ * The real window frame around stand-in content, one opener per kind. The
+ * management windows open side by side, as they do in the workspace; a dialog
+ * is one at a time.
+ */
+function Harness() {
+	const [windows, setWindows] = useState<Partial<Record<WindowName, number>>>({});
+	const [dialog, setDialog] = useState<DialogName | null>(null);
+	const [presses, setPresses] = useState(0);
+	const openWindow = (name: WindowName) =>
+		setWindows((current) => ({ ...current, [name]: name in current ? (current[name] ?? 0) + 1 : 0 }));
+	const closeWindow = (name: WindowName) =>
+		setWindows((current) => Object.fromEntries(Object.entries(current).filter(([key]) => key !== name)));
 	return (
 		<main>
-			{(['settings', 'performance-log', 'about', 'edit-tab', 'settings-columns'] as const).map((name) => (
-				<button key={name} type="button" data-open={name} onClick={() => setOpen(name)}>
+			{(['settings', 'performance-log', 'settings-columns'] as const).map((name) => (
+				<button key={name} type="button" data-open={name} onClick={() => openWindow(name)}>
 					{name}
 				</button>
 			))}
-			<button type="button" data-workspace-control>
-				workspace
+			{(['about', 'edit-tab'] as const).map((name) => (
+				<button key={name} type="button" data-open={name} onClick={() => setDialog(name)}>
+					{name}
+				</button>
+			))}
+			<button type="button" data-workspace-control onClick={() => setPresses((count) => count + 1)}>
+				workspace {presses}
 			</button>
-			{open === 'settings-columns' ? (
+			<input aria-label="Workspace field" data-workspace-field />
+			{windows['settings-columns'] === undefined ? null : (
 				<InPageWindow
+					front={windows['settings-columns']}
 					kind={{ resizable: true, id: 'settings', defaultSize: SETTINGS_DEFAULT_SIZE }}
 					name="settings-columns"
 					title="Settings"
-					onClose={close}
+					pageHeader={{ back: 'Workspace' }}
+					onClose={() => closeWindow('settings-columns')}
 				>
 					<SettingsColumns />
 				</InPageWindow>
-			) : null}
-			{open === 'settings' || open === 'performance-log' ? (
-				<InPageWindow
-					kind={{ resizable: true, id: open, defaultSize: { width: 900, height: 600 } }}
-					name={open}
-					title={open === 'settings' ? 'Settings' : 'Performance Log'}
-					onClose={close}
-				>
-					<div className="harness-content">
-						<input aria-label="Search settings" />
-						<select aria-label="Theme" defaultValue="dark">
-							<option value="dark">Dark</option>
-							<option value="light">Light</option>
-						</select>
-						<button type="button" data-open-pairing onClick={() => setPairing(true)}>
-							Pair
-						</button>
-						{pairing ? (
-							<InPageWindow
-								kind={{ resizable: false, width: 400 }}
-								name="remote-pairing"
-								title="Pair Device"
-								onClose={() => setPairing(false)}
-							>
-								<p className="harness-content">One-time pairing link</p>
-							</InPageWindow>
-						) : null}
-					</div>
-				</InPageWindow>
-			) : null}
-			{open === 'about' ? (
-				<InPageWindow kind={{ resizable: false, width: 440 }} name="about" title="About Terminay" onClose={close}>
+			)}
+			{(['settings', 'performance-log'] as const).map((id) =>
+				windows[id] === undefined ? null : (
+					<ManagementWindow key={id} front={windows[id] ?? 0} id={id} onClose={() => closeWindow(id)} />
+				),
+			)}
+			{dialog === 'about' ? (
+				<InPageWindow kind={{ resizable: false, width: 440 }} name="about" title="About Terminay" onClose={() => setDialog(null)}>
 					<iframe
 						className="harness-about"
 						sandbox="allow-popups allow-popups-to-escape-sandbox"
@@ -112,8 +144,8 @@ function Harness() {
 					/>
 				</InPageWindow>
 			) : null}
-			{open === 'edit-tab' ? (
-				<InPageWindow kind={{ resizable: false, width: 680 }} name="edit-tab" title="Edit Terminal Tab" onClose={close}>
+			{dialog === 'edit-tab' ? (
+				<InPageWindow kind={{ resizable: false, width: 680 }} name="edit-tab" title="Edit terminal tab" onClose={() => setDialog(null)}>
 					<form className="harness-content harness-tall">
 						<input aria-label="Name" autoFocus defaultValue="Terminal 2" />
 					</form>

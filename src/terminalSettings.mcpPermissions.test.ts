@@ -44,30 +44,30 @@ test('MCP permissions default to frictionless terminals and asking before managi
 	});
 });
 
-test('Settings > AI > Terminay MCP lists the eleven permission groups and Window Messages with three choices each', () => {
+test('Settings > AI > Terminay MCP lists the eleven permission groups and Window messages with three choices each', () => {
 	const section = terminalSettingsSections.find((candidate) => candidate.id === 'terminay-mcp');
 	assert.ok(section);
 	const rows = section.fields
 		.filter((field) => field.key.startsWith('terminayMcp.permissions.'))
 		.map((field) => [field.label, field.input, field.options?.map((option) => option.label)]);
-	const choices = ['Ask Permission', 'Always Allow', 'Never Allow'];
+	const choices = ['Ask permission', 'Always allow', 'Never allow'];
 	assert.deepEqual(rows, [
-		['Read Terminals', 'select', choices],
-		['Full Terminal Management', 'select', choices],
-		['Read Automations', 'select', choices],
-		['Full Automation Management', 'select', choices],
-		['Projects & Windows', 'select', choices],
-		['Read Settings', 'select', choices],
-		['Change Settings', 'select', choices],
-		['Workflow Templates', 'select', choices],
-		['App Windows', 'select', choices],
+		['Read terminals', 'select', choices],
+		['Full terminal management', 'select', choices],
+		['Read automations', 'select', choices],
+		['Full automation management', 'select', choices],
+		['Projects & windows', 'select', choices],
+		['Read settings', 'select', choices],
+		['Change settings', 'select', choices],
+		['Workflow templates', 'select', choices],
+		['App windows', 'select', choices],
 		['Notifications', 'select', choices],
-		['Connected Server Tools', 'select', choices],
-		['Window Messages', 'select', choices],
+		['Connected server tools', 'select', choices],
+		['Window messages', 'select', choices],
 	]);
 });
 
-test('the eleven groups default to Always Allow except the three that change automations, settings, and workflow templates', () => {
+test('the eleven groups default to Always allow except the three that change automations, settings, and workflow templates', () => {
 	const section = terminalSettingsSections.find((candidate) => candidate.id === 'terminay-mcp');
 	assert.ok(section);
 	const permissions = defaultTerminalSettings.terminayMcp.permissions as Record<string, string>;
@@ -78,9 +78,9 @@ test('the eleven groups default to Always Allow except the three that change aut
 	assert.deepEqual(
 		defaults.filter(([, policy]) => policy !== 'allow'),
 		[
-			['Full Automation Management', 'ask'],
-			['Change Settings', 'ask'],
-			['Workflow Templates', 'ask'],
+			['Full automation management', 'ask'],
+			['Change settings', 'ask'],
+			['Workflow templates', 'ask'],
 		],
 	);
 });

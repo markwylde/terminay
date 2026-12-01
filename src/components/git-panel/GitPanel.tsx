@@ -375,8 +375,8 @@ export function GitPanel(props: GitPanelProps): JSX.Element {
 	}
 
 	const groups: GitGroup[] = [
-		{ key: 'merge', title: 'Merge Changes', entries: mergeChanges },
-		{ key: 'staged', title: 'Staged Changes', entries: stagedChanges },
+		{ key: 'merge', title: 'Merge changes', entries: mergeChanges },
+		{ key: 'staged', title: 'Staged changes', entries: stagedChanges },
 		{ key: 'changes', title: 'Changes', entries: changes },
 	].filter((group) => group.entries.length > 0);
 
@@ -476,12 +476,12 @@ function buildGitPathContextMenuItems(options: {
 		...(isDirectory
 			? [
 					{
-						label: 'New file',
+						label: 'New file…',
 						icon: <PlusSquare size={14} />,
 						onClick: () => onNewFile(path),
 					},
 					{
-						label: 'New folder',
+						label: 'New folder…',
 						icon: <FolderPlus size={14} />,
 						onClick: () => onNewFolder(path),
 					},
@@ -489,12 +489,12 @@ function buildGitPathContextMenuItems(options: {
 				]
 			: []),
 		{
-			label: 'Rename',
+			label: 'Rename…',
 			icon: <FileEdit size={14} />,
 			onClick: () => onRename(path),
 		},
 		{
-			label: 'Delete',
+			label: 'Delete…',
 			icon: <Trash2 size={14} />,
 			danger: true,
 			onClick: () => onDelete(path),

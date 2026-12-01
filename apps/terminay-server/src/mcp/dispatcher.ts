@@ -2125,7 +2125,7 @@ function publicControlError(error: unknown): ControlError {
 		forbidden: 'The control capability is not permitted for this operation.',
 		not_found: 'The requested control resource was not found.',
 		conflict: 'The resource changed since it was read.',
-		permission_denied: 'This operation is set to Never Allow for Terminay MCP.',
+		permission_denied: 'This operation is set to Never allow for Terminay MCP.',
 		permission_declined: 'The user declined this request.',
 		approval_queue_full:
 			'This terminal already has the maximum number of requests waiting for approval.',

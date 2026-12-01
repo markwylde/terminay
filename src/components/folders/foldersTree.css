@@ -949,14 +949,49 @@
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
-	margin: 0;
-	padding: 0;
-	border: 0;
 }
 
-.folder-delete-dialog__panels > legend {
-	padding: 0;
-	margin-bottom: 4px;
+.folder-delete-dialog__body {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.folder-delete-dialog__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 16px;
+}
+
+.folder-delete-dialog__subject {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.folder-delete-dialog__hint {
+	margin: 0;
+	font-size: var(--tds-size-body);
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+}
+
+.folder-delete-dialog__path {
+	color: var(--tds-second);
+	font-family: var(--tds-mono);
+	font-size: var(--tds-size-small);
+}
+
+.folder-delete-dialog__warning,
+.folder-delete-dialog__hint--warning {
+	color: var(--tds-error-text);
+}
+
+.folder-delete-dialog__panels {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
 }
 
 .folder-delete-dialog__body {

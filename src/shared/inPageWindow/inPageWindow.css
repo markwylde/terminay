@@ -2,38 +2,63 @@
    placed with left/top and the blurred backdrop is its sibling, so neither
    becomes the containing block of a fixed dialog nested inside a window. */
 
+/* Named again on the title bar, which is dark whatever the theme, so the
+   tokens are read where it is. */
+.in-page-window-layer,
+.in-page-window__titlebar {
+	--in-page-window-border: var(--tds-overlay-edge);
+	--in-page-window-surface: var(--tds-page);
+	--in-page-window-titlebar: var(--tds-row);
+	--in-page-window-text: var(--tds-text);
+	--in-page-window-muted: var(--tds-second);
+	--in-page-window-shadow: 0 24px 90px var(--tds-shadow);
+}
+
 .in-page-window-layer {
-	--in-page-window-border: #2a3542;
-	--in-page-window-radius: 10px;
-	--in-page-window-surface: #0d1014;
-	--in-page-window-titlebar: #11161d;
-	--in-page-window-text: #dce2f0;
-	--in-page-window-muted: #94a3b8;
-	--in-page-window-shadow: 0 24px 90px rgba(0, 0, 0, 0.55);
+	--in-page-window-radius: var(--tds-radius-overlay);
 	--in-page-window-titlebar-height: 36px;
 
 	position: fixed;
 	inset: 0;
+	/* Windows sit under the package's menus, sheets and confirmations, in the
+	   order they were last brought forward. */
+	z-index: calc(var(--tds-z-window) + var(--in-page-window-depth, 0));
 	display: grid;
 	/* Definite tracks, so a tall window is held to the viewport and scrolls. */
 	grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 	place-items: center;
 	padding: 24px;
-	animation: in-page-window-appear 120ms ease-out;
+	animation: in-page-window-appear var(--tds-fast) ease-out;
+}
+
+/* A management window leaves the page behind it usable (rule 56): its layer
+   takes no input, only the window does. */
+.in-page-window-layer[data-in-page-window-layer="window"] {
+	pointer-events: none;
+	animation: none;
+}
+
+.in-page-window-layer[data-in-page-window-layer="window"] > .in-page-window {
+	pointer-events: auto;
+	animation: in-page-window-appear var(--tds-fast) ease-out;
+}
+
+/* On a phone it is a page: no gap round it. */
+.in-page-window-layer[data-in-page-window-layer="page"] {
+	padding: 0;
 }
 
 .in-page-window-backdrop {
 	position: absolute;
 	inset: 0;
-	background: rgba(3, 5, 9, 0.7);
-	backdrop-filter: blur(7px);
+	background: var(--tds-scrim);
 }
 
-/* A dialog over a window dims it a little; it does not black the page out. */
+/* A dialog over a window or another dialog dims it a little; it does not
+   black the page out twice. */
 .in-page-window-layer:not([data-in-page-window-depth="0"])
 	> .in-page-window-backdrop {
-	background: rgba(3, 5, 9, 0.45);
-	backdrop-filter: none;
+	opacity: 0.6;
 }
 
 .in-page-window {
@@ -118,7 +143,7 @@
 	place-items: center;
 	padding: 0;
 	border: 0;
-	border-radius: 6px;
+	border-radius: var(--tds-radius);
 	background: transparent;
 	color: var(--in-page-window-muted);
 	cursor: pointer;
@@ -130,16 +155,17 @@
 }
 
 .in-page-window__control:not(:disabled):hover {
-	background: rgba(255, 255, 255, 0.08);
-	color: #fff;
+	background: var(--tds-hover);
+	color: var(--tds-strong);
 }
 
 .in-page-window__control[data-in-page-window-control="close"]:not(:disabled):hover {
-	background: #c42b3a;
+	background: var(--tds-danger);
+	color: var(--tds-on-primary);
 }
 
 .in-page-window__control:focus-visible {
-	outline: 2px solid #5b9dff;
+	outline: 2px solid var(--tds-accent);
 	outline-offset: -2px;
 }
 
@@ -171,6 +197,13 @@
 .in-page-window__body .recordings-header h1,
 .in-page-window__body .edit-window-header h1 {
 	display: none;
+}
+
+/* Settings as a window: its title bar says "Settings", so the sidebar's
+   header keeps its row and not the word. As a phone page that header is the
+   only one, and says it. */
+.in-page-window:not([data-page-header]) [data-shared-route-body="settings"] .tds-pane:first-child > .tds-header .tds-hd-title {
+	visibility: hidden;
 }
 
 /* A dialog that was drawn as its own box is now only the window's content. */
@@ -213,8 +246,28 @@
 }
 
 .in-page-window[data-compact] .in-page-window__control {
-	width: 40px;
-	height: 40px;
+	width: 44px;
+	height: 44px;
+}
+
+/* The content draws the page's one header, so the frame draws none. Its
+   title still names the page for a screen reader. */
+.in-page-window[data-page-header="content"] .in-page-window__titlebar {
+	display: none;
+}
+
+.in-page-window[data-page-header="content"] .in-page-window__body {
+	padding-top: env(safe-area-inset-top, 0px);
+}
+
+html.is-framed .in-page-window[data-page-header="content"] .in-page-window__body {
+	padding-top: var(--terminay-host-safe-area-top, 0px);
+}
+
+/* A page's Back starts on the page's edge, and its title follows it. */
+.in-page-window[data-compact] .in-page-window__titlebar:has(> [data-in-page-window-control="back"]) {
+	gap: 0;
+	padding-left: 4px;
 }
 
 /* A framed workspace pads only by the inset its manager measured: 0 while the
@@ -280,7 +333,8 @@ html.is-framed .in-page-window[data-compact] .in-page-window__titlebar {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.in-page-window-layer {
+	.in-page-window-layer,
+	.in-page-window-layer[data-in-page-window-layer="window"] > .in-page-window {
 		animation: none;
 	}
 }

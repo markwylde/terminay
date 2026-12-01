@@ -556,14 +556,14 @@ test('a policy changed in Settings governs the next request, and the rail resize
 
 	// --- Ask Permission, set in the Settings window, applies in this one ----
 	const settings = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'terminay-mcp' });
-	const policy = settingsChoice(settings, 'App Windows');
+	const policy = settingsChoice(settings, 'App windows');
 	await expect(policy).toHaveAttribute('data-value', 'allow');
 	await pickOption(policy, 'ask');
 	await expect(settings.getByText('Saved', { exact: true })).toBeVisible();
 	await expect(policy).toHaveAttribute('data-value', 'ask');
 	await mainWindow.bringToFront();
 	await show();
-	await expect(strip).toContainText('App Windows');
+	await expect(strip).toContainText('App windows');
 	await expect(card).toHaveCount(0);
 	await strip.getByRole('button', { name: 'Decline' }).click();
 	await expect(rows(mainWindow)).toContainText('RESULT show_window permission_declined');
@@ -652,7 +652,7 @@ test('a connected server’s tool shows its MCP App in the calling terminal', as
 	const servers = settings.locator('.connected-servers');
 	await expect(servers).toContainText('No servers are connected.');
 	// The three new permission policies are listed and default to Always Allow.
-	for (const label of ['App Windows', 'Connected Server Tools', 'Window Messages'])
+	for (const label of ['App windows', 'Connected server tools', 'Window messages'])
 		await expect(settingsField(settings, label)).toBeVisible();
 
 	await servers.getByRole('button', { name: 'Add server' }).click();

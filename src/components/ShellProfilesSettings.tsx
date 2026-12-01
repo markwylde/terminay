@@ -15,8 +15,8 @@ import {
 	Field,
 	Form,
 	Icon,
-	IconButton,
 	MenuButton,
+	Page,
 	Placeholder,
 	Row,
 	Search,
@@ -26,6 +26,7 @@ import {
 } from '@terminay/design-system';
 import { SquareTerminal } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { InPageWindow } from '../shared/inPageWindow/InPageWindow';
 import { undoableRemovals } from '../shared/undoableRemovals';
 import { UndoToast, useHeldRemovals } from '../shared/useUndoableRemovals';
 
@@ -151,10 +152,6 @@ export function ShellProfilesSettings({ client, serverIdentity }: ShellProfilesS
 	const [editingExisting, setEditingExisting] = useState(false);
 	const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 	const [announcement, setAnnouncement] = useState('');
-	const editorHeadingRef = useRef<HTMLHeadingElement>(null);
-	const editorRef = useRef<HTMLDivElement>(null);
-	const editorReturnFocusRef = useRef<HTMLElement | null>(null);
-	const isEditorOpen = editing !== null;
 
 	useEffect(() => {
 		let mounted = true;
@@ -173,45 +170,6 @@ export function ShellProfilesSettings({ client, serverIdentity }: ShellProfilesS
 			mounted = false;
 		};
 	}, [client]);
-
-	useEffect(() => {
-		if (!isEditorOpen) return;
-		editorReturnFocusRef.current =
-			document.activeElement instanceof HTMLElement ? document.activeElement : null;
-		const focusFrame = window.requestAnimationFrame(() => editorHeadingRef.current?.focus());
-		const onKeyDown = (event: KeyboardEvent) => {
-			// A choice open over the editor closes first; it has already handled the key.
-			if (event.defaultPrevented) return;
-			if (event.key === 'Escape') {
-				event.preventDefault();
-				setEditing(null);
-				return;
-			}
-			if (event.key !== 'Tab') return;
-			const focusable = [
-				...(editorRef.current?.querySelectorAll<HTMLElement>(
-					'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
-				) ?? []),
-			].filter((element) => element.offsetParent !== null);
-			if (focusable.length === 0) return;
-			const first = focusable[0]!;
-			const last = focusable[focusable.length - 1]!;
-			if (event.shiftKey && document.activeElement === first) {
-				event.preventDefault();
-				last.focus();
-			} else if (!event.shiftKey && document.activeElement === last) {
-				event.preventDefault();
-				first.focus();
-			}
-		};
-		window.addEventListener('keydown', onKeyDown);
-		return () => {
-			window.cancelAnimationFrame(focusFrame);
-			window.removeEventListener('keydown', onKeyDown);
-			editorReturnFocusRef.current?.focus();
-			editorReturnFocusRef.current = null;
-		};
-	}, [isEditorOpen]);
 
 	const groups = useMemo(() => {
 		const normalized = query.trim().toLocaleLowerCase();
@@ -527,29 +485,25 @@ export function ShellProfilesSettings({ client, serverIdentity }: ShellProfilesS
 				) : null,
 			)}
 			{editing ? (
-				<div className="shell-profile-editor-backdrop" role="presentation">
-					<div
-						ref={editorRef}
-						className="shell-profile-editor"
-						role="dialog"
-						aria-modal="true"
-						aria-labelledby="shell-profile-editor-title"
-					>
-						<header className="shell-profile-editor__header">
-							<div>
-								<h3 id="shell-profile-editor-title" ref={editorHeadingRef} tabIndex={-1}>
-									{editingExisting ? 'Edit shell profile' : 'Create shell profile'}
-								</h3>
-								<p>
-									This program runs on <strong>{serverIdentity}</strong>. Arguments are passed directly,
-									without shell parsing.
-								</p>
-							</div>
-							<IconButton icon="close" label="Close profile editor" onClick={() => setEditing(null)} />
-						</header>
-						<div className="shell-profile-editor__fields">
+				<InPageWindow
+					kind={{ resizable: false, width: 720 }}
+					name="shell-profile-editor"
+					title={editingExisting ? 'Edit shell profile' : 'Create shell profile'}
+					busy={busy}
+					onClose={() => setEditing(null)}
+				>
+					<div className="shell-profile-editor">
+						<Page label={editingExisting ? 'Edit shell profile' : 'Create shell profile'}>
 							<Section title="Profile">
 								<Form card label="Profile" onSubmit={() => void saveProfile()}>
+									<CardPart
+										help={
+											<>
+												This program runs on <strong>{serverIdentity}</strong>. Arguments are passed
+												directly, without shell parsing.
+											</>
+										}
+									/>
 									<Field
 										label="Name"
 										value={editing.name}
@@ -609,6 +563,7 @@ export function ShellProfilesSettings({ client, serverIdentity }: ShellProfilesS
 								<Form card label="Advanced launch options" onSubmit={() => void saveProfile()}>
 									<ProfileStringRows
 										label="Arguments"
+										itemLabel="Argument"
 										addLabel="Add argument"
 										values={editing.args}
 										onChange={(args) => setEditing({ ...editing, args })}
@@ -632,19 +587,19 @@ export function ShellProfilesSettings({ client, serverIdentity }: ShellProfilesS
 									/>
 								</Form>
 							</Section>
-						</div>
-						<footer className="shell-profile-editor__footer">
-							<Actions>
-								<Button kind="primary" busy={busy} onClick={() => void saveProfile()}>
-									Validate and save
-								</Button>
-								<Button off={busy} onClick={() => setEditing(null)}>
-									Cancel
-								</Button>
-							</Actions>
-						</footer>
+							<footer className="shell-profile-editor__footer">
+								<Actions>
+									<Button kind="primary" busy={busy} onClick={() => void saveProfile()}>
+										Validate and save
+									</Button>
+									<Button off={busy} onClick={() => setEditing(null)}>
+										Cancel
+									</Button>
+								</Actions>
+							</footer>
+						</Page>
 					</div>
-				</div>
+				</InPageWindow>
 			) : null}
 		</div>
 	);
@@ -652,11 +607,14 @@ export function ShellProfilesSettings({ client, serverIdentity }: ShellProfilesS
 
 function ProfileStringRows({
 	label,
+	itemLabel,
 	addLabel,
 	values,
 	onChange,
 }: {
 	label: string;
+	/** Names one row: its field's label. */
+	itemLabel: string;
 	addLabel: string;
 	values: string[];
 	onChange: (values: string[]) => void;
@@ -665,22 +623,22 @@ function ProfileStringRows({
 		<CardPart label={label} className="shell-profile-rows">
 			{values.map((value, index) => (
 				<div key={`${index}`} className="shell-profile-rows__row">
-					<input
-						className="tds-input"
-						data-mono=""
-						aria-label={`${label} ${index + 1}`}
+					<Field
+						label={`${itemLabel} ${index + 1}`}
+						mono
+						autoComplete="off"
 						value={value}
-						onChange={(event) =>
+						onChange={(next) =>
 							onChange(
 								values.map((candidate, candidateIndex) =>
-									candidateIndex === index ? event.target.value : candidate,
+									candidateIndex === index ? next : candidate,
 								),
 							)
 						}
 					/>
 					<Button
 						kind="quiet"
-						aria-label={`Remove ${label.toLowerCase()} ${index + 1}`}
+						aria-label={`Remove ${itemLabel.toLowerCase()} ${index + 1}`}
 						onClick={() => onChange(values.filter((_, candidateIndex) => candidateIndex !== index))}
 					>
 						Remove
@@ -717,23 +675,24 @@ function ProfileEnvironmentRows({
 			>
 				{rows.map((row, index) => (
 					<div key={`${index}`} className="shell-profile-rows__row shell-profile-environment-row">
-						<input
-							className="tds-input"
-							data-mono=""
-							aria-label={`Environment name ${index + 1}`}
+						<Field
+							label={`Environment name ${index + 1}`}
+							mono
+							autoComplete="off"
 							placeholder="NAME"
 							value={row.key}
-							onChange={(event) => update(index, { key: event.target.value })}
+							onChange={(key) => update(index, { key })}
 						/>
-						<input
-							className="tds-input"
-							data-mono=""
-							aria-label={`Environment value ${index + 1}`}
-							placeholder={row.remove ? 'Removed from the environment' : 'Value'}
-							value={row.value}
-							disabled={row.remove}
-							onChange={(event) => update(index, { value: event.target.value })}
-						/>
+						{/* A variable taken out of the environment has no value to give. */}
+						{row.remove ? null : (
+							<Field
+								label={`Environment value ${index + 1}`}
+								mono
+								autoComplete="off"
+								value={row.value}
+								onChange={(value) => update(index, { value })}
+							/>
+						)}
 						<Button
 							kind="quiet"
 							aria-label={`Remove environment row ${index + 1}`}

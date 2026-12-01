@@ -582,7 +582,7 @@ try {
 		await window.locator('.project-tab--active').evaluate((element) => {
 			element.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
 		});
-		const editor = window.getByRole('dialog').filter({ has: window.getByRole('heading', { name: 'Edit Project Tab' }) });
+		const editor = window.getByRole('dialog').filter({ has: window.getByRole('heading', { name: 'Edit project tab' }) });
 		await editor.waitFor();
 		await editor.getByPlaceholder('Enter folder path').fill(repository);
 		await editor.getByRole('button', { name: 'Save' }).click();
@@ -630,7 +630,7 @@ try {
 	await step('command prompt input and output', async () => {
 		const { window } = session;
 		await commandBar(window);
-		await window.keyboard.type('New Terminal with Profile');
+		await window.keyboard.type('New terminal with profile');
 		await window.keyboard.press('Enter');
 		const chooser = window.locator('.shell-profile-chooser');
 		await chooser.waitFor({ state: 'visible' });
@@ -696,7 +696,7 @@ try {
 		const { window } = session;
 		const before = await window.locator('.terminal-tab-content').count();
 		await commandBar(window);
-		await window.keyboard.type('New Terminal with Profile');
+		await window.keyboard.type('New terminal with profile');
 		await window.keyboard.press('Enter');
 		const chooser = window.locator('.shell-profile-chooser');
 		await chooser.waitFor({ state: 'visible' });

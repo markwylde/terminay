@@ -93,7 +93,7 @@ test('the compact application menu crosses the host boundary as a capability', a
 	);
 	assert.match(sharedApp, /applicationMenu: compactApplicationMenu/u);
 	// The browser's own menu vocabulary stays in the browser composition.
-	for (const command of ['Disconnect', 'New Terminal Tab', 'New Project']) {
+	for (const command of ['Disconnect', 'New terminal tab', 'New project']) {
 		assert.ok(
 			webWorkspace.includes(command),
 			`${command} belongs to the browser composition`,

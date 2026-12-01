@@ -297,7 +297,7 @@ test('keeps a high-output local terminal interactive through sidebar, root, resi
 	).toHaveCount(0);
 });
 
-test('Force Reload resumes a live terminal for typing without a stalled presentation', async ({
+test('Force reload resumes a live terminal for typing without a stalled presentation', async ({
 	electronApp,
 	mainWindow,
 }) => {

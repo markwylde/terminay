@@ -122,7 +122,7 @@ export function ServerDictationCapture({
 				onClick={start}
 				aria-label="Start dictation"
 			>
-				Start Dictation
+				Start dictation
 			</button>
 		</div>
 	);

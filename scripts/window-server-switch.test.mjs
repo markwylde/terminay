@@ -90,7 +90,7 @@ test('a server that was forgotten is refused before anything is opened', async (
 	assert.deepEqual(steps, []);
 });
 
-test('a paired server is shown in the workspace window, never in Remote Control', () => {
+test('a paired server is shown in the workspace window, never in Remote control', () => {
 	// Remote Control paired it: its parent workspace window shows it.
 	assert.equal(
 		pairingTargetWindow({

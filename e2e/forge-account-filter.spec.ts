@@ -182,7 +182,7 @@ test('forge account filter: Home sections narrow to one account and remember it 
 			`terminay.forge.${kind}.view.v1`,
 		);
 
-	await test.step('Pull Requests lists both accounts and offers the Account control', async () => {
+	await test.step('Pull requests lists both accounts and offers the Account control', async () => {
 		await home.click();
 		await sectionTab('pullRequests').click();
 		await expectHomeSection(mainWindow, 'pullRequests');

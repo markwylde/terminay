@@ -31,11 +31,11 @@ const nativeDependencies: DiagnosticsMenuNativeDependencies = {
 	confirmClear: async () => {
 		const result = await dialog.showMessageBox({
 			type: 'warning',
-			buttons: ['Clear Diagnostics', 'Cancel'],
+			buttons: ['Clear diagnostics', 'Cancel'],
 			defaultId: 1,
 			cancelId: 1,
 			noLink: true,
-			title: 'Clear Diagnostics?',
+			title: 'Clear diagnostics?',
 			message: 'Clear diagnostics from this device?',
 			detail:
 				'This removes Terminay diagnostic logs and local crash reports. Unrecognized files in the Diagnostics folder are preserved.',
@@ -89,7 +89,7 @@ export function createDiagnosticsHelpMenuItems(
 			? []
 			: [
 					{
-						label: 'Performance Log',
+						label: 'Performance log',
 						// The window is a route on the workspace bundle, so it needs a
 						// local workspace window to present it. Reveal and clear below
 						// stay usable when there is none.
@@ -103,7 +103,7 @@ export function createDiagnosticsHelpMenuItems(
 					{ type: 'separator' as const },
 				]),
 		{
-			label: 'Reveal Diagnostics Folder',
+			label: 'Reveal diagnostics folder',
 			click: () => {
 				void revealDiagnosticsFolder(options.directory, dependencies).catch(
 					(error) => reportMenuFailure(options, 'reveal', error),
@@ -111,7 +111,7 @@ export function createDiagnosticsHelpMenuItems(
 			},
 		},
 		{
-			label: 'Clear Diagnostics…',
+			label: 'Clear diagnostics…',
 			click: () => {
 				void clearDiagnosticsWithConfirmation(options, dependencies).catch(
 					(error) => reportMenuFailure(options, 'clear', error),

@@ -55,7 +55,7 @@ function setup({ policies = {}, manager = {} } = {}) {
   return { notifications, approvals, dispatch, call }
 }
 
-test("the notification tools are their own permission group, Always Allow on a fresh server", () => {
+test("the notification tools are their own permission group, Always allow on a fresh server", () => {
   assert.equal(CONTROL_PERMISSION_GROUPS.send_notification, "notifications")
   assert.equal(CONTROL_PERMISSION_GROUPS.dismiss_notification, "notifications")
   assert.deepEqual(
@@ -185,7 +185,7 @@ test("a manager from another copy of server-core still reports its errors by nam
   assert.throws(() => broken.sendNotification({ body: "x" }, context()), /disk on fire/)
 })
 
-test("Ask Permission prompts with the title and body, and nothing is added until the user allows it", async () => {
+test("Ask permission prompts with the title and body, and nothing is added until the user allows it", async () => {
   const { notifications, approvals, call } = setup({ policies: { notifications: "ask" } })
   const pending = call("send_notification", { title: "Review ready", body: "Three files changed" })
   await tick()
@@ -209,11 +209,11 @@ test("Ask Permission prompts with the title and body, and nothing is added until
   assert.equal(notifications.pendingCount, 1)
 })
 
-test("Never Allow for Notifications refuses both tools without asking", async () => {
+test("Never allow for Notifications refuses both tools without asking", async () => {
   const { notifications, approvals, call } = setup({ policies: { notifications: "deny" } })
   const refused = await call("send_notification", { body: "Hello" })
   assert.equal(refused.error.code, "permission_denied")
-  assert.match(refused.error.message, /Notifications is set to Never Allow/)
+  assert.match(refused.error.message, /Notifications is set to Never allow/)
   assert.equal((await call("dismiss_notification", { notification: "n-1" })).error.code, "permission_denied")
   assert.equal(approvals.list().length, 0)
   assert.equal(notifications.pendingCount, 0)

@@ -65,7 +65,7 @@ function tabDefs(today: Date) {
 
 /**
  * Home › Recordings on a compact workspace: the compact section page. Rows sit
- * under day headers; each offers Replay and Delete recording from its More control,
+ * under day headers; each offers Replay and Delete from its More control,
  * as the wide timeline does. Deleting offers Undo in the page's toast. The
  * sheet holds the server selector, when there is a choice, and Refresh.
  */
@@ -214,7 +214,7 @@ export function RecordingsCompactPage({
 																},
 																{
 																	id: 'delete',
-																	label: 'Delete recording',
+																	label: 'Delete',
 																	icon: Trash2,
 																	danger: true,
 																	onSelect: () => onDelete(recording.recordingId),

@@ -1,3 +1,4 @@
+import { Button } from '@terminay/design-system';
 import {
 	type ReactNode,
 	useEffect,
@@ -90,22 +91,19 @@ export function RemotePairingModal({
 						{pendingApproval.matchCode}
 					</p>
 					<div className="remote-pairing-modal__approval-actions">
-						<button
-							type="button"
-							className="remote-pairing-modal__approve-btn"
-							disabled={busy}
+						<Button
+							kind="primary"
+							off={busy}
 							onClick={() => onApprove?.(pendingApproval.approvalId)}
 						>
 							Approve
-						</button>
-						<button
-							type="button"
-							className="remote-pairing-modal__deny-btn"
-							disabled={busy}
+						</Button>
+						<Button
+							off={busy}
 							onClick={() => onDeny?.(pendingApproval.approvalId)}
 						>
 							Deny
-						</button>
+						</Button>
 					</div>
 					<p className="remote-pairing-modal__expires-text">
 						This request expires{' '}
@@ -159,9 +157,8 @@ export function RemotePairingModal({
 							{pairingUrl || 'No pairing link available yet.'}
 						</div>
 						{pairingUrl ? (
-							<button
-								type="button"
-								className="remote-pairing-modal__copy-btn"
+							<Button
+								kind="primary"
 								onClick={() => {
 									void writeClipboardText(pairingUrl)
 										.then(() => {
@@ -172,7 +169,7 @@ export function RemotePairingModal({
 								}}
 							>
 								{copied ? 'Copied' : 'Copy pairing link'}
-							</button>
+							</Button>
 						) : null}
 					</div>
 					{expiresAt ? (
@@ -202,10 +199,10 @@ export function RemotePairingModal({
 		<InPageWindow
 			kind={{ resizable: false, width: 560 }}
 			name="remote-pairing"
-			title="Pair Device"
+			title="Pair device"
 			onClose={onClose}
 		>
-			<div className="remote-pairing-modal">
+			<div className="remote-pairing-modal tds-dark tds-alone">
 				<div className="remote-pairing-modal__container">
 					<p className="remote-pairing-modal__copy">
 						{success

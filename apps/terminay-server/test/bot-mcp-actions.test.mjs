@@ -160,7 +160,7 @@ test('returned and thrown failures record a failed action with its reason', asyn
 	await withBotActions(
 		async () => ({
 			ok: false,
-			error: { code: 'permission_denied', message: 'Never Allow' },
+			error: { code: 'permission_denied', message: 'Never allow' },
 		}),
 		deps,
 	)(op('create_automation', { definition: { name: 'Nightly' } }), botContext());
@@ -176,7 +176,7 @@ test('returned and thrown failures record a failed action with its reason', asyn
 		recorded[0].action.text,
 		"Couldn't create the automation “Nightly”",
 	);
-	assert.equal(recorded[0].action.reason, 'permission_denied: Never Allow');
+	assert.equal(recorded[0].action.reason, 'permission_denied: Never allow');
 	assert.equal(recorded[0].action.target, undefined);
 	assert.equal(recorded[1].action.reason, 'internal: boom');
 	assert.deepEqual(recorded[1].action.target, {

@@ -1,3 +1,4 @@
+import { Choice } from '@terminay/design-system'
 import {
   useCallback,
   useEffect,
@@ -63,16 +64,13 @@ function TokenBody({
       return (
         <>
           <span>Press</span>
-          <select
-            aria-label="Key to press"
+          <Choice
+            bare
+            label="Key to press"
             value={step.key}
-            onChange={(event) => onUpdate((current) => (current.type === 'key' ? { ...current, key: event.target.value } : current))}
-          >
-            {MACRO_KEY_OPTIONS.some((option) => option.value === step.key) ? null : <option value={step.key}>{step.key}</option>}
-            {MACRO_KEY_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>{option.label}</option>
-            ))}
-          </select>
+            options={MACRO_KEY_OPTIONS.map((option) => ({ ...option }))}
+            onChange={(key) => onUpdate((current) => (current.type === 'key' ? { ...current, key } : current))}
+          />
         </>
       )
     case 'wait_time':

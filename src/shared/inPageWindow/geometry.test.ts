@@ -88,8 +88,8 @@ test('a window the user hung off the edge stays there while the viewport has not
 	assert.deepEqual(rectForViewport(rect, viewport, viewport), rect);
 });
 
-test('compact starts at 640 and is never guessed from an unmeasured viewport', () => {
-	assert.equal(isCompactViewport({ width: 640, height: 800 }), true);
-	assert.equal(isCompactViewport({ width: 641, height: 800 }), false);
+test('compact is under 600 and is never guessed from an unmeasured viewport', () => {
+	assert.equal(isCompactViewport({ width: 599, height: 800 }), true);
+	assert.equal(isCompactViewport({ width: 600, height: 800 }), false);
 	assert.equal(isCompactViewport({ width: 0, height: 0 }), false);
 });

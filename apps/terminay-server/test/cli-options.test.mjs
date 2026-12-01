@@ -57,7 +57,7 @@ test("exposure modes are parsed in a stable order and reject unknown names", () 
   assert.throws(() => parse(["--expose", "public"]), /--expose accepts off, hosted, direct/u);
 });
 
-test("hosted endpoints are configured as an App Server and a Session Server", () => {
+test("hosted endpoints are configured as an App server and a Session server", () => {
   const preview = parse([
     "--app-server",
     "https://app-pr123.dev.terminay.com",

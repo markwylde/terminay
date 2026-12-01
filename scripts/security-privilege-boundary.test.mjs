@@ -241,7 +241,7 @@ test("server UI host keeps privileged navigation and browser permissions denied"
   assert.match(host, /callback\(false\)/);
 });
 
-test("Import & Export bundles reach disk only through the Desktop save dialog", async () => {
+test("Import & export bundles reach disk only through the Desktop save dialog", async () => {
   const main = await readFile(new URL("../electron/main.ts", import.meta.url), "utf8");
   const start = main.indexOf("async function saveImportExportBundle(");
   assert.ok(start >= 0, "the bundle save handler exists");

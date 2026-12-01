@@ -10,7 +10,7 @@ test('edit-tab route panel provides one bounded project and terminal contract at
   const narrowTerminal = createEditTabRoutePanel({ targetId: 'panel:shell', kind: 'terminal', draft: terminalDraft, status: 'ready', layout: 'narrow' })
 
   assert.equal(project.role, 'region')
-  assert.equal(project.ariaLabel, 'Edit Project Tab')
+  assert.equal(project.ariaLabel, 'Edit project tab')
   assert.deepEqual(project.form.fields.rootFolder, { id: 'edit-tab-root-folder', role: 'textbox', type: 'text', label: 'Root Folder', value: '/workspace/docs', maxLength: 1024, disabled: false, required: false, multiline: undefined })
   assert.deepEqual(project.saveAction, { id: 'save-edit-tab', targetId: 'project:docs', kind: 'project', label: 'Save tab', minTouchTargetPx: EDIT_TAB_ROUTE_TOUCH_TARGET_PX })
   assert.equal(narrowTerminal.form.fields.projectColour, '#228b66')

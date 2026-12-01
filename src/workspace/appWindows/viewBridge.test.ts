@@ -124,10 +124,10 @@ test('a message is passed on as text and a refusal is reported to the view', asy
 	assert.deepEqual(ok.calls, [['sendMessage', 'Deploy api']]);
 	assert.deepEqual(ok.posted, [{ jsonrpc: '2.0', id: 3, result: {} }]);
 
-	const refused = setup({}, { sendMessage: async () => { throw new Error('Window Messages is set to Never Allow'); } });
+	const refused = setup({}, { sendMessage: async () => { throw new Error('Window messages is set to Never allow'); } });
 	await refused.send('ui/message', { role: 'user', content: { type: 'text', text: 'hi' } }, 4);
 	assert.equal(refused.posted[0].error.code, -32000);
-	assert.match(refused.posted[0].error.message, /Never Allow/u);
+	assert.match(refused.posted[0].error.message, /Never allow/u);
 
 	const bad = setup();
 	await bad.send('ui/message', { content: { type: 'image', data: 'x' } }, 5);

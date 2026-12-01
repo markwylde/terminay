@@ -47,7 +47,11 @@ test('connected browser workspace owns an in-page auxiliary presenter and menu b
 test('every in-page window is drawn by the one shared frame', () => {
 	// One title bar and one close control, owned by the frame.
 	assert.match(inPageWindow, /role="dialog"/u);
-	assert.match(inPageWindow, /aria-modal="true"/u);
+	// A dialog is modal; a management window leaves the page usable (rule 56).
+	assert.match(inPageWindow, /aria-modal=\{trapped \? 'true' : undefined\}/u);
+	assert.match(inPageWindow, /const modal = !kind\.resizable;/u);
+	assert.match(inPageWindowCss, /\[data-in-page-window-layer="window"\] \{\n\tpointer-events: none;/u);
+	assert.match(webWorkspace, /managementWindows\.map\(/u);
 	assert.match(inPageWindow, /aria-labelledby=\{titleId\}/u);
 	assert.match(inPageWindow, /aria-label="Close"/u);
 	assert.match(inPageWindow, /setPointerCapture/u);

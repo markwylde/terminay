@@ -17,13 +17,13 @@ export type AppCommandMetadata = {
 export const appCommandMetadata: AppCommandMetadata[] = [
   {
     command: 'new-terminal',
-    title: 'New Terminal Tab',
+    title: 'New terminal tab',
     description: 'Open a fresh terminal tab in the current project.',
     keywords: 'create new terminal tab open fresh terminal shell',
   },
   {
     command: 'new-project',
-    title: 'New Project',
+    title: 'New project',
     description: 'Add a new project tab and switch to it.',
     keywords: 'create new project add project tab workspace',
   },
@@ -41,7 +41,7 @@ export const appCommandMetadata: AppCommandMetadata[] = [
   },
   {
     command: 'show-dashboard',
-    title: 'Show Dashboard',
+    title: 'Show dashboard',
     description: 'See every project and tab in this workspace at a glance.',
     keywords: 'show dashboard home overview projects tabs status at a glance',
   },
@@ -65,13 +65,13 @@ export const appCommandMetadata: AppCommandMetadata[] = [
   },
   {
     command: 'open-performance-log',
-    title: 'Open Performance Log',
+    title: 'Open performance log',
     description: 'See startup timing and live CPU, memory, and disk use.',
     keywords: 'performance startup timing cpu memory disk slow profiling',
   },
   {
     command: 'open-remote-control',
-    title: 'Remote Access',
+    title: 'Remote access',
     description: 'Expose this server and manage saved servers in Settings.',
     keywords: 'remote access control connections pairing servers manage expose trusted devices',
   },
@@ -83,7 +83,7 @@ export const appCommandMetadata: AppCommandMetadata[] = [
   },
   {
     command: 'open-import-export',
-    title: 'Import & Export',
+    title: 'Import & export',
     description: 'Copy macros, workflows, profiles, automations, and settings between servers.',
     keywords: 'import export copy sync servers remotes macros workflows bundle backup settings',
   },

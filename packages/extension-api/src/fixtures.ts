@@ -242,7 +242,7 @@ export const validForgeIssueFixture: ForgeItemSummary = Object.freeze({
 		name: 'app',
 		number: 541,
 	},
-	title: 'Home sidebar: Pull Requests and Issues sections',
+	title: 'Home sidebar: Pull requests and Issues sections',
 	url: `${forgeFixtureOrigin}/acme/app/issues/541`,
 	state: 'open',
 	author: 'octo',

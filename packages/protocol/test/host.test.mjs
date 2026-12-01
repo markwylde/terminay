@@ -462,7 +462,7 @@ test('preview downloads are bounded opaque host payloads', () => {
 		);
 });
 
-test('Import & Export bundle saves are bounded and name no path', () => {
+test('Import & export bundle saves are bounded and name no path', () => {
 	assert.deepEqual(
 		parseTerminayHostAction({
 			type: 'import-export.bundle.save',

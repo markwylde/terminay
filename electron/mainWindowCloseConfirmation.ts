@@ -25,9 +25,9 @@ export interface CloseConfirmationDialogOptions {
 
 const destructiveLabels: Record<DestructiveCloseKind, string> = {
 	app: 'Quit Terminay',
-	project: 'Close Project',
-	terminal: 'Close Terminal',
-	window: 'Close Window',
+	project: 'Close project',
+	terminal: 'Close terminal',
+	window: 'Close window',
 };
 
 export function createCloseConfirmationDialog(
@@ -42,7 +42,7 @@ export function createCloseConfirmationDialog(
 			: `${runningTerminalCount} ${terminalLabel}`;
 	return {
 		type: 'warning',
-		buttons: [destructiveLabels[kind], 'Keep Running'],
+		buttons: [destructiveLabels[kind], 'Keep running'],
 		defaultId: 1,
 		cancelId: 1,
 		noLink: true,

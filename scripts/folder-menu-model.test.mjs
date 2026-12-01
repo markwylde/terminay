@@ -30,8 +30,8 @@ test('a linked folder offers the worktree actions, Rename worktree, and Delete w
 	assert.deepEqual(labels(linked), [
 		'Commit & push with AI…',
 		'Pull from origin',
-		'Rename worktree',
-		'Delete worktree',
+		'Rename worktree…',
+		'Delete worktree…',
 		'Copy path',
 		'Copy relative path',
 		'Open shell in folder',
@@ -70,8 +70,8 @@ test('a plain folder offers rename, delete, and the directory actions, and nothi
 		canReveal: true,
 	};
 	assert.deepEqual(labels(plain), [
-		'Rename folder',
-		'Delete folder',
+		'Rename folder…',
+		'Delete folder…',
 		'Copy path',
 		'Open shell in folder',
 		'Reveal in OS',

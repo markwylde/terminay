@@ -105,7 +105,7 @@ async function openedExternalLinks(
 	});
 }
 
-test.describe("What's New", () => {
+test.describe("What's new", () => {
 	test('sits second in Home, shows the post, and clears its unread dot', async ({
 		electronApp,
 		mainWindow,
@@ -122,7 +122,7 @@ test.describe("What's New", () => {
 
 		const items = homeSidebar(mainWindow).getByRole('tab');
 		await expect(items.nth(0)).toHaveText('Home');
-		await expect(items.nth(1)).toHaveText("What's New");
+		await expect(items.nth(1)).toHaveText("What's new");
 		await expect(items.nth(2)).toHaveText('Tabs');
 
 		// Selecting Home read the announcement; nothing has been viewed yet.
@@ -132,7 +132,7 @@ test.describe("What's New", () => {
 		});
 		await expect(whatsNewItem(mainWindow)).toHaveAttribute(
 			'aria-label',
-			"What's New, new post",
+			"What's new, new post",
 		);
 
 		await whatsNewItem(mainWindow).click();
@@ -202,7 +202,7 @@ test.describe("What's New", () => {
 			},
 		);
 		await expect(
-			panel(mainWindow).getByText("Couldn't load What's New"),
+			panel(mainWindow).getByText("Couldn't load What's new"),
 		).toBeVisible();
 		await expect(
 			mainWindow.getByRole('button', { name: 'Open in browser' }),

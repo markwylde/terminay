@@ -40,11 +40,11 @@ test('macOS: the Terminay menu holds About, Settings, creation, and the system i
 	assert.deepEqual(visibleEntries(menu), [
 		'About Terminay',
 		'-',
-		'Settings…',
-		'Import & Export…',
+		'Settings',
+		'Import & export',
 		'-',
-		'New Terminal Tab',
-		'New Project',
+		'New terminal tab',
+		'New project',
 		'-',
 		'role:services',
 		'-',
@@ -54,9 +54,9 @@ test('macOS: the Terminay menu holds About, Settings, creation, and the system i
 		'-',
 		'role:quit',
 	]);
-	assert.equal(byLabel(menu, 'Settings…').accelerator, 'CmdOrCtrl+,');
-	assert.equal(byLabel(menu, 'New Terminal Tab').accelerator, 'CmdOrCtrl+T');
-	assert.equal(byLabel(menu, 'New Project').accelerator, 'CmdOrCtrl+P');
+	assert.equal(byLabel(menu, 'Settings').accelerator, 'CmdOrCtrl+,');
+	assert.equal(byLabel(menu, 'New terminal tab').accelerator, 'CmdOrCtrl+T');
+	assert.equal(byLabel(menu, 'New project').accelerator, 'CmdOrCtrl+P');
 });
 
 for (const platform of ['linux', 'win32']) {
@@ -64,15 +64,15 @@ for (const platform of ['linux', 'win32']) {
 		const { menu } = build(platform);
 		assert.equal(menu.label, 'Terminay');
 		assert.deepEqual(visibleEntries(menu), [
-			'New Terminal Tab',
-			'New Project',
+			'New terminal tab',
+			'New project',
 			'-',
-			'Settings…',
-			'Import & Export…',
+			'Settings',
+			'Import & export',
 			'-',
 			'role:quit',
 		]);
-		assert.equal(byLabel(menu, 'Settings…').accelerator, 'CmdOrCtrl+,');
+		assert.equal(byLabel(menu, 'Settings').accelerator, 'CmdOrCtrl+,');
 	});
 }
 
@@ -82,8 +82,8 @@ for (const platform of ['darwin', 'linux']) {
 		const labels = visibleEntries(menu);
 		for (const label of [
 			'File',
-			'Remote Control',
-			'Remote Access',
+			'Remote control',
+			'Remote access',
 			'Extensions…',
 			'Extensions',
 			'Macros',
@@ -105,7 +105,7 @@ for (const platform of ['darwin', 'linux']) {
 		assert.equal(recordings.visible, false);
 		assert.equal(recordings.accelerator, 'CmdOrCtrl+Shift+R');
 		// Unbound commands get no hidden item.
-		assert.equal(byLabel(menu, 'Remote Access'), undefined);
+		assert.equal(byLabel(menu, 'Remote access'), undefined);
 		macros.click();
 		recordings.click();
 		assert.deepEqual(dispatched, ['open-macros', 'open-recordings']);
@@ -113,10 +113,10 @@ for (const platform of ['darwin', 'linux']) {
 
 	test(`${platform}: entries dispatch the named commands`, () => {
 		const { menu, dispatched } = build(platform);
-		byLabel(menu, 'New Terminal Tab').click();
-		byLabel(menu, 'New Project').click();
-		byLabel(menu, 'Settings…').click();
-		byLabel(menu, 'Import & Export…').click();
+		byLabel(menu, 'New terminal tab').click();
+		byLabel(menu, 'New project').click();
+		byLabel(menu, 'Settings').click();
+		byLabel(menu, 'Import & export').click();
 		assert.deepEqual(dispatched, [
 			'new-terminal',
 			'new-project',

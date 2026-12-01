@@ -39,7 +39,8 @@
 	min-width: 0;
 	height: 12px;
 	border-radius: var(--tds-radius);
-	background: linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);
+	/* The hues themselves, not colours of the interface. */
+	background: linear-gradient(to right, hsl(0 100% 50%) 0%, hsl(60 100% 50%) 17%, hsl(120 100% 50%) 33%, hsl(180 100% 50%) 50%, hsl(240 100% 50%) 67%, hsl(300 100% 50%) 83%, hsl(360 100% 50%) 100%);
 	outline: none;
 	cursor: pointer;
 	border: 1px solid var(--tds-line);
@@ -71,7 +72,8 @@
 	text-align: right;
 }
 
-/* Preview */
+/* Preview. The tabs keep the workspace chrome's own sizes (rule 51); they
+   are tinted over the terminal's ground, which is dark in every theme. */
 .edit-window-preview-container {
 	padding: 0;
 	background: var(--tds-terminal);
@@ -95,11 +97,11 @@
 	content: '';
 	display: block;
 	height: 36px;
-	background: color-mix(in srgb, var(--project-color) 45%, #0d1014);
+	background: color-mix(in srgb, var(--project-color) 45%, var(--tds-terminal));
 }
 
 .edit-window-preview-container--terminal {
-	background: color-mix(in srgb, var(--project-color) 45%, #0d1014);
+	background: color-mix(in srgb, var(--project-color) 45%, var(--tds-terminal));
 	padding: 4px;
 	min-height: 38px;
 	justify-content: center;
@@ -115,8 +117,8 @@
   max-width: 220px;
   padding: 0 10px;
   gap: 8px;
-  background: rgba(255, 255, 255, 0.14);
-  color: #ffffff;
+  background: color-mix(in srgb, var(--tds-on-primary) 14%, transparent);
+  color: var(--tds-on-primary);
   border-radius: 4px;
   box-shadow: none;
   border: 0;
@@ -137,7 +139,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-family: 'Open Sans', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--tds-font);
 }
 
 .tab-preview-terminal-close {
@@ -157,7 +159,7 @@
   display: flex;
   align-items: center;
   position: relative;
-  color: #ffffff;
+  color: var(--tds-on-primary);
   height: 34px;
   min-width: 160px;
   max-width: 240px;
@@ -173,8 +175,7 @@
   left: 0;
   right: 0;
   border-radius: 10px 10px 0 0;
-  background-color: color-mix(in srgb, var(--project-color) 45%, #0d1014);
-  z-index: 0;
+  background-color: color-mix(in srgb, var(--project-color) 45%, var(--tds-terminal));
 }
 
 .tab-preview-project-main {
@@ -189,7 +190,6 @@
   letter-spacing: 0.01em;
   gap: 8px;
   position: relative;
-  z-index: 1;
 }
 
 .tab-preview-project-emoji {
@@ -214,7 +214,6 @@
   align-items: center;
   justify-content: center;
   position: relative;
-  z-index: 1;
   color: inherit;
 }
 

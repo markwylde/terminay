@@ -206,7 +206,7 @@ test('the switcher overlays the workspace rather than taking height from it', as
 	assert.match(scrim, /inset: 0;/);
 });
 
-test('the compact row carries the Command Bar before the title, ends with the sidebar toggle, and Home leads the drawer rail', async () => {
+test('the compact row carries the Command bar before the title, ends with the sidebar toggle, and Home leads the drawer rail', async () => {
 	const row = await read('src/workspace/CompactChromeRow.tsx');
 	const order = [
 		...row.matchAll(
@@ -231,7 +231,7 @@ test('the compact row carries the Command Bar before the title, ends with the si
 	assert.doesNotMatch(row, /isCommandBarAvailable/);
 });
 
-test('the Command Bar control takes the same dispatch as the accelerator', async () => {
+test('the Command bar control takes the same dispatch as the accelerator', async () => {
 	const app = await read('src/App.tsx');
 	assert.match(
 		app,

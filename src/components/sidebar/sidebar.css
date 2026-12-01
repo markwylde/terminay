@@ -321,14 +321,28 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 22px;
+	min-width: 22px;
 	height: 22px;
+	padding: 0 6px;
 	border-radius: 4px;
 	cursor: pointer;
 	color: var(--tds-second);
+	font-size: var(--tds-size-small);
+	white-space: nowrap;
 	transition:
 		background 100ms ease,
 		color 100ms ease;
+}
+
+/* A pane action says what it does in words (rule 35). */
+.sidebar-pane__action-button:focus-visible {
+	outline: 1px solid var(--tds-accent);
+	outline-offset: -1px;
+	color: var(--tds-strong);
+}
+
+.sidebar-pane__action-button[aria-busy='true'] {
+	color: var(--tds-disabled);
 }
 
 .sidebar-pane__action-button:hover {

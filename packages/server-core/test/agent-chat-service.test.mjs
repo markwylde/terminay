@@ -371,7 +371,7 @@ test("a decision is accepted only for an approval the chat shows", async () => {
     async () => ops.commands[AGENT_CHAT_OPERATIONS.decideApproval](request({ chatId: chat.id, approvalId: "apr_other", decision: "once" })),
     (error) => error.code === "not_found",
   );
-  chats.approvalPending({ approvalId: "apr_1", chatId: chat.id, summary: "run x", groupLabel: "Full Terminal Management", details: [] });
+  chats.approvalPending({ approvalId: "apr_1", chatId: chat.id, summary: "run x", groupLabel: "Full terminal management", details: [] });
   await ops.commands[AGENT_CHAT_OPERATIONS.decideApproval](request({ chatId: chat.id, approvalId: "apr_1", decision: "decline" }));
   assert.deepEqual(decided, [["apr_1", "decline"]]);
 });

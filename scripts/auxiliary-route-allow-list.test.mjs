@@ -15,8 +15,8 @@ test('Settings opens at a category and item', () => {
 	);
 });
 
-test('Performance Log is still a window', () => {
-	assert.equal(canonicalAuxiliaryRequest(present('performance-log')).title, 'Performance Log');
+test('Performance log is still a window', () => {
+	assert.equal(canonicalAuxiliaryRequest(present('performance-log')).title, 'Performance log');
 });
 
 for (const kind of ['macros', 'recordings', 'remote-control', 'extensions', 'toString', '__proto__']) {

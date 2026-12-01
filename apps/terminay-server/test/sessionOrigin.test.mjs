@@ -31,7 +31,7 @@ async function withDataRoot(body) {
 	}
 }
 
-test('a fresh data root mints one session origin from the Session Server template', () =>
+test('a fresh data root mints one session origin from the Session server template', () =>
 	withDataRoot(async (root) => {
 		const origin = loadOrCreateSessionOrigin(root, PRODUCTION);
 		const url = new URL(origin);
@@ -65,7 +65,7 @@ test('a persisted session origin is reused across restarts', () =>
 		);
 	}));
 
-test('changing the Session Server mints a new origin from the new template', () =>
+test('changing the Session server mints a new origin from the new template', () =>
 	withDataRoot(async (root) => {
 		const first = loadOrCreateSessionOrigin(root, PRODUCTION);
 		const second = loadOrCreateSessionOrigin(root, PREVIEW);
@@ -75,7 +75,7 @@ test('changing the Session Server mints a new origin from the new template', () 
 		assert.equal(loadOrCreateSessionOrigin(root, PREVIEW), second);
 	}));
 
-test('a loopback Session Server keeps http so a development relay needs no certificate', () =>
+test('a loopback Session server keeps http so a development relay needs no certificate', () =>
 	withDataRoot(async (root) => {
 		const origin = loadOrCreateSessionOrigin(root, LOOPBACK);
 		const url = new URL(origin);

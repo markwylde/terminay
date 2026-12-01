@@ -4,7 +4,7 @@
 // unknown route.
 
 export const AUXILIARY_TITLES: Readonly<Record<string, string>> = Object.freeze({
-	'performance-log': 'Performance Log',
+	'performance-log': 'Performance log',
 	settings: 'Settings',
 });
 

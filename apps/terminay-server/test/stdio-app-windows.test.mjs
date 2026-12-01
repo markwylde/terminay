@@ -238,7 +238,7 @@ test('a refused connected tool reports the control error to the agent', async ()
 	await withAdapter(
 		(request) =>
 			request.op === 'call_connected_tool'
-				? { ok: false, error: { code: 'permission_denied', message: 'Connected Server Tools is set to Never Allow.' } }
+				? { ok: false, error: { code: 'permission_denied', message: 'Connected server tools is set to Never allow.' } }
 				: ok({ tools: [DRAW] }),
 		async ({ client }) => {
 			const result = await client.callTool({ name: 'diagrams__draw', arguments: {} });

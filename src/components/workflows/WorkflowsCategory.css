@@ -35,7 +35,7 @@
 
 .workflow-outline-row {
   display: grid;
-  grid-template-columns: 18px 30px minmax(0, 1fr) auto;
+  grid-template-columns: 18px auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   min-height: 44px;
@@ -77,49 +77,15 @@
   background: var(--tds-selected);
 }
 
-/* The step's icon as the panel draws its marker; the picker is the circle itself. */
+/* The step's icon: a choice that shows the icon in its box. */
 .workflow-icon-picker {
-  position: relative;
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  width: 30px;
-  height: 30px;
   flex: none;
-  border: 1.5px solid var(--tds-second);
-  border-radius: 50%;
-  color: var(--tds-second);
 }
 
-.workflow-icon-picker[data-icon="none"] {
-  border-style: dashed;
-}
-
-.workflow-icon-picker:hover,
-.workflow-icon-picker:focus-within {
-  border-color: var(--tds-accent);
-  color: var(--tds-text);
-}
-
-.workflow-icon-picker-swatch {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.workflow-icon-picker .workflow-icon {
   width: 16px;
   height: 16px;
-}
-
-.workflow-icon-picker select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  border-radius: 50%;
-  opacity: 0;
-  cursor: pointer;
 }
 
 .workflow-outline-text {
@@ -170,6 +136,18 @@
   display: flex;
   align-items: center;
   gap: 2px;
+}
+
+/* On a narrow page a step's actions go under its name, so the name is whole. */
+@container tds-page (width < 600px) {
+  .workflow-outline-row {
+    grid-template-columns: 18px auto minmax(0, 1fr);
+  }
+
+  .workflow-outline-actions {
+    grid-column: 2 / -1;
+    margin-left: -8px;
+  }
 }
 
 .workflow-outline-action {

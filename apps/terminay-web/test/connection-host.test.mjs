@@ -55,7 +55,7 @@ test('one stable origin has one bookmark and rename and forget affect only that 
 	assert.deepEqual(manager.snapshot().profiles, []);
 });
 
-test('a preview App Server bookmarks preview session origins and refuses its own origin', () => {
+test('a preview App server bookmarks preview session origins and refuses its own origin', () => {
 	const appServer = 'https://app-pr123.dev.terminay.com';
 	const manager = new PwaConnectionManager({ storage: memoryStorage(), now: () => 100, appServer });
 	const sessionOrigin = 'https://0123456789abcdef0123456789abcdef-pr123.dev.terminay.com';

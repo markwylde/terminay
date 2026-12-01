@@ -363,7 +363,7 @@ export function ForgeCompactPage(
 	return (
 		<CompactSectionPage
 			section={kind === 'pullRequest' ? 'pull-requests' : 'issues'}
-			title={kind === 'pullRequest' ? 'Pull Requests' : 'Issues'}
+			title={kind === 'pullRequest' ? 'Pull requests' : 'Issues'}
 			{...(props.settled
 				? {
 						summary: `${items.length}${props.nextCursor === undefined ? '' : '+'}`,
@@ -378,7 +378,7 @@ export function ForgeCompactPage(
 			applied={applied}
 			banner={props.notes}
 			sheet={{
-				title: kind === 'pullRequest' ? 'Pull Requests' : 'Issues',
+				title: kind === 'pullRequest' ? 'Pull requests' : 'Issues',
 				canReset: applied !== undefined || preferences.group !== defaults.group,
 				onReset: () => {
 					onPreferencesChange({

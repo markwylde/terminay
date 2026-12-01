@@ -299,7 +299,7 @@ export const terminalSettingsCategories: SettingsCategoryDefinition[] = [
 	},
 	{
 		id: 'remote',
-		label: 'Remote Access',
+		label: 'Remote access',
 		description: 'Remote host, local binding, and optional custom TLS files.',
 	},
 	{
@@ -396,9 +396,9 @@ export const DEFAULT_FOLDER_TASK_IGNORED_DIRECTORIES = [
 ].join('\n');
 
 const TERMINAY_MCP_PERMISSION_OPTIONS = [
-	{ label: 'Ask Permission', value: 'ask' },
-	{ label: 'Always Allow', value: 'allow' },
-	{ label: 'Never Allow', value: 'deny' },
+	{ label: 'Ask permission', value: 'ask' },
+	{ label: 'Always allow', value: 'allow' },
+	{ label: 'Never allow', value: 'deny' },
 ];
 
 export const defaultTerminalSettings: TerminalSettings = {
@@ -680,7 +680,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 	{
 		id: 'ai-tab-metadata',
 		categoryId: 'ai',
-		title: 'Tab Metadata',
+		title: 'Tab metadata',
 		description:
 			'Choose whether AI can generate terminal tab titles and notes from recent terminal context.',
 		fields: [
@@ -784,7 +784,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 	{
 		id: 'git-push-agent',
 		categoryId: 'ai',
-		title: 'Git Push Agent',
+		title: 'Git push agent',
 		description:
 			"Choose the AI agent launched from a folder's Commit & push with AI menu to commit, push, and open pull requests for you.",
 		fields: [
@@ -913,7 +913,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 			}),
 			makeField({
 				key: 'terminayMcp.permissions.terminalsRead',
-				label: 'Read Terminals',
+				label: 'Read terminals',
 				description:
 					'List, read, search, and wait on terminals in reach.',
 				sectionId: 'terminay-mcp',
@@ -924,7 +924,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 			}),
 			makeField({
 				key: 'terminayMcp.permissions.terminalsManage',
-				label: 'Full Terminal Management',
+				label: 'Full terminal management',
 				description:
 					'Open, close, split, focus, rename, and type into terminals in reach.',
 				sectionId: 'terminay-mcp',
@@ -935,7 +935,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 			}),
 			makeField({
 				key: 'terminayMcp.permissions.automationsRead',
-				label: 'Read Automations',
+				label: 'Read automations',
 				description:
 					'List automations and read their definitions and run history.',
 				sectionId: 'terminay-mcp',
@@ -946,7 +946,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 			}),
 			makeField({
 				key: 'terminayMcp.permissions.automationsManage',
-				label: 'Full Automation Management',
+				label: 'Full automation management',
 				description:
 					'Create, edit, enable, delete, run, and stop automations. An automation runs unattended with reach over every project on this server.',
 				sectionId: 'terminay-mcp',
@@ -957,7 +957,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 			}),
 			makeField({
 				key: 'terminayMcp.permissions.projectsWindows',
-				label: 'Projects & Windows',
+				label: 'Projects & windows',
 				description:
 					'List, create, rename, move, and close projects, and open, rename, and close workspace windows. An agent in a project terminal may only rename, re-icon, and recolour its own project.',
 				sectionId: 'terminay-mcp',
@@ -968,9 +968,9 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 			}),
 			makeField({
 				key: 'terminayMcp.permissions.settingsRead',
-				label: 'Read Settings',
+				label: 'Read settings',
 				description:
-					'Read this server’s settings and shell profiles. Credentials, Remote Access, recording, and these MCP settings are never readable.',
+					'Read this server’s settings and shell profiles. Credentials, Remote access, recording, and these MCP settings are never readable.',
 				sectionId: 'terminay-mcp',
 				categoryId: 'ai',
 				input: 'select',
@@ -979,9 +979,9 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 			}),
 			makeField({
 				key: 'terminayMcp.permissions.settingsChange',
-				label: 'Change Settings',
+				label: 'Change settings',
 				description:
-					'Change this server’s settings and shell profiles for every client. Credentials, Remote Access, recording, and these MCP settings are never changeable.',
+					'Change this server’s settings and shell profiles for every client. Credentials, Remote access, recording, and these MCP settings are never changeable.',
 				sectionId: 'terminay-mcp',
 				categoryId: 'ai',
 				input: 'select',
@@ -990,7 +990,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 			}),
 			makeField({
 				key: 'terminayMcp.permissions.workflowTemplates',
-				label: 'Workflow Templates',
+				label: 'Workflow templates',
 				description:
 					'Save, edit, and delete the reusable workflow templates in Settings > Workflows. Templates are shared by every project on this server, including from an agent in a project terminal.',
 				sectionId: 'terminay-mcp',
@@ -1001,7 +1001,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 			}),
 			makeField({
 				key: 'terminayMcp.permissions.appWindows',
-				label: 'App Windows',
+				label: 'App windows',
 				description:
 					'Show, update, list, and close windows in the terminal the agent is running in, including the views of connected servers’ tools.',
 				sectionId: 'terminay-mcp',
@@ -1023,7 +1023,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 			}),
 			makeField({
 				key: 'terminayMcp.permissions.connectedServerTools',
-				label: 'Connected Server Tools',
+				label: 'Connected server tools',
 				description:
 					'Use the tools of the MCP servers connected below, from an agent or from one of their own windows.',
 				sectionId: 'terminay-mcp',
@@ -1034,7 +1034,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 			}),
 			makeField({
 				key: 'terminayMcp.permissions.windowMessages',
-				label: 'Window Messages',
+				label: 'Window messages',
 				description:
 					'Let a window type a message into its terminal and send it, as when you press a button in it.',
 				sectionId: 'terminay-mcp',
@@ -1259,7 +1259,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 	{
 		id: 'recording-defaults',
 		categoryId: 'recording',
-		title: 'Session Recording',
+		title: 'Session recording',
 		description:
 			'Choose when terminals are recorded and where local asciicast files are stored.',
 		fields: [
@@ -1368,7 +1368,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 			}),
 			makeField({
 				key: 'remoteAccess.appServer',
-				label: 'App Server',
+				label: 'App server',
 				description:
 					'Connection manager that hosted pairing links open. Change it only to test a preview manager.',
 				sectionId: 'remote-access-host',
@@ -1389,7 +1389,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 			}),
 			makeField({
 				key: 'remoteAccess.sessionServer',
-				label: 'Session Server',
+				label: 'Session server',
 				description:
 					'Origin each server session runs at. <session> is replaced by this server\'s session id and must sit in the leftmost label.',
 				sectionId: 'remote-access-host',
@@ -1452,7 +1452,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 	{
 		id: 'shell-launch',
 		categoryId: 'shell',
-		title: 'Shell Profiles',
+		title: 'Shell profiles',
 		description:
 			'Choose defaults and manage profiles available on the connected server.',
 		fields: [],
@@ -1571,7 +1571,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 	{
 		id: 'file-viewer-refresh',
 		categoryId: 'files',
-		title: 'File Viewer',
+		title: 'File viewer',
 		description:
 			'Control watched file refreshes and custom extension default tabs.',
 		fields: [
@@ -1600,7 +1600,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 			}),
 			makeField({
 				key: 'fileViewer.folderTaskIgnoredDirectories',
-				label: 'Folder Tasks ignored folders',
+				label: 'Folder tasks ignored folders',
 				description:
 					'Folder names or relative paths to skip when recursively scanning markdown tasks.',
 				sectionId: 'file-viewer-refresh',
@@ -1728,7 +1728,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 	{
 		id: 'status-bar',
 		categoryId: 'appearance',
-		title: 'Status Bar',
+		title: 'Status bar',
 		description:
 			'Live figures for the machine that runs the active tab\'s Terminay Server: the remote host for a remote server, this computer for the local one.',
 		fields: [
@@ -1760,7 +1760,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 	{
 		id: 'tab-indicators',
 		categoryId: 'appearance',
-		title: 'Tab Indicators',
+		title: 'Tab indicators',
 		description: 'Choose which terminal activity indicators appear on tabs.',
 		fields: [
 			makeField({
@@ -2102,7 +2102,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 	{
 		id: 'input',
 		categoryId: 'interaction',
-		title: 'Input & Keyboard',
+		title: 'Input & keyboard',
 		description: 'Control how typing, paste, and modifier keys behave.',
 		fields: [
 			makeField({
@@ -2147,7 +2147,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 	{
 		id: 'selection',
 		categoryId: 'interaction',
-		title: 'Selection & Mouse',
+		title: 'Selection & mouse',
 		description: 'Tune mouse behavior and text selection rules.',
 		fields: [
 			makeField({
@@ -2207,7 +2207,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 	{
 		id: 'keyboard-shortcuts',
 		categoryId: 'keyboard',
-		title: 'Command Shortcuts',
+		title: 'Command shortcuts',
 		description:
 			'Customize command key bindings. Leave a field blank to disable that shortcut.',
 		fields: appCommandMetadata.map((command) =>
@@ -2268,7 +2268,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 	{
 		id: 'scroll-feel',
 		categoryId: 'scrolling',
-		title: 'Scroll Feel',
+		title: 'Scroll feel',
 		description:
 			'Match trackpad, wheel, and animated scrolling to your preference.',
 		fields: [
@@ -2469,7 +2469,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 	{
 		id: 'ansi-normal',
 		categoryId: 'theme',
-		title: 'ANSI Colors',
+		title: 'ANSI colors',
 		description: 'Standard 16-color ANSI palette used by terminal output.',
 		fields: [
 			{

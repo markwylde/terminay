@@ -135,7 +135,7 @@ test('managing automations over MCP asks inline in the calling terminal', async 
 	await expect(strip(mainWindow)).toContainText(
 		'in Terminal 1 wants to add the automation "Digest", which runs',
 	);
-	await expect(strip(mainWindow)).toContainText('Full Automation Management');
+	await expect(strip(mainWindow)).toContainText('Full automation management');
 	// The terminal's tab asks for attention while the request waits.
 	await expect(
 		mainWindow.getByRole('img', { name: 'Waiting for your approval' }),

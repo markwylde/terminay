@@ -2037,12 +2037,12 @@ function CanonicalFolderPanel(
 							...(contextMenu.isDirectory
 								? [
 										{
-											label: 'New file',
+											label: 'New file…',
 											icon: <PlusSquare size={14} />,
 											onClick: () => onNewFile?.(contextMenu.path),
 										},
 										{
-											label: 'New folder',
+											label: 'New folder…',
 											icon: <FolderPlus size={14} />,
 											onClick: () => onNewFolder?.(contextMenu.path),
 										},
@@ -2050,12 +2050,12 @@ function CanonicalFolderPanel(
 									]
 								: []),
 							{
-								label: 'Rename',
+								label: 'Rename…',
 								icon: <FileEdit size={14} />,
 								onClick: () => onRename?.(contextMenu.path),
 							},
 							{
-								label: 'Delete',
+								label: 'Delete…',
 								icon: <Trash2 size={14} />,
 								danger: true,
 								onClick: () => onDelete?.(contextMenu.path),

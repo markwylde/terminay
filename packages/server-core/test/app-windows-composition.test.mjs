@@ -300,7 +300,7 @@ test("with no client attached nobody holds control, so a message is refused", as
   }
 });
 
-test("Never Allow for Window Messages refuses the view and writes nothing", async () => {
+test("Never allow for Window messages refuses the view and writes nothing", async () => {
   const server = await composed({ permissions: { windowMessages: "deny" } });
   try {
     const { client } = await server.connect("desktop");
@@ -313,7 +313,7 @@ test("Never Allow for Window Messages refuses the view and writes nothing", asyn
   }
 });
 
-test("Ask Permission for Window Messages prompts with the window and the full text, and types only once allowed", async () => {
+test("Ask permission for Window messages prompts with the window and the full text, and types only once allowed", async () => {
   const server = await composed({
     permissions: { windowMessages: "ask" },
     appWindows: { terminalTitle: (sessionId) => (sessionId === identity.sessionId ? "Terminal 1" : undefined) },
@@ -326,7 +326,7 @@ test("Ask Permission for Window Messages prompts with the window and the full te
     await when((listener) => approvals.subscribe(listener), () => approvals.list().length > 0);
     const [approval] = approvals.list();
     assert.equal(approval.group, "windowMessages");
-    assert.equal(approval.groupLabel, "Window Messages");
+    assert.equal(approval.groupLabel, "Window messages");
     assert.equal(approval.terminalSessionId, identity.sessionId);
     assert.equal(approval.terminalTitle, "Terminal 1");
     assert.match(approval.agent, /Deploy configurator/);
@@ -777,7 +777,7 @@ test("with bracketed paste the message and its attachment lines are one paste", 
   });
 });
 
-test("Never Allow and a declined prompt upload nothing; an allowed prompt names each file and its size", async () => {
+test("Never allow and a declined prompt upload nothing; an allowed prompt names each file and its size", async () => {
   await withAttachments({ permissions: { windowMessages: "deny" } }, async ({ server, files }) => {
     const { client } = await server.connect("desktop");
     const window = open(server);

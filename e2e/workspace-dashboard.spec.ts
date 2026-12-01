@@ -292,7 +292,7 @@ test.describe('workspace dashboard', () => {
 		);
 	});
 
-	test('the Show Dashboard command works and Home survives a reload', async ({
+	test('the Show dashboard command works and Home survives a reload', async ({
 		mainWindow,
 	}) => {
 		await sendAppCommand(mainWindow, 'show-dashboard');
@@ -572,7 +572,7 @@ test.describe('workspace dashboard', () => {
 		await commandArrived(electronApp, quietSessionId, command);
 
 		await quietTab.click({ button: 'right' });
-		await contextMenuItem(mainWindow, 'Open Settings').click();
+		await contextMenuItem(mainWindow, 'Open settings').click();
 		const trackActivity = settingsSwitch(mainWindow, 'Track activity');
 		await expect(trackActivity).toBeChecked();
 		await trackActivity.uncheck();

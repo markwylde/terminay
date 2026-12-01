@@ -16,6 +16,7 @@ import {
 } from 'react';
 import { readDesktopPerformanceSnapshot } from '../host/nativeActions';
 import { subscribeDesktopPerformanceSnapshot } from '../host/nativeEvents';
+import { useInPageWindowPage } from '../shared/inPageWindow/pageContext.ts';
 import './PerformanceLogWindow.css';
 
 /** A named section of the log: the design system's section, with a class the
@@ -307,6 +308,7 @@ function StartupBreakdown({
 }
 
 export function PerformanceLogWindow() {
+	const leave = useInPageWindowPage();
 	const [snapshot, setSnapshot] = useState<PerformanceSnapshot | null>(null);
 	const [unavailable, setUnavailable] = useState(false);
 
@@ -373,13 +375,23 @@ export function PerformanceLogWindow() {
 		[samples],
 	);
 
+	// As a phone page this is the one header, so it carries the way back.
+	const header = (
+		<PageHeader
+			title="Performance"
+			{...(leave === null
+				? {}
+				: { back: { label: leave.label, onPress: leave.leave } })}
+		/>
+	);
+
 	if (unavailable) {
 		return (
 			<div className="perf-window">
-				<Page label="Performance" header={<PageHeader title="Performance" />}>
+				<Page label="Performance" header={header}>
 					<PerfSection title="Performance log">
 						<Form card label="Performance log">
-							<EmptyState text="The Performance Log is only available for the Local server on Terminay Desktop." />
+							<EmptyState text="The Performance log is only available for the Local server on Terminay Desktop." />
 						</Form>
 					</PerfSection>
 				</Page>
@@ -390,7 +402,7 @@ export function PerformanceLogWindow() {
 	if (snapshot === null) {
 		return (
 			<div className="perf-window" aria-busy="true">
-				<Page label="Performance" header={<PageHeader title="Performance" />}>
+				<Page label="Performance" header={header}>
 					<PerfSection title="Startup">
 						<Form card label="Startup">
 							<Placeholder rows={6} waitingFor="Collecting measurements" />
@@ -408,7 +420,7 @@ export function PerformanceLogWindow() {
 
 	return (
 		<div className="perf-window">
-			<Page label="Performance" header={<PageHeader title="Performance" />}>
+			<Page label="Performance" header={header}>
 				<PerfSection title="Startup">
 					<Form card label="Startup">
 						<StartupBreakdown startup={snapshot.startup} />

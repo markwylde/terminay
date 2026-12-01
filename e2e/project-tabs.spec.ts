@@ -646,7 +646,7 @@ test.describe('project tabs', () => {
 						null,
 				),
 			)
-			.toBe('Close Window');
+			.toBe('Close window');
 		await expect.poll(() => popoutWindow.isClosed()).toBe(true);
 		await expect(mainWindow.locator('.project-tab')).toHaveCount(1);
 		await expect(
@@ -675,7 +675,7 @@ test.describe('project tabs', () => {
 
 		const editWindow = await openProjectEditWindow(mainWindow);
 		await expect(
-			editWindow.getByRole('heading', { name: 'Edit Project Tab' }),
+			editWindow.getByRole('heading', { name: 'Edit project tab' }),
 		).toBeVisible();
 
 		await editWindow.getByPlaceholder('Project name').fill('Workspace QA');
@@ -1083,7 +1083,7 @@ test.describe('project tabs', () => {
 			commandBar.getByText('New project', { exact: true }),
 		).toBeVisible();
 		await expect(
-			commandBar.getByText('New Terminal Tab', { exact: true }),
+			commandBar.getByText('New terminal tab', { exact: true }),
 		).toHaveCount(0);
 		await mainWindow.keyboard.press('Escape');
 		await expect(commandBar).toHaveCount(0);
@@ -1195,7 +1195,7 @@ test.describe('project tabs', () => {
 		);
 		await longPress(
 			switcher.locator('[data-compact-switcher-project]').first(),
-			mainWindow.getByRole('heading', { name: 'Edit Project Tab' }),
+			mainWindow.getByRole('heading', { name: 'Edit project tab' }),
 		);
 		await cancelEditWindow(mainWindow);
 		// Editing closed the switcher; the breadcrumb opens it again.
@@ -1238,7 +1238,7 @@ test.describe('project tabs', () => {
 		if (!otherTitle) throw new Error('Expected a project row to edit');
 		await longPress(
 			otherItem,
-			mainWindow.getByRole('heading', { name: 'Edit Project Tab' }),
+			mainWindow.getByRole('heading', { name: 'Edit project tab' }),
 		);
 		await expect(mainWindow.getByPlaceholder('Project name')).toHaveValue(
 			otherTitle,

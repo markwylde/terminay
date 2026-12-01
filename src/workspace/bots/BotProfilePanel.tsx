@@ -465,7 +465,7 @@ export function BotProfilePanel({
 								<>
 									Like Pixel, the bot can see and control every project,
 									terminal and app setting that Terminay MCP reaches, without
-									asking. Only permissions set to Never Allow still stop it.
+									asking. Only permissions set to Never allow still stop it.
 									Turning this off takes the access away at once.
 									{mcpEnabled ? null : (
 										<span

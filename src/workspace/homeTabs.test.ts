@@ -14,7 +14,7 @@ import {
 	sanitizeHomeLayout,
 } from './homeTabs.ts';
 
-test("Home lists its sections in order, What's New second, Pull Requests and Issues after Recordings", () => {
+test("Home lists its sections in order, What's new second, Pull requests and Issues after Recordings", () => {
 	assert.deepEqual(HOME_SECTIONS, [
 		'home',
 		'whatsNew',
@@ -30,19 +30,19 @@ test("Home lists its sections in order, What's New second, Pull Requests and Iss
 		HOME_SECTIONS.map((section) => HOME_SECTION_LABELS[section]),
 		[
 			'Home',
-			"What's New",
+			"What's new",
 			'Tabs',
 			'Bots',
 			'Automations',
 			'Workflows',
 			'Recordings',
-			'Pull Requests',
+			'Pull requests',
 			'Issues',
 		],
 	);
 });
 
-test("without a forge source, What's New stays second and the forge sections drop out", () => {
+test("without a forge source, What's new stays second and the forge sections drop out", () => {
 	assert.deepEqual(visibleHomeSections(new Set(['pullRequests', 'issues'])), [
 		'home',
 		'whatsNew',

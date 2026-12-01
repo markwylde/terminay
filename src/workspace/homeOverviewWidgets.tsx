@@ -296,7 +296,7 @@ export function QuickActionsWidget({ actions }: HomeWidgetProps) {
 		{
 			id: 'command-bar',
 			icon: Command,
-			label: 'Command Bar',
+			label: 'Command bar',
 			onSelect: quick.onOpenCommandBar,
 			shortcut: quick.shortcuts?.commandBar,
 		},

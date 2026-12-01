@@ -14,7 +14,7 @@ import {
 	whatsNewEmbedUrl,
 } from './whatsNewModel.ts';
 
-const frame = { name: "the What's New frame" };
+const frame = { name: "the What's new frame" };
 const fromFrame = (
 	data: unknown,
 	overrides: Partial<{ origin: string; source: unknown }> = {},

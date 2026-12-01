@@ -123,7 +123,7 @@ test("attachments are refused from an observer, from a minimised window, in exce
 test("a declined or forbidden message uploads nothing and leaves the window able to send again", async () => {
   let refuse = true;
   const { directory, begin, part, finish, typed } = await setup({
-    authorize: async () => { if (refuse) throw Object.assign(new Error("Window Messages is set to Never Allow"), { code: "forbidden" }); },
+    authorize: async () => { if (refuse) throw Object.assign(new Error("Window messages is set to Never allow"), { code: "forbidden" }); },
   });
   await rejectsWith(begin({ text: "hi", attachments: [{ name: "a.txt", size: 1 }] }), "forbidden");
   assert.deepEqual(await listed(directory), []);

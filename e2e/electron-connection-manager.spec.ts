@@ -2,7 +2,7 @@ import { expect, test } from './fixtures';
 import { settingsCategory, settingsSidebar } from './support/settings';
 import { openRemoteMenu } from './support/ui';
 
-test('Electron opens Remote Access as the Local server\'s exposure page', async ({
+test('Electron opens Remote access as the Local server\'s exposure page', async ({
 	appHarness,
 	mainWindow,
 }) => {
@@ -19,7 +19,7 @@ test('Electron opens Remote Access as the Local server\'s exposure page', async 
 	).toHaveAttribute('data-settings-place-name', 'Local');
 	await expect(
 		manager.locator('[data-settings-category][aria-current="true"]'),
-	).toContainText('Remote Access');
+	).toContainText('Remote access');
 	await expect(manager.locator('[role="dialog"]')).toHaveCount(0);
 	const url = new URL(manager.url()).searchParams;
 	expect(url.get('auxiliary')).toBe('settings');
@@ -116,7 +116,7 @@ test('the header connection menu opens Settings at This device: Servers', async 
 	).toBeVisible();
 });
 
-test('the Remote Access command, as the pending-approval notification sends it, opens Settings at Remote Access', async ({
+test('the Remote access command, as the pending-approval notification sends it, opens Settings at Remote access', async ({
 	appHarness,
 	mainWindow,
 }) => {

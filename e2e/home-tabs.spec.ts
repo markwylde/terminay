@@ -401,7 +401,7 @@ test.describe('Home tabs', () => {
 		).toBeVisible();
 	});
 
-	test('the Command Bar finds an automation from a project, and on Home lists no project command', async ({
+	test('the Command bar finds an automation from a project, and on Home lists no project command', async ({
 		mainWindow,
 	}) => {
 		await openAutomations(mainWindow);
@@ -461,7 +461,7 @@ test.describe('Home tabs', () => {
 			'[data-terminay-home-tabs] .terminay-add-tab-button',
 		);
 		const profileChooser = mainWindow.getByRole('dialog', {
-			name: 'New Terminal with Profile',
+			name: 'New terminal with profile',
 		});
 		const shot = (name: string) =>
 			mainWindow.screenshot({ path: testInfo.outputPath('screenshots', name) });

@@ -386,7 +386,7 @@ export class RemoteAccessService {
 				};
 			}),
 			configurationIssue: null,
-			configurationPath: 'File > Settings > Remote Access',
+			configurationPath: 'File > Settings > Remote access',
 			errorMessage: this.errorMessage,
 			isRunning: this.isRunning(),
 			pairedDeviceCount: this.deviceStore.listActive().length,
@@ -404,7 +404,7 @@ export class RemoteAccessService {
 			webRtcStatusMessage:
 				this.webRtcStatusMessage ??
 				(this.webRtcPairingUrl
-					? 'The WebRTC pairing room exists, but this Terminay host is not ready yet. Keep Terminay open and retry; check Remote Access settings if this persists.'
+					? 'The WebRTC pairing room exists, but this Terminay host is not ready yet. Keep Terminay open and retry; check Remote access settings if this persists.'
 					: null),
 		};
 	}
@@ -951,7 +951,7 @@ export class RemoteAccessService {
 					message.detail ||
 					(wasReady
 						? 'The WebRTC signaling connection was lost after this Terminay host became ready. Retry to advertise a fresh pairing room.'
-						: 'The WebRTC signaling connection closed before this Terminay host became ready. Retry or check Remote Access settings.');
+						: 'The WebRTC signaling connection closed before this Terminay host became ready. Retry or check Remote access settings.');
 				this.emitStatus();
 			}
 		}

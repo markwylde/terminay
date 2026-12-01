@@ -36,12 +36,12 @@ test('the documentation editor follows View zoom like terminals do', async ({
   const fontSize = () => content.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize))
   const base = await fontSize()
 
-  await clickViewMenuItem(electronApp, 'Zoom In')
-  await clickViewMenuItem(electronApp, 'Zoom In')
+  await clickViewMenuItem(electronApp, 'Zoom in')
+  await clickViewMenuItem(electronApp, 'Zoom in')
   await expect.poll(fontSize).toBeGreaterThan(base)
 
-  await clickViewMenuItem(electronApp, 'Reset Zoom')
-  await clickViewMenuItem(electronApp, 'Zoom Out')
+  await clickViewMenuItem(electronApp, 'Reset zoom')
+  await clickViewMenuItem(electronApp, 'Zoom out')
   await expect.poll(fontSize).toBeLessThan(base)
 
   // A document opened while zoomed starts at the current level.
@@ -49,6 +49,6 @@ test('the documentation editor follows View zoom like terminals do', async ({
   await expect(content).toContainText('Opened while zoomed.')
   await expect.poll(fontSize).toBeLessThan(base)
 
-  await clickViewMenuItem(electronApp, 'Reset Zoom')
+  await clickViewMenuItem(electronApp, 'Reset zoom')
   await expect.poll(fontSize).toBe(base)
 })

@@ -125,7 +125,7 @@ async function openCategory(page: Page, label: string) {
 	await page.locator('[data-settings-category]', { hasText: label }).first().click();
 }
 
-test('Import & Export copies items between attached servers and through a bundle file', async ({
+test('Import & export copies items between attached servers and through a bundle file', async ({
 	appHarness,
 	electronApp,
 	mainWindow,
@@ -163,7 +163,7 @@ test('Import & Export copies items between attached servers and through a bundle
 		const ie = await appHarness.openChildWindow(() =>
 			sendAppCommand(mainWindow, 'open-import-export'),
 		);
-		await expect(ie.locator('[data-settings-category][aria-current="true"]')).toContainText('Import & Export');
+		await expect(ie.locator('[data-settings-category][aria-current="true"]')).toContainText('Import & export');
 		await expect(ie.locator('.import-export')).toBeVisible({ timeout: 30_000 });
 
 		// Local is the source by default; build-box is remembered and can be attached.
@@ -224,7 +224,7 @@ test('Import & Export copies items between attached servers and through a bundle
 		await ie.getByLabel('Text to type').first().fill('echo second');
 		await saveMacros(ie);
 		await ie.locator('[data-settings-place="device"]').click();
-		await openCategory(ie, 'Import & Export');
+		await openCategory(ie, 'Import & export');
 		await expect(cell(clash, serverHost)).toContainText('differs', { timeout: 30_000 });
 		await clash.getByRole('checkbox').check();
 		await column(ie, serverHost).getByRole('checkbox', { name: 'Target' }).check();

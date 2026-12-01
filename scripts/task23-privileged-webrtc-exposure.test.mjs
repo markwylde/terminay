@@ -27,7 +27,7 @@ test('Desktop WebRTC exposure uses the server-owned hosted pairing host', async 
 	assert.match(main, /remote-host-key\.v1\.json/u);
 	assert.doesNotMatch(
 		exposure,
-		/sessionOrigin === undefined \? 'Remote Access session origin is unavailable.'/u,
+		/sessionOrigin === undefined \? 'Remote access session origin is unavailable.'/u,
 	);
 	assert.doesNotMatch(main, /PrivilegedWebRtcExposure/u);
 	assert.doesNotMatch(main, /createHostedSignalingRoomRegistrar/u);

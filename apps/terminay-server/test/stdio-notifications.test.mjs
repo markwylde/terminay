@@ -104,7 +104,7 @@ test('a refused notification reports the control error to the agent', async () =
 	await withAdapter(
 		(request) =>
 			request.op === 'send_notification'
-				? { ok: false, error: { code: 'permission_denied', message: 'Notifications is set to Never Allow for Terminay MCP.' } }
+				? { ok: false, error: { code: 'permission_denied', message: 'Notifications is set to Never allow for Terminay MCP.' } }
 				: request.op === 'dismiss_notification'
 					? { ok: false, error: { code: 'not_found', message: 'This terminal sent no notification with that handle.' } }
 					: ok({ tools: [] }),

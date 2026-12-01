@@ -1,4 +1,4 @@
-import { Button, Dark } from '@terminay/design-system';
+import { Button, Choice, Dark } from '@terminay/design-system';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FolderPanelsAnswer } from '../../workspace/folderDeleteFlow';
 
@@ -94,45 +94,38 @@ export function FolderDeleteDialog({
 							</p>
 						)}
 						{panelCount === 0 ? null : (
-							<fieldset className="folder-delete-dialog__panels">
-								<legend className="folder-delete-dialog__text">
+							<div className="folder-delete-dialog__panels">
+								<p className="folder-delete-dialog__text">
 									It still holds {panels}. What should happen to {them}?
-								</legend>
-								<label className="folder-delete-dialog__option">
-									<input
-										type="radio"
-										name="folder-delete-panels"
-										value="move"
-										checked={outcome === 'move'}
-										onChange={() => setOutcome('move')}
-									/>
-									<span>
-										<span className="folder-delete-dialog__label">
-											Move to General
-										</span>
-										<span className="folder-delete-dialog__hint">
-											Every terminal keeps running.
-										</span>
-									</span>
-								</label>
-								<label className="folder-delete-dialog__option">
-									<input
-										type="radio"
-										name="folder-delete-panels"
-										value="close"
-										checked={outcome === 'close'}
-										onChange={() => setOutcome('close')}
-									/>
-									<span>
-										<span className="folder-delete-dialog__label">
-											Close {them}
-										</span>
-										{outcome === 'close' ? (
+								</p>
+								<Choice
+									label={panelCount === 1 ? 'Its panel' : 'Its panels'}
+									value={outcome}
+									options={[
+										{
+											value: 'move',
+											label: 'Move to General',
+											detail: 'Every terminal keeps running.',
+										},
+										{
+											value: 'close',
+											label: `Close ${them}`,
+											detail: 'Stops anything running in a terminal.',
+										},
+									]}
+									onChange={(next) =>
+										setOutcome(next === 'close' ? 'close' : 'move')
+									}
+									help={
+										outcome === 'move' ? (
+											'Every terminal keeps running.'
+										) : running.count > 0 || running.limited ? (
 											<RunningNote running={running} />
-										) : null}
-									</span>
-								</label>
-							</fieldset>
+										) : undefined
+									}
+									data={{ 'data-folder-delete-panels': outcome }}
+								/>
+							</div>
 						)}
 					</div>
 					<div className="folder-delete-dialog__actions">

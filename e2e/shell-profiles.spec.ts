@@ -49,7 +49,7 @@ async function openShellSettings(
 		sectionId: 'shell-launch',
 	});
 	await expect(
-		settingsWindow.getByRole('heading', { name: 'Shell Profiles' }),
+		settingsWindow.getByRole('heading', { name: 'Shell profiles' }),
 	).toBeVisible();
 	await expect(settingsWindow.locator('.shell-profiles')).toHaveAttribute(
 		'aria-busy',
@@ -74,7 +74,7 @@ async function createProfile(
 	).toBeVisible();
 	await editor.getByRole('button', { name: 'Add argument' }).click();
 	await editor
-		.getByRole('textbox', { name: 'Arguments 1', exact: true })
+		.getByRole('textbox', { name: 'Argument 1', exact: true })
 		.fill('-i');
 	await editor
 		.getByRole('button', { name: 'Add environment variable' })
@@ -311,11 +311,14 @@ test.describe('shell profiles', () => {
 		const editor = settingsWindow.getByRole('dialog', {
 			name: 'Create shell profile',
 		});
+		// The shared dialog frame names the editor, takes focus and keeps it.
 		await expect(
 			editor.getByRole('heading', { name: 'Create shell profile' }),
-		).toBeFocused();
+		).toBeVisible();
+		await expect(editor).toBeFocused();
 		const closeButton = editor.getByRole('button', {
-			name: 'Close profile editor',
+			name: 'Close',
+			exact: true,
 		});
 		await closeButton.focus();
 		await settingsWindow.keyboard.press('Shift+Tab');
@@ -375,10 +378,10 @@ test.describe('shell profiles', () => {
 			.fill('new terminal with profile');
 		await mainWindow
 			.locator('.macro-launcher-item')
-			.filter({ hasText: 'New Terminal with Profile…' })
+			.filter({ hasText: 'New terminal with profile…' })
 			.click();
 		const chooser = mainWindow.getByRole('dialog', {
-			name: 'New Terminal with Profile',
+			name: 'New terminal with profile',
 		});
 		await expect(chooser).toBeVisible();
 		await expect(
@@ -409,10 +412,10 @@ test.describe('shell profiles', () => {
 			.fill('new terminal with profile');
 		await mainWindow
 			.locator('.macro-launcher-item')
-			.filter({ hasText: 'New Terminal with Profile…' })
+			.filter({ hasText: 'New terminal with profile…' })
 			.click();
 		await mainWindow
-			.getByRole('dialog', { name: 'New Terminal with Profile' })
+			.getByRole('dialog', { name: 'New terminal with profile' })
 			.getByRole('button', { name: 'System default' })
 			.click();
 		await expect(mainWindow.locator('.terminal-tab-content')).toHaveCount(

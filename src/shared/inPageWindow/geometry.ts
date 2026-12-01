@@ -7,7 +7,7 @@
  * viewport is brought fully inside.
  */
 
-import { PROJECT_TAB_OVERFLOW_COMPACT_MAX_WIDTH } from '../../workspace/projectTabOverflow.ts';
+import { WIDE } from '@terminay/design-system';
 
 export interface WindowRect {
 	readonly x: number;
@@ -45,12 +45,9 @@ function clamp(value: number, min: number, max: number): number {
 	return Math.min(Math.max(value, min), Math.max(min, max));
 }
 
-/** Compact is the workspace chrome's own breakpoint, so a window and the bar agree. */
+/** Compact is under the design system's breakpoint: a window from 600px, a page below it (rule 56). */
 export function isCompactViewport(viewport: WindowSize): boolean {
-	return (
-		viewport.width > 0 &&
-		viewport.width <= PROJECT_TAB_OVERFLOW_COMPACT_MAX_WIDTH
-	);
+	return viewport.width > 0 && viewport.width < WIDE;
 }
 
 /** The minimum a window can be in this viewport: never more than the viewport itself. */

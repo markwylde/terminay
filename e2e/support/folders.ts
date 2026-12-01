@@ -106,15 +106,27 @@ export function deleteDialog(page: Page): Locator {
 	return page.getByRole('dialog', { name: /^Delete (folder|worktree)$/ });
 }
 
+/** The delete dialog's choice of what becomes of the folder's panels. */
+export function panelsChoice(page: Page): Locator {
+	return deleteDialog(page).getByRole('combobox', { name: /^Its panels?$/ });
+}
+
+/** Pick what becomes of the panels, from the choice's menu or sheet. */
+export async function choosePanels(
+	page: Page,
+	panels: 'Move to General' | 'Close them' | 'Close it',
+): Promise<void> {
+	await panelsChoice(page).click();
+	await page.getByRole('option', { name: new RegExp(`^${panels}`) }).click();
+	await expect(panelsChoice(page)).toContainText(panels);
+}
+
 /** Answer the delete dialog: choose what becomes of the panels, then Delete. */
 export async function confirmDelete(
 	page: Page,
 	panels?: 'Move to General' | 'Close them' | 'Close it',
 ): Promise<void> {
-	if (panels !== undefined)
-		await deleteDialog(page)
-			.getByRole('radio', { name: new RegExp(`^${panels}`) })
-			.check();
+	if (panels !== undefined) await choosePanels(page, panels);
 	await deleteDialog(page).getByRole('button', { name: 'Delete' }).click();
 }
 
@@ -132,7 +144,7 @@ export async function createPlainFolder(
 	page: Page,
 	name: string,
 ): Promise<void> {
-	await foldersColumn(page).getByRole('button', { name: 'New folder' }).click();
+	await foldersColumn(page).getByRole('button', { name: 'New folder…' }).click();
 	const dialog = page.getByRole('dialog');
 	await expect(dialog).toBeVisible();
 	await dialog.getByRole('textbox', { name: 'Folder name' }).fill(name);

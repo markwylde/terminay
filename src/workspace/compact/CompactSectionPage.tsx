@@ -11,16 +11,25 @@
  * More) and create are its bare icons, the search field is its Search, and
  * Cancel and Clear are its quiet buttons. The status tabs and the applied
  * tokens have no shared equivalent, so they are drawn here from its tokens.
+ * The tabs are one line that never scrolls: when they do not fit the page's
+ * width they fold into the design system's Choice, as its FilterStrip does.
  * The page is dark with the workspace around it, whatever the system's theme.
  */
 
-import { Button, Dark, IconButton, Search } from '@terminay/design-system';
+import {
+	Button,
+	Choice,
+	Dark,
+	IconButton,
+	Search,
+} from '@terminay/design-system';
 import { X } from 'lucide-react';
 import {
 	type KeyboardEvent,
 	type ReactNode,
 	useEffect,
 	useId,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from 'react';
@@ -90,6 +99,8 @@ export function CompactSectionPage<K extends string>({
 	const searchFieldRef = useRef<HTMLInputElement>(null);
 	const sheetButtonRef = useRef<HTMLButtonElement>(null);
 	const tabsRef = useRef<HTMLDivElement>(null);
+	const tabsMeasureRef = useRef<HTMLDivElement>(null);
+	const [tabsFit, setTabsFit] = useState(true);
 	const tabsId = useId();
 	// A search that already has text (a round trip, or the breakpoint crossed
 	// with a filter typed on a wide window) opens in search mode.
@@ -128,13 +139,20 @@ export function CompactSectionPage<K extends string>({
 		searchFieldRef.current?.focus();
 	}, [isSearching]);
 
-	// The selected tab is always in view, however far the tabs scroll.
-	useEffect(() => {
-		const tab = tabsRef.current?.querySelector<HTMLElement>(
-			`[data-compact-tab="${CSS.escape(selectedTab)}"]`,
-		);
-		tab?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-	}, [selectedTab]);
+	// The tabs never scroll, wrap or shrink (rule 13). A copy that is never
+	// shown is measured, so folding and unfolding cannot feed each other.
+	useLayoutEffect(() => {
+		const measure = tabsMeasureRef.current;
+		if (measure === null) return;
+		const check = () => setTabsFit(measure.scrollWidth <= measure.clientWidth);
+		check();
+		const Observer = measure.ownerDocument.defaultView?.ResizeObserver;
+		if (Observer === undefined) return;
+		const observer = new Observer(check);
+		observer.observe(measure);
+		for (const tab of measure.children) observer.observe(tab);
+		return () => observer.disconnect();
+	}, [tabs]);
 
 	const endSearch = () => {
 		search?.onChange('');
@@ -253,11 +271,50 @@ export function CompactSectionPage<K extends string>({
 						</div>
 					)}
 					<div
+						ref={tabsMeasureRef}
+						className="cpage__tabs"
+						data-compact-tabs-measure="true"
+						aria-hidden="true"
+					>
+						{tabs.map((tab) => (
+							<span key={tab.id} className="cpage__tab">
+								{tab.label}
+								{tab.count === undefined ? null : (
+									<span className="cpage__count">
+										{tab.countLabel ?? tab.count}
+									</span>
+								)}
+							</span>
+						))}
+					</div>
+					{tabsFit ? null : (
+						<div
+							className="cpage__tabs-choice"
+							id={tabsId}
+							data-compact-tabs="folded"
+						>
+							<Choice
+								label="Show"
+								value={selectedTab}
+								options={tabs.map((tab) => ({
+									value: tab.id,
+									label:
+										tab.count === undefined
+											? tab.label
+											: `${tab.label} (${tab.countLabel ?? tab.count})`,
+								}))}
+								onChange={(next) => onSelectTab(next as K)}
+								data={{ 'data-compact-tabs-choice': 'true' }}
+							/>
+						</div>
+					)}
+					<div
 						ref={tabsRef}
 						className="cpage__tabs"
 						role="tablist"
 						aria-label={`${title} status`}
-						id={tabsId}
+						id={tabsFit ? tabsId : undefined}
+						hidden={!tabsFit}
 						onKeyDown={onTabsKeyDown}
 						data-compact-tabs="true"
 					>

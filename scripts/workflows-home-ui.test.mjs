@@ -200,7 +200,7 @@ test('3.1 grouping by project in rows: one row per project, columns do not repea
 	assert.equal(count(html, 'workflows-home__row-scroller'), 2);
 	assert.equal(count(html, 'class="workflows-home__project"'), 0);
 	assert.match(html, /data-workflows-home-menu="layout"[^>]*>Layout: Rows</);
-	assert.match(html, /1 need you<\/span><span>1 running/);
+	assert.match(html, /1 need you<\/span><span>1 working/);
 });
 
 test('3.1 grouping by workflow drops the repeated name from columns, keeping their labels', () => {
@@ -231,7 +231,7 @@ test('3.1 loading, empty, and no-match states', () => {
 	assert.match(render({ rows: [], loading: true }), /data-workflows-home-state="loading"/);
 	const empty = render({ rows: [] });
 	assert.match(empty, /data-workflows-home-state="empty"/);
-	assert.match(empty, /Launch one from a terminal’s Command Bar/);
+	assert.match(empty, /Launch one from a terminal’s Command bar/);
 	const none = render({ initialView: view({ text: 'zzz' }) });
 	assert.match(none, /data-workflows-home-state="no-match"/);
 	assert.match(none, /0 of 3 workflows/);

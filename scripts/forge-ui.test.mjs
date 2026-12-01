@@ -41,7 +41,7 @@ const viewHtml = (element) => html(h(views.DesignRoot, null, element));
 const settingsModule = await bundle('scripts/fixtures/forge-settings-entry.ts', 'settings.cjs');
 const settingsHtml = (props) =>
 	html(h(settingsModule.DesignRoot, null, h(settingsModule.ForgeSettingsView, props)));
-const homeModule = await bundle('src/forge/ForgeHome.tsx', 'forge-home.cjs');
+const homeModule = await bundle('scripts/fixtures/forge-home-entry.ts', 'forge-home.cjs');
 const separatorModule = await bundle('src/components/PaneEdgeSeparator.tsx', 'pane-edge-separator.cjs');
 const { HomeView } = await bundle('src/workspace/HomeView.tsx', 'home-view.cjs');
 const { FoldersColumn } = await bundle('src/components/folders/FoldersColumn.tsx', 'folders-column.cjs');
@@ -146,7 +146,7 @@ const homeView = (props = {}) =>
 		}, h('div')),
 	);
 
-test('Home lists Pull Requests and Issues after Recordings, with neutral counts', () => {
+test('Home lists Pull requests and Issues after Recordings, with neutral counts', () => {
 	const markup = homeView({
 		sectionBadges: {
 			pullRequests: { count: 2, label: '2 pull requests need your review', tone: 'neutral' },
@@ -159,7 +159,7 @@ test('Home lists Pull Requests and Issues after Recordings, with neutral counts'
 	assert.match(markup, /class="home-sidebar__badge home-sidebar__badge--neutral"[^>]*data-terminay-home-section-badge="pullRequests">2</u);
 	assert.match(markup, /data-terminay-home-section-badge="issues">4</u);
 	assert.match(markup, /class="home-sidebar__badge"[^>]*data-terminay-home-section-badge="workflows"/u);
-	assert.match(markup, /aria-label="Pull Requests, 2 pull requests need your review"/u);
+	assert.match(markup, /aria-label="Pull requests, 2 pull requests need your review"/u);
 });
 
 test('Home hides the sections it does not offer', () => {
@@ -351,7 +351,7 @@ test('Check out offers a project choice when the repository is open twice', () =
 });
 
 test('Start work suggests the issue branch, prompt-accepting launchers, and Shell only', () => {
-	const item = issue(541, 'Home sidebar: Pull Requests and Issues sections').item;
+	const item = issue(541, 'Home sidebar: Pull requests and Issues sections').item;
 	const markup = viewHtml(
 		h(views.StartWorkPanel, {
 			item,
@@ -369,7 +369,7 @@ test('Start work suggests the issue branch, prompt-accepting launchers, and Shel
 		{ value: 'claude', label: 'Claude Code' },
 		{ value: '', label: 'Shell only' },
 	]);
-	assert.match(markup, /Work on issue #541, &quot;Home sidebar: Pull Requests and Issues sections&quot;/u);
+	assert.match(markup, /Work on issue #541, &quot;Home sidebar: Pull requests and Issues sections&quot;/u);
 	assert.match(markup, /The issue says: &quot;The sidebar should list them\.&quot;/u);
 });
 
@@ -443,7 +443,7 @@ function gitPanes(options) {
 }
 
 /** A pane's title row and body, as the stack would draw them. */
-const paneMarkup = (pane) => html(h('div', null, pane.actions, pane.children));
+const paneMarkup = (pane) => html(h(homeModule.DesignRoot, null, h('div', null, pane.actions, pane.children)));
 
 function withStorage(values, run) {
 	const previous = globalThis.localStorage;
@@ -456,20 +456,20 @@ function withStorage(values, run) {
 	}
 }
 
-test('the Git tab holds Issues then Pull Requests panes per claim, with Show all on Home unless bound', () => {
+test('the Git tab holds Issues then Pull requests panes per claim, with Show all on Home unless bound', () => {
 	const claim = (kinds, projectTabs = true) => ({ sourceId: 'com.terminay.gitea/forge', origin: ORIGIN, owner: 'acme', name: 'app', kinds, projectTabs });
 	const base = { client: undefined, projectId: 'forum', visible: true, bound: false, environment: environment(), openInHome() {} };
 	const both = gitPanes({ ...base, claims: [claim(['pullRequest', 'issue'])] });
-	assert.deepEqual(both.items.map((pane) => pane.title), ['Issues', 'Pull Requests']);
+	assert.deepEqual(both.items.map((pane) => pane.title), ['Issues', 'Pull requests']);
 	assert.deepEqual(both.items.map((pane) => pane.collapsed), [false, false]);
-	assert.match(paneMarkup(both.items[1]), /data-forge-show-all="pullRequest"/u);
-	assert.match(paneMarkup(both.items[0]), /data-forge-show-all="issue"/u);
+	assert.match(paneMarkup(both.items[1]), /data-forge-pane-more="pullRequest" data-forge-pane-shows-all="true"/u);
+	assert.match(paneMarkup(both.items[0]), /data-forge-pane-more="issue" data-forge-pane-shows-all="true"/u);
 	assert.match(paneMarkup(both.items[1]), /data-forge-project-tab="pullRequest"/u);
 	assert.deepEqual(gitPanes({ ...base, claims: [claim(['issue'])] }).items.map((pane) => pane.title), ['Issues']);
 	assert.equal(gitPanes({ ...base, claims: [claim(['pullRequest'], false)] }), undefined, 'switched off in Settings');
 	assert.equal(gitPanes({ ...base, claims: [] }), undefined);
 	const bound = gitPanes({ ...base, bound: true, claims: [claim(['pullRequest'])] });
-	assert.doesNotMatch(paneMarkup(bound.items[0]), /data-forge-show-all/u);
+	assert.match(paneMarkup(bound.items[0]), /data-forge-pane-shows-all="false"/u);
 });
 
 test('the Git tab lays its panes out as this device remembers', () => {
@@ -477,7 +477,7 @@ test('the Git tab lays its panes out as this device remembers', () => {
 	const base = { client: undefined, projectId: 'forum', visible: true, bound: false, environment: environment(), openInHome() {}, claims: [claim] };
 	const stored = { 'terminay.forge.gitPanes': JSON.stringify({ order: ['pullRequests', 'issues'], collapsed: { issues: true }, heights: { issues: 120 } }) };
 	const panes = withStorage(stored, () => gitPanes(base));
-	assert.deepEqual(panes.items.map((pane) => pane.title), ['Pull Requests', 'Issues']);
+	assert.deepEqual(panes.items.map((pane) => pane.title), ['Pull requests', 'Issues']);
 	assert.deepEqual(panes.items.map((pane) => pane.collapsed), [false, true]);
 	assert.equal(panes.items[1].height, 120);
 });

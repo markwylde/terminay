@@ -159,7 +159,7 @@ function gated(policies, handler = (params) => ({ ran: params })) {
 
 const op = (name, params = {}) => ({ id: `${name}-1`, version: CONTROL_PROTOCOL_VERSION, op: name, params })
 
-test("Always Allow runs without a prompt and Never Allow refuses with no side effect", async () => {
+test("Always allow runs without a prompt and Never allow refuses with no side effect", async () => {
   const { dispatch, calls, describeCalls, approvals } = gated({ automationsRead: "deny" })
   assert.deepEqual(await dispatch(op("run_command", { terminal: "t", command: "ls" }), context()), { ran: { terminal: "t", command: "ls" } })
   const denied = await dispatch(op("list_automations"), context())

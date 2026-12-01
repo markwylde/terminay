@@ -34,7 +34,7 @@ function hiddenCommandItems(
 		['open-recordings', 'Recordings', options.shortcut('open-recordings')],
 		[
 			'open-remote-control',
-			'Remote Access',
+			'Remote access',
 			options.shortcut('open-remote-control'),
 		],
 		['open-extensions', 'Extensions', options.shortcut('open-extensions')],
@@ -55,25 +55,25 @@ export function buildTerminayMenu(
 ): MenuItemConstructorOptions {
 	const create: MenuItemConstructorOptions[] = [
 		{
-			label: 'New Terminal Tab',
+			label: 'New terminal tab',
 			accelerator: options.shortcut('new-terminal'),
 			click: () => options.dispatch('new-terminal'),
 		},
 		{
-			label: 'New Project',
+			label: 'New project',
 			accelerator: options.shortcut('new-project'),
 			click: () => options.dispatch('new-project'),
 		},
 	];
 	const settings: MenuItemConstructorOptions = {
-		label: 'Settings…',
+		label: 'Settings',
 		accelerator: 'CmdOrCtrl+,',
 		click: () => options.dispatch('open-settings'),
 	};
 	// Copying between servers is a Settings category (ADR-0111); this entry
 	// opens Settings there.
 	const importExport: MenuItemConstructorOptions = {
-		label: 'Import & Export…',
+		label: 'Import & export',
 		accelerator: options.shortcut('open-import-export'),
 		click: () => options.dispatch('open-import-export'),
 	};

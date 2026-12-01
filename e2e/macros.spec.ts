@@ -553,7 +553,7 @@ categorised('hovering a category shows its actions without moving anything', asy
   await macros.getByLabel('Category name').press('Escape')
 })
 
-categorised('reorders categories by dragging, and the Command Bar follows that order', async ({ appHarness, mainWindow }) => {
+categorised('reorders categories by dragging, and the Command bar follows that order', async ({ appHarness, mainWindow }) => {
   const macros = await appHarness.openMacrosSettings(mainWindow)
   await expect(categoryHeader(macros, 'spec')).toBeVisible()
   expect(await categoryOrder(macros)).toEqual(['pr', 'action', 'spec', ''])
@@ -716,7 +716,7 @@ stored('a macro with an unsupported step is shown, cannot run, and runs once the
   await expect(mainWindow.getByLabel(/Show macro queue \(1\)/)).toBeVisible()
 })
 
-stored('the Command Bar groups macros by category', async ({ appHarness, mainWindow }) => {
+stored('the Command bar groups macros by category', async ({ appHarness, mainWindow }) => {
   // A shared name prefix became a category when the older library was read.
   await appHarness.openMacroLauncher(mainWindow)
   const launcher = mainWindow.getByRole('dialog', { name: 'Command bar' })
@@ -735,6 +735,118 @@ stored('the Command Bar groups macros by category', async ({ appHarness, mainWin
   await launcher.locator('.macro-launcher-input').fill('say thing')
   await expect(launcher.locator('[data-terminay-command-bar-group="pr"]')).toHaveCount(0)
   await expect(launcher.locator('[data-terminay-command-bar-group="Macros"]')).toHaveCount(1)
+})
+
+/** A macro that asks for one value of every kind before it runs. */
+const parameterised = test.extend({
+  userDataDir: async ({ userDataDir }, use) => {
+    const field = (name: string, label: string, type: string, extra: Record<string, unknown> = {}) => ({
+      id: `field-${name}`,
+      name,
+      label,
+      type,
+      required: false,
+      description: '',
+      placeholder: '',
+      defaultValue: '',
+      options: [],
+      ...extra,
+    })
+    await writeFile(
+      path.join(userDataDir, 'server-macros.v1.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        revision: 3,
+        cursor: '3',
+        macros: [
+          {
+            id: 'deploy',
+            title: 'Deploy service',
+            description: 'Types the deploy command for one service.',
+            fields: [
+              field('service', 'Service', 'text', { required: true, placeholder: 'api', description: 'The service to deploy.' }),
+              field('environment', 'Environment', 'select', {
+                defaultValue: 'staging',
+                options: [
+                  { label: 'Staging', value: 'staging' },
+                  { label: 'Production', value: 'production' },
+                ],
+              }),
+              field('replicas', 'Replicas', 'number', { defaultValue: 2 }),
+              field('dry', 'Dry run', 'checkbox', { defaultValue: false, description: 'Print the plan without applying it.' }),
+              field('notes', 'Notes', 'textarea'),
+              field('manifest', 'Manifest', 'file'),
+            ],
+            steps: [
+              {
+                id: 'a',
+                type: 'type',
+                content: 'deploy {{service}} to {{environment}} x{{replicas}} dry={{dry}} {{manifest}} # {{notes}}',
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    await use(userDataDir)
+  },
+})
+
+parameterised('a macro with inputs asks for them in one dialog of shared fields', async ({ appHarness, mainWindow }) => {
+  await appHarness.openMacroLauncher(mainWindow)
+  await mainWindow.getByRole('button', { name: 'Deploy service' }).click()
+
+  const dialog = mainWindow.getByRole('dialog', { name: 'Deploy service' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toContainText('Types the deploy command for one service.')
+
+  // Every input is one of the design system's fields, in one card, and the first has focus.
+  const card = dialog.locator('.tds-card')
+  await expect(card).toHaveCount(1)
+  const service = dialog.getByRole('textbox', { name: 'Service' })
+  await expect(service).toBeFocused()
+  await expect(service).toHaveClass(/tds-input/)
+  const environment = dialog.getByRole('combobox', { name: 'Environment' })
+  await expect(environment).toHaveAttribute('data-value', 'staging')
+  const replicas = dialog.getByRole('spinbutton', { name: 'Replicas' })
+  await expect(replicas).toHaveValue('2')
+  const dry = dialog.getByRole('switch', { name: 'Dry run' })
+  await expect(dry).toHaveAttribute('aria-checked', 'false')
+  await expect(dialog.getByRole('textbox', { name: 'Notes' })).toHaveClass(/tds-input/)
+  await expect(dialog.getByRole('textbox', { name: 'Manifest' })).toHaveClass(/tds-input/)
+  await expect(dialog.locator('select, input[type="checkbox"]')).toHaveCount(0)
+
+  // The action comes first, then Cancel.
+  await expect(dialog.locator('.tds-actions button')).toHaveText(['Type macro', 'Cancel'])
+
+  // A required input left empty is said under its field, which takes focus; nothing runs.
+  await service.blur()
+  await dialog.getByRole('button', { name: 'Type macro' }).click()
+  await expect(dialog.getByRole('alert')).toHaveText('Enter a value to run this macro.')
+  await expect(service).toBeFocused()
+  // The focused field is shown with its label: nothing stops under the title bar.
+  const titleBar = await dialog.locator('.project-edit-modal-titlebar').boundingBox()
+  const label = await dialog.locator('label', { hasText: 'Service' }).boundingBox()
+  expect(label!.y).toBeGreaterThanOrEqual(titleBar!.y + titleBar!.height)
+  await expect(mainWindow.getByLabel(/Show macro queue/)).toHaveCount(0)
+
+  await service.fill('api')
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+  await environment.click()
+  await mainWindow.getByRole('option', { name: 'Production' }).click()
+  await expect(environment).toHaveAttribute('data-value', 'production')
+  await replicas.fill('3')
+  await dry.click()
+  await expect(dry).toHaveAttribute('aria-checked', 'true')
+  await dialog.getByRole('textbox', { name: 'Notes' }).fill('first run')
+
+  // The preview follows the values.
+  await expect(dialog.locator('.macro-parameter-preview')).toContainText('deploy api to production x3')
+  await expect(dialog.locator('.macro-parameter-preview')).toContainText('# first run')
+
+  await dialog.getByRole('button', { name: 'Type macro' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(mainWindow.getByLabel(/Show macro queue \(1\)/)).toBeVisible()
 })
 
 test('clears finished macro runs from the queue', async ({ appHarness, mainWindow }) => {

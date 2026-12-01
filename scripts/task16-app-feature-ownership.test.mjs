@@ -354,7 +354,7 @@ test('App delegates remote access menu rendering', () => {
 	assert.doesNotMatch(app, /className="remote-access-menu"/);
 	assert.match(remoteAccessMenu, /className="remote-access-menu"/);
 	assert.match(remoteAccessMenu, /Expose this server…/);
-	assert.match(remoteAccessMenu, /Remote Control/);
+	assert.match(remoteAccessMenu, /Remote control/);
 });
 
 test('the remote access controller owns exposure and pairing lifecycle', () => {
@@ -389,7 +389,7 @@ test('the remote access controller owns exposure and pairing lifecycle', () => {
 	assert.match(remoteAccessController, /import\('qrcode'\)/);
 });
 
-test('Create pairing link uses one Pair Device dialog', async () => {
+test('Create pairing link uses one Pair device dialog', async () => {
 	const [panel, settings, pairingModal, pairingModalCss] = await Promise.all([
 		readFile('src/shared/RemoteExposurePanel.tsx', 'utf8'),
 		readFile('src/components/SettingsWindow.tsx', 'utf8'),

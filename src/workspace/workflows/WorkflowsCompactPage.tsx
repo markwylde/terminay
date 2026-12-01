@@ -60,7 +60,7 @@ const TABS = [
 	},
 	{
 		id: 'running',
-		label: 'Running',
+		label: 'Working',
 		test: (row: WorkflowsHomeRow) => row.tone === 'running',
 	},
 	{
@@ -79,7 +79,7 @@ const TONE_MARK: Readonly<Record<WorkflowsHomeTone, CompactTone>> = {
 
 const STATUS_WORDS: Readonly<Record<WorkflowsHomeStatus, string>> = {
 	alert: 'Needs you',
-	running: 'Running',
+	running: 'Working',
 	done: 'Done',
 };
 
@@ -314,7 +314,7 @@ export function WorkflowsCompactPage(props: {
 	} else if (rows.length === 0) {
 		body = (
 			<CompactEmpty title="No workflows yet">
-				Launch one from a terminal’s Command Bar.
+				Launch one from a terminal’s Command bar.
 			</CompactEmpty>
 		);
 	} else if (shown.length === 0) {

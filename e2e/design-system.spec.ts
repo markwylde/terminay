@@ -371,6 +371,20 @@ test('a long choice searches, and Escape clears the search before closing', asyn
 	);
 });
 
+test('a choice in a sentence is only its box and opens the same list', async ({
+	page,
+}) => {
+	await open(page, 'card', 960);
+	const key = page.getByRole('combobox', { name: 'Key to press' });
+	await expect(key).toHaveText('Enter');
+	await key.click();
+	await expect(page.getByRole('option', { name: 'Enter' })).toBeFocused();
+	await page.getByRole('option', { name: 'Tab' }).click();
+	await expect(page.getByRole('listbox')).toBeHidden();
+	await expect(key).toHaveAttribute('data-value', 'Tab');
+	await expect(key).toBeFocused();
+});
+
 test('a field error is read with its field and its line has contrast', async ({
 	page,
 }) => {

@@ -500,6 +500,7 @@ function SettingsCardDemo() {
 	const [copy, setCopy] = useState(true);
 	const [bell, setBell] = useState(false);
 	const [find, setFind] = useState('');
+	const [key, setKey] = useState('Enter');
 	return (
 		<Page header={<PageHeader title="Settings card" />}>
 			<Section title="Terminal">
@@ -549,6 +550,22 @@ function SettingsCardDemo() {
 					<CardPart label="Launch text" help="Typed into the terminal when it starts.">
 						<Code>{'rainy --station lofi'}</Code>
 					</CardPart>
+					<CardPart label="Then" help="A choice inside a sentence shows only its box.">
+						<span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+							Press
+							<Choice
+								bare
+								label="Key to press"
+								value={key}
+								onChange={setKey}
+								options={[
+									{ value: 'Enter', label: 'Enter' },
+									{ value: 'Tab', label: 'Tab' },
+									{ value: 'Escape', label: 'Escape' },
+								]}
+							/>
+						</span>
+					</CardPart>
 				</Form>
 			</Section>
 			<Section title="Stations">
@@ -577,7 +594,7 @@ function CardPaneDemo() {
 				detail={
 					<Section title="Macro">
 						<Form card label="Macro">
-							<Field label="Name" value={name} onChange={setName} help="Shown in the Command Bar." />
+							<Field label="Name" value={name} onChange={setName} help="Shown in the Command bar." />
 							{/* No help: one line with room, and still under its label in a narrow pane. */}
 							<Field label="Keys" value={keys} onChange={setKeys} />
 							<Choice

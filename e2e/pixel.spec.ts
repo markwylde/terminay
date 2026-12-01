@@ -35,7 +35,7 @@ async function setTerminalManagement(
 	policy: 'allow' | 'ask',
 ) {
 	const settings = await appHarness.openSettingsWindow({ page, sectionId: 'terminay-mcp' });
-	await chooseOption(settings, 'Full Terminal Management', policy);
+	await chooseOption(settings, 'Full terminal management', policy);
 	await expect(settings.locator('.settings-status')).toContainText('Saved');
 	await settings.close();
 }

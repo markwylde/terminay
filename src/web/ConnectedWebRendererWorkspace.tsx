@@ -106,6 +106,14 @@ export type ConnectedWebRendererWorkspaceProps = Readonly<{
 
 type BrowserAuxiliaryRoute = 'settings' | 'about';
 
+type EditTabRouteRequest = Extract<AuxiliaryRouteRequest, { kind: 'edit-tab' }>;
+type ManagementRouteRequest = Exclude<AuxiliaryRouteRequest, EditTabRouteRequest>;
+/** An open management window, and how many times it has been asked for again. */
+type OpenManagementWindow = Readonly<{
+	route: ManagementRouteRequest;
+	front: number;
+}>;
+
 /** Which native title bar a Desktop auxiliary window draws over its content. */
 function nativeTitlebarKind(): 'mac' | 'overlay' | undefined {
 	if (!window.terminayHost) return undefined;
@@ -240,9 +248,14 @@ export function ConnectedWebRendererWorkspace({
 			updater: hostContext.capabilities.updater !== undefined,
 		});
 	}, [hostContext]);
-	const [auxiliaryRoute, setAuxiliaryRoute] =
-		useState<AuxiliaryRouteRequest | null>(nativeAuxiliaryDocument);
-	const [auxiliaryRouteGeneration, setAuxiliaryRouteGeneration] = useState(0);
+	// Settings and the performance log are windows: one of each kind, open
+	// side by side over a workspace that stays usable (rule 56). Edit Tab is a
+	// dialog: one at a time, above them.
+	const [managementWindows, setManagementWindows] = useState<
+		readonly OpenManagementWindow[]
+	>([]);
+	const [editRoute, setEditRoute] = useState<EditTabRouteRequest | null>(null);
+	const [editRouteGeneration, setEditRouteGeneration] = useState(0);
 	const [aboutOpen, setAboutOpen] = useState(false);
 	const pendingEditRef = useRef<{
 		request: Extract<AuxiliaryRouteRequest, { kind: 'edit-tab' }>;
@@ -416,16 +429,21 @@ export function ConnectedWebRendererWorkspace({
 	// Settings may hold pending macro edits; it is asked before anything
 	// replaces or closes it.
 	const settingsLeaveGuard = useMemo(createSettingsLeaveGuardRegistry, []);
-	const auxiliaryRouteRef = useRef(auxiliaryRoute);
-	auxiliaryRouteRef.current = auxiliaryRoute;
 	const handleAuxiliaryRouteRequest = useCallback<AuxiliaryRouteRequestHandler>(
 		async (request) => {
-			if (
-				auxiliaryRouteRef.current?.kind === 'settings' &&
-				request.kind !== 'settings' &&
-				!(await settingsLeaveGuard.confirm())
-			) {
-				return request.kind === 'edit-tab' ? null : undefined;
+			if (request.kind !== 'edit-tab') {
+				// Asked for again, the open window takes the request and comes
+				// forward; nothing else closes for it.
+				setManagementWindows((current) =>
+					current.some((open) => open.route.kind === request.kind)
+						? current.map((open) =>
+								open.route.kind === request.kind
+									? { route: request, front: open.front + 1 }
+									: open,
+							)
+						: [...current, { route: request, front: 0 }],
+				);
+				return undefined;
 			}
 			pendingEditRef.current?.resolve(null);
 			pendingEditRef.current = null;
@@ -434,16 +452,15 @@ export function ConnectedWebRendererWorkspace({
 				document.activeElement instanceof HTMLElement
 					? document.activeElement
 					: null;
-			setAuxiliaryRoute(request);
+			setEditRoute(request);
 			// A replacement editor needs its own draft and saving state.
-			setAuxiliaryRouteGeneration((generation) => generation + 1);
-			if (request.kind !== 'edit-tab') return undefined;
+			setEditRouteGeneration((generation) => generation + 1);
 			return new Promise((resolve) => {
 				pendingEditRef.current = { request, resolve };
 				setEditTabAwaitingInput(true);
 			});
 		},
-		[settingsLeaveGuard],
+		[],
 	);
 	const auxiliaryRoutes = useMemo(
 		() =>
@@ -523,17 +540,19 @@ export function ConnectedWebRendererWorkspace({
 		pendingEditRef.current?.resolve(null);
 		pendingEditRef.current = null;
 		setEditTabAwaitingInput(false);
-		setAuxiliaryRoute(null);
+		setEditRoute(null);
 		restoreAuxiliaryFocus();
 	}, [restoreAuxiliaryFocus]);
-	const closeAuxiliaryWindow = useCallback(async () => {
-		if (
-			auxiliaryRouteRef.current?.kind === 'settings' &&
-			!(await settingsLeaveGuard.confirm())
-		)
-			return;
-		cancelAuxiliaryRoute();
-	}, [cancelAuxiliaryRoute, settingsLeaveGuard]);
+	// The frame returns focus to where it came from when the window had it.
+	const closeManagementWindow = useCallback(
+		async (kind: ManagementRouteRequest['kind']) => {
+			if (kind === 'settings' && !(await settingsLeaveGuard.confirm())) return;
+			setManagementWindows((current) =>
+				current.filter((open) => open.route.kind !== kind),
+			);
+		},
+		[settingsLeaveGuard],
+	);
 	const submitEditTabRoute = useCallback(
 		async (result: SharedEditTabResult) => {
 			const pending = pendingEditRef.current;
@@ -733,15 +752,23 @@ export function ConnectedWebRendererWorkspace({
 					{workspaceContent}
 				
 			</TerminalSettingsClientProvider>
-			{auxiliaryRoute === null ? null : (
+			{managementWindows.map(({ route, front }) => (
 				<ConnectedBrowserAuxiliaryWindow
-					key={auxiliaryRoute.kind === 'edit-tab'
-						? `edit-tab:${auxiliaryRouteGeneration}`
-						: auxiliaryRoute.kind}
-					route={auxiliaryRoute}
-					onClose={() => void closeAuxiliaryWindow()}
+					key={route.kind}
+					front={front}
+					route={route}
+					onClose={() => void closeManagementWindow(route.kind)}
 				>
-					{auxiliaryContent(auxiliaryRoute)}
+					{auxiliaryContent(route)}
+				</ConnectedBrowserAuxiliaryWindow>
+			))}
+			{editRoute === null ? null : (
+				<ConnectedBrowserAuxiliaryWindow
+					key={`edit-tab:${editRouteGeneration}`}
+					route={editRoute}
+					onClose={cancelAuxiliaryRoute}
+				>
+					{auxiliaryContent(editRoute)}
 				</ConnectedBrowserAuxiliaryWindow>
 			)}
 			{aboutOpen ? (
@@ -852,12 +879,12 @@ function ConnectedBrowserMenuBar({
 				{
 					id: 'select-all',
 					shortcut: { key: 'A' },
-					label: 'Select All',
+					label: 'Select all',
 					onSelect: () => document.execCommand('selectAll'),
 				},
 				{
 					id: 'touch-text-selection',
-					label: 'Enable Text Selection',
+					label: 'Enable text selection',
 					startsGroup: true,
 					checked: touchTextSelection,
 					onSelect: () => setTouchTextSelectionEnabled(!touchTextSelection),
@@ -867,18 +894,18 @@ function ConnectedBrowserMenuBar({
 				{
 					id: 'new-terminal',
 					shortcut: { key: 'T' },
-					label: 'New Terminal Tab',
+					label: 'New terminal tab',
 					onSelect: () => dispatchShortcut('t'),
 				},
 				{
 					id: 'new-project',
 					shortcut: { key: 'P' },
-					label: 'New Project',
+					label: 'New project',
 					onSelect: () => dispatchShortcut('p'),
 				},
 				{
 					id: 'settings',
-					label: 'Settings…',
+					label: 'Settings',
 					startsGroup: true,
 					onSelect: () => onOpenAuxiliaryRoute('settings'),
 				},
@@ -905,42 +932,42 @@ function ConnectedBrowserMenuBar({
 				{
 					id: 'show-dashboard',
 					shortcut: { key: '0' },
-					label: 'Show Dashboard',
+					label: 'Show dashboard',
 					onSelect: () => dispatchShortcut('0'),
 				},
 				{
 					id: 'toggle-status-bar',
-					label: 'Show Status Bar',
+					label: 'Show status bar',
 					checked: statusBarVisible,
 					onSelect: () => dispatchCommand('toggle-status-bar'),
 				},
 				{
 					id: 'open-command-bar',
-					label: 'Open Command Bar',
+					label: 'Open command bar',
 					startsGroup: true,
 					onSelect: () => dispatchCommand('open-command-bar'),
 				},
 				{
 					id: 'edit-active-tab',
-					label: 'Edit Active Tab…',
+					label: 'Edit active tab…',
 					onSelect: () => dispatchCommand('edit-active-tab'),
 				},
 				{
 					id: 'edit-active-project',
-					label: 'Edit Active Project…',
+					label: 'Edit active project…',
 					onSelect: () => dispatchCommand('edit-active-project'),
 				},
 				{
 					id: 'set-project-root',
 					shortcut: { key: 'R' },
 					startsGroup: true,
-					label: 'Set Project Root to Working Directory',
+					label: 'Set project root to working directory',
 					onSelect: () => dispatchShortcut('r'),
 				},
 				{
 					id: 'toggle-file-explorer',
 					shortcut: { key: 'O' },
-					label: 'Toggle File Explorer Sidebar',
+					label: 'Toggle file explorer sidebar',
 					onSelect: () => dispatchShortcut('o'),
 				},
 			],
@@ -1251,18 +1278,25 @@ function auxiliaryWindowKind(route: AuxiliaryRouteRequest): InPageWindowKind {
 
 function ConnectedBrowserAuxiliaryWindow({
 	children,
+	front,
 	onClose,
 	route,
 }: Readonly<{
 	children: ReactNode;
+	/** Changes when an open window is asked for again. */
+	front?: number;
 	onClose: () => void;
 	route: AuxiliaryRouteRequest;
 }>) {
 	return (
 		<InPageWindow
+			front={front}
 			kind={auxiliaryWindowKind(route)}
 			name={route.kind}
 			title={getAuxiliaryRouteTitle(route)}
+			// Settings and the Performance log draw their own page header, so on a
+			// phone it is the one header, with the way back to the workspace.
+			{...(route.kind === 'edit-tab' ? {} : { pageHeader: { back: 'Workspace' } })}
 			onClose={onClose}
 		>
 			{children}
@@ -1309,11 +1343,11 @@ function getAuxiliaryRouteTitle(route: AuxiliaryRouteRequest): string {
 		case 'settings':
 			return 'Settings';
 		case 'performance-log':
-			return 'Performance Log';
+			return 'Performance log';
 		case 'edit-tab':
 			return route.state.kind === 'project'
-				? 'Edit Project Tab'
-				: 'Edit Terminal Tab';
+				? 'Edit project tab'
+				: 'Edit terminal tab';
 	}
 }
 
@@ -1324,9 +1358,9 @@ function createUnavailableRemoteAccessClient(): RemoteAccessStatusClient {
 		pendingWebRtcConnectionCount: 0,
 		auditEvents: [],
 		connections: [],
-		configurationIssue: 'Remote Access is managed by Terminay Desktop.',
+		configurationIssue: 'Remote access is managed by Terminay Desktop.',
 		configurationPath: '',
-		errorMessage: 'Remote Access is unavailable in the browser host.',
+		errorMessage: 'Remote access is unavailable in the browser host.',
 		isRunning: false,
 		pairedDeviceCount: 0,
 		pairedDevices: [],
@@ -1335,7 +1369,7 @@ function createUnavailableRemoteAccessClient(): RemoteAccessStatusClient {
 		webRtcPairingUrl: null,
 		webRtcRoomId: null,
 		webRtcStatus: 'not-configured',
-		webRtcStatusMessage: 'Remote Access is unavailable in the browser host.',
+		webRtcStatusMessage: 'Remote access is unavailable in the browser host.',
 	};
 	const getStatus = async () => status;
 	return Object.freeze({

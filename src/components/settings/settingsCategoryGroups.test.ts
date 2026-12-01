@@ -15,7 +15,7 @@ test('groups are drawn in their fixed order', () => {
 	);
 });
 
-test('Remote Access and Import & Export sit under Connections, and Macros, Workflows and Recording under Automation', () => {
+test('Remote access and Import & export sit under Connections, and Macros, Workflows and Recording under Automation', () => {
 	const groups = groupSettingsCategories(all);
 	const ids = (label: string) =>
 		groups.find((group) => group.label === label)?.categories.map((category) => category.id);
@@ -35,7 +35,7 @@ test('an unavailable category is omitted, and an emptied group with it', () => {
 	);
 });
 
-test('Import & Export is left out where the host does not offer it, keeping Remote Access', () => {
+test('Import & export is left out where the host does not offer it, keeping Remote access', () => {
 	const groups = groupSettingsCategories(all.filter((category) => category.id !== 'import-export'));
 	assert.deepEqual(
 		groups.find((group) => group.label === 'Connections')?.categories.map((category) => category.id),

@@ -88,7 +88,7 @@ async function arrangeProjects(page: Page): Promise<string> {
 		.locator('.project-workspace--active .terminal-tab-content')
 		.last()
 		.click({ button: 'right' });
-	await contextMenuItem(page, 'Open Settings').click();
+	await contextMenuItem(page, 'Open settings').click();
 	await page
 		.getByRole('textbox', { name: 'Name', exact: true })
 		.fill(MOVED_TITLE);

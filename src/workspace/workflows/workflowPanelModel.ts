@@ -51,7 +51,7 @@ export function markerStyle(status: WorkflowStepStatus): WorkflowMarkerStyle {
 const STATUS_LABELS: Readonly<Record<WorkflowStepStatus, string>> =
 	Object.freeze({
 		not_started: 'not started',
-		running: 'running',
+		running: 'working',
 		done: 'done',
 		failed: 'failed',
 		needs_input: 'needs you',
@@ -480,7 +480,7 @@ export function reservedHeight(layout: WorkflowDrawerLayout | undefined): number
 }
 
 /**
- * The expanded panel's and drawer's progress line: "5 of 11 done · 2 running ·
+ * The expanded panel's and drawer's progress line: "5 of 11 done · 2 working ·
  * 1 needs you · 12m elapsed", leaving out counts of nothing and the time
  * before any step has started.
  */
@@ -495,7 +495,7 @@ export function progressParts(workflow: Workflow, now: number): readonly string[
 	const since = elapsed(workflow, now);
 	return [
 		`${doneCount(workflow)} of ${workflow.steps.length} done`,
-		...(running > 0 ? [`${running} running`] : []),
+		...(running > 0 ? [`${running} working`] : []),
 		...(needs > 0 ? [`${needs} ${needs === 1 ? 'needs' : 'need'} you`] : []),
 		...(since === undefined ? [] : [`${since} elapsed`]),
 	];

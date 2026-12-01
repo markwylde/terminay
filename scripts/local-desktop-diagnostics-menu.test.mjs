@@ -62,7 +62,7 @@ test('native defaults use a cancel-by-default confirmation and the canonical pat
 
 		assert.equal(cleared, false);
 		assert.deepEqual(calls[0], ['open', '/canonical/diagnostics']);
-		assert.deepEqual(calls[1][1].buttons, ['Clear Diagnostics', 'Cancel']);
+		assert.deepEqual(calls[1][1].buttons, ['Clear diagnostics', 'Cancel']);
 		assert.equal(calls[1][1].defaultId, 1);
 		assert.equal(calls[1][1].cancelId, 1);
 		assert.equal(calls[1][1].noLink, true);
@@ -169,7 +169,7 @@ test('Help menu actions do not depend on a renderer or local server and contain 
 
 		assert.deepEqual(
 			items.map((item) => item.label),
-			['Reveal Diagnostics Folder', 'Clear Diagnostics…'],
+			['Reveal diagnostics folder', 'Clear diagnostics…'],
 		);
 		items[0].click();
 		items[1].click();
@@ -184,7 +184,7 @@ test('Help menu actions do not depend on a renderer or local server and contain 
 	}
 });
 
-test('Help menu opens the Performance Log window', async () => {
+test('Help menu opens the Performance log window', async () => {
 	const loaded = await loadMenuModule();
 	try {
 		const opened = [];
@@ -192,9 +192,9 @@ test('Help menu opens the Performance Log window', async () => {
 			{
 				directory: '/canonical/diagnostics',
 				clearManagedArtifacts: async () =>
-					assert.fail('must not clear from the Performance Log item'),
+					assert.fail('must not clear from the Performance log item'),
 				recordCleared: async () =>
-					assert.fail('must not record a clear from the Performance Log item'),
+					assert.fail('must not record a clear from the Performance log item'),
 				performanceLog: {
 					canOpen: () => true,
 					open: async () => {
@@ -207,14 +207,14 @@ test('Help menu opens the Performance Log window', async () => {
 				confirmClear: async () => false,
 			},
 		);
-		assert.equal(items[0].label, 'Performance Log');
+		assert.equal(items[0].label, 'Performance log');
 		assert.equal(items[0].enabled, true);
 		// It is an action, not a state toggle: the opt-in collector's control
 		// lives only in Settings now.
 		assert.equal(items[0].type, undefined);
 		assert.equal(items[0].checked, undefined);
 		assert.equal(items[1].type, 'separator');
-		assert.equal(items[2].label, 'Reveal Diagnostics Folder');
+		assert.equal(items[2].label, 'Reveal diagnostics folder');
 		items[0].click();
 		await new Promise((resolve) => setImmediate(resolve));
 		assert.deepEqual(opened, ['performance-log']);
@@ -236,7 +236,7 @@ test('no Help item toggles performance logging any more', async () => {
 			{ openPath: async () => '', confirmClear: async () => false },
 		);
 		for (const item of items) {
-			assert.notEqual(item.label, 'Performance Logging');
+			assert.notEqual(item.label, 'Performance logging');
 			assert.notEqual(item.type, 'checkbox');
 		}
 	} finally {
@@ -244,7 +244,7 @@ test('no Help item toggles performance logging any more', async () => {
 	}
 });
 
-test('Performance Log is unavailable with no window while reveal and clear work', async () => {
+test('Performance log is unavailable with no window while reveal and clear work', async () => {
 	const loaded = await loadMenuModule();
 	try {
 		const revealed = [];
@@ -269,7 +269,7 @@ test('Performance Log is unavailable with no window while reveal and clear work'
 				confirmClear: async () => true,
 			},
 		);
-		assert.equal(items[0].label, 'Performance Log');
+		assert.equal(items[0].label, 'Performance log');
 		assert.equal(items[0].enabled, false);
 
 		items[2].click();

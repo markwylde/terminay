@@ -42,7 +42,7 @@ test('documentation document states are distinguishable', () => {
 	] as const) {
 		assert.match(
 			documentationUnsupportedMessage(reason),
-			/File Viewer|unavailable|retained|canonical/i,
+			/File viewer|unavailable|retained|canonical/i,
 		);
 	}
 });

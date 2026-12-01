@@ -10,6 +10,7 @@ import {
   Text,
   usePageWide,
 } from '@terminay/design-system'
+import { useInPageWindowPage } from './inPageWindow/pageContext.ts'
 import {
   createContext,
   type ReactNode,
@@ -167,6 +168,8 @@ export function SharedSettingsRouteBody({
   preview,
   modal,
 }: SharedSettingsRouteBodyProps) {
+  // As the whole of a compact page, the categories' header carries the way out.
+  const leave = useInPageWindowPage()
   const [shellRef, width] = useElementWidth()
   const [collectionRef, collectionWidth] = useElementWidth()
   const [pageWide, setPageWide] = useState(false)
@@ -321,6 +324,7 @@ export function SharedSettingsRouteBody({
             onPlace={selectPlace}
             search={tools}
             actions={actions}
+            {...(leave === null ? {} : { onLeave: { label: leave.label, onPress: leave.leave } })}
             {...(insideItem
               ? {
                   inside: {
