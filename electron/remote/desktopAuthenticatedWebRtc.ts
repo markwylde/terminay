@@ -41,7 +41,7 @@ export function assertAuthenticatedRemoteAccessContract(
 		serverVersion !== AUTHENTICATED_WEBRTC_TRANSPORT_VERSION
 	) {
 		throw new Error(
-			'Remote Access cannot be advertised when its client or server lacks the authenticated transport contract.',
+			'Remote access cannot be advertised when its client or server lacks the authenticated transport contract.',
 		);
 	}
 }

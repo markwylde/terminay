@@ -11,6 +11,7 @@ import { waitUntilBusy } from './support/busy-terminals';
 import {
 	activeFolderWorkspace,
 	changesPane,
+	choosePanels,
 	confirmDelete,
 	contextMenuLabels,
 	createPlainFolder,
@@ -24,6 +25,7 @@ import {
 	git,
 	initRepository,
 	openFolderMenu,
+	panelsChoice,
 	projectRootOnScreen,
 	selectFolder,
 } from './support/folders';
@@ -626,8 +628,8 @@ test('folder context menus offer what each kind of folder can do, and Open shell
 	expect(await menuOf('alpha')).toEqual([
 		'Commit & push with AI…',
 		'Pull from origin',
-		'Rename worktree',
-		'Delete worktree',
+		'Rename worktree…',
+		'Delete worktree…',
 		'Copy path',
 		'Copy relative path',
 		'Open shell in folder',
@@ -643,8 +645,8 @@ test('folder context menus offer what each kind of folder can do, and Open shell
 	]);
 	// A plain folder is the project root with no Git meaning of its own.
 	expect(await menuOf('Servers')).toEqual([
-		'Rename folder',
-		'Delete folder',
+		'Rename folder…',
+		'Delete folder…',
 		'Copy path',
 		'Open shell in folder',
 		'Reveal in OS',
@@ -682,8 +684,8 @@ test('folder context menus offer what each kind of folder can do, and Open shell
 	]);
 	await createPlainFolder(mainWindow, 'Scratch');
 	expect(await menuOf('Scratch')).toEqual([
-		'Rename folder',
-		'Delete folder',
+		'Rename folder…',
+		'Delete folder…',
 		'Copy path',
 		'Open shell in folder',
 		'Reveal in OS',
@@ -737,7 +739,7 @@ test('deleting a plain folder that holds terminals asks once whether to move or 
 	};
 	const askToDelete = async (folder: string): Promise<void> => {
 		await openFolderMenu(mainWindow, folder);
-		await contextMenuItem(mainWindow, 'Delete folder').click();
+		await contextMenuItem(mainWindow, 'Delete folder…').click();
 		await expect(deleteDialog(mainWindow)).toBeVisible();
 		await expect(deleteDialog(mainWindow)).toContainText(`Delete ${folder}?`);
 		await expect(deleteDialog(mainWindow)).toContainText(
@@ -770,9 +772,7 @@ test('deleting a plain folder that holds terminals asks once whether to move or 
 	// Move to General: both terminals are in General, running, and the folder
 	// is gone.
 	await askToDelete('Movers');
-	await expect(
-		deleteDialog(mainWindow).getByRole('radio', { name: /^Move to General/ }),
-	).toBeChecked();
+	await expect(panelsChoice(mainWindow)).toContainText('Move to General');
 	await confirmDelete(mainWindow);
 	await expect(folderRow(mainWindow, 'Movers')).toHaveCount(0);
 	await expect(folderNames(mainWindow)).toHaveText(['General', 'Closers']);
@@ -830,16 +830,14 @@ test('deleting a worktree whose folder holds a terminal asks one question and no
 	// Cancel the question: nothing changes and nothing else is asked.
 	await dialogs.clearCalls();
 	await openFolderMenu(mainWindow, 'alpha');
-	await contextMenuItem(mainWindow, 'Delete worktree').click();
+	await contextMenuItem(mainWindow, 'Delete worktree…').click();
 	await expect(deleteDialog(mainWindow)).toBeVisible();
 	await expect(deleteDialog(mainWindow)).toContainText(
 		'It still holds 1 panel',
 	);
 	await expect(deleteDialog(mainWindow)).toContainText(repo.worktree('alpha'));
 	await expect(deleteDialog(mainWindow)).toContainText('permanently removes');
-	await expect(
-		deleteDialog(mainWindow).getByRole('radio', { name: /^Close it/ }),
-	).toBeVisible();
+	await expect(panelsChoice(mainWindow)).toBeVisible();
 	await deleteDialog(mainWindow)
 		.getByRole('button', { name: 'Cancel' })
 		.click();
@@ -856,7 +854,7 @@ test('deleting a worktree whose folder holds a terminal asks one question and no
 	// worktree and its folder are gone, with no other question asked.
 	await dialogs.clearCalls();
 	await openFolderMenu(mainWindow, 'alpha');
-	await contextMenuItem(mainWindow, 'Delete worktree').click();
+	await contextMenuItem(mainWindow, 'Delete worktree…').click();
 	await confirmDelete(mainWindow, 'Move to General');
 	await expect(folderRow(mainWindow, 'alpha')).toHaveCount(0, {
 		timeout: 10_000,
@@ -899,11 +897,9 @@ test('closing a busy terminal while deleting its worktree is said once, in the d
 
 	await dialogs.clearCalls();
 	await openFolderMenu(mainWindow, 'alpha');
-	await contextMenuItem(mainWindow, 'Delete worktree').click();
+	await contextMenuItem(mainWindow, 'Delete worktree…').click();
 	await expect(deleteDialog(mainWindow)).toBeVisible();
-	await deleteDialog(mainWindow)
-		.getByRole('radio', { name: /^Close it/ })
-		.check();
+	await choosePanels(mainWindow, 'Close it');
 	await expect(deleteDialog(mainWindow)).toContainText(
 		'1 terminal has a process running. Closing stops it.',
 	);
@@ -973,9 +969,9 @@ test('a worktree being deleted shows a trash icon in place of its branch icon un
 	// A worktree with no panels is asked about once, with no choice to make.
 	await dialogs.clearCalls();
 	await openFolderMenu(mainWindow, 'alpha');
-	await contextMenuItem(mainWindow, 'Delete worktree').click();
+	await contextMenuItem(mainWindow, 'Delete worktree…').click();
 	await expect(deleteDialog(mainWindow)).toBeVisible();
-	await expect(deleteDialog(mainWindow).getByRole('radio')).toHaveCount(0);
+	await expect(panelsChoice(mainWindow)).toHaveCount(0);
 	// Git checks the worktree is clean before removing it; a monitor hook that
 	// takes a few seconds to answer holds the removal long enough to look at.
 	const slowMonitor = join(repo.root, '..', 'slow-fsmonitor.sh');
@@ -1875,7 +1871,7 @@ test('a folder cannot be given a name the project already uses', async ({
 	const banner = mainWindow.locator('.error-banner');
 	const attempt = async (name: string): Promise<void> => {
 		await foldersColumn(mainWindow)
-			.getByRole('button', { name: 'New folder' })
+			.getByRole('button', { name: 'New folder…' })
 			.click();
 		const dialog = mainWindow.getByRole('dialog');
 		await dialog.getByRole('textbox', { name: 'Folder name' }).fill(name);
@@ -1892,7 +1888,7 @@ test('a folder cannot be given a name the project already uses', async ({
 
 	await createPlainFolder(mainWindow, 'Notes');
 	await openFolderMenu(mainWindow, 'Notes');
-	await contextMenuItem(mainWindow, 'Rename folder').click();
+	await contextMenuItem(mainWindow, 'Rename folder…').click();
 	const dialog = mainWindow.getByRole('dialog');
 	await dialog.getByRole('textbox', { name: 'Folder name' }).fill('Servers');
 	await dialog.getByRole('button', { name: 'Rename', exact: true }).click();

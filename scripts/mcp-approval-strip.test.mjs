@@ -30,7 +30,7 @@ const approval = (id, overrides = {}) => ({
 	projectId: 'project-1',
 	operation: 'create_automation',
 	group: 'automationsManage',
-	groupLabel: 'Full Automation Management',
+	groupLabel: 'Full automation management',
 	agent: 'Claude Code',
 	terminalTitle: 'Terminal 1',
 	summary: 'add the automation "Email digest", which runs every 10 minutes',
@@ -55,7 +55,7 @@ test('the strip names the agent, the terminal, and the action, with all three ch
 		markup,
 		/<strong>Claude Code<\/strong> in <strong>Terminal 1<\/strong> wants to add the automation &quot;Email digest&quot;, which runs every 10 minutes\./,
 	);
-	assert.match(markup, /Full Automation Management/);
+	assert.match(markup, /Full automation management/);
 	for (const label of ['Allow one time', 'Allow this session', 'Decline'])
 		assert.match(markup, new RegExp(`>${label}</button>`));
 	// Full details are one tap away, collapsed by default.
@@ -63,12 +63,12 @@ test('the strip names the agent, the terminal, and the action, with all three ch
 	assert.doesNotMatch(markup, /mail-digest/);
 });
 
-test('showing a window asks with the window title and the App Windows group', () => {
+test('showing a window asks with the window title and the App windows group', () => {
 	const markup = render([
 		approval('apr_w', {
 			operation: 'show_window',
 			group: 'appWindows',
-			groupLabel: 'App Windows',
+			groupLabel: 'App windows',
 			summary: 'show a window titled "Hello" in this terminal',
 			details: [],
 		}),
@@ -77,7 +77,7 @@ test('showing a window asks with the window title and the App Windows group', ()
 		markup,
 		/<strong>Claude Code<\/strong> in <strong>Terminal 1<\/strong> wants to show a window titled &quot;Hello&quot; in this terminal\./,
 	);
-	assert.match(markup, /App Windows/);
+	assert.match(markup, /App windows/);
 	for (const label of ['Allow one time', 'Allow this session', 'Decline'])
 		assert.match(markup, new RegExp(`>${label}</button>`));
 });
@@ -109,7 +109,7 @@ test('a window message asks naming the window, with the full text one tap away',
 		approval('apr_m', {
 			operation: 'window_message',
 			group: 'windowMessages',
-			groupLabel: 'Window Messages',
+			groupLabel: 'Window messages',
 			agent: 'The window "Deploy configurator"',
 			summary: 'type a message into the terminal and send it',
 			details: [{ label: 'Message', value: 'Deploy api to eu-west-1', code: true }],
@@ -119,7 +119,7 @@ test('a window message asks naming the window, with the full text one tap away',
 		markup,
 		/<strong>The window &quot;Deploy configurator&quot;<\/strong> in <strong>Terminal 1<\/strong> wants to type a message into the terminal and send it\./,
 	);
-	assert.match(markup, /Window Messages/);
+	assert.match(markup, /Window messages/);
 	assert.match(markup, /aria-expanded="false"[^>]*>Show details/);
 	for (const label of ['Allow one time', 'Allow this session', 'Decline'])
 		assert.match(markup, new RegExp(`>${label}</button>`));
@@ -134,7 +134,7 @@ test('a window message with files names each file and its size in its details', 
 	const request = approval('apr_f', {
 		operation: 'window_message',
 		group: 'windowMessages',
-		groupLabel: 'Window Messages',
+		groupLabel: 'Window messages',
 		agent: 'The window "Bug report"',
 		summary: 'type a message into the terminal and send it, with 2 files saved on this server',
 		details,

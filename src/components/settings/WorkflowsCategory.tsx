@@ -1,5 +1,5 @@
 import { WORKFLOW_CLIENT_LIMITS, WORKFLOW_ICON_NAMES, type WorkflowIconName } from '@terminay/client-core'
-import { Banner, Button, Choice, EmptyState, Field, Form, Row, Section } from '@terminay/design-system'
+import { Banner, Button, Choice, EmptyState, Field, Form, type Option, Row, Section } from '@terminay/design-system'
 import { FileText, GripVertical, X } from 'lucide-react'
 import { type DragEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { SharedMacroLibraryPane } from '../../shared/SharedMacroLibraryPane'
@@ -171,7 +171,7 @@ export function WorkflowsCategory({
               <EmptyState
                 text={
                   draft.templates.length === 0
-                    ? 'No workflows yet. Create one with New workflow. Launch it on a terminal from the Command Bar.'
+                    ? 'No workflows yet. Create one with New workflow. Launch it on a terminal from the Command bar.'
                     : 'No workflow is selected. Choose one from the list, or create a new one.'
                 }
               />
@@ -602,23 +602,23 @@ export function StepOutline({ editor, template }: Readonly<{ editor: OutlineEdit
   )
 }
 
-/** A step's icon: one of the fixed set, or none. The chosen icon is drawn beside the menu. */
+/** No icon, then every icon with its drawing as the mark. */
+export const WORKFLOW_ICON_OPTIONS: Option[] = [
+  { value: '', label: 'No icon' },
+  ...WORKFLOW_ICON_NAMES.map((name) => ({ value: name, label: name, mark: <WorkflowIcon name={name} /> })),
+]
+
+/** A step's icon: one of the fixed set, or none. The chosen icon is drawn in the choice's box. */
 export function IconPicker({ index, value, onChange }: Readonly<{ index: number; value: WorkflowIconName | ''; onChange: (icon: WorkflowIconName | '') => void }>) {
   return (
     <span className="workflow-icon-picker" data-icon={value || 'none'}>
-      <span className="workflow-icon-picker-swatch" aria-hidden="true">
-        {value === '' ? null : <WorkflowIcon name={value} />}
-      </span>
-      <select
-        aria-label={`Step ${index + 1} icon`}
+      <Choice
+        bare="mark"
+        label={`Step ${index + 1} icon`}
         value={value}
-        onChange={(event) => onChange(event.target.value as WorkflowIconName | '')}
-      >
-        <option value="">No icon</option>
-        {WORKFLOW_ICON_NAMES.map((name) => (
-          <option key={name} value={name}>{name}</option>
-        ))}
-      </select>
+        options={WORKFLOW_ICON_OPTIONS}
+        onChange={(next) => onChange(next as WorkflowIconName | '')}
+      />
     </span>
   )
 }

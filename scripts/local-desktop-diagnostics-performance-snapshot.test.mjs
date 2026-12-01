@@ -73,7 +73,7 @@ test('sampling is refcounted by window and released on close', () => {
 	assert.match(body, /if \(performanceLogWindows\.has\(id\)\) return;/u);
 });
 
-test('snapshots are broadcast only to Performance Log windows', () => {
+test('snapshots are broadcast only to Performance log windows', () => {
 	const start = main.indexOf('async function broadcastPerformanceSnapshot');
 	const body = main.slice(start, main.indexOf('\n}', start));
 	assert.ok(start > 0);

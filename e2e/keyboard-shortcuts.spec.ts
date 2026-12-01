@@ -131,13 +131,13 @@ test('the Macros shortcut opens Settings at Macros', async ({ electronApp, mainW
   await expect(settings.getByRole('button', { name: 'New macro', exact: true })).toBeVisible()
 })
 
-test('the Command Bar finds each Settings entry', async ({ mainWindow }) => {
+test('the Command bar finds each Settings entry', async ({ mainWindow }) => {
   await openMacroLauncher(mainWindow)
   const commandBar = mainWindow.getByRole('dialog', { name: 'Command bar' })
   const search = mainWindow.getByPlaceholder('Search commands…')
   for (const [query, title] of [
     ['settings', 'Settings'],
-    ['remote access', 'Remote Access'],
+    ['remote access', 'Remote access'],
     ['macros', 'Macros'],
     ['extensions', 'Extensions'],
   ] as const) {

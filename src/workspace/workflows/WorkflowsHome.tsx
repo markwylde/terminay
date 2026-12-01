@@ -76,7 +76,7 @@ export type WorkflowsHomeProps = Readonly<{
 
 const STATUS_OPTIONS: readonly [WorkflowsHomeStatus, string][] = [
 	['alert', 'Needs you'],
-	['running', 'Running'],
+	['running', 'Working'],
 	['done', 'Done'],
 ];
 const GROUP_OPTIONS: readonly [WorkflowsHomeGroup, string][] = [
@@ -229,7 +229,7 @@ export function WorkflowsHome(props: WorkflowsHomeProps): ReactElement {
 			<div data-workflows-home-state="empty">
 				<Section>
 					<Form card label="Workflows">
-						<EmptyState text="No workflows yet. Launch one from a terminal’s Command Bar." />
+						<EmptyState text="No workflows yet. Launch one from a terminal’s Command bar." />
 					</Form>
 				</Section>
 			</div>
@@ -586,7 +586,7 @@ function WorkflowsToolbar(props: {
 function toneWords(group: WorkflowsHomeGroupModel): string[] {
 	const words: string[] = [];
 	if (group.counts.alert > 0) words.push(`${group.counts.alert} need you`);
-	if (group.counts.running > 0) words.push(`${group.counts.running} running`);
+	if (group.counts.running > 0) words.push(`${group.counts.running} working`);
 	if (group.counts.done > 0) words.push(`${group.counts.done} done`);
 	return words;
 }

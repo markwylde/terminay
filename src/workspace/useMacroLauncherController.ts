@@ -1,5 +1,9 @@
 import { useCallback, useRef, useState } from 'react';
-import type { MacroDefinition, MacroFieldValue } from '../types/macros';
+import type {
+	MacroDefinition,
+	MacroFieldDefinition,
+	MacroFieldValue,
+} from '../types/macros';
 
 type MacroLauncherControllerOptions = {
 	executeMacro: (
@@ -10,7 +14,6 @@ type MacroLauncherControllerOptions = {
 	getActiveSessionId: () => string | null;
 	getServerTerminalCwd: (sessionId: string) => Promise<string | null>;
 	projectRoot: string;
-	setErrorText: (message: string | null) => void;
 };
 
 export function useMacroLauncherController({
@@ -19,7 +22,6 @@ export function useMacroLauncherController({
 	getActiveSessionId,
 	getServerTerminalCwd,
 	projectRoot,
-	setErrorText,
 }: MacroLauncherControllerOptions) {
 	const [isMacroLauncherOpen, setIsMacroLauncherOpen] = useState(false);
 	const [macroQuery, setMacroQuery] = useState('');
@@ -34,10 +36,6 @@ export function useMacroLauncherController({
 	const macroLauncherItemRefs = useRef(
 		new Map<string, HTMLButtonElement | null>(),
 	);
-	const firstMacroFieldRef = useRef<
-		HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null
-	>(null);
-
 	const closeMacroLauncher = useCallback(() => {
 		setIsMacroLauncherOpen(false);
 		setMacroQuery('');
@@ -82,8 +80,12 @@ export function useMacroLauncherController({
 		[executeMacro, getActiveSessionId, getServerTerminalCwd, projectRoot],
 	);
 
+	/** The first required field left empty, or null when the macro can run. */
 	const validateMacroValues = useCallback(
-		(macro: MacroDefinition, values: Record<string, MacroFieldValue>) => {
+		(
+			macro: MacroDefinition,
+			values: Record<string, MacroFieldValue>,
+		): MacroFieldDefinition | null => {
 			for (const field of macro.fields) {
 				if (!field.required) continue;
 				const value = values[field.name];
@@ -91,19 +93,16 @@ export function useMacroLauncherController({
 					value === undefined ||
 					value === null ||
 					(typeof value === 'string' && value.trim().length === 0);
-				if (!missing) continue;
-				setErrorText(`"${field.label}" is required before this macro can run.`);
-				return false;
+				if (missing) return field;
 			}
-			return true;
+			return null;
 		},
-		[setErrorText],
+		[],
 	);
 
 	return {
 		closeMacroLauncher,
 		closeMacroParameterModal,
-		firstMacroFieldRef,
 		isMacroLauncherOpen,
 		macroFieldValues,
 		macroFileSearchRootPath,

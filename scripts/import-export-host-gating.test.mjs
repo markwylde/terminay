@@ -10,10 +10,10 @@ test('Desktop is recognised only from a desktop host context', () => {
 	assert.match(hook, /context\.hostKind === 'desktop'/);
 });
 
-test('every Command Bar entry for Import & Export is gated on a Desktop host', () => {
+test('every Command bar entry for Import & export is gated on a Desktop host', () => {
 	const app = read('src/App.tsx');
 	const entries = [...app.matchAll(/id: 'open-import-export'/g)];
-	assert.ok(entries.length >= 2, 'both Command Bar lists offer the command');
+	assert.ok(entries.length >= 2, 'both Command bar lists offer the command');
 	for (const entry of entries) {
 		const before = app.slice(Math.max(0, entry.index - 400), entry.index);
 		assert.match(
@@ -28,7 +28,7 @@ test('every Command Bar entry for Import & Export is gated on a Desktop host', (
 	);
 });
 
-test('Settings offers the Import & Export category only on a Desktop host', () => {
+test('Settings offers the Import & export category only on a Desktop host', () => {
 	const settings = read('src/components/SettingsWindow.tsx');
 	assert.match(settings, /const desktopFromHook = useIsDesktopHost\(\);/);
 	assert.match(settings, /const desktop = places\.desktop \|\| desktopFromHook;/);

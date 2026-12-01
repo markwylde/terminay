@@ -35,8 +35,8 @@ import {
 	readGitPaneLayout,
 	readPreferences,
 } from './forgeModel.ts';
-import { Banner, Button, Dark, Page, PageHeader, Placeholder } from '@terminay/design-system';
-import { House, RefreshCw } from 'lucide-react';
+import { Banner, Button, Dark, MenuButton, type MenuItem, Page, PageHeader, Placeholder } from '@terminay/design-system';
+import { RefreshCw } from 'lucide-react';
 import {
 	SidebarPanelStack,
 	type SidebarPanelStackItem,
@@ -291,7 +291,7 @@ export function ForgeHomeSection({ client, kind, environment, sources, focus, vi
 			: `${ownersReach.map((source) => source.displayName).join(' and ')}: All covers repositories owned by your account and its organisations. Others' repositories you work on appear under Involved.`;
 	const projectTitle = (projectId: string) =>
 		environment.projects.find((project) => project.projectId === projectId)?.title;
-	const title = kind === 'pullRequest' ? 'Pull Requests' : 'Issues';
+	const title = kind === 'pullRequest' ? 'Pull requests' : 'Issues';
 	const noun = kind === 'pullRequest' ? 'Pull request' : 'Issue';
 	const detailWidth = useForgeDetailWidth();
 	// A phone's page counts each scope from results this tab has received for
@@ -724,37 +724,43 @@ export function useProjectGitPanes(options: ProjectForgeTabsOptions): ProjectGit
 			: !list.settled && list.loading
 				? message('Loading…')
 				: null;
-	const actions = (kind: ForgeKind, relevant: readonly ForgeClaimView[], refresh: () => void, loading: boolean) => (
-		<>
-			<button
-				type="button"
-				className="sidebar-pane__action-button"
-				aria-label={`Refresh ${kind === 'issue' ? 'issues' : 'pull requests'}`}
-				title="Refresh"
-				onClick={refresh}
-			>
-				<RefreshCw size={14} aria-hidden="true" className={loading ? 'forge-spin' : undefined} />
-			</button>
-			{options.bound || relevant.length === 0 ? null : (
-				<button
-					type="button"
-					className="sidebar-pane__action-button"
-					aria-label="Show all on Home"
-					title={`Show all on Home · ${relevant.map((claim) => `${claim.owner}/${claim.name}`).join(', ')}`}
-					data-forge-show-all={kind}
-					onClick={() => {
-						const claim = relevant[0] as ForgeClaimView;
-						options.openInHome({
-							kind,
-							repository: { origin: claim.origin, owner: claim.owner, name: claim.name },
-						});
-					}}
-				>
-					<House size={14} aria-hidden="true" />
-				</button>
-			)}
-		</>
-	);
+	// Two word buttons do not fit a pane header beside its title, so the pane's
+	// own actions are one More menu (rule 35).
+	const actions = (kind: ForgeKind, relevant: readonly ForgeClaimView[], refresh: () => void, loading: boolean) => {
+		const showAll = !options.bound && relevant.length > 0;
+		const more: MenuItem[] = [
+			{
+				id: 'refresh',
+				label: 'Refresh',
+				...(loading ? { off: 'Refreshing now.' } : {}),
+				onSelect: refresh,
+				data: { 'data-forge-pane-refresh': kind },
+			},
+		];
+		if (showAll) {
+			more.push({
+				id: 'show-all',
+				label: 'Show all on Home',
+				detail: relevant.map((claim) => `${claim.owner}/${claim.name}`).join(', '),
+				onSelect: () => {
+					const claim = relevant[0] as ForgeClaimView;
+					options.openInHome({
+						kind,
+						repository: { origin: claim.origin, owner: claim.owner, name: claim.name },
+					});
+				},
+				data: { 'data-forge-show-all': kind },
+			});
+		}
+		return (
+			<MenuButton
+				icon="more"
+				label={`More for ${kind === 'issue' ? 'issues' : 'pull requests'}`}
+				items={more}
+				data={{ 'data-forge-pane-more': kind, 'data-forge-pane-shows-all': String(showAll) }}
+			/>
+		);
+	};
 	const toggle = (id: ForgeGitPaneId) => () =>
 		changeLayout((current) => ({ ...current, collapsed: { ...current.collapsed, [id]: !current.collapsed[id] } }));
 
@@ -768,7 +774,7 @@ export function useProjectGitPanes(options: ProjectForgeTabsOptions): ProjectGit
 			};
 			items.push({
 				id,
-				title: 'Pull Requests',
+				title: 'Pull requests',
 				height: layout.heights.pullRequests,
 				collapsed: layout.collapsed.pullRequests,
 				onToggleCollapsed: toggle(id),
@@ -853,7 +859,7 @@ function ProjectForgeDetail({
 	onOpenInTab?: () => void;
 }>) {
 	const detail = useForgeDetail(client, sourceId, reference, 0);
-	const parent = reference.kind === 'pullRequest' ? 'Pull Requests' : 'Issues';
+	const parent = reference.kind === 'pullRequest' ? 'Pull requests' : 'Issues';
 	const noun = reference.kind === 'pullRequest' ? 'Pull request' : 'Issue';
 	if (detail.detail === undefined)
 		return (

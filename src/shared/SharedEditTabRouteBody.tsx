@@ -75,7 +75,7 @@ export function SharedEditTabRouteBody({ state, onCancel, onSubmit }: SharedEdit
   const automaticTitle = state.kind === 'terminal' ? state.draft.automaticTitle : undefined
   const previewTitle = title.trim() || (state.kind === 'project' ? 'Untitled Project' : automaticTitle ?? 'Untitled Tab')
   const previewEmoji = emoji.trim()
-  const heading = state.kind === 'project' ? 'Edit Project Tab' : 'Edit Terminal Tab'
+  const heading = state.kind === 'project' ? 'Edit project tab' : 'Edit terminal tab'
 
   const save = async () => {
     if (isSaving) return undefined

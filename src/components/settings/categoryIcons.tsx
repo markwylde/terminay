@@ -54,7 +54,7 @@ export function getCategoryIcon(id: string) {
 			);
 		case 'remote':
 			return renderCategoryIcon(
-				'Remote Access',
+				'Remote access',
 				<>
 					<path d="M5 12a7 7 0 0 1 14 0" />
 					<path d="M8.5 12a3.5 3.5 0 0 1 7 0" />
@@ -166,7 +166,7 @@ export function getCategoryIcon(id: string) {
 			);
 		case 'import-export':
 			return renderCategoryIcon(
-				'Import & Export',
+				'Import & export',
 				<>
 					<path d="M4 8h13" />
 					<path d="m14 5 3 3-3 3" />

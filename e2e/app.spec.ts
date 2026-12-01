@@ -147,7 +147,7 @@ test('captures and resets command shortcuts in settings', async ({ electronApp, 
   await settingsWindow.getByRole('button', { name: /Shortcuts/ }).click()
 
   const isMac = await settingsWindow.evaluate(() => navigator.platform.toLowerCase().includes('mac'))
-  const terminalShortcutRow = shortcutRow(settingsWindow, /^New Terminal Tab/)
+  const terminalShortcutRow = shortcutRow(settingsWindow, /^New terminal tab/)
 
   await recordShortcut(terminalShortcutRow)
   await settingsWindow.keyboard.press(isMac ? 'Meta+Y' : 'Control+Y')
@@ -170,7 +170,7 @@ test('captures and resets command shortcuts in settings', async ({ electronApp, 
   await expect(terminalShortcutRow).not.toHaveAttribute('data-shortcut-listening', 'true')
   await expect(terminalShortcutRow).toHaveAttribute('data-shortcut', 'CmdOrCtrl+T')
 
-  const projectShortcutRow = shortcutRow(settingsWindow, /^New Project/)
+  const projectShortcutRow = shortcutRow(settingsWindow, /^New project/)
   await recordShortcut(projectShortcutRow)
   await settingsWindow.keyboard.press(isMac ? 'Meta+T' : 'Control+T')
   await expect(projectShortcutRow).toHaveAttribute('data-shortcut', 'CmdOrCtrl+T')
@@ -184,17 +184,17 @@ test('updates menu accelerators when command shortcuts are cleared and reset', a
 
   await settingsWindow.getByRole('button', { name: /Shortcuts/ }).click()
 
-  const terminalShortcutRow = shortcutRow(settingsWindow, /^New Terminal Tab/)
+  const terminalShortcutRow = shortcutRow(settingsWindow, /^New terminal tab/)
 
-  await expect(getAppMenuItemAccelerator(electronApp, 'New Terminal Tab')).resolves.toBe('CmdOrCtrl+T')
+  await expect(getAppMenuItemAccelerator(electronApp, 'New terminal tab')).resolves.toBe('CmdOrCtrl+T')
 
   await shortcutMenu(terminalShortcutRow, 'Clear shortcut')
   await expect(terminalShortcutRow).toHaveAttribute('data-shortcut', '')
-  await expect.poll(() => getAppMenuItemAccelerator(electronApp, 'New Terminal Tab')).toBeNull()
+  await expect.poll(() => getAppMenuItemAccelerator(electronApp, 'New terminal tab')).toBeNull()
 
   await settingsWindow.getByRole('button', { name: 'Reset all shortcuts' }).click()
   await expect(terminalShortcutRow).toHaveAttribute('data-shortcut', 'CmdOrCtrl+T')
-  await expect.poll(() => getAppMenuItemAccelerator(electronApp, 'New Terminal Tab')).toBe('CmdOrCtrl+T')
+  await expect.poll(() => getAppMenuItemAccelerator(electronApp, 'New terminal tab')).toBe('CmdOrCtrl+T')
 })
 
 test('exposes a Window menu for multi-window management', async ({ electronApp }) => {
@@ -227,8 +227,8 @@ test('leads with a Terminay menu and has no File menu', async ({ electronApp, ma
   await expect.poll(async () => (await readMenus()).first).toBe('Terminay')
   const menus = await readMenus()
   expect(menus.labels).not.toContain('File')
-  expect(menus.entries).toEqual(expect.arrayContaining(['New Terminal Tab', 'New Project', 'Settings…']))
-  for (const removed of ['Remote Control', 'Extensions…', 'Macros', 'Recordings']) {
+  expect(menus.entries).toEqual(expect.arrayContaining(['New terminal tab', 'New project', 'Settings']))
+  for (const removed of ['Remote control', 'Extensions…', 'Macros', 'Recordings']) {
     expect(menus.entries).not.toContain(removed)
   }
   // A title-bar menu button is for Windows, whose window has no menu row.
@@ -242,7 +242,7 @@ test('runs customized app shortcuts from the keyboard', async ({ appHarness, mai
   const isMac = await mainWindow.evaluate(() => navigator.userAgent.includes('Mac'))
 
   const settingsWindow = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'keyboard-shortcuts' })
-  const terminalShortcutRow = shortcutRow(settingsWindow, /^New Terminal Tab/)
+  const terminalShortcutRow = shortcutRow(settingsWindow, /^New terminal tab/)
   await recordShortcut(terminalShortcutRow)
   await settingsWindow.keyboard.press(isMac ? 'Meta+Y' : 'Control+Y')
   await expect(terminalShortcutRow).toHaveAttribute('data-shortcut', 'CmdOrCtrl+Y')
@@ -329,7 +329,7 @@ test('shows current key bindings in the command bar', async ({ mainWindow }) => 
   const expectedTerminalShortcut = isMac ? '⌘T' : 'Ctrl+T'
   const expectedClearShortcut = isMac ? '⌘K' : 'Ctrl+K'
 
-  await expect(mainWindow.getByRole('button', { name: /New Terminal Tab/ })).toContainText(expectedTerminalShortcut)
+  await expect(mainWindow.getByRole('button', { name: /New terminal tab/ })).toContainText(expectedTerminalShortcut)
   await expect(mainWindow.getByRole('button', { name: /Clear terminal/ })).toContainText(expectedClearShortcut)
 })
 

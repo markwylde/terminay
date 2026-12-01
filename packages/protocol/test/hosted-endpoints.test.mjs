@@ -119,7 +119,7 @@ test('every isolation rule is enforced', () => {
 			sessionServer: 'https://app-<session>.dev.terminay.com',
 		},
 		'appServer',
-		/Session Server template can produce/u,
+		/Session server template can produce/u,
 	);
 	rejects(
 		{ appServer: 'https://<session>.terminay.com', sessionServer: 'https://<session>.terminay.com' },

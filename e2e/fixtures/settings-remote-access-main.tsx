@@ -68,7 +68,7 @@ function Fixture() {
 				render: ({ list, detail, detailTitle }) => (
 					<SharedSettingsRouteBody
 						query=""
-						categories={[{ id: 'remote', label: 'Remote Access' }]}
+						categories={[{ id: 'remote', label: 'Remote access' }]}
 						activeCategoryId="remote"
 						status="Saved"
 						onQueryChange={() => undefined}

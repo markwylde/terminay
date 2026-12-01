@@ -595,7 +595,6 @@
   cursor: default;
 }
 
-.macro-token select,
 .macro-token input {
   border: 1px solid var(--settings-border);
   border-radius: 4px;
@@ -611,7 +610,6 @@
   width: 86px;
 }
 
-.macro-token select:focus,
 .macro-token input:focus {
   border-color: var(--settings-accent);
 }

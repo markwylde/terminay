@@ -51,7 +51,7 @@ export function RemoteExposurePanel({
 		? 'Create a pairing link for a new browser or Desktop, approve its match code here, then manage trusted devices.'
 		: webRtcUnavailable
 			? (status?.errorMessage ??
-				'WebRTC exposure is unavailable. Check Remote Access settings.')
+				'WebRTC exposure is unavailable. Check Remote access settings.')
 			: 'Expose this server to create a secure WebRTC pairing link.';
 	const toggleOff = remote.isToggling || webRtcUnavailable;
 

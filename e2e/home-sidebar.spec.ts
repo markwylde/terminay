@@ -90,13 +90,13 @@ test.describe('Home sidebar', () => {
 		const items = homeSidebar(mainWindow).getByRole('tab');
 		await expect(items).toHaveText([
 			'Home',
-			"What's New",
+			"What's new",
 			'Tabs',
 			'Bots',
 			'Automations',
 			'Workflows',
 			'Recordings',
-			'Pull Requests',
+			'Pull requests',
 			'Issues',
 		]);
 		await expect(sectionTab(mainWindow, 'home')).toHaveAttribute(
@@ -273,13 +273,13 @@ test.describe('Home sidebar', () => {
 			empty.locator('[data-terminay-home-empty-section]'),
 		).toHaveText([
 			'Home',
-			"What's New",
+			"What's new",
 			'Tabs',
 			'Bots',
 			'Automations',
 			'Workflows',
 			'Recordings',
-			'Pull Requests',
+			'Pull requests',
 			'Issues',
 		]);
 		await empty
@@ -360,7 +360,7 @@ test.describe('Home sidebar', () => {
 			mainWindow.locator('[data-terminay-home-overview]'),
 		).toBeVisible();
 	});
-	test('Home opens into a tab strip, and the Command Bar goes to any tab or section', async ({
+	test('Home opens into a tab strip, and the Command bar goes to any tab or section', async ({
 		mainWindow,
 	}) => {
 		const projectId = await activeProjectId(mainWindow);

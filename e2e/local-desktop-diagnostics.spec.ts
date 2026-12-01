@@ -530,7 +530,7 @@ test.describe('local Desktop diagnostics', () => {
 				)!;
 				help
 					.submenu!.items.find(
-						(item) => item.label === 'Reveal Diagnostics Folder',
+						(item) => item.label === 'Reveal diagnostics folder',
 					)!
 					.click();
 			});
@@ -552,7 +552,7 @@ test.describe('local Desktop diagnostics', () => {
 					(item) => item.label === 'Help',
 				)!;
 				help
-					.submenu!.items.find((item) => item.label === 'Clear Diagnostics…')!
+					.submenu!.items.find((item) => item.label === 'Clear diagnostics…')!
 					.click();
 			});
 			await waitForEvent(launch.userData, 'diagnostics.cleared');

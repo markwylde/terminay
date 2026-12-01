@@ -145,7 +145,7 @@ export function RemoteAccessConnectionMenu(props: {
 								className="remote-access-menu__manage"
 								onClick={props.onOpenConnection}
 								aria-label="Manage connections"
-								title="Remote Control"
+								title="Remote control"
 							>
 								<Settings2 size={14} aria-hidden="true" />
 							</button>
@@ -227,7 +227,7 @@ export function RemoteAccessConnectionMenu(props: {
 							role="alert"
 						>
 							<div className="remote-access-menu__section-label">
-								Connection Error
+								Connection error
 							</div>
 							<div className="remote-access-menu__error">
 								{props.errorMessage}
@@ -277,7 +277,7 @@ export function RemoteAccessConnectionMenu(props: {
 					</div>
 					<div className="remote-access-menu__section">
 						<div className="remote-access-menu__section-label">
-							Active Connections
+							Active connections
 						</div>
 						{status?.connections.length ? (
 							groupLiveConnectionsByDevice(status.connections).map((connection) => (

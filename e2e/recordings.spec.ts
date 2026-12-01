@@ -239,7 +239,7 @@ async function recordTerminalOutput(
 
   const terminalTab = page.locator('.project-workspace--active .terminal-tab-content').first()
   await terminalTab.click({ button: 'right' })
-  await contextMenuItem(page, 'Start Recording').click()
+  await contextMenuItem(page, 'Start recording').click()
   await expect(terminalTab.getByRole('img', { name: 'Recording terminal session' })).toBeVisible()
   await page.locator('.project-workspace--active .xterm').first().click()
   const [first, rest] = [marker.slice(0, 3), marker.slice(3)]
@@ -248,7 +248,7 @@ async function recordTerminalOutput(
   await page.keyboard.press('Enter')
   await expect(page.locator('.project-workspace--active .terminal-panel:visible .xterm-rows')).toContainText(marker)
   await terminalTab.click({ button: 'right' })
-  await contextMenuItem(page, 'Stop Recording').click()
+  await contextMenuItem(page, 'Stop recording').click()
   await expect(terminalTab.getByRole('img', { name: 'Recording terminal session' })).toHaveCount(0)
 }
 

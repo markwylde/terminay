@@ -73,7 +73,7 @@ test('clean canonical development launch is ready without renderer self-healing'
 	await electronApp.evaluate(({ Menu }) => {
 		const find = (items: Electron.MenuItem[]): Electron.MenuItem | undefined => {
 			for (const item of items) {
-				if (item.label === 'Toggle File Explorer Sidebar') return item;
+				if (item.label === 'Toggle file explorer sidebar') return item;
 				const nested = item.submenu == null ? undefined : find(item.submenu.items);
 				if (nested !== undefined) return nested;
 			}

@@ -209,8 +209,8 @@ test('file explorer context menu supports create rename delete and path actions'
   await expect(contextMenuItem(mainWindow, 'Copy path')).toBeVisible()
   await expect(contextMenuItem(mainWindow, 'Copy relative path')).toBeVisible()
   await expect(contextMenuItem(mainWindow, 'Open shell in folder')).toBeVisible()
-  await expect(contextMenuItem(mainWindow, 'New file')).toBeVisible()
-  await contextMenuItem(mainWindow, 'New file').click()
+  await expect(contextMenuItem(mainWindow, 'New file…')).toBeVisible()
+  await contextMenuItem(mainWindow, 'New file…').click()
   // Pressing Create file with no name says what is missing and creates nothing.
   const nameDialog = mainWindow.getByRole('dialog', { name: 'New file' })
   await nameDialog.getByRole('button', { name: 'Create file', exact: true }).click()
@@ -222,21 +222,21 @@ test('file explorer context menu supports create rename delete and path actions'
   await expect.poll(() => workspace.readText('target-dir/created.txt')).toBe('')
 
   await fileExplorerItem(mainWindow, 'target-dir').click({ button: 'right' })
-  await expect(contextMenuItem(mainWindow, 'New folder')).toBeVisible()
-  await contextMenuItem(mainWindow, 'New folder').click()
+  await expect(contextMenuItem(mainWindow, 'New folder…')).toBeVisible()
+  await contextMenuItem(mainWindow, 'New folder…').click()
   await submitFileExplorerNameModal(mainWindow, 'Folder name', 'created-folder')
   await expect(fileExplorerItem(mainWindow, 'created-folder')).toBeVisible()
 
   await fileExplorerItem(mainWindow, 'alpha.txt').click({ button: 'right' })
-  await expect(contextMenuItem(mainWindow, 'Rename')).toBeVisible()
-  await contextMenuItem(mainWindow, 'Rename').click()
+  await expect(contextMenuItem(mainWindow, 'Rename…')).toBeVisible()
+  await contextMenuItem(mainWindow, 'Rename…').click()
   await submitFileExplorerNameModal(mainWindow, 'Name', 'renamed.txt')
   await expect.poll(() => workspace.readText('target-dir/renamed.txt')).toBe('alpha\n')
 
   await dialogs.queueConfirm(true)
   await fileExplorerItem(mainWindow, 'created.txt').click({ button: 'right' })
-  await expect(contextMenuItem(mainWindow, 'Delete')).toBeVisible()
-  await contextMenuItem(mainWindow, 'Delete').click()
+  await expect(contextMenuItem(mainWindow, 'Delete…')).toBeVisible()
+  await contextMenuItem(mainWindow, 'Delete…').click()
   await expect(fileExplorerItem(mainWindow, 'created.txt')).toHaveCount(0)
 
   const terminalCloses = mainWindow.getByLabel('Close terminal')
@@ -325,7 +325,7 @@ test('Changes pane lists grouped working tree changes and opens a diff', async (
   await expect(changes.locator('.changes-pane__branch-name')).toHaveText(branch)
 
   // The Staged Changes group lists the added file with an "A" badge.
-  const stagedGroup = changes.locator('.git-panel__group').filter({ hasText: 'Staged Changes' })
+  const stagedGroup = changes.locator('.git-panel__group').filter({ hasText: 'Staged changes' })
   const stagedRow = stagedGroup.locator('.git-panel__row').filter({ hasText: 'staged-new.txt' })
   await expect(stagedRow).toBeVisible({ timeout: 6000 })
   await expect(stagedRow.locator('.git-panel__badge')).toHaveText('A')
@@ -333,10 +333,10 @@ test('Changes pane lists grouped working tree changes and opens a diff', async (
   await expect(contextMenuItem(mainWindow, 'Copy path')).toBeVisible()
   await expect(contextMenuItem(mainWindow, 'Copy relative path')).toBeVisible()
   await expect(contextMenuItem(mainWindow, 'Open shell in folder')).toBeVisible()
-  await expect(contextMenuItem(mainWindow, 'Rename')).toBeVisible()
-  await expect(contextMenuItem(mainWindow, 'Delete')).toBeVisible()
+  await expect(contextMenuItem(mainWindow, 'Rename…')).toBeVisible()
+  await expect(contextMenuItem(mainWindow, 'Delete…')).toBeVisible()
   await expect(contextMenuItem(mainWindow, 'Reveal in OS')).toHaveCount(0)
-  await expect(contextMenuItem(mainWindow, 'New file')).toHaveCount(0)
+  await expect(contextMenuItem(mainWindow, 'New file…')).toHaveCount(0)
   await mainWindow.keyboard.press('Escape')
 
   // The Changes group lists the modified and untracked files.
@@ -354,7 +354,7 @@ test('Changes pane lists grouped working tree changes and opens a diff', async (
   // there is nothing it may target.
   await expect(changes.locator('.sidebar-pane__count')).toHaveText('3')
   await foldersColumn(mainWindow).getByRole('button', { name: 'Tabs actions' }).click()
-  await expect(contextMenuItem(mainWindow, 'Delete all clean worktrees')).toBeDisabled()
+  await expect(contextMenuItem(mainWindow, 'Delete all clean worktrees…')).toBeDisabled()
   await mainWindow.keyboard.press('Escape')
   await expect(changes).not.toHaveClass(/sidebar-pane--collapsed/)
 
@@ -581,8 +581,8 @@ test('a directory of a linked folder is deleted from Changes without changing th
 
   await dialogs.queueConfirm(true)
   await folder.click({ button: 'right' })
-  await expect(contextMenuItem(mainWindow, 'Delete')).toBeVisible()
-  await contextMenuItem(mainWindow, 'Delete').click()
+  await expect(contextMenuItem(mainWindow, 'Delete…')).toBeVisible()
+  await contextMenuItem(mainWindow, 'Delete…').click()
 
   await expect(folder).toHaveCount(0, { timeout: 6000 })
   await expect(mainWindow.locator('.error-banner')).toHaveCount(0)
@@ -639,8 +639,8 @@ test('deleting a sibling worktree does not request its parent through Explorer',
   await installRendererClock(mainWindow)
   await dialogs.clearCalls()
   await openFolderMenu(mainWindow, 'delete-sibling-worktree')
-  await expect(contextMenuItem(mainWindow, 'Delete worktree')).toBeEnabled()
-  await contextMenuItem(mainWindow, 'Delete worktree').click()
+  await expect(contextMenuItem(mainWindow, 'Delete worktree…')).toBeEnabled()
+  await contextMenuItem(mainWindow, 'Delete worktree…').click()
   await deleteDialog(mainWindow).getByRole('button', { name: 'Delete' }).click()
 
   await expect(linked).toHaveCount(0, { timeout: 6000 })
@@ -713,8 +713,8 @@ test('deletes a locked agent worktree whose folder was already removed', async (
   await dialogs.clearCalls()
   await openFolderMenu(mainWindow, 'agent-session')
   await expect(contextMenuItem(mainWindow, 'Open shell in folder')).toBeDisabled()
-  await expect(contextMenuItem(mainWindow, 'Delete worktree')).toBeEnabled()
-  await contextMenuItem(mainWindow, 'Delete worktree').click()
+  await expect(contextMenuItem(mainWindow, 'Delete worktree…')).toBeEnabled()
+  await contextMenuItem(mainWindow, 'Delete worktree…').click()
   await expect(deleteDialog(mainWindow)).toContainText('nothing on disk is deleted')
   await deleteDialog(mainWindow).getByRole('button', { name: 'Delete' }).click()
 
@@ -778,7 +778,7 @@ test('the Folders menu deletes every clean worktree and leaves changed ones alon
   await dialogs.clearCalls()
   await dialogs.queueConfirm(false)
   await openFoldersMenu()
-  await contextMenuItem(mainWindow, 'Delete all clean worktrees').click()
+  await contextMenuItem(mainWindow, 'Delete all clean worktrees…').click()
   const [declined] = await dialogs.getCalls()
   expect(declined.message).toMatch(/^Delete 2 clean worktrees\?/)
   expect(declined.message).toContain('git-pane-sweep-clean-one')
@@ -791,7 +791,7 @@ test('the Folders menu deletes every clean worktree and leaves changed ones alon
   await dialogs.clearCalls()
   await dialogs.queueConfirm(true)
   await openFoldersMenu()
-  await contextMenuItem(mainWindow, 'Delete all clean worktrees').click()
+  await contextMenuItem(mainWindow, 'Delete all clean worktrees…').click()
 
   // The folders of the removed worktrees go with them; the changed one and
   // General, the root checkout, stay.
@@ -866,10 +866,10 @@ test('Changes pane renders a nested tree, and the folder menu offers a push menu
   await expect(utilRow).toBeVisible()
 
   await libFolder.click({ button: 'right' })
-  await expect(contextMenuItem(mainWindow, 'New file')).toBeVisible()
-  await expect(contextMenuItem(mainWindow, 'New folder')).toBeVisible()
-  await expect(contextMenuItem(mainWindow, 'Rename')).toBeVisible()
-  await expect(contextMenuItem(mainWindow, 'Delete')).toBeVisible()
+  await expect(contextMenuItem(mainWindow, 'New file…')).toBeVisible()
+  await expect(contextMenuItem(mainWindow, 'New folder…')).toBeVisible()
+  await expect(contextMenuItem(mainWindow, 'Rename…')).toBeVisible()
+  await expect(contextMenuItem(mainWindow, 'Delete…')).toBeVisible()
   await expect(contextMenuItem(mainWindow, 'Copy path')).toBeVisible()
   await expect(contextMenuItem(mainWindow, 'Copy relative path')).toBeVisible()
   await expect(contextMenuItem(mainWindow, 'Open shell in folder')).toBeVisible()

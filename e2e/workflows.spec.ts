@@ -123,7 +123,7 @@ async function callWithIds(
 	if (approve) {
 		// The call waits on an inline approval in the calling terminal.
 		const strip = page.locator('.project-workspace--active .terminal-mcp-approval:visible');
-		await expect(strip).toContainText('Workflow Templates', { timeout: READY_TIMEOUT_MS });
+		await expect(strip).toContainText('Workflow templates', { timeout: READY_TIMEOUT_MS });
 		await strip.getByRole('button', { name: 'Allow one time' }).click();
 	}
 	await expect.poll(async () => (await results()).length).toBeGreaterThan(0);
@@ -156,10 +156,12 @@ async function createTemplate(settings: Page): Promise<void> {
 	await settings.getByLabel('Workflow name').fill('E2E flow');
 	await settings.getByLabel('Opening prompt').fill('Ship the e2e workflow.\n\nTyped, not pasted.');
 	await settings.getByLabel('Step 1 title').fill('Explore');
-	await settings.getByLabel('Step 1 icon').selectOption('eye');
+	await settings.getByRole('combobox', { name: 'Step 1 icon' }).click();
+	await settings.getByRole('option', { name: 'eye', exact: true }).click();
 	await settings.getByRole('button', { name: '+ Add step at the end', exact: true }).click();
 	await settings.getByLabel('Step 2 title').fill('Build');
-	await settings.getByLabel('Step 2 icon').selectOption('wrench');
+	await settings.getByRole('combobox', { name: 'Step 2 icon' }).click();
+	await settings.getByRole('option', { name: 'wrench', exact: true }).click();
 	await settings.getByRole('button', { name: '+ Add step at the end', exact: true }).click();
 	await settings.getByLabel('Step 3 title').fill('Verify');
 	// The third step moves up from the keyboard, and its handle keeps the focus.

@@ -77,7 +77,7 @@ function Harness() {
 				<InPageWindow
 					kind={{ resizable: true, id: open, defaultSize: { width: 900, height: 600 } }}
 					name={open}
-					title={open === 'settings' ? 'Settings' : 'Performance Log'}
+					title={open === 'settings' ? 'Settings' : 'Performance log'}
 					onClose={close}
 				>
 					<div className="harness-content">
@@ -93,7 +93,7 @@ function Harness() {
 							<InPageWindow
 								kind={{ resizable: false, width: 400 }}
 								name="remote-pairing"
-								title="Pair Device"
+								title="Pair device"
 								onClose={() => setPairing(false)}
 							>
 								<p className="harness-content">One-time pairing link</p>
@@ -113,7 +113,7 @@ function Harness() {
 				</InPageWindow>
 			) : null}
 			{open === 'edit-tab' ? (
-				<InPageWindow kind={{ resizable: false, width: 680 }} name="edit-tab" title="Edit Terminal Tab" onClose={close}>
+				<InPageWindow kind={{ resizable: false, width: 680 }} name="edit-tab" title="Edit terminal tab" onClose={close}>
 					<form className="harness-content harness-tall">
 						<input aria-label="Name" autoFocus defaultValue="Terminal 2" />
 					</form>

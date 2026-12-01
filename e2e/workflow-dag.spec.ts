@@ -163,7 +163,7 @@ test('steps that run alongside each other are a bracket, the rail a capsule, and
 		await expect(expanded.locator('.workflow-group .workflow-track')).toHaveCount(2);
 		await expect(expanded.locator('.workflow-step-after')).toHaveCount(0);
 		await expect(expanded.locator('.workflow-step--active')).toHaveCount(2);
-		await expect(expanded.locator('.workflow-progress')).toContainText('1 of 5 done · 2 running');
+		await expect(expanded.locator('.workflow-progress')).toContainText('1 of 5 done · 2 working');
 		// The progress line takes the header's whole width, and wraps only between its parts.
 		for (const part of await expanded.locator('.workflow-progress-part').all())
 			expect((await part.boundingBox())?.height).toBeLessThanOrEqual(17);
@@ -303,7 +303,7 @@ test('the options menu switches to the horizontal drawer, whose map, strip and s
 		// Expanded: the metro map, reviews stacked in one column between Propose and Amend.
 		await drawer.getByRole('button', { name: 'Expand workflow' }).click();
 		await expect(drawer).toHaveAttribute('data-workflow-mode', 'expanded');
-		await expect(drawer.locator('.workflow-progress')).toContainText('1 of 5 done · 1 running · 1 needs you');
+		await expect(drawer.locator('.workflow-progress')).toContainText('1 of 5 done · 1 working · 1 needs you');
 		const box = async (title: string) => (await station(drawer, title).boundingBox()) ?? { x: Number.NaN, y: Number.NaN };
 		const propose = await box('Propose');
 		const codex = await box('Codex review');
@@ -325,7 +325,7 @@ test('the options menu switches to the horizontal drawer, whose map, strip and s
 		await expect(station(drawer, 'Codex review')).toBeFocused();
 		await mainWindow.keyboard.press('Enter');
 		await expect(drawer.locator('.workflow-station-detail')).toContainText('Codex review');
-		await expect(drawer.locator('.workflow-station-detail')).toContainText('running');
+		await expect(drawer.locator('.workflow-station-detail')).toContainText('working');
 
 		// Hovering a station traces it here too.
 		await station(drawer, 'Codex review').hover();

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isAllowedWhatsNewSubframe } from './whatsNewFrame.ts';
 
-test("only a subframe may load the terminay.com What's New embed", () => {
+test("only a subframe may load the terminay.com What's new embed", () => {
 	assert.equal(
 		isAllowedWhatsNewSubframe(
 			'https://terminay.com/whats-new/embed/?theme=dark',

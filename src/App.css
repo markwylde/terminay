@@ -2410,23 +2410,25 @@ body.project-tabbar-reordering .project-tabbar {
   font-size: 14px;
 }
 
+/* The dialog names the shared 16px edge itself: no page is above it. Its
+   description, fields, preview and buttons all start on that edge. */
 .macro-parameter-content {
-  display: flex;
+  --tds-g: 16px;
+  --tds-hang: 12px;
   flex: 1 1 auto;
-  flex-direction: column;
-  gap: 14px;
   min-height: 0;
   overflow: auto;
-  padding: 16px 18px 14px;
 }
 
-/* The action first, then Cancel, at the dialog's left edge (rules 17, 18). */
-.macro-parameter-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 14px 18px 18px;
-  border-top: 1px solid var(--tds-line);
+.macro-parameter-content .tds-form {
+  max-width: none;
+  padding-bottom: 0;
+}
+
+/* The file field's suggestions hang below the card. */
+.macro-parameter-content .tds-card {
+  overflow: visible;
+  border-bottom: 0;
 }
 
 .project-name-row {
@@ -2466,13 +2468,6 @@ body.project-tabbar-reordering .project-tabbar {
   font: inherit;
 }
 
-.macro-parameter-description {
-  margin: 0;
-  color: rgba(214, 227, 240, 0.72);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
 /* The name dialog's label, typed name and buttons start under its title, on the shared edge. */
 .project-edit-modal > .file-explorer-name-modal__body {
   /* No page is above this dialog, so it names the shared 16px edge itself. */
@@ -2488,122 +2483,24 @@ body.project-tabbar-reordering .project-tabbar {
   line-height: 1.4;
 }
 
-.macro-parameter-field {
-  display: grid;
-  grid-template-columns: minmax(110px, 0.3fr) minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  padding: 6px 0 12px;
-  border-bottom: 1px solid rgba(131, 148, 171, 0.14);
-}
-
-.macro-parameter-fields {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.macro-parameter-fields .macro-parameter-field:last-child {
-  border-bottom: none;
-  padding-bottom: 4px;
-}
-
-.macro-parameter-field__label {
-  min-width: 0;
-  color: rgba(214, 227, 240, 0.68);
-  font-size: 12px;
-  font-weight: 650;
-  line-height: 1.3;
-  overflow-wrap: anywhere;
-}
-
-.macro-parameter-field .project-edit-select,
-.macro-parameter-field input[type='text'],
-.macro-parameter-field input[type='number'],
-.macro-parameter-field textarea {
-  width: 100%;
-  box-sizing: border-box;
-  min-height: 42px;
-  border-color: rgba(131, 148, 171, 0.22);
-  background: #06090d;
-  box-shadow: none;
-  font-size: 14px;
-}
-
-.macro-parameter-field .project-edit-select {
-  padding-right: 38px;
-  background-image:
-    linear-gradient(45deg, transparent 50%, rgba(214, 227, 240, 0.7) 50%),
-    linear-gradient(135deg, rgba(214, 227, 240, 0.7) 50%, transparent 50%);
-  background-position:
-    calc(100% - 20px) 50%,
-    calc(100% - 15px) 50%;
-  background-repeat: no-repeat;
-  background-size: 5px 5px;
-}
-
-.macro-parameter-field input[type='checkbox'] {
-  width: 22px;
-  height: 22px;
-  accent-color: #2f81f7;
-}
-
-.macro-parameter-field .project-edit-textarea {
-  min-height: 96px;
-}
-
-.macro-parameter-preview {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.macro-parameter-preview__label {
-  color: rgba(214, 227, 240, 0.62);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.macro-parameter-preview .project-edit-preview {
-  min-height: 104px;
-  border-color: rgba(131, 148, 171, 0.16);
-  border-top: 1px solid rgba(131, 148, 171, 0.16);
-  background: #06090d;
-}
-
-.macro-parameter-preview .project-edit-preview--multiline {
-  padding: 14px 16px;
-}
-
-.macro-parameter-preview .project-edit-preview--multiline pre {
-  color: #e6edf3;
-  font-size: 14px;
-  line-height: 1.6;
-}
-
 .macro-parameter-modal {
   overflow: visible;
-}
-
-@media (max-width: 640px) {
-  .macro-parameter-field {
-    grid-template-columns: 1fr;
-  }
-
-  .macro-parameter-modal.project-edit-modal--wide {
-    width: calc(100vw - 24px);
-  }
 }
 
 .macro-file-field {
   position: relative;
 }
 
-.macro-file-field input[type='text'] {
-  box-sizing: border-box;
+/* Inside a card part, which already keeps the edge. */
+.tds-card .macro-file-field .tds-input,
+.tds-card .macro-parameter-preview .tds-code {
   width: 100%;
+  margin-inline: 0;
+}
+
+.tds-card .macro-parameter-preview .tds-code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .macro-file-field--over input[type='text'] {

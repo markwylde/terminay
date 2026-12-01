@@ -90,7 +90,7 @@ export function createEditTabRoutePanel({ targetId, kind, draft, status, layout 
 
   return Object.freeze({
     role: 'region',
-    ariaLabel: kind === 'project' ? 'Edit Project Tab' : 'Edit Terminal Tab',
+    ariaLabel: kind === 'project' ? 'Edit project tab' : 'Edit terminal tab',
     layout,
     targetId: safeTargetId,
     kind,
@@ -98,7 +98,7 @@ export function createEditTabRoutePanel({ targetId, kind, draft, status, layout 
     statusLabel: copy.label,
     statusDescription: copy.description,
     statusRegion: Object.freeze({ role: 'status', ariaLive: 'polite', ariaAtomic: true, ariaBusy: copy.busy }),
-    form: Object.freeze({ role: 'form', ariaLabel: kind === 'project' ? 'Edit Project Tab' : 'Edit Terminal Tab', disabled: !copy.editable, fields }),
+    form: Object.freeze({ role: 'form', ariaLabel: kind === 'project' ? 'Edit project tab' : 'Edit terminal tab', disabled: !copy.editable, fields }),
     saveAction: copy.editable ? action('save-edit-tab', 'Save tab') : undefined,
     cancelAction: (copy.editable || status === 'saving') ? action('cancel-edit-tab', 'Cancel edit') : undefined,
     retryAction: copy.retryable ? action('retry-edit-tab', 'Retry tab settings') : undefined,

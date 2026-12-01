@@ -4,7 +4,7 @@ import { afterRendererTasks } from './support/renderer-clock';
 
 const ROUTE = '/?auxiliary=performance-log';
 
-test('opens the Performance Log window and shows the startup breakdown', async ({
+test('opens the Performance log window and shows the startup breakdown', async ({
 	electronApp,
 	mainWindow,
 }) => {
@@ -37,7 +37,7 @@ test('opens the Performance Log window and shows the startup breakdown', async (
 	).toHaveCount(1);
 });
 
-test('the Performance Log window is reused rather than duplicated', async ({
+test('the Performance log window is reused rather than duplicated', async ({
 	electronApp,
 	mainWindow,
 }) => {

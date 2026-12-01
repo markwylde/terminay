@@ -82,7 +82,7 @@ test('the worktree chip names the first project and how many more', () => {
 
 test('the default branch for an issue is a 64-character slug', () => {
 	assert.equal(
-		defaultIssueBranch(541, 'Home sidebar: Pull Requests and Issues sections'),
+		defaultIssueBranch(541, 'Home sidebar: Pull requests and Issues sections'),
 		'issue-541-home-sidebar-pull-requests-and-issues-sections',
 	);
 	const long = defaultIssueBranch(7, 'A very long title that goes on and on and on past the limit of characters');
@@ -153,7 +153,7 @@ test('the project tab lists this worktree first and at most five merged', () => 
 	assert.equal(groups[0]?.items[0]?.item.reference.number, 535);
 });
 
-test('the Git tab layout defaults to Issues then Pull Requests, and keeps what it can of a stored one', () => {
+test('the Git tab layout defaults to Issues then Pull requests, and keeps what it can of a stored one', () => {
 	const fresh = readGitPaneLayout(null);
 	assert.deepEqual(fresh.order, ['issues', 'pullRequests']);
 	assert.deepEqual(fresh.collapsed, { issues: false, pullRequests: false });

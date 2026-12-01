@@ -92,13 +92,13 @@ test('Group order: each place groups its own categories, with counts for collect
   const settings = await appHarness.openSettingsAt('Local', 'macros')
   const groups = settingsCategoryGroups(settings)
   await expect(groups).toHaveText(['General', 'Terminal', 'Connections', 'Automation', 'Extensions', 'System'])
-  await expect.poll(() => settingsCategoriesIn(settings, 'Connections')).toEqual(['Remote Access'])
+  await expect.poll(() => settingsCategoriesIn(settings, 'Connections')).toEqual(['Remote access'])
   await expect.poll(() => settingsCategoriesIn(settings, 'Automation')).toEqual(['Macros', 'Workflows', 'Recording'])
   await expect(settingsCategoryCount(settings, 'Macros')).toHaveText(/^3/u)
 
   await settings.locator('[data-settings-place="device"]').click()
   await expect(groups).toHaveText(['General', 'Terminal', 'Connections', 'System'])
-  await expect.poll(() => settingsCategoriesIn(settings, 'Connections')).toEqual(['Servers', 'Import & Export'])
+  await expect.poll(() => settingsCategoriesIn(settings, 'Connections')).toEqual(['Servers', 'Import & export'])
   await expect.poll(() => settingsCategoriesIn(settings, 'System')).toEqual(['Updates', 'Diagnostics'])
 })
 
@@ -184,7 +184,7 @@ test('shows recording settings and saves recording defaults', async ({ appHarnes
   const recordingDir = `${tempDir}/settings-recordings`
   const settingsWindow = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'recording-defaults' })
 
-  await expect(settingsWindow.getByRole('heading', { name: 'Session Recording' })).toBeVisible()
+  await expect(settingsWindow.getByRole('heading', { name: 'Session recording' })).toBeVisible()
   await expect(settingsWindow.getByRole('button', { name: /Recording/ })).toBeVisible()
 
   const recording = settingsWindow.locator('#section-recording-defaults')
@@ -213,11 +213,11 @@ test('shows recording settings and saves recording defaults', async ({ appHarnes
 	await expect(settingsSwitch(reopened, 'Open timeline after saving')).toBeChecked()
 })
 
-test('Remote exposure shows App Server and Session Server with production defaults and explains an invalid value', async ({ appHarness, mainWindow }) => {
+test('Remote exposure shows App server and Session server with production defaults and explains an invalid value', async ({ appHarness, mainWindow }) => {
   const settingsWindow = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'remote-access-host' })
   const section = settingsWindow.locator('#section-remote-access-host')
-  const appServer = section.getByLabel('App Server', { exact: true })
-  const sessionServer = section.getByLabel('Session Server', { exact: true })
+  const appServer = section.getByLabel('App server', { exact: true })
+  const sessionServer = section.getByLabel('Session server', { exact: true })
   await expect(appServer).toHaveValue('https://app.terminay.com')
   await expect(sessionServer).toHaveValue('https://<session>.terminay.com')
   await expect(section.getByRole('alert')).toHaveCount(0)
@@ -308,7 +308,7 @@ test('normalizes dictation settings defaults and bounds', () => {
 test('saves custom file extension default tabs in settings', async ({ appHarness, mainWindow }) => {
   const settingsWindow = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'file-viewer-refresh' })
 
-  await expect(settingsWindow.getByRole('heading', { name: 'File Viewer' })).toBeVisible()
+  await expect(settingsWindow.getByRole('heading', { name: 'File viewer' })).toBeVisible()
   await settingsWindow.getByRole('button', { name: 'Add extension' }).click()
 
   const row = customExtensionRows(settingsWindow).first()

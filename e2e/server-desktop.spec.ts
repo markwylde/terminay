@@ -273,7 +273,7 @@ const desktopRow = (page: Page) =>
 		{ hasText: 'Desktop' },
 	);
 
-test('at phone width Show Desktop is a row of the Servers panel, and its tab is found and closed without a tab strip', async ({
+test('at phone width Show desktop is a row of the Servers panel, and its tab is found and closed without a tab strip', async ({
 	appHarness,
 	electronApp,
 	mainWindow,
@@ -427,7 +427,7 @@ test('at phone width Show Desktop is a row of the Servers panel, and its tab is 
 	}
 });
 
-test('Show Desktop opens a dropdown, and setup carries on while it is closed', async ({
+test('Show desktop opens a dropdown, and setup carries on while it is closed', async ({
 	appHarness,
 	mainWindow,
 	tempDir,

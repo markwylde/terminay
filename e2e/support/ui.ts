@@ -19,7 +19,7 @@ export async function longPress(locator: Locator, opened: Locator): Promise<void
 
 async function closeEditWindowWithButton(editWindow: Page, label: 'Save' | 'Cancel'): Promise<void> {
   const editor = editWindow.getByRole('dialog').filter({
-    has: editWindow.getByRole('heading', { name: /Edit (Project|Terminal) Tab/ }),
+    has: editWindow.getByRole('heading', { name: /Edit (project|terminal) tab/ }),
   })
   await editor.getByRole('button', { name: label }).click()
   await expect(editor).toHaveCount(0)
@@ -29,7 +29,7 @@ export async function openProjectEditWindow(page: Page): Promise<Page> {
   await page.locator('.project-tab--active').evaluate((element) => {
     element.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, view: window }))
   })
-  await expect(page.getByRole('heading', { name: 'Edit Project Tab' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Edit project tab' })).toBeVisible()
   return page
 }
 
@@ -37,13 +37,13 @@ export async function openTerminalEditWindow(page: Page): Promise<Page> {
   await page.locator('.project-workspace--active .terminal-tab-content--active').evaluate((element) => {
     element.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, view: window }))
   })
-  await expect(page.getByRole('heading', { name: 'Edit Terminal Tab' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Edit terminal tab' })).toBeVisible()
   return page
 }
 
 export async function setProjectRoot(page: Page, rootPath: string): Promise<void> {
   const editWindow = await openProjectEditWindow(page)
-  await expect(editWindow.getByRole('heading', { name: 'Edit Project Tab' })).toBeVisible()
+  await expect(editWindow.getByRole('heading', { name: 'Edit project tab' })).toBeVisible()
   await editWindow.getByPlaceholder('Enter folder path').fill(rootPath)
   await closeEditWindowWithButton(editWindow, 'Save')
 }

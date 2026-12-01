@@ -20,7 +20,6 @@ import { DockviewReact } from 'dockview-react';
 import {
 	ArrowLeftRight,
 	Bot as BotIcon,
-	CircleStop,
 	Eraser,
 	FolderPlus,
 	FolderSync,
@@ -37,7 +36,6 @@ import {
 	Plug,
 	PanelBottom,
 	Radio,
-	RefreshCw,
 	Trash2,
 	Settings,
 	Sidebar,
@@ -212,7 +210,7 @@ import {
 	getCommandShortcut,
 	getCommandShortcutLabel,
 } from './keyboardShortcuts';
-import { tryRenderMacroTemplate } from './macroSettings';
+import { macroPreviewTemplate, tryRenderMacroTemplate } from './macroSettings';
 import { getPathRelativeToRoot } from './pathUtils';
 import {
 	createServerMcpInstallClient,
@@ -303,7 +301,17 @@ import {
 	decideTerminalNoteReconcile,
 	type TerminalNoteSync,
 } from './workspace/terminalNoteSync';
-import { Actions, Button, Field } from '@terminay/design-system';
+import {
+	Actions,
+	Button,
+	CardPart,
+	Choice,
+	Code,
+	Field,
+	Form,
+	SwitchRow,
+	Text,
+} from '@terminay/design-system';
 import { ApplicationMenuButton } from './workspace/ApplicationMenuButton';
 import {
 	CompactChromeRow,
@@ -1165,6 +1173,9 @@ function ModalTitlebar({
 type MacroFileFieldInputProps = {
 	fileViewerClient?: FileViewerClient;
 	id?: string;
+	/** Spoken name, when no label element points at the input. */
+	label?: string;
+	name?: string;
 	onChange: (value: string) => void;
 	placeholder: string;
 	projectId: string;
@@ -1181,6 +1192,8 @@ const MacroFileFieldInput = forwardRef<
 		{
 			fileViewerClient,
 			id,
+			label,
+			name,
 			onChange,
 			placeholder,
 			projectId,
@@ -1328,6 +1341,9 @@ const MacroFileFieldInput = forwardRef<
 				<input
 					id={id}
 					ref={ref}
+					className="tds-input"
+					aria-label={label}
+					name={name}
 					type="text"
 					value={value}
 					placeholder={
@@ -3529,7 +3545,6 @@ const ProjectWorkspace = memo(forwardRef<
 		const {
 			closeMacroLauncher,
 			closeMacroParameterModal,
-			firstMacroFieldRef,
 			isMacroLauncherOpen,
 			macroFieldValues,
 			macroFileSearchRootPath,
@@ -3553,7 +3568,6 @@ const ProjectWorkspace = memo(forwardRef<
 			getActiveSessionId,
 			getServerTerminalCwd,
 			projectRoot: project.rootFolder,
-			setErrorText,
 		});
 		const shellProfilesClient = useMemo(
 			() =>
@@ -3665,6 +3679,10 @@ const ProjectWorkspace = memo(forwardRef<
 			onClearError: () => setErrorText(null),
 		});
 		const macroParameterModal = useDraggableModal(macroToRun !== null);
+		/** The required macro parameter that was left empty when Type macro was pressed. */
+		const [macroMissingField, setMacroMissingField] = useState<string | null>(
+			null,
+		);
 		const fileExplorerNameModal = useDraggableModal(
 			fileExplorerNameDialog !== null,
 		);
@@ -4202,7 +4220,7 @@ const ProjectWorkspace = memo(forwardRef<
 			isAgentEnabled: settings.gitPushAgent.provider !== 'disabled',
 			onDisabled: () => {
 				setErrorText(
-					'Choose a Git Push agent in Settings → AI → Git Push Agent first.',
+					'Choose a Git Push agent in Settings → AI → Git push agent first.',
 				);
 				void auxiliaryRoutes.openSettings('git-push-agent');
 			},
@@ -4374,7 +4392,7 @@ const ProjectWorkspace = memo(forwardRef<
 					group: 'Terminal',
 					icon: <Terminal size={18} strokeWidth={2.1} />,
 					id: 'create-terminal-tab',
-					title: 'New Terminal Tab',
+					title: 'New terminal tab',
 					description: 'Open a fresh terminal tab in the current project.',
 					searchText: `create new terminal tab open fresh terminal ${getCommandShortcut(settings.keyboardShortcuts, 'new-terminal')}`,
 					shortcutLabel: getCommandShortcutLabel(
@@ -4393,7 +4411,7 @@ const ProjectWorkspace = memo(forwardRef<
 					group: 'Terminal',
 					icon: <Terminal size={18} strokeWidth={2.1} />,
 					id: 'create-terminal-with-profile',
-					title: 'New Terminal with Profile…',
+					title: 'New terminal with profile…',
 					description:
 						'Choose one shell profile for this terminal without changing defaults.',
 					searchText: 'new terminal shell profile one time choose discovered',
@@ -4420,7 +4438,7 @@ const ProjectWorkspace = memo(forwardRef<
 					group: 'Workspace',
 					icon: <FolderPlus size={18} strokeWidth={2.1} />,
 					id: 'create-project',
-					title: 'New Project',
+					title: 'New project',
 					description: 'Add a new project tab and switch to it.',
 					searchText: `create new project add project tab ${getCommandShortcut(settings.keyboardShortcuts, 'new-project')}`,
 					shortcutLabel: getCommandShortcutLabel(
@@ -4547,7 +4565,7 @@ const ProjectWorkspace = memo(forwardRef<
 					group: 'Workspace',
 					icon: <Radio size={18} strokeWidth={2.1} />,
 					id: 'open-remote-control',
-					title: 'Remote Access',
+					title: 'Remote access',
 					description: 'Expose this server and manage saved servers.',
 					searchText: `remote access control connections pairing servers expose trusted devices ${getCommandShortcut(settings.keyboardShortcuts, 'open-remote-control')}`,
 					shortcutLabel: getCommandShortcutLabel(
@@ -4603,7 +4621,7 @@ const ProjectWorkspace = memo(forwardRef<
 								group: 'Workspace',
 								icon: <ArrowLeftRight size={18} strokeWidth={2.1} />,
 								id: 'open-import-export',
-								title: 'Import & Export',
+								title: 'Import & export',
 								description:
 									'Copy macros, workflows, profiles, automations, and settings between servers.',
 								searchText: `import export copy sync servers remotes bundle ${getCommandShortcut(settings.keyboardShortcuts, 'open-import-export')}`,
@@ -5655,8 +5673,14 @@ const ProjectWorkspace = memo(forwardRef<
 				return;
 			}
 
+			setMacroMissingField(null);
+			// The first field takes focus, whichever kind of control it is.
 			window.requestAnimationFrame(() => {
-				firstMacroFieldRef.current?.focus();
+				macroParameterModal.modalRef.current
+					?.querySelector<HTMLElement>(
+						'.tds-card :is(input, textarea, button)',
+					)
+					?.focus();
 			});
 
 			const onKeyDown = (event: KeyboardEvent) => {
@@ -5944,9 +5968,8 @@ const ProjectWorkspace = memo(forwardRef<
 									);
 							}}
 							aria-label="Reload explorer"
-							title="Reload explorer"
 						>
-							<RefreshCw size={14} aria-hidden="true" />
+							Reload
 						</button>
 					),
 					children:
@@ -6057,9 +6080,8 @@ const ProjectWorkspace = memo(forwardRef<
 								className="sidebar-pane__action-button"
 								onClick={documentation.stop}
 								aria-label="Stop indexing documentation"
-								title="Stop indexing documentation"
 							>
-								<CircleStop size={14} aria-hidden="true" />
+								Stop
 							</button>
 						</>
 					) : (
@@ -6068,9 +6090,8 @@ const ProjectWorkspace = memo(forwardRef<
 							className="sidebar-pane__action-button"
 							onClick={documentation.refresh}
 							aria-label="Reload documentation"
-							title="Reload documentation"
 						>
-							<RefreshCw size={14} aria-hidden="true" />
+							Reload
 						</button>
 					),
 					count: isNoRootProject
@@ -6368,7 +6389,7 @@ const ProjectWorkspace = memo(forwardRef<
 							<header>
 								<div>
 									<h2 id="shell-profile-chooser-title">
-										New Terminal with Profile
+										New terminal with profile
 									</h2>
 									<p>
 										This choice applies once and does not change the server or
@@ -6540,7 +6561,7 @@ const ProjectWorkspace = memo(forwardRef<
 						onClose={() => setFoldersMenuPosition(null)}
 						items={[
 							{
-								label: 'New folder',
+								label: 'New folder…',
 								icon: <FolderPlus size={14} aria-hidden="true" />,
 								onClick: requestNewFolder,
 							},
@@ -6549,7 +6570,7 @@ const ProjectWorkspace = memo(forwardRef<
 								? [
 										{ separator: true, label: '', onClick: () => {} },
 										{
-											label: 'Delete all clean worktrees',
+											label: 'Delete all clean worktrees…',
 											icon: <Trash2 size={14} aria-hidden="true" />,
 											danger: true,
 											disabled: cleanWorktreeDeleteCount === 0,
@@ -6576,19 +6597,12 @@ const ProjectWorkspace = memo(forwardRef<
 
 				{macroToRun ? (
 					<ModalBackdrop onClose={closeMacroParameterModal}>
-						<form
-							className="project-edit-modal project-edit-modal--wide macro-parameter-modal"
+						<div
+							className="project-edit-modal project-edit-modal--wide macro-parameter-modal tds-dark tds-alone"
 							ref={(element) => {
 								macroParameterModal.modalRef.current = element;
 							}}
 							style={macroParameterModal.modalStyle}
-							onSubmit={(event) => {
-								event.preventDefault();
-								if (!validateMacroValues(macroToRun, macroFieldValues)) {
-									return;
-								}
-								executeMacro(macroToRun, macroFieldValues);
-							}}
 							onClick={(event) => event.stopPropagation()}
 							role="dialog"
 							aria-modal="true"
@@ -6602,79 +6616,82 @@ const ProjectWorkspace = memo(forwardRef<
 							/>
 							<div className="macro-parameter-content">
 								{macroToRun.description ? (
-									<p className="macro-parameter-description">
-										{macroToRun.description}
-									</p>
+									<Text>{macroToRun.description}</Text>
 								) : null}
-
-								<div className="macro-parameter-fields">
-									{macroToRun.fields.map((field, index) => {
+								<Form
+									card
+									label={macroToRun.title}
+									onSubmit={() => {
+										const missing = validateMacroValues(
+											macroToRun,
+											macroFieldValues,
+										);
+										setMacroMissingField(missing?.name ?? null);
+										if (missing) return missing.name;
+										void executeMacro(macroToRun, macroFieldValues);
+										return undefined;
+									}}
+								>
+									{macroToRun.fields.map((field) => {
 										const value = macroFieldValues[field.name];
-										const fieldInputId = `macro-field-input-${field.id}`;
-										const firstFieldRef =
-											index === 0
-												? (
-														element:
-															| HTMLInputElement
-															| HTMLTextAreaElement
-															| HTMLSelectElement
-															| null,
-													) => {
-														firstMacroFieldRef.current = element;
-													}
+										const setValue = (next: MacroFieldValue) => {
+											setMacroMissingField((current) =>
+												current === field.name ? null : current,
+											);
+											setMacroFieldValues((current) => ({
+												...current,
+												[field.name]: next,
+											}));
+										};
+										const help = field.description || undefined;
+										const error =
+											macroMissingField === field.name
+												? 'Enter a value to run this macro.'
 												: undefined;
-										return (
-											<div key={field.id} className="macro-parameter-field">
-												<label
-													className="macro-parameter-field__label"
-													htmlFor={fieldInputId}
+										const data = {
+											'data-macro-parameter': field.name,
+										} as const;
+										if (field.type === 'select')
+											return (
+												<Choice
+													key={field.id}
+													label={field.label}
+													value={String(value ?? '')}
+													options={field.options.map((option) => ({
+														value: option.value,
+														label: option.label,
+													}))}
+													onChange={setValue}
+													help={help}
+													error={error}
+													data={data}
+												/>
+											);
+										if (field.type === 'checkbox')
+											return (
+												<SwitchRow
+													key={field.id}
+													label={field.label}
+													detail={help}
+													checked={Boolean(value)}
+													onChange={setValue}
+													data={data}
+												/>
+											);
+										if (field.type === 'file')
+											return (
+												<CardPart
+													key={field.id}
+													label={field.label}
+													help={error ? undefined : help}
+													data={data}
 												>
-													{field.label}
-												</label>
-												{field.type === 'textarea' ? (
-													<textarea
-														id={fieldInputId}
-														ref={firstFieldRef}
-														className="project-edit-textarea"
-														value={String(value ?? '')}
-														placeholder={field.placeholder}
-														onChange={(event) =>
-															setMacroFieldValues((current) => ({
-																...current,
-																[field.name]: event.target.value,
-															}))
-														}
-														rows={4}
-													/>
-												) : field.type === 'select' ? (
-													<select
-														id={fieldInputId}
-														ref={firstFieldRef}
-														className="project-edit-select"
-														value={String(value ?? '')}
-														onChange={(event) =>
-															setMacroFieldValues((current) => ({
-																...current,
-																[field.name]: event.target.value,
-															}))
-														}
-													>
-														{field.options.map((option) => (
-															<option
-																key={`${field.id}-${option.value}`}
-																value={option.value}
-															>
-																{option.label}
-															</option>
-														))}
-													</select>
-												) : field.type === 'file' ? (
 													<MacroFileFieldInput
 														fileViewerClient={projectFileViewerClient}
-														id={fieldInputId}
+														label={field.label}
+														name={field.name}
 														projectId={project.id}
 														projectRoot={project.rootFolder}
-														ref={firstFieldRef}
 														rootPath={
 															isNoRootProject
 																? ''
@@ -6682,69 +6699,52 @@ const ProjectWorkspace = memo(forwardRef<
 														}
 														value={String(value ?? '')}
 														placeholder={field.placeholder}
-														onChange={(nextValue) =>
-															setMacroFieldValues((current) => ({
-																...current,
-																[field.name]: nextValue,
-															}))
-														}
+														onChange={setValue}
 													/>
-												) : field.type === 'checkbox' ? (
-													<input
-														id={fieldInputId}
-														ref={firstFieldRef}
-														type="checkbox"
-														checked={Boolean(value)}
-														onChange={(event) =>
-															setMacroFieldValues((current) => ({
-																...current,
-																[field.name]: event.target.checked,
-															}))
-														}
-													/>
-												) : (
-													<input
-														id={fieldInputId}
-														ref={firstFieldRef}
-														type={field.type === 'number' ? 'number' : 'text'}
-														value={String(value ?? '')}
-														placeholder={field.placeholder}
-														onChange={(event) =>
-															setMacroFieldValues((current) => ({
-																...current,
-																[field.name]:
-																	field.type === 'number'
-																		? Number(event.target.value || 0)
-																		: event.target.value,
-															}))
-														}
-													/>
-												)}
-											</div>
+													{error ? (
+														<div className="tds-msg" role="alert">
+															{error}
+														</div>
+													) : null}
+												</CardPart>
+											);
+										return (
+											<Field
+												key={field.id}
+												label={field.label}
+												name={field.name}
+												type={field.type === 'number' ? 'number' : 'text'}
+												rows={field.type === 'textarea' ? 4 : 1}
+												value={String(value ?? '')}
+												placeholder={field.placeholder || undefined}
+												onChange={(next) =>
+													setValue(
+														field.type === 'number' ? Number(next || 0) : next,
+													)
+												}
+												help={help}
+												error={error}
+												data={data}
+											/>
 										);
 									})}
-								</div>
-
-								<div className="macro-parameter-preview">
-									<div className="macro-parameter-preview__label">Preview</div>
-									<div className="project-edit-preview project-edit-preview--multiline">
-										<pre>
+									<CardPart label="Preview" className="macro-parameter-preview">
+										<Code>
 											{tryRenderMacroTemplate(
-												macroToRun.template,
+												macroPreviewTemplate(macroToRun),
 												macroFieldValues,
 											)}
-										</pre>
-									</div>
-								</div>
+										</Code>
+									</CardPart>
+									<Actions>
+										<Button kind="primary" type="submit">
+											Type macro
+										</Button>
+										<Button onClick={closeMacroParameterModal}>Cancel</Button>
+									</Actions>
+								</Form>
 							</div>
-
-							<div className="macro-parameter-actions tds-dark">
-								<Button kind="primary" type="submit">
-									Type macro
-								</Button>
-								<Button onClick={closeMacroParameterModal}>Cancel</Button>
-							</div>
-						</form>
+						</div>
 					</ModalBackdrop>
 				) : null}
 			</section>
@@ -11095,7 +11095,7 @@ function App({
 							group: 'Workspace',
 							icon: <ArrowLeftRight size={18} strokeWidth={2.1} />,
 							id: 'open-import-export',
-							title: 'Import & Export',
+							title: 'Import & export',
 							description:
 								'Copy macros, workflows, profiles, automations, and settings between servers.',
 							searchText: `import export copy sync servers remotes bundle ${getCommandShortcut(settings.keyboardShortcuts, 'open-import-export')}`,

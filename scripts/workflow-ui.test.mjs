@@ -129,7 +129,7 @@ test('the rail shows each status in its colour, fill, and glyph, in step order, 
 	);
 	assert.deepEqual(markers, [
 		['done', 'workflow-marker--done workflow-marker--filled', 'Step a: done'],
-		['running', 'workflow-marker--running', 'Step b: running'],
+		['running', 'workflow-marker--running', 'Step b: working'],
 		['failed', 'workflow-marker--alert workflow-marker--filled', 'Step c: failed'],
 		['needs_input', 'workflow-marker--alert workflow-marker--filled', 'Step d: needs you'],
 		['not_started', 'workflow-marker--idle', 'Step e: not started'],
@@ -721,10 +721,12 @@ test('the outline editor draws a bracket, its actions, and a handle per step', (
 	);
 	const noop = () => {};
 	const markup = renderToStaticMarkup(
-		React.createElement(category.StepOutline, {
-			editor: { addStep: noop, addStepThen: noop, addStepAlongside: noop, addStepTrack: noop, removeStep: noop, updateStep: noop, moveStep: noop, moveStepBefore: noop },
-			template,
-		}),
+		inRoot(
+			React.createElement(category.StepOutline, {
+				editor: { addStep: noop, addStepThen: noop, addStepAlongside: noop, addStepTrack: noop, removeStep: noop, updateStep: noop, moveStep: noop, moveStepBefore: noop },
+				template,
+			}),
+		),
 	);
 	assert.match(markup, /aria-label="Move step 1" aria-keyshortcuts="Alt\+ArrowUp Alt\+ArrowDown"/);
 	assert.equal(markup.match(/class="workflow-outline-group"/g).length, 1);
@@ -737,14 +739,22 @@ test('the outline editor draws a bracket, its actions, and a handle per step', (
 });
 
 test('the icon picker offers none and every icon, and shows the chosen one', () => {
-	const markup = renderToStaticMarkup(React.createElement(category.IconPicker, { index: 0, value: 'wrench', onChange() {} }));
+	const picker = (value) =>
+		renderToStaticMarkup(inRoot(React.createElement(category.IconPicker, { index: 0, value, onChange() {} })));
+	const markup = picker('wrench');
 	assert.ok(markup.includes(icons.WORKFLOW_ICON_PATHS.wrench));
-	assert.match(markup, /<option value="">No icon<\/option>/);
-	assert.match(markup, /<option value="wrench" selected="">wrench<\/option>/);
-	assert.equal([...markup.matchAll(/<option /g)].length, clientCore.WORKFLOW_ICON_NAMES.length + 1);
-	const none = renderToStaticMarkup(React.createElement(category.IconPicker, { index: 0, value: '', onChange() {} }));
+	// The package's choice, showing the icon without its name; its list opens on a press.
+	assert.match(markup, /<button[^>]*role="combobox"/);
+	assert.match(markup, /aria-label="Step 1 icon"/);
+	assert.match(markup, /data-value="wrench"/);
+	assert.doesNotMatch(markup, /<select/);
+	assert.deepEqual(
+		category.WORKFLOW_ICON_OPTIONS.map((option) => [option.value, option.label]),
+		[['', 'No icon'], ...clientCore.WORKFLOW_ICON_NAMES.map((name) => [name, name])],
+	);
+	const none = picker('');
 	assert.match(none, /data-icon="none"/);
-	assert.ok(!none.includes('<svg'));
+	assert.ok(!none.includes('class="workflow-icon"'));
 });
 
 test('a save is refused with a message for an empty template and for an oversized one', () => {
@@ -952,7 +962,7 @@ test('only the active terminal’s server’s templates are listed, and a launch
 	assert.deepEqual(a.calls, []);
 });
 
-test('no workflow entries without an active terminal, or before the Command Bar opens', () => {
+test('no workflow entries without an active terminal, or before the Command bar opens', () => {
 	const b = fakeServer('server-b', commandTemplates);
 	const servers = new Map([['server-b', b.entry]]);
 	assert.deepEqual(probeCommands({ servers, serverId: 'server-b', getActiveSessionId: () => null }).items, []);
@@ -1212,7 +1222,7 @@ test('the progress line counts running and needs-you steps, and the strip names 
 		step('c', 'running', { title: 'Panel UI' }),
 		step('d', 'needs_input', { title: 'Docs' }),
 	];
-	assert.equal(model.progressLabel({ steps }, 0), '1 of 4 done · 2 running · 1 needs you');
+	assert.equal(model.progressLabel({ steps }, 0), '1 of 4 done · 2 working · 1 needs you');
 	assert.deepEqual(model.stripWords(steps), [
 		{ title: 'Server', needsYou: false },
 		{ title: 'Panel UI', needsYou: false },
@@ -1229,7 +1239,7 @@ test('two reviews of one proposal show as a bracket of two tracks with no after 
 	assert.equal(markup.match(/class="workflow-track"/g).length, 2);
 	assert.doesNotMatch(markup, /workflow-step-after/);
 	assert.equal(markup.match(/workflow-step--active/g).length, 2);
-	assert.match(markup, /1 of 4 done<\/span><span aria-hidden="true"> · <\/span><span class="workflow-progress-part">2 running/);
+	assert.match(markup, /1 of 4 done<\/span><span aria-hidden="true"> · <\/span><span class="workflow-progress-part">2 working/);
 	// Propose, the bracket, then Amend, in that order.
 	assert.ok(markup.indexOf('Propose') < markup.indexOf('workflow-group') && markup.indexOf('workflow-group') < markup.indexOf('Amend'));
 });
@@ -1298,7 +1308,7 @@ test('the strip shows the count, the small map and every active step; the expand
 
 	const expanded = renderDrawer({ mode: 'expanded', view: reviews() });
 	assert.match(expanded, /--workflow-drawer-height:164px/);
-	assert.match(expanded, /1 of 4 done<\/span><span aria-hidden="true"> · <\/span><span class="workflow-progress-part">2 running/);
+	assert.match(expanded, /1 of 4 done<\/span><span aria-hidden="true"> · <\/span><span class="workflow-progress-part">2 working/);
 	// Propose in column 0, the reviews stacked in column 1, Amend in column 2.
 	const at = (id) => {
 		const match = expanded.match(new RegExp(`data-workflow-step-id="${id}"[^>]*style="left:(\\d+)px;top:(\\d+)px"`));

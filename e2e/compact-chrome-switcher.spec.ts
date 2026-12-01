@@ -352,7 +352,7 @@ test.describe('compact chrome', () => {
 		await longPress(terminalRow, menu);
 		await expect(menu.getByRole('menuitem')).toHaveText([
 			'Open',
-			'Rename',
+			'Rename…',
 			'Close',
 		]);
 
@@ -362,9 +362,9 @@ test.describe('compact chrome', () => {
 		await expect(drawer).toBeVisible();
 
 		await longPress(terminalRow, menu);
-		await menu.getByRole('menuitem', { name: 'Rename' }).click();
+		await menu.getByRole('menuitem', { name: 'Rename…' }).click();
 		await expect(
-			mainWindow.getByRole('heading', { name: 'Edit Terminal Tab' }),
+			mainWindow.getByRole('heading', { name: 'Edit terminal tab' }),
 		).toBeVisible();
 		await cancelEditWindow(mainWindow);
 	});
@@ -380,7 +380,7 @@ test.describe('compact chrome', () => {
 		// Activation, not a menu: the press is short.
 		await expect(drawer).toHaveCount(0);
 		await expect(
-			mainWindow.getByRole('heading', { name: 'Edit Terminal Tab' }),
+			mainWindow.getByRole('heading', { name: 'Edit terminal tab' }),
 		).toHaveCount(0);
 	});
 

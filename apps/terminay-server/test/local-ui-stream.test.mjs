@@ -87,7 +87,7 @@ test('direct pairing browser navigation gets a Desktop instruction page', async 
 		assert.equal(response.status, 200);
 		assert.match(response.headers.get('content-type'), /text\/html/u);
 		assert.match(page, /Open this link in Terminay Desktop/u);
-		assert.match(page, /Remote Control → Add connection/u);
+		assert.match(page, /Remote control → Add connection/u);
 		assert.doesNotMatch(
 			page,
 			/pairingExpiresAt|Studio/u,

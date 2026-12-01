@@ -127,7 +127,7 @@ test.describe('AI tab metadata settings', () => {
     await setAiMock(mainWindow)
     const settingsWindow = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'ai-tab-metadata' })
 
-    await expect(settingsWindow.getByRole('heading', { name: 'Tab Metadata' })).toBeVisible()
+    await expect(settingsWindow.getByRole('heading', { name: 'Tab metadata' })).toBeVisible()
     await expect(aiMetadataSelect(settingsWindow, 'Set title with AI')).toHaveAttribute('data-value', 'disabled')
     await expect(aiMetadataSelect(settingsWindow, 'Set note with AI')).toHaveAttribute('data-value', 'disabled')
     await expect(aiMetadataField(settingsWindow, 'Title model')).toHaveCount(0)
@@ -251,7 +251,7 @@ test.describe('AI tab metadata command bar actions', () => {
   test('keeps a typed note through reconciles and after the window reloads', async ({ mainWindow }) => {
     const title = mainWindow.locator('.project-workspace--active .terminal-tab-title').first()
     await title.click({ button: 'right' })
-    await contextMenuItem(mainWindow, 'Add Note').click()
+    await contextMenuItem(mainWindow, 'Add note').click()
 
     const note = mainWindow.getByRole('textbox', { name: 'Terminal note' })
     await note.pressSequentially('Watching the deploy', { delay: 40 })

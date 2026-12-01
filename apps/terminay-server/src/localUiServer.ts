@@ -151,7 +151,7 @@ export interface LocalUiServerAddress {
 const DEFAULT_MAX_ASSET_BYTES = 16 * 1024 * 1024;
 const MAX_HANDSHAKE_BYTES = 64 * 1024;
 const DIRECT_PAIRING_PAGE =
-	'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Open in Terminay Desktop</title><h1>Open this link in Terminay Desktop</h1><p>Direct pairing links connect Terminay Desktop to this server. Copy the complete link and choose <strong>Remote Control → Add connection</strong> in Terminay Desktop. This page cannot complete pairing in a browser.</p></html>';
+	'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Open in Terminay Desktop</title><h1>Open this link in Terminay Desktop</h1><p>Direct pairing links connect Terminay Desktop to this server. Copy the complete link and choose <strong>Remote control → Add connection</strong> in Terminay Desktop. This page cannot complete pairing in a browser.</p></html>';
 const REMOTE_STREAM_PATH = '/protocol/stream';
 const REMOTE_STREAM_PROTOCOL = 'terminay.v1';
 const REMOTE_STREAM_AUTH_PREFIX = 'terminay.auth.';

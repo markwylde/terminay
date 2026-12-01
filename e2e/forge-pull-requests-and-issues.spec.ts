@@ -22,7 +22,7 @@ test.describe.configure({ timeout: 300_000 });
 
 const ORIGIN = 'https://forge.e2e.test';
 const SOURCE = 'dev.terminay.e2e-forge/forge';
-const ISSUE_541 = 'Home sidebar: Pull Requests and Issues sections';
+const ISSUE_541 = 'Home sidebar: Pull requests and Issues sections';
 const ISSUE_541_BRANCH = 'issue-541-home-sidebar-pull-requests-and-issues-sections';
 const ISSUE_542_BRANCH = 'issue-542-sync-forge-counts';
 
@@ -227,7 +227,7 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 	const issuesList = () => activeHome(mainWindow).locator('[data-forge-list="issue"]');
 	const detail = (number: number) => activeHome(mainWindow).locator(`[data-forge-detail="${number}"]`);
 
-	await test.step('Home › Pull Requests lists and details pull requests', async () => {
+	await test.step('Home › Pull requests lists and details pull requests', async () => {
 		await home.click();
 		// Needs my review counts both open pull requests in a neutral badge.
 		await expect(sectionTab('pullRequests').locator('.home-sidebar__badge--neutral')).toHaveText('2', { timeout: 30_000 });
@@ -255,7 +255,7 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 		await shot(mainWindow, testInfo, '01-home-pull-requests');
 	});
 
-	await test.step('Home › Pull Requests: the preview resizes by drag and keyboard, and stacks when narrow', async () => {
+	await test.step('Home › Pull requests: the preview resizes by drag and keyboard, and stacks when narrow', async () => {
 		const section = activeHome(mainWindow).locator('[data-forge-home="pullRequest"]');
 		const separator = section.locator('[data-forge-detail-separator]');
 		const previewWidth = async () => Math.round((await detail(88).boundingBox())?.width ?? 0);
@@ -325,7 +325,7 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 		await expect.poll(previewWidth).toBe(496);
 	});
 
-	await test.step('On a phone, Pull Requests is a compact section page with a full-page detail', async () => {
+	await test.step('On a phone, Pull requests is a compact section page with a full-page detail', async () => {
 		const nativeWindow = await electronApp.browserWindow(mainWindow);
 		const wide = await nativeWindow.evaluate((window) => window.getBounds());
 		await nativeWindow.evaluate((window, next) => window.setBounds(next), { ...wide, width: 390, height: 780 });
@@ -335,7 +335,7 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 		await expect(detailPage).toBeVisible({ timeout: 30_000 });
 		await expect(detail(88)).toBeVisible();
 		await shot(mainWindow, testInfo, '01c-phone-detail');
-		await detailPage.getByRole('button', { name: 'Pull Requests', exact: true }).click();
+		await detailPage.getByRole('button', { name: 'Pull requests', exact: true }).click();
 		await expect(page).toBeVisible();
 		// Needs my review is the selected tab, counted from the result it has.
 		const review = page.locator('[data-compact-tab="reviewRequested"]');
@@ -345,6 +345,39 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 		// Mine has not been fetched yet, so it shows no count.
 		await expect(page.locator('[data-compact-tab="authored"] [data-compact-tab-count]')).toHaveCount(0);
 		await shot(mainWindow, testInfo, '01d-phone-list');
+		// The scopes are one line that never scrolls sideways. When they fit they
+		// are tabs; when the page is too narrow for them they fold into one choice.
+		const scopeTabs = page.locator('[data-compact-tabs="true"]');
+		const noSidewaysScroll = () =>
+			page.evaluate((element) =>
+				[element, ...element.querySelectorAll('.cpage__top, .cpage__tabs:not([data-compact-tabs-measure])')].every(
+					(each) => each.scrollWidth <= each.clientWidth,
+				),
+			);
+		await expect(scopeTabs).toBeVisible();
+		expect(await scopeTabs.evaluate((element) => getComputedStyle(element).overflowX)).toBe('hidden');
+		expect(await noSidewaysScroll()).toBe(true);
+		const setPageWidth = (width: string) =>
+			page.evaluate((element, next) => {
+				(element as HTMLElement).style.width = next;
+			}, width);
+		await setPageWidth('250px');
+		const folded = page.locator('[data-compact-tabs="folded"]');
+		await expect(folded).toBeVisible();
+		await expect(scopeTabs).toBeHidden();
+		await expect(folded.locator('[data-compact-tabs-choice]')).toContainText('Needs my review (2)');
+		expect(await noSidewaysScroll()).toBe(true);
+		await shot(mainWindow, testInfo, '01d-phone-list-folded-scopes');
+		await folded.locator('[data-compact-tabs-choice]').click();
+		await mainWindow.getByRole('option', { name: /^All/u }).click();
+		await expect(folded.locator('[data-compact-tabs-choice]')).toHaveAttribute('data-value', 'all');
+		await folded.locator('[data-compact-tabs-choice]').click();
+		await mainWindow.getByRole('option', { name: /^Needs my review/u }).click();
+		await expect(folded.locator('[data-compact-tabs-choice]')).toHaveAttribute('data-value', 'reviewRequested');
+		await setPageWidth('');
+		await expect(scopeTabs).toBeVisible();
+		await expect(review).toHaveAttribute('aria-selected', 'true');
+		await expect(page.locator('[data-forge-row]')).toHaveCount(2);
 		await page.locator('[data-compact-view-options]').click();
 		const sheet = mainWindow.locator('[data-compact-sheet="true"]');
 		await expect(sheet.locator('[data-forge-refresh]')).toBeVisible();
@@ -364,7 +397,7 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 		await shot(mainWindow, testInfo, '02-checked-out-folder');
 	});
 
-	await test.step('the project Git tab shows Issues and Pull Requests panes, and a row opens Home', async () => {
+	await test.step('the project Git tab shows Issues and Pull requests panes, and a row opens Home', async () => {
 		const project = mainWindow.locator('.project-workspace--active');
 		const tab = project.getByRole('tab', { name: 'Git', exact: true });
 		await expect(tab).toBeVisible({ timeout: 30_000 });
@@ -373,13 +406,17 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 		const paneTitles = gitTab.locator('[data-sidebar-pane-title]');
 		await expect(paneTitles).toHaveCount(2);
 		await expect(paneTitles.nth(0)).toHaveAttribute('data-sidebar-pane-title', 'Issues');
-		await expect(paneTitles.nth(1)).toHaveAttribute('data-sidebar-pane-title', 'Pull Requests');
+		await expect(paneTitles.nth(1)).toHaveAttribute('data-sidebar-pane-title', 'Pull requests');
 		await expect(paneTitles.nth(1).locator('.sidebar-pane__count')).toHaveText('2', { timeout: 30_000 });
 		const pane = project.locator('[data-forge-project-tab="pullRequest"]');
 		await expect(pane.locator('[data-forge-tab-group="thisWorktree"] [data-forge-row="88"]')).toBeVisible({ timeout: 30_000 });
 		await expect(pane.locator('[data-forge-tab-group="open"] [data-forge-row="90"]')).toBeVisible();
 		await expect(project.locator('[data-forge-project-tab="issue"] [data-forge-row="541"]')).toBeVisible();
-		await expect(gitTab.locator('[data-forge-show-all="pullRequest"]')).toBeVisible();
+		// The pane's own actions are one More menu: Refresh, and Show all on Home.
+		await gitTab.locator('[data-forge-pane-more="pullRequest"]').click();
+		await expect(mainWindow.locator('[data-forge-pane-refresh="pullRequest"]')).toBeVisible();
+		await expect(mainWindow.locator('[data-forge-show-all="pullRequest"]')).toBeVisible();
+		await mainWindow.keyboard.press('Escape');
 		await shot(mainWindow, testInfo, '03-project-git-tab');
 		// Collapsing Issues leaves its title row, and the device remembers it.
 		await paneTitles.nth(0).locator('.sidebar-pane__header').click();

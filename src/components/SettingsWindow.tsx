@@ -273,7 +273,7 @@ const extensionSettingsCategory = Object.freeze({
 
 const importExportSettingsCategory = Object.freeze({
 	id: 'import-export' as const,
-	label: 'Import & Export',
+	label: 'Import & export',
 });
 
 const IMPORT_EXPORT_SEARCH_TERMS = 'import export copy sync servers bundle file';
@@ -2624,7 +2624,7 @@ export function SettingsWindow({
 			<InPageWindow
 				kind={{ resizable: false, width: 420 }}
 				name="settings-leave"
-				title={macroEditor.isDirty ? 'Unsaved Macros' : 'Unsaved Workflows'}
+				title={macroEditor.isDirty ? 'Unsaved macros' : 'Unsaved workflows'}
 				onClose={() => void settleLeave('keep')}
 			>
 				<div className="settings-leave-prompt" role="alertdialog" aria-labelledby="settings-leave-title">
@@ -3021,7 +3021,7 @@ export function SettingsWindow({
 						<Form card label="Performance logging">
 							<SwitchRow
 								label="Performance logging"
-								detail="Record process CPU, memory, event-loop delay, renderer call stacks, and occasional Chromium traces in the Diagnostics folder. Off by default. Logs stay on this device and are never uploaded. Help → Reveal Diagnostics Folder opens the same folder. For startup timing and live terminal usage you do not need this on: open Help → Performance Log."
+								detail="Record process CPU, memory, event-loop delay, renderer call stacks, and occasional Chromium traces in the Diagnostics folder. Off by default. Logs stay on this device and are never uploaded. Help → Reveal diagnostics folder opens the same folder. For startup timing and live terminal usage you do not need this on: open Help → Performance log."
 								checked={performanceLoggingEnabled}
 								onChange={(enabled) => {
 									void togglePerformanceLogging(enabled);

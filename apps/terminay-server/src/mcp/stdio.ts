@@ -863,7 +863,7 @@ function registerSettingsTools(
 	server.registerTool(
 		'get_settings',
 		{
-			description: `Read this server's settings, as Settings shows them, keyed as update_settings names them (e.g. scrollback, activityIndicators.greenDelaySeconds). Terminay MCP, Remote Access, recording, and shell settings are not included, nor is any credential; a device's own appearance settings (theme, font, shortcuts) are not server settings. ${WORKSPACE_REACH_NOTE}`,
+			description: `Read this server's settings, as Settings shows them, keyed as update_settings names them (e.g. scrollback, activityIndicators.greenDelaySeconds). Terminay MCP, Remote access, recording, and shell settings are not included, nor is any credential; a device's own appearance settings (theme, font, shortcuts) are not server settings. ${WORKSPACE_REACH_NOTE}`,
 			inputSchema: {},
 			annotations: READ_ONLY_TOOL_ANNOTATIONS,
 		},
@@ -872,7 +872,7 @@ function registerSettingsTools(
 	server.registerTool(
 		'update_settings',
 		{
-			description: `Change server settings for every device and terminal, as a change in Settings does. settings maps each setting's dotted path from get_settings to its new value, e.g. { "scrollback": 10000 }. The request applies whole or not at all: a setting MCP cannot reach (Terminay MCP, Remote Access, recording, shell), an unknown one, or a value Settings would not accept fails naming it and changes nothing. ${WORKSPACE_REACH_NOTE} ${APPROVAL_NOTE}`,
+			description: `Change server settings for every device and terminal, as a change in Settings does. settings maps each setting's dotted path from get_settings to its new value, e.g. { "scrollback": 10000 }. The request applies whole or not at all: a setting MCP cannot reach (Terminay MCP, Remote access, recording, shell), an unknown one, or a value Settings would not accept fails naming it and changes nothing. ${WORKSPACE_REACH_NOTE} ${APPROVAL_NOTE}`,
 			inputSchema: {
 				settings: z.record(z.string().min(1).max(256), z.unknown()),
 			},
@@ -892,7 +892,7 @@ function registerSettingsTools(
 	server.registerTool(
 		'get_connection_metrics',
 		{
-			description: `Read how quickly devices connect and reconnect to this server: the sample count, the time range, and count, mean, p50, p95 and max of each step in milliseconds (hidden time, detection, signaling, ICE, lanes, device and application authentication, transport, hello, workspace sync, total), overall and per trigger (initial, resume-probe, heartbeat, transport-closed, manual), with the most recent samples. Samples are kept only while Settings > Remote Access > Record connection timings is on; MCP cannot turn it on. Read-only. ${WORKSPACE_REACH_NOTE}`,
+			description: `Read how quickly devices connect and reconnect to this server: the sample count, the time range, and count, mean, p50, p95 and max of each step in milliseconds (hidden time, detection, signaling, ICE, lanes, device and application authentication, transport, hello, workspace sync, total), overall and per trigger (initial, resume-probe, heartbeat, transport-closed, manual), with the most recent samples. Samples are kept only while Settings > Remote access > Record connection timings is on; MCP cannot turn it on. Read-only. ${WORKSPACE_REACH_NOTE}`,
 			inputSchema: {},
 			annotations: READ_ONLY_TOOL_ANNOTATIONS,
 		},
@@ -1170,7 +1170,7 @@ function registerWorkflowTools(
 }
 
 const APPROVAL_NOTE =
-	'The user may require approval for this in Settings > AI > Terminay MCP; the call then waits until they answer an inline prompt in this terminal and fails with permission_declined if they decline, or permission_denied if the operation is set to Never Allow.';
+	'The user may require approval for this in Settings > AI > Terminay MCP; the call then waits until they answer an inline prompt in this terminal and fails with permission_declined if they decline, or permission_denied if the operation is set to Never allow.';
 
 function registerAutomationTools(
 	server: McpServer,

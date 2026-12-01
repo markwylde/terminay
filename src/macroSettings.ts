@@ -527,6 +527,11 @@ export function tryRenderMacroTemplate(template: string, values: Record<string, 
   }
 }
 
+/** The text a macro types, for a preview. A macro read from a server carries steps and no template. */
+export function macroPreviewTemplate(macro: Pick<MacroDefinition, 'steps'> & { template?: string }): string {
+  return typeof macro.template === 'string' ? macro.template : deriveLegacyTemplate(macro.steps ?? []).template
+}
+
 export function mergeFieldsWithSteps(steps: MacroStep[], fields: MacroFieldDefinition[]): MacroFieldDefinition[] {
   const placeholders: string[] = []
   const seen = new Set<string>()

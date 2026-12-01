@@ -58,7 +58,7 @@ test('accepts the explicit device-pairing fragment and rejects query credentials
 	assert.throws(() => policy.normalizeRemoteConnectionUrl(expired), /expired/u);
 });
 
-test('distinguishes standalone protocol URLs from Remote Access device pairing URLs', () => {
+test('distinguishes standalone protocol URLs from Remote access device pairing URLs', () => {
 	const standalone = `https://terminay.example.test/#${'a'.repeat(43)}`;
 	assert.equal(policy.isRemoteAccessPairingUrl(policy.normalizeRemoteConnectionUrl(standalone)), false);
 });

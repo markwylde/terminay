@@ -181,7 +181,7 @@ export class StandaloneRemoteAccess {
 	/** Mint one replacement room on every running mode. */
 	createPairingLink(): Promise<RemoteAccessStatus> {
 		return this.queue.run(async () => {
-			if (!this.exposed) throw new Error('Remote Access is not exposed.');
+			if (!this.exposed) throw new Error('Remote access is not exposed.');
 			await this.mintOnEveryHost();
 			return this.status();
 		});

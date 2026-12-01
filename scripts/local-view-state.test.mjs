@@ -842,7 +842,7 @@ test('throwing storage leaves column widths at their defaults', async () => {
   }
 })
 
-test('the What\'s New post a device viewed round-trips and rejects malformed ids', async () => {
+test('the What\'s new post a device viewed round-trips and rejects malformed ids', async () => {
   const { module } = await loadModule()
   globalThis.localStorage = fakeStorage()
   try {
@@ -859,7 +859,7 @@ test('the What\'s New post a device viewed round-trips and rejects malformed ids
   }
 })
 
-test('unavailable storage leaves What\'s New unviewed without throwing', async () => {
+test('unavailable storage leaves What\'s new unviewed without throwing', async () => {
   const { module } = await loadModule()
   globalThis.localStorage = {
     getItem: () => { throw new Error('denied') },

@@ -121,7 +121,7 @@ test('a touch held still for a second and released opens the entry menu', async 
   )
   await touch(session, 'touchEnd')
 
-  await expect(contextMenuItem(mainWindow, 'Rename')).toBeVisible()
+  await expect(contextMenuItem(mainWindow, 'Rename…')).toBeVisible()
   await expect(mainWindow.getByLabel('Close file tab')).toHaveCount(0)
 })
 

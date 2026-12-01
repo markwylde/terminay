@@ -89,7 +89,7 @@ test('a pending approval offers the three choices, a decided one records the out
 				kind: 'approval',
 				approvalId: 'apr',
 				statement: 'Pixel (Claude Code) wants to run `npm test` in api',
-				groupLabel: 'Full Terminal Management',
+				groupLabel: 'Full terminal management',
 				details: [{ label: 'Command', value: 'npm test' }],
 				state: 'pending',
 				createdAt: 1,

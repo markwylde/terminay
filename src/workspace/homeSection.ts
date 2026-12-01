@@ -47,9 +47,9 @@ export const HOME_SECTION_LABELS: Record<HomeSection, string> = {
 	bots: 'Bots',
 	home: 'Home',
 	issues: 'Issues',
-	pullRequests: 'Pull Requests',
+	pullRequests: 'Pull requests',
 	recordings: 'Recordings',
 	tabs: 'Tabs',
-	whatsNew: "What's New",
+	whatsNew: "What's new",
 	workflows: 'Workflows',
 };

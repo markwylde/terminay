@@ -377,18 +377,9 @@
 	color: var(--tds-done);
 }
 
-.forge-spin {
-	animation: forge-spin 1s linear infinite;
-}
 
-@keyframes forge-spin {
-	to {
-		transform: rotate(360deg);
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.forge-spin {
-		animation: none;
-	}
+/* A pane header is 22px tall: its More button is that size with a pointer. */
+.forge-git-tab .sidebar-pane__actions .tds-icon-button {
+	width: 22px;
+	height: 22px;
 }

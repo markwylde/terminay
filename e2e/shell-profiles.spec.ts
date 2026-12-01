@@ -49,7 +49,7 @@ async function openShellSettings(
 		sectionId: 'shell-launch',
 	});
 	await expect(
-		settingsWindow.getByRole('heading', { name: 'Shell Profiles' }),
+		settingsWindow.getByRole('heading', { name: 'Shell profiles' }),
 	).toBeVisible();
 	await expect(settingsWindow.locator('.shell-profiles')).toHaveAttribute(
 		'aria-busy',
@@ -375,10 +375,10 @@ test.describe('shell profiles', () => {
 			.fill('new terminal with profile');
 		await mainWindow
 			.locator('.macro-launcher-item')
-			.filter({ hasText: 'New Terminal with Profile…' })
+			.filter({ hasText: 'New terminal with profile…' })
 			.click();
 		const chooser = mainWindow.getByRole('dialog', {
-			name: 'New Terminal with Profile',
+			name: 'New terminal with profile',
 		});
 		await expect(chooser).toBeVisible();
 		await expect(
@@ -409,10 +409,10 @@ test.describe('shell profiles', () => {
 			.fill('new terminal with profile');
 		await mainWindow
 			.locator('.macro-launcher-item')
-			.filter({ hasText: 'New Terminal with Profile…' })
+			.filter({ hasText: 'New terminal with profile…' })
 			.click();
 		await mainWindow
-			.getByRole('dialog', { name: 'New Terminal with Profile' })
+			.getByRole('dialog', { name: 'New terminal with profile' })
 			.getByRole('button', { name: 'System default' })
 			.click();
 		await expect(mainWindow.locator('.terminal-tab-content')).toHaveCount(

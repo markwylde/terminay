@@ -1,5 +1,7 @@
+/* The pairing dialog. Its colours, type and layers are the design system's;
+   the QR code keeps a white card in every theme so a camera can read it. */
 .remote-pairing-modal {
-	color: #d6e3f0;
+	color: var(--tds-text);
 }
 
 .remote-pairing-modal__container {
@@ -12,8 +14,8 @@
 
 .remote-pairing-modal__copy {
 	margin: 0;
-	color: rgba(214, 227, 240, 0.5);
-	font-size: 13px;
+	color: var(--tds-second);
+	font-size: var(--tds-size-body);
 	line-height: 1.5;
 	text-align: center;
 	max-width: 320px;
@@ -30,24 +32,15 @@
 .remote-pairing-modal__qr-card {
 	width: min(240px, 50vh);
 	aspect-ratio: 1;
-	border-radius: 20px;
-	background: #ffffff;
+	border-radius: var(--tds-radius-overlay);
+	background: var(--tds-on-primary);
 	padding: 16px;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+	box-shadow: 0 12px 40px var(--tds-shadow);
 	position: relative;
 	overflow: hidden;
-}
-
-.remote-pairing-modal__qr-card::after {
-	content: "";
-	position: absolute;
-	inset: 0;
-	border-radius: 20px;
-	box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.05);
-	pointer-events: none;
 }
 
 .remote-pairing-modal__qr {
@@ -59,35 +52,39 @@
 }
 
 .remote-pairing-modal__qr-card--success {
+	--remote-pairing-pulse: color-mix(in srgb, var(--tds-primary) 45%, transparent);
 	box-shadow:
-		0 12px 40px rgba(0, 0, 0, 0.4),
-		0 0 0 0 rgba(31, 111, 235, 0.45);
+		0 12px 40px var(--tds-shadow),
+		0 0 0 0 var(--remote-pairing-pulse);
 	animation: remote-pairing-connect-pulse 700ms ease;
 }
 
 @keyframes remote-pairing-connect-pulse {
 	0% {
 		box-shadow:
-			0 12px 40px rgba(0, 0, 0, 0.4),
-			0 0 0 0 rgba(31, 111, 235, 0.45);
+			0 12px 40px var(--tds-shadow),
+			0 0 0 0 var(--remote-pairing-pulse);
 	}
 	70% {
 		box-shadow:
-			0 12px 40px rgba(0, 0, 0, 0.4),
-			0 0 0 14px rgba(31, 111, 235, 0);
+			0 12px 40px var(--tds-shadow),
+			0 0 0 14px transparent;
 	}
 	100% {
 		box-shadow:
-			0 12px 40px rgba(0, 0, 0, 0.4),
-			0 0 0 0 rgba(31, 111, 235, 0);
+			0 12px 40px var(--tds-shadow),
+			0 0 0 0 transparent;
 	}
 }
 
 .remote-pairing-modal__qr-card--success .remote-pairing-modal__qr {
 	animation: none;
-	transition: filter 280ms ease, transform 280ms ease;
+	transition:
+		filter var(--tds-slow) ease,
+		transform var(--tds-slow) ease;
 }
 
+/* A veil of the card's own white over the code, with the tick and the word. */
 .remote-pairing-modal__qr-success {
 	position: absolute;
 	inset: 0;
@@ -96,22 +93,23 @@
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
-	gap: 10px;
-	background: rgba(255, 255, 255, 0.22);
-	animation: remote-pairing-connect-overlay 280ms ease;
-	z-index: 2;
+	gap: 8px;
+	background: color-mix(in srgb, var(--tds-on-primary) 22%, transparent);
+	animation: remote-pairing-connect-overlay var(--tds-slow) ease;
 }
 
 .remote-pairing-modal__success-tick {
 	width: 72%;
 	height: 72%;
 	overflow: visible;
-	filter: drop-shadow(0 2px 10px rgba(31, 111, 235, 0.45));
+	filter: drop-shadow(
+		0 2px 10px color-mix(in srgb, var(--tds-primary) 45%, transparent)
+	);
 }
 
 .remote-pairing-modal__success-check {
 	fill: none;
-	stroke: #1f6feb;
+	stroke: var(--tds-primary);
 	stroke-width: 5.5;
 	stroke-linecap: round;
 	stroke-linejoin: round;
@@ -121,11 +119,13 @@
 		forwards;
 }
 
-.remote-pairing-modal__qr-success .remote-pairing-modal__success-title {
-	color: #0d1117;
-	font-size: 16px;
+.remote-pairing-modal__success-title {
+	margin: 0;
+	color: var(--tds-primary);
+	font-size: var(--tds-size-title);
+	font-weight: 600;
 	opacity: 0;
-	animation: remote-pairing-connect-overlay 280ms ease 520ms forwards;
+	animation: remote-pairing-connect-overlay var(--tds-slow) ease 520ms forwards;
 }
 
 @keyframes remote-pairing-qr-refresh {
@@ -156,18 +156,11 @@
 
 @media (prefers-reduced-motion: reduce) {
 	.remote-pairing-modal__success-check,
-	.remote-pairing-modal__qr-success .remote-pairing-modal__success-title {
+	.remote-pairing-modal__success-title {
 		animation: none;
 		opacity: 1;
 		stroke-dashoffset: 0;
 	}
-}
-
-.remote-pairing-modal__success-title {
-	margin: 0;
-	color: #f4f7fb;
-	font-size: 20px;
-	font-weight: 650;
 }
 
 .remote-pairing-modal__address-section {
@@ -175,72 +168,44 @@
 	max-width: 400px;
 	display: flex;
 	flex-direction: column;
-	gap: 12px;
+	gap: 8px;
 }
 
 .remote-pairing-modal__address-label {
-	color: #8b93a1;
-	font-size: 11px;
-	font-weight: 700;
-	letter-spacing: 0.08em;
-	text-transform: uppercase;
+	color: var(--tds-second);
+	font-size: var(--tds-size-small);
+	font-weight: 600;
 }
 
 .remote-pairing-modal__address-box {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	background: rgba(87, 183, 255, 0.06);
-	border: 1px solid rgba(87, 183, 255, 0.15);
-	border-radius: 12px;
-	padding: 4px 4px 4px 16px;
-	transition: border-color 150ms ease;
-}
-
-.remote-pairing-modal__address-box:focus-within {
-	border-color: rgba(87, 183, 255, 0.4);
+	background: var(--tds-row);
+	border: 1px solid var(--tds-line);
+	border-radius: var(--tds-radius);
+	padding: 4px 4px 4px 12px;
 }
 
 .remote-pairing-modal__address-text {
 	flex: 1;
 	min-width: 0;
-	color: #bfe7ff;
-	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-	font-size: 13px;
+	color: var(--tds-link);
+	font-family: var(--tds-mono);
+	font-size: var(--tds-size-small);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-.remote-pairing-modal__copy-btn {
-	appearance: none;
-	background: #4db5ff;
-	border: none;
-	border-radius: 8px;
-	color: #0d1117;
-	padding: 8px 16px;
-	font-size: 12px;
-	font-weight: 700;
-	cursor: pointer;
-	transition: all 120ms ease;
-	white-space: nowrap;
-}
-
-.remote-pairing-modal__copy-btn:hover {
-	background: #70c4ff;
-	transform: translateY(-1px);
-}
-
-.remote-pairing-modal__copy-btn:active {
-	transform: translateY(0);
+.remote-pairing-modal__address-box > button {
+	flex: none;
 }
 
 .remote-pairing-modal__expires-text {
 	margin: 0;
-	color: rgba(214, 227, 240, 0.2);
-	font-size: 10px;
-	text-transform: uppercase;
-	letter-spacing: 0.05em;
+	color: var(--tds-second);
+	font-size: var(--tds-size-small);
 }
 
 .remote-pairing-modal__approval {
@@ -254,22 +219,22 @@
 
 .remote-pairing-modal__approval-kicker {
 	margin: 0;
-	font-size: 0.72rem;
-	letter-spacing: 0.08em;
-	text-transform: uppercase;
-	opacity: 0.7;
+	color: var(--tds-second);
+	font-size: var(--tds-size-small);
 }
 
 .remote-pairing-modal__approval-device {
 	margin: 0;
-	font-size: 1.1rem;
+	color: var(--tds-strong);
+	font-size: var(--tds-size-title);
 	font-weight: 600;
 }
 
 .remote-pairing-modal__match-code {
 	margin: 8px 0;
-	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-	font-size: 2.4rem;
+	color: var(--tds-strong);
+	font-family: var(--tds-mono);
+	font-size: calc(var(--tds-size-head) * 2);
 	font-weight: 600;
 	letter-spacing: 0.3em;
 	padding-left: 0.3em;
@@ -277,32 +242,7 @@
 
 .remote-pairing-modal__approval-actions {
 	display: flex;
-	gap: 12px;
-}
-
-.remote-pairing-modal__approve-btn,
-.remote-pairing-modal__deny-btn {
-	min-width: 112px;
-	padding: 8px 16px;
-	border-radius: 6px;
-	font-weight: 600;
-	cursor: pointer;
-}
-
-.remote-pairing-modal__approve-btn {
-	border: 1px solid transparent;
-	background: var(--accent, #3b82f6);
-	color: var(--accent-contrast, #fff);
-}
-
-.remote-pairing-modal__deny-btn {
-	border: 1px solid var(--border, rgba(127, 127, 127, 0.4));
-	background: transparent;
-	color: inherit;
-}
-
-.remote-pairing-modal__approve-btn:disabled,
-.remote-pairing-modal__deny-btn:disabled {
-	opacity: 0.6;
-	cursor: default;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 8px;
 }

@@ -379,7 +379,7 @@ export function PerformanceLogWindow() {
 				<Page label="Performance" header={<PageHeader title="Performance" />}>
 					<PerfSection title="Performance log">
 						<Form card label="Performance log">
-							<EmptyState text="The Performance Log is only available for the Local server on Terminay Desktop." />
+							<EmptyState text="The Performance log is only available for the Local server on Terminay Desktop." />
 						</Form>
 					</PerfSection>
 				</Page>

@@ -460,7 +460,7 @@ test.describe('workspace shell', () => {
 		await mainWindow.locator('.terminal-panel').first().click();
 		const accelerator = await getAppMenuItemAccelerator(
 			electronApp,
-			'Set Project Root to Working Directory',
+			'Set project root to working directory',
 		);
 		expect(accelerator).toBe('CmdOrCtrl+R');
 		await appHarness.sendAppCommand(

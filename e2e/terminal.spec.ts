@@ -404,7 +404,7 @@ test.describe('terminal behavior', () => {
 
 		await terminalTabs.nth(1).click({ button: 'right' });
 		await expect(contextMenuItem(mainWindow, 'Close')).toBeVisible();
-		await expect(contextMenuItem(mainWindow, 'Open Settings')).toBeVisible();
+		await expect(contextMenuItem(mainWindow, 'Open settings')).toBeVisible();
 		await expect(contextMenuItem(mainWindow, 'Move to project')).toBeVisible();
 
 		await contextMenuItem(mainWindow, 'Close').click();
@@ -425,8 +425,8 @@ test.describe('terminal behavior', () => {
 		const tabColor = await readCssVariableFromStyle(terminalTab, '--tab-color');
 
 		await terminalTab.click({ button: 'right' });
-		await expect(contextMenuItem(mainWindow, 'Add Note')).toBeVisible();
-		await contextMenuItem(mainWindow, 'Add Note').click();
+		await expect(contextMenuItem(mainWindow, 'Add note')).toBeVisible();
+		await contextMenuItem(mainWindow, 'Add note').click();
 
 		await expect(note).toBeVisible();
 		await expect(note).toBeFocused();
@@ -440,7 +440,7 @@ test.describe('terminal behavior', () => {
 		);
 
 		await terminalTab.click({ button: 'right' });
-		await contextMenuItem(mainWindow, 'Remove Note').click();
+		await contextMenuItem(mainWindow, 'Remove note').click();
 		await expect(note).toHaveCount(0);
 	});
 
@@ -451,10 +451,10 @@ test.describe('terminal behavior', () => {
 			.locator('.project-workspace--active .terminal-tab-content')
 			.first()
 			.click({ button: 'right' });
-		await contextMenuItem(mainWindow, 'Open Settings').click();
+		await contextMenuItem(mainWindow, 'Open settings').click();
 
 		await expect(
-			mainWindow.getByRole('heading', { name: 'Edit Terminal Tab' }),
+			mainWindow.getByRole('heading', { name: 'Edit terminal tab' }),
 		).toBeVisible();
 		await mainWindow.getByRole('textbox', { name: 'Name', exact: true }).fill('Move Me');
 		await submitEditWindow(mainWindow);
@@ -1000,7 +1000,7 @@ test.describe('terminal behavior', () => {
 
 		const editWindow = await openTerminalEditWindow(mainWindow);
 		await expect(
-			editWindow.getByRole('heading', { name: 'Edit Terminal Tab' }),
+			editWindow.getByRole('heading', { name: 'Edit terminal tab' }),
 		).toBeVisible();
 		await expect(terminalTabs).toHaveCount(initialTabCount);
 
@@ -1028,7 +1028,7 @@ test.describe('terminal behavior', () => {
 		const titleInput = editWindow.getByRole('textbox', { name: 'Name', exact: true });
 
 		await expect(
-			editWindow.getByRole('heading', { name: 'Edit Terminal Tab' }),
+			editWindow.getByRole('heading', { name: 'Edit terminal tab' }),
 		).toBeVisible();
 		await expect(titleInput).toBeFocused();
 		await expect
@@ -1046,7 +1046,7 @@ test.describe('terminal behavior', () => {
 		await titleInput.fill('Keyboard Shell');
 		await titleInput.press('Enter');
 		await expect(
-			editWindow.getByRole('heading', { name: 'Edit Terminal Tab' }),
+			editWindow.getByRole('heading', { name: 'Edit terminal tab' }),
 		).toHaveCount(0);
 
 		await expect(
@@ -1087,7 +1087,7 @@ test.describe('terminal behavior', () => {
 		const editWindow = mainWindow;
 
 		await expect(
-			editWindow.getByRole('heading', { name: 'Edit Terminal Tab' }),
+			editWindow.getByRole('heading', { name: 'Edit terminal tab' }),
 		).toBeVisible();
 		// Nobody has named this terminal: the field is empty and offers the
 		// title the tab shows.
@@ -1117,7 +1117,7 @@ test.describe('terminal behavior', () => {
 		await expect(activeTerminalTab).toBeVisible();
 		await longPress(
 			activeTerminalTab,
-			mainWindow.getByRole('heading', { name: 'Edit Terminal Tab' }),
+			mainWindow.getByRole('heading', { name: 'Edit terminal tab' }),
 		);
 		await cancelEditWindow(mainWindow);
 	});
@@ -1739,7 +1739,7 @@ test.describe('terminal behavior', () => {
 		await commandArrived(electronApp, quietSessionId, command);
 
 		await quietTab.click({ button: 'right' });
-		await contextMenuItem(mainWindow, 'Open Settings').click();
+		await contextMenuItem(mainWindow, 'Open settings').click();
 		const activitySwitch = settingsSwitch(mainWindow, 'Track activity');
 		await expect(activitySwitch).toBeChecked();
 		await activitySwitch.uncheck();

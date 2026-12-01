@@ -86,9 +86,9 @@ export function WhatsNewPanel({ isVisible }: Readonly<{ isVisible: boolean }>) {
 		<Dark>
 			<div className="whats-new" data-terminay-whats-new={status}>
 				{status === 'failed' ? (
-					<Page label="What's New">
+					<Page label="What's new">
 						<Banner
-							title="Couldn't load What's New"
+							title="Couldn't load What's new"
 							detail="Nothing else is affected. Check your connection, then try again, or read it in your browser."
 							action={{ label: 'Retry', onPress: retry }}
 							data={{ 'data-terminay-whats-new-notice': '' }}
@@ -103,7 +103,7 @@ export function WhatsNewPanel({ isVisible }: Readonly<{ isVisible: boolean }>) {
 							key={`${appearance}:${attempt}`}
 							ref={frameRef}
 							className="whats-new__frame"
-							title="What's New in Terminay"
+							title="What's new in Terminay"
 							src={whatsNewEmbedUrl(appearance)}
 							sandbox={WHATS_NEW_SANDBOX}
 							referrerPolicy="no-referrer"
@@ -115,11 +115,11 @@ export function WhatsNewPanel({ isVisible }: Readonly<{ isVisible: boolean }>) {
 						    holds rows where its lines will be. */}
 						{status === 'loading' ? (
 							<div className="whats-new__loading">
-								<Page label="What's New">
+								<Page label="What's new">
 									<Placeholder
 										rows={5}
 										two
-										waitingFor="Loading What's New from terminay.com"
+										waitingFor="Loading What's new from terminay.com"
 									/>
 								</Page>
 							</div>

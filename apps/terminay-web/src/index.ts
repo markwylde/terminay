@@ -264,8 +264,8 @@ function parseStoredProfile(value: unknown, appServer: string): PwaConnectionPro
 function managerOrigin(value: string | undefined): string {
 	if (value === undefined) return WEB_MANAGER_ORIGIN;
 	let parsed: URL;
-	try { parsed = new URL(value); } catch { throw new TypeError('App Server is invalid'); }
-	if (parsed.origin !== value) throw new TypeError('App Server must be an exact origin');
+	try { parsed = new URL(value); } catch { throw new TypeError('App server is invalid'); }
+	if (parsed.origin !== value) throw new TypeError('App server must be an exact origin');
 	return parsed.origin;
 }
 

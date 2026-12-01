@@ -171,7 +171,7 @@ test("list_windows returns only the calling terminal's windows with handle, titl
   assert.equal(windows[0].window, agent.window)
 })
 
-test("Never Allow for App Windows refuses show_window", async () => {
+test("Never allow for App windows refuses show_window", async () => {
   const { windows, call } = setup({ policies: { appWindows: "deny" } })
   assert.equal((await call("show_window", { title: "Hello", html: "<p>x</p>" })).error.code, "permission_denied")
   assert.equal(windows.list().length, 0)
@@ -202,7 +202,7 @@ test("a connected tool without a UI returns its result unchanged and opens nothi
   assert.equal(windows.list().length, 0)
 })
 
-test("with App Windows denied the tool still runs and no window opens", async () => {
+test("with App windows denied the tool still runs and no window opens", async () => {
   const { windows, gateway, call } = setup({ policies: { appWindows: "deny" } })
   const result = await call("call_connected_tool", { name: "diagrams__draw", arguments: {} })
   assert.deepEqual(result.content, [{ type: "text", text: "drawn" }])
@@ -210,7 +210,7 @@ test("with App Windows denied the tool still runs and no window opens", async ()
   assert.equal(windows.list().length, 0)
 })
 
-test("with Connected Server Tools denied the tool does not run", async () => {
+test("with Connected server tools denied the tool does not run", async () => {
   const { windows, gateway, call } = setup({ policies: { connectedServerTools: "deny" } })
   assert.equal((await call("call_connected_tool", { name: "diagrams__draw", arguments: {} })).error.code, "permission_denied")
   assert.equal(gateway.calls.length, 0)

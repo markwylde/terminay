@@ -852,12 +852,12 @@ function ConnectedBrowserMenuBar({
 				{
 					id: 'select-all',
 					shortcut: { key: 'A' },
-					label: 'Select All',
+					label: 'Select all',
 					onSelect: () => document.execCommand('selectAll'),
 				},
 				{
 					id: 'touch-text-selection',
-					label: 'Enable Text Selection',
+					label: 'Enable text selection',
 					startsGroup: true,
 					checked: touchTextSelection,
 					onSelect: () => setTouchTextSelectionEnabled(!touchTextSelection),
@@ -867,18 +867,18 @@ function ConnectedBrowserMenuBar({
 				{
 					id: 'new-terminal',
 					shortcut: { key: 'T' },
-					label: 'New Terminal Tab',
+					label: 'New terminal tab',
 					onSelect: () => dispatchShortcut('t'),
 				},
 				{
 					id: 'new-project',
 					shortcut: { key: 'P' },
-					label: 'New Project',
+					label: 'New project',
 					onSelect: () => dispatchShortcut('p'),
 				},
 				{
 					id: 'settings',
-					label: 'Settings…',
+					label: 'Settings',
 					startsGroup: true,
 					onSelect: () => onOpenAuxiliaryRoute('settings'),
 				},
@@ -905,42 +905,42 @@ function ConnectedBrowserMenuBar({
 				{
 					id: 'show-dashboard',
 					shortcut: { key: '0' },
-					label: 'Show Dashboard',
+					label: 'Show dashboard',
 					onSelect: () => dispatchShortcut('0'),
 				},
 				{
 					id: 'toggle-status-bar',
-					label: 'Show Status Bar',
+					label: 'Show status bar',
 					checked: statusBarVisible,
 					onSelect: () => dispatchCommand('toggle-status-bar'),
 				},
 				{
 					id: 'open-command-bar',
-					label: 'Open Command Bar',
+					label: 'Open command bar',
 					startsGroup: true,
 					onSelect: () => dispatchCommand('open-command-bar'),
 				},
 				{
 					id: 'edit-active-tab',
-					label: 'Edit Active Tab…',
+					label: 'Edit active tab…',
 					onSelect: () => dispatchCommand('edit-active-tab'),
 				},
 				{
 					id: 'edit-active-project',
-					label: 'Edit Active Project…',
+					label: 'Edit active project…',
 					onSelect: () => dispatchCommand('edit-active-project'),
 				},
 				{
 					id: 'set-project-root',
 					shortcut: { key: 'R' },
 					startsGroup: true,
-					label: 'Set Project Root to Working Directory',
+					label: 'Set project root to working directory',
 					onSelect: () => dispatchShortcut('r'),
 				},
 				{
 					id: 'toggle-file-explorer',
 					shortcut: { key: 'O' },
-					label: 'Toggle File Explorer Sidebar',
+					label: 'Toggle file explorer sidebar',
 					onSelect: () => dispatchShortcut('o'),
 				},
 			],
@@ -1309,11 +1309,11 @@ function getAuxiliaryRouteTitle(route: AuxiliaryRouteRequest): string {
 		case 'settings':
 			return 'Settings';
 		case 'performance-log':
-			return 'Performance Log';
+			return 'Performance log';
 		case 'edit-tab':
 			return route.state.kind === 'project'
-				? 'Edit Project Tab'
-				: 'Edit Terminal Tab';
+				? 'Edit project tab'
+				: 'Edit terminal tab';
 	}
 }
 
@@ -1324,9 +1324,9 @@ function createUnavailableRemoteAccessClient(): RemoteAccessStatusClient {
 		pendingWebRtcConnectionCount: 0,
 		auditEvents: [],
 		connections: [],
-		configurationIssue: 'Remote Access is managed by Terminay Desktop.',
+		configurationIssue: 'Remote access is managed by Terminay Desktop.',
 		configurationPath: '',
-		errorMessage: 'Remote Access is unavailable in the browser host.',
+		errorMessage: 'Remote access is unavailable in the browser host.',
 		isRunning: false,
 		pairedDeviceCount: 0,
 		pairedDevices: [],
@@ -1335,7 +1335,7 @@ function createUnavailableRemoteAccessClient(): RemoteAccessStatusClient {
 		webRtcPairingUrl: null,
 		webRtcRoomId: null,
 		webRtcStatus: 'not-configured',
-		webRtcStatusMessage: 'Remote Access is unavailable in the browser host.',
+		webRtcStatusMessage: 'Remote access is unavailable in the browser host.',
 	};
 	const getStatus = async () => status;
 	return Object.freeze({

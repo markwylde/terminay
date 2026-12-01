@@ -110,7 +110,7 @@ function gated(policies) {
 
 const op = (name, params = {}) => ({ id: `${name}-1`, version: CONTROL_PROTOCOL_VERSION, op: name, params })
 
-test("Ask Permission runs at once for a bot, with no approval, and Never Allow still refuses", async () => {
+test("Ask permission runs at once for a bot, with no approval, and Never allow still refuses", async () => {
   const { dispatch, approvals, calls, authorizeCalls } = gated({ terminalsManage: "ask", automationsManage: "deny" })
   assert.deepEqual(
     await dispatch(op("run_command", { terminal: "api", command: "npm test" }), botContext()),
@@ -118,7 +118,7 @@ test("Ask Permission runs at once for a bot, with no approval, and Never Allow s
   )
   const denied = await dispatch(op("create_automation", {}), botContext())
   assert.equal(denied.error.code, "permission_denied")
-  assert.match(denied.error.message, /Never Allow/)
+  assert.match(denied.error.message, /Never allow/)
   assert.equal(calls.length, 1)
   assert.equal(approvals.list().length, 0)
   assert.equal(authorizeCalls(), 0, "the approval service is never asked")

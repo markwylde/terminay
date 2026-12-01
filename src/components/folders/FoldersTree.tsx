@@ -535,7 +535,7 @@ export function FoldersTree({
 				onClick={onCreateFolder}
 			>
 				<Plus size={14} aria-hidden="true" />
-				<span>New folder</span>
+				<span>New folder…</span>
 			</button>
 		);
 	const treeProps = {

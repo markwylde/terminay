@@ -110,7 +110,7 @@ test('browser menu omits Desktop-only update, window, and DevTools commands', as
 	}
 	assert.doesNotMatch(workspace, /\bfile: 'File'/u);
 	for (const label of [
-		'Remote Control',
+		'Remote control',
 		'Extensions…',
 		'Create a new terminal tab',
 		'Create a new project',

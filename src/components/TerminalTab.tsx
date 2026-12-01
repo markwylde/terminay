@@ -454,7 +454,7 @@ export function TerminalTab(
 	const recordingId = params?.recordingId;
 	const contextMenuItems: ContextMenuItem[] = [
 		{
-			label: 'New Terminal with Profile…',
+			label: 'New terminal with profile…',
 			icon: <SquarePlus size={14} />,
 			onClick: () =>
 				dispatchNewTerminalWithProfileEvent(
@@ -468,7 +468,7 @@ export function TerminalTab(
 			onClick: requestClose,
 		},
 		{
-			label: 'Open Settings',
+			label: 'Open settings',
 			icon: <Settings size={14} />,
 			onClick: () => {
 				dispatchEditTerminalEvent(
@@ -487,7 +487,7 @@ export function TerminalTab(
 		},
 		{
 			label:
-				recordingStatus === 'recording' ? 'Stop Recording' : 'Start Recording',
+				recordingStatus === 'recording' ? 'Stop recording' : 'Start recording',
 			icon:
 				recordingStatus === 'recording' ? (
 					<XCircle size={14} />
@@ -509,15 +509,15 @@ export function TerminalTab(
 					{
 						label:
 							recordingStatus === 'recording'
-								? 'Reveal Current Recording'
-								: 'Reveal Last Recording',
+								? 'Reveal current recording'
+								: 'Reveal last recording',
 						icon: <ExternalLink size={14} />,
 						onClick: () => params?.onRevealRecording?.(recordingId),
 					},
 				]
 			: []),
 		{
-			label: hasTerminalNote ? 'Remove Note' : 'Add Note',
+			label: hasTerminalNote ? 'Remove note' : 'Add note',
 			icon: <FileEdit size={14} />,
 			onClick: () => {
 				if (hasTerminalNote) {

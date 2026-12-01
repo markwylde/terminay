@@ -848,7 +848,7 @@ export function SharedConnectionsRouteBody({
 		];
 		const list = (
 			<SettingsListColumn
-				title={settings.part === 'servers' ? 'Servers' : 'Remote Access'}
+				title={settings.part === 'servers' ? 'Servers' : 'Remote access'}
 				action={
 					canShowPair ? (
 						<AddServerButton
@@ -862,7 +862,7 @@ export function SharedConnectionsRouteBody({
 				}
 			>
 				<SettingsListSections
-					label={settings.part === 'servers' ? 'Servers' : 'Remote Access'}
+					label={settings.part === 'servers' ? 'Servers' : 'Remote access'}
 					sections={sections}
 					selectedId={selectedId}
 					onSelect={select}
@@ -1130,7 +1130,7 @@ export function SharedConnectionsRouteBody({
 				: selectedId === exposureId
 					? settings.exposureLabel
 					: (inspected?.label ??
-							(settings.part === 'servers' ? 'Servers' : 'Remote Access')),
+							(settings.part === 'servers' ? 'Servers' : 'Remote access')),
 		});
 	}
 

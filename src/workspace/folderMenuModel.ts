@@ -105,7 +105,7 @@ export function folderMenuEntries(input: FolderMenuInput): FolderMenuEntry[] {
 	// A linked folder is named by its worktree's branch and has no name of its
 	// own to change; General's is fixed.
 	if (kind === 'plain')
-		entries.push({ id: 'rename-folder', label: 'Rename folder', disabled: busy });
+		entries.push({ id: 'rename-folder', label: 'Rename folder…', disabled: busy });
 	if (kind === 'linked') {
 		// The checkout at the project root and the main worktree are never a
 		// linked folder's; the rule stays in case a listing says otherwise.
@@ -117,12 +117,12 @@ export function folderMenuEntries(input: FolderMenuInput): FolderMenuEntry[] {
 		entries.push(
 			{
 				id: 'rename-worktree',
-				label: 'Rename worktree',
+				label: 'Rename worktree…',
 				disabled: busy || cannotMoveOrRemove || worktree?.isPrunable === true,
 			},
 			{
 				id: 'delete-worktree',
-				label: 'Delete worktree',
+				label: 'Delete worktree…',
 				danger: true,
 				disabled: busy || cannotMoveOrRemove,
 			},
@@ -131,7 +131,7 @@ export function folderMenuEntries(input: FolderMenuInput): FolderMenuEntry[] {
 	if (kind === 'plain')
 		entries.push({
 			id: 'delete-folder',
-			label: 'Delete folder',
+			label: 'Delete folder…',
 			danger: true,
 			disabled: busy,
 		});

@@ -7,7 +7,7 @@ import { build } from 'esbuild';
 
 const { bindMainWindowCloseConfirmation } = await importCloseConfirmation();
 
-test('Keep Running is the safe default and leaves the main window open', async () => {
+test('Keep running is the safe default and leaves the main window open', async () => {
 	const window = createWindow();
 	let quitCalls = 0;
 	let receivedOptions;
@@ -33,7 +33,7 @@ test('Keep Running is the safe default and leaves the main window open', async (
 
 	assert.equal(event.prevented(), 1);
 	assert.equal(quitCalls, 0);
-	assert.deepEqual(receivedOptions.buttons, ['Quit Terminay', 'Keep Running']);
+	assert.deepEqual(receivedOptions.buttons, ['Quit Terminay', 'Keep running']);
 	assert.equal(receivedOptions.defaultId, 1);
 	assert.equal(receivedOptions.cancelId, 1);
 });
@@ -93,7 +93,7 @@ test('confirming a busy non-final window closes only that window', async () => {
 	assert.equal(event.prevented(), 1);
 	assert.equal(closeCalls, 1);
 	assert.equal(quitCalls, 0);
-	assert.deepEqual(receivedOptions.buttons, ['Close Window', 'Keep Running']);
+	assert.deepEqual(receivedOptions.buttons, ['Close window', 'Keep running']);
 });
 
 test('a renderer-confirmed project close bypasses the native window warning once', () => {
@@ -194,7 +194,7 @@ test('a delayed busy observation still warns before closing', async () => {
 			receivedOptions = options;
 			return { response: 1 };
 		},
-		requestQuit: () => assert.fail('Keep Running must not quit'),
+		requestQuit: () => assert.fail('Keep running must not quit'),
 		requestClose: () => {
 			closeCalls += 1;
 		},
@@ -207,7 +207,7 @@ test('a delayed busy observation still warns before closing', async () => {
 	await attempt.done;
 	assert.equal(dialogCalls, 1);
 	assert.equal(closeCalls, 0);
-	assert.deepEqual(receivedOptions.buttons, ['Close Window', 'Keep Running']);
+	assert.deepEqual(receivedOptions.buttons, ['Close window', 'Keep running']);
 });
 
 test('repeat close attempts share one pending confirmation', async () => {
@@ -293,7 +293,7 @@ test('a busy non-final window still asks even when terminals are kept', async ()
 			return { response: 1 };
 		},
 		requestQuit: () => assert.fail('closing one window is not a quit'),
-		requestClose: () => assert.fail('Keep Running leaves the window open'),
+		requestClose: () => assert.fail('Keep running leaves the window open'),
 	});
 
 	window.emitClose();

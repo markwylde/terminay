@@ -47,7 +47,7 @@ test('status bar visibility is a device-local setting', () => {
 	assert.equal(device.showStatusBarCompact, true);
 });
 
-test('Show Status Bar is a rebindable command with no default accelerator', () => {
+test('Show status bar is a rebindable command with no default accelerator', () => {
 	assert.equal(defaultKeyboardShortcuts['toggle-status-bar'], '');
 	assert.ok(
 		appCommandMetadata.some((entry) => entry.command === 'toggle-status-bar'),
@@ -77,7 +77,7 @@ test('the host stats interval is whole seconds from 1 to 3600', () => {
 	);
 });
 
-test('host stats are a device-local setting shown under Appearance > Status Bar', () => {
+test('host stats are a device-local setting shown under Appearance > Status bar', () => {
 	const device = selectDeviceTerminalSettings({
 		...defaultTerminalSettings,
 		hostStats: { enabled: true, intervalSeconds: 2 },

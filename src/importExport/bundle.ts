@@ -83,9 +83,9 @@ export function decodeBundle(text: string): Bundle {
 	} catch {
 		throw new BundleError('The file is not valid JSON.');
 	}
-	if (!isRecord(value)) throw new BundleError('The file is not an Import & Export bundle.');
+	if (!isRecord(value)) throw new BundleError('The file is not an Import & export bundle.');
 	if (value.format !== BUNDLE_FORMAT)
-		throw new BundleError('The file is not an Import & Export bundle.');
+		throw new BundleError('The file is not an Import & export bundle.');
 	if (value.version !== BUNDLE_VERSION)
 		throw new BundleError(`Bundle version ${String(value.version)} is not supported.`);
 	for (const key of Object.keys(value)) {

@@ -243,7 +243,7 @@ test('a dialog opened from a window stacks above it and one Escape closes one', 
 	await openHarness(page);
 	const settings = await openWindow(page, 'settings');
 	await settings.locator('[data-open-pairing]').click();
-	const pairing = page.getByRole('dialog', { name: 'Pair Device' });
+	const pairing = page.getByRole('dialog', { name: 'Pair device' });
 	await expect(pairing).toBeVisible();
 
 	// The nested dialog is centred in the viewport, not inside its parent.
@@ -363,7 +363,7 @@ test('tall content in a short viewport scrolls under a fixed title bar', async (
 	const body = frame.locator('.in-page-window__body');
 	expect(await body.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
 	await body.evaluate((element) => element.scrollTo(0, 400));
-	await expect(frame.getByRole('heading', { name: 'Edit Terminal Tab' })).toBeInViewport();
+	await expect(frame.getByRole('heading', { name: 'Edit terminal tab' })).toBeInViewport();
 });
 
 test('a window appears without animation when reduced motion is preferred', async ({ page }) => {

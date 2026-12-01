@@ -2635,7 +2635,7 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 		onApprovalRequested: (approval) => {
 			const notification = new Notification({
 				title: `${approval.deviceName} wants to pair`,
-				body: `Match code ${approval.matchCode}. Open Settings › Remote Access to approve or deny.`,
+				body: `Match code ${approval.matchCode}. Open Settings › Remote access to approve or deny.`,
 			});
 			notification.on('click', () => {
 				sendCommandToFocusedWindow('open-remote-control');
@@ -2692,7 +2692,7 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 						'Desktop WebRTC Relay is unavailable in this build because its authenticated hosted signaling runtime is not installed.',
 					ensureWebRtcRuntimeAvailable: () => {
 						throw new Error(
-							'Desktop WebRTC runtime is unavailable in this build. Install a build with an approved production WebRTC runtime before enabling WebRTC Remote Access.',
+							'Desktop WebRTC runtime is unavailable in this build. Install a build with an approved production WebRTC runtime before enabling WebRTC Remote access.',
 						);
 					},
 				}
@@ -2925,7 +2925,7 @@ function checkForUpdatesFromMenu(): void {
 						: 'info',
 				buttons: ['OK'],
 				noLink: true,
-				title: 'Check for Updates',
+				title: 'Check for updates',
 				message,
 				detail,
 			});
@@ -3564,43 +3564,43 @@ function createAppMenu(
 			label: 'Terminal',
 			submenu: [
 				{
-					label: 'Split Horizontally',
+					label: 'Split horizontally',
 					accelerator: getMenuShortcut(settings, 'split-horizontal'),
 					click: () => sendCommandToFocusedWindow('split-horizontal'),
 				},
 				{
-					label: 'Split Vertically',
+					label: 'Split vertically',
 					accelerator: getMenuShortcut(settings, 'split-vertical'),
 					click: () => sendCommandToFocusedWindow('split-vertical'),
 				},
 				{
-					label: 'Pop Out Active Terminal',
+					label: 'Pop out active terminal',
 					accelerator: getMenuShortcut(settings, 'popout-active'),
 					click: () => sendCommandToFocusedWindow('popout-active'),
 				},
 				{
-					label: 'Edit Active Tab…',
+					label: 'Edit active tab…',
 					accelerator: getMenuShortcut(settings, 'edit-active-tab'),
 					click: () => sendCommandToFocusedWindow('edit-active-tab'),
 				},
 				{
-					label: 'Open Command Bar',
+					label: 'Open command bar',
 					accelerator: getMenuShortcut(settings, 'open-command-bar'),
 					click: () => sendCommandToFocusedWindow('open-command-bar'),
 				},
 				{
-					label: 'Start Dictation',
+					label: 'Start dictation',
 					accelerator: getMenuShortcut(settings, 'start-dictation'),
 					click: () => sendCommandToFocusedWindow('start-dictation'),
 				},
 				{
-					label: 'Clear Terminal',
+					label: 'Clear terminal',
 					accelerator: getMenuShortcut(settings, 'clear-terminal'),
 					click: () => sendCommandToFocusedWindow('clear-terminal'),
 				},
 				{ type: 'separator' },
 				{
-					label: 'Close Terminal',
+					label: 'Close terminal',
 					accelerator: getMenuShortcut(settings, 'close-active'),
 					click: () => sendCommandToFocusedWindow('close-active'),
 				},
@@ -3628,30 +3628,30 @@ function createAppMenu(
 			label: 'View',
 			submenu: [
 				{
-					label: 'Reset Zoom',
+					label: 'Reset zoom',
 					accelerator: 'CmdOrCtrl+0',
 					click: () => resetZoom(),
 				},
 				{
-					label: 'Zoom In',
+					label: 'Zoom in',
 					accelerator: 'CmdOrCtrl+=',
 					click: () => zoomIn(),
 				},
 				{
-					label: 'Zoom Out',
+					label: 'Zoom out',
 					accelerator: 'CmdOrCtrl+-',
 					click: () => zoomOut(),
 				},
 				{ type: 'separator' },
 				{
-					label: 'Show Dashboard',
+					label: 'Show dashboard',
 					accelerator: getMenuShortcut(settings, 'show-dashboard'),
 					click: () => sendCommandToFocusedWindow('show-dashboard'),
 				},
 				{
 					// The renderer owns the setting; toggling it writes the device
 					// settings, which rebuilds this menu with the new checked state.
-					label: 'Show Status Bar',
+					label: 'Show status bar',
 					type: 'checkbox',
 					checked: settings.showStatusBar,
 					accelerator: getMenuShortcut(settings, 'toggle-status-bar'),
@@ -3659,12 +3659,12 @@ function createAppMenu(
 				},
 				{ type: 'separator' },
 				{
-					label: 'Edit Active Project…',
+					label: 'Edit active project…',
 					accelerator: getMenuShortcut(settings, 'edit-active-project'),
 					click: () => sendCommandToFocusedWindow('edit-active-project'),
 				},
 				{
-					label: 'Set Project Root to Working Directory',
+					label: 'Set project root to working directory',
 					accelerator: getMenuShortcut(
 						settings,
 						'set-project-root-folder-to-working-directory',
@@ -3675,7 +3675,7 @@ function createAppMenu(
 						),
 				},
 				{
-					label: 'Toggle File Explorer Sidebar',
+					label: 'Toggle file explorer sidebar',
 					accelerator: getMenuShortcut(
 						settings,
 						'toggle-file-explorer-sidebar',
@@ -3684,7 +3684,7 @@ function createAppMenu(
 						sendCommandToFocusedWindow('toggle-file-explorer-sidebar'),
 				},
 				{
-					label: 'Force Reload',
+					label: 'Force reload',
 					click: (_menuItem, browserWindow) => {
 						if (browserWindow instanceof BrowserWindow) {
 							browserWindow.webContents.reloadIgnoringCache();
@@ -3701,7 +3701,7 @@ function createAppMenu(
 			label: 'Help',
 			submenu: [
 				{
-					label: 'Check for Updates…',
+					label: 'Check for updates',
 					click: () => checkForUpdatesFromMenu(),
 				},
 				{ type: 'separator' },

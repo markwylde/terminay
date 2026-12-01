@@ -220,7 +220,7 @@ test("empty and oversized messages are rejected and nothing is delivered", async
 });
 
 test("a refused message leaves the window open", async () => {
-  const { windows } = service({ deliverMessage: async () => { throw Object.assign(new Error("Window Messages is set to Never Allow"), { code: "forbidden" }); } });
+  const { windows } = service({ deliverMessage: async () => { throw Object.assign(new Error("Window messages is set to Never allow"), { code: "forbidden" }); } });
   const window = windows.open(agentWindow());
   const { commands } = windows.operations();
   await rejectsWith(commands[APP_WINDOW_OPERATIONS.message](command({ windowId: window.id, text: "hi" })), "forbidden");

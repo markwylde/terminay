@@ -58,18 +58,18 @@ export const DEFAULT_MCP_PERMISSIONS: McpPermissionPolicies = Object.freeze({
 export const MCP_PERMISSION_GROUP_LABELS: Readonly<
 	Record<McpPermissionGroup, string>
 > = Object.freeze({
-	terminalsRead: 'Read Terminals',
-	terminalsManage: 'Full Terminal Management',
-	automationsRead: 'Read Automations',
-	automationsManage: 'Full Automation Management',
-	projectsWindows: 'Projects & Windows',
-	settingsRead: 'Read Settings',
-	settingsChange: 'Change Settings',
-	workflowTemplates: 'Workflow Templates',
-	appWindows: 'App Windows',
+	terminalsRead: 'Read terminals',
+	terminalsManage: 'Full terminal management',
+	automationsRead: 'Read automations',
+	automationsManage: 'Full automation management',
+	projectsWindows: 'Projects & windows',
+	settingsRead: 'Read settings',
+	settingsChange: 'Change settings',
+	workflowTemplates: 'Workflow templates',
+	appWindows: 'App windows',
 	notifications: 'Notifications',
-	connectedServerTools: 'Connected Server Tools',
-	windowMessages: 'Window Messages',
+	connectedServerTools: 'Connected server tools',
+	windowMessages: 'Window messages',
 });
 
 export const MCP_APPROVAL_OPERATIONS = Object.freeze({
@@ -189,7 +189,7 @@ export function mcpPermissionsFromSettings(
 }
 
 export function deniedMessage(group: McpPermissionGroup): string {
-	return `${MCP_PERMISSION_GROUP_LABELS[group]} is set to Never Allow for Terminay MCP. The user can change it in Settings > AI > Terminay MCP.`;
+	return `${MCP_PERMISSION_GROUP_LABELS[group]} is set to Never allow for Terminay MCP. The user can change it in Settings > AI > Terminay MCP.`;
 }
 
 export class McpApprovalService {

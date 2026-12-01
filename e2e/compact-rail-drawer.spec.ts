@@ -517,7 +517,7 @@ test("a row's ⋯ opens its menu without leaving the terminal on screen", async 
 	expect(box.height).toBeGreaterThanOrEqual(44);
 	await more.click();
 	const menu = drawer.getByRole('menu');
-	await expect(menu.getByRole('menuitem', { name: 'Rename' })).toBeVisible();
+	await expect(menu.getByRole('menuitem', { name: 'Rename…' })).toBeVisible();
 	expect(await activeTerminalSessionId(mainWindow)).toBe(onScreen);
 	await mainWindow.keyboard.press('Escape');
 	await expect(menu).toHaveCount(0);
