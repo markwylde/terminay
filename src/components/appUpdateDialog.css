@@ -9,6 +9,8 @@
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
+	/* No page is above this window, so it names the shared 16px edge itself. */
+	--tds-g: 16px;
 	padding: 16px var(--tds-g);
 }
 

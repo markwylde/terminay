@@ -2473,6 +2473,9 @@ body.project-tabbar-reordering .project-tabbar {
 
 /* The name dialog's label, typed name and buttons start under its title, on the shared edge. */
 .project-edit-modal > .file-explorer-name-modal__body {
+  /* No page is above this dialog, so it names the shared 16px edge itself. */
+  --tds-g: 16px;
+  --tds-hang: 12px;
   margin: 0 0 8px;
 }
 

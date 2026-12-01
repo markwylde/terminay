@@ -270,6 +270,8 @@
 
 /* The window's edge is the shared one; the parts inside start on it. */
 .worktree-sign-in-dialog {
+	/* No page is above this window, so it names the shared 16px edge itself. */
+	--tds-g: 16px;
 	padding: 4px var(--tds-g) 16px;
 }
 
