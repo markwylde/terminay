@@ -217,7 +217,7 @@ export function WorkflowsHome(props: WorkflowsHomeProps): ReactElement {
 	if (props.loading && props.rows.length === 0) {
 		body = (
 			<div data-workflows-home-state="loading">
-				<Section title="Workflows">
+				<Section>
 					<Form card label="Workflows">
 						<Placeholder rows={3} two waitingFor="Loading workflows" />
 					</Form>
@@ -227,7 +227,7 @@ export function WorkflowsHome(props: WorkflowsHomeProps): ReactElement {
 	} else if (props.rows.length === 0) {
 		body = (
 			<div data-workflows-home-state="empty">
-				<Section title="Workflows">
+				<Section>
 					<Form card label="Workflows">
 						<EmptyState text="No workflows yet. Launch one from a terminal’s Command Bar." />
 					</Form>
