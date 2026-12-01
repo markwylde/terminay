@@ -48,6 +48,9 @@ import {
 } from '../recordingReplay'
 import { useCompactHome } from '../workspace/compact/CompactHomeContext'
 import { SharedRecordingsLibraryPane } from '../shared/SharedRecordingsLibraryPane'
+import { staleNotice } from '../shared/staleContent'
+import { type HeldRemoval, removeWithUndo, undoableRemovals } from '../shared/undoableRemovals'
+import { UndoToast, useHeldRemovals } from '../shared/useUndoableRemovals'
 import {
   recordingStatus,
   type RecordingsListError,
@@ -498,31 +501,75 @@ function deleteRecordingQuestion(recording: TerminalRecordingListItem | undefine
   }
 }
 
+/** A recording's removal, for the list that offers Undo (rule 32). */
+function recordingRemoval(
+  client: RecordingsClient,
+  undoScope: string | undefined,
+  recordingId: string,
+  recording: TerminalRecordingListItem | undefined,
+): HeldRemoval {
+  const title = recording === undefined ? 'The recording' : getRecordingDisplayTitle(recording)
+  return {
+    // With no scope there is no list to offer Undo, and the removal asks.
+    scope: undoScope ?? 'recordings:none',
+    key: recordingId,
+    text: `${title} deleted.`,
+    failedTitle: `${title} was not deleted`,
+    commit: async () => {
+      await client.delete(recordingId)
+      client.invalidate()
+    },
+  }
+}
+
 /** One server's recordings, newest first, with search and date groups. */
-function useRecordingsLibrary(client: RecordingsClient) {
+function useRecordingsLibrary(client: RecordingsClient, undoScope?: string) {
   const confirm = useConfirm()
-  const [recordings, setRecordings] = useState<TerminalRecordingListItem[]>([])
+  const [loadedRecordings, setRecordings] = useState<TerminalRecordingListItem[]>([])
+  // A deleted recording leaves the timeline at once; the server is told when
+  // its Undo toast has gone (rule 32).
+  const removals = useHeldRemovals(undoScope)
+  const recordings = useMemo(
+    () => loadedRecordings.filter((recording) => !removals.held.has(recording.recordingId)),
+    [loadedRecordings, removals.held],
+  )
+  // Wherever the deletion was asked from, the timeline drops the row for good
+  // once the server has accepted it.
+  useEffect(
+    () =>
+      undoableRemovals.onRemoved((scope, recordingId) => {
+        if (scope !== undoScope) return
+        setRecordings((current) => current.filter((recording) => recording.recordingId !== recordingId))
+      }),
+    [undoScope],
+  )
   const [query, setQuery] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [listError, setListError] = useState<RecordingsListError>()
   const [loadedAt, setLoadedAt] = useState<number>()
+  const loadedAtRef = useRef<number | undefined>(undefined)
 
   const loadRecordings = useCallback(async (): Promise<TerminalRecordingListItem[]> => {
     setIsLoading(true)
-    setListError(undefined)
     try {
       // Every read here is a person asking for the current timeline: another
       // tab may have recorded or deleted since, so never answer from the cache.
       client.invalidate()
       const nextRecordings = (await client.list()).items.map(toRecordingMetadata)
       setRecordings(nextRecordings)
-      setLoadedAt(Date.now())
+      loadedAtRef.current = Date.now()
+      setLoadedAt(loadedAtRef.current)
+      // A failure is cleared by a read that works, not by asking again.
+      setListError(undefined)
       return nextRecordings
     } catch (error) {
-      setListError({
-        title: 'Recordings could not be read',
-        detail: error instanceof Error ? error.message : String(error),
-      })
+      const reason = error instanceof Error ? error.message : String(error)
+      // Rule 44: what was read before stays on show, and says how old it is.
+      setListError(
+        loadedAtRef.current === undefined
+          ? { title: 'Recordings could not be read', detail: reason }
+          : staleNotice({ what: 'recordings', loadedAt: loadedAtRef.current, reason }),
+      )
       return []
     } finally {
       setIsLoading(false)
@@ -569,9 +616,13 @@ function useRecordingsLibrary(client: RecordingsClient) {
   const deleteRecording = useCallback(
     async (recordingId: string): Promise<boolean> => {
       const listed = recordings.find((recording) => recording.recordingId === recordingId)
-      if (!(await confirm(deleteRecordingQuestion(listed)))) return false
       try {
-        await client.delete(recordingId)
+        const outcome = await removeWithUndo(
+          recordingRemoval(client, undoScope, recordingId, listed),
+          () => confirm(deleteRecordingQuestion(listed)),
+        )
+        if (outcome === 'cancelled') return false
+        if (outcome === 'removed') void loadRecordings()
       } catch (error) {
         setListError({
           title: 'The recording was not deleted',
@@ -579,14 +630,12 @@ function useRecordingsLibrary(client: RecordingsClient) {
         })
         return false
       }
-      setRecordings((current) => current.filter((recording) => recording.recordingId !== recordingId))
-      void loadRecordings()
       return true
     },
-    [client, confirm, loadRecordings, recordings],
+    [client, confirm, loadRecordings, recordings, undoScope],
   )
 
-  return { deleteRecording, groupedRecordings, isLoading, listError, loadRecordings, loadedAt, query, recordings, setQuery }
+  return { deleteFailure: removals.failure, clearDeleteFailure: removals.clearFailure, deleteRecording, groupedRecordings, isLoading, listError, loadRecordings, loadedAt, query, recordings, setQuery }
 }
 
 function RecordingsWindowContent({ client }: { readonly client: RecordingsClient }) {
@@ -648,7 +697,10 @@ export function RecordingsTimeline({
   server,
   isVisible,
   onOpen,
+  undoScope,
 }: {
+  /** Names this timeline as the place deletions of its recordings offer Undo. */
+  readonly undoScope?: string
   readonly client: RecordingsClient
   /** The server these recordings are on, where a person can choose another. */
   readonly server?: RecordingsServerChoice
@@ -656,7 +708,7 @@ export function RecordingsTimeline({
   readonly isVisible: boolean
   readonly onOpen: (recording: Readonly<{ recordingId: string; title: string }>) => void
 }) {
-  const library = useRecordingsLibrary(client)
+  const library = useRecordingsLibrary(client, undoScope)
   const { loadRecordings, recordings } = library
   const wasVisible = useRef(isVisible)
   useEffect(() => {
@@ -682,10 +734,18 @@ export function RecordingsTimeline({
       <SharedRecordingsLibraryPane
         groupedRecordings={library.groupedRecordings}
         {...(server === undefined ? {} : { server })}
-        {...(library.listError === undefined ? {} : { error: library.listError })}
+        {...(library.listError === undefined
+          ? library.deleteFailure === undefined
+            ? {}
+            : { error: library.deleteFailure }
+          : { error: library.listError })}
+        inPage={<UndoToast scope={undoScope} />}
         isLoading={library.isLoading}
         onQueryChange={library.setQuery}
-        onRefresh={() => void loadRecordings()}
+        onRefresh={() => {
+          library.clearDeleteFailure()
+          void loadRecordings()
+        }}
         onDelete={(recordingId) => void library.deleteRecording(recordingId)}
         updatedLabel={updatedLabel}
         onSelect={(recordingId) => {
@@ -710,7 +770,13 @@ export function RecordingReplay({
   onDeleted,
   onTitle,
   recordingId,
+  showTimeline,
+  undoScope,
 }: {
+  /** Brings that timeline forward, so its toast is on screen. */
+  readonly showTimeline?: () => void
+  /** The timeline that offers Undo for this recording's deletion. */
+  readonly undoScope?: string
   readonly client: RecordingsClient
   readonly onDeleted: () => void
   readonly onTitle?: (title: string) => void
@@ -754,9 +820,17 @@ export function RecordingReplay({
   }, [onTitle, recording])
 
   const onDelete = async () => {
-    if (recording === null || !(await confirm(deleteRecordingQuestion(recording)))) return
-    await client.delete(recording.recordingId)
-    onDeleted()
+    if (recording === null) return
+    // The replay closes, so the timeline comes forward first to offer Undo.
+    if (showTimeline !== undefined && undoScope !== undefined) {
+      showTimeline()
+      await undoableRemovals.whenHosted(undoScope)
+    }
+    const outcome = await removeWithUndo(
+      recordingRemoval(client, undoScope, recording.recordingId, recording),
+      () => confirm(deleteRecordingQuestion(recording)),
+    )
+    if (outcome !== 'cancelled') onDeleted()
   }
 
   return (
@@ -774,7 +848,12 @@ export function RecordingReplay({
             {...(error.detail === undefined ? {} : { detail: error.detail })}
           />
         )}
-        <RecordingsReplayPane client={client} onDelete={onDelete} selectedRecording={recording} />
+        <RecordingsReplayPane
+          client={client}
+          onDelete={onDelete}
+          deleteOffersUndo={showTimeline !== undefined && undoScope !== undefined}
+          selectedRecording={recording}
+        />
       </div>
     </Page>
   )
@@ -782,10 +861,13 @@ export function RecordingReplay({
 
 function RecordingsReplayPane({
   client,
+  deleteOffersUndo = false,
   onDelete,
   selectedRecording,
 }: {
   readonly client: RecordingsClient
+  /** Delete does not ask here, so its menu label has no ellipsis. */
+  readonly deleteOffersUndo?: boolean
   readonly onDelete: () => Promise<void>
   readonly selectedRecording: TerminalRecordingListItem | null
 }) {
@@ -1298,7 +1380,7 @@ function RecordingsReplayPane({
                   },
                   {
                     id: 'delete',
-                    label: 'Delete…',
+                    label: deleteOffersUndo ? 'Delete' : 'Delete…',
                     icon: Trash2,
                     danger: true,
                     onSelect: () => void onDelete(),

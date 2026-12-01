@@ -67,7 +67,12 @@ import {
 	leaveManagerSession,
 } from './sessionTransportHost';
 import { createWebClientId } from './webClientIdentity';
-import { ConfirmProvider, DesignRoot } from '@terminay/design-system';
+import {
+	ConfirmProvider,
+	DesignRoot,
+	formatClock,
+	LostStrip,
+} from '@terminay/design-system';
 import '@terminay/design-system/styles.css';
 import './index.css';
 
@@ -416,6 +421,7 @@ export default function SessionWorkspaceApp(): React.JSX.Element {
 						profileId={primary?.profileId}
 						error={error}
 						retryStatus={retryStatus}
+						onRetry={recoverConnection}
 						action={
 							remoteRecoveryUi ? (
 								<>
@@ -544,25 +550,50 @@ export default function SessionWorkspaceApp(): React.JSX.Element {
  * server is being upgraded, its modal stays above the workspace and any
  * recovery controls shown after a failed attempt.
  */
+/**
+ * The one statement of an outage (rule 57).
+ *
+ * A session that reconnects on its own says so in the shared lost strip along
+ * the bottom edge, over the last line, where nothing typed would arrive
+ * anyway: the output stays readable and nothing resizes. A window on a remote
+ * server keeps its panel, because that state also has to lead to the other
+ * servers.
+ */
 function SessionReconnecting({
 	error,
 	profileId,
 	action,
 	retryStatus,
+	onRetry,
 }: Readonly<{
 	error: string | undefined;
 	profileId: string | undefined;
 	action?: ReactNode;
 	retryStatus?: string;
+	onRetry?: () => void;
 }>) {
 	const upgrade = useServerUpgradeProgress(profileId);
+	// Since when: this surface is mounted for exactly as long as the outage.
+	const [since] = useState(() => Date.now());
 	if (showsUpgradeModal(upgrade) && (action === undefined || error === undefined))
 		return null;
+	if (action === undefined)
+		return (
+			<div
+				className="session-workspace__reconnecting session-workspace__reconnecting--strip tds-dark"
+				aria-busy="true"
+			>
+				<LostStrip
+					since={formatClock(since)}
+					{...(error === undefined && retryStatus === undefined
+						? {}
+						: { detail: sentence(error ?? retryStatus ?? '') })}
+					{...(onRetry === undefined ? {} : { onRetry })}
+				/>
+			</div>
+		);
 	return (
-		<div
-			className="session-workspace__reconnecting"
-			aria-busy={action === undefined ? true : undefined}
-		>
+		<div className="session-workspace__reconnecting">
 			<LoadingDots />
 			<p role="status">
 				{error ?? retryStatus ?? 'Terminal stream stalled. Reconnecting…'}
@@ -570,6 +601,12 @@ function SessionReconnecting({
 			{action}
 		</div>
 	);
+}
+
+/** A reason as the strip writes it: one sentence, ended once. */
+function sentence(text: string): string {
+	const trimmed = text.trim();
+	return /[.!?…]$/u.test(trimmed) ? trimmed : `${trimmed}.`;
 }
 
 /** What the shell shows. An unreachable primary is presented as idle, as it

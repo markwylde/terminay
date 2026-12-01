@@ -82,6 +82,9 @@ export type ServerBots = Readonly<{
 	transport: TerminayClientFacade;
 	status: 'loading' | 'ready' | 'error';
 	error?: string;
+	/** When the bots on show were last listed. A failed refresh keeps them and
+	 * this time, so the list can say how old it is (rule 44). */
+	loadedAt?: number;
 	warning?: string;
 	reportWarning?: (warning: string) => void;
 	revision: number;
@@ -284,6 +287,7 @@ function startController(
 				agents,
 				status: 'ready',
 				error: undefined,
+				loadedAt: Date.now(),
 			});
 			await Promise.all(bots.map((bot) => loadBot(bot.id)));
 		} catch (error) {

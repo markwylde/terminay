@@ -443,6 +443,21 @@ export function emptyReason(
 	return { kind: 'noMatches' };
 }
 
+/** The sources that failed, each with its forge's name, its origin and why. Undefined when none did. */
+export function failedSourcesText(
+	sources: readonly ForgeSourceOutcomeView[],
+	displayNames: ReadonlyMap<string, string>,
+): string | undefined {
+	const failed = sources.filter((source) => source.state === 'failed');
+	if (failed.length === 0) return undefined;
+	return failed
+		.map(
+			(source) =>
+				`${forgeName(source.sourceId, displayNames)}${source.origin === undefined ? '' : ` (${source.origin})`} could not be reached${source.error === undefined ? '' : `: ${source.error}`}`,
+		)
+		.join(' · ');
+}
+
 /** Split body text into plain text and links; nothing is ever HTML. */
 export function linkify(text: string): Array<{ text: string; url?: string }> {
 	const parts: Array<{ text: string; url?: string }> = [];

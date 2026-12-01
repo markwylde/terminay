@@ -44,6 +44,8 @@ export type RecordingTabHost = Readonly<{
 		target: Readonly<{ serverId: string; recordingId: string }>,
 	) => void;
 	close: () => void;
+	/** Bring the timeline forward, where it can offer Undo for a deletion. */
+	showTimeline?: () => void;
 	setTitle: (title: string) => void;
 }>;
 
@@ -65,6 +67,9 @@ function useRecordingsClient(
 		[applicationClient],
 	);
 }
+
+/** The timeline that offers Undo for one server's recordings. */
+const recordingsUndoScope = (serverId: string) => `recordings:${serverId}`;
 
 export function RecordingsListPanel({
 	data,
@@ -121,6 +126,7 @@ export function RecordingsListPanel({
 					// A different server is a different timeline.
 					key={serverId}
 					client={client}
+					undoScope={recordingsUndoScope(serverId)}
 					{...(selection.showsSelector
 						? {
 								server: {
@@ -183,6 +189,10 @@ export function RecordingReplayPanel({
 			<RecordingReplay
 				client={client}
 				recordingId={recordingId}
+				undoScope={recordingsUndoScope(serverId)}
+				{...(host.showTimeline === undefined
+					? {}
+					: { showTimeline: host.showTimeline })}
 				onDeleted={host.close}
 				onTitle={host.setTitle}
 			/>

@@ -25,6 +25,10 @@ import {
 	type TerminayMcpPermissionPolicy,
 	type TerminayMcpPermissions,
 } from './types/settings.ts';
+import {
+	DEFAULT_STATUS_BAR_ARRANGEMENT,
+	normalizeStatusBarArrangement,
+} from './workspace/statusBarArrangement.ts';
 
 type SettingsInputKind =
 	| 'boolean'
@@ -462,6 +466,7 @@ export const defaultTerminalSettings: TerminalSettings = {
 		enabled: false,
 		intervalSeconds: 5,
 	},
+	statusBarItems: DEFAULT_STATUS_BAR_ARRANGEMENT,
 	activityIndicators: {
 		amberDelaySeconds: 0,
 		greenDelaySeconds: 1,
@@ -3096,6 +3101,7 @@ export function normalizeTerminalSettings(
 				? input.showStatusBarCompact
 				: defaultTerminalSettings.showStatusBarCompact,
 		hostStats: normalizeHostStatsSettings(input.hostStats),
+		statusBarItems: normalizeStatusBarArrangement(input.statusBarItems),
 		activityIndicators: {
 			amberDelaySeconds: clampNumber(
 				Number(activityIndicatorsInput.amberDelaySeconds),

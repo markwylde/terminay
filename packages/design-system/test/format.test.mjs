@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
 	cutPath,
 	formatAgo,
+	formatClock,
 	formatDate,
 	formatDuration,
 	formatFull,
@@ -69,4 +70,11 @@ test('a path is cut at its start', () => {
 	assert.equal(cutPath('/var/lib/projects/terminay/src/App.tsx', 24), '…/terminay/src/App.tsx');
 	assert.equal(cutPath('src/App.tsx', 24), 'src/App.tsx');
 	assert.equal(cutPath('/a/very-long-file-name-that-cannot-fit.tsx', 10), '…/very-long-file-name-that-cannot-fit.tsx');
+});
+
+test('a clock time is 24-hour, in the zone asked for', () => {
+	const at = Date.UTC(2026, 10, 30, 12, 4);
+	assert.equal(formatClock(at, { timeZone: 'UTC' }), '12:04');
+	assert.equal(formatClock(at, { timeZone: 'Asia/Tokyo' }), '21:04');
+	assert.equal(formatClock(Number.NaN), '');
 });

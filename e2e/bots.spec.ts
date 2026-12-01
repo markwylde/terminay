@@ -1695,6 +1695,51 @@ test.describe('Home: Bots', () => {
 		});
 	});
 
+	test('deleting a memory offers Undo, and its file goes only when the toast has gone', async ({
+		mainWindow,
+		tempDir,
+	}, testInfo) => {
+		test.setTimeout(180_000);
+		await setEngineDown(tempDir, false);
+		await engineReady(mainWindow);
+		const tab = await createBot(mainWindow, 'Scribe');
+		await tab.locator('[data-terminay-bot-config-tab="memories"]').click();
+		const panel = tab.locator('[data-terminay-bot-panel="memories"]');
+		await panel.locator('[data-terminay-bot-memory-new]').click();
+		const draft = panel.locator('[data-terminay-bot-memory-editor="new"]');
+		await draft.locator('[data-terminay-bot-memory-title]').fill('Deploy notes');
+		await draft
+			.locator('[data-terminay-bot-memory-text]')
+			.fill('Deploy on Fridays.\n');
+		await draft.locator('[data-terminay-bot-memory-save]').click();
+		const row = panel.locator('[data-terminay-bot-memory]', {
+			hasText: 'Deploy notes',
+		});
+		await expect(row).toBeVisible();
+
+		// Nothing is asked: the memory leaves the list and the toast offers Undo.
+		await row.click();
+		await panel.getByRole('button', { name: 'Delete', exact: true }).click();
+		const toast = mainWindow.locator('.tds-toast');
+		await expect(toast).toContainText('Deploy notes deleted.');
+		await expect(row).toHaveCount(0);
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('memory-delete-undo.png'),
+		});
+		await toast.getByRole('button', { name: 'Undo' }).click();
+		await expect(toast).toHaveCount(0);
+		await expect(row).toBeVisible();
+
+		// Deleted again and the toast closed, the file is gone for good.
+		await row.click();
+		await panel.getByRole('button', { name: 'Delete', exact: true }).click();
+		await expect(row).toHaveCount(0);
+		await toast.getByRole('button', { name: 'Close' }).click();
+		await expect(toast).toHaveCount(0);
+		await panel.getByRole('searchbox').fill('Deploy');
+		await expect(panel.getByText('No memories match.')).toBeVisible();
+	});
+
 	test('Stop ends a held turn, whether the agent honours the cancel or not', async ({
 		mainWindow,
 		tempDir,

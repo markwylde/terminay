@@ -1,9 +1,15 @@
-import { formatSize } from '@terminay/design-system';
+import { Dark, formatSize, IconButton, Popup } from '@terminay/design-system';
 import type { DockviewApi, IDockviewPanel } from 'dockview-react';
 import { Folder, GitBranch, Monitor, Smartphone, Tablet } from 'lucide-react';
-import { type Ref, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type Ref, useCallback, useEffect, useRef, useState } from 'react';
 import { LiveTerminalTitle } from '../shared/useWorkspaceProjection';
 import { type HostStatsItem, hostStatsSparklinePoints } from './hostStatsModel';
+import {
+	DEFAULT_STATUS_BAR_ARRANGEMENT,
+	type StatusBarArrangement,
+	type StatusBarItemId,
+	statusBarItemName,
+} from './statusBarArrangement';
 import {
 	firstChangedSegmentIndex,
 	findContainingWorktree,
@@ -33,6 +39,11 @@ type WorkspaceStatusBarProps = {
 	pixelSlotRef?: Ref<HTMLDivElement>;
 	/** Host stats of the active tab's server, when the preference is on. */
 	hostStats?: readonly HostStatsItem[];
+	/** Which items sit in the bar and in the popup, in order (rule 54). */
+	arrangement?: StatusBarArrangement;
+	/** The popup is the caller's to hold, so it can stop measuring what is out of view. */
+	popupOpen?: boolean;
+	onPopupOpenChange?: (open: boolean) => void;
 };
 
 const SPARKLINE_WIDTH = 32;
@@ -89,40 +100,150 @@ const DEVICE_ICONS: Record<RemoteDeviceKind, typeof Smartphone> = {
 	tablet: Tablet,
 };
 
+/** The button at the end of the bar and the items kept behind it. It opens as
+ * one shape with its button, or as a sheet on a phone. */
+function StatusBarPopup({
+	children,
+	onOpenChange,
+	open,
+}: Readonly<{ children: ReactNode; open: boolean; onOpenChange: (open: boolean) => void }>) {
+	const button = useRef<HTMLButtonElement>(null);
+	const body = useRef<HTMLDivElement>(null);
+	const [join, setJoin] = useState<string | null>(null);
+	return (
+		<Dark>
+			<IconButton
+				aria-expanded={open}
+				aria-haspopup="dialog"
+				className="tds-joined workspace-status-bar__more"
+				data-open={join ?? undefined}
+				data-testid="workspace-status-bar-more"
+				icon="more"
+				label="More status"
+				onClick={() => onOpenChange(!open)}
+				ref={button}
+			/>
+			<Popup
+				anchor={button}
+				focus={() => body.current}
+				onClose={() => onOpenChange(false)}
+				onJoin={setJoin}
+				open={open}
+				title="More status"
+				width={320}
+			>
+				<div
+					className="workspace-status-bar-popup"
+					data-testid="workspace-status-bar-popup"
+					ref={body}
+					tabIndex={-1}
+				>
+					{children}
+				</div>
+			</Popup>
+		</Dark>
+	);
+}
+
 export function WorkspaceStatusBar({
+	arrangement = DEFAULT_STATUS_BAR_ARRANGEMENT,
 	hostStats,
+	onPopupOpenChange,
 	onToggleConnectionMenu,
 	pixelSlotRef,
+	popupOpen = false,
 	remote,
 	slotRef,
 }: WorkspaceStatusBarProps) {
+	const [ownPopupOpen, setOwnPopupOpen] = useState(false);
+	const isPopupOpen = onPopupOpenChange === undefined ? ownPopupOpen : popupOpen;
+	const setPopupOpen = onPopupOpenChange ?? setOwnPopupOpen;
+	const item = (id: StatusBarItemId, inPopup: boolean): ReactNode => {
+		switch (id) {
+			case 'focused':
+				return <div className="workspace-status-bar__focused" key={id} ref={slotRef} />;
+			case 'host':
+				return hostStats === undefined ? null : <HostStatsStrip items={hostStats} key={id} />;
+			case 'pixel':
+				return <div className="workspace-status-bar__pixel" key={id} ref={pixelSlotRef} />;
+			case 'space':
+				return <span className="workspace-status-bar__space" data-status-item={id} key={id} />;
+			case 'separator':
+				return (
+					<span
+						aria-hidden="true"
+						className="workspace-status-bar__separator"
+						data-status-item={id}
+						key={id}
+					/>
+				);
+			case 'remote':
+				return (
+					<button
+						aria-label={remote.accessibleLabel}
+						className={`workspace-status-bar__remote workspace-status-bar__remote--${remote.tone}`}
+						key={id}
+						onClick={() => {
+							if (inPopup) setPopupOpen(false);
+							onToggleConnectionMenu();
+						}}
+						// The connection menu closes on an outside mousedown. Keep this
+						// button's own mousedown from reaching that listener so a click
+						// toggles the menu instead of closing and reopening it.
+						onMouseDown={(event) => event.stopPropagation()}
+						title={remote.accessibleLabel}
+						type="button"
+					>
+						{remote.devices.length > 0 ? (
+							<span className="workspace-status-bar__devices" aria-hidden="true">
+								{remote.devices.map((kind, index) => {
+									const Icon = DEVICE_ICONS[kind];
+									return <Icon key={index} size={13} strokeWidth={2} />;
+								})}
+							</span>
+						) : null}
+						{/* In the popup there is room to say it, and a dot alone says too little. */}
+						{remote.label || inPopup ? (
+							<span className="workspace-status-bar__remote-label">
+								{remote.label || remote.accessibleLabel}
+							</span>
+						) : null}
+						<span className="workspace-status-bar__dot" aria-hidden="true" />
+					</button>
+				);
+		}
+	};
+	// With nothing in the bar to take the spare width, the popup's button
+	// would sit at the start; the bar's end is where it belongs.
+	const stretches = arrangement.bar.some((id) => id === 'focused' || id === 'space');
+	// Server load has nothing to show until the device has asked for it.
+	const kept = arrangement.popup.filter((id) => id !== 'host' || hostStats !== undefined);
 	return (
 		<footer className="workspace-status-bar" data-testid="workspace-status-bar">
-			<div className="workspace-status-bar__focused" ref={slotRef} />
-			{hostStats === undefined ? null : <HostStatsStrip items={hostStats} />}
-			<div className="workspace-status-bar__pixel" ref={pixelSlotRef} />
-			<button
-				aria-label={remote.accessibleLabel}
-				className={`workspace-status-bar__remote workspace-status-bar__remote--${remote.tone}`}
-				onClick={onToggleConnectionMenu}
-				// The connection menu closes on an outside mousedown. Keep this
-				// button's own mousedown from reaching that listener so a click
-				// toggles the menu instead of closing and reopening it.
-				onMouseDown={(event) => event.stopPropagation()}
-				title={remote.accessibleLabel}
-				type="button"
-			>
-				{remote.devices.length > 0 ? (
-					<span className="workspace-status-bar__devices" aria-hidden="true">
-						{remote.devices.map((kind, index) => {
-							const Icon = DEVICE_ICONS[kind];
-							return <Icon key={index} size={13} strokeWidth={2} />;
-						})}
-					</span>
-				) : null}
-				{remote.label ? <span className="workspace-status-bar__remote-label">{remote.label}</span> : null}
-				<span className="workspace-status-bar__dot" aria-hidden="true" />
-			</button>
+			{arrangement.bar.map((id) => item(id, false))}
+			{kept.length === 0 ? null : (
+				<>
+					{stretches ? null : <span className="workspace-status-bar__space" data-status-filler="" />}
+					<StatusBarPopup onOpenChange={setPopupOpen} open={isPopupOpen}>
+						{kept.map((id) =>
+							id === 'separator' ? (
+								item(id, true)
+							) : (
+								<div
+									className="workspace-status-bar-popup__item"
+									data-status-item={id}
+									key={id}
+								>
+									<span className="workspace-status-bar-popup__name">
+										{statusBarItemName(id)}
+									</span>
+									{item(id, true)}
+								</div>
+							),
+						)}
+					</StatusBarPopup>
+				</>
+			)}
 		</footer>
 	);
 }

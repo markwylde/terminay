@@ -1241,17 +1241,23 @@ test('Environment › Overview settings: default proxy, limits and idle stop sav
 		const cpus = settings.locator('[data-terminay-bot-env-limit="cpus"]');
 		await cpus.fill('0');
 		assert.match(await settings.innerText(), /CPUs must be more than 0/);
-		// Save limits always answers: a wrong field gets the focus and nothing is saved.
-		const saveLimits = settings.locator('[data-terminay-bot-env-limits-save]');
-		assert.equal(await saveLimits.isDisabled(), false);
-		await saveLimits.click();
+		// Limits save on leaving the field (rule 33): there is no Save button,
+		// and a wrong value saves nothing and is marked not saved.
 		assert.equal(
-			await cpus.evaluate((field) => field === document.activeElement),
-			true,
+			await settings.locator('[data-terminay-bot-env-limits-save]').count(),
+			0,
+		);
+		await cpus.press('Tab');
+		const limitsState = settings.locator('[data-terminay-bot-env-limits-state]');
+		assert.equal(
+			await limitsState.getAttribute('data-terminay-bot-env-limits-state'),
+			'unsaved',
 		);
 		assert.equal((await calls(page, 'setSettings')).length, 0);
 		await cpus.fill('4');
-		await settings.locator('[data-terminay-bot-env-limits-save]').click();
+		assert.match(await limitsState.innerText(), /Not saved yet/);
+		assert.equal((await calls(page, 'setSettings')).length, 0);
+		await cpus.press('Tab');
 		await page.waitForFunction(
 			() => window.__calls.filter((c) => c.op === 'setSettings').length === 1,
 		);
@@ -1277,6 +1283,19 @@ test('Environment › Overview settings: default proxy, limits and idle stop sav
 			null,
 		);
 		await shot(page, 'environment-settings');
+
+		// A limit also saves a second after the last key, with focus still in it.
+		const pids = settings.locator('[data-terminay-bot-env-limit="pids"]');
+		await pids.fill('256');
+		assert.equal((await calls(page, 'setSettings')).length, 2);
+		await page.waitForFunction(
+			() => window.__calls.filter((c) => c.op === 'setSettings').length === 3,
+		);
+		assert.equal((await calls(page, 'setSettings'))[2].args[0].limits.pids, 256);
+		assert.equal(
+			await pids.evaluate((field) => field === document.activeElement),
+			true,
+		);
 	} finally {
 		await page.close();
 	}

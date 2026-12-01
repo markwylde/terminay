@@ -136,3 +136,84 @@ test('Load more appends the next page', async () => {
 	assert.deepEqual(controller.current.items.map((entry) => entry.item.reference.number), [1, 2, 3]);
 	assert.equal(controller.current.nextCursor, undefined);
 });
+
+test('a refresh that fails keeps the loaded items and says when they are from', async () => {
+	let clock = 1_000;
+	const { controller, calls, states } = harness(() => clock);
+	controller.setRequest({ scope: 'reviewRequested' });
+	controller.setVisible(true);
+	calls[0]?.answer.resolve(page([1, 2]));
+	await flush();
+	assert.equal(states.at(-1)?.staleSince, undefined);
+
+	clock = 9_000;
+	controller.refresh();
+	calls[1]?.answer.reject(new Error('offline'));
+	await flush();
+	const failed = states.at(-1);
+	assert.deepEqual(failed?.items.map((entry) => entry.item.reference.number), [1, 2]);
+	assert.equal(failed?.error, 'offline');
+	assert.equal(failed?.staleSince, 1_000, 'the time of the load that is on show');
+
+	// A second failure does not move the time forward.
+	clock = 12_000;
+	controller.refresh();
+	calls[2]?.answer.reject(new Error('offline'));
+	await flush();
+	assert.equal(states.at(-1)?.staleSince, 1_000);
+
+	// A refresh that works shows the new answer and is no longer stale.
+	clock = 15_000;
+	controller.refresh();
+	calls[3]?.answer.resolve(page([3]));
+	await flush();
+	const fresh = states.at(-1);
+	assert.deepEqual(fresh?.items.map((entry) => entry.item.reference.number), [3]);
+	assert.equal(fresh?.staleSince, undefined);
+	assert.equal(fresh?.error, undefined);
+	assert.equal(fresh?.fetchedAt, 15_000);
+});
+
+test('a source that fails on refresh keeps the items it answered before', async () => {
+	let clock = 1_000;
+	const { controller, calls, states } = harness(() => clock);
+	controller.setRequest({ scope: 'reviewRequested' });
+	controller.setVisible(true);
+	calls[0]?.answer.resolve(page([1, 2]));
+	await flush();
+
+	clock = 9_000;
+	controller.refresh();
+	calls[1]?.answer.resolve({ items: [], sources: [{ sourceId: 's', state: 'failed', error: 'did not answer' }] });
+	await flush();
+	const kept = states.at(-1);
+	assert.deepEqual(kept?.items.map((entry) => entry.item.reference.number), [1, 2]);
+	assert.equal(kept?.staleSince, 1_000);
+	assert.equal(kept?.sources[0]?.state, 'failed');
+
+	clock = 12_000;
+	controller.refresh();
+	calls[2]?.answer.resolve({ items: [], sources: [{ sourceId: 's', state: 'ok' }] });
+	await flush();
+	assert.deepEqual(states.at(-1)?.items, [], 'the source answered: its items are what it says');
+	assert.equal(states.at(-1)?.staleSince, undefined);
+});
+
+test('a failed first load, or a failure after a new query, has nothing to keep', async () => {
+	const { controller, calls, states } = harness(() => 5);
+	controller.setRequest({ scope: 'reviewRequested' });
+	controller.setVisible(true);
+	calls[0]?.answer.reject(new Error('offline'));
+	await flush();
+	assert.deepEqual(states.at(-1)?.items, []);
+	assert.equal(states.at(-1)?.staleSince, undefined);
+
+	controller.refresh();
+	calls[1]?.answer.resolve(page([1]));
+	await flush();
+	controller.setRequest({ scope: 'authored' });
+	calls[2]?.answer.resolve({ items: [], sources: [{ sourceId: 's', state: 'failed' }] });
+	await flush();
+	assert.deepEqual(states.at(-1)?.items, [], 'another query never shows the last query’s items');
+	assert.equal(states.at(-1)?.staleSince, undefined);
+});

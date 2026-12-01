@@ -220,6 +220,12 @@ export function SharedConnectionsRouteBody({
 	}>();
 	const [rename, setRename] = useState<ServerRow>();
 	const [renameLabel, setRenameLabel] = useState('');
+	/** Save name was pressed with no name: the field says so (rule 34). */
+	const [renameAsked, setRenameAsked] = useState(false);
+	const renameMissing =
+		renameAsked && renameLabel.trim().length === 0
+			? 'Give the connection a name.'
+			: undefined;
 	const [showPair, setShowPair] = useState(presentation === 'pairing');
 	const [pairingUrl, setPairingUrl] = useState('');
 	const activePairingAttempt = useRef<string | null>(null);
@@ -512,6 +518,12 @@ export function SharedConnectionsRouteBody({
 				event.preventDefault();
 				const row = rename;
 				const label = renameLabel.trim();
+				if (label.length === 0) {
+					setRenameAsked(true);
+					event.currentTarget.querySelector('input')?.focus();
+					return;
+				}
+				setRenameAsked(false);
 				void mutate(
 					'rename',
 					async () => {
@@ -533,13 +545,16 @@ export function SharedConnectionsRouteBody({
 					<input
 						value={renameLabel}
 						maxLength={256}
-						required
+						aria-invalid={renameMissing === undefined ? undefined : true}
 						onChange={(event) => setRenameLabel(event.target.value)}
 					/>
 				</label>
+				{renameMissing === undefined ? null : (
+					<span role="alert">{renameMissing}</span>
+				)}
 			</div>
 			<div className="shared-connections__action-panel-actions">
-				<button type="submit" disabled={renameLabel.trim().length === 0}>
+				<button type="submit">
 					Save name
 				</button>
 				<button type="button" onClick={() => setRename(undefined)}>
@@ -986,6 +1001,11 @@ export function SharedConnectionsRouteBody({
 			].filter(Boolean);
 			const saveName = () => {
 				const label = renameLabel.trim();
+				if (label.length === 0) {
+					setRenameAsked(true);
+					return 'connection-name';
+				}
+				setRenameAsked(false);
 				void mutate(
 					'rename',
 					async () => {
@@ -1037,19 +1057,16 @@ export function SharedConnectionsRouteBody({
 							{renaming ? (
 								<Field
 									label="Connection name"
+									name="connection-name"
 									value={renameLabel}
 									maxLength={256}
-									required
+									error={renameMissing}
 									onChange={setRenameLabel}
 								/>
 							) : null}
 							{renaming ? (
 								<Actions>
-									<Button
-										kind="primary"
-										type="submit"
-										off={renameLabel.trim().length === 0}
-									>
+									<Button kind="primary" type="submit">
 										Save name
 									</Button>
 									<Button onClick={() => setRename(undefined)}>Cancel</Button>

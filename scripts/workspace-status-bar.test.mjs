@@ -38,12 +38,13 @@ test('the status bar sits below the workspace and never polls the working direct
 	assert.doesNotMatch(statusBar, /setInterval/u);
 });
 
-test('host stats sit before Pixel and are watched only while shown and visible', async () => {
+test('host stats sit before Pixel by default and are watched only while shown and in view', async () => {
+	// The bar draws its items in the arranged order; nothing saved is this order.
+	const model = await read('src/workspace/statusBarArrangement.ts');
+	assert.match(model, /bar: \['focused', 'host', 'pixel', 'remote'\],\s*popup: \[\],/u);
 	const bar = await read('src/workspace/WorkspaceStatusBar.tsx');
 	const render = bar.slice(bar.indexOf('<footer className="workspace-status-bar"'));
-	const host = render.indexOf('<HostStatsStrip');
-	assert.ok(host > render.indexOf('workspace-status-bar__focused'));
-	assert.ok(host < render.indexOf('workspace-status-bar__pixel'));
+	assert.match(render, /arrangement\.bar\.map\(\(id\) => item\(id, false\)\)/u);
 
 	const hook = await read('src/workspace/useHostStats.ts');
 	assert.match(hook, /options\.shown && visible && facade !== undefined/u);
@@ -53,7 +54,15 @@ test('host stats sit before Pixel and are watched only while shown and visible',
 	assert.doesNotMatch(hook, /setInterval|setTimeout/u);
 
 	const app = await read('src/App.tsx');
-	assert.match(app, /shown: settings\.hostStats\.enabled && isStatusBarVisible/u);
+	assert.match(
+		app,
+		/shown: settings\.hostStats\.enabled && isStatusBarVisible && isHostStatsInView/u,
+	);
+	// In the popup it is in view only while the popup is open.
+	assert.match(
+		app,
+		/statusBarItems\.bar\.includes\('host'\) \|\|\s*\(isStatusBarPopupOpen && statusBarItems\.popup\.includes\('host'\)\)/u,
+	);
 });
 
 test('the server sampler cites its owner approval (ADR-0028)', async () => {
@@ -67,4 +76,18 @@ test('the Settings window can change the nested host stats setting', async () =>
 	const start = source.indexOf('const allowedRoots');
 	const roots = source.slice(start, source.indexOf(']);', start));
 	assert.match(roots, /'hostStats'/u);
+});
+
+test('Settings offers the status bar items under Appearance > Status Bar and saves each move', async () => {
+	const source = await read('src/components/SettingsWindow.tsx');
+	assert.match(
+		source,
+		/section\.id === 'status-bar' \? \(\s*<StatusBarItemsSetting\s*value=\{draft\.statusBarItems\}/u,
+	);
+	assert.match(source, /saveDraft\(\{ \.\.\.draftRef\.current, statusBarItems: next \}\)/u);
+	const editor = await read('src/components/settings/StatusBarItemsSetting.tsx');
+	for (const label of ['Move left', 'Move right', 'Move to bar', 'Move to popup', 'Do not use', 'Reset status bar']) {
+		assert.ok(editor.includes(label), label);
+	}
+	assert.match(editor, /draggable/u);
 });

@@ -401,19 +401,30 @@ test.describe('recordings in Home', () => {
     await expect(replay).toHaveAttribute('data-terminay-home-tab-panel', /^recording:/)
     const dialogs = await appHarness.dialogs()
     await dialogs.clearCalls()
-    await dialogs.queueConfirm(true)
     await replay.getByRole('button', { name: 'Delete' }).click()
-    // The question names the recording and says it cannot be undone.
-    await expect
-      .poll(async () => (await dialogs.getCalls()).at(-1))
-      .toMatchObject({
-        kind: 'confirm',
-        message: expect.stringMatching(/^Delete .+\?\n\nThe recording is permanently removed\. This cannot be undone\.$/),
-        response: true,
-      })
 
-    // The replay closes and the timeline, read afresh, no longer lists it.
+    // Nothing is asked. The replay closes, and the timeline no longer lists
+    // the recording and offers Undo.
     await expect(frontHomeTab(mainWindow)).toHaveAttribute('data-terminay-home-tab-panel', 'section:recordings')
+    const toast = recordingsTab(mainWindow).locator('.tds-toast')
+    await expect(toast).toContainText('deleted.')
+    await expect(timelineItems(mainWindow)).toHaveCount(rowsBefore - 1)
+    expect((await dialogs.getCalls()).filter((call) => call.kind === 'confirm')).toEqual([])
+
+    // Undo puts it back: the server was never told.
+    await toast.getByRole('button', { name: 'Undo' }).click()
+    await expect(toast).toHaveCount(0)
+    await expect(timelineItems(mainWindow)).toHaveCount(rowsBefore)
+    await recordingsTab(mainWindow).getByRole('button', { name: 'Refresh recordings' }).click()
+    await expect(timelineItems(mainWindow)).toHaveCount(rowsBefore)
+
+    // Deleted from its row and the toast closed, it is gone after a fresh read.
+    await recordingsTab(mainWindow).getByRole('button', { name: /^More for /u }).first().click()
+    await mainWindow.getByRole('menuitem', { name: 'Delete', exact: true }).click()
+    await expect(timelineItems(mainWindow)).toHaveCount(rowsBefore - 1)
+    await toast.getByRole('button', { name: 'Close' }).click()
+    await expect(toast).toHaveCount(0)
+    await recordingsTab(mainWindow).getByRole('button', { name: 'Refresh recordings' }).click()
     await expect(timelineItems(mainWindow)).toHaveCount(rowsBefore - 1)
   })
 })

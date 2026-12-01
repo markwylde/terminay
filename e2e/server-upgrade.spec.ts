@@ -698,6 +698,7 @@ test('a server that restarts and rolls back says why and keeps its warning', asy
 		await expect(mainWindow.getByText('Terminal stream stalled')).toHaveCount(
 			0,
 		);
+		await expect(mainWindow.getByText(/Offline since/u)).toHaveCount(0);
 		await expect(mainWindow.getByText('Connection lost')).toHaveCount(0);
 		// Keep the same DOM node through a failed connection attempt, not only
 		// the first transport drop. The full-screen recovery surface may be

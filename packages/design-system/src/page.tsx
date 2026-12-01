@@ -18,7 +18,12 @@ import { Row } from './rows.tsx';
 
 type Data = Record<`data-${string}`, string | undefined>;
 
-type ToastContent = { text: string; undo?: () => void };
+export type ToastContent = {
+	text: string;
+	undo?: () => void;
+	/** Called once when the toast leaves without Undo: its time ran out, it was closed, another took its place, or its page went away. */
+	done?: () => void;
+};
 type PageValue = { wide: boolean; toast: (toast: ToastContent) => void };
 const PageContext = createContext<PageValue | null>(null);
 
@@ -45,6 +50,20 @@ function Toast({ toast, onDone }: { toast: ToastContent; onDone: () => void }) {
 	const left = useRef(TOAST);
 	const done = useRef(onDone);
 	done.current = onDone;
+	const undone = useRef(false);
+	const gone = useRef(false);
+	const leaving = useRef(toast.done);
+	leaving.current = toast.done;
+	useEffect(() => {
+		gone.current = false;
+		return () => {
+			gone.current = true;
+			// Strict mode unmounts and mounts again at once; only a toast that stays gone has left.
+			queueMicrotask(() => {
+				if (gone.current && !undone.current) leaving.current?.();
+			});
+		};
+	}, []);
 	useEffect(() => {
 		if (held) return;
 		const from = Date.now();
@@ -68,6 +87,7 @@ function Toast({ toast, onDone }: { toast: ToastContent; onDone: () => void }) {
 				<Button
 					kind="quiet"
 					onClick={() => {
+						undone.current = true;
 						toast.undo?.();
 						onDone();
 					}}

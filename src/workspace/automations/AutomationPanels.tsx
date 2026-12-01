@@ -68,6 +68,9 @@ import {
 	useState,
 } from 'react';
 import type { WorkspaceConnectionContext } from '../../shared/connections/connectionRegistry';
+import { staleNotice } from '../../shared/staleContent';
+import { removeWithUndo, undoableRemovals } from '../../shared/undoableRemovals';
+import { UndoToast, useHeldRemovals } from '../../shared/useUndoableRemovals';
 import {
 	isReservedWorkspaceProject,
 	type ServerWorkspaceSnapshot,
@@ -154,6 +157,9 @@ export type AutomationTabHost = Readonly<{
 }>;
 
 const AUTOMATION_SPACE_KIND = 'automations';
+
+/** The list that offers Undo for one server's automations. */
+const automationUndoScope = (serverId: string) => `automations:${serverId}`;
 
 /** A time as every automation screen writes it: Today 06:00, Mon 09:00, 1 Dec 08:00. */
 function formatTime(at: number, now: number): string {
@@ -574,8 +580,12 @@ function useBinding(
 					? 'unsupported'
 					: 'loading',
 		};
-	if (data.status === 'error') return { state: 'error', data };
-	if (data.status !== 'ready') return { state: 'loading' };
+	// A refresh that failed keeps what was read before on show (rule 44); only
+	// a server that was never read has nothing but the error to show.
+	if (data.loadedAt === undefined) {
+		if (data.status === 'error') return { state: 'error', data };
+		if (data.status !== 'ready') return { state: 'loading' };
+	}
 	return {
 		state: 'ready',
 		data,
@@ -642,6 +652,29 @@ function serverNote(
 	);
 	if (named.length < 2) return undefined;
 	return named.find((candidate) => candidate.serverId === serverId)?.label;
+}
+
+/** Says that the automations on show are from before a refresh failed (rule 44). */
+function staleAutomationsBanner(
+	data: ServerAutomations | undefined,
+	now: number,
+): ReactNode {
+	if (data?.status !== 'error' || data.loadedAt === undefined) return null;
+	const notice = staleNotice({
+		what: 'automations',
+		loadedAt: data.loadedAt,
+		now,
+		reason: data.error,
+	});
+	return (
+		<Banner
+			role="status"
+			title={notice.title}
+			detail={notice.detail}
+			action={{ label: 'Retry', onPress: data.refresh }}
+			data={{ 'data-terminay-automations-stale': 'true' }}
+		/>
+	);
 }
 
 function useActionError() {
@@ -739,7 +772,18 @@ export function AutomationsListPanel({ data: shared, host }: PanelProps) {
 	const { space } = useAutomationSpace(context);
 	const { errorBanner, perform } = useActionError();
 
-	const list = data?.automations ?? [];
+	// An automation whose deletion can still be undone is already out of the list.
+	const undoScope =
+		serverId === undefined ? undefined : automationUndoScope(serverId);
+	const removals = useHeldRemovals(undoScope);
+	const loaded = data?.automations;
+	const list = useMemo(
+		() =>
+			(loaded ?? []).filter(
+				(automation) => !removals.held.has(automation.id),
+			),
+		[loaded, removals.held],
+	);
 	const runs = data?.runs ?? [];
 	const latest = useMemo(() => latestRuns(runs), [runs]);
 	const groups = useMemo(
@@ -792,7 +836,7 @@ export function AutomationsListPanel({ data: shared, host }: PanelProps) {
 			</AutomationPage>
 		);
 
-	if (data === undefined || data.status !== 'ready')
+	if (data === undefined || (data.status !== 'ready' && data.loadedAt === undefined))
 		return (
 			<AutomationPage title="Automations">
 				<Body>
@@ -813,6 +857,8 @@ export function AutomationsListPanel({ data: shared, host }: PanelProps) {
 				</Body>
 			</AutomationPage>
 		);
+
+	const staleBanner = staleAutomationsBanner(data, now);
 
 	const openNew = (form?: Partial<AutomationForm>) =>
 		host.open({
@@ -908,9 +954,10 @@ export function AutomationsListPanel({ data: shared, host }: PanelProps) {
 								}
 							: {})}
 						notes={
-							unsupportedNote === null && errorBanner === null ? null : (
+							unsupportedNote === null && errorBanner === null && staleBanner === null ? null : (
 								<div className="cpage__notes">
 									{unsupportedNote}
+									{staleBanner}
 									{errorBanner}
 								</div>
 							)
@@ -936,9 +983,20 @@ export function AutomationsListPanel({ data: shared, host }: PanelProps) {
 				</Button>
 			}
 		>
+			<UndoToast scope={undoScope} />
 			<Body>
 				{unsupportedNote}
+				{staleBanner}
 				{errorBanner}
+				{removals.failure === undefined ? null : (
+					<Banner
+						role="alert"
+						title={removals.failure.title}
+						detail={removals.failure.detail}
+						action={{ label: 'Close', onPress: removals.clearFailure }}
+						data={{ 'data-terminay-automation-delete-failed': 'true' }}
+					/>
+				)}
 				{serverSelector}
 				{list.length === 0 ? (
 					emptyState
@@ -1197,19 +1255,39 @@ export function AutomationDetailPanel({
 			);
 		});
 
+	/**
+	 * Deletes at once and offers Undo in the list (rule 32): the server is told
+	 * when the toast has gone, so Undo brings the automation back with its
+	 * history. The list is brought forward first, because this tab closes.
+	 */
 	const remove = async () => {
-		const yes = await confirm({
-			title: `Delete ${automation.name}?`,
-			body: 'The automation and its run history are removed. Runs already in progress keep going.',
-			verb: 'Delete automation',
-		});
-		if (!yes) return;
+		const scope = automationUndoScope(serverId);
+		// A phone's list is not a design-system page yet and has no toast, so
+		// there the removal still asks first.
+		if (!host.compact) {
+			host.open({ kind: 'list' });
+			await undoableRemovals.whenHosted(scope);
+		}
 		await perform(async () => {
-			await data.client.remove(automation.id, {
-				expectedRevision: data.revision,
-			});
-			data.refresh();
-			host.close();
+			const outcome = await removeWithUndo(
+				{
+					scope,
+					key: automation.id,
+					text: `${automation.name} deleted.`,
+					failedTitle: `${automation.name} was not deleted`,
+					commit: async () => {
+						await data.client.remove(automation.id);
+						data.refresh();
+					},
+				},
+				() =>
+					confirm({
+						title: `Delete ${automation.name}?`,
+						body: 'The automation and its run history are removed. Runs already in progress keep going.',
+						verb: 'Delete automation',
+					}),
+			);
+			if (outcome !== 'cancelled') host.close();
 		});
 	};
 
@@ -1246,11 +1324,13 @@ export function AutomationDetailPanel({
 						})
 					}
 					onDelete={() => void remove()}
+					deleteAsks={host.compact}
 					name={automation.name}
 				/>
 			}
 		>
 			<Body>
+				{staleAutomationsBanner(ready?.data, now)}
 				{errorBanner}
 				{choosingSubject ? (
 					<div data-terminay-automation-subject-chooser>
@@ -1469,6 +1549,7 @@ export function AutomationDetailPanel({
  */
 function DetailActions({
 	choosing,
+	deleteAsks,
 	name,
 	onDelete,
 	onDuplicate,
@@ -1482,6 +1563,8 @@ function DetailActions({
 	onEdit: () => void;
 	onDuplicate: () => void;
 	onDelete: () => void;
+	/** Delete asks first here, so its label ends in an ellipsis. */
+	deleteAsks: boolean;
 }>) {
 	const wide = usePageWide();
 	const more: MenuItem[] = [
@@ -1498,7 +1581,7 @@ function DetailActions({
 		{ id: 'duplicate', label: 'Duplicate', onSelect: onDuplicate },
 		{
 			id: 'delete',
-			label: 'Delete automation…',
+			label: deleteAsks ? 'Delete automation…' : 'Delete automation',
 			danger: true,
 			onSelect: onDelete,
 			data: { 'data-terminay-automation-delete': 'true' },
@@ -1617,6 +1700,7 @@ export function AutomationRunPanel({
 			}
 		>
 			<Body>
+				{staleAutomationsBanner(ready?.data, now)}
 				{errorBanner}
 				<RunDetail
 					run={run}

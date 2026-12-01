@@ -1,4 +1,5 @@
 import { DictationCredentialControl, TranscriptionEndpointControl } from './settings/DictationCredentialControl';
+import { StatusBarItemsSetting } from './settings/StatusBarItemsSetting';
 import type {
 	ShellProfilesClient,
 	TerminayClient,
@@ -2461,6 +2462,14 @@ export function SettingsWindow({
 								<DeviceUpdatesNote deviceName={deviceName} />
 							) : null}
 						</Form>
+					) : null}
+					{section.id === 'status-bar' ? (
+						<StatusBarItemsSetting
+							value={draft.statusBarItems}
+							onChange={(next) =>
+								void saveDraft({ ...draftRef.current, statusBarItems: next })
+							}
+						/>
 					) : null}
 					{section.id === 'file-viewer-refresh'
 						? renderCustomFileExtensionDefaults()

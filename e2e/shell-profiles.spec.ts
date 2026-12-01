@@ -184,7 +184,7 @@ test.describe('shell profiles', () => {
 		// Delete is off, and says why, in the profile's More menu.
 		await openProfileMenu(referencedCard, profileName);
 		const deleteItem = referencedSettings.getByRole('menuitem', {
-			name: /^Delete…/u,
+			name: /^Delete/u,
 		});
 		await expect(deleteItem).toHaveAttribute('aria-disabled', 'true');
 		await expect(deleteItem).toContainText(
@@ -227,18 +227,36 @@ test.describe('shell profiles', () => {
 		const currentCard = profileCard(settingsWindow, 'Conflicting profile name');
 		await openProfileMenu(currentCard, 'Conflicting profile name');
 		await settingsWindow
-			.getByRole('menuitem', { name: 'Delete…', exact: true })
+			.getByRole('menuitem', { name: 'Delete', exact: true })
 			.click();
-		// Deleting asks first, naming the profile; the harness answers yes.
+		// Nothing is asked: the profile leaves the list and the toast offers Undo.
 		const dialogs = await appHarness.dialogs(settingsWindow);
-		await expect
-			.poll(async () => (await dialogs.getCalls()).at(-1))
-			.toMatchObject({
-				kind: 'confirm',
-				message: expect.stringContaining('Delete Conflicting profile name?'),
-				response: true,
-			});
+		const toast = settingsWindow.locator('.tds-toast');
+		await expect(toast).toContainText('Conflicting profile name deleted.');
 		await expect(currentCard).toHaveCount(0);
+		expect(
+			(await dialogs.getCalls()).filter((call) =>
+				call.message.includes('Delete Conflicting profile name?'),
+			),
+		).toEqual([]);
+
+		// Undo puts it back; the server was never told.
+		await toast.getByRole('button', { name: 'Undo' }).click();
+		await expect(toast).toHaveCount(0);
+		await expect(currentCard).toBeVisible();
+
+		// Deleted again and the toast closed, it is gone from the server too.
+		await openProfileMenu(currentCard, 'Conflicting profile name');
+		await settingsWindow
+			.getByRole('menuitem', { name: 'Delete', exact: true })
+			.click();
+		await expect(currentCard).toHaveCount(0);
+		await toast.getByRole('button', { name: 'Close' }).click();
+		await expect(toast).toHaveCount(0);
+		await settingsWindow.close();
+		const reopened = await openShellSettings(appHarness, mainWindow);
+		await expect(reopened.locator('.shell-profile-card').first()).toBeVisible();
+		await expect(profileCard(reopened, 'Conflicting profile name')).toHaveCount(0);
 	});
 
 	test('preserves an unavailable profile for repair without selecting it by default', async ({

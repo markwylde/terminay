@@ -158,14 +158,19 @@ export function Placeholder({
 	);
 }
 
-/** Over a terminal's last line when nothing typed would arrive (rule 57). */
-export function LostStrip({ since, onRetry }: { since: string; onRetry?: () => void }) {
+/**
+ * Over a terminal's last line when nothing typed would arrive (rule 57).
+ * `detail` is why the last try failed, in a sentence, when that is known.
+ */
+export function LostStrip({ since, onRetry, detail }: { since: string; onRetry?: () => void; detail?: ReactNode }) {
 	return (
 		<div className="tds-lost" role="status">
 			<span className="tds-slot">
 				<StatusDot status="offline" />
 			</span>
-			<span>Offline since {since}. Reconnecting.</span>
+			<span>
+				Offline since {since}. Reconnecting.{detail ? <> {detail}</> : null}
+			</span>
 			{onRetry ? (
 				<Button kind="quiet" onClick={onRetry}>
 					Try now

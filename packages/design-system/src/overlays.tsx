@@ -15,7 +15,7 @@ import { SchemeContext, useFocusReturn, useOnlyOverlay, useRoot, WIDE } from './
 
 export type Join = 'bottom' | 'top' | 'sheet';
 
-type PopupProps = {
+export type PopupProps = {
 	open: boolean;
 	onClose: () => void;
 	/** The button the menu grows out of. Left out for a menu at a point. */

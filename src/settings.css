@@ -504,6 +504,8 @@
 .settings-preview-dock {
   position: sticky;
   /* The pane keeps closing space under its content; the dock sits over it. */
+  /* Above the rows that scroll under it, whose own controls are positioned. */
+  z-index: var(--tds-z-header);
   bottom: calc(-1 * var(--settings-pane-end));
   margin-bottom: calc(-1 * var(--settings-pane-end));
   display: flex;

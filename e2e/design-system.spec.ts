@@ -418,6 +418,20 @@ test('a toast offers Undo on the page that caused it', async ({ page }) => {
 	await expect(page.getByText('In this list')).toBeVisible();
 });
 
+test('a toast says when it left without Undo, and never after Undo', async ({ page }) => {
+	await open(page, 'toast', 390, true);
+	await page.getByRole('button', { name: 'Remove' }).click();
+	const toast = page.locator('.tds-toast');
+	await expect(page.getByText('Removed, not yet sent')).toBeVisible();
+	await toast.getByRole('button', { name: 'Close' }).click();
+	await expect(page.getByText('Removed, and the server was told')).toBeVisible();
+
+	await page.getByRole('button', { name: 'Remove' }).click();
+	await toast.getByRole('button', { name: 'Undo' }).click();
+	await expect(page.getByText('In this list')).toBeVisible();
+	await expect(page.getByText('Removed, and the server was told')).toBeHidden();
+});
+
 test('list and detail are side by side from 600px and one at a time below it', async ({
 	page,
 }) => {
