@@ -92,7 +92,7 @@ test('a changed row offers Replace; unavailable and error rows offer nothing', (
 	const buttons = rows.map((row) => {
 		const markup = render({ agents: [row] });
 		const button = markup.match(/<button[^>]*>([^<]*)<\/button>/u);
-		return [button[1], /disabled=""/u.test(button[0])];
+		return [button[1], /aria-disabled="true"/u.test(button[0])];
 	});
 	assert.deepEqual(buttons, [
 		['Uninstall', false],
@@ -118,7 +118,7 @@ test('a busy target disables the other rows only', () => {
 		{ busyTarget: 'com.terminay.builtin-agents/codex' },
 	);
 	assert.match(markup, />Working…</);
-	assert.equal(markup.match(/disabled=""/g)?.length, 2);
+	assert.equal(markup.match(/aria-disabled="true"/g)?.length, 2);
 });
 
 test('with no targets the list explains the agents extension is disabled and offers no install', () => {

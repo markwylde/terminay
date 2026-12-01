@@ -169,15 +169,13 @@ test.describe('shell profiles', () => {
 		).toBeVisible();
 
 		const editWindow = await openProjectEditWindow(mainWindow);
-		await editWindow
-			.getByLabel('Default shell profile')
-			.selectOption({ label: profileName });
+		await chooseOption(editWindow, 'Default shell profile', profileName);
 		await submitEditWindow(editWindow);
 
 		const reopenedProjectEditor = await openProjectEditWindow(mainWindow);
 		await expect(
-			reopenedProjectEditor.getByLabel('Default shell profile'),
-		).toHaveValue(/profile:/);
+			settingsChoice(reopenedProjectEditor, 'Default shell profile'),
+		).toHaveAttribute('data-value', /profile:/);
 		await cancelEditWindow(reopenedProjectEditor);
 
 		const referencedSettings = await openShellSettings(appHarness, mainWindow);

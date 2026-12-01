@@ -1,5 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { JSX } from 'react';
+import {
+	Banner,
+	Button,
+	CardPart,
+	Dark,
+	Form,
+	Icon,
+	Page,
+	Placeholder,
+	Row,
+	Section,
+} from '@terminay/design-system';
 import { Check, Plug } from 'lucide-react';
 import type {
 	McpAgentId,
@@ -160,29 +172,36 @@ export function McpInstallModal({
 			title="Install Terminay MCP"
 			onClose={onClose}
 		>
-			<div className="project-edit-modal project-edit-modal--wide mcp-install-modal">
-				<p className="mcp-install-description">
-					Let coding agents running in a Terminay terminal control the tabs in
-					this window.
-				</p>
-
-				{loadError ? (
-					<div className="mcp-install-load-error">{loadError}</div>
-				) : null}
-
-				{isLoading && !status ? (
-					<div className="mcp-install-loading">Loading agents…</div>
-				) : null}
-
-				{status ? (
-					<McpInstallTargetList
-						status={status}
-						busyTarget={busyAgent}
-						rowErrors={rowErrors}
-						onAction={(agent) => void runAction(agent.id, mcpInstallAction(agent))}
-					/>
-				) : null}
-			</div>
+			<Dark>
+				<div className="mcp-install-modal">
+					<Page label="Install Terminay MCP">
+						{loadError ? (
+							<Banner
+								role="alert"
+								title="The agents could not be read"
+								detail={loadError}
+							/>
+						) : null}
+						{isLoading && !status ? (
+							<Section title="Agents">
+								<Form card label="Agents">
+									<Placeholder rows={6} two mark waitingFor="Loading agents" />
+								</Form>
+							</Section>
+						) : null}
+						{status ? (
+							<McpInstallTargetList
+								status={status}
+								busyTarget={busyAgent}
+								rowErrors={rowErrors}
+								onAction={(agent) =>
+									void runAction(agent.id, mcpInstallAction(agent))
+								}
+							/>
+						) : null}
+					</Page>
+				</div>
+			</Dark>
 		</InPageWindow>
 	);
 }
@@ -213,28 +232,36 @@ export function McpInstallTargetList({
 	rowErrors,
 	onAction,
 }: McpInstallTargetListProps): JSX.Element {
-	if (status.agents.length === 0) {
-		return (
-			<div className="mcp-install-empty" role="note">
-				MCP install targets come from the Built-in Agents extension, which is
-				disabled or missing on this server. Enable it in Settings → Extensions
-				to install Terminay MCP.
-			</div>
-		);
-	}
 	return (
-		<ul className="mcp-install-list">
-			{status.agents.map((agent) => (
-				<McpAgentRow
-					key={agent.id}
-					agent={agent}
-					busy={busyTarget === agent.id}
-					disabled={busyTarget !== null && busyTarget !== agent.id}
-					error={rowErrors[agent.id]}
-					onAction={() => onAction(agent)}
-				/>
-			))}
-		</ul>
+		<Section title="Agents">
+			<Form card label="Agents">
+				{status.agents.length === 0 ? (
+					<CardPart>
+						<p className="mcp-install-note" role="note">
+							MCP install targets come from the Built-in Agents extension,
+							which is disabled or missing on this server. Enable it in
+							Settings → Extensions to install Terminay MCP.
+						</p>
+					</CardPart>
+				) : (
+					<>
+						{status.agents.map((agent) => (
+							<McpAgentRow
+								key={agent.id}
+								agent={agent}
+								busy={busyTarget === agent.id}
+								disabled={busyTarget !== null && busyTarget !== agent.id}
+								error={rowErrors[agent.id]}
+								onAction={() => onAction(agent)}
+							/>
+						))}
+						<CardPart
+							help="Lets coding agents running in a Terminay terminal control the tabs in this window."
+						/>
+					</>
+				)}
+			</Form>
+		</Section>
 	);
 }
 
@@ -272,41 +299,43 @@ function McpAgentRow({
 						: 'Unavailable';
 
 	return (
-		<li className="mcp-install-row" data-mcp-install-target={agent.id}>
-			<div className="mcp-install-row-main">
-				<span
-					className={`mcp-install-status-icon${agent.state === 'installed' ? ' mcp-install-status-icon--installed' : ''}`}
-					aria-hidden="true"
-				>
-					{agent.state === 'installed' ? <Check size={14} /> : null}
-				</span>
-				<div className="mcp-install-row-copy">
-					<span className="mcp-install-row-label">{agent.label}</span>
-					<span className="mcp-install-row-state">
-						{stateLabel}
-					</span>
+		<Row
+			data-mcp-install-target={agent.id}
+			mark={
+				agent.state === 'installed' ? (
+					<Icon of={Check} className="mcp-install-installed" />
+				) : (
+					<span className="mcp-install-not-installed" aria-hidden="true" />
+				)
+			}
+			title={agent.label}
+			detail={
+				<>
+					<span>{stateLabel}</span>
 					<span className="mcp-install-row-path" title={agent.configPath}>
 						{agent.configPath}
 					</span>
-					{error ? <span className="mcp-install-row-error">{error}</span> : null}
+					{error ? <span className="tds-error">{error}</span> : null}
 					{agent.message ? (
-						<span className="mcp-install-row-error">{agent.message}</span>
+						<span className="tds-error">{agent.message}</span>
 					) : null}
-				</div>
-			</div>
-			<button
-				type="button"
-				className={`mcp-install-action${action === 'uninstall' ? ' mcp-install-action--uninstall' : ''}`}
-				onClick={onAction}
-				title={
-					action === 'replace'
-						? `Replace the terminay entry in ${agent.configPath} with this server's`
-						: undefined
-				}
-				disabled={busy || disabled || !canAct}
-			>
-				{busy ? 'Working…' : actionLabel}
-			</button>
-		</li>
+				</>
+			}
+			action={
+				<Button
+					kind={action === 'uninstall' ? 'danger' : 'outlined'}
+					onClick={onAction}
+					title={
+						action === 'replace'
+							? `Replace the terminay entry in ${agent.configPath} with this server's`
+							: undefined
+					}
+					busy={busy}
+					off={disabled || !canAct}
+				>
+					{busy ? 'Working…' : actionLabel}
+				</Button>
+			}
+		/>
 	);
 }

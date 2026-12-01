@@ -1,251 +1,109 @@
+/* The Edit Project Tab and Edit Terminal Tab window. Its fields are the design
+   system's; the hue slider and the tab preview are its own, and the preview
+   draws project and terminal tabs exactly as the workspace does. */
 .edit-window-shell {
-  height: 100vh;
-  display: flex;
-  flex-direction: column;
-  background: #0d0f12;
-  color: #e2e8f0;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  overflow-y: auto;
-}
-
-.edit-window-card {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  padding: 32px;
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	background: var(--tds-page);
 }
 
 .edit-window-header {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 4px;
-}
-
-.edit-window-header-content {
-  flex: 1;
+	padding: 16px var(--tds-g) 0;
 }
 
 .edit-window-header h1 {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 700;
-  color: #ffffff;
-  letter-spacing: -0.02em;
+	margin: 0;
+	font-size: var(--tds-size-head);
+	font-weight: 600;
+	color: var(--tds-strong);
 }
 
-.edit-window-header p {
-  margin: 4px 0 0;
-  font-size: 13px;
-  line-height: 1.5;
-  color: #94a3b8;
+.edit-window-hue {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	align-items: flex-start;
 }
 
-.edit-window-row {
-  display: flex;
-  gap: 20px;
-  align-items: flex-start;
-}
-
-.edit-window-field {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 600;
-  color: #94a3b8;
-}
-
-.edit-window-field input[type="text"],
-.edit-window-field select {
-  appearance: none;
-  border: 1px solid #1e293b;
-  border-radius: 8px;
-  background: #0f172a;
-  color: #f8fafc;
-  padding: 12px 16px;
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 400;
-  outline: none;
-  transition: all 0.2s ease;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.1);
-}
-
-.edit-window-field input[type="text"]:focus,
-.edit-window-field select:focus {
-  border-color: #3b82f6;
-  background: #1e293b;
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
-}
-.edit-window-field small { color: var(--text-secondary); font-size: 12px; font-weight: 400; line-height: 1.4; }
-
-.edit-window-field--icon {
-  width: 80px;
-}
-
-.edit-window-field--icon input {
-  text-align: center;
-  font-size: 24px !important;
-  padding-left: 0 !important;
-  padding-right: 0 !important;
-}
-
-.edit-window-field--grow {
-  flex: 1;
-}
-
-.edit-window-setting-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 14px 16px;
-  border: 1px solid #1e293b;
-  border-radius: 8px;
-  background: #0f172a;
-}
-
-.edit-window-setting-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.edit-window-setting-copy span {
-  color: #f8fafc;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.edit-window-setting-copy p {
-  margin: 0;
-  color: #94a3b8;
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-/* Hue Slider */
 .hue-slider-container {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding-top: 4px;
-}
-
-.hue-slider-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 12px;
-  font-weight: 600;
-  color: #94a3b8;
-}
-
-.edit-window-inline-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 8px;
-  flex-wrap: wrap;
-}
-
-.btn-inline {
-  padding: 8px 12px;
-  font-size: 12px;
-}
-
-.edit-window-inline-hint {
-  font-size: 12px;
-  color: #94a3b8;
-  line-height: 1.4;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
 }
 
 .hue-slider {
-  -webkit-appearance: none;
-  width: 100%;
-  height: 12px;
-  border-radius: 6px;
-  background: linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);
-  outline: none;
-  cursor: pointer;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: inset 0 1px 3px rgba(0,0,0,0.2);
+	-webkit-appearance: none;
+	flex: 1;
+	min-width: 0;
+	height: 12px;
+	border-radius: var(--tds-radius);
+	background: linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);
+	outline: none;
+	cursor: pointer;
+	border: 1px solid var(--tds-line);
+}
+
+.hue-slider:focus-visible {
+	outline: 2px solid var(--tds-accent);
+	outline-offset: 2px;
 }
 
 .hue-slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: #ffffff;
-  cursor: pointer;
-  border: 3px solid #0f172a;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
-  transition: transform 0.1s ease;
-}
-
-.hue-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.1);
+	-webkit-appearance: none;
+	appearance: none;
+	width: 22px;
+	height: 22px;
+	border-radius: 50%;
+	background: var(--tds-strong);
+	cursor: pointer;
+	border: 3px solid var(--tds-page);
+	box-shadow: 0 2px 6px var(--tds-shadow);
 }
 
 .hue-slider-value {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  color: #e2e8f0;
-  background: #1e293b;
-  padding: 3px 8px;
-  border-radius: 6px;
-  font-size: 12px;
+	flex: none;
+	min-width: 40px;
+	font-family: var(--tds-mono);
+	font-size: var(--tds-size-small);
+	color: var(--tds-second);
+	text-align: right;
 }
 
 /* Preview */
-.edit-window-preview-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: #94a3b8;
-  margin-bottom: 8px;
-}
-
 .edit-window-preview-container {
-  padding: 0;
-  background: #090b0e;
-  border: 1px solid #1e293b;
-  border-radius: 12px;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-end;
-  min-height: 112px;
-  box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);
-  position: relative;
-  overflow: hidden;
-}
-
-.edit-window-preview-container::before {
-  display: none;
+	padding: 0;
+	background: var(--tds-terminal);
+	border: 1px solid var(--tds-line);
+	border-radius: var(--tds-radius);
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	justify-content: flex-end;
+	min-height: 84px;
+	position: relative;
+	overflow: hidden;
 }
 
 .edit-window-preview-container--project .tab-preview-project {
-  align-self: flex-start;
-  margin: 0 16px;
+	align-self: flex-start;
+	margin: 0 16px;
 }
 
 .edit-window-preview-container--project::after {
-  content: '';
-  display: block;
-  height: 36px;
-  background: color-mix(in srgb, var(--project-color) 45%, #0d1014);
+	content: '';
+	display: block;
+	height: 36px;
+	background: color-mix(in srgb, var(--project-color) 45%, #0d1014);
 }
 
 .edit-window-preview-container--terminal {
-  background: color-mix(in srgb, var(--project-color) 45%, #0d1014);
-  padding: 4px;
-  min-height: 38px;
-  justify-content: center;
-  align-items: stretch;
+	background: color-mix(in srgb, var(--project-color) 45%, #0d1014);
+	padding: 4px;
+	min-height: 38px;
+	justify-content: center;
+	align-items: stretch;
 }
 
 .tab-preview-terminal {
@@ -361,65 +219,8 @@
 }
 
 /* Actions */
-.edit-window-actions {
-  position: sticky;
-  bottom: 0;
-  margin-top: auto;
-  margin-left: -32px;
-  margin-right: -32px;
-  margin-bottom: -32px;
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-  padding: 16px 32px;
-  background: #0d0f12;
-  border-top: 1px solid #1e293b;
-}
 
-.btn {
-  appearance: none;
-  border: 1px solid #1e293b;
-  border-radius: 8px;
-  padding: 10px 24px;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.btn-secondary {
-  background: transparent;
-  color: #94a3b8;
-}
-
-.btn-secondary:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.05);
-  color: #f1f5f9;
-  border-color: #334155;
-}
-
-.btn-primary {
-  background: #3b82f6;
-  color: #ffffff;
-  border-color: #3b82f6;
-}
-
-.btn-primary:hover:not(:disabled) {
-  background: #2563eb;
-  border-color: #2563eb;
-  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
-}
-
-.btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.edit-window-error {
-  border-radius: 8px;
-  border: 1px solid rgba(239, 68, 68, 0.2);
-  background: rgba(239, 68, 68, 0.1);
-  color: #fca5a5;
-  padding: 10px 14px;
-  font-size: 13px;
+/* The window names itself in its title bar. */
+.in-page-window__body .edit-window-header {
+	display: none;
 }
