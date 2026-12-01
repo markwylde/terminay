@@ -66,6 +66,9 @@ function useRecordingsClient(
 	);
 }
 
+/** The timeline that offers Undo for one server's recordings. */
+const recordingsUndoScope = (serverId: string) => `recordings:${serverId}`;
+
 export function RecordingsListPanel({
 	data,
 	host,
@@ -121,6 +124,7 @@ export function RecordingsListPanel({
 					// A different server is a different timeline.
 					key={serverId}
 					client={client}
+					undoScope={recordingsUndoScope(serverId)}
 					{...(selection.showsSelector
 						? {
 								server: {
@@ -183,6 +187,7 @@ export function RecordingReplayPanel({
 			<RecordingReplay
 				client={client}
 				recordingId={recordingId}
+				undoScope={recordingsUndoScope(serverId)}
 				onDeleted={host.close}
 				onTitle={host.setTitle}
 			/>

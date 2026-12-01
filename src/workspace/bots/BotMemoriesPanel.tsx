@@ -19,7 +19,6 @@ import {
 	Row,
 	Search,
 	Section,
-	useConfirm,
 } from '@terminay/design-system';
 import {
 	BOT_MEMORY_INDEX,
@@ -29,7 +28,9 @@ import {
 	type BotProfile,
 } from '@terminay/protocol';
 import { BookMarked, Pin, PinOff, Plus } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { undoableRemovals } from '../../shared/undoableRemovals';
+import { UndoToast, useHeldRemovals } from '../../shared/useUndoableRemovals';
 import { BotPaneSeparator } from './BotPaneSeparator';
 import { shortAge } from './botsModel';
 import {
@@ -64,6 +65,10 @@ export function memoryIndexSize(index: BotMemoryIndex): string {
 	return `${lines} · ${formatSize(index.bytes)}`;
 }
 
+/** The list that offers Undo for one bot's memories. */
+const memoryUndoScope = (serverId: string, botId: string) =>
+	`bot-memories:${serverId}:${botId}`;
+
 export function BotMemoriesPanel({
 	server,
 	bot,
@@ -78,7 +83,15 @@ export function BotMemoriesPanel({
 	const row = useBotPaneRow();
 	const listPane = useBotPaneWidth('botList', row);
 	const [search, setSearch] = useState('');
-	const [memories, setMemories] = useState<readonly BotMemory[]>();
+	const [loaded, setMemories] = useState<readonly BotMemory[]>();
+	// A deleted memory leaves the list at once; its file is removed when the
+	// Undo toast has gone (rule 32).
+	const undoScope = memoryUndoScope(server.serverId, bot.id);
+	const removals = useHeldRemovals(undoScope);
+	const memories = useMemo(
+		() => loaded?.filter((memory) => !removals.held.has(memory.path)),
+		[loaded, removals.held],
+	);
 	const [index, setIndex] = useState<BotMemoryIndex | null>();
 	const [selected, setSelected] = useState<string>();
 	const [creating, setCreating] = useState(false);
@@ -177,6 +190,15 @@ export function BotMemoriesPanel({
 					/>
 				</div>
 				<div className="bots-slist__rows tds-pane">
+					<UndoToast scope={undoScope} />
+					{removals.failure ? (
+						<Banner
+							role="alert"
+							title={removals.failure.title}
+							detail={removals.failure.detail}
+							action={{ label: 'Close', onPress: removals.clearFailure }}
+						/>
+					) : null}
 					{error ? <Banner role="alert" title={error} /> : null}
 					{index ? (
 						<Row
@@ -290,7 +312,6 @@ function MemoryEditor({
 	const [text, setText] = useState<string>();
 	const [saved, setSaved] = useState<string>();
 	const [error, setError] = useState<string>();
-	const confirm = useConfirm();
 	const { client } = server;
 	const path = memory?.path;
 
@@ -346,21 +367,23 @@ function MemoryEditor({
 			.catch((cause: unknown) => setError(refusalText(cause)));
 	};
 
-	const remove = async () => {
+	const remove = () => {
 		if (memory === undefined) return;
-		const yes = await confirm({
-			title: `Delete ${memory.title}?`,
-			body: `The file memories/${memory.path} is removed from the bot’s home. It cannot be restored.`,
-			verb: 'Delete memory',
-		});
-		if (!yes) return;
-		client
-			.deleteMemory(bot.id, memory.path)
-			.then(() => {
+		undoableRemovals.hold({
+			scope: memoryUndoScope(server.serverId, bot.id),
+			key: memory.path,
+			text: `${memory.title} deleted.`,
+			failedTitle: `${memory.title} was not deleted`,
+			commit: async () => {
+				try {
+					await client.deleteMemory(bot.id, memory.path);
+				} catch (cause) {
+					throw new Error(refusalText(cause));
+				}
 				server.refreshBot(bot.id);
-				onDeleted();
-			})
-			.catch((cause: unknown) => setError(refusalText(cause)));
+			},
+		});
+		onDeleted();
 	};
 
 	return (
@@ -393,7 +416,7 @@ function MemoryEditor({
 							</Button>
 						) : null}
 						{memory !== undefined && !memory.index ? (
-							<Button kind="danger" onClick={() => void remove()}>
+							<Button kind="danger" onClick={remove}>
 								Delete
 							</Button>
 						) : null}

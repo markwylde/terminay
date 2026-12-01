@@ -166,3 +166,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0152](./0152-a-bots-standing-rules-are-recorded-by-a-separate-server-run-pass.md) | A bot's standing rules are recorded by a separate server-run pass, and the server writes and shows each one | accepted, supersedes 0134 in part | 2026-11-28 |
 | [0154](./0154-the-host-recovers-session-sources-within-a-bounded-budget.md) | The host recovers session sources within a bounded budget, and each harness is live on its own | accepted | 2026-11-29 |
 | [0155](./0155-missing-agent-observation-is-unknown-not-working.md) | Missing agent observation is shown as unknown, not guessed as working | accepted | 2026-11-29 |
+| [0158](./0158-undo-is-a-removal-held-in-the-window-until-its-toast-is-gone.md) | Undo is a removal held in the window until its toast is gone | accepted | 2026-12-01 |

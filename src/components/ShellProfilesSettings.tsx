@@ -26,6 +26,8 @@ import {
 } from '@terminay/design-system';
 import { SquareTerminal } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { undoableRemovals } from '../shared/undoableRemovals';
+import { UndoToast, useHeldRemovals } from '../shared/useUndoableRemovals';
 
 type EditableProfile = {
 	id: string;
@@ -136,6 +138,12 @@ function profileFacts(profile: ShellProfileCatalogueEntry, isDefault: boolean): 
 export function ShellProfilesSettings({ client, serverIdentity }: ShellProfilesSettingsProps) {
 	const confirm = useConfirm();
 	const [catalogue, setCatalogue] = useState<ShellProfileCatalogue | null>(null);
+	// A deleted profile leaves the list at once; the server is told when its
+	// Undo toast has gone (rule 32), with the revision the catalogue has then.
+	const undoScope = `shell-profiles:${serverIdentity}`;
+	const removals = useHeldRemovals(undoScope);
+	const catalogueRef = useRef(catalogue);
+	catalogueRef.current = catalogue;
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [query, setQuery] = useState('');
@@ -209,10 +217,11 @@ export function ShellProfilesSettings({ client, serverIdentity }: ShellProfilesS
 		const normalized = query.trim().toLocaleLowerCase();
 		const visible = (catalogue?.entries ?? []).filter(
 			(profile) =>
-				!normalized ||
+				!removals.held.has(profile.id) &&
+				(!normalized ||
 				`${profile.name} ${profile.source} ${targetSummary(profile)}`
 					.toLocaleLowerCase()
-					.includes(normalized),
+					.includes(normalized)),
 		);
 		return [
 			{ kind: 'system', title: 'System default', entries: visible.filter((entry) => entry.kind === 'system') },
@@ -223,7 +232,7 @@ export function ShellProfilesSettings({ client, serverIdentity }: ShellProfilesS
 			},
 			{ kind: 'custom', title: 'Custom profiles', entries: visible.filter((entry) => entry.kind === 'custom') },
 		] as const;
-	}, [catalogue, query]);
+	}, [catalogue, query, removals.held]);
 
 	const runMutation = async (
 		operation: (revision: number) => Promise<ShellProfileCatalogue>,
@@ -301,18 +310,19 @@ export function ShellProfilesSettings({ client, serverIdentity }: ShellProfilesS
 	};
 	const deleteProfile = async (profile: ShellProfileCatalogueEntry) => {
 		if (!catalogue || catalogue.defaultProfileId === profile.id || profile.projectReferences.length > 0) return;
-		if (
-			!(await confirm({
-				title: `Delete ${profile.name}?`,
-				body: 'The profile is deleted from this server. Terminals that are already open do not change. This cannot be undone.',
-				verb: 'Delete',
-			}))
-		)
-			return;
-		await runMutation(
-			(revision) => client.delete(profile.id, { expectedRevision: revision }),
-			`${profile.name} deleted.`,
-		);
+		setLoadError(null);
+		undoableRemovals.hold({
+			scope: undoScope,
+			key: profile.id,
+			text: `${profile.name} deleted.`,
+			failedTitle: `${profile.name} was not deleted`,
+			commit: async () => {
+				const revision = catalogueRef.current?.settingsRevision;
+				if (revision === undefined) return;
+				setCatalogue(await client.delete(profile.id, { expectedRevision: revision }));
+			},
+		});
+		setAnnouncement(`${profile.name} deleted. Undo is available.`);
 	};
 	const resetProfiles = async () => {
 		if (
@@ -382,7 +392,7 @@ export function ShellProfilesSettings({ client, serverIdentity }: ShellProfilesS
 									{ id: 'down', label: 'Move down', onSelect: () => void moveProfile(profile, 1) },
 									{
 										id: 'delete',
-										label: 'Delete…',
+										label: 'Delete',
 										danger: true,
 										...(deleteBlocked === undefined ? {} : { off: deleteBlocked }),
 										onSelect: () => void deleteProfile(profile),
@@ -409,6 +419,15 @@ export function ShellProfilesSettings({ client, serverIdentity }: ShellProfilesS
 
 	return (
 		<div className="shell-profiles" aria-busy={busy}>
+			<UndoToast scope={undoScope} />
+			{removals.failure ? (
+				<Banner
+					role="alert"
+					title={removals.failure.title}
+					detail={removals.failure.detail}
+					action={{ label: 'Close', onPress: removals.clearFailure }}
+				/>
+			) : null}
 			{loadError ? (
 				<Banner role="alert" title="The shell profile change was not saved" detail={loadError} />
 			) : null}

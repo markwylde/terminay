@@ -1,5 +1,5 @@
 import { Bot, Copy, File, Folder, GitBranch, Pencil, Plus, Trash2 } from 'lucide-react';
-import { type ComponentType, useState } from 'react';
+import { type ComponentType, useRef, useState } from 'react';
 import {
 	Actions,
 	Avatar,
@@ -36,6 +36,7 @@ import {
 	Log,
 	LostStrip,
 	MenuButton,
+	Popup,
 	type MenuItem,
 	Message,
 	type Option,
@@ -368,6 +369,42 @@ const menuItems: MenuItem[] = [
 	{ id: 'branch', label: 'New branch', icon: GitBranch, off: 'There is nothing committed yet.', onSelect: nothing },
 ];
 
+/** A popup with content of its own, joined to its button like a menu (rule 54). */
+function PopupDemo() {
+	const [open, setOpen] = useState(false);
+	const [join, setJoin] = useState<string | null>(null);
+	const button = useRef<HTMLButtonElement>(null);
+	const body = useRef<HTMLDivElement>(null);
+	return (
+		<>
+			<Button
+				ref={button}
+				className="tds-joined"
+				aria-haspopup="dialog"
+				aria-expanded={open}
+				data-open={join ?? undefined}
+				onClick={() => setOpen(!open)}
+			>
+				More status
+			</Button>
+			<Popup
+				open={open}
+				onClose={() => setOpen(false)}
+				anchor={button}
+				title="More status"
+				width={260}
+				focus={() => body.current}
+				onJoin={setJoin}
+			>
+				<div ref={body} tabIndex={-1}>
+					<Row title="Server load" value="CPU 11%" />
+					<Row title="Devices" value="2 devices" />
+				</div>
+			</Popup>
+		</>
+	);
+}
+
 function MenusDemo() {
 	const row = useContextMenu();
 	const [view, setView] = useState('chat');
@@ -380,6 +417,7 @@ function MenusDemo() {
 			<Actions>
 				<MenuButton label="Actions" items={menuItems} />
 				<MenuButton label="View" items={viewItems(view, setView)} />
+				<PopupDemo />
 			</Actions>
 			<div {...row.handlers}>
 				<Row title="Right-click or hold me" detail="The same menu, at the pointer" onPress={nothing} selected={row.at !== null} />
@@ -736,16 +774,22 @@ function DialogsDemo() {
 function ToastButton() {
 	const toast = useToast();
 	const [gone, setGone] = useState(false);
+	const [told, setTold] = useState(false);
 	return (
 		<Row
 			title="Station scenes"
-			detail={gone ? 'Removed' : 'In this list'}
+			detail={told ? 'Removed, and the server was told' : gone ? 'Removed, not yet sent' : 'In this list'}
 			action={
 				<Button
 					kind="quiet"
 					onClick={() => {
 						setGone(true);
-						toast({ text: 'Station scenes removed.', undo: () => setGone(false) });
+						setTold(false);
+						toast({
+							text: 'Station scenes removed.',
+							undo: () => setGone(false),
+							done: () => setTold(true),
+						});
 					}}
 				>
 					Remove
@@ -819,6 +863,10 @@ function TerminalDemo() {
 			<div className="ks-terminal">
 				{'~/terminay $ npm run build\nbuilt in 4.1s\n~/terminay $ '}
 				<LostStrip since="12:04" onRetry={nothing} />
+			</div>
+			<div className="ks-terminal">
+				{'~/terminay $ tail -f build.log\nwaiting for changes\n'}
+				<LostStrip since="12:04" detail="The server did not answer." onRetry={nothing} />
 			</div>
 			<KeyStrip
 				keys={['Esc', 'Tab', 'Ctrl', '←', '↑', '↓', '→', 'Home', 'End'].map((label) => ({
@@ -952,7 +1000,7 @@ export const entries: Entry[] = [
 	{ id: 'search', title: 'Search and filters', group: 'Lists', components: ['Search', 'FilterStrip'], Demo: SearchDemo },
 	{ id: 'buttons', title: 'Buttons', group: 'Controls', components: ['Button', 'IconButton', 'Actions'], Demo: ButtonsDemo },
 	{ id: 'fields', title: 'Fields', group: 'Controls', components: ['Field', 'Choice', 'SwitchRow'], Demo: FieldsDemo },
-	{ id: 'menus', title: 'Menus', group: 'Controls', components: ['MenuButton', 'ContextMenu'], Demo: MenusDemo },
+	{ id: 'menus', title: 'Menus', group: 'Controls', components: ['MenuButton', 'ContextMenu', 'Popup'], Demo: MenusDemo },
 	{ id: 'confirm', title: 'Confirm', group: 'Controls', components: ['Confirm', 'ConfirmProvider', 'DesignRoot'], Demo: DialogsDemo },
 	{ id: 'dark', title: 'Dark surface', group: 'Pages', components: ['Dark'], Demo: DarkDemo },
 	{ id: 'toast', title: 'Toast', group: 'Controls', components: [], Demo: ToastDemo },

@@ -17,7 +17,7 @@ import {
   Status,
   type StatusName,
 } from '@terminay/design-system'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { RecordingsCompactPage, type RecordingsCompactTab } from './RecordingsCompactPage'
 import { Play, RefreshCw, Trash2 } from 'lucide-react'
 import type { TerminalRecordingListItem } from '../types/terminay'
@@ -69,6 +69,7 @@ export function SharedRecordingsLibraryPane({
   onQueryChange,
   onRefresh,
   onDelete,
+  inPage,
   updatedLabel,
   onSelect,
   query,
@@ -88,6 +89,8 @@ export function SharedRecordingsLibraryPane({
   onRefresh: () => void
   /** Offered on each row of the `page` layout. */
   onDelete?: (recordingId: string) => void
+  /** Drawn inside the `page` layout's page: the Undo toast's host. */
+  inPage?: ReactNode
   /** "Updated 3m", shown beside refresh on the `page` layout. */
   updatedLabel?: string
   onSelect: (recordingId: string) => void
@@ -248,7 +251,7 @@ export function SharedRecordingsLibraryPane({
                                   },
                                   {
                                     id: 'delete',
-                                    label: 'Delete…',
+                                    label: 'Delete',
                                     icon: Trash2,
                                     danger: true,
                                     onSelect: () => onDelete(recording.recordingId),
@@ -265,6 +268,7 @@ export function SharedRecordingsLibraryPane({
               </Form>
             </Section>
           ))}
+          {inPage}
         </Page>
       </section>
     )

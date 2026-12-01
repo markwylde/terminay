@@ -226,21 +226,61 @@ test.describe('Home tabs', () => {
 			.getByRole('button', { name: 'More for Doomed', exact: true })
 			.click();
 		await mainWindow
-			.getByRole('menuitem', { name: 'Delete automation…', exact: true })
+			.getByRole('menuitem', { name: 'Delete automation', exact: true })
 			.click();
-		// Deleting cannot be undone, so it asks, naming the automation.
-		await expect
-			.poll(async () =>
-				(await dialogs.getCalls()).map((call) => call.message),
-			)
-			.toContainEqual(expect.stringContaining('Delete Doomed?'));
-
+		// The server can still put it back, so nothing is asked: the tab closes,
+		// the list comes forward without the automation, and offers Undo.
 		await expect(detailChip).toHaveCount(0);
+		const toast = front(mainWindow).locator('.tds-toast');
+		await expect(toast).toContainText('Doomed deleted.');
+		await expect(
+			front(mainWindow).locator('[data-terminay-automation-row]'),
+		).toHaveCount(0);
+		expect(
+			(await dialogs.getCalls()).filter((call) =>
+				call.message.includes('Delete Doomed?'),
+			),
+		).toEqual([]);
+
+		// Until the toast goes the server has not been told, so the edit is kept.
+		await expect(editorChip).toHaveCount(1);
+		await toast.getByRole('button', { name: 'Close' }).click();
 		await expect(editorChip).toHaveCount(0);
 		await expect(mainWindow.locator('[data-terminay-home-notice]')).toContainText(
 			'were dropped because the automation was deleted',
 		);
 		await expect(homeTabChips(mainWindow)).toHaveText(['Home', 'Automations']);
+	});
+
+	test('Undo after deleting an automation puts it back, and the server never lost it', async ({
+		mainWindow,
+	}) => {
+		await openAutomations(mainWindow);
+		const automationId = await createAutomation(mainWindow, 'Kept after all');
+		await front(mainWindow)
+			.getByRole('button', { name: 'More for Kept after all', exact: true })
+			.click();
+		await mainWindow
+			.getByRole('menuitem', { name: 'Delete automation', exact: true })
+			.click();
+		const row = front(mainWindow).locator(
+			`[data-terminay-automation-row="${automationId}"]`,
+		);
+		const toast = front(mainWindow).locator('.tds-toast');
+		await expect(toast).toContainText('Kept after all deleted.');
+		await expect(row).toHaveCount(0);
+		await toast.getByRole('button', { name: 'Undo' }).click();
+		await expect(toast).toHaveCount(0);
+		await expect(row).toContainText('Kept after all');
+
+		// It was never deleted: a reload still lists it, with the same identity.
+		await mainWindow.reload();
+		await openAutomations(mainWindow);
+		await expect(
+			front(mainWindow).locator(
+				`[data-terminay-automation-row="${automationId}"]`,
+			),
+		).toContainText('Kept after all');
 	});
 
 	test('Home restores its tabs side by side, and leaves out what no longer exists', async ({
