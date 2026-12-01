@@ -6,6 +6,7 @@ import type { Page, TestInfo } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { folderGroup, folderRow, folderTerminals, git, initRepository } from './support/folders';
 import { activeHome, expectHomeSection, frontHomeTab, homeTabChip } from './support/home-tabs';
+import { pickOption } from './support/settings';
 import { setProjectRoot } from './support/ui';
 
 /**
@@ -334,7 +335,7 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 		await expect(detailPage).toBeVisible({ timeout: 30_000 });
 		await expect(detail(88)).toBeVisible();
 		await shot(mainWindow, testInfo, '01c-phone-detail');
-		await detailPage.locator('[data-forge-back]').click();
+		await detailPage.getByRole('button', { name: 'Pull Requests', exact: true }).click();
 		await expect(page).toBeVisible();
 		// Review is the selected tab, counted from the result it has.
 		const review = page.locator('[data-compact-tab="reviewRequested"]');
@@ -399,7 +400,7 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 	await test.step('Review with agent starts Claude Code in the worktree with the prompt', async () => {
 		await detail(88).locator('[data-forge-action="Review with agent"]').click();
 		const panel = detail(88).locator('[data-forge-panel="review"]');
-		await expect(panel.locator('select')).toHaveValue(/claude/iu, { timeout: 30_000 });
+		await expect(panel.locator('[data-forge-launcher]')).toHaveAttribute('data-value', /claude/iu, { timeout: 30_000 });
 		await expect(panel.locator('textarea')).toHaveValue(/^Review pull request #88/u);
 		await shot(mainWindow, testInfo, '04-review-with-agent');
 		await panel.getByRole('button', { name: 'Start review' }).click();
@@ -428,7 +429,7 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 		const panel = detail(541).locator('[data-forge-panel="startWork"]');
 		await expect(panel.locator('[data-forge-branch]')).toHaveValue(ISSUE_541_BRANCH);
 		await expect(panel.locator('[data-forge-planned-path]')).not.toBeEmpty({ timeout: 30_000 });
-		await panel.locator('[data-forge-launcher]').selectOption({ label: 'Shell only' });
+		await pickOption(panel.locator('[data-forge-launcher]'), 'Shell only');
 		await shot(mainWindow, testInfo, '05-start-work');
 		await panel.getByRole('button', { name: 'Start work' }).click();
 		// The left column still shows the Git tab from before; back to the tree.
@@ -442,7 +443,7 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 		await detail(542).locator('[data-forge-action="Start work"]').click();
 		const second = detail(542).locator('[data-forge-panel="startWork"]');
 		await expect(second.locator('[data-forge-branch]')).toHaveValue(ISSUE_542_BRANCH);
-		await expect(second.locator('[data-forge-launcher]')).toHaveValue(/claude/iu, { timeout: 30_000 });
+		await expect(second.locator('[data-forge-launcher]')).toHaveAttribute('data-value', /claude/iu, { timeout: 30_000 });
 		await expect(second.locator('textarea')).toHaveValue(/^Work on issue #542/u);
 		await expect(second.getByRole('button', { name: 'Start work' })).toBeEnabled({ timeout: 30_000 });
 		await second.getByRole('button', { name: 'Start work' }).click();

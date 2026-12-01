@@ -7,6 +7,7 @@
  * count.
  */
 
+import { Button } from '@terminay/design-system';
 import { GitBranch, RefreshCw } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { CompactSectionPage } from '../workspace/compact/CompactSectionPage';
@@ -330,14 +331,9 @@ export function ForgeCompactPage(
 				)}
 				{props.nextCursor === undefined ? null : (
 					<div className="cforge__more">
-						<button
-							type="button"
-							className="csheet__button"
-							disabled={props.loadingMore}
-							onClick={props.onLoadMore}
-						>
-							{props.loadingMore ? 'Loading…' : 'Load more'}
-						</button>
+						<Button busy={props.loadingMore} onClick={props.onLoadMore}>
+							Load more
+						</Button>
 					</div>
 				)}
 			</div>
@@ -439,20 +435,14 @@ export function ForgeCompactPage(
 							/>
 						)}
 						<SheetRow label={updated ?? 'Not loaded yet'}>
-							<button
-								type="button"
-								className="csheet__button"
-								disabled={props.loading}
+							<Button
+								icon={RefreshCw}
+								busy={props.loading}
 								onClick={props.onRefresh}
 								data-forge-refresh="true"
 							>
-								<RefreshCw
-									size={14}
-									aria-hidden="true"
-									className={props.loading ? 'forge-spin' : undefined}
-								/>
 								Refresh
-							</button>
+							</Button>
 						</SheetRow>
 					</>
 				),

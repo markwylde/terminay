@@ -32,7 +32,10 @@ async function bundle(entryPoint, outputName) {
 	return require(outputPath);
 }
 
-const views = await bundle('src/forge/ForgeViews.tsx', 'views.cjs');
+// The views are design-system parts, whose menus and choices need the design
+// root above them: both come from one bundle so they share it.
+const views = await bundle('scripts/fixtures/forge-views-entry.ts', 'views.cjs');
+const viewHtml = (element) => html(h(views.DesignRoot, null, element));
 // The settings are design-system parts, whose choices need the design root
 // above them: both come from one bundle so they share it.
 const settingsModule = await bundle('scripts/fixtures/forge-settings-entry.ts', 'settings.cjs');
@@ -171,7 +174,7 @@ test('Home hides the sections it does not offer', () => {
 // ── The list (6.2, 6.8) ─────────────────────────────────────────────────
 
 test('the list groups by repository, marks the selected row, and chips worktrees with +N', () => {
-	const markup = html(
+	const markup = viewHtml(
 		h(views.ForgeListPane, listProps({
 			items: [
 				entry(1, {}, 'app', [
@@ -186,34 +189,36 @@ test('the list groups by repository, marks the selected row, and chips worktrees
 	);
 	const groups = [...markup.matchAll(/data-forge-group="([^"]+)"/gu)].map((match) => match[1]);
 	assert.deepEqual(groups, ['acme/site', 'acme/app']);
-	assert.match(markup, /aria-current="true" data-forge-row="2"/u);
+	assert.match(markup, /data-forge-row="2"[^>]*data-selected=""/u);
+	assert.equal(markup.match(/aria-current="true"/gu)?.length, 1);
+	assert.match(markup, /aria-current="true"[^>]*>Pull request 2</u);
 	assert.match(markup, /data-forge-worktree-chip="true">.*Forum \+1</u);
-	assert.match(markup, /aria-pressed="true"[^>]*data-forge-scope="reviewRequested"/u);
+	assert.match(markup, /data-forge-scope="reviewRequested"[^>]*aria-pressed="true"/u);
 });
 
 test('All carries the owners reach note; other scopes do not', () => {
 	const note = 'GitHub: All covers repositories owned by your account and its organisations.';
-	const all = html(h(views.ForgeListPane, listProps({ preferences: { scope: 'all', state: 'open', group: 'repo' }, ownersReachNote: note })));
+	const all = viewHtml(h(views.ForgeListPane, listProps({ preferences: { scope: 'all', state: 'open', group: 'repo' }, ownersReachNote: note })));
 	assert.match(all, /data-forge-owners-note="true">GitHub: All covers/u);
-	const mine = html(h(views.ForgeListPane, listProps({ preferences: { scope: 'authored', state: 'open', group: 'repo' }, ownersReachNote: note })));
+	const mine = viewHtml(h(views.ForgeListPane, listProps({ preferences: { scope: 'authored', state: 'open', group: 'repo' }, ownersReachNote: note })));
 	assert.doesNotMatch(mine, /data-forge-owners-note/u);
 });
 
 test('empty lists say why: no accounts, no matches, or a failed source', () => {
-	const noAccounts = html(h(views.ForgeListPane, listProps({ noAccounts: true })));
+	const noAccounts = viewHtml(h(views.ForgeListPane, listProps({ noAccounts: true })));
 	assert.match(noAccounts, /data-forge-empty="noAccounts"/u);
 	assert.match(noAccounts, /No forge account is set up/u);
 	assert.match(noAccounts, /Open Settings › Extensions/u);
-	const none = html(h(views.ForgeListPane, listProps()));
+	const none = viewHtml(h(views.ForgeListPane, listProps()));
 	assert.match(none, /data-forge-empty="noMatches"/u);
-	const failed = html(h(views.ForgeListPane, listProps({ sources: [{ sourceId: 'com.terminay.gitea/forge', origin: ORIGIN, state: 'failed', error: 'timeout' }] })));
+	const failed = viewHtml(h(views.ForgeListPane, listProps({ sources: [{ sourceId: 'com.terminay.gitea/forge', origin: ORIGIN, state: 'failed', error: 'timeout' }] })));
 	assert.match(failed, /data-forge-empty="failed"/u);
 	assert.match(failed, /Gitea \(https:\/\/git\.example\.net\) could not be reached: timeout/u);
 	assert.match(failed, />Retry</u);
 });
 
 test('a partial failure still shows the items from the others', () => {
-	const markup = html(
+	const markup = viewHtml(
 		h(views.ForgeListPane, listProps({
 			items: [entry(1)],
 			sources: [
@@ -239,7 +244,7 @@ test('the detail shows the body as text and failed checks first', () => {
 		],
 	};
 	const pr = entry(88, { pullRequest: { headBranch: 'change/13-events', baseBranch: 'main', headOwner: 'acme', headName: 'app', checks } });
-	const markup = html(
+	const markup = viewHtml(
 		h(views.ForgeDetailPane, {
 			entry: pr,
 			body: '<script>alert(1)</script> See https://example.com/x.',
@@ -280,19 +285,19 @@ test('the Home preview separator is a focusable vertical separator carrying its 
 
 test('actions from a fork are disabled and say why', () => {
 	const fork = entry(9, { pullRequest: { headBranch: 'main', baseBranch: 'main', headOwner: 'forker', headName: 'app' } });
-	const markup = html(h(views.ForgeDetailPane, { entry: fork, loading: false, environment: environment(), now: NOW }));
-	assert.match(markup, /disabled=""[^>]*data-forge-action="Check out in new worktree"/u);
+	const markup = viewHtml(h(views.ForgeDetailPane, { entry: fork, loading: false, environment: environment(), now: NOW }));
+	assert.match(markup, /data-forge-action="Check out in new worktree"[^>]*aria-disabled="true"/u);
 	assert.match(markup, /data-forge-reason="Check out in new worktree">Pull requests from forks cannot be checked out\./u);
 	assert.match(markup, /data-forge-reason="Review with agent">Pull requests from forks cannot be checked out\./u);
 });
 
 test('the detail offers Open in tab only where its item can open as a tab', () => {
-	const without = html(h(views.ForgeDetailPane, { entry: entry(1), loading: false, environment: environment(), now: NOW }));
+	const without = viewHtml(h(views.ForgeDetailPane, { entry: entry(1), loading: false, environment: environment(), now: NOW }));
 	assert.doesNotMatch(without, /data-forge-open-in-tab/u);
-	const withTab = html(
+	const withTab = viewHtml(
 		h(views.ForgeDetailPane, { entry: issue(5), loading: false, environment: environment(), now: NOW, onOpenInTab() {} }),
 	);
-	assert.match(withTab, /aria-label="Open in tab"[^>]*data-forge-open-in-tab="true"/u);
+	assert.match(withTab, /data-forge-open-in-tab="true"[^>]*>Open in tab</u);
 });
 
 test('an item tab with no forge on its server says so, and names its item', async () => {
@@ -311,9 +316,9 @@ test('an item tab with no forge on its server says so, and names its item', asyn
 
 test('a repository not open as a project disables checkout and Start work', () => {
 	const env = environment({ claims: new Map() });
-	const pull = html(h(views.ForgeDetailPane, { entry: entry(1), loading: false, environment: env, now: NOW }));
+	const pull = viewHtml(h(views.ForgeDetailPane, { entry: entry(1), loading: false, environment: env, now: NOW }));
 	assert.match(pull, /Open this repository as a project to check out its pull requests\./u);
-	const iss = html(h(views.ForgeDetailPane, { entry: issue(5), loading: false, environment: env, now: NOW }));
+	const iss = viewHtml(h(views.ForgeDetailPane, { entry: issue(5), loading: false, environment: env, now: NOW }));
 	assert.match(iss, /data-forge-reason="Start work">Open this repository as a project to start work on its issues\./u);
 });
 
@@ -322,23 +327,32 @@ test('a matched worktree offers Open worktree, and a choice when there are two',
 		{ projectId: 'forum', worktreeId: 'w1', branch: 'change/1', path: '/a' },
 		{ projectId: 'review', worktreeId: 'w2', branch: 'change/1', path: '/b' },
 	]);
-	const markup = html(h(views.ForgeDetailPane, { entry: matched, loading: false, environment: environment(), now: NOW }));
+	const markup = viewHtml(h(views.ForgeDetailPane, { entry: matched, loading: false, environment: environment(), now: NOW }));
 	assert.match(markup, /data-forge-action="Open worktree"/u);
 	assert.doesNotMatch(markup, /data-forge-action="Check out in new worktree"/u);
+	// The choice shows the first, and offers both by project and branch.
+	assert.match(markup, /data-value="0"[^>]*data-forge-worktree="true"/u);
 	assert.match(markup, /Forum · change\/1/u);
-	assert.match(markup, /Forum Review · change\/1/u);
+	assert.deepEqual(
+		views.worktreeChoices(matched.worktrees, (id) => ({ forum: 'Forum', review: 'Forum Review' })[id]).map((option) => option.label),
+		['Forum · change/1', 'Forum Review · change/1'],
+	);
 });
 
 test('Check out offers a project choice when the repository is open twice', () => {
 	const claim = [{ sourceId: 'com.terminay.gitea/forge', origin: ORIGIN, owner: 'acme', name: 'app', kinds: ['pullRequest'], projectTabs: true }];
 	const env = environment({ claims: new Map([['forum', claim], ['review', claim]]) });
-	const markup = html(h(views.ForgeDetailPane, { entry: entry(1), loading: false, environment: env, now: NOW }));
-	assert.match(markup, /<option value="forum"[^>]*>Forum<\/option><option value="review"[^>]*>Forum Review<\/option>/u);
+	const markup = viewHtml(h(views.ForgeDetailPane, { entry: entry(1), loading: false, environment: env, now: NOW }));
+	assert.match(markup, /data-value="forum"[^>]*data-forge-project="true"/u);
+	assert.deepEqual(views.projectChoices(env.projects), [
+		{ value: 'forum', label: 'Forum' },
+		{ value: 'review', label: 'Forum Review' },
+	]);
 });
 
 test('Start work suggests the issue branch, prompt-accepting launchers, and Shell only', () => {
 	const item = issue(541, 'Home sidebar: Pull Requests and Issues sections').item;
-	const markup = html(
+	const markup = viewHtml(
 		h(views.StartWorkPanel, {
 			item,
 			body: 'The sidebar should list them.',
@@ -350,15 +364,21 @@ test('Start work suggests the issue branch, prompt-accepting launchers, and Shel
 		}),
 	);
 	assert.match(markup, /value="issue-541-home-sidebar-pull-requests-and-issues-sections"/u);
-	assert.match(markup, /<option value="claude"[^>]*>Claude Code<\/option><option value="">Shell only<\/option>/u);
+	assert.match(markup, /data-value="claude"[^>]*data-forge-launcher="true"/u);
+	assert.deepEqual(views.launcherChoices([{ id: 'claude', label: 'Claude Code' }], true), [
+		{ value: 'claude', label: 'Claude Code' },
+		{ value: '', label: 'Shell only' },
+	]);
 	assert.match(markup, /Work on issue #541, &quot;Home sidebar: Pull Requests and Issues sections&quot;/u);
 	assert.match(markup, /The issue says: &quot;The sidebar should list them\.&quot;/u);
 });
 
 test('Review with agent suggests a prompt naming the pull request', () => {
-	const markup = html(h(views.ReviewPanel, { item: entry(88).item, launchers: [{ id: 'codex', label: 'Codex' }], busy: false, onConfirm() {}, onCancel() {} }));
+	const markup = viewHtml(h(views.ReviewPanel, { item: entry(88).item, launchers: [{ id: 'codex', label: 'Codex' }], busy: false, onConfirm() {}, onCancel() {} }));
 	assert.match(markup, /Review pull request #88, &quot;Pull request 88&quot; \(https:\/\/git.example.net\/acme\/app\/pulls\/88\)/u);
-	assert.match(markup, /<option value="codex"[^>]*>Codex<\/option>/u);
+	assert.match(markup, /data-value="codex"[^>]*data-forge-launcher="true"/u);
+	assert.match(markup, />Codex</u);
+	assert.deepEqual(views.launcherChoices([{ id: 'codex', label: 'Codex' }]), [{ value: 'codex', label: 'Codex' }]);
 });
 
 // ── Project Git tab (6.5, 6.9) ──────────────────────────────────────────────────
@@ -472,7 +492,7 @@ test('a Git tab row is one line with its state, title, number, and checks', () =
 			checks: { passed: 1, failed: 2, pending: 0, skipped: 0, total: 3, items: [] },
 		},
 	});
-	const markup = html(
+	const markup = viewHtml(
 		h(views.ForgeSidebarRow, {
 			entry: pr,
 			showRepository: false,
@@ -558,22 +578,26 @@ const twoAccounts = [
 ];
 
 test('the Account control shows with two or more accounts and selects the effective one', () => {
-	const all = html(h(views.ForgeListPane, listProps({ accountOptions: twoAccounts, account: null, onAccountChange() {} })));
-	assert.match(all, /<span class="forge-field__label">Account<\/span>/u);
-	assert.match(all, /<option value="all" selected="">All accounts<\/option>/u);
-	assert.match(all, /alice · github\.com \(GitHub\)<\/option>/u);
-	const chosen = html(h(views.ForgeListPane, listProps({ accountOptions: twoAccounts, account: githubAccount, onAccountChange() {} })));
-	assert.match(chosen, /<option value="1" selected="">alice · github\.com \(GitHub\)<\/option>/u);
-	const one = html(h(views.ForgeListPane, listProps({ accountOptions: twoAccounts.slice(0, 1), account: null, onAccountChange() {} })));
+	const all = viewHtml(h(views.ForgeListPane, listProps({ accountOptions: twoAccounts, account: null, onAccountChange() {} })));
+	assert.match(all, /data-forge-account-select="true" data-value="all"/u);
+	assert.match(all, />Account: All accounts</u);
+	assert.deepEqual(
+		views.accountChoices(twoAccounts).map((choice) => `${choice.value} ${choice.label}`),
+		['all All accounts', `0 ${twoAccounts[0].label}`, '1 alice · github.com (GitHub)'],
+	);
+	const chosen = viewHtml(h(views.ForgeListPane, listProps({ accountOptions: twoAccounts, account: githubAccount, onAccountChange() {} })));
+	assert.match(chosen, /data-forge-account-select="true" data-value="1"/u);
+	assert.match(chosen, />Account: alice · github\.com \(GitHub\)</u);
+	const one = viewHtml(h(views.ForgeListPane, listProps({ accountOptions: twoAccounts.slice(0, 1), account: null, onAccountChange() {} })));
 	assert.doesNotMatch(one, /data-forge-account-select/u);
 });
 
 test('an empty list for the chosen account names it and offers Show all accounts; a failure comes first', () => {
-	const empty = html(h(views.ForgeListPane, listProps({ accountOptions: twoAccounts, account: githubAccount, onAccountChange() {} })));
+	const empty = viewHtml(h(views.ForgeListPane, listProps({ accountOptions: twoAccounts, account: githubAccount, onAccountChange() {} })));
 	assert.match(empty, /data-forge-empty="noMatchesForAccount"/u);
-	assert.match(empty, /No pull requests for <b>alice<\/b> on <b>github\.com<\/b>\./u);
+	assert.match(empty, /No pull requests for alice on github\.com\./u);
 	assert.match(empty, />Show all accounts</u);
-	const failed = html(
+	const failed = viewHtml(
 		h(views.ForgeListPane, listProps({
 			accountOptions: twoAccounts,
 			account: githubAccount,
@@ -583,6 +607,6 @@ test('an empty list for the chosen account names it and offers Show all accounts
 	);
 	assert.match(failed, /data-forge-empty="failed"/u);
 	assert.doesNotMatch(failed, /noMatchesForAccount/u);
-	const unfiltered = html(h(views.ForgeListPane, listProps({ accountOptions: twoAccounts, account: null, onAccountChange() {} })));
+	const unfiltered = viewHtml(h(views.ForgeListPane, listProps({ accountOptions: twoAccounts, account: null, onAccountChange() {} })));
 	assert.match(unfiltered, /data-forge-empty="noMatches"/u);
 });

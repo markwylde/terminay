@@ -165,6 +165,15 @@ test('forge account filter: Home sections narrow to one account and remember it 
 	const issuesList = () => activeHome(mainWindow).locator('[data-forge-list="issue"]');
 	const accountSelect = (list: ReturnType<typeof pullsList>) => list.locator('[data-forge-account-select]');
 	const rows = (list: ReturnType<typeof pullsList>) => list.locator('[data-forge-row]');
+	// The Account control is a button that opens a menu with the chosen account ticked.
+	const accountMenu = () => mainWindow.getByRole('menu', { name: 'Account' });
+	const chooseAccount = async (list: ReturnType<typeof pullsList>, label: string) => {
+		await accountSelect(list).click();
+		await accountMenu().getByRole('menuitemradio', { name: label, exact: true }).click();
+		await expect(accountMenu()).toHaveCount(0);
+	};
+	const expectAccount = (list: ReturnType<typeof pullsList>, label: string, timeout = 5_000) =>
+		expect(accountSelect(list)).toHaveText(`Account: ${label}`, { timeout });
 	const alphaLabel = 'alice · alpha.e2e.test (E2E Forge)';
 	const betaLabel = 'alice · beta.e2e.test (E2E Forge)';
 	const remembered = (kind: 'pullRequest' | 'issue') =>
@@ -179,15 +188,19 @@ test('forge account filter: Home sections narrow to one account and remember it 
 		await expectHomeSection(mainWindow, 'pullRequests');
 		await expect(rows(pullsList())).toHaveCount(3, { timeout: 30_000 });
 		await expect(accountSelect(pullsList())).toBeVisible();
-		await expect(accountSelect(pullsList()).locator('option')).toHaveText(['All accounts', alphaLabel, betaLabel]);
-		await expect(accountSelect(pullsList()).locator('option:checked')).toHaveText('All accounts');
+		await expectAccount(pullsList(), 'All accounts');
+		await accountSelect(pullsList()).click();
+		await expect(accountMenu().getByRole('menuitemradio')).toHaveText(['All accounts', alphaLabel, betaLabel]);
+		await expect(accountMenu().getByRole('menuitemradio', { checked: true })).toHaveText('All accounts');
+		await mainWindow.keyboard.press('Escape');
+		await expect(accountMenu()).toHaveCount(0);
 		await shot(mainWindow, testInfo, '01-pull-requests-all-accounts');
 	});
 
 	await test.step('choosing an account narrows the list and closes another account’s preview', async () => {
 		await pullsList().locator('[data-forge-row="21"]').click();
 		await expect(activeHome(mainWindow).locator('[data-forge-detail="21"]')).toBeVisible();
-		await accountSelect(pullsList()).selectOption({ label: alphaLabel });
+		await chooseAccount(pullsList(), alphaLabel);
 		await expect(rows(pullsList())).toHaveCount(2);
 		await expect(pullsList().locator('[data-forge-row="21"]')).toHaveCount(0);
 		await expect(pullsList()).toContainText('Alpha: add event stream');
@@ -200,15 +213,15 @@ test('forge account filter: Home sections narrow to one account and remember it 
 		await sectionTab('issues').click();
 		await expectHomeSection(mainWindow, 'issues');
 		await expect(rows(issuesList())).toHaveCount(1, { timeout: 30_000 });
-		await expect(accountSelect(issuesList()).locator('option:checked')).toHaveText('All accounts');
-		await accountSelect(issuesList()).selectOption({ label: betaLabel });
+		await expectAccount(issuesList(), 'All accounts');
+		await chooseAccount(issuesList(), betaLabel);
 		const empty = issuesList().locator('[data-forge-empty="noMatchesForAccount"]');
 		await expect(empty).toBeVisible();
 		await expect(empty).toContainText('No issues for alice on beta.e2e.test.');
 		await shot(mainWindow, testInfo, '03-issues-empty-for-account');
 		await empty.getByRole('button', { name: 'Show all accounts' }).click();
 		await expect(rows(issuesList())).toHaveCount(1);
-		await expect(accountSelect(issuesList()).locator('option:checked')).toHaveText('All accounts');
+		await expectAccount(issuesList(), 'All accounts');
 		expect(await remembered('issue')).toBeNull();
 	});
 
@@ -217,10 +230,10 @@ test('forge account filter: Home sections narrow to one account and remember it 
 		await home.click();
 		await sectionTab('pullRequests').click();
 		await expectHomeSection(mainWindow, 'pullRequests');
-		await expect(accountSelect(pullsList()).locator('option:checked')).toHaveText(alphaLabel, { timeout: 30_000 });
+		await expectAccount(pullsList(), alphaLabel, 30_000);
 		await expect(rows(pullsList())).toHaveCount(2);
 		await sectionTab('issues').click();
-		await expect(accountSelect(issuesList()).locator('option:checked')).toHaveText('All accounts');
+		await expectAccount(issuesList(), 'All accounts');
 		await expect(rows(issuesList())).toHaveCount(1);
 	});
 });
