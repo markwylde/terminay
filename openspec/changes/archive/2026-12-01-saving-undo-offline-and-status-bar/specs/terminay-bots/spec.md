@@ -49,3 +49,7 @@ Create bot, Create memory, a sign-in token's Save and a trigger's Save SHALL be 
 #### Scenario: Creating a bot without a name
 - **WHEN** a user presses Create bot with the name empty
 - **THEN** no bot is created, the Name field says a name is needed, and focus is in the Name field
+
+#### Scenario: Saving a token with nothing pasted
+- **WHEN** a user presses Save on a sign-in token with its value empty
+- **THEN** nothing is saved, the field says to paste the value, and focus is in the field
