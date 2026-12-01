@@ -337,7 +337,7 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 		await shot(mainWindow, testInfo, '01c-phone-detail');
 		await detailPage.getByRole('button', { name: 'Pull Requests', exact: true }).click();
 		await expect(page).toBeVisible();
-		// Review is the selected tab, counted from the result it has.
+		// Needs my review is the selected tab, counted from the result it has.
 		const review = page.locator('[data-compact-tab="reviewRequested"]');
 		await expect(review).toHaveAttribute('aria-selected', 'true');
 		await expect(review.locator('[data-compact-tab-count]')).toHaveText('2');

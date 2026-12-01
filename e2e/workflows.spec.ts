@@ -146,7 +146,7 @@ async function openCommandBar(page: Page): Promise<Locator> {
 
 async function chooseFromCommandBar(page: Page, query: string, title: string): Promise<void> {
 	const bar = await openCommandBar(page);
-	await page.getByPlaceholder('Search commands...').fill(query);
+	await page.getByPlaceholder('Search commands…').fill(query);
 	await bar.locator('.macro-launcher-item', { has: page.locator('.macro-launcher-item-title', { hasText: new RegExp(`^${title}$`) }) }).first().click();
 }
 

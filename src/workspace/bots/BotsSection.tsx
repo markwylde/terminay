@@ -166,7 +166,7 @@ export function BotsSection({ servers, host }: BotsSectionProps) {
 			<Dark>
 				<div className="bots-ui bots-section" data-terminay-bots="unavailable">
 					<Page label="Bots" header={<PageHeader title="Bots" />}>
-						<Section title="Bots">
+						<Section>
 							<Form card label="Bots">
 								<EmptyState text="No attached server offers bots. Bots run on a Terminay server with Docker or Podman." />
 							</Form>
@@ -250,7 +250,7 @@ export function BotsSection({ servers, host }: BotsSectionProps) {
 							{notes}
 							{entries.length === 0 && !loading ? (
 								<div data-terminay-bots-empty="true">
-									<Section title="Bots">
+									<Section>
 										<Form card label="Bots">
 											<EmptyState
 												text="No bots yet. A bot is an agent with its own container, desktop, files, memories and triggers."
@@ -265,15 +265,7 @@ export function BotsSection({ servers, host }: BotsSectionProps) {
 								</div>
 							) : (
 								<>
-									<FilterStrip
-										label="Show bots"
-										value={filter}
-										options={BOT_FILTERS.map((candidate) => ({
-											value: candidate,
-											label: `${BOT_FILTER_LABELS[candidate]} ${counts[candidate]}`,
-										}))}
-										onChange={(next) => setFilter(next as BotFilter)}
-									/>
+									<Section>
 									<Form card label="Filter bots">
 										<Search
 											label="Filter bots"
@@ -282,7 +274,19 @@ export function BotsSection({ servers, host }: BotsSectionProps) {
 											count={visible.length}
 											data={{ 'data-terminay-bots-search': 'true' }}
 										/>
+										<CardPart className="bots-filters">
+											<FilterStrip
+												label="Show bots"
+												value={filter}
+												options={BOT_FILTERS.map((candidate) => ({
+													value: candidate,
+													label: `${BOT_FILTER_LABELS[candidate]} ${counts[candidate]}`,
+												}))}
+												onChange={(next) => setFilter(next as BotFilter)}
+											/>
+										</CardPart>
 									</Form>
+									</Section>
 									<div className="bots-agrid" data-terminay-bots-cards="true">
 										{visible.map((entry) => (
 											<BotCard

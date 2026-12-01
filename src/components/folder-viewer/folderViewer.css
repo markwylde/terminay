@@ -4,7 +4,7 @@
 	height: 100%;
 	min-height: 0;
 	color: var(--tds-text);
-	background: var(--tab-bg, var(--tds-terminal));
+	background: var(--tds-page);
 }
 
 /* Where the folder is and what it holds: quiet, beside its name when there
@@ -50,7 +50,7 @@
 	flex: 1;
 	min-height: 0;
 	overflow: auto;
-	background: var(--tab-bg, var(--tds-terminal));
+	background: var(--tds-page);
 }
 
 .folder-viewer__tree {
@@ -178,12 +178,65 @@
 	cursor: pointer;
 }
 
+/* Under 600px a row is its name over one line of details, most useful first:
+   size, date modified, type. Nothing scrolls sideways (rule 62). */
+@container tds-page (max-width: 599px) {
+	.folder-viewer__list-row {
+		grid-template-columns: 16px max-content max-content minmax(0, 1fr);
+		gap: 0 8px;
+		padding: 6px 16px;
+	}
+
+	.folder-viewer__list-row > :first-child {
+		grid-column: 1 / -1;
+	}
+
+	.folder-viewer__list-row > :nth-child(3) {
+		grid-column: 2;
+		order: 1;
+		text-align: left;
+	}
+
+	.folder-viewer__list-row > :nth-child(4) {
+		order: 2;
+	}
+
+	.folder-viewer__list-row > :nth-child(2) {
+		order: 3;
+	}
+
+	.folder-viewer__list-row > :nth-child(n + 5) {
+		display: none;
+	}
+
+	/* The way up has no size or date, so it says only what it is. */
+	.folder-viewer__list-row--up > :nth-child(3),
+	.folder-viewer__list-row--up > :nth-child(4) {
+		display: none;
+	}
+
+	.folder-viewer__list-row--up > :nth-child(2) {
+		grid-column: 2;
+	}
+
+	/* Rows have no columns here, so only Name is headed; the other sorts are
+	   in the header's More menu. */
+	.folder-viewer__list-header {
+		display: flex;
+		padding-block: 0;
+	}
+
+	.folder-viewer__list-header > :nth-child(n + 2) {
+		display: none;
+	}
+}
+
 .folder-viewer__list-header {
 	position: sticky;
 	top: 0;
 	z-index: 1;
 	min-height: 30px;
-	background: var(--tab-bg, #0d1014);
+	background: var(--tds-page);
 	border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 	cursor: default;
 	font-size: 11px;

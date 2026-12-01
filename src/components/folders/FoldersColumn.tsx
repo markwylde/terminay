@@ -1,4 +1,4 @@
-import { EllipsisVertical } from 'lucide-react';
+import { Ellipsis } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { FoldersColumnTabId } from '../../types/settings';
 import { SidebarGroupTabs } from '../sidebar/SidebarGroupTabs';
@@ -95,7 +95,7 @@ export function FoldersColumn({
 							onOpenMenu({ x: rect.left, y: rect.bottom + 4 });
 						}}
 					>
-						<EllipsisVertical size={14} aria-hidden="true" />
+						<Ellipsis size={14} aria-hidden="true" />
 					</button>
 				)}
 			</div>

@@ -103,7 +103,7 @@
 	padding: 0 12px;
 	border-radius: 6px;
 	border: 1px solid var(--bots-line2);
-	background: rgba(255, 255, 255, 0.04);
+	background: var(--tds-row);
 	color: var(--bots-fg);
 	font-size: 12.5px;
 	display: inline-flex;
@@ -114,12 +114,12 @@
 }
 .bots-btn:hover:not([disabled]) {
 	background: var(--bots-hover);
-	border-color: #3a404a;
+	border-color: var(--tds-overlay-edge);
 }
 .bots-btn--primary {
 	background: var(--bots-btn);
 	border-color: var(--bots-btn);
-	color: #fff;
+	color: var(--tds-on-primary);
 	font-weight: 600;
 }
 .bots-btn--primary:hover:not([disabled]) {
@@ -225,7 +225,7 @@
 	justify-content: center;
 	font-size: 10px;
 	font-weight: 700;
-	color: #0d1014;
+	color: var(--tds-backdrop);
 	position: relative;
 	flex: none;
 }
@@ -306,12 +306,17 @@
 .bots-ui .tds-find input:focus-visible {
 	outline: none;
 }
-/* One card a bot, as wide as the pane allows. */
+/* The filters are the second row of the search's card: their words start on
+   the card's edge, like the search's. */
+.bots-ui .tds-card-part.bots-filters {
+	padding: 2px 0;
+}
+/* One tile a bot. Under 600px of page the tiles are one band that reaches
+   both edges, a line between them, like the cards around them. */
 .bots-agrid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
-	gap: 12px;
-	padding: 12px var(--tds-g) 24px;
+	grid-template-columns: minmax(0, 1fr);
+	border-top: 1px solid var(--tds-line);
 }
 .bots-agrid:empty {
 	display: none;
@@ -321,9 +326,9 @@
 	flex-direction: column;
 	gap: 10px;
 	min-width: 0;
-	padding: 14px;
-	border: 1px solid var(--tds-line);
-	border-radius: var(--tds-radius-overlay);
+	padding: 14px var(--tds-g);
+	border: 0;
+	border-bottom: 1px solid var(--tds-line);
 	background: var(--tds-row);
 	color: var(--tds-text);
 	font: var(--tds-size-body) / 1.35 var(--tds-font);
@@ -406,13 +411,33 @@
 	margin-top: auto;
 }
 .bots-acard--new {
+	flex-direction: row;
 	align-items: center;
-	justify-content: center;
-	min-height: 160px;
-	border-style: dashed;
+	min-height: var(--tds-r1);
 	background: none;
 	color: var(--tds-second);
 	cursor: pointer;
+}
+/* From 600px a tile's box lines up with the cards around it, so what it holds
+   starts on the page's edge like every row's. */
+@container tds-page (min-width: 600px) {
+	.bots-agrid {
+		grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+		gap: 12px;
+		padding: 0 16px 24px 8px;
+		border-top: 0;
+	}
+	.bots-acard {
+		padding: 14px 15px;
+		border: 1px solid var(--tds-line);
+		border-radius: var(--tds-radius-overlay);
+	}
+	.bots-acard--new {
+		flex-direction: column;
+		justify-content: center;
+		min-height: 160px;
+		border-style: dashed;
+	}
 }
 .bots-acard--new:hover {
 	background: var(--tds-hover);
@@ -444,7 +469,7 @@
 .bots-modal {
 	position: absolute;
 	inset: 0;
-	background: rgba(5, 7, 10, 0.6);
+	background: var(--tds-scrim);
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -454,14 +479,14 @@
 .bots-dialog {
 	width: 460px;
 	max-width: 100%;
-	background: #1c1f24;
-	border: 1px solid var(--bots-line2);
+	background: var(--tds-overlay);
+	border: 1px solid var(--tds-overlay-edge);
 	border-radius: 10px;
 	padding: 20px;
 	display: flex;
 	flex-direction: column;
 	gap: 14px;
-	box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+	box-shadow: 0 20px 60px var(--tds-shadow);
 }
 
 .bots-dialog__foot {
@@ -584,7 +609,7 @@
 	width: 100%;
 	min-height: 180px;
 	padding: 10px;
-	background: #17191d;
+	background: var(--tds-row);
 	color: var(--bots-fg);
 	border: 1px solid var(--bots-line);
 	border-radius: 6px;
@@ -655,7 +680,8 @@
 .bots-sheet__bar[data-status="failed"] > span {
 	background: var(--tds-failed);
 }
-.bots-build-output {
+/* Outranks the shared part's own padding, which is declared later. */
+.bots-ui .tds-card-part.bots-build-output {
 	--tds-g: var(--tds-hang);
 	padding: 0;
 }

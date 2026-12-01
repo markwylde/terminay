@@ -411,7 +411,7 @@ export function SectionNode({
 export type KanbanStatus = 'notStarted' | 'started' | 'finished'
 
 export const KANBAN_COLUMNS: { id: KanbanStatus; label: string }[] = [
-  { id: 'notStarted', label: 'Not Started' },
+  { id: 'notStarted', label: 'Not started' },
   { id: 'started', label: 'Started' },
   { id: 'finished', label: 'Finished' },
 ]

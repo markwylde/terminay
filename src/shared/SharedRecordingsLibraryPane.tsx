@@ -18,6 +18,7 @@ import {
   type StatusName,
 } from '@terminay/design-system'
 import { type ReactNode, useState } from 'react'
+import { CompactToastPage } from '../workspace/compact/CompactToastPage'
 import { RecordingsCompactPage, type RecordingsCompactTab } from './RecordingsCompactPage'
 import { Play, RefreshCw, Trash2 } from 'lucide-react'
 import type { TerminalRecordingListItem } from '../types/terminay'
@@ -89,7 +90,7 @@ export function SharedRecordingsLibraryPane({
   onRefresh: () => void
   /** Offered on each row of the `page` layout. */
   onDelete?: (recordingId: string) => void
-  /** Drawn inside the `page` layout's page: the Undo toast's host. */
+  /** Drawn inside the `page` layout's page, wide or on a phone: the Undo toast's host. */
   inPage?: ReactNode
   /** "Updated 3m", shown beside refresh on the `page` layout. */
   updatedLabel?: string
@@ -110,6 +111,8 @@ export function SharedRecordingsLibraryPane({
   if (layout === 'page' && compact) {
     return (
       <section className="recordings-page cpage-host" data-shared-route-body="recordings-library">
+        <CompactToastPage label="Recordings">
+        {inPage}
         <RecordingsCompactPage
           groupedRecordings={groupedRecordings}
           recordings={recordings}
@@ -124,6 +127,7 @@ export function SharedRecordingsLibraryPane({
           titleFor={titleFor}
           durationFor={durationFor}
           detailFor={compactDetail}
+          statusFor={recordingStatus}
           timeFor={formatStartTime}
           {...(error === undefined
             ? {}
@@ -141,6 +145,7 @@ export function SharedRecordingsLibraryPane({
           tab={compactTab}
           onTab={setCompactTab}
         />
+        </CompactToastPage>
       </section>
     )
   }

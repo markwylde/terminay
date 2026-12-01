@@ -76,6 +76,7 @@ import {
 	type ServerWorkspaceSnapshot,
 } from '../../shared/serverWorkspaceReconciliation';
 import { useCompactHome } from '../compact/CompactHomeContext';
+import { CompactToastPage } from '../compact/CompactToastPage';
 import { AutomationEditor } from './AutomationEditor';
 import {
 	type AutomationsCompactTab,
@@ -877,7 +878,8 @@ export function AutomationsListPanel({ data: shared, host }: PanelProps) {
 
 	const emptyState = (
 		<>
-			<Section title="Automations">
+			{/* The page is named Automations, so its one list is not named again. */}
+			<Section>
 				<Form card label="Automations">
 					<EmptyState text="No automations yet. Run a command, a Macro or some text on a schedule, or when something happens in your workspace." />
 					{/* A wide page has New automation in its header. */}
@@ -927,6 +929,8 @@ export function AutomationsListPanel({ data: shared, host }: PanelProps) {
 					data-terminay-automations
 					data-terminay-automations-list="true"
 				>
+					<CompactToastPage label="Automations">
+					<UndoToast scope={undoScope} />
 					<AutomationsCompactPage
 						automations={list}
 						latest={latest}
@@ -954,16 +958,29 @@ export function AutomationsListPanel({ data: shared, host }: PanelProps) {
 								}
 							: {})}
 						notes={
-							unsupportedNote === null && errorBanner === null && staleBanner === null ? null : (
+							unsupportedNote === null &&
+							errorBanner === null &&
+							staleBanner === null &&
+							removals.failure === undefined ? null : (
 								<div className="cpage__notes">
 									{unsupportedNote}
 									{staleBanner}
 									{errorBanner}
+									{removals.failure === undefined ? null : (
+										<Banner
+											role="alert"
+											title={removals.failure.title}
+											detail={removals.failure.detail}
+											action={{ label: 'Close', onPress: removals.clearFailure }}
+											data={{ 'data-terminay-automation-delete-failed': 'true' }}
+										/>
+									)}
 								</div>
 							)
 						}
 						emptyState={emptyState}
 					/>
+					</CompactToastPage>
 				</div>
 			</Dark>
 		);
@@ -1001,7 +1018,7 @@ export function AutomationsListPanel({ data: shared, host }: PanelProps) {
 				{list.length === 0 ? (
 					emptyState
 				) : (
-					<Section title="Automations">
+					<Section>
 						<Form card label="Automations">
 							<div className="automations-list">
 								<ColumnHeads
@@ -1262,12 +1279,8 @@ export function AutomationDetailPanel({
 	 */
 	const remove = async () => {
 		const scope = automationUndoScope(serverId);
-		// A phone's list is not a design-system page yet and has no toast, so
-		// there the removal still asks first.
-		if (!host.compact) {
-			host.open({ kind: 'list' });
-			await undoableRemovals.whenHosted(scope);
-		}
+		host.open({ kind: 'list' });
+		await undoableRemovals.whenHosted(scope);
 		await perform(async () => {
 			const outcome = await removeWithUndo(
 				{
@@ -1324,7 +1337,6 @@ export function AutomationDetailPanel({
 						})
 					}
 					onDelete={() => void remove()}
-					deleteAsks={host.compact}
 					name={automation.name}
 				/>
 			}
@@ -1549,7 +1561,6 @@ export function AutomationDetailPanel({
  */
 function DetailActions({
 	choosing,
-	deleteAsks,
 	name,
 	onDelete,
 	onDuplicate,
@@ -1563,8 +1574,6 @@ function DetailActions({
 	onEdit: () => void;
 	onDuplicate: () => void;
 	onDelete: () => void;
-	/** Delete asks first here, so its label ends in an ellipsis. */
-	deleteAsks: boolean;
 }>) {
 	const wide = usePageWide();
 	const more: MenuItem[] = [
@@ -1581,7 +1590,7 @@ function DetailActions({
 		{ id: 'duplicate', label: 'Duplicate', onSelect: onDuplicate },
 		{
 			id: 'delete',
-			label: deleteAsks ? 'Delete automation…' : 'Delete automation',
+			label: 'Delete automation',
 			danger: true,
 			onSelect: onDelete,
 			data: { 'data-terminay-automation-delete': 'true' },

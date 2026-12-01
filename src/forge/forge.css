@@ -63,14 +63,6 @@
 	border-top: 1px solid var(--tds-line);
 }
 
-@container tds-page (min-width: 600px) {
-	/* The cards are as wide as the page, so the header's actions end where they do. */
-	.forge-home .tds-hd,
-	.forge-detail-page .tds-hd {
-		padding-right: var(--tds-g);
-	}
-}
-
 /* The list: its filters in one card, then a card of rows for each repository. */
 .forge-list .tds-form {
 	padding-bottom: 0;
@@ -86,19 +78,11 @@
 	padding-top: 12px;
 }
 
-.forge-bar,
-.forge-scopes {
+.forge-bar {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 8px;
-}
-
-.forge-scopes {
-	min-width: 0;
-	margin: 0;
-	padding: 0;
-	border: 0;
 }
 
 .forge-account-label {
@@ -319,7 +303,7 @@
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	padding: 0 12px;
+	padding: 0 16px;
 	color: var(--tds-strong);
 	cursor: pointer;
 	/* The sidebar's own row size, as in its other panes. */

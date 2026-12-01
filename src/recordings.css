@@ -36,11 +36,6 @@
 }
 
 @container tds-page (min-width: 600px) {
-	/* The cards are as wide as the page, so the header's actions end where they do. */
-	.recordings-page .tds-hd {
-		padding-right: var(--tds-g);
-	}
-
 	/* The search card has no name above it, so it stands off the header itself. */
 	.recordings-page__find {
 		padding-top: 16px;

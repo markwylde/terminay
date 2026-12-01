@@ -144,7 +144,7 @@ export function CompactEdgeDrawer({
 	return (
 		<div
 			{...scrimProps}
-			className={`compact-edge-scrim${scrimClassName === undefined ? '' : ` ${scrimClassName}`}`}
+			className={`compact-edge-scrim tds-dark${scrimClassName === undefined ? '' : ` ${scrimClassName}`}`}
 			data-compact-edge={edge}
 			onPointerDown={(event) => {
 				scrimProps?.onPointerDown?.(event);

@@ -486,7 +486,7 @@ export function CommandBarDialog({
 									onSelectIndex(0);
 								}}
 								aria-label="Search commands"
-								placeholder="Search commands..."
+								placeholder="Search commands…"
 								spellCheck={false}
 								autoComplete="off"
 							/>

@@ -817,8 +817,8 @@ export function useFileExplorerController({
 		async (dirPath: string) => {
 			const name = await requestFileExplorerName({
 				label: 'File name',
-				submitLabel: 'Create File',
-				title: 'Create New File',
+				submitLabel: 'Create file',
+				title: 'New file',
 			});
 			if (!name) return;
 			const path = joinPath(dirPath, name);
@@ -831,8 +831,8 @@ export function useFileExplorerController({
 		async (dirPath: string) => {
 			const name = await requestFileExplorerName({
 				label: 'Folder name',
-				submitLabel: 'Create Folder',
-				title: 'Create New Folder',
+				submitLabel: 'Create folder',
+				title: 'New folder',
 			});
 			if (!name) return;
 			const path = joinPath(dirPath, name);
@@ -858,7 +858,7 @@ export function useFileExplorerController({
 				initialValue: worktree.name,
 				label: 'Worktree folder name',
 				submitLabel: 'Rename',
-				title: 'Rename Worktree',
+				title: 'Rename worktree',
 			});
 			if (!name || name === worktree.name) return;
 			try {

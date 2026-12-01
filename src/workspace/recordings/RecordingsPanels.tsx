@@ -101,7 +101,7 @@ export function RecordingsListPanel({
 			<Dark>
 				<div className="home-section home-recordings" data-terminay-recordings>
 					<Page label="Recordings" header={<PageHeader title="Recordings" />}>
-						<Section title="Recordings">
+						<Section>
 							<Form card label="Recordings">
 								<div data-terminay-recordings-unsupported="true">
 									<EmptyState

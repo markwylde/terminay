@@ -1,25 +1,24 @@
 :root {
-  /* Light Mode Variables */
-  --settings-bg: #f2f2f7;
-  --settings-sidebar-bg: #e8e8ed;
-  --settings-card-bg: #ffffff;
-  --settings-border: #d1d1d6;
-  --settings-text: #000000;
-  --settings-text-muted: #86868b;
-  --settings-accent: #007aff;
-  --settings-accent-hover: #004ee6;
-  --settings-success: #34c759;
-  --settings-danger: #ff3b30;
-  --settings-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
-  --settings-nav-hover: rgba(0, 0, 0, 0.05);
-  --settings-nav-active-bg: rgba(0, 0, 0, 0.08);
-  --settings-nav-active-text: #000000;
-
-  --settings-input-bg: rgba(0, 0, 0, 0.02);
-  --settings-input-border: rgba(0, 0, 0, 0.12);
-  --settings-code-bg: #e5e5ea;
-  --settings-code-text: #1d1d1f;
-  --settings-card-shadow: 0 1px 2px rgba(0,0,0,0.05);
+  /* Parts that still draw themselves take their colours from the design system. */
+  --settings-bg: var(--tds-page);
+  --settings-sidebar-bg: var(--tds-page);
+  --settings-card-bg: var(--tds-row);
+  --settings-border: var(--tds-line);
+  --settings-text: var(--tds-text);
+  --settings-text-muted: var(--tds-second);
+  --settings-accent: var(--tds-accent);
+  --settings-accent-hover: var(--tds-link);
+  --settings-success: var(--tds-done);
+  --settings-danger: var(--tds-failed);
+  --settings-font: var(--tds-font);
+  --settings-nav-hover: var(--tds-hover);
+  --settings-nav-active-bg: var(--tds-selected);
+  --settings-nav-active-text: var(--tds-strong);
+  --settings-input-bg: var(--tds-row);
+  --settings-input-border: var(--tds-field-line);
+  --settings-code-bg: var(--tds-overlay);
+  --settings-code-text: var(--tds-text);
+  --settings-card-shadow: none;
 
   /* One spacing scale for every Settings column. */
   --settings-space-1: 4px;
@@ -41,30 +40,6 @@
   --settings-list-width: 264px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --settings-bg: #111111;
-    --settings-sidebar-bg: #1e1e1e;
-    --settings-card-bg: #1e1e1e;
-    --settings-border: #38383a;
-    --settings-text: #ffffff;
-    --settings-text-muted: #98989d;
-    --settings-accent: #0a84ff;
-    --settings-accent-hover: #409cff;
-    --settings-success: #32d74b;
-    --settings-danger: #ff453a;
-    --settings-nav-hover: rgba(255, 255, 255, 0.05);
-    --settings-nav-active-bg: rgba(255, 255, 255, 0.12);
-    --settings-nav-active-text: #ffffff;
-
-    --settings-input-bg: rgba(255, 255, 255, 0.05);
-    --settings-input-border: rgba(255, 255, 255, 0.1);
-    --settings-code-bg: #2c2c2e;
-    --settings-code-text: #ffffff;
-    --settings-card-shadow: none;
-  }
-}
-
 /* The Settings shell: the places rail beside a design-system sidebar page. */
 .settings-shell {
   height: 100vh;
@@ -74,7 +49,7 @@
      and the preview dock are placed against. */
   --settings-header-row: 48px;
   --settings-pane-end: 24px;
-  /* Parts that still draw themselves take their colours from the design system. */
+  /* Stated again here, so a place that pins a theme gets that theme's colours. */
   --settings-bg: var(--tds-page);
   --settings-sidebar-bg: var(--tds-page);
   --settings-card-bg: var(--tds-row);
@@ -210,6 +185,21 @@
   padding-inline: var(--tds-g);
 }
 
+/* The page's header already names the category, so the list's own heading is
+   kept for assistive technology only and its action ends on the column's edge. */
+.settings-list-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  flex: none;
+  clip-path: inset(50%);
+}
+
+.settings-list-header {
+  position: relative;
+  justify-content: flex-end;
+}
+
 .settings-list-toolbar {
   padding: 0 var(--tds-g) var(--settings-space-2);
 }
@@ -302,6 +292,11 @@
   border-right: 0;
 }
 
+/* One column fills the window, so no scrollbar takes a strip from its bands. */
+.settings-shell[data-settings-layout='narrow'] .settings-main {
+  scrollbar-width: none;
+}
+
 .settings-section {
   margin-bottom: var(--settings-space-6);
 }
@@ -328,7 +323,7 @@
   align-items: center;
   justify-content: space-between;
   padding: var(--settings-space-2) var(--settings-space-4);
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--tds-overlay);
   border-top: 1px solid var(--settings-border);
 }
 
@@ -393,50 +388,6 @@
 }
 
 /* Rows stack when the detail pane, not the viewport, gets narrow. */
-
-.settings-switch {
-  position: relative;
-  display: inline-block;
-  flex-shrink: 0;
-  width: 44px;
-  height: 24px;
-}
-
-.settings-switch input {
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-
-.settings-slider {
-  position: absolute;
-  inset: 0;
-  cursor: pointer;
-  background-color: var(--settings-border);
-  transition: 0.2s;
-  border-radius: 24px;
-}
-
-.settings-slider::before {
-  position: absolute;
-  content: "";
-  height: 20px;
-  width: 20px;
-  left: 2px;
-  bottom: 2px;
-  background-color: #fff;
-  transition: 0.2s;
-  border-radius: 50%;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.3);
-}
-
-.settings-switch input:checked + .settings-slider {
-  background-color: var(--settings-success);
-}
-
-.settings-switch input:checked + .settings-slider::before {
-  transform: translateX(20px);
-}
 
 /* A colour's swatch in its choice, and the native picker under its value. */
 .settings-color-chip {
@@ -688,14 +639,14 @@
 .macro-step-menu {
   position: absolute;
   left: 0;
-  z-index: 6;
+  z-index: var(--tds-z-overlay);
   width: 280px;
   margin-top: var(--settings-space-5);
   padding: var(--settings-space-1);
   border: 1px solid var(--settings-border);
   border-radius: 8px;
   background: var(--settings-card-bg);
-  box-shadow: 0 12px 30px rgb(0 0 0 / 25%);
+  box-shadow: 0 12px 30px var(--tds-shadow);
   color: var(--settings-text);
   font-size: 12.5px;
 }
@@ -894,7 +845,7 @@
   flex: 0 0 auto;
   border: 0;
   border-radius: 22px;
-  color: #ffffff;
+  color: var(--tds-on-primary);
   font: inherit;
   cursor: pointer;
   transition: border-radius 120ms ease;

@@ -4,7 +4,7 @@
 	min-width: 0;
 	padding-top: 24px;
 	border-top: 1px solid var(--connection-border);
-	color: var(--connection-text, #f8fafc);
+	color: var(--connection-text, var(--tds-text));
 }
 
 .server-install-guide h3 {
@@ -102,13 +102,13 @@
 	padding: 8px 8px 8px 12px;
 	border: 1px solid var(--connection-border);
 	border-radius: 8px;
-	background: var(--connection-code-bg, #0b1220);
+	background: var(--connection-code-bg, var(--tds-page));
 }
 
 .server-install-guide__command code {
 	min-width: 0;
 	padding: 5px 0;
-	color: var(--connection-code-text, #e2e8f0);
+	color: var(--connection-code-text, var(--tds-text));
 	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 	font-size: 12px;
 	line-height: 1.5;
@@ -135,7 +135,7 @@
 
 .server-install-guide__copy:hover {
 	background: var(--connection-surface-hover);
-	color: var(--connection-text, #f8fafc);
+	color: var(--connection-text, var(--tds-text));
 }
 
 /* Announced to assistive technology; the button label is the visible cue. */
@@ -161,7 +161,7 @@
 }
 
 .server-install-guide__more > summary:hover {
-	color: var(--connection-text, #f8fafc);
+	color: var(--connection-text, var(--tds-text));
 }
 
 .server-install-guide__more-body {

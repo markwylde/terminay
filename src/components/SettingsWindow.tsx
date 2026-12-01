@@ -2660,11 +2660,11 @@ export function SettingsWindow({
 		);
 
 	const statusText = isSaving
-		? 'Saving...'
+		? 'Saving…'
 		: saveError
 			? 'Not saved'
 			: isLoading
-				? 'Loading...'
+				? 'Loading…'
 				: 'Saved';
 
 	const openCategory = (categoryId: string) => {
@@ -2756,7 +2756,12 @@ export function SettingsWindow({
 				serverUnavailable === undefined && !awaitingServers ? categoryGroups : []
 			}
 			activeCategoryId={activeCategoryId}
-			status={statusText}
+			// Macros and workflows are saved with their own Save, and say so beside it.
+			status={
+				activeCategoryId === 'macros' || activeCategoryId === 'workflows'
+					? ''
+					: statusText
+			}
 			{...(saveError === null
 				? {}
 				: {

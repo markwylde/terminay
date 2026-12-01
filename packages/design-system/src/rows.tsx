@@ -4,9 +4,14 @@ import { Icon } from './icons.tsx';
 
 type Data = Record<`data-${string}`, string | undefined>;
 
+/**
+ * A named group. Leave the title out when the page's own title already names
+ * it: the group then stands off the header by itself, so a name is never
+ * stated twice.
+ */
 export function Section({ title, children }: { title?: string; children: ReactNode }) {
 	return (
-		<section aria-label={title}>
+		<section aria-label={title} className={title ? undefined : 'tds-unnamed'}>
 			{title ? <h3 className="tds-sec">{title}</h3> : null}
 			{children}
 		</section>

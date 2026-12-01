@@ -343,6 +343,16 @@ const VIEW_MODES: Array<{ mode: FolderViewMode; label: string }> = [
 	{ mode: 'gallery', label: 'Gallery' },
 ];
 
+/** What a list sorts by, in the order a phone's More menu offers them. */
+const LIST_SORTS: ReadonlyArray<{ key: ListSortKey; label: string }> = [
+	{ key: 'name', label: 'Sort by name' },
+	{ key: 'size', label: 'Sort by size' },
+	{ key: 'modified', label: 'Sort by date modified' },
+	{ key: 'type', label: 'Sort by type' },
+	{ key: 'created', label: 'Sort by date created' },
+	{ key: 'permissions', label: 'Sort by permissions' },
+];
+
 type FolderSizeJob = {
 	entryCount: number;
 	name: string;
@@ -353,7 +363,8 @@ type FolderSizeJob = {
 /**
  * The folder's name with its views and Refresh, then where it is and what it
  * holds. Under 600px the views fold into one menu and Refresh goes under More,
- * so the row never runs off the pane.
+ * so the row never runs off the pane. A list's sorts go there too, because its
+ * rows have no columns to head.
  */
 function FolderHeader({
 	title,
@@ -362,6 +373,8 @@ function FolderHeader({
 	viewMode,
 	onViewMode,
 	onRefresh,
+	listSort,
+	onListSort,
 	pathDraft,
 	pathInputRef,
 	onPathDraft,
@@ -375,6 +388,8 @@ function FolderHeader({
 	viewMode: FolderViewMode;
 	onViewMode: (mode: FolderViewMode) => void;
 	onRefresh: () => void;
+	listSort: ListSortKey;
+	onListSort: (key: ListSortKey) => void;
 	pathDraft: string | null;
 	pathInputRef: RefObject<HTMLInputElement | null>;
 	onPathDraft: (draft: string | null) => void;
@@ -426,6 +441,15 @@ function FolderHeader({
 								label="More"
 								items={[
 									{ id: 'refresh', label: 'Refresh', onSelect: onRefresh },
+									...(viewMode === 'list'
+										? LIST_SORTS.map((sort, index) => ({
+												id: `sort-${sort.key}`,
+												label: sort.label,
+												line: index === 0,
+												checked: listSort === sort.key,
+												onSelect: () => onListSort(sort.key),
+											}))
+										: []),
 								]}
 							/>
 						</>
@@ -1437,13 +1461,13 @@ function CanonicalFolderPanel(
 
 	const summaryText = useMemo(() => {
 		if (!treeRoot) {
-			return 'Scanning...';
+			return 'Scanning…';
 		}
 		const files = treeRoot.children.filter((c) => c.kind === 'file').length;
 		const folders = treeRoot.children.filter(
 			(c) => c.kind === 'directory',
 		).length;
-		return `${files} files · ${folders} folders`;
+		return `${files === 1 ? '1 file' : `${files} files`} · ${folders === 1 ? '1 folder' : `${folders} folders`}`;
 	}, [treeRoot]);
 
 	useEffect(() => {
@@ -1849,8 +1873,8 @@ function CanonicalFolderPanel(
 						<div className="folder-viewer__list-cell--right">
 							{sortButton('Size', 'size', true)}
 						</div>
-						<div>{sortButton('Date Modified', 'modified')}</div>
-						<div>{sortButton('Date Created', 'created')}</div>
+						<div>{sortButton('Date modified', 'modified')}</div>
+						<div>{sortButton('Date created', 'created')}</div>
 						<div>{sortButton('Permissions', 'permissions')}</div>
 					</div>
 					{parentPath ? (
@@ -1988,6 +2012,8 @@ function CanonicalFolderPanel(
 									setRefreshNonce((current) => current + 1);
 								}
 							}}
+							listSort={listSort.key}
+							onListSort={handleToggleListSort}
 							pathDraft={pathDraft}
 							pathInputRef={pathInputRef}
 							onPathDraft={setPathDraft}
@@ -2011,12 +2037,12 @@ function CanonicalFolderPanel(
 							...(contextMenu.isDirectory
 								? [
 										{
-											label: 'New File',
+											label: 'New file',
 											icon: <PlusSquare size={14} />,
 											onClick: () => onNewFile?.(contextMenu.path),
 										},
 										{
-											label: 'New Folder',
+											label: 'New folder',
 											icon: <FolderPlus size={14} />,
 											onClick: () => onNewFolder?.(contextMenu.path),
 										},

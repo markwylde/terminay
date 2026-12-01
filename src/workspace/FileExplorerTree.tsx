@@ -24,6 +24,9 @@ import { createFileExplorerTouchPress } from './fileExplorerTouchPress.ts';
 
 const DROP_FILE_EXPLORER_PATH_EVENT = 'terminay-drop-file-explorer-path';
 const FILE_EXPLORER_DRAG_THRESHOLD = 6;
+/** One level of a tree is 16px, and the chevron's glyph sits on the pane's 16px edge (rules 1 and 52). */
+const TREE_STEP = 16;
+const TREE_EDGE = 11;
 const DOCKVIEW_TAB_BAR_DROP_TARGET_SELECTOR =
 	'.workspace .dv-tabs-and-actions-container';
 const DOCKVIEW_TAB_DROP_GHOST_MAX_WIDTH = 180;
@@ -444,7 +447,7 @@ export function FileExplorerTree({
 									]
 										.filter(Boolean)
 										.join(' ')}
-									style={{ paddingLeft: `${depth * 12 + 8}px` }}
+									style={{ paddingLeft: `${depth * TREE_STEP + TREE_EDGE}px` }}
 									onClick={() => {
 										if (touchPress.consumeClick() || suppressClickRef.current) {
 											return;
@@ -599,7 +602,7 @@ export function FileExplorerTree({
 					{isLoading ? (
 						<div
 							className="file-explorer-tree-feedback"
-							style={{ paddingLeft: `${depth * 12 + 32}px` }}
+							style={{ paddingLeft: `${depth * TREE_STEP + TREE_EDGE + 22}px` }}
 						>
 							Loading…
 						</div>
@@ -607,7 +610,7 @@ export function FileExplorerTree({
 					{errorText ? (
 						<div
 							className="file-explorer-tree-feedback file-explorer-tree-feedback--error"
-							style={{ paddingLeft: `${depth * 12 + 32}px` }}
+							style={{ paddingLeft: `${depth * TREE_STEP + TREE_EDGE + 22}px` }}
 						>
 							{errorText}
 						</div>
@@ -615,7 +618,7 @@ export function FileExplorerTree({
 					{!isLoading && !errorText && entries.length === 0 ? (
 						<div
 							className="file-explorer-tree-feedback"
-							style={{ paddingLeft: `${depth * 12 + 32}px` }}
+							style={{ paddingLeft: `${depth * TREE_STEP + TREE_EDGE + 22}px` }}
 						>
 							Empty folder
 						</div>
@@ -681,12 +684,12 @@ export function FileExplorerTree({
 							...(contextMenu.isDirectory
 								? [
 										{
-											label: 'Create new file',
+											label: 'New file',
 											icon: <PlusSquare size={14} />,
 											onClick: () => onNewFile(contextMenu.path),
 										},
 										{
-											label: 'Create new folder',
+											label: 'New folder',
 											icon: <FolderPlus size={14} />,
 											onClick: () => onNewFolder(contextMenu.path),
 										},

@@ -242,6 +242,7 @@ function TemplateDetail({
           />
           <Field
             label="Description"
+            rows={2}
             value={template.description}
             placeholder="What this workflow is for…"
             onChange={(description) => set({ description })}

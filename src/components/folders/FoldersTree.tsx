@@ -7,7 +7,7 @@ import {
 	CircleCheck,
 	CircleDashed,
 	CircleX,
-	EllipsisVertical,
+	Ellipsis,
 	File,
 	Folder,
 	GitBranch,
@@ -925,7 +925,7 @@ function FolderHeader({
 						aria-label={`Actions for ${folder.name}`}
 						onClick={openMenu}
 					>
-						<EllipsisVertical size={14} aria-hidden="true" />
+						<Ellipsis size={14} aria-hidden="true" />
 					</button>
 				)}
 			</span>

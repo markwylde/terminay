@@ -689,7 +689,7 @@ export function TerminalTab(
 	return (
 		<>
 			<DockTabChrome
-				title={params?.aiTitlePending ? 'Generating...' : title}
+				title={params?.aiTitlePending ? 'Generating…' : title}
 				panelId={props.api.id}
 				isActive={isFocused}
 				hasCustomColor={hasCustomColor}

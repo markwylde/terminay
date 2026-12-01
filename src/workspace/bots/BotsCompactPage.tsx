@@ -168,7 +168,7 @@ export function BotsCompactPage({
 				title={
 					search.trim() === ''
 						? 'No bots here'
-						: `No bot matches “${search.trim()}”`
+						: 'No bots match.'
 				}
 				action={
 					search.trim() === ''

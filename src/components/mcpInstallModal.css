@@ -9,6 +9,11 @@
 	min-height: 0;
 }
 
+/* The card is the whole window, so no page colour shows under it. */
+.mcp-install-modal .tds-form {
+	padding-bottom: 0;
+}
+
 .mcp-install-note {
 	margin: 0;
 	color: var(--tds-second);

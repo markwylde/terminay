@@ -28,7 +28,8 @@ Each rule has a **Do**, a **Don't** and what checks it. `npm run design-system` 
 | A bot, person or project with places | `EntityPage` | a second tab bar, or a header that scrolls away |
 | More places than fit as tabs | `SidebarPage` | scrolling or wrapping tabs |
 | A list with detail | `ListDetail` | your own panes, or a third pane |
-| A list | `Section`, `Row`, `ColumnHeads` | cards, or a table |
+| A list | `Section`, `Row`, `ColumnHeads`, in a `Form card` when the group has a name | a card for each row, or a table |
+| Things known by sight (bots, Home widgets, workflows) | tiles in a grid, drawn with the tokens | flattening them into rows |
 | Folders, files, agents | `TreeRow` | your own indent |
 | A setting | `SwitchRow`, `Choice`, `Field` inside `Form card`, one card per named `Section` | a native `select`, or label, control and help stacked by hand |
 | An action | `Button`, `IconButton` | a styled `button` |
@@ -48,6 +49,8 @@ A piece used in one place may stay where it is. A piece used in two belongs in t
 - No raw colour, spacing, radius, font size, breakpoint or z-index in product CSS. Use `--tds-*` tokens.
 - Layout follows the width of the `Page`, never the window. Size follows the pointer, never the width.
 - The left edge is 16px under 600px and 24px from it. Labels beside a mark start 28px later. Nothing else chooses an inset.
+- A card takes its pane's width and a header's actions end on the pane's edge. On a phone a band reaches both edges; nothing is inset on one side only.
+- A side pane beside a terminal uses the 16px edge and keeps its dense rows. The workspace has one dark page colour at every width.
 - Only Back, Close, Add, Search and More may be a bare icon.
 - Escape never means Back and never closes a window.
 - Nothing covers a live terminal prompt, resizes a terminal or takes its focus.

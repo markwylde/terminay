@@ -1,9 +1,13 @@
-import { Button, MenuButton } from '@terminay/design-system';
+import {
+	Button,
+	MenuButton,
+	Status,
+	type StatusName,
+} from '@terminay/design-system';
 import type { ReactNode } from 'react';
-import { RefreshCw, Trash2 } from 'lucide-react';
+import { Play, RefreshCw, Trash2 } from 'lucide-react';
 import { CompactSectionPage } from '../workspace/compact/CompactSectionPage';
 import {
-	CompactChip,
 	CompactEmpty,
 	CompactGroupHeader,
 	CompactRow,
@@ -61,7 +65,8 @@ function tabDefs(today: Date) {
 
 /**
  * Home › Recordings on a compact workspace: the compact section page. Rows sit
- * under day headers; each offers Delete recording from its more control. The
+ * under day headers; each offers Replay and Delete recording from its More control,
+ * as the wide timeline does. Deleting offers Undo in the page's toast. The
  * sheet holds the server selector, when there is a choice, and Refresh.
  */
 export function RecordingsCompactPage({
@@ -78,6 +83,7 @@ export function RecordingsCompactPage({
 	titleFor,
 	durationFor,
 	detailFor,
+	statusFor,
 	timeFor,
 	groupLabel,
 	banner,
@@ -97,6 +103,10 @@ export function RecordingsCompactPage({
 	titleFor: (recording: TerminalRecordingListItem) => string;
 	durationFor: (durationMs: number | null) => string;
 	detailFor: (recording: TerminalRecordingListItem) => string;
+	/** A recording that did not simply finish, in the shared status words. */
+	statusFor: (
+		state: TerminalRecordingListItem['recordingState'],
+	) => Readonly<{ status: StatusName; detail?: string }> | null;
 	timeFor: (startedAt: string) => string;
 	groupLabel: (date: string) => string;
 	/** A failed read, shown under the header with its next step. */
@@ -145,7 +155,7 @@ export function RecordingsCompactPage({
 				/>
 			) : (
 				<CompactEmpty
-					title={`No recordings match “${term}”`}
+					title="No recordings match."
 					action={{
 						label: 'Clear search',
 						onActivate: () => onQueryChange(''),
@@ -160,6 +170,8 @@ export function RecordingsCompactPage({
 						<CompactGroupHeader label={groupLabel(date)} count={items.length} />
 						{items.map((recording) => {
 							const title = titleFor(recording);
+							// The shared status words, as the wide timeline says them.
+							const status = statusFor(recording.recordingState);
 							return (
 								<div key={recording.recordingId}>
 									<CompactRow
@@ -182,21 +194,9 @@ export function RecordingsCompactPage({
 										]
 											.filter(Boolean)
 											.join(' · ')}
-										{...(recording.recordingState === 'completed'
+										{...(status === null
 											? {}
-											: {
-													chips: (
-														<CompactChip
-															tone={
-																recording.recordingState === 'recording'
-																	? 'working'
-																	: 'attention'
-															}
-														>
-															{recording.recordingState}
-														</CompactChip>
-													),
-												})}
+											: { chips: <Status {...status} /> })}
 										onActivate={() => onSelect(recording.recordingId)}
 										{...(onDelete === undefined
 											? {}
@@ -207,8 +207,14 @@ export function RecordingsCompactPage({
 															label={`More for ${title}`}
 															items={[
 																{
+																	id: 'replay',
+																	label: 'Replay',
+																	icon: Play,
+																	onSelect: () => onSelect(recording.recordingId),
+																},
+																{
 																	id: 'delete',
-																	label: 'Delete recording…',
+																	label: 'Delete recording',
 																	icon: Trash2,
 																	danger: true,
 																	onSelect: () => onDelete(recording.recordingId),

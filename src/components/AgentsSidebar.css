@@ -5,7 +5,8 @@
 	width: 100%;
 	padding: 4px 0;
 	background: transparent;
-	--tds-g: 12px;
+	/* The sidebar is a narrow pane, so its edge is the phone's 16px (rules 1 and 26). */
+	--tds-g: 16px;
 	color: var(--tds-strong);
 	font-size: 13px;
 }
@@ -27,7 +28,7 @@
 	align-items: center;
 	min-width: 0;
 	min-height: 32px;
-	padding: 4px 8px 4px 12px;
+	padding: 4px var(--tds-g) 4px 12px;
 	border-left: 2px solid transparent;
 	transition:
 		background-color 100ms ease,

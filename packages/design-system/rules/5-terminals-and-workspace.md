@@ -78,6 +78,8 @@ Server load and Terminay's own load are separate items, and nothing is measured 
 
 It saves as you drag, per device. On a phone the bar stays optional and the popup is a sheet.
 
+The bar keeps its own 26px height for every pointer. Its buttons are a full target wide and as tall as the bar, because a taller target would reach over the terminal's last line (rule 50).
+
 - **Do:** **Try it:** drag CPU from the popup into the bar.
 - **Don't:** **All or nothing.** Everyone gets the same items in the same order.
 - **Checked by:** test

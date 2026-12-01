@@ -11,7 +11,7 @@ test('xterm context menu exposes selection, paste, and hovered-link clipboard ac
   assert.match(panel, /hasSelection: terminal\.hasSelection\(\)/u)
   assert.match(panel, /label: 'Copy'/u)
   assert.match(panel, /label: 'Paste'/u)
-  assert.match(panel, /label: 'Copy Link'/u)
+  assert.match(panel, /label: 'Copy link'/u)
   assert.match(panel, /hoveredLinkRef\.current = uri/u)
   assert.match(panel, /copyContextMenuLink\(terminalContextMenu\.link as string\)/u)
   assert.match(panel, /root\.removeEventListener\('contextmenu', openTerminalContextMenu\)/u)

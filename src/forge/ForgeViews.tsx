@@ -12,6 +12,7 @@ import {
 	Choice,
 	Dark,
 	EmptyState,
+	FilterStrip,
 	Field,
 	Form,
 	Icon,
@@ -419,20 +420,19 @@ export function ForgeListPane(props: ForgeListPaneProps) {
 		<div className="forge-list tds-pane" data-forge-list={kind}>
 			<div className="forge-list__filters">
 				<Form card label={`Filter ${noun}`}>
-					<CardPart className="forge-bar">
-						<fieldset className="forge-scopes" aria-label="Scope">
-							{scopes.map((scope) => (
-								<Button
-									key={scope.id}
-									pressed={scope.id === preferences.scope}
-									data-forge-scope={scope.id}
-									onClick={() => onPreferencesChange({ ...preferences, scope: scope.id })}
-								>
-									{scope.label}
-								</Button>
-							))}
-						</fieldset>
-					</CardPart>
+					{/* Which rows show is a filter: small filled buttons, as on every list (rule 14). */}
+					<FilterStrip
+						label="Scope"
+						value={preferences.scope}
+						options={scopes.map((scope) => ({
+							value: scope.id,
+							label: scope.label,
+							data: { 'data-forge-scope': scope.id },
+						}))}
+						onChange={(scope) =>
+							onPreferencesChange({ ...preferences, scope: scope as typeof preferences.scope })
+						}
+					/>
 					<CardPart className="forge-bar">
 						<ViewMenu
 							id="state"

@@ -123,6 +123,7 @@ async function openOnPhone(
 }
 
 test('compact section pages: seeded Tabs, Workflows, Automations, and Recordings on a phone', async ({
+	appHarness,
 	mainWindow,
 	electronApp,
 	userDataDir,
@@ -309,21 +310,75 @@ test('compact section pages: seeded Tabs, Workflows, Automations, and Recordings
 	await frontHomeTab(mainWindow).locator('[data-compact-section="automation-terminals"] .cdetail__back').click();
 	await expect(automations).toBeVisible();
 
-	// Recordings: day groups, tabs, a more control that offers Delete.
+	// Deleting an automation on a phone asks nothing (rule 32): its page
+	// closes, the list comes back without it, and a toast there offers Undo.
+	const dialogs = await appHarness.dialogs();
+	await dialogs.clearCalls();
+	const pingRow = automations.locator('[data-terminay-automation-row]').filter({ hasText: 'Weekly report' });
+	await pingRow.locator('.crow__main').click();
+	await frontHomeTab(mainWindow).getByRole('button', { name: 'More for Weekly report', exact: true }).click();
+	await mainWindow.getByRole('menuitem', { name: 'Delete automation', exact: true }).click();
+	await expect(automations).toBeVisible({ timeout: READY });
+	await expect(pingRow).toHaveCount(0);
+	await expect(count(automations, 'all')).toHaveText('3');
+	const automationToast = frontHomeTab(mainWindow).locator('.tds-toast');
+	await expect(automationToast).toContainText('Weekly report deleted.');
+	expect((await dialogs.getCalls()).filter((call) => call.kind === 'confirm')).toEqual([]);
+	// The toast is the page's own: along its bottom edge, on the 16px ruler.
+	const toastBox = await automationToast.boundingBox();
+	const pageBox = await automations.boundingBox();
+	expect(toastBox?.x).toBe(pageBox?.x);
+	expect(toastBox?.width).toBe(pageBox?.width);
+	expect(Math.round((toastBox?.y ?? 0) + (toastBox?.height ?? 0))).toBe(Math.round((pageBox?.y ?? 0) + (pageBox?.height ?? 0)));
+	expect(await automationToast.locator('span').first().evaluate((node) => node.getBoundingClientRect().left)).toBe((pageBox?.x ?? 0) + 16);
+	await shot(mainWindow, testInfo, '10b-automation-deleted-undo');
+	// Undo puts it back: the server was never told.
+	await automationToast.getByRole('button', { name: 'Undo' }).click();
+	await expect(automationToast).toHaveCount(0);
+	await expect(pingRow).toHaveCount(1);
+	await expect(count(automations, 'all')).toHaveText('4');
+
+	// Recordings: day groups, tabs, a More control that offers Replay and Delete.
 	await openOnPhone(mainWindow, electronApp, 'recordings');
 	const recordings = compactPage(mainWindow, 'recordings');
 	await expect(recordings).toBeVisible({ timeout: READY });
-	await expect(recordings.locator('[data-terminay-recording-row]').first()).toBeVisible({ timeout: READY });
+	const recordingRows = recordings.locator('[data-terminay-recording-row]');
+	await expect(recordingRows.first()).toBeVisible({ timeout: READY });
 	await expect(tab(recordings, 'today')).toBeVisible();
 	await shot(mainWindow, testInfo, '11-recordings');
+	const recordingsBefore = await recordingRows.count();
 	await recordings.locator('[data-terminay-recording-more]').first().click();
 	// The shared menu opens in the window's overlay layer, as a sheet on a phone.
-	const deleteRecording = mainWindow.getByRole('menuitem', { name: /^Delete recording/ });
+	// Delete asks nothing here, so its label has no ellipsis (rule 27).
+	const deleteRecording = mainWindow.getByRole('menuitem', { name: 'Delete recording', exact: true });
 	await expect(deleteRecording).toBeVisible();
+	await expect(mainWindow.getByRole('menuitem', { name: 'Replay', exact: true })).toBeVisible();
 	await shot(mainWindow, testInfo, '12-recordings-more');
 	await mainWindow.keyboard.press('Escape');
 	await expect(deleteRecording).toHaveCount(0);
+
+	// Deleting a recording on a phone asks nothing (rule 32): the row leaves
+	// and a toast on the page offers Undo, which puts it back.
+	await dialogs.clearCalls();
+	await recordings.locator('[data-terminay-recording-more]').first().click();
+	await deleteRecording.click();
+	await expect(recordingRows).toHaveCount(recordingsBefore - 1);
+	const recordingToast = frontHomeTab(mainWindow).locator('.tds-toast');
+	await expect(recordingToast).toContainText('deleted.');
+	expect((await dialogs.getCalls()).filter((call) => call.kind === 'confirm')).toEqual([]);
+	await shot(mainWindow, testInfo, '12b-recording-deleted-undo');
+	await recordingToast.getByRole('button', { name: 'Undo' }).click();
+	await expect(recordingToast).toHaveCount(0);
+	await expect(recordingRows).toHaveCount(recordingsBefore);
+	// Deleted again and the toast closed, it is gone after a fresh read.
+	await recordings.locator('[data-terminay-recording-more]').first().click();
+	await deleteRecording.click();
+	await expect(recordingRows).toHaveCount(recordingsBefore - 1);
+	await recordingToast.getByRole('button', { name: 'Close' }).click();
+	await expect(recordingToast).toHaveCount(0);
 	await recordings.locator('[data-compact-view-options]').click();
 	await expect(mainWindow.locator('[data-terminay-recordings-refresh]')).toBeVisible();
 	await shot(mainWindow, testInfo, '13-recordings-sheet');
+	await mainWindow.locator('[data-terminay-recordings-refresh]').click();
+	await expect(recordingRows).toHaveCount(recordingsBefore - 1);
 });

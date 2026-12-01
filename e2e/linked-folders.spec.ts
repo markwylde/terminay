@@ -1879,7 +1879,7 @@ test('a folder cannot be given a name the project already uses', async ({
 			.click();
 		const dialog = mainWindow.getByRole('dialog');
 		await dialog.getByRole('textbox', { name: 'Folder name' }).fill(name);
-		await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+		await dialog.getByRole('button', { name: 'Create folder', exact: true }).click();
 		await expect(banner).toContainText('already has a folder named');
 		await banner.getByRole('button', { name: 'Dismiss error' }).click();
 		await expect(banner).toHaveCount(0);

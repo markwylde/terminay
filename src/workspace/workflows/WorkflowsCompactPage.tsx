@@ -322,7 +322,7 @@ export function WorkflowsCompactPage(props: {
 		body =
 			term !== '' ? (
 				<CompactEmpty
-					title={`No workflow matches “${term}”`}
+					title="No workflows match."
 					action={{
 						label: 'Clear search',
 						onActivate: () => onChange({ text: '' }),

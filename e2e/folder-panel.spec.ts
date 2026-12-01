@@ -22,7 +22,7 @@ async function ignoreMissing<T>(operation: () => Promise<T>): Promise<T | undefi
   }
 }
 
-test('folder panel supports view modes navigation and refresh', async ({ createWorkspace, mainWindow }) => {
+test('folder panel supports view modes navigation and refresh', async ({ createWorkspace, electronApp, mainWindow }) => {
   const workspace = await createWorkspace({
     name: 'folder-panel',
     seed: {
@@ -52,8 +52,8 @@ test('folder panel supports view modes navigation and refresh', async ({ createW
   await expect(listHeader).toContainText('Name')
   await expect(listHeader).toContainText('Type')
   await expect(listHeader).toContainText('Size')
-  await expect(listHeader).toContainText('Date Modified')
-  await expect(listHeader).toContainText('Date Created')
+  await expect(listHeader).toContainText('Date modified')
+  await expect(listHeader).toContainText('Date created')
   await expect(listHeader).toContainText('Permissions')
   const innerRow = mainWindow.locator('.folder-viewer__list-row').filter({ hasText: 'inner.txt' })
   await expect(innerRow).toContainText('text/plain')
@@ -62,6 +62,56 @@ test('folder panel supports view modes navigation and refresh', async ({ createW
   const subRow = mainWindow.locator('.folder-viewer__list-row').filter({ hasText: 'sub' })
   await expect(subRow).toContainText('folder')
   await expect(subRow).toContainText('16 B')
+
+  // Under 600px a row is its name over one line of details, and nothing
+  // scrolls sideways.
+  const browserWindow = await electronApp.browserWindow(mainWindow)
+  const wideBounds = await browserWindow.evaluate((win) => win.getBounds())
+  await browserWindow.evaluate((win, bounds) => win.setBounds(bounds), {
+    ...wideBounds,
+    width: 390,
+  })
+  await expect
+    .poll(() =>
+      innerRow.evaluate((row) => {
+        const [name, type, size, modified, created] = Array.from(row.children).map((cell) =>
+          (cell as HTMLElement).getBoundingClientRect(),
+        )
+        const list = row.closest('.folder-viewer__list') as HTMLElement
+        const scroller = list.parentElement as HTMLElement
+        const heads = Array.from(
+          list.querySelectorAll('.folder-viewer__list-header > *'),
+        ).filter((head) => (head as HTMLElement).getBoundingClientRect().width > 0)
+        return {
+          heads: heads.map((head) => head.textContent?.replace(/[▲▼]/u, '').trim()),
+          detailsUnderName: size.top >= name.bottom - 1 && Math.abs(size.top - modified.top) <= 1,
+          sizeFirst: size.left < modified.left && modified.left < type.left,
+          createdHidden: created.width === 0,
+          fits:
+            list.scrollWidth <= list.clientWidth + 1 &&
+            scroller.scrollWidth <= scroller.clientWidth + 1,
+        }
+      }),
+    )
+    .toEqual({
+      heads: ['Name'],
+      detailsUnderName: true,
+      sizeFirst: true,
+      createdHidden: true,
+      fits: true,
+    })
+  // The sorts the hidden heads offered are in the header's More menu.
+  await mainWindow
+    .locator('.folder-viewer:visible')
+    .getByRole('button', { name: 'More', exact: true })
+    .dispatchEvent('click')
+  await expect(mainWindow.getByText('Sort by permissions', { exact: true })).toBeVisible()
+  await mainWindow.getByText('Sort by size', { exact: true }).dispatchEvent('click')
+  await browserWindow.evaluate((win, bounds) => win.setBounds(bounds), wideBounds)
+  await expect(listHeader).toBeVisible()
+  await expect(listHeader.getByRole('button', { name: /^Size/ })).toContainText('▲')
+  await listHeader.getByRole('button', { name: /^Name/ }).click()
+  await expect(listHeader.getByRole('button', { name: /^Name/ })).toContainText('▲')
 
   const upRow = mainWindow.locator('.folder-viewer__list-row--up')
   await expect(upRow).toBeVisible()
@@ -236,15 +286,15 @@ test('folder panel context menu mirrors file operations', async ({ createWorkspa
   await expect(contextMenuItem(mainWindow, 'Copy path')).toBeVisible()
   await expect(contextMenuItem(mainWindow, 'Copy relative path')).toBeVisible()
   await expect(contextMenuItem(mainWindow, 'Open shell in folder')).toBeVisible()
-  await expect(contextMenuItem(mainWindow, 'New File')).toBeVisible()
-  await contextMenuItem(mainWindow, 'New File').click()
+  await expect(contextMenuItem(mainWindow, 'New file')).toBeVisible()
+  await contextMenuItem(mainWindow, 'New file').click()
   await submitFileExplorerNameModal(mainWindow, 'File name', 'panel-created.txt')
   await expect.poll(() => ignoreMissing(() => workspace.readText('ops-folder/actions-dir/panel-created.txt'))).toBe('')
   await mainWindow.getByLabel('Close file tab').click()
 
   await actionsDirSummary.click({ button: 'right' })
-  await expect(contextMenuItem(mainWindow, 'New Folder')).toBeVisible()
-  await contextMenuItem(mainWindow, 'New Folder').click()
+  await expect(contextMenuItem(mainWindow, 'New folder')).toBeVisible()
+  await contextMenuItem(mainWindow, 'New folder').click()
   await submitFileExplorerNameModal(mainWindow, 'Folder name', 'panel-created-folder')
   await expect.poll(async () => (
     await ignoreMissing(() => stat(workspace.path('ops-folder', 'actions-dir', 'panel-created-folder')))

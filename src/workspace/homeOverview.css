@@ -74,11 +74,6 @@
 		border: 1px solid var(--tds-line);
 		border-radius: var(--tds-radius);
 	}
-
-	/* The grid is as wide as the page, so the header's actions end where it does. */
-	.home-overview .tds-hd {
-		padding-right: var(--tds-g);
-	}
 }
 
 .home-widget--wide {
@@ -97,14 +92,6 @@
 
 .home-widget--urgent {
 	border-color: color-mix(in srgb, var(--home-needs) 55%, var(--tds-line));
-}
-
-/* The shared needs-you mark, in Home's needs-you colour. */
-.home-overview .tds-dot[data-status="needs-you"] {
-	background: var(--home-needs);
-	box-shadow:
-		0 0 0 1px var(--tds-page),
-		0 0 0 2px var(--home-needs);
 }
 
 .home-widget__title {

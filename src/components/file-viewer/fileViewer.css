@@ -3,7 +3,7 @@
 	flex-direction: column;
 	height: 100%;
 	min-height: 0;
-	background: var(--tab-bg, var(--tds-terminal));
+	background: var(--tds-page);
 	color: var(--tds-text);
 }
 
@@ -47,7 +47,7 @@
 	flex: 1;
 	min-height: 0;
 	display: flex;
-	background: var(--tab-bg, var(--tds-terminal));
+	background: var(--tds-page);
 }
 
 .mdx-live-preview {

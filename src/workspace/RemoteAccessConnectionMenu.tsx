@@ -243,7 +243,7 @@ export function RemoteAccessConnectionMenu(props: {
 						>
 							<span>
 								{props.isToggling
-									? 'Working...'
+									? 'Working…'
 									: status?.isRunning
 										? 'Stop exposing this server'
 										: 'Expose this server…'}

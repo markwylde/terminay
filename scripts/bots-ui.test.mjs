@@ -2817,6 +2817,10 @@ test('right-click edits user messages, deletes assistant messages, and clear cha
 		);
 		await page.getByRole('menuitem', { name: 'Edit message' }).click();
 		const editor = page.getByRole('dialog', { name: 'Edit message' });
+		assert.equal(
+			await editor.evaluate((el) => getComputedStyle(el).gap),
+			'14px',
+		);
 		await editor
 			.getByRole('textbox', { name: 'Message text' })
 			.fill('Updated request');
@@ -2848,11 +2852,13 @@ test('right-click edits user messages, deletes assistant messages, and clear cha
 			Math.abs(dialogBox.x + dialogBox.width / 2 - viewport.width / 2) < 2,
 			'dialog centers in the viewport',
 		);
+		// The shared confirmation names what is cleared and starts on Cancel.
+		await page
+			.getByRole('alertdialog', { name: 'Clear chat history?' })
+			.waitFor();
 		assert.equal(
-			await page
-				.getByRole('alertdialog')
-				.evaluate((el) => getComputedStyle(el).gap),
-			'14px',
+			await page.evaluate(() => document.activeElement?.textContent),
+			'Cancel',
 		);
 		await page
 			.getByRole('alertdialog')

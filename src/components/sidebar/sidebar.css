@@ -426,7 +426,7 @@
 }
 
 .documentation-tree {
-	padding: 4px 6px 10px;
+	padding: 4px 4px 10px;
 	color: var(--tds-second);
 	font-size: 13px;
 }
@@ -434,7 +434,8 @@
 .documentation-tree__group {
 	margin: 0;
 	border: 0;
-	padding-left: 14px;
+	/* One level of a tree is 16px (rule 52). */
+	padding-left: 16px;
 }
 
 .documentation-tree__row {
@@ -488,7 +489,7 @@
 }
 
 .documentation-tree__note {
-	padding: 4px 7px;
+	padding: 4px 12px;
 	color: var(--tds-second);
 	font-size: var(--tds-size-small);
 }

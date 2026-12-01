@@ -166,7 +166,7 @@ function AgentRow({
 				className={`agents-sidebar__row${entry.unread && !external ? ' agents-sidebar__row--unread' : ''}${external ? ' agents-sidebar__row--external' : ''}`}
 				data-agent-state={entry.state}
 				data-agent-external={external ? 'true' : undefined}
-				style={{ paddingLeft: `${10 + depth * 12}px` }}
+				style={{ paddingLeft: `${10 + depth * 16}px` }}
 			>
 				{childCount > 0 ? (
 					<button

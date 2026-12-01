@@ -197,7 +197,7 @@ test.describe('AI tab metadata command bar actions', () => {
     const title = mainWindow.locator('.project-workspace--active .terminal-tab-title').first()
     await title.click({ button: 'right' })
     await contextMenuItem(mainWindow, 'Set tab title with AI').click()
-    await expect(title).toHaveText('Generating...')
+    await expect(title).toHaveText('Generating…')
 
     // The indication is this client's presentation only: the editor still
     // offers the terminal's real title, which nobody has named.
@@ -218,7 +218,7 @@ test.describe('AI tab metadata command bar actions', () => {
     const title = mainWindow.locator('.project-workspace--active .terminal-tab-title').first()
     await title.click({ button: 'right' })
     await contextMenuItem(mainWindow, 'Set tab title with AI').click()
-    await expect(title).toHaveText('Generating...')
+    await expect(title).toHaveText('Generating…')
 
     const editWindow = await openTerminalEditWindow(mainWindow)
     await editWindow.getByRole('textbox', { name: 'Name', exact: true }).fill('Mine')

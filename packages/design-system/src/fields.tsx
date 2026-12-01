@@ -499,7 +499,8 @@ export function Search({ label, hint, value, onChange, count, onKeyDown, inputRe
 export type FilterStripProps = {
 	label: string;
 	value: string;
-	options: { value: string; label: string }[];
+	/** `data` goes on the option's button, for a test or a hook to find it. */
+	options: { value: string; label: string; data?: Data }[];
 	onChange: (value: string) => void;
 };
 
@@ -532,6 +533,7 @@ export function FilterStrip({ label, value, options, onChange }: FilterStripProp
 							type="button"
 							className="tds-filter"
 							key={option.value}
+							{...option.data}
 							aria-pressed={option.value === value}
 							onClick={() => onChange(option.value)}
 						>
@@ -540,7 +542,12 @@ export function FilterStrip({ label, value, options, onChange }: FilterStripProp
 					))}
 				</fieldset>
 			) : (
-				<Choice label={label} value={value} options={options} onChange={onChange} />
+				<Choice
+					label={label}
+					value={value}
+					options={options.map(({ value: id, label: name }) => ({ value: id, label: name }))}
+					onChange={onChange}
+				/>
 			)}
 		</div>
 	);

@@ -1966,7 +1966,10 @@ test.describe('Home: Bots', () => {
 		const confirm = row('greeting.txt').getByRole('button', {
 			name: 'Delete greeting.txt',
 		});
-		await expect(confirm).toBeFocused();
+		// Focus starts on Cancel, so Enter never deletes by accident.
+		const cancel = row('greeting.txt').getByRole('button', { name: 'Cancel' });
+		await expect(confirm).toBeVisible();
+		await expect(cancel).toBeFocused();
 		await mainWindow.screenshot({
 			path: testInfo.outputPath('bot-files-row-delete-confirm.png'),
 		});
@@ -1975,7 +1978,7 @@ test.describe('Home: Bots', () => {
 		await expect(more('greeting.txt')).toBeFocused();
 		await more('greeting.txt').click();
 		await menu.locator('.context-menu__item', { hasText: 'Delete' }).click();
-		await expect(confirm).toBeFocused();
+		await expect(cancel).toBeFocused();
 		await mainWindow.keyboard.press('Escape');
 		await expect(confirm).toHaveCount(0);
 		await expect(more('greeting.txt')).toBeFocused();
@@ -2539,6 +2542,7 @@ test.describe('Home: Bots', () => {
 	});
 
 	test('any message can grow a thread: reply action, reply bar, panel, drafts and deletion', async ({
+		appHarness,
 		mainWindow,
 		electronApp,
 		tempDir,
@@ -2787,13 +2791,20 @@ test.describe('Home: Bots', () => {
 		await userMessage.hover();
 		await userMessage.locator('[data-terminay-bot-reply-in-thread]').click();
 		await expect(panel).toBeVisible();
+		// Clear chat asks through the shared confirmation, which the harness
+		// answers yes and records.
+		const dialogs = await appHarness.dialogs();
+		await dialogs.clearCalls();
 		await tab.getByRole('button', { name: 'Clear chat', exact: true }).click();
-		await mainWindow
-			.getByRole('alertdialog', { name: 'Clear chat history?' })
-			.getByRole('button', { name: 'Clear chat', exact: true })
-			.click();
 		await expect(panel).toHaveCount(0);
 		await expect(transcript.locator(':scope > .bots-msg')).toHaveCount(0);
+		expect(
+			(await dialogs.getCalls())
+				.filter((call) => call.kind === 'confirm')
+				.map((call) => call.message),
+		).toEqual([
+			'Clear chat history?\n\nThe shared message log is cleared and active sessions stop. Files and memories remain.',
+		]);
 	});
 
 	test('Quote puts any message into the composer as a blockquote, by pointer and keyboard', async ({

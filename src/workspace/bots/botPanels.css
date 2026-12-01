@@ -155,7 +155,8 @@
 	container: bots-transcript / size;
 	scroll-behavior: auto;
 	flex: 1;
-	padding: 20px 28px;
+	/* Every message starts on the page's edge, under the bot's name (rule 59). */
+	padding: 20px var(--tds-g, 24px);
 	display: flex;
 	flex-direction: column;
 	gap: 14px;
@@ -597,9 +598,11 @@
 	gap: 12px;
 	min-height: 0;
 }
+/* Rows hang 12px past the page's edge, so a name starts on it (rule 5). */
 .bots-files__list {
 	flex: 1;
 	min-width: 0;
+	margin-left: -12px;
 }
 .bots-files__preview {
 	width: var(--bots-files-preview-width, 360px);
@@ -669,7 +672,7 @@
 .bots-desktop__frame {
 	flex: 1;
 	min-height: 240px;
-	background: #0d0f12;
+	background: var(--tds-backdrop);
 	border: 1px solid var(--bots-line);
 	border-radius: 8px;
 	overflow: hidden;
@@ -694,7 +697,7 @@
 		width: 44%;
 	}
 	.bots-msgs {
-		padding: 16px;
+		padding-block: 16px;
 	}
 }
 @media (prefers-reduced-motion: reduce) {
@@ -853,7 +856,7 @@
 	font-size: 11.5px;
 }
 .bots-md a {
-	color: var(--bots-accent, #7cb8f5);
+	color: var(--bots-accent);
 	text-decoration: none;
 }
 .bots-md a:hover {
@@ -946,6 +949,16 @@
 .bots-composer form {
 	max-width: none;
 	padding: 12px 14px;
+}
+/* From 600px the chat's composer is a box like the cards beside it: its box
+   starts 8px in and what is typed starts on the page's edge. */
+@container tds-page (min-width: 600px) {
+	.bots-chatcol .bots-composer {
+		padding-inline: 8px 16px;
+	}
+	.bots-chatcol .bots-composer form {
+		padding-inline: 15px;
+	}
 }
 /* Three lines empty; grows with its text (BotChat writes the content height)
  * to twelve lines or 40vh, whichever is smaller, never under three; then
@@ -1204,7 +1217,7 @@
 	height: 28px;
 	border-radius: 50%;
 	background: var(--bots-accent);
-	color: #fff;
+	color: var(--tds-backdrop);
 }
 .bots-audio__play:hover:not(:disabled) {
 	filter: brightness(1.1);
@@ -1369,7 +1382,10 @@
 	color: var(--tds-text);
 	font-variant-numeric: tabular-nums;
 }
-.bots-triglist {
+/* The table reaches the card's sides, so a trigger's name starts on the
+   card's edge like the lines above it. The shared part's own padding is
+   declared later, so this has to outrank it. */
+.bots-ui .tds-card-part.bots-triglist {
 	padding: 0;
 }
 .bots-trigtable {
@@ -2025,17 +2041,17 @@
 	white-space: nowrap;
 }
 .bots-action__reason {
-	color: var(--status-attention, #ee6258);
+	color: var(--tds-failed);
 	opacity: 0.85;
 }
 .bots-action__mark {
 	flex: none;
 }
 .bots-action__mark--done {
-	color: var(--status-done, #45c874);
+	color: var(--tds-done);
 }
 .bots-action__mark--failed {
-	color: var(--status-attention, #ee6258);
+	color: var(--tds-failed);
 }
 .bots-action__count {
 	flex: none;
@@ -2062,7 +2078,7 @@
 	font-size: 11.5px;
 }
 .bots-action__link {
-	color: var(--bots-accent, #7aa2ff);
+	color: var(--bots-accent);
 	text-underline-offset: 2px;
 }
 .bots-action__link:hover,

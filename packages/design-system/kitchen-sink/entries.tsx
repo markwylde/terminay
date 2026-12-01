@@ -297,9 +297,10 @@ function ListCardDemo() {
 	const [on, setOn] = useState<Record<string, boolean>>({ 'Nightly build': true, 'Tidy branches': false });
 	const [opened, setOpened] = useState('nothing');
 	return (
-		<Page header={<PageHeader title="List in a card" />}>
+		<Page header={<PageHeader title="Automations" />}>
 			<Body>
-				<Section title="Automations">
+				{/* The page names the list, so the section does not name it again. */}
+				<Section>
 					<Form card label="Automations">
 						<ColumnHeads
 							title="Automation"

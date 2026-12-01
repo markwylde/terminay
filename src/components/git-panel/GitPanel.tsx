@@ -37,7 +37,8 @@ type TreeNode =
 	| { type: 'folder'; name: string; path: string; children: TreeNode[] }
 	| { type: 'file'; name: string; entry: GitChangeEntry };
 
-const FOLDER_INDENT = 12;
+/** One level of a tree is 16px (rule 52). */
+const FOLDER_INDENT = 16;
 const ROW_BASE_INDENT = 12;
 
 const STATE_BADGES: Record<GitFileState, string> = {
@@ -475,12 +476,12 @@ function buildGitPathContextMenuItems(options: {
 		...(isDirectory
 			? [
 					{
-						label: 'Create new file',
+						label: 'New file',
 						icon: <PlusSquare size={14} />,
 						onClick: () => onNewFile(path),
 					},
 					{
-						label: 'Create new folder',
+						label: 'New folder',
 						icon: <FolderPlus size={14} />,
 						onClick: () => onNewFolder(path),
 					},

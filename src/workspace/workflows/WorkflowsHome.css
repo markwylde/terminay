@@ -21,7 +21,12 @@
 
 .workflows-home__toolbar {
 	flex: none;
-	padding-top: 12px;
+}
+
+/* The card of filters has no name above it, so from 600px it stands off the
+   header itself, as far as on Tabs, Recordings and Pull Requests. */
+.workflows-home:not(.workflows-home--compact) .workflows-home__toolbar {
+	padding-top: 16px;
 }
 
 /* A line of controls on the card's ground. */
@@ -341,6 +346,38 @@
 
 .workflows-home--compact .workflows-home__group {
 	align-self: stretch;
+}
+
+/* A narrow pane shows the phone's layout: each tile is a band that reaches
+   both edges, like the card of filters above it, and a group's name stays on
+   the page's edge. */
+.workflows-home--compact .workflows-home__scroller,
+.workflows-home--compact .workflows-home__rows {
+	padding-inline: 0;
+}
+
+.workflows-home--compact .workflows-home__group-head {
+	padding-inline: var(--tds-g);
+}
+
+.workflows-home--compact .workflows-home__column {
+	border-inline: 0;
+	border-radius: 0;
+}
+
+/* From 600px a tile's box lines up with the card of filters above it (8px in,
+   16px short), so its words start on the page's edge like every row's. */
+.workflows-home:not(.workflows-home--compact) .workflows-home__scroller,
+.workflows-home:not(.workflows-home--compact) .workflows-home__rows {
+	padding-inline: 8px 16px;
+}
+
+.workflows-home:not(.workflows-home--compact) .workflows-home__group-head {
+	padding-left: 16px;
+}
+
+.workflows-home:not(.workflows-home--compact) .workflows-home__column-head {
+	padding-left: 15px;
 }
 
 .workflows-home--compact .workflows-home__group-head {
