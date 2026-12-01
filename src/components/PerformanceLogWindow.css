@@ -6,6 +6,8 @@
 }
 
 .perf-header-note {
+	margin: 0;
+	padding-inline: var(--tds-g);
 	color: var(--tds-second);
 	font-size: var(--tds-size-small);
 }
@@ -262,4 +264,87 @@
 	fill: var(--tds-accent);
 	opacity: 0.12;
 	stroke: none;
+}
+
+/* In a narrow window the track keeps room, and its scale drops to the end
+ * marker so the three labels do not sit on one another. */
+@container tds-page (max-width: 599px) {
+	.perf-scale,
+	.perf-phase-row,
+	.perf-subphases li {
+		gap: 8px;
+		grid-template-columns: 12px minmax(0, 2.4fr) minmax(40px, 1fr) 56px;
+	}
+
+	.perf-scale span:not(:last-child) {
+		display: none;
+	}
+}
+
+/* Measurements stay a dense table inside their card. */
+.tds-card-part.perf-table-part {
+	padding-block: 0;
+}
+
+.perf-table {
+	width: 100%;
+	border-collapse: collapse;
+	table-layout: fixed;
+}
+
+.perf-table th,
+.perf-table td {
+	overflow: hidden;
+	padding: 8px 0;
+	border-bottom: 1px solid var(--tds-line);
+	font-weight: 400;
+	text-align: start;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.perf-table tbody tr:last-child th,
+.perf-table tbody tr:last-child td {
+	border-bottom: 0;
+}
+
+.perf-table thead th {
+	color: var(--tds-second);
+	font-size: var(--tds-size-small);
+	font-weight: 600;
+}
+
+/* Numbers get a fixed, right-aligned column so they stay comparable rather
+ * than drifting apart across a wide window. */
+.perf-table th.perf-numeric,
+.perf-table td.perf-numeric {
+	inline-size: 108px;
+	font-variant-numeric: tabular-nums;
+	text-align: end;
+}
+
+.perf-name {
+	display: block;
+	overflow: hidden;
+	color: var(--tds-strong);
+	text-overflow: ellipsis;
+}
+
+.perf-sub {
+	display: block;
+	overflow: hidden;
+	color: var(--tds-second);
+	font-size: var(--tds-size-small);
+	text-overflow: ellipsis;
+}
+
+@container tds-page (max-width: 599px) {
+	.perf-table th.perf-numeric,
+	.perf-table td.perf-numeric {
+		inline-size: 72px;
+	}
+}
+
+.perf-unavailable {
+	font-style: italic;
 }

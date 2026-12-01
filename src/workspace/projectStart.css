@@ -106,6 +106,18 @@
 	list-style: none;
 }
 
+/* A focused recent folder is outlined across its whole row, Forget included. */
+.project-start__recent-row:has([data-terminay-recent-open]:focus-visible) {
+	position: relative;
+	z-index: 1;
+	outline: 2px solid var(--tds-accent);
+	outline-offset: -2px;
+}
+
+.project-start__recent-row .tds-row:has(.tds-row-press:focus-visible) {
+	box-shadow: none;
+}
+
 .project-start__recent-name {
 	color: inherit;
 }
