@@ -143,7 +143,7 @@ test('managing automations over MCP asks inline in the calling terminal', async 
 	await strip(mainWindow).getByRole('button', { name: 'Show details' }).click();
 	await expect(strip(mainWindow)).toContainText('echo digest-Digest');
 	await strip(mainWindow)
-		.getByRole('button', { name: 'Allow One Time' })
+		.getByRole('button', { name: 'Allow one time' })
 		.click();
 	await expect(rows(mainWindow)).toContainText(
 		'RESULT create_automation Digest ok',
@@ -151,7 +151,7 @@ test('managing automations over MCP asks inline in the calling terminal', async 
 	await expect(strip(mainWindow)).toHaveCount(0);
 	await expect.poll(() => automationNames(userDataDir)).toEqual(['Digest']);
 
-	// Allow One Time grants nothing more; Decline refuses and changes nothing.
+	// Allow one time grants nothing more; Decline refuses and changes nothing.
 	await run('create_automation', 'Declined');
 	await strip(mainWindow).getByRole('button', { name: 'Decline' }).click();
 	await expect(rows(mainWindow)).toContainText(
@@ -159,10 +159,10 @@ test('managing automations over MCP asks inline in the calling terminal', async 
 	);
 	expect(await automationNames(userDataDir)).toEqual(['Digest']);
 
-	// Allow This Session covers this terminal's later requests.
+	// Allow this session covers this terminal's later requests.
 	await run('create_automation', 'Session');
 	await strip(mainWindow)
-		.getByRole('button', { name: 'Allow This Session' })
+		.getByRole('button', { name: 'Allow this session' })
 		.click();
 	await expect(rows(mainWindow)).toContainText(
 		'RESULT create_automation Session ok',
@@ -189,7 +189,7 @@ test('managing automations over MCP asks inline in the calling terminal', async 
 	);
 	await expect(strip(mainWindow)).toBeInViewport();
 	await strip(mainWindow)
-		.getByRole('button', { name: 'Allow One Time' })
+		.getByRole('button', { name: 'Allow one time' })
 		.click();
 	await expect(rows(mainWindow)).toContainText(
 		'RESULT create_automation Phone ok',
@@ -255,7 +255,7 @@ test('Notifications is set from one window and governs sends asked for in anothe
 	);
 	await run('send_notification', 'once', true);
 	await strip(mainWindow)
-		.getByRole('button', { name: 'Allow One Time' })
+		.getByRole('button', { name: 'Allow one time' })
 		.click();
 	await expect(rows(mainWindow)).toContainText(
 		'RESULT send_notification once handle',

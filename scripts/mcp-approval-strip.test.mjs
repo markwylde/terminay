@@ -56,7 +56,7 @@ test('the strip names the agent, the terminal, and the action, with all three ch
 		/<strong>Claude Code<\/strong> in <strong>Terminal 1<\/strong> wants to add the automation &quot;Email digest&quot;, which runs every 10 minutes\./,
 	);
 	assert.match(markup, /Full Automation Management/);
-	for (const label of ['Allow One Time', 'Allow This Session', 'Decline'])
+	for (const label of ['Allow one time', 'Allow this session', 'Decline'])
 		assert.match(markup, new RegExp(`>${label}</button>`));
 	// Full details are one tap away, collapsed by default.
 	assert.match(markup, /aria-expanded="false"[^>]*>Show details/);
@@ -78,7 +78,7 @@ test('showing a window asks with the window title and the App Windows group', ()
 		/<strong>Claude Code<\/strong> in <strong>Terminal 1<\/strong> wants to show a window titled &quot;Hello&quot; in this terminal\./,
 	);
 	assert.match(markup, /App Windows/);
-	for (const label of ['Allow One Time', 'Allow This Session', 'Decline'])
+	for (const label of ['Allow one time', 'Allow this session', 'Decline'])
 		assert.match(markup, new RegExp(`>${label}</button>`));
 });
 
@@ -100,7 +100,7 @@ test('sending a notification asks with its title and body and the Notifications 
 		/<strong>Claude Code<\/strong> in <strong>Terminal 1<\/strong> wants to send a notification titled &quot;Review ready&quot;: &quot;Three files changed&quot;\./,
 	);
 	assert.match(markup, /Notifications/);
-	for (const label of ['Allow One Time', 'Allow This Session', 'Decline'])
+	for (const label of ['Allow one time', 'Allow this session', 'Decline'])
 		assert.match(markup, new RegExp(`>${label}</button>`));
 });
 
@@ -121,7 +121,7 @@ test('a window message asks naming the window, with the full text one tap away',
 	);
 	assert.match(markup, /Window Messages/);
 	assert.match(markup, /aria-expanded="false"[^>]*>Show details/);
-	for (const label of ['Allow One Time', 'Allow This Session', 'Decline'])
+	for (const label of ['Allow one time', 'Allow this session', 'Decline'])
 		assert.match(markup, new RegExp(`>${label}</button>`));
 });
 

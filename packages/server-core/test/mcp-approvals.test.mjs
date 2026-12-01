@@ -109,7 +109,7 @@ test("ask waits for a decision with no time limit, and the first decision wins",
   await pending;
   assert.deepEqual(settled, { ok: true });
   assert.equal(service.list().length, 0);
-  // Allow One Time grants nothing: the next call asks again.
+  // Allow one time grants nothing: the next call asks again.
   service.authorize(request());
   await tick();
   assert.equal(service.list().length, 1);
@@ -125,7 +125,7 @@ test("decline refuses with permission_declined", async () => {
   assert.equal(outcome.error.code, "permission_declined");
 });
 
-test("Allow This Session covers only the requesting terminal and never Never Allow", async () => {
+test("Allow this session covers only the requesting terminal and never Never Allow", async () => {
   const service = new McpApprovalService();
   const first = service.authorize(request());
   await tick();

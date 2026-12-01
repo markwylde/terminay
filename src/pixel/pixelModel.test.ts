@@ -103,7 +103,7 @@ test('a pending approval offers the three choices, a decided one records the out
 	);
 	assert.deepEqual(
 		pending?.actions?.map((action) => action.label),
-		['Allow One Time', 'Allow This Session', 'Decline'],
+		['Allow one time', 'Allow this session', 'Decline'],
 	);
 	const decided = pixelMessages(
 		chat([

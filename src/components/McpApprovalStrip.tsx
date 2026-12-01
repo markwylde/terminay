@@ -72,10 +72,10 @@ export function McpApprovalStrip({ pending }: { readonly pending: TerminalMcpApp
 			)}
 			<div className="terminal-mcp-approval-actions">
 				<Button kind="primary" busy={busy} onClick={() => decide('once')}>
-					Allow One Time
+					Allow one time
 				</Button>
 				<Button busy={busy} onClick={() => decide('session')}>
-					Allow This Session
+					Allow this session
 				</Button>
 				<Button kind="danger" busy={busy} onClick={() => decide('decline')}>
 					Decline

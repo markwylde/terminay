@@ -100,14 +100,14 @@ test('Pixel is off until enabled, asks for its agent, chats, acts through MCP, a
 	await setTerminalManagement(appHarness, mainWindow, 'ask');
 	if (!(await balloon(mainWindow).isVisible())) await statusBarDock.click();
 	await ask(mainWindow, 'type echo pixel-asked-first');
-	const allow = balloon(mainWindow).getByRole('button', { name: 'Allow One Time' });
+	const allow = balloon(mainWindow).getByRole('button', { name: 'Allow one time' });
 	await expect(allow).toBeVisible();
 	await expect(balloon(mainWindow)).toContainText('Pixel (Claude Code) wants to');
 	await expect(activeTerminalPanel(mainWindow)).not.toContainText('pixel-asked-first');
 	await allow.click();
 	await expect(balloon(mainWindow)).toContainText('→ Allowed once');
 	await expect(activeTerminalPanel(mainWindow)).toContainText('pixel-asked-first');
-	await expect(balloon(mainWindow).getByRole('button', { name: 'Allow One Time' })).toHaveCount(0);
+	await expect(balloon(mainWindow).getByRole('button', { name: 'Allow one time' })).toHaveCount(0);
 	expect(await fakeClaudeRunning()).toBe(true);
 
 	// Closing the balloon sends Pixel home, and its dock is whole again.
@@ -159,11 +159,11 @@ test('a second window shows the same Pixel conversation and can answer its appro
 	await setTerminalManagement(appHarness, mainWindow, 'ask');
 	if (!(await balloon(mainWindow).isVisible())) await mainDock.click();
 	await ask(mainWindow, 'type echo answered-elsewhere');
-	const allowHere = balloon(second).getByRole('button', { name: 'Allow One Time' });
+	const allowHere = balloon(second).getByRole('button', { name: 'Allow one time' });
 	await expect(allowHere).toBeVisible();
 	await allowHere.click();
 	await expect(balloon(mainWindow)).toContainText('→ Allowed once');
-	await expect(balloon(mainWindow).getByRole('button', { name: 'Allow One Time' })).toHaveCount(0);
+	await expect(balloon(mainWindow).getByRole('button', { name: 'Allow one time' })).toHaveCount(0);
 	await expect(balloon(second)).toContainText('Done, I ran it.');
 });
 

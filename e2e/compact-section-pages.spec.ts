@@ -67,7 +67,7 @@ function mcpFrom(page: Page, userDataDir: string) {
 		await writeFile(paramsFile, JSON.stringify(params));
 		await submitTerminalCommand(page, `clear; '${process.execPath}' '${script}' ${op} '${paramsFile}' '${outFile}'`, panel);
 		// An operation that asks first is allowed for this session.
-		const allow = page.getByRole('button', { name: 'Allow This Session' });
+		const allow = page.getByRole('button', { name: 'Allow this session' });
 		await expect
 			.poll(
 				async () => {

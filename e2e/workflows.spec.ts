@@ -124,7 +124,7 @@ async function callWithIds(
 		// The call waits on an inline approval in the calling terminal.
 		const strip = page.locator('.project-workspace--active .terminal-mcp-approval:visible');
 		await expect(strip).toContainText('Workflow Templates', { timeout: READY_TIMEOUT_MS });
-		await strip.getByRole('button', { name: 'Allow One Time' }).click();
+		await strip.getByRole('button', { name: 'Allow one time' }).click();
 	}
 	await expect.poll(async () => (await results()).length).toBeGreaterThan(0);
 	return (await results()).at(-1) ?? { summary: '', ids: [] };

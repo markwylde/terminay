@@ -29,3 +29,7 @@ ADR 0156 puts shared UI in `packages/design-system` and measures it against the 
 - Icon-only Reload and Stop buttons remain in the sidebar pane headers and the Git tab pane headers. Tests and the pane layout pin them; rule 35 wants words.
 - The Agents pane keeps a 12px edge, the sidebar's own, where the rules ask for 16px.
 - The update notice, the degraded-terminal banner, the forge sign-in, a failed agent and the changes read error were converted from the code; no test reaches them for a screenshot.
+
+## Approval button labels
+
+The approval buttons read "Allow one time" and "Allow this session" (sentence case, rule 46). The main specs that quote the labels (`mcp-permissions`, `agent-chat`, `pixel-pet`, `automations`) are reworded in place, since only the capitalisation changes.
