@@ -184,12 +184,12 @@ An operation whose group is Ask Permission, with no session grant covering it, S
 - a plain-words summary of the requested action;
 - the full details the operation would apply: for an automation, its name, trigger, action including the complete command or text, and settings; for an edit, which fields change; for a terminal write or command, the target terminal's display title and the complete text.
 
-The prompt SHALL offer **Allow One Time**, **Allow This Session**, and **Decline**. While a calling terminal is not visible, its tab SHALL show that it needs attention. A chat SHALL show that it needs attention wherever a client lists it.
+The prompt SHALL offer **Allow one time**, **Allow this session**, and **Decline**. While a calling terminal is not visible, its tab SHALL show that it needs attention. A chat SHALL show that it needs attention wherever a client lists it.
 
 #### Scenario: Agent adds an automation
 
 - **WHEN** Full Automation Management is Ask Permission and Claude in "Terminal 1" calls `create_automation` for "Email digest" with a schedule of every 10 seconds
-- **THEN** Terminal 1's pane shows a prompt such as "Claude in Terminal 1 wants to add the automation 'Email digest', which runs every 10 seconds", with the full command, and the buttons Allow One Time, Allow This Session, and Decline
+- **THEN** Terminal 1's pane shows a prompt such as "Claude in Terminal 1 wants to add the automation 'Email digest', which runs every 10 seconds", with the full command, and the buttons Allow one time, Allow this session, and Decline
 
 #### Scenario: Prompt on a phone
 
@@ -204,21 +204,21 @@ The prompt SHALL offer **Allow One Time**, **Allow This Session**, and **Decline
 #### Scenario: A chat runs a command
 
 - **WHEN** Full Terminal Management is Ask Permission and the chat "Pixel" on Claude Code calls `run_command` with `npm test` in the terminal titled "api"
-- **THEN** the chat shows a prompt such as "Pixel (Claude Code) wants to run `npm test` in api" with the buttons Allow One Time, Allow This Session, and Decline, and no terminal pane shows a prompt
+- **THEN** the chat shows a prompt such as "Pixel (Claude Code) wants to run `npm test` in api" with the buttons Allow one time, Allow this session, and Decline, and no terminal pane shows a prompt
 
 ### Requirement: Approval decisions
 
 Any client attached to the owning server with authority to create terminals on it SHALL be able to decide a pending approval. The first decision SHALL resolve it, and the prompt SHALL then disappear from every client. A decision from a client without that authority SHALL be refused. The outcomes SHALL be:
 
-- **Allow One Time** runs the operation once.
-- **Allow This Session** runs the operation and records a session grant.
+- **Allow one time** runs the operation once.
+- **Allow this session** runs the operation and records a session grant.
 - **Decline** refuses it with a stable `permission_declined` error.
 
 A decision SHALL apply only to the pending approval it names.
 
 #### Scenario: Two clients show the prompt
 
-- **WHEN** the desktop and a phone both show the same pending approval and the user taps Allow One Time on the phone
+- **WHEN** the desktop and a phone both show the same pending approval and the user taps Allow one time on the phone
 - **THEN** the operation runs once and the prompt disappears from both clients
 
 #### Scenario: Decline
@@ -244,9 +244,9 @@ An approval SHALL authorize only the exact operation and parameters that were sh
 
 A session grant SHALL allow one permission group for one calling capability without further prompts. For a terminal, it SHALL end when that terminal's capability is revoked or replaced, which happens on terminal exit, a move to another project, leaving or entering the automation terminal space, MCP disablement, or server restart. For a chat, it SHALL end when the chat's capability is revoked, which happens when its provider session ends, the chat is cleared or closed, MCP is disabled, or the server restarts. A session grant SHALL NEVER be persisted. It SHALL NEVER apply to another capability: a terminal's grant does not apply to a split, to a terminal the caller opened, or to a chat, and a chat's grant does not apply to any terminal or other chat. A session grant SHALL NEVER override a Never Allow policy.
 
-#### Scenario: Second call after Allow This Session
+#### Scenario: Second call after Allow this session
 
-- **WHEN** the user chose Allow This Session for Full Automation Management from Terminal 1 and the same agent then calls `delete_automation`
+- **WHEN** the user chose Allow this session for Full Automation Management from Terminal 1 and the same agent then calls `delete_automation`
 - **THEN** it runs without a prompt
 
 #### Scenario: Another terminal
@@ -261,7 +261,7 @@ A session grant SHALL allow one permission group for one calling capability with
 
 #### Scenario: Chat cleared
 
-- **WHEN** the user chose Allow This Session for Full Terminal Management in a chat and then clears that chat
+- **WHEN** the user chose Allow this session for Full Terminal Management in a chat and then clears that chat
 - **THEN** the chat's next `run_command` shows a prompt again
 
 ### Requirement: Pending approval lifecycle
@@ -304,7 +304,7 @@ Every ending other than a decision SHALL refuse the operation without side effec
 
 ### Requirement: Window Messages policy
 
-A message that an app window sends for the conversation SHALL be evaluated on the server under a **Window Messages** policy before anything is written to the terminal. The policy SHALL be Ask Permission, Always Allow, or Never Allow, SHALL default to Always Allow, and SHALL be a server-owned setting listed with the MCP permission groups. Under Ask Permission the request SHALL create a pending approval shown inline in the owning terminal's pane, stating the window's title and the complete text to be typed, with Allow One Time, Allow This Session, and Decline; a session grant SHALL cover later messages from windows of that terminal. Under Never Allow the view SHALL receive a refusal and nothing SHALL be written.
+A message that an app window sends for the conversation SHALL be evaluated on the server under a **Window Messages** policy before anything is written to the terminal. The policy SHALL be Ask Permission, Always Allow, or Never Allow, SHALL default to Always Allow, and SHALL be a server-owned setting listed with the MCP permission groups. Under Ask Permission the request SHALL create a pending approval shown inline in the owning terminal's pane, stating the window's title and the complete text to be typed, with Allow one time, Allow this session, and Decline; a session grant SHALL cover later messages from windows of that terminal. Under Never Allow the view SHALL receive a refusal and nothing SHALL be written.
 
 #### Scenario: Default
 

@@ -198,8 +198,8 @@
 	display: flex;
 	align-items: center;
 	flex: 0 0 auto;
-	background: var(--tabbar-bg, #090b0e);
-	border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+	background: var(--tabbar-bg, var(--tds-backdrop));
+	border-bottom: 1px solid var(--tds-line);
 }
 
 /* Keep title actions usable where an overlay sash crosses a title boundary. */
@@ -223,8 +223,8 @@
 	right: 4px;
 	height: 2px;
 	border-radius: 999px;
-	background: #57b7ff;
-	box-shadow: 0 0 8px rgba(87, 183, 255, 0.55);
+	background: var(--tds-accent);
+	box-shadow: 0 0 8px color-mix(in srgb, var(--tds-accent) 55%, transparent);
 }
 
 .sidebar-pane--drop-before > .sidebar-pane__header-row::before {
@@ -252,7 +252,7 @@
 	cursor: grab;
 	touch-action: none;
 	user-select: none;
-	color: rgba(255, 255, 255, 0.38);
+	color: var(--tds-disabled);
 	transition: color 100ms ease;
 }
 
@@ -265,7 +265,7 @@
 .sidebar-pane__drag-handle:hover {
 	background: transparent;
 	filter: none;
-	color: rgba(255, 255, 255, 0.38);
+	color: var(--tds-disabled);
 }
 
 .sidebar-pane__drag-handle:active {
@@ -273,9 +273,9 @@
 }
 
 .sidebar-pane__drag-handle:focus-visible {
-	outline: 1px solid rgba(87, 183, 255, 0.7);
+	outline: 1px solid var(--tds-accent);
 	outline-offset: -1px;
-	color: #ffffff;
+	color: var(--tds-strong);
 }
 
 .sidebar-pane__header {
@@ -289,14 +289,14 @@
 	padding: 6px 10px;
 	cursor: pointer;
 	text-align: left;
-	color: #ffffff;
+	color: var(--tds-strong);
 	transition: none;
 }
 
 .sidebar-pane__header:hover {
 	background: transparent;
 	filter: none;
-	color: #ffffff;
+	color: var(--tds-strong);
 }
 
 .sidebar-pane__header-aside {
@@ -325,19 +325,19 @@
 	height: 22px;
 	border-radius: 4px;
 	cursor: pointer;
-	color: rgba(255, 255, 255, 0.72);
+	color: var(--tds-second);
 	transition:
 		background 100ms ease,
 		color 100ms ease;
 }
 
 .sidebar-pane__action-button:hover {
-	background: rgba(255, 255, 255, 0.12);
-	color: #ffffff;
+	background: var(--tds-hover);
+	color: var(--tds-strong);
 }
 
 .sidebar-pane__action-button--active {
-	color: #57b7ff;
+	color: var(--tds-accent);
 }
 
 /* Matches the action button box so the header does not reflow when an index
@@ -349,7 +349,7 @@
 	justify-content: center;
 	width: 22px;
 	height: 22px;
-	color: rgba(255, 255, 255, 0.72);
+	color: var(--tds-second);
 }
 
 .sidebar-pane__action-spinner svg {
@@ -396,8 +396,8 @@
 	font-size: 11px;
 	line-height: 16px;
 	text-align: center;
-	background: rgba(255, 255, 255, 0.16);
-	color: #ffffff;
+	background: var(--tds-selected);
+	color: var(--tds-strong);
 }
 
 .sidebar-pane__accessory {
@@ -407,7 +407,7 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	font-size: 11px;
-	color: rgba(255, 255, 255, 0.78);
+	color: var(--tds-second);
 }
 
 .sidebar-pane__body {
@@ -421,13 +421,13 @@
 }
 
 .sidebar-pane__body::-webkit-scrollbar-thumb {
-	background: rgba(255, 255, 255, 0.1);
+	background: var(--tds-overlay-edge);
 	border-radius: 10px;
 }
 
 .documentation-tree {
 	padding: 4px 6px 10px;
-	color: rgba(220, 226, 240, 0.72);
+	color: var(--tds-second);
 	font-size: 13px;
 }
 
@@ -454,12 +454,12 @@
 }
 
 .documentation-tree__row:hover {
-	background: rgba(255, 255, 255, 0.06);
-	color: #eef4fb;
+	background: var(--tds-hover);
+	color: var(--tds-strong);
 }
 
 .documentation-tree__row:focus-visible {
-	outline: 1px solid rgba(87, 183, 255, 0.7);
+	outline: 1px solid var(--tds-accent);
 	outline-offset: -1px;
 }
 
@@ -484,5 +484,15 @@
 }
 
 .documentation-tree__document {
-	color: rgba(220, 226, 240, 0.78);
+	color: var(--tds-text);
+}
+
+.documentation-tree__note {
+	padding: 4px 7px;
+	color: var(--tds-second);
+	font-size: var(--tds-size-small);
+}
+
+.documentation-tree__note[role="alert"] {
+	color: var(--tds-error-text);
 }

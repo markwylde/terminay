@@ -28,7 +28,7 @@ test('it is the workspace error bar, with its dismiss button', () => {
 	const markup = renderToStaticMarkup(
 		degradedTerminalBanner('tmp-unusable', () => {}),
 	);
-	assert.match(markup, /^<div class="error-banner" data-degraded="tmp-unusable">/u);
+	assert.match(markup, /^<div class="error-banner tds-dark" data-degraded="tmp-unusable">/u);
 	assert.match(markup, /class="error-banner__dismiss"/u);
 	assert.doesNotMatch(markup, /tabindex|aria-modal|role="alert"/u);
 });

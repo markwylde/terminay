@@ -164,11 +164,18 @@ test('the arrows from a forget control return to its row, not to the first start
 });
 
 test('a focused recent folder outlines its whole row', () => {
+	// The row is the design system's, which rings the whole row, never the
+	// button inside it, while its press has the keyboard.
+	const row = chooser().match(
+		/<li[^>]*data-terminay-recent-folder="\/srv\/projects\/terminay"[\s\S]*?<\/li>/u,
+	)?.[0];
+	assert.ok(row);
+	assert.match(row, /<div class="tds-row"/u);
 	assert.match(
-		css,
-		/\.project-start__recent-row:has\(\.project-start__recent-open:focus-visible\)[^{]*\{[^}]*outline: 2px solid/u,
+		row,
+		/<button[^>]*class="tds-row-title tds-row-press"[^>]*data-terminay-recent-open="true"/u,
 	);
-	assert.doesNotMatch(css, /^\.project-start__recent-open:focus-visible/mu);
+	assert.doesNotMatch(css, /recent-open:focus-visible/u);
 });
 
 const manyRecent = (count) =>
@@ -227,8 +234,16 @@ test('a single recent folder still gets a search box', () => {
 });
 
 test('the search box and Show more are styled and sized for touch in compact', () => {
-	assert.match(css, /\.project-start__search-input\s*\{/u);
-	assert.match(css, /\.project-start--compact \.project-start__show-more/u);
+	// Both are the design system's, which sizes them for the pointer.
+	const markup = chooser({ recent: manyRecent(12) });
+	assert.match(
+		markup,
+		/<input[^>]*class="tds-find-input"[^>]*data-terminay-recent-search="true"/u,
+	);
+	assert.match(
+		markup,
+		/<button[^>]*data-terminay-recent-show-more="true"[^>]*class="tds-button"/u,
+	);
 });
 
 test('the chooser names its server only when more than one connection is attached', () => {
@@ -261,7 +276,7 @@ test('a refused choice is shown inline, and the starts wait while one is being m
 	assert.equal(
 		[
 			...busy.matchAll(
-				/<button[^>]*data-terminay-recent-forget[^>]*disabled=""[^>]*>|<button[^>]*disabled=""[^>]*data-terminay-recent-forget[^>]*>/gu,
+				/<button[^>]*data-terminay-recent-forget[^>]*aria-disabled="true"[^>]*>|<button[^>]*aria-disabled="true"[^>]*data-terminay-recent-forget[^>]*>/gu,
 			),
 		].length,
 		2,
@@ -292,9 +307,10 @@ test('the compact chooser is one column scrolled vertically alone', () => {
 		rule('.project-start--compact .project-start__actions'),
 		/grid-template-columns:\s*minmax\(0, 1fr\)/u,
 	);
+	// A path is its row's detail, which wraps instead of widening the row.
 	assert.match(
-		rule('.project-start--compact .project-start__recent-path'),
-		/overflow-wrap:\s*anywhere/u,
+		markup,
+		/<span class="tds-row-detail">\/srv\/projects\/terminay<\/span>/u,
 	);
 	// Nothing in the chooser holds a fixed width wider than a phone.
 	assert.doesNotMatch(
@@ -568,7 +584,7 @@ test('the chooser focuses its first start, Open a folder, when it is shown', asy
 	);
 	// With a search box, focus moves there from the first start, so typing
 	// searches at once, but never from where the person has already moved.
-	assert.match(source, /ref=\{searchRef\}/u);
+	assert.match(source, /inputRef=\{searchRef\}/u);
 	assert.match(
 		source,
 		/if \(!isActive \|\| !searchable \|\| isCompact\) return;[\s\S]{0,400}focused\.dataset\.terminayStartAction === 'folder'[\s\S]{0,200}searchRef\.current\?\.focus\(/u,

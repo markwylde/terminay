@@ -2,7 +2,20 @@ import type {
 	ProjectStartChoiceDto,
 	RecentListResult,
 } from '@terminay/client-core';
-import { FolderOpen, House, Search, X } from 'lucide-react';
+import {
+	Actions,
+	Button,
+	CardPart,
+	Dark,
+	Form,
+	Icon,
+	Page,
+	PageHeader,
+	Row,
+	Search,
+	Section,
+} from '@terminay/design-system';
+import { Folder, FolderOpen, House } from 'lucide-react';
 import {
 	type CSSProperties,
 	type JSX,
@@ -260,7 +273,6 @@ export function ProjectStartChooserView({
 	onOpenRecent,
 	onForgetRecent,
 }: ProjectStartChooserViewProps): JSX.Element {
-	const titleId = `project-start-${projectId}-title`;
 	const [query, setQuery] = useState('');
 	const [expanded, setExpanded] = useState(false);
 	const listRef = useRef<HTMLUListElement | null>(null);
@@ -308,190 +320,195 @@ export function ProjectStartChooserView({
 			className={`project-workspace project-start${isActive ? ' project-workspace--active' : ''}${isCompact ? ' project-start--compact' : ''}`}
 			data-terminay-project-id={projectId}
 			data-terminay-start-chooser="true"
-			aria-labelledby={titleId}
+			aria-label={`Start ${projectTitle}`}
 			aria-busy={busy || undefined}
 			style={{ '--project-color': projectColor } as CSSProperties}
 		>
-			<div className="project-start__panel" onKeyDown={moveFocus}>
-				<header className="project-start__header">
-					<h2
-						className="project-start__title"
-						id={titleId}
-						title={projectTitle}
-					>
-						Start {projectTitle}
-					</h2>
-					{serverLabel === undefined ? null : (
-						<p
-							className="project-start__server"
-							data-terminay-start-chooser-server="true"
-						>
-							On {serverLabel}
-						</p>
-					)}
-				</header>
-				<div className="project-start__actions">
-					<button
-						ref={firstActionRef}
-						type="button"
-						className="project-start__action"
-						disabled={busy}
-						onClick={onOpenFolder}
-						data-start-chooser-item=""
-						data-terminay-start-action="folder"
-					>
-						<FolderOpen size={18} aria-hidden="true" />
-						<span className="project-start__action-text">
-							<strong>Open a folder</strong>
-							<small>
-								Choose this project&apos;s root folder on the server.
-							</small>
-						</span>
-					</button>
-					<button
-						type="button"
-						className="project-start__action"
-						disabled={busy}
-						onClick={onHome}
-						data-start-chooser-item=""
-						data-terminay-start-action="home"
-					>
-						<House size={18} aria-hidden="true" />
-						<span className="project-start__action-text">
-							<strong>Home directory</strong>
-							<small>Work in the home directory, with no root folder.</small>
-						</span>
-					</button>
-				</div>
-				{error === null ? null : (
-					<div
-						className="project-start__error"
-						role="alert"
-						data-terminay-start-chooser-error="true"
-					>
-						{error}
-					</div>
-				)}
-				<h3 className="project-start__section-title" id={`${titleId}-recent`}>
-					Recent projects
-				</h3>
-				{recentError !== null ? (
-					<p className="project-start__note" role="alert">
-						{recentError}
-					</p>
-				) : recent === null ? (
-					<p className="project-start__note" role="status">
-						Loading recent projects…
-					</p>
-				) : recent.length === 0 ? (
-					<p className="project-start__note">No recent projects yet.</p>
-				) : (
-					<>
-						{searchable ? (
-							<div className="project-start__search">
-								<Search size={14} aria-hidden="true" />
-								<input
-									ref={searchRef}
-									type="search"
-									className="project-start__search-input"
-									placeholder={`Search ${recent.length} recent projects`}
-									aria-label="Search recent projects"
-									value={query}
-									onChange={(event) => setQuery(event.currentTarget.value)}
-									onKeyDown={(event) => {
-										if (event.key === 'Enter') {
-											event.preventDefault();
-											openFirstMatch();
-										} else if (event.key === 'Escape' && query !== '') {
-											event.preventDefault();
-											event.stopPropagation();
-											setQuery('');
-										}
-									}}
-									spellCheck={false}
-									autoComplete="off"
-									data-start-chooser-item=""
-									data-terminay-recent-search="true"
-								/>
-							</div>
-						) : null}
-						{visible.matched === 0 ? (
-							<p className="project-start__note" role="status">
-								No recent projects match &ldquo;{query.trim()}&rdquo;.
-							</p>
-						) : (
-							<ul
-								ref={listRef}
-								className="project-start__recent"
-								aria-labelledby={`${titleId}-recent`}
-								data-terminay-recent-folders="true"
-							>
-								{visible.rows.map((row) => (
-									<li
-										key={row.path}
-										className="project-start__recent-row"
-										data-terminay-recent-folder={row.path}
-										data-available={row.available}
+			<Dark>
+				<Page
+					label={`Start ${projectTitle}`}
+					header={
+						<PageHeader
+							title={`Start ${projectTitle}`}
+							actions={
+								serverLabel === undefined ? undefined : (
+									<span
+										className="project-start__server"
+										data-terminay-start-chooser-server="true"
 									>
-										<button
-											type="button"
-											className="project-start__recent-open"
-											// Still reachable, so a person can hear why it is not
-											// offered; it opens nothing.
-											aria-disabled={!row.available || busy || undefined}
-											onClick={() => {
-												if (row.available && !busy) onOpenRecent(row.path);
-											}}
-											data-start-chooser-item=""
-											data-terminay-recent-open="true"
-										>
-											<span className="project-start__recent-name">
-												{row.name}
-											</span>
-											<span
-												className="project-start__recent-path"
-												title={row.path}
-											>
-												{row.path}
-											</span>
-											{row.available ? null : (
-												<span className="project-start__recent-unavailable">
-													Unavailable
-												</span>
-											)}
-										</button>
-										<button
-											type="button"
-											className="project-start__recent-forget"
-											aria-label={`Forget ${row.name}`}
-											title={`Forget ${row.path}`}
-											disabled={busy}
-											onClick={() => onForgetRecent(row.path)}
-											data-terminay-recent-forget="true"
-										>
-											<X size={14} aria-hidden="true" />
-										</button>
-									</li>
-								))}
-							</ul>
-						)}
-						{visible.hidden > 0 ? (
+										On {serverLabel}
+									</span>
+								)
+							}
+						/>
+					}
+				>
+					<div className="project-start__panel" onKeyDown={moveFocus}>
+						<div className="project-start__actions">
+							<button
+								ref={firstActionRef}
+								type="button"
+								className="project-start__action"
+								disabled={busy}
+								onClick={onOpenFolder}
+								data-start-chooser-item=""
+								data-terminay-start-action="folder"
+							>
+								<FolderOpen size={20} aria-hidden="true" />
+								<span className="project-start__action-text">
+									<strong>Open a folder</strong>
+									<small>
+										Choose this project&apos;s root folder on the server.
+									</small>
+								</span>
+							</button>
 							<button
 								type="button"
-								className="project-start__show-more"
-								onClick={() => {
-									focusRevealed.current = true;
-									setExpanded(true);
-								}}
+								className="project-start__action"
+								disabled={busy}
+								onClick={onHome}
 								data-start-chooser-item=""
-								data-terminay-recent-show-more="true"
+								data-terminay-start-action="home"
 							>
-								Show {visible.hidden} more
+								<House size={20} aria-hidden="true" />
+								<span className="project-start__action-text">
+									<strong>Home directory</strong>
+									<small>
+										Work in the home directory, with no root folder.
+									</small>
+								</span>
 							</button>
-						) : null}
-					</>
-				)}
-			</div>
+						</div>
+						{error === null ? null : (
+							<div
+								className="project-start__error"
+								role="alert"
+								data-terminay-start-chooser-error="true"
+							>
+								{error}
+							</div>
+						)}
+						<Section title="Recent projects">
+							<Form card label="Recent projects">
+								{recentError !== null ? (
+									<CardPart>
+										<p className="project-start__note" role="alert">
+											{recentError}
+										</p>
+									</CardPart>
+								) : recent === null ? (
+									<CardPart>
+										<p className="project-start__note" role="status">
+											Loading recent projects…
+										</p>
+									</CardPart>
+								) : recent.length === 0 ? (
+									<CardPart>
+										<p className="project-start__note">
+											No recent projects yet.
+										</p>
+									</CardPart>
+								) : (
+									<>
+										{searchable ? (
+											<Search
+												inputRef={searchRef}
+												label="Search recent projects"
+												hint={`Search ${recent.length} recent projects`}
+												value={query}
+												onChange={setQuery}
+												onKeyDown={(event) => {
+													if (event.key === 'Enter') {
+														event.preventDefault();
+														openFirstMatch();
+													}
+												}}
+												data={{
+													'data-start-chooser-item': '',
+													'data-terminay-recent-search': 'true',
+												}}
+											/>
+										) : null}
+										{visible.matched === 0 ? (
+											<CardPart>
+												<p className="project-start__note" role="status">
+													No recent projects match &ldquo;{query.trim()}
+													&rdquo;.
+												</p>
+											</CardPart>
+										) : (
+											<ul
+												ref={listRef}
+												className="project-start__recent"
+												aria-label="Recent projects"
+												data-terminay-recent-folders="true"
+											>
+												{visible.rows.map((row) => (
+													<li
+														key={row.path}
+														className="project-start__recent-row"
+														data-terminay-recent-folder={row.path}
+														data-available={row.available}
+													>
+														<Row
+															mark={<Icon of={Folder} />}
+															title={
+																<span className="project-start__recent-name">
+																	{row.name}
+																</span>
+															}
+															detail={row.path}
+															// Still reachable, so a person can hear why it is
+															// not offered; it opens nothing.
+															{...(row.available
+																? {}
+																: { off: `Unavailable · ${row.path}` })}
+															onPress={() => {
+																if (!busy) onOpenRecent(row.path);
+															}}
+															pressData={{
+																'data-start-chooser-item': '',
+																'data-terminay-recent-open': 'true',
+															}}
+															action={
+																<Button
+																	kind="quiet"
+																	aria-label={`Forget ${row.name}`}
+																	title={`Forget ${row.path}`}
+																	busy={busy}
+																	onClick={() => onForgetRecent(row.path)}
+																	data-terminay-recent-forget="true"
+																>
+																	Forget
+																</Button>
+															}
+														/>
+													</li>
+												))}
+											</ul>
+										)}
+										{visible.hidden > 0 ? (
+											<Actions>
+												<Button
+													kind="quiet"
+													onClick={() => {
+														focusRevealed.current = true;
+														setExpanded(true);
+													}}
+													data-start-chooser-item=""
+													data-terminay-recent-show-more="true"
+												>
+													Show {visible.hidden} more
+												</Button>
+											</Actions>
+										) : null}
+									</>
+								)}
+							</Form>
+						</Section>
+					</div>
+				</Page>
+			</Dark>
 		</section>
 	);
 }

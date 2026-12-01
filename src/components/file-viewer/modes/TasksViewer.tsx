@@ -1,6 +1,8 @@
+import { Button, EmptyState } from '@terminay/design-system'
 import { useMemo, useState } from 'react'
 import type { GitFileDiff } from '../../../types/fileViewer'
 import { parseTasks } from '../tasks/parseTasks'
+import { ViewOptionMenu } from '../ViewOptionMenu'
 import {
   KanbanBoard,
   NO_COLLAPSE,
@@ -56,10 +58,7 @@ export function TasksViewer({ diff, text }: TasksViewerProps) {
   if (tree.stats.total === 0) {
     return (
       <div className="file-tasks file-tasks--empty">
-        <div className="file-tasks__empty-title">No tasks found</div>
-        <div className="file-tasks__empty-hint">
-          Add checkboxes like <code>- [ ] todo</code> or <code>- [x] done</code> to see them here.
-        </div>
+        <EmptyState text="No tasks found. Add checkboxes like - [ ] todo or - [x] done to see them here." />
       </div>
     )
   }
@@ -111,26 +110,20 @@ export function TasksViewer({ diff, text }: TasksViewerProps) {
         onQueryChange={setQuery}
         showFilter={!isKanban}
       >
-        <select
-          className="file-tasks__sort"
+<ViewOptionMenu
+          id="task-sort"
+          name="Sort"
+          label="Sort task groups"
           value={sort}
-          onChange={(event) => setSort(event.target.value as TaskSort)}
-          aria-label="Sort task groups"
-        >
-          {TASK_SORT_OPTIONS.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+          options={TASK_SORT_OPTIONS.map((option) => ({ value: option.id, label: option.label }))}
+          onChange={setSort}
+        />
         {!isKanban && allSectionIds.length > 0 ? (
-          <button
-            type="button"
-            className="file-tasks__action"
+          <Button
             onClick={() => setCollapsed(allCollapsed ? new Set() : new Set(allSectionIds))}
           >
             {allCollapsed ? 'Expand all' : 'Collapse all'}
-          </button>
+          </Button>
         ) : null}
       </TaskToolbar>
 
@@ -139,20 +132,20 @@ export function TasksViewer({ diff, text }: TasksViewerProps) {
           visibleCards.length > 0 ? (
             <KanbanBoard cards={visibleCards} showFile={false} />
           ) : (
-            <div className="file-tasks__filter-empty">
-              {isSearching ? `No groups match “${query.trim()}”.` : 'No task groups to show.'}
-            </div>
+            <EmptyState text={isSearching ? `No groups match “${query.trim()}”.` : 'No task groups to show.'} />
           )
         ) : (
           <>
             {!hasVisible ? (
-              <div className="file-tasks__filter-empty">
-                {isSearching
-                  ? `No tasks match “${query.trim()}”.`
-                  : filter === 'remaining'
-                    ? 'Nothing left — all tasks are complete 🎉'
-                    : 'No completed tasks yet.'}
-              </div>
+              <EmptyState
+                text={
+                  isSearching
+                    ? `No tasks match “${query.trim()}”.`
+                    : filter === 'remaining'
+                      ? 'Nothing left. All tasks are complete 🎉'
+                      : 'No completed tasks yet.'
+                }
+              />
             ) : null}
             {rootTasks.length > 0 ? (
               <ul className="file-tasks__list file-tasks__list--root">

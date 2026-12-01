@@ -1,4 +1,5 @@
 import type { FileViewerClient } from '@terminay/client-core';
+import { Banner, Button, Placeholder } from '@terminay/design-system';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useResizeObserver } from '../../../hooks/useResizeObserver';
 import { toProjectRelativePath } from '../../../services/fileViewer/serverFileGateway';
@@ -403,14 +404,16 @@ export function PerformantTextViewer({
 	if (error && !metadata) {
 		return (
 			<div className="file-preview-unsupported">
-				Unable to open Performant text mode: {error}
+				<Banner role="alert" title="Unable to open Performant text mode" detail={error} />
 			</div>
 		);
 	}
 
 	if (!metadata) {
 		return (
-			<div className="file-panel file-panel--loading">Indexing text file…</div>
+			<div className="file-panel file-panel--loading">
+				<Placeholder rows={6} waitingFor="Indexing text file" />
+			</div>
 		);
 	}
 
@@ -425,9 +428,8 @@ export function PerformantTextViewer({
 					{' · ranged UTF-8'}
 				</span>
 				{canSwitchToMonaco ? (
-					<button
-						type="button"
-						disabled={isSwitchingEngine}
+					<Button
+						busy={isSwitchingEngine}
 						onClick={() => {
 							setIsSwitchingEngine(true);
 							void onSwitchToMonaco()
@@ -439,13 +441,13 @@ export function PerformantTextViewer({
 								.finally(() => setIsSwitchingEngine(false));
 						}}
 					>
-						{isSwitchingEngine ? 'Preparing draft…' : 'Switch to Monaco'}
-					</button>
+						Switch to Monaco
+					</Button>
 				) : (
 					<span>Ranged mode is required above 128 MB</span>
 				)}
 			</div>
-			{error ? <div className="file-toolbar__fallback">{error}</div> : null}
+			{error ? <Banner role="alert" title="This file could not be shown in full" detail={error} /> : null}
 			<div
 				ref={viewportRef}
 				className="file-viewer-virtual-surface file-performant-text-viewer__viewport"

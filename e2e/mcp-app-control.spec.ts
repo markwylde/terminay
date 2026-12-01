@@ -311,7 +311,7 @@ test('update_settings under the default policy asks in the chat before anything 
 	await openPixel(appHarness, mainWindow);
 	await ask(mainWindow, 'set scrollback to 4321');
 	const allow = balloon(mainWindow).getByRole('button', {
-		name: 'Allow One Time',
+		name: 'Allow one time',
 	});
 	await expect(allow).toBeVisible({ timeout: 30_000 });
 	await expect(balloon(mainWindow)).toContainText(

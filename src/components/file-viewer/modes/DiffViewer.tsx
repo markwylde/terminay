@@ -1,7 +1,9 @@
+import { Banner, EmptyState, Placeholder } from '@terminay/design-system'
 import { useCallback, useMemo, useState } from 'react'
 import { useResizeObserver } from '../../../hooks/useResizeObserver'
 import type { FileDiffLayout, GitFileDiff, GitFileDiffLine } from '../../../types/fileViewer'
 import { renderHighlightedCode } from '../codeHighlight'
+import { ViewOptionMenu } from '../ViewOptionMenu'
 import {
   buildSideBySideDiffRows,
   buildUnifiedDiffRows,
@@ -22,24 +24,6 @@ type DiffViewerProps = {
 const DIFF_ROW_HEIGHT = 30
 const DIFF_ROW_OVERSCAN = 10
 
-function DiffEmptyState({
-  description,
-  title,
-}: {
-  description: string
-  title: string
-}) {
-  return (
-    <div className="file-viewer-empty-state">
-      <div className="file-viewer-empty-state__icon" aria-hidden="true">
-        Δ
-      </div>
-      <div className="file-viewer-empty-state__title">{title}</div>
-      <div className="file-viewer-empty-state__description">{description}</div>
-    </div>
-  )
-}
-
 function DiffLayoutToggle({
   layout,
   onChangeLayout,
@@ -48,19 +32,19 @@ function DiffLayoutToggle({
   onChangeLayout: (layout: FileDiffLayout) => void
 }) {
   return (
-    <fieldset className="file-diff-layout-toggle" aria-label="Diff layout">
-      {(['unified', 'side-by-side'] as const).map((candidate) => (
-        <button
-          key={candidate}
-          type="button"
-          aria-pressed={layout === candidate}
-          className={`file-diff-layout-toggle__button${layout === candidate ? ' file-diff-layout-toggle__button--active' : ''}`}
-          onClick={() => onChangeLayout(candidate)}
-        >
-          {candidate === 'unified' ? 'Unified' : 'Side by side'}
-        </button>
-      ))}
-    </fieldset>
+    <div className="file-diff-layout-toggle">
+      <ViewOptionMenu
+        id="diff-layout"
+        name="Layout"
+        label="Diff layout"
+        value={layout}
+        options={[
+          { value: 'unified', label: 'Unified' },
+          { value: 'side-by-side', label: 'Side by side' },
+        ]}
+        onChange={onChangeLayout}
+      />
+    </div>
   )
 }
 
@@ -152,7 +136,7 @@ export function DiffViewer({
   if (isLoading) {
     return (
       <div className="file-diff-viewer file-diff-viewer--empty">
-        <DiffEmptyState title="Loading diff" description="Fetching the latest Git diff for this file." />
+        <Placeholder rows={6} waitingFor="Loading diff" />
       </div>
     )
   }
@@ -160,7 +144,7 @@ export function DiffViewer({
   if (error) {
     return (
       <div className="file-diff-viewer file-diff-viewer--empty">
-        <DiffEmptyState title="Diff unavailable" description={error} />
+        <Banner role="alert" title="Diff unavailable" detail={error} />
       </div>
     )
   }
@@ -168,7 +152,7 @@ export function DiffViewer({
   if (!diff?.isTracked || !diff.repositoryRoot) {
     return (
       <div className="file-diff-viewer file-diff-viewer--empty">
-        <DiffEmptyState title="Diff unavailable" description="This file is not tracked by Git in the current repository." />
+        <EmptyState text="Diff unavailable. This file is not tracked by Git in the current repository." />
       </div>
     )
   }
@@ -176,10 +160,7 @@ export function DiffViewer({
   if (diff.tooLarge) {
     return (
       <div className="file-diff-viewer file-diff-viewer--empty">
-        <DiffEmptyState
-          title="Diff too large"
-          description="This diff exceeds the safe rendering limit. Use Git tooling to inspect the complete change."
-        />
+        <EmptyState text="Diff too large. This diff exceeds the safe rendering limit. Use Git tooling to inspect the complete change." />
       </div>
     )
   }
@@ -187,7 +168,7 @@ export function DiffViewer({
   if (diff.isBinary) {
     return (
       <div className="file-diff-viewer file-diff-viewer--empty">
-        <DiffEmptyState title="Binary diff" description="Git reports this file as binary, so there is no text diff to display." />
+        <EmptyState text="Binary diff. Git reports this file as binary, so there is no text diff to display." />
       </div>
     )
   }
@@ -195,7 +176,7 @@ export function DiffViewer({
   if (diff.hunks.length === 0) {
     return (
       <div className="file-diff-viewer file-diff-viewer--empty">
-        <DiffEmptyState title="No changes" description="This file matches HEAD, so there is no diff to show." />
+        <EmptyState text="No changes. This file matches HEAD." />
       </div>
     )
   }

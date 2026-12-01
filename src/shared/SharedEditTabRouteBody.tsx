@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, FormEvent, KeyboardEvent } from 'react'
+import type { CSSProperties, KeyboardEvent } from 'react'
+import { Actions, Button, CardPart, Choice, Dark, Field, Form, Page, Section, SwitchRow } from '@terminay/design-system'
 import type { EditWindowState, ProjectEditWindowResult, TerminalEditWindowResult } from '../types/terminay'
-import '../settings.css'
 import '../components/editTabWindow.css'
 
 export type SharedEditTabResult = ProjectEditWindowResult | TerminalEditWindowResult
@@ -63,7 +63,7 @@ export function SharedEditTabRouteBody({ state, onCancel, onSubmit }: SharedEdit
   const [projectColor] = useState(state.kind === 'terminal' ? state.draft.projectColor : '#717b85')
   const [activityIndicatorsEnabled, setActivityIndicatorsEnabled] = useState(state.kind === 'terminal' ? state.draft.activityIndicatorsEnabled : true)
   const [isSaving, setIsSaving] = useState(false)
-  const titleInputRef = useRef<HTMLInputElement>(null)
+  const titleInputRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null)
 
   useEffect(() => {
     const timer = setTimeout(() => { titleInputRef.current?.focus(); titleInputRef.current?.select() }, 0)
@@ -76,47 +76,53 @@ export function SharedEditTabRouteBody({ state, onCancel, onSubmit }: SharedEdit
   const previewTitle = title.trim() || (state.kind === 'project' ? 'Untitled Project' : automaticTitle ?? 'Untitled Tab')
   const previewEmoji = emoji.trim()
   const heading = state.kind === 'project' ? 'Edit Project Tab' : 'Edit Terminal Tab'
-  const disabled = isSaving
 
-  const save = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (isSaving) return
+  const save = async () => {
+    if (isSaving) return undefined
     setIsSaving(true)
     try {
       await onSubmit(state.kind === 'project'
         ? { color, defaultShellProfileId, emoji: takeSingleEditTabCharacter(emoji), rootFolder, title }
         : { activityIndicatorsEnabled, color, emoji: takeSingleEditTabCharacter(emoji), inheritsProjectColor, projectColor, title })
     } finally { setIsSaving(false) }
+    return undefined
   }
-  const saveOnEnter = (event: KeyboardEvent<HTMLFormElement>) => {
+  const saveOnEnter = (event: KeyboardEvent<HTMLDivElement>) => {
     const target = event.target
-    if (event.key !== 'Enter' || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || !(target instanceof HTMLInputElement) || !['email', 'password', 'search', 'tel', 'text', 'url'].includes(target.type)) return
+    // A choice's search box is drawn elsewhere and keeps its own Enter.
+    if (event.key !== 'Enter' || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || !(target instanceof HTMLInputElement) || !event.currentTarget.contains(target) || !['email', 'password', 'search', 'tel', 'text', 'url'].includes(target.type)) return
     event.preventDefault()
-    event.currentTarget.requestSubmit()
+    void save()
   }
+  const hueLabel = state.kind === 'project' ? 'Project theme hue' : 'Tab theme hue'
 
-  return <div className="edit-window-shell" data-shared-route-body="edit-tab">
-    <form className="edit-window-card" onSubmit={save} onKeyDown={saveOnEnter}>
-      <header className="edit-window-header"><div className="edit-window-header-content"><h1>{heading}</h1><p>Customize your tab appearance and settings.</p></div></header>
-      <label className="edit-window-field"><span>Name</span><input ref={titleInputRef} type="text" value={title} onChange={(event) => setTitle(event.target.value)} placeholder={state.kind === 'project' ? 'Project name' : automaticTitle ?? 'Terminal name'} disabled={disabled} /></label>
-      <div className="edit-window-row">
-        <label className="edit-window-field edit-window-field--icon"><span>Icon</span><input type="text" inputMode="text" value={emoji} onChange={(event) => setEmoji(takeSingleEditTabCharacter(event.target.value))} aria-label="Tab icon" disabled={disabled} /></label>
-        <div className="edit-window-field edit-window-field--grow">
-          <div className="hue-slider-header"><span>{state.kind === 'project' ? 'Project Theme Hue' : 'Tab Theme Hue'}</span><span className="hue-slider-value">{hueValue}°</span></div>
-          {state.kind === 'terminal' ? <div className="edit-window-inline-actions"><button type="button" className="btn btn-secondary btn-inline" onClick={() => { setInheritsProjectColor(true); setColor(projectColor) }} disabled={disabled || inheritsProjectColor}>Inherit project colour</button><span className="edit-window-inline-hint">{inheritsProjectColor ? 'Following the project colour until you move the hue slider.' : 'Moving the hue slider sets a manual override for this tab.'}</span></div> : null}
-          <div className="hue-slider-container"><input type="range" min="0" max="360" className="hue-slider" aria-label={state.kind === 'project' ? 'Project theme hue' : 'Tab theme hue'} aria-valuetext={`${hueValue} degrees`} value={hueValue} onChange={(event) => { setColor(hueToHex(Number(event.target.value))); if (state.kind === 'terminal') setInheritsProjectColor(false) }} disabled={disabled} /></div>
-        </div>
-      </div>
-      {state.kind === 'project' ? <label className="edit-window-field"><span>Root Folder</span><input type="text" value={rootFolder} onChange={(event) => setRootFolder(event.target.value)} placeholder="Enter folder path" disabled={disabled} /></label> : null}
-		{state.kind === 'project' ? <label className="edit-window-field"><span>Default shell profile</span><select value={defaultShellProfileId ?? ''} onChange={(event) => setDefaultShellProfileId(event.target.value || null)} disabled={disabled}><option value="">Use server default</option>{state.draft.shellProfileOptions.map((profile) => <option key={profile.id} value={profile.id} disabled={!profile.available}>{profile.name}{profile.available ? '' : ' — unavailable'}</option>)}</select><small>Applies to new terminals in this project. Existing terminals do not change.</small></label> : null}
-      {state.kind === 'terminal' ? <div className="edit-window-setting-row"><div className="edit-window-setting-copy"><span>Track activity</span><p>Show this tab's activity on its tab, its project, the sidebar, Home, notifications, and your phone. Turn off for long-running commands you don't need to watch.</p></div><label className="settings-switch" aria-label="Track activity"><input type="checkbox" checked={activityIndicatorsEnabled} onChange={(event) => setActivityIndicatorsEnabled(event.target.checked)} disabled={disabled} /><span className="settings-slider" /></label></div> : null}
-      <div className="edit-window-preview-section"><div className="edit-window-preview-label">Preview</div><div className={`edit-window-preview-container edit-window-preview-container--${state.kind}`} style={{ '--project-color': previewColor } as CSSProperties}>
-        {state.kind === 'project' ? <div className="tab-preview-project"><span className="tab-preview-project-main">{previewEmoji ? <span className="tab-preview-project-emoji" aria-hidden="true">{previewEmoji}</span> : null}<span className="tab-preview-project-title">{previewTitle}</span></span><PreviewClose className="tab-preview-project-close" /></div>
-          : <div className="tab-preview-terminal">{previewEmoji ? <span className="tab-preview-terminal-emoji" aria-hidden="true">{previewEmoji}</span> : null}<span className="tab-preview-terminal-title">{previewTitle}</span><PreviewClose className="tab-preview-terminal-close" /></div>}
-      </div></div>
-      <div className="edit-window-actions"><button type="button" className="btn btn-secondary" onClick={onCancel} disabled={disabled}>Cancel</button><button type="submit" className="btn btn-primary" disabled={disabled}>{isSaving ? 'Saving...' : 'Save'}</button></div>
-    </form>
-  </div>
+  return <Dark><div className="edit-window-shell tds-alone" data-shared-route-body="edit-tab" onKeyDown={saveOnEnter}>
+    <Page label={heading}>
+      <header className="edit-window-header"><h1>{heading}</h1></header>
+      <Section title={state.kind === 'project' ? 'Project' : 'Terminal'}>
+        <Form card label={heading} onSubmit={save}>
+          <Field label="Name" inputRef={titleInputRef} value={title} onChange={setTitle} placeholder={state.kind === 'project' ? 'Project name' : automaticTitle ?? 'Terminal name'} />
+          <Field label="Icon" aria-label="Tab icon" inputMode="text" value={emoji} onChange={(value) => setEmoji(takeSingleEditTabCharacter(value))} />
+          <CardPart label={hueLabel} className="edit-window-hue" help={state.kind === 'terminal' ? (inheritsProjectColor ? 'Following the project colour until you move the hue slider.' : 'Moving the hue slider sets a manual override for this tab.') : undefined}>
+            <div className="hue-slider-container"><input type="range" min="0" max="360" className="hue-slider" aria-label={state.kind === 'project' ? 'Project theme hue' : 'Tab theme hue'} aria-valuetext={`${hueValue} degrees`} value={hueValue} onChange={(event) => { setColor(hueToHex(Number(event.target.value))); if (state.kind === 'terminal') setInheritsProjectColor(false) }} /><span className="hue-slider-value">{hueValue}°</span></div>
+            {state.kind === 'terminal' ? <Button off={inheritsProjectColor} onClick={() => { setInheritsProjectColor(true); setColor(projectColor) }}>Inherit project colour</Button> : null}
+          </CardPart>
+          {state.kind === 'project' ? <Field label="Root folder" mono value={rootFolder} onChange={setRootFolder} placeholder="Enter folder path" /> : null}
+          {state.kind === 'project' ? <Choice label="Default shell profile" value={defaultShellProfileId ?? ''} onChange={(value) => setDefaultShellProfileId(value || null)} options={[{ value: '', label: 'Use server default' }, ...state.draft.shellProfileOptions.map((profile) => ({ value: profile.id, label: profile.name, ...(profile.available ? {} : { off: 'Unavailable' }) }))]} help="Applies to new terminals in this project. Existing terminals do not change." /> : null}
+          {state.kind === 'terminal' ? <SwitchRow label="Track activity" detail="Show this tab's activity on its tab, its project, the sidebar, Home, notifications, and your phone. Turn off for long-running commands you don't need to watch." checked={activityIndicatorsEnabled} onChange={setActivityIndicatorsEnabled} /> : null}
+        </Form>
+      </Section>
+      <Section title="Preview">
+        <Form card label="Preview">
+          <CardPart><div className={`edit-window-preview-container edit-window-preview-container--${state.kind}`} style={{ '--project-color': previewColor } as CSSProperties}>
+            {state.kind === 'project' ? <div className="tab-preview-project"><span className="tab-preview-project-main">{previewEmoji ? <span className="tab-preview-project-emoji" aria-hidden="true">{previewEmoji}</span> : null}<span className="tab-preview-project-title">{previewTitle}</span></span><PreviewClose className="tab-preview-project-close" /></div>
+              : <div className="tab-preview-terminal">{previewEmoji ? <span className="tab-preview-terminal-emoji" aria-hidden="true">{previewEmoji}</span> : null}<span className="tab-preview-terminal-title">{previewTitle}</span><PreviewClose className="tab-preview-terminal-close" /></div>}
+          </div></CardPart>
+        </Form>
+      </Section>
+      <Actions><Button kind="primary" busy={isSaving} onClick={() => void save()}>Save</Button><Button off={isSaving} onClick={onCancel}>Cancel</Button></Actions>
+    </Page>
+  </div></Dark>
 }
 
 function PreviewClose({ className }: Readonly<{ className: string }>) {

@@ -569,7 +569,7 @@ test('a policy changed in Settings governs the next request, and the rail resize
 	await expect(rows(mainWindow)).toContainText('RESULT show_window permission_declined');
 	await expect(card).toHaveCount(0);
 	await show();
-	await strip.getByRole('button', { name: 'Allow One Time' }).click();
+	await strip.getByRole('button', { name: 'Allow one time' }).click();
 	await expect(card).toHaveAttribute('data-placement', 'window');
 	await expect(strip).toHaveCount(0);
 	await card.getByRole('button', { name: 'Close window' }).click();

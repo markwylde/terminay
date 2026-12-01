@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { sendAppCommand } from './support/app';
+import { settingsSwitch } from './support/settings';
 import { typeInVisibleTerminal } from './support/terminal-input';
 import {
 	activeTerminalSessionId,
@@ -572,7 +573,7 @@ test.describe('workspace dashboard', () => {
 
 		await quietTab.click({ button: 'right' });
 		await contextMenuItem(mainWindow, 'Open Settings').click();
-		const trackActivity = mainWindow.getByLabel('Track activity');
+		const trackActivity = settingsSwitch(mainWindow, 'Track activity');
 		await expect(trackActivity).toBeChecked();
 		await trackActivity.uncheck();
 		await submitEditWindow(mainWindow);

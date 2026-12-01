@@ -207,7 +207,7 @@ export function ProjectTabPeek({
 		// inside are the controls.
 		<div
 			ref={peekRef}
-			className="project-tab-peek"
+			className="project-tab-peek tds-dark"
 			data-terminay-project-tab-peek={tabId}
 			style={style}
 			onPointerEnter={() => controller.pointerEnteredPeek()}

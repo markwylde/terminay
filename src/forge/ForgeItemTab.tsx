@@ -8,6 +8,7 @@
 import type { TerminayForgeClient } from '@terminay/client-core';
 import type { IDockviewPanelHeaderProps, IDockviewPanelProps } from 'dockview-react';
 import { CircleDot, GitPullRequest } from 'lucide-react';
+import { Banner, Dark, Page, PageHeader, Placeholder } from '@terminay/design-system';
 import { type CSSProperties, createContext, type MouseEvent, type ReactNode, useContext, useEffect, useState } from 'react';
 import { DockTabChrome } from '../components/DockTabChrome';
 import {
@@ -68,28 +69,35 @@ export function ForgeItemView({
 		setNow(Date.now());
 		if (loadedTitle !== undefined) setTitle(forgeItemTabTitle(reference, loadedTitle));
 	}, [loadedTitle, detail.loading]);
+	const noun = reference.kind === 'pullRequest' ? 'Pull request' : 'Issue';
+	const named = `${noun} #${reference.number}`;
+	const alone = (inside: ReactNode) => (
+		<Dark>
+			<Page label={named} header={<PageHeader title={named} />}>
+				{inside}
+			</Page>
+		</Dark>
+	);
 	let content: ReactNode;
 	if (client === undefined)
-		content = (
-			<div className="forge-failure" role="alert">
-				This server does not offer pull requests and issues.
-			</div>
-		);
+		content = alone(<Banner role="alert" title="This server does not offer pull requests and issues." />);
 	else if (detail.detail === undefined)
-		content =
+		content = alone(
 			detail.error === undefined ? (
-				<div className="git-panel__message">Loading…</div>
+				<Placeholder two waitingFor={`Loading this ${noun.toLowerCase()}`} />
 			) : (
-				<div className="forge-failure" role="alert">
-					{detail.error}{' '}
-					<button type="button" className="forge-link" onClick={detail.reload}>
-						Retry
-					</button>
-				</div>
-			);
+				<Banner
+					role="alert"
+					title={`This ${noun.toLowerCase()} could not be loaded`}
+					detail={detail.error}
+					action={{ label: 'Retry', onPress: detail.reload }}
+				/>
+			),
+		);
 	else
 		content = (
 			<ForgeDetailPane
+				page
 				entry={{ sourceId, item: detail.detail.summary, worktrees: detail.worktrees }}
 				body={detail.detail.body}
 				comments={detail.detail.comments}
@@ -114,9 +122,11 @@ export function ForgeItemPanel({ api, params }: IDockviewPanelProps<ForgeItemPan
 	if (target === undefined || context === null)
 		return (
 			<div className="forge-tab forge-item-tab">
-				<div className="forge-failure" role="alert">
-					This tab cannot show its item.
-				</div>
+				<Dark>
+					<Page label="Pull request or issue">
+						<Banner role="alert" title="This tab cannot show its item." detail="Close it and open the item again from its list." />
+					</Page>
+				</Dark>
 			</div>
 		);
 	return (

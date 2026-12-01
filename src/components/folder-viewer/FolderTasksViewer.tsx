@@ -1,3 +1,4 @@
+import { Banner, Button, EmptyState, Placeholder } from '@terminay/design-system';
 import { Copy, Terminal } from 'lucide-react';
 import { type MouseEvent, useMemo, useState } from 'react';
 import { writeClipboardText } from '../../host/nativeActions';
@@ -5,6 +6,7 @@ import type { FileViewerMode } from '../../types/fileViewer';
 import { getParentPath, getPathRelativeToRoot } from '../../pathUtils';
 import { ContextMenu, type ContextMenuItem } from '../ContextMenu';
 import type { TaskSection, TaskStats } from '../file-viewer/tasks/parseTasks';
+import { ViewOptionMenu } from '../file-viewer/ViewOptionMenu';
 import {
 	KanbanBoard,
 	NO_COLLAPSE,
@@ -375,10 +377,7 @@ export function FolderTasksViewer({
 	if (isLoading && stats.total === 0) {
 		return (
 			<div className="file-tasks file-tasks--empty">
-				<div className="file-tasks__empty-title">Scanning folder</div>
-				<div className="file-tasks__empty-hint">
-					Looking for markdown checkboxes recursively.
-				</div>
+				<Placeholder rows={4} waitingFor="Scanning folder for Markdown checkboxes" />
 			</div>
 		);
 	}
@@ -386,11 +385,12 @@ export function FolderTasksViewer({
 	if (errorText && stats.total === 0) {
 		return (
 			<div className="file-tasks file-tasks--empty">
-				<div className="file-tasks__empty-title">Unable to scan tasks</div>
-				<div className="file-tasks__empty-hint">{errorText}</div>
-				<button type="button" className="folder-viewer__action" onClick={onRefresh}>
-					Retry
-				</button>
+				<Banner
+					role="alert"
+					title="Unable to scan tasks"
+					detail={errorText}
+					action={{ label: 'Retry', onPress: onRefresh }}
+				/>
 			</div>
 		);
 	}
@@ -398,10 +398,7 @@ export function FolderTasksViewer({
 	if (stats.total === 0) {
 		return (
 			<div className="file-tasks file-tasks--empty">
-				<div className="file-tasks__empty-title">No tasks found</div>
-				<div className="file-tasks__empty-hint">
-					No markdown checkboxes were found in this folder.
-				</div>
+				<EmptyState text="No tasks found. No Markdown checkboxes were found in this folder." />
 			</div>
 		);
 	}
@@ -452,48 +449,50 @@ export function FolderTasksViewer({
 				onQueryChange={setQuery}
 				showFilter={!isKanban}
 			>
-				<select
-					className="file-tasks__sort"
+				<ViewOptionMenu
+					id="task-sort"
+					name="Sort"
+					label="Sort task groups"
 					value={sort}
-					onChange={(event) => setSort(event.target.value as TaskSort)}
-					aria-label="Sort task groups"
-				>
-					{TASK_SORT_OPTIONS.map((option) => (
-						<option key={option.id} value={option.id}>
-							{option.label}
-						</option>
-					))}
-				</select>
+					options={TASK_SORT_OPTIONS.map((option) => ({
+						value: option.id,
+						label: option.label,
+					}))}
+					onChange={setSort}
+				/>
 				{isKanban ? (
-					<button
-						type="button"
-						className={`file-tasks__action${groupByFile ? ' file-tasks__action--active' : ''}`}
-						aria-pressed={groupByFile}
-						onClick={() => setGroupByFile((current) => !current)}
-					>
-						Group by file
-					</button>
+					<ViewOptionMenu
+						id="task-group"
+						name="Group"
+						label="Group task groups"
+						value={groupByFile ? 'file' : 'none'}
+						options={[
+							{ value: 'none', label: 'None' },
+							{ value: 'file', label: 'By file' },
+						]}
+						onChange={(value) => setGroupByFile(value === 'file')}
+					/>
 				) : allSectionIds.length > 0 ? (
-					<button
-						type="button"
-						className="file-tasks__action"
+					<Button
 						onClick={() =>
 							setCollapsed(allCollapsed ? new Set() : new Set(allSectionIds))
 						}
 					>
 						{allCollapsed ? 'Expand all' : 'Collapse all'}
-					</button>
+					</Button>
 				) : null}
 			</TaskToolbar>
 
 			<div className="file-tasks__scroll">
 				{isKanban ? (
 					visibleCards.length === 0 ? (
-						<div className="file-tasks__filter-empty">
-							{isSearching
-								? `No groups match “${query.trim()}”.`
-								: 'No task groups to show.'}
-						</div>
+						<EmptyState
+							text={
+								isSearching
+									? `No groups match “${query.trim()}”.`
+									: 'No task groups to show.'
+							}
+						/>
 					) : groupByFile ? (
 						visibleLanes.map((lane) => (
 							<section key={lane.document.path} className="file-kanban__lane">
@@ -530,13 +529,15 @@ export function FolderTasksViewer({
 				) : (
 					<>
 						{!hasVisibleDocuments ? (
-							<div className="file-tasks__filter-empty">
-								{isSearching
-									? `No tasks match “${query.trim()}”.`
-									: filter === 'remaining'
-										? 'Nothing left — all tasks are complete.'
-										: 'No completed tasks yet.'}
-							</div>
+							<EmptyState
+								text={
+									isSearching
+										? `No tasks match “${query.trim()}”.`
+										: filter === 'remaining'
+											? 'Nothing left. All tasks are complete.'
+											: 'No completed tasks yet.'
+								}
+							/>
 						) : null}
 						{sortedDocuments.map((document) => (
 							<FileTaskGroup

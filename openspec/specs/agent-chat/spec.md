@@ -162,12 +162,12 @@ MCP calls from the chat SHALL be governed by the server's MCP permission policy 
 
 ### Requirement: Approvals in the chat
 
-A pending approval whose calling capability belongs to a chat SHALL appear as an approval entry in that chat on every client that shows it. The entry SHALL carry the statement and full details that the MCP permission capability requires, and the actions **Allow One Time**, **Allow This Session** and **Decline**. It SHALL name the agent as the chat's title together with its provider, for example "Pixel (Claude Code)". Deciding SHALL go through the server's approval decision path, with its authority check. Once the approval is decided or ends, the entry SHALL record the outcome on every client and SHALL offer no actions.
+A pending approval whose calling capability belongs to a chat SHALL appear as an approval entry in that chat on every client that shows it. The entry SHALL carry the statement and full details that the MCP permission capability requires, and the actions **Allow one time**, **Allow this session** and **Decline**. It SHALL name the agent as the chat's title together with its provider, for example "Pixel (Claude Code)". Deciding SHALL go through the server's approval decision path, with its authority check. Once the approval is decided or ends, the entry SHALL record the outcome on every client and SHALL offer no actions.
 
 #### Scenario: Approve from a phone
 
 - **WHEN** a chat's `run_command` call waits on approval and both the desktop and a phone show that chat
-- **THEN** both show the approval, and tapping Allow One Time on the phone runs it once and records "Allowed once" on both
+- **THEN** both show the approval, and tapping Allow one time on the phone runs it once and records "Allowed once" on both
 
 ### Requirement: Provider availability and failures
 

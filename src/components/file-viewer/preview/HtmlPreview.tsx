@@ -8,6 +8,7 @@
  * proxy's frame holds only the document it was first given.
  */
 
+import { Banner, EmptyState } from '@terminay/design-system'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { openExternalUrl } from '../../../host/nativeActions'
 import {
@@ -130,30 +131,31 @@ export function HtmlPreview({ name, resources = NO_RESOURCES, text }: HtmlPrevie
     return <div className="file-preview-html file-preview-html--loading" aria-busy="true" />
   }
   if (!available) {
-    return <div className="file-preview-unsupported">{HTML_PREVIEW_UNAVAILABLE_REASON}</div>
+    return (
+      <div className="file-preview-unsupported">
+        <EmptyState text={HTML_PREVIEW_UNAVAILABLE_REASON} />
+      </div>
+    )
   }
 
   const shown = pages.find((page) => page.ready) ?? pages.at(-1)
   return (
     <div className="file-preview-html">
       {gone ? (
-        <div className="file-preview-html__notice" role="status">
-          <span>The page navigated away.</span>
-          <button
-            type="button"
-            onClick={() => {
+        <Banner
+          title="The page navigated away."
+          action={{
+            label: 'Reload',
+            onPress: () => {
               cacheRef.current = new Map()
               setReloads((count) => count + 1)
-            }}
-          >
-            Reload
-          </button>
-        </div>
+            },
+          }}
+          data={{ 'data-html-preview-notice': 'gone' }}
+        />
       ) : null}
       {!gone && shown?.incomplete === true ? (
-        <div className="file-preview-html__notice" role="status">
-          <span>Some resources were not loaded.</span>
-        </div>
+        <Banner title="Some resources were not loaded." data={{ 'data-html-preview-notice': 'incomplete' }} />
       ) : null}
       <div className="file-preview-html__stage">
         {pages.map((page) => (

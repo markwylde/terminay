@@ -30,11 +30,13 @@ import {
 	forgeDetailWidthBounds,
 	itemKey,
 	preferencesKey,
+	updatedAgo,
 	projectPullRequestGroups,
 	readGitPaneLayout,
 	readPreferences,
 } from './forgeModel.ts';
-import { ChevronLeft, House, RefreshCw } from 'lucide-react';
+import { Banner, Button, Dark, Page, PageHeader, Placeholder } from '@terminay/design-system';
+import { House, RefreshCw } from 'lucide-react';
 import {
 	SidebarPanelStack,
 	type SidebarPanelStackItem,
@@ -290,6 +292,7 @@ export function ForgeHomeSection({ client, kind, environment, sources, focus, vi
 	const projectTitle = (projectId: string) =>
 		environment.projects.find((project) => project.projectId === projectId)?.title;
 	const title = kind === 'pullRequest' ? 'Pull Requests' : 'Issues';
+	const noun = kind === 'pullRequest' ? 'Pull request' : 'Issue';
 	const detailWidth = useForgeDetailWidth();
 	// A phone's page counts each scope from results this tab has received for
 	// the current State and repository; nothing is fetched to count.
@@ -313,41 +316,37 @@ export function ForgeHomeSection({ client, kind, environment, sources, focus, vi
 		if (entry !== undefined || (selection !== undefined && detail.error !== undefined))
 			return (
 				<div className="forge-home forge-home--compact cpage-host" data-forge-home={kind}>
-					<div className="cpage cdetail" data-compact-section="forge-detail">
-						<div className="cpage__top">
-							<div className="cpage__head cdetail__head">
-								<button
-									type="button"
-									className="cdetail__back"
-									onClick={() => setSelection(undefined)}
-									data-forge-back="true"
+					<div className="forge-compact-detail" data-compact-section="forge-detail">
+						{entry === undefined ? (
+							<Dark>
+								<Page
+									label={title}
+									header={<PageHeader title={noun} back={{ label: title, onPress: () => setSelection(undefined) }} />}
 								>
-									<ChevronLeft size={20} aria-hidden="true" />
-									{title}
-								</button>
-							</div>
-						</div>
-						<div className="cpage__body cforge__detail">
-							{entry === undefined ? (
-								<div className="forge-failure" role="alert">
-									{detail.error}
-								</div>
-							) : (
-								<ForgeDetailPane
-									entry={entry}
-									{...(detail.detail === undefined ? {} : { body: detail.detail.body, comments: detail.detail.comments })}
-									loading={detail.loading}
-									{...(detail.error === undefined ? {} : { error: detail.error })}
-									environment={environment}
-									now={now}
-									onReload={detail.reload}
-									onClose={() => setSelection(undefined)}
-									{...(onOpenItem === undefined
-										? {}
-										: { onOpenInTab: () => onOpenItem({ sourceId: entry.sourceId, reference: entry.item.reference }) })}
-								/>
-							)}
-						</div>
+									<Banner
+										role="alert"
+										title={`This ${noun.toLowerCase()} could not be loaded`}
+										detail={detail.error}
+										action={{ label: 'Retry', onPress: detail.reload }}
+									/>
+								</Page>
+							</Dark>
+						) : (
+							<ForgeDetailPane
+								page
+								back={{ label: title, onPress: () => setSelection(undefined) }}
+								entry={entry}
+								{...(detail.detail === undefined ? {} : { body: detail.detail.body, comments: detail.detail.comments })}
+								loading={detail.loading}
+								{...(detail.error === undefined ? {} : { error: detail.error })}
+								environment={environment}
+								now={now}
+								onReload={detail.reload}
+								{...(onOpenItem === undefined
+									? {}
+									: { onOpenInTab: () => onOpenItem({ sourceId: entry.sourceId, reference: entry.item.reference }) })}
+							/>
+						)}
 					</div>
 				</div>
 			);
@@ -392,16 +391,40 @@ export function ForgeHomeSection({ client, kind, environment, sources, focus, vi
 			</div>
 		);
 	}
+	const updated = updatedAgo(list.fetchedAt, now);
 	return (
+		<Dark>
 		<div className="forge-home" data-forge-home={kind}>
-			<div className="forge-home__head">
-				<h2>{title}</h2>
-				<p className="forge-faint">
-					{list.settled
-						? `${list.items.length}${list.nextCursor === undefined ? '' : '+'} ${kind === 'pullRequest' ? 'pull requests' : 'issues'}`
-						: ' '}
-				</p>
-			</div>
+			<Page
+				panes
+				label={title}
+				header={
+					<PageHeader
+						title={
+							<>
+								{title}
+								<span className="forge-title-note" data-forge-count="true">
+									{list.settled
+										? ` ${list.items.length}${list.nextCursor === undefined ? '' : '+'} ${kind === 'pullRequest' ? 'pull requests' : 'issues'}`
+										: ''}
+								</span>
+							</>
+						}
+						actions={
+							<>
+								{updated === undefined ? null : (
+									<span className="forge-updated" data-forge-updated="true">
+										{updated}
+									</span>
+								)}
+								<Button icon={RefreshCw} busy={list.loading} data-forge-refresh="true" onClick={list.refresh}>
+									Refresh
+								</Button>
+							</>
+						}
+					/>
+				}
+			>
 			<div
 				ref={detailWidth.gridRef}
 				className={`forge-home__grid${entry === undefined ? '' : ' forge-home__grid--detail'}${detailWidth.stacked ? ' forge-home__grid--stacked' : ''}`}
@@ -444,10 +467,13 @@ export function ForgeHomeSection({ client, kind, environment, sources, focus, vi
 				/>
 				{entry === undefined ? (
 					selection !== undefined && detail.error !== undefined ? (
-						<aside className="forge-detail">
-							<div className="forge-failure" role="alert">
-								{detail.error}
-							</div>
+						<aside className="forge-detail tds-pane" aria-label={noun}>
+							<Banner
+								role="alert"
+								title={`This ${noun.toLowerCase()} could not be loaded`}
+								detail={detail.error}
+								action={{ label: 'Close', onPress: () => setSelection(undefined) }}
+							/>
 						</aside>
 					) : null
 				) : (
@@ -479,7 +505,9 @@ export function ForgeHomeSection({ client, kind, environment, sources, focus, vi
 					/>
 				)}
 			</div>
+			</Page>
 		</div>
+		</Dark>
 	);
 }
 
@@ -586,9 +614,11 @@ export function useProjectGitTab(options: ProjectForgeTabsOptions): ReactNode | 
 	const panes = useProjectGitPanes(options);
 	if (panes === undefined) return undefined;
 	return (
-		<div className="forge-git-tab" data-forge-git-tab="true">
-			<SidebarPanelStack items={panes.items} onHeightsCommit={panes.onHeightsCommit} onReorder={panes.onReorder} />
-		</div>
+		<Dark>
+			<div className="forge-git-tab" data-forge-git-tab="true">
+				<SidebarPanelStack items={panes.items} onHeightsCommit={panes.onHeightsCommit} onReorder={panes.onReorder} />
+			</div>
+		</Dark>
 	);
 }
 
@@ -649,7 +679,7 @@ export function useProjectGitPanes(options: ProjectForgeTabsOptions): ProjectGit
 			: (entry: ForgeListItemView) => openInTab({ sourceId: entry.sourceId, reference: entry.item.reference });
 	const detailFor = (kind: ForgeKind) =>
 		detail === undefined || detail.reference.kind !== kind ? null : (
-			<div className="forge-tab">
+			<div className="forge-tab forge-side-detail">
 				<ProjectForgeDetail
 					client={client}
 					sourceId={detail.sourceId}
@@ -682,9 +712,9 @@ export function useProjectGitPanes(options: ProjectForgeTabsOptions): ProjectGit
 			? message(
 					<span role="alert">
 						Could not load {noun}.{' '}
-						<button type="button" className="forge-link" onClick={list.refresh}>
+						<Button kind="quiet" onClick={list.refresh}>
 							Retry
-						</button>
+						</Button>
 					</span>,
 				)
 			: !list.settled && list.loading
@@ -819,20 +849,27 @@ function ProjectForgeDetail({
 	onOpenInTab?: () => void;
 }>) {
 	const detail = useForgeDetail(client, sourceId, reference, 0);
+	const parent = reference.kind === 'pullRequest' ? 'Pull Requests' : 'Issues';
+	const noun = reference.kind === 'pullRequest' ? 'Pull request' : 'Issue';
 	if (detail.detail === undefined)
 		return (
-			<div className="forge-side-list">
-				{detail.error === undefined ? (
-					<div className="git-panel__message">Loading…</div>
-				) : (
-					<div className="forge-failure" role="alert">
-						{detail.error}
-					</div>
-				)}
-				<button type="button" className="forge-link" onClick={onClose}>
-					Back
-				</button>
-			</div>
+			<Dark>
+				<Page
+					label={noun}
+					header={<PageHeader title={`${noun} #${reference.number}`} back={{ label: parent, onPress: onClose }} />}
+				>
+					{detail.error === undefined ? (
+						<Placeholder two waitingFor={`Loading this ${noun.toLowerCase()}`} />
+					) : (
+						<Banner
+							role="alert"
+							title={`This ${noun.toLowerCase()} could not be loaded`}
+							detail={detail.error}
+							action={{ label: 'Retry', onPress: detail.reload }}
+						/>
+					)}
+				</Page>
+			</Dark>
 		);
 	return (
 		<ForgeDetailPane
@@ -843,7 +880,8 @@ function ProjectForgeDetail({
 			environment={environment}
 			now={Date.now()}
 			onReload={detail.reload}
-			onClose={onClose}
+			page
+			back={{ label: parent, onPress: onClose }}
 			{...(onOpenInTab === undefined ? {} : { onOpenInTab })}
 		/>
 	);

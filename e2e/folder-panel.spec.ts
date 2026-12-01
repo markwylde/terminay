@@ -10,7 +10,7 @@ import {
 } from './support/ui'
 
 function folderViewButton(page: Parameters<typeof test>[0]['mainWindow'], name: string) {
-  return page.locator('.folder-viewer__view-button').filter({ hasText: name }).first()
+  return page.locator('.folder-viewer:visible').getByRole('tab', { name, exact: true })
 }
 
 async function ignoreMissing<T>(operation: () => Promise<T>): Promise<T | undefined> {
@@ -70,7 +70,7 @@ test('folder panel supports view modes navigation and refresh', async ({ createW
   await expect(mainWindow.locator('.folder-viewer__title')).toHaveText(workspaceName)
 
   await mainWindow.locator('.folder-viewer__path-button').click()
-  const pathInput = mainWindow.locator('.folder-viewer__path-input')
+  const pathInput = mainWindow.getByLabel('Folder path')
   await pathInput.fill(workspace.path('gallery-folder'))
   await pathInput.press('Enter')
   await expect(mainWindow.locator('.folder-viewer__title')).toHaveText('gallery-folder')
@@ -139,17 +139,21 @@ test('folder panel aggregates markdown tasks recursively', async ({ createWorksp
   await expect(mainWindow.locator('.folder-tasks__file-header').filter({ hasText: 'roadmap.md' })).toContainText('nested')
   await expect(mainWindow.locator('.folder-tasks')).not.toContainText('Ignored todo')
 
-  await mainWindow.getByRole('tab', { name: 'Remaining' }).click()
+  await mainWindow.locator('.file-tasks__toolbar').getByRole('button', { name: 'Remaining', exact: true }).click()
   await expect(mainWindow.locator('.file-tasks__label').filter({ hasText: 'Root todo' })).toBeVisible()
   await expect(mainWindow.locator('.file-tasks__label').filter({ hasText: 'Root done' })).toHaveCount(0)
   await mainWindow.getByLabel('Search tasks').fill('Nested todo')
   await expect(mainWindow.locator('.file-tasks__label').filter({ hasText: 'Nested todo' })).toBeVisible()
   await expect(mainWindow.locator('.file-tasks__label').filter({ hasText: 'Root todo' })).toHaveCount(0)
-  await mainWindow.getByLabel('Clear search').click()
-  await mainWindow.getByRole('tab', { name: 'Kanban' }).click()
+  // Escape clears a typed search before it does anything else.
+  await mainWindow.getByLabel('Search tasks').press('Escape')
+  await expect(mainWindow.getByLabel('Search tasks')).toHaveValue('')
+  await mainWindow.getByRole('button', { name: 'Layout: List' }).click()
+  await mainWindow.getByRole('menuitemradio', { name: 'Kanban', exact: true }).click()
   await expect(mainWindow.locator('.file-kanban__board')).toBeVisible()
-  await mainWindow.getByRole('tab', { name: 'List' }).click()
-  await mainWindow.getByRole('tab', { name: 'All' }).click()
+  await mainWindow.getByRole('button', { name: 'Layout: Kanban' }).click()
+  await mainWindow.getByRole('menuitemradio', { name: 'List', exact: true }).click()
+  await mainWindow.locator('.file-tasks__toolbar').getByRole('button', { name: 'All', exact: true }).click()
 
   await mainWindow.locator('.folder-tasks__file-header').filter({ hasText: 'plan.md' }).click({ button: 'right' })
   await expect(contextMenuItem(mainWindow, 'Copy path')).toBeVisible()
@@ -203,7 +207,9 @@ test('folder task groups can be sorted recursively', async ({ createWorkspace, m
   let sectionTitles = await titles.allTextContents()
   expect(sectionTitles.indexOf('Zebra')).toBeLessThan(sectionTitles.indexOf('Alpha'))
 
-  await mainWindow.getByLabel('Sort task groups').selectOption('name')
+  await mainWindow.getByRole('button', { name: 'Sort: Progress' }).click()
+  await mainWindow.getByRole('menuitemradio', { name: 'Name', exact: true }).click()
+  await expect(mainWindow.getByRole('button', { name: 'Sort: Name' })).toBeVisible()
   sectionTitles = await titles.allTextContents()
   expect(sectionTitles.indexOf('Alpha')).toBeLessThan(sectionTitles.indexOf('Zebra'))
 })

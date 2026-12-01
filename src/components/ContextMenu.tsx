@@ -144,7 +144,7 @@ export function ContextMenu({
 		// biome-ignore lint/a11y/useAriaPropsSupportedByRole: The role is `menu` whenever aria-label is set; Biome cannot resolve the expression.
 		<div
 			ref={menuRef}
-			className="context-menu"
+			className="context-menu tds-dark"
 			role={keyboard ? 'menu' : undefined}
 			aria-label={keyboard ? label : undefined}
 			onKeyDown={keyboard ? moveFocus : undefined}

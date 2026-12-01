@@ -1740,7 +1740,7 @@ test.describe('terminal behavior', () => {
 
 		await quietTab.click({ button: 'right' });
 		await contextMenuItem(mainWindow, 'Open Settings').click();
-		const activitySwitch = mainWindow.getByLabel('Track activity');
+		const activitySwitch = settingsSwitch(mainWindow, 'Track activity');
 		await expect(activitySwitch).toBeChecked();
 		await activitySwitch.uncheck();
 		await submitEditWindow(mainWindow);

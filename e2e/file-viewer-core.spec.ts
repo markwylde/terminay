@@ -95,7 +95,9 @@ test('HEX edits share dirty state and survive Text mode switches', async ({
   await expect(mainWindow.locator('.file-hex-row__byte--selected')).toHaveCount(4)
   await expect(mainWindow.locator('.file-hex-viewer__header')).toContainText('Selected 0x0–0x3')
 
-  await mainWindow.getByLabel('Bytes per row').selectOption('8')
+  await mainWindow.getByRole('button', { name: 'Columns: Auto' }).click()
+  await mainWindow.getByRole('menuitemradio', { name: '8', exact: true }).click()
+  await expect(mainWindow.getByRole('button', { name: 'Columns: 8' })).toBeVisible()
   await expect(mainWindow.locator('.file-hex-row__bytes').first().locator('input')).toHaveCount(8)
 
   await mainWindow.getByRole('tab', { name: 'Text', exact: true }).click()

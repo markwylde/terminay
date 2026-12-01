@@ -147,7 +147,7 @@ export async function selectFileView(page: Page, label: string): Promise<void> {
   const tab = switcher.getByRole('tab', { name: label, exact: true })
   if ((await tab.count()) === 0) {
     await switcher.getByRole('button', { name: 'More views' }).click()
-    await switcher.getByRole('menuitem', { name: label, exact: true }).click()
+    await page.getByRole('menuitem', { name: label, exact: true }).click()
   } else {
     await tab.click()
   }

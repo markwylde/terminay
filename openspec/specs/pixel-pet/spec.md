@@ -75,12 +75,12 @@ Activating the dock SHALL bring the animated Pixel out onto the workspace with i
 
 ### Requirement: Pixel shows the shared conversation
 
-Pixel's balloon SHALL show the Pixel chat's conversation as the server holds it, the same on every client. User and assistant entries SHALL be balloon messages, with activity notes as lines in the assistant message. Notice entries SHALL be Pixel messages. Approval entries SHALL be messages with Allow One Time, Allow This Session and Decline buttons, and pressing one SHALL decide that approval. Sending, Stop and Clear in the balloon SHALL act on the Pixel chat. Pixel SHALL play its thinking animation while the chat is `thinking`, and its talking animation while it is `streaming`. The balloon SHALL keep no conversation history in client storage.
+Pixel's balloon SHALL show the Pixel chat's conversation as the server holds it, the same on every client. User and assistant entries SHALL be balloon messages, with activity notes as lines in the assistant message. Notice entries SHALL be Pixel messages. Approval entries SHALL be messages with Allow one time, Allow this session and Decline buttons, and pressing one SHALL decide that approval. Sending, Stop and Clear in the balloon SHALL act on the Pixel chat. Pixel SHALL play its thinking animation while the chat is `thinking`, and its talking animation while it is `streaming`. The balloon SHALL keep no conversation history in client storage.
 
 #### Scenario: Approval buttons
 
 - **WHEN** Pixel's `create_automation` call waits on approval
-- **THEN** the balloon shows a Pixel message describing the automation with Allow One Time, Allow This Session and Decline buttons, and pressing Decline refuses it and the buttons disappear on every client
+- **THEN** the balloon shows a Pixel message describing the automation with Allow one time, Allow this session and Decline buttons, and pressing Decline refuses it and the buttons disappear on every client
 
 #### Scenario: Another client's question
 

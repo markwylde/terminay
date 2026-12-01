@@ -103,7 +103,7 @@ function sidebarPane(page: Page, title: string | RegExp): Locator {
 /** The Changes pane of the folder on screen. */
 /** The one dialog deleting a folder or a worktree asks. */
 export function deleteDialog(page: Page): Locator {
-	return page.getByRole('dialog', { name: /^Delete (Folder|Worktree)$/ });
+	return page.getByRole('dialog', { name: /^Delete (folder|worktree)$/ });
 }
 
 /** Answer the delete dialog: choose what becomes of the panels, then Delete. */

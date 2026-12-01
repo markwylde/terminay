@@ -6,7 +6,7 @@
 	width: 100%;
 	overflow-y: auto;
 	background: transparent;
-	color: #ffffff;
+	color: var(--tds-strong);
 	font-size: 13px;
 	padding: 4px 0;
 }
@@ -16,21 +16,21 @@
 }
 
 .git-panel::-webkit-scrollbar-thumb {
-	background: rgba(255, 255, 255, 0.12);
+	background: var(--tds-overlay-edge);
 	border-radius: 6px;
 	border: 2px solid transparent;
 	background-clip: padding-box;
 }
 
 .git-panel::-webkit-scrollbar-thumb:hover {
-	background: rgba(255, 255, 255, 0.2);
+	background: var(--tds-field-line);
 	background-clip: padding-box;
 }
 
+/* Why there is nothing to list: the shared empty sentence, in the pane's
+   own 12px gutter. */
 .git-panel__message {
-	padding: 8px 12px;
-	color: rgba(220, 226, 240, 0.4);
-	font-size: 12px;
+	color: var(--tds-second);
 }
 
 .git-panel__group {
@@ -46,8 +46,8 @@
 	align-items: center;
 	gap: 6px;
 	padding: 6px 12px 4px;
-	background: var(--terminal-panel-surface, var(--tab-bg-active, #0d1014));
-	color: rgba(220, 226, 240, 0.45);
+	background: var(--terminal-panel-surface, var(--tab-bg-active, var(--tds-page)));
+	color: var(--tds-second);
 	font-size: 11px;
 	font-weight: 600;
 	letter-spacing: 0.04em;
@@ -63,8 +63,8 @@
 	height: 16px;
 	padding: 0 5px;
 	border-radius: 8px;
-	background: rgba(255, 255, 255, 0.08);
-	color: rgba(220, 226, 240, 0.6);
+	background: var(--tds-selected);
+	color: var(--tds-second);
 	font-size: 10px;
 	font-weight: 600;
 	line-height: 1;
@@ -78,7 +78,7 @@
 	align-items: center;
 	gap: 6px;
 	padding: 0 12px;
-	color: #ffffff;
+	color: var(--tds-strong);
 	cursor: pointer;
 	font-size: 13px;
 	transition: background 100ms ease;
@@ -86,13 +86,13 @@
 }
 
 .git-panel__row:hover {
-	background: rgba(255, 255, 255, 0.05);
+	background: var(--tds-hover);
 }
 
 .git-panel__row:focus-visible {
-	background: rgba(255, 255, 255, 0.08);
-	outline: 1px solid rgba(87, 183, 255, 0.5);
-	outline-offset: -1px;
+	background: var(--tds-hover);
+	outline: 2px solid var(--tds-accent);
+	outline-offset: -2px;
 }
 
 .git-panel__folder {
@@ -103,7 +103,7 @@
 	align-items: center;
 	gap: 6px;
 	padding: 0 12px;
-	color: #ffffff;
+	color: var(--tds-strong);
 	cursor: pointer;
 	font-size: 13px;
 	transition: background 100ms ease;
@@ -111,13 +111,13 @@
 }
 
 .git-panel__folder:hover {
-	background: rgba(255, 255, 255, 0.05);
+	background: var(--tds-hover);
 }
 
 .git-panel__folder:focus-visible {
-	background: rgba(255, 255, 255, 0.08);
-	outline: 1px solid rgba(87, 183, 255, 0.5);
-	outline-offset: -1px;
+	background: var(--tds-hover);
+	outline: 2px solid var(--tds-accent);
+	outline-offset: -2px;
 }
 
 .git-panel__folder-chevron {
@@ -127,7 +127,7 @@
 	justify-content: center;
 	width: 16px;
 	height: 16px;
-	color: rgba(220, 226, 240, 0.6);
+	color: var(--tds-second);
 	transition: transform 150ms ease;
 }
 
@@ -141,7 +141,7 @@
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
-	color: rgba(220, 226, 240, 0.75);
+	color: var(--tds-text);
 }
 
 .git-panel__icon {
@@ -167,7 +167,7 @@
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
-	color: rgba(220, 226, 240, 0.35);
+	color: var(--tds-second);
 	font-size: 12px;
 }
 
@@ -221,7 +221,9 @@
 
 /* --- The Changes pane: one worktree's branch, then its changes ------------- */
 
+/* --tds-g is the pane's gutter, the 12px its rows already use. */
 .changes-pane {
+	--tds-g: 12px;
 	display: flex;
 	flex-direction: column;
 	min-height: 0;
@@ -241,8 +243,8 @@
 	gap: 6px;
 	min-width: 0;
 	padding: 6px 12px 4px;
-	color: rgba(220, 226, 240, 0.55);
-	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	color: var(--tds-second);
+	font-family: var(--tds-mono);
 	font-size: 11px;
 }
 
@@ -261,55 +263,43 @@
 	flex: none;
 	margin-left: auto;
 	font-style: italic;
-	color: rgba(220, 226, 240, 0.72);
+	color: var(--tds-text);
 }
 
-.worktree-sign-in-dialog__text,
-.worktree-sign-in-dialog__hint {
+/* --- Signing in to a forge for a worktree ---------------------------------- */
+
+/* The window's edge is the shared one; the parts inside start on it. */
+.worktree-sign-in-dialog {
+	/* No page is above this window, so it names the shared 16px edge itself. */
+	--tds-g: 16px;
+	padding: 4px var(--tds-g) 16px;
+}
+
+.worktree-sign-in-dialog > * {
+	--tds-g: 0px;
+}
+
+.worktree-sign-in-dialog__text {
 	margin: 12px 0;
-	color: rgba(220, 226, 240, 0.78);
-	font-size: 13px;
+	color: var(--tds-text);
+	font-size: var(--tds-size-body);
 	line-height: 1.45;
 }
 
-.worktree-sign-in-dialog__hint {
-	font-size: 12px;
-	color: rgba(220, 226, 240, 0.58);
-}
-
-.worktree-sign-in-dialog__form {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	margin-top: 12px;
-}
-
-.worktree-sign-in-dialog__label {
-	font-size: 12px;
-	color: rgba(220, 226, 240, 0.78);
-}
-
-.worktree-sign-in-dialog__link {
-	all: unset;
-	color: #57b7ff;
-	cursor: pointer;
-	text-decoration: underline;
-}
-
-.worktree-sign-in-dialog__error {
+.worktree-sign-in-dialog .tds-banner {
 	margin: 8px 0;
-	color: #f14c4c;
-	font-size: 12px;
 }
 
-.worktree-sign-in-dialog .project-edit-actions .worktree-sign-in-dialog__primary {
-	border-color: #3b82f6;
-	background: #3b82f6;
-	color: #fff;
+.worktree-sign-in-dialog .tds-actions,
+.worktree-sign-in-dialog__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 16px;
 }
 
-.worktree-sign-in-dialog .project-edit-actions .worktree-sign-in-dialog__primary:hover:not(:disabled) {
-	border-color: #2563eb;
-	background: #2563eb;
+/* The sidebar is a dense tool: its empty sentence is the size of its rows. */
+.git-panel__message .tds-empty {
+	padding-block: 8px;
+	font-size: 13px;
 }
-

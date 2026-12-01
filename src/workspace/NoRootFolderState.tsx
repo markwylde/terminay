@@ -1,3 +1,4 @@
+import { Button } from '@terminay/design-system';
 import { FolderOpen } from 'lucide-react';
 import type { JSX } from 'react';
 import './projectStart.css';
@@ -18,17 +19,15 @@ export function NoRootFolderState({
 	onOpenFolder,
 }: NoRootFolderStateProps): JSX.Element {
 	return (
-		<div className="no-root-folder" data-terminay-no-root-folder={pane}>
+		<div className="no-root-folder tds-dark" data-terminay-no-root-folder={pane}>
 			<p className="no-root-folder__text">No root folder</p>
-			<button
-				type="button"
-				className="no-root-folder__action"
+			<Button
+				icon={FolderOpen}
 				onClick={onOpenFolder}
 				data-terminay-no-root-open-folder="true"
 			>
-				<FolderOpen size={14} aria-hidden="true" />
 				Open a folder
-			</button>
+			</Button>
 		</div>
 	);
 }

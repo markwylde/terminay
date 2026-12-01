@@ -269,7 +269,7 @@ Creating, editing, enabling, running, and deleting automations SHALL require the
 
 #### Scenario: MCP caller creates an automation with approval
 
-- **WHEN** an agent calls `create_automation`, Full Automation Management is Ask Permission, and the user chooses Allow One Time
+- **WHEN** an agent calls `create_automation`, Full Automation Management is Ask Permission, and the user chooses Allow one time
 - **THEN** the automation is created
 
 #### Scenario: MCP caller denied

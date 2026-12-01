@@ -303,6 +303,7 @@ import {
 	decideTerminalNoteReconcile,
 	type TerminalNoteSync,
 } from './workspace/terminalNoteSync';
+import { Actions, Button, Field } from '@terminay/design-system';
 import { ApplicationMenuButton } from './workspace/ApplicationMenuButton';
 import {
 	CompactChromeRow,
@@ -1547,12 +1548,17 @@ function FileExplorerNameModal({
 	onSubmit: (value: string) => void;
 }) {
 	const [value, setValue] = useState(dialog.initialValue ?? '');
-	const inputRef = useRef<HTMLInputElement | null>(null);
+	// Said under the field once Create or Rename is pressed with no name.
+	const [missing, setMissing] = useState(false);
+	const inputRef = useRef<(HTMLInputElement & HTMLTextAreaElement) | null>(
+		null,
+	);
 	const titleId = `file-explorer-name-modal-title-${dialog.id}`;
 	const trimmedValue = value.trim();
 
 	useEffect(() => {
 		setValue(dialog.initialValue ?? '');
+		setMissing(false);
 		window.requestAnimationFrame(() => {
 			inputRef.current?.focus();
 			inputRef.current?.select();
@@ -1574,6 +1580,8 @@ function FileExplorerNameModal({
 	const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
 		if (!trimmedValue) {
+			setMissing(true);
+			inputRef.current?.focus();
 			return;
 		}
 		onSubmit(trimmedValue);
@@ -1582,7 +1590,7 @@ function FileExplorerNameModal({
 	return (
 		<ModalBackdrop onClose={onCancel}>
 			<form
-				className="project-edit-modal"
+				className="project-edit-modal file-explorer-name-modal tds-dark"
 				ref={(element) => {
 					modal.modalRef.current = element;
 				}}
@@ -1592,6 +1600,7 @@ function FileExplorerNameModal({
 				role="dialog"
 				aria-modal="true"
 				aria-labelledby={titleId}
+				noValidate
 			>
 				<ModalTitlebar
 					title={dialog.title}
@@ -1599,28 +1608,25 @@ function FileExplorerNameModal({
 					onClose={onCancel}
 					onMouseDown={modal.handleTitlebarPointerDown}
 				/>
-				{dialog.description ? (
-					<p className="file-explorer-name-modal-description">
-						{dialog.description}
-					</p>
-				) : null}
-				<label>
-					<span>{dialog.label}</span>
-					<input
-						ref={inputRef}
-						type="text"
+				<div className="file-explorer-name-modal__body">
+					<Field
+						label={dialog.label}
 						value={value}
-						onChange={(event) => setValue(event.target.value)}
+						onChange={(next) => {
+							setValue(next);
+							setMissing(false);
+						}}
+						inputRef={inputRef}
 						spellCheck={false}
+						help={dialog.description}
+						error={missing ? 'Enter a name.' : undefined}
 					/>
-				</label>
-				<div className="project-edit-actions">
-					<button type="button" onClick={onCancel}>
-						Cancel
-					</button>
-					<button type="submit" disabled={!trimmedValue}>
-						{dialog.submitLabel}
-					</button>
+					<Actions>
+						<Button kind="primary" type="submit">
+							{dialog.submitLabel}
+						</Button>
+						<Button onClick={onCancel}>Cancel</Button>
+					</Actions>
 				</div>
 			</form>
 		</ModalBackdrop>

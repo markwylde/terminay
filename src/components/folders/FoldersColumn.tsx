@@ -69,7 +69,7 @@ export function FoldersColumn({
 	});
 
 	return (
-		<div className="folders-column" data-terminay-folders-column="true">
+		<div className="folders-column tds-dark" data-terminay-folders-column="true">
 			<div className="folders-column__header">
 				{!hasTabs ? null : (
 					<SidebarGroupTabs

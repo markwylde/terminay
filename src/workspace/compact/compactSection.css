@@ -1061,13 +1061,6 @@
 	background: var(--c-muted);
 }
 
-.csheet .csheet__button {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	min-height: 40px;
-}
-
 /* Forge rows: a title may take two lines. */
 .crow__title .cforge__title {
 	display: -webkit-box;
@@ -1085,10 +1078,4 @@
 	display: flex;
 	justify-content: center;
 	padding: 16px;
-}
-
-.cforge__detail .forge-detail {
-	border: 0;
-	max-width: none;
-	width: 100%;
 }

@@ -1,8 +1,39 @@
-import { formatSize } from '@terminay/design-system';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+	CardPart,
+	EmptyState,
+	Form,
+	Page,
+	PageHeader,
+	Placeholder,
+	formatSize,
+} from '@terminay/design-system';
+import {
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useMemo,
+	useState,
+} from 'react';
 import { readDesktopPerformanceSnapshot } from '../host/nativeActions';
 import { subscribeDesktopPerformanceSnapshot } from '../host/nativeEvents';
 import './PerformanceLogWindow.css';
+
+/** A named section of the log: the design system's section, with a class the
+ * window's own checks can find it by. */
+function PerfSection({
+	title,
+	children,
+}: {
+	title: string;
+	children: ReactNode;
+}) {
+	return (
+		<section className="perf-section" aria-label={title}>
+			<h3 className="tds-sec">{title}</h3>
+			{children}
+		</section>
+	);
+}
 
 /** The shapes Desktop main computes. Everything here is a value: the window
  * never receives a file path, handle, or way to read diagnostics. */
@@ -173,12 +204,12 @@ function StartupBreakdown({
 	);
 
 	if (topLevel.length === 0) {
-		return <p className="perf-empty">No startup timing was recorded.</p>;
+		return <EmptyState text="No startup timing was recorded." />;
 	}
 
 	return (
 		<>
-			<div className="perf-summary">
+			<CardPart className="perf-summary">
 				<div className="perf-summary-stat">
 					<span className="perf-summary-value">{formatMs(total)}</span>
 					<span className="perf-summary-label">
@@ -193,9 +224,9 @@ function StartupBreakdown({
 						<span className="perf-summary-label">{slowest.label}</span>
 					</div>
 				)}
-			</div>
+			</CardPart>
 
-			<div className="perf-phases">
+			<CardPart className="perf-phases">
 				<div className="perf-scale" aria-hidden="true">
 					<span>0</span>
 					<span>{formatMs(total / 2)}</span>
@@ -270,7 +301,7 @@ function StartupBreakdown({
 						</div>
 					);
 				})}
-			</div>
+			</CardPart>
 		</>
 	);
 }
@@ -345,15 +376,13 @@ export function PerformanceLogWindow() {
 	if (unavailable) {
 		return (
 			<div className="perf-window">
-				<header className="perf-header">
-					<h1>Performance</h1>
-				</header>
-				<div className="perf-body">
-					<p className="perf-empty">
-						The Performance Log is only available for the Local server on
-						Terminay Desktop.
-					</p>
-				</div>
+				<Page label="Performance" header={<PageHeader title="Performance" />}>
+					<PerfSection title="Performance log">
+						<Form card label="Performance log">
+							<EmptyState text="The Performance Log is only available for the Local server on Terminay Desktop." />
+						</Form>
+					</PerfSection>
+				</Page>
 			</div>
 		);
 	}
@@ -361,12 +390,13 @@ export function PerformanceLogWindow() {
 	if (snapshot === null) {
 		return (
 			<div className="perf-window" aria-busy="true">
-				<header className="perf-header">
-					<h1>Performance</h1>
-				</header>
-				<div className="perf-body">
-					<p className="perf-empty">Collecting…</p>
-				</div>
+				<Page label="Performance" header={<PageHeader title="Performance" />}>
+					<PerfSection title="Startup">
+						<Form card label="Startup">
+							<Placeholder rows={6} waitingFor="Collecting measurements" />
+						</Form>
+					</PerfSection>
+				</Page>
 			</div>
 		);
 	}
@@ -378,161 +408,164 @@ export function PerformanceLogWindow() {
 
 	return (
 		<div className="perf-window">
-			<header className="perf-header">
-				<h1>Performance</h1>
-				<p>
-					{snapshot.startup.complete
-						? `Started in ${formatMs(snapshot.startup.totalMs)}`
-						: 'Starting…'}
-					{` · ${liveTerminals} terminal${liveTerminals === 1 ? '' : 's'} measured`}
-					{' · nothing is written to disk'}
-				</p>
-			</header>
-
-			<div className="perf-body">
-				<section className="perf-section">
-					<h2 className="perf-heading">Startup</h2>
-					<StartupBreakdown startup={snapshot.startup} />
-				</section>
-
-				<section className="perf-section">
-					<h2 className="perf-heading">This application</h2>
-					<div className="perf-cards">
-						<StatCard
-							label="Busiest process"
-							value={
-								latest === undefined
-									? '—'
-									: `${latest.maxCpuPercent.toFixed(1)}%`
-							}
-							series={cpuSeries}
-							seriesLabel="Busiest process CPU over the retained window"
+			<Page label="Performance" header={<PageHeader title="Performance" />}>
+				<PerfSection title="Startup">
+					<Form card label="Startup">
+						<StartupBreakdown startup={snapshot.startup} />
+						<CardPart
+							help={`${
+								snapshot.startup.complete
+									? `Started in ${formatMs(snapshot.startup.totalMs)}`
+									: 'Starting…'
+							} · ${liveTerminals} terminal${liveTerminals === 1 ? '' : 's'} measured · nothing is written to disk`}
 						/>
-						<StatCard
-							label="Main memory"
-							value={latest === undefined ? '—' : formatBytes(latest.rssBytes)}
-							series={rssSeries}
-							seriesLabel="Main process resident memory over the retained window"
-						/>
-						<StatCard
-							label="Event loop (p99)"
-							value={
-								latest?.eventLoop === undefined
-									? '—'
-									: formatMs(latest.eventLoop.p99Ms)
-							}
-							series={eventLoopSeries}
-							seriesLabel="Main process event-loop p99 delay over the retained window"
-						/>
-					</div>
-					<table className="perf-table">
-						<thead>
-							<tr>
-								<th scope="col">Process</th>
-								<th scope="col" className="perf-numeric">
-									CPU
-								</th>
-								<th scope="col" className="perf-numeric">
-									Memory
-								</th>
-							</tr>
-						</thead>
-						<tbody>
-							{(latest?.processes ?? []).map((entry) => (
-								<tr key={entry.pid}>
-									<td>
-										<span className="perf-name">{processName(entry)}</span>
-										<span className="perf-sub">pid {entry.pid}</span>
-									</td>
-									<td className="perf-numeric">
-										{entry.cpuPercent.toFixed(1)}%
-									</td>
-									<td className="perf-numeric">
-										{formatBytes(entry.memoryWorkingSetKiB * 1024)}
-									</td>
-								</tr>
-							))}
-						</tbody>
-					</table>
-				</section>
+					</Form>
+				</PerfSection>
 
-				<section className="perf-section">
-					<h2 className="perf-heading">Terminals</h2>
-					{terminals.diskAvailable ? null : (
-						<p className="perf-note">
-							Per-terminal disk activity is not available on this platform.
-						</p>
-					)}
-					{terminals.sessions.length === 0 ? (
-						<p className="perf-empty">No terminals are open.</p>
-					) : (
-						<table className="perf-table">
-							<thead>
-								<tr>
-									<th scope="col">Terminal</th>
-									<th scope="col" className="perf-numeric">
-										CPU
-									</th>
-									<th scope="col" className="perf-numeric">
-										Memory
-									</th>
-									{terminals.diskAvailable ? (
-										<>
-											<th scope="col" className="perf-numeric">
-												Read
-											</th>
-											<th scope="col" className="perf-numeric">
-												Write
-											</th>
-										</>
-									) : null}
-								</tr>
-							</thead>
-							<tbody>
-								{terminals.sessions.map((row) => (
-									<tr key={row.sessionId}>
-										<th scope="row">
-											<span className="perf-name">{row.sessionId}</span>
-											<span
-												className={`perf-sub${row.usage.available ? '' : ' perf-unavailable'}`}
-											>
-												{row.projectId}
-												{row.usage.available
-													? ''
-													: ` · ${UNAVAILABLE_REASONS[row.usage.reason] ?? row.usage.reason}`}
-											</span>
+				<PerfSection title="This application">
+					<Form card label="This application">
+						<CardPart className="perf-cards">
+							<StatCard
+								label="Busiest process"
+								value={
+									latest === undefined
+										? '—'
+										: `${latest.maxCpuPercent.toFixed(1)}%`
+								}
+								series={cpuSeries}
+								seriesLabel="Busiest process CPU over the retained window"
+							/>
+							<StatCard
+								label="Main memory"
+								value={
+									latest === undefined ? '—' : formatBytes(latest.rssBytes)
+								}
+								series={rssSeries}
+								seriesLabel="Main process resident memory over the retained window"
+							/>
+							<StatCard
+								label="Event loop (p99)"
+								value={
+									latest?.eventLoop === undefined
+										? '—'
+										: formatMs(latest.eventLoop.p99Ms)
+								}
+								series={eventLoopSeries}
+								seriesLabel="Main process event-loop p99 delay over the retained window"
+							/>
+						</CardPart>
+						<CardPart className="perf-table-part">
+							<table className="perf-table">
+								<thead>
+									<tr>
+										<th scope="col">Process</th>
+										<th scope="col" className="perf-numeric">
+											CPU
 										</th>
-										<td className="perf-numeric">
-											{row.usage.available
-												? `${row.usage.cpuPercent.toFixed(1)}%`
-												: '—'}
-										</td>
-										<td className="perf-numeric">
-											{row.usage.available
-												? formatBytes(row.usage.rssBytes)
-												: '—'}
-										</td>
-										{terminals.diskAvailable ? (
-											<>
-												<td className="perf-numeric">
-													{row.usage.available
-														? formatRate(row.usage.diskReadBytesPerSecond)
-														: '—'}
-												</td>
-												<td className="perf-numeric">
-													{row.usage.available
-														? formatRate(row.usage.diskWriteBytesPerSecond)
-														: '—'}
-												</td>
-											</>
-										) : null}
+										<th scope="col" className="perf-numeric">
+											Memory
+										</th>
 									</tr>
-								))}
-							</tbody>
-						</table>
-					)}
-				</section>
-			</div>
+								</thead>
+								<tbody>
+									{(latest?.processes ?? []).map((entry) => (
+										<tr key={entry.pid}>
+											<td>
+												<span className="perf-name">{processName(entry)}</span>
+												<span className="perf-sub">pid {entry.pid}</span>
+											</td>
+											<td className="perf-numeric">
+												{entry.cpuPercent.toFixed(1)}%
+											</td>
+											<td className="perf-numeric">
+												{formatBytes(entry.memoryWorkingSetKiB * 1024)}
+											</td>
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</CardPart>
+					</Form>
+				</PerfSection>
+
+				<PerfSection title="Terminals">
+					<Form card label="Terminals">
+						{terminals.sessions.length === 0 ? (
+							<EmptyState text="No terminals are open." />
+						) : (
+							<CardPart className="perf-table-part">
+								<table className="perf-table">
+									<thead>
+										<tr>
+											<th scope="col">Terminal</th>
+											<th scope="col" className="perf-numeric">
+												CPU
+											</th>
+											<th scope="col" className="perf-numeric">
+												Memory
+											</th>
+											{terminals.diskAvailable ? (
+												<>
+													<th scope="col" className="perf-numeric">
+														Read
+													</th>
+													<th scope="col" className="perf-numeric">
+														Write
+													</th>
+												</>
+											) : null}
+										</tr>
+									</thead>
+									<tbody>
+										{terminals.sessions.map((row) => (
+											<tr key={row.sessionId}>
+												<th scope="row">
+													<span className="perf-name">{row.sessionId}</span>
+													<span
+														className={`perf-sub${row.usage.available ? '' : ' perf-unavailable'}`}
+													>
+														{row.projectId}
+														{row.usage.available
+															? ''
+															: ` · ${UNAVAILABLE_REASONS[row.usage.reason] ?? row.usage.reason}`}
+													</span>
+												</th>
+												<td className="perf-numeric">
+													{row.usage.available
+														? `${row.usage.cpuPercent.toFixed(1)}%`
+														: '—'}
+												</td>
+												<td className="perf-numeric">
+													{row.usage.available
+														? formatBytes(row.usage.rssBytes)
+														: '—'}
+												</td>
+												{terminals.diskAvailable ? (
+													<>
+														<td className="perf-numeric">
+															{row.usage.available
+																? formatRate(row.usage.diskReadBytesPerSecond)
+																: '—'}
+														</td>
+														<td className="perf-numeric">
+															{row.usage.available
+																? formatRate(row.usage.diskWriteBytesPerSecond)
+																: '—'}
+														</td>
+													</>
+												) : null}
+											</tr>
+										))}
+									</tbody>
+								</table>
+							</CardPart>
+						)}
+						{terminals.diskAvailable ? null : (
+							<CardPart help="Per-terminal disk activity is not available on this platform." />
+						)}
+					</Form>
+				</PerfSection>
+			</Page>
 		</div>
 	);
 }

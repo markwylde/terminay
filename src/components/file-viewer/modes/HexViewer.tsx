@@ -1,4 +1,6 @@
+import { Banner } from '@terminay/design-system'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ViewOptionMenu } from '../ViewOptionMenu'
 import { useResizeObserver } from '../../../hooks/useResizeObserver'
 import type { FileViewerSparseFileEdit } from '../../../types/terminay'
 import { getProjectedSize, readProjectedRange } from '../../../services/fileViewer/sparseProjection'
@@ -310,31 +312,30 @@ export function HexViewer({
 
   return (
     <div className="file-hex-viewer">
+      <div className="file-hex-viewer__options">
+        <ViewOptionMenu
+        id="hex-columns"
+        name="Columns"
+        label="Bytes per row"
+        value={String(bytesPerRowPreference) as 'auto' | '8' | '16' | '32'}
+        options={[
+          { value: 'auto', label: 'Auto' },
+          { value: '8', label: '8' },
+          { value: '16', label: '16' },
+          { value: '32', label: '32' },
+        ]}
+        onChange={(value) =>
+          setBytesPerRowPreference(value === 'auto' ? 'auto' : (Number(value) as 8 | 16 | 32))
+        }
+      />
+      </div>
       <div className="file-hex-viewer__header">
         <span>Offset</span>
         <span>HEX</span>
-        <span className="file-hex-viewer__header-actions">
-          <span>
-            {selectionStart === null || selectionEnd === null
-              ? 'ASCII'
-              : `Selected 0x${selectionStart.toString(16).toUpperCase()}–0x${selectionEnd.toString(16).toUpperCase()}`}
-          </span>
-          <label className="file-hex-viewer__row-width">
-            <span>Columns</span>
-            <select
-              aria-label="Bytes per row"
-              value={bytesPerRowPreference}
-              onChange={(event) => {
-                const value = event.target.value
-                setBytesPerRowPreference(value === 'auto' ? 'auto' : (Number(value) as 8 | 16 | 32))
-              }}
-            >
-              <option value="auto">Auto</option>
-              <option value="8">8</option>
-              <option value="16">16</option>
-              <option value="32">32</option>
-            </select>
-          </label>
+        <span>
+          {selectionStart === null || selectionEnd === null
+            ? 'ASCII'
+            : `Selected 0x${selectionStart.toString(16).toUpperCase()}–0x${selectionEnd.toString(16).toUpperCase()}`}
         </span>
       </div>
       {selectionStart !== null && selectionEnd !== null ? (
@@ -342,7 +343,11 @@ export function HexViewer({
           Selected {selectionEnd - selectionStart + 1} bytes
         </div>
       ) : null}
-      {loadError ? <div className="file-preview-unsupported">Unable to load HEX data: {loadError}</div> : null}
+      {loadError ? (
+        <div className="file-preview-unsupported">
+          <Banner role="alert" title="Unable to load HEX data" detail={loadError} />
+        </div>
+      ) : null}
       <div
         ref={viewportRef}
         className="file-viewer-virtual-surface"

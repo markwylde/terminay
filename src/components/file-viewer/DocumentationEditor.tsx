@@ -1,3 +1,4 @@
+import { Banner, Button } from '@terminay/design-system';
 import { MDXEditor, type MDXEditorMethods } from '@mdxeditor/editor';
 import type { MdxRuntimeClient } from '@terminay/client-core';
 import {
@@ -73,12 +74,16 @@ class DocumentationEditorBoundary extends Component<
 	render(): ReactNode {
 		if (!this.state.failed) return this.props.children;
 		return (
-			<section className="documentation-editor__failure" role="alert">
-				<h2>Documentation editor unavailable</h2>
-				<p>Your draft is still retained. Retry the editor to continue.</p>
-				<button type="button" onClick={() => this.setState({ failed: false })}>
-					Retry editor
-				</button>
+			<section className="documentation-editor__failure">
+				<Banner
+					role="alert"
+					title="Documentation editor unavailable"
+					detail="Your draft is still retained. Retry the editor to continue."
+					action={{
+						label: 'Retry editor',
+						onPress: () => this.setState({ failed: false }),
+					}}
+				/>
 			</section>
 		);
 	}
@@ -402,34 +407,36 @@ function DocumentationEditorSurface({
 		>
 			{status || message ? (
 				<div className="documentation-editor__status" aria-live="polite">
-					{status}
-					{message ? `${status ? ' — ' : ''}${message}` : ''}
+					<span>
+						{status}
+						{message ? `${status ? ' — ' : ''}${message}` : ''}
+					</span>
 					{downloadInFlight ? (
-						<button
-							type="button"
+						<Button
+							kind="quiet"
 							onClick={() => downloadAbortRef.current?.abort()}
 						>
 							Cancel download
-						</button>
+						</Button>
 					) : null}
 					{message?.startsWith('Preview') ? (
-						<button
-							type="button"
+						<Button
+							kind="quiet"
 							onClick={() => {
 								setMessage(undefined);
 								setPreviewGeneration((value) => value + 1);
 							}}
 						>
 							Restart preview
-						</button>
+						</Button>
 					) : null}
 					{state === 'failed' || state === 'conflict' ? (
-						<button
-							type="button"
+						<Button
+							kind="quiet"
 							onClick={() => void autosaveRef.current?.flush()}
 						>
 							Retry save
-						</button>
+						</Button>
 					) : null}
 				</div>
 			) : null}

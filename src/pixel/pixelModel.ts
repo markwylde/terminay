@@ -17,8 +17,8 @@ export const PIXEL_PROVIDER_UNSET = 'unset';
 
 /** Approval buttons; their ids are the decisions the server accepts. */
 export const PIXEL_APPROVAL_ACTIONS: readonly ChatAction[] = Object.freeze([
-	{ id: 'once', label: 'Allow One Time', kind: 'primary' },
-	{ id: 'session', label: 'Allow This Session' },
+	{ id: 'once', label: 'Allow one time', kind: 'primary' },
+	{ id: 'session', label: 'Allow this session' },
 	{ id: 'decline', label: 'Decline', kind: 'danger' },
 ]);
 

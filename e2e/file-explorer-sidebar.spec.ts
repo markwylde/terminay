@@ -211,6 +211,11 @@ test('file explorer context menu supports create rename delete and path actions'
   await expect(contextMenuItem(mainWindow, 'Open shell in folder')).toBeVisible()
   await expect(contextMenuItem(mainWindow, 'New File')).toBeVisible()
   await contextMenuItem(mainWindow, 'New File').click()
+  // Pressing Create File with no name says what is missing and creates nothing.
+  const nameDialog = mainWindow.getByRole('dialog', { name: 'Create New File' })
+  await nameDialog.getByRole('button', { name: 'Create File', exact: true }).click()
+  await expect(nameDialog).toContainText('Enter a name.')
+  await expect(nameDialog.getByRole('textbox', { name: 'File name' })).toBeFocused()
   await submitFileExplorerNameModal(mainWindow, 'File name', 'created.txt')
   await fileExplorerItem(mainWindow, 'target-dir').click()
   await expect(fileExplorerItem(mainWindow, 'created.txt')).toBeVisible()
