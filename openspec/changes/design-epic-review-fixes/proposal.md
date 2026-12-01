@@ -12,8 +12,9 @@ Every screen now comes from the design system, but they were moved one area at a
 - **One wording.** "New file", "New folder", "Create file", "Create folder", "Rename worktree", "Rename folder", "Type macro", "Not started", "Date modified", "Date created"; a terminal link's menu reads "Copy text", "Copy link", "Open link", "Open in browser". Waiting text ends with an ellipsis character. A folder says "1 file · 1 folder".
 - **One More glyph (rule 35).** The Folders column uses the horizontal More glyph every other surface uses.
 - **Undo on a phone (rule 32).** Deleting an automation or a recording on a phone asks nothing and offers Undo in a toast along the bottom edge of the page, as a wide window does.
-- **A phone folder list folds its rows (rule 62).** Under 600px a List row is the name over one line of size, date modified and type; nothing scrolls sideways.
+- **A phone folder list folds its rows (rule 62).** Under 600px a List row is the name over one line of size, date modified and type; nothing scrolls sideways, only Name is headed and the other sorts are under More.
 - **Left-overs of the earlier changes.** Bots, Settings, Macros, the MCP install window, Import & Export, the server install guide, the pairing dialog, the Performance window and the Recordings window lose their remaining hand-made controls, raw colours and one-sided insets, listed in `design.md`.
+- **One dark page, one urgent colour.** The folder and file viewers' pages use the shared page colour; editors and the terminal keep their own. The shared Needs you mark is the urgent red everywhere, so Home no longer recolours it.
 - **The rules say what was decided.** Rules 2, 20, 23, 26 and 54 and the `terminay-ui` skill record the owner's decisions made during the epic: one dark page colour, cards take the pane's width, tiles stay tiles, 16px beside a terminal, and the status bar's buttons are as tall as the bar.
 
 ## Capabilities

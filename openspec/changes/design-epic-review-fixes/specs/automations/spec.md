@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Deleting an automation offers Undo
-Delete automation SHALL ask nothing, on a wide window and on a phone alike: the automation's tab closes, the list comes forward without it and a toast on the list's page offers Undo for 10 seconds. On a phone the toast SHALL sit along the bottom edge of the Automations page, on its 16px ruler. The server SHALL be told only when the toast goes. Undo SHALL put the automation back with its history. A refused deletion SHALL put it back and say why. Where the list cannot be brought on screen to show the toast, Delete SHALL ask through the shared confirmation.
+Delete automation SHALL ask nothing, on a wide window and on a phone alike: the automation's tab closes, the list comes forward without it and a toast on the list's page offers Undo for 10 seconds. The server SHALL be told only when the toast goes. Undo SHALL put the automation back with its history. A refused deletion SHALL put it back and say why. Where the list cannot show the toast, Delete SHALL ask through the shared confirmation.
 
 #### Scenario: Deleting from the More menu
 - **WHEN** a user chooses Delete automation from the More menu of "Nightly build"
@@ -27,6 +27,6 @@ Delete automation SHALL ask nothing, on a wide window and on a phone alike: the 
 - **WHEN** the user presses Undo on that toast on a phone
 - **THEN** "Nightly build" is listed again and its tab counts are as they were
 
-#### Scenario: No list to show the toast
+#### Scenario: A list with no toast
 - **WHEN** the Automations list cannot be brought on screen when an automation is deleted
 - **THEN** the workspace asks "Delete Nightly build?" and nothing is deleted until the user confirms

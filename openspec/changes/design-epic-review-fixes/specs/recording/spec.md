@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Deleting a recording offers Undo
-In the Recordings section of Home, on a wide window and on a phone alike, deleting a finished recording from its row or its replay SHALL ask nothing: it leaves the timeline and a toast there offers Undo for 10 seconds. On a phone the toast SHALL sit along the bottom edge of the Recordings page, on its 16px ruler. The server SHALL be told only when the toast goes. Undo SHALL put the recording back. A refused deletion SHALL put it back and say why. Where no timeline can show the toast, deleting SHALL ask through the shared confirmation.
+In the Recordings section of Home, on a wide window and on a phone alike, deleting a finished recording from its row or its replay SHALL ask nothing: it leaves the timeline and a toast there offers Undo for 10 seconds. The server SHALL be told only when the toast goes. Undo SHALL put the recording back. A refused deletion SHALL put it back and say why. Where no timeline can show the toast, deleting SHALL ask through the shared confirmation.
 
 #### Scenario: Deleting from a replay
 - **WHEN** a user deletes a recording from its replay tab

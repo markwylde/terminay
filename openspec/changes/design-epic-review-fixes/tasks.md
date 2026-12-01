@@ -4,6 +4,7 @@
 - [x] 1.2 A section with no title keeps a 16px gap under the header from 600px. Verified by `e2e/design-system.spec.ts` (list card entry).
 - [x] 1.3 Code in a card is as wide as the card. Verified by `e2e/design-system.spec.ts` ("code in a card is as wide as the card").
 - [x] 1.4 A `FilterStrip` option carries `data` attributes. Verified by `scripts/forge-ui.test.mjs`.
+- [x] 1.6 The shared Needs you mark is the urgent red, with its ring. Verified by `e2e/design-system.spec.ts` ("Needs you is marked in the urgent colour").
 - [x] 1.5 Rules 2, 20, 23, 26 and 54, the visual guide and both copies of the `terminay-ui` skill record the epic's decisions. Verified by `packages/design-system/test/*.test.mjs` and by `diff` of the two skill copies.
 
 ## 2. Project screens
@@ -15,6 +16,9 @@
 - [x] 2.5 A folder counts "1 file · 1 folder", and under 600px a List row is the name over one line of details. Verified by `e2e/folder-panel.spec.ts` and the after screenshots.
 - [x] 2.6 Waiting text uses the ellipsis character. Verified by `e2e/ai-tab-metadata.spec.ts` and `e2e/keyboard-shortcuts.spec.ts`.
 - [x] 2.7 The macro parameter dialog's buttons are the package's, action first. Verified by `npx tsc --noEmit`; no E2E reaches this dialog.
+
+- [x] 2.8 Under 600px a folder list heads only Name, and its other sorts are in More. Verified by `e2e/folder-panel.spec.ts`.
+- [x] 2.9 The folder and file viewers' pages use the shared page colour. Verified by the after screenshots at 390px and 1280px.
 
 ## 3. Home, forge and automation
 
