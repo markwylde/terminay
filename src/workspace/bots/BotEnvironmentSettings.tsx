@@ -121,6 +121,12 @@ export function EnvironmentSettingsCard({
 		>,
 	) => {
 		if (settings === undefined) return;
+		// Saving another setting never throws away a limit that is typed and
+		// not saved yet, whether it is still valid or not.
+		const keepDraft =
+			patch.limits !== undefined ||
+			(draft !== undefined &&
+				JSON.stringify(draft) !== JSON.stringify(limitsDraft(settings.limits)));
 		setBusy(true);
 		setError(undefined);
 		server.environment
@@ -133,7 +139,7 @@ export function EnvironmentSettingsCard({
 				setSettings(next);
 				// A limit saved on leaving its field keeps what is typed: the
 				// person may already be in the next field.
-				if (patch.limits === undefined) setDraft(limitsDraft(next.limits));
+				if (!keepDraft) setDraft(limitsDraft(next.limits));
 				onSaved();
 			})
 			.catch((cause: unknown) => {

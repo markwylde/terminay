@@ -3355,10 +3355,14 @@ button.macro-launcher-close:focus-visible {
   opacity: 0.25;
 }
 
+/* As wide as a full target for the pointer in use. Its height is the bar's,
+   like the Devices button and Pixel beside it: the bar never grows, and
+   nothing reaches up over a terminal's last line. */
 .workspace-status-bar .workspace-status-bar__more {
   flex: none;
+  position: relative;
   align-self: stretch;
-  width: 32px;
+  width: var(--tds-hit);
   min-width: 0;
   height: auto;
   min-height: 0;

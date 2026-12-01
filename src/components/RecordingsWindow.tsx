@@ -770,8 +770,11 @@ export function RecordingReplay({
   onDeleted,
   onTitle,
   recordingId,
+  showTimeline,
   undoScope,
 }: {
+  /** Brings that timeline forward, so its toast is on screen. */
+  readonly showTimeline?: () => void
   /** The timeline that offers Undo for this recording's deletion. */
   readonly undoScope?: string
   readonly client: RecordingsClient
@@ -818,6 +821,11 @@ export function RecordingReplay({
 
   const onDelete = async () => {
     if (recording === null) return
+    // The replay closes, so the timeline comes forward first to offer Undo.
+    if (showTimeline !== undefined && undoScope !== undefined) {
+      showTimeline()
+      await undoableRemovals.whenHosted(undoScope)
+    }
     const outcome = await removeWithUndo(
       recordingRemoval(client, undoScope, recording.recordingId, recording),
       () => confirm(deleteRecordingQuestion(recording)),
