@@ -3338,6 +3338,73 @@ button.macro-launcher-close:focus-visible {
   align-items: stretch;
 }
 
+/* Arranged items (rule 54): Space takes the spare width, Separator draws a
+   line, and what is kept out of the bar opens from the button at its end. */
+.workspace-status-bar__space {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.workspace-status-bar__separator {
+  flex: none;
+  align-self: center;
+  width: 1px;
+  height: 14px;
+  margin: 0 6px;
+  background: currentColor;
+  opacity: 0.25;
+}
+
+.workspace-status-bar .workspace-status-bar__more {
+  flex: none;
+  align-self: stretch;
+  width: 32px;
+  min-width: 0;
+  height: auto;
+  min-height: 0;
+  border-radius: 0;
+  color: inherit;
+}
+
+.workspace-status-bar-popup {
+  --status-bar-height: 26px;
+  --status-bar-segment: var(--tds-selected);
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0;
+  font-size: 11.5px;
+  line-height: 1;
+  outline: none;
+}
+
+.workspace-status-bar-popup__item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px var(--tds-g);
+}
+
+.workspace-status-bar-popup__name {
+  color: var(--tds-second);
+}
+
+.workspace-status-bar-popup__item > :not(.workspace-status-bar-popup__name) {
+  flex: none;
+  min-width: 0;
+  height: var(--status-bar-height);
+  padding-left: 0;
+}
+
+.workspace-status-bar-popup .workspace-status-bar__separator {
+  align-self: stretch;
+  width: auto;
+  height: 1px;
+  margin: 4px 0;
+  background: var(--tds-overlay-line);
+  opacity: 1;
+}
+
 .workspace-status-bar__remote {
   all: unset;
   flex: none;

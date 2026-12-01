@@ -1,3 +1,4 @@
+import type { StatusBarArrangement } from '../workspace/statusBarArrangement.ts';
 import type { AppCommand } from './terminay';
 
 export type KeyboardShortcutSettings = Record<AppCommand, string>;
@@ -289,6 +290,8 @@ export type TerminalSettings = {
 	showStatusBarCompact: boolean;
 	/** Device setting: host stats in the status bar. */
 	hostStats: HostStatsSettings;
+	/** Device setting: which items the status bar shows, where, and in what order. */
+	statusBarItems: StatusBarArrangement;
 	scrollOnEraseInDisplay: boolean;
 	scrollOnUserInput: boolean;
 	scrollSensitivity: number;

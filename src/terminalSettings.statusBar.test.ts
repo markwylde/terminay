@@ -90,3 +90,16 @@ test('host stats are a device-local setting shown under Appearance > Status Bar'
 	assert.equal(interval?.min, 1);
 	assert.equal(interval?.max, 3600);
 });
+
+test('the status bar arrangement is a device-local setting that defaults to the bar as it was', () => {
+	assert.deepEqual(defaultTerminalSettings.statusBarItems, {
+		bar: ['focused', 'host', 'pixel', 'remote'],
+		popup: [],
+	});
+	assert.deepEqual(normalizeTerminalSettings({}).statusBarItems, defaultTerminalSettings.statusBarItems);
+	const arranged = normalizeTerminalSettings({
+		statusBarItems: { bar: ['remote', 'space', 'focused'], popup: ['host', 'bogus'] },
+	});
+	assert.deepEqual(arranged.statusBarItems, { bar: ['remote', 'space', 'focused'], popup: ['host'] });
+	assert.deepEqual(selectDeviceTerminalSettings(arranged).statusBarItems, arranged.statusBarItems);
+});

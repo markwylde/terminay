@@ -9286,12 +9286,21 @@ function App({
 		useState<HTMLSpanElement | null>(null);
 	const isPixelShown =
 		pixelServer.state?.enabled === true && activeServerId !== undefined;
+	// Each person arranges the bar (rule 54). An item kept in the popup is in
+	// view only while the popup is open, and one that is not used never is.
+	const statusBarItems = settings.statusBarItems;
+	const [isStatusBarPopupOpen, setIsStatusBarPopupOpen] = useState(false);
+	const isHostStatsInView =
+		statusBarItems.bar.includes('host') ||
+		(isStatusBarPopupOpen && statusBarItems.popup.includes('host'));
+	// Pixel that is not used has no dock on this device while the bar is shown.
+	const isPixelInStatusBar = statusBarItems.bar.includes('pixel');
 	// Host stats describe the machine running the active tab's server, and
 	// are watched only while this device shows them (host-stats-in-status-bar).
 	const hostStatsServer = useHostStats(
 		automationEntries.find((entry) => entry.serverId === activeServerId),
 		{
-			shown: settings.hostStats.enabled && isStatusBarVisible,
+			shown: settings.hostStats.enabled && isStatusBarVisible && isHostStatsInView,
 			intervalSeconds: settings.hostStats.intervalSeconds,
 		},
 	);
@@ -12437,6 +12446,9 @@ function App({
 			{isStatusBarVisible ? (
 				<WorkspaceStatusBar
 					{...(hostStatsItemsShown === undefined ? {} : { hostStats: hostStatsItemsShown })}
+					arrangement={statusBarItems}
+					popupOpen={isStatusBarPopupOpen}
+					onPopupOpenChange={setIsStatusBarPopupOpen}
 					onToggleConnectionMenu={() => {
 						setIsActivityMenuOpen(false);
 						setConnectionSwitcherError(null);
@@ -12452,7 +12464,7 @@ function App({
 			activeServerId !== undefined &&
 			(isCompactChrome
 				? compactPixelSlot !== null
-				: !isStatusBarVisible || pixelSlot !== null) ? (
+				: !isStatusBarVisible || (isPixelInStatusBar && pixelSlot !== null)) ? (
 				<PixelCompanion
 					server={pixelServer}
 					serverId={activeServerId}
