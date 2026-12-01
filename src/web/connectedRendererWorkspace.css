@@ -29,6 +29,20 @@
 	pointer-events: auto;
 }
 
+/* Rule 57: a session that reconnects on its own says so in the shared lost
+   strip over the last line. Nothing is dimmed, so the output stays readable;
+   the surface still covers the workspace, so no press reaches it meanwhile. */
+.session-workspace__reconnecting--strip {
+	display: block;
+	background: none;
+	color: var(--tds-text);
+	font-weight: inherit;
+}
+
+.session-workspace__reconnecting--strip .tds-lost {
+	padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
 .session-workspace__reconnecting p {
 	margin: 0;
 }

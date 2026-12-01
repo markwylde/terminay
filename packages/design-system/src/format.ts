@@ -61,6 +61,12 @@ function clock(time: number, timeZone?: string): string {
 	}).format(time);
 }
 
+/** 12:04, on the 24-hour clock: when something began today, such as an outage. */
+export function formatClock(time: number, options: Pick<TimeOptions, 'timeZone'> = {}): string {
+	if (!Number.isFinite(time)) return '';
+	return clock(time, options.timeZone);
+}
+
 /** 12 Oct, or 12 Oct 2025 outside this year. */
 export function formatDate(time: number, options: TimeOptions = {}): string {
 	const { now = Date.now(), timeZone } = options;
