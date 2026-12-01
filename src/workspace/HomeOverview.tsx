@@ -16,6 +16,7 @@ import {
 	EmptyState,
 	Form,
 	Icon,
+	MenuButton,
 	Page,
 	PageHeader,
 	Section,
@@ -423,17 +424,10 @@ export function HomeOverview({
 					<PageHeader
 						title="Home"
 						actions={
-							// Done sits where Customise was, so a second press never
-							// lands on Reset.
+							// Done comes first; Reset is under More, so a second press
+							// where Customise was opens a menu and changes nothing.
 							editing ? (
 								<>
-									<Button
-										icon={RotateCcw}
-										data-terminay-home-layout-reset=""
-										onClick={() => onLayoutChange(resetLayout(layout))}
-									>
-										Reset
-									</Button>
 									<Button
 										kind="primary"
 										data-terminay-home-layout-done=""
@@ -441,6 +435,19 @@ export function HomeOverview({
 									>
 										Done
 									</Button>
+									<MenuButton
+										icon="more"
+										label="More for the Home layout"
+										items={[
+											{
+												id: 'reset',
+												label: 'Reset layout',
+												icon: RotateCcw,
+												onSelect: () => onLayoutChange(resetLayout(layout)),
+												data: { 'data-terminay-home-layout-reset': '' },
+											},
+										]}
+									/>
 								</>
 							) : (
 								<Button

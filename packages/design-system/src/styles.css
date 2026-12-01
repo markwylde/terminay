@@ -894,6 +894,8 @@ textarea.tds-input {
 	flex: none;
 	display: inline-flex;
 	align-items: center;
+	justify-content: center;
+	min-width: max(36px, var(--tds-hit));
 	min-height: var(--tds-hit);
 	border-radius: 99px;
 }
