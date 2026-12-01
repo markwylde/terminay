@@ -35,7 +35,7 @@
 
 .workflow-outline-row {
   display: grid;
-  grid-template-columns: 18px 30px minmax(0, 1fr) auto;
+  grid-template-columns: 18px auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   min-height: 44px;

@@ -462,11 +462,16 @@
 		flex-basis: 100%;
 	}
 }
-/* Two choices share a line only where both can show their value whole. */
-@container tds-pane (min-width: 480px) {
+@container tds-pane (min-width: 320px) {
 	.bots-sfilters {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+/* On a narrow page each choice is a row of its own, so its value shows whole. */
+@container tds-page (width < 600px) {
+	.bots-sfilters {
+		display: block;
 	}
 }
 .bots-srow__warn {

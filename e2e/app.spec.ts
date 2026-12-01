@@ -329,8 +329,10 @@ test('shows current key bindings in the command bar', async ({ mainWindow }) => 
   const expectedTerminalShortcut = isMac ? '⌘T' : 'Ctrl+T'
   const expectedClearShortcut = isMac ? '⌘K' : 'Ctrl+K'
 
-  await expect(mainWindow.getByRole('button', { name: /New terminal tab/ })).toContainText(expectedTerminalShortcut)
-  await expect(mainWindow.getByRole('button', { name: /Clear terminal/ })).toContainText(expectedClearShortcut)
+  // Sentence case makes these titles match workspace controls too, so the command bar is named.
+  const launcher = mainWindow.getByRole('dialog', { name: 'Command bar' })
+  await expect(launcher.getByRole('button', { name: /New terminal tab/ })).toContainText(expectedTerminalShortcut)
+  await expect(launcher.getByRole('button', { name: /Clear terminal/ })).toContainText(expectedClearShortcut)
 })
 
 test('scrolls the active command into view during keyboard navigation', async ({ mainWindow }) => {
