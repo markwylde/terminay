@@ -1156,8 +1156,13 @@ test.describe('Home: Bots', () => {
 			'[data-compact-section="bots"]',
 		);
 		await expect(page).toBeVisible({ timeout: 20_000 });
+		// Four tabs with their counts do not fit 390px, so they are one choice
+		// (rule 13); the tabs stay in the page for a wider one.
 		for (const id of ['all', 'working', 'needs-you', 'stopped'])
-			await expect(page.locator(`[data-compact-tab="${id}"]`)).toBeVisible();
+			await expect(page.locator(`[data-compact-tab="${id}"]`)).toHaveCount(1);
+		await expect(page.locator('[data-compact-tabs-choice]')).toContainText(
+			'All (1)',
+		);
 		await expect(
 			page.locator('[data-compact-tab="all"] [data-compact-tab-count]'),
 		).toHaveText('1');
