@@ -45,7 +45,7 @@
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	padding: 6px 12px 4px;
+	padding: 6px 16px 4px;
 	background: var(--terminal-panel-surface, var(--tab-bg-active, var(--tds-page)));
 	color: var(--tds-second);
 	font-size: 11px;
@@ -77,7 +77,7 @@
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	padding: 0 12px;
+	padding: 0 16px 0 12px;
 	color: var(--tds-strong);
 	cursor: pointer;
 	font-size: 13px;
@@ -102,7 +102,7 @@
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	padding: 0 12px;
+	padding: 0 16px 0 12px;
 	color: var(--tds-strong);
 	cursor: pointer;
 	font-size: 13px;
@@ -221,9 +221,9 @@
 
 /* --- The Changes pane: one worktree's branch, then its changes ------------- */
 
-/* --tds-g is the pane's gutter, the 12px its rows already use. */
+/* The sidebar is a narrow pane, so its edge is the phone's 16px (rules 1 and 26). */
 .changes-pane {
-	--tds-g: 12px;
+	--tds-g: 16px;
 	display: flex;
 	flex-direction: column;
 	min-height: 0;
@@ -242,7 +242,7 @@
 	align-items: center;
 	gap: 6px;
 	min-width: 0;
-	padding: 6px 12px 4px;
+	padding: 6px 16px 4px;
 	color: var(--tds-second);
 	font-family: var(--tds-mono);
 	font-size: 11px;
