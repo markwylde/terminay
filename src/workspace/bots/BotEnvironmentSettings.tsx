@@ -7,7 +7,6 @@ import type {
 } from '@terminay/protocol';
 import {
 	Banner,
-	Button,
 	Choice,
 	Field,
 	Form,
@@ -122,7 +121,9 @@ export function EnvironmentSettingsCard({
 			})
 			.then((next) => {
 				setSettings(next);
-				setDraft(limitsDraft(next.limits));
+				// A limit saved on leaving its field keeps what is typed: the
+				// person may already be in the next field.
+				if (patch.limits === undefined) setDraft(limitsDraft(next.limits));
 				onSaved();
 			})
 			.catch((cause: unknown) => {
@@ -153,6 +154,14 @@ export function EnvironmentSettingsCard({
 			parsed.memoryBytes !== settings.limits.memoryBytes ||
 			parsed.pids !== settings.limits.pids);
 	const idle = String(settings.idleStopMs);
+	/**
+	 * Limits save on their own when a field is left, or on Enter (rule 33).
+	 * A wrong value saves nothing and says why on its field.
+	 */
+	const saveLimits = () => {
+		if (typeof parsed !== 'string' && limitsDirty && !busy)
+			save({ limits: parsed });
+	};
 
 	return (
 		<div data-terminay-bot-env-settings={settings.revision}>
@@ -162,6 +171,9 @@ export function EnvironmentSettingsCard({
 						role="alert"
 						title="The settings were not saved"
 						detail={error}
+						{...(limitsDirty
+							? { action: { label: 'Try again', onPress: saveLimits } }
+							: {})}
 					/>
 				) : null}
 				<Form card label="Settings">
@@ -204,8 +216,7 @@ export function EnvironmentSettingsCard({
 									: invalid.startsWith('Memory')
 										? 'memory'
 										: 'pids';
-							if (typeof parsed !== 'string' && limitsDirty && !busy)
-								save({ limits: parsed });
+							saveLimits();
 							return undefined;
 						}}
 					>
@@ -215,6 +226,7 @@ export function EnvironmentSettingsCard({
 							inputMode="decimal"
 							value={draft.cpus}
 							onChange={(cpus) => setDraft({ ...draft, cpus })}
+							onBlur={saveLimits}
 							error={invalid?.startsWith('CPUs') ? invalid : undefined}
 							data={{ 'data-terminay-bot-env-limit': 'cpus' }}
 						/>
@@ -224,6 +236,7 @@ export function EnvironmentSettingsCard({
 							inputMode="decimal"
 							value={draft.memoryGiB}
 							onChange={(memoryGiB) => setDraft({ ...draft, memoryGiB })}
+							onBlur={saveLimits}
 							error={invalid?.startsWith('Memory') ? invalid : undefined}
 							data={{ 'data-terminay-bot-env-limit': 'memory' }}
 						/>
@@ -233,6 +246,7 @@ export function EnvironmentSettingsCard({
 							inputMode="numeric"
 							value={draft.pids}
 							onChange={(pids) => setDraft({ ...draft, pids })}
+							onBlur={saveLimits}
 							error={invalid?.startsWith('Processes') ? invalid : undefined}
 							data={{ 'data-terminay-bot-env-limit': 'pids' }}
 						/>
@@ -243,14 +257,13 @@ export function EnvironmentSettingsCard({
 									? 'New limits apply when the container is recreated'
 									: 'This engine does not enforce limits'
 							}
-							action={
-								<Button
-									type="submit"
-									busy={busy}
-									data-terminay-bot-env-limits-save="true"
-								>
-									Save limits
-								</Button>
+							{...(invalid !== undefined
+								? { detail: 'Not saved. Correct the field above.' }
+								: limitsDirty
+									? { detail: 'Not saved yet. It saves when you leave the field.' }
+									: {})}
+							data-terminay-bot-env-limits-state={
+								limitsDirty || invalid !== undefined ? 'unsaved' : 'saved'
 							}
 						/>
 					</Form>
