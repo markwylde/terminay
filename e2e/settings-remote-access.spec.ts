@@ -89,8 +89,18 @@ test('a saved server is renamed and forgotten from its detail', async ({
 	await expect(detail.getByRole('button')).toHaveText(['Rename', 'Forget…']);
 
 	await detail.getByRole('button', { name: 'Rename' }).click();
-	await page.getByLabel('Connection name').fill('Build box');
-	await page.getByRole('button', { name: 'Save name' }).click();
+	// Save name is never off: pressed with no name, the field says what is
+	// missing and takes focus.
+	const name = page.getByLabel('Connection name');
+	await name.fill('   ');
+	const save = page.getByRole('button', { name: 'Save name' });
+	await expect(save).toBeEnabled();
+	await save.click();
+	await expect(name).toBeFocused();
+	await expect(name).toHaveAccessibleDescription(/Give the connection a name\./);
+	await expect(listItem(page, 'Old build box')).toBeVisible();
+	await name.fill('Build box');
+	await save.click();
 	await expect(listItem(page, 'Build box')).toBeVisible();
 	await expect(page.getByText('Connection renamed.')).toBeVisible();
 

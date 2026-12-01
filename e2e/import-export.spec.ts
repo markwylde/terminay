@@ -187,6 +187,16 @@ test('Import & Export copies items between attached servers and through a bundle
 		await expect(ie.locator('[data-testid^="import-export-row-"]')).toHaveCount(2);
 		await ie.screenshot({ path: path.join(SCREENSHOTS, '01-matrix.png') });
 
+		// Review is never off: pressed with nothing ticked, it says what is
+		// missing and goes to the first item.
+		const review = ie.getByRole('button', { name: /^Review/ });
+		await expect(review).toBeEnabled();
+		await review.click();
+		await expect(ie.locator('[data-import-export-review-missing]')).toContainText(
+			'Tick the items to copy first.',
+		);
+		await expect(ie.locator('.import-export__matrix input[type="checkbox"]:not(:disabled)').first()).toBeFocused();
+
 		// Choose rows from the keyboard and a target.
 		await copyMe.getByRole('checkbox').focus();
 		await ie.keyboard.press('Space');

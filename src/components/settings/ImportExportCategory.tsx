@@ -228,7 +228,23 @@ export function ImportExportCategory() {
 		() => new Map(),
 	);
 
+	/** Review was pressed with nothing to review: say what is missing (rule 34). */
+	const [reviewAsked, setReviewAsked] = useState(false);
+	const root = useRef<HTMLDivElement>(null);
 	const startReview = () => {
+		if (selection.size === 0 || targetIds.length === 0) {
+			setReviewAsked(true);
+			// The first tick box of what is missing: an item, or a target server.
+			root.current
+				?.querySelector<HTMLElement>(
+					selection.size === 0
+						? '.import-export__matrix input[type="checkbox"]:not(:disabled)'
+						: '.import-export__column-controls input[type="checkbox"]:not(:disabled)',
+				)
+				?.focus();
+			return;
+		}
+		setReviewAsked(false);
 		if (sourceColumn?.snapshot === undefined || sourceId === undefined) return;
 		const plan = buildPlan({
 			sourceId,
@@ -383,7 +399,19 @@ export function ImportExportCategory() {
 	const canReview = selection.size > 0 && targetIds.length > 0;
 
 	return (
-		<div className="import-export">
+		<div className="import-export" ref={root}>
+			{reviewAsked && !canReview ? (
+				<Banner
+					role="alert"
+					title="There is nothing to review yet"
+					detail={
+						selection.size === 0
+							? 'Tick the items to copy first.'
+							: 'Tick the server to copy them to.'
+					}
+					data={{ 'data-import-export-review-missing': 'true' }}
+				/>
+			) : null}
 			{importError ? (
 				<Banner role="alert" title="The file was not imported" detail={importError} />
 			) : null}
@@ -524,7 +552,7 @@ export function ImportExportCategory() {
 						}
 						detail="● same  ◐ differs  ○ missing"
 						action={
-							<Button kind="primary" off={!canReview} onClick={startReview}>
+							<Button kind="primary" onClick={startReview}>
 								{changeCount > 0
 									? `Review ${changeCount} ${changeCount === 1 ? 'change' : 'changes'}`
 									: 'Review'}
