@@ -3552,7 +3552,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 						ref={noteRef}
 						className="terminal-note-editor"
 						aria-label="Terminal note"
-						placeholder="Add a note for this terminal..."
+						placeholder="Add a note for this terminal…"
 						rows={1}
 						value={props.params.terminalNote ?? ''}
 						onChange={(event) => {
@@ -4033,7 +4033,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 							? [
 									{
 										key: 'terminal-copy-link',
-										label: 'Copy Link',
+										label: 'Copy link',
 										onClick: () =>
 											copyContextMenuLink(terminalContextMenu.link as string),
 									},
@@ -4053,17 +4053,17 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 					items={[
 						{
 							key: 'terminal-link-copy-text',
-							label: 'Copy Text',
+							label: 'Copy text',
 							onClick: () => copyContextMenuLink(touchLinkMenu.text),
 						},
 						{
 							key: 'terminal-link-copy-link',
-							label: 'Copy Link',
+							label: 'Copy link',
 							onClick: () => copyContextMenuLink(touchLinkMenu.uri),
 						},
 						{
 							key: 'terminal-link-open',
-							label: 'Open Link',
+							label: 'Open link',
 							// The button's click is the user activation Safari needs to allow
 							// the window this opens.
 							onClick: () => void openExternalUrl(touchLinkMenu.uri),
@@ -4072,7 +4072,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 							? [
 									{
 										key: 'terminal-link-open-in-browser',
-										label: 'Open in Browser',
+										label: 'Open in browser',
 										onClick: () => {
 											window.open(touchLinkBrowserUrl, '_blank', 'noopener');
 										},

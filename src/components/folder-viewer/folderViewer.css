@@ -178,6 +178,24 @@
 	cursor: pointer;
 }
 
+/* Under 600px a name and its size fill the width; type, dates and permissions
+   are reached by scrolling the table sideways (rule 62). */
+@container tds-page (max-width: 599px) {
+	.folder-viewer__list-row {
+		grid-template-columns:
+			calc(100cqi - 112px) 64px minmax(110px, 150px) minmax(130px, 150px)
+			minmax(130px, 150px) 100px;
+	}
+
+	.folder-viewer__list-row > :first-child {
+		order: -2;
+	}
+
+	.folder-viewer__list-row > :nth-child(3) {
+		order: -1;
+	}
+}
+
 .folder-viewer__list-header {
 	position: sticky;
 	top: 0;

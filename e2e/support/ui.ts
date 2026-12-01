@@ -172,7 +172,7 @@ export async function submitFileExplorerNameModal(page: Page, label: string, val
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
   await dialog.getByRole('textbox', { name: label }).fill(value)
-  await dialog.getByRole('button', { name: /^(Create File|Create Folder|Rename)$/ }).click()
+  await dialog.getByRole('button', { name: /^(Create file|Create folder|Rename)$/ }).click()
   await expect(dialog).toHaveCount(0)
 }
 

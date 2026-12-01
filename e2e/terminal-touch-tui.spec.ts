@@ -80,7 +80,7 @@ pending=pending.subarray(size);draw();}});`;
 		});
 		await touch('touchEnd');
 		await expect(
-			mainWindow.getByRole('button', { name: 'Copy Link', exact: true }),
+			mainWindow.getByRole('button', { name: 'Copy link', exact: true }),
 		).toBeVisible();
 		await expect(panel).toContainText('clicks=2 releases=2');
 		await mainWindow.keyboard.press('Escape');

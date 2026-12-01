@@ -133,7 +133,7 @@ export function useFolderMenuController(options: Options) {
 					label: 'Folder name',
 					resolve,
 					submitLabel: 'Rename',
-					title: 'Rename Folder',
+					title: 'Rename folder',
 				});
 			}),
 		[],

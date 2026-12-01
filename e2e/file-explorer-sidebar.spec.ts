@@ -209,11 +209,11 @@ test('file explorer context menu supports create rename delete and path actions'
   await expect(contextMenuItem(mainWindow, 'Copy path')).toBeVisible()
   await expect(contextMenuItem(mainWindow, 'Copy relative path')).toBeVisible()
   await expect(contextMenuItem(mainWindow, 'Open shell in folder')).toBeVisible()
-  await expect(contextMenuItem(mainWindow, 'New File')).toBeVisible()
-  await contextMenuItem(mainWindow, 'New File').click()
-  // Pressing Create File with no name says what is missing and creates nothing.
-  const nameDialog = mainWindow.getByRole('dialog', { name: 'Create New File' })
-  await nameDialog.getByRole('button', { name: 'Create File', exact: true }).click()
+  await expect(contextMenuItem(mainWindow, 'New file')).toBeVisible()
+  await contextMenuItem(mainWindow, 'New file').click()
+  // Pressing Create file with no name says what is missing and creates nothing.
+  const nameDialog = mainWindow.getByRole('dialog', { name: 'New file' })
+  await nameDialog.getByRole('button', { name: 'Create file', exact: true }).click()
   await expect(nameDialog).toContainText('Enter a name.')
   await expect(nameDialog.getByRole('textbox', { name: 'File name' })).toBeFocused()
   await submitFileExplorerNameModal(mainWindow, 'File name', 'created.txt')
@@ -222,8 +222,8 @@ test('file explorer context menu supports create rename delete and path actions'
   await expect.poll(() => workspace.readText('target-dir/created.txt')).toBe('')
 
   await fileExplorerItem(mainWindow, 'target-dir').click({ button: 'right' })
-  await expect(contextMenuItem(mainWindow, 'New Folder')).toBeVisible()
-  await contextMenuItem(mainWindow, 'New Folder').click()
+  await expect(contextMenuItem(mainWindow, 'New folder')).toBeVisible()
+  await contextMenuItem(mainWindow, 'New folder').click()
   await submitFileExplorerNameModal(mainWindow, 'Folder name', 'created-folder')
   await expect(fileExplorerItem(mainWindow, 'created-folder')).toBeVisible()
 
@@ -336,7 +336,7 @@ test('Changes pane lists grouped working tree changes and opens a diff', async (
   await expect(contextMenuItem(mainWindow, 'Rename')).toBeVisible()
   await expect(contextMenuItem(mainWindow, 'Delete')).toBeVisible()
   await expect(contextMenuItem(mainWindow, 'Reveal in OS')).toHaveCount(0)
-  await expect(contextMenuItem(mainWindow, 'Create new file')).toHaveCount(0)
+  await expect(contextMenuItem(mainWindow, 'New file')).toHaveCount(0)
   await mainWindow.keyboard.press('Escape')
 
   // The Changes group lists the modified and untracked files.
@@ -866,8 +866,8 @@ test('Changes pane renders a nested tree, and the folder menu offers a push menu
   await expect(utilRow).toBeVisible()
 
   await libFolder.click({ button: 'right' })
-  await expect(contextMenuItem(mainWindow, 'Create new file')).toBeVisible()
-  await expect(contextMenuItem(mainWindow, 'Create new folder')).toBeVisible()
+  await expect(contextMenuItem(mainWindow, 'New file')).toBeVisible()
+  await expect(contextMenuItem(mainWindow, 'New folder')).toBeVisible()
   await expect(contextMenuItem(mainWindow, 'Rename')).toBeVisible()
   await expect(contextMenuItem(mainWindow, 'Delete')).toBeVisible()
   await expect(contextMenuItem(mainWindow, 'Copy path')).toBeVisible()

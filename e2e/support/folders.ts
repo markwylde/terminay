@@ -136,7 +136,7 @@ export async function createPlainFolder(
 	const dialog = page.getByRole('dialog');
 	await expect(dialog).toBeVisible();
 	await dialog.getByRole('textbox', { name: 'Folder name' }).fill(name);
-	await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+	await dialog.getByRole('button', { name: 'Create folder', exact: true }).click();
 	await expect(dialog).toHaveCount(0);
 	await expect(folderRow(page, name)).toBeVisible();
 }

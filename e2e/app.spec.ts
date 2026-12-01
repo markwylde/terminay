@@ -306,7 +306,7 @@ test('runs a macro from the launcher and records the completed run', async ({ ma
 test('prioritizes direct title matches in command bar search', async ({ mainWindow }) => {
   await openMacroLauncher(mainWindow)
 
-  await mainWindow.getByPlaceholder('Search commands...').fill('root')
+  await mainWindow.getByPlaceholder('Search commands…').fill('root')
 
   const commandButtons = mainWindow.locator('.macro-launcher-list button')
   await expect(commandButtons.first()).toContainText('Set project root folder to working directory')
@@ -315,7 +315,7 @@ test('prioritizes direct title matches in command bar search', async ({ mainWind
 
 test('preserves macro library order in command bar search', async ({ mainWindow }) => {
   await openMacroLauncher(mainWindow)
-  await mainWindow.getByPlaceholder('Search commands...').fill('example')
+  await mainWindow.getByPlaceholder('Search commands…').fill('example')
 
   const macroButtons = mainWindow.locator('.macro-launcher-group', { hasText: 'Macros' }).locator('.macro-launcher-item')
   await expect(macroButtons.first()).toContainText('Update OS')

@@ -134,7 +134,7 @@ test('the Macros shortcut opens Settings at Macros', async ({ electronApp, mainW
 test('the Command Bar finds each Settings entry', async ({ mainWindow }) => {
   await openMacroLauncher(mainWindow)
   const commandBar = mainWindow.getByRole('dialog', { name: 'Command bar' })
-  const search = mainWindow.getByPlaceholder('Search commands...')
+  const search = mainWindow.getByPlaceholder('Search commands…')
   for (const [query, title] of [
     ['settings', 'Settings'],
     ['remote access', 'Remote Access'],

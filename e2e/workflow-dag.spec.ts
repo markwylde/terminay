@@ -504,7 +504,7 @@ test('the outline editor builds two tracks, which launch as a bracket, and moves
 
 		const sessionId = await settledTerminalSessionId(mainWindow.locator('.terminal-panel:visible'));
 		await sendAppCommand(mainWindow, 'open-command-bar');
-		await mainWindow.getByPlaceholder('Search commands...').fill('Outline flow');
+		await mainWindow.getByPlaceholder('Search commands…').fill('Outline flow');
 		await mainWindow
 			.getByRole('dialog', { name: 'Command bar' })
 			.locator('.macro-launcher-item', { has: mainWindow.locator('.macro-launcher-item-title', { hasText: /^Outline flow$/u }) })

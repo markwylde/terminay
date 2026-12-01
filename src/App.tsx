@@ -1354,7 +1354,7 @@ const MacroFileFieldInput = forwardRef<
 				{isOpen && normalizedValue.length > 0 ? (
 					<div className="macro-file-field-menu" role="listbox">
 						{isLoading ? (
-							<div className="macro-file-field-empty">Searching files...</div>
+							<div className="macro-file-field-empty">Searching files…</div>
 						) : suggestions.length === 0 ? (
 							<div className="macro-file-field-empty">No matching files</div>
 						) : (
@@ -5752,8 +5752,8 @@ const ProjectWorkspace = memo(forwardRef<
 				label: 'Folder name',
 				// The modal reports through its own submit and cancel handlers.
 				resolve: () => undefined,
-				submitLabel: 'Create',
-				title: 'New Folder',
+				submitLabel: 'Create folder',
+				title: 'New folder',
 			});
 		}, []);
 		const submitNewFolderDialog = useCallback(
@@ -6738,11 +6738,11 @@ const ProjectWorkspace = memo(forwardRef<
 								</div>
 							</div>
 
-							<div className="project-edit-actions">
-								<button type="button" onClick={closeMacroParameterModal}>
-									Cancel
-								</button>
-								<button type="submit">Type Macro</button>
+							<div className="macro-parameter-actions tds-dark">
+								<Button kind="primary" type="submit">
+									Type macro
+								</Button>
+								<Button onClick={closeMacroParameterModal}>Cancel</Button>
 							</div>
 						</form>
 					</ModalBackdrop>

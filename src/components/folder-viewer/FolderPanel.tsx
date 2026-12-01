@@ -1437,13 +1437,13 @@ function CanonicalFolderPanel(
 
 	const summaryText = useMemo(() => {
 		if (!treeRoot) {
-			return 'Scanning...';
+			return 'Scanning…';
 		}
 		const files = treeRoot.children.filter((c) => c.kind === 'file').length;
 		const folders = treeRoot.children.filter(
 			(c) => c.kind === 'directory',
 		).length;
-		return `${files} files · ${folders} folders`;
+		return `${files === 1 ? '1 file' : `${files} files`} · ${folders === 1 ? '1 folder' : `${folders} folders`}`;
 	}, [treeRoot]);
 
 	useEffect(() => {
@@ -1849,8 +1849,8 @@ function CanonicalFolderPanel(
 						<div className="folder-viewer__list-cell--right">
 							{sortButton('Size', 'size', true)}
 						</div>
-						<div>{sortButton('Date Modified', 'modified')}</div>
-						<div>{sortButton('Date Created', 'created')}</div>
+						<div>{sortButton('Date modified', 'modified')}</div>
+						<div>{sortButton('Date created', 'created')}</div>
 						<div>{sortButton('Permissions', 'permissions')}</div>
 					</div>
 					{parentPath ? (
@@ -2011,12 +2011,12 @@ function CanonicalFolderPanel(
 							...(contextMenu.isDirectory
 								? [
 										{
-											label: 'New File',
+											label: 'New file',
 											icon: <PlusSquare size={14} />,
 											onClick: () => onNewFile?.(contextMenu.path),
 										},
 										{
-											label: 'New Folder',
+											label: 'New folder',
 											icon: <FolderPlus size={14} />,
 											onClick: () => onNewFolder?.(contextMenu.path),
 										},
