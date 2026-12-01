@@ -601,7 +601,7 @@ export function FileExplorerTree({
 							className="file-explorer-tree-feedback"
 							style={{ paddingLeft: `${depth * 12 + 32}px` }}
 						>
-							Loading...
+							Loading…
 						</div>
 					) : null}
 					{errorText ? (

@@ -26,18 +26,22 @@ export function DocumentationTree({
 	if (loading && catalog === undefined)
 		return (
 			<div className="documentation-tree" role="status">
-				Loading documentation…
+				<div className="documentation-tree__note">Loading documentation…</div>
 			</div>
 		);
 	if (error !== undefined && catalog === undefined)
 		return (
-			<div className="documentation-tree" role="alert">
-				Documentation unavailable: {error}
+			<div className="documentation-tree">
+				<div className="documentation-tree__note" role="alert">
+					Documentation unavailable: {error}
+				</div>
 			</div>
 		);
 	if (catalog === undefined || catalog.documents.length === 0)
 		return (
-			<div className="documentation-tree">No Markdown documents found.</div>
+			<div className="documentation-tree">
+				<div className="documentation-tree__note">No Markdown documents found.</div>
+			</div>
 		);
 	const root: Node = { folders: new Map(), documents: [] };
 	for (const document of catalog.documents) insert(root, document);
@@ -45,10 +49,14 @@ export function DocumentationTree({
 		<div className="documentation-tree" role="tree">
 			{render(root, '', expandedFolders, onToggleFolder, onOpen, selectedPath)}
 			{catalog.partial ? (
-				<div role="status">Showing a partial document catalog.</div>
+				<div className="documentation-tree__note" role="status">
+					Showing a partial document catalog.
+				</div>
 			) : null}
 			{error !== undefined ? (
-				<div role="alert">Documentation refresh failed: {error}</div>
+				<div className="documentation-tree__note" role="alert">
+					Documentation refresh failed: {error}
+				</div>
 			) : null}
 		</div>
 	);
