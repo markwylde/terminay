@@ -1,5 +1,4 @@
-import { Ellipsis } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { MenuButton } from '@terminay/design-system'
 import type { FileViewerMode } from '../../types/fileViewer'
 
 type FileModeSwitcherProps = {
@@ -28,29 +27,10 @@ export function FileModeSwitcher({
   moreModes = [],
   onChangeMode,
 }: FileModeSwitcherProps) {
-  const [isMenuOpen, setIsMenuOpen] = useState(false)
-  const menuRef = useRef<HTMLDivElement>(null)
-  const menuId = useId()
   // A view chosen from the menu is the one on screen, so it earns a tab for as
   // long as it stays selected.
   const tabs = modes.includes(activeMode) ? modes : [...modes, activeMode]
   const menuModes = moreModes.filter((mode) => !tabs.includes(mode))
-
-  useEffect(() => {
-    if (!isMenuOpen) return
-    const onPointerDown = (event: PointerEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) setIsMenuOpen(false)
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setIsMenuOpen(false)
-    }
-    window.addEventListener('pointerdown', onPointerDown, true)
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      window.removeEventListener('pointerdown', onPointerDown, true)
-      window.removeEventListener('keydown', onKeyDown)
-    }
-  }, [isMenuOpen])
 
   return (
     <div className="file-mode-switcher">
@@ -75,38 +55,15 @@ export function FileModeSwitcher({
         })}
       </div>
       {menuModes.length > 0 ? (
-        <div className="file-mode-switcher__more" ref={menuRef}>
-          <button
-            type="button"
-            className="file-mode-switcher__more-button"
-            aria-label="More views"
-            aria-haspopup="menu"
-            aria-expanded={isMenuOpen}
-            aria-controls={isMenuOpen ? menuId : undefined}
-            title="More views"
-            onClick={() => setIsMenuOpen((open) => !open)}
-          >
-            <Ellipsis size={15} strokeWidth={2} aria-hidden="true" />
-          </button>
-          {isMenuOpen ? (
-            <div className="file-mode-switcher__menu" id={menuId} role="menu">
-              {menuModes.map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  className="file-mode-switcher__menu-item"
-                  role="menuitem"
-                  onClick={() => {
-                    setIsMenuOpen(false)
-                    onChangeMode(mode)
-                  }}
-                >
-                  {MODE_LABELS[mode]}
-                </button>
-              ))}
-            </div>
-          ) : null}
-        </div>
+        <MenuButton
+          icon="more"
+          label="More views"
+          items={menuModes.map((mode) => ({
+            id: mode,
+            label: MODE_LABELS[mode],
+            onSelect: () => onChangeMode(mode),
+          }))}
+        />
       ) : null}
     </div>
   )

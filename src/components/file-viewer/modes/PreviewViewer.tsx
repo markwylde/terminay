@@ -1,3 +1,4 @@
+import { EmptyState } from '@terminay/design-system'
 import { detectPreviewKind } from '../../../services/fileViewer'
 import type { FileInfo } from '../../../types/fileViewer'
 import { isHighlightedCodeLanguage, languageFromFilePath, renderHighlightedCodeBlock } from '../codeHighlight'
@@ -37,6 +38,10 @@ export function PreviewViewer({ file, htmlResources, previewSourceUrl, text }: P
       )
     case 'hex':
     case 'unsupported':
-      return <div className="file-preview-unsupported">Preview is not available for this file.</div>
+      return (
+        <div className="file-preview-unsupported">
+          <EmptyState text="Preview is not available for this file." />
+        </div>
+      )
   }
 }

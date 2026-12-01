@@ -106,7 +106,7 @@ test('an HTML file opens as a sandboxed page that loads only project files', asy
 
   // Neither the stylesheet outside the project nor the external one applied.
   await expect(frame.locator('#heading')).not.toHaveCSS('text-decoration-line', 'underline')
-  await expect(mainWindow.locator('.file-preview-html__notice')).toHaveText('Some resources were not loaded.')
+  await expect(mainWindow.locator('[data-html-preview-notice="incomplete"]')).toHaveText('Some resources were not loaded.')
   await expect.poll(() => externalFailures.length).toBe(externalRequests.length)
   for (const failure of externalFailures) expect(failure).toBe('csp')
   expect(externalResponses).toEqual([])
@@ -122,11 +122,11 @@ test('an HTML file opens as a sandboxed page that loads only project files', asy
 
   // A page that navigates itself loses its frame, and the panel says why.
   await fileExplorerItem(mainWindow, 'leave.html').dblclick()
-  await expect(mainWindow.locator('.file-preview-html__notice:visible')).toContainText('The page navigated away.', {
+  await expect(mainWindow.locator('[data-html-preview-notice="gone"]:visible')).toContainText('The page navigated away.', {
     timeout: 15_000,
   })
   await expect(
-    mainWindow.locator('.file-preview-html__notice:visible').getByRole('button', { name: 'Reload' }),
+    mainWindow.locator('[data-html-preview-notice="gone"]:visible').getByRole('button', { name: 'Reload' }),
   ).toBeVisible()
   expect(mainWindow.frames().filter((candidate) => candidate.url().includes('terminay-leave.invalid'))).toEqual([])
 })

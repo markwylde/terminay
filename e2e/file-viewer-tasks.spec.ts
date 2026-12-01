@@ -82,13 +82,13 @@ test('markdown files expose a Tasks tab with grouped stats and diff progress', a
   await expect(phase1Badge).toHaveText('2/3')
 
   // Filtering to "Remaining" hides completed tasks but keeps the real group counts.
-  await mainWindow.getByRole('tab', { name: 'Remaining' }).click()
+  await mainWindow.locator('.file-tasks__toolbar').getByRole('button', { name: 'Remaining', exact: true }).click()
   await expect(mainWindow.locator('.file-tasks__item')).toHaveCount(2)
   await expect(mainWindow.locator('.file-tasks__item--checked')).toHaveCount(0)
   await expect(phase1Badge).toHaveText('2/3')
 
   // "Done" shows the two completed items.
-  await mainWindow.getByRole('tab', { name: 'Done' }).click()
+  await mainWindow.locator('.file-tasks__toolbar').getByRole('button', { name: 'Done', exact: true }).click()
   await expect(mainWindow.locator('.file-tasks__item')).toHaveCount(2)
   await expect(mainWindow.locator('.file-tasks__item:not(.file-tasks__item--checked)')).toHaveCount(0)
 })
@@ -128,7 +128,9 @@ test('file task groups can be sorted recursively', async ({ createWorkspace, mai
   let sectionTitles = await titles.allTextContents()
   expect(sectionTitles.indexOf('Zebra')).toBeLessThan(sectionTitles.indexOf('Alpha'))
 
-  await mainWindow.getByLabel('Sort task groups').selectOption('name')
+  await mainWindow.getByRole('button', { name: 'Sort: Progress' }).click()
+  await mainWindow.getByRole('menuitemradio', { name: 'Name', exact: true }).click()
+  await expect(mainWindow.getByRole('button', { name: 'Sort: Name' })).toBeVisible()
   sectionTitles = await titles.allTextContents()
   expect(sectionTitles.indexOf('Alpha')).toBeLessThan(sectionTitles.indexOf('Zebra'))
 })

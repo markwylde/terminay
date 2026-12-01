@@ -1,6 +1,8 @@
+import { FilterStrip, Search } from '@terminay/design-system'
 import MarkdownIt from 'markdown-it'
 import type { ReactNode } from 'react'
 import type { FileViewerMode } from '../../../types/fileViewer'
+import { ViewOptionMenu } from '../ViewOptionMenu'
 import { type TaskItem, type TaskSection, type TaskStats, computeStats } from './parseTasks'
 
 const inlineMarkdown = new MarkdownIt({ html: false, linkify: true, typographer: true })
@@ -204,45 +206,17 @@ export function TaskCallout({ tone, icon, children }: { tone: 'success' | 'info'
   )
 }
 
-function SearchIcon() {
-  return (
-    <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="11" cy="11" r="7" />
-      <line x1="21" y1="21" x2="16.65" y2="16.65" />
-    </svg>
-  )
-}
-
-function ListGlyph() {
-  return (
-    <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <line x1="8" y1="6" x2="21" y2="6" />
-      <line x1="8" y1="12" x2="21" y2="12" />
-      <line x1="8" y1="18" x2="21" y2="18" />
-      <line x1="3" y1="6" x2="3.01" y2="6" />
-      <line x1="3" y1="12" x2="3.01" y2="12" />
-      <line x1="3" y1="18" x2="3.01" y2="18" />
-    </svg>
-  )
-}
-
-function BoardGlyph() {
-  return (
-    <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="3" y="3" width="5" height="18" rx="1" />
-      <rect x="10" y="3" width="5" height="12" rx="1" />
-      <rect x="17" y="3" width="5" height="8" rx="1" />
-    </svg>
-  )
-}
-
 export type TaskView = 'list' | 'kanban'
 
-const VIEWS: { id: TaskView; label: string; icon: ReactNode }[] = [
-  { id: 'list', label: 'List', icon: <ListGlyph /> },
-  { id: 'kanban', label: 'Kanban', icon: <BoardGlyph /> },
+const VIEWS: { value: TaskView; label: string }[] = [
+  { value: 'list', label: 'List' },
+  { value: 'kanban', label: 'Kanban' },
 ]
 
+/**
+ * Search first, as the first row of what it searches, then one line of
+ * options: which tasks, and how they are laid out and ordered.
+ */
 export function TaskToolbar({
   view,
   onViewChange,
@@ -250,6 +224,7 @@ export function TaskToolbar({
   onFilterChange,
   query,
   onQueryChange,
+  count,
   showFilter = true,
   children,
 }: {
@@ -259,61 +234,37 @@ export function TaskToolbar({
   onFilterChange: (filter: TaskFilter) => void
   query: string
   onQueryChange: (query: string) => void
+  /** How many match what is typed. */
+  count?: number
   showFilter?: boolean
   children?: ReactNode
 }) {
   return (
     <div className="file-tasks__toolbar">
-      <div className="file-tasks__viewtoggle" role="tablist" aria-label="Task layout">
-        {VIEWS.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            role="tab"
-            aria-selected={view === option.id}
-            className="file-tasks__viewtoggle-button"
-            onClick={() => onViewChange(option.id)}
-          >
-            {option.icon}
-            {option.label}
-          </button>
-        ))}
-      </div>
-      {showFilter ? (
-        <div className="file-tasks__filter" role="tablist" aria-label="Filter tasks">
-          {FILTERS.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              role="tab"
-              aria-selected={filter === option.id}
-              className={`file-tasks__filter-button${filter === option.id ? ' file-tasks__filter-button--active' : ''}`}
-              onClick={() => onFilterChange(option.id)}
-            >
-              {option.label}
-            </button>
-          ))}
+      <Search label="Search tasks" value={query} onChange={onQueryChange} count={count} />
+      <div className="file-tasks__options">
+        <div className="file-tasks__filter">
+          {showFilter ? (
+            <FilterStrip
+              label="Filter tasks"
+              value={filter}
+              options={FILTERS.map((option) => ({ value: option.id, label: option.label }))}
+              onChange={(next) => onFilterChange(next as TaskFilter)}
+            />
+          ) : null}
         </div>
-      ) : null}
-      <div className={`file-tasks__search${query ? ' file-tasks__search--active' : ''}`}>
-        <span className="file-tasks__search-icon" aria-hidden="true">
-          <SearchIcon />
-        </span>
-        <input
-          className="file-tasks__search-input"
-          type="search"
-          placeholder="Search tasks…"
-          value={query}
-          onChange={(event) => onQueryChange(event.target.value)}
-          aria-label="Search tasks"
-        />
-        {query ? (
-          <button type="button" className="file-tasks__search-clear" onClick={() => onQueryChange('')} aria-label="Clear search">
-            ✕
-          </button>
-        ) : null}
+        <div className="file-tasks__toolbar-actions">
+          <ViewOptionMenu
+            id="task-layout"
+            name="Layout"
+            label="Task layout"
+            value={view}
+            options={VIEWS}
+            onChange={onViewChange}
+          />
+          {children}
+        </div>
       </div>
-      {children ? <div className="file-tasks__toolbar-actions">{children}</div> : null}
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import type { IDockviewPanelProps } from 'dockview-react';
+import { Banner, Dark, EmptyState, Page, Placeholder } from '@terminay/design-system';
 import { LANGUAGE_CAPABILITY, TerminayClientFacade } from '@terminay/client-core';
 import {
 	type CSSProperties,
@@ -1323,24 +1324,37 @@ function CanonicalFilePanel(
 
 	if (!fileInfo && loadError) {
 		return (
-			<div className="file-panel file-panel--load-error" role="alert">
-				<strong>Unable to load file</strong>
-				<span>{loadError}</span>
-				<button
-					type="button"
-					onClick={() => {
-						setLoadError(null);
-						setLoadRequest((request) => request + 1);
-					}}
-				>
-					Retry
-				</button>
+			<div className="file-panel file-panel--load-error">
+				<Dark>
+					<Page label="File" panes>
+						<Banner
+							role="alert"
+							title="Unable to load file"
+							detail={loadError}
+							action={{
+								label: 'Retry',
+								onPress: () => {
+									setLoadError(null);
+									setLoadRequest((request) => request + 1);
+								},
+							}}
+						/>
+					</Page>
+				</Dark>
 			</div>
 		);
 	}
 
 	if (!fileInfo) {
-		return <div className="file-panel file-panel--loading">Loading file…</div>;
+		return (
+			<div className="file-panel file-panel--loading">
+				<Dark>
+					<Page label="File" panes>
+						<Placeholder rows={6} waitingFor="Loading file" />
+					</Page>
+				</Dark>
+			</div>
+		);
 	}
 
 	const capabilities = detectFileCapabilities(fileInfo, { pagePreview });
@@ -1375,6 +1389,12 @@ function CanonicalFilePanel(
 				} as CSSProperties
 			}
 		>
+			<Dark>
+			<Page
+				label={fileInfo.name}
+				panes
+				header={
+					<>
 			{conflict ? (
 				<FileConflictBanner
 					onKeepLocal={() => {
@@ -1448,7 +1468,9 @@ function CanonicalFilePanel(
 					/>
 				) : null}
 			</div>
-
+					</>
+				}
+			>
 			<div className="file-panel__body">
 				{effectiveMode === 'document' ? renderDocumentationSurface(
 					fileInfo,
@@ -1515,7 +1537,7 @@ function CanonicalFilePanel(
 						/>
 					) : (
 						<div className="file-preview-unsupported">
-							Text view is not available for this binary file. Use HEX instead.
+							<EmptyState text="Text view is not available for this binary file. Use HEX instead." />
 						</div>
 					)
 				) : null}
@@ -1577,6 +1599,8 @@ function CanonicalFilePanel(
 					/>
 				) : null}
 			</div>
+			</Page>
+			</Dark>
 		</div>
 	);
 }
@@ -1602,7 +1626,7 @@ function renderDocumentationSurface(
 	if (reason !== 'ready') {
 		return (
 			<div className="file-preview-unsupported" role="alert">
-				{documentationUnsupportedMessage(reason)}
+				<EmptyState text={documentationUnsupportedMessage(reason)} />
 			</div>
 		);
 	}

@@ -90,7 +90,7 @@ test('dirty file edits stay local until saved even after an external write', asy
     )
     .toContain('local draft')
 
-  const conflict = mainWindow.locator('.file-conflict-banner')
+  const conflict = mainWindow.locator('[data-file-conflict="true"]')
   await expect(conflict).toContainText('changed on disk')
   await conflict.getByRole('button', { name: 'Keep local edits' }).click()
   await expect(conflict).toHaveCount(0)
