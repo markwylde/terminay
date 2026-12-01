@@ -328,6 +328,7 @@
 	outline: 0;
 	color: var(--tds-strong);
 	text-align: left;
+	font-size: var(--tds-input);
 }
 
 .recordings-select-caret {

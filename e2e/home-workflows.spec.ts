@@ -459,9 +459,9 @@ test('On a phone, Workflows is a compact section page with tabs, a View options 
 	// Remember a non-default view: by project, as rows, with narrow columns.
 	await chooseView(mainWindow, 'group', 'project');
 	await chooseView(mainWindow, 'layout', 'rows');
-	const narrowColumns = section(mainWindow).getByRole('button', { name: 'Narrow columns' });
+	const narrowColumns = section(mainWindow).getByRole('switch', { name: 'Narrow columns' });
 	await narrowColumns.click();
-	await expect(narrowColumns).toHaveAttribute('aria-pressed', 'true');
+	await expect(narrowColumns).toBeChecked();
 	await shot(mainWindow, testInfo, '10-desktop');
 
 	// A Home tab exactly 600px wide is narrow; 601px is not.
@@ -647,5 +647,5 @@ test('On a phone, Workflows is a compact section page with tabs, a View options 
 	// Each menu's button names the option in force.
 	await expect(viewMenu(mainWindow, 'group')).toHaveText('Group: Project');
 	await expect(viewMenu(mainWindow, 'layout')).toHaveText('Layout: Rows');
-	await expect(narrowColumns).toHaveAttribute('aria-pressed', 'true');
+	await expect(narrowColumns).toBeChecked();
 });

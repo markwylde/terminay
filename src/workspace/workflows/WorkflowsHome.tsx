@@ -25,6 +25,7 @@ import {
 	Placeholder,
 	Search,
 	Section,
+	Switch,
 	SwitchRow,
 } from '@terminay/design-system';
 import { ChevronDown, SlidersHorizontal } from 'lucide-react';
@@ -515,20 +516,26 @@ function WorkflowsToolbar(props: {
 						)}
 						<ViewMenu {...sort} onChange={(value) => onChange({ sort: value })} />
 						<ViewMenu {...notes} onChange={(value) => onChange({ notes: value })} />
-						<Button
-							pressed={view.showFinished}
-							data-workflows-home-toggle="finished"
-							onClick={() => onChange({ showFinished: !view.showFinished })}
-						>
-							Show finished
-						</Button>
-						<Button
-							pressed={view.narrow}
-							data-workflows-home-toggle="narrow"
-							onClick={() => onChange({ narrow: !view.narrow })}
-						>
-							Narrow columns
-						</Button>
+						{/* biome-ignore lint/a11y/noLabelWithoutControl: the switch is the label's control. */}
+						<label className="workflows-home__switch">
+							<span>Show finished</span>
+							<Switch
+								label="Show finished"
+								checked={view.showFinished}
+								onChange={(showFinished) => onChange({ showFinished })}
+								data={{ 'data-workflows-home-toggle': 'finished' }}
+							/>
+						</label>
+						{/* biome-ignore lint/a11y/noLabelWithoutControl: the switch is the label's control. */}
+						<label className="workflows-home__switch">
+							<span>Narrow columns</span>
+							<Switch
+								label="Narrow columns"
+								checked={view.narrow}
+								onChange={(narrow) => onChange({ narrow })}
+								data={{ 'data-workflows-home-toggle': 'narrow' }}
+							/>
+						</label>
 					</CardPart>
 				)}
 				{compact && optionsOpen ? (

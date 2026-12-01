@@ -369,3 +369,14 @@
 .workflows-home--compact .workflows-home__fold {
 	min-height: 36px;
 }
+
+/* An on/off view option beside the menus: its words, then its switch. */
+.workflows-home__switch {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	color: var(--tds-text);
+	font-size: var(--tds-size-body);
+	white-space: nowrap;
+	cursor: pointer;
+}

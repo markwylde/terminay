@@ -561,7 +561,9 @@ export function BotsWidget({ overview, actions, now }: HomeWidgetProps) {
 							title={item.bot.name}
 							detail={`${STATUSES[item.activity]} · Environment ${statusWords(ENVIRONMENT_STATUS[item.environment]).toLowerCase()}${serverSuffix(item)}`}
 							value={
-								item.needsYou > 0 ? `${item.needsYou} waiting` : undefined
+								item.needsYou > 0
+									? `${STATUSES['needs-you']}: ${item.needsYou}`
+									: undefined
 							}
 						/>
 					</li>
