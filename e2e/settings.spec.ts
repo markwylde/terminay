@@ -1,5 +1,6 @@
 import { gzipSync } from 'node:zlib'
 import type { Page } from '@playwright/test'
+import { builtInExtensionStates, isUnsettledExtensionState } from '../scripts/support/built-in-extension-states.mjs'
 import { defaultTerminalSettings, normalizeTerminalSettings } from '../src/terminalSettings'
 import { expect, test } from './fixtures'
 import {
@@ -45,6 +46,14 @@ test('shows selected-server extensions and installs an uploaded extension', asyn
   await expect(settingsWindow.locator('[data-settings-more]')).toHaveCount(0)
   await expect(settingsWindow.locator('.settings-list-section-title')).toContainText(['Built-in'])
   await expect(listItem(settingsWindow, 'Built-in Agents')).toContainText('On')
+  // The Windows installer probe reads the built-in states with this same
+  // reader after a merge; it must find them here first.
+  await expect
+    .poll(async () => {
+      const states = await builtInExtensionStates(settingsWindow)
+      return states !== undefined && states.length > 0 && !states.some(isUnsettledExtensionState) && states.includes('On')
+    })
+    .toBe(true)
   await expect(settingsCategoryCount(settingsWindow, 'Extensions')).toHaveText(/\d+/u)
 
   await listItem(settingsWindow, 'Built-in Agents').click()

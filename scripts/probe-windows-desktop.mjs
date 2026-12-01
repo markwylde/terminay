@@ -32,6 +32,7 @@ import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
 import { _electron as electron } from '@playwright/test';
+import { builtInExtensionStates, isUnsettledExtensionState } from './support/built-in-extension-states.mjs';
 
 function argument(name) {
 	const index = process.argv.indexOf(name);
@@ -546,21 +547,12 @@ try {
 			.first()
 			.click();
 		const settings = (await opened) ?? window;
-		// The built-in list reads "<name> <state>" per extension, between its
-		// BUILT-IN and CUSTOM headings.
-		const builtIns = async () => {
-			const text = await settings.locator('body').innerText();
-			const start = text.indexOf('BUILT-IN');
-			const end = text.indexOf('CUSTOM', start);
-			return start < 0 || end < 0 ? undefined : text.slice(start + 'BUILT-IN'.length, end).trim();
-		};
-		let listed;
+		let lines;
 		await until(async () => {
-			listed = await builtIns();
-			return listed !== undefined && !/\b(Starting|Pending|Installing)\b/u.test(listed);
+			lines = await builtInExtensionStates(settings);
+			return lines !== undefined && lines.length > 0 && !lines.some(isUnsettledExtensionState);
 		}, 'the built-in extensions never settled');
 		if (settings !== window) await settings.close();
-		const lines = listed.split('\n').map((line) => line.trim()).filter(Boolean);
 		// A built-in that declares only other platforms reads "Not available on
 		// Windows"; anything else that is not on is a fault.
 		if (lines.some((line) => ['Failed', 'Incompatible', 'Quarantined'].includes(line)))
