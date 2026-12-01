@@ -15,7 +15,7 @@ export function ErrorBanner({
 } & { [key: `data-${string}`]: string | undefined }): ReactElement {
 	return createElement(
 		'div',
-		{ className: 'error-banner', ...data },
+		{ className: 'error-banner tds-dark', ...data },
 		createElement('span', { className: 'error-banner__message' }, children),
 		createElement(
 			'button',

@@ -29,6 +29,7 @@ import { WebglAddon } from '@xterm/addon-webgl';
 import type { IBufferRange, ILinkHandler } from '@xterm/xterm';
 import { Terminal } from '@xterm/xterm';
 import type { IDockviewPanelProps } from 'dockview-react';
+import { Button, IconButton } from '@terminay/design-system';
 import { KeyboardOff, Lock } from 'lucide-react';
 import type {
 	ClipboardEvent as ReactClipboardEvent,
@@ -3581,7 +3582,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 				</div>
 			) : null}
 			{isSearchOpen ? (
-				<search className="terminal-search" aria-label="Search terminal output">
+				<search className="terminal-search tds-dark" aria-label="Search terminal output">
 					<input
 						ref={searchInputRef}
 						type="search"
@@ -3618,36 +3619,27 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 							? `${searchSummary.index}/${searchSummary.count}`
 							: '0 results'}
 					</span>
-					<button
-						type="button"
-						className="terminal-search-button"
+					<Button
+						kind="quiet"
 						onClick={goToPreviousResult}
 						aria-label="Previous match"
 					>
-						↑
-					</button>
-					<button
-						type="button"
-						className="terminal-search-button"
+						Previous
+					</Button>
+					<Button
+						kind="quiet"
 						onClick={goToNextResult}
 						aria-label="Next match"
 					>
-						↓
-					</button>
-					<button
-						type="button"
-						className="terminal-search-button"
-						onClick={closeSearch}
-						aria-label="Close search"
-					>
-						✕
-					</button>
+						Next
+					</Button>
+					<IconButton icon="close" label="Close search" onClick={closeSearch} />
 				</search>
 			) : null}
 			{terminalPresentation?.role === 'read_only' &&
 			!presentationUnavailable ? (
 				<div
-					className="terminal-presentation-control"
+					className="terminal-presentation-control tds-dark"
 					role="status"
 					aria-live="polite"
 				>
@@ -3656,8 +3648,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 							? 'No device currently controls this terminal.'
 							: 'Another device is controlling this terminal.'}
 					</span>
-					<button
-						type="button"
+					<Button
 						aria-label={
 							terminalPresentation.holder === undefined
 								? 'Take control of terminal'
@@ -3678,7 +3669,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 						{terminalPresentation.holder === undefined
 							? 'Take control'
 							: 'Take back control'}
-					</button>
+					</Button>
 				</div>
 			) : null}
 			{mcpApprovals === undefined ? null : (
@@ -3735,9 +3726,8 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 				/>
 			)}
 			{touchSelectionCopy ? (
-				<button
-					type="button"
-					className="terminal-touch-selection-copy"
+				<Button
+					className="terminal-touch-selection-copy tds-dark"
 					style={{
 						left: `${touchSelectionCopy.x}px`,
 						top: `${touchSelectionCopy.y}px`,
@@ -3745,7 +3735,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 					onClick={copyTouchSelection}
 				>
 					Copy
-				</button>
+				</Button>
 			) : null}
 			{/* Bottom overlays share one stack inside the terminal's area (beside the
 			    workflow panel, above the drawer and app-window rail), so none covers
@@ -3754,7 +3744,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 			fileDropProgress ||
 			terminalPasteProgress ||
 			(serverTerminalError && !connectionReconnecting) ? (
-				<div className="terminal-panel-bottom-overlays">
+				<div className="terminal-panel-bottom-overlays tds-dark">
 					{fileDropProgress ? (
 						<div className="terminal-paste-progress">
 							<span
@@ -3768,8 +3758,8 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 								max={Math.max(fileDropProgress.totalBytes, 1)}
 								value={fileDropProgress.sentBytes}
 							/>
-							<button
-								type="button"
+							<Button
+								kind="quiet"
 								onMouseDown={(event) => event.preventDefault()}
 								onClick={() => {
 									fileDropAbortRef.current?.abort();
@@ -3777,7 +3767,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 								}}
 							>
 								Stop
-							</button>
+							</Button>
 						</div>
 					) : null}
 					{terminalPasteProgress ? (
@@ -3799,23 +3789,23 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 								max={terminalPasteProgress.totalBytes}
 								value={terminalPasteProgress.completedBytes}
 							/>
-							<button
-								type="button"
+							<Button
+								kind="quiet"
 								onMouseDown={(event) => event.preventDefault()}
 								onClick={() => cancelTerminalPasteRef.current()}
 							>
 								Stop
-							</button>
+							</Button>
 						</div>
 					) : null}
 					{terminalInputNotice ? (
 						<div className="terminal-input-notice" role="alert">
 							<span>{terminalInputNotice.message}</span>
-							<button type="button" disabled={!terminalInputNotice.canContinue} onClick={() => {
+							<Button off={!terminalInputNotice.canContinue} onClick={() => {
 								if (!resumeTerminalInputRef.current()) return;
 								setTerminalInputNotice(null);
 								terminalRef.current?.focus();
-							}}>{!terminalInputNotice.canContinue ? 'Waiting for terminal' : terminalInputNotice.kind === 'overflow' ? 'Continue typing' : 'Dismiss'}</button>
+							}}>{!terminalInputNotice.canContinue ? 'Waiting for terminal' : terminalInputNotice.kind === 'overflow' ? 'Continue typing' : 'Dismiss'}</Button>
 						</div>
 					) : null}
 					{serverTerminalError && !connectionReconnecting ? (
@@ -3825,12 +3815,9 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 								presentationUnavailable,
 								sessionEnded: terminalSessionEnded,
 							}) ? (
-								<button
-									type="button"
-									onClick={() => retryServerAttachmentRef.current()}
-								>
+								<Button onClick={() => retryServerAttachmentRef.current()}>
 									Retry connection
-								</button>
+								</Button>
 							) : null}
 						</div>
 					) : null}
@@ -3838,7 +3825,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 			) : null}
 			{isClipboardFallbackOpen ? (
 				<div
-					className="terminal-clipboard-fallback"
+					className="terminal-clipboard-fallback tds-dark"
 					role="dialog"
 					aria-modal="true"
 					aria-label="Paste into terminal"
@@ -3864,11 +3851,8 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 						}}
 					/>
 					<div className="terminal-clipboard-fallback__actions">
-						<button type="button" onClick={closeClipboardFallback}>
-							Cancel
-						</button>
-						<button
-							type="button"
+						<Button
+							kind="primary"
 							onPointerDown={(event) => event.preventDefault()}
 							onClick={() =>
 								commitClipboardFallbackText(
@@ -3877,7 +3861,8 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 							}
 						>
 							Insert
-						</button>
+						</Button>
+						<Button onClick={closeClipboardFallback}>Cancel</Button>
 					</div>
 				</div>
 			) : null}

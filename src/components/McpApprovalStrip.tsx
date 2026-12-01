@@ -1,4 +1,5 @@
 import type { McpApprovalDecision } from '@terminay/client-core';
+import { Button } from '@terminay/design-system';
 import { useEffect, useState } from 'react';
 import type { TerminalMcpApprovals } from '../workspace/mcpApprovals/useServerMcpApprovals';
 
@@ -31,7 +32,7 @@ export function McpApprovalStrip({ pending }: { readonly pending: TerminalMcpApp
 	const count = pending.approvals.length;
 	return (
 		<section
-			className="terminal-mcp-approval"
+			className="terminal-mcp-approval tds-dark"
 			role="alert"
 			aria-label="MCP permission request"
 			data-mcp-approval-id={approval.id}
@@ -47,14 +48,11 @@ export function McpApprovalStrip({ pending }: { readonly pending: TerminalMcpApp
 				</span>
 			</div>
 			{approval.details.length > 0 ? (
-				<button
-					type="button"
-					className="terminal-mcp-approval-toggle"
-					aria-expanded={expanded}
-					onClick={() => setExpanded((value) => !value)}
-				>
-					{expanded ? 'Hide details' : 'Show details'}
-				</button>
+				<div className="terminal-mcp-approval-actions">
+					<Button kind="quiet" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
+						{expanded ? 'Hide details' : 'Show details'}
+					</Button>
+				</div>
 			) : null}
 			{expanded ? (
 				<dl className="terminal-mcp-approval-details">
@@ -67,22 +65,21 @@ export function McpApprovalStrip({ pending }: { readonly pending: TerminalMcpApp
 					))}
 				</dl>
 			) : null}
-			{error === undefined ? null : <p className="terminal-mcp-approval-error">{error}</p>}
+			{error === undefined ? null : (
+				<p className="terminal-mcp-approval-error" role="alert">
+					{error}
+				</p>
+			)}
 			<div className="terminal-mcp-approval-actions">
-				<button type="button" disabled={busy} onClick={() => decide('once')}>
+				<Button kind="primary" busy={busy} onClick={() => decide('once')}>
 					Allow One Time
-				</button>
-				<button type="button" disabled={busy} onClick={() => decide('session')}>
+				</Button>
+				<Button busy={busy} onClick={() => decide('session')}>
 					Allow This Session
-				</button>
-				<button
-					type="button"
-					className="terminal-mcp-approval-decline"
-					disabled={busy}
-					onClick={() => decide('decline')}
-				>
+				</Button>
+				<Button kind="danger" busy={busy} onClick={() => decide('decline')}>
 					Decline
-				</button>
+				</Button>
 			</div>
 		</section>
 	);
