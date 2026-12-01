@@ -79,7 +79,11 @@ test('folder panel supports view modes navigation and refresh', async ({ createW
         )
         const list = row.closest('.folder-viewer__list') as HTMLElement
         const scroller = list.parentElement as HTMLElement
+        const heads = Array.from(
+          list.querySelectorAll('.folder-viewer__list-header > *'),
+        ).filter((head) => (head as HTMLElement).getBoundingClientRect().width > 0)
         return {
+          heads: heads.map((head) => head.textContent?.replace(/[▲▼]/u, '').trim()),
           detailsUnderName: size.top >= name.bottom - 1 && Math.abs(size.top - modified.top) <= 1,
           sizeFirst: size.left < modified.left && modified.left < type.left,
           createdHidden: created.width === 0,
@@ -89,9 +93,25 @@ test('folder panel supports view modes navigation and refresh', async ({ createW
         }
       }),
     )
-    .toEqual({ detailsUnderName: true, sizeFirst: true, createdHidden: true, fits: true })
+    .toEqual({
+      heads: ['Name'],
+      detailsUnderName: true,
+      sizeFirst: true,
+      createdHidden: true,
+      fits: true,
+    })
+  // The sorts the hidden heads offered are in the header's More menu.
+  await mainWindow
+    .locator('.folder-viewer:visible')
+    .getByRole('button', { name: 'More', exact: true })
+    .dispatchEvent('click')
+  await expect(mainWindow.getByText('Sort by permissions', { exact: true })).toBeVisible()
+  await mainWindow.getByText('Sort by size', { exact: true }).dispatchEvent('click')
   await browserWindow.evaluate((win, bounds) => win.setBounds(bounds), wideBounds)
   await expect(listHeader).toBeVisible()
+  await expect(listHeader.getByRole('button', { name: /^Size/ })).toContainText('▲')
+  await listHeader.getByRole('button', { name: /^Name/ }).click()
+  await expect(listHeader.getByRole('button', { name: /^Name/ })).toContainText('▲')
 
   const upRow = mainWindow.locator('.folder-viewer__list-row--up')
   await expect(upRow).toBeVisible()

@@ -4,7 +4,7 @@
 	height: 100%;
 	min-height: 0;
 	color: var(--tds-text);
-	background: var(--tab-bg, var(--tds-terminal));
+	background: var(--tds-page);
 }
 
 /* Where the folder is and what it holds: quiet, beside its name when there
@@ -50,7 +50,7 @@
 	flex: 1;
 	min-height: 0;
 	overflow: auto;
-	background: var(--tab-bg, var(--tds-terminal));
+	background: var(--tds-page);
 }
 
 .folder-viewer__tree {
@@ -219,15 +219,15 @@
 		grid-column: 2;
 	}
 
+	/* Rows have no columns here, so only Name is headed; the other sorts are
+	   in the header's More menu. */
 	.folder-viewer__list-header {
 		display: flex;
-		flex-wrap: wrap;
-		gap: 0 16px;
+		padding-block: 0;
 	}
 
-	.folder-viewer__list-header > :nth-child(n) {
-		display: block;
-		order: 0;
+	.folder-viewer__list-header > :nth-child(n + 2) {
+		display: none;
 	}
 }
 
@@ -236,7 +236,7 @@
 	top: 0;
 	z-index: 1;
 	min-height: 30px;
-	background: var(--tab-bg, #0d1014);
+	background: var(--tds-page);
 	border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 	cursor: default;
 	font-size: 11px;
