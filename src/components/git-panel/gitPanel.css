@@ -268,9 +268,13 @@
 
 /* --- Signing in to a forge for a worktree ---------------------------------- */
 
+/* The window's edge is the shared one; the parts inside start on it. */
 .worktree-sign-in-dialog {
+	padding: 4px var(--tds-g) 16px;
+}
+
+.worktree-sign-in-dialog > * {
 	--tds-g: 0px;
-	padding: 4px 16px 16px;
 }
 
 .worktree-sign-in-dialog__text {

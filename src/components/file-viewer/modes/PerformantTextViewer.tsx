@@ -447,7 +447,7 @@ export function PerformantTextViewer({
 					<span>Ranged mode is required above 128 MB</span>
 				)}
 			</div>
-			{error ? <Banner role="alert" title="Could not switch to Monaco" detail={error} /> : null}
+			{error ? <Banner role="alert" title="This file could not be shown in full" detail={error} /> : null}
 			<div
 				ref={viewportRef}
 				className="file-viewer-virtual-surface file-performant-text-viewer__viewport"

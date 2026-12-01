@@ -3748,7 +3748,7 @@ button.macro-launcher-close:focus-visible {
   position: absolute;
   z-index: 6;
   min-width: 84px;
-  min-height: 36px;
+  min-height: var(--tds-hit);
   background: var(--tds-overlay);
   border-color: var(--tds-overlay-edge);
   box-shadow: 0 6px 12px var(--tds-shadow);

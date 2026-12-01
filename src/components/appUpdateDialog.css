@@ -4,12 +4,16 @@
 	color: var(--tds-working);
 }
 
+/* The window's edge is the shared one; the parts inside start on it. */
 .app-update-dialog {
-	--tds-g: 0px;
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
-	padding: 16px;
+	padding: 16px var(--tds-g);
+}
+
+.app-update-dialog > * {
+	--tds-g: 0px;
 }
 
 .app-update-dialog__summary {

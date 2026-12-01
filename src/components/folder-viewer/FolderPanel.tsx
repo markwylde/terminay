@@ -473,7 +473,7 @@ function FolderHeader({
 				<Banner
 					title={`Calculating the size of ${sizeJob.name}`}
 					detail={`${formatSize(sizeJob.size)} · ${sizeJob.entryCount.toLocaleString()} items scanned`}
-					action={{ label: 'Cancel', onPress: onCancelSize }}
+					action={{ label: 'Stop', onPress: onCancelSize }}
 					data={{ 'data-folder-size-job': sizeJob.path }}
 				/>
 			) : null}
