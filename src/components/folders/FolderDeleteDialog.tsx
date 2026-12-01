@@ -1,3 +1,4 @@
+import { Button, Dark } from '@terminay/design-system';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FolderPanelsAnswer } from '../../workspace/folderDeleteFlow';
 
@@ -34,7 +35,7 @@ export function FolderDeleteDialog({
 	const cancelRef = useRef<HTMLButtonElement | null>(null);
 	const pointerStartedOnBackdropRef = useRef(false);
 	const [outcome, setOutcome] = useState<'move' | 'close'>('move');
-	const title = worktree === undefined ? 'Delete Folder' : 'Delete Worktree';
+	const title = worktree === undefined ? 'Delete folder' : 'Delete worktree';
 	const panels = panelCount === 1 ? '1 panel' : `${panelCount} panels`;
 	const them = panelCount === 1 ? 'it' : 'them';
 
@@ -51,108 +52,100 @@ export function FolderDeleteDialog({
 	}, [onAnswer]);
 
 	return (
-		<div
-			className="project-edit-modal-backdrop"
-			onMouseDown={(event) => {
-				pointerStartedOnBackdropRef.current =
-					event.target === event.currentTarget;
-			}}
-			onMouseUp={(event) => {
-				const shouldCancel =
-					pointerStartedOnBackdropRef.current &&
-					event.target === event.currentTarget;
-				pointerStartedOnBackdropRef.current = false;
-				if (shouldCancel) onAnswer('cancel');
-			}}
-		>
+		<Dark>
 			<div
-				className="project-edit-modal folder-delete-dialog"
-				role="dialog"
-				aria-modal="true"
-				aria-labelledby={titleId}
+				className="folder-delete-dialog-backdrop"
+				onMouseDown={(event) => {
+					pointerStartedOnBackdropRef.current =
+						event.target === event.currentTarget;
+				}}
+				onMouseUp={(event) => {
+					const shouldCancel =
+						pointerStartedOnBackdropRef.current &&
+						event.target === event.currentTarget;
+					pointerStartedOnBackdropRef.current = false;
+					if (shouldCancel) onAnswer('cancel');
+				}}
 			>
-				<div className="project-edit-modal-titlebar">
-					<h2 id={titleId} className="project-edit-modal-title">
+				<div
+					className="folder-delete-dialog tds-alone"
+					role="dialog"
+					aria-modal="true"
+					aria-labelledby={titleId}
+				>
+					<h2 id={titleId} className="folder-delete-dialog__title">
 						{title}
 					</h2>
-				</div>
-				<div className="folder-delete-dialog__body">
-					<div className="folder-delete-dialog__subject">
-						<p className="folder-delete-dialog__text">
-							Delete <strong>{folderName}</strong>?
-						</p>
+					<div className="folder-delete-dialog__body">
+						<div className="folder-delete-dialog__subject">
+							<p className="folder-delete-dialog__text">
+								Delete <strong>{folderName}</strong>?
+							</p>
+							{worktree === undefined ? null : (
+								<p className="folder-delete-dialog__path">{worktree.path}</p>
+							)}
+						</div>
 						{worktree === undefined ? null : (
-							<p className="folder-delete-dialog__path">{worktree.path}</p>
+							<p
+								className="folder-delete-dialog__warning"
+								data-folder-delete-warning=""
+							>
+								{worktree.warning}
+							</p>
+						)}
+						{panelCount === 0 ? null : (
+							<fieldset className="folder-delete-dialog__panels">
+								<legend className="folder-delete-dialog__text">
+									It still holds {panels}. What should happen to {them}?
+								</legend>
+								<label className="folder-delete-dialog__option">
+									<input
+										type="radio"
+										name="folder-delete-panels"
+										value="move"
+										checked={outcome === 'move'}
+										onChange={() => setOutcome('move')}
+									/>
+									<span>
+										<span className="folder-delete-dialog__label">
+											Move to General
+										</span>
+										<span className="folder-delete-dialog__hint">
+											Every terminal keeps running.
+										</span>
+									</span>
+								</label>
+								<label className="folder-delete-dialog__option">
+									<input
+										type="radio"
+										name="folder-delete-panels"
+										value="close"
+										checked={outcome === 'close'}
+										onChange={() => setOutcome('close')}
+									/>
+									<span>
+										<span className="folder-delete-dialog__label">
+											Close {them}
+										</span>
+										{outcome === 'close' ? (
+											<RunningNote running={running} />
+										) : null}
+									</span>
+								</label>
+							</fieldset>
 						)}
 					</div>
-					{worktree === undefined ? null : (
-						<p
-							className="folder-delete-dialog__warning"
-							data-folder-delete-warning=""
-						>
-							{worktree.warning}
-						</p>
-					)}
-					{panelCount === 0 ? null : (
-						<fieldset className="folder-delete-dialog__panels">
-							<legend className="folder-delete-dialog__text">
-								It still holds {panels}. What should happen to {them}?
-							</legend>
-							<label className="folder-delete-dialog__option">
-								<input
-									type="radio"
-									name="folder-delete-panels"
-									value="move"
-									checked={outcome === 'move'}
-									onChange={() => setOutcome('move')}
-								/>
-								<span>
-									<span className="folder-delete-dialog__label">
-										Move to General
-									</span>
-									<span className="folder-delete-dialog__hint">
-										Every terminal keeps running.
-									</span>
-								</span>
-							</label>
-							<label className="folder-delete-dialog__option">
-								<input
-									type="radio"
-									name="folder-delete-panels"
-									value="close"
-									checked={outcome === 'close'}
-									onChange={() => setOutcome('close')}
-								/>
-								<span>
-									<span className="folder-delete-dialog__label">
-										Close {them}
-									</span>
-									{outcome === 'close' ? (
-										<RunningNote running={running} />
-									) : null}
-								</span>
-							</label>
-						</fieldset>
-					)}
-				</div>
-				<div className="project-edit-actions">
-					<button
-						ref={cancelRef}
-						type="button"
-						onClick={() => onAnswer('cancel')}
-					>
-						Cancel
-					</button>
-					<button
-						type="submit"
-						className="folder-delete-dialog__delete"
-						onClick={() => onAnswer(outcome)}
-					>
-						Delete
-					</button>
+					<div className="folder-delete-dialog__actions">
+						<Button kind="danger-filled" onClick={() => onAnswer(outcome)}>
+							Delete
+						</Button>
+						<Button ref={cancelRef} onClick={() => onAnswer('cancel')}>
+							Cancel
+						</Button>
+					</div>
 				</div>
 			</div>
-		</div>
+		</Dark>
 	);
 }
 

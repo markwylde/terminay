@@ -44,7 +44,7 @@ test('a worktree with panels shows its warning, the choice, Cancel, and Delete',
 		panelCount: 2,
 		running: idle,
 	});
-	assert.match(html, /Delete Worktree/);
+	assert.match(html, /Delete worktree/);
 	assert.match(html, /\/repo-feature/);
 	assert.match(html, /This permanently removes it\./);
 	assert.match(html, /still holds 2 panels/);
@@ -64,14 +64,14 @@ test('a worktree with no panels offers no choice about them', () => {
 		panelCount: 0,
 		running: idle,
 	});
-	assert.match(html, /Delete Worktree/);
+	assert.match(html, /Delete worktree/);
 	assert.doesNotMatch(html, /type="radio"/);
 	assert.match(html, />Delete</);
 });
 
 test('a plain folder carries no worktree warning', () => {
 	const html = render({ folderName: 'Notes', panelCount: 1, running: idle });
-	assert.match(html, /Delete Folder/);
+	assert.match(html, /Delete folder/);
 	assert.doesNotMatch(html, /data-folder-delete-warning/);
 	assert.match(html, /still holds 1 panel\./);
 });

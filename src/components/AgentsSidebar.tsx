@@ -1,7 +1,8 @@
+import { Dark, EmptyState, STATUSES, type StatusName } from '@terminay/design-system';
 import { ChevronDown } from 'lucide-react';
 import { memo, useMemo } from 'react';
 import { resolveAgentPresentation } from '../agents/agentPresentation';
-import type { AgentStatusEntry } from '../types/agentStatus';
+import type { AgentState, AgentStatusEntry } from '../types/agentStatus';
 import { useLiveTerminalTitle } from '../shared/useWorkspaceProjection';
 import { AgentStatusIndicator } from './AgentStatusIndicator';
 import './AgentsSidebar.css';
@@ -29,6 +30,15 @@ export type AgentsSidebarProps = {
 	onToggleEntryExpanded: (entryId: string) => void;
 	emptyLabel?: string;
 	className?: string;
+};
+
+/** An agent's state in the eight shared words (rule 39). */
+const STATE_STATUS: Readonly<Record<AgentState, StatusName>> = {
+	working: 'working',
+	waiting: 'needs-you',
+	blocked: 'needs-you',
+	done: 'done',
+	idle: 'idle',
 };
 
 type AgentTreeNode = {
@@ -218,7 +228,12 @@ function AgentRow({
 							{external && entry.kind === 'root' ? (
 								<span className="agents-sidebar__external">External</span>
 							) : null}
-							<span className="agents-sidebar__state">{entry.state}</span>
+							<span
+								className="agents-sidebar__state"
+								data-status={STATE_STATUS[entry.state]}
+							>
+								{STATUSES[STATE_STATUS[entry.state]]}
+							</span>
 						</span>
 						{metadata ? (
 							<span className="agents-sidebar__metadata">{metadata}</span>
@@ -256,7 +271,7 @@ export const AgentsSidebar = memo(function AgentsSidebar({
 	onActivateTerminal,
 	expandedEntryIds,
 	onToggleEntryExpanded,
-	emptyLabel = 'No agents in this project',
+	emptyLabel = 'No agents in this project.',
 	className,
 	onAcknowledgeEntry,
 }: AgentsSidebarProps) {
@@ -274,28 +289,32 @@ export const AgentsSidebar = memo(function AgentsSidebar({
 
 	if (tree.length === 0) {
 		return (
-			<div className={`${classes} agents-sidebar--empty`}>
-				<p className="agents-sidebar__empty">{emptyLabel}</p>
-			</div>
+			<Dark>
+				<div className={`${classes} agents-sidebar--empty tds-alone`}>
+					<EmptyState text={emptyLabel} />
+				</div>
+			</Dark>
 		);
 	}
 
 	return (
-		<nav className={classes} aria-label="Project agents">
-			<ul className="agents-sidebar__tree agents-sidebar__tree--root">
-				{tree.map((root, index) => (
-					<AgentRow
-						key={root.item.entry.entryId}
-						node={root}
-						depth={0}
-						siblingIndex={index}
-						expandedEntryIds={expandedEntries}
-						onToggleEntryExpanded={onToggleEntryExpanded}
-						onActivateTerminal={onActivateTerminal}
-						onAcknowledgeEntry={onAcknowledgeEntry}
-					/>
-				))}
-			</ul>
-		</nav>
+		<Dark>
+			<nav className={`${classes} tds-alone`} aria-label="Project agents">
+				<ul className="agents-sidebar__tree agents-sidebar__tree--root">
+					{tree.map((root, index) => (
+						<AgentRow
+							key={root.item.entry.entryId}
+							node={root}
+							depth={0}
+							siblingIndex={index}
+							expandedEntryIds={expandedEntries}
+							onToggleEntryExpanded={onToggleEntryExpanded}
+							onActivateTerminal={onActivateTerminal}
+							onAcknowledgeEntry={onAcknowledgeEntry}
+						/>
+					))}
+				</ul>
+			</nav>
+		</Dark>
 	);
 });

@@ -5,7 +5,8 @@
 	width: 100%;
 	padding: 4px 0;
 	background: transparent;
-	color: #ffffff;
+	--tds-g: 12px;
+	color: var(--tds-strong);
 	font-size: 13px;
 }
 
@@ -44,16 +45,16 @@
 	width: 16px;
 	height: 16px;
 	cursor: pointer;
-	color: rgba(220, 226, 240, 0.6);
+	color: var(--tds-second);
 }
 
 .agents-sidebar__disclosure:hover {
-	color: rgba(230, 238, 247, 0.85);
+	color: var(--tds-text);
 }
 
 .agents-sidebar__disclosure:focus-visible {
-	outline: 1px solid rgba(87, 183, 255, 0.7);
-	outline-offset: -1px;
+	outline: 2px solid var(--tds-accent);
+	outline-offset: -2px;
 }
 
 .agents-sidebar__disclosure-chevron {
@@ -87,26 +88,26 @@
 }
 
 .agents-sidebar__agent:focus-visible {
-	outline: 1px solid rgba(87, 183, 255, 0.7);
-	outline-offset: -1px;
-	background: rgba(87, 183, 255, 0.08);
+	outline: 2px solid var(--tds-accent);
+	outline-offset: -2px;
+	background: var(--tds-hover);
 }
 
 .agents-sidebar__row--unread {
-	border-left-color: rgba(119, 129, 140, 0.68);
+	border-left-color: var(--tds-disabled);
 }
 
 .agents-sidebar__row--unread[data-agent-state="working"] {
-	border-left-color: rgba(232, 185, 49, 0.72);
+	border-left-color: var(--tds-working);
 }
 
 .agents-sidebar__row--unread[data-agent-state="waiting"],
 .agents-sidebar__row--unread[data-agent-state="blocked"] {
-	border-left-color: rgba(238, 98, 88, 0.72);
+	border-left-color: var(--tds-failed);
 }
 
 .agents-sidebar__row--unread[data-agent-state="done"] {
-	border-left-color: rgba(69, 200, 116, 0.72);
+	border-left-color: var(--tds-done);
 }
 
 .agents-sidebar__content {
@@ -144,8 +145,8 @@
 	height: 16px;
 	padding: 0 5px;
 	border-radius: 8px;
-	background: rgba(255, 255, 255, 0.08);
-	color: rgba(220, 226, 240, 0.6);
+	background: var(--tds-selected);
+	color: var(--tds-second);
 	font-size: 10px;
 	font-weight: 600;
 	font-variant-numeric: tabular-nums;
@@ -155,9 +156,9 @@
 .agents-sidebar__external {
 	flex: 0 0 auto;
 	padding: 0 5px;
-	border: 1px solid rgba(214, 227, 240, 0.18);
+	border: 1px solid var(--tds-line);
 	border-radius: 4px;
-	color: rgba(214, 227, 240, 0.55);
+	color: var(--tds-second);
 	font-size: 9px;
 	font-weight: 600;
 	letter-spacing: 0.04em;
@@ -171,18 +172,21 @@
 
 .agents-sidebar__state {
 	flex: 0 0 auto;
-	font-size: 10px;
+	font-size: 11px;
 	line-height: 16px;
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
-	color: rgba(214, 227, 240, 0.42);
+	color: var(--tds-second);
+}
+
+/* The urgent word keeps the colour of its dot. */
+.agents-sidebar__state[data-status="needs-you"] {
+	color: var(--tds-failed);
 }
 
 .agents-sidebar__metadata {
 	overflow: hidden;
 	font-size: 11px;
 	line-height: 16px;
-	color: rgba(214, 227, 240, 0.48);
+	color: var(--tds-second);
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
@@ -193,24 +197,13 @@
 	max-width: 100%;
 	font-size: 11px;
 	line-height: 16px;
-	color: rgba(214, 227, 240, 0.64);
+	color: var(--tds-text);
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
 .agents-sidebar--empty {
-	display: grid;
-	min-height: 88px;
-	padding: 18px;
-	place-items: center;
-}
-
-.agents-sidebar__empty {
-	margin: 0;
-	color: rgba(214, 227, 240, 0.4);
-	font-size: 12px;
-	line-height: 16px;
-	text-align: center;
+	color: var(--tds-second);
 }
 
 @media (prefers-reduced-motion: reduce) {

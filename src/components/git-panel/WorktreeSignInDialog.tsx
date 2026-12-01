@@ -1,5 +1,6 @@
+import { Banner, Button, Dark, Field } from '@terminay/design-system';
 import { KeyRound } from 'lucide-react';
-import { type JSX, useId, useState } from 'react';
+import { type JSX, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { openExternalUrl } from '../../host/nativeActions';
 import { InPageWindow } from '../../shared/inPageWindow/InPageWindow';
@@ -21,11 +22,12 @@ export function WorktreeSignInDialog({
 	prompt,
 	onRespond,
 }: WorktreeSignInDialogProps): JSX.Element {
-	const tokenId = useId();
 	const [step, setStep] = useState<'ask' | 'token'>('ask');
 	const [token, setToken] = useState('');
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	// Save token was pressed with nothing typed (rule 34).
+	const [asked, setAsked] = useState(false);
 	const host = new URL(prompt.origin).host;
 
 	const respond = async (choice: WorktreeSignInChoice, value?: string) => {
@@ -39,6 +41,14 @@ export function WorktreeSignInDialog({
 		}
 	};
 
+	const save = () => {
+		if (token.trim().length === 0) {
+			setAsked(true);
+			return;
+		}
+		void respond('accept', token.trim());
+	};
+
 	return createPortal(
 		<InPageWindow
 			busy={busy}
@@ -48,8 +58,9 @@ export function WorktreeSignInDialog({
 			title={`${prompt.provider} detected`}
 			onClose={() => void respond('later')}
 		>
+			<Dark>
 			<div
-				className="project-edit-modal worktree-sign-in-dialog"
+				className="worktree-sign-in-dialog tds-alone"
 				data-terminay-worktree-sign-in="true"
 			>
 				{step === 'ask' ? (
@@ -59,98 +70,80 @@ export function WorktreeSignInDialog({
 						We need to authenticate you.
 					</p>
 				) : (
-					<form
-						className="worktree-sign-in-dialog__form"
-						onSubmit={(event) => {
-							event.preventDefault();
-							if (token.trim().length > 0) void respond('accept', token.trim());
+					<Field
+						label={`${prompt.provider} access token for ${host}`}
+						name="token"
+						type="password"
+						autoComplete="off"
+						spellCheck={false}
+						autoFocus
+						value={token}
+						onChange={(value) => {
+							setToken(value);
+							setAsked(false);
 						}}
-					>
-						<label htmlFor={tokenId} className="worktree-sign-in-dialog__label">
-							{prompt.provider} access token for {host}
-						</label>
-						<input
-							id={tokenId}
-							type="password"
-							autoComplete="off"
-							spellCheck={false}
-							autoFocus
-							value={token}
-							disabled={busy}
-							onChange={(event) => setToken(event.target.value)}
-						/>
-						<p className="worktree-sign-in-dialog__hint">
-							A token with read access to repositories is enough. It is stored
-							in this server's vault.
-							{prompt.tokenPageUrl === undefined ? null : (
-								<>
-									{' '}
-									<button
-										type="button"
-										className="worktree-sign-in-dialog__link"
-										onClick={() =>
-											void openExternalUrl(prompt.tokenPageUrl as string)
-										}
-									>
-										Create a token
-									</button>
-								</>
-							)}
-						</p>
-					</form>
+						onKeyDown={(event) => {
+							if (event.key === 'Enter') save();
+						}}
+						error={
+							asked && token.trim().length === 0
+								? 'Paste an access token.'
+								: undefined
+						}
+						help={
+							<>
+								A token with read access to repositories is enough. It is
+								stored in this server's vault.
+								{prompt.tokenPageUrl === undefined ? null : (
+									<>
+										{' '}
+										<Button
+											kind="quiet"
+											onClick={() =>
+												void openExternalUrl(prompt.tokenPageUrl as string)
+											}
+										>
+											Create a token
+										</Button>
+									</>
+								)}
+							</>
+						}
+					/>
 				)}
 				{error ? (
-					<div className="worktree-sign-in-dialog__error" role="alert">
-						{error}
-					</div>
+					<Banner
+						role="alert"
+						title="The token was not saved"
+						detail={error}
+					/>
 				) : null}
-				<div className="project-edit-actions">
+				<div className="worktree-sign-in-dialog__actions">
 					{step === 'ask' ? (
 						<>
-							<button
-								type="button"
-								disabled={busy}
-								onClick={() => void respond('never')}
-							>
-								Don't ask me about {prompt.provider} again
-							</button>
-							<button
-								type="button"
-								disabled={busy}
-								onClick={() => void respond('later')}
-							>
-								No, maybe later
-							</button>
-							<button
-								type="button"
-								className="worktree-sign-in-dialog__primary"
-								disabled={busy}
-								onClick={() => setStep('token')}
-							>
+							<Button kind="primary" busy={busy} onClick={() => setStep('token')}>
 								Yes
-							</button>
+							</Button>
+							<Button off={busy} onClick={() => void respond('later')}>
+								No, maybe later
+							</Button>
+							<Button off={busy} onClick={() => void respond('never')}>
+								Don't ask me about {prompt.provider} again
+							</Button>
 						</>
 					) : (
 						<>
-							<button
-								type="button"
-								disabled={busy}
-								onClick={() => setStep('ask')}
-							>
+							<Button kind="primary" busy={busy} onClick={save}>
+								Save token
+							</Button>
+							<Button off={busy} onClick={() => setStep('ask')}>
 								Back
-							</button>
-							<button
-								type="button"
-								className="worktree-sign-in-dialog__primary"
-								disabled={busy || token.trim().length === 0}
-								onClick={() => void respond('accept', token.trim())}
-							>
-								{busy ? 'Saving…' : 'Save token'}
-							</button>
+							</Button>
 						</>
 					)}
 				</div>
 			</div>
+			</Dark>
 		</InPageWindow>,
 		document.body,
 	);

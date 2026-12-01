@@ -1,7 +1,9 @@
+import { Banner, Dark } from '@terminay/design-system';
 import { GitBranch } from 'lucide-react';
 import type { JSX } from 'react';
 import type { GitChangeEntry } from '../../types/terminay';
 import type { FolderChanges } from '../../workspace/folderWorktree';
+import { ChangesLoading, ChangesNote } from './ChangesNote';
 import { GitPanel } from './GitPanel';
 import './gitPanel.css';
 
@@ -29,9 +31,14 @@ export type ChangesPaneProps = {
  */
 export function ChangesPane(props: ChangesPaneProps): JSX.Element {
 	return (
-		<div className="changes-pane" data-changes-state={props.changes.kind}>
-			<ChangesBody {...props} />
-		</div>
+		<Dark>
+			<div
+				className="changes-pane tds-alone"
+				data-changes-state={props.changes.kind}
+			>
+				<ChangesBody {...props} />
+			</div>
+		</Dark>
 	);
 }
 
@@ -48,22 +55,13 @@ function ChangesBody({
 	onOpenTerminal,
 	onRename,
 }: ChangesPaneProps): JSX.Element {
-	if (changes.kind === 'loading')
-		return <div className="git-panel__message">Loading…</div>;
+	if (changes.kind === 'loading') return <ChangesLoading />;
 	if (changes.kind === 'git-unavailable')
-		return <div className="git-panel__message">Git is not available</div>;
+		return <ChangesNote text="Git is not available" />;
 	if (changes.kind === 'not-a-repository')
-		return (
-			<div className="git-panel__message">
-				This folder is not in a Git repository
-			</div>
-		);
+		return <ChangesNote text="This folder is not in a Git repository" />;
 	if (changes.kind === 'worktree-unlisted')
-		return (
-			<div className="git-panel__message">
-				Git does not list this folder&apos;s worktree
-			</div>
-		);
+		return <ChangesNote text="Git does not list this folder's worktree" />;
 
 	const { worktree } = changes;
 	return (
@@ -78,19 +76,23 @@ function ChangesBody({
 					{worktree.branch ?? 'No branch'}
 				</span>
 				{isDeleting ? (
-					<span className="changes-pane__activity">deleting…</span>
+					<span className="changes-pane__activity">Deleting…</span>
 				) : isPulling ? (
-					<span className="changes-pane__activity">pulling…</span>
+					<span className="changes-pane__activity">Pulling…</span>
 				) : null}
 			</div>
 			{isDeleting ? null : worktree.errorMessage ? (
-				<div className="git-panel__message">{worktree.errorMessage}</div>
-			) : worktree.isBare ? (
-				<div className="git-panel__message">Bare worktree</div>
-			) : worktree.isPrunable ? (
 				<div className="git-panel__message">
-					Working tree is missing. Delete it to remove Git&apos;s record.
+					<Banner
+						role="alert"
+						title="The changes could not be read"
+						detail={worktree.errorMessage}
+					/>
 				</div>
+			) : worktree.isBare ? (
+				<ChangesNote text="Bare worktree" />
+			) : worktree.isPrunable ? (
+				<ChangesNote text="Working tree is missing. Delete it to remove Git's record." />
 			) : (
 				<GitPanel
 					status={changes.status}

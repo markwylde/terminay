@@ -123,12 +123,12 @@ test('a pull the server did not apply is reported with its message', () => {
 test('a worktree being pulled shows that its pull is running', () => {
 	const worktree = makeWorktree();
 	const idle = renderChanges(worktree);
-	assert.doesNotMatch(idle, /pulling…/);
+	assert.doesNotMatch(idle, /Pulling…/);
 	assert.match(idle, /aria-busy="false"/);
 
 	const pulling = renderChanges(worktree, { isPulling: true });
 	assert.match(pulling, /changes-pane__activity/);
-	assert.match(pulling, /pulling…/);
+	assert.match(pulling, /Pulling…/);
 	assert.match(pulling, /aria-busy="true"/);
 });
 

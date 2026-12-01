@@ -18,6 +18,7 @@ import type {
 import { ContextMenu, type ContextMenuItem } from '../ContextMenu';
 import { FileTypeIcon } from '../../fileIcons';
 import { getParentPath, getPathRelativeToRoot } from '../../pathUtils';
+import { ChangesLoading, ChangesNote } from './ChangesNote';
 import './gitPanel.css';
 
 export type GitPanelProps = {
@@ -328,7 +329,7 @@ export function GitPanel(props: GitPanelProps): JSX.Element {
 	if (status === null) {
 		return (
 			<div className="git-panel">
-				<div className="git-panel__message">Loading…</div>
+				<ChangesLoading />
 			</div>
 		);
 	}
@@ -336,7 +337,7 @@ export function GitPanel(props: GitPanelProps): JSX.Element {
 	if (!status.gitAvailable) {
 		return (
 			<div className="git-panel">
-				<div className="git-panel__message">Git is not available</div>
+				<ChangesNote text="Git is not available" />
 			</div>
 		);
 	}
@@ -344,7 +345,7 @@ export function GitPanel(props: GitPanelProps): JSX.Element {
 	if (!status.repoRoot) {
 		return (
 			<div className="git-panel">
-				<div className="git-panel__message">Not a git repository</div>
+				<ChangesNote text="Not a git repository" />
 			</div>
 		);
 	}
@@ -352,7 +353,7 @@ export function GitPanel(props: GitPanelProps): JSX.Element {
 	if (status.entries.length === 0) {
 		return (
 			<div className="git-panel">
-				<div className="git-panel__message">No changes</div>
+				<ChangesNote text="No changes" />
 			</div>
 		);
 	}
