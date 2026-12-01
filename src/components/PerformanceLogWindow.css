@@ -1,138 +1,58 @@
-/* The Performance Log reuses the Settings window token set so it reads as a
- * member of the same management-window family in both colour schemes. */
-
+/* The Performance Log: a design-system page of three cards. The startup
+   bars, the three tiles and their sparklines are its own. */
 .perf-window {
-	display: grid;
-	grid-template-rows: auto minmax(0, 1fr);
-	box-sizing: border-box;
-	height: 100vh;
-	overflow: hidden;
-	background: var(--settings-bg, #111111);
-	color: var(--settings-text, #ffffff);
-	font-family: var(
-		--settings-font,
-		-apple-system,
-		BlinkMacSystemFont,
-		"Segoe UI",
-		Helvetica,
-		Arial,
-		sans-serif
-	);
-	font-size: 13px;
+	height: 100%;
+	min-height: 0;
 }
 
-/* The window has a hidden title bar, so the header both clears the traffic
- * lights and provides the drag region they would otherwise have. */
-.perf-header {
-	padding: 42px 24px 14px;
-	border-bottom: 1px solid var(--settings-border, #38383a);
-	-webkit-app-region: drag;
+.perf-header-note {
+	color: var(--tds-second);
+	font-size: var(--tds-size-small);
 }
 
-.perf-header h1 {
-	margin: 0;
-	font-size: 14px;
-	font-weight: 600;
-	line-height: 1.25;
-}
-
-.perf-header p {
-	margin: 3px 0 0;
-	color: var(--settings-text-muted, #98989d);
-	font-size: 11px;
-}
-
-.perf-body {
-	display: grid;
-	align-content: start;
-	gap: 26px;
-	box-sizing: border-box;
-	width: 100%;
-	max-width: 1040px;
-	margin: 0 auto;
-	padding: 22px 24px 40px;
-	overflow-y: auto;
-}
-
-.perf-section {
-	display: grid;
-	gap: 10px;
-}
-
-.perf-heading {
-	margin: 0;
-	color: var(--settings-text-muted, #98989d);
-	font-size: 11px;
-	font-weight: 600;
-	letter-spacing: 0.06em;
-	text-transform: uppercase;
-}
-
-.perf-empty,
-.perf-note {
-	margin: 0;
-	color: var(--settings-text-muted, #98989d);
-	font-size: 12px;
-}
-
-/* Startup summary ------------------------------------------------------ */
-
-.perf-summary {
+.tds-card-part.perf-summary {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 28px;
-	padding: 2px 2px 4px;
+	gap: 8px 32px;
 }
 
 .perf-summary-stat {
-	display: grid;
-	gap: 1px;
+	display: flex;
+	flex-direction: column;
 }
 
 .perf-summary-value {
-	font-size: 26px;
-	font-variant-numeric: tabular-nums;
+	color: var(--tds-strong);
+	font-size: var(--tds-size-head);
 	font-weight: 600;
-	letter-spacing: -0.01em;
-	line-height: 1.1;
-}
-
-.perf-summary-stat--slow .perf-summary-value {
-	color: #ff9f0a;
+	font-variant-numeric: tabular-nums;
 }
 
 .perf-summary-label {
-	color: var(--settings-text-muted, #98989d);
-	font-size: 11px;
+	color: var(--tds-second);
+	font-size: var(--tds-size-small);
 }
 
-/* Startup breakdown ---------------------------------------------------- */
-
-.perf-phases {
-	display: grid;
-	gap: 1px;
-	padding: 6px;
-	border: 1px solid var(--settings-border, #38383a);
-	border-radius: 10px;
-	background: var(--settings-card-bg, #1e1e1e);
+/* The slowest phase keeps its amber cue. */
+.perf-summary-stat--slow .perf-summary-value {
+	color: var(--tds-working);
 }
 
-/* One shared column template so the ruler, rows, and sub-rows all align. */
 .perf-scale,
 .perf-phase-row,
 .perf-subphases li {
 	display: grid;
-	gap: 10px;
-	grid-template-columns: 12px minmax(120px, 196px) minmax(0, 1fr) 68px;
+	gap: 12px;
+	grid-template-columns: 12px minmax(96px, 196px) minmax(0, 1fr) 68px;
 	align-items: center;
 }
 
 .perf-scale {
 	margin-bottom: 4px;
-	padding: 0 6px 5px;
-	border-bottom: 1px solid var(--settings-border, #38383a);
-	color: var(--settings-text-muted, #98989d);
-	font-size: 10px;
+	padding: 0 4px 4px;
+	border-bottom: 1px solid var(--tds-line);
+	color: var(--tds-second);
+	font-size: var(--tds-size-small);
 	font-variant-numeric: tabular-nums;
 }
 
@@ -156,19 +76,17 @@
 
 .perf-phase-row {
 	width: 100%;
-	padding: 4px 6px;
+	min-height: 28px;
+	padding: 4px;
 	border: 0;
-	border-radius: 6px;
-	background: none;
+	border-radius: var(--tds-radius);
 	color: inherit;
 	font: inherit;
 	text-align: start;
 }
 
 /* A bare `button` rule in the shared stylesheet paints a dark background on
- * hover, and it is not guarded against disabled buttons. Rows without
- * sub-phases are disabled, so without this reset they flash that background
- * when the pointer crosses them. */
+ * hover, and it is not guarded against disabled buttons. */
 .perf-phase-row,
 .perf-phase-row:hover,
 .perf-phase-row:disabled,
@@ -181,11 +99,11 @@
 }
 
 .perf-phase-row:not(:disabled):hover {
-	background: var(--settings-nav-hover, rgba(120, 130, 150, 0.12));
+	background: var(--tds-hover);
 }
 
 .perf-phase-row:focus-visible {
-	outline: 2px solid var(--settings-accent, #0a84ff);
+	outline: 2px solid var(--tds-accent);
 	outline-offset: -2px;
 }
 
@@ -195,8 +113,9 @@
 	block-size: 0;
 	border-block-start: 4px solid transparent;
 	border-block-end: 4px solid transparent;
-	border-inline-start: 5px solid var(--settings-text-muted, #98989d);
-	transition: transform 120ms ease;
+	border-inline-start: 5px solid var(--tds-second);
+	font-size: 0;
+	transition: transform var(--tds-fast) ease;
 }
 
 .perf-phase-row[aria-expanded="true"] .perf-phase-caret {
@@ -209,13 +128,13 @@
 
 .perf-phase-label {
 	overflow: hidden;
-	color: var(--settings-text-muted, #98989d);
+	color: var(--tds-text);
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
 .perf-phase-row--dominant .perf-phase-label {
-	color: var(--settings-text, #ffffff);
+	color: var(--tds-strong);
 	font-weight: 600;
 }
 
@@ -223,210 +142,124 @@
 	position: relative;
 	display: block;
 	block-size: 6px;
-	border-radius: 999px;
-	background: var(--settings-input-bg, rgba(255, 255, 255, 0.06));
+	border-radius: 3px;
+	background: var(--tds-hover);
 }
 
 .perf-phase-fill {
 	position: absolute;
 	inset-block: 0;
 	min-inline-size: 2px;
-	border-radius: 999px;
-	background: var(--settings-accent, #0a84ff);
+	border-radius: 3px;
+	background: var(--tds-accent);
 }
 
 .perf-phase-row--dominant .perf-phase-fill {
-	background: #ff9f0a;
+	background: var(--tds-working);
 }
 
 .perf-phase-fill--running {
-	background: var(--settings-text-muted, #98989d);
+	background: var(--tds-second);
 }
 
 .perf-phase-fill--failed {
-	background: var(--settings-danger, #ff453a);
+	background: var(--tds-failed);
 }
 
 .perf-phase-duration {
-	color: var(--settings-text-muted, #98989d);
-	font-size: 12px;
+	color: var(--tds-second);
+	font-size: var(--tds-size-small);
 	font-variant-numeric: tabular-nums;
 	text-align: end;
 }
 
 .perf-phase-row--dominant .perf-phase-duration {
-	color: #ff9f0a;
+	color: var(--tds-working);
 	font-weight: 600;
 }
 
 .perf-phase-failure {
 	margin: 0 0 4px 28px;
-	color: var(--settings-danger, #ff453a);
-	font-size: 12px;
+	color: var(--tds-error-text);
+	font-size: var(--tds-size-small);
 }
 
 .perf-subphases {
 	display: grid;
 	gap: 2px;
-	margin: 1px 0 5px;
+	margin: 0 0 4px;
 	padding: 0;
-	color: var(--settings-text-muted, #98989d);
-	font-size: 12px;
 	list-style: none;
+	color: var(--tds-second);
+	font-size: var(--tds-size-small);
 }
 
 .perf-subphases li {
-	padding: 1px 6px;
+	padding: 2px 4px;
 }
 
-.perf-subphases li span:first-child {
-	overflow: hidden;
+.perf-subphases li > span:first-child {
 	grid-column: 2;
-	padding-inline-start: 14px;
+	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-.perf-subphases li span:last-child {
-	grid-column: 4;
+.perf-subphases li > span:last-child {
 	font-variant-numeric: tabular-nums;
 	text-align: end;
 }
 
-.perf-subphases .perf-phase-bar {
-	grid-column: 3;
-	block-size: 4px;
-	opacity: 0.75;
-}
-
-.perf-subphases .perf-phase-fill {
-	background: color-mix(
-		in srgb,
-		var(--settings-accent, #0a84ff) 55%,
-		transparent
-	);
-}
-
-/* Live cards ----------------------------------------------------------- */
-
-.perf-cards {
+/* Three tiles, each a number over its sparkline. */
+.tds-card-part.perf-cards {
 	display: grid;
-	gap: 10px;
-	grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+	gap: 12px;
+	grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
 }
 
 .perf-card {
-	display: grid;
-	align-content: start;
-	gap: 3px;
-	padding: 12px 14px 10px;
-	border: 1px solid var(--settings-border, #38383a);
-	border-radius: 10px;
-	background: var(--settings-card-bg, #1e1e1e);
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+	padding: 8px 12px;
+	border: 1px solid var(--tds-line);
+	border-radius: var(--tds-radius);
+	background: var(--tds-page);
 }
 
 .perf-card-label {
-	color: var(--settings-text-muted, #98989d);
-	font-size: 11px;
+	color: var(--tds-second);
+	font-size: var(--tds-size-small);
 }
 
 .perf-card-value {
-	font-size: 22px;
-	font-variant-numeric: tabular-nums;
+	color: var(--tds-strong);
+	font-size: var(--tds-size-head);
 	font-weight: 600;
-	letter-spacing: -0.01em;
-	line-height: 1.2;
+	font-variant-numeric: tabular-nums;
 }
 
 .perf-spark {
 	display: block;
-	overflow: visible;
-	margin-block-start: 6px;
-	block-size: 28px;
 	inline-size: 100%;
-	color: var(--settings-accent, #0a84ff);
+	block-size: 28px;
+	margin-top: 4px;
+}
+
+.perf-spark--empty {
+	border-bottom: 1px dashed var(--tds-line);
 }
 
 .perf-spark-line {
 	fill: none;
-	stroke: currentColor;
-	stroke-linejoin: round;
+	stroke: var(--tds-accent);
 	stroke-width: 1.5;
 	vector-effect: non-scaling-stroke;
 }
 
 .perf-spark-area {
-	fill: color-mix(in srgb, currentColor 16%, transparent);
+	fill: var(--tds-accent);
+	opacity: 0.12;
 	stroke: none;
-}
-
-.perf-spark--empty {
-	margin-block-start: 6px;
-	block-size: 28px;
-	border-block-end: 1px dashed var(--settings-border, #38383a);
-}
-
-/* Tables --------------------------------------------------------------- */
-
-.perf-table {
-	width: 100%;
-	overflow: hidden;
-	border: 1px solid var(--settings-border, #38383a);
-	border-radius: 10px;
-	border-collapse: separate;
-	border-spacing: 0;
-	background: var(--settings-card-bg, #1e1e1e);
-	table-layout: fixed;
-}
-
-.perf-table th,
-.perf-table td {
-	overflow: hidden;
-	padding: 7px 14px;
-	border-bottom: 1px solid var(--settings-border, #38383a);
-	text-align: start;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.perf-table tbody tr:last-child th,
-.perf-table tbody tr:last-child td {
-	border-bottom: 0;
-}
-
-.perf-table thead th {
-	color: var(--settings-text-muted, #98989d);
-	font-size: 11px;
-	font-weight: 500;
-}
-
-/* Numbers get a fixed, right-aligned column so they stay comparable rather
- * than drifting apart across a wide window. The selector is scoped to beat
- * the `text-align: start` on every cell. */
-.perf-table th.perf-numeric,
-.perf-table td.perf-numeric {
-	inline-size: 108px;
-	font-variant-numeric: tabular-nums;
-	text-align: end;
-}
-
-.perf-name {
-	display: block;
-	overflow: hidden;
-	font-weight: 500;
-	text-overflow: ellipsis;
-}
-
-.perf-sub {
-	display: block;
-	overflow: hidden;
-	color: var(--settings-text-muted, #98989d);
-	font-size: 11px;
-	font-weight: 400;
-	text-overflow: ellipsis;
-}
-
-.perf-unavailable {
-	color: var(--settings-text-muted, #98989d);
-	font-style: italic;
 }

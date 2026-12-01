@@ -169,8 +169,7 @@
 /* The title bar names the window; its content does not name it again. */
 .in-page-window__body .settings-brand > h1,
 .in-page-window__body .recordings-header h1,
-.in-page-window__body .edit-window-header h1,
-.in-page-window__body .perf-header h1 {
+.in-page-window__body .edit-window-header h1 {
 	display: none;
 }
 
