@@ -637,12 +637,12 @@
 .folders-tree__offer {
 	display: flex;
 	flex-direction: column;
-	gap: 7px;
+	gap: 8px;
 	margin: 6px 8px;
 	padding: 8px 10px;
 	border: 1px dashed color-mix(in srgb, var(--folders-dirty) 60%, transparent);
-	border-radius: 7px;
-	font-size: 11.5px;
+	border-radius: var(--tds-radius);
+	font-size: var(--tds-size-small);
 	white-space: normal;
 	color: var(--tds-text);
 }
@@ -654,26 +654,8 @@
 
 .folders-tree__offer-actions {
 	display: flex;
-	gap: 6px;
-}
-
-.folders-tree__offer-button {
-	all: unset;
-	padding: 3px 9px;
-	border-radius: 5px;
-	font-weight: 600;
-	background: color-mix(in srgb, var(--tds-on-primary) 9%, transparent);
-	color: var(--tds-text);
-}
-
-.folders-tree__offer-button:hover,
-.folders-tree__offer-button:focus-visible {
-	background: color-mix(in srgb, var(--tds-on-primary) 16%, transparent);
-}
-
-.folders-tree__offer-button--primary {
-	background: color-mix(in srgb, var(--project-color, var(--tds-accent)) 60%, var(--tds-backdrop));
-	color: var(--tds-strong);
+	flex-wrap: wrap;
+	gap: 8px;
 }
 
 /* The last row of every open block: a terminal in this folder. Its label makes

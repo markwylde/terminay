@@ -1,3 +1,4 @@
+import { Button } from '@terminay/design-system';
 import { Reorder, useDragControls, useReducedMotion } from 'framer-motion';
 import {
 	ArrowDownToLine,
@@ -496,20 +497,15 @@ export function FoldersTree({
 									<strong>{folder.offer.title}</strong> created this worktree.
 								</span>
 								<span className="folders-tree__offer-actions">
-									<button
-										type="button"
-										className="folders-tree__offer-button folders-tree__offer-button--primary"
+									<Button
+										kind="primary"
 										onClick={() => onAnswerOffer(folder.id, 'accept')}
 									>
 										Move it here
-									</button>
-									<button
-										type="button"
-										className="folders-tree__offer-button"
-										onClick={() => onAnswerOffer(folder.id, 'decline')}
-									>
+									</Button>
+									<Button onClick={() => onAnswerOffer(folder.id, 'decline')}>
 										Not now
-									</button>
+									</Button>
 								</span>
 							</div>
 						) : null}

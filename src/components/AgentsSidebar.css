@@ -206,6 +206,11 @@
 	color: var(--tds-second);
 }
 
+.agents-sidebar--empty .tds-empty {
+	padding-block: 8px;
+	font-size: 13px;
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.agents-sidebar__row,
 	.agents-sidebar__disclosure-chevron {
