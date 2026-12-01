@@ -5,7 +5,21 @@ import type {
 	FolderMarkdownTaskItem,
 	FolderMarkdownTaskSection,
 } from '@terminay/client-core';
-import { formatSize } from '@terminay/design-system';
+import {
+	Banner,
+	Button,
+	cutPath,
+	Dark,
+	EmptyState,
+	Field,
+	formatSize,
+	MenuButton,
+	Page,
+	PageHeader,
+	Placeholder,
+	Tabs,
+	usePageWide,
+} from '@terminay/design-system';
 import type { IDockviewPanelProps } from 'dockview-react';
 import { writeClipboardText } from '../../host/nativeActions';
 import {
@@ -19,6 +33,8 @@ import {
 import {
 	type CSSProperties,
 	type MouseEvent,
+	type Ref,
+	type RefObject,
 	useCallback,
 	useContext,
 	useEffect,
@@ -32,6 +48,7 @@ import { getPathRelativeToRoot } from '../../pathUtils';
 import type { FileViewerMode } from '../../types/fileViewer';
 import { ContextMenu, type ContextMenuItem } from '../ContextMenu';
 import { FileAuthorityUnavailableState } from '../file-viewer/FileAuthorityUnavailableState';
+import { ViewOptionMenu } from '../file-viewer/ViewOptionMenu';
 import type { TaskSection } from '../file-viewer/tasks/parseTasks';
 import {
 	TerminalPanelClientContext,
@@ -325,6 +342,144 @@ const VIEW_MODES: Array<{ mode: FolderViewMode; label: string }> = [
 	{ mode: 'thumbnail', label: 'Thumbnail' },
 	{ mode: 'gallery', label: 'Gallery' },
 ];
+
+type FolderSizeJob = {
+	entryCount: number;
+	name: string;
+	path: string;
+	size: number;
+};
+
+/**
+ * The folder's name with its views and Refresh, then where it is and what it
+ * holds. Under 600px the views fold into one menu and Refresh goes under More,
+ * so the row never runs off the pane.
+ */
+function FolderHeader({
+	title,
+	path,
+	summary,
+	viewMode,
+	onViewMode,
+	onRefresh,
+	pathDraft,
+	pathInputRef,
+	onPathDraft,
+	onCommitPath,
+	sizeJob,
+	onCancelSize,
+}: Readonly<{
+	title: string;
+	path: string;
+	summary: string;
+	viewMode: FolderViewMode;
+	onViewMode: (mode: FolderViewMode) => void;
+	onRefresh: () => void;
+	pathDraft: string | null;
+	pathInputRef: RefObject<HTMLInputElement | null>;
+	onPathDraft: (draft: string | null) => void;
+	onCommitPath: () => void;
+	sizeJob: FolderSizeJob | null;
+	onCancelSize: () => void;
+}>) {
+	const wide = usePageWide();
+	const where = (
+		<>
+			<Button
+				kind="quiet"
+				className="folder-viewer__path-button"
+				title={`${path}. Press to edit the path`}
+				onClick={() => onPathDraft(path)}
+			>
+				{cutPath(path, wide ? 44 : 30)}
+			</Button>
+			<span className="folder-viewer__meta">{summary}</span>
+		</>
+	);
+	return (
+		<>
+			<PageHeader
+				title={<span className="folder-viewer__title">{title}</span>}
+				actions={
+					wide ? (
+						<>
+							{pathDraft === null ? where : null}
+							<Button className="folder-viewer__action" onClick={onRefresh}>
+								Refresh
+							</Button>
+						</>
+					) : (
+						<>
+							<ViewOptionMenu
+								id="folder-view"
+								name="View"
+								label="Folder view"
+								value={viewMode}
+								options={VIEW_MODES.map((mode) => ({
+									value: mode.mode,
+									label: mode.label,
+								}))}
+								onChange={onViewMode}
+							/>
+							<MenuButton
+								icon="more"
+								label="More"
+								items={[
+									{ id: 'refresh', label: 'Refresh', onSelect: onRefresh },
+								]}
+							/>
+						</>
+					)
+				}
+			/>
+			{wide ? (
+				<Tabs
+					label="Folder views"
+					place={viewMode}
+					places={VIEW_MODES.map((mode) => ({
+						id: mode.mode,
+						label: mode.label,
+						data: { 'data-folder-view': mode.mode },
+					}))}
+					onPlace={(id) => onViewMode(id as FolderViewMode)}
+				/>
+			) : null}
+			{pathDraft !== null ? (
+				<div className="folder-viewer__path-edit">
+					<Field
+						label="Folder path"
+						mono
+						value={pathDraft}
+						onChange={onPathDraft}
+						inputRef={pathInputRef as Ref<HTMLInputElement & HTMLTextAreaElement>}
+						spellCheck={false}
+						data={{ 'data-folder-path-input': 'true' }}
+						onKeyDown={(event) => {
+							if (event.key === 'Enter') {
+								event.preventDefault();
+								onCommitPath();
+							} else if (event.key === 'Escape') {
+								event.preventDefault();
+								onPathDraft(null);
+							}
+						}}
+						onBlur={() => onPathDraft(null)}
+					/>
+				</div>
+			) : wide ? null : (
+				<div className="folder-viewer__where">{where}</div>
+			)}
+			{sizeJob ? (
+				<Banner
+					title={`Calculating the size of ${sizeJob.name}`}
+					detail={`${formatSize(sizeJob.size)} · ${sizeJob.entryCount.toLocaleString()} items scanned`}
+					action={{ label: 'Cancel', onPress: onCancelSize }}
+					data={{ 'data-folder-size-job': sizeJob.path }}
+				/>
+			) : null}
+		</>
+	);
+}
 
 function ChevronIcon() {
 	return (
@@ -1201,6 +1356,8 @@ function CanonicalFolderPanel(
 
 	const handleRecalculateFolderSize = useCallback(
 		(node: FolderDirectoryNode) => {
+			// One calculation at a time: the notice above the list names one.
+			sizeModalAbortRef.current?.abort();
 			const jobId = crypto.randomUUID();
 			setSizeModal({
 				entryCount: 0,
@@ -1602,8 +1759,7 @@ function CanonicalFolderPanel(
 		if (isTreeLoading) {
 			return (
 				<div className="folder-viewer__state">
-					<div className="folder-viewer__state-title">Scanning folder</div>
-					<div className="folder-viewer__state-copy">Please wait...</div>
+					<Placeholder rows={6} mark waitingFor="Scanning folder" />
 				</div>
 			);
 		}
@@ -1611,17 +1767,15 @@ function CanonicalFolderPanel(
 		if (treeErrorText) {
 			return (
 				<div className="folder-viewer__state">
-					<div className="folder-viewer__state-title">
-						Unable to load folder
-					</div>
-					<div className="folder-viewer__state-copy">{treeErrorText}</div>
-					<button
-						type="button"
-						className="folder-viewer__action"
-						onClick={() => setRefreshNonce((current) => current + 1)}
-					>
-						Retry
-					</button>
+					<Banner
+						role="alert"
+						title="Unable to load folder"
+						detail={treeErrorText}
+						action={{
+							label: 'Retry',
+							onPress: () => setRefreshNonce((current) => current + 1),
+						}}
+					/>
 				</div>
 			);
 		}
@@ -1630,10 +1784,7 @@ function CanonicalFolderPanel(
 		if (!treeRoot || (treeRoot.children.length === 0 && !canListWhileEmpty)) {
 			return (
 				<div className="folder-viewer__state">
-					<div className="folder-viewer__state-title">No files found</div>
-					<div className="folder-viewer__state-copy">
-						This folder has no files to preview yet.
-					</div>
+					<EmptyState text="No files found. This folder has no files to preview yet." />
 				</div>
 			);
 		}
@@ -1819,103 +1970,36 @@ function CanonicalFolderPanel(
 				{ '--tab-color': color ?? projectColor ?? '#717b85' } as CSSProperties
 			}
 		>
-			<div className="folder-viewer__toolbar">
-				<div className="folder-viewer__toolbar-left">
-					<div className="folder-viewer__title">{folderTitle}</div>
-					{isEditingPath ? (
-						<input
-							ref={pathInputRef}
-							className="folder-viewer__path-input"
-							value={pathDraft ?? ''}
-							onChange={(event) => setPathDraft(event.target.value)}
-							onKeyDown={(event) => {
-								if (event.key === 'Enter') {
-									event.preventDefault();
-									commitPathDraft();
-								} else if (event.key === 'Escape') {
-									event.preventDefault();
-									setPathDraft(null);
+			<Dark>
+				<Page
+					panes
+					label={folderTitle}
+					header={
+						<FolderHeader
+							title={folderTitle}
+							path={folderPath}
+							summary={summaryText}
+							viewMode={viewMode}
+							onViewMode={setViewMode}
+							onRefresh={() => {
+								if (viewMode === 'tasks') {
+									setTaskScanRefreshNonce((current) => current + 1);
+								} else {
+									setRefreshNonce((current) => current + 1);
 								}
 							}}
-							onBlur={() => setPathDraft(null)}
-							spellCheck={false}
-							aria-label="Folder path"
+							pathDraft={pathDraft}
+							pathInputRef={pathInputRef}
+							onPathDraft={setPathDraft}
+							onCommitPath={commitPathDraft}
+							sizeJob={sizeModal}
+							onCancelSize={handleCancelSizeModal}
 						/>
-					) : (
-						<>
-							<button
-								type="button"
-								className="folder-viewer__meta folder-viewer__path-button"
-								title="Click to edit path"
-								onClick={() => setPathDraft(folderPath)}
-							>
-								{folderPath}
-							</button>
-							<div className="folder-viewer__meta">·</div>
-							<div className="folder-viewer__meta">{summaryText}</div>
-						</>
-					)}
-				</div>
-				<div className="folder-viewer__toolbar-right">
-					<div className="folder-viewer__view-modes">
-						{VIEW_MODES.map((mode) => (
-							<button
-								type="button"
-								key={mode.mode}
-								className={`folder-viewer__view-button${viewMode === mode.mode ? ' folder-viewer__view-button--active' : ''}`}
-								onClick={() => setViewMode(mode.mode)}
-							>
-								{mode.label}
-							</button>
-						))}
-					</div>
-					<button
-						type="button"
-						className="folder-viewer__action"
-						onClick={() => {
-							if (viewMode === 'tasks') {
-								setTaskScanRefreshNonce((current) => current + 1);
-							} else {
-								setRefreshNonce((current) => current + 1);
-							}
-						}}
-					>
-						Refresh
-					</button>
-				</div>
-			</div>
-			<div className="folder-viewer__body">{renderBody()}</div>
-
-			{sizeModal && (
-				<div className="project-edit-modal-backdrop">
-					<div
-						className="project-edit-modal folder-viewer__size-modal"
-						role="dialog"
-						aria-modal="true"
-						aria-label={`Calculating size of ${sizeModal.name}`}
-					>
-						<div className="folder-viewer__size-modal-title">
-							Calculating folder size
-						</div>
-						<div className="folder-viewer__size-modal-path">
-							{sizeModal.path}
-						</div>
-						<div className="folder-viewer__size-modal-progress">
-							<span
-								className="folder-viewer__size-modal-spinner"
-								aria-hidden="true"
-							/>
-							{formatFileSize(sizeModal.size)} ·{' '}
-							{sizeModal.entryCount.toLocaleString()} items scanned
-						</div>
-						<div className="project-edit-actions">
-							<button type="button" onClick={handleCancelSizeModal}>
-								Cancel
-							</button>
-						</div>
-					</div>
-				</div>
-			)}
+					}
+				>
+					<div className="folder-viewer__body">{renderBody()}</div>
+				</Page>
+			</Dark>
 
 			{contextMenu && (
 				<ContextMenu
