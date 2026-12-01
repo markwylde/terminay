@@ -209,6 +209,7 @@ export function MacrosCategory({
               />
               <Field
                 label="Description"
+                rows={2}
                 value={selectedMacro.description}
                 placeholder="Describe what this macro does…"
                 onChange={(description) => updateMacro(selectedMacro.id, (macro) => ({ ...macro, description }))}
