@@ -781,7 +781,7 @@
 }
 
 .file-mode-switcher__button:focus-visible {
-	outline: 1px solid color-mix(in srgb, var(--tab-color, var(--tds-accent)) 70%, var(--tds-strong));
+	outline: 2px solid var(--tds-accent);
 	outline-offset: -3px;
 }
 
