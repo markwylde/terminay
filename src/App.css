@@ -2390,7 +2390,8 @@ body.project-tabbar-reordering .project-tabbar {
 
 .macro-parameter-modal.project-edit-modal--wide {
   width: min(640px, calc(100vw - 40px));
-  max-height: min(720px, calc(100vh - 40px));
+  /* Clear of the workspace bars above and below it. */
+  max-height: min(720px, calc(100vh - 96px));
 }
 
 .macro-parameter-modal > :not(.project-edit-modal-titlebar) {
@@ -2418,6 +2419,9 @@ body.project-tabbar-reordering .project-tabbar {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+  /* A field that takes focus is scrolled to with its label: nothing stops
+     under the title bar. */
+  scroll-padding-block: 40px;
 }
 
 .macro-parameter-content .tds-form {

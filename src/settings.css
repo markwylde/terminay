@@ -334,25 +334,25 @@
 .shell-profile-card__summary { display: block; overflow: hidden; font-family: var(--tds-mono); text-overflow: ellipsis; white-space: nowrap; }
 .shell-profile-card__meta { display: block; }
 .shell-profile-card--unavailable .shell-profile-card__meta { color: var(--tds-error-text); }
-/* The profile editor: a dialog over the page, built from the same cards. */
-.shell-profile-editor-backdrop { position: fixed; z-index: var(--tds-z-overlay); inset: 0; display: grid; place-items: center; padding: 24px; background: var(--tds-scrim); }
-.shell-profile-editor { display: flex; flex-direction: column; width: min(720px, 100%); max-height: min(760px, calc(100vh - 40px)); overflow: hidden; border: 1px solid var(--tds-overlay-edge); border-radius: var(--tds-radius-overlay); background: var(--tds-page); color: var(--tds-text); }
-.shell-profile-editor__header { display: flex; justify-content: space-between; gap: 16px; padding: 16px var(--tds-g) 12px; border-bottom: 1px solid var(--tds-line); }
-.shell-profile-editor__header h3 { margin: 0; color: var(--tds-strong); font-size: var(--tds-size-title); font-weight: 600; }
-.shell-profile-editor__header h3:focus-visible { outline: none; }
-.shell-profile-editor__header p { margin: 4px 0 0; color: var(--tds-second); font-size: var(--tds-size-small); }
-.shell-profile-editor__fields { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 8px; }
-.shell-profile-editor__fields .tds-form { padding-bottom: 0; }
-.shell-profile-editor__footer { border-top: 1px solid var(--tds-line); }
+/* The profile editor: the shared dialog frame around the same cards. Its
+   actions stay in view under the fields. */
+.shell-profile-editor { display: flex; flex-direction: column; min-height: 0; }
+/* The editor takes the dialog's height and its page scrolls, so the actions stay in view. */
+:is(.in-page-window, .in-page-window[data-compact]) .in-page-window__body > .shell-profile-editor:last-child { flex: 1 1 auto; }
+.shell-profile-editor > .tds-page { flex: 1 1 auto; min-height: 0; height: auto; }
+.shell-profile-editor .tds-form { padding-bottom: 0; }
+.shell-profile-editor__footer { position: sticky; bottom: 0; margin-top: 8px; border-top: 1px solid var(--tds-line); background: var(--tds-page); }
 .shell-profile-editor__footer .tds-actions { padding-block: 12px; }
+/* A row of the list: its field, then the way to remove it. The field is the
+   package's, laid in the row instead of across the card. */
 .shell-profile-rows { display: grid; gap: 8px; justify-items: start; }
-.shell-profile-rows__row { display: flex; gap: 8px; align-items: center; width: 100%; }
-.tds-card .shell-profile-rows__row .tds-input { flex: 1; width: auto; min-width: 0; margin: 0; }
+.shell-profile-rows__row { display: flex; gap: 8px; align-items: end; width: 100%; }
+.tds-card .shell-profile-rows__row .tds-field { display: block; flex: 1; min-width: 0; min-height: 0; padding: 0; border: 0; }
+.tds-card .shell-profile-rows__row .tds-label { padding-inline: 0; }
+.tds-card .shell-profile-rows__row .tds-input { width: 100%; margin: 0; }
 @container tds-page (max-width: 599px) {
-	.shell-profile-editor-backdrop { align-items: end; padding: 0; }
-	.shell-profile-editor { width: 100%; max-height: 92vh; border-width: 1px 0 0; border-radius: var(--tds-radius-overlay) var(--tds-radius-overlay) 0 0; }
 	.shell-profile-environment-row { flex-wrap: wrap; }
-	.tds-card .shell-profile-environment-row .tds-input { flex-basis: 100%; }
+	.tds-card .shell-profile-environment-row .tds-field { flex-basis: 100%; }
 }
 .sr-only { position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; white-space: nowrap !important; }
 

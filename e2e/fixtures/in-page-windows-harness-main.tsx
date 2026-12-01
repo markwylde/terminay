@@ -123,6 +123,7 @@ function Harness() {
 					kind={{ resizable: true, id: 'settings', defaultSize: SETTINGS_DEFAULT_SIZE }}
 					name="settings-columns"
 					title="Settings"
+					pageHeader={{ back: 'Workspace' }}
 					onClose={() => closeWindow('settings-columns')}
 				>
 					<SettingsColumns />

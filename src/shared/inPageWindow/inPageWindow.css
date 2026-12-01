@@ -199,6 +199,13 @@
 	display: none;
 }
 
+/* Settings as a window: its title bar says "Settings", so the sidebar's
+   header keeps its row and not the word. As a phone page that header is the
+   only one, and says it. */
+.in-page-window:not([data-page-header]) [data-shared-route-body="settings"] .tds-pane:first-child > .tds-header .tds-hd-title {
+	visibility: hidden;
+}
+
 /* A dialog that was drawn as its own box is now only the window's content. */
 .in-page-window__body > .project-edit-modal,
 .in-page-window__body > .remote-pairing-modal {
@@ -241,6 +248,20 @@
 .in-page-window[data-compact] .in-page-window__control {
 	width: 44px;
 	height: 44px;
+}
+
+/* The content draws the page's one header, so the frame draws none. Its
+   title still names the page for a screen reader. */
+.in-page-window[data-page-header="content"] .in-page-window__titlebar {
+	display: none;
+}
+
+.in-page-window[data-page-header="content"] .in-page-window__body {
+	padding-top: env(safe-area-inset-top, 0px);
+}
+
+html.is-framed .in-page-window[data-page-header="content"] .in-page-window__body {
+	padding-top: var(--terminay-host-safe-area-top, 0px);
 }
 
 /* A page's Back starts on the page's edge, and its title follows it. */

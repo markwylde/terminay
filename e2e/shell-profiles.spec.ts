@@ -74,7 +74,7 @@ async function createProfile(
 	).toBeVisible();
 	await editor.getByRole('button', { name: 'Add argument' }).click();
 	await editor
-		.getByRole('textbox', { name: 'Arguments 1', exact: true })
+		.getByRole('textbox', { name: 'Argument 1', exact: true })
 		.fill('-i');
 	await editor
 		.getByRole('button', { name: 'Add environment variable' })
@@ -311,11 +311,14 @@ test.describe('shell profiles', () => {
 		const editor = settingsWindow.getByRole('dialog', {
 			name: 'Create shell profile',
 		});
+		// The shared dialog frame names the editor, takes focus and keeps it.
 		await expect(
 			editor.getByRole('heading', { name: 'Create shell profile' }),
-		).toBeFocused();
+		).toBeVisible();
+		await expect(editor).toBeFocused();
 		const closeButton = editor.getByRole('button', {
-			name: 'Close profile editor',
+			name: 'Close',
+			exact: true,
 		});
 		await closeButton.focus();
 		await settingsWindow.keyboard.press('Shift+Tab');

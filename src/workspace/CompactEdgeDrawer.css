@@ -7,9 +7,10 @@
 .compact-edge-scrim {
 	position: absolute;
 	inset: 0;
-	/* Over the workspace, and under the overlay layer: an in-page window, a
-	   menu or a dialog opened from the drawer is drawn above it. */
-	z-index: calc(var(--tds-z-overlay) - 7000);
+	/* The drawer layer: over the workspace, under in-page windows and the
+	   overlay layer, so a window, a menu or a dialog opened from the drawer is
+	   drawn above it. */
+	z-index: var(--tds-z-drawer);
 	/* The chrome row stays visible above the drawer; the drawer starts below
 	   the top safe area. */
 	padding-top: env(safe-area-inset-top, 0px);

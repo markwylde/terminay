@@ -30,7 +30,7 @@ The review of the design-system epic (`design-epic-review-fixes`) fixed what it 
 - `pull-requests-and-issues`: section names; scopes stay on one line on a phone.
 - `recording`: recording control titles; one Delete label.
 - `remote-access`, `local-desktop-diagnostics`, `dictation`, `documentation-sidebar-and-editor`, `git-worktrees-and-quick-push`, `server-import-export`, `shell-profiles-and-terminal-launch`, `workspace-status-bar`: titles in sentence case, and ellipses where an item asks first.
-- `in-page-windows`: management windows leave the page usable; only dialogs are modal; one window of each kind.
+- `in-page-windows`: management windows leave the page usable; only dialogs are modal; one window of each kind; a page with one header under 600px; the requirements name Settings and the Performance log, the windows that exist; the shell profile editor is a dialog in the shared frame.
 - `terminay-bots`: narrow-page behaviour of the rail, side panes, Sessions, Memories and Files.
 
 ## Impact

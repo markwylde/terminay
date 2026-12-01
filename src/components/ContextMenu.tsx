@@ -2,7 +2,9 @@ import {
 	type KeyboardEvent as ReactKeyboardEvent,
 	type ReactNode,
 	useEffect,
+	useLayoutEffect,
 	useRef,
+	useState,
 } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -134,11 +136,25 @@ export function ContextMenu({
 		};
 	}, [onClose, ownerWindow]);
 
-	// Adjust position if it goes off-screen
-	const menuWidth = 200;
-	const menuHeight = items.length * 32;
-	const adjustedX = Math.min(x, ownerWindow.innerWidth - menuWidth - 10);
-	const adjustedY = Math.min(y, ownerWindow.innerHeight - menuHeight - 10);
+	// Kept inside the window by its measured size: a guess until it is drawn,
+	// then what it really takes, so a wide menu on a narrow window is whole.
+	const [measured, setMeasured] = useState<{ width: number; height: number } | null>(null);
+	const itemCount = items.length;
+	// Measured again when the rows or the anchor change.
+	useLayoutEffect(() => {
+		const menu = menuRef.current;
+		if (menu === null) return;
+		const { width, height } = menu.getBoundingClientRect();
+		setMeasured((current) =>
+			current !== null && current.width === width && current.height === height
+				? current
+				: { width, height },
+		);
+	}, [itemCount, x, y]);
+	const menuWidth = measured?.width ?? 200;
+	const menuHeight = measured?.height ?? itemCount * 32;
+	const adjustedX = Math.max(0, Math.min(x, ownerWindow.innerWidth - menuWidth - 10));
+	const adjustedY = Math.max(0, Math.min(y, ownerWindow.innerHeight - menuHeight - 10));
 
 	return createPortal(
 		// biome-ignore lint/a11y/useAriaPropsSupportedByRole: The role is `menu` whenever aria-label is set; Biome cannot resolve the expression.

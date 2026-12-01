@@ -29,11 +29,21 @@
 ## 5. Management windows (rule 56)
 
 - [x] 5.1 The stack knows which windows are modal; Escape closes only a dialog on top; a window can be raised. Verified by `src/shared/inPageWindow/windowStack.test.ts`.
-- [x] 5.2 A management window has no backdrop, leaves the page usable, returns focus to where the user was, and is a page with Back on a compact workspace. Verified by `e2e/in-page-windows.spec.ts`.
+- [x] 5.2 A management window has no backdrop, leaves the page usable, returns focus to where the user was, and is a page with Back under 600px. Verified by `e2e/in-page-windows.spec.ts`.
 - [x] 5.3 The browser-connected host keeps one window of each kind beside a dialog and brings an open one forward. Verified by `scripts/web-auxiliary-presenter.test.mjs` and the harness in `e2e/in-page-windows.spec.ts`.
 - [x] 5.4 ADR-0159 supersedes ADR-0053's second decision; the index says so.
 
-## 6. Checks
+## 6. Review follow-ups
 
-- [x] 6.1 `npx tsc --noEmit`, `npx biome lint` on the changed files, `npm run test:ui-adherence`, and `node scripts/ui-adherence/counts.mjs` pass; `counts.json` records the lower counts.
-- [x] 6.2 `openspec validate design-epic-findings --strict` passes, and `openspec validate --all` fails only where `main` does.
+- [x] 6.1 A phone page whose content has a header shows one header; in Settings, Back steps item, category, categories, out. Verified by `e2e/in-page-windows.spec.ts`.
+- [x] 6.2 Windows become pages under the package's 600px. Verified by `src/shared/inPageWindow/geometry.test.ts`.
+- [x] 6.3 The `in-page-windows` requirements name the windows that exist: Settings and the Performance log.
+- [x] 6.4 The shell profile editor is in the shared dialog frame, and its argument and environment rows are `Field`. Verified by `e2e/shell-profiles.spec.ts`.
+- [x] 6.5 The scale has `--tds-z-drawer`, and the compact edge drawer uses it; the `terminay-ui` skill lists the layers.
+- [x] 6.6 The macro parameter dialog shows a focused field with its label, at desktop and phone width. Verified by `e2e/macros.spec.ts`.
+- [x] 6.7 Settings as a window says "Settings" once, and a context menu stays inside a narrow window. Verified by `e2e/in-page-windows.spec.ts` and the phone tab-menu screenshot.
+
+## 7. Checks
+
+- [x] 7.1 `npx tsc --noEmit`, `npx biome lint` on the changed files, `npm run test:ui-adherence`, and `node scripts/ui-adherence/counts.mjs` pass; `counts.json` records the lower counts.
+- [x] 7.2 `openspec validate design-epic-findings --strict` passes, and `openspec validate --all` fails only where `main` does.

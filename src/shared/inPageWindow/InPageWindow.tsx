@@ -29,6 +29,10 @@ import {
 	writeRememberedGeometry,
 } from './geometryStore.ts';
 import { closeTopOnEscape, inPageWindowStack } from './windowStack.ts';
+import {
+	type InPageWindowPage,
+	InPageWindowPageContext,
+} from './pageContext.ts';
 import './inPageWindow.css';
 
 /** A resizable window is remembered by its id; a content-sized one only has a width. */
@@ -50,6 +54,11 @@ export type InPageWindowProps = Readonly<{
 	busy?: boolean;
 	/** Changes when the window is asked for again: it comes forward and takes focus. */
 	front?: number;
+	/**
+	 * The content draws the page's one header on a compact workspace, with the
+	 * way back to the place named here; the frame then shows no title bar.
+	 */
+	pageHeader?: Readonly<{ back: string }>;
 }>;
 
 /** A pointer must travel this far before a press on a title bar is a drag. */
@@ -172,6 +181,7 @@ export function InPageWindow({
 	icon,
 	busy = false,
 	front,
+	pageHeader,
 }: InPageWindowProps) {
 	const titleId = useId();
 	const frameRef = useRef<HTMLElement>(null);
@@ -199,6 +209,16 @@ export function InPageWindow({
 	// behind either can be seen.
 	const trapped = modal || compact;
 	const page = kind.resizable && compact;
+	// One header on a page: the content's, when it draws one.
+	const ownHeader = page && pageHeader !== undefined;
+	const backLabel = pageHeader?.back;
+	const leavePage = useMemo<InPageWindowPage | null>(
+		() =>
+			ownHeader && backLabel !== undefined
+				? { label: backLabel, leave: close }
+				: null,
+		[ownHeader, backLabel, close],
+	);
 	// Where focus last was outside the window: what opened it, or whatever the
 	// user has used behind it since. Closing returns focus there.
 	const returnFocusRef = useRef<Element | null>(returnFocus);
@@ -450,6 +470,7 @@ export function InPageWindow({
 						: `in-page-window ${className}`
 				}
 				data-compact={compact || undefined}
+				data-page-header={ownHeader ? 'content' : undefined}
 				data-connected-web-auxiliary-route={name}
 				data-in-page-window={name ?? 'dialog'}
 				data-maximized={(!compact && filled) || undefined}
@@ -529,7 +550,11 @@ export function InPageWindow({
 							)}
 						</div>
 					</header>
-					<div className="in-page-window__body">{children}</div>
+					<div className="in-page-window__body">
+						<InPageWindowPageContext.Provider value={leavePage}>
+							{children}
+						</InPageWindowPageContext.Provider>
+					</div>
 				</div>
 				{kind.resizable && !filled
 					? RESIZE_HANDLES.map(([handle, edges]) => (

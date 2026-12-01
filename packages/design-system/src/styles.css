@@ -40,7 +40,10 @@
 	--tds-size-head: 1.25rem;
 	--tds-radius: 6px;
 	--tds-radius-overlay: 10px;
+	/* Layers, bottom to top: a sticky header, a phone's edge drawer, in-page
+	   windows, then menus, sheets and dialogs. Product CSS uses these only. */
 	--tds-z-header: 2;
+	--tds-z-drawer: 4000;
 	--tds-z-window: 10000;
 	--tds-z-overlay: 11000;
 	--tds-fast: 120ms;

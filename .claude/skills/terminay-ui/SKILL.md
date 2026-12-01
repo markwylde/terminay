@@ -47,6 +47,7 @@ A piece used in one place may stay where it is. A piece used in two belongs in t
 ## Hard lines
 
 - No raw colour, spacing, radius, font size, breakpoint or z-index in product CSS. Use `--tds-*` tokens.
+- Layers, bottom to top: `--tds-z-header` (a sticky header), `--tds-z-drawer` (a phone's edge drawer), `--tds-z-window` (in-page windows), `--tds-z-overlay` (menus, sheets, dialogs). No arithmetic on a layer token except a window's place in its own stack.
 - Layout follows the width of the `Page`, never the window. Size follows the pointer, never the width.
 - The left edge is 16px under 600px and 24px from it. Labels beside a mark start 28px later. Nothing else chooses an inset.
 - A card takes its pane's width and a header's actions end on the pane's edge. On a phone a band reaches both edges; nothing is inset on one side only.

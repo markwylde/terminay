@@ -1294,6 +1294,9 @@ function ConnectedBrowserAuxiliaryWindow({
 			kind={auxiliaryWindowKind(route)}
 			name={route.kind}
 			title={getAuxiliaryRouteTitle(route)}
+			// Settings and the Performance log draw their own page header, so on a
+			// phone it is the one header, with the way back to the workspace.
+			{...(route.kind === 'edit-tab' ? {} : { pageHeader: { back: 'Workspace' } })}
 			onClose={onClose}
 		>
 			{children}

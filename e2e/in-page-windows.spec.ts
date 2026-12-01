@@ -455,6 +455,35 @@ test('at the compact breakpoint a window fills the viewport and cannot be moved 
 	await expect(about.getByRole('button', { name: 'Close' })).toBeVisible();
 });
 
+test('a phone page whose content has a header shows one header and one way back', async ({ page }) => {
+	await openHarness(page, { width: 390, height: 820 });
+	const frame = await openWindow(page, 'settings-columns');
+	expect(await boxOf(frame)).toEqual({ x: 0, y: 0, width: 390, height: 820 });
+	// The frame draws no bar of its own: the page's header is the only one.
+	await expect(frame.locator('.in-page-window__titlebar')).toBeHidden();
+	await expect(frame.getByRole('button', { name: 'Close' })).toHaveCount(0);
+	const backs = frame.locator('.tds-back:visible');
+	const title = frame.locator('.tds-hd-title:visible');
+
+	// Inside an item: Back names its category.
+	await expect(backs).toHaveCount(1);
+	await expect(backs).toHaveText('Macros');
+	await expect(title).toHaveText('Deploy');
+	expect((await boxOf(backs)).y).toBeLessThan(44);
+
+	// One level up each time: the category, the categories, then out.
+	await backs.click();
+	await expect(backs).toHaveCount(1);
+	await expect(backs).toHaveText('Settings');
+	await expect(title).toHaveText('Macros');
+	await backs.click();
+	await expect(backs).toHaveCount(1);
+	await expect(backs).toHaveText('Workspace');
+	await expect(title).toHaveText('Settings');
+	await backs.click();
+	await expect(frame).toHaveCount(0);
+});
+
 test('tall content in a short viewport scrolls under a fixed title bar', async ({ page }) => {
 	await openHarness(page, { width: 1400, height: 500 });
 	const frame = await openWindow(page, 'edit-tab');
@@ -485,6 +514,8 @@ test('First open: Settings opens centred at its default size with three aligned 
 	expect(Math.abs(box.y - (1000 - box.height) / 2)).toBeLessThanOrEqual(1);
 	const shell = frame.locator('.settings-shell');
 	await expect(shell).toHaveAttribute('data-settings-layout', 'columns');
+	// The title bar says "Settings"; the content does not say it again.
+	await expect(frame.getByRole('heading', { name: 'Settings', exact: true })).toHaveCount(1);
 
 	// One header line across the sidebar and the page, and one across the
 	// list column and its detail under it.

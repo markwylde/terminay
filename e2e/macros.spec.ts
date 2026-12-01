@@ -824,6 +824,10 @@ parameterised('a macro with inputs asks for them in one dialog of shared fields'
   await dialog.getByRole('button', { name: 'Type macro' }).click()
   await expect(dialog.getByRole('alert')).toHaveText('Enter a value to run this macro.')
   await expect(service).toBeFocused()
+  // The focused field is shown with its label: nothing stops under the title bar.
+  const titleBar = await dialog.locator('.project-edit-modal-titlebar').boundingBox()
+  const label = await dialog.locator('label', { hasText: 'Service' }).boundingBox()
+  expect(label!.y).toBeGreaterThanOrEqual(titleBar!.y + titleBar!.height)
   await expect(mainWindow.getByLabel(/Show macro queue/)).toHaveCount(0)
 
   await service.fill('api')

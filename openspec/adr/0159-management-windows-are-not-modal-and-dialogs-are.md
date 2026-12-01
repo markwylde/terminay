@@ -42,9 +42,11 @@ unaffected.
    element outside it that had focus, not counting menus, sheets and other
    windows, and returns focus there when it closes. Opening a window moves
    focus into it, because the user asked for it; nothing else does.
-5. **A page on a phone.** At or below the compact breakpoint a management
-   window fills the viewport, keeps focus, and has Back at the start of its
-   header instead of Close. Escape does not leave it.
+5. **A page on a phone.** Under 600px, the design system's breakpoint, a
+   management window fills the viewport, keeps focus, and has one header
+   with Back at its start instead of Close: the content's own header when it
+   draws one, with the way out at its top level, and the frame's bar
+   otherwise. Escape does not leave it.
 6. **Windows sit under the package's overlays.** The frame's layer is the
    `--tds-z-window` token plus its place in the stack, below the layer menus,
    sheets, confirmations and toasts use.

@@ -41,7 +41,7 @@ A content-sized in-page window is a dialog and SHALL be modal: a dimmed backdrop
 
 ### Requirement: Windows follow the viewport
 
-An open in-page window SHALL stay reachable as the viewport changes: when it shrinks, the window SHALL move and, if needed, become smaller. At or below the compact breakpoint every in-page window SHALL fill the viewport and offer no move, resize, or maximise; a dialog SHALL keep its close button, and a management window SHALL be a page with Back at the start of its header. A content-sized window taller than the viewport SHALL scroll its body. Transitions SHALL be omitted under reduced motion.
+An open in-page window SHALL stay reachable as the viewport changes: when it shrinks, the window SHALL move and, if needed, become smaller. Below 600 px wide every in-page window SHALL fill the viewport and offer no move, resize, or maximise; a dialog SHALL keep its close button, and a management window SHALL be a page with one header whose Back steps up one level. A content-sized window taller than the viewport SHALL scroll its body. Transitions SHALL be omitted under reduced motion.
 
 #### Scenario: Shrinking the browser
 
@@ -51,7 +51,17 @@ An open in-page window SHALL stay reachable as the viewport changes: when it shr
 #### Scenario: Compact viewport
 
 - **WHEN** a user opens Settings on a phone-width viewport
-- **THEN** it fills the viewport as a page whose header starts with Back, shows no close or maximise button, cannot be dragged or resized, and Back leaves it
+- **THEN** it fills the viewport as a page with one header that starts with Back, shows no close or maximise button, and cannot be dragged or resized
+
+#### Scenario: One way back on a phone page
+
+- **WHEN** a user has a macro open in Settings on a phone-width viewport and presses Back three times
+- **THEN** the header shows in turn the macro under Back to Macros, Macros under Back to Settings, and Settings under Back to the workspace, each name once, and the third press leaves Settings
+
+#### Scenario: The breakpoint is 600 px
+
+- **WHEN** Settings is open and the viewport is 600 px wide, and then 599 px wide
+- **THEN** it is a window at 600 px and a page at 599 px
 
 #### Scenario: A dialog on a compact viewport
 
@@ -72,6 +82,107 @@ An open in-page window SHALL stay reachable as the viewport changes: when it shr
 
 - **WHEN** a user who prefers reduced motion opens or closes a window
 - **THEN** it appears and disappears without animation
+
+### Requirement: One frame for every in-page window
+
+Every window or dialog Terminay presents inside the page SHALL be drawn in one shared frame: a title bar with the title and a close button at its trailing end, above a body. The frame SHALL supply border, radius, shadow and backdrop; content SHALL NOT draw a second frame, title or close control. This covers Settings, the Performance log, About, Edit Tab, Edit Project, MCP install, remote pairing, worktree sign-in, the shell profile editor and the application update dialog.
+
+#### Scenario: Settings in a browser
+
+- **WHEN** a user opens Settings on a host without native windows
+- **THEN** it appears in the shared frame with a title bar reading "Settings" and a close button, and the content shows no second "Settings" heading or "Close" button
+
+#### Scenario: About
+
+- **WHEN** a user opens About Terminay on a host without native windows
+- **THEN** it appears in the shared frame with a title bar and a close button, and the close button does not overlap the artwork
+
+#### Scenario: Editing a tab or project
+
+- **WHEN** a user opens Edit Tab or Edit Project in the page
+- **THEN** it appears in the shared frame with a title bar naming what is being edited and a close button
+
+#### Scenario: A small dialog
+
+- **WHEN** the MCP install, remote pairing, worktree sign-in, shell profile editor, or application update dialog opens
+- **THEN** it appears in the shared frame, identical in title bar, border, radius, shadow, and backdrop to every other dialog
+
+#### Scenario: Not a window
+
+- **WHEN** a confirmation prompt, the Command Bar, or the compact switcher opens
+- **THEN** it is not drawn in the window frame
+
+### Requirement: Management windows are resized from edges and corners
+
+Settings and the Performance log are the management windows, and SHALL be resizable by dragging any edge or corner. The edge opposite the one dragged SHALL stay where it is. A window SHALL NOT become smaller than 480 px wide or 320 px high, and SHALL NOT be resized beyond the viewport. The pointer SHALL show the matching resize cursor over each edge and corner. About, Edit Tab, Edit Project, and the small dialogs SHALL take the size of their content and SHALL offer no resize affordance.
+
+#### Scenario: Widening from the right edge
+
+- **WHEN** a user drags the right edge of the Settings window 150 px to the right
+- **THEN** the window becomes 150 px wider and its left edge does not move
+
+#### Scenario: Resizing from a corner
+
+- **WHEN** a user drags the top-left corner of the Performance log window up and to the left
+- **THEN** the window grows in both directions and its bottom-right corner does not move
+
+#### Scenario: Shrinking past the minimum
+
+- **WHEN** a user drags an edge of a management window inward past its minimum size
+- **THEN** the window stops at 480 px wide or 320 px high
+
+#### Scenario: A content-sized window
+
+- **WHEN** a user moves the pointer over the edges of the About window or the Edit Tab window
+- **THEN** no resize cursor appears and dragging an edge does not change the window's size
+
+### Requirement: Management windows maximise and restore
+
+The title bar of Settings and of the Performance log SHALL carry a maximise button beside the close button. Activating it, or double-clicking the title bar, SHALL make the window fill the viewport. Activating it again, or double-clicking the title bar again, SHALL return the window to the size and position it had before. A maximised window SHALL NOT be moved or resized. Content-sized windows SHALL NOT have a maximise button and SHALL NOT respond to a double-click on the title bar.
+
+#### Scenario: Maximising
+
+- **WHEN** a user activates the maximise button on the Settings window
+- **THEN** the window fills the viewport and the button indicates that it now restores
+
+#### Scenario: Restoring
+
+- **WHEN** a user double-clicks the title bar of a maximised window
+- **THEN** the window returns to the size and position it had before it was maximised
+
+#### Scenario: No maximise on About
+
+- **WHEN** a user opens About Terminay
+- **THEN** its title bar shows a close button and no maximise button
+
+### Requirement: Management window geometry is remembered per browser
+
+The size, position, and maximised state of Settings and of the Performance log SHALL each be remembered per browser profile and restored when that window next opens, including after a reload, corrected to the viewport so it opens fully reachable. With none remembered a window SHALL open centred at its default size. Content-sized windows SHALL open centred every time. Remembered geometry SHALL hold only numbers and the maximised flag, SHALL NOT be sent to a server, and SHALL be optional.
+
+#### Scenario: Reopening after a reload
+
+- **WHEN** a user resizes and moves the Settings window, closes it, reloads the page, and opens Settings again
+- **THEN** the window opens at the size and position it was left at
+
+#### Scenario: Each window keeps its own geometry
+
+- **WHEN** a user resizes Settings and then opens the Performance log for the first time
+- **THEN** the Performance log opens centred at its default size
+
+#### Scenario: Remembered geometry no longer fits
+
+- **WHEN** a window was left at 1400 px wide and is next opened in a browser 1000 px wide
+- **THEN** it opens no wider than the viewport with its title bar fully visible
+
+#### Scenario: Storage is unavailable
+
+- **WHEN** browser storage is disabled and a user opens Settings
+- **THEN** the window opens centred at its default size and can be moved, resized, and closed
+
+#### Scenario: An edit dialog reopens centred
+
+- **WHEN** a user moves the Edit Tab window, closes it, and opens it again
+- **THEN** it opens centred
 
 ## ADDED Requirements
 
