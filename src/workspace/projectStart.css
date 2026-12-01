@@ -20,12 +20,13 @@
 }
 
 /* The two starts keep their tiles: an icon in the project's colour, a name
-   and what it does. They start on the page's edge and keep their own width. */
+   and what it does. A tile's box lines up with the cards under it, so its
+   icon starts on the page's edge like every row's. */
 .project-start__actions {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 320px));
 	gap: 12px;
-	padding: 16px var(--tds-g) 0;
+	padding: 16px 16px 0 8px;
 }
 
 .project-start__action {
@@ -36,7 +37,7 @@
 	gap: 12px;
 	min-width: 0;
 	min-height: var(--tds-r2);
-	padding: 12px 16px;
+	padding: 12px 15px;
 	border: 1px solid var(--tds-line);
 	border-radius: var(--tds-radius);
 	background: var(--tds-row);
@@ -123,13 +124,24 @@
 }
 
 /* At phone width it is one column, scrolled vertically alone: the starts
-   stack. */
+   stack as one band that reaches both edges, a line between them, like the
+   rows under them. */
 .project-start--compact .project-start__actions {
 	grid-template-columns: minmax(0, 1fr);
+	gap: 0;
+	padding: 0;
+	border-bottom: 1px solid var(--tds-line);
 }
 
 .project-start--compact .project-start__action {
 	min-height: 44px;
+	padding: 12px var(--tds-g);
+	border: 0;
+	border-radius: 0;
+}
+
+.project-start--compact .project-start__action + .project-start__action {
+	border-top: 1px solid var(--tds-line);
 }
 
 /* The server folder browser, inside the in-page window frame: one path
