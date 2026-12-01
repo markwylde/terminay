@@ -14,7 +14,7 @@ test('recordings library is a host-neutral shared route body', () => {
 })
 
 test('recordings search has a durable accessible name', () => {
-  assert.match(shared, /<input\s+aria-label="Search recordings"/u)
+  assert.match(shared, /<Search label="Search recordings"/u)
 })
 
 test('desktop recordings replay consumes the shared library without owning sidebar markup', () => {

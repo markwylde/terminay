@@ -1,235 +1,91 @@
-/* Home's Workflows section: a toolbar over columns that scroll sideways.
-   The columns reuse the workflow panel's step styles (WorkflowPanel.css). */
+/* Home's Workflows section: a card of filters over tiles that scroll sideways.
+   The page, header, card and controls are the design system's. The tiles are
+   the section's own, on the system's palette, and reuse the workflow panel's
+   step styles (WorkflowPanel.css), which take that palette here too. */
 
 .workflows-home {
 	overflow: hidden;
 	--workflows-home-column: 290px;
-	--workflows-home-surface: rgb(0 0 0 / 0.22);
-	--workflows-home-line: rgb(255 255 255 / 0.08);
-	--workflows-home-line-strong: rgb(255 255 255 / 0.14);
-	--workflows-home-muted: rgba(220, 226, 240, 0.6);
-	--workflows-home-faint: rgba(220, 226, 240, 0.42);
 }
 
 .workflows-home--narrow {
 	--workflows-home-column: 236px;
 }
 
+/* A step's marker hides the line behind it with the tile's own ground. */
+.workflows-home--board {
+	--workflow-ground: var(--tds-row);
+}
+
+/* --- Filters ------------------------------------------------------------ */
+
 .workflows-home__toolbar {
-	flex: 0 0 auto;
+	flex: none;
+	padding-top: 12px;
+}
+
+/* A line of controls on the card's ground. */
+.workflows-home__bar {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 8px 16px;
-	padding: 10px 20px 12px;
-	border-bottom: 1px solid var(--workflows-home-line);
-	font-size: 12px;
+	gap: 8px;
 }
 
-.workflows-home__search,
-.workflows-home__select,
-.workflows-home__picker-button {
-	box-sizing: border-box;
-	height: 26px;
-	padding: 0 8px;
-	border: 1px solid var(--workflows-home-line-strong);
-	border-radius: 6px;
-	color: inherit;
-	background: rgb(255 255 255 / 0.04);
-	font: inherit;
-}
-
-.workflows-home__search {
-	width: 220px;
-	max-width: 100%;
-}
-
-.workflows-home__chips {
+.workflows-home__statuses {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	min-width: 0;
 	margin: 0;
 	padding: 0;
 	border: 0;
-	min-width: 0;
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-}
-
-.workflows-home__chip {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	height: 24px;
-	padding: 0 10px;
-	border: 1px solid var(--workflows-home-line-strong);
-	border-radius: 999px;
-	color: var(--workflows-home-muted);
-	background: transparent;
-	font: inherit;
-	cursor: pointer;
-}
-
-.workflows-home__chip[aria-pressed="true"] {
-	color: inherit;
-	background: rgb(255 255 255 / 0.09);
-	border-color: rgb(255 255 255 / 0.28);
 }
 
 .workflows-home__dot {
-	width: 7px;
-	height: 7px;
+	flex: none;
+	width: 8px;
+	height: 8px;
 	border-radius: 50%;
 	background: var(--workflows-home-tone);
 }
 
-.workflows-home__chip--alert { --workflows-home-tone: #f85149; }
-.workflows-home__chip--running { --workflows-home-tone: #d29922; }
-.workflows-home__chip--done { --workflows-home-tone: #3fb950; }
+.workflows-home__status--alert {
+	--workflows-home-tone: var(--tds-failed);
+}
+
+.workflows-home__status--running {
+	--workflows-home-tone: var(--tds-working);
+}
+
+.workflows-home__status--done {
+	--workflows-home-tone: var(--tds-done);
+}
 
 .workflows-home__chip-count {
-	color: var(--workflows-home-faint);
-	font-family: var(--terminal-font-family, ui-monospace, SFMono-Regular, Menlo, monospace);
+	color: var(--tds-second);
 	font-variant-numeric: tabular-nums;
 }
 
-.workflows-home__field {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	margin: 0;
-	padding: 0;
-	border: 0;
-	min-width: 0;
+.workflows-home__count {
+	margin-left: auto;
+	color: var(--tds-second);
+	font-size: var(--tds-size-small);
 }
 
-.workflows-home__label {
-	float: left;
-	padding: 0;
-	color: var(--workflows-home-faint);
-	font-size: 11px;
-	letter-spacing: 0.06em;
-	text-transform: uppercase;
-}
-
-.workflows-home__segmented {
-	display: inline-flex;
-	border: 1px solid var(--workflows-home-line-strong);
-	border-radius: 6px;
-	overflow: hidden;
-}
-
-.workflows-home__segmented button {
-	height: 24px;
-	padding: 0 10px;
-	border: 0;
-	color: var(--workflows-home-muted);
-	background: transparent;
-	font: inherit;
-	cursor: pointer;
-}
-
-.workflows-home__segmented button + button {
-	border-left: 1px solid var(--workflows-home-line-strong);
-}
-
-.workflows-home__segmented button[aria-pressed="true"] {
-	color: inherit;
-	background: rgb(255 255 255 / 0.09);
-}
-
-.workflows-home__toggle {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	color: var(--workflows-home-muted);
-	cursor: pointer;
-}
-
-.workflows-home__link,
-.workflows-home__button {
-	color: var(--workflows-home-muted);
-	background: none;
-	border: 0;
-	padding: 0;
-	font: inherit;
-	text-decoration: underline;
-	text-underline-offset: 2px;
-	cursor: pointer;
-}
-
-.workflows-home__button {
-	padding: 5px 12px;
-	border: 1px solid var(--workflows-home-line-strong);
-	border-radius: 6px;
-	color: inherit;
-	text-decoration: none;
-}
-
-.workflows-home__picker {
-	position: relative;
-}
-
-.workflows-home__picker-button {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	cursor: pointer;
-}
-
-.workflows-home__menu {
-	position: absolute;
-	z-index: 5;
-	top: calc(100% + 4px);
-	left: 0;
-	min-width: 220px;
-	margin: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 1px;
-	padding: 6px;
-	border: 1px solid var(--workflows-home-line-strong);
-	border-radius: 8px;
-	background: var(--terminal-panel-surface, #16181c);
-	box-shadow: 0 10px 30px rgb(0 0 0 / 0.5);
-}
-
-.workflows-home__menu-item {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	padding: 6px 8px;
-	border-radius: 5px;
-	cursor: pointer;
-}
-
-.workflows-home__menu-item:hover {
-	background: rgb(255 255 255 / 0.06);
-}
-
-.workflows-home__menu-title {
-	flex: 1 1 auto;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.workflows-home__menu-count {
-	color: var(--workflows-home-faint);
-	font-family: var(--terminal-font-family, ui-monospace, SFMono-Regular, Menlo, monospace);
-}
-
-.workflows-home__menu .workflows-home__link {
-	align-self: flex-start;
-	margin: 4px 8px;
+.workflows-home__changed {
+	color: var(--tds-working);
 }
 
 .workflows-home__swatch {
 	flex: 0 0 auto;
 	display: inline-block;
-	width: 9px;
-	height: 9px;
+	width: 10px;
+	height: 10px;
 	border-radius: 2px;
 }
+
+/* --- Layouts ------------------------------------------------------------ */
 
 .workflows-home__body {
 	position: relative;
@@ -237,63 +93,46 @@
 	min-height: 0;
 }
 
-.workflows-home__state {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: 10px;
-	height: 100%;
-	margin: 0;
-	padding: 40px 20px;
-	box-sizing: border-box;
-	color: var(--workflows-home-muted);
-	text-align: center;
-}
-
-.workflows-home__state strong {
-	color: inherit;
-	font-size: 14px;
-	font-weight: 600;
-}
-
-/* --- Layouts ----------------------------------------------------------- */
-
 .workflows-home__scroller {
-	box-sizing: border-box;
 	display: flex;
 	align-items: stretch;
-	gap: 14px;
+	gap: 12px;
 	height: 100%;
-	padding: 16px 20px 18px;
+	padding: 0 var(--tds-g) 16px;
 	overflow-x: auto;
 	overflow-y: hidden;
 }
 
+.workflows-home__scroller[data-workflows-home-layout="side"] {
+	gap: 16px;
+}
+
 .workflows-home__rows {
-	box-sizing: border-box;
 	display: flex;
 	flex-direction: column;
-	gap: 12px;
+	gap: 16px;
 	height: 100%;
-	padding: 16px 20px 18px;
+	padding: 0 var(--tds-g) 16px;
 	overflow-y: auto;
 }
 
+/* A group is its name, then its tiles: no box of its own. */
 .workflows-home__group {
 	flex: 0 0 auto;
 	display: flex;
 	flex-direction: column;
-	gap: 10px;
+	gap: 8px;
 	min-height: 0;
-	padding: 10px;
-	border: 1px solid var(--workflows-home-line);
-	border-radius: 12px;
-	background: rgb(255 255 255 / 0.025);
 }
 
 .workflows-home__group--row {
 	min-width: 0;
+}
+
+/* Side by side, a line tells one group's tiles from the next's. */
+.workflows-home__scroller > .workflows-home__group + .workflows-home__group {
+	padding-left: 16px;
+	border-left: 1px solid var(--tds-line);
 }
 
 .workflows-home__group--folded:not(.workflows-home__group--row) {
@@ -305,36 +144,38 @@
 	align-items: center;
 	gap: 8px;
 	min-width: 0;
-	padding: 0 4px;
+	min-height: var(--tds-hit);
 }
 
 .workflows-home__group-title {
 	margin: 0;
 	min-width: 0;
 	overflow: hidden;
+	color: var(--tds-strong);
+	font-size: var(--tds-size-body);
+	font-weight: 600;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	font-size: 13px;
-	font-weight: 600;
 }
 
 .workflows-home__group-title--mono {
-	font-family: var(--terminal-font-family, ui-monospace, SFMono-Regular, Menlo, monospace);
-	font-size: 12.5px;
+	font-family: var(--terminal-font-family, var(--tds-mono));
+}
+
+.workflows-home__group-count,
+.workflows-home__group-tones {
+	color: var(--tds-second);
+	font-size: var(--tds-size-small);
+	white-space: nowrap;
 }
 
 .workflows-home__group-count {
-	color: var(--workflows-home-faint);
-	font-family: var(--terminal-font-family, ui-monospace, SFMono-Regular, Menlo, monospace);
-	font-size: 11px;
+	font-variant-numeric: tabular-nums;
 }
 
 .workflows-home__group-tones {
 	display: inline-flex;
 	gap: 8px;
-	color: var(--workflows-home-muted);
-	font-size: 11px;
-	white-space: nowrap;
 }
 
 .workflows-home__group-dials {
@@ -343,6 +184,7 @@
 }
 
 .workflows-home__fold {
+	flex: none;
 	margin-left: auto;
 }
 
@@ -360,7 +202,7 @@
 	overflow-x: auto;
 }
 
-/* Rows keep a fixed column height; a long step list scrolls in its column. */
+/* Rows keep a fixed tile height; a long step list scrolls in its tile. */
 .workflows-home__row-scroller .workflows-home__column {
 	height: 330px;
 }
@@ -369,7 +211,7 @@
 	height: 290px;
 }
 
-/* --- Columns ----------------------------------------------------------- */
+/* --- Tiles -------------------------------------------------------------- */
 
 .workflows-home__column {
 	flex: 0 0 auto;
@@ -378,23 +220,22 @@
 	width: var(--workflows-home-column);
 	min-height: 0;
 	overflow: hidden;
-	border: 1px solid var(--workflows-home-line);
-	border-radius: 10px;
-	background: var(--workflows-home-surface);
-	font-size: 13px;
+	border: 1px solid var(--tds-line);
+	border-radius: var(--tds-radius);
+	background: var(--tds-row);
+	font-size: var(--tds-size-body);
 }
 
 .workflows-home__column[data-tone="alert"] {
-	border-color: rgb(248 81 73 / 0.45);
-	box-shadow: 0 0 0 1px rgb(248 81 73 / 0.15);
+	border-color: color-mix(in srgb, var(--tds-failed) 60%, var(--tds-line));
 }
 
 .workflows-home__column-head {
 	display: flex;
 	align-items: flex-start;
-	gap: 10px;
-	padding: 14px 12px 14px 16px;
-	border-bottom: 1px solid var(--workflows-home-line);
+	gap: 8px;
+	padding: 12px 12px 12px 16px;
+	border-bottom: 1px solid var(--tds-line);
 }
 
 .workflows-home__summary {
@@ -418,7 +259,7 @@
 	gap: 5px;
 	min-width: 0;
 	overflow: hidden;
-	color: var(--workflows-home-faint);
+	color: var(--tds-second);
 	font-weight: 400;
 	letter-spacing: 0;
 	text-overflow: ellipsis;
@@ -428,33 +269,21 @@
 
 .workflows-home__terminal {
 	overflow: hidden;
-	color: var(--workflows-home-faint);
-	font-family: var(--terminal-font-family, ui-monospace, SFMono-Regular, Menlo, monospace);
-	font-size: 11px;
-	line-height: 16px;
+	color: var(--tds-second);
+	font-family: var(--terminal-font-family, var(--tds-mono));
+	font-size: var(--tds-size-small);
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-.workflows-home__icon-button {
-	flex: 0 0 auto;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: 26px;
-	height: 26px;
-	padding: 0;
-	border: 1px solid var(--workflows-home-line-strong);
-	border-radius: 6px;
-	color: var(--workflows-home-muted);
-	background: transparent;
-	cursor: pointer;
+.workflows-home__needs {
+	color: var(--tds-error-text);
+	font-size: var(--tds-size-small);
+	font-weight: 600;
 }
 
-.workflows-home__icon-button:hover,
-.workflows-home__icon-button:focus-visible {
-	color: inherit;
-	background: rgb(255 255 255 / 0.08);
+.workflows-home__open {
+	flex: none;
 }
 
 .workflows-home__steps {
@@ -463,158 +292,26 @@
 
 /* A failed step is highlighted like the active one. */
 .workflows-home .workflow-step[data-status="failed"] .workflow-step-time {
-	color: #f85149;
+	color: var(--tds-error-text);
 }
 
 .workflows-home--notes-short .workflows-home__note {
 	display: -webkit-box;
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 2;
+	line-clamp: 2;
 	overflow: hidden;
 }
 
 .workflows-home__unrestorable {
-	margin: 12px 14px;
-	color: var(--workflows-home-muted);
+	margin: 12px 16px;
+	color: var(--tds-second);
 }
 
-/* --- Compact: phones and narrow Home tabs (600px or less) -------------
-   The section is the one scroll area: header, toolbar and every column scroll
-   together vertically. Columns and groups stack at full width, and nothing
-   inside scrolls on its own. Targets are at least 36px tall. */
-
-.workflows-home__options-toggle {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	box-sizing: border-box;
-	min-height: 36px;
-	padding: 0 12px;
-	border: 1px solid var(--workflows-home-line-strong);
-	border-radius: 8px;
-	color: inherit;
-	background: rgb(255 255 255 / 0.04);
-	font: inherit;
-	cursor: pointer;
-}
-
-.workflows-home__changed {
-	color: #d29922;
-}
-
-.workflows-home__options-chevron {
-	transition: transform 120ms ease;
-}
-
-.workflows-home__options-chevron.is-open {
-	transform: rotate(180deg);
-}
-
-.workflows-home__options {
-	display: flex;
-	flex-direction: column;
-	align-items: stretch;
-	gap: 12px;
-	width: 100%;
-	padding: 12px;
-	box-sizing: border-box;
-	border: 1px solid var(--workflows-home-line);
-	border-radius: 10px;
-	background: rgb(255 255 255 / 0.025);
-}
-
-.workflows-home--compact {
-	overflow-x: hidden;
-	overflow-y: auto;
-	-webkit-overflow-scrolling: touch;
-}
-
-.workflows-home--compact .home-section__header {
-	padding: 14px 16px 10px;
-}
-
-.workflows-home--compact .workflows-home__toolbar {
-	gap: 10px;
-	padding: 10px 16px 12px;
-	font-size: 14px;
-}
-
-.workflows-home--compact .workflows-home__search {
-	flex: 1 1 100%;
-	width: 100%;
-	/* 16px stops iOS from zooming in on focus. */
-	font-size: 16px;
-}
-
-.workflows-home--compact .workflows-home__search,
-.workflows-home--compact .workflows-home__select,
-.workflows-home--compact .workflows-home__picker-button,
-.workflows-home--compact .workflows-home__chip,
-.workflows-home--compact .workflows-home__segmented button,
-.workflows-home--compact .workflows-home__toggle,
-.workflows-home--compact .workflows-home__link,
-.workflows-home--compact .workflows-home__menu-item {
-	min-height: 36px;
-}
-
-.workflows-home--compact .workflows-home__search,
-.workflows-home--compact .workflows-home__select,
-.workflows-home--compact .workflows-home__picker-button {
-	height: 36px;
-	border-radius: 8px;
-}
-
-.workflows-home--compact .workflows-home__chips {
-	flex: 1 1 100%;
-	flex-wrap: nowrap;
-	gap: 6px;
-}
-
-.workflows-home--compact .workflows-home__chip {
-	flex: 1 1 0;
-	justify-content: center;
-	min-width: 0;
-	padding: 0 8px;
-	white-space: nowrap;
-}
-
-.workflows-home--compact .workflows-home__options .workflows-home__field {
-	display: flex;
-	flex-direction: column;
-	align-items: stretch;
-	gap: 6px;
-}
-
-.workflows-home--compact .workflows-home__options .workflows-home__label {
-	float: none;
-}
-
-.workflows-home--compact .workflows-home__segmented {
-	display: flex;
-	border-radius: 8px;
-}
-
-.workflows-home--compact .workflows-home__segmented button {
-	flex: 1 1 0;
-}
-
-.workflows-home--compact .workflows-home__picker-button {
-	width: 100%;
-	justify-content: space-between;
-}
-
-.workflows-home--compact .workflows-home__menu {
-	position: static;
-	min-width: 0;
-	margin-top: 6px;
-	box-shadow: none;
-}
-
-.workflows-home--compact .workflows-home__options .workflows-home__link {
-	align-self: flex-start;
-	display: inline-flex;
-	align-items: center;
-}
+/* --- Compact: a Home tab of 600px or less -------------------------------
+   The page is the one scroll area: header, filters and every tile scroll
+   together. Tiles and groups stack at full width, and nothing inside scrolls
+   on its own. Controls are at least 36px tall. */
 
 .workflows-home--compact .workflows-home__body {
 	flex: 0 0 auto;
@@ -627,18 +324,23 @@
 .workflows-home--compact .workflows-home__row-scroller {
 	flex-direction: column;
 	height: auto;
+	padding-bottom: 0;
 	overflow: visible;
 }
 
 .workflows-home--compact .workflows-home__scroller,
 .workflows-home--compact .workflows-home__rows {
 	gap: 12px;
-	padding: 12px 16px 24px;
+	padding-bottom: 24px;
+}
+
+.workflows-home--compact .workflows-home__scroller > .workflows-home__group + .workflows-home__group {
+	padding-left: 0;
+	border-left: 0;
 }
 
 .workflows-home--compact .workflows-home__group {
 	align-self: stretch;
-	padding: 8px;
 }
 
 .workflows-home--compact .workflows-home__group-head {
@@ -660,24 +362,21 @@
 	overflow: visible;
 }
 
-.workflows-home--compact .workflows-home__column-head {
-	padding: 12px 10px 12px 14px;
+.workflows-home--compact .workflows-home__status,
+.workflows-home--compact .workflows-home__options-toggle,
+.workflows-home--compact .workflows-home__option,
+.workflows-home--compact .workflows-home__open,
+.workflows-home--compact .workflows-home__fold {
+	min-height: 36px;
 }
 
-.workflows-home--compact .workflows-home__icon-button {
-	width: 36px;
-	height: 36px;
-	border-radius: 8px;
-}
-
-.workflows-home--compact .workflows-home__state {
-	height: auto;
-	min-height: 240px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.workflows-home__scroller,
-	.workflows-home__row-scroller {
-		scroll-behavior: auto;
-	}
+/* An on/off view option beside the menus: its words, then its switch. */
+.workflows-home__switch {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	color: var(--tds-text);
+	font-size: var(--tds-size-body);
+	white-space: nowrap;
+	cursor: pointer;
 }

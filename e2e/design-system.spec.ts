@@ -149,6 +149,7 @@ const ENTRIES = [
 	'card',
 	'card-pane',
 	'rows',
+	'list-card',
 	'tree',
 	'search',
 	'buttons',
@@ -702,4 +703,46 @@ test('a tab shows how many things its place holds, and a pressed button says it 
 	await configure.click();
 	await expect(configure).toHaveAttribute('aria-pressed', 'true');
 	await expect(chat).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('a switch at the end of a row turns on without opening the row, and the headings of a list in a card line up with its columns', async ({
+	page,
+}) => {
+	await open(page, 'list-card', 960);
+	const entry = page.locator('[data-entry="list-card"]');
+	const tidy = entry.getByRole('switch', { name: 'Tidy branches enabled' });
+	await expect(tidy).not.toBeChecked();
+	await tidy.click();
+	await expect(tidy).toBeChecked();
+	await expect(entry.getByText('Opened: nothing')).toBeVisible();
+	// The keyboard reaches it and Space changes it.
+	await tidy.focus();
+	await page.keyboard.press('Space');
+	await expect(tidy).not.toBeChecked();
+	// The rest of the row still opens.
+	await entry.getByRole('button', { name: /^Tidy branches/ }).click();
+	await expect(entry.getByText('Opened: Tidy branches')).toBeVisible();
+	const offsets = await page.evaluate(() => {
+		const card = document.querySelector(
+			'[data-entry="list-card"] .tds-card',
+		) as HTMLElement;
+		const heads = [...card.querySelectorAll('.tds-col-heads > *')].slice(1);
+		const cells = [
+			...(card.querySelector('.tds-row .tds-cols') as HTMLElement).children,
+		];
+		return heads.map(
+			(head, index) =>
+				head.getBoundingClientRect().left -
+				(cells[index] as HTMLElement).getBoundingClientRect().left,
+		);
+	});
+	expect(offsets).toHaveLength(2);
+	for (const offset of offsets) expect(Math.abs(offset)).toBeLessThanOrEqual(1);
+	// The target is as tall as a finger needs under touch.
+	await open(page, 'list-card', 390, true);
+	const height = await page
+		.locator('[data-entry="list-card"]')
+		.getByRole('switch', { name: 'Tidy branches enabled' })
+		.evaluate((element) => element.getBoundingClientRect().height);
+	expect(height).toBeGreaterThanOrEqual(44);
 });

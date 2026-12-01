@@ -20,15 +20,43 @@ import type {
 	AutomationRunEntry,
 } from '@terminay/client-core';
 import {
+	Actions,
+	Banner,
+	Body,
+	Button,
+	CardPart,
+	Choice,
+	Code,
+	ColumnHeads,
+	Dark,
+	EmptyState,
+	Field,
+	Form,
+	formatAgo,
+	formatFull,
+	formatWhen,
+	Icon,
+	type MenuItem,
+	MenuButton,
+	Page,
+	PageHeader,
+	Placeholder,
+	Row,
+	Section,
+	STATUSES,
+	Status,
+	StatusDot,
+	Switch,
+	SwitchRow,
+	useConfirm,
+	usePageWide,
+} from '@terminay/design-system';
+import {
 	BellRing,
-	ChevronLeft,
-	ChevronRight,
 	Clock,
 	Play,
 	Plus,
 	SquareTerminal,
-	Trash2,
-	Workflow,
 	Zap,
 } from 'lucide-react';
 import {
@@ -58,7 +86,6 @@ import {
 	type AutomationServerCandidate,
 	type AutomationSpaceTerminal,
 	DEFAULT_PRUNE_DAYS,
-	describeRunOutcome,
 	describeTrigger,
 	emptyAutomationForm,
 	formatDuration,
@@ -71,11 +98,11 @@ import {
 	prunableRuns,
 	pruneDays,
 	refusalMessage,
+	runStatus,
 	selectAutomationServer,
 	supportsAutomations,
 } from './automationsModel';
 import type { ServerAutomations } from './useServerAutomations';
-import '../workspaceDashboard.css';
 import './automations.css';
 
 /** One attached connection, with the context the panels talk through. */
@@ -128,16 +155,14 @@ export type AutomationTabHost = Readonly<{
 
 const AUTOMATION_SPACE_KIND = 'automations';
 
+/** A time as every automation screen writes it: Today 06:00, Mon 09:00, 1 Dec 08:00. */
 function formatTime(at: number, now: number): string {
-	const date = new Date(at);
-	const sameDay = new Date(now).toDateString() === date.toDateString();
-	const time = date.toLocaleTimeString([], {
-		hour: '2-digit',
-		minute: '2-digit',
-	});
-	return sameDay
-		? time
-		: `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${time}`;
+	return formatWhen(at, { now });
+}
+
+/** A time that has passed, as every screen writes it: now, 4m, 13h, 6d ago, 12 Oct. */
+function formatPast(at: number, now: number): string {
+	return formatAgo(at, { now: Math.max(now, at) });
 }
 
 /** The automation space and its terminals on one connection, kept live. */
@@ -203,64 +228,91 @@ function useAutomationSpace(context: WorkspaceConnectionContext | undefined) {
 	}, [snapshot]);
 }
 
-function OutcomeBadge({ run }: Readonly<{ run: AutomationRunEntry }>) {
-	const outcome = describeRunOutcome(run);
+/** A run's outcome as one of the shared status words, with the finer state as detail. */
+function RunStatus({ run }: Readonly<{ run: AutomationRunEntry }>) {
+	const outcome = runStatus(run);
 	return (
-		<span
-			className={`automations-outcome automations-outcome--${outcome.tone}`}
-			data-terminay-automation-outcome={run.outcome ?? run.status}
-			title={outcome.label}
-		>
-			{outcome.label}
+		<span data-terminay-automation-outcome={run.outcome ?? run.status}>
+			<Status
+				status={outcome.status}
+				{...(outcome.detail === undefined ? {} : { detail: outcome.detail })}
+			/>
 		</span>
 	);
 }
 
 /**
- * The header every automation tab shares, styled as the Tabs header. `onBack`
- * is drawn only where no tab strip is: it closes the tab, which returns to the
- * tab it was opened from.
+ * The page every automation tab draws: the shared page and header, held dark
+ * like the workspace around it. `onBack` is given only where no tab strip is:
+ * it closes the tab, which returns to the tab it was opened from.
  */
-function PageHeader({
+function AutomationPage({
+	actions,
 	children,
+	data,
+	fixed,
+	note,
 	onBack,
-	subtitle,
 	title,
 }: Readonly<{
 	title: string;
-	subtitle?: ReactNode;
+	/** Said after the title, small: the server, or what a terminal belongs to. */
+	note?: ReactNode;
 	onBack?: () => void;
-	children?: ReactNode;
+	actions?: ReactNode;
+	/** The page holds a terminal, which scrolls itself. */
+	fixed?: boolean;
+	data?: Record<`data-${string}`, string | undefined>;
+	children: ReactNode;
 }>) {
 	return (
-		<header className="workspace-dashboard__header automations-header">
-			<div className="workspace-dashboard__header-top">
-				<div className="workspace-dashboard__heading-box automations-header__heading-box">
-					{onBack === undefined ? null : (
-						<button
-							type="button"
-							className="automations-crumb"
-							onClick={onBack}
-							data-terminay-automations-back="true"
-						>
-							<ChevronLeft size={13} aria-hidden="true" />
-							Automations
-						</button>
-					)}
-					<h2 className="workspace-dashboard__heading automations-header__title">
-						{title}
-					</h2>
-					{subtitle === undefined ? null : (
-						<p className="workspace-dashboard__subheading automations-header__subtitle">
-							{subtitle}
-						</p>
-					)}
-				</div>
-				{children === undefined ? null : (
-					<div className="workspace-dashboard__controls">{children}</div>
-				)}
+		<Dark>
+			<div
+				className={`home-section home-automations${fixed ? ' home-automations--terminal' : ''}`}
+				data-terminay-automations
+				{...data}
+			>
+				<Page
+					label={title}
+					data={{ 'data-entity': '' }}
+					{...(fixed ? { panes: true } : {})}
+					header={
+						<PageHeader
+							title={
+								note === undefined ? (
+									title
+								) : (
+									<>
+										{title}
+										<span className="automations-title-note"> {note}</span>
+									</>
+								)
+							}
+							{...(onBack === undefined
+								? {}
+								: { back: { label: 'Automations', onPress: onBack } })}
+							actions={actions}
+						/>
+					}
+				>
+					{children}
+				</Page>
 			</div>
-		</header>
+		</Dark>
+	);
+}
+
+/** One line on a card's ground: what is loading, missing or empty. */
+function CardNote({
+	children,
+	label,
+}: Readonly<{ label: string; children: ReactNode }>) {
+	return (
+		<Section title={label}>
+			<Form card label={label}>
+				{children}
+			</Form>
+		</Section>
 	);
 }
 
@@ -269,10 +321,13 @@ function RunDetail({
 	onOpenTerminal,
 	onStop,
 	run,
+	server,
 	terminals,
 }: Readonly<{
 	context?: WorkspaceConnectionContext;
 	run: AutomationRunEntry;
+	/** Named when more than one server is attached. */
+	server?: string;
 	terminals: readonly AutomationSpaceTerminal[];
 	onStop: (runId: string) => void;
 	onOpenTerminal: (panelId: string) => void;
@@ -280,112 +335,116 @@ function RunDetail({
 	const [revealError, setRevealError] = useState<string>();
 	return (
 		<section
-			className="automations-run-detail"
 			data-terminay-automation-run-detail={run.runId}
 			aria-label="Run detail"
 		>
-			<dl className="automations-facts">
-				<dt>Outcome</dt>
-				<dd>
-					<OutcomeBadge run={run} />
-				</dd>
-				<dt>Exit code</dt>
-				<dd data-terminay-automation-run-exit-code="true">
-					{run.exitCode ?? '—'}
-				</dd>
-				{run.subject === undefined ? null : (
-					<>
-						<dt>Subject</dt>
-						<dd>
-							{run.subject.kind === 'terminal'
-								? [run.subject.projectTitle, run.subject.title]
-										.filter(Boolean)
-										.join(' · ') || 'A terminal'
-								: run.subject.kind === 'project'
-									? (run.subject.title ?? 'A project')
-									: (run.subject.name ?? 'A device')}
-						</dd>
-					</>
-				)}
-				{run.suppressedEvents > 0 ? (
-					<>
-						<dt>Cooldown</dt>
-						<dd>
-							{run.suppressedEvents} repeated{' '}
-							{run.suppressedEvents === 1 ? 'event' : 'events'} during the
-							cooldown
-						</dd>
-					</>
-				) : null}
-				{run.reason === undefined ? null : (
-					<>
-						<dt>Note</dt>
-						<dd>{run.reason}</dd>
-					</>
-				)}
-			</dl>
-			{run.status === 'running' || run.recordingId !== undefined ? (
-				<div className="automations-run-detail__actions">
-					{run.status === 'running' ? (
-						<button
-							type="button"
-							className="automations-button"
-							onClick={() => onStop(run.runId)}
-						>
-							Stop run
-						</button>
-					) : null}
-					{run.recordingId === undefined ? null : (
-						<button
-							type="button"
-							className="automations-button"
-							data-terminay-automation-run-recording={run.recordingId}
-							onClick={() => {
-								const recordingId = run.recordingId;
-								if (recordingId === undefined) return;
-								setRevealError(undefined);
-								void context?.recordingsClient
-									?.reveal(recordingId)
-									.catch((error: unknown) =>
-										setRevealError(refusalMessage(error)),
-									);
-							}}
-						>
-							Show recording
-						</button>
-					)}
-				</div>
-			) : null}
 			{revealError === undefined ? null : (
-				<p className="automations-error" role="alert">
-					{revealError}
-				</p>
+				<Banner
+					role="alert"
+					title="The recording could not be shown"
+					detail={revealError}
+				/>
 			)}
-			{terminals.length === 0 ? null : (
-				<div className="automations-run-detail__terminals">
-					{terminals.map((terminal) => (
-						<TerminalRow
-							key={terminal.panelId}
-							terminal={terminal}
-							onOpen={onOpenTerminal}
+			<Section title="Run">
+				<Form card label="Run">
+					<Row title="Outcome" value={<RunStatus run={run} />} />
+					<Row title="Started" value={formatFull(run.startedAt)} />
+					<Row title="Started by" value={describeStartedBy(run)} />
+					{run.durationMs === undefined ? null : (
+						<Row title="Duration" value={formatDuration(run.durationMs)} />
+					)}
+					<Row
+						title="Exit code"
+						value={
+							<span data-terminay-automation-run-exit-code="true">
+								{run.exitCode ?? '—'}
+							</span>
+						}
+					/>
+					{run.subject === undefined ? null : (
+						<Row
+							title="Subject"
+							value={
+								run.subject.kind === 'terminal'
+									? [run.subject.projectTitle, run.subject.title]
+											.filter(Boolean)
+											.join(' · ') || 'A terminal'
+									: run.subject.kind === 'project'
+										? (run.subject.title ?? 'A project')
+										: (run.subject.name ?? 'A device')
+							}
 						/>
-					))}
-				</div>
+					)}
+					{run.suppressedEvents > 0 ? (
+						<Row
+							title="Cooldown"
+							wrap
+							detail={`${run.suppressedEvents} repeated ${run.suppressedEvents === 1 ? 'event' : 'events'} during the cooldown`}
+						/>
+					) : null}
+					{run.reason === undefined ? null : (
+						<Row title="Note" wrap detail={run.reason} />
+					)}
+					{server === undefined ? null : <Row title="Server" value={server} />}
+					{run.status === 'running' || run.recordingId !== undefined ? (
+						<Actions>
+							{run.status === 'running' ? (
+								<Button onClick={() => onStop(run.runId)}>Stop run</Button>
+							) : null}
+							{run.recordingId === undefined ? null : (
+								<Button
+									data-terminay-automation-run-recording={run.recordingId}
+									onClick={() => {
+										const recordingId = run.recordingId;
+										if (recordingId === undefined) return;
+										setRevealError(undefined);
+										void context?.recordingsClient
+											?.reveal(recordingId)
+											.catch((error: unknown) =>
+												setRevealError(refusalMessage(error)),
+											);
+									}}
+								>
+									Show recording
+								</Button>
+							)}
+						</Actions>
+					) : null}
+				</Form>
+			</Section>
+			{terminals.length === 0 ? null : (
+				<Section title="Terminals">
+					<Form card label="Terminals">
+						{terminals.map((terminal) => (
+							<TerminalRow
+								key={terminal.panelId}
+								terminal={terminal}
+								onOpen={onOpenTerminal}
+							/>
+						))}
+					</Form>
+				</Section>
 			)}
-			{run.outputTail === undefined || run.outputTail.length === 0 ? (
-				<p className="automations-muted automations-run-detail__no-output">
-					{run.status === 'running'
-						? 'The output is kept when the run ends.'
-						: 'No output was kept for this run.'}
-				</p>
-			) : (
-				<pre
-					className="automations-run-detail__tail"
-					data-terminay-automation-run-tail="true"
-				>
-					{run.outputTail}
-				</pre>
-			)}
+			<Section title="Output">
+				<Form card label="Output">
+					{run.outputTail === undefined || run.outputTail.length === 0 ? (
+						<EmptyState
+							text={
+								run.status === 'running'
+									? 'The output is kept when the run ends.'
+									: 'No output was kept for this run.'
+							}
+						/>
+					) : (
+						<CardPart
+							className="automations-output"
+							data={{ 'data-terminay-automation-run-tail': 'true' }}
+						>
+							<Code>{run.outputTail}</Code>
+						</CardPart>
+					)}
+				</Form>
+			</Section>
 		</section>
 	);
 }
@@ -401,26 +460,25 @@ function TerminalRow({
 }>) {
 	const running = terminal.status === 'running';
 	return (
-		<button
-			type="button"
-			className="workspace-dashboard__row automations-terminal-row"
+		<Row
 			data-terminay-automation-terminal={terminal.sessionId}
-			onClick={() => onOpen(terminal.panelId)}
-		>
-			<span
-				className={`automations-dot${running ? ' automations-dot--running' : ''}`}
-				aria-hidden="true"
-			/>
-			<SquareTerminal
-				size={13}
-				className="workspace-dashboard__kind"
-				aria-hidden="true"
-			/>
-			<span className="workspace-dashboard__title">{terminal.title}</span>
-			<span className="workspace-dashboard__row-detail">
-				{[running ? 'Running' : 'Exited', detail].filter(Boolean).join(' · ')}
-			</span>
-		</button>
+			mark={<Icon of={SquareTerminal} />}
+			title={
+				<span data-terminay-automation-terminal-title="true">
+					{terminal.title}
+				</span>
+			}
+			detail={
+				<Status
+					status={running ? 'working' : 'stopped'}
+					detail={[running ? undefined : 'exited', detail]
+						.filter(Boolean)
+						.join(' · ')}
+				/>
+			}
+			end="next"
+			onPress={() => onOpen(terminal.panelId)}
+		/>
 	);
 }
 
@@ -538,41 +596,39 @@ function BindingPlaceholder({
 }>) {
 	if (binding.state === 'ready') return null;
 	return (
-		<div className="home-section home-automations" data-terminay-automations>
-			<PageHeader
-				title={title}
-				{...(host.compact ? { onBack: host.requestClose } : {})}
-			/>
-			{binding.state === 'error' ? (
-				<div
-					className="workspace-dashboard__empty automations-empty"
-					role="alert"
-				>
-					<p>
-						{binding.data.error ?? 'This server’s automations are unavailable.'}
-					</p>
-					<button
-						type="button"
-						className="automations-button"
-						onClick={binding.data.refresh}
-					>
-						Try again
-					</button>
-				</div>
-			) : (
-				<p
-					className="workspace-dashboard__empty automations-empty"
-					role="status"
-					data-terminay-automation-waiting={binding.state}
-				>
-					{binding.state === 'waiting'
-						? 'Waiting for this tab’s server to connect…'
-						: binding.state === 'unsupported'
-							? 'This server does not support automations.'
-							: 'Loading automations…'}
-				</p>
-			)}
-		</div>
+		<AutomationPage
+			title={title}
+			{...(host.compact ? { onBack: host.requestClose } : {})}
+		>
+			<Body>
+				{binding.state === 'error' ? (
+					<Banner
+						role="alert"
+						title="This server’s automations are unavailable"
+						{...(binding.data.error === undefined
+							? {}
+							: { detail: binding.data.error })}
+						action={{ label: 'Try again', onPress: binding.data.refresh }}
+					/>
+				) : (
+					<div role="status" data-terminay-automation-waiting={binding.state}>
+						<CardNote label={title}>
+							{binding.state === 'loading' ? (
+								<Placeholder mark two waitingFor="Loading automations" />
+							) : (
+								<EmptyState
+									text={
+										binding.state === 'waiting'
+											? 'Waiting for this tab’s server to connect.'
+											: 'This server does not support automations.'
+									}
+								/>
+							)}
+						</CardNote>
+					</div>
+				)}
+			</Body>
+		</AutomationPage>
 	);
 }
 
@@ -600,13 +656,12 @@ function useActionError() {
 	}, []);
 	const errorBanner =
 		actionError === undefined ? null : (
-			<p
-				className="automations-banner automations-banner--error"
+			<Banner
 				role="alert"
-				data-terminay-automation-action-error="true"
-			>
-				{actionError}
-			</p>
+				title="That did not happen"
+				detail={actionError}
+				data={{ 'data-terminay-automation-action-error': 'true' }}
+			/>
 		);
 	return { errorBanner, perform };
 }
@@ -695,71 +750,68 @@ export function AutomationsListPanel({ data: shared, host }: PanelProps) {
 		list.find((automation) => automation.id === automationId)?.name ??
 		'Deleted automation';
 
-	const listSubtitle =
-		'Commands, Macros, and text that run on a schedule or when something happens.';
+	const unsupportedNames = selection.unsupported
+		.map((choice) => choice.label)
+		.join(', ');
+	const doNot = selection.unsupported.length === 1 ? 'does' : 'do';
 
 	const serverSelector = selection.showsSelector ? (
-		<label className="automations-server">
-			<span className="automations-server__label">Server</span>
-			<select
-				className="automation-editor__input automations-server__select"
-				value={serverId ?? ''}
-				onChange={(event) => setRequestedServer(event.target.value)}
-				data-terminay-automations-server-selector="true"
-			>
-				{selection.choices.map((choice) => (
-					<option key={choice.serverId} value={choice.serverId}>
-						{choice.label}
-					</option>
-				))}
-			</select>
-		</label>
+		<Section title="Server">
+			<Form card label="Server">
+				<Choice
+					label="Server"
+					value={serverId ?? null}
+					options={selection.choices.map((choice) => ({
+						value: choice.serverId,
+						label: choice.label,
+					}))}
+					onChange={setRequestedServer}
+					help="The list shows one server's automations at a time."
+					data={{ 'data-terminay-automations-server-selector': 'true' }}
+				/>
+			</Form>
+		</Section>
 	) : null;
 
 	if (selection.selected === undefined || serverId === undefined)
 		return (
-			<div className="home-section home-automations" data-terminay-automations>
-				<PageHeader title="Automations" subtitle={listSubtitle} />
-				<p
-					className="workspace-dashboard__empty automations-empty"
-					data-terminay-automations-unsupported="true"
-				>
-					{selection.unsupported.length === 0
-						? 'Automations appear here once a server is connected.'
-						: `${selection.unsupported.map((choice) => choice.label).join(', ')} ${selection.unsupported.length === 1 ? 'does' : 'do'} not support automations. Update Terminay Server there to use them.`}
-				</p>
-			</div>
+			<AutomationPage title="Automations">
+				<Body>
+					<div data-terminay-automations-unsupported="true">
+						<CardNote label="Automations">
+							<EmptyState
+								text={
+									selection.unsupported.length === 0
+										? 'Automations appear here once a server is connected.'
+										: `${unsupportedNames} ${doNot} not support automations. Update Terminay Server there to use them.`
+								}
+							/>
+						</CardNote>
+					</div>
+				</Body>
+			</AutomationPage>
 		);
 
 	if (data === undefined || data.status !== 'ready')
 		return (
-			<div className="home-section home-automations" data-terminay-automations>
-				<PageHeader title="Automations" subtitle={listSubtitle}>
+			<AutomationPage title="Automations">
+				<Body>
+					{data?.status === 'error' ? (
+						<Banner
+							role="alert"
+							title="This server’s automations are unavailable"
+							{...(data.error === undefined ? {} : { detail: data.error })}
+							action={{ label: 'Try again', onPress: data.refresh }}
+						/>
+					) : null}
 					{serverSelector}
-				</PageHeader>
-				{data?.status === 'error' ? (
-					<div
-						className="workspace-dashboard__empty automations-empty"
-						role="alert"
-					>
-						<p>{data.error ?? 'This server’s automations are unavailable.'}</p>
-						<button
-							type="button"
-							className="automations-button"
-							onClick={data.refresh}
-						>
-							Try again
-						</button>
-					</div>
-				) : (
-					<p
-						className="workspace-dashboard__empty automations-empty"
-						role="status"
-					>
-						Loading automations…
-					</p>
-				)}
-			</div>
+					{data?.status === 'error' ? null : (
+						<CardNote label="Automations">
+							<Placeholder mark two waitingFor="Loading automations" />
+						</CardNote>
+					)}
+				</Body>
+			</AutomationPage>
 		);
 
 	const openNew = (form?: Partial<AutomationForm>) =>
@@ -778,263 +830,267 @@ export function AutomationsListPanel({ data: shared, host }: PanelProps) {
 		});
 
 	const emptyState = (
-					<div className="automations-empty-state">
-						<div className="automations-empty-state__icon" aria-hidden="true">
-							<Workflow size={20} />
-						</div>
-						<h3 className="automations-empty-state__title">
-							No automations yet
-						</h3>
-						<p className="automations-empty-state__text">
-							Run a command, a Macro, or some text on a schedule, or when
-							something happens in your workspace.
-						</p>
-						<button
-							type="button"
-							className="automations-button automations-button--primary"
-							data-terminay-automation-new="true"
-							onClick={() => openNew()}
-						>
-							<Plus size={13} aria-hidden="true" />
-							New automation
-						</button>
-						<div className="automations-starts">
-							<span className="automations-starts__label">Or start from</span>
-							{STARTING_POINTS.map((start) => (
-								<button
-									key={start.id}
-									type="button"
-									className="automations-start"
-									data-terminay-automation-start={start.id}
-									onClick={() => openNew(start.form)}
-								>
-									<start.icon
-										size={14}
-										className="automations-start__icon"
-										aria-hidden="true"
-									/>
-									<span className="automations-start__text">
-										<span className="automations-start__title">
-											{start.title}
-										</span>
-										<span className="automations-start__detail">
-											{start.detail}
-										</span>
-									</span>
-									<ChevronRight
-										size={13}
-										className="automations-start__chevron"
-										aria-hidden="true"
-									/>
-								</button>
-							))}
-						</div>
-					</div>
+		<>
+			<Section title="Automations">
+				<Form card label="Automations">
+					<EmptyState text="No automations yet. Run a command, a Macro or some text on a schedule, or when something happens in your workspace." />
+					{/* A wide page has New automation in its header. */}
+					{compact ? (
+						<Actions>
+							<Button
+								data-terminay-automation-new="true"
+								onClick={() => openNew()}
+							>
+								New automation
+							</Button>
+						</Actions>
+					) : null}
+				</Form>
+			</Section>
+			<Section title="Start from">
+				<Form card label="Start from">
+					{STARTING_POINTS.map((start) => (
+						<Row
+							key={start.id}
+							mark={<Icon of={start.icon} />}
+							title={start.title}
+							detail={start.detail}
+							end="next"
+							onPress={() => openNew(start.form)}
+							pressData={{ 'data-terminay-automation-start': start.id }}
+						/>
+					))}
+				</Form>
+			</Section>
+		</>
 	);
 	const unsupportedNote =
 		selection.unsupported.length > 0 ? (
-			<p className="automations-banner" data-terminay-automations-unsupported-note>
-				{selection.unsupported.map((choice) => choice.label).join(', ')}{' '}
-				{selection.unsupported.length === 1 ? 'does' : 'do'} not support
-				automations.
-			</p>
+			<Banner
+				title={`${unsupportedNames} ${doNot} not support automations`}
+				detail="Update Terminay Server there to use them."
+				data={{ 'data-terminay-automations-unsupported-note': 'true' }}
+			/>
 		) : null;
 
 	if (compact)
 		return (
-			<div
-				className="home-section home-automations cpage-section"
-				data-terminay-automations
-				data-terminay-automations-list="true"
-			>
-				<AutomationsCompactPage
-					automations={list}
-					latest={latest}
-					timeZone={data.timeZone}
-					now={now}
-					tab={compactTab}
-					onTab={setCompactTab}
-					onNew={() => openNew()}
-					onOpen={(automationId) =>
-						host.open({ kind: 'automation', serverId, automationId })
-					}
-					onSetEnabled={setEnabled}
-					terminalGroups={space === undefined ? [] : groups}
-					automationName={automationName}
-					onOpenTerminal={(panelId) =>
-						host.open({ kind: 'terminal', serverId, panelId })
-					}
-					{...(selection.showsSelector
-						? {
-								server: {
-									value: serverId,
-									choices: selection.choices,
-									onChange: setRequestedServer,
-								},
-							}
-						: {})}
-					notes={
-						unsupportedNote === null && errorBanner === null ? null : (
-							<div className="cpage__notes">
-								{unsupportedNote}
-								{errorBanner}
-							</div>
-						)
-					}
-					emptyState={<div className="cautomations-empty">{emptyState}</div>}
-				/>
-			</div>
+			<Dark>
+				<div
+					className="home-section home-automations home-automations--compact cpage-section tds-alone"
+					data-terminay-automations
+					data-terminay-automations-list="true"
+				>
+					<AutomationsCompactPage
+						automations={list}
+						latest={latest}
+						timeZone={data.timeZone}
+						now={now}
+						tab={compactTab}
+						onTab={setCompactTab}
+						onNew={() => openNew()}
+						onOpen={(automationId) =>
+							host.open({ kind: 'automation', serverId, automationId })
+						}
+						onSetEnabled={setEnabled}
+						terminalGroups={space === undefined ? [] : groups}
+						automationName={automationName}
+						onOpenTerminal={(panelId) =>
+							host.open({ kind: 'terminal', serverId, panelId })
+						}
+						{...(selection.showsSelector
+							? {
+									server: {
+										value: serverId,
+										choices: selection.choices,
+										onChange: setRequestedServer,
+									},
+								}
+							: {})}
+						notes={
+							unsupportedNote === null && errorBanner === null ? null : (
+								<div className="cpage__notes">
+									{unsupportedNote}
+									{errorBanner}
+								</div>
+							)
+						}
+						emptyState={emptyState}
+					/>
+				</div>
+			</Dark>
 		);
 
 	return (
-		<div
-			className="home-section home-automations"
-			data-terminay-automations
-			data-terminay-automations-list="true"
-		>
-			<PageHeader title="Automations" subtitle={listSubtitle}>
-				{serverSelector}
-				{list.length === 0 ? null : (
-					<button
-						type="button"
-						className="automations-button automations-button--primary"
-						data-terminay-automation-new="true"
-						onClick={() => openNew()}
-					>
-						<Plus size={13} aria-hidden="true" />
-						New automation
-					</button>
-				)}
-			</PageHeader>
-			{selection.unsupported.length > 0 ? (
-				<p
-					className="automations-banner"
-					data-terminay-automations-unsupported-note
+		<AutomationPage
+			title="Automations"
+			data={{ 'data-terminay-automations-list': 'true' }}
+			actions={
+				<Button
+					kind="primary"
+					icon={Plus}
+					data-terminay-automation-new="true"
+					onClick={() => openNew()}
 				>
-					{selection.unsupported.map((choice) => choice.label).join(', ')}{' '}
-					{selection.unsupported.length === 1 ? 'does' : 'do'} not support
-					automations.
-				</p>
-			) : null}
-			{errorBanner}
-			<div className="workspace-dashboard__list automations-body">
+					New automation
+				</Button>
+			}
+		>
+			<Body>
+				{unsupportedNote}
+				{errorBanner}
+				{serverSelector}
 				{list.length === 0 ? (
 					emptyState
 				) : (
-					<ul className="automations-list" aria-label="Automations">
-						{list.map((automation) => {
-							const next = nextRunAt(automation, now, data.timeZone);
-							const last = latest.get(automation.id);
-							return (
-								<li
-									key={automation.id}
-									className={`automations-row${automation.enabled ? '' : ' automations-row--disabled'}`}
-									data-terminay-automation-row={automation.id}
-								>
-									<label
-										className="automations-switch"
-										title={automation.enabled ? 'Disable' : 'Enable'}
-									>
-										<input
-											type="checkbox"
-											role="switch"
-											aria-checked={automation.enabled}
-											aria-label={`${automation.name} enabled`}
-											checked={automation.enabled}
-											data-terminay-automation-enabled="true"
-											onChange={(event) =>
-												setEnabled(automation, event.target.checked)
+					<Section title="Automations">
+						<Form card label="Automations">
+							<div className="automations-list">
+								<ColumnHeads
+									title="Automation"
+									columns={[{ label: 'Last run' }, { label: 'Next run' }]}
+									grid={LIST_GRID}
+									mark
+									end="next"
+									action={36}
+								/>
+								{list.map((automation) => {
+									const next = nextRunAt(automation, now, data.timeZone);
+									const last = latest.get(automation.id);
+									const lastWords =
+										last === undefined
+											? 'Never run'
+											: runStatusWords(last);
+									return (
+										<Row
+											key={automation.id}
+											data-terminay-automation-row={automation.id}
+											data-enabled={automation.enabled ? 'true' : 'false'}
+											mark={
+												<Icon
+													of={
+														automation.trigger.kind === 'event' ? Zap : Clock
+													}
+												/>
 											}
+											title={
+												<>
+													<span data-terminay-automation-name="true">
+														{automation.name}
+													</span>
+													<span
+														className="automations-row__trigger"
+														data-terminay-automation-trigger="true"
+													>
+														{describeTrigger(automation.trigger)}
+													</span>
+												</>
+											}
+											detail={[
+												lastWords,
+												automation.enabled && next !== undefined
+													? `Next ${formatTime(next, now)}`
+													: undefined,
+											]
+												.filter(Boolean)
+												.join(' · ')}
+											columns={[
+												{
+													value:
+														last === undefined ? (
+															'Never run'
+														) : (
+															<RunStatus run={last} />
+														),
+												},
+												{
+													value:
+														automation.enabled && next !== undefined ? (
+															<span data-terminay-automation-next-run="true">
+																{formatTime(next, now)}
+															</span>
+														) : (
+															'—'
+														),
+												},
+											]}
+											grid={LIST_GRID}
+											action={
+												<Switch
+													label={`${automation.name} enabled`}
+													checked={automation.enabled}
+													onChange={(enabled) =>
+														setEnabled(automation, enabled)
+													}
+													data={{ 'data-terminay-automation-enabled': 'true' }}
+												/>
+											}
+											end="next"
+											onPress={() =>
+												host.open({
+													kind: 'automation',
+													serverId,
+													automationId: automation.id,
+												})
+											}
+											pressData={{ 'data-terminay-automation-open': 'true' }}
 										/>
-										<span
-											aria-hidden="true"
-											className="automations-switch__track"
-										/>
-									</label>
-									<button
-										type="button"
-										className="workspace-dashboard__row automations-row__main"
-										onClick={() =>
-											host.open({
-												kind: 'automation',
-												serverId,
-												automationId: automation.id,
-											})
-										}
-									>
-										<span
-											className="workspace-dashboard__title automations-row__name"
-											data-terminay-automation-name="true"
-										>
-											{automation.name}
-										</span>
-										<span
-											className="workspace-dashboard__row-detail"
-											data-terminay-automation-trigger="true"
-										>
-											{describeTrigger(automation.trigger)}
-										</span>
-										<span className="automations-row__next">
-											{automation.enabled && next !== undefined ? (
-												<span data-terminay-automation-next-run="true">
-													Next {formatTime(next, now)}
-												</span>
-											) : null}
-										</span>
-										<span className="automations-row__last">
-											{last === undefined ? (
-												<span className="automations-muted">Never run</span>
-											) : (
-												<OutcomeBadge run={last} />
-											)}
-										</span>
-									</button>
-								</li>
-							);
-						})}
-					</ul>
+									);
+								})}
+							</div>
+						</Form>
+					</Section>
 				)}
 
 				{space === undefined || space.terminals.length === 0 ? null : (
 					<section
-						className="automations-terminals"
 						aria-label="Automation terminals"
 						data-terminay-automation-terminals="true"
 					>
-						<div className="automations-group-head">
-							<span>Terminals</span>
-							<span className="automations-group-head__meta">
-								Opened by automations · not part of any project
-							</span>
-						</div>
-						{groups.map((group) => (
-							<div
-								key={group.run?.runId ?? 'unowned'}
-								data-terminay-automation-terminal-group={
-									group.run?.runId ?? 'other'
-								}
-							>
-								{group.terminals.map((terminal) => (
-									<TerminalRow
-										key={terminal.panelId}
-										terminal={terminal}
-										detail={
-											group.run === undefined
-												? undefined
-												: `${automationName(group.run.automationId)} · ${formatTime(group.run.startedAt, now)}`
+						<Section title="Terminals opened by automations">
+							<Form card label="Terminals opened by automations">
+								{groups.map((group) => (
+									<div
+										key={group.run?.runId ?? 'unowned'}
+										className="automations-group"
+										data-terminay-automation-terminal-group={
+											group.run?.runId ?? 'other'
 										}
-										onOpen={(panelId) =>
-											host.open({ kind: 'terminal', serverId, panelId })
-										}
-									/>
+									>
+										{group.terminals.map((terminal) => (
+											<TerminalRow
+												key={terminal.panelId}
+												terminal={terminal}
+												{...(group.run === undefined
+													? {}
+													: {
+															detail: `${automationName(group.run.automationId)} · ${formatPast(group.run.startedAt, now)}`,
+														})}
+												onOpen={(panelId) =>
+													host.open({ kind: 'terminal', serverId, panelId })
+												}
+											/>
+										))}
+									</div>
 								))}
-							</div>
-						))}
+							</Form>
+						</Section>
 					</section>
 				)}
-			</div>
-		</div>
+			</Body>
+		</AutomationPage>
 	);
+}
+
+/** The list's columns after the name: last run, next run. */
+const LIST_GRID = 'minmax(0, 200px) minmax(0, 120px)';
+
+/** A run's status in words, where a dot is already beside it. */
+function runStatusWords(run: AutomationRunEntry): string {
+	const outcome = runStatus(run);
+	return outcome.detail === undefined
+		? STATUSES[outcome.status]
+		: `${STATUSES[outcome.status]}, ${outcome.detail}`;
 }
 
 // --- One automation ----------------------------------------------------------
@@ -1050,7 +1106,7 @@ export function AutomationDetailPanel({
 	const ready = binding.state === 'ready' ? binding : undefined;
 	const { subjects } = useAutomationSpace(ready?.context);
 	const { errorBanner, perform } = useActionError();
-	const [confirmingDelete, setConfirmingDelete] = useState(false);
+	const confirm = useConfirm();
 	const [choosingSubject, setChoosingSubject] = useState(false);
 	const [subjectSessionId, setSubjectSessionId] = useState('');
 	/** The open Prune form's days, as typed. */
@@ -1077,18 +1133,16 @@ export function AutomationDetailPanel({
 		);
 	if (automation === undefined)
 		return (
-			<div className="home-section home-automations" data-terminay-automations>
-				<PageHeader
-					title="Automation"
-					{...(host.compact ? { onBack: host.requestClose } : {})}
-				/>
-				<p
-					className="workspace-dashboard__empty automations-empty"
-					role="status"
-				>
-					Loading this automation…
-				</p>
-			</div>
+			<AutomationPage
+				title="Automation"
+				{...(host.compact ? { onBack: host.requestClose } : {})}
+			>
+				<Body>
+					<CardNote label="Automation">
+						<Placeholder two waitingFor="Loading this automation" />
+					</CardNote>
+				</Body>
+			</AutomationPage>
 		);
 
 	const { data } = ready;
@@ -1143,54 +1197,39 @@ export function AutomationDetailPanel({
 			);
 		});
 
+	const remove = async () => {
+		const yes = await confirm({
+			title: `Delete ${automation.name}?`,
+			body: 'The automation and its run history are removed. Runs already in progress keep going.',
+			verb: 'Delete automation',
+		});
+		if (!yes) return;
+		await perform(async () => {
+			await data.client.remove(automation.id, {
+				expectedRevision: data.revision,
+			});
+			data.refresh();
+			host.close();
+		});
+	};
+
+	const edit = () =>
+		host.open({ kind: 'edit', serverId, automationId: automation.id });
+	const pruneDaysNow = pruning === undefined ? undefined : pruneDays(pruning);
+	const pruneCount =
+		pruneDaysNow === undefined
+			? 0
+			: prunableRuns(history, pruneDaysNow, Math.max(now, Date.now())).length;
+
 	return (
-		<div
-			className="home-section home-automations"
-			data-terminay-automations
-			data-terminay-automation-detail={automation.id}
-		>
-			<PageHeader
-				title={automation.name}
-				{...(host.compact ? { onBack: host.requestClose } : {})}
-				subtitle={
-					<>
-						{describeTrigger(automation.trigger)} ·{' '}
-						{ACTION_LABELS[automation.action.kind]}
-						{automation.action.kind === 'runCommand' ||
-						automation.action.kind === 'promptAgent' ? (
-							<>
-								{' '}
-								<code className="automations-code">
-									{automation.action.command}
-								</code>
-							</>
-						) : null}
-						{server === undefined ? null : ` · ${server}`}
-					</>
-				}
-			>
-				<label
-					className="automations-switch automations-switch--labelled"
-					title={automation.enabled ? 'Disable' : 'Enable'}
-				>
-					<input
-						type="checkbox"
-						role="switch"
-						aria-checked={automation.enabled}
-						aria-label={`${automation.name} enabled`}
-						checked={automation.enabled}
-						onChange={(event) => setEnabled(event.target.checked)}
-					/>
-					<span aria-hidden="true" className="automations-switch__track" />
-					<span className="automations-switch__text">
-						{automation.enabled ? 'Enabled' : 'Disabled'}
-					</span>
-				</label>
-				<button
-					type="button"
-					className="automations-button automations-button--primary"
-					data-terminay-automation-run-now="true"
-					onClick={() => {
+		<AutomationPage
+			title={automation.name}
+			data={{ 'data-terminay-automation-detail': automation.id }}
+			{...(host.compact ? { onBack: host.requestClose } : {})}
+			actions={
+				<DetailActions
+					choosing={choosingSubject}
+					onRun={() => {
 						if (needsSubject) {
 							setChoosingSubject(true);
 							setSubjectSessionId(subjects[0]?.sessionId ?? '');
@@ -1198,224 +1237,204 @@ export function AutomationDetailPanel({
 						}
 						void runNow();
 					}}
-				>
-					<Play size={12} aria-hidden="true" />
-					Run now
-				</button>
-				<button
-					type="button"
-					className="automations-button"
-					data-terminay-automation-edit="true"
-					onClick={() =>
-						host.open({ kind: 'edit', serverId, automationId: automation.id })
-					}
-				>
-					Edit
-				</button>
-				<button
-					type="button"
-					className="automations-button"
-					onClick={() =>
+					onEdit={edit}
+					onDuplicate={() =>
 						host.open({
 							kind: 'new',
 							serverId,
 							form: formFromAutomation(automation, true),
 						})
 					}
-				>
-					Duplicate
-				</button>
-				<button
-					type="button"
-					className="automations-button automations-button--danger"
-					onClick={() => setConfirmingDelete(true)}
-				>
-					Delete
-				</button>
-			</PageHeader>
-			{errorBanner}
-			{automation.action.kind === 'promptAgent' ? (
-				<pre
-					className="automations-prompt"
-					data-terminay-automation-prompt="true"
-				>
-					{automation.action.prompt}
-				</pre>
-			) : null}
-			{confirmingDelete ? (
-				<div
-					className="automations-banner"
-					role="alertdialog"
-					aria-label="Delete automation"
-				>
-					<span>
-						Delete “{automation.name}”? Runs already in progress keep going.
-					</span>
-					<button
-						type="button"
-						className="automations-button automations-button--danger"
-						data-terminay-automation-confirm-delete="true"
-						onClick={() =>
-							void perform(async () => {
-								await data.client.remove(automation.id, {
-									expectedRevision: data.revision,
-								});
-								data.refresh();
-								host.close();
-							})
-						}
-					>
-						Delete
-					</button>
-					<button
-						type="button"
-						className="automations-button"
-						onClick={() => setConfirmingDelete(false)}
-					>
-						Cancel
-					</button>
-				</div>
-			) : null}
-			{choosingSubject ? (
-				<div
-					className="automations-banner"
-					data-terminay-automation-subject-chooser
-				>
-					{subjects.length === 0 ? (
-						<span>This automation acts on a terminal, and none is open.</span>
-					) : (
-						<>
-							<label className="automations-banner__field">
-								<span>Run on</span>
-								<select
-									className="automation-editor__input"
-									value={subjectSessionId}
-									onChange={(event) => setSubjectSessionId(event.target.value)}
-								>
-									{subjects.map((subject) => (
-										<option key={subject.sessionId} value={subject.sessionId}>
-											{subject.label}
-										</option>
-									))}
-								</select>
-							</label>
-							<button
-								type="button"
-								className="automations-button automations-button--primary"
-								disabled={subjectSessionId === ''}
-								onClick={() => void runNow(subjectSessionId)}
-							>
-								Run
-							</button>
-						</>
-					)}
-					<button
-						type="button"
-						className="automations-button"
-						onClick={() => setChoosingSubject(false)}
-					>
-						Cancel
-					</button>
-				</div>
-			) : null}
-			{pruning === undefined
-				? null
-				: (() => {
-						const days = pruneDays(pruning);
-						const count =
-							days === undefined
-								? 0
-								: prunableRuns(history, days, Math.max(now, Date.now())).length;
-						return (
-							<div
-								className="automations-banner"
-								role="alertdialog"
-								aria-label="Prune runs"
-								data-terminay-automation-prune-form="true"
-							>
-								<label className="automations-banner__field">
-									<span>Remove finished runs older than</span>
-									<input
-										type="number"
-										min={0}
-										max={3650}
-										className="automation-editor__input automation-editor__input--number"
-										value={pruning}
-										onChange={(event) => setPruning(event.target.value)}
-										data-terminay-automation-prune-days="true"
+					onDelete={() => void remove()}
+					name={automation.name}
+				/>
+			}
+		>
+			<Body>
+				{errorBanner}
+				{choosingSubject ? (
+					<div data-terminay-automation-subject-chooser>
+						<Section title="Run on a terminal">
+							<Form card label="Run on a terminal">
+								{subjects.length === 0 ? (
+									<EmptyState text="This automation acts on a terminal, and none is open. Open a terminal in a project, then run it again." />
+								) : (
+									<Choice
+										label="Run on"
+										value={subjectSessionId === '' ? null : subjectSessionId}
+										options={subjects.map((subject) => ({
+											value: subject.sessionId,
+											label: subject.label,
+										}))}
+										onChange={setSubjectSessionId}
+										help="The terminal this automation acts on for this run."
 									/>
-									<span>days</span>
-								</label>
-								<span
-									className="automations-banner__meta"
-									data-terminay-automation-prune-count={count}
-								>
-									{days === undefined
-										? 'Enter a whole number of days; 0 removes every finished run.'
-										: count === 0
-											? 'No finished runs are that old.'
-											: `${count} ${count === 1 ? 'run' : 'runs'} will be removed.`}
-								</span>
-								<button
-									type="button"
-									className="automations-button automations-button--danger"
-									disabled={days === undefined || count === 0}
-									data-terminay-automation-confirm-prune="true"
-									onClick={() =>
-										days === undefined
-											? undefined
-											: void perform(async () => {
-													await data.client.pruneRuns(automation.id, days);
-													setPruning(undefined);
-													data.refresh();
-												})
+								)}
+								<Actions>
+									{subjects.length === 0 ? null : (
+										<Button
+											kind="primary"
+											off={subjectSessionId === ''}
+											onClick={() => void runNow(subjectSessionId)}
+										>
+											Run
+										</Button>
+									)}
+									<Button onClick={() => setChoosingSubject(false)}>
+										Cancel
+									</Button>
+								</Actions>
+							</Form>
+						</Section>
+					</div>
+				) : null}
+				<Section title="Automation">
+					<Form card label="Automation">
+						<SwitchRow
+							label="Enabled"
+							detail={
+								automation.enabled
+									? 'Runs on its trigger'
+									: 'Runs only when you run it'
+							}
+							checked={automation.enabled}
+							onChange={setEnabled}
+							data={{ 'data-terminay-automation-detail-enabled': 'true' }}
+						/>
+						<Row
+							title="When"
+							mark={
+								<Icon
+									of={automation.trigger.kind === 'event' ? Zap : Clock}
+								/>
+							}
+							value={describeTrigger(automation.trigger)}
+						/>
+						<Row
+							title="Do"
+							mark={<Icon of={Play} />}
+							value={ACTION_LABELS[automation.action.kind]}
+						/>
+						{automation.action.kind === 'runCommand' ||
+						automation.action.kind === 'promptAgent' ? (
+							<CardPart label="Command" className="automations-output">
+								<Code>{automation.action.command}</Code>
+							</CardPart>
+						) : null}
+						{automation.action.kind === 'promptAgent' ? (
+							<CardPart label="Prompt" className="automations-prompt">
+								<pre data-terminay-automation-prompt="true">
+									{automation.action.prompt}
+								</pre>
+							</CardPart>
+						) : null}
+						{automation.enabled && next !== undefined ? (
+							<Row title="Next run" value={formatTime(next, now)} />
+						) : null}
+						{server === undefined ? null : (
+							<Row title="Server" value={server} />
+						)}
+					</Form>
+				</Section>
+				{pruning === undefined ? null : (
+					// biome-ignore lint/a11y/useSemanticElements: a fieldset draws its own frame around the card.
+					<div
+						role="group"
+						aria-label="Prune runs"
+						data-terminay-automation-prune-form="true"
+					>
+						<Section title="Prune runs">
+							<Form card label="Prune runs">
+								<Field
+									label="Remove finished runs older than (days)"
+									type="number"
+									min={0}
+									max={3650}
+									value={pruning}
+									onChange={setPruning}
+									data={{ 'data-terminay-automation-prune-days': 'true' }}
+									help={
+										<span data-terminay-automation-prune-count={pruneCount}>
+											{pruneDaysNow === undefined
+												? 'Enter a whole number of days; 0 removes every finished run.'
+												: pruneCount === 0
+													? 'No finished runs are that old.'
+													: `${pruneCount} ${pruneCount === 1 ? 'run' : 'runs'} will be removed.`}
+										</span>
 									}
-								>
-									Prune
-								</button>
-								<button
-									type="button"
-									className="automations-button"
-									onClick={() => setPruning(undefined)}
-								>
-									Cancel
-								</button>
-							</div>
-						);
-					})()}
-			<div className="workspace-dashboard__list automations-body">
-				<div className="automations-group-head">
-					<span>Runs</span>
-					<span className="automations-group-head__meta">
-						{automation.enabled
-							? next === undefined
-								? ''
-								: `Next run ${formatTime(next, now)}`
-							: 'Disabled — runs only when you run it'}
-					</span>
-					{history.length === 0 ? null : (
-						<button
-							type="button"
-							className="automations-group-head__action"
-							data-terminay-automation-prune="true"
-							onClick={() => void openPrune()}
-						>
-							Prune…
-						</button>
-					)}
-				</div>
-				{history.length === 0 ? (
-					<p className="workspace-dashboard__empty">No runs yet.</p>
-				) : (
-					<ul className="automations-runs" aria-label="Run history">
-						{history.map((run) => (
-							<li key={run.runId}>
-								<div className="automations-run-line">
-									<button
-										type="button"
-										className="workspace-dashboard__row automations-run-row"
-										data-terminay-automation-run={run.runId}
+								/>
+								<Actions>
+									<Button
+										kind="danger"
+										off={pruneDaysNow === undefined || pruneCount === 0}
+										data-terminay-automation-confirm-prune="true"
 										onClick={() =>
+											pruneDaysNow === undefined
+												? undefined
+												: void perform(async () => {
+														await data.client.pruneRuns(
+															automation.id,
+															pruneDaysNow,
+														);
+														setPruning(undefined);
+														data.refresh();
+													})
+										}
+									>
+										Prune
+									</Button>
+									<Button onClick={() => setPruning(undefined)}>Cancel</Button>
+								</Actions>
+							</Form>
+						</Section>
+					</div>
+				)}
+				<Section title="Runs">
+					<Form card label="Runs">
+						{history.length === 0 ? (
+							<EmptyState text="No runs yet. Run now starts one." />
+						) : (
+							<div data-terminay-automation-runs="true">
+								{history.map((run) => (
+									<Row
+										key={run.runId}
+										data-terminay-automation-run={run.runId}
+										mark={<StatusDot status={runStatus(run).status} />}
+										title={formatPast(run.startedAt, now)}
+										detail={
+											<>
+												<span
+													data-terminay-automation-outcome={
+														run.outcome ?? run.status
+													}
+												>
+													{runStatusWords(run)}
+												</span>
+												{` · ${describeStartedBy(run)}`}
+												{run.durationMs === undefined
+													? ''
+													: ` · ${formatDuration(run.durationMs)}`}
+											</>
+										}
+										action={
+											run.status === 'running' ? undefined : (
+												<Button
+													kind="quiet"
+													aria-label={`Delete the run from ${formatFull(run.startedAt)}`}
+													data-terminay-automation-delete-run={run.runId}
+													onClick={() =>
+														void perform(async () => {
+															await data.client.removeRun(run.runId);
+															data.refresh();
+														})
+													}
+												>
+													Delete
+												</Button>
+											)
+										}
+										end="next"
+										onPress={() =>
 											host.open({
 												kind: 'run',
 												serverId,
@@ -1423,47 +1442,90 @@ export function AutomationDetailPanel({
 												runId: run.runId,
 											})
 										}
-									>
-										<ChevronRight
-											size={12}
-											className="automations-run-row__chevron"
-											aria-hidden="true"
-										/>
-										<OutcomeBadge run={run} />
-										<span className="workspace-dashboard__title">
-											{formatTime(run.startedAt, now)}
-										</span>
-										<span className="workspace-dashboard__row-detail">
-											{describeStartedBy(run)}
-											{run.durationMs === undefined
-												? ''
-												: ` · ${formatDuration(run.durationMs)}`}
-										</span>
-									</button>
-									{run.status === 'running' ? null : (
-										<button
-											type="button"
-											className="automations-run-line__delete"
-											aria-label={`Delete run from ${formatTime(run.startedAt, now)}`}
-											title="Delete run"
-											data-terminay-automation-delete-run={run.runId}
-											onClick={() =>
-												void perform(async () => {
-													await data.client.removeRun(run.runId);
-													data.refresh();
-												})
-											}
-										>
-											<Trash2 size={12} aria-hidden="true" />
-										</button>
-									)}
-								</div>
-							</li>
-						))}
-					</ul>
-				)}
-			</div>
-		</div>
+									/>
+								))}
+							</div>
+						)}
+						{history.length === 0 ? null : (
+							<Actions>
+								<Button
+									data-terminay-automation-prune="true"
+									onClick={() => void openPrune()}
+								>
+									Prune…
+								</Button>
+							</Actions>
+						)}
+					</Form>
+				</Section>
+			</Body>
+		</AutomationPage>
+	);
+}
+
+/**
+ * An automation's actions. From 600px Run now and Edit have words and the rest
+ * is under More; below it Edit joins them there.
+ */
+function DetailActions({
+	choosing,
+	name,
+	onDelete,
+	onDuplicate,
+	onEdit,
+	onRun,
+}: Readonly<{
+	name: string;
+	/** A subject terminal is being chosen, so Run now is not the next step. */
+	choosing: boolean;
+	onRun: () => void;
+	onEdit: () => void;
+	onDuplicate: () => void;
+	onDelete: () => void;
+}>) {
+	const wide = usePageWide();
+	const more: MenuItem[] = [
+		...(wide
+			? []
+			: [
+					{
+						id: 'edit',
+						label: 'Edit',
+						onSelect: onEdit,
+						data: { 'data-terminay-automation-edit': 'true' },
+					} satisfies MenuItem,
+				]),
+		{ id: 'duplicate', label: 'Duplicate', onSelect: onDuplicate },
+		{
+			id: 'delete',
+			label: 'Delete automation…',
+			danger: true,
+			onSelect: onDelete,
+			data: { 'data-terminay-automation-delete': 'true' },
+		},
+	];
+	return (
+		<>
+			<Button
+				kind={choosing ? 'outlined' : 'primary'}
+				icon={Play}
+				data-terminay-automation-run-now="true"
+				onClick={onRun}
+			>
+				Run now
+			</Button>
+			{wide ? (
+				<Button data-terminay-automation-edit="true" onClick={onEdit}>
+					Edit
+				</Button>
+			) : null}
+			<MenuButton
+				icon="more"
+				label={`More for ${name}`}
+				items={more}
+				data={{ 'data-terminay-automation-more': 'true' }}
+			/>
+		</>
 	);
 }
 
@@ -1505,7 +1567,7 @@ export function AutomationRunPanel({
 	const name = automation?.name ?? 'Deleted automation';
 	useTabTitle(
 		host,
-		run === undefined ? undefined : `${name} · ${formatTime(run.startedAt, now)}`,
+		run === undefined ? undefined : `${name} · ${formatPast(run.startedAt, now)}`,
 	);
 	useCloseWhenGone(
 		host,
@@ -1522,59 +1584,44 @@ export function AutomationRunPanel({
 		return <BindingPlaceholder binding={binding} host={host} title="Run" />;
 	if (run === undefined)
 		return (
-			<div className="home-section home-automations" data-terminay-automations>
-				<PageHeader
-					title={name}
-					{...(host.compact ? { onBack: host.requestClose } : {})}
-				/>
-				<p
-					className="workspace-dashboard__empty automations-empty"
-					role="status"
-				>
-					Loading this run…
-				</p>
-			</div>
+			<AutomationPage
+				title={name}
+				{...(host.compact ? { onBack: host.requestClose } : {})}
+			>
+				<Body>
+					<CardNote label="Run">
+						<Placeholder two waitingFor="Loading this run" />
+					</CardNote>
+				</Body>
+			</AutomationPage>
 		);
 
 	const server = serverNote(shared, serverId);
 	return (
-		<div
-			className="home-section home-automations"
-			data-terminay-automations
-			data-terminay-automation-run-page={run.runId}
-		>
-			<PageHeader
-				title={name}
-				{...(host.compact ? { onBack: host.requestClose } : {})}
-				subtitle={[
-					`Run from ${formatTime(run.startedAt, now)}`,
-					describeStartedBy(run),
-					run.durationMs === undefined
-						? undefined
-						: formatDuration(run.durationMs),
-					server,
-				]
-					.filter((part) => part !== undefined)
-					.join(' · ')}
-			>
-				{automation === undefined ? null : (
-					<button
-						type="button"
-						className="automations-button"
+		<AutomationPage
+			title={name}
+			note={`Run · ${formatPast(run.startedAt, now)}`}
+			data={{ 'data-terminay-automation-run-page': run.runId }}
+			{...(host.compact ? { onBack: host.requestClose } : {})}
+			actions={
+				automation === undefined ? undefined : (
+					<Button
 						data-terminay-automation-run-open-automation="true"
 						onClick={() =>
 							host.open({ kind: 'automation', serverId, automationId })
 						}
 					>
 						Open automation
-					</button>
-				)}
-			</PageHeader>
-			{errorBanner}
-			<div className="workspace-dashboard__list automations-body">
+					</Button>
+				)
+			}
+		>
+			<Body>
+				{errorBanner}
 				<RunDetail
 					run={run}
 					terminals={terminals}
+					{...(server === undefined ? {} : { server })}
 					onOpenTerminal={(panelId) =>
 						host.open({ kind: 'terminal', serverId, panelId })
 					}
@@ -1583,8 +1630,8 @@ export function AutomationRunPanel({
 					}
 					{...(ready.context === undefined ? {} : { context: ready.context })}
 				/>
-			</div>
-		</div>
+			</Body>
+		</AutomationPage>
 	);
 }
 
@@ -1680,8 +1727,14 @@ export function AutomationEditorPanel({
 		host.close();
 	};
 
+	const owner = serverNote(shared, serverId);
 	return (
-		<div className="home-section home-automations" data-terminay-automations>
+		<AutomationPage
+			title={title ?? fallbackTitle}
+			{...(owner === undefined ? {} : { note: owner })}
+			{...(host.compact ? { onBack: host.requestClose } : {})}
+			fixed
+		>
 			<AutomationEditor
 				initial={initial}
 				now={now}
@@ -1689,21 +1742,11 @@ export function AutomationEditorPanel({
 				onCancel={host.requestClose}
 				onChange={handleChange}
 				onSave={save}
-				renderHeader={(controls) => (
-					<PageHeader
-						title={title ?? fallbackTitle}
-						{...(serverNote(shared, serverId) === undefined
-							? {}
-							: { subtitle: serverNote(shared, serverId) })}
-					>
-						{controls}
-					</PageHeader>
-				)}
 				{...(ready.context?.applicationClient === undefined
 					? {}
 					: { applicationClient: ready.context.applicationClient })}
 			/>
-		</div>
+		</AutomationPage>
 	);
 }
 
@@ -1776,29 +1819,25 @@ export function AutomationTerminalPanel({
 				)?.name ?? 'Deleted automation');
 
 	return (
-		<div
-			className="home-section home-automations home-automations--terminal"
-			data-terminay-automations
-			data-terminay-automation-terminal-page={terminal.sessionId}
-		>
-			<PageHeader
-				title={terminal.title}
-				{...(host.compact ? { onBack: host.requestClose } : {})}
-				subtitle={
-					group?.run === undefined
-						? 'Automation terminal'
-						: `${automationName} · ${formatTime(group.run.startedAt, now)}`
-				}
-			>
-				<button
-					type="button"
-					className="automations-button"
+		<AutomationPage
+			title={terminal.title}
+			note={
+				group?.run === undefined
+					? 'Automation terminal'
+					: `${automationName} · ${formatPast(group.run.startedAt, now)}`
+			}
+			data={{ 'data-terminay-automation-terminal-page': terminal.sessionId }}
+			{...(host.compact ? { onBack: host.requestClose } : {})}
+			fixed
+			actions={
+				<Button
 					aria-label={`Close ${terminal.title}`}
 					onClick={() => closeTerminal(terminal.panelId)}
 				>
 					Close terminal
-				</button>
-			</PageHeader>
+				</Button>
+			}
+		>
 			{errorBanner}
 			<div className="automations-terminal-page">
 				{terminal.status === 'running' ? (
@@ -1823,6 +1862,6 @@ export function AutomationTerminalPanel({
 					/>
 				)}
 			</div>
-		</div>
+		</AutomationPage>
 	);
 }

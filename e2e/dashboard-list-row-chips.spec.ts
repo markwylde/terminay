@@ -57,9 +57,14 @@ async function publishAgent(page: Page, sessionId: string): Promise<void> {
 	if (!accepted) throw new Error('Agent session publication was not accepted');
 }
 
-/** Adds the markup `WorktreeChips` renders for PR #605 with checks running. */
+/**
+ * Adds the markup `WorktreeChips` renders for PR #605 with checks running,
+ * where `WorktreeChips` renders it: in the row's line, beside its title.
+ */
 async function addChips(row: Locator): Promise<void> {
 	await row.evaluate((element) => {
+		const line = element.querySelector('.workspace-dashboard__line');
+		if (!line) throw new Error("Expected the row's line");
 		const facts = document.createElement('span');
 		facts.className = 'workspace-dashboard__worktree';
 		facts.dataset.e2eChips = '';
@@ -69,7 +74,7 @@ async function addChips(row: Locator): Promise<void> {
 			chip.textContent = text;
 			facts.append(chip);
 		}
-		element.append(facts);
+		line.append(facts);
 	});
 }
 

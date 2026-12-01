@@ -522,8 +522,11 @@
 	.tds-col-heads[data-mark] {
 		padding-left: calc(var(--tds-g) + 28px);
 	}
+	.tds-col-heads {
+		padding-right: calc(var(--tds-g) + var(--tds-heads-action, 0px));
+	}
 	.tds-col-heads[data-end="next"] {
-		padding-right: calc(var(--tds-g) + 26px);
+		padding-right: calc(var(--tds-g) + 26px + var(--tds-heads-action, 0px));
 	}
 }
 .tds-tree-row {
@@ -882,8 +885,30 @@ textarea.tds-input {
 .tds-row:has([aria-checked="true"]) > .tds-switch {
 	background: var(--tds-primary);
 }
-.tds-row:has([aria-checked="true"]) > .tds-switch::after {
+.tds-row:has([aria-checked="true"]) > .tds-switch::after,
+.tds-switch-button[aria-checked="true"] > .tds-switch::after {
 	transform: translateX(16px);
+}
+/* A switch pressed apart from its row. Its target is as tall as the pointer needs. */
+.tds-switch-button {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: max(36px, var(--tds-hit));
+	min-height: var(--tds-hit);
+	border-radius: 99px;
+}
+.tds-switch-button:focus-visible {
+	outline: none;
+}
+.tds-switch-button:focus-visible > .tds-switch {
+	outline: 2px solid var(--tds-accent);
+	outline-offset: 2px;
+}
+.tds-switch-button[aria-disabled="true"] {
+	cursor: default;
+	opacity: 0.5;
 }
 .tds-choice-box > .tds-icon {
 	color: var(--tds-second);
@@ -1846,6 +1871,10 @@ textarea.tds-input {
 	.tds-card .tds-row[data-switch] {
 		max-width: none;
 		margin-top: -1px;
+	}
+	/* A list in a card is as wide as the card, and so are its headings. */
+	.tds-card .tds-col-heads {
+		max-width: none;
 	}
 	.tds-card .tds-find {
 		max-width: none;

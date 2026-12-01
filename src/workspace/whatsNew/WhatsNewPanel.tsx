@@ -7,7 +7,14 @@
  * sends is heard.
  */
 
-import { Sparkles } from 'lucide-react';
+import {
+	Actions,
+	Banner,
+	Button,
+	Dark,
+	Page,
+	Placeholder,
+} from '@terminay/design-system';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { openExternalUrl } from '../../host/nativeActions';
 import { whatsNewStore } from './latestWhatsNew.ts';
@@ -76,49 +83,50 @@ export function WhatsNewPanel({ isVisible }: Readonly<{ isVisible: boolean }>) {
 	}, []);
 
 	return (
-		<div
-			className={`whats-new whats-new--${appearance}`}
-			data-terminay-whats-new={status}
-		>
-			{status === 'failed' ? (
-				<div className="whats-new__notice" role="status">
-					<Sparkles size={22} aria-hidden="true" />
-					<h2 className="whats-new__notice-title">Couldn't load What's New</h2>
-					<p className="whats-new__notice-text">
-						Check your connection, then try again.
-					</p>
-					<div className="whats-new__notice-actions">
-						<button
-							type="button"
-							className="whats-new__button whats-new__button--primary"
-							onClick={retry}
-							data-terminay-whats-new-retry="true"
-						>
-							Retry
-						</button>
-						<button
-							type="button"
-							className="whats-new__button"
-							onClick={openInBrowser}
-						>
-							Open in browser
-						</button>
-					</div>
-				</div>
-			) : (
-				<iframe
-					key={`${appearance}:${attempt}`}
-					ref={frameRef}
-					className="whats-new__frame"
-					title="What's New in Terminay"
-					src={whatsNewEmbedUrl(appearance)}
-					sandbox={WHATS_NEW_SANDBOX}
-					referrerPolicy="no-referrer"
-					allow=""
-					data-terminay-whats-new-frame="true"
-					aria-busy={status === 'loading'}
-				/>
-			)}
-		</div>
+		<Dark>
+			<div className="whats-new" data-terminay-whats-new={status}>
+				{status === 'failed' ? (
+					<Page label="What's New">
+						<Banner
+							title="Couldn't load What's New"
+							detail="Nothing else is affected. Check your connection, then try again, or read it in your browser."
+							action={{ label: 'Retry', onPress: retry }}
+							data={{ 'data-terminay-whats-new-notice': '' }}
+						/>
+						<Actions>
+							<Button onClick={openInBrowser}>Open in browser</Button>
+						</Actions>
+					</Page>
+				) : (
+					<>
+						<iframe
+							key={`${appearance}:${attempt}`}
+							ref={frameRef}
+							className="whats-new__frame"
+							title="What's New in Terminay"
+							src={whatsNewEmbedUrl(appearance)}
+							sandbox={WHATS_NEW_SANDBOX}
+							referrerPolicy="no-referrer"
+							allow=""
+							data-terminay-whats-new-frame="true"
+							aria-busy={status === 'loading'}
+						/>
+						{/* The post draws itself; until it says it has, its place
+						    holds rows where its lines will be. */}
+						{status === 'loading' ? (
+							<div className="whats-new__loading">
+								<Page label="What's New">
+									<Placeholder
+										rows={5}
+										two
+										waitingFor="Loading What's New from terminay.com"
+									/>
+								</Page>
+							</div>
+						) : null}
+					</>
+				)}
+			</div>
+		</Dark>
 	);
 }

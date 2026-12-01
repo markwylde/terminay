@@ -8,6 +8,20 @@
 
 import type { RecordingListItem } from '@terminay/client-core';
 import {
+	Button,
+	EmptyState,
+	formatAgo,
+	formatDuration,
+	formatWhen,
+	Icon,
+	IconButton,
+	Placeholder,
+	Row,
+	STATUSES,
+	StatusDot,
+	type StatusName,
+} from '@terminay/design-system';
+import {
 	AlarmClock,
 	Bot,
 	CalendarClock,
@@ -19,23 +33,23 @@ import {
 	Settings,
 	Smartphone,
 	Workflow,
-	X,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { useLiveTerminalTitle } from '../shared/useWorkspaceProjection';
 import type { TerminalActivityOverviewItem } from './activityStates';
 import { terminalOverviewStateToAgentState } from './activityStates';
 import { BotAvatar } from './bots/BotAvatar';
+import { ENVIRONMENT_STATUS, SESSION_STATUS } from './bots/botsModel';
 import type { DashboardAgent } from './dashboardRows';
 import type { HomeAttentionItem, HomeWorkflowItem } from './homeOverviewItems';
 import {
 	HOME_OVERVIEW_AGENT_GROUP_LABELS,
 	HOME_OVERVIEW_AGENT_GROUPS,
 	type HomeOverview,
+	type HomeOverviewAgentGroup,
 	type HomeOverviewRunOutcome,
 } from './homeOverviewModel';
 import { notificationHeadline } from './notificationText';
-import { useLiveTerminalTitle } from '../shared/useWorkspaceProjection';
-import { formatDuration } from './workflows/workflowPanelModel';
 import { homeWorkflowLabel } from './workflows/workflowsHomeModel';
 
 /** What activating an automation widget asks the Automations section to show. */
@@ -99,80 +113,54 @@ export type HomeWidgetProps = Readonly<{
 	now: number;
 }>;
 
-export const OUTCOME_LABELS: Record<HomeOverviewRunOutcome, string> = {
-	cancelled: 'Cancelled',
-	failure: 'Failed',
-	running: 'Running',
-	skipped: 'Skipped',
-	success: 'Succeeded',
-	'timed-out': 'Timed out',
+type StatusWords = Readonly<{ status: StatusName; detail?: string }>;
+
+/** A run's outcome as one of the shared status words, the finer state as detail. */
+const OUTCOME_STATUS: Record<HomeOverviewRunOutcome, StatusWords> = {
+	cancelled: { status: 'stopped' },
+	failure: { status: 'failed' },
+	running: { status: 'working' },
+	skipped: { status: 'stopped', detail: 'skipped' },
+	success: { status: 'done' },
+	'timed-out': { status: 'failed', detail: 'timed out' },
 };
 
-export function plural(
-	count: number,
-	singular: string,
-	pluralForm = `${singular}s`,
-) {
-	return count === 1 ? singular : pluralForm;
+/** The dashboard's agent groups as the shared status marks. */
+const AGENT_GROUP_STATUS: Record<HomeOverviewAgentGroup, StatusName> = {
+	done: 'done',
+	idle: 'idle',
+	needsYou: 'needs-you',
+	working: 'working',
+};
+
+/** "Failed, timed out": the word, then the finer state where it would lose it. */
+function statusWords(status: StatusWords): string {
+	return status.detail
+		? `${STATUSES[status.status]}, ${status.detail}`
+		: STATUSES[status.status];
 }
 
-export function formatTime(at: number, now: number): string {
-	const date = new Date(at);
-	const sameDay = new Date(now).toDateString() === date.toDateString();
-	const time = date.toLocaleTimeString([], {
-		hour: '2-digit',
-		minute: '2-digit',
-	});
-	return sameDay
-		? time
-		: `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${time}`;
+function plural(count: number, singular: string, pluralForm = `${singular}s`) {
+	return count === 1 ? singular : pluralForm;
 }
 
 function serverSuffix(item: { serverLabel?: string }): string {
 	return item.serverLabel === undefined ? '' : ` · ${item.serverLabel}`;
 }
 
-/** One activatable row. */
-function Row({
-	children,
-	onActivate,
-	className = '',
-	...data
-}: Readonly<{
-	children: ReactNode;
-	onActivate?: () => void;
-	className?: string;
-	[key: `data-${string}`]: string | undefined;
-}>) {
-	return onActivate === undefined ? (
-		<div className={`home-widget__row ${className}`} {...data}>
-			{children}
-		</div>
-	) : (
-		<button
-			type="button"
-			className={`home-widget__row home-widget__row--action ${className}`}
-			onClick={onActivate}
-			{...data}
-		>
-			{children}
-		</button>
-	);
-}
-
-function Text({ title, sub }: Readonly<{ title: ReactNode; sub?: ReactNode }>) {
+/** A count that only a colour would otherwise carry, said for screen readers too. */
+function Count({
+	status,
+	count,
+	words,
+}: Readonly<{ status: StatusName; count: number; words: string }>) {
 	return (
-		<span className="home-widget__row-text">
-			<span className="home-widget__row-title">{title}</span>
-			{sub === undefined ? null : (
-				<span className="home-widget__row-sub">{sub}</span>
-			)}
+		<span className="home-count" title={`${count} ${words}`}>
+			<StatusDot status={status} solid />
+			{count}
+			<span className="home-sr-only"> {words}</span>
 		</span>
 	);
-}
-
-function Empty({ children }: Readonly<{ children: ReactNode }>) {
-	return <p className="home-widget__empty">{children}</p>;
 }
 
 // --- Dials and bars ---------------------------------------------------------
@@ -184,9 +172,9 @@ const DIAL_TONE_COLOUR = {
 	running: 'var(--home-working)',
 } as const;
 
-export function WorkflowRing({
+function WorkflowRing({
 	workflow,
-	size = 30,
+	size = 20,
 }: Readonly<{ workflow: HomeWorkflowItem; size?: number }>) {
 	const stroke = Math.max(3, Math.round(size / 8));
 	const radius = (size - stroke) / 2;
@@ -249,7 +237,7 @@ function workflowMeta(workflow: HomeWorkflowItem, now: number): string {
 	if (workflow.currentStartedAt !== undefined)
 		parts.push(formatDuration(Math.max(0, now - workflow.currentStartedAt)));
 	else if (workflow.finishedAt !== undefined)
-		parts.push(formatTime(workflow.finishedAt, now));
+		parts.push(formatAgo(workflow.finishedAt, { now }));
 	return parts.join(' · ');
 }
 
@@ -264,11 +252,7 @@ function WorkflowLabel({ workflow }: Readonly<{ workflow: HomeWorkflowItem }>) {
 /** A row's first line: the workflow's label. */
 function workflowTitle(workflow: HomeWorkflowItem): ReactNode {
 	if (workflow.title === undefined) return 'Workflow could not be restored';
-	return (
-		<b>
-			<WorkflowLabel workflow={workflow} />
-		</b>
-	);
+	return <WorkflowLabel workflow={workflow} />;
 }
 
 /** Where the workflow is, in words; undefined when it has no steps to name. */
@@ -290,76 +274,55 @@ function workflowStepLine(workflow: HomeWorkflowItem): ReactNode {
 	return `${current.title}${verb}`;
 }
 
-function WorkflowStep({ workflow }: Readonly<{ workflow: HomeWorkflowItem }>) {
-	const line = workflowStepLine(workflow);
-	return line === undefined ? null : (
-		<span className="home-widget__row-sub">{line}</span>
-	);
-}
-
 // --- Widgets ----------------------------------------------------------------
 
 export function QuickActionsWidget({ actions }: HomeWidgetProps) {
 	const quick = actions.quickActions;
-	const items: readonly [
-		string,
-		ReactNode,
-		string,
-		() => void,
-		string | undefined,
-	][] = [
-		[
-			'new-project',
-			<FolderPlus key="i" size={16} />,
-			'New project',
-			quick.onNewProject,
-			quick.shortcuts?.newProject,
-		],
-		[
-			'new-bot',
-			<Bot key="i" size={16} />,
-			'New bot',
-			quick.onNewBot,
-			undefined,
-		],
-		[
-			'new-automation',
-			<Workflow key="i" size={16} />,
-			'New automation',
-			quick.onNewAutomation,
-			undefined,
-		],
-		[
-			'command-bar',
-			<Command key="i" size={16} />,
-			'Command Bar',
-			quick.onOpenCommandBar,
-			quick.shortcuts?.commandBar,
-		],
-		[
-			'settings',
-			<Settings key="i" size={16} />,
-			'Settings',
-			quick.onOpenSettings,
-			quick.shortcuts?.settings,
-		],
+	const items = [
+		{
+			id: 'new-project',
+			icon: FolderPlus,
+			label: 'New project',
+			onSelect: quick.onNewProject,
+			shortcut: quick.shortcuts?.newProject,
+		},
+		{ id: 'new-bot', icon: Bot, label: 'New bot', onSelect: quick.onNewBot },
+		{
+			id: 'new-automation',
+			icon: Workflow,
+			label: 'New automation',
+			onSelect: quick.onNewAutomation,
+		},
+		{
+			id: 'command-bar',
+			icon: Command,
+			label: 'Command Bar',
+			onSelect: quick.onOpenCommandBar,
+			shortcut: quick.shortcuts?.commandBar,
+		},
+		{
+			id: 'settings',
+			icon: Settings,
+			label: 'Settings',
+			onSelect: quick.onOpenSettings,
+			shortcut: quick.shortcuts?.settings,
+		},
 	];
 	return (
 		<div className="home-quick">
-			{items.map(([id, icon, label, onSelect, shortcut]) => (
-				<button
-					key={id}
-					type="button"
+			{items.map((item) => (
+				<Button
+					key={item.id}
+					icon={item.icon}
 					className="home-quick__action"
-					data-terminay-home-quick-action={id}
-					onClick={onSelect}
+					data-terminay-home-quick-action={item.id}
+					onClick={item.onSelect}
 				>
-					<span className="home-quick__icon" aria-hidden="true">
-						{icon}
-					</span>
-					<span className="home-quick__label">{label}</span>
-					{shortcut ? <kbd className="home-quick__kbd">{shortcut}</kbd> : null}
-				</button>
+					{item.label}
+					{item.shortcut ? (
+						<kbd className="home-quick__kbd">{item.shortcut}</kbd>
+					) : null}
+				</Button>
 			))}
 		</div>
 	);
@@ -367,21 +330,22 @@ export function QuickActionsWidget({ actions }: HomeWidgetProps) {
 
 const ATTENTION_KIND_LABEL: Record<HomeAttentionItem['kind'], string> = {
 	agent: 'Agent',
-	bot: 'Bot',
+	bot: 'Bot session',
 	workflow: 'Workflow',
 };
 
 export function NeedsYouWidget({ overview, actions, now }: HomeWidgetProps) {
 	const items = overview.attention.items;
-	if (items.length === 0) return <Empty>Nothing needs you right now.</Empty>;
+	if (items.length === 0)
+		return <EmptyState text="Nothing needs you right now." />;
 	return (
 		<ul className="home-widget__list home-attention">
 			{items.map((item) => (
 				<li key={item.key}>
 					<Row
-						className="home-attention__item"
+						className="home-widget__row home-attention__item"
 						data-terminay-home-attention={item.kind}
-						onActivate={() => {
+						onPress={() => {
 							if (item.kind === 'agent')
 								actions.onActivateAgent(
 									item.serverId,
@@ -398,51 +362,41 @@ export function NeedsYouWidget({ overview, actions, now }: HomeWidgetProps) {
 									item.workflow.sessionId,
 								);
 						}}
-					>
-						<span className="home-attention__kind">
-							{ATTENTION_KIND_LABEL[item.kind]}
-						</span>
-						{item.kind === 'bot' ? (
-							<BotAvatar bot={item.bot} size="sm" />
-						) : item.kind === 'workflow' ? (
-							<WorkflowRing workflow={item.workflow} size={20} />
-						) : (
-							<span className="home-dot home-dot--needs" aria-hidden="true" />
-						)}
-						{item.kind === 'agent' ? (
-							<Text
-								title={
-									<>
-										<b>{item.agent.name}</b>{' '}
-										{item.agent.waitingReason ?? 'is waiting for you'}
-									</>
-								}
-								sub={`${item.projectTitle}${serverSuffix(item)}`}
-							/>
-						) : item.kind === 'bot' ? (
-							<Text
-								title={
-									<>
-										<b>{item.bot.name}</b> · {item.summary}
-									</>
-								}
-								sub={`Bot session${serverSuffix(item)}`}
-							/>
-						) : (
-							<Text
-								title={workflowTitle(item.workflow)}
-								sub={
-									<>
-										{workflowStepLine(item.workflow)} ·{' '}
-										{item.workflow.projectTitle}
-									</>
-								}
-							/>
-						)}
-						<span className="home-widget__row-meta">
-							{formatDuration(Math.max(0, now - item.since))}
-						</span>
-					</Row>
+						mark={
+							item.kind === 'bot' ? (
+								<BotAvatar bot={item.bot} size="sm" />
+							) : item.kind === 'workflow' ? (
+								<WorkflowRing workflow={item.workflow} />
+							) : (
+								<StatusDot status="needs-you" />
+							)
+						}
+						title={
+							item.kind === 'agent'
+								? item.agent.name
+								: item.kind === 'bot'
+									? item.bot.name
+									: workflowTitle(item.workflow)
+						}
+						detail={
+							<>
+								{ATTENTION_KIND_LABEL[item.kind]} ·{' '}
+								<span className="home-workflow__line">
+									{item.kind === 'agent' ? (
+										`${item.agent.waitingReason ?? 'Waiting for you'} · ${item.projectTitle}${serverSuffix(item)}`
+									) : item.kind === 'bot' ? (
+										`${item.summary}${serverSuffix(item)}`
+									) : (
+										<>
+											{workflowStepLine(item.workflow)} ·{' '}
+											{item.workflow.projectTitle}
+										</>
+									)}
+								</span>
+							</>
+						}
+						value={formatDuration(Math.max(0, now - item.since))}
+					/>
 				</li>
 			))}
 		</ul>
@@ -521,13 +475,10 @@ export function AgentsWidget({ overview, actions }: HomeWidgetProps) {
 				{HOME_OVERVIEW_AGENT_GROUPS.map((group) => (
 					<span
 						key={group}
-						className={`home-agents__group home-widget__count--${group}`}
+						className="home-agents__group"
 						data-terminay-home-agent-group={group}
 					>
-						<span
-							className={`home-dot home-dot--${group}`}
-							aria-hidden="true"
-						/>
+						<StatusDot status={AGENT_GROUP_STATUS[group]} solid />
 						<span className="home-widget__unit">
 							{HOME_OVERVIEW_AGENT_GROUP_LABELS[group]}
 						</span>
@@ -541,75 +492,59 @@ export function AgentsWidget({ overview, actions }: HomeWidgetProps) {
 
 export function WorkflowsWidget({ overview, actions, now }: HomeWidgetProps) {
 	const items = overview.workflows.items;
-	if (items.length === 0) return <Empty>No terminal has a workflow.</Empty>;
+	if (items.length === 0)
+		return <EmptyState text="No terminal has a workflow." />;
 	return (
 		<ul className="home-widget__list">
-			{items.map((workflow) => (
-				<li key={workflow.key}>
-					<Row
-						className="home-workflow"
-						data-terminay-home-workflow={workflow.sessionId}
-						data-terminay-home-workflow-rank={workflow.rank}
-						onActivate={() =>
-							actions.onActivatePanel(
-								workflow.serverId,
-								workflow.projectId,
-								workflow.panelId,
-								workflow.sessionId,
-							)
-						}
-					>
-						<WorkflowRing workflow={workflow} />
-						<span className="home-widget__row-text">
-							<span className="home-widget__row-title">
-								{workflowTitle(workflow)}
-							</span>
-							<WorkflowStep workflow={workflow} />
-							<StepBar workflow={workflow} />
-						</span>
-						<span className="home-widget__row-meta">
-							{workflowMeta(workflow, now)}
-						</span>
-					</Row>
-				</li>
-			))}
+			{items.map((workflow) => {
+				const line = workflowStepLine(workflow);
+				return (
+					<li key={workflow.key}>
+						<Row
+							className="home-widget__row home-workflow"
+							data-terminay-home-workflow={workflow.sessionId}
+							data-terminay-home-workflow-rank={workflow.rank}
+							onPress={() =>
+								actions.onActivatePanel(
+									workflow.serverId,
+									workflow.projectId,
+									workflow.panelId,
+									workflow.sessionId,
+								)
+							}
+							mark={<WorkflowRing workflow={workflow} />}
+							title={workflowTitle(workflow)}
+							detail={
+								line === undefined && workflow.steps.length === 0 ? undefined : (
+									<>
+										{line === undefined ? null : (
+											<span className="home-workflow__line">{line}</span>
+										)}
+										<StepBar workflow={workflow} />
+									</>
+								)
+							}
+							value={workflowMeta(workflow, now) || undefined}
+						/>
+					</li>
+				);
+			})}
 		</ul>
 	);
 }
-
-const BOT_ACTIVITY_LABEL = {
-	idle: 'Idle',
-	'needs-you': 'Needs you',
-	queued: 'Queued',
-	stopped: 'Stopped',
-	working: 'Working',
-} as const;
-
-const BOT_ENVIRONMENT_LABEL = {
-	'not-created': 'Not created',
-	building: 'Building image',
-	starting: 'Starting',
-	running: 'Running',
-	stopping: 'Stopping',
-	stopped: 'Stopped',
-	failed: 'Failed',
-	unknown: 'Unknown',
-} as const;
 
 export function BotsWidget({ overview, actions, now }: HomeWidgetProps) {
 	const { items, nextTrigger } = overview.bots;
 	if (items.length === 0)
 		return (
-			<div className="home-widget__stack">
-				<Empty>No bots yet.</Empty>
-				<button
-					type="button"
-					className="home-widget__link"
-					onClick={actions.quickActions.onNewBot}
-				>
-					Create a bot
-				</button>
-			</div>
+			<EmptyState
+				text="No bots yet."
+				action={{
+					label: 'Create a bot',
+					onPress: actions.quickActions.onNewBot,
+					kind: 'outlined',
+				}}
+			/>
 		);
 	return (
 		<div className="home-widget__stack">
@@ -617,110 +552,62 @@ export function BotsWidget({ overview, actions, now }: HomeWidgetProps) {
 				{items.map((item) => (
 					<li key={item.key}>
 						<Row
+							className="home-widget__row"
 							data-terminay-home-bot={item.bot.id}
-							onActivate={() => actions.onOpenBot(item.serverId, item.bot.id)}
-						>
-							<span className="home-bots__avatar">
-								<BotAvatar bot={item.bot} activity={item.activity} />
-							</span>
-							<Text
-								title={<b>{item.bot.name}</b>}
-								sub={`${BOT_ACTIVITY_LABEL[item.activity]} · ${BOT_ENVIRONMENT_LABEL[item.environment]}${serverSuffix(item)}`}
-							/>
-							{item.needsYou > 0 ? (
-								<span
-									className="home-pill home-pill--needs"
-									title={`${item.needsYou} waiting on you`}
-								>
-									{item.needsYou}
-									<span className="home-sr-only"> waiting on you</span>
-								</span>
-							) : null}
-						</Row>
+							onPress={() => actions.onOpenBot(item.serverId, item.bot.id)}
+							mark={
+								<BotAvatar bot={item.bot} activity={item.activity} size="sm" />
+							}
+							title={item.bot.name}
+							detail={`${STATUSES[item.activity]} · Environment ${statusWords(ENVIRONMENT_STATUS[item.environment]).toLowerCase()}${serverSuffix(item)}`}
+							value={
+								item.needsYou > 0
+									? `${STATUSES['needs-you']}: ${item.needsYou}`
+									: undefined
+							}
+						/>
 					</li>
 				))}
 			</ul>
 			{nextTrigger === undefined ? null : (
 				<Row
-					className="home-widget__footer-row"
-					onActivate={() =>
+					className="home-widget__row home-widget__footer-row"
+					onPress={() =>
 						actions.onOpenBot(nextTrigger.serverId, nextTrigger.bot.id)
 					}
-				>
-					<AlarmClock
-						size={13}
-						aria-hidden="true"
-						className="home-widget__icon"
-					/>
-					<Text
-						title={
-							<>
-								Next: <b>{nextTrigger.nextTrigger.name}</b> ·{' '}
-								{nextTrigger.bot.name}
-							</>
-						}
-					/>
-					<span className="home-widget__row-meta">
-						{formatTime(nextTrigger.nextTrigger.at, now)}
-					</span>
-				</Row>
+					mark={<Icon of={AlarmClock} />}
+					title={`Next: ${nextTrigger.nextTrigger.name}`}
+					detail={nextTrigger.bot.name}
+					value={formatWhen(nextTrigger.nextTrigger.at, { now })}
+				/>
 			)}
 		</div>
 	);
 }
 
-const SESSION_TONE: Record<string, string> = {
-	completed: 'done',
-	failed: 'failed',
-	'timed-out': 'failed',
-	interrupted: 'failed',
-	running: 'working',
-	queued: 'idle',
-	suspended: 'idle',
-	stopped: 'idle',
-	'needs-you': 'needs',
-};
-
-const SESSION_LABEL: Record<string, string> = {
-	completed: 'Done',
-	failed: 'Failed',
-	'timed-out': 'Timed out',
-	interrupted: 'Interrupted',
-	running: 'Running',
-	queued: 'Queued',
-	suspended: 'Suspended',
-	stopped: 'Stopped',
-	'needs-you': 'Needs you',
-};
-
 export function BotSessionsWidget({ overview, actions, now }: HomeWidgetProps) {
 	const items = overview.botSessions;
-	if (items.length === 0) return <Empty>No bot sessions yet.</Empty>;
+	if (items.length === 0) return <EmptyState text="No bot sessions yet." />;
 	return (
 		<ul className="home-widget__list">
-			{items.map((item) => (
-				<li key={item.key}>
-					<Row
-						data-terminay-home-bot-session={item.sessionId}
-						onActivate={() => actions.onOpenBot(item.serverId, item.botId)}
-					>
-						<span
-							className={`home-pill home-pill--${item.needsYou ? 'needs' : (SESSION_TONE[item.state] ?? 'idle')}`}
-						>
-							{item.needsYou
-								? 'Needs you'
-								: (SESSION_LABEL[item.state] ?? item.state)}
-						</span>
-						<Text
+			{items.map((item) => {
+				const status: StatusWords = item.needsYou
+					? { status: 'needs-you' }
+					: SESSION_STATUS[item.state];
+				return (
+					<li key={item.key}>
+						<Row
+							className="home-widget__row"
+							data-terminay-home-bot-session={item.sessionId}
+							onPress={() => actions.onOpenBot(item.serverId, item.botId)}
+							mark={<StatusDot status={status.status} />}
 							title={item.title}
-							sub={`${item.botName}${serverSuffix(item)}`}
+							detail={`${statusWords(status)} · ${item.botName}${serverSuffix(item)}`}
+							value={formatAgo(item.startedAt, { now })}
 						/>
-						<span className="home-widget__row-meta">
-							{formatTime(item.startedAt, now)}
-						</span>
-					</Row>
-				</li>
-			))}
+					</li>
+				);
+			})}
 		</ul>
 	);
 }
@@ -729,17 +616,16 @@ export function AutomationsWidget({ overview, actions, now }: HomeWidgetProps) {
 	const { automations } = overview;
 	if (automations.isEmpty)
 		return (
-			<span className="home-widget__stack">
-				<Empty>No automations yet.</Empty>
-				<button
-					type="button"
-					className="home-widget__link"
-					data-terminay-home-create-automation="true"
-					onClick={() => actions.onOpenAutomations({ kind: 'create' })}
-				>
-					Create an automation
-				</button>
-			</span>
+			<div data-terminay-home-create-automation="true">
+				<EmptyState
+					text="No automations yet."
+					action={{
+						label: 'Create an automation',
+						onPress: () => actions.onOpenAutomations({ kind: 'create' }),
+						kind: 'outlined',
+					}}
+				/>
+			</div>
 		);
 	return (
 		<div className="home-widget__stack">
@@ -752,67 +638,51 @@ export function AutomationsWidget({ overview, actions, now }: HomeWidgetProps) {
 				<span className="home-widget__unit">active</span>
 			</button>
 			{automations.active.length === 0 ? (
-				<Empty>No automation is enabled.</Empty>
+				<EmptyState text="No automation is enabled." />
 			) : (
 				<ul className="home-widget__list">
-					{automations.active.slice(0, 3).map((automation, index) => (
-						<li key={`${automation.serverId}:${automation.automationId}`}>
-							<Row
-								{...(index === 0 &&
-								automations.nextRun?.automationId === automation.automationId
-									? { 'data-terminay-home-next-run': 'true' }
-									: {})}
-								onActivate={() =>
-									actions.onOpenAutomations({
-										kind: 'automation',
-										serverId: automation.serverId,
-										automationId: automation.automationId,
-									})
-								}
-							>
-								<CalendarClock
-									size={13}
-									aria-hidden="true"
-									className="home-widget__icon"
-								/>
-								<Text
-									title={
-										index === 0 && automation.nextRunAt !== undefined ? (
-											<>
-												Next: <b>{automation.name}</b>
-												{serverSuffix(automation)}
-											</>
-										) : (
-											`${automation.name}${serverSuffix(automation)}`
-										)
+					{automations.active.slice(0, 3).map((automation, index) => {
+						const next = index === 0 && automation.nextRunAt !== undefined;
+						return (
+							<li key={`${automation.serverId}:${automation.automationId}`}>
+								<Row
+									className="home-widget__row"
+									{...(index === 0 &&
+									automations.nextRun?.automationId === automation.automationId
+										? { 'data-terminay-home-next-run': 'true' }
+										: {})}
+									onPress={() =>
+										actions.onOpenAutomations({
+											kind: 'automation',
+											serverId: automation.serverId,
+											automationId: automation.automationId,
+										})
+									}
+									mark={<Icon of={CalendarClock} />}
+									title={automation.name}
+									detail={
+										[next ? 'Next to run' : undefined, automation.serverLabel]
+											.filter((part) => part !== undefined)
+											.join(' · ') || undefined
+									}
+									value={
+										automation.nextRunAt === undefined
+											? 'On event'
+											: formatWhen(automation.nextRunAt, { now })
 									}
 								/>
-								<span className="home-widget__row-meta">
-									{automation.nextRunAt === undefined
-										? 'On event'
-										: formatTime(automation.nextRunAt, now)}
-								</span>
-							</Row>
-						</li>
-					))}
+							</li>
+						);
+					})}
 				</ul>
 			)}
 		</div>
 	);
 }
 
-const OUTCOME_TONE: Record<HomeOverviewRunOutcome, string> = {
-	cancelled: 'idle',
-	failure: 'failed',
-	running: 'working',
-	skipped: 'idle',
-	success: 'done',
-	'timed-out': 'failed',
-};
-
 export function RunHistoryWidget({ overview, actions, now }: HomeWidgetProps) {
 	const { history, recentRuns } = overview.automations;
-	if (history.runs.length === 0) return <Empty>No runs yet.</Empty>;
+	if (history.runs.length === 0) return <EmptyState text="No runs yet." />;
 	const open = (run: (typeof recentRuns)[number]) =>
 		actions.onOpenAutomations({
 			kind: 'run',
@@ -844,36 +714,35 @@ export function RunHistoryWidget({ overview, actions, now }: HomeWidgetProps) {
 				)}
 			</div>
 			<ul className="home-runs__strip" aria-label="Recent runs">
-				{strip.map((run) => (
-					<li key={`${run.serverId}:${run.runId}`}>
-						<button
-							type="button"
-							className={`home-runs__mark home-runs__mark--${OUTCOME_TONE[run.outcome]}`}
-							title={`${run.automationName} · ${OUTCOME_LABELS[run.outcome]} · ${formatTime(run.startedAt, now)}`}
-							aria-label={`${run.automationName}, ${OUTCOME_LABELS[run.outcome]}, ${formatTime(run.startedAt, now)}`}
-							onClick={() => open(run)}
-						/>
-					</li>
-				))}
+				{strip.map((run) => {
+					const words = statusWords(OUTCOME_STATUS[run.outcome]);
+					const when = formatAgo(run.startedAt, { now });
+					return (
+						<li key={`${run.serverId}:${run.runId}`}>
+							<button
+								type="button"
+								className={`home-runs__mark home-runs__mark--${OUTCOME_STATUS[run.outcome].status}`}
+								title={`${run.automationName} · ${words} · ${when}`}
+								aria-label={`${run.automationName}, ${words}, ${when}`}
+								onClick={() => open(run)}
+							/>
+						</li>
+					);
+				})}
 			</ul>
 			<ul className="home-widget__list">
 				{recentRuns.slice(0, 3).map((run) => (
 					<li key={`${run.serverId}:${run.runId}`}>
 						<Row
+							className="home-widget__row"
 							data-terminay-home-run={run.runId}
 							data-terminay-home-run-outcome={run.outcome}
-							onActivate={() => open(run)}
-						>
-							<span
-								className={`home-pill home-pill--${OUTCOME_TONE[run.outcome]}`}
-							>
-								{OUTCOME_LABELS[run.outcome]}
-							</span>
-							<Text title={`${run.automationName}${serverSuffix(run)}`} />
-							<span className="home-widget__row-meta">
-								{formatTime(run.startedAt, now)}
-							</span>
-						</Row>
+							onPress={() => open(run)}
+							mark={<StatusDot status={OUTCOME_STATUS[run.outcome].status} />}
+							title={run.automationName}
+							detail={`${statusWords(OUTCOME_STATUS[run.outcome])}${serverSuffix(run)}`}
+							value={formatAgo(run.startedAt, { now })}
+						/>
 					</li>
 				))}
 			</ul>
@@ -883,87 +752,78 @@ export function RunHistoryWidget({ overview, actions, now }: HomeWidgetProps) {
 
 export function PullRequestsWidget({ overview, actions }: HomeWidgetProps) {
 	const items = overview.pullRequests.items;
-	if (items.length === 0) return <Empty>No open pull requests.</Empty>;
+	if (items.length === 0) return <EmptyState text="No open pull requests." />;
 	return (
 		<ul className="home-widget__list">
 			{items.map((item) => {
 				const checks = item.checks;
 				const failing = (checks?.failed ?? 0) > 0;
-				const Icon = item.draft ? GitPullRequestDraft : GitPullRequest;
 				return (
 					<li key={item.key}>
 						<Row
+							className="home-widget__row"
 							data-terminay-home-pull-request={String(item.number)}
-							onActivate={() =>
+							onPress={() =>
 								actions.onActivatePanel(
 									item.serverId,
 									item.projectId,
 									item.panelId,
 								)
 							}
-						>
-							<Icon
-								size={14}
-								aria-hidden="true"
-								className={`home-pr__icon home-pr__icon--${failing ? 'failed' : item.draft ? 'draft' : 'open'}`}
-							/>
-							<Text
-								title={
-									<>
-										<b>#{item.number}</b> {item.title}
-										{item.draft ? (
-											<span className="home-pill home-pill--idle">Draft</span>
-										) : null}
-									</>
-								}
-								sub={`${item.projectTitle} › ${item.panelTitle}${serverSuffix(item)}`}
-							/>
-							{checks === undefined ? (
-								<span className="home-widget__row-meta">No checks</span>
-							) : (
-								<>
+							mark={
+								<Icon
+									of={item.draft ? GitPullRequestDraft : GitPullRequest}
+									className={`home-pr__icon home-pr__icon--${failing ? 'failed' : item.draft ? 'draft' : 'open'}`}
+								/>
+							}
+							title={`#${item.number} ${item.title}`}
+							detail={`${item.draft ? 'Draft · ' : ''}${item.projectTitle} › ${item.panelTitle}${serverSuffix(item)}`}
+							value={
+								checks === undefined ? (
+									'No checks'
+								) : (
 									<span
-										className="home-pr__checks"
-										aria-hidden="true"
-										title={`${checks.passed} passed · ${checks.failed} failed · ${checks.pending} pending`}
+										className={`home-pr__status${failing ? ' home-pr__status--failed' : ''}`}
 									>
-										{checks.passed > 0 ? (
-											<i
-												className="home-pr__check--done"
-												style={{ flex: checks.passed }}
-											/>
-										) : null}
-										{checks.failed > 0 ? (
-											<i
-												className="home-pr__check--failed"
-												style={{ flex: checks.failed }}
-											/>
-										) : null}
-										{checks.pending > 0 ? (
-											<i
-												className="home-pr__check--working"
-												style={{ flex: checks.pending }}
-											/>
-										) : null}
-										{checks.skipped > 0 ? (
-											<i
-												className="home-pr__check--idle"
-												style={{ flex: checks.skipped }}
-											/>
-										) : null}
-									</span>
-									<span
-										className={`home-widget__row-meta${failing ? ' home-widget__row-meta--failed' : ''}`}
-									>
+										<span
+											className="home-pr__checks"
+											aria-hidden="true"
+											title={`${checks.passed} passed · ${checks.failed} failed · ${checks.pending} pending`}
+										>
+											{checks.passed > 0 ? (
+												<i
+													className="home-pr__check--done"
+													style={{ flex: checks.passed }}
+												/>
+											) : null}
+											{checks.failed > 0 ? (
+												<i
+													className="home-pr__check--failed"
+													style={{ flex: checks.failed }}
+												/>
+											) : null}
+											{checks.pending > 0 ? (
+												<i
+													className="home-pr__check--working"
+													style={{ flex: checks.pending }}
+												/>
+											) : null}
+											{checks.skipped > 0 ? (
+												<i
+													className="home-pr__check--idle"
+													style={{ flex: checks.skipped }}
+												/>
+											) : null}
+										</span>
 										{failing
 											? `${checks.failed} failed`
 											: checks.pending > 0
 												? `${checks.passed}/${checks.total} · ${checks.pending} pending`
 												: `${checks.passed}/${checks.total} passed`}
 									</span>
-								</>
-							)}
-						</Row>
+								)
+							}
+						/>
 					</li>
 				);
 			})}
@@ -977,15 +837,15 @@ export function NotificationsWidget({
 	now,
 }: HomeWidgetProps) {
 	const items = overview.notifications;
-	if (items.length === 0) return <Empty>No notifications.</Empty>;
+	if (items.length === 0) return <EmptyState text="No notifications." />;
 	return (
 		<div className="home-widget__stack">
 			<ul className="home-widget__list">
 				{items.slice(0, 5).map((item) => {
 					const state = terminalOverviewStateToAgentState(item.state);
-					const tone =
+					const status: StatusName =
 						state === 'blocked' || state === 'waiting'
-							? 'needs'
+							? 'needs-you'
 							: state === 'working'
 								? 'working'
 								: 'done';
@@ -1003,38 +863,32 @@ export function NotificationsWidget({
 							className="home-notification"
 						>
 							<Row
+								className="home-widget__row"
 								data-terminay-home-notification={item.panelId}
-								onActivate={() => actions.onActivateNotification(item)}
-							>
-								<span
-									className={`home-dot home-dot--${tone}`}
-									aria-hidden="true"
-								/>
-								<Text
-									title={headline}
-									sub={`${item.serverUpgrade === undefined ? `${item.projectTitle} › ${item.title}` : item.title}${item.since === undefined ? '' : ` · ${formatTime(item.since, now)}`}`}
-								/>
-							</Row>
-							<button
-								type="button"
-								className="home-widget__icon-button"
-								aria-label={`Dismiss ${headline}`}
-								data-terminay-home-dismiss-notification={item.panelId}
-								onClick={() => actions.onDismissNotification(item)}
-							>
-								<X size={13} aria-hidden="true" />
-							</button>
+								onPress={() => actions.onActivateNotification(item)}
+								mark={<StatusDot status={status} solid />}
+								title={headline}
+								detail={`${item.serverUpgrade === undefined ? `${item.projectTitle} › ${item.title}` : item.title}${item.since === undefined ? '' : ` · ${formatAgo(item.since, { now })}`}`}
+								action={
+									<IconButton
+										icon="close"
+										label={`Dismiss ${headline}`}
+										data-terminay-home-dismiss-notification={item.panelId}
+										onClick={() => actions.onDismissNotification(item)}
+									/>
+								}
+							/>
 						</li>
 					);
 				})}
 			</ul>
-			<button
-				type="button"
-				className="home-widget__link home-widget__footer-link"
+			<Button
+				kind="quiet"
+				className="home-widget__footer-link"
 				onClick={actions.onDismissAllNotifications}
 			>
 				Clear all
-			</button>
+			</Button>
 		</div>
 	);
 }
@@ -1061,55 +915,53 @@ export function ProjectsWidget({ overview, actions }: HomeWidgetProps) {
 			<ul className="home-widget__list">
 				{projectItems.slice(0, 6).map((item) => (
 					<li key={item.key}>
-						<Row onActivate={actions.onOpenTabs}>
-							<span
-								className="home-project__chip"
-								style={{ ['--home-project-colour' as string]: item.color }}
-								aria-hidden="true"
-							>
-								{item.emoji || item.title.slice(0, 1).toUpperCase()}
-							</span>
-							<Text
-								title={<b>{item.title}</b>}
-								sub={
-									item.tabs === undefined
-										? (item.serverLabel ?? 'Tabs not counted here')
-										: `${item.tabs} ${plural(item.tabs, 'tab')} · ${item.terminals} ${plural(item.terminals ?? 0, 'terminal')}${serverSuffix(item)}`
-								}
-							/>
-							<span className="home-project__counts">
-								{item.counts.attention > 0 ? (
-									<span title={`${item.counts.attention} need you`}>
-										<span
-											className="home-dot home-dot--needs"
-											aria-hidden="true"
-										/>
-										{item.counts.attention}
-										<span className="home-sr-only"> need you</span>
+						<Row
+							className="home-widget__row"
+							onPress={actions.onOpenTabs}
+							mark={
+								<span
+									className="home-project__chip"
+									style={{ ['--home-project-colour' as string]: item.color }}
+									aria-hidden="true"
+								>
+									{item.emoji || item.title.slice(0, 1).toUpperCase()}
+								</span>
+							}
+							title={item.title}
+							detail={
+								item.tabs === undefined
+									? (item.serverLabel ?? 'Tabs not counted here')
+									: `${item.tabs} ${plural(item.tabs, 'tab')} · ${item.terminals} ${plural(item.terminals ?? 0, 'terminal')}${serverSuffix(item)}`
+							}
+							value={
+								item.counts.attention + item.counts.working + item.counts.done >
+								0 ? (
+									<span className="home-project__counts">
+										{item.counts.attention > 0 ? (
+											<Count
+												status="needs-you"
+												count={item.counts.attention}
+												words="need you"
+											/>
+										) : null}
+										{item.counts.working > 0 ? (
+											<Count
+												status="working"
+												count={item.counts.working}
+												words="working"
+											/>
+										) : null}
+										{item.counts.done > 0 ? (
+											<Count
+												status="done"
+												count={item.counts.done}
+												words="done"
+											/>
+										) : null}
 									</span>
-								) : null}
-								{item.counts.working > 0 ? (
-									<span title={`${item.counts.working} working`}>
-										<span
-											className="home-dot home-dot--working"
-											aria-hidden="true"
-										/>
-										{item.counts.working}
-										<span className="home-sr-only"> working</span>
-									</span>
-								) : null}
-								{item.counts.done > 0 ? (
-									<span title={`${item.counts.done} done`}>
-										<span
-											className="home-dot home-dot--done"
-											aria-hidden="true"
-										/>
-										{item.counts.done}
-										<span className="home-sr-only"> done</span>
-									</span>
-								) : null}
-							</span>
-						</Row>
+								) : undefined
+							}
+						/>
 					</li>
 				))}
 			</ul>
@@ -1161,70 +1013,62 @@ export function ConnectionsWidget({ overview }: HomeWidgetProps) {
 					connected
 				</span>
 			</span>
-			<Row>
-				<Smartphone
-					size={13}
-					aria-hidden="true"
-					className="home-widget__icon"
-				/>
-				<Text
-					title={
-						devices.state === 'on'
-							? `${devices.connected} of ${devices.paired} paired ${plural(devices.paired, 'device')} connected`
-							: devices.state === 'off'
-								? 'Remote access is off'
-								: 'Remote access status unavailable'
-					}
-				/>
-			</Row>
+			<Row
+				className="home-widget__row"
+				mark={<Icon of={Smartphone} />}
+				wrap
+				title={
+					devices.state === 'on'
+						? `${devices.connected} of ${devices.paired} paired ${plural(devices.paired, 'device')} connected`
+						: devices.state === 'off'
+							? 'Remote access is off'
+							: 'Remote access status unavailable'
+				}
+			/>
 		</div>
 	);
 }
 
 export function RecordingsWidget({ recordings, actions }: HomeWidgetProps) {
-	if (recordings.state === 'loading') return <Empty>Loading recordings…</Empty>;
+	if (recordings.state === 'loading')
+		return <Placeholder rows={3} two mark waitingFor="Loading recordings" />;
 	if (recordings.state === 'unsupported')
 		return (
-			<Empty>
-				Recordings are unavailable
-				{recordings.serverLabel === undefined
-					? ''
-					: ` on ${recordings.serverLabel}`}
-				.
-			</Empty>
+			<EmptyState
+				text={`Recordings are unavailable${
+					recordings.serverLabel === undefined
+						? ''
+						: ` on ${recordings.serverLabel}`
+				}.`}
+			/>
 		);
 	if (recordings.state === 'error')
-		return <Empty>Recordings could not be read.</Empty>;
-	if (recordings.items.length === 0) return <Empty>No recordings yet.</Empty>;
+		return <EmptyState text="Recordings could not be read." />;
+	if (recordings.items.length === 0)
+		return <EmptyState text="No recordings yet." />;
 	const now = Date.now();
 	return (
 		<ul className="home-widget__list">
 			{recordings.items.map((item) => (
 				<li key={item.recordingId}>
 					<Row
+						className="home-widget__row"
 						data-terminay-home-recording={item.recordingId}
-						onActivate={() => actions.onOpenRecording(item.recordingId)}
-					>
-						<CirclePlay
-							size={14}
-							aria-hidden="true"
-							className="home-widget__icon"
-						/>
-						<Text
-							title={item.title || 'Untitled recording'}
-							sub={[
+						onPress={() => actions.onOpenRecording(item.recordingId)}
+						mark={<Icon of={CirclePlay} />}
+						title={item.title || 'Untitled recording'}
+						detail={
+							[
 								item.projectName,
 								item.durationMs === null
 									? undefined
 									: formatDuration(item.durationMs),
 							]
 								.filter((part) => part !== null && part !== undefined)
-								.join(' · ')}
-						/>
-						<span className="home-widget__row-meta">
-							{formatTime(Date.parse(item.startedAt), now)}
-						</span>
-					</Row>
+								.join(' · ') || undefined
+						}
+						value={formatAgo(Date.parse(item.startedAt), { now })}
+					/>
 				</li>
 			))}
 		</ul>

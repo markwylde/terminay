@@ -9,20 +9,30 @@
  */
 
 import {
+	Banner,
+	Button,
+	CardPart,
+	Dark,
+	EmptyState,
+	Form,
+	Icon,
+	MenuButton,
+	Page,
+	PageHeader,
+	Section,
+} from '@terminay/design-system';
+import {
 	Activity,
 	Bell,
 	BellRing,
 	Bot,
-	Check,
-	ChevronLeft,
-	ChevronRight,
-	EyeOff,
 	Film,
 	FolderKanban,
 	GitPullRequest,
 	GripVertical,
 	LayoutGrid,
 	ListChecks,
+	type LucideIcon,
 	MessagesSquare,
 	PanelsTopLeft,
 	Plus,
@@ -32,12 +42,7 @@ import {
 	Workflow,
 	Zap,
 } from 'lucide-react';
-import {
-	type ComponentType,
-	type DragEvent,
-	type ReactNode,
-	useState,
-} from 'react';
+import { type DragEvent, type ReactNode, useState } from 'react';
 import type {
 	HomeDashboardSettings,
 	HomeDashboardWidgetSize,
@@ -99,8 +104,8 @@ export type HomeOverviewProps = Readonly<{
 }>;
 
 type WidgetSpec = Readonly<{
-	icon: ComponentType<{ size?: number; 'aria-hidden'?: boolean | 'true' }>;
-	Body: ComponentType<HomeWidgetProps>;
+	icon: LucideIcon;
+	Body: (props: HomeWidgetProps) => ReactNode;
 	/** A short count beside the title. */
 	meta?: (overview: HomeOverviewModel) => string | undefined;
 	unavailable?: (
@@ -248,57 +253,42 @@ function EditTools({
 			className="home-widget__tools"
 			data-terminay-home-widget-tools={item.id}
 		>
-			<span className="home-widget__grip" aria-hidden="true">
-				<GripVertical size={13} />
-			</span>
-			<button
-				type="button"
-				className="home-widget__tool"
+			<Button
 				aria-label={`Move ${title} earlier`}
 				data-terminay-home-widget-move="earlier"
-				disabled={isFirst}
+				off={isFirst}
 				onClick={() => onMove(-1)}
 			>
-				<ChevronLeft size={13} aria-hidden="true" />
-			</button>
-			<button
-				type="button"
-				className="home-widget__tool"
+				Earlier
+			</Button>
+			<Button
 				aria-label={`Move ${title} later`}
 				data-terminay-home-widget-move="later"
-				disabled={isLast}
+				off={isLast}
 				onClick={() => onMove(1)}
 			>
-				<ChevronRight size={13} aria-hidden="true" />
-			</button>
-			<span className="home-widget__tool-sep" aria-hidden="true" />
-			<fieldset className="home-widget__sizes">
-				<legend className="home-sr-only">{`${title} size`}</legend>
-				{item.definition.sizes.map((size) => (
-					<button
-						key={size}
-						type="button"
-						aria-pressed={item.size === size}
-						aria-label={SIZE_LABELS[size]}
-						title={SIZE_LABELS[size]}
-						data-terminay-home-widget-resize={size}
-						className={`home-widget__tool${item.size === size ? ' home-widget__tool--on' : ''}`}
-						onClick={() => onResize(size)}
-					>
-						{SIZE_LABELS[size].slice(0, 1)}
-					</button>
-				))}
-			</fieldset>
-			<span className="home-widget__tool-sep" aria-hidden="true" />
-			<button
-				type="button"
-				className="home-widget__tool"
+				Later
+			</Button>
+			<Button
 				aria-label={`Hide ${title}`}
 				data-terminay-home-widget-hide="true"
 				onClick={onHide}
 			>
-				<EyeOff size={13} aria-hidden="true" />
-			</button>
+				Hide
+			</Button>
+			<fieldset className="home-widget__sizes">
+				<legend className="home-sr-only">{`${title} size`}</legend>
+				{item.definition.sizes.map((size) => (
+					<Button
+						key={size}
+						pressed={item.size === size}
+						data-terminay-home-widget-resize={size}
+						onClick={() => onResize(size)}
+					>
+						{SIZE_LABELS[size]}
+					</Button>
+				))}
+			</fieldset>
 		</div>
 	);
 }
@@ -323,7 +313,6 @@ function WidgetFrame({
 	isDragging: boolean;
 }>) {
 	const spec = WIDGETS[item.id];
-	const Icon = spec.icon;
 	const meta = spec.meta?.(overview);
 	const note = describeUnavailable(spec.unavailable?.(overview) ?? []);
 	const urgent = spec.urgent?.(overview) === true;
@@ -345,16 +334,16 @@ function WidgetFrame({
 			aria-label={item.definition.title}
 			{...dragProps}
 		>
-			{tools}
 			<header className="home-widget__title">
 				<span className="home-widget__chip" aria-hidden="true">
-					<Icon size={13} aria-hidden="true" />
+					<Icon of={editing ? GripVertical : spec.icon} />
 				</span>
 				<h3 className="home-widget__heading">{item.definition.title}</h3>
 				{meta === undefined || editing ? null : (
 					<span className="home-widget__meta">{meta}</span>
 				)}
 			</header>
+			{tools}
 			<div className="home-widget__body" inert={editing ? true : undefined}>
 				{children}
 			</div>
@@ -423,135 +412,157 @@ export function HomeOverview({
 			: {};
 
 	return (
-		<div
-			className={`home-section home-overview${editing ? ' home-overview--editing' : ''}`}
-			data-terminay-home-overview
-			data-terminay-home-overview-editing={editing ? 'true' : undefined}
-		>
-			<header className="home-section__header home-overview__header">
-				<div className="home-overview__heading-box">
-					<h2 className="home-section__heading">Home</h2>
-					<p className="home-section__subheading">
-						{editing
-							? 'Drag widgets or use the arrows to reorder. S, W, and T set the size.'
-							: 'Your workspace at a glance.'}
-					</p>
-				</div>
-				{layoutSaveFailed ? (
-					<span
-						className="home-overview__save-failed"
-						role="status"
-						data-terminay-home-layout-save-failed
-					>
-						Couldn't save the layout.
-					</span>
-				) : null}
-				<div className="home-overview__header-actions">
-					{editing ? (
-						<>
-							<button
-								type="button"
-								className="home-overview__button"
-								data-terminay-home-layout-reset
-								onClick={() => onLayoutChange(resetLayout(layout))}
-							>
-								<RotateCcw size={14} aria-hidden="true" />
-								Reset
-							</button>
-							<button
-								type="button"
-								className="home-overview__button home-overview__button--primary"
-								data-terminay-home-layout-done
-								onClick={() => setEditing(false)}
-							>
-								<Check size={14} aria-hidden="true" />
-								Done
-							</button>
-						</>
-					) : (
-						<button
-							type="button"
-							className="home-overview__button"
-							data-terminay-home-customise
-							onClick={() => setEditing(true)}
-						>
-							<LayoutGrid size={14} aria-hidden="true" />
-							Customise
-						</button>
-					)}
-				</div>
-			</header>
-			<div className="home-overview__grid">
-				{shown.map((item, index) => {
-					const spec = WIDGETS[item.id];
-					const Body = spec.Body;
-					return (
-						<WidgetFrame
-							key={item.id}
-							item={item}
-							overview={overview}
-							editing={editing}
-							isDragging={dragging === item.id}
-							isDropTarget={dropTarget === item.id}
-							dragProps={dragPropsFor(item.id)}
-							tools={
-								editing ? (
-									<EditTools
-										item={item}
-										isFirst={index === 0}
-										isLast={index === shown.length - 1}
-										onMove={(delta) =>
-											onLayoutChange(moveWidgetBy(layout, item.id, delta))
-										}
-										onResize={(size) =>
-											onLayoutChange(setWidgetSize(layout, item.id, size))
-										}
-										onHide={() =>
-											onLayoutChange(setWidgetHidden(layout, item.id, true))
-										}
+		<Dark>
+			<Page
+				label="Home"
+				className="home-overview"
+				data={{
+					'data-terminay-home-overview': '',
+					'data-terminay-home-overview-editing': editing ? 'true' : undefined,
+				}}
+				header={
+					<PageHeader
+						title="Home"
+						actions={
+							// Done comes first; Reset is under More, so a second press
+							// where Customise was opens a menu and changes nothing.
+							editing ? (
+								<>
+									<Button
+										kind="primary"
+										data-terminay-home-layout-done=""
+										onClick={() => setEditing(false)}
+									>
+										Done
+									</Button>
+									<MenuButton
+										icon="more"
+										label="More for the Home layout"
+										items={[
+											{
+												id: 'reset',
+												label: 'Reset layout',
+												icon: RotateCcw,
+												onSelect: () => onLayoutChange(resetLayout(layout)),
+												data: { 'data-terminay-home-layout-reset': '' },
+											},
+										]}
 									/>
-								) : null
-							}
-						>
-							<Body {...props} />
-						</WidgetFrame>
-					);
-				})}
-				{shown.length === 0 ? (
-					<p className="home-overview__none">
-						Every widget is hidden. Choose Customise to add some back.
-					</p>
-				) : null}
-			</div>
-			{editing ? (
-				<section
-					className="home-overview__tray"
-					aria-label="Hidden widgets"
-					data-terminay-home-hidden-widgets
-				>
-					<h3 className="home-overview__tray-heading">Hidden widgets</h3>
-					{hidden.length === 0 ? (
-						<p className="home-overview__tray-empty">Every widget is shown.</p>
-					) : (
-						<div className="home-overview__tray-items">
-							{hidden.map((item) => (
-								<button
-									key={item.id}
-									type="button"
-									className="home-overview__add"
-									data-terminay-home-widget-add={item.id}
-									onClick={() =>
-										onLayoutChange(setWidgetHidden(layout, item.id, false))
-									}
+								</>
+							) : (
+								<Button
+									icon={LayoutGrid}
+									data-terminay-home-customise=""
+									onClick={() => setEditing(true)}
 								>
-									<Plus size={13} aria-hidden="true" />
-									{item.definition.title}
-								</button>
-							))}
+									Customise
+								</Button>
+							)
+						}
+					/>
+				}
+			>
+				{layoutSaveFailed ? (
+					<Banner
+						title="Couldn't save the layout"
+						detail="The overview is back to the layout that was last saved."
+						data={{ 'data-terminay-home-layout-save-failed': '' }}
+					/>
+				) : null}
+				{editing ? (
+					<Banner
+						title="Customising Home"
+						detail="Drag a widget to move it, or use Earlier and Later. Small, Wide and Tall set its size. Changes save as you make them."
+						data={{ 'data-terminay-home-edit-hint': '' }}
+					/>
+				) : null}
+				<div className="home-overview__grid">
+					{shown.map((item, index) => {
+						const Body = WIDGETS[item.id].Body;
+						return (
+							<WidgetFrame
+								key={item.id}
+								item={item}
+								overview={overview}
+								editing={editing}
+								isDragging={dragging === item.id}
+								isDropTarget={dropTarget === item.id}
+								dragProps={dragPropsFor(item.id)}
+								tools={
+									editing ? (
+										<EditTools
+											item={item}
+											isFirst={index === 0}
+											isLast={index === shown.length - 1}
+											onMove={(delta) =>
+												onLayoutChange(moveWidgetBy(layout, item.id, delta))
+											}
+											onResize={(size) =>
+												onLayoutChange(setWidgetSize(layout, item.id, size))
+											}
+											onHide={() =>
+												onLayoutChange(setWidgetHidden(layout, item.id, true))
+											}
+										/>
+									) : null
+								}
+							>
+								<Body {...props} />
+							</WidgetFrame>
+						);
+					})}
+					{shown.length === 0 ? (
+						<div className="home-widget home-overview__none">
+							<EmptyState
+								text={
+									editing
+										? 'Every widget is hidden. Add some back from Hidden widgets.'
+										: 'Every widget is hidden. Choose Customise to add some back.'
+								}
+								{...(editing
+									? {}
+									: {
+											action: {
+												label: 'Customise',
+												onPress: () => setEditing(true),
+												kind: 'outlined' as const,
+											},
+										})}
+							/>
 						</div>
-					)}
-				</section>
-			) : null}
-		</div>
+					) : null}
+				</div>
+				{editing ? (
+					<Section title="Hidden widgets">
+						<Form card label="Hidden widgets">
+							<CardPart
+								className="home-overview__tray"
+								data={{ 'data-terminay-home-hidden-widgets': '' }}
+							>
+								{hidden.length === 0 ? (
+									<p className="home-overview__tray-empty">
+										Every widget is shown.
+									</p>
+								) : (
+									hidden.map((item) => (
+										<Button
+											key={item.id}
+											icon={Plus}
+											aria-label={`Add ${item.definition.title}`}
+											data-terminay-home-widget-add={item.id}
+											onClick={() =>
+												onLayoutChange(setWidgetHidden(layout, item.id, false))
+											}
+										>
+											{item.definition.title}
+										</Button>
+									))
+								)}
+							</CardPart>
+						</Form>
+					</Section>
+				) : null}
+			</Page>
+		</Dark>
 	);
 }

@@ -173,7 +173,11 @@ test.describe('Home overview', () => {
 
 		// Reset returns every widget to its default.
 		await overview(mainWindow).locator('[data-terminay-home-customise]').click();
-		await overview(mainWindow).locator('[data-terminay-home-layout-reset]').click();
+		await overview(mainWindow)
+			.getByRole('button', { name: 'More for the Home layout', exact: true })
+			.click();
+		// The menu opens in the window's overlay layer.
+		await mainWindow.locator('[data-terminay-home-layout-reset]').click();
 		await expect.poll(() => widgetOrder(mainWindow)).toEqual(DEFAULT_ORDER);
 		await expect(widget(mainWindow, 'bots')).toHaveAttribute(
 			'data-terminay-home-widget-size',

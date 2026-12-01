@@ -582,9 +582,10 @@ test('the split control repeats the remembered launcher and names where it creat
 	);
 	assert.match(shell, /aria-label="New Terminal terminal in General of Paged"/);
 	assert.match(shell, /data-compact-switcher-launchers="true"/);
+	// The shared icon button writes its name before its classes.
 	assert.match(
 		shell,
-		/compact-drawer__create-icon"[^>]*aria-label="New project"/,
+		/<button[^>]*aria-label="New project"[^>]*compact-drawer__create-icon"/,
 	);
 	// Add connection lives in the Servers panel's create bar, not a project's.
 	assert.doesNotMatch(shell, /Add connection/);

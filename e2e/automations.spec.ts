@@ -96,7 +96,7 @@ async function openAutomation(page: Page, name: string): Promise<Locator> {
 		.locator('[data-terminay-automation-row]')
 		.filter({ has: page.getByText(name, { exact: true }) });
 	await expect(row).toBeVisible();
-	await row.locator('.automations-row__main').click();
+	await row.locator('[data-terminay-automation-open]').click();
 	return page.locator('[data-terminay-automation-detail]');
 }
 
@@ -407,7 +407,7 @@ scheduled(
 			const terminals = group.locator('[data-terminay-automation-terminal]');
 			await expect(terminals).toHaveCount(1);
 			await expect(terminals).toContainText('MCP worker');
-			await expect(terminals).toContainText('Running');
+			await expect(terminals).toContainText('Working');
 			await openAutomation(mainWindow, 'Spawn a worker');
 		};
 

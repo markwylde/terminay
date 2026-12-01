@@ -5,6 +5,12 @@
  * It layers over the drawer, not the workspace: a press outside it or the
  * dismiss key closes only the sheet, and focus goes back to what opened it.
  * The shell owns that order; this only draws.
+ *
+ * It is not the design system's menu: that one opens in the window's overlay
+ * layer, closes itself, and holds only actions. This one is a layer of the
+ * drawer, closed by the shell in its own order, and carries the launcher
+ * dropup's folder picker, notes and a "Last used" mark. It is drawn from the
+ * design system's overlay tokens so the two read alike.
  */
 
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';

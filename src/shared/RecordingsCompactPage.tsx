@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from 'react';
-import { MoreHorizontal, RefreshCw, Trash2 } from 'lucide-react';
+import { Button, MenuButton } from '@terminay/design-system';
+import type { ReactNode } from 'react';
+import { RefreshCw, Trash2 } from 'lucide-react';
 import { CompactSectionPage } from '../workspace/compact/CompactSectionPage';
 import {
 	CompactChip,
@@ -7,13 +8,16 @@ import {
 	CompactGroupHeader,
 	CompactRow,
 } from '../workspace/compact/CompactRow';
-import { SheetRow } from '../workspace/compact/CompactSheet';
+import { SheetRow, SheetSelect } from '../workspace/compact/CompactSheet';
 import {
 	countTabs,
 	rowsForTab,
 } from '../workspace/compact/compactSectionModel';
 import type { TerminalRecordingListItem } from '../types/terminay';
-import type { RecordingGroup } from './SharedRecordingsLibraryPane';
+import type {
+	RecordingGroup,
+	RecordingsServerChoice,
+} from './SharedRecordingsLibraryPane';
 
 export type RecordingsCompactTab = 'all' | 'today' | 'week' | 'problems';
 
@@ -70,12 +74,13 @@ export function RecordingsCompactPage({
 	onDelete,
 	onSelect,
 	updatedLabel,
-	serverAccessory,
+	server,
 	titleFor,
 	durationFor,
 	detailFor,
 	timeFor,
 	groupLabel,
+	banner,
 	tab,
 	onTab,
 }: Readonly<{
@@ -88,16 +93,17 @@ export function RecordingsCompactPage({
 	onDelete?: (recordingId: string) => void;
 	onSelect: (recordingId: string) => void;
 	updatedLabel?: string;
-	serverAccessory?: ReactNode;
+	server?: RecordingsServerChoice;
 	titleFor: (recording: TerminalRecordingListItem) => string;
 	durationFor: (durationMs: number | null) => string;
 	detailFor: (recording: TerminalRecordingListItem) => string;
 	timeFor: (startedAt: string) => string;
 	groupLabel: (date: string) => string;
+	/** A failed read, shown under the header with its next step. */
+	banner?: ReactNode;
 	tab: RecordingsCompactTab;
 	onTab: (tab: RecordingsCompactTab) => void;
 }>) {
-	const [menuFor, setMenuFor] = useState<string>();
 	const today = new Date();
 	today.setHours(0, 0, 0, 0);
 	const defs = tabDefs(today);
@@ -117,6 +123,9 @@ export function RecordingsCompactPage({
 	let body: ReactNode;
 	if (isLoading && recordings.length === 0) {
 		body = <CompactEmpty title="Loading recordings…" />;
+	} else if (recordings.length === 0 && banner !== undefined) {
+		// The banner says the read failed; "none yet" would be untrue.
+		body = null;
 	} else if (recordings.length === 0) {
 		body = (
 			<CompactEmpty title="No recordings yet">
@@ -151,7 +160,6 @@ export function RecordingsCompactPage({
 						<CompactGroupHeader label={groupLabel(date)} count={items.length} />
 						{items.map((recording) => {
 							const title = titleFor(recording);
-							const isMenuOpen = menuFor === recording.recordingId;
 							return (
 								<div key={recording.recordingId}>
 									<CompactRow
@@ -194,43 +202,30 @@ export function RecordingsCompactPage({
 											? {}
 											: {
 													aside: (
-														<button
-															type="button"
-															className="cpage__action"
-															aria-label={`More for ${title}`}
-															aria-expanded={isMenuOpen}
-															onClick={() =>
-																setMenuFor(
-																	isMenuOpen
-																		? undefined
-																		: recording.recordingId,
-																)
-															}
-															data-terminay-recording-more="true"
-														>
-															<MoreHorizontal size={18} aria-hidden="true" />
-														</button>
+														<MenuButton
+															icon="more"
+															label={`More for ${title}`}
+															items={[
+																{
+																	id: 'delete',
+																	label: 'Delete recording…',
+																	icon: Trash2,
+																	danger: true,
+																	onSelect: () => onDelete(recording.recordingId),
+																	data: {
+																		'data-terminay-recording-delete':
+																			recording.recordingId,
+																	},
+																},
+															]}
+															data={{ 'data-terminay-recording-more': 'true' }}
+														/>
 													),
 												})}
 										rowProps={{
 											'data-terminay-recording-row': recording.recordingId,
 										}}
 									/>
-									{isMenuOpen && onDelete !== undefined ? (
-										<div className="crecording__menu">
-											<button
-												type="button"
-												className="crecording__delete"
-												onClick={() => {
-													setMenuFor(undefined);
-													onDelete(recording.recordingId);
-												}}
-												aria-label={`Delete ${title}`}
-											>
-												<Trash2 size={15} aria-hidden="true" /> Delete recording
-											</button>
-										</div>
-									) : null}
 								</div>
 							);
 						})}
@@ -253,6 +248,7 @@ export function RecordingsCompactPage({
 				placeholder: 'Search recordings',
 				label: 'Search recordings',
 			}}
+			{...(banner === undefined ? {} : { banner })}
 			tabs={tabs}
 			selectedTab={tab}
 			onSelectTab={onTab}
@@ -262,25 +258,25 @@ export function RecordingsCompactPage({
 				onReset: () => {},
 				content: (
 					<>
-						{serverAccessory === undefined ||
-						serverAccessory === null ? null : (
-							<div className="csheet__accessory">{serverAccessory}</div>
+						{server === undefined ? null : (
+							<div data-terminay-recordings-server-selector="true">
+								<SheetSelect
+									label="Server"
+									value={server.value}
+									options={server.options}
+									onChange={server.onChange}
+								/>
+							</div>
 						)}
 						<SheetRow label={updatedLabel ?? 'Not loaded yet'}>
-							<button
-								type="button"
-								className="csheet__button"
+							<Button
+								icon={RefreshCw}
+								busy={isLoading}
 								onClick={onRefresh}
-								aria-busy={isLoading}
 								data-terminay-recordings-refresh="true"
 							>
-								<RefreshCw
-									size={14}
-									aria-hidden="true"
-									className={isLoading ? 'recordings-spin' : undefined}
-								/>
 								Refresh
-							</button>
+							</Button>
 						</SheetRow>
 					</>
 				),

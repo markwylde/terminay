@@ -15,14 +15,20 @@
  *
  * It overlays the workspace instead of taking width from it, so opening it
  * never resizes a terminal and dismissing it never costs a relayout.
+ *
+ * Its Close, Search, Add and More controls and its worded buttons are the
+ * design system's. The rail, the tree's rows, the filter field, the split
+ * control and the menus keep gestures, focus rules and a column grid the
+ * shared parts do not have, so they are drawn here from its tokens.
  */
+
+import { Button, EmptyState, IconButton } from '@terminay/design-system';
 
 import {
 	Check,
 	ChevronDown,
 	ChevronRight,
 	ChevronUp,
-	Ellipsis,
 	Folder,
 	FolderPlus,
 	GitBranch,
@@ -321,15 +327,13 @@ function RailProject({
 				</span>
 			</button>
 			{editable ? (
-				<button
-					type="button"
+				<IconButton
+					icon="close"
+					label={`Close ${project.title}`}
 					className="compact-drawer__rail-close"
 					onClick={onClose}
-					aria-label={`Close ${project.title}`}
 					data-compact-switcher-close-project={project.key}
-				>
-					<X size={12} aria-hidden="true" />
-				</button>
+				/>
 			) : null}
 		</div>
 	);
@@ -511,25 +515,21 @@ function PanelRow({
 			{/* The trailing column, shared with each folder header's ⋯. */}
 			<span className="compact-drawer__wslot">
 				{isEditing ? (
-					<button
-						type="button"
+					<IconButton
+						icon="close"
+						label={`Close ${panel.title}`}
 						className="compact-drawer__row-close"
 						onClick={onClose}
-						aria-label={`Close ${panel.title}`}
-					>
-						<X size={15} aria-hidden="true" />
-					</button>
+					/>
 				) : (
-					<button
-						type="button"
+					<IconButton
+						icon="more"
+						label={`More for ${panel.title}`}
 						className="compact-drawer__row-more"
 						onClick={onMenu}
-						aria-label={`More for ${panel.title}`}
 						aria-haspopup="menu"
 						data-compact-switcher-row-menu={panel.key}
-					>
-						<Ellipsis size={16} aria-hidden="true" />
-					</button>
+					/>
 				)}
 			</span>
 		</div>
@@ -651,41 +651,35 @@ function FolderSection({
 				</button>
 				{/* An empty folder's own entry below is its new-terminal control. */}
 				{isEditing || panels.length === 0 ? null : (
-					<button
-						type="button"
+					<IconButton
+						icon="add"
+						label={`New terminal in ${folder.name} of ${projectTitle}`}
 						className="compact-drawer__folder-add"
 						data-compact-switcher-folder-add={folder.key}
 						onClick={onNewTerminal}
-						aria-label={`New terminal in ${folder.name} of ${projectTitle}`}
 						aria-haspopup="menu"
-					>
-						<Plus size={16} aria-hidden="true" />
-					</button>
+					/>
 				)}
 				<span className="compact-drawer__wslot">
 					{isEditing ? (
 						folder.isGeneral ? null : (
-							<button
-								type="button"
+							<IconButton
+								icon="close"
+								label={`${folder.isLinked ? 'Delete worktree' : 'Delete folder'} ${folder.name}`}
 								className="compact-drawer__row-close"
 								onClick={onRemove}
-								aria-label={`${folder.isLinked ? 'Delete worktree' : 'Delete folder'} ${folder.name}`}
 								data-compact-switcher-remove-folder={folder.key}
-							>
-								<X size={15} aria-hidden="true" />
-							</button>
+							/>
 						)
 					) : (
-						<button
-							type="button"
+						<IconButton
+							icon="more"
+							label={`More for ${folder.name}`}
 							className="compact-drawer__folder-more"
 							onClick={onFolderMenu}
-							aria-label={`More for ${folder.name}`}
 							aria-haspopup="menu"
 							data-compact-switcher-folder-menu={folder.key}
-						>
-							<Ellipsis size={16} aria-hidden="true" />
-						</button>
+						/>
 					)}
 				</span>
 			</div>
@@ -856,9 +850,9 @@ function FilterResults({
 }>) {
 	if (compactSwitcherIsEmpty(groups))
 		return (
-			<p className="compact-drawer__empty" role="status">
-				Nothing matches “{query.trim()}”.
-			</p>
+			<div className="compact-drawer__empty" role="status">
+				<EmptyState text={`Nothing matches “${query.trim()}”.`} />
+			</div>
 		);
 	const row = (panel: CompactSwitcherPanelRow) => (
 		<PanelRow
@@ -1649,14 +1643,12 @@ export function CompactSwitcher(props: CompactSwitcherProps) {
 							spellCheck={false}
 						/>
 					</span>
-					<button
-						type="button"
+					<IconButton
+						icon="close"
+						label="Close search"
 						className="compact-drawer__icon"
 						onClick={closeSearch}
-						aria-label="Close search"
-					>
-						<X size={16} aria-hidden="true" />
-					</button>
+					/>
 				</div>
 			) : (
 				<>
@@ -1682,38 +1674,34 @@ export function CompactSwitcher(props: CompactSwitcherProps) {
 					</div>
 					{/* Servers is a short list of its own: nothing to search. */}
 					{shownTab !== 'tabs' || isEditing || isServers ? null : (
-						<button
-							type="button"
+						<IconButton
+							icon="search"
+							label="Search terminals and projects"
+							title="Search"
 							className="compact-drawer__icon"
 							onClick={() => setIsSearchOpen(true)}
-							aria-label="Search terminals and projects"
 							aria-expanded={false}
-							title="Search"
-						>
-							<Search size={17} aria-hidden="true" />
-						</button>
+						/>
 					)}
 					{presented !== undefined && isOwnServer && shownTab === 'tabs' ? (
-						<button
-							type="button"
-							className={`compact-drawer__edit${isEditing ? ' compact-drawer__edit--on' : ''}`}
+						<Button
+							kind="quiet"
+							className="compact-drawer__edit"
 							onClick={() => setIsEditing((current) => !current)}
-							aria-pressed={isEditing}
+							pressed={isEditing}
 							data-compact-switcher-edit="true"
 						>
 							{isEditing ? 'Done' : 'Edit'}
-						</button>
+						</Button>
 					) : null}
-					<button
-						type="button"
+					<IconButton
+						icon="close"
+						label="Close switcher"
+						title="Close"
 						className="compact-drawer__icon"
 						onClick={onDismiss}
-						aria-label="Close switcher"
-						title="Close"
 						data-compact-switcher-close="true"
-					>
-						<X size={18} aria-hidden="true" />
-					</button>
+					/>
 				</>
 			)}
 		</div>
@@ -1872,8 +1860,9 @@ export function CompactSwitcher(props: CompactSwitcherProps) {
 		isEditing || shownTab === 'agents' ? null : (
 			<div className="compact-drawer__create">
 				{isServers ? (
-					<button
-						type="button"
+					<Button
+						kind="primary"
+						icon={Plus}
 						className="compact-drawer__create-wide"
 						data-compact-switcher-add-connection="true"
 						onClick={() => {
@@ -1881,18 +1870,17 @@ export function CompactSwitcher(props: CompactSwitcherProps) {
 							props.onAddConnection();
 						}}
 					>
-						<Plus size={15} aria-hidden="true" />
 						Add connection
-					</button>
+					</Button>
 				) : presented === undefined ? (
-					<button
-						type="button"
+					<Button
+						kind="primary"
+						icon={FolderPlus}
 						className="compact-drawer__create-wide"
 						onClick={props.onNewProject}
 					>
-						<FolderPlus size={15} aria-hidden="true" />
 						New project
-					</button>
+					</Button>
 				) : (
 					<>
 						<div className="compact-drawer__split">
@@ -1944,15 +1932,12 @@ export function CompactSwitcher(props: CompactSwitcherProps) {
 								<ChevronUp size={16} aria-hidden="true" />
 							</button>
 						</div>
-						<button
-							type="button"
+						<IconButton
+							icon="add"
+							label="New project"
 							className="compact-drawer__create-icon"
 							onClick={props.onNewProject}
-							aria-label="New project"
-							title="New project"
-						>
-							<FolderPlus size={16} aria-hidden="true" />
-						</button>
+						/>
 					</>
 				)}
 			</div>
@@ -1962,7 +1947,7 @@ export function CompactSwitcher(props: CompactSwitcherProps) {
 		<CompactEdgeDrawer
 			edge="leading"
 			label="Switch terminal"
-			scrimClassName="compact-drawer-scrim"
+			scrimClassName="compact-drawer-scrim tds-dark"
 			className="compact-drawer"
 			scrimProps={{ 'data-compact-switcher': 'true' }}
 			drawerProps={{ 'data-compact-drawer': 'true' }}

@@ -6,7 +6,7 @@
  * of All, which opens their list. The server selector is the only View option.
  */
 
-import { formatAgo } from '@terminay/design-system';
+import { formatAgo, Switch } from '@terminay/design-system';
 import type {
 	AutomationDefinition,
 	AutomationRunEntry,
@@ -300,23 +300,12 @@ export function AutomationsCompactPage({
 								isDimmed={!automation.enabled}
 								onActivate={() => onOpen(automation.id)}
 								aside={
-									<label
-										className="csheet__row cautomation__switch"
-										title={automation.enabled ? 'Disable' : 'Enable'}
-									>
-										<input
-											type="checkbox"
-											role="switch"
-											aria-checked={automation.enabled}
-											className="csheet__switch"
-											aria-label={`${automation.name} enabled`}
-											checked={automation.enabled}
-											data-terminay-automation-enabled="true"
-											onChange={(event) =>
-												onSetEnabled(automation, event.target.checked)
-											}
-										/>
-									</label>
+									<Switch
+										label={`${automation.name} enabled`}
+										checked={automation.enabled}
+										onChange={(enabled) => onSetEnabled(automation, enabled)}
+										data={{ 'data-terminay-automation-enabled': 'true' }}
+									/>
 								}
 								rowProps={{ 'data-terminay-automation-row': automation.id }}
 							/>

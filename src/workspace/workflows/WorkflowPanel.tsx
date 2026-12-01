@@ -12,6 +12,7 @@ import type {
 	WorkflowStep,
 	WorkflowTarget,
 } from '@terminay/client-core';
+import { Dark } from '@terminay/design-system';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { PaneEdgeSeparator } from '../../components/PaneEdgeSeparator';
 import { type CSSProperties, Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
@@ -123,42 +124,45 @@ export function WorkflowPanel(props: WorkflowPanelProps) {
 	} as CSSProperties;
 
 	return (
-		<aside
-			className={`workflow-panel workflow-panel--${
-				props.mode === 'expanded' ? 'expanded' : 'collapsed'
-			} workflow-panel--notes-${props.notes ?? 'full'}`}
-			aria-label="Workflow"
-			data-workflow-mode={props.mode}
-			style={style}
-		>
-			{props.mode === 'expanded' ? (
-				<>
-					{/* A drag previews live, so the pane narrows the terminal with it
-					    and never covers it. */}
-					<PaneEdgeSeparator
-						className="workflow-panel-separator"
-						label="Resize workflow panel"
-						step={WORKFLOW_PANEL_RESIZE_STEP}
-						width={width}
-						min={WORKFLOW_PANEL_MIN_WIDTH}
-						max={Math.max(
-							WORKFLOW_PANEL_MIN_WIDTH,
-							Math.min(props.maxWidth ?? WORKFLOW_PANEL_MAX_WIDTH, WORKFLOW_PANEL_MAX_WIDTH),
-						)}
-						onPreview={(next) => props.onPreviewWidth?.(next)}
-						onCommit={setWorkflowPanelWidth}
-					/>
-					<ExpandedWorkflow {...props} onCollapse={collapse} />
-				</>
-			) : overlay ? null : (
-				// The overlay replaces the rail; the aside keeps the rail's strip so
-				// the terminal does not refit.
-				<WorkflowRail {...props} onExpand={expand} />
-			)}
-			{overlay ? (
-				<WorkflowOverlay {...props} onClose={collapse} />
-			) : null}
-		</aside>
+		// Dark whatever the system's setting, as the pane around it is.
+		<Dark>
+			<aside
+				className={`workflow-panel workflow-panel--${
+					props.mode === 'expanded' ? 'expanded' : 'collapsed'
+				} workflow-panel--notes-${props.notes ?? 'full'}`}
+				aria-label="Workflow"
+				data-workflow-mode={props.mode}
+				style={style}
+			>
+				{props.mode === 'expanded' ? (
+					<>
+						{/* A drag previews live, so the pane narrows the terminal with it
+						    and never covers it. */}
+						<PaneEdgeSeparator
+							className="workflow-panel-separator"
+							label="Resize workflow panel"
+							step={WORKFLOW_PANEL_RESIZE_STEP}
+							width={width}
+							min={WORKFLOW_PANEL_MIN_WIDTH}
+							max={Math.max(
+								WORKFLOW_PANEL_MIN_WIDTH,
+								Math.min(props.maxWidth ?? WORKFLOW_PANEL_MAX_WIDTH, WORKFLOW_PANEL_MAX_WIDTH),
+							)}
+							onPreview={(next) => props.onPreviewWidth?.(next)}
+							onCommit={setWorkflowPanelWidth}
+						/>
+						<ExpandedWorkflow {...props} onCollapse={collapse} />
+					</>
+				) : overlay ? null : (
+					// The overlay replaces the rail; the aside keeps the rail's strip so
+					// the terminal does not refit.
+					<WorkflowRail {...props} onExpand={expand} />
+				)}
+				{overlay ? (
+					<WorkflowOverlay {...props} onClose={collapse} />
+				) : null}
+			</aside>
+		</Dark>
 	);
 }
 

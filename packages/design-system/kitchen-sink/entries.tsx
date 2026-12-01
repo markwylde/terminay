@@ -52,6 +52,7 @@ import {
 	STATUSES,
 	StatusDot,
 	type StatusName,
+	Switch,
 	SwitchRow,
 	Table,
 	Tabs,
@@ -282,6 +283,52 @@ function RowsDemo() {
 				<Section title="Nothing to press">
 					<Row title="A long title that has to be cut because it will not fit on one line" />
 					<Row title="A long title that wraps because it is the content of the row itself" wrap />
+				</Section>
+			</Body>
+		</Page>
+	);
+}
+
+const listGrid = '140px 96px';
+
+/** A list in a card: headings as wide as the card, and a switch pressed apart from its row. */
+function ListCardDemo() {
+	const [on, setOn] = useState<Record<string, boolean>>({ 'Nightly build': true, 'Tidy branches': false });
+	const [opened, setOpened] = useState('nothing');
+	return (
+		<Page header={<PageHeader title="List in a card" />}>
+			<Body>
+				<Section title="Automations">
+					<Form card label="Automations">
+						<ColumnHeads
+							title="Automation"
+							columns={[{ label: 'Last run' }, { label: 'Next run' }]}
+							grid={listGrid}
+							mark
+							end="next"
+							action={36}
+						/>
+						{Object.entries(on).map(([name, checked]) => (
+							<Row
+								key={name}
+								title={name}
+								detail={checked ? 'Done · Next Today 18:00' : 'Never run'}
+								mark={<Icon of={GitBranch} />}
+								columns={[{ value: checked ? 'Done' : 'Never run' }, { value: checked ? 'Today 18:00' : '—' }]}
+								grid={listGrid}
+								action={
+									<Switch
+										label={`${name} enabled`}
+										checked={checked}
+										onChange={(next) => setOn((now) => ({ ...now, [name]: next }))}
+									/>
+								}
+								end="next"
+								onPress={() => setOpened(name)}
+							/>
+						))}
+						<CardPart help={`Opened: ${opened}`} />
+					</Form>
 				</Section>
 			</Body>
 		</Page>
@@ -894,6 +941,7 @@ export const entries: Entry[] = [
 	{ id: 'card', title: 'Settings card', group: 'Pages', components: ['Form', 'Section', 'CardPart'], Demo: SettingsCardDemo },
 	{ id: 'card-pane', title: 'Settings card beside a list', group: 'Pages', components: ['Form', 'ListDetail'], Demo: CardPaneDemo },
 	{ id: 'rows', title: 'Rows', group: 'Lists', components: ['Row', 'Section', 'ColumnHeads', 'Body'], Demo: RowsDemo },
+	{ id: 'list-card', title: 'List in a card', group: 'Lists', components: ['Switch', 'Row', 'ColumnHeads'], Demo: ListCardDemo },
 	{ id: 'tree', title: 'Tree', group: 'Lists', components: ['TreeRow'], Demo: TreeDemo },
 	{ id: 'search', title: 'Search and filters', group: 'Lists', components: ['Search', 'FilterStrip'], Demo: SearchDemo },
 	{ id: 'buttons', title: 'Buttons', group: 'Controls', components: ['Button', 'IconButton', 'Actions'], Demo: ButtonsDemo },

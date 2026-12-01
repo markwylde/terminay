@@ -8,15 +8,29 @@ import {
   useRef,
   useState,
 } from 'react'
-import { formatAgo, formatDuration, formatSize, useConfirm } from '@terminay/design-system'
+import {
+  Banner,
+  Button,
+  Form,
+  formatAgo,
+  formatDuration,
+  formatFull,
+  formatSize,
+  MenuButton,
+  Page,
+  PageHeader,
+  Row,
+  Status,
+  useConfirm,
+  usePageWide,
+} from '@terminay/design-system'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { Terminal } from '@xterm/xterm'
 import {
   Check,
-  ChevronUp,
+  ChevronDown,
   ExternalLink,
   Pause,
-  Palette,
   Play,
   RotateCcw,
   Trash2,
@@ -34,9 +48,13 @@ import {
 } from '../recordingReplay'
 import { useCompactHome } from '../workspace/compact/CompactHomeContext'
 import { SharedRecordingsLibraryPane } from '../shared/SharedRecordingsLibraryPane'
+import {
+  recordingStatus,
+  type RecordingsListError,
+  type RecordingsServerChoice,
+} from '../shared/SharedRecordingsLibraryPane'
 import { SharedRecordingsRouteBody } from '../shared/SharedRecordingsRouteBody'
 import type { RecordingListItem, RecordingsClient } from '@terminay/client-core'
-import '../settings.css'
 import '../recordings.css'
 
 type ElementSize = {
@@ -59,6 +77,8 @@ const ZOOM_PRESETS = [
   { label: '150%', value: '150' },
   { label: '200%', value: '200' },
 ]
+
+const PLAYBACK_SPEEDS = [0.5, 1, 1.5, 2, 4]
 
 function formatZoomScale(scale: number): string {
   return `${Math.round(scale * 100)}%`
@@ -91,45 +111,53 @@ function parseZoomValue(value: string): number | 'fit' | null {
   return Math.min(MAX_SCALE, Math.max(MIN_SCALE, numericValue / 100))
 }
 
-function formatDate(value: string | null): string {
+function startTime(value: string | null): number | null {
   if (!value) {
-    return 'Unknown'
+    return null
   }
-
-  try {
-    const date = new Date(value)
-    if (Number.isNaN(date.getTime())) {
-      return 'Unknown'
-    }
-
-    return new Intl.DateTimeFormat(undefined, {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    }).format(date)
-  } catch {
-    return 'Unknown'
-  }
+  const time = new Date(value).getTime()
+  return Number.isNaN(time) ? null : time
 }
 
 function recordingLength(ms: number | null): string {
   return typeof ms === 'number' ? formatDuration(Math.max(0, ms)) : 'Unknown'
 }
 
+function exitLabel(recording: TerminalRecordingListItem): string | null {
+  if (recording.exitCode !== null) {
+    return `exit ${recording.exitCode}`
+  }
+  return recording.signal === null ? null : `signal ${recording.signal}`
+}
+
 /** Only what is known: no "Unknown folder" or "exit unknown" filler. */
 function replayDetail(recording: TerminalRecordingListItem): string {
-  const exit =
-    recording.exitCode === null
-      ? recording.signal === null ? null : `signal ${recording.signal}`
-      : `exit ${recording.exitCode}`
   return [
-    formatDate(recording.startedAt),
     recording.cwdLabel,
     recording.durationMs === null ? null : recordingLength(recording.durationMs),
     recording.bytesWritten > 0 ? formatSize(recording.bytesWritten) : null,
-    exit,
+    exitLabel(recording),
   ]
     .filter(Boolean)
     .join(' · ')
+}
+
+/** Each thing known about a recording, as a name and its value. */
+function replayFacts(recording: TerminalRecordingListItem): readonly (readonly [string, string])[] {
+  const started = startTime(recording.startedAt)
+  const ended = startTime(recording.endedAt)
+  const facts: (readonly [string, string | null])[] = [
+    ['Started', started === null ? null : formatFull(started)],
+    ['Ended', ended === null ? null : formatFull(ended)],
+    ['Length', recording.durationMs === null ? null : recordingLength(recording.durationMs)],
+    ['Size', recording.bytesWritten > 0 ? formatSize(recording.bytesWritten) : null],
+    ['Project', recording.projectTitle],
+    ['Folder', recording.cwdLabel],
+    ['Shell', recording.shellName],
+    ['Ended with', exitLabel(recording)],
+    ['Typed input', recording.capturedInput ? 'Recorded' : 'Not recorded'],
+  ]
+  return facts.filter((fact): fact is readonly [string, string] => Boolean(fact[1]))
 }
 
 /** "Updated now" / "Updated 3m", as the Pull Requests page says it. */
@@ -137,11 +165,9 @@ function updatedAgo(loadedAt: number, now: number): string {
   return `Updated ${formatAgo(loadedAt, { now })}`
 }
 
+/** A place in the replay, counted in whole seconds so it does not jump ahead. */
 function formatPlaybackTime(seconds: number): string {
-  const safeSeconds = Math.max(0, seconds)
-  const minutes = Math.floor(safeSeconds / 60)
-  const remainingSeconds = Math.floor(safeSeconds % 60)
-  return `${minutes}:${String(remainingSeconds).padStart(2, '0')}`
+  return formatDuration(Math.floor(Math.max(0, seconds)) * 1000)
 }
 
 function getRecordingDisplayTitle(recording: TerminalRecordingListItem): string {
@@ -156,47 +182,35 @@ function getRecordingTabColor(recording: TerminalRecordingListItem | null): stri
   return typeof color === 'string' && color.length > 0 ? color : undefined
 }
 
-type SelectDropupOption = {
-  disabled?: boolean
+type ZoomOption = {
   label: string
-  title?: string
   value: string
 }
 
-type SelectDropupProps = {
-  allowManualInput?: boolean
-  ariaLabel: string
-  className?: string
+type ZoomChoiceProps = {
   disabled: boolean
-  displayValue?: string
-  icon?: ReactNode
-  inputMode?: 'decimal' | 'numeric' | 'text'
-  menuLabel: string
+  displayValue: string
   onChange: (value: string) => void
-  onManualInputCommit?: (value: string) => string | null
-  options: SelectDropupOption[]
+  onManualInputCommit: (value: string) => string
+  options: ZoomOption[]
   value: string
 }
 
-function SelectDropup({
-  allowManualInput = false,
-  ariaLabel,
-  className,
+/**
+ * The replay's zoom: one of the presets, or any size typed in. The shared
+ * `Choice` only picks from a list, so this box stays the replay's own.
+ */
+function ZoomChoice({
   disabled,
-  displayValue: providedDisplayValue,
-  icon,
-  inputMode = 'text',
-  menuLabel,
+  displayValue,
   onChange,
   onManualInputCommit,
   options,
   value,
-}: SelectDropupProps) {
+}: ZoomChoiceProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [draftValue, setDraftValue] = useState('')
   const rootRef = useRef<HTMLDivElement | null>(null)
-  const selectedOption = options.find((option) => option.value === value)
-  const displayValue = providedDisplayValue ?? selectedOption?.label ?? value
 
   useEffect(() => {
     setDraftValue(displayValue)
@@ -219,12 +233,7 @@ function SelectDropup({
   }, [displayValue, isOpen])
 
   const commitManualValue = (nextValue = draftValue) => {
-    if (!allowManualInput) {
-      return
-    }
-
-    const nextDisplayValue = onManualInputCommit?.(nextValue) ?? displayValue
-    setDraftValue(nextDisplayValue)
+    setDraftValue(onManualInputCommit(nextValue))
     setIsOpen(false)
   }
 
@@ -236,62 +245,48 @@ function SelectDropup({
   }
 
   return (
-    <div className={`recordings-select${className ? ` ${className}` : ''}`} ref={rootRef}>
+    <div className="recordings-select" ref={rootRef}>
       <div className="recordings-select-control">
-        {icon ? <span className="recordings-select-icon">{icon}</span> : null}
-        {allowManualInput ? (
-          <input
-            aria-label={ariaLabel}
-            className="recordings-select-input"
-            disabled={disabled}
-            inputMode={inputMode}
-            onBlur={(event) => commitManualValue(event.currentTarget.value)}
-            onChange={(event) => {
-              setDraftValue(event.target.value)
+        <span className="recordings-select-label" aria-hidden="true">Zoom</span>
+        <input
+          aria-label="Replay zoom"
+          className="recordings-select-input"
+          disabled={disabled}
+          inputMode="decimal"
+          onBlur={(event) => commitManualValue(event.currentTarget.value)}
+          onChange={(event) => {
+            setDraftValue(event.target.value)
+            setIsOpen(true)
+          }}
+          onFocus={() => setIsOpen(true)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              commitManualValue(event.currentTarget.value)
+            } else if (event.key === 'Escape') {
+              setDraftValue(displayValue)
+              setIsOpen(false)
+              event.currentTarget.blur()
+            } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
               setIsOpen(true)
-            }}
-            onFocus={() => setIsOpen(true)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault()
-                commitManualValue(event.currentTarget.value)
-              } else if (event.key === 'Escape') {
-                setDraftValue(displayValue)
-                setIsOpen(false)
-                event.currentTarget.blur()
-              } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-                setIsOpen(true)
-              }
-            }}
-            value={draftValue}
-          />
-        ) : (
-          <button
-            type="button"
-            aria-label={ariaLabel}
-            aria-expanded={isOpen}
-            className="recordings-select-value"
-            disabled={disabled}
-            onClick={() => setIsOpen((current) => !current)}
-            title={selectedOption?.title}
-          >
-            <span>{displayValue}</span>
-          </button>
-        )}
+            }
+          }}
+          value={draftValue}
+        />
         <button
           type="button"
           className="recordings-select-caret"
-          aria-label={menuLabel}
+          aria-label="Zoom presets"
           aria-expanded={isOpen}
           disabled={disabled}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => setIsOpen((current) => !current)}
         >
-          <ChevronUp size={14} />
+          <ChevronDown size={16} aria-hidden="true" />
         </button>
       </div>
       {isOpen && !disabled ? (
-        <div className="recordings-select-menu" role="listbox" aria-label={menuLabel}>
+        <div className="recordings-select-menu" role="listbox" aria-label="Zoom presets">
           {options.map((option) => (
             <button
               key={option.value}
@@ -299,13 +294,11 @@ function SelectDropup({
               className="recordings-select-option"
               role="option"
               aria-selected={option.value === value}
-              disabled={option.disabled}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => selectValue(option.value)}
-              title={option.title}
             >
               <span>{option.label}</span>
-              {option.value === value ? <Check size={14} /> : null}
+              {option.value === value ? <Check size={16} aria-hidden="true" /> : null}
             </button>
           ))}
         </div>
@@ -488,11 +481,7 @@ class RecordingsRouteErrorBoundary extends Component<
 
   render(): ReactNode {
     if (this.state.error === null) return this.props.children
-    return (
-      <div className="recordings-error" role="alert">
-        {this.state.error.message}
-      </div>
-    )
+    return <Banner role="alert" title="This part of the replay could not be shown" detail={this.state.error.message} />
   }
 }
 
@@ -515,12 +504,12 @@ function useRecordingsLibrary(client: RecordingsClient) {
   const [recordings, setRecordings] = useState<TerminalRecordingListItem[]>([])
   const [query, setQuery] = useState('')
   const [isLoading, setIsLoading] = useState(true)
-  const [listErrorText, setListErrorText] = useState<string | null>(null)
+  const [listError, setListError] = useState<RecordingsListError>()
   const [loadedAt, setLoadedAt] = useState<number>()
 
   const loadRecordings = useCallback(async (): Promise<TerminalRecordingListItem[]> => {
     setIsLoading(true)
-    setListErrorText(null)
+    setListError(undefined)
     try {
       // Every read here is a person asking for the current timeline: another
       // tab may have recorded or deleted since, so never answer from the cache.
@@ -530,7 +519,10 @@ function useRecordingsLibrary(client: RecordingsClient) {
       setLoadedAt(Date.now())
       return nextRecordings
     } catch (error) {
-      setListErrorText(error instanceof Error ? error.message : String(error))
+      setListError({
+        title: 'Recordings could not be read',
+        detail: error instanceof Error ? error.message : String(error),
+      })
       return []
     } finally {
       setIsLoading(false)
@@ -581,7 +573,10 @@ function useRecordingsLibrary(client: RecordingsClient) {
       try {
         await client.delete(recordingId)
       } catch (error) {
-        setListErrorText(error instanceof Error ? error.message : String(error))
+        setListError({
+          title: 'The recording was not deleted',
+          detail: error instanceof Error ? error.message : String(error),
+        })
         return false
       }
       setRecordings((current) => current.filter((recording) => recording.recordingId !== recordingId))
@@ -591,7 +586,7 @@ function useRecordingsLibrary(client: RecordingsClient) {
     [client, confirm, loadRecordings, recordings],
   )
 
-  return { deleteRecording, groupedRecordings, isLoading, listErrorText, loadRecordings, loadedAt, query, recordings, setQuery }
+  return { deleteRecording, groupedRecordings, isLoading, listError, loadRecordings, loadedAt, query, recordings, setQuery }
 }
 
 function RecordingsWindowContent({ client }: { readonly client: RecordingsClient }) {
@@ -624,6 +619,7 @@ function RecordingsWindowContent({ client }: { readonly client: RecordingsClient
   return (
     <SharedRecordingsRouteBody library={<SharedRecordingsLibraryPane
         groupedRecordings={library.groupedRecordings}
+        {...(library.listError === undefined ? {} : { error: library.listError })}
         isLoading={library.isLoading}
         onQueryChange={library.setQuery}
         onRefresh={() => void loadRecordings()}
@@ -634,7 +630,6 @@ function RecordingsWindowContent({ client }: { readonly client: RecordingsClient
         titleFor={getRecordingDisplayTitle}
         durationFor={recordingLength}
       />}>
-        {library.listErrorText ? <div className="recordings-error" role="alert">{library.listErrorText}</div> : null}
         <RecordingsReplayPane
           client={client}
           onDelete={onDelete}
@@ -650,13 +645,13 @@ function RecordingsWindowContent({ client }: { readonly client: RecordingsClient
  */
 export function RecordingsTimeline({
   client,
-  headerAccessory,
+  server,
   isVisible,
   onOpen,
 }: {
   readonly client: RecordingsClient
-  /** Drawn in the header beside the refresh control, such as a server selector. */
-  readonly headerAccessory?: ReactNode
+  /** The server these recordings are on, where a person can choose another. */
+  readonly server?: RecordingsServerChoice
   /** The timeline is read again each time it comes back on screen. */
   readonly isVisible: boolean
   readonly onOpen: (recording: Readonly<{ recordingId: string; title: string }>) => void
@@ -686,7 +681,8 @@ export function RecordingsTimeline({
     <div className="recordings-home" data-terminay-recordings-timeline="true">
       <SharedRecordingsLibraryPane
         groupedRecordings={library.groupedRecordings}
-        headerAccessory={headerAccessory}
+        {...(server === undefined ? {} : { server })}
+        {...(library.listError === undefined ? {} : { error: library.listError })}
         isLoading={library.isLoading}
         onQueryChange={library.setQuery}
         onRefresh={() => void loadRecordings()}
@@ -704,7 +700,6 @@ export function RecordingsTimeline({
         layout="page"
         compact={compact}
       />
-      {library.listErrorText ? <div className="recordings-error" role="alert">{library.listErrorText}</div> : null}
     </div>
   )
 }
@@ -723,11 +718,11 @@ export function RecordingReplay({
 }) {
   const confirm = useConfirm()
   const [recording, setRecording] = useState<TerminalRecordingListItem | null>(null)
-  const [errorText, setErrorText] = useState<string | null>(null)
+  const [error, setError] = useState<RecordingsListError>()
 
   useEffect(() => {
     let current = true
-    setErrorText(null)
+    setError(undefined)
     client.invalidate()
     void client.list().then(
       (result) => {
@@ -735,13 +730,18 @@ export function RecordingReplay({
         const item = result.items.find((candidate) => candidate.recordingId === recordingId)
         if (item === undefined) {
           setRecording(null)
-          setErrorText('This recording is no longer on the server.')
+          setError({ title: 'This recording is no longer on the server' })
           return
         }
         setRecording(toRecordingMetadata(item))
       },
       (error: unknown) => {
-        if (current) setErrorText(error instanceof Error ? error.message : String(error))
+        if (current) {
+          setError({
+            title: 'The recording could not be read',
+            detail: error instanceof Error ? error.message : String(error),
+          })
+        }
       },
     )
     return () => {
@@ -760,10 +760,23 @@ export function RecordingReplay({
   }
 
   return (
-    <main className="recordings-main recordings-replay" data-terminay-recording-replay={recordingId}>
-      {errorText ? <div className="recordings-error" role="alert">{errorText}</div> : null}
-      <RecordingsReplayPane client={client} onDelete={onDelete} selectedRecording={recording} />
-    </main>
+    <Page
+      panes
+      label={recording === null ? 'Recording' : getRecordingDisplayTitle(recording)}
+      className="recordings-replay"
+      data={{ 'data-terminay-recording-replay': recordingId }}
+    >
+      <div className="recordings-main">
+        {error === undefined ? null : (
+          <Banner
+            role="alert"
+            title={error.title}
+            {...(error.detail === undefined ? {} : { detail: error.detail })}
+          />
+        )}
+        <RecordingsReplayPane client={client} onDelete={onDelete} selectedRecording={recording} />
+      </div>
+    </Page>
   )
 }
 
@@ -808,6 +821,8 @@ function RecordingsReplayPane({
   const [customScale, setCustomScale] = useState(1)
   const [terminalSize, setTerminalSize] = useState<ElementSize>({ height: 1, width: 1 })
   const [viewportSize, setViewportSize] = useState<ElementSize>({ height: 1, width: 1 })
+  const [showsFacts, setShowsFacts] = useState(false)
+  const wide = usePageWide()
   useEffect(() => {
     playheadRef.current = playhead
   }, [playhead])
@@ -893,22 +908,6 @@ function RecordingsReplayPane({
   const canUseRecordedTheme = recordedTheme !== null
   const replayThemeMode = themeMode === 'recorded' && canUseRecordedTheme ? 'recorded' : 'current'
   const zoomValue = scaleMode === 'fit' ? 'fit' : String(Math.round(displayScale * 100))
-  const paletteOptions = useMemo<SelectDropupOption[]>(
-    () => [
-      {
-        disabled: !canUseRecordedTheme,
-        label: 'Recorded',
-        title: canUseRecordedTheme ? 'Use the theme saved with this recording' : 'This recording has no saved theme',
-        value: 'recorded',
-      },
-      {
-        label: 'Current',
-        title: 'Use your current settings theme',
-        value: 'current',
-      },
-    ],
-    [canUseRecordedTheme],
-  )
   const replayTheme = useMemo(() => {
     try {
       if (replayThemeMode === 'recorded' && recordedTheme) {
@@ -1257,45 +1256,79 @@ function RecordingsReplayPane({
     })
   }
 
+  const isReady = replayIndex !== null && !isReplayLoading
+  const title = selectedRecording ? getRecordingDisplayTitle(selectedRecording) : replayIndex?.title ?? 'Recording'
+  const started = selectedRecording ? startTime(selectedRecording.startedAt) : null
+  const status = selectedRecording ? recordingStatus(selectedRecording.recordingState) : null
+  const reveal = (recordingId: string) => {
+    void client.reveal(recordingId).catch((error: unknown) => {
+      setErrorText(error instanceof Error ? error.message : String(error))
+    })
+  }
+
   return (
     <>
-        {errorText ? <div className="recordings-error" role="alert">{errorText}</div> : null}
-        {isReplayLoading ? <div className="recordings-empty" role="status">Preparing replay…</div> : null}
-        {replayWarning ? <div className="recordings-warning" role="status">{replayWarning}</div> : null}
-        <header className="home-section__header recordings-detail-header">
-          <div className="recordings-detail-header__text">
-            <h2 className="home-section__heading">
-              {selectedRecording ? getRecordingDisplayTitle(selectedRecording) : replayIndex?.title ?? 'Recording'}
-            </h2>
-            {selectedRecording ? (
-              <p className="home-section__subheading">{replayDetail(selectedRecording)}</p>
-            ) : null}
-          </div>
-          {selectedRecording ? (
-            <div className="recordings-actions">
-              {selectedRecording.recordingState === 'completed' ? null : (
-                <span className={`recordings-page__pill recordings-page__pill--${selectedRecording.recordingState}`}>
-                  {selectedRecording.recordingState}
-                </span>
-              )}
-              <button
-                type="button"
-                className="recordings-button"
-                onClick={() => void client.reveal(selectedRecording.recordingId).catch((error: unknown) => {
-                  setErrorText(error instanceof Error ? error.message : String(error))
-                })}
-                title="Show the .cast file on the server host"
-              >
-                <ExternalLink size={13} aria-hidden="true" />
-                Reveal
-              </button>
-              <button type="button" className="recordings-button recordings-button--danger" onClick={() => void onDelete()}>
-                <Trash2 size={13} aria-hidden="true" />
-                Delete
-              </button>
-            </div>
-          ) : null}
-        </header>
+        <PageHeader
+          title={title}
+          actions={
+            selectedRecording === null ? undefined : wide ? (
+              <>
+                <Button
+                  icon={ExternalLink}
+                  onClick={() => reveal(selectedRecording.recordingId)}
+                  title="Show the .cast file on the server host"
+                >
+                  Reveal
+                </Button>
+                <Button kind="danger" icon={Trash2} onClick={() => void onDelete()}>
+                  Delete
+                </Button>
+              </>
+            ) : (
+              <MenuButton
+                icon="more"
+                label={`More for ${title}`}
+                items={[
+                  {
+                    id: 'reveal',
+                    label: 'Reveal',
+                    icon: ExternalLink,
+                    detail: 'Show the .cast file on the server host',
+                    onSelect: () => reveal(selectedRecording.recordingId),
+                  },
+                  {
+                    id: 'delete',
+                    label: 'Delete…',
+                    icon: Trash2,
+                    danger: true,
+                    onSelect: () => void onDelete(),
+                  },
+                ]}
+              />
+            )
+          }
+        />
+        {errorText ? <Banner role="alert" title="The replay ran into a problem" detail={errorText} /> : null}
+        {replayWarning ? (
+          <Banner role="status" title="Parts of this recording could not be read" detail={replayWarning} />
+        ) : null}
+        {selectedRecording ? (
+          <Form card label="About this recording">
+            <Row
+              title={started === null ? 'Recorded at an unknown time' : `Recorded ${formatAgo(started)}`}
+              detail={replayDetail(selectedRecording)}
+              {...(status === null ? {} : { value: <Status {...status} /> })}
+              action={
+                <Button kind="quiet" aria-expanded={showsFacts} onClick={() => setShowsFacts((shown) => !shown)}>
+                  {showsFacts ? 'Hide details' : 'Details'}
+                </Button>
+              }
+            />
+            {showsFacts
+              ? replayFacts(selectedRecording).map(([name, value]) => <Row key={name} title={name} value={value} />)
+              : null}
+          </Form>
+        ) : null}
         <RecordingsRouteErrorBoundary>
         <div
           className={`recordings-terminal-shell recordings-terminal-shell--${scaleMode}`}
@@ -1335,75 +1368,84 @@ function RecordingsReplayPane({
             <input
               className="recordings-range"
               type="range"
+              aria-label="Replay position"
               min={0}
               max={replayIndex?.duration ?? 0}
               step={0.1}
               value={Math.min(playhead, replayIndex?.duration ?? 0)}
               onChange={(event) => onScrub(Number(event.target.value))}
-              disabled={!replayIndex || isReplayLoading}
+              disabled={!isReady}
             />
           </div>
           <div className="recordings-controls">
             <div className="recordings-controls-left">
-              <button
-                type="button"
-                className="recordings-control-button"
+              <Button
+                kind="primary"
+                className="recordings-play"
+                icon={isPlaying ? Pause : Play}
                 onClick={onTogglePlay}
-                disabled={!replayIndex || isReplayLoading}
+                off={!isReady}
                 aria-label={isPlaying ? 'Pause replay' : 'Play replay'}
-                title={isPlaying ? 'Pause' : 'Play'}
               >
-                {isPlaying ? <Pause size={20} fill="currentColor" color="currentColor" /> : <Play size={20} className="recordings-play-icon" fill="currentColor" color="currentColor" />}
-              </button>
-              <button type="button" className="recordings-control-button" onClick={onRestart} disabled={!replayIndex || isReplayLoading} aria-label="Restart replay" title="Restart">
-                <RotateCcw size={16} />
-              </button>
-              <div className="recordings-time">
-                {formatPlaybackTime(playhead)} / {formatPlaybackTime(replayIndex?.duration ?? 0)}
-              </div>
+                {isPlaying ? 'Pause' : 'Play'}
+              </Button>
+              <Button icon={RotateCcw} onClick={onRestart} off={!isReady} aria-label="Restart replay">
+                Restart
+              </Button>
+              {isReplayLoading ? (
+                <span className="recordings-time" role="status">Preparing replay</span>
+              ) : (
+                <span className="recordings-time">
+                  {formatPlaybackTime(playhead)} / {formatPlaybackTime(replayIndex?.duration ?? 0)}
+                </span>
+              )}
             </div>
 
             <div className="recordings-controls-right">
               <RecordingsRouteErrorBoundary>
-              <SelectDropup
-                allowManualInput
-                ariaLabel="Replay zoom"
-                className="recordings-select--zoom"
-                disabled={!replayIndex || isReplayLoading}
+              <ZoomChoice
+                disabled={!isReady}
                 displayValue={scaleMode === 'fit' ? 'Fit' : formatZoomScale(displayScale)}
-                inputMode="decimal"
-                menuLabel="Zoom presets"
                 onChange={onZoomPresetChange}
                 onManualInputCommit={onZoomManualInputCommit}
                 options={ZOOM_PRESETS}
                 value={zoomValue}
               />
-              <SelectDropup
-                ariaLabel="Replay palette"
-                className="recordings-select--palette"
-                disabled={!replayIndex || isReplayLoading}
-                icon={<Palette size={15} />}
-                menuLabel="Palette choices"
-                onChange={(value) => setThemeMode(value as ReplayThemeMode)}
-                options={paletteOptions}
-                value={replayThemeMode}
-              />
-              <SelectDropup
-                ariaLabel="Playback speed"
-                className="recordings-select--speed"
-                disabled={!replayIndex || isReplayLoading}
-                menuLabel="Speed choices"
-                onChange={(value) => setSpeed(Number(value))}
-                options={[
-                  { label: '0.5x', value: '0.5' },
-                  { label: '1x', value: '1' },
-                  { label: '1.5x', value: '1.5' },
-                  { label: '2x', value: '2' },
-                  { label: '4x', value: '4' },
+              <MenuButton
+                label="Replay palette"
+                items={[
+                  {
+                    id: 'recorded',
+                    label: 'Recorded',
+                    detail: 'The theme saved with this recording',
+                    ...(canUseRecordedTheme ? {} : { off: 'This recording has no saved theme' }),
+                    checked: replayThemeMode === 'recorded',
+                    onSelect: () => setThemeMode('recorded'),
+                  },
+                  {
+                    id: 'current',
+                    label: 'Current',
+                    detail: 'Your current settings theme',
+                    checked: replayThemeMode === 'current',
+                    onSelect: () => setThemeMode('current'),
+                  },
                 ]}
-                value={String(speed)}
-                displayValue={`${speed}x`}
-              />
+                data={{ 'data-terminay-replay-palette': replayThemeMode }}
+              >
+                Palette: {replayThemeMode === 'recorded' ? 'Recorded' : 'Current'}
+              </MenuButton>
+              <MenuButton
+                label="Playback speed"
+                items={PLAYBACK_SPEEDS.map((choice) => ({
+                  id: String(choice),
+                  label: `${choice}x`,
+                  checked: choice === speed,
+                  onSelect: () => setSpeed(choice),
+                }))}
+                data={{ 'data-terminay-replay-speed': String(speed) }}
+              >
+                Speed: {speed}x
+              </MenuButton>
               </RecordingsRouteErrorBoundary>
             </div>
           </div>

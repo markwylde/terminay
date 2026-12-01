@@ -8,6 +8,13 @@ import {
 import './CompactEdgeDrawer.css';
 
 /**
+ * What another layer above a drawer looks like: a dialog, menu or list, or
+ * anything in the design system's overlay layer, such as a choice's search.
+ */
+const OTHER_LAYER =
+	'[role="dialog"], [role="menu"], [role="listbox"], .tds-layer';
+
+/**
  * A compact edge drawer (ADR-0125): a navigation surface that slides in from
  * one edge of a phone-width workspace and leaves a strip of the page beside
  * it. A press on that strip, or the dismiss key, closes the topmost layer.
@@ -104,7 +111,7 @@ export function CompactEdgeDrawer({
 			// Another layer above this one (a menu, a picker) owns its focus.
 			if (
 				target instanceof Element &&
-				target.closest('[role="dialog"], [role="menu"], [role="listbox"]') !==
+				target.closest(OTHER_LAYER) !==
 					null &&
 				!drawerRef.current?.contains(target)
 			)
@@ -120,7 +127,7 @@ export function CompactEdgeDrawer({
 				if (
 					active instanceof Element &&
 					active !== document.body &&
-					active.closest('[role="dialog"], [role="menu"], [role="listbox"]') !==
+					active.closest(OTHER_LAYER) !==
 						null
 				)
 					return;

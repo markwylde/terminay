@@ -9,6 +9,7 @@ import {
 	frontHomeTab as front,
 } from './support/home-tabs';
 import { createStartedProject } from './support/project-start';
+import { pickOption } from './support/settings';
 import {
 	activeTerminalPanel,
 	settledTerminalSessionId,
@@ -41,6 +42,22 @@ const rowNamed = (page: Page, name: string): Locator =>
 	page
 		.locator('[data-terminay-automation-row]')
 		.filter({ has: page.getByText(name, { exact: true }) });
+
+/** The options a choice offers, read by opening it as a person would. */
+async function optionsOf(choice: Locator): Promise<string[]> {
+	await choice.click();
+	const list = choice.page().getByRole('listbox');
+	await expect(list).toBeVisible();
+	const names = await list.getByRole('option').allTextContents();
+	await choice.page().keyboard.press('Escape');
+	await expect(list).toHaveCount(0);
+	return names.map((name) => name.trim());
+}
+
+/** Chooses what starts the automation: a schedule or an event. */
+async function chooseTrigger(page: Page, kind: 'schedule' | 'event'): Promise<void> {
+	await pickOption(field(page, 'trigger-kind'), kind);
+}
 
 async function openAutomations(page: Page): Promise<void> {
 	await homeControl(page).click();
@@ -97,7 +114,7 @@ test.describe('Automations section', () => {
 		await front(mainWindow).locator('[data-terminay-automation-new]').first().click();
 		await field(mainWindow, 'name').fill('Hourly report');
 		// A preset writes the expression, and the preview reads it back.
-		await field(mainWindow, 'preset').selectOption('hourly');
+		await pickOption(field(mainWindow, 'preset'), 'hourly');
 		await expect(field(mainWindow, 'cron')).toHaveValue('0 * * * *');
 		const preview = editor(mainWindow).locator(
 			'[data-terminay-automation-schedule-preview]',
@@ -108,7 +125,10 @@ test.describe('Automations section', () => {
 		await expect(preview.locator('li')).toHaveCount(5);
 		// A raw expression is accepted too, and described the same way.
 		await field(mainWindow, 'cron').fill('0 9 * * 1-5');
-		await expect(field(mainWindow, 'preset')).toHaveValue('weekdays');
+		await expect(field(mainWindow, 'preset')).toHaveAttribute(
+			'data-value',
+			'weekdays',
+		);
 		await field(mainWindow, 'cron').fill('0 * * * *');
 		await field(mainWindow, 'command').fill('echo report');
 		await front(mainWindow).locator('[data-terminay-automation-save]').click();
@@ -124,7 +144,7 @@ test.describe('Automations section', () => {
 		);
 		await expect(
 			row.locator('[data-terminay-automation-next-run]'),
-		).toContainText('Next');
+		).toHaveText(/\d{2}:\d{2}$/);
 		await expect(row).toContainText('Never run');
 
 		// Disabling is a server change: the next run goes, and it survives a reload.
@@ -153,21 +173,19 @@ test.describe('Automations section', () => {
 
 		// A schedule has no subject terminal: only actions that launch their own terminal are offered.
 		const action = field(mainWindow, 'action');
-		await expect(action.locator('option')).toHaveText(['Run a command', 'Prompt an agent']);
+		expect(await optionsOf(action)).toEqual(['Run a command', 'Prompt an agent']);
 
-		await editor(mainWindow)
-			.locator('[data-terminay-automation-trigger-kind="event"]')
-			.check();
-		await field(mainWindow, 'event').selectOption('project.opened');
-		await expect(action.locator('option')).toHaveText(['Run a command', 'Prompt an agent']);
-		await field(mainWindow, 'event').selectOption('agent.needsInput');
-		await expect(action.locator('option')).toHaveText([
+		await chooseTrigger(mainWindow, 'event');
+		await pickOption(field(mainWindow, 'event'), 'project.opened');
+		expect(await optionsOf(action)).toEqual(['Run a command', 'Prompt an agent']);
+		await pickOption(field(mainWindow, 'event'), 'agent.needsInput');
+		expect(await optionsOf(action)).toEqual([
 			'Run a command',
 			'Prompt an agent',
 			'Run a Macro on the terminal',
 			'Write text into the terminal',
 		]);
-		await action.selectOption('writeText');
+		await pickOption(action, 'writeText');
 		await field(mainWindow, 'text').fill('continue');
 		await front(mainWindow).locator('[data-terminay-automation-save]').click();
 		await expect(
@@ -191,17 +209,13 @@ test.describe('Automations section', () => {
 		await openAutomations(mainWindow);
 		await front(mainWindow).locator('[data-terminay-automation-new]').first().click();
 		await field(mainWindow, 'name').fill('Wrong trigger');
-		await editor(mainWindow)
-			.locator('[data-terminay-automation-trigger-kind="event"]')
-			.check();
-		await field(mainWindow, 'event').selectOption('agent.needsInput');
-		await field(mainWindow, 'action').selectOption('writeText');
+		await chooseTrigger(mainWindow, 'event');
+		await pickOption(field(mainWindow, 'event'), 'agent.needsInput');
+		await pickOption(field(mainWindow, 'action'), 'writeText');
 		await field(mainWindow, 'text').fill('continue');
 		// Moving to a schedule keeps the chosen action, flagged, and saving it
 		// is the server's to refuse.
-		await editor(mainWindow)
-			.locator('[data-terminay-automation-trigger-kind="schedule"]')
-			.check();
+		await chooseTrigger(mainWindow, 'schedule');
 		await expect(
 			editor(mainWindow).locator('[data-terminay-automation-combination-hint]'),
 		).toBeVisible();
@@ -212,7 +226,7 @@ test.describe('Automations section', () => {
 		await expect(rowNamed(mainWindow, 'Wrong trigger')).toHaveCount(0);
 
 		// An unparseable schedule is refused naming the field at fault.
-		await field(mainWindow, 'action').selectOption('runCommand');
+		await pickOption(field(mainWindow, 'action'), 'runCommand');
 		await field(mainWindow, 'command').fill('true');
 		await field(mainWindow, 'cron').fill('61 * * * *');
 		await expect(
@@ -363,7 +377,7 @@ test.describe('Automation runs', () => {
 		await field(mainWindow, 'name').fill('Prompt once');
 		// A command has no prompt to fill in.
 		await expect(field(mainWindow, 'prompt')).toHaveCount(0);
-		await field(mainWindow, 'action').selectOption('promptAgent');
+		await pickOption(field(mainWindow, 'action'), 'promptAgent');
 		await field(mainWindow, 'command').fill('printf \'[%s]\\n\' "$PROMPT"');
 		await field(mainWindow, 'prompt').fill(prompt);
 		await front(mainWindow).locator('[data-terminay-automation-save]').click();
@@ -491,7 +505,7 @@ test.describe('Automation runs', () => {
 		// its process exited: a read-only terminal with its output and exit.
 		const kept = front(mainWindow).locator('[data-terminay-automation-terminal]');
 		await expect(kept).toHaveCount(1);
-		await expect(kept).toContainText('Exited');
+		await expect(kept).toContainText('Stopped, exited');
 		await kept.click();
 		const view = front(mainWindow).locator('[data-terminay-automation-exited-terminal]');
 		await expect(view).toHaveAttribute(
@@ -522,7 +536,7 @@ test.describe('Automation runs', () => {
 
 		// Activating it there opens it in the Automations section.
 		await sectionTab(mainWindow, 'automations').click();
-		const keptTitle = (await kept.locator('.workspace-dashboard__title').textContent())?.trim() ?? '';
+		const keptTitle = (await kept.locator('[data-terminay-automation-terminal-title]').textContent())?.trim() ?? '';
 		expect(keptTitle).not.toBe('');
 		await sectionTab(mainWindow, 'tabs').click();
 		const keptRow = mainWindow
@@ -563,9 +577,11 @@ test.describe('Automation runs', () => {
 		});
 		await front(mainWindow).locator('[data-terminay-automation-run-now]').click();
 		const kept = front(mainWindow).locator('[data-terminay-automation-terminal]');
-		await expect(kept).toContainText('Exited', { timeout: 20_000 });
+		await expect(kept).toContainText('Stopped, exited', {
+			timeout: 20_000,
+		});
 		const keptTitle =
-			(await kept.locator('.workspace-dashboard__title').textContent())?.trim() ??
+			(await kept.locator('[data-terminay-automation-terminal-title]').textContent())?.trim() ??
 			'';
 		expect(keptTitle).not.toBe('');
 		// The terminal is named after its automation; the Tabs group is terminals.
@@ -734,7 +750,7 @@ missed.describe('Missed-run notice', () => {
 		await expect(notice).toHaveCount(0);
 		await openAutomations(mainWindow);
 		await rowNamed(mainWindow, 'Morning report')
-			.locator('.automations-row__main')
+			.locator('[data-terminay-automation-open]')
 			.click();
 		await expect(
 			front(mainWindow).locator('[data-terminay-automation-run]'),

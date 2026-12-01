@@ -156,7 +156,9 @@ export function HomeView({
 
 	return (
 		<div
-			className={`home-view${isActive ? '' : ' home-view--hidden'}`}
+			// `tds-dark` pins the design system's colours to dark: Home has no
+			// light theme, whatever the system prefers.
+			className={`home-view tds-dark${isActive ? '' : ' home-view--hidden'}`}
 			data-terminay-home-view={currentSection ?? 'none'}
 			data-terminay-home-active={isActive ? 'true' : 'false'}
 			inert={!isActive}
