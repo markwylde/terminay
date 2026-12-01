@@ -168,3 +168,86 @@ A card of settings SHALL also hold content that is not a field: a part with its 
 #### Scenario: A card beside a list
 - **WHEN** a card is shown in a 320px pane beside a list in a 916px window
 - **THEN** each choice and field is under its label and no wider than the card
+
+### Requirement: A surface can be held dark
+The package SHALL offer a surface that keeps the dark palette whatever the system's colour setting, for a screen that sits in a workspace with no light theme. The menus, sheets and confirmations opened from inside it SHALL be dark too. Parts outside it SHALL keep following the system.
+
+#### Scenario: A light system
+- **WHEN** the system colour setting is light and a page is inside a dark surface
+- **THEN** the page, its cards, and the menu and confirmation it opens use the dark palette
+
+#### Scenario: Beside the surface
+- **WHEN** another page in the same window is outside the dark surface on a light system
+- **THEN** it uses the light palette
+
+### Requirement: Places show counts and views show which is chosen
+A tab SHALL be able to show how many things its place holds, after its name. A button that switches between a few views of the same thing SHALL say which view is shown, to sight and to assistive technology. A menu SHALL be able to mark one item of a set as the chosen one, with a tick and its checked state, and SHALL start focus on that item.
+
+#### Scenario: A counted tab
+- **WHEN** a place holding 12 things is shown as a tab
+- **THEN** the tab reads its name, then 12
+
+#### Scenario: Two views
+- **WHEN** Chat and Configure are two views and Configure is shown
+- **THEN** the Configure button is pressed and the Chat button is not
+
+#### Scenario: A chosen menu item
+- **WHEN** a menu offering Chat and Configure opens while Chat is shown
+- **THEN** Chat is checked, ends in a tick, and has focus
+
+### Requirement: A long text area in a card is under its label
+A field of several lines in a card SHALL sit under its label at the card's full width, at every width, whether or not it has help. In a narrow pane a one-line field with no help SHALL also sit under its label.
+
+#### Scenario: Instructions with no help
+- **WHEN** a card holds a field of several lines that has no help
+- **THEN** its label is above the text area and the text area is as wide as the card
+
+### Requirement: A row can end in a switch of its own
+The package SHALL offer a switch that stands at the end of a row which also opens a page. Pressing the switch SHALL change it without opening the row, and pressing the rest of the row SHALL open it without changing the switch. The switch SHALL have a spoken name, SHALL be reachable and changeable from the keyboard, and SHALL be at least 44px tall under touch.
+
+#### Scenario: Turning one item of a list off
+- **WHEN** a user presses the switch at the end of a row that opens a page
+- **THEN** the switch changes and the page does not open
+
+#### Scenario: Opening the row
+- **WHEN** a user presses the name on the same row
+- **THEN** the page opens and the switch keeps its state
+
+### Requirement: The headings of a list in a card line up with its columns
+Column headings above rows in a card SHALL be as wide as the card. Where the rows end in a control of their own, the headings SHALL leave the same room for it, so each heading starts where its column starts.
+
+#### Scenario: A list with a switch on every row
+- **WHEN** a card 900px wide lists rows with two columns, a switch and a chevron
+- **THEN** each heading starts within a pixel of the column under it
+
+### Requirement: A banner can offer two ways out
+A banner SHALL be able to offer a second action beside its first. Both SHALL be buttons with words, reachable from the keyboard, and the banner's text SHALL wrap before either button is cut off.
+
+#### Scenario: A file changed on disk
+- **WHEN** a banner says a file changed on disk while it had unsaved edits
+- **THEN** it offers Reload from disk and Keep local edits as two buttons
+
+### Requirement: A toast says when it left without Undo
+A toast SHALL be able to tell its caller once that it has left without Undo being pressed: its time ran out, it was closed, another toast took its place, or its page went away. It SHALL NOT say so after Undo. The kitchen sink SHALL show a removal that is sent only then.
+
+#### Scenario: Closing the toast
+- **WHEN** a toast with Undo is closed
+- **THEN** its caller is told once that the toast left
+
+#### Scenario: Undo
+- **WHEN** Undo is pressed
+- **THEN** the caller's undo runs and it is never told that the toast left
+
+### Requirement: The lost strip can add a detail, and a clock time is written one way
+The lost strip SHALL accept one more sentence after "Reconnecting.", for the latest attempt's error. The package SHALL offer one function that writes a time of day as hours and minutes, and the strip's "since" SHALL be written with it. The kitchen sink SHALL show the strip with and without the detail.
+
+#### Scenario: An attempt's error
+- **WHEN** the lost strip is given the detail "The server did not answer."
+- **THEN** it reads "Offline since 12:04. Reconnecting. The server did not answer."
+
+### Requirement: The popup is a shared part
+The package SHALL export the popup that menus and choices are built on: a panel joined to its button as one shape, and a titled sheet at the bottom under 600px. It SHALL hold focus while open, close on Escape or a press outside, and return focus to its button. The kitchen sink SHALL show it.
+
+#### Scenario: A popup under a button
+- **WHEN** a button opens a popup in a pane at least 600px wide
+- **THEN** the popup is joined to the button with no gap, and Escape closes it and returns focus to the button
