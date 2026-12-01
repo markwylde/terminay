@@ -1,4 +1,4 @@
-import { Maximize2, Minimize2, X } from 'lucide-react';
+import { ChevronLeft, Maximize2, Minimize2, X } from 'lucide-react';
 import {
 	type CSSProperties,
 	type PointerEvent as ReactPointerEvent,
@@ -48,6 +48,8 @@ export type InPageWindowProps = Readonly<{
 	icon?: ReactNode;
 	/** While true the window cannot be closed: its work must finish first. */
 	busy?: boolean;
+	/** Changes when the window is asked for again: it comes forward and takes focus. */
+	front?: number;
 }>;
 
 /** A pointer must travel this far before a press on a title bar is a drag. */
@@ -106,10 +108,16 @@ function initialPlacement(
 	return { rect, viewport };
 }
 
-function useStackDepth(close: () => void): number {
+function useStackDepth(
+	close: () => void,
+	modal: boolean,
+): Readonly<{ depth: number; raise: () => void }> {
 	const closeRef = useRef(close);
 	closeRef.current = close;
-	const entry = useMemo(() => ({ close: () => closeRef.current() }), []);
+	const entry = useMemo(
+		() => ({ close: () => closeRef.current(), modal }),
+		[modal],
+	);
 	useLayoutEffect(() => inPageWindowStack.push(entry), [entry]);
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
@@ -120,9 +128,11 @@ function useStackDepth(close: () => void): number {
 		window.addEventListener('keydown', onKeyDown);
 		return () => window.removeEventListener('keydown', onKeyDown);
 	}, [entry]);
-	return useSyncExternalStore(inPageWindowStack.subscribe, () =>
+	const depth = useSyncExternalStore(inPageWindowStack.subscribe, () =>
 		Math.max(0, inPageWindowStack.depthOf(entry)),
 	);
+	const raise = useCallback(() => inPageWindowStack.raise(entry), [entry]);
+	return { depth, raise };
 }
 
 function focusableIn(root: HTMLElement): HTMLElement[] {
@@ -139,9 +149,14 @@ function focusableIn(root: HTMLElement): HTMLElement[] {
 }
 
 /**
- * The one frame every in-page window and dialog is drawn in: backdrop, title
- * bar, close and maximise, movement, resizing, and focus. It is modal; a
- * dialog opened from inside a window stacks above it.
+ * The one frame every in-page window and dialog is drawn in: title bar, close
+ * and maximise, movement, resizing, and focus.
+ *
+ * A dialog (content-sized) is modal: it has a backdrop, keeps focus, closes on
+ * Escape, and stacks above whatever opened it. A management window (resizable)
+ * leaves the page behind it usable from the compact breakpoint up: no
+ * backdrop, no focus trap, and Escape never closes it (rules 49 and 56). At or
+ * below the compact breakpoint it is a page with a way back.
  *
  * The frame is placed with `left` and `top`, never a transform, and the
  * blurred backdrop is its sibling: either would make the frame the containing
@@ -156,6 +171,7 @@ export function InPageWindow({
 	className,
 	icon,
 	busy = false,
+	front,
 }: InPageWindowProps) {
 	const titleId = useId();
 	const frameRef = useRef<HTMLElement>(null);
@@ -176,8 +192,16 @@ export function InPageWindow({
 	const close = useCallback(() => {
 		if (!busy) onClose();
 	}, [busy, onClose]);
-	const depth = useStackDepth(close);
+	const modal = !kind.resizable;
+	const { depth, raise } = useStackDepth(close, modal);
 	const compact = isCompactViewport(viewport);
+	// A dialog keeps focus, and so does a page that fills a phone: nothing
+	// behind either can be seen.
+	const trapped = modal || compact;
+	const page = kind.resizable && compact;
+	// Where focus last was outside the window: what opened it, or whatever the
+	// user has used behind it since. Closing returns focus there.
+	const returnFocusRef = useRef<Element | null>(returnFocus);
 	const filled = compact || (kind.resizable && maximized);
 	const resizableId = kind.resizable ? kind.id : null;
 
@@ -214,12 +238,38 @@ export function InPageWindow({
 		if (frame !== null && !frame.contains(document.activeElement)) {
 			frame.focus({ preventScroll: true });
 		}
-		return () => {
-			if (returnFocus instanceof HTMLElement && returnFocus.isConnected) {
-				returnFocus.focus({ preventScroll: true });
+		// A menu, a sheet or another window is not a place to return to.
+		const onFocusIn = (event: FocusEvent) => {
+			const target = event.target;
+			if (
+				target instanceof Element &&
+				frameRef.current?.contains(target) !== true &&
+				target.closest('.in-page-window-layer, .tds-layer') === null
+			) {
+				returnFocusRef.current = target;
 			}
 		};
-	}, [returnFocus]);
+		document.addEventListener('focusin', onFocusIn);
+		return () => {
+			document.removeEventListener('focusin', onFocusIn);
+			const target = returnFocusRef.current;
+			if (target instanceof HTMLElement && target.isConnected) {
+				target.focus({ preventScroll: true });
+			}
+		};
+	}, []);
+
+	// Asked for again while open: come forward and take focus (rule 56).
+	const openedFrontRef = useRef(front);
+	useEffect(() => {
+		if (front === openedFrontRef.current) return;
+		openedFrontRef.current = front;
+		raise();
+		const frame = frameRef.current;
+		if (frame !== null && !frame.contains(document.activeElement)) {
+			frame.focus({ preventScroll: true });
+		}
+	}, [front, raise]);
 
 	const remember = useCallback(
 		(next: Placement | null, nextMaximized: boolean) => {
@@ -372,22 +422,28 @@ export function InPageWindow({
 	return (
 		<div
 			ref={layerRef}
-			className="in-page-window-layer"
+			// The workspace under a dialog has no light theme, so a dialog and what
+			// it holds stay dark. A management window's content follows the theme;
+			// only its title bar is the workspace's.
+			className={modal ? 'in-page-window-layer tds-dark' : 'in-page-window-layer'}
 			data-gesturing={gesturing || undefined}
 			data-in-page-window-depth={depth}
-			style={{ zIndex: 10000 + depth }}
+			data-in-page-window-layer={modal ? 'dialog' : page ? 'page' : 'window'}
+			style={{ '--in-page-window-depth': depth } as CSSProperties}
 		>
-			<div
-				className="in-page-window-backdrop"
-				role="presentation"
-				onPointerDown={(event) => {
-					if (event.button === 0) close();
-				}}
-			/>
+			{modal ? (
+				<div
+					className="in-page-window-backdrop"
+					role="presentation"
+					onPointerDown={(event) => {
+						if (event.button === 0) close();
+					}}
+				/>
+			) : null}
 			<section
 				ref={frameRef}
 				aria-labelledby={titleId}
-				aria-modal="true"
+				aria-modal={trapped ? 'true' : undefined}
 				className={
 					className === undefined
 						? 'in-page-window'
@@ -402,16 +458,20 @@ export function InPageWindow({
 				role="dialog"
 				style={frameStyle}
 				tabIndex={-1}
+				onFocusCapture={modal ? undefined : raise}
+				onPointerDownCapture={modal ? undefined : raise}
 			>
-				<span
-					data-in-page-window-sentinel=""
-					// biome-ignore lint/a11y/noNoninteractiveTabindex: a focus guard that hands focus back into the window
-					tabIndex={0}
-					onFocus={() => redirectFocus(true)}
-				/>
+				{trapped ? (
+					<span
+						data-in-page-window-sentinel=""
+						// biome-ignore lint/a11y/noNoninteractiveTabindex: a focus guard that hands focus back into the window
+						tabIndex={0}
+						onFocus={() => redirectFocus(true)}
+					/>
+				) : null}
 				<div className="in-page-window__chrome">
 					<header
-						className="in-page-window__titlebar"
+						className="in-page-window__titlebar tds-dark"
 						onDoubleClick={(event) => {
 							if ((event.target as Element).closest('button') === null) {
 								toggleMaximized();
@@ -422,6 +482,18 @@ export function InPageWindow({
 						onPointerMove={continueGesture}
 						onPointerUp={(event) => endGesture(event, false)}
 					>
+						{page ? (
+							<button
+								aria-label="Back"
+								className="in-page-window__control"
+								data-in-page-window-control="back"
+								disabled={busy}
+								type="button"
+								onClick={close}
+							>
+								<ChevronLeft size={20} />
+							</button>
+						) : null}
 						{icon === undefined ? null : (
 							<span aria-hidden="true" className="in-page-window__icon">
 								{icon}
@@ -443,16 +515,18 @@ export function InPageWindow({
 									{maximized ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
 								</button>
 							) : null}
-							<button
-								aria-label="Close"
-								className="in-page-window__control"
-								data-in-page-window-control="close"
-								disabled={busy}
-								type="button"
-								onClick={close}
-							>
-								<X size={16} />
-							</button>
+							{page ? null : (
+								<button
+									aria-label="Close"
+									className="in-page-window__control"
+									data-in-page-window-control="close"
+									disabled={busy}
+									type="button"
+									onClick={close}
+								>
+									<X size={16} />
+								</button>
+							)}
 						</div>
 					</header>
 					<div className="in-page-window__body">{children}</div>
@@ -471,12 +545,14 @@ export function InPageWindow({
 							/>
 						))
 					: null}
-				<span
-					data-in-page-window-sentinel=""
-					// biome-ignore lint/a11y/noNoninteractiveTabindex: a focus guard that hands focus back into the window
-					tabIndex={0}
-					onFocus={() => redirectFocus(false)}
-				/>
+				{trapped ? (
+					<span
+						data-in-page-window-sentinel=""
+						// biome-ignore lint/a11y/noNoninteractiveTabindex: a focus guard that hands focus back into the window
+						tabIndex={0}
+						onFocus={() => redirectFocus(false)}
+					/>
+				) : null}
 			</section>
 		</div>
 	);

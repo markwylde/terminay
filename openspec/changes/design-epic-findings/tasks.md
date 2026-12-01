@@ -26,7 +26,14 @@
 - [x] 4.1 Bots: Sessions and Memories one level at a time, Files folds, the rail and preview follow the page at 600px. Verified by `e2e/bots.spec.ts` and `src/workspace/bots/botPaneWidth.test.ts`.
 - [x] 4.2 Compact section tabs fold into one choice when they do not fit. Verified by `e2e/forge-pull-requests-and-issues.spec.ts` and `e2e/compact-section-pages.spec.ts`.
 
-## 5. Checks
+## 5. Management windows (rule 56)
 
-- [x] 5.1 `npx tsc --noEmit`, `npx biome lint` on the changed files, `npm run test:ui-adherence`, and `node scripts/ui-adherence/counts.mjs` pass; `counts.json` records the lower counts.
-- [x] 5.2 `openspec validate design-epic-findings --strict` passes, and `openspec validate --all` fails only where `main` does.
+- [x] 5.1 The stack knows which windows are modal; Escape closes only a dialog on top; a window can be raised. Verified by `src/shared/inPageWindow/windowStack.test.ts`.
+- [x] 5.2 A management window has no backdrop, leaves the page usable, returns focus to where the user was, and is a page with Back on a compact workspace. Verified by `e2e/in-page-windows.spec.ts`.
+- [x] 5.3 The browser-connected host keeps one window of each kind beside a dialog and brings an open one forward. Verified by `scripts/web-auxiliary-presenter.test.mjs` and the harness in `e2e/in-page-windows.spec.ts`.
+- [x] 5.4 ADR-0159 supersedes ADR-0053's second decision; the index says so.
+
+## 6. Checks
+
+- [x] 6.1 `npx tsc --noEmit`, `npx biome lint` on the changed files, `npm run test:ui-adherence`, and `node scripts/ui-adherence/counts.mjs` pass; `counts.json` records the lower counts.
+- [x] 6.2 `openspec validate design-epic-findings --strict` passes, and `openspec validate --all` fails only where `main` does.

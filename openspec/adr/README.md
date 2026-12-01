@@ -79,7 +79,7 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0050](./0050-a-project-reaches-its-repositorys-worktrees-through-server-resolved-folder-roots.md) | A project reaches its repository's worktrees through folder roots the server resolves | accepted | 2026-10-08 |
 | [0051](./0051-terminay-observes-agents-and-does-not-instrument-them.md) | Terminay observes agents and does not instrument them, except where the owner has approved it | accepted | 2026-10-08 |
 | [0052](./0052-terminals-report-git-commands-to-the-server-through-git-trace2.md) | Terminay's terminals report the Git commands run in them to the server, through Git's own tracing | accepted (superseded by 0069) | 2026-10-08 |
-| [0053](./0053-in-page-windows-share-one-modal-frame.md) | Every in-page window is presented through one modal frame, with geometry kept on the device | accepted | 2026-10-08 |
+| [0053](./0053-in-page-windows-share-one-modal-frame.md) | Every in-page window is presented through one modal frame, with geometry kept on the device | accepted (superseded by 0159 in part) | 2026-10-08 |
 | [0054](./0054-a-local-socket-that-does-not-fit-the-data-directory-lives-in-an-owner-only-runtime-directory.md) | A local socket that does not fit in the data directory lives in an owner-only runtime directory named for it | accepted | 2026-10-09 |
 | [0055](./0055-exclusive-ownership-by-a-process-is-a-lock-the-kernel-holds.md) | Exclusive ownership by a process is a lock the kernel holds, never a file's existence or a heartbeat | accepted | 2026-10-09 |
 | [0056](./0056-terminal-output-reaches-workspace-state-only-as-sanitised-display-text.md) | Terminal output reaches workspace state only as sanitised display text the server resolves | accepted (superseded by 0058) | 2026-10-09 |
@@ -167,3 +167,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0154](./0154-the-host-recovers-session-sources-within-a-bounded-budget.md) | The host recovers session sources within a bounded budget, and each harness is live on its own | accepted | 2026-11-29 |
 | [0155](./0155-missing-agent-observation-is-unknown-not-working.md) | Missing agent observation is shown as unknown, not guessed as working | accepted | 2026-11-29 |
 | [0158](./0158-undo-is-a-removal-held-in-the-window-until-its-toast-is-gone.md) | Undo is a removal held in the window until its toast is gone | accepted | 2026-12-01 |
+| [0159](./0159-management-windows-are-not-modal-and-dialogs-are.md) | A management window leaves the page usable, and only a dialog is modal | accepted, supersedes 0053 in part | 2026-12-01 |

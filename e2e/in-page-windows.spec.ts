@@ -110,7 +110,9 @@ test('a management window has one title bar with maximise and close', async ({ p
 	await openHarness(page);
 	const frame = await openWindow(page, 'settings');
 	await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
-	await expect(frame).toHaveAttribute('aria-modal', 'true');
+	// A management window is not a dialog over the page: it has no backdrop.
+	await expect(frame).not.toHaveAttribute('aria-modal');
+	await expect(page.locator('.in-page-window-backdrop')).toHaveCount(0);
 	await expect(frame.getByRole('heading', { name: 'Settings' })).toHaveCount(1);
 	await expect(frame.getByRole('button', { name: 'Close' })).toHaveCount(1);
 	await expect(frame.getByRole('button', { name: 'Maximise' })).toBeVisible();
@@ -162,7 +164,7 @@ test('a management window is resized from edges and corners down to its minimum'
 	await expect(frame.locator('[data-in-page-window-resize="nw"]')).toHaveCSS('cursor', 'nwse-resize');
 });
 
-test('a resize that ends over the backdrop leaves the window open', async ({ page }) => {
+test('a resize that ends outside the window leaves it open', async ({ page }) => {
 	await openHarness(page);
 	const frame = await openWindow(page, 'settings');
 	const start = await boxOf(frame);
@@ -211,19 +213,102 @@ test('a content-sized window has no maximise or resize and reopens centred', asy
 	expect(await boxOf(await openWindow(page, 'about'))).toEqual(centred);
 });
 
-test('the page behind is inert to the keyboard and focus returns on close', async ({ page }) => {
+test('a dialog keeps the keyboard, closes on Escape, and returns focus', async ({ page }) => {
 	await openHarness(page);
-	const frame = await openWindow(page, 'settings');
-	for (let press = 0; press < 12; press += 1) {
+	const frame = await openWindow(page, 'about');
+	await expect(frame).toHaveAttribute('aria-modal', 'true');
+	for (let press = 0; press < 6; press += 1) {
 		await page.keyboard.press('Tab');
 		expect(await page.evaluate(() => document.activeElement?.closest('[data-in-page-window]') !== null)).toBe(true);
 	}
 	await page.keyboard.press('Shift+Tab');
 	expect(await page.evaluate(() => document.activeElement?.closest('[data-in-page-window]') !== null)).toBe(true);
 
+	// The page behind a dialog takes no press.
+	await page.mouse.click(5, 5);
+	await expect(frame).toHaveCount(0);
+	await expect(page.locator('[data-workspace-control]')).toHaveText('workspace 0');
+
+	const again = await openWindow(page, 'edit-tab');
 	await page.keyboard.press('Escape');
+	await expect(again).toHaveCount(0);
+	await expect(page.locator('[data-open="edit-tab"]')).toBeFocused();
+});
+
+test('the page behind a management window stays usable, and Escape never closes it', async ({ page }) => {
+	await openHarness(page);
+	const frame = await openWindow(page, 'settings');
+	// Opening it puts focus in it.
+	expect(await page.evaluate(() => document.activeElement?.closest('[data-in-page-window]') !== null)).toBe(true);
+
+	// What is behind still takes presses and typing, and the window stays.
+	await page.locator('[data-workspace-control]').click();
+	await expect(page.locator('[data-workspace-control]')).toHaveText('workspace 1');
+	const field = page.locator('[data-workspace-field]');
+	await field.click();
+	await page.keyboard.type('ls -la');
+	await expect(field).toHaveValue('ls -la');
+	await expect(frame).toBeVisible();
+
+	// Escape goes to what has focus; it is never the window's Close (rule 49).
+	await page.keyboard.press('Escape');
+	await expect(frame).toBeVisible();
+	await frame.getByRole('textbox', { name: 'Search settings' }).click();
+	await page.keyboard.press('Escape');
+	await expect(frame).toBeVisible();
+
+	// The keyboard can leave the window: focus is not held in it.
+	let left = false;
+	for (let press = 0; press < 12 && !left; press += 1) {
+		await page.keyboard.press('Tab');
+		left = await page.evaluate(() => document.activeElement?.closest('[data-in-page-window]') === null);
+	}
+	expect(left).toBe(true);
+});
+
+test('closing a management window returns focus to where the user was', async ({ page }) => {
+	await openHarness(page);
+	// Closed straight away: back to what opened it.
+	const frame = await openWindow(page, 'settings');
+	await frame.getByRole('button', { name: 'Close' }).click();
 	await expect(frame).toHaveCount(0);
 	await expect(page.locator('[data-open="settings"]')).toBeFocused();
+
+	// Closed after working behind it: back to that, not to what opened it.
+	const again = await openWindow(page, 'settings');
+	await page.locator('[data-workspace-field]').click();
+	await again.getByRole('button', { name: 'Close' }).click();
+	await expect(again).toHaveCount(0);
+	await expect(page.locator('[data-workspace-field]')).toBeFocused();
+});
+
+test('there is one window of each kind, and asking again brings it forward', async ({ page }) => {
+	await openHarness(page);
+	const settings = await openWindow(page, 'settings');
+	await drag(page, titleBar(await boxOf(settings)), -200, -100);
+	const log = await openWindow(page, 'performance-log');
+	await expect(settings).toBeVisible();
+	const layerOf = (frame: Locator) =>
+		frame.evaluate((element) => Number(getComputedStyle(element.parentElement as HTMLElement).zIndex));
+	expect(await layerOf(log)).toBeGreaterThan(await layerOf(settings));
+
+	// Asked for again: still one Settings, where it was, now in front and focused.
+	const placed = await boxOf(settings);
+	await page.locator('[data-open="settings"]').click();
+	await expect(page.locator('[data-in-page-window="settings"]')).toHaveCount(1);
+	expect(await boxOf(settings)).toEqual(placed);
+	await expect.poll(() => layerOf(settings)).toBeGreaterThan(await layerOf(log));
+	expect(await page.evaluate(() => document.activeElement?.closest('[data-in-page-window]')?.getAttribute('data-in-page-window'))).toBe('settings');
+
+	// Pressing the other one brings that forward.
+	const logBox = await boxOf(log);
+	await page.mouse.click(logBox.x + logBox.width - 40, logBox.y + logBox.height - 40);
+	await expect.poll(() => layerOf(log)).toBeGreaterThan(await layerOf(settings));
+
+	// Each closes on its own.
+	await log.getByRole('button', { name: 'Close' }).click();
+	await expect(log).toHaveCount(0);
+	await expect(settings).toBeVisible();
 });
 
 test('a window that focuses its own field keeps that focus', async ({ page }) => {
@@ -232,9 +317,9 @@ test('a window that focuses its own field keeps that focus', async ({ page }) =>
 	await expect(frame.getByRole('textbox', { name: 'Name' })).toBeFocused();
 });
 
-test('pressing the backdrop closes the window', async ({ page }) => {
+test('pressing the backdrop closes a dialog', async ({ page }) => {
 	await openHarness(page);
-	const frame = await openWindow(page, 'settings');
+	const frame = await openWindow(page, 'about');
 	await page.mouse.click(5, 5);
 	await expect(frame).toHaveCount(0);
 });
@@ -251,11 +336,15 @@ test('a dialog opened from a window stacks above it and one Escape closes one', 
 	expect(box.x).toBe((VIEWPORT.width - 400) / 2);
 	expect(Math.abs(box.y + box.height / 2 - VIEWPORT.height / 2)).toBeLessThanOrEqual(1);
 
+	// The dialog is modal over its window and the page.
+	await expect(pairing).toHaveAttribute('aria-modal', 'true');
+
 	await page.keyboard.press('Escape');
 	await expect(pairing).toHaveCount(0);
 	await expect(settings).toBeVisible();
+	// The next Escape is not the window's: it stays.
 	await page.keyboard.press('Escape');
-	await expect(settings).toHaveCount(0);
+	await expect(settings).toBeVisible();
 });
 
 test('a control popup inside a window opens above the frame', async ({ page }) => {
@@ -274,16 +363,17 @@ test('geometry is remembered per window across a reload and refitted to the view
 	const moved = await boxOf(frame);
 	await drag(page, { x: moved.x + moved.width, y: moved.y + 300 }, 130, 0);
 	const placed = await boxOf(frame);
-	await page.keyboard.press('Escape');
+	await frame.getByRole('button', { name: 'Close' }).click();
 
 	await page.reload();
 	frame = await openWindow(page, 'settings');
 	expect(await boxOf(frame)).toEqual(placed);
-	await page.keyboard.press('Escape');
+	await frame.getByRole('button', { name: 'Close' }).click();
 
 	// Another window has its own geometry: none yet, so it opens centred.
-	expect(await boxOf(await openWindow(page, 'performance-log'))).toEqual(start);
-	await page.keyboard.press('Escape');
+	const log = await openWindow(page, 'performance-log');
+	expect(await boxOf(log)).toEqual(start);
+	await log.getByRole('button', { name: 'Close' }).click();
 
 	// The stored value is numbers and one flag, keyed by window id only.
 	const stored = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '{}'), STORAGE_KEY);
@@ -339,7 +429,13 @@ test('at the compact breakpoint a window fills the viewport and cannot be moved 
 
 	await page.setViewportSize({ width: 390, height: 820 });
 	await expect.poll(() => boxOf(frame)).toEqual({ x: 0, y: 0, width: 390, height: 820 });
-	await expect(frame.getByRole('button', { name: 'Close' })).toBeVisible();
+	// On a phone it is a page: Back at the start of its header, no Close.
+	const back = frame.getByRole('button', { name: 'Back' });
+	await expect(back).toBeVisible();
+	expect((await boxOf(back)).x).toBeLessThanOrEqual(8);
+	expect((await boxOf(back)).width).toBeGreaterThanOrEqual(44);
+	await expect(frame.getByRole('button', { name: 'Close' })).toHaveCount(0);
+	await expect(frame).toHaveAttribute('aria-modal', 'true');
 	await expect(frame.getByRole('button', { name: 'Maximise' })).toHaveCount(0);
 	await expect(frame.locator('[data-in-page-window-resize]')).toHaveCount(0);
 	await drag(page, { x: 100, y: 20 }, 100, 100);
@@ -348,10 +444,15 @@ test('at the compact breakpoint a window fills the viewport and cannot be moved 
 	await page.setViewportSize(VIEWPORT);
 	await expect.poll(() => boxOf(frame)).toEqual(placed);
 
-	// A content-sized window fills a phone too.
-	await page.keyboard.press('Escape');
+	// Back leaves the page.
 	await page.setViewportSize({ width: 390, height: 820 });
-	expect(await boxOf(await openWindow(page, 'about'))).toEqual({ x: 0, y: 0, width: 390, height: 820 });
+	await back.click();
+	await expect(frame).toHaveCount(0);
+
+	// A dialog fills a phone too, and keeps its Close.
+	const about = await openWindow(page, 'about');
+	expect(await boxOf(about)).toEqual({ x: 0, y: 0, width: 390, height: 820 });
+	await expect(about.getByRole('button', { name: 'Close' })).toBeVisible();
 });
 
 test('tall content in a short viewport scrolls under a fixed title bar', async ({ page }) => {
@@ -369,8 +470,9 @@ test('tall content in a short viewport scrolls under a fixed title bar', async (
 test('a window appears without animation when reduced motion is preferred', async ({ page }) => {
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await openHarness(page);
-	await openWindow(page, 'settings');
+	const frame = await openWindow(page, 'settings');
 	await expect(page.locator('.in-page-window-layer')).toHaveCSS('animation-name', 'none');
+	await expect(frame).toHaveCSS('animation-name', 'none');
 });
 
 test('First open: Settings opens centred at its default size with three aligned columns', async ({ page }) => {

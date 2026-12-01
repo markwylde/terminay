@@ -41,6 +41,7 @@
 	--tds-radius: 6px;
 	--tds-radius-overlay: 10px;
 	--tds-z-header: 2;
+	--tds-z-window: 10000;
 	--tds-z-overlay: 11000;
 	--tds-fast: 120ms;
 	--tds-slow: 200ms;

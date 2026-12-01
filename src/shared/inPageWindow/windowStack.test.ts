@@ -19,6 +19,7 @@ test('one Escape closes only the topmost window, in reverse order of opening', (
 	const removers = new Map<string, () => void>();
 	for (const name of ['settings', 'pairing']) {
 		const entry = {
+			modal: true,
 			close: () => {
 				closed.push(name);
 				removers.get(name)?.();
@@ -50,6 +51,7 @@ test('a key something inside the window already handled does not close it', () =
 	const stack = createWindowStack();
 	let closed = 0;
 	stack.push({
+		modal: true,
 		close: () => {
 			closed += 1;
 		},
@@ -72,4 +74,47 @@ test('subscribers hear every change', () => {
 	unsubscribe();
 	stack.push({ close() {} });
 	assert.equal(calls, 2);
+});
+
+test('Escape never closes a window that is not a dialog', () => {
+	const stack = createWindowStack();
+	let closed = 0;
+	stack.push({
+		close: () => {
+			closed += 1;
+		},
+	});
+	assert.equal(closeTopOnEscape(stack, escapeKey()), false);
+	assert.equal(closed, 0);
+});
+
+test('a raised window comes above the other windows and stays under a dialog', () => {
+	const stack = createWindowStack();
+	const settings = { close() {} };
+	const log = { close() {} };
+	const dialog = { modal: true, close() {} };
+	stack.push(settings);
+	stack.push(log);
+	stack.raise(settings);
+	assert.deepEqual([stack.depthOf(log), stack.depthOf(settings)], [0, 1]);
+	stack.push(dialog);
+	stack.raise(log);
+	assert.deepEqual(
+		[stack.depthOf(settings), stack.depthOf(log), stack.depthOf(dialog)],
+		[0, 1, 2],
+	);
+	assert.equal(stack.top(), dialog);
+});
+
+test('raising the window already on top tells nobody', () => {
+	const stack = createWindowStack();
+	const settings = { close() {} };
+	stack.push(settings);
+	let calls = 0;
+	stack.subscribe(() => {
+		calls += 1;
+	});
+	stack.raise(settings);
+	stack.raise({ close() {} });
+	assert.equal(calls, 0);
 });
