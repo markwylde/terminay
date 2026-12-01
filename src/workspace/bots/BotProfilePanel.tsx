@@ -4,6 +4,22 @@
  */
 
 import { BotCredentialClient } from '@terminay/client-core';
+import {
+	Actions,
+	Banner,
+	Body,
+	Button,
+	CardPart,
+	Choice,
+	Field,
+	Form,
+	type Option,
+	Row,
+	Section,
+	Status,
+	SwitchRow,
+	useConfirm,
+} from '@terminay/design-system';
 import type {
 	BotApprovalMode,
 	BotAvatarStyle,
@@ -15,15 +31,13 @@ import { useOptionalTerminalSettings } from '../../hooks/useTerminalSettings';
 import { BotAvatar } from './BotAvatar';
 import { BotSignInSection } from './BotSignInSection';
 import {
-	botActivity,
 	botAvatarStyle,
 	canInspectOtherBots,
-	ENVIRONMENT_LABELS,
+	ENVIRONMENT_STATUS,
 	hasTerminayMcpAccess,
 	investigatesFailures,
 	remembersRules,
 } from './botsModel';
-import { GroupedSelect } from './GroupedSelect';
 import {
 	type BotAgentOption,
 	type BotAgentState,
@@ -53,12 +67,12 @@ export const AGENT_STATE_LABELS: Readonly<Record<BotAgentState, string>> = {
 };
 
 const COLOURS = [
-	'#7cc4f5',
-	'#b48cf5',
-	'#f5a97c',
-	'#7cf5b4',
-	'#f57ca8',
-	'#f5d97c',
+	{ value: '#7cc4f5', label: 'Blue' },
+	{ value: '#b48cf5', label: 'Purple' },
+	{ value: '#f5a97c', label: 'Orange' },
+	{ value: '#7cf5b4', label: 'Green' },
+	{ value: '#f57ca8', label: 'Pink' },
+	{ value: '#f5d97c', label: 'Yellow' },
 ] as const;
 
 type ProfileForm = Readonly<{
@@ -235,419 +249,315 @@ export function BotProfilePanel({
 
 	const sessions = server.sessions.get(bot.id) ?? [];
 	const environment = server.environments.get(bot.id) ?? 'unknown';
-	const activity = botActivity(sessions, environment);
+
+	const bytes = new TextEncoder().encode(form.instructions).length;
+	const status = error ? (
+		<span role="alert" data-terminay-bot-profile-status="error">
+			{error}
+		</span>
+	) : problem && dirty ? (
+		<span data-terminay-bot-profile-status="problem">{problem}</span>
+	) : saved ? (
+		<span data-terminay-bot-profile-status="saved">
+			Saved. Applies to sessions that start from now.
+		</span>
+	) : dirty ? (
+		<span data-terminay-bot-profile-status="unsaved">Unsaved changes</span>
+	) : null;
 
 	return (
-		<div className="bots-scroll bots-cpad" data-terminay-bot-panel="profile">
-			<div className="bots-form">
-				<div className="bots-form__col">
-					<div className="bots-form__row bots-form__row--name">
-						<label className="bots-field bots-grow">
-							<span>Name</span>
-							<input
+		<Body>
+			<div className="bots-profile" data-terminay-bot-panel="profile">
+				<div data-terminay-bot-avatar-picker="true">
+					<Section title="Identity">
+						<Form card label="Identity">
+							<CardPart className="bots-profile__preview">
+								<BotAvatar
+									bot={{
+										name: form.name.trim() || bot.name,
+										avatar: form.avatar,
+										avatarStyle: form.avatarStyle,
+										colour: form.colour,
+									}}
+									size="xl"
+								/>
+								<span className="bots-profile__who">
+									<b className="tds-cut">{form.name.trim() || bot.name}</b>
+									<span>{form.description.trim() || 'No description yet'}</span>
+								</span>
+							</CardPart>
+							<Field
+								label="Name"
 								value={form.name}
 								maxLength={MAX_NAME}
-								onChange={(event) => update({ name: event.target.value })}
-								data-terminay-bot-profile="name"
+								onChange={(name) => update({ name })}
+								data={{ 'data-terminay-bot-profile': 'name' }}
 							/>
-						</label>
-					</div>
-					<div
-						className="bots-avatar-picker"
-						data-terminay-bot-avatar-picker="true"
-					>
-						<div className="bots-avatar-picker__preview">
-							<BotAvatar
-								bot={{
-									name: form.name.trim() || bot.name,
-									avatar: form.avatar,
-									avatarStyle: form.avatarStyle,
-									colour: form.colour,
-								}}
-								size="xl"
-							/>
-						</div>
-						<div className="bots-avatar-picker__controls">
-							<div className="bots-field">
-								<span>Avatar</span>
-								<fieldset className="bots-seg" aria-label="Avatar style">
-									<button
-										type="button"
-										className={
-											form.avatarStyle === 'critter' ? 'bots-seg--on' : ''
-										}
-										aria-pressed={form.avatarStyle === 'critter'}
-										onClick={() => update({ avatarStyle: 'critter' })}
-										data-terminay-bot-avatar-style-option="critter"
-									>
-										Critter
-									</button>
-									<button
-										type="button"
-										className={
-											form.avatarStyle === 'character' ? 'bots-seg--on' : ''
-										}
-										aria-pressed={form.avatarStyle === 'character'}
-										onClick={() => update({ avatarStyle: 'character' })}
-										data-terminay-bot-avatar-style-option="character"
-									>
-										Character
-									</button>
-								</fieldset>
-								{form.avatarStyle === 'critter' ? (
-									<small className="bots-faint">
-										Generated from the bot’s name using Chara’s Critter theme.
-									</small>
-								) : null}
-							</div>
-							{form.avatarStyle === 'character' ? (
-								<div className="bots-avatar-picker__character">
-									<label className="bots-field bots-avatar-field">
-										<span>Character</span>
-										<input
-											value={form.avatar}
-											placeholder={
-												[...form.name.trim()][0]?.toUpperCase() ?? 'B'
-											}
-											maxLength={8}
-											onChange={(event) =>
-												update({ avatar: event.target.value })
-											}
-											data-terminay-bot-profile="avatar"
-										/>
-									</label>
-									<fieldset className="bots-field">
-										<legend>Colour</legend>
-										<div className="bots-swatches">
-											{COLOURS.map((colour) => (
-												<button
-													key={colour}
-													type="button"
-													className={`bots-swatch${colour === form.colour ? ' bots-swatch--on' : ''}`}
-													style={{ background: colour }}
-													aria-label={`Colour ${colour}`}
-													aria-pressed={colour === form.colour}
-													onClick={() => update({ colour })}
-												/>
-											))}
-										</div>
-									</fieldset>
-								</div>
-							) : null}
-						</div>
-					</div>
-					<label className="bots-field">
-						<span>Description</span>
-						<input
-							value={form.description}
-							maxLength={MAX_DESCRIPTION}
-							placeholder="What this bot is for"
-							onChange={(event) => update({ description: event.target.value })}
-							data-terminay-bot-profile="description"
-						/>
-					</label>
-					<label className="bots-field">
-						<span>Bio / instructions</span>
-						<textarea
-							value={form.instructions}
-							placeholder="How this bot should work. Given to the agent at the start of every session."
-							onChange={(event) => update({ instructions: event.target.value })}
-							data-terminay-bot-profile="instructions"
-						/>
-						<small className="bots-faint">
-							{new TextEncoder()
-								.encode(form.instructions)
-								.length.toLocaleString()}{' '}
-							of 32,768 bytes. Pinned memories follow them in each session’s
-							context.
-						</small>
-					</label>
-					<div className="bots-form__row">
-						<div className="bots-field">
-							<span>Agent</span>
-							<AgentPicker
-								agents={server.agents}
-								value={form.agentId}
-								savedAgentId={base.agentId}
-								onChange={(agentId) =>
-									// Models follow the agent: a new agent starts on Default.
-									update({ agentId, modelId: null })
-								}
-								onBuildImage={() =>
-									void server.transport
-										.command('bots.image.build', {})
-										.catch((cause: unknown) => setError(refusalText(cause)))
-										// Show the build at once; the list refreshes until it ends.
-										.finally(() => server.refreshAgents())
-								}
-							/>
-						</div>
-						<div className="bots-field">
-							<span>Model</span>
-							<GroupedSelect
-								label="Model"
-								value={form.modelId ?? ''}
-								disabled={agent === undefined}
-								onChange={(modelId) => update({ modelId: modelId || null })}
-								data={{ 'data-terminay-bot-profile': 'model' }}
-								groups={[
+							<Choice
+								label="Avatar"
+								value={form.avatarStyle}
+								options={[
 									{
-										options: [
-											{
-												value: '',
-												label: 'Default',
-												description: 'Let the agent choose',
-											},
-											...(form.modelId !== null &&
-											!agent?.models.some((m) => m.id === form.modelId)
-												? [{ value: form.modelId, label: form.modelId }]
-												: []),
-											...(agent?.models.map((model) => ({
-												value: model.id,
-												label: model.displayName,
-											})) ?? []),
-										],
+										value: 'critter',
+										label: 'Critter',
+										detail: 'Drawn from the bot’s name',
+									},
+									{
+										value: 'character',
+										label: 'Character',
+										detail: 'One emoji or character on a colour',
 									},
 								]}
+								onChange={(avatarStyle) =>
+									update({ avatarStyle: avatarStyle as BotAvatarStyle })
+								}
+								help={
+									form.avatarStyle === 'critter'
+										? 'Generated from the bot’s name using Chara’s Critter theme.'
+										: undefined
+								}
+								data={{ 'data-terminay-bot-avatar-style-choice': 'true' }}
 							/>
-							<small className="bots-faint">
-								{agent !== undefined && !agent.modelsAvailable
-									? 'This agent did not list its models. Default lets it choose.'
-									: 'Default lets the agent choose.'}
-							</small>
-						</div>
-					</div>
-					<div className="bots-form__row">
-						<div className="bots-field">
-							<span>Approval</span>
-							<fieldset className="bots-seg" aria-label="Approval mode">
-								<button
-									type="button"
-									className={
-										approvalMode === 'autonomous' ? 'bots-seg--on' : ''
-									}
-									aria-pressed={approvalMode === 'autonomous'}
-									onClick={() => update({ approvalMode: 'autonomous' })}
-									data-terminay-bot-approval="autonomous"
-								>
-									Autonomous
-								</button>
-								<button
-									type="button"
-									className={approvalMode === 'ask' ? 'bots-seg--on' : ''}
-									aria-pressed={approvalMode === 'ask'}
-									disabled={autonomousOnly}
-									onClick={() => update({ approvalMode: 'ask' })}
-									data-terminay-bot-approval="ask"
-								>
-									Ask me
-								</button>
-							</fieldset>
-							<small
-								className="bots-faint"
-								data-terminay-bot-approval-note="true"
-							>
-								{autonomousOnly
-									? AUTONOMOUS_ONLY_REASON
-									: approvalMode === 'autonomous'
-										? 'The agent’s requests are allowed once each. It acts only inside the bot’s container.'
-										: 'Each request waits for you, here and in Needs you.'}
-							</small>
-						</div>
-					</div>
-					<div className="bots-form__row">
-						<div className="bots-field">
-							<span id="bots-investigate-label">Investigate failures</span>
-							<div className="bots-check">
-								<button
-									type="button"
-									role="switch"
-									aria-checked={form.investigateFailures}
-									aria-labelledby="bots-investigate-label"
-									className="bots-toggle"
-									onClick={() =>
-										update({ investigateFailures: !form.investigateFailures })
-									}
-									data-terminay-bot-investigate-failures="true"
-								/>
-							</div>
-							<small className="bots-faint">
-								When a session, trigger run or trigger check fails, the bot
-								starts a session to find out why. At most six an hour.
-							</small>
-						</div>
-					</div>
-					<div className="bots-form__row">
-						<div className="bots-field">
-							<span id="bots-remember-rules-label">Remember rules</span>
-							<div className="bots-check">
-								<button
-									type="button"
-									role="switch"
-									aria-checked={
-										rememberUnavailable === undefined && form.rememberRules
-									}
-									aria-labelledby="bots-remember-rules-label"
-									aria-describedby="bots-remember-rules-help"
-									className="bots-toggle"
-									disabled={rememberUnavailable !== undefined}
-									onClick={() => update({ rememberRules: !form.rememberRules })}
-									data-terminay-bot-remember-rules={
-										rememberUnavailable === undefined ? 'true' : 'unavailable'
-									}
-								/>
-							</div>
-							<small id="bots-remember-rules-help" className="bots-faint">
-								After each message you send, a small separate session on the
-								bot’s own sign-in checks it for a rule to keep, and adds any
-								rule it finds to the bot’s memory index.
-							</small>
-							{rememberUnavailable !== undefined ? (
-								<small
-									className="bots-need"
-									data-terminay-bot-remember-rules-unavailable="true"
-								>
-									Unavailable: {rememberUnavailable}
-								</small>
+							{form.avatarStyle === 'character' ? (
+								<>
+									<Field
+										label="Character"
+										value={form.avatar}
+										placeholder={[...form.name.trim()][0]?.toUpperCase() ?? 'B'}
+										maxLength={8}
+										onChange={(avatar) => update({ avatar })}
+										data={{ 'data-terminay-bot-profile': 'avatar' }}
+									/>
+									<Choice
+										label="Colour"
+										value={form.colour}
+										options={COLOURS.map((colour) => ({
+											value: colour.value,
+											label: colour.label,
+											mark: <Swatch colour={colour.value} />,
+										}))}
+										onChange={(colour) => update({ colour })}
+										data={{ 'data-terminay-bot-profile': 'colour' }}
+									/>
+								</>
 							) : null}
-						</div>
-					</div>
-					<div className="bots-form__row">
-						<div className="bots-field">
-							<span id="bots-terminay-mcp-label">Terminay MCP access</span>
-							<div className="bots-check">
-								<button
-									type="button"
-									role="switch"
-									aria-checked={form.terminayMcpAccess}
-									aria-labelledby="bots-terminay-mcp-label"
-									aria-describedby="bots-terminay-mcp-help"
-									className="bots-toggle"
-									onClick={() =>
-										update({ terminayMcpAccess: !form.terminayMcpAccess })
-									}
-									data-terminay-bot-terminay-mcp="true"
-								/>
-							</div>
-							<small id="bots-terminay-mcp-help" className="bots-faint">
-								Like Pixel, the bot can see and control every project, terminal
-								and app setting that Terminay MCP reaches, without asking. Only
-								permissions set to Never Allow still stop it. Turning this off
-								takes the access away at once.
-							</small>
-							{!mcpEnabled ? (
-								<small
-									className="bots-need"
-									data-terminay-bot-terminay-mcp-disabled="true"
-								>
-									Terminay MCP is turned off in Settings › AI › Terminay MCP.
-									This applies once it is turned on.
-								</small>
-							) : null}
-						</div>
-					</div>
-					<div className="bots-form__row">
-						<div className="bots-field">
-							<span id="bots-inspect-other-label">Inspect other bots</span>
-							<div className="bots-check">
-								<button
-									type="button"
-									role="switch"
-									aria-checked={form.inspectOtherBots}
-									aria-labelledby="bots-inspect-other-label"
-									aria-describedby="bots-inspect-other-help"
-									className="bots-toggle"
-									onClick={() =>
-										update({ inspectOtherBots: !form.inspectOtherBots })
-									}
-									data-terminay-bot-inspect-other="true"
-								/>
-							</div>
-							<small id="bots-inspect-other-help" className="bots-faint">
-								The bot can read the config, sessions, output, chats and
-								triggers of every other bot on this server, including anything
-								written in them. It cannot change them, and never sees their
-								sign-ins, instructions or trigger commands. Changes apply at
-								once, to running sessions too.
-							</small>
-						</div>
-					</div>
-					<div className="bots-actionrow">
-						<span className="bots-actionrow__msg">
-							{error ? (
-								<span className="bots-need" role="alert">
-									{error}
-								</span>
-							) : problem && dirty ? (
-								<span className="bots-need">{problem}</span>
-							) : saved ? (
-								<span className="bots-done">
-									Saved. Applies to sessions that start from now.
-								</span>
-							) : dirty ? (
-								<span className="bots-faint">Unsaved changes</span>
-							) : null}
-						</span>
-						{dirty ? (
-							<button
-								type="button"
-								className="bots-btn"
-								disabled={busy}
-								onClick={() => {
-									setForm(formFromBot(base));
-									setError(undefined);
-								}}
-							>
-								Revert
-							</button>
-						) : null}
-						<button
-							type="button"
-							className="bots-btn bots-btn--primary"
-							disabled={!dirty || busy || problem !== undefined}
-							onClick={save}
-							data-terminay-bot-profile-save="true"
-						>
-							{busy ? 'Saving…' : 'Save'}
-						</button>
-						<DeleteBot server={server} bot={bot} onDeleted={onDeleted} />
-					</div>
+							<Field
+								label="Description"
+								value={form.description}
+								maxLength={MAX_DESCRIPTION}
+								placeholder="What this bot is for"
+								onChange={(description) => update({ description })}
+								data={{ 'data-terminay-bot-profile': 'description' }}
+							/>
+							<Field
+								label="Instructions"
+								rows={6}
+								value={form.instructions}
+								placeholder="How this bot should work. Given to the agent at the start of every session."
+								onChange={(instructions) => update({ instructions })}
+								help={`${bytes.toLocaleString()} of 32,768 bytes. Pinned memories follow them in each session’s context.`}
+								data={{ 'data-terminay-bot-profile': 'instructions' }}
+							/>
+						</Form>
+					</Section>
 				</div>
-				<aside className="bots-form__side">
-					<section
-						className="bots-card bots-side-card"
-						data-terminay-bot-summary="true"
-					>
-						<h3 className="bots-lab">Summary</h3>
-						<div className="bots-kv">
-							<span>Sessions</span>
-							<span>{sessions.length}</span>
-						</div>
-						<div className="bots-kv">
-							<span>Agent</span>
-							<span>{agent?.displayName ?? form.agentId}</span>
-						</div>
-						<div className="bots-kv">
-							<span>Machine</span>
-							<span
-								className={`bots-chip bots-chip--small bots-chip--${activity}`}
-							>
-								{ENVIRONMENT_LABELS[environment]}
-							</span>
-						</div>
-					</section>
-					<section className="bots-card bots-side-card">
-						<BotSignInSection
-							server={server}
-							bot={bot}
-							agent={server.agents.find((a) => a.id === bot.agentId)}
-							credentials={credentials}
-							onSignInChange={saveSignIn}
+				<Section title="Agent">
+					<Form card label="Agent">
+						<AgentPicker
+							agents={server.agents}
+							value={form.agentId}
+							savedAgentId={base.agentId}
+							onChange={(agentId) =>
+								// Models follow the agent: a new agent starts on Default.
+								update({ agentId, modelId: null })
+							}
+							onBuildImage={() =>
+								void server.transport
+									.command('bots.image.build', {})
+									.catch((cause: unknown) => setError(refusalText(cause)))
+									// Show the build at once; the list refreshes until it ends.
+									.finally(() => server.refreshAgents())
+							}
 						/>
-					</section>
-				</aside>
+						<Choice
+							label="Model"
+							value={form.modelId ?? ''}
+							off={agent === undefined}
+							onChange={(modelId) => update({ modelId: modelId || null })}
+							data={{ 'data-terminay-bot-profile': 'model' }}
+							options={[
+								{
+									value: '',
+									label: 'Default',
+									detail: 'Let the agent choose',
+								},
+								...(form.modelId !== null &&
+								!agent?.models.some((m) => m.id === form.modelId)
+									? [{ value: form.modelId, label: form.modelId }]
+									: []),
+								...(agent?.models.map((model) => ({
+									value: model.id,
+									label: model.displayName,
+								})) ?? []),
+							]}
+							help={
+								agent !== undefined && !agent.modelsAvailable
+									? 'This agent did not list its models. Default lets it choose.'
+									: 'Default lets the agent choose.'
+							}
+						/>
+						<Choice
+							label="Approval"
+							value={approvalMode}
+							onChange={(mode) =>
+								update({ approvalMode: mode as BotApprovalMode })
+							}
+							data={{ 'data-terminay-bot-approval': approvalMode }}
+							options={[
+								{ value: 'autonomous', label: 'Autonomous' },
+								{
+									value: 'ask',
+									label: 'Ask me',
+									off: autonomousOnly ? AUTONOMOUS_ONLY_REASON : undefined,
+								},
+							]}
+							help={
+								<span data-terminay-bot-approval-note="true">
+									{autonomousOnly
+										? AUTONOMOUS_ONLY_REASON
+										: approvalMode === 'autonomous'
+											? 'The agent’s requests are allowed once each. It acts only inside the bot’s container.'
+											: 'Each request waits for you, here and in Needs you.'}
+								</span>
+							}
+						/>
+					</Form>
+				</Section>
+				<Section title="Behaviour">
+					<Form card label="Behaviour">
+						<SwitchRow
+							label="Investigate failures"
+							detail="When a session, trigger run or trigger check fails, the bot starts a session to find out why. At most six an hour."
+							checked={form.investigateFailures}
+							onChange={(investigateFailures) =>
+								update({ investigateFailures })
+							}
+							data={{ 'data-terminay-bot-investigate-failures': 'true' }}
+						/>
+						<SwitchRow
+							label="Remember rules"
+							detail="After each message you send, a small separate session on the bot’s own sign-in checks it for a rule to keep, and adds any rule it finds to the bot’s memory index."
+							checked={rememberUnavailable === undefined && form.rememberRules}
+							onChange={(rememberRules) => update({ rememberRules })}
+							off={
+								rememberUnavailable === undefined
+									? undefined
+									: `Unavailable: ${rememberUnavailable}`
+							}
+							data={{
+								'data-terminay-bot-remember-rules':
+									rememberUnavailable === undefined ? 'true' : 'unavailable',
+							}}
+						/>
+						<SwitchRow
+							label="Terminay MCP access"
+							detail={
+								<>
+									Like Pixel, the bot can see and control every project,
+									terminal and app setting that Terminay MCP reaches, without
+									asking. Only permissions set to Never Allow still stop it.
+									Turning this off takes the access away at once.
+									{mcpEnabled ? null : (
+										<span
+											className="bots-profile__warn"
+											data-terminay-bot-terminay-mcp-disabled="true"
+										>
+											{' '}
+											Terminay MCP is turned off in Settings › AI › Terminay
+											MCP. This applies once it is turned on.
+										</span>
+									)}
+								</>
+							}
+							checked={form.terminayMcpAccess}
+							onChange={(terminayMcpAccess) => update({ terminayMcpAccess })}
+							data={{ 'data-terminay-bot-terminay-mcp': 'true' }}
+						/>
+						<SwitchRow
+							label="Inspect other bots"
+							detail="The bot can read the config, sessions, output, chats and triggers of every other bot on this server, including anything written in them. It cannot change them, and never sees their sign-ins, instructions or trigger commands. Changes apply at once, to running sessions too."
+							checked={form.inspectOtherBots}
+							onChange={(inspectOtherBots) => update({ inspectOtherBots })}
+							data={{ 'data-terminay-bot-inspect-other': 'true' }}
+						/>
+					</Form>
+				</Section>
+				<Section title="Changes">
+					<Form card label="Changes">
+						<Actions>
+							<Button
+								kind="primary"
+								busy={busy}
+								off={!dirty || problem !== undefined}
+								onClick={save}
+								data-terminay-bot-profile-save="true"
+							>
+								Save
+							</Button>
+							{dirty ? (
+								<Button
+									off={busy}
+									onClick={() => {
+										setForm(formFromBot(base));
+										setError(undefined);
+									}}
+								>
+									Revert
+								</Button>
+							) : null}
+							<span
+								className="bots-profile__status"
+								data-kind={
+									error || (problem && dirty)
+										? 'problem'
+										: saved
+											? 'saved'
+											: undefined
+								}
+							>
+								{status ?? 'No unsaved changes'}
+							</span>
+						</Actions>
+					</Form>
+				</Section>
+				<BotSignInSection
+					server={server}
+					bot={bot}
+					agent={server.agents.find((a) => a.id === bot.agentId)}
+					credentials={credentials}
+					onSignInChange={saveSignIn}
+				/>
+				<div data-terminay-bot-summary="true">
+					<Section title="Summary">
+						<Form card label="Summary">
+							<Row title="Sessions" value={sessions.length} />
+							<Row title="Agent" value={agent?.displayName ?? form.agentId} />
+							<Row
+								title="Machine"
+								value={<Status {...ENVIRONMENT_STATUS[environment]} />}
+							/>
+						</Form>
+					</Section>
+				</div>
+				<DeleteBot server={server} bot={bot} onDeleted={onDeleted} />
 			</div>
-		</div>
+		</Body>
+	);
+}
+
+function Swatch({ colour }: Readonly<{ colour: string }>) {
+	return (
+		<span className="bots-profile__swatch" style={{ background: colour }} />
 	);
 }
 
@@ -665,84 +575,68 @@ function AgentPicker({
 	onBuildImage: () => void;
 }>) {
 	const current = agents.find((a) => a.id === value);
-	const groups = useMemo(
-		() =>
-			groupAgents(agents).map((group) => ({
-				label: group.extension,
-				options: group.agents.map((agent) => ({
-					value: agent.id,
-					label: agent.displayName,
-					description: `${agentStateLabel(agent.status)}${
-						agent.status.action
-							? ` · ${agent.status.action.label}`
-							: agent.status.detail
-								? ` · ${agent.status.detail}`
-								: ''
-					}${agent.autonomousOnly ? ' · Autonomous only' : ''}`,
-					data: {
-						'data-terminay-bot-agent-option': agent.id,
-						'data-terminay-bot-agent-state': agent.status.state,
-					},
-				})),
+	const options = useMemo(() => {
+		const listed: Option[] = groupAgents(agents).flatMap((group) =>
+			group.agents.map((agent) => ({
+				value: agent.id,
+				label: agent.displayName,
+				group: group.extension,
+				detail: `${agentStateLabel(agent.status)}${
+					agent.status.action
+						? ` · ${agent.status.action.label}`
+						: agent.status.detail
+							? ` · ${agent.status.detail}`
+							: ''
+				}${agent.autonomousOnly ? ' · Autonomous only' : ''}`,
 			})),
-		[agents],
-	);
+		);
+		// A saved agent whose extension is gone still names itself in the box.
+		return listed.some((option) => option.value === value)
+			? listed
+			: [{ value, label: value, detail: 'Unavailable' }, ...listed];
+	}, [agents, value]);
+	const action = current?.status.action;
 	return (
-		<div className="bots-dd-wrap">
-			<GroupedSelect
+		<>
+			<Choice
 				label="Agent"
 				value={value}
-				groups={groups}
+				options={options}
 				onChange={onChange}
-				empty="No installed extension offers bot agents."
-				data={{ 'data-terminay-bot-profile': 'agent' }}
-				display={
-					<>
-						{current?.displayName ?? value}
-						{current === undefined ? (
-							<span className="bots-need"> · Unavailable</span>
-						) : current.status.state === 'ready' ? null : (
-							<span className="bots-need">
-								{' '}
-								· {agentStateLabel(current.status)}
-							</span>
-						)}
-					</>
+				placeholder="No installed extension offers bot agents."
+				data={{
+					'data-terminay-bot-profile': 'agent',
+					'data-terminay-bot-agent-state':
+						current?.status.state ?? 'unavailable',
+				}}
+				help={
+					current === undefined
+						? 'Unavailable'
+						: current.status.state === 'ready' || action !== undefined
+							? undefined
+							: agentStateLabel(current.status)
 				}
 			/>
 			{current === undefined && value === savedAgentId ? (
-				<small className="bots-need">
-					The extension that provided this agent is disabled or removed. The bot
-					starts no session until you choose a ready agent.
-				</small>
+				<CardPart help="The extension that provided this agent is disabled or removed. The bot starts no session until you choose a ready agent." />
 			) : null}
-			{current?.status.state !== 'ready' && current?.status.action ? (
-				<AgentAction agent={current} onBuildImage={onBuildImage} />
+			{current !== undefined &&
+			current.status.state !== 'ready' &&
+			action !== undefined ? (
+				<CardPart
+					className="bots-profile__action"
+					data={{ 'data-terminay-bot-agent-action': action.kind }}
+				>
+					<span>
+						{agentStateLabel(current.status)}.{' '}
+						{action.kind === 'build-image' ? null : action.label}
+					</span>
+					{action.kind === 'build-image' ? (
+						<Button onClick={onBuildImage}>{action.label}</Button>
+					) : null}
+				</CardPart>
 			) : null}
-		</div>
-	);
-}
-
-function AgentAction({
-	agent,
-	onBuildImage,
-}: Readonly<{ agent: BotAgentOption; onBuildImage: () => void }>) {
-	const action = agent.status.action;
-	if (action === undefined) return null;
-	return (
-		<div
-			className="bots-note bots-note--warn"
-			data-terminay-bot-agent-action={action.kind}
-		>
-			{agentStateLabel(agent.status)}.{' '}
-			{action.kind === 'build-image' ? (
-				<button type="button" className="bots-link" onClick={onBuildImage}>
-					{action.label}
-				</button>
-			) : (
-				action.label
-			)}
-		</div>
+		</>
 	);
 }
 
@@ -755,104 +649,83 @@ function DeleteBot({
 	bot: BotProfile;
 	onDeleted: (warning?: string) => void;
 }>) {
-	const [confirming, setConfirming] = useState(false);
+	const confirm = useConfirm();
 	const [deleteHome, setDeleteHome] = useState(false);
-	const [siblings, setSiblings] = useState<number>();
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string>();
 
-	useEffect(() => {
-		if (!confirming) return;
-		let live = true;
-		server.environment
+	const remove = async () => {
+		if (busy) return;
+		setBusy(true);
+		setError(undefined);
+		// Containers the bot started through the engine socket outlive it.
+		const siblings = await server.environment
 			.containers(bot.id)
-			.then((list) => {
-				if (live) setSiblings(list.length);
+			.then((list) => list.length)
+			.catch(() => 0);
+		const kept =
+			siblings === 0
+				? ''
+				: ` ${bot.name} started ${siblings} container${siblings === 1 ? '' : 's'} through the engine socket. ${siblings === 1 ? 'It keeps' : 'They keep'} running.`;
+		const yes = await confirm({
+			title: `Delete ${bot.name}?`,
+			body: `This ends its running session, then removes its container, network, triggers and session history. ${
+				deleteHome
+					? 'Its home volume, with its files and memories, is deleted too.'
+					: 'Its home volume, with its files and memories, is kept.'
+			}${kept}`,
+			verb: deleteHome ? 'Delete bot and home' : 'Delete bot, keep home',
+		});
+		if (!yes) {
+			setBusy(false);
+			return;
+		}
+		server.client
+			.remove(bot.id, deleteHome, true)
+			.then((result) => {
+				if (result?.warning) server.reportWarning?.(result.warning);
+				onDeleted();
+				server.refresh();
 			})
-			.catch(() => {
-				if (live) setSiblings(0);
+			.catch((cause: unknown) => {
+				setError(refusalText(cause));
+				setBusy(false);
 			});
-		return () => {
-			live = false;
-		};
-	}, [confirming, server.environment, bot.id]);
+	};
 
 	return (
-		<>
-			<button
-				type="button"
-				className="bots-btn bots-btn--danger"
-				onClick={() => setConfirming(true)}
-				data-terminay-bot-delete="true"
-			>
-				Delete…
-			</button>
-			{confirming ? (
-				<div className="bots-modal" role="presentation">
-					<div
-						className="bots-dialog"
-						role="alertdialog"
-						aria-label={`Delete ${bot.name}`}
-					>
-						<div className="bots-dialog__head">
-							<h2>Delete {bot.name}?</h2>
-						</div>
-						<p className="bots-faint">
-							This ends its running session, then removes its container,
-							network, triggers, and session history.
-						</p>
-						{siblings === undefined ? null : siblings > 0 ? (
-							<p data-terminay-bot-delete-siblings={siblings}>
-								{bot.name} started {siblings} container
-								{siblings === 1 ? '' : 's'} through the engine socket.{' '}
-								{siblings === 1 ? 'It keeps' : 'They keep'} running.
-							</p>
-						) : null}
-						<label className="bots-check">
-							<input
-								type="checkbox"
-								checked={deleteHome}
-								onChange={(event) => setDeleteHome(event.target.checked)}
-								data-terminay-bot-delete-home="true"
-							/>
-							Also delete its home volume (files and memories)
-						</label>
-						{error ? <p className="bots-need">{error}</p> : null}
-						<footer className="bots-dialog__foot">
-							<button
-								type="button"
-								className="bots-btn"
-								onClick={() => setConfirming(false)}
-							>
-								Cancel
-							</button>
-							<button
-								type="button"
-								className="bots-btn bots-btn--danger"
-								disabled={busy}
-								onClick={() => {
-									setBusy(true);
-									server.client
-										.remove(bot.id, deleteHome, true)
-										.then((result) => {
-											if (result?.warning)
-												server.reportWarning?.(result.warning);
-											onDeleted();
-											server.refresh();
-										})
-										.catch((cause: unknown) => {
-											setError(refusalText(cause));
-											setBusy(false);
-										});
-								}}
-								data-terminay-bot-delete-confirm="true"
-							>
-								{deleteHome ? 'Delete bot and home' : 'Delete bot, keep home'}
-							</button>
-						</footer>
-					</div>
-				</div>
-			) : null}
-		</>
+		<Section title="Delete">
+			<Form card label="Delete">
+				<SwitchRow
+					label="Also delete its home volume"
+					detail="Its files and memories. Left off, they are kept on the server."
+					checked={deleteHome}
+					onChange={setDeleteHome}
+					data={{ 'data-terminay-bot-delete-home': 'true' }}
+				/>
+				<Row
+					title="Delete this bot"
+					detail="Ends its running session, then removes its container, network, triggers and session history."
+					wrap
+					action={
+						<Button
+							kind="danger"
+							busy={busy}
+							onClick={() => void remove()}
+							data-terminay-bot-delete="true"
+						>
+							Delete…
+						</Button>
+					}
+				/>
+				{error ? (
+					<Banner
+						role="alert"
+						title={`${bot.name} was not deleted`}
+						detail={error}
+					/>
+				) : null}
+			</Form>
+		</Section>
 	);
 }

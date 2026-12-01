@@ -13,6 +13,6 @@ export * from './format.ts';
 export { Icon, type LucideIcon } from './icons.tsx';
 export * from './menus.tsx';
 export * from './page.tsx';
-export { DesignRoot, type DesignRootProps } from './root.tsx';
+export { Dark, DesignRoot, type DesignRootProps } from './root.tsx';
 export * from './rows.tsx';
 export * from './states.tsx';

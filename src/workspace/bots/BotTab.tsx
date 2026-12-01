@@ -5,22 +5,53 @@ import { BotRecovery } from './BotRecovery';
  * dashboard, so a card and its tab never disagree.
  */
 
-import type { BotActionTarget } from '@terminay/protocol';
-import { useEffect, useRef, useState } from 'react';
+import {
+	Banner,
+	Body,
+	Button,
+	Dark,
+	EmptyState,
+	EntityHeader,
+	Icon,
+	MenuButton,
+	Page,
+	PageHeader,
+	type Place,
+	Placeholder,
+	PlaceRows,
+	STATUSES,
+	Status,
+	Tabs,
+	usePageWide,
+} from '@terminay/design-system';
+import type { BotActionTarget, BotProfile } from '@terminay/protocol';
+import {
+	Box,
+	CalendarClock,
+	History,
+	type LucideIcon,
+	NotebookText,
+	UserRound,
+} from 'lucide-react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { BotAvatar } from './BotAvatar';
 import { BotChat } from './BotChat';
 import {
+	BOT_ENVIRONMENT_TAB_LABELS,
 	BotEnvironmentPanel,
 	type BotEnvironmentSubTab,
 } from './BotEnvironmentPanel';
 import { BotMemoriesPanel } from './BotMemoriesPanel';
 import { BotProfilePanel } from './BotProfilePanel';
 import { BotSessionsPanel, type SessionsTrigger } from './BotSessionsPanel';
-import { BotSettingsMenu } from './BotSettingsMenu';
 import { BotTriggersPanel } from './BotTriggersPanel';
 import type { BotActionReveal } from './botActions';
 import { subscribeBotFocus } from './botFocus';
-import { BOT_ACTIVITY_LABELS, botActivity } from './botsModel';
+import {
+	type BotActivity,
+	botActivity,
+	ENVIRONMENT_STATUS,
+} from './botsModel';
 import type { BotTabHost } from './botTabHost';
 import type { ServerBots } from './useServerBots';
 import '../../components/AgentStatusIndicator.css';
@@ -35,12 +66,25 @@ export const BOT_CONFIG_TABS = [
 	'sessions',
 ] as const;
 export type BotConfigTab = (typeof BOT_CONFIG_TABS)[number];
+/** The machine's state in the shared status words, as one line. */
+function machineWords(environment: keyof typeof ENVIRONMENT_STATUS): string {
+	const { status, detail } = ENVIRONMENT_STATUS[environment];
+	return detail ? `${STATUSES[status]}, ${detail}` : STATUSES[status];
+}
+
 const CONFIG_LABELS: Readonly<Record<BotConfigTab, string>> = {
 	profile: 'Profile',
 	environment: 'Environment',
 	memories: 'Memories',
 	triggers: 'Triggers',
 	sessions: 'Sessions',
+};
+const CONFIG_ICONS: Readonly<Record<BotConfigTab, LucideIcon>> = {
+	profile: UserRound,
+	environment: Box,
+	memories: NotebookText,
+	triggers: CalendarClock,
+	sessions: History,
 };
 
 export function BotTab({
@@ -60,6 +104,9 @@ export function BotTab({
 }>) {
 	const [mode, setMode] = useState<'chat' | 'configure'>('chat');
 	const [configTab, setConfigTab] = useState<BotConfigTab>('profile');
+	// Under 600px Configure's places are rows behind the back link; this says
+	// the rows are showing. A wide tab always shows a place.
+	const [index, setIndex] = useState(false);
 	const [envTab, setEnvTab] = useState<BotEnvironmentSubTab>('overview');
 	const [chatSessionId, setChatSessionId] = useState<string>();
 	// Sessions filtered to one trigger, entered from that trigger's Sessions
@@ -113,34 +160,34 @@ export function BotTab({
 
 	if (server === undefined)
 		return (
-			<div className="bots-ui" data-terminay-bot-tab="unavailable">
-				<div className="bots-placeholder">
-					<b>Server not connected</b>
-					<span>This bot's server is not attached right now.</span>
+			<Dark>
+				<div className="bots-ui" data-terminay-bot-tab="unavailable">
+					<Page label="Bot">
+						<EmptyState text="This bot's server is not connected right now." />
+					</Page>
 				</div>
-			</div>
+			</Dark>
 		);
 	if (bot === undefined)
 		return (
-			<div className="bots-ui" data-terminay-bot-tab="missing">
-				<div className="bots-placeholder">
-					{server.status === 'loading' ? (
-						<span>Loading bot…</span>
-					) : (
-						<>
-							<b>This bot no longer exists</b>
-							<span>It was deleted, or you no longer have access to it.</span>
-							<button
-								type="button"
-								className="bots-btn"
-								onClick={() => host.close()}
-							>
-								Close tab
-							</button>
-						</>
-					)}
+			<Dark>
+				<div className="bots-ui" data-terminay-bot-tab="missing">
+					<Page label="Bot">
+						{server.status === 'loading' ? (
+							<Placeholder mark two waitingFor="Loading bot" />
+						) : (
+							<EmptyState
+								text="This bot no longer exists. It was deleted, or you no longer have access to it."
+								action={{
+									label: 'Close tab',
+									kind: 'outlined',
+									onPress: () => host.close(),
+								}}
+							/>
+						)}
+					</Page>
 				</div>
-			</div>
+			</Dark>
 		);
 
 	const activity = botActivity(sessions, environment);
@@ -158,184 +205,337 @@ export function BotTab({
 									: 'Could not change bot availability',
 							),
 						);
+	const openTab = (tab: BotConfigTab) => {
+		if (tab === 'sessions') setSessionsTrigger(undefined);
+		setMemoryIndexRequest(undefined);
+		setConfigTab(tab);
+		setIndex(false);
+	};
+	const places: Place[] = BOT_CONFIG_TABS.map((tab) => ({
+		id: tab,
+		label: CONFIG_LABELS[tab],
+		icon: <Icon of={CONFIG_ICONS[tab]} />,
+		detail:
+			tab === 'profile'
+				? `${agent?.displayName ?? bot.agentId} / ${bot.modelId ?? 'Default model'}`
+				: tab === 'environment'
+					? machineWords(environment)
+					: undefined,
+		count: counts[tab],
+		data: { 'data-terminay-bot-config-tab': tab },
+	}));
 	return (
-		<div
-			className="bots-ui bots-tab"
-			data-terminay-bot-tab={bot.id}
-			data-terminay-bot-mode={mode}
-			onPointerDownCapture={interacted}
-			onKeyDownCapture={interacted}
-		>
-			<header className="bots-ahead">
-				<BotAvatar bot={bot} activity={activity} size="md" />
-				<div className="bots-ahead__name">
-					<b>{bot.name}</b>
-					<span>
-						{agent?.displayName ?? bot.agentId}
-						{' / '}
-						{bot.modelId ?? 'Default model'}
-						{' · container '}
-						<code>{`terminay-bot-${bot.id}`}</code>
-					</span>
-				</div>
-				<span
-					className={`bots-chip bots-chip--small bots-chip--${activity}${bot.enabled === false ? ' bots-ahead__chip--disabled' : ''}`}
-				>
-					{bot.enabled === false ? 'Disabled' : BOT_ACTIVITY_LABELS[activity]}
-				</span>
-				{toggleAvailability === undefined ? null : (
-					<button
-						type="button"
-						className="bots-btn bots-btn--sm bots-ahead__wide"
-						onClick={toggleAvailability}
+		<Dark>
+			<div
+				className="bots-ui bots-tab"
+				data-terminay-bot-tab={bot.id}
+				data-terminay-bot-mode={mode}
+				onPointerDownCapture={interacted}
+				onKeyDownCapture={interacted}
+			>
+				<Page panes label={bot.name} data={{ 'data-entity': '' }}>
+					<BotTabHeader
+						bot={bot}
+						activity={activity}
+						agentLine={
+							<>
+								{agent?.displayName ?? bot.agentId}
+								{' / '}
+								{bot.modelId ?? 'Default model'}
+								{' · container '}
+								<code>{`terminay-bot-${bot.id}`}</code>
+							</>
+						}
+						mode={mode}
+						onMode={setMode}
+						onToggleEnabled={toggleAvailability}
+						places={places}
+						place={configTab}
+						onPlace={(tab) => openTab(tab as BotConfigTab)}
+						inside={
+							configTab === 'environment' && envTab !== 'overview'
+								? {
+										title: BOT_ENVIRONMENT_TAB_LABELS[envTab],
+										onBack: () => setEnvTab('overview'),
+									}
+								: undefined
+						}
+						index={index}
+						onIndex={() => setIndex(true)}
 					>
-						{bot.enabled === false ? 'Enable bot' : 'Disable bot'}
-					</button>
-				)}
-				<fieldset className="bots-seg bots-ahead__wide" aria-label="Bot view">
-					<button
-						type="button"
-						className={mode === 'chat' ? 'bots-seg--on' : ''}
-						aria-pressed={mode === 'chat'}
-						onClick={() => setMode('chat')}
-						data-terminay-bot-mode-button="chat"
-					>
-						Chat
-					</button>
-					<button
-						type="button"
-						className={mode === 'configure' ? 'bots-seg--on' : ''}
-						aria-pressed={mode === 'configure'}
-						onClick={() => setMode('configure')}
-						data-terminay-bot-mode-button="configure"
-					>
-						Configure
-					</button>
-				</fieldset>
-				<BotSettingsMenu
-					mode={mode}
-					onMode={setMode}
-					enabled={bot.enabled !== false}
-					onToggleEnabled={toggleAvailability}
-					visible={host.isVisible}
-				/>
-			</header>
-			<BotRecovery server={server} botId={bot.id} visible={host.isVisible} />
-			{availabilityError ? (
-				<div role="alert" className="bots-note bots-note--error">
-					{availabilityError}
-				</div>
-			) : null}
-			{mode === 'chat' ? (
-				<BotChat
-					server={server}
-					bot={bot}
-					sessions={sessions}
-					environment={environment}
-					sessionId={chatSessionId}
-					onSessionChange={setChatSessionId}
-					draft={draft}
-					onDraftChange={setDraft}
-					visible={host.isVisible}
-					interaction={interaction}
-					{...(onRevealAction
-						? {
-								onRevealAction: (target: BotActionTarget) =>
-									onRevealAction(server.serverId, target),
-							}
-						: {})}
-					onConfigure={(tab, sub) => {
-						if (tab === 'sessions') setSessionsTrigger(undefined);
-						setMemoryIndexRequest(undefined);
-						setConfigTab(tab);
-						if (sub !== undefined) setEnvTab(sub);
-						setMode('configure');
-					}}
-					focusMessageId={messageFocus}
-					onMessageFocused={() => setMessageFocus(undefined)}
-					onOpenMemoryIndex={() => {
-						setMemoryIndexRequest((count) => (count ?? 0) + 1);
-						setConfigTab('memories');
-						setMode('configure');
-					}}
-				/>
-			) : (
-				<div className="bots-cfg">
-					<div className="bots-ctabs" role="tablist" aria-label="Configure">
-						{BOT_CONFIG_TABS.map((tab) => (
-							<button
-								key={tab}
-								type="button"
-								role="tab"
-								aria-selected={configTab === tab}
-								className={configTab === tab ? 'bots-ctabs--on' : ''}
-								onClick={() => {
-									if (tab === 'sessions') setSessionsTrigger(undefined);
-									setMemoryIndexRequest(undefined);
-									setConfigTab(tab);
-								}}
-								data-terminay-bot-config-tab={tab}
-							>
-								{CONFIG_LABELS[tab]}
-								{counts[tab] === undefined ? null : (
-									<span className="bots-ctabs__count">{counts[tab]}</span>
+						{(showIndex) => (
+							<>
+								<BotRecovery
+									server={server}
+									botId={bot.id}
+									visible={host.isVisible}
+								/>
+								{availabilityError ? (
+									<Banner
+										role="alert"
+										title="The bot's availability did not change"
+										detail={availabilityError}
+									/>
+								) : null}
+								{mode === 'chat' ? (
+									<BotChat
+										server={server}
+										bot={bot}
+										sessions={sessions}
+										environment={environment}
+										sessionId={chatSessionId}
+										onSessionChange={setChatSessionId}
+										draft={draft}
+										onDraftChange={setDraft}
+										visible={host.isVisible}
+										interaction={interaction}
+										{...(onRevealAction
+											? {
+													onRevealAction: (target: BotActionTarget) =>
+														onRevealAction(server.serverId, target),
+												}
+											: {})}
+										onConfigure={(tab, sub) => {
+											openTab(tab);
+											if (sub !== undefined) setEnvTab(sub);
+											setMode('configure');
+										}}
+										focusMessageId={messageFocus}
+										onMessageFocused={() => setMessageFocus(undefined)}
+										onOpenMemoryIndex={() => {
+											setMemoryIndexRequest((count) => (count ?? 0) + 1);
+											setConfigTab('memories');
+											setIndex(false);
+											setMode('configure');
+										}}
+									/>
+								) : showIndex ? (
+									<Body>
+										<PlaceRows
+											places={places}
+											onPlace={(tab) => openTab(tab as BotConfigTab)}
+										/>
+									</Body>
+								) : (
+									<div className="bots-cbody" role="tabpanel">
+										{configTab === 'profile' ? (
+											<BotProfilePanel
+												server={server}
+												bot={bot}
+												onDeleted={(warning) => host.close(warning)}
+											/>
+										) : configTab === 'environment' ? (
+											<BotEnvironmentPanel
+												server={server}
+												bot={bot}
+												tab={envTab}
+												onTabChange={setEnvTab}
+												visible={host.isVisible}
+											/>
+										) : configTab === 'memories' ? (
+											<BotMemoriesPanel
+												server={server}
+												bot={bot}
+												selectIndex={memoryIndexRequest}
+											/>
+										) : configTab === 'triggers' ? (
+											<BotTriggersPanel
+												server={server}
+												bot={bot}
+												onShowSessions={(trigger) => {
+													setSessionsTrigger(trigger);
+													setChatSessionId(undefined);
+													setConfigTab('sessions');
+												}}
+											/>
+										) : (
+											<BotSessionsPanel
+												onOpenTriggers={() => setConfigTab('triggers')}
+												selectedId={chatSessionId}
+												server={server}
+												bot={bot}
+												trigger={sessionsTrigger}
+												onClearTrigger={() => setSessionsTrigger(undefined)}
+												onOpenInChat={(sessionId) => {
+													setChatSessionId(sessionId);
+													setMode('chat');
+												}}
+												onOpenMessage={(messageId) => {
+													setMessageFocus(messageId);
+													setMode('chat');
+												}}
+											/>
+										)}
+									</div>
 								)}
-							</button>
-						))}
-					</div>
-					<div className="bots-cbody" role="tabpanel">
-						{configTab === 'profile' ? (
-							<BotProfilePanel
-								server={server}
-								bot={bot}
-								onDeleted={(warning) => host.close(warning)}
-							/>
-						) : configTab === 'environment' ? (
-							<BotEnvironmentPanel
-								server={server}
-								bot={bot}
-								tab={envTab}
-								onTabChange={setEnvTab}
-								visible={host.isVisible}
-							/>
-						) : configTab === 'memories' ? (
-							<BotMemoriesPanel
-								server={server}
-								bot={bot}
-								selectIndex={memoryIndexRequest}
-							/>
-						) : configTab === 'triggers' ? (
-							<BotTriggersPanel
-								server={server}
-								bot={bot}
-								onShowSessions={(trigger) => {
-									setSessionsTrigger(trigger);
-									setChatSessionId(undefined);
-									setConfigTab('sessions');
-								}}
-							/>
-						) : (
-							<BotSessionsPanel
-								onOpenTriggers={() => setConfigTab('triggers')}
-								selectedId={chatSessionId}
-								server={server}
-								bot={bot}
-								trigger={sessionsTrigger}
-								onClearTrigger={() => setSessionsTrigger(undefined)}
-								onOpenInChat={(sessionId) => {
-									setChatSessionId(sessionId);
-									setMode('chat');
-								}}
-								onOpenMessage={(messageId) => {
-									setMessageFocus(messageId);
-									setMode('chat');
-								}}
-							/>
+							</>
 						)}
-					</div>
-				</div>
-			)}
-		</div>
+					</BotTabHeader>
+				</Page>
+			</div>
+		</Dark>
+	);
+}
+
+type Mode = 'chat' | 'configure';
+
+/**
+ * The bot's header, kept on screen at every depth, then what is under it.
+ * From 600px it names the agent and offers the two views and Disable bot;
+ * under 600px those are in one menu, and Configure's places are rows behind
+ * a back link.
+ */
+function BotTabHeader({
+	bot,
+	activity,
+	agentLine,
+	mode,
+	onMode,
+	onToggleEnabled,
+	places,
+	place,
+	onPlace,
+	inside,
+	index,
+	onIndex,
+	children,
+}: Readonly<{
+	bot: BotProfile;
+	activity: BotActivity;
+	agentLine: ReactNode;
+	mode: Mode;
+	onMode: (mode: Mode) => void;
+	/** Absent when the server cannot change a bot's availability. */
+	onToggleEnabled: (() => void) | undefined;
+	places: Place[];
+	place: string;
+	onPlace: (place: string) => void;
+	/** Something opened inside the place. Its back link takes the tabs' row. */
+	inside: Readonly<{ title: string; onBack: () => void }> | undefined;
+	/** The phone's list of places is showing in place of one of them. */
+	index: boolean;
+	onIndex: () => void;
+	children: (showIndex: boolean) => ReactNode;
+}>) {
+	const wide = usePageWide();
+	const disabled = bot.enabled === false;
+	const availability = disabled ? 'Enable bot' : 'Disable bot';
+	const shown = places.find((each) => each.id === place);
+	const showIndex = !wide && index;
+	return (
+		<>
+			<div className="tds-header" data-terminay-bot-header="true">
+				<EntityHeader
+					name={
+						<>
+							<span data-terminay-bot-name="true">{bot.name}</span>
+							{wide ? (
+								<span
+									className="bots-tab__agent"
+									data-terminay-bot-agent-line="true"
+								>
+									{agentLine}
+								</span>
+							) : null}
+						</>
+					}
+					avatar={<BotAvatar bot={bot} activity={activity} size="hd" />}
+					status={
+						<span
+							className={wide || disabled ? undefined : 'tds-sr'}
+							data-terminay-bot-status={disabled ? 'disabled' : activity}
+						>
+							{disabled ? (
+								<Status status="stopped" detail="turned off" />
+							) : (
+								<Status status={activity} />
+							)}
+						</span>
+					}
+					actions={
+						wide ? (
+							<>
+								{onToggleEnabled === undefined ? null : (
+									<Button onClick={onToggleEnabled}>{availability}</Button>
+								)}
+								<fieldset className="bots-tab__views" aria-label="Bot view">
+									<Button
+										pressed={mode === 'chat'}
+										onClick={() => onMode('chat')}
+										data-terminay-bot-mode-button="chat"
+									>
+										Chat
+									</Button>
+									<Button
+										pressed={mode === 'configure'}
+										onClick={() => onMode('configure')}
+										data-terminay-bot-mode-button="configure"
+									>
+										Configure
+									</Button>
+								</fieldset>
+							</>
+						) : (
+							<MenuButton
+								icon="more"
+								label="Bot settings"
+								data={{ 'data-terminay-bot-settings': 'true' }}
+								items={[
+									{
+										id: 'chat',
+										label: 'Chat',
+										checked: mode === 'chat',
+										onSelect: () => onMode('chat'),
+										data: { 'data-terminay-bot-settings-item': 'chat' },
+									},
+									{
+										id: 'configure',
+										label: 'Configure',
+										checked: mode === 'configure',
+										onSelect: () => onMode('configure'),
+										data: { 'data-terminay-bot-settings-item': 'configure' },
+									},
+									...(onToggleEnabled === undefined
+										? []
+										: [
+												{
+													id: 'availability',
+													label: availability,
+													line: true,
+													onSelect: onToggleEnabled,
+													data: {
+														'data-terminay-bot-settings-item': 'availability',
+													} as const,
+												},
+											]),
+								]}
+							/>
+						)
+					}
+				/>
+				{mode !== 'configure' ? null : inside !== undefined &&
+					shown !== undefined &&
+					!showIndex ? (
+					<PageHeader
+						title={inside.title}
+						back={{ label: shown.label, onPress: inside.onBack }}
+					/>
+				) : wide ? (
+					<Tabs
+						places={places}
+						place={place}
+						onPlace={onPlace}
+						label="Configure"
+					/>
+				) : showIndex || shown === undefined ? null : (
+					<PageHeader
+						title={shown.label}
+						back={{ label: bot.name, onPress: onIndex }}
+					/>
+				)}
+			</div>
+			{children(showIndex)}
+		</>
 	);
 }
 

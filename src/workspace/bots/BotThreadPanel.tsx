@@ -6,7 +6,7 @@
  */
 import type { BotIoTransport, BotMessagesClient } from '@terminay/client-core';
 import type { BotMessage, BotProfile } from '@terminay/protocol';
-import { X } from 'lucide-react';
+import { IconButton } from '@terminay/design-system';
 import {
 	type ReactNode,
 	useCallback,
@@ -350,16 +350,12 @@ export function BotThreadPanel({
 					<b>Thread</b>
 					<span className="bots-faint">{bot.name}</span>
 				</div>
-				<button
-					type="button"
-					className="bots-btn bots-btn--sm bots-btn--ghost bots-thread__close"
-					aria-label="Close thread"
-					title="Close thread"
+				<IconButton
+					icon="close"
+					label="Close thread"
 					data-terminay-bot-thread-close="true"
 					onClick={onClose}
-				>
-					<X size={16} aria-hidden="true" />
-				</button>
+				/>
 			</header>
 			<div
 				className="bots-scroll bots-thread__body"

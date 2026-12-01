@@ -65,10 +65,39 @@ export function useRoot(): Root {
 	return root;
 }
 
-/** Renders into the window's overlay layer. */
+/** The colours a part of the window is held to, or null to follow the system. */
+export const SchemeContext = createContext<'dark' | null>(null);
+
+/**
+ * Keeps what is inside it dark whatever the system's setting, along with the
+ * menus, sheets and confirmations opened from it. For a screen that sits in a
+ * workspace with no light theme.
+ */
+export function Dark({ children }: { children: ReactNode }) {
+	return (
+		<SchemeContext.Provider value="dark">
+			<div className="tds-dark" style={{ display: 'contents' }}>
+				{children}
+			</div>
+		</SchemeContext.Provider>
+	);
+}
+
+/** Renders into the window's overlay layer, in the colours of where it was opened. */
 export function Layer({ children }: { children: ReactNode }) {
 	const { layer } = useRoot();
-	return layer ? createPortal(children, layer) : null;
+	const scheme = useContext(SchemeContext);
+	if (!layer) return null;
+	return createPortal(
+		scheme ? (
+			<div className="tds-dark" style={{ display: 'contents' }}>
+				{children}
+			</div>
+		) : (
+			children
+		),
+		layer,
+	);
 }
 
 let closeOpen: (() => void) | null = null;

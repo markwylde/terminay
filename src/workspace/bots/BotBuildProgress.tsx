@@ -1,6 +1,24 @@
-import { formatDuration } from '@terminay/design-system';
+import {
+	Actions,
+	Banner,
+	Button,
+	CardPart,
+	Code,
+	Dark,
+	Form,
+	formatDuration,
+	IconButton,
+	Log,
+	Page,
+	PageHeader,
+	Placeholder,
+	Row,
+	Section,
+	Status,
+	StatusDot,
+	type StatusName,
+} from '@terminay/design-system';
 import type { BotBuildProgress, BotBuildStepState } from '@terminay/protocol';
-import { Check, ChevronRight, Circle, LoaderCircle, X } from 'lucide-react';
 import {
 	useCallback,
 	useEffect,
@@ -14,35 +32,17 @@ import { buildAcknowledgementsFor } from './buildAcknowledgements';
 import type { BotEngineView } from './useBotEngine';
 import { useNow } from './useNow';
 
-const labels: Record<BotBuildStepState, string> = {
-	pending: 'Waiting',
-	running: 'In progress',
-	completed: 'Complete',
-	cached: 'Cached',
-	failed: 'Failed',
+/** A build step's state in the shared status words. */
+const STEP_STATUS: Record<
+	BotBuildStepState,
+	Readonly<{ status: StatusName; detail?: string }>
+> = {
+	pending: { status: 'queued' },
+	running: { status: 'working' },
+	completed: { status: 'done' },
+	cached: { status: 'done', detail: 'cached' },
+	failed: { status: 'failed' },
 };
-function Marker({
-	state,
-	size = 16,
-}: {
-	state: BotBuildStepState;
-	size?: number;
-}) {
-	const Icon =
-		state === 'failed'
-			? X
-			: state === 'running'
-				? LoaderCircle
-				: state === 'completed' || state === 'cached'
-					? Check
-					: Circle;
-	return (
-		<span className={`bots-build__marker bots-build__marker--${state}`}>
-			<Icon size={size} aria-hidden="true" />
-			<span className="bots-sr">{labels[state]}</span>
-		</span>
-	);
-}
 /** How many banners show each build, so a banner that moves is not "left". */
 const mountedBanners = new Map<string, number>();
 
@@ -155,46 +155,39 @@ function ServerBuildBanner({
 			{dismissed ? null : (
 				<div
 					ref={banner}
-					className={`bots-build-banner bots-build-banner--${progress.state}`}
+					className="bots-build-banner"
 					data-terminay-build-banner-state={progress.state}
 				>
-					<button
-						type="button"
-						className="bots-build-banner__main"
-						onClick={() => setOpen(true)}
-						data-terminay-build-banner
-						title={[label, activity].filter(Boolean).join(' · ')}
-					>
-						<Marker
-							state={running ? 'running' : completed ? 'completed' : 'failed'}
-						/>
-						<span className="bots-build-banner__text">
-							{label ? `${label} · ` : ''}
-							{running
+					<Row
+						title={`${label ? `${label} · ` : ''}${
+							running
 								? (activity ?? 'Building bot image…')
 								: completed
 									? 'Bot image ready'
 									: progress.state === 'interrupted'
 										? 'Image build interrupted'
-										: 'Image build failed'}
-						</span>
-						<span className="bots-build-banner__link">
-							{completed ? 'Details' : 'View progress'}
-						</span>
-					</button>
-					{/* Failures stay: the banner is their only route back to Retry. */}
-					{completed ? (
-						<button
-							type="button"
-							className="bots-build-banner__close"
-							aria-label="Dismiss"
-							title="Dismiss"
-							onClick={() => dismissBuild(buildId)}
-							data-terminay-build-banner-dismiss
-						>
-							<X size={14} aria-hidden="true" />
-						</button>
-					) : null}
+										: 'Image build failed'
+						}`}
+						mark={
+							<StatusDot
+								status={running ? 'working' : completed ? 'done' : 'failed'}
+							/>
+						}
+						end="next"
+						onPress={() => setOpen(true)}
+						pressData={{ 'data-terminay-build-banner': '' }}
+						action={
+							/* Failures stay: the banner is their only route back to Retry. */
+							completed ? (
+								<IconButton
+									icon="close"
+									label="Dismiss"
+									onClick={() => dismissBuild(buildId)}
+									data-terminay-build-banner-dismiss
+								/>
+							) : undefined
+						}
+					/>
 				</div>
 			)}
 			{open ? (
@@ -304,125 +297,170 @@ function BuildProgressPage({
 		steps?.filter((s) => s.state === 'completed' || s.state === 'cached')
 			.length ?? 0;
 	const total = steps?.length ?? 0;
-	const headState: BotBuildStepState =
+	const state: StatusName =
 		progress?.state === 'completed'
-			? 'completed'
+			? 'done'
 			: progress?.state === 'running' || !progress
-				? 'running'
+				? 'working'
 				: 'failed';
+	const [outputOpen, setOutputOpen] = useState(false);
+	useEffect(() => setOutputOpen(false), [progress?.id]);
+	// Outside the window's root the shared parts have no sizes.
+	const host = document.querySelector('.tds-root') ?? document.body;
 	return createPortal(
-		<div
-			className="bots-ui bots-sheet-backdrop"
-			onMouseDown={(event) => {
-				if (event.target === event.currentTarget) onBack();
-			}}
-		>
+		<Dark>
 			<div
-				ref={root}
-				className="bots-sheet bots-build-page"
-				role="dialog"
-				aria-modal="true"
-				aria-labelledby="bots-build-title"
-				data-terminay-build-page
-				data-terminay-build-id={progress?.id}
-				data-terminay-build-state={progress?.state}
+				className="bots-ui bots-sheet-backdrop"
+				onMouseDown={(event) => {
+					if (event.target === event.currentTarget) onBack();
+				}}
 			>
-				<header className="bots-sheet__head">
-					<Marker state={headState} size={18} />
-					<div className="bots-grow">
-						<p className="bots-lab">
-							Bot environment{label ? ` · ${label}` : ''}
-						</p>
-						<h1 id="bots-build-title" aria-live="polite">
-							{outcome}
-						</h1>
-						<p className="bots-faint">
-							{progress
-								? `${formatDuration(elapsed)} · ${done} of ${total} steps`
-								: 'Reading build progress…'}
-						</p>
-					</div>
-					<button
-						type="button"
-						className="bots-iconbtn"
-						aria-label="Close"
-						title="Close (Esc)"
-						onClick={onBack}
-					>
-						<X size={16} aria-hidden="true" />
-					</button>
-				</header>
 				<div
-					className={`bots-sheet__bar bots-sheet__bar--${headState}`}
-					role="progressbar"
-					aria-label="Build progress"
-					aria-valuemin={0}
-					aria-valuemax={total}
-					aria-valuenow={done}
+					ref={root}
+					className="bots-sheet bots-build-page"
+					role="dialog"
+					aria-modal="true"
+					aria-labelledby="bots-build-title"
+					data-terminay-build-page
+					data-terminay-build-id={progress?.id}
+					data-terminay-build-state={progress?.state}
 				>
-					<span style={{ width: `${total ? (done / total) * 100 : 0}%` }} />
-				</div>
-				<div className="bots-sheet__body">
-					{engine.error || !engine.status ? (
-						<p role="status" className="bots-note bots-note--warn">
-							Connection unavailable. Reconnecting will restore the latest build
-							progress.
-						</p>
-					) : null}
-					{progress?.previousImageAvailable &&
-					progress.state !== 'completed' ? (
-						<p className="bots-note">
-							Your previous successful image remains available.
-						</p>
-					) : null}
-					<ol className="bots-build-timeline" aria-label="Image build steps">
-						{steps?.map((step) => (
-							<BuildStep key={`${progress?.id}:${step.id}`} step={step} />
-						))}
-					</ol>
-					{progress?.truncated ? (
-						<p className="bots-faint bots-sheet__foot-note">
-							Some output is unavailable after restart or was truncated to keep
-							this view bounded.
-						</p>
-					) : null}
-					{progress ? (
-						<details
-							key={progress.id}
-							className="bots-build-output"
-							onToggle={(event) => {
-								if (event.currentTarget.open)
-									void engine
-										.readBuildLog()
-										.then(setLog, () => setLog('Build output is unavailable.'));
-							}}
+					<Page
+						label="Image build"
+						header={
+							<PageHeader
+								title={
+									<span id="bots-build-title" aria-live="polite">
+										{outcome}
+									</span>
+								}
+								actions={
+									<IconButton
+										icon="close"
+										label="Close"
+										shortcut="Esc"
+										onClick={onBack}
+									/>
+								}
+							/>
+						}
+					>
+						<div
+							className="bots-sheet__bar"
+							data-status={state}
+							role="progressbar"
+							aria-label="Build progress"
+							aria-valuemin={0}
+							aria-valuemax={total}
+							aria-valuenow={done}
 						>
-							<summary>
-								<ChevronRight size={14} aria-hidden="true" /> All build output
-							</summary>
-							<pre>{log ?? 'Reading output…'}</pre>
-							<p className="bots-faint">The most recent 256 KiB is retained.</p>
-						</details>
-					) : null}
+							<span style={{ width: `${total ? (done / total) * 100 : 0}%` }} />
+						</div>
+						{engine.error || !engine.status ? (
+							<Banner
+								role="status"
+								title="Connection unavailable"
+								detail="Reconnecting will restore the latest build progress."
+							/>
+						) : null}
+						{progress?.previousImageAvailable &&
+						progress.state !== 'completed' ? (
+							<Banner
+								role="status"
+								title="Your previous successful image remains available"
+							/>
+						) : null}
+						<Section title={`Bot environment${label ? ` · ${label}` : ''}`}>
+							<Form card label="Build">
+								{progress ? (
+									<Row
+										title="Build"
+										value={
+											<Status status={state} detail={formatDuration(elapsed)} />
+										}
+									/>
+								) : (
+									<Placeholder waitingFor="Reading build progress" />
+								)}
+								{progress ? (
+									<Row title="Completed" value={`${done} of ${total} steps`} />
+								) : null}
+								{progress &&
+								['failed', 'interrupted'].includes(progress.state) ? (
+									<Actions>
+										<Button
+											kind="primary"
+											off={engine.busy || !engine.status?.available}
+											onClick={() => {
+												if (engine.busy || !engine.status?.available) return;
+												setLog(undefined);
+												engine.buildImage();
+											}}
+										>
+											Retry build
+										</Button>
+									</Actions>
+								) : null}
+							</Form>
+						</Section>
+						{steps && steps.length > 0 ? (
+							<Section title="Steps">
+								<Form card label="Image build steps">
+									{/* biome-ignore lint/a11y/useSemanticElements: the card's parts are divs. */}
+									<div role="list" aria-label="Image build steps">
+										{steps.map((step) => (
+											<BuildStep
+												key={`${progress?.id}:${step.id}`}
+												step={step}
+											/>
+										))}
+									</div>
+									{progress?.truncated ? (
+										<CardPart help="Some output is unavailable after restart or was truncated to keep this view bounded." />
+									) : null}
+								</Form>
+							</Section>
+						) : null}
+						{progress ? (
+							<Section title="Output" key={progress.id}>
+								<Form card label="Output">
+									<Row
+										title="All build output"
+										detail="The most recent 256 KiB is retained"
+										action={
+											<Button
+												aria-expanded={outputOpen}
+												onClick={() => {
+													setOutputOpen((was) => !was);
+													if (!outputOpen)
+														void engine
+															.readBuildLog()
+															.then(setLog, () =>
+																setLog('Build output is unavailable.'),
+															);
+												}}
+											>
+												{outputOpen ? 'Hide' : 'Show'}
+											</Button>
+										}
+									/>
+									{outputOpen ? (
+										<CardPart className="bots-build-output">
+											{log === undefined ? (
+												<Placeholder waitingFor="Reading output" />
+											) : (
+												<Log lines={log.split('\n')} label="All build output" />
+											)}
+										</CardPart>
+									) : null}
+								</Form>
+							</Section>
+						) : null}
+					</Page>
 				</div>
-				{progress && ['failed', 'interrupted'].includes(progress.state) ? (
-					<footer className="bots-sheet__foot">
-						<button
-							type="button"
-							className="bots-btn bots-btn--primary"
-							disabled={engine.busy || !engine.status?.available}
-							onClick={() => {
-								setLog(undefined);
-								engine.buildImage();
-							}}
-						>
-							Retry build
-						</button>
-					</footer>
-				) : null}
 			</div>
-		</div>,
-		document.body,
+		</Dark>,
+		host,
 	);
 }
 
@@ -431,40 +469,44 @@ function BuildStep({ step }: { step: BotBuildProgress['steps'][number] }) {
 	useEffect(() => {
 		if (step.state === 'failed') setOpen(true);
 	}, [step.state]);
+	const { status, detail } = STEP_STATUS[step.state];
 	return (
-		<li
-			className={`bots-build-step bots-build-step--${step.state}`}
-			data-terminay-build-step={step.state}
-		>
-			<div className="bots-build-step__row">
-				<Marker state={step.state} size={12} />
-				<h2>{step.description}</h2>
-				<span className="bots-build-step__state">{labels[step.state]}</span>
-				{step.log ? (
-					<button
-						type="button"
-						className="bots-build-step__toggle"
-						aria-expanded={open}
-						aria-label={`${open ? 'Hide' : 'Show'} output for ${step.description}`}
-						title={open ? 'Hide output' : 'Show output'}
-						onClick={() => setOpen((v) => !v)}
-					>
-						<ChevronRight size={14} aria-hidden="true" />
-					</button>
-				) : (
-					<span className="bots-build-step__toggle" aria-hidden="true" />
-				)}
-			</div>
+		// biome-ignore lint/a11y/useSemanticElements: the card's parts are divs.
+		<div role="listitem" data-terminay-build-step={step.state}>
+			<Row
+				title={
+					// biome-ignore lint/a11y/useSemanticElements: a heading inside the row's title, which is a span.
+					<span role="heading" aria-level={3}>
+						{step.description}
+					</span>
+				}
+				wrap
+				value={<Status status={status} detail={detail} />}
+				action={
+					step.log ? (
+						<Button
+							kind="quiet"
+							aria-expanded={open}
+							aria-label={`${open ? 'Hide' : 'Show'} output for ${step.description}`}
+							onClick={() => setOpen((v) => !v)}
+						>
+							{open ? 'Hide output' : 'Show output'}
+						</Button>
+					) : undefined
+				}
+			/>
 			{step.log && open ? (
-				<div className="bots-build-step__log">
-					<pre>{step.log}</pre>
-					{step.truncated ? (
-						<p className="bots-faint">
-							Showing the most recent output for this step.
-						</p>
-					) : null}
-				</div>
+				<CardPart
+					className="bots-build-output"
+					help={
+						step.truncated
+							? 'Showing the most recent output for this step.'
+							: undefined
+					}
+				>
+					<Code>{step.log}</Code>
+				</CardPart>
 			) : null}
-		</li>
+		</div>
 	);
 }

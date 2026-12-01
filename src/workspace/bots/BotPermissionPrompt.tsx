@@ -1,4 +1,6 @@
+import { Button, Status } from '@terminay/design-system';
 import type { BotPermission } from '@terminay/protocol';
+
 export function PermissionPrompt({
 	permission,
 	onDecide,
@@ -20,20 +22,20 @@ export function PermissionPrompt({
 			aria-label="Permission request"
 			data-terminay-bot-permission={permission.id}
 		>
-			<span className="bots-lab">Needs you</span>
+			<span className="bots-ask__status">
+				<Status status="needs-you" />
+			</span>
 			<b>{title}</b>
 			<div className="bots-ask__options">
 				{permission.options.map((option) => (
-					<button
+					<Button
 						key={option.optionId}
-						type="button"
-						className={`bots-btn bots-btn--sm${option.kind.startsWith('allow') ? ' bots-btn--primary' : ''}`}
-						disabled={disabled}
+						off={disabled}
 						onClick={() => onDecide(option.optionId)}
 						data-terminay-bot-permission-option={option.optionId}
 					>
 						{option.name}
-					</button>
+					</Button>
 				))}
 			</div>
 		</fieldset>

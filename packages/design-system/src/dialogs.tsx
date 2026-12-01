@@ -10,7 +10,7 @@ import {
 	useState,
 } from 'react';
 import { Button } from './buttons.tsx';
-import { Layer, useFocusReturn, useOnlyOverlay, useRoot } from './root.tsx';
+import { Layer, SchemeContext, useFocusReturn, useOnlyOverlay, useRoot } from './root.tsx';
 
 const FOCUSABLE =
 	'button:not([tabindex="-1"]), [href], input, textarea, select, [tabindex]:not([tabindex="-1"])';
@@ -91,7 +91,8 @@ export function Confirm({ open, title, body, verb, danger = true, onAnswer, data
 }
 
 export type ConfirmQuestion = Pick<ConfirmProps, 'title' | 'body' | 'verb' | 'danger'>;
-type Question = ConfirmQuestion;
+/** A question, and the colours of the place that asked it. */
+type Question = ConfirmQuestion & { scheme?: 'dark' | null };
 type Ask = (question: Question) => Promise<boolean>;
 
 /** The mounted provider's `ask`, for code that is not a component. */
@@ -127,24 +128,27 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 	return (
 		<ConfirmContext.Provider value={ask}>
 			{children}
-			<Confirm
-				title=""
-				body=""
-				verb=""
-				{...question}
-				open={question !== null}
-				onAnswer={(yes) => {
-					setQuestion(null);
-					answer.current?.(yes);
-					answer.current = null;
-				}}
-			/>
+			<SchemeContext.Provider value={question?.scheme ?? null}>
+				<Confirm
+					title=""
+					body=""
+					verb=""
+					{...question}
+					open={question !== null}
+					onAnswer={(yes) => {
+						setQuestion(null);
+						answer.current?.(yes);
+						answer.current = null;
+					}}
+				/>
+			</SchemeContext.Provider>
 		</ConfirmContext.Provider>
 	);
 }
 
-export function useConfirm(): (question: Question) => Promise<boolean> {
+export function useConfirm(): (question: ConfirmQuestion) => Promise<boolean> {
 	const ask = useContext(ConfirmContext);
+	const scheme = useContext(SchemeContext);
 	if (!ask) throw new Error('useConfirm needs a ConfirmProvider above it.');
-	return ask;
+	return useCallback((question: ConfirmQuestion) => ask({ ...question, scheme }), [ask, scheme]);
 }

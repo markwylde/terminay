@@ -34,6 +34,12 @@ import {
 	ContextMenu,
 	type ContextMenuItem,
 } from '../../components/ContextMenu';
+import {
+	Banner,
+	Button,
+	EmptyState,
+	Placeholder,
+} from '@terminay/design-system';
 import { saveDownload } from '../../host/nativeActions';
 import { formatBytes } from './BotEnvironmentPanel';
 import { BotPaneSeparator } from './BotPaneSeparator';
@@ -515,24 +521,22 @@ export function BotFilesView({
 							/>
 						</form>
 					) : (
-						<button
-							type="button"
-							className="bots-btn bots-btn--sm"
-							disabled={files === undefined}
+						<Button
+							icon={FolderPlus}
+							off={files === undefined}
 							onClick={() => setNewFolder(true)}
 						>
-							<FolderPlus size={13} aria-hidden="true" /> New folder
-						</button>
+							New folder
+						</Button>
 					)}
-					<button
-						type="button"
-						className="bots-btn bots-btn--sm"
-						disabled={files === undefined}
+					<Button
+						icon={Upload}
+						off={files === undefined}
 						onClick={() => upload.current?.click()}
 						data-terminay-bot-files-upload="true"
 					>
-						<Upload size={13} aria-hidden="true" /> Upload
-					</button>
+						Upload
+					</Button>
 					<input
 						ref={upload}
 						type="file"
@@ -545,8 +549,14 @@ export function BotFilesView({
 					/>
 				</div>
 			</div>
-			{error ? <div className="bots-note bots-note--error">{error}</div> : null}
-			{progress ? <div className="bots-note">{progress}</div> : null}
+			{error ? (
+				<Banner
+					role="alert"
+					title={error}
+					data={{ 'data-terminay-bot-files-error': 'true' }}
+				/>
+			) : null}
+			{progress ? <Banner title={progress} /> : null}
 			<div
 				className="bots-files__body"
 				ref={row.rowRef}
@@ -554,9 +564,13 @@ export function BotFilesView({
 			>
 				<div className="bots-scroll bots-files__list">
 					{entries === undefined ? (
-						<p className="bots-faint bots-pad">
-							{files === undefined ? 'Opening the bot’s home…' : 'Loading…'}
-						</p>
+						<Placeholder
+							rows={4}
+							mark
+							waitingFor={
+								files === undefined ? 'Opening the bot’s home' : 'Loading'
+							}
+						/>
 					) : (
 						<table className="bots-tbl">
 							<thead>
@@ -676,9 +690,8 @@ export function BotFilesView({
 															setConfirmDelete(undefined);
 														}}
 													>
-														<button
-															type="button"
-															className="bots-btn bots-btn--sm bots-btn--danger"
+														<Button
+															kind="danger"
 															autoFocus
 															aria-label={`Delete ${entry.name}`}
 															onClick={() => {
@@ -688,17 +701,15 @@ export function BotFilesView({
 															}}
 														>
 															Delete
-														</button>
-														<button
-															type="button"
-															className="bots-btn bots-btn--sm"
+														</Button>
+														<Button
 															onClick={() => {
 																restoreFocus.current = entry.name;
 																setConfirmDelete(undefined);
 															}}
 														>
 															Cancel
-														</button>
+														</Button>
 													</div>
 												) : (
 													<button
@@ -741,10 +752,11 @@ export function BotFilesView({
 							</tbody>
 						</table>
 					)}
+					{entries?.length === 0 ? (
+						<EmptyState text="This folder is empty." />
+					) : null}
 					{truncated ? (
-						<p className="bots-faint bots-pad">
-							This folder has more entries than can be listed.
-						</p>
+						<Banner title="This folder has more entries than can be listed" />
 					) : null}
 				</div>
 				{preview !== undefined ? (
@@ -754,13 +766,9 @@ export function BotFilesView({
 					<aside className="bots-card bots-files__preview" aria-label="Preview">
 						<div className="bots-toolbar bots-toolbar--tight">
 							<span className="bots-mono bots-faint">{preview.path}</span>
-							<button
-								type="button"
-								className="bots-link"
-								onClick={() => setPreview(undefined)}
-							>
+							<Button kind="quiet" onClick={() => setPreview(undefined)}>
 								Close
-							</button>
+							</Button>
 						</div>
 						{preview.kind === 'image' ? (
 							<img src={preview.url} alt={preview.path} />

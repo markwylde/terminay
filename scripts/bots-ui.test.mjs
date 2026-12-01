@@ -26,6 +26,7 @@ await build({
 	logLevel: 'silent',
 });
 const css = [
+	await readFile('packages/design-system/src/styles.css', 'utf8'),
 	await readFile('src/workspace/homeView.css', 'utf8'),
 	await readFile('src/workspace/bots/bots.css', 'utf8'),
 	(await readFile('src/App.css', 'utf8')).slice(
@@ -40,20 +41,23 @@ test.after(async () => {
 	await rm(directory, { recursive: true, force: true });
 });
 
-/** Chooses an option in one of the Bots grouped dropdowns. */
+/**
+ * Chooses an option in a choice, by the value it stores. The options open in
+ * the design system's layer, outside `scope`.
+ */
 async function pick(scope, label, value) {
+	const page = typeof scope.page === 'function' ? scope.page() : scope;
 	await scope.getByRole('combobox', { name: label, exact: true }).click();
-	await scope
-		.getByRole('listbox', { name: label, exact: true })
-		.locator(`[data-grouped-select-value="${value}"]`)
+	const list = page.getByRole('listbox', { name: label, exact: true });
+	await list
+		.locator(`[role="option"][data-value=${JSON.stringify(value)}]`)
 		.click();
 }
 
-/** The value a grouped dropdown currently holds. */
-function picked(scope, label) {
-	return scope
-		.getByRole('combobox', { name: label, exact: true })
-		.getAttribute('data-grouped-select-value');
+/** The value a choice currently holds. */
+async function picked(scope, label) {
+	const box = scope.getByRole('combobox', { name: label, exact: true });
+	return box.getAttribute('data-value');
 }
 
 const NOW = Date.now();
@@ -217,6 +221,7 @@ test('the dashboard shows each bot as a card, and filters them', async () => {
 	try {
 		await page.locator('[data-terminay-bot-card]').first().waitFor();
 		assert.equal(await page.locator('[data-terminay-bot-card]').count(), 3);
+		const filters = page.getByRole('group', { name: 'Show bots' });
 		assert.equal(
 			await page
 				.locator(`[data-terminay-bot-card="${OWL}"]`)
@@ -224,18 +229,27 @@ test('the dashboard shows each bot as a card, and filters them', async () => {
 			'needs-you',
 		);
 		assert.match(
-			await page.locator('[data-terminay-bots-filter="working"]').innerText(),
+			await filters.getByRole('button', { name: /^Working/ }).innerText(),
 			/1/,
 		);
+		// Each bot is a card of its own, with its actions as named buttons.
+		const owl = page.locator(`[data-terminay-bot-card="${OWL}"]`);
+		assert.equal(await owl.evaluate((card) => card.tagName), 'ARTICLE');
+		for (const name of ['Disable bot', 'Chat', 'Configure'])
+			await owl.getByRole('button', { name, exact: true }).waitFor();
+		await page
+			.locator('[data-terminay-bots-cards]')
+			.getByRole('button', { name: 'New bot', exact: true })
+			.waitFor();
 		await shot(page, 'dashboard');
-		await page.locator('[data-terminay-bots-filter="needs-you"]').click();
+		await filters.getByRole('button', { name: /^Needs you/ }).click();
 		assert.deepEqual(
 			await page
 				.locator('[data-terminay-bot-card]')
 				.evaluateAll((cards) => cards.map((c) => c.dataset.terminayBotCard)),
 			[OWL],
 		);
-		await page.locator('[data-terminay-bots-filter="all"]').click();
+		await filters.getByRole('button', { name: /^All bots/ }).click();
 		await page.locator('[data-terminay-bots-search]').fill('finch');
 		assert.equal(await page.locator('[data-terminay-bot-card]').count(), 1);
 	} finally {
@@ -339,8 +353,24 @@ test('New bot creates a bot with a name and an agent, then opens Configure', asy
 	const page = await open(FLEET);
 	try {
 		await page.locator('[data-terminay-bots-new]').click();
+		// Create bot always answers: it says what is missing and goes there.
+		const create = page.locator('[data-terminay-bots-new-create]');
+		assert.equal(await create.isDisabled(), false);
+		await page.locator('[data-terminay-bots-new-name]').fill('');
+		await create.click();
+		await page
+			.locator('[data-terminay-bots-new-dialog]')
+			.getByText('Give the bot a name.')
+			.waitFor();
+		assert.equal(
+			await page
+				.locator('[data-terminay-bots-new-name]')
+				.evaluate((field) => field === document.activeElement),
+			true,
+		);
+		assert.equal((await calls(page, 'save')).length, 0);
 		await page.locator('[data-terminay-bots-new-name]').fill('Wren');
-		await page.locator('[data-terminay-bots-new-create]').click();
+		await create.click();
 		await page.waitForFunction(() => window.__opened.length > 0);
 		const [save] = await calls(page, 'save');
 		assert.equal(save.args[0].name, 'Wren');
@@ -411,7 +441,7 @@ test('shared chat shows communication without provider traces; sessions open sep
 		await page.getByText('Looking now.', { exact: true }).waitFor();
 		assert.equal(await page.locator('[data-terminay-bot-tool]').count(), 0);
 		assert.equal(await page.locator('[data-terminay-bot-new-chat]').count(), 0);
-		await page.locator('.bots-sess').first().click();
+		await page.locator('[data-terminay-bot-sess]').first().click();
 		await page.locator('[data-terminay-bot-session]').waitFor();
 		await page.locator('[data-terminay-bot-tool="t1"]').waitFor();
 	} finally {
@@ -466,6 +496,15 @@ test('the tab keeps its mode, configure tab, and unsent text', async () => {
 	}
 });
 
+/** The words a control is described by: its help, or why it cannot be used. */
+function described(control) {
+	return control.evaluate(
+		(el) =>
+			document.getElementById(el.getAttribute('aria-describedby') ?? '')
+				?.innerText ?? '',
+	);
+}
+
 async function profile(patch) {
 	const page = await open(TAB(patch));
 	await page.locator('[data-terminay-bot-mode-button="configure"]').click();
@@ -476,14 +515,26 @@ async function profile(patch) {
 test('an Autonomous-only agent shows the approval mode fixed, with the reason', async () => {
 	const page = await profile({ bots: [bot(BIRD, 'Bird')] });
 	try {
-		assert.equal(
-			await page.locator('[data-terminay-bot-approval="ask"]').isDisabled(),
-			true,
-		);
+		const approval = page.getByRole('combobox', {
+			name: 'Approval',
+			exact: true,
+		});
+		assert.equal(await approval.getAttribute('data-value'), 'autonomous');
 		assert.match(
 			await page.locator('[data-terminay-bot-approval-note]').innerText(),
 			/cannot ask permission inside a container/,
 		);
+		await approval.click();
+		const ask = page.locator('[role="option"][data-value="ask"]');
+		assert.equal(await ask.getAttribute('aria-disabled'), 'true');
+		assert.match(
+			await ask.innerText(),
+			/cannot ask permission inside a container/,
+		);
+		// Pressing it changes nothing.
+		assert.equal(await ask.isDisabled(), true);
+		await ask.click({ force: true });
+		assert.equal(await approval.getAttribute('data-value'), 'autonomous');
 		await shot(page, 'profile');
 	} finally {
 		await page.close();
@@ -494,21 +545,20 @@ test('the agent picker groups agents by extension with their status and action',
 	const page = await profile({});
 	try {
 		await page.locator('[data-terminay-bot-profile="agent"]').click();
-		const groups = await page
-			.locator('.bots-dd__panel fieldset')
-			.evaluateAll((g) => g.map((x) => x.getAttribute('aria-label')));
+		const list = page.getByRole('listbox', { name: 'Agent', exact: true });
+		const groups = await list.locator('.tds-group').allInnerTexts();
 		assert.deepEqual(groups, ['Built-in agents', 'Acme agents']);
 		assert.match(
-			await page
-				.locator('[data-terminay-bot-agent-option="claude-code"]')
+			await list
+				.locator('[role="option"][data-value="claude-code"]')
 				.innerText(),
 			/Not signed in · Add a sign-in token/,
 		);
-		await page.locator('[data-terminay-bot-agent-option="codex"]').click();
+		await list.locator('[role="option"][data-value="codex"]').click();
 		assert.equal(
 			await page
 				.locator('[data-terminay-bot-profile="model"]')
-				.getAttribute('data-grouped-select-value'),
+				.getAttribute('data-value'),
 			'',
 		);
 	} finally {
@@ -549,6 +599,22 @@ test('Claude Code offers only tokens, and a saved secret is never shown', async 
 			0,
 		);
 		assert.equal(await page.locator('[data-terminay-bot-token]').count(), 2);
+		// Save always answers: with nothing pasted it says so and goes to the field.
+		const tokenSave = page.locator(
+			'[data-terminay-bot-token="ANTHROPIC_API_KEY"] button[type="submit"]',
+		);
+		assert.equal(await tokenSave.isDisabled(), false);
+		await tokenSave.click();
+		await page
+			.locator('[data-terminay-bot-token="ANTHROPIC_API_KEY"]')
+			.getByText('Paste the API key first.')
+			.waitFor();
+		assert.equal(
+			await page
+				.locator('[data-terminay-bot-token-input="ANTHROPIC_API_KEY"]')
+				.evaluate((field) => field === document.activeElement),
+			true,
+		);
 		const secret = 'sk-ant-secret-value-123';
 		await page
 			.locator('[data-terminay-bot-token-input="ANTHROPIC_API_KEY"]')
@@ -612,17 +678,25 @@ test('Copy from another bot lists only bots with that token saved', async () => 
 			'[data-terminay-bot-token="CLAUDE_CODE_OAUTH_TOKEN"]',
 		);
 		await withSource.waitFor();
-		const names = await withSource
-			.locator('select[aria-label="Copy from bot"] option')
+		const copyFrom = withSource.getByRole('combobox', {
+			name: 'Copy from another bot',
+			exact: true,
+		});
+		// Nothing is chosen until a bot is picked, and Copy waits for one.
+		assert.equal(await copyFrom.getAttribute('data-value'), '');
+		const copy = withSource.getByRole('button', { name: 'Copy', exact: true });
+		assert.equal(await copy.getAttribute('aria-disabled'), 'true');
+		await copyFrom.click();
+		const names = await page
+			.getByRole('listbox', { name: 'Copy from another bot', exact: true })
+			.getByRole('option')
 			.allInnerTexts();
-		assert.equal(names.length, 2);
-		assert.match(names[0], /Copy from another bot/);
-		assert.equal(names[1], 'Owl');
+		assert.deepEqual(names, ['Owl']);
+		await page.keyboard.press('Escape');
 		assert.equal(
 			await page
-				.locator(
-					'[data-terminay-bot-token="ANTHROPIC_API_KEY"] select[aria-label="Copy from bot"]',
-				)
+				.locator('[data-terminay-bot-token="ANTHROPIC_API_KEY"]')
+				.getByRole('combobox', { name: 'Copy from another bot', exact: true })
 				.count(),
 			0,
 		);
@@ -822,11 +896,15 @@ test('a new bot shows Not signed in, and has no shared-login option', async () =
 				.count(),
 			0,
 		);
+		// The device sign-in cannot be chosen until the bot has signed in with it.
+		const choice = page.locator('[data-terminay-bot-signin-choice]');
+		assert.equal(await choice.getAttribute('data-value'), '');
+		await choice.click();
 		assert.equal(
 			await page
-				.locator('[data-terminay-bot-signin-option="device"]')
-				.isDisabled(),
-			true,
+				.locator('[role="option"][data-value="device"]')
+				.getAttribute('aria-disabled'),
+			'true',
 		);
 	} finally {
 		await page.close();
@@ -879,9 +957,9 @@ test('a device-signed-in bot can choose it and sign out', async () => {
 		await page.locator('[data-terminay-bot-device="signed-in"]').waitFor();
 		assert.equal(
 			await page
-				.locator('[data-terminay-bot-signin-option="device"]')
-				.isChecked(),
-			true,
+				.locator('[data-terminay-bot-signin-choice]')
+				.getAttribute('data-value'),
+			'device',
 		);
 		await page.locator('[data-terminay-bot-device-signout]').click();
 		await page.waitForFunction(() =>
@@ -900,12 +978,49 @@ async function environment(sub, patch = {}) {
 	const page = await open(TAB(patch));
 	await page.locator('[data-terminay-bot-mode-button="configure"]').click();
 	await page.locator('[data-terminay-bot-config-tab="environment"]').click();
-	await page.locator(`[data-terminay-bot-env-tab="${sub}"]`).click();
-	// Machine details and settings sit behind the Overview's footer toggle.
-	if (sub === 'overview')
-		await page.locator('[data-terminay-bot-env-details]').click();
+	// Overview is the Environment place itself; the other views open from its rows.
+	if (sub !== 'overview')
+		await page.locator(`[data-terminay-bot-env-tab="${sub}"]`).click();
 	return page;
 }
+
+/** Leaves an Environment view for the Overview, by the back link in the tabs' row. */
+async function backToEnvironment(page) {
+	await page
+		.locator('[data-terminay-bot-tab]')
+		.locator('.tds-back')
+		.and(page.getByRole('button', { name: 'Environment' }))
+		.click();
+	await page.locator('[data-terminay-bot-env-state]').waitFor();
+}
+
+test('Environment views open from rows on the Overview and return by the back link, with no tabs inside the tab', async () => {
+	const page = await environment('overview');
+	try {
+		await page.locator('[data-terminay-bot-env-state="running"]').waitFor();
+		assert.equal(
+			await page
+				.locator('[data-terminay-bot-panel="environment"] [role="tablist"]')
+				.count(),
+			0,
+		);
+		for (const [sub, shown] of [
+			['files', '[data-terminay-bot-files]'],
+			['containers', '[data-terminay-bot-env-containers]'],
+		]) {
+			await page.locator(`[data-terminay-bot-env-tab="${sub}"]`).click();
+			await page.locator(shown).waitFor();
+			assert.equal(
+				await page.locator('[data-terminay-bot-env-state]').count(),
+				0,
+			);
+			await backToEnvironment(page);
+			assert.equal(await page.locator(shown).count(), 0);
+		}
+	} finally {
+		await page.close();
+	}
+});
 
 test('Environment › Overview shows state, image, limits and usage, with Update now for an out-of-date container', async () => {
 	const page = await environment('overview');
@@ -927,9 +1042,9 @@ test('Environment › Overview shows state, image, limits and usage, with Update
 		await outdated.waitFor();
 		assert.match(
 			await outdated.innerText(),
-			/An update is ready\. It installs before the next run, while no shell or desktop is open\./,
+			/An update is ready\s+It installs before the next run, while no shell or desktop is open\./,
 		);
-		await outdated.locator('[data-terminay-bot-env-update]').click();
+		await outdated.getByRole('button', { name: 'Update now' }).click();
 		await page.getByRole('alertdialog').waitFor();
 		assert.match(
 			await page.getByRole('alertdialog').innerText(),
@@ -1126,6 +1241,15 @@ test('Environment › Overview settings: default proxy, limits and idle stop sav
 		const cpus = settings.locator('[data-terminay-bot-env-limit="cpus"]');
 		await cpus.fill('0');
 		assert.match(await settings.innerText(), /CPUs must be more than 0/);
+		// Save limits always answers: a wrong field gets the focus and nothing is saved.
+		const saveLimits = settings.locator('[data-terminay-bot-env-limits-save]');
+		assert.equal(await saveLimits.isDisabled(), false);
+		await saveLimits.click();
+		assert.equal(
+			await cpus.evaluate((field) => field === document.activeElement),
+			true,
+		);
+		assert.equal((await calls(page, 'setSettings')).length, 0);
 		await cpus.fill('4');
 		await settings.locator('[data-terminay-bot-env-limits-save]').click();
 		await page.waitForFunction(
@@ -1138,9 +1262,13 @@ test('Environment › Overview settings: default proxy, limits and idle stop sav
 			pids: 512,
 		});
 
-		await settings
-			.locator('[data-terminay-bot-env-idle]')
-			.selectOption({ label: 'Never' });
+		assert.equal(
+			await settings
+				.locator('[data-terminay-bot-env-idle]')
+				.getAttribute('data-value'),
+			String(30 * 60_000),
+		);
+		await pick(settings, 'Stop when idle for', 'null');
 		await page.waitForFunction(
 			() => window.__calls.filter((c) => c.op === 'setSettings').length === 2,
 		);
@@ -1160,9 +1288,7 @@ test('Environment › Overview: a stale save is read again, not overwritten', as
 		const settings = page.locator('[data-terminay-bot-env-settings]');
 		await settings.waitFor();
 		const before = (await calls(page, 'settings')).length;
-		await settings
-			.locator('[data-terminay-bot-env-idle]')
-			.selectOption({ label: '1 hour' });
+		await pick(settings, 'Stop when idle for', String(60 * 60_000));
 		await page.waitForFunction(
 			(n) => window.__calls.filter((c) => c.op === 'settings').length > n,
 			before,
@@ -1250,7 +1376,13 @@ for (const sub of ['shell', 'desktop'])
 			);
 			await panel.waitFor();
 			assert.match(await panel.innerText(), /Machine not started\./);
-			assert.equal(await page.locator('.bots-note--error').count(), 0);
+			assert.equal(
+				await page
+					.locator('[data-terminay-bot-panel="environment"]')
+					.getByRole('alert')
+					.count(),
+				0,
+			);
 			assert.equal(
 				(await calls(page, 'transport.command')).filter((c) =>
 					/^bots\.(shell|desktop)\.open$/.test(c.args[0]),
@@ -1287,7 +1419,13 @@ for (const [state, title, action, disabled] of [
 			const button = panel.locator('[data-terminay-bot-machine-start]');
 			assert.equal(await button.innerText(), action);
 			assert.equal(await button.isDisabled(), disabled);
-			assert.equal(await page.locator('.bots-note--error').count(), 0);
+			assert.equal(
+				await page
+					.locator('[data-terminay-bot-panel="environment"]')
+					.getByRole('alert')
+					.count(),
+				0,
+			);
 		} finally {
 			await page.close();
 		}
@@ -1302,7 +1440,7 @@ test('a refused start shows its cause in the panel', async () => {
 		const panel = page.locator('[data-terminay-bot-machine="stopped"]');
 		await panel.locator('[data-terminay-bot-machine-start]').click();
 		await panel
-			.locator('.bots-note--error')
+			.getByRole('alert')
 			.getByText('The bot image could not be built.')
 			.waitFor();
 	} finally {
@@ -1440,9 +1578,12 @@ test('Containers presents readable workloads without overflow or stacked actions
 	try {
 		const row = page.locator(`[data-terminay-bot-sibling="${WORKLOAD.id}"]`);
 		await row.waitFor();
-		assert.equal(await row.locator('.bots-container__port').count(), 1);
 		assert.equal(
-			await row.locator('.bots-container__port').innerText(),
+			await row.locator('[data-terminay-bot-sibling-port]').count(),
+			1,
+		);
+		assert.equal(
+			await row.locator('[data-terminay-bot-sibling-port]').innerText(),
 			'8080 → 8080',
 		);
 		assert.match(await row.locator('time').innerText(), /^2m$/);
@@ -1467,15 +1608,20 @@ test('Containers presents readable workloads without overflow or stacked actions
 			const layout = await row.evaluate((node) => {
 				const bounds = node.getBoundingClientRect();
 				const actions = [
-					...node.querySelectorAll('.bots-container__actions button'),
+					...node.querySelectorAll('[data-terminay-bot-sibling-action]'),
 				].map((button) => button.getBoundingClientRect());
 				return {
 					overflow: node.scrollWidth > node.clientWidth,
-					actions: actions.map((a) => ({ top: a.top, right: a.right })),
+					// Their middles: the menu button is taller than the text button.
+					actions: actions.map((a) => ({
+						top: (a.top + a.bottom) / 2,
+						right: a.right,
+					})),
 					right: bounds.right,
 				};
 			});
 			assert.equal(layout.overflow, false, `row overflow at ${width}`);
+			assert.equal(layout.actions.length, 2, `actions at ${width}`);
 			assert.ok(
 				layout.actions.every(
 					(a) => Math.abs(a.top - layout.actions[0].top) < 1,
@@ -1488,7 +1634,7 @@ test('Containers presents readable workloads without overflow or stacked actions
 			);
 			assert.equal(
 				await row
-					.locator('.bots-container__identity strong')
+					.locator('[data-terminay-bot-sibling-name]')
 					.getAttribute('title'),
 				WORKLOAD.name,
 			);
@@ -1499,23 +1645,28 @@ test('Containers presents readable workloads without overflow or stacked actions
 	}
 });
 
-test('Containers keeps actions scoped and removal uses a cancelable native confirmation', async () => {
+test('Containers keeps actions scoped and removal uses a cancelable confirmation', async () => {
 	const page = await environment('containers', { containers: [WORKLOAD] });
 	try {
 		const row = page.locator(`[data-terminay-bot-sibling="${WORKLOAD.id}"]`);
+		const more = async (item) => {
+			await row
+				.getByRole('button', {
+					name: `Actions for ${WORKLOAD.name}`,
+					exact: true,
+				})
+				.click();
+			await page.getByRole('menuitem', { name: item, exact: true }).click();
+		};
 		await row.getByRole('button', { name: 'Stop', exact: true }).click();
-		await row
-			.getByRole('button', { name: `Restart ${WORKLOAD.name}`, exact: true })
-			.click();
-		await row
-			.getByRole('button', { name: `Logs for ${WORKLOAD.name}`, exact: true })
-			.click();
-		await row
-			.getByRole('button', { name: `Remove ${WORKLOAD.name}`, exact: true })
-			.click();
+		await more('Restart');
+		await more('View logs');
+		await more('Remove…');
 		const dialog = page.getByRole('alertdialog');
 		await dialog.waitFor();
-		assert.equal(await dialog.evaluate((node) => node.matches(':modal')), true);
+		assert.equal(await dialog.getAttribute('aria-modal'), 'true');
+		assert.match(await dialog.innerText(), new RegExp(WORKLOAD.name));
+		assert.match(await dialog.innerText(), /cannot be undone/);
 		assert.equal(
 			await dialog
 				.getByRole('button', { name: 'Cancel', exact: true })
@@ -1533,12 +1684,12 @@ test('Containers keeps actions scoped and removal uses a cancelable native confi
 		);
 		await page.keyboard.press('Escape');
 		await dialog.waitFor({ state: 'detached' });
-		await row
-			.getByRole('button', { name: `Remove ${WORKLOAD.name}`, exact: true })
-			.click();
-		await dialog
-			.getByRole('button', { name: 'Remove container', exact: true })
-			.click();
+		assert.equal((await calls(page, 'containerAction')).length, 3);
+		await more('Remove…');
+		await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
+		await page.waitForFunction(
+			() => window.__calls.filter((c) => c.op === 'containerAction').length > 3,
+		);
 		assert.deepEqual((await calls(page, 'containerAction')).at(-1).args, [
 			BIRD,
 			WORKLOAD.id,
@@ -1575,6 +1726,28 @@ test('Memories lists, pins and edits memories', async () => {
 		);
 		const [pin] = await calls(page, 'pinMemory');
 		assert.deepEqual(pin.args.slice(0, 3), [BIRD, 'deploy-notes.md', false]);
+		// Create memory always answers: without a title it says so and goes there.
+		const written = (await calls(page, 'writeMemory')).length;
+		await page.locator('[data-terminay-bot-memory-new]').click();
+		const make = page.locator('[data-terminay-bot-memory-save]');
+		await page.locator('[data-terminay-bot-memory-title]').waitFor();
+		assert.equal(await make.innerText(), 'Create memory');
+		// Once the empty memory is shown the button is on, with nothing typed.
+		await page.waitForFunction(() => {
+			const button = document.querySelector('[data-terminay-bot-memory-save]');
+			return (
+				!button.disabled && button.getAttribute('aria-disabled') !== 'true'
+			);
+		});
+		await make.click();
+		await page.getByText('Give the memory a title.').waitFor();
+		assert.equal(
+			await page
+				.locator('[data-terminay-bot-memory-title]')
+				.evaluate((field) => field === document.activeElement),
+			true,
+		);
+		assert.equal((await calls(page, 'writeMemory')).length, written);
 	} finally {
 		await page.close();
 	}
@@ -1601,7 +1774,9 @@ test('Memories shows the index above the memories, with Edit only, its size, and
 		);
 		// The index comes first and is not one of the listed memories.
 		const order = await page
-			.locator('[data-terminay-bot-panel="memories"] .bots-srow')
+			.locator(
+				'[data-terminay-bot-panel="memories"] .bots-slist__rows .tds-row',
+			)
 			.evaluateAll((rows) =>
 				rows.map(
 					(r) =>
@@ -1624,7 +1799,7 @@ test('Memories shows the index above the memories, with Edit only, its size, and
 			0,
 		);
 		assert.equal(
-			await editor.getByRole('button', { name: 'Delete memory' }).count(),
+			await editor.getByRole('button', { name: 'Delete', exact: true }).count(),
 			0,
 		);
 		await page
@@ -1752,7 +1927,7 @@ test('a Remembered row shows the memory icon and Open memories, which selects th
 			)
 			.waitFor();
 		await page
-			.locator('[data-terminay-bot-memory-index].bots-srow--on')
+			.locator('[data-terminay-bot-memory-index][data-selected]')
 			.waitFor();
 		await page
 			.locator('[data-terminay-bot-memory-editor="MEMORY.md"]')
@@ -1781,33 +1956,32 @@ test('Triggers shows plain words, missed firings, upcoming, and Run now on a dis
 			const layout = await page
 				.locator('[data-terminay-bot-panel="triggers"]')
 				.evaluate((panel) => {
-					const style = getComputedStyle(panel);
-					const content = panel
-						.querySelector('.bots-trigpage')
+					const list = panel
+						.querySelector('[data-terminay-bot-trigger-list]')
 						.getBoundingClientRect();
 					const button = panel
 						.querySelector('[data-terminay-bot-trigger-new]')
 						.getBoundingClientRect();
 					const bounds = panel.getBoundingClientRect();
 					return {
-						available:
-							panel.clientWidth -
-							parseFloat(style.paddingLeft) -
-							parseFloat(style.paddingRight),
-						content: content.width,
+						window: document.documentElement.clientWidth,
+						panel: bounds.width,
+						// The card's gutters and its two lines.
+						gutters: bounds.width - list.width,
+						left: list.left - bounds.left,
 						buttonRight: button.right,
-						right:
-							bounds.left + panel.clientWidth - parseFloat(style.paddingRight),
+						right: list.right,
 						overflow: panel.scrollWidth > panel.clientWidth,
 					};
 				});
+			assert.equal(layout.panel, layout.window, `fills ${width}px`);
 			assert.ok(
-				Math.abs(layout.content - layout.available) < 1,
+				layout.left > 0 && layout.left <= 17 && layout.gutters <= 34,
 				`Triggers fills a ${width}px panel`,
 			);
 			assert.ok(
-				Math.abs(layout.buttonRight - layout.right) < 1,
-				'New trigger aligns with the panel right padding',
+				Math.abs(layout.buttonRight - layout.right) < 2,
+				'New trigger aligns with the list right edge',
 			);
 			assert.equal(layout.overflow, false);
 		}
@@ -1874,9 +2048,7 @@ test('Sessions filters and reads diagnostics without conversation continuation',
 			await page.locator('[data-terminay-bot-runner]').innerText(),
 			/boom/,
 		);
-		await page
-			.locator('[data-terminay-bot-sessions-outcome]')
-			.selectOption('failed');
+		await pick(page, 'Outcome', 'failed');
 		await page.waitForFunction(() =>
 			window.__calls.some(
 				(c) => c.op === 'sessions' && c.args[1]?.state === 'failed',
@@ -1930,9 +2102,7 @@ test('Sessions hides remember sessions until the Remember origin filter is set',
 			await page.locator('[data-terminay-bot-session-row]').count(),
 			1,
 		);
-		await page
-			.locator('[data-terminay-bot-sessions-origin]')
-			.selectOption('remember');
+		await pick(page, 'Origin', 'remember');
 		await page.locator('[data-terminay-bot-session-row="r1"]').waitFor();
 		assert.deepEqual(
 			await page
@@ -1998,9 +2168,7 @@ test('a remember session whose line could not be written says it was not recorde
 		},
 	});
 	try {
-		await page
-			.locator('[data-terminay-bot-sessions-origin]')
-			.selectOption('remember');
+		await pick(page, 'Origin', 'remember');
 		await page.locator('[data-terminay-bot-session="r4"]').waitFor();
 		const outcome = page.locator('[data-terminay-bot-session-remember]');
 		assert.equal(
@@ -2029,9 +2197,7 @@ test('a remember session whose line could not be written says it was not recorde
 test('a remember session about a thread reply opens that thread', async () => {
 	const page = await configure('sessions', REMEMBER_SESSIONS);
 	try {
-		await page
-			.locator('[data-terminay-bot-sessions-origin]')
-			.selectOption('remember');
+		await pick(page, 'Origin', 'remember');
 		await page.locator('[data-terminay-bot-session="r2"]').waitFor();
 		await page.locator('[data-terminay-bot-remember-message="m3"]').click();
 		await page.locator('[data-terminay-bot-thread="m1"]').waitFor();
@@ -2059,9 +2225,7 @@ test('a remember session about a message older than the loaded history loads thr
 		},
 	});
 	try {
-		await page
-			.locator('[data-terminay-bot-sessions-origin]')
-			.selectOption('remember');
+		await pick(page, 'Origin', 'remember');
 		await page.locator('[data-terminay-bot-session="r5"]').waitFor();
 		await page.locator('[data-terminay-bot-remember-message="m1"]').click();
 		await page
@@ -2097,21 +2261,14 @@ test('opening a remember session by request shows it without the Remember filter
 		}, BIRD);
 		await page.locator('[data-terminay-bot-session="r1"]').waitFor();
 		await page.locator('[data-terminay-bot-session-row="r1"]').waitFor();
-		assert.equal(
-			await page.locator('[data-terminay-bot-sessions-origin]').inputValue(),
-			'all',
-		);
+		assert.equal(await picked(page, 'Origin'), 'all');
 		assert.equal(
 			await page.locator('[data-terminay-bot-session-row="r2"]').count(),
 			0,
 		);
 		// Choosing an origin again lists by the filter alone.
-		await page
-			.locator('[data-terminay-bot-sessions-origin]')
-			.selectOption('chat');
-		await page
-			.locator('[data-terminay-bot-sessions-origin]')
-			.selectOption('all');
+		await pick(page, 'Origin', 'chat');
+		await pick(page, 'Origin', 'all');
 		await page.waitForFunction(
 			() =>
 				document.querySelectorAll('[data-terminay-bot-session-row]').length ===
@@ -2400,15 +2557,10 @@ test('Remember rules is on by default for a Claude bot, with its note, and saves
 		assert.equal(await toggle.getAttribute('aria-checked'), 'true');
 		assert.equal(await toggle.isDisabled(), false);
 		assert.match(
-			await page.locator('#bots-remember-rules-help').innerText(),
+			await described(toggle),
 			/a small separate session on the bot’s own sign-in checks it for a rule/,
 		);
-		assert.equal(
-			await page
-				.locator('[data-terminay-bot-remember-rules-unavailable]')
-				.count(),
-			0,
-		);
+		assert.doesNotMatch(await described(toggle), /Unavailable/);
 		await shot(page, 'profile-remember-rules');
 		await toggle.click();
 		assert.equal(await toggle.getAttribute('aria-checked'), 'false');
@@ -2452,12 +2604,52 @@ test('Remember rules is unavailable for a Codex bot, with the reason', async () 
 		assert.equal(await toggle.isDisabled(), true);
 		assert.equal(await toggle.getAttribute('aria-checked'), 'false');
 		assert.equal(
-			await page
-				.locator('[data-terminay-bot-remember-rules-unavailable]')
-				.innerText(),
+			await described(toggle),
 			'Unavailable: This agent cannot run without tools, so it cannot check messages for rules to remember.',
 		);
 		await shot(page, 'profile-remember-rules-unavailable');
+	} finally {
+		await page.close();
+	}
+});
+
+test('deleting a bot asks first, names what is kept, and keeps or deletes its home as chosen', async () => {
+	const page = await configure('profile', {
+		containers: [{ id: 'c1', name: 'side', image: 'x', state: 'running' }],
+	});
+	try {
+		const home = page.locator('[data-terminay-bot-delete-home]');
+		assert.equal(await home.getAttribute('aria-checked'), 'false');
+		await page.locator('[data-terminay-bot-delete]').click();
+		const dialog = page.getByRole('alertdialog');
+		assert.match(await dialog.innerText(), /Delete Bird\?/);
+		assert.match(await dialog.innerText(), /home volume.*is kept/);
+		assert.match(
+			await dialog.innerText(),
+			/Bird started 1 container through the engine socket\. It keeps running\./,
+		);
+		// Cancelling deletes nothing.
+		await dialog.getByRole('button', { name: 'Cancel' }).click();
+		assert.equal((await calls(page, 'remove')).length, 0);
+
+		await home.click();
+		await page.locator('[data-terminay-bot-delete]').click();
+		assert.match(
+			await page.getByRole('alertdialog').innerText(),
+			/home volume.*is deleted too/,
+		);
+		await page
+			.getByRole('alertdialog')
+			.getByRole('button', { name: 'Delete bot and home' })
+			.click();
+		await page.waitForFunction(() =>
+			window.__calls.some((c) => c.op === 'remove'),
+		);
+		assert.deepEqual((await calls(page, 'remove')).at(-1).args, [
+			BIRD,
+			true,
+			true,
+		]);
 	} finally {
 		await page.close();
 	}
@@ -2514,7 +2706,10 @@ test('Use this engine asks before replacing a pinned engine', async () => {
 			.getByRole('alertdialog', { name: 'Switch to Podman?' })
 			.waitFor();
 		assert.deepEqual(await uses(), []);
-		await page.locator('[data-terminay-bots-engine-confirm]').click();
+		await page
+			.getByRole('alertdialog')
+			.getByRole('button', { name: 'Switch', exact: true })
+			.click();
 		await page.waitForFunction(() =>
 			window.__calls.some(
 				(c) => c.op === 'transport.command' && c.args[0] === 'bots.engine.use',
@@ -2686,7 +2881,7 @@ test('completed turns keep unreported tool outcomes neutral instead of spinning 
 			}),
 		);
 		try {
-			await page.locator('.bots-sess').first().click();
+			await page.locator('[data-terminay-bot-sess]').first().click();
 			const tool = page.locator('[data-terminay-bot-tool="browser"]');
 			await tool.waitFor();
 			assert.equal(
@@ -3442,7 +3637,10 @@ for (const reason of ['not-running', 'engine-changed'])
 					).length,
 					0,
 				);
-				await recovery.locator('[data-terminay-bots-engine-confirm]').click();
+				await page
+					.getByRole('alertdialog', { name: 'Switch to Podman?' })
+					.getByRole('button', { name: 'Switch', exact: true })
+					.click();
 				assert.equal(
 					(await calls(page, 'transport.command')).filter(
 						(c) => c.args[0] === 'bots.engine.use',
@@ -3467,6 +3665,15 @@ test('generic source editor groups fields, preserves a narrow draft, and tests w
 		await page.setViewportSize({ width: 760, height: 900 });
 		await page.locator('[data-terminay-bot-trigger-new]').click();
 		const editor = page.locator('[data-terminay-bot-trigger-editor]');
+		// Escape closes the open list of sources, not the editor under it.
+		const source = editor.getByRole('combobox', { name: 'Source', exact: true });
+		await source.click();
+		await page.getByRole('option', { name: /Command result/ }).waitFor();
+		await page.keyboard.press('Escape');
+		await page
+			.getByRole('option', { name: /Command result/ })
+			.waitFor({ state: 'detached' });
+		assert.equal(await editor.isVisible(), true);
 		await editor.getByLabel('Name', { exact: true }).fill('Incoming items');
 		await pick(editor, 'Source', 'command');
 		await editor.getByLabel('Command / shell script').fill('list --json');
@@ -3585,7 +3792,7 @@ test('a narrow Triggers page shows quiet closed cards that open one at a time', 
 		],
 	});
 	try {
-		const list = page.locator('.bots-trigtable-wrap');
+		const list = page.locator('[data-terminay-bot-trigger-list]');
 		const card = (id) => page.locator(`[data-terminay-bot-trigger="${id}"]`);
 		await card('tr5').waitFor();
 		const outside = () =>
@@ -3616,13 +3823,13 @@ test('a narrow Triggers page shows quiet closed cards that open one at a time', 
 			);
 			// Closed cards: no status, times, reasons or actions.
 			for (const hidden of [
-				'.bots-trigrow__state',
-				'.bots-trigrow__fired',
-				'.bots-trigrow__checked',
-				'.bots-trigrow__next',
-				'.bots-trigrow__actions',
-				'.bots-trigrow__problem',
-				'.bots-trigpage__intro',
+				'[data-terminay-bot-trigger-part="state"]',
+				'[data-terminay-bot-trigger-part="fired"]',
+				'[data-terminay-bot-trigger-part="checked"]',
+				'[data-terminay-bot-trigger-part="next"]',
+				'[data-terminay-bot-trigger-part="actions"]',
+				'[data-terminay-bot-trigger-part="problem"]',
+				'[data-terminay-bot-trigger-count]',
 			]) {
 				assert.deepEqual(
 					await page
@@ -3635,16 +3842,19 @@ test('a narrow Triggers page shows quiet closed cards that open one at a time', 
 				);
 			}
 			assert.match(
-				await card('tr4').locator('.bots-trigrow__desc').first().innerText(),
+				await card('tr4')
+					.locator('[data-terminay-bot-trigger-part="summary"]')
+					.innerText(),
 				/^Every 4 hours · Next /,
 			);
 			assert.ok((await card('tr4').boundingBox()).height < 110);
-			assert.equal(await mark('tr1').innerText(), '1 missed');
+			assert.equal(await mark('tr1').innerText(), 'Queued, 1 missed');
 			assert.equal(await mark('tr2').innerText(), 'Needs you');
-			assert.equal(await mark('tr4').innerText(), '2 missed');
-			assert.equal(await mark('tr5').innerText(), 'Problem');
+			assert.equal(await mark('tr4').innerText(), 'Queued, 2 missed');
+			assert.equal(await mark('tr5').innerText(), 'Needs you, problem');
 			const heading = await page
-				.locator('.bots-trigpage > .bots-toolbar h3')
+				.locator('[data-terminay-bot-panel="triggers"]')
+				.getByRole('heading', { name: 'Triggers', exact: true })
 				.boundingBox();
 			const create = await page
 				.locator('[data-terminay-bot-trigger-new]')
@@ -3656,7 +3866,9 @@ test('a narrow Triggers page shows quiet closed cards that open one at a time', 
 				await details(id).click();
 				assert.deepEqual(await outside(), [], `${width}px ${id} open`);
 				assert.equal(
-					await page.locator('.bots-trigrow--open').count(),
+					await page
+						.locator('[data-terminay-bot-trigger-details][aria-expanded="true"]')
+						.count(),
 					1,
 					'one card is open',
 				);
@@ -3664,7 +3876,9 @@ test('a narrow Triggers page shows quiet closed cards that open one at a time', 
 				await shot(page, `triggers-cards-${width}-${id}`);
 			}
 			await details('tr4').click();
-			assert.equal(await page.locator('.bots-trigrow--open').count(), 0);
+			assert.equal(await page
+						.locator('[data-terminay-bot-trigger-details][aria-expanded="true"]')
+						.count(), 0);
 		}
 		// Coming up: the next firing, then all of them on one line each.
 		const firings = page.locator('[data-terminay-bot-upcoming-strip] li');
@@ -3684,7 +3898,7 @@ test('a narrow Triggers page shows quiet closed cards that open one at a time', 
 		// Open details: labels replace the column headers, empty times are omitted.
 		const label = (id, part) =>
 			card(id)
-				.locator(`td.bots-trigrow__${part}`)
+				.locator(`td[data-terminay-bot-trigger-part="${part}"]`)
 				.evaluate((el) =>
 					el.getBoundingClientRect().height > 0
 						? getComputedStyle(el, '::before').content
@@ -3695,7 +3909,9 @@ test('a narrow Triggers page shows quiet closed cards that open one at a time', 
 		await details('tr2').click();
 		assert.equal(await label('tr2', 'next'), '"Next"');
 		assert.equal(
-			await card('tr2').locator('td.bots-trigrow__next').innerText(),
+			await card('tr2')
+				.locator('td[data-terminay-bot-trigger-part="next"]')
+				.innerText(),
 			'Paused',
 		);
 		await card('tr2').locator('[data-terminay-bot-trigger-resume]').waitFor();
@@ -3704,14 +3920,21 @@ test('a narrow Triggers page shows quiet closed cards that open one at a time', 
 		assert.equal(await label('tr4', 'next'), '"Next"');
 		assert.equal(await label('tr4', 'checked'), null);
 		const reason = await card('tr4')
-			.locator('.bots-trigrow__reason')
+			.locator('[data-terminay-bot-trigger-part="reason"]')
 			.evaluate((el) => [el.clientHeight, el.scrollHeight]);
 		assert.ok(reason[0] > 20 && reason[0] < 64 && reason[1] > reason[0]);
 		const tall = (scope) =>
 			scope.evaluateAll((all) =>
 				all.every((el) => el.getBoundingClientRect().height >= 36),
 			);
-		const buttons = card('tr4').locator('.bots-trigrow__actions button');
+		const buttons = card('tr4').locator(
+			'[data-terminay-bot-trigger-part="actions"] button:visible',
+		);
+		// A card names each action in words; the table's More menu is not drawn.
+		assert.deepEqual(
+			(await buttons.allInnerTexts()).map((text) => text.trim()),
+			['Run now', 'Sessions', 'Delete'],
+		);
 		assert.ok(await tall(buttons));
 		assert.ok(await tall(details('tr4')));
 		// Chromium's own tree: getByRole reads the tag, whatever its display.
@@ -3753,20 +3976,29 @@ test('a narrow Triggers page shows quiet closed cards that open one at a time', 
 			[520, 'grid'],
 			[521, 'table-row'],
 		]) {
+			// The pane the panel fills is what the list measures.
 			const drawnAs = await page.evaluate((w) => {
-				const content = document.querySelector('.bots-trigpage');
-				content.style.width = `${w}px`;
-				return getComputedStyle(content.querySelector('.bots-trigrow')).display;
+				const panel = document.querySelector(
+					'[data-terminay-bot-panel="triggers"]',
+				);
+				panel.parentElement.style.width = `${w}px`;
+				return getComputedStyle(
+					panel.querySelector('[data-terminay-bot-trigger]'),
+				).display;
 			}, width);
 			assert.equal(drawnAs, display, `${width}px`);
 			assert.equal(await details('tr4').isVisible(), display === 'grid');
 		}
 		await page.evaluate(() => {
-			document.querySelector('.bots-trigpage').style.width = '';
+			document.querySelector(
+				'[data-terminay-bot-panel="triggers"]',
+			).parentElement.style.width = '';
 		});
 		// Pressing a card opens its editor.
 		await page.setViewportSize({ width: 390, height: 844 });
-		await card('tr5').locator('.bots-trigrow__desc').first().click();
+		await card('tr5')
+			.locator('[data-terminay-bot-trigger-part="summary"]')
+			.click();
 		await page.locator('[data-terminay-bot-trigger-editor]').waitFor();
 	} finally {
 		await page.close();
@@ -3799,7 +4031,7 @@ test('a trigger waiting for the user shows Needs you with the action and Resume,
 		const off = page.locator('[data-terminay-bot-trigger="tr3"]');
 		assert.equal(
 			await off.locator('[data-terminay-bot-trigger-status]').innerText(),
-			'Disabled',
+			'Stopped, turned off',
 		);
 		await off.locator('[data-terminay-bot-trigger-resume="tr3"]').waitFor();
 		await shot(page, 'triggers-needs-you');
@@ -3810,7 +4042,7 @@ test('a trigger waiting for the user shows Needs you with the action and Resume,
 			),
 		);
 		// The editor sheet shows the same, with Resume.
-		await row.locator('.bots-trigrow__name').click();
+		await row.locator('[data-terminay-bot-trigger-edit]').click();
 		const sheet = page
 			.locator('[data-terminay-bot-trigger-needs-you="tr2"]')
 			.first();
@@ -3841,6 +4073,14 @@ test('the trigger editor offers Startup retries and When the bot needs you, with
 		const editor = page.locator('[data-terminay-bot-trigger-editor]');
 		assert.equal(await picked(editor, 'Startup retries'), '3');
 		assert.equal(await picked(editor, 'When the bot needs you'), 'pause');
+		// Save always answers: the first field that is wrong gets the focus.
+		const saveTrigger = editor.locator('[data-terminay-bot-trigger-save]');
+		assert.equal(await saveTrigger.isDisabled(), false);
+		await saveTrigger.click();
+		await page.waitForFunction(
+			() => document.activeElement?.getAttribute('aria-invalid') === 'true',
+		);
+		assert.equal((await calls(page, 'createTrigger')).length, 0);
 		await editor
 			.locator('[data-terminay-bot-trigger-field="name"]')
 			.fill('Tickets');
@@ -4019,7 +4259,7 @@ test('Sessions shows startup attempts and the outcome the bot reported', async (
 		);
 		assert.match(
 			await page.locator('[data-terminay-bot-session-outcome]').innerText(),
-			/Needs you.*refused the login[\s\S]*What to do: Add the support portal password/,
+			/Needs you\.\s+The support portal refused the login[\s\S]*What to do: Add the support portal password/,
 		);
 		await shot(page, 'session-outcome');
 	} finally {
@@ -4134,12 +4374,7 @@ test('bots default to Chara Critter avatars, Profile switches between Critter an
 			.click();
 		await profilePage.locator('[data-terminay-bot-panel="profile"]').waitFor();
 		const picker = profilePage.locator('[data-terminay-bot-avatar-picker]');
-		assert.equal(
-			await picker
-				.locator('[data-terminay-bot-avatar-style-option="critter"]')
-				.getAttribute('aria-pressed'),
-			'true',
-		);
+		assert.equal(await picked(picker, 'Avatar'), 'critter');
 		assert.equal(
 			await profilePage.locator('[data-terminay-bot-profile="avatar"]').count(),
 			0,
@@ -4160,15 +4395,11 @@ test('bots default to Chara Critter avatars, Profile switches between Critter an
 		);
 		await shot(profilePage, 'bot-profile-critter');
 		// Editing Character fields and switching back to Critter does not leave a no-op dirty state.
-		await picker
-			.locator('[data-terminay-bot-avatar-style-option="character"]')
-			.click();
+		await pick(picker, 'Avatar', 'character');
 		await profilePage
 			.locator('[data-terminay-bot-profile="avatar"]')
 			.fill('🦉');
-		await picker
-			.locator('[data-terminay-bot-avatar-style-option="critter"]')
-			.click();
+		await pick(picker, 'Avatar', 'critter');
 		assert.equal(
 			await profilePage
 				.locator('[data-terminay-bot-profile-save]')
@@ -4186,13 +4417,11 @@ test('bots default to Chara Critter avatars, Profile switches between Critter an
 			previewBefore,
 			'renaming a Critter bot updates the live avatar preview',
 		);
-		await picker
-			.locator('[data-terminay-bot-avatar-style-option="character"]')
-			.click();
+		await pick(picker, 'Avatar', 'character');
 		await profilePage
 			.locator('[data-terminay-bot-profile="avatar"]')
 			.fill('🦅');
-		await picker.locator('button[aria-label="Colour #f5a97c"]').click();
+		await pick(picker, 'Colour', '#f5a97c');
 		assert.equal(
 			await picker
 				.locator('.bots-avatar')
@@ -4215,12 +4444,7 @@ test('bots default to Chara Critter avatars, Profile switches between Critter an
 		await newBotPage.getByRole('button', { name: 'New bot' }).first().click();
 		const dialog = newBotPage.locator('[data-terminay-bots-new-dialog]');
 		await dialog.waitFor();
-		assert.equal(
-			await dialog
-				.locator('[data-terminay-bots-new-avatar-style="critter"]')
-				.getAttribute('aria-pressed'),
-			'true',
-		);
+		assert.equal(await picked(dialog, 'Avatar'), 'critter');
 		assert.equal(
 			await dialog
 				.locator('.bots-avatar')
@@ -4238,11 +4462,9 @@ test('bots default to Chara Critter avatars, Profile switches between Critter an
 		await newBotPage.getByRole('button', { name: 'New bot' }).first().click();
 		await dialog.waitFor();
 		await dialog.locator('[data-terminay-bots-new-name]').fill('Wren');
-		await dialog
-			.locator('[data-terminay-bots-new-avatar-style="character"]')
-			.click();
+		await pick(dialog, 'Avatar', 'character');
 		await dialog.locator('[data-terminay-bots-new-avatar]').fill('🐦');
-		await dialog.locator('button[aria-label="Colour #7cf5b4"]').click();
+		await pick(dialog, 'Colour', '#7cf5b4');
 		await dialog.locator('[data-terminay-bots-new-create]').click();
 		const createdChar = (await calls(newBotPage, 'save')).at(-1)?.args[0];
 		assert.equal(createdChar.name, 'Wren');

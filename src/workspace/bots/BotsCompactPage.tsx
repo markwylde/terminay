@@ -6,6 +6,7 @@
  * place; the container engine closes the All list and opens the sheet.
  */
 
+import { Banner, Button } from '@terminay/design-system';
 import { Box, MessageSquare } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import {
@@ -301,7 +302,9 @@ function BotRow({
 		(s) => s.state === 'needs-you' || s.permission !== null,
 	);
 	const label =
-		bot.enabled === false ? 'Disabled' : BOT_ACTIVITY_LABELS[activity];
+		bot.enabled === false
+			? 'Stopped, turned off'
+			: BOT_ACTIVITY_LABELS[activity];
 	const detail =
 		pending !== undefined
 			? pendingSummary(pending.permission?.toolCall)
@@ -416,20 +419,15 @@ function NeedsYouCard({
 					disabled={pending}
 				/>
 			)}
-			{error === undefined ? null : (
-				<p className="bots-note bots-note--warn" role="alert">
-					{error}
-				</p>
-			)}
+			{error === undefined ? null : <Banner role="alert" title={error} />}
 			<div className="ccard__actions">
-				<button
-					type="button"
-					className="bots-btn bots-btn--sm"
+				<Button
+					icon={MessageSquare}
 					onClick={onOpen}
 					data-terminay-bots-needs-open="true"
 				>
-					<MessageSquare size={13} aria-hidden="true" /> Open chat
-				</button>
+					Open chat
+				</Button>
 			</div>
 		</article>
 	);

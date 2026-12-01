@@ -174,7 +174,7 @@ export type Place = {
 	value?: ReactNode;
 	/** Heads a group of rows, in a sidebar or on a phone. */
 	group?: string;
-	/** How many things it holds. Ends its row, in a sidebar too. */
+	/** How many things it holds. Ends its row, in a sidebar too, and follows its tab. */
 	count?: number;
 	data?: Data;
 };
@@ -225,6 +225,12 @@ export function Tabs({
 					onClick={() => onPlace(each.id)}
 				>
 					{each.label}
+					{each.count === undefined ? null : (
+						<span className="tds-tab-count">
+							{each.count}
+							<span className="tds-sr"> items</span>
+						</span>
+					)}
 				</button>
 			))}
 		</div>

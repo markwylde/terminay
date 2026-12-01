@@ -1,6 +1,6 @@
 /** A message composer: text, files by button, drop and paste, and an
  * idempotent send. Chat's main stream and each thread panel have their own. */
-import { formatSize } from '@terminay/design-system';
+import { Button, formatSize } from '@terminay/design-system';
 import type { BotMessagesClient } from '@terminay/client-core';
 import { BOT_MESSAGE_UPLOAD_LIMITS, type BotMessage } from '@terminay/protocol';
 import { FileText, Paperclip, X } from 'lucide-react';
@@ -428,16 +428,15 @@ export function BotComposer({
 					role="alert"
 					data-terminay-bot-chat-error="true"
 				>
-					{error}
+					<span>{error}</span>
 					{error.includes('sign') ? (
-						<button
-							type="button"
-							className="bots-link"
+						<Button
+							kind="quiet"
 							data-terminay-bot-open-signin="true"
 							onClick={onSignIn}
 						>
 							Open Sign-in
-						</button>
+						</Button>
 					) : null}
 				</div>
 			) : null}
@@ -557,27 +556,27 @@ export function BotComposer({
 				/>
 				<div className="bots-composer__row">
 					<div className="bots-composer__actions">
-						<button
-							type="button"
-							className="bots-btn bots-btn--sm bots-btn--ghost bots-composer__attach"
+						<Button
+							kind="quiet"
+							icon={Paperclip}
 							aria-label="Attach files"
 							title="Attach files"
-							disabled={sending}
+							off={sending}
 							data-terminay-bot-attach="true"
 							onClick={() => picker.current?.click()}
 						>
-							<Paperclip size={16} aria-hidden="true" />
-						</button>
+							Attach
+						</Button>
 						{actions}
 					</div>
-					<button
+					<Button
 						type="submit"
-						className="bots-btn bots-btn--primary"
-						disabled={sending || asking || (!draft.trim() && !pending.length)}
+						kind="primary"
+						off={sending || asking || (!draft.trim() && !pending.length)}
 						data-terminay-bot-send="true"
 					>
 						{sending ? 'Posting…' : threadId ? 'Reply' : 'Send'}
-					</button>
+					</Button>
 				</div>
 			</form>
 		</div>

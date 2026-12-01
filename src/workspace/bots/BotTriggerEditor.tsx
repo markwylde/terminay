@@ -1,3 +1,23 @@
+import {
+	Actions,
+	Banner,
+	Body,
+	Button,
+	CardPart,
+	Choice,
+	Code,
+	Field,
+	Form,
+	formatFull,
+	formatWhen,
+	IconButton,
+	type Option,
+	Row,
+	Section,
+	Status,
+	SwitchRow,
+	useConfirm,
+} from '@terminay/design-system';
 import type {
 	BotNeedsHumanPolicy,
 	BotProfile,
@@ -14,15 +34,16 @@ import {
 	Radio,
 	Repeat,
 	SquareTerminal,
-	X,
 } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import type { SessionsTrigger } from './BotSessionsPanel';
 import {
-	GroupedSelect,
-	type GroupedSelectGroup,
-	plainOptions,
-} from './GroupedSelect';
+	type InputHTMLAttributes,
+	type ReactNode,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from 'react';
+import type { SessionsTrigger } from './BotSessionsPanel';
 import {
 	describeCondition,
 	emptyTriggerForm,
@@ -63,50 +84,45 @@ export function sourceIcon(kind: TriggerKind): ReactNode {
 	return SOURCE_ICONS[kind];
 }
 
-function sourceGroups(
-	includeEvent: boolean,
-): readonly GroupedSelectGroup<TriggerKind>[] {
-	const groups = (Object.keys(SOURCE_GROUPS) as SourceGroup[]).map((g) => ({
-		label: g,
-		options: SOURCE_GROUPS[g].map((k) => ({
-			value: k,
-			label: TRIGGER_KIND_LABELS[k],
-			description: SOURCE_DESCRIPTIONS[k],
-			icon: SOURCE_ICONS[k],
-		})),
-	}));
+function sourceOptions(includeEvent: boolean): Option[] {
+	const options = (Object.keys(SOURCE_GROUPS) as SourceGroup[]).flatMap(
+		(group) =>
+			SOURCE_GROUPS[group].map(
+				(kind): Option => ({
+					value: kind,
+					label: TRIGGER_KIND_LABELS[kind],
+					detail: SOURCE_DESCRIPTIONS[kind],
+					group,
+					mark: SOURCE_ICONS[kind],
+				}),
+			),
+	);
 	return includeEvent
 		? [
-				...groups,
+				...options,
 				{
-					label: 'Unsupported',
-					options: [
-						{
-							value: 'event' as const,
-							label: TRIGGER_KIND_LABELS.event,
-							description: SOURCE_DESCRIPTIONS.event,
-							disabled: true,
-						},
-					],
+					value: 'event',
+					label: TRIGGER_KIND_LABELS.event,
+					group: 'Unsupported',
+					off: SOURCE_DESCRIPTIONS.event,
 				},
 			]
-		: groups;
+		: options;
 }
 
-function SelectField<V extends string>({
-	label,
-	hint,
-	...props
-}: Readonly<
-	{ label: string; hint?: ReactNode } & Parameters<typeof GroupedSelect<V>>[0]
->) {
-	return (
-		<div className="bots-field">
-			<span>{label}</span>
-			<GroupedSelect<V> label={label} {...props} />
-			{hint ? <small className="bots-faint">{hint}</small> : null}
-		</div>
-	);
+/** The field a problem with the source belongs to; the source itself otherwise. */
+function conditionField(kind: TriggerKind): keyof TriggerForm | undefined {
+	if (kind === 'cron') return 'cron';
+	if (kind === 'every') return 'every';
+	if (kind === 'once') return 'at';
+	return undefined;
+}
+
+/** The field a problem found on save belongs to, when it names one. */
+function draftField(problem: string): 'name' | 'prompt' | undefined {
+	if (problem.startsWith('Give the trigger a name')) return 'name';
+	if (problem.startsWith('The prompt')) return 'prompt';
+	return undefined;
 }
 
 /** The trigger waits for the user: what to do, and Resume. */
@@ -138,44 +154,32 @@ export function TriggerNeedsYou({
 		}
 	};
 	return (
-		<div
-			className="bots-note bots-note--need"
-			role="status"
-			data-terminay-bot-trigger-needs-you={trigger.id}
-		>
-			<p>
-				<strong>Needs you.</strong> {blocker.reason}
-			</p>
-			<p>
-				<strong>What to do:</strong> {blocker.action}
-			</p>
-			<p className="bots-faint">
-				{(trigger.onNeedsHuman ?? 'pause') === 'pause'
-					? 'This trigger is paused until you choose Resume.'
-					: 'This trigger keeps running while it waits for you.'}
-			</p>
-			<button
-				type="button"
-				className="bots-btn"
-				disabled={busy}
-				onClick={() => void resume()}
-				data-terminay-bot-trigger-resume={trigger.id}
+		<Form card label="Needs you">
+			<CardPart
+				className="bots-trigneed"
+				data={{ 'data-terminay-bot-trigger-needs-you': trigger.id }}
+				help={
+					(trigger.onNeedsHuman ?? 'pause') === 'pause'
+						? 'This trigger is paused until you choose Resume.'
+						: 'This trigger keeps running while it waits for you.'
+				}
 			>
-				{busy ? 'Resuming…' : 'Resume'}
-			</button>
-			{error ? <p className="bots-source-hint">{error}</p> : null}
-		</div>
+				<Status status="needs-you" />
+				<p>{blocker.reason}</p>
+				<p>
+					<b>What to do</b> {blocker.action}
+				</p>
+				<Button
+					busy={busy}
+					onClick={() => void resume()}
+					data-terminay-bot-trigger-resume={trigger.id}
+				>
+					Resume
+				</Button>
+			</CardPart>
+			{error ? <Banner role="alert" title={error} /> : null}
+		</Form>
 	);
-}
-
-function formatRun(at: number): string {
-	return new Date(at).toLocaleString(undefined, {
-		weekday: 'short',
-		day: 'numeric',
-		month: 'short',
-		hour: '2-digit',
-		minute: '2-digit',
-	});
 }
 
 export function BotTriggerEditor({
@@ -209,13 +213,14 @@ export function BotTriggerEditor({
 	const [test, setTest] = useState<BotSourceTest>();
 	const [testing, setTesting] = useState(false);
 	const [preview, setPreview] = useState<number[]>([]);
-	const [confirmReset, setConfirmReset] = useState(false);
+	const confirm = useConfirm();
 	const [memory, setMemory] = useState<{
 		total: number;
 		ids: string[];
 		next: number | null;
 	}>();
 	const testingAbort = useRef<AbortController | undefined>(undefined);
+	const [unsupported, setUnsupported] = useState(false);
 	// Problems are not shown on a form the user has not touched yet.
 	const [touched, setTouched] = useState(false);
 	const update = (patch: Partial<TriggerForm>) => {
@@ -257,22 +262,45 @@ export function BotTriggerEditor({
 	}, [key, server.client, bot.id]);
 	useEffect(() => () => testingAbort.current?.abort(), []);
 	const switchKind = (kind: TriggerKind) => update(withKind(form, kind));
+	const sourceProblem =
+		touched && !condition.ok ? condition.problem : undefined;
+	const sourceProblemAt = sourceProblem ? conditionField(form.kind) : undefined;
+	const problemNote = sourceProblem ? (
+		<span data-terminay-bot-trigger-preview="true">{sourceProblem}</span>
+	) : undefined;
+	const errorAt = error ? draftField(error) : undefined;
 	const field = (
 		label: string,
 		name: keyof TriggerForm,
-		type = 'text',
-		props: Readonly<Record<string, unknown>> = {},
+		props: Readonly<
+			Pick<
+				InputHTMLAttributes<HTMLInputElement>,
+				| 'type'
+				| 'min'
+				| 'max'
+				| 'maxLength'
+				| 'autoFocus'
+				| 'placeholder'
+				| 'spellCheck'
+				| 'autoComplete'
+			> & { help?: ReactNode; mono?: boolean }
+		> = {},
 	) => (
-		<label className="bots-field">
-			<span>{label}</span>
-			<input
-				type={type}
-				value={String(form[name])}
-				onChange={(e) => update({ [name]: e.target.value })}
-				data-terminay-bot-trigger-field={name}
-				{...props}
-			/>
-		</label>
+		<Field
+			label={label}
+			name={name}
+			value={String(form[name])}
+			onChange={(value) => update({ [name]: value })}
+			error={
+				sourceProblemAt === name
+					? problemNote
+					: errorAt === name
+						? error
+						: undefined
+			}
+			data={{ 'data-terminay-bot-trigger-field': name }}
+			{...props}
+		/>
 	);
 	const runTest = async () => {
 		if (!condition.ok) {
@@ -300,8 +328,23 @@ export function BotTriggerEditor({
 	const save = async () => {
 		const result = formToDraft(form);
 		setTouched(true);
+		// Pressing Save always answers: what is wrong is said on its field, and focus goes there.
+		const focusProblem = () =>
+			requestAnimationFrame(() =>
+				document
+					.querySelector<HTMLElement>(
+						'[data-terminay-bot-trigger-editor] [aria-invalid="true"]',
+					)
+					?.focus(),
+			);
+		if (form.kind === 'event') {
+			setUnsupported(true);
+			focusProblem();
+			return;
+		}
 		if (!result.ok) {
 			setError(result.problem);
+			focusProblem();
 			return;
 		}
 		setBusy(true);
@@ -317,41 +360,62 @@ export function BotTriggerEditor({
 			setBusy(false);
 		}
 	};
+	const resetMemory = async () => {
+		if (!trigger) return;
+		const yes = await confirm({
+			title: `Reset the memory of ${trigger.name}?`,
+			body: 'The identities it has seen are forgotten, so items that already ran can run again. This cannot be undone.',
+			verb: 'Reset memory',
+			danger: true,
+		});
+		if (!yes) return;
+		void server.client
+			.resetSource(bot.id, trigger.id, true)
+			.then(() => setMemory(undefined))
+			.catch((e) => setError(refusalText(e)));
+	};
 	const stamp = (value: number | null | undefined) =>
-		value ? new Date(value).toLocaleString() : '—';
+		value ? formatFull(value) : '—';
+	const changed =
+		trigger &&
+		JSON.stringify(trigger.condition, (k, v) => (k === 'anchor' ? 0 : v)) !==
+			JSON.stringify(condition.ok ? condition.condition : null, (k, v) =>
+				k === 'anchor' ? 0 : v,
+			);
 	return (
-		<form
-			className="bots-source-editor"
+		<section
+			className="bots-trigedit"
 			aria-label="Trigger editor"
 			data-terminay-bot-trigger-editor="true"
-			onSubmit={(e) => {
-				e.preventDefault();
-				void save();
+			onKeyDown={(event) => {
+				// Enter in a one-line field saves, as it does in any form.
+				if (
+					event.key !== 'Enter' ||
+					event.defaultPrevented ||
+					event.shiftKey ||
+					event.altKey ||
+					event.ctrlKey ||
+					event.metaKey ||
+					!(event.target instanceof HTMLInputElement)
+				)
+					return;
+				event.preventDefault();
+				if (!busy && form.kind !== 'event') void save();
 			}}
 		>
-			<header className="bots-source-editor__head">
-				<span className="bots-source-editor__icon" aria-hidden="true">
+			<header className="bots-trigedit__head">
+				<span className="bots-trigedit__icon" aria-hidden="true">
 					{SOURCE_ICONS[form.kind]}
 				</span>
-				<div className="bots-grow">
-					<span className="bots-lab">
-						{trigger ? 'Edit trigger' : 'New trigger'}
-					</span>
-					<h3 className="bots-h3">
+				<div className="bots-trigedit__title">
+					<span>{trigger ? 'Edit trigger' : 'New trigger'}</span>
+					<h3 className="tds-cut">
 						{form.name || TRIGGER_KIND_LABELS[form.kind]}
 					</h3>
 				</div>
-				<button
-					type="button"
-					className="bots-iconbtn"
-					aria-label="Close editor"
-					title="Close"
-					onClick={onClose}
-				>
-					<X size={16} aria-hidden="true" />
-				</button>
+				<IconButton icon="close" label="Close editor" onClick={onClose} />
 			</header>
-			<div className="bots-source-editor__body">
+			<Body>
 				{trigger?.blocker ? (
 					<TriggerNeedsYou
 						server={server}
@@ -360,524 +424,479 @@ export function BotTriggerEditor({
 						onResumed={onSaved}
 					/>
 				) : null}
-				{field('Name', 'name', 'text', { maxLength: 80, autoFocus: !trigger })}
-				<section className="bots-source-section" aria-label="When">
-					<h4 className="bots-lab">When</h4>
-					<SelectField<TriggerKind>
-						label="Source"
-						value={form.kind}
-						groups={sourceGroups(form.kind === 'event')}
-						onChange={switchKind}
-						data={{ 'data-terminay-bot-trigger-type': 'true' }}
-					/>
-					{form.kind === 'command' ? (
-						<>
-							{field('Command / shell script', 'command')}
-							{field('Working directory', 'cwd')}
-						</>
-					) : null}
-					{form.kind === 'http' || form.kind === 'sse' ? (
-						<>
-							{field('URL', 'url', 'url')}
-							{form.kind === 'sse'
-								? field('Event name (optional)', 'eventName')
-								: field('Response JSON Pointer (optional)', 'select')}
-							<details>
-								<summary>
-									Headers (
-									{Object.keys(form.storedHeaders).length || 'optional'})
-								</summary>
-								<label className="bots-field">
-									<span>Headers as JSON — stored values are masked</span>
-									<textarea
-										value={form.headers}
-										onChange={(e) => update({ headers: e.target.value })}
-										spellCheck={false}
-										rows={4}
-									/>
-								</label>
-								<p className="bots-faint">
-									Values are kept in the server vault. Leave •••• to keep a
-									stored value.
-								</p>
-							</details>
-						</>
-					) : null}
-					{form.kind === 'files' ? (
-						<>
-							{field('File or folder path', 'path')}
-							<label className="bots-check">
-								<input
-									type="checkbox"
+				<Section title="Trigger">
+					<Form card label="Trigger">
+						{field('Name', 'name', { maxLength: 80, autoFocus: !trigger })}
+						<SwitchRow
+							label="Enabled"
+							detail="Fires when its source does"
+							checked={form.enabled}
+							onChange={(enabled) => update({ enabled })}
+							data={{ 'data-terminay-bot-trigger-field': 'enabled' }}
+						/>
+					</Form>
+				</Section>
+				<Section title="When">
+					<Form card label="When">
+						<Choice
+							label="Source"
+							value={form.kind}
+							options={sourceOptions(form.kind === 'event')}
+							onChange={(kind) => switchKind(kind as TriggerKind)}
+							error={
+								unsupported && form.kind === 'event'
+									? 'This source is no longer supported. Choose another source to save.'
+									: sourceProblem && !sourceProblemAt
+										? problemNote
+										: undefined
+							}
+							data={{ 'data-terminay-bot-trigger-type': 'true' }}
+						/>
+						{form.kind === 'command' ? (
+							<>
+								{field('Command / shell script', 'command', {
+									mono: true,
+									spellCheck: false,
+								})}
+								{field('Working directory', 'cwd', {
+									mono: true,
+									spellCheck: false,
+								})}
+							</>
+						) : null}
+						{form.kind === 'http' || form.kind === 'sse' ? (
+							<>
+								{field('URL', 'url', { type: 'url' })}
+								{form.kind === 'sse'
+									? field('Event name (optional)', 'eventName')
+									: field('Response JSON Pointer (optional)', 'select')}
+								<Field
+									label="Headers as JSON (optional)"
+									value={form.headers}
+									onChange={(headers) => update({ headers })}
+									rows={4}
+									mono
+									spellCheck={false}
+									help={`${Object.keys(form.storedHeaders).length} stored. Values are kept in the server vault and shown masked. Leave •••• to keep a stored value.`}
+								/>
+							</>
+						) : null}
+						{form.kind === 'files' ? (
+							<>
+								{field('File or folder path', 'path', {
+									mono: true,
+									spellCheck: false,
+								})}
+								<SwitchRow
+									label="Include subfolders"
 									checked={form.recursive}
-									onChange={(e) => update({ recursive: e.target.checked })}
-								/>{' '}
-								Include subfolders
-							</label>
-							{field('Debounce (milliseconds)', 'debounce', 'number', {
-								min: 0,
-								max: 60000,
-							})}
-							<details>
-								<summary>File filters</summary>
+									onChange={(recursive) => update({ recursive })}
+								/>
+								{field('Debounce (milliseconds)', 'debounce', {
+									type: 'number',
+									min: 0,
+									max: 60000,
+								})}
 								{field('Include pattern (optional)', 'include')}
 								{field('Exclude pattern (optional)', 'exclude')}
-							</details>
-						</>
-					) : null}
-					{form.kind === 'cron' ? (
-						<>
-							{field('Cron expression', 'cron')}
-							<p className="bots-faint">
-								Five fields, in the server’s time zone. Example: 0 9 * * 1-5.
-							</p>
-						</>
-					) : null}
-					{form.kind === 'once'
-						? field('Date and time', 'at', 'datetime-local')
-						: null}
-					{periodic ? (
-						<div className="bots-two">
-							{field('Check every', 'every', 'number', { min: 1 })}
-							<SelectField<'minutes' | 'hours'>
-								label="Unit"
-								value={form.everyUnit}
-								onChange={(everyUnit) => update({ everyUnit })}
-								groups={plainOptions([
-									{ value: 'minutes', label: 'Minutes' },
-									{ value: 'hours', label: 'Hours' },
-								])}
-							/>
-						</div>
-					) : null}
-					{form.kind === 'command' || form.kind === 'http' ? (
-						<>
-							<SelectField<TriggerForm['match']>
-								label="Fire when"
-								value={form.match}
-								onChange={(match) => update({ match })}
-								groups={plainOptions([
-									{
-										value: 'changed',
-										label: 'Output changes',
-										description: 'Any difference from the previous check',
-									},
-									{
-										value: 'items',
-										label: 'New JSON items appear',
-										description: 'Each new item starts its own session',
-									},
-									{ value: 'contains', label: 'Text contains' },
-									...(form.kind === 'command'
-										? [
-												{
-													value: 'regex' as const,
-													label: 'Text matches a regular expression',
-												},
-												{ value: 'exit' as const, label: 'Exit code equals' },
-											]
-										: []),
-								])}
-							/>
-							{form.match === 'contains' || form.match === 'regex'
-								? field('Text to match', 'matchText')
-								: null}
-							{form.match === 'exit'
-								? field('Exit code', 'exitCode', 'number', { min: 0, max: 255 })
-								: null}
-							{['contains', 'regex', 'exit'].includes(form.match) ? (
-								<SelectField<'edge' | 'every'>
-									label="Fire"
-									value={form.repeat ? 'every' : 'edge'}
-									onChange={(v) => update({ repeat: v === 'every' })}
-									groups={plainOptions([
-										{
-											value: 'edge',
-											label: 'When it starts matching',
-											description:
-												'Once per change from not matching to matching. A check that keeps matching does not fire again.',
-										},
-										{
-											value: 'every',
-											label: 'On every matching check',
-											description: 'Each check that matches starts a session.',
-										},
-									])}
+							</>
+						) : null}
+						{form.kind === 'cron'
+							? field('Cron expression', 'cron', {
+									mono: true,
+									spellCheck: false,
+									help: 'Five fields, in the server’s time zone. Example: 0 9 * * 1-5',
+								})
+							: null}
+						{form.kind === 'once'
+							? field('Date and time', 'at', { type: 'datetime-local' })
+							: null}
+						{periodic ? (
+							<>
+								{field('Check every', 'every', { type: 'number', min: 1 })}
+								<Choice
+									label="Unit"
+									value={form.everyUnit}
+									onChange={(everyUnit) =>
+										update({ everyUnit: everyUnit as 'minutes' | 'hours' })
+									}
+									options={[
+										{ value: 'minutes', label: 'Minutes' },
+										{ value: 'hours', label: 'Hours' },
+									]}
 								/>
-							) : null}
-							{form.match === 'items' ? (
-								<>
-									<div className="bots-two">
-										{field('Items JSON Pointer (blank = root array)', 'items')}
-										{field('Item identity JSON Pointer', 'identity')}
-									</div>
-									<SelectField<'process' | 'baseline'>
-										label="First successful check"
-										value={form.initial}
-										onChange={(initial) => update({ initial })}
-										groups={plainOptions([
-											{ value: 'process', label: 'Process existing items' },
+							</>
+						) : null}
+						{form.kind === 'command' || form.kind === 'http' ? (
+							<>
+								<Choice
+									label="Fire when"
+									value={form.match}
+									onChange={(match) =>
+										update({ match: match as TriggerForm['match'] })
+									}
+									options={[
+										{
+											value: 'changed',
+											label: 'Output changes',
+											detail: 'Any difference from the previous check',
+										},
+										{
+											value: 'items',
+											label: 'New JSON items appear',
+											detail: 'Each new item starts its own session',
+										},
+										{ value: 'contains', label: 'Text contains' },
+										...(form.kind === 'command'
+											? [
+													{
+														value: 'regex',
+														label: 'Text matches a regular expression',
+													},
+													{ value: 'exit', label: 'Exit code equals' },
+												]
+											: []),
+									]}
+								/>
+								{form.match === 'contains' || form.match === 'regex'
+									? field('Text to match', 'matchText')
+									: null}
+								{form.match === 'exit'
+									? field('Exit code', 'exitCode', {
+											type: 'number',
+											min: 0,
+											max: 255,
+										})
+									: null}
+								{['contains', 'regex', 'exit'].includes(form.match) ? (
+									<Choice
+										label="Fire"
+										value={form.repeat ? 'every' : 'edge'}
+										onChange={(v) => update({ repeat: v === 'every' })}
+										options={[
 											{
-												value: 'baseline',
-												label: 'Remember existing items without running',
+												value: 'edge',
+												label: 'When it starts matching',
+												detail:
+													'Once per change from not matching to matching. A check that keeps matching does not fire again.',
 											},
-										])}
+											{
+												value: 'every',
+												label: 'On every matching check',
+												detail: 'Each check that matches starts a session.',
+											},
+										]}
 									/>
-									<p className="bots-faint">
-										Each new identity starts a separate session. Your script
-										handles pagination.
-									</p>
-								</>
-							) : null}
-							<details>
-								<summary>Execution limit</summary>
-								{field('Timeout (milliseconds)', 'timeout', 'number', {
+								) : null}
+								{form.match === 'items' ? (
+									<>
+										{field('Items JSON Pointer (blank = root array)', 'items', {
+											mono: true,
+										})}
+										{field('Item identity JSON Pointer', 'identity', {
+											mono: true,
+										})}
+										<Choice
+											label="First successful check"
+											value={form.initial}
+											onChange={(initial) =>
+												update({ initial: initial as 'process' | 'baseline' })
+											}
+											options={[
+												{ value: 'process', label: 'Process existing items' },
+												{
+													value: 'baseline',
+													label: 'Remember existing items without running',
+												},
+											]}
+											help="Each new identity starts a separate session. Your script handles pagination."
+										/>
+									</>
+								) : null}
+								{field('Timeout (milliseconds)', 'timeout', {
+									type: 'number',
 									min: 1000,
 									max: 300000,
 								})}
-							</details>
-						</>
-					) : null}
-					<SelectField<BotRecoveryPolicy>
-						label="If Terminay Server was offline"
-						value={form.recovery}
-						onChange={(recovery) => update({ recovery })}
-						groups={plainOptions(
-							continuous
-								? [
-										{
-											value: 'recover-available',
-											label: 'Recover available changes / events',
-											description: 'Catch up on what the source still has',
-										},
-										{
-											value: 'ignore-gap',
-											label: 'Ignore the gap and resume watching',
-										},
-									]
-								: [
-										{
-											value: 'skip',
-											label: 'Skip missed runs',
-											description: 'Carry on from the next occurrence',
-										},
-										{
-											value: 'once',
-											label: 'Run once on return',
-											description: 'One catch-up run for everything missed',
-										},
-										{
-											value: 'replay',
-											label: 'Run each missed occurrence',
-										},
-									],
-						)}
-						hint={
-							continuous
-								? 'Recovery depends on the source: file rescans find net changes; SSE replay needs event IDs and server support.'
-								: form.recovery === 'replay' &&
-										form.kind !== 'cron' &&
-										form.kind !== 'every' &&
-										form.kind !== 'once'
-									? 'Replayed checks read current state; they cannot reconstruct historical responses.'
-									: 'Missed work is measured on the server, independently of connected clients.'
-						}
-					/>
-					{touched && !condition.ok ? (
-						<p
-							className="bots-source-hint"
-							data-terminay-bot-trigger-preview="true"
-						>
-							{condition.problem}
-						</p>
-					) : null}
-					{condition.ok && preview.length ? (
-						<div
-							className="bots-runpreview"
-							data-terminay-bot-trigger-preview="true"
-						>
-							<div className="bots-runpreview__head">
-								<CalendarClock size={14} aria-hidden="true" />
-								<b>
-									{condition.ok ? describeCondition(condition.condition) : ''}
-								</b>
-							</div>
-							<span className="bots-lab">
-								Next{' '}
-								{form.kind === 'command' || form.kind === 'http'
-									? 'checks'
-									: 'runs'}
-							</span>
-							<ul className="bots-runpreview__list">
-								{preview.map((at) => (
-									<li key={at} className="bots-mono">
-										{formatRun(at)}
-									</li>
-								))}
-							</ul>
-						</div>
-					) : null}
-				</section>
-				<section className="bots-source-section" aria-label="Only if">
-					<h4 className="bots-lab">Only if</h4>
-					{field('Gate', 'gate', 'text', {
-						placeholder: './check-new-pulls.sh',
-						spellCheck: false,
-						autoComplete: 'off',
-					})}
-					<p className="bots-faint" data-terminay-bot-trigger-gate-hint="true">
-						Optional. A script in {bot.name}’s container, run each time this
-						trigger fires. If it prints any text, the run is skipped and the
-						text is kept as the reason. If it prints nothing, the bot runs. Use
-						it to avoid waking the bot when there is nothing to do. Run now
-						ignores the gate.
-					</p>
-				</section>
-				<section className="bots-source-section">
-					<h4 className="bots-lab">Then ask the bot</h4>
-					<label className="bots-field">
-						<span>Prompt</span>
-						<textarea
-							value={form.prompt}
-							onChange={(e) => update({ prompt: e.target.value })}
-							rows={5}
-							data-terminay-bot-trigger-field="prompt"
+							</>
+						) : null}
+						<Choice
+							label="If Terminay Server was offline"
+							value={form.recovery}
+							onChange={(recovery) =>
+								update({ recovery: recovery as BotRecoveryPolicy })
+							}
+							options={
+								continuous
+									? [
+											{
+												value: 'recover-available',
+												label: 'Recover available changes / events',
+												detail: 'Catch up on what the source still has',
+											},
+											{
+												value: 'ignore-gap',
+												label: 'Ignore the gap and resume watching',
+											},
+										]
+									: [
+											{
+												value: 'skip',
+												label: 'Skip missed runs',
+												detail: 'Carry on from the next occurrence',
+											},
+											{
+												value: 'once',
+												label: 'Run once on return',
+												detail: 'One catch-up run for everything missed',
+											},
+											{
+												value: 'replay',
+												label: 'Run each missed occurrence',
+											},
+										]
+							}
+							help={
+								continuous
+									? 'Recovery depends on the source: file rescans find net changes; SSE replay needs event IDs and server support.'
+									: form.recovery === 'replay' &&
+											form.kind !== 'cron' &&
+											form.kind !== 'every' &&
+											form.kind !== 'once'
+										? 'Replayed checks read current state; they cannot reconstruct historical responses.'
+										: 'Missed work is measured on the server, independently of connected clients.'
+							}
 						/>
-					</label>
-					<p className="bots-faint">
-						The source event is attached as data. Runs inside {bot.name}’s
-						container.
-						{continuous ? ' Continuous watching keeps it running.' : ''}
-					</p>
-				</section>
-				<section
-					className="bots-source-section"
-					aria-label="If something goes wrong"
-				>
-					<h4 className="bots-lab">If something goes wrong</h4>
-					<SelectField<'0' | '1' | '2' | '3'>
-						label="Startup retries"
-						value={String(form.startupRetries) as '0' | '1' | '2' | '3'}
-						onChange={(v) => update({ startupRetries: Number(v) })}
-						groups={plainOptions([
-							{ value: '3', label: '3 retries (default)' },
-							{ value: '2', label: '2 retries' },
-							{ value: '1', label: '1 retry' },
-							{ value: '0', label: 'Don’t retry' },
-						])}
-						hint="If the computer is too busy to start the bot, try again after about 10, 30 and 60 seconds. Retries stop once the bot has started working."
-					/>
-					<SelectField<BotNeedsHumanPolicy>
-						label="When the bot needs you"
-						value={form.onNeedsHuman}
-						onChange={(onNeedsHuman) => update({ onNeedsHuman })}
-						groups={plainOptions([
-							{
-								value: 'pause',
-								label: 'Pause this trigger',
-								description: 'Skip its runs until you choose Resume',
-							},
-							{
-								value: 'keep-running',
-								label: 'Keep running',
-								description: 'Keep firing while it waits for you',
-							},
-						])}
-						hint="The bot says it needs you when only you can fix something, such as a missing password. It tells you once in chat."
-					/>
-				</section>
+						{condition.ok && preview.length ? (
+							<CardPart
+								label={`Next ${
+									form.kind === 'command' || form.kind === 'http'
+										? 'checks'
+										: 'runs'
+								}`}
+								className="bots-trigpreview"
+								data={{ 'data-terminay-bot-trigger-preview': 'true' }}
+								help={describeCondition(condition.condition)}
+							>
+								<ul>
+									{preview.map((at) => (
+										<li key={at}>{formatWhen(at)}</li>
+									))}
+								</ul>
+							</CardPart>
+						) : null}
+					</Form>
+				</Section>
+				<Section title="Only if">
+					<Form card label="Only if">
+						{field('Gate', 'gate', {
+							placeholder: './check-new-pulls.sh',
+							spellCheck: false,
+							autoComplete: 'off',
+							mono: true,
+							help: (
+								<span data-terminay-bot-trigger-gate-hint="true">
+									Optional. A script in {bot.name}’s container, run each time
+									this trigger fires. If it prints any text, the run is skipped
+									and the text is kept as the reason. If it prints nothing, the
+									bot runs. Use it to avoid waking the bot when there is nothing
+									to do. Run now ignores the gate.
+								</span>
+							),
+						})}
+					</Form>
+				</Section>
+				<Section title="Then ask the bot">
+					<Form card label="Then ask the bot">
+						<Field
+							label="Prompt"
+							name="prompt"
+							value={form.prompt}
+							onChange={(prompt) => update({ prompt })}
+							rows={5}
+							error={errorAt === 'prompt' ? error : undefined}
+							help={`The source event is attached as data. Runs inside ${bot.name}’s container.${continuous ? ' Continuous watching keeps it running.' : ''}`}
+							data={{ 'data-terminay-bot-trigger-field': 'prompt' }}
+						/>
+					</Form>
+				</Section>
+				<Section title="If something goes wrong">
+					<Form card label="If something goes wrong">
+						<Choice
+							label="Startup retries"
+							value={String(form.startupRetries)}
+							onChange={(v) => update({ startupRetries: Number(v) })}
+							options={[
+								{ value: '3', label: '3 retries (default)' },
+								{ value: '2', label: '2 retries' },
+								{ value: '1', label: '1 retry' },
+								{ value: '0', label: 'Don’t retry' },
+							]}
+							help="If the computer is too busy to start the bot, try again after about 10, 30 and 60 seconds. Retries stop once the bot has started working."
+						/>
+						<Choice
+							label="When the bot needs you"
+							value={form.onNeedsHuman}
+							onChange={(onNeedsHuman) =>
+								update({ onNeedsHuman: onNeedsHuman as BotNeedsHumanPolicy })
+							}
+							options={[
+								{
+									value: 'pause',
+									label: 'Pause this trigger',
+									detail: 'Skip its runs until you choose Resume',
+								},
+								{
+									value: 'keep-running',
+									label: 'Keep running',
+									detail: 'Keep firing while it waits for you',
+								},
+							]}
+							help="The bot says it needs you when only you can fix something, such as a missing password. It tells you once in chat."
+						/>
+					</Form>
+				</Section>
 				{trigger ? (
-					<section className="bots-source-section">
-						<h4 className="bots-lab">Observation memory</h4>
-						<p className="bots-faint">
-							{trigger.health?.remembered ?? 0} identities remembered across
-							restarts.
-						</p>
-						<div className="bots-inline">
-							<button
-								type="button"
-								className="bots-btn bots-btn--sm"
-								onClick={() =>
-									void server.client
-										.sourceMemory(bot.id, trigger.id)
-										.then(setMemory)
-										.catch((e) => setError(refusalText(e)))
-								}
+					<Section title="Observation memory">
+						<Form card label="Observation memory">
+							<CardPart
+								className="bots-trigedit__part"
+								help={`${trigger.health?.remembered ?? 0} identities remembered across restarts.`}
 							>
-								View remembered IDs
-							</button>
-							<button
-								type="button"
-								className="bots-btn bots-btn--sm"
-								onClick={() => setConfirmReset(true)}
-							>
-								Reset memory…
-							</button>
-						</div>
-						{memory ? (
-							<>
-								<pre className="bots-source-result">
-									{memory.ids.join('\n') || 'No remembered IDs'}
-								</pre>
-								{memory.next !== null ? (
-									<button
-										type="button"
-										className="bots-link"
+								<div className="bots-trigedit__buttons">
+									<Button
 										onClick={() =>
 											void server.client
-												.sourceMemory(bot.id, trigger.id, memory.next!)
+												.sourceMemory(bot.id, trigger.id)
 												.then(setMemory)
+												.catch((e) => setError(refusalText(e)))
 										}
 									>
-										Next IDs
-									</button>
-								) : null}
-							</>
-						) : null}
-						{confirmReset ? (
-							<div className="bots-note bots-note--warn">
-								Resetting can process existing items again.{' '}
-								<button
-									type="button"
-									className="bots-btn bots-btn--sm"
-									onClick={() =>
-										void server.client
-											.resetSource(bot.id, trigger.id, true)
-											.then(() => {
-												setConfirmReset(false);
-												setMemory(undefined);
-											})
-											.catch((e) => setError(refusalText(e)))
-									}
+										View remembered IDs
+									</Button>
+									<Button kind="danger" onClick={() => void resetMemory()}>
+										Reset memory
+									</Button>
+								</div>
+							</CardPart>
+							{memory ? (
+								<CardPart
+									label="Remembered IDs"
+									className="bots-trigedit__part"
 								>
-									Confirm reset
-								</button>
-								<button
-									type="button"
-									className="bots-link"
-									onClick={() => setConfirmReset(false)}
-								>
-									Cancel
-								</button>
-							</div>
-						) : null}
-					</section>
+									<Code>{memory.ids.join('\n') || 'No remembered IDs'}</Code>
+									{memory.next !== null ? (
+										<Button
+											kind="quiet"
+											onClick={() =>
+												void server.client
+													.sourceMemory(bot.id, trigger.id, memory.next!)
+													.then(setMemory)
+											}
+										>
+											Next IDs
+										</Button>
+									) : null}
+								</CardPart>
+							) : null}
+						</Form>
+					</Section>
 				) : null}
 				{!['cron', 'every', 'once', 'event'].includes(form.kind) ? (
-					<section className="bots-source-section" aria-label="Test">
-						<h4 className="bots-lab">Try it</h4>
-						<div className="bots-source-test">
-							<button
-								type="button"
-								className="bots-btn bots-btn--sm"
-								disabled={testing || bot.enabled === false}
-								onClick={() => void runTest()}
+					<Section title="Try it">
+						<Form card label="Try it">
+							<CardPart
+								className="bots-trigedit__part"
+								help="Runs the command or request once. It can have side effects; no AI session starts."
 							>
-								{testing ? 'Testing…' : 'Test source'}
-							</button>
-							{testing ? (
-								<button
-									type="button"
-									className="bots-link"
-									onClick={() => {
-										testingAbort.current?.abort();
-										setTesting(false);
-									}}
-								>
-									Cancel test
-								</button>
+								<div className="bots-trigedit__buttons">
+									<Button
+										off={testing || bot.enabled === false}
+										onClick={() => void runTest()}
+									>
+										{testing ? 'Testing…' : 'Test source'}
+									</Button>
+									{testing ? (
+										<Button
+											kind="quiet"
+											onClick={() => {
+												testingAbort.current?.abort();
+												setTesting(false);
+											}}
+										>
+											Cancel test
+										</Button>
+									) : null}
+								</div>
+							</CardPart>
+							{test ? (
+								<CardPart className="bots-trigedit__part">
+									<b>
+										{test.wouldFire} event{test.wouldFire === 1 ? '' : 's'}{' '}
+										would fire
+									</b>
+									<Code>{test.diagnostics}</Code>
+								</CardPart>
 							) : null}
-							<span className="bots-faint">
-								Runs the command or request once. It can have side effects; no
-								AI session starts.
-							</span>
-						</div>
-						{test ? (
-							<>
-								<b>
-									{test.wouldFire} event{test.wouldFire === 1 ? '' : 's'} would
-									fire
-								</b>
-								<pre className="bots-source-result">{test.diagnostics}</pre>
-							</>
-						) : null}
-					</section>
+						</Form>
+					</Section>
 				) : null}
 				{trigger?.health ? (
-					<section className="bots-source-section" aria-label="Health">
-						<h4 className="bots-lab">Health</h4>
-						<dl className="bots-source-health">
-							<dt>Last checked</dt>
-							<dd>{stamp(trigger.health.lastAttempt)}</dd>
-							<dt>Last successful check</dt>
-							<dd>{stamp(trigger.health.lastSuccess)}</dd>
-							<dt>Last fired</dt>
-							<dd>{stamp(trigger.health.lastFired)}</dd>
-							<dt>Next check</dt>
-							<dd>{stamp(trigger.health.nextCheck)}</dd>
-							<dt>Next retry</dt>
-							<dd>{stamp(trigger.health.nextRetry)}</dd>
-						</dl>
-						{trigger.health.error ? (
-							<p className="bots-source-hint">{trigger.health.error}</p>
-						) : null}
-						{trigger.health.gap ? (
-							<p className="bots-faint">{trigger.health.gap}</p>
-						) : null}
-					</section>
+					<Section title="Health">
+						<Form card label="Health">
+							<Row
+								title="Last checked"
+								value={stamp(trigger.health.lastAttempt)}
+							/>
+							<Row
+								title="Last successful check"
+								value={stamp(trigger.health.lastSuccess)}
+							/>
+							<Row title="Last fired" value={stamp(trigger.health.lastFired)} />
+							<Row title="Next check" value={stamp(trigger.health.nextCheck)} />
+							<Row title="Next retry" value={stamp(trigger.health.nextRetry)} />
+							{trigger.health.error ? (
+								<Banner role="alert" title={trigger.health.error} />
+							) : null}
+							{trigger.health.gap ? (
+								<Banner title={trigger.health.gap} />
+							) : null}
+						</Form>
+					</Section>
 				) : null}
-				{trigger &&
-				JSON.stringify(trigger.condition, (k, v) =>
-					k === 'anchor' ? 0 : v,
-				) !==
-					JSON.stringify(condition.ok ? condition.condition : null, (k, v) =>
-						k === 'anchor' ? 0 : v,
-					) ? (
-					<p className="bots-note bots-note--warn">
-						Changing source settings resets comparison memory. Changing only the
-						name or prompt preserves it.
-					</p>
+				{changed ? (
+					<Banner
+						title="Changing source settings resets comparison memory"
+						detail="Changing only the name or prompt preserves it."
+					/>
 				) : null}
-			</div>
-			<footer className="bots-source-editor__footer">
-				{error ? (
-					<p role="alert" className="bots-source-editor__error">
-						{error}
-					</p>
-				) : null}
-				<label className="bots-check">
-					<input
-						type="checkbox"
-						checked={form.enabled}
-						onChange={(e) => update({ enabled: e.target.checked })}
-					/>{' '}
-					Enabled
-				</label>
-				{trigger && onShowSessions ? (
-					<button
-						type="button"
-						className="bots-btn"
-						onClick={() =>
-							onShowSessions({ id: trigger.id, name: trigger.name })
-						}
-						data-terminay-bot-trigger-editor-sessions={trigger.id}
+			</Body>
+			<footer className="bots-trigedit__foot">
+				{error && !errorAt ? <Banner role="alert" title={error} /> : null}
+				<Actions>
+					<Button
+						kind="primary"
+						busy={busy}
+						onClick={() => void save()}
+						data-terminay-bot-trigger-save="true"
 					>
-						<History size={14} aria-hidden="true" /> Sessions
-					</button>
-				) : null}
-				<button type="button" className="bots-btn" onClick={onClose}>
-					Cancel
-				</button>
-				<button
-					type="submit"
-					data-terminay-bot-trigger-save="true"
-					className="bots-btn bots-btn--primary"
-					disabled={busy || form.kind === 'event'}
-				>
-					{busy ? 'Saving…' : 'Save trigger'}
-				</button>
+						{trigger ? 'Save trigger' : 'Create trigger'}
+					</Button>
+					<Button onClick={onClose}>Cancel</Button>
+					{trigger && onShowSessions ? (
+						<Button
+							icon={History}
+							onClick={() =>
+								onShowSessions({ id: trigger.id, name: trigger.name })
+							}
+							data-terminay-bot-trigger-editor-sessions={trigger.id}
+						>
+							Sessions
+						</Button>
+					) : null}
+				</Actions>
 			</footer>
-		</form>
+		</section>
 	);
 }
 

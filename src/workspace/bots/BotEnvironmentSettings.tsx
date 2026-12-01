@@ -5,6 +5,15 @@ import type {
 	BotProfile,
 	BotResourceLimits,
 } from '@terminay/protocol';
+import {
+	Banner,
+	Button,
+	Choice,
+	Field,
+	Form,
+	Row,
+	Section,
+} from '@terminay/design-system';
 import { useCallback, useEffect, useState } from 'react';
 import { refusalText, type ServerBots } from './useServerBots';
 
@@ -129,132 +138,124 @@ export function EnvironmentSettingsCard({
 
 	if (settings === undefined || draft === undefined)
 		return error ? (
-			<div className="bots-note bots-note--error">{error}</div>
+			<Banner
+				role="alert"
+				title="The environment settings could not be read"
+				detail={error}
+			/>
 		) : null;
 
 	const parsed = parseLimitsDraft(draft);
+	const invalid = typeof parsed === 'string' ? parsed : undefined;
 	const limitsDirty =
 		typeof parsed !== 'string' &&
 		(parsed.cpus !== settings.limits.cpus ||
 			parsed.memoryBytes !== settings.limits.memoryBytes ||
 			parsed.pids !== settings.limits.pids);
+	const idle = String(settings.idleStopMs);
 
 	return (
-		<section
-			className="bots-card bots-settings"
-			data-terminay-bot-env-settings={settings.revision}
-		>
-			<h3 className="bots-lab">Settings</h3>
-			<div className="bots-kv" data-terminay-bot-engine-access="proxy">
-				<span>
-					Shared container engine
-					<span className="bots-faint bots-block">
-						New containers are labelled for this bot. It can also control other
-						containers on the engine.
-					</span>
-				</span>
-			</div>
-			<div className="bots-kv">
-				<label htmlFor={`bots-idle-${bot.id}`}>
-					Stop when idle for
-					<span className="bots-faint bots-block">
-						No session, shell, or desktop viewer.
-					</span>
-				</label>
-				<select
-					id={`bots-idle-${bot.id}`}
-					className="bots-in bots-in--sm"
-					value={String(settings.idleStopMs)}
-					disabled={busy}
-					onChange={(event) =>
-						save({
-							idleStopMs:
-								event.target.value === 'null'
-									? null
-									: Number(event.target.value),
-						})
-					}
-					data-terminay-bot-env-idle="true"
-				>
-					{IDLE_STOP_CHOICES.some(
-						(c) => c.value === settings.idleStopMs,
-					) ? null : (
-						<option value={String(settings.idleStopMs)}>
-							{idleLabel(settings.idleStopMs)}
-						</option>
-					)}
-					{IDLE_STOP_CHOICES.map((choice) => (
-						<option key={choice.label} value={String(choice.value)}>
-							{choice.label}
-						</option>
-					))}
-				</select>
-			</div>
-			<form
-				className="bots-limits"
-				onSubmit={(event) => {
-					event.preventDefault();
-					if (typeof parsed !== 'string') save({ limits: parsed });
-				}}
-				data-terminay-bot-env-limits="true"
-			>
-				<span>
-					Limits
-					{settings.limitsEnforced ? null : (
-						<span className="bots-faint bots-block">
-							This engine does not enforce them.
-						</span>
-					)}
-				</span>
-				<label>
-					<input
-						className="bots-in bots-in--sm"
-						inputMode="decimal"
-						value={draft.cpus}
-						onChange={(event) =>
-							setDraft({ ...draft, cpus: event.target.value })
-						}
-						data-terminay-bot-env-limit="cpus"
-					/>{' '}
-					CPUs
-				</label>
-				<label>
-					<input
-						className="bots-in bots-in--sm"
-						inputMode="decimal"
-						value={draft.memoryGiB}
-						onChange={(event) =>
-							setDraft({ ...draft, memoryGiB: event.target.value })
-						}
-						data-terminay-bot-env-limit="memory"
-					/>{' '}
-					GiB
-				</label>
-				<label>
-					<input
-						className="bots-in bots-in--sm"
-						inputMode="numeric"
-						value={draft.pids}
-						onChange={(event) =>
-							setDraft({ ...draft, pids: event.target.value })
-						}
-						data-terminay-bot-env-limit="pids"
-					/>{' '}
-					processes
-				</label>
-				<button
-					type="submit"
-					className="bots-btn bots-btn--sm"
-					disabled={busy || !limitsDirty}
-					data-terminay-bot-env-limits-save="true"
-				>
-					Save limits
-				</button>
-				{typeof parsed === 'string' ? (
-					<span className="bots-field-error">{parsed}</span>
+		<div data-terminay-bot-env-settings={settings.revision}>
+			<Section title="Settings">
+				{error ? (
+					<Banner
+						role="alert"
+						title="The settings were not saved"
+						detail={error}
+					/>
 				) : null}
-			</form>
-			{error ? <div className="bots-note bots-note--error">{error}</div> : null}
-		</section>
+				<Form card label="Settings">
+					<Row
+						wrap
+						title="Shared container engine"
+						detail="New containers are labelled for this bot. It can also control other containers on the engine."
+						data-terminay-bot-engine-access="proxy"
+					/>
+					<Choice
+						label="Stop when idle for"
+						help="No session, shell, or desktop viewer"
+						value={idle}
+						off={busy}
+						options={[
+							...(IDLE_STOP_CHOICES.some((c) => c.value === settings.idleStopMs)
+								? []
+								: [{ value: idle, label: idleLabel(settings.idleStopMs) }]),
+							...IDLE_STOP_CHOICES.map((choice) => ({
+								value: String(choice.value),
+								label: choice.label,
+							})),
+						]}
+						onChange={(value) =>
+							save({ idleStopMs: value === 'null' ? null : Number(value) })
+						}
+						data={{ 'data-terminay-bot-env-idle': 'true' }}
+					/>
+				</Form>
+			</Section>
+			<Section title="Limits">
+				<div data-terminay-bot-env-limits="true">
+					<Form
+						card
+						label="Limits"
+						onSubmit={() => {
+							if (invalid !== undefined)
+								return invalid.startsWith('CPUs')
+									? 'cpus'
+									: invalid.startsWith('Memory')
+										? 'memory'
+										: 'pids';
+							if (typeof parsed !== 'string' && limitsDirty && !busy)
+								save({ limits: parsed });
+							return undefined;
+						}}
+					>
+						<Field
+							label="CPUs"
+							name="cpus"
+							inputMode="decimal"
+							value={draft.cpus}
+							onChange={(cpus) => setDraft({ ...draft, cpus })}
+							error={invalid?.startsWith('CPUs') ? invalid : undefined}
+							data={{ 'data-terminay-bot-env-limit': 'cpus' }}
+						/>
+						<Field
+							label="Memory, in GiB"
+							name="memory"
+							inputMode="decimal"
+							value={draft.memoryGiB}
+							onChange={(memoryGiB) => setDraft({ ...draft, memoryGiB })}
+							error={invalid?.startsWith('Memory') ? invalid : undefined}
+							data={{ 'data-terminay-bot-env-limit': 'memory' }}
+						/>
+						<Field
+							label="Processes"
+							name="pids"
+							inputMode="numeric"
+							value={draft.pids}
+							onChange={(pids) => setDraft({ ...draft, pids })}
+							error={invalid?.startsWith('Processes') ? invalid : undefined}
+							data={{ 'data-terminay-bot-env-limit': 'pids' }}
+						/>
+						<Row
+							wrap
+							title={
+								settings.limitsEnforced
+									? 'New limits apply when the container is recreated'
+									: 'This engine does not enforce limits'
+							}
+							action={
+								<Button
+									type="submit"
+									busy={busy}
+									data-terminay-bot-env-limits-save="true"
+								>
+									Save limits
+								</Button>
+							}
+						/>
+					</Form>
+				</div>
+			</Section>
+		</div>
 	);
 }

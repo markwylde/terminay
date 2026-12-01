@@ -8,6 +8,7 @@
  */
 
 import { BotIoClient } from '@terminay/client-core';
+import { Banner, Button } from '@terminay/design-system';
 import type { BotDesktopMode, BotProfile } from '@terminay/protocol';
 import {
 	RemoteDesktopCanvas,
@@ -114,28 +115,26 @@ export function BotDesktopView({
 	return (
 		<div className="bots-desktop" data-terminay-bot-desktop={state}>
 			<div className="bots-shell__bar">
-				<fieldset className="bots-seg" aria-label="Desktop mode">
-					<button
-						type="button"
-						className={mode === 'view-only' ? 'bots-seg--on' : ''}
-						aria-pressed={mode === 'view-only'}
+				<fieldset className="bots-shell__views" aria-label="Desktop mode">
+					<Button
+						icon={Eye}
+						pressed={mode === 'view-only'}
 						onClick={() => setMode('view-only')}
 						data-terminay-bot-desktop-mode-button="view-only"
 					>
-						<Eye size={12} aria-hidden="true" /> View only
-					</button>
-					<button
-						type="button"
-						className={mode === 'control' ? 'bots-seg--on' : ''}
-						aria-pressed={mode === 'control'}
+						View only
+					</Button>
+					<Button
+						icon={MousePointer2}
+						pressed={mode === 'control'}
 						onClick={() => {
 							setPasteTooLarge(false);
 							setMode('control');
 						}}
 						data-terminay-bot-desktop-mode-button="control"
 					>
-						<MousePointer2 size={12} aria-hidden="true" /> Control
-					</button>
+						Control
+					</Button>
 				</fieldset>
 				<span className="bots-faint bots-grow">
 					{state === 'connecting'
@@ -156,23 +155,27 @@ export function BotDesktopView({
 								? 'Disconnected.'
 								: 'The desktop could not open.'}
 				</span>
-				<button
-					type="button"
-					className="bots-btn bots-btn--sm"
+				<Button
+					icon={RefreshCw}
 					onClick={() => setAttempt((n) => n + 1)}
 					data-terminay-bot-desktop-reconnect="true"
 				>
-					<RefreshCw size={12} aria-hidden="true" /> Reconnect
-				</button>
-				<button
-					type="button"
-					className="bots-btn bots-btn--sm"
+					Reconnect
+				</Button>
+				<Button
+					icon={Maximize2}
 					onClick={() => void frame.current?.requestFullscreen?.()}
 				>
-					<Maximize2 size={12} aria-hidden="true" /> Full screen
-				</button>
+					Full screen
+				</Button>
 			</div>
-			{error ? <div className="bots-note bots-note--error">{error}</div> : null}
+			{error ? (
+				<Banner
+					role="alert"
+					title="The desktop could not open"
+					detail={error}
+				/>
+			) : null}
 			<div className="bots-desktop__frame" ref={frame}>
 				{visible ? (
 					<BotDesktopCanvas

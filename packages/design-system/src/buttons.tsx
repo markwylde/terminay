@@ -11,6 +11,8 @@ export type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'disable
 	off?: boolean;
 	/** Keeps its label and width while its work runs, and cannot run twice. */
 	busy?: boolean;
+	/** One of a few views of the same thing, and whether it is the one shown. */
+	pressed?: boolean;
 	children: ReactNode;
 	ref?: Ref<HTMLButtonElement>;
 };
@@ -21,6 +23,7 @@ export function Button({
 	icon,
 	off,
 	busy,
+	pressed,
 	children,
 	className,
 	onClick,
@@ -34,6 +37,7 @@ export function Button({
 			data-kind={kind}
 			aria-disabled={off || busy ? true : undefined}
 			aria-busy={busy || undefined}
+			aria-pressed={pressed}
 			onClick={(event) => {
 				if (off || busy) event.preventDefault();
 				else onClick?.(event);

@@ -1,10 +1,25 @@
+import {
+	Banner,
+	Body,
+	Button,
+	CardPart,
+	EmptyState,
+	Form,
+	formatWhen,
+	MenuButton,
+	Placeholder,
+	Row,
+	STATUSES,
+	Status,
+	type StatusName,
+} from '@terminay/design-system';
 import type {
 	BotProfile,
 	BotTrigger,
 	BotTriggerFiring,
 	BotUpcomingFiring,
 } from '@terminay/protocol';
-import { ChevronDown, History, Play, Plus, Trash2, X, Zap } from 'lucide-react';
+import { ChevronDown, History, Play, Plus, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { SessionsTrigger } from './BotSessionsPanel';
 import {
@@ -23,6 +38,7 @@ import {
 	statusOf,
 	TRIGGER_KIND_LABELS,
 	type TriggerKind,
+	type TriggerStatusTone,
 	UPCOMING_DAYS,
 } from './triggersModel';
 import { useNow } from './useNow';
@@ -35,13 +51,38 @@ const MISSED_POLICY: Readonly<Record<string, string>> = {
 	'recover-available': 'recovering',
 	'ignore-gap': 'gap ignored',
 };
-export function formatWhen(at: number): string {
-	return new Date(at).toLocaleString(undefined, {
-		weekday: 'short',
-		hour: '2-digit',
-		minute: '2-digit',
-	});
+
+/** The shared word for each state a trigger reports; the state follows it as detail. */
+const TRIGGER_WORD: Readonly<Record<string, StatusName>> = {
+	Disabled: 'stopped',
+	Unsupported: 'needs-you',
+	Blocked: 'needs-you',
+	Problem: 'needs-you',
+	Retrying: 'working',
+	Checking: 'working',
+};
+
+/**
+ * A trigger's status, as one of the eight shared words (rule 39). A state the
+ * word alone would lose follows it: "Idle, waiting", "Working, retrying",
+ * "Queued, 2 missed". A trigger that is turned off reads as a bot that is.
+ */
+function TriggerMark({
+	label,
+	tone,
+}: Readonly<{ label: string; tone: TriggerStatusTone }>) {
+	const shared = (Object.keys(STATUSES) as StatusName[]).find(
+		(name) => STATUSES[name] === label,
+	);
+	if (shared) return <Status status={shared} />;
+	if (label === 'Disabled')
+		return <Status status="stopped" detail="turned off" />;
+	// Missed firings wait their turn; anything else that is well is idle until it fires.
+	const word =
+		TRIGGER_WORD[label] ?? (tone === 'work' ? 'queued' : ('idle' as const));
+	return <Status status={word} detail={label.toLowerCase()} />;
 }
+
 export function BotTriggersPanel({
 	server,
 	bot,
@@ -121,89 +162,101 @@ export function BotTriggersPanel({
 	}, [showEditor]);
 	if (server.sourcesSupported === false)
 		return (
-			<div className="bots-cpad bots-note">
-				Update this Terminay Server to configure container source triggers.
-			</div>
+			<Body>
+				<Banner
+					title="Triggers need a newer Terminay Server"
+					detail="Update this Terminay Server to configure container source triggers."
+				/>
+			</Body>
 		);
 	return (
 		<div className="bots-trigroot">
-			<div className="bots-scroll bots-cpad" data-terminay-bot-panel="triggers">
-				<div className="bots-trigpage">
-					<div className="bots-toolbar">
-						<div>
-							<h3 className="bots-h3">Triggers</h3>
-							<p className="bots-faint bots-trigpage__intro">
-								Watch files, services and command results in this bot’s
-								container. {triggers?.length ?? 0} of {MAX_TRIGGERS}.
-							</p>
-						</div>
-						<button
-							type="button"
-							className="bots-btn bots-btn--primary bots-btn--icon"
-							disabled={full}
+			<Body>
+				<div className="bots-trig" data-terminay-bot-panel="triggers">
+					<div className="bots-trig__head">
+						<h3 className="tds-sec">Triggers</h3>
+						<Button
+							kind="primary"
+							icon={Plus}
+							off={full}
 							onClick={() => edit('new')}
 							data-terminay-bot-trigger-new="true"
 						>
-							<Plus size={14} aria-hidden="true" /> New trigger
-						</button>
+							New trigger
+						</Button>
 					</div>
 					{bot.enabled === false ? (
-						<div className="bots-note bots-note--warn">
-							Bot disabled. Sources and automatic wake-ups are paused.{' '}
-							<button
-								type="button"
-								className="bots-link"
-								onClick={() => act(server.client.enableBot(bot.id, true))}
-							>
-								Enable bot
-							</button>
-						</div>
-					) : null}
-					{error ? (
-						<div className="bots-note bots-note--error" role="alert">
-							{error}
-						</div>
-					) : null}
-					{triggers === undefined ? (
-						<p className="bots-faint">Loading triggers…</p>
-					) : !hasList ? (
-						<EmptyState
-							botName={bot.name}
-							disabled={full}
-							onStart={(kind) => edit('new', kind)}
+						<Banner
+							title="Bot disabled"
+							detail="Sources and automatic wake-ups are paused."
+							action={{
+								label: 'Enable bot',
+								onPress: () => act(server.client.enableBot(bot.id, true)),
+							}}
 						/>
+					) : null}
+					{error ? <Banner role="alert" title={error} /> : null}
+					{triggers === undefined ? (
+						<Form card label="Triggers">
+							<Placeholder rows={3} two waitingFor="Loading triggers" />
+						</Form>
+					) : !hasList ? (
+						<Form card label="No triggers yet">
+							<div data-terminay-bot-trigger-empty="true">
+								<EmptyState
+									text={`No triggers yet. Pick what to watch and ${bot.name} gets a prompt, with the event attached, each time it fires.`}
+								/>
+								{Object.values(SOURCE_GROUPS)
+									.flat()
+									.map((kind) => (
+										<Row
+											key={kind}
+											mark={sourceIcon(kind)}
+											title={TRIGGER_KIND_LABELS[kind]}
+											detail={SOURCE_DESCRIPTIONS[kind]}
+											end="next"
+											onPress={() => edit('new', kind)}
+											pressData={{ 'data-terminay-bot-trigger-start': kind }}
+										/>
+									))}
+							</div>
+						</Form>
 					) : (
-						<>
+						<Form card label="Triggers">
 							{upcoming.length ? (
-								<section
-									className="bots-nextline"
-									aria-label="Coming up"
-									data-terminay-bot-upcoming-strip="true"
+								<CardPart
+									label="Coming up"
+									className="bots-trignext"
+									data={{ 'data-terminay-bot-upcoming-strip': 'true' }}
 								>
-									<h3 className="bots-lab">Coming up</h3>
 									<ol data-all={allUpcoming}>
 										{upcoming.slice(0, 5).map((f) => (
 											<li key={`${f.triggerId}:${f.at}`}>
-												<span className="bots-mono">{formatWhen(f.at)}</span>{' '}
-												<span className="bots-nextline__name">
+												<span className="bots-trignext__at">
+													{formatWhen(f.at, { now })}
+												</span>{' '}
+												<span className="bots-trignext__name">
 													{f.triggerName}
 												</span>
 											</li>
 										))}
 									</ol>
 									{upcoming.length > 1 ? (
-										<button
-											type="button"
-											className="bots-link bots-nextline__more"
+										<Button
+											kind="quiet"
+											className="bots-trignext__more"
 											aria-expanded={allUpcoming}
 											onClick={() => setAllUpcoming((all) => !all)}
 										>
 											{allUpcoming ? 'Show less' : 'Show all'}
-										</button>
+										</Button>
 									) : null}
-								</section>
+								</CardPart>
 							) : null}
-							<div className="bots-trigtable-wrap">
+							<CardPart
+								className="bots-triglist"
+								data={{ 'data-terminay-bot-trigger-list': 'true' }}
+							>
 								<table className="bots-trigtable" aria-label="Trigger list">
 									<thead>
 										<tr>
@@ -239,7 +292,10 @@ export function BotTriggersPanel({
 											return (
 												<tr
 													key={t.id}
-													className={`bots-trigrow${selected ? ' bots-trigrow--selected' : ''}${t.enabled ? '' : ' bots-trigrow--off'}${open ? ' bots-trigrow--open' : ''}`}
+													className="bots-trigrow"
+													data-selected={selected ? '' : undefined}
+													data-off={t.enabled ? undefined : ''}
+													data-open={open ? '' : undefined}
 													data-terminay-bot-trigger={t.id}
 													onClick={(event) => {
 														if (
@@ -259,17 +315,21 @@ export function BotTriggersPanel({
 															>
 																{sourceIcon(t.condition.kind)}
 															</span>
-															<span className="bots-grow">
+															<span className="bots-trigrow__text">
 																<button
 																	type="button"
 																	className="bots-trigrow__name"
 																	aria-label={`Edit ${t.name}`}
 																	aria-current={selected ? 'true' : undefined}
 																	onClick={() => edit(t)}
+																	data-terminay-bot-trigger-edit={t.id}
 																>
 																	{t.name}
 																</button>
-																<span className="bots-trigrow__desc">
+																<span
+																	className="bots-trigrow__desc"
+																	data-terminay-bot-trigger-part="summary"
+																>
 																	<span className="bots-trigrow__kind">
 																		{TRIGGER_KIND_LABELS[t.condition.kind]} ·{' '}
 																	</span>
@@ -277,28 +337,30 @@ export function BotTriggersPanel({
 																	{next && !paused && t.enabled ? (
 																		<span className="bots-trigrow__brief">
 																			{' '}
-																			· Next {formatWhen(next)}
+																			· Next {formatWhen(next, { now })}
 																		</span>
 																	) : null}
 																</span>
 																{attention ? (
 																	<span
-																		className={`bots-trigstatus bots-trigstatus--${attention.tone} bots-trigrow__attention`}
+																		className="bots-trigrow__attention"
 																		data-terminay-bot-trigger-attention={t.id}
 																	>
-																		{attention.label}
+																		<TriggerMark {...attention} />
 																	</span>
 																) : null}
 																{t.blocker ? (
 																	<span
 																		className="bots-trigrow__problem"
+																		data-terminay-bot-trigger-part="problem"
 																		data-terminay-bot-trigger-needs-you={t.id}
 																	>
-																		Needs you: {t.blocker.reason} What to do:{' '}
-																		{t.blocker.action}{' '}
-																		<button
-																			type="button"
-																			className="bots-link"
+																		<span>
+																			Needs you: {t.blocker.reason} What to do:{' '}
+																			{t.blocker.action}
+																		</span>
+																		<Button
+																			kind="quiet"
 																			data-terminay-bot-trigger-resume={t.id}
 																			onClick={() =>
 																				act(
@@ -310,54 +372,57 @@ export function BotTriggersPanel({
 																			}
 																		>
 																			Resume
-																		</button>
+																		</Button>
 																	</span>
 																) : null}
 																{health?.error || health?.gap ? (
-																	<span className="bots-trigrow__problem">
-																		{health.error ?? health.gap}
+																	<span
+																		className="bots-trigrow__problem"
+																		data-terminay-bot-trigger-part="problem"
+																	>
+																		<span>{health.error ?? health.gap}</span>
 																		{health.error && t.enabled ? (
-																			<>
-																				{' '}
-																				<button
-																					type="button"
-																					className="bots-link"
-																					onClick={() =>
-																						act(
-																							server.client.retrySource(
-																								bot.id,
-																								t.id,
-																							),
-																						)
-																					}
-																				>
-																					Retry
-																				</button>
-																			</>
+																			<Button
+																				kind="quiet"
+																				onClick={() =>
+																					act(
+																						server.client.retrySource(
+																							bot.id,
+																							t.id,
+																						),
+																					)
+																				}
+																			>
+																				Retry
+																			</Button>
 																		) : null}
 																	</span>
 																) : null}
 															</span>
 														</div>
 													</td>
-													<td className="bots-trigrow__state">
+													<td
+														className="bots-trigrow__state"
+														data-terminay-bot-trigger-part="state"
+													>
 														<span
-															className={`bots-trigstatus bots-trigstatus--${status.tone}`}
+															className="bots-trigrow__status"
 															data-terminay-bot-trigger-status={status.tone}
 														>
-															{status.label}
+															<TriggerMark {...status} />
 														</span>
 														{t.missedCount > 0 ? (
 															<span
 																className="bots-trigrow__missed"
 																data-terminay-bot-trigger-missed={t.missedCount}
 															>
-																{t.missedCount} missed ·{' '}
-																{MISSED_POLICY[t.recovery ?? 'skip'] ??
-																	t.recovery}{' '}
-																<button
-																	type="button"
-																	className="bots-link"
+																<span>
+																	{t.missedCount} missed ·{' '}
+																	{MISSED_POLICY[t.recovery ?? 'skip'] ??
+																		t.recovery}
+																</span>
+																<Button
+																	kind="quiet"
 																	onClick={() =>
 																		act(
 																			server.client.dismissMissedTriggers(
@@ -368,12 +433,14 @@ export function BotTriggersPanel({
 																	}
 																>
 																	Dismiss
-																</button>
+																</Button>
 															</span>
 														) : null}
 													</td>
 													<td
-														className={`bots-trigtable__opt bots-trigrow__when bots-trigrow__checked${health?.lastAttempt ? '' : ' bots-trigrow__when--none'}`}
+														className="bots-trigtable__opt bots-trigrow__when"
+														data-none={health?.lastAttempt ? undefined : ''}
+														data-terminay-bot-trigger-part="checked"
 														data-label="Last checked"
 													>
 														{health?.lastAttempt
@@ -381,31 +448,41 @@ export function BotTriggersPanel({
 															: '—'}
 													</td>
 													<td
-														className="bots-trigrow__when bots-trigrow__fired"
+														className="bots-trigrow__when"
+														data-terminay-bot-trigger-part="fired"
 														data-label="Last fired"
 													>
 														{fired ? (
 															<>
 																{FIRING_OUTCOME_LABELS[fired.outcome]}
-																<span className="bots-faint">
+																<span className="bots-trigrow__ago">
 																	{' '}
 																	· {shortAge(fired.firedAt, now)}
 																</span>
 																{fired.reason ? (
-																	<span className="bots-trigrow__desc bots-trigrow__reason">
+																	<span
+																		className="bots-trigrow__reason"
+																		data-terminay-bot-trigger-part="reason"
+																	>
 																		{fired.reason}
 																	</span>
 																) : null}
 															</>
 														) : (
-															<span className="bots-faint">Never</span>
+															<span className="bots-trigrow__ago">Never</span>
 														)}
 													</td>
 													<td
-														className={`bots-trigtable__opt bots-trigrow__when bots-trigrow__next bots-mono${paused || next ? '' : ' bots-trigrow__when--none'}`}
+														className="bots-trigtable__opt bots-trigrow__when"
+														data-none={paused || next ? undefined : ''}
+														data-terminay-bot-trigger-part="next"
 														data-label="Next"
 													>
-														{paused ? 'Paused' : next ? formatWhen(next) : '—'}
+														{paused
+															? 'Paused'
+															: next
+																? formatWhen(next, { now })
+																: '—'}
 													</td>
 													<td className="bots-trigrow__switch">
 														<button
@@ -413,7 +490,7 @@ export function BotTriggersPanel({
 															role="switch"
 															aria-checked={t.enabled}
 															aria-label={`${t.enabled ? 'Disable' : 'Enable'} ${t.name}`}
-															className="bots-toggle"
+															className="bots-trigswitch"
 															disabled={!!t.unsupported}
 															onClick={() =>
 																act(
@@ -424,10 +501,12 @@ export function BotTriggersPanel({
 																	),
 																)
 															}
-														/>
+														>
+															<span className="tds-switch" />
+														</button>
 														<button
 															type="button"
-															className="bots-iconbtn bots-trigrow__more"
+															className="bots-trigrow__more"
 															aria-label={`Details of ${t.name}`}
 															aria-expanded={open}
 															title="Details"
@@ -440,89 +519,132 @@ export function BotTriggersPanel({
 															<ChevronDown size={16} aria-hidden="true" />
 														</button>
 													</td>
-													<td className="bots-trigrow__actions">
-														{confirmDelete === t.id ? (
-															<>
-																<button
-																	type="button"
-																	className="bots-btn bots-btn--sm bots-btn--danger"
-																	onClick={() => {
-																		setConfirmDelete(undefined);
-																		if (
-																			editing !== 'new' &&
-																			editing?.id === t.id
-																		)
-																			setEditing(undefined);
-																		act(
-																			server.client.deleteTrigger(bot.id, t.id),
-																		);
-																	}}
-																>
-																	Delete
-																</button>
-																<button
-																	type="button"
-																	className="bots-iconbtn bots-iconbtn--sm"
-																	aria-label="Cancel delete"
-																	title="Cancel"
-																	onClick={() => setConfirmDelete(undefined)}
-																>
-																	<X size={14} aria-hidden="true" />
-																</button>
-															</>
-														) : (
-															<>
-																<button
-																	type="button"
-																	className="bots-btn bots-btn--sm bots-btn--icon"
-																	disabled={
-																		bot.enabled === false || !!t.unsupported
-																	}
-																	onClick={() =>
-																		act(server.client.runTrigger(bot.id, t.id))
-																	}
-																	data-terminay-bot-trigger-run={t.id}
-																>
-																	<Play size={12} aria-hidden="true" /> Run now
-																</button>
-																<button
-																	type="button"
-																	className="bots-iconbtn bots-iconbtn--sm"
-																	aria-label={`Sessions for ${t.name}`}
-																	title="Sessions"
-																	onClick={() =>
-																		onShowSessions({ id: t.id, name: t.name })
-																	}
-																	data-terminay-bot-trigger-sessions={t.id}
-																>
-																	<History size={14} aria-hidden="true" />
-																</button>
-																<button
-																	type="button"
-																	className="bots-iconbtn bots-iconbtn--sm"
-																	aria-label={`Delete ${t.name}`}
-																	title="Delete"
-																	onClick={() => setConfirmDelete(t.id)}
-																>
-																	<Trash2 size={14} aria-hidden="true" />
-																</button>
-															</>
-														)}
+													<td
+														className="bots-trigrow__actions"
+														data-terminay-bot-trigger-part="actions"
+													>
+														<span className="bots-trigrow__buttons">
+															{confirmDelete === t.id ? (
+																<>
+																	<Button
+																		kind="danger"
+																		onClick={() => {
+																			setConfirmDelete(undefined);
+																			if (
+																				editing !== 'new' &&
+																				editing?.id === t.id
+																			)
+																				setEditing(undefined);
+																			act(
+																				server.client.deleteTrigger(
+																					bot.id,
+																					t.id,
+																				),
+																			);
+																		}}
+																	>
+																		Delete
+																	</Button>
+																	<Button
+																		aria-label="Cancel delete"
+																		onClick={() => setConfirmDelete(undefined)}
+																	>
+																		Cancel
+																	</Button>
+																</>
+															) : (
+																<>
+																	<Button
+																		icon={Play}
+																		off={
+																			bot.enabled === false || !!t.unsupported
+																		}
+																		onClick={() =>
+																			act(
+																				server.client.runTrigger(bot.id, t.id),
+																			)
+																		}
+																		data-terminay-bot-trigger-run={t.id}
+																	>
+																		Run now
+																	</Button>
+																	<span className="bots-trigrow__words">
+																	<Button
+																		icon={History}
+																		aria-label={`Sessions for ${t.name}`}
+																		title="Sessions"
+																		onClick={() =>
+																			onShowSessions({ id: t.id, name: t.name })
+																		}
+																		data-terminay-bot-trigger-sessions={t.id}
+																	>
+																		Sessions
+																	</Button>
+																	<Button
+																		kind="danger"
+																		icon={Trash2}
+																		aria-label={`Delete ${t.name}`}
+																		title="Delete"
+																		onClick={() => setConfirmDelete(t.id)}
+																	>
+																		Delete
+																	</Button>
+																	</span>
+																	<span className="bots-trigrow__menu">
+																		<MenuButton
+																			icon="more"
+																			label={`More for ${t.name}`}
+																			items={[
+																				{
+																					id: 'sessions',
+																					label: 'Sessions',
+																					icon: History,
+																					onSelect: () =>
+																						onShowSessions({
+																							id: t.id,
+																							name: t.name,
+																						}),
+																					data: {
+																						'data-terminay-bot-trigger-more': 'sessions',
+																					},
+																				},
+																				{
+																					id: 'delete',
+																					label: 'Delete…',
+																					icon: Trash2,
+																					danger: true,
+																					onSelect: () => setConfirmDelete(t.id),
+																					data: {
+																						'data-terminay-bot-trigger-more': 'delete',
+																					},
+																				},
+																			]}
+																		/>
+																	</span>
+																</>
+															)}
+														</span>
 													</td>
 												</tr>
 											);
 										})}
 									</tbody>
 								</table>
-							</div>
-						</>
+							</CardPart>
+							<CardPart
+								className="bots-trig__count"
+								data={{ 'data-terminay-bot-trigger-count': 'true' }}
+								help={`${triggers.length} of ${MAX_TRIGGERS} triggers. Each watches files, services or command results in this bot’s container.`}
+							/>
+						</Form>
 					)}
 				</div>
-			</div>
+			</Body>
 			{editing ? (
 				<div
 					className="bots-trigsheet"
 					hidden={editorHidden}
+					data-terminay-bot-trigger-sheet="true"
 					onMouseDown={(event) => {
 						if (event.target === event.currentTarget) setEditorHidden(true);
 					}}
@@ -549,58 +671,5 @@ export function BotTriggersPanel({
 				</div>
 			) : null}
 		</div>
-	);
-}
-
-function EmptyState({
-	botName,
-	disabled,
-	onStart,
-}: Readonly<{
-	botName: string;
-	disabled: boolean;
-	onStart: (kind: TriggerKind) => void;
-}>) {
-	return (
-		<section
-			className="bots-trigempty"
-			aria-label="No triggers yet"
-			data-terminay-bot-trigger-empty="true"
-		>
-			<div className="bots-trigempty__intro">
-				<span className="bots-trigempty__badge" aria-hidden="true">
-					<Zap size={18} />
-				</span>
-				<div>
-					<h3 className="bots-h3">When something changes, ask your bot</h3>
-					<p className="bots-faint">
-						No triggers yet. Pick what to watch and {botName} gets a prompt,
-						with the event attached, each time it fires.
-					</p>
-				</div>
-			</div>
-			<div className="bots-trigempty__grid">
-				{Object.values(SOURCE_GROUPS)
-					.flat()
-					.map((kind) => (
-						<button
-							key={kind}
-							type="button"
-							className="bots-trigstart"
-							disabled={disabled}
-							onClick={() => onStart(kind)}
-							data-terminay-bot-trigger-start={kind}
-						>
-							<span className="bots-trigstart__icon" aria-hidden="true">
-								{sourceIcon(kind)}
-							</span>
-							<span className="bots-grow">
-								<b>{TRIGGER_KIND_LABELS[kind]}</b>
-								<span>{SOURCE_DESCRIPTIONS[kind]}</span>
-							</span>
-						</button>
-					))}
-			</div>
-		</section>
 	);
 }
