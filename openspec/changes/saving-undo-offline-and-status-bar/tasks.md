@@ -15,7 +15,7 @@
 
 ## 3. Saving and forms (rules 33 and 34)
 
-- [x] 3.1 A bot's limits save when a field is left. Verified by `scripts/bots-ui.test.mjs`.
+- [x] 3.1 A bot's limits save a second after typing stops, or when a field is left. Verified by `scripts/bots-ui.test.mjs`.
 - [x] 3.2 Save name always answers. Verified by `e2e/settings-remote-access.spec.ts`.
 - [x] 3.3 Review always answers. Verified by `e2e/import-export.spec.ts`.
 

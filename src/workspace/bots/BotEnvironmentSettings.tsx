@@ -13,7 +13,7 @@ import {
 	Row,
 	Section,
 } from '@terminay/design-system';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { refusalText, type ServerBots } from './useServerBots';
 
 const GIB = 1024 ** 3;
@@ -92,6 +92,16 @@ export function EnvironmentSettingsCard({
 	const [draft, setDraft] = useState<LimitsDraft>();
 	const [error, setError] = useState<string>();
 	const [busy, setBusy] = useState(false);
+	// Limits also save after a second without typing (rule 33). A draft is
+	// tried once: one the server refused waits for Try again or another key,
+	// and one typed while a save was running is saved when that save ends.
+	const saveLimitsRef = useRef<() => void>(() => {});
+	const triedDraft = useRef<LimitsDraft | undefined>(undefined);
+	useEffect(() => {
+		if (draft === undefined || busy || draft === triedDraft.current) return;
+		const timer = setTimeout(() => saveLimitsRef.current(), 1_000);
+		return () => clearTimeout(timer);
+	}, [draft, busy]);
 
 	const load = useCallback(() => {
 		server.environment
@@ -155,13 +165,16 @@ export function EnvironmentSettingsCard({
 			parsed.pids !== settings.limits.pids);
 	const idle = String(settings.idleStopMs);
 	/**
-	 * Limits save on their own when a field is left, or on Enter (rule 33).
+	 * Limits save on their own: a second after the last key, when a field is
+	 * left, or on Enter (rule 33).
 	 * A wrong value saves nothing and says why on its field.
 	 */
 	const saveLimits = () => {
-		if (typeof parsed !== 'string' && limitsDirty && !busy)
-			save({ limits: parsed });
+		if (typeof parsed === 'string' || !limitsDirty || busy) return;
+		triedDraft.current = draft;
+		save({ limits: parsed });
 	};
+	saveLimitsRef.current = saveLimits;
 
 	return (
 		<div data-terminay-bot-env-settings={settings.revision}>
@@ -260,7 +273,7 @@ export function EnvironmentSettingsCard({
 							{...(invalid !== undefined
 								? { detail: 'Not saved. Correct the field above.' }
 								: limitsDirty
-									? { detail: 'Not saved yet. It saves when you leave the field.' }
+									? { detail: 'Not saved yet. It saves when you stop typing or leave the field.' }
 									: {})}
 							data-terminay-bot-env-limits-state={
 								limitsDirty || invalid !== undefined ? 'unsaved' : 'saved'

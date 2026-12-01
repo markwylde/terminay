@@ -3372,7 +3372,7 @@ button.macro-launcher-close:focus-visible {
   display: flex;
   flex-direction: column;
   padding: 4px 0;
-  font-size: 11.5px;
+  font-size: var(--tds-size-small);
   line-height: 1;
   outline: none;
 }
@@ -3392,8 +3392,14 @@ button.macro-launcher-close:focus-visible {
 .workspace-status-bar-popup__item > :not(.workspace-status-bar-popup__name) {
   flex: none;
   min-width: 0;
-  height: var(--status-bar-height);
+  min-height: var(--status-bar-height);
   padding-left: 0;
+}
+
+/* What can be pressed in the popup is a full target: 44px on touch (rule 37). */
+.workspace-status-bar-popup__item > button,
+.workspace-status-bar-popup__item > [role="button"] {
+  min-height: var(--tds-hit);
 }
 
 .workspace-status-bar-popup .workspace-status-bar__separator {

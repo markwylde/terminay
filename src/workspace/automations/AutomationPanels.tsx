@@ -1324,6 +1324,7 @@ export function AutomationDetailPanel({
 						})
 					}
 					onDelete={() => void remove()}
+					deleteAsks={host.compact}
 					name={automation.name}
 				/>
 			}
@@ -1548,6 +1549,7 @@ export function AutomationDetailPanel({
  */
 function DetailActions({
 	choosing,
+	deleteAsks,
 	name,
 	onDelete,
 	onDuplicate,
@@ -1561,6 +1563,8 @@ function DetailActions({
 	onEdit: () => void;
 	onDuplicate: () => void;
 	onDelete: () => void;
+	/** Delete asks first here, so its label ends in an ellipsis. */
+	deleteAsks: boolean;
 }>) {
 	const wide = usePageWide();
 	const more: MenuItem[] = [
@@ -1577,7 +1581,7 @@ function DetailActions({
 		{ id: 'duplicate', label: 'Duplicate', onSelect: onDuplicate },
 		{
 			id: 'delete',
-			label: 'Delete automation',
+			label: deleteAsks ? 'Delete automation…' : 'Delete automation',
 			danger: true,
 			onSelect: onDelete,
 			data: { 'data-terminay-automation-delete': 'true' },

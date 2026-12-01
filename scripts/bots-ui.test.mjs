@@ -1255,7 +1255,7 @@ test('Environment › Overview settings: default proxy, limits and idle stop sav
 		);
 		assert.equal((await calls(page, 'setSettings')).length, 0);
 		await cpus.fill('4');
-		assert.match(await limitsState.innerText(), /saves when you leave the field/);
+		assert.match(await limitsState.innerText(), /Not saved yet/);
 		assert.equal((await calls(page, 'setSettings')).length, 0);
 		await cpus.press('Tab');
 		await page.waitForFunction(
@@ -1283,6 +1283,19 @@ test('Environment › Overview settings: default proxy, limits and idle stop sav
 			null,
 		);
 		await shot(page, 'environment-settings');
+
+		// A limit also saves a second after the last key, with focus still in it.
+		const pids = settings.locator('[data-terminay-bot-env-limit="pids"]');
+		await pids.fill('256');
+		assert.equal((await calls(page, 'setSettings')).length, 2);
+		await page.waitForFunction(
+			() => window.__calls.filter((c) => c.op === 'setSettings').length === 3,
+		);
+		assert.equal((await calls(page, 'setSettings'))[2].args[0].limits.pids, 256);
+		assert.equal(
+			await pids.evaluate((field) => field === document.activeElement),
+			true,
+		);
 	} finally {
 		await page.close();
 	}

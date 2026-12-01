@@ -26,12 +26,16 @@ Deleting a memory in the Memories tab SHALL ask nothing: the memory leaves the l
 - **WHEN** the toast is closed or its time runs out
 - **THEN** the file is removed from the bot's home
 
-### Requirement: A bot's limits save when a field is left
-The CPUs, Memory and Processes limits SHALL have no Save button. A changed limit SHALL be saved when its field is left or Enter is pressed. A wrong value SHALL save nothing, say why on its field and be marked not saved. A save the server refuses SHALL keep what was typed and offer Try again.
+### Requirement: A bot's limits save on their own
+The CPUs, Memory and Processes limits SHALL have no Save button. A changed limit SHALL be saved a second after the last key, when its field is left, or on Enter. A wrong value SHALL save nothing, say why on its field and be marked not saved. A save the server refuses SHALL keep what was typed and offer Try again.
 
 #### Scenario: Leaving a changed field
 - **WHEN** a user changes CPUs from 2 to 4 and moves to another field
 - **THEN** the limits are saved with 4 CPUs and no button was pressed
+
+#### Scenario: A pause in typing
+- **WHEN** a user changes Processes to 256 and types nothing for a second
+- **THEN** the limits are saved with 256 processes while focus stays in the field
 
 #### Scenario: A wrong value
 - **WHEN** a user types 0 in CPUs and leaves the field

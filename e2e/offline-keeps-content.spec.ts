@@ -162,7 +162,7 @@ test('a failed refresh keeps the pull requests on show, says when they are from,
 		await refresh().click();
 		await expect(stale()).toBeVisible({ timeout: 30_000 });
 		await expect(stale()).toContainText('These pull requests may be out of date');
-		await expect(stale()).toContainText(/Last loaded Today \d\d:\d\d\./u);
+		await expect(stale()).toContainText(/Last loaded at \d\d:\d\d\./u);
 		await expect(stale()).toContainText('alpha.e2e.test did not answer');
 		// Everything that was loaded is still there, and still opens.
 		await expect(rows()).toHaveCount(3);
