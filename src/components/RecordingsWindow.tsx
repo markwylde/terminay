@@ -848,7 +848,12 @@ export function RecordingReplay({
             {...(error.detail === undefined ? {} : { detail: error.detail })}
           />
         )}
-        <RecordingsReplayPane client={client} onDelete={onDelete} selectedRecording={recording} />
+        <RecordingsReplayPane
+          client={client}
+          onDelete={onDelete}
+          deleteOffersUndo={showTimeline !== undefined && undoScope !== undefined}
+          selectedRecording={recording}
+        />
       </div>
     </Page>
   )
@@ -856,10 +861,13 @@ export function RecordingReplay({
 
 function RecordingsReplayPane({
   client,
+  deleteOffersUndo = false,
   onDelete,
   selectedRecording,
 }: {
   readonly client: RecordingsClient
+  /** Delete does not ask here, so its menu label has no ellipsis. */
+  readonly deleteOffersUndo?: boolean
   readonly onDelete: () => Promise<void>
   readonly selectedRecording: TerminalRecordingListItem | null
 }) {
@@ -1372,7 +1380,7 @@ function RecordingsReplayPane({
                   },
                   {
                     id: 'delete',
-                    label: 'Delete…',
+                    label: deleteOffersUndo ? 'Delete' : 'Delete…',
                     icon: Trash2,
                     danger: true,
                     onSelect: () => void onDelete(),

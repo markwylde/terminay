@@ -3401,8 +3401,8 @@ button.macro-launcher-close:focus-visible {
 }
 
 /* What can be pressed in the popup is a full target: 44px on touch (rule 37). */
-.workspace-status-bar-popup__item > button,
-.workspace-status-bar-popup__item > [role="button"] {
+.workspace-status-bar-popup .workspace-status-bar-popup__item > button,
+.workspace-status-bar-popup .workspace-status-bar-popup__item > [role="button"] {
   min-height: var(--tds-hit);
 }
 
