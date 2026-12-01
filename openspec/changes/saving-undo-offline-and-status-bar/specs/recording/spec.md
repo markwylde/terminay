@@ -19,8 +19,8 @@ When reading the recordings fails after they were read before, the timeline SHAL
 In the Recordings section of Home, where the timeline is a page, deleting a finished recording from its row or its replay SHALL ask nothing: it leaves the timeline and a toast there offers Undo for 10 seconds. The server SHALL be told only when the toast goes. Undo SHALL put the recording back. A refused deletion SHALL put it back and say why. Where no timeline can show the toast, deleting SHALL ask through the shared confirmation.
 
 #### Scenario: Deleting from a replay
-- **WHEN** a user deletes a recording from its replay tab while the timeline is open
-- **THEN** nothing is asked, the replay closes, the timeline no longer lists the recording and a toast offers Undo
+- **WHEN** a user deletes a recording from its replay tab
+- **THEN** nothing is asked, the replay closes, the timeline comes forward without the recording and a toast there offers Undo
 
 #### Scenario: Undo
 - **WHEN** the user presses Undo

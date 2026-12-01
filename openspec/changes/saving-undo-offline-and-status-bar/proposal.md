@@ -4,7 +4,7 @@ The screens were rebuilt from the design system one by one, and each rebuild lef
 
 ## What Changes
 
-- **Undo instead of asking (rule 32).** Deleting an automation, a recording, a custom shell profile or a bot's memory asks nothing: the thing leaves its list and a toast offers Undo for 10 seconds. The server is told when the toast goes, so Undo brings back the same thing with its history. A refused deletion puts it back and says why. Where no list can show the toast (the phone's Automations and Recordings pages, the Recordings window, a replay with no timeline open), deleting still asks.
+- **Undo instead of asking (rule 32).** Deleting an automation, a recording, a custom shell profile or a bot's memory asks nothing: the thing leaves its list and a toast offers Undo for 10 seconds. The server is told when the toast goes, so Undo brings back the same thing with its history. A refused deletion puts it back and says why. Where no list can show the toast (the phone's Automations and Recordings pages, and the Recordings window), deleting still asks.
 - **Asking stays** for what cannot be held back: a bot and its container, a container, a file on disk, a device's access, a saved key or token, a trigger's memory, an MCP server and its saved values, uninstalling an extension, and every Reset.
 - **Save as it changes (rule 33).** A bot's CPU, memory and process limits save a second after typing stops or when a field is left; Save limits is gone. The bot profile, the trigger and memory editors, tokens, macros and workflows keep their Save.
 - **Buttons that always answer (rule 34).** Save name on a connection and Review in Import & Export are never off: pressed too early, they say what is missing and go there.
