@@ -746,3 +746,16 @@ test('a switch at the end of a row turns on without opening the row, and the hea
 		.evaluate((element) => element.getBoundingClientRect().height);
 	expect(height).toBeGreaterThanOrEqual(44);
 });
+
+test('a banner with two ways out offers both as buttons after its words', async ({ page }) => {
+	await open(page, 'states', 960);
+	const banner = page
+		.locator('[data-entry="states"] .tds-banner')
+		.filter({ hasText: 'changed on disk' });
+	await expect(banner).toHaveAttribute('role', 'alert');
+	const buttons = banner.getByRole('button');
+	await expect(buttons).toHaveText(['Reload from disk', 'Keep local edits']);
+	const text = await banner.locator('.tds-banner-text').boundingBox();
+	const first = await buttons.first().boundingBox();
+	expect(first!.x).toBeGreaterThanOrEqual(text!.x + text!.width);
+});

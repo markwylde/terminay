@@ -52,6 +52,8 @@ export type BannerProps = {
 	/** What is safe, and what to do. */
 	detail?: ReactNode;
 	action?: Action;
+	/** The other way out, when there are two: keep mine, or take theirs. */
+	second?: Action;
 	/** The technical text, one press away. */
 	technical?: string;
 	/** `alert` interrupts a screen reader; `status` waits. */
@@ -60,7 +62,7 @@ export type BannerProps = {
 };
 
 /** A page's problem, under its header (rules 43 and 44). */
-export function Banner({ mark, title, detail, action, technical, role = 'status', data }: BannerProps) {
+export function Banner({ mark, title, detail, action, second, technical, role = 'status', data }: BannerProps) {
 	const [open, setOpen] = useState(false);
 	return (
 		<div className="tds-banner" role={role} {...data}>
@@ -77,6 +79,11 @@ export function Banner({ mark, title, detail, action, technical, role = 'status'
 			{action ? (
 				<Button kind={action.kind ?? 'outlined'} onClick={action.onPress}>
 					{action.label}
+				</Button>
+			) : null}
+			{second ? (
+				<Button kind={second.kind ?? 'outlined'} onClick={second.onPress}>
+					{second.label}
 				</Button>
 			) : null}
 			{technical && open ? (

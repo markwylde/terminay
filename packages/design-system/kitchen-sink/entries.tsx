@@ -796,6 +796,12 @@ function StatesDemo() {
 				title="build-server is offline."
 				detail="Showing 12:04. Trying again."
 			/>
+			<Banner
+				title="notes.txt changed on disk while you had unsaved edits."
+				action={{ label: 'Reload from disk', onPress: nothing }}
+				second={{ label: 'Keep local edits', onPress: nothing }}
+				role="alert"
+			/>
 			<Section title="Empty">
 				<EmptyState text="No triggers yet." action={{ label: 'New trigger', onPress: nothing }} />
 			</Section>
