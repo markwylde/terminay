@@ -7,7 +7,8 @@
  * count.
  */
 
-import { Button } from '@terminay/design-system';
+import { Banner, Button } from '@terminay/design-system';
+import { staleNotice } from '../shared/staleContent.ts';
 import { GitBranch, RefreshCw } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { CompactSectionPage } from '../workspace/compact/CompactSectionPage';
@@ -33,7 +34,9 @@ import {
 	type ForgeKind,
 	type ForgeListItemView,
 	type ForgeRepositoryFocus,
+	type ForgeSourceOutcomeView,
 	type ForgeViewPreferences,
+	failedSourcesText,
 	forgeName,
 	groupByRepository,
 	ISSUE_STATES,
@@ -89,6 +92,8 @@ export function ForgeCompactPage(
 		preferences: ForgeViewPreferences;
 		onPreferencesChange: (next: ForgeViewPreferences) => void;
 		items: readonly ForgeListItemView[];
+		/** How each source answered the last request. */
+		sources?: readonly ForgeSourceOutcomeView[];
 		counts: ReadonlyMap<string, ForgeScopeCount>;
 		repository: ForgeRepositoryFocus | undefined;
 		onRepository: (repository: ForgeRepositoryFocus | undefined) => void;
@@ -102,6 +107,8 @@ export function ForgeCompactPage(
 		noAccounts: boolean;
 		error?: string;
 		fetchedAt?: number;
+		/** When the items on show were loaded, while a refresh could not replace them. */
+		staleSince?: number;
 		nextCursor?: string;
 		loadingMore: boolean;
 		now: number;
@@ -309,8 +316,27 @@ export function ForgeCompactPage(
 			/>
 		);
 	} else {
+		// Rule 44: what was loaded stays on show, and the list says how old it is.
+		const stale =
+			props.staleSince === undefined
+				? undefined
+				: staleNotice({
+						what: noun,
+						loadedAt: props.staleSince,
+						now,
+						reason: failedSourcesText(props.sources ?? [], props.displayNames) ?? props.error,
+					});
 		body = (
 			<div aria-busy={props.loading}>
+				{stale === undefined ? null : (
+					<Banner
+						role="status"
+						data={{ 'data-forge-stale': 'true' }}
+						title={stale.title}
+						detail={stale.detail}
+						action={{ label: 'Retry', onPress: props.onRefresh }}
+					/>
+				)}
 				{groups.map((group) =>
 					group.items.length === 0 ? null : (
 						<section
@@ -340,7 +366,8 @@ export function ForgeCompactPage(
 		);
 	}
 
-	const updated = updatedAgo(props.fetchedAt, now);
+	// While the list is from before a failed refresh, its age is that load's.
+	const updated = updatedAgo(props.staleSince ?? props.fetchedAt, now);
 	return (
 		<CompactSectionPage
 			section={kind === 'pullRequest' ? 'pull-requests' : 'issues'}

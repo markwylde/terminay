@@ -37,6 +37,9 @@ export type ServerAutomations = Readonly<{
 	status: 'loading' | 'ready' | 'error';
 	/** Why the server could not be read, in a sentence. */
 	error?: string;
+	/** When the definitions on show were last read. A failed refresh keeps
+	 * them and this time, so the list can say how old it is (rule 44). */
+	loadedAt?: number;
 	automations: readonly AutomationDefinition[];
 	revision: number;
 	/** The IANA zone the server evaluates schedules in, once known. Next-run
@@ -80,8 +83,11 @@ function startController(
 				...(state.timeZone === undefined ? {} : { timeZone: state.timeZone }),
 				status: 'ready',
 				error: undefined,
+				loadedAt: Date.now(),
 			});
 		} catch (error) {
+			// What was read before stays in `automations`; only the status says
+			// the newest read failed.
 			set({ status: 'error', error: refusalMessage(error) });
 		}
 	};

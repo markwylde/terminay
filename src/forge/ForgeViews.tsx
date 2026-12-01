@@ -87,7 +87,9 @@ import {
 	startWorkAvailability,
 	startWorkPrompt,
 	worktreeChipLabel,
+	failedSourcesText,
 } from './forgeModel.ts';
+import { staleNotice } from '../shared/staleContent.ts';
 import { startWorkPlanState } from './forgeActions.ts';
 import './forge.css';
 
@@ -341,6 +343,8 @@ export type ForgeListPaneProps = Readonly<{
 	settled: boolean;
 	error?: string;
 	fetchedAt?: number;
+	/** When the items on show were loaded, while a refresh could not replace them. */
+	staleSince?: number;
 	nextCursor?: string;
 	loadingMore?: boolean;
 	now: number;
@@ -380,14 +384,26 @@ export function ForgeListPane(props: ForgeListPaneProps) {
 		props.account === null || props.account === undefined
 			? undefined
 			: accountOptions.find((option) => sameAccount(option.account, props.account));
+	const failedSources = reason?.kind === 'failed' ? failedSourcesText(reason.sources, props.displayNames) : undefined;
+	// Rule 44: what was loaded stays on show, and the list says how old it is.
+	const stale =
+		props.staleSince === undefined || items.length === 0
+			? undefined
+			: staleNotice({ what: noun, loadedAt: props.staleSince, now, reason: failedSources ?? props.error });
 	const failedNote =
-		reason?.kind === 'failed' ? (
+		stale !== undefined ? (
+			<Banner
+				role="status"
+				data={{ 'data-forge-stale': 'true' }}
+				title={stale.title}
+				detail={stale.detail}
+				action={{ label: 'Retry', onPress: props.onRefresh }}
+			/>
+		) : failedSources !== undefined ? (
 			<Banner
 				role="alert"
 				data={{ 'data-forge-failure': 'true' }}
-				title={reason.sources
-					.map((source) => `${forgeName(source.sourceId, props.displayNames)}${source.origin === undefined ? '' : ` (${source.origin})`} could not be reached${source.error === undefined ? '' : `: ${source.error}`}`)
-					.join(' · ')}
+				title={failedSources}
 				detail={items.length > 0 ? `The ${noun} from the other sources are below.` : undefined}
 				action={{ label: 'Retry', onPress: props.onRefresh }}
 			/>

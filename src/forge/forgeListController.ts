@@ -23,6 +23,11 @@ export type ForgeListState = Readonly<{
 	loadingMore: boolean;
 	error?: string;
 	fetchedAt?: number;
+	/**
+	 * When the items on show were loaded, set only while a refresh could not
+	 * replace them: it failed, or the sources that own them did (rule 44).
+	 */
+	staleSince?: number;
 	/** Some answer has arrived for the current request. */
 	settled: boolean;
 }>;
@@ -160,20 +165,35 @@ export class ForgeListController<Request extends ForgeListRequestShape> {
 			(value) => {
 				if (generation !== this.generation) return;
 				const result = value as RawListResult;
+				// A source that failed has not said its items are gone. What it
+				// answered last time stays, and the list says how old that is.
+				const failed = new Set(
+					result.sources.filter((source) => source.state === 'failed').map((source) => source.sourceId),
+				);
+				const kept = replacing ? [] : this.state.items.filter((item) => failed.has(item.sourceId));
+				const keptFrom = this.state.staleSince ?? this.state.fetchedAt;
 				this.publish({
-					items: result.items,
+					items: kept.length === 0 ? result.items : [...result.items, ...kept],
 					sources: result.sources,
 					...(result.nextCursor === undefined ? {} : { nextCursor: result.nextCursor }),
 					noAccounts: result.noAccounts === true,
 					loading: false,
 					loadingMore: false,
 					fetchedAt: this.now(),
+					...(kept.length > 0 && keptFrom !== undefined ? { staleSince: keptFrom } : {}),
 					settled: true,
 				});
 			},
 			(error: unknown) => {
 				if (generation !== this.generation || superseded(error)) return;
-				this.publish({ ...this.state, loading: false, settled: true, error: message(error) });
+				const staleSince = this.state.staleSince ?? this.state.fetchedAt;
+				this.publish({
+					...this.state,
+					loading: false,
+					settled: true,
+					error: message(error),
+					...(this.state.items.length > 0 && staleSince !== undefined ? { staleSince } : {}),
+				});
 			},
 		);
 	}

@@ -32,6 +32,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useCompactHome } from '../compact/CompactHomeContext';
 import { BotAvatar } from './BotAvatar';
 import { BotPaneSeparator } from './BotPaneSeparator';
+import { staleNotice } from '../../shared/staleContent';
 import { BotsCompactPage } from './BotsCompactPage';
 import { subscribeNewBot } from './botFocus';
 import {
@@ -117,15 +118,36 @@ export function BotsSection({ servers, host }: BotsSectionProps) {
 				.map((s) => (
 					<Banner role="status" title={s.warning} key={s.serverId} />
 				))}
-			{errors.map((server) => (
-				<Banner
-					role="alert"
-					key={server.serverId}
-					title={`${server.label} could not list its bots`}
-					detail={server.error}
-					action={{ label: 'Try again', onPress: server.refresh }}
-				/>
-			))}
+			{errors.map((server) => {
+				// Rule 44: bots listed before stay on show, with how old they are.
+				const stale =
+					server.loadedAt === undefined
+						? undefined
+						: staleNotice({
+								what: 'bots',
+								loadedAt: server.loadedAt,
+								now,
+								reason: server.error,
+							});
+				return stale === undefined ? (
+					<Banner
+						role="alert"
+						key={server.serverId}
+						title={`${server.label} could not list its bots`}
+						detail={server.error}
+						action={{ label: 'Try again', onPress: server.refresh }}
+					/>
+				) : (
+					<Banner
+						role="status"
+						key={server.serverId}
+						title={stale.title}
+						detail={stale.detail}
+						action={{ label: 'Retry', onPress: server.refresh }}
+						data={{ 'data-terminay-bots-stale': 'true' }}
+					/>
+				);
+			})}
 		</>
 	);
 	const dialog = creating ? (

@@ -357,6 +357,7 @@ export function ForgeHomeSection({ client, kind, environment, sources, focus, vi
 					preferences={preferences}
 					onPreferencesChange={setPreferencesAndRemember}
 					items={list.items}
+					sources={list.sources}
 					counts={counts}
 					repository={filter}
 					onRepository={setFilter}
@@ -368,6 +369,7 @@ export function ForgeHomeSection({ client, kind, environment, sources, focus, vi
 					noAccounts={list.noAccounts}
 					{...(list.error === undefined ? {} : { error: list.error })}
 					{...(list.fetchedAt === undefined ? {} : { fetchedAt: list.fetchedAt })}
+					{...(list.staleSince === undefined ? {} : { staleSince: list.staleSince })}
 					{...(list.nextCursor === undefined ? {} : { nextCursor: list.nextCursor })}
 					loadingMore={list.loadingMore}
 					now={now}
@@ -391,7 +393,8 @@ export function ForgeHomeSection({ client, kind, environment, sources, focus, vi
 			</div>
 		);
 	}
-	const updated = updatedAgo(list.fetchedAt, now);
+	// While the list is from before a failed refresh, its age is that load's.
+	const updated = updatedAgo(list.staleSince ?? list.fetchedAt, now);
 	return (
 		<Dark>
 		<div className="forge-home" data-forge-home={kind}>
@@ -444,6 +447,7 @@ export function ForgeHomeSection({ client, kind, environment, sources, focus, vi
 					settled={list.settled}
 					{...(list.error === undefined ? {} : { error: list.error })}
 					{...(list.fetchedAt === undefined ? {} : { fetchedAt: list.fetchedAt })}
+					{...(list.staleSince === undefined ? {} : { staleSince: list.staleSince })}
 					{...(list.nextCursor === undefined ? {} : { nextCursor: list.nextCursor })}
 					loadingMore={list.loadingMore}
 					now={now}
