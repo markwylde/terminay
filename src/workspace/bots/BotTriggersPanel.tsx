@@ -546,6 +546,7 @@ export function BotTriggersPanel({
 																		Delete
 																	</Button>
 																	<Button
+																		autoFocus
 																		aria-label="Cancel delete"
 																		onClick={() => setConfirmDelete(undefined)}
 																	>

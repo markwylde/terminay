@@ -1,6 +1,6 @@
 /** Shared communication log. Provider output lives exclusively in execution details. */
 import { BotMessagesClient } from '@terminay/client-core';
-import { Button } from '@terminay/design-system';
+import { Button, useConfirm } from '@terminay/design-system';
 import type {
 	BotActionTarget,
 	BotMessage,
@@ -147,11 +147,11 @@ export function BotChat({
 		caretPending = useRef<'main' | 'thread' | undefined>(undefined),
 		menuFor = useRef<HTMLElement | undefined>(undefined);
 	const [editing, setEditing] = useState<{
-			id: string;
-			revision: number;
-			text: string;
-		}>(),
-		[clearing, setClearing] = useState(false);
+		id: string;
+		revision: number;
+		text: string;
+	}>();
+	const confirm = useConfirm();
 	const scroller = useRef<HTMLDivElement>(null),
 		transcript = useRef<HTMLDivElement>(null),
 		divider = useRef<HTMLDivElement>(null),
@@ -483,12 +483,26 @@ export function BotChat({
 		try {
 			await work();
 			setEditing(undefined);
-			setClearing(false);
 		} catch (cause) {
 			setError(refusalText(cause));
 		} finally {
 			setMutating(false);
 		}
+	};
+	const clearChat = async () => {
+		const yes = await confirm({
+			title: 'Clear chat history?',
+			body: 'The shared message log is cleared and active sessions stop. Files and memories remain.',
+			verb: 'Clear chat',
+		});
+		if (!yes) return;
+		await act(() =>
+			client.clear(bot.id).then(() => {
+				setThread(undefined);
+				setThreadDrafts(new Map());
+				setPanelSeen(undefined);
+			}),
+		);
 	};
 	const recover = async (message: BotMessage, action: 'retry' | 'dismiss') => {
 		if (recovering) return;
@@ -672,10 +686,7 @@ export function BotChat({
 	});
 	useEffect(() => {
 		const onEscape = (event: globalThis.KeyboardEvent) => {
-			if (event.key === 'Escape' && !mutating) {
-				setEditing(undefined);
-				setClearing(false);
-			}
+			if (event.key === 'Escape' && !mutating) setEditing(undefined);
 		};
 		window.addEventListener('keydown', onEscape);
 		return () => window.removeEventListener('keydown', onEscape);
@@ -700,10 +711,10 @@ export function BotChat({
 		const element = menuFor.current;
 		menuFor.current = undefined;
 		const focused = document.activeElement;
-		if (!element || editing || clearing) return;
+		if (!element || editing) return;
 		if (focused && focused !== document.body && focused.isConnected) return;
 		if (element.isConnected) element.focus();
-	}, [menu, editing, clearing]);
+	}, [menu, editing]);
 	const revealAction = useCallback(
 		async (target: BotActionTarget): Promise<BotActionReveal> => {
 			if (target.kind === 'trigger') {
@@ -808,67 +819,51 @@ export function BotChat({
 			) : null}
 			{createPortal(
 				<div className="bots-ui bots-chat-overlays">
-					{editing || clearing ? (
+					{editing ? (
 						<div className="bots-modal bots-chat-modal">
-							{/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: Both conditional roles support aria-modal; Biome cannot resolve the expression. */}
 							<div
 								className="bots-dialog bots-message-editor"
-								role={clearing ? 'alertdialog' : 'dialog'}
+								role="dialog"
 								aria-modal="true"
-								aria-label={clearing ? 'Clear chat history?' : 'Edit message'}
+								aria-label="Edit message"
 							>
-								<h2>{clearing ? 'Clear chat history?' : 'Edit message'}</h2>
+								<h2>Edit message</h2>
 								{error ? (
 									<p role="alert" className="bots-note bots-note--error">
 										{error}
 									</p>
 								) : null}
-								{editing ? (
-									<textarea
-										aria-label="Message text"
-										value={editing.text}
-										disabled={mutating}
-										onChange={(event) =>
-											setEditing({ ...editing, text: event.target.value })
-										}
-									/>
-								) : null}
+								<textarea
+									aria-label="Message text"
+									value={editing.text}
+									disabled={mutating}
+									onChange={(event) =>
+										setEditing({ ...editing, text: event.target.value })
+									}
+								/>
 								<p className="bots-faint">
-									{clearing
-										? 'This clears the shared message log and stops active sessions. Files and memories remain.'
-										: 'This changes the shared message log. Executions can discover the revision through events; actions already performed remain.'}
+									This changes the shared message log. Executions can discover
+									the revision through events; actions already performed remain.
 								</p>
 								<footer className="bots-dialog__foot">
 									<Button
-										off={mutating}
-										onClick={() => {
-											setEditing(undefined);
-											setClearing(false);
-										}}
-									>
-										Cancel
-									</Button>
-									<Button
-										kind={clearing ? 'danger-filled' : 'primary'}
-										off={mutating || (!!editing && !editing.text.trim())}
+										kind="primary"
+										off={mutating || !editing.text.trim()}
 										onClick={() =>
 											void act(() =>
-												clearing
-													? client.clear(bot.id).then(() => {
-															setThread(undefined);
-															setThreadDrafts(new Map());
-															setPanelSeen(undefined);
-														})
-													: client.edit(
-															bot.id,
-															editing!.id,
-															editing!.revision,
-															editing!.text,
-														),
+												client.edit(
+													bot.id,
+													editing.id,
+													editing.revision,
+													editing.text,
+												),
 											)
 										}
 									>
-										{clearing ? 'Clear chat' : 'Save message'}
+										Save message
+									</Button>
+									<Button off={mutating} onClick={() => setEditing(undefined)}>
+										Cancel
 									</Button>
 								</footer>
 							</div>
@@ -950,7 +945,7 @@ export function BotChat({
 						onRecover={(m, action) => void recover(m, action)}
 					/>
 				</div>
-				{error && !editing && !clearing ? (
+				{error && !editing ? (
 					<div
 						className="bots-note bots-note--error bots-chat-error"
 						role="alert"
@@ -984,7 +979,7 @@ export function BotChat({
 								<Button
 									kind="quiet"
 									off={mutating}
-									onClick={() => setClearing(true)}
+									onClick={() => void clearChat()}
 								>
 									Clear chat
 								</Button>
@@ -1011,7 +1006,7 @@ export function BotChat({
 					onDraftChange={(value) => setThreadDraft(thread, value)}
 					clearSentDraft={(sent) => clearSentThreadDraft(thread, sent)}
 					inputRef={threadComposerRef}
-					escapeDisabled={!!menu || !!editing || clearing}
+					escapeDisabled={!!menu || !!editing}
 					onClose={closeThread}
 					onRootGone={() => setThread(undefined)}
 					onObserved={observePanel}

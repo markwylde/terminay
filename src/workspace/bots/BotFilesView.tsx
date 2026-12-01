@@ -692,7 +692,6 @@ export function BotFilesView({
 													>
 														<Button
 															kind="danger"
-															autoFocus
 															aria-label={`Delete ${entry.name}`}
 															onClick={() => {
 																setConfirmDelete(undefined);
@@ -703,6 +702,7 @@ export function BotFilesView({
 															Delete
 														</Button>
 														<Button
+															autoFocus
 															onClick={() => {
 																restoreFocus.current = entry.name;
 																setConfirmDelete(undefined);
