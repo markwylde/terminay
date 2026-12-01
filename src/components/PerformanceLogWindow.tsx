@@ -409,16 +409,16 @@ export function PerformanceLogWindow() {
 	return (
 		<div className="perf-window">
 			<Page label="Performance" header={<PageHeader title="Performance" />}>
-				<p className="perf-header-note">
-					{snapshot.startup.complete
-						? `Started in ${formatMs(snapshot.startup.totalMs)}`
-						: 'Starting…'}
-					{` · ${liveTerminals} terminal${liveTerminals === 1 ? '' : 's'} measured`}
-					{' · nothing is written to disk'}
-				</p>
 				<PerfSection title="Startup">
 					<Form card label="Startup">
 						<StartupBreakdown startup={snapshot.startup} />
+						<CardPart
+							help={`${
+								snapshot.startup.complete
+									? `Started in ${formatMs(snapshot.startup.totalMs)}`
+									: 'Starting…'
+							} · ${liveTerminals} terminal${liveTerminals === 1 ? '' : 's'} measured · nothing is written to disk`}
+						/>
 					</Form>
 				</PerfSection>
 

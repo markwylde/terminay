@@ -233,6 +233,7 @@ function AgentRow({
 								data-status={STATE_STATUS[entry.state]}
 							>
 								{STATUSES[STATE_STATUS[entry.state]]}
+								{entry.state === 'blocked' ? ', blocked' : null}
 							</span>
 						</span>
 						{metadata ? (

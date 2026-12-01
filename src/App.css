@@ -2471,11 +2471,9 @@ body.project-tabbar-reordering .project-tabbar {
   line-height: 1.5;
 }
 
-/* The name dialog's label, typed name and buttons start under its title. */
+/* The name dialog's label, typed name and buttons start under its title, on the shared edge. */
 .project-edit-modal > .file-explorer-name-modal__body {
-  --tds-g: 12px;
-  --tds-hang: 12px;
-  margin: 0 4px 8px;
+  margin: 0 0 8px;
 }
 
 .remote-pin-modal__error {
@@ -4072,8 +4070,6 @@ button.macro-launcher-close:focus-visible {
 
 .terminal-clipboard-fallback__actions {
   display: flex;
-  flex-direction: row-reverse;
-  justify-content: flex-start;
   gap: 8px;
 }
 

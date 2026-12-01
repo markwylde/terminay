@@ -5,13 +5,6 @@
 	min-height: 0;
 }
 
-.perf-header-note {
-	margin: 0;
-	padding-inline: var(--tds-g);
-	color: var(--tds-second);
-	font-size: var(--tds-size-small);
-}
-
 .tds-card-part.perf-summary {
 	display: flex;
 	flex-wrap: wrap;
