@@ -24,7 +24,7 @@ ADR 0156 measures the app against 62 written rules. Nine pull requests moved eve
 
 ## Risks / Trade-offs
 
-- The `automations` and `recording` deltas modify requirements that `saving-undo-offline-and-status-bar` adds. That change is implemented and not yet archived, so it must be archived before this one.
+- The `automations` and `recording` deltas modify requirements that `saving-undo-offline-and-status-bar` added. That change is archived on `main`; a branch cut before its archive sees `openspec validate` note the requirements as not yet in the main spec.
 - Sidebar rows move 2 to 5px and deep trees are 2 to 4px wider per level. On a 220px pane a file six levels deep loses about 16px of its name.
 - Tests that read the old labels were updated with the labels; none was loosened.
 - The phone folder list's visual order differs from its DOM order, so a screen reader reads Type before Size.
