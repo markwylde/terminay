@@ -138,6 +138,18 @@
   gap: 2px;
 }
 
+/* On a narrow page a step's actions go under its name, so the name is whole. */
+@container tds-page (width < 600px) {
+  .workflow-outline-row {
+    grid-template-columns: 18px auto minmax(0, 1fr);
+  }
+
+  .workflow-outline-actions {
+    grid-column: 2 / -1;
+    margin-left: -8px;
+  }
+}
+
 .workflow-outline-action {
   padding: 4px 8px;
   border: 0;
