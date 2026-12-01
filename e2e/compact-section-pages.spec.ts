@@ -107,6 +107,17 @@ const compactPage = (page: Page, section: string) =>
 	frontHomeTab(page).locator(`[data-compact-section="${section}"]`);
 const tab = (page: Locator, id: string) => page.locator(`[data-compact-tab="${id}"]`);
 const count = (page: Locator, id: string) => tab(page, id).locator('[data-compact-tab-count]');
+/** Picks a tab: from the row, or from the one choice the tabs fold into when they do not fit the page. */
+const pickTab = async (page: Locator, id: string) => {
+	const choice = page.locator('[data-compact-tabs-choice]');
+	if (await choice.isVisible()) {
+		await choice.click();
+		await page.page().locator(`[role="option"][data-value="${id}"]`).click();
+	} else {
+		await tab(page, id).click();
+	}
+	await expect(tab(page, id)).toHaveAttribute('aria-selected', 'true');
+};
 
 /** Opens a Home section on a wide window, then narrows to a phone. */
 async function openOnPhone(
@@ -193,13 +204,13 @@ test('compact section pages: seeded Tabs, Workflows, Automations, and Recordings
 	await expect(tab(tabs, 'all')).toHaveAttribute('aria-selected', 'true');
 	await expect(tabs.locator('[data-compact-group]').first()).toBeVisible();
 	await expect(tabs.locator('[data-terminay-dashboard-panel]').first()).toBeVisible();
-	// Arrow keys move along the tabs.
-	await tab(tabs, 'all').focus();
-	await mainWindow.keyboard.press('ArrowRight');
-	await expect(tab(tabs, 'attention')).toHaveAttribute('aria-selected', 'true');
-	await expect(tab(tabs, 'attention')).toBeFocused();
-	await mainWindow.keyboard.press('Home');
-	await expect(tab(tabs, 'all')).toHaveAttribute('aria-selected', 'true');
+	// Five tabs with counts do not fit 390px, so they are one choice and
+	// nothing scrolls sideways (rule 13).
+	await expect(tabs.locator('[data-compact-tabs="folded"]')).toBeVisible();
+	await expect(tabs.locator('[data-compact-tabs-choice]')).toContainText('All (4)');
+	expect(await tabs.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+	await pickTab(tabs, 'attention');
+	await pickTab(tabs, 'all');
 	await shot(mainWindow, testInfo, '01-tabs');
 	// The sheet offers List or Projects and Untracked tabs, never Board.
 	await tabs.locator('[data-compact-view-options]').click();
@@ -224,6 +235,14 @@ test('compact section pages: seeded Tabs, Workflows, Automations, and Recordings
 	await openOnPhone(mainWindow, electronApp, 'workflows');
 	const workflows = compactPage(mainWindow, 'workflows');
 	await expect(workflows).toBeVisible({ timeout: READY });
+	// Four tabs fit, so they stay a row, and arrow keys move along it.
+	await expect(tab(workflows, 'all')).toBeVisible();
+	await tab(workflows, 'all').focus();
+	await mainWindow.keyboard.press('ArrowRight');
+	await expect(tab(workflows, 'alert')).toHaveAttribute('aria-selected', 'true');
+	await expect(tab(workflows, 'alert')).toBeFocused();
+	await mainWindow.keyboard.press('Home');
+	await expect(tab(workflows, 'all')).toHaveAttribute('aria-selected', 'true');
 	await expect(count(workflows, 'alert')).toHaveText('1');
 	await expect(count(workflows, 'alert')).toHaveAttribute('data-marked', 'true');
 	await expect(count(workflows, 'running')).toHaveText('1');
@@ -300,10 +319,10 @@ test('compact section pages: seeded Tabs, Workflows, Automations, and Recordings
 	await weekly.getByRole('switch').click();
 	await expect(weekly.getByRole('switch')).toBeChecked({ timeout: READY });
 	await expect(count(automations, 'off')).toHaveText('0', { timeout: READY });
-	await tab(automations, 'failing').click();
+	await pickTab(automations, 'failing');
 	await expect(automations.locator('[data-terminay-automation-row]')).toHaveCount(1);
 	await shot(mainWindow, testInfo, '09-automations-failing');
-	await tab(automations, 'all').click();
+	await pickTab(automations, 'all');
 	await automations.locator('[data-terminay-automation-terminals-link]').click();
 	await expect(frontHomeTab(mainWindow).locator('[data-compact-section="automation-terminals"]')).toBeVisible();
 	await shot(mainWindow, testInfo, '10-automation-terminals');
@@ -344,13 +363,13 @@ test('compact section pages: seeded Tabs, Workflows, Automations, and Recordings
 	await expect(recordings).toBeVisible({ timeout: READY });
 	const recordingRows = recordings.locator('[data-terminay-recording-row]');
 	await expect(recordingRows.first()).toBeVisible({ timeout: READY });
-	await expect(tab(recordings, 'today')).toBeVisible();
+	await expect(tab(recordings, 'today')).toHaveCount(1);
 	await shot(mainWindow, testInfo, '11-recordings');
 	const recordingsBefore = await recordingRows.count();
 	await recordings.locator('[data-terminay-recording-more]').first().click();
 	// The shared menu opens in the window's overlay layer, as a sheet on a phone.
 	// Delete asks nothing here, so its label has no ellipsis (rule 27).
-	const deleteRecording = mainWindow.getByRole('menuitem', { name: 'Delete recording', exact: true });
+	const deleteRecording = mainWindow.getByRole('menuitem', { name: 'Delete', exact: true });
 	await expect(deleteRecording).toBeVisible();
 	await expect(mainWindow.getByRole('menuitem', { name: 'Replay', exact: true })).toBeVisible();
 	await shot(mainWindow, testInfo, '12-recordings-more');

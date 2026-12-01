@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
 	BOT_PANES,
 	type BotPane,
+	botPaneNarrow,
 	botPaneResizable,
 	botPaneWidthBounds,
 	drawnBotPaneWidth,
@@ -51,35 +52,41 @@ test('the chat beside a wide thread panel keeps its room, and the choice returns
 	assert.equal(drawnBotPaneWidth('botThread', 720, 1_000), 580);
 	assert.equal(drawnBotPaneWidth('botThread', 720, 1_400), 720);
 	assert.equal(drawnBotPaneWidth('botThread', 400, 861), 400);
+	assert.equal(drawnBotPaneWidth('botThread', 400, 600), 300);
 });
 
 test('the Files preview leaves room for the gap beside it', () => {
 	assert.equal(drawnBotPaneWidth('botFilesPreview', 720, 1_000), 568);
 });
 
-test('the rail and the lists offer a separator in a wide window with room', () => {
+test('the rail and the lists offer a separator on a wide page with room', () => {
 	for (const pane of ['botsRail', 'botList'] as const) {
-		assert.equal(botPaneResizable(pane, undefined, false), true);
-		assert.equal(botPaneResizable(pane, 1_200, false), true);
-		assert.equal(botPaneResizable(pane, 661, false), true);
-		assert.equal(botPaneResizable(pane, 660, false), false);
-		assert.equal(botPaneResizable(pane, 659, false), false);
-		assert.equal(botPaneResizable(pane, 1_200, true), false);
+		assert.equal(botPaneResizable(pane, undefined, undefined), true);
+		assert.equal(botPaneResizable(pane, 1_200, 1_200), true);
+		assert.equal(botPaneResizable(pane, 661, 1_200), true);
+		assert.equal(botPaneResizable(pane, 660, 1_200), false);
+		assert.equal(botPaneResizable(pane, 659, 1_200), false);
+		// The page's width decides, whatever the row's is.
+		assert.equal(botPaneResizable(pane, 1_200, 599.5), false);
+		assert.equal(botPaneNarrow(pane, 1_200, 599.5), true);
+		assert.equal(botPaneNarrow(pane, 400, 600), false);
 	}
 });
 
-test('the Files preview offers a separator in a wide window with room', () => {
-	assert.equal(botPaneResizable('botFilesPreview', 693, false), true);
-	assert.equal(botPaneResizable('botFilesPreview', 692, false), false);
-	assert.equal(botPaneResizable('botFilesPreview', 691, false), false);
-	assert.equal(botPaneResizable('botFilesPreview', 1_200, true), false);
+test('the Files preview offers a separator on a wide page with room', () => {
+	assert.equal(botPaneResizable('botFilesPreview', 693, 1_200), true);
+	assert.equal(botPaneResizable('botFilesPreview', 692, 1_200), false);
+	assert.equal(botPaneResizable('botFilesPreview', 691, 1_200), false);
+	assert.equal(botPaneResizable('botFilesPreview', 1_200, 599), false);
 });
 
 test('the thread panel offers a separator only where it sits beside the chat', () => {
-	assert.equal(botPaneResizable('botThread', undefined, false), true);
-	assert.equal(botPaneResizable('botThread', 861, false), true);
-	assert.equal(botPaneResizable('botThread', 860, false), false);
-	assert.equal(botPaneResizable('botThread', 859, false), false);
-	// The bot tab's own width decides, whatever the window's is.
-	assert.equal(botPaneResizable('botThread', 861, true), true);
+	assert.equal(botPaneResizable('botThread', undefined, undefined), true);
+	assert.equal(botPaneResizable('botThread', 721, 1_200), true);
+	// At 720 the chat's 420 leaves the panel only its minimum.
+	assert.equal(botPaneResizable('botThread', 720, 1_200), false);
+	assert.equal(botPaneNarrow('botThread', 600, 1_200), false);
+	assert.equal(botPaneNarrow('botThread', 599, 1_200), true);
+	// The bot tab's own width decides, whatever the page's is.
+	assert.equal(botPaneNarrow('botThread', 800, 500), false);
 });

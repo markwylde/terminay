@@ -4,6 +4,7 @@
  */
 
 import {
+	Actions,
 	Banner,
 	Button,
 	CardPart,
@@ -21,6 +22,7 @@ import {
 	STATUSES,
 	StatusDot,
 	type StatusName,
+	usePageWide,
 } from '@terminay/design-system';
 import type {
 	BotProfile,
@@ -47,6 +49,7 @@ import {
 } from './botsModel';
 import { foldTranscript } from './transcriptModel';
 import {
+	type BotPlaceInside,
 	botPaneStyle,
 	useBotPaneRow,
 	useBotPaneWidth,
@@ -127,7 +130,13 @@ export function BotSessionsPanel({
 	trigger,
 	onClearTrigger,
 	onOpenMessage,
+	onInside,
 }: Readonly<{
+	/**
+	 * Told what is open in place of the list while the page shows one level at
+	 * a time, so the bot's header can offer the way back to the list (rule 12).
+	 */
+	onInside?: (inside: BotPlaceInside | undefined) => void;
 	selectedId?: string;
 	/** Show a message of the bot's chat, such as the one a remember session read. */
 	onOpenMessage?: (messageId: string) => void;
@@ -139,8 +148,12 @@ export function BotSessionsPanel({
 	onOpenInChat: (sessionId: string) => void;
 }>) {
 	const now = useNow();
+	const wide = usePageWide();
 	const row = useBotPaneRow();
 	const listPane = useBotPaneWidth('botList', row);
+	// Under 600px the list and a session are one at a time (rule 10): the
+	// session shows once one is asked for, and the back link returns.
+	const [reading, setReading] = useState(false);
 	const [origin, setOrigin] = useState<OriginFilter>('all');
 	const [outcome, setOutcome] = useState<OutcomeFilter>('all');
 	const [search, setSearch] = useState('');
@@ -154,12 +167,16 @@ export function BotSessionsPanel({
 		if (selectedId) {
 			setSelected(selectedId);
 			setOpened(selectedId);
+			setReading(true);
 		}
 	}, [selectedId]);
 	// Applying a trigger filter selects the newest of that trigger's sessions.
 	const triggerId = trigger?.id;
 	useEffect(() => {
-		if (triggerId !== undefined) setSelected(undefined);
+		if (triggerId !== undefined) {
+			setSelected(undefined);
+			setReading(false);
+		}
 	}, [triggerId]);
 	const [error, setError] = useState<string>();
 	const recent = server.sessions.get(bot.id);
@@ -207,15 +224,27 @@ export function BotSessionsPanel({
 
 	const record =
 		list?.find((s) => s.id === selected) ?? (selected ? undefined : list?.[0]);
+	const showDetail = wide || (reading && record !== undefined);
+	const insideTitle =
+		!wide && reading && record !== undefined ? sessionTitle(record) : undefined;
+	useEffect(() => {
+		onInside?.(
+			insideTitle === undefined
+				? undefined
+				: { title: insideTitle, onBack: () => setReading(false) },
+		);
+	}, [onInside, insideTitle]);
+	useEffect(() => () => onInside?.(undefined), [onInside]);
 
 	return (
 		<div
 			className="bots-sesswrap"
 			data-terminay-bot-panel="sessions"
+			data-terminay-bot-panes={wide ? 'both' : showDetail ? 'detail' : 'list'}
 			ref={row.rowRef}
 			style={botPaneStyle({ botList: listPane })}
 		>
-			<div className="bots-slist">
+			<div className="bots-slist" hidden={!wide && showDetail}>
 				<div className="bots-stool">
 					<Search
 						label="Search sessions"
@@ -296,7 +325,10 @@ export function BotSessionsPanel({
 									s.durationMs > 0 ? `${formatDuration(s.durationMs)} · ` : ''
 								}${shortAge(s.startedAt, now)}`}
 								selected={s.id === record?.id}
-								onPress={() => setSelected(s.id)}
+								onPress={() => {
+									setSelected(s.id);
+									setReading(true);
+								}}
 								data-terminay-bot-session-row={s.id}
 								data-terminay-bot-session-state={s.state}
 							/>
@@ -304,9 +336,9 @@ export function BotSessionsPanel({
 					)}
 				</div>
 			</div>
-			<BotPaneSeparator pane="botList" width={listPane} />
-			<div className="bots-sdetail tds-body tds-pane">
-				{record === undefined ? (
+			{wide ? <BotPaneSeparator pane="botList" width={listPane} /> : null}
+			<div className="bots-sdetail tds-body tds-pane" hidden={!showDetail}>
+				{!showDetail ? null : record === undefined ? (
 					<EmptyState text="Choose a session to read it." />
 				) : (
 					<SessionDetail
@@ -324,6 +356,7 @@ export function BotSessionsPanel({
 							setSearch('');
 							setOpened(id);
 							setSelected(id);
+							setReading(true);
 						}}
 					/>
 				)}
@@ -406,30 +439,30 @@ function SessionDetail({
 	};
 	const origin = sessionOriginLabel(record.origin);
 	const summary = startupSummary(record);
+	const wide = usePageWide();
+	const actions = (
+		<>
+			{running ? (
+				<Button
+					kind="danger"
+					icon={Square}
+					onClick={() => act(server.client.control(bot.id, record.id, 'stop'))}
+					data-terminay-bot-session-stop="true"
+				>
+					Stop
+				</Button>
+			) : null}
+			<Button onClick={() => onOpenInChat(record.id)}>Back to messages</Button>
+		</>
+	);
 	return (
 		<div data-terminay-bot-session={record.id}>
-			<PageHeader
-				title={sessionTitle(record)}
-				actions={
-					<>
-						{running ? (
-							<Button
-								kind="danger"
-								icon={Square}
-								onClick={() =>
-									act(server.client.control(bot.id, record.id, 'stop'))
-								}
-								data-terminay-bot-session-stop="true"
-							>
-								Stop
-							</Button>
-						) : null}
-						<Button onClick={() => onOpenInChat(record.id)}>
-							Back to messages
-						</Button>
-					</>
-				}
-			/>
+			{/* Under 600px the bot's header names the session beside its back link. */}
+			{wide ? (
+				<PageHeader title={sessionTitle(record)} actions={actions} />
+			) : (
+				<Actions>{actions}</Actions>
+			)}
 			{error ? <Banner role="alert" title={error} /> : null}
 			{record.state === 'interrupted' ? (
 				<Banner

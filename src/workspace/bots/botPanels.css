@@ -433,6 +433,11 @@
 .bots-slist__rows {
 	flex: 1;
 }
+/* One of the two is put away while the page shows one level at a time. */
+.bots-slist[hidden],
+.bots-sdetail[hidden] {
+	display: none;
+}
 /* In a narrow pane the header's actions and a row's button go under their words. */
 @container tds-pane (max-width: 479px) {
 	.bots-sdetail .tds-hd {
@@ -457,7 +462,8 @@
 		flex-basis: 100%;
 	}
 }
-@container tds-pane (min-width: 320px) {
+/* Two choices share a line only where both can show their value whole. */
+@container tds-pane (min-width: 480px) {
 	.bots-sfilters {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -603,6 +609,71 @@
 	flex: 1;
 	min-width: 0;
 	margin-left: -12px;
+	container: tds-pane / inline-size;
+}
+/* Under 560px of its own pane the table folds (rule 62): each file is its
+ * name over one line of details, with its actions at the end of the row. */
+@container tds-pane (max-width: 559px) {
+	.bots-files .bots-tbl,
+	.bots-files .bots-tbl tbody {
+		display: block;
+	}
+	.bots-files .bots-tbl thead {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	.bots-files .bots-tbl tbody tr {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		align-items: center;
+		min-height: 60px;
+		padding: 8px 12px;
+		border-bottom: 1px solid var(--tds-hl);
+	}
+	.bots-files .bots-tbl tbody tr:last-child {
+		border-bottom: 0;
+	}
+	.bots-files .bots-tbl tbody tr.bots-tbl--sel {
+		background: var(--tds-selected);
+	}
+	.bots-files .bots-tbl tbody tr > td {
+		width: auto;
+		white-space: normal;
+		max-width: none;
+		padding: 0;
+		border-bottom: 0;
+		background: none;
+		text-align: left;
+		font-size: var(--tds-size-small);
+	}
+	.bots-files .bots-tbl tbody tr > td:first-child {
+		grid-column: 1 / 3;
+		min-width: 0;
+		max-width: none;
+	}
+	.bots-files .bots-tbl tbody tr > td[colspan] {
+		grid-column: 1 / -1;
+	}
+	/* The details start under the name, past its 14px icon and 8px gap. */
+	.bots-files .bots-tbl tbody tr > td:nth-child(2) {
+		grid-area: 2 / 1;
+		padding-left: 22px;
+	}
+	.bots-files .bots-tbl tbody tr > td:nth-child(2):not(:empty)::after {
+		content: " · ";
+		white-space: pre;
+	}
+	.bots-files .bots-tbl tbody tr > td:nth-child(3) {
+		grid-area: 2 / 2;
+	}
+	.bots-files .bots-tbl tbody tr > td:nth-child(4) {
+		grid-area: 1 / 3 / 3 / 4;
+		padding-left: 8px;
+	}
 }
 .bots-files__preview {
 	width: var(--bots-files-preview-width, 360px);
@@ -688,13 +759,27 @@
 	pointer-events: none;
 }
 
-@media (max-width: 860px) {
-	.bots-chatwrap > .bots-rail,
-.bots-files__preview {
+/* Under 600px a page shows one level at a time (rule 10): Chat has no rail,
+ * Sessions and Memories show their list or what was opened from it, and a
+ * file's preview takes the list's place. The page's own width decides, so a
+ * narrow bot tab in a wide window follows it too (rule 20). */
+@container tds-page (width < 600px) {
+	.bots-chatwrap > .bots-rail {
 		display: none;
 	}
 	.bots-slist {
-		width: 44%;
+		width: auto;
+		flex: 1;
+		min-width: 0;
+		border-right: 0;
+	}
+	.bots-files__body:has(> .bots-files__preview) > .bots-files__list {
+		display: none;
+	}
+	.bots-files__preview {
+		width: auto;
+		flex: 1;
+		min-width: 0;
 	}
 	.bots-msgs {
 		padding-block: 16px;
@@ -2318,7 +2403,7 @@
 }
 /* The bot tab's own width decides, so a narrow pane in a wide window
  * overlays too. */
-@container bot-tab (max-width: 860px) {
+@container bot-tab (width < 600px) {
 	.bots-thread {
 		position: absolute;
 		inset: 0;

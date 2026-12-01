@@ -128,17 +128,26 @@
 	min-width: 0;
 }
 
+/* One line that never scrolls (rule 13): tabs that do not fit fold into a
+   choice, which the page decides by measuring the copy below. */
 .cpage__tabs {
 	display: flex;
 	gap: 4px;
 	/* With a tab's own 10px, its label starts on the ruler. */
 	padding: 0 6px;
-	overflow-x: auto;
-	scrollbar-width: none;
+	overflow: hidden;
 }
 
-.cpage__tabs::-webkit-scrollbar {
+.cpage__tabs[hidden] {
 	display: none;
+}
+
+.cpage__tabs[data-compact-tabs-measure] {
+	position: absolute;
+	inset-inline: 0;
+	height: 0;
+	visibility: hidden;
+	pointer-events: none;
 }
 
 .cpage .cpage__tab {

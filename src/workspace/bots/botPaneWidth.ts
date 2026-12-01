@@ -12,28 +12,31 @@ export type BotPaneLimits = Readonly<{
 	/** The space the row puts between the pane and the column beside it. */
 	gap: number;
 	/**
-	 * What makes the CSS stack, hide, cover with or proportionally size the
-	 * pane, so that it has no separator: a narrow window, or its own row.
+	 * What is measured to give the pane its narrow layout, where it is stacked,
+	 * covers its neighbour or takes the row, and so has no separator: the `Page`
+	 * it is on, or its own row.
 	 */
-	narrow: 'window' | 'row';
+	narrow: 'page' | 'row';
 }>;
 
 export const BOT_PANES: Readonly<Record<BotPane, BotPaneLimits>> = {
 	/** The right of the Bots section, and of a bot tab's Chat mode. */
-	botsRail: { min: 240, max: 560, gap: 0, narrow: 'window' },
+	botsRail: { min: 240, max: 560, gap: 0, narrow: 'page' },
 	/** Chat's thread panel, which covers the chat in a narrow bot tab. */
 	botThread: { min: 300, max: 720, gap: 0, narrow: 'row' },
 	/** The list on the left of Sessions and of Memories. */
-	botList: { min: 240, max: 560, gap: 0, narrow: 'window' },
-	botFilesPreview: { min: 260, max: 720, gap: 12, narrow: 'window' },
+	botList: { min: 240, max: 560, gap: 0, narrow: 'page' },
+	botFilesPreview: { min: 260, max: 720, gap: 12, narrow: 'page' },
 };
 
 /** The narrowest the column beside a pane is drawn while there is room. */
 export const BOT_MAIN_MIN_WIDTH = 420;
 export const BOT_PANE_RESIZE_STEP = 16;
-/** The width at or below which the CSS gives a window, or a bot tab, its narrow layout. */
-export const BOT_NARROW_WIDTH = 860;
-export const BOT_NARROW_WINDOW_QUERY = `(max-width: ${BOT_NARROW_WIDTH}px)`;
+/**
+ * The package's breakpoint: under it a page shows one level at a time
+ * (rule 10), so a side pane is stacked, hidden or takes the row.
+ */
+export const BOT_NARROW_WIDTH = 600;
 
 /**
  * The widths a pane can be drawn at in a row this wide. The column beside it
@@ -61,19 +64,28 @@ export function drawnBotPaneWidth(
 }
 
 /**
+ * Whether the pane is in its narrow layout, given its row's width and the
+ * width of the `Page` the row is on. An unmeasured width is not narrow.
+ */
+export function botPaneNarrow(
+	pane: BotPane,
+	rowWidth: number | undefined,
+	pageWidth: number | undefined,
+): boolean {
+	const measured = BOT_PANES[pane].narrow === 'page' ? pageWidth : rowWidth;
+	return measured !== undefined && measured < BOT_NARROW_WIDTH;
+}
+
+/**
  * Whether the pane offers a separator: not in its narrow layout, and not in a
  * row with no room to give it more than its minimum.
  */
 export function botPaneResizable(
 	pane: BotPane,
 	rowWidth: number | undefined,
-	narrowWindow: boolean,
+	pageWidth: number | undefined,
 ): boolean {
-	const narrow =
-		BOT_PANES[pane].narrow === 'window'
-			? narrowWindow
-			: rowWidth !== undefined && rowWidth <= BOT_NARROW_WIDTH;
-	if (narrow) return false;
+	if (botPaneNarrow(pane, rowWidth, pageWidth)) return false;
 	const { min, max } = botPaneWidthBounds(pane, rowWidth);
 	return max > min;
 }

@@ -7,6 +7,7 @@
  */
 
 import {
+	Actions,
 	Banner,
 	Button,
 	EmptyState,
@@ -19,6 +20,7 @@ import {
 	Row,
 	Search,
 	Section,
+	usePageWide,
 } from '@terminay/design-system';
 import {
 	BOT_MEMORY_INDEX,
@@ -28,12 +30,13 @@ import {
 	type BotProfile,
 } from '@terminay/protocol';
 import { BookMarked, Pin, PinOff, Plus } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { undoableRemovals } from '../../shared/undoableRemovals';
 import { UndoToast, useHeldRemovals } from '../../shared/useUndoableRemovals';
 import { BotPaneSeparator } from './BotPaneSeparator';
 import { shortAge } from './botsModel';
 import {
+	type BotPlaceInside,
 	botPaneStyle,
 	useBotPaneRow,
 	useBotPaneWidth,
@@ -73,13 +76,20 @@ export function BotMemoriesPanel({
 	server,
 	bot,
 	selectIndex,
+	onInside,
 }: Readonly<{
 	server: ServerBots;
 	bot: BotProfile;
+	/**
+	 * Told what is open in place of the list while the page shows one level at
+	 * a time, so the bot's header can offer the way back to the list (rule 12).
+	 */
+	onInside?: (inside: BotPlaceInside | undefined) => void;
 	/** Changes each time something asks for the index to be selected. */
 	selectIndex?: number;
 }>) {
 	const now = useNow();
+	const wide = usePageWide();
 	const row = useBotPaneRow();
 	const listPane = useBotPaneWidth('botList', row);
 	const [search, setSearch] = useState('');
@@ -95,11 +105,15 @@ export function BotMemoriesPanel({
 	const [index, setIndex] = useState<BotMemoryIndex | null>();
 	const [selected, setSelected] = useState<string>();
 	const [creating, setCreating] = useState(false);
+	// Under 600px the list and a memory are one at a time (rule 10): the memory
+	// shows once one is asked for, and the back link returns.
+	const [reading, setReading] = useState(false);
 	// Open memories on a Remembered row asks for the index.
 	useEffect(() => {
 		if (selectIndex === undefined) return;
 		setCreating(false);
 		setSelected(BOT_MEMORY_INDEX);
+		setReading(true);
 	}, [selectIndex]);
 	const [error, setError] = useState<string>();
 	const { client } = server;
@@ -155,15 +169,32 @@ export function BotMemoriesPanel({
 					}
 				: undefined
 			: memories?.find((m) => m.path === selected);
+	const showDetail =
+		wide || (reading && (creating || current !== undefined));
+	const insideTitle =
+		wide || !showDetail
+			? undefined
+			: creating
+				? 'New memory'
+				: (current?.title ?? '');
+	useEffect(() => {
+		onInside?.(
+			insideTitle === undefined
+				? undefined
+				: { title: insideTitle, onBack: () => setReading(false) },
+		);
+	}, [onInside, insideTitle]);
+	useEffect(() => () => onInside?.(undefined), [onInside]);
 
 	return (
 		<div
 			className="bots-sesswrap"
 			data-terminay-bot-panel="memories"
+			data-terminay-bot-panes={wide ? 'both' : showDetail ? 'detail' : 'list'}
 			ref={row.rowRef}
 			style={botPaneStyle({ botList: listPane })}
 		>
-			<div className="bots-slist">
+			<div className="bots-slist" hidden={!wide && showDetail}>
 				<div className="bots-stool">
 					<Search
 						label="Search memories"
@@ -181,6 +212,7 @@ export function BotMemoriesPanel({
 								onClick={() => {
 									setCreating(true);
 									setSelected(undefined);
+									setReading(true);
 								}}
 								data-terminay-bot-memory-new="true"
 							>
@@ -227,6 +259,7 @@ export function BotMemoriesPanel({
 							onPress={() => {
 								setCreating(false);
 								setSelected(BOT_MEMORY_INDEX);
+								setReading(true);
 							}}
 							data-terminay-bot-memory-index={
 								index.overLimit ? 'over-limit' : 'true'
@@ -257,6 +290,7 @@ export function BotMemoriesPanel({
 								onPress={() => {
 									setCreating(false);
 									setSelected(memory.path);
+									setReading(true);
 								}}
 								data-terminay-bot-memory={memory.path}
 							/>
@@ -264,9 +298,9 @@ export function BotMemoriesPanel({
 					)}
 				</div>
 			</div>
-			<BotPaneSeparator pane="botList" width={listPane} />
-			<div className="bots-sdetail tds-body tds-pane">
-				{creating ? (
+			{wide ? <BotPaneSeparator pane="botList" width={listPane} /> : null}
+			<div className="bots-sdetail tds-body tds-pane" hidden={!showDetail}>
+				{!showDetail ? null : creating ? (
 					<MemoryEditor
 						key="new"
 						server={server}
@@ -276,7 +310,10 @@ export function BotMemoriesPanel({
 							setCreating(false);
 							setSelected(path);
 						}}
-						onDeleted={() => setCreating(false)}
+						onDeleted={() => {
+							setCreating(false);
+							setReading(false);
+						}}
 					/>
 				) : current !== undefined ? (
 					<MemoryEditor
@@ -285,13 +322,28 @@ export function BotMemoriesPanel({
 						bot={bot}
 						memory={current}
 						onSaved={() => {}}
-						onDeleted={() => setSelected(undefined)}
+						onDeleted={() => {
+							setSelected(undefined);
+							setReading(false);
+						}}
 					/>
 				) : (
 					<EmptyState text="Markdown notes in the bot’s home. The bot reads and writes them; you can too. The index lists them, one line each, and starts every session." />
 				)}
 			</div>
 		</div>
+	);
+}
+
+function MemoryHeader({
+	wide,
+	title,
+	actions,
+}: Readonly<{ wide: boolean; title: string; actions: ReactNode }>) {
+	return wide ? (
+		<PageHeader title={title} actions={actions} />
+	) : (
+		<Actions>{actions}</Actions>
 	);
 }
 
@@ -314,6 +366,7 @@ function MemoryEditor({
 	const [error, setError] = useState<string>();
 	const { client } = server;
 	const path = memory?.path;
+	const wide = usePageWide();
 
 	useEffect(() => {
 		if (path === undefined) {
@@ -388,7 +441,9 @@ function MemoryEditor({
 
 	return (
 		<div data-terminay-bot-memory-editor={path ?? 'new'}>
-			<PageHeader
+			{/* Under 600px the bot's header names the memory beside its back link. */}
+			<MemoryHeader
+				wide={wide}
 				title={path === undefined ? 'New memory' : (memory?.title ?? '')}
 				actions={
 					<>

@@ -2,16 +2,9 @@
  * The widths of a bot's side panes in one row, as React state.
  */
 
-import {
-	type CSSProperties,
-	useCallback,
-	useEffect,
-	useRef,
-	useState,
-} from 'react';
+import { type CSSProperties, useCallback, useRef, useState } from 'react';
 import { useRememberedColumnWidth } from '../useRememberedColumnWidth';
 import {
-	BOT_NARROW_WINDOW_QUERY,
 	type BotPane,
 	botPaneResizable,
 	botPaneWidthBounds,
@@ -19,52 +12,39 @@ import {
 } from './botPaneWidth';
 
 /**
- * Whether the window the row is drawn in is narrow enough for the CSS to change
- * its panes' layout. The row's own window is asked, not this script's, so a
- * row in a popped-out window follows that window.
- */
-function useNarrowWindow(view: Window | null): boolean {
-	const [narrow, setNarrow] = useState(false);
-	useEffect(() => {
-		const query = view?.matchMedia?.(BOT_NARROW_WINDOW_QUERY);
-		if (query === undefined) {
-			setNarrow(false);
-			return;
-		}
-		const follow = () => setNarrow(query.matches);
-		follow();
-		query.addEventListener('change', follow);
-		return () => query.removeEventListener('change', follow);
-	}, [view]);
-	return narrow;
-}
-
-/**
- * The room a row of columns has. Put `rowRef` on the element that holds the
- * main column and the pane side by side.
+ * The room a row of columns has, and the width of the `Page` it is on. Put
+ * `rowRef` on the element that holds the main column and the pane side by
+ * side. The page's width, never the window's, decides the layout (rule 20).
  */
 export function useBotPaneRow() {
 	const [rowWidth, setRowWidth] = useState<number>();
-	const [view, setView] = useState<Window | null>(null);
-	const narrowWindow = useNarrowWindow(view);
+	const [pageWidth, setPageWidth] = useState<number>();
 	const observer = useRef<ResizeObserver | null>(null);
 	const rowRef = useCallback((row: HTMLElement | null) => {
 		observer.current?.disconnect();
 		observer.current = null;
 		if (row === null) return;
-		const rowView = row.ownerDocument.defaultView;
-		setView(rowView);
+		const page = row.closest<HTMLElement>('.tds-page') ?? row;
 		// Fractional, as the CSS breakpoints the panes follow are.
-		const measure = () =>
+		const measure = () => {
 			setRowWidth(row.getBoundingClientRect().width || undefined);
+			setPageWidth(page.getBoundingClientRect().width || undefined);
+		};
 		measure();
-		const View = rowView?.ResizeObserver;
+		const View = row.ownerDocument.defaultView?.ResizeObserver;
 		if (View === undefined) return;
 		observer.current = new View(measure);
 		observer.current.observe(row);
+		if (page !== row) observer.current.observe(page);
 	}, []);
-	return { rowRef, rowWidth, narrowWindow };
+	return { rowRef, rowWidth, pageWidth };
 }
+
+/**
+ * What a place shows instead of its list while the page shows one level at a
+ * time: its title, and the way back to the list.
+ */
+export type BotPlaceInside = Readonly<{ title: string; onBack: () => void }>;
 
 export type BotPaneRow = ReturnType<typeof useBotPaneRow>;
 
@@ -78,7 +58,7 @@ export function useBotPaneWidth(pane: BotPane, row: BotPaneRow) {
 	return {
 		drawn: drawnBotPaneWidth(pane, preview ?? chosen, row.rowWidth),
 		bounds: botPaneWidthBounds(pane, row.rowWidth),
-		resizable: botPaneResizable(pane, row.rowWidth, row.narrowWindow),
+		resizable: botPaneResizable(pane, row.rowWidth, row.pageWidth),
 		setPreview,
 		commit,
 	};

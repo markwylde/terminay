@@ -53,6 +53,7 @@ import {
 	ENVIRONMENT_STATUS,
 } from './botsModel';
 import type { BotTabHost } from './botTabHost';
+import type { BotPlaceInside } from './useBotPaneWidth';
 import type { ServerBots } from './useServerBots';
 import '../../components/AgentStatusIndicator.css';
 import './bots.css';
@@ -117,6 +118,8 @@ export function BotTab({
 	const [memoryIndexRequest, setMemoryIndexRequest] = useState<number>();
 	// A message Chat should bring into view, such as a remember session's.
 	const [messageFocus, setMessageFocus] = useState<string>();
+	// What Sessions or Memories shows in place of its list under 600px.
+	const [listInside, setListInside] = useState<BotPlaceInside>();
 	const [draft, setDraft] = useState('');
 	const [availabilityError, setAvailabilityError] = useState<string>();
 	// How many times the user has done something with this bot: asked for it,
@@ -258,7 +261,9 @@ export function BotTab({
 										title: BOT_ENVIRONMENT_TAB_LABELS[envTab],
 										onBack: () => setEnvTab('overview'),
 									}
-								: undefined
+								: configTab === 'sessions' || configTab === 'memories'
+									? listInside
+									: undefined
 						}
 						index={index}
 						onIndex={() => setIndex(true)}
@@ -337,6 +342,7 @@ export function BotTab({
 												server={server}
 												bot={bot}
 												selectIndex={memoryIndexRequest}
+												onInside={setListInside}
 											/>
 										) : configTab === 'triggers' ? (
 											<BotTriggersPanel
@@ -350,6 +356,7 @@ export function BotTab({
 											/>
 										) : (
 											<BotSessionsPanel
+												onInside={setListInside}
 												onOpenTriggers={() => setConfigTab('triggers')}
 												selectedId={chatSessionId}
 												server={server}

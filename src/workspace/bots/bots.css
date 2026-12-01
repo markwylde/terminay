@@ -555,8 +555,8 @@
 	font-size: 18px;
 }
 
-/* Narrow Home */
-@media (max-width: 860px) {
+/* Under 600px of the page the rail goes under the bot cards (rule 20). */
+@container tds-page (width < 600px) {
 	.bots-dbody {
 		flex-direction: column;
 		overflow-y: auto;
@@ -757,6 +757,10 @@
 }
 .bots-files .bots-tbl td:first-child {
 	max-width: 0;
+}
+/* The way up to the parent folder starts on the name column's edge. */
+.bots-files .bots-tbl td[colspan] {
+	text-align: left;
 }
 .bots-files .bots-tbl td:first-child .bots-rowbtn {
 	max-width: 100%;
