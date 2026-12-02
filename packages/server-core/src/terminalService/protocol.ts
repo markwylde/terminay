@@ -180,6 +180,17 @@ export interface TerminalOperationRegistry {
 				readonly connectionId?: string;
 		  }
 		| undefined;
+	/**
+	 * E2E only: a client with no attachment takes one session's presentation
+	 * lease, as another device taking control would, or releases it. Every
+	 * attachment hears it as an ordinary presentation event. Reached only
+	 * through the embedded server's TERMINAY_TEST seam.
+	 */
+	readonly changePresentationForTest: (
+		identity: Pick<TerminalIdentity, 'projectId' | 'sessionId'>,
+		change: 'takeover' | 'release',
+		holder: { readonly clientId: string; readonly attachmentId: string },
+	) => void;
 }
 
 interface ProtocolAttachment {
@@ -331,6 +342,18 @@ export function createTerminalOperationRegistry(
 										?.connectionId as string,
 								}),
 					};
+		},
+		changePresentationForTest: (identity, change, holder) => {
+			const lease = {
+				serverId: options.service.serverId,
+				projectId: identity.projectId,
+				sessionId: identity.sessionId,
+				clientId: holder.clientId,
+				attachmentId: holder.attachmentId,
+			};
+			if (change === 'takeover')
+				presentations.change('takeover', lease, { leaseMs: 60_000 });
+			else presentations.releaseAttachment(lease);
 		},
 		closeConnection: (connectionId) => {
 			fileDrops.closeConnection(connectionId);
