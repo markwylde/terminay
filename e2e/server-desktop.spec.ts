@@ -4,7 +4,12 @@ import { chmod, mkdir, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { mcpFrom } from './support/mcp-request';
 import { createStartedProject } from './support/project-start';
+import {
+	activeTerminalSessionId,
+	terminalPanelForSession,
+} from './support/terminal-session';
 
 /**
  * The server desktop window, in Terminay Desktop, against a real standalone
@@ -562,6 +567,70 @@ test('Show desktop opens a dropdown, and setup carries on while it is closed', a
 		// Escape closes the dropdown.
 		await mainWindow.keyboard.press('Escape');
 		await expect(desktopWindow(mainWindow)).toHaveCount(0);
+	} finally {
+		await server.stop();
+	}
+});
+
+type ViewTab = { tab: string; terminal?: string; kind: string };
+type ViewNode = { children?: ViewNode[]; tabs?: ViewTab[] };
+const tabsOf = (node: ViewNode | undefined): ViewTab[] =>
+	node === undefined
+		? []
+		: (node.tabs ?? (node.children ?? []).flatMap(tabsOf));
+
+test('an agent opens the server desktop beside a terminal, is told it needs setup, and arranges and closes it', async ({
+	appHarness,
+	mainWindow,
+	tempDir,
+}) => {
+	test.setTimeout(240_000);
+	await mainWindow.locator('.project-tabbar').waitFor({ state: 'visible' });
+	const helper = await fakeHelper(tempDir);
+	const server = await startStandaloneServer(tempDir, helper);
+	try {
+		await pairWith(appHarness, mainWindow, server);
+		await createStartedProject(mainWindow);
+		await expect(desktopButton(mainWindow)).toBeVisible();
+		const mcp = mcpFrom(mainWindow, tempDir);
+		const caller = await activeTerminalSessionId(mainWindow);
+		const from = terminalPanelForSession(mainWindow, caller);
+
+		const split = await mcp(from, 'split_terminal', { terminal: caller, direction: 'right' });
+		expect(split.ok).toBe(true);
+		const right = split.result?.terminal as string;
+
+		// The desktop opens below the right-hand terminal, as its own pane.
+		const opened = await mcp(from, 'open_desktop', { beside: right, position: 'below' });
+		expect(opened.ok, JSON.stringify(opened)).toBe(true);
+		// This container has none of the desktop's packages: the agent is told
+		// so, in the server's words, and the desktop is not started for it.
+		expect(opened.result?.desktop_state).toBe('needs-setup');
+		expect(opened.result?.desktop_note).toEqual(expect.stringContaining('set it up'));
+		const tab = opened.result?.tab as string;
+		expect(tab).toMatch(/^server-desktop-/);
+		const layout = opened.result?.layout as { root?: ViewNode; focused_tab?: string };
+		expect(tabsOf(layout.root).find((entry) => entry.tab === tab)?.kind).toBe('desktop');
+		expect(layout.focused_tab).toBe(tab);
+		const desktopTabPane = mainWindow.locator(`[data-server-desktop-tab="${tab}"]:visible`).first();
+		await expect(desktopTabPane).toBeVisible();
+		await expect(mainWindow.locator('.project-workspace--active .dv-groupview')).toHaveCount(3);
+		// The tab shows the user what the agent was told, with its action.
+		await expect(
+			mainWindow.locator('.project-workspace--active [data-server-desktop-state="needs-setup"]'),
+		).toBeVisible();
+		await mainWindow.screenshot({ path: test.info().outputPath('open-desktop-beside-terminal.png') });
+
+		// It is a tab like any other to the view tools.
+		const moved = await mcp(from, 'move_tab', { tab, beside: caller, position: 'center' });
+		expect(moved.ok, JSON.stringify(moved)).toBe(true);
+		await expect(mainWindow.locator('.project-workspace--active .dv-groupview')).toHaveCount(2);
+		const closed = await mcp(from, 'close_tab', { tab });
+		expect(closed.ok, JSON.stringify(closed)).toBe(true);
+		expect(closed.result?.closed).toBe(true);
+		await expect(mainWindow.locator(`[data-server-desktop-tab="${tab}"]`)).toHaveCount(0);
+		// Nothing about the desktop changed because an agent looked.
+		expect(await helper.triggered()).toBe(0);
 	} finally {
 		await server.stop();
 	}

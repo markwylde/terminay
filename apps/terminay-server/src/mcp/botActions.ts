@@ -36,6 +36,7 @@ export const BOT_ACTION_OPERATIONS: ReadonlySet<string> = new Set([
 	'reorder_folders',
 	'move_tab_to_folder',
 	'open_file',
+	'open_desktop',
 	'create_project',
 	'update_project',
 	'move_project',

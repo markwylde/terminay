@@ -28,6 +28,7 @@ export const WORKSPACE_VIEW_REQUEST_OPS = Object.freeze([
   "showProject",
   "selectFolder",
   "openFile",
+  "openDesktop",
   "closeTab",
   "presentView",
   "showHome",

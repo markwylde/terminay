@@ -66,6 +66,14 @@ export interface OpenFileParams {
 	readonly path: string;
 	readonly project?: string;
 }
+/** Open a server desktop tab (ADR-0161). */
+export interface OpenDesktopParams {
+	readonly project?: string;
+	/** The tab it opens beside; absent opens it in the shown folder. */
+	readonly beside?: TabRef;
+	readonly position: ViewPosition;
+	readonly focus: boolean;
+}
 export interface CloseTabParams {
 	readonly tab: TabRef;
 }
@@ -104,6 +112,10 @@ export interface WorkspaceViewControlAdapter {
 	readonly focusHome: Handler<FocusHomeParams>;
 	readonly moveTabToFolder: Handler<MoveTabToFolderParams>;
 	readonly openFile: Handler<OpenFileParams>;
+	readonly openDesktop: Handler<OpenDesktopParams>;
+	/** Whether this server has a desktop to open; without one, open_desktop
+	 * is unavailable and never asks (ADR-0161). */
+	readonly hasDesktop?: () => boolean;
 	readonly closeTab: Handler<CloseTabParams>;
 	/**
 	 * Before a terminal opens: the project and the tab a placed or focused
@@ -353,6 +365,30 @@ export function parseOpenFile(
 	const project = optionalProject(params.project);
 	if (isWorkspaceViewParamFailure(project)) return project;
 	return { path, ...(project === undefined ? {} : { project }) };
+}
+
+export function parseOpenDesktop(
+	params: Record<string, unknown>,
+): Parsed<OpenDesktopParams> {
+	const project = optionalProject(params.project);
+	if (isWorkspaceViewParamFailure(project)) return project;
+	let beside: TabRef | undefined;
+	if (params.beside !== undefined) {
+		const parsed = tabRef(params.beside, 'beside');
+		if (isWorkspaceViewParamFailure(parsed)) return parsed;
+		beside = parsed;
+	}
+	const position = params.position ?? 'right';
+	if (typeof position !== 'string' || !POSITIONS.has(position as ViewPosition))
+		return badRequest('position must be right, left, above, below, or center');
+	if (params.focus !== undefined && typeof params.focus !== 'boolean')
+		return badRequest('focus must be a boolean');
+	return {
+		...(project === undefined ? {} : { project }),
+		...(beside === undefined ? {} : { beside }),
+		position: position as ViewPosition,
+		focus: params.focus !== false,
+	};
 }
 
 /** Parse the placement fields `open_terminal` and `split_terminal` share. */

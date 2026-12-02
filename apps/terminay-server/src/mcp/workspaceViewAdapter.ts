@@ -45,6 +45,13 @@ export interface WorkspaceViewAdapterOptions {
 		context: ControlRequestContext,
 	) => void | Promise<void>;
 	readonly projectHandles: ProjectHandleCodec;
+	/**
+	 * The server desktop's state as this server last examined it (ADR-0161):
+	 * `null` where the server has no desktop, `undefined` before it has looked.
+	 * Read from the server's own desktop service, never from a client, and
+	 * never by examining the host again.
+	 */
+	readonly desktop?: () => { readonly state: string } | undefined | null;
 }
 
 /** A tab as the client is asked to find it. */
@@ -61,7 +68,47 @@ const MAX_LAYOUT_DEPTH = 16;
 const MAX_LAYOUT_PANES = 128;
 const MAX_LAYOUT_TABS = 256;
 const MAX_TITLE_CHARS = 256;
-const TAB_KINDS = new Set(['terminal', 'file', 'folder', 'other']);
+const TAB_KINDS = new Set(['terminal', 'file', 'folder', 'desktop', 'other']);
+
+/** The desktop states an agent may be told, and nothing more (ADR-0161). */
+export const DESKTOP_STATES = Object.freeze([
+	'ready',
+	'off',
+	'needs-setup',
+	'setting-up',
+	'failed',
+	'unsupported',
+	'unknown',
+] as const);
+export type DesktopState = (typeof DESKTOP_STATES)[number];
+
+/** What the agent can tell the user, for each state but `ready`. */
+const DESKTOP_NOTES: Readonly<Record<Exclude<DesktopState, 'ready'>, string>> = {
+	off: 'The server desktop is turned off. Ask the user to choose Turn on in the desktop tab.',
+	'needs-setup':
+		'The server desktop is not set up yet. Ask the user to set it up from the desktop tab.',
+	'setting-up':
+		'The server desktop is being set up. It appears in the tab when setup finishes.',
+	failed:
+		'The server desktop failed to start. Ask the user to look at the desktop tab, which says why and offers to try again.',
+	unsupported:
+		'This server cannot run a desktop. The desktop tab says why.',
+	unknown:
+		"The server has not checked its desktop yet. The desktop tab shows the desktop's state.",
+};
+
+/** The one fact about the desktop an agent receives. */
+export function desktopStateOf(
+	status: { readonly state: string } | undefined,
+): DesktopState {
+	const state = status?.state;
+	return DESKTOP_STATES.find((candidate) => candidate === state) ?? 'unknown';
+}
+
+/** Where open_desktop cannot be offered: the server has no desktop. */
+export const NO_SERVER_DESKTOP =
+	'This Terminay server has no desktop. Only a standalone server on Linux offers one.';
+
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
 
 export function createWorkspaceViewAdapter(
@@ -478,6 +525,51 @@ export function createWorkspaceViewAdapter(
 						? { tab: reply.tab }
 						: {}),
 					opened: true,
+				}),
+			);
+		},
+		openDesktop: async (params, context, signal) => {
+			// `undefined` is a desktop not yet examined; only `null` is none.
+			const desktop =
+				options.desktop === undefined ? null : options.desktop();
+			if (desktop === null)
+				throw new ControlEndpointError('unsupported_op', NO_SERVER_DESKTOP);
+			const state = await options.state();
+			let projectId = namedProject(context, state, params.project);
+			const beside =
+				params.beside === undefined
+					? undefined
+					: resolveTab(context, state, params.beside);
+			if (beside?.projectId !== undefined) {
+				if (projectId !== undefined && projectId !== beside.projectId)
+					throw new ControlEndpointError(
+						'bad_request',
+						'beside must be a tab of the project the desktop opens in.',
+					);
+				projectId = beside.projectId;
+			}
+			const desktopState = desktopStateOf(desktop);
+			return viewChange(
+				context,
+				'openDesktop',
+				{
+					projectId,
+					...(beside === undefined ? {} : { beside: beside.target }),
+					position: params.position,
+					focus: params.focus,
+				},
+				projectId,
+				signal,
+				// The client says which tab it opened; nothing about the desktop.
+				(reply) => ({
+					...(typeof reply.tab === 'string' && ID_PATTERN.test(reply.tab)
+						? { tab: reply.tab }
+						: {}),
+					opened: true,
+					desktop_state: desktopState,
+					...(desktopState === 'ready'
+						? {}
+						: { desktop_note: DESKTOP_NOTES[desktopState] }),
 				}),
 			);
 		},

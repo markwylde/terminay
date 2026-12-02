@@ -1,10 +1,7 @@
-import { existsSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
-import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { mcpFrom, type Response } from './support/mcp-request';
 import { createStartedProject } from './support/project-start';
-import { submitTerminalCommand } from './support/terminal';
 import {
 	activeTerminalSessionId,
 	terminalPanelForSession,
@@ -18,28 +15,6 @@ import {
  * actually shows: an agent must be told the truth about the layout.
  */
 
-const MCP_SCRIPT = `
-import { readFileSync, writeFileSync } from 'node:fs';
-import { connect } from 'node:net';
-const [op, paramsFile, outFile] = process.argv.slice(2);
-const params = JSON.parse(readFileSync(paramsFile, 'utf8'));
-const socket = connect(process.env.TERMINAY_CONTROL_SOCKET);
-let buffer = '';
-socket.on('connect', () => {
-	socket.write(JSON.stringify({ id: 'mcp-1', token: process.env.TERMINAY_CONTROL_TOKEN, version: 1, op, params }) + '\\n');
-});
-socket.on('data', (chunk) => {
-	buffer += chunk;
-	const end = buffer.indexOf('\\n');
-	if (end < 0) return;
-	writeFileSync(outFile, buffer.slice(0, end));
-	socket.end();
-});
-socket.on('error', (error) => {
-	writeFileSync(outFile, JSON.stringify({ ok: false, error: { code: 'socket', message: error.message } }));
-});
-`;
-
 type Tab = { tab: string; terminal?: string; kind: string; title: string; active: boolean };
 type Node = { size?: number; split?: 'row' | 'column'; children?: Node[]; pane?: string; tabs?: Tab[] };
 type Layout = {
@@ -49,35 +24,6 @@ type Layout = {
 	root?: Node;
 	focused_tab?: string;
 };
-type Response = { ok: boolean; result?: Record<string, unknown>; error?: { code: string; message: string } };
-
-/** An MCP caller bound to one terminal's capability. */
-function mcpFrom(page: Page, userDataDir: string) {
-	let sequence = 0;
-	const script = path.join(userDataDir, 'mcp-view-e2e.mjs');
-	let written = false;
-	return async (
-		panel: Locator,
-		op: string,
-		params: Record<string, unknown> = {},
-	): Promise<Response> => {
-		if (!written) {
-			await writeFile(script, MCP_SCRIPT);
-			written = true;
-		}
-		const n = ++sequence;
-		const paramsFile = path.join(userDataDir, `mcp-view-${n}.json`);
-		const outFile = path.join(userDataDir, `mcp-view-${n}.out`);
-		await writeFile(paramsFile, JSON.stringify(params));
-		await submitTerminalCommand(
-			page,
-			`'${process.execPath}' '${script}' ${op} '${paramsFile}' '${outFile}'`,
-			panel,
-		);
-		await expect.poll(() => existsSync(outFile), { timeout: 30_000 }).toBe(true);
-		return JSON.parse(await readFile(outFile, 'utf8')) as Response;
-	};
-}
 
 const groups = (page: Page) => page.locator('.project-workspace--active .dv-groupview');
 const terminalTabs = (page: Page) =>
@@ -301,6 +247,16 @@ test('folders, file tabs, and closing tabs; nothing outside the calling project 
 	const outside = await mcp(from, 'open_file', { path: '../outside.md' });
 	expect(outside.ok).toBe(false);
 	expect(outside.error?.code).toBe('bad_request');
+
+	// Terminay Desktop's own server has no desktop: open_desktop is refused,
+	// without asking, and opens nothing (ADR-0161).
+	const desktop = await mcp(from, 'open_desktop');
+	expect(desktop.ok).toBe(false);
+	expect(desktop.error?.code).toBe('unsupported_op');
+	await expect(mainWindow.locator('[data-server-desktop-tab]')).toHaveCount(0);
+	const capabilities = await mcp(from, 'get_mcp_capabilities');
+	const tools = (capabilities.result as { tools: { tool: string; available: boolean }[] }).tools;
+	expect(tools.find((entry) => entry.tool === 'open_desktop')?.available).toBe(false);
 
 	// Closing a tab as the user would.
 	const closed = await mcp(from, 'close_tab', { tab: fileTab });

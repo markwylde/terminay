@@ -29,6 +29,7 @@ const EXPECTED_TOOLS = [
   'list_windows',
   'move_tab',
   'move_tab_to_folder',
+  'open_desktop',
   'open_file',
   'open_terminal',
   'read_terminal',
