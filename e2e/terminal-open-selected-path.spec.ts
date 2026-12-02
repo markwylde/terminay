@@ -123,6 +123,29 @@ test.describe('opening a selected path from the terminal', () => {
     await expect(mainWindow.locator('.file-panel')).toHaveAttribute('data-dirty', 'false')
   })
 
+  test('a Markdown file outside the project opens in Preview with no Documentation editor', async ({ createWorkspace, mainWindow }, testInfo) => {
+    const workspace = await createWorkspace({ name: 'open-path-markdown' })
+    await setProjectRoot(mainWindow, workspace.rootDir)
+    await writeFile(join(outside, 'neighbour.md'), '# Neighbour\n')
+    const notes = join(outside, 'NOTES.md')
+    await writeFile(notes, '# Release notes\n\nSee [the neighbour](./neighbour.md).\n')
+
+    await selectPrintedLine(mainWindow, notes, workspace.rootDir)
+    await contextMenuItem(mainWindow, 'Open in tab').click()
+
+    await expect(mainWindow.locator('[data-file-panel-grant="read-only"]')).toBeVisible()
+    const panel = mainWindow.locator('.file-panel')
+    await expect(panel.getByRole('heading', { name: 'Release notes' })).toBeVisible()
+    await expect(mainWindow.getByRole('tab', { name: 'Preview', exact: true })).toHaveAttribute('aria-selected', 'true')
+    for (const view of ['Document', 'Diff', 'Tasks']) {
+      await expect(mainWindow.getByRole('tab', { name: view, exact: true })).toHaveCount(0)
+    }
+    // A link to a sibling file opens nothing.
+    await panel.getByRole('link', { name: 'the neighbour' }).click()
+    await expect(mainWindow.locator('.dv-tab').filter({ hasText: 'neighbour.md' })).toHaveCount(0)
+    await mainWindow.screenshot({ path: testInfo.outputPath('read-only-markdown-tab.png') })
+  })
+
   test('a relative path inside the project opens the editable tab', async ({ createWorkspace, mainWindow }, testInfo) => {
     const workspace = await createWorkspace({ name: 'open-path-inside', seed: { files: { 'notes.txt': 'hello from the project\n' } } })
     await setProjectRoot(mainWindow, workspace.rootDir)

@@ -22,4 +22,4 @@
 ## 4. End to end and checks
 
 - [x] 4.1 Add an E2E spec: print an outside path, select it, right-click, **Open in tab**, assert a read-only image preview; an in-folder relative path opens the editable tab; a missing path shows the notice. Verify: `npm run test:e2e` for that spec passes.
-- [ ] 4.2 Run `openspec validate terminal-open-selected-path` (and `openspec validate --all` with no new failures), lint, typecheck, and the affected `node --test --test-force-exit --test-timeout=120000` suites after building dependencies. Verify: all pass.
+- [x] 4.2 Run `openspec validate terminal-open-selected-path` (and `openspec validate --all` with no new failures), lint, typecheck, and the affected `node --test --test-force-exit --test-timeout=120000` suites after building dependencies. Verify: all pass.
