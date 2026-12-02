@@ -156,6 +156,7 @@ export function BotTab({
 				setSessionsTrigger(undefined);
 				setMode('configure');
 				setConfigTab('sessions');
+				setIndex(false);
 				setChatSessionId(target.sessionId);
 			}
 		});
@@ -499,7 +500,12 @@ function BotTabHeader({
 										id: 'configure',
 										label: 'Configure',
 										checked: mode === 'configure',
-										onSelect: () => onMode('configure'),
+										onSelect: () => {
+											// The menu is the narrow tab's way in, and it names no
+											// place, so Configure opens on the list of places.
+											if (mode === 'chat') onIndex();
+											onMode('configure');
+										},
 										data: { 'data-terminay-bot-settings-item': 'configure' },
 									},
 									...(onToggleEnabled === undefined

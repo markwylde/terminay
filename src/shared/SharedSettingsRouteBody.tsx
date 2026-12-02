@@ -86,6 +86,14 @@ export interface SharedSettingsRouteBodyProps {
   /** Stays at the bottom of the page as it scrolls. */
   readonly preview?: ReactNode
   readonly modal?: ReactNode
+  /**
+   * Which column a narrow page shows, for a caller whose page remounts the
+   * shell (each collection category draws it through its own parent), or
+   * that opens on its categories. Left out, the shell keeps it, starting on
+   * the open category.
+   */
+  readonly stage?: SettingsNarrowStage
+  readonly onStageChange?: (stage: SettingsNarrowStage) => void
 }
 
 /** The page shows its sidebar from this width (the design system's wide page). */
@@ -95,7 +103,8 @@ export const SETTINGS_LIST_WIDTH = 264
 export const SETTINGS_DETAIL_MIN_WIDTH = 324
 export const SETTINGS_RAIL_WIDTH = 72
 
-type NarrowStage = 'sidebar' | 'list' | 'detail'
+/** What a narrow page shows: its categories, a collection's list, or a page. */
+export type SettingsNarrowStage = 'sidebar' | 'list' | 'detail'
 
 type SettingsShellNavigation = Readonly<{
   /** Called when a list item is chosen, so a narrow window moves to its detail. */
@@ -167,6 +176,8 @@ export function SharedSettingsRouteBody({
   children,
   preview,
   modal,
+  stage: heldStage,
+  onStageChange,
 }: SharedSettingsRouteBodyProps) {
   // As the whole of a compact page, the categories' header carries the way out.
   const leave = useInPageWindowPage()
@@ -179,16 +190,18 @@ export function SharedSettingsRouteBody({
   const columns =
     hasList && (collectionWidth === null || collectionWidth >= SETTINGS_LIST_WIDTH + SETTINGS_DETAIL_MIN_WIDTH)
   const narrow = !pageWide || (hasList && !columns)
-  const [stage, setStage] = useState<NarrowStage>('detail')
+  const [ownStage, setOwnStage] = useState<SettingsNarrowStage>('detail')
+  const stage = heldStage ?? ownStage
+  const setStage = onStageChange ?? setOwnStage
 
   // A category without a list goes straight from the sidebar to its page, and
   // a page that shows its sidebar has no sidebar stage to be on.
   useEffect(() => {
     if (stage === 'list' && !hasList) setStage('detail')
     if (stage === 'sidebar' && pageWide) setStage(hasList ? 'list' : 'detail')
-  }, [hasList, pageWide, stage])
+  }, [hasList, pageWide, stage, setStage])
 
-  const navigation = useMemo<SettingsShellNavigation>(() => ({ showDetail: () => setStage('detail') }), [])
+  const navigation = useMemo<SettingsShellNavigation>(() => ({ showDetail: () => setStage('detail') }), [setStage])
   const selectPlace = useCallback(
     (categoryId: string | null) => {
       if (categoryId === null) {
@@ -198,7 +211,7 @@ export function SharedSettingsRouteBody({
       setStage('list')
       onCategorySelect(categoryId)
     },
-    [onCategorySelect],
+    [onCategorySelect, setStage],
   )
 
   const sections = categorySections ?? [{ id: 'default', label: '', categories }]
@@ -289,6 +302,14 @@ export function SharedSettingsRouteBody({
 
   const insideItem = hasList && !columns && stage === 'detail'
   const standsAlone = !hasList && (detailTitle !== undefined || active === undefined)
+  // A phone on its list of categories. With no categories at all (connecting,
+  // or a server that cannot answer) the page that says why shows instead; a
+  // search that matches no category still keeps its field.
+  const searching = query.trim() !== ''
+  const atIndex = !pageWide && stage === 'sidebar' && (places.length > 0 || searching)
+  // What a search found replaces the categories under the search field, which
+  // keeps its place in the tree and so keeps focus.
+  const resultsAtIndex = atIndex && standsAlone && searching
   const actions = (
     <>
       <span className="settings-status" role="status">
@@ -319,10 +340,20 @@ export function SharedSettingsRouteBody({
         <div className="settings-shell-page">
           <SidebarPage
             title={title}
-            places={places}
-            place={!pageWide && stage === 'sidebar' ? null : activeCategoryId}
+            places={resultsAtIndex ? [] : places}
+            place={atIndex ? null : activeCategoryId}
             onPlace={selectPlace}
-            search={tools}
+            search={
+              <>
+                {tools}
+                {resultsAtIndex ? (
+                  <div data-settings-index-results="">
+                    {banner}
+                    {body}
+                  </div>
+                ) : null}
+              </>
+            }
             actions={actions}
             {...(leave === null ? {} : { onLeave: { label: leave.label, onPress: leave.leave } })}
             {...(insideItem

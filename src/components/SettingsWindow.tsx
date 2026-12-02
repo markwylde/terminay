@@ -70,6 +70,7 @@ import { InPageWindow } from '../shared/inPageWindow/InPageWindow';
 import { useSettingsLeaveGuard } from '../shared/settingsLeaveGuard';
 import {
 	type SettingsCategoryParts,
+	type SettingsNarrowStage,
 	SharedSettingsRouteBody,
 } from '../shared/SharedSettingsRouteBody';
 import { useMacroEditor } from './macros/useMacroEditor';
@@ -626,6 +627,11 @@ export function SettingsWindow({
 		};
 	};
 	const [initialPlace] = useState(() => openingPlace(serverPlaceIds, places.activeServerId));
+	// Held here because each collection category draws the shell through its
+	// own parent. A phone opens on the categories unless it was asked for one.
+	const [narrowStage, setNarrowStage] = useState<SettingsNarrowStage>(() =>
+		initialSectionFromUrl != null || initialItemFromUrl != null ? 'detail' : 'sidebar',
+	);
 	// A window's connections can attach after Settings first draws. Until one
 	// does, a request for a server's page waits for it rather than settling on
 	// this device and losing what it asked for.
@@ -733,6 +739,7 @@ export function SettingsWindow({
 			places.onSelectServer(placeId);
 		setQuery('');
 		setActiveCategoryId(categoryId);
+		setNarrowStage('detail');
 		if (initialItemId !== undefined) {
 			if (categoryId === 'macros') {
 				if (macroEditor.draft.macros.some((macro) => macro.id === initialItemId))
@@ -2522,6 +2529,7 @@ export function SettingsWindow({
 			const next = categoryAfterPlaceChange(activeCategoryId, categoryIdsFor(nextKind));
 			if (next !== undefined) setActiveCategoryId(next as CategoryId);
 			setPlaceKind(nextKind);
+			setNarrowStage('sidebar');
 			if (nextKind === 'server' && placeId !== places.selectedServerId)
 				places.onSelectServer(placeId);
 		});
@@ -2534,6 +2542,7 @@ export function SettingsWindow({
 			setPlaceKind('device');
 			setQuery('');
 			setActiveCategoryId('servers');
+			setNarrowStage('detail');
 			setAddServerRequest((count) => count + 1);
 		});
 	};
@@ -2689,6 +2698,7 @@ export function SettingsWindow({
 		itemId: string,
 	) => {
 		openCategory(categoryId);
+		setNarrowStage('detail');
 		if (categoryId === 'macros') macroEditor.selectMacro(itemId);
 		else if (categoryId === 'workflows') workflowEditor.select(itemId);
 		else selectCollectionItem(categoryId, itemId);
@@ -2801,6 +2811,8 @@ export function SettingsWindow({
 			{...(page?.ownEdge ? { ownEdge: true } : {})}
 			contentRef={contentRef}
 			preview={settingsPreview}
+			stage={narrowStage}
+			onStageChange={setNarrowStage}
 		>
 			{children}
 		</SharedSettingsRouteBody>
@@ -2841,7 +2853,12 @@ export function SettingsWindow({
 		);
 	}
 
-	if (!normalizedQuery && activeCategoryId === 'macros' && macrosAvailable) {
+	// On a phone's list of categories no category is shown, so every category
+	// draws the shell from this one place: typing a search there must not
+	// remount the shell and its field under the user's fingers.
+	const showsCategory = narrowStage !== 'sidebar';
+
+	if (!normalizedQuery && showsCategory && activeCategoryId === 'macros' && macrosAvailable) {
 		return (
 			<MacrosCategory
 				editor={macroEditor}
@@ -2858,7 +2875,7 @@ export function SettingsWindow({
 		return renderShell(<ImportExportCategory />, undefined, { ownEdge: true });
 	}
 
-	if (!normalizedQuery && activeCategoryId === 'workflows' && workflowsAvailable) {
+	if (!normalizedQuery && showsCategory && activeCategoryId === 'workflows' && workflowsAvailable) {
 		return (
 			<WorkflowsCategory
 				editor={workflowEditor}
@@ -2872,6 +2889,7 @@ export function SettingsWindow({
 
 	if (
 		!normalizedQuery &&
+		showsCategory &&
 		activeCategoryId === 'servers' &&
 		placeKind === 'device' &&
 		renderRemoteAccess !== undefined
@@ -2895,6 +2913,7 @@ export function SettingsWindow({
 
 	if (
 		!normalizedQuery &&
+		showsCategory &&
 		activeCategoryId === 'remote' &&
 		placeKind === 'server' &&
 		renderRemoteAccess !== undefined
@@ -2943,7 +2962,7 @@ export function SettingsWindow({
 		);
 	};
 
-	if (!normalizedQuery && activeCategoryId === 'extensions') {
+	if (!normalizedQuery && showsCategory && activeCategoryId === 'extensions') {
 		return (
 			<ExtensionSettingsSection
 				applicationClient={applicationClient}
