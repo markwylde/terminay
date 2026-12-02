@@ -1,5 +1,5 @@
-import { Button, Choice, Dark } from '@terminay/design-system';
-import { useEffect, useId, useRef, useState } from 'react';
+import { Choice, Confirm, Dark } from '@terminay/design-system';
+import { useEffect, useState } from 'react';
 import type { FolderPanelsAnswer } from '../../workspace/folderDeleteFlow';
 
 /** How many of a folder's terminals have a non-shell process running. */
@@ -22,7 +22,8 @@ export type FolderDeleteDialogProps = {
  * The one question a folder or worktree delete asks: what becomes of its
  * panels, and whether to go ahead at all. Nothing has been deleted when this is
  * shown, and nothing is asked after Delete. Cancel, Escape, and a click outside
- * all leave everything as it is.
+ * all leave everything as it is. It is the shared confirmation, so focus starts
+ * on Cancel and Enter never deletes a worktree from disk.
  */
 export function FolderDeleteDialog({
 	folderName,
@@ -31,19 +32,14 @@ export function FolderDeleteDialog({
 	running,
 	onAnswer,
 }: FolderDeleteDialogProps) {
-	const titleId = useId();
-	const cancelRef = useRef<HTMLButtonElement | null>(null);
-	const pointerStartedOnBackdropRef = useRef(false);
 	const [outcome, setOutcome] = useState<'move' | 'close'>('move');
-	const title = worktree === undefined ? 'Delete folder' : 'Delete worktree';
-	const panels = panelCount === 1 ? '1 panel' : `${panelCount} panels`;
 	const them = panelCount === 1 ? 'it' : 'them';
 
+	// Escape cancels wherever focus went, as a click outside does. Inside the
+	// dialog, or in its choice's menu, the key is handled there first.
 	useEffect(() => {
-		// Cancel takes focus, so Enter never deletes a worktree from disk.
-		cancelRef.current?.focus();
 		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key !== 'Escape') return;
+			if (event.key !== 'Escape' || event.defaultPrevented) return;
 			event.preventDefault();
 			onAnswer('cancel');
 		};
@@ -53,91 +49,47 @@ export function FolderDeleteDialog({
 
 	return (
 		<Dark>
-			<div
-				className="folder-delete-dialog-backdrop"
-				onMouseDown={(event) => {
-					pointerStartedOnBackdropRef.current =
-						event.target === event.currentTarget;
-				}}
-				onMouseUp={(event) => {
-					const shouldCancel =
-						pointerStartedOnBackdropRef.current &&
-						event.target === event.currentTarget;
-					pointerStartedOnBackdropRef.current = false;
-					if (shouldCancel) onAnswer('cancel');
-				}}
+			<Confirm
+				open
+				title={`Delete ${folderName}?`}
+				body={
+					worktree === undefined ? undefined : (
+						<>
+							<span className="folder-delete-dialog__path">{worktree.path}</span>{' '}
+							<span data-folder-delete-warning="">{worktree.warning}</span>
+						</>
+					)
+				}
+				verb="Delete"
+				data={{ 'data-folder-delete-dialog': '' }}
+				onAnswer={(yes) => onAnswer(yes ? outcome : 'cancel')}
 			>
-				<div
-					className="folder-delete-dialog tds-alone"
-					role="dialog"
-					aria-modal="true"
-					aria-labelledby={titleId}
-				>
-					<h2 id={titleId} className="folder-delete-dialog__title">
-						{title}
-					</h2>
-					<div className="folder-delete-dialog__body">
-						<div className="folder-delete-dialog__subject">
-							<p className="folder-delete-dialog__text">
-								Delete <strong>{folderName}</strong>?
-							</p>
-							{worktree === undefined ? null : (
-								<p className="folder-delete-dialog__path">{worktree.path}</p>
-							)}
-						</div>
-						{worktree === undefined ? null : (
-							<p
-								className="folder-delete-dialog__warning"
-								data-folder-delete-warning=""
-							>
-								{worktree.warning}
-							</p>
-						)}
-						{panelCount === 0 ? null : (
-							<div className="folder-delete-dialog__panels">
-								<p className="folder-delete-dialog__text">
-									It still holds {panels}. What should happen to {them}?
-								</p>
-								<Choice
-									label={panelCount === 1 ? 'Its panel' : 'Its panels'}
-									value={outcome}
-									options={[
-										{
-											value: 'move',
-											label: 'Move to General',
-											detail: 'Every terminal keeps running.',
-										},
-										{
-											value: 'close',
-											label: `Close ${them}`,
-											detail: 'Stops anything running in a terminal.',
-										},
-									]}
-									onChange={(next) =>
-										setOutcome(next === 'close' ? 'close' : 'move')
-									}
-									help={
-										outcome === 'move' ? (
-											'Every terminal keeps running.'
-										) : running.count > 0 || running.limited ? (
-											<RunningNote running={running} />
-										) : undefined
-									}
-									data={{ 'data-folder-delete-panels': outcome }}
-								/>
-							</div>
-						)}
-					</div>
-					<div className="folder-delete-dialog__actions">
-						<Button kind="danger-filled" onClick={() => onAnswer(outcome)}>
-							Delete
-						</Button>
-						<Button ref={cancelRef} onClick={() => onAnswer('cancel')}>
-							Cancel
-						</Button>
-					</div>
-				</div>
-			</div>
+				{panelCount === 0 ? undefined : (
+					<Choice
+						label={panelCount === 1 ? 'Its panel' : `Its ${panelCount} panels`}
+						value={outcome}
+						options={[
+							{
+								value: 'move',
+								label: 'Move to General',
+								detail: 'Terminals keep running.',
+							},
+							{
+								value: 'close',
+								label: `Close ${them}`,
+								detail: `Stops anything running in ${them}.`,
+							},
+						]}
+						onChange={(next) => setOutcome(next === 'close' ? 'close' : 'move')}
+						help={
+							outcome === 'close' && (running.count > 0 || running.limited) ? (
+								<RunningNote running={running} />
+							) : undefined
+						}
+						data={{ 'data-folder-delete-panels': outcome }}
+					/>
+				)}
+			</Confirm>
 		</Dark>
 	);
 }
@@ -146,7 +98,7 @@ export function RunningNote({ running }: { running: RunningTerminals }) {
 	if (running.count > 0)
 		return (
 			<span
-				className="folder-delete-dialog__hint folder-delete-dialog__hint--warning"
+				className="folder-delete-dialog__hint--warning"
 				data-folder-delete-running={running.count}
 			>
 				{running.count === 1
@@ -156,7 +108,7 @@ export function RunningNote({ running }: { running: RunningTerminals }) {
 		);
 	if (running.limited)
 		return (
-			<span className="folder-delete-dialog__hint folder-delete-dialog__hint--warning">
+			<span className="folder-delete-dialog__hint--warning">
 				Terminay could not check whether these terminals are busy. Closing stops
 				anything running.
 			</span>

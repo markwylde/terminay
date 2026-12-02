@@ -73,6 +73,10 @@ function installDialogStubsInPage(): void {
   const answerDesignSystemConfirms = () => {
     for (const dialog of document.querySelectorAll('.tds-dialog[role="alertdialog"]')) {
       if (answered.has(dialog)) continue
+      // Deleting a folder asks one question of its own, with a choice in it.
+      // Tests answer it through `deleteDialog` in ./folders, and count it as
+      // no extra prompt.
+      if (dialog.hasAttribute('data-folder-delete-dialog')) continue
       const buttons = [...dialog.querySelectorAll<HTMLButtonElement>('.tds-dialog-actions button')]
       const cancelButton = buttons.find((button) => button.textContent?.trim() === 'Cancel')
       const verbButton = buttons.find((button) => button !== cancelButton)

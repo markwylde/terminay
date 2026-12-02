@@ -741,9 +741,11 @@ test('deleting a plain folder that holds terminals asks once whether to move or 
 		await openFolderMenu(mainWindow, folder);
 		await contextMenuItem(mainWindow, 'Delete folder…').click();
 		await expect(deleteDialog(mainWindow)).toBeVisible();
-		await expect(deleteDialog(mainWindow)).toContainText(`Delete ${folder}?`);
-		await expect(deleteDialog(mainWindow)).toContainText(
-			'It still holds 2 panels',
+		await expect(
+			mainWindow.getByRole('alertdialog', { name: `Delete ${folder}?` }),
+		).toBeVisible();
+		await expect(panelsChoice(mainWindow)).toHaveAccessibleName(
+			'Its 2 panels',
 		);
 	};
 
@@ -832,12 +834,18 @@ test('deleting a worktree whose folder holds a terminal asks one question and no
 	await openFolderMenu(mainWindow, 'alpha');
 	await contextMenuItem(mainWindow, 'Delete worktree…').click();
 	await expect(deleteDialog(mainWindow)).toBeVisible();
-	await expect(deleteDialog(mainWindow)).toContainText(
-		'It still holds 1 panel',
-	);
+	await expect(
+		mainWindow.getByRole('alertdialog', { name: 'Delete alpha?' }),
+	).toBeVisible();
 	await expect(deleteDialog(mainWindow)).toContainText(repo.worktree('alpha'));
-	await expect(deleteDialog(mainWindow)).toContainText('permanently removes');
-	await expect(panelsChoice(mainWindow)).toBeVisible();
+	await expect(deleteDialog(mainWindow)).toContainText(
+		'Permanently deletes this folder, with any uncommitted, untracked and unmerged changes.',
+	);
+	await expect(panelsChoice(mainWindow)).toHaveAccessibleName('Its panel');
+	await expect(panelsChoice(mainWindow)).toContainText('Move to General');
+	// Says it once: no question in a sentence, and no help under the choice.
+	await expect(deleteDialog(mainWindow)).not.toContainText('What should happen');
+	await expect(deleteDialog(mainWindow).locator('.tds-help')).toHaveCount(0);
 	await deleteDialog(mainWindow)
 		.getByRole('button', { name: 'Cancel' })
 		.click();

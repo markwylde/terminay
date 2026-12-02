@@ -94,7 +94,10 @@ test('the question is asked once however many panels are closed', async () => {
 });
 
 test('the removal warning says what is deleted on disk', () => {
-	assert.match(worktreeRemovalWarning({ isPrunable: false }), /permanently/);
+	assert.match(
+		worktreeRemovalWarning({ isPrunable: false }),
+		/Permanently deletes this folder, with any uncommitted, untracked and unmerged changes\./,
+	);
 	assert.match(
 		worktreeRemovalWarning({ isPrunable: true }),
 		/nothing on disk is deleted/,

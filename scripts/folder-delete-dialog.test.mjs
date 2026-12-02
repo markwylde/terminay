@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -15,12 +15,35 @@ import { renderToStaticMarkup } from 'react-dom/server';
 const require = createRequire(import.meta.url);
 const testDirectory = await mkdtemp(join(process.cwd(), '.folder-delete-dialog-'));
 const outputPath = join(testDirectory, 'folder-delete-dialog.cjs');
+const designSystem = join(process.cwd(), 'packages/design-system/src/index.ts');
+// The shared confirmation opens in the window's overlay layer, which static
+// markup does not have. The design system's own tests cover that; here it is
+// drawn in place, so the markup shows what the dialog asks.
+const confirmInPlace = join(testDirectory, 'confirm-in-place.tsx');
+await writeFile(
+	confirmInPlace,
+	`export * from ${JSON.stringify(designSystem)};
+import { Button } from ${JSON.stringify(designSystem)};
+export function Confirm({ open, title, body, verb, onAnswer, data, children }) {
+	if (!open) return null;
+	return (
+		<div role="alertdialog" aria-label={title} {...data}>
+			<h2>{title}</h2>
+			{body ? <p>{body}</p> : null}
+			{children}
+			<Button kind="danger-filled" onClick={() => onAnswer(true)}>{verb}</Button>
+			<Button onClick={() => onAnswer(false)}>Cancel</Button>
+		</div>
+	);
+}
+`,
+);
 await build({
 	// The dialog and the root its choice needs, from one copy of the package.
 	stdin: {
 		contents:
 			"export * from './src/components/folders/FolderDeleteDialog.tsx';\n" +
-			"export { DesignRoot } from '@terminay/design-system';\n",
+			`export { DesignRoot } from ${JSON.stringify(designSystem)};\n`,
 		resolveDir: process.cwd(),
 		loader: 'ts',
 	},
@@ -28,9 +51,20 @@ await build({
 	bundle: true,
 	format: 'cjs',
 	platform: 'node',
+	jsx: 'automatic',
 	external: ['react', 'react-dom'],
 	loader: { '.css': 'empty' },
 	logLevel: 'silent',
+	plugins: [
+		{
+			name: 'confirm-in-place',
+			setup(plugin) {
+				plugin.onResolve({ filter: /^@terminay\/design-system$/ }, () => ({
+					path: confirmInPlace,
+				}));
+			},
+		},
+	],
 });
 const { DesignRoot, FolderDeleteDialog, RunningNote } = require(outputPath);
 
@@ -48,23 +82,27 @@ const render = (props) =>
 		),
 	);
 
-test('a worktree with panels shows its warning, the choice, Cancel, and Delete', () => {
+test('a worktree with panels names it, says what is lost once, and asks about its panels in the choice', () => {
 	const html = render({
 		folderName: 'feature',
-		worktree: { path: '/repo-feature', warning: 'This permanently removes it.' },
+		worktree: { path: '/repo-feature', warning: 'Deletes this folder from disk.' },
 		panelCount: 2,
 		running: idle,
 	});
-	assert.match(html, /Delete worktree/);
+	assert.match(html, /<h2>Delete feature\?<\/h2>/);
+	assert.doesNotMatch(html, /Delete worktree/);
 	assert.match(html, /\/repo-feature/);
-	assert.match(html, /This permanently removes it\./);
-	assert.match(html, /still holds 2 panels/);
+	assert.match(html, /Deletes this folder from disk\./);
+	// The count is the choice's label, not a sentence of its own.
+	assert.match(html, /Its 2 panels/);
+	assert.doesNotMatch(html, /still holds|What should happen/);
 	assert.match(html, /Move to General/);
 	assert.match(html, />Cancel</);
 	assert.match(html, />Delete</);
-	// Move to General is selected when the dialog opens.
+	// Move to General is selected when the dialog opens, with no help under it.
 	assert.match(html, /role="combobox"[^>]*data-value="move"/);
-	assert.doesNotMatch(html, /type="radio"/);
+	assert.doesNotMatch(html, /tds-help/);
+	assert.match(html, /data-folder-delete-dialog=""/);
 });
 
 test('a worktree with no panels offers no choice about them', () => {
@@ -74,16 +112,17 @@ test('a worktree with no panels offers no choice about them', () => {
 		panelCount: 0,
 		running: idle,
 	});
-	assert.match(html, /Delete worktree/);
+	assert.match(html, /Delete feature\?/);
 	assert.doesNotMatch(html, /role="combobox"/);
 	assert.match(html, />Delete</);
 });
 
-test('a plain folder carries no worktree warning', () => {
+test('a plain folder carries no worktree warning and names its one panel', () => {
 	const html = render({ folderName: 'Notes', panelCount: 1, running: idle });
-	assert.match(html, /Delete folder/);
+	assert.match(html, /Delete Notes\?/);
 	assert.doesNotMatch(html, /data-folder-delete-warning/);
-	assert.match(html, /still holds 1 panel\./);
+	assert.doesNotMatch(html, /<p>/);
+	assert.match(html, /Its panel</);
 });
 
 test('the running line is not shown while Move to General is selected', () => {

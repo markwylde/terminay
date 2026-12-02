@@ -100,6 +100,12 @@ export function Layer({ children }: { children: ReactNode }) {
 	);
 }
 
+/**
+ * Inside a dialog. A choice there opens its options in place, under its box,
+ * so nothing is ever stacked over the dialog (rule 18).
+ */
+export const InDialog = createContext(false);
+
 let closeOpen: (() => void) | null = null;
 
 /** Only one overlay is open at a time, and Back closes it. */

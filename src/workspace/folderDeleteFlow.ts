@@ -23,8 +23,8 @@ export function worktreeRemovalWarning(worktree: {
 	readonly isPrunable?: boolean;
 }): string {
 	return worktree.isPrunable === true
-		? "Its working tree is already gone. This removes Git's record of it; nothing on disk is deleted."
-		: 'This permanently removes this worktree folder, including uncommitted, untracked, and unmerged changes.';
+		? 'Its working tree is already gone, so nothing on disk is deleted.'
+		: 'Permanently deletes this folder, with any uncommitted, untracked and unmerged changes.';
 }
 
 export type HeldPanel = {
