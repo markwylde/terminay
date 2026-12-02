@@ -236,13 +236,7 @@ test('A phone opens Settings on its categories, searches there, and opens a coll
   await expect(results).toContainText('No settings match.')
   await search.fill('')
 
-  // Opened at a collection, a phone shows its list; opened at a macro, that macro.
-  const listUrl = new URL(settings.url())
-  listUrl.searchParams.set('section', 'macros')
-  await settings.goto(listUrl.toString())
-  await expect(shell).toHaveAttribute('data-settings-stage', 'list')
-  await expect(settings.locator('.settings-list-column')).toBeVisible()
-
+  // Opened at a macro, a phone shows that macro.
   const url = new URL(settings.url())
   url.searchParams.set('section', 'macros')
   url.searchParams.set('item', 'say-hello')

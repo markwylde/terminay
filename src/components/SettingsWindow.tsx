@@ -629,10 +629,8 @@ export function SettingsWindow({
 	const [initialPlace] = useState(() => openingPlace(serverPlaceIds, places.activeServerId));
 	// Held here because each collection category draws the shell through its
 	// own parent. A phone opens on the categories unless it was asked for one.
-	// A named category without an item shows a collection's list; the shell
-	// moves past the list for a category that has none.
 	const [narrowStage, setNarrowStage] = useState<SettingsNarrowStage>(() =>
-		initialItemFromUrl != null ? 'detail' : initialSectionFromUrl != null ? 'list' : 'sidebar',
+		initialSectionFromUrl != null || initialItemFromUrl != null ? 'detail' : 'sidebar',
 	);
 	// A window's connections can attach after Settings first draws. Until one
 	// does, a request for a server's page waits for it rather than settling on
@@ -741,7 +739,7 @@ export function SettingsWindow({
 			places.onSelectServer(placeId);
 		setQuery('');
 		setActiveCategoryId(categoryId);
-		setNarrowStage(initialItemId === undefined ? 'list' : 'detail');
+		setNarrowStage('detail');
 		if (initialItemId !== undefined) {
 			if (categoryId === 'macros') {
 				if (macroEditor.draft.macros.some((macro) => macro.id === initialItemId))

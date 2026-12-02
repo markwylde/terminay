@@ -19,10 +19,6 @@ Settings SHALL be a sidebar page built from the shared parts. From 600px wide it
 - **WHEN** Settings is opened in a 390px window at the macro "Update OS"
 - **THEN** the macro "Update OS" shows, under a header with a Back link to Macros
 
-#### Scenario: Opening Settings at a collection on a phone
-- **WHEN** Settings is opened in a 390px window at Macros, naming no macro
-- **THEN** the list of macros shows, under a Back link to the categories
-
 #### Scenario: From the list to a collection on a phone
 - **WHEN** a user on the 390px category list chooses Macros
 - **THEN** the list of macros shows, under a Back link to the categories
