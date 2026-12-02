@@ -17,3 +17,5 @@ export * from './service.js';
 export * from './shellIntegration.js';
 export * from './types.js';
 export * from './powershellLocation.js';
+export * from './openPath.js';
+export * from './pathGrants.js';

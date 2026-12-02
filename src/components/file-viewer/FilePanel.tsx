@@ -180,14 +180,19 @@ function CanonicalFilePanel(
 	const params = normalizeFilePanelParams(props.params);
 	const {
 		filePath,
+		grantId,
 		initialMode,
 		preferredEngine = 'auto',
 		projectRoot,
 	} = params;
-	// What a linked folder's panel may not use, decided in one place.
-	const rootServices = projectRootFileServices(
-		terminalClientContext.linkedFolderId,
-	);
+	// A grant tab shows one file outside the folder and changes nothing
+	// (ADR-0160).
+	const readOnly = grantId !== undefined;
+	// What a linked folder's panel may not use, decided in one place. A grant
+	// tab uses neither: its file is not in the project the services read.
+	const rootServices = readOnly
+		? { mdxPreview: false, languageIntelligence: false }
+		: projectRootFileServices(terminalClientContext.linkedFolderId);
 	const baseParamsRef = useRef(params);
 	// Keep dirty/title metadata writes from restoring the params this component
 	// mounted with.
@@ -195,7 +200,13 @@ function CanonicalFilePanel(
 	const panelApiRef = useRef(props.api);
 	const containerApiRef = useRef(props.containerApi);
 	const { settings, setSettings, settingsClient } = useTerminalSettings();
-	const fileViewerClient = terminalClientContext.fileViewerClient;
+	const fileViewerClient = useMemo(
+		() =>
+			grantId === undefined
+				? terminalClientContext.fileViewerClient
+				: terminalClientContext.fileViewerClient.forGrant(grantId),
+		[grantId, terminalClientContext.fileViewerClient],
+	);
 	const contentFileViewerClient = fileViewerClient;
 	const fileGateway = useMemo(
 		() =>
@@ -204,8 +215,10 @@ function CanonicalFilePanel(
 				observationClient: terminalClientContext.fileObservationClient,
 				projectId: terminalClientContext.projectId,
 				projectRoot,
+				...(grantId === undefined ? {} : { grantId }),
 			}),
 		[
+			grantId,
 			projectRoot,
 			terminalClientContext.fileObservationClient,
 			terminalClientContext.fileViewerClient,
@@ -545,17 +558,18 @@ function CanonicalFilePanel(
 		};
 	}, [filePath]);
 	useEffect(() => {
-		if (mode !== 'document' || !isDocumentPath(filePath)) return;
+		if (readOnly || mode !== 'document' || !isDocumentPath(filePath)) return;
 		let cancelled = false;
 		void fileViewerClient.openFile(toProjectRelativePath(projectRoot, filePath), terminalClientContext.projectId).then((session) => {
 			if (!cancelled) documentationSessionRef.current = { sessionId: session.sessionId, diskRevision: session.metadata.diskRevision, draftRevision: session.metadata.draftRevision };
 		}).catch(() => { if (!cancelled) documentationSessionRef.current = undefined; });
 		return () => { cancelled = true; };
-	}, [filePath, fileViewerClient, mode, projectRoot, terminalClientContext.projectId]);
+	}, [filePath, fileViewerClient, mode, projectRoot, readOnly, terminalClientContext.projectId]);
 
 	const refreshDiff = useCallback(
 		async (targetPath: string, options?: { keepPrevious?: boolean }) => {
-			if (!isMountedRef.current) {
+			// A grant tab has no Git and no diff.
+			if (!isMountedRef.current || readOnly) {
 				return;
 			}
 			if (!options?.keepPrevious) {
@@ -587,7 +601,7 @@ function CanonicalFilePanel(
 				setDiffStatus('error');
 			}
 		},
-		[fileGateway],
+		[fileGateway, readOnly],
 	);
 
 	const saveSparseDraft = useCallback(async (): Promise<FileInfo> => {
@@ -862,10 +876,16 @@ function CanonicalFilePanel(
 	);
 
 
+	// A grant tab is never dirty, so its save has nothing to do.
+	const saveNothing = useCallback(async () => true, []);
 	useFilePanelSaveRegistration(
 		props.api.id,
-		mode === 'document' ? saveDocumentationDraft : saveCurrentFile,
-		mode === 'document',
+		readOnly
+			? saveNothing
+			: mode === 'document'
+				? saveDocumentationDraft
+				: saveCurrentFile,
+		!readOnly && mode === 'document',
 	);
 
 	const handleSwitchToMonaco = useCallback(async () => {
@@ -933,6 +953,9 @@ function CanonicalFilePanel(
 			} catch (error) {
 				if (isMounted) {
 					setLoadError(error instanceof Error ? error.message : String(error));
+					// A read-only tab whose grant was lost shows the load failure,
+					// not what it read before (ADR-0160).
+					if (readOnly) setFileInfo(null);
 				}
 				return;
 			}
@@ -960,12 +983,16 @@ function CanonicalFilePanel(
 				if (!isMounted) {
 					return;
 				}
-				const defaultMode = resolveFileViewerMode(
+				const defaultMode = readOnlyMode(
+					readOnly,
 					capabilities,
-					getCustomDefaultMode(
-						info,
-						currentSettings.fileViewer.customFileExtensions,
-					) ?? capabilities.defaultMode,
+					resolveFileViewerMode(
+						capabilities,
+						getCustomDefaultMode(
+							info,
+							currentSettings.fileViewer.customFileExtensions,
+						) ?? capabilities.defaultMode,
+					),
 				);
 				hasAppliedDefaultModeRef.current = true;
 				setMode(defaultMode);
@@ -999,9 +1026,13 @@ function CanonicalFilePanel(
 					} else {
 						URL.revokeObjectURL(objectUrl);
 					}
-				} catch {
+				} catch (error) {
 					if (isMounted) {
 						setPreviewSourceUrl(null);
+						if (readOnly) {
+							setLoadError(error instanceof Error ? error.message : String(error));
+							setFileInfo(null);
+						}
 					}
 				}
 			} else if (isMounted) {
@@ -1039,6 +1070,7 @@ function CanonicalFilePanel(
 		loadRequest,
 		preferredEngine,
 		props.api,
+		readOnly,
 		refreshDiff,
 		settingsClient,
 	]);
@@ -1098,12 +1130,19 @@ function CanonicalFilePanel(
 			}
 		};
 
-		void loadContent();
+		void loadContent().catch((error: unknown) => {
+			// A grant can end while its tab is open (a reconnect, or an older
+			// grant evicted). Show the shared failure state rather than an empty
+			// view that looks like an empty file.
+			if (!isMounted || !readOnly) return;
+			setFileInfo(null);
+			setLoadError(error instanceof Error ? error.message : String(error));
+		});
 
 		return () => {
 			isMounted = false;
 		};
-	}, [engine, fileGateway, fileInfo, showEngineChoice]);
+	}, [engine, fileGateway, fileInfo, readOnly, showEngineChoice]);
 
 	useEffect(() => {
 		if (
@@ -1121,7 +1160,8 @@ function CanonicalFilePanel(
 	}, [fileInfo, hexDraftBase64, mode]);
 
 	useEffect(() => {
-		if (!watchedFilePath) {
+		// A grant tab does not watch: the grant allows reads only.
+		if (!watchedFilePath || readOnly) {
 			return;
 		}
 
@@ -1213,7 +1253,7 @@ function CanonicalFilePanel(
 			dispose();
 			void fileGateway.unwatchFile(watchedPath);
 		};
-	}, [fileGateway, watchedFilePath, refreshDiff]);
+	}, [fileGateway, watchedFilePath, readOnly, refreshDiff]);
 
 	useEffect(() => {
 		if ((mode !== 'diff' && mode !== 'tasks') || !watchedFilePath) {
@@ -1231,10 +1271,10 @@ function CanonicalFilePanel(
 			fileInfo: fileInfo ?? undefined,
 			isDirty,
 			isFocused: containerApi.activePanel?.id === panelApi.id,
-			onSave: saveCurrentFile,
+			onSave: readOnly ? undefined : saveCurrentFile,
 			preferredEngine: engine,
 		});
-	}, [engine, fileInfo, isDirty, saveCurrentFile]);
+	}, [engine, fileInfo, isDirty, readOnly, saveCurrentFile]);
 
 	const handleModeChange = useCallback(async (nextMode: FileViewerMode) => {
 		// The Document view autosaves. Its pending edits reach disk before
@@ -1368,10 +1408,15 @@ function CanonicalFilePanel(
 		: gitRepoInfo?.gitAvailable === false
 			? 'Diff needs Git, which is not available here.'
 			: 'Nothing to compare: this file is not tracked by Git.';
-	const effectiveMode =
+	const effectiveMode = readOnlyMode(
+		readOnly,
+		capabilities,
 		mode === 'diff' && !canDiff
 			? capabilities.fallbackMode
-		: resolveFileViewerMode(capabilities, mode);
+			: resolveFileViewerMode(capabilities, mode),
+	);
+	const offeredModes = (modes: readonly FileViewerMode[]): FileViewerMode[] =>
+		readOnly ? modes.filter(isReadOnlyMode) : [...modes];
 	const isMdxPreview =
 		rootServices.mdxPreview &&
 		effectiveMode === 'preview' &&
@@ -1422,16 +1467,28 @@ function CanonicalFilePanel(
 				/>
 			) : null}
 
+			{readOnly ? (
+				<Banner
+					title="Read-only"
+					detail={
+						<span className="file-panel__grant-path" title={fileInfo.path}>
+							<bdi>{fileInfo.path}</bdi>
+						</span>
+					}
+					data={{ 'data-file-panel-grant': 'read-only' }}
+				/>
+			) : null}
+
 			<div className="file-panel__toolbar">
 				<div className="file-panel__toolbar-row">
 				<FileModeSwitcher
 					activeMode={effectiveMode}
-					modes={
+					modes={offeredModes(
 						pagePreviewUnavailable
 							? [...capabilities.primaryModes, 'preview']
-							: capabilities.primaryModes
-					}
-					moreModes={capabilities.secondaryModes}
+							: capabilities.primaryModes,
+					)}
+					moreModes={offeredModes(capabilities.secondaryModes)}
 					disabledReasons={{
 						...(diffUnavailableReason === undefined
 							? {}
@@ -1496,6 +1553,7 @@ function CanonicalFilePanel(
 						file={fileInfo}
 						htmlResources={htmlResources}
 						previewSourceUrl={previewSourceUrl}
+						readOnly={readOnly}
 						text={draftText}
 					/>
 				) : null}
@@ -1512,6 +1570,7 @@ function CanonicalFilePanel(
 							filePath={fileInfo.path}
 							projectId={terminalClientContext.projectId}
 							projectRoot={projectRoot}
+							readOnly={readOnly}
 							onSparseEditChange={handleSparseEditChange}
 							onSwitchToMonaco={handleSwitchToMonaco}
 							sparseEdits={orderedSparseEntries}
@@ -1525,6 +1584,7 @@ function CanonicalFilePanel(
 							filePath={fileInfo.path}
 							language={fileInfo.extension.replace(/^\./, '')}
 							languageIntelligence={languageIntelligence}
+							readOnly={readOnly}
 							text={draftText}
 							onCurrentTextGetterChange={handleCurrentTextGetterChange}
 							onChangeText={(text) => {
@@ -1556,6 +1616,7 @@ function CanonicalFilePanel(
 								: undefined
 						}
 						onValidationChange={handleHexValidationChange}
+						readOnly={readOnly}
 						readFileBytes={async (offset, length) =>
 							(
 								await fileGateway.readFileBytes(fileInfo.path, {
@@ -1603,6 +1664,26 @@ function CanonicalFilePanel(
 			</Dark>
 		</div>
 	);
+}
+
+/** The views a grant tab may show: none of them writes or needs Git. */
+const READ_ONLY_MODES: readonly FileViewerMode[] = ['preview', 'text', 'hex'];
+
+function isReadOnlyMode(mode: FileViewerMode): boolean {
+	return READ_ONLY_MODES.includes(mode);
+}
+
+/** A grant tab falls back to Preview, or the file's own fallback view, from
+ * any view that would edit or diff it. */
+function readOnlyMode(
+	readOnly: boolean,
+	capabilities: { readonly fallbackMode: FileViewerMode; readonly primaryModes: readonly FileViewerMode[]; readonly secondaryModes: readonly FileViewerMode[] },
+	mode: FileViewerMode,
+): FileViewerMode {
+	if (!readOnly || isReadOnlyMode(mode)) return mode;
+	const offered = [...capabilities.primaryModes, ...capabilities.secondaryModes];
+	if (offered.includes('preview')) return 'preview';
+	return isReadOnlyMode(capabilities.fallbackMode) ? capabilities.fallbackMode : 'hex';
 }
 
 function renderDocumentationSurface(

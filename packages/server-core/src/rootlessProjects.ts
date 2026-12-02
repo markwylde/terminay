@@ -3,6 +3,7 @@ import {
 	type JsonValue,
 	PROJECT_START_REFUSALS,
 	protocolError,
+	TERMINAL_PATH_GRANT_READ_OPERATIONS,
 } from '@terminay/protocol';
 import { capabilityOf } from './capabilities.js';
 import type { CommandHandler, QueryHandler } from './types.js';
@@ -33,11 +34,18 @@ export function refuseRootlessProjectOperations<
 		readonly commands: ReadonlyMap<string, CommandHandler>;
 	},
 >(registries: T, state: () => WorkspaceState): T {
-	const guard = (payload: JsonValue): void => {
+	const guard = (operation: string, payload: JsonValue): void => {
 		if (
 			typeof payload !== 'object' ||
 			payload === null ||
 			Array.isArray(payload)
+		)
+			return;
+		// A terminal-path grant reads a file outside any root, so a project
+		// without one may still use it (ADR-0160).
+		if (
+			typeof (payload as Record<string, JsonValue>).grantId === 'string' &&
+			TERMINAL_PATH_GRANT_READ_OPERATIONS.includes(operation)
 		)
 			return;
 		const projectId = (payload as Record<string, JsonValue>).projectId;
@@ -55,7 +63,7 @@ export function refuseRootlessProjectOperations<
 					? [
 							operation,
 							(request) => {
-								guard(request.envelope.payload);
+								guard(operation, request.envelope.payload);
 								return handler(request);
 							},
 						]
@@ -69,7 +77,7 @@ export function refuseRootlessProjectOperations<
 					? [
 							operation,
 							(request) => {
-								guard(request.envelope.payload);
+								guard(operation, request.envelope.payload);
 								return handler(request);
 							},
 						]

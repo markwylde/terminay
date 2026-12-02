@@ -86,7 +86,9 @@ import {
 	ServerFileAdapter,
 	ServerFileCatalogAdapter,
 	ServerFileContentAdapter,
+	createTerminalPathGrantScopes,
 } from '../packages/server-core/src/fileService/index';
+import { TerminalPathGrantRegistry } from '../packages/server-core/src/terminalService/pathGrants';
 import {
 	type FileObservationHost,
 	ServerFileObservationAdapter,
@@ -741,10 +743,20 @@ export class ServerTerminalAuthority {
 							this.embeddedRendererClientIds.has(authorization.clientId),
 					}),
 		});
+		// Files selected in a terminal that lie outside the project are read
+		// through single-file grants the content adapters accept (ADR-0160).
+		const terminalPathGrants = new TerminalPathGrantRegistry({
+			serverId: options.serverId,
+		});
+		const terminalPathGrantScopes = createTerminalPathGrantScopes({
+			grants: terminalPathGrants,
+			storage: nodeFileCatalogStorage,
+		});
 		const fileCatalogAdapter = new ServerFileCatalogAdapter({
 			serverId: options.serverId,
 			projects: this.fileCatalogProjects,
 			folderScope: folders.catalog.resolve,
+			grantScope: terminalPathGrantScopes.catalog,
 			onOperationFailure: (failure) =>
 				options.onFileOperationFailure?.(failure),
 		});
@@ -760,6 +772,7 @@ export class ServerTerminalAuthority {
 			serverId: options.serverId,
 			projects: this.fileContentProjects,
 			folderScope: folders.content.resolve,
+			grantScope: terminalPathGrantScopes.content,
 		});
 		const fileSessionAdapter = new ServerFileAdapter({
 			serverId: options.serverId,
@@ -1090,6 +1103,7 @@ export class ServerTerminalAuthority {
 				: undefined;
 		this.composition = createServerCoreComposition({
 			...(options.dataRoot === undefined ? {} : { dataRoot: options.dataRoot }),
+			terminalPathGrants,
 			...(bots ? { bots } : {}),
 			connectionMetrics:
 				options.dataRoot === undefined

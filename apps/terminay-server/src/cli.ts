@@ -50,6 +50,8 @@ import {
 	createProductionExtensionManagement,
 	createServerAiProviderAdapters,
 	createServerCoreComposition,
+	createTerminalPathGrantScopes,
+	TerminalPathGrantRegistry,
 	createSessionHolderPtyFactory,
 	createWorkflowTemplateFileBackend,
 	createWorkspaceAiTargetAuthority,
@@ -954,6 +956,11 @@ async function createServerComposition(
 			);
 		},
 	});
+	// Files selected in a terminal that lie outside the project are read
+	// through single-file grants the content adapters accept (ADR-0160).
+	const terminalPathGrants = new TerminalPathGrantRegistry({
+		serverId: options.serverId,
+	});
 	const files = createDefaultProjectFileServices(
 		options.serverId,
 		options.projectRoot,
@@ -961,6 +968,7 @@ async function createServerComposition(
 		gitService,
 		workspace,
 		folders,
+		terminalPathGrants,
 	);
 	const settings = createStandaloneSettingsRepository(options.dataRoot);
 	await settings.load();
@@ -1279,6 +1287,7 @@ async function createServerComposition(
 		},
 	});
 	composition = createServerCoreComposition({
+		terminalPathGrants,
 		dataRoot: options.dataRoot,
 		...(bots ? { bots } : {}),
 		...(serverDesktop ? { serverDesktop } : {}),
@@ -1693,6 +1702,7 @@ function createDefaultProjectFileServices(
 	gitService: GitService,
 	workspace: Parameters<typeof createFolderFileScope>[0]['workspace'],
 	folders: Pick<StandaloneFolders, 'roots'>,
+	terminalPathGrants: TerminalPathGrantRegistry,
 ): {
 	/** The canonical per-project resolvers, shared with language sessions. */
 	readonly projects: ReadonlyMap<
@@ -1857,6 +1867,10 @@ function createDefaultProjectFileServices(
 		observationHost: (projects) =>
 			createStandaloneFileObservationHost(projects, storage),
 	});
+	const grantScopes = createTerminalPathGrantScopes({
+		grants: terminalPathGrants,
+		storage,
+	});
 	return {
 		projects: sessionProjects,
 		session: new ServerFileAdapter({
@@ -1868,11 +1882,13 @@ function createDefaultProjectFileServices(
 			serverId,
 			projects: contentProjects,
 			folderScope: folderScope.resolve,
+			grantScope: grantScopes.content,
 		}),
 		catalog: new ServerFileCatalogAdapter({
 			serverId,
 			projects: catalogProjects,
 			folderScope: folderScope.resolve,
+			grantScope: grantScopes.catalog,
 		}),
 		documentation: new ServerDocumentationCatalogAdapter({
 			serverId,

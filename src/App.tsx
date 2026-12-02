@@ -142,6 +142,11 @@ import {
 	FilePanelSaveRegistryProvider,
 	FileTab,
 } from './components/file-viewer';
+import {
+	grantHolderScope,
+	holdGrant,
+	letGoOfGrant,
+} from './components/file-viewer/grantHolders';
 import type { FolderPanelInstanceParams } from './components/folder-viewer';
 import { FolderPanel, FolderTab } from './components/folder-viewer';
 import {
@@ -783,8 +788,29 @@ function buildGitPushAgentCommand(
 	return `${binary}${modelFlag} ${quotedPrompt}`;
 }
 
+/** The key a read-only grant tab is found by in a folder's file map. */
+function grantPanelKey(filePath: string): string {
+	return `grant:${filePath}`;
+}
+
+/** The directory a file is in, on either separator. */
+function parentDirectory(filePath: string): string {
+	const index = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'));
+	if (index < 0) return '.';
+	return index === 0 ? filePath.slice(0, 1) : filePath.slice(0, index);
+}
+
+function withOpenFileTab(
+	context: TerminalPanelClientContextValue,
+	openFileTab: NonNullable<TerminalPanelClientContextValue['openFileTab']>,
+): TerminalPanelClientContextValue {
+	return { ...context, openFileTab };
+}
+
 type OpenFileOptions = {
 	initialMode?: FileViewerMode;
+	/** A terminal-path read grant: the tab is read-only (ADR-0160). */
+	grantId?: string;
 };
 
 type ProjectWorkspaceHandle = {
@@ -1862,6 +1888,20 @@ const ProjectWorkspace = memo(forwardRef<
 					: { ...project, rootFolder: explorerProjectRoot },
 			[explorerProjectRoot, project],
 		);
+		// A terminal opens a selected path through this folder's `openFile`,
+		// which is declared further down.
+		const openFileRef = useRef<
+			((path: string, options?: OpenFileOptions) => Promise<void>) | null
+		>(null);
+		const openSelectedFileTab = useCallback(
+			(path: string, options?: { readonly grantId?: string }) => {
+				void openFileRef.current?.(
+					path,
+					options?.grantId === undefined ? undefined : { grantId: options.grantId },
+				);
+			},
+			[],
+		);
 		// Everything a file or folder panel of a linked folder reads goes through
 		// clients that name the folder, so it reads that folder's worktree. Any
 		// other folder uses the connection's clients unchanged.
@@ -1870,7 +1910,7 @@ const ProjectWorkspace = memo(forwardRef<
 				() =>
 					terminalClientContext === undefined
 						? null
-						: composeProjectTerminalClientContext(
+						: withOpenFileTab(composeProjectTerminalClientContext(
 								linkedFolderId === undefined
 									? terminalClientContext
 									: {
@@ -1900,8 +1940,8 @@ const ProjectWorkspace = memo(forwardRef<
 										},
 								project.id,
 								folderRootPath,
-							),
-				[folderRootPath, linkedFolderId, project.id, terminalClientContext],
+							), openSelectedFileTab),
+				[folderRootPath, linkedFolderId, openSelectedFileTab, project.id, terminalClientContext],
 			);
 		const serverActivityClient = terminalClientContext?.activityClient;
 		// Agent status is a selected-server projection, not a project-scoped
@@ -2961,17 +3001,56 @@ const ProjectWorkspace = memo(forwardRef<
 			}
 		}, []);
 
+		const grantHolderScopeRef = useRef<string | null>(null);
+		grantHolderScopeRef.current ??= grantHolderScope();
+		const grantTerminalClient = terminalClientContext?.client;
+		// Give a grant back once no tab in this window holds it (ADR-0160).
+		const giveBackGrant = useCallback(
+			(grantId: string, panelId: string | null) => {
+				if (
+					panelId !== null &&
+					!letGoOfGrant(grantId, `${grantHolderScopeRef.current}:${panelId}`)
+				)
+					return;
+				void grantTerminalClient
+					?.releasePath({ projectId: project.id, grantId })
+					.catch(() => undefined);
+			},
+			[grantTerminalClient, project.id],
+		);
+
 		const openFile = useCallback(
 			async (filePath: string, options?: OpenFileOptions) => {
 				const api = dockviewApiRef.current;
 				if (!api) {
+					// No tab will hold the grant, so give it straight back.
+					if (options?.grantId !== undefined) giveBackGrant(options.grantId, null);
 					return;
 				}
 
-				const existingPanelId = filePathPanelMapRef.current.get(filePath);
+				// A read-only grant tab is a different tab from an editable one of
+				// the same path, and the server returns the same grant for the same
+				// file, so it is found by its path too.
+				const grantId = options?.grantId;
+				const panelKey = grantId === undefined ? filePath : grantPanelKey(filePath);
+				const existingPanelId = filePathPanelMapRef.current.get(panelKey);
 				if (existingPanelId) {
 					const existingPanel = api.getPanel(existingPanelId);
 					if (existingPanel) {
+						// A tab whose grant was lost (a reconnect) takes the new one
+						// and reads the file again.
+						const heldGrantId = (
+							existingPanel.params as { grantId?: unknown } | undefined
+						)?.grantId;
+						if (grantId !== undefined && heldGrantId !== grantId) {
+							holdGrant(grantId, `${grantHolderScopeRef.current}:${existingPanel.id}`);
+							existingPanel.api.updateParameters({
+								...existingPanel.params,
+								grantId,
+							});
+							if (typeof heldGrantId === 'string')
+								giveBackGrant(heldGrantId, existingPanel.id);
+						}
 						// An open that names no view keeps the panel's current view. A
 						// named view is switched to by the panel, which flushes a
 						// pending Document autosave first.
@@ -3014,7 +3093,11 @@ const ProjectWorkspace = memo(forwardRef<
 						isFocused: false,
 						preferredEngine: 'auto',
 						projectColor: project.color,
-						projectRoot: folderRootPath,
+						// A grant tab's paths are relative to its own file's
+						// directory: the grant names that one file.
+						projectRoot:
+							grantId === undefined ? folderRootPath : parentDirectory(filePath),
+						...(grantId === undefined ? {} : { grantId }),
 					},
 					position: api.activePanel
 						? {
@@ -3026,12 +3109,26 @@ const ProjectWorkspace = memo(forwardRef<
 					title,
 				});
 
-				filePathPanelMapRef.current.set(filePath, panel.id);
+				filePathPanelMapRef.current.set(panelKey, panel.id);
+				if (grantId !== undefined)
+					holdGrant(grantId, `${grantHolderScopeRef.current}:${panel.id}`);
 				panel.api.setActive();
 				syncPanelFocusState();
 			},
-			[folderRootPath, project.color, syncPanelFocusState],
+			[folderRootPath, giveBackGrant, project.color, syncPanelFocusState],
 		);
+		openFileRef.current = openFile;
+		// A grant is given back when the last tab holding it closes. The server
+		// also lets go of it when the connection closes.
+		useEffect(() => {
+			const api = dockviewApiRef.current;
+			if (!api || !isDockviewReady) return;
+			const subscription = api.onDidRemovePanel((panel) => {
+				const grantId = (panel.params as { grantId?: unknown } | undefined)?.grantId;
+				if (typeof grantId === 'string') giveBackGrant(grantId, panel.id);
+			});
+			return () => subscription.dispose();
+		}, [giveBackGrant, isDockviewReady]);
 
 		/** Open a pull request or issue as a tab in this folder, or bring its
 		 * tab forward when it is already open here. */

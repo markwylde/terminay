@@ -12,24 +12,27 @@ type PreviewViewerProps = {
   /** How an HTML preview reads the project files its page refers to. */
   htmlResources?: HtmlPreviewResources
   previewSourceUrl?: string | null
+  /** A grant tab: content only through the server, and no neighbouring files
+   * (ADR-0160). */
+  readOnly?: boolean
   text: string
 }
 
-export function PreviewViewer({ file, htmlResources, previewSourceUrl, text }: PreviewViewerProps) {
+export function PreviewViewer({ file, htmlResources, previewSourceUrl, readOnly, text }: PreviewViewerProps) {
   const previewKind = file.viewerCapabilities?.previewKind ?? detectPreviewKind(file)
-  const fileUrl = previewSourceUrl ?? `file://${file.path}`
+  const fileUrl = previewSourceUrl ?? (readOnly ? null : `file://${file.path}`)
   const basePath = file.path.replace(/[/\\][^/\\]+$/, '')
   const language = languageFromFilePath(file.path)
 
   switch (previewKind) {
     case 'image':
-      return <ImagePreview src={fileUrl} />
+      return fileUrl === null ? <PreviewUnavailable /> : <ImagePreview src={fileUrl} />
     case 'markdown':
-      return <MarkdownPreview text={text} basePath={basePath} />
+      return <MarkdownPreview text={text} basePath={basePath} localLinks={!readOnly} />
     case 'pdf':
-      return <PdfPreview src={fileUrl} />
+      return fileUrl === null ? <PreviewUnavailable /> : <PdfPreview src={fileUrl} />
     case 'html':
-      return <HtmlPreview name={file.name} resources={htmlResources} text={text} />
+      return <HtmlPreview name={file.name} resources={readOnly ? undefined : htmlResources} text={text} />
     case 'text':
       return (
         <pre className={`file-preview-text${isHighlightedCodeLanguage(language) ? ' file-preview-text--highlighted' : ''}`}>
@@ -44,4 +47,12 @@ export function PreviewViewer({ file, htmlResources, previewSourceUrl, text }: P
         </div>
       )
   }
+}
+
+function PreviewUnavailable() {
+  return (
+    <div className="file-preview-unsupported">
+      <EmptyState text="Preview is not available for this file." />
+    </div>
+  )
 }

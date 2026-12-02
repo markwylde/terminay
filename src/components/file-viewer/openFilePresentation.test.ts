@@ -5,7 +5,8 @@ import { isDocumentPath, leaveDocumentView } from './openFilePresentation.ts';
 
 test('openFile finds the canonical panel by path and opens no presentation', async () => {
 	const source = await readFile(new URL('../../App.tsx', import.meta.url), 'utf8');
-	assert.match(source, /filePathPanelMapRef\.current\.get\(filePath\)/);
+	assert.match(source, /const panelKey = grantId === undefined \? filePath : grantPanelKey\(filePath\);/);
+	assert.match(source, /filePathPanelMapRef\.current\.get\(panelKey\)/);
 	assert.match(source, /existingPanel\.api\.setActive\(\)/);
 	assert.doesNotMatch(source, /presentation: 'documentation'/);
 	assert.doesNotMatch(source, /resolveOpenPresentation|presentationForFolder/);
@@ -26,7 +27,7 @@ test('only the Document view autosaves and is flushed on close', async () => {
 	const panel = await readFile(new URL('./FilePanel.tsx', import.meta.url), 'utf8');
 	assert.match(
 		panel,
-		/mode === 'document' \? saveDocumentationDraft : saveCurrentFile,\s*mode === 'document',/,
+		/: mode === 'document'\s*\? saveDocumentationDraft\s*: saveCurrentFile,\s*!readOnly && mode === 'document',/,
 	);
 	assert.match(panel, /effectiveMode === 'document' \? renderDocumentationSurface/);
 	assert.doesNotMatch(

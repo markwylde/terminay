@@ -313,17 +313,35 @@ const MAX_CONTENT_STREAM_BYTES = 128 * 1024 * 1024;
 /** Feature facade for the first server-owned file-viewer query. More file
  * operations can be added without exposing transport or host details to UI. */
 export class FileViewerClient {
-  constructor(private readonly transport: QueryCommandTransport, private readonly folderId?: string) {}
+  constructor(
+    private readonly transport: QueryCommandTransport,
+    private readonly folderId?: string,
+    private readonly grantId?: string,
+  ) {}
+
+  /** The same client reading the one file a terminal-path grant names
+   * (ADR-0160). Paths are that file's basename; only reads accept a grant. */
+  forGrant(grantId: string): FileViewerClient {
+    if (typeof grantId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(grantId)) throw new TypeError("grant id is invalid");
+    return new FileViewerClient(this.transport, undefined, grantId);
+  }
 
   /** The same client with every project-scoped request naming one folder of
    * the project. The server resolves that folder's root itself; a path is
    * never sent to choose it. Without a folder the project root is used. */
   forFolder(folderId: string | undefined): FileViewerClient {
-    if (folderId === this.folderId) return this;
+    if (folderId === this.folderId && this.grantId === undefined) return this;
     return new FileViewerClient(this.transport, folderId === undefined ? undefined : boundedPath(folderId, "folder id"));
   }
 
-  private scope(projectId: string | undefined): { readonly projectId: string; readonly folderId?: string } {
+  /** An operation a grant may not reach must not silently fall back to the
+   * project root. */
+  private refuseGrant(): void {
+    if (this.grantId !== undefined) throw new TypeError("a read-only grant does not allow this operation");
+  }
+
+  private scope(projectId: string | undefined): { readonly projectId: string; readonly folderId?: string; readonly grantId?: string } {
+    if (this.grantId !== undefined) return { projectId: requiredProjectId(projectId), grantId: this.grantId };
     return { projectId: requiredProjectId(projectId), ...(this.folderId === undefined ? {} : { folderId: this.folderId }) };
   }
 
@@ -501,6 +519,7 @@ export class FileViewerClient {
   }
 
   async getTextMetadata(path: string, projectRoot: string, options: QueryOptions = {}): Promise<FileTextMetadata> {
+    this.refuseGrant();
     const payload = { path: boundedPath(path, "file path"), projectRoot: boundedPath(projectRoot, "project root") };
     return validateTextMetadata(await this.transport.query<JsonValue>(FILE_VIEWER_OPERATIONS.textMetadata, payload, options));
   }
@@ -512,6 +531,7 @@ export class FileViewerClient {
   }
 
   async readTextLines(path: string, projectRoot: string, startLine: number, lineCount: number, options: QueryOptions = {}): Promise<FileTextWindow> {
+    this.refuseGrant();
     const payload = {
       path: boundedPath(path, "file path"),
       projectRoot: boundedPath(projectRoot, "project root"),
@@ -533,6 +553,7 @@ export class FileViewerClient {
   }
 
   async saveSparseFile(request: FileSparseSaveRequest, options: CommandOptions = {}): Promise<void> {
+    this.refuseGrant();
     // The caller's path is sent as it always was. A folder-scoped client also
     // names its folder, and the server resolves that folder's root itself.
     const payload = { ...validateSparseSaveRequest(request), ...(this.folderId === undefined ? {} : { folderId: this.folderId }) };

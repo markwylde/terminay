@@ -28,6 +28,7 @@ import {
   SHELL_PROFILE_OPERATIONS,
   ServerSettingsRepository,
   TerminalActivityService,
+  TerminalPathGrantRegistry,
   WORKSPACE_OPERATIONS,
   WorkspaceStore,
   capabilityOf,
@@ -60,7 +61,7 @@ function createMemoryMacroBackend() {
 
 /** A composition with every service this test can construct for real. Any
  * operation it registers must belong to exactly one declared capability. */
-function composeServer() {
+function composeServer(extra = {}) {
   const workspace = new WorkspaceStore(createInitialWorkspace("capability-server"));
   const activity = new TerminalActivityService({ serverId: "capability-server" });
   let persisted;
@@ -83,6 +84,7 @@ function composeServer() {
     },
     operations: { queries: { "server.health": () => ({ ok: true }) } },
     authenticate: ({ hello }) => ({ clientId: hello.clientId, authScope: "write" }),
+    ...extra,
   });
 }
 
@@ -276,5 +278,28 @@ test("a server composed with forge sources advertises forge.v1 and answers forge
     assert.equal(result.claims[0].owner, "acme");
   } finally {
     await composition.shutdown();
+  }
+});
+
+test("a server with terminal-path grants advertises opening selected paths and classifies its operations", async () => {
+  const composition = composeServer({
+    terminalPathGrants: new TerminalPathGrantRegistry({ serverId: "capability-server" }),
+  });
+  try {
+    const advertised = new Set(composition.coreOptions.capabilities);
+    assert.equal(advertised.has(FEATURE_CAPABILITIES.terminalOpenPath), true);
+    for (const operation of ["terminal.open-path", "terminal.open-path-release"]) {
+      assert.equal(composition.operations.commands.has(operation), true, operation);
+      assert.equal(capabilityOf(operation), FEATURE_CAPABILITIES.terminalOpenPath, operation);
+    }
+  } finally {
+    await composition.shutdown();
+  }
+  const without = composeServer();
+  try {
+    assert.equal(new Set(without.coreOptions.capabilities).has(FEATURE_CAPABILITIES.terminalOpenPath), false);
+    assert.equal(without.operations.commands.has("terminal.open-path"), false);
+  } finally {
+    await without.shutdown();
   }
 });

@@ -168,3 +168,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0155](./0155-missing-agent-observation-is-unknown-not-working.md) | Missing agent observation is shown as unknown, not guessed as working | accepted | 2026-11-29 |
 | [0158](./0158-undo-is-a-removal-held-in-the-window-until-its-toast-is-gone.md) | Undo is a removal held in the window until its toast is gone | accepted | 2026-12-01 |
 | [0159](./0159-management-windows-are-not-modal-and-dialogs-are.md) | A management window leaves the page usable, and only a dialog is modal | accepted, supersedes 0053 in part | 2026-12-01 |
+| [0160](./0160-a-file-outside-the-project-is-read-through-a-terminal-scoped-single-file-grant.md) | A file outside the project is read through a terminal-scoped, single-file grant | accepted | 2026-12-02 |

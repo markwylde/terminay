@@ -19,6 +19,8 @@ import {
 	folderIdField,
 	resolveFolderScope,
 } from './folderScope.js';
+import { type GrantScopeResolver, resolveGrantScope } from './grantScope.js';
+import { grantIdField } from '../terminalService/pathGrants.js';
 import { FileServiceError } from './types.js';
 
 const PROTOCOL_TASK_LIMITS = Object.freeze({
@@ -51,6 +53,8 @@ export interface FileCatalogAuthorization {
 	readonly serverId: string;
 	readonly projectId?: string;
 	readonly clientId?: string;
+	/** The connection the request arrived on; a file grant belongs to one. */
+	readonly connectionId?: string;
 	readonly scope: AuthScope;
 }
 
@@ -66,6 +70,9 @@ export interface FileCatalogAdapterOptions {
 	/** The catalog for one folder of a project, resolved by the server for this
 	 * one operation (ADR-0050). Absent means requests may not name a folder. */
 	readonly folderScope?: FolderScopeResolver<FileCatalogProjectContext>;
+	/** The catalog for one terminal-path read grant, used only by preview
+	 * metadata (ADR-0160). Absent means requests may not name a grant. */
+	readonly grantScope?: GrantScopeResolver<FileCatalogProjectContext>;
 	/** Metadata-only host observation. Never receives a project id or path. */
 	readonly onOperationFailure?: (failure: FileCatalogOperationFailure) => void;
 }
@@ -80,6 +87,9 @@ export interface FileCatalogRequest {
 	readonly projectId?: string;
 	/** A folder of the project whose root the operation is contained in. */
 	readonly folderId?: string;
+	/** A terminal-path read grant (ADR-0160). Only preview metadata accepts
+	 * one; the path is then the granted file's name. */
+	readonly grantId?: string;
 	readonly path?: string;
 	readonly signal?: AbortSignal;
 }
@@ -152,7 +162,7 @@ export class ServerFileCatalogAdapter {
 			readonly options?: FileCatalogPreviewOptions;
 		},
 	): Promise<JsonValue> {
-		const catalog = await this.authorizedCatalog(request, 'read');
+		const catalog = await this.authorizedCatalog(request, 'read', true);
 		return asJson(
 			await catalog.previewMetadata(
 				requiredPath(request.path),
@@ -300,7 +310,13 @@ export class ServerFileCatalogAdapter {
 	private async authorizedCatalog(
 		request: FileCatalogRequest,
 		required: AuthScope,
+		allowGrant = false,
 	): Promise<FileCatalog> {
+		if (request.grantId !== undefined && !allowGrant)
+			throw new FileServiceError(
+				'path_escape',
+				'this operation does not accept a file grant',
+			);
 		const projectId = request.projectId ?? request.authorization.projectId;
 		if (projectId === undefined)
 			throw new FileServiceError(
@@ -342,7 +358,25 @@ export class ServerFileCatalogAdapter {
 		// The project is authorized above. A folder only chooses which of the
 		// project's roots the operation runs in; the server resolves it.
 		const project =
-			request.folderId !== undefined
+			request.grantId !== undefined
+				? await resolveGrantScope(this.options.grantScope, {
+						projectId,
+						grantId: request.grantId,
+						owner: {
+							...(authorization.clientId === undefined
+								? {}
+								: { clientId: authorization.clientId }),
+							...(authorization.connectionId === undefined
+								? {}
+								: { connectionId: authorization.connectionId }),
+						},
+						path: request.path ?? '',
+						...(request.folderId === undefined
+							? {}
+							: { folderId: request.folderId }),
+						...(request.signal === undefined ? {} : { signal: request.signal }),
+					})
+				: request.folderId !== undefined
 				? await resolveFolderScope(
 						this.options.folderScope,
 						projectId,
@@ -381,6 +415,7 @@ export class ServerFileCatalogAdapter {
 		return {
 			serverId: this.serverId,
 			clientId: request.context.clientId,
+			connectionId: request.context.connectionId,
 			scope: request.context.authScope,
 			...(claimsProject(request.context.claims) === undefined
 				? {}
@@ -407,6 +442,7 @@ export class ServerFileCatalogAdapter {
 				? {}
 				: { projectId: optionalProject(payload.projectId) }),
 			...folderIdField(payload.folderId),
+			...grantIdField(payload.grantId),
 			path: requiredPath(
 				typeof payload.path === 'string' ? payload.path : undefined,
 			),
@@ -431,6 +467,7 @@ export class ServerFileCatalogAdapter {
 				? {}
 				: { projectId: optionalProject(payload.projectId) }),
 			...folderIdField(payload.folderId),
+			...grantIdField(payload.grantId),
 			path,
 			signal: request.context.signal,
 			...(options === undefined ? {} : { options }),

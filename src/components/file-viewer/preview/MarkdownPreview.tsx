@@ -87,6 +87,9 @@ const markdown = new MarkdownIt({
 
 type MarkdownPreviewProps = {
   basePath: string
+  /** Relative links and images open or load the file's neighbours. A grant
+   * tab reaches only its own file, so it turns this off (ADR-0160). */
+  localLinks?: boolean
   text: string
 }
 
@@ -104,7 +107,7 @@ function normalizeTaskListMarkers(text: string): string {
   })
 }
 
-function handlePreviewClick(event: MouseEvent<HTMLElement>) {
+function handlePreviewClick(event: MouseEvent<HTMLElement>, localLinks: boolean) {
   if (!(event.target instanceof Element)) {
     return
   }
@@ -122,6 +125,11 @@ function handlePreviewClick(event: MouseEvent<HTMLElement>) {
     return
   }
 
+  if (!localLinks) {
+    event.preventDefault()
+    return
+  }
+
   if (href.startsWith('file://')) {
     event.preventDefault()
     try {
@@ -133,15 +141,16 @@ function handlePreviewClick(event: MouseEvent<HTMLElement>) {
   }
 }
 
-export function MarkdownPreview({ basePath, text }: MarkdownPreviewProps) {
+export function MarkdownPreview({ basePath, localLinks = true, text }: MarkdownPreviewProps) {
   const html = useMemo(() => {
-    return normalizeRelativeUrls(markdown.render(normalizeTaskListMarkers(text)), basePath)
-  }, [basePath, text])
+    const rendered = markdown.render(normalizeTaskListMarkers(text))
+    return localLinks ? normalizeRelativeUrls(rendered, basePath) : rendered
+  }, [basePath, localLinks, text])
 
   return (
     <article
       className="file-preview-markdown"
-      onClick={handlePreviewClick}
+      onClick={(event) => handlePreviewClick(event, localLinks)}
       dangerouslySetInnerHTML={{ __html: html }}
     />
   )

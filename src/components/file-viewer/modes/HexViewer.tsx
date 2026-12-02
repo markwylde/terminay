@@ -12,6 +12,8 @@ type HexViewerProps = {
   onChangeByte: (offset: number, value: number, originalValue: number) => void
   onValidationChange: (isValid: boolean) => void
   readFileBytes: (offset: number, length: number) => Promise<string>
+  /** A grant tab's bytes are shown, never edited (ADR-0160). */
+  readOnly?: boolean
   sparseEdits?: readonly FileViewerSparseFileEdit[]
 }
 
@@ -44,6 +46,7 @@ export function HexViewer({
   fileSize,
   onChangeByte,
   onValidationChange,
+  readOnly,
   sparseEdits,
   readFileBytes,
 }: HexViewerProps) {
@@ -381,6 +384,7 @@ export function HexViewer({
                         className={`file-hex-viewer__byte${editedBytes.has(byteOffset) || editedTexts.has(byteOffset) ? ' file-hex-row__byte--changed' : ''}${invalidOffsets.has(byteOffset) ? ' file-hex-row__byte--invalid' : ''}${selectionStart !== null && selectionEnd !== null && byteOffset >= selectionStart && byteOffset <= selectionEnd ? ' file-hex-row__byte--selected' : ''}`}
                         value={editedTexts.get(byteOffset) ?? toHex(value)}
                         maxLength={2}
+                        readOnly={readOnly}
                         pattern="[0-9a-fA-F]{1,2}"
                         onFocus={(event) => event.currentTarget.select()}
                         onPointerDown={(event) => {
@@ -391,7 +395,9 @@ export function HexViewer({
                           setSelectionAnchor(byteOffset)
                           setSelectionFocus(byteOffset)
                         }}
-                        onChange={(event) => updateByte(byteOffset, event.target.value)}
+                        onChange={(event) => {
+                          if (!readOnly) updateByte(byteOffset, event.target.value)
+                        }}
                       />
                     )
                   })}

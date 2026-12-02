@@ -22,6 +22,8 @@ type PerformantTextViewerProps = {
 	onSwitchToMonaco: () => Promise<void>;
 	projectId: string;
 	projectRoot: string;
+	/** A grant tab's file is shown, never edited (ADR-0160). */
+	readOnly?: boolean;
 	sparseEdits: Array<[string, FileViewerSparseFileEdit]>;
 	sparseLineDeltas: ReadonlyMap<string, number>;
 };
@@ -150,6 +152,7 @@ export function PerformantTextViewer({
 	onSwitchToMonaco,
 	projectId,
 	projectRoot,
+	readOnly,
 	sparseEdits,
 	sparseLineDeltas,
 }: PerformantTextViewerProps) {
@@ -504,6 +507,7 @@ export function PerformantTextViewer({
 										<textarea
 											aria-label={`Lines ${firstLineNumber}–${lastLineNumber}`}
 											className="file-performant-text-page__editor"
+											readOnly={readOnly}
 											spellCheck={false}
 											value={value}
 											wrap="off"

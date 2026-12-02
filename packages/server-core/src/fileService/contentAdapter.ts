@@ -19,6 +19,8 @@ import {
 	folderIdField,
 	resolveFolderScope,
 } from './folderScope.js';
+import { type GrantScopeResolver, resolveGrantScope } from './grantScope.js';
+import { grantIdField } from '../terminalService/pathGrants.js';
 import { ServerTextIndex } from './textIndex.js';
 
 /** Application-protocol operation names for bounded file content transfers. */
@@ -41,6 +43,8 @@ export interface FileContentAuthorization {
 	readonly serverId: string;
 	readonly projectId?: string;
 	readonly clientId?: string;
+	/** The connection the request arrived on; a file grant belongs to one. */
+	readonly connectionId?: string;
 	readonly scope: AuthScope;
 }
 
@@ -57,6 +61,9 @@ export interface FileContentAdapterOptions {
 	 * for this one operation (ADR-0050). Absent means requests may not name a
 	 * folder. */
 	readonly folderScope?: FolderScopeResolver<FileContentProjectContext>;
+	/** The content service for one terminal-path read grant (ADR-0160).
+	 * Absent means requests may not name a grant. */
+	readonly grantScope?: GrantScopeResolver<FileContentProjectContext>;
 }
 
 export interface FileContentRequest {
@@ -64,6 +71,8 @@ export interface FileContentRequest {
 	readonly projectId?: string;
 	/** A folder of the project whose root the path is relative to. */
 	readonly folderId?: string;
+	/** A terminal-path read grant; the path is then the granted file's name. */
+	readonly grantId?: string;
 	readonly path: string;
 	readonly signal?: AbortSignal;
 }
@@ -261,7 +270,25 @@ export class ServerFileContentAdapter {
 		// The project is authorized above. A folder only chooses which of the
 		// project's roots the operation runs in; the server resolves it.
 		const project =
-			request.folderId !== undefined
+			request.grantId !== undefined
+				? await resolveGrantScope(this.options.grantScope, {
+						projectId,
+						grantId: request.grantId,
+						owner: {
+							...(authorization.clientId === undefined
+								? {}
+								: { clientId: authorization.clientId }),
+							...(authorization.connectionId === undefined
+								? {}
+								: { connectionId: authorization.connectionId }),
+						},
+						path: request.path,
+						...(request.folderId === undefined
+							? {}
+							: { folderId: request.folderId }),
+						...(request.signal === undefined ? {} : { signal: request.signal }),
+					})
+				: request.folderId !== undefined
 				? await resolveFolderScope(
 						this.options.folderScope,
 						projectId,
@@ -301,7 +328,9 @@ export class ServerFileContentAdapter {
 		request: FileContentRequest,
 	): Promise<ServerTextIndex> {
 		const content = await this.authorizedContent(request, 'read');
-		if (request.folderId !== undefined) {
+		// A folder's or a grant's index lives as long as its content service,
+		// and never shares the project's.
+		if (request.folderId !== undefined || request.grantId !== undefined) {
 			let scoped = this.folderTextIndexes.get(content);
 			if (scoped === undefined) {
 				scoped = new ServerTextIndex(content);
@@ -324,6 +353,7 @@ export class ServerFileContentAdapter {
 		return {
 			serverId: this.serverId,
 			clientId: request.context.clientId,
+			connectionId: request.context.connectionId,
 			scope: request.context.authScope,
 			...(claimsProject(request.context.claims) === undefined
 				? {}
@@ -350,6 +380,7 @@ export class ServerFileContentAdapter {
 				? {}
 				: { projectId: optionalProject(payload.projectId) }),
 			...folderIdField(payload.folderId),
+			...grantIdField(payload.grantId),
 			path: requiredPath(payload.path),
 			signal: request.context.signal,
 		};
