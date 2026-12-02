@@ -101,14 +101,16 @@ function sidebarPane(page: Page, title: string | RegExp): Locator {
 }
 
 /** The Changes pane of the folder on screen. */
-/** The one dialog deleting a folder or a worktree asks. */
+/** The one dialog deleting a folder or a worktree asks: "Delete <name>?". */
 export function deleteDialog(page: Page): Locator {
-	return page.getByRole('dialog', { name: /^Delete (folder|worktree)$/ });
+	return page.locator('[data-folder-delete-dialog]');
 }
 
 /** The delete dialog's choice of what becomes of the folder's panels. */
 export function panelsChoice(page: Page): Locator {
-	return deleteDialog(page).getByRole('combobox', { name: /^Its panels?$/ });
+	return deleteDialog(page).getByRole('combobox', {
+		name: /^Its (panel|\d+ panels)$/,
+	});
 }
 
 /** Pick what becomes of the panels, from the choice's menu or sheet. */

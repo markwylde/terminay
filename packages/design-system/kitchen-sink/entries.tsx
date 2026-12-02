@@ -745,6 +745,8 @@ function DarkDemo() {
 
 function DialogsDemo() {
 	const [open, setOpen] = useState(false);
+	const [asking, setAsking] = useState(false);
+	const [panels, setPanels] = useState('move');
 	const [answer, setAnswer] = useState('');
 	const ask = useConfirm();
 	return (
@@ -771,10 +773,34 @@ function DialogsDemo() {
 						},
 					]}
 				/>
+				<Button kind="danger" onClick={() => setAsking(true)}>
+					Delete worktree…
+				</Button>
 			</Actions>
 			<Text>
 				<span role="status">{answer}</span>
 			</Text>
+			<Confirm
+				open={asking}
+				title="Delete feat/open-path?"
+				body="Permanently deletes this folder, with any uncommitted, untracked and unmerged changes."
+				verb="Delete"
+				onAnswer={(yes) => {
+					setAsking(false);
+					setAnswer(yes ? `Deleted, panels: ${panels}` : 'Kept');
+				}}
+			>
+				<Choice
+					label="Its 2 panels"
+					value={panels}
+					options={[
+						{ value: 'move', label: 'Move to General', detail: 'Terminals keep running.' },
+						{ value: 'close', label: 'Close them', detail: 'Stops anything running in them.' },
+					]}
+					onChange={setPanels}
+					help={panels === 'close' ? '1 terminal has a process running. Closing stops it.' : undefined}
+				/>
+			</Confirm>
 			<Confirm
 				open={open}
 				title="Delete Nightly build, 4m 12s?"

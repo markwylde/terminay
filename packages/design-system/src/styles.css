@@ -1313,6 +1313,74 @@ textarea.tds-input {
 	gap: 8px;
 	margin-top: 16px;
 }
+/*
+ * A control a confirmation's answer depends on. A dialog is outside every
+ * page, so it gives its own inset, and a choice takes the look it has at the
+ * dialog's width (rule 28): on a sheet a row from edge to edge, in a box from
+ * 600px a box under its label.
+ */
+.tds-dialog {
+	--tds-g: 16px;
+}
+.tds-dialog-control {
+	margin-top: 12px;
+}
+.tds-dialog .tds-choice {
+	margin-inline: calc(-1 * var(--tds-g));
+	border-top: 1px solid var(--tds-line);
+}
+.tds-dialog .tds-choice-field > :is(.tds-help, .tds-msg) {
+	padding-inline: 0;
+}
+.tds-dialog[data-wide] {
+	--tds-g: 24px;
+}
+.tds-dialog[data-wide] .tds-choice {
+	display: block;
+	min-height: 0;
+	margin-inline: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+}
+.tds-dialog[data-wide] .tds-choice-label {
+	display: block;
+	margin-bottom: 4px;
+	color: var(--tds-second);
+}
+.tds-dialog[data-wide] .tds-choice-box {
+	position: relative;
+	width: min(320px, 100% + 24px);
+	max-width: none;
+	min-height: var(--tds-hit);
+	margin-left: -12px;
+	padding: 4px 11px;
+	border: 1px solid var(--tds-field-line);
+	border-radius: var(--tds-radius);
+	background: var(--tds-row);
+	color: var(--tds-strong);
+	font-size: var(--tds-input);
+}
+.tds-dialog[data-wide] .tds-choice-box > .tds-cut {
+	flex: 1;
+}
+.tds-dialog[data-wide] .tds-choice-box:focus-visible {
+	outline: 2px solid var(--tds-accent);
+}
+.tds-dialog[data-wide] .tds-choice:has(.tds-choice-box:focus-visible)::after {
+	display: none;
+}
+.tds-dialog[data-wide] .tds-choice-box:is([data-open="bottom"], [data-open="top"]) {
+	outline: none;
+	border-color: var(--tds-overlay-edge);
+	box-shadow: none;
+}
+.tds-dialog[data-wide] .tds-choice-box[data-open="bottom"] {
+	border-bottom-color: var(--tds-overlay);
+}
+.tds-dialog[data-wide] .tds-choice-box[data-open="top"] {
+	border-top-color: var(--tds-overlay);
+}
 .tds-toast {
 	position: absolute;
 	z-index: 3;

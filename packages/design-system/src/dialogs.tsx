@@ -10,7 +10,7 @@ import {
 	useState,
 } from 'react';
 import { Button } from './buttons.tsx';
-import { Layer, SchemeContext, useFocusReturn, useOnlyOverlay, useRoot } from './root.tsx';
+import { Layer, OverlayContent, SchemeContext, useFocusReturn, useOnlyOverlay, useRoot } from './root.tsx';
 
 const FOCUSABLE =
 	'button:not([tabindex="-1"]), [href], input, textarea, select, [tabindex]:not([tabindex="-1"])';
@@ -35,18 +35,20 @@ export type ConfirmProps = {
 	open: boolean;
 	/** Names the thing: "Delete Nightly build?" */
 	title: string;
-	/** What is lost. */
-	body: ReactNode;
+	/** What is lost. Left out when nothing is, such as a question that only has a choice. */
+	body?: ReactNode;
 	/** The verb: "Delete". */
 	verb: string;
 	/** Deletes or loses something. Left out, the button is primary. */
 	danger?: boolean;
 	onAnswer: (yes: boolean) => void;
 	data?: Record<`data-${string}`, string>;
+	/** One control the answer depends on, such as a `Choice`, between the body and the buttons. */
+	children?: ReactNode;
 };
 
 /** Asks before something that cannot be undone, starting on Cancel (rule 31). */
-export function Confirm({ open, title, body, verb, danger = true, onAnswer, data }: ConfirmProps) {
+export function Confirm({ open, title, body, verb, danger = true, onAnswer, data, children }: ConfirmProps) {
 	const { narrow } = useRoot();
 	const id = useId();
 	const box = useRef<HTMLDivElement>(null);
@@ -54,6 +56,7 @@ export function Confirm({ open, title, body, verb, danger = true, onAnswer, data
 	useOnlyOverlay(open, () => onAnswer(false));
 	useFocusReturn(open, () => cancel.current);
 	if (!open) return null;
+	const says = body !== undefined && body !== null && body !== '';
 	return (
 		<Layer>
 			<div className="tds-scrim" data-dim="" onPointerDown={() => onAnswer(false)} />
@@ -63,7 +66,7 @@ export function Confirm({ open, title, body, verb, danger = true, onAnswer, data
 				role="alertdialog"
 				aria-modal="true"
 				aria-labelledby={`${id}-title`}
-				aria-describedby={`${id}-body`}
+				aria-describedby={says ? `${id}-body` : undefined}
 				data-wide={narrow ? undefined : ''}
 				{...data}
 				onKeyDown={(event) => {
@@ -76,7 +79,12 @@ export function Confirm({ open, title, body, verb, danger = true, onAnswer, data
 				}}
 			>
 				<h2 id={`${id}-title`}>{title}</h2>
-				<p id={`${id}-body`}>{body}</p>
+				{says ? <p id={`${id}-body`}>{body}</p> : null}
+				{children === undefined ? null : (
+					<div className="tds-dialog-control">
+						<OverlayContent>{children}</OverlayContent>
+					</div>
+				)}
 				<div className="tds-dialog-actions">
 					<Button kind={danger ? 'danger-filled' : 'primary'} onClick={() => onAnswer(true)}>
 						{verb}

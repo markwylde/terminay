@@ -422,6 +422,63 @@ test('a confirmation starts on Cancel, holds focus, and follows a closed menu', 
 	await expect(page.getByRole('status')).toHaveText('Kept');
 });
 
+for (const width of [390, 960]) {
+	test(`a choice in a confirmation lines up with its words and opens over it at ${width}px`, async ({
+		page,
+	}) => {
+		await open(page, 'confirm', width, width < 600);
+		await page.getByRole('button', { name: 'Delete worktree…' }).click();
+		const dialog = page.getByRole('alertdialog', { name: 'Delete feat/open-path?' });
+		await expect(dialog).toBeVisible();
+		const lefts = () =>
+			dialog.evaluate((box) => {
+				const left = (selector: string) =>
+					(box.querySelector(selector) as HTMLElement).getBoundingClientRect().left;
+				const band = (box.querySelector('.tds-choice') as HTMLElement).getBoundingClientRect();
+				const frame = box.getBoundingClientRect();
+				const help = box.querySelector('.tds-help') as HTMLElement | null;
+				return {
+					title: left('h2'),
+					label: left('.tds-choice-label'),
+					value: left('.tds-choice-box > .tds-cut'),
+					help: help?.getBoundingClientRect().left ?? null,
+					bandStart: band.left - frame.left,
+					bandEnd: frame.right - band.right,
+				};
+			});
+		const before = await lefts();
+		expect(before.label).toBeCloseTo(before.title, 0);
+		if (width < 600) {
+			// A row from edge to edge of the sheet.
+			expect(before.bandStart).toBeCloseTo(0, 0);
+			expect(before.bandEnd).toBeCloseTo(0, 0);
+		} else {
+			// A box under its label, its text on the title's line.
+			expect(before.value).toBeCloseTo(before.title, 0);
+		}
+
+		// Its menu or sheet opens over the question and leaves it open.
+		const choice = dialog.getByRole('combobox', { name: 'Its 2 panels' });
+		await choice.click();
+		await page.getByRole('option', { name: /^Close them/ }).click();
+		await expect(dialog).toBeVisible();
+		await expect(choice).toContainText('Close them');
+		const after = await lefts();
+		expect(after.help).not.toBeNull();
+		expect(after.help ?? 0).toBeCloseTo(after.title, 0);
+
+		// Escape in the open menu closes only the menu.
+		await choice.click();
+		await expect(page.getByRole('option', { name: /^Move to General/ })).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('option')).toHaveCount(0);
+		await expect(dialog).toBeVisible();
+		await dialog.getByRole('button', { name: 'Delete' }).click();
+		await expect(dialog).toBeHidden();
+		await expect(page.getByRole('status')).toHaveText('Deleted, panels: close');
+	});
+}
+
 test('a toast offers Undo on the page that caused it', async ({ page }) => {
 	await open(page, 'toast', 390, true);
 	await page.getByRole('button', { name: 'Remove' }).click();
