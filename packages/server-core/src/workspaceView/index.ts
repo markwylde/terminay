@@ -42,6 +42,8 @@ export const WORKSPACE_VIEW_OPS = Object.freeze([
 	'showProject',
 	'selectFolder',
 	'openFile',
+	/** Open a server desktop tab (ADR-0161). */
+	'openDesktop',
 	'closeTab',
 	/** Present a workspace window (ADR-0072): a native window on Desktop, the
 	 * shown view in a browser. */

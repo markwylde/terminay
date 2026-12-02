@@ -599,6 +599,12 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 				state: () => authority.workspace.state,
 				apply: (command, context) => applyMcpWorkspaceCommand(context, command),
 				projectHandles: mcpProjectHandles,
+				// What this server last found its desktop to be; never a new
+				// examination of the host (ADR-0161).
+				desktop: () => {
+					const desktop = authority.composition.serverDesktop;
+					return desktop === undefined ? null : desktop.status;
+				},
 			});
 		};
 		return {
@@ -616,6 +622,8 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 			focusHome: (p, c, s) => bound().focusHome(p, c, s),
 			moveTabToFolder: (p, c, s) => bound().moveTabToFolder(p, c, s),
 			openFile: (p, c, s) => bound().openFile(p, c, s),
+			openDesktop: (p, c, s) => bound().openDesktop(p, c, s),
+			hasDesktop: () => requireMcpServer().composition.serverDesktop !== undefined,
 			closeTab: (p, c, s) => bound().closeTab(p, c, s),
 			anchorFor: (r, c, s) => bound().anchorFor(r, c, s),
 			placeTerminal: (p, c, s) => bound().placeTerminal(p, c, s),

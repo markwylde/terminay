@@ -157,7 +157,7 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0140](./0140-bot-sessions-have-no-time-limit-and-are-watched-by-check-ins.md) | Bot sessions have no time limit and are watched by check-in sessions | accepted (superseded by 0149) | 2026-11-23 |
 | [0141](./0141-a-watched-root-that-goes-away-is-a-removal-and-lost-git-observation-re-arms-on-request.md) | A Git watch whose root goes away is a removal, and lost Git observation re-arms on request | accepted | 2026-11-24 |
 | [0145](./0145-the-server-desktop-is-one-whole-screen-display-terminay-owns-reachable-only-through-a-private-socket.md) | The server desktop is one whole-screen display Terminay owns, reachable only through a private socket | accepted | 2026-11-27 |
-| [0146](./0146-the-server-desktop-is-a-server-wide-trust-domain-with-one-controlling-client.md) | The server desktop is a server-wide trust domain with one controlling client | accepted | 2026-11-27 |
+| [0146](./0146-the-server-desktop-is-a-server-wide-trust-domain-with-one-controlling-client.md) | The server desktop is a server-wide trust domain with one controlling client | accepted (superseded by 0161 in part) | 2026-11-27 |
 | [0147](./0147-bot-and-server-desktops-share-one-remote-desktop-package-and-differ-only-in-connector-and-authority.md) | Bot and server desktops share one remote-desktop package and differ only in connector and authority | accepted | 2026-11-27 |
 | [0148](./0148-host-packages-are-installed-only-by-a-root-helper-with-a-fixed-command-line.md) | Host packages are installed only by a root helper with a fixed command line | accepted | 2026-11-27 |
 | [0149](./0149-a-bot-session-waiting-on-background-work-is-asked-whether-it-is-done.md) | A bot session waiting on background work is asked whether it is done | accepted, supersedes 0140 | 2026-11-28 |
@@ -169,3 +169,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0158](./0158-undo-is-a-removal-held-in-the-window-until-its-toast-is-gone.md) | Undo is a removal held in the window until its toast is gone | accepted | 2026-12-01 |
 | [0159](./0159-management-windows-are-not-modal-and-dialogs-are.md) | A management window leaves the page usable, and only a dialog is modal | accepted, supersedes 0053 in part | 2026-12-01 |
 | [0160](./0160-a-file-outside-the-project-is-read-through-a-terminal-scoped-single-file-grant.md) | A file outside the project is read through a terminal-scoped, single-file grant | accepted | 2026-12-02 |
+| [0161](./0161-an-agent-opens-a-server-desktop-tab-through-its-client-and-learns-only-its-state.md) | An agent opens a server desktop tab through its client and learns only the desktop's state | accepted, supersedes 0146 in part | 2026-12-02 |

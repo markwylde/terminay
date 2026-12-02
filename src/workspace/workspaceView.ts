@@ -15,6 +15,10 @@ import type {
 	SerializedDockview,
 } from 'dockview-react';
 
+/** The Dockview component a server desktop tab is drawn with
+ * (`SERVER_DESKTOP_PANEL_COMPONENT`), named here so this model needs no React. */
+const SERVER_DESKTOP_COMPONENT = 'serverDesktop';
+
 export type ViewPosition = 'right' | 'left' | 'above' | 'below' | 'center';
 export type TabArrangement = 'grid' | 'columns' | 'rows' | 'tabs';
 
@@ -24,7 +28,7 @@ export type ViewTabTarget = { readonly tab?: string; readonly sessionId?: string
 export type ViewTab = {
 	readonly tab: string;
 	readonly sessionId?: string;
-	readonly kind: 'terminal' | 'file' | 'folder' | 'other';
+	readonly kind: 'terminal' | 'file' | 'folder' | 'desktop' | 'other';
 	readonly title: string;
 	readonly active: boolean;
 };
@@ -108,7 +112,10 @@ export function panelFacts(panel: IDockviewPanel): Omit<ViewTab, 'active'> {
 	const kind: ViewTab['kind'] =
 		sessionId !== undefined
 			? 'terminal'
-			: component === 'file' || typeof params.filePath === 'string'
+			: // A server desktop tab (serverDesktop/desktopTabs.ts).
+				component === SERVER_DESKTOP_COMPONENT
+				? 'desktop'
+				: component === 'file' || typeof params.filePath === 'string'
 				? 'file'
 				: component === 'folder' || typeof params.folderPath === 'string'
 					? 'folder'

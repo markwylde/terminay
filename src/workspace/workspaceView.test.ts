@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
 	arrangementShape,
+	panelFacts,
 	pathInsideRoot,
 	viewTreeFromSerialized,
 } from './workspaceView.ts';
@@ -106,4 +107,16 @@ test('paths are resolved inside the folder root and never outside it', () => {
 	assert.equal(pathInsideRoot('/home/me/proj', '/home/me/project-other/x'), undefined);
 	assert.equal(pathInsideRoot('/home/me/proj', '.'), undefined);
 	assert.equal(pathInsideRoot('C:\\work\\proj', 'src\\a.ts'), 'C:\\work\\proj\\src\\a.ts');
+});
+
+test('a server desktop tab is a desktop, never a terminal', () => {
+	const panel = (contentComponent: string, params: Record<string, unknown>) =>
+		({ id: 'x', title: 'Desktop', params, view: { contentComponent } }) as never;
+	assert.deepEqual(panelFacts(panel('serverDesktop', { tabId: 'server-desktop-1' })), {
+		tab: 'x',
+		kind: 'desktop',
+		title: 'Desktop',
+	});
+	assert.equal(panelFacts(panel('terminal', { sessionId: 's' })).kind, 'terminal');
+	assert.equal(panelFacts(panel('somethingElse', {})).kind, 'other');
 });

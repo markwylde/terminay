@@ -8,6 +8,12 @@ import {
 	WorkspaceViewRelay,
 } from '@terminay/server-core';
 import {
+	DEFAULT_MCP_PERMISSIONS,
+	McpApprovalService,
+} from '@terminay/server-core';
+import {
+	createMcpPermissionGate,
+	createServerControlDispatcher,
 	createTerminalControlAdapter,
 	createWorkspaceViewAdapter,
 	ProjectHandleCodec,
@@ -22,7 +28,7 @@ import {
 
 const KEY = new Uint8Array(32).fill(7);
 
-async function fixture() {
+async function fixture(options = {}) {
 	let persisted;
 	const repository = new WorkspaceRepository(
 		{ load: async () => persisted, commit: async (state) => { persisted = state; } },
@@ -94,6 +100,7 @@ async function fixture() {
 		state: () => repository.workspace.state,
 		apply: (command) => apply(command),
 		projectHandles,
+		...('desktop' in options ? { desktop: options.desktop } : {}),
 	});
 	return {
 		repository,
@@ -511,5 +518,157 @@ test('view tool parameters are validated before anything runs', async () => {
 		assert.equal(result.ok, false, `${op} ${JSON.stringify(params)}`);
 		assert.equal(result.error.code, 'bad_request', `${op} ${JSON.stringify(params)}`);
 	}
+	assert.equal(fx.requests.length, 0);
+});
+
+// --- open_desktop (ADR-0161) -------------------------------------------------
+
+function desktopLayout(projectId) {
+	const layout = layoutFor(projectId);
+	layout.root.children.push({
+		size: 0.3,
+		pane: '3',
+		tabs: [{ tab: 'server-desktop-1', kind: 'desktop', title: 'Desktop', active: true }],
+	});
+	return layout;
+}
+
+test('open_desktop opens a tab on the agent\'s client and reports only the server\'s own desktop state', async () => {
+	let status = { state: 'ready', display: 765 };
+	const fx = await fixture({ desktop: () => status });
+	fx.setAnswer((request) => ({
+		ok: true,
+		result: {
+			tab: 'server-desktop-1',
+			// A client cannot tell the agent anything about the desktop.
+			desktopState: 'off',
+			desktop_note: 'FORGED',
+			layout: desktopLayout(request.params.projectId),
+		},
+	}));
+	const signal = new AbortController().signal;
+	const ready = await fx.view.openDesktop({ position: 'right', focus: true }, context(), signal);
+	assert.equal(fx.requests.at(-1).op, 'openDesktop');
+	assert.deepEqual(fx.requests.at(-1).params, { projectId: 'project-a', position: 'right', focus: true });
+	assert.equal(ready.tab, 'server-desktop-1');
+	assert.equal(ready.desktop_state, 'ready');
+	assert.equal('desktop_note' in ready, false);
+	assert.equal(JSON.stringify(ready).includes('FORGED'), false);
+	assert.equal(JSON.stringify(ready).includes('765'), false);
+	const desktopTab = ready.layout.root.children.at(-1).tabs[0];
+	assert.equal(desktopTab.kind, 'desktop');
+	assert.equal('terminal' in desktopTab, false);
+
+	for (const state of ['off', 'needs-setup', 'setting-up', 'failed', 'unsupported']) {
+		status = { state, reason: 'SECRET-REASON', command: 'sudo SECRET' };
+		const result = await fx.view.openDesktop({ position: 'right', focus: true }, context(), signal);
+		assert.equal(result.desktop_state, state);
+		assert.equal(typeof result.desktop_note, 'string');
+		assert.equal(JSON.stringify(result).includes('SECRET'), false, state);
+	}
+	status = undefined;
+	assert.equal((await fx.view.openDesktop({ position: 'right', focus: true }, context(), signal)).desktop_state, 'unknown');
+	status = { state: 'something-new' };
+	assert.equal((await fx.view.openDesktop({ position: 'right', focus: true }, context(), signal)).desktop_state, 'unknown');
+});
+
+test('open_desktop places beside a tab in scope, and refuses one out of it before asking', async () => {
+	const fx = await fixture({ desktop: () => ({ state: 'ready', display: 765 }) });
+	const signal = new AbortController().signal;
+	await fx.view.openDesktop({ beside: 'sibling', position: 'center', focus: false }, context(), signal);
+	assert.deepEqual(fx.requests.at(-1).params, {
+		projectId: 'project-a',
+		beside: { sessionId: 'sibling' },
+		position: 'center',
+		focus: false,
+	});
+	const before = fx.requests.length;
+	await rejects(fx.view.openDesktop({ beside: 'other', position: 'right', focus: true }, context(), signal), 'not_found');
+	const projectB = fx.projectHandles.handleFor('project-b');
+	await rejects(fx.view.openDesktop({ project: projectB, position: 'right', focus: true }, context(), signal), 'bad_request');
+	await rejects(
+		fx.view.openDesktop({ project: projectB, beside: 'caller', position: 'right', focus: true }, automation(), signal),
+		'bad_request',
+	);
+	assert.equal(fx.requests.length, before);
+});
+
+test('open_desktop is unavailable, and never asks, on a server without a desktop', async () => {
+	const fx = await fixture({ desktop: () => null });
+	await rejects(fx.view.openDesktop({ position: 'right', focus: true }, context(), new AbortController().signal), 'unsupported_op');
+	const none = await fixture();
+	await rejects(none.view.openDesktop({ position: 'right', focus: true }, context(), new AbortController().signal), 'unsupported_op');
+	assert.equal(fx.requests.length + none.requests.length, 0);
+});
+
+test('open_desktop parameters are validated before anything runs', async () => {
+	const fx = await fixture({ desktop: () => ({ state: 'ready', display: 1 }) });
+	const call = dispatcher({ ...fx, view: { ...fx.view, hasDesktop: () => true } }, hostFor(fx));
+	for (const params of [
+		{ project: 'not-a-handle' },
+		{ beside: '../x' },
+		{ position: 'diagonal' },
+		{ focus: 'yes' },
+	]) {
+		const result = await call('open_desktop', params);
+		assert.equal(result.ok, false, JSON.stringify(params));
+		assert.equal(result.error.code, 'bad_request', JSON.stringify(params));
+	}
+	assert.equal(fx.requests.length, 0);
+});
+
+test('open_desktop on a server without a desktop is refused before any permission prompt', async () => {
+	const policies = Object.fromEntries(Object.keys(DEFAULT_MCP_PERMISSIONS).map((group) => [group, 'ask']));
+	const approvals = new McpApprovalService({ policies });
+	let ran = 0;
+	let offered = false;
+	const dispatch = createServerControlDispatcher({
+		permissions: createMcpPermissionGate({
+			approvals,
+			describe: async () => ({ agent: 'An agent', terminalTitle: 't', summary: 's', details: [] }),
+		}),
+		handlers: {
+			openDesktop: () => {
+				ran += 1;
+				return { opened: true };
+			},
+			operationAvailable: (op) => op !== 'open_desktop' || offered,
+		},
+	});
+	const refused = await dispatch({ id: 'r', version: 1, op: 'open_desktop', params: {} }, context());
+	assert.equal(refused.ok, false);
+	assert.equal(refused.error.code, 'unsupported_op');
+	assert.deepEqual(approvals.list(), []);
+	assert.equal(ran, 0);
+	offered = true;
+	void dispatch({ id: 'r2', version: 1, op: 'open_desktop', params: {} }, context());
+	await new Promise((resolve) => setTimeout(resolve, 10));
+	assert.equal(approvals.list().length, 1, 'with a desktop, the call asks');
+	assert.equal(approvals.list()[0].group, 'terminalsManage');
+	approvals.decide(approvals.list()[0].id, 'decline');
+});
+
+test('get_mcp_capabilities reports open_desktop only where the server has a desktop', async () => {
+	const fx = await fixture({ desktop: () => ({ state: 'off' }) });
+	const host = hostFor(fx);
+	const capabilities = { tools: [{ tool: 'open_desktop', available: true }, { tool: 'open_file', available: true }] };
+	host.adapter.getMcpCapabilities = () => capabilities;
+	const report = async (hasDesktop) => {
+		const dispatch = createTerminalControlAdapter({
+			adapter: host.adapter,
+			workspaceView: { ...fx.view, ...(hasDesktop === undefined ? {} : { hasDesktop }) },
+		});
+		const result = await dispatch({ id: 'r', version: 1, op: 'get_mcp_capabilities', params: {} }, context());
+		const tools = (result.result ?? result).tools;
+		return Object.fromEntries(tools.map((entry) => [entry.tool, entry.available]));
+	};
+	assert.deepEqual(await report(() => true), { open_desktop: true, open_file: true });
+	assert.deepEqual(await report(() => false), { open_desktop: false, open_file: true });
+	assert.deepEqual(await report(undefined), { open_desktop: false, open_file: true });
+	const refused = await createTerminalControlAdapter({ adapter: host.adapter, workspaceView: fx.view })(
+		{ id: 'r', version: 1, op: 'open_desktop', params: {} },
+		context(),
+	);
+	assert.equal(refused.error.code, 'unsupported_op');
 	assert.equal(fx.requests.length, 0);
 });
