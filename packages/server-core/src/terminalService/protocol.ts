@@ -1,4 +1,4 @@
-import type { JsonValue } from '@terminay/protocol';
+import { type JsonValue, TERMINAL_OPEN_PATH_OPERATIONS } from '@terminay/protocol';
 import {
 	checkpointCatchupBytes,
 	DEFAULT_MAX_TERMINAL_UNCONFIRMED_BYTES,
@@ -16,6 +16,8 @@ import {
 	writeClipboardImage,
 } from './clipboardImage.js';
 import { TerminalServiceError } from './errors.js';
+import { resolveSelectedPath } from './openPath.js';
+import type { TerminalPathGrantRegistry } from './pathGrants.js';
 import {
 	MAX_TERMINAL_FILE_DROP_PART_BYTES,
 	TERMINAL_FILE_DROP_OPERATIONS,
@@ -131,6 +133,25 @@ export interface TerminalOperationRegistryOptions {
 	/** Remember, until `onSessionCreated` reads it, the default name a terminal
 	 * about to be spawned starts with. `undefined` forgets it. */
 	readonly nameSession?: (sessionId: string, title: string | undefined) => void;
+	/**
+	 * The server's terminal-path read grants (ADR-0160). With it the registry
+	 * serves `terminal.open-path` and `terminal.open-path-release`; without it
+	 * neither is registered.
+	 */
+	readonly pathGrants?: TerminalPathGrantRegistry;
+	/**
+	 * The canonical root a selected path is "inside" for a terminal panel: the
+	 * root of the folder the panel belongs to, or the project's root without a
+	 * folder. Null when there is none. A file outside it is opened through a
+	 * grant.
+	 */
+	readonly openPathRoot?: (
+		projectId: string,
+		folderId: string | undefined,
+		signal?: AbortSignal,
+	) => Promise<string | null>;
+	/** The server account's home directory, for `~`. Defaults to the OS's. */
+	readonly homeDirectory?: string;
 }
 
 /** Spawn a resolved terminal, telling the host first which folder its panel
@@ -272,6 +293,15 @@ export function createTerminalOperationRegistry(
 			finishFileDrop(request),
 		[TERMINAL_FILE_DROP_OPERATIONS.cancel]: (request: CommandRequest) =>
 			cancelFileDrop(request),
+		...(options.pathGrants === undefined
+			? {}
+			: {
+					[TERMINAL_OPEN_PATH_OPERATIONS.open]: (request: CommandRequest) =>
+						openPath(request),
+					[TERMINAL_OPEN_PATH_OPERATIONS.release]: (
+						request: CommandRequest,
+					) => releasePath(request),
+				}),
 	};
 	const queries = {
 		'terminal.list': (request: QueryRequest) => list(request),
@@ -311,6 +341,14 @@ export function createTerminalOperationRegistry(
 				[TERMINAL_FILE_DROP_OPERATIONS.part]: { scope: 'write' },
 				[TERMINAL_FILE_DROP_OPERATIONS.finish]: { scope: 'write' },
 				[TERMINAL_FILE_DROP_OPERATIONS.cancel]: { scope: 'write' },
+				...(options.pathGrants === undefined
+					? {}
+					: {
+							[TERMINAL_OPEN_PATH_OPERATIONS.open]: { scope: 'write' as const },
+							[TERMINAL_OPEN_PATH_OPERATIONS.release]: {
+								scope: 'read' as const,
+							},
+						}),
 			},
 		},
 		presentationHolder: (identity) => {
@@ -334,6 +372,7 @@ export function createTerminalOperationRegistry(
 		},
 		closeConnection: (connectionId) => {
 			fileDrops.closeConnection(connectionId);
+			options.pathGrants?.releaseConnection(connectionId);
 			const released: ProtocolAttachment[] = [];
 			for (const [id, value] of protocolAttachments) {
 				if (value.connectionId !== connectionId) continue;
@@ -382,6 +421,8 @@ export function createTerminalOperationRegistry(
 			}
 		},
 		retireIdentity: (retired) => {
+			// Grants a moved terminal issued end with its old identity (ADR-0043).
+			options.pathGrants?.releaseSession(retired.projectId, retired.sessionId);
 			const released: ProtocolAttachment[] = [];
 			for (const [id, value] of protocolAttachments) {
 				if (!sameIdentity(value.identity, retired)) continue;
@@ -1566,6 +1607,99 @@ export function createTerminalOperationRegistry(
 		return identity;
 	}
 
+	/**
+	 * Resolve text selected in a terminal to a file on this server
+	 * (ADR-0160). The request needs what typing into the terminal needs: write
+	 * scope, the project, and a running session. A file inside the panel's
+	 * folder is answered with its path; any other readable file with a grant.
+	 */
+	async function openPath(request: CommandRequest): Promise<JsonValue> {
+		const grants = options.pathGrants;
+		if (grants === undefined)
+			throw new TerminalServiceError(
+				'forbidden',
+				'this server does not open selected paths',
+			);
+		const payload = objectPayload(request.envelope.payload);
+		for (const key of Object.keys(payload)) {
+			if (key !== 'identity' && key !== 'text' && key !== 'folderId')
+				throw new TerminalServiceError(
+					'invalid_identity',
+					'open path payload contains an unsupported field',
+				);
+		}
+		const identity = writableSession(request, payload.identity);
+		const session = options.service.getSession(identity);
+		if (session?.status !== 'running')
+			throw new TerminalServiceError(
+				'session_exited',
+				'The terminal has ended.',
+				{
+					serverId: identity.serverId,
+					projectId: identity.projectId,
+					sessionId: identity.sessionId,
+				},
+			);
+		const folderId = optionalId(payload.folderId, 'folderId');
+		if (typeof payload.text !== 'string')
+			throw new TerminalServiceError(
+				'open_path_invalid',
+				'The selection is not a file path.',
+			);
+		const { cwd } = await options.service.currentCwd(
+			identity,
+			authorize(identity, request, 'write'),
+		);
+		const canonicalPath = await resolveSelectedPath({
+			text: payload.text,
+			cwd,
+			...(options.homeDirectory === undefined
+				? {}
+				: { home: options.homeDirectory }),
+		});
+		const root = await options
+			.openPathRoot?.(identity.projectId, folderId, request.context.signal)
+			.catch(() => null);
+		if (root !== undefined && root !== null && isInsideRoot(root, canonicalPath))
+			return { kind: 'folder', path: canonicalPath };
+		const grant = grants.issue({
+			projectId: identity.projectId,
+			sessionId: identity.sessionId,
+			owner: {
+				clientId: request.context.clientId,
+				connectionId: request.context.connectionId,
+			},
+			canonicalPath,
+		});
+		return { kind: 'grant', grantId: grant.grantId, path: canonicalPath };
+	}
+
+	function releasePath(request: CommandRequest): JsonValue {
+		const payload = objectPayload(request.envelope.payload);
+		if (
+			typeof payload.projectId !== 'string' ||
+			!ID_PATTERN.test(payload.projectId) ||
+			typeof payload.grantId !== 'string' ||
+			payload.grantId.length === 0 ||
+			payload.grantId.length > 128
+		)
+			throw new TerminalServiceError(
+				'invalid_identity',
+				'open path release payload is invalid',
+			);
+		assertProjectClaim(request, payload.projectId);
+		const released =
+			options.pathGrants?.release(
+				{
+					clientId: request.context.clientId,
+					connectionId: request.context.connectionId,
+				},
+				payload.projectId,
+				payload.grantId,
+			) ?? false;
+		return { released };
+	}
+
 	function fileDropOwner(request: CommandRequest) {
 		return {
 			clientId: request.context.clientId,
@@ -1985,6 +2119,13 @@ function identityJson(identity: TerminalIdentity): JsonValue {
 		projectId: identity.projectId,
 		sessionId: identity.sessionId,
 	};
+}
+
+/** Whether a canonical path is the root or below it. */
+function isInsideRoot(root: string, candidate: string): boolean {
+	const separator = root.includes('\\') && !root.includes('/') ? '\\' : '/';
+	const prefix = root.endsWith(separator) ? root : `${root}${separator}`;
+	return candidate === root || candidate.startsWith(prefix);
 }
 
 function parseIdentity(

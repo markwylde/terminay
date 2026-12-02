@@ -15,3 +15,4 @@ export * from './types.js';
 export * from './watchRegistry.js';
 export * from './folderScope.js';
 export * from './folderScopeCache.js';
+export * from './grantScope.js';

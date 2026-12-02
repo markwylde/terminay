@@ -1,0 +1,25 @@
+## 1. Protocol
+
+- [x] 1.1 Add `terminalOpenPath: 'terminal-open-path.v1'` to `FEATURE_CAPABILITIES` and the client/server optional capabilities in `packages/protocol/src/compatibility.ts`; map `terminal.open-path` and `terminal.open-path-release` to it in the operation capability map. Verify: `@terminay/protocol` builds, and the capability-coverage test passes with the new operations.
+
+## 2. Server: resolution and grants
+
+- [x] 2.1 Add `terminalService/openPath.ts`: POSIX/Windows unquoting (including `'\''`), `~`/`~/` expansion only, cwd-relative resolution, `realpath` + `isFile` + `R_OK`, and the `:N[:M][:]` retry. Verify: unit tests with a temp tree for quoted, escaped and apostrophe names, `~`, `~user`, relative, symlink in→out, directory, FIFO, missing, unreadable, `file:3` and `src/a.ts:1:2:`.
+- [x] 2.2 Add `terminalService/pathGrants.ts` (`TerminalPathGrantRegistry`): random ids; binding to server, project, client, connection and session; dedupe by connection, project and path; 64 per connection with oldest eviction; release by id (owner only, idempotent), by connection, by project and by session. Verify: unit tests for each.
+- [x] 2.3 Wire `terminal.open-path` (write scope, project claim, `isProjectHidden`, `status === 'running'`, folder-root containment through the injected folder resolver) and `terminal.open-path-release` (read scope) into `terminalService/protocol.ts`; release grants in `retireIdentity`, on connection teardown and on project release. Verify: protocol tests for read-only scope, foreign project, hidden project, exited session, in-folder answer, grant answer, and release ownership.
+- [x] 2.4 Add `resolveGrantScope` and accept `grantId` in `files.preview-metadata` and the content adapter's capability, range, text, HEX, preview and text-index operations, with grant-keyed text indexes. Reject `grantId` with any `folderId`. Verify: adapter tests for read success, other path, symlink swap, foreign connection and project, and grant+folder.
+- [x] 2.5 Reject `grantId` in every other catalog operation, in the observation, session, language, documentation and MDX adapters, and in host-registered `file.get-git-diff`, `file.mutation-revision` and `file.save-sparse`. Let grant reads through `refuseRootlessProjectOperations`. Verify: a test sends `grantId` to every registered `files.*`/`file.*` operation and asserts only the allow-list accepts it; a rootless-project test passes.
+- [x] 2.6 Compose one registry in `createServerCoreComposition`, `electron/serverTerminalAuthority.ts` and `apps/terminay-server/src/cli.ts`; advertise `terminal-open-path.v1` only when composed. Verify: `npx turbo run build --filter=@terminay/server-core...`, typecheck, and the host tests pass.
+
+## 3. Client
+
+- [x] 3.1 Add `TerminayTerminalClient.openPath` / `releasePath` and `FileViewerClient.forGrant` in `packages/client-core`, with response validation. Verify: client-core tests for payloads and validation.
+- [x] 3.2 Give `createServerFileGateway` a grant mode: `forGrant` client, basename-relative paths, and save, diff, Git info, mutation revision, tasks and watch that throw. Verify: gateway unit test.
+- [x] 3.3 Add `src/components/terminalSelectedPath.ts` (the shape test) and **Open in tab** in the terminal context menu, gated on the capability. On choose, call `openPath` with the panel's folder id, open via an `openFile` callback on the terminal panel's client context, and show an `open-path` notice in the terminal input notice area on failure. Verify: unit tests for the shape test (paths, URLs, multi-line, `~`, extensionless) and a TerminalPanel test for menu item and notice.
+- [x] 3.4 Extend `openFile` with a grant option (key `grant:<path>`, params `grantId` + `readOnly`), focus the existing tab on repeat, and release the grant in the Dockview panel-removal lifecycle. Update `openFilePresentation.test.ts` for the new key. Verify: App-level test that a repeat open focuses one tab and close releases.
+- [x] 3.5 Make `FilePanel` grant tabs read-only: `readOnly` props on `HexViewer` and `PerformantTextViewer`, a read-only text engine, no language gateway, no `refreshDiff`, no save registration, no watch, Preview/Text/HEX only with Markdown and MDX in Preview, no `file://` fallback in `PreviewViewer`, no sibling-link rewriting or opening in `MarkdownPreview`, a Read-only badge and a start-truncated path line using shared parts. Verify: FilePanel tests for each, and `npm run check:ui` plus the design-system tests pass.
+
+## 4. End to end and checks
+
+- [ ] 4.1 Add an E2E spec: print an outside path, select it, right-click, **Open in tab**, assert a read-only image preview; an in-folder relative path opens the editable tab; a missing path shows the notice. Verify: `npm run test:e2e` for that spec passes.
+- [ ] 4.2 Run `openspec validate terminal-open-selected-path` (and `openspec validate --all` with no new failures), lint, typecheck, and the affected `node --test --test-force-exit --test-timeout=120000` suites after building dependencies. Verify: all pass.

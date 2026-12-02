@@ -22,7 +22,11 @@ export function createServerFileGateway(options: Readonly<{
   observationClient?: FileObservationClient
   projectId: string
   projectRoot: string
+  /** A terminal-path read grant (ADR-0160): the gateway reads that one file
+   * and refuses everything else. `projectRoot` is then the file's directory. */
+  grantId?: string
 }>): FileViewerGateway {
+  if (options.grantId !== undefined) return createGrantFileGateway({ ...options, grantId: options.grantId })
   const relative = (path: string) => toProjectRelativePath(options.projectRoot, path)
   const watchListeners = new Set<Parameters<FileViewerGateway['onFileWatchEvent']>[0]>()
   const watches = new Map<string, { subscriptionId: string; unsubscribe: () => void }>()
@@ -145,6 +149,37 @@ export function createServerFileGateway(options: Readonly<{
       })
       watches.set(path, { subscriptionId: handle.subscriptionId, unsubscribe })
     },
+  }
+}
+
+const READ_ONLY_MESSAGE = 'This file is open read-only.'
+
+/** The read-only gateway of a grant tab. Reads go through the grant-scoped
+ * client with the file's basename; writes, diffs, tasks and watches throw so
+ * nothing can fall back to the project root. */
+function createGrantFileGateway(options: Readonly<{
+  client: FileViewerClient
+  projectId: string
+  projectRoot: string
+  grantId: string
+}>): FileViewerGateway {
+  const base = createServerFileGateway({
+    client: options.client.forGrant(options.grantId),
+    projectId: options.projectId,
+    projectRoot: options.projectRoot,
+  })
+  const refuse = () => Promise.reject(new Error(READ_ONLY_MESSAGE))
+  return {
+    ...base,
+    aggregateFolderMarkdownTasks: refuse,
+    getFileDiff: refuse,
+    async getGitRepoInfo(path) {
+      return { canDiff: false, gitAvailable: false, isTracked: false, path, relativePath: nameOf(path), repoRoot: null }
+    },
+    getMutationRevision: refuse,
+    saveFile: refuse,
+    async unwatchFile() {},
+    watchFile: refuse,
   }
 }
 

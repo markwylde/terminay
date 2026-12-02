@@ -17,6 +17,8 @@ import { presentationRefusalSkip } from './terminalPresentationRefusal';
 import {
 	isRecoverableSkip,
 	TERMINAL_FILE_DROP_CAPABILITY,
+	TERMINAL_OPEN_PATH_CAPABILITY,
+	TerminalOpenPathError,
 	TerminalRecoveryController,
 	TerminayTerminalClient,
 	TerminayTerminalPanelClient,
@@ -124,6 +126,7 @@ import {
 } from './terminalDropInteraction';
 import { degradedTerminalBanner } from './degradedTerminalBanner';
 import { endedTerminalNotice, replayEndedTerminal } from './endedTerminalReplay';
+import { selectedPathCandidate } from './terminalSelectedPath';
 import {
 	formatTerminalExitNotice,
 	isTerminalSessionEndedError,
@@ -257,6 +260,30 @@ export interface TerminalPanelClientContextValue {
 	/** Changes when a recovered connection needs a fresh workspace tree. */
 	readonly connectionGeneration?: string;
 	readonly serverCapabilities?: readonly string[];
+	/** Open a file as a tab of the folder these panels belong to. With a grant
+	 * the tab is read-only and reads only that file (ADR-0160). */
+	readonly openFileTab?: (
+		path: string,
+		options?: { readonly grantId?: string },
+	) => void;
+}
+
+/** A short reason a selected path did not open. The server's own sentence
+ * is used when it gave one. */
+function openPathFailureMessage(error: unknown): string {
+	if (error instanceof TerminalOpenPathError) {
+		switch (error.code) {
+			case 'open_path_not_found':
+				return `Can't open it: no file at that path.`;
+			case 'open_path_not_file':
+				return `Can't open it: that path is a folder or a device, not a file.`;
+			case 'open_path_unreadable':
+				return `Can't open it: this server can't read that file.`;
+			default:
+				return `Can't open it: ${error.message}`;
+		}
+	}
+	return `Can't open it: ${error instanceof Error ? error.message : String(error)}`;
 }
 
 export const TerminalPanelClientContext =
@@ -981,7 +1008,12 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 		y: number;
 		link: string | null;
 		hasSelection: boolean;
+		/** The selection, when it looks like a file path (ADR-0160). */
+		selectedPath: string | null;
 	} | null>(null);
+	// Why a selected path did not open. It sits with the terminal's other
+	// notices, beside its cause, and takes neither focus nor rows.
+	const [openPathNotice, setOpenPathNotice] = useState<string | null>(null);
 	// Touch has no right click, so a selection made by holding needs its own way
 	// to be copied. The pill is the only affordance that gesture creates.
 	const [touchSelectionCopy, setTouchSelectionCopy] = useState<{
@@ -1750,6 +1782,9 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 				y: event.clientY,
 				link: hoveredLinkRef.current,
 				hasSelection: terminal.hasSelection(),
+				selectedPath: terminal.hasSelection()
+					? selectedPathCandidate(terminal.getSelection())
+					: null,
 			});
 		};
 
@@ -3525,6 +3560,41 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 		});
 	};
 
+	// The server resolves the selection against this terminal's working
+	// directory; the client sends only the text (ADR-0160).
+	const canOpenSelectedPath =
+		terminalClientContext?.openFileTab !== undefined &&
+		terminalClientContext.serverCapabilities?.includes(
+			TERMINAL_OPEN_PATH_CAPABILITY,
+		) === true;
+	const openSelectedPath = (text: string) => {
+		const context = terminalClientContext;
+		if (context === null || context.openFileTab === undefined) return;
+		const openFileTab = context.openFileTab;
+		setOpenPathNotice(null);
+		void context.client
+			.openPath({
+				identity: {
+					serverId: context.serverId,
+					projectId: context.projectId,
+					sessionId: props.params.sessionId,
+				},
+				text,
+				...(context.linkedFolderId === undefined
+					? {}
+					: { folderId: context.linkedFolderId }),
+			})
+			.then((result) => {
+				openFileTab(
+					result.path,
+					result.kind === 'grant' ? { grantId: result.grantId } : undefined,
+				);
+			})
+			.catch((error: unknown) => {
+				setOpenPathNotice(openPathFailureMessage(error));
+			});
+	};
+
 	const copyContextMenuLink = (link: string) => {
 		void copyTerminalSelection(link, writeClipboardText);
 	};
@@ -3741,6 +3811,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 			    workflow panel, above the drawer and app-window rail), so none covers
 			    another; the recovery banner sits nearest the edge. */}
 			{terminalInputNotice ||
+			openPathNotice ||
 			fileDropProgress ||
 			terminalPasteProgress ||
 			(serverTerminalError && !connectionReconnecting) ? (
@@ -3806,6 +3877,17 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 								setTerminalInputNotice(null);
 								terminalRef.current?.focus();
 							}}>{!terminalInputNotice.canContinue ? 'Waiting for terminal' : terminalInputNotice.kind === 'overflow' ? 'Continue typing' : 'Dismiss'}</Button>
+						</div>
+					) : null}
+					{openPathNotice ? (
+						<div className="terminal-input-notice" role="alert" data-terminal-open-path-notice="">
+							<span>{openPathNotice}</span>
+							<Button
+								onMouseDown={(event) => event.preventDefault()}
+								onClick={() => setOpenPathNotice(null)}
+							>
+								Dismiss
+							</Button>
 						</div>
 					) : null}
 					{serverTerminalError && !connectionReconnecting ? (
@@ -4029,6 +4111,18 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 							disabled: !canReadTerminalClipboard(),
 							onClick: pasteFromContextMenu,
 						},
+						...(canOpenSelectedPath && terminalContextMenu.selectedPath !== null
+							? [
+									{
+										key: 'terminal-open-path',
+										label: 'Open in tab',
+										onClick: () =>
+											openSelectedPath(
+												terminalContextMenu.selectedPath as string,
+											),
+									},
+								]
+							: []),
 						...(terminalContextMenu.link
 							? [
 									{

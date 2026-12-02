@@ -493,6 +493,28 @@ function terminalServiceError(error: TerminalServiceError): ProtocolError {
 			return { code: 'resource', message: error.message, retryable: false };
 		case 'forbidden':
 			return { code: 'forbidden', message: error.message, retryable: false };
+		case 'open_path_not_found':
+			return {
+				code: 'not_found',
+				message: error.message,
+				retryable: false,
+				details: { reason: error.code },
+			};
+		case 'open_path_unreadable':
+			return {
+				code: 'forbidden',
+				message: error.message,
+				retryable: false,
+				details: { reason: error.code },
+			};
+		case 'open_path_not_file':
+		case 'open_path_invalid':
+			return {
+				code: 'validation',
+				message: error.message,
+				retryable: false,
+				details: { reason: error.code },
+			};
 		case 'project_awaiting_start':
 			return {
 				code: 'conflict',

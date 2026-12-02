@@ -30,6 +30,33 @@ export const TERMINAL_FILE_DROP_OPERATIONS = Object.freeze({
 } as const);
 /** The capability a server advertises when it accepts terminal file drops. */
 export const TERMINAL_FILE_DROP_CAPABILITY = 'terminal-file-drop.v1' as const;
+/** A selected path, resolved by the terminal's server and opened in a tab
+ * (ADR-0160). */
+export const TERMINAL_OPEN_PATH_OPERATIONS = Object.freeze({
+	open: 'terminal.open-path',
+	release: 'terminal.open-path-release',
+} as const);
+/** The capability a server advertises when it resolves selected paths. */
+export const TERMINAL_OPEN_PATH_CAPABILITY = 'terminal-open-path.v1' as const;
+export const MAX_TERMINAL_OPEN_PATH_TEXT = 4096;
+
+/** Where a selected path led: a file of the panel's own folder, or any other
+ * readable file through a read-only, single-file grant. */
+export type TerminalOpenPathResult =
+	| { readonly kind: 'folder'; readonly path: string }
+	| { readonly kind: 'grant'; readonly grantId: string; readonly path: string };
+
+/** A selected path the server would not open, with its reason. */
+export class TerminalOpenPathError extends Error {
+	constructor(
+		readonly code: string,
+		message: string,
+	) {
+		super(message);
+		this.name = 'TerminalOpenPathError';
+	}
+}
+
 export const MAX_TERMINAL_FILE_DROP_FILES = 64;
 export const MAX_TERMINAL_FILE_DROP_PART_BYTES = 1024 * 1024;
 
@@ -1375,6 +1402,56 @@ export class TerminayTerminalClient {
 		);
 	}
 
+	/** Ask the terminal's own server to resolve a selected path. The client
+	 * sends only the text; the server resolves it against the session's working
+	 * directory and decides how it may be opened. */
+	async openPath(
+		input: {
+			readonly identity: TerminalClientIdentity;
+			readonly text: string;
+			readonly folderId?: string;
+		},
+		options: CommandOptions = {},
+	): Promise<TerminalOpenPathResult> {
+		if (
+			typeof input.text !== 'string' ||
+			input.text.length === 0 ||
+			input.text.length > MAX_TERMINAL_OPEN_PATH_TEXT ||
+			input.text.includes('\0')
+		)
+			throw new TerminalOpenPathError('open_path_invalid', 'That selection is not a path.');
+		let response: unknown;
+		try {
+			response = await this.transport.command<JsonValue>(
+				TERMINAL_OPEN_PATH_OPERATIONS.open,
+				{
+					identity: identityPayload(input.identity),
+					text: input.text,
+					...(input.folderId === undefined ? {} : { folderId: input.folderId }),
+				},
+				options,
+			);
+		} catch (error) {
+			throw openPathError(error);
+		}
+		if (isCommandEnvelope(response) && response.ok === false)
+			throw openPathError(response.error);
+		const result = isCommandEnvelope(response) ? response.result : response;
+		return validateOpenPathResult(result);
+	}
+
+	/** Give back a grant once its tab has closed. Unknown grants are ignored. */
+	async releasePath(
+		input: { readonly projectId: string; readonly grantId: string },
+		options: CommandOptions = {},
+	): Promise<void> {
+		await this.invokeVoid(
+			TERMINAL_OPEN_PATH_OPERATIONS.release,
+			{ projectId: input.projectId, grantId: input.grantId },
+			options,
+		);
+	}
+
 	private async invoke<T>(
 		operation: string,
 		payload: JsonValue,
@@ -1413,6 +1490,42 @@ export class TerminayTerminalClient {
 			throw new Error(`terminal operation ${operation} failed${detail}`);
 		}
 	}
+}
+
+const GRANT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+
+function validateOpenPathResult(value: unknown): TerminalOpenPathResult {
+	if (typeof value !== 'object' || value === null || Array.isArray(value))
+		throw new TypeError('open path response is invalid');
+	const record = value as Record<string, unknown>;
+	const path = record.path;
+	if (typeof path !== 'string' || path.length === 0 || path.length > 4096 || path.includes('\0'))
+		throw new TypeError('open path response path is invalid');
+	if (record.kind === 'folder') return Object.freeze({ kind: 'folder', path });
+	if (
+		record.kind === 'grant' &&
+		typeof record.grantId === 'string' &&
+		GRANT_ID_PATTERN.test(record.grantId)
+	)
+		return Object.freeze({ kind: 'grant', grantId: record.grantId, path });
+	throw new TypeError('open path response is invalid');
+}
+
+function openPathError(error: unknown): TerminalOpenPathError {
+	if (error instanceof TerminalOpenPathError) return error;
+	const record = typeof error === 'object' && error !== null ? (error as Record<string, unknown>) : {};
+	// The server's precise reason rides in details; code is the generic class.
+	const details =
+		typeof record.details === 'object' && record.details !== null
+			? (record.details as Record<string, unknown>)
+			: {};
+	const reason = typeof details.reason === 'string' && details.reason.startsWith('open_path_') ? details.reason : undefined;
+	const code = reason ?? (typeof record.code === 'string' ? record.code : 'open_path_failed');
+	const message =
+		typeof record.message === 'string' && record.message.length > 0
+			? record.message
+			: 'The file could not be opened.';
+	return new TerminalOpenPathError(code, message);
 }
 
 function throwIfCommandFailed(operation: string, response: unknown): void {

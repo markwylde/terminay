@@ -3,7 +3,12 @@ import {
 	type FeatureCapability,
 	SERVER_DESKTOP_PREFIX,
 	SERVER_UPGRADE_OPERATIONS,
+	TERMINAL_OPEN_PATH_OPERATIONS,
 } from '@terminay/protocol';
+
+const TERMINAL_OPEN_PATH_OPERATION_NAMES: ReadonlySet<string> = new Set(
+	Object.values(TERMINAL_OPEN_PATH_OPERATIONS),
+);
 
 /**
  * Connection mechanics: health, liveness, event subscription, and the hello
@@ -88,6 +93,10 @@ export function capabilityOf(
 		].includes(operation)
 	)
 		return FEATURE_CAPABILITIES.botSources;
+	// Opening a selected path is negotiated apart from the terminal itself
+	// (ADR-0160).
+	if (TERMINAL_OPEN_PATH_OPERATION_NAMES.has(operation))
+		return FEATURE_CAPABILITIES.terminalOpenPath;
 	// The server desktop is a feature a server may not serve. Everything
 	// under its prefix belongs to it, before the bare `server` namespace of
 	// the connection mechanics is considered.

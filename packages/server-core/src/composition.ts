@@ -1,3 +1,4 @@
+import { realpath } from 'node:fs/promises';
 import { nodeTerminalLaunchPathAuthority } from './terminalService/launchResolver.js';
 import {
 	ConnectionMetricsService,
@@ -224,6 +225,7 @@ import {
 } from './workspace.js';
 import { RootFolderBrowser } from './rootFolderBrowser.js';
 import { refuseRootlessProjectOperations } from './rootlessProjects.js';
+import { refuseTerminalPathGrants } from './pathGrantGuard.js';
 import {
 	restoreWorkspaceOnStartup,
 	type WorkspaceStartupRestoreOptions,
@@ -421,6 +423,12 @@ export interface ServerCoreCompositionOptions
 		import('./folderRoots.js').FolderRootResolver,
 		'resolve'
 	>;
+	/**
+	 * The server's terminal-path read grants (ADR-0160). A host that supplies
+	 * one, and passes the same registry to its file content and catalog
+	 * adapters, serves `terminal-open-path.v1`.
+	 */
+	readonly terminalPathGrants?: import('./terminalService/pathGrants.js').TerminalPathGrantRegistry;
 	/** Optional server-owned recording protocol authority. */
 	readonly recordings?: RecordingAdapter;
 	/** Optional durable server settings authority. No settings capability is
@@ -929,6 +937,9 @@ export function createServerCoreComposition(
 						// Each owner releases independently: one failing must not leave
 						// the others running for a project that no longer exists.
 						await Promise.allSettled([
+							Promise.resolve().then(() =>
+								options.terminalPathGrants?.releaseProject(projectId),
+							),
 							Promise.resolve().then(() =>
 								options.git?.releaseProject(projectId),
 							),
@@ -1536,6 +1547,28 @@ export function createServerCoreComposition(
 	const terminalOperations = createTerminalOperationRegistry({
 		service: terminal,
 		eventJournal,
+		...(options.terminalPathGrants === undefined
+			? {}
+			: {
+					pathGrants: options.terminalPathGrants,
+					openPathRoot: async (
+						projectId: string,
+						folderId: string | undefined,
+						signal?: AbortSignal,
+					) => {
+						const project = options.workspace?.state.projects[projectId];
+						if (project === undefined || project.rootOrigin === 'none')
+							return null;
+						const root =
+							folderId === undefined || options.folderRoots === undefined
+								? project.root
+								: (await options.folderRoots.resolve(projectId, folderId, signal))
+										.root;
+						return root === undefined || root === null || root === ''
+							? null
+							: await realpath(root).catch(() => null);
+					},
+				}),
 		...(presentationCheckpoints === undefined
 			? {}
 			: { checkpoints: presentationCheckpoints }),
@@ -2095,12 +2128,15 @@ export function createServerCoreComposition(
 				);
 	// A project with no root folder has nothing for its files, Git, watch, or
 	// Documentation to act on, and every such request is refused here.
+	// A terminal-path grant is refused by every file operation outside the
+	// read allow-list, whatever adapter or host registered it (ADR-0160).
+	const grantGuardedOperations = refuseTerminalPathGrants(visibleOperations);
 	const workspaceForRoots = options.workspace;
 	const completeOperations =
 		workspaceForRoots === undefined
-			? visibleOperations
+			? grantGuardedOperations
 			: refuseRootlessProjectOperations(
-					visibleOperations,
+					grantGuardedOperations,
 					() => workspaceForRoots.state,
 				);
 	const onConnectionClosed = (connectionId: string, clientId: string): void => {
@@ -2855,6 +2891,10 @@ function uniqueCapabilities(
 			FEATURE_CAPABILITIES.appWindowAttachments,
 			// Every server composes the terminal registry, and with it file drops.
 			FEATURE_CAPABILITIES.terminalFileDrop,
+			// Opening a selected path needs the grants the file adapters accept.
+			...(options.terminalPathGrants === undefined
+				? []
+				: [FEATURE_CAPABILITIES.terminalOpenPath]),
 			...(options.ai === undefined ? [] : [FEATURE_CAPABILITIES.dictation]),
 			...(options.git === undefined ? [] : [FEATURE_CAPABILITIES.git]),
 			...(options.forge === undefined ? [] : [FEATURE_CAPABILITIES.forge]),

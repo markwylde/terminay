@@ -34,7 +34,15 @@ export type TerminalServiceErrorCode =
 	/** Too many file drop uploads are in progress on this connection. */
 	| 'upload_limit'
 	/** The server could not write a dropped file. */
-	| 'upload_failed';
+	| 'upload_failed'
+	/** A selected path names nothing that exists (ADR-0160). */
+	| 'open_path_not_found'
+	/** A selected path names a directory, device or FIFO, not a file. */
+	| 'open_path_not_file'
+	/** A selected path names a file the server account cannot read. */
+	| 'open_path_unreadable'
+	/** The selected text cannot be a path. */
+	| 'open_path_invalid';
 
 export interface TerminalServiceErrorDetails {
 	readonly serverId?: string;

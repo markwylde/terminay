@@ -35,6 +35,9 @@ export const FEATURE_CAPABILITIES = Object.freeze({
 	/** Files dropped on a terminal are streamed to the terminal's own server and
 	 * become paths there (ADR-0113). */
 	terminalFileDrop: 'terminal-file-drop.v1',
+	/** A selected path is resolved by the terminal's own server, and a file
+	 * outside the project is read through a single-file grant (ADR-0160). */
+	terminalOpenPath: 'terminal-open-path.v1',
 	/** An MCP agent reads and arranges the panes of the window it is talking
 	 * from, which that window applies and answers (ADR-0070). */
 	workspaceView: 'workspace-view.v1',
@@ -125,6 +128,7 @@ export const CLIENT_SERVER_COMPATIBILITY: ServerCompatibilityRequirements =
 			FEATURE_CAPABILITIES.appWindowMirror,
 			FEATURE_CAPABILITIES.appWindowAttachments,
 			FEATURE_CAPABILITIES.terminalFileDrop,
+			FEATURE_CAPABILITIES.terminalOpenPath,
 			FEATURE_CAPABILITIES.workspaceView,
 			FEATURE_CAPABILITIES.recording,
 			FEATURE_CAPABILITIES.dictation,

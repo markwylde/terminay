@@ -98,6 +98,7 @@ export type {
 	FileWatchSubscriptionOptions,
 	FolderScopeCacheOptions,
 	FolderScopeResolver,
+	GrantScopeResolver,
 	MarkdownTaskAggregationOptions,
 	MarkdownTaskAggregationResult,
 	MarkdownTaskDirectory,
@@ -122,6 +123,9 @@ export {
 	FILE_OBSERVATION_OPERATIONS,
 	FILE_OPERATIONS,
 	FolderScopeCache,
+	createTerminalPathGrantScopes,
+	refuseGrant,
+	resolveGrantScope,
 	FileCatalog,
 	FileContentError,
 	FileContentStreamService,
@@ -196,3 +200,4 @@ export * from './worktreeCapture.js';
 export * from './scheduleEngine/index.js';
 export * from './botService/index.js';
 export * from './serverDesktop/index.js';
+export { acceptsTerminalPathGrant, refuseTerminalPathGrants } from './pathGrantGuard.js';

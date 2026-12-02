@@ -36,6 +36,8 @@ type TextViewerProps = {
 	onCurrentTextGetterChange?: (getter: (() => string) | null) => void;
 	onPerformantEditChange?: (isDirty: boolean) => void;
 	readTextWindow?: (range: FileRangeRequest) => Promise<FileTextWindow>;
+	/** A grant tab's file is shown, never edited (ADR-0160). */
+	readOnly?: boolean;
 	text: string;
 };
 
@@ -82,6 +84,7 @@ function PerformantTextViewer({
 	fileSize,
 	onCurrentTextGetterChange,
 	onPerformantEditChange,
+	readOnly,
 	readTextWindow,
 }: Pick<
 	TextViewerProps,
@@ -89,6 +92,7 @@ function PerformantTextViewer({
 	| 'fileSize'
 	| 'onCurrentTextGetterChange'
 	| 'onPerformantEditChange'
+	| 'readOnly'
 	| 'readTextWindow'
 >) {
 	const [viewportElement, setViewportElement] = useState<HTMLDivElement | null>(
@@ -282,6 +286,7 @@ function PerformantTextViewer({
 						<textarea
 							aria-label="Performant text editor"
 							className="file-text-viewer__textarea file-text-viewer__textarea--virtual"
+							readOnly={readOnly}
 							spellCheck={false}
 							value={page.text}
 							onChange={(event) => updatePageText(event.target.value)}
@@ -321,6 +326,7 @@ export function TextViewer({
 	onChangeText,
 	onCurrentTextGetterChange,
 	onPerformantEditChange,
+	readOnly,
 	readTextWindow,
 	text,
 }: TextViewerProps) {
@@ -417,6 +423,7 @@ export function TextViewer({
 				fileSize={fileSize}
 				onCurrentTextGetterChange={onCurrentTextGetterChange}
 				onPerformantEditChange={onPerformantEditChange}
+				readOnly={readOnly}
 				readTextWindow={readTextWindow}
 			/>
 		);
@@ -431,6 +438,7 @@ export function TextViewer({
 						onCurrentTextGetterChange?.(element ? () => element.value : null);
 					}}
 					className="file-text-viewer__textarea"
+					readOnly={readOnly}
 					spellCheck={false}
 					value={text}
 					onChange={(event) => onChangeText(event.target.value)}
@@ -490,6 +498,7 @@ export function TextViewer({
 				options={{
 					automaticLayout: true,
 					minimap: { enabled: false },
+					readOnly: readOnly === true,
 					// Same metrics as the Preview code block, so the two views
 					// line up when switching between them.
 					fontFamily:
