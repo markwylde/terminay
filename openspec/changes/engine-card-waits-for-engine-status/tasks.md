@@ -7,6 +7,6 @@
 
 ## 2. Verification
 
-- [ ] 2.1 Add an `info-delay` file to the e2e socket-engine fixture and a `e2e/bots.spec.ts` test that reloads with the delay set and asserts a bot's Chat shows no engine card or **Check again** while the status is unread, and still none once it arrives; verified with `npm run test:e2e`.
-- [ ] 2.2 Capture phone-width screenshots of a bot's Chat while the status is unread and after it arrives; verified by viewing the images.
+- [x] 2.1 Add an `info-delay` file to the e2e socket-engine fixture and a `e2e/bots.spec.ts` test that reloads with the delay set and asserts a bot's Chat shows no engine card or **Check again** while the status is unread, and still none once it arrives; verified with `npm run test:e2e`.
+- [x] 2.2 Capture phone-width screenshots of a bot's Chat while the status is unread and after it arrives; verified by viewing the images.
 - [x] 2.3 Run `npm run test:workspace-models`, `npm run lint`, the type check and `openspec validate engine-card-waits-for-engine-status`; verified by clean exits.

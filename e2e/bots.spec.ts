@@ -499,12 +499,26 @@ test.describe('Home: Bots', () => {
 		await mainWindow.screenshot({
 			path: testInfo.outputPath('engine-status-loading.png'),
 		});
+		await mainWindow.setViewportSize({ width: 430, height: 850 });
+		await expect(
+			recovery.locator('[data-terminay-bots-engine="setup"]'),
+		).toHaveCount(1);
+		await expect(
+			recovery.getByRole('button', { name: 'Check again' }),
+		).toBeHidden();
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('engine-status-loading-phone.png'),
+		});
 		await rm(delay, { force: true });
 		// The answer says the engine is fine: the card never appears.
 		await expect(
 			recovery.locator('[data-terminay-bots-engine="ready"]'),
 		).toHaveCount(1, { timeout: 40_000 });
 		await expect(recovery.locator('.bots-engine')).toBeHidden();
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('engine-status-ready-phone.png'),
+		});
+		await mainWindow.setViewportSize({ width: 1280, height: 850 });
 		await mainWindow.screenshot({
 			path: testInfo.outputPath('engine-status-ready.png'),
 		});
