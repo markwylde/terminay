@@ -319,6 +319,7 @@ import {
 	type ManualServerClock,
 } from './testServerClock';
 import { installTestTerminalHandoff } from './testTerminalHandoff';
+import { installTestTerminalPresentation } from './testTerminalPresentation';
 import { NOTIFICATION_SETTLE_MS } from '../packages/server-core/src/notifications/types';
 import { assertTrustedIpcSender } from './trustedIpcSender';
 import { resolveDesktopUserDataPath } from './userDataNamespace';
@@ -2562,11 +2563,19 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 	);
 	serverTerminalAuthority = authority;
 	if (serverClock !== undefined) exposeTestServerClock(authority, serverClock);
-	if (process.env.TERMINAY_TEST === '1')
+	if (process.env.TERMINAY_TEST === '1') {
 		Object.defineProperty(globalThis, '__terminayTestTerminalHandoff', {
 			configurable: true,
 			value: installTestTerminalHandoff(authority.service),
 		});
+		Object.defineProperty(globalThis, '__terminayTestTerminalPresentation', {
+			configurable: true,
+			value: installTestTerminalPresentation(
+				authority.service,
+				authority.composition.terminalOperations,
+			),
+		});
+	}
 	endStartupPhase('workspace-init');
 	beginStartupPhase('mcp-endpoint');
 	removeAgentSettingsObserver?.();

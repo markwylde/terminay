@@ -31,8 +31,8 @@ import { WebglAddon } from '@xterm/addon-webgl';
 import type { IBufferRange, ILinkHandler } from '@xterm/xterm';
 import { Terminal } from '@xterm/xterm';
 import type { IDockviewPanelProps } from 'dockview-react';
-import { Button, IconButton } from '@terminay/design-system';
-import { KeyboardOff, Lock } from 'lucide-react';
+import { Button, Icon, IconButton } from '@terminay/design-system';
+import { KeyboardOff, Lock, MonitorSmartphone } from 'lucide-react';
 import type {
 	ClipboardEvent as ReactClipboardEvent,
 	CSSProperties,
@@ -3713,17 +3713,17 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 					role="status"
 					aria-live="polite"
 				>
-					<span>
+					<span className="tds-slot" aria-hidden="true">
+						<Icon of={MonitorSmartphone} />
+					</span>
+					<span className="terminal-presentation-control__text">
 						{terminalPresentation.holder === undefined
-							? 'No device currently controls this terminal.'
-							: 'Another device is controlling this terminal.'}
+							? 'No device has control.'
+							: 'Another device has control.'}
 					</span>
 					<Button
-						aria-label={
-							terminalPresentation.holder === undefined
-								? 'Take control of terminal'
-								: 'Take back control of terminal'
-						}
+						kind="quiet"
+						aria-label="Take control of this terminal"
 						onClick={() =>
 							void terminalPresentationActionRef
 								.current()
@@ -3736,9 +3736,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 								})
 						}
 					>
-						{terminalPresentation.holder === undefined
-							? 'Take control'
-							: 'Take back control'}
+						Take control
 					</Button>
 				</div>
 			) : null}

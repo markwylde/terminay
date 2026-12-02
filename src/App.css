@@ -3904,13 +3904,32 @@ button.macro-launcher-close:focus-visible {
   gap: 8px;
 }
 
+/* One line: a device mark on the 16px band edge, the sentence, and a quiet
+   action. Its height is the action's pointer target; it has no padding of its
+   own, so it costs the terminal as few lines as it can. */
 .terminal-presentation-control {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 44px;
-  padding: 6px 12px;
+  /* With the slot's -4px, the sentence starts 28px after the mark. */
+  gap: 0 12px;
+  padding: 0 16px;
+  color: var(--tds-second);
+}
+
+.terminal-presentation-control__text {
+  /* At a large text setting the sentence keeps room for a few words, and the
+     action moves to its own line rather than covering them. */
+  flex: 1 1 10em;
+  min-width: 0;
+  font-size: var(--tds-size-small);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.terminal-presentation-control > .tds-button {
+  flex: none;
+  margin-left: auto;
 }
 
 .terminal-search {
