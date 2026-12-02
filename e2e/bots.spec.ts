@@ -3179,6 +3179,18 @@ test.describe('Home: Bots', () => {
 		await expect(menu).toHaveCount(0);
 		await expect(botTab).toHaveAttribute('data-terminay-bot-mode', 'configure');
 		await expect(settings).toBeFocused();
+		// Configure names no place, so a phone opens on the list of its places.
+		const placeRows = botTab.locator('[data-terminay-bot-config-tab]');
+		await expect(placeRows).toHaveCount(5);
+		await expect(botTab.locator('[data-terminay-bot-panel]')).toHaveCount(0);
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('bot-configure-phone-places.png'),
+		});
+		await placeRows.filter({ hasText: 'Triggers' }).click();
+		await expect(
+			botTab.locator('[data-terminay-bot-panel="triggers"]'),
+		).toBeVisible();
+		await expect(placeRows).toHaveCount(0);
 
 		// Escape closes the menu and returns focus to the control.
 		await settings.click();

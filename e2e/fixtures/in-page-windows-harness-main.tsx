@@ -6,11 +6,12 @@ import { InPageWindow } from '../../src/shared/inPageWindow/InPageWindow';
 import {
 	SettingsListColumn,
 	SettingsListSections,
+	type SettingsNarrowStage,
 	SharedSettingsRouteBody,
 } from '../../src/shared/SharedSettingsRouteBody';
 import '../../src/settings.css';
 
-type WindowName = 'settings' | 'performance-log' | 'settings-columns';
+type WindowName = 'settings' | 'performance-log' | 'settings-columns' | 'settings-connecting';
 type DialogName = 'about' | 'edit-tab';
 
 /** The Settings default size in the connected browser workspace. */
@@ -45,6 +46,29 @@ function SettingsColumns() {
 			detailTitle={selected}
 		>
 			<p>{selected} script</p>
+		</SharedSettingsRouteBody>
+	);
+}
+
+/**
+ * Settings as a phone opens it while its server is still connecting: on its
+ * list of categories, which has none yet.
+ */
+function SettingsConnecting() {
+	const [stage, setStage] = useState<SettingsNarrowStage>('sidebar');
+	return (
+		<SharedSettingsRouteBody
+			query=""
+			categories={[]}
+			activeCategoryId="appearance"
+			status=""
+			onQueryChange={() => undefined}
+			onCategorySelect={() => undefined}
+			detailTitle="Connecting"
+			stage={stage}
+			onStageChange={setStage}
+		>
+			<p>Connecting to the server</p>
 		</SharedSettingsRouteBody>
 	);
 }
@@ -103,7 +127,7 @@ function Harness() {
 		setWindows((current) => Object.fromEntries(Object.entries(current).filter(([key]) => key !== name)));
 	return (
 		<main>
-			{(['settings', 'performance-log', 'settings-columns'] as const).map((name) => (
+			{(['settings', 'performance-log', 'settings-columns', 'settings-connecting'] as const).map((name) => (
 				<button key={name} type="button" data-open={name} onClick={() => openWindow(name)}>
 					{name}
 				</button>
@@ -127,6 +151,18 @@ function Harness() {
 					onClose={() => closeWindow('settings-columns')}
 				>
 					<SettingsColumns />
+				</InPageWindow>
+			)}
+			{windows['settings-connecting'] === undefined ? null : (
+				<InPageWindow
+					front={windows['settings-connecting']}
+					kind={{ resizable: true, id: 'settings', defaultSize: SETTINGS_DEFAULT_SIZE }}
+					name="settings-connecting"
+					title="Settings"
+					pageHeader={{ back: 'Workspace' }}
+					onClose={() => closeWindow('settings-connecting')}
+				>
+					<SettingsConnecting />
 				</InPageWindow>
 			)}
 			{(['settings', 'performance-log'] as const).map((id) =>

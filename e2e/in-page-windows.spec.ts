@@ -484,6 +484,13 @@ test('a phone page whose content has a header shows one header and one way back'
 	await expect(frame).toHaveCount(0);
 });
 
+test('a phone shows why Settings has no categories rather than an empty list', async ({ page }) => {
+	await openHarness(page, { width: 390, height: 820 });
+	const frame = await openWindow(page, 'settings-connecting');
+	await expect(frame.getByText('Connecting to the server')).toBeVisible();
+	await expect(frame.locator('.tds-hd-title:visible')).toHaveText('Connecting');
+});
+
 test('tall content in a short viewport scrolls under a fixed title bar', async ({ page }) => {
 	await openHarness(page, { width: 1400, height: 500 });
 	const frame = await openWindow(page, 'edit-tab');

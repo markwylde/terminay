@@ -166,6 +166,92 @@ test('Narrow window and widening again: one column at a time, selection kept', a
   await expect(settings.locator('.settings-detail-title')).toHaveText('Update OS')
 })
 
+test('A phone opens Settings on its categories, searches there, and opens a collection from them', async ({ appHarness, mainWindow }, testInfo) => {
+  const settings = await appHarness.openSettingsWindow({ page: mainWindow })
+  const shell = settings.locator('.settings-shell')
+  const sidebar = settingsSidebar(settings)
+  await settings.setViewportSize({ width: 390, height: 820 })
+  // Opened without naming a category, a phone shows the categories alone.
+  await settings.reload()
+  await expect(shell).toHaveAttribute('data-settings-layout', 'narrow')
+  await expect(shell).toHaveAttribute('data-settings-stage', 'sidebar')
+  await expect(sidebar).toBeVisible()
+  await expect(settings.locator('[data-settings-category]').first()).toBeVisible()
+  await expect(settings.locator('.settings-content')).toHaveCount(0)
+  await expect(settingsBack(settings)).toHaveCount(0)
+  await settings.screenshot({ path: testInfo.outputPath('settings-phone-categories.png') })
+  await settings.emulateMedia({ colorScheme: 'dark' })
+  await settings.screenshot({ path: testInfo.outputPath('settings-phone-categories-dark.png') })
+  await settings.emulateMedia({ colorScheme: 'light' })
+
+  // The rail sits above the categories; choosing a place there lands on its
+  // categories, whichever category was open in the place before.
+  await settings.locator('[data-settings-place-name="Local"]').click()
+  await expect(shell).toHaveAttribute('data-settings-stage', 'sidebar')
+  await navItem(settings, 'Macros').click()
+  await expect(shell).toHaveAttribute('data-settings-stage', 'list')
+  await settingsBack(settings).click()
+  await settings.locator('[data-settings-place="device"]').click()
+  await expect(shell).toHaveAttribute('data-settings-stage', 'sidebar')
+  await expect(navItem(settings, 'Servers')).toBeVisible()
+  await settings.locator('[data-settings-place-name="Local"]').click()
+  await expect(shell).toHaveAttribute('data-settings-stage', 'sidebar')
+  await expect(navItem(settings, 'Macros')).toBeVisible()
+
+  // What a search finds replaces the categories under the field, which keeps focus.
+  const search = settingsSearch(settings)
+  await search.click()
+  await search.pressSequentially('apt-get')
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue('apt-get')
+  const results = settings.locator('[data-settings-index-results]')
+  await expect(results.locator('[data-settings-result]').filter({ hasText: 'Update OS' })).toBeVisible()
+  await expect(settings.locator('[data-settings-category]')).toHaveCount(0)
+  await settings.screenshot({ path: testInfo.outputPath('settings-phone-search.png') })
+  await search.fill('')
+  await expect(results).toHaveCount(0)
+
+  // A plain category, then back, then a collection: the collection shows its list.
+  await settings.locator('[data-settings-category]').first().click()
+  await expect(shell).toHaveAttribute('data-settings-stage', 'detail')
+  await expect(settings.locator('.settings-content')).toBeVisible()
+  await settingsBack(settings).click()
+  await expect(shell).toHaveAttribute('data-settings-stage', 'sidebar')
+  await navItem(settings, 'Macros').click()
+  await expect(shell).toHaveAttribute('data-settings-stage', 'list')
+  await expect(settings.locator('.settings-list-column')).toBeVisible()
+  await expect(settingsBack(settings)).toHaveText(/Local/u)
+
+  // Searching from the categories while Macros is open keeps the field's focus.
+  await settingsBack(settings).click()
+  await expect(shell).toHaveAttribute('data-settings-stage', 'sidebar')
+  await search.click()
+  await search.pressSequentially('font')
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue('font')
+  await expect(results).toBeVisible()
+  // A search that matches nothing says so under the field.
+  await search.pressSequentially('zzqx')
+  await expect(search).toBeFocused()
+  await expect(results).toContainText('No settings match.')
+  await search.fill('')
+
+  // Opened at a collection, a phone shows its list; opened at a macro, that macro.
+  const listUrl = new URL(settings.url())
+  listUrl.searchParams.set('section', 'macros')
+  await settings.goto(listUrl.toString())
+  await expect(shell).toHaveAttribute('data-settings-stage', 'list')
+  await expect(settings.locator('.settings-list-column')).toBeVisible()
+
+  const url = new URL(settings.url())
+  url.searchParams.set('section', 'macros')
+  url.searchParams.set('item', 'say-hello')
+  await settings.goto(url.toString())
+  await expect(shell).toHaveAttribute('data-settings-stage', 'detail')
+  await expect(settings.locator('.settings-detail-title')).toHaveText('Say hello to person')
+  await expect(settingsBack(settings)).toHaveText(/Macros/u)
+})
+
 test('Finding a macro by its script', async ({ appHarness }) => {
   // Macros are the server's: search looks in the place that holds them.
   const settings = await appHarness.openSettingsAt('Local', 'appearance')
