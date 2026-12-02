@@ -19,6 +19,7 @@ import {
 	botAvatarStyle,
 	chatFileKind,
 	chatSendAttempt,
+	engineNeedsAttention,
 	filterCounts,
 	foregroundSessions,
 	formatPlaybackTime,
@@ -820,4 +821,33 @@ test('an agent reports remember availability, or nothing when malformed', () => 
 	assert.equal(botAgentRemember({ available: 'yes' }), undefined);
 	assert.equal(botAgentRemember(null), undefined);
 	assert.equal(botAgentRemember(undefined), undefined);
+});
+
+test('the engine card shows only for a known engine problem, never while loading', () => {
+	const image = (
+		state: 'missing' | 'building' | 'current' | 'outdated' | 'failed',
+	) => ({
+		state,
+		fingerprint: null,
+		builtAt: null,
+		error: null,
+	});
+	const at = (
+		status: Parameters<typeof engineNeedsAttention>[0]['status'],
+		error?: string,
+		busy = false,
+	) => engineNeedsAttention({ status, error, busy });
+	// Not read yet: nothing to say.
+	assert.equal(at(undefined), false);
+	// A failed read, or a check the card started, keeps it.
+	assert.equal(at(undefined, 'Server unavailable'), true);
+	assert.equal(at(undefined, undefined, true), true);
+	// What the server says.
+	assert.equal(at({ available: false, image: image('missing') }), true);
+	assert.equal(at({ available: false, image: image('current') }), true);
+	assert.equal(at({ available: true, image: image('missing') }), true);
+	assert.equal(at({ available: true, image: image('failed') }), true);
+	assert.equal(at({ available: true, image: image('current') }), false);
+	assert.equal(at({ available: true, image: image('outdated') }), false);
+	assert.equal(at({ available: true, image: image('building') }), false);
 });

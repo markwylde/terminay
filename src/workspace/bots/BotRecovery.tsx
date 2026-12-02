@@ -3,7 +3,7 @@ import { Banner, Icon, useConfirm } from '@terminay/design-system';
 import { TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { EngineSummary } from './BotsSection';
-import { recoveryNotice } from './botsModel';
+import { engineNeedsAttention, recoveryNotice } from './botsModel';
 import { useBotEngine } from './useBotEngine';
 import { refusalText, type ServerBots } from './useServerBots';
 
@@ -22,12 +22,8 @@ export function BotRecovery({
 	const [busy, setBusy] = useState<'start' | 'recreate'>();
 	const confirm = useConfirm();
 	const state = server.environments.get(botId);
-	// An out-of-date image is a routine update, built on the next start: only a
-	// missing or failed image, or an engine fault, needs the engine card.
-	const problem =
-		!engine.status?.available ||
-		engine.status.image.state === 'missing' ||
-		engine.status.image.state === 'failed';
+	// Only a known problem shows the engine card: never a status still loading.
+	const problem = engineNeedsAttention(engine);
 	const name = server.bots.find((bot) => bot.id === botId)?.name ?? 'This bot';
 	const usable =
 		engine.status?.available === true &&
@@ -67,7 +63,7 @@ export function BotRecovery({
 				engine={engine}
 				label={undefined}
 				compact
-				hideReady={!problem && !engine.error}
+				hidden={!problem}
 				visible={visible}
 			/>
 			{notice ? (

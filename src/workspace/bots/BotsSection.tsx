@@ -460,7 +460,7 @@ export function EngineSummary({
 	engine,
 	label,
 	compact = false,
-	hideReady = false,
+	hidden = false,
 	visible = true,
 	showBanner = true,
 	buildOpen,
@@ -470,10 +470,8 @@ export function EngineSummary({
 	engine: BotEngineView;
 	label: string | undefined;
 	compact?: boolean;
-	/** Hide the card while the engine is available: the owner has decided
-	 * the image state needs no engine card (an out-of-date image is a routine
-	 * update, built on the next start). */
-	hideReady?: boolean;
+	/** Hide the card: the owner shows it only for a problem it knows of. */
+	hidden?: boolean;
 	visible?: boolean;
 	/** False where the owner draws the build banner somewhere else. */
 	showBanner?: boolean;
@@ -617,10 +615,7 @@ export function EngineSummary({
 					onOpenChange={setBuildOpen}
 				/>
 			) : null}
-			<div
-				className="bots-engine"
-				hidden={building || (hideReady && status?.available)}
-			>
+			<div className="bots-engine" hidden={building || hidden}>
 				{compact ? card : <Section title={title}>{card}</Section>}
 			</div>
 		</section>
