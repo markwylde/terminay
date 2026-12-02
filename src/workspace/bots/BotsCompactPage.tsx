@@ -269,7 +269,9 @@ export function BotsCompactPage({
 				<CompactLinkRow
 					icon={<Box size={17} />}
 					label="Container engine"
-					detail={`${engineName} · ${imageText}`}
+					detail={
+						status === undefined ? imageText : `${engineName} · ${imageText}`
+					}
 					count={
 						status === undefined
 							? undefined

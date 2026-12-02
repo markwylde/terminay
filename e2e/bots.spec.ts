@@ -476,6 +476,40 @@ test.describe('Home: Bots', () => {
 		).toHaveCount(0);
 	});
 
+	test('a bot opens with no engine card while its engine status is still being read', async ({
+		mainWindow,
+		tempDir,
+	}, testInfo) => {
+		await engineReady(mainWindow);
+		await createBot(mainWindow, 'Patient');
+		// The engine answers slowly, so every status read stays unread for a while.
+		const delay = path.join(fakeRoot(tempDir), 'info-delay');
+		await writeFile(delay, '9000');
+		await mainWindow.reload();
+		const tab = await openBotChat(mainWindow, 'Patient');
+		const recovery = tab.locator('[data-terminay-bot-recovery]');
+		// Still reading (not ready yet), yet no card, no Check again.
+		await expect(
+			recovery.locator('[data-terminay-bots-engine="setup"]'),
+		).toHaveCount(1);
+		await expect(recovery.locator('.bots-engine')).toBeHidden();
+		await expect(
+			recovery.getByRole('button', { name: 'Check again' }),
+		).toBeHidden();
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('engine-status-loading.png'),
+		});
+		await rm(delay, { force: true });
+		// The answer says the engine is fine: the card never appears.
+		await expect(
+			recovery.locator('[data-terminay-bots-engine="ready"]'),
+		).toHaveCount(1, { timeout: 20_000 });
+		await expect(recovery.locator('.bots-engine')).toBeHidden();
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('engine-status-ready.png'),
+		});
+	});
+
 	test('reset at the same socket shows recovery on old and new bots, then rebuilds in place', async ({
 		appHarness,
 		mainWindow,

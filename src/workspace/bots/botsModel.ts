@@ -10,6 +10,7 @@ import { formatAgo, type StatusName } from '@terminay/design-system';
 import type {
 	BotAgent,
 	BotAvatarStyle,
+	BotEngineStatus,
 	BotEnvironmentOverview,
 	BotEnvironmentState,
 	BotPermission,
@@ -723,6 +724,31 @@ export type RecoveryNotice = Readonly<{
 	create?: string;
 	recreate?: boolean;
 }>;
+
+/**
+ * Whether a bot's views show the engine card. Only a known problem shows it:
+ * the server says the engine is unavailable or the image is missing or
+ * failed, a status read or engine action failed, or an action the card
+ * started is still running. A status not read yet is not a problem. An
+ * out-of-date image is a routine update, built on the next start.
+ */
+export function engineNeedsAttention({
+	status,
+	error,
+	busy,
+}: Readonly<{
+	status: Pick<BotEngineStatus, 'available' | 'image'> | undefined;
+	error: string | undefined;
+	busy: boolean;
+}>): boolean {
+	if (error !== undefined || busy) return true;
+	if (status === undefined) return false;
+	return (
+		!status.available ||
+		status.image.state === 'missing' ||
+		status.image.state === 'failed'
+	);
+}
 
 /** What an environment that needs the user says, and the actions it offers. */
 export function recoveryNotice(

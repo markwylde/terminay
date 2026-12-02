@@ -102,6 +102,8 @@ export function useBotEngine(server: ServerBots | undefined): BotEngineView {
 
 	useEffect(() => {
 		if (client === undefined) return;
+		// An error from an earlier connection says nothing about this one.
+		setError(undefined);
 		reading.active = true;
 		void load();
 		let unwatch: (() => void) | undefined;

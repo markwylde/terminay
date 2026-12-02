@@ -148,6 +148,17 @@ export async function startBotSocketServer(root, options = {}) {
 					],
 				});
 			if (p[0] === 'info') {
+				// An `info-delay` file (milliseconds) slows the engine's answer,
+				// so a client can be seen before its first status arrives.
+				try {
+					const delay = Number(
+						await readFile(path.join(root, 'info-delay'), 'utf8'),
+					);
+					if (Number.isFinite(delay) && delay > 0)
+						await new Promise((resolve) =>
+							setTimeout(resolve, Math.min(delay, 10000)),
+						);
+				} catch {}
 				try {
 					await readFile(path.join(root, 'engine-down'));
 					return send({}, 503);
