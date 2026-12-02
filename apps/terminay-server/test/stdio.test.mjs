@@ -46,6 +46,7 @@ const expectedTools = [
 	'reorder_folders',
 	'move_tab_to_folder',
 	'open_file',
+	'open_desktop',
 	'close_tab',
 	'list_automations',
 	'get_automation',

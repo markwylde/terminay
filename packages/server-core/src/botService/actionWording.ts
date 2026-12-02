@@ -151,6 +151,8 @@ function phraseFor(
 			return phrase('move', 'a tab to a folder');
 		case 'open_file':
 			return phrase('open', 'a file');
+		case 'open_desktop':
+			return phrase('open', 'the server desktop');
 		case 'close_tab':
 			return phrase('close', 'a tab');
 		case 'create_automation':

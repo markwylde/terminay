@@ -9564,6 +9564,18 @@ function App({
 			isHomeSelectedRef.current
 				? (homeRef.current?.activeSection() ?? undefined)
 				: undefined,
+		// The id a folder's desktop tabs are kept under; a window with no
+		// server connection shows no desktop.
+		currentServerId: () => terminalClientContext?.serverId,
+		openDesktopTab: (projectId, folderId) => {
+			const serverId = terminalClientContext?.serverId;
+			if (serverId === undefined || terminalClientContext?.serverDesktopClient === undefined)
+				return undefined;
+			const tabId = newDesktopTabId();
+			desktopTabs.add({ id: tabId, serverId, place: { projectId, folderId } });
+			return tabId;
+		},
+		closeDesktopTab: (tabId) => desktopTabs.remove(tabId),
 	};
 	const workspaceViewWindowRef = useRef(workspaceViewWindow);
 	workspaceViewWindowRef.current = workspaceViewWindow;

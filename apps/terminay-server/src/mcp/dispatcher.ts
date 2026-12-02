@@ -104,6 +104,7 @@ import {
 	parseMoveTab,
 	parseMoveTabToFolder,
 	parseOpenFile,
+	parseOpenDesktop,
 	parsePlacementFields,
 	parseRenameFolder,
 	parseReorderFolders,
@@ -240,6 +241,17 @@ export interface ServerControlHandlers {
 		context: ControlRequestContext,
 		signal: AbortSignal,
 	) => unknown | Promise<unknown>;
+	readonly openDesktop?: (
+		params: Record<string, unknown>,
+		context: ControlRequestContext,
+		signal: AbortSignal,
+	) => unknown | Promise<unknown>;
+	/**
+	 * Whether this host can offer an operation now, decided before the
+	 * permission policy so an unavailable one never asks. Absent: every bound
+	 * operation is available.
+	 */
+	readonly operationAvailable?: (op: ControlOperation) => boolean;
 	readonly closeTab?: (
 		params: Record<string, unknown>,
 		context: ControlRequestContext,
@@ -482,6 +494,7 @@ export const CONTROL_PERMISSION_GROUPS: Readonly<
 	reorder_folders: 'terminalsManage',
 	move_tab_to_folder: 'terminalsManage',
 	open_file: 'terminalsManage',
+	open_desktop: 'terminalsManage',
 	close_tab: 'terminalsManage',
 	list_automations: 'automationsRead',
 	get_automation: 'automationsRead',
@@ -802,6 +815,7 @@ const DEFAULT_SCOPES: Readonly<
 	reorder_folders: 'write',
 	move_tab_to_folder: 'write',
 	open_file: 'write',
+	open_desktop: 'write',
 	close_tab: 'write',
 	list_automations: 'read',
 	get_automation: 'read',
@@ -886,6 +900,7 @@ const HANDLER_BY_OPERATION: Readonly<
 	reorder_folders: 'reorderFolders',
 	move_tab_to_folder: 'moveTabToFolder',
 	open_file: 'openFile',
+	open_desktop: 'openDesktop',
 	close_tab: 'closeTab',
 	wait_for_idle: 'waitForIdle',
 	wait_for_command: 'waitForCommand',
@@ -1018,7 +1033,10 @@ export function createServerControlDispatcher(
 				},
 			};
 		const handler = options.handlers[HANDLER_BY_OPERATION[request.op]];
-		if (handler === undefined) {
+		if (
+			handler === undefined ||
+			options.handlers.operationAvailable?.(request.op) === false
+		) {
 			return {
 				ok: false,
 				error: {
@@ -1286,7 +1304,16 @@ export function createTerminalControlAdapter(
 		signal: AbortSignal,
 		work: () => T | Promise<T>,
 	): Promise<ControlDispatchResult> => invokeAdapter(signal, work);
+	/** Whether this server has a desktop for open_desktop to show (ADR-0161). */
+	const desktopOffered = (): boolean => {
+		try {
+			return options.workspaceView?.hasDesktop?.() === true;
+		} catch {
+			return false;
+		}
+	};
 	const handlers: ServerControlHandlers = {
+		operationAvailable: (op) => op !== 'open_desktop' || desktopOffered(),
 		...(options.adapter.getMcpCapabilities === undefined
 			? {}
 			: {
@@ -1312,6 +1339,7 @@ export function createTerminalControlAdapter(
 									...(options.adapter.moveTerminalToProject === undefined
 										? ['move_terminal_to_project']
 										: []),
+									...(desktopOffered() ? [] : ['open_desktop']),
 								]),
 							),
 						),
@@ -1713,6 +1741,7 @@ export function createTerminalControlAdapter(
 		focusHome: viewHandler(parseFocusHome, (view, p, c, s) => view.focusHome(p, c, s)),
 		moveTabToFolder: viewHandler(parseMoveTabToFolder, (view, p, c, s) => view.moveTabToFolder(p, c, s)),
 		openFile: viewHandler(parseOpenFile, (view, p, c, s) => view.openFile(p, c, s)),
+		openDesktop: viewHandler(parseOpenDesktop, (view, p, c, s) => view.openDesktop(p, c, s)),
 		closeTab: viewHandler(parseCloseTab, (view, p, c, s) => view.closeTab(p, c, s)),
 	};
 	const notifications = options.notifications;
@@ -1963,6 +1992,7 @@ export const WORKSPACE_VIEW_OPERATIONS: ReadonlySet<ControlOperation> =
 		'reorder_folders',
 		'move_tab_to_folder',
 		'open_file',
+		'open_desktop',
 		'close_tab',
 	]);
 

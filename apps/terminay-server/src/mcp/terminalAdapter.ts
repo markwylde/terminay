@@ -252,6 +252,7 @@ function getMcpCapabilities(options: AdapterOptions): unknown {
 			'reorder_folders',
 			'move_tab_to_folder',
 			'open_file',
+			'open_desktop',
 			'close_tab',
 			'wait_for_idle',
 			'wait_for_command',

@@ -642,6 +642,8 @@ export interface ServerCoreComposition {
 			readonly botId?: string;
 		}) => WorkspaceViewTarget | undefined;
 	};
+	/** The server desktop, when this server offers one (a standalone server). */
+	readonly serverDesktop?: ServerDesktopService;
 	/** The user's connected MCP servers, when composed. */
 	readonly connectedServers?: ConnectedServerRegistry;
 	/** The composed run executor, when no host `controller` was supplied. */
@@ -2579,6 +2581,9 @@ export function createServerCoreComposition(
 		...(connectionMetrics === undefined ? {} : { connectionMetrics }),
 		appWindows,
 		workspaceView,
+		...(options.serverDesktop === undefined
+			? {}
+			: { serverDesktop: options.serverDesktop }),
 		...(connectedServers === undefined ? {} : { connectedServers }),
 		...(automationAudit === undefined ? {} : { automationAudit }),
 		scheduleEngine,

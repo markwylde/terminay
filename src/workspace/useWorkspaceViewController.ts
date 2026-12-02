@@ -66,7 +66,19 @@ export type WorkspaceViewWindow<Workspace extends WorkspaceViewWorkspace> = {
 	readonly showHome: (section: HomeViewSection) => void;
 	/** Whether Home is in front, and which of its sections. */
 	readonly shownHomeSection: () => HomeSection | undefined;
+	/** The server this window shows, whose desktop its desktop tabs show. */
+	readonly currentServerId: () => string | undefined;
+	/**
+	 * Add a server desktop tab to a project's folder, as Open in tab does
+	 * (ADR-0161), and say its tab id; undefined when this window cannot.
+	 */
+	readonly openDesktopTab: (projectId: string, folderId: string) => string | undefined;
+	/** Forget a desktop tab opened for an agent whose open then failed. */
+	readonly closeDesktopTab: (tabId: string) => void;
 };
+
+/** The connection a request arrived on. */
+export type WorkspaceViewSource = Readonly<{ serverId: string }>;
 
 export type HomeViewSection = 'home' | 'tabs' | 'automations';
 const HOME_VIEW_SECTIONS: readonly HomeViewSection[] = ['home', 'tabs', 'automations'];
@@ -96,7 +108,8 @@ export function useWorkspaceViewController<Workspace extends WorkspaceViewWorksp
 	windowRef: MutableRefObject<WorkspaceViewWindow<Workspace>>,
 ): void {
 	const handle = useCallback(
-		(request: WorkspaceViewRequest) => applyViewRequest(windowRef.current, request),
+		(request: WorkspaceViewRequest, source: WorkspaceViewSource) =>
+			applyViewRequest(windowRef.current, request, source),
 		[windowRef],
 	);
 	const handleRef = useRef(handle);
@@ -112,7 +125,7 @@ export function useWorkspaceViewController<Workspace extends WorkspaceViewWorksp
 				return [
 					serveWorkspaceView(
 						new TerminayClientFacade(connection.applicationClient),
-						(request) => handleRef.current(request),
+						(request) => handleRef.current(request, { serverId: connection.serverId }),
 					),
 				];
 			} catch {
@@ -129,9 +142,10 @@ export function useWorkspaceViewController<Workspace extends WorkspaceViewWorksp
 export async function applyViewRequest<Workspace extends WorkspaceViewWorkspace>(
 	window: WorkspaceViewWindow<Workspace>,
 	request: WorkspaceViewRequest,
+	source?: WorkspaceViewSource,
 ): Promise<JsonValue> {
 	try {
-		return await apply(window, request);
+		return await apply(window, request, source);
 	} catch (error) {
 		if (error instanceof ViewRefusal) throw new WorkspaceViewRefusal(error.code, error.message);
 		throw error;
@@ -141,6 +155,7 @@ export async function applyViewRequest<Workspace extends WorkspaceViewWorkspace>
 async function apply<Workspace extends WorkspaceViewWorkspace>(
 	window: WorkspaceViewWindow<Workspace>,
 	request: WorkspaceViewRequest,
+	source: WorkspaceViewSource | undefined,
 ): Promise<JsonValue> {
 	const params = request.params;
 	const projectParam = typeof params.projectId === 'string' ? params.projectId : undefined;
@@ -260,6 +275,56 @@ async function apply<Workspace extends WorkspaceViewWorkspace>(
 			const tab = await workspace.openFileTab(path);
 			if (tab === undefined)
 				throw new ViewRefusal('bad_request', "That path is not inside the project's folder.");
+			return { tab, layout: layoutOf(window, projectId, folderId) };
+		}
+		case 'openDesktop': {
+			// Desktop tabs show the desktop of the server this window shows; a
+			// request on another server's connection would open a tab that
+			// never appears.
+			if (source !== undefined && window.currentServerId() !== source.serverId)
+				throw new ViewRefusal(
+					'unavailable',
+					"This window shows another server. Open the desktop from a window showing the agent's server.",
+				);
+			// A tab named without a project is looked for in every project held,
+			// as place and focus do.
+			const beside =
+				params.beside === undefined
+					? undefined
+					: await locate(wait, window, projectParam, tabTarget(params.beside));
+			const projectId = beside?.projectId ?? projectParam ?? window.targetProjectId();
+			if (projectId === undefined)
+				throw new ViewRefusal('unavailable', 'This window has no project open.');
+			await wait(
+				() => (window.projectIds().includes(projectId) ? true : undefined),
+				'That project is not open in this window. It may be open in another window.',
+			);
+			const folderId = beside?.folderId ?? window.selectedFolderId(projectId);
+			const workspace = folderId === undefined ? undefined : window.workspace(projectId, folderId);
+			const api = workspace?.viewApi() ?? null;
+			if (folderId === undefined || workspace === undefined || api === null)
+				throw new ViewRefusal('unavailable', 'That folder is not open in this window.');
+			// What each affected pane shows now, for an open in the background.
+			const before = api.activePanel;
+			const besidePaneBefore = beside?.panel.group.activePanel;
+			const tab = window.openDesktopTab(projectId, folderId);
+			if (tab === undefined)
+				throw new ViewRefusal('unavailable', 'This window cannot show the server desktop.');
+			try {
+				const panel = await wait(() => api.getPanel(tab), 'The desktop tab did not open.');
+				if (beside !== undefined) placeViewPanel(panel, beside.panel, position(params.position));
+				if (params.focus !== false) await show(wait, window, { projectId, folderId, workspace, api, panel });
+				else {
+					// Opened in the background: what was in front stays in front.
+					for (const previous of [besidePaneBefore, before])
+						if (previous !== undefined && api.getPanel(previous.id) !== undefined)
+							previous.api.setActive();
+				}
+			} catch (error) {
+				// The agent is told the open failed, so no tab is left behind.
+				window.closeDesktopTab(tab);
+				throw error;
+			}
 			return { tab, layout: layoutOf(window, projectId, folderId) };
 		}
 		case 'presentView': {

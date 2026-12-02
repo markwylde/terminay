@@ -114,7 +114,7 @@ test("every operation but capability discovery has exactly one fixed permission 
   assert.deepEqual(byGroup.terminalsManage.sort(), [
     "arrange_tabs", "cancel_macro", "close_tab", "close_terminal", "create_folder", "create_workflow", "delete_folder",
     "focus_home", "focus_project", "focus_tab", "focus_terminal", "list_macros", "move_tab",
-    "move_tab_to_folder", "move_terminal_to_project", "open_file", "open_terminal",
+    "move_tab_to_folder", "move_terminal_to_project", "open_desktop", "open_file", "open_terminal",
     "rename_folder", "rename_terminal", "reorder_folders", "resize_pane", "run_command", "run_macro",
     "select_folder", "set_workflow_title", "split_terminal", "update_terminal", "update_workflow_step", "write_terminal",
   ])

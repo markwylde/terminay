@@ -696,6 +696,19 @@ function registerWorkspaceViewTools(
 		async (params, extra) => call('open_file', params, extra.signal),
 	);
 	server.registerTool(
+		'open_desktop',
+		{
+			description: `Open the server's desktop (the graphical session programs on this server draw on) in a tab for the user, in a project's shown folder, or beside a tab (right, left, above, below, or into its pane with center). Use the returned tab id with move_tab, arrange_tabs, resize_pane and close_tab. You never see the desktop. The result's desktop_state says whether it is running; when it is not ready, tell the user desktop_note, because you cannot turn it on or set it up. Unavailable on a server without a desktop. ${VIEW_NOTE} ${LAYOUT_NOTE}`,
+			inputSchema: {
+				project: project.optional(),
+				beside: tab.optional(),
+				position: z.enum(['right', 'left', 'above', 'below', 'center']).default('right'),
+				focus: z.boolean().default(true),
+			},
+		},
+		async (params, extra) => call('open_desktop', params, extra.signal),
+	);
+	server.registerTool(
 		'close_tab',
 		{
 			description: `Close a tab as the user closing it would, including any prompt to keep a busy terminal or save a document; closed says whether it closed. To end a terminal without asking, use close_terminal. ${VIEW_NOTE} ${LAYOUT_NOTE}`,

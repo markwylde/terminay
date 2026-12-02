@@ -227,6 +227,10 @@ test('wording: past tense when done, "Couldn\'t" when failed, quoting only what 
 		"Couldn't create the project “api”",
 	);
 	assert.equal(
+		describeBotAction('open_desktop', { position: 'right' }, 'done'),
+		'Opened the server desktop',
+	);
+	assert.equal(
 		describeBotAction('run_command', { command: 'npm test' }, 'done', {
 			terminal: 'api',
 		}),

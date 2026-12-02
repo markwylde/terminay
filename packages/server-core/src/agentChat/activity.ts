@@ -85,6 +85,8 @@ export function describeChatMcpCall(
 			return 'Moving a tab to a folder';
 		case 'open_file':
 			return 'Opening a file';
+		case 'open_desktop':
+			return 'Opening the server desktop';
 		case 'close_tab':
 			return 'Closing a tab';
 		case 'wait_for_idle':
