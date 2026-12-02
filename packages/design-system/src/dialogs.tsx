@@ -10,7 +10,7 @@ import {
 	useState,
 } from 'react';
 import { Button } from './buttons.tsx';
-import { Layer, OverlayContent, SchemeContext, useFocusReturn, useOnlyOverlay, useRoot } from './root.tsx';
+import { InDialog, Layer, SchemeContext, useFocusReturn, useOnlyOverlay, useRoot } from './root.tsx';
 
 const FOCUSABLE =
 	'button:not([tabindex="-1"]), [href], input, textarea, select, [tabindex]:not([tabindex="-1"])';
@@ -82,7 +82,7 @@ export function Confirm({ open, title, body, verb, danger = true, onAnswer, data
 				{says ? <p id={`${id}-body`}>{body}</p> : null}
 				{children === undefined ? null : (
 					<div className="tds-dialog-control">
-						<OverlayContent>{children}</OverlayContent>
+						<InDialog.Provider value={true}>{children}</InDialog.Provider>
 					</div>
 				)}
 				<div className="tds-dialog-actions">

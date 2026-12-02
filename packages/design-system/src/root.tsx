@@ -100,25 +100,17 @@ export function Layer({ children }: { children: ReactNode }) {
 	);
 }
 
-/** The overlays open now, oldest first. Only a dialog's control opens a second one. */
-const openOverlays: (() => void)[] = [];
-
-/** Inside an overlay, such as a confirmation's choice: what opens here opens over it. */
-const InsideOverlay = createContext(false);
-
-/** Marks what it holds as part of an open overlay, so its menus do not close that overlay. */
-export function OverlayContent({ children }: { children: ReactNode }) {
-	return <InsideOverlay.Provider value={true}>{children}</InsideOverlay.Provider>;
-}
-
 /**
- * Only one overlay is open at a time, and Back closes it. One opened from
- * inside another, such as a choice's menu in a confirmation, opens over it;
- * any other overlay closes every open one first, newest first.
+ * Inside a dialog. A choice there opens its options in place, under its box,
+ * so nothing is ever stacked over the dialog (rule 18).
  */
+export const InDialog = createContext(false);
+
+let closeOpen: (() => void) | null = null;
+
+/** Only one overlay is open at a time, and Back closes it. */
 export function useOnlyOverlay(open: boolean, close: () => void) {
 	const { onOverlay } = useRoot();
-	const inside = useContext(InsideOverlay);
 	const latest = useRef(close);
 	latest.current = close;
 	const onOverlayRef = useRef(onOverlay);
@@ -126,15 +118,14 @@ export function useOnlyOverlay(open: boolean, close: () => void) {
 	useLayoutEffect(() => {
 		if (!open) return;
 		const mine = () => latest.current();
-		if (!inside) for (const other of [...openOverlays].reverse()) other();
-		openOverlays.push(mine);
+		closeOpen?.();
+		closeOpen = mine;
 		const stop = onOverlayRef.current?.(mine);
 		return () => {
-			const at = openOverlays.indexOf(mine);
-			if (at >= 0) openOverlays.splice(at, 1);
+			if (closeOpen === mine) closeOpen = null;
 			stop?.();
 		};
-	}, [open, inside]);
+	}, [open]);
 }
 
 /** Focuses `to` on open and returns focus to where it was on close. */

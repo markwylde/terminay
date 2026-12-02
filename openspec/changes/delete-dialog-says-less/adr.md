@@ -18,4 +18,4 @@
 
 ## Notes
 
-Making `Confirm` accept a control and giving `Choice` a dialog layout extend existing shared parts; they do not change where UI lives or how it is checked. Letting a control's menu open over its own dialog (design decision 4) refines the package's one-overlay rule inside the package; it is recorded in the design and kept to a `Confirm`'s control, not as a new durable decision.
+Making `Confirm` accept a control and giving `Choice` a dialog layout extend existing shared parts; they do not change where UI lives or how it is checked. Opening a dialog's choice in place (design decision 4) keeps the package's one-overlay rule as it is; it is recorded in the design, not as a new durable decision.

@@ -1,7 +1,7 @@
 ## 1. Design system
 
 - [x] 1.1 `Confirm` takes optional `children` (rendered between body and actions) and an optional `body` (no paragraph and no `aria-describedby` when it is absent or empty). Verified by `npx turbo run test:ci --filter=@terminay/design-system` and typecheck.
-- [x] 1.2 `useOnlyOverlay`: an overlay opened inside a `Confirm`'s control stacks over it and hands the slot back when it closes. Verified by an `e2e/design-system.spec.ts` test that opens the choice in the kitchen sink's confirmation, picks an option, and finds the dialog still open with it selected.
+- [x] 1.2 A `Choice` inside a `Confirm` (`InDialog`) opens its options in place under its box, with no menu or sheet stacked on the dialog. Verified by an `e2e/design-system.spec.ts` test that opens the choice in the kitchen sink's confirmation, finds its options inside the dialog and no menu or sheet, picks one, and finds the dialog still open with it selected.
 - [x] 1.3 Dialog layout for `Choice` in `styles.css`: on a sheet the row reaches both edges with the dialog's inset and its help starts on the title's line; in a wide dialog it is the field box under its label. Verified by an `e2e/design-system.spec.ts` test measuring both at 390px and 960px.
 - [x] 1.4 Kitchen sink Confirm entry shows a confirmation with a choice. Verified by the tests in 1.2 and 1.3 using it.
 

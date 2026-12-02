@@ -98,6 +98,13 @@ test('the worktree delete question at phone and desktop widths', async ({
 	expect(await left(label)).toBe(await left(title));
 	const boxText = box.locator('.tds-cut');
 	expect(Math.abs((await left(boxText)) - (await left(title)))).toBeLessThanOrEqual(1);
+	// Its options open inside the question, never as a menu over it (rule 18).
+	await box.click();
+	await expect(dialog.getByRole('option')).toHaveCount(2);
+	await shot(mainWindow, testInfo, 'wide-delete-worktree-open');
+	await mainWindow.keyboard.press('Escape');
+	await expect(dialog.getByRole('option')).toHaveCount(0);
+	await expect(dialog).toBeVisible();
 
 	await resize(mainWindow, electronApp, PHONE);
 	await expect(dialog).toBeVisible();
@@ -111,4 +118,9 @@ test('the worktree delete question at phone and desktop widths', async ({
 	expect(Math.round((bandBox?.x ?? 0) + (bandBox?.width ?? 0))).toBe(
 		Math.round((dialogBox?.x ?? 0) + (dialogBox?.width ?? 0)),
 	);
+	await box.click();
+	await expect(dialog.getByRole('option')).toHaveCount(2);
+	await shot(mainWindow, testInfo, 'phone-delete-worktree-open');
+	await mainWindow.keyboard.press('Escape');
+	await expect(dialog).toBeVisible();
 });

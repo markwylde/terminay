@@ -1381,6 +1381,42 @@ textarea.tds-input {
 .tds-dialog[data-wide] .tds-choice-box[data-open="top"] {
 	border-top-color: var(--tds-overlay);
 }
+/*
+ * A choice's options in a dialog open in place, under the box, so nothing is
+ * stacked on the dialog (rule 18). On a sheet they are rows continuing the
+ * choice's band; in a box they hang from the box as its menu would.
+ */
+.tds-dialog .tds-choice-field {
+	display: flex;
+	flex-direction: column;
+}
+.tds-dialog .tds-choice-field > :is(.tds-help, .tds-msg) {
+	order: 1;
+}
+.tds-in-place {
+	margin-inline: calc(-1 * var(--tds-g));
+	border-top: 1px solid var(--tds-overlay-line);
+}
+.tds-in-place .tds-item {
+	min-height: max(48px, var(--tds-r1));
+	padding-inline: var(--tds-g);
+	border-radius: 0;
+	border-bottom: 1px solid var(--tds-overlay-line);
+}
+.tds-dialog[data-wide] .tds-in-place {
+	width: min(320px, 100% + 24px);
+	margin: 0 0 0 -12px;
+	padding: 4px;
+	border: 1px solid var(--tds-overlay-edge);
+	border-top: 0;
+	border-radius: 0 0 var(--tds-radius) var(--tds-radius);
+}
+.tds-dialog[data-wide] .tds-in-place .tds-item {
+	min-height: var(--tds-r1);
+	padding-inline: 7px;
+	border-radius: var(--tds-radius);
+	border-bottom: 0;
+}
 .tds-toast {
 	position: absolute;
 	z-index: 3;

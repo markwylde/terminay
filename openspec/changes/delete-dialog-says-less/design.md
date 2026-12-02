@@ -76,16 +76,19 @@ option's own detail.
    no longer red: the filled red Delete carries the danger (rule 30), and a
    paragraph of red text was most of the noise the issue points at.
 
-4. **A control's menu opens over its own dialog.** `useOnlyOverlay` closes
-   whatever overlay is open when another opens, so a `Choice` opened inside a
-   `Confirm` would cancel the delete. `Confirm` marks its control as inside an
-   overlay (`OverlayContent`); an overlay opened from there stacks over the
-   dialog and hands Back and the one-overlay slot back to it when it closes.
-   Rule 31's "nothing stacks" is about a menu staying open behind a question
-   it opened; a choice's own menu is part of the question. The menu's keys and
-   scrim already stop at the menu, so Escape there closes only the menu.
-   *Alternative:* a radio group instead of a choice. Rejected: rule 28 makes a
-   choice of 2 to 7 options a menu or sheet.
+4. **A choice in a dialog opens its options in place.** `useOnlyOverlay`
+   closes whatever overlay is open when another opens, so a `Choice`'s menu or
+   sheet opened inside a `Confirm` would cancel the delete, and rule 18 says
+   overlays are one at a time, never stacked. So `Confirm` marks its control as
+   in a dialog (`InDialog`), and a `Choice` there renders its options inside
+   the dialog, under its box, instead of in a menu or sheet. On a sheet they are
+   rows continuing the choice's band; in a box they hang from the box, joined
+   to it as its menu would be. Focus moves to the chosen option, picking or
+   Escape closes the list and returns focus to the box, and Escape, Tab out or
+   pressing outside closes only the list. *Alternatives:* letting the menu
+   stack over its dialog (the first version of this change), rejected by the
+   UI adherence review under rule 18; a radio group, rejected because rule 28
+   makes a choice of 2 to 7 options open where it was asked for.
 
 5. **E2E finds the dialog by its own mark.** `Confirm` is an `alertdialog`;
    the delete question carries `data-folder-delete-dialog`, the helper finds it

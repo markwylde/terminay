@@ -423,7 +423,7 @@ test('a confirmation starts on Cancel, holds focus, and follows a closed menu', 
 });
 
 for (const width of [390, 960]) {
-	test(`a choice in a confirmation lines up with its words and opens over it at ${width}px`, async ({
+	test(`a choice in a confirmation lines up with its words and opens in place at ${width}px`, async ({
 		page,
 	}) => {
 		await open(page, 'confirm', width, width < 600);
@@ -457,22 +457,49 @@ for (const width of [390, 960]) {
 			expect(before.value).toBeCloseTo(before.title, 0);
 		}
 
-		// Its menu or sheet opens over the question and leaves it open.
+		// Its options open inside the question, under the box: no second
+		// overlay is stacked on the dialog (rule 18).
 		const choice = dialog.getByRole('combobox', { name: 'Its 2 panels' });
 		await choice.click();
-		await page.getByRole('option', { name: /^Close them/ }).click();
+		await expect(dialog.getByRole('option')).toHaveCount(2);
+		await expect(page.locator('.tds-menu, .tds-sheet')).toHaveCount(0);
+		const placed = await dialog.evaluate((box) => {
+			const list = (box.querySelector('[role="listbox"]') as HTMLElement).getBoundingClientRect();
+			const row = (box.querySelector('.tds-choice') as HTMLElement).getBoundingClientRect();
+			const frame = box.getBoundingClientRect();
+			const item = box.querySelector('[role="option"] .tds-item-label') as HTMLElement;
+			return {
+				below: list.top - row.bottom,
+				start: list.left - frame.left,
+				end: frame.right - list.right,
+				text: item.getBoundingClientRect().left,
+				title: (box.querySelector('h2') as HTMLElement).getBoundingClientRect().left,
+			};
+		});
+		expect(placed.below).toBeGreaterThanOrEqual(-1);
+		if (width < 600) {
+			// Rows continuing the band, from edge to edge, text on the title's line.
+			expect(placed.start).toBeCloseTo(0, 0);
+			expect(placed.end).toBeCloseTo(0, 0);
+			expect(placed.text).toBeCloseTo(placed.title, 0);
+		}
+		await expect(dialog.getByRole('option', { name: /^Move to General/ })).toBeFocused();
+		await dialog.getByRole('option', { name: /^Close them/ }).click();
+		await expect(dialog.getByRole('option')).toHaveCount(0);
+		await expect(choice).toBeFocused();
 		await expect(dialog).toBeVisible();
 		await expect(choice).toContainText('Close them');
 		const after = await lefts();
 		expect(after.help).not.toBeNull();
 		expect(after.help ?? 0).toBeCloseTo(after.title, 0);
 
-		// Escape in the open menu closes only the menu.
+		// Escape in the open list closes only the list.
 		await choice.click();
-		await expect(page.getByRole('option', { name: /^Move to General/ })).toBeVisible();
+		await expect(dialog.getByRole('option', { name: /^Move to General/ })).toBeVisible();
 		await page.keyboard.press('Escape');
 		await expect(page.getByRole('option')).toHaveCount(0);
 		await expect(dialog).toBeVisible();
+		await expect(choice).toBeFocused();
 		await dialog.getByRole('button', { name: 'Delete' }).click();
 		await expect(dialog).toBeHidden();
 		await expect(page.getByRole('status')).toHaveText('Deleted, panels: close');

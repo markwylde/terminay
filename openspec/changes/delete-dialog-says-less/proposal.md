@@ -18,7 +18,8 @@ outside every page, so the choice falls back to an unpadded phone row.
   centred box from 600px, focus on Cancel, Escape and the scrim cancel.
 - `Confirm` takes an optional control under its body (`children`), and its body
   becomes optional, so a question can carry one choice without being rebuilt.
-  A menu opened from that control opens over the dialog instead of closing it.
+  A choice there opens its options in place, under its box, so nothing is
+  stacked on the dialog (rule 18) and opening it never cancels the question.
 - A `Choice` inside a dialog has a shape of its own: on a phone a row that
   reaches both edges of the sheet with the sheet's inset; from 600px a box under
   its label, like any other field (rule 28).
@@ -29,7 +30,7 @@ outside every page, so the choice falls back to an unpadded phone row.
   - The choice's label carries the count ("Its panel", "Its 3 panels"),
     replacing "It still holds 3 panels. What should happen to them?".
   - The help under the choice appears only when Close is chosen and a terminal
-    is busy. The option details stay in the menu.
+    is busy. The option details stay with the options.
 - The dead and duplicated `folder-delete-dialog` CSS goes.
 
 ## Capabilities
@@ -50,7 +51,7 @@ None.
   Confirm entry.
 - `src/components/folders/FolderDeleteDialog.tsx`, `foldersTree.css`,
   `src/workspace/folderDeleteFlow.ts` (warning wording).
-- `packages/design-system/src/root.tsx` (one-overlay rule for a dialog's control).
+- `packages/design-system/src/root.tsx` and `fields.tsx` (a dialog's choice opens its options in place).
 - E2E: `e2e/support/folders.ts`, `e2e/support/dialogs.ts` (the confirm stub skips
   this question), the delete assertions in `e2e/linked-folders.spec.ts` and
   `e2e/file-explorer-sidebar.spec.ts`, `e2e/design-system.spec.ts`, and the new
