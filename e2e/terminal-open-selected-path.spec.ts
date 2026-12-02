@@ -1,16 +1,50 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { deflateSync } from 'node:zlib'
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { runShellCommand } from './support/terminal-input'
 import { contextMenuItem, setProjectRoot } from './support/ui'
 
-// A 1×1 PNG, so the read-only tab has an image to preview.
-const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
-  'base64',
-)
+// A 240×140 gradient PNG, so the read-only tab has a visible image to preview.
+function gradientPng(width = 240, height = 140): Buffer {
+  const crcTable = Array.from({ length: 256 }, (_, n) => {
+    let c = n
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+    return c >>> 0
+  })
+  const crc = (bytes: Buffer) => {
+    let c = 0xffffffff
+    for (const byte of bytes) c = crcTable[(c ^ byte) & 0xff] ^ (c >>> 8)
+    return (c ^ 0xffffffff) >>> 0
+  }
+  const chunk = (type: string, data: Buffer) => {
+    const length = Buffer.alloc(4)
+    length.writeUInt32BE(data.length)
+    const body = Buffer.concat([Buffer.from(type, 'ascii'), data])
+    const sum = Buffer.alloc(4)
+    sum.writeUInt32BE(crc(body))
+    return Buffer.concat([length, body, sum])
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(width, 0)
+  header.writeUInt32BE(height, 4)
+  header.set([8, 2, 0, 0, 0], 8)
+  const rows = Buffer.alloc((width * 3 + 1) * height)
+  for (let y = 0; y < height; y++) {
+    const row = y * (width * 3 + 1)
+    for (let x = 0; x < width; x++) {
+      rows.set([Math.round((x / width) * 255), 120, Math.round((y / height) * 255)], row + 1 + x * 3)
+    }
+  }
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(rows)),
+    chunk('IEND', Buffer.alloc(0)),
+  ])
+}
 
 function activeTerminal(page: Page) {
   return page.locator('.project-workspace--active .terminal-panel:visible').first()
@@ -25,8 +59,14 @@ async function selectPrintedLine(page: Page, line: string, cwd: string): Promise
   // The printed row is the one after the marker row; the echoed command holds both.
   const row = rows.filter({ hasText: new RegExp(`^\\s*${line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`) }).last()
   await expect(row).toBeVisible({ timeout: 10_000 })
-  await row.click({ clickCount: 3 })
-  await row.click({ button: 'right' })
+  // xterm draws its screen over the rows and selects from pointer events on
+  // it, so select the way a user does: triple-click the line, then right-click it.
+  const box = await row.boundingBox()
+  if (!box) throw new Error('The printed row has no geometry')
+  const x = box.x + 8
+  const y = box.y + box.height / 2
+  await page.mouse.click(x, y, { clickCount: 3 })
+  await page.mouse.click(x, y, { button: 'right' })
 }
 
 test.describe('opening a selected path from the terminal', () => {
@@ -45,7 +85,7 @@ test.describe('opening a selected path from the terminal', () => {
     await setProjectRoot(mainWindow, workspace.rootDir)
     await mkdir(join(outside, 'drops'), { recursive: true })
     const image = join(outside, 'drops', 'shot.png')
-    await writeFile(image, PNG)
+    await writeFile(image, gradientPng())
 
     await selectPrintedLine(mainWindow, image, workspace.rootDir)
     await expect(contextMenuItem(mainWindow, 'Open in tab')).toBeVisible()
