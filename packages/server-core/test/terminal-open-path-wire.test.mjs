@@ -206,3 +206,24 @@ test('without a grant registry the open-path operations do not exist', async () 
 	assert.equal('terminal.open-path' in registry.operations.commands, false);
 	assert.equal('terminal.open-path-release' in registry.operations.commands, false);
 });
+
+test('a terminal that ends while its path resolves is granted nothing', async () => {
+	let endTerminal = () => {};
+	await withRegistry(
+		async ({ dispatcher, identity, root, grants, pty }) => {
+			endTerminal = () => pty.exits[0]?.({ exitCode: 0 });
+			const result = await dispatcher.command(
+				command('terminal.open-path', { identity, text: join(root, 'shot.png') }),
+			);
+			assert.equal(result.ok, false, JSON.stringify(result));
+			assert.equal(grants.size, 0);
+		},
+		{
+			openPathRoot: async () => {
+				endTerminal();
+				await new Promise((resolve) => setImmediate(resolve));
+				return null;
+			},
+		},
+	);
+});

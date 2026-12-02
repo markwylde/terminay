@@ -142,6 +142,11 @@ import {
 	FilePanelSaveRegistryProvider,
 	FileTab,
 } from './components/file-viewer';
+import {
+	grantHolderScope,
+	holdGrant,
+	letGoOfGrant,
+} from './components/file-viewer/grantHolders';
 import type { FolderPanelInstanceParams } from './components/folder-viewer';
 import { FolderPanel, FolderTab } from './components/folder-viewer';
 import {
@@ -2996,10 +3001,30 @@ const ProjectWorkspace = memo(forwardRef<
 			}
 		}, []);
 
+		const grantHolderScopeRef = useRef<string | null>(null);
+		grantHolderScopeRef.current ??= grantHolderScope();
+		const grantTerminalClient = terminalClientContext?.client;
+		// Give a grant back once no tab in this window holds it (ADR-0160).
+		const giveBackGrant = useCallback(
+			(grantId: string, panelId: string | null) => {
+				if (
+					panelId !== null &&
+					!letGoOfGrant(grantId, `${grantHolderScopeRef.current}:${panelId}`)
+				)
+					return;
+				void grantTerminalClient
+					?.releasePath({ projectId: project.id, grantId })
+					.catch(() => undefined);
+			},
+			[grantTerminalClient, project.id],
+		);
+
 		const openFile = useCallback(
 			async (filePath: string, options?: OpenFileOptions) => {
 				const api = dockviewApiRef.current;
 				if (!api) {
+					// No tab will hold the grant, so give it straight back.
+					if (options?.grantId !== undefined) giveBackGrant(options.grantId, null);
 					return;
 				}
 
@@ -3014,15 +3039,17 @@ const ProjectWorkspace = memo(forwardRef<
 					if (existingPanel) {
 						// A tab whose grant was lost (a reconnect) takes the new one
 						// and reads the file again.
-						if (
-							grantId !== undefined &&
-							(existingPanel.params as { grantId?: unknown } | undefined)
-								?.grantId !== grantId
-						) {
+						const heldGrantId = (
+							existingPanel.params as { grantId?: unknown } | undefined
+						)?.grantId;
+						if (grantId !== undefined && heldGrantId !== grantId) {
+							holdGrant(grantId, `${grantHolderScopeRef.current}:${existingPanel.id}`);
 							existingPanel.api.updateParameters({
 								...existingPanel.params,
 								grantId,
 							});
+							if (typeof heldGrantId === 'string')
+								giveBackGrant(heldGrantId, existingPanel.id);
 						}
 						// An open that names no view keeps the panel's current view. A
 						// named view is switched to by the panel, which flushes a
@@ -3083,27 +3110,25 @@ const ProjectWorkspace = memo(forwardRef<
 				});
 
 				filePathPanelMapRef.current.set(panelKey, panel.id);
+				if (grantId !== undefined)
+					holdGrant(grantId, `${grantHolderScopeRef.current}:${panel.id}`);
 				panel.api.setActive();
 				syncPanelFocusState();
 			},
-			[folderRootPath, project.color, syncPanelFocusState],
+			[folderRootPath, giveBackGrant, project.color, syncPanelFocusState],
 		);
 		openFileRef.current = openFile;
-		// A grant is given back when its tab closes. The server also lets go of
-		// it when the connection closes.
-		const releaseTerminalClient = terminalClientContext?.client;
+		// A grant is given back when the last tab holding it closes. The server
+		// also lets go of it when the connection closes.
 		useEffect(() => {
 			const api = dockviewApiRef.current;
-			if (!api || !isDockviewReady || releaseTerminalClient === undefined) return;
+			if (!api || !isDockviewReady) return;
 			const subscription = api.onDidRemovePanel((panel) => {
 				const grantId = (panel.params as { grantId?: unknown } | undefined)?.grantId;
-				if (typeof grantId !== 'string') return;
-				void releaseTerminalClient
-					.releasePath({ projectId: project.id, grantId })
-					.catch(() => undefined);
+				if (typeof grantId === 'string') giveBackGrant(grantId, panel.id);
 			});
 			return () => subscription.dispose();
-		}, [isDockviewReady, project.id, releaseTerminalClient]);
+		}, [giveBackGrant, isDockviewReady]);
 
 		/** Open a pull request or issue as a tab in this folder, or bring its
 		 * tab forward when it is already open here. */

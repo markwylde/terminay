@@ -86,7 +86,14 @@ export async function resolveSelectedPath(
 			return await readableFile(absolute, fs);
 		} catch (error) {
 			if (!(error instanceof TerminalServiceError)) throw error;
-			firstFailure ??= error;
+			// A candidate that exists says more than one that does not: for
+			// `secret.txt:12`, "unreadable" beats "not found".
+			if (
+				firstFailure === undefined ||
+				(firstFailure.code === 'open_path_not_found' &&
+					error.code !== 'open_path_not_found')
+			)
+				firstFailure = error;
 		}
 	}
 	throw firstFailure ?? notFound();

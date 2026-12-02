@@ -1662,6 +1662,22 @@ export function createTerminalOperationRegistry(
 			.catch(() => null);
 		if (root !== undefined && root !== null && isInsideRoot(root, canonicalPath))
 			return { kind: 'folder', path: canonicalPath };
+		// The terminal may have ended or moved project, or the connection
+		// closed, while the path resolved: a grant is issued only to a terminal
+		// that is still running here, so its release hooks cover it.
+		if (
+			request.context.signal?.aborted === true ||
+			options.service.getSession(identity)?.status !== 'running'
+		)
+			throw new TerminalServiceError(
+				'session_exited',
+				'The terminal has ended.',
+				{
+					serverId: identity.serverId,
+					projectId: identity.projectId,
+					sessionId: identity.sessionId,
+				},
+			);
 		const grant = grants.issue({
 			projectId: identity.projectId,
 			sessionId: identity.sessionId,
@@ -2123,9 +2139,15 @@ function identityJson(identity: TerminalIdentity): JsonValue {
 
 /** Whether a canonical path is the root or below it. */
 function isInsideRoot(root: string, candidate: string): boolean {
-	const separator = root.includes('\\') && !root.includes('/') ? '\\' : '/';
-	const prefix = root.endsWith(separator) ? root : `${root}${separator}`;
-	return candidate === root || candidate.startsWith(prefix);
+	const windows = /^[A-Za-z]:[\\/]/u.test(root) || root.startsWith('\\\\');
+	const separator = windows ? '\\' : '/';
+	// Windows paths compare without case: realpath keeps the drive letter's
+	// case as it was asked, so `c:\repo` and `C:\repo` are one folder.
+	const fold = (value: string) => (windows ? value.toLowerCase() : value);
+	const base = fold(root);
+	const target = fold(candidate);
+	const prefix = base.endsWith(separator) ? base : `${base}${separator}`;
+	return target === base || target.startsWith(prefix);
 }
 
 function parseIdentity(

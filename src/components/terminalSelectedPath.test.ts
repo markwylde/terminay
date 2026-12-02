@@ -34,6 +34,7 @@ test('does not offer URLs, prose, several lines or empty text', () => {
 		'',
 		'   ',
 		'x'.repeat(4097),
+		'`hello`',
 	]) {
 		assert.equal(selectedPathCandidate(text), null, text);
 	}

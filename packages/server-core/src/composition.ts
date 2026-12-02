@@ -1559,6 +1559,11 @@ export function createServerCoreComposition(
 						const project = options.workspace?.state.projects[projectId];
 						if (project === undefined || project.rootOrigin === 'none')
 							return null;
+						// A folder this server cannot resolve is no folder: the
+						// file is then read through a grant, never checked
+						// against the project root instead.
+						if (folderId !== undefined && options.folderRoots === undefined)
+							return null;
 						const root =
 							folderId === undefined || options.folderRoots === undefined
 								? project.root

@@ -14,12 +14,12 @@
 ## 3. Client
 
 - [x] 3.1 Add `TerminayTerminalClient.openPath` / `releasePath` and `FileViewerClient.forGrant` in `packages/client-core`, with response validation. Verify: client-core tests for payloads and validation.
-- [x] 3.2 Give `createServerFileGateway` a grant mode: `forGrant` client, basename-relative paths, and save, diff, Git info, mutation revision, tasks and watch that throw. Verify: gateway unit test.
+- [x] 3.2 Give `createServerFileGateway` a grant mode: `forGrant` client, basename-relative paths, save, diff, mutation revision, tasks and watch that throw, and Git info that reports no diff. Verify: gateway unit test.
 - [x] 3.3 Add `src/components/terminalSelectedPath.ts` (the shape test) and **Open in tab** in the terminal context menu, gated on the capability. On choose, call `openPath` with the panel's folder id, open via an `openFile` callback on the terminal panel's client context, and show an `open-path` notice in the terminal input notice area on failure. Verify: unit tests for the shape test (paths, URLs, multi-line, `~`, extensionless) and a TerminalPanel test for menu item and notice.
 - [x] 3.4 Extend `openFile` with a grant option (key `grant:<path>`, params `grantId` + `readOnly`), focus the existing tab on repeat, and release the grant in the Dockview panel-removal lifecycle. Update `openFilePresentation.test.ts` for the new key. Verify: App-level test that a repeat open focuses one tab and close releases.
 - [x] 3.5 Make `FilePanel` grant tabs read-only: `readOnly` props on `HexViewer` and `PerformantTextViewer`, a read-only text engine, no language gateway, no `refreshDiff`, no save registration, no watch, Preview/Text/HEX only with Markdown and MDX in Preview, no `file://` fallback in `PreviewViewer`, no sibling-link rewriting or opening in `MarkdownPreview`, a Read-only badge and a start-truncated path line using shared parts. Verify: FilePanel tests for each, and `npm run check:ui` plus the design-system tests pass.
 
 ## 4. End to end and checks
 
-- [ ] 4.1 Add an E2E spec: print an outside path, select it, right-click, **Open in tab**, assert a read-only image preview; an in-folder relative path opens the editable tab; a missing path shows the notice. Verify: `npm run test:e2e` for that spec passes.
+- [x] 4.1 Add an E2E spec: print an outside path, select it, right-click, **Open in tab**, assert a read-only image preview; an in-folder relative path opens the editable tab; a missing path shows the notice. Verify: `npm run test:e2e` for that spec passes.
 - [ ] 4.2 Run `openspec validate terminal-open-selected-path` (and `openspec validate --all` with no new failures), lint, typecheck, and the affected `node --test --test-force-exit --test-timeout=120000` suites after building dependencies. Verify: all pass.

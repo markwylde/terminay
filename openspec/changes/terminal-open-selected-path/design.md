@@ -83,7 +83,7 @@ A shared helper `resolveGrantScope(registry, authorization, projectId, grantId)`
 
 ### 6. The read-only tab
 
-`openFile(path, {grant: {grantId}})` uses the panel key `grant:<canonicalPath>`. Panel params carry `grantId`, `readOnly: true` and the path. A second open for the same path focuses the existing panel; the server returned the same grant, so nothing leaks. Closing the panel calls `releasePath` from the Dockview panel-removal lifecycle.
+`openFile(path, {grant: {grantId}})` uses the panel key `grant:<canonicalPath>`. Panel params carry `grantId`, `readOnly: true` and the path. A second open for the same path focuses the existing panel; the server returned the same grant, so nothing leaks. Because the grant is per connection, project and file, read-only tabs of one file in two folders of a project share it, so the window counts the tabs holding each grant (`src/components/file-viewer/grantHolders.ts`) and calls `releasePath` from the Dockview panel-removal lifecycle only when the last of them closes. A grant that reaches no tab (the workspace is not ready) is released at once.
 
 `FilePanel` in grant mode:
 - builds its gateway with `FileViewerClient.forGrant(grantId)` and `projectRoot = dirname(path)`, so relative paths resolve to the basename;

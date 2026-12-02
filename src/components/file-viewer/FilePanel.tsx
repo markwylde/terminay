@@ -953,6 +953,9 @@ function CanonicalFilePanel(
 			} catch (error) {
 				if (isMounted) {
 					setLoadError(error instanceof Error ? error.message : String(error));
+					// A read-only tab whose grant was lost shows the load failure,
+					// not what it read before (ADR-0160).
+					if (readOnly) setFileInfo(null);
 				}
 				return;
 			}
@@ -1023,9 +1026,13 @@ function CanonicalFilePanel(
 					} else {
 						URL.revokeObjectURL(objectUrl);
 					}
-				} catch {
+				} catch (error) {
 					if (isMounted) {
 						setPreviewSourceUrl(null);
+						if (readOnly) {
+							setLoadError(error instanceof Error ? error.message : String(error));
+							setFileInfo(null);
+						}
 					}
 				}
 			} else if (isMounted) {
@@ -1063,6 +1070,7 @@ function CanonicalFilePanel(
 		loadRequest,
 		preferredEngine,
 		props.api,
+		readOnly,
 		refreshDiff,
 		settingsClient,
 	]);

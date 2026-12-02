@@ -10,6 +10,7 @@ import {
 	TerminalPathGrantRegistry,
 	TerminalServiceError,
 	FileServiceError,
+	CanonicalProjectPathResolver,
 } from '../dist/index.js';
 
 async function withTree(run) {
@@ -178,4 +179,31 @@ test('grants are bounded per connection and released by owner, connection, proje
 	assert.equal(grants.size, 1);
 	grants.releaseProject('p');
 	assert.equal(grants.size, 0);
+});
+
+test('a line suffix never hides why the file itself cannot open', async () => {
+	await withTree(async (root) => {
+		const cwd = join(root, 'project');
+		const resolve = (text) => resolveSelectedPath({ text, cwd, platform: 'linux' });
+		await assert.rejects(resolve('src:12'), code('open_path_not_file'));
+		if (process.getuid?.() !== 0) {
+			await writeFile(join(cwd, 'secret.txt'), 'secret');
+			await chmod(join(cwd, 'secret.txt'), 0o000);
+			await assert.rejects(resolve('secret.txt:12'), code('open_path_unreadable'));
+		}
+	});
+});
+
+test('a file directly in a filesystem root resolves inside that root', async () => {
+	const storage = {
+		realpath: (path) => path,
+		stat: (path) => (path === '/' ? { isDirectory: true } : { isFile: true, size: 1 }),
+		lstat: () => ({ isSymbolicLink: false }),
+	};
+	const resolver = new CanonicalProjectPathResolver('/', storage);
+	assert.equal(await resolver.resolve('.dockerenv', { requireFile: true }), '/.dockerenv');
+	await assert.rejects(
+		new CanonicalProjectPathResolver('/project', storage).resolve('/projectx/a.txt'),
+		(error) => error instanceof FileServiceError,
+	);
 });

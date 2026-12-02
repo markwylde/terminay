@@ -314,11 +314,14 @@ function isWithin(root: string, candidate: string): boolean {
 	const comparisonCandidate = isWindowsPath(normalizedCandidate)
 		? normalizedCandidate.toLowerCase()
 		: normalizedCandidate;
+	// A filesystem root (`/`, `C:\`) already ends with its separator.
+	const separator = separatorFor(normalizedRoot);
+	const prefix = comparisonRoot.endsWith(separator)
+		? comparisonRoot
+		: `${comparisonRoot}${separator}`;
 	return (
 		comparisonCandidate === comparisonRoot ||
-		comparisonCandidate.startsWith(
-			`${comparisonRoot}${separatorFor(normalizedRoot)}`,
-		)
+		comparisonCandidate.startsWith(prefix)
 	);
 }
 
