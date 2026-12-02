@@ -109,7 +109,9 @@ export function BotsCompactPage({
 				: 'No engine';
 	const imageText =
 		status === undefined
-			? 'Checking…'
+			? engine.error
+				? 'Could not check'
+				: 'Checking…'
 			: {
 					missing: 'Image not built',
 					building: 'Building image…',

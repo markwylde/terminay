@@ -741,7 +741,7 @@ export function engineNeedsAttention({
 	error: string | undefined;
 	busy: boolean;
 }>): boolean {
-	if (error !== undefined || busy) return true;
+	if (error || busy) return true;
 	if (status === undefined) return false;
 	return (
 		!status.available ||

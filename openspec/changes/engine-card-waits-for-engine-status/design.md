@@ -23,8 +23,8 @@ checks; adding a loading indicator for the engine.
 
 ### Unknown is not a problem
 
-The card's visibility becomes a pure function, `engineNeedsAttention(status,
-error)`, in `botsModel.ts`: true when a status read or action failed (`error`),
+The card's visibility becomes a pure function, `engineNeedsAttention({ status,
+error, busy })`, in `botsModel.ts`: true when a status read or action failed (`error`),
 or when a status is known and says the engine is unavailable or the image is
 missing or failed. An unread status with no error is false. Keeping it pure
 makes the rule unit-testable without React.
@@ -36,16 +36,25 @@ makes the rule unit-testable without React.
 The rule also counts `busy`: when the user presses **Check again** on a shown
 card, `run()` clears the error and the status may still be unread, so without
 `busy` the card would vanish while the check runs and come back if it fails.
+`busy` lasts until the status read after the action has answered: a reload
+requested while another read is in flight waits for the extra read it asked
+for instead of returning at once.
 
-`useBotEngine` clears its error when its client changes, so a failure on an
-earlier connection does not show the card for a new one whose status is unread.
+`useBotEngine` clears its error and busy flag when its client changes, and an
+action started on an earlier connection no longer writes either when it ends,
+so the old connection cannot show the card for a new one whose status is unread.
 
 The phone Bots page's Container engine row read "No engine · Checking…" before
 any answer; "No engine" is the same false claim. It reads "Checking…" until the
-status arrives.
+status arrives, and "Could not check" when the read failed.
 
 A failed status read still shows the card: the user then has a real fact (the
 read failed, with its reason) and **Check again** is the right action.
+
+Trade-off: an engine that accepts the connection but never answers leaves the
+bot views without the card until the server's read deadline turns the read
+into a failure, which then shows the card with **Check again**. That is the
+issue's rule (nothing until something is known), and it adds no timer.
 
 Rejected: delaying the card by a timer (still shows a false warning on slow
 links, and hides a real one for no reason); showing a "Checking…" placeholder
@@ -55,7 +64,7 @@ links, and hides a real one for no reason); showing a "Checking…" placeholder
 
 The e2e engine fixture answers instantly, so an assertion would almost never
 land while the status is unread. The fixture reads an optional `info-delay`
-file (milliseconds, capped) before answering `/info`, which the server's
+file (milliseconds, capped at 30 seconds) before answering `/info`, which the server's
 status probe awaits. The test sets it, reloads, opens the bot's Chat, and
 asserts the card and **Check again** are absent during the delay.
 

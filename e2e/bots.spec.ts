@@ -484,7 +484,7 @@ test.describe('Home: Bots', () => {
 		await createBot(mainWindow, 'Patient');
 		// The engine answers slowly, so every status read stays unread for a while.
 		const delay = path.join(fakeRoot(tempDir), 'info-delay');
-		await writeFile(delay, '9000');
+		await writeFile(delay, '20000');
 		await mainWindow.reload();
 		const tab = await openBotChat(mainWindow, 'Patient');
 		const recovery = tab.locator('[data-terminay-bot-recovery]');
@@ -503,7 +503,7 @@ test.describe('Home: Bots', () => {
 		// The answer says the engine is fine: the card never appears.
 		await expect(
 			recovery.locator('[data-terminay-bots-engine="ready"]'),
-		).toHaveCount(1, { timeout: 20_000 });
+		).toHaveCount(1, { timeout: 40_000 });
 		await expect(recovery.locator('.bots-engine')).toBeHidden();
 		await mainWindow.screenshot({
 			path: testInfo.outputPath('engine-status-ready.png'),

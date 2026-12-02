@@ -156,7 +156,7 @@ export async function startBotSocketServer(root, options = {}) {
 					);
 					if (Number.isFinite(delay) && delay > 0)
 						await new Promise((resolve) =>
-							setTimeout(resolve, Math.min(delay, 10000)),
+							setTimeout(resolve, Math.min(delay, 30000)),
 						);
 				} catch {}
 				try {

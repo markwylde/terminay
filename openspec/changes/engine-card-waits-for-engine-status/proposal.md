@@ -20,7 +20,8 @@ shows from the first render until the first status read returns.
   started is running, so it does not flicker away and back.
 - An error from an earlier connection does not carry over to a new one.
 - On the phone Bots page, the Container engine row says only **Checking…**
-  until the status arrives, instead of **No engine · Checking…**.
+  until the status arrives, instead of **No engine · Checking…**, and
+  **Could not check** if the read fails.
 - Nothing else changes: the wide Bots dashboard engine section, the server's
   checks, and the card's content and actions are as before.
 

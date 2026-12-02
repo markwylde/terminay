@@ -67,43 +67,54 @@ export function useBotEngine(server: ServerBots | undefined): BotEngineView {
 	// read after it, however many there were, so a burst of events can never
 	// queue a burst of requests.
 	// Kept per client, so a new connection never waits on the old one's read.
+	// A caller joining a read in progress waits for the reads it asked for.
 	const reading = useMemo(
-		() => ({ client, running: false, again: false, active: false }),
+		() => ({
+			client,
+			running: false,
+			again: false,
+			active: false,
+			loop: undefined as Promise<void> | undefined,
+		}),
 		[client],
 	);
-	const load = useCallback(async () => {
-		if (client === undefined) return;
+	const load = useCallback((): Promise<void> => {
+		if (client === undefined) return Promise.resolve();
 		const state = reading;
-		if (state.running) {
+		if (state.running && state.loop) {
 			state.again = true;
-			return;
+			return state.loop;
 		}
 		state.running = true;
-		try {
-			do {
-				state.again = false;
-				try {
-					const status = await client.status();
-					if (state.active) {
-						setLoaded({ client, status });
-						setError(undefined);
+		state.loop = (async () => {
+			try {
+				do {
+					state.again = false;
+					try {
+						const status = await client.status();
+						if (state.active) {
+							setLoaded({ client, status });
+							setError(undefined);
+						}
+					} catch (cause) {
+						if (state.active) {
+							setLoaded(undefined);
+							setError(refusalText(cause));
+						}
 					}
-				} catch (cause) {
-					if (state.active) {
-						setLoaded(undefined);
-						setError(refusalText(cause));
-					}
-				}
-			} while (state.active && state.again);
-		} finally {
-			state.running = false;
-		}
+				} while (state.active && state.again);
+			} finally {
+				state.running = false;
+			}
+		})();
+		return state.loop;
 	}, [client, reading]);
 
 	useEffect(() => {
-		if (client === undefined) return;
-		// An error from an earlier connection says nothing about this one.
+		// An earlier connection's error or action says nothing about this one.
 		setError(undefined);
+		setBusy(false);
+		if (client === undefined) return;
 		reading.active = true;
 		void load();
 		let unwatch: (() => void) | undefined;
@@ -124,14 +135,21 @@ export function useBotEngine(server: ServerBots | undefined): BotEngineView {
 	const run = useCallback(
 		(action: (c: BotEngineClient) => Promise<void>) => {
 			if (client === undefined) return;
+			// Busy until the status after the action has been read, and only
+			// for this connection: a later one has its own state.
+			const state = reading;
 			setBusy(true);
 			setError(undefined);
 			action(client)
 				.then(() => load())
-				.catch((cause: unknown) => setError(refusalText(cause)))
-				.finally(() => setBusy(false));
+				.catch((cause: unknown) => {
+					if (state.active) setError(refusalText(cause));
+				})
+				.finally(() => {
+					if (state.active) setBusy(false);
+				});
 		},
-		[load, client],
+		[load, client, reading],
 	);
 
 	const readBuildLog = useCallback(
