@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { settingsSwitch } from './support/settings';
+import { chooseEditPaste, pressAsTheSystem } from './support/system-input';
 import { sendAppCommand } from './support/app';
 import { typeInVisibleTerminal } from './support/terminal-input';
 import {
@@ -155,7 +156,9 @@ async function blurTerminalInput(page: Page): Promise<void> {
  */
 async function hostRoundTrip(page: Page): Promise<void> {
 	await page.evaluate(async () => {
-		await window.terminayHost?.readTerminalClipboard();
+		// Without a paste the host refuses this read (ADR-0162), but still
+		// answers, which is all a round trip needs.
+		await window.terminayHost?.readTerminalClipboard().catch(() => undefined);
 	});
 }
 
@@ -819,7 +822,7 @@ test.describe('terminal behavior', () => {
 		}, imagePng);
 
 		await writeToTerminal(mainWindow, 'test -f ');
-		await mainWindow.keyboard.press('Control+Shift+V');
+		await pressAsTheSystem(electronApp, 'V', ['control', 'shift']);
 		await mainWindow.keyboard.type(
 			" && printf 'terminay-clipboard-image-paste\\n'",
 		);
@@ -843,7 +846,7 @@ test.describe('terminal behavior', () => {
 
 		await mainWindow.locator('.terminal-panel').first().click();
 		await expectTerminalInputFocused(mainWindow);
-		await mainWindow.keyboard.press('Control+Shift+V');
+		await pressAsTheSystem(electronApp, 'V', ['control', 'shift']);
 		const pasteProgress = mainWindow.locator('.terminal-paste-progress');
 		await expect(pasteProgress).toBeVisible();
 		await expect(
@@ -863,7 +866,7 @@ test.describe('terminal behavior', () => {
 		await electronApp.evaluate(({ clipboard }, value) => {
 			clipboard.writeText(value);
 		}, 'y'.repeat(stoppablePasteBytes));
-		await mainWindow.keyboard.press('Control+Shift+V');
+		await pressAsTheSystem(electronApp, 'V', ['control', 'shift']);
 		await expect(pasteProgress).toBeVisible();
 		await expect
 			.poll(async () =>
@@ -897,12 +900,12 @@ test.describe('terminal behavior', () => {
 			clipboard.writeText(value);
 		}, marker);
 		await expect(
-			mainWindow.evaluate(() => window.terminayHost?.readTerminalClipboard()),
+			electronApp.evaluate(({ clipboard }) => clipboard.readText()),
 		).resolves.toBe(marker);
 
 		await mainWindow.locator('.terminal-panel').first().click();
 		await expectTerminalInputFocused(mainWindow);
-		await mainWindow.keyboard.press('Meta+V');
+		await pressAsTheSystem(electronApp, 'V', ['meta']);
 
 		await expect(
 			mainWindow.locator('.project-workspace--active .xterm-rows'),
@@ -927,7 +930,7 @@ test.describe('terminal behavior', () => {
 		}, imagePng);
 
 		await writeToTerminal(mainWindow, 'test -f ');
-		await mainWindow.keyboard.press('Meta+V');
+		await pressAsTheSystem(electronApp, 'V', ['meta']);
 		await mainWindow.keyboard.type(
 			" && printf 'terminay-macos-clipboard-image-paste\\n'",
 		);
@@ -956,13 +959,7 @@ test.describe('terminal behavior', () => {
 		}, imagePng);
 
 		await writeToTerminal(mainWindow, 'test -f ');
-		await electronApp.evaluate(({ BrowserWindow }) => {
-			const window = BrowserWindow.getAllWindows().find(
-				(candidate) => !candidate.isDestroyed() && candidate.isVisible(),
-			);
-			if (!window) throw new Error('Main Terminay window is unavailable.');
-			window.webContents.paste();
-		});
+		await chooseEditPaste(electronApp);
 		await mainWindow.keyboard.type(
 			" && printf 'terminay-macos-native-image-paste\\n'",
 		);

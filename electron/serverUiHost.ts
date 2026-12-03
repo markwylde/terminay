@@ -29,6 +29,7 @@ import {
 	type DesktopDocumentLifecycleDiagnostic,
 	type DesktopDocumentReleaseReason,
 } from '../apps/terminay-desktop/src/main/documentLifecycle';
+import { ClipboardReadGate } from './clipboardReadGesture';
 import { HostFileSaves } from './hostFileSaves';
 import { isAllowedWhatsNewSubframe } from './whatsNewFrame';
 import type { TerminalClipboardForUpload } from './terminalClipboardUpload';
@@ -63,6 +64,10 @@ type ServerUiBinding = {
 	window: BrowserWindow;
 	lifecycle: DesktopDocumentLifecycle;
 	fileSaves: HostFileSaves;
+	/** A clipboard read is answered only for a paste the host saw (ADR-0162). */
+	clipboardReads: ClipboardReadGate;
+	/** The copied-files token this document's own permitted read received. */
+	clipboardFilesToken?: string;
 };
 
 export type CreateServerUiWindowOptions = {
@@ -144,6 +149,24 @@ export function assertBoundServerUiEvent(
 	event: IpcMainEvent | IpcMainInvokeEvent,
 ): void {
 	bindingForEvent(event);
+}
+
+const CLIPBOARD_READ_REFUSED = 'Clipboard reads need a paste.';
+
+/** Spend the document's paste grant, or refuse without touching the
+ * clipboard. The window must still be focused when the read lands. */
+function consumeClipboardRead(binding: ServerUiBinding): void {
+	const granted = binding.clipboardReads.consume();
+	if (!granted || !binding.window.isFocused())
+		throw new Error(CLIPBOARD_READ_REFUSED);
+}
+
+/** Edit › Paste is a paste the host performs itself, so it arms the grant of
+ * the bound document it pastes into before raising the native paste. */
+export function grantServerUiClipboardRead(webContents: WebContents): void {
+	const binding = bindings.get(webContents.id);
+	if (binding === undefined || binding.window.isDestroyed()) return;
+	binding.clipboardReads.grant();
 }
 
 function installIpcHandlers(): void {
@@ -229,15 +252,21 @@ function installIpcHandlers(): void {
 	);
 	ipcMain.handle(SERVER_UI_READ_TERMINAL_CLIPBOARD_CHANNEL, async (event) => {
 		const binding = bindingForEvent(event);
+		consumeClipboardRead(binding);
 		return (await binding.readTerminalClipboard?.()) ?? '';
 	});
 	ipcMain.handle(
 		SERVER_UI_READ_TERMINAL_CLIPBOARD_FOR_UPLOAD_CHANNEL,
 		async (event) => {
 			const binding = bindingForEvent(event);
-			return (
-				(await binding.readTerminalClipboardForUpload?.()) ?? { kind: 'empty' }
-			);
+			consumeClipboardRead(binding);
+			binding.clipboardFilesToken = undefined;
+			const contents = (await binding.readTerminalClipboardForUpload?.()) ?? {
+				kind: 'empty' as const,
+			};
+			if (contents.kind === 'files')
+				binding.clipboardFilesToken = contents.token;
+			return contents;
 		},
 	);
 	ipcMain.handle(
@@ -252,6 +281,13 @@ function installIpcHandlers(): void {
 			const binding = bindingForEvent(event);
 			if (binding.readTerminalClipboardFilePart === undefined)
 				throw new Error('Clipboard file reads are unavailable.');
+			// Only the document whose paste listed the files may read them, and
+			// only until it is replaced (ADR-0162).
+			if (
+				binding.clipboardFilesToken === undefined ||
+				token !== binding.clipboardFilesToken
+			)
+				throw new Error('The copied files are no longer available.');
 			return binding.readTerminalClipboardFilePart(token, file, offset, length);
 		},
 	);
@@ -395,6 +431,7 @@ export function bindServerUiWindow(
 		window,
 		lifecycle,
 		fileSaves: createFileSaves(window),
+		clipboardReads: new ClipboardReadGate(process.platform === 'darwin'),
 	};
 	bindings.set(webContentsId, binding);
 	// Saves belong to one document (ADR-0130). The lifecycle ends them on server
@@ -402,6 +439,8 @@ export function bindServerUiWindow(
 	// keeps this binding, so a replaced document gets a fresh registry and the
 	// old one's tokens and pending dialogs end with it.
 	const replaceFileSaves = () => {
+		binding.clipboardReads.clear();
+		binding.clipboardFilesToken = undefined;
 		binding.clipboardSync?.stop(binding);
 		const ended = binding.fileSaves;
 		binding.fileSaves = createFileSaves(window);
@@ -424,6 +463,24 @@ export function bindServerUiWindow(
 		stopClipboard();
 		window.off('hide', stopClipboard);
 		window.off('minimize', stopClipboard);
+	});
+	// Electron raises these for real input only; page script cannot. They see
+	// a key before the page and any menu accelerator does.
+	const observeKey = (_event: Event, input: Electron.Input) =>
+		binding.clipboardReads.observeKey(input);
+	const observeMouse = (_event: Event, input: Electron.MouseInputEvent) =>
+		binding.clipboardReads.observeMouse(input);
+	const forgetClipboardGestures = () => binding.clipboardReads.clear();
+	targetWebContents.on('before-input-event', observeKey);
+	targetWebContents.on('before-mouse-event', observeMouse);
+	window.on('blur', forgetClipboardGestures);
+	lifecycle.add('clipboard-reads', () => {
+		binding.clipboardReads.clear();
+		binding.clipboardFilesToken = undefined;
+		if (!window.isDestroyed()) window.off('blur', forgetClipboardGestures);
+		if (targetWebContentsDestroyed) return;
+		targetWebContents.off('before-input-event', observeKey);
+		targetWebContents.off('before-mouse-event', observeMouse);
 	});
 	lifecycle.add('file-saves', () => {
 		void binding.fileSaves.dispose();
