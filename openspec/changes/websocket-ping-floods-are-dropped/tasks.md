@@ -11,7 +11,7 @@
 
 ## 3. Verify
 
-- [x] 3.1 Rerun the regression test on 8.23.1. Verified by both tests passing.
-- [ ] 3.2 Run `npm run test --workspace @terminay/server` (bounded `node --test`), `npm run typecheck` and `npm run lint`. Verified by all three exiting 0.
+- [x] 3.1 Rerun the regression test on 8.23.1. Verified by both tests passing, including a second client on the same relay staying connected and answered while the flooding peer is dropped.
+- [x] 3.2 Run `npm run test --workspace @terminay/server` (bounded `node --test`), `npm run typecheck` and `npm run lint`. Verified by all three exiting 0.
 - [ ] 3.3 Rely on CI for Desktop: the Electron build, E2E shards and packaged macOS startup smoke exercise the `electron/remote` clients on the new `ws`. Verified by every PR status reading `success` or `skipped`.
-- [ ] 3.4 Run `openspec validate --all`. Verified by it exiting 0.
+- [x] 3.4 Run `openspec validate --all`. Verified by it exiting 0.

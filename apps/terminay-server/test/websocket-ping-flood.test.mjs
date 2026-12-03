@@ -33,21 +33,28 @@ async function connectToRelay(t) {
 	await new Promise((resolveListen) =>
 		http.listen(0, '127.0.0.1', resolveListen),
 	);
-	const socket = new WebSocket(`ws://127.0.0.1:${http.address().port}/signal`, {
-		headers: { host: SESSION_HOST },
-	});
+	const sockets = [];
 	t.after(async () => {
-		socket.terminate();
+		for (const socket of sockets) socket.terminate();
 		await relay.close();
 		await new Promise((resolveClose) => http.close(resolveClose));
 	});
-	socket.on('error', () => {});
-	await once(socket, 'open');
-	return { relay, socket };
+	const connect = async () => {
+		const socket = new WebSocket(
+			`ws://127.0.0.1:${http.address().port}/signal`,
+			{ headers: { host: SESSION_HOST } },
+		);
+		sockets.push(socket);
+		socket.on('error', () => {});
+		await once(socket, 'open');
+		return socket;
+	};
+	return { relay, socket: await connect(), connect };
 }
 
 test('a peer that floods pings without reading the pongs is disconnected', async (t) => {
-	const { relay, socket } = await connectToRelay(t);
+	const { relay, socket, connect } = await connectToRelay(t);
+	const bystander = await connect();
 
 	// Stop reading: once the kernel buffers fill, every pong the server answers
 	// with stays queued on its side.
@@ -84,7 +91,11 @@ test('a peer that floods pings without reading the pongs is disconnected', async
 		sent > 1_000,
 		`dropped after only ${sent} pings, before the kernel buffers could fill`,
 	);
-	assert.equal(relay.status().connections, 0);
+	// Only the flooding peer is dropped; another connection keeps working.
+	assert.equal(relay.status().connections, 1);
+	assert.equal(bystander.readyState, WebSocket.OPEN);
+	bystander.ping();
+	await once(bystander, 'pong');
 });
 
 test('a peer that reads its pongs and pings in batches under the cap stays connected', async (t) => {
