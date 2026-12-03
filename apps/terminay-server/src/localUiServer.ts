@@ -33,6 +33,7 @@ import {
 } from '@terminay/server-core/ui-bundle';
 import { type WebSocket, WebSocketServer } from 'ws';
 import { ServerWebSocketByteTransport } from './webSocketByteTransport.js';
+import { WEBSOCKET_PONG_LIMIT } from './webSocketPongLimit.js';
 
 export interface LocalUiServerOptions {
 	/** Optional verified UI bundle root. Protocol-only listeners do not need one. */
@@ -273,6 +274,7 @@ export class LocalUiServer {
 			.update(options.authToken, 'utf8')
 			.digest();
 		this.wsServer = new WebSocketServer({
+			...WEBSOCKET_PONG_LIMIT,
 			noServer: true,
 			maxPayload: limits.maxFrameBytes,
 			handleProtocols: (protocols) =>

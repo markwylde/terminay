@@ -234,7 +234,7 @@
 		"rrweb": "2.2.2",
 		"rrweb-snapshot": "2.2.2",
 		"selfsigned": "^5.5.0",
-		"ws": "^8.22.2"
+		"ws": "^8.23.1"
 	},
 	"overrides": {
 		"@markwylde/all-your-agents": {

@@ -34,6 +34,10 @@ import {
 } from '@terminay/server-core/remote';
 import { WebSocket } from 'ws';
 import {
+	WEBSOCKET_PONG_LIMIT,
+	type WebSocketPongLimitOptions,
+} from '../webSocketPongLimit.js';
+import {
 	createDeviceHostReadyMessage,
 	type HostedHostKey,
 } from './hostedHostKey.js';
@@ -1033,7 +1037,9 @@ function openSignalSocket(
 	const connectUrl = signal?.connectHost
 		? `${url.protocol}//${formatConnectHost(signal.connectHost, url.port)}${url.pathname}`
 		: signalingUrl;
-	const socketOptions: WebSocket.ClientOptions & { servername?: string } = {
+	const socketOptions: WebSocket.ClientOptions &
+		WebSocketPongLimitOptions & { servername?: string } = {
+		...WEBSOCKET_PONG_LIMIT,
 		headers: { Host: url.host },
 		origin,
 		servername: url.hostname,
