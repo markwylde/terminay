@@ -193,7 +193,10 @@ import {
 	type TerminalOperationRegistry,
 } from './terminalService/protocol.js';
 import { TerminalService } from './terminalService/service.js';
-import type { TerminalSessionLifecycle } from './terminalService/types.js';
+import type {
+	TerminalIdentity,
+	TerminalSessionLifecycle,
+} from './terminalService/types.js';
 import {
 	type PtyFactory,
 	TERMINAL_CLOSE_OBSERVATION_TIMEOUT_MS,
@@ -2406,6 +2409,14 @@ export function createServerCoreComposition(
 		options.sessionHolder === undefined || options.workspace === undefined
 			? undefined
 			: releaseClosedHeldSessions(options.workspace, options.sessionHolder);
+	// A terminal is let go once its panel has closed and it has ended, and
+	// whatever it held elsewhere goes with it (#730).
+	const unbindClosedTerminalRelease = bindClosedTerminalRelease({
+		terminal,
+		workspace: options.workspace,
+		retireIdentity: (identity) => terminalOperations.retireIdentity(identity),
+		activity: options.activity,
+	});
 	let unsubscribeBackgroundLimit: (() => void) | undefined;
 
 	const endAllTerminalSessions = async (): Promise<void> => {
@@ -2483,6 +2494,7 @@ export function createServerCoreComposition(
 			);
 			await attempt(() => options.sessionHolder?.detach());
 			await attempt(() => unsubscribeHeldSessionRelease?.());
+			await attempt(() => unbindClosedTerminalRelease());
 			await attempt(() => unsubscribeBackgroundLimit?.());
 			await attempt(() => unsubscribeTerminalTitleSetting?.());
 			await attempt(() => unbindTerminalTitles?.());
@@ -2641,6 +2653,68 @@ function endedSessionWithOpenPanel(
 				panel.projectId === identity.projectId &&
 				panel.sessionId === identity.sessionId,
 		);
+	};
+}
+
+/**
+ * Let a terminal go once its record has left the workspace and it has ended.
+ * One still running when its panel closes is let go after its exit, unless it
+ * has a panel again by then. The release waits one macrotask after the exit
+ * so exit observers, such as an automation run capturing its output tail,
+ * still read it. Every release, including those the service makes to bound
+ * ended sessions, retires the terminal's protocol and activity state.
+ */
+export function bindClosedTerminalRelease(options: {
+	readonly terminal: TerminalService;
+	readonly workspace: WorkspaceStore | undefined;
+	readonly retireIdentity: (identity: TerminalIdentity) => void;
+	readonly activity?: TerminalActivityService | undefined;
+}): () => void {
+	const { terminal, workspace } = options;
+	const unsubscribeRelease = terminal.onRelease((identity) => {
+		try {
+			options.retireIdentity(identity);
+		} catch {
+			/* a protocol cleanup failure cannot keep a session */
+		}
+		try {
+			options.activity?.releaseSession(identity);
+		} catch {
+			/* nor can an activity cleanup failure */
+		}
+	});
+	if (workspace === undefined) return unsubscribeRelease;
+	const closedWhileRunning = new Set<string>();
+	const timers = new Set<ReturnType<typeof setTimeout>>();
+	const releaseIfClosed = (sessionId: string): void => {
+		if (workspace.state.terminalSessions[sessionId] !== undefined) return;
+		terminal.releaseSession(sessionId);
+	};
+	const unsubscribeWorkspace = workspace.subscribe((_event, record) => {
+		for (const id of record.removed.terminalSessions ?? []) {
+			const session = terminal.getSession(id);
+			if (session === undefined) continue;
+			if (session.status === 'running') closedWhileRunning.add(id);
+			else terminal.releaseSession(id);
+		}
+	});
+	const unsubscribeEvents = terminal.onEvent((event) => {
+		if (event.type !== 'exit' || !closedWhileRunning.delete(event.sessionId))
+			return;
+		const timer = setTimeout(() => {
+			timers.delete(timer);
+			releaseIfClosed(event.sessionId);
+		}, 0);
+		(timer as { unref?: () => void }).unref?.();
+		timers.add(timer);
+	});
+	return () => {
+		unsubscribeWorkspace();
+		unsubscribeEvents();
+		unsubscribeRelease();
+		for (const timer of timers) clearTimeout(timer);
+		timers.clear();
+		closedWhileRunning.clear();
 	};
 }
 

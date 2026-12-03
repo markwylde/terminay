@@ -527,6 +527,14 @@ export class TerminalActivityReducer {
 		return event;
 	}
 
+	/** Forget a terminal its server has let go, fence included: nothing more
+	 * can arrive for it. */
+	release(sessionId: string): void {
+		assertSessionId(sessionId);
+		this.sessionsById.delete(sessionId);
+		this.exited.delete(sessionId);
+	}
+
 	terminalExited(
 		sessionId: string,
 		options: { readonly now?: number; readonly projectId?: string } = {},

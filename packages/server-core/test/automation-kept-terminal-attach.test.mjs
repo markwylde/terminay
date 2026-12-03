@@ -127,12 +127,14 @@ test("an exited automation-space terminal with an open panel attaches read-only 
       /not found/,
     );
 
-    // Once a person closes the terminal it is no longer retained for viewing.
+    // Once a person closes the terminal it is no longer retained for viewing:
+    // the server lets it go, output and all (#730).
     const panelId = Object.values(workspace.state.panels).find((panel) => panel.sessionId === sessionId).id;
     assert.equal(workspace.apply({ commandId: "close", command: { type: "panel.close", panelId } }).ok, true);
+    assert.equal(composition.terminal.getSession(sessionId), undefined);
     await assert.rejects(
       capable.client.command("terminal.attach", { identity: identity(SPACE, sessionId), clientId: "capable", fromPosition: 0, readOnly: true }, { commandId: "after-close" }),
-      /has exited/,
+      /not found/,
     );
   } finally {
     await Promise.all([capable.client.close().catch(() => undefined), legacy.client.close().catch(() => undefined)]);
