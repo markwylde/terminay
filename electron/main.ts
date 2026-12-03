@@ -251,6 +251,7 @@ import { FileBufferService } from './fileViewer/fileBufferService';
 import { FileWatchService } from './fileViewer/fileWatchService';
 import { GitDiffService } from './fileViewer/gitDiffService';
 import { registerFileViewerIpcHandlers } from './fileViewer/ipc';
+import { runDesktopShutdown } from './desktopShutdown';
 import { createGracefulQuitHandler } from './gracefulQuit';
 import {
 	appQuitChoice,
@@ -6168,60 +6169,19 @@ const handleBeforeQuit = createGracefulQuitHandler({
 				? app.quit()
 				: appUpdater.finishQuit(() => app.quit()),
 	},
-	shutdown: async () => {
-		let clean = false;
-		try {
-			await desktopDiagnostics.record(
-				{
-					component: 'local-server',
-					event: 'local-server.stopping',
-					severity: 'info',
-					source: 'local-server',
-				},
-				{ channel: 'lifecycle' },
-			);
-			// Stopping the endpoint revokes every capability. Terminals that are
-			// being kept must still hold theirs when the next process starts, so
-			// the saved copy stops following before that happens.
-			mcpHost?.stopPersisting();
-			if (endTerminalsOnQuit) {
-				await serverTerminalAuthority?.endAllTerminalSessions();
-				mcpHost?.forgetSaved();
-			}
-			await Promise.all([
-				mcpHost?.stop(),
-				desktopRemoteExposure?.shutdown(),
-				serverTerminalAuthority?.shutdown(),
-			]);
-			await desktopDiagnostics.record(
-				{
-					component: 'local-server',
-					event: 'local-server.stopped',
-					severity: 'info',
-					source: 'local-server',
-				},
-				{ channel: 'lifecycle' },
-			);
-			clean = true;
-		} catch (error) {
-			await desktopDiagnostics.record(
-				{
-					component: 'local-server',
-					event: 'local-server.failed',
-					message: error,
-					severity: 'error',
-					source: 'local-server',
-				},
-				{ channel: 'lifecycle' },
-			);
-			throw error;
-		} finally {
-			unbindFatalProcessDiagnostics();
-			unbindAppChildDiagnostics();
-			await desktopPerformanceLogging.close();
-			await desktopDiagnostics.close({ clean });
-		}
-	},
+	shutdown: () =>
+		runDesktopShutdown({
+			closeLast: async () => {
+				unbindFatalProcessDiagnostics();
+				unbindAppChildDiagnostics();
+				await desktopPerformanceLogging.close();
+			},
+			diagnostics: desktopDiagnostics,
+			endTerminals: endTerminalsOnQuit,
+			mcpHost,
+			remoteExposure: desktopRemoteExposure,
+			terminalAuthority: serverTerminalAuthority,
+		}),
 	onShutdownError: (error) => {
 		console.error('[shutdown] graceful cleanup failed', error);
 	},

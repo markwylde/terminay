@@ -103,12 +103,10 @@ test('before-quit follows the plan and only End ends terminals', async () => {
 	assert.match(handler, /endTerminalsOnQuit = choice === 'end'/);
 	assert.match(handler, /if \(choice === 'cancel'\) \{\s*appUpdater\?\.cancelRestartToUpdate\(\);\s*return;/);
 
+	// The sequence itself is exercised in desktop-shutdown.test.mjs; here the
+	// quit handler must hand it the person's choice.
 	const shutdown = main.slice(main.indexOf('const handleBeforeQuit = createGracefulQuitHandler'));
-	const end = shutdown.indexOf('if (endTerminalsOnQuit)');
-	const stop = shutdown.indexOf('serverTerminalAuthority?.shutdown()');
-	assert.ok(end > 0 && end < stop, 'terminals must be ended before the server shuts down');
-	assert.match(
-		shutdown.slice(end, stop),
-		/await serverTerminalAuthority\?\.endAllTerminalSessions\(\)/,
-	);
+	assert.match(shutdown, /runDesktopShutdown\(\{/);
+	assert.match(shutdown, /endTerminals: endTerminalsOnQuit/);
+	assert.match(shutdown, /terminalAuthority: serverTerminalAuthority/);
 });
