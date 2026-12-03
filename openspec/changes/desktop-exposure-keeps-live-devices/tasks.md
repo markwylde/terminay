@@ -5,9 +5,9 @@
 
 ## 2. Fix
 
-- [x] 2.1 `electron/remote/serverOwnedExposure.ts`: hold `restingDevices` (from `initialDevices`); the default factory restores the list it is given; `toggle()` passes the old exposure's list captured before shutdown. Verified by the rotate and new-origin cases passing.
+- [x] 2.1 `electron/remote/serverOwnedExposure.ts`: hold `restingDevices` (from `initialDevices`); the default factory restores the list it is given; `toggle()` builds the new exposure from the old one's list, read after its shutdown. Verified by the rotate and new-origin cases passing.
 - [x] 2.2 `rotate()` reconciles the candidate with the current exposure just before the swap (restore missing records, revoke devices revoked on the current exposure). Verified by the revoke-during-rotate case passing.
-- [x] 2.3 `resetIdentity()` with no exposure revokes and saves every resting device. Verified by the reset-before-exposure case passing.
+- [x] 2.3 `resetIdentity()` with no exposure revokes and saves every resting device; when exposed, its replacement revokes every device it carries, including one paired during the replacement. Verified by the reset cases passing (the during-reset case fails without the revoke-everything reconciliation).
 - [x] 2.4 Add the test to `npm run test:desktop-pairing` (run in CI by `npm run smoke`). Verified by `timeout 600 npm run test:desktop-pairing` passing locally.
 
 ## 3. Checks

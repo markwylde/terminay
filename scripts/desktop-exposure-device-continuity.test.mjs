@@ -19,6 +19,7 @@ import { build } from 'esbuild';
 const cacheDir = join(process.cwd(), 'node_modules', '.cache');
 await mkdir(cacheDir, { recursive: true });
 const outDir = await mkdtemp(join(cacheDir, 'terminay-exposure-devices-'));
+test.after(() => rm(outDir, { recursive: true, force: true }));
 const outfile = join(outDir, 'serverOwnedExposure.mjs');
 await build({
 	banner: {
@@ -33,7 +34,6 @@ await build({
 	target: 'node20',
 });
 const { DesktopServerOwnedExposure } = await import(pathToFileURL(outfile).href);
-test.after(() => rm(outDir, { recursive: true, force: true }));
 
 function publicKeyPem() {
 	return generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({
@@ -177,6 +177,17 @@ test('resetting identity while exposed leaves every device revoked after the rot
 	const revoked = { 'device-revoked': 'revoked', 'device-other': 'revoked', 'device-new': 'revoked' };
 	assert.deepEqual(trust(desktop.exposure.devices.list()), revoked);
 	assert.deepEqual(trust(persisted.at(-1) ?? []), revoked);
+	await desktop.shutdown();
+});
+
+test('a device paired while a reset connects its new exposure is revoked too', async () => {
+	const { desktop, persisted } = createDesktop();
+	await desktop.toggle();
+	desktop.whileRegistering = async () => pair(desktop.exposure, 'device-new');
+	await desktop.resetIdentity();
+	const revoked = { 'device-revoked': 'revoked', 'device-other': 'revoked', 'device-new': 'revoked' };
+	assert.deepEqual(trust(desktop.exposure.devices.list()), revoked, 'live exposure');
+	assert.deepEqual(trust(persisted.at(-1) ?? []), revoked, 'saved device list');
 	await desktop.shutdown();
 });
 

@@ -26,7 +26,11 @@ export interface DesktopServerOwnedExposureOptions {
 		transport: ByteTransport,
 		client: AuthenticatedClient,
 	) => ServerConnectionLike;
-	readonly createExposure?: (sessionOrigin: string) => ServerRemoteExposure;
+	/** Builds an exposure holding `devices`. */
+	readonly createExposure?: (
+		sessionOrigin: string,
+		devices: RegisteredDevices,
+	) => ServerRemoteExposure;
 	readonly ensureWebRtcRuntimeAvailable?: () => void | Promise<void>;
 	readonly getUiArchive?: () => Promise<MinimalArchive> | MinimalArchive;
 	/** Loads the host key lazily so a missing OS protector refuses exposure
@@ -227,6 +231,15 @@ export class DesktopServerOwnedExposure {
 	}
 
 	async rotate(): Promise<RemoteAccessStatus> {
+		return this.replaceExposure(false);
+	}
+
+	/** Builds a new exposure beside the current one and swaps to it. With
+	 * `revokeEverything`, every device the new exposure holds is revoked,
+	 * including any paired on the current exposure while the new one connected. */
+	private async replaceExposure(
+		revokeEverything: boolean,
+	): Promise<RemoteAccessStatus> {
 		const current = this.requireExposure();
 		if (current.status.exposure.state !== 'exposed')
 			throw new Error('Remote access is not exposed.');
@@ -250,12 +263,19 @@ export class DesktopServerOwnedExposure {
 		await current.shutdown();
 		// The current exposure kept serving while the candidate connected: bring
 		// over what changed since, with no await before the swap.
-		const revokedSince = carryDevices(current, candidate);
+		const revokedSince = carryDevices(current, candidate, revokeEverything);
 		this.exposure = candidate;
 		this.hosted = hosted;
 		this.hostedConnections = [];
 		// Close anything the candidate admitted for a device revoked meanwhile.
-		for (const deviceId of revokedSince) await candidate.revokeDevice(deviceId);
+		// The swap is done; one device's failure must not leave the rest open.
+		for (const deviceId of revokedSince) {
+			try {
+				await candidate.revokeDevice(deviceId);
+			} catch {
+				// The registry already refuses the device; only its peers stay.
+			}
+		}
 		return this.getStatus();
 	}
 
@@ -306,7 +326,8 @@ export class DesktopServerOwnedExposure {
 		}
 		this.hostKey = store.rotate();
 		if (exposure?.status.exposure.state === 'exposed') {
-			await this.rotate();
+			await this.replaceExposure(true);
+			this.persistDevices?.(this.requireExposure().devices.list());
 		}
 		this.onStatusChanged?.();
 		return this.getStatus();
@@ -443,19 +464,22 @@ export class DesktopServerOwnedExposure {
 
 /**
  * Makes `to` hold every device record `from` holds: a record it lacks is
- * added, and a device revoked in `from` is revoked in `to`. Returns the
- * devices revoked here.
+ * added, and a device revoked in `from` (or every device, with
+ * `revokeEverything`) is revoked in `to`. Returns the devices revoked here.
  */
 function carryDevices(
 	from: ServerRemoteExposure,
 	to: ServerRemoteExposure,
+	revokeEverything: boolean,
 ): string[] {
-	const revoked: string[] = [];
-	for (const device of from.devices.list()) {
-		const existing = to.devices.get(device.deviceId);
-		if (existing === undefined) {
+	for (const device of from.devices.list())
+		if (to.devices.get(device.deviceId) === undefined)
 			to.devices.restore([device]);
-		} else if (device.revokedAt !== null && existing.revokedAt === null) {
+	const revoked: string[] = [];
+	for (const device of to.devices.list()) {
+		if (device.revokedAt !== null) continue;
+		const source = from.devices.get(device.deviceId);
+		if (revokeEverything || (source !== undefined && source.revokedAt !== null)) {
 			to.devices.revokeDevice(device.deviceId);
 			revoked.push(device.deviceId);
 		}
