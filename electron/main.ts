@@ -301,6 +301,7 @@ import {
 	assertBoundServerUiEvent,
 	bindServerUiWindow,
 	getServerUiPartitionName,
+	grantServerUiClipboardRead,
 	releaseServerUiWindowBinding,
 } from './serverUiHost';
 import { secureSession } from './sessionSecurity';
@@ -3629,7 +3630,29 @@ function createAppMenu(
 					click: (_menuItem, browserWindow) =>
 						sendCopyRequestToFocusedWindow(browserWindow ?? undefined),
 				},
-				{ role: 'paste' },
+				{
+					// A server UI reads the clipboard only for a paste the host saw
+					// (ADR-0162), so this is the host's own paste, not a role.
+					label: 'Paste',
+					accelerator: 'CmdOrCtrl+V',
+					click: (_menuItem, browserWindow) => {
+						const focused =
+							webContents.getFocusedWebContents() ??
+							(browserWindow instanceof BrowserWindow
+								? browserWindow.webContents
+								: undefined);
+						const target =
+							focused === undefined || focused.isDestroyed()
+								? undefined
+								: focused;
+						if (target !== undefined) grantServerUiClipboardRead(target);
+						// macOS sends paste: to the first responder, so a native
+						// dialog's field over the page still receives it.
+						if (process.platform === 'darwin')
+							Menu.sendActionToFirstResponder('paste:');
+						else target?.paste();
+					},
+				},
 				{ role: 'selectAll' },
 			],
 		},

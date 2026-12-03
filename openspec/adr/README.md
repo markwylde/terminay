@@ -170,3 +170,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0159](./0159-management-windows-are-not-modal-and-dialogs-are.md) | A management window leaves the page usable, and only a dialog is modal | accepted, supersedes 0053 in part | 2026-12-01 |
 | [0160](./0160-a-file-outside-the-project-is-read-through-a-terminal-scoped-single-file-grant.md) | A file outside the project is read through a terminal-scoped, single-file grant | accepted | 2026-12-02 |
 | [0161](./0161-an-agent-opens-a-server-desktop-tab-through-its-client-and-learns-only-its-state.md) | An agent opens a server desktop tab through its client and learns only the desktop's state | accepted, supersedes 0146 in part | 2026-12-02 |
+| [0162](./0162-a-server-ui-reads-the-clipboard-only-for-a-paste-the-host-saw.md) | A server UI reads the clipboard only for a paste the host saw | accepted, supersedes 0132 in part | 2026-12-03 |
