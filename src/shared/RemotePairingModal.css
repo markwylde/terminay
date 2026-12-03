@@ -239,10 +239,3 @@
 	letter-spacing: 0.3em;
 	padding-left: 0.3em;
 }
-
-.remote-pairing-modal__approval-actions {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	gap: 8px;
-}

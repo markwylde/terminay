@@ -12,6 +12,7 @@ import {
 	ColumnHeads,
 	Composer,
 	Confirm,
+	DialogActions,
 	Dark,
 	ContextMenu,
 	cutPath,
@@ -64,6 +65,7 @@ import {
 	usePageWide,
 	useToast,
 } from '../src/index.ts';
+import { Layer, useOnlyOverlay, useRoot } from '../src/root.tsx';
 
 export type Entry = {
 	id: string;
@@ -743,11 +745,41 @@ function DarkDemo() {
 	);
 }
 
+/** A product dialog of its own, with three buttons in `DialogActions`: they end on the verb and wrap there. */
+function UpdateDialog({ open, onClose }: { open: boolean; onClose: (said: string) => void }) {
+	const { narrow } = useRoot();
+	useOnlyOverlay(open, () => onClose('Later'));
+	if (!open) return null;
+	return (
+		<Layer>
+			<div className="tds-scrim" data-dim="" onPointerDown={() => onClose('Later')} />
+			<div
+				className="tds-dialog"
+				role="dialog"
+				aria-modal="true"
+				aria-label="Update ready"
+				data-wide={narrow ? undefined : ''}
+			>
+				<h2>Terminay 4.2 is ready</h2>
+				<p>Restarting keeps your terminals running.</p>
+				<DialogActions>
+					<Button onClick={() => onClose('Opened release page')}>Open release page</Button>
+					<Button onClick={() => onClose('Later')}>Later</Button>
+					<Button kind="primary" onClick={() => onClose('Restarted')}>
+						Restart to update
+					</Button>
+				</DialogActions>
+			</div>
+		</Layer>
+	);
+}
+
 function DialogsDemo() {
 	const [open, setOpen] = useState(false);
 	const [asking, setAsking] = useState(false);
 	const [panels, setPanels] = useState('move');
 	const [answer, setAnswer] = useState('');
+	const [update, setUpdate] = useState(false);
 	const ask = useConfirm();
 	return (
 		<Page header={<PageHeader title="Confirm" />}>
@@ -776,6 +808,7 @@ function DialogsDemo() {
 				<Button kind="danger" onClick={() => setAsking(true)}>
 					Delete worktree…
 				</Button>
+				<Button onClick={() => setUpdate(true)}>Update ready…</Button>
 			</Actions>
 			<Text>
 				<span role="status">{answer}</span>
@@ -809,6 +842,13 @@ function DialogsDemo() {
 				onAnswer={(yes) => {
 					setOpen(false);
 					setAnswer(yes ? 'Deleted' : 'Kept');
+				}}
+			/>
+			<UpdateDialog
+				open={update}
+				onClose={(said) => {
+					setUpdate(false);
+					setAnswer(said);
 				}}
 			/>
 		</Page>
@@ -1045,7 +1085,7 @@ export const entries: Entry[] = [
 	{ id: 'buttons', title: 'Buttons', group: 'Controls', components: ['Button', 'IconButton', 'Actions'], Demo: ButtonsDemo },
 	{ id: 'fields', title: 'Fields', group: 'Controls', components: ['Field', 'Choice', 'SwitchRow'], Demo: FieldsDemo },
 	{ id: 'menus', title: 'Menus', group: 'Controls', components: ['MenuButton', 'ContextMenu', 'Popup'], Demo: MenusDemo },
-	{ id: 'confirm', title: 'Confirm', group: 'Controls', components: ['Confirm', 'ConfirmProvider', 'DesignRoot'], Demo: DialogsDemo },
+	{ id: 'confirm', title: 'Confirm', group: 'Controls', components: ['Confirm', 'ConfirmProvider', 'DesignRoot', 'DialogActions'], Demo: DialogsDemo },
 	{ id: 'dark', title: 'Dark surface', group: 'Pages', components: ['Dark'], Demo: DarkDemo },
 	{ id: 'toast', title: 'Toast', group: 'Controls', components: [], Demo: ToastDemo },
 	{ id: 'status', title: 'Status', group: 'States', components: ['Status', 'StatusDot', 'Avatar', 'Icon'], Demo: StatusDemo },

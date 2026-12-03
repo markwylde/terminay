@@ -35,6 +35,7 @@ Each rule has a **Do**, a **Don't** and what checks it. `npm run design-system` 
 | An action | `Button`, `IconButton` | a styled `button` |
 | More actions | `MenuButton`, `ContextMenu` with `useContextMenu` | a floating card |
 | A question | `Confirm` or `useConfirm` | `window.confirm`, or asking when Undo would do |
+| A dialog's buttons | `DialogActions`: any others, the way back, then the verb last | `Actions` in a dialog, or the verb first |
 | Something that happened | `useToast` | a toast for an error |
 | A status | `Status`, `StatusDot` | a colour of your own, or a word outside the eight |
 | Loading, empty, error | `Placeholder`, `EmptyState`, `Banner` | a centred paragraph |

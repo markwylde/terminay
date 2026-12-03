@@ -290,14 +290,6 @@
 	margin: 8px 0;
 }
 
-.worktree-sign-in-dialog .tds-actions,
-.worktree-sign-in-dialog__actions {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px;
-	margin-top: 16px;
-}
-
 /* The sidebar is a dense tool: its empty sentence is the size of its rows. */
 .git-panel__message .tds-empty {
 	padding-block: 8px;

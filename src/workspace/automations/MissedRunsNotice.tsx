@@ -8,7 +8,7 @@
  */
 
 import {
-	Actions,
+	DialogActions,
 	Banner,
 	Button,
 	Dark,
@@ -107,7 +107,7 @@ export function MissedRunsNotice({ automations }: MissedRunsNoticeProps) {
 							}),
 						)}
 					</Form>
-					<Actions>
+					<DialogActions inset>
 						<Button
 							kind="primary"
 							off={busy}
@@ -123,7 +123,7 @@ export function MissedRunsNotice({ automations }: MissedRunsNoticeProps) {
 						>
 							Dismiss
 						</Button>
-					</Actions>
+					</DialogActions>
 				</div>
 			</div>
 		</Dark>

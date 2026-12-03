@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent } from 'react'
-import { Actions, Button, CardPart, Choice, Dark, Field, Form, Page, Section, SwitchRow } from '@terminay/design-system'
+import { Button, CardPart, Choice, Dark, DialogActions, Field, Form, Page, Section, SwitchRow } from '@terminay/design-system'
 import type { EditWindowState, ProjectEditWindowResult, TerminalEditWindowResult } from '../types/terminay'
 import '../components/editTabWindow.css'
 
@@ -120,7 +120,7 @@ export function SharedEditTabRouteBody({ state, onCancel, onSubmit }: SharedEdit
           </div></CardPart>
         </Form>
       </Section>
-      <Actions><Button kind="primary" busy={isSaving} onClick={() => void save()}>Save</Button><Button off={isSaving} onClick={onCancel}>Cancel</Button></Actions>
+      <DialogActions inset><Button off={isSaving} onClick={onCancel}>Cancel</Button><Button kind="primary" busy={isSaving} onClick={() => void save()}>Save</Button></DialogActions>
     </Page>
   </div></Dark>
 }

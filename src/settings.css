@@ -342,7 +342,7 @@
 .shell-profile-editor > .tds-page { flex: 1 1 auto; min-height: 0; height: auto; }
 .shell-profile-editor .tds-form { padding-bottom: 0; }
 .shell-profile-editor__footer { position: sticky; bottom: 0; margin-top: 8px; border-top: 1px solid var(--tds-line); background: var(--tds-page); }
-.shell-profile-editor__footer .tds-actions { padding-block: 12px; }
+.shell-profile-editor__footer .tds-dialog-actions { padding-block: 12px; }
 /* A row of the list: its field, then the way to remove it. The field is the
    package's, laid in the row instead of across the card. */
 .shell-profile-rows { display: grid; gap: 8px; justify-items: start; }
@@ -785,11 +785,6 @@
   color: var(--settings-text-muted);
   font-size: 13px;
   line-height: 1.5;
-}
-
-.settings-modal-actions {
-  justify-content: flex-end;
-  margin-top: var(--settings-space-5);
 }
 
 /* Readable device names; the full user agent on request. */

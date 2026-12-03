@@ -7,6 +7,7 @@ import type {
 } from '@terminay/client-core';
 import {
 	Actions,
+	DialogActions,
 	Banner,
 	Button,
 	CardPart,
@@ -588,14 +589,14 @@ export function ShellProfilesSettings({ client, serverIdentity }: ShellProfilesS
 								</Form>
 							</Section>
 							<footer className="shell-profile-editor__footer">
-								<Actions>
-									<Button kind="primary" busy={busy} onClick={() => void saveProfile()}>
-										Validate and save
-									</Button>
+								<DialogActions inset>
 									<Button off={busy} onClick={() => setEditing(null)}>
 										Cancel
 									</Button>
-								</Actions>
+									<Button kind="primary" busy={busy} onClick={() => void saveProfile()}>
+										Validate and save
+									</Button>
+								</DialogActions>
 							</footer>
 						</Page>
 					</div>

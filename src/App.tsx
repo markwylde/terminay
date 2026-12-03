@@ -307,11 +307,11 @@ import {
 	type TerminalNoteSync,
 } from './workspace/terminalNoteSync';
 import {
-	Actions,
 	Button,
 	CardPart,
 	Choice,
 	Code,
+	DialogActions,
 	Field,
 	Form,
 	SwitchRow,
@@ -1663,12 +1663,12 @@ function FileExplorerNameModal({
 						help={dialog.description}
 						error={missing ? 'Enter a name.' : undefined}
 					/>
-					<Actions>
+					<DialogActions inset>
+						<Button onClick={onCancel}>Cancel</Button>
 						<Button kind="primary" type="submit">
 							{dialog.submitLabel}
 						</Button>
-						<Button onClick={onCancel}>Cancel</Button>
-					</Actions>
+					</DialogActions>
 				</div>
 			</form>
 		</ModalBackdrop>
@@ -6833,12 +6833,12 @@ const ProjectWorkspace = memo(forwardRef<
 											)}
 										</Code>
 									</CardPart>
-									<Actions>
+									<DialogActions inset>
+										<Button onClick={closeMacroParameterModal}>Cancel</Button>
 										<Button kind="primary" type="submit">
 											Type macro
 										</Button>
-										<Button onClick={closeMacroParameterModal}>Cancel</Button>
-									</Actions>
+									</DialogActions>
 								</Form>
 							</div>
 						</div>

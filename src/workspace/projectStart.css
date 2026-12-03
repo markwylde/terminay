@@ -320,8 +320,17 @@
 	overflow-wrap: anywhere;
 }
 
-.root-folder-browser .project-edit-actions {
+/* Key hints at the start, the dialog's buttons at its trailing edge (rule 30). */
+.root-folder-browser__foot {
+	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
+	gap: 8px;
+	margin-top: 4px;
+}
+.root-folder-browser__foot .tds-dialog-actions {
+	margin-top: 0;
+	margin-left: auto;
 }
 
 .root-folder-browser__keys {
@@ -351,7 +360,7 @@
 	}
 }
 
-.root-folder-browser .project-edit-actions .root-folder-browser__choose {
+.root-folder-browser__foot .root-folder-browser__choose {
 	max-width: 240px;
 	overflow: hidden;
 	text-overflow: ellipsis;

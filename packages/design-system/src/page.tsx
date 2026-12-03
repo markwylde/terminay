@@ -531,7 +531,7 @@ export function Text({ children, reading }: { children: ReactNode; reading?: boo
 	);
 }
 
-/** Buttons that belong to a page or section. The primary comes first. */
+/** Buttons that belong to a page or section. The primary comes first. A dialog uses `DialogActions`. */
 export function Actions({ children }: { children: ReactNode }) {
 	return <div className="tds-actions">{children}</div>;
 }

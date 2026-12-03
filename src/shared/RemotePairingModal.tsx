@@ -1,4 +1,4 @@
-import { Button } from '@terminay/design-system';
+import { Button, DialogActions } from '@terminay/design-system';
 import {
 	type ReactNode,
 	useEffect,
@@ -90,7 +90,13 @@ export function RemotePairingModal({
 					>
 						{pendingApproval.matchCode}
 					</p>
-					<div className="remote-pairing-modal__approval-actions">
+					<DialogActions>
+						<Button
+							off={busy}
+							onClick={() => onDeny?.(pendingApproval.approvalId)}
+						>
+							Deny
+						</Button>
 						<Button
 							kind="primary"
 							off={busy}
@@ -98,13 +104,7 @@ export function RemotePairingModal({
 						>
 							Approve
 						</Button>
-						<Button
-							off={busy}
-							onClick={() => onDeny?.(pendingApproval.approvalId)}
-						>
-							Deny
-						</Button>
-					</div>
+					</DialogActions>
 					<p className="remote-pairing-modal__expires-text">
 						This request expires{' '}
 						{new Date(pendingApproval.expiresAt).toLocaleTimeString()}.
