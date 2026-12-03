@@ -74,13 +74,16 @@ export const SEARCH_QUERY = `query($q: String!, $first: Int!, $after: String) {
   }
 }`;
 
+// `comments { totalCount }` from ITEM_FIELDS and the recent comments share the
+// field `comments` with different arguments, so the recent ones need an alias:
+// GraphQL rejects one response name selected with two argument sets.
 const DETAIL_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   rateLimit { remaining resetAt }
   repository(owner: $owner, name: $name) {
     issueOrPullRequest(number: $number) {
       __typename
-      ... on Issue { ${ITEM_FIELDS} body comments(last: 10) { nodes { author { login } createdAt body } } }
-      ... on PullRequest { ${ITEM_FIELDS} ${PULL_FIELDS} body comments(last: 10) { nodes { author { login } createdAt body } } }
+      ... on Issue { ${ITEM_FIELDS} body recentComments: comments(last: 10) { nodes { author { login } createdAt body } } }
+      ... on PullRequest { ${ITEM_FIELDS} ${PULL_FIELDS} body recentComments: comments(last: 10) { nodes { author { login } createdAt body } } }
     }
   }
 }`;
@@ -324,11 +327,11 @@ export function createGitHubForgeSource(options: GitHubForgeOptions): ForgeSourc
 					signal,
 				);
 				const node = (data.repository as { issueOrPullRequest?: unknown } | null)?.issueOrPullRequest as
-					| (GitHubItem & { body?: unknown; comments?: { nodes?: unknown } })
+					| (GitHubItem & { body?: unknown; recentComments?: { nodes?: unknown } | null })
 					| undefined;
 				const summary = node === undefined ? undefined : toSummary(node, reference.kind, reference.origin);
 				if (node === undefined || summary === undefined) throw new Error('GitHub did not answer with that item');
-				const raw = Array.isArray(node.comments?.nodes) ? node.comments.nodes : [];
+				const raw = Array.isArray(node.recentComments?.nodes) ? node.recentComments.nodes : [];
 				const comments: ForgeComment[] = raw
 					.map((comment) => comment as { author?: { login?: unknown } | null; createdAt?: unknown; body?: unknown } | null)
 					.filter((comment) => typeof comment?.body === 'string' && typeof comment?.createdAt === 'string')
