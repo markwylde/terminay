@@ -5,6 +5,7 @@ import {
 	type TransportSendOptions,
 	type TransportState,
 	validateTransportFrame,
+	webSocketCloseReason,
 } from '@terminay/protocol';
 import { type RawData, WebSocket } from 'ws';
 
@@ -130,7 +131,7 @@ export class ServerWebSocketByteTransport implements ByteTransport {
 			this.socket.readyState === WebSocket.OPEN ||
 			this.socket.readyState === WebSocket.CONNECTING
 		)
-			this.socket.close(closeCode(reason), reason.message?.slice(0, 120));
+			this.socket.close(closeCode(reason), webSocketCloseReason(reason.message));
 		this.finishClosed(reason);
 	}
 
@@ -183,7 +184,7 @@ export class ServerWebSocketByteTransport implements ByteTransport {
 		this.finishIncoming();
 		this.transition('failed', reason);
 		try {
-			this.socket.close(closeCode(reason), reason.message?.slice(0, 120));
+			this.socket.close(closeCode(reason), webSocketCloseReason(reason.message));
 		} catch {
 			/* best effort after failure */
 		}
