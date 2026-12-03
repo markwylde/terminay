@@ -6,6 +6,12 @@ const main = await readFile(
 	new URL('../electron/main.ts', import.meta.url),
 	'utf8',
 );
+// The local server's shutdown sequence lives beside main.ts and is handed
+// main's services when Terminay quits.
+const shutdownSequence = await readFile(
+	new URL('../electron/desktopShutdown.ts', import.meta.url),
+	'utf8',
+);
 const preload = await readFile(
 	new URL('../electron/serverUiPreload.ts', import.meta.url),
 	'utf8',
@@ -175,7 +181,8 @@ test('embedded vault unlock occurs after recovery setup and before Local rendere
 });
 
 test('a close while the early loading document is visible tolerates unpublished Remote services', () => {
-	assert.match(main, /desktopRemoteExposure\?\.shutdown\(\)/u);
+	assert.match(main, /remoteExposure: desktopRemoteExposure/u);
+	assert.match(shutdownSequence, /remoteExposure\?\.shutdown\(\)/u);
 });
 
 test('canonical preload exposes only negotiated host actions and bounded server bytes', () => {
@@ -201,7 +208,7 @@ test('Local server diagnostics are semantic and PTY data paths never call the si
 		'local-server.terminal-congestion',
 	]) {
 		assert.match(
-			main,
+			`${main}\n${shutdownSequence}`,
 			new RegExp(`event: '${event.replaceAll('.', '\\.')}'`, 'u'),
 		);
 	}
