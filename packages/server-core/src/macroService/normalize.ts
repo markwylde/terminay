@@ -27,7 +27,12 @@ export const DEFAULT_MACRO_LIMITS: Required<MacroLimits> = Object.freeze({
 });
 
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
-const PLACEHOLDER_PATTERN = /{{\s*([^{}]+?)\s*}}|{\s*([^{}]+?)\s*}/g;
+// Every template pattern gives each character exactly one way to match, so
+// matching is linear in the template's length. Whitespace is trimmed in code:
+// optional whitespace on both sides of a lazy capture lets a regex backtrack
+// cubically on an unclosed brace or tag.
+const PLACEHOLDER_PATTERN = /{{([^{}]*)}}|{([^{}]*)}/g;
+const ETA_TAG_PATTERN = /<%([\s\S]*?)%>/g;
 
 export function normalizeLimits(
 	input: MacroLimits = {},
@@ -291,11 +296,13 @@ export function renderMacroTemplate(
 	const rendered = etaRendered.replace(
 		PLACEHOLDER_PATTERN,
 		(
-			_match,
+			match: string,
 			doubleName: string | undefined,
 			singleName: string | undefined,
 		) => {
-			const key = (doubleName ?? singleName ?? '').trim();
+			const token = doubleName ?? singleName ?? '';
+			if (token.length === 0) return match;
+			const key = token.trim();
 			const value = values[key];
 			if (value === undefined) return '';
 			return typeof value === 'string' ? value : String(value);
@@ -319,7 +326,6 @@ function renderSafeEtaTemplate(
 	template: string,
 	values: Readonly<Record<string, MacroFieldValue>>,
 ): string {
-	const tagPattern = /<%[-_]?\s*([~=]?)([\s\S]*?)\s*[-_]?%>/g;
 	const stack: Array<{
 		readonly parentActive: boolean;
 		readonly condition: boolean;
@@ -327,11 +333,10 @@ function renderSafeEtaTemplate(
 	let active = true;
 	let cursor = 0;
 	let output = '';
-	for (const match of template.matchAll(tagPattern)) {
+	for (const match of template.matchAll(ETA_TAG_PATTERN)) {
 		const index = match.index ?? 0;
 		if (active) output += template.slice(cursor, index);
-		const marker = match[1] ?? '';
-		const code = (match[2] ?? '').trim();
+		const { marker, code } = parseEtaTag(match[1] ?? '');
 		if (marker === '=' || marker === '~') {
 			if (active) output += renderSafeEtaExpression(code, values);
 		} else if (/^if\s*\(/u.test(code)) {
@@ -371,6 +376,21 @@ function renderSafeEtaTemplate(
 	return output;
 }
 
+/**
+ * Read a tag's inner text as `[-_]? \s* [=~]? code \s* [-_]?`: optional
+ * whitespace-control markers at both ends and an optional output marker.
+ */
+function parseEtaTag(inner: string): { marker: string; code: string } {
+	let start = inner.startsWith('-') || inner.startsWith('_') ? 1 : 0;
+	while (start < inner.length && /\s/u.test(inner.charAt(start))) start += 1;
+	const first = inner.charAt(start);
+	const marker = first === '=' || first === '~' ? first : '';
+	if (marker) start += 1;
+	let end = inner.length;
+	if (end > start && /[-_]/u.test(inner.charAt(end - 1))) end -= 1;
+	return { marker, code: inner.slice(start, end).trim() };
+}
+
 function renderSafeEtaExpression(
 	expression: string,
 	values: Readonly<Record<string, MacroFieldValue>>,
@@ -394,7 +414,7 @@ function evaluateSafeEtaCondition(
 	values: Readonly<Record<string, MacroFieldValue>>,
 ): boolean {
 	const match =
-		/^if\s*\(\s*([A-Za-z_$][\w$]*|it\.[A-Za-z_$][\w$]*)\s*(===|!==|==|!=)\s*(true|false|null|-?\d+(?:\.\d+)?|'(?:\\.|[^'])*'|"(?:\\.|[^"])*")\s*\)\s*\{?$/u.exec(
+		/^if\s*\(\s*([A-Za-z_$][\w$]*|it\.[A-Za-z_$][\w$]*)\s*(===|!==|==|!=)\s*(true|false|null|-?\d+(?:\.\d+)?|'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*")\s*\)\s*\{?$/u.exec(
 			code,
 		);
 	if (match === null)

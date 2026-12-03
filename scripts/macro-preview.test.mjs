@@ -4,7 +4,10 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import test from 'node:test'
 import { transform } from 'esbuild'
+import { pathToFileURL } from 'node:url'
+import { Worker } from 'node:worker_threads'
 
+let macroSettingsPath = ''
 const macroSettings = await importTransformed('../src/macroSettings.ts')
 
 test('macro preview renders legacy fields and the supported Eta subset', () => {
@@ -75,6 +78,93 @@ async function importTransformed(relativePath) {
   const directory = await mkdtemp(join(tmpdir(), 'terminay-macro-preview-'))
   const outputPath = join(directory, 'macroSettings.mjs')
   await writeFile(outputPath, transformed.code)
+  macroSettingsPath = outputPath
   test.after(async () => rm(directory, { force: true, recursive: true }))
   return import(outputPath)
 }
+
+// A backtracking regex blocks the thread it runs on, so each adversarial
+// template is handled in a worker that is terminated at the deadline.
+const DEADLINE_MS = 1_000
+
+function runInWorker(operation, template) {
+  const worker = new Worker(
+    `
+      const { parentPort, workerData } = require('node:worker_threads')
+      import(workerData.moduleUrl).then((macros) => {
+        parentPort.postMessage('ready')
+        const started = performance.now()
+        if (workerData.operation === 'render') macros.tryRenderMacroTemplate(workerData.template, { x: 'a' })
+        else if (workerData.operation === 'duration') { try { macros.renderMacroDurationMs(workerData.template, {}) } catch {} }
+        else macros.extractAllMacroPlaceholders({ steps: [{ id: 's', type: 'type', content: workerData.template }] })
+        parentPort.postMessage({ elapsedMs: performance.now() - started })
+      })
+    `,
+    { eval: true, workerData: { moduleUrl: pathToFileURL(macroSettingsPath).href, operation, template } },
+  )
+  return new Promise((resolve, reject) => {
+    let timer
+    let settled = false
+    const settle = (callback) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      void worker.terminate()
+      callback()
+    }
+    worker.on('error', (error) => settle(() => reject(error)))
+    worker.on('exit', (code) => settle(() => reject(new Error(`worker exited with code ${code} before reporting`))))
+    worker.on('message', (message) => {
+      if (message === 'ready') {
+        timer = setTimeout(() => settle(() => resolve({ timedOut: true })), DEADLINE_MS)
+        return
+      }
+      settle(() => resolve({ timedOut: false, ...message }))
+    })
+  })
+}
+
+async function assertBounded(operation, template) {
+  const result = await runInWorker(operation, template)
+  assert.equal(result.timedOut, false, `${operation} did not finish within ${DEADLINE_MS} ms: a template regex backtracks catastrophically`)
+}
+
+test('adversarial templates are previewed and scanned for inputs in bounded time', async () => {
+  const spaces = ' '.repeat(16_000)
+  for (const quote of ["'", '"']) {
+    await assertBounded('render', `<% if (x === ${quote}${'\\'.repeat(60)} %>body<% } %>`)
+  }
+  await assertBounded('render', `<%${spaces}`)
+  await assertBounded('extract', `<%${spaces}`)
+  await assertBounded('render', `{{${spaces}`)
+  await assertBounded('extract', `{{${spaces}`)
+  await assertBounded('extract', `{${spaces}`)
+  await assertBounded('duration', `{${spaces}`)
+  // Quadratic, not catastrophic: still well under a second at the 16 KiB string limit.
+  await assertBounded('extract', `<% if (Name === ${"'\\".repeat(8_000)} %>`)
+  await assertBounded('extract', `<%${'<%'.repeat(8_000)}`)
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: a JavaScript template literal is the test input
+  await assertBounded('extract', `<% if (Name === \`${'${}'.repeat(40)} %>`)
+})
+
+test('macro preview reads condition literals, tag markers and braces as the server does', () => {
+  assert.match(macroSettings.tryRenderMacroTemplate("<% if (x === 'a\\') { %>yes<% } %>", { x: 'a\\' }), /^Template error:/)
+  assert.match(macroSettings.tryRenderMacroTemplate("<% if (x === 'a\\\\'b') { %>yes<% } %>", { x: "a\\\\'b" }), /^Template error:/)
+  assert.equal(macroSettings.renderMacroTemplate("<% if (x === 'it\\'s') { %>yes<% } %>", { x: "it's" }), 'yes')
+  assert.equal(macroSettings.renderMacroTemplate("<% if (x === 'a\\\nb') { %>yes<% } else { %>no<% } %>", { x: 'a\\\nb' }), 'yes')
+  const values = { name: 'Ada', on: true }
+  assert.equal(macroSettings.renderMacroTemplate('[<%-= name -%>][<%_ =name _%>][<%=name%>][<%~ it.name %>]', values), '[Ada][Ada][Ada][Ada]')
+  assert.equal(macroSettings.renderMacroTemplate('[<%- if (on === true) { -%>y<%_ } else { _%>n<% } %>]', values), '[y]')
+  assert.equal(macroSettings.renderMacroTemplate('{{ name }}/{{}}/{{ }}/{{ name }', values), 'Ada/{{}}//{{ name }')
+  assert.equal(macroSettings.renderMacroDurationMs('{ Delay }', { Delay: 2 }), 2000)
+  assert.deepEqual(
+    macroSettings.extractAllMacroPlaceholders({ steps: [{ id: 's', type: 'type', content: '{{ Name }} {{}} <%= it.Other -%> <%- if (Flag === true) { %><% } %>' }] }),
+    ['Name', 'Other', 'Flag'],
+  )
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: a JavaScript template literal is the test input
+  const templateLiterals = '<%= `${Hidden}` %><% if (Shown === `a${b}c`) { %><% } %>'
+  assert.deepEqual(
+    macroSettings.extractAllMacroPlaceholders({ steps: [{ id: 's', type: 'type', content: templateLiterals }] }),
+    ['Shown'],
+  )
+})
