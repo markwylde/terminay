@@ -266,7 +266,9 @@ test('detail asks GitHub a query it accepts, keeping the comment count and recen
 	}));
 	const source = createGitHubForgeSource({ fetch, probe: { isGitHub: async () => true }, cli: store, credentials: credentials() });
 	const detail = await source.detail({ kind: 'pullRequest', origin: GH, owner: 'acme', name: 'app', number: 7 }, signal);
-	assert.deepEqual(fieldConflicts(calls.at(-1).body.query), []);
+	const { query } = calls.at(-1).body;
+	assert.deepEqual(fieldConflicts(query), []);
+	assert.match(query, /recentComments: comments\(last: 10\)/u);
 	assert.equal(detail.summary.comments, 14);
 	assert.equal(detail.body, 'PR body');
 	assert.deepEqual(detail.comments, [{ author: 'r', createdAt: '2026-11-03T00:00:00Z', body: 'looks good' }]);
