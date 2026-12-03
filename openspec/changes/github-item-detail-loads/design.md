@@ -35,8 +35,10 @@ for any document.
 - **Test-side conflict check**: the fake GitHub endpoint in
   `forge.test.mjs` tokenises each document and rejects one where a response name
   is selected with different field names or arguments in one selection set,
-  answering `{ data: null, errors }` as GitHub does. It applies to every test, so
-  search documents are checked too. A full GraphQL validator would need
+  answering `{ data: null, errors }` as GitHub does. Inline fragment fields are
+  checked together with their parent selection set, which is stricter than
+  GraphQL but catches a field added beside a fragment. It applies to every test,
+  so search documents are checked too. A full GraphQL validator would need
   GitHub's schema and a new dependency; this check covers the rule that broke.
 
 No security or architectural boundary is crossed: the change stays inside the
@@ -52,9 +54,9 @@ bounds.
 - [The test checker is not a full GraphQL validator] → It covers the
   overlapping-fields rule for the documents this extension writes today
   (`SEARCH_QUERY`, `DETAIL_QUERY`, `VIEWER_QUERY`). Known blind spots: the same
-  arguments in a different order are reported as a conflict; a parent field is
-  not compared with the same response name inside an inline fragment, nor two
-  fragments on the same type, nor the sub-selections of same-named fields; named
-  fragment spreads, bare `... {`, directives and `#` comments are not parsed.
+  arguments in a different order are reported as a conflict, as are differing
+  fields in fragments on different types (which GraphQL allows); the
+  sub-selections of same-named fields are not compared; named fragment spreads
+  throw, and directives and `#` comments are not parsed.
   The extension uses none of these; anything else GitHub rejects still surfaces
   as the same detail error in use.

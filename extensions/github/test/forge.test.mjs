@@ -33,7 +33,8 @@ const credentials = (stored = {}) => ({
  * The fields of a GraphQL document that share a response name in one selection
  * set but differ in name or arguments. GitHub rejects such a document as a
  * whole (OverlappingFieldsCanBeMerged) and answers with errors and no data.
- * Inline fragments on different object types are checked as separate sets.
+ * Inline fragments are checked together with the selection set they sit in,
+ * which is stricter than GraphQL for fragments on different object types.
  */
 function fieldConflicts(document) {
 	const tokens = document.match(/\.\.\.|"(?:[^"\\]|\\.)*"|[A-Za-z_][A-Za-z0-9_]*|-?\d+(?:\.\d+)?|[{}():$!,[\]=]/gu) ?? [];
@@ -54,15 +55,15 @@ function fieldConflicts(document) {
 		} while (depth > 0);
 		return tokens.slice(start, at).join(' ');
 	};
-	const selectionSet = () => {
-		const seen = new Map();
+	const selectionSet = (seen = new Map()) => {
 		at += 1;
 		for (;;) {
 			unbalanced();
 			if (tokens[at] === '}') break;
 			if (tokens[at] === '...') {
-				at += 3;
-				selectionSet();
+				at += tokens[at + 1] === 'on' ? 3 : 1;
+				if (tokens[at] !== '{') throw new Error('named fragment spreads are not supported');
+				selectionSet(seen);
 				continue;
 			}
 			let name = tokens[at++];
@@ -246,6 +247,9 @@ test('the conflict check throws on a document it cannot finish reading', () => {
 	assert.throws(() => fieldConflicts('{ a(x: 1 }'), /ends inside a selection set/u);
 	assert.deepEqual(fieldConflicts('{ a b: a }'), []);
 	assert.deepEqual(fieldConflicts('{ a(x: 1) a }'), ['a: a( x : 1 ) vs a']);
+	assert.deepEqual(fieldConflicts('{ n { a(x: 1) ... on T { a } } }'), ['a: a( x : 1 ) vs a']);
+	assert.deepEqual(fieldConflicts('{ n { ... { a(x: 1) } ... on T { a(x: 1) } } }'), []);
+	assert.throws(() => fieldConflicts('{ n { ...Item } }'), /named fragment spreads/u);
 });
 
 test('detail asks GitHub a query it accepts, keeping the comment count and recent comments apart', async () => {
