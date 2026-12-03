@@ -268,6 +268,13 @@ function doneCheck(
 		'Terminay will then stop your background work and end this session as completed. If you are still waiting for something you need, do not write that line; say what you are waiting for. The session keeps running and you will be asked again in 5 minutes. Do not post to chat about this check.',
 	].join('\n');
 }
+/**
+ * The one follow-up for a chat session that ended without posting (ADR-0163).
+ * Calm on purpose: no reply is often right, so it must not push the agent to
+ * post.
+ */
+export const BOT_CHAT_FOLLOW_UP =
+	"Just checking: you didn't post anything to chat this session. The user only sees chat, not your session output. If they're expecting a reply, post it with chat_post now. If no reply is needed, that's fine, you don't need to do anything.";
 interface Approval {
 	requestId: string;
 	input: JsonValue;
@@ -318,6 +325,13 @@ export class BotNativeClient extends EventEmitter {
 	private checkTurn = false;
 	/** Set once the done answer is accepted. */
 	private done?: { readonly failed: boolean };
+	/** Whether a chat follow-up is wanted now; unset when none is offered. */
+	private chatFollowUp?: () => boolean;
+	private chatFollowUpSent = false;
+	/** The follow-up was written and its turn has not started. */
+	private unstartedFollowUps = 0;
+	/** The running turn is the follow-up's own. */
+	private followUpTurn = false;
 	private doneTimer?: unknown;
 	private readonly stopping = new Set<string>();
 	private claudeApprovalStreamClosed = false;
@@ -489,6 +503,13 @@ export class BotNativeClient extends EventEmitter {
 		this.stderrLine = (lines.pop() ?? '').slice(-STDERR_LINE_LIMIT);
 		if (lines.some((line) => BACKGROUND_STOPPED_LINE.test(line.trimEnd())))
 			this.backgroundStopped = true;
+	}
+	/**
+	 * Offer one follow-up turn when a turn ends with nothing pending (ADR-0163).
+	 * `wanted` is asked at that moment, so a post made during the turn counts.
+	 */
+	offerChatFollowUp(wanted: () => boolean): void {
+		this.chatFollowUp = wanted;
 	}
 	answer(id: string, optionId: string): void {
 		const a = this.approvals.get(id);
@@ -680,8 +701,12 @@ export class BotNativeClient extends EventEmitter {
 				// One init per check sent is the check's own, so a check never
 				// accounts for a notification's turn, whichever starts first.
 				this.checkTurn = this.unstartedChecks > 0;
+				this.followUpTurn = false;
 				if (this.checkTurn) this.unstartedChecks--;
-				else if (this.claudePendingWakeups > 0) this.claudePendingWakeups--;
+				else if (this.unstartedFollowUps > 0) {
+					this.unstartedFollowUps--;
+					this.followUpTurn = true;
+				} else if (this.claudePendingWakeups > 0) this.claudePendingWakeups--;
 				this.endWait();
 			} else if (e.type === 'system' && e.subtype === 'task_progress') {
 				this.update({
@@ -695,7 +720,8 @@ export class BotNativeClient extends EventEmitter {
 					],
 				});
 			} else if (e.type === 'assistant') {
-				if (e.error) this.resultFailed = true;
+				// The task had already ended well before the follow-up (ADR-0163).
+				if (e.error && !this.followUpTurn) this.resultFailed = true;
 				const message = object(e.message);
 				for (const raw of Array.isArray(message.content)
 					? message.content
@@ -756,7 +782,11 @@ export class BotNativeClient extends EventEmitter {
 					this.lastResult = this.credential.redact(e.result).slice(0, 65536);
 				// The done answer already decided the outcome.
 				if (this.done) return;
-				const failed = e.is_error === true || e.subtype !== 'success';
+				const followUpTurn = this.followUpTurn;
+				this.followUpTurn = false;
+				// An error answering the follow-up does not fail finished work.
+				const failed =
+					!followUpTurn && (e.is_error === true || e.subtype !== 'success');
 				const checked = this.checkTurn;
 				this.checkTurn = false;
 				if (
@@ -774,10 +804,12 @@ export class BotNativeClient extends EventEmitter {
 				this.terminal =
 					this.claudeTasks.length === 0 &&
 					this.claudePendingWakeups === 0 &&
-					this.unstartedChecks === 0;
+					this.unstartedChecks === 0 &&
+					this.unstartedFollowUps === 0;
 				this.resultFailed ||= failed;
+				if (this.terminal && this.sendChatFollowUp()) this.terminal = false;
 				// A background notification can wake Claude for another turn.
-				if (this.terminal) this.closeInput();
+				else if (this.terminal) this.closeInput();
 				else this.startWait();
 			}
 		} else {
@@ -911,6 +943,54 @@ export class BotNativeClient extends EventEmitter {
 			session_id: '',
 		});
 	}
+	/**
+	 * At most once, and only at a turn end that would close the session: never
+	 * after a failure or a done answer, whose check already covers posting.
+	 */
+	private sendChatFollowUp(): boolean {
+		if (
+			this.driver !== 'claude-code-cli' ||
+			this.chatFollowUpSent ||
+			!this.chatFollowUp ||
+			this.resultFailed ||
+			this.claudeApprovalStreamClosed ||
+			this.backgroundStopped ||
+			this.expired ||
+			!this.active ||
+			this.closed ||
+			this.done ||
+			this.process.stdin.writableEnded
+		)
+			return false;
+		let wanted = false;
+		try {
+			wanted = this.chatFollowUp();
+		} catch {
+			wanted = false;
+		}
+		if (!wanted) return false;
+		this.chatFollowUpSent = true;
+		this.unstartedFollowUps++;
+		this.emit('chat-follow-up', BOT_CHAT_FOLLOW_UP);
+		this.write({
+			type: 'user',
+			message: { role: 'user', content: BOT_CHAT_FOLLOW_UP },
+			parent_tool_use_id: null,
+			session_id: '',
+		});
+		return true;
+	}
+	/** Nothing but the follow-up's own turn happened after the task ended well. */
+	private followUpOnlyLeft(): boolean {
+		return (
+			this.chatFollowUpSent &&
+			!this.resultFailed &&
+			!this.backgroundStopped &&
+			this.claudeTasks.length === 0 &&
+			this.claudePendingWakeups === 0 &&
+			this.unstartedChecks === 0
+		);
+	}
 	/** The agent says its task is finished, so the execution now ends. */
 	private acceptDone(): void {
 		this.endWait();
@@ -999,6 +1079,13 @@ export class BotNativeClient extends EventEmitter {
 		// A broken pipe or frame while shutting down does not undo the answer.
 		if (this.done) {
 			this.settleDone();
+			return;
+		}
+		// The task had ended well when the follow-up was sent; how the
+		// follow-up turn ends (an error, a crash, a non-zero exit) does not
+		// undo that (ADR-0163).
+		if (this.followUpOnlyLeft()) {
+			this.finish();
 			return;
 		}
 		this.reject(this.failure());

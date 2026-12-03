@@ -278,3 +278,9 @@ test('a failed or timed-out remember execution is not a recent failure', (t) => 
 	const context = JSON.parse(r.runtime.briefing(reply.id).split('\n').at(-1));
 	assert.deepEqual(context.recentFailures.map((f) => f.id), [failed.id]);
 });
+test('the briefing says plainly that the user only sees chat', t => {
+	const r = setup(t);
+	const text = r.runtime.briefing(r.create().id);
+	assert.match(text, /The user won't read your session history or output; they only see chat\. If the user seems to expect a reply, post it with chat_post\./);
+	assert.doesNotMatch(text, /diagnostic and is NOT posted/);
+});

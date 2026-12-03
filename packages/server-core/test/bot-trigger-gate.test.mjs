@@ -248,6 +248,7 @@ async function setup(t, options = {}) {
 			const client = new EventEmitter();
 			client.session = `acp-${o.sessionId}`;
 			client.canLoad = true;
+			client.offerChatFollowUp = () => {};
 			client.permissions = [];
 			client.prompt = async (text) => {
 				turns.push({ sessionId: o.sessionId, text });

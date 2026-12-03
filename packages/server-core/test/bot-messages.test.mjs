@@ -217,3 +217,16 @@ test('message counts leave action entries out and count the last hour and day', 
 	});
 	assert.equal(store.list(bot, { actions: false }).total, 150);
 });
+test('hasPost sees an execution\'s own posts, deleted ones too, and not its actions', t => {
+	const {store} = setup(t);
+	const exec = 'a'.repeat(24), other = 'b'.repeat(24);
+	assert.equal(store.hasPost(bot, exec), false);
+	store.recordActivity(bot, exec, {tool: 'open_terminal', outcome: 'done', text: 'Opened a terminal'});
+	assert.equal(store.hasPost(bot, exec), false, 'an action entry is not a post');
+	store.post(bot, 'bot', 'Elsewhere', other, 'other-post');
+	assert.equal(store.hasPost(bot, exec), false, "another execution's post does not count");
+	const post = store.post(bot, 'bot', 'Done', exec, 'my-post');
+	assert.equal(store.hasPost(bot, exec), true);
+	store.edit(bot, post.id, 1, null);
+	assert.equal(store.hasPost(bot, exec), true, 'a deleted post still counts');
+});
