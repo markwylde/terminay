@@ -322,8 +322,10 @@ test.describe('shell profiles', () => {
 		});
 		await closeButton.focus();
 		await settingsWindow.keyboard.press('Shift+Tab');
-		// Focus wraps to the editor's last control.
-		await expect(editor.getByRole('button', { name: 'Cancel' })).toBeFocused();
+		// Focus wraps to the editor's last control: its verb, after Cancel.
+		await expect(
+			editor.getByRole('button', { name: 'Validate and save' }),
+		).toBeFocused();
 		await settingsWindow.keyboard.press('Tab');
 		await expect(closeButton).toBeFocused();
 
