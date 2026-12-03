@@ -14,4 +14,4 @@
 
 - [x] 3.1 `npx tsc --noEmit -p .` and `npx biome lint` on the changed files pass. Verified by exit status 0.
 - [x] 3.2 `openspec validate --all` passes. Verified by its output.
-- [ ] 3.3 The PR's commit statuses are read back with `pr-wait-ci.sh` and every one is `success` or `skipped`.
+- [x] 3.3 The PR's commit statuses are read back with `pr-wait-ci.sh` and every one is `success` or `skipped`.
