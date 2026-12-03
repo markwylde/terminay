@@ -24,7 +24,7 @@
     "@terminay/server-core": "1.0.0",
     "node-pty": "^1.1.0",
     "selfsigned": "^5.5.0",
-    "ws": "^8.22.2",
+    "ws": "^8.23.1",
     "zod": "^4.6.7"
   },
   "engines": {
