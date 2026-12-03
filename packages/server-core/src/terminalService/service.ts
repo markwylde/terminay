@@ -337,6 +337,9 @@ export class TerminalService {
 	private readonly inputListeners = new Set<
 		(identity: TerminalIdentity, bytes: Uint8Array) => void
 	>();
+	private readonly releaseListeners = new Set<
+		(identity: TerminalIdentity) => void
+	>();
 	private readonly resizeListeners = new Set<
 		(identity: TerminalIdentity, dimensions: TerminalDimensions) => void
 	>();
@@ -403,6 +406,41 @@ export class TerminalService {
 			throw new TypeError('terminal event listener must be a function');
 		this.listeners.add(listener);
 		return () => this.listeners.delete(listener);
+	}
+
+	/** Observe each session this service lets go, by `releaseSession` or by
+	 * the bound on ended sessions. Detaching at shutdown releases nothing. */
+	onRelease(listener: (identity: TerminalIdentity) => void): Unsubscribe {
+		if (typeof listener !== 'function')
+			throw new TypeError('terminal release listener must be a function');
+		this.releaseListeners.add(listener);
+		return () => this.releaseListeners.delete(listener);
+	}
+
+	/**
+	 * Let an ended session go: its retained output and exit are dropped, its
+	 * remaining subscriptions close, and it can no longer be read, written or
+	 * subscribed to. A running or unknown session is left as it is.
+	 */
+	releaseSession(sessionId: string): boolean {
+		const mutable = this.sessionsById.get(sessionId);
+		if (mutable === undefined || mutable.status === 'running') return false;
+		this.sessionsById.delete(sessionId);
+		for (const subscription of [...mutable.subscribers])
+			subscription.close('service_shutdown');
+		mutable.subscribers.clear();
+		this.notifyReleased(mutable.identity);
+		return true;
+	}
+
+	private notifyReleased(identity: TerminalIdentity): void {
+		for (const listener of [...this.releaseListeners]) {
+			try {
+				listener(identity);
+			} catch {
+				// Release observers cannot keep a session alive.
+			}
+		}
 	}
 
 	onInput(
@@ -671,7 +709,7 @@ export class TerminalService {
 				'terminal session already exists',
 				{ sessionId },
 			);
-		if (this.sessionsById.size >= this.limits.maxSessions)
+		if (this.runningSessionCount() >= this.limits.maxSessions)
 			throw new TerminalServiceError(
 				'session_limit',
 				'terminal session limit reached',
@@ -802,7 +840,7 @@ export class TerminalService {
 				'terminal session already exists',
 				{ sessionId: launch.identity.sessionId },
 			);
-		if (this.sessionsById.size >= this.limits.maxSessions)
+		if (this.runningSessionCount() >= this.limits.maxSessions)
 			throw new TerminalServiceError(
 				'session_limit',
 				'terminal session limit reached',
@@ -913,6 +951,8 @@ export class TerminalService {
 			} catch {
 				/* lifecycle cleanup cannot replace the bounded spawn error */
 			}
+			// What was prepared for the session is let go with it.
+			this.notifyReleased(identity);
 			throw new TerminalServiceError(
 				'spawn_failed',
 				'The terminal process could not be started.',
@@ -957,7 +997,7 @@ export class TerminalService {
 				'terminal session already exists',
 				{ sessionId: identity.sessionId },
 			);
-		if (this.sessionsById.size >= this.limits.maxSessions)
+		if (this.runningSessionCount() >= this.limits.maxSessions)
 			throw new TerminalServiceError(
 				'session_limit',
 				'terminal session limit reached',
@@ -1894,6 +1934,27 @@ export class TerminalService {
 		this.emit(event);
 		for (const subscription of [...mutable.subscribers])
 			subscription.deliverEvent(event);
+		this.boundEndedSessions();
+	}
+
+	private runningSessionCount(): number {
+		let running = 0;
+		for (const session of this.sessionsById.values())
+			if (session.status === 'running') running += 1;
+		return running;
+	}
+
+	/** Keep at most `maxSessions` ended sessions, letting go of the one that
+	 * ended longest ago first. */
+	private boundEndedSessions(): void {
+		const ended = [...this.sessionsById.values()].filter(
+			(session) => session.status !== 'running',
+		);
+		const excess = ended.length - this.limits.maxSessions;
+		if (excess <= 0) return;
+		ended.sort((a, b) => (a.exit?.at ?? 0) - (b.exit?.at ?? 0));
+		for (const session of ended.slice(0, excess))
+			this.releaseSession(session.identity.sessionId);
 	}
 
 	private requireSession(session: string | TerminalIdentity): MutableSession {

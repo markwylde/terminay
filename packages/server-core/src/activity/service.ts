@@ -135,7 +135,7 @@ export class TerminalActivityService {
 	register(identity: ActivitySessionIdentity): TerminalActivitySessionSnapshot {
 		const state = this.assertIdentity(identity, false);
 		if (state !== undefined) return this.requireSnapshot(identity.sessionId);
-		if (this.sessions.size >= this.maxSessions) {
+		if (this.liveSessionCount() >= this.maxSessions) {
 			throw new TerminalActivityServiceError(
 				'session_limit',
 				'activity session limit reached',
@@ -266,6 +266,22 @@ export class TerminalActivityService {
 		});
 		this.reconcileDeadline();
 		return event;
+	}
+
+	/** Forget a terminal the server has let go. Its activity snapshot was
+	 * removed when it exited; this drops what was kept to fence late input. */
+	releaseSession(identity: ActivitySessionIdentity): void {
+		const state = this.sessions.get(identity.sessionId);
+		if (state === undefined || state.projectId !== identity.projectId) return;
+		if (!state.exited) this.markExited(identity);
+		this.sessions.delete(identity.sessionId);
+		this.reducer.release(identity.sessionId);
+	}
+
+	private liveSessionCount(): number {
+		let live = 0;
+		for (const state of this.sessions.values()) if (!state.exited) live += 1;
+		return live;
 	}
 
 	get(

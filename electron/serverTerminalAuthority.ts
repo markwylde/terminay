@@ -524,6 +524,7 @@ export class ServerTerminalAuthority {
 	/** Extension-published worktree facts (pull requests, checks). */
 	readonly worktreeInsights: WorktreeInsightService;
 	private serviceEventsUnsubscribe: Unsubscribe | undefined;
+	private serviceReleaseUnsubscribe: Unsubscribe | undefined;
 	private shuttingDown = false;
 	private shutdownPromise: Promise<void> | undefined;
 	/** Publishes asynchronous state changes from server-owned application features. */
@@ -1431,6 +1432,11 @@ export class ServerTerminalAuthority {
 		this.serviceEventsUnsubscribe = this.service.onEvent((event) =>
 			this.handleEvent(event),
 		);
+		// A terminal the server has let go keeps nothing here either (#730).
+		this.serviceReleaseUnsubscribe = this.service.onRelease((identity) => {
+			this.sessions.delete(identity.sessionId);
+			this.buffers.delete(identity.sessionId);
+		});
 		this.consumers = new DetachableTerminalConsumerRegistry(this.service);
 		this.installTerminalAttachTestRefusal();
 	}
@@ -2031,7 +2037,11 @@ export class ServerTerminalAuthority {
 		if (project.rootOrigin !== 'none')
 			await this.registerProjectRoot(options.projectId, project.root);
 		const requestedId = options.sessionId;
-		if (requestedId !== undefined)
+		// Never replace the recent output of a session that already has this id.
+		if (
+			requestedId !== undefined &&
+			this.service.getSession(requestedId) === undefined
+		)
 			this.buffers.set(requestedId, this.createRecentOutput());
 		const resolver = this.composition.terminalLaunchResolver;
 		if (resolver === undefined && this.options.terminalService === undefined) {
@@ -2040,46 +2050,58 @@ export class ServerTerminalAuthority {
 		let resolvedShellPath: string | null = null;
 		// Only an explicitly injected low-level test service may use the legacy
 		// unresolved creator. Production Desktop always supplies shellProfiles.
-		const handle =
-			resolver === undefined
-				? await this.service.createSession(options)
-				: await (async () => {
-						let identity = this.service.allocateIdentity(
-							options.projectId,
-							options.sessionId,
-						);
-						while (
-							options.sessionId === undefined &&
-							this.workspace.state.terminalSessions[identity.sessionId] !==
-								undefined
-						) {
-							identity = this.service.allocateIdentity(options.projectId);
-						}
-						const resolved = await resolver.resolve({
-							identity,
-							...(options.profileId === undefined
-								? {}
-								: { explicitProfileId: options.profileId }),
-							...(options.cwd === undefined
-								? {}
-								: { explicitCwd: options.cwd }),
-							...(options.activePanelId === undefined
-								? {}
-								: { activePanelId: options.activePanelId }),
-							...(options.folderId === undefined
-								? {}
-								: { folderId: options.folderId }),
-							cols: options.cols,
-							rows: options.rows,
-						});
-						resolvedShellPath = resolved.shellPath;
-						return this.service.createResolvedSession({
-							...resolved,
-							...(options.env === undefined
-								? {}
-								: { env: Object.freeze({ ...resolved.env, ...options.env }) }),
-						});
-					})();
+		let handle: Awaited<ReturnType<TerminalService['createSession']>>;
+		try {
+			handle =
+				resolver === undefined
+					? await this.service.createSession(options)
+					: await (async () => {
+							let identity = this.service.allocateIdentity(
+								options.projectId,
+								options.sessionId,
+							);
+							while (
+								options.sessionId === undefined &&
+								this.workspace.state.terminalSessions[identity.sessionId] !==
+									undefined
+							) {
+								identity = this.service.allocateIdentity(options.projectId);
+							}
+							const resolved = await resolver.resolve({
+								identity,
+								...(options.profileId === undefined
+									? {}
+									: { explicitProfileId: options.profileId }),
+								...(options.cwd === undefined
+									? {}
+									: { explicitCwd: options.cwd }),
+								...(options.activePanelId === undefined
+									? {}
+									: { activePanelId: options.activePanelId }),
+								...(options.folderId === undefined
+									? {}
+									: { folderId: options.folderId }),
+								cols: options.cols,
+								rows: options.rows,
+							});
+							resolvedShellPath = resolved.shellPath;
+							return this.service.createResolvedSession({
+								...resolved,
+								...(options.env === undefined
+									? {}
+									: { env: Object.freeze({ ...resolved.env, ...options.env }) }),
+							});
+						})();
+		} catch (error) {
+			// Drop the buffer made for a requested id that never became a session,
+			// but never one that belongs to a session already running under it.
+			if (
+				requestedId !== undefined &&
+				this.service.getSession(requestedId) === undefined
+			)
+				this.buffers.delete(requestedId);
+			throw error;
+		}
 		const session: AuthoritySession = {
 			id: handle.sessionId,
 			projectId: handle.projectId,
@@ -2423,6 +2445,8 @@ export class ServerTerminalAuthority {
 			this.worktreeCapture.close();
 			this.serviceEventsUnsubscribe?.();
 			this.serviceEventsUnsubscribe = undefined;
+			this.serviceReleaseUnsubscribe?.();
+			this.serviceReleaseUnsubscribe = undefined;
 		});
 		return this.shutdownPromise;
 	}
@@ -2444,10 +2468,8 @@ export class ServerTerminalAuthority {
 			}
 			recent.push({ bytes: event.bytes.slice() });
 		}
-		if (event.type === 'exit') {
-			// Keep the bounded buffer and session snapshot available for clients
-			// reopening a project after the shell has exited.
-		}
+		// An exited terminal keeps its buffer and snapshot for clients that
+		// reopen it, until the server lets it go (see onRelease above).
 		this.options.onEvent?.(event);
 		for (const listener of this.listeners) {
 			try {

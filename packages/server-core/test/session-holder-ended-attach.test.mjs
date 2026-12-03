@@ -121,7 +121,9 @@ test("closing the panel ends what can be read", async () => {
     await attachReadOnly(client, "finished", "before-close");
     const closed = composition.workspaceOperations.applyHostCommand("close", { type: "panel.close", panelId: "panel-finished" }, workspace.state.revision);
     assert.equal(closed.ok, true, closed.ok ? undefined : closed.conflict.message);
-    await assert.rejects(attachReadOnly(client, "finished", "after-close"), /exited/);
+    // The server lets the ended terminal go with its panel (#730).
+    assert.equal(composition.terminal.getSession("finished"), undefined);
+    await assert.rejects(attachReadOnly(client, "finished", "after-close"), /not found/);
   } finally {
     await client.close?.();
     await composition.shutdown();
