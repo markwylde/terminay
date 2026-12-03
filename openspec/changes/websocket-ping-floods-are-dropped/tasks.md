@@ -6,7 +6,7 @@
 ## 2. Upgrade
 
 - [x] 2.1 Bump `ws` to `^8.23.1` in the root `package.json` and `apps/terminay-server/package.json`, and update `package-lock.json`. Verified by `npm ls ws --all` showing a single deduped `ws@8.23.1`, and no nested `node_modules/**/ws` entry in the lockfile.
-- [x] 2.2 Confirm no call site sets `autoPong` or `maxPendingAutoPongs`. Verified by `grep -rn "autoPong\|maxPendingAutoPongs"` over `apps/`, `electron/`, `src/` and `packages/` returning nothing.
+- [x] 2.2 Add `apps/terminay-server/src/webSocketPongLimit.ts` and spread `WEBSOCKET_PONG_LIMIT` into the relay and local UI `WebSocketServer`s and the hosted pairing host's socket. Verified by `npm run typecheck --workspace @terminay/server` passing and `grep -rn maxPendingAutoPongs` finding only that module, and no `autoPong: false` anywhere in `apps/`, `electron/`, `src/` or `packages/`.
 - [x] 2.3 Confirm the advisory is gone. Verified by `npm audit --json` having no `ws` entry.
 
 ## 3. Verify

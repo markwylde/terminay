@@ -43,11 +43,11 @@ async function connectToRelay(t) {
 	});
 	socket.on('error', () => {});
 	await once(socket, 'open');
-	return socket;
+	return { relay, socket };
 }
 
 test('a peer that floods pings without reading the pongs is disconnected', async (t) => {
-	const socket = await connectToRelay(t);
+	const { relay, socket } = await connectToRelay(t);
 
 	// Stop reading: once the kernel buffers fill, every pong the server answers
 	// with stays queued on its side.
@@ -78,10 +78,18 @@ test('a peer that floods pings without reading the pongs is disconnected', async
 		true,
 		`the server kept the connection open and queued pongs for ${sent} unread pings`,
 	);
+	// Dropped for the backlog a paused reader leaves, not for one burst of pings:
+	// a burst trips the cap within a few batches.
+	assert.ok(
+		sent > 1_000,
+		`dropped after only ${sent} pings, before the kernel buffers could fill`,
+	);
+	assert.equal(relay.status().connections, 0);
 });
 
 test('a peer that reads its pongs and pings in batches under the cap stays connected', async (t) => {
-	const socket = await connectToRelay(t);
+	const { relay, socket } = await connectToRelay(t);
+	const closes = once(socket, 'close');
 	let pongs = 0;
 	socket.on('pong', () => {
 		pongs += 1;
@@ -93,10 +101,12 @@ test('a peer that reads its pongs and pings in batches under the cap stays conne
 			socket.ping(PING_PAYLOAD);
 		}
 		while (pongs < sent && socket.readyState === WebSocket.OPEN) {
-			await once(socket, 'pong');
+			// Fail at the assertion, not the test timeout, if the server drops us.
+			await Promise.race([once(socket, 'pong'), closes]);
 		}
 	}
 
 	assert.equal(socket.readyState, WebSocket.OPEN);
 	assert.equal(pongs, sent);
+	assert.equal(relay.status().connections, 1);
 });

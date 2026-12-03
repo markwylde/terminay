@@ -1,6 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { type WebSocket, WebSocketServer } from 'ws';
+import { WEBSOCKET_PONG_LIMIT } from '../webSocketPongLimit.js';
 import { acceptSessionSignalingUpgrade } from './signalingHostBoundary.js';
 
 /**
@@ -101,6 +102,7 @@ export function createDirectSignalingRelay(
 	);
 
 	const server = new WebSocketServer({
+		...WEBSOCKET_PONG_LIMIT,
 		noServer: true,
 		maxPayload: maxFrameBytes,
 	});
