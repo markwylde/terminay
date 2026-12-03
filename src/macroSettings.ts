@@ -8,9 +8,13 @@ import type {
   MacroStepType,
 } from './types/macros'
 
-const placeholderPattern = /{{\s*([^{}]+?)\s*}}/g
-const singleBracePlaceholderPattern = /{\s*([^{}]+?)\s*}/g
-const etaTagPattern = /<%[-_]?\s*([~=]?)([\s\S]*?)\s*[-_]?%>/g
+// Every template pattern gives each character exactly one way to match, so
+// matching is linear in the template's length. Whitespace is trimmed in code:
+// optional whitespace on both sides of a lazy capture lets a regex backtrack
+// cubically on an unclosed brace or tag. Kept in step with server-core.
+const placeholderPattern = /{{([^{}]*)}}/g
+const singleBracePlaceholderPattern = /{([^{}]*)}/g
+const etaTagPattern = /<%([\s\S]*?)%>/g
 const identifierPattern = /^[A-Za-z_$][\w$]*$/u
 
 export const defaultMacros: MacroDefinition[] = [
@@ -288,7 +292,7 @@ function stripJavaScriptLiterals(source: string): string {
   return source
     .replace(/\/\*[\s\S]*?\*\//g, ' ')
     .replace(/\/\/.*$/gm, ' ')
-    .replace(/`(?:\\[\s\S]|\$\{[\s\S]*?\}|[^\\`])*`/g, ' ')
+    .replace(/`(?:\\[\s\S]|\$\{[^}]*\}|\$(?!\{)|[^\\`$])*`/g, ' ')
     .replace(/'(?:\\[\s\S]|[^\\'])*'/g, ' ')
     .replace(/"(?:\\[\s\S]|[^\\"])*"/g, ' ')
 }
@@ -298,8 +302,8 @@ function extractEtaPlaceholders(template: string): string[] {
   const placeholders: string[] = []
 
   for (const match of template.matchAll(etaTagPattern)) {
-    const marker = match[1] ?? ''
-    const source = stripJavaScriptLiterals(match[2] ?? '')
+    const { marker, code } = parseEtaTag(match[1] ?? '')
+    const source = stripJavaScriptLiterals(code)
     const names = marker === '=' || marker === '~'
       ? [source.trim().replace(/^it\./u, '')]
       : [source.match(/^if\s*\(\s*(?:it\.)?([A-Za-z_$][\w$]*)\s*(?:===|!==|==|!=)/u)?.[1] ?? '']
@@ -374,7 +378,11 @@ export function extractAllMacroPlaceholders(macro: MacroDefinition): string[] {
 export function renderMacroTemplate(template: string, values: Record<string, MacroFieldValue>): string {
   const rendered = renderSafeEtaTemplate(template, values)
 
-  return rendered.replace(placeholderPattern, (_match, token: string) => {
+  return rendered.replace(placeholderPattern, (match: string, token: string) => {
+    if (token.length === 0) {
+      return match
+    }
+
     const key = token.trim()
     const value = values[key]
 
@@ -408,8 +416,7 @@ function renderSafeEtaTemplate(template: string, values: Record<string, MacroFie
       output += template.slice(cursor, index)
     }
 
-    const marker = match[1] ?? ''
-    const code = (match[2] ?? '').trim()
+    const { marker, code } = parseEtaTag(match[1] ?? '')
     if (marker === '=' || marker === '~') {
       if (active) {
         output += renderSafeEtaExpression(code, values)
@@ -445,6 +452,27 @@ function renderSafeEtaTemplate(template: string, values: Record<string, MacroFie
   return output
 }
 
+/**
+ * Read a tag's inner text as `[-_]? \s* [=~]? code \s* [-_]?`: optional
+ * whitespace-control markers at both ends and an optional output marker.
+ */
+function parseEtaTag(inner: string): { marker: string; code: string } {
+  let start = inner.startsWith('-') || inner.startsWith('_') ? 1 : 0
+  while (start < inner.length && /\s/u.test(inner.charAt(start))) {
+    start += 1
+  }
+  const first = inner.charAt(start)
+  const marker = first === '=' || first === '~' ? first : ''
+  if (marker) {
+    start += 1
+  }
+  let end = inner.length
+  if (end > start && /[-_]/u.test(inner.charAt(end - 1))) {
+    end -= 1
+  }
+  return { marker, code: inner.slice(start, end).trim() }
+}
+
 function renderSafeEtaExpression(expression: string, values: Record<string, MacroFieldValue>): string {
   const name = safeEtaName(expression)
   if (!name) {
@@ -455,7 +483,7 @@ function renderSafeEtaExpression(expression: string, values: Record<string, Macr
 }
 
 function evaluateSafeEtaCondition(code: string, values: Record<string, MacroFieldValue>): boolean {
-  const match = /^if\s*\(\s*([A-Za-z_$][\w$]*|it\.[A-Za-z_$][\w$]*)\s*(===|!==|==|!=)\s*(true|false|null|-?\d+(?:\.\d+)?|'(?:\\.|[^'])*'|"(?:\\.|[^"])*")\s*\)\s*\{?$/u.exec(code)
+  const match = /^if\s*\(\s*([A-Za-z_$][\w$]*|it\.[A-Za-z_$][\w$]*)\s*(===|!==|==|!=)\s*(true|false|null|-?\d+(?:\.\d+)?|'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*")\s*\)\s*\{?$/u.exec(code)
   if (!match) {
     throw new Error('template condition is not allowed in the client preview')
   }
@@ -485,7 +513,7 @@ function safeEtaName(expression: string): string | undefined {
 
 function renderSingleBraceMacroTemplate(template: string, values: Record<string, MacroFieldValue>): string {
   return template.replace(singleBracePlaceholderPattern, (match: string, token: string, index: number) => {
-    if (!isSingleBracePlaceholderMatch(template, match, index)) {
+    if (token.length === 0 || !isSingleBracePlaceholderMatch(template, match, index)) {
       return match
     }
 
