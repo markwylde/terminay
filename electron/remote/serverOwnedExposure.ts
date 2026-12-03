@@ -19,21 +19,27 @@ import { projectRemoteAccessStatus } from '../../apps/terminay-server/src/remote
 import type { RemoteAccessStatus } from '../../src/types/terminay';
 import { assertAuthenticatedRemoteAccessContract } from './desktopAuthenticatedWebRtc';
 
+type RegisteredDevices = ReturnType<ServerRemoteExposure['devices']['list']>;
+
 export interface DesktopServerOwnedExposureOptions {
 	readonly acceptApplication?: (
 		transport: ByteTransport,
 		client: AuthenticatedClient,
 	) => ServerConnectionLike;
-	readonly createExposure?: (sessionOrigin: string) => ServerRemoteExposure;
+	/** Builds an exposure holding `devices`. */
+	readonly createExposure?: (
+		sessionOrigin: string,
+		devices: RegisteredDevices,
+	) => ServerRemoteExposure;
 	readonly ensureWebRtcRuntimeAvailable?: () => void | Promise<void>;
 	readonly getUiArchive?: () => Promise<MinimalArchive> | MinimalArchive;
 	/** Loads the host key lazily so a missing OS protector refuses exposure
 	 * with a visible reason instead of failing Desktop startup. */
 	readonly hostKeyStore?: HostKeyStore;
-	readonly initialDevices?: ReturnType<ServerRemoteExposure['devices']['list']>;
-	readonly persistDevices?: (
-		devices: ReturnType<ServerRemoteExposure['devices']['list']>,
-	) => void;
+	/** The saved devices, for the first exposure only. Every later exposure
+	 * starts from the devices of the exposure it replaces. */
+	readonly initialDevices?: RegisteredDevices;
+	readonly persistDevices?: (devices: RegisteredDevices) => void;
 	readonly resolveSessionOrigin: () => string;
 	/** The App Server and Session Server in effect (ADR-0136). Production
 	 * when absent. */
@@ -63,7 +69,12 @@ export class DesktopServerOwnedExposure {
 	private readonly acceptApplication:
 		| DesktopServerOwnedExposureOptions['acceptApplication']
 		| undefined;
-	private readonly factory: (sessionOrigin: string) => ServerRemoteExposure;
+	private readonly factory: (
+		sessionOrigin: string,
+		devices: RegisteredDevices,
+	) => ServerRemoteExposure;
+	/** The devices while there is no exposure to hold them. */
+	private restingDevices: RegisteredDevices;
 	private readonly getUiArchive:
 		| DesktopServerOwnedExposureOptions['getUiArchive']
 		| undefined;
@@ -124,9 +135,10 @@ export class DesktopServerOwnedExposure {
 		this.onConnectionAdmitted = options.onConnectionAdmitted;
 		this.onDiagnostic = options.onDiagnostic;
 		this.runtimeError = options.webRtcUnavailableReason;
+		this.restingDevices = options.initialDevices ?? [];
 		this.factory =
 			options.createExposure ??
-			((sessionOrigin) => {
+			((sessionOrigin, devices) => {
 				const hostedEndpoints = options.resolveHostedEndpoints?.();
 				const exposure = createServerRemoteExposure({
 					pairingUrlFormat: 'hosted-compact',
@@ -134,8 +146,7 @@ export class DesktopServerOwnedExposure {
 					sessionOrigin,
 					...(hostedEndpoints === undefined ? {} : { hostedEndpoints }),
 				});
-				if (options.initialDevices !== undefined)
-					exposure.devices.restore(options.initialDevices);
+				exposure.devices.restore(devices);
 				return exposure;
 			});
 	}
@@ -173,9 +184,12 @@ export class DesktopServerOwnedExposure {
 			await this.hosted?.close();
 			this.hosted = undefined;
 			this.hostedConnections = [];
-			await this.exposure?.shutdown();
+			const previous = this.exposure;
+			await previous?.shutdown();
+			// Read after shutdown so nothing changes the list once it is taken.
+			if (previous !== undefined) this.restingDevices = previous.devices.list();
+			this.exposure = this.factory(origin, this.restingDevices);
 			this.sessionOrigin = origin;
-			this.exposure = this.factory(origin);
 		}
 		const exposure = this.requireExposure();
 		try {
@@ -217,6 +231,15 @@ export class DesktopServerOwnedExposure {
 	}
 
 	async rotate(): Promise<RemoteAccessStatus> {
+		return this.replaceExposure(false);
+	}
+
+	/** Builds a new exposure beside the current one and swaps to it. With
+	 * `revokeEverything`, every device the new exposure holds is revoked,
+	 * including any paired on the current exposure while the new one connected. */
+	private async replaceExposure(
+		revokeEverything: boolean,
+	): Promise<RemoteAccessStatus> {
 		const current = this.requireExposure();
 		if (current.status.exposure.state !== 'exposed')
 			throw new Error('Remote access is not exposed.');
@@ -227,7 +250,7 @@ export class DesktopServerOwnedExposure {
 		const origin = this.sessionOrigin;
 		if (origin === undefined)
 			throw new Error('Remote access session origin is unavailable.');
-		const candidate = this.factory(origin);
+		const candidate = this.factory(origin, current.devices.list());
 		candidate.start();
 		let hosted: HostedPairingHost | undefined;
 		try {
@@ -238,9 +261,21 @@ export class DesktopServerOwnedExposure {
 		}
 		await this.hosted?.close();
 		await current.shutdown();
+		// The current exposure kept serving while the candidate connected: bring
+		// over what changed since, with no await before the swap.
+		const revokedSince = carryDevices(current, candidate, revokeEverything);
 		this.exposure = candidate;
 		this.hosted = hosted;
 		this.hostedConnections = [];
+		// Close anything the candidate admitted for a device revoked meanwhile.
+		// The swap is done; one device's failure must not leave the rest open.
+		for (const deviceId of revokedSince) {
+			try {
+				await candidate.revokeDevice(deviceId);
+			} catch {
+				// The registry already refuses the device; only its peers stay.
+			}
+		}
 		return this.getStatus();
 	}
 
@@ -281,10 +316,18 @@ export class DesktopServerOwnedExposure {
 		if (exposure !== undefined) {
 			await exposure.revokeAllDevices();
 			this.persistDevices?.(exposure.devices.list());
+		} else {
+			// Not exposed since startup: the saved devices lose trust all the same.
+			const revokedAt = Date.now();
+			this.restingDevices = this.restingDevices.map((device) =>
+				device.revokedAt === null ? { ...device, revokedAt } : device,
+			);
+			this.persistDevices?.(this.restingDevices);
 		}
 		this.hostKey = store.rotate();
 		if (exposure?.status.exposure.state === 'exposed') {
-			await this.rotate();
+			await this.replaceExposure(true);
+			this.persistDevices?.(this.requireExposure().devices.list());
 		}
 		this.onStatusChanged?.();
 		return this.getStatus();
@@ -417,6 +460,31 @@ export class DesktopServerOwnedExposure {
 			throw new Error('Remote access session origin is unavailable.');
 		return this.exposure;
 	}
+}
+
+/**
+ * Makes `to` hold every device record `from` holds: a record it lacks is
+ * added, and a device revoked in `from` (or every device, with
+ * `revokeEverything`) is revoked in `to`. Returns the devices revoked here.
+ */
+function carryDevices(
+	from: ServerRemoteExposure,
+	to: ServerRemoteExposure,
+	revokeEverything: boolean,
+): string[] {
+	for (const device of from.devices.list())
+		if (to.devices.get(device.deviceId) === undefined)
+			to.devices.restore([device]);
+	const revoked: string[] = [];
+	for (const device of to.devices.list()) {
+		if (device.revokedAt !== null) continue;
+		const source = from.devices.get(device.deviceId);
+		if (revokeEverything || (source !== undefined && source.revokedAt !== null)) {
+			to.devices.revokeDevice(device.deviceId);
+			revoked.push(device.deviceId);
+		}
+	}
+	return revoked;
 }
 
 function normalizeSessionOrigin(address: string): string {
