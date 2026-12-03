@@ -2410,11 +2410,27 @@ export function createServerCoreComposition(
 
 	const endAllTerminalSessions = async (): Promise<void> => {
 		await startPromise?.catch(() => undefined);
-		unsubscribeHeldSessionRelease?.();
-		liveTerminalPanels?.dispose();
-		await terminal.shutdown();
-		await options.sessionHolder?.endAll();
-		options.workspace?.discardStaleTerminalState();
+		// Every step runs even if an earlier one fails: a terminal the service
+		// cannot end must not leave the holder's shells running.
+		const failures: unknown[] = [];
+		const attempt = async (
+			operation: () => Promise<unknown> | unknown,
+		): Promise<void> => {
+			try {
+				await operation();
+			} catch (error) {
+				failures.push(error);
+			}
+		};
+		await attempt(() => unsubscribeHeldSessionRelease?.());
+		await attempt(() => liveTerminalPanels?.dispose());
+		await attempt(() => terminal.shutdown());
+		await attempt(() => options.sessionHolder?.endAll());
+		await attempt(() => options.workspace?.discardStaleTerminalState());
+		if (failures.length === 1) throw failures[0];
+		if (failures.length > 1) {
+			throw new AggregateError(failures, 'ending terminal sessions failed');
+		}
 	};
 	const shutdown = (): Promise<void> => {
 		if (shutdownPromise !== undefined) return shutdownPromise;
