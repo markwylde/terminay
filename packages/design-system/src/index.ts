@@ -6,6 +6,7 @@ export {
 	type ConfirmProps,
 	type ConfirmQuestion,
 	ConfirmProvider,
+	DialogActions,
 	useConfirm,
 } from './dialogs.tsx';
 export * from './fields.tsx';

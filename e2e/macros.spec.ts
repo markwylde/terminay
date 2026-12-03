@@ -792,7 +792,7 @@ const parameterised = test.extend({
   },
 })
 
-parameterised('a macro with inputs asks for them in one dialog of shared fields', async ({ appHarness, mainWindow }) => {
+parameterised('a macro with inputs asks for them in one dialog of shared fields', async ({ appHarness, mainWindow }, testInfo) => {
   await appHarness.openMacroLauncher(mainWindow)
   await mainWindow.getByRole('button', { name: 'Deploy service' }).click()
 
@@ -816,8 +816,18 @@ parameterised('a macro with inputs asks for them in one dialog of shared fields'
   await expect(dialog.getByRole('textbox', { name: 'Manifest' })).toHaveClass(/tds-input/)
   await expect(dialog.locator('select, input[type="checkbox"]')).toHaveCount(0)
 
-  // The action comes first, then Cancel.
-  await expect(dialog.locator('.tds-actions button')).toHaveText(['Type macro', 'Cancel'])
+  // The dialog ends on its action: Cancel, then Type macro, ending where the fields end (rule 30).
+  // Focus stays on the first field.
+  await expect(dialog.locator('.tds-dialog-actions button')).toHaveText(['Cancel', 'Type macro'])
+  const action = await dialog.getByRole('button', { name: 'Type macro' }).boundingBox()
+  const field = await service.boundingBox()
+  expect(Math.abs(action!.x + action!.width - (field!.x + field!.width))).toBeLessThanOrEqual(1)
+  await expect(service).toBeFocused()
+  await dialog.getByRole('button', { name: 'Type macro' }).scrollIntoViewIfNeeded()
+  const shotPath = testInfo.outputPath('screenshots', 'macro-dialog.png')
+  await mainWindow.screenshot({ path: shotPath })
+  await testInfo.attach('macro-dialog', { path: shotPath, contentType: 'image/png' })
+  await service.focus()
 
   // A required input left empty is said under its field, which takes focus; nothing runs.
   await service.blur()

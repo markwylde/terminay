@@ -1,6 +1,6 @@
 /** Shared communication log. Provider output lives exclusively in execution details. */
 import { BotMessagesClient } from '@terminay/client-core';
-import { Button, useConfirm } from '@terminay/design-system';
+import { Button, DialogActions, useConfirm } from '@terminay/design-system';
 import type {
 	BotActionTarget,
 	BotMessage,
@@ -845,7 +845,10 @@ export function BotChat({
 									This changes the shared message log. Executions can discover
 									the revision through events; actions already performed remain.
 								</p>
-								<footer className="bots-dialog__foot">
+								<DialogActions>
+									<Button off={mutating} onClick={() => setEditing(undefined)}>
+										Cancel
+									</Button>
 									<Button
 										kind="primary"
 										off={mutating || !editing.text.trim()}
@@ -862,10 +865,7 @@ export function BotChat({
 									>
 										Save message
 									</Button>
-									<Button off={mutating} onClick={() => setEditing(undefined)}>
-										Cancel
-									</Button>
-								</footer>
+								</DialogActions>
 							</div>
 						</div>
 					) : null}

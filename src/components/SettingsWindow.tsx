@@ -15,6 +15,7 @@ import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 import {
 	Actions,
+	DialogActions,
 	Banner,
 	Button,
 	CardPart,
@@ -2653,17 +2654,17 @@ export function SettingsWindow({
 							.join('. ')}
 						. Unsaved edits are lost if you leave now.
 					</p>
-					<div className="settings-inline-actions settings-modal-actions tds-alone">
-						<Button kind="primary" onClick={() => void settleLeave('save')}>
-							Save
+					<DialogActions>
+						<Button kind="danger" onClick={() => void settleLeave('discard')}>
+							Discard
 						</Button>
 						<Button autoFocus onClick={() => void settleLeave('keep')}>
 							Keep editing
 						</Button>
-						<Button kind="danger" onClick={() => void settleLeave('discard')}>
-							Discard
+						<Button kind="primary" onClick={() => void settleLeave('save')}>
+							Save
 						</Button>
-					</div>
+					</DialogActions>
 				</div>
 			</InPageWindow>
 		);

@@ -1,4 +1,4 @@
-import { Banner, Button, Dark } from '@terminay/design-system';
+import { Banner, Button, Dark, DialogActions } from '@terminay/design-system';
 import { Sparkles } from 'lucide-react';
 import type { JSX, MouseEvent } from 'react';
 import { useMemo } from 'react';
@@ -128,19 +128,19 @@ export function AppUpdateDialog({
 						/>
 					) : null}
 
-					<div className="app-update-dialog__actions">
-						{isReady ? (
-							<Button kind="primary" busy={isInstalling} onClick={onInstall}>
-								{isInstalling ? 'Restarting…' : 'Restart to update'}
-							</Button>
-						) : null}
+					<DialogActions>
 						{releaseUrl ? (
 							<Button onClick={() => void openExternalUrl(releaseUrl)}>
 								Open release page
 							</Button>
 						) : null}
 						<Button onClick={onClose}>Later</Button>
-					</div>
+						{isReady ? (
+							<Button kind="primary" busy={isInstalling} onClick={onInstall}>
+								{isInstalling ? 'Restarting…' : 'Restart to update'}
+							</Button>
+						) : null}
+					</DialogActions>
 				</div>
 			</Dark>
 		</InPageWindow>,

@@ -47,15 +47,17 @@ More than seven options get a search field and group headings. The current choic
 - **Quiet:** text only, in a row or toast.
 - **Danger:** red text, and filled red only to confirm.
 
-The primary comes first. A button's fill sits on the ruler, not its label.
+On a page the primary comes first. A button's fill sits on the ruler, not its label.
 
-- **Do:** **Primary, outlined, danger and quiet,** in that order.
-- **Don't:** **Five shapes and four colours,** all shouting.
+In a dialog the buttons end on its verb. They sit together at the dialog's trailing edge: any others, then the way back, then the primary or filled danger button last. They wrap there too.
+
+- **Do:** **Primary, outlined, danger and quiet,** in that order on a page. **Cancel, then the verb,** at a dialog's trailing edge.
+- **Don't:** **Five shapes and four colours,** all shouting. **The verb first in a dialog,** where people reach right to go ahead.
 - **Checked by:** lint
 
 ## 31. Confirm only what cannot be undone
 
-Name the thing, say what is lost, and put the verb on the button. Focus starts on Cancel.
+Name the thing, say what is lost, and put the verb on the button, last, with Cancel just before it. Focus starts on Cancel.
 
 If a menu opened it, the menu closes first. Nothing stacks.
 

@@ -99,9 +99,3 @@
 	color: var(--tds-second);
 	line-height: 1.45;
 }
-
-.app-update-dialog__actions {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px;
-}

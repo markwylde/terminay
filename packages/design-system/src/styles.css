@@ -1307,11 +1307,17 @@ textarea.tds-input {
 	margin: 0;
 	overflow-wrap: anywhere;
 }
+/* A dialog's buttons end on its verb at the trailing edge, and wrap there (rule 30). */
 .tds-dialog-actions {
 	display: flex;
 	flex-wrap: wrap;
+	justify-content: flex-end;
 	gap: 8px;
 	margin-top: 16px;
+}
+.tds-dialog-actions[data-inset] {
+	margin-top: 0;
+	padding: 16px var(--tds-g) 8px;
 }
 /*
  * A control a confirmation's answer depends on. A dialog is outside every

@@ -31,6 +31,21 @@ export function trapTab(event: KeyboardEvent, element: HTMLElement | null) {
 	}
 }
 
+/**
+ * A dialog's buttons, at its trailing edge (rule 30). Give them in the order
+ * they read: any others, then the way back, then the primary or filled danger
+ * button last. They wrap at the trailing edge when they do not fit.
+ * `inset` is for a dialog whose body is a page or form: the row takes the
+ * page's inset, as `Actions` does, so it ends where the cards end.
+ */
+export function DialogActions({ children, inset }: { children: ReactNode; inset?: boolean }) {
+	return (
+		<div className="tds-dialog-actions" data-inset={inset ? '' : undefined}>
+			{children}
+		</div>
+	);
+}
+
 export type ConfirmProps = {
 	open: boolean;
 	/** Names the thing: "Delete Nightly build?" */
@@ -85,14 +100,14 @@ export function Confirm({ open, title, body, verb, danger = true, onAnswer, data
 						<InDialog.Provider value={true}>{children}</InDialog.Provider>
 					</div>
 				)}
-				<div className="tds-dialog-actions">
-					<Button kind={danger ? 'danger-filled' : 'primary'} onClick={() => onAnswer(true)}>
-						{verb}
-					</Button>
+				<DialogActions>
 					<Button ref={cancel} onClick={() => onAnswer(false)}>
 						Cancel
 					</Button>
-				</div>
+					<Button kind={danger ? 'danger-filled' : 'primary'} onClick={() => onAnswer(true)}>
+						{verb}
+					</Button>
+				</DialogActions>
 			</div>
 		</Layer>
 	);

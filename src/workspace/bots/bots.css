@@ -489,11 +489,6 @@
 	box-shadow: 0 20px 60px var(--tds-shadow);
 }
 
-.bots-dialog__foot {
-	display: flex;
-	justify-content: flex-end;
-	gap: 8px;
-}
 /* New bot: outside a page, so it sets the page's measures itself. */
 .bots-newbot {
 	--tds-g: 16px;

@@ -4,7 +4,7 @@
  */
 
 import {
-	Actions,
+	DialogActions,
 	Banner,
 	Button,
 	Choice,
@@ -250,7 +250,8 @@ export function NewBotDialog({
 								/>
 							</>
 						) : null}
-						<Actions>
+						<DialogActions inset>
+							<Button onClick={onClose}>Cancel</Button>
 							<Button
 								kind="primary"
 								type="submit"
@@ -259,8 +260,7 @@ export function NewBotDialog({
 							>
 								Create bot
 							</Button>
-							<Button onClick={onClose}>Cancel</Button>
-						</Actions>
+						</DialogActions>
 					</Form>
 				</div>
 			</div>

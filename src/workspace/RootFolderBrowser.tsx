@@ -1,5 +1,5 @@
 import type { BrowseRootFoldersResult } from '@terminay/client-core';
-import { Button } from '@terminay/design-system';
+import { Button, DialogActions } from '@terminay/design-system';
 import { Folder, FolderOpen } from 'lucide-react';
 import {
 	type JSX,
@@ -565,7 +565,7 @@ export function RootFolderBrowserView({
 					</div>
 				) : null}
 			</div>
-			<div className="project-edit-actions">
+			<div className="root-folder-browser__foot">
 				<div className="root-folder-browser__keys" aria-hidden="true">
 					<span>
 						<kbd>⇥</kbd> complete
@@ -577,18 +577,20 @@ export function RootFolderBrowserView({
 						<kbd>↵</kbd> open
 					</span>
 				</div>
-				<Button
-					kind="primary"
-					className="root-folder-browser__choose"
-					off={targetName === null || choosing}
-					onMouseDown={(event) => event.preventDefault()}
-					onClick={onChoose}
-					title={targetName === null ? undefined : `Open ${targetName}`}
-					data-terminay-root-folder-choose="true"
-				>
-					{targetName === null ? 'Open' : `Open “${targetName}”`}
-				</Button>
-				<Button onClick={onCancel}>Cancel</Button>
+				<DialogActions>
+					<Button onClick={onCancel}>Cancel</Button>
+					<Button
+						kind="primary"
+						className="root-folder-browser__choose"
+						off={targetName === null || choosing}
+						onMouseDown={(event) => event.preventDefault()}
+						onClick={onChoose}
+						title={targetName === null ? undefined : `Open ${targetName}`}
+						data-terminay-root-folder-choose="true"
+					>
+						{targetName === null ? 'Open' : `Open “${targetName}”`}
+					</Button>
+				</DialogActions>
 			</div>
 		</div>
 	);

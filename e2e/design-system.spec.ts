@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type TestInfo } from '@playwright/test';
 import { build } from 'esbuild';
 import { test } from './support/isolated-test';
 
@@ -123,10 +123,23 @@ function measure(page: Page) {
 				edge,
 				'choice label',
 			);
-		for (const element of all('.tds-actions, .tds-dialog-actions')) {
+		for (const element of all('.tds-actions')) {
 			const first = element.firstElementChild;
 			if (first)
 				check(first, first.getBoundingClientRect().left, edge, 'button');
+		}
+		// A dialog's buttons end on its verb, at the trailing edge of its content (rule 30).
+		for (const element of document.querySelectorAll('.tds-dialog-actions')) {
+			const last = element.lastElementChild;
+			const box = element.closest('.tds-dialog') as HTMLElement | null;
+			if (!last || !box || (last as HTMLElement).offsetParent === null) continue;
+			const content =
+				box.getBoundingClientRect().right -
+				parseFloat(getComputedStyle(box).paddingRight) -
+				parseFloat(getComputedStyle(box).borderRightWidth);
+			const off = last.getBoundingClientRect().right - content;
+			if (Math.abs(off) > 0.6)
+				found.push(`dialog button "${last.textContent?.trim().slice(0, 24)}" is ${off.toFixed(1)}px off the trailing edge`);
 		}
 		for (const element of all('.tds-tabs')) {
 			const first = element.firstElementChild;
@@ -420,6 +433,73 @@ test('a confirmation starts on Cancel, holds focus, and follows a closed menu', 
 	await page.keyboard.press('Escape');
 	await expect(dialog).toBeHidden();
 	await expect(page.getByRole('status')).toHaveText('Kept');
+});
+
+async function shot(page: Page, testInfo: TestInfo, name: string) {
+	const path = testInfo.outputPath('screenshots', `${name}.png`);
+	await page.screenshot({ path });
+	await testInfo.attach(name, { path, contentType: 'image/png' });
+}
+
+/** Each dialog button's text, and how far its trailing edge is from the dialog's content edge. */
+function dialogButtons(dialog: ReturnType<Page['getByRole']>) {
+	return dialog.evaluate((box) => {
+		const style = getComputedStyle(box);
+		const content =
+			box.getBoundingClientRect().right -
+			parseFloat(style.paddingRight) -
+			parseFloat(style.borderRightWidth);
+		const buttons = [...box.querySelectorAll('.tds-dialog-actions > button')].map((button) => {
+			const at = button.getBoundingClientRect();
+			return { text: button.textContent?.trim() ?? '', top: Math.round(at.top), right: at.right };
+		});
+		// Every line of buttons ends at the content edge.
+		const lines = new Map<number, number>();
+		for (const button of buttons) lines.set(button.top, Math.max(lines.get(button.top) ?? 0, button.right));
+		return {
+			order: buttons.map((button) => button.text),
+			lineEnds: [...lines.values()].map((right) => Math.round((right - content) * 10) / 10),
+			lines: lines.size,
+		};
+	});
+}
+
+for (const width of [390, 960]) {
+	test(`a confirmation ends on its verb at the trailing edge, focused on Cancel, at ${width}px`, async ({
+		page,
+	}, testInfo) => {
+		await open(page, 'confirm', width, width < 600);
+		await page.getByRole('button', { name: 'Delete recording…' }).click();
+		const dialog = page.getByRole('alertdialog', { name: 'Delete Nightly build, 4m 12s?' });
+		await expect(dialog).toBeVisible();
+		await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+		const placed = await dialogButtons(dialog);
+		expect(placed.order).toEqual(['Cancel', 'Delete']);
+		expect(placed.lines).toBe(1);
+		for (const end of placed.lineEnds) expect(Math.abs(end)).toBeLessThanOrEqual(0.6);
+		await shot(page, testInfo, `confirm-${width}`);
+		await page.keyboard.press('Escape');
+		await expect(dialog).toBeHidden();
+	});
+}
+
+test('a dialog with three buttons ends on its action, and wraps at its trailing edge on a phone', async ({
+	page,
+}, testInfo) => {
+	for (const width of [960, 390]) {
+		await open(page, 'confirm', width, width < 600);
+		await page.getByRole('button', { name: 'Update ready…' }).click();
+		const dialog = page.getByRole('dialog', { name: 'Update ready' });
+		await expect(dialog).toBeVisible();
+		const placed = await dialogButtons(dialog);
+		expect(placed.order).toEqual(['Open release page', 'Later', 'Restart to update']);
+		for (const end of placed.lineEnds) expect(Math.abs(end)).toBeLessThanOrEqual(0.6);
+		if (width < 600) expect(placed.lines).toBeGreaterThan(1);
+		else expect(placed.lines).toBe(1);
+		await shot(page, testInfo, `three-buttons-${width}`);
+		await dialog.getByRole('button', { name: 'Later' }).click();
+		await expect(dialog).toBeHidden();
+	}
 });
 
 for (const width of [390, 960]) {

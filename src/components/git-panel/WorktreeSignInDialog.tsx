@@ -1,4 +1,4 @@
-import { Banner, Button, Dark, Field } from '@terminay/design-system';
+import { Banner, Button, Dark, DialogActions, Field } from '@terminay/design-system';
 import { KeyRound } from 'lucide-react';
 import { type JSX, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -118,30 +118,30 @@ export function WorktreeSignInDialog({
 						detail={error}
 					/>
 				) : null}
-				<div className="worktree-sign-in-dialog__actions">
+				<DialogActions>
 					{step === 'ask' ? (
 						<>
-							<Button kind="primary" busy={busy} onClick={() => setStep('token')}>
-								Yes
+							<Button off={busy} onClick={() => void respond('never')}>
+								Don't ask me about {prompt.provider} again
 							</Button>
 							<Button off={busy} onClick={() => void respond('later')}>
 								No, maybe later
 							</Button>
-							<Button off={busy} onClick={() => void respond('never')}>
-								Don't ask me about {prompt.provider} again
+							<Button kind="primary" busy={busy} onClick={() => setStep('token')}>
+								Yes
 							</Button>
 						</>
 					) : (
 						<>
-							<Button kind="primary" busy={busy} onClick={save}>
-								Save token
-							</Button>
 							<Button off={busy} onClick={() => setStep('ask')}>
 								Back
 							</Button>
+							<Button kind="primary" busy={busy} onClick={save}>
+								Save token
+							</Button>
 						</>
 					)}
-				</div>
+				</DialogActions>
 			</div>
 			</Dark>
 		</InPageWindow>,
