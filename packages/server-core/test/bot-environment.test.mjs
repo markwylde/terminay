@@ -92,6 +92,12 @@ test('4.3 lazy creation, defaults, bootstrap stdin and config restoration before
 	assert.deepEqual(policy.syscalls[0].names, ['clone', 'setns', 'unshare']);
 	assert.equal(create.includes('--privileged'), false);
 	assert.equal(create.includes('--cap-add'), false);
+	// A bot is root in its own container: nothing may block its sudo.
+	assert.equal(create.includes('--cap-drop'), false);
+	assert.equal(
+		create.some((arg) => /no-new-privileges/.test(arg)),
+		false,
+	);
 	assert.ok(create.includes('terminay.server=server'));
 	assert.equal(
 		driver.calls.filter(

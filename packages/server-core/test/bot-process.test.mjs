@@ -27,6 +27,7 @@ with tempfile.TemporaryDirectory() as d:
     assert stat.S_IMODE(os.stat(d+'/owned').st_mode)==0o600
     m.start_time=lambda pid:10
     m.pgid_of=lambda pid:100
+    m.sid_of=lambda pid:100
     m.running=lambda pid:True
     groups=[]
     m.os.killpg=lambda group,sig:groups.append((group,sig))
@@ -35,7 +36,7 @@ with tempfile.TemporaryDirectory() as d:
     assert groups==[(100,signal.SIGTERM)]
     assert not os.path.exists(d+'/owned')
     m.write_record('stale',{'pgid':100,'start':9,'nonce':'owned'})
-    m.group_members=lambda group:[100,101,102]
+    m.session_members=lambda group:[100,101,102]
     m.has_nonce=lambda pid,nonce:pid==101
     hits=[]
     m.signal_pids=lambda fn,sig:hits.extend((pid,sig) for pid in fn())
@@ -292,8 +293,9 @@ with tempfile.TemporaryDirectory() as d:
     m.write_record('owned',{'pgid':100,'start':10,'nonce':'owned'})
     m.start_time=lambda pid:10
     m.pgid_of=lambda pid:100
+    m.sid_of=lambda pid:100
     m.running=lambda pid:True
-    m.group_members=lambda pgid,exclude=():[pid for pid in [100,101,102] if pid not in exclude]
+    m.session_members=lambda pgid,exclude=():[pid for pid in [100,101,102] if pid not in exclude]
     hits=[]
     m.signal_pids=lambda fn,sig:hits.extend((pid,sig) for pid in fn())
     assert m.interrupt_session('owned')==0
@@ -306,4 +308,27 @@ with tempfile.TemporaryDirectory() as d:
     assert hits==[(101,signal.SIGINT)]
     assert os.path.exists(d+'/owned')
 `);
+});
+
+test('a session counts every process in the supervisor’s kernel session, whatever its process group', () => {
+	python(`
+stat={100:(100,100),101:(101,100),102:(102,100),103:(100,300),104:(104,104)}
+m.all_pids=lambda:list(stat)
+m.pgid_of=lambda pid:stat[pid][0]
+m.sid_of=lambda pid:stat[pid][1]
+m.running=lambda pid:True
+# 101 and 102 are jobs an interactive shell moved into groups of their own;
+# 103 shares the leader's group number but not its session; 104 left with setsid.
+assert m.session_members(100)==[100,101,102]
+assert m.session_members(100,exclude=(100,))==[101,102]
+`);
+});
+test('the supervisor hands the exec terminal to its own session instead of forcing it', async () => {
+	const source = await readFile(launcher, 'utf8');
+	const released = source.indexOf('termios.TIOCNOTTY');
+	assert.ok(released > 0);
+	assert.ok(released < source.indexOf('pid = os.fork()'));
+	assert.ok(
+		source.indexOf('os.setsid()') < source.indexOf('termios.TIOCSCTTY, force'),
+	);
 });

@@ -515,7 +515,7 @@ function SessionDetail({
 					{record.origin.kind === 'remember' ? null : (
 						<CardPart
 							data={{ 'data-terminay-bot-session-lifetime': 'true' }}
-							help="Stop ends this execution and its commands. Desktop apps stay open, including unsaved workbooks. Stopping the bot container ends desktop apps."
+							help="Stop ends this execution and its commands, except a command that detached into a session of its own with setsid. Desktop apps stay open, including unsaved workbooks. Stopping the bot container ends desktop apps and detached commands."
 						/>
 					)}
 				</Form>

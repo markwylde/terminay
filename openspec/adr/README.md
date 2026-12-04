@@ -177,3 +177,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0166](./0166-a-panel-a-button-opens-is-the-shared-popup-anchored-to-it.md) | A panel a button opens is the shared popup anchored to it, and the popup marks its button | accepted | 2026-12-04 |
 | [0167](./0167-the-direct-signaling-host-is-the-server-itself-reached-over-loopback.md) | The direct signaling endpoint's host is the server itself, reached over loopback | accepted | 2026-12-04 |
 | [0169](./0169-content-zoom-is-one-root-scale-that-content-text-opts-into.md) | Content zoom is one root scale that content text opts into, and chrome never does | accepted | 2026-12-04 |
+| [0170](./0170-a-bot-is-root-in-its-own-container-and-a-bot-session-is-a-kernel-session.md) | A bot is root in its own container, and a bot session is a kernel session | accepted, supersedes 0089 (session launcher and root separation only) | 2026-12-04 |
