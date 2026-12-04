@@ -18,6 +18,6 @@
 ## 4. Verification
 
 - [x] 4.1 E2E in `e2e/bots.spec.ts`: the toggle is last after Configure and pressed by default; it hides/shows rail and separator and the chat widens; a second bot tab follows; a thread opens with the rail hidden and no toggle, and closing it keeps the rail hidden; no toggle in Configure or at 390px; the choice survives an app relaunch — verified by `npm run test:e2e -- e2e/bots.spec.ts`
-- [ ] 4.2 Before/after screenshots of a wide bot tab, taken by the E2E run, uploaded to the pull request so they render inline — verified by viewing the pull request
+- [x] 4.2 Before/after screenshots of a wide bot tab, taken by the E2E run, uploaded to the pull request so they render inline — verified by viewing the pull request
 - [x] 4.3 `npm run typecheck`, `npm run lint`, `npm run check:ui`, `npm run test:ui-adherence`, and `openspec validate --all` pass — verified by their exit status
 - [ ] 4.4 Every Gitea commit status on the pull request head SHA is `success` or `skipped` — verified by `~/work/terminay-bin/pr-wait-ci.sh`
