@@ -896,7 +896,15 @@ test('the Agent tab saves only its own setting, and Profile saves no agent setti
 		);
 		const [agentSave] = await calls(page, 'save');
 		assert.equal(agentSave.args[0].approvalMode, 'autonomous');
-		for (const key of ['description', 'instructions', 'rememberRules'])
+		for (const key of [
+			'description',
+			'instructions',
+			'rememberRules',
+			'modelId',
+			'terminayMcpAccess',
+			'inspectOtherBots',
+			'signIn',
+		])
 			assert.equal(key in agentSave.args[0], false, key);
 		await page.locator('[data-terminay-bot-config-tab="profile"]').click();
 		await page.locator('[data-terminay-bot-profile="name"]').fill('Robin');
@@ -914,6 +922,26 @@ test('the Agent tab saves only its own setting, and Profile saves no agent setti
 			'signIn',
 		])
 			assert.equal(key in profileSave, false, key);
+	} finally {
+		await page.close();
+	}
+});
+
+test('an Agent tab change made while the agent is still saving names the new agent', async () => {
+	const page = await agentTab({ saveDelayMs: 400 });
+	try {
+		await pick(page, 'Agent', 'codex');
+		// Pressed while the agent's save is still on its way.
+		await page.locator('[data-terminay-bot-terminay-mcp]').click();
+		await page.waitForFunction(
+			() => window.__calls.filter((c) => c.op === 'save').length === 2,
+		);
+		const [agentSave, accessSave] = (await calls(page, 'save')).map(
+			(c) => c.args[0],
+		);
+		assert.equal(agentSave.agentId, 'codex');
+		assert.equal(accessSave.agentId, 'codex');
+		assert.equal(accessSave.terminayMcpAccess, true);
 	} finally {
 		await page.close();
 	}

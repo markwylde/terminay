@@ -51,6 +51,8 @@ type Scenario = {
 	settingsRefusal?: string;
 	deleteWarning?: string;
 	sendRefusal?: string;
+	/** Holds each profile save this long, to overlap saves. */
+	saveDelayMs?: number;
 	/** Start outcomes for successive posts and retries: a reason fails that start, null starts it. */
 	starts?: (string | null)[];
 	postDelayMs?: number;
@@ -512,11 +514,15 @@ const session = (botId: string, id: string): BotSession => {
 
 const client = {
 	get: record('get'),
-	save: record('save', (draft) => ({
-		...scenario.bots[0],
-		...(draft as object),
-		updatedAt: Date.now(),
-	})),
+	save: record('save', async (draft) => {
+		if (scenario.saveDelayMs)
+			await new Promise((resolve) => setTimeout(resolve, scenario.saveDelayMs));
+		return {
+			...scenario.bots[0],
+			...(draft as object),
+			updatedAt: Date.now(),
+		};
+	}),
 	remove: record('remove', () => ({ warning: scenario.deleteWarning ?? null })),
 	sessions: record('sessions', (botId, filter) => {
 		const origin = (filter as { origin?: string } | undefined)?.origin;

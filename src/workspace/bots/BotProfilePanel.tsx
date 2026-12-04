@@ -19,6 +19,7 @@ import {
 } from '@terminay/design-system';
 import type { BotAvatarStyle, BotProfile } from '@terminay/protocol';
 import { useEffect, useState } from 'react';
+import { newestSaved } from './BotAgentPanel';
 import { BotAvatar } from './BotAvatar';
 import {
 	botAvatarStyle,
@@ -191,8 +192,9 @@ export function BotProfilePanel({
 				colour: form.colour,
 				description: form.description,
 				instructions: form.instructions,
-				// The draft names the agent; the Agent tab changes it.
-				agentId: bot.agentId,
+				// The draft names the agent; the Agent tab changes it, so take
+				// the newest it saved, even before the projection shows it.
+				agentId: newestSaved(bot).agentId,
 				investigateFailures: form.investigateFailures,
 				rememberRules: form.rememberRules,
 			})

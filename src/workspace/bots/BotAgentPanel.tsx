@@ -21,7 +21,7 @@ import type {
 	BotProfile,
 	BotSignIn,
 } from '@terminay/protocol';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useOptionalTerminalSettings } from '../../hooks/useTerminalSettings';
 import {
 	AUTONOMOUS_ONLY_REASON,
@@ -55,6 +55,18 @@ function settingsOf(bot: BotProfile): AgentSettings {
 	};
 }
 
+/**
+ * The newest profile each bot's Agent tab has saved, so Profile's Save
+ * names the agent just chosen even before the projection catches up.
+ */
+const lastSaved = new Map<string, BotProfile>();
+
+/** The newer of a bot's projected profile and the one its last save returned. */
+export function newestSaved(bot: BotProfile): BotProfile {
+	const mine = lastSaved.get(bot.id);
+	return mine !== undefined && mine.updatedAt > bot.updatedAt ? mine : bot;
+}
+
 /** A refused save: which setting, and why it did not change. */
 type Refusal = Readonly<{ setting: keyof AgentSettings; reason: string }>;
 
@@ -65,10 +77,43 @@ export function BotAgentPanel({
 	const { settings } = useOptionalTerminalSettings();
 	const mcpEnabled = settings?.terminayMcp?.enabled !== false;
 	// The newest saved profile: the projection's, or the one a save returned.
-	const [saved, setSaved] = useState(bot);
-	useEffect(() => {
-		setSaved((current) => (bot.updatedAt >= current.updatedAt ? bot : current));
-	}, [bot]);
+	const [saved, setSaved] = useState(() => newestSaved(bot));
+	const latest = useRef(saved);
+	const accept = useCallback((next: BotProfile) => {
+		if (next.updatedAt < latest.current.updatedAt) return;
+		latest.current = next;
+		setSaved(next);
+	}, []);
+	useEffect(() => accept(bot), [bot, accept]);
+	// Saves go one at a time, each built when it is sent from the newest
+	// saved profile, so a later save never carries an agent an earlier one
+	// is changing, and answers cannot land out of order.
+	const queue = useRef<Promise<unknown>>(Promise.resolve());
+	// How many changes of each setting were made, so an answer clears its
+	// pending value only when no newer change of that setting is waiting.
+	const changes = useRef(new Map<string, number>());
+	const send = useCallback(
+		(patch: Partial<BotDraft>): Promise<BotProfile> => {
+			const sent = queue.current.then(() =>
+				server.client
+					.save({
+						...patch,
+						id: bot.id,
+						name: latest.current.name,
+						agentId: patch.agentId ?? latest.current.agentId,
+					})
+					.then((next) => {
+						lastSaved.set(bot.id, next);
+						accept(next);
+						server.refreshBot(bot.id);
+						return next;
+					}),
+			);
+			queue.current = sent.catch(() => undefined);
+			return sent;
+		},
+		[server, bot.id, accept],
+	);
 	// Values on their way to the server, shown until it answers.
 	const [pending, setPending] = useState<Partial<AgentSettings>>({});
 	const [refusal, setRefusal] = useState<Refusal>();
@@ -95,42 +140,37 @@ export function BotAgentPanel({
 		setting: keyof AgentSettings,
 		patch: Partial<AgentSettings>,
 	) => {
-		setRefusal(undefined);
 		setBuildError(undefined);
 		setPending((current) => ({ ...current, ...patch }));
-		const draft: BotDraft = {
-			id: bot.id,
-			name: saved.name,
-			agentId: patch.agentId ?? saved.agentId,
-			...patch,
-		};
+		const keys = Object.keys(patch);
+		const mine = keys.map((key) => {
+			const count = (changes.current.get(key) ?? 0) + 1;
+			changes.current.set(key, count);
+			return count;
+		});
 		const settle = () =>
 			setPending((current) => {
 				const next: Record<string, unknown> = { ...current };
-				for (const key of Object.keys(patch)) delete next[key];
+				keys.forEach((key, i) => {
+					if (changes.current.get(key) === mine[i]) delete next[key];
+				});
 				return next as Partial<AgentSettings>;
 			});
-		server.client
-			.save(draft)
-			.then((next) => {
-				setSaved(next);
+		send(patch)
+			.then(() => {
 				settle();
-				server.refreshBot(bot.id);
+				// A refusal stays until a later save works.
+				setRefusal(undefined);
 			})
 			.catch((cause: unknown) => {
-				// The control falls back to its saved value; the banner says why.
+				// The control falls back to its saved value and says why.
 				settle();
 				setRefusal({ setting, reason: refusalText(cause) });
 			});
 	};
 
 	const saveSignIn = (signIn: BotSignIn) =>
-		server.client
-			.save({ id: bot.id, name: saved.name, agentId: saved.agentId, signIn })
-			.then((next) => {
-				setSaved(next);
-				server.refreshBot(bot.id);
-			});
+		send({ signIn }).then(() => undefined);
 
 	return (
 		<Body>
@@ -275,7 +315,7 @@ export function BotAgentPanel({
 							)}
 							data={{ 'data-terminay-bot-inspect-other': 'true' }}
 						/>
-						<CardPart help="Turning either off takes the access away at once, from running sessions too." />
+						<CardPart help="Turning Terminay MCP access off, or Inspect other bots on or off, applies at once, to running sessions too." />
 					</Form>
 				</Section>
 			</div>

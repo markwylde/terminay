@@ -30,6 +30,7 @@ import {
 	type MutableRefObject,
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from 'react';
@@ -234,7 +235,15 @@ export function BotSignInSection({
 		// A saved token becomes the sign-in at once. Anything else waits
 		// until its value is saved or its sign-in completes.
 		if (signInChoice(listed, saved, way, name).save)
-			act(() => onSignInChange({ kind: 'token', environmentVariable: way }));
+			act(() =>
+				onSignInChange({ kind: 'token', environmentVariable: way }).catch(
+					(cause: unknown) => {
+						// The choice goes back to the way still in use.
+						setShown(saved);
+						throw cause;
+					},
+				),
+			);
 	};
 
 	return (
@@ -451,8 +460,12 @@ function TokenControls({
 		setReplacing(false);
 		return undefined;
 	};
-	submit.current = editing ? save : undefined;
-	useEffect(
+	// Set after the commit, so a token's form unmounting never clears the
+	// Save of the token shown in its place.
+	useLayoutEffect(() => {
+		submit.current = editing ? save : undefined;
+	});
+	useLayoutEffect(
 		() => () => {
 			submit.current = undefined;
 		},
