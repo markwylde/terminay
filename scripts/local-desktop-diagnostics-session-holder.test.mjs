@@ -207,9 +207,20 @@ test('the embedded server routes holder reports to diagnostics, and the standalo
 	);
 	assert.match(cli, /`\[terminay-server\] session holder \$\{JSON\.stringify\(report\)\}\\n`/u);
 	// server-core owns no log sink, and nothing here watches or polls for a
-	// close record: it is read when a server starts and never otherwise.
+	// close record: it is read when a server starts and never otherwise. The
+	// one interval is a launch that lost its directory watch looking for its
+	// holder's record (#757); it never touches close records.
 	for (const source of sources) {
 		assert.doesNotMatch(source, /console\.|process\.std(out|err)|appendFile/u);
-		assert.doesNotMatch(source, /setInterval/u);
+		const intervals = source.match(/setInterval\([^)]*\)/gu) ?? [];
+		assert.ok(
+			intervals.every((call) => call === 'setInterval(check, SESSION_HOLDER_RECORD_POLL_MS)'),
+			`unexpected interval: ${intervals.join(', ')}`,
+		);
 	}
+	assert.equal(
+		sources[0].match(/setInterval\(/gu)?.length ?? 0,
+		1,
+		'the session holder factory polls for anything but a launch record',
+	);
 });
