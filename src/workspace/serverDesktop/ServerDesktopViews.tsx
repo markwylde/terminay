@@ -25,7 +25,7 @@ import {
 	RefreshCw,
 	TriangleAlert,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import {
 	controlLine,
 	serverDesktopButtonLabel,
@@ -41,12 +41,15 @@ export function ServerDesktopButton({
 	serverLabel,
 	isOpen,
 	onActivate,
+	buttonRef,
 	children,
 }: Readonly<{
 	serverLabel: string;
 	isOpen: boolean;
 	onActivate: () => void;
-	/** The dropdown, while it is open. */
+	/** The button, for the dropdown to join (ADR-0165). */
+	buttonRef?: RefObject<HTMLButtonElement | null>;
+	/** The dropdown: the shared popup joined to the button. */
 	children?: ReactNode;
 }>) {
 	return (
@@ -54,6 +57,7 @@ export function ServerDesktopButton({
 			className={`terminal-activity-status server-desktop-status${isOpen ? ' terminal-activity-status--open' : ''}`}
 		>
 			<button
+				ref={buttonRef}
 				type="button"
 				className="terminal-activity-button"
 				onClick={onActivate}
@@ -367,6 +371,8 @@ export function ServerDesktopBar({
 	onMove,
 	confirmingTurnOff,
 	onToggleMenu,
+	menuButtonRef,
+	wrapMenu,
 	onTakeControl,
 	onReleaseControl,
 	onReconnect,
@@ -395,6 +401,13 @@ export function ServerDesktopBar({
 	/** Set while the server has refused to turn off without confirmation. */
 	confirmingTurnOff?: Readonly<{ windows?: number }>;
 	onToggleMenu?: () => void;
+	/** The options button, for the menu to join (ADR-0165). */
+	menuButtonRef?: RefObject<HTMLButtonElement | null>;
+	/**
+	 * Draws the open options menu: the shared popup joined to its button. Left
+	 * out, the menu is drawn in place, shown or hidden.
+	 */
+	wrapMenu?: (menu: ReactNode) => ReactNode;
 	onTakeControl: () => void;
 	onReleaseControl: () => void;
 	onReconnect: () => void;
@@ -481,6 +494,7 @@ export function ServerDesktopBar({
 				)}
 				<div className="server-desktop__menu-anchor">
 					<button
+						ref={menuButtonRef}
 						type="button"
 						className="server-desktop__icon-button"
 						aria-label="Desktop options"
@@ -492,12 +506,13 @@ export function ServerDesktopBar({
 					>
 						<MoreHorizontal size={15} aria-hidden="true" />
 					</button>
+					{(wrapMenu ?? ((menu: ReactNode) => menu))(
 					<div
 						className="server-desktop__menu"
 						role="menu"
 						aria-label="Desktop options"
 						tabIndex={-1}
-						hidden={!menuOpen}
+						hidden={wrapMenu === undefined ? !menuOpen : undefined}
 						data-server-desktop-menu="true"
 					>
 						<div className="server-desktop__menu-info">
@@ -571,7 +586,8 @@ export function ServerDesktopBar({
 						>
 							<Power size={13} aria-hidden="true" /> Turn off desktop…
 						</button>
-					</div>
+					</div>,
+					)}
 				</div>
 			</div>
 			{confirmingTurnOff === undefined ? null : (

@@ -937,7 +937,7 @@ test('folder actions in the drawer are the Folders tree context menu', async () 
 	assert.match(handler, /runInFolderWorkspace\(/);
 	assert.match(
 		handler,
-		/workspace\.folderMenu\(folder\.folderId\)\?\.run\(action, anchor\)/,
+		/workspace\.folderMenu\(folder\.folderId\)\?\.run\(action, origin\)/,
 	);
 	const controller = await readFile(
 		'src/workspace/useFolderMenuController.tsx',

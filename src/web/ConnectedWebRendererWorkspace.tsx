@@ -15,12 +15,11 @@ import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import {
 	useCallback,
 	useEffect,
-	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
 } from 'react';
-import { createPortal } from 'react-dom';
+import { Dark, Popup } from '@terminay/design-system';
 import 'dockview/dist/styles/dockview.css';
 import '@xterm/xterm/css/xterm.css';
 import '../index.css';
@@ -790,18 +789,20 @@ function ConnectedBrowserMenuBar({
 	onCommand?: () => void;
 	onOpenAuxiliaryRoute: (route: BrowserAuxiliaryRoute) => void;
 	/**
-	 * `sheet` is the same menu bar inside the compact switcher: its row
-	 * scrolls sideways, so each menu's list is drawn on the document body,
-	 * where the row cannot clip it.
+	 * `sheet` is the same menu bar inside the compact switcher, in a row that
+	 * scrolls sideways. Either way each open menu is the shared popup joined
+	 * to its button, drawn in the overlay layer where no row can clip it.
 	 */
 	variant?: 'bar' | 'sheet';
 }>) {
 	const [openMenu, setOpenMenu] = useState<BrowserMenuId | null>(null);
-	const [sheetAnchor, setSheetAnchor] = useState<
-		Readonly<{ top: number; left: number }> | null
-	>(null);
-	const sheetPopupRef = useRef<HTMLDivElement | null>(null);
 	const menuButtonRefs = useRef(new Map<BrowserMenuId, HTMLButtonElement>());
+	// The bar itself stays reachable under the open menu's scrim, so sliding
+	// across it still switches menus.
+	const menubarRef = useRef<HTMLDivElement | null>(null);
+	const openButtonRef = useRef<HTMLButtonElement | null>(null);
+	openButtonRef.current =
+		openMenu === null ? null : (menuButtonRefs.current.get(openMenu) ?? null);
 	const itemRefs = useRef(new Map<string, HTMLButtonElement>());
 	const isMac = useMemo(() => navigator.userAgent.includes('Mac'), []);
 	const [touchTextSelection, setTouchTextSelection] = useState(
@@ -1104,54 +1105,6 @@ function ConnectedBrowserMenuBar({
 		[focusFirstMenuItem, menuItems, moveMenuFocus],
 	);
 
-	useEffect(() => {
-		if (openMenu === null) return;
-		const onPointerDown = (event: PointerEvent) => {
-			const target = event.target;
-			if (
-				target instanceof Element &&
-				target.closest(
-					'.connected-web-menubar, .connected-web-sheet-menubar, .connected-web-sheet-menubar__popup',
-				)
-			)
-				return;
-			setOpenMenu(null);
-		};
-		window.addEventListener('pointerdown', onPointerDown);
-		return () => window.removeEventListener('pointerdown', onPointerDown);
-	}, [openMenu]);
-
-	const placeSheetMenu = useCallback(() => {
-		if (variant !== 'sheet' || openMenu === null) return;
-		const button = menuButtonRefs.current.get(openMenu);
-		if (button === undefined) return;
-		const bounds = button.getBoundingClientRect();
-		// The list's own width once it is drawn; its minimum before then.
-		const popupWidth = sheetPopupRef.current?.offsetWidth ?? 220;
-		// The visual viewport: on a phone, a list that overflows would widen the
-		// layout viewport and so move the very edge it is clamped to.
-		const viewportWidth =
-			window.visualViewport?.width ?? document.documentElement.clientWidth;
-		const left = Math.max(
-			8,
-			Math.min(bounds.left, viewportWidth - popupWidth - 8),
-		);
-		const top = bounds.bottom + 4;
-		setSheetAnchor((current) =>
-			current?.left === left && current.top === top ? current : { top, left },
-		);
-	}, [openMenu, variant]);
-	useLayoutEffect(() => {
-		if (openMenu === null) setSheetAnchor(null);
-		else placeSheetMenu();
-	}, [openMenu, placeSheetMenu]);
-	// Placed once more after the list is drawn, so a list wider than its
-	// minimum still ends inside the screen.
-	const hasSheetAnchor = sheetAnchor !== null;
-	useLayoutEffect(() => {
-		if (hasSheetAnchor) placeSheetMenu();
-	}, [hasSheetAnchor, placeSheetMenu]);
-
 	const renderMenuItems = (menuId: BrowserMenuId) =>
 		menuItems[menuId].map((item, index) => (
 			<button
@@ -1204,13 +1157,38 @@ function ConnectedBrowserMenuBar({
 		</button>
 	);
 
+	// The open menu, joined to its button (rule 27); a sheet on a narrow window.
+	const popup =
+		openMenu === null ? null : (
+			<Dark>
+				<Popup
+					open
+					anchor={openButtonRef}
+					through={menubarRef}
+					onClose={() => setOpenMenu(null)}
+					title={menuLabels[openMenu]}
+					focus={() =>
+						itemRefs.current.get(`${openMenu}:${menuItems[openMenu][0]?.id}`)
+					}
+				>
+					<div
+						className={`connected-web-menu__popup${variant === 'sheet' ? ' connected-web-sheet-menubar__popup' : ''}`}
+						role="menu"
+						aria-label={menuLabels[openMenu]}
+					>
+						{renderMenuItems(openMenu)}
+					</div>
+				</Popup>
+			</Dark>
+		);
+
 	if (variant === 'sheet') {
 		return (
 			<nav className="connected-web-sheet-menubar" aria-label="Application menu">
 				<div
+					ref={menubarRef}
 					className="connected-web-sheet-menubar__menus"
 					role="menubar"
-					onScroll={placeSheetMenu}
 				>
 					{menuOrder.map((menuId) => (
 						<div className="connected-web-menu" key={menuId}>
@@ -1218,42 +1196,21 @@ function ConnectedBrowserMenuBar({
 						</div>
 					))}
 				</div>
-				{openMenu === null || sheetAnchor === null
-					? null
-					: createPortal(
-							<div
-								ref={sheetPopupRef}
-								className="connected-web-menu__popup connected-web-sheet-menubar__popup"
-								role="menu"
-								aria-label={menuLabels[openMenu]}
-								style={{ top: sheetAnchor.top, left: sheetAnchor.left }}
-							>
-								{renderMenuItems(openMenu)}
-							</div>,
-							document.body,
-						)}
+				{popup}
 			</nav>
 		);
 	}
 
 	return (
 		<nav className="connected-web-menubar" aria-label="Application menu">
-			<div className="connected-web-menubar__menus" role="menubar">
+			<div ref={menubarRef} className="connected-web-menubar__menus" role="menubar">
 				{menuOrder.map((menuId) => (
 					<div className="connected-web-menu" key={menuId}>
 						{renderMenuButton(menuId)}
-						{openMenu === menuId ? (
-							<div
-								className="connected-web-menu__popup"
-								role="menu"
-								aria-label={menuLabels[menuId]}
-							>
-								{renderMenuItems(menuId)}
-							</div>
-						) : null}
 					</div>
 				))}
 			</div>
+			{popup}
 		</nav>
 	);
 }

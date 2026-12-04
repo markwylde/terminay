@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
 import { FolderMenu } from '../components/folders/FolderMenu';
 import {
 	FolderDeleteDialog,
@@ -40,11 +40,10 @@ type Options = {
 	worktreeStatus: WorktreePanelStatus | null;
 	deletingWorktreePaths: ReadonlySet<string>;
 	pullingWorktreePaths: ReadonlySet<string>;
-	/** The worktree actions, each run on the worktree a folder stands for. */
-	onCommitAndPush: (
-		worktree: GitWorktreeStatus,
-		anchor: { x: number; y: number },
-	) => void;
+	/** The worktree actions, each run on the worktree a folder stands for.
+	 * Commit & push opens its own menu where the folder menu was opened from:
+	 * joined to the ⋯ button that opened it, or at the right-click. */
+	onCommitAndPush: (worktree: GitWorktreeStatus, origin: FolderMenuOrigin) => void;
 	onPullFromOrigin: (worktree: GitWorktreeStatus) => void;
 	onRenameWorktree: (worktree: GitWorktreeStatus) => void;
 	/** Removes the worktree. The delete dialog has already confirmed it. */
@@ -62,6 +61,15 @@ type Options = {
 		sessionIds: readonly string[],
 	) => Promise<RunningTerminals>;
 	onError: (message: string) => void;
+};
+
+/**
+ * Where a folder menu was opened from: the point of a right-click, and the
+ * ⋯ button when one opened it, so the menu joins that button (rule 27).
+ */
+export type FolderMenuOrigin = {
+	at: { x: number; y: number };
+	button?: HTMLElement | null;
 };
 
 type PanelsQuestion = {
@@ -106,8 +114,7 @@ export function useFolderMenuController(options: Options) {
 
 	const [menu, setMenu] = useState<{
 		folderId: string;
-		x: number;
-		y: number;
+		origin: FolderMenuOrigin;
 	} | null>(null);
 	const [panelsQuestion, setPanelsQuestion] = useState<PanelsQuestion | null>(
 		null,
@@ -117,8 +124,8 @@ export function useFolderMenuController(options: Options) {
 	const nameDialogIdRef = useRef(0);
 
 	const openFolderMenu = useCallback(
-		(folderId: string, anchor: { x: number; y: number }) =>
-			setMenu({ folderId, ...anchor }),
+		(folderId: string, at: { x: number; y: number }, button?: HTMLElement | null) =>
+			setMenu({ folderId, origin: { at, button } }),
 		[],
 	);
 	const closeFolderMenu = useCallback(() => setMenu(null), []);
@@ -340,13 +347,10 @@ export function useFolderMenuController(options: Options) {
 			// The server reveals a folder by id, in or out of a repository.
 			canReveal: worktreeStatus?.folderRevealAvailable === true,
 		});
-		const run = (
-			action: FolderMenuActionId,
-			anchor: { x: number; y: number },
-		) => {
+		const run = (action: FolderMenuActionId, origin: FolderMenuOrigin) => {
 			switch (action) {
 				case 'commit-and-push':
-					if (worktree !== undefined) options.onCommitAndPush(worktree, anchor);
+					if (worktree !== undefined) options.onCommitAndPush(worktree, origin);
 					return;
 				case 'pull':
 					if (worktree !== undefined) options.onPullFromOrigin(worktree);
@@ -386,14 +390,21 @@ export function useFolderMenuController(options: Options) {
 	let folderMenuElement: ReactNode = null;
 	const shownMenu =
 		menu === null ? undefined : describeFolderMenu(menu.folderId);
+	const menuButton = menu?.origin.button ?? null;
+	// One ref per button, so the popup does not measure afresh every render.
+	const menuAnchor = useMemo(
+		() => (menuButton === null ? undefined : { current: menuButton }),
+		[menuButton],
+	);
 	if (menu !== null && shownMenu !== undefined) {
-		const anchor = { x: menu.x, y: menu.y };
+		const { origin } = menu;
 		folderMenuElement = (
 			<FolderMenu
-				x={menu.x}
-				y={menu.y}
+				x={origin.at.x}
+				y={origin.at.y}
+				anchor={menuAnchor}
 				entries={shownMenu.entries}
-				onAction={(action) => shownMenu.run(action, anchor)}
+				onAction={(action) => shownMenu.run(action, origin)}
 				onClose={closeFolderMenu}
 			/>
 		);
@@ -417,6 +428,8 @@ export function useFolderMenuController(options: Options) {
 			</>
 		),
 		folderNameDialog,
+		/** The folder whose menu is open, for its ⋯ button's expanded state. */
+		menuFolderId: menu?.folderId,
 		openFolderMenu,
 		submitFolderNameDialog,
 	};

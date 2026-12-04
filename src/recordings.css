@@ -363,17 +363,27 @@
 	cursor: default;
 }
 
+/* The presets open upwards, joined to the field as one shape (rule 27): no
+   gap, the same width, and square corners where they meet. */
 .recordings-select-menu {
 	position: absolute;
 	right: 0;
-	bottom: calc(100% + 4px);
+	bottom: 100%;
 	z-index: var(--tds-z-header);
 	width: 100%;
 	padding: 4px;
 	border: 1px solid var(--tds-overlay-edge);
-	border-radius: var(--tds-radius-overlay);
+	border-bottom: 0;
+	border-radius: var(--tds-radius-overlay) var(--tds-radius-overlay) 0 0;
 	background: var(--tds-overlay);
-	box-shadow: 0 8px 24px var(--tds-shadow);
+	box-shadow: 0 -8px 24px var(--tds-shadow);
+}
+
+.recordings-select--open .recordings-select-control {
+	border-color: var(--tds-overlay-edge);
+	border-top-left-radius: 0;
+	border-top-right-radius: 0;
+	background: var(--tds-overlay);
 }
 
 .recordings-select-option {

@@ -113,6 +113,8 @@ type RowMenu = {
 	x: number;
 	y: number;
 	keyboard: boolean;
+	/** The row's ⋯ button, when it opened the menu: the menu joins it (rule 27). */
+	button?: HTMLElement;
 };
 
 /** Whether an entry has a row menu at all. Credential links never do. */
@@ -138,15 +140,6 @@ function fromKeyboard(event: ReactMouseEvent): boolean {
 function belowElement(element: Element): { x: number; y: number } {
 	const box = element.getBoundingClientRect();
 	return { x: box.left, y: box.bottom };
-}
-
-/** The context menu's minimum width (`.context-menu` in App.css). */
-const MENU_WIDTH = 180;
-
-/** Below a right-aligned trigger, with the menu's right edge on the trigger's. */
-function belowRightEdge(element: Element): { x: number; y: number } {
-	const box = element.getBoundingClientRect();
-	return { x: Math.max(8, box.right - MENU_WIDTH), y: box.bottom };
 }
 
 export function BotFilesView({
@@ -182,6 +175,12 @@ export function BotFilesView({
 	const [renaming, setRenaming] = useState<string>();
 	const [confirmDelete, setConfirmDelete] = useState<string>();
 	const [menu, setMenu] = useState<RowMenu>();
+	const menuButton = menu?.button;
+	// One ref per button, so the popup does not measure afresh every render.
+	const menuAnchor = useMemo(
+		() => (menuButton === undefined ? undefined : { current: menuButton }),
+		[menuButton],
+	);
 	const triggers = useRef(new Map<string, HTMLButtonElement>());
 	const restoreFocus = useRef<string | undefined>(undefined);
 	const [progress, setProgress] = useState<string>();
@@ -302,10 +301,11 @@ export function BotFilesView({
 		entry: BotFileEntry,
 		at: { x: number; y: number },
 		keyboard: boolean,
+		button?: HTMLElement,
 	) => {
 		if (!hasRowMenu(entry)) return;
 		setConfirmDelete(undefined);
-		setMenu({ entry, dir, ...at, keyboard });
+		setMenu({ entry, dir, ...at, keyboard, button });
 	};
 	const closeMenu = useCallback(() => {
 		setMenu((open) => {
@@ -464,6 +464,7 @@ export function BotFilesView({
 					key={`${menu.dir}/${menu.entry.name}`}
 					x={menu.x}
 					y={menu.y}
+					anchor={menuAnchor}
 					items={menuItems(menu)}
 					onClose={closeMenu}
 					keyboard={{ autoFocus: menu.keyboard }}
@@ -735,10 +736,13 @@ export function BotFilesView({
 																closeMenu();
 																return;
 															}
+															const button = event.currentTarget;
+															const box = button.getBoundingClientRect();
 															openMenu(
 																entry,
-																belowRightEdge(event.currentTarget),
+																{ x: box.left, y: box.bottom },
 																event.detail === 0,
+																button,
 															);
 														}}
 													>

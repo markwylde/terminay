@@ -151,7 +151,6 @@ function WorkflowStrip(props: WorkflowDrawerProps & { readonly onExpand: () => v
 				<WorkflowOptionsMenu
 					view={view}
 					target={props.target}
-					direction="up"
 					{...(props.client === undefined ? {} : { client: props.client })}
 				/>
 				<button

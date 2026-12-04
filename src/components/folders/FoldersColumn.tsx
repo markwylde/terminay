@@ -36,8 +36,8 @@ export function FoldersColumn({
 	/** Distinguishes this column's tab and panel ids from another project's. */
 	idPrefix: string;
 	isMenuOpen?: boolean;
-	/** Opens the menu of what is done to the folders as a list. */
-	onOpenMenu?: (anchor: { x: number; y: number }) => void;
+	/** Opens the menu of what is done to the folders as a list, joined to its ⋯ button. */
+	onOpenMenu?: (button: HTMLElement) => void;
 	onSelectTab: (tabId: FoldersColumnTabId) => void;
 	selectedTab: FoldersColumnTabId;
 }) {
@@ -90,10 +90,7 @@ export function FoldersColumn({
 						aria-haspopup="menu"
 						aria-expanded={isMenuOpen}
 						title="Tabs actions"
-						onClick={(event) => {
-							const rect = event.currentTarget.getBoundingClientRect();
-							onOpenMenu({ x: rect.left, y: rect.bottom + 4 });
-						}}
+						onClick={(event) => onOpenMenu(event.currentTarget)}
 					>
 						<Ellipsis size={14} aria-hidden="true" />
 					</button>

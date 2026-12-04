@@ -113,9 +113,11 @@ test('the compact menu keeps every wide-menu command and its capability gating',
 		webWorkspace,
 		/const renderMenuItems = \(menuId: BrowserMenuId\) =>\s*menuItems\[menuId\]\.map/u,
 	);
+	// One open-menu popup, joined to its button, serves the bar and the sheet.
+	assert.equal(webWorkspace.match(/renderMenuItems\(openMenu\)/gu).length, 1);
 	assert.match(
 		webWorkspace,
-		/variant === 'sheet'[\s\S]*?menuOrder\.map\(\(menuId\) => \([\s\S]*?renderMenuButton\(menuId\)[\s\S]*?renderMenuItems\(openMenu\)/u,
+		/variant === 'sheet'[\s\S]*?menuOrder\.map\(\(menuId\) => \([\s\S]*?renderMenuButton\(menuId\)[\s\S]*?\{popup\}/u,
 	);
 });
 

@@ -311,9 +311,11 @@ import {
 	CardPart,
 	Choice,
 	Code,
+	Dark,
 	DialogActions,
 	Field,
 	Form,
+	Popup,
 	SwitchRow,
 	Text,
 } from '@terminay/design-system';
@@ -390,7 +392,10 @@ import { folderChanges, isGitProject } from './workspace/folderWorktree';
 import { ProjectTabPeek } from './workspace/ProjectTabPeek';
 import { openTerminalTabMenuOnceDrawn } from './workspace/terminalTabMenu';
 import { useFolderCaptureEvents } from './workspace/useFolderCaptureEvents';
-import { useFolderMenuController } from './workspace/useFolderMenuController';
+import {
+	type FolderMenuOrigin,
+	useFolderMenuController,
+} from './workspace/useFolderMenuController';
 import {
 	composeProjectTabs,
 	type ComposedProjectTab,
@@ -470,6 +475,8 @@ import {
 	ServerDesktopButton,
 	type ServerDesktopMoveTarget,
 } from './workspace/serverDesktop/ServerDesktopViews';
+import { serverDesktopButtonLabel } from './workspace/serverDesktop/serverDesktopModel';
+import { HeaderPopup } from './workspace/HeaderPopup';
 import {
 	areTerminalActivityIndicatorsEnabled,
 	buildProjectInventoryEntries,
@@ -890,10 +897,7 @@ type ProjectWorkspaceHandle = {
 	folderMenu: (folderId: string) =>
 		| Readonly<{
 				entries: readonly FolderMenuEntry[];
-				run: (
-					action: FolderMenuActionId,
-					anchor: { x: number; y: number },
-				) => void;
+				run: (action: FolderMenuActionId, origin: FolderMenuOrigin) => void;
 		  }>
 		| undefined;
 };
@@ -3484,10 +3488,13 @@ const ProjectWorkspace = memo(forwardRef<
 			isDockviewReady,
 		});
 		// The Folders column's own menu: what is done to the folders as a list.
-		const [foldersMenuPosition, setFoldersMenuPosition] = useState<{
-			x: number;
-			y: number;
-		} | null>(null);
+		// It joins the ⋯ button that opened it.
+		const [foldersMenuButton, setFoldersMenuButton] =
+			useState<HTMLElement | null>(null);
+		const foldersMenuAnchor = useMemo(
+			() => ({ current: foldersMenuButton }),
+			[foldersMenuButton],
+		);
 		const openFolder = useCallback(
 			(folderPath: string) => {
 				const api = dockviewApiRef.current;
@@ -4312,6 +4319,7 @@ const ProjectWorkspace = memo(forwardRef<
 			gitPushMenuPosition,
 			handleOpenWorktreePushMenu,
 			launchGitPushAgent,
+			gitPushMenuAnchor,
 		} = useGitPushMenuController({
 			defaultBranch: worktreePanelStatus?.defaultBranch,
 			isAgentEnabled: settings.gitPushAgent.provider !== 'disabled',
@@ -5903,6 +5911,7 @@ const ProjectWorkspace = memo(forwardRef<
 			describeFolderMenu,
 			folderMenuElement,
 			folderNameDialog,
+			menuFolderId,
 			openFolderMenu,
 			submitFolderNameDialog,
 		} = useFolderMenuController({
@@ -6333,8 +6342,8 @@ const ProjectWorkspace = memo(forwardRef<
 								}
 								{...(forgeGitTab === undefined ? {} : { git: forgeGitTab })}
 								acceptsTerminalDrop={acceptsFolderTerminalDrop}
-								isMenuOpen={foldersMenuPosition !== null}
-								onOpenMenu={setFoldersMenuPosition}
+								isMenuOpen={foldersMenuButton !== null}
+								onOpenMenu={setFoldersMenuButton}
 								onOpenLink={(url) => void openExternalUrl(url)}
 								onLoadChecks={handleLoadWorktreeChecks}
 								onAnswerOffer={(folderId, answer) =>
@@ -6350,6 +6359,7 @@ const ProjectWorkspace = memo(forwardRef<
 								}
 								onReorderFolders={reorderFolders}
 								onFolderMenu={openFolderMenu}
+								menuFolderId={menuFolderId}
 								onDropTerminal={(folderId) =>
 									onDropTerminalOnFolder(project.id, folderId)
 								}
@@ -6651,11 +6661,13 @@ const ProjectWorkspace = memo(forwardRef<
 						onRespond={handleRespondWorktreeSignIn}
 					/>
 				) : null}
-				{foldersMenuPosition ? (
+				{foldersMenuButton ? (
 					<ContextMenu
-						x={foldersMenuPosition.x}
-						y={foldersMenuPosition.y}
-						onClose={() => setFoldersMenuPosition(null)}
+						x={0}
+						y={0}
+						anchor={foldersMenuAnchor}
+						label="Tabs actions"
+						onClose={() => setFoldersMenuButton(null)}
 						items={[
 							{
 								label: 'New folder…',
@@ -6684,6 +6696,8 @@ const ProjectWorkspace = memo(forwardRef<
 					<ContextMenu
 						x={gitPushMenuPosition.x}
 						y={gitPushMenuPosition.y}
+						anchor={gitPushMenuAnchor}
+						label="Commit & push"
 						onClose={closeGitPushMenu}
 						items={buildGitPushMenuItems({
 							target: gitPushMenuPosition.target,
@@ -7625,12 +7639,19 @@ function App({
 	// default is the active tab's server; choosing another one goes there
 	// first, because a project is created in the workspace of its own server.
 	const pendingServerCreationRef = useRef<string | null>(null);
-	const [projectServerMenu, setProjectServerMenu] = useState<
-		Readonly<{ x: number; y: number }> | null
-	>(null);
+	// Which server to create a project on: a menu joined to the + button.
+	const [isProjectServerMenuOpen, setIsProjectServerMenuOpen] = useState(false);
+	const projectServerMenuButtonRef = useRef<HTMLButtonElement>(null);
+	const serverDesktopButtonRef = useRef<HTMLButtonElement>(null);
+	const projectServerMenuRef = useRef<HTMLDivElement>(null);
+	const projectServerMenuItems = () => [
+		...(projectServerMenuRef.current?.querySelectorAll<HTMLElement>(
+			'[role="menuitem"]:not(:disabled)',
+		) ?? []),
+	];
 	const createProjectOnServer = useCallback(
 		(serverId: string) => {
-			setProjectServerMenu(null);
+			setIsProjectServerMenuOpen(false);
 			if (serverId === currentServerId) {
 				void createServerProjectRef.current();
 				return;
@@ -10439,12 +10460,15 @@ function App({
 			action: FolderMenuActionId,
 		) => {
 			if (group.serverId !== currentServerId) return;
-			const anchor = {
-				x: Math.round(window.innerWidth / 2),
-				y: Math.round(window.innerHeight / 3),
+			// The drawer's menu was a sheet, so what it opens is placed mid-window.
+			const origin = {
+				at: {
+					x: Math.round(window.innerWidth / 2),
+					y: Math.round(window.innerHeight / 3),
+				},
 			};
 			runInFolderWorkspace(group.projectId, folder.folderId, (workspace) =>
-				workspace.folderMenu(folder.folderId)?.run(action, anchor),
+				workspace.folderMenu(folder.folderId)?.run(action, origin),
 			);
 		},
 		[currentServerId, runInFolderWorkspace],
@@ -10845,39 +10869,6 @@ function App({
 			window.clearTimeout(timeoutId);
 		};
 	}, []);
-
-	useEffect(() => {
-		if (!isActivityMenuOpen) {
-			return;
-		}
-
-		const onPointerDown = (event: globalThis.MouseEvent) => {
-			const container = activityMenuRef.current;
-			if (!container) {
-				return;
-			}
-
-			const target = event.target as Node;
-			if (container.contains(target)) {
-				return;
-			}
-
-			setIsActivityMenuOpen(false);
-		};
-
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') {
-				setIsActivityMenuOpen(false);
-			}
-		};
-
-		window.addEventListener('mousedown', onPointerDown);
-		window.addEventListener('keydown', onKeyDown);
-		return () => {
-			window.removeEventListener('mousedown', onPointerDown);
-			window.removeEventListener('keydown', onKeyDown);
-		};
-	}, [isActivityMenuOpen]);
 
 	// The overview layout is a server setting of the server this window works
 	// in (ADR-0101); edits are saved in order and a failed save rolls back.
@@ -11897,8 +11888,10 @@ function App({
 				/>
 				<div className="project-tab-add-box">
 					<button
+						ref={projectServerMenuButtonRef}
 						type="button"
 						className="project-tab-add"
+						aria-expanded={namesServers ? isProjectServerMenuOpen : undefined}
 						aria-label={
 							namesServers ? 'Create project on a server' : 'Create project'
 						}
@@ -11913,38 +11906,66 @@ function App({
 							(pendingProjectCreation !== null &&
 								failedProjectCreation === null)
 						}
-						onClick={(event) => {
+						onClick={() => {
 							// A project belongs to one server. With several attached the
 							// window asks which, defaulting to the tab in front.
 							if (!namesServers) {
 								void createServerProject();
 								return;
 							}
-							const rect = event.currentTarget.getBoundingClientRect();
-							setProjectServerMenu({ x: rect.left, y: rect.bottom });
+							setIsProjectServerMenuOpen((open) => !open);
 						}}
 					>
 						+
 					</button>
-					{projectServerMenu === null ? null : (
-						<ContextMenu
-							x={projectServerMenu.x}
-							y={projectServerMenu.y}
-							onClose={() => setProjectServerMenu(null)}
-							items={[
-								{ label: 'New project on', heading: true, key: 'heading' },
-								...projectTabSources.map((source) => ({
-									key: source.serverId,
-									label:
-										source.serverId === currentServerId
-											? `${source.serverLabel} (current)`
-											: source.serverLabel,
-									disabled: !source.usable,
-									onClick: () => createProjectOnServer(source.serverId),
-								})),
-							]}
-						/>
-					)}
+					<Dark>
+						<Popup
+							anchor={projectServerMenuButtonRef}
+							open={namesServers && isProjectServerMenuOpen}
+							onClose={() => setIsProjectServerMenuOpen(false)}
+							title="New project on"
+							width={220}
+							focus={() => projectServerMenuItems()[0]}
+							onKeyDown={(event) => {
+								if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')
+									return;
+								event.preventDefault();
+								const list = projectServerMenuItems();
+								const at = list.indexOf(event.target as HTMLElement);
+								const step = event.key === 'ArrowDown' ? 1 : -1;
+								list[(at + step + list.length) % list.length]?.focus();
+							}}
+						>
+							<div
+								ref={projectServerMenuRef}
+								role="menu"
+								aria-label="New project on"
+							>
+								{projectTabSources.map((source) => (
+									<button
+										key={source.serverId}
+										type="button"
+										role="menuitem"
+										className="tds-item"
+										tabIndex={-1}
+										disabled={!source.usable}
+										onClick={() => {
+											setIsProjectServerMenuOpen(false);
+											createProjectOnServer(source.serverId);
+										}}
+									>
+										<span className="tds-item-text">
+											<span className="tds-item-label">
+												{source.serverId === currentServerId
+													? `${source.serverLabel} (current)`
+													: source.serverLabel}
+											</span>
+										</span>
+									</button>
+								))}
+							</div>
+						</Popup>
+					</Dark>
 				</div>
 				<div className="header-actions">
 					{appUpdateAction}
@@ -11959,26 +11980,35 @@ function App({
 							setIsRemoteMenuOpen(false);
 							setIsActivityMenuOpen((current) => !current);
 						}}
+						onClose={() => setIsActivityMenuOpen(false)}
 					/>
 					{serverDesktopClient === undefined ? null : (
 						<ServerDesktopButton
 							serverLabel={currentServerLabel}
 							isOpen={isServerDesktopOpen}
+							buttonRef={serverDesktopButtonRef}
 							onActivate={() => {
 								setIsRemoteMenuOpen(false);
 								setIsActivityMenuOpen(false);
 								setIsServerDesktopOpen((open) => !open);
 							}}
 						>
-							{isServerDesktopOpen ? (
-								<ServerDesktopDropdown
-									onDismiss={() => setIsServerDesktopOpen(false)}
-									onOpenTab={() => {
-										setIsServerDesktopOpen(false);
-										serverDesktopPlaces.openHere();
-									}}
-								/>
-							) : null}
+							<HeaderPopup
+								anchor={serverDesktopButtonRef}
+								open={isServerDesktopOpen}
+								onClose={() => setIsServerDesktopOpen(false)}
+								title={serverDesktopButtonLabel(currentServerLabel)}
+								width={380}
+							>
+								{isServerDesktopOpen ? (
+									<ServerDesktopDropdown
+										onOpenTab={() => {
+											setIsServerDesktopOpen(false);
+											serverDesktopPlaces.openHere();
+										}}
+									/>
+								) : null}
+							</HeaderPopup>
 						</ServerDesktopButton>
 					)}
 					<RemoteAccessConnectionMenu
@@ -12006,6 +12036,7 @@ function App({
 							refreshConnectionSwitcherEntries();
 							setIsRemoteMenuOpen((current) => !current);
 						}}
+						onCloseMenu={() => setIsRemoteMenuOpen(false)}
 						{...(serverUpgrades.activeVersion === undefined
 							? {}
 							: { serverUpgradeVersion: serverUpgrades.activeVersion })}

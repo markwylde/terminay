@@ -211,8 +211,7 @@
   transition: all 150ms ease;
 }
 
-.terminal-activity-button:hover,
-.terminal-activity-status--open .terminal-activity-button {
+.terminal-activity-button:hover {
   background: rgba(255, 255, 255, 0.12);
   color: var(--tab-text-selected);
 }
@@ -260,75 +259,10 @@
   font-size: 6px;
 }
 
-/* Header popovers hang from the button that opened them: the panel's right
-   edge lines up with the button's, it sits just under the header band, and a
-   caret on the anchor points back at the button. */
-.terminal-activity-menu,
-.remote-access-menu {
-  position: absolute;
-  top: calc(100% + 3px);
-  right: 4px;
-  border-radius: 10px;
-  border: 1px solid var(--header-popover-border);
-  background: var(--header-popover-surface);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
-  z-index: 80;
-  transform-origin: top right;
-  animation: header-popover-in 110ms ease-out;
-}
-
-.terminal-activity-status,
-.remote-access-status {
-  --header-popover-surface: #10141a;
-  --header-popover-border: rgba(255, 255, 255, 0.12);
-}
-
-.terminal-activity-status--open::after,
-.remote-access-status--open::after {
-  content: "";
-  position: absolute;
-  top: calc(100% - 2px);
-  left: calc(50% - 2px);
-  width: 10px;
-  height: 10px;
-  box-sizing: border-box;
-  border-top: 1px solid var(--header-popover-border);
-  border-left: 1px solid var(--header-popover-border);
-  border-top-left-radius: 2px;
-  background: var(--header-popover-surface);
-  transform: translateX(-50%) rotate(45deg);
-  z-index: 81;
-  pointer-events: none;
-  animation: header-popover-caret-in 110ms ease-out;
-}
-
-@keyframes header-popover-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.98);
-  }
-}
-
-@keyframes header-popover-caret-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .terminal-activity-menu,
-  .remote-access-menu,
-  .terminal-activity-status--open::after,
-  .remote-access-status--open::after {
-    animation: none;
-  }
-}
-
+/* Header popovers are the shared popup joined to their button (rule 27,
+   ADR-0165): it places, frames and darkens them, and marks the button. */
 .terminal-activity-menu {
-  width: 300px;
-  max-height: min(420px, calc(100vh - 70px));
-  overflow: auto;
-  padding: 8px;
+  padding: 4px;
 }
 
 .terminal-activity-menu__section-label {
@@ -576,14 +510,8 @@
   flex-shrink: 0;
 }
 
-.remote-access-status--open .remote-access-button {
-  background: rgba(255, 255, 255, 0.12);
-  color: var(--tab-text-selected);
-}
-
 .remote-access-menu {
-  width: 300px;
-  padding: 8px;
+  padding: 4px;
 }
 
 .remote-access-menu__item {
@@ -1308,8 +1236,7 @@
   pointer-events: none;
 }
 
-.project-tabbar-projects--overflow .project-switcher-button,
-.project-tabbar-projects--overflow .project-switcher-menu {
+.project-tabbar-projects--overflow .project-switcher-button {
   pointer-events: auto;
 }
 
@@ -1350,26 +1277,24 @@
   font-size: 13px;
 }
 
-.project-switcher-button:hover,
-.project-switcher--open .project-switcher-button {
+/* An open switcher takes its menu's fill instead (rule 27). */
+.project-switcher-button:not([data-joined]):hover {
   background: rgba(255, 255, 255, 0.12);
   color: var(--tab-text-selected);
 }
 
-.project-tabbar-projects--overflow .project-switcher-button {
+.project-tabbar-projects--overflow .project-switcher-button:not([data-joined]) {
   background: color-mix(in srgb, var(--tabbar-bg) 55%, rgba(255, 255, 255, 0.08));
   box-shadow:
     0 0 0 1px rgba(255, 255, 255, 0.08),
     0 8px 18px rgba(0, 0, 0, 0.28);
 }
 
-.project-tabbar-projects--overflow .project-switcher-button:hover,
-.project-tabbar-projects--overflow .project-switcher--open .project-switcher-button {
+.project-tabbar-projects--overflow .project-switcher-button:not([data-joined]):hover {
   background: rgba(255, 255, 255, 0.12);
 }
 
-.project-tabbar-projects--compact .project-switcher-button:hover,
-.project-tabbar-projects--compact .project-switcher--open .project-switcher-button {
+.project-tabbar-projects--compact .project-switcher-button:not([data-joined]):hover {
   background: color-mix(in srgb, var(--project-color) 55%, var(--tab-bg-active));
 }
 
@@ -1436,36 +1361,9 @@
   flex-shrink: 0;
 }
 
+/* Framed and placed by the shared popup, joined to the switcher button. */
 .project-switcher-menu {
-  position: absolute;
-  top: calc(100% + 8px);
-  left: 0;
-  width: min(320px, 70vw);
-  max-height: min(420px, calc(100vh - 70px));
-  overflow: auto;
-  padding: 6px;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  background: rgba(15, 19, 24, 0.98);
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(16px);
-  z-index: 80;
   -webkit-app-region: no-drag;
-}
-
-.project-tabbar-projects--overflow .project-switcher-menu {
-  left: auto;
-  right: 0;
-}
-
-.project-switcher--compact .project-switcher-menu {
-  position: fixed;
-  top: var(--project-switcher-menu-top, calc(var(--tab-height) + 6px));
-  left: max(8px, env(safe-area-inset-left, 0px));
-  right: max(8px, env(safe-area-inset-right, 0px));
-  width: auto;
-  max-width: none;
-  max-height: min(70dvh, calc(100dvh - var(--tab-height) - 20px));
 }
 
 .project-switcher-menu__create {
@@ -1848,9 +1746,13 @@ body.project-tabbar-reordering .project-tabbar {
   transition: background-color 150ms ease, opacity 150ms ease, color 150ms ease;
 }
 
-.terminal-tab-macro-trigger:hover,
-.terminal-tab-macro-menu--open .terminal-tab-macro-trigger {
+/* An open trigger takes its queue's fill instead (rule 27). */
+.terminal-tab-macro-trigger:not([data-joined]):hover {
   background: rgba(255, 255, 255, 0.1);
+  opacity: 1;
+}
+
+.terminal-tab-macro-trigger[data-joined] {
   opacity: 1;
 }
 
@@ -1900,18 +1802,10 @@ body.project-tabbar-reordering .project-tabbar {
   box-shadow: 0 0 0 2px rgba(255, 209, 102, 0.18);
 }
 
+/* Framed and placed by the shared popup, joined to the macro trigger. */
 .terminal-tab-macro-popover {
-  position: fixed;
-  width: 320px;
-  max-height: min(70vh, 520px);
-  overflow: auto;
-  padding: 8px;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  background: rgba(13, 17, 21, 0.98);
-  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.42);
-  backdrop-filter: blur(14px);
-  z-index: 200;
+  padding: 4px;
+  outline: none;
 }
 
 .terminal-tab-macro-popover__label {
@@ -4085,6 +3979,16 @@ button.macro-launcher-close:focus-visible {
   border-radius: var(--tds-radius-overlay);
   box-shadow: 0 6px 12px var(--tds-shadow);
   font-family: var(--tds-font);
+}
+
+/* Joined to the button that opened it: the shared popup draws the frame. */
+.context-menu--joined {
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .context-menu__heading {

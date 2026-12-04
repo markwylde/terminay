@@ -8,7 +8,7 @@ import {
 	Trash2,
 	Upload,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import type {
 	FolderMenuActionId,
 	FolderMenuEntry,
@@ -29,7 +29,7 @@ const ICONS: Readonly<Record<FolderMenuActionId, ReactNode>> = {
 };
 
 /**
- * A folder's context menu.
+ * A folder's menu, at a right-click or joined to its ⋯ button.
  *
  * What it lists and what is greyed come from `folderMenuEntries`; this draws
  * them and reports the one chosen.
@@ -37,12 +37,15 @@ const ICONS: Readonly<Record<FolderMenuActionId, ReactNode>> = {
 export function FolderMenu({
 	x,
 	y,
+	anchor,
 	entries,
 	onAction,
 	onClose,
 }: Readonly<{
 	x: number;
 	y: number;
+	/** The ⋯ button that opened it; the menu joins it. Absent for a right-click. */
+	anchor?: RefObject<HTMLElement | null>;
 	entries: readonly FolderMenuEntry[];
 	onAction: (action: FolderMenuActionId) => void;
 	onClose: () => void;
@@ -58,5 +61,7 @@ export function FolderMenu({
 					onClick: () => onAction(entry.id),
 				},
 	);
-	return <ContextMenu x={x} y={y} items={items} onClose={onClose} />;
+	return (
+		<ContextMenu x={x} y={y} anchor={anchor} label="Folder actions" items={items} onClose={onClose} />
+	);
 }

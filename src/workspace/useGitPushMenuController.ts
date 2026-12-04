@@ -1,5 +1,6 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { GitWorktreeStatus, QuickPushAction } from '../types/terminay';
+import type { FolderMenuOrigin } from './useFolderMenuController';
 
 export type GitPushMenuTarget = {
 	branch: string | null;
@@ -25,16 +26,19 @@ export function useGitPushMenuController({
 		target: GitPushMenuTarget;
 		x: number;
 		y: number;
+		/** The ⋯ button the folder menu was opened from, which this menu joins too. */
+		button?: HTMLElement | null;
 	} | null>(null);
 	const closeGitPushMenu = useCallback(() => setGitPushMenuPosition(null), []);
 	const handleOpenWorktreePushMenu = useCallback(
-		(worktree: GitWorktreeStatus, anchor: { x: number; y: number }) => {
+		(worktree: GitWorktreeStatus, origin: FolderMenuOrigin) => {
 			setGitPushMenuPosition((current) =>
 				current?.target.worktreePath === worktree.path
 					? null
 					: {
-							x: anchor.x,
-							y: anchor.y,
+							x: origin.at.x,
+							y: origin.at.y,
+							button: origin.button,
 							target: {
 								branch: worktree.branch,
 								cwd: worktree.path,
@@ -57,7 +61,15 @@ export function useGitPushMenuController({
 		},
 		[closeGitPushMenu, isAgentEnabled, onDisabled, onLaunchAgent],
 	);
+	// Joined to the ⋯ button the folder menu came from; one ref per button so
+	// the popup does not measure afresh every render.
+	const button = gitPushMenuPosition?.button ?? null;
+	const gitPushMenuAnchor = useMemo(
+		() => (button === null ? undefined : { current: button }),
+		[button],
+	);
 	return {
+		gitPushMenuAnchor,
 		closeGitPushMenu,
 		gitPushMenuPosition,
 		handleOpenWorktreePushMenu,
