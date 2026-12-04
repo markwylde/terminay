@@ -13,4 +13,4 @@
 
 - [x] 3.1 Lint, typecheck, and UI adherence. Verified by `npm run lint`, `npx tsc --noEmit -p tsconfig.json`, and `npm run check:ui` passing.
 - [x] 3.2 Validate the change. Verified by `openspec validate --all`.
-- [ ] 3.3 Read back the pull request's Gitea commit statuses. Verified by every status being `success` or `skipped`.
+- [x] 3.3 Read back the pull request's Gitea commit statuses. Verified by every status being `success` or `skipped`.
