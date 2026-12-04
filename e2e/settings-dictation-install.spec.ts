@@ -29,6 +29,7 @@ type Harness = {
 	answerPolls(status: Record<string, unknown>): void;
 	finishInstall(status: Record<string, unknown>): void;
 	unmount(): void;
+	switchServer(): void;
 	statusQueries(): number;
 };
 
@@ -121,4 +122,25 @@ test('closing Settings during an install stops polling the runtime status', asyn
 
 	expect(after - before, 'runtime-status polls sent after Settings closed').toBe(0);
 	await harness(page, 'finishInstall', { state: 'ready' });
+});
+
+test('moving to another server during an install stops its polls and its answers', async ({ page }) => {
+	await openDictation(page);
+	await startInstallWithPollInFlight(page);
+	await harness(page, 'answerPolls', { state: 'installing', progress: 0.4 });
+	await expect(progress(page)).toBeVisible();
+
+	await harness(page, 'switchServer');
+	await expect(progress(page)).toHaveCount(0);
+	const before = await harness(page, 'statusQueries');
+
+	// Studio's install and any poll in flight answer after Settings left it.
+	await harness(page, 'answerPolls', { state: 'installing', progress: 0.6 });
+	await harness(page, 'finishInstall', { state: 'ready' });
+	await page.waitForTimeout(1_600);
+
+	expect(await harness(page, 'statusQueries'), 'Studio polls sent after leaving it').toBe(before);
+	await expect(progress(page)).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Reinstall' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Install engine and model' })).toBeEnabled();
 });

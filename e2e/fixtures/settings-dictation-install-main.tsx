@@ -31,40 +31,57 @@ function deferred(): { promise: Promise<Status>; pending: Pending } {
 	return { promise, pending: { resolve } };
 }
 
-const applicationClient = {
+function fakeServer() {
 	// No negotiated capabilities: the page shows only what every server has.
-	snapshot: {},
-	onStateChange() {
-		return () => undefined;
-	},
-	async subscribe() {
-		return new Promise(() => undefined);
-	},
-	async query(operation: string) {
-		if (operation === 'ai.dictation.runtime.status') {
-			statusQueries += 1;
-			// The first query is the page's initial load; answer it at once.
-			if (statusQueries === 1) {
-				return { result: { state: 'not-installed', model: MODEL } };
+	return {
+		snapshot: {},
+		onStateChange() {
+			return () => undefined;
+		},
+		async subscribe() {
+			return new Promise(() => undefined);
+		},
+		async query(operation: string) {
+			if (operation === 'ai.dictation.credential.status') {
+				return { result: { configured: false } };
 			}
-			const { promise, pending } = deferred();
-			polls.push(pending);
-			return { result: await promise };
-		}
-		if (operation === 'ai.dictation.credential.status') {
-			return { result: { configured: false } };
-		}
-		throw new Error(`unexpected query ${operation}`);
-	},
-	async command(operation: string) {
-		if (operation === 'ai.dictation.runtime.install') {
-			const { promise, pending } = deferred();
-			install = pending;
-			return { result: await promise };
-		}
-		throw new Error(`unexpected command ${operation}`);
-	},
+			throw new Error(`unexpected query ${operation}`);
+		},
+		async command(operation: string): Promise<unknown> {
+			throw new Error(`unexpected command ${operation}`);
+		},
+	};
+}
+
+/** Studio: the server the install runs on, under the test's control. */
+const studio = fakeServer();
+const studioQuery = studio.query;
+studio.query = async (operation: string) => {
+	if (operation !== 'ai.dictation.runtime.status') return studioQuery(operation);
+	statusQueries += 1;
+	// The first query is the page's initial load; answer it at once.
+	if (statusQueries === 1) {
+		return { result: { state: 'not-installed', model: MODEL } };
+	}
+	const { promise, pending } = deferred();
+	polls.push(pending);
+	return { result: await promise };
 };
+studio.command = async (operation: string) => {
+	if (operation !== 'ai.dictation.runtime.install')
+		throw new Error(`unexpected command ${operation}`);
+	const { promise, pending } = deferred();
+	install = pending;
+	return { result: await promise };
+};
+
+/** Lab: another server, which has no engine installed. */
+const lab = fakeServer();
+const labQuery = lab.query;
+lab.query = async (operation: string) =>
+	operation === 'ai.dictation.runtime.status'
+		? { result: { state: 'not-installed', model: MODEL } }
+		: labQuery(operation);
 
 let settings = {
 	...defaultTerminalSettings,
@@ -98,13 +115,16 @@ const remoteAccessStatusClient = new Proxy(
 );
 
 let setMounted: (mounted: boolean) => void = () => undefined;
+let setServer: (server: 'studio' | 'lab') => void = () => undefined;
 
 function Harness() {
 	const [mounted, set] = useState(true);
+	const [server, choose] = useState<'studio' | 'lab'>('studio');
 	setMounted = set;
+	setServer = choose;
 	return mounted ? (
 		<SettingsWindow
-			applicationClient={applicationClient as never}
+			applicationClient={(server === 'studio' ? studio : lab) as never}
 			initialSectionId="dictation"
 			remoteAccessStatusClient={remoteAccessStatusClient as never}
 			settingsClient={settingsClient}
@@ -137,6 +157,10 @@ window.__harness = {
 	},
 	unmount() {
 		setMounted(false);
+	},
+	/** Point Settings at Lab, as choosing another server does. */
+	switchServer() {
+		setServer('lab');
 	},
 	statusQueries: () => statusQueries,
 };

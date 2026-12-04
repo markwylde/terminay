@@ -4,8 +4,9 @@ After the on-device dictation engine finishes installing, Settings can jump back
 
 ## What Changes
 
-- Once the install request has answered, Settings shows its final status (ready or error) and ignores any status poll that answers afterwards. Polls during setup still update progress.
-- Settings stops polling the runtime status when the page closes or moves to another server mid-install, and that install no longer updates the page.
+- Once the install request has answered, Settings shows its final status (ready or error) and ignores any status poll that answers afterwards. Polls during setup still update progress, one at a time and in order.
+- Settings stops polling the runtime status when the page closes or moves to another server mid-install, and nothing still in flight for that server updates the page. Returning to a server that still reports setup running does not offer a second install.
+- The page's first status load for a server no longer overwrites an install's status when it answers late.
 - An E2E spec (`e2e/settings-dictation-install.spec.ts`) renders the real Settings window against a fake server that controls the order in which the install and the polls answer.
 
 ## Capabilities
@@ -16,7 +17,7 @@ None.
 
 ### Modified Capabilities
 
-- `dictation`: adds a requirement that Parakeet setup ends on the install's own answer, and that polling ends when setup ends or Settings closes.
+- `dictation`: "Parakeet installation and setup progress" states that the install's own answer is the status Settings keeps, and that polling ends with setup or when Settings closes or leaves the server.
 
 ## Impact
 

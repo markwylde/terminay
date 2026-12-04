@@ -9,7 +9,8 @@ This is renderer state only. The privileged runtime, the protocol and the server
 **Goals:**
 - Poll answers during setup keep updating progress.
 - The install's own answer (ready or error) is the last status the page shows for that install.
-- Polling stops when Settings unmounts or moves to another server, and that install writes no state afterwards.
+- Polling stops when Settings unmounts or moves to another server, and nothing in flight for that server writes state afterwards.
+- The first status load cannot overwrite an install's status.
 
 **Non-Goals:**
 - Changing the poll interval, the server's runtime-status contract, or how progress is drawn.
@@ -17,14 +18,17 @@ This is renderer state only. The privileged runtime, the protocol and the server
 
 ## Decisions
 
-- **A per-install `settled` flag guards poll answers.** The install sets it before writing its final status, and a poll answer is dropped once it is set. Alternatives: sequence-number every poll (more machinery for the same result, since only "after settle" matters); `AbortController` on the poll query (the client's query options don't guarantee cancellation of the answer, and a drop-on-arrival guard is still needed).
-- **One install session object, ended by an effect keyed on the server client.** `installParakeet` creates `{ settled, abandoned, poll }` and stores it in a ref. An effect on `serverAiClient` returns a cleanup that marks the current session abandoned and clears its interval, so both unmount and a server switch end it; switching server also clears the busy state. Every write in the install path (poll answer, final answer, error, `finally`) checks that its session is not abandoned, and poll answers also check `settled`. A session per install, rather than a component-wide mounted ref, also keeps an earlier server's install from touching the next one and survives StrictMode's double effect run. The page's initial status load already uses a per-run `isMounted` flag keyed on the same client, so it needs no change.
-- **Reproduce in an E2E fixture page, not an Electron run.** The on-device engine is macOS-only, so the real install cannot run in the Linux E2E container. A fixture page renders the real `SettingsWindow` with a fake application client whose status and install answers the test releases in a chosen order. It runs through `npm run test:e2e`, in CI's E2E shards.
+- **One status source at a time.** The page's first status load for a server and each install are both "sources", and a ref holds the newest one. A source writes status only while it is the newest, so an install replaces the first load's claim, a newer install replaces an older one, and leaving the server or closing Settings clears it. A source's poll answers are also dropped once its own request has answered (`settled`). Alternatives: a component-wide mounted ref (doesn't cover a server switch or the first load landing late); sequence numbers on every answer (more machinery for the same ordering).
+- **Polls are chained, not on an interval.** Each poll is sent 500 ms after the previous one answered, so answers arrive in order and a slow server never collects a backlog. `setInterval` sent a poll every 500 ms regardless, so an older poll could answer after a newer one and move progress backwards.
+- **An effect keyed on the server client ends the source.** Its cleanup clears the source ref and its pending poll, and resets the busy state and the shown status. Unmount and a server switch both run it, and the next server's first load then fills the status in.
+- **Install stays unavailable while another install runs on the server.** If the shown state is "installing" and this page did not start it (for example after returning to the server), the button is off, so the page never sends a second install alongside the first.
+- **Reproduce in an E2E fixture page, not an Electron run.** The on-device engine is macOS-only, so the real install cannot run in the Linux E2E container. A fixture page renders the real `SettingsWindow` with fake servers whose status and install answers the test releases in a chosen order. It runs through `npm run test:e2e`, in CI's E2E shards.
 
 No security or architectural boundary is crossed: the change stays inside the renderer and uses the existing preload/client path.
 
 ## Risks / Trade-offs
 
-- [A slow poll answering after the page closes still resolves] → its answer is dropped by the mounted check; the request itself is cheap and bounded by the client.
+- [A slow poll answering after the page closes or leaves the server still resolves] → its source is no longer current, so the answer is dropped and no further poll follows it.
+- [Returning to a server mid-install shows its progress without updating it] → the page does not resume polling an install it did not start; the button stays off until Settings reopens and the server reports a settled state. Resuming that progress is out of scope.
 - [The fixture's fake client drifts from the real client surface] → it implements only what Settings calls (`query`, `command`, `subscribe`, `onStateChange`, `snapshot`) and throws on any unexpected query or command; other drift shows up as the page failing to render, which fails every test.
 - [The unmount test is a negative, timing-based check] → it waits three poll intervals; a regression polls at least three times in that window.
