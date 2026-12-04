@@ -182,7 +182,6 @@
 	display: flex;
 	flex-direction: column;
 	gap: 14px;
-	max-width: calc(820px * var(--content-zoom, 1));
 }
 .bots-msg {
 	display: flex;
@@ -963,13 +962,12 @@
 	padding-left: 0;
 }
 
-/* Composer lines up with the transcript column; focus shows on the box,
- * not as a second outline around the textarea. */
+/* Focus shows on the composer's box, not as a second outline around the
+ * textarea. */
 .bots-composer {
 	padding: 10px 28px 18px;
 }
 .bots-composer form {
-	max-width: calc(820px * var(--content-zoom, 1));
 	padding: 10px 12px 8px;
 	transition: border-color 0.12s;
 }
@@ -1037,7 +1035,6 @@
 	padding: 12px 20px 18px;
 }
 .bots-composer form {
-	max-width: none;
 	padding: 12px 14px;
 }
 /* From 600px the chat's composer is a box like the cards beside it: its box
@@ -1929,7 +1926,6 @@
  * run of replies from one author still reads as separate posts. */
 .bots-tx--chat {
 	gap: 4px;
-	max-width: 860px;
 }
 .bots-tx--chat > .bots-msg {
 	gap: 12px;
@@ -2381,9 +2377,6 @@
 	padding: 14px 18px;
 	line-height: 1.55;
 }
-.bots-thread__body > .bots-tx {
-	max-width: none;
-}
 .bots-thread__divider {
 	display: flex;
 	align-items: center;
@@ -2403,7 +2396,6 @@
 	padding: 10px 14px 14px;
 }
 .bots-thread .bots-composer form {
-	max-width: none;
 	padding: 10px 12px 8px;
 }
 /* The bot tab's own width decides, so a narrow pane in a wide window
