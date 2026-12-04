@@ -25,7 +25,9 @@ function isForwarded(name: string): boolean {
 
 /**
  * Whether a launch signs in with an API key from its credential environment.
- * Claude Code then runs with `--bare`; Codex reads the key directly.
+ * A Claude Code remember launch then runs with `--bare`; a work launch does
+ * not, so it loads the bot's own configuration (ADR-0172). Codex reads the
+ * key directly.
  */
 export function nativeApiKeyLaunch(
 	driver: BotNativeDriver,
@@ -37,24 +39,19 @@ export function nativeApiKeyLaunch(
 	);
 }
 /**
- * Whether this launch loads the memory index natively: the agent declares a
- * native memory directory, the link to `memories` is in place, and the launch
- * leaves native memory on. `--bare` (Claude Code with an API key) turns it
- * off. Whether the agent really reads the link is established per pinned CLI
- * version by the canary test, not here.
+ * Whether this work launch loads the memory index natively: the agent
+ * declares a native memory directory and the link to `memories` is in place.
+ * Every work launch leaves native memory on, whatever the sign-in: none runs
+ * `--bare`, and a Claude Code launch pins memory on over the bot's own
+ * settings (ADR-0172). Whether the agent really reads the link is established
+ * per pinned CLI version by the canary test, not here.
  */
 export function launchLoadsNativeMemory(
-	driver: BotNativeDriver,
 	nativeMemory: string | undefined,
 	link: string | null | undefined,
-	environment: Readonly<Record<string, string | undefined>>,
 ): boolean {
-	const bare =
-		driver === 'claude-code-cli' && nativeApiKeyLaunch(driver, environment);
 	return (
-		nativeMemory !== undefined &&
-		(link === 'linked' || link === 'unchanged') &&
-		!bare
+		nativeMemory !== undefined && (link === 'linked' || link === 'unchanged')
 	);
 }
 /**
@@ -83,15 +80,39 @@ export function botAgentRememberFact(
 		? { available: true }
 		: { available: false, reason: BOT_REMEMBER_UNAVAILABLE_REASON };
 }
+/**
+ * What a Claude Code work launch fixes above the bot's own settings files
+ * (ADR-0172). Never a secret: it is passed in argv.
+ */
+export interface BotNativePinned {
+	/** The agent's declared launch environment and credential variable names. */
+	readonly environment?: Readonly<Record<string, string>>;
+	/** The declared native memory directory, relative to /home/bot. */
+	readonly nativeMemory?: string;
+}
+/** The `--settings` JSON that keeps Terminay's launch over the bot's settings. */
+export function pinnedClaudeSettings(pinned: BotNativePinned): string {
+	const env: Record<string, string> = { ...pinned.environment };
+	const settings: Record<string, JsonValue> = {};
+	if (pinned.nativeMemory !== undefined) {
+		settings.autoMemoryEnabled = true;
+		settings.autoMemoryDirectory = `/home/bot/${pinned.nativeMemory}`;
+		env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '0';
+	}
+	settings.env = env;
+	return JSON.stringify(settings);
+}
 export function nativeArguments(
 	driver: BotNativeDriver,
 	model: string | null,
 	mode: BotApprovalMode,
 	servers: readonly JsonValue[],
+	/** An API-key sign-in; it adds `--bare` to a Claude remember launch only. */
 	token: boolean,
 	/** Container paths of the triggering message's images (Codex only). */
 	images: readonly string[] = [],
 	purpose: BotNativePurpose = 'work',
+	pinned: BotNativePinned = {},
 ): string[] {
 	const remember = purpose === 'remember';
 	if (remember && !canDisableAllTools(driver))
@@ -135,9 +156,13 @@ export function nativeArguments(
 			'--verbose',
 			'--include-partial-messages',
 			'--no-session-persistence',
-			'--setting-sources',
-			'',
-			'--strict-mcp-config',
+			// A work launch loads the bot's own MCP servers, settings and
+			// CLAUDE.md beside Terminay's servers, which win a name clash; its
+			// pinned settings take precedence over the bot's (ADR-0172). A
+			// remember launch loads none of it (ADR-0152).
+			...(remember
+				? ['--setting-sources', '', '--strict-mcp-config']
+				: ['--settings', pinnedClaudeSettings(pinned)]),
 			'--mcp-config',
 			JSON.stringify({ mcpServers: mcp }),
 			'--permission-prompt-tool',
@@ -146,7 +171,7 @@ export function nativeArguments(
 			'host',
 			'--permission-mode',
 			'manual',
-			...(token ? ['--bare'] : []),
+			...(remember && token ? ['--bare'] : []),
 			// Every built-in tool off: the pass can only answer (ADR-0152).
 			...(remember ? ['--tools', ''] : []),
 			...(model ? ['--model', model] : []),

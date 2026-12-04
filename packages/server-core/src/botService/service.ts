@@ -2028,11 +2028,8 @@ export class BotService extends EventEmitter {
 						indexInContext =
 							!remember &&
 							!launchLoadsNativeMemory(
-								agent.nativeDriver,
 								agent.nativeMemory?.directory,
 								prepared?.memoryLink,
-								// Test doubles may lease no environment.
-								credential.environment ?? {},
 							);
 						if (this.cancelledStarts.delete(record.id)) {
 							credential.release();

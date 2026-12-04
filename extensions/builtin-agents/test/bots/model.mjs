@@ -15,6 +15,8 @@ export async function fakeModel({ listen = true } = {}) {
 		}
 		state.requests.push({
 			path: request.url,
+			// Whether the request carried the text a gate is looking for.
+			watched: state.watch ? body.includes(state.watch) : undefined,
 			model: data.model,
 			authorization: request.headers?.authorization,
 			apiKey: request.headers?.['x-api-key'],

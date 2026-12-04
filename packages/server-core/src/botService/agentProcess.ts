@@ -110,16 +110,41 @@ export class BotAgentProcess {
 				...publicEnvironment,
 				...o.credential.environment,
 			};
+			// Pinned over the bot's own settings: the declared launch
+			// environment, such as the tool-shell prefix, and the credential
+			// variable names. Both are public; secrets stay in the environment.
+			const pinnedEnvironment: Record<string, string> = {
+				[CREDENTIAL_VARIABLES]: publicEnvironment[CREDENTIAL_VARIABLES],
+			};
+			// Session values (runtime sockets and tokens) and credentials are
+			// never pinned: they would reach argv.
+			const declared: Record<string, string> = {
+				...o.agent.launchEnvironment,
+				...launch.env,
+			};
+			for (const [key, value] of Object.entries(declared))
+				if (
+					!(key in (o.sessionEnvironment ?? {})) &&
+					!(key in (o.credential.environment ?? {}))
+				)
+					pinnedEnvironment[key] = value;
 			const args = nativeArguments(
 				o.agent.nativeDriver,
 				model,
 				mode,
 				remember ? [] : (o.mcpServers ?? []),
+				// Only a remember launch still runs `--bare` with an API key.
 				nativeApiKeyLaunch(o.agent.nativeDriver, environment),
 				o.agent.nativeDriver === 'codex-cli' && !remember
 					? (o.images ?? [])
 					: [],
 				o.purpose ?? 'work',
+				{
+					environment: pinnedEnvironment,
+					...(o.agent.nativeMemory
+						? { nativeMemory: o.agent.nativeMemory.directory }
+						: {}),
+				},
 			);
 			const command = [
 				'terminay-run',

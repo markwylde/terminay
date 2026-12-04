@@ -15,7 +15,7 @@ for await (const line of createInterface({ input: process.stdin })) {
 		result = {
 			tools: [
 				{
-					name: 'chat_post',
+					name: process.argv[2] ?? 'chat_post',
 					description: 'Post explicitly',
 					inputSchema: {
 						type: 'object',

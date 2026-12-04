@@ -66,10 +66,15 @@ export async function checkClaudeCredentials(_declaration, baseEnv) {
 			(await stat('/home/bot/.claude/.credentials.json')).mode & 0o777,
 			0o600,
 		);
+		// A work launch loads the bot's settings and never runs --bare; a
+		// remember launch loads none and runs --bare with a key (ADR-0172).
+		// Either way the selected key wins over the saved login.
 		for (const mode of [
 			'login',
 			'key',
 			'token',
+			'login',
+			'key-remember',
 			'login',
 			'key-rejected',
 			'login',
@@ -96,13 +101,13 @@ export async function checkClaudeCredentials(_declaration, baseEnv) {
 					'--no-session-persistence',
 					'--model',
 					'fake/conformance',
-					'--setting-sources',
-					'',
 					'--tools',
 					'',
 					'--permission-prompts',
 					'none',
-					...(mode.startsWith('key') ? ['--bare'] : []),
+					...(mode === 'key-remember'
+						? ['--setting-sources', '', '--bare']
+						: []),
 				],
 				{ cwd: '/home/bot', env, stdio: ['ignore', 'pipe', 'pipe'] },
 			);
