@@ -3,11 +3,18 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import test from 'node:test';
 import { WebSocket } from 'ws';
-import { createDirectSignalingRelay } from '../dist/remote/directSignalingRelay.js';
+import {
+	createDirectSignalingRelay,
+	isLoopbackPeerAddress,
+} from '../dist/remote/directSignalingRelay.js';
 
 const SESSION_HOST = 'box.example.test:8443';
 const SESSION_ORIGIN = `https://${SESSION_HOST}`;
 const MANAGER_ORIGIN = 'https://app.example.test';
+/** A test-only header the harness turns into the peer address the relay sees,
+ * so a connection can arrive "from the LAN" while the test runs on loopback. */
+const PEER_ADDRESS_HEADER = 'x-test-peer-address';
+const LAN_PEER = '192.168.1.66';
 
 async function startRelay(overrides = {}) {
 	const relay = createDirectSignalingRelay({
@@ -18,9 +25,16 @@ async function startRelay(overrides = {}) {
 	const http = createServer((_request, response) => {
 		response.writeHead(404).end();
 	});
-	http.on('upgrade', (request, socket, head) =>
-		relay.handleUpgrade(request, socket, head),
-	);
+	http.on('upgrade', (request, socket, head) => {
+		const peerAddress = request.headers[PEER_ADDRESS_HEADER];
+		if (typeof peerAddress === 'string') {
+			Object.defineProperty(socket, 'remoteAddress', {
+				configurable: true,
+				value: peerAddress,
+			});
+		}
+		relay.handleUpgrade(request, socket, head);
+	});
 	await new Promise((resolveListen) =>
 		http.listen(0, '127.0.0.1', resolveListen),
 	);
@@ -31,9 +45,14 @@ async function startRelay(overrides = {}) {
 		port,
 		// The listener terminates TLS in production; the routing boundary is the
 		// Host header, which is what this drives directly.
-		async connect(host = SESSION_HOST, path = '/signal') {
+		async connect(host = SESSION_HOST, path = '/signal', { peerAddress } = {}) {
 			const socket = new WebSocket(`ws://127.0.0.1:${port}${path}`, {
-				headers: { host },
+				headers: {
+					host,
+					...(peerAddress === undefined
+						? {}
+						: { [PEER_ADDRESS_HEADER]: peerAddress }),
+				},
 			});
 			open.push(socket);
 			const frames = [];
@@ -258,5 +277,92 @@ test('the upgrade boundary refuses the manager host, a foreign host, and a forei
 			/socket hang up|Unexpected server response|ECONNRESET/u,
 			`${host}${path} must not become a signaling endpoint`,
 		);
+	}
+});
+
+/** The relay's first answer to a peer: the frame it sent, or how it closed. */
+function firstAnswer(peer) {
+	return Promise.race([
+		peer.framesReach(1).then(() => ({ frame: peer.frames[0] })),
+		peer.closes.then((closed) => ({ closed })),
+	]);
+}
+
+// #756: the endpoint is reachable from the LAN, and the real host reopens its
+// socket on every pairing refresh. A peer that is not this server must never
+// be able to claim either host slot in that window.
+test('a peer that is not on loopback cannot take either host slot', async (t) => {
+	const harness = await startRelay();
+	t.after(() => harness.close());
+
+	const lanPairingHost = await harness.connect(SESSION_HOST, '/signal', {
+		peerAddress: LAN_PEER,
+	});
+	lanPairingHost.send({ type: 'host-ready', roomId: 'attacker-room' });
+	assert.deepEqual(
+		await firstAnswer(lanPairingHost),
+		{ closed: { code: 1008, reason: 'host-registration-needs-loopback' } },
+		'a LAN peer must not be acknowledged as the pairing host',
+	);
+
+	const lanDeviceHost = await harness.connect(SESSION_HOST, '/signal', {
+		peerAddress: LAN_PEER,
+	});
+	lanDeviceHost.send({ type: 'device-host-ready', sessionId: 'attacker' });
+	assert.deepEqual(
+		await firstAnswer(lanDeviceHost),
+		{ closed: { code: 1008, reason: 'host-registration-needs-loopback' } },
+		'a LAN peer must not be acknowledged as the device host',
+	);
+
+	assert.equal(harness.relay.status().pairingHostRegistered, false);
+	assert.equal(harness.relay.status().deviceHostRegistered, false);
+
+	// The server's own host, which reaches the relay over loopback, still
+	// registers both planes.
+	const host = await harness.connect();
+	host.send({ type: 'host-ready', roomId: 'pair-room' });
+	host.send({ type: 'device-host-ready', sessionId: 'session-1' });
+	await host.framesReach(2);
+	assert.deepEqual(host.frames, [
+		{ type: 'host-registered', roomId: 'pair-room' },
+		{ type: 'device-host-registered', sessionId: 'session-1' },
+	]);
+
+	// A LAN peer remains a client: it can still join the room it was given.
+	const client = await harness.connect(SESSION_HOST, '/signal', {
+		peerAddress: LAN_PEER,
+	});
+	client.send({ type: 'client-join', roomId: 'pair-room' });
+	await host.framesReach(3);
+	assert.equal(host.frames[2].type, 'client-join');
+});
+
+test('only kernel-reported loopback addresses count as the server itself', () => {
+	for (const address of [
+		'127.0.0.1',
+		'127.8.9.10',
+		'::1',
+		'::ffff:127.0.0.1',
+		'::FFFF:127.0.0.1',
+	]) {
+		assert.equal(isLoopbackPeerAddress(address), true, address);
+	}
+	for (const address of [
+		undefined,
+		'',
+		LAN_PEER,
+		'::ffff:192.168.1.66',
+		'10.0.0.1',
+		'0.0.0.0',
+		'::',
+		'fe80::1',
+		'128.0.0.1',
+		'127.0.0',
+		'127.0.0.256',
+		'127.0.0.1.evil',
+		'localhost',
+	]) {
+		assert.equal(isLoopbackPeerAddress(address), false, String(address));
 	}
 });
