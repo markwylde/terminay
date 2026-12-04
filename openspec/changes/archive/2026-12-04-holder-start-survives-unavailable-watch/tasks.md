@@ -12,7 +12,7 @@
 
 ## 3. Check
 
-- [ ] 3.1 Run the `packages/server-core` suites (bounded `node --test`) in CI. Verified: the server-core job passes, including `session-holder-launch.test.mjs` and `session-holder-watch-unavailable.test.mjs`.
+- [x] 3.1 Run the `packages/server-core` suites (bounded `node --test`) in CI. Verified: the server-core job passes, including `session-holder-launch.test.mjs` and `session-holder-watch-unavailable.test.mjs`.
 - [x] 3.2 Run `npm run lint` at the root and `npm run typecheck` in `packages/server-core`. Verified: both exit 0.
 - [x] 3.3 Run `openspec validate holder-start-survives-unavailable-watch` and `openspec validate --all`. Verified: this change is valid and `--all` reports no error in it.
-- [ ] 3.4 After the pull request is open, read back its Gitea commit statuses with `pr-wait-ci.sh`. Verified: every status is `success` or `skipped`.
+- [x] 3.4 After the pull request is open, read back its Gitea commit statuses with `pr-wait-ci.sh`. Verified: every status is `success` or `skipped`.
