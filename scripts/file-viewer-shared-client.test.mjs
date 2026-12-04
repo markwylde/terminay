@@ -509,21 +509,6 @@ test('FilePanel preserves an explicit large-file engine choice and does not thro
 	assert.doesNotMatch(panel, /elapsedSinceLastRefresh/u);
 });
 
-test('Desktop file observation treats every atomic inode replacement as authoritative', async () => {
-	const watcher = await readFile(
-		'electron/fileViewer/fileWatchService.ts',
-		'utf8',
-	);
-	assert.match(watcher, /const directoryPath = path\.dirname\(resolvedPath\)/u);
-	assert.match(watcher, /watch\(directoryPath,\s*\{ persistent: false \}/u);
-	assert.match(watcher, /ino: info\.ino/u);
-	assert.match(
-		watcher,
-		/left\.ino === right\.ino/u,
-		'consecutive same-size, same-mtime atomic saves must not be coalesced away',
-	);
-});
-
 test('active file save dispatch uses the registered live panel handler', async () => {
 	const [app, panel] = await Promise.all([
 		readFile('src/App.tsx', 'utf8'),

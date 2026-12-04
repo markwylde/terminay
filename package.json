@@ -161,7 +161,6 @@
 		"test:frame-or-timeout": "node --test --test-force-exit --test-timeout=120000 --experimental-strip-types scripts/frame-or-timeout.test.mjs",
 		"test:workspace-dashboard-rows": "node --test --test-force-exit --test-timeout=120000 --experimental-strip-types scripts/workspace-dashboard-rows.test.mjs",
 		"test:home-overview": "node --test --test-force-exit --test-timeout=120000 --experimental-strip-types scripts/home-overview-model.test.mjs",
-		"test:git-worktree-status": "node --test --test-force-exit --test-timeout=120000 scripts/git-worktree-status.test.mjs",
 		"test:git-worktree-pull-feedback": "node --test --test-force-exit --test-timeout=120000 scripts/git-worktree-pull-feedback.test.mjs",
 		"test:clean-worktree-sweep": "node --test --test-force-exit --test-timeout=120000 --experimental-strip-types scripts/clean-worktree-sweep.test.mjs",
 		"test:git-worktree-folder-entry": "node --test --test-force-exit --test-timeout=120000 --experimental-strip-types scripts/git-worktree-folder-entry.test.mjs",

@@ -252,9 +252,6 @@ import {
 import { TerminalResourceSampler } from './diagnostics/terminalResources';
 import { normalizeExternalUrl } from './externalUrl';
 import { FileBufferService } from './fileViewer/fileBufferService';
-import { FileWatchService } from './fileViewer/fileWatchService';
-import { GitDiffService } from './fileViewer/gitDiffService';
-import { registerFileViewerIpcHandlers } from './fileViewer/ipc';
 import { runDesktopShutdown } from './desktopShutdown';
 import { createGracefulQuitHandler } from './gracefulQuit';
 import {
@@ -1925,8 +1922,6 @@ function getOpenProjectWindowCount(): number {
 	return count;
 }
 const fileBufferService = new FileBufferService(() => app.getPath('home'));
-const fileWatchService = new FileWatchService(fileBufferService);
-const gitDiffService = new GitDiffService(fileBufferService);
 const aiTabMetadataService = new AiTabMetadataService(app.getPath('home'));
 const parakeetRuntime = new ParakeetRuntime({
 	rootDirectory: path.join(app.getPath('userData'), 'dictation', 'parakeet'),
@@ -6169,7 +6164,6 @@ app.on('web-contents-created', (_event, contents) => {
 			stopProjectDragTracking();
 		}
 		detachSessionsForWebContents(webContentsId);
-		fileWatchService.disposeSubscriber(webContentsId);
 	});
 });
 
@@ -6255,14 +6249,6 @@ app.on('before-quit', (event) => {
 	isQuitting = true;
 	parakeetRuntime.stop();
 	handleBeforeQuit(event);
-});
-
-registerFileViewerIpcHandlers({
-	assertTrustedSender: assertTrustedAppSender,
-	fileBufferService,
-	fileWatchService,
-	gitDiffService,
-	ipcMain,
 });
 
 app.on('window-all-closed', () => {
