@@ -1230,7 +1230,7 @@ export class BotService extends EventEmitter {
 				failure.message === BOT_CLEANUP_UNCONFIRMED
 					? BOT_CLEANUP_UNCONFIRMED
 					: this.bots.get(botId).signIn.kind === 'none'
-						? 'This bot is not signed in. Choose how it signs in under Configure › Profile › Sign-in.'
+						? 'This bot is not signed in. Choose how it signs in under Configure › Agent › Sign-in.'
 						: 'The execution could not start. Check sign-in and the container engine, then retry.';
 			try {
 				this.messages.setDispatch(botId, message.id, {
@@ -1667,7 +1667,7 @@ export class BotService extends EventEmitter {
 		if (signIn.kind === 'none')
 			throw new BotBlockedError(
 				'agent',
-				'This bot is not signed in. Choose how it signs in under Configure › Profile › Sign-in.',
+				'This bot is not signed in. Choose how it signs in under Configure › Agent › Sign-in.',
 			);
 	}
 	/**
@@ -1707,7 +1707,7 @@ export class BotService extends EventEmitter {
 		await this.setDeviceSignIn(botId, false);
 		throw new BotBlockedError(
 			'agent',
-			`This bot's ${agent.deviceSignIn?.label ?? 'device sign-in'} login is no longer in its home. Sign it in again under Configure › Profile › Sign-in.`,
+			`This bot's ${agent.deviceSignIn?.label ?? 'device sign-in'} login is no longer in its home. Sign it in again under Configure › Agent › Sign-in.`,
 		);
 	}
 	/** The retry deadline: 5 minutes after the first attempt, or the trigger's

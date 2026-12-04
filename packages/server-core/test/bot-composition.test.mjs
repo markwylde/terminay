@@ -580,7 +580,7 @@ test('9.4 unsigned messages and trigger firings fail before sessions, helpers or
 	const before = r.calls().length;
 	await assert.rejects(c.bots.send(bot.id, 'normal'), (e) => {
 		assert.equal(e.code, 'unavailable');
-		assert.match(e.message, /Configure › Profile › Sign-in/);
+		assert.match(e.message, /Configure › Agent › Sign-in/);
 		return true;
 	});
 	const trigger = r.service.triggers.create(bot.id, {
@@ -592,7 +592,7 @@ test('9.4 unsigned messages and trigger firings fail before sessions, helpers or
 	const firing = await r.service.triggers.runNow(bot.id, trigger.id);
 	assert.equal(firing.outcome, 'failed');
 	assert.equal(firing.sessionId, null);
-	assert.match(firing.reason, /Configure › Profile › Sign-in/);
+	assert.match(firing.reason, /Configure › Agent › Sign-in/);
 	assert.deepEqual(r.service.sessions.list(bot.id), []);
 	assert.equal(r.calls().length, before);
 });
@@ -764,13 +764,13 @@ test('9.4 a device login missing from the home sets the bot Not signed in before
 	);
 	assert.match(
 		r.service.sessions.get(lost.sessionId).reason ?? '',
-		/Sign in with ChatGPT login is no longer in its home.*Configure › Profile › Sign-in/,
+		/Sign in with ChatGPT login is no longer in its home.*Configure › Agent › Sign-in/,
 	);
 	assert.equal(r.calls().filter((call) => call.agent).length, agentsBefore);
 	assert.deepEqual((await c.bots.get(bot.id)).signIn, { kind: 'none' });
 	await assert.rejects(c.bots.send(bot.id, 'normal'), (e) => {
 		assert.equal(e.code, 'unavailable');
-		assert.match(e.message, /Configure › Profile › Sign-in/);
+		assert.match(e.message, /Configure › Agent › Sign-in/);
 		return true;
 	});
 });

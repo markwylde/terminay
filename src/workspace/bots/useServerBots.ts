@@ -38,7 +38,7 @@ export type BotConnectionEntry = Readonly<{
 	capabilities?: readonly string[];
 }>;
 
-/** An agent a server offers bots, as its Profile picker lists it. */
+/** An agent a server offers bots, as the Agent tab's picker lists it. */
 export type BotAgentState =
 	| 'ready'
 	| 'not-signed-in'
