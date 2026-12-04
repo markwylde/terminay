@@ -22,6 +22,9 @@ function fakes() {
 			setProperty(name: string, value: string) {
 				written.push([name, value]);
 			},
+			removeProperty(name: string) {
+				written.push([name, '<removed>']);
+			},
 		},
 	};
 	return {
@@ -83,4 +86,19 @@ test('listeners hear a change only after the scale is written', () => {
 	f.emit(4);
 	assert.equal(seen.length, 1);
 	stop();
+});
+
+test('stopping returns to the design size and tells listeners', () => {
+	const f = fakes();
+	const stop = startContentZoom(f.source, f.target);
+	f.emit(3);
+	let heard = 0;
+	const off = subscribeContentZoom(() => {
+		heard++;
+	});
+	stop();
+	assert.equal(getContentZoomLevel(), 0);
+	assert.deepEqual(f.written.at(-1), [CONTENT_ZOOM_PROPERTY, '<removed>']);
+	assert.equal(heard, 1);
+	off();
 });

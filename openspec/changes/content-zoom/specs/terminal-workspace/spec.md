@@ -14,7 +14,7 @@ Desktop Zoom In, Zoom Out, and Reset Zoom SHALL change one app-wide content zoom
 
 ### Requirement: Content zoom leaves chrome alone
 
-Text surfaces other than terminals SHALL scale by the proportion one zoom step adds to a default 13px terminal. The sidebar, tab bars, panel headers and their buttons, and the status bar SHALL keep their size at every zoom level. Content surfaces SHALL scale their text sizes and SHALL NOT be scaled with CSS `zoom` or `transform`.
+Documentation and bot chat text SHALL scale by the proportion one zoom step adds to a default 13px terminal. The sidebar, tab bars, panel headers and their buttons, and the status bar SHALL keep their size at every zoom level. Content surfaces SHALL scale their text sizes and SHALL NOT be scaled with CSS `zoom` or `transform`.
 
 #### Scenario: Chrome keeps its size
 

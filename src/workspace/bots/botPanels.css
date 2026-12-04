@@ -851,13 +851,8 @@
 }
 
 /* Chat transcript, as in the Bots mockup: one column, avatar + name, no
- * bubbles, even rhythm; tools and thoughts sit under the message text.
- * Content zoom (ADR-0169): transcript text, in Chat, threads and Sessions,
- * follows View › Zoom, and design-system parts inside a message scale too. */
+ * bubbles, even rhythm; tools and thoughts sit under the message text. */
 .bots-tx {
-	--tds-size-small: calc(0.75rem * var(--content-zoom, 1));
-	--tds-size-body: calc(0.875rem * var(--content-zoom, 1));
-	--tds-size-title: calc(1rem * var(--content-zoom, 1));
 	gap: 18px;
 	font-size: calc(13.5px * var(--content-zoom, 1));
 	line-height: 1.55;
@@ -2458,4 +2453,24 @@
 	margin-left: auto;
 	padding-left: 8px;
 	flex: none;
+}
+
+/* Content zoom (ADR-0169): what scrolls in a chat, a thread or a Sessions
+ * transcript follows View › Zoom. Design-system parts there (ask prompts,
+ * start failures) scale through their size tokens; these restate the
+ * package's values, times the zoom. The bot header, thread title, composer
+ * buttons and the error banner above the composer stay fixed. */
+.bots-msgs,
+.bots-thread__body,
+.bots-tx {
+	--tds-size-small: calc(0.75rem * var(--content-zoom, 1));
+	--tds-size-body: calc(0.875rem * var(--content-zoom, 1));
+	--tds-size-title: calc(1rem * var(--content-zoom, 1));
+	--tds-size-head: calc(1.25rem * var(--content-zoom, 1));
+}
+:is(.bots-msgs, .bots-thread__body, .bots-tx) .bots-note {
+	font-size: calc(12px * var(--content-zoom, 1));
+}
+:is(.bots-msgs, .bots-thread__body, .bots-tx) .bots-lab {
+	font-size: calc(11px * var(--content-zoom, 1));
 }

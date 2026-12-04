@@ -11,7 +11,10 @@ export const CONTENT_ZOOM_PROPERTY = '--content-zoom';
 
 type ZoomSource = (listener: (zoomLevel: number) => void) => () => void;
 type StyleTarget = {
-	style: { setProperty(name: string, value: string): void };
+	style: {
+		setProperty(name: string, value: string): void;
+		removeProperty(name: string): void;
+	};
 };
 
 let level = 0;
@@ -38,7 +41,12 @@ export function startContentZoom(
 	const unsubscribe = source((next) => apply(target, next));
 	const current = () => {
 		unsubscribe();
-		if (stop === current) stop = undefined;
+		if (stop !== current) return;
+		stop = undefined;
+		// Nothing publishes the level any more: back to the design size.
+		level = 0;
+		target.style.removeProperty(CONTENT_ZOOM_PROPERTY);
+		for (const listener of listeners) listener();
 	};
 	stop = current;
 	return current;

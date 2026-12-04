@@ -27,9 +27,9 @@ None.
 ## Impact
 
 - `src/host/` — a content-zoom store that subscribes to `terminal.zoom` once and writes `--content-zoom` on the root element.
-- `src/web/main.tsx` and `src/remote/main.tsx` — start that store.
+- `src/web/main.tsx` (`mountSessionWorkspace`, which every renderer entry mounts through) — starts that store.
 - `src/components/file-viewer/DocumentationEditor.tsx`, `fileViewer.css` — read the root scale.
-- `src/workspace/bots/botPanels.css`, `bots.css`, `useFitTextarea.ts` — opt chat content in; refit the composer.
+- `src/workspace/bots/botPanels.css`, `useFitTextarea.ts` — opt chat content in; refit the composer.
 - `openspec/adr/0169-*` and the ADR index.
 - `e2e/bots.spec.ts` — chat text and composer scale, chrome does not.
 - No protocol, server, preload or Electron main-process changes: `terminal.zoom` keeps its shape and its app-wide, non-persisted lifetime.
