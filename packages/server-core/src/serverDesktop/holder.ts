@@ -1,6 +1,12 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { closeSync, existsSync, openSync, watch } from 'node:fs';
+import {
+	closeSync,
+	existsSync,
+	type FSWatcher,
+	openSync,
+	watch,
+} from 'node:fs';
 import {
 	chmod,
 	lstat,
@@ -32,7 +38,11 @@ import {
 	serverDesktopPaths,
 	xDisplayFiles,
 } from './paths.js';
-import { countProgramWindows, xauthorityEntry } from './x11.js';
+import {
+	countProgramWindows,
+	readXauthorityCookie,
+	xauthorityEntry,
+} from './x11.js';
 
 /**
  * The desktop holder: one detached process that starts the display server
@@ -127,11 +137,26 @@ export async function displayIsFree(display: number): Promise<boolean> {
 }
 
 /** Resolves when `path` exists, or rejects when `signal` aborts. */
-function pathAppears(path: string, signal: AbortSignal): Promise<void> {
+/** How often a path is looked for when the directory cannot be watched. */
+const PATH_POLL_MS = 100;
+
+/** Resolves once `path` exists. A directory watch is used when the host
+ * allows one; when it does not (no inotify instance left, say), the path is
+ * polled instead, so a host short of watches still starts its desktop. */
+export function pathAppears(
+	path: string,
+	signal: AbortSignal,
+	watchDirectory: (directory: string, listener: () => void) => FSWatcher = watch,
+): Promise<void> {
 	return new Promise((resolve, reject) => {
-		const watcher = watch(dirname(path), () => void check());
+		let watcher: FSWatcher | undefined;
+		let poll: NodeJS.Timeout | undefined;
+		let done = false;
 		const finish = (error?: Error) => {
-			watcher.close();
+			if (done) return;
+			done = true;
+			watcher?.close();
+			if (poll !== undefined) clearInterval(poll);
 			signal.removeEventListener('abort', abort);
 			if (error === undefined) resolve();
 			else reject(error);
@@ -141,9 +166,14 @@ function pathAppears(path: string, signal: AbortSignal): Promise<void> {
 			if (await exists(path)) finish();
 		};
 		signal.addEventListener('abort', abort, { once: true });
-		watcher.on('error', () => undefined);
-		if (signal.aborted) abort();
-		else void check();
+		if (signal.aborted) return abort();
+		try {
+			watcher = watchDirectory(dirname(path), () => void check());
+			watcher.on('error', () => undefined);
+		} catch {
+			poll = setInterval(() => void check(), PATH_POLL_MS);
+		}
+		void check();
 	});
 }
 
@@ -208,7 +238,13 @@ export class DesktopHolder {
 
 	private async begin(): Promise<void> {
 		const { paths } = this;
-		await mkdir(paths.directory, { recursive: true, mode: 0o700 });
+		// Never recursive: a holder that starts after its data directory was
+		// removed must not recreate it, or nothing would ever end that holder.
+		await mkdir(paths.directory, { mode: 0o700 }).catch(
+			(error: NodeJS.ErrnoException) => {
+				if (error.code !== 'EEXIST') throw error;
+			},
+		);
 		await chmod(paths.directory, 0o700);
 		await this.takeLock();
 		try {
@@ -458,18 +494,28 @@ export class DesktopHolder {
 		throw new Error('No display number is free for the desktop.');
 	}
 
+	/** The cookie is kept across restarts of the display server, so programs
+	 * that already hold it keep working. An entry names its display number,
+	 * and clients look it up by that number, so when the display number has
+	 * changed the same cookie is written again for the new number. */
+	private async prepareCookie(display: number): Promise<void> {
+		const { cookie } = this.paths;
+		const present = await readFile(cookie).catch(() => undefined);
+		if (present !== undefined && readXauthorityCookie(present, display)) return;
+		const kept = present === undefined ? undefined : readXauthorityCookie(present);
+		const pending = `${cookie}.tmp`;
+		await writeFile(pending, xauthorityEntry(display, kept ?? randomBytes(16)), {
+			mode: FILE_MODE,
+		});
+		await chmod(pending, FILE_MODE);
+		await rename(pending, cookie);
+	}
+
 	private async startDisplay(): Promise<void> {
 		const { paths, options } = this;
 		const display = this.displayNumber;
 		this.publish({ phase: 'starting', display, generation: this.state.generation });
-		// The cookie is kept across restarts of the display server, so
-		// programs that already hold its path keep working.
-		if (!(await exists(paths.cookie))) {
-			await writeFile(paths.cookie, xauthorityEntry(display, randomBytes(16)), {
-				mode: FILE_MODE,
-			});
-			await chmod(paths.cookie, FILE_MODE);
-		}
+		await this.prepareCookie(display);
 		await rm(paths.rfb, { force: true });
 		const log = openSync(paths.displayLog, 'w', FILE_MODE);
 		let child: ChildProcess;
@@ -526,16 +572,25 @@ export class DesktopHolder {
 		try {
 			await pathAppears(paths.rfb, abort.signal);
 			await pathAppears(xDisplayFiles(display).socket, abort.signal);
-		} catch {
+		} catch (error) {
+			const gone = child.exitCode !== null || child.signalCode !== null;
 			await end(child, false);
 			const tail = (await readFile(paths.displayLog, 'utf8').catch(() => ''))
 				.trim()
 				.split('\n')
 				.slice(-4)
 				.join(' ');
-			throw new Error(
-				`The display server did not start.${tail ? ` ${tail.slice(0, 600)}` : ''}`,
-			);
+			// Say why: the display server's own last words when it exited,
+			// how long it was given when it never answered, or the error
+			// that stopped the holder from waiting for it at all.
+			const why = gone
+				? tail || `It exited (${child.signalCode ?? `code ${child.exitCode}`}) without a message.`
+				: abort.signal.aborted
+					? `It did not answer within ${DISPLAY_START_MS / 1000} seconds.${tail ? ` ${tail}` : ''}`
+					: error instanceof Error
+						? error.message
+						: String(error);
+			throw new Error(`The display server did not start. ${why.slice(0, 600)}`);
 		} finally {
 			clearTimeout(timer);
 		}

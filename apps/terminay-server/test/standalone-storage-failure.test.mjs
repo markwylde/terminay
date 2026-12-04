@@ -11,11 +11,13 @@ import {
 	WebSocketByteTransport,
 } from '@terminay/client-core';
 import { WebSocket } from 'ws';
+import { withoutServerDesktop } from './fixtures/without-server-desktop.mjs';
 
 // A real standalone server whose data root stops accepting writes: the client
 // is told so, in words naming the data folder (ADR-0150).
 
 async function startServer(root) {
+	await withoutServerDesktop(join(root, 'data'));
 	const child = spawn(
 		process.execPath,
 		[

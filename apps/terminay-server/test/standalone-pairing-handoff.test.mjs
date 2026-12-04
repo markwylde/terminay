@@ -9,6 +9,7 @@ import test from 'node:test';
 import {
 	createServerRemoteExposure,
 } from '../dist/index.js';
+import { withoutServerDesktop } from './fixtures/without-server-desktop.mjs';
 
 test('standalone pairing handoff uses the remote client bootstrap contract', () => {
 	const exposure = createServerRemoteExposure({
@@ -158,6 +159,7 @@ test('standalone CLI emits a pairing handoff and remains foreground until termin
 	// so a shared fixed path leaves a lock behind whenever a run is killed and
 	// every later run then fails to start. Isolate and clean up this one.
 	const dataRoot = await mkdtemp(join(tmpdir(), 'terminay-foreground-pairing-'));
+	await withoutServerDesktop(dataRoot);
 	const child = spawn(process.execPath, [
 		'dist/cli.js',
 		'--server-id', 'foreground-server',

@@ -26,6 +26,7 @@ import {
 	serverDesktopPaths,
 	xDisplayFiles,
 } from '../../dist/serverDesktop/index.js';
+import { readXauthorityCookie, xauthorityEntry } from '../../dist/serverDesktop/x11.js';
 
 const run = promisify(execFile);
 const launcher = path.join(desktopSessionDirectory(), DISPLAY_LAUNCHER_SCRIPT);
@@ -281,6 +282,24 @@ test('a killed display server is restarted on the same number with the same cook
 	assert.deepEqual(await readFile(f.paths.cookie), cookie);
 	const [restarted] = await pidOf(`Xtigervnc :${state.display}`);
 	assert.notEqual(restarted, displayPid);
+});
+
+test('a cookie written for another display number is rewritten for the display in use, keeping the cookie', { skip }, async (t) => {
+	const f = await fixture(t);
+	// The desktop ran on another number before, and that number is taken now.
+	const kept = Buffer.from('0123456789abcdef');
+	await mkdir(f.directory, { recursive: true, mode: 0o700 });
+	await writeFile(f.paths.cookie, xauthorityEntry(799, kept), { mode: 0o600 });
+	const adoption = await f.adopt();
+	assert.equal(adoption.outcome, 'ready');
+	const state = await running(adoption.client);
+	assert.notEqual(state.display, 799);
+	const file = await readFile(f.paths.cookie);
+	assert.deepEqual(readXauthorityCookie(file, state.display), kept);
+	assert.equal((await stat(f.paths.cookie)).mode & 0o777, 0o600);
+	// The session's programs reach the display with that cookie: a window
+	// count is only answered by a display that admitted the client.
+	assert.notEqual(await adoption.client.windows(), -1);
 });
 
 test('a planted socket or record names nothing the server will trust; a lock held without the secret is not adopted', { skip }, async (t) => {

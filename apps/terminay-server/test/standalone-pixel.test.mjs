@@ -11,6 +11,7 @@ import {
 	TerminayClientFacade,
 	WebSocketByteTransport,
 } from '@terminay/client-core';
+import { withoutServerDesktop } from './fixtures/without-server-desktop.mjs';
 
 test('standalone clients can discover Pixel, enable it, and read its state without an agent', {
 	timeout: 30000,
@@ -18,6 +19,7 @@ test('standalone clients can discover Pixel, enable it, and read its state witho
 	const root = await mkdtemp(join(tmpdir(), 'terminay-standalone-pixel-'));
 	let child, client;
 	try {
+		await withoutServerDesktop(join(root, 'data'));
 		child = spawn(
 			process.execPath,
 			[
