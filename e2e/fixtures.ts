@@ -379,6 +379,8 @@ async function closeElectronAppGracefully(
  */
 export async function launchDesktopApp(options: {
 	readonly args?: readonly string[];
+	/** Start the fake bot service the bots suite uses. On for bots.spec.ts. */
+	readonly bots?: boolean;
 	/**
 	 * The launch's TMP, TEMP and TMPDIR, which every terminal and session
 	 * holder it starts inherits. Defaults to the test's tempDir.
@@ -423,7 +425,8 @@ export async function launchDesktopApp(options: {
 		const staticServer = await createStaticServer(
 			rendererArtifact.rootDirectory,
 		);
-		const botApi = path.basename(testInfo.file) === 'bots.spec.ts'
+		const withBots = options.bots ?? path.basename(testInfo.file) === 'bots.spec.ts';
+		const botApi = withBots
 			? await startBotSocketServer(path.join(tempDir, 'fake-bots'), { emitLifecycleEvents: true }) : undefined;
 		const electronApp = await electron.launch({
 			args: ['.', ...(options.args ?? [])],
@@ -470,7 +473,7 @@ export async function launchDesktopApp(options: {
 					: {}),
 				// Bots use a socket API fixture whose containers host a fake ACP
 				// agent, so the suite needs no engine, image, or agent account.
-				...(path.basename(testInfo.file) === 'bots.spec.ts'
+				...(withBots
 					? {
 							TERMINAY_FAKE_BOT_ROOT: path.join(tempDir, 'fake-bots'),
 							DOCKER_HOST: `unix://${botApi!.socketPath}`,

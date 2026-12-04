@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { CHECKS, compare, count } from './counts.mjs';
-import { ask, buildPrompt, isUiFile, MARKER, publish, readChange, readRules, report, run, SCHEMA, settle } from './review.mjs';
+import { ask, BARRED_APP_TOOLS, buildPrompt, isUiFile, MARKER, publish, readChange, readRules, report, run, SCHEMA, settle } from './review.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -207,22 +207,88 @@ test('a long change is cut and the reviewer is told to read the files', (t) => {
 	assert.match(buildPrompt({ rules: readRules(directory), ...change }), /Too long to show whole\. Read the changed files/);
 });
 
-test('the workflow gives the token to the review step alone and installs nothing from the pull request', () => {
+test('the counts run alone and hold no token', () => {
 	const workflow = readFileSync(new URL('../../.gitea/workflows/ui-adherence.yml', import.meta.url), 'utf8');
 	assert.match(workflow, /^name: Check UI Adherence$/m);
 	assert.match(workflow, /^on:\n {2}pull_request:\n/m);
 	assert.match(workflow, /^permissions:\n {2}contents: read$/m);
-	const steps = workflow.slice(workflow.indexOf('    steps:\n')).split(/\n(?= {6}- name: )/);
+	assert.match(workflow, /run: node scripts\/ui-adherence\/counts\.mjs/);
+	assert.doesNotMatch(workflow, /secrets\.|npm ci|npm run|install-ci-dependencies|pull_request_target/);
+	assert.match(workflow, /persist-credentials: false/);
+});
+
+test('the review token reaches one step, and from it the reviewer container alone', () => {
+	const ci = readFileSync(new URL('../../.gitea/workflows/ci.yml', import.meta.url), 'utf8');
+	const job = ci.slice(ci.indexOf('\n  ui-review:\n'));
+	assert.match(job, /^ {4}name: Review UI against the rules$/m);
+	assert.match(job, /^ {4}needs: \[changes, e2e-image\]$/m);
+	const steps = job.slice(job.indexOf('    steps:\n')).split(/\n(?= {6}- name: )/);
 	const withToken = steps.filter((step) => step.includes('CLAUDE_CODE_OAUTH_TOKEN'));
 	assert.equal(withToken.length, 1);
-	assert.match(withToken[0], /- name: Review the change against the rules/);
-	assert.doesNotMatch(workflow, /npm ci|npm run|install-ci-dependencies/);
-	assert.match(workflow, /@anthropic-ai\/claude-code@\d+\.\d+\.\d+\n/, 'the reviewer is pinned');
-	assert.match(workflow, /persist-credentials: false/);
-	assert.doesNotMatch(workflow, /pull_request_target/);
+	assert.match(withToken[0], /- name: Review the change in the running app/);
+	assert.match(withToken[0], /sh scripts\/ui-adherence\/live-review\.sh "\$IMAGE_TAG"/);
+	assert.doesNotMatch(job, /npm ci|npm run|install-ci-dependencies/);
+	assert.match(job, /persist-credentials: false/);
+	assert.doesNotMatch(ci, /pull_request_target/);
+
+	const script = readFileSync(new URL('./live-review.sh', import.meta.url), 'utf8');
+	const app = script.slice(script.indexOf('docker create \\\n  --name "$app"'), script.indexOf('docker start "$app"'));
+	assert.doesNotMatch(app, /TOKEN|UI_REVIEW_(?!SESSION)/, 'the app container gets no secret');
+	const reviewer = script.slice(script.indexOf('docker create \\\n  --name "$reviewer"'));
+	assert.match(reviewer, /--env CLAUDE_CODE_OAUTH_TOKEN \\/);
+	assert.match(reviewer, /--network "container:\$app"|"\$@"/);
+	assert.match(script, /^claude_version=\d+\.\d+\.\d+$/m, 'the reviewer is pinned');
+	assert.match(script, /^playwright_mcp_version=\d+\.\d+\.\d+$/m, 'its app tools are pinned');
+	assert.doesNotMatch(script, /--volume|-v |--mount/, 'nothing is mounted from the runner');
+});
+
+test('with a running app the reviewer gets its tools, without the ones that leave it', (t) => {
+	const { directory } = repository(t);
+	const fake = join(directory, 'fake-claude');
+	writeFileSync(
+		fake,
+		`#!/usr/bin/env node
+require('node:fs').readFileSync(0, 'utf8');
+console.log(JSON.stringify({ is_error: false, structured_output: { summary: JSON.stringify(process.argv.slice(2)), screens: [], findings: [] } }));
+`,
+	);
+	chmodSync(fake, 0o755);
+	const args = JSON.parse(ask(directory, 'p', { bin: fake, token: 't', cdp: 'http://127.0.0.1:9222', appTools: '/x/playwright-mcp' }).summary);
+	const value = (flag) => args[args.indexOf(flag) + 1];
+	assert.deepEqual(JSON.parse(value('--mcp-config')), {
+		mcpServers: { app: { command: '/x/playwright-mcp', args: ['--cdp-endpoint', 'http://127.0.0.1:9222'] } },
+	});
+	assert.equal(value('--tools'), 'Read,Grep,Glob');
+	assert.equal(value('--allowedTools'), 'Read,Grep,Glob,mcp__app');
+	for (const tool of BARRED_APP_TOOLS) assert.ok(value('--disallowedTools').split(' ').includes(`mcp__app__${tool}`), tool);
+	assert.ok(args.includes('--strict-mcp-config'));
+	const without = JSON.parse(ask(directory, 'p', { bin: fake, token: 't' }).summary);
+	assert.ok(!without.includes('--mcp-config'));
+});
+
+test('the prompt sends the reviewer into the running app, or says there is none', async (t) => {
+	const { directory, git, write, base } = repository(t);
+	write('src/a.tsx', 'export const a = 2;\n');
+	git('commit', '-q', '-am', 'ui');
+	const prompts = [];
+	const asker = (_root, text, options) => {
+		prompts.push([text, options.cdp]);
+		return { summary: 'Fine.', screens: ['Home, bot chat at 1440px', 'Bot chat at 390px'], findings: [] };
+	};
+	const live = await run({ root: directory, base, head: 'HEAD', token: 't', asker, cdp: 'http://127.0.0.1:9222' });
+	assert.equal(prompts[0][1], 'http://127.0.0.1:9222');
+	assert.match(prompts[0][0], /<running_app>\nThe app, built from this pull request, is running\./);
+	assert.match(prompts[0][0], /open every screen, state and width the change affects/);
+	assert.doesNotMatch(prompts[0][0], /measured elsewhere/);
+	assert.match(report(live), /\*\*Looked at in the running app:\*\* Home, bot chat at 1440px; Bot chat at 390px\./);
+
+	const blind = await run({ root: directory, base, head: 'HEAD', token: 't', asker, unseen: 'The app did not start for the review.' });
+	assert.match(prompts[1][0], /<running_app>None\./);
+	assert.match(prompts[1][0], /measured elsewhere/);
+	assert.match(report({ ...blind, screens: [] }), /\*\*Not seen running:\*\* The app did not start for the review\. Judged from the code only\./);
 });
 
 test('settle keeps nothing from an answer with no findings list', () => {
-	assert.deepEqual(settle({ summary: 'x' }, ['src/a.tsx']), { summary: 'x', findings: [], dropped: 0 });
-	assert.deepEqual(settle(null, []), { summary: '', findings: [], dropped: 0 });
+	assert.deepEqual(settle({ summary: 'x' }, ['src/a.tsx']), { summary: 'x', screens: [], findings: [], dropped: 0 });
+	assert.deepEqual(settle(null, []), { summary: '', screens: [], findings: [], dropped: 0 });
 });
