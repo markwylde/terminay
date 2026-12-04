@@ -30,6 +30,19 @@ RUN userdel -r node 2>/dev/null || true \
  && mkdir -p /home/bot/memories \
  && chown -R "${BOT_UID}:${BOT_GID}" /home/bot
 
+# A bot is root in its own container (ADR-0170): passwordless sudo for `bot`.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends sudo \
+ && rm -rf /var/lib/apt/lists/* \
+ && printf '%s\n' \
+      '# A sudo command stays in its Terminay session: no pty of its own, and it keeps' \
+      '# the session nonce that session cleanup matches.' \
+      'Defaults:bot !use_pty' \
+      'Defaults:bot env_keep += "TERMINAY_SESSION TERMINAY_SESSION_NONCE"' \
+      'bot ALL=(ALL:ALL) NOPASSWD: ALL' > /etc/sudoers.d/terminay-bot \
+ && chmod 0440 /etc/sudoers.d/terminay-bot \
+ && visudo -cf /etc/sudoers.d/terminay-bot
+
 RUN mkdir -m 0700 /run/terminay-engine
 COPY bin/terminay-source bin/terminay-shell-env bin/terminay-bot-mcp bin/terminay-mcp-relay bin/terminay-browser bin/terminay-app bin/terminay-init bin/terminay-run bin/terminay-files bin/terminay-tool-shell bin/terminay-engine-proxy.mjs /usr/local/bin/
 RUN chmod 0755 /usr/local/bin/terminay-source /usr/local/bin/terminay-shell-env /usr/local/bin/terminay-bot-mcp /usr/local/bin/terminay-mcp-relay /usr/local/bin/terminay-browser /usr/local/bin/terminay-app /usr/local/bin/terminay-init /usr/local/bin/terminay-run /usr/local/bin/terminay-files /usr/local/bin/terminay-tool-shell /usr/local/bin/terminay-engine-proxy.mjs

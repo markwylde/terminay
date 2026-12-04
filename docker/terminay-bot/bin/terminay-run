@@ -5,14 +5,25 @@
   terminay-run --kill <sid>               end that session's process group
   terminay-run --kill-all                 end every recorded session (server restart)
 
-The supervisor leads the session's process group for the whole session and keeps a
-root-only record {pgid, start time, nonce} in /run/terminay/sessions/<sid>. The agent
-runs as `bot` with TERMINAY_SESSION_NONCE in its environment. When the agent exits,
-the supervisor ends the rest of its group and retires the record.
+The supervisor leads a kernel session (and its first process group) for the whole
+Terminay session, and keeps a root-only record {pgid, start time, nonce} in
+/run/terminay/sessions/<sid>; the recorded pgid is also the session id. Every process
+in that kernel session belongs to the Terminay session, including jobs an interactive
+shell moves into process groups of their own. The agent runs as `bot` with
+TERMINAY_SESSION_NONCE in its environment. When the agent exits, the supervisor ends
+the rest of its session and retires the record.
 
---kill signals the group only while the recorded leader is alive with a matching
-start time. Otherwise it signals only processes in that group whose environment
-carries the nonce, so a reused group number never reaches unrelated work.
+On a terminal, the exec's first process hands the terminal to the supervisor's
+session (TIOCNOTTY, then TIOCSCTTY), so an interactive shell has job control and
+Ctrl+C reaches its foreground job. Taking it by force would need CAP_SYS_ADMIN.
+
+On a terminal the command leads its own foreground process group in that session, so
+terminal signals (Ctrl+C, Ctrl+\\, Ctrl+Z) reach the command and never the supervisor.
+
+--kill signals the leader's group only while the recorded leader is alive with a
+matching start time; the leader then ends the rest of its session. Otherwise it
+signals only processes in that session whose environment carries the nonce, so a
+reused session number never reaches unrelated work.
 """
 import fcntl, json, os, pwd, re, secrets, selectors, signal, sys, termios, time
 sys.path.insert(0, "/usr/local/lib/terminay")
@@ -39,14 +50,21 @@ def start_time(pid):
     return int(rest[19])  # field 22 overall: starttime
 
 
-def pgid_of(pid):
+def stat_field(pid, index):
     try:
         with open(f"/proc/{pid}/stat", "rb") as f:
             data = f.read().decode("utf-8", "replace")
     except (FileNotFoundError, ProcessLookupError):
         return None
-    rest = data[data.rfind(")") + 2:].split()
-    return int(rest[2])  # field 5: pgrp
+    return int(data[data.rfind(")") + 2:].split()[index])
+
+
+def pgid_of(pid):
+    return stat_field(pid, 2)  # field 5: pgrp
+
+
+def sid_of(pid):
+    return stat_field(pid, 3)  # field 6: session
 
 
 def has_nonce(pid, nonce):
@@ -108,8 +126,9 @@ def running(pid):
         return False
 
 
-def group_members(pgid, exclude=()):
-    return [p for p in all_pids() if p not in exclude and pgid_of(p) == pgid and running(p)]
+def session_members(leader, exclude=()):
+    """Every running process in the kernel session `leader` leads, in any group."""
+    return [p for p in all_pids() if p not in exclude and sid_of(p) == leader and running(p)]
 
 
 def wait_empty(pids_fn, seconds):
@@ -167,6 +186,15 @@ def supervise(sid, argv):
     os.makedirs(SESSIONS, mode=0o700, exist_ok=True)
     pw = pwd.getpwnam("bot")
     nonce = secrets.token_hex(16)
+    tty = os.isatty(0)
+    if tty:
+        # Give the exec's terminal up so the supervisor's session can take it.
+        # Releasing it hangs up this process's own foreground group: us.
+        signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        try:
+            fcntl.ioctl(0, termios.TIOCNOTTY)
+        except OSError:
+            pass
     pid = os.fork()
     if pid > 0:
         # Outer process (outside the group) relays the supervisor's exit status.
@@ -175,13 +203,18 @@ def supervise(sid, argv):
         sys.exit(os.waitstatus_to_exitcode(status) if status else 0)
 
     os.setsid()  # new session + process group; we are the leader
+    signal.signal(signal.SIGHUP, signal.SIG_DFL)
     # An interactive Shell or sign-in runs on a terminal: make it this
-    # session's controlling terminal again so the shell has job control.
-    if os.isatty(0):
-        try:
-            fcntl.ioctl(0, termios.TIOCSCTTY, 1)
-        except OSError:
-            pass
+    # session's controlling terminal so the shell has job control. The outer
+    # process released it; forcing (1) is the fallback where it could not.
+    if tty:
+        for force in (0, 1):
+            try:
+                fcntl.ioctl(0, termios.TIOCSCTTY, force)
+                break
+            except OSError as e:
+                if force:
+                    log(f"no controlling terminal: {e}")
     me = os.getpid()
     write_record(sid, {"pgid": me, "start": start_time(me), "nonce": nonce})
 
@@ -198,6 +231,16 @@ def supervise(sid, argv):
     child = os.fork()
     if child == 0:
         try:
+            if tty:
+                # The command leads its own foreground group in the session, so
+                # Ctrl+C, Ctrl+\ and Ctrl+Z reach it and never the supervisor.
+                os.setpgid(0, 0)
+                signal.signal(signal.SIGTTOU, signal.SIG_IGN)
+                try:
+                    os.tcsetpgrp(0, os.getpid())
+                except OSError:
+                    pass
+                signal.signal(signal.SIGTTOU, signal.SIG_DFL)
             # The opt-in socket's gid is engine-side and may not exist in
             # /etc/group. Keep it when the supervisor drops privileges.
             try:
@@ -231,8 +274,8 @@ def supervise(sid, argv):
     # Cleanup cannot be reentered by another stop request.
     for sig in (signal.SIGTERM, signal.SIGUSR1, signal.SIGHUP):
         signal.signal(sig, signal.SIG_IGN)
-    if not end_pids(lambda: group_members(me, exclude=(me,))):
-        log("group did not exit; record retained")
+    if not end_pids(lambda: session_members(me, exclude=(me,))):
+        log("session did not exit; record retained")
         os._exit(1)
     # Reap anything we parented.
     while True:
@@ -251,10 +294,11 @@ def kill_session(sid):
         return 0
     pgid, st, nonce = rec["pgid"], rec["start"], rec["nonce"]
     def leader_alive():
-        return start_time(pgid) == st and pgid_of(pgid) == pgid and running(pgid)
+        return (start_time(pgid) == st and pgid_of(pgid) == pgid and sid_of(pgid) == pgid
+                and running(pgid))
 
     def owned():
-        members = group_members(pgid)
+        members = session_members(pgid)
         return members if leader_alive() else [p for p in members if has_nonce(p, nonce)]
 
     if leader_alive():
@@ -269,7 +313,7 @@ def kill_session(sid):
     if not wait_empty(owned, TERM_GRACE):
         signal_pids(owned, signal.SIGKILL)
         if not wait_empty(owned, 2.0):
-            log("group did not exit; record retained")
+            log("session did not exit; record retained")
             return 1
     retire(sid)
     return 0
@@ -281,8 +325,9 @@ def interrupt_session(sid):
         return 0
     pgid, st, nonce = rec["pgid"], rec["start"], rec["nonce"]
     def owned():
-        members = group_members(pgid, exclude=(pgid,))
-        leader = start_time(pgid) == st and pgid_of(pgid) == pgid and running(pgid)
+        members = session_members(pgid, exclude=(pgid,))
+        leader = (start_time(pgid) == st and pgid_of(pgid) == pgid and sid_of(pgid) == pgid
+                  and running(pgid))
         return members if leader else [p for p in members if has_nonce(p, nonce)]
     # Interrupt the CLI/tools, not the root supervisor. It must remain alive to
     # confirm cleanup, even when the CLI ignores its cooperative cancellation.

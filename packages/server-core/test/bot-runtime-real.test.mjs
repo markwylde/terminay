@@ -2,6 +2,7 @@ import './bot-sources-real.test.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -780,3 +781,212 @@ test('real Claude memory canary: after prepareSession a fresh session quotes a l
 		}
 	}
 });
+
+/** A Shell tab, exactly as BotShellService opens it: an engine TTY exec of
+ * `terminay-run <sid> -- /bin/bash -i` as root. */
+function shellTab(driver, name, sid, command = ['/bin/bash', '-i']) {
+	const child = driver.execStream(
+		name,
+		['terminay-run', sid, '--', ...command],
+		{
+			user: 'root',
+			tty: true,
+			env: { HOME: '/home/bot', TERM: 'xterm-256color' },
+		},
+	);
+	let output = '';
+	child.stdout.on('data', (bytes) => {
+		output += bytes.toString('utf8');
+	});
+	const until = async (pattern, ms = 15000) => {
+		const end = Date.now() + ms;
+		for (;;) {
+			const match = output.match(pattern);
+			if (match) return match;
+			if (Date.now() > end)
+				throw Error(`no ${pattern} in Shell tab output:\n${output}`);
+			await new Promise((resolve) => setTimeout(resolve, 50));
+		}
+	};
+	const closed = once(child, 'close');
+	return {
+		child,
+		output: () => output,
+		until,
+		type: (text) => child.stdin.write(text),
+		closed,
+	};
+}
+
+test(
+	'real bot image: the Shell tab has job control, and Ctrl+C interrupts its foreground command',
+	options,
+	async () =>
+		container(async ({ driver, name }) => {
+			const sid = `shell-${randomBytes(6).toString('hex')}`;
+			const shell = shellTab(driver, name, sid);
+			try {
+				await once(shell.child, 'ready');
+				shell.type('echo READY-$((1+1))\r');
+				await shell.until(/READY-2/);
+				assert.doesNotMatch(
+					shell.output(),
+					/no job control|cannot set terminal process group/,
+				);
+				// The shell is its terminal's foreground job's owner: `$-` has `m`.
+				shell.type(
+					'case $- in *m*) echo MONITOR-on;; *) echo MONITOR-off;; esac\r',
+				);
+				assert.equal((await shell.until(/MONITOR-(on|off)/))[1], 'on');
+				shell.type('sleep 100\r');
+				await new Promise((resolve) => setTimeout(resolve, 1000));
+				shell.type('\x03');
+				// SIGINT ends sleep at once (128 + 2) and the prompt returns.
+				shell.type('echo SLEPT-$?\r');
+				await shell.until(/SLEPT-130/, 5000);
+				// A password prompt can be left with Ctrl+C.
+				shell.type('su root -c true\r');
+				await shell.until(/Password:/);
+				shell.type('\x03');
+				// su flushes pending input as it ends: wait for the prompt.
+				await shell.until(/Password:[\s\S]*\$ $/, 5000);
+				shell.type('echo LEFT-SU\r');
+				await shell.until(/LEFT-SU\r?\n/, 5000);
+				// Ctrl+Z stops the foreground job; the shell takes it back.
+				shell.type('sleep 101\r');
+				await new Promise((resolve) => setTimeout(resolve, 1000));
+				shell.type('\x1a');
+				await shell.until(/Stopped\s+sleep 101/, 5000);
+				shell.type('kill -9 %1; wait; echo STOPPED-JOB-ENDED\r');
+				await shell.until(/STOPPED-JOB-ENDED\r?\n/, 5000);
+				// Background jobs sit in process groups of their own, a root one
+				// through sudo too; ending the session still ends them.
+				shell.type('sleep 301 & sudo -n sleep 302 & echo BG-READY\r');
+				await shell.until(/BG-READY\r?\n/);
+				const sleeping = () =>
+					driver.exec(name, ['sh', '-c', 'pgrep -fx "sleep 30[12]" | wc -l'], {
+						user: 'root',
+					});
+				const end = Date.now() + 5000;
+				while ((await sleeping()).trim() !== '2' && Date.now() < end)
+					await new Promise((resolve) => setTimeout(resolve, 100));
+				assert.equal((await sleeping()).trim(), '2');
+				await driver.exec(name, ['terminay-run', '--kill', sid], {
+					user: 'root',
+				});
+				await shell.closed;
+				assert.equal((await sleeping()).trim(), '0');
+				assert.equal(
+					(
+						await driver.exec(
+							name,
+							[
+								'python3',
+								'-c',
+								`import os; print(os.path.exists('/run/terminay/sessions/${sid}'))`,
+							],
+							{ user: 'root' },
+						)
+					).trim(),
+					'False',
+				);
+			} finally {
+				shell.child.kill();
+			}
+		}),
+);
+
+test(
+	'real bot image: the bot has passwordless sudo, from a session and from the Shell tab',
+	options,
+	async () =>
+		container(async ({ driver, name }) => {
+			const sid = `sudo-${randomBytes(6).toString('hex')}`;
+			assert.equal(
+				(
+					await driver.exec(
+						name,
+						[
+							'terminay-run',
+							sid,
+							'--',
+							'sh',
+							'-c',
+							'id -un; sudo -n true && sudo -n id -u',
+						],
+						{ user: 'root' },
+					)
+				).trim(),
+				'bot\n0',
+			);
+			assert.equal(
+				(
+					await driver.exec(name, ['sudo', '-n', 'id', '-un'], { user: 'bot' })
+				).trim(),
+				'root',
+			);
+			const shell = shellTab(
+				driver,
+				name,
+				`shell-${randomBytes(6).toString('hex')}`,
+			);
+			try {
+				await once(shell.child, 'ready');
+				shell.type('echo AS-$(sudo -n id -un)\r');
+				assert.equal((await shell.until(/AS-(\w+)/))[1], 'root');
+			} finally {
+				shell.child.kill();
+			}
+		}),
+);
+
+test(
+	'real bot image: Ctrl+C on a terminal reaches a command without job control, never its supervisor',
+	options,
+	async () =>
+		container(async ({ driver, name }) => {
+			// A device sign-in runs this way: a plain command on the exec terminal.
+			const sid = `signin-${randomBytes(6).toString('hex')}`;
+			const run = shellTab(driver, name, sid, [
+				'sh',
+				'-c',
+				'echo WAITING; sleep 100; echo NOT-INTERRUPTED',
+			]);
+			try {
+				await once(run.child, 'ready');
+				await run.until(/WAITING/);
+				run.type('\x03');
+				const [code] = await Promise.race([
+					run.closed,
+					new Promise((_, reject) =>
+						setTimeout(
+							() => reject(Error(`still running:\n${run.output()}`)),
+							5000,
+						),
+					),
+				]);
+				assert.doesNotMatch(
+					run.output(),
+					/NOT-INTERRUPTED|Traceback|KeyboardInterrupt/,
+				);
+				assert.equal(code, 130);
+				// The supervisor finished its cleanup and retired the record.
+				assert.equal(
+					(
+						await driver.exec(
+							name,
+							[
+								'python3',
+								'-c',
+								`import os; print(os.path.exists('/run/terminay/sessions/${sid}'))`,
+							],
+							{ user: 'root' },
+						)
+					).trim(),
+					'False',
+				);
+			} finally {
+				run.child.kill();
+			}
+		}),
+);

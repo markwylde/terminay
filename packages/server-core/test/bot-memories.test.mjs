@@ -433,3 +433,9 @@ test('an index over 1 MiB still loads its first 200 lines, lists, and is never r
 	assert.ok(index(helper).endsWith('- filler line\n- When a: b.\n'));
 	assert.equal(helper.references, 0);
 });
+
+test('the environment note tells the agent it has passwordless sudo in its own container', () => {
+	const first = BOT_ENVIRONMENT_NOTE.split('\n')[0];
+	assert.match(first, /passwordless sudo/);
+	assert.match(first, /sudo apt-get install/);
+});

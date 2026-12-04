@@ -2163,6 +2163,10 @@ test('Sessions filters and reads diagnostics without conversation continuation',
 			await page.locator('[data-terminay-bot-session-lifetime]').innerText(),
 			/Stopping the bot container ends desktop apps/,
 		);
+		assert.match(
+			await page.locator('[data-terminay-bot-session-lifetime]').innerText(),
+			/detached into a session of its own with setsid/,
+		);
 		assert.equal(
 			await page.locator('[data-terminay-bot-session-continue]').count(),
 			0,
