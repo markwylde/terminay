@@ -17,8 +17,18 @@ When a Markdown preview resolves a relative link or asset against the file's fol
 
 #### Scenario: Windows drive folder
 
-- **WHEN** a Markdown file in a folder such as `C:\Users\me\project` links a relative image or file
+- **WHEN** a Markdown file in a folder such as `C:\Users\me\project`, or at a drive root such as `C:\`, links a relative image or file
 - **THEN** the image or link resolves to the file inside that folder
+
+#### Scenario: Windows network share folder
+
+- **WHEN** a Markdown file in a folder such as `\\server\share\dir` links a relative image or file
+- **THEN** the image or link resolves to the file inside that folder on that share
+
+#### Scenario: Folder name that is not well-formed Unicode
+
+- **WHEN** a Markdown file is in a folder whose name contains an unpaired UTF-16 surrogate
+- **THEN** the preview still renders, with no attribute or element taken from the folder name
 
 #### Scenario: Backslash in a folder name
 

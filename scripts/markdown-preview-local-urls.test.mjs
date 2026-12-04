@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 import test from 'node:test'
 import { build } from 'esbuild'
@@ -18,7 +19,7 @@ await build({
       "export { createElement } from 'react'",
       "export { renderToStaticMarkup } from 'react-dom/server'",
     ].join('\n'),
-    resolveDir: process.cwd(),
+    resolveDir: fileURLToPath(new URL('..', import.meta.url)),
     loader: 'ts',
   },
   format: 'cjs',
@@ -112,7 +113,26 @@ test('a backslash in a POSIX folder name stays part of the name', () => {
 
 test('a Windows folder keeps its drive and separators', () => {
   const html = render('C:\\Users\\me\\project')
-  assert.equal(openedPath(attribute(tag(html, 'img'), 'src')), '/C:/Users/me/project/logo.png')
+  const src = attribute(tag(html, 'img'), 'src')
+  assert.equal(src, 'file:///C:/Users/me/project/logo.png')
+  assert.equal(openedPath(src), '/C:/Users/me/project/logo.png')
+})
+
+test('a README at a Windows drive root keeps its drive', () => {
+  const html = render('C:')
+  assert.equal(attribute(tag(html, 'img'), 'src'), 'file:///C:/logo.png')
+})
+
+test('a Windows network share keeps its server and share', () => {
+  const html = render('\\\\server\\share\\dir')
+  const src = attribute(tag(html, 'img'), 'src')
+  assert.equal(src, 'file:////server/share/dir/logo.png')
+  assert.equal(openedPath(src), '//server/share/dir/logo.png')
+})
+
+test('a folder name with an unpaired surrogate still renders', () => {
+  const html = render('/repo/bad\uD800name')
+  assert.deepEqual(attributeNames(tag(html, 'img')), ['alt', 'src'])
 })
 
 test('absolute, anchor, and web links are left alone', () => {

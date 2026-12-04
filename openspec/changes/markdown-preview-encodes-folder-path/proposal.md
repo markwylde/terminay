@@ -9,7 +9,8 @@ The same raw path also breaks ordinary links in folders whose names contain `#`,
 - The Markdown preview percent-encodes every segment of the file's folder path before it joins it with a relative link or image path, so the folder name can only ever become part of one URL value.
 - The encoded folder part is HTML-escaped as well; the relative part, which markdown-it has already encoded and escaped, is left as it is so it is not escaped twice.
 - A link or image opened from the preview resolves to the exact folder on disk, whatever characters the folder name contains; a relative path the Markdown already percent-encoded is not encoded twice.
-- A Windows drive path (`C:\…`) keeps its drive letter and its `\` separators become `/`; on any other path `\` is an ordinary character in a folder name and is encoded.
+- A Windows drive path (`C:\…`, including a bare drive root) or share path (`\\server\share\…`) keeps its drive or server and share and its `\` separators become `/`; on any other path `\` is an ordinary character in a folder name and is encoded.
+- A folder name with an unpaired UTF-16 surrogate cannot stop the preview rendering.
 - A regression test renders the real preview component with hostile and URL-special folder names.
 
 ## Capabilities
