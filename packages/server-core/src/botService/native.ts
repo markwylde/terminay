@@ -274,7 +274,7 @@ function doneCheck(
  * post.
  */
 export const BOT_CHAT_FOLLOW_UP =
-	"Just checking: you didn't post anything to chat this session. The user only sees chat, not your session output. If they're expecting a reply, post it with chat_post now. If no reply is needed, that's fine, you don't need to do anything.";
+	"Just checking: you didn't post anything to chat this session. The user only sees chat, not your session output. If they're expecting a reply, post it with chat_post now, in the thread of the message you're answering (pass its threadId as the briefing says). If no reply is needed, that's fine, you don't need to do anything.";
 interface Approval {
 	requestId: string;
 	input: JsonValue;

@@ -106,7 +106,7 @@ test('a reply execution is briefed with its thread; a top-level one is not', asy
 	assert.deepEqual(context.thread.root, { author: 'bot', excerpt: 'Build is green' });
 	assert.equal(context.thread.replyCount, 2);
 	assert.equal(context.thread.latestReplies.length, 2);
-	assert.match(briefing, /passing that threadId to chat_post/);
+	assert.match(briefing, new RegExp(`answer in that thread: pass threadId "${root.id}" to chat_post`));
 	assert.equal(contextOf(r, r.create().id).thread, undefined);
 });
 
@@ -283,4 +283,94 @@ test('the briefing says plainly that the user only sees chat', t => {
 	const text = r.runtime.briefing(r.create().id);
 	assert.match(text, /The user won't read your session history or output; they only see chat\. If the user seems to expect a reply, post it with chat_post\./);
 	assert.doesNotMatch(text, /diagnostic and is NOT posted/);
+});
+
+// #817: a bot answers a user message in that message's thread.
+const triggerExecution=(r)=>{const record=r.sessions.create(bot,{kind:'trigger',triggerId:'t'.repeat(24),triggerName:'Daily check',fireTime:Date.now()},{agentId:'fake',modelId:null,signIn:{kind:'none'},approvalMode:'autonomous',instructions:'',context:''});r.runtime.register(record.id);r.sessions.patch(record.id,{state:'running'});return r.sessions.get(record.id);};
+const replyLine=(briefing)=>briefing.split('\n').find((l)=>l.startsWith('Where to post:'));
+
+test('a briefing for a top-level user message says to reply in its thread with its id', t => {
+	const r = setup(t), me = r.create(bot, 'can you go and implement X');
+	const id = r.sessions.get(me.id).origin.messageId;
+	const line = replyLine(r.runtime.briefing(me.id));
+	assert.ok(line, 'the briefing has a reply-placement line');
+	assert.match(line, new RegExp(`reply in its thread: pass threadId "${id}" to chat_post`));
+	assert.match(line, /progress updates and the final result/);
+	assert.match(line, /If unsure, prefer the thread of the message that caused the work\./);
+	assert.doesNotMatch(r.runtime.briefing(me.id), /post top-level unless replying in a thread is clearly better/);
+});
+
+test('a briefing for a thread reply says to answer in that thread with the root id', t => {
+	const r = setup(t);
+	const root = r.messages.post(bot, 'user', 'Deploy please', null, 'root');
+	const line = replyLine(r.runtime.briefing(replyExecution(r, root.id).id));
+	assert.ok(line, 'the briefing has a reply-placement line');
+	assert.match(line, new RegExp(`answer in that thread: pass threadId "${root.id}" to chat_post`));
+	assert.match(line, /If unsure, prefer the thread of the message that caused the work\./);
+});
+
+test('a briefing without a trigger message allows top-level for unprompted news', t => {
+	const r = setup(t);
+	const line = replyLine(r.runtime.briefing(triggerExecution(r).id));
+	assert.ok(line, 'the briefing has a reply-placement line');
+	assert.match(line, /No user message started this execution/);
+	assert.match(line, /post top-level for unprompted news not tied to any message/i);
+	assert.match(line, /replyThreadId/);
+	assert.match(line, /If unsure, prefer the thread of the message that caused the work\./);
+});
+
+test('execution summaries carry the thread their request is answered in', async t => {
+	const r = setup(t);
+	const top = r.create(bot, 'implement X');
+	const root = r.messages.post(bot, 'user', 'Deploy please', null, 'root');
+	const reply = replyExecution(r, root.id);
+	const scheduled = triggerExecution(r);
+	const me = r.create();
+	const get = (id) => r.runtime.call(me.id, 'sessions_get', { sessionId: id });
+	assert.equal((await get(top.id)).replyThreadId, r.sessions.get(top.id).origin.messageId);
+	assert.equal((await get(reply.id)).replyThreadId, root.id);
+	assert.equal((await get(scheduled.id)).replyThreadId, null);
+	const listed = await r.runtime.call(me.id, 'sessions_list', {});
+	assert.equal(listed.items.find((s) => s.id === reply.id).replyThreadId, root.id);
+	const others = contextOf(r, me.id).otherExecutions;
+	assert.equal(others.find((o) => o.id === reply.id).replyThreadId, root.id);
+});
+
+test('chat_post says a reply to a user message goes in its thread', () => {
+	const description = BOT_RUNTIME_TOOLS.find((tool) => tool.name === 'chat_post').description;
+	assert.match(description, /reply to a user message goes in that message's thread/);
+	assert.match(description, /top-level only for news not tied to any message/);
+});
+
+test('a check-in on a chat request is told the thread to post in', t => {
+	const r = setup(t), watched = r.create(bot, 'implement X');
+	const request = r.sessions.get(watched.id).origin.messageId;
+	const record = r.sessions.create(bot, { kind: 'check-in', watchedSessionId: watched.id, runningMinutes: 15 }, { agentId: 'fake', modelId: null, signIn: { kind: 'none' }, approvalMode: 'autonomous', instructions: '', context: '' });
+	r.runtime.register(record.id); r.sessions.patch(record.id, { state: 'running' });
+	assert.match(replyLine(r.runtime.briefing(record.id)), new RegExp(`answers a user request in thread ${request}: post anything about it there with threadId "${request}"`));
+});
+
+test('a briefing says a follow-up trigger names the request thread, and failures carry replyThreadId', t => {
+	const r = setup(t), failed = r.create(bot, 'implement X');
+	r.sessions.patch(failed.id, { state: 'failed', endedAt: Date.now(), reason: 'boom' });
+	const me = triggerExecution(r);
+	assert.match(r.runtime.briefing(me.id), /When a trigger follows up work a user message asked for, name that message's thread ID in its prompt/);
+	const listed = contextOf(r, me.id).recentFailures.find((f) => f.id === failed.id);
+	assert.equal(listed.replyThreadId, r.sessions.get(failed.id).origin.messageId);
+});
+
+test('replyThreadId is null once the request message is gone', async t => {
+	const r = setup(t), gone = r.create(bot, 'implement X'), me = r.create();
+	const gid = r.sessions.get(gone.id).origin.messageId;
+	r.messages.edit(bot, gid, r.messages.get(bot, gid).revision, null);
+	assert.equal((await r.runtime.call(me.id, 'sessions_get', { sessionId: gone.id })).replyThreadId, null);
+});
+
+test('a failure run whose failures share one request thread is told to post there', t => {
+	const r = setup(t), failed = r.create(bot, 'implement X');
+	const request = r.sessions.get(failed.id).origin.messageId;
+	const at = Date.now();
+	const record = r.sessions.create(bot, { kind: 'failure', failures: [{ kind: 'execution', sessionId: failed.id, firingId: null, triggerId: null, triggerName: null, at, reason: 'boom' }], overflow: 0 }, { agentId: 'fake', modelId: null, signIn: { kind: 'none' }, approvalMode: 'autonomous', instructions: '', context: '' });
+	r.runtime.register(record.id); r.sessions.patch(record.id, { state: 'running' });
+	assert.match(replyLine(r.runtime.briefing(record.id)), new RegExp(`The failed work you are investigating answers a user request in thread ${request}: post anything about it there with threadId "${request}"`));
 });
