@@ -57,9 +57,11 @@ The header popovers, the workflow menu and the macro queue were always dark, wit
 
 `useOnlyOverlay(open, close, nested)` keeps a stack. A popup whose anchor sits inside the open topmost popup is pushed on top and leaves it open. Any other opening closes the whole stack first. The topmost has focus, so Escape and its scrim close it first. That makes the desktop ⋯ menu inside the desktop card work and keeps the rule of one at a time everywhere else.
 
-### 6. Plain menus use `MenuButton`
+### 6. Plain menus keep their rows and gain an anchor
 
-The folders column Tabs ⋯, a bot file row's ⋯ and the + new-project server chooser become `MenuButton`s with `MenuItem`s. The chooser's "New project on" heading becomes the menu label.
+The folders column Tabs ⋯ and a bot file row's ⋯ keep the app's point-menu rows and pass their button as the menu's `anchor` (decision 7), so their items, keyboard handling and right-click paths stay shared with the folder menu. The + new-project server chooser is a `Popup` anchored to the + button, holding `tds-item` rows under a visible "New project on" heading. It closes whenever the window stops naming servers, so it never reopens by itself.
+
+*Alternative:* rebuilding them as `MenuButton`s. That would fork their rows from the right-click menus that share them, for no visible difference.
 
 ### 7. The old point menu can be anchored, and the folder ⋯ is split from right-click
 
