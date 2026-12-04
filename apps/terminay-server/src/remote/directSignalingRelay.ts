@@ -28,6 +28,27 @@ const DEVICE_PLANE_FRAMES = new Set([
 	'device-ice',
 ]);
 const PEER_CLOSED_FRAME = 'peer-closed';
+const HOST_NEEDS_LOOPBACK = 'host-registration-needs-loopback';
+
+/**
+ * True only for a loopback peer address as the kernel reports it. The server's
+ * own host reaches its relay over loopback; every other address, and one that
+ * cannot be read, is not loopback.
+ */
+export function isLoopbackPeerAddress(address: string | undefined): boolean {
+	if (address === undefined) return false;
+	const normalized = address.toLowerCase();
+	if (normalized === '::1') return true;
+	const v4 = normalized.startsWith('::ffff:')
+		? normalized.slice('::ffff:'.length)
+		: normalized;
+	const octets = v4.split('.');
+	return (
+		octets.length === 4 &&
+		octets[0] === '127' &&
+		octets.every((octet) => /^\d{1,3}$/u.test(octet) && Number(octet) <= 255)
+	);
+}
 
 export interface DirectSignalingRelayOptions {
 	/** Exact HTTPS origin this server advertises for its own listener. */
@@ -67,7 +88,8 @@ interface Plane {
 /**
  * A data-blind signaling endpoint a standalone server serves itself.
  *
- * It routes the hosted frame vocabulary between exactly one registered host
+ * It routes the hosted frame vocabulary between exactly one registered host,
+ * which must reach it over loopback,
  * and the client currently handshaking with it, retains nothing beyond that
  * routing state, and never parses a transcript, an offer, or a credential.
  * Authentication of the endpoint is the server host key's signature over the
@@ -118,6 +140,8 @@ export function createDirectSignalingRelay(
 	};
 	const handshakes = new Map<string, number[]>();
 	const sockets = new Set<WebSocket>();
+	// Sockets whose peer is on this machine. Only these may register a host.
+	const loopbackSockets = new WeakSet<WebSocket>();
 	let closed = false;
 
 	function admitHandshake(room: string): boolean {
@@ -155,6 +179,17 @@ export function createDirectSignalingRelay(
 		const routing = readRouting(raw);
 		if (routing === undefined) {
 			refuse(socket, 'unroutable-frame');
+			return;
+		}
+		if (
+			(routing.type === PAIRING_HOST_FRAME ||
+				routing.type === DEVICE_HOST_FRAME) &&
+			!loopbackSockets.has(socket)
+		) {
+			// Only the server's own host, which dials its relay over loopback,
+			// registers. A peer elsewhere must not get a host slot, not even while
+			// the real host is reopening its socket for a pairing refresh.
+			refuse(socket, HOST_NEEDS_LOOPBACK);
 			return;
 		}
 		if (routing.type === PAIRING_HOST_FRAME) {
@@ -236,8 +271,11 @@ export function createDirectSignalingRelay(
 		socket.send(JSON.stringify({ type: acknowledgement, [roomField]: room }));
 	}
 
-	server.on('connection', (socket: WebSocket) => {
+	server.on('connection', (socket: WebSocket, request: IncomingMessage) => {
 		sockets.add(socket);
+		// The kernel-reported peer address, never a forwarding header.
+		if (isLoopbackPeerAddress(request.socket.remoteAddress))
+			loopbackSockets.add(socket);
 		socket.on('message', (raw: Buffer | ArrayBuffer | Buffer[]) => {
 			if (closed) return;
 			onFrame(socket, raw);
