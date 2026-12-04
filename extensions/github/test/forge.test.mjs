@@ -280,3 +280,13 @@ test('claim recognises GitHub remotes only', async () => {
 	assert.deepEqual(await source.claim({ name: 'origin', url: 'git@github.com:acme/app.git' }, signal), { origin: GH, owner: 'acme', name: 'app' });
 	assert.equal(await source.claim({ name: 'other', url: 'git@git.example.net:acme/app.git' }, signal), null);
 });
+
+test('the GH_HOST enterprise account is reported with its environment token, and no other host gets it (#754)', async () => {
+	const { store } = cli({ env: { GH_ENTERPRISE_TOKEN: 'ghe-env', GH_HOST: 'ghe.internal' } });
+	const { fetch, calls } = graphqlFetch(() => viewerAnswer);
+	const source = createGitHubForgeSource({ fetch, probe: { isGitHub: async () => true }, cli: store, credentials: credentials() });
+	const accounts = await source.accounts(signal);
+	assert.deepEqual(accounts.map((account) => [account.origin, account.credentialSource]), [['https://ghe.internal', 'environment']]);
+	assert.ok(calls.every((call) => call.url === 'https://ghe.internal/api/graphql' && call.authorization === 'bearer ghe-env'));
+	assert.equal(await store.token('https://evil.example'), undefined);
+});

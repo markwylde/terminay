@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { GITHUB_DOT_COM, ghHostOf } from './remote.js';
+import { GITHUB_DOT_COM, ghHostOf, parseHostSetting } from './remote.js';
 
 /**
  * Where `gh` keeps `hosts.yml`: `$GH_CONFIG_DIR`, else
@@ -98,21 +98,52 @@ function scalar(value: string): string {
 
 /**
  * The token `gh` itself would use from the environment: `GH_TOKEN`, then
- * `GITHUB_TOKEN` for github.com; the `_ENTERPRISE_` pair for other hosts.
+ * `GITHUB_TOKEN` for github.com; the `_ENTERPRISE_` pair for another host, but
+ * only one in `enterpriseHosts` (lowercased `host[:port]`). An enterprise
+ * token is never offered to a host just because it answers like GitHub
+ * Enterprise Server (ADR-0165).
  */
 export function environmentToken(
 	origin: string,
 	env: NodeJS.ProcessEnv,
+	enterpriseHosts: ReadonlySet<string> = new Set(),
 ): string | undefined {
-	const names =
+	if (
+		origin !== GITHUB_DOT_COM &&
+		!enterpriseHosts.has(ghHostOf(origin).toLowerCase())
+	)
+		return undefined;
+	return firstSet(
+		env,
 		origin === GITHUB_DOT_COM
 			? ['GH_TOKEN', 'GITHUB_TOKEN']
-			: ['GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'];
+			: ['GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'],
+	);
+}
+
+function firstSet(env: NodeJS.ProcessEnv, names: string[]): string | undefined {
 	for (const name of names) {
 		const value = env[name]?.trim();
 		if (value !== undefined && value.length > 0) return value;
 	}
 	return undefined;
+}
+
+/**
+ * The host `GH_HOST` names, when it is a valid `host[:port]` other than
+ * github.com: the one host besides `hosts.yml`'s that may receive the
+ * enterprise environment token.
+ */
+export function enterpriseHostSetting(
+	env: NodeJS.ProcessEnv,
+): string | undefined {
+	const host = parseHostSetting(env.GH_HOST);
+	return host === undefined || isGitHubDotCom(host) ? undefined : host;
+}
+
+/** Whether a `host[:port]` is github.com, whatever the port. */
+function isGitHubDotCom(host: string): boolean {
+	return host.toLowerCase().replace(/:\d+$/, '') === ghHostOf(GITHUB_DOT_COM);
 }
 
 /** Runs `gh auth token --hostname <host>`; resolves its token or undefined. */
@@ -178,12 +209,26 @@ export function createCliTokenStore(options: {
 		return hosts;
 	};
 
+	/** Hosts the enterprise environment token may go to: GH_HOST and hosts.yml's. */
+	const enterpriseHosts = async (): Promise<Set<string>> => {
+		const allowed = new Set((await load()).keys());
+		const configured = enterpriseHostSetting(options.env);
+		if (configured !== undefined) allowed.add(configured);
+		// github.com, on any port, keeps its own variables, never the enterprise pair.
+		for (const host of allowed) if (isGitHubDotCom(host)) allowed.delete(host);
+		return allowed;
+	};
+
 	const isRejected = (origin: string, source: 'env' | 'file') =>
 		rejected.get(origin)?.has(source) === true;
 
 	return {
 		async token(origin) {
-			const env = environmentToken(origin, options.env);
+			const env = environmentToken(
+				origin,
+				options.env,
+				origin === GITHUB_DOT_COM ? undefined : await enterpriseHosts(),
+			);
 			if (env !== undefined && !isRejected(origin, 'env')) {
 				lastSource.set(origin, 'env');
 				return env;
@@ -212,6 +257,15 @@ export function createCliTokenStore(options: {
 			const origins = new Set<string>();
 			if (environmentToken(GITHUB_DOT_COM, options.env) !== undefined)
 				origins.add(GITHUB_DOT_COM);
+			const configured = enterpriseHostSetting(options.env);
+			if (
+				configured !== undefined &&
+				firstSet(options.env, [
+					'GH_ENTERPRISE_TOKEN',
+					'GITHUB_ENTERPRISE_TOKEN',
+				]) !== undefined
+			)
+				origins.add(`https://${configured}`);
 			for (const host of (await load()).keys()) {
 				try {
 					origins.add(new URL(`https://${host}`).origin);
