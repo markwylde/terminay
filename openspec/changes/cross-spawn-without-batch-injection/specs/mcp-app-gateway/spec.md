@@ -2,7 +2,7 @@
 
 ### Requirement: A local server's arguments reach it as literal text
 
-The Terminay Server SHALL start a local connected server with the command and arguments saved in its entry, passing each argument so that a command shell treats it as literal text. On Windows, a batch-file command such as `npx.cmd` runs through `cmd.exe`, so the server SHALL spawn it through `cross-spawn` 7.1.0 or later, whose batch-file argument escaping has no known command- or argument-injection advisory. The dependency lockfile SHALL resolve every `cross-spawn` at 7.1.0 or later.
+The Terminay Server SHALL start a local connected server with the command and arguments saved in its entry, passing each argument so that a command shell treats it as literal text. On Windows, a batch-file command such as `npx.cmd` runs through `cmd.exe`, so the server SHALL spawn it through `cross-spawn` 7.1.0 or later, the first release that escapes batch-file arguments for `cmd.exe` completely. The dependency lockfile SHALL resolve every `cross-spawn` at 7.1.0 or later.
 
 #### Scenario: Shell metacharacters in a batch-file argument
 
