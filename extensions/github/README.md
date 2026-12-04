@@ -31,7 +31,11 @@ The extension looks for a token in this order, which is the order `gh` itself
 uses:
 
 1. The server's environment: `GH_TOKEN`, then `GITHUB_TOKEN` for github.com, or
-   `GH_ENTERPRISE_TOKEN`, then `GITHUB_ENTERPRISE_TOKEN` for Enterprise hosts.
+   `GH_ENTERPRISE_TOKEN`, then `GITHUB_ENTERPRISE_TOKEN` for an Enterprise host
+   you named: the host in `GH_HOST`, or a host listed in `gh`'s `hosts.yml`.
+   The enterprise token never goes to any other host, even one that answers
+   like GitHub Enterprise Server, so a repository whose remote points at an
+   unknown server cannot collect it.
 2. An `oauth_token` for the host in `gh`'s `hosts.yml`
    (`$GH_CONFIG_DIR/hosts.yml`, otherwise `$XDG_CONFIG_HOME/gh/hosts.yml`, or
    `%AppData%\GitHub CLI\hosts.yml` on Windows and `~/.config/gh/hosts.yml`
