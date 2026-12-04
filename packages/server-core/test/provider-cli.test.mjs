@@ -275,3 +275,272 @@ test('provider cancellation terminates the child and remains typed', async () =>
 			error instanceof AiServiceError && error.code === 'provider_cancelled',
 	);
 });
+
+// A provider CLI that starts a helper hands that helper its stdio pipes. When
+// the request ends, only the direct child is killed, so the helper keeps the
+// pipes open and the child's `close` event never arrives (#744).
+//
+// `cli` is the CLI's own code, run after the helper has started; `helper` is
+// the helper's code. The helper's pid goes to `<dir>/helper.pid`.
+function cliWithPipeHoldingHelper(dir, { cli, helper }) {
+	const helperScript = helper ?? 'setTimeout(() => undefined, 30000)';
+	return command(`
+		const { spawn } = require('node:child_process');
+		const { writeFileSync } = require('node:fs');
+		const { join } = require('node:path');
+		const dir = ${JSON.stringify(dir)};
+		const helper = spawn(process.execPath, ['-e', ${JSON.stringify(helperScript)}], {
+			stdio: 'inherit',
+			env: { ...process.env, HELPER_DIR: dir },
+		});
+		writeFileSync(join(dir, 'helper.pid'), String(helper.pid));
+		${cli}
+	`);
+}
+
+const runsUntilKilled =
+	'setTimeout(() => process.stdout.write("late"), 30000);';
+
+async function settlesWithin(promise, ms) {
+	let timer;
+	const deadline = new Promise((resolve) => {
+		timer = setTimeout(() => resolve({ settled: false }), ms);
+	});
+	try {
+		return await Promise.race([
+			promise.then(
+				(value) => ({ settled: true, value }),
+				(error) => ({ settled: true, error }),
+			),
+			deadline,
+		]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+async function helperDir(t) {
+	const { mkdtemp, readFile, rm } = await import('node:fs/promises');
+	const { tmpdir } = await import('node:os');
+	const { join } = await import('node:path');
+	const dir = await mkdtemp(join(tmpdir(), 'provider-cli-'));
+	t.after(async () => {
+		try {
+			const pid = Number(await readFile(join(dir, 'helper.pid'), 'utf8'));
+			if (Number.isSafeInteger(pid) && pid > 0) process.kill(pid, 'SIGKILL');
+		} catch {
+			// The helper never started or has already gone.
+		}
+		await rm(dir, { recursive: true, force: true });
+	});
+	return dir;
+}
+
+async function waitForFile(path, ms = 5000) {
+	const { access } = await import('node:fs/promises');
+	const deadline = Date.now() + ms;
+	for (;;) {
+		try {
+			await access(path);
+			return true;
+		} catch {
+			if (Date.now() >= deadline) return false;
+			await new Promise((resolve) => setTimeout(resolve, 10));
+		}
+	}
+}
+
+function generate(adapters, signal = new AbortController().signal) {
+	return adapters.codex.generate({
+		provider: 'codex',
+		model: 'fast',
+		target: 'title',
+		context: context(),
+		signal,
+		maxOutputBytes: 1024,
+	});
+}
+
+function isAiError(code) {
+	return (outcome) =>
+		outcome.error instanceof AiServiceError && outcome.error.code === code;
+}
+
+// Terminating the CLI takes up to 250 ms (SIGTERM, then SIGKILL) and the
+// drain grace is 500 ms; 1500 ms leaves room for a loaded runner.
+const SETTLE_BOUND_MS = 1500;
+
+test('a timed-out request settles even when a helper still holds the CLI pipes', async (t) => {
+	const dir = await helperDir(t);
+	// Long enough for the CLI to start its helper on a loaded runner.
+	const timeoutMs = 1500;
+	const adapters = createServerAiProviderAdapters({
+		cwd: process.cwd(),
+		environment: {},
+		providerTimeoutMs: timeoutMs,
+		commands: {
+			codex: cliWithPipeHoldingHelper(dir, { cli: runsUntilKilled }),
+		},
+	});
+	const outcome = await settlesWithin(
+		generate(adapters),
+		timeoutMs + SETTLE_BOUND_MS,
+	);
+	assert.equal(
+		outcome.settled,
+		true,
+		'request never settled after its timeout',
+	);
+	assert.ok(
+		isAiError('provider_timeout')(outcome),
+		`expected provider_timeout, got ${outcome.error ?? outcome.value}`,
+	);
+	const { join } = await import('node:path');
+	assert.ok(
+		await waitForFile(join(dir, 'helper.pid'), 0),
+		'the CLI was killed before it started its helper',
+	);
+});
+
+test('a cancelled request settles even when a helper still holds the CLI pipes', async (t) => {
+	const dir = await helperDir(t);
+	const { join } = await import('node:path');
+	const adapters = createServerAiProviderAdapters({
+		cwd: process.cwd(),
+		environment: {},
+		commands: {
+			codex: cliWithPipeHoldingHelper(dir, { cli: runsUntilKilled }),
+		},
+	});
+	const controller = new AbortController();
+	const pending = generate(adapters, controller.signal);
+	assert.ok(await waitForFile(join(dir, 'helper.pid')), 'helper never started');
+	controller.abort();
+	const outcome = await settlesWithin(pending, SETTLE_BOUND_MS);
+	assert.equal(
+		outcome.settled,
+		true,
+		'request never settled after cancellation',
+	);
+	assert.ok(
+		isAiError('provider_cancelled')(outcome),
+		`expected provider_cancelled, got ${outcome.error ?? outcome.value}`,
+	);
+});
+
+test('oversized output from a CLI with a pipe-holding helper settles as oversized', async (t) => {
+	const dir = await helperDir(t);
+	const adapters = createServerAiProviderAdapters({
+		cwd: process.cwd(),
+		environment: {},
+		maxOutputBytes: 16,
+		commands: {
+			codex: cliWithPipeHoldingHelper(dir, {
+				cli: `process.stdout.write("x".repeat(1000)); ${runsUntilKilled}`,
+			}),
+		},
+	});
+	const outcome = await settlesWithin(generate(adapters), 5000);
+	assert.equal(outcome.settled, true, 'oversized request never settled');
+	assert.ok(
+		isAiError('provider_output_too_large')(outcome),
+		`expected provider_output_too_large, got ${outcome.error ?? outcome.value}`,
+	);
+});
+
+test('a CLI that succeeds while its helper holds the pipes returns all of its output', async (t) => {
+	const dir = await helperDir(t);
+	const adapters = createServerAiProviderAdapters({
+		cwd: process.cwd(),
+		environment: {},
+		commands: {
+			codex: cliWithPipeHoldingHelper(dir, {
+				cli: 'process.stdout.write("Helper-held title", () => process.exit(0));',
+			}),
+		},
+	});
+	const outcome = await settlesWithin(generate(adapters), 5000);
+	assert.equal(outcome.settled, true, 'successful request never settled');
+	assert.equal(outcome.error, undefined, `unexpected error: ${outcome.error}`);
+	assert.match(outcome.value, /Helper-held title/);
+});
+
+test('a CLI that fails while its helper holds the pipes settles with an error', async (t) => {
+	const dir = await helperDir(t);
+	const adapters = createServerAiProviderAdapters({
+		cwd: process.cwd(),
+		environment: {},
+		commands: {
+			codex: cliWithPipeHoldingHelper(dir, {
+				cli: 'process.stderr.write("signed out", () => process.exit(3));',
+			}),
+		},
+	});
+	const outcome = await settlesWithin(generate(adapters), 5000);
+	assert.equal(outcome.settled, true, 'failed request never settled');
+	assert.ok(outcome.error instanceof Error, 'expected an error');
+	assert.match(outcome.error.message, /signed out/);
+});
+
+test('a settled request lets go of the pipes a helper still writes to', async (t) => {
+	const dir = await helperDir(t);
+	const { join } = await import('node:path');
+	const brokenPipe = join(dir, 'broken-pipe');
+	// The helper writes every 50 ms and records the first failed write.
+	const helper = `
+		const { writeFileSync } = require('node:fs');
+		const { join } = require('node:path');
+		process.stdout.on('error', () => {
+			writeFileSync(join(process.env.HELPER_DIR, 'broken-pipe'), 'yes');
+			process.exit(0);
+		});
+		setInterval(() => process.stdout.write('.'), 50);
+		setTimeout(() => process.exit(0), 30000);
+	`;
+	const adapters = createServerAiProviderAdapters({
+		cwd: process.cwd(),
+		environment: {},
+		maxOutputBytes: 1024 * 1024,
+		commands: {
+			codex: cliWithPipeHoldingHelper(dir, { cli: runsUntilKilled, helper }),
+		},
+	});
+	const controller = new AbortController();
+	const pending = generate(adapters, controller.signal);
+	assert.ok(await waitForFile(join(dir, 'helper.pid')), 'helper never started');
+	controller.abort();
+	const outcome = await settlesWithin(pending, SETTLE_BOUND_MS);
+	assert.equal(outcome.settled, true, 'request never settled');
+	assert.ok(
+		await waitForFile(brokenPipe, 1000),
+		"the helper's writes kept succeeding after the request settled",
+	);
+});
+
+test('a cancellation after the CLI exited does not replace its result', async (t) => {
+	const dir = await helperDir(t);
+	const { join } = await import('node:path');
+	const exiting = join(dir, 'exiting');
+	const adapters = createServerAiProviderAdapters({
+		cwd: process.cwd(),
+		environment: {},
+		commands: {
+			codex: cliWithPipeHoldingHelper(dir, {
+				cli: `process.stdout.write("Finished title", () => {
+					require('node:fs').writeFileSync(${JSON.stringify(exiting)}, 'yes');
+					process.exit(0);
+				});`,
+			}),
+		},
+	});
+	const controller = new AbortController();
+	const pending = generate(adapters, controller.signal);
+	assert.ok(await waitForFile(exiting), 'CLI never finished');
+	// Let the parent see the exit, then cancel inside the drain grace.
+	await new Promise((resolve) => setTimeout(resolve, 300));
+	controller.abort();
+	const outcome = await settlesWithin(pending, SETTLE_BOUND_MS);
+	assert.equal(outcome.settled, true, 'request never settled');
+	assert.equal(outcome.error, undefined, `unexpected error: ${outcome.error}`);
+	assert.match(outcome.value, /Finished title/);
+});
