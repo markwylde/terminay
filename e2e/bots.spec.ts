@@ -715,7 +715,7 @@ test.describe('Home: Bots', () => {
 		await expect.poll(fontSize).toBe(unzoomed);
 
 		// A session's transcript in Sessions fills its card the same way.
-		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await settings(tab);
 		await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
 		await tab.locator('[data-terminay-bot-session-row]').first().click();
 		const session = tab
