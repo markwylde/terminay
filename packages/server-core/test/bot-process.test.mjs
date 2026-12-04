@@ -286,6 +286,68 @@ test('a remember process launches Claude with every tool off, no MCP servers and
 	assert.equal(value(work, '--model'), 'opus');
 });
 
+// Issue #827 / ADR-0172: a work launch pins Terminay's public launch
+// environment and native memory over the bot's own settings, and never puts a
+// secret in argv.
+test('a work process pins the declared launch environment, never a secret', async (t) => {
+	const { BotAgentProcess } = await import('../dist/botService/index.js');
+	const { agent, credential } = await import('./fixtures/bot-test-runtime.mjs');
+	let child;
+	let command;
+	const owner = new BotAgentProcess({
+		botId: 'abc123def456',
+		sessionId: '123456789012345678901234',
+		snapshot: {
+			agentId: agent.id,
+			modelId: null,
+			signIn: { kind: 'none' },
+			approvalMode: 'ask',
+			instructions: '',
+			context: '',
+		},
+		agent: {
+			...agent,
+			launchEnvironment: {
+				CLAUDE_CODE_SHELL_PREFIX: '/usr/local/bin/terminay-tool-shell',
+			},
+			nativeMemory: { directory: '.claude/projects/-home-bot/memory' },
+		},
+		credential: credential('credential-secret', () => {}),
+		sessionEnvironment: { TERMINAY_RUNTIME_TOKEN: 'runtime-secret' },
+		loadId: null,
+		launch: async () => ({ args: [], env: {} }),
+		onClient() {},
+		driver: { exec: async () => {} },
+		spawn(launched) {
+			command = launched;
+			child = spawn(
+				process.execPath,
+				[new URL('./fixtures/bot-native.mjs', import.meta.url).pathname],
+				{ stdio: ['pipe', 'pipe', 'pipe'] },
+			);
+			return child;
+		},
+	});
+	t.after(() => child?.kill('SIGKILL'));
+	await owner.open();
+	await owner.close('end');
+	const argv = command.join('\n');
+	assert.ok(!argv.includes('credential-secret'));
+	assert.ok(!argv.includes('runtime-secret'));
+	assert.ok(!command.includes('--strict-mcp-config'));
+	assert.ok(!command.includes('--setting-sources'));
+	const settings = JSON.parse(command[command.indexOf('--settings') + 1]);
+	assert.deepEqual(settings.env, {
+		TERMINAY_CREDENTIAL_VARIABLES: 'FAKE_KEY',
+		CLAUDE_CODE_SHELL_PREFIX: '/usr/local/bin/terminay-tool-shell',
+		CLAUDE_CODE_DISABLE_AUTO_MEMORY: '0',
+	});
+	assert.equal(
+		settings.autoMemoryDirectory,
+		'/home/bot/.claude/projects/-home-bot/memory',
+	);
+});
+
 test('native interrupt targets owned children and preserves the supervisor record', () => {
 	python(`
 with tempfile.TemporaryDirectory() as d:

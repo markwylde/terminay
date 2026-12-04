@@ -489,7 +489,7 @@ test('Codex receives message images as --image arguments before the stdin prompt
 	);
 });
 
-test('a launch loads native memory only with a declared folder, a placed link and no --bare', () => {
+test('a work launch loads native memory with a declared folder and a placed link, whatever the sign-in', () => {
 	const NATIVE = '.claude/projects/-home-bot/memory';
 	const token = { CLAUDE_CODE_OAUTH_TOKEN: 'sign-in-token' };
 	const apiKey = { ANTHROPIC_API_KEY: 'api-key' };
@@ -512,10 +512,11 @@ test('a launch loads native memory only with a declared folder, a placed link an
 		).includes('--bare'),
 		false,
 	);
-	// An API key launches with --bare, which turns auto-memory off.
+	// An API key no longer means --bare for a work launch (ADR-0172), so
+	// auto-memory stays on; only a remember launch still runs --bare.
 	assert.equal(nativeApiKeyLaunch('claude-code-cli', apiKey), true);
 	assert.ok(
-		nativeArguments(
+		!nativeArguments(
 			'claude-code-cli',
 			null,
 			'autonomous',
@@ -523,9 +524,20 @@ test('a launch loads native memory only with a declared folder, a placed link an
 			nativeApiKeyLaunch('claude-code-cli', apiKey),
 		).includes('--bare'),
 	);
+	assert.ok(
+		nativeArguments(
+			'claude-code-cli',
+			null,
+			'autonomous',
+			[],
+			nativeApiKeyLaunch('claude-code-cli', apiKey),
+			[],
+			'remember',
+		).includes('--bare'),
+	);
 	assert.equal(
 		launchLoadsNativeMemory('claude-code-cli', NATIVE, 'linked', apiKey),
-		false,
+		true,
 	);
 	// Codex declares no native memory folder.
 	assert.equal(
@@ -602,4 +614,74 @@ test('a remember execution denies a permission request at once, with no permissi
 	f.process.emit('close', 0);
 	await turn;
 	assert.equal(f.client.finalAnswer, 'NONE');
+});
+
+// Issue #827: a bot runs in its own container, so its sessions load the
+// container user's Claude Code config beside Terminay's servers. Only the
+// remember pass stays locked down (ADR-0152).
+test('a Claude work launch loads the container config beside Terminay servers', () => {
+	const server = {
+		name: 'terminay_bot',
+		command: 'terminay-bot-mcp',
+		args: [],
+		env: [{ name: 'TERMINAY_RUNTIME_SOCKET', value: '/x' }],
+	};
+	for (const apiKey of [false, true]) {
+		const args = nativeArguments('claude-code-cli', null, 'autonomous', [server], apiKey);
+		assert.ok(!args.includes('--strict-mcp-config'), `strict MCP (apiKey=${apiKey})`);
+		assert.ok(!args.includes('--setting-sources'), `setting sources (apiKey=${apiKey})`);
+		// --bare skips user MCP servers, hooks and CLAUDE.md even without the flags above.
+		assert.ok(!args.includes('--bare'), `bare (apiKey=${apiKey})`);
+		const config = JSON.parse(args[args.indexOf('--mcp-config') + 1]);
+		assert.deepEqual(Object.keys(config.mcpServers), ['terminay_bot']);
+		assert.equal(config.mcpServers.terminay_bot.command, 'terminay-bot-mcp');
+	}
+});
+test('a Claude remember launch keeps the full lockdown', () => {
+	for (const apiKey of [false, true]) {
+		const args = nativeArguments('claude-code-cli', null, 'autonomous', [], apiKey, [], 'remember');
+		assert.ok(args.includes('--strict-mcp-config'));
+		assert.equal(args[args.indexOf('--setting-sources') + 1], '');
+		assert.equal(args[args.indexOf('--tools') + 1], '');
+		assert.deepEqual(JSON.parse(args[args.indexOf('--mcp-config') + 1]), { mcpServers: {} });
+		assert.equal(args.includes('--bare'), apiKey);
+	}
+});
+test('a Codex launch adds Terminay servers as overrides on the container config', () => {
+	const server = { name: 'terminay_bot', command: 'terminay-bot-mcp', args: [], env: [] };
+	const args = nativeArguments('codex-cli', null, 'autonomous', [server], false);
+	// Nothing tells Codex to skip ~/.codex/config.toml; Terminay's servers are -c overrides.
+	assert.ok(!args.some((a) => /ignore|profile|^--config-file|CODEX_HOME/.test(a)));
+	assert.ok(args.includes('mcp_servers.terminay_bot.command="terminay-bot-mcp"'));
+});
+
+test('a Claude work launch pins Terminay settings over the bot settings, with no secret', () => {
+	const pinned = {
+		environment: {
+			CLAUDE_CODE_SHELL_PREFIX: '/usr/local/bin/terminay-tool-shell',
+			TERMINAY_CREDENTIAL_VARIABLES: 'ANTHROPIC_API_KEY',
+		},
+		nativeMemory: '.claude/projects/-home-bot/memory',
+	};
+	const args = nativeArguments('claude-code-cli', null, 'ask', [], true, [], 'work', pinned);
+	const settings = JSON.parse(args[args.indexOf('--settings') + 1]);
+	assert.deepEqual(settings, {
+		autoMemoryEnabled: true,
+		autoMemoryDirectory: '/home/bot/.claude/projects/-home-bot/memory',
+		env: {
+			CLAUDE_CODE_SHELL_PREFIX: '/usr/local/bin/terminay-tool-shell',
+			TERMINAY_CREDENTIAL_VARIABLES: 'ANTHROPIC_API_KEY',
+			CLAUDE_CODE_DISABLE_AUTO_MEMORY: '0',
+		},
+	});
+	// Without a declared memory folder only the environment is pinned.
+	const plain = nativeArguments('claude-code-cli', null, 'ask', [], false, [], 'work', {
+		environment: pinned.environment,
+	});
+	assert.deepEqual(JSON.parse(plain[plain.indexOf('--settings') + 1]), {
+		env: pinned.environment,
+	});
+	// A remember launch takes no settings at all.
+	const remember = nativeArguments('claude-code-cli', null, 'autonomous', [], true, [], 'remember', pinned);
+	assert.ok(!remember.includes('--settings'));
 });

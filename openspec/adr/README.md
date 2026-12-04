@@ -162,7 +162,7 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0148](./0148-host-packages-are-installed-only-by-a-root-helper-with-a-fixed-command-line.md) | Host packages are installed only by a root helper with a fixed command line | accepted | 2026-11-27 |
 | [0149](./0149-a-bot-session-waiting-on-background-work-is-asked-whether-it-is-done.md) | A bot session waiting on background work is asked whether it is done | accepted, supersedes 0140 | 2026-11-28 |
 | [0150](./0150-storage-failures-are-classified-at-the-dispatcher-from-the-error-cause-chain.md) | Storage failures are classified at the dispatcher from the error cause chain | accepted | 2026-11-28 |
-| [0151](./0151-a-bots-memory-index-loads-through-the-agents-native-memory-location.md) | A bot's memory index loads through the agent's native memory location, linked to the bot's memories | accepted | 2026-11-28 |
+| [0151](./0151-a-bots-memory-index-loads-through-the-agents-native-memory-location.md) | A bot's memory index loads through the agent's native memory location, linked to the bot's memories | accepted (superseded by 0171 in part) | 2026-11-28 |
 | [0152](./0152-a-bots-standing-rules-are-recorded-by-a-separate-server-run-pass.md) | A bot's standing rules are recorded by a separate server-run pass, and the server writes and shows each one | accepted, supersedes 0134 in part | 2026-11-28 |
 | [0154](./0154-the-host-recovers-session-sources-within-a-bounded-budget.md) | The host recovers session sources within a bounded budget, and each harness is live on its own | accepted | 2026-11-29 |
 | [0155](./0155-missing-agent-observation-is-unknown-not-working.md) | Missing agent observation is shown as unknown, not guessed as working | accepted | 2026-11-29 |
@@ -180,3 +180,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0169](./0169-content-zoom-is-one-root-scale-that-content-text-opts-into.md) | Content zoom is one root scale that content text opts into, and chrome never does | accepted | 2026-12-04 |
 | [0170](./0170-a-bot-is-root-in-its-own-container-and-a-bot-session-is-a-kernel-session.md) | A bot is root in its own container, and a bot session is a kernel session | accepted, supersedes 0089 (session launcher and root separation only) | 2026-12-04 |
 | [0171](./0171-docs-only-changes-run-only-the-specification-checks.md) | Docs-only changes run only the specification checks | accepted, supersedes 0010 and 0036 in part | 2026-12-04 |
+| [0172](./0172-bot-work-sessions-load-the-bots-own-agent-configuration.md) | Bot work sessions load the bot's own agent configuration | accepted, supersedes 0151 in part | 2026-12-04 |

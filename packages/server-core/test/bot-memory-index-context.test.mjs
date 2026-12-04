@@ -96,21 +96,12 @@ test('a Claude Code bot with a sign-in token loads the index natively: no index 
 	assert.match(text, /Your memory index, \/home\/bot\/memories\/MEMORY\.md, is already in your context/);
 });
 
-test('an API-key launch (--bare) carries the bounded index in its context block', async (t) => {
+test('an API-key launch loads the index natively, like any other sign-in (ADR-0172)', async (t) => {
 	const r = await setup(t, { nativeMemory: NATIVE, apiKey: true });
-	r.helper.files.set('MEMORY.md', {
-		text: Array.from({ length: 240 }, (_, i) => `- line ${i}\n`).join(''),
-		at: 1,
-	});
 	const text = await run(r);
-	const block = text.slice(text.indexOf(HEADING));
-	assert.ok(text.indexOf(HEADING) > 0);
-	assert.ok(block.includes('- line 0\n'));
-	assert.ok(block.includes('- line 199\n'));
-	assert.ok(!block.includes('- line 200\n'));
-	// The index comes after the context block's notes and before the briefing.
-	assert.ok(text.indexOf(HEADING) > text.indexOf('Your memory index'));
-	assert.ok(text.indexOf(HEADING) < text.indexOf('You are the bot described above.'));
+	assert.ok(!text.includes(HEADING));
+	assert.ok(!text.includes('every 15 minutes'));
+	assert.match(index(r), /- \[Deploy\]\(deploy\.md\)\n$/);
 });
 
 test('an agent that declares no native memory (Codex) gets the index, at most 25 KB', async (t) => {
@@ -126,9 +117,21 @@ test('an agent that declares no native memory (Codex) gets the index, at most 25
 	assert.ok(!text.includes('](deploy.md)'));
 });
 
-test('a link that could not be placed falls back to the context block', async (t) => {
+test('a link that could not be placed falls back to the bounded index in the context block', async (t) => {
 	const r = await setup(t, { nativeMemory: NATIVE, link: 'refused:foreign-link' });
-	assert.ok((await run(r)).includes('every 15 minutes'));
+	r.helper.files.set('MEMORY.md', {
+		text: Array.from({ length: 240 }, (_, i) => `- line ${i}\n`).join(''),
+		at: 1,
+	});
+	const text = await run(r);
+	const block = text.slice(text.indexOf(HEADING));
+	assert.ok(text.indexOf(HEADING) > 0);
+	assert.ok(block.includes('- line 0\n'));
+	assert.ok(block.includes('- line 199\n'));
+	assert.ok(!block.includes('- line 200\n'));
+	// The index comes after the context block's notes and before the briefing.
+	assert.ok(text.indexOf(HEADING) > text.indexOf('Your memory index'));
+	assert.ok(text.indexOf(HEADING) < text.indexOf('You are the bot described above.'));
 });
 
 test('the index text reflects a line appended while the execution waited', async (t) => {

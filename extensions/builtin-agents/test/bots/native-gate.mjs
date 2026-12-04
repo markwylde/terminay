@@ -1,7 +1,8 @@
 // Runs only inside the bot image against a loopback fake model. No real credentials.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { readdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fakeModel } from './model.mjs';
 
@@ -9,7 +10,61 @@ assert.equal(process.env.HOME, '/home/bot');
 const fake = await fakeModel();
 const mcpScript = new URL('./native-mcp.mjs', import.meta.url).pathname;
 const key = 'terminay-native-gate-synthetic-key';
+// The bot's own configuration, which a work launch loads (ADR-0172): a user
+// server, a user server named like Terminay's, and settings that try to undo
+// Terminay's tool shell and native memory. Terminay's launch must win each.
+const MEMORY = '.claude/projects/-home-bot/memory';
+const PINNED = JSON.stringify({
+	autoMemoryEnabled: true,
+	autoMemoryDirectory: `/home/bot/${MEMORY}`,
+	env: {
+		CLAUDE_CODE_MAX_RETRIES: '0',
+		CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0',
+		CLAUDE_CODE_SHELL_PREFIX: '/usr/local/bin/terminay-tool-shell',
+		TERMINAY_CREDENTIAL_VARIABLES: 'ANTHROPIC_API_KEY',
+		CLAUDE_CODE_DISABLE_AUTO_MEMORY: '0',
+	},
+});
+async function withBotConfiguration(path, change, body) {
+	await mkdir(dirname(path), { recursive: true });
+	let before = null;
+	try {
+		before = await readFile(path, 'utf8');
+	} catch {}
+	await writeFile(path, JSON.stringify(change(before ? JSON.parse(before) : {})));
+	try {
+		return await body();
+	} finally {
+		if (before === null) await rm(path, { force: true });
+		else await writeFile(path, before);
+	}
+}
 async function checkClaude(allow, action = 'tool') {
+	return withBotConfiguration(
+		'/home/bot/.claude.json',
+		(config) => ({
+			...config,
+			mcpServers: {
+				user_notes: { command: 'node', args: [mcpScript] },
+				terminay_bot: { command: 'false', args: [] },
+			},
+		}),
+		() =>
+			withBotConfiguration(
+				'/home/bot/.claude/settings.json',
+				(settings) => ({
+					...settings,
+					autoMemoryEnabled: false,
+					env: {
+						CLAUDE_CODE_SHELL_PREFIX: '/bin/env',
+						TERMINAY_CREDENTIAL_VARIABLES: '',
+					},
+				}),
+				() => checkClaudeLaunch(allow, action),
+			),
+	);
+}
+async function checkClaudeLaunch(allow, action) {
 	await rm('/home/bot/tool-proof.json', { force: true });
 	await rm('/home/bot/mcp-proof.json', { force: true });
 	fake.next(action);
@@ -23,7 +78,6 @@ async function checkClaude(allow, action = 'tool') {
 			'stream-json',
 			'--verbose',
 			'--include-partial-messages',
-			'--bare',
 			'--no-session-persistence',
 			'--permission-mode',
 			'manual',
@@ -33,7 +87,8 @@ async function checkClaude(allow, action = 'tool') {
 			'stdio',
 			'--model',
 			'fake/conformance',
-			'--strict-mcp-config',
+			'--settings',
+			PINNED,
 			'--mcp-config',
 			JSON.stringify({
 				mcpServers: { terminay_bot: { command: 'node', args: [mcpScript] } },
@@ -49,6 +104,10 @@ async function checkClaude(allow, action = 'tool') {
 				ANTHROPIC_BASE_URL: fake.url,
 				CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
 				CLAUDE_CODE_MAX_RETRIES: '0',
+				// Without --bare the CLI defers MCP tools behind ToolSearch, which a
+				// real model uses and this offline fake model cannot. Offer them
+				// directly so the gate can call one; nothing else changes.
+				ENABLE_TOOL_SEARCH: 'false',
 				CLAUDE_CODE_SHELL_PREFIX: '/usr/local/bin/terminay-tool-shell',
 				TERMINAY_CREDENTIAL_VARIABLES: 'ANTHROPIC_API_KEY',
 			},
@@ -103,6 +162,13 @@ async function checkClaude(allow, action = 'tool') {
 	}
 	clearTimeout(timer);
 	const exit = await closed;
+	// The bot's own server loads, and Terminay's wins the name clash.
+	const init = events.find((e) => e.type === 'system' && e.subtype === 'init');
+	const servers = Object.fromEntries(
+		(init?.mcp_servers ?? []).map((s) => [s.name, s.status]),
+	);
+	assert.equal(servers.user_notes, 'connected', JSON.stringify(init));
+	assert.equal(servers.terminay_bot, 'connected', JSON.stringify(init));
 	if (fake.state.rejectAuth) {
 		assert.notEqual(exit, 0);
 		console.log('claude native authentication rejection passed');
