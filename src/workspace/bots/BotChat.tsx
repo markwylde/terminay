@@ -997,29 +997,23 @@ export function BotChat({
 						<div
 							className="bots-unread-threads"
 							data-terminay-bot-unread-threads={newThreads.length}
+							role="status"
 						>
-							<span className="bots-unread-threads__text" role="status">
-								{newThreads.length === 1
-									? '1 thread with new replies'
-									: `${newThreads.length} threads with new replies`}
-							</span>
-							<Button
-								kind="quiet"
+							{/* The words are the way in (rule 63): pressing them opens the
+							 * next thread. Clear all unreads is in the bot's menu. */}
+							<button
+								type="button"
+								className="bots-unread-threads__open"
 								data-terminay-bot-unread-threads-open="true"
 								onClick={() => {
 									const next = newThreads[0];
 									if (next !== undefined) openNewThread(next);
 								}}
 							>
-								Open
-							</Button>
-							<Button
-								kind="quiet"
-								data-terminay-bot-unread-threads-read="true"
-								onClick={clearUnreads}
-							>
-								Mark all read
-							</Button>
+								{newThreads.length === 1
+									? '1 thread with new replies'
+									: `${newThreads.length} threads with new replies`}
+							</button>
 						</div>
 					) : null}
 					<BotHistoryEdge

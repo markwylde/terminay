@@ -5063,7 +5063,8 @@ test('the images of a message are read one at a time', async () => {
 	}
 });
 
-test('a band pinned above Chat counts threads with new replies, opens the next one, and marks them all read', async () => {
+
+test('a band pinned flush above Chat counts threads with new replies, and pressing its words opens the next one', async () => {
 	const thread = (sequence) => ({
 		replyCount: 1,
 		lastReplyAt: 0,
@@ -5071,64 +5072,73 @@ test('a band pinned above Chat counts threads with new replies, opens the next o
 		lastBotReplySequence: sequence,
 		authors: ['bot'],
 	});
-	const rows = [
-		{ author: 'user', text: 'First question', thread: thread(5) },
+	// Enough history to scroll, with the two threads near the end.
+	const rows = [];
+	for (let index = 0; index < 36; index += 1)
+		rows.push({
+			author: index % 2 ? 'bot' : 'user',
+			text: `Earlier message ${index}. `.repeat(6),
+		});
+	rows.push(
+		{ author: 'user', text: 'First question', thread: thread(41) },
 		{ author: 'bot', text: 'First answer' },
-		{ author: 'user', text: 'Second question', thread: thread(6) },
+		{ author: 'user', text: 'Second question', thread: thread(42) },
 		{ author: 'bot', text: 'Second answer' },
-		{ author: 'bot', threadId: 'm1', text: 'A reply in the first thread' },
-		{ author: 'bot', threadId: 'm3', text: 'A reply in the second thread' },
-	];
-	// This device last left Chat after the four top-level messages.
+		{ author: 'bot', threadId: 'm37', text: 'A reply in the first thread' },
+		{ author: 'bot', threadId: 'm39', text: 'A reply in the second thread' },
+	);
+	// This device last left Chat after the top-level messages.
 	const page = await open(
-		TAB({ messages: { [BIRD]: rows }, botReads: { [BIRD]: 4 } }),
+		TAB({ messages: { [BIRD]: rows }, botReads: { [BIRD]: 40 } }),
 	);
 	try {
 		const band = page.locator('[data-terminay-bot-unread-threads]');
 		await band.waitFor();
-		// Only the words are a live region, not the buttons beside them.
-		assert.equal(
-			await band.locator('[role="status"]').innerText(),
-			'2 threads with new replies',
-		);
-		assert.match(await band.innerText(), /2 threads with new replies/);
-		// It is pinned at the top of the transcript's scroller.
-		assert.equal(
-			await band.evaluate((el) => getComputedStyle(el).position),
-			'sticky',
-		);
+		assert.equal(await band.getAttribute('role'), 'status');
+		// The words are the band's one control (rule 63): no Open, no Mark all read.
+		const words = band.getByRole('button', {
+			name: '2 threads with new replies',
+			exact: true,
+		});
+		assert.equal(await band.getByRole('button').count(), 1);
+		await words.waitFor();
+		// Flush with the top of the scroller and as wide as it, wherever it is
+		// scrolled: nothing in the transcript shows above it (rule 63).
+		for (const to of [0, 5, 1e6, 300]) {
+			const at = await page.evaluate((to) => {
+				const scroller = document.querySelector('.bots-msgs');
+				scroller.scrollTop = to;
+				const box = scroller.getBoundingClientRect();
+				const pinned = document
+					.querySelector('[data-terminay-bot-unread-threads]')
+					.getBoundingClientRect();
+				return {
+					top: pinned.top - box.top,
+					left: pinned.left - box.left,
+					right: box.left + scroller.clientWidth - pinned.right,
+				};
+			}, to);
+			assert.deepEqual(at, { top: 0, left: 0, right: 0 }, `scrolled to ${to}`);
+		}
 		await shot(page, 'unread-threads-band');
 
-		// Open shows the next thread with new replies; the band counts one fewer.
-		await band.getByRole('button', { name: 'Open', exact: true }).click();
+		// Pressing the words shows the next thread; the band counts one fewer.
+		await words.click();
 		await page
 			.locator('[data-terminay-bot-thread]')
 			.getByText('A reply in the first thread', { exact: true })
 			.waitFor();
-		await page.waitForFunction(
-			() =>
-				document.querySelector('[data-terminay-bot-unread-threads]')?.dataset
-					.terminayBotUnreadThreads === '1',
-		);
-		assert.match(await band.innerText(), /1 thread with new replies/);
-
-		// Mark all read clears the band and acknowledges through the newest post.
 		await band
-			.getByRole('button', { name: 'Mark all read', exact: true })
+			.getByRole('button', { name: '1 thread with new replies', exact: true })
+			.waitFor();
+		await band
+			.getByRole('button', { name: '1 thread with new replies', exact: true })
 			.click();
+		await page
+			.locator('[data-terminay-bot-thread]')
+			.getByText('A reply in the second thread', { exact: true })
+			.waitFor();
 		await band.waitFor({ state: 'detached' });
-		await page.waitForFunction(() =>
-			window.__calls.some(
-				(c) =>
-					c.op === 'transport.command' &&
-					c.args[0] === 'bots.messages.acknowledge' &&
-					c.args[1].throughSequence >= 6,
-			),
-		);
-		assert.equal(
-			await page.locator('[data-terminay-bot-thread-new="true"]').count(),
-			0,
-		);
 	} finally {
 		await page.close();
 	}

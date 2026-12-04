@@ -38,7 +38,7 @@ export const SCHEMA = {
 				additionalProperties: false,
 				required: ['rule', 'file', 'line', 'blocking', 'problem', 'fix'],
 				properties: {
-					rule: { type: 'integer', minimum: 1, maximum: 62 },
+					rule: { type: 'integer', minimum: 1, maximum: 63 },
 					file: { type: 'string', description: 'Repository-relative path of a changed file.' },
 					line: { type: 'integer', minimum: 1, description: 'A line the change adds or edits, in the new file.' },
 					blocking: { type: 'boolean', description: 'True when the change plainly breaks the rule. False when unsure.' },
@@ -92,7 +92,7 @@ export function settle(answer, files) {
 	let dropped = 0;
 	for (const finding of Array.isArray(answer?.findings) ? answer.findings : []) {
 		const rule = Number(finding?.rule);
-		if (!Number.isInteger(rule) || rule < 1 || rule > 62 || !changed.has(finding?.file)) dropped += 1;
+		if (!Number.isInteger(rule) || rule < 1 || rule > 63 || !changed.has(finding?.file)) dropped += 1;
 		else findings.push({ ...finding, rule, line: Number(finding.line) || 1, blocking: finding.blocking === true });
 	}
 	findings.sort((a, b) => Number(b.blocking) - Number(a.blocking) || a.file.localeCompare(b.file) || a.line - b.line);
