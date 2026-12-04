@@ -261,13 +261,50 @@ function corruptName(path: string): string {
 	return `${path}.corrupt-${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`;
 }
 
+/**
+ * Reading a state file failed for a reason other than its absence: too many
+ * open files, an I/O error, a permission error. That says nothing about the
+ * bytes on disk, so it is never corruption (ADR-0173): nothing was moved
+ * aside, restored or reset. The system error is the `cause`, so storage
+ * failure reporting can still name it. The message carries no path.
+ */
+export class StateReadError extends Error {
+	readonly code = 'state_read_failed';
+	/** The system error code, e.g. `EMFILE`, when there is one. */
+	readonly readCode: string | undefined;
+	/** The file, for the privileged host only. Never shown. */
+	readonly statePath: string;
+	// No parameter properties: Electron modules load this file under Node's
+	// type stripping in tests.
+	constructor(statePath: string, cause: unknown) {
+		const readCode = (cause as NodeJS.ErrnoException | null)?.code;
+		super(
+			`Terminay could not read a saved state file${typeof readCode === 'string' ? ` (${readCode})` : ''}.`,
+			{ cause },
+		);
+		this.name = 'StateReadError';
+		this.readCode = typeof readCode === 'string' ? readCode : undefined;
+		this.statePath = statePath;
+	}
+}
+
+export function isStateReadError(error: unknown): error is StateReadError {
+	return (
+		error instanceof StateReadError ||
+		(typeof error === 'object' &&
+			error !== null &&
+			(error as { code?: unknown }).code === 'state_read_failed')
+	);
+}
+
+/** The file's bytes, or undefined when it does not exist. Any other read
+ * failure throws StateReadError before the caller touches a file. */
 function readOptional(path: string): Buffer | undefined {
 	try {
 		return fs.readFileSync(path);
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-		// Unreadable bytes are corrupt state, not a missing file.
-		return Buffer.alloc(0);
+		throw new StateReadError(path, error);
 	}
 }
 
@@ -279,8 +316,10 @@ export function preserveCorruptFile(path: string): string {
 }
 
 /**
- * Read a state file, treating unreadable, blank, unparseable or invalid
- * content as corrupt. A corrupt file is renamed aside and never used. A
+ * Read a state file, treating blank, unparseable or invalid content as
+ * corrupt. A read that fails, other than for a missing file, throws
+ * StateReadError and changes nothing on disk (ADR-0173). A corrupt file is
+ * renamed aside and never used. A
  * canonical file falls back to its previous committed copy, which is put back
  * in place durably so a crash before the next save cannot lose it. Secret and
  * rebuildable files never read an older copy.

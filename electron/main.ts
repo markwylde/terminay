@@ -123,7 +123,9 @@ import {
 } from '../packages/server-core/src/recordingService/index';
 import { ServerSettingsRepository } from '../packages/server-core/src/settings/repository';
 import {
+	isStateReadError,
 	isStateUnreadableError,
+	type StateReadError,
 	StateUnreadableError,
 	type StateStoreName,
 	takeStateRecoveryNotices,
@@ -475,9 +477,14 @@ let terminalSettingsWatcher: FSWatcher | undefined;
  * would abort the main process before any window exists, so it is held here
  * and raised by `prepareEmbeddedRuntime` once the startup window can show the
  * recovery document. Until then nothing writes a held store, so a corrupt
- * file is never replaced by the in-memory stand-in used meanwhile.
+ * file is never replaced by the in-memory stand-in used meanwhile. A file that
+ * could not be read at all is held as its StateReadError (ADR-0173): the
+ * recovery offers Retry only, never Start fresh, because nothing is corrupt.
  */
-const unreadableStartupStores = new Map<StateStoreName, StateUnreadableError>();
+const unreadableStartupStores = new Map<
+	StateStoreName,
+	StateUnreadableError | StateReadError
+>();
 
 function carriedStateRecoveryNoticesPath(): string {
 	return path.join(app.getPath('userData'), CARRIED_NOTICES_FILE);
@@ -492,9 +499,14 @@ try {
 function holdStartupStateError(
 	error: unknown,
 	store: StateStoreName,
-): StateUnreadableError {
+): StateUnreadableError | StateReadError {
 	// Any other failure to read the store is held the same way: it must not
 	// abort module evaluation, and it must not stand in as saved state either.
+	if (isStateReadError(error)) {
+		if (!unreadableStartupStores.has(store))
+			unreadableStartupStores.set(store, error);
+		return error;
+	}
 	const held = isStateUnreadableError(error)
 		? error
 		: new StateUnreadableError(store);
@@ -2027,8 +2039,9 @@ function readEmbeddedRemoteAccessSettings(): TerminalSettings['remoteAccess'] {
 }
 
 /** The paired devices. A list that is corrupt, or that the device registry
- * would refuse, admits nobody: it is set aside and every device pairs again.
- * It never stops startup (ADR-0088). */
+ * would refuse, admits nobody: it is set aside and every device pairs again
+ * (ADR-0088). A list that could not be read is left in place and the load
+ * fails, so no device loses its pairing to a failed read (ADR-0173). */
 function loadEmbeddedRemoteDevices(
 	dataRoot: string,
 	serverId: string,

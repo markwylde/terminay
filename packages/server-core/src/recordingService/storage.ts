@@ -15,7 +15,11 @@ import {
 	writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
-import { loadRebuildableStateSync, writeFileDurablySync } from '../durableFile.js';
+import {
+	isStateReadError,
+	loadRebuildableStateSync,
+	writeFileDurablySync,
+} from '../durableFile.js';
 import {
 	DEFAULT_RECORDING_ROOT,
 	RECORDING_ID_PATTERN,
@@ -304,6 +308,9 @@ function metadataFromCast(
 /** Node filesystem implementation; no path is exposed by the public service. */
 export class NodeRecordingStorage implements RecordingStorage {
 	private readonly rootSet = new Set<string>();
+	/** The index could not be read this run: it is never rewritten from the
+	 * partial set, which would drop the roots it holds (ADR-0173). */
+	private rootIndexUnread = false;
 	private readonly indexPath: string;
 	private readonly migrateStoredMetadata:
 		| ((metadata: RecordingMetadata) => RecordingMetadata)
@@ -731,12 +738,14 @@ export class NodeRecordingStorage implements RecordingStorage {
 					this.rootSet.add(
 						existsSync(root) ? realpathSync(root) : path.resolve(root),
 					);
-		} catch {
+		} catch (error) {
 			/* optional index */
+			if (isStateReadError(error)) this.rootIndexUnread = true;
 		}
 	}
 
 	private persistRoots(): void {
+		if (this.rootIndexUnread) return;
 		try {
 			atomicJsonWrite(this.indexPath, { version: 1, roots: [...this.rootSet] });
 		} catch {

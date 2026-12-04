@@ -25,7 +25,7 @@ Every file Terminay writes to hold its own state SHALL be replaced durably: the 
 
 Corrupt canonical state SHALL be preserved for diagnosis and recovered from the last valid committed state where possible, and SHALL never be silently replaced with defaults.
 
-A state file that is unreadable, unparseable, or fails validation SHALL be moved aside under a name that marks it corrupt and SHALL NOT be deleted. What happens next SHALL depend on the kind of state:
+A state file whose content is blank, unparseable, or fails validation SHALL be moved aside under a name that marks it corrupt and SHALL NOT be deleted. What happens next SHALL depend on the kind of state:
 
 - Canonical state and settings SHALL keep the previous committed copy beside the current one. When the current file is corrupt and that copy is valid, the server SHALL load the copy and tell the user, once, that it restored an earlier save. When no valid copy exists, the server SHALL NOT start that state empty on its own. The user SHALL choose between starting it fresh and leaving it untouched.
 - A secret, credential, pairing, or revocation store SHALL NOT be restored from an older copy. When it is corrupt, it SHALL be moved aside and the store SHALL fail closed, holding no secret and admitting no device until the user sets it up again, and the user SHALL be told.
@@ -43,12 +43,12 @@ A state file that is unreadable, unparseable, or fails validation SHALL be moved
 
 #### Scenario: No good copy
 
-- **WHEN** a settings file and its previous copy are both unreadable at startup
+- **WHEN** a settings file and its previous copy are both corrupt at startup
 - **THEN** both are kept aside, and the settings are neither reset nor loaded until the user chooses to start them fresh
 
 #### Scenario: Corrupt device credential store
 
-- **WHEN** the remote device credential store is unreadable
+- **WHEN** the remote device credential store is corrupt
 - **THEN** it is kept aside, no device is admitted, no older copy is loaded, and the user is told to pair again
 
 #### Scenario: Corrupt session-holder record

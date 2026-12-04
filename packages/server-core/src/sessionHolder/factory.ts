@@ -10,7 +10,7 @@ import {
 	rmSync,
 	watch,
 } from 'node:fs';
-import { loadRebuildableStateSync } from '../durableFile.js';
+import { isStateReadError, loadRebuildableStateSync } from '../durableFile.js';
 import {
 	cleanEnvironment,
 	createForegroundObserver,
@@ -887,7 +887,10 @@ function readHolderRecord(
 			socketPath: sessionHolderAddress({ ...addressing, dataRoot, generation }),
 			startedAt: value.startedAt,
 		};
-	} catch {
+	} catch (error) {
+		// A record that could not be read is not a holder that is gone: that
+		// would end its terminals (ADR-0173). The scan fails instead.
+		if (isStateReadError(error)) throw error;
 		return undefined;
 	}
 }

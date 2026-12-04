@@ -142,8 +142,9 @@ export function writeConnectionProfilesFile(
 /**
  * The paired remote devices. This is a revocation store: a corrupt list, or
  * one `validate` rejects, is set aside and reads as empty, so no device is
- * admitted and every device pairs again. It never stops startup and never
- * rolls back to an older list.
+ * admitted and every device pairs again. It never rolls back to an older
+ * list. A list that could not be read throws and is left in place
+ * (ADR-0173).
  */
 export function loadRemoteDeviceList(
 	file: string,

@@ -16,7 +16,7 @@ import {
 } from 'node:fs'
 import { open, readdir } from 'node:fs/promises'
 import path from 'node:path'
-import { loadRebuildableStateSync, writeFileDurablySync } from '../../packages/server-core/src/durableFile.ts'
+import { isStateReadError, loadRebuildableStateSync, writeFileDurablySync } from '../../packages/server-core/src/durableFile.ts'
 import { defaultTerminalSettings, resolveTerminalTheme } from '../../src/terminalSettings'
 import type { TerminalSettings, TerminalThemeSettings } from '../../src/types/settings'
 import type {
@@ -207,6 +207,9 @@ export class TerminalRecordingService {
   private readonly options: RecordingServiceOptions
   private readonly recordingPathsById = new Map<string, string>()
   private readonly recordingRoots = new Set<string>()
+  /** The index could not be read this run: it is never rewritten from the
+   * partial set, which would drop the roots it holds (ADR-0173). */
+  private rootIndexUnread = false
   private readonly sessionMetadata = new Map<string, RecordingSessionMetadata>()
 
   constructor(options: RecordingServiceOptions) {
@@ -594,8 +597,9 @@ export class TerminalRecordingService {
           this.recordingRoots.add(existsSync(root) ? realpathSync(root) : path.resolve(root))
         }
       }
-    } catch {
+    } catch (error) {
       // The index is optional on first launch and recoverable by registering the current root.
+      if (isStateReadError(error)) this.rootIndexUnread = true
     }
   }
 
@@ -618,6 +622,7 @@ export class TerminalRecordingService {
   }
 
   private persistRootIndex(): void {
+    if (this.rootIndexUnread) return
     writeJsonAtomically(this.getLibraryIndexPath(), { version: 1, roots: [...this.recordingRoots] })
   }
 

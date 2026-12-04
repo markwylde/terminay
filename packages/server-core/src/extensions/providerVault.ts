@@ -212,14 +212,16 @@ export class ExtensionProviderVault {
 			this.scopes.set(key, state);
 		}
 		if (!state.loaded) {
-			state.loaded = true;
 			// A secret store (ADR-0088): a corrupt file is set aside and the scope
-			// opens with no bindings, never an older copy.
+			// opens with no bindings, never an older copy. A failed read throws
+			// before the scope counts as loaded, so no save can write an empty
+			// scope over the file and the next call reads it again (ADR-0173).
 			const parsed = await loadSecretState<ScopeFile>(
 				state.file,
 				'provider-vault',
 				{ validate: scopeFile },
 			);
+			state.loaded = true;
 			for (const item of parsed?.bindings ?? [])
 				if (validRecord(item)) {
 					state.records.set(item.bindingRef, item);
