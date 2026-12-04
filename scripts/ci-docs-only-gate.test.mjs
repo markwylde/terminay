@@ -54,6 +54,9 @@ test("the specification checks run on every change", () => {
   assert.deepEqual(jobIfs(specChecks), [], "the specification checks are never skipped");
   assert.match(specChecks, /@fission-ai\/openspec@\d+\.\d+\.\d+ validate --specs/u);
   assert.match(specChecks, /--fetch-retries=3/u);
+  // A docs-only PR that adds a change with broken deltas must fail here.
+  assert.match(specChecks, /OPENSPEC_CHANGES: \$\{\{ needs\.changes\.outputs\.openspec-changes \}\}/u);
+  assert.match(specChecks, /for change in \$OPENSPEC_CHANGES; do\n[^\n]*@fission-ai\/openspec@\d+\.\d+\.\d+ validate "\$change" --type change/u);
   assert.match(specChecks, /node --test --test-force-exit --test-timeout=120000/u);
   assert.doesNotMatch(specChecks, /npm ci|install-ci-dependencies|docker /u,
     "the specification checks need no install, build or Docker");
