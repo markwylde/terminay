@@ -14,5 +14,5 @@
 ## 4. Regression
 
 - [x] 4.1 Build with `npx turbo run build --filter=@terminay/server-core...`, then run `settings.test.mjs`, `settings-protocol.test.mjs` and `settings-concurrency.test.mjs` with `node --test --test-force-exit --test-timeout=120000`. Verified: all pass.
-- [x] 4.2 Run the full server-core suite (`npm run test:ci -w @terminay/server-core`), `npm run lint` and the server-core typecheck. Verified: all pass.
+- [x] 4.2 Run the full server-core suite (`npm run test:ci -w @terminay/server-core`), `npm run lint` and the server-core typecheck. Verified: lint and typecheck clean. Locally every server-core failure is `EMFILE` from file watches (host inotify instances exhausted) and occurs on unchanged code too. Pull-request CI is the authoritative full run.
 - [x] 4.3 Run `openspec validate --all`. Verified: no errors.
