@@ -1,4 +1,14 @@
-import { ChevronLeft, Ellipsis, PanelLeft, PanelRight, Plus, Search, X } from 'lucide-react';
+import {
+	ChevronLeft,
+	Ellipsis,
+	PanelLeft,
+	PanelRight,
+	Paperclip,
+	Plus,
+	Search,
+	Settings,
+	X,
+} from 'lucide-react';
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode, Ref } from 'react';
 import { Icon, type LucideIcon } from './icons.tsx';
 
@@ -49,13 +59,19 @@ export function Button({
 	);
 }
 
-/** The only actions that may be a bare icon (rule 35), and the space after their ink. */
+/**
+ * The only actions that may be a bare icon (rule 35), and the space after their
+ * ink. `settings` is only a bot's menu in its header, and `attach` only Attach
+ * in a bot's composer: the two exceptions rule 35 lists.
+ */
 export const BARE_ICONS = {
 	back: { glyph: ChevronLeft, end: 6.7 },
 	close: { glyph: X, end: 4.2 },
 	add: { glyph: Plus, end: 3.4 },
 	search: { glyph: Search, end: 1.8 },
 	more: { glyph: Ellipsis, end: 2.5 },
+	settings: { glyph: Settings, end: 2 },
+	attach: { glyph: Paperclip, end: 2.4 },
 } as const;
 
 export type BareIcon = keyof typeof BARE_ICONS;
@@ -109,7 +125,7 @@ export type SidebarToggleProps = Omit<
 };
 
 /**
- * Shows or hides the sidebar beside it: the one bare icon rule 35 allows
+ * Shows or hides the sidebar beside it: a bare icon rule 35 allows
  * besides Back, Close, Add, Search and More. Pressed while the sidebar shows.
  */
 export function SidebarToggle({

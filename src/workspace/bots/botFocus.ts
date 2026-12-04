@@ -1,8 +1,8 @@
 /**
  * Requests to bring a mode or a session forward in a bot's tab.
  *
- * Opening a bot from a card or a Needs you entry may ask its tab to show Chat,
- * Configure, or one session. The tab may not exist yet when the request is
+ * Opening a bot from a card or a Needs you entry may ask its chat tab to show
+ * a message, or its settings tab to show a place or one session. The tab may not exist yet when the request is
  * made, so the latest request per bot waits here until the tab takes it.
  *
  * A request means the user asked for this bot: clicking its tab, its sidebar
@@ -10,17 +10,18 @@
  * what acknowledges the bot's posts. Never send one on the user's behalf.
  */
 
-import type { BotTabTarget } from './botTabHost';
+import { type BotTabTarget, type BotTabView, botTabView } from './botTabHost';
 
 type Listener = (target: BotTabTarget) => void;
 
 const pending = new Map<string, BotTabTarget>();
 const listeners = new Map<string, Set<Listener>>();
 
-const key = (serverId: string, botId: string) => `${serverId}\u0000${botId}`;
+const key = (serverId: string, botId: string, view: BotTabView) =>
+	`${serverId}\u0000${botId}\u0000${view}`;
 
 export function requestBotFocus(target: BotTabTarget): void {
-	const k = key(target.serverId, target.botId);
+	const k = key(target.serverId, target.botId, botTabView(target));
 	const subscribed = listeners.get(k);
 	if (subscribed !== undefined && subscribed.size > 0) {
 		for (const listener of subscribed) listener(target);
@@ -29,13 +30,18 @@ export function requestBotFocus(target: BotTabTarget): void {
 	pending.set(k, target);
 }
 
-/** Receive focus requests for one bot; a waiting request is delivered now. */
+/**
+ * Receive focus requests for one of a bot's tabs; a waiting request is
+ * delivered now. The chat tab hears requests for Chat or a message, the
+ * settings tab those for Configure, a place, or a session.
+ */
 export function subscribeBotFocus(
 	serverId: string,
 	botId: string,
+	view: BotTabView,
 	listener: Listener,
 ): () => void {
-	const k = key(serverId, botId);
+	const k = key(serverId, botId, view);
 	let set = listeners.get(k);
 	if (set === undefined) {
 		set = new Set();

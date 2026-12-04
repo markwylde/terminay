@@ -29,10 +29,10 @@ import {
 } from '@terminay/design-system';
 import { MessageSquare, Plus, Settings } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { staleNotice } from '../../shared/staleContent';
 import { useCompactHome } from '../compact/CompactHomeContext';
 import { BotAvatar } from './BotAvatar';
 import { BotPaneSeparator } from './BotPaneSeparator';
-import { staleNotice } from '../../shared/staleContent';
 import { BotsCompactPage } from './BotsCompactPage';
 import { subscribeNewBot } from './botFocus';
 import {
@@ -352,7 +352,6 @@ export function BotsSection({ servers, host }: BotsSectionProps) {
 									host.openBot({
 										serverId: item.serverId,
 										botId: item.botId,
-										mode: 'chat',
 										sessionId: item.sessionId,
 									})
 								}

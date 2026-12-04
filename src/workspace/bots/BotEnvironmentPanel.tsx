@@ -158,7 +158,12 @@ export function BotEnvironmentPanel({
 	return (
 		<div className="bots-env" data-terminay-bot-panel="environment">
 			{tab === 'overview' ? (
-				<OverviewView server={server} bot={bot} onTabChange={onTabChange} />
+				<OverviewView
+					server={server}
+					bot={bot}
+					onTabChange={onTabChange}
+					visible={visible}
+				/>
 			) : tab === 'files' ? (
 				<BotFilesView server={server} bot={bot} />
 			) : tab === 'shell' ? (
@@ -186,10 +191,12 @@ function OverviewView({
 	server,
 	bot,
 	onTabChange,
+	visible,
 }: Readonly<{
 	server: ServerBots;
 	bot: BotProfile;
 	onTabChange: (tab: BotEnvironmentSubTab) => void;
+	visible: boolean;
 }>) {
 	const confirm = useConfirm();
 	const [overview, setOverview] = useState<BotEnvironmentOverview>();
@@ -273,6 +280,13 @@ function OverviewView({
 	useEffect(() => {
 		if (overview !== undefined && projected !== overview.state) load(false);
 	}, [projected]);
+	// The settings tab stays open behind the chat, where a run may update the
+	// machine without changing its state: re-read it when the tab comes back.
+	const shown = useRef(visible);
+	useEffect(() => {
+		if (visible && !shown.current) load(false);
+		shown.current = visible;
+	}, [visible, load]);
 
 	const lifecycle = (
 		action: 'start' | 'stop' | 'restart' | 'recreate',

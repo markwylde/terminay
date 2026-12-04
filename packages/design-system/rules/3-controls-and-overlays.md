@@ -108,6 +108,8 @@ Only Back, Close, Add, Search and More may be a bare icon. Everything else has w
 
 An exception is a sidebar's toggle, beside the column it shows: the panel icon, pressed while the sidebar shows (`SidebarToggle`).
 
+Two more exceptions belong to a bot's chat: the cog at the end of a bot's header, which opens its menu (`MenuButton` with `icon="settings"`), and the paperclip that attaches files in a bot's composer (`IconButton` with `icon="attach"`).
+
 Each has a spoken name. A tooltip may add a shortcut, but is never the only place to learn what something does.
 
 - **Do:** Phone: **Search and More.** The rest is in the sheet. Wide: **The main action has words.** Search and More do not need them.

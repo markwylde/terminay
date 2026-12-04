@@ -1,10 +1,12 @@
 import { foldTranscript } from '../src/workspace/bots/transcriptModel';
+
 /**
  * Home › Bots components against a fake server projection, for
  * scripts/bots-ui.test.mjs. The fake records every call in `window.__calls`
  * and `window.__harness` lets a test push live changes.
  */
 
+import { ConfirmProvider, DesignRoot } from '@terminay/design-system';
 import type {
 	BotMessage,
 	BotProfile,
@@ -14,14 +16,17 @@ import type {
 	BotSiblingContainer,
 } from '@terminay/protocol';
 import { botAttachmentType } from '@terminay/protocol';
-import { ConfirmProvider, DesignRoot } from '@terminay/design-system';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BotsSection } from '../src/workspace/bots/BotsSection';
 import { BotsSidebarList } from '../src/workspace/bots/BotsSidebarList';
 import { BotTab } from '../src/workspace/bots/BotTab';
 import { requestBotFocus } from '../src/workspace/bots/botFocus';
-import type { BotTabHost } from '../src/workspace/bots/botTabHost';
+import {
+	type BotTabHost,
+	type BotTabView,
+	botTabView,
+} from '../src/workspace/bots/botTabHost';
 import type {
 	BotAgentOption,
 	ServerBots,
@@ -30,6 +35,8 @@ import type {
 type Call = { op: string; args: unknown[] };
 type Scenario = {
 	view: 'dashboard' | 'tab' | 'sidebar';
+	/** How far this device has read each bot's chat, as Chat left it. */
+	botReads?: Record<string, number>;
 	platform?: 'mac' | 'linux';
 	engine?: Record<string, unknown>;
 	bots: BotProfile[];
@@ -126,6 +133,31 @@ if (!crypto.randomUUID)
 			).join(''),
 	});
 const scenario = window.__scenario;
+// The harness page has no origin, so it has no localStorage; give it one in
+// memory, seeded with the read positions the scenario names.
+try {
+	void window.localStorage.length;
+} catch {
+	const items = new Map<string, string>();
+	Object.defineProperty(window, 'localStorage', {
+		configurable: true,
+		value: {
+			get length() {
+				return items.size;
+			},
+			key: (i: number) => [...items.keys()][i] ?? null,
+			getItem: (k: string) => items.get(k) ?? null,
+			setItem: (k: string, v: string) => void items.set(k, String(v)),
+			removeItem: (k: string) => void items.delete(k),
+			clear: () => items.clear(),
+		} satisfies Storage,
+	});
+}
+if (scenario.botReads)
+	window.localStorage.setItem(
+		'terminay.view.bot-chat-read.v1',
+		JSON.stringify(scenario.botReads),
+	);
 window.__calls = [];
 window.__opened = [];
 window.__uploads = [];
@@ -799,6 +831,7 @@ function Harness() {
 	const [sessions, setSessions] = useState(sessionsNow);
 	const [revision, setRevision] = useState(1);
 	const [visible, setVisible] = useState(true);
+	const [tabView, setTabView] = useState<BotTabView>('chat');
 	const [connection, setConnection] = useState(() => serverConnection('local'));
 	window.__harness = {
 		setSessions: (botId, next) => {
@@ -822,7 +855,13 @@ function Harness() {
 		...connection,
 	} as ServerBots;
 	const host: BotTabHost = {
-		openBot: (target) => window.__opened.push(target),
+		// Home would bring the bot's chat or settings tab forward; the harness
+		// shows one tab, so it switches that tab's view and passes the request on.
+		openBot: (target) => {
+			window.__opened.push(target);
+			setTabView(botTabView(target));
+			requestBotFocus(target);
+		},
 		setTitle: () => {},
 		close: (why) => window.__closed.push(why ?? null),
 		isVisible: visible,
@@ -845,6 +884,7 @@ function Harness() {
 				<BotTab
 					server={server}
 					botId={scenario.bots[0]?.id ?? ''}
+					view={tabView}
 					host={host}
 				/>
 			)}

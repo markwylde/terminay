@@ -3,19 +3,20 @@ import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, launchDesktopApp, test } from './fixtures';
-import { expectBleedsIntoButton } from './support/joined-menu';
-import { settingsSwitch } from './support/settings';
 import { prepareWindow } from './support/app';
 import {
 	activeHome,
 	closeFrontHomeTab,
 	frontHomeTab,
+	homeTabChip,
 } from './support/home-tabs';
+import { expectBleedsIntoButton } from './support/joined-menu';
 import { createStartedProject } from './support/project-start';
 import {
 	tabBarScreenPoints,
 	tearOffProjectTab,
 } from './support/project-tab-drag';
+import { settingsSwitch } from './support/settings';
 
 /**
  * Home › Bots, end to end. The suite runs against a Docker-compatible socket API fixture
@@ -162,7 +163,7 @@ async function createBot(
 
 /** Saves the bot's profile with Remember rules off, and returns its tab. */
 async function withoutRememberRules(tab: Locator): Promise<Locator> {
-	await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+	await settings(tab);
 	await tab.locator('[data-terminay-bot-config-tab="profile"]').click();
 	const toggle = tab.locator('[data-terminay-bot-remember-rules]');
 	await expect(toggle).toHaveAttribute('aria-checked', 'true');
@@ -175,8 +176,53 @@ async function withoutRememberRules(tab: Locator): Promise<Locator> {
 	return tab;
 }
 
+/** Chooses an item from the cog menu at the end of a bot's header. */
+async function botMenu(tab: Locator, item: string): Promise<void> {
+	await tab.locator('[data-terminay-bot-menu]').click();
+	await tab.page().locator(`[data-terminay-bot-menu-item="${item}"]`).click();
+}
+
+/** What the bot tab in front shows: `chat`, or `configure` for its settings. */
+const botView = (tab: Locator) =>
+	tab
+		.locator('[data-terminay-bot-mode]')
+		.getAttribute('data-terminay-bot-mode');
+
+/** Brings the bot's chat tab forward, from its settings tab if need be. */
 async function chat(tab: Locator): Promise<Locator> {
-	await tab.locator('[data-terminay-bot-mode-button="chat"]').click();
+	if ((await botView(tab)) !== 'chat') await botMenu(tab, 'chat');
+	await expect(tab.locator('[data-terminay-bot-mode]')).toHaveAttribute(
+		'data-terminay-bot-mode',
+		'chat',
+	);
+	return tab;
+}
+
+/**
+ * Closes the bot's chat tab and opens it again from its settings tab, so Chat
+ * starts fresh: the chat tab stays mounted while another tab is in front.
+ */
+async function reopenChat(tab: Locator): Promise<Locator> {
+	const page = tab.page();
+	await settings(tab);
+	await homeTabChip(page, 'bot:').click();
+	await expect(tab.locator('[data-terminay-bot-mode]')).toHaveAttribute(
+		'data-terminay-bot-mode',
+		'chat',
+	);
+	await closeFrontHomeTab(page);
+	await expect(homeTabChip(page, 'bot:')).toHaveCount(0);
+	await homeTabChip(page, 'bot-settings:').click();
+	return chat(tab);
+}
+
+/** Brings the bot's settings tab forward, from its chat tab if need be. */
+async function settings(tab: Locator): Promise<Locator> {
+	if ((await botView(tab)) !== 'configure') await botMenu(tab, 'settings');
+	await expect(tab.locator('[data-terminay-bot-mode]')).toHaveAttribute(
+		'data-terminay-bot-mode',
+		'configure',
+	);
 	return tab;
 }
 
@@ -199,7 +245,7 @@ async function newTrigger(
 	name: string,
 	prompt: string,
 ): Promise<Locator> {
-	await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+	await settings(tab);
 	await tab.locator('[data-terminay-bot-config-tab="triggers"]').click();
 	await tab.locator('[data-terminay-bot-trigger-new]').click();
 	const page = tab.page();
@@ -435,7 +481,7 @@ test.describe('Home: Bots', () => {
 
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
-		await mainWindow.locator('[data-terminay-home-tab^="bot:"]').click();
+		await mainWindow.locator('[data-terminay-home-tab^="bot-settings:"]').click();
 		await chat(tab);
 		await send(tab, 'hello');
 
@@ -475,7 +521,7 @@ test.describe('Home: Bots', () => {
 		const message = transcript.locator('.bots-msg__body--plain').first();
 		const reply = transcript.locator('.bots-md').first();
 		const composer = tab.locator('[data-terminay-bot-composer]').first();
-		const chatButton = tab.locator('[data-terminay-bot-mode-button="chat"]');
+		const chatButton = tab.locator('[data-terminay-bot-menu]');
 		const homeTab = mainWindow.locator('[data-terminay-home-tab^="bot:"]');
 		const statusBar = mainWindow.getByTestId('workspace-status-bar');
 		await expect(statusBar).toBeVisible();
@@ -550,9 +596,7 @@ test.describe('Home: Bots', () => {
 		});
 
 		// A chat opened while zoomed starts zoomed.
-		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
-		await expect(transcript).toHaveCount(0);
-		await chat(tab);
+		await reopenChat(tab);
 		await expect(transcript).toContainText('secret');
 		await expect
 			.poll(fontSize(message))
@@ -579,7 +623,7 @@ test.describe('Home: Bots', () => {
 		await expect(
 			dashboard.locator('[data-terminay-bots-engine-reason="not-running"]'),
 		).toBeVisible();
-		await mainWindow.locator('[data-terminay-home-tab^="bot:"]').click();
+		await mainWindow.locator('[data-terminay-home-tab^="bot-settings:"]').click();
 		await expect(tab.locator('[data-terminay-bot-recovery]')).toContainText(
 			'not running',
 		);
@@ -587,7 +631,7 @@ test.describe('Home: Bots', () => {
 		await expect(tab.locator('[data-terminay-bot-recovery]')).toContainText(
 			'Check again',
 		);
-		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await settings(tab);
 		await tab.locator('[data-terminay-bot-config-tab="profile"]').click();
 		// The shared confirmation is answered yes by the harness.
 		await tab.locator('[data-terminay-bot-delete-home]').check();
@@ -1166,7 +1210,7 @@ test.describe('Home: Bots', () => {
 		// The Sessions list is on the left: dragging right widens it, and the
 		// Memories list shares its width.
 		const bot = await openBotChat(mainWindow, 'Heron');
-		await bot.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await settings(bot);
 		await bot.locator('[data-terminay-bot-config-tab="sessions"]').click();
 		const list = bot.locator('.bots-slist');
 		const listSeparator = bot.locator('[data-bots-list-separator]');
@@ -1354,7 +1398,7 @@ test.describe('Home: Bots', () => {
 		const column = tab.locator('.bots-chatcol');
 		const wrap = tab.locator('.bots-chatwrap');
 
-		// By default the rail shows and the toggle, last after Configure, is pressed.
+		// By default the rail shows and the toggle, last after the bot menu, is pressed.
 		await expect(rail).toBeVisible();
 		await expect(toggle).toHaveAttribute('aria-pressed', 'true');
 		await expect(toggle).toHaveAccessibleName('Toggle sidebar');
@@ -1367,7 +1411,8 @@ test.describe('Home: Bots', () => {
 					const previous = last?.previousElementSibling;
 					return [
 						last?.hasAttribute('data-terminay-bot-sidebar-toggle'),
-						previous?.classList.contains('bots-tab__views'),
+						previous?.matches('[data-terminay-bot-menu]') === true ||
+							previous?.querySelector('[data-terminay-bot-menu]') != null,
 					];
 				}),
 		).toEqual([true, true]);
@@ -1428,21 +1473,24 @@ test.describe('Home: Bots', () => {
 		await expect(toggleOf(wren)).toHaveAttribute('aria-pressed', 'false');
 
 		// Configure has no toggle.
-		await wren.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await settings(wren);
 		await expect(toggleOf(wren)).toHaveCount(0);
 		await chat(wren);
 		await expect(toggleOf(wren)).toBeVisible();
 
 		// A narrow page has no rail and no toggle, in the header or its menu.
 		await resizeWindow(390);
-		await expect(
-			wren.locator('[data-terminay-bot-settings]'),
-		).toBeVisible({ timeout: 20_000 });
+		await expect(wren.locator('[data-terminay-bot-menu]')).toBeVisible({
+			timeout: 20_000,
+		});
 		await expect(toggleOf(wren)).toHaveCount(0);
-		await wren.locator('[data-terminay-bot-settings]').click();
+		await wren.locator('[data-terminay-bot-menu]').click();
 		await expect(
-			mainWindow.locator('[data-terminay-bot-settings-item]'),
-		).toHaveCount(3);
+			mainWindow.locator('[data-terminay-bot-menu-item]').first(),
+		).toBeVisible();
+		await expect(
+			mainWindow.getByRole('menu', { name: 'Bot menu' }),
+		).not.toContainText('sidebar');
 		await mainWindow.keyboard.press('Escape');
 		await resizeWindow(1280);
 		await expect(toggleOf(wren)).toBeVisible({ timeout: 20_000 });
@@ -1533,7 +1581,7 @@ test.describe('Home: Bots', () => {
 				'Done',
 				{ timeout: 30_000 },
 			);
-			await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+			await settings(tab);
 		}
 		const helperCount = async () =>
 			(await readFile(path.join(fakeRoot(tempDir), 'calls.jsonl'), 'utf8'))
@@ -1559,7 +1607,7 @@ test.describe('Home: Bots', () => {
 		}
 		expect(await helperCount()).toBe(0);
 		const tab = await openBotChat(mainWindow, 'Loop One');
-		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await settings(tab);
 		await tab.locator('[data-terminay-bot-config-tab="environment"]').click();
 		await expect(
 			tab.locator('[data-terminay-bot-env-state="running"]'),
@@ -1606,7 +1654,7 @@ test.describe('Home: Bots', () => {
 		await expect(tab.locator('[data-terminay-bot-sess-state]').first()).toContainText('Failed', {
 			timeout: 30_000,
 		});
-		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await settings(tab);
 		await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
 		await tab.locator('[data-terminay-bot-session-row]').first().click();
 		await expect(tab.locator('[data-terminay-bot-session]')).toContainText(
@@ -1645,7 +1693,7 @@ test.describe('Home: Bots', () => {
 		await expect(tab.locator('[data-terminay-bot-sess-state]').first()).toContainText('Failed', {
 			timeout: 30_000,
 		});
-		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await settings(tab);
 		await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
 		await tab.locator('[data-terminay-bot-session-row]').first().click();
 		await expect(tab.locator('[data-terminay-bot-session]')).toContainText(
@@ -1669,7 +1717,7 @@ test.describe('Home: Bots', () => {
 			'true',
 		);
 		await send(tab, 'hello');
-		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await settings(tab);
 		await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
 		const rows = tab.locator('[data-terminay-bot-session-row]');
 		const investigation = rows.filter({ hasText: 'Investigate failure' });
@@ -1712,7 +1760,7 @@ test.describe('Home: Bots', () => {
 
 		await chat(tab);
 		await send(tab, 'again');
-		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await settings(tab);
 		await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
 		// Two failed chats and the one investigation from the first.
 		await expect(
@@ -1855,7 +1903,7 @@ test.describe('Home: Bots', () => {
 		test.setTimeout(120_000);
 		await engineReady(mainWindow);
 		const tab = await createBot(mainWindow, 'Workspace helper');
-		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await settings(tab);
 		await tab.locator('[data-terminay-bot-config-tab="agent"]').click();
 		const toggle = tab.locator('[data-terminay-bot-terminay-mcp]');
 		const hint = tab.locator('[data-terminay-bot-terminay-mcp-disabled]');
@@ -1877,13 +1925,18 @@ test.describe('Home: Bots', () => {
 			path: testInfo.outputPath('terminay-mcp-access-on.png'),
 		});
 
-		const settings = await appHarness.openSettingsWindow({
+		const settingsWindow = await appHarness.openSettingsWindow({
 			page: mainWindow,
 			sectionId: 'terminay-mcp',
 		});
-		await settingsSwitch(settings, 'Enable Terminay MCP server').uncheck();
-		await expect(settings.locator('.settings-status')).toContainText('Saved');
-		await settings.close();
+		await settingsSwitch(
+			settingsWindow,
+			'Enable Terminay MCP server',
+		).uncheck();
+		await expect(settingsWindow.locator('.settings-status')).toContainText(
+			'Saved',
+		);
+		await settingsWindow.close();
 		await expect(hint).toBeVisible();
 		await expect(hint).toContainText('Settings › AI › Terminay MCP');
 		await expect(toggle).toBeEnabled();
@@ -1899,7 +1952,7 @@ test.describe('Home: Bots', () => {
 		test.setTimeout(120_000);
 		await engineReady(mainWindow);
 		const tab = await createBot(mainWindow, 'Bot inspector');
-		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await settings(tab);
 		await tab.locator('[data-terminay-bot-config-tab="agent"]').click();
 		const toggle = tab.locator('[data-terminay-bot-inspect-other]');
 		await expect(toggle).toHaveAttribute('aria-checked', 'false');
@@ -1930,7 +1983,7 @@ test.describe('Home: Bots', () => {
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
 		const tab = await createBot(mainWindow, 'Builder');
-		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await settings(tab);
 		await tab.locator('[data-terminay-bot-config-tab="agent"]').click();
 		const toggle = tab.locator('[data-terminay-bot-terminay-mcp]');
 		await toggle.click();
@@ -2044,7 +2097,7 @@ test.describe('Home: Bots', () => {
 		);
 		const sessionRows = tab.locator('[data-terminay-bot-session-row]');
 		const openSessions = async () => {
-			await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+			await settings(tab);
 			await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
 		};
 
@@ -2591,7 +2644,7 @@ test.describe('Home: Bots', () => {
 		await makeStale();
 
 		// Above Chat, an update is not an engine problem: no engine card.
-		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await settings(tab);
 		await chat(tab);
 		await expect(
 			tab.locator('[data-terminay-bot-recovery] .bots-engine'),
@@ -2599,7 +2652,7 @@ test.describe('Home: Bots', () => {
 		await expect(tab.getByRole('button', { name: 'Check again' })).toBeHidden();
 
 		// The Overview says an update is ready, in plain words.
-		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await settings(tab);
 		await tab.locator('[data-terminay-bot-config-tab="environment"]').click();
 		const outdated = tab.locator('[data-terminay-bot-env-outdated]');
 		await expect(outdated).toContainText('An update is ready');
@@ -2641,12 +2694,13 @@ test.describe('Home: Bots', () => {
 		});
 		await expect(transcript).toContainText('again');
 		await expect.poll(fingerprint, { timeout: 30_000 }).toBe(current);
-		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await settings(tab);
 		await tab.locator('[data-terminay-bot-config-tab="environment"]').click();
 		await expect(
 			tab.locator('[data-terminay-bot-env-state="running"]'),
 		).toBeVisible();
-		await expect(outdated).toHaveCount(0);
+		// The settings tab stayed open through the run; it catches up live.
+		await expect(outdated).toHaveCount(0, { timeout: 30_000 });
 	});
 
 	test('Shell and Desktop keep an unstarted machine idle and Start machine is explicit', async ({
@@ -2734,7 +2788,7 @@ test.describe('Home: Bots', () => {
 		);
 		expect(existsSync(home)).toBe(true);
 
-		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await settings(tab);
 		await tab.locator('[data-terminay-bot-config-tab="profile"]').click();
 		// The shared confirmation is answered yes by the harness.
 		await expect(
@@ -2907,8 +2961,7 @@ test.describe('Home: Bots', () => {
 		await expect(upcoming.getByLabel('Repeats')).toBeVisible();
 		await mainWindow.screenshot({});
 
-		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
-		await chat(tab);
+		await reopenChat(tab);
 		await expect(transcript.locator('.bots-msg')).toHaveCount(3);
 		await expect(divider).toHaveCount(0);
 	});
@@ -2921,7 +2974,7 @@ test.describe('Home: Bots', () => {
 		await engineReady(mainWindow);
 		const tab = await chat(await createBot(mainWindow, 'Osprey'));
 		await send(tab, 'hold-background still-waiting');
-		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await settings(tab);
 		await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
 		await tab.locator('[data-terminay-bot-session-row]').first().click();
 		const detail = tab.locator('[data-terminay-bot-session]');
@@ -2974,7 +3027,7 @@ test.describe('Home: Bots', () => {
 			{ timeout: 30_000 },
 		);
 		const after = Date.now();
-		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await settings(tab);
 		await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
 		await tab.locator('[data-terminay-bot-session-row]').first().click();
 		const detail = tab.locator('[data-terminay-bot-session]');
@@ -3280,7 +3333,7 @@ test.describe('Home: Bots', () => {
 		// answers yes and records.
 		const dialogs = await appHarness.dialogs();
 		await dialogs.clearCalls();
-		await tab.getByRole('button', { name: 'Clear chat', exact: true }).click();
+		await botMenu(tab, 'clear');
 		await expect(panel).toHaveCount(0);
 		await expect(transcript.locator(':scope > .bots-msg')).toHaveCount(0);
 		expect(
@@ -3486,7 +3539,7 @@ test.describe('Home: Bots', () => {
 		await shot('bot-message-quote-sent');
 	});
 
-	test('a narrow bot tab keeps its header to the avatar, name and a settings menu', async ({
+	test('a narrow bot tab keeps its header to the avatar, name, status and the bot menu', async ({
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
@@ -3512,24 +3565,19 @@ test.describe('Home: Bots', () => {
 		const botTab = tab.locator('[data-terminay-bot-tab]');
 		const header = botTab.locator('[data-terminay-bot-header]');
 		const name = header.getByRole('heading', { level: 1 });
-		const agentLine = header.locator('[data-terminay-bot-agent-line]');
-		const settings = header.locator('[data-terminay-bot-settings]');
-		await expect(settings).toBeVisible();
-		await expect(agentLine).toBeHidden();
-		await expect(
-			header.locator('[data-terminay-bot-mode-button="configure"]'),
-		).toBeHidden();
-		await expect(
-			header.getByRole('button', { name: 'Disable bot' }),
-		).toBeHidden();
-		// The chip is hidden from sight but still read out.
+		const line = header.locator('[data-terminay-bot-status-line]');
+		const cog = header.locator('[data-terminay-bot-menu]');
+		await expect(cog).toBeVisible();
+		await expect(line).toBeVisible();
+		await expect(header.getByRole('button')).toHaveCount(1);
+		// The status is read out once, from its hidden chip.
 		const chip = header.locator('[data-terminay-bot-status]');
 		expect((await chip.boundingBox())?.width ?? 0).toBeLessThanOrEqual(1);
 		await expect(chip).toHaveText(/\S/);
-		// The name ends before the settings control and never overlaps it.
+		// The name and status end before the cog, the name in an ellipsis.
 		const nameBox = (await name.boundingBox())!;
-		const gearBox = (await settings.boundingBox())!;
-		expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(gearBox.x);
+		const cogBox = (await cog.boundingBox())!;
+		expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(cogBox.x);
 		expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
 			true,
 		);
@@ -3540,80 +3588,61 @@ test.describe('Home: Bots', () => {
 			path: testInfo.outputPath('bot-header-narrow.png'),
 		});
 
-		// The menu marks Chat, focuses it, and switches to Configure.
-		await settings.click();
-		// The menu opens in the design system's layer, as a sheet on a phone.
-		const menu = mainWindow.getByRole('menu', { name: 'Bot settings' });
+		// The menu opens in the design system's layer, as a sheet on a phone,
+		// and focuses its first item.
+		await cog.click();
+		const menu = mainWindow.getByRole('menu', { name: 'Bot menu' });
 		await expect(menu).toBeVisible();
-		await expect(settings).toHaveAttribute('aria-expanded', 'true');
-		const chatItem = menu.getByRole('menuitemradio', { name: 'Chat' });
-		await expect(chatItem).toHaveAttribute('aria-checked', 'true');
-		await expect(chatItem).toBeFocused();
+		await expect(cog).toHaveAttribute('aria-expanded', 'true');
+		await expect(
+			menu.getByRole('menuitem', { name: 'Bot settings' }),
+		).toBeFocused();
 		await expect(
 			menu.getByRole('menuitem', { name: 'Disable bot' }),
 		).toBeVisible();
 		await mainWindow.screenshot({
 			path: testInfo.outputPath('bot-header-narrow-menu.png'),
 		});
-		await mainWindow.keyboard.press('ArrowDown');
-		await expect(
-			menu.getByRole('menuitemradio', { name: 'Configure' }),
-		).toBeFocused();
-		await mainWindow.keyboard.press('Enter');
+		await mainWindow.keyboard.press('Escape');
 		await expect(menu).toHaveCount(0);
-		await expect(botTab).toHaveAttribute('data-terminay-bot-mode', 'configure');
-		await expect(settings).toBeFocused();
-		// Configure names no place, so a phone opens on the list of its places.
-		const placeRows = botTab.locator('[data-terminay-bot-config-tab]');
+		await expect(cog).toBeFocused();
+
+		// Bot settings opens its own tab, which names no place, so a phone
+		// opens on the list of its places.
+		await settings(tab);
+		const placeRows = tab.locator('[data-terminay-bot-config-tab]');
 		await expect(placeRows).toHaveCount(6);
-		await expect(botTab.locator('[data-terminay-bot-panel]')).toHaveCount(0);
+		await expect(tab.locator('[data-terminay-bot-panel]')).toHaveCount(0);
 		await mainWindow.screenshot({
 			path: testInfo.outputPath('bot-configure-phone-places.png'),
 		});
 		await placeRows.filter({ hasText: 'Triggers' }).click();
 		await expect(
-			botTab.locator('[data-terminay-bot-panel="triggers"]'),
+			tab.locator('[data-terminay-bot-panel="triggers"]'),
 		).toBeVisible();
 		await expect(placeRows).toHaveCount(0);
+		await chat(tab);
 
-		// Escape closes the menu and returns focus to the control.
-		await settings.click();
-		await expect(
-			menu.getByRole('menuitemradio', { name: 'Configure' }),
-		).toHaveAttribute('aria-checked', 'true');
-		await mainWindow.keyboard.press('Escape');
-		await expect(menu).toHaveCount(0);
-		await expect(settings).toBeFocused();
-
-		// Disabling from the menu shows the bot as Stopped, turned off; enabling hides it again.
-		await settings.click();
+		// Disabling from the menu shows the bot as Stopped, turned off; enabling
+		// shows its activity again.
+		await cog.click();
 		await menu.getByRole('menuitem', { name: 'Disable bot' }).click();
 		await expect(chip).toHaveText('Stopped, turned off');
-		await expect(chip).toBeVisible();
-		expect((await chip.boundingBox())!.width).toBeGreaterThan(1);
+		await expect(line).toContainText('turned off');
 		await mainWindow.screenshot({
 			path: testInfo.outputPath('bot-header-narrow-disabled.png'),
 		});
-		await settings.click();
+		await cog.click();
 		await menu.getByRole('menuitem', { name: 'Enable bot' }).click();
 		await expect(chip).not.toHaveText('Stopped, turned off');
-		expect((await chip.boundingBox())?.width ?? 0).toBeLessThanOrEqual(1);
 
-		// Back to Chat from the menu.
-		await settings.click();
-		await menu.getByRole('menuitemradio', { name: 'Chat' }).click();
-		await expect(botTab).toHaveAttribute('data-terminay-bot-mode', 'chat');
-
-		// A wide tab keeps the full header and no settings control.
+		// A wide tab has the same header, with its sidebar toggle beside the cog.
 		await mainWindow.setViewportSize({ width: 1280, height: 850 });
-		await expect(settings).toBeHidden();
-		await expect(
-			header.locator('[data-terminay-bot-mode-button="configure"]'),
-		).toBeVisible();
+		await expect(cog).toBeVisible();
+		await expect(line).toBeVisible();
 		await expect(
 			header.getByRole('button', { name: 'Disable bot' }),
-		).toBeVisible();
-		await expect(agentLine).toBeVisible();
+		).toHaveCount(0);
 		await mainWindow.screenshot({
 			path: testInfo.outputPath('bot-header-wide.png'),
 		});
@@ -3691,7 +3720,7 @@ test.describe('Home: Bots', () => {
 		});
 
 		// Disabling the bot shows its switched-on trigger as Disabled.
-		await tab.getByRole('button', { name: 'Disable bot' }).click();
+		await botMenu(tab, 'availability');
 		await expect(status).toHaveText('Stopped, turned off');
 		await expect(status).toHaveAttribute(
 			'data-terminay-bot-trigger-status',
@@ -3701,11 +3730,8 @@ test.describe('Home: Bots', () => {
 		await mainWindow.screenshot({
 			path: testInfo.outputPath('trigger-bot-disabled.png'),
 		});
-		// The header button; a disabled bot also offers Enable bot in its notice.
-		await tab
-			.locator('[data-terminay-bot-header]')
-			.getByRole('button', { name: 'Enable bot', exact: true })
-			.click();
+		// The bot menu; a disabled bot also offers Enable bot in its notice.
+		await botMenu(tab, 'availability');
 		await expect(status).toHaveText('Idle, waiting');
 	});
 
@@ -3821,14 +3847,14 @@ test.describe('Home: Bots', () => {
 
 		// The editor offers the failure settings, with their defaults.
 		await row.locator('[data-terminay-bot-trigger-edit]').click();
-		const settings = editor.locator(
+		const failureSettings = editor.locator(
 			'section[aria-label="If something goes wrong"]',
 		);
 		await expect(
-			settings.getByRole('combobox', { name: 'Startup retries', exact: true }),
+			failureSettings.getByRole('combobox', { name: 'Startup retries', exact: true }),
 		).toContainText('3');
 		await pick(editor, 'Startup retries', '1');
-		await settings.scrollIntoViewIfNeeded();
+		await failureSettings.scrollIntoViewIfNeeded();
 		await mainWindow.screenshot({
 			path: testInfo.outputPath('trigger-failure-settings.png'),
 		});
@@ -3884,7 +3910,7 @@ test.describe('Home: Bots', () => {
 		});
 
 		// Resume clears it.
-		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await settings(tab);
 		await tab.locator('[data-terminay-bot-config-tab="triggers"]').click();
 		await row.locator(`[data-terminay-bot-trigger-resume="${id}"]`).click();
 		await expect(status).toHaveText('Idle, waiting');
@@ -4011,9 +4037,10 @@ test.describe('Home: Bots', () => {
 		await expect(homeUnread).toHaveCount(0);
 		await expect(botsUnread).toHaveCount(0);
 		await expect(larkUnread).toHaveCount(0);
-		await expect(
-			tab.locator('[data-terminay-bot-mode-button="configure"]'),
-		).toHaveAttribute('aria-pressed', 'true');
+		await expect(tab.locator('[data-terminay-bot-mode]')).toHaveAttribute(
+			'data-terminay-bot-mode',
+			'configure',
+		);
 		await bell.click();
 		await expect(menu).toHaveCount(0);
 		await chat(tab);
@@ -4022,7 +4049,7 @@ test.describe('Home: Bots', () => {
 		);
 
 		// Activating a row opens the bot's Chat and clears the notification.
-		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await settings(tab);
 		await tab.locator('[data-terminay-bot-config-tab="triggers"]').click();
 		await trigger.locator('[data-terminay-bot-trigger-run]').click();
 		await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
@@ -4033,9 +4060,10 @@ test.describe('Home: Bots', () => {
 		await bell.click();
 		await botRow.locator('.terminal-activity-menu__item').click();
 		await expect(menu).toHaveCount(0);
-		await expect(
-			tab.locator('[data-terminay-bot-mode-button="chat"]'),
-		).toHaveAttribute('aria-pressed', 'true');
+		await expect(tab.locator('[data-terminay-bot-mode]')).toHaveAttribute(
+			'data-terminay-bot-mode',
+			'chat',
+		);
 		await expect(tab.locator('[data-terminay-bot-composer]')).toBeVisible();
 		await expect(mainWindow.locator('.notifications-count')).toHaveCount(0);
 		// Reading the post in Chat clears every count.
@@ -4233,6 +4261,112 @@ test.describe('Home: Bots', () => {
 		});
 	});
 
+	test('the bot screen stays quiet until used: one-line composers, status in the header, one bot menu, and settings in a tab of their own', async ({
+		mainWindow,
+		tempDir,
+	}, testInfo) => {
+		test.setTimeout(150_000);
+		await setEngineDown(tempDir, false);
+		await engineReady(mainWindow);
+		await mainWindow.setViewportSize({ width: 1280, height: 850 });
+		const tab = await chat(await createBot(mainWindow, 'Plover'));
+		const header = tab.locator('[data-terminay-bot-header]');
+		const form = tab.locator('[data-terminay-bot-composer-form]').first();
+		const composer = form.locator('[data-terminay-bot-composer]');
+		const shot = (name: string) =>
+			mainWindow.screenshot({
+				path: testInfo.outputPath(`${name}.png`),
+				animations: 'disabled',
+			});
+		const line = await composer.evaluate((el) =>
+			Number.parseFloat(getComputedStyle(el).lineHeight),
+		);
+		const height = () =>
+			composer.evaluate((el) => el.getBoundingClientRect().height);
+
+		// Empty and unfocused, the message box is one line with no controls,
+		// and Clear chat and the status words are not in the composer.
+		await expect.poll(height).toBeLessThan(1.5 * line);
+		await expect(form.locator('[data-terminay-bot-attach]')).toBeHidden();
+		await expect(form.locator('[data-terminay-bot-send]')).toBeHidden();
+		await expect(tab.getByRole('button', { name: 'Clear chat' })).toHaveCount(
+			0,
+		);
+		await shot('quiet-folded');
+
+		// Focusing opens it to three lines, with Attach as a bare paperclip.
+		await composer.click();
+		await expect.poll(height).toBeGreaterThan(2.9 * line);
+		const attach = form.locator('[data-terminay-bot-attach]');
+		await expect(attach).toBeVisible();
+		await expect(attach).toHaveAccessibleName('Attach files');
+		await expect(attach).toHaveText('');
+		await expect(form.locator('[data-terminay-bot-send]')).toBeVisible();
+		await shot('quiet-open');
+
+		// Leaving it empty folds it; a draft keeps it open.
+		await header.locator('[data-terminay-bot-name]').click();
+		await expect.poll(height).toBeLessThan(1.5 * line);
+		await composer.fill('a draft');
+		await header.locator('[data-terminay-bot-name]').click();
+		await expect(form.locator('[data-terminay-bot-send]')).toBeVisible();
+		await composer.fill('');
+
+		// The header says what the bot is doing where the agent line was, and
+		// has no Disable bot or Chat/Configure switch.
+		await expect(header.locator('[data-terminay-bot-agent-line]')).toHaveCount(
+			0,
+		);
+		await expect(
+			header.getByRole('button', { name: 'Disable bot' }),
+		).toHaveCount(0);
+		await expect(header.locator('[data-terminay-bot-mode-button]')).toHaveCount(
+			0,
+		);
+		await send(tab, 'hold');
+		const status = header.locator('[data-terminay-bot-status-line]');
+		await expect(status).toHaveText('Working · 1 session active', {
+			timeout: 30_000,
+		});
+
+		// One cog opens the bot menu, joined to it.
+		const menuButton = header.locator('[data-terminay-bot-menu]');
+		await expect(menuButton).toHaveAccessibleName('Bot menu');
+		await menuButton.click();
+		const menu = mainWindow.getByRole('menu', { name: 'Bot menu' });
+		await expectBleedsIntoButton(menuButton, menu, 'bot menu');
+		await expect(menu.locator('.tds-item-label')).toHaveText([
+			'Bot settings',
+			'Clear all unreads',
+			'Stop all sessions',
+			'Disable bot',
+			'Clear chat…',
+		]);
+		await shot('quiet-menu');
+
+		// Stop all sessions stops the held one.
+		await menu.getByRole('menuitem', { name: /Stop all sessions/ }).click();
+		await expect(status).not.toContainText('active', { timeout: 30_000 });
+
+		// Bot settings opens the bot's settings in a tab of their own, and the
+		// chat's tab stays open.
+		await menuButton.click();
+		await menu.getByRole('menuitem', { name: /Bot settings/ }).click();
+		await expect(homeTabChip(mainWindow, 'bot-settings:')).toHaveCount(1);
+		await expect(homeTabChip(mainWindow, 'bot-settings:')).toContainText(
+			'Plover settings',
+		);
+		await expect(homeTabChip(mainWindow, 'bot:')).toHaveCount(1);
+		const settingsTab = frontHomeTab(mainWindow);
+		await expect(
+			settingsTab.locator('[data-terminay-bot-config-tab="profile"]'),
+		).toBeVisible();
+		await expect(
+			settingsTab.locator('[data-terminay-bot-sidebar-toggle]'),
+		).toHaveCount(0);
+		await shot('quiet-settings-tab');
+	});
+
 	test('the composer grows with its text to a maximum, then scrolls, and shrinks when sent', async ({
 		mainWindow,
 		tempDir,
@@ -4261,7 +4395,14 @@ test.describe('Home: Bots', () => {
 		const lines = (count: number) =>
 			Array.from({ length: count }, (_, i) => `line ${i + 1}`).join('\n');
 
-		// Empty: three lines, nothing to scroll.
+		// Empty and focused: three lines, nothing to scroll.
+		await composer.click();
+		await expect(
+			tab.locator('[data-terminay-bot-composer-form]'),
+		).toHaveAttribute('data-folded', 'false');
+		await expect
+			.poll(async () => (await box()).height)
+			.toBeGreaterThan(2.9 * 19.5);
 		const empty = await box();
 		expect(empty.line).toBeCloseTo(19.5, 0);
 		expect(Math.abs(empty.height - 3 * empty.line)).toBeLessThan(2);
@@ -4410,8 +4551,10 @@ test.describe('Home: Bots', () => {
 			);
 
 		// Attach with the paperclip button, through the file picker.
+		// The composer opens, and shows its controls, when focused.
+		await tab.locator('[data-terminay-bot-composer]').first().focus();
 		const chooser = mainWindow.waitForEvent('filechooser');
-		await tab.locator('[data-terminay-bot-attach]').click();
+		await tab.locator('[data-terminay-bot-attach]').first().click();
 		await (await chooser).setFiles({
 			name: 'blue.png',
 			mimeType: 'image/png',
@@ -4862,8 +5005,10 @@ test.describe('Home: Bots', () => {
 		);
 		await expect(pending('file')).toHaveCount(0);
 		await expect(input).not.toHaveAttribute('accept', /.+/);
+		// The composer opens, and shows its controls, when focused.
+		await tab.locator('[data-terminay-bot-composer]').first().focus();
 		const chooser = mainWindow.waitForEvent('filechooser');
-		await tab.locator('[data-terminay-bot-attach]').click();
+		await tab.locator('[data-terminay-bot-attach]').first().click();
 		await (await chooser).setFiles({
 			name: 'logs.zip',
 			mimeType: 'application/zip',
@@ -5282,7 +5427,7 @@ test.describe('Home: Bots', () => {
 		});
 
 		// Leaving Chat stops the sound.
-		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await settings(tab);
 		await chat(tab);
 		await expect(card('take.wav')).toBeVisible({ timeout: 30_000 });
 		await expect(
@@ -5413,9 +5558,7 @@ test.describe('Home: Bots', () => {
 				await relaunched.electronApp.firstWindow(),
 			);
 			const again = await openBotChat(window, 'Plover');
-			await again
-				.locator('[data-terminay-bot-mode-button="configure"]')
-				.click();
+			await settings(again);
 			await again.locator('[data-terminay-bot-config-tab="sessions"]').click();
 			await expect(
 				again.locator('[data-terminay-bot-session-state="interrupted"]'),
@@ -5603,8 +5746,7 @@ test.describe('Home: Bots', () => {
 		// Dismiss hides it, and it stays hidden after reopening Chat.
 		await warnings.locator('[data-terminay-bot-start-failure-dismiss]').click();
 		await expect(warnings).toHaveCount(0);
-		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
-		await chat(tab);
+		await reopenChat(tab);
 		await expect(tab.locator('[data-terminay-bot-transcript]')).toContainText(
 			'first try',
 		);
@@ -5614,7 +5756,7 @@ test.describe('Home: Bots', () => {
 		// Fail again, sign in, then Retry the same message.
 		await send(tab, 'hello again');
 		await expect(warnings).toHaveCount(1);
-		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await settings(tab);
 		await tab.locator('[data-terminay-bot-config-tab="agent"]').click();
 		await signInWithApiKey(tab);
 		await chat(tab);
@@ -5674,15 +5816,12 @@ test('generic command source editor tests without sessions and Disable blocks ma
 	await expect(row).toBeVisible();
 	await row.getByRole('button', { name: 'Run now', exact: true }).click();
 	await expect(row).toContainText('Completed', { timeout: 30000 });
-	await tab.getByRole('button', { name: 'Disable bot', exact: true }).click();
+	await botMenu(tab, 'availability');
 	await expect(tab).toContainText('Sources and automatic wake-ups are paused');
 	await expect(
 		row.getByRole('button', { name: 'Run now', exact: true }),
 	).toBeDisabled();
-	await tab
-		.locator('[data-terminay-bot-header]')
-		.getByRole('button', { name: 'Enable bot', exact: true })
-		.click();
+	await botMenu(tab, 'availability');
 	await expect(
 		row.getByRole('button', { name: 'Run now', exact: true }),
 	).toBeEnabled();

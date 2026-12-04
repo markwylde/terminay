@@ -24,7 +24,7 @@ import type { BotEnvironmentSubTab } from './BotEnvironmentPanel';
 import { BotHistoryEdge } from './BotHistoryEdge';
 import { BotPaneSeparator } from './BotPaneSeparator';
 import { BotStartFailures } from './BotStartFailures';
-import type { BotConfigTab } from './BotTab';
+import type { BotChatActions, BotConfigTab } from './BotTab';
 import { BotThreadPanel } from './BotThreadPanel';
 import {
 	BotTranscript,
@@ -32,7 +32,6 @@ import {
 	type TranscriptThread,
 } from './BotTranscript';
 import type { BotActionReveal } from './botActions';
-import { isActiveSession } from './botsModel';
 import { appendQuote, quoteMessage } from './quoteMessage';
 import {
 	deleteLabel,
@@ -56,7 +55,7 @@ export function BotChat({
 	bot,
 	sessions,
 	environment,
-	onSessionChange,
+	onOpenSession,
 	draft,
 	onDraftChange,
 	onConfigure,
@@ -68,6 +67,7 @@ export function BotChat({
 	onThreadOpen,
 	interaction,
 	onRevealAction,
+	onActions,
 }: Readonly<{
 	/** Reveal what a recorded Terminay action touched (ADR-0134); a trigger is
 	 * handled here. Without it, action rows offer no other link. */
@@ -76,8 +76,8 @@ export function BotChat({
 	bot: BotProfile;
 	sessions: readonly BotSessionRecord[];
 	environment: string;
-	sessionId: string | undefined;
-	onSessionChange: (id: string | undefined) => void;
+	/** Show one of the bot's sessions in its settings. */
+	onOpenSession: (id: string) => void;
 	draft: string;
 	onDraftChange: (value: string) => void;
 	onConfigure: (tab: BotConfigTab, sub?: BotEnvironmentSubTab) => void;
@@ -93,6 +93,8 @@ export function BotChat({
 	onThreadOpen?: (open: boolean) => void;
 	/** Counts what the user has done with this bot; see `BotTab`. */
 	interaction: number;
+	/** Told what the header's bot menu can do in this chat, as it changes. */
+	onActions?: (actions: BotChatActions | undefined) => void;
 }>) {
 	const row = useBotPaneRow();
 	const rail = useBotPaneWidth('botsRail', row);
@@ -347,6 +349,16 @@ export function BotChat({
 	// Read position: snapshotted when Chat is entered so the divider stays put
 	// while the user reads; written back when they leave.
 	const [readThrough, setReadThrough] = useState<number>();
+	// Threads opened since Chat was entered: no longer new on this device.
+	const [openedThreads, setOpenedThreads] = useState<ReadonlySet<string>>(
+		() => new Set(),
+	);
+	useEffect(() => {
+		if (thread === undefined) return;
+		setOpenedThreads((current) =>
+			current.has(thread) ? current : new Set(current).add(thread),
+		);
+	}, [thread]);
 	const [shown, setShown] = useState(
 		() => document.visibilityState !== 'hidden',
 	);
@@ -362,6 +374,7 @@ export function BotChat({
 		if (!here) return;
 		const id = bot.id;
 		setReadThrough(recallBotChatRead(id));
+		setOpenedThreads(new Set());
 		jumpPending.current = true;
 		return () => {
 			if (latestRef.current !== undefined)
@@ -446,10 +459,15 @@ export function BotChat({
 			if (m.thread?.replyCount)
 				found.set(m.id, {
 					summary: m.thread,
-					isNew: threadIsNew(m.thread, readThrough),
+					isNew: threadIsNew(m.thread, readThrough) && !openedThreads.has(m.id),
 				});
 		return found;
-	}, [ordered, readThrough]);
+	}, [ordered, readThrough, openedThreads]);
+	// Roots of threads with replies this device has not read, oldest first.
+	const newThreads = useMemo(
+		() => [...threads].filter(([, each]) => each.isNew).map(([root]) => root),
+		[threads],
+	);
 	useLayoutEffect(() => {
 		const viewport = scroller.current;
 		if (!visible || !viewport) return;
@@ -464,10 +482,14 @@ export function BotChat({
 					line.getBoundingClientRect().top -
 					viewport.getBoundingClientRect().top +
 					viewport.scrollTop;
+				// The unread-threads band is pinned over the top of the viewport.
+				const band =
+					viewport.querySelector<HTMLElement>('.bots-unread-threads')
+						?.offsetHeight ?? 0;
 				// Open at the divider only when the unread run would not fit.
-				if (viewport.scrollHeight - top > viewport.clientHeight) {
+				if (viewport.scrollHeight - top > viewport.clientHeight - band) {
 					pinned.current = false;
-					viewport.scrollTop = Math.max(0, top - 16);
+					viewport.scrollTop = Math.max(0, top - 16 - band);
 					return;
 				}
 			}
@@ -490,7 +512,6 @@ export function BotChat({
 		observer.observe(viewport);
 		return () => observer.disconnect();
 	}, [visible]);
-	const active = sessions.filter(isActiveSession);
 	const act = async (work: () => Promise<unknown>) => {
 		setMutating(true);
 		setError(undefined);
@@ -517,6 +538,45 @@ export function BotChat({
 				setPanelSeen(undefined);
 			}),
 		);
+	};
+	// Everything this view has observed becomes read on this device, and the
+	// bot's posts through it are acknowledged for every client.
+	const clearUnreads = () => {
+		if (latest === undefined) return;
+		// Through every reply Chat counts as new, including those under roots
+		// loaded by scrolling back, which `latest` leaves out.
+		const through = ordered.reduce(
+			(most, m) => Math.max(most, m.thread?.lastBotReplySequence ?? 0),
+			latest,
+		);
+		setReadThrough(through);
+		rememberBotChatRead(bot.id, through);
+		const last = acknowledged.current;
+		if (last?.botId === bot.id && last.through >= through) return;
+		acknowledged.current = { botId: bot.id, through };
+		void client.acknowledge(bot.id, through).catch(() => {
+			if (acknowledged.current?.through === through)
+				acknowledged.current = last;
+		});
+	};
+	const openNewThread = (root: string) => {
+		openThread(root);
+		pinned.current = false;
+		const viewport = scroller.current;
+		const message = transcript.current?.querySelector<HTMLElement>(
+			`[data-terminay-message-key="${CSS.escape(root)}"]`,
+		);
+		if (!viewport || !message) return;
+		message.scrollIntoView({ block: 'nearest' });
+		// The band is pinned over the top of the viewport; keep the root clear of it.
+		const band =
+			viewport.querySelector<HTMLElement>('.bots-unread-threads')
+				?.offsetHeight ?? 0;
+		const above =
+			message.getBoundingClientRect().top -
+			viewport.getBoundingClientRect().top -
+			band;
+		if (above < 0) viewport.scrollTop += above;
 	};
 	const recover = async (message: BotMessage, action: 'retry' | 'dismiss') => {
 		if (recovering) return;
@@ -778,6 +838,22 @@ export function BotChat({
 			keyboard,
 		});
 	const signIn = () => onConfigure('agent');
+	// The header's bot menu reads these; its handlers always call this
+	// render's functions, and it is told again only when what it shows changes.
+	const handlers = useRef({ clearUnreads, clearChat });
+	handlers.current = { clearUnreads, clearChat };
+	const hasUnread = unread !== undefined || newThreads.length > 0;
+	const clearable = messages.size > 0;
+	useEffect(() => {
+		onActions?.({
+			unread: hasUnread,
+			clearUnreads: () => handlers.current.clearUnreads(),
+			clearable,
+			busy: mutating,
+			clearChat: () => void handlers.current.clearChat(),
+		});
+	}, [onActions, hasUnread, clearable, mutating]);
+	useEffect(() => () => onActions?.(undefined), [onActions]);
 	return (
 		<div
 			className={
@@ -917,6 +993,35 @@ export function BotChat({
 							pinned.current = true;
 					}}
 				>
+					{newThreads.length ? (
+						<div
+							className="bots-unread-threads"
+							data-terminay-bot-unread-threads={newThreads.length}
+						>
+							<span className="bots-unread-threads__text" role="status">
+								{newThreads.length === 1
+									? '1 thread with new replies'
+									: `${newThreads.length} threads with new replies`}
+							</span>
+							<Button
+								kind="quiet"
+								data-terminay-bot-unread-threads-open="true"
+								onClick={() => {
+									const next = newThreads[0];
+									if (next !== undefined) openNewThread(next);
+								}}
+							>
+								Open
+							</Button>
+							<Button
+								kind="quiet"
+								data-terminay-bot-unread-threads-read="true"
+								onClick={clearUnreads}
+							>
+								Mark all read
+							</Button>
+						</div>
+					) : null}
 					<BotHistoryEdge
 						sentinel={sentinel}
 						more={!!older}
@@ -987,24 +1092,6 @@ export function BotChat({
 					inputRef={mainComposerRef}
 					onPosted={posted}
 					onSignIn={signIn}
-					actions={
-						<>
-							{messages.size ? (
-								<Button
-									kind="quiet"
-									off={mutating}
-									onClick={() => void clearChat()}
-								>
-									Clear chat
-								</Button>
-							) : null}
-							<span className="bots-faint">
-								{active.length
-									? `${active.length} session${active.length === 1 ? '' : 's'} active`
-									: 'Ready'}
-							</span>
-						</>
-					}
 				/>
 			</div>
 			{thread ? (
@@ -1040,10 +1127,7 @@ export function BotChat({
 						environment={environment}
 						visible={visible}
 						onConfigure={onConfigure}
-						onExecution={(id) => {
-							onSessionChange(id);
-							onConfigure('sessions');
-						}}
+						onExecution={onOpenSession}
 					/>
 				</>
 			)}

@@ -88,7 +88,7 @@ export function BotsCompactPage({
 		target: Readonly<{
 			serverId: string;
 			botId: string;
-			mode: 'chat' | 'configure';
+			mode?: 'chat' | 'configure';
 			sessionId?: string;
 		}>,
 	) => void;
@@ -154,7 +154,6 @@ export function BotsCompactPage({
 								onOpenBot({
 									serverId: item.serverId,
 									botId: item.botId,
-									mode: 'chat',
 									sessionId: item.sessionId,
 								})
 							}

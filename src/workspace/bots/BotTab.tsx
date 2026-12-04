@@ -1,19 +1,20 @@
 import { BotRecovery } from './BotRecovery';
 /**
- * One bot's tab: Chat, or Configure with its Profile, Agent, Environment, Memories,
- * Triggers, and Sessions. The tab reads the same per-server projection as the
- * dashboard, so a card and its tab never disagree.
+ * One of a bot's two tabs: its chat, or its settings with Profile, Agent,
+ * Environment, Memories, Triggers, and Sessions. Each reads the same
+ * per-server projection as the dashboard, so a card and its tabs never
+ * disagree; links between them go through Home, which brings the other forward.
  */
 
 import {
 	Banner,
 	Body,
-	Button,
 	Dark,
 	EmptyState,
 	EntityHeader,
 	Icon,
 	MenuButton,
+	type MenuItem,
 	Page,
 	PageHeader,
 	type Place,
@@ -54,8 +55,9 @@ import {
 	type BotActivity,
 	botActivity,
 	ENVIRONMENT_STATUS,
+	isActiveSession,
 } from './botsModel';
-import type { BotTabHost } from './botTabHost';
+import type { BotTabHost, BotTabTarget, BotTabView } from './botTabHost';
 import type { BotPlaceInside } from './useBotPaneWidth';
 import { useBotRailVisible } from './useBotRailVisible';
 import type { ServerBots } from './useServerBots';
@@ -95,14 +97,33 @@ const CONFIG_ICONS: Readonly<Record<BotConfigTab, LucideIcon>> = {
 	sessions: History,
 };
 
+/** What Chat lets the header's bot menu do. */
+export type BotChatActions = Readonly<{
+	/** Anything is unread: a divider, or a thread marked new. */
+	unread: boolean;
+	clearUnreads: () => void;
+	/** The chat has messages to clear. */
+	clearable: boolean;
+	busy: boolean;
+	clearChat: () => void;
+}>;
+
+/** "1 session active", "2 sessions active". */
+export function activeWords(count: number): string {
+	return `${count} session${count === 1 ? '' : 's'} active`;
+}
+
 export function BotTab({
 	server,
 	botId,
+	view,
 	host,
 	onRevealAction,
 }: Readonly<{
 	server: ServerBots | undefined;
 	botId: string;
+	/** The bot's chat, or its settings. */
+	view: BotTabView;
 	host: BotTabHost;
 	/** Reveal what a bot's recorded Terminay action touched, on its server. */
 	onRevealAction?: (
@@ -110,13 +131,14 @@ export function BotTab({
 		target: BotActionTarget,
 	) => Promise<BotActionReveal>;
 }>) {
-	const [mode, setMode] = useState<'chat' | 'configure'>('chat');
+	const mode: Mode = view === 'chat' ? 'chat' : 'configure';
 	const [configTab, setConfigTab] = useState<BotConfigTab>('profile');
-	// Under 600px Configure's places are rows behind the back link; this says
-	// the rows are showing. A wide tab always shows a place.
-	const [index, setIndex] = useState(false);
+	// Under 600px the settings' places are rows behind the back link; this
+	// says the rows are showing. Settings opened without naming a place start
+	// on them. A wide tab always shows a place.
+	const [index, setIndex] = useState(true);
 	const [envTab, setEnvTab] = useState<BotEnvironmentSubTab>('overview');
-	const [chatSessionId, setChatSessionId] = useState<string>();
+	const [sessionId, setSessionId] = useState<string>();
 	// Sessions filtered to one trigger, entered from that trigger's Sessions
 	// action. The name is the one the trigger had when the filter was applied.
 	const [sessionsTrigger, setSessionsTrigger] = useState<SessionsTrigger>();
@@ -132,6 +154,7 @@ export function BotTab({
 	// whether a thread's panel is in the rail's place, which Chat reports.
 	const [railVisible, setRailVisible] = useBotRailVisible();
 	const [threadOpen, setThreadOpen] = useState(false);
+	const [chatActions, setChatActions] = useState<BotChatActions>();
 	const [availabilityError, setAvailabilityError] = useState<string>();
 	// How many times the user has done something with this bot: asked for it,
 	// or pressed a pointer or key inside its tab. Only this acknowledges its
@@ -146,9 +169,11 @@ export function BotTab({
 	const seen = useRef(false);
 	const counts = useTabCounts(server, botId, mode === 'configure', sessions);
 
+	const name = bot?.name;
 	useEffect(() => {
-		if (bot !== undefined) setTitle(bot.name);
-	}, [bot, setTitle]);
+		if (name !== undefined)
+			setTitle(view === 'chat' ? name : `${name} settings`);
+	}, [name, view, setTitle]);
 
 	// A bot that was shown and then vanished from a ready projection was
 	// deleted, here or on another device.
@@ -160,23 +185,35 @@ export function BotTab({
 
 	useEffect(() => {
 		if (server === undefined) return;
-		return subscribeBotFocus(server.serverId, botId, (target) => {
+		return subscribeBotFocus(server.serverId, botId, view, (target) => {
 			setInteraction((count) => count + 1);
-			if (target.mode !== undefined) setMode(target.mode);
+			if (target.messageId !== undefined) setMessageFocus(target.messageId);
+			// Settings asked for without a place or session open on the list of
+			// places, as a new settings tab does.
+			if (
+				target.configTab === undefined &&
+				target.sessionId === undefined &&
+				target.mode === 'configure'
+			)
+				setIndex(true);
 			if (target.configTab !== undefined) {
-				setMode('configure');
+				if (target.configTab === 'sessions') setSessionsTrigger(undefined);
+				setMemoryIndexRequest(
+					target.memoryIndex ? (count) => (count ?? 0) + 1 : undefined,
+				);
 				setConfigTab(target.configTab);
+				if (target.environmentTab !== undefined)
+					setEnvTab(target.environmentTab);
 				setIndex(false);
 			}
 			if (target.sessionId !== undefined) {
 				setSessionsTrigger(undefined);
-				setMode('configure');
 				setConfigTab('sessions');
 				setIndex(false);
-				setChatSessionId(target.sessionId);
+				setSessionId(target.sessionId);
 			}
 		});
-	}, [server, botId]);
+	}, [server, botId, view]);
 
 	if (server === undefined)
 		return (
@@ -225,6 +262,72 @@ export function BotTab({
 									: 'Could not change bot availability',
 							),
 						);
+	const active = sessions.filter(isActiveSession);
+	const open = (target: Omit<BotTabTarget, 'serverId' | 'botId'>) =>
+		host.openBot({ serverId: server.serverId, botId: bot.id, ...target });
+	const stopAll = () =>
+		void Promise.allSettled(
+			active.map((session) =>
+				server.client.control(bot.id, session.id, 'stop'),
+			),
+		).then(() => server.refreshBot(bot.id));
+	const menu: MenuItem[] = [
+		view === 'chat'
+			? {
+					id: 'settings',
+					label: 'Bot settings',
+					onSelect: () => open({ mode: 'configure' }),
+					data: { 'data-terminay-bot-menu-item': 'settings' },
+				}
+			: {
+					id: 'chat',
+					label: 'Chat',
+					onSelect: () => open({ mode: 'chat' }),
+					data: { 'data-terminay-bot-menu-item': 'chat' },
+				},
+		...(view === 'chat'
+			? [
+					{
+						id: 'unreads',
+						label: 'Clear all unreads',
+						...(chatActions?.unread ? {} : { off: 'Nothing is unread' }),
+						onSelect: () => chatActions?.clearUnreads(),
+						data: { 'data-terminay-bot-menu-item': 'unreads' } as const,
+					},
+				]
+			: []),
+		{
+			id: 'stop',
+			label: 'Stop all sessions',
+			...(active.length ? {} : { off: 'No session is running' }),
+			onSelect: stopAll,
+			data: { 'data-terminay-bot-menu-item': 'stop' },
+		},
+		...(toggleAvailability === undefined
+			? []
+			: [
+					{
+						id: 'availability',
+						label: bot.enabled === false ? 'Enable bot' : 'Disable bot',
+						line: true,
+						onSelect: toggleAvailability,
+						data: { 'data-terminay-bot-menu-item': 'availability' } as const,
+					},
+				]),
+		...(view === 'chat' && chatActions?.clearable
+			? [
+					{
+						id: 'clear',
+						label: 'Clear chat…',
+						danger: true,
+						line: true,
+						...(chatActions.busy ? { off: 'Busy' } : {}),
+						onSelect: chatActions.clearChat,
+						data: { 'data-terminay-bot-menu-item': 'clear' } as const,
+					},
+				]
+			: []),
+	];
 	const openTab = (tab: BotConfigTab) => {
 		if (tab === 'sessions') setSessionsTrigger(undefined);
 		setMemoryIndexRequest(undefined);
@@ -257,18 +360,9 @@ export function BotTab({
 					<BotTabHeader
 						bot={bot}
 						activity={activity}
-						agentLine={
-							<>
-								{agent?.displayName ?? bot.agentId}
-								{' / '}
-								{bot.modelId ?? 'Default model'}
-								{' · container '}
-								<code>{`terminay-bot-${bot.id}`}</code>
-							</>
-						}
+						active={active.length}
 						mode={mode}
-						onMode={setMode}
-						onToggleEnabled={toggleAvailability}
+						menu={menu}
 						places={places}
 						place={configTab}
 						onPlace={(tab) => openTab(tab as BotConfigTab)}
@@ -313,8 +407,10 @@ export function BotTab({
 										bot={bot}
 										sessions={sessions}
 										environment={environment}
-										sessionId={chatSessionId}
-										onSessionChange={setChatSessionId}
+										onOpenSession={(id) =>
+											open({ configTab: 'sessions', sessionId: id })
+										}
+										onActions={setChatActions}
 										draft={draft}
 										onDraftChange={setDraft}
 										visible={host.isVisible}
@@ -327,19 +423,17 @@ export function BotTab({
 														onRevealAction(server.serverId, target),
 												}
 											: {})}
-										onConfigure={(tab, sub) => {
-											openTab(tab);
-											if (sub !== undefined) setEnvTab(sub);
-											setMode('configure');
-										}}
+										onConfigure={(tab, sub) =>
+											open({
+												configTab: tab,
+												...(sub === undefined ? {} : { environmentTab: sub }),
+											})
+										}
 										focusMessageId={messageFocus}
 										onMessageFocused={() => setMessageFocus(undefined)}
-										onOpenMemoryIndex={() => {
-											setMemoryIndexRequest((count) => (count ?? 0) + 1);
-											setConfigTab('memories');
-											setIndex(false);
-											setMode('configure');
-										}}
+										onOpenMemoryIndex={() =>
+											open({ configTab: 'memories', memoryIndex: true })
+										}
 									/>
 								) : showIndex ? (
 									<Body>
@@ -379,7 +473,7 @@ export function BotTab({
 												bot={bot}
 												onShowSessions={(trigger) => {
 													setSessionsTrigger(trigger);
-													setChatSessionId(undefined);
+													setSessionId(undefined);
 													setConfigTab('sessions');
 												}}
 											/>
@@ -387,19 +481,15 @@ export function BotTab({
 											<BotSessionsPanel
 												onInside={setListInside}
 												onOpenTriggers={() => setConfigTab('triggers')}
-												selectedId={chatSessionId}
+												selectedId={sessionId}
 												server={server}
 												bot={bot}
 												trigger={sessionsTrigger}
 												onClearTrigger={() => setSessionsTrigger(undefined)}
-												onOpenInChat={(sessionId) => {
-													setChatSessionId(sessionId);
-													setMode('chat');
-												}}
-												onOpenMessage={(messageId) => {
-													setMessageFocus(messageId);
-													setMode('chat');
-												}}
+												onOpenInChat={() => open({ mode: 'chat' })}
+												onOpenMessage={(messageId) =>
+													open({ mode: 'chat', messageId })
+												}
 											/>
 										)}
 									</div>
@@ -416,19 +506,18 @@ export function BotTab({
 type Mode = 'chat' | 'configure';
 
 /**
- * The bot's header, kept on screen at every depth, then what is under it.
- * From 600px it names the agent and offers the two views, Disable bot, and
- * in Chat the context rail's toggle; under 600px, where Chat has no rail, the
- * views and Disable bot are in one menu, and Configure's places are rows
+ * The bot's header, kept on screen at every depth, then what is under it. It
+ * names the bot and says what it is doing; every action is in the bot menu
+ * at its end, with the context rail's toggle after it in a wide chat. In
+ * settings, the places follow as tabs from 600px, and under 600px as rows
  * behind a back link.
  */
 function BotTabHeader({
 	bot,
 	activity,
-	agentLine,
+	active,
 	mode,
-	onMode,
-	onToggleEnabled,
+	menu,
 	places,
 	place,
 	onPlace,
@@ -440,11 +529,10 @@ function BotTabHeader({
 }: Readonly<{
 	bot: BotProfile;
 	activity: BotActivity;
-	agentLine: ReactNode;
+	/** How many of the bot's sessions are active: queued, running or waiting. */
+	active: number;
 	mode: Mode;
-	onMode: (mode: Mode) => void;
-	/** Absent when the server cannot change a bot's availability. */
-	onToggleEnabled: (() => void) | undefined;
+	menu: MenuItem[];
 	places: Place[];
 	place: string;
 	onPlace: (place: string) => void;
@@ -453,116 +541,64 @@ function BotTabHeader({
 	/** The phone's list of places is showing in place of one of them. */
 	index: boolean;
 	onIndex: () => void;
-	/** The context rail's toggle; absent outside Chat and while a thread is open. */
+	/** The context rail's toggle; absent in settings and while a thread is open. */
 	sidebar: Readonly<{ open: boolean; onToggle: () => void }> | undefined;
 	children: (showIndex: boolean) => ReactNode;
 }>) {
 	const wide = usePageWide();
 	const disabled = bot.enabled === false;
-	const availability = disabled ? 'Enable bot' : 'Disable bot';
 	const shown = places.find((each) => each.id === place);
 	const showIndex = !wide && index;
+	const status = disabled ? (
+		<Status status="stopped" detail="turned off" />
+	) : (
+		<Status status={activity} />
+	);
 	return (
 		<>
 			<div className="tds-header" data-terminay-bot-header="true">
 				<EntityHeader
 					name={
 						<>
-							<span data-terminay-bot-name="true">{bot.name}</span>
-							{wide ? (
-								<span
-									className="bots-tab__agent"
-									data-terminay-bot-agent-line="true"
-								>
-									{agentLine}
-								</span>
-							) : null}
+							<span className="bots-tab__name" data-terminay-bot-name="true">
+								{bot.name}
+							</span>
+							<span
+								className="bots-tab__status"
+								data-terminay-bot-status-line="true"
+								aria-hidden="true"
+							>
+								{status}
+								{!disabled && active > 0 ? ` · ${activeWords(active)}` : null}
+							</span>
 						</>
 					}
 					avatar={<BotAvatar bot={bot} activity={activity} size="hd" />}
 					status={
 						<span
-							className={wide || disabled ? undefined : 'tds-sr'}
+							className="tds-sr"
 							data-terminay-bot-status={disabled ? 'disabled' : activity}
 						>
-							{disabled ? (
-								<Status status="stopped" detail="turned off" />
-							) : (
-								<Status status={activity} />
-							)}
+							{status}
+							{!disabled && active > 0 ? `, ${activeWords(active)}` : null}
 						</span>
 					}
 					actions={
-						wide ? (
-							<>
-								{onToggleEnabled === undefined ? null : (
-									<Button onClick={onToggleEnabled}>{availability}</Button>
-								)}
-								<fieldset className="bots-tab__views" aria-label="Bot view">
-									<Button
-										pressed={mode === 'chat'}
-										onClick={() => onMode('chat')}
-										data-terminay-bot-mode-button="chat"
-									>
-										Chat
-									</Button>
-									<Button
-										pressed={mode === 'configure'}
-										onClick={() => onMode('configure')}
-										data-terminay-bot-mode-button="configure"
-									>
-										Configure
-									</Button>
-								</fieldset>
-								{sidebar === undefined ? null : (
-									<SidebarToggle
-										open={sidebar.open}
-										onClick={sidebar.onToggle}
-										data-terminay-bot-sidebar-toggle="true"
-									/>
-								)}
-							</>
-						) : (
+						<>
 							<MenuButton
-								icon="more"
-								label="Bot settings"
-								data={{ 'data-terminay-bot-settings': 'true' }}
-								items={[
-									{
-										id: 'chat',
-										label: 'Chat',
-										checked: mode === 'chat',
-										onSelect: () => onMode('chat'),
-										data: { 'data-terminay-bot-settings-item': 'chat' },
-									},
-									{
-										id: 'configure',
-										label: 'Configure',
-										checked: mode === 'configure',
-										onSelect: () => {
-											// The menu is the narrow tab's way in, and it names no
-											// place, so Configure opens on the list of places.
-											if (mode === 'chat') onIndex();
-											onMode('configure');
-										},
-										data: { 'data-terminay-bot-settings-item': 'configure' },
-									},
-									...(onToggleEnabled === undefined
-										? []
-										: [
-												{
-													id: 'availability',
-													label: availability,
-													line: true,
-													onSelect: onToggleEnabled,
-													data: {
-														'data-terminay-bot-settings-item': 'availability',
-													} as const,
-												},
-											]),
-								]}
+								icon="settings"
+								label="Bot menu"
+								data={{ 'data-terminay-bot-menu': 'true' }}
+								items={menu}
 							/>
-						)
+							{wide && sidebar !== undefined ? (
+								<SidebarToggle
+									open={sidebar.open}
+									onClick={sidebar.onToggle}
+									data-terminay-bot-sidebar-toggle="true"
+								/>
+							) : null}
+						</>
 					}
 				/>
 				{mode !== 'configure' ? null : inside !== undefined &&

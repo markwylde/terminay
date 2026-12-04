@@ -257,7 +257,7 @@ test('the dashboard shows each bot as a card, and filters them', async () => {
 	}
 });
 
-test('cards update live, and Needs you opens the session in its bot tab', async () => {
+test('cards update live, and Needs you opens the session in its bot settings tab', async () => {
 	const page = await open(FLEET);
 	try {
 		const finch = page.locator(`[data-terminay-bot-card="${FINCH}"]`);
@@ -281,7 +281,6 @@ test('cards update live, and Needs you opens the session in its bot tab', async 
 		assert.deepEqual(opened.at(-1), {
 			serverId: 'local',
 			botId: OWL,
-			mode: 'chat',
 			sessionId: 's-owl',
 		});
 	} finally {
@@ -467,11 +466,17 @@ test('sending remains available while another execution is running', async () =>
 	}
 });
 
+/** Opens a bot item from the cog menu at the end of the bot's header. */
+async function botMenu(page, item) {
+	await page.locator('[data-terminay-bot-menu]').click();
+	await page.locator(`[data-terminay-bot-menu-item="${item}"]`).click();
+}
+
 test('the tab keeps its mode, configure tab, and unsent text', async () => {
 	const page = await open(TAB());
 	try {
 		await page.locator('[data-terminay-bot-composer]').fill('half a thought');
-		await page.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await botMenu(page, 'settings');
 		assert.equal(
 			await page
 				.locator('[data-terminay-bot-config-tab="profile"]')
@@ -480,12 +485,12 @@ test('the tab keeps its mode, configure tab, and unsent text', async () => {
 		);
 		assert.equal(await page.locator('.bots-rail').count(), 0);
 		await page.locator('[data-terminay-bot-config-tab="memories"]').click();
-		await page.locator('[data-terminay-bot-mode-button="chat"]').click();
+		await botMenu(page, 'chat');
 		assert.equal(
 			await page.locator('[data-terminay-bot-composer]').inputValue(),
 			'half a thought',
 		);
-		await page.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await botMenu(page, 'settings');
 		assert.equal(
 			await page
 				.locator('[data-terminay-bot-config-tab="memories"]')
@@ -509,7 +514,7 @@ function described(control) {
 /** Configure › Agent: the agent, its sign-in and its access. */
 async function agentTab(patch) {
 	const page = await open(TAB(patch));
-	await page.locator('[data-terminay-bot-mode-button="configure"]').click();
+	await botMenu(page, 'settings');
 	await page.locator('[data-terminay-bot-config-tab="agent"]').click();
 	await page.locator('[data-terminay-bot-panel="agent"]').waitFor();
 	return page;
@@ -1081,7 +1086,7 @@ test('a device-signed-in bot can choose it and sign out', async () => {
 
 async function environment(sub, patch = {}) {
 	const page = await open(TAB(patch));
-	await page.locator('[data-terminay-bot-mode-button="configure"]').click();
+	await botMenu(page, 'settings');
 	await page.locator('[data-terminay-bot-config-tab="environment"]').click();
 	// Overview is the Environment place itself; the other views open from its rows.
 	if (sub !== 'overview')
@@ -1827,7 +1832,7 @@ test('Containers keeps actions scoped and removal uses a cancelable confirmation
 
 async function configure(tab, patch = {}) {
 	const page = await open(TAB(patch));
-	await page.locator('[data-terminay-bot-mode-button="configure"]').click();
+	await botMenu(page, 'settings');
 	await page.locator(`[data-terminay-bot-config-tab="${tab}"]`).click();
 	return page;
 }
@@ -2954,7 +2959,7 @@ test('right-click edits user messages, deletes assistant messages, and clear cha
 			).length,
 			1,
 		);
-		await page.getByRole('button', { name: 'Clear chat', exact: true }).click();
+		await botMenu(page, 'clear');
 		const dialogBox = await page.getByRole('alertdialog').boundingBox();
 		const viewport = page.viewportSize();
 		assert.ok(
@@ -2979,7 +2984,7 @@ test('right-click edits user messages, deletes assistant messages, and clear cha
 			).length,
 			0,
 		);
-		await page.getByRole('button', { name: 'Clear chat', exact: true }).click();
+		await botMenu(page, 'clear');
 		await page
 			.getByRole('alertdialog')
 			.getByRole('button', { name: 'Clear chat', exact: true })
@@ -3282,7 +3287,7 @@ test('an older page that lands after Clear chat leaves no trace', async () => {
 		});
 		await wheelUp(page);
 		await page.locator('[data-terminay-bot-history="loading"]').waitFor();
-		await page.getByRole('button', { name: 'Clear chat', exact: true }).click();
+		await botMenu(page, 'clear');
 		await page
 			.getByRole('alertdialog')
 			.getByRole('button', { name: 'Clear chat', exact: true })
@@ -3494,7 +3499,7 @@ const composerHeight = (composer) =>
 	composer.evaluate((el) => el.getBoundingClientRect().height);
 
 // These are browser component tests, not the Electron E2E suite.
-test('empty composer stays at three lines with a wrapped placeholder and a tiny viewport', async () => {
+test('an empty composer folds to one line until focused, then stays at three lines with a wrapped placeholder and a tiny viewport', async () => {
 	const page = await open(TAB({ bots: [bot(BIRD, 'W'.repeat(40))] }));
 	try {
 		const composer = page.locator('[data-terminay-bot-composer]');
@@ -3502,6 +3507,33 @@ test('empty composer stays at three lines with a wrapped placeholder and a tiny 
 		await page.locator('[data-terminay-bot-composer-form]').evaluate((el) => {
 			el.style.maxWidth = '200px';
 		});
+		// Folded: one line, its controls hidden and out of the Tab order.
+		await page.waitForFunction(() => {
+			const el = document.querySelector('[data-terminay-bot-composer]');
+			return (
+				Math.abs(
+					el.getBoundingClientRect().height -
+						Number.parseFloat(getComputedStyle(el).lineHeight),
+				) < 1
+			);
+		});
+		assert.equal(
+			await page
+				.locator('[data-terminay-bot-composer-form]')
+				.getAttribute('data-folded'),
+			'true',
+		);
+		assert.equal(
+			await page.locator('[data-terminay-bot-send]').isVisible(),
+			false,
+		);
+		await composer.click();
+		assert.equal(
+			await page
+				.locator('[data-terminay-bot-composer-form]')
+				.getAttribute('data-folded'),
+			'false',
+		);
 		await page.waitForFunction(() => {
 			const el = document.querySelector('[data-terminay-bot-composer]');
 			return (
@@ -3648,8 +3680,8 @@ test('Chat opens at the bottom without animation and follows delayed image layou
 			'auto',
 		);
 		await page.locator('.bots-msgs').evaluate((el) => (el.scrollTop = 0));
-		await page.locator('[data-terminay-bot-mode-button="configure"]').click();
-		await page.locator('[data-terminay-bot-mode-button="chat"]').click();
+		await botMenu(page, 'settings');
+		await botMenu(page, 'chat');
 		await atChatBottom(page);
 		// Returning from a hidden Home tab also starts at the latest message.
 		await page.locator('.bots-msgs').evaluate((el) => (el.scrollTop = 0));
@@ -3756,9 +3788,7 @@ for (const reason of ['not-running', 'engine-changed'])
 				reason === 'not-running' ? /Start it/ : /Use this engine/,
 			);
 			await recovery.getByRole('button', { name: 'Check again' }).click();
-			await page
-				.getByRole('button', { name: 'Configure', exact: true })
-				.click();
+			await botMenu(page, 'settings');
 			for (const tab of ['environment', 'sessions']) {
 				await page.locator(`[data-terminay-bot-config-tab="${tab}"]`).click();
 				assert.equal(await recovery.isVisible(), true);
@@ -4503,9 +4533,7 @@ test('bots default to Chara Critter avatars, Profile switches between Critter an
 	// 2. Profile: Critter default with live preview on rename, switch to Character & save.
 	const profilePage = await open(TAB());
 	try {
-		await profilePage
-			.locator('[data-terminay-bot-mode-button="configure"]')
-			.click();
+		await botMenu(profilePage, 'settings');
 		await profilePage.locator('[data-terminay-bot-panel="profile"]').waitFor();
 		const picker = profilePage.locator('[data-terminay-bot-avatar-picker]');
 		assert.equal(await picked(picker, 'Avatar'), 'critter');
@@ -5030,6 +5058,138 @@ test('the images of a message are read one at a time', async () => {
 		const reads = await page.evaluate(() => window.__reads);
 		assert.ok(reads.total >= 4);
 		assert.equal(reads.most, 1);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a band pinned above Chat counts threads with new replies, opens the next one, and marks them all read', async () => {
+	const thread = (sequence) => ({
+		replyCount: 1,
+		lastReplyAt: 0,
+		lastReplySequence: sequence,
+		lastBotReplySequence: sequence,
+		authors: ['bot'],
+	});
+	const rows = [
+		{ author: 'user', text: 'First question', thread: thread(5) },
+		{ author: 'bot', text: 'First answer' },
+		{ author: 'user', text: 'Second question', thread: thread(6) },
+		{ author: 'bot', text: 'Second answer' },
+		{ author: 'bot', threadId: 'm1', text: 'A reply in the first thread' },
+		{ author: 'bot', threadId: 'm3', text: 'A reply in the second thread' },
+	];
+	// This device last left Chat after the four top-level messages.
+	const page = await open(
+		TAB({ messages: { [BIRD]: rows }, botReads: { [BIRD]: 4 } }),
+	);
+	try {
+		const band = page.locator('[data-terminay-bot-unread-threads]');
+		await band.waitFor();
+		// Only the words are a live region, not the buttons beside them.
+		assert.equal(
+			await band.locator('[role="status"]').innerText(),
+			'2 threads with new replies',
+		);
+		assert.match(await band.innerText(), /2 threads with new replies/);
+		// It is pinned at the top of the transcript's scroller.
+		assert.equal(
+			await band.evaluate((el) => getComputedStyle(el).position),
+			'sticky',
+		);
+		await shot(page, 'unread-threads-band');
+
+		// Open shows the next thread with new replies; the band counts one fewer.
+		await band.getByRole('button', { name: 'Open', exact: true }).click();
+		await page
+			.locator('[data-terminay-bot-thread]')
+			.getByText('A reply in the first thread', { exact: true })
+			.waitFor();
+		await page.waitForFunction(
+			() =>
+				document.querySelector('[data-terminay-bot-unread-threads]')?.dataset
+					.terminayBotUnreadThreads === '1',
+		);
+		assert.match(await band.innerText(), /1 thread with new replies/);
+
+		// Mark all read clears the band and acknowledges through the newest post.
+		await band
+			.getByRole('button', { name: 'Mark all read', exact: true })
+			.click();
+		await band.waitFor({ state: 'detached' });
+		await page.waitForFunction(() =>
+			window.__calls.some(
+				(c) =>
+					c.op === 'transport.command' &&
+					c.args[0] === 'bots.messages.acknowledge' &&
+					c.args[1].throughSequence >= 6,
+			),
+		);
+		assert.equal(
+			await page.locator('[data-terminay-bot-thread-new="true"]').count(),
+			0,
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+test('the bot menu clears every unread, stops every session, and offers Clear chat only in Chat', async () => {
+	// This device left Chat after the first message; three have come since.
+	const page = await open(
+		TAB({ messages: { [BIRD]: HISTORY(4) }, botReads: { [BIRD]: 1 } }),
+	);
+	try {
+		await page.locator('[data-terminay-bot-unread]').waitFor();
+		await page.locator('[data-terminay-bot-menu]').click();
+		const labels = await page
+			.locator('[data-terminay-bot-menu-item]')
+			.evaluateAll((items) =>
+				items.map((el) => el.dataset.terminayBotMenuItem),
+			);
+		assert.deepEqual(labels, [
+			'settings',
+			'unreads',
+			'stop',
+			'availability',
+			'clear',
+		]);
+		await page.keyboard.press('Escape');
+
+		// Clear all unreads takes the divider away and acknowledges every post.
+		await botMenu(page, 'unreads');
+		await page
+			.locator('[data-terminay-bot-unread]')
+			.waitFor({ state: 'detached' });
+		await page.waitForFunction(() =>
+			window.__calls.some(
+				(c) =>
+					c.op === 'transport.command' &&
+					c.args[0] === 'bots.messages.acknowledge' &&
+					c.args[1].throughSequence >= 4,
+			),
+		);
+
+		// Stop all sessions stops each active session.
+		await botMenu(page, 'stop');
+		await page.waitForFunction(() =>
+			window.__calls.some((c) => c.op === 'control'),
+		);
+		assert.deepEqual(
+			(await calls(page, 'control')).map((c) => c.args),
+			[[BIRD, 's1', 'stop']],
+		);
+		await botMenu(page, 'settings');
+		await page.locator('[data-terminay-bot-menu]').click();
+		assert.deepEqual(
+			await page
+				.locator('[data-terminay-bot-menu-item]')
+				.evaluateAll((items) =>
+					items.map((el) => el.dataset.terminayBotMenuItem),
+				),
+			['chat', 'stop', 'availability'],
+		);
+		await page.keyboard.press('Escape');
 	} finally {
 		await page.close();
 	}

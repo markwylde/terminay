@@ -98,7 +98,8 @@ export type HomeWidgetActions = Readonly<{
 		projectId: string,
 		agent: DashboardAgent,
 	) => void;
-	onOpenBot: (serverId: string, botId: string) => void;
+	/** Opens a bot's chat, or with a session, that session in its settings. */
+	onOpenBot: (serverId: string, botId: string, sessionId?: string) => void;
 	onActivateNotification: (item: TerminalActivityOverviewItem) => void;
 	onDismissNotification: (item: TerminalActivityOverviewItem) => void;
 	onDismissAllNotifications: () => void;
@@ -353,7 +354,7 @@ export function NeedsYouWidget({ overview, actions, now }: HomeWidgetProps) {
 									item.agent,
 								);
 							else if (item.kind === 'bot')
-								actions.onOpenBot(item.serverId, item.bot.id);
+								actions.onOpenBot(item.serverId, item.bot.id, item.sessionId);
 							else
 								actions.onActivatePanel(
 									item.serverId,
