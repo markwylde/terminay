@@ -346,6 +346,10 @@ export class TerminalService {
 	private sessionCounter = 0;
 	private subscriptionCounter = 0;
 	private stopping = false;
+	/** Sessions whose process is still starting, by id. Each promise settles
+	 * once the process has landed and been attached or ended, so a terminal
+	 * still starting holds its place and shutdown can wait for it (#735). */
+	private readonly spawning = new Map<string, Promise<void>>();
 
 	constructor(options: TerminalServiceOptions);
 	constructor(
@@ -703,13 +707,13 @@ export class TerminalService {
 		const sessionId =
 			options.sessionId ?? this.nextSessionId(options.projectId);
 		assertId(sessionId, 'sessionId');
-		if (this.sessionsById.has(sessionId))
+		if (this.sessionIdInUse(sessionId))
 			throw new TerminalServiceError(
 				'session_exists',
 				'terminal session already exists',
 				{ sessionId },
 			);
-		if (this.runningSessionCount() >= this.limits.maxSessions)
+		if (this.occupiedSessionCount() >= this.limits.maxSessions)
 			throw new TerminalServiceError(
 				'session_limit',
 				'terminal session limit reached',
@@ -781,37 +785,65 @@ export class TerminalService {
 			...(options.name === undefined ? {} : { name: options.name }),
 			...dimensions,
 		};
+		const release = this.reserveSpawn(sessionId);
+		let shutDownWhileStarting = false;
 		try {
 			const process = await spawn(this.ptyFactory, spawnOptions);
-			mutable.process = process;
-			if (
-				typeof process.pid === 'number' &&
-				Number.isSafeInteger(process.pid) &&
-				process.pid > 0
-			) {
-				mutable.pid = process.pid;
-				recordStreamDiagnostic('pty', 'shell_started', {
-					projectId: identity.projectId,
-					sessionId: identity.sessionId,
-					pid: process.pid,
-				});
-				try {
-					this.sessionLifecycle?.terminalStarted?.(identity, process.pid);
-				} catch {
-					/* observers cannot fail PTY creation */
+			if (this.stopping || mutable.status !== 'running') {
+				// Shutdown or a close ended this session while its process was
+				// starting. Nothing will supervise the process, so end it now.
+				await endLandedProcess(process);
+				shutDownWhileStarting = this.stopping;
+			} else {
+				mutable.process = process;
+				if (
+					typeof process.pid === 'number' &&
+					Number.isSafeInteger(process.pid) &&
+					process.pid > 0
+				) {
+					mutable.pid = process.pid;
+					recordStreamDiagnostic('pty', 'shell_started', {
+						projectId: identity.projectId,
+						sessionId: identity.sessionId,
+						pid: process.pid,
+					});
+					try {
+						this.sessionLifecycle?.terminalStarted?.(identity, process.pid);
+					} catch {
+						/* observers cannot fail PTY creation */
+					}
 				}
+				this.attachProcess(mutable, process);
 			}
-			this.attachProcess(mutable, process);
 		} catch (error) {
-			const message =
-				error instanceof Error ? error.message : 'PTY spawn failed';
-			this.finish(
-				mutable,
-				{ exitCode: 1, signal: null },
-				'spawn_error',
-				this.now(),
-				message,
-			);
+			if (this.stopping) {
+				shutDownWhileStarting = true;
+			} else {
+				const message =
+					error instanceof Error ? error.message : 'PTY spawn failed';
+				this.finish(
+					mutable,
+					{ exitCode: 1, signal: null },
+					'spawn_error',
+					this.now(),
+					message,
+				);
+			}
+		} finally {
+			release();
+		}
+		if (shutDownWhileStarting) {
+			// An ending shutdown already finished this session. A detaching one
+			// let it go without ending it, so what was prepared for it goes now.
+			if (mutable.status === 'running') {
+				try {
+					this.sessionLifecycle?.terminalExited(identity, { exitCode: 1 });
+				} catch {
+					/* lifecycle cleanup cannot replace the shutdown error */
+				}
+				this.notifyReleased(identity);
+			}
+			throw shutdownError(identity);
 		}
 		return new TerminalSessionHandle(this, mutable);
 	}
@@ -834,13 +866,13 @@ export class TerminalService {
 			);
 		assertId(launch.identity.projectId, 'projectId');
 		assertId(launch.identity.sessionId, 'sessionId');
-		if (this.sessionsById.has(launch.identity.sessionId))
+		if (this.sessionIdInUse(launch.identity.sessionId))
 			throw new TerminalServiceError(
 				'session_exists',
 				'terminal session already exists',
 				{ sessionId: launch.identity.sessionId },
 			);
-		if (this.runningSessionCount() >= this.limits.maxSessions)
+		if (this.occupiedSessionCount() >= this.limits.maxSessions)
 			throw new TerminalServiceError(
 				'session_limit',
 				'terminal session limit reached',
@@ -900,9 +932,19 @@ export class TerminalService {
 			env: { ...launch.env, ...(lifecycleEnvironment ?? {}) },
 			...dimensions,
 		};
+		// The place is held from here until the process has been attached or
+		// ended, so overlapping creates and shutdown both see it (#735).
+		const release = this.reserveSpawn(identity.sessionId);
+		let landedAfterShutdown = false;
 		try {
 			const process = await spawn(this.ptyFactory, spawnOptions);
 			mutable.process = process;
+			if (this.stopping) {
+				// Shutdown began while the process was starting and could not see
+				// it. Roll it back below rather than leave a PTY nothing will end.
+				landedAfterShutdown = true;
+				throw new Error('terminal service shut down during spawn');
+			}
 			if (
 				typeof process.pid === 'number' &&
 				Number.isSafeInteger(process.pid) &&
@@ -928,10 +970,11 @@ export class TerminalService {
 			// Development diagnostics are intentionally bounded to the same causal
 			// breadcrumb exposed to protocol clients. This makes an otherwise opaque
 			// remote PTY creation failure actionable without printing provider output.
-			console.error(
-				'[terminay-terminal-spawn]',
-				boundedSpawnFailureReason(error),
-			);
+			if (!landedAfterShutdown)
+				console.error(
+					'[terminay-terminal-spawn]',
+					boundedSpawnFailureReason(error),
+				);
 			this.sessionsById.delete(identity.sessionId);
 			const process = mutable.process;
 			if (process !== undefined) {
@@ -953,6 +996,7 @@ export class TerminalService {
 			}
 			// What was prepared for the session is let go with it.
 			this.notifyReleased(identity);
+			if (landedAfterShutdown) throw shutdownError(identity);
 			throw new TerminalServiceError(
 				'spawn_failed',
 				'The terminal process could not be started.',
@@ -968,6 +1012,8 @@ export class TerminalService {
 				},
 				{ cause: error },
 			);
+		} finally {
+			release();
 		}
 	}
 
@@ -991,13 +1037,13 @@ export class TerminalService {
 			);
 		assertId(identity.projectId, 'projectId');
 		assertId(identity.sessionId, 'sessionId');
-		if (this.sessionsById.has(identity.sessionId))
+		if (this.sessionIdInUse(identity.sessionId))
 			throw new TerminalServiceError(
 				'session_exists',
 				'terminal session already exists',
 				{ sessionId: identity.sessionId },
 			);
-		if (this.runningSessionCount() >= this.limits.maxSessions)
+		if (this.occupiedSessionCount() >= this.limits.maxSessions)
 			throw new TerminalServiceError(
 				'session_limit',
 				'terminal session limit reached',
@@ -1103,7 +1149,7 @@ export class TerminalService {
 			);
 		assertId(identity.projectId, 'projectId');
 		assertId(identity.sessionId, 'sessionId');
-		if (this.sessionsById.has(identity.sessionId))
+		if (this.sessionIdInUse(identity.sessionId))
 			throw new TerminalServiceError(
 				'session_exists',
 				'terminal session already exists',
@@ -1571,8 +1617,15 @@ export class TerminalService {
 				(session) => session.status === 'running',
 			),
 		);
-		await Promise.all(
-			[...before].map(async (mutable) => {
+		// Processes still starting end themselves when they land, because
+		// `stopping` is set. Wait briefly, alongside ending the running ones, so
+		// that one landing now is ended before the host goes away.
+		const landed = this.waitForSpawns(
+			options.spawnWaitMs ?? DEFAULT_SHUTDOWN_SPAWN_WAIT_MS,
+		);
+		await Promise.all([
+			landed,
+			...[...before].map(async (mutable) => {
 				mutable.pendingExitReason = reason;
 				try {
 					await mutable.process?.kill(options.signal ?? 'SIGTERM');
@@ -1586,7 +1639,7 @@ export class TerminalService {
 					at,
 				);
 			}),
-		);
+		]);
 		return [...before].flatMap((session) =>
 			session.exit === undefined ? [] : [exitEvent(session)],
 		);
@@ -1937,6 +1990,54 @@ export class TerminalService {
 		this.boundEndedSessions();
 	}
 
+	private sessionIdInUse(sessionId: string): boolean {
+		return this.sessionsById.has(sessionId) || this.spawning.has(sessionId);
+	}
+
+	/** Running sessions plus those still starting that are not yet registered;
+	 * this is what the session limit counts. */
+	private occupiedSessionCount(): number {
+		let occupied = this.runningSessionCount();
+		for (const sessionId of this.spawning.keys())
+			if (!this.sessionsById.has(sessionId)) occupied += 1;
+		return occupied;
+	}
+
+	/** Hold a session's place while its process starts. The returned function
+	 * gives the place back and must run once the process has been attached or
+	 * ended. */
+	private reserveSpawn(sessionId: string): () => void {
+		let settle: () => void = () => undefined;
+		const settled = new Promise<void>((resolve) => {
+			settle = resolve;
+		});
+		this.spawning.set(sessionId, settled);
+		return () => {
+			if (this.spawning.get(sessionId) === settled)
+				this.spawning.delete(sessionId);
+			settle();
+		};
+	}
+
+	private async waitForSpawns(limitMs: number): Promise<void> {
+		if (this.spawning.size === 0) return;
+		const bound =
+			Number.isFinite(limitMs) && limitMs >= 0
+				? limitMs
+				: DEFAULT_SHUTDOWN_SPAWN_WAIT_MS;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		try {
+			await Promise.race([
+				Promise.all([...this.spawning.values()]),
+				new Promise<void>((resolve) => {
+					timer = setTimeout(resolve, bound);
+				}),
+			]);
+		} finally {
+			if (timer !== undefined) clearTimeout(timer);
+		}
+	}
+
 	private runningSessionCount(): number {
 		let running = 0;
 		for (const session of this.sessionsById.values())
@@ -2158,7 +2259,7 @@ export class TerminalService {
 		do {
 			this.sessionCounter += 1;
 		} while (
-			this.sessionsById.has(`${this.serverId}:session:${this.sessionCounter}`)
+			this.sessionIdInUse(`${this.serverId}:session:${this.sessionCounter}`)
 		);
 		return `${this.serverId}:session:${this.sessionCounter}`;
 	}
@@ -2549,6 +2650,36 @@ function defaultShell(): string {
 	// and server launchers can always supply an explicit shellPath.
 	return 'sh';
 }
+/** How long an ending shutdown waits for processes still starting. Well
+ * inside the server runtime's default stop budget. */
+const DEFAULT_SHUTDOWN_SPAWN_WAIT_MS = 1_000;
+
+function shutdownError(identity: TerminalIdentity): TerminalServiceError {
+	return new TerminalServiceError(
+		'service_shutdown',
+		'terminal service is shutting down',
+		{
+			serverId: identity.serverId,
+			projectId: identity.projectId,
+			sessionId: identity.sessionId,
+		},
+	);
+}
+
+/** End a process that started after its session could still be supervised. */
+async function endLandedProcess(process: PtyProcess): Promise<void> {
+	try {
+		await process.kill();
+	} catch {
+		/* best effort: the process may already be gone */
+	}
+	try {
+		await process.dispose?.();
+	} catch {
+		/* best effort */
+	}
+}
+
 async function spawn(
 	factory: PtyFactory,
 	options: PtySpawnOptions,

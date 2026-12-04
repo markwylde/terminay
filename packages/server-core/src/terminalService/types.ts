@@ -436,6 +436,12 @@ export interface TerminalShutdownOptions {
 	 * server process, so the next server can adopt them.
 	 */
 	readonly detach?: boolean;
+	/**
+	 * How long an ending shutdown waits, alongside ending running sessions, for
+	 * processes still starting. Defaults to one second. A process that lands
+	 * later is still ended as soon as it lands.
+	 */
+	readonly spawnWaitMs?: number;
 }
 
 /**
