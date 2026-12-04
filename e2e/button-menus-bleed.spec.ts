@@ -112,3 +112,47 @@ test('the workflow panel ⋯ menu bleeds into its button', async ({ electronApp,
 	await mainWindow.screenshot({ path: testInfo.outputPath('workflow-menu.png') });
 	await expectBleedsIntoButton(options, menu, 'Workflow ⋯ menu');
 });
+
+test('a header popover keeps Tab inside, lets chords through, and gives way to another', async ({
+	electronApp,
+	mainWindow,
+}) => {
+	await wide(electronApp);
+	await mainWindow.locator('.project-tabbar').waitFor({ state: 'visible' });
+	const connection = mainWindow.getByRole('button', { name: /Open connection menu/ });
+	const bell = mainWindow.getByRole('button', { name: /^Notifications/ });
+	const connectionMenu = mainWindow.locator('.remote-access-menu');
+	const notifications = mainWindow.getByRole('menu', { name: 'Notifications' });
+
+	await connection.click();
+	await expect(connectionMenu).toBeVisible();
+	// Tab, many times over, cycles among its controls and never leaves it.
+	for (let i = 0; i < 12; i += 1) await mainWindow.keyboard.press('Tab');
+	await expect(connectionMenu).toBeVisible();
+	expect(await connectionMenu.evaluate((menu) => menu.closest('.tds-menu-wrap')?.contains(document.activeElement))).toBe(true);
+	for (let i = 0; i < 12; i += 1) await mainWindow.keyboard.press('Shift+Tab');
+	await expect(connectionMenu).toBeVisible();
+
+	// A shortcut chord reaches the window.
+	await mainWindow.evaluate(() => {
+		(window as unknown as { chords: number }).chords = 0;
+		window.addEventListener('keydown', (event) => {
+			if (event.ctrlKey && event.key === 'F12') (window as unknown as { chords: number }).chords += 1;
+		});
+	});
+	await mainWindow.keyboard.press('Control+F12');
+	expect(await mainWindow.evaluate(() => (window as unknown as { chords: number }).chords)).toBe(1);
+	await expect(connectionMenu).toBeVisible();
+
+	// Another button's popup replaces it.
+	await bell.click();
+	await expect(notifications).toBeVisible();
+	await expect(connectionMenu).toHaveCount(0);
+	await expect(connection).not.toHaveAttribute('data-joined');
+
+	// Escape closes it and returns focus to its button.
+	await mainWindow.keyboard.press('Escape');
+	await expect(notifications).toHaveCount(0);
+	await expect(bell).toBeFocused();
+	await expect(bell).not.toHaveAttribute('data-joined');
+});
