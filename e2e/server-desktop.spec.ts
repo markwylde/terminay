@@ -437,7 +437,7 @@ test('Show desktop opens a dropdown, and setup carries on while it is closed', a
 	appHarness,
 	mainWindow,
 	tempDir,
-}) => {
+}, testInfo) => {
 	test.setTimeout(240_000);
 	await mainWindow.locator('.project-tabbar').waitFor({ state: 'visible' });
 	// This device's own server offers no desktop, so there is no control.
@@ -491,6 +491,7 @@ test('Show desktop opens a dropdown, and setup carries on while it is closed', a
 			desktopWindow(mainWindow),
 			'Desktop popover',
 		);
+		await mainWindow.screenshot({ path: testInfo.outputPath('desktop-popover.png') });
 
 		// Nothing is installed here, and this install has a helper: the dropdown
 		// offers setup and shows no command to copy.
