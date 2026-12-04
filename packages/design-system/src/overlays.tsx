@@ -5,6 +5,7 @@ import {
 	type RefObject,
 	useCallback,
 	useContext,
+	useEffect,
 	useLayoutEffect,
 	useRef,
 	useState,
@@ -72,7 +73,26 @@ export function Popup({
 	const [hole, setHole] = useState<string | undefined>(undefined);
 	// A popup opened from inside an open one stacks on it.
 	const nested = Boolean(anchor?.current?.closest('.tds-menu-wrap, .tds-sheet'));
-	useOnlyOverlay(open, onClose, nested);
+	const isTop = useOnlyOverlay(open, onClose, nested);
+	// When what had focus inside the popup is replaced (a button that starts
+	// work and gives way to progress), focus falls to the page. Escape still
+	// closes the topmost popup then.
+	const closeRef = useRef(onClose);
+	closeRef.current = onClose;
+	useEffect(() => {
+		if (!open) return;
+		const doc = anchor?.current?.ownerDocument ?? document;
+		const onKey = (event: globalThis.KeyboardEvent) => {
+			if (event.key !== 'Escape' || event.defaultPrevented) return;
+			const active = doc.activeElement;
+			if (active && active !== doc.body) return;
+			if (!isTop()) return;
+			event.preventDefault();
+			closeRef.current();
+		};
+		doc.addEventListener('keydown', onKey);
+		return () => doc.removeEventListener('keydown', onKey);
+	}, [open, anchor, isTop]);
 
 	// A panel can be moved into another window, so the menu follows its button.
 	const owner = anchor?.current?.ownerDocument;

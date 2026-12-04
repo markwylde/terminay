@@ -114,7 +114,7 @@ const openStack: (() => void)[] = [];
  * inside the open topmost overlay (`nested`) stacks on it instead, and closes
  * first.
  */
-export function useOnlyOverlay(open: boolean, close: () => void, nested = false) {
+export function useOnlyOverlay(open: boolean, close: () => void, nested = false): () => boolean {
 	const { onOverlay } = useRoot();
 	const latest = useRef(close);
 	latest.current = close;
@@ -122,9 +122,11 @@ export function useOnlyOverlay(open: boolean, close: () => void, nested = false)
 	onOverlayRef.current = onOverlay;
 	const nestedRef = useRef(nested);
 	nestedRef.current = nested;
+	const mineRef = useRef<(() => void) | null>(null);
 	useLayoutEffect(() => {
 		if (!open) return;
 		const mine = () => latest.current();
+		mineRef.current = mine;
 		if (!nestedRef.current) {
 			for (const other of openStack.splice(0).reverse()) other();
 		}
@@ -140,6 +142,8 @@ export function useOnlyOverlay(open: boolean, close: () => void, nested = false)
 			stop?.();
 		};
 	}, [open]);
+	// Whether this overlay is the topmost open one.
+	return useCallback(() => openStack.length > 0 && openStack[openStack.length - 1] === mineRef.current, []);
 }
 
 /** Focuses `to` on open and returns focus to where it was on close. */

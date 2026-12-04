@@ -11,6 +11,8 @@ export async function expectBleedsIntoButton(
 	what: string,
 ): Promise<void> {
 	await expect(panel, `${what}: the panel is shown`).toBeVisible();
+	// Measure the settled shape, not a corner still easing to square.
+	await button.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
 	const shape = await button.evaluate(
 		(node, panelNode) => {
 			const b = node.getBoundingClientRect();
