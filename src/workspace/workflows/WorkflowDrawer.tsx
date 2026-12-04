@@ -151,7 +151,6 @@ function WorkflowStrip(props: WorkflowDrawerProps & { readonly onExpand: () => v
 				<WorkflowOptionsMenu
 					view={view}
 					target={props.target}
-					direction="up"
 					{...(props.client === undefined ? {} : { client: props.client })}
 				/>
 				<button
@@ -491,6 +490,8 @@ function DrawerOverlay(props: WorkflowDrawerProps & { readonly onClose: () => vo
 			onBlur={(event) => {
 				const next = event.relatedTarget;
 				if (next instanceof Node && ref.current?.contains(next)) return;
+				// Its own ⋯ menu is the shared popup, drawn in the design layer.
+				if (next instanceof Element && next.closest('.tds-layer')) return;
 				if (next !== null) props.onClose();
 			}}
 		>

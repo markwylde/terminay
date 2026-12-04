@@ -3,6 +3,7 @@ import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, launchDesktopApp, test } from './fixtures';
+import { expectBleedsIntoButton } from './support/joined-menu';
 import { settingsSwitch } from './support/settings';
 import { prepareWindow } from './support/app';
 import {
@@ -2029,10 +2030,14 @@ test.describe('Home: Bots', () => {
 			expect(box.height).toBeLessThanOrEqual(nameHeader.height + 1);
 		}
 
-		// A file's menu, from its button, with its right edge on the button's.
+		// A file's menu, from its button, joined to it with its right edge on
+		// the button's (issue #805). The shared popup's frame is the menu's shape.
 		await more('hello').click();
 		await expect(menu).toBeVisible();
-		const opened = (await menu.boundingBox())!;
+		await expectBleedsIntoButton(more('hello'), menu, 'Bot file ⋯ menu');
+		const opened = (await menu
+			.locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " tds-menu-wrap ")]')
+			.boundingBox())!;
 		expect(opened.x).toBeLessThan(button.x);
 		expect(
 			Math.abs(opened.x + opened.width - (button.x + button.width)),
@@ -2049,8 +2054,9 @@ test.describe('Home: Bots', () => {
 			});
 		}
 		await mainWindow.emulateMedia({ colorScheme: 'dark' });
-		// A press on the open menu's own button closes it.
-		await more('hello').click();
+		// A press on the open menu's own button closes it. The open popup's
+		// scrim takes that press, so it is made where the button is.
+		await mainWindow.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
 		await expect(menu).toHaveCount(0);
 
 		// Download goes through the Desktop host save (ADR-0130): the user picks

@@ -248,7 +248,10 @@ function ZoomChoice({
   }
 
   return (
-    <div className="recordings-select" ref={rootRef}>
+    <div
+      className={`recordings-select${isOpen && !disabled ? ' recordings-select--open' : ''}`}
+      ref={rootRef}
+    >
       <div className="recordings-select-control">
         <span className="recordings-select-label" aria-hidden="true">Zoom</span>
         <input

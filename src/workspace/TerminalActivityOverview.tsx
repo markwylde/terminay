@@ -8,6 +8,7 @@ import {
 	type TerminalActivityOverviewState,
 	terminalOverviewStateToAgentState,
 } from './activityStates';
+import { HeaderPopup } from './HeaderPopup';
 import { BotAvatar } from './bots/BotAvatar';
 import {
 	formatNotificationAge,
@@ -244,6 +245,7 @@ export function TerminalActivityOverview({
 	onDismiss,
 	onDismissAll,
 	onToggle,
+	onClose,
 }: {
 	activityMenuRef: RefObject<HTMLDivElement | null>;
 	isOpen: boolean;
@@ -252,6 +254,8 @@ export function TerminalActivityOverview({
 	onDismiss: (item: TerminalActivityOverviewItem) => void;
 	onDismissAll: () => void;
 	onToggle: () => void;
+	/** Escape or a press outside it. */
+	onClose: () => void;
 }) {
 	const count = notifications.length;
 	// Ages are read when the list renders; it is open only briefly, so there
@@ -283,7 +287,13 @@ export function TerminalActivityOverview({
 					</span>
 				) : null}
 			</button>
-			{isOpen ? (
+			<HeaderPopup
+				anchor={activityMenuRef}
+				open={isOpen}
+				onClose={onClose}
+				title="Notifications"
+				width={300}
+			>
 				<div
 					className="terminal-activity-menu"
 					role="menu"
@@ -316,7 +326,7 @@ export function TerminalActivityOverview({
 						/>
 					)}
 				</div>
-			) : null}
+			</HeaderPopup>
 		</div>
 	);
 }

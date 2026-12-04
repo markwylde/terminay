@@ -2,11 +2,15 @@ import {
 	ServerDesktopClient,
 	type ServerDesktopClientTransport,
 } from '@terminay/client-core';
-import { useMemo, useState } from 'react';
+import { DesignRoot } from '@terminay/design-system';
+import '@terminay/design-system/styles.css';
+import { useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ServerDesktopHubProvider } from '../../src/workspace/serverDesktop/ServerDesktopHub';
 import { ServerDesktopDropdown } from '../../src/workspace/serverDesktop/ServerDesktopSurfaces';
 import { ServerDesktopButton } from '../../src/workspace/serverDesktop/ServerDesktopViews';
+import { serverDesktopButtonLabel } from '../../src/workspace/serverDesktop/serverDesktopModel';
+import { HeaderPopup } from '../../src/workspace/HeaderPopup';
 
 /**
  * The header control and its dropdown as a browser client mounts them,
@@ -45,6 +49,7 @@ function Fixture() {
 		[],
 	);
 	const [open, setOpen] = useState(false);
+	const buttonRef = useRef<HTMLButtonElement | null>(null);
 	return (
 		<ServerDesktopHubProvider
 			client={client}
@@ -55,14 +60,19 @@ function Fixture() {
 				<ServerDesktopButton
 					serverLabel="studio.example"
 					isOpen={open}
+					buttonRef={buttonRef}
 					onActivate={() => setOpen((was) => !was)}
 				>
-					{open ? (
-						<ServerDesktopDropdown
-							onDismiss={() => setOpen(false)}
-							onOpenTab={() => setOpen(false)}
-						/>
-					) : null}
+					{/* Wrapped as the app header wraps it: the shared popup joined to the button. */}
+					<HeaderPopup
+						anchor={buttonRef}
+						open={open}
+						onClose={() => setOpen(false)}
+						title={serverDesktopButtonLabel('studio.example')}
+						width={380}
+					>
+						{open ? <ServerDesktopDropdown onOpenTab={() => setOpen(false)} /> : null}
+					</HeaderPopup>
 				</ServerDesktopButton>
 			</div>
 		</ServerDesktopHubProvider>
@@ -71,4 +81,10 @@ function Fixture() {
 
 const root = document.getElementById('server-desktop-root');
 if (root === null) throw new Error('Missing server desktop root');
-createRoot(root).render(<Fixture />);
+// Mounted as the app mounts it: inside the design system's root, which hosts
+// the shared popup the dropdown is drawn in.
+createRoot(root).render(
+	<DesignRoot>
+		<Fixture />
+	</DesignRoot>,
+);

@@ -269,6 +269,10 @@ async function expectShowing(window: Page, label: string) {
 			menu.getByRole('menuitemradio', { name: label, exact: true }),
 		).toHaveAttribute('aria-checked', 'true', { timeout: 2_000 });
 	}).toPass({ timeout: 45_000 });
+	// Close it again: an open popup covers the window, so the next press
+	// elsewhere would only close it.
+	await window.keyboard.press('Escape');
+	await expect(connectionMenu(window)).toHaveCount(0);
 }
 
 async function switchTo(window: Page, label: string) {
@@ -569,7 +573,7 @@ for (const closed of ['opened', 'switched'] as const) {
 			).toBe(0);
 			await expectShowing(kept, serverHost);
 			await expect(
-				connectionMenu(kept)
+				(await openConnectionMenu(kept))
 					.locator('[data-connection-phase="ready"]')
 					.filter({ hasText: serverHost }),
 			).toContainText('Connected');

@@ -318,22 +318,8 @@ export function useRemoteAccessController(
 		status?.webRtcStatus,
 	]);
 
-	useEffect(() => {
-		if (!isMenuOpen) return;
-		const onPointerDown = (event: globalThis.MouseEvent) => {
-			if (!menuRef.current?.contains(event.target as Node))
-				setIsMenuOpen(false);
-		};
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') setIsMenuOpen(false);
-		};
-		window.addEventListener('mousedown', onPointerDown);
-		window.addEventListener('keydown', onKeyDown);
-		return () => {
-			window.removeEventListener('mousedown', onPointerDown);
-			window.removeEventListener('keydown', onKeyDown);
-		};
-	}, [isMenuOpen]);
+	// The menu is the shared popup (ADR-0166): it closes itself on Escape or a
+	// press outside it.
 
 	const liveQrCodeDataUrl = pairingQrCodeDataUrl ?? generatedQrCodeDataUrl;
 	const visibleQrCodeDataUrl = isPairingModalOpen

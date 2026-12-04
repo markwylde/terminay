@@ -26,7 +26,7 @@ import {
 	useRef,
 	useState,
 } from 'react';
-import { createPortal } from 'react-dom';
+import { Dark, Popup } from '@terminay/design-system';
 import type { AgentState } from '../types/agentStatus';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { DockTabChrome } from './DockTabChrome';
@@ -230,16 +230,12 @@ export function TerminalTab(
 		left: number;
 		top: number;
 	} | null>(null);
-	const [popoverPosition, setPopoverPosition] = useState<{
-		left: number;
-		top: number;
-	} | null>(null);
 	const [expandedRunIds, setExpandedRunIds] = useState<Record<string, boolean>>(
 		{},
 	);
-	const macroMenuRef = useRef<HTMLDivElement | null>(null);
 	const macroTriggerRef = useRef<HTMLButtonElement | null>(null);
 	const macroPopoverRef = useRef<HTMLDivElement | null>(null);
+	const closeMacroMenu = () => setIsMacroMenuOpen(false);
 	const contextMenuTargetRef = useRef<HTMLElement | null>(null);
 	const activeMacroCount = macroRuns.filter(
 		(run) => run.status === 'running' || run.status === 'canceling',
@@ -276,67 +272,6 @@ export function TerminalTab(
 		}));
 	}, [macroRuns]);
 
-	useEffect(() => {
-		if (!isMacroMenuOpen) {
-			return;
-		}
-
-		let ownerWindow: Window;
-		try {
-			ownerWindow = props.api.getWindow();
-		} catch {
-			ownerWindow = window;
-		}
-
-		const updatePosition = () => {
-			const trigger = macroTriggerRef.current;
-			if (!trigger) {
-				return;
-			}
-
-			const rect = trigger.getBoundingClientRect();
-			const popoverWidth = 320;
-			const margin = 8;
-			const left = Math.min(
-				Math.max(margin, rect.right - popoverWidth),
-				Math.max(margin, ownerWindow.innerWidth - popoverWidth - margin),
-			);
-			const top = rect.bottom + 8;
-
-			setPopoverPosition({ left, top });
-		};
-
-		updatePosition();
-
-		const onPointerDown = (event: PointerEvent) => {
-			const target = event.target as Node;
-			const container = macroMenuRef.current;
-			const popover = macroPopoverRef.current;
-			if (container?.contains(target) || popover?.contains(target)) {
-				return;
-			}
-
-			setIsMacroMenuOpen(false);
-		};
-
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') {
-				setIsMacroMenuOpen(false);
-			}
-		};
-
-		ownerWindow.addEventListener('pointerdown', onPointerDown);
-		ownerWindow.addEventListener('keydown', onKeyDown);
-		ownerWindow.addEventListener('resize', updatePosition);
-		ownerWindow.addEventListener('scroll', updatePosition, true);
-
-		return () => {
-			ownerWindow.removeEventListener('pointerdown', onPointerDown);
-			ownerWindow.removeEventListener('keydown', onKeyDown);
-			ownerWindow.removeEventListener('resize', updatePosition);
-			ownerWindow.removeEventListener('scroll', updatePosition, true);
-		};
-	}, [isMacroMenuOpen, props.api]);
 
 	const onClose = (event: MouseEvent) => {
 		event.stopPropagation();
@@ -640,7 +575,6 @@ export function TerminalTab(
 
 	const macroTrigger = hasMacroHistory ? (
 		<div
-			ref={macroMenuRef}
 			className={`terminal-tab-macro-menu${isMacroMenuOpen ? ' terminal-tab-macro-menu--open' : ''}`}
 			onClick={(event) => event.stopPropagation()}
 			onPointerDown={(event) => event.stopPropagation()}
@@ -761,15 +695,24 @@ export function TerminalTab(
 					portalContainer={portalRoot ?? undefined}
 				/>
 			) : null}
-			{isMacroMenuOpen && portalRoot && popoverPosition
-				? createPortal(
+			{hasMacroHistory ? (
+				<Dark>
+					<Popup
+						open={isMacroMenuOpen}
+						onClose={closeMacroMenu}
+						anchor={macroTriggerRef}
+						title="Macros"
+						kind="panel"
+						width={320}
+						focus={() =>
+							macroPopoverRef.current?.querySelector<HTMLElement>('button') ??
+							macroPopoverRef.current
+						}
+					>
 						<div
 							ref={macroPopoverRef}
 							className="terminal-tab-macro-popover"
-							style={{
-								left: popoverPosition.left,
-								top: popoverPosition.top,
-							}}
+							tabIndex={-1}
 							role="menu"
 							aria-label="Macro queue"
 							onClick={(event) => event.stopPropagation()}
@@ -889,10 +832,10 @@ export function TerminalTab(
 									);
 								})}
 							</div>
-						</div>,
-						portalRoot,
-					)
-				: null}
+						</div>
+					</Popup>
+				</Dark>
+			) : null}
 		</>
 	);
 }

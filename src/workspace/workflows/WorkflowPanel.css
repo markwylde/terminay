@@ -13,7 +13,8 @@
    palette. Each is held dark, as the workspace around it is. */
 .workflow-panel,
 .workflow-drawer,
-.workflows-home--board {
+.workflows-home--board,
+.workflow-menu {
   --workflow-fg: var(--tds-text);
   --workflow-muted: var(--tds-second);
   --workflow-line: var(--tds-line);
@@ -80,8 +81,9 @@
   cursor: pointer;
 }
 
-.workflow-toggle:hover,
-.workflow-toggle:focus-visible {
+/* An open ⋯ takes its menu's fill instead (rule 27). */
+.workflow-toggle:not([data-joined]):hover,
+.workflow-toggle:not([data-joined]):focus-visible {
   color: var(--workflow-fg);
   background: var(--workflow-hover);
 }
@@ -740,26 +742,11 @@
   flex: none;
 }
 
-/* Fixed, and placed inside the window by WorkflowOptionsMenu, so no pane or
-   panel edge clips it. */
+/* Framed and placed by the shared popup, joined to its ⋯ button. */
 .workflow-menu {
-  position: fixed;
-  z-index: 1000;
-  left: 0;
-  top: 0;
-  box-sizing: border-box;
-  max-width: calc(100vw - 16px);
-  max-height: calc(100vh - 16px);
-  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  width: 236px;
-  padding: 5px;
-  border: 1px solid var(--tds-overlay-edge);
-  border-radius: var(--tds-radius-overlay);
   color: var(--workflow-fg);
-  background: var(--tds-overlay);
-  box-shadow: 0 10px 34px var(--tds-shadow);
   font-size: 13px;
   text-align: left;
 }

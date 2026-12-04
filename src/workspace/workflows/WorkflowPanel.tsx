@@ -569,6 +569,8 @@ function WorkflowOverlay(
 			onBlur={(event) => {
 				const next = event.relatedTarget;
 				if (next instanceof Node && ref.current?.contains(next)) return;
+				// Its own ⋯ menu is the shared popup, drawn in the design layer.
+				if (next instanceof Element && next.closest('.tds-layer')) return;
 				// Focus moving to the terminal, or anywhere else, closes it.
 				if (next !== null) props.onClose();
 			}}

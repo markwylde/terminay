@@ -1,6 +1,8 @@
+import { Dark, Popup } from '@terminay/design-system';
 import {
 	type KeyboardEvent as ReactKeyboardEvent,
 	type ReactNode,
+	type RefObject,
 	useEffect,
 	useLayoutEffect,
 	useRef,
@@ -38,8 +40,14 @@ export type ContextMenuKeyboard = {
 };
 
 type ContextMenuProps = {
+	/** Where a right-click or long press was. Unused when `anchor` is given. */
 	x: number;
 	y: number;
+	/**
+	 * The button that opened it. Given, the menu opens joined to that button
+	 * as one shape (rule 27) instead of at a point.
+	 */
+	anchor?: RefObject<HTMLElement | null>;
 	items: ContextMenuItem[];
 	onClose: () => void;
 	portalContainer?: HTMLElement;
@@ -56,11 +64,15 @@ export function ContextMenu({
 	items,
 	onClose,
 	portalContainer,
-	keyboard,
+	keyboard: keyboardOption,
 	label,
+	anchor,
 }: ContextMenuProps) {
 	const menuRef = useRef<HTMLDivElement>(null);
 	const ownerWindow = portalContainer?.ownerDocument.defaultView ?? window;
+	// A menu joined to its button is always a keyboard menu; the popup moves
+	// focus into it.
+	const keyboard = anchor ? { autoFocus: false } : keyboardOption;
 	const autoFocus = keyboard?.autoFocus === true;
 
 	useEffect(() => {
@@ -116,6 +128,8 @@ export function ContextMenu({
 	};
 
 	useEffect(() => {
+		// A joined menu's popup closes it on a press outside and on Escape.
+		if (anchor) return;
 		const handleClickOutside = (event: globalThis.MouseEvent) => {
 			if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
 				onClose();
@@ -134,7 +148,7 @@ export function ContextMenu({
 			ownerWindow.removeEventListener('mousedown', handleClickOutside);
 			ownerWindow.removeEventListener('keydown', handleKeyDown);
 		};
-	}, [onClose, ownerWindow]);
+	}, [onClose, ownerWindow, anchor]);
 
 	// Kept inside the window by its measured size: a guess until it is drawn,
 	// then what it really takes, so a wide menu on a narrow window is whole.
@@ -156,22 +170,7 @@ export function ContextMenu({
 	const adjustedX = Math.max(0, Math.min(x, ownerWindow.innerWidth - menuWidth - 10));
 	const adjustedY = Math.max(0, Math.min(y, ownerWindow.innerHeight - menuHeight - 10));
 
-	return createPortal(
-		// biome-ignore lint/a11y/useAriaPropsSupportedByRole: The role is `menu` whenever aria-label is set; Biome cannot resolve the expression.
-		<div
-			ref={menuRef}
-			className="context-menu tds-dark"
-			role={keyboard ? 'menu' : undefined}
-			aria-label={keyboard ? label : undefined}
-			onKeyDown={keyboard ? moveFocus : undefined}
-			style={{
-				position: 'fixed',
-				left: adjustedX,
-				top: adjustedY,
-				zIndex: 10000,
-			}}
-		>
-			{items.map((item, index) => (
+	const rows = items.map((item, index) => (
 				<div key={getItemKey(item, index)}>
 					{item.separator ? (
 						<div
@@ -224,7 +223,48 @@ export function ContextMenu({
 						</div>
 					)}
 				</div>
-			))}
+			));
+
+	if (anchor) {
+		return (
+			<Dark>
+				<Popup
+					open
+					anchor={anchor}
+					onClose={onClose}
+					title={label ?? 'Actions'}
+					focus={() => menuRef.current?.querySelector<HTMLButtonElement>(ENABLED_ITEM)}
+				>
+					<div
+						ref={menuRef}
+						className="context-menu context-menu--joined"
+						role="menu"
+						aria-label={label ?? 'Actions'}
+						onKeyDown={moveFocus}
+					>
+						{rows}
+					</div>
+				</Popup>
+			</Dark>
+		);
+	}
+
+	return createPortal(
+		// biome-ignore lint/a11y/useAriaPropsSupportedByRole: The role is `menu` whenever aria-label is set; Biome cannot resolve the expression.
+		<div
+			ref={menuRef}
+			className="context-menu tds-dark"
+			role={keyboard ? 'menu' : undefined}
+			aria-label={keyboard ? label : undefined}
+			onKeyDown={keyboard ? moveFocus : undefined}
+			style={{
+				position: 'fixed',
+				left: adjustedX,
+				top: adjustedY,
+				zIndex: 10000,
+			}}
+		>
+			{rows}
 		</div>,
 		portalContainer ?? document.body,
 	);

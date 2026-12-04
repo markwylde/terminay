@@ -182,7 +182,17 @@ export type FoldersTreeProps = {
 	 * means the order was refused, and the tree goes back to the server's.
 	 */
 	onReorderFolders?: (folderIds: string[]) => void | Promise<void>;
-	onFolderMenu?: (folderId: string, anchor: { x: number; y: number }) => void;
+	/**
+	 * Opens a folder's menu: at a right-click, or from its ⋯ button, which the
+	 * menu then joins (rule 27).
+	 */
+	onFolderMenu?: (
+		folderId: string,
+		at: { x: number; y: number },
+		button?: HTMLElement,
+	) => void;
+	/** The folder whose menu is open, so its ⋯ button shows it is expanded. */
+	menuFolderId?: string;
 	onAnswerOffer?: (folderId: string, answer: 'accept' | 'decline') => void;
 	/** True while a terminal is being dragged that a folder may take. */
 	acceptsTerminalDrop?: boolean;
@@ -237,6 +247,7 @@ export function FoldersTree({
 	onLaunchTerminal,
 	onReorderFolders,
 	onFolderMenu,
+	menuFolderId,
 	onAnswerOffer,
 	acceptsTerminalDrop = false,
 	onDropTerminal,
@@ -371,7 +382,11 @@ export function FoldersTree({
 		if (onFolderMenu === undefined) return;
 		event.preventDefault();
 		event.stopPropagation();
-		onFolderMenu(folderId, { x: event.clientX, y: event.clientY });
+		// A press on the ⋯ button joins the menu to it; a right-click opens at the pointer.
+		const button =
+			// Not `instanceof`: a panel moved into another window has that window's HTMLElement.
+			event.type === 'click' ? (event.currentTarget as HTMLElement) : undefined;
+		onFolderMenu(folderId, { x: event.clientX, y: event.clientY }, button);
 	};
 	const dropHandlers = (folderId: string) =>
 		!acceptsTerminalDrop || onDropTerminal === undefined
@@ -437,6 +452,7 @@ export function FoldersTree({
 									? undefined
 									: (event) => openMenu(folder.id, event)
 							}
+							menuOpen={menuFolderId === folder.id}
 							{...(onHandlePointerDown === undefined
 								? {}
 								: {
@@ -708,6 +724,7 @@ function FolderHeader({
 	onToggleCollapsed,
 	onSelect,
 	onMenu,
+	menuOpen = false,
 	onHandlePointerDown,
 	onMoveKeyDown,
 	onOpenLink,
@@ -721,6 +738,8 @@ function FolderHeader({
 	onToggleCollapsed?: () => void;
 	onSelect: () => void;
 	onMenu?: (event: MouseEvent) => void;
+	/** Its menu is open. */
+	menuOpen?: boolean;
 	/** Absent where folders are not reordered, such as in a peek. */
 	onHandlePointerDown?: (event: ReactPointerEvent) => void;
 	onMoveKeyDown?: (event: KeyboardEvent) => void;
@@ -923,6 +942,8 @@ function FolderHeader({
 						type="button"
 						className="folders-tree__menu"
 						aria-label={`Actions for ${folder.name}`}
+						aria-haspopup="menu"
+						aria-expanded={menuOpen}
 						onClick={openMenu}
 					>
 						<Ellipsis size={14} aria-hidden="true" />

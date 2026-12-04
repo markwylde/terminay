@@ -7,6 +7,10 @@ import { sendAppCommand } from './support/app';
 import { submitTerminalCommand } from './support/terminal';
 import { settledTerminalSessionId } from './support/terminal-session';
 
+/** The workflow ⋯ menu. It is the shared popup, drawn in the page's overlay layer, not inside its panel (issue #805). */
+const workflowMenu = (scope: Locator): Locator =>
+	scope.page().getByRole('menu', { name: 'Workflow options' });
+
 /**
  * Workflows whose steps form a dependency graph (ADR-0128): brackets in the
  * vertical panel, capsules on the rail, the horizontal metro drawer and its
@@ -255,7 +259,7 @@ test('the options menu switches to the horizontal drawer, whose map, strip and s
 		// The menu is keyboard operable, sends nothing to the terminal, and Escape returns focus.
 		const options = panel.getByRole('button', { name: 'Workflow options' });
 		await options.click();
-		const menu = panel.getByRole('menu', { name: 'Workflow options' });
+		const menu = workflowMenu(panel);
 		await expect(menu).toBeVisible();
 		await expect(menu.getByRole('menuitemradio', { name: /Vertical/u })).toHaveAttribute('aria-checked', 'true');
 		await expect(menu.getByRole('menuitemradio', { name: /Vertical/u })).toBeFocused();
@@ -346,7 +350,7 @@ test('the options menu switches to the horizontal drawer, whose map, strip and s
 		// Cancel returns to the menu; Remove removes the workflow and the terminal fills the pane.
 		const drawerOptions = drawer.getByRole('button', { name: 'Workflow options' });
 		await drawerOptions.click();
-		const drawerMenu = drawer.getByRole('menu', { name: 'Workflow options' });
+		const drawerMenu = workflowMenu(drawer);
 		await drawerMenu.getByRole('menuitem', { name: 'Remove workflow…' }).click();
 		await expect(drawerMenu).toContainText('Remove Reviews from this terminal?');
 		await drawer.screenshot({ path: testInfo.outputPath('dag-remove-confirm.png') });
@@ -363,7 +367,7 @@ test('the options menu switches to the horizontal drawer, whose map, strip and s
 		await startReviews(mainWindow, sessionId, userDataDir);
 		await drawerOf(mainWindow, sessionId).getByRole('button', { name: 'Collapse workflow' }).click();
 		await drawerOf(mainWindow, sessionId).getByRole('button', { name: 'Workflow options' }).click();
-		await drawerOf(mainWindow, sessionId).getByRole('menuitemradio', { name: /Vertical/u }).click();
+		await workflowMenu(drawerOf(mainWindow, sessionId)).getByRole('menuitemradio', { name: /Vertical/u }).click();
 		await expect(workflowPanel(mainWindow, sessionId)).toHaveAttribute('data-workflow-mode', 'expanded', { timeout: READY_TIMEOUT_MS });
 	} finally {
 		await mainWindow.evaluate(() => localStorage.removeItem('terminay.workflowLayout.v1')).catch(() => undefined);
@@ -421,9 +425,9 @@ test('in a short pane the drawer keeps its strip, and its overlay closes the men
 		// The first Escape closes the menu and keeps the overlay; the second closes the overlay.
 		const options = overlay.getByRole('button', { name: 'Workflow options' });
 		await options.click();
-		await expect(overlay.getByRole('menu')).toBeVisible();
+		await expect(workflowMenu(overlay)).toBeVisible();
 		await mainWindow.keyboard.press('Escape');
-		await expect(overlay.getByRole('menu')).toHaveCount(0);
+		await expect(workflowMenu(overlay)).toHaveCount(0);
 		await expect(options).toBeFocused();
 		await expect(overlay).toBeVisible();
 		await mainWindow.keyboard.press('Escape');

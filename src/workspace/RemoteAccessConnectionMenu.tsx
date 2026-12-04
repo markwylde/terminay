@@ -8,6 +8,7 @@ import { friendlyPairingActionError } from '../shared/pairingActionError';
 import { useConnections } from '../shared/connections/ConnectionsContext';
 import type { RemoteAccessStatus } from '../types/terminay';
 import { ConnectionsControl } from './ConnectionsControl';
+import { HeaderPopup } from './HeaderPopup';
 import { useServerUpgradeProgress } from './ServerUpgradeBoardHost.tsx';
 import { upgradeAvailableSuffix } from './serverUpgradeModel.ts';
 
@@ -35,6 +36,8 @@ export function RemoteAccessConnectionMenu(props: {
 	onSwitchConnections?: () => void;
 	onToggleExposure: () => void;
 	onToggleMenu: () => void;
+	/** Escape or a press outside it. */
+	onCloseMenu: () => void;
 	/** The version the active tab's server reports available. It describes that
 	 * server only, and is never set for Local. */
 	serverUpgradeVersion?: string;
@@ -129,7 +132,13 @@ export function RemoteAccessConnectionMenu(props: {
 					aria-hidden="true"
 				/>
 			</button>
-			{props.isOpen ? (
+			<HeaderPopup
+				anchor={props.menuRef}
+				open={props.isOpen}
+				onClose={props.onCloseMenu}
+				title="Connection menu"
+				width={300}
+			>
 				<div
 					className="remote-access-menu"
 					role="menu"
@@ -300,7 +309,7 @@ export function RemoteAccessConnectionMenu(props: {
 						)}
 					</div>
 				</div>
-			) : null}
+			</HeaderPopup>
 		</div>
 	);
 }

@@ -65,6 +65,32 @@ test('the agent skill is the same in both skill directories and its links resolv
 	assert.ok(index.length > 0);
 });
 
+/** Every product stylesheet under src/, as [path, text]. */
+function productStylesheets() {
+	const src = new URL('src/', repository);
+	const walk = (dir) =>
+		readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+			const at = new URL(entry.name + (entry.isDirectory() ? '/' : ''), dir);
+			if (entry.isDirectory()) return walk(at);
+			return entry.name.endsWith('.css') ? [[at.pathname.slice(repository.pathname.length), readFileSync(at, 'utf8')]] : [];
+		});
+	return walk(src);
+}
+
+test('no panel a button opens draws a caret pointing back at it (rule 27)', () => {
+	const found = [];
+	for (const [path, css] of productStylesheets()) {
+		const text = css.replace(/\/\*[\s\S]*?\*\//g, '');
+		for (const [, selector, body] of text.matchAll(/([^{}]*::?(?:before|after)[^{}]*)\{([^{}]*)\}/g)) {
+			if (!/menu|popover|dropdown|--open|caret/i.test(selector)) continue;
+			const rotated = /rotate\(\s*-?45deg\s*\)|rotate:\s*-?45deg/.test(body);
+			const triangle = (body.match(/border-(?:top|right|bottom|left)(?:-color)?:[^;]*transparent/g) ?? []).length >= 2;
+			if (rotated || triangle) found.push(`${path}: ${selector.trim()}`);
+		}
+	}
+	assert.deepEqual(found, [], 'a caret or arrow points at a button; join the panel to it with Popup instead');
+});
+
 /** WCAG relative luminance contrast of two #rrggbb colours. */
 function contrast(a, b) {
 	const light = (hex) => {

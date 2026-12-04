@@ -19,6 +19,10 @@ read the relevant capability spec before changing code.
 - `packages/design-system/` — shared UI components, tokens and the 62 UI rules
   (`rules/`). Read the `terminay-ui` skill before changing any screen;
   `npm run design-system` opens the kitchen sink.
+  A menu, dropdown or popover opened from a button must bleed into that
+  button (rule 27): joined flush to it as one shape, built on `MenuButton`,
+  `Choice` or `Popup` with `anchor`. It never draws a caret, border arrow or
+  gap pointing back at the button.
 - `docs/product-overview.md` — product purpose, core model, architecture
   boundaries.
 - `docs/operations/` — operator runbooks for standalone and embedded servers.

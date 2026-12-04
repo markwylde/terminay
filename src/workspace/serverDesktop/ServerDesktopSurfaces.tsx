@@ -4,9 +4,11 @@
  * every other place draws a copy of its picture while it is on screen.
  */
 
+import { Dark, Popup } from '@terminay/design-system';
 import { ChevronLeft, ExternalLink, MousePointer2 } from 'lucide-react';
 import {
 	createContext,
+	type ReactNode,
 	useCallback,
 	useContext,
 	useEffect,
@@ -192,48 +194,41 @@ function useSurface(
 	return { id, slot };
 }
 
-/** The menu of a desktop toolbar, open or not. */
+/** The menu of a desktop toolbar, open or not. It is the shared popup joined
+ * to its button, which handles keys, presses outside and focus. */
 function useMenu() {
 	const [open, setOpen] = useState(false);
 	const root = useRef<HTMLDivElement>(null);
-	useEffect(() => {
-		if (!open) return;
-		const element = root.current;
-		const items = () =>
-			Array.from(
-				element?.querySelectorAll<HTMLElement>(
-					'[data-server-desktop-menu] [role="menuitem"]:not(:disabled)',
-				) ?? [],
-			);
-		items()[0]?.focus();
-		const onPointer = (event: PointerEvent) => {
-			const anchor = element?.querySelector('.server-desktop__menu-anchor');
-			if (!anchor?.contains(event.target as Node)) setOpen(false);
-		};
-		const onKey = (event: KeyboardEvent) => {
-			const list = items();
-			const at = list.indexOf(document.activeElement as HTMLElement);
-			if (event.key === 'Escape') {
+	const button = useRef<HTMLButtonElement>(null);
+	const list = useRef<HTMLDivElement>(null);
+	const items = () => [
+		...(list.current?.querySelectorAll<HTMLElement>(
+			'[role="menuitem"]:not(:disabled)',
+		) ?? []),
+	];
+	const wrap = (content: ReactNode) => (
+		<Dark>
+			<Popup
+			anchor={button}
+			open={open}
+			onClose={() => setOpen(false)}
+			title="Desktop options"
+			width={280}
+			focus={() => items()[0]}
+			onKeyDown={(event) => {
+				if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
 				event.preventDefault();
-				event.stopPropagation();
-				setOpen(false);
-				element
-					?.querySelector<HTMLElement>('[data-server-desktop-menu-button]')
-					?.focus();
-			} else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-				event.preventDefault();
+				const all = items();
+				const at = all.indexOf(event.target as HTMLElement);
 				const step = event.key === 'ArrowDown' ? 1 : -1;
-				list[(at + step + list.length) % list.length]?.focus();
-			} else if (event.key === 'Tab') setOpen(false);
-		};
-		window.addEventListener('pointerdown', onPointer, true);
-		element?.addEventListener('keydown', onKey);
-		return () => {
-			window.removeEventListener('pointerdown', onPointer, true);
-			element?.removeEventListener('keydown', onKey);
-		};
-	}, [open]);
-	return { open, setOpen, root };
+				all[(at + step + all.length) % all.length]?.focus();
+			}}
+		>
+			<div ref={list}>{content}</div>
+			</Popup>
+		</Dark>
+	);
+	return { open, setOpen, root, button, wrap };
 }
 
 function barProps(
@@ -250,6 +245,8 @@ function barProps(
 		sharing: hub.sharing as ServerDesktopSharing,
 		menuOpen: menu.open,
 		onToggleMenu: () => menu.setOpen((was) => !was),
+		menuButtonRef: menu.button,
+		wrapMenu: menu.wrap,
 		...(hub.notice === undefined ? {} : { notice: hub.notice }),
 		...(hub.confirmingTurnOff === undefined
 			? {}
@@ -468,37 +465,12 @@ export function ServerDesktopTabView({
  */
 export function ServerDesktopDropdown({
 	onOpenTab,
-	onDismiss,
 }: Readonly<{
 	onOpenTab: () => void;
-	/** Close it: a press outside it and its button, or Escape. */
-	onDismiss: () => void;
 }>) {
 	const hub = useServerDesktopHub();
 	useSurface(hub, 'dropdown', true);
 	const menu = useMenu();
-	const dismiss = useRef(onDismiss);
-	dismiss.current = onDismiss;
-	useEffect(() => {
-		// The dropdown sits inside its button's wrapper: a press there is ours.
-		const anchor = menu.root.current?.parentElement;
-		const onPointer = (event: PointerEvent) => {
-			if (!anchor?.contains(event.target as Node)) dismiss.current();
-		};
-		const onKey = (event: KeyboardEvent) => {
-			if (event.key !== 'Escape' || event.defaultPrevented) return;
-			dismiss.current();
-			anchor
-				?.querySelector<HTMLElement>('[data-server-desktop-button]')
-				?.focus();
-		};
-		window.addEventListener('pointerdown', onPointer, true);
-		window.addEventListener('keydown', onKey);
-		return () => {
-			window.removeEventListener('pointerdown', onPointer, true);
-			window.removeEventListener('keydown', onKey);
-		};
-	}, [menu.root]);
 	if (hub === null) return null;
 	const ready = hub.status?.state === 'ready';
 	return (

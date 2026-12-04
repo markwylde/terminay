@@ -6,6 +6,8 @@ Menus, choices, dialogs, buttons, search and saving.
 
 A button and its open menu are one shape: the same fill, one outline around both, and no line between. If it opens upwards, they join at the top.
 
+Every panel a button opens bleeds into that button, whether it is a menu, a card, a list or a form. Its edge meets the button's edge, one side lines up with the button, and the button takes its fill. Nothing points back at the button: no caret, no arrow, no gap. Build it on `Popup` with `anchor` (or `MenuButton` or `Choice`), never placed by hand.
+
 One icon slot, one label line, shortcuts at the end, deleting last and after a line. Right-click and long press open the same menu and highlight its row.
 
 In a terminal, an app that uses the mouse gets the right-click, and long press selects text. Shift and right-click always opens the menu.
@@ -13,7 +15,7 @@ In a terminal, an app that uses the mouse gets the right-click, and long press s
 An ellipsis means the action asks something first.
 
 - **Do:** Phone: **The same menu as a sheet.** Its button stays highlighted behind. Wide: **The button opens into its menu.** Shortcuts end under its icon.
-- **Don't:** **A card floating near a button** that does not look pressed.
+- **Don't:** **A card floating near a button** that does not look pressed, or a caret or arrow pointing back at it.
 - **Checked by:** component
 
 ## 28. Make every choice look the same

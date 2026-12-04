@@ -1,16 +1,11 @@
+import { Dark, Popup } from '@terminay/design-system';
 import { ChevronDown, GripVertical, Plus } from 'lucide-react';
 import type {
 	CSSProperties,
 	KeyboardEvent,
 	PointerEvent as ReactPointerEvent,
 } from 'react';
-import {
-	useCallback,
-	useEffect,
-	useLayoutEffect,
-	useRef,
-	useState,
-} from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLongPress } from '../hooks/useLongPress';
 import type { ActivityCountBadge } from './activityCountBadge';
 import { ProjectTabActivityDot } from './ProjectTabActivityDot';
@@ -129,7 +124,8 @@ export function ProjectSwitcherMenu({
 		id: string;
 		position: 'before' | 'after';
 	} | null>(null);
-	const rootRef = useRef<HTMLDivElement>(null);
+	const buttonRef = useRef<HTMLButtonElement>(null);
+	const menuRef = useRef<HTMLDivElement>(null);
 	const projectsRef = useRef(projects);
 	const onReorderRef = useRef(onReorder);
 	const onReorderCommitRef = useRef(onReorderCommit);
@@ -162,52 +158,6 @@ export function ProjectSwitcherMenu({
 		setDropTarget(null);
 	}, []);
 
-	useLayoutEffect(() => {
-		if (!open || !compact) return;
-		const root = rootRef.current;
-		const menu = root?.querySelector('.project-switcher-menu');
-		if (!(root instanceof HTMLElement) || !(menu instanceof HTMLElement))
-			return;
-		const place = () => {
-			const tabbar = root.closest('.project-tabbar');
-			const rect = (
-				tabbar instanceof HTMLElement ? tabbar : root
-			).getBoundingClientRect();
-			root.style.setProperty(
-				'--project-switcher-menu-top',
-				`${Math.round(rect.bottom + 6)}px`,
-			);
-		};
-		place();
-		window.addEventListener('resize', place);
-		return () => {
-			window.removeEventListener('resize', place);
-			root.style.removeProperty('--project-switcher-menu-top');
-		};
-	}, [compact, open]);
-
-	useEffect(() => {
-		if (!open) return;
-		const closeOutside = (event: PointerEvent) => {
-			if (dragRef.current) return;
-			if (
-				event.target instanceof Node &&
-				!rootRef.current?.contains(event.target)
-			) {
-				setOpen(false);
-			}
-		};
-		const onKeyDown = (event: globalThis.KeyboardEvent) => {
-			if (event.key === 'Escape') setOpen(false);
-		};
-		window.addEventListener('pointerdown', closeOutside);
-		window.addEventListener('keydown', onKeyDown);
-		return () => {
-			window.removeEventListener('pointerdown', closeOutside);
-			window.removeEventListener('keydown', onKeyDown);
-		};
-	}, [open]);
-
 	useEffect(() => {
 		const onPointerMove = (event: PointerEvent) => {
 			const drag = dragRef.current;
@@ -220,7 +170,7 @@ export function ProjectSwitcherMenu({
 			}
 			event.preventDefault();
 			const rows = [
-				...(rootRef.current?.querySelectorAll<HTMLElement>(
+				...(menuRef.current?.querySelectorAll<HTMLElement>(
 					'[data-project-switcher-handle]',
 				) ?? []),
 			];
@@ -302,9 +252,9 @@ export function ProjectSwitcherMenu({
 		},
 	);
 
-	const handleMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+	const handleMenuKeyDown = (event: KeyboardEvent) => {
 		const items = [
-			...(rootRef.current?.querySelectorAll<HTMLButtonElement>(
+			...(menuRef.current?.querySelectorAll<HTMLButtonElement>(
 				'[data-project-switcher-item]',
 			) ?? []),
 		];
@@ -342,11 +292,11 @@ export function ProjectSwitcherMenu({
 
 	return (
 		<div
-			ref={rootRef}
 			className={`project-switcher${open ? ' project-switcher--open' : ''}${compact ? ' project-switcher--compact' : ''}`}
 			style={{ '--project-color': active.color } as CSSProperties}
 		>
 			<button
+				ref={buttonRef}
 				type="button"
 				className="project-switcher-button"
 				onPointerDown={longPress.onPointerDown}
@@ -384,12 +334,29 @@ export function ProjectSwitcherMenu({
 					/>
 				</span>
 			</button>
-			{open ? (
+			<Dark>
+				<Popup
+					open={open}
+					onClose={() => {
+						setOpen(false);
+						resetDrag();
+					}}
+					anchor={buttonRef}
+					title="Projects"
+					kind="panel"
+					width={320}
+					focus={() =>
+						menuRef.current?.querySelector<HTMLElement>(
+							'[data-project-switcher-item]',
+						)
+					}
+					onKeyDown={handleMenuKeyDown}
+				>
 				<div
+					ref={menuRef}
 					className="project-switcher-menu"
 					role="menu"
 					aria-label="Projects"
-					onKeyDown={handleMenuKeyDown}
 				>
 					<div className="project-switcher-menu__section-label">
 						All projects
@@ -461,7 +428,8 @@ export function ProjectSwitcherMenu({
 						</button>
 					) : null}
 				</div>
-			) : null}
+				</Popup>
+			</Dark>
 		</div>
 	);
 }
