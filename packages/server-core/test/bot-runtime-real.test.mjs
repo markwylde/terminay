@@ -145,7 +145,8 @@ function runtime(sessionId) {
 		assert: (id) => {
 			assert.equal(id, sessionId);
 			state.requests++;
-			if (state.revoked) throw Error('Execution capability is no longer active');
+			if (state.revoked)
+				throw Error('Execution capability is no longer active');
 		},
 		call: async (id, tool, args) => {
 			assert.equal(id, sessionId);
@@ -626,12 +627,22 @@ test(
 			const token = 'a'.repeat(64);
 			const check = async (socket) => {
 				try {
-					await driver.exec(name, ['/usr/local/bin/terminay-bot-mcp', '--check-runtime'], {
-						user: 'bot',
-						env: { TERMINAY_RUNTIME_SOCKET: socket, TERMINAY_RUNTIME_TOKEN: token },
-						environmentNames: ['TERMINAY_RUNTIME_SOCKET', 'TERMINAY_RUNTIME_TOKEN'],
-						deadlineMs: 30000,
-					});
+					await driver.exec(
+						name,
+						['/usr/local/bin/terminay-bot-mcp', '--check-runtime'],
+						{
+							user: 'bot',
+							env: {
+								TERMINAY_RUNTIME_SOCKET: socket,
+								TERMINAY_RUNTIME_TOKEN: token,
+							},
+							environmentNames: [
+								'TERMINAY_RUNTIME_SOCKET',
+								'TERMINAY_RUNTIME_TOKEN',
+							],
+							deadlineMs: 30000,
+						},
+					);
 					return 0;
 				} catch (error) {
 					return error.exitCode;
@@ -645,7 +656,7 @@ test(
 				[
 					'sh',
 					'-c',
-					'nohup python3 -c "import socket,time;s=socket.socket(socket.AF_UNIX);s.bind(\'/tmp/terminay-mcp-silent.sock\');import os;os.chmod(\'/tmp/terminay-mcp-silent.sock\',0o777);s.listen(4);c=[];[c.append(s.accept()) for _ in range(4)];time.sleep(60)" >/dev/null 2>&1 &',
+					"nohup python3 -c \"import socket,time;s=socket.socket(socket.AF_UNIX);s.bind('/tmp/terminay-mcp-silent.sock');import os;os.chmod('/tmp/terminay-mcp-silent.sock',0o777);s.listen(4);c=[];[c.append(s.accept()) for _ in range(4)];time.sleep(60)\" >/dev/null 2>&1 &",
 				],
 				{ user: 'root' },
 			);
@@ -852,6 +863,11 @@ test(
 				await shell.until(/Password:[\s\S]*\$ $/, 5000);
 				shell.type('echo LEFT-SU\r');
 				await shell.until(/LEFT-SU\r?\n/, 5000);
+				// Commands start with default signal dispositions: no Python
+				// leftovers such as an ignored SIGPIPE.
+				shell.type('yes | head -1 >/dev/null; echo PIPE-DONE\r');
+				await shell.until(/PIPE-DONE\r?\n/);
+				assert.doesNotMatch(shell.output(), /Broken pipe/);
 				// Ctrl+Z stops the foreground job; the shell takes it back.
 				shell.type('sleep 101\r');
 				await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -919,6 +935,26 @@ test(
 				).trim(),
 				'bot\n0',
 			);
+			// sudo keeps the session's identity and bus, so cleanup still
+			// matches its processes and no D-Bus daemon is autolaunched.
+			const [plain, viaSudo] = (
+				await driver.exec(
+					name,
+					[
+						'terminay-run',
+						`${sid}-env`,
+						'--',
+						'sh',
+						'-c',
+						'show=\'echo "$TERMINAY_SESSION_NONCE|$DBUS_SESSION_BUS_ADDRESS"\'; sh -c "$show"; sudo -n sh -c "$show"',
+					],
+					{ user: 'root' },
+				)
+			)
+				.trim()
+				.split('\n');
+			assert.match(plain, /^[0-9a-f]{32}\|\S+$/);
+			assert.equal(viaSudo, plain);
 			assert.equal(
 				(
 					await driver.exec(name, ['sudo', '-n', 'id', '-un'], { user: 'bot' })
@@ -985,6 +1021,30 @@ test(
 					).trim(),
 					'False',
 				);
+			} finally {
+				run.child.kill();
+			}
+		}),
+);
+
+test(
+	'real bot image: Ctrl+Z on a terminal command without a shell does not hang it',
+	options,
+	async () =>
+		container(async ({ driver, name }) => {
+			const sid = `signin-${randomBytes(6).toString('hex')}`;
+			const run = shellTab(driver, name, sid, [
+				'sh',
+				'-c',
+				'echo WAITING; sleep 2; echo FINISHED',
+			]);
+			try {
+				await once(run.child, 'ready');
+				await run.until(/WAITING/);
+				run.type('\x1a');
+				await run.until(/FINISHED/, 8000);
+				const [code] = await run.closed;
+				assert.equal(code, 0);
 			} finally {
 				run.child.kill();
 			}

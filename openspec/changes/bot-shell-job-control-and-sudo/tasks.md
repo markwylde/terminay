@@ -19,7 +19,11 @@
 - [x] 4.1 Make the Stop help in `src/workspace/bots/BotSessionsPanel.tsx` name the `setsid` exception, and assert it in `scripts/bots-ui.test.mjs`. Verified by that test.
 - [x] 4.2 Update the `terminay-run` docstring, log messages, ADR README index (ADR-0170) and spec deltas (bot-environment, terminay-bots, bot-cli-runtime, bot-container-engine, bot-engine-proxy). Verified by `openspec validate --all` and a grep showing that no main-spec sentence keeps a claim this change makes false.
 
-## 5. Verify
+## 5. Code review fixes
 
-- [x] 5.1 Rebuild the bot image from this tree and run 1.1's tests: they pass. Record the before and after output for the PR.
-- [x] 5.2 Run `npm run lint`, typecheck, the bounded server-core `node --test` suites touched, `scripts/bots-ui.test.mjs`, and `openspec validate --all`. Verified by their exit status.
+- [x] 5.0 The supervisor ignores SIGINT and SIGQUIT from `setsid()` on, and waits with `WUNTRACED`, continuing a command that Ctrl+Z stopped. The command resets SIGINT, SIGQUIT, SIGPIPE and SIGXFSZ before exec. sudo's `env_keep` adds `DISPLAY` and `DBUS_SESSION_BUS_ADDRESS`. Verified by real-image tests: Ctrl+Z on a plain terminal command finishes it; `yes | head -1` in the Shell prints no `Broken pipe`; `sudo` keeps the nonce and bus.
+
+## 6. Verify
+
+- [x] 6.1 Rebuild the bot image from this tree and run 1.1's tests: they pass. Record the before and after output for the PR.
+- [x] 6.2 Run `npm run lint`, typecheck, the bounded server-core `node --test` suites touched, `scripts/bots-ui.test.mjs`, and `openspec validate --all`. Verified by their exit status.

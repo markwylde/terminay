@@ -204,6 +204,10 @@ def supervise(sid, argv):
 
     os.setsid()  # new session + process group; we are the leader
     signal.signal(signal.SIGHUP, signal.SIG_DFL)
+    # Until the command takes the terminal's foreground, a Ctrl+C or Ctrl+\
+    # would reach this root supervisor; it must survive to clean up.
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    signal.signal(signal.SIGQUIT, signal.SIG_IGN)
     # An interactive Shell or sign-in runs on a terminal: make it this
     # session's controlling terminal so the shell has job control. The outer
     # process released it; forcing (1) is the fallback where it could not.
@@ -231,6 +235,10 @@ def supervise(sid, argv):
     child = os.fork()
     if child == 0:
         try:
+            # A command starts with default dispositions, not this Python's
+            # (CPython ignores SIGPIPE and SIGXFSZ) or the supervisor's.
+            for sig in (signal.SIGINT, signal.SIGQUIT, signal.SIGPIPE, signal.SIGXFSZ):
+                signal.signal(sig, signal.SIG_DFL)
             if tty:
                 # The command leads its own foreground group in the session, so
                 # Ctrl+C, Ctrl+\ and Ctrl+Z reach it and never the supervisor.
@@ -267,8 +275,17 @@ def supervise(sid, argv):
     signal.signal(signal.SIGHUP, on_end)
     code = 0
     try:
-        _, status = os.waitpid(child, 0)
-        code = os.waitstatus_to_exitcode(status)
+        while True:
+            _, status = os.waitpid(child, os.WUNTRACED)
+            if not os.WIFSTOPPED(status):
+                code = os.waitstatus_to_exitcode(status)
+                break
+            # Ctrl+Z stopped a command that has no shell to resume it, such
+            # as a sign-in: carry on instead of hanging the terminal.
+            try:
+                os.killpg(child, signal.SIGCONT)
+            except ProcessLookupError:
+                pass
     except (SessionEnding, ChildProcessError):
         pass
     # Cleanup cannot be reentered by another stop request.

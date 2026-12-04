@@ -36,9 +36,9 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && printf '%s\n' \
       '# A sudo command stays in its Terminay session: no pty of its own, and it keeps' \
-      '# the session nonce that session cleanup matches.' \
+      '# the session nonce cleanup matches and the session bus (no autolaunched daemon).' \
       'Defaults:bot !use_pty' \
-      'Defaults:bot env_keep += "TERMINAY_SESSION TERMINAY_SESSION_NONCE"' \
+      'Defaults:bot env_keep += "TERMINAY_SESSION TERMINAY_SESSION_NONCE DISPLAY DBUS_SESSION_BUS_ADDRESS"' \
       'bot ALL=(ALL:ALL) NOPASSWD: ALL' > /etc/sudoers.d/terminay-bot \
  && chmod 0440 /etc/sudoers.d/terminay-bot \
  && visudo -cf /etc/sudoers.d/terminay-bot

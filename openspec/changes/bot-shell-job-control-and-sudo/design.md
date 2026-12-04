@@ -61,15 +61,22 @@ The Files helper (`files.ts`) drops every capability and keeps doing so.
    server still relays it. A hangup now reaches the supervisor's session, which
    treats `SIGHUP` as the end of the session.
 
-2. **The command leads the foreground group.** On a terminal, the forked
-   command calls `setpgid(0, 0)` and `tcsetpgrp` (with `SIGTTOU` ignored
-   around the call) before it drops privileges and execs. Terminal signals
-   then reach the command and never the root supervisor. Without this,
-   Ctrl+C in a sign-in, or in the Shell before bash takes its own group, would
-   raise `KeyboardInterrupt` in the supervisor and skip cleanup. Without a
-   terminal, the command stays in the supervisor's group, as today.
-   *Alternative:* the supervisor ignores SIGINT, SIGQUIT and SIGTSTP. That
-   leaves Ctrl+Z able to stop a sign-in that has no shell to resume it.
+2. **The command leads the foreground group; the supervisor is shielded.** On
+   a terminal, the forked command calls `setpgid(0, 0)` and `tcsetpgrp` (with
+   `SIGTTOU` ignored around the call) before it drops privileges and execs.
+   Terminal signals then reach the command. The supervisor ignores SIGINT and
+   SIGQUIT from `setsid()` on, so a keypress in the moment before the command
+   takes the foreground cannot kill it before cleanup. Every command starts with
+   default dispositions for SIGINT, SIGQUIT, SIGPIPE and SIGXFSZ, so it inherits
+   neither the supervisor's settings nor CPython's. The supervisor waits with
+   `WUNTRACED`. If Ctrl+Z stops a command that has no shell to resume it (a
+   sign-in), the supervisor continues it, so the terminal never hangs. An
+   interactive shell ignores SIGTSTP itself and stops only its own jobs.
+   Without a terminal, the command stays in the supervisor's group, as today.
+   *Alternatives:* ignoring SIGTSTP in the command (a shell would pass that on
+   to its jobs, so Ctrl+Z would stop nothing); leaving the command in the
+   supervisor's group (Ctrl+C would raise `KeyboardInterrupt` in the root
+   supervisor and skip cleanup).
 
 3. **A session is the supervisor's kernel session.** Membership for cleanup,
    `--interrupt` and the stale-record nonce fallback is every running process
@@ -84,8 +91,10 @@ The Files helper (`files.ts`) drops every capability and keeps doing so.
 4. **sudo stays in the session.** `/etc/sudoers.d/terminay-bot`
    (0440, checked with `visudo -cf`) sets `Defaults:bot !use_pty`, so sudo
    starts no pty and no session of its own. It also sets
-   `env_keep += "TERMINAY_SESSION TERMINAY_SESSION_NONCE"`, so a root command
-   still matches the nonce fallback. Last, it grants
+   `env_keep += "TERMINAY_SESSION TERMINAY_SESSION_NONCE DISPLAY
+   DBUS_SESSION_BUS_ADDRESS"`, so a root command still matches the nonce
+   fallback and uses the session's bus. A D-Bus client cannot autolaunch a
+   daemon that would escape the session. Last, it grants
    `bot ALL=(ALL:ALL) NOPASSWD: ALL`. The `RUN` comes after the `bot` user, so
    the large application layers stay cached. Create options stay free of
    `no-new-privileges` and `--cap-drop`, and a unit test pins that.
