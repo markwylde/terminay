@@ -6,6 +6,7 @@ import {
 	type WorktreeProperties,
 	type WorktreeSignInRequest,
 } from '@terminay/extension-api';
+import { isStateReadError } from '../durableFile.js';
 import type { WorktreeInsightSourceProvider } from '../extensions/manager.js';
 import type { ExtensionWorktreeBroker } from '../extensions/types.js';
 import type { GitWorktreeListResult } from '../gitService/types.js';
@@ -610,10 +611,22 @@ export class WorktreeInsightService implements ExtensionWorktreeBroker {
 
 	private loadPreferences(): Promise<void> {
 		this.preferencesLoaded ??= (async () => {
-			const stored = await this.options.preferences?.load().catch(() => []);
+			const stored = await this.options.preferences
+				?.load()
+				.catch((error): readonly string[] => {
+					// A failed read is not an empty list (ADR-0173): saving from it
+					// would drop the prompts already suppressed.
+					if (isStateReadError(error)) throw error;
+					return [];
+				});
 			for (const extensionId of stored ?? []) this.suppressed.add(extensionId);
 		})();
-		return this.preferencesLoaded;
+		const loading = this.preferencesLoaded;
+		// The next call reads the file again.
+		loading.catch(() => {
+			if (this.preferencesLoaded === loading) this.preferencesLoaded = undefined;
+		});
+		return loading;
 	}
 }
 

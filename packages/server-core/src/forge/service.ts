@@ -20,6 +20,7 @@ import {
 	validateForgeReference,
 } from '@terminay/extension-api';
 import { randomUUID } from 'node:crypto';
+import { isStateReadError } from '../durableFile.js';
 
 /**
  * The host forge service (ADR-0106). It asks forge sources for accounts,
@@ -316,12 +317,23 @@ export class ForgeService {
 
 	private async loadSettings(): Promise<Record<string, ForgeExtensionSettings>> {
 		this.settingsLoad ??= (async () => {
-			const stored = await this.options.settings?.load().catch(() => ({}));
+			const stored = await this.options.settings?.load().catch((error) => {
+				// A failed read is not empty settings (ADR-0173): saving from {}
+				// would drop every other extension's settings.
+				if (isStateReadError(error)) throw error;
+				return {};
+			});
 			this.settings = {};
 			for (const [extensionId, value] of Object.entries(stored ?? {}))
 				this.settings[extensionId] = normalizeSettings(value);
 		})();
-		await this.settingsLoad;
+		try {
+			await this.settingsLoad;
+		} catch (error) {
+			// The next call reads the file again.
+			this.settingsLoad = undefined;
+			throw error;
+		}
 		return this.settings ?? {};
 	}
 

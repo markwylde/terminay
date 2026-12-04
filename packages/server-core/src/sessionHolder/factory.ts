@@ -10,7 +10,7 @@ import {
 	rmSync,
 	watch,
 } from 'node:fs';
-import { loadRebuildableStateSync } from '../durableFile.js';
+import { isStateReadError, loadRebuildableStateSync } from '../durableFile.js';
 import {
 	cleanEnvironment,
 	createForegroundObserver,
@@ -887,7 +887,10 @@ function readHolderRecord(
 			socketPath: sessionHolderAddress({ ...addressing, dataRoot, generation }),
 			startedAt: value.startedAt,
 		};
-	} catch {
+	} catch (error) {
+		// A record that could not be read is not a holder that is gone: that
+		// would end its terminals (ADR-0173). The scan fails instead.
+		if (isStateReadError(error)) throw error;
 		return undefined;
 	}
 }
@@ -1087,11 +1090,19 @@ export function launchSessionHolder(
 		const check = (): void => {
 			if (settled) return;
 			// The record is renamed into place, so it is complete once visible.
-			const record = readHolderRecord(
-				options.dataRoot,
-				generation,
-				options.addressing ?? { platform: process.platform },
-			);
+			let record: SessionHolderRecordFile | undefined;
+			try {
+				record = readHolderRecord(
+					options.dataRoot,
+					generation,
+					options.addressing ?? { platform: process.platform },
+				);
+			} catch (error) {
+				// This runs as a watch listener: a read error fails the launch,
+				// and is never thrown out of the event (ADR-0173).
+				fail(error instanceof Error ? error : new Error(String(error)));
+				return;
+			}
 			if (record === undefined) return;
 			cleanup();
 			resolve(record);

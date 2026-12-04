@@ -1,7 +1,11 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { type PushEnrolment, parsePushEnrolment } from '@terminay/protocol';
-import { loadSecretStateSync, writeFileDurablySync } from '../durableFile.js';
+import {
+	isStateReadError,
+	loadSecretStateSync,
+	writeFileDurablySync,
+} from '../durableFile.js';
 
 /** Where a host keeps enrolments between runs. */
 export interface PushEnrolmentPersistence {
@@ -23,9 +27,12 @@ export class PushEnrolmentStore {
 		let stored: Readonly<Record<string, unknown>> | undefined;
 		try {
 			stored = persistence?.load();
-		} catch {
-			// An unreadable file is the same as no enrolments: every device
-			// enrols again the next time its session connects.
+		} catch (error) {
+			// A failed read is not a lost store (ADR-0173): opening empty would
+			// let the next save write over every enrolment still on disk.
+			if (isStateReadError(error)) throw error;
+			// Anything else is the same as no enrolments: every device enrols
+			// again the next time its session connects.
 			stored = undefined;
 		}
 		for (const [deviceId, value] of Object.entries(stored ?? {})) {

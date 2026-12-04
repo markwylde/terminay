@@ -6,6 +6,7 @@ import test from 'node:test';
 import {
 	AUTOMATION_SPACE_PROJECT_ID,
 	McpApprovalService,
+	StateReadError,
 } from '@terminay/server-core';
 // Imported from the built package in plain Node: the host must load with no
 // Electron present, or the standalone server could not compose it (ADR-0108).
@@ -79,7 +80,7 @@ function fakeServer({ keepsTerminalsAcrossRestart = false } = {}) {
 	};
 }
 
-async function withHost(run, { initialSettings, dataRoot } = {}) {
+async function withHost(run, { initialSettings, dataRoot, capabilityDigests } = {}) {
 	const root = dataRoot ?? (await mkdtemp(join(tmpdir(), 'tmh-')));
 	const settings = settingsSource(initialSettings ?? {});
 	const host = createMcpHost({
@@ -98,6 +99,7 @@ async function withHost(run, { initialSettings, dataRoot } = {}) {
 		openTerminal: async () => {
 			throw new Error('not used');
 		},
+		...(capabilityDigests === undefined ? {} : { capabilityDigests }),
 	});
 	try {
 		await run({ host, settings, root });
@@ -253,6 +255,64 @@ test('kept terminals keep their capability across a restart; ended ones and a co
 				assert.equal(
 					host.capabilities.resolve(kept.TERMINAY_CONTROL_TOKEN),
 					null,
+				);
+			},
+			{ dataRoot: root },
+		);
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
+});
+
+test('saved capabilities that cannot be read are never overwritten in that run (#746)', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'tmh-'));
+	try {
+		let kept;
+		await withHost(
+			async ({ host }) => {
+				const fake = fakeServer({ keepsTerminalsAcrossRestart: true });
+				fake.sessions.set('kept', 'running');
+				await host.bind(fake.server);
+				kept = launch(host, 'kept');
+				host.stopPersisting();
+			},
+			{ dataRoot: root },
+		);
+		const file = join(root, MCP_CAPABILITY_FILE);
+		const before = await readFile(file, 'utf8');
+		const saves = [];
+		await withHost(
+			async ({ host }) => {
+				const fake = fakeServer({ keepsTerminalsAcrossRestart: true });
+				fake.sessions.set('kept', 'running');
+				fake.sessions.set('other', 'running');
+				await host.bind(fake.server);
+				launch(host, 'other');
+				host.stopPersisting();
+			},
+			{
+				dataRoot: root,
+				capabilityDigests: {
+					load: (path) => {
+						const cause = Object.assign(new Error('EMFILE'), { code: 'EMFILE' });
+						throw new StateReadError(path, cause);
+					},
+					save: (path, digests) => saves.push([path, digests]),
+				},
+			},
+		);
+		assert.deepEqual(saves, [], 'nothing is saved over the unread digests');
+		assert.equal(await readFile(file, 'utf8'), before);
+		await withHost(
+			async ({ host }) => {
+				const fake = fakeServer({ keepsTerminalsAcrossRestart: true });
+				fake.sessions.set('kept', 'running');
+				await host.bind(fake.server);
+				assert.equal(
+					host.capabilities.resolve(kept.TERMINAY_CONTROL_TOKEN)
+						?.terminalSessionId,
+					'kept',
+					'a later start restores the kept terminal',
 				);
 			},
 			{ dataRoot: root },

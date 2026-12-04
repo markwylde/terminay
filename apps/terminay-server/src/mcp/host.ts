@@ -22,6 +22,7 @@ import {
 	commandPasteInput,
 	describeChatMcpCall,
 	isAutomationSpace,
+	isStateReadError,
 	loadSecretStateSync,
 	mcpPrincipalCommandRequest,
 	mcpPrincipalQueryRequest,
@@ -383,17 +384,20 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 		);
 	}
 
-	function restoreSavedMcpCapabilities(authority: McpBoundServer): void {
+	/** False when the saved digests could not be read: they are left on disk
+	 * and never overwritten in this run (ADR-0173). */
+	function restoreSavedMcpCapabilities(authority: McpBoundServer): boolean {
 		// Digests are a credential store: a corrupt file restores none, and every
 		// running terminal must be granted again (ADR-0088).
 		let saved: unknown[] | undefined;
 		try {
 			saved = capabilityDigests.load(getMcpCapabilityFilePath());
-		} catch {
-			return;
+		} catch (error) {
+			return !isStateReadError(error);
 		}
-		if (saved === undefined) return;
+		if (saved === undefined) return true;
 		mcpCapabilities.restore(saved, runningTerminalSessionIds(authority));
+		return true;
 	}
 
 	function pruneMcpCapabilities(authority: McpBoundServer): void {
@@ -2479,8 +2483,10 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 			// Terminals that outlived the previous process still carry the control
 			// token they were started with; reinstate its authority for the ones
 			// that are running, then keep the saved copy current.
-			if (authority.keepsTerminalsAcrossRestart) {
-				restoreSavedMcpCapabilities(authority);
+			if (
+				authority.keepsTerminalsAcrossRestart &&
+				restoreSavedMcpCapabilities(authority)
+			) {
 				removeMcpCapabilityPersistence?.();
 				removeMcpCapabilityPersistence =
 					mcpCapabilities.onChanged(saveMcpCapabilities);

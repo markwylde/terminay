@@ -59,7 +59,8 @@ export function writeSessionTail(dataRoot: string, tail: SessionTail): void {
 	});
 }
 
-/** A missing or unreadable tail is simply absent; it never fails a restore.
+/** A missing tail, or one that could not be read, is simply absent; it never
+ * fails a restore, and a tail that could not be read stays on disk.
  * A corrupt one is set aside beside it, kept until its panel goes, and never
  * read again (ADR-0088). */
 export function readSessionTail(

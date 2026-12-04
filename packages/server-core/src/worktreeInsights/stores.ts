@@ -1,6 +1,10 @@
 import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { loadRebuildableState, writeFileDurably } from '../durableFile.js';
+import {
+	isStateReadError,
+	loadRebuildableState,
+	writeFileDurably,
+} from '../durableFile.js';
 import type { ServerVaultService } from '../settings/vault.js';
 import type {
 	WorktreeCredentialVault,
@@ -58,7 +62,10 @@ export function fileWorktreePromptPreferences(
 				return (list ?? []).filter(
 					(id): id is string => typeof id === 'string' && id.length <= 128,
 				);
-			} catch {
+			} catch (error) {
+				// A failed read is not a lost file (ADR-0173): returning defaults
+				// would let the next save write over it.
+				if (isStateReadError(error)) throw error;
 				return [];
 			}
 		},

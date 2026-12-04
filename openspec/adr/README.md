@@ -111,7 +111,7 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0085](./0085-the-server-reaches-win32-apis-through-koffi.md) | The server reaches Win32 APIs that Node does not expose through `koffi`, loaded only on Windows | accepted | 2026-10-30 |
 | [0086](./0086-a-windows-pipe-admits-only-the-users-principals-and-a-peer-that-proves-the-credential.md) | A Windows pipe admits only the user's principals for writing, and serves only a peer that proves its credential | accepted, supersedes 0083 | 2026-10-30 |
 | [0087](./0087-terminay-keeps-powershells-process-directory-in-step-with-its-location-on-windows.md) | Terminay keeps PowerShell's process directory in step with its location on Windows | accepted | 2026-10-30 |
-| [0088](./0088-terminay-state-files-are-replaced-durably-and-recovered-by-kind.md) | Terminay's state files are replaced durably and recovered according to their kind | accepted | 2026-10-31 |
+| [0088](./0088-terminay-state-files-are-replaced-durably-and-recovered-by-kind.md) | Terminay's state files are replaced durably and recovered according to their kind | accepted (superseded by 0173 in part) | 2026-10-31 |
 | [0089](./0089-bots-run-agents-in-their-own-container-over-acp.md) | Bots run their agents inside their own container, over ACP, as an owner-approved exception | accepted (superseded by 0092) | 2026-11-01 |
 | [0090](./0090-bots-share-only-the-hosts-auth-file-or-use-a-token.md) | Bots share only the host's own auth file, or use a token | accepted (superseded by 0091) | 2026-11-01 |
 | [0091](./0091-bots-sign-in-with-their-own-credential.md) | Each bot signs in with its own credential, and nothing is shared with the host | accepted, supersedes 0090 | 2026-11-01 |
@@ -181,3 +181,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0170](./0170-a-bot-is-root-in-its-own-container-and-a-bot-session-is-a-kernel-session.md) | A bot is root in its own container, and a bot session is a kernel session | accepted, supersedes 0089 (session launcher and root separation only) | 2026-12-04 |
 | [0171](./0171-docs-only-changes-run-only-the-specification-checks.md) | Docs-only changes run only the specification checks | accepted, supersedes 0010 and 0036 in part | 2026-12-04 |
 | [0172](./0172-bot-work-sessions-load-the-bots-own-agent-configuration.md) | Bot work sessions load the bot's own agent configuration | accepted, supersedes 0151 in part | 2026-12-04 |
+| [0173](./0173-a-failed-read-is-not-corrupt-state.md) | A failed read is not corrupt state | accepted, supersedes 0088 in part | 2026-12-04 |

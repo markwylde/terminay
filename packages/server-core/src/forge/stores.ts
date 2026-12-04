@@ -1,6 +1,10 @@
 import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { loadRebuildableState, writeFileDurably } from '../durableFile.js';
+import {
+	isStateReadError,
+	loadRebuildableState,
+	writeFileDurably,
+} from '../durableFile.js';
 import type { ForgeExtensionSettings, ForgeSettingsStore } from './service.js';
 
 /** Forge settings per extension, one small server-scoped JSON file. */
@@ -23,7 +27,10 @@ export function fileForgeSettings(path: string): ForgeSettingsStore {
 					},
 				});
 				return value ?? {};
-			} catch {
+			} catch (error) {
+				// A failed read is not a lost file (ADR-0173): returning defaults
+				// would let the next save write over it.
+				if (isStateReadError(error)) throw error;
 				return {};
 			}
 		},

@@ -87,8 +87,9 @@ export class FileVaultEnvelopeStorage implements VaultEnvelopeStorage {
 			return await loadSecretState<string>(this.filePath, 'vault', {
 				parse: storedEnvelopeText,
 			});
-		} catch {
-			throw new Error('vault storage read failed');
+		} catch (error) {
+			// The cause stays reachable, so a storage failure is named (ADR-0150).
+			throw new Error('vault storage read failed', { cause: error });
 		}
 	}
 

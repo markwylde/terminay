@@ -123,7 +123,9 @@ import {
 } from '../packages/server-core/src/recordingService/index';
 import { ServerSettingsRepository } from '../packages/server-core/src/settings/repository';
 import {
+	isStateReadError,
 	isStateUnreadableError,
+	type StateReadError,
 	StateUnreadableError,
 	type StateStoreName,
 	takeStateRecoveryNotices,
@@ -475,9 +477,14 @@ let terminalSettingsWatcher: FSWatcher | undefined;
  * would abort the main process before any window exists, so it is held here
  * and raised by `prepareEmbeddedRuntime` once the startup window can show the
  * recovery document. Until then nothing writes a held store, so a corrupt
- * file is never replaced by the in-memory stand-in used meanwhile.
+ * file is never replaced by the in-memory stand-in used meanwhile. A file that
+ * could not be read at all is held as its StateReadError (ADR-0173): the
+ * recovery offers Retry only, never Start fresh, because nothing is corrupt.
  */
-const unreadableStartupStores = new Map<StateStoreName, StateUnreadableError>();
+const unreadableStartupStores = new Map<
+	StateStoreName,
+	StateUnreadableError | StateReadError
+>();
 
 function carriedStateRecoveryNoticesPath(): string {
 	return path.join(app.getPath('userData'), CARRIED_NOTICES_FILE);
@@ -492,9 +499,14 @@ try {
 function holdStartupStateError(
 	error: unknown,
 	store: StateStoreName,
-): StateUnreadableError {
+): StateUnreadableError | StateReadError {
 	// Any other failure to read the store is held the same way: it must not
 	// abort module evaluation, and it must not stand in as saved state either.
+	if (isStateReadError(error)) {
+		if (!unreadableStartupStores.has(store))
+			unreadableStartupStores.set(store, error);
+		return error;
+	}
 	const held = isStateUnreadableError(error)
 		? error
 		: new StateUnreadableError(store);
@@ -508,8 +520,13 @@ function assertStartupStoreWritable(store: StateStoreName): void {
 	if (held !== undefined) throw held;
 }
 
+/** Startup has raised (or cleared) the held store errors. A read error
+ * after this point is passing, not a startup failure: it is not held. */
+let heldStartupStatesRaised = false;
+
 /** Raise the first held store error, so it reaches the bootstrap recovery. */
 function raiseHeldStartupStateError(): void {
+	heldStartupStatesRaised = true;
 	for (const held of unreadableStartupStores.values()) throw held;
 }
 
@@ -2027,8 +2044,9 @@ function readEmbeddedRemoteAccessSettings(): TerminalSettings['remoteAccess'] {
 }
 
 /** The paired devices. A list that is corrupt, or that the device registry
- * would refuse, admits nobody: it is set aside and every device pairs again.
- * It never stops startup (ADR-0088). */
+ * would refuse, admits nobody: it is set aside and every device pairs again
+ * (ADR-0088). A list that could not be read is left in place and the load
+ * fails, so no device loses its pairing to a failed read (ADR-0173). */
 function loadEmbeddedRemoteDevices(
 	dataRoot: string,
 	serverId: string,
@@ -3036,12 +3054,18 @@ function ensureTerminalSettingsWatcher(): void {
 	}
 }
 
+/** The settings last read in full, for a passing read error mid-session. */
+let lastReadTerminalSettings: TerminalSettings | undefined;
+/** The last load fell back to lastReadTerminalSettings, so it is not cached. */
+let terminalSettingsReadFellBack = false;
+
 function readTerminalSettings(): TerminalSettings {
 	ensureTerminalSettingsWatcher();
 	if (cachedTerminalSettings !== undefined) return cachedTerminalSettings;
 	const settings = loadTerminalSettingsFromDisk();
 	if (
 		terminalSettingsWatcher !== undefined &&
+		!terminalSettingsReadFellBack &&
 		!unreadableStartupStores.has('device-settings') &&
 		!unreadableStartupStores.has('remote-access-settings')
 	)
@@ -3054,28 +3078,48 @@ function readTerminalSettings(): TerminalSettings {
  * defaults. A corrupt one with no good earlier copy is held for the startup
  * recovery document (ADR-0088): this is read during module evaluation, where
  * throwing would abort the app, so the defaults stand in, in memory only and
- * never written, until startup stops at recovery.
+ * never written, until startup stops at recovery. A file that cannot be read
+ * after startup is a passing fault (ADR-0173): the settings last read stand,
+ * nothing is held, and saving is not blocked.
  */
 function loadTerminalSettingsFromDisk(): TerminalSettings {
+	const previous = heldStartupStatesRaised ? lastReadTerminalSettings : undefined;
+	terminalSettingsReadFellBack = false;
 	let remoteAccess: TerminalSettings['remoteAccess'];
 	try {
 		remoteAccess = readRemoteAccessSettings();
 	} catch (error) {
-		holdStartupStateError(error, 'remote-access-settings');
-		remoteAccess = defaultTerminalSettings.remoteAccess;
+		if (previous !== undefined && isStateReadError(error)) {
+			terminalSettingsReadFellBack = true;
+			remoteAccess = previous.remoteAccess;
+		} else {
+			holdStartupStateError(error, 'remote-access-settings');
+			remoteAccess = defaultTerminalSettings.remoteAccess;
+		}
 	}
 	let stored: unknown;
 	try {
 		stored = readDeviceSettingsFile(getTerminalSettingsPath());
 	} catch (error) {
+		if (previous !== undefined && isStateReadError(error)) {
+			terminalSettingsReadFellBack = true;
+			return { ...previous, remoteAccess };
+		}
 		holdStartupStateError(error, 'device-settings');
 	}
-	return {
+	const settings = {
 		...(stored === undefined
 			? defaultTerminalSettings
 			: normalizeTerminalSettings(stored)),
 		remoteAccess,
 	};
+	if (
+		!terminalSettingsReadFellBack &&
+		!unreadableStartupStores.has('device-settings') &&
+		!unreadableStartupStores.has('remote-access-settings')
+	)
+		lastReadTerminalSettings = settings;
+	return settings;
 }
 
 function writeTerminalSettings(settings: TerminalSettings): TerminalSettings {

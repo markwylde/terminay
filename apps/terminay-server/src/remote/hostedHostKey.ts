@@ -68,7 +68,8 @@ export function serializeHostedHostKey(key: HostedHostKey): string {
 
 /** The host key is a credential (ADR-0088): a corrupt file is set aside and a
  * new key is made, so every paired device must pair again. It never rolls
- * back to an older key. */
+ * back to an older key. A key that could not be read throws, and no new key
+ * replaces it (ADR-0173). */
 export function loadOrCreateHostedHostKey(file: string): HostedHostKey {
 	const existing = loadSecretStateSync(file, 'host-key', {
 		validate: parseHostedHostKey,
