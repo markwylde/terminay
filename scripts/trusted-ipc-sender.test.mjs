@@ -50,7 +50,6 @@ test('remaining privileged handlers enforce trusted renderer provenance first', 
 test('all direct and modular privileged IPC registrations establish provenance', async () => {
   const registrations = [
     ['electron/main.ts', 'assertTrustedAppSender'],
-    ['electron/fileViewer/ipc.ts', 'assertTrustedSender'],
   ]
 
   for (const [relativePath, assertion] of registrations) {
@@ -90,18 +89,3 @@ test('all direct and modular privileged IPC registrations establish provenance',
     }
   }
 })
-
-test('privileged IPC registration modules require the trusted sender before services run', async () => {
-  const modules = [
-    ['electron/fileViewer/ipc.ts', ['file:get-info', 'file:read-bytes', 'file:read-text', 'file:save', 'file:get-text-metadata', 'file:read-text-lines', 'file:save-sparse', 'file:watch', 'file:unwatch', 'file:get-preview-source', 'file:get-git-repo-info', 'file:get-git-diff']],
-  ]
-  for (const [file, channels] of modules) {
-    const source = await readFile(new URL(`../${file}`, import.meta.url), 'utf8')
-    assert.match(source, /assertTrustedSender: \(event: IpcMainInvokeEvent\) => void/u, `${file} accepts the assertion dependency`)
-    for (const channel of channels) {
-      const escaped = channel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      assert.match(source, new RegExp(`ipcMain\\.handle\\(\\s*'${escaped}'[\\s\\S]{0,420}?assertTrustedSender\\(event\\)`), `${channel} checks provenance before handling`)
-    }
-  }
-})
-

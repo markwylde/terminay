@@ -14,13 +14,3 @@ export function normalizeFileViewerPath(rawPath: string, homePath: string): stri
   return path.resolve(trimmedPath)
 }
 
-export function getPathNameParts(filePath: string): { extension: string; name: string } {
-  return {
-    extension: path.extname(filePath).toLowerCase(),
-    name: path.basename(filePath),
-  }
-}
-
-export function getGitWorkingDirectory(targetPath: string, isDirectory: boolean): string {
-  return isDirectory ? targetPath : path.dirname(targetPath)
-}

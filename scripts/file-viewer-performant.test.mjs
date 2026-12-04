@@ -6,6 +6,7 @@ import {
   readdir,
   rename,
   rm,
+  stat,
   symlink,
   writeFile,
 } from 'node:fs/promises'
@@ -37,7 +38,7 @@ await build({
   platform: 'node',
 })
 
-const { FileBufferService, MAX_TEXT_INDEX_BYTES_PER_REQUEST } = require(outputPath)
+const { FileBufferService } = require(outputPath)
 const {
   applySparseEdits,
   getProjectedSize,
@@ -55,6 +56,24 @@ async function createProject() {
     projectRoot,
     service: new FileBufferService(() => projectRoot),
   }
+}
+
+/** The disk revision a sparse save must name. */
+async function revision(filePath) {
+  const { ino, mtimeMs, size } = await stat(filePath)
+  return { ino, mtimeMs, size }
+}
+
+/** Byte range of each line, without its line ending. */
+function lineRanges(text) {
+  const ranges = []
+  let offset = 0
+  for (const line of text.split('\n')) {
+    const bytes = Buffer.byteLength(line)
+    ranges.push({ end: offset + bytes, eol: '\n', start: offset })
+    offset += bytes + 1
+  }
+  return ranges
 }
 
 function encodeBase64(text) {
@@ -91,89 +110,14 @@ test('projects length-changing sparse edits for ranged views and logical byte of
   assert.equal(Buffer.from(ranged).toString('utf8'), 'YZ\nQ\nd')
 })
 
-test('indexes and reads UTF-8 lines whose code points cross scan chunk boundaries', async () => {
-  const { projectRoot, service } = await createProject()
-  const filePath = path.join(projectRoot, 'boundary.txt')
-
-  try {
-    const firstLine = `${'a'.repeat(65_535)}雪 end`
-    await writeFile(filePath, `${firstLine}\nsecond\r\nthird`, 'utf8')
-
-    const metadata = await service.getTextMetadata(filePath, projectRoot)
-    assert.equal(metadata.lineCount, 3)
-    assert.equal(metadata.size, Buffer.byteLength(`${firstLine}\nsecond\r\nthird`))
-
-    const firstWindow = await service.readTextLines(filePath, projectRoot, 0, 2)
-    assert.equal(firstWindow.lines[0].text, firstLine)
-    assert.equal(firstWindow.lines[1].text, 'second')
-    assert.equal(firstWindow.lines[1].end - firstWindow.lines[1].start, 6)
-  } finally {
-    await rm(projectRoot, { force: true, recursive: true })
-  }
-})
-
-test('returns a bounded partial index before continuing a very large text scan', async () => {
-  const { projectRoot, service } = await createProject()
-  const filePath = path.join(projectRoot, 'incremental-index.txt')
-
-  try {
-    const line = `${'a'.repeat(62)}\n`
-    const source = line.repeat(Math.ceil((MAX_TEXT_INDEX_BYTES_PER_REQUEST + 1024) / line.length))
-    await writeFile(filePath, source, 'utf8')
-
-    const first = await service.getTextMetadata(filePath, projectRoot)
-    assert.equal(first.isComplete, false)
-    assert.equal(first.indexedByteLength, MAX_TEXT_INDEX_BYTES_PER_REQUEST)
-    assert.equal(first.lineCount < source.split('\n').length, true)
-
-    const firstPage = await service.readTextLines(filePath, projectRoot, 0, 128)
-    assert.equal(firstPage.lines.length, 128)
-    assert.equal(firstPage.lines[0].text, 'a'.repeat(62))
-
-    const complete = await service.getTextMetadata(filePath, projectRoot)
-    assert.equal(complete.isComplete, true)
-    assert.equal(complete.indexedByteLength, Buffer.byteLength(source))
-    assert.equal(complete.lineCount, source.split('\n').length)
-  } finally {
-    await rm(projectRoot, { force: true, recursive: true })
-  }
-})
-
-test('preserves BOM, CRLF, and multibyte byte ranges across a 128-line page boundary', async () => {
-  const { projectRoot, service } = await createProject()
-  const filePath = path.join(projectRoot, 'page-boundary.txt')
-
-  try {
-    const sourceLines = Array.from(
-      { length: 129 },
-      (_, index) => `${index === 0 ? '\uFEFF' : ''}line ${index + 1}${index === 127 ? ' 雪' : ''}\r\n`,
-    )
-    await writeFile(filePath, sourceLines.join(''), 'utf8')
-    const firstPage = (await service.readTextLines(filePath, projectRoot, 0, 128)).lines
-    const secondPage = (await service.readTextLines(filePath, projectRoot, 128, 1)).lines
-    const firstPageText = firstPage.map((line) => `${line.text}${line.eol}`).join('')
-    const firstPageEnd = firstPage[127].end + Buffer.byteLength(firstPage[127].eol)
-
-    assert.equal(firstPage[0].text.startsWith('\uFEFF'), true)
-    assert.equal(firstPage[127].text.endsWith('雪'), true)
-    assert.equal(firstPage[127].eol, '\r\n')
-    assert.equal(Buffer.byteLength(firstPageText), firstPageEnd - firstPage[0].start)
-    assert.equal(secondPage[0].start, firstPageEnd)
-    assert.equal(secondPage[0].lineNumber, 128)
-  } finally {
-    await rm(projectRoot, { force: true, recursive: true })
-  }
-})
-
 test('applies sorted sparse UTF-8 replacements atomically without loading a full-file payload', async () => {
   const { projectRoot, service } = await createProject()
   const filePath = path.join(projectRoot, 'edit.txt')
 
   try {
     await writeFile(filePath, 'alpha\n雪 beta\nomega\n', 'utf8')
-    const metadata = await service.getTextMetadata(filePath, projectRoot)
-    const window = await service.readTextLines(filePath, projectRoot, 1, 1)
-    const line = window.lines[0]
+    const metadata = await revision(filePath)
+    const line = lineRanges('alpha\n雪 beta\nomega\n')[1]
 
     await service.saveSparseFile({
       edits: [{ dataBase64: encodeBase64('雪 changed'), end: line.end, start: line.start }],
@@ -200,8 +144,8 @@ test('applies a bounded page replacement that inserts and joins UTF-8 lines', as
 
   try {
     await writeFile(filePath, 'alpha\n雪 beta\nomega\n', 'utf8')
-    const metadata = await service.getTextMetadata(filePath, projectRoot)
-    const lines = (await service.readTextLines(filePath, projectRoot, 0, 2)).lines
+    const metadata = await revision(filePath)
+    const lines = lineRanges('alpha\n雪 beta\nomega\n')
     const end = lines[1].end + Buffer.byteLength(lines[1].eol)
 
     await service.saveSparseFile({
@@ -229,9 +173,7 @@ test('applies a sparse byte replacement to a binary file', async () => {
 
   try {
     await writeFile(filePath, Buffer.from([0x00, 0x01, 0x02, 0xff]))
-    const info = await service.getFileInfo(filePath)
-    assert.notEqual(info.ino, null)
-    assert.notEqual(info.mtimeMs, null)
+    const info = await revision(filePath)
 
     await service.saveSparseFile({
       edits: [{ dataBase64: Buffer.from([0x7f]).toString('base64'), end: 3, start: 2 }],
@@ -254,8 +196,8 @@ test('rejects stale revisions and leaves the newer file untouched', async () => 
 
   try {
     await writeFile(filePath, 'before\n', 'utf8')
-    const metadata = await service.getTextMetadata(filePath, projectRoot)
-    const line = (await service.readTextLines(filePath, projectRoot, 0, 1)).lines[0]
+    const metadata = await revision(filePath)
+    const line = lineRanges('before\n')[0]
     await appendFile(filePath, 'newer\n', 'utf8')
 
     await assert.rejects(
@@ -284,8 +226,8 @@ test('rejects a symlink replacement and never mutates its target', async () => {
   try {
     await writeFile(filePath, 'victim\n', 'utf8')
     await writeFile(targetPath, 'target\n', 'utf8')
-    const metadata = await service.getTextMetadata(filePath, projectRoot)
-    const line = (await service.readTextLines(filePath, projectRoot, 0, 1)).lines[0]
+    const metadata = await revision(filePath)
+    const line = lineRanges('victim\n')[0]
     await rename(filePath, movedPath)
     await symlink(targetPath, filePath)
 
@@ -314,11 +256,11 @@ test('rejects an inode replacement even when the expected size and mtime match t
 
   try {
     await writeFile(filePath, 'before\n', 'utf8')
-    const original = await service.getTextMetadata(filePath, projectRoot)
-    const line = (await service.readTextLines(filePath, projectRoot, 0, 1)).lines[0]
+    const original = await revision(filePath)
+    const line = lineRanges('before\n')[0]
     await writeFile(replacementPath, 'newer!\n', 'utf8')
     await rename(replacementPath, filePath)
-    const replacement = await service.getFileInfo(filePath)
+    const replacement = await revision(filePath)
 
     await assert.rejects(
       service.saveSparseFile({
@@ -346,10 +288,22 @@ test('rejects paths outside the canonical project and invalid edit ordering with
   try {
     await writeFile(filePath, 'first\nsecond\n', 'utf8')
     await writeFile(outsidePath, 'outside\n', 'utf8')
-    await assert.rejects(service.getTextMetadata(outsidePath, projectRoot), /outside the canonical project scope/)
+    const outside = await revision(outsidePath)
+    await assert.rejects(
+      service.saveSparseFile({
+        edits: [{ dataBase64: encodeBase64('changed'), end: 7, start: 0 }],
+        expectedIno: outside.ino,
+        expectedMtimeMs: outside.mtimeMs,
+        expectedSize: outside.size,
+        path: outsidePath,
+        projectRoot,
+      }),
+      /outside the canonical project scope/,
+    )
+    assert.equal(await readFile(outsidePath, 'utf8'), 'outside\n')
 
-    const metadata = await service.getTextMetadata(filePath, projectRoot)
-    const lines = (await service.readTextLines(filePath, projectRoot, 0, 2)).lines
+    const metadata = await revision(filePath)
+    const lines = lineRanges('first\nsecond\n')
     await assert.rejects(
       service.saveSparseFile({
         edits: [
