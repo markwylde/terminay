@@ -73,7 +73,9 @@ function createTransport() {
       waiterReject = undefined;
     },
     push(envelope) {
-      const frame = encodeFrame(envelope, new Uint8Array(), DEFAULT_PROTOCOL_LIMITS);
+      this.pushRaw(encodeFrame(envelope, new Uint8Array(), DEFAULT_PROTOCOL_LIMITS));
+    },
+    pushRaw(frame) {
       if (waiter !== undefined) {
         const resolve = waiter;
         waiter = undefined;
@@ -488,5 +490,209 @@ test("an unbounded ready frame stream yields to timers", async () => {
       resolve();
     }, 0);
   });
+  await client.close();
+});
+
+async function subscribed(client, transport, subscriptionId) {
+  const subscribing = client.subscribe("workspace.changed", { subscriptionId });
+  const frame = transport.frames.find(({ envelope }) => envelope.type === "command" && envelope.operation === "events.subscribe" && envelope.payload.subscriptionId === subscriptionId);
+  assert.ok(frame);
+  transport.push({ type: "command_result", commandId: frame.envelope.commandId, correlationId: frame.envelope.correlationId, ok: true, result: { subscriptionId } });
+  return subscribing;
+}
+
+/**
+ * Issue #758. Listeners ran inside the reader's try with no guard of their
+ * own, so one listener that threw on an unexpected payload was treated as a
+ * broken transport: the client went stale, every pending request was rejected
+ * and every subscription was dropped.
+ */
+test("a throwing event listener does not disconnect the client", async () => {
+  const reported = [];
+  const transport = createTransport();
+  const client = new TerminayClient({ transport, clientId: "test-client", onListenerError: (error, context) => reported.push({ message: error.message, context }) });
+  const connecting = client.connect();
+  transport.push({ type: "server_hello", protocolVersion: 1, serverId: "server-1", serverVersion: "test", clientId: "test-client", capabilities: [], limits: DEFAULT_PROTOCOL_LIMITS, authScope: "write" });
+  await connecting;
+
+  const faulty = await subscribed(client, transport, "faulty");
+  const healthy = await subscribed(client, transport, "healthy");
+  const faultySiblings = [];
+  const healthyEvents = [];
+  faulty.onEvent(() => { throw new Error("listener exploded"); });
+  faulty.onEvent((event) => faultySiblings.push(event.revision));
+  healthy.onEvent((event) => healthyEvents.push(event.revision));
+
+  const querying = client.query("workspace.read").then((value) => ({ value }), (error) => ({ error }));
+  const queryFrame = transport.frames.find(({ envelope }) => envelope.type === "query" && envelope.operation === "workspace.read");
+  assert.ok(queryFrame);
+
+  transport.push({ type: "event", subscriptionId: "faulty", revision: 3, cursor: "3", event: "workspace.changed", payload: {} });
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(client.snapshot.state, "connected", `the client stays connected (error: ${client.snapshot.error?.message}, cause: ${client.snapshot.error?.cause?.message})`);
+  assert.equal(client.snapshot.error, undefined);
+  assert.deepEqual(faultySiblings, [3], "later listeners on the same subscription still run");
+
+  transport.push({ type: "query_result", queryId: queryFrame.envelope.queryId, ok: true, result: { ok: true } });
+  const outcome = await querying;
+  assert.equal(outcome.error, undefined, "pending requests are not rejected");
+  assert.deepEqual(outcome.value.result, { ok: true }, "pending requests still resolve");
+
+  transport.push({ type: "event", subscriptionId: "healthy", revision: 4, cursor: "4", event: "workspace.changed", payload: {} });
+  transport.push({ type: "event", subscriptionId: "faulty", revision: 5, cursor: "5", event: "workspace.changed", payload: {} });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(healthyEvents, [4], "other subscriptions keep delivering");
+  assert.deepEqual(faultySiblings, [3, 5], "the faulty subscription keeps delivering");
+  assert.deepEqual(reported.map(({ message, context }) => [message, context.kind, context.subscriptionId]), [
+    ["listener exploded", "event", "faulty"],
+    ["listener exploded", "event", "faulty"],
+  ], "the listener's failure is reported, not swallowed");
+  await client.close();
+});
+
+test("throwing resync and state-change listeners do not disconnect the client", async () => {
+  const reported = [];
+  const transport = createTransport();
+  const client = new TerminayClient({ transport, clientId: "test-client", onListenerError: (_error, context) => reported.push(context.kind) });
+  const connecting = client.connect();
+  transport.push({ type: "server_hello", protocolVersion: 1, serverId: "server-1", serverVersion: "test", clientId: "test-client", capabilities: [], limits: DEFAULT_PROTOCOL_LIMITS, authScope: "write" });
+  await connecting;
+  const subscription = await subscribed(client, transport, "resyncing");
+  const events = [];
+  subscription.onEvent((event) => events.push(event.revision));
+  subscription.onResync(() => { throw new Error("resync listener exploded"); });
+  client.onStateChange(() => { throw new Error("state listener exploded"); });
+
+  transport.push({ type: "event_resync", subscriptionId: "resyncing", revision: 8, cursor: "8" });
+  transport.push({ type: "event", subscriptionId: "resyncing", revision: 9, cursor: "9", event: "workspace.changed", payload: {} });
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(client.snapshot.state, "connected", `the client stays connected (cause: ${client.snapshot.error?.cause?.message})`);
+  assert.deepEqual(events, [9]);
+  assert.ok(reported.includes("resync"));
+  assert.ok(reported.includes("state"));
+  await client.close();
+});
+
+async function helloClient(options = {}) {
+  const transport = createTransport();
+  const client = new TerminayClient({ transport, clientId: "test-client", ...options });
+  const connecting = client.connect();
+  transport.push({ type: "server_hello", protocolVersion: 1, serverId: "server-1", serverVersion: "test", clientId: "test-client", capabilities: [], limits: DEFAULT_PROTOCOL_LIMITS, authScope: "write" });
+  return { client, transport, connecting };
+}
+
+function captureConsoleError(t) {
+  const logged = [];
+  t.mock.method(console, "error", (...args) => { logged.push(args); });
+  return logged;
+}
+
+test("a listener that throws during late-attach replay still receives the rest of the replay", async () => {
+  const reported = [];
+  const { client, transport, connecting } = await helloClient({ onListenerError: (_error, context) => reported.push(context) });
+  await connecting;
+  const subscription = await subscribed(client, transport, "replayed");
+  transport.push({ type: "event", subscriptionId: "replayed", revision: 2, cursor: "2", event: "workspace.changed", payload: {} });
+  transport.push({ type: "event", subscriptionId: "replayed", revision: 3, cursor: "3", event: "workspace.changed", payload: {} });
+  await new Promise((resolve) => setImmediate(resolve));
+  const seen = [];
+  subscription.onEvent((event) => {
+    seen.push(event.revision);
+    if (event.revision === 2) throw new Error("first replayed event exploded");
+  });
+  assert.deepEqual(seen, [2, 3]);
+  assert.deepEqual(reported, [{ kind: "event", subscriptionId: "replayed" }]);
+  assert.equal(client.snapshot.state, "connected");
+  await client.close();
+});
+
+test("a listener error goes to console.error when no hook is given, and when the hook throws", async (t) => {
+  const logged = captureConsoleError(t);
+  const plain = await helloClient();
+  await plain.connecting;
+  const first = await subscribed(plain.client, plain.transport, "plain");
+  const thrown = new Error("plain listener exploded");
+  first.onEvent(() => { throw thrown; });
+  plain.transport.push({ type: "event", subscriptionId: "plain", revision: 2, cursor: "2", event: "workspace.changed", payload: {} });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(plain.client.snapshot.state, "connected");
+  assert.ok(logged.some((args) => args.includes(thrown)), "the listener's own error is logged");
+  await plain.client.close();
+
+  logged.length = 0;
+  const hooked = await helloClient({ onListenerError: () => { throw new Error("hook exploded"); } });
+  await hooked.connecting;
+  const second = await subscribed(hooked.client, hooked.transport, "hooked");
+  const later = [];
+  second.onEvent((event) => { if (event.revision === 2) throw thrown; later.push(event.revision); });
+  hooked.transport.push({ type: "event", subscriptionId: "hooked", revision: 2, cursor: "2", event: "workspace.changed", payload: {} });
+  hooked.transport.push({ type: "event", subscriptionId: "hooked", revision: 3, cursor: "3", event: "workspace.changed", payload: {} });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(hooked.client.snapshot.state, "connected", "a throwing hook does not disconnect the client");
+  assert.deepEqual(later, [3]);
+  assert.ok(logged.some((args) => args.includes(thrown)), "the listener's error still reaches console.error");
+  await hooked.client.close();
+});
+
+test("a state listener that throws does not fail connect() or close()", async () => {
+  const reported = [];
+  const transport = createTransport();
+  const client = new TerminayClient({ transport, clientId: "test-client", onListenerError: (_error, context) => reported.push(context.kind) });
+  client.onStateChange(() => { throw new Error("state listener exploded"); });
+  const connecting = client.connect();
+  transport.push({ type: "server_hello", protocolVersion: 1, serverId: "server-1", serverVersion: "test", clientId: "test-client", capabilities: [], limits: DEFAULT_PROTOCOL_LIMITS, authScope: "write" });
+  await connecting;
+  assert.equal(client.snapshot.state, "connected");
+  await client.close();
+  assert.equal(client.snapshot.state, "closed");
+  assert.deepEqual(transport.closeReasons, [{ code: "normal" }]);
+  assert.ok(reported.length >= 3 && reported.every((kind) => kind === "state"));
+});
+
+test("a state listener that throws on stale after a transport failure leaves the failure intact", async () => {
+  const unhandled = [];
+  const onUnhandled = (reason) => unhandled.push(reason);
+  process.on("unhandledRejection", onUnhandled);
+  try {
+    const { client, transport, connecting } = await helloClient({ onListenerError: () => {} });
+    await connecting;
+    client.onStateChange(({ current }) => { if (current.state === "stale") throw new Error("stale listener exploded"); });
+    const querying = client.query("workspace.read").then(() => undefined, (error) => error);
+    transport.fail(new Error("reader failed"));
+    const error = await querying;
+    assert.ok(error instanceof ClientDisconnectedError, "the pending request is rejected as disconnected");
+    assert.equal(client.snapshot.state, "stale");
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(unhandled, []);
+  } finally {
+    process.off("unhandledRejection", onUnhandled);
+  }
+});
+
+test("a malformed frame still disconnects the client", async () => {
+  const { client, transport, connecting } = await helloClient({ onListenerError: () => {} });
+  await connecting;
+  const querying = client.query("workspace.read").then(() => undefined, (error) => error);
+  transport.pushRaw(new Uint8Array([0xff, 0x00, 0x01, 0x02]));
+  const error = await querying;
+  assert.ok(error instanceof ClientDisconnectedError);
+  assert.equal(client.snapshot.state, "stale");
+  assert.equal(transport.closeReasons.length, 1);
+});
+
+test("a listener removed during a dispatch is not called for the rest of it", async () => {
+  const { client, transport, connecting } = await helloClient({ onListenerError: () => {} });
+  await connecting;
+  const subscription = await subscribed(client, transport, "removal");
+  const calls = [];
+  let removeSecond;
+  subscription.onEvent((event) => { calls.push(["first", event.revision]); removeSecond(); throw new Error("first exploded"); });
+  removeSecond = subscription.onEvent((event) => calls.push(["second", event.revision]));
+  transport.push({ type: "event", subscriptionId: "removal", revision: 2, cursor: "2", event: "workspace.changed", payload: {} });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(calls, [["first", 2]]);
+  assert.equal(client.snapshot.state, "connected");
   await client.close();
 });

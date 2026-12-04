@@ -27,6 +27,7 @@ import {
   ProtocolIncompatibleError,
   type ClientCommandResult,
   type ClientEvent,
+  type ClientListenerErrorContext,
   type ClientQueryResult,
   type ClientBinaryQueryResult,
   type ClientSubscription,
@@ -293,13 +294,16 @@ export class TerminayClient {
         const buffered = state.buffered.splice(0);
         if (state.resync === undefined) {
           buffered.sort((left, right) => left.revision - right.revision);
-          for (const queued of buffered) listener(queued as ClientEvent<T>);
+          for (const queued of buffered) {
+            if (!state.listeners.has(listener as unknown as (event: ClientEvent) => void)) break;
+            this.notify(listener, queued as ClientEvent<T>, { kind: "event", subscriptionId });
+          }
         }
         return () => state.listeners.delete(listener as unknown as (event: ClientEvent) => void);
       },
       onResync: (listener) => {
         state.resyncListeners.add(listener);
-        if (state.resync !== undefined) listener(state.resync);
+        if (state.resync !== undefined) this.notify(listener, state.resync, { kind: "resync", subscriptionId });
         return () => state.resyncListeners.delete(listener);
       },
     };
@@ -475,7 +479,13 @@ export class TerminayClient {
         }
         return;
       }
-			for (const listener of subscription.listeners) listener(event);
+			for (const listener of [...subscription.listeners]) {
+				// A listener may unsubscribe, remove another listener or close
+				// the client; now that a throw no longer ends the loop, skip
+				// whatever was removed during this dispatch.
+				if (this.events.get(envelope.subscriptionId) !== subscription || !subscription.listeners.has(listener)) break;
+				this.notify(listener, event, { kind: "event", subscriptionId: envelope.subscriptionId });
+			}
       diagnostic?.("client.complete.event");
     }
     if (envelope.type === "event_resync") {
@@ -487,7 +497,11 @@ export class TerminayClient {
       const resync = { subscriptionId: envelope.subscriptionId, revision: envelope.revision, cursor: envelope.cursor, ...(envelope.snapshot === undefined ? {} : { snapshot: envelope.snapshot }) };
       subscription.resync = resync;
       subscription.buffered.length = 0;
-      for (const listener of subscription.resyncListeners) listener(resync);
+      for (const listener of [...subscription.resyncListeners]) {
+        if (this.events.get(envelope.subscriptionId) !== subscription) break;
+        if (!subscription.resyncListeners.has(listener)) continue;
+        this.notify(listener, resync, { kind: "resync", subscriptionId: envelope.subscriptionId });
+      }
     }
   }
 
@@ -516,7 +530,28 @@ export class TerminayClient {
     this.current = { ...previous, ...patch, state, ...(state === "connected" && patch.stale === undefined ? { stale: false } : {}) };
     if (previous.state === this.current.state && previous.revision === this.current.revision && previous.cursor === this.current.cursor && previous.error === this.current.error) return;
     const change: ConnectionStateChange = { previous, current: this.current };
-    for (const listener of this.listeners) listener(change);
+    for (const listener of this.listeners) this.notify(listener, change, { kind: "state" });
+  }
+
+  /** Listener code belongs to the caller. A throw from it is that caller's bug,
+   * not a transport failure: reaching readLoop's catch would disconnect the
+   * client, reject every pending request and drop every subscription. Report
+   * it and keep notifying the rest. */
+  private notify<T>(listener: (value: T) => void, value: T, context: ClientListenerErrorContext): void {
+    try {
+      listener(value);
+    } catch (error) {
+      const report = this.options.onListenerError;
+      if (report !== undefined) {
+        try {
+          report(error, context);
+          return;
+        } catch (reportFailure) {
+          console.error("[terminay-client] onListenerError failed", reportFailure);
+        }
+      }
+      console.error(`[terminay-client] ${context.kind} listener failed`, context, error);
+    }
   }
 }
 

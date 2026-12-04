@@ -214,6 +214,16 @@ export interface TerminayClientOptions {
 	 * A reconnect creates a new client/transport and resumes subscriptions from
 	 * this point; it never reopens the retired transport. */
 	readonly initialWatermark?: Readonly<{ revision: number; cursor: string }>;
+	/** Receives whatever an event, resync or connection-state listener threw.
+	 * A throwing listener never disconnects the client; without this hook its
+	 * error goes to `console.error`. */
+	readonly onListenerError?: (error: unknown, context: ClientListenerErrorContext) => void;
+}
+
+/** Which listener threw. `subscriptionId` is set for event and resync listeners. */
+export interface ClientListenerErrorContext {
+	readonly kind: "event" | "resync" | "state";
+	readonly subscriptionId?: string;
 }
 
 export interface ReconnectOptions {
