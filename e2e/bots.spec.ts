@@ -1947,8 +1947,9 @@ test.describe('Home: Bots', () => {
 			});
 		}
 		await mainWindow.emulateMedia({ colorScheme: 'dark' });
-		// A press on the open menu's own button closes it.
-		await more('hello').click();
+		// A press on the open menu's own button closes it. The open popup's
+		// scrim takes that press, so it is made where the button is.
+		await mainWindow.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
 		await expect(menu).toHaveCount(0);
 
 		// Download goes through the Desktop host save (ADR-0130): the user picks
