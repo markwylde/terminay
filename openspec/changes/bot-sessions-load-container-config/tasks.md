@@ -21,4 +21,4 @@
 
 ## 5. Validate
 
-- [ ] 5.1 Run `openspec validate bot-sessions-load-container-config`, `openspec validate --all`, lint and typecheck. Verified: the change is valid and the other checks pass, apart from failures already on `main`.
+- [x] 5.1 Run `openspec validate bot-sessions-load-container-config`, `openspec validate --all`, lint and typecheck. Verified: the change is valid and the other checks pass, apart from failures already on `main`.

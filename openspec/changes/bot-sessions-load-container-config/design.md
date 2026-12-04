@@ -18,6 +18,7 @@ Observed with Claude Code 2.1.336 in an isolated `HOME` with a fake model endpoi
 - A settings `env.CLAUDE_CODE_SHELL_PREFIX` replaced the process value. It wrapped Terminay's own MCP server too, which then failed. A `--settings '{"env":{…}}'` flag restored the process value. User MCP servers and SessionStart hooks were then launched through the prefix.
 - Settings `autoMemoryEnabled: false`, `autoMemoryDirectory` elsewhere, and `env.CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1"` each stopped `MEMORY.md` reaching the model. `--settings` with `autoMemoryEnabled: true`, the native `autoMemoryDirectory` and the env set to `"0"` restored it in each case. Without `--bare`, an API-key launch loaded it.
 - Settings `"defaultMode": "bypassPermissions"` did not change the mode set by `--permission-mode`.
+- Codex (local CLI): with `~/.codex/config.toml` configuring `notes` and a clashing `terminay_bot`, `codex mcp list` with Terminay's `-c mcp_servers.terminay_bot.*` overrides lists `notes` and Terminay's `terminay-bot-mcp` for `terminay_bot`.
 - Without `--bare`, an API key in the environment was used (`apiKeySource: ANTHROPIC_API_KEY`), and its `x-api-key` was sent even with a device login saved in `~/.claude/.credentials.json`.
 
 ## Goals / Non-Goals
