@@ -114,7 +114,7 @@ Failures starting a Terminay-owned MCP relay or adapter SHALL produce bounded sa
 - **THEN** the socket belongs to the image's unprivileged bot account with mode 0600, the bot-user adapter can connect and call runtime tools, and a root-only socket causes startup to fail with its sanitized diagnostic
 
 #### Scenario: Required real-container CI coverage
-- **WHEN** pull-request CI runs
+- **WHEN** pull-request CI runs for a change that touches code
 - **THEN** a required job builds the production bot image and verifies socket ownership, distinct root/bot process identities, runtime tool calls, and permission-failure reporting without skipping the container tests
 
 #### Scenario: Claude launches the MCP server through its shell prefix
