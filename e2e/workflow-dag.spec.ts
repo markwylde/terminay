@@ -367,7 +367,7 @@ test('the options menu switches to the horizontal drawer, whose map, strip and s
 		await startReviews(mainWindow, sessionId, userDataDir);
 		await drawerOf(mainWindow, sessionId).getByRole('button', { name: 'Collapse workflow' }).click();
 		await drawerOf(mainWindow, sessionId).getByRole('button', { name: 'Workflow options' }).click();
-		await drawerOf(mainWindow, sessionId).getByRole('menuitemradio', { name: /Vertical/u }).click();
+		await workflowMenu(drawerOf(mainWindow, sessionId)).getByRole('menuitemradio', { name: /Vertical/u }).click();
 		await expect(workflowPanel(mainWindow, sessionId)).toHaveAttribute('data-workflow-mode', 'expanded', { timeout: READY_TIMEOUT_MS });
 	} finally {
 		await mainWindow.evaluate(() => localStorage.removeItem('terminay.workflowLayout.v1')).catch(() => undefined);
