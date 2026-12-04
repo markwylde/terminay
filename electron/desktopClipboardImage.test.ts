@@ -36,16 +36,10 @@ test('a clipboard directory another account could reach is never written into', 
 	await rm(directory, { recursive: true, force: true });
 	await mkdir(directory, { recursive: true });
 	await chmod(directory, 0o777);
-	let written: string | undefined;
-	try {
-		written = await writeDesktopClipboardImage(PNG, root);
-	} catch {
-		return; // refused: fine
-	}
-	assert.equal(
-		(await stat(path.dirname(written)).then((s) => s.mode & 0o777)),
-		0o700,
-		`image was written into a shared directory: ${written}`,
+	await assert.rejects(
+		writeDesktopClipboardImage(PNG, root),
+		{ name: 'UnsafeScratchDirectoryError' },
+		'an image was written into a clipboard directory other accounts can reach',
 	);
 });
 
