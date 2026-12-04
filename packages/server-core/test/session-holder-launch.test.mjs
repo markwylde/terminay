@@ -22,9 +22,9 @@ import {
 
 /**
  * A holder launch settles on events, never on a clock: the holder's record
- * appearing, its process exiting or failing to start, the watch failing, or
- * the server leaving. These tests drive each event themselves, so nothing in
- * them depends on how fast the machine is.
+ * appearing, its process exiting or failing to start, or the server leaving.
+ * These tests drive each event themselves, so nothing in them depends on how
+ * fast the machine is.
  */
 
 const ENTRY = fileURLToPath(new URL("./fixtures/session-holder-entry.mjs", import.meta.url));
