@@ -490,6 +490,8 @@ function DrawerOverlay(props: WorkflowDrawerProps & { readonly onClose: () => vo
 			onBlur={(event) => {
 				const next = event.relatedTarget;
 				if (next instanceof Node && ref.current?.contains(next)) return;
+				// Its own ⋯ menu is the shared popup, drawn in the design layer.
+				if (next instanceof Element && next.closest('.tds-layer')) return;
 				if (next !== null) props.onClose();
 			}}
 		>

@@ -12,6 +12,11 @@ import {
 /** The workflow ⋯ menu. It is the shared popup, drawn in the page's overlay layer, not inside its panel (issue #805). */
 const workflowMenu = (scope: Locator): Locator =>
 	scope.page().getByRole('menu', { name: 'Workflow options' });
+/** What the workflow ⋯ menu shows on screen: its joined frame, or the sheet on a narrow window, which scrolls the menu inside it. */
+const workflowMenuFrame = (scope: Locator): Locator =>
+	workflowMenu(scope).locator(
+		'xpath=ancestor::*[contains(concat(" ", @class, " "), " tds-sheet ") or contains(concat(" ", @class, " "), " tds-menu-wrap ")][1]',
+	);
 
 /**
  * How the workflow panel shows step notes (terminal-workflows, issue #539):
@@ -234,7 +239,7 @@ test('the panel shows notes Full, cut to 2 lines, or for Current only, and remem
 	await expectInside(optionsButton(narrow), narrow);
 	await expectInside(narrow.getByRole('button', { name: 'Collapse workflow' }), narrow);
 	await optionsButton(narrow).click();
-	await expectInside(workflowMenu(narrow), mainWindow.locator('body'));
+	await expectInside(workflowMenuFrame(narrow), mainWindow.locator('body'));
 	await mainWindow.screenshot({ path: testInfo.outputPath('notes-panel-200px-menu.png') });
 	await mainWindow.keyboard.press('Escape');
 	await narrow.screenshot({ path: testInfo.outputPath('notes-panel-200px.png') });
@@ -320,7 +325,7 @@ test('in a narrow pane the overlay takes a density from the keyboard without rea
 	await options.focus();
 	await mainWindow.keyboard.press('ArrowDown');
 	await expect(workflowMenu(overlay).getByRole('menuitemradio', { name: /Vertical/u })).toBeFocused();
-	await expectInside(workflowMenu(overlay), mainWindow.locator('body'));
+	await expectInside(workflowMenuFrame(overlay), mainWindow.locator('body'));
 	for (let index = 0; index < 4; index += 1) await mainWindow.keyboard.press('ArrowDown');
 	await expect(densityItem(overlay, 'current')).toBeFocused();
 	await mainWindow.keyboard.press('Enter');
@@ -356,7 +361,7 @@ test('in a narrow pane the overlay takes a density from the keyboard without rea
 	await expectInside(overlay.getByRole('button', { name: 'Collapse workflow' }), overlay);
 	// The 236px menu is wider than the window; it stays within it and scrolls rather than leaving it.
 	await optionsButton(overlay).click();
-	await expect.poll(async () => (await boxOf(workflowMenu(overlay))).x).toBeGreaterThanOrEqual(0);
+	await expect.poll(async () => (await boxOf(workflowMenuFrame(overlay))).x).toBeGreaterThanOrEqual(0);
 	await mainWindow.screenshot({ path: testInfo.outputPath('notes-overlay-narrowest.png') });
 	await mainWindow.keyboard.press('Escape');
 	await expect(overlay).toBeVisible();
