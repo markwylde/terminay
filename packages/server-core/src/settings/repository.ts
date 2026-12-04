@@ -17,6 +17,12 @@ import {
 export class ServerSettingsRepository {
 	private current: ServerSettingsState | undefined;
 	private loaded = false;
+	private loading: Promise<ServerSettingsState> | undefined;
+	/** Tail of the update queue. Updates run one at a time so each starts from
+	 * the state the previous one committed. Work on the queue must never await
+	 * another `apply()`: listeners are called synchronously and not awaited,
+	 * and backend hooks must not call back into the repository. */
+	private queue: Promise<unknown> = Promise.resolve();
 	private readonly outcomes = new Map<string, SettingsApplyResult>();
 	private readonly listeners = new Set<(state: ServerSettingsState) => void>();
 
@@ -25,18 +31,22 @@ export class ServerSettingsRepository {
 	async load(): Promise<ServerSettingsState> {
 		if (this.loaded && this.current !== undefined)
 			return cloneSettings(this.current);
+		// Callers that need settings before they are loaded share one read, so
+		// stored settings are read, backed up and migrated once.
+		this.loading ??= this.loadNow().finally(() => {
+			this.loading = undefined;
+		});
+		return cloneSettings(await this.loading);
+	}
+
+	private async loadNow(): Promise<ServerSettingsState> {
 		const raw = await this.backend.load();
 		const state = migrateServerSettings(raw);
-		this.current = state;
-		this.loaded = true;
 		if (raw !== undefined && !sameJson(raw, state)) {
-			if (this.backend.backup === undefined) {
-				this.current = undefined;
-				this.loaded = false;
+			if (this.backend.backup === undefined)
 				throw new Error(
 					'settings migration requires recoverable backup support',
 				);
-			}
 			const fromSchema =
 				typeof raw === 'object' &&
 				raw !== null &&
@@ -47,6 +57,9 @@ export class ServerSettingsRepository {
 			try {
 				await this.backend.backup(cloneSettings(raw));
 				await this.backend.commit(state);
+				// Keep the migrated state only once it is durable.
+				this.current = state;
+				this.loaded = true;
 				await this.backend.audit?.({
 					action: 'migration',
 					ok: true,
@@ -62,8 +75,11 @@ export class ServerSettingsRepository {
 				});
 				throw error;
 			}
+			return state;
 		}
-		return cloneSettings(state);
+		this.current = state;
+		this.loaded = true;
+		return state;
 	}
 
 	get state(): ServerSettingsState {
@@ -100,7 +116,19 @@ export class ServerSettingsRepository {
 		return () => this.listeners.delete(listener);
 	}
 
-	async apply(envelope: SettingsCommandEnvelope): Promise<SettingsApplyResult> {
+	apply(envelope: SettingsCommandEnvelope): Promise<SettingsApplyResult> {
+		return this.enqueue(() => this.applyNow(envelope));
+	}
+
+	private enqueue<T>(work: () => Promise<T>): Promise<T> {
+		const next = this.queue.then(work, work);
+		this.queue = next.catch(() => undefined);
+		return next;
+	}
+
+	private async applyNow(
+		envelope: SettingsCommandEnvelope,
+	): Promise<SettingsApplyResult> {
 		const current = this.current ?? (await this.load());
 		if (envelope.commandId !== undefined) {
 			const prior = this.outcomes.get(envelope.commandId);
