@@ -45,9 +45,9 @@ A workflow that could not be restored SHALL be shown as a column whose heading i
 
 ### Requirement: Touch-sized controls on a narrow width
 
-While narrow, every control in the toolbar and View options, every project filter entry, and each column's heading and fold control SHALL be at least 36 CSS pixels tall.
+While narrow, every control in the toolbar and View options, every project filter entry, and each column's fold control SHALL be at least 36 CSS pixels tall, and each column's heading SHALL respond to a press anywhere within a band at least 36 CSS pixels tall centred on it, without the heading itself growing taller than its text.
 
 #### Scenario: Control size on a phone
 
 - **WHEN** a phone shows the Workflows section with View options expanded
-- **THEN** no toolbar control, project filter entry, column heading, or fold control is less than 36 pixels tall
+- **THEN** no toolbar control, project filter entry, or fold control is less than 36 pixels tall, and each column heading's press area is at least 36 pixels tall

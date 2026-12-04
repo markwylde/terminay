@@ -104,17 +104,21 @@ test('A workflow column has no Open button: its full-width heading opens the ter
 	expect(look.colour).toBe(look.summary);
 	expect(look.weight).toBe('700');
 
-	// It keeps the system's hit height, and while the section is narrow it is touch-sized (36px).
-	expect((await heading.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(32);
-	const section = frontHomeTab(mainWindow).locator('[data-terminay-home-workflows]');
-	const narrowHeight = await section.evaluate((root) => {
-		const home = root.classList.contains('workflows-home') ? root : root.querySelector('.workflows-home');
-		home?.classList.add('workflows-home--compact');
-		const height = root.querySelector('.workflows-home__column [data-workflows-home-open]')?.getBoundingClientRect().height ?? 0;
-		home?.classList.remove('workflows-home--compact');
-		return height;
+	// The title takes only its text's height, so the header does not grow (#839); its hit area,
+	// a layer centred on it, is the system's hit height, and touch-sized (36px) while narrow.
+	const sizes = await heading.evaluate((element) => {
+		const hit = () => Number.parseFloat(getComputedStyle(element, '::after').height);
+		const lineHeight = Number.parseFloat(getComputedStyle(element.querySelector('.workflow-name') as HTMLElement).lineHeight);
+		const wide = { box: element.getBoundingClientRect().height, hit: hit(), lineHeight };
+		const home = element.closest('.workflows-home') as HTMLElement;
+		home.classList.add('workflows-home--compact');
+		const narrowHit = hit();
+		home.classList.remove('workflows-home--compact');
+		return { ...wide, narrowHit };
 	});
-	expect(narrowHeight).toBeGreaterThanOrEqual(36);
+	expect(sizes.box).toBeLessThanOrEqual(sizes.lineHeight + 1);
+	expect(sizes.hit).toBeGreaterThanOrEqual(32);
+	expect(sizes.narrowHit).toBeGreaterThanOrEqual(36);
 
 	// A click leaves Home and focuses the terminal.
 	await heading.click();

@@ -288,18 +288,31 @@
 }
 
 /* The heading is the column's open control (#839). The quiet button gives
-   it focus, its hit height and the underline on hover; it keeps the label's
-   own type and colour, left-aligned and wrapping across the header's full
-   width. */
+   it focus and the underline on hover; it keeps the label's own type and
+   colour, left-aligned and wrapping across the header's full width. It takes
+   only its text's height, so the header does not grow: its hit area is a
+   transparent layer centred on it, the system's hit height (32px with a
+   mouse, 44px with touch) or the title's own height if taller. */
 .workflows-home__summary .tds-button.workflows-home__title {
+	position: relative;
 	display: flex;
 	width: 100%;
+	min-height: 0;
 	justify-content: flex-start;
 	padding-block: 0;
 	color: inherit;
 	font-weight: inherit;
 	text-align: left;
 	white-space: normal;
+}
+
+.workflows-home__title::after {
+	content: "";
+	position: absolute;
+	inset-inline: 0;
+	top: 50%;
+	height: max(100%, var(--tds-hit));
+	transform: translateY(-50%);
 }
 
 .workflows-home__title .workflow-name {
@@ -419,9 +432,13 @@
 .workflows-home--compact .workflows-home__status,
 .workflows-home--compact .workflows-home__options-toggle,
 .workflows-home--compact .workflows-home__option,
-.workflows-home--compact .workflows-home__title,
 .workflows-home--compact .workflows-home__fold {
 	min-height: 36px;
+}
+
+/* Narrow, the heading's hit area is touch-sized, and never below the pointer's. */
+.workflows-home--compact .workflows-home__title::after {
+	height: max(100%, 36px, var(--tds-hit));
 }
 
 /* An on/off view option beside the menus: its words, then its switch. */
