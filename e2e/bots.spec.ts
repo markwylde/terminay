@@ -3,6 +3,7 @@ import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, launchDesktopApp, test } from './fixtures';
+import { expectBleedsIntoButton } from './support/joined-menu';
 import { settingsSwitch } from './support/settings';
 import { prepareWindow } from './support/app';
 import {
@@ -1922,10 +1923,14 @@ test.describe('Home: Bots', () => {
 			expect(box.height).toBeLessThanOrEqual(nameHeader.height + 1);
 		}
 
-		// A file's menu, from its button, with its right edge on the button's.
+		// A file's menu, from its button, joined to it with its right edge on
+		// the button's (issue #805). The shared popup's frame is the menu's shape.
 		await more('hello').click();
 		await expect(menu).toBeVisible();
-		const opened = (await menu.boundingBox())!;
+		await expectBleedsIntoButton(more('hello'), menu, 'Bot file ⋯ menu');
+		const opened = (await menu
+			.locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " tds-menu-wrap ")]')
+			.boundingBox())!;
 		expect(opened.x).toBeLessThan(button.x);
 		expect(
 			Math.abs(opened.x + opened.width - (button.x + button.width)),
