@@ -40,7 +40,7 @@ test("Gitea is the only provider that runs verification CI", async () => {
   }
   assert.deepEqual(
     [...giteaCi.slice(giteaCi.indexOf("jobs:\n")).matchAll(/^ {2}([a-z][a-z0-9-]+):$/gmu)].map((match) => match[1]),
-    ["e2e-image", "linux-artifacts", "packaged-macos-smoke", "packaged-linux-built-in-lifecycle", "linux-glibc-floor", "standalone-systemd-restart", "build-and-test", "workspace-tests", "real-webrtc", "container-image-smoke", "bot-mcp-runtime", "mcp-cli-compatibility", "e2e-test"],
+    ["changes", "spec-checks", "e2e-image", "linux-artifacts", "packaged-macos-smoke", "packaged-linux-built-in-lifecycle", "linux-glibc-floor", "standalone-systemd-restart", "build-and-test", "workspace-tests", "real-webrtc", "container-image-smoke", "bot-mcp-runtime", "mcp-cli-compatibility", "e2e-test"],
   );
   // The official image is built and paired with on every pull request, by the
   // same client code Desktop ships, before a release can publish it.
@@ -48,8 +48,12 @@ test("Gitea is the only provider that runs verification CI", async () => {
   assert.match(job(giteaCi, "container-image-smoke"), /node scripts\/container-image-smoke\.mjs/u);
   const botMcp = job(giteaCi, "bot-mcp-runtime");
   assert.match(botMcp, /run: npm run test:bots:mcp-real/u);
-  assert.doesNotMatch(botMcp, /^ {4}if:|continue-on-error/mu,
-    "bot ownership coverage must not be conditional or allowed to fail");
+  // Its only condition is the docs-only gate (ADR-0169): it runs on every
+  // change that touches code, and is never allowed to fail.
+  assert.deepEqual([...botMcp.matchAll(/^ {4}if: .*$/gmu)].map((match) => match[0].trim()),
+    ["if: needs.changes.outputs.code == 'true'"],
+    "bot ownership coverage is conditional only on the change touching code");
+  assert.doesNotMatch(botMcp, /continue-on-error/u, "bot ownership coverage must not be allowed to fail");
   // Every case runs: a job that named cases with --only could drop the control.
   assert.doesNotMatch(job(giteaCi, "container-image-smoke"), /--only/u);
   assert.match(job(giteaCi, "container-image-smoke"), /prune-ci-docker-images\.sh/u);
@@ -133,7 +137,7 @@ test("Gitea CI retains its shared-image fan-out and declared runner bounds", () 
     (giteaCi.match(/^ {10}package-manager-cache: false$/gmu) ?? []).length,
   );
   assert.equal((giteaCi.match(/npm_config_cache: \/var\/cache\/terminay-npm/gu) ?? []).length, 7);
-  assert.match(job(giteaCi, "e2e-test"), /needs: e2e-image/u);
+  assert.match(job(giteaCi, "e2e-test"), /^ {4}needs: \[changes, e2e-image\]$/mu);
   assert.equal((giteaCi.match(/name: Require amd64 Docker host/g) ?? []).length, 2);
   assert.equal((giteaCi.match(/x86_64\|amd64/g) ?? []).length, 2);
   assert.match(job(giteaCi, "e2e-test"), /shard: \[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18\]/u);
@@ -377,13 +381,13 @@ test('Linux floor and systemd gates consume one producer directly and verify rev
   const floor = job(giteaCi, 'linux-glibc-floor');
   const restart = job(giteaCi, 'standalone-systemd-restart');
   assert.ok(giteaCi.indexOf('\n  linux-artifacts:') < giteaCi.indexOf('\n  packaged-macos-smoke:'), 'the producer is admitted before unrelated consumers');
-  assert.doesNotMatch(producer, /^ {4}needs:/mu, 'producer is independent');
+  assert.match(producer, /^ {4}needs: changes$/mu, 'the producer waits only for the docs-only decision');
   assert.match(producer, /--output release\/0\.0\.0\/Terminay-Linux-0\.0\.0\.AppImage --output release\/standalone/u);
   assert.doesNotMatch(producer, /--output release(?:\s|$)/mu, 'the unpacked Electron staging tree is not transferred');
   assert.match(producer, /sha256sum Terminay-Linux-0\.0\.0\.AppImage > SHA256SUMS/u);
   assert.match(producer, /sha256sum terminay-server-main-linux-x64\.tar\.gz > SHA256SUMS/u);
   for (const consumer of [floor, restart]) {
-    assert.match(consumer, /^ {4}needs: linux-artifacts$/mu);
+    assert.match(consumer, /^ {4}needs: \[changes, linux-artifacts\]$/mu);
     assert.match(consumer, /standalone-floor-\$\{\{ github.sha \}\}/u);
     assert.match(consumer, /sha256sum --check SHA256SUMS/u);
     assert.doesNotMatch(consumer, /build-linux-standalone-archive\.sh/u, 'a consumer does not rebuild the transferred archive');

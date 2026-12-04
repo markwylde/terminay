@@ -34,8 +34,98 @@ concurrency:
 # the test files still running, and each Node process's JavaScript stack and
 # open handles; it never stops or fails anything.
 jobs:
+  # ADR-0169: decide first whether the change touches code. On a change that
+  # touches only docs and specs, every job below except the specification
+  # checks is skipped by its condition, so it reports skipped, not missing.
+  # Anything uncertain counts as code.
+  changes:
+    name: Detect docs-only changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TERMINAY_CI_JOB_TIMEOUT_MINUTES: 5
+    outputs:
+      code: ${{ steps.scope.outputs.code }}
+      openspec-changes: ${{ steps.scope.outputs.openspec-changes }}
+
+    steps:
+      - name: Arm the timeout watchdog
+        run: echo "TERMINAY_CI_JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Check out code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Classify the changed paths
+        id: scope
+        shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
+        env:
+          CI_EVENT_NAME: ${{ github.event_name }}
+          CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CI_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          CI_BEFORE_SHA: ${{ github.event.before }}
+          CI_TOKEN: ${{ github.token }}
+        run: node scripts/ci-change-scope.mjs
+
+  # Runs on every change. It needs no install, build or Docker, so a docs-only
+  # change is ready in minutes; ci-docs-only-gate.test.mjs keeps it that way.
+  spec-checks:
+    name: Specification checks
+    runs-on: ubuntu-latest
+    needs: changes
+    timeout-minutes: 10
+    env:
+      TERMINAY_CI_JOB_TIMEOUT_MINUTES: 10
+
+    steps:
+      - name: Arm the timeout watchdog
+        run: echo "TERMINAY_CI_JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Check out code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24.15.0
+          package-manager-cache: false
+
+      - name: Validate the main specifications and the changes this touches
+        shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
+        env:
+          OPENSPEC_CHANGES: ${{ needs.changes.outputs.openspec-changes }}
+        run: |
+          node scripts/run-ci-command.mjs 180000 npx --yes --fetch-retries=3 --fetch-retry-mintimeout=2000 --fetch-retry-maxtimeout=10000 @fission-ai/openspec@2.2.0 validate --specs --no-interactive
+          for change in $OPENSPEC_CHANGES; do
+            node scripts/run-ci-command.mjs 180000 npx --yes --fetch-retries=3 --fetch-retry-mintimeout=2000 --fetch-retry-maxtimeout=10000 @fission-ai/openspec@2.2.0 validate "$change" --type change --no-interactive
+          done
+
+      - name: Run the specification and documentation tests
+        shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
+        run: |
+          node --test --test-force-exit --test-timeout=120000 \
+            scripts/ci-docs-only-gate.test.mjs \
+            scripts/ci-change-scope.test.mjs \
+            scripts/generate-spec-progress.test.mjs \
+            scripts/task16-feature-parity-matrix.test.mjs \
+            scripts/task19-compatibility-matrix.test.mjs \
+            scripts/task20-matrix-load.test.mjs \
+            scripts/task39-browser-manager-evidence.test.mjs \
+            scripts/repository-ownership-release.test.mjs \
+            scripts/provider-portable-ci.test.mjs \
+            scripts/advertised-address-documentation.test.mjs \
+            scripts/hosted-deployment-order.test.mjs \
+            scripts/e2e-container-contract.test.mjs \
+            scripts/ghcr-image.test.mjs
+
   e2e-image:
     name: Build E2E image
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -139,6 +229,8 @@ jobs:
 
   linux-artifacts:
     name: Build Linux floor artifacts (linux-x64)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -207,6 +299,8 @@ jobs:
 
   packaged-macos-smoke:
     name: Packaged macOS startup smoke
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: macos
     timeout-minutes: 25
     env:
@@ -288,6 +382,8 @@ jobs:
 
   packaged-linux-built-in-lifecycle:
     name: Packaged Linux built-in lifecycle (linux-x64)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     container:
       image: git.i.wylde.net/docker/dind:latest
@@ -339,7 +435,8 @@ jobs:
   linux-glibc-floor:
     name: Linux glibc floor (linux-x64)
     runs-on: ubuntu-latest
-    needs: linux-artifacts
+    needs: [changes, linux-artifacts]
+    if: needs.changes.outputs.code == 'true'
     timeout-minutes: 45
     env:
       TERMINAY_CI_JOB_TIMEOUT_MINUTES: 45
@@ -412,7 +509,8 @@ jobs:
       image: git.i.wylde.net/docker/dind:latest
       volumes:
         - terminay-ci-npm-cache:/var/cache/terminay-npm
-    needs: linux-artifacts
+    needs: [changes, linux-artifacts]
+    if: needs.changes.outputs.code == 'true'
     timeout-minutes: 60
     env:
       TERMINAY_CI_JOB_TIMEOUT_MINUTES: 60
@@ -475,6 +573,8 @@ jobs:
 
   build-and-test:
     name: Build, lint, and unit tests
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     container:
       image: git.i.wylde.net/docker/dind:latest
@@ -521,6 +621,8 @@ jobs:
   # that script between them.
   workspace-tests:
     name: Workspace tests
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     container:
       image: git.i.wylde.net/docker/dind:latest
@@ -564,6 +666,8 @@ jobs:
 
   real-webrtc:
     name: Real WebRTC pairing
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     container:
       image: git.i.wylde.net/docker/dind:latest
@@ -612,6 +716,8 @@ jobs:
   # than discovered broken after a release publishes it.
   container-image-smoke:
     name: Container image smoke
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     container:
       image: git.i.wylde.net/docker/dind:latest
@@ -692,6 +798,8 @@ jobs:
 
   bot-mcp-runtime:
     name: Bot MCP real-container ownership
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     container:
       image: git.i.wylde.net/docker/dind:latest
@@ -736,6 +844,8 @@ jobs:
 
   mcp-cli-compatibility:
     name: Real MCP CLI compatibility
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -769,7 +879,8 @@ jobs:
     timeout-minutes: 12
     env:
       TERMINAY_CI_JOB_TIMEOUT_MINUTES: 12
-    needs: e2e-image
+    needs: [changes, e2e-image]
+    if: needs.changes.outputs.code == 'true'
     permissions:
       contents: read
       packages: read
