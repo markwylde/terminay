@@ -225,9 +225,17 @@ test('environment tokens follow gh precedence per host kind', () => {
 		environmentToken('https://github.com', { GITHUB_TOKEN: 'github' }),
 		'github',
 	);
-	assert.equal(environmentToken('https://ghe.example.com', env), 'enterprise');
 	assert.equal(
-		environmentToken('https://ghe.example.com', { GH_TOKEN: 'gh' }),
+		environmentToken('https://ghe.example.com', env, new Set(['ghe.example.com'])),
+		'enterprise',
+	);
+	assert.equal(environmentToken('https://ghe.example.com', env), undefined);
+	assert.equal(
+		environmentToken(
+			'https://ghe.example.com',
+			{ GH_TOKEN: 'gh' },
+			new Set(['ghe.example.com']),
+		),
 		undefined,
 	);
 });

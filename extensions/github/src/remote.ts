@@ -78,6 +78,26 @@ export function tokenPageUrl(origin: string): string {
 }
 
 /** The host name `gh` keys an origin's login by, e.g. `github.com`. */
+/**
+ * A `host[:port]` written by the user (such as `GH_HOST`), trimmed and
+ * lowercased, or undefined when it is anything else: a scheme, path, user,
+ * or out-of-range port.
+ */
+export function parseHostSetting(
+	value: string | undefined,
+): string | undefined {
+	const trimmed = value?.trim().toLowerCase();
+	if (trimmed === undefined || trimmed.length === 0) return undefined;
+	const match = /^([^:]+)(?::(\d{1,5}))?$/.exec(trimmed);
+	if (match === null || !HOST.test(match[1] as string)) return undefined;
+	const port = match[2];
+	if (port === undefined) return trimmed;
+	const number = Number(port);
+	if (number < 1 || number > 65_535) return undefined;
+	// 443 is the HTTPS default, which an origin never spells out.
+	return number === 443 ? (match[1] as string) : `${match[1]}:${number}`;
+}
+
 export function ghHostOf(origin: string): string {
 	return new URL(origin).host;
 }

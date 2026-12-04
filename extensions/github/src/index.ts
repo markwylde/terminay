@@ -18,6 +18,7 @@ export { createGitHubForgeSource, RateLimitedError, searchString } from './forge
 export type { CliTokenStore, GhHost, GhTokenCommand } from './ghConfig.js';
 export {
 	createCliTokenStore,
+	enterpriseHostSetting,
 	environmentToken,
 	ghHostsPath,
 	parseGhHosts,
@@ -44,6 +45,7 @@ export {
 export type { ForgeRepository } from './remote.js';
 export {
 	graphqlEndpoint,
+	parseHostSetting,
 	parseRemoteUrl,
 	pickRemote,
 	tokenPageUrl,
