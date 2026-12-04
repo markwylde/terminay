@@ -108,6 +108,8 @@ async function boxOf(locator: Locator): Promise<{ x: number; y: number; width: n
 
 /** The control lies wholly inside the container. */
 async function expectInside(control: Locator, container: Locator): Promise<void> {
+	// Measure where it settles, not where a sheet still rising into place is.
+	await control.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
 	const inner = await boxOf(control);
 	const outer = await boxOf(container);
 	expect(inner.x).toBeGreaterThanOrEqual(outer.x - 0.5);
