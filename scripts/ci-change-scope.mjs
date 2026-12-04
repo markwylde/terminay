@@ -155,6 +155,8 @@ export function giteaStatusReader({ serverUrl, repository, token, fetchImpl = fe
 			});
 			if (!response.ok) throw new Error(`HTTP ${response.status}`);
 			const body = await response.json();
+			// Gitea sends `statuses: null` for a commit CI never reported on.
+			if (body?.statuses === null && body?.total_count === 0) break;
 			if (!Array.isArray(body?.statuses)) throw new Error('the status response has no statuses');
 			statuses.push(...body.statuses);
 			if (body.statuses.length < STATUS_PAGE_SIZE) break;

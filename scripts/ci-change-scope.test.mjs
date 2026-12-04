@@ -249,6 +249,10 @@ test('the status reader reads every page and combines the statuses itself', asyn
 	await assert.rejects(failing('abc1234'), /HTTP 404/u);
 	const malformed = giteaStatusReader({ serverUrl: 'https://x.invalid', repository: 'o/r', fetchImpl: async () => ({ ok: true, json: async () => ({ state: 'success' }) }) });
 	await assert.rejects(malformed('abc1234'), /no statuses/u);
+	// Gitea answers `statuses: null` for a commit CI never ran on (the
+	// spec-progress widget commit): that is zero statuses, not an error.
+	const unverified = giteaStatusReader({ serverUrl: 'https://x.invalid', repository: 'o/r', fetchImpl: async () => ({ ok: true, json: async () => ({ state: 'pending', total_count: 0, statuses: null }) }) });
+	assert.deepEqual(await unverified('abc1234'), { state: 'pending', total: 0 });
 	await assert.rejects(giteaStatusReader({ serverUrl: '', repository: 'o/r' })('abc1234'), /unknown/u);
 });
 
