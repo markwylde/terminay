@@ -174,3 +174,19 @@ test("dismissing a bot notification names the bot and no terminal", async () => 
     ["notifications.dismiss", { id: "n-1", projectId: "project-a", sessionId: "session-a" }],
   ]);
 });
+
+test("the client reloads the server snapshot when the store refuses a live event", async () => {
+  let listener;
+  let canonical = { revision: 1, cursor: "1", notifications: { "n-1": record("n-1") } };
+  const client = new NotificationClient({
+    query: async (operation) => operation === "notifications.snapshot" ? canonical : { kind: "events", events: [] },
+    command: async () => null,
+    subscribe: async (_event, next) => { listener = next; return () => { listener = undefined; }; },
+  });
+  await client.subscribe();
+  canonical = { revision: 2, cursor: "2", notifications: { "n-2": record("n-2") } };
+  assert.throws(() => listener({ payload: { revision: 2, cursor: "2", type: "notification.published" } }));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(ids(client.store), ["n-2"]);
+  client.close();
+});

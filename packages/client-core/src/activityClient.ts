@@ -112,7 +112,16 @@ export class ActivityClient {
     if (this.unsubscribe !== undefined) return this.unsubscribe;
     const reload = () => void this.reload().catch(() => undefined);
     const unsubscribe = await this.transport.subscribe(ACTIVITY_OPERATIONS.event, (event) => {
-      const result = this.store.applyEvent(event.payload);
+      let result: ActivityApplyResult;
+      try {
+        result = this.store.applyEvent(event.payload);
+      } catch (error) {
+        // An event the store refuses leaves it behind the server. The client
+        // reports the throw without disconnecting, so recover from the
+        // snapshot here instead of waiting for a later event to reveal a gap.
+        reload();
+        throw error;
+      }
       // A stream gap is a reconnect boundary. Replace from the canonical
       // server snapshot so a restarted server's lower revision is retained;
       // do not infer an activity transition from the gap locally.

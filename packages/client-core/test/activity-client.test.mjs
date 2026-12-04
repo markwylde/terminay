@@ -312,3 +312,28 @@ test("the unknown mark survives normalization and only true is accepted", async 
   assert.equal("uncertain" in (await read({})), false);
   await assert.rejects(read({ uncertain: "yes" }), TypeError);
 });
+
+test("activity client reloads the canonical snapshot when the store refuses a live event", async () => {
+  let listener;
+  let snapshotQueries = 0;
+  let canonical = { revision: 1, cursor: "1", sessions: { "session-a": session(true) } };
+  const client = new ActivityClient({
+    query: async (operation) => {
+      if (operation === "activity.snapshot") { snapshotQueries += 1; return canonical; }
+      return { kind: "events", events: [] };
+    },
+    command: async () => null,
+    subscribe: async (_event, next) => { listener = next; return () => { listener = undefined; }; },
+  });
+  await client.subscribe();
+  const before = snapshotQueries;
+  canonical = { revision: 2, cursor: "2", sessions: { "session-a": session(false) } };
+  // The terminay client reports a throwing listener and keeps the connection,
+  // so the store must not be left behind the server after a refused event.
+  assert.throws(() => listener({ payload: { revision: 2, cursor: "2", type: "activity.changed", sessionId: "session-a" } }));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(snapshotQueries, before + 1);
+  assert.equal(client.store.revision, 2);
+  assert.equal(client.store.snapshot.sessions["session-a"].attention, false);
+  client.close();
+});

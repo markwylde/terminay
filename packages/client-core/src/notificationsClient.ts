@@ -95,7 +95,16 @@ export class NotificationClient {
     const unsubscribe = await this.transport.subscribe(NOTIFICATION_OPERATIONS.event, (event) => {
       // A stream gap is a reconnect boundary: replace from the server's
       // snapshot rather than inferring what was missed.
-      if (this.store.applyEvent(event.payload as NotificationEvent).kind === "resync_required") reload();
+      let result: NotificationApplyResult;
+      try {
+        result = this.store.applyEvent(event.payload as NotificationEvent);
+      } catch (error) {
+        // A refused event leaves the store behind the server; recover from
+        // the snapshot rather than wait for a later gap to reveal it.
+        reload();
+        throw error;
+      }
+      if (result.kind === "resync_required") reload();
     }, reload);
     this.unsubscribe = () => {
       try { unsubscribe(); } catch { /* expected disconnect cleanup is local */ }
