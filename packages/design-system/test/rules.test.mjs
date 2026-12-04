@@ -37,6 +37,16 @@ test('the rules and the visual guide agree on every number and title', () => {
 	);
 });
 
+test('rule 35 and the visual guide both allow a sidebar toggle as the one extra bare icon', () => {
+	const rule = rules.find((each) => each.number === 35);
+	assert.match(rule.body, /An exception is a sidebar's toggle/);
+	assert.match(rule.body, /`SidebarToggle`/);
+	const guide = read('kitchen-sink/public/guide.html');
+	const table = guide.slice(guide.indexOf('Allow these exceptions and no others'));
+	assert.match(table, /A sidebar&#39;s toggle as a bare panel icon<\/b><\/td><td[^>]*>Beside the column it shows, rule 35</);
+	assert.match(read('src/buttons.tsx'), /^export function SidebarToggle/m);
+});
+
 test('every exported component has a kitchen sink entry', () => {
 	const entries = read('kitchen-sink/entries.tsx');
 	const shown = new Set([...entries.matchAll(/components: \[(.*?)\]/g)].flatMap(([, list]) => [...list.matchAll(/'(\w+)'/g)].map(([, name]) => name)));

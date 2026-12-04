@@ -1194,6 +1194,158 @@ test.describe('Home: Bots', () => {
 		);
 	});
 
+	test('a bot tab’s sidebar toggle hides the context rail, is shared by every bot, gives way to a thread, and survives a relaunch', async ({
+		electronApp,
+		mainWindow,
+		tempDir,
+		userDataDir,
+	}, testInfo) => {
+		test.setTimeout(240_000);
+		await setEngineDown(tempDir, false);
+		await engineReady(mainWindow);
+		const nativeWindow = await electronApp.browserWindow(mainWindow);
+		const original = await nativeWindow.evaluate((window) =>
+			window.getBounds(),
+		);
+		const resizeWindow = (width: number) =>
+			nativeWindow.evaluate((window, next) => window.setBounds(next), {
+				...original,
+				width,
+				height: 860,
+			});
+		await resizeWindow(1280);
+		const remembered = () =>
+			mainWindow.evaluate(() =>
+				localStorage.getItem('terminay.view.bot-rail-visible.v1'),
+			);
+		const widthOf = async (locator: Locator) =>
+			Math.round((await locator.boundingBox())?.width ?? 0);
+		const shot = (name: string) =>
+			mainWindow.screenshot({
+				path: testInfo.outputPath(`${name}.png`),
+				animations: 'disabled',
+			});
+		const toggleOf = (tab: Locator) =>
+			tab.locator('[data-terminay-bot-sidebar-toggle]');
+		const railOf = (tab: Locator) => tab.locator('aside.bots-rail');
+
+		await createBot(mainWindow, 'Kestrel');
+		const tab = await chat(await createBot(mainWindow, 'Wren'));
+		const toggle = toggleOf(tab);
+		const rail = railOf(tab);
+		const column = tab.locator('.bots-chatcol');
+		const wrap = tab.locator('.bots-chatwrap');
+
+		// By default the rail shows and the toggle, last after Configure, is pressed.
+		await expect(rail).toBeVisible();
+		await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+		await expect(toggle).toHaveAccessibleName('Toggle sidebar');
+		await expect(toggle).toHaveAttribute('title', 'Toggle sidebar');
+		expect(
+			await tab
+				.locator('[data-terminay-bot-header] .tds-hd-actions')
+				.evaluate((actions) => {
+					const last = actions.lastElementChild;
+					const previous = last?.previousElementSibling;
+					return [
+						last?.hasAttribute('data-terminay-bot-sidebar-toggle'),
+						previous?.classList.contains('bots-tab__views'),
+					];
+				}),
+		).toEqual([true, true]);
+		expect(await remembered()).toBeNull();
+		await shot('bot-sidebar-01-shown');
+
+		// Pressing it hides the rail and its separator; the chat takes the row.
+		const narrowColumn = await widthOf(column);
+		await toggle.focus();
+		await mainWindow.keyboard.press('Enter');
+		await expect(rail).toHaveCount(0);
+		await expect(tab.locator('[data-bots-rail-separator]')).toHaveCount(0);
+		await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+		await expect.poll(() => widthOf(column)).toBeGreaterThan(narrowColumn);
+		await expect
+			.poll(async () => Math.abs((await widthOf(column)) - (await widthOf(wrap))))
+			.toBeLessThan(2);
+		expect(await remembered()).toBe('false');
+		await shot('bot-sidebar-02-hidden');
+
+		// Another bot's tab follows the device's choice.
+		const other = await openBotChat(mainWindow, 'Kestrel');
+		await expect(railOf(other)).toHaveCount(0);
+		await expect(toggleOf(other)).toHaveAttribute('aria-pressed', 'false');
+
+		// Another window on the device changing the choice is followed.
+		await mainWindow.evaluate(() => {
+			localStorage.setItem('terminay.view.bot-rail-visible.v1', 'true');
+			window.dispatchEvent(
+				new StorageEvent('storage', {
+					key: 'terminay.view.bot-rail-visible.v1',
+					newValue: 'true',
+				}),
+			);
+		});
+		await expect(railOf(other)).toBeVisible();
+		await expect(toggleOf(other)).toHaveAttribute('aria-pressed', 'true');
+		await toggleOf(other).click();
+		await expect(railOf(other)).toHaveCount(0);
+		expect(await remembered()).toBe('false');
+
+		// A thread opens beside the chat with the rail hidden; no toggle shows
+		// while it is open, and closing it keeps the rail hidden.
+		const wren = await openBotChat(mainWindow, 'Wren');
+		await send(wren, 'Plan the release');
+		const transcript = wren.locator('[data-terminay-bot-transcript]').first();
+		await expect(transcript).toContainText('secret', { timeout: 30_000 });
+		const message = transcript.locator(':scope > .bots-msg').first();
+		await message.hover();
+		await message.locator('[data-terminay-bot-reply-in-thread]').click();
+		const thread = wren.locator('[data-terminay-bot-thread]');
+		await expect(thread).toBeVisible();
+		await expect(toggleOf(wren)).toHaveCount(0);
+		await shot('bot-sidebar-03-thread');
+		await wren.locator('[data-terminay-bot-thread-close]').click();
+		await expect(thread).toHaveCount(0);
+		await expect(railOf(wren)).toHaveCount(0);
+		await expect(toggleOf(wren)).toHaveAttribute('aria-pressed', 'false');
+
+		// Configure has no toggle.
+		await wren.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await expect(toggleOf(wren)).toHaveCount(0);
+		await chat(wren);
+		await expect(toggleOf(wren)).toBeVisible();
+
+		// A narrow page has no rail and no toggle, in the header or its menu.
+		await resizeWindow(390);
+		await expect(
+			wren.locator('[data-terminay-bot-settings]'),
+		).toBeVisible({ timeout: 20_000 });
+		await expect(toggleOf(wren)).toHaveCount(0);
+		await wren.locator('[data-terminay-bot-settings]').click();
+		await expect(
+			mainWindow.locator('[data-terminay-bot-settings-item]'),
+		).toHaveCount(3);
+		await mainWindow.keyboard.press('Escape');
+		await resizeWindow(1280);
+		await expect(toggleOf(wren)).toBeVisible({ timeout: 20_000 });
+
+		// The choice survives a relaunch.
+		await electronApp.close();
+		const relaunched = await launchDesktopApp({ tempDir, userDataDir, testInfo });
+		try {
+			const window = await prepareWindow(
+				await relaunched.electronApp.firstWindow(),
+			);
+			const again = await openBotChat(window, 'Wren');
+			await expect(toggleOf(again)).toHaveAttribute('aria-pressed', 'false');
+			await expect(railOf(again)).toHaveCount(0);
+			await toggleOf(again).click();
+			await expect(railOf(again)).toBeVisible();
+		} finally {
+			await relaunched.close().catch(() => undefined);
+		}
+	});
+
 	test('on a phone, Bots is a compact section page with status tabs, avatar rows, and the engine card', async ({
 		electronApp,
 		mainWindow,

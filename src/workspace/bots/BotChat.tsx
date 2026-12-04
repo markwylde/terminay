@@ -64,6 +64,8 @@ export function BotChat({
 	focusMessageId,
 	onMessageFocused,
 	visible,
+	railVisible,
+	onThreadOpen,
 	interaction,
 	onRevealAction,
 }: Readonly<{
@@ -85,6 +87,10 @@ export function BotChat({
 	focusMessageId?: string;
 	onMessageFocused?: () => void;
 	visible: boolean;
+	/** Whether the context rail is chosen to be shown; a thread shows regardless. */
+	railVisible: boolean;
+	/** Told whether a thread's panel is open, and that none is once Chat goes. */
+	onThreadOpen?: (open: boolean) => void;
 	/** Counts what the user has done with this bot; see `BotTab`. */
 	interaction: number;
 }>) {
@@ -112,6 +118,14 @@ export function BotChat({
 		[threadDrafts, setThreadDrafts] = useState<ReadonlyMap<string, string>>(
 			new Map(),
 		);
+	// The header hides the rail's toggle while a thread's panel is open.
+	const threadOpenRef = useRef(onThreadOpen);
+	threadOpenRef.current = onThreadOpen;
+	// Before paint, so the header never shows the toggle beside a thread.
+	useLayoutEffect(() => {
+		threadOpenRef.current?.(thread !== undefined);
+	}, [thread]);
+	useLayoutEffect(() => () => threadOpenRef.current?.(false), []);
 	// The newest reply the thread panel has shown: the main stream may not
 	// have refreshed that thread's summary yet.
 	const [panelSeen, setPanelSeen] = useState<number>();
@@ -1016,7 +1030,7 @@ export function BotChat({
 					onPosted={posted}
 					onSignIn={signIn}
 				/>
-			) : (
+			) : !railVisible ? null : (
 				<>
 					<BotPaneSeparator pane="botsRail" width={rail} />
 					<BotContextRail

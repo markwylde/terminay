@@ -66,7 +66,7 @@ How to judge:
 - Judge lines the change adds or edits. Older code nearby that breaks a rule is not this pull request's fault; say nothing about it.
 - Moving or renaming code without changing it adds nothing.
 - A finding needs a rule number, a changed file and a line the change adds. No rule, no finding.
-- Set "blocking" to true only when the text of the rule plainly forbids what the line does: a native select, a browser confirm, a raw colour, a bare icon button outside Back, Close, Add, Search and More, a status word outside the eight, a size or time formatted by hand, a styled button where Button exists, an inset chosen by hand, and the like. When you would need to see the screen to be sure, set it to false.
+- Set "blocking" to true only when the text of the rule plainly forbids what the line does: a native select, a browser confirm, a raw colour, a bare icon button outside Back, Close, Add, Search and More (a sidebar's toggle drawn with SidebarToggle is the one allowed exception), a status word outside the eight, a size or time formatted by hand, a styled button where Button exists, an inset chosen by hand, and the like. When you would need to see the screen to be sure, set it to false.
 - Rules whose "Checked by" is "test" are measured elsewhere. Report them only when the change plainly breaks one.
 - Code inside packages/design-system may use raw values to define tokens and components. That is where they are defined.
 - No findings is a good answer. Do not invent one.

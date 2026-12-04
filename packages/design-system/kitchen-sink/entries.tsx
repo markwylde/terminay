@@ -49,6 +49,7 @@ import {
 	Search,
 	Section,
 	SidebarPage,
+	SidebarToggle,
 	SplitPane,
 	Status,
 	STATUSES,
@@ -672,6 +673,7 @@ function SearchDemo() {
 
 function ButtonsDemo() {
 	const [view, setView] = useState('chat');
+	const [sidebar, setSidebar] = useState(true);
 	return (
 		<Page
 			header={
@@ -681,6 +683,7 @@ function ButtonsDemo() {
 						<>
 							<IconButton icon="search" label="Search" shortcut="Ctrl+F" />
 							<IconButton icon="add" label="New memory" />
+							<SidebarToggle open={sidebar} onClick={() => setSidebar(!sidebar)} />
 						</>
 					}
 				/>
@@ -707,6 +710,8 @@ function ButtonsDemo() {
 				<Button pressed={view === 'configure'} onClick={() => setView('configure')}>
 					Configure
 				</Button>
+				<SidebarToggle open={false} />
+				<SidebarToggle open side="leading" label="Toggle folders" />
 			</Actions>
 		</Page>
 	);
@@ -1082,7 +1087,7 @@ export const entries: Entry[] = [
 	{ id: 'list-card', title: 'List in a card', group: 'Lists', components: ['Switch', 'Row', 'ColumnHeads'], Demo: ListCardDemo },
 	{ id: 'tree', title: 'Tree', group: 'Lists', components: ['TreeRow'], Demo: TreeDemo },
 	{ id: 'search', title: 'Search and filters', group: 'Lists', components: ['Search', 'FilterStrip'], Demo: SearchDemo },
-	{ id: 'buttons', title: 'Buttons', group: 'Controls', components: ['Button', 'IconButton', 'Actions'], Demo: ButtonsDemo },
+	{ id: 'buttons', title: 'Buttons', group: 'Controls', components: ['Button', 'IconButton', 'SidebarToggle', 'Actions'], Demo: ButtonsDemo },
 	{ id: 'fields', title: 'Fields', group: 'Controls', components: ['Field', 'Choice', 'SwitchRow'], Demo: FieldsDemo },
 	{ id: 'menus', title: 'Menus', group: 'Controls', components: ['MenuButton', 'ContextMenu', 'Popup'], Demo: MenusDemo },
 	{ id: 'confirm', title: 'Confirm', group: 'Controls', components: ['Confirm', 'ConfirmProvider', 'DesignRoot', 'DialogActions'], Demo: DialogsDemo },

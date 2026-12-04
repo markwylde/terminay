@@ -1,4 +1,4 @@
-import { ChevronLeft, Ellipsis, Plus, Search, X } from 'lucide-react';
+import { ChevronLeft, Ellipsis, PanelLeft, PanelRight, Plus, Search, X } from 'lucide-react';
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode, Ref } from 'react';
 import { Icon, type LucideIcon } from './icons.tsx';
 
@@ -91,6 +91,44 @@ export function IconButton({
 		>
 			<Icon of={glyph} />
 			{children}
+		</button>
+	);
+}
+
+export type SidebarToggleProps = Omit<
+	ButtonHTMLAttributes<HTMLButtonElement>,
+	'children' | 'aria-pressed' | 'aria-label'
+> & {
+	/** Whether the sidebar it answers for is shown. */
+	open: boolean;
+	/** The side its sidebar is on, which its panel icon draws. */
+	side?: 'leading' | 'trailing';
+	/** What it does, for people who cannot see the icon. */
+	label?: string;
+	ref?: Ref<HTMLButtonElement>;
+};
+
+/**
+ * Shows or hides the sidebar beside it: the one bare icon rule 35 allows
+ * besides Back, Close, Add, Search and More. Pressed while the sidebar shows.
+ */
+export function SidebarToggle({
+	open,
+	side = 'trailing',
+	label = 'Toggle sidebar',
+	className,
+	...rest
+}: SidebarToggleProps) {
+	return (
+		<button
+			type="button"
+			title={label}
+			{...rest}
+			aria-label={label}
+			aria-pressed={open}
+			className={`tds-sidebar-toggle${className ? ` ${className}` : ''}`}
+		>
+			<Icon of={side === 'trailing' ? PanelRight : PanelLeft} />
 		</button>
 	);
 }

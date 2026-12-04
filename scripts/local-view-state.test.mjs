@@ -579,6 +579,55 @@ test('a Home sidebar visibility that cannot be read is open', async () => {
   assert.equal(module.recallHomeSidebarVisible(), true)
 })
 
+/**
+ * A bot tab's context rail is shown or hidden once for the device, for every
+ * bot. A device that has never chosen, or cannot read its choice, shows it.
+ */
+test('a device remembers whether bot tabs show their context rail, shown by default', async () => {
+  const { module } = await loadModule()
+  globalThis.localStorage = fakeStorage()
+  try {
+    assert.equal(module.recallBotRailVisible(), true)
+    module.rememberBotRailVisible(false)
+    assert.equal(module.recallBotRailVisible(), false)
+    assert.equal(
+      globalThis.localStorage.getItem('terminay.view.bot-rail-visible.v1'),
+      'false',
+    )
+    module.rememberBotRailVisible(true)
+    assert.equal(module.recallBotRailVisible(), true)
+  } finally {
+    delete globalThis.localStorage
+  }
+})
+
+test('a bot rail choice that cannot be read shows the rail', async () => {
+  const { module } = await loadModule()
+  assert.equal(module.parseBotRailVisible(null), true)
+  assert.equal(module.parseBotRailVisible('maybe'), true)
+  assert.equal(module.parseBotRailVisible('false'), false)
+  globalThis.localStorage = fakeStorage({
+    'terminay.view.bot-rail-visible.v1': 'maybe',
+  })
+  try {
+    assert.equal(module.recallBotRailVisible(), true)
+  } finally {
+    delete globalThis.localStorage
+  }
+  globalThis.localStorage = {
+    getItem() { throw new Error('storage disabled') },
+    setItem() { throw new Error('storage disabled') },
+  }
+  try {
+    assert.doesNotThrow(() => module.rememberBotRailVisible(false))
+    assert.equal(module.recallBotRailVisible(), true)
+  } finally {
+    delete globalThis.localStorage
+  }
+  assert.doesNotThrow(() => module.rememberBotRailVisible(false))
+  assert.equal(module.recallBotRailVisible(), true)
+})
+
 test('a device with no remembered Home tabs opens on the section it last showed', async () => {
   const { module } = await loadModule()
   globalThis.localStorage = fakeStorage()
