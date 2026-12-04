@@ -7,6 +7,7 @@ import { hostedPairingDiagnosticEvent } from '../../../electron/remote/hostedPai
 import {
 	createHostedDiagnosticLogger,
 	createServerConnectionLogger,
+	createServerTrafficLogger,
 } from '../src/remote/hostedDiagnosticLog.ts';
 import { selectedIceCandidatePair } from '../src/remote/hostedPeerLifecycle.ts';
 import {
@@ -233,6 +234,45 @@ test('server connection logger records why each connection ended, by route, and 
 		});
 		assert.equal(records[1].event, 'connection-closed');
 		assert.equal(records[1].code, 'unavailable');
+	} finally {
+		process.stderr.write = original;
+	}
+});
+
+test('server traffic logger records bytes per kind with totals and nothing else', () => {
+	const lines = [];
+	const original = process.stderr.write;
+	process.stderr.write = (chunk) => {
+		lines.push(String(chunk));
+		return true;
+	};
+	try {
+		createServerTrafficLogger(undefined, 'hosted')({
+			compressed: true,
+			final: false,
+			intervalMs: 10_000,
+			kinds: [
+				{ kind: 'terminal', frames: 40, bytes: 900_000, wireBytes: 80_000 },
+				{ kind: 'event:workspace', frames: 2, bytes: 30_000, wireBytes: 4_000 },
+			],
+		});
+		const records = lines.map((line) => JSON.parse(line));
+		assert.equal(records.length, 1);
+		const { timestamp: _at, ...record } = records[0];
+		assert.deepEqual(record, {
+			component: 'server-connection',
+			event: 'traffic',
+			route: 'hosted',
+			compressed: true,
+			final: false,
+			intervalMs: 10_000,
+			bytes: 930_000,
+			wireBytes: 84_000,
+			kinds: [
+				{ kind: 'terminal', frames: 40, bytes: 900_000, wireBytes: 80_000 },
+				{ kind: 'event:workspace', frames: 2, bytes: 30_000, wireBytes: 4_000 },
+			],
+		});
 	} finally {
 		process.stderr.write = original;
 	}

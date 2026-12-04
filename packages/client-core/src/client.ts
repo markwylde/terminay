@@ -1,10 +1,13 @@
 import { isClientConnectionLoss } from './connectionLoss.js';
 import { abortError } from './abort.js';
 import { RequestAdmission } from './requestAdmission.js';
+import { canInflateFrames, inflateFrame } from './frameInflation.js';
 import {
   decodeFrame,
   encodeFrame,
   DEFAULT_PROTOCOL_LIMITS,
+  DEFLATE_FRAMES_CAPABILITY,
+  isCompressedFrame,
   negotiateVersion,
   type ByteTransport,
   type CancelEnvelope,
@@ -157,6 +160,9 @@ export class TerminayClient {
 				...(this.serverCompatibilityRequirements?.optionalCapabilities ?? []),
 				"events.resync",
 				"terminal.binary-output",
+				// Asked for only where frames can be inflated; the server decides
+				// per route whether to compress (ADR-0168).
+				...(canInflateFrames() ? [DEFLATE_FRAMES_CAPABILITY] : []),
 			]),
 		],
       limits: { ...(this.options.limits ?? DEFAULT_PROTOCOL_LIMITS) },
@@ -403,8 +409,11 @@ export class TerminayClient {
   private async readLoop(): Promise<void> {
     let framesThisTurn = 0;
     try {
-      for await (const bytes of this.transport.incoming) {
-        const frame = decodeFrame(bytes, this.options.limits ?? DEFAULT_PROTOCOL_LIMITS);
+      const limits = this.options.limits ?? DEFAULT_PROTOCOL_LIMITS;
+      for await (const received of this.transport.incoming) {
+        // Inflated in arrival order: this loop handles one frame at a time.
+        const bytes = isCompressedFrame(received) ? await inflateFrame(received, limits.maxFrameBytes) : received;
+        const frame = decodeFrame(bytes, limits);
         this.process(frame.envelope, frame.body);
         // MessagePort delivery and immediately-resolved async iterators can
         // otherwise form an unbounded microtask chain. Yield periodically so

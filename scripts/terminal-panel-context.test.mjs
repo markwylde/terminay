@@ -255,3 +255,52 @@ test('context resolution uses the supplied shared terminal client for a real att
     await rm(outputDirectory, { recursive: true, force: true })
   }
 })
+
+function sliceBetween(source, startMarker, endMarker) {
+	const start = source.indexOf(startMarker)
+	const end = source.indexOf(endMarker, start + startMarker.length)
+	assert.notEqual(start, -1, `missing ${startMarker}`)
+	assert.notEqual(end, -1, `missing ${endMarker}`)
+	return source.slice(start, end)
+}
+
+test('a parked terminal lets its attachment go and keeps its emulator and rendered position', () => {
+	const park = sliceBetween(panel, 'parkServerAttachmentRef.current = () => {', 'unparkServerAttachmentRef.current = () => {')
+	assert.match(park, /parked = true/)
+	assert.match(park, /\.detach\(\)/)
+	assert.match(park, /bindingFence\.retire\(activeBinding\)/)
+	assert.match(park, /serverInputQueue\?\.handoff\(\)/)
+	assert.doesNotMatch(park, /terminal\.(dispose|clear|reset)\(/)
+	assert.doesNotMatch(park, /renderedPositionRef\.current =/)
+})
+
+test('a terminal shown again resumes from what it rendered, and a never-shown one hydrates fresh', () => {
+	const unpark = sliceBetween(panel, 'unparkServerAttachmentRef.current = () => {', 'if (terminalSessionUnavailable) {\n\t\t\t\tretryServerAttachmentRef')
+	assert.match(unpark, /renderedPositionRef\.current/)
+	assert.match(unpark, /fromPosition: refused \? 0 : renderedPosition/)
+	assert.match(unpark, /forceResume: true/)
+	assert.match(unpark, /attachFirstPresentation\(\)/)
+	assert.match(unpark, /if \(serverAttachmentFailed\) return/)
+})
+
+test('a terminal mounted off screen does not attach until it is shown', () => {
+	const initial = sliceBetween(panel, 'if (terminalSessionUnavailable) {\n\t\t\t\tretryServerAttachmentRef', 'attachFirstPresentation();\n\t\t\t}')
+	assert.match(initial, /else if \(!holdsAttachmentRef\.current\) \{\s*\/\/ Mounted off screen: attach when first shown\.\s*parked = true/)
+})
+
+test('a reconnect does not attach a parked terminal', () => {
+	const rebind = sliceBetween(panel, 'rebindServerAttachmentRef.current = ({', "reportTerminalRebindDiagnostic(sessionId, 'started')")
+	assert.match(rebind, /if \(parked\) \{[\s\S]*currentAttachClient = replacementClient;[\s\S]*return;/)
+})
+
+test('a parked terminal attaches for dispatched input and for its session ending', () => {
+	const input = sliceBetween(panel, 'const handlePanelInput = (event: Event) => {', 'writePanelInput(detail.data)')
+	assert.match(input, /if \(parked\) unparkServerAttachmentRef\.current\(\)/)
+	assert.match(panel, /subscribeSelection\(status, \(next\) => \{\s*if \(next === 'exited'\) unparkServerAttachmentRef\.current\(\)/)
+	assert.match(panel, /props\.api\.onDidVisibilityChange/)
+})
+
+test('only a connection known to be remote parks its terminals', () => {
+	assert.match(app, /shouldParkOffscreenTerminals\(\s*activeConnection\?\.hostContext,?\s*\)/)
+	assert.match(app, /parkOffscreenTerminals\s*\?\s*Object\.freeze\(\{ \.\.\.context, parkOffscreenTerminals \}\)/)
+})

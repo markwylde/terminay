@@ -1,6 +1,9 @@
 import { appendFile, mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import type { ConnectionDeliveryDiagnostic } from '@terminay/server-core';
+import type {
+	ConnectionDeliveryDiagnostic,
+	ConnectionTrafficSummary,
+} from '@terminay/server-core';
 import type { HostedPairingDiagnostic } from './hostedPairingHost.js';
 
 const STREAM_TYPES = new Set([
@@ -81,6 +84,42 @@ export function createServerConnectionLogger(
 			code: diagnostic.code,
 			queuedBytes: diagnostic.queuedBytes,
 			queuedFrames: diagnostic.queuedFrames,
+		});
+	};
+}
+
+/**
+ * What each protocol connection sent, per message kind, every 10 seconds it
+ * sent anything and once as it closes (ADR-0168). Kinds are protocol
+ * operation and event names; no payload, identity or address is recorded.
+ */
+export function createServerTrafficLogger(
+	logSink: string | undefined,
+	route: 'hosted' | 'local',
+): (summary: ConnectionTrafficSummary) => void {
+	const write = createDiagnosticLineWriter(logSink);
+	return (summary) => {
+		let bytes = 0;
+		let wireBytes = 0;
+		for (const kind of summary.kinds) {
+			bytes += kind.bytes;
+			wireBytes += kind.wireBytes;
+		}
+		write({
+			component: 'server-connection',
+			event: 'traffic',
+			route,
+			compressed: summary.compressed,
+			final: summary.final,
+			intervalMs: summary.intervalMs,
+			bytes,
+			wireBytes,
+			kinds: summary.kinds.map((kind) => ({
+				kind: kind.kind,
+				frames: kind.frames,
+				bytes: kind.bytes,
+				wireBytes: kind.wireBytes,
+			})),
 		});
 	};
 }

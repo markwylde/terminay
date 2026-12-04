@@ -20,6 +20,7 @@ import {
 import type {
 	AuthenticatedClient,
 	ConnectionDeliveryDiagnostic,
+	ConnectionTrafficSummary,
 	ServerCore,
 } from '@terminay/server-core';
 import {
@@ -84,6 +85,8 @@ export interface LocalUiServerOptions {
 	readonly onConnectionDiagnostic?: (
 		diagnostic: ConnectionDeliveryDiagnostic,
 	) => void;
+	/** Per-kind traffic of each WebSocket connection (ADR-0168). */
+	readonly onTrafficSummary?: (summary: ConnectionTrafficSummary) => void;
 	/** Accepts a short-lived protocol ticket in addition to the bootstrap
 	 * credential.  The ticket authority stays at the server boundary. */
 	readonly acceptCredential?: (token: string) => boolean | Promise<boolean>;
@@ -426,6 +429,11 @@ export class LocalUiServer {
 			...(this.options.onConnectionDiagnostic === undefined
 				? {}
 				: { onDeliveryDiagnostic: this.options.onConnectionDiagnostic }),
+			...(this.options.onTrafficSummary === undefined
+				? {}
+				: { onTrafficSummary: this.options.onTrafficSummary }),
+			// A browser reaches this socket over a network (ADR-0168).
+			compressFrames: true,
 		});
 		void connection.start().catch((error) => {
 			try {

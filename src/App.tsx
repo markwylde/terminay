@@ -240,6 +240,7 @@ import {
 } from './shared/featureQueryAuthority';
 import { isConnectionReconnecting } from './shared/connections/connectionRegistry';
 import { composeProjectTerminalClientContext } from './shared/projectTerminalClientContext';
+import { shouldParkOffscreenTerminals } from './components/terminalParking';
 import { RemotePairingModal } from './shared/RemotePairingModal';
 import {
 	adaptServerAgentSnapshot,
@@ -7018,10 +7019,22 @@ function App({
 	const terminalClientContext = useMemo<
 		typeof primaryClientContext
 	>(() => {
-		if (activeConnection?.context === undefined) return primaryClientContext;
+		// A connection that crosses a network carries only the terminals on
+		// screen (ADR-0168). One not known to be remote keeps them all.
+		const parkOffscreenTerminals = shouldParkOffscreenTerminals(
+			activeConnection?.hostContext,
+		);
+		const withParking = <T extends object>(context: T): T =>
+			parkOffscreenTerminals
+				? Object.freeze({ ...context, parkOffscreenTerminals })
+				: context;
+		if (activeConnection?.context === undefined)
+			return primaryClientContext === undefined
+				? undefined
+				: withParking(primaryClientContext);
 		if (activeConnection === primary && primaryClientContext !== undefined)
-			return primaryClientContext;
-		return Object.freeze({
+			return withParking(primaryClientContext);
+		return withParking({
 			...activeConnection.context,
 			connectionLabel: activeConnection.label,
 			retryConnection: () => activeConnection.retry(),

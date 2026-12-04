@@ -169,6 +169,7 @@ export * from './connectedServers/index.js';
 export * from './mdxRuntime/index.js';
 export * from './migration/index.js';
 export * from './outboundDelivery.js';
+export * from './frameCompression.js';
 export * from './platform.js';
 export * from './processObservation/index.js';
 export * from './recordingService/index.js';

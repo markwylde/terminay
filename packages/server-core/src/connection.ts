@@ -5,6 +5,7 @@ import {
 	type CommandEnvelope,
 	type CommandResultEnvelope,
 	DEFAULT_PROTOCOL_LIMITS,
+	DEFLATE_FRAMES_CAPABILITY,
 	decodeFrame,
 	type Envelope,
 	encodeFrame,
@@ -25,6 +26,7 @@ import {
 } from './dispatcher.js';
 import { OrderedEventJournal } from './events.js';
 import { recordStreamDiagnostic } from './streamDiagnostics.js';
+import { createDeflateFrameEncoder } from './frameCompression.js';
 import {
 	OutboundDeliveryError,
 	OutboundDeliveryPump,
@@ -97,6 +99,9 @@ function id(): string {
 	return `server-${value}`.slice(0, 128);
 }
 
+/** How often a connection reports what it sent (ADR-0168). */
+export const TRAFFIC_SUMMARY_INTERVAL_MS = 10_000;
+
 /** One protocol connection. Authentication and application dispatch remain
  * separate from the concrete transport and from Electron. */
 export class ServerConnection implements ServerConnectionLike {
@@ -131,6 +136,10 @@ export class ServerConnection implements ServerConnectionLike {
 	private readonly heartbeatTimers: HeartbeatTimers;
 	private readonly onClosed: (() => void) | undefined;
 	private readonly onDeliveryDiagnostic: ConnectionOptions['onDeliveryDiagnostic'];
+	private readonly compressFrames: boolean;
+	private framesCompressed = false;
+	private readonly onTrafficSummary: ConnectionOptions['onTrafficSummary'];
+	private trafficTimer: ReturnType<typeof setInterval> | undefined;
 	private closeTask: Promise<void> | undefined;
 
 	constructor(
@@ -159,6 +168,8 @@ export class ServerConnection implements ServerConnectionLike {
 		this.dispatcher = createOperationDispatcher(options);
 		this.onClosed = connectionOptions.onClosed;
 		this.onDeliveryDiagnostic = connectionOptions.onDeliveryDiagnostic;
+		this.compressFrames = connectionOptions.compressFrames === true;
+		this.onTrafficSummary = connectionOptions.onTrafficSummary;
 		this.outbound = new OutboundDeliveryPump(
 			transport,
 			{
@@ -467,7 +478,17 @@ export class ServerConnection implements ServerConnectionLike {
 			authScope: auth.authScope,
 		};
 		await this.send(server);
+		// Only frames after the hello are compressed: the client learns from the
+		// hello that it may receive them (ADR-0168).
+		if (
+			this.compressFrames &&
+			this.clientCapabilities.has(DEFLATE_FRAMES_CAPABILITY)
+		) {
+			this.outbound.setWireEncoder(createDeflateFrameEncoder());
+			this.framesCompressed = true;
+		}
 		this.currentState = 'open';
+		this.startTrafficSummary();
 		try {
 			// A connection torn down while its hello was being answered has
 			// already been reported closed, and is not reported open after it.
@@ -526,12 +547,16 @@ export class ServerConnection implements ServerConnectionLike {
 		if (query.operation === CONNECTION_PING_OPERATION) {
 			// Liveness is answered by the connection itself, so a busy or misconfigured
 			// operation registry can never make a live connection look dead.
-			await this.send({
-				type: 'query_result',
-				queryId: query.queryId,
-				ok: true,
-				result: { sentAt: pingSentAt(query.payload), serverTime: Date.now() },
-			});
+			await this.send(
+				{
+					type: 'query_result',
+					queryId: query.queryId,
+					ok: true,
+					result: { sentAt: pingSentAt(query.payload), serverTime: Date.now() },
+				},
+				undefined,
+				`result:${query.operation}`,
+			);
 			return;
 		}
 		const request = this.beginRequest(query.queryId);
@@ -550,7 +575,11 @@ export class ServerConnection implements ServerConnectionLike {
 				body,
 				context: this.context(query, request.controller.signal),
 			});
-			await this.send(result.envelope, result.body);
+			await this.send(
+				result.envelope,
+				result.body,
+				`result:${query.operation}`,
+			);
 		} catch (error) {
 			await this.send({
 				type: 'query_result',
@@ -581,13 +610,13 @@ export class ServerConnection implements ServerConnectionLike {
 		try {
 			if (command.operation === 'events.subscribe') {
 				const result = await this.validateEventSubscription(command);
-				await this.send(result);
+				await this.send(result, undefined, `result:${command.operation}`);
 				if (result.ok) await this.activateEventSubscription(command);
 				return;
 			}
 			if (command.operation === 'events.unsubscribe') {
 				const result = this.unsubscribeEventSubscription(command);
-				await this.send(result);
+				await this.send(result, undefined, `result:${command.operation}`);
 				return;
 			}
 			const dispatched = await this.dispatcher.commandWithOutcome({
@@ -596,7 +625,11 @@ export class ServerConnection implements ServerConnectionLike {
 				context: this.context(command, request.controller.signal),
 			});
 			if (dispatched.executed) this.applyTerminalDeliveryCommand(command, dispatched.envelope);
-			await this.send(dispatched.envelope);
+			await this.send(
+				dispatched.envelope,
+				undefined,
+				`result:${command.operation}`,
+			);
 		} catch (error) {
 			await this.send({
 				type: 'command_result',
@@ -865,8 +898,39 @@ export class ServerConnection implements ServerConnectionLike {
 	private async send(
 		envelope: Envelope,
 		body: Uint8Array = new Uint8Array(),
+		kind: string = envelope.type,
 	): Promise<void> {
-		await this.outbound.send(encodeFrame(envelope, body, this.options.limits));
+		await this.outbound.send(
+			encodeFrame(envelope, body, this.options.limits),
+			kind,
+		);
+	}
+
+	private startTrafficSummary(): void {
+		if (this.onTrafficSummary === undefined || this.trafficTimer !== undefined)
+			return;
+		this.trafficTimer = setInterval(
+			() => this.reportTraffic(false),
+			TRAFFIC_SUMMARY_INTERVAL_MS,
+		);
+		this.trafficTimer.unref?.();
+	}
+
+	private reportTraffic(final: boolean): void {
+		const report = this.onTrafficSummary;
+		if (report === undefined) return;
+		const kinds = this.outbound.takeTrafficSummary();
+		if (kinds.length === 0) return;
+		try {
+			report({
+				compressed: this.framesCompressed,
+				final,
+				intervalMs: TRAFFIC_SUMMARY_INTERVAL_MS,
+				kinds,
+			});
+		} catch {
+			/* A diagnostic sink cannot affect the connection. */
+		}
 	}
 
 	private applyTerminalDeliveryCommand(
@@ -920,6 +984,7 @@ export class ServerConnection implements ServerConnectionLike {
 				encodeFrame(envelope, body ?? new Uint8Array(), this.options.limits),
 				{
 					laneId: subscriptionId,
+					kind: `event:${event.event}`,
 					key:
 						body === undefined
 							? projectionDeliveryKey(event)
@@ -1080,6 +1145,9 @@ export class ServerConnection implements ServerConnectionLike {
 	private cleanupConnection(): void {
 		if (this.connectionCleaned) return;
 		this.connectionCleaned = true;
+		if (this.trafficTimer !== undefined) clearInterval(this.trafficTimer);
+		this.trafficTimer = undefined;
+		this.reportTraffic(true);
 		this.clearPendingFeatures();
 		for (const request of this.inFlightRequests.values()) {
 			request.controller.abort(this.abortController.signal.reason);

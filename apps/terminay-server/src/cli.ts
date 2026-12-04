@@ -178,6 +178,7 @@ import { loadOrCreateDirectTlsCertificate } from './remote/directTlsCertificate.
 import {
 	createHostedDiagnosticLogger,
 	createServerConnectionLogger,
+	createServerTrafficLogger,
 } from './remote/hostedDiagnosticLog.js';
 import {
 	loadOrCreateHostedHostKey,
@@ -602,6 +603,10 @@ else if (options.command === 'mcp') {
 						options.logSink,
 						'hosted',
 					);
+					const hostedTrafficLog = createServerTrafficLogger(
+						options.logSink,
+						'hosted',
+					);
 					startPairingHostForMode = (
 						mode,
 						{ handoff: modeHandoff, rotateHandoff, hooks },
@@ -624,6 +629,8 @@ else if (options.command === 'mcp') {
 								composition.core.accept(transport, {
 									authenticatedClient,
 									onDeliveryDiagnostic: hostedConnectionLog,
+									compressFrames: true,
+									onTrafficSummary: hostedTrafficLog,
 								}),
 							// Remote device connected trigger (automations).
 							// It fires for a device's first window, through either host.
@@ -2124,6 +2131,7 @@ function createProtocolServer(
 			options.logSink,
 			'local',
 		),
+		onTrafficSummary: createServerTrafficLogger(options.logSink, 'local'),
 		authToken,
 		authTokenExpiresAt: handoffExpiresAt,
 		acceptCredential: credentials.accept,
