@@ -16,8 +16,12 @@
 - [x] 3.5 Session-holder record: `readHolderRecord` rethrows a `StateReadError` instead of returning undefined. Verified by `test/state-read-error-callers.test.mjs`: the scan throws, the record is kept, and the next scan finds it.
 - [x] 3.6 Headless vault: keep the original error as `cause` when rewrapping. Verified by `test/state-read-error-callers.test.mjs`: the rewrapped error's cause is the `StateReadError`.
 - [x] 3.7 Desktop: `holdStartupStateError` holds a `StateReadError` as itself; the held map holds `Error`. Correct the doc comments in `electron/main.ts`, `electron/desktopStateFiles.ts`, `apps/terminay-server/src/remote/hostedHostKey.ts` and `packages/server-core/src/sessionHolder/tails.ts`. Verified by `npx tsc -p . --noEmit` and by a grep that no comment still says a read error resets these stores.
+- [x] 3.8 Forge and worktree-insight services: their `load().catch` no longer swallows a `StateReadError`, and a failed load is not memoised, so the next call reads again. Verified by service-level cases in `test/state-read-error-callers.test.mjs` that fail with the service fixes reverted.
+- [x] 3.9 MCP capability digests (`apps/terminay-server/src/mcp/host.ts`): when the saved digests cannot be read, the host neither restores nor wires persistence nor saves in that run. Verified by `apps/terminay-server/test/mcp-host.test.mjs` ("saved capabilities that cannot be read are never overwritten in that run"), which fails with the fix reverted.
+- [x] 3.10 Holder launch: the record check that runs as an `fs.watch` listener fails the launch on a read error instead of throwing out of the event. Verified by `tsc` and the session-holder suites.
+- [x] 3.11 Desktop: once startup has raised its held store errors, a passing `StateReadError` on the device or remote-access settings keeps the settings last read, is not held, and does not block saving. Verified by `npx tsc -p . --noEmit` and `scripts/durable-desktop-state.test.mjs`.
 
-All six cases in `test/state-read-error-callers.test.mjs` fail with the caller fixes reverted and pass with them.
+The cases in `test/state-read-error-callers.test.mjs` inject the read fault rather than using `chmod`, so they also run as root; each fails with its caller fix reverted and passes with it.
 
 ## 4. Specs and decisions
 

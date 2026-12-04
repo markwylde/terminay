@@ -520,8 +520,13 @@ function assertStartupStoreWritable(store: StateStoreName): void {
 	if (held !== undefined) throw held;
 }
 
+/** Startup has raised (or cleared) the held store errors. A read error
+ * after this point is passing, not a startup failure: it is not held. */
+let heldStartupStatesRaised = false;
+
 /** Raise the first held store error, so it reaches the bootstrap recovery. */
 function raiseHeldStartupStateError(): void {
+	heldStartupStatesRaised = true;
 	for (const held of unreadableStartupStores.values()) throw held;
 }
 
@@ -3049,12 +3054,18 @@ function ensureTerminalSettingsWatcher(): void {
 	}
 }
 
+/** The settings last read in full, for a passing read error mid-session. */
+let lastReadTerminalSettings: TerminalSettings | undefined;
+/** The last load fell back to lastReadTerminalSettings, so it is not cached. */
+let terminalSettingsReadFellBack = false;
+
 function readTerminalSettings(): TerminalSettings {
 	ensureTerminalSettingsWatcher();
 	if (cachedTerminalSettings !== undefined) return cachedTerminalSettings;
 	const settings = loadTerminalSettingsFromDisk();
 	if (
 		terminalSettingsWatcher !== undefined &&
+		!terminalSettingsReadFellBack &&
 		!unreadableStartupStores.has('device-settings') &&
 		!unreadableStartupStores.has('remote-access-settings')
 	)
@@ -3067,28 +3078,48 @@ function readTerminalSettings(): TerminalSettings {
  * defaults. A corrupt one with no good earlier copy is held for the startup
  * recovery document (ADR-0088): this is read during module evaluation, where
  * throwing would abort the app, so the defaults stand in, in memory only and
- * never written, until startup stops at recovery.
+ * never written, until startup stops at recovery. A file that cannot be read
+ * after startup is a passing fault (ADR-0173): the settings last read stand,
+ * nothing is held, and saving is not blocked.
  */
 function loadTerminalSettingsFromDisk(): TerminalSettings {
+	const previous = heldStartupStatesRaised ? lastReadTerminalSettings : undefined;
+	terminalSettingsReadFellBack = false;
 	let remoteAccess: TerminalSettings['remoteAccess'];
 	try {
 		remoteAccess = readRemoteAccessSettings();
 	} catch (error) {
-		holdStartupStateError(error, 'remote-access-settings');
-		remoteAccess = defaultTerminalSettings.remoteAccess;
+		if (previous !== undefined && isStateReadError(error)) {
+			terminalSettingsReadFellBack = true;
+			remoteAccess = previous.remoteAccess;
+		} else {
+			holdStartupStateError(error, 'remote-access-settings');
+			remoteAccess = defaultTerminalSettings.remoteAccess;
+		}
 	}
 	let stored: unknown;
 	try {
 		stored = readDeviceSettingsFile(getTerminalSettingsPath());
 	} catch (error) {
+		if (previous !== undefined && isStateReadError(error)) {
+			terminalSettingsReadFellBack = true;
+			return { ...previous, remoteAccess };
+		}
 		holdStartupStateError(error, 'device-settings');
 	}
-	return {
+	const settings = {
 		...(stored === undefined
 			? defaultTerminalSettings
 			: normalizeTerminalSettings(stored)),
 		remoteAccess,
 	};
+	if (
+		!terminalSettingsReadFellBack &&
+		!unreadableStartupStores.has('device-settings') &&
+		!unreadableStartupStores.has('remote-access-settings')
+	)
+		lastReadTerminalSettings = settings;
+	return settings;
 }
 
 function writeTerminalSettings(settings: TerminalSettings): TerminalSettings {

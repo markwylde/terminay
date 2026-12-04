@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire, syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import {
   createFilePushEnrolmentPersistence,
   ExtensionProviderVault,
+  ForgeService,
   fileForgeSettings,
   FileVaultEnvelopeStorage,
   fileWorktreePromptPreferences,
@@ -15,23 +17,37 @@ import {
   readHolderRecords,
   ServerVaultService,
   sessionHolderRecordPath,
+  StateReadError,
+  WorktreeInsightService,
 } from "../dist/index.js";
 
 // Callers of the state loaders never turn a failed read into an empty store
-// and then write it (#746, ADR-0173). Each case makes the file unreadable with
-// a real permission error, then checks the file is exactly as it was.
+// and then write it (#746, ADR-0173). Each case makes reads of one file fail
+// with EACCES, as a permission change or a full descriptor table would, then
+// checks the file is exactly as it was. The fault is injected, so the cases
+// also run as root.
 
-const skip = process.platform === "win32" || process.getuid?.() === 0;
+const fsCjs = createRequire(import.meta.url)("node:fs");
 const root = () => mkdtempSync(join(tmpdir(), "terminay-read-error-callers-"));
 const corruptCopies = (directory) => readdirSync(directory).filter((entry) => entry.includes(".corrupt-"));
 
-/** Run `use` while `file` cannot be read, then make it readable again. */
+/** Run `use` while every read of `file` fails with EACCES. */
 async function whileUnreadable(file, use) {
-  chmodSync(file, 0o000);
+  const original = fsCjs.readFileSync;
+  fsCjs.readFileSync = function (path, ...rest) {
+    if (String(path) === file) {
+      const error = new Error(`EACCES: permission denied, open '${file}'`);
+      Object.assign(error, { code: "EACCES", errno: -13, syscall: "open", path: file });
+      throw error;
+    }
+    return original.call(this, path, ...rest);
+  };
+  syncBuiltinESMExports();
   try {
     return await use();
   } finally {
-    chmodSync(file, 0o600);
+    fsCjs.readFileSync = original;
+    syncBuiltinESMExports();
   }
 }
 
@@ -41,7 +57,7 @@ function seed(file, content) {
   return content;
 }
 
-test("push enrolments that cannot be read fail the store instead of opening empty", { skip }, async () => {
+test("push enrolments that cannot be read fail the store instead of opening empty", async () => {
   const directory = root();
   const file = join(directory, "push-enrolments.v1.json");
   const content = seed(file, `${JSON.stringify({ version: 1, enrolments: {} })}\n`);
@@ -79,7 +95,7 @@ function vaultService() {
   });
 }
 
-test("a provider vault scope that cannot be read is not overwritten and loads on the next call", { skip }, async () => {
+test("a provider vault scope that cannot be read is not overwritten and loads on the next call", async () => {
   const backing = vaultService();
   const owner = { extensionId: "example.target", providerId: "example.target/main", dataDirectory: root() };
   const signal = new AbortController().signal;
@@ -104,7 +120,7 @@ test("a provider vault scope that cannot be read is not overwritten and loads on
   );
 });
 
-test("a recording-roots index that cannot be read is never rewritten in that run", { skip }, async () => {
+test("a recording-roots index that cannot be read is never rewritten in that run", async () => {
   const home = root();
   const file = join(home, ".terminay", "recording-roots.json");
   const content = seed(file, JSON.stringify({ version: 1, roots: [join(home, "older-recordings")] }));
@@ -116,7 +132,7 @@ test("a recording-roots index that cannot be read is never rewritten in that run
   assert.deepEqual(corruptCopies(dirname(file)), []);
 });
 
-test("forge settings and worktree prompt preferences that cannot be read fail instead of giving defaults", { skip }, async () => {
+test("forge settings and worktree prompt preferences that cannot be read fail instead of giving defaults", async () => {
   const directory = root();
   const forge = join(directory, "forge-settings.json");
   const forgeContent = seed(forge, JSON.stringify({ extensions: { "example.forge": { enabled: true } } }));
@@ -129,7 +145,7 @@ test("forge settings and worktree prompt preferences that cannot be read fail in
   assert.deepEqual(corruptCopies(directory), []);
 });
 
-test("a session-holder record that cannot be read fails the scan instead of reading as gone", { skip }, async () => {
+test("a session-holder record that cannot be read fails the scan instead of reading as gone", async () => {
   const dataRoot = root();
   const generation = "abcdef12";
   const file = sessionHolderRecordPath(dataRoot, generation);
@@ -142,7 +158,7 @@ test("a session-holder record that cannot be read fails the scan instead of read
   assert.equal(readHolderRecords(dataRoot).length, 1, "the next scan finds the holder");
 });
 
-test("the headless vault keeps a read error as the cause of its storage error", { skip }, async () => {
+test("the headless vault keeps a read error as the cause of its storage error", async () => {
   const directory = root();
   const file = join(directory, "vault.json");
   seed(file, "{}");
@@ -150,9 +166,59 @@ test("the headless vault keeps a read error as the cause of its storage error", 
     await assert.rejects(new FileVaultEnvelopeStorage(file).read(), (error) => {
       assert.equal(error.message, "vault storage read failed");
       assert.equal(isStateReadError(error.cause), true);
-      assert.equal(error.cause.cause?.code, "EACCES");
+      assert.equal(error.cause.readCode, "EACCES");
       return true;
     });
   });
   assert.deepEqual(corruptCopies(directory), []);
+});
+
+test("the forge service does not save over settings it could not read, and reads them again next time", async () => {
+  const stored = { "example.forge": { repositories: "owners", owners: ["acme"] } };
+  let failing = true;
+  const saves = [];
+  const service = new ForgeService({
+    hosts: {
+      forgeSourceContributions: () => [],
+      onContributionsChanged: () => () => {},
+      onForgeSourceEvent: () => () => {},
+    },
+    projects: { repositoryContexts: () => [], onContextsChanged: () => () => {} },
+    settings: {
+      async load() {
+        if (failing) throw new StateReadError("/data/forge-settings.json", Object.assign(new Error("EMFILE"), { code: "EMFILE" }));
+        return stored;
+      },
+      async save(value) {
+        saves.push(value);
+      },
+    },
+  });
+  await assert.rejects(service.settingsFor("example.forge"), isStateReadError);
+  failing = false;
+  assert.equal((await service.settingsFor("example.forge")).repositories, "owners", "the next call reads the file again");
+  assert.deepEqual(saves, []);
+});
+
+test("worktree insights do not save over prompt preferences they could not read", async () => {
+  let failing = true;
+  const saves = [];
+  const insights = new WorktreeInsightService({
+    vault: { has: () => false },
+    readGitConfig: async () => "",
+    preferences: {
+      async load() {
+        if (failing) throw new StateReadError("/data/prompts.json", Object.assign(new Error("EIO"), { code: "EIO" }));
+        return ["example.kept"];
+      },
+      async save(ids) {
+        saves.push([...ids]);
+      },
+    },
+  });
+  await assert.rejects(insights.setPromptsSuppressed("example.new", true), isStateReadError);
+  assert.deepEqual(saves, [], "nothing is written over the unread list");
+  failing = false;
+  await insights.setPromptsSuppressed("example.new", true);
+  assert.deepEqual(saves, [["example.kept", "example.new"]], "the next call keeps what was saved");
 });

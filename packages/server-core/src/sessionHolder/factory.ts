@@ -1090,11 +1090,19 @@ export function launchSessionHolder(
 		const check = (): void => {
 			if (settled) return;
 			// The record is renamed into place, so it is complete once visible.
-			const record = readHolderRecord(
-				options.dataRoot,
-				generation,
-				options.addressing ?? { platform: process.platform },
-			);
+			let record: SessionHolderRecordFile | undefined;
+			try {
+				record = readHolderRecord(
+					options.dataRoot,
+					generation,
+					options.addressing ?? { platform: process.platform },
+				);
+			} catch (error) {
+				// This runs as a watch listener: a read error fails the launch,
+				// and is never thrown out of the event (ADR-0173).
+				fail(error instanceof Error ? error : new Error(String(error)));
+				return;
+			}
 			if (record === undefined) return;
 			cleanup();
 			resolve(record);

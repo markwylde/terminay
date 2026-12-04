@@ -26,7 +26,7 @@ A state file SHALL be judged corrupt only from content that was read in full: bl
 
 #### Scenario: A write after a failed load
 
-- **WHEN** reading the push enrolments, a provider vault scope, forge settings, worktree prompt preferences, or the recording-roots index fails with a read error
+- **WHEN** reading the push enrolments, a provider vault scope, MCP capability digests, forge settings, worktree prompt preferences, or the recording-roots index fails with a read error
 - **THEN** nothing saves that file over its unread content during the same run
 
 #### Scenario: Desktop startup read error
