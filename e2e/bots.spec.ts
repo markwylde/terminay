@@ -111,6 +111,28 @@ async function engineReady(page: Page): Promise<void> {
 	).toBeVisible({ timeout: 30_000 });
 }
 
+/**
+ * Signs a Claude Code bot in with an API key from its Agent tab: choosing
+ * the way shows its field, and saving a value there makes it the sign-in.
+ */
+async function signInWithApiKey(tab: Locator): Promise<void> {
+	const agent = tab.locator('[data-terminay-bot-panel="agent"]');
+	await pick(agent, 'Signs in with', 'ANTHROPIC_API_KEY');
+	const token = tab.locator('[data-terminay-bot-token="ANTHROPIC_API_KEY"]');
+	await token
+		.locator('[data-terminay-bot-token-input="ANTHROPIC_API_KEY"]')
+		.fill(TOKEN);
+	await token.locator('button[type="submit"]').click();
+	await expect(token).toHaveAttribute(
+		'data-terminay-bot-token-configured',
+		'true',
+	);
+	await expect(tab.locator('[data-terminay-bot-signin]')).toHaveAttribute(
+		'data-terminay-bot-signin',
+		'token',
+	);
+}
+
 /** Creates a Claude Code bot, signs it in with an API key, and returns its tab. */
 async function createBot(
 	page: Page,
@@ -124,9 +146,8 @@ async function createBot(
 	await pick(dialog, 'Agent', CLAUDE);
 	await dialog.locator('[data-terminay-bots-new-create]').click();
 	const tab = frontHomeTab(page);
-	await expect(
-		tab.locator('[data-terminay-bot-panel="profile"]'),
-	).toBeVisible();
+	// A new bot opens where it signs in.
+	await expect(tab.locator('[data-terminay-bot-panel="agent"]')).toBeVisible();
 	if (signIn === 'none') {
 		await expect(tab.locator('[data-terminay-bot-signin]')).toHaveAttribute(
 			'data-terminay-bot-signin',
@@ -134,24 +155,7 @@ async function createBot(
 		);
 		return tab;
 	}
-	const token = tab.locator('[data-terminay-bot-token="ANTHROPIC_API_KEY"]');
-	await token
-		.locator('[data-terminay-bot-token-input="ANTHROPIC_API_KEY"]')
-		.fill(TOKEN);
-	await token.locator('button[type="submit"]').click();
-	await expect(token).toHaveAttribute(
-		'data-terminay-bot-token-configured',
-		'true',
-	);
-	// The choice is saved to the server, and checks once the profile returns.
-	await tab.locator('[data-terminay-bot-signin-choice]').click();
-	await page
-		.locator('[role="option"][data-value="ANTHROPIC_API_KEY"]')
-		.click();
-	await expect(tab.locator('[data-terminay-bot-signin]')).toHaveAttribute(
-		'data-terminay-bot-signin',
-		'token',
-	);
+	await signInWithApiKey(tab);
 	return tab;
 }
 
@@ -1447,11 +1451,116 @@ test.describe('Home: Bots', () => {
 		await expect(investigation).toHaveCount(1);
 	});
 
+	test('Sign-in shows only the chosen way, and agent settings live on the Agent tab, not Profile', async ({
+		mainWindow,
+	}, testInfo) => {
+		test.setTimeout(120_000);
+		await engineReady(mainWindow);
+		// Signs in with an API key.
+		const tab = await createBot(mainWindow, 'Keyed');
+		await expect(tab.locator('[data-terminay-bot-signin]')).toHaveAttribute(
+			'data-terminay-bot-signin',
+			'token',
+		);
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('signin-api-key-landing.png'),
+		});
+
+		// Issue #806: a bot that uses an API key shows no sign-in token form
+		// and no Sign in with Claude controls.
+		const apiKey = tab.locator('[data-terminay-bot-token="ANTHROPIC_API_KEY"]');
+		const signInToken = tab.locator(
+			'[data-terminay-bot-token="CLAUDE_CODE_OAUTH_TOKEN"]',
+		);
+		const device = tab.locator('[data-terminay-bot-device]');
+		await expect(apiKey).toBeVisible();
+		await expect(signInToken).toHaveCount(0);
+		await expect(device).toHaveCount(0);
+
+		// Profile holds who the bot is; nothing about its agent or sign-in.
+		await tab.locator('[data-terminay-bot-config-tab="profile"]').click();
+		const profile = tab.locator('[data-terminay-bot-panel="profile"]');
+		await expect(profile).toBeVisible();
+		await expect(
+			profile.locator('[data-terminay-bot-profile="name"]'),
+		).toBeVisible();
+		for (const selector of [
+			'[data-terminay-bot-profile="agent"]',
+			'[data-terminay-bot-profile="model"]',
+			'[data-terminay-bot-approval]',
+			'[data-terminay-bot-signin]',
+			'[data-terminay-bot-terminay-mcp]',
+			'[data-terminay-bot-inspect-other]',
+			'[data-terminay-bot-summary]',
+		])
+			await expect(profile.locator(selector)).toHaveCount(0);
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('profile.png'),
+		});
+
+		// The Agent tab holds the agent, its sign-in and its access.
+		await tab.locator('[data-terminay-bot-config-tab="agent"]').click();
+		const agent = tab.locator('[data-terminay-bot-panel="agent"]');
+		await expect(agent).toBeVisible();
+		for (const selector of [
+			'[data-terminay-bot-profile="agent"]',
+			'[data-terminay-bot-profile="model"]',
+			'[data-terminay-bot-approval]',
+			'[data-terminay-bot-signin]',
+			'[data-terminay-bot-terminay-mcp]',
+			'[data-terminay-bot-inspect-other]',
+		])
+			await expect(agent.locator(selector)).toHaveCount(1);
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('agent-api-key.png'),
+		});
+
+		// Choosing a way that is not ready shows only its form, and the bot
+		// keeps signing in with the API key until a token is saved there.
+		await pick(agent, 'Signs in with', 'CLAUDE_CODE_OAUTH_TOKEN');
+		await expect(signInToken).toBeVisible();
+		await expect(apiKey).toHaveCount(0);
+		await expect(device).toHaveCount(0);
+		await expect(tab.locator('[data-terminay-bot-signin]')).toHaveAttribute(
+			'data-terminay-bot-signin-saved',
+			'ANTHROPIC_API_KEY',
+		);
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('agent-signin-token.png'),
+		});
+		await signInToken
+			.locator('[data-terminay-bot-token-input="CLAUDE_CODE_OAUTH_TOKEN"]')
+			.fill(TOKEN);
+		await signInToken.locator('button[type="submit"]').click();
+		await expect(tab.locator('[data-terminay-bot-signin]')).toHaveAttribute(
+			'data-terminay-bot-signin-saved',
+			'CLAUDE_CODE_OAUTH_TOKEN',
+		);
+
+		// Sign in with Claude shows only its own controls.
+		await pick(agent, 'Signs in with', 'device');
+		await expect(device).toBeVisible();
+		await expect(signInToken).toHaveCount(0);
+		await expect(apiKey).toHaveCount(0);
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('agent-sign-in-with-claude.png'),
+		});
+
+		// A saved token is ready, so choosing it switches at once.
+		await pick(agent, 'Signs in with', 'ANTHROPIC_API_KEY');
+		await expect(apiKey).toBeVisible();
+		await expect(tab.locator('[data-terminay-bot-signin]')).toHaveAttribute(
+			'data-terminay-bot-signin-saved',
+			'ANTHROPIC_API_KEY',
+		);
+	});
+
 	test('the bot profile has no maximum turn setting and still saves', async ({
 		mainWindow,
 	}, testInfo) => {
 		await engineReady(mainWindow);
 		const tab = await createBot(mainWindow, 'No turn limit');
+		await tab.locator('[data-terminay-bot-config-tab="profile"]').click();
 		const profile = tab.locator('[data-terminay-bot-panel="profile"]');
 		await expect(profile).toBeVisible();
 		await expect(profile.getByText(/maximum turn/i)).toHaveCount(0);
@@ -1473,7 +1582,7 @@ test.describe('Home: Bots', () => {
 		await engineReady(mainWindow);
 		const tab = await createBot(mainWindow, 'Workspace helper');
 		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
-		await tab.locator('[data-terminay-bot-config-tab="profile"]').click();
+		await tab.locator('[data-terminay-bot-config-tab="agent"]').click();
 		const toggle = tab.locator('[data-terminay-bot-terminay-mcp]');
 		const hint = tab.locator('[data-terminay-bot-terminay-mcp-disabled]');
 		await expect(toggle).toHaveAttribute('aria-checked', 'false');
@@ -1483,13 +1592,11 @@ test.describe('Home: Bots', () => {
 			path: testInfo.outputPath('terminay-mcp-access-off.png'),
 		});
 
+		// The Agent tab saves as it changes: no Save to press.
 		await toggle.click();
-		await tab.locator('[data-terminay-bot-profile-save]').click();
-		await expect(
-			tab.locator('[data-terminay-bot-profile-status="saved"]'),
-		).toContainText('Saved');
+		await expect(toggle).toHaveAttribute('aria-checked', 'true');
 		await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
-		await tab.locator('[data-terminay-bot-config-tab="profile"]').click();
+		await tab.locator('[data-terminay-bot-config-tab="agent"]').click();
 		await expect(toggle).toHaveAttribute('aria-checked', 'true');
 		await toggle.scrollIntoViewIfNeeded();
 		await mainWindow.screenshot({
@@ -1519,7 +1626,7 @@ test.describe('Home: Bots', () => {
 		await engineReady(mainWindow);
 		const tab = await createBot(mainWindow, 'Bot inspector');
 		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
-		await tab.locator('[data-terminay-bot-config-tab="profile"]').click();
+		await tab.locator('[data-terminay-bot-config-tab="agent"]').click();
 		const toggle = tab.locator('[data-terminay-bot-inspect-other]');
 		await expect(toggle).toHaveAttribute('aria-checked', 'false');
 		await expect(toggle).toHaveAccessibleDescription(
@@ -1531,12 +1638,9 @@ test.describe('Home: Bots', () => {
 		});
 
 		await toggle.click();
-		await tab.locator('[data-terminay-bot-profile-save]').click();
-		await expect(
-			tab.locator('[data-terminay-bot-profile-status="saved"]'),
-		).toContainText('Saved');
+		await expect(toggle).toHaveAttribute('aria-checked', 'true');
 		await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
-		await tab.locator('[data-terminay-bot-config-tab="profile"]').click();
+		await tab.locator('[data-terminay-bot-config-tab="agent"]').click();
 		await expect(toggle).toHaveAttribute('aria-checked', 'true');
 		await toggle.scrollIntoViewIfNeeded();
 		await mainWindow.screenshot({
@@ -1553,13 +1657,13 @@ test.describe('Home: Bots', () => {
 		await engineReady(mainWindow);
 		const tab = await createBot(mainWindow, 'Builder');
 		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
-		await tab.locator('[data-terminay-bot-config-tab="profile"]').click();
+		await tab.locator('[data-terminay-bot-config-tab="agent"]').click();
 		const toggle = tab.locator('[data-terminay-bot-terminay-mcp]');
 		await toggle.click();
-		await tab.locator('[data-terminay-bot-profile-save]').click();
-		await expect(
-			tab.locator('[data-terminay-bot-profile-status="saved"]'),
-		).toContainText('Saved');
+		// Saved once the tab shows the server's value after coming back.
+		await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
+		await tab.locator('[data-terminay-bot-config-tab="agent"]').click();
+		await expect(toggle).toHaveAttribute('aria-checked', 'true');
 
 		await chat(tab);
 		await send(tab, 'set up terminay-actions');
@@ -3181,7 +3285,7 @@ test.describe('Home: Bots', () => {
 		await expect(settings).toBeFocused();
 		// Configure names no place, so a phone opens on the list of its places.
 		const placeRows = botTab.locator('[data-terminay-bot-config-tab]');
-		await expect(placeRows).toHaveCount(5);
+		await expect(placeRows).toHaveCount(6);
 		await expect(botTab.locator('[data-terminay-bot-panel]')).toHaveCount(0);
 		await mainWindow.screenshot({
 			path: testInfo.outputPath('bot-configure-phone-places.png'),
@@ -5062,7 +5166,14 @@ test.describe('Home: Bots', () => {
 		await pick(dialog, 'Agent', CODEX);
 		await dialog.locator('[data-terminay-bots-new-create]').click();
 		const tab = frontHomeTab(mainWindow);
+		// A new bot shows only the choice until a way is chosen.
 		const device = tab.locator('[data-terminay-bot-device]');
+		await expect(device).toHaveCount(0);
+		await pick(
+			tab.locator('[data-terminay-bot-panel="agent"]'),
+			'Signs in with',
+			'device',
+		);
 		await expect(device).toHaveAttribute(
 			'data-terminay-bot-device',
 			'signed-out',
@@ -5117,7 +5228,14 @@ test.describe('Home: Bots', () => {
 		await pick(dialog, 'Agent', CLAUDE);
 		await dialog.locator('[data-terminay-bots-new-create]').click();
 		const tab = frontHomeTab(mainWindow);
+		// A new bot shows only the choice until a way is chosen.
 		const device = tab.locator('[data-terminay-bot-device]');
+		await expect(device).toHaveCount(0);
+		await pick(
+			tab.locator('[data-terminay-bot-panel="agent"]'),
+			'Signs in with',
+			'device',
+		);
 		await expect(device).toHaveAttribute(
 			'data-terminay-bot-device',
 			'signed-out',
@@ -5178,9 +5296,7 @@ test.describe('Home: Bots', () => {
 		const note = tab.locator('[data-terminay-bot-chat-error]');
 		await expect(note).toContainText('not signed in');
 		await tab.locator('[data-terminay-bot-open-signin]').click();
-		await expect(
-			tab.locator('[data-terminay-bot-panel="profile"]'),
-		).toBeVisible();
+		await expect(tab.locator('[data-terminay-bot-panel="agent"]')).toBeVisible();
 		await expect(tab.locator('[data-terminay-bot-signin]')).toHaveAttribute(
 			'data-terminay-bot-signin',
 			'none',
@@ -5219,24 +5335,8 @@ test.describe('Home: Bots', () => {
 		await send(tab, 'hello again');
 		await expect(warnings).toHaveCount(1);
 		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
-		await tab.locator('[data-terminay-bot-config-tab="profile"]').click();
-		const token = tab.locator('[data-terminay-bot-token="ANTHROPIC_API_KEY"]');
-		await token
-			.locator('[data-terminay-bot-token-input="ANTHROPIC_API_KEY"]')
-			.fill(TOKEN);
-		await token.locator('button[type="submit"]').click();
-		await expect(token).toHaveAttribute(
-			'data-terminay-bot-token-configured',
-			'true',
-		);
-		await tab.locator('[data-terminay-bot-signin-choice]').click();
-		await mainWindow
-			.locator('[role="option"][data-value="ANTHROPIC_API_KEY"]')
-			.click();
-		await expect(tab.locator('[data-terminay-bot-signin]')).toHaveAttribute(
-			'data-terminay-bot-signin',
-			'token',
-		);
+		await tab.locator('[data-terminay-bot-config-tab="agent"]').click();
+		await signInWithApiKey(tab);
 		await chat(tab);
 		await expect(warnings).toHaveCount(1);
 		await warnings.locator('[data-terminay-bot-start-failure-retry]').click();

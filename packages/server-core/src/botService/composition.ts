@@ -343,7 +343,7 @@ export function createBotServerService(options: BotServerOptions): BotService {
 				if (snapshot.signIn.kind === 'none')
 					throw new BotError(
 						'unavailable',
-						'This bot is not signed in. Choose how it signs in under Configure › Profile › Sign-in.',
+						'This bot is not signed in. Choose how it signs in under Configure › Agent › Sign-in.',
 					);
 				return credentialLease(await tokenLease(id, snapshot));
 			},

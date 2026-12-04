@@ -1,6 +1,6 @@
 import { BotRecovery } from './BotRecovery';
 /**
- * One bot's tab: Chat, or Configure with its Profile, Environment, Memories,
+ * One bot's tab: Chat, or Configure with its Profile, Agent, Environment, Memories,
  * Triggers, and Sessions. The tab reads the same per-server projection as the
  * dashboard, so a card and its tab never disagree.
  */
@@ -31,9 +31,11 @@ import {
 	History,
 	type LucideIcon,
 	NotebookText,
+	Sparkles,
 	UserRound,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { BotAgentPanel } from './BotAgentPanel';
 import { BotAvatar } from './BotAvatar';
 import { BotChat } from './BotChat';
 import {
@@ -61,6 +63,7 @@ import './botPanels.css';
 
 export const BOT_CONFIG_TABS = [
 	'profile',
+	'agent',
 	'environment',
 	'memories',
 	'triggers',
@@ -75,6 +78,7 @@ function machineWords(environment: keyof typeof ENVIRONMENT_STATUS): string {
 
 const CONFIG_LABELS: Readonly<Record<BotConfigTab, string>> = {
 	profile: 'Profile',
+	agent: 'Agent',
 	environment: 'Environment',
 	memories: 'Memories',
 	triggers: 'Triggers',
@@ -82,6 +86,7 @@ const CONFIG_LABELS: Readonly<Record<BotConfigTab, string>> = {
 };
 const CONFIG_ICONS: Readonly<Record<BotConfigTab, LucideIcon>> = {
 	profile: UserRound,
+	agent: Sparkles,
 	environment: Box,
 	memories: NotebookText,
 	triggers: CalendarClock,
@@ -152,6 +157,11 @@ export function BotTab({
 		return subscribeBotFocus(server.serverId, botId, (target) => {
 			setInteraction((count) => count + 1);
 			if (target.mode !== undefined) setMode(target.mode);
+			if (target.configTab !== undefined) {
+				setMode('configure');
+				setConfigTab(target.configTab);
+				setIndex(false);
+			}
 			if (target.sessionId !== undefined) {
 				setSessionsTrigger(undefined);
 				setMode('configure');
@@ -220,7 +230,7 @@ export function BotTab({
 		label: CONFIG_LABELS[tab],
 		icon: <Icon of={CONFIG_ICONS[tab]} />,
 		detail:
-			tab === 'profile'
+			tab === 'agent'
 				? `${agent?.displayName ?? bot.agentId} / ${bot.modelId ?? 'Default model'}`
 				: tab === 'environment'
 					? machineWords(environment)
@@ -330,6 +340,8 @@ export function BotTab({
 												bot={bot}
 												onDeleted={(warning) => host.close(warning)}
 											/>
+										) : configTab === 'agent' ? (
+											<BotAgentPanel server={server} bot={bot} />
 										) : configTab === 'environment' ? (
 											<BotEnvironmentPanel
 												server={server}

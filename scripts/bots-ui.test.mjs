@@ -376,8 +376,9 @@ test('New bot creates a bot with a name and an agent, then opens Configure', asy
 		assert.equal(save.args[0].name, 'Wren');
 		assert.equal(save.args[0].agentId, 'codex');
 		assert.equal(save.args[0].approvalMode, 'autonomous');
+		// A new bot opens where it signs in.
 		const opened = await page.evaluate(() => window.__opened.at(-1));
-		assert.equal(opened.mode, 'configure');
+		assert.equal(opened.configTab, 'agent');
 	} finally {
 		await page.close();
 	}
@@ -505,15 +506,17 @@ function described(control) {
 	);
 }
 
-async function profile(patch) {
+/** Configure › Agent: the agent, its sign-in and its access. */
+async function agentTab(patch) {
 	const page = await open(TAB(patch));
 	await page.locator('[data-terminay-bot-mode-button="configure"]').click();
-	await page.locator('[data-terminay-bot-panel="profile"]').waitFor();
+	await page.locator('[data-terminay-bot-config-tab="agent"]').click();
+	await page.locator('[data-terminay-bot-panel="agent"]').waitFor();
 	return page;
 }
 
 test('an Autonomous-only agent shows the approval mode fixed, with the reason', async () => {
-	const page = await profile({ bots: [bot(BIRD, 'Bird')] });
+	const page = await agentTab({ bots: [bot(BIRD, 'Bird')] });
 	try {
 		const approval = page.getByRole('combobox', {
 			name: 'Approval',
@@ -542,7 +545,7 @@ test('an Autonomous-only agent shows the approval mode fixed, with the reason', 
 });
 
 test('the agent picker groups agents by extension with their status and action', async () => {
-	const page = await profile({});
+	const page = await agentTab({});
 	try {
 		await page.locator('[data-terminay-bot-profile="agent"]').click();
 		const list = page.getByRole('listbox', { name: 'Agent', exact: true });
@@ -566,8 +569,8 @@ test('the agent picker groups agents by extension with their status and action',
 	}
 });
 
-test('Claude Code offers only tokens, and a saved secret is never shown', async () => {
-	const page = await profile({
+test('Claude Code offers only tokens, shows only the chosen one, and a saved secret is never shown', async () => {
+	const page = await agentTab({
 		signIn: {
 			device: null,
 			tokens: [
@@ -589,6 +592,10 @@ test('Claude Code offers only tokens, and a saved secret is never shown', async 
 		},
 	});
 	try {
+		// Not signed in: only the choice, until a way is chosen.
+		await page.locator('[data-terminay-bot-signin-choice]').waitFor();
+		assert.equal(await page.locator('[data-terminay-bot-token]').count(), 0);
+		await pick(page, 'Signs in with', 'ANTHROPIC_API_KEY');
 		await page
 			.locator('[data-terminay-bot-token="ANTHROPIC_API_KEY"]')
 			.waitFor();
@@ -598,7 +605,8 @@ test('Claude Code offers only tokens, and a saved secret is never shown', async 
 				.count(),
 			0,
 		);
-		assert.equal(await page.locator('[data-terminay-bot-token]').count(), 2);
+		// Only the chosen way's controls are shown.
+		assert.equal(await page.locator('[data-terminay-bot-token]').count(), 1);
 		// Save always answers: with nothing pasted it says so and goes to the field.
 		const tokenSave = page.locator(
 			'[data-terminay-bot-token="ANTHROPIC_API_KEY"] button[type="submit"]',
@@ -659,7 +667,7 @@ test('Copy from another bot lists only bots with that token saved', async () => 
 		configured: false,
 		copySources,
 	});
-	const page = await profile({
+	const page = await agentTab({
 		bots: [
 			bot(BIRD, 'Bird', { agentId: 'claude-code', approvalMode: 'ask' }),
 			bot(OWL, 'Owl', { agentId: 'claude-code', approvalMode: 'ask' }),
@@ -674,29 +682,27 @@ test('Copy from another bot lists only bots with that token saved', async () => 
 		},
 	});
 	try {
+		await pick(page, 'Signs in with', 'CLAUDE_CODE_OAUTH_TOKEN');
 		const withSource = page.locator(
 			'[data-terminay-bot-token="CLAUDE_CODE_OAUTH_TOKEN"]',
 		);
 		await withSource.waitFor();
-		const copyFrom = withSource.getByRole('combobox', {
-			name: 'Copy from another bot',
-			exact: true,
-		});
-		// Nothing is chosen until a bot is picked, and Copy waits for one.
-		assert.equal(await copyFrom.getAttribute('data-value'), '');
-		const copy = withSource.getByRole('button', { name: 'Copy', exact: true });
-		assert.equal(await copy.getAttribute('aria-disabled'), 'true');
-		await copyFrom.click();
+		// One menu beside Save lists the bots to copy from.
+		await withSource
+			.getByRole('button', { name: 'Copy from another bot', exact: true })
+			.click();
 		const names = await page
-			.getByRole('listbox', { name: 'Copy from another bot', exact: true })
-			.getByRole('option')
+			.getByRole('menu', { name: 'Copy from another bot', exact: true })
+			.getByRole('menuitem')
 			.allInnerTexts();
 		assert.deepEqual(names, ['Owl']);
 		await page.keyboard.press('Escape');
+		await pick(page, 'Signs in with', 'ANTHROPIC_API_KEY');
+		const without = page.locator('[data-terminay-bot-token="ANTHROPIC_API_KEY"]');
+		await without.waitFor();
 		assert.equal(
-			await page
-				.locator('[data-terminay-bot-token="ANTHROPIC_API_KEY"]')
-				.getByRole('combobox', { name: 'Copy from another bot', exact: true })
+			await without
+				.getByRole('button', { name: 'Copy from another bot', exact: true })
 				.count(),
 			0,
 		);
@@ -711,7 +717,7 @@ test('Chat shows the not-signed-in refusal with a link to Sign-in', async () => 
 			bots: [{ ...bot(BIRD, 'Bird'), signIn: { kind: 'none' } }],
 			sessions: {},
 			sendRefusal:
-				'This bot is not signed in. Choose how it signs in under Configure › Profile › Sign-in.',
+				'This bot is not signed in. Choose how it signs in under Configure › Agent › Sign-in.',
 		}),
 	);
 	try {
@@ -723,7 +729,7 @@ test('Chat shows the not-signed-in refusal with a link to Sign-in', async () => 
 		await page
 			.locator('[data-terminay-bot-open-signin]')
 			.evaluate((el) => el.click());
-		await page.locator('[data-terminay-bot-panel="profile"]').waitFor();
+		await page.locator('[data-terminay-bot-panel="agent"]').waitFor();
 	} finally {
 		await page.close();
 	}
@@ -881,8 +887,40 @@ const CODEX_SIGN_IN = (signedIn) => ({
 	],
 });
 
+test('the Agent tab saves only its own setting, and Profile saves no agent setting', async () => {
+	const page = await agentTab({});
+	try {
+		await pick(page, 'Approval', 'autonomous');
+		await page.waitForFunction(() =>
+			window.__calls.some((c) => c.op === 'save'),
+		);
+		const [agentSave] = await calls(page, 'save');
+		assert.equal(agentSave.args[0].approvalMode, 'autonomous');
+		for (const key of ['description', 'instructions', 'rememberRules'])
+			assert.equal(key in agentSave.args[0], false, key);
+		await page.locator('[data-terminay-bot-config-tab="profile"]').click();
+		await page.locator('[data-terminay-bot-profile="name"]').fill('Robin');
+		await page.locator('[data-terminay-bot-profile-save]').click();
+		await page.waitForFunction(
+			() => window.__calls.filter((c) => c.op === 'save').length === 2,
+		);
+		const profileSave = (await calls(page, 'save'))[1].args[0];
+		assert.equal(profileSave.name, 'Robin');
+		for (const key of [
+			'modelId',
+			'approvalMode',
+			'terminayMcpAccess',
+			'inspectOtherBots',
+			'signIn',
+		])
+			assert.equal(key in profileSave, false, key);
+	} finally {
+		await page.close();
+	}
+});
+
 test('a new bot shows Not signed in, and has no shared-login option', async () => {
-	const page = await profile({
+	const page = await agentTab({
 		bots: [{ ...bot(BIRD, 'Bird'), signIn: { kind: 'none' } }],
 		signIn: CODEX_SIGN_IN(false),
 	});
@@ -896,15 +934,17 @@ test('a new bot shows Not signed in, and has no shared-login option', async () =
 				.count(),
 			0,
 		);
-		// The device sign-in cannot be chosen until the bot has signed in with it.
+		// Only the choice shows until a way is chosen.
 		const choice = page.locator('[data-terminay-bot-signin-choice]');
 		assert.equal(await choice.getAttribute('data-value'), '');
-		await choice.click();
+		assert.equal(await page.locator('[data-terminay-bot-device]').count(), 0);
+		assert.equal(await page.locator('[data-terminay-bot-token]').count(), 0);
+		// Choosing the device sign-in shows Sign in and saves nothing yet.
+		await pick(page, 'Signs in with', 'device');
+		await page.locator('[data-terminay-bot-device="signed-out"]').waitFor();
 		assert.equal(
-			await page
-				.locator('[role="option"][data-value="device"]')
-				.getAttribute('aria-disabled'),
-			'true',
+			(await calls(page, 'save')).some((c) => c.args[0]?.signIn !== undefined),
+			false,
 		);
 	} finally {
 		await page.close();
@@ -912,11 +952,12 @@ test('a new bot shows Not signed in, and has no shared-login option', async () =
 });
 
 test('device sign-in opens an inline terminal for the sign-in command, and Close abandons it', async () => {
-	const page = await profile({
+	const page = await agentTab({
 		bots: [{ ...bot(BIRD, 'Bird'), signIn: { kind: 'none' } }],
 		signIn: CODEX_SIGN_IN(false),
 	});
 	try {
+		await pick(page, 'Signs in with', 'device');
 		await page.locator('[data-terminay-bot-device="signed-out"]').waitFor();
 		await page.locator('[data-terminay-bot-device-start]').click();
 		await page.locator('[data-terminay-bot-device-terminal]').waitFor();
@@ -949,7 +990,7 @@ test('device sign-in opens an inline terminal for the sign-in command, and Close
 });
 
 test('a device-signed-in bot can choose it and sign out', async () => {
-	const page = await profile({
+	const page = await agentTab({
 		bots: [{ ...bot(BIRD, 'Bird'), signIn: { kind: 'device' } }],
 		signIn: CODEX_SIGN_IN(true),
 	});

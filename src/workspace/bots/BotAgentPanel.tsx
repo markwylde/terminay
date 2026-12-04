@@ -1,0 +1,378 @@
+/**
+ * A bot's Agent tab: which agent and model it runs, how it asks permission,
+ * how it signs in, and what it may reach beyond its container. Each setting
+ * saves as it changes.
+ */
+
+import { BotCredentialClient } from '@terminay/client-core';
+import {
+	Body,
+	Button,
+	CardPart,
+	Choice,
+	Form,
+	type Option,
+	Section,
+	SwitchRow,
+} from '@terminay/design-system';
+import type {
+	BotApprovalMode,
+	BotDraft,
+	BotProfile,
+	BotSignIn,
+} from '@terminay/protocol';
+import { useEffect, useMemo, useState } from 'react';
+import { useOptionalTerminalSettings } from '../../hooks/useTerminalSettings';
+import {
+	AUTONOMOUS_ONLY_REASON,
+	agentStateLabel,
+	groupAgents,
+} from './BotProfilePanel';
+import { BotSignInSection } from './BotSignInSection';
+import { canInspectOtherBots, hasTerminayMcpAccess } from './botsModel';
+import {
+	type BotAgentOption,
+	refusalText,
+	type ServerBots,
+} from './useServerBots';
+
+/** The settings this tab saves, each on its own. */
+type AgentSettings = Readonly<{
+	agentId: string;
+	modelId: string | null;
+	approvalMode: BotApprovalMode;
+	terminayMcpAccess: boolean;
+	inspectOtherBots: boolean;
+}>;
+
+function settingsOf(bot: BotProfile): AgentSettings {
+	return {
+		agentId: bot.agentId,
+		modelId: bot.modelId,
+		approvalMode: bot.approvalMode,
+		terminayMcpAccess: hasTerminayMcpAccess(bot),
+		inspectOtherBots: canInspectOtherBots(bot),
+	};
+}
+
+/** A refused save: which setting, and why it did not change. */
+type Refusal = Readonly<{ setting: keyof AgentSettings; reason: string }>;
+
+export function BotAgentPanel({
+	server,
+	bot,
+}: Readonly<{ server: ServerBots; bot: BotProfile }>) {
+	const { settings } = useOptionalTerminalSettings();
+	const mcpEnabled = settings?.terminayMcp?.enabled !== false;
+	// The newest saved profile: the projection's, or the one a save returned.
+	const [saved, setSaved] = useState(bot);
+	useEffect(() => {
+		setSaved((current) => (bot.updatedAt >= current.updatedAt ? bot : current));
+	}, [bot]);
+	// Values on their way to the server, shown until it answers.
+	const [pending, setPending] = useState<Partial<AgentSettings>>({});
+	const [refusal, setRefusal] = useState<Refusal>();
+	const [buildError, setBuildError] = useState<string>();
+	const credentials = useMemo(
+		() => new BotCredentialClient(server.transport as never),
+		[server.transport],
+	);
+
+	const shown: AgentSettings = { ...settingsOf(saved), ...pending };
+	const agent = server.agents.find((a) => a.id === shown.agentId);
+	const autonomousOnly = agent?.autonomousOnly === true;
+	const approvalMode: BotApprovalMode = autonomousOnly
+		? 'autonomous'
+		: shown.approvalMode;
+
+	/** At the setting: its saved value, then why it did not change. */
+	const refused = (setting: keyof AgentSettings, value: string) =>
+		refusal?.setting === setting
+			? `Still ${value}. ${refusal.reason}`
+			: undefined;
+
+	const change = (
+		setting: keyof AgentSettings,
+		patch: Partial<AgentSettings>,
+	) => {
+		setRefusal(undefined);
+		setBuildError(undefined);
+		setPending((current) => ({ ...current, ...patch }));
+		const draft: BotDraft = {
+			id: bot.id,
+			name: saved.name,
+			agentId: patch.agentId ?? saved.agentId,
+			...patch,
+		};
+		const settle = () =>
+			setPending((current) => {
+				const next: Record<string, unknown> = { ...current };
+				for (const key of Object.keys(patch)) delete next[key];
+				return next as Partial<AgentSettings>;
+			});
+		server.client
+			.save(draft)
+			.then((next) => {
+				setSaved(next);
+				settle();
+				server.refreshBot(bot.id);
+			})
+			.catch((cause: unknown) => {
+				// The control falls back to its saved value; the banner says why.
+				settle();
+				setRefusal({ setting, reason: refusalText(cause) });
+			});
+	};
+
+	const saveSignIn = (signIn: BotSignIn) =>
+		server.client
+			.save({ id: bot.id, name: saved.name, agentId: saved.agentId, signIn })
+			.then((next) => {
+				setSaved(next);
+				server.refreshBot(bot.id);
+			});
+
+	return (
+		<Body>
+			<div className="bots-profile" data-terminay-bot-panel="agent">
+				<Section title="Agent">
+					<Form card label="Agent">
+						<AgentPicker
+							agents={server.agents}
+							value={shown.agentId}
+							savedAgentId={saved.agentId}
+							error={
+								buildError ??
+								refused('agentId', agentName(server.agents, saved.agentId))
+							}
+							onChange={(agentId) =>
+								// Models follow the agent: a new agent starts on Default.
+								change('agentId', { agentId, modelId: null })
+							}
+							onBuildImage={() =>
+								void server.transport
+									.command('bots.image.build', {})
+									.catch((cause: unknown) =>
+										setBuildError(
+											`The bot image did not build. ${refusalText(cause)}`,
+										),
+									)
+									// Show the build at once; the list refreshes until it ends.
+									.finally(() => server.refreshAgents())
+							}
+						/>
+						<Choice
+							label="Model"
+							value={shown.modelId ?? ''}
+							off={agent === undefined}
+							onChange={(modelId) =>
+								change('modelId', { modelId: modelId || null })
+							}
+							error={refused('modelId', modelName(agent, saved.modelId))}
+							data={{ 'data-terminay-bot-profile': 'model' }}
+							options={[
+								{
+									value: '',
+									label: 'Default',
+									detail: 'Let the agent choose',
+								},
+								...(shown.modelId !== null &&
+								!agent?.models.some((m) => m.id === shown.modelId)
+									? [{ value: shown.modelId, label: shown.modelId }]
+									: []),
+								...(agent?.models.map((model) => ({
+									value: model.id,
+									label: model.displayName,
+								})) ?? []),
+							]}
+							help={
+								agent !== undefined && !agent.modelsAvailable
+									? 'This agent did not list its models. Default lets it choose.'
+									: undefined
+							}
+						/>
+						<Choice
+							label="Approval"
+							value={approvalMode}
+							onChange={(mode) =>
+								change('approvalMode', {
+									approvalMode: mode as BotApprovalMode,
+								})
+							}
+							error={refused(
+								'approvalMode',
+								saved.approvalMode === 'ask' ? 'Ask me' : 'Autonomous',
+							)}
+							data={{ 'data-terminay-bot-approval': approvalMode }}
+							options={[
+								{ value: 'autonomous', label: 'Autonomous' },
+								{
+									value: 'ask',
+									label: 'Ask me',
+									off: autonomousOnly ? AUTONOMOUS_ONLY_REASON : undefined,
+								},
+							]}
+							help={
+								<span data-terminay-bot-approval-note="true">
+									{autonomousOnly
+										? AUTONOMOUS_ONLY_REASON
+										: approvalMode === 'autonomous'
+											? 'Requests are allowed once each, inside the bot’s container.'
+											: 'Each request waits for you, here and in Needs you.'}
+								</span>
+							}
+						/>
+					</Form>
+				</Section>
+				<BotSignInSection
+					server={server}
+					bot={saved}
+					agent={server.agents.find((a) => a.id === saved.agentId)}
+					credentials={credentials}
+					onSignInChange={saveSignIn}
+				/>
+				<Section title="Access">
+					<Form card label="Access">
+						<SwitchRow
+							label="Terminay MCP access"
+							detail={
+								<>
+									Like Pixel, the bot can see and control every project,
+									terminal and app setting that Terminay MCP reaches, without
+									asking. Only permissions set to Never allow still stop it.
+									{mcpEnabled ? null : (
+										<span
+											className="bots-profile__warn"
+											data-terminay-bot-terminay-mcp-disabled="true"
+										>
+											{' '}
+											Terminay MCP is turned off in Settings › AI › Terminay
+											MCP. This applies once it is turned on.
+										</span>
+									)}
+								</>
+							}
+							checked={shown.terminayMcpAccess}
+							onChange={(terminayMcpAccess) =>
+								change('terminayMcpAccess', { terminayMcpAccess })
+							}
+							error={refused(
+								'terminayMcpAccess',
+								hasTerminayMcpAccess(saved) ? 'on' : 'off',
+							)}
+							data={{ 'data-terminay-bot-terminay-mcp': 'true' }}
+						/>
+						<SwitchRow
+							label="Inspect other bots"
+							detail="The bot can read the config, sessions, output, chats and triggers of every other bot on this server, including anything written in them. It cannot change them, and never sees their sign-ins, instructions or trigger commands."
+							checked={shown.inspectOtherBots}
+							onChange={(inspectOtherBots) =>
+								change('inspectOtherBots', { inspectOtherBots })
+							}
+							error={refused(
+								'inspectOtherBots',
+								canInspectOtherBots(saved) ? 'on' : 'off',
+							)}
+							data={{ 'data-terminay-bot-inspect-other': 'true' }}
+						/>
+						<CardPart help="Turning either off takes the access away at once, from running sessions too." />
+					</Form>
+				</Section>
+			</div>
+		</Body>
+	);
+}
+
+function agentName(agents: readonly BotAgentOption[], id: string): string {
+	return agents.find((a) => a.id === id)?.displayName ?? id;
+}
+
+function modelName(
+	agent: BotAgentOption | undefined,
+	id: string | null,
+): string {
+	if (id === null) return 'Default';
+	return agent?.models.find((m) => m.id === id)?.displayName ?? id;
+}
+
+function AgentPicker({
+	agents,
+	value,
+	savedAgentId,
+	error,
+	onChange,
+	onBuildImage,
+}: Readonly<{
+	agents: readonly BotAgentOption[];
+	value: string;
+	savedAgentId: string;
+	error: string | undefined;
+	onChange: (agentId: string) => void;
+	onBuildImage: () => void;
+}>) {
+	const current = agents.find((a) => a.id === value);
+	const options = useMemo(() => {
+		const listed: Option[] = groupAgents(agents).flatMap((group) =>
+			group.agents.map((agent) => ({
+				value: agent.id,
+				label: agent.displayName,
+				group: group.extension,
+				detail: `${agentStateLabel(agent.status)}${
+					agent.status.action
+						? ` · ${agent.status.action.label}`
+						: agent.status.detail
+							? ` · ${agent.status.detail}`
+							: ''
+				}${agent.autonomousOnly ? ' · Autonomous only' : ''}`,
+			})),
+		);
+		// A saved agent whose extension is gone still names itself in the box.
+		return listed.some((option) => option.value === value)
+			? listed
+			: [{ value, label: value, detail: 'Unavailable' }, ...listed];
+	}, [agents, value]);
+	const action = current?.status.action;
+	return (
+		<>
+			<Choice
+				label="Agent"
+				value={value}
+				options={options}
+				onChange={onChange}
+				error={error}
+				placeholder="No installed extension offers bot agents."
+				data={{
+					'data-terminay-bot-profile': 'agent',
+					'data-terminay-bot-agent-state':
+						current?.status.state ?? 'unavailable',
+				}}
+				help={
+					current === undefined
+						? 'Unavailable'
+						: current.status.state === 'ready' || action !== undefined
+							? 'Changes apply to sessions that start after them.'
+							: agentStateLabel(current.status)
+				}
+			/>
+			{current === undefined && value === savedAgentId ? (
+				<CardPart help="The extension that provided this agent is disabled or removed. The bot starts no session until you choose a ready agent." />
+			) : null}
+			{current !== undefined &&
+			current.status.state !== 'ready' &&
+			action !== undefined ? (
+				<CardPart
+					className="bots-profile__action"
+					data={{ 'data-terminay-bot-agent-action': action.kind }}
+				>
+					<span>
+						{agentStateLabel(current.status)}.{' '}
+						{action.kind === 'build-image' ? null : action.label}
+					</span>
+					{action.kind === 'build-image' ? (
+						<Button onClick={onBuildImage}>{action.label}</Button>
+					) : null}
+				</CardPart>
+			) : null}
+		</>
+	);
+}

@@ -156,7 +156,8 @@ export function BotsSection({ servers, host }: BotsSectionProps) {
 			onClose={() => setCreating(false)}
 			onCreated={(serverId, botId) => {
 				setCreating(false);
-				host.openBot({ serverId, botId, mode: 'configure' });
+				// A new bot is not signed in yet: open where it signs in.
+				host.openBot({ serverId, botId, configTab: 'agent' });
 			}}
 		/>
 	) : null;
