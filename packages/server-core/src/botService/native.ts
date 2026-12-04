@@ -47,10 +47,8 @@ export function nativeApiKeyLaunch(
  * per pinned CLI version by the canary test, not here.
  */
 export function launchLoadsNativeMemory(
-	_driver: BotNativeDriver,
 	nativeMemory: string | undefined,
 	link: string | null | undefined,
-	_environment: Readonly<Record<string, string | undefined>>,
 ): boolean {
 	return (
 		nativeMemory !== undefined && (link === 'linked' || link === 'unchanged')

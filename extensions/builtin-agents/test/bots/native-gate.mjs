@@ -39,13 +39,48 @@ async function withBotConfiguration(path, change, body) {
 		else await writeFile(path, before);
 	}
 }
+// A memory index in the declared native location must reach the model even
+// though the bot's settings turn auto-memory off.
+const MEMORY_CANARY = 'terminay-native-memory-canary';
+async function withNativeMemory(body) {
+	const directory = `/home/bot/${MEMORY}`;
+	let created = false;
+	try {
+		await readdir(directory);
+	} catch {
+		await mkdir(directory, { recursive: true });
+		created = true;
+	}
+	const index = `${directory}/MEMORY.md`;
+	let before = null;
+	try {
+		before = await readFile(index, 'utf8');
+	} catch {}
+	await writeFile(index, `- ${MEMORY_CANARY}\n`);
+	fake.state.watch = MEMORY_CANARY;
+	const start = fake.state.requests.length;
+	try {
+		const result = await body();
+		if (!fake.state.rejectAuth)
+			assert.ok(
+				fake.state.requests.slice(start).some((r) => r.watched),
+				'native memory index did not reach the model',
+			);
+		return result;
+	} finally {
+		fake.state.watch = undefined;
+		if (created) await rm(directory, { recursive: true, force: true });
+		else if (before === null) await rm(index, { force: true });
+		else await writeFile(index, before);
+	}
+}
 async function checkClaude(allow, action = 'tool') {
 	return withBotConfiguration(
 		'/home/bot/.claude.json',
 		(config) => ({
 			...config,
 			mcpServers: {
-				user_notes: { command: 'node', args: [mcpScript] },
+				user_notes: { command: 'node', args: [mcpScript, 'notes_lookup'] },
 				terminay_bot: { command: 'false', args: [] },
 			},
 		}),
@@ -60,7 +95,7 @@ async function checkClaude(allow, action = 'tool') {
 						TERMINAY_CREDENTIAL_VARIABLES: '',
 					},
 				}),
-				() => checkClaudeLaunch(allow, action),
+				() => withNativeMemory(() => checkClaudeLaunch(allow, action)),
 			),
 	);
 }
@@ -144,7 +179,7 @@ async function checkClaudeLaunch(allow, action) {
 			permissions++;
 			assert.ok(
 				action === 'mcp'
-					? e.request.tool_name.includes('chat_post')
+					? e.request.tool_name === 'mcp__terminay_bot__chat_post'
 					: e.request.tool_name === 'Bash',
 			);
 			send({

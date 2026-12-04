@@ -24,5 +24,6 @@ ADR-0151 relied on an API-key launch running `--bare` to decide that such a laun
 - A bot's MCP servers, settings, hooks, plugins and `CLAUDE.md` work in its sessions as they do in its Shell. `CLAUDE.md` becomes a standing instruction source outside Memories; Terminay still writes none.
 - A bot can change its own future sessions by editing its configuration, including allow rules that Ask me then honours. In Ask me mode that edit is itself an approval the user sees; one written while Autonomous survives a switch to Ask me. The container stays the boundary.
 - Name-clash and settings precedence are CLI behaviour, so the in-image gate asserts them for each pinned version.
+- The pinned settings keep Terminay's tool shell and memory working for a bot that does not set out to break them. They are not a boundary against the bot itself: same-user processes can read the credential, and under ADR-0170 the bot is root and can write managed settings, which outrank them.
 - A broken server or hook in a bot's home affects that bot's sessions, as it does when run by hand.
 - Each new driver states whether it loads the agent's own configuration. The default for a container bot is that it does.

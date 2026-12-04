@@ -2,7 +2,7 @@
 
 ### Requirement: Claude Code work executions load the bot's own configuration
 
-A Claude Code work execution SHALL load the configuration in the bot's home as a non-interactive Claude Code run started by hand in `/home/bot` loads it: the MCP servers configured there, the settings files, and `CLAUDE.md`. Terminay's MCP servers SHALL be given on the command line and SHALL be used instead of a configured server of the same name. The launch SHALL be the same for every sign-in way, and the selected sign-in SHALL still be the one used.
+A Claude Code work execution SHALL load the configuration in the bot's home as a non-interactive Claude Code run started by hand in `/home/bot` loads it: the MCP servers configured there, the settings files, and `CLAUDE.md`. Terminay's MCP servers SHALL be given on the command line and SHALL be used instead of a configured server of the same name. The launch SHALL be the same for every sign-in way, and Terminay SHALL give the agent only the selected sign-in.
 
 #### Scenario: A server added in the container reaches the bot's sessions
 
@@ -18,6 +18,11 @@ A Claude Code work execution SHALL load the configuration in the bot's home as a
 
 - **WHEN** a Claude Code bot signed in with an API key starts a work execution
 - **THEN** it loads the MCP servers, settings and `CLAUDE.md` in the bot's home, as a bot signed in any other way does
+
+#### Scenario: A credential the bot configures itself
+
+- **WHEN** the bot's own settings set `apiKeyHelper`
+- **THEN** Terminay still passes only the selected sign-in, and what the agent does with the bot's own helper is the bot's configuration, not Terminay's sign-in
 
 #### Scenario: API key with a saved device login
 

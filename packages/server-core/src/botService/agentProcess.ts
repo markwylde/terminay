@@ -116,12 +116,18 @@ export class BotAgentProcess {
 			const pinnedEnvironment: Record<string, string> = {
 				[CREDENTIAL_VARIABLES]: publicEnvironment[CREDENTIAL_VARIABLES],
 			};
+			// Session values (runtime sockets and tokens) and credentials are
+			// never pinned: they would reach argv.
 			const declared: Record<string, string> = {
 				...o.agent.launchEnvironment,
 				...launch.env,
 			};
-			for (const key of Object.keys(o.agent.launchEnvironment ?? {}))
-				pinnedEnvironment[key] = declared[key] ?? '';
+			for (const [key, value] of Object.entries(declared))
+				if (
+					!(key in (o.sessionEnvironment ?? {})) &&
+					!(key in (o.credential.environment ?? {}))
+				)
+					pinnedEnvironment[key] = value;
 			const args = nativeArguments(
 				o.agent.nativeDriver,
 				model,

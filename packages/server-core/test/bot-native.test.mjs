@@ -495,11 +495,11 @@ test('a work launch loads native memory with a declared folder and a placed link
 	const apiKey = { ANTHROPIC_API_KEY: 'api-key' };
 	// A sign-in token leaves auto-memory on.
 	assert.equal(
-		launchLoadsNativeMemory('claude-code-cli', NATIVE, 'linked', token),
+		launchLoadsNativeMemory(NATIVE, 'linked'),
 		true,
 	);
 	assert.equal(
-		launchLoadsNativeMemory('claude-code-cli', NATIVE, 'unchanged', {}),
+		launchLoadsNativeMemory(NATIVE, 'unchanged'),
 		true,
 	);
 	assert.equal(
@@ -536,21 +536,18 @@ test('a work launch loads native memory with a declared folder and a placed link
 		).includes('--bare'),
 	);
 	assert.equal(
-		launchLoadsNativeMemory('claude-code-cli', NATIVE, 'linked', apiKey),
+		launchLoadsNativeMemory(NATIVE, 'linked'),
 		true,
 	);
 	// Codex declares no native memory folder.
 	assert.equal(
-		launchLoadsNativeMemory('codex-cli', undefined, null, {
-			CODEX_API_KEY: 'k',
-		}),
+		launchLoadsNativeMemory(undefined, null),
 		false,
 	);
-	assert.equal(launchLoadsNativeMemory('codex-cli', undefined, null, {}), false);
 	// A link that could not be placed.
 	for (const link of ['refused:foreign-link', 'refused:exec-failed', null])
 		assert.equal(
-			launchLoadsNativeMemory('claude-code-cli', NATIVE, link, token),
+			launchLoadsNativeMemory(NATIVE, link),
 			false,
 		);
 });
