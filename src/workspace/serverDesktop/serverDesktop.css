@@ -173,10 +173,10 @@
 }
 
 .server-desktop__menu {
-	--sd-text: #d6e3f0;
-	--sd-faint: rgba(214, 227, 240, 0.62);
-	--sd-line: rgba(255, 255, 255, 0.08);
-	--sd-danger: #ffb3b3;
+	--sd-text: var(--tds-text);
+	--sd-faint: var(--tds-second);
+	--sd-line: var(--tds-overlay-line);
+	--sd-danger: var(--tds-failed);
 	display: flex;
 	flex-direction: column;
 	color: var(--sd-text);
@@ -238,7 +238,7 @@
 .server-desktop__menu button:hover:not(:disabled),
 .server-desktop__menu button:focus-visible {
 	outline: none;
-	background: rgba(255, 255, 255, 0.08);
+	background: var(--tds-overlay-hover);
 }
 
 .server-desktop .server-desktop__danger,
