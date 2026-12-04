@@ -1017,6 +1017,42 @@ test('device sign-in opens an inline terminal for the sign-in command, and Close
 	}
 });
 
+test('a refused Agent tab save shows the saved value again, with why at the control', async () => {
+	const page = await agentTab({ saveRefusal: 'The server is read-only.' });
+	try {
+		await pick(page, 'Approval', 'autonomous');
+		const error = page.getByText('Still Ask me. The server is read-only.');
+		await error.waitFor();
+		assert.equal(await picked(page, 'Approval'), 'ask');
+	} finally {
+		await page.close();
+	}
+});
+
+test('changing the model keeps an open device sign-in terminal and its way', async () => {
+	const page = await agentTab({
+		bots: [{ ...bot(BIRD, 'Bird'), signIn: { kind: 'none' } }],
+		signIn: CODEX_SIGN_IN(false),
+	});
+	try {
+		await pick(page, 'Signs in with', 'device');
+		await page.locator('[data-terminay-bot-device-start]').click();
+		await page.locator('[data-terminay-bot-device-terminal]').waitFor();
+		await pick(page, 'Model', 'gpt-luna');
+		await page.waitForFunction(() =>
+			window.__calls.some((c) => c.op === 'save' && c.args[0]?.modelId),
+		);
+		await page.waitForTimeout(200);
+		assert.equal(
+			await page.locator('[data-terminay-bot-device-terminal]').count(),
+			1,
+		);
+		assert.equal(await picked(page, 'Signs in with'), 'device');
+	} finally {
+		await page.close();
+	}
+});
+
 test('a device-signed-in bot can choose it and sign out', async () => {
 	const page = await agentTab({
 		bots: [{ ...bot(BIRD, 'Bird'), signIn: { kind: 'device' } }],

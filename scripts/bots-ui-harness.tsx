@@ -53,6 +53,8 @@ type Scenario = {
 	sendRefusal?: string;
 	/** Holds each profile save this long, to overlap saves. */
 	saveDelayMs?: number;
+	/** Refuses each profile save with this reason. */
+	saveRefusal?: string;
 	/** Start outcomes for successive posts and retries: a reason fails that start, null starts it. */
 	starts?: (string | null)[];
 	postDelayMs?: number;
@@ -517,6 +519,7 @@ const client = {
 	save: record('save', async (draft) => {
 		if (scenario.saveDelayMs)
 			await new Promise((resolve) => setTimeout(resolve, scenario.saveDelayMs));
+		if (scenario.saveRefusal) throw new Error(scenario.saveRefusal);
 		return {
 			...scenario.bots[0],
 			...(draft as object),
