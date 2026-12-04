@@ -12,6 +12,6 @@
 ## 3. Verification
 
 - [x] 3.1 The 1.1 case passes and the existing `bots` cases (including the zoom case) still pass — verified by `npm run test:e2e -- e2e/bots.spec.ts`
-- [ ] 3.2 Before and after screenshots of a wide bot chat attached to the pull request
+- [x] 3.2 Before and after screenshots of a wide bot chat attached to the pull request
 - [x] 3.3 `npm run typecheck:workspaces`, `npx biome check` on the changed files, and `openspec validate --all` pass
-- [ ] 3.4 Every Gitea commit status on the pull request head SHA is `success` or `skipped`
+- [x] 3.4 Every Gitea commit status on the pull request head SHA is `success` or `skipped`
