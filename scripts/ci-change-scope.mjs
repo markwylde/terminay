@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Decides whether a CI run's change touches code. A docs-only change skips
-// every heavy job (ADR-0169); anything uncertain counts as code.
+// every heavy job (ADR-0170); anything uncertain counts as code.
 //
 // Usage (in CI): node scripts/ci-change-scope.mjs
 //   CI_EVENT_NAME   pull_request | push

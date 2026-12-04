@@ -1,4 +1,4 @@
-# ADR-0169: Docs-only changes run only the specification checks
+# ADR-0170: Docs-only changes run only the specification checks
 
 Status: accepted, supersedes ADR-0010 and ADR-0036 in part
 Supersedes: ADR-0010, ADR-0036

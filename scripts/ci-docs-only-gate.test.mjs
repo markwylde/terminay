@@ -93,7 +93,7 @@ test("the docs-only allow-list covers only prose, YAML and images", async () => 
     "openspec/specs/pull-request-ci/spec.md",
     "openspec/changes/archive/2026-01-01-x/tasks.md",
     "openspec/config.yaml",
-    "openspec/adr/0169-x.md",
+    "openspec/adr/0170-x.md",
     "openspec/adr/evidence/chart.png",
     "docs/product-overview.md",
     "docs/guides/getting-started.md",

@@ -34,5 +34,5 @@ None.
 - New `scripts/ci-change-scope.mjs` with `scripts/ci-change-scope.test.mjs`, and a contract test `scripts/ci-docs-only-gate.test.mjs`.
 - Updated contract tests: `provider-portable-ci`, `e2e-container-contract` and `standalone-systemd-restart`, for the new `needs` shape and job list.
 - `package.json` `smoke`: runs the new tests.
-- ADR-0169, superseding ADR-0010 and ADR-0036 in part.
+- ADR-0170, superseding ADR-0010 and ADR-0036 in part.
 - No product code, protocol or security boundary changes.
