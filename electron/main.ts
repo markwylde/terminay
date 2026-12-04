@@ -9,6 +9,11 @@ import {
 } from './folderLaunch';
 import { presentLocalFolderLaunch } from './nativeFolderPresentation';
 import { openLocalFolder } from '../packages/server-core/src/localFolderLaunch';
+import {
+	removeLegacyDesktopClipboardImages,
+	sweepDesktopClipboardImages,
+	writeDesktopClipboardImage,
+} from './desktopClipboardImage';
 import { randomUUID } from 'node:crypto';
 import {
 	accessSync,
@@ -21,7 +26,6 @@ import {
 	rmSync,
 	statSync,
 	watch as watchFileSystemPath,
-	writeFileSync,
 } from 'node:fs';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -781,11 +785,14 @@ async function readClipboardImagePath(
 	if (!(payload instanceof Blob)) return null;
 	const imageBytes = Buffer.from(await payload.arrayBuffer());
 	if (imageBytes.length === 0) return null;
-	const tempDir = path.join(app.getPath('temp'), 'terminay-clipboard');
-	mkdirSync(tempDir, { recursive: true });
-	const filePath = path.join(tempDir, `clipboard-${randomUUID()}.png`);
-	writeFileSync(filePath, imageBytes);
-	return filePath;
+	try {
+		return await writeDesktopClipboardImage(imageBytes, app.getPath('userData'));
+	} catch (error) {
+		process.stderr.write(
+			`[Terminay] clipboard image not written: ${error instanceof Error ? error.message : String(error)}\n`,
+		);
+		throw error;
+	}
 }
 
 async function readTerminalClipboard(): Promise<string> {
@@ -2149,6 +2156,10 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 	await app.whenReady();
 	desktopStartupTimeline.end('electron-ready');
 	process.stderr.write('[Terminay] app.whenReady resolved\n');
+	// Clipboard images older than a day go now, not only at the next paste.
+	void sweepDesktopClipboardImages(app.getPath('userData'));
+	// Earlier versions wrote them into the shared temporary folder (#737).
+	void removeLegacyDesktopClipboardImages(app.getPath('temp'));
 	desktopStartupTimeline.begin('startup-window');
 	const embeddedStartupWindow = createWindow({ deferCanonicalLaunch: true });
 	if (embeddedStartupWindow === null)
