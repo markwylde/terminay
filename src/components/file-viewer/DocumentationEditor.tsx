@@ -3,7 +3,6 @@ import { MDXEditor, type MDXEditorMethods } from '@mdxeditor/editor';
 import type { MdxRuntimeClient } from '@terminay/client-core';
 import {
 	Component,
-	type CSSProperties,
 	type ErrorInfo,
 	type MutableRefObject,
 	type ReactNode,
@@ -14,9 +13,7 @@ import {
 	useState,
 } from 'react';
 import { openExternalUrl, savePreviewDownload } from '../../host/nativeActions';
-import { subscribeTerminalZoom } from '../../host/nativeEvents';
 import { MdxPreview } from '../mdx-preview/MdxPreview';
-import { resolveTerminalZoomScale } from '../terminalZoomInteraction';
 import {
 	DocumentationAutosaveController,
 	type DocumentationAutosaveSession,
@@ -114,8 +111,6 @@ function DocumentationEditorSurface({
 	);
 	const [previewGeneration, setPreviewGeneration] = useState(0);
 	const [downloadInFlight, setDownloadInFlight] = useState(false);
-	const [zoomLevel, setZoomLevel] = useState(0);
-	useEffect(() => subscribeTerminalZoom(setZoomLevel), []);
 	const sameDocumentRef = useRef<SameDocument>(() => false);
 	const [changes] = useState(() =>
 		createDocumentationEditorChanges(markdown, (left, right) =>
@@ -390,11 +385,6 @@ function DocumentationEditorSurface({
 		<div
 			ref={rootRef}
 			className={`documentation-editor${preview ? ' documentation-editor--with-preview' : ''}${hasStatus ? ' documentation-editor--with-status' : ''}`}
-			style={
-				{
-					'--documentation-zoom': resolveTerminalZoomScale(zoomLevel),
-				} as CSSProperties
-			}
 			onBlur={flush}
 			// The view toggle changes views in its click handler, and MDXEditor
 			// makes every report that change causes before that handler returns.

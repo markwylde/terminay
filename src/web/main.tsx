@@ -21,6 +21,7 @@ import {
 	cancelDesktopPairing,
 	pairDesktopConnection,
 } from '../host/nativeActions';
+import { startContentZoom } from '../host/contentZoom';
 import {
 	subscribePairingApproval,
 	subscribePairingProgress,
@@ -694,6 +695,8 @@ async function openPrimaryConnection(
 }
 
 export function mountSessionWorkspace(root: HTMLElement): void {
+	// One content zoom subscription per window publishes `--content-zoom`.
+	startContentZoom();
 	// The design system's root holds its menus, sheets and dialogs, so it wraps
 	// every screen, built from its parts or not.
 	createRoot(root).render(

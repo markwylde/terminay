@@ -171,18 +171,18 @@
 }
 .bots-emptychat b {
 	color: var(--bots-strong);
-	font-size: 14px;
+	font-size: calc(14px * var(--content-zoom, 1));
 	font-weight: 600;
 }
 .bots-emptychat span {
 	color: var(--bots-muted);
-	font-size: 13px;
+	font-size: calc(13px * var(--content-zoom, 1));
 }
 .bots-tx {
 	display: flex;
 	flex-direction: column;
 	gap: 14px;
-	max-width: 820px;
+	max-width: calc(820px * var(--content-zoom, 1));
 }
 .bots-msg {
 	display: flex;
@@ -199,13 +199,13 @@
 	gap: 4px;
 }
 .bots-msg__who {
-	font-size: 12px;
+	font-size: calc(12px * var(--content-zoom, 1));
 	color: var(--bots-faint);
 }
 
 .bots-thought {
 	color: var(--bots-faint);
-	font-size: 12.5px;
+	font-size: calc(12.5px * var(--content-zoom, 1));
 	padding-left: 34px;
 }
 .bots-thought summary {
@@ -218,7 +218,7 @@
 
 .bots-tool {
 	margin-left: 34px;
-	font-size: 12.5px;
+	font-size: calc(12.5px * var(--content-zoom, 1));
 }
 .bots-tool__head {
 	display: flex;
@@ -266,7 +266,7 @@
 	border: 1px solid var(--bots-line);
 	border-radius: 6px;
 	padding: 8px 10px;
-	font-size: 11.5px;
+	font-size: calc(11.5px * var(--content-zoom, 1));
 	white-space: pre-wrap;
 	word-break: break-word;
 	color: var(--bots-muted);
@@ -288,7 +288,7 @@
 	display: flex;
 	gap: 8px;
 	align-items: flex-start;
-	font-size: 12.5px;
+	font-size: calc(12.5px * var(--content-zoom, 1));
 }
 .bots-plan__step svg {
 	flex: none;
@@ -351,7 +351,7 @@
 	border: 0;
 	color: var(--bots-fg);
 	font: inherit;
-	font-size: 13px;
+	font-size: calc(13px * var(--content-zoom, 1));
 	outline: none;
 	resize: none;
 	min-height: 40px;
@@ -826,7 +826,7 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	font-family: var(--bots-mono-font);
-	font-size: 11.5px;
+	font-size: calc(11.5px * var(--content-zoom, 1));
 	color: var(--bots-muted);
 }
 .bots-tool__head:hover:not([disabled]) .bots-tool__title {
@@ -851,10 +851,15 @@
 }
 
 /* Chat transcript, as in the Bots mockup: one column, avatar + name, no
- * bubbles, even rhythm; tools and thoughts sit under the message text. */
+ * bubbles, even rhythm; tools and thoughts sit under the message text.
+ * Content zoom (ADR-0169): transcript text, in Chat, threads and Sessions,
+ * follows View › Zoom, and design-system parts inside a message scale too. */
 .bots-tx {
+	--tds-size-small: calc(0.75rem * var(--content-zoom, 1));
+	--tds-size-body: calc(0.875rem * var(--content-zoom, 1));
+	--tds-size-title: calc(1rem * var(--content-zoom, 1));
 	gap: 18px;
-	font-size: 13.5px;
+	font-size: calc(13.5px * var(--content-zoom, 1));
 	line-height: 1.55;
 }
 .bots-msg,
@@ -871,7 +876,7 @@
 	gap: 2px;
 }
 .bots-msg__who {
-	font-size: 12px;
+	font-size: calc(12px * var(--content-zoom, 1));
 	font-weight: 600;
 	color: var(--bots-fg);
 }
@@ -921,14 +926,14 @@
 .bots-md h2,
 .bots-md h3,
 .bots-md h4 {
-	font-size: 13.5px;
+	font-size: calc(13.5px * var(--content-zoom, 1));
 	font-weight: 600;
 	margin: 12px 0 4px;
 	color: var(--bots-strong);
 }
 .bots-md code {
 	font-family: var(--bots-mono-font);
-	font-size: 12px;
+	font-size: calc(12px * var(--content-zoom, 1));
 	background: var(--tds-selected);
 	padding: 1px 5px;
 	border-radius: 4px;
@@ -943,7 +948,7 @@
 .bots-md pre code {
 	background: none;
 	padding: 0;
-	font-size: 11.5px;
+	font-size: calc(11.5px * var(--content-zoom, 1));
 }
 .bots-md a {
 	color: var(--bots-accent);
@@ -969,7 +974,7 @@
 	padding: 10px 28px 18px;
 }
 .bots-composer form {
-	max-width: 820px;
+	max-width: calc(820px * var(--content-zoom, 1));
 	padding: 10px 12px 8px;
 	transition: border-color 0.12s;
 }
@@ -1126,7 +1131,7 @@
 	padding: 1px 4px;
 	background: var(--tds-scrim);
 	color: var(--bots-strong);
-	font-size: 10px;
+	font-size: calc(10px * var(--content-zoom, 1));
 	text-align: center;
 }
 /* A pending image over 2 MiB: its thumbnail beside the question. */
@@ -1158,7 +1163,7 @@
 }
 .bots-composer__choice p {
 	margin: 0;
-	font-size: 12px;
+	font-size: calc(12px * var(--content-zoom, 1));
 }
 .bots-composer__choice-question {
 	color: var(--bots-fg);
@@ -1170,7 +1175,7 @@
 }
 .bots-composer__choice .bots-composer__choice-note {
 	color: var(--bots-faint);
-	font-size: 11px;
+	font-size: calc(11px * var(--content-zoom, 1));
 }
 .bots-composer__choice-error {
 	color: var(--bots-need);
@@ -1196,14 +1201,14 @@
 .bots-file-chip__name {
 	overflow: hidden;
 	color: var(--bots-fg);
-	font-size: 12px;
+	font-size: calc(12px * var(--content-zoom, 1));
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 .bots-composer__file-size,
 .bots-file-chip__size {
 	color: var(--bots-faint);
-	font-size: 11px;
+	font-size: calc(11px * var(--content-zoom, 1));
 }
 .bots-msg__files {
 	display: flex;
@@ -1272,14 +1277,14 @@
 	min-width: 0;
 	overflow: hidden;
 	color: var(--bots-fg);
-	font-size: 12px;
+	font-size: calc(12px * var(--content-zoom, 1));
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 .bots-audio__size {
 	flex: none;
 	color: var(--bots-faint);
-	font-size: 11px;
+	font-size: calc(11px * var(--content-zoom, 1));
 }
 .bots-audio__download,
 .bots-audio__play {
@@ -1355,7 +1360,7 @@
 	flex: none;
 	color: var(--bots-faint);
 	font-family: var(--bots-mono-font);
-	font-size: 11px;
+	font-size: calc(11px * var(--content-zoom, 1));
 	font-variant-numeric: tabular-nums;
 }
 .bots-file-chip {
@@ -1383,14 +1388,14 @@
 	display: block;
 	margin-top: 4px;
 	color: var(--bots-need);
-	font-size: 12px;
+	font-size: calc(12px * var(--content-zoom, 1));
 }
 .bots-spin {
 	animation: bots-build-spin 1.5s linear infinite;
 }
 .bots-composer__refusal {
 	margin: 0 0 8px;
-	font-size: 12px;
+	font-size: calc(12px * var(--content-zoom, 1));
 	color: var(--bots-need);
 }
 
@@ -1968,12 +1973,12 @@
 	margin-bottom: 2px;
 }
 .bots-msg__head .bots-msg__who {
-	font-size: 13px;
+	font-size: calc(13px * var(--content-zoom, 1));
 	font-weight: 600;
 	color: var(--bots-strong, var(--bots-fg));
 }
 .bots-msg__time {
-	font-size: 11.5px;
+	font-size: calc(11.5px * var(--content-zoom, 1));
 	color: var(--bots-faint);
 	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
@@ -1986,7 +1991,7 @@
 	gap: 10px;
 	margin: 10px 0 6px;
 	color: var(--bots-accent);
-	font-size: 11.5px;
+	font-size: calc(11.5px * var(--content-zoom, 1));
 	font-weight: 600;
 	letter-spacing: 0.01em;
 	scroll-margin-top: 16px;
@@ -2017,7 +2022,7 @@
 	justify-content: center;
 	min-height: 24px;
 	color: var(--bots-faint);
-	font-size: 11.5px;
+	font-size: calc(11.5px * var(--content-zoom, 1));
 }
 .bots-history-sentinel {
 	position: absolute;
@@ -2048,7 +2053,7 @@
 	gap: 10px;
 	margin: 4px 0 2px;
 	color: var(--bots-faint);
-	font-size: 11.5px;
+	font-size: calc(11.5px * var(--content-zoom, 1));
 	font-weight: 600;
 	letter-spacing: 0.01em;
 }
@@ -2073,7 +2078,7 @@
 	gap: 2px;
 	margin: -10px 0 0 34px;
 	min-width: 0;
-	font-size: 12px;
+	font-size: calc(12px * var(--content-zoom, 1));
 	line-height: 1.4;
 	color: var(--bots-muted);
 }
@@ -2146,14 +2151,14 @@
 .bots-action__count {
 	flex: none;
 	font-variant-numeric: tabular-nums;
-	font-size: 11px;
+	font-size: calc(11px * var(--content-zoom, 1));
 	padding: 0 5px;
 	border-radius: 999px;
 	background: var(--tds-selected);
 }
 .bots-action__time {
 	flex: none;
-	font-size: 11px;
+	font-size: calc(11px * var(--content-zoom, 1));
 	opacity: 0;
 	transition: opacity 120ms ease;
 }
@@ -2165,7 +2170,7 @@
 .bots-action__notice {
 	flex: none;
 	margin-left: auto;
-	font-size: 11.5px;
+	font-size: calc(11.5px * var(--content-zoom, 1));
 }
 .bots-action__link {
 	color: var(--bots-accent);
@@ -2256,7 +2261,7 @@
 	background: transparent;
 	color: var(--bots-muted);
 	font: inherit;
-	font-size: 12px;
+	font-size: calc(12px * var(--content-zoom, 1));
 	cursor: pointer;
 	transition:
 		background-color 120ms ease,
@@ -2390,7 +2395,7 @@
 	gap: 10px;
 	margin: 4px 0;
 	color: var(--bots-faint);
-	font-size: 11.5px;
+	font-size: calc(11.5px * var(--content-zoom, 1));
 	font-weight: 600;
 }
 .bots-thread__divider::after {
@@ -2430,7 +2435,7 @@
 /* When each Sessions transcript entry happened: small and secondary. */
 .bots-entry-time,
 .bots-tool__time {
-	font-size: 11px;
+	font-size: calc(11px * var(--content-zoom, 1));
 	font-weight: 400;
 	color: var(--bots-faint);
 	font-family: inherit;

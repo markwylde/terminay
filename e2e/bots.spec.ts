@@ -449,6 +449,124 @@ test.describe('Home: Bots', () => {
 		expect(await mainWindow.content()).not.toContain(TOKEN);
 	});
 
+	test('View zoom scales bot chat text and the composer, but not the chrome around them', async ({
+		electronApp,
+		mainWindow,
+	}, testInfo) => {
+		test.setTimeout(120_000);
+		await engineReady(mainWindow);
+		const tab = await chat(await createBot(mainWindow, 'Zoomy'));
+		await send(tab, 'hello');
+		const transcript = tab.locator('[data-terminay-bot-transcript]').first();
+		await expect(transcript).toContainText('secret', { timeout: 30_000 });
+		await expect(tab.locator('[data-terminay-bot-typing]')).toHaveCount(0, {
+			timeout: 30_000,
+		});
+
+		const fontSize = (target: Locator) => () =>
+			target.evaluate((node) =>
+				Number.parseFloat(getComputedStyle(node).fontSize),
+			);
+		const box = (target: Locator) => () =>
+			target.evaluate((node) => {
+				const rect = node.getBoundingClientRect();
+				return `${rect.width}x${rect.height}`;
+			});
+		const message = transcript.locator('.bots-msg__body--plain').first();
+		const reply = transcript.locator('.bots-md').first();
+		const composer = tab.locator('[data-terminay-bot-composer]').first();
+		const chatButton = tab.locator('[data-terminay-bot-mode-button="chat"]');
+		const homeTab = mainWindow.locator('[data-terminay-home-tab^="bot:"]');
+		const statusBar = mainWindow.getByTestId('workspace-status-bar');
+		await expect(statusBar).toBeVisible();
+
+		// The bot's reply, opened in the thread panel.
+		const botMessage = transcript.locator(':scope > .bots-msg').nth(1);
+		await botMessage.hover();
+		await botMessage.locator('[data-terminay-bot-reply-in-thread]').click();
+		const panel = tab.locator('[data-terminay-bot-thread]');
+		await expect(panel).toBeVisible();
+		const threadText = panel.locator('.bots-md').first();
+		await expect(threadText).toContainText('secret');
+
+		// A multi-line draft fits its text.
+		await composer.fill('one\ntwo\nthree\nfour\nfive');
+		const height = () =>
+			composer.evaluate((node) => node.getBoundingClientRect().height);
+		const fitsText = () =>
+			composer.evaluate((node) => node.scrollHeight <= node.clientHeight + 1);
+
+		const base = {
+			message: await fontSize(message)(),
+			reply: await fontSize(reply)(),
+			thread: await fontSize(threadText)(),
+			composer: await fontSize(composer)(),
+			composerHeight: await height(),
+			chatButton: await fontSize(chatButton)(),
+			chatButtonBox: await box(chatButton)(),
+			homeTabBox: await box(homeTab)(),
+			statusBarBox: await box(statusBar)(),
+		};
+		expect(await fitsText()).toBe(true);
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('bot-chat-zoom-0.png'),
+			animations: 'disabled',
+		});
+
+		const clickViewMenuItem = (label: string) =>
+			electronApp.evaluate(({ Menu }, itemLabel) => {
+				const view = Menu.getApplicationMenu()?.items.find(
+					(item) => item.label === 'View',
+				);
+				const item = view?.submenu?.items.find(
+					(entry) => entry.label === itemLabel,
+				);
+				if (!item) throw new Error(`No View menu item: ${itemLabel}`);
+				item.click();
+			}, label);
+
+		for (let step = 0; step < 3; step++) await clickViewMenuItem('Zoom in');
+		// Three steps scale text the way they scale a 13px terminal: 16/13.
+		const scale = 16 / 13;
+		await expect
+			.poll(fontSize(message))
+			.toBeCloseTo(base.message * scale, 1);
+		await expect.poll(fontSize(reply)).toBeCloseTo(base.reply * scale, 1);
+		await expect.poll(fontSize(threadText)).toBeCloseTo(base.thread * scale, 1);
+		await expect
+			.poll(fontSize(composer))
+			.toBeCloseTo(base.composer * scale, 1);
+		// The draft refits to the larger text.
+		await expect.poll(height).toBeGreaterThan(base.composerHeight * 1.15);
+		expect(await fitsText()).toBe(true);
+		// Chrome stays the same size.
+		expect(await fontSize(chatButton)()).toBe(base.chatButton);
+		expect(await box(chatButton)()).toBe(base.chatButtonBox);
+		expect(await box(homeTab)()).toBe(base.homeTabBox);
+		expect(await box(statusBar)()).toBe(base.statusBarBox);
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('bot-chat-zoom-plus-3.png'),
+			animations: 'disabled',
+		});
+
+		// A chat opened while zoomed starts zoomed.
+		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await expect(transcript).toHaveCount(0);
+		await chat(tab);
+		await expect(transcript).toContainText('secret');
+		await expect
+			.poll(fontSize(message))
+			.toBeCloseTo(base.message * scale, 1);
+
+		await clickViewMenuItem('Reset zoom');
+		await clickViewMenuItem('Zoom out');
+		await expect.poll(fontSize(message)).toBeLessThan(base.message);
+		await expect.poll(fontSize(composer)).toBeLessThan(base.composer);
+		await clickViewMenuItem('Reset zoom');
+		await expect.poll(fontSize(message)).toBe(base.message);
+		await expect.poll(fontSize(composer)).toBe(base.composer);
+	});
+
 	test('a bot explains an engine outage in place and can still be deleted with its home', async ({
 		mainWindow,
 		tempDir,
