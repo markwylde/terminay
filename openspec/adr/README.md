@@ -174,3 +174,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0163](./0163-a-chat-session-that-ends-without-posting-is-asked-once.md) | A chat session that ends without posting is asked once | accepted | 2026-12-03 |
 | [0164](./0164-desktop-clipboard-images-live-in-an-owner-only-folder-for-a-day.md) | Desktop clipboard images live in an owner-only folder in its data directory for a day | accepted | 2026-12-04 |
 | [0165](./0165-a-forge-credential-goes-only-to-a-host-the-user-configured.md) | A forge credential goes only to a host the user configured | accepted | 2026-12-04 |
+| [0167](./0167-the-direct-signaling-host-is-the-server-itself-reached-over-loopback.md) | The direct signaling endpoint's host is the server itself, reached over loopback | accepted | 2026-12-04 |

@@ -708,6 +708,17 @@ part in that decision and is not something to distribute or pin. An attacker
 who controls the network path to the endpoint can deny service or relay opaque
 DTLS packets, and nothing more.
 
+**Only the server itself registers as the host.** The server's own host dials
+its `/signal` endpoint over `127.0.0.1`, and the endpoint accepts host
+registration only from a loopback peer address; a LAN peer can join as a
+client but can never take the host slot. Two consequences follow. `--http-host`
+must be a wildcard (`0.0.0.0`, or `::` on a dual-stack host) or `127.0.0.1`,
+so the host can reach it. And anything on the server's own machine that forwards remote traffic to
+`/signal` (a reverse proxy, `ssh -L`, `kubectl port-forward`, a userspace port
+forwarder) makes every remote peer look like loopback, so through it host
+registration is first-come again. Forward from another machine, or don't
+forward `/signal` that way.
+
 Browsers cannot accept that self-signed listener, so direct mode is for
 Terminay Desktop. Operators who want browser access keep a reverse proxy with
 a real certificate in front, as before.
