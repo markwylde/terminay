@@ -15,8 +15,11 @@ space beside them. The chat should use the full width.
   are unchanged.
 - Content zoom still scales transcript text, but no longer scales a reading
   width, because there isn't one.
-- A dead composer `max-width` rule, overridden later in the same file, is
-  removed along with the stale comment above it.
+- CSS that only existed to cap or uncap these widths is removed: a dead
+  composer `max-width` and its stale comment, and the `max-width: none`
+  overrides that no longer override anything.
+- Design-system rule 20 (prose stops at 640px) records bot transcripts as an
+  exception.
 
 ## Capabilities
 
@@ -31,7 +34,8 @@ None.
 
 ## Impact
 
-- `src/workspace/bots/botPanels.css`.
+- `src/workspace/bots/botPanels.css`,
+  `packages/design-system/rules/2-wide-windows.md`.
 - E2E: `e2e/bots.spec.ts` gains a case showing the chat transcript fills a wide
   pane, as the window widens, and when zoomed.
 - No server, protocol, or privileged-host change.

@@ -5,6 +5,9 @@
 ## 2. Renderer
 
 - [x] 2.1 `botPanels.css`: remove `max-width` from `.bots-tx` and `.bots-tx--chat`; remove the overridden `.bots-composer form` `max-width` and its stale comment — verified by 1.1 passing
+- [x] 2.2 `botPanels.css`: remove the `max-width: none` overrides on `.bots-composer form`, `.bots-thread .bots-composer form` and `.bots-thread__body > .bots-tx` — verified by `npm run test:e2e -- e2e/bots.spec.ts` (thread and composer cases)
+- [x] 2.3 `packages/design-system/rules/2-wide-windows.md`: rule 20 names bot transcripts as an exception to the 640px prose stop
+- [x] 2.4 Extend 1.1: Zoom In is confirmed by a larger message font before the width check, and a session's transcript in Sessions fills its card — verified by `npm run test:e2e -- e2e/bots.spec.ts`
 
 ## 3. Verification
 

@@ -8,7 +8,7 @@ Forms and text stop at 640px and stay on the left ruler. The space to the right 
 
 Centring moves the left edge whenever the window changes size.
 
-A card takes the width of its pane (rule 16), and a page header's actions end on the pane's edge with it. The 640px stop is for prose and for fields that sit on the page with no card.
+A card takes the width of its pane (rule 16), and a page header's actions end on the pane's edge with it. The 640px stop is for prose and for fields that sit on the page with no card. A bot chat transcript is a conversation, not prose on a page: it fills its pane.
 
 - **Do:** **Title, labels and fields** start on one edge. Switches end in line with the chevrons.
 - **Don't:** **A centred column** leaves the ruler that its own title sits on.

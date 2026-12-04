@@ -658,11 +658,46 @@ test.describe('Home: Bots', () => {
 				if (!item) throw new Error(`No View menu item: ${itemLabel}`);
 				item.click();
 			}, label);
-		const zoomedOut = await widths();
+		const message = transcript.locator('.bots-msg__body--plain').first();
+		const fontSize = () =>
+			message.evaluate((node) =>
+				Number.parseFloat(getComputedStyle(node).fontSize),
+			);
+		const unzoomed = await fontSize();
 		await clickViewMenuItem('Zoom in');
+		await expect.poll(fontSize).toBeGreaterThan(unzoomed);
 		await expect.poll(fills(false)).toBe('fills');
-		expect((await widths()).transcript).toBe(zoomedOut.transcript);
 		await clickViewMenuItem('Reset zoom');
+		await expect.poll(fontSize).toBe(unzoomed);
+
+		// A session's transcript in Sessions fills its card the same way.
+		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
+		await tab.locator('[data-terminay-bot-session-row]').first().click();
+		const session = tab
+			.locator('[data-terminay-bot-session] [data-terminay-bot-transcript]')
+			.first();
+		await expect(session).toContainText('secret');
+		await expect
+			.poll(() =>
+				session.evaluate((node) => {
+					const area = node.parentElement as HTMLElement;
+					const style = getComputedStyle(area);
+					const available =
+						area.clientWidth -
+						Number.parseFloat(style.paddingLeft) -
+						Number.parseFloat(style.paddingRight);
+					const width = node.getBoundingClientRect().width;
+					return available > 1000 && width >= available - 1
+						? 'fills'
+						: `${Math.round(width)} of ${Math.round(available)}`;
+				}),
+			)
+			.toBe('fills');
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('bot-session-wide.png'),
+			animations: 'disabled',
+		});
 		await nativeWindow.evaluate(
 			(window, next) => window.setBounds(next),
 			original,

@@ -30,8 +30,7 @@ boundary.
 
 - **Remove the cap rather than raise it.** The issue asks for full width; any
   larger number would be just as arbitrary. `.bots-tx` and `.bots-tx--chat`
-  lose their `max-width`, so the thread panel's `max-width: none` override has
-  nothing left to undo. It is left in place because it is harmless.
+  lose their `max-width`.
 - **Sessions too.** It shares the base `.bots-tx` rule. Keeping a cap there
   would leave one bot transcript narrow for no stated reason, and would keep
   the zoom-scaled reading width alive only in Sessions.
@@ -40,8 +39,17 @@ boundary.
   scrollbar.
 - **Inline content keeps its own limits.** Images, attachments, and plan cards
   keep their existing `max-width`s. Only the transcript column changes.
-- **Remove dead CSS.** The overridden composer `max-width` and its comment,
-  "Composer lines up with the transcript column", go too.
+- **Remove dead CSS.** The overridden composer `max-width`, its comment
+  ("Composer lines up with the transcript column"), and the `max-width: none`
+  overrides that undid the caps (main composer, thread composer, thread
+  transcript) all go: with no cap, they override nothing.
+- **An exception to design-system rule 20.** Rule 20 stops prose at 640px.
+  A bot transcript is a conversation that fills its pane, like a terminal,
+  not prose on a page, and the user asked for exactly that. The exception is
+  written into the rule so the rule and the product agree.
+- **Message actions stay at the row's end.** A message row now spans the
+  pane, so its hover actions sit at the pane's right edge, as in other
+  full-width chat apps. They are not moved.
 
 ## Risks / Trade-offs
 

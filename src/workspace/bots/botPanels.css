@@ -1035,7 +1035,6 @@
 	padding: 12px 20px 18px;
 }
 .bots-composer form {
-	max-width: none;
 	padding: 12px 14px;
 }
 /* From 600px the chat's composer is a box like the cards beside it: its box
@@ -2378,9 +2377,6 @@
 	padding: 14px 18px;
 	line-height: 1.55;
 }
-.bots-thread__body > .bots-tx {
-	max-width: none;
-}
 .bots-thread__divider {
 	display: flex;
 	align-items: center;
@@ -2400,7 +2396,6 @@
 	padding: 10px 14px 14px;
 }
 .bots-thread .bots-composer form {
-	max-width: none;
 	padding: 10px 12px 8px;
 }
 /* The bot tab's own width decides, so a narrow pane in a wide window
