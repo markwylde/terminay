@@ -947,3 +947,98 @@ jobs:
           IMAGE_TAG: ${{ needs.e2e-image.outputs.image }}
           BASE_TAG: ${{ needs.e2e-image.outputs.base-image }}
         run: sh scripts/prune-ci-docker-images.sh "$IMAGE_TAG" "$BASE_TAG"
+
+  # ADR-0174: the UI review opens the pull request's built app and looks at
+  # the screens the change touches. The app runs from the E2E image in its own
+  # container with no secret; the reviewer runs beside it in another and alone
+  # holds the review token. The counted checks stay in ui-adherence.yml.
+  ui-review:
+    name: Review UI against the rules
+    needs: [changes, e2e-image]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TERMINAY_CI_JOB_TIMEOUT_MINUTES: 45
+    # The review puts its report on the pull request as one comment.
+    permissions:
+      contents: read
+      packages: read
+      pull-requests: write
+      issues: write
+
+    steps:
+      - name: Arm the timeout watchdog
+        run: echo "TERMINAY_CI_JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Check out code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24.15.0
+          package-manager-cache: false
+
+      - name: Find the UI files the pull request changes
+        id: ui
+        if: github.event_name == 'pull_request'
+        shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
+        env:
+          UI_REVIEW_BASE: ${{ github.event.pull_request.base.sha }}
+          UI_REVIEW_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: echo "files=$(node scripts/ui-adherence/review.mjs --ui-files "$UI_REVIEW_BASE" "$UI_REVIEW_HEAD")" >> "$GITHUB_OUTPUT"
+
+      - name: Authenticate internal container registry
+        if: steps.ui.outputs.files != '' && steps.ui.outputs.files != '0'
+        env:
+          REGISTRY_TOKEN: ${{ secrets.TERMINAY_E2E_REGISTRY_TOKEN }}
+        run: printf '%s' "$REGISTRY_TOKEN" | docker login git.i.wylde.net --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Pull and verify content-addressed E2E image
+        if: steps.ui.outputs.files != '' && steps.ui.outputs.files != '0'
+        shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
+        env:
+          IMAGE_TAG: ${{ needs.e2e-image.outputs.image }}
+          IMAGE_KEY: ${{ needs.e2e-image.outputs.image-key }}
+        run: |
+          docker pull "$IMAGE_TAG"
+          test "$(docker image inspect --format '{{ index .Config.Labels "net.wylde.terminay.e2e-cache-key" }}' "$IMAGE_TAG")" = "$IMAGE_KEY"
+
+      - name: Review the change in the running app
+        if: steps.ui.outputs.files != '' && steps.ui.outputs.files != '0'
+        shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          UI_REVIEW_COMMENT_TOKEN: ${{ github.token }}
+          UI_REVIEW_API: ${{ github.api_url }}
+          UI_REVIEW_REPOSITORY: ${{ github.repository }}
+          UI_REVIEW_PULL: ${{ github.event.pull_request.number }}
+          UI_REVIEW_PULL_BODY: ${{ github.event.pull_request.body }}
+          UI_REVIEW_BASE: ${{ github.event.pull_request.base.sha }}
+          UI_REVIEW_HEAD: ${{ github.event.pull_request.head.sha }}
+          IMAGE_TAG: ${{ needs.e2e-image.outputs.image }}
+        run: timeout --signal=TERM --kill-after=30s 2400s sh scripts/ui-adherence/live-review.sh "$IMAGE_TAG" "$UI_REVIEW_BASE" "$UI_REVIEW_HEAD"
+
+      # A pull request that changes no UI still gets the comment saying so.
+      - name: Report that no UI changed
+        if: steps.ui.outputs.files == '0'
+        shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
+        env:
+          UI_REVIEW_COMMENT_TOKEN: ${{ github.token }}
+          UI_REVIEW_API: ${{ github.api_url }}
+          UI_REVIEW_REPOSITORY: ${{ github.repository }}
+          UI_REVIEW_PULL: ${{ github.event.pull_request.number }}
+          UI_REVIEW_BASE: ${{ github.event.pull_request.base.sha }}
+          UI_REVIEW_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/ui-adherence/review.mjs "$UI_REVIEW_BASE" "$UI_REVIEW_HEAD"
+
+      - name: Free this job's Docker images
+        if: ${{ always() }}
+        env:
+          IMAGE_TAG: ${{ needs.e2e-image.outputs.image }}
+          BASE_TAG: ${{ needs.e2e-image.outputs.base-image }}
+        run: sh scripts/prune-ci-docker-images.sh "$IMAGE_TAG" "$BASE_TAG"
