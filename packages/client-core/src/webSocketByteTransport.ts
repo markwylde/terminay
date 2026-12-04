@@ -7,6 +7,7 @@ import {
 	type TransportSendOptions,
 	type TransportState,
 	validateTransportFrame,
+	webSocketCloseReason,
 } from '@terminay/protocol';
 
 type WebSocketLike = {
@@ -245,7 +246,7 @@ export class WebSocketByteTransport implements ByteTransport {
 		this.terminalReason = reason;
 		this.transition('closing', reason);
 		try {
-			this.socket?.close(closeCode(reason), reason.message?.slice(0, 120));
+			this.socket?.close(closeCode(reason), webSocketCloseReason(reason.message));
 		} catch {
 			/* ignored */
 		}
@@ -352,7 +353,7 @@ export class WebSocketByteTransport implements ByteTransport {
 		this.terminalReason = reason;
 		this.transition('failed', reason);
 		this.finishIncoming();
-		try { this.socket?.close(closeCode(reason), reason.message?.slice(0, 120)); } catch { /* Best effort after failure. */ }
+		try { this.socket?.close(closeCode(reason), webSocketCloseReason(reason.message)); } catch { /* Best effort after failure. */ }
 	}
 }
 
@@ -424,10 +425,13 @@ function removeListener(
 	else socket.off?.(type, listener);
 }
 
+// The browser WebSocket API accepts only 1000 and 3000–4999 from a client and
+// throws on anything else, leaving the socket open. Typed reasons use the
+// private application range as 4000 + the matching 1xxx code.
 function closeCode(reason: TransportCloseReason): number {
-	if (reason.code === 'protocol_error') return 1002;
-	if (reason.code === 'unauthorized') return 1008;
-	if (reason.code === 'unavailable') return 1013;
+	if (reason.code === 'protocol_error') return 4002;
+	if (reason.code === 'unauthorized') return 4008;
+	if (reason.code === 'unavailable') return 4013;
 	return 1000;
 }
 

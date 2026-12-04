@@ -82,3 +82,33 @@ class FakeSocket extends EventEmitter {
 		this.emit('close', code, Buffer.from(reason));
 	}
 }
+
+test('server WebSocket transport closes the socket when the close reason is longer than 123 UTF-8 bytes', async (t) => {
+	const { WebSocket, WebSocketServer } = await import('ws');
+	const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
+	await new Promise((resolve) => wss.once('listening', resolve));
+	t.after(() => new Promise((resolve) => {
+		for (const client of wss.clients) client.terminate();
+		wss.close(() => resolve());
+	}));
+	const accepted = new Promise((resolve) => wss.once('connection', resolve));
+	const client = new WebSocket(`ws://127.0.0.1:${wss.address().port}`);
+	const clientClosed = new Promise((resolve, reject) => {
+		const timer = setTimeout(() => reject(new Error('client never received a close frame within 2000ms; the server socket is still open')), 2000);
+		client.once('close', (code, reason) => {
+			clearTimeout(timer);
+			resolve({ code, reason: reason.toString('utf8') });
+		});
+	});
+	const transport = new ServerWebSocketByteTransport(await accepted, 16, 32);
+	await transport.open();
+
+	const message = '😀'.repeat(60);
+	await transport.close({ code: 'unavailable', message });
+
+	assert.equal(transport.state, 'closed');
+	const closed = await clientClosed;
+	assert.equal(closed.code, 1013);
+	assert.ok(Buffer.byteLength(closed.reason) <= 123, `reason is ${Buffer.byteLength(closed.reason)} bytes`);
+	assert.ok(message.startsWith(closed.reason));
+});
