@@ -71,7 +71,7 @@ This test is also the reproduction. On unchanged `main` it fails because no `cha
 - `e2e-container-contract.test.mjs` and `standalone-systemd-restart.test.mjs` get the same `needs` adjustment.
 - The new jobs satisfy `task20-ci-security`/`ghcr-image` (reviewed action SHAs, `persist-credentials: false`) and the read-only permissions test unchanged.
 
-**8. ADR-0170 supersedes ADR-0010 and ADR-0036 in part.** Both define the gate as the full job set for every change. Only that scope changes.
+**8. ADR-0171 supersedes ADR-0010 and ADR-0036 in part.** Both define the gate as the full job set for every change. Only that scope changes.
 
 ## Risks / Trade-offs
 
@@ -88,4 +88,4 @@ Merging the workflow change is the rollout, and reverting the commit is the roll
 
 ## Open Questions
 
-None remaining. The ADR-0010/0036 scope change is recorded as ADR-0170.
+None remaining. The ADR-0010/0036 scope change is recorded as ADR-0171.

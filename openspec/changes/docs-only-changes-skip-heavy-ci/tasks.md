@@ -41,7 +41,7 @@
 
 ## 5. ADR
 
-- [x] 5.1 ADR-0170 and its index row, 0010 and 0036 marked superseded in part, and the missing 0168 row added. Verified with `openspec validate docs-only-changes-skip-heavy-ci`.
+- [x] 5.1 ADR-0171 and its index row, 0010 and 0036 marked superseded in part, and the missing 0168 row added. Verified with `openspec validate docs-only-changes-skip-heavy-ci`.
 
 ## 6. Prove it on Gitea
 

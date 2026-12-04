@@ -34,7 +34,7 @@ concurrency:
 # the test files still running, and each Node process's JavaScript stack and
 # open handles; it never stops or fails anything.
 jobs:
-  # ADR-0170: decide first whether the change touches code. On a change that
+  # ADR-0171: decide first whether the change touches code. On a change that
   # touches only docs and specs, every job below except the specification
   # checks is skipped by its condition, so it reports skipped, not missing.
   # Anything uncertain counts as code.

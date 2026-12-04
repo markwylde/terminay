@@ -48,7 +48,7 @@ test("Gitea is the only provider that runs verification CI", async () => {
   assert.match(job(giteaCi, "container-image-smoke"), /node scripts\/container-image-smoke\.mjs/u);
   const botMcp = job(giteaCi, "bot-mcp-runtime");
   assert.match(botMcp, /run: npm run test:bots:mcp-real/u);
-  // Its only condition is the docs-only gate (ADR-0170): it runs on every
+  // Its only condition is the docs-only gate (ADR-0171): it runs on every
   // change that touches code, and is never allowed to fail.
   assert.deepEqual([...botMcp.matchAll(/^ {4}if: .*$/gmu)].map((match) => match[0].trim()),
     ["if: needs.changes.outputs.code == 'true'"],

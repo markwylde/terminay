@@ -37,7 +37,7 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0007](./0007-deterministic-pty-runtime-archives.md) | Build PTY runtime archives deterministically on a trusted producer runner | accepted (superseded by 0008) | 2026-07-27 |
 | [0008](./0008-server-bundled-clients-and-protocol-blind-hosts.md) | Ship the workspace UI from the server and keep Desktop and browser hosts protocol-blind | accepted (superseded by 0018) | 2026-08-02 |
 | [0009](./0009-server-owned-project-environments.md) | Make the selected Terminay Server the sole owner of project environment connections | accepted (superseded by 0017) | 2026-08-12 |
-| [0010](./0010-provider-portable-parallel-pull-request-ci.md) | Scope pull-request CI to a merge-confidence gate, sharded and provider-portable | accepted (superseded by 0170 in part) | 2026-08-06 |
+| [0010](./0010-provider-portable-parallel-pull-request-ci.md) | Scope pull-request CI to a merge-confidence gate, sharded and provider-portable | accepted (superseded by 0171 in part) | 2026-08-06 |
 | [0011](./0011-security-trust-boundary-model.md) | Adopt an explicit trust-boundary model as the security contract for release review | accepted | 2026-07-27 |
 | [0012](./0012-pwa-framed-session-host.md) | Keep the installable PWA on the manager origin and frame the session origin | accepted | 2026-08-18 |
 | [0013](./0013-device-bound-host-approval-and-channel-only-credentials.md) | Pair with device-bound host approval, and exchange credentials only on transport-authenticated data channels | accepted | 2026-09-02 |
@@ -62,7 +62,7 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0033](./0033-pinned-node-runtime-baseline-on-npm-12-2.md) | Pin the Node runtime, toolchain, and compile targets across every lane, on npm 12.2.0 | accepted, supersedes 0001 (superseded by 0078) | 2026-10-02 |
 | [0034](./0034-no-media-relay-reachability-from-candidates-and-routing-hints.md) | Terminay operates no media relay; reachability comes from candidates, routing hints, and the user's own network | accepted | 2026-10-03 |
 | [0035](./0035-detached-session-holder-owns-ptys.md) | A detached session holder owns PTYs, in frozen generations, so shells outlive the server | accepted, supersedes 0004 (superseded by 0077) | 2026-10-03 |
-| [0036](./0036-five-minute-ci-budget-with-parallel-gates-and-eighteen-shards.md) | CI has a five-minute budget, met by running independent work in separate jobs and eighteen E2E shards | accepted, supersedes 0032 (superseded by 0170 in part) | 2026-10-03 |
+| [0036](./0036-five-minute-ci-budget-with-parallel-gates-and-eighteen-shards.md) | CI has a five-minute budget, met by running independent work in separate jobs and eighteen E2E shards | accepted, supersedes 0032 (superseded by 0171 in part) | 2026-10-03 |
 | [0037](./0037-mcp-apps-reach-terminals-through-a-terminay-gateway.md) | MCP Apps and agent-authored UI reach a terminal through Terminay's own MCP server, acting as a gateway | accepted | 2026-10-04 |
 | [0038](./0038-app-views-run-in-a-self-sandboxing-proxy.md) | App views run in an opaque-origin frame inside a self-sandboxing proxy document | accepted | 2026-10-04 |
 | [0039](./0039-app-views-are-mirrored-from-the-controlling-client.md) | An app view is mirrored to observers from the controlling client; the server relays and keeps nothing | accepted | 2026-10-04 |
@@ -179,4 +179,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0168](./0168-remote-connections-carry-only-on-screen-terminals-in-compressed-frames.md) | Remote connections carry only on-screen terminals, in compressed frames | accepted | 2026-12-04 |
 | [0169](./0169-content-zoom-is-one-root-scale-that-content-text-opts-into.md) | Content zoom is one root scale that content text opts into, and chrome never does | accepted | 2026-12-04 |
 | [0170](./0170-a-bot-is-root-in-its-own-container-and-a-bot-session-is-a-kernel-session.md) | A bot is root in its own container, and a bot session is a kernel session | accepted, supersedes 0089 (session launcher and root separation only) | 2026-12-04 |
-| [0170](./0170-docs-only-changes-run-only-the-specification-checks.md) | Docs-only changes run only the specification checks | accepted, supersedes 0010 and 0036 in part | 2026-12-04 |
+| [0171](./0171-docs-only-changes-run-only-the-specification-checks.md) | Docs-only changes run only the specification checks | accepted, supersedes 0010 and 0036 in part | 2026-12-04 |
