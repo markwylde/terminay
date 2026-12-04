@@ -23,7 +23,7 @@
 - [x] 3.2 Add the `spec-checks` job:
   - `needs: changes` and no `if`;
   - pinned setup-node with `package-manager-cache: false`;
-  - bounded `npx` with three fetch retries running `@fission-ai/openspec@2.2.0` `validate --specs`, then each touched change;
+  - bounded `npx` with three fetch retries running `@fission-ai/openspec@2.2.0` `validate --specs`, then each change the PR adds;
   - one bounded `node --test` over the build-free spec and doc tests, through the watchdog shell.
 
   Verified by 3.4 and 4.2.

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import {
 	classifyChangedPaths,
 	decideChangeScope,
+	combineStatuses,
 	giteaStatusReader,
 	repositoryGit,
 	addedActiveChanges,
@@ -223,7 +224,10 @@ test('an empty change counts as code', async (t) => {
 	assert.match(decision.reason, /no changed paths/u);
 });
 
-test('the status reader asks the Gitea API for the combined status with the token', async () => {
+test('the status reader reads every page and combines the statuses itself', async () => {
+	// Gitea's own combined state covers only the first page, so a failure on
+	// page two must still count.
+	const contexts = Array.from({ length: 52 }, (_, index) => ({ context: `job ${index}`, status: index === 51 ? 'failure' : 'skipped' }));
 	const calls = [];
 	const read = giteaStatusReader({
 		serverUrl: 'https://git.example.invalid/',
@@ -231,15 +235,31 @@ test('the status reader asks the Gitea API for the combined status with the toke
 		token: 'secret',
 		fetchImpl: async (url, init) => {
 			calls.push({ url, authorization: init.headers.authorization });
-			return { ok: true, json: async () => ({ state: 'success', total_count: 2 }) };
+			const page = Number(new URL(url).searchParams.get('page'));
+			return { ok: true, json: async () => ({ state: 'success', total_count: 50, statuses: contexts.slice((page - 1) * 50, page * 50) }) };
 		},
 	});
-	assert.deepEqual(await read('abc1234'), { state: 'success', total: 2 });
-	assert.deepEqual(calls, [{ url: 'https://git.example.invalid/api/v1/repos/owner/repo/commits/abc1234/status', authorization: 'token secret' }]);
+	assert.deepEqual(await read('abc1234'), { state: 'failure', total: 52 });
+	assert.deepEqual(calls, [1, 2].map((page) => ({
+		url: `https://git.example.invalid/api/v1/repos/owner/repo/commits/abc1234/status?limit=50&page=${page}`,
+		authorization: 'token secret',
+	})));
 
 	const failing = giteaStatusReader({ serverUrl: 'https://x.invalid', repository: 'o/r', fetchImpl: async () => ({ ok: false, status: 404 }) });
 	await assert.rejects(failing('abc1234'), /HTTP 404/u);
+	const malformed = giteaStatusReader({ serverUrl: 'https://x.invalid', repository: 'o/r', fetchImpl: async () => ({ ok: true, json: async () => ({ state: 'success' }) }) });
+	await assert.rejects(malformed('abc1234'), /no statuses/u);
 	await assert.rejects(giteaStatusReader({ serverUrl: '', repository: 'o/r' })('abc1234'), /unknown/u);
+});
+
+test('statuses combine to success only when every check passed or was skipped', () => {
+	const of = (...states) => combineStatuses(states.map((status) => ({ status })));
+	assert.equal(of('success', 'skipped'), 'success');
+	assert.equal(of('success', 'pending'), 'pending');
+	assert.equal(of('success', 'warning'), 'pending');
+	assert.equal(of('skipped', 'error'), 'failure');
+	assert.equal(of('pending', 'failure'), 'failure');
+	assert.equal(of(), 'pending');
 });
 
 test('the command writes its decision to the step outputs, and says code when it cannot tell', (t) => {

@@ -133,19 +133,42 @@ export function repositoryGit(cwd = process.cwd()) {
 	};
 }
 
-/** Reads a commit's combined status from the Gitea API with the job's read-only token. */
+const STATUS_PAGE_SIZE = 50;
+const STATUS_PAGE_LIMIT = 10;
+
+/**
+ * Reads a commit's combined status from the Gitea API with the job's read-only
+ * token. Gitea computes the combined `state` from one page of statuses only
+ * (30 by default), so a failing check past the first page would read as
+ * success: this reads every page and combines the latest status per context.
+ */
 export function giteaStatusReader({ serverUrl, repository, token, fetchImpl = fetch }) {
 	return async (sha) => {
 		if (!serverUrl || !repository) throw new Error('the server URL or repository is unknown');
-		const response = await fetchImpl(`${serverUrl.replace(/\/+$/u, '')}/api/v1/repos/${repository}/commits/${sha}/status`, {
-			headers: { accept: 'application/json', ...(token ? { authorization: `token ${token}` } : {}) },
-			signal: AbortSignal.timeout(15_000),
-		});
-		if (!response.ok) throw new Error(`HTTP ${response.status}`);
-		const body = await response.json();
-		const total = Number.isSafeInteger(body?.total_count) ? body.total_count : Array.isArray(body?.statuses) ? body.statuses.length : 0;
-		return { state: typeof body?.state === 'string' ? body.state : 'unknown', total };
+		const base = `${serverUrl.replace(/\/+$/u, '')}/api/v1/repos/${repository}/commits/${sha}/status`;
+		const statuses = [];
+		for (let page = 1; ; page += 1) {
+			if (page > STATUS_PAGE_LIMIT) throw new Error(`more than ${STATUS_PAGE_LIMIT * STATUS_PAGE_SIZE} statuses`);
+			const response = await fetchImpl(`${base}?limit=${STATUS_PAGE_SIZE}&page=${page}`, {
+				headers: { accept: 'application/json', ...(token ? { authorization: `token ${token}` } : {}) },
+				signal: AbortSignal.timeout(15_000),
+			});
+			if (!response.ok) throw new Error(`HTTP ${response.status}`);
+			const body = await response.json();
+			if (!Array.isArray(body?.statuses)) throw new Error('the status response has no statuses');
+			statuses.push(...body.statuses);
+			if (body.statuses.length < STATUS_PAGE_SIZE) break;
+		}
+		return { state: combineStatuses(statuses), total: statuses.length };
 	};
+}
+
+/** Combines per-context statuses: success only when every check succeeded or was skipped. */
+export function combineStatuses(statuses) {
+	const states = statuses.map((status) => status?.status ?? status?.state);
+	if (states.some((state) => state === 'failure' || state === 'error')) return 'failure';
+	if (states.every((state) => state === 'success' || state === 'skipped')) return statuses.length > 0 ? 'success' : 'pending';
+	return 'pending';
 }
 
 async function main() {
