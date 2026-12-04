@@ -88,6 +88,9 @@ export function useDictationController({
 	const serverCaptureRef = useRef<DictationCaptureClient | null>(null);
 	const serverDisclosureRef = useRef<DictationDisclosure | null>(null);
 	const startRef = useRef<() => Promise<void>>(async () => {});
+	// Set while a start is opening the microphone or setting up capture, so a
+	// second press cannot open a second stream before the recorder exists.
+	const startingRef = useRef(false);
 
 	const cleanup = useCallback(() => {
 		if (waveformFrameRef.current !== null) {
@@ -156,6 +159,11 @@ export function useDictationController({
 			return;
 		}
 
+		if (startingRef.current) {
+			setErrorText('Dictation is already starting.');
+			return;
+		}
+
 		const currentSettings = getSettings();
 		if (currentSettings.provider === 'openai-compatible' && (!currentSettings.endpointUrl.trim() || !currentSettings.customModel.trim())) {
 			setErrorText('Configure a transcription URL and model ID in Settings before recording.');
@@ -175,6 +183,7 @@ export function useDictationController({
 			return;
 		}
 
+		startingRef.current = true;
 		try {
 			const dictationSettings = getSettings();
 			if (
@@ -580,6 +589,8 @@ export function useDictationController({
 				waveformLevels: EMPTY_DICTATION_WAVEFORM,
 				error: message,
 			});
+		} finally {
+			startingRef.current = false;
 		}
 	}, [
 		cleanup,
