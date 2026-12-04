@@ -39,6 +39,6 @@
 ## 6. Verify
 
 - [x] 6.1 `npm run lint`, `npm run typecheck`, and the design-system and renderer unit tests (bounded `node --test`). Verified: all exit 0.
-- [ ] 6.2 `npm run test:e2e` on the reproduction spec and every spec named above. Capture after screenshots of each converted panel. Verified: all pass, and screenshots are saved for the PR.
+- [x] 6.2 `npm run test:e2e` on the reproduction spec and every spec named above. Capture after screenshots of each converted panel. Verified: all pass, and screenshots are saved for the PR.
 - [x] 6.3 Check whether Dockview lets the app supply its tab-overflow control. Convert it if so, otherwise record it as a follow-up in the PR. Verified: the decision is written in the PR description.
 - [x] 6.4 `openspec validate --all`. Verified: this change is valid, and no new failures appear against main.
