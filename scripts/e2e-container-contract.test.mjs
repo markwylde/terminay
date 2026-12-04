@@ -83,7 +83,7 @@ test("Gitea CI shards Electron E2E through the same isolated Docker entrypoint",
 
   const e2eJob = job(workflow, "e2e-test");
   assert.match(e2eJob, /shard: \[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18\]/u, "Gitea E2E job must retain eighteen shards");
-  assert.match(e2eJob, /needs: e2e-image/u);
+  assert.match(e2eJob, /^ {4}needs: \[changes, e2e-image\]$/mu);
   assert.match(e2eJob, new RegExp([
     "TERMINAY_E2E_IMAGE: \\$\\{\\{ needs\\.e2e-image\\.outputs\\.image \\}\\}",
   ].join(""), "u"));

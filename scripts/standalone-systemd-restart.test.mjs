@@ -44,7 +44,7 @@ test('CI runs it on every pull request against the archive this commit builds', 
 	const rest = ci.slice(start + 1);
 	const next = rest.slice(1).search(/\n {2}[a-z][a-z0-9-]*:\n/u);
 	const body = next === -1 ? rest : rest.slice(0, next + 1);
-	assert.match(body, /needs: linux-artifacts/u);
+	assert.match(body, /^ {4}needs: \[changes, linux-artifacts\]$/mu);
 	assert.match(body, /actions\/download-artifact@/u);
 	assert.match(body, /standalone-floor-\$\{\{ github.sha \}\}/u);
 	assert.match(body, /node scripts\/standalone-systemd-restart\.mjs --archive/u);
