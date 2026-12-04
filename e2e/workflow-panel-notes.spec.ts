@@ -9,6 +9,10 @@ import {
 	terminalPanelForSession,
 } from './support/terminal-session';
 
+/** The workflow ⋯ menu. It is the shared popup, drawn in the page's overlay layer, not inside its panel (issue #805). */
+const workflowMenu = (scope: Locator): Locator =>
+	scope.page().getByRole('menu', { name: 'Workflow options' });
+
 /**
  * How the workflow panel shows step notes (terminal-workflows, issue #539):
  * Full, 2 lines, or Current only, chosen from a dropdown in the panel's
@@ -72,7 +76,7 @@ type Density = 'full' | 'short' | 'current';
 const DENSITY_LABEL: Record<Density, string> = { full: 'Full', short: '2 lines', current: 'Current only' };
 const optionsButton = (scope: Locator): Locator => scope.getByRole('button', { name: 'Workflow options' });
 const densityItem = (scope: Locator, density: Density): Locator =>
-	scope.getByRole('menuitemradio', { name: `Step notes: ${DENSITY_LABEL[density]}` });
+	workflowMenu(scope).getByRole('menuitemradio', { name: `Step notes: ${DENSITY_LABEL[density]}` });
 const shownNotes = (scope: Locator): Promise<string[]> =>
 	scope.locator('.workflow-step-note').allTextContents();
 
@@ -80,7 +84,7 @@ const shownNotes = (scope: Locator): Promise<string[]> =>
 async function chooseNotes(scope: Locator, density: Density): Promise<void> {
 	await optionsButton(scope).click();
 	await densityItem(scope, density).click();
-	await expect(scope.getByRole('menu')).toHaveCount(0);
+	await expect(workflowMenu(scope)).toHaveCount(0);
 }
 
 /** The ⋯ menu marks this density as the chosen one; the menu is closed again after. */
@@ -88,7 +92,7 @@ async function expectNotes(scope: Locator, density: Density): Promise<void> {
 	await optionsButton(scope).click();
 	await expect(densityItem(scope, density)).toHaveAttribute('aria-checked', 'true');
 	await scope.page().keyboard.press('Escape');
-	await expect(scope.getByRole('menu')).toHaveCount(0);
+	await expect(workflowMenu(scope)).toHaveCount(0);
 }
 
 async function boxOf(locator: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
@@ -230,7 +234,7 @@ test('the panel shows notes Full, cut to 2 lines, or for Current only, and remem
 	await expectInside(optionsButton(narrow), narrow);
 	await expectInside(narrow.getByRole('button', { name: 'Collapse workflow' }), narrow);
 	await optionsButton(narrow).click();
-	await expectInside(narrow.getByRole('menu'), mainWindow.locator('body'));
+	await expectInside(workflowMenu(narrow), mainWindow.locator('body'));
 	await mainWindow.screenshot({ path: testInfo.outputPath('notes-panel-200px-menu.png') });
 	await mainWindow.keyboard.press('Escape');
 	await narrow.screenshot({ path: testInfo.outputPath('notes-panel-200px.png') });
@@ -315,12 +319,12 @@ test('in a narrow pane the overlay takes a density from the keyboard without rea
 	const typedBefore = (await rows.textContent()) ?? '';
 	await options.focus();
 	await mainWindow.keyboard.press('ArrowDown');
-	await expect(overlay.getByRole('menuitemradio', { name: /Vertical/u })).toBeFocused();
-	await expectInside(overlay.getByRole('menu'), mainWindow.locator('body'));
+	await expect(workflowMenu(overlay).getByRole('menuitemradio', { name: /Vertical/u })).toBeFocused();
+	await expectInside(workflowMenu(overlay), mainWindow.locator('body'));
 	for (let index = 0; index < 4; index += 1) await mainWindow.keyboard.press('ArrowDown');
 	await expect(densityItem(overlay, 'current')).toBeFocused();
 	await mainWindow.keyboard.press('Enter');
-	await expect(overlay.getByRole('menu')).toHaveCount(0);
+	await expect(workflowMenu(overlay)).toHaveCount(0);
 	await expect(options).toBeFocused();
 	await expect(overlay).toBeVisible();
 	await expect.poll(() => shownNotes(overlay)).toEqual(['second running']);
@@ -352,7 +356,7 @@ test('in a narrow pane the overlay takes a density from the keyboard without rea
 	await expectInside(overlay.getByRole('button', { name: 'Collapse workflow' }), overlay);
 	// The 236px menu is wider than the window; it stays within it and scrolls rather than leaving it.
 	await optionsButton(overlay).click();
-	await expect.poll(async () => (await boxOf(overlay.getByRole('menu'))).x).toBeGreaterThanOrEqual(0);
+	await expect.poll(async () => (await boxOf(workflowMenu(overlay))).x).toBeGreaterThanOrEqual(0);
 	await mainWindow.screenshot({ path: testInfo.outputPath('notes-overlay-narrowest.png') });
 	await mainWindow.keyboard.press('Escape');
 	await expect(overlay).toBeVisible();

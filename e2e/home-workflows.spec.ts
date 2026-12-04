@@ -13,6 +13,10 @@ import {
 	terminalPanelForSession,
 } from './support/terminal-session';
 
+/** The workflow ⋯ menu. It is the shared popup, drawn in the page's overlay layer, not inside its panel (issue #805). */
+const workflowMenu = (scope: Locator): Locator =>
+	scope.page().getByRole('menu', { name: 'Workflow options' });
+
 /**
  * Home's Workflows section (workspace-dashboard): every workflow on a
  * terminal the dashboard lists, as columns, with filters, grouping, sort and
@@ -393,8 +397,8 @@ test('Home shows every workflow as columns, filters, groups and remembers its vi
 	if (await expand.isVisible()) await expand.click();
 	// Removal is in the workflow options menu, behind a confirmation.
 	await panelOfB.getByRole('button', { name: 'Workflow options' }).click();
-	await panelOfB.getByRole('menuitem', { name: 'Remove workflow…' }).click();
-	await panelOfB.getByRole('menuitem', { name: 'Remove', exact: true }).click();
+	await workflowMenu(panelOfB).getByRole('menuitem', { name: 'Remove workflow…' }).click();
+	await workflowMenu(panelOfB).getByRole('menuitem', { name: 'Remove', exact: true }).click();
 	await homeControl(mainWindow).click();
 	await workflowsItem(mainWindow).click();
 	await expect(column(mainWindow, 'release')).toHaveCount(0, { timeout: READY_TIMEOUT_MS });
