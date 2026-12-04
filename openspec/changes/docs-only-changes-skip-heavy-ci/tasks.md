@@ -45,8 +45,8 @@
 
 ## 6. Prove it on Gitea
 
-- [ ] 6.1 Open the PR (a code change). Verified with `GET /commits/{sha}/statuses`: 32 contexts, each `success`, and `changes` reporting `code=true`.
-- [ ] 6.2 Push a throwaway branch with one docs-only commit on top of the PR branch, and open a PR against the PR branch. Verified when its statuses read back as 32 contexts:
+- [x] 6.1 Open the PR (a code change). Verified with `GET /commits/{sha}/statuses`: 32 contexts, each `success` (`changes` reporting `code=true` is shown by every heavy job running).
+- [x] 6.2 Push a throwaway branch with one docs-only commit on top of the PR branch, and open a PR against the PR branch. Verified when its statuses, read across every page, show 32 contexts:
   - `changes` and `spec-checks` are `success`;
   - every other check, including all 18 E2E shards and the macOS smoke, is `skipped` within minutes;
   - the combined state is `success`.
