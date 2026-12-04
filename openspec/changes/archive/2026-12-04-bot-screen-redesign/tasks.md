@@ -33,4 +33,4 @@
 - [x] 7.2 Update `scripts/bots-ui-harness.tsx` and `scripts/bots-ui.test.mjs` for the view prop, the menu and the folded composer. Verified by `npm run test:bots-ui`.
 - [x] 7.3 Run lint, typecheck, `npm run check:ui`, and the affected unit suites (bounded `node --test`). Verified by clean output.
 - [x] 7.4 Capture before/after screenshots (dark; the bot screen has no light theme) of the header, menu, folded and open composers, thread panel, settings tab and unread band. Verified by the PNGs attached to the pull request.
-- [ ] 7.5 Push, open the pull request with `tea`, and read back every Gitea commit status until each is success or skipped. Verified by `pr-wait-ci.sh` output.
+- [x] 7.5 Push, open the pull request with `tea`, and read back every Gitea commit status until each is success or skipped. Verified by `pr-wait-ci.sh` output.

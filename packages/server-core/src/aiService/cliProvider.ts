@@ -57,6 +57,9 @@ export interface ServerAiProviderOptions {
 }
 
 const DEFAULT_MODEL_CACHE_MS = 30_000;
+/** How long a request waits, after its CLI has exited, for the CLI's output
+ * pipes to close before it settles with the output read so far. */
+const CLI_STDIO_DRAIN_GRACE_MS = 500;
 const MAX_ENV_VALUE_BYTES = 64 * 1024;
 const providerCredentialEnv: Record<AiProvider, string> = {
 	codex: 'OPENAI_API_KEY',
@@ -586,6 +589,9 @@ function runCli(options: {
 		let tooLarge = false;
 		let timedOut = false;
 		let settled = false;
+		let exited = false;
+		let cancelled = false;
+		let drainTimer: ReturnType<typeof setTimeout> | undefined;
 		let forceKillTimer: ReturnType<typeof setTimeout> | undefined;
 		const terminate = (): void => {
 			if (settled) return;
@@ -596,7 +602,11 @@ function runCli(options: {
 			timedOut = true;
 			terminate();
 		}, options.timeoutMs);
-		const abort = (): void => terminate();
+		const abort = (): void => {
+			if (exited) return;
+			cancelled = true;
+			terminate();
+		};
 		const append = (current: string, chunk: Buffer | string): string => {
 			const text = typeof chunk === 'string' ? chunk : chunk.toString('utf8');
 			outputBytes += utf8ByteLength(text);
@@ -608,6 +618,10 @@ function runCli(options: {
 			return current + text;
 		};
 		options.signal.addEventListener('abort', abort, { once: true });
+		// Once the request settles these streams are destroyed; a late error
+		// on them is not the request's to report.
+		child.stdout.on('error', () => undefined);
+		child.stderr.on('error', () => undefined);
 		child.stdout.on('data', (chunk) => {
 			stdout = append(stdout, chunk);
 		});
@@ -620,7 +634,16 @@ function runCli(options: {
 		// that error is uncaught in the process running this; `close` still
 		// reports the exit, which is the useful account of what went wrong.
 		child.stdin.on('error', () => undefined);
-		child.once('close', (code, signal) => {
+		// The outcome is decided by how the CLI itself ended. `close` also
+		// waits for every holder of the CLI's stdout and stderr, and a helper
+		// the CLI started can keep those pipes open long after the CLI is gone
+		// (killed on timeout, or exited on its own). So `exit` fixes the
+		// outcome, and the request settles on `close` or, failing that, after a
+		// short drain grace for output still in the pipe.
+		const settleFromExit = (
+			code: number | null,
+			signal: NodeJS.Signals | null,
+		): void => {
 			if (tooLarge)
 				finish(
 					new AiServiceError(
@@ -636,8 +659,7 @@ function runCli(options: {
 						true,
 					),
 				);
-			else if (options.signal.aborted)
-				finish(providerCancelled(options.providerLabel));
+			else if (cancelled) finish(providerCancelled(options.providerLabel));
 			else if (signal !== null || code !== 0)
 				finish(
 					new Error(
@@ -647,7 +669,22 @@ function runCli(options: {
 					),
 				);
 			else finish(undefined, stdout);
+		};
+		child.once('exit', (code, signal) => {
+			if (settled) return;
+			exited = true;
+			// A timeout or cancellation arriving now would describe a CLI that
+			// is already gone, so neither may rewrite this exit's outcome.
+			clearTimeout(timer);
+			options.signal.removeEventListener('abort', abort);
+			// setImmediate lets one poll phase read output already in the pipe,
+			// even if a stalled event loop let the timer expire first.
+			drainTimer = setTimeout(
+				() => setImmediate(() => settleFromExit(code, signal)),
+				CLI_STDIO_DRAIN_GRACE_MS,
+			);
 		});
+		child.once('close', (code, signal) => settleFromExit(code, signal));
 		child.stdin.end(options.input);
 
 		function finish(error?: Error, value?: string): void {
@@ -655,7 +692,13 @@ function runCli(options: {
 			settled = true;
 			clearTimeout(timer);
 			if (forceKillTimer !== undefined) clearTimeout(forceKillTimer);
+			if (drainTimer !== undefined) clearTimeout(drainTimer);
 			options.signal.removeEventListener('abort', abort);
+			// Let go of the CLI's pipes so a helper it left behind holds nothing
+			// of ours open.
+			child.stdin.destroy();
+			child.stdout.destroy();
+			child.stderr.destroy();
 			if (error === undefined) resolve(value ?? '');
 			else if ((error as NodeJS.ErrnoException).code === 'ENOENT')
 				reject(
