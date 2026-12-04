@@ -54,8 +54,10 @@ preload, server or transport boundary is crossed.
 
 - A failed overlay can still be visible when a new start begins (for example
   from the keyboard shortcut). Pressing Retry during that start clears the
-  overlay and is refused with "Dictation is already starting." It opens no
-  stream, and the pending start then shows its own recording overlay.
+  overlay would vanish with nothing in its place, so `retry()` checks
+  `startingRef` first: it keeps the overlay, reports "Dictation is already
+  starting." and opens no stream. The pending start then shows its own
+  recording overlay.
 
 - If setup awaited forever, dictation could not be started again until reload.
   `getUserMedia` settles when the user answers the prompt, and the guard is

@@ -607,9 +607,15 @@ export function useDictationController({
 	startRef.current = startDictation;
 
 	const retry = useCallback(() => {
+		// Keep the failed overlay when a start is already under way, so Retry
+		// does not dismiss it and leave nothing in its place.
+		if (startingRef.current) {
+			setErrorText('Dictation is already starting.');
+			return;
+		}
 		setSession(null);
 		void startRef.current();
-	}, []);
+	}, [setErrorText]);
 
 	useEffect(() => cleanup, [cleanup]);
 

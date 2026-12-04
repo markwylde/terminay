@@ -272,3 +272,18 @@ test('a start after microphone permission is denied asks for the microphone agai
 	await second;
 	assert.ok(!errors.includes('Dictation is already starting.'));
 });
+
+test('Retry while a start is opening the microphone is refused', async (t) => {
+	const microphone = installMicrophone(t);
+	const errors = [];
+	const controller = renderController(errors);
+
+	const first = controller.start();
+	controller.retry();
+	assert.equal(microphone.tracks.length, 1, 'Retry opens no second stream');
+	assert.equal(errors.at(-1), 'Dictation is already starting.');
+	microphone.answer();
+	await first;
+	controller.cancel();
+	assert.ok(microphone.tracks.every((track) => track.stopped));
+});
