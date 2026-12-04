@@ -24,5 +24,5 @@ Rejected alternatives:
 
 - No other account can read, pre-create, or swap a pasted screenshot.
 - The folder stays bounded; a pasted path stops resolving after a day.
-- Desktop leaves the old `<tmp>/terminay-clipboard` for the OS cleaner rather than deleting through a folder another account may control.
+- Images earlier versions left in `<tmp>/terminay-clipboard` are removed at start only when that folder is a real folder this account owns; otherwise they are left for the OS cleaner rather than deleting through a folder another account controls.
 - ADR-0023's server-side decisions are unchanged.

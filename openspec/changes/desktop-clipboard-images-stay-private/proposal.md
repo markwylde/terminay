@@ -8,7 +8,7 @@ When someone pastes a screenshot into a local terminal on Desktop, every other a
 - The directory is created `0700` and checked before every write. Desktop refuses to write if it is a link, belongs to another account, or can be reached by group or other.
 - Each image is created exclusively (never written through an existing name) with mode `0600`.
 - Clipboard images older than 24 hours are deleted when Desktop starts and before each new image is written.
-- The existing `<tmp>/terminay-clipboard` folder is no longer used. Desktop does not delete anything in it, because a shared folder another account may control cannot be cleaned safely; the OS temporary-file cleaner removes it.
+- The existing `<tmp>/terminay-clipboard` folder is no longer used. On start, Desktop removes the clipboard images it left there, but only when the folder is a real folder this account owns, and only regular files this account owns; it never follows a link.
 
 ## Capabilities
 

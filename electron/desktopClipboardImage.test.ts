@@ -18,6 +18,7 @@ import path from 'node:path';
 import test from 'node:test';
 import {
 	desktopClipboardDirectory,
+	removeLegacyDesktopClipboardImages,
 	sweepDesktopClipboardImages,
 	writeDesktopClipboardImage,
 } from './desktopClipboardImage.ts';
@@ -162,4 +163,45 @@ test('a write goes ahead when the sweep cannot delete an old image', async (t) =
 	});
 	await stat(image);
 	await stat(written);
+});
+
+test('images an earlier Desktop left in the shared folder are removed', async (t) => {
+	const temporary = await base(t);
+	const legacy = path.join(temporary, 'terminay-clipboard');
+	await mkdir(legacy);
+	const image = path.join(legacy, `clipboard-${randomUUID()}.png`);
+	await writeFile(image, PNG);
+	const other = path.join(legacy, 'notes.txt');
+	await writeFile(other, 'keep');
+	assert.equal(await removeLegacyDesktopClipboardImages(temporary), 1);
+	await assert.rejects(stat(image), { code: 'ENOENT' });
+	await stat(other);
+});
+
+test('a shared folder another account owns is not entered', {
+	skip: !posix,
+}, async (t) => {
+	const temporary = await base(t);
+	const legacy = path.join(temporary, 'terminay-clipboard');
+	await mkdir(legacy);
+	const image = path.join(legacy, `clipboard-${randomUUID()}.png`);
+	await writeFile(image, PNG);
+	const someoneElse = (process.getuid?.() ?? 0) + 1;
+	assert.equal(
+		await removeLegacyDesktopClipboardImages(temporary, { uid: someoneElse }),
+		0,
+	);
+	await stat(image);
+});
+
+test('a shared folder that is a link is not followed', {
+	skip: !posix,
+}, async (t) => {
+	const temporary = await base(t);
+	const target = await base(t);
+	const image = path.join(target, `clipboard-${randomUUID()}.png`);
+	await writeFile(image, PNG);
+	await symlink(target, path.join(temporary, 'terminay-clipboard'));
+	assert.equal(await removeLegacyDesktopClipboardImages(temporary), 0);
+	await stat(image);
 });

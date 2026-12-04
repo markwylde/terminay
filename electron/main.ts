@@ -10,6 +10,7 @@ import {
 import { presentLocalFolderLaunch } from './nativeFolderPresentation';
 import { openLocalFolder } from '../packages/server-core/src/localFolderLaunch';
 import {
+	removeLegacyDesktopClipboardImages,
 	sweepDesktopClipboardImages,
 	writeDesktopClipboardImage,
 } from './desktopClipboardImage';
@@ -2157,6 +2158,8 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 	process.stderr.write('[Terminay] app.whenReady resolved\n');
 	// Clipboard images older than a day go now, not only at the next paste.
 	void sweepDesktopClipboardImages(app.getPath('userData'));
+	// Earlier versions wrote them into the shared temporary folder (#737).
+	void removeLegacyDesktopClipboardImages(app.getPath('temp'));
 	desktopStartupTimeline.begin('startup-window');
 	const embeddedStartupWindow = createWindow({ deferCanonicalLaunch: true });
 	if (embeddedStartupWindow === null)

@@ -1,5 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { lstat, mkdir, open, readdir, stat, unlink } from 'node:fs/promises';
+import {
+	lstat,
+	mkdir,
+	open,
+	readdir,
+	rmdir,
+	stat,
+	unlink,
+} from 'node:fs/promises';
 import path from 'node:path';
 import {
 	ensureScratchDirectory,
@@ -148,4 +156,50 @@ export async function writeDesktopClipboardImage(
 	}
 	await file.close();
 	return filePath;
+}
+
+/** The shared folder Desktop used to write clipboard images into. */
+export const LEGACY_DESKTOP_CLIPBOARD_DIRECTORY_NAME = 'terminay-clipboard';
+
+/**
+ * Removes the clipboard images an earlier Desktop left in the shared
+ * temporary folder, where other accounts can read them. Only a real folder
+ * this account owns is entered, and only regular files this account owns and
+ * named as Desktop named them are deleted; a link is removed as a link at
+ * most, never followed. The folder goes too once it is empty. Never throws.
+ */
+export async function removeLegacyDesktopClipboardImages(
+	temporaryDirectory: string,
+	options: Pick<DesktopClipboardImageOptions, 'platform' | 'uid'> = {},
+): Promise<number> {
+	const platform = options.platform ?? process.platform;
+	const uid = options.uid ?? currentUid();
+	const directory = path.join(
+		temporaryDirectory,
+		LEGACY_DESKTOP_CLIPBOARD_DIRECTORY_NAME,
+	);
+	try {
+		const info = await lstat(directory);
+		if (info.isSymbolicLink() || !info.isDirectory()) return 0;
+		if (platform !== 'win32' && uid !== undefined && info.uid !== uid) return 0;
+		let deleted = 0;
+		for (const name of await readdir(directory)) {
+			if (!IMAGE_NAME.test(name)) continue;
+			const filePath = path.join(directory, name);
+			try {
+				const entry = await lstat(filePath);
+				if (!entry.isFile()) continue;
+				if (platform !== 'win32' && uid !== undefined && entry.uid !== uid)
+					continue;
+				await unlink(filePath);
+				deleted += 1;
+			} catch {
+				// Gone already, or not ours to delete: leave it.
+			}
+		}
+		await rmdir(directory).catch(() => undefined);
+		return deleted;
+	} catch {
+		return 0;
+	}
 }
