@@ -19,6 +19,7 @@ import {
 	type Place,
 	Placeholder,
 	PlaceRows,
+	SidebarToggle,
 	STATUSES,
 	Status,
 	Tabs,
@@ -56,6 +57,7 @@ import {
 } from './botsModel';
 import type { BotTabHost } from './botTabHost';
 import type { BotPlaceInside } from './useBotPaneWidth';
+import { useBotRailVisible } from './useBotRailVisible';
 import type { ServerBots } from './useServerBots';
 import '../../components/AgentStatusIndicator.css';
 import './bots.css';
@@ -126,6 +128,10 @@ export function BotTab({
 	// What Sessions or Memories shows in place of its list under 600px.
 	const [listInside, setListInside] = useState<BotPlaceInside>();
 	const [draft, setDraft] = useState('');
+	// Whether Chat shows its context rail, chosen once on the device; and
+	// whether a thread's panel is in the rail's place, which Chat reports.
+	const [railVisible, setRailVisible] = useBotRailVisible();
+	const [threadOpen, setThreadOpen] = useState(false);
 	const [availabilityError, setAvailabilityError] = useState<string>();
 	// How many times the user has done something with this bot: asked for it,
 	// or pressed a pointer or key inside its tab. Only this acknowledges its
@@ -278,6 +284,14 @@ export function BotTab({
 						}
 						index={index}
 						onIndex={() => setIndex(true)}
+						sidebar={
+							mode === 'chat' && !threadOpen
+								? {
+										open: railVisible,
+										onToggle: () => setRailVisible(!railVisible),
+									}
+								: undefined
+						}
 					>
 						{(showIndex) => (
 							<>
@@ -304,6 +318,8 @@ export function BotTab({
 										draft={draft}
 										onDraftChange={setDraft}
 										visible={host.isVisible}
+										railVisible={railVisible}
+										onThreadOpen={setThreadOpen}
 										interaction={interaction}
 										{...(onRevealAction
 											? {
@@ -401,9 +417,10 @@ type Mode = 'chat' | 'configure';
 
 /**
  * The bot's header, kept on screen at every depth, then what is under it.
- * From 600px it names the agent and offers the two views and Disable bot;
- * under 600px those are in one menu, and Configure's places are rows behind
- * a back link.
+ * From 600px it names the agent and offers the two views, Disable bot, and
+ * in Chat the context rail's toggle; under 600px, where Chat has no rail, the
+ * views and Disable bot are in one menu, and Configure's places are rows
+ * behind a back link.
  */
 function BotTabHeader({
 	bot,
@@ -418,6 +435,7 @@ function BotTabHeader({
 	inside,
 	index,
 	onIndex,
+	sidebar,
 	children,
 }: Readonly<{
 	bot: BotProfile;
@@ -435,6 +453,8 @@ function BotTabHeader({
 	/** The phone's list of places is showing in place of one of them. */
 	index: boolean;
 	onIndex: () => void;
+	/** The context rail's toggle; absent outside Chat and while a thread is open. */
+	sidebar: Readonly<{ open: boolean; onToggle: () => void }> | undefined;
 	children: (showIndex: boolean) => ReactNode;
 }>) {
 	const wide = usePageWide();
@@ -494,6 +514,13 @@ function BotTabHeader({
 										Configure
 									</Button>
 								</fieldset>
+								{sidebar === undefined ? null : (
+									<SidebarToggle
+										open={sidebar.open}
+										onClick={sidebar.onToggle}
+										data-terminay-bot-sidebar-toggle="true"
+									/>
+								)}
 							</>
 						) : (
 							<MenuButton

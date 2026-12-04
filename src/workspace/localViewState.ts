@@ -409,6 +409,41 @@ export function recallHomeSidebarVisible(): boolean {
 }
 
 /**
+ * Whether a bot tab's Chat shows its context rail on this device.
+ *
+ * One answer for every bot, kept on the device like the pane widths beside
+ * it; it never travels to a server. A device with no answer, or one it cannot
+ * read, shows the rail.
+ */
+export const BOT_RAIL_VISIBLE_STORAGE_KEY = 'terminay.view.bot-rail-visible.v1';
+
+export function rememberBotRailVisible(visible: boolean): void {
+	try {
+		globalThis.localStorage?.setItem(
+			BOT_RAIL_VISIBLE_STORAGE_KEY,
+			visible ? 'true' : 'false',
+		);
+	} catch {
+		/* A device that cannot remember still works; it shows the rail. */
+	}
+}
+
+/** The stored answer read as a choice: only an explicit `false` hides. */
+export function parseBotRailVisible(raw: string | null | undefined): boolean {
+	return raw !== 'false';
+}
+
+export function recallBotRailVisible(): boolean {
+	try {
+		return parseBotRailVisible(
+			globalThis.localStorage?.getItem(BOT_RAIL_VISIBLE_STORAGE_KEY),
+		);
+	} catch {
+		return true;
+	}
+}
+
+/**
  * How wide this device draws each resizable column.
  *
  * A width is the device's, not a project's: the Folders tree has one width and

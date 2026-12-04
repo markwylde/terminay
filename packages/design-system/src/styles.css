@@ -741,6 +741,28 @@
 	margin-right: calc((var(--tds-hit) - 20px) / -2 - var(--tds-ink-end, 3px));
 }
 
+/* A sidebar's toggle: the panel icon, quiet until its sidebar shows. */
+.tds-sidebar-toggle {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: var(--tds-hit);
+	height: var(--tds-hit);
+	border-radius: var(--tds-radius);
+	color: var(--tds-second);
+}
+.tds-sidebar-toggle[aria-pressed='true'] {
+	color: var(--tds-strong);
+}
+.tds-sidebar-toggle:hover {
+	background: var(--tds-hover);
+}
+.tds-hd-actions > :last-child.tds-sidebar-toggle,
+.tds-hd-actions > :last-child > .tds-sidebar-toggle {
+	/* The panel's ink starts 1.7px inside its 20px box. */
+	margin-right: calc((var(--tds-hit) - 20px) / -2 - 1.7px);
+}
+
 /* Fields */
 .tds-field {
 	position: relative;
