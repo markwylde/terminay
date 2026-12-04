@@ -33,7 +33,8 @@ Each rule has a **Do**, a **Don't** and what checks it. `npm run design-system` 
 | Folders, files, agents | `TreeRow` | your own indent |
 | A setting | `SwitchRow`, `Choice`, `Field` inside `Form card`, one card per named `Section` | a native `select`, or label, control and help stacked by hand |
 | An action | `Button`, `IconButton` | a styled `button` |
-| More actions | `MenuButton`, `ContextMenu` with `useContextMenu` | a floating card |
+| More actions | `MenuButton`, `ContextMenu` with `useContextMenu` | a floating card, or a menu placed at the click point of a button |
+| A panel a button opens (a card, a list, a form) | `Popup` with `anchor` (and `kind="panel"`): it bleeds into the button | a panel placed under the button by hand, a gap, or a caret or arrow pointing at the button |
 | A question | `Confirm` or `useConfirm` | `window.confirm`, or asking when Undo would do |
 | A dialog's buttons | `DialogActions`: any others, the way back, then the verb last | `Actions` in a dialog, or the verb first |
 | Something that happened | `useToast` | a toast for an error |

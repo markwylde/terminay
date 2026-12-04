@@ -106,23 +106,37 @@ export function Layer({ children }: { children: ReactNode }) {
  */
 export const InDialog = createContext(false);
 
-let closeOpen: (() => void) | null = null;
+/** The open overlays, bottom first. Only a popup opened from inside the topmost stacks. */
+const openStack: (() => void)[] = [];
 
-/** Only one overlay is open at a time, and Back closes it. */
-export function useOnlyOverlay(open: boolean, close: () => void) {
+/**
+ * Only one overlay is open at a time, and Back closes it. One opened from
+ * inside the open topmost overlay (`nested`) stacks on it instead, and closes
+ * first.
+ */
+export function useOnlyOverlay(open: boolean, close: () => void, nested = false) {
 	const { onOverlay } = useRoot();
 	const latest = useRef(close);
 	latest.current = close;
 	const onOverlayRef = useRef(onOverlay);
 	onOverlayRef.current = onOverlay;
+	const nestedRef = useRef(nested);
+	nestedRef.current = nested;
 	useLayoutEffect(() => {
 		if (!open) return;
 		const mine = () => latest.current();
-		closeOpen?.();
-		closeOpen = mine;
+		if (!nestedRef.current) {
+			for (const other of openStack.splice(0).reverse()) other();
+		}
+		openStack.push(mine);
 		const stop = onOverlayRef.current?.(mine);
 		return () => {
-			if (closeOpen === mine) closeOpen = null;
+			const at = openStack.indexOf(mine);
+			if (at !== -1) {
+				// What stacked on it goes with it.
+				const above = openStack.splice(at);
+				for (const other of above.slice(1).reverse()) other();
+			}
 			stop?.();
 		};
 	}, [open]);

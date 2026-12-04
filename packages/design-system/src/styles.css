@@ -1183,19 +1183,27 @@ textarea.tds-input {
 		var(--tds-overlay) 7.2px
 	);
 }
+/* A button and the panel it opened are one shape (rule 27). The popup marks
+   its button with data-joined; the doubled attribute outranks a product's own
+   hover and open styles for that button. */
 .tds-joined[data-open="bottom"],
-.tds-joined[data-open="top"] {
+.tds-joined[data-open="top"],
+[data-joined][data-joined="bottom"],
+[data-joined][data-joined="top"] {
 	background: var(--tds-overlay);
 	box-shadow: inset 0 0 0 1px var(--tds-overlay-edge);
 	color: var(--tds-strong);
 }
-.tds-joined[data-open="bottom"] {
+.tds-joined[data-open="bottom"],
+[data-joined][data-joined="bottom"] {
 	border-radius: var(--tds-radius) var(--tds-radius) 0 0;
 }
-.tds-joined[data-open="top"] {
+.tds-joined[data-open="top"],
+[data-joined][data-joined="top"] {
 	border-radius: 0 0 var(--tds-radius) var(--tds-radius);
 }
-.tds-joined[data-open="sheet"] {
+.tds-joined[data-open="sheet"],
+[data-joined][data-joined="sheet"] {
 	background: var(--tds-selected);
 }
 .tds-item {

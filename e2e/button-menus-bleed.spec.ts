@@ -81,6 +81,15 @@ test('a folder row ⋯ menu bleeds into its button', async ({ electronApp, mainW
 	await expectBleedsIntoButton(actions, menu, 'Folder ⋯ menu');
 });
 
+test('the folders column Tabs ⋯ menu bleeds into its button', async ({ electronApp, mainWindow }, testInfo) => {
+	await wide(electronApp);
+	const actions = mainWindow.getByRole('button', { name: 'Tabs actions' });
+	await actions.click();
+	const menu = mainWindow.locator('.context-menu, [role="menu"]').last();
+	await mainWindow.screenshot({ path: testInfo.outputPath('tabs-menu.png') });
+	await expectBleedsIntoButton(actions, menu, 'Tabs ⋯ menu');
+});
+
 test('the workflow panel ⋯ menu bleeds into its button', async ({ electronApp, mainWindow, userDataDir }, testInfo) => {
 	test.setTimeout(120_000);
 	await wide(electronApp);

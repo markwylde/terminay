@@ -30,6 +30,13 @@ export type PopupProps = {
 	onKeyDown?: (event: KeyboardEvent) => void;
 	/** Says how the menu met its button, so the button can match it. */
 	onJoin?: (join: Join | null) => void;
+	/**
+	 * `menu` closes on Tab. `panel`, for a card, list or form, keeps Tab among
+	 * its own controls and lets shortcut chords reach the window.
+	 */
+	kind?: 'menu' | 'panel';
+	/** An element the scrim leaves uncovered, such as a menu bar whose buttons switch menus on hover. */
+	through?: RefObject<HTMLElement | null>;
 	children: ReactNode;
 };
 
@@ -54,13 +61,18 @@ export function Popup({
 	focus,
 	onKeyDown,
 	onJoin,
+	kind = 'menu',
+	through,
 	children,
 }: PopupProps) {
 	const root = useRoot();
 	const scheme = useContext(SchemeContext);
 	const wrap = useRef<HTMLDivElement>(null);
 	const [place, setPlace] = useState<Place | null>(null);
-	useOnlyOverlay(open, onClose);
+	const [hole, setHole] = useState<string | undefined>(undefined);
+	// A popup opened from inside an open one stacks on it.
+	const nested = Boolean(anchor?.current?.closest('.tds-menu-wrap, .tds-sheet'));
+	useOnlyOverlay(open, onClose, nested);
 
 	// A panel can be moved into another window, so the menu follows its button.
 	const owner = anchor?.current?.ownerDocument;
@@ -73,6 +85,13 @@ export function Popup({
 		const layer = box?.closest('.tds-layer');
 		if (!box || !layer || narrow) return;
 		const frame = layer.getBoundingClientRect();
+		// The scrim covers the layer, but leaves a hole over `through`.
+		const gap = through?.current?.getBoundingClientRect();
+		setHole(
+			gap
+				? `path(evenodd, "M0 0H${frame.width}V${frame.height}H0Z M${gap.left - frame.left} ${gap.top - frame.top}H${gap.right - frame.left}V${gap.bottom - frame.top}H${gap.left - frame.left}Z")`
+				: undefined,
+		);
 		const target = anchor?.current?.getBoundingClientRect();
 		const menu = box.firstElementChild as HTMLElement;
 		const height = menu.scrollHeight + 2;
@@ -111,7 +130,7 @@ export function Popup({
 			align,
 			anchorWidth: target.width,
 		});
-	}, [anchor, at, fit, narrow, width]);
+	}, [anchor, at, fit, narrow, width, through]);
 
 	useLayoutEffect(() => {
 		if (!open) {
@@ -134,16 +153,34 @@ export function Popup({
 	useLayoutEffect(() => {
 		tell.current?.(join);
 	}, [join]);
+	// The button takes the join itself, so a caller gives the anchor and
+	// nothing else. Set on every render, as the button may be drawn anew while
+	// open; cleared only if it is still this popup's mark.
+	useLayoutEffect(() => {
+		const button = anchor?.current;
+		if (!button || !join) return;
+		if (button.getAttribute('data-joined') !== join) button.setAttribute('data-joined', join);
+		return () => {
+			if (button.getAttribute('data-joined') === join) button.removeAttribute('data-joined');
+		};
+	});
 
 	useFocusReturn(open, focus);
 	if (!open || !host) return null;
 
 	const keys = (event: KeyboardEvent) => {
 		onKeyDown?.(event);
+		if (!event.defaultPrevented && kind === 'panel' && event.key === 'Tab') {
+			cycleTab(event);
+			event.stopPropagation();
+			return;
+		}
 		if (!event.defaultPrevented && (event.key === 'Escape' || event.key === 'Tab')) {
 			event.preventDefault();
 			onClose();
 		}
+		// A panel lets the window's shortcuts through.
+		if (kind === 'panel' && (event.ctrlKey || event.metaKey || event.altKey) && event.key !== 'Escape') return;
 		// What is behind it, a terminal above all, never sees these keys.
 		event.stopPropagation();
 	};
@@ -152,6 +189,7 @@ export function Popup({
 			<div
 				className="tds-scrim"
 				data-dim={narrow || undefined}
+				style={hole && !narrow ? { clipPath: hole } : undefined}
 				onPointerDown={(event) => {
 					// Closing must not move focus to what was pressed.
 					event.preventDefault();
@@ -212,6 +250,20 @@ export function Popup({
 		),
 		host,
 	);
+}
+
+const FOCUSABLE =
+	'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** Keeps Tab and Shift+Tab among a panel's own controls, wrapping at the ends. */
+function cycleTab(event: KeyboardEvent) {
+	const panel = (event.currentTarget as HTMLElement).querySelector<HTMLElement>('.tds-menu, .tds-sheet') ?? (event.currentTarget as HTMLElement);
+	const all = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((node) => node.getClientRects().length > 0);
+	event.preventDefault();
+	if (all.length === 0) return;
+	const now = all.indexOf(event.target as HTMLElement);
+	const next = event.shiftKey ? (now <= 0 ? all.length - 1 : now - 1) : now === -1 || now === all.length - 1 ? 0 : now + 1;
+	all[next]?.focus();
 }
 
 /** Moves focus among items with the arrows, Home, End and letters. */
