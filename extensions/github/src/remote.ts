@@ -77,7 +77,6 @@ export function tokenPageUrl(origin: string): string {
 		: `${origin}/settings/tokens`;
 }
 
-/** The host name `gh` keys an origin's login by, e.g. `github.com`. */
 /**
  * A `host[:port]` written by the user (such as `GH_HOST`), trimmed and
  * lowercased, or undefined when it is anything else: a scheme, path, user,
@@ -98,6 +97,7 @@ export function parseHostSetting(
 	return number === 443 ? (match[1] as string) : `${match[1]}:${number}`;
 }
 
+/** The host name `gh` keys an origin's login by, e.g. `github.com`. */
 export function ghHostOf(origin: string): string {
 	return new URL(origin).host;
 }
