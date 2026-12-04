@@ -2,6 +2,8 @@ import {
 	ServerDesktopClient,
 	type ServerDesktopClientTransport,
 } from '@terminay/client-core';
+import { DesignRoot } from '@terminay/design-system';
+import '@terminay/design-system/styles.css';
 import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ServerDesktopHubProvider } from '../../src/workspace/serverDesktop/ServerDesktopHub';
@@ -71,4 +73,10 @@ function Fixture() {
 
 const root = document.getElementById('server-desktop-root');
 if (root === null) throw new Error('Missing server desktop root');
-createRoot(root).render(<Fixture />);
+// Mounted as the app mounts it: inside the design system's root, which hosts
+// the shared popup the dropdown is drawn in.
+createRoot(root).render(
+	<DesignRoot>
+		<Fixture />
+	</DesignRoot>,
+);
