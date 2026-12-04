@@ -260,7 +260,7 @@
 }
 
 /* Header popovers are the shared popup joined to their button (rule 27,
-   ADR-0165): it places, frames and darkens them, and marks the button. */
+   ADR-0166): it places, frames and darkens them, and marks the button. */
 .terminal-activity-menu {
   padding: 4px;
 }

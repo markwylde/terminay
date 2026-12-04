@@ -318,7 +318,7 @@ export function useRemoteAccessController(
 		status?.webRtcStatus,
 	]);
 
-	// The menu is the shared popup (ADR-0165): it closes itself on Escape or a
+	// The menu is the shared popup (ADR-0166): it closes itself on Escape or a
 	// press outside it.
 
 	const liveQrCodeDataUrl = pairingQrCodeDataUrl ?? generatedQrCodeDataUrl;

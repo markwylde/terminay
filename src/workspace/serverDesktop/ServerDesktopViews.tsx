@@ -47,7 +47,7 @@ export function ServerDesktopButton({
 	serverLabel: string;
 	isOpen: boolean;
 	onActivate: () => void;
-	/** The button, for the dropdown to join (ADR-0165). */
+	/** The button, for the dropdown to join (ADR-0166). */
 	buttonRef?: RefObject<HTMLButtonElement | null>;
 	/** The dropdown: the shared popup joined to the button. */
 	children?: ReactNode;
@@ -401,7 +401,7 @@ export function ServerDesktopBar({
 	/** Set while the server has refused to turn off without confirmation. */
 	confirmingTurnOff?: Readonly<{ windows?: number }>;
 	onToggleMenu?: () => void;
-	/** The options button, for the menu to join (ADR-0165). */
+	/** The options button, for the menu to join (ADR-0166). */
 	menuButtonRef?: RefObject<HTMLButtonElement | null>;
 	/**
 	 * Draws the open options menu: the shared popup joined to its button. Left

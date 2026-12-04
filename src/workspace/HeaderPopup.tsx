@@ -3,7 +3,7 @@ import { type ReactNode, type RefObject, useMemo, useRef } from 'react';
 
 /**
  * A window-header popover: the shared popup joined to its header button, held
- * dark as the header is (rule 27, ADR-0165). The header's buttons stay
+ * dark as the header is (rule 27, ADR-0166). The header's buttons stay
  * pressable while it is open, so pressing its own button closes it and
  * pressing a neighbour's opens that one instead.
  */

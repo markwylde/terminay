@@ -17,7 +17,7 @@
 
 ## Repository-Level ADRs Created
 
-- openspec/adr/0165-a-panel-a-button-opens-is-the-shared-popup-anchored-to-it.md - every panel opened from a button is the shared Popup anchored to it, the popup marks its button, and no caret is drawn
+- openspec/adr/0166-a-panel-a-button-opens-is-the-shared-popup-anchored-to-it.md - every panel opened from a button is the shared Popup anchored to it, the popup marks its button, and no caret is drawn
 
 ## Notes
 

@@ -1,4 +1,4 @@
-# ADR-0165: A panel a button opens is the shared popup anchored to it, and the popup marks its button
+# ADR-0166: A panel a button opens is the shared popup anchored to it, and the popup marks its button
 
 Status: accepted
 Date: 2026-12-04
