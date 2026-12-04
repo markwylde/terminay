@@ -9,6 +9,7 @@ import {
 } from './folderLaunch';
 import { presentLocalFolderLaunch } from './nativeFolderPresentation';
 import { openLocalFolder } from '../packages/server-core/src/localFolderLaunch';
+import { writeDesktopClipboardImage } from './desktopClipboardImage';
 import { randomUUID } from 'node:crypto';
 import {
 	accessSync,
@@ -781,11 +782,7 @@ async function readClipboardImagePath(
 	if (!(payload instanceof Blob)) return null;
 	const imageBytes = Buffer.from(await payload.arrayBuffer());
 	if (imageBytes.length === 0) return null;
-	const tempDir = path.join(app.getPath('temp'), 'terminay-clipboard');
-	mkdirSync(tempDir, { recursive: true });
-	const filePath = path.join(tempDir, `clipboard-${randomUUID()}.png`);
-	writeFileSync(filePath, imageBytes);
-	return filePath;
+	return writeDesktopClipboardImage(imageBytes, app.getPath('temp'));
 }
 
 async function readTerminalClipboard(): Promise<string> {
