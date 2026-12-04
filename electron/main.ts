@@ -25,7 +25,6 @@ import {
 	rmSync,
 	statSync,
 	watch as watchFileSystemPath,
-	writeFileSync,
 } from 'node:fs';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';

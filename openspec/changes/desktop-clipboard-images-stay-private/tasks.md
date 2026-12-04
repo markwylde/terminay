@@ -11,4 +11,4 @@
 
 ## 3. Checks
 
-- [ ] 3.1 `npm run lint`, `npm run typecheck`, `npm run test:workspace-models` and `openspec validate --all` pass (pre-existing failures on `main` excepted).
+- [x] 3.1 `npm run lint`, `npm run typecheck`, `npm run test:workspace-models` and `openspec validate --all` pass (pre-existing failures on `main` excepted).

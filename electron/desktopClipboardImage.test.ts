@@ -33,7 +33,9 @@ if (posix) {
 	});
 }
 
-const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+const PNG = Uint8Array.from([
+	0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3,
+]);
 
 async function base(t: test.TestContext): Promise<string> {
 	const dir = await mkdtemp(path.join(tmpdir(), 'terminay-desktop-clipboard-'));
@@ -41,13 +43,21 @@ async function base(t: test.TestContext): Promise<string> {
 	return dir;
 }
 
-test('a clipboard image is written owner-only into an owner-only directory', { skip: !posix }, async (t) => {
+test('a clipboard image is written owner-only into an owner-only directory', {
+	skip: !posix,
+}, async (t) => {
 	const imagePath = await writeDesktopClipboardImage(PNG, await base(t));
 	assert.equal((await stat(imagePath)).mode & 0o777, 0o600, 'image file mode');
-	assert.equal((await stat(path.dirname(imagePath))).mode & 0o777, 0o700, 'image directory mode');
+	assert.equal(
+		(await stat(path.dirname(imagePath))).mode & 0o777,
+		0o700,
+		'image directory mode',
+	);
 });
 
-test('a clipboard directory another account could reach is never written into', { skip: !posix }, async (t) => {
+test('a clipboard directory another account could reach is never written into', {
+	skip: !posix,
+}, async (t) => {
 	const root = await base(t);
 	const first = await writeDesktopClipboardImage(PNG, root);
 	const directory = path.dirname(first);
@@ -68,7 +78,11 @@ test('old clipboard images are deleted', async (t) => {
 	const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
 	await utimes(old, twoDaysAgo, twoDaysAgo);
 	const recent = await writeDesktopClipboardImage(PNG, root);
-	await assert.rejects(stat(old), { code: 'ENOENT' }, 'a two-day-old clipboard image is still on disk');
+	await assert.rejects(
+		stat(old),
+		{ code: 'ENOENT' },
+		'a two-day-old clipboard image is still on disk',
+	);
 	await stat(recent);
 });
 
@@ -83,7 +97,9 @@ test('a linked clipboard directory is refused', { skip: !posix }, async (t) => {
 	assert.deepEqual(await readdir(elsewhere), []);
 });
 
-test('a data directory other accounts can write to is refused', { skip: !posix }, async (t) => {
+test('a data directory other accounts can write to is refused', {
+	skip: !posix,
+}, async (t) => {
 	const root = await base(t);
 	await chmod(root, 0o777);
 	await assert.rejects(writeDesktopClipboardImage(PNG, root), {
@@ -116,10 +132,14 @@ test('the sweep keeps recent images, files it did not name, and links', async (t
 	if (linked) assert.ok((await lstat(link)).isSymbolicLink());
 });
 
-test('the sweep leaves a missing or unsafe directory alone and never throws', { skip: !posix }, async (t) => {
+test('the sweep leaves a missing or unsafe directory alone and never throws', {
+	skip: !posix,
+}, async (t) => {
 	const missing = await base(t);
 	assert.equal(await sweepDesktopClipboardImages(missing), 0);
-	await assert.rejects(stat(desktopClipboardDirectory(missing)), { code: 'ENOENT' });
+	await assert.rejects(stat(desktopClipboardDirectory(missing)), {
+		code: 'ENOENT',
+	});
 
 	const root = await base(t);
 	const image = await writeDesktopClipboardImage(PNG, root);
