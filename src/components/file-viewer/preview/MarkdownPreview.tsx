@@ -93,9 +93,24 @@ type MarkdownPreviewProps = {
   text: string
 }
 
+const WINDOWS_DRIVE_PATH = /^([a-z]:)[\\/]/i
+
+/** The folder as a `file://` URL path ending in `/`. Every segment is
+ * percent-encoded, so no character in a folder name can end the attribute,
+ * add markup, or turn into a URL query or fragment. `\` separates segments
+ * only on a Windows drive path; elsewhere it is part of a folder's name. */
+function folderUrlPath(basePath: string): string {
+  const drive = basePath.match(WINDOWS_DRIVE_PATH)?.[1]
+  const rest = drive ? basePath.slice(drive.length) : basePath
+  const segments = rest.split(drive ? /[\\/]/ : '/').filter(Boolean).map(encodeURIComponent)
+  return `/${drive ? `${drive}/` : ''}${segments.map((segment) => `${segment}/`).join('')}`
+}
+
 function normalizeRelativeUrls(html: string, basePath: string): string {
+  const folder = escapeHtml(folderUrlPath(basePath))
+  // markdown-it has already percent-encoded and HTML-escaped the relative part.
   return html.replace(/(src|href)="(?![a-z]+:|#|\/)([^"]+)"/gi, (_match, attribute, relativePath) => {
-    const resolvedPath = `${basePath}/${relativePath}`.replace(/\/{2,}/g, '/')
+    const resolvedPath = `${folder}${relativePath}`.replace(/\/{2,}/g, '/')
     return `${attribute}="file://${resolvedPath}"`
   })
 }
