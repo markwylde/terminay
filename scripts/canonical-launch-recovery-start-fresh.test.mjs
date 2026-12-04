@@ -132,6 +132,45 @@ test('other failures keep the plain Retry document, and Start fresh does nothing
 	assert.equal(host.navigate('https://terminay.invalid/start-fresh'), false);
 });
 
+test('a store that could not be read offers Retry only, moves nothing and gives no notice (#746)', async (t) => {
+	const { createRequire, syncBuiltinESMExports } = await import('node:module');
+	const { isStateReadError, takeStateRecoveryNotices } = await import('../packages/server-core/src/durableFile.ts');
+	const fsCjs = createRequire(import.meta.url)('node:fs');
+	const root = mkdtempSync(join(tmpdir(), 'tlr-'));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const target = join(root, 'server-settings.v1.json');
+	writeFileSync(target, JSON.stringify({ version: 1 }));
+	takeStateRecoveryNotices();
+	const original = fsCjs.readFileSync;
+	fsCjs.readFileSync = function (path, ...rest) {
+		if (String(path) === target) throw Object.assign(new Error('EMFILE: too many open files'), { code: 'EMFILE' });
+		return original.call(this, path, ...rest);
+	};
+	syncBuiltinESMExports();
+	let error;
+	try {
+		loadCanonicalStateSync(target, 'server-settings');
+	} catch (caught) {
+		error = caught;
+	} finally {
+		fsCjs.readFileSync = original;
+		syncBuiltinESMExports();
+	}
+	assert.equal(isStateReadError(error), true);
+	const host = fakeWindow();
+	await showCanonicalLaunchRecovery({
+		window: host.window,
+		error,
+		retry: async () => {},
+		onDiagnostic: () => {},
+		onRecoveryState: () => {},
+	});
+	assert.doesNotMatch(host.loaded.at(-1), /Start fresh/u);
+	assert.equal(host.navigate('https://terminay.invalid/start-fresh'), false);
+	assert.deepEqual(readdirSync(root), ['server-settings.v1.json'], 'nothing is moved aside');
+	assert.deepEqual(takeStateRecoveryNotices(), [], 'no restored or started-fresh notice');
+});
+
 test('every canonical store has words for the recovery document', () => {
 	for (const store of ['workspace', 'desktop-identity', 'server-settings', 'device-settings', 'remote-access-settings', 'macros', 'automations', 'connected-servers', 'connection-profiles', 'window-layout', 'extensions']) {
 		assert.doesNotMatch(stateUnreadableMessage(store), /saved state is/u, store);
