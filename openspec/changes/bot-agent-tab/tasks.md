@@ -22,6 +22,6 @@
 
 ## 5. Tests and checks
 
-- [ ] 5.1 Update existing E2E tests and helpers for the new tab and autosave; verify `npm run test:e2e -- e2e/bots.spec.ts` passes.
+- [x] 5.1 Update existing E2E tests and helpers for the new tab and autosave; verify `npm run test:e2e -- e2e/bots.spec.ts` passes.
 - [x] 5.2 Run lint, typecheck, unit tests and `npm run check:ui`; verify all pass with no count rising.
-- [ ] 5.3 Capture before/after screenshots of Profile and the Agent tab for each Claude Code sign-in way; verify they show only the chosen way's controls and attach them to the pull request.
+- [x] 5.3 Capture before/after screenshots of Profile and the Agent tab for each Claude Code sign-in way; verify they show only the chosen way's controls and attach them to the pull request.

@@ -469,6 +469,7 @@ test.describe('Home: Bots', () => {
 			'Check again',
 		);
 		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await tab.locator('[data-terminay-bot-config-tab="profile"]').click();
 		// The shared confirmation is answered yes by the harness.
 		await tab.locator('[data-terminay-bot-delete-home]').check();
 		await tab.locator('[data-terminay-bot-delete]').click();
@@ -995,6 +996,8 @@ test.describe('Home: Bots', () => {
 		expect(await remembered('botThread')).toBe(516);
 		// Room lost mid-drag bounds what the release sets.
 		await setTabWidth('');
+		// Measure the edge only once the panel is back at its chosen width.
+		await expect.poll(() => widthOf(panel)).toBe(516);
 		const edge = await centre(separator);
 		await mainWindow.mouse.move(edge.x, edge.y);
 		await mainWindow.mouse.down();
@@ -2456,6 +2459,7 @@ test.describe('Home: Bots', () => {
 		expect(existsSync(home)).toBe(true);
 
 		await tab.locator('[data-terminay-bot-mode-button="configure"]').click();
+		await tab.locator('[data-terminay-bot-config-tab="profile"]').click();
 		// The shared confirmation is answered yes by the harness.
 		await expect(
 			tab.locator('[data-terminay-bot-delete-home]'),
