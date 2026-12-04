@@ -298,7 +298,7 @@ Stop SHALL revoke the execution capability, close the execution and retain its d
 
 An agent SHALL be closed whenever its session ends or is suspended, and whenever its bot stops. Closing SHALL first close the agent's input, then end its process group after 5 seconds. An agent SHALL count as closed only once its process group is confirmed gone.
 
-Each session SHALL run under a root supervisor that leads its process group for the whole session. That supervisor SHALL hold a root-only record of the group, the leader's start time, and a random session nonce, and SHALL retire the record once the group is empty. A signal SHALL be sent to a group only while its recorded leader is alive with a matching start time. Otherwise, it SHALL be sent only to processes that are in that group and carry the session's nonce, so that a reused group number never reaches unrelated work. The session view SHALL say that a process the agent moved into its own process group is not ended by Stop, but is ended by stopping the bot.
+Each session SHALL run under a root supervisor that leads its own kernel session for the whole session. The session's processes are every process in that kernel session, whatever its process group. Ending a session's process group, wherever this specification requires it, SHALL end all of the session's processes. When the session runs on a terminal, that terminal SHALL be the kernel session's controlling terminal, and the session's command SHALL lead its foreground process group, so terminal signals reach the command and never the supervisor. A command stopped by Ctrl+Z that has no shell to resume it SHALL be continued, so its terminal never hangs. The supervisor SHALL hold a root-only record of its process id, the leader's start time, and a random session nonce, and SHALL retire the record once no session process remains. A signal SHALL be sent to the session's processes only while the recorded leader is alive with a matching start time. Otherwise, it SHALL be sent only to processes that are in that kernel session and carry the session's nonce, so that a reused session number never reaches unrelated work. The session view SHALL say that a command that detached into a session of its own is not ended by Stop, but is ended by stopping the bot.
 
 A turn SHALL have no maximum duration, except a remember execution's. The server SHALL run no timer that ends a turn other than the bound that Remembering rules sets for a remember execution, and SHALL launch each agent with its own background-work time limit turned off, so a session runs until its work ends, it fails, or it is stopped. A remember execution that reaches its bound SHALL be stopped as Stop requires, with the same process-group cleanup.
 
@@ -408,6 +408,21 @@ Desktop-owned graphical applications SHALL remain outside execution process grou
 
 - **WHEN** a remember execution has run for 2 minutes while a chat execution of the same bot has run for 3 hours
 - **THEN** the remember execution is stopped with its process group ended and confirmed, and the chat execution keeps running
+
+#### Scenario: A job in its own process group is still ended
+
+- **WHEN** a session's command starts a job in a process group of its own, and the session's process group is then ended
+- **THEN** that job no longer runs and the session's record is retired
+
+#### Scenario: Ctrl+C on a terminal session without job control
+
+- **WHEN** a session runs a plain command on a terminal, such as a device sign-in, and the user presses Ctrl+C
+- **THEN** the command ends, the supervisor completes its cleanup, and the session's record is retired
+
+#### Scenario: Ctrl+Z in a terminal session without a shell
+
+- **WHEN** a session runs a plain command on a terminal, such as a device sign-in, and the user presses Ctrl+Z
+- **THEN** the command keeps running and the terminal stays usable
 
 ### Requirement: Sessions survive a server restart as records
 

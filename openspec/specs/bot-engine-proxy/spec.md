@@ -14,7 +14,7 @@ Each bot SHALL receive a Docker-compatible Unix socket at /var/run/docker.sock w
 - **THEN** the command can reach the shared engine without enabling socket sharing
 
 ### Requirement: Creation is attributed at the API boundary
-The proxy SHALL inject the owning server ID, bot ID and workload marker into Docker-compatible container, network and volume creation requests, and native Podman equivalents. It SHALL preserve unrelated labels, including Compose metadata, and override caller-supplied Terminay ownership labels. The caller SHALL not choose the proxy identity. Existing resources SHALL not be relabelled by ordinary control operations.
+The proxy SHALL inject the owning server ID, bot ID and workload marker into Docker-compatible container, network and volume creation requests, and native Podman equivalents. It SHALL preserve unrelated labels, including Compose metadata, and override caller-supplied Terminay ownership labels. The caller SHALL not choose the proxy identity. Attribution covers requests made through the proxy; it is bookkeeping, not enforcement, and a bot that is root in its own container can reach the engine without it. Existing resources SHALL not be relabelled by ordinary control operations.
 
 #### Scenario: Compose and a direct API client create containers
 - **WHEN** Compose or a direct API client creates a container through a bot's socket
@@ -23,6 +23,11 @@ The proxy SHALL inject the owning server ID, bot ID and workload marker into Doc
 #### Scenario: Two bots create workloads
 - **WHEN** two bots create containers concurrently through their own sockets
 - **THEN** each new container carries its creating bot's identity
+
+#### Scenario: Root in the bot's container bypasses the proxy
+
+- **WHEN** a bot, as root in its own container, creates a container through the engine socket the proxy itself uses
+- **THEN** that container carries no bot attribution and does not appear in the bot's Containers view
 
 ### Requirement: Shared engine control remains unrestricted
 The proxy SHALL pass through operations on other containers and SHALL not filter engine lists by ownership. Attribution SHALL not be presented as a security sandbox. A request made through one bot's proxy to start, stop, inspect, exec into or remove an existing container SHALL preserve that container's labels.
