@@ -9,6 +9,7 @@ The orphaned `file:*` handlers are still registered on every Desktop window. The
 - Remove the Desktop `file:*` IPC handlers (`file:get-info`, `file:read-bytes`, `file:read-text`, `file:save`, `file:get-text-metadata`, `file:read-text-lines`, `file:save-sparse`, `file:watch`, `file:unwatch`, `file:get-preview-source`, `file:get-git-repo-info`, `file:get-git-diff`) and the services only they used: `FileWatchService`, `GitDiffService`, and every `FileBufferService` method except the bounded sparse save that the embedded server's `file.saveSparse` command still uses.
 - Remove the tests that exercised only that dead code. Keep the tests for the live sparse save and the renderer's diff row models.
 - Add a server file-session test on real disk proving that a save through a symlink writes the target and keeps the link, and that dangling or out-of-project links are refused and left in place.
+- Add a guard test, run in CI, that no Desktop main-process source registers a `file:*` IPC channel.
 - Specify both behaviours in the file viewer spec.
 
 ## Capabilities
@@ -24,5 +25,5 @@ None.
 ## Impact
 
 - `electron/main.ts`, `electron/fileViewer/{ipc,fileWatchService,gitDiffService,fileBufferService}.ts`.
-- Tests: `scripts/file-viewer-performant.test.mjs`, `scripts/file-viewer-diff.test.mjs`, `scripts/file-viewer-shared-client.test.mjs`, `scripts/trusted-ipc-sender.test.mjs`, `scripts/git-worktree-status.test.mjs` (deleted), `package.json` scripts; new `packages/server-core/test/file-save-through-symlink.test.mjs`, which runs in CI through `test:workspaces`.
+- Tests: `scripts/file-viewer-performant.test.mjs`, `scripts/file-viewer-diff.test.mjs`, `scripts/file-viewer-shared-client.test.mjs`, `scripts/trusted-ipc-sender.test.mjs`, `scripts/git-worktree-status.test.mjs` (deleted), new `scripts/desktop-no-file-ipc.test.mjs` in `test:security-boundaries`, `package.json` scripts; new `packages/server-core/test/file-save-through-symlink.test.mjs`, which runs in CI through `test:workspaces`.
 - No user-visible behaviour changes: nothing called the removed channels.

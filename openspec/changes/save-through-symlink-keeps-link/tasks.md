@@ -14,6 +14,8 @@
 
 - [x] 3.1 Trim tests of deleted code from `scripts/file-viewer-performant.test.mjs`, `scripts/file-viewer-diff.test.mjs`, `scripts/file-viewer-shared-client.test.mjs` and `scripts/trusted-ipc-sender.test.mjs`, delete `scripts/git-worktree-status.test.mjs` and its `package.json` script; verify each remaining file passes under bounded `node --test`
 
+- [x] 3.2 Add `scripts/desktop-no-file-ipc.test.mjs` to `test:security-boundaries` (run by `npm run smoke` in CI) asserting no `electron/` source registers a `file:*` IPC channel; verify it fails against `origin/main`'s `electron/` and passes on the branch
+
 ## 4. Checks
 
 - [x] 4.1 Verify `npm run lint`, `npx tsc -p . --noEmit` (root) and `openspec validate --all` pass

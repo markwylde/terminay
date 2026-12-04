@@ -89,13 +89,3 @@ test('all direct and modular privileged IPC registrations establish provenance',
     }
   }
 })
-
-test('the Desktop main process registers no direct file channel', async () => {
-  const { readdir } = await import('node:fs/promises')
-  const sources = (await readdir(new URL('../electron/', import.meta.url), { recursive: true }))
-    .filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts'))
-  for (const name of sources) {
-    const source = await readFile(new URL(`../electron/${name}`, import.meta.url), 'utf8')
-    assert.doesNotMatch(source, /ipcMain\.(?:handle|on)\(\s*'file:/u, `${name} registers a file:* IPC channel`)
-  }
-})
