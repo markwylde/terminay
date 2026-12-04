@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
+import { useContentZoomLevel } from '../../host/contentZoom';
 
 /** Writes a textarea's content height; its CSS `min-height`/`max-height` clamp it. */
 export function fitTextarea(element: HTMLTextAreaElement) {
@@ -11,7 +12,8 @@ export function fitTextarea(element: HTMLTextAreaElement) {
 /**
  * Sizes a textarea to its text whenever `value` changes and whenever its
  * width changes (the text re-wraps). Height-only resizes are ignored, so the
- * height it writes does not feed back into the observer.
+ * height it writes does not feed back into the observer. Content zoom
+ * changes the text's size, so a new zoom level refits it too.
  */
 export function useFitTextarea(value: string) {
 	const element = useRef<HTMLTextAreaElement | null>(null),
@@ -31,8 +33,9 @@ export function useFitTextarea(value: string) {
 		});
 		observer.current.observe(next);
 	}, []);
+	const zoomLevel = useContentZoomLevel();
 	useLayoutEffect(() => {
 		if (element.current) fitTextarea(element.current);
-	}, [value]);
+	}, [value, zoomLevel]);
 	return ref;
 }
