@@ -239,7 +239,7 @@ test('the panel shows notes Full, cut to 2 lines, or for Current only, and remem
 	await expectInside(optionsButton(narrow), narrow);
 	await expectInside(narrow.getByRole('button', { name: 'Collapse workflow' }), narrow);
 	await optionsButton(narrow).click();
-	await expectInside(workflowMenuFrame(narrow), mainWindow.locator('body'));
+	await expectInside(workflowMenuFrame(narrow), mainWindow.locator('.tds-layer').first());
 	await mainWindow.screenshot({ path: testInfo.outputPath('notes-panel-200px-menu.png') });
 	await mainWindow.keyboard.press('Escape');
 	await narrow.screenshot({ path: testInfo.outputPath('notes-panel-200px.png') });
@@ -325,7 +325,7 @@ test('in a narrow pane the overlay takes a density from the keyboard without rea
 	await options.focus();
 	await mainWindow.keyboard.press('ArrowDown');
 	await expect(workflowMenu(overlay).getByRole('menuitemradio', { name: /Vertical/u })).toBeFocused();
-	await expectInside(workflowMenuFrame(overlay), mainWindow.locator('body'));
+	await expectInside(workflowMenuFrame(overlay), mainWindow.locator('.tds-layer').first());
 	for (let index = 0; index < 4; index += 1) await mainWindow.keyboard.press('ArrowDown');
 	await expect(densityItem(overlay, 'current')).toBeFocused();
 	await mainWindow.keyboard.press('Enter');
