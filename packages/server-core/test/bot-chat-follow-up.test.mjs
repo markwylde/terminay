@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { runtime, until } from './fixtures/bot-test-runtime.mjs';
+import { BOT_CHAT_FOLLOW_UP } from '../dist/botService/native.js';
 
 // #800: a chat session that ends without posting is asked once whether the
 // user expects a reply.
@@ -109,4 +110,9 @@ test('no follow-up for a non-chat trigger that ends silently', async (t) => {
 	await s.ended(sessionId);
 	assert.equal(s.record(sessionId).state, 'completed');
 	assert.equal(s.followUps().length, 0);
+});
+
+test('the follow-up says to reply in the thread of the message being answered (#817)', () => {
+	assert.match(BOT_CHAT_FOLLOW_UP, /^Just checking:/);
+	assert.match(BOT_CHAT_FOLLOW_UP, /post it with chat_post now, in the thread of the message you're answering/);
 });

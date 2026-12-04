@@ -77,9 +77,10 @@ function setup(t) {
 			state.onRedact?.();
 			return text.replaceAll('hunter2', '[redacted]');
 		},
-		postBotMessage: async (id, text, key) => {
+		postBotMessage: async (id, text, key, _captured, threadId) => {
 			runtime.assert(id);
-			return messages.post(sessions.get(id).botId, 'bot', text, id, key);
+			await state.beforePost?.(threadId);
+			return messages.post(sessions.get(id).botId, 'bot', text, id, key, [], [], threadId);
 		},
 	};
 	runtime = new BotExecutionRuntime(
@@ -115,7 +116,7 @@ function setup(t) {
 		});
 	const posts = () =>
 		messages.list(bot, { limit: 25 }).items.filter((m) => m.author === 'bot');
-	return { runtime, sessions, state, create, fromTrigger, posts };
+	return { runtime, sessions, messages, state, create, fromTrigger, posts };
 }
 
 test('outcome_report is listed with a bounded schema', () => {
@@ -354,7 +355,10 @@ test('a chat execution that needs a human posts once and records no blocker', as
 		key: 'b',
 	});
 	assert.equal(two.posted, false);
-	assert.equal(r.posts().length, 1);
+	// The one post is a reply in the request's thread (#817).
+	const request = r.sessions.get(chat.id).origin.messageId;
+	assert.equal(r.posts().length, 0);
+	assert.equal(r.messages.list(bot, { threadId: request }).items.filter((m) => m.author === 'bot').length, 1);
 	assert.equal(r.state.triggers[0].blocker, undefined);
 	assert.equal(r.sessions.get(chat.id).outcome.reason, 'Still no access');
 });
@@ -436,4 +440,48 @@ test('briefings list temporary failures with attempts, outcomes and triggers wai
 	});
 	assert.equal(detail.startupFailure.code, 'adapter-timeout');
 	assert.equal(detail.attempts, 4);
+});
+
+test('a chat execution needing a human posts in the thread of its request (#817)', async (t) => {
+	const r = setup(t);
+	const a = r.create();
+	const request = r.sessions.get(a.id).origin.messageId;
+	const result = await r.runtime.call(a.id, 'outcome_report', {
+		disposition: 'needs-human',
+		reason: 'No password',
+		action: 'Add it',
+		key: 'k',
+	});
+	assert.equal(result.posted, true);
+	const post = r.messages.list(bot, { threadId: request }).items.find((m) => m.author === 'bot');
+	assert.ok(post, 'the post is a reply in the request thread');
+	assert.equal(r.messages.get(bot, post.id).threadId, request);
+});
+
+test('a check-in needing a human posts in the watched request thread', async (t) => {
+	const r = setup(t), watched = r.create();
+	const request = r.sessions.get(watched.id).origin.messageId;
+	const a = r.create({ kind: 'check-in', watchedSessionId: watched.id, runningMinutes: 15 });
+	await r.runtime.call(a.id, 'outcome_report', { disposition: 'needs-human', reason: 'x', action: 'y', key: 'k' });
+	assert.equal(r.messages.list(bot, { threadId: request }).items.filter((m) => m.author === 'bot').length, 1);
+});
+
+test('a needs-human post whose thread is deleted meanwhile goes top-level', async (t) => {
+	const r = setup(t), a = r.create();
+	const request = r.sessions.get(a.id).origin.messageId;
+	r.state.beforePost = (threadId) => {
+		if (threadId) r.messages.edit(bot, request, r.messages.get(bot, request).revision, null);
+	};
+	const result = await r.runtime.call(a.id, 'outcome_report', { disposition: 'needs-human', reason: 'x', action: 'y', key: 'k' });
+	assert.equal(result.posted, true);
+	assert.equal(r.posts().length, 1);
+});
+
+test('a trigger-less needs-human from an execution without a request posts top-level', async (t) => {
+	const r = setup(t);
+	const a = r.create({ kind: 'check-in', watchedSessionId: r.fromTrigger().id, runningMinutes: 15 });
+	await r.runtime.call(a.id, 'outcome_report', { disposition: 'needs-human', reason: 'x', action: 'y', key: 'k' });
+	const post = r.messages.list(bot).items.find((m) => m.author === 'bot');
+	assert.ok(post, 'the post is top-level');
+	assert.equal(post.threadId, undefined);
 });

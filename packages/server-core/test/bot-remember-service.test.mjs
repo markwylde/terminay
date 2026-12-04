@@ -219,6 +219,8 @@ test('the reply is dispatched first and exactly as it is with remembering off', 
 			},
 			prompt: prompt
 				.replace(/"executionId":"[a-z0-9]{24}"/g, '')
+				// The briefing names the trigger message's ID in prose (#817).
+				.replace(/\b[a-f0-9]{24}\b/g, '<id>')
 				.replace(/"now":"[^"]+"/g, '')
 				.replace(/"id":"[a-z0-9]{24}"/g, '')
 				.replace(/"botId":"[a-z0-9]{12}"/g, '')
