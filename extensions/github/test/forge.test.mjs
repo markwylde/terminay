@@ -29,11 +29,76 @@ const credentials = (stored = {}) => ({
 	onAvailable: () => ({ dispose() {} }),
 });
 
+/**
+ * The fields of a GraphQL document that share a response name in one selection
+ * set but differ in name or arguments. GitHub rejects such a document as a
+ * whole (OverlappingFieldsCanBeMerged) and answers with errors and no data.
+ * Inline fragments are checked together with the selection set they sit in,
+ * which is stricter than GraphQL for fragments on different object types.
+ */
+function fieldConflicts(document) {
+	const tokens = document.match(/\.\.\.|"(?:[^"\\]|\\.)*"|[A-Za-z_][A-Za-z0-9_]*|-?\d+(?:\.\d+)?|[{}():$!,[\]=]/gu) ?? [];
+	let at = tokens.indexOf('{');
+	if (at < 0) throw new Error('document has no selection set');
+	const conflicts = [];
+	const unbalanced = () => {
+		if (at >= tokens.length) throw new Error('document ends inside a selection set');
+	};
+	const balanced = (open, close) => {
+		const start = at;
+		let depth = 0;
+		do {
+			unbalanced();
+			if (tokens[at] === open) depth += 1;
+			else if (tokens[at] === close) depth -= 1;
+			at += 1;
+		} while (depth > 0);
+		return tokens.slice(start, at).join(' ');
+	};
+	const selectionSet = (seen = new Map()) => {
+		at += 1;
+		for (;;) {
+			unbalanced();
+			if (tokens[at] === '}') break;
+			if (tokens[at] === '...') {
+				at += tokens[at + 1] === 'on' ? 3 : 1;
+				if (tokens[at] !== '{') throw new Error('named fragment spreads are not supported');
+				selectionSet(seen);
+				continue;
+			}
+			let name = tokens[at++];
+			const responseName = name;
+			if (tokens[at] === ':') {
+				name = tokens[at + 1];
+				at += 2;
+			}
+			const args = tokens[at] === '(' ? balanced('(', ')') : '';
+			if (tokens[at] === '{') selectionSet();
+			const field = `${name}${args}`;
+			const earlier = seen.get(responseName);
+			if (earlier !== undefined && earlier !== field) conflicts.push(`${responseName}: ${earlier} vs ${field}`);
+			seen.set(responseName, field);
+		}
+		at += 1;
+	};
+	selectionSet();
+	return conflicts;
+}
+
 function graphqlFetch(answer) {
 	const calls = [];
 	const fetch = async (url, init) => {
 		const body = JSON.parse(init.body);
 		calls.push({ url, body, authorization: init.headers.authorization });
+		const conflicts = fieldConflicts(body.query);
+		if (conflicts.length > 0) {
+			return {
+				status: 200,
+				ok: true,
+				headers: { get: () => null },
+				json: async () => ({ data: null, errors: conflicts.map((message) => ({ message: `Fields conflict: ${message}` })) }),
+			};
+		}
 		const value = await answer(body, calls.length);
 		const status = value?.status ?? 200;
 		const headers = value?.headers ?? {};
@@ -165,14 +230,48 @@ test('detail reads the body and recent comments', async () => {
 				__typename: 'Issue',
 				url: `${GH}/acme/app/issues/9`,
 				body: 'Body',
-				comments: { totalCount: 1, nodes: [{ author: { login: 'c' }, createdAt: '2026-11-02T00:00:00Z', body: 'hi' }] },
+				comments: { totalCount: 1 },
+				recentComments: { nodes: [{ author: { login: 'c' }, createdAt: '2026-11-02T00:00:00Z', body: 'hi' }] },
 			},
 		},
 	}));
 	const source = createGitHubForgeSource({ fetch, probe: { isGitHub: async () => true }, cli: store, credentials: credentials() });
 	const detail = await source.detail({ kind: 'issue', origin: GH, owner: 'acme', name: 'app', number: 9 }, signal);
+	assert.equal(detail.summary.comments, 1);
 	assert.equal(detail.body, 'Body');
 	assert.deepEqual(detail.comments, [{ author: 'c', createdAt: '2026-11-02T00:00:00Z', body: 'hi' }]);
+});
+
+test('the conflict check throws on a document it cannot finish reading', () => {
+	assert.throws(() => fieldConflicts('{ a { b }'), /ends inside a selection set/u);
+	assert.throws(() => fieldConflicts('{ a(x: 1 }'), /ends inside a selection set/u);
+	assert.deepEqual(fieldConflicts('{ a b: a }'), []);
+	assert.deepEqual(fieldConflicts('{ a(x: 1) a }'), ['a: a( x : 1 ) vs a']);
+	assert.deepEqual(fieldConflicts('{ n { a(x: 1) ... on T { a } } }'), ['a: a( x : 1 ) vs a']);
+	assert.deepEqual(fieldConflicts('{ n { ... { a(x: 1) } ... on T { a(x: 1) } } }'), []);
+	assert.throws(() => fieldConflicts('{ n { ...Item } }'), /named fragment spreads/u);
+});
+
+test('detail asks GitHub a query it accepts, keeping the comment count and recent comments apart', async () => {
+	const { store } = cli({ env: { GH_TOKEN: 'env' } });
+	const { fetch, calls } = graphqlFetch(() => ({
+		repository: {
+			issueOrPullRequest: {
+				...pull(7),
+				comments: { totalCount: 14 },
+				body: 'PR body',
+				recentComments: { nodes: [{ author: { login: 'r' }, createdAt: '2026-11-03T00:00:00Z', body: 'looks good' }] },
+			},
+		},
+	}));
+	const source = createGitHubForgeSource({ fetch, probe: { isGitHub: async () => true }, cli: store, credentials: credentials() });
+	const detail = await source.detail({ kind: 'pullRequest', origin: GH, owner: 'acme', name: 'app', number: 7 }, signal);
+	const { query } = calls.at(-1).body;
+	assert.deepEqual(fieldConflicts(query), []);
+	assert.match(query, /recentComments: comments\(last: 10\)/u);
+	assert.equal(detail.summary.comments, 14);
+	assert.equal(detail.body, 'PR body');
+	assert.deepEqual(detail.comments, [{ author: 'r', createdAt: '2026-11-03T00:00:00Z', body: 'looks good' }]);
 });
 
 test('claim recognises GitHub remotes only', async () => {
