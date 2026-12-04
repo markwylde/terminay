@@ -64,7 +64,11 @@ transport or security boundary.
   `this.loading`, and later callers await the same promise. A failed load clears
   it so the next call retries. `current` and `loaded` are set only after a
   needed migration commit succeeds. Before, a failed migration commit left an
-  unpersisted state in memory. `load()` is not put on the update queue: it would
+  unpersisted state in memory. The success audit runs after that, outside the
+  failure branch, so a failed audit write is not recorded as a failed migration.
+  `load()` returns the latest committed state, which may already include an
+  update that committed while the migration audit was being written.
+  `load()` is not put on the update queue: it would
   deadlock when `apply()` calls it from inside the queue.
   *Alternative:* load eagerly in the constructor (it cannot be awaited, and
   constructor errors are unhandled).

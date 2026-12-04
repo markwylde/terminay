@@ -9,10 +9,10 @@
 
 ## 3. Load once
 
-- [x] 3.1 Make `load()` share one in-flight promise, cleared on failure, and set `current`/`loaded` only after a needed migration commit succeeds. Verified: a new test with two concurrent `load()` calls on legacy settings backs up and commits once, and both see the same revision. A failed migration commit leaves the repository unloaded, and the next `load()` retries.
+- [x] 3.1 Make `load()` share one in-flight promise, cleared on failure, and set `current`/`loaded` only after a needed migration commit succeeds. Also run the success audit outside the failure branch and return the latest committed state from `load()`. Verified: a new test with two concurrent `load()` calls on legacy settings backs up and commits once, and both see the same revision. A failed migration commit leaves the repository unloaded, and the next `load()` retries. A failed success audit is not recorded as `ok: false`, and a load that finishes after an update returns the update's revision.
 
 ## 4. Regression
 
 - [x] 4.1 Build with `npx turbo run build --filter=@terminay/server-core...`, then run `settings.test.mjs`, `settings-protocol.test.mjs` and `settings-concurrency.test.mjs` with `node --test --test-force-exit --test-timeout=120000`. Verified: all pass.
 - [x] 4.2 Run the full server-core suite (`npm run test:ci -w @terminay/server-core`), `npm run lint` and the server-core typecheck. Verified: all pass.
-- [ ] 4.3 Run `openspec validate --all`. Verified: no errors.
+- [x] 4.3 Run `openspec validate --all`. Verified: no errors.

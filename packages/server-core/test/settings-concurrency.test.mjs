@@ -146,3 +146,36 @@ test("a failed migration commit leaves settings unloaded so the next load retrie
   assert.equal(loaded.settings.shell.program, "/bin/zsh");
   assert.equal(backend.calls.filter((call) => call === "load").length, 2);
 });
+
+test("a load that finishes after an update has committed returns the update's revision", async () => {
+  const backend = legacyBackend();
+  let releaseAudit;
+  let auditStarted;
+  const auditRunning = new Promise((resolve) => { auditStarted = resolve; });
+  backend.audit = () => { auditStarted(); return new Promise((resolve) => { releaseAudit = resolve; }); };
+  const repository = new ServerSettingsRepository(backend);
+
+  const loading = repository.load();
+  await auditRunning; // the migration is committed; its audit is still running
+  const applied = await repository.set("shell.extraArgs", "--login");
+  releaseAudit();
+  const loaded = await loading;
+
+  assert.equal(applied.ok, true);
+  assert.equal(loaded.revision, applied.revision);
+  assert.equal(loaded.settings.shell.extraArgs, "--login");
+});
+
+test("a failed audit after a committed migration is not recorded as a failed migration", async () => {
+  const backend = legacyBackend();
+  const audits = [];
+  backend.audit = async (outcome) => {
+    audits.push(outcome.ok);
+    if (outcome.ok) throw new Error("audit log full");
+  };
+  const repository = new ServerSettingsRepository(backend);
+
+  await assert.rejects(repository.load(), /audit log full/);
+  assert.deepEqual(audits, [true]);
+  assert.equal(repository.state.settings.shell.program, "/bin/zsh");
+});

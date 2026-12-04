@@ -36,7 +36,10 @@ export class ServerSettingsRepository {
 		this.loading ??= this.loadNow().finally(() => {
 			this.loading = undefined;
 		});
-		return cloneSettings(await this.loading);
+		const state = await this.loading;
+		// An update may have committed while the load was finishing; callers
+		// get the latest committed state.
+		return cloneSettings(this.current ?? state);
 	}
 
 	private async loadNow(): Promise<ServerSettingsState> {
@@ -57,15 +60,6 @@ export class ServerSettingsRepository {
 			try {
 				await this.backend.backup(cloneSettings(raw));
 				await this.backend.commit(state);
-				// Keep the migrated state only once it is durable.
-				this.current = state;
-				this.loaded = true;
-				await this.backend.audit?.({
-					action: 'migration',
-					ok: true,
-					fromSchema,
-					toSchema: SETTINGS_SCHEMA_VERSION,
-				});
 			} catch (error) {
 				await this.backend.audit?.({
 					action: 'migration',
@@ -75,6 +69,16 @@ export class ServerSettingsRepository {
 				});
 				throw error;
 			}
+			// Keep the migrated state only once it is durable. A failure to
+			// record the audit after that does not undo the migration.
+			this.current = state;
+			this.loaded = true;
+			await this.backend.audit?.({
+				action: 'migration',
+				ok: true,
+				fromSchema,
+				toSchema: SETTINGS_SCHEMA_VERSION,
+			});
 			return state;
 		}
 		this.current = state;
