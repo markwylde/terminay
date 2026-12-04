@@ -2686,6 +2686,8 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 			}
 			return serverTerminalAuthority.composition.core.accept(transport, {
 				authenticatedClient,
+				// The hosted route crosses a network (ADR-0168).
+				compressFrames: true,
 			});
 		},
 		getUiArchive: async () => {

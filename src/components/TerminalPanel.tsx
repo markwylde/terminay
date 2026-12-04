@@ -126,6 +126,7 @@ import {
 } from './terminalDropInteraction';
 import { degradedTerminalBanner } from './degradedTerminalBanner';
 import { endedTerminalNotice, replayEndedTerminal } from './endedTerminalReplay';
+import { holdsTerminalAttachment } from './terminalParking';
 import { selectedPathCandidate } from './terminalSelectedPath';
 import {
 	formatTerminalExitNotice,
@@ -259,6 +260,10 @@ export interface TerminalPanelClientContextValue {
 	readonly reportConnectionHydrationFailed?: (error: unknown) => void;
 	/** Changes when a recovered connection needs a fresh workspace tree. */
 	readonly connectionGeneration?: string;
+	/** A terminal off screen holds no attachment on this connection: it is a
+	 * network connection, and a hidden terminal's output is bytes nobody sees
+	 * (ADR-0168). */
+	readonly parkOffscreenTerminals?: boolean;
 	readonly serverCapabilities?: readonly string[];
 	/** Open a file as a tab of the folder these panels belong to. With a grant
 	 * the tab is read-only and reads only that file (ADR-0160). */
@@ -627,6 +632,20 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 	workspaceVisibleRef.current = isWorkspaceVisible;
 	const deferFitRef = useRef<(force: boolean) => void>(() => {});
 	const resumeDeferredFitRef = useRef<() => void>(() => {});
+	// On a network connection a terminal off screen holds no attachment: it
+	// keeps its emulator and rendered position, and resumes from there when it
+	// is shown (ADR-0168). Hidden tabs and background workspaces stay mounted,
+	// so being mounted says nothing about being seen.
+	const [isPanelVisible, setIsPanelVisible] = useState(
+		() => props.api.isVisible,
+	);
+	useEffect(() => {
+		setIsPanelVisible(props.api.isVisible);
+		const disposable = props.api.onDidVisibilityChange((event) =>
+			setIsPanelVisible(event.isVisible),
+		);
+		return () => disposable.dispose();
+	}, [props.api]);
 	const terminalPresentationActionRef = useRef<() => Promise<void>>(() =>
 		Promise.resolve(),
 	);
@@ -680,6 +699,36 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 	);
 	const { settings, settingsClient } = useTerminalSettings();
 	const terminalClientContext = useContext(TerminalPanelClientContext);
+	const parkOffscreenTerminals =
+		terminalClientContext?.parkOffscreenTerminals === true;
+	const holdsAttachment = holdsTerminalAttachment({
+		parkOffscreenTerminals,
+		workspaceVisible: isWorkspaceVisible,
+		panelVisible: isPanelVisible,
+	});
+	const holdsAttachmentRef = useRef(holdsAttachment);
+	holdsAttachmentRef.current = holdsAttachment;
+	const parkServerAttachmentRef = useRef<() => void>(() => {});
+	const unparkServerAttachmentRef = useRef<() => void>(() => {});
+	useEffect(() => {
+		if (holdsAttachment) unparkServerAttachmentRef.current();
+		else parkServerAttachmentRef.current();
+	}, [holdsAttachment]);
+	// A parked terminal whose session ends attaches, so its trailing output,
+	// exit and auto-close arrive as they would on screen.
+	const parkedWorkspaceStore = terminalClientContext?.workspaceSnapshotStore;
+	useEffect(() => {
+		if (parkedWorkspaceStore === undefined) return;
+		const sessionId = props.params.sessionId;
+		const status = (
+			snapshot: typeof parkedWorkspaceStore.snapshot,
+		): string | undefined => snapshot?.terminalSessions[sessionId]?.status;
+		if (status(parkedWorkspaceStore.snapshot) === 'exited')
+			unparkServerAttachmentRef.current();
+		return parkedWorkspaceStore.subscribeSelection(status, (next) => {
+			if (next === 'exited') unparkServerAttachmentRef.current();
+		});
+	}, [parkedWorkspaceStore, props.params.sessionId]);
 	const mcpApprovals = useTerminalMcpApprovals(
 		terminalClientContext?.serverId,
 		props.params.sessionId,
@@ -1567,6 +1616,8 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 			setIsTerminalHydrating(false);
 		}
 		let panelAttachment: TerminalPanelAttachment | null = null;
+		// True while this panel is off screen and has let its attachment go.
+		let parked = false;
 		const bindingFence = new TerminalPanelBindingFence();
 		let activeBinding: TerminalPanelBinding | null = null;
 		let presentationRenewTimer: number | null = null;
@@ -2568,6 +2619,13 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 				clientId: replacementClientId,
 			}) => {
 				if (dataReplayDisposed) return;
+				if (parked) {
+					// Nothing to rebind: the replacement client is used when this
+					// panel is next shown.
+					currentAttachClient = replacementClient;
+					currentAttachClientId = replacementClientId;
+					return;
+				}
 				reportTerminalRebindDiagnostic(sessionId, 'started');
 				serverAttachmentFailed = false;
 				recoveryController.reset();
@@ -2597,16 +2655,69 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 					recovery: false,
 				});
 			};
-			if (terminalSessionUnavailable) {
-				retryServerAttachmentRef.current = () => {};
-				rebindServerAttachmentRef.current = () => {};
-			} else {
+			const attachFirstPresentation = () =>
 				attachServerTerminal({
 					fromPosition: 0,
 					freshPresentation: true,
 					forceResume: false,
 					recovery: false,
 				});
+			// Let the attachment go while off screen. The emulator, its buffer and
+			// the rendered position stay; input is held for the next attachment.
+			parkServerAttachmentRef.current = () => {
+				if (dataReplayDisposed || parked) return;
+				parked = true;
+				recoveryController.reset();
+				if (recoveryDeadlineTimer !== null)
+					window.clearTimeout(recoveryDeadlineTimer);
+				recoveryDeadlineTimer = null;
+				if (presentationRenewTimer !== null)
+					window.clearTimeout(presentationRenewTimer);
+				presentationRenewTimer = null;
+				terminalPresentationActionRef.current = () => Promise.resolve();
+				terminalPresentationRenewRef.current = () => Promise.resolve();
+				panelEventDisposer?.();
+				panelEventDisposer = null;
+				const parkedAttachment = panelAttachment;
+				panelAttachment = null;
+				if (activeBinding !== null) bindingFence.retire(activeBinding);
+				activeBinding = null;
+				serverInputQueue?.handoff();
+				void parkedAttachment?.detach().catch(() => {});
+				// A hydration this interrupted resumes when the panel is shown.
+				setIsTerminalHydrating(false);
+			};
+			// Shown again, or needed while hidden: resume from what this panel
+			// already rendered, through the same path a reconnect uses.
+			unparkServerAttachmentRef.current = () => {
+				if (dataReplayDisposed || !parked) return;
+				parked = false;
+				if (serverAttachmentFailed) return;
+				const renderedPosition = renderedPositionRef.current;
+				if (renderedPosition === null) {
+					setIsTerminalHydrating(true);
+					attachFirstPresentation();
+					return;
+				}
+				const refused = lastAttachRefused;
+				attachServerTerminal({
+					fromPosition: refused ? 0 : renderedPosition,
+					freshPresentation: refused,
+					forceResume: true,
+					recovery: false,
+				});
+			};
+			if (terminalSessionUnavailable) {
+				retryServerAttachmentRef.current = () => {};
+				rebindServerAttachmentRef.current = () => {};
+				parkServerAttachmentRef.current = () => {};
+				unparkServerAttachmentRef.current = () => {};
+			} else if (!holdsAttachmentRef.current) {
+				// Mounted off screen: attach when first shown.
+				parked = true;
+				setIsTerminalHydrating(false);
+			} else {
+				attachFirstPresentation();
 			}
 		} else {
 			// A terminal surface is a detachable server client. There is no Local
@@ -3129,7 +3240,9 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 			if (detail?.sessionId !== sessionId || typeof detail.data !== 'string') {
 				return;
 			}
-
+			// Input dispatched to a parked panel attaches it; the queue holds the
+			// input until the attachment controls the session.
+			if (parked) unparkServerAttachmentRef.current();
 			writePanelInput(detail.data);
 		};
 
@@ -3285,6 +3398,8 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 			resumeTerminalInputRef.current = () => false;
 			retryServerAttachmentRef.current = () => {};
 			rebindServerAttachmentRef.current = () => {};
+			parkServerAttachmentRef.current = () => {};
+			unparkServerAttachmentRef.current = () => {};
 			terminalPresentationControllerRef.current = false;
 			pendingPanelResize = null;
 			if (attachmentToDetach !== null)

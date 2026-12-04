@@ -247,6 +247,24 @@ export interface ConnectionOptions {
 	readonly onDeliveryDiagnostic?: (
 		diagnostic: ConnectionDeliveryDiagnostic,
 	) => void;
+	/**
+	 * Compress frames for a client that advertises `connection.deflate-frames`
+	 * (ADR-0168). Set only on routes that cross a network; an in-process
+	 * route gains nothing from it.
+	 */
+	readonly compressFrames?: boolean;
+	/** Per-kind counts of what the connection sent: every 10 seconds in which
+	 * it sent anything, and once when it closes. Metadata only. */
+	readonly onTrafficSummary?: (summary: ConnectionTrafficSummary) => void;
+}
+
+export interface ConnectionTrafficSummary {
+	/** Whether frames on this connection are being compressed. */
+	readonly compressed: boolean;
+	/** True for the report made as the connection closes. */
+	readonly final: boolean;
+	readonly intervalMs: number;
+	readonly kinds: readonly import('./outboundDelivery.js').OutboundTrafficCount[];
 }
 
 export interface ConnectionDeliveryDiagnostic {

@@ -40,7 +40,24 @@ interface PendingDelivery {
 	readonly nextPosition?: number;
 	readonly stateLaneId?: string;
 	readonly stateKey?: string;
+	/** What this frame is, for the per-kind traffic summary. */
+	readonly kind?: string;
 }
+
+/** Frames, original bytes and wire bytes sent for one kind of message. */
+export interface OutboundTrafficCount {
+	readonly kind: string;
+	readonly frames: number;
+	readonly bytes: number;
+	readonly wireBytes: number;
+}
+
+/**
+ * Turns a chosen frame into the bytes written to the transport. It runs after
+ * every queueing, ordering and congestion decision, so those decisions are
+ * made, and measured, on the original frame (ADR-0168).
+ */
+export type OutboundWireEncoder = (frame: Uint8Array) => Uint8Array;
 
 const DEFAULT_MAX_QUEUED_FRAMES = 1_024;
 const DEFAULT_MAX_TERMINAL_QUEUED_BYTES = 4 * 1024 * 1024;
@@ -114,6 +131,8 @@ export interface StateDeliveryAdmission {
 	readonly laneId: string;
 	readonly key: string;
 	readonly createResyncFrame: () => Uint8Array;
+	/** What this frame is, for the per-kind traffic summary. */
+	readonly kind?: string;
 }
 
 /** The single stable reason returned by a failed or closed outbound lane. */
@@ -176,6 +195,11 @@ export class OutboundDeliveryPump {
 	private terminalError: OutboundDeliveryError | undefined;
 	private diagnosticLabel = 'unlabelled';
 	private suppressedDrops = 0;
+	private wireEncoder: OutboundWireEncoder | undefined;
+	private traffic = new Map<
+		string,
+		{ frames: number; bytes: number; wireBytes: number }
+	>();
 
 	constructor(
 		private readonly transport: ByteTransport,
@@ -231,6 +255,57 @@ export class OutboundDeliveryPump {
 	 * client that owns it. Terminal lanes are opaque attachment ids otherwise. */
 	setDiagnosticLabel(label: string): void {
 		this.diagnosticLabel = label;
+	}
+
+	/** Encode every frame sent from now on for the wire. Frames already handed
+	 * to the transport are not affected. */
+	setWireEncoder(encoder: OutboundWireEncoder | undefined): void {
+		this.wireEncoder = encoder;
+	}
+
+	/** The per-kind counts since the previous call, largest first. Empty when
+	 * nothing was sent. */
+	takeTrafficSummary(): readonly OutboundTrafficCount[] {
+		if (this.traffic.size === 0) return [];
+		const summary = [...this.traffic].map(([kind, count]) =>
+			Object.freeze({ kind, ...count }),
+		);
+		this.traffic = new Map();
+		return summary.sort((left, right) => right.bytes - left.bytes);
+	}
+
+	private encodeForWire(frame: Uint8Array): Uint8Array {
+		const encoder = this.wireEncoder;
+		if (encoder === undefined) return frame;
+		try {
+			return encoder(frame);
+		} catch {
+			// An encoder failure costs bandwidth, never the frame.
+			return frame;
+		}
+	}
+
+	private noteTraffic(pending: PendingDelivery, wireBytes: number): void {
+		const kind =
+			pending.kind ??
+			(pending.trafficClass === 'terminal' ||
+			pending.trafficClass === 'terminal_skip'
+				? 'terminal'
+				: pending.trafficClass === 'state_resync'
+					? 'event_resync'
+					: 'control');
+		const count = this.traffic.get(kind);
+		if (count === undefined)
+			this.traffic.set(kind, {
+				frames: 1,
+				bytes: pending.frame.byteLength,
+				wireBytes,
+			});
+		else {
+			count.frames += 1;
+			count.bytes += pending.frame.byteLength;
+			count.wireBytes += wireBytes;
+		}
 	}
 
 	/** Live lane state. Read at snapshot time, never cached, because the whole
@@ -353,6 +428,7 @@ export class OutboundDeliveryPump {
 				trafficClass: 'state',
 				stateLaneId: admission.laneId,
 				stateKey: admission.key,
+				...(admission.kind === undefined ? {} : { kind: admission.kind }),
 			});
 			lane.queuedBytes += copy.byteLength;
 			this.stateQueuedByteCount += copy.byteLength;
@@ -361,7 +437,7 @@ export class OutboundDeliveryPump {
 		return result;
 	}
 
-	send(frame: Uint8Array): Promise<void> {
+	send(frame: Uint8Array, kind?: string): Promise<void> {
 		if (this.terminalError !== undefined)
 			return Promise.reject(this.terminalError);
 		if (
@@ -382,6 +458,7 @@ export class OutboundDeliveryPump {
 				resolve,
 				reject,
 				trafficClass: 'control',
+				...(kind === undefined ? {} : { kind }),
 			});
 			this.controlQueuedByteCount += copy.byteLength;
 		});
@@ -561,8 +638,10 @@ export class OutboundDeliveryPump {
 				if (pending === undefined) return;
 				this.activeDelivery = pending;
 				try {
-					await this.transport.waitForWritable(pending.frame.byteLength);
-					await this.transport.send(pending.frame);
+					const wire = this.encodeForWire(pending.frame);
+					await this.transport.waitForWritable(wire.byteLength);
+					await this.transport.send(wire);
+					this.noteTraffic(pending, wire.byteLength);
 				} catch (cause) {
 					// A transport that is still open rejected this one frame — an
 					// unsendable request/response message. Fail its sender, which
