@@ -1186,28 +1186,43 @@ textarea.tds-input {
 		var(--tds-overlay) 7.2px
 	);
 }
-/* A button and the panel it opened are one shape (rule 27). The popup marks
-   its button with data-joined; the doubled attribute outranks a product's own
-   hover and open styles for that button. */
+/* A button and the panel it opened are one shape (rule 27): the button takes
+   the panel's fill, outline and colour, and squares its joined corners. */
 .tds-joined[data-open="bottom"],
-.tds-joined[data-open="top"],
-[data-joined][data-joined="bottom"],
-[data-joined][data-joined="top"] {
+.tds-joined[data-open="top"] {
 	background: var(--tds-overlay);
 	box-shadow: inset 0 0 0 1px var(--tds-overlay-edge);
 	color: var(--tds-strong);
 }
-.tds-joined[data-open="bottom"],
-[data-joined][data-joined="bottom"] {
+.tds-joined[data-open="bottom"] {
 	border-radius: var(--tds-radius) var(--tds-radius) 0 0;
 }
-.tds-joined[data-open="top"],
-[data-joined][data-joined="top"] {
+.tds-joined[data-open="top"] {
 	border-radius: 0 0 var(--tds-radius) var(--tds-radius);
 }
-.tds-joined[data-open="sheet"],
-[data-joined][data-joined="sheet"] {
+.tds-joined[data-open="sheet"] {
 	background: var(--tds-selected);
+}
+/* The popup marks any product button it opened from with data-joined. While
+   it is open, that state wins over the product's own hover, active and open
+   styles, whatever their specificity: a hovered button tinted apart from its
+   panel is two shapes, not one. */
+[data-joined="bottom"],
+[data-joined="top"] {
+	background: var(--tds-overlay) !important;
+	box-shadow: inset 0 0 0 1px var(--tds-overlay-edge) !important;
+	color: var(--tds-strong) !important;
+	/* The panel appears at once, so the button joins it at once. */
+	transition: none !important;
+}
+[data-joined="bottom"] {
+	border-radius: var(--tds-radius) var(--tds-radius) 0 0 !important;
+}
+[data-joined="top"] {
+	border-radius: 0 0 var(--tds-radius) var(--tds-radius) !important;
+}
+[data-joined="sheet"] {
+	background: var(--tds-selected) !important;
 }
 .tds-item {
 	display: flex;

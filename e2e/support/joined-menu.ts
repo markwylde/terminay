@@ -44,6 +44,11 @@ export async function expectBleedsIntoButton(
 				panel: { top: p.top, bottom: p.bottom, left: p.left, right: p.right },
 				carets,
 				joinedMark: node.getAttribute('data-joined'),
+				fill: {
+					button: style.backgroundColor,
+					// The shared popup paints its panel, inside the frame that places it.
+					panel: getComputedStyle(frame.querySelector('.tds-menu') ?? frame).backgroundColor,
+				},
 				radius: {
 					topLeft: style.borderTopLeftRadius,
 					topRight: style.borderTopRightRadius,
@@ -69,6 +74,9 @@ export async function expectBleedsIntoButton(
 	expect.soft(sideOffset, `${what}: the panel lines up with a side of its button`).toBeLessThanOrEqual(1);
 	// The shared popup marks the button it opened from.
 	expect.soft(shape.joinedMark, `${what}: the button is marked joined to its panel`).toBe(below ? 'bottom' : 'top');
+	// The button takes the panel's fill, even under the pointer, so the two
+	// read as one shape rather than a tinted button over a panel.
+	expect.soft(shape.fill.button, `${what}: the button has the panel's fill`).toBe(shape.fill.panel);
 	// The button's joined corners are square, so the two read as one shape.
 	const joined = below ? [shape.radius.bottomLeft, shape.radius.bottomRight] : [shape.radius.topLeft, shape.radius.topRight];
 	expect.soft(joined, `${what}: the button's joined corners are square`).toEqual(['0px', '0px']);

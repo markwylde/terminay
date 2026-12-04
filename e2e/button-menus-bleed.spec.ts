@@ -60,15 +60,15 @@ test('the header notifications and connection menus bleed into their buttons', a
 	const bell = mainWindow.getByRole('button', { name: /^Notifications/ });
 	await bell.click();
 	const notifications = mainWindow.getByRole('menu', { name: 'Notifications' });
-	await mainWindow.screenshot({ path: testInfo.outputPath('notifications-menu.png') });
 	await expectBleedsIntoButton(bell, notifications, 'Notifications');
+	await mainWindow.screenshot({ path: testInfo.outputPath('notifications-menu.png') });
 	await mainWindow.keyboard.press('Escape');
 
 	const connection = mainWindow.getByRole('button', { name: /Open connection menu/ });
 	await connection.click();
 	const connectionMenu = mainWindow.locator('.remote-access-menu');
-	await mainWindow.screenshot({ path: testInfo.outputPath('connection-menu.png') });
 	await expectBleedsIntoButton(connection, connectionMenu, 'Connection menu');
+	await mainWindow.screenshot({ path: testInfo.outputPath('connection-menu.png') });
 });
 
 test('a folder row ⋯ menu bleeds into its button', async ({ electronApp, mainWindow }, testInfo) => {
@@ -77,8 +77,8 @@ test('a folder row ⋯ menu bleeds into its button', async ({ electronApp, mainW
 	await actions.hover();
 	await actions.click();
 	const menu = mainWindow.locator('.context-menu, [role="menu"]').last();
-	await mainWindow.screenshot({ path: testInfo.outputPath('folder-menu.png') });
 	await expectBleedsIntoButton(actions, menu, 'Folder ⋯ menu');
+	await mainWindow.screenshot({ path: testInfo.outputPath('folder-menu.png') });
 });
 
 test('the folders column Tabs ⋯ menu bleeds into its button', async ({ electronApp, mainWindow }, testInfo) => {
@@ -86,8 +86,8 @@ test('the folders column Tabs ⋯ menu bleeds into its button', async ({ electro
 	const actions = mainWindow.getByRole('button', { name: 'Tabs actions' });
 	await actions.click();
 	const menu = mainWindow.locator('.context-menu, [role="menu"]').last();
-	await mainWindow.screenshot({ path: testInfo.outputPath('tabs-menu.png') });
 	await expectBleedsIntoButton(actions, menu, 'Tabs ⋯ menu');
+	await mainWindow.screenshot({ path: testInfo.outputPath('tabs-menu.png') });
 });
 
 test('the workflow panel ⋯ menu bleeds into its button', async ({ electronApp, mainWindow, userDataDir }, testInfo) => {
@@ -109,8 +109,8 @@ test('the workflow panel ⋯ menu bleeds into its button', async ({ electronApp,
 	const options = panel.getByRole('button', { name: 'Workflow options' });
 	await options.click();
 	const menu = mainWindow.getByRole('menu', { name: 'Workflow options' });
-	await mainWindow.screenshot({ path: testInfo.outputPath('workflow-menu.png') });
 	await expectBleedsIntoButton(options, menu, 'Workflow ⋯ menu');
+	await mainWindow.screenshot({ path: testInfo.outputPath('workflow-menu.png') });
 });
 
 test('a header popover keeps Tab inside, lets chords through, and gives way to another', async ({

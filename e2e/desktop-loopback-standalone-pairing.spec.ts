@@ -573,7 +573,7 @@ for (const closed of ['opened', 'switched'] as const) {
 			).toBe(0);
 			await expectShowing(kept, serverHost);
 			await expect(
-				connectionMenu(kept)
+				(await openConnectionMenu(kept))
 					.locator('[data-connection-phase="ready"]')
 					.filter({ hasText: serverHost }),
 			).toContainText('Connected');
