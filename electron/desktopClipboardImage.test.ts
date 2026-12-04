@@ -1,9 +1,28 @@
 import assert from 'node:assert/strict';
-import { chmod, mkdir, mkdtemp, rm, stat, utimes } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import {
+	chmod,
+	lstat,
+	lutimes,
+	mkdir,
+	mkdtemp,
+	readdir,
+	rm,
+	stat,
+	symlink,
+	utimes,
+	writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { writeDesktopClipboardImage } from './desktopClipboardImage.ts';
+import {
+	desktopClipboardDirectory,
+	sweepDesktopClipboardImages,
+	writeDesktopClipboardImage,
+} from './desktopClipboardImage.ts';
+
+const DAY = 24 * 60 * 60 * 1000;
 
 const posix = process.platform !== 'win32';
 // A typical desktop umask: what the app inherits when launched from a session.
@@ -51,4 +70,76 @@ test('old clipboard images are deleted', async (t) => {
 	const recent = await writeDesktopClipboardImage(PNG, root);
 	await assert.rejects(stat(old), { code: 'ENOENT' }, 'a two-day-old clipboard image is still on disk');
 	await stat(recent);
+});
+
+test('a linked clipboard directory is refused', { skip: !posix }, async (t) => {
+	const root = await base(t);
+	const elsewhere = await base(t);
+	await chmod(elsewhere, 0o700);
+	await symlink(elsewhere, desktopClipboardDirectory(root));
+	await assert.rejects(writeDesktopClipboardImage(PNG, root), {
+		name: 'UnsafeScratchDirectoryError',
+	});
+	assert.deepEqual(await readdir(elsewhere), []);
+});
+
+test('a data directory other accounts can write to is refused', { skip: !posix }, async (t) => {
+	const root = await base(t);
+	await chmod(root, 0o777);
+	await assert.rejects(writeDesktopClipboardImage(PNG, root), {
+		name: 'UnsafeScratchDirectoryError',
+	});
+});
+
+test('the sweep keeps recent images, files it did not name, and links', async (t) => {
+	const root = await base(t);
+	const recent = await writeDesktopClipboardImage(PNG, root);
+	const directory = path.dirname(recent);
+	const old = new Date(Date.now() - 2 * DAY);
+	const notes = path.join(directory, 'notes.txt');
+	await writeFile(notes, 'keep');
+	await utimes(notes, old, old);
+	const outside = path.join(await base(t), 'outside.png');
+	await writeFile(outside, 'keep');
+	await utimes(outside, old, old);
+	const link = path.join(directory, `clipboard-${randomUUID()}.png`);
+	let linked = false;
+	if (posix) {
+		await symlink(outside, link);
+		await lutimes(link, old, old);
+		linked = true;
+	}
+	assert.equal(await sweepDesktopClipboardImages(root), 0);
+	await stat(recent);
+	await stat(notes);
+	await stat(outside);
+	if (linked) assert.ok((await lstat(link)).isSymbolicLink());
+});
+
+test('the sweep leaves a missing or unsafe directory alone and never throws', { skip: !posix }, async (t) => {
+	const missing = await base(t);
+	assert.equal(await sweepDesktopClipboardImages(missing), 0);
+	await assert.rejects(stat(desktopClipboardDirectory(missing)), { code: 'ENOENT' });
+
+	const root = await base(t);
+	const image = await writeDesktopClipboardImage(PNG, root);
+	const old = new Date(Date.now() - 2 * DAY);
+	await utimes(image, old, old);
+	await chmod(path.dirname(image), 0o777);
+	assert.equal(await sweepDesktopClipboardImages(root), 0);
+	await stat(image);
+});
+
+test('a write goes ahead when the sweep cannot delete an old image', async (t) => {
+	const root = await base(t);
+	const image = await writeDesktopClipboardImage(PNG, root);
+	const old = new Date(Date.now() - 2 * DAY);
+	await utimes(image, old, old);
+	const written = await writeDesktopClipboardImage(PNG, root, {
+		removeFile: async () => {
+			throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+		},
+	});
+	await stat(image);
+	await stat(written);
 });

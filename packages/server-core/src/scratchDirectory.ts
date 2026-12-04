@@ -44,12 +44,14 @@ export function scratchSubdirectory(
 }
 
 export class UnsafeScratchDirectoryError extends Error {
-	constructor(
-		readonly directory: string,
-		readonly reason: string,
-	) {
+	readonly directory: string;
+	readonly reason: string;
+
+	constructor(directory: string, reason: string) {
 		super(`the scratch directory ${directory} is not safe to use: ${reason}`);
 		this.name = 'UnsafeScratchDirectoryError';
+		this.directory = directory;
+		this.reason = reason;
 	}
 }
 

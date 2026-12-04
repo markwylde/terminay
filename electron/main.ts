@@ -9,7 +9,10 @@ import {
 } from './folderLaunch';
 import { presentLocalFolderLaunch } from './nativeFolderPresentation';
 import { openLocalFolder } from '../packages/server-core/src/localFolderLaunch';
-import { writeDesktopClipboardImage } from './desktopClipboardImage';
+import {
+	sweepDesktopClipboardImages,
+	writeDesktopClipboardImage,
+} from './desktopClipboardImage';
 import { randomUUID } from 'node:crypto';
 import {
 	accessSync,
@@ -782,7 +785,14 @@ async function readClipboardImagePath(
 	if (!(payload instanceof Blob)) return null;
 	const imageBytes = Buffer.from(await payload.arrayBuffer());
 	if (imageBytes.length === 0) return null;
-	return writeDesktopClipboardImage(imageBytes, app.getPath('temp'));
+	try {
+		return await writeDesktopClipboardImage(imageBytes, app.getPath('userData'));
+	} catch (error) {
+		process.stderr.write(
+			`[Terminay] clipboard image not written: ${error instanceof Error ? error.message : String(error)}\n`,
+		);
+		throw error;
+	}
 }
 
 async function readTerminalClipboard(): Promise<string> {
@@ -2146,6 +2156,8 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 	await app.whenReady();
 	desktopStartupTimeline.end('electron-ready');
 	process.stderr.write('[Terminay] app.whenReady resolved\n');
+	// Clipboard images older than a day go now, not only at the next paste.
+	void sweepDesktopClipboardImages(app.getPath('userData'));
 	desktopStartupTimeline.begin('startup-window');
 	const embeddedStartupWindow = createWindow({ deferCanonicalLaunch: true });
 	if (embeddedStartupWindow === null)
