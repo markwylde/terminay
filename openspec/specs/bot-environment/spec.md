@@ -383,6 +383,8 @@ Each entry's actions SHALL be offered in the app's context menu, with the same l
 
 Environment › Shell SHALL open an interactive terminal in the bot's container, as the `bot` user, in `/home/bot`, while the container runs. Opening it SHALL NOT start the container, and the server SHALL refuse a shell while the container is not running. The terminal SHALL render, resize, copy, and paste like a Terminay terminal. It SHALL count as activity for idle stop. Closing it SHALL end the shell process.
 
+The shell SHALL be a normal interactive terminal: it SHALL start with job control and print no job-control warning. Ctrl+C and Ctrl+Z SHALL reach the foreground job, including a command waiting at a password prompt, and never the session's supervisor. Ending the shell's session, by closing it or stopping the bot, SHALL also end its background jobs, including those started through `sudo`.
+
 #### Scenario: Open a shell
 
 - **WHEN** a user opens Shell on a running bot and types `whoami`
@@ -397,6 +399,26 @@ Environment › Shell SHALL open an interactive terminal in the bot's container,
 
 - **WHEN** a client asks to open a shell just as the bot's container stops
 - **THEN** the server refuses it as the machine not being started, and does not start the container
+
+#### Scenario: Ctrl+C interrupts the foreground command
+
+- **WHEN** a user runs `sleep 100` in Shell and presses Ctrl+C
+- **THEN** `sleep` ends at once with status 130, the shell prompt returns, and the shell started without a job-control warning
+
+#### Scenario: Leaving a password prompt
+
+- **WHEN** a user runs `su` in Shell and presses Ctrl+C at its password prompt
+- **THEN** `su` ends and the shell prompt returns
+
+#### Scenario: Ctrl+Z stops the foreground job
+
+- **WHEN** a user runs `sleep 100` in Shell and presses Ctrl+Z
+- **THEN** the shell reports the job stopped and returns to the prompt, and the job can be resumed or killed with job-control commands
+
+#### Scenario: Background jobs end with the shell
+
+- **WHEN** a user starts `sleep 300 &` and `sudo sleep 300 &` in Shell and the shell's session is then ended
+- **THEN** neither `sleep` still runs
 
 ### Requirement: Shared engine proxy
 
@@ -520,7 +542,7 @@ The agent and anything it runs act as the same user, so they can read the token 
 
 Environment › Desktop SHALL show the bot's desktop live, in either view-only or control mode. It SHALL open in view-only mode. The user SHALL be able to switch modes, open the desktop in its own window, and reconnect.
 
-- **Authentication.** The desktop's VNC service SHALL require a password. The server SHALL hold the password in its vault and SHALL deliver it at start through a root-only bootstrap. The desktop SHALL NOT start until the bootstrap completes, and a container that receives no bootstrap SHALL exit. The `bot` user SHALL NOT be able to read the password.
+- **Authentication.** The desktop's VNC service SHALL require a password. The server SHALL hold the password in its vault and SHALL deliver it at start through a root-only bootstrap. The desktop SHALL NOT start until the bootstrap completes, and a container that receives no bootstrap SHALL exit. Only root in the container SHALL be able to read the password.
 - **Transport.** The VNC service SHALL listen only on the container's own loopback. The server SHALL reach it through an engine `exec` stream into the container, and SHALL relay the desktop to the client through the Terminay connection, so no port is published and remote clients need no other port.
 - **Stream binding.** Each desktop stream SHALL be bound to the authorized client connection, the bot, the mode, and a stream generation. Changing the mode SHALL open a new stream.
 - **Allowlist.** The server SHALL forward only a bounded allowlist of client messages, and SHALL close the stream on any unknown or oversized message. `ClientCutText` SHALL be admitted in its Latin-1 form and in its extended form. The payload of either form SHALL be at most 1 MiB, and an extended payload SHALL be at least its 4-byte flags.
@@ -858,3 +880,29 @@ Choosing a token that is saved for this bot SHALL make it the bot's sign-in at o
 
 - **WHEN** a user opens the Agent tab of a bot that is not signed in
 - **THEN** the Sign-in card shows the choice, saying the bot is not signed in, and no token field or device sign-in controls until a way is chosen
+
+### Requirement: Root in the bot's own container
+
+The bot image SHALL install `sudo` and SHALL give the `bot` user passwordless sudo for every command. A command run through `sudo` SHALL stay in the session that ran it and keep that session's identity, so session cleanup still ends it. The server SHALL create the bot's own container without `no-new-privileges` and without dropping the capabilities sudo needs, so `sudo` works from Shell, from the agent's commands and from sign-in, on every supported engine. Helper and probe containers SHALL keep their own restrictions. Every session's briefing SHALL tell the agent it has passwordless sudo in its own container.
+
+Root in a bot's container is not a sandbox boundary: the bot already controls the shared engine, as Shared engine control remains unrestricted states. Terminay SHALL NOT deliver into a bot's container any secret that the bot itself must not read.
+
+#### Scenario: Passwordless sudo
+
+- **WHEN** a command running as `bot` in the bot's container runs `sudo -n true`
+- **THEN** it exits 0 without asking for a password
+
+#### Scenario: Installing a package from Shell
+
+- **WHEN** a user runs `sudo apt-get update` in Shell on a bot whose network reaches the Debian mirrors
+- **THEN** it runs as root and updates the package lists
+
+#### Scenario: Container options do not block sudo
+
+- **WHEN** the server creates a bot's container
+- **THEN** its options include neither `no-new-privileges` nor a dropped capability
+
+#### Scenario: Briefing names sudo
+
+- **WHEN** a session starts
+- **THEN** its briefing says the agent has passwordless sudo in its own container

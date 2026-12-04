@@ -148,7 +148,7 @@ A user SHALL be able to right-click a user or assistant message to edit or delet
 - **THEN** the mutation is refused and the transcript is preserved
 
 ### Requirement: Browser lifecycle follows explicit user intent
-The container SHALL launch Chromium once at desktop startup. Closing Chromium SHALL leave it closed. An explicit URL command SHALL use Chromium single-instance dispatch to navigate an existing browser or launch one when closed, outside the agent tool process group. It SHALL accept only bounded HTTP(S) URLs and SHALL acknowledge launch requests without claiming page-load success. No browser monitoring or automatic restart SHALL occur.
+The container SHALL launch Chromium once at desktop startup. Closing Chromium SHALL leave it closed. An explicit URL command SHALL use Chromium single-instance dispatch to navigate an existing browser or launch one when closed, outside the agent's session. It SHALL accept only bounded HTTP(S) URLs and SHALL acknowledge launch requests without claiming page-load success. No browser monitoring or automatic restart SHALL occur.
 
 #### Scenario: Browser is closed
 - **WHEN** the user or agent closes Chromium
@@ -251,7 +251,7 @@ Container listings over the engine socket SHALL send only filter keys that both 
 
 ### Requirement: Desktop applications belong to the bot desktop
 
-The bot container SHALL provide an explicit launcher for installed graphical applications. It SHALL launch as `bot` on that bot's desktop outside agent and tool process groups, with independent standard streams. Applications SHALL remain running when the requesting execution completes, stops, suspends, times out, or crashes. Stopping the bot container SHALL end these applications. Closing an application SHALL leave it closed until another explicit launch request.
+The bot container SHALL provide an explicit launcher for installed graphical applications. It SHALL launch as `bot` on that bot's desktop outside agent sessions, with independent standard streams. Applications SHALL remain running when the requesting execution completes, stops, suspends, times out, or crashes. Stopping the bot container SHALL end these applications. Closing an application SHALL leave it closed until another explicit launch request.
 
 The launcher SHALL accept bounded application identifiers and argument arrays without evaluating shell text. Invalid requests and unavailable executables SHALL return actionable failures. Launch acceptance SHALL mean only that process creation was requested successfully; it SHALL NOT claim the window appeared or a document loaded. Application output SHALL be available in bot-local diagnostics. Applications SHALL receive desktop environment values without execution credentials or session capabilities. Launch requests from agents SHALL retain execution-capability and shared-work checks.
 
