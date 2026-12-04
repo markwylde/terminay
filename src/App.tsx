@@ -7641,6 +7641,11 @@ function App({
 	const pendingServerCreationRef = useRef<string | null>(null);
 	// Which server to create a project on: a menu joined to the + button.
 	const [isProjectServerMenuOpen, setIsProjectServerMenuOpen] = useState(false);
+	// The chooser exists only while several servers are named; when it goes,
+	// it is closed, so it never reopens by itself when they come back.
+	useEffect(() => {
+		if (!namesServers) setIsProjectServerMenuOpen(false);
+	}, [namesServers]);
 	const projectServerMenuButtonRef = useRef<HTMLButtonElement>(null);
 	const serverDesktopButtonRef = useRef<HTMLButtonElement>(null);
 	const projectServerMenuRef = useRef<HTMLDivElement>(null);
@@ -11941,6 +11946,9 @@ function App({
 								role="menu"
 								aria-label="New project on"
 							>
+								<div className="context-menu__heading" aria-hidden="true">
+									New project on
+								</div>
 								{projectTabSources.map((source) => (
 									<button
 										key={source.serverId}

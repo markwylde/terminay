@@ -161,11 +161,24 @@ export function Popup({
 		const view = (elsewhere ?? document).defaultView ?? window;
 		view.addEventListener('resize', measure);
 		view.addEventListener('scroll', measure, true);
+		// What the scrim leaves uncovered still counts as outside, except the
+		// toggles there, which open their own popup or close this one.
+		const gap = through?.current;
+		const sized = gap ? new ResizeObserver(() => measure()) : null;
+		if (gap) sized?.observe(gap);
+		const onGapPress = (event: PointerEvent) => {
+			const target = event.target as Element | null;
+			if (target?.closest('[aria-haspopup], [data-joined]')) return;
+			closeRef.current();
+		};
+		gap?.addEventListener('pointerdown', onGapPress);
 		return () => {
 			view.removeEventListener('resize', measure);
 			view.removeEventListener('scroll', measure, true);
+			sized?.disconnect();
+			gap?.removeEventListener('pointerdown', onGapPress);
 		};
-	}, [open, measure, elsewhere]);
+	}, [open, measure, elsewhere, through]);
 
 	const join: Join | null = !open ? null : narrow ? 'sheet' : place?.join === 'top' ? 'top' : 'bottom';
 	const tell = useRef(onJoin);
@@ -180,8 +193,13 @@ export function Popup({
 		const button = anchor?.current;
 		if (!button || !join) return;
 		if (button.getAttribute('data-joined') !== join) button.setAttribute('data-joined', join);
+		// A dark popup darkens its button too, so they match on a light system.
+		if (scheme) button.setAttribute('data-joined-dark', '');
 		return () => {
-			if (button.getAttribute('data-joined') === join) button.removeAttribute('data-joined');
+			if (button.getAttribute('data-joined') === join) {
+				button.removeAttribute('data-joined');
+				button.removeAttribute('data-joined-dark');
+			}
 		};
 	});
 
@@ -190,7 +208,8 @@ export function Popup({
 
 	const keys = (event: KeyboardEvent) => {
 		onKeyDown?.(event);
-		if (!event.defaultPrevented && kind === 'panel' && event.key === 'Tab') {
+		const chord = event.ctrlKey || event.metaKey || event.altKey;
+		if (!event.defaultPrevented && kind === 'panel' && event.key === 'Tab' && !chord) {
 			cycleTab(event);
 			event.stopPropagation();
 			return;
@@ -200,7 +219,7 @@ export function Popup({
 			onClose();
 		}
 		// A panel lets the window's shortcuts through.
-		if (kind === 'panel' && (event.ctrlKey || event.metaKey || event.altKey) && event.key !== 'Escape') return;
+		if (kind === 'panel' && chord && event.key !== 'Escape') return;
 		// What is behind it, a terminal above all, never sees these keys.
 		event.stopPropagation();
 	};

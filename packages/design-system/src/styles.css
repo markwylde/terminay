@@ -79,13 +79,16 @@
 		--tds-backdrop: #e9ebef;
 	}
 }
-/* A screen inside a workspace that has no light theme stays dark, with what it opens. */
-.tds-dark {
+/* A screen inside a workspace that has no light theme stays dark, with what it opens,
+   and so does a button joined to a dark popup, so the two stay one shape. */
+.tds-dark,
+[data-joined-dark] {
 	color: var(--tds-text);
 	color-scheme: dark;
 }
 @media (prefers-color-scheme: light) {
-	.tds-dark {
+	.tds-dark,
+	[data-joined-dark] {
 		--tds-page: #1a1c20;
 		--tds-row: #1f2227;
 		--tds-line: #2a2e35;

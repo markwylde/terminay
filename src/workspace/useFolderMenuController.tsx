@@ -429,7 +429,8 @@ export function useFolderMenuController(options: Options) {
 		),
 		folderNameDialog,
 		/** The folder whose menu is open, for its ⋯ button's expanded state. */
-		menuFolderId: menu?.folderId,
+		// Only a menu its ⋯ button opened belongs to that button.
+		menuFolderId: menu?.origin.button ? menu.folderId : undefined,
 		openFolderMenu,
 		submitFolderNameDialog,
 	};

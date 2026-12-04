@@ -1160,7 +1160,8 @@ function ConnectedBrowserMenuBar({
 	// The open menu, joined to its button (rule 27); a sheet on a narrow window.
 	const popup =
 		openMenu === null ? null : (
-			<Dark>
+			// One popup per menu, so moving to the next menu measures its button.
+			<Dark key={openMenu}>
 				<Popup
 					open
 					anchor={openButtonRef}
