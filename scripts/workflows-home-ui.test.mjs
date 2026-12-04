@@ -151,7 +151,9 @@ test('3.1 every workflow is a column naming its project and terminal', () => {
 	assert.match(html, /3 of 3 workflows · 2 projects/);
 	assert.match(html, /claude · pairing/);
 	assert.match(html, /Alpha/);
-	assert.match(html, /aria-label="Open terminal release"/);
+	// The heading is the open control (#839): an untitled workflow's label is its terminal, said once.
+	assert.match(html, /<button type="button" aria-label="release, open terminal" data-workflows-home-open="release" class="tds-button workflows-home__title" data-kind="quiet"><span class="workflow-name">release<\/span><\/button>/);
+	assert.doesNotMatch(html, />Open<\/button>/);
 });
 
 test('3.1 a column shows progress, the brief, notes, and the running time', () => {
@@ -242,6 +244,9 @@ test('3.1 an unrestorable workflow says so and needs you', () => {
 	const html = render({ rows: broken });
 	assert.match(html, /This terminal’s workflow could not be restored\./);
 	assert.match(html, /aria-label="Workflow could not be restored, build, needs you"/);
+	// Its heading is its only control, and opens the terminal.
+	assert.match(html, /aria-label="Workflow could not be restored, open terminal build" data-workflows-home-open="build" class="tds-button workflows-home__title" data-kind="quiet"><span class="workflow-name">Workflow could not be restored<\/span><\/button>/);
+	assert.equal(count(html, 'data-workflows-home-open='), 1);
 });
 
 test('3.2 fifty workflows render as fifty columns quickly', () => {
@@ -319,8 +324,9 @@ test('a column draws steps that run alongside each other as a bracket, as the pa
 test('a titled column leads with its title, then its name and terminal', () => {
 	const value = { ...running, workflow: { ...running.workflow, title: '#35 <Login>' } };
 	const html = render({ rows: rowsFor([['a', 'Alpha', [terminal('a1', 'issue-35')]]], [value]) });
-	assert.match(html, /class="workflow-name">#35 &lt;Login&gt;<\/span><span class="workflow-subname">OpenSpec: Propose → Ship<\/span><span class="workflows-home__terminal">issue-35</);
+	assert.match(html, /class="workflow-name">#35 &lt;Login&gt;<\/span><\/button><span class="workflow-subname">OpenSpec: Propose → Ship<\/span><span class="workflows-home__terminal">issue-35</);
 	assert.match(html, /aria-label="#35 &lt;Login&gt;, issue-35/);
+	assert.match(html, /aria-label="#35 &lt;Login&gt;, open terminal issue-35" data-workflows-home-open="issue-35"/);
 });
 
 test('the Workflows widget names an idle workflow once, with escaped text', async () => {

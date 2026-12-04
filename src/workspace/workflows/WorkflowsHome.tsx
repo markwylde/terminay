@@ -662,6 +662,12 @@ function WorkflowGroup(props: {
 	);
 }
 
+/** The heading's spoken name: what it shows first, then what it does (WCAG 2.5.3), naming the terminal only when the label does not. */
+function workflowOpenName(row: WorkflowsHomeRow): string {
+	const label = workflowRowLabel(row);
+	return label === row.terminalTitle ? `${label}, open terminal` : `${label}, open terminal ${row.terminalTitle}`;
+}
+
 function WorkflowColumn(props: {
 	readonly row: WorkflowsHomeRow;
 	readonly view: WorkflowsHomeView;
@@ -671,6 +677,7 @@ function WorkflowColumn(props: {
 	const { row, view, now } = props;
 	const showProject = view.group !== 'project';
 	const context = workflowRowContext(row, view.group);
+	const label = workflowRowLabel(row);
 	const workflow = row.view.state === 'attached' ? row.view.workflow : undefined;
 	// The same arrangement as the panel: brackets from dependencies (ADR-0128).
 	const stages = useMemo(
@@ -712,7 +719,16 @@ function WorkflowColumn(props: {
 							</span>
 						) : null}
 					</span>
-					<span className="workflow-name">{workflowRowLabel(row)}</span>
+					{/* The heading is the column's open control (#839): no separate button takes its width. */}
+					<Button
+						kind="quiet"
+						className="workflows-home__title"
+						aria-label={workflowOpenName(row)}
+						data-workflows-home-open={row.terminalTitle}
+						onClick={() => props.onOpen(row)}
+					>
+						<span className="workflow-name">{label}</span>
+					</Button>
 					{context.name === undefined ? null : (
 						<span className="workflow-subname">{context.name}</span>
 					)}
@@ -727,14 +743,6 @@ function WorkflowColumn(props: {
 						</span>
 					) : null}
 				</div>
-				<Button
-					className="workflows-home__open"
-					aria-label={`Open terminal ${row.terminalTitle}`}
-					data-workflows-home-open={row.terminalTitle}
-					onClick={() => props.onOpen(row)}
-				>
-					Open
-				</Button>
 			</header>
 			{workflow === undefined || stages === undefined ? (
 				<p className="workflows-home__unrestorable" role="status">
