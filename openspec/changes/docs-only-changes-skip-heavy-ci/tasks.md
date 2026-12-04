@@ -4,13 +4,13 @@
 
 ## 2. Classifier
 
-- [x] 2.1 Add `scripts/ci-change-scope.mjs` with `isDocsOnlyPath`, `classifyChangedPaths`, `touchedActiveChanges`, `decideChangeScope` (injected git and status fetch) and a CLI that writes `code=` and `openspec-changes=` to `$GITHUB_OUTPUT`. Verified by 2.2.
+- [x] 2.1 Add `scripts/ci-change-scope.mjs` with `isDocsOnlyPath`, `classifyChangedPaths`, `addedActiveChanges`, `decideChangeScope` (injected git and status fetch) and a CLI that writes `code=` and `openspec-changes=` to `$GITHUB_OUTPUT`. Verified by 2.2.
 - [x] 2.2 Add `scripts/ci-change-scope.test.mjs`. Verified when it passes under bounded `node --test`. It covers:
   - allow-list samples, mixed changes and an empty change;
   - against a temporary git repository: a pull-request three-dot diff where the base moved on, a push range, a zero `before`, a non-ancestor `before` and a missing base;
   - a docs-only push whose predecessor is success, pending, failure, or whose status read throws;
   - an unknown event;
-  - touched active changes, excluding archived ones.
+  - added active changes, excluding archived and edited ones; `docs/operations/` as code; a push walking past status-less commits to the last verified one.
 
 ## 3. Workflow
 

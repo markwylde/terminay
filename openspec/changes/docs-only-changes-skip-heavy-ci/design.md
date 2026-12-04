@@ -7,7 +7,7 @@ No branch protection on `main` requires named status checks, so Gitea calls a pu
 `scripts/*.test.mjs` files that read real repository docs, measured on `main`:
 
 - Build-free and passing: `generate-spec-progress`, `task16-feature-parity-matrix`, `task19-compatibility-matrix`, `task20-matrix-load`, `task39-browser-manager-evidence`, `repository-ownership-release`, `provider-portable-ci`, `advertised-address-documentation`, `hosted-deployment-order`, `e2e-container-contract`, `ghcr-image`. Some already run in `build-and-test`, through `smoke` or `test:release-evidence`. The task-matrix, `task39` and `advertised-address-documentation` tests run in no CI job.
-- `release-readiness` reads `docs/operations/` but imports a workspace dependency, so it stays in the fast gate only. A docs-only change to those runbooks is caught by the next code change.
+- `release-readiness` reads `docs/operations/` but imports a workspace dependency, so it stays in the fast gate only. That is why `docs/operations/` counts as code (decision 3).
 - `active-task-classification` fails on `main` for two reasons: it crashes on an active change that has no `tasks.md` yet (`restart-terminal-in-place`), and it flags `-c.mac.notarize=false` in `three-release-tracks` as an operational gate. Its result depends on the content of other in-flight changes.
 - These already fail on `main` and run in no CI job: `spec-task-links` (dead links in archived changes), and `canonical-settings-frame-absence` and `task14-settings-client-path` (stale source assertions). `authenticated-webrtc-release-evidence` needs built packages.
 - `openspec validate --specs` passes. `openspec validate --all` fails on fourteen active changes whose MODIFIED deltas no longer match the synced main specs.
@@ -35,24 +35,25 @@ Boundary: this changes only the CI workflow and repository scripts. No product, 
 - Workflow-level `paths-ignore`: statuses go missing, as the issue warns.
 - A separate docs workflow: two workflows would race to post statuses.
 
-**2. A dependency-free Node classifier, `scripts/ci-change-scope.mjs`.** It exports `isDocsOnlyPath(path)`, `classifyChangedPaths(paths)` (returns `{ code, reason }`), `touchedActiveChanges(paths)`, and a `decideChangeScope({ event, git, fetchStatus })` core with injected git and HTTP, so tests can drive every branch. The CLI reads `CI_EVENT_NAME`, `CI_BASE_SHA`, `CI_HEAD_SHA`, `CI_BEFORE_SHA`, the server URL, repository and token from the environment. It prints its reason and appends `code=…` and `openspec-changes=…` to `$GITHUB_OUTPUT`. The logic:
+**2. A dependency-free Node classifier, `scripts/ci-change-scope.mjs`.** It exports `isDocsOnlyPath(path)`, `classifyChangedPaths(paths)` (returns `{ code, reason }`), `addedActiveChanges(entries)`, and a `decideChangeScope({ event, git, fetchStatus })` core with injected git and HTTP, so tests can drive every branch. The CLI reads `CI_EVENT_NAME`, `CI_BASE_SHA`, `CI_HEAD_SHA`, `CI_BEFORE_SHA`, the server URL, repository and token from the environment. It prints its reason and appends `code=…` and `openspec-changes=…` to `$GITHUB_OUTPUT`. `openspec-changes` lists the active change directories the diff adds: every changed file in them is new. The logic:
 - `pull_request`: diff `git diff --name-only BASE...HEAD`. HEAD is `github.event.pull_request.head.sha` and BASE is `github.event.pull_request.base.sha`. The three-dot form diffs from the merge base, so the comparison is right whether Gitea's `base.sha` is the branch tip or the merge base.
-- `push`: `before` must be non-zero, present, and an ancestor of HEAD (`git merge-base --is-ancestor`), which rules out a force push or a new branch. The push diffs `before..HEAD`. If that range is docs-only, the classifier also reads `before`'s combined commit status through the Gitea API with the job's read-only token, and keeps `code=false` only when it is `success`. That closes the hole where `cancel-in-progress` lets docs-only push B cancel code push A's run, which would leave A never verified on `main`. A pending, failed or cancelled predecessor, or an API error, gives `code=true`.
+- `push`: `before` must be non-zero, present, and an ancestor of HEAD (`git merge-base --is-ancestor`), which rules out a force push or a new branch. The push diffs `before..HEAD`. If that range is docs-only, the classifier walks `before`'s first-parent history, up to 20 commits, and reads each commit's combined status through the Gitea API with the job's read-only token. It skips commits with no statuses, which CI never ran for, such as the spec-progress widget. It keeps `code=false` only when the first commit with statuses is `success` and the whole diff from that commit to HEAD is docs-only. That closes the hole where `cancel-in-progress` lets docs-only push B cancel code push A's run, which would leave A never verified on `main`. A pending, failed or cancelled predecessor, or an API error, gives `code=true`.
 - Any git failure, an unknown event, missing SHAs or an empty path list gives `code=true`.
 
-**3. The allow-list is narrow.** A path is docs-only if it has no `/` and ends in `.md`, or if it starts with `openspec/` or `docs/` and ends in `.md`, `.yaml`, `.png` or `.svg`. Paths containing `..`, a backslash or a leading `/` are code. Everything else counts as code:
+**3. The allow-list is narrow.** A path is docs-only if it has no `/` and ends in `.md`, or if it starts with `openspec/` or `docs/` (but not `docs/operations/`) and ends in `.md`, `.yaml`, `.png` or `.svg`. Paths containing `..`, a backslash or a leading `/` are code. Everything else counts as code:
 - nested Markdown: extension and package READMEs ship in npm `files`, `packages/design-system/rules/*.md` feeds the UI checks, and `tests/fixtures/**.md` are test inputs;
 - evidence scripts under `openspec/adr/evidence/`, which Biome lints;
+- `docs/operations/` runbooks, whose contents `apps/terminay-cli`'s unit tests and `release-readiness` assert on in the skipped jobs;
 - `.txt`, `.html` and `.json`.
 
 `openspec/**.yaml` is safe because only the OpenSpec CLI reads it, and that runs in the always-run job.
 
 **4. An always-run `spec-checks` job with no `npm ci`.** It has `needs: changes` to read `openspec-changes`, and no `if`. Its steps:
 - arm the watchdog, check out, and set up Node 24.15.0 (pinned `setup-node`, `package-manager-cache: false`);
-- run `npx --yes` with npm's three-retry fetch flags for `@fission-ai/openspec@2.2.0`, bounded by `scripts/run-ci-command.mjs`. It runs `validate --specs`, then `validate <name>` for each touched active change;
+- run `npx --yes` with npm's three-retry fetch flags for `@fission-ai/openspec@2.2.0`, bounded by `scripts/run-ci-command.mjs`. It runs `validate --specs`, then `validate <name>` for each active change the PR adds;
 - run one bounded `node --test --test-force-exit --test-timeout=120000` through the watchdog shell over the passing build-free tests in Context and the two new tests.
 
-The job sets `timeout-minutes` and `TERMINAY_CI_JOB_TIMEOUT_MINUTES`, like every other job. Validating only the changes a PR touches catches a broken new delta without inheriting the fourteen stale ones. The new tests also join `smoke`, so `npm run test:ci` covers them and the coverage contract in `pull-request-ci` still holds.
+The job sets `timeout-minutes` and `TERMINAY_CI_JOB_TIMEOUT_MINUTES`, like every other job. Validating only the changes a PR adds catches a broken new delta. A code PR that ticks tasks in one of the fourteen stale changes is not failed for that change's deltas. The new tests also join `smoke`, so `npm run test:ci` covers them and the coverage contract in `pull-request-ci` still holds.
 
 **5. Only checks that pass today join the always-run job.** A check that fails on `main`, or whose result depends on other in-flight changes, would turn every docs PR red. Those checks wait for their own fixes and are listed in the PR.
 
@@ -74,7 +75,7 @@ This test is also the reproduction. On unchanged `main` it fails because no `cha
 
 ## Risks / Trade-offs
 
-- [A docs-only change breaks something only a heavy job catches] → Only prose, YAML and images under three roots are skipped. Every test that reads repository docs runs in `spec-checks`, and the next code change runs everything.
+- [A docs-only change breaks something only a heavy job catches] → Only prose, YAML and images under three roots are skipped. Tests that read `docs/operations/` run in skipped jobs, so that directory counts as code. Every other test that reads repository docs runs in `spec-checks`, and the next code change runs everything.
 - [Gitea evaluates a job's `if` on the runner rather than the server, so a skipped `runs-on: macos` job waits for a Mac runner] → To verify on the demo PR: the macOS smoke and all eighteen shards must reach `skipped` quickly. If they do not, revisit before merge.
 - [The `changes` job adds a serial hop before `e2e-image` and `e2e-test`] → It is a plain checkout plus a Node script, with no `setup-node` (the runner image already has Node for JavaScript actions) and no install. It adds a few seconds of execution to the ADR-0123 critical path, and its runner admission wait is excluded from the budget. The full fetch of the ~45 MiB pack takes seconds on the internal Gitea and guarantees the merge base is present.
 - [The commit-status API read fails or the token lacks access] → `code=true`: the push runs everything, so the result is still correct and only the optimisation is lost on `main`.

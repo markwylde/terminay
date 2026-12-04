@@ -7,7 +7,7 @@
 //   CI_BASE_SHA     pull request base commit
 //   CI_HEAD_SHA     pull request head commit, or the pushed commit
 //   CI_BEFORE_SHA   the commit before a push
-//   CI_TOKEN        read-only token to read the previous commit's status from
+//   CI_TOKEN        read-only token to read earlier commits' statuses from
 //                   the runner's GITHUB_SERVER_URL and GITHUB_REPOSITORY
 // Appends `code=true|false` and `openspec-changes=<names>` to $GITHUB_OUTPUT.
 
@@ -19,14 +19,19 @@ const ZERO_SHA = /^0+$/u;
 const SHA = /^[0-9a-f]{7,64}$/u;
 const DOCS_ROOTS = ['openspec/', 'docs/'];
 const DOCS_EXTENSIONS = ['.md', '.yaml', '.png', '.svg'];
+// Runbooks whose contents CLI and release tests assert on: a change to them is code.
+const CODE_UNDER_DOCS = ['docs/operations/'];
+/** How far back a push looks for the last commit CI reported on. */
+export const VERIFIED_COMMIT_SEARCH_DEPTH = 20;
 
-/** Whether a repository path is prose, spec YAML or an image that no build reads. */
+/** Whether a repository path is prose, spec YAML or an image that no build or test reads. */
 export function isDocsOnlyPath(path) {
 	if (typeof path !== 'string' || path === '') return false;
 	if (path.startsWith('/') || path.includes('\\')) return false;
 	const segments = path.split('/');
 	if (segments.some((segment) => segment === '' || segment === '.' || segment === '..')) return false;
 	if (segments.length === 1) return path.endsWith('.md') && path.length > '.md'.length;
+	if (CODE_UNDER_DOCS.some((prefix) => path.startsWith(prefix))) return false;
 	return DOCS_ROOTS.some((root) => path.startsWith(root))
 		&& DOCS_EXTENSIONS.some((extension) => path.endsWith(extension));
 }
@@ -42,62 +47,80 @@ export function classifyChangedPaths(paths) {
 	return { code: false, reason: `all ${paths.length} changed paths are docs-only` };
 }
 
-/** The active (not archived) OpenSpec changes a change touches, sorted. */
-export function touchedActiveChanges(paths) {
-	const names = new Set();
-	for (const path of paths) {
+/**
+ * The OpenSpec changes a diff adds: active (not archived) change directories
+ * whose every changed file is new. Editing an existing change does not count,
+ * so a PR is never failed for another change's stale deltas.
+ */
+export function addedActiveChanges(entries) {
+	const statuses = new Map();
+	for (const { status, path } of entries) {
 		const match = /^openspec\/changes\/([a-z0-9][a-z0-9-]*)\//u.exec(path);
-		if (match && match[1] !== 'archive') names.add(match[1]);
+		if (!match || match[1] === 'archive') continue;
+		statuses.set(match[1], [...(statuses.get(match[1]) ?? []), status]);
 	}
-	return [...names].sort();
+	return [...statuses].filter(([, list]) => list.every((status) => status === 'A')).map(([name]) => name).sort();
 }
 
 const isSha = (value) => typeof value === 'string' && SHA.test(value) && !ZERO_SHA.test(value);
+const describe = (error) => (error instanceof Error ? error.message.split('\n')[0] : String(error));
 
 /**
  * Decides the scope of one CI event. `git` and `fetchStatus` are injected so
  * every branch can be tested; any failure yields code=true.
  */
 export async function decideChangeScope({ event, baseSha, headSha, beforeSha, git, fetchStatus }) {
-	const asCode = (reason, paths = []) => ({ code: true, reason, openspecChanges: touchedActiveChanges(paths) });
-	let paths;
+	const asCode = (reason, entries = []) => ({ code: true, reason, openspecChanges: addedActiveChanges(entries) });
+	const decide = (entries, reason) => {
+		const classified = classifyChangedPaths(entries.map((entry) => entry.path));
+		return { ...classified, reason: reason ? `${classified.reason}, ${reason}` : classified.reason, openspecChanges: addedActiveChanges(entries) };
+	};
 	try {
 		if (event === 'pull_request') {
 			if (!isSha(baseSha) || !isSha(headSha)) return asCode('the pull request base or head commit is unknown');
-			paths = git.diffNames(`${baseSha}...${headSha}`);
-		} else if (event === 'push') {
-			if (!isSha(headSha)) return asCode('the pushed commit is unknown');
-			if (!isSha(beforeSha)) return asCode('the push has no previous commit (a new branch)');
-			if (!git.isAncestor(beforeSha, headSha)) return asCode('the previous commit is not an ancestor of the push (a force push)');
-			paths = git.diffNames(`${beforeSha}..${headSha}`);
-		} else {
-			return asCode(`the event ${JSON.stringify(event)} is not classified`);
+			return decide(git.diff(`${baseSha}...${headSha}`));
 		}
-	} catch (error) {
-		return asCode(`the changed paths could not be computed: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`);
-	}
+		if (event !== 'push') return asCode(`the event ${JSON.stringify(event)} is not classified`);
+		if (!isSha(headSha)) return asCode('the pushed commit is unknown');
+		if (!isSha(beforeSha)) return asCode('the push has no previous commit (a new branch)');
+		if (!git.isAncestor(beforeSha, headSha)) return asCode('the previous commit is not an ancestor of the push (a force push)');
+		const pushed = git.diff(`${beforeSha}..${headSha}`);
+		if (classifyChangedPaths(pushed.map((entry) => entry.path)).code) return decide(pushed);
 
-	const classified = classifyChangedPaths(paths);
-	const openspecChanges = touchedActiveChanges(paths);
-	if (classified.code || event !== 'push') return { ...classified, openspecChanges };
-
-	// A docs-only push may have cancelled an earlier code push's run on main.
-	// Skip only when the commit before it is known to be green.
-	let state;
-	try {
-		state = await fetchStatus(beforeSha);
+		// A docs-only push may have cancelled an earlier code push's run, and
+		// commits CI never ran for (the spec-progress widget) carry no status.
+		// Skip only when the newest commit CI reported on is green and
+		// everything since it is docs-only.
+		for (const sha of git.firstParents(beforeSha, VERIFIED_COMMIT_SEARCH_DEPTH)) {
+			let status;
+			try {
+				status = await fetchStatus(sha);
+			} catch (error) {
+				return asCode(`the CI status of ${sha} could not be read: ${describe(error)}`, pushed);
+			}
+			if (status.total === 0) continue;
+			if (status.state !== 'success') return asCode(`the last verified commit ${sha} is ${JSON.stringify(status.state)}, not success`, pushed);
+			const since = git.diff(`${sha}..${headSha}`);
+			const decision = decide(since, `since the green commit ${sha}`);
+			return decision.code ? decision : { ...decision, openspecChanges: addedActiveChanges(since) };
+		}
+		return asCode(`no commit in the last ${VERIFIED_COMMIT_SEARCH_DEPTH} has CI statuses`, pushed);
 	} catch (error) {
-		return asCode(`the previous commit's CI status could not be read: ${error instanceof Error ? error.message : String(error)}`, paths);
+		return asCode(`the changed paths could not be computed: ${describe(error)}`);
 	}
-	if (state !== 'success') return asCode(`the previous commit's CI status is ${JSON.stringify(state)}, not success`, paths);
-	return { ...classified, reason: `${classified.reason}, and the previous commit is green`, openspecChanges };
 }
 
 /** Git operations on the working repository. */
 export function repositoryGit(cwd = process.cwd()) {
 	const run = (args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 	return {
-		diffNames: (range) => run(['diff', '--name-only', '--no-renames', '-z', range]).split('\0').filter(Boolean),
+		/** Changed files as `{ status, path }`; renames are a deletion and an addition. */
+		diff: (range) => {
+			const fields = run(['diff', '--name-status', '--no-renames', '-z', range]).split('\0');
+			const entries = [];
+			for (let index = 0; index + 1 < fields.length; index += 2) entries.push({ status: fields[index][0], path: fields[index + 1] });
+			return entries;
+		},
 		isAncestor: (ancestor, descendant) => {
 			try {
 				run(['merge-base', '--is-ancestor', ancestor, descendant]);
@@ -106,6 +129,7 @@ export function repositoryGit(cwd = process.cwd()) {
 				return false;
 			}
 		},
+		firstParents: (sha, count) => run(['rev-list', '--first-parent', `--max-count=${count}`, sha]).split('\n').filter(Boolean),
 	};
 }
 
@@ -119,7 +143,8 @@ export function giteaStatusReader({ serverUrl, repository, token, fetchImpl = fe
 		});
 		if (!response.ok) throw new Error(`HTTP ${response.status}`);
 		const body = await response.json();
-		return typeof body?.state === 'string' ? body.state : 'unknown';
+		const total = Number.isSafeInteger(body?.total_count) ? body.total_count : Array.isArray(body?.statuses) ? body.statuses.length : 0;
+		return { state: typeof body?.state === 'string' ? body.state : 'unknown', total };
 	};
 }
 
@@ -137,10 +162,9 @@ async function main() {
 			token: env.CI_TOKEN,
 		}),
 	});
-	// A change can delete or archive a change directory: validate only those left.
 	const openspecChanges = decision.openspecChanges.filter((name) => existsSync(`openspec/changes/${name}`));
 	console.log(`code=${decision.code}: ${decision.reason}`);
-	console.log(`touched OpenSpec changes: ${openspecChanges.join(' ') || '(none)'}`);
+	console.log(`OpenSpec changes this adds: ${openspecChanges.join(' ') || '(none)'}`);
 	if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `code=${decision.code}\nopenspec-changes=${openspecChanges.join(' ')}\n`);
 }
 

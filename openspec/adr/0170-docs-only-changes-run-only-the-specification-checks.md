@@ -10,9 +10,9 @@ ADR-0010 made pull-request CI a merge-confidence gate. ADR-0036 restated it and 
 
 ## Decision
 
-The gate's scope depends on what a change touches. A first job compares the change with its base. A change is docs-only when every changed path is either a Markdown file at the repository root, or a Markdown, YAML, PNG or SVG file under `openspec/` or `docs/`. On a docs-only change every other job is skipped by a job-level condition, so its check reports skipped rather than missing. A small specification-checks job runs on every change. It validates the main specifications and the changes the change touches, and runs the build-free repository tests that read specs and docs.
+The gate's scope depends on what a change touches. A first job compares the change with its base. A change is docs-only when every changed path is either a Markdown file at the repository root, or a Markdown, YAML, PNG or SVG file under `openspec/` or `docs/` other than the `docs/operations/` runbooks that tests read. On a docs-only change every other job is skipped by a job-level condition, so its check reports skipped rather than missing. A small specification-checks job runs on every change. It validates the main specifications and the changes the change adds, and runs the build-free repository tests that read specs and docs.
 
-The change counts as code when the comparison cannot be made. A docs-only push to `main` also counts as code unless the commit before it is green, because a cancelled run would otherwise leave an earlier code push unverified. The pull-request trigger never filters by path.
+The change counts as code when the comparison cannot be made. A docs-only push to `main` also counts as code unless the newest earlier commit with CI statuses is green and everything since it is docs-only, because a cancelled run would otherwise leave an earlier code push unverified. The pull-request trigger never filters by path.
 
 The allow-list stays that narrow. Markdown elsewhere, and code kept as evidence under `openspec/`, count as code. A contract test fails if a job loses the gate or the allow-list grows. The rest of ADR-0010 and ADR-0036 stays in force for code changes.
 

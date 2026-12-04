@@ -2,7 +2,7 @@
 
 ### Requirement: CI decides whether a change touches code
 
-CI SHALL first decide whether a change touches code, comparing a pull request's head with its merge base and a push with the commit before it. A change SHALL be docs-only when every changed path is a root Markdown file, or a `.md`, `.yaml`, `.png` or `.svg` file under `openspec/` or `docs/`. Any other path SHALL count as code. A change whose paths cannot be computed, or that has none, SHALL count as code.
+CI SHALL first decide whether a change touches code, comparing a pull request's head with its merge base and a push with the commit before it. A change SHALL be docs-only when every changed path is a root Markdown file, or a `.md`, `.yaml`, `.png` or `.svg` file under `openspec/` or `docs/` outside `docs/operations/`. Any other path SHALL count as code. A change whose paths cannot be computed, or that has none, SHALL count as code.
 
 #### Scenario: Specification files only
 
@@ -19,6 +19,11 @@ CI SHALL first decide whether a change touches code, comparing a pull request's 
 - **WHEN** a pull request changes only a `README.md` inside an extension or package
 - **THEN** the change counts as code
 
+#### Scenario: A runbook that tests read
+
+- **WHEN** a pull request changes only a file under `docs/operations/`
+- **THEN** the change counts as code
+
 #### Scenario: Code kept as evidence under openspec
 
 - **WHEN** a pull request changes only a script under `openspec/adr/evidence/`
@@ -31,7 +36,7 @@ CI SHALL first decide whether a change touches code, comparing a pull request's 
 
 ### Requirement: A docs-only push to main follows a verified commit
 
-A push to `main` SHALL count as docs-only only when the commit before it has a successful combined CI status, so that a docs-only push never leaves an earlier code push unverified, even when it cancels that push's run. Otherwise CI SHALL treat the push as code.
+A push to `main` SHALL count as docs-only only when the newest earlier commit that carries CI statuses has a successful combined status, and every change since that commit is docs-only. A docs-only push therefore never leaves an earlier code push unverified, even when it cancels that push's run. Otherwise CI SHALL treat the push as code.
 
 #### Scenario: A docs-only push follows a code push that was not verified
 
@@ -41,6 +46,11 @@ A push to `main` SHALL count as docs-only only when the commit before it has a s
 #### Scenario: A docs-only push after a green commit
 
 - **WHEN** a push to `main` changes only docs-only paths and the commit before it is green
+- **THEN** the push is docs-only
+
+#### Scenario: Commits that CI never ran for
+
+- **WHEN** the commits between a docs-only push and the last green commit carry no statuses and are docs-only, such as the spec-progress widget commit
 - **THEN** the push is docs-only
 
 ### Requirement: Docs-only changes skip the heavy jobs
@@ -64,7 +74,7 @@ On a docs-only change every build, packaging, image, end-to-end and test job oth
 
 ### Requirement: Specification checks run on every change
 
-CI SHALL run one specification-checks job on every pull request and push, whatever the change touched. It SHALL validate the main specifications and every active change that the change touches, and run the repository tests that read `openspec/`, `docs/` or root Markdown without a build. It SHALL need no dependency install, build or Docker, so that a docs-only change finishes in a few minutes. Its one download, the OpenSpec CLI, SHALL retry transient registry failures.
+CI SHALL run one specification-checks job on every pull request and push, whatever the change touched. It SHALL validate the main specifications and every active change that the change adds, and run the repository tests that read `openspec/`, `docs/` or root Markdown without a build. It SHALL need no dependency install, build or Docker, so that a docs-only change finishes in a few minutes. Its one download, the OpenSpec CLI, SHALL retry transient registry failures.
 
 #### Scenario: A docs-only change breaks a main spec
 

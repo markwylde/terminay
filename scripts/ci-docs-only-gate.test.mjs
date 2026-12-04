@@ -16,7 +16,7 @@ const ALWAYS_RUN = new Set(["changes", "spec-checks"]);
 function jobs(workflow) {
   const section = workflow.slice(workflow.indexOf("\njobs:\n") + "\njobs:\n".length);
   return new Map(
-    [...section.matchAll(/^ {2}([a-z][a-z0-9-]*):\n([\s\S]*?)(?=^ {2}[a-z][a-z0-9-]*:\n|(?![\s\S]))/gmu)]
+    [...section.matchAll(/^ {2}([A-Za-z_][\w-]*):\n([\s\S]*?)(?=^ {2}[A-Za-z_][\w-]*:\n|(?![\s\S]))/gmu)]
       .map(([, name, body]) => [name, body]),
   );
 }
@@ -59,6 +59,11 @@ test("the specification checks run on every change", () => {
     "the specification checks need no install, build or Docker");
 });
 
+test("every job id is seen, whatever its spelling", () => {
+  const declared = [...ci.slice(ci.indexOf("\njobs:\n")).matchAll(/^ {2}(\S[^:\n]*):\s*$/gmu)].map((match) => match[1]);
+  assert.deepEqual([...jobs(ci).keys()], declared);
+});
+
 test("every other job is skipped on a docs-only change, not missing", () => {
   const ungated = [];
   for (const [name, body] of jobs(ci)) {
@@ -88,7 +93,7 @@ test("the docs-only allow-list covers only prose, YAML and images", async () => 
     "openspec/adr/0169-x.md",
     "openspec/adr/evidence/chart.png",
     "docs/product-overview.md",
-    "docs/operations/standalone-server.md",
+    "docs/guides/getting-started.md",
     "docs/spec-progress.svg",
   ]) assert.equal(isDocsOnlyPath(path), true, path);
   for (const path of [
@@ -111,6 +116,7 @@ test("the docs-only allow-list covers only prose, YAML and images", async () => 
     "openspec/adr/evidence/data.json",
     "openspec/schemas/x/template.txt",
     "docs/script.js",
+    "docs/operations/standalone-server.md",
     "docs",
     "openspec",
     "README.md.ts",

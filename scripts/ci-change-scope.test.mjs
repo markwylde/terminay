@@ -10,7 +10,7 @@ import {
 	decideChangeScope,
 	giteaStatusReader,
 	repositoryGit,
-	touchedActiveChanges,
+	addedActiveChanges,
 } from './ci-change-scope.mjs';
 
 function repository(t) {
@@ -34,7 +34,7 @@ function repository(t) {
 	return { dir, git, commit, ops: repositoryGit(dir) };
 }
 
-const green = async () => 'success';
+const green = async () => ({ state: 'success', total: 3 });
 
 test('mixed, empty and docs-only path lists', () => {
 	assert.deepEqual(classifyChangedPaths([]).code, true);
@@ -45,15 +45,23 @@ test('mixed, empty and docs-only path lists', () => {
 	assert.match(classifyChangedPaths(Array.from({ length: 7 }, (_, i) => `src/${i}.ts`)).reason, /and 2 more/u);
 });
 
-test('touched active changes exclude the archive', () => {
-	assert.deepEqual(touchedActiveChanges([
-		'openspec/changes/b-change/tasks.md',
-		'openspec/changes/a-change/specs/x/spec.md',
-		'openspec/changes/b-change/design.md',
-		'openspec/changes/archive/2026-01-01-old/tasks.md',
-		'openspec/specs/x/spec.md',
-		'src/openspec/changes/fake/x.md',
+test('added active changes are new directories only, never archived or edited ones', () => {
+	const entry = (status, path) => ({ status, path });
+	assert.deepEqual(addedActiveChanges([
+		entry('A', 'openspec/changes/b-change/tasks.md'),
+		entry('A', 'openspec/changes/a-change/specs/x/spec.md'),
+		entry('A', 'openspec/changes/b-change/design.md'),
+		entry('M', 'openspec/changes/stale-change/tasks.md'),
+		entry('A', 'openspec/changes/stale-change/notes.md'),
+		entry('A', 'openspec/changes/archive/2026-01-01-old/tasks.md'),
+		entry('A', 'openspec/specs/x/spec.md'),
+		entry('A', 'src/openspec/changes/fake/x.md'),
 	]), ['a-change', 'b-change']);
+});
+
+test('runbooks that tests assert on count as code', () => {
+	assert.equal(classifyChangedPaths(['docs/operations/standalone-server.md']).code, true);
+	assert.equal(classifyChangedPaths(['docs/product-overview.md']).code, false);
 });
 
 test('a pull request is compared from its merge base, so later base commits do not count', async (t) => {
@@ -68,6 +76,12 @@ test('a pull request is compared from its merge base, so later base commits do n
 	const docsOnly = await decideChangeScope({ event: 'pull_request', baseSha: base, headSha: head, git: repo.ops, fetchStatus: green });
 	assert.equal(docsOnly.code, false, docsOnly.reason);
 	assert.deepEqual(docsOnly.openspecChanges, ['new-thing']);
+
+	repo.git('checkout', '-q', 'feature');
+	repo.commit({ 'openspec/changes/new-thing/tasks.md': 'x' }, 'more of the new change');
+	const extended = await decideChangeScope({ event: 'pull_request', baseSha: base, headSha: repo.git('rev-parse', 'HEAD'), git: repo.ops, fetchStatus: green });
+	assert.deepEqual(extended.openspecChanges, ['new-thing']);
+	repo.git('checkout', '-q', 'main');
 
 	repo.git('checkout', '-q', 'feature');
 	const codeHead = repo.commit({ 'scripts/x.mjs': 'x' }, 'code');
@@ -101,18 +115,68 @@ test('a push compares with the commit before it, and skips only after a green co
 	const push = (fetchStatus) => decideChangeScope({ event: 'push', beforeSha: before, headSha: head, git: repo.ops, fetchStatus });
 
 	const asked = [];
-	const skipped = await push(async (sha) => { asked.push(sha); return 'success'; });
+	const skipped = await push(async (sha) => { asked.push(sha); return { state: 'success', total: 30 }; });
 	assert.equal(skipped.code, false, skipped.reason);
 	assert.deepEqual(asked, [before]);
 
 	for (const state of ['pending', 'failure', 'error', 'unknown']) {
-		const decision = await push(async () => state);
+		const decision = await push(async () => ({ state, total: 30 }));
 		assert.equal(decision.code, true, state);
 		assert.match(decision.reason, new RegExp(state, 'u'));
 	}
 	const unreadable = await push(async () => { throw new Error('HTTP 403'); });
 	assert.equal(unreadable.code, true);
 	assert.match(unreadable.reason, /HTTP 403/u);
+});
+
+test('a push looks past commits CI never ran for to the last verified one', async (t) => {
+	const repo = repository(t);
+	const verified = repo.commit({ 'src/a.ts': '1' }, 'verified code');
+	const widget = repo.commit({ 'docs/spec-progress.svg': '<svg/>', 'README.md': 'x' }, 'widget, no CI run');
+	const head = repo.commit({ 'openspec/specs/x/spec.md': 'x' }, 'docs');
+	const statuses = new Map([[verified, { state: 'success', total: 30 }], [widget, { state: 'pending', total: 0 }]]);
+	const asked = [];
+	const decision = await decideChangeScope({
+		event: 'push', beforeSha: widget, headSha: head, git: repo.ops,
+		fetchStatus: async (sha) => { asked.push(sha); return statuses.get(sha); },
+	});
+	assert.equal(decision.code, false, decision.reason);
+	assert.deepEqual(asked, [widget, verified]);
+	assert.match(decision.reason, new RegExp(`green commit ${verified}`, 'u'));
+});
+
+test('an unverified code commit behind status-less commits makes the push code', async (t) => {
+	const repo = repository(t);
+	const green0 = repo.commit({ 'src/a.ts': '0' }, 'green');
+	const cancelledCode = repo.commit({ 'src/a.ts': '1' }, 'code whose run was cancelled');
+	const widget = repo.commit({ 'docs/spec-progress.svg': '<svg/>' }, 'widget');
+	const head = repo.commit({ 'docs/a.md': 'x' }, 'docs');
+	const statuses = new Map([
+		[green0, { state: 'success', total: 30 }],
+		[cancelledCode, { state: 'failure', total: 30 }],
+		[widget, { state: 'pending', total: 0 }],
+	]);
+	const decision = await decideChangeScope({ event: 'push', beforeSha: widget, headSha: head, git: repo.ops, fetchStatus: async (sha) => statuses.get(sha) });
+	assert.equal(decision.code, true);
+	assert.match(decision.reason, /failure/u);
+
+	// Even when a status-less commit hides code, the diff from the green commit catches it.
+	const statuses2 = new Map([[green0, { state: 'success', total: 30 }]]);
+	const hidden = await decideChangeScope({
+		event: 'push', beforeSha: widget, headSha: head, git: repo.ops,
+		fetchStatus: async (sha) => statuses2.get(sha) ?? { state: 'pending', total: 0 },
+	});
+	assert.equal(hidden.code, true);
+	assert.match(hidden.reason, /src\/a\.ts/u);
+});
+
+test('a push with no verified commit in reach counts as code', async (t) => {
+	const repo = repository(t);
+	const before = repo.commit({ 'docs/a.md': '1' }, 'one');
+	const head = repo.commit({ 'docs/a.md': '2' }, 'two');
+	const decision = await decideChangeScope({ event: 'push', beforeSha: before, headSha: head, git: repo.ops, fetchStatus: async () => ({ state: 'pending', total: 0 }) });
+	assert.equal(decision.code, true);
+	assert.match(decision.reason, /no commit in the last/u);
 });
 
 test('a code push runs everything without asking for a status', async (t) => {
@@ -167,10 +231,10 @@ test('the status reader asks the Gitea API for the combined status with the toke
 		token: 'secret',
 		fetchImpl: async (url, init) => {
 			calls.push({ url, authorization: init.headers.authorization });
-			return { ok: true, json: async () => ({ state: 'success' }) };
+			return { ok: true, json: async () => ({ state: 'success', total_count: 2 }) };
 		},
 	});
-	assert.equal(await read('abc1234'), 'success');
+	assert.deepEqual(await read('abc1234'), { state: 'success', total: 2 });
 	assert.deepEqual(calls, [{ url: 'https://git.example.invalid/api/v1/repos/owner/repo/commits/abc1234/status', authorization: 'token secret' }]);
 
 	const failing = giteaStatusReader({ serverUrl: 'https://x.invalid', repository: 'o/r', fetchImpl: async () => ({ ok: false, status: 404 }) });
