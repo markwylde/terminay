@@ -182,7 +182,6 @@
 	display: flex;
 	flex-direction: column;
 	gap: 14px;
-	max-width: calc(820px * var(--content-zoom, 1));
 }
 .bots-msg {
 	display: flex;
@@ -963,13 +962,12 @@
 	padding-left: 0;
 }
 
-/* Composer lines up with the transcript column; focus shows on the box,
- * not as a second outline around the textarea. */
+/* Focus shows on the composer's box, not as a second outline around the
+ * textarea. */
 .bots-composer {
 	padding: 10px 28px 18px;
 }
 .bots-composer form {
-	max-width: calc(820px * var(--content-zoom, 1));
 	padding: 10px 12px 8px;
 	transition: border-color 0.12s;
 }
@@ -1929,7 +1927,6 @@
  * run of replies from one author still reads as separate posts. */
 .bots-tx--chat {
 	gap: 4px;
-	max-width: 860px;
 }
 .bots-tx--chat > .bots-msg {
 	gap: 12px;

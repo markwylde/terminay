@@ -567,6 +567,108 @@ test.describe('Home: Bots', () => {
 		await expect.poll(fontSize(composer)).toBe(base.composer);
 	});
 
+	test('a bot chat transcript fills a wide pane instead of stopping at a reading width', async ({
+		electronApp,
+		mainWindow,
+	}, testInfo) => {
+		test.setTimeout(120_000);
+		await engineReady(mainWindow);
+		const nativeWindow = await electronApp.browserWindow(mainWindow);
+		const original = await nativeWindow.evaluate((window) =>
+			window.getBounds(),
+		);
+		const resizeWindow = (width: number) =>
+			nativeWindow.evaluate((window, next) => window.setBounds(next), {
+				...original,
+				width,
+				height: 900,
+			});
+		await resizeWindow(1600);
+		const tab = await chat(await createBot(mainWindow, 'Widescreen'));
+		// Long enough to wrap at any width the cap allowed, so a capped
+		// transcript shows as a narrow column beside empty space.
+		await send(
+			tab,
+			Array.from(
+				{ length: 6 },
+				() =>
+					'A long message that should run across the whole width of the chat rather than wrapping in a narrow column.',
+			).join(' '),
+		);
+		const transcript = tab.locator('[data-terminay-bot-transcript]').first();
+		await expect(transcript).toContainText('secret', { timeout: 30_000 });
+		await expect(tab.locator('[data-terminay-bot-typing]')).toHaveCount(0, {
+			timeout: 30_000,
+		});
+		const toggle = tab.locator('[data-terminay-bot-sidebar-toggle]');
+		if ((await toggle.getAttribute('aria-pressed')) === 'true') {
+			await toggle.click();
+		}
+		await expect(tab.locator('aside.bots-rail')).toHaveCount(0);
+
+		// The transcript's width against the width its scroll area offers it,
+		// and against the composer under it.
+		const widths = () =>
+			transcript.evaluate((node) => {
+				const area = node.parentElement as HTMLElement;
+				const style = getComputedStyle(area);
+				const available =
+					area.clientWidth -
+					Number.parseFloat(style.paddingLeft) -
+					Number.parseFloat(style.paddingRight);
+				const form = node
+					.closest('.bots-chatcol')
+					?.querySelector('.bots-composer form');
+				return {
+					transcript: Math.round(node.getBoundingClientRect().width),
+					available: Math.round(available),
+					composer: Math.round(form?.getBoundingClientRect().width ?? 0),
+				};
+			});
+		const wide = await widths();
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('bot-chat-wide.png'),
+			animations: 'disabled',
+		});
+		expect(wide.available).toBeGreaterThan(1100);
+		expect(wide.transcript).toBeGreaterThanOrEqual(wide.available - 1);
+		expect(wide.transcript).toBeGreaterThan(wide.composer - 40);
+
+		const fills = (wider: boolean) => async () => {
+			const next = await widths();
+			return next.transcript >= next.available - 1 &&
+				(!wider || next.available > wide.available)
+				? 'fills'
+				: `${next.transcript} of ${next.available}`;
+		};
+
+		// It keeps filling the pane as the window widens.
+		await resizeWindow(1900);
+		await expect.poll(fills(true)).toBe('fills');
+
+		// Zoom grows the text, not a reading width.
+		const clickViewMenuItem = (label: string) =>
+			electronApp.evaluate(({ Menu }, itemLabel) => {
+				const view = Menu.getApplicationMenu()?.items.find(
+					(item) => item.label === 'View',
+				);
+				const item = view?.submenu?.items.find(
+					(entry) => entry.label === itemLabel,
+				);
+				if (!item) throw new Error(`No View menu item: ${itemLabel}`);
+				item.click();
+			}, label);
+		const zoomedOut = await widths();
+		await clickViewMenuItem('Zoom in');
+		await expect.poll(fills(false)).toBe('fills');
+		expect((await widths()).transcript).toBe(zoomedOut.transcript);
+		await clickViewMenuItem('Reset zoom');
+		await nativeWindow.evaluate(
+			(window, next) => window.setBounds(next),
+			original,
+		);
+	});
+
 	test('a bot explains an engine outage in place and can still be deleted with its home', async ({
 		mainWindow,
 		tempDir,
