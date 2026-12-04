@@ -799,7 +799,7 @@ Each time Terminay prepares an execution of a bot whose agent declares a native 
 
 Terminay SHALL NOT follow a symbolic link while it does this. For one bot, the link step SHALL run for at most one execution preparation at a time. When the link cannot be put in place, Terminay SHALL log why and SHALL treat that execution's launch as one that does not load native memory, so the context block carries the index instead (see terminay-bots, Memories).
 
-A launch SHALL be counted as loading native memory only when the agent declares a native memory location, the link is in place, and the driver's launch for that execution leaves the agent's native memory on. A Claude Code launch with an API key, which runs with `--bare`, leaves it off.
+A launch SHALL be counted as loading native memory only when the agent declares a native memory location, the link is in place, and the driver's launch for that execution leaves the agent's native memory on. A Claude Code work execution leaves it on whatever the bot's sign-in way.
 
 Terminay SHALL NOT detect at run time whether the agent actually reads the linked location. That the pinned CLI version loads the index through the link SHALL be established for each pinned version by a canary test, which a release of a new pinned version SHALL pass.
 
@@ -838,7 +838,7 @@ The Memories tab and Files SHALL keep reading `memories` itself. Files SHALL kee
 #### Scenario: API key launch
 
 - **WHEN** a Claude Code bot signed in with an API key starts an execution
-- **THEN** the link is still put in place, and the context block carries the memory index because the launch runs with native memory off
+- **THEN** the link is put in place, the agent loads `MEMORY.md` through it, and the context block does not carry the memory index
 
 ### Requirement: Sign-in shows only the chosen way
 
