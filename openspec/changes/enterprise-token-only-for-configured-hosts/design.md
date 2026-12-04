@@ -60,5 +60,9 @@ sits on the boundary between them.
 - [Authenticated requests follow redirects] → Node's `fetch` drops
   `Authorization` on a cross-origin redirect, so a configured host cannot
   bounce the token elsewhere; this change does not alter request options.
+- [With an enterprise token meant for one host, every other host `hosts.yml`
+  lists also receives it first, before that host's own login] → This is how
+  `gh` itself treats `GH_ENTERPRISE_TOKEN`, and every such host is one the user
+  logged in to; set the token per host by running `gh` instead if that matters.
 - [`hosts.yml` cannot be read] → The enterprise token is offered only to
   `GH_HOST`; failing closed is the safe direction.

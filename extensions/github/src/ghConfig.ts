@@ -138,9 +138,12 @@ export function enterpriseHostSetting(
 	env: NodeJS.ProcessEnv,
 ): string | undefined {
 	const host = parseHostSetting(env.GH_HOST);
-	return host === undefined || host === ghHostOf(GITHUB_DOT_COM)
-		? undefined
-		: host;
+	return host === undefined || isGitHubDotCom(host) ? undefined : host;
+}
+
+/** Whether a `host[:port]` is github.com, whatever the port. */
+function isGitHubDotCom(host: string): boolean {
+	return host.toLowerCase().replace(/:\d+$/, '') === ghHostOf(GITHUB_DOT_COM);
 }
 
 /** Runs `gh auth token --hostname <host>`; resolves its token or undefined. */
@@ -211,6 +214,8 @@ export function createCliTokenStore(options: {
 		const allowed = new Set((await load()).keys());
 		const configured = enterpriseHostSetting(options.env);
 		if (configured !== undefined) allowed.add(configured);
+		// github.com, on any port, keeps its own variables, never the enterprise pair.
+		for (const host of allowed) if (isGitHubDotCom(host)) allowed.delete(host);
 		return allowed;
 	};
 

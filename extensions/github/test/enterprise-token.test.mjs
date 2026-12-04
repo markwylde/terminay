@@ -100,6 +100,11 @@ test('GH_ENTERPRISE_TOKEN is not sent to a host that only claims to be GitHub En
 		(request) => request.authorization?.includes('ghe_secret') === true,
 	);
 	assert.deepEqual(leaked, [], 'the enterprise token reached evil.example');
+	// The attack path really ran: the host was probed and called GitHub.
+	assert.ok(
+		requests.some(({ url }) => url === 'https://evil.example/api/v3/meta'),
+		'the probe never reached evil.example',
+	);
 });
 
 test('the enterprise environment token is offered only to GH_HOST and hosts gh lists', async () => {
@@ -201,5 +206,24 @@ test('GH_TOKEN for github.com is unchanged', async () => {
 	assert.equal(
 		await store({ GH_TOKEN: 'gh_dotcom' }, null).token('https://github.com'),
 		'gh_dotcom',
+	);
+});
+
+test('a github.com origin on an explicit port never gets the enterprise token', async () => {
+	const env = { GH_ENTERPRISE_TOKEN: 'ghe_secret' };
+	// It may get github.com's own hosts.yml login, never the enterprise token.
+	assert.notEqual(
+		await store(env).token('https://github.com:443'),
+		'ghe_secret',
+	);
+	assert.equal(
+		await store(env, null).token('https://github.com:443'),
+		undefined,
+	);
+	assert.equal(
+		await store({ ...env, GH_HOST: 'github.com:8443' }, null).token(
+			'https://github.com:8443',
+		),
+		undefined,
 	);
 });
