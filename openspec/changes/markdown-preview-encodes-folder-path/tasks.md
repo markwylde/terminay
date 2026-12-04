@@ -13,6 +13,6 @@
 
 ## 4. Check
 
-- [x] 4.1 Lint and typecheck pass (`npm run lint`, `npm run typecheck` or the repo's equivalents). Verified by exit status 0.
+- [x] 4.1 Lint and typecheck pass. Verified by `npm run lint` exiting 0, and by `npx tsc --noEmit -p tsconfig.json` reporting no error in the changed files and the same error list as `origin/main` (the repo has no root typecheck script; the remaining errors come from workspace packages that are not built locally).
 - [x] 4.2 `openspec validate markdown-preview-encodes-folder-path` passes. Verified by its output.
 - [ ] 4.3 After the pull request is opened, every Gitea commit status on its head is `success` or `skipped`. Verified with `pr-wait-ci.sh`.
