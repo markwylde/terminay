@@ -1,0 +1,105 @@
+import { existsSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import type { Locator, Page } from '@playwright/test';
+import { expect, test } from './fixtures';
+import { expectBleedsIntoButton } from './support/joined-menu';
+import { submitTerminalCommand } from './support/terminal';
+import { activeTerminalSessionId, terminalPanelForSession } from './support/terminal-session';
+
+/**
+ * Issue #805: every menu or popover opened from a button bleeds into that
+ * button (design rule 27). It is joined flush to it as one shape and draws no
+ * caret pointing back at it.
+ */
+
+const MCP_SCRIPT = `
+import { readFileSync, writeFileSync } from 'node:fs';
+import { connect } from 'node:net';
+const [op, paramsFile, outFile] = process.argv.slice(2);
+const params = JSON.parse(readFileSync(paramsFile, 'utf8'));
+const socket = connect(process.env.TERMINAY_CONTROL_SOCKET);
+let buffer = '';
+socket.on('connect', () => {
+	socket.write(JSON.stringify({ id: 'mcp-1', token: process.env.TERMINAY_CONTROL_TOKEN, version: 1, op, params }) + '\\n');
+});
+socket.on('data', (chunk) => {
+	buffer += chunk;
+	const end = buffer.indexOf('\\n');
+	if (end < 0) return;
+	writeFileSync(outFile, buffer.slice(0, end));
+	socket.end();
+});
+`;
+
+async function mcp(page: Page, userDataDir: string, panel: Locator, op: string, params: Record<string, unknown>) {
+	const script = path.join(userDataDir, 'bleed-e2e.mjs');
+	await writeFile(script, MCP_SCRIPT);
+	const paramsFile = path.join(userDataDir, `bleed-${op}.json`);
+	const outFile = path.join(userDataDir, `bleed-${op}.out`);
+	await writeFile(paramsFile, JSON.stringify(params));
+	await submitTerminalCommand(page, `clear; '${process.execPath}' '${script}' ${op} '${paramsFile}' '${outFile}'`, panel);
+	await expect.poll(() => existsSync(outFile), { timeout: 30_000 }).toBe(true);
+	return JSON.parse(await readFile(outFile, 'utf8')) as { ok: boolean };
+}
+
+async function wide(electronApp: import('@playwright/test').ElectronApplication) {
+	await electronApp.evaluate(({ BrowserWindow }) => {
+		const window = BrowserWindow.getAllWindows().find((candidate) => candidate.isVisible());
+		window?.setSize(1600, 900);
+	});
+}
+
+test('the header notifications and connection menus bleed into their buttons', async ({
+	electronApp,
+	mainWindow,
+}, testInfo) => {
+	await wide(electronApp);
+	await mainWindow.locator('.project-tabbar').waitFor({ state: 'visible' });
+
+	const bell = mainWindow.getByRole('button', { name: /^Notifications/ });
+	await bell.click();
+	const notifications = mainWindow.getByRole('menu', { name: 'Notifications' });
+	await mainWindow.screenshot({ path: testInfo.outputPath('notifications-menu.png') });
+	await expectBleedsIntoButton(bell, notifications, 'Notifications');
+	await mainWindow.keyboard.press('Escape');
+
+	const connection = mainWindow.getByRole('button', { name: /Open connection menu/ });
+	await connection.click();
+	const connectionMenu = mainWindow.locator('.remote-access-menu');
+	await mainWindow.screenshot({ path: testInfo.outputPath('connection-menu.png') });
+	await expectBleedsIntoButton(connection, connectionMenu, 'Connection menu');
+});
+
+test('a folder row ⋯ menu bleeds into its button', async ({ electronApp, mainWindow }, testInfo) => {
+	await wide(electronApp);
+	const actions = mainWindow.getByRole('button', { name: /^Actions for / }).first();
+	await actions.hover();
+	await actions.click();
+	const menu = mainWindow.locator('.context-menu, [role="menu"]').last();
+	await mainWindow.screenshot({ path: testInfo.outputPath('folder-menu.png') });
+	await expectBleedsIntoButton(actions, menu, 'Folder ⋯ menu');
+});
+
+test('the workflow panel ⋯ menu bleeds into its button', async ({ electronApp, mainWindow, userDataDir }, testInfo) => {
+	test.setTimeout(120_000);
+	await wide(electronApp);
+	const terminal = await activeTerminalSessionId(mainWindow);
+	const terminalPanel = terminalPanelForSession(mainWindow, terminal);
+	const created = await mcp(mainWindow, userDataDir, terminalPanel, 'create_workflow', {
+		name: 'Bleed check',
+		steps: [{ title: 'One' }, { title: 'Two' }],
+	});
+	expect(created.ok).toBe(true);
+	await mainWindow.evaluate(() => {
+		localStorage.setItem('terminay.workflowPanel.v1', 'expanded');
+		window.dispatchEvent(new StorageEvent('storage', { key: 'terminay.workflowPanel.v1' }));
+	});
+	const panel = terminalPanel.locator('.workflow-panel');
+	await expect(panel).toHaveAttribute('data-workflow-mode', 'expanded', { timeout: 20_000 });
+	const options = panel.getByRole('button', { name: 'Workflow options' });
+	await options.click();
+	const menu = mainWindow.getByRole('menu', { name: 'Workflow options' });
+	await mainWindow.screenshot({ path: testInfo.outputPath('workflow-menu.png') });
+	await expectBleedsIntoButton(options, menu, 'Workflow ⋯ menu');
+});

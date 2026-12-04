@@ -4,6 +4,7 @@ import { chmod, mkdir, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { expectBleedsIntoButton } from './support/joined-menu';
 import { mcpFrom } from './support/mcp-request';
 import { createStartedProject } from './support/project-start';
 import {
@@ -482,6 +483,13 @@ test('Show desktop opens a dropdown, and setup carries on while it is closed', a
 		await expect(desktopWindow(mainWindow)).toHaveCount(1);
 		await expect(desktopWindow(mainWindow)).toContainText(
 			`Desktop · ${serverHost}`,
+		);
+		// It bleeds into its button: joined flush as one shape, with no caret
+		// pointing back at it (issue #805).
+		await expectBleedsIntoButton(
+			button,
+			desktopWindow(mainWindow),
+			'Desktop popover',
 		);
 
 		// Nothing is installed here, and this install has a helper: the dropdown
