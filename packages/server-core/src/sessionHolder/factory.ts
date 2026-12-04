@@ -977,11 +977,18 @@ function holderGone(
 	});
 }
 
+/** How often a launch without a watch looks for its holder's record. */
+const SESSION_HOLDER_RECORD_POLL_MS = 250;
+
 /**
  * Start a holder and settle on what it does, never on a clock. It is ready once
- * its record file exists, which a watch, not a poll, sees. It has failed when
- * its process exits or cannot be started before then, when the watch fails,
- * or when `signal` aborts. A slow machine only makes this wait longer.
+ * its record file exists, which the holder says by closing its readiness
+ * descriptor and a watch on the holder directory sees. It has failed when its
+ * process exits or cannot be started before then, or when `signal` aborts. A
+ * watch that cannot be opened or that fails, as on a host whose file-watch
+ * limits are spent, is set aside: the descriptor still says, and until the
+ * launch settles its record is also looked for at an interval, which never
+ * ends the wait. A slow machine only makes this wait longer.
  *
  * @internal Exported for the tests that drive a launch event by event.
  */
@@ -1018,6 +1025,7 @@ export function launchSessionHolder(
 		let child: SessionHolderLaunchedProcess | undefined;
 		let ready: ReadinessStream | undefined;
 		let watcher: FSWatcher | undefined;
+		let poll: ReturnType<typeof setInterval> | undefined;
 		// A holder that cannot start writes why on its readiness descriptor
 		// before it exits. It has no other output anyone reads.
 		const reason: Buffer[] = [];
@@ -1073,6 +1081,7 @@ export function launchSessionHolder(
 		const cleanup = (): void => {
 			settled = true;
 			watcher?.close();
+			if (poll !== undefined) clearInterval(poll);
 			signal?.removeEventListener('abort', onAbort);
 			child?.off('exit', onExit);
 			child?.off('error', onError);
@@ -1134,13 +1143,27 @@ export function launchSessionHolder(
 		ready?.on('data', onReadyData);
 		ready?.once('close', onReadyClose);
 		ready?.resume();
+		// Without a watch the descriptor's close is a single look, and a
+		// launcher may give no descriptor at all, so the record is looked for
+		// until the launch settles. Looking only paces the wait; it never ends it.
+		const withoutWatch = (): void => {
+			watcher = undefined;
+			if (poll !== undefined || settled) return;
+			poll = setInterval(check, SESSION_HOLDER_RECORD_POLL_MS);
+		};
 		try {
-			watcher = watch(directory, check);
-		} catch (error) {
-			fail(error instanceof Error ? error : new Error(String(error)));
-			return;
+			// The watch only hastens what the descriptor already says, so a
+			// host whose watch limits are spent (EMFILE, ENOSPC) still starts
+			// holders.
+			const opened = watch(directory, check);
+			watcher = opened;
+			opened.on('error', () => {
+				opened.close();
+				withoutWatch();
+			});
+		} catch {
+			withoutWatch();
 		}
-		watcher.on('error', (error) => fail(error));
 		// A record written before the watch began produces no event for it.
 		check();
 	});
