@@ -804,3 +804,54 @@ export function withPreviousUsage(
 		usageRead: previous.usageRead,
 	};
 }
+
+/** One way a bot's agent can sign in, as the Sign-in card lists it. */
+export type SignInWay = Readonly<{
+	/** `device`, or the token's environment variable. */
+	value: string;
+	label: string;
+	/** A token with a saved value, or a device sign-in in use. */
+	ready: boolean;
+}>;
+
+/**
+ * What the Sign-in card shows for the way chosen in it, given the way the
+ * bot signs in with. Only a saved token is chosen at once; a device sign-in
+ * is recorded by the server when it completes, and a token without a value
+ * when one is saved there.
+ */
+export function signInChoice(
+	ways: readonly SignInWay[],
+	saved: string | null,
+	shown: string | null,
+	agentName: string,
+): Readonly<{ save: boolean; hint: string }> {
+	const way = ways.find((w) => w.value === shown);
+	const current = ways.find((w) => w.value === saved);
+	if (way === undefined)
+		return {
+			save: false,
+			hint: `${agentName} is not signed in. Choose how it signs in.`,
+		};
+	if (shown === saved)
+		return {
+			save: false,
+			hint: 'Changes apply to sessions that start after them.',
+		};
+	if (way.ready && way.value !== 'device')
+		return {
+			save: true,
+			hint: 'Changes apply to sessions that start after them.',
+		};
+	const until =
+		way.value === 'device'
+			? 'until this sign-in completes'
+			: 'until a value is saved here';
+	return {
+		save: false,
+		hint:
+			current === undefined
+				? `${agentName} is not signed in ${until}.`
+				: `${agentName} still signs in with ${current.label} ${until}.`,
+	};
+}

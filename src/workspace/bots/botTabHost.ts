@@ -11,6 +11,8 @@ export type BotTabTarget = Readonly<{
 	botId: string;
 	/** Open in this mode; omitted keeps the tab's remembered mode. */
 	mode?: 'chat' | 'configure';
+	/** Open Configure on this place, such as Agent for a bot just created. */
+	configTab?: 'profile' | 'agent';
 	/** Bring this session forward in the tab, for a Needs you entry. */
 	sessionId?: string;
 }>;

@@ -73,7 +73,7 @@ export function canDisableAllTools(driver: BotNativeDriver): boolean {
 /** Why remembering is unavailable for a driver that cannot turn tools off. */
 export const BOT_REMEMBER_UNAVAILABLE_REASON =
 	'This agent cannot run without tools, so it cannot check messages for rules to remember.';
-/** The agent-status fact the Profile shows beside Remember rules. */
+/** The agent-status fact Profile shows beside Remember rules. */
 export function botAgentRememberFact(
 	driver: BotNativeDriver,
 ):

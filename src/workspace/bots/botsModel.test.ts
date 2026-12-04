@@ -41,6 +41,7 @@ import {
 	startupSummary,
 	visibleBots,
 	withPreviousUsage,
+	signInChoice,
 } from './botsModel.ts';
 
 const bot = (id: string, name: string): BotProfile => ({
@@ -850,4 +851,59 @@ test('the engine card shows only for a known engine problem, never while loading
 	assert.equal(at({ available: true, image: image('current') }), false);
 	assert.equal(at({ available: true, image: image('outdated') }), false);
 	assert.equal(at({ available: true, image: image('building') }), false);
+});
+
+test('the Sign-in card saves only a saved token, and says which way is still in use', () => {
+	const ways = [
+		{ value: 'device', label: 'Sign in with Claude', ready: false },
+		{ value: 'CLAUDE_CODE_OAUTH_TOKEN', label: 'Sign-in token', ready: false },
+		{ value: 'ANTHROPIC_API_KEY', label: 'API key', ready: true },
+	];
+	assert.deepEqual(signInChoice(ways, null, null, 'Claude Code'), {
+		save: false,
+		hint: 'Claude Code is not signed in. Choose how it signs in.',
+	});
+	assert.equal(
+		signInChoice(
+			ways,
+			'CLAUDE_CODE_OAUTH_TOKEN',
+			'ANTHROPIC_API_KEY',
+			'Claude Code',
+		).save,
+		true,
+	);
+	assert.deepEqual(
+		signInChoice(
+			ways,
+			'ANTHROPIC_API_KEY',
+			'CLAUDE_CODE_OAUTH_TOKEN',
+			'Claude Code',
+		),
+		{
+			save: false,
+			hint: 'Claude Code still signs in with API key until a value is saved here.',
+		},
+	);
+	// A device sign-in is never chosen from here, even when it is ready.
+	assert.deepEqual(
+		signInChoice(
+			[{ ...ways[0], ready: true }, ...ways.slice(1)],
+			'ANTHROPIC_API_KEY',
+			'device',
+			'Claude Code',
+		),
+		{
+			save: false,
+			hint: 'Claude Code still signs in with API key until this sign-in completes.',
+		},
+	);
+	assert.deepEqual(signInChoice(ways, null, 'device', 'Claude Code'), {
+		save: false,
+		hint: 'Claude Code is not signed in until this sign-in completes.',
+	});
+	assert.equal(
+		signInChoice(ways, 'ANTHROPIC_API_KEY', 'ANTHROPIC_API_KEY', 'Claude Code')
+			.save,
+		false,
+	);
 });

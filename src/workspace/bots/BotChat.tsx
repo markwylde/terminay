@@ -763,7 +763,7 @@ export function BotChat({
 			y,
 			keyboard,
 		});
-	const signIn = () => onConfigure('profile');
+	const signIn = () => onConfigure('agent');
 	return (
 		<div
 			className={

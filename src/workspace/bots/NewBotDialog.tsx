@@ -1,6 +1,6 @@
 /**
  * New bot: the few choices a bot needs before it exists. Everything else is
- * set in its Profile tab, which opens as soon as the bot is created.
+ * set in its Profile and Agent tabs; Agent opens as soon as the bot is created.
  */
 
 import {
@@ -195,7 +195,7 @@ export function NewBotDialog({
 										: 'Choose an agent.'
 									: undefined
 							}
-							help="Agents come from extensions. You choose the model in the bot's Profile."
+							help="Agents come from extensions. You choose the model and sign-in on the bot's Agent tab."
 							data={{ 'data-terminay-bots-new-agent': 'true' }}
 						/>
 						<Choice
