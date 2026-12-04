@@ -2,11 +2,11 @@
 
 ### Requirement: Bot chat composer sizes to its text
 
-The message box in a bot tab's Chat mode SHALL be at least three lines tall and SHALL grow to show all of its text, wrapped lines included, up to a maximum of twelve lines or 40% of the window height, whichever is smaller, but never under three lines. Text beyond the maximum SHALL scroll inside the box. The box SHALL shrink as text is removed and re-fit when its width or the window height changes. The limits apply to the text box only.
+While it is focused or holds text, the message box in a bot's chat SHALL be at least three lines tall and SHALL grow to show all of its text, wrapped lines included, up to a maximum of twelve lines or 40% of the window height, whichever is smaller, but never under three lines. Text beyond the maximum SHALL scroll inside the box. The box SHALL shrink as text is removed and re-fit when its width or the window height changes. The limits apply to the text box only.
 
 #### Scenario: Empty composer
 
-- **WHEN** a user opens a bot's chat with no unsent text
+- **WHEN** a user focuses the message box of a bot's chat with no unsent text
 - **THEN** the message box is three lines tall and does not scroll
 
 #### Scenario: Shift+Enter lines grow the box

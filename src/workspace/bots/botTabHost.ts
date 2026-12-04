@@ -1,9 +1,13 @@
+import type { BotEnvironmentSubTab } from './BotEnvironmentPanel';
+import type { BotConfigTab } from './BotTab';
+
 /**
  * What a Bots tab may ask of Home.
  *
- * The Bots section and each bot's tab are Home tabs, so Home owns opening,
- * titling, and closing them. A bot tab is named by its server and bot, so
- * opening a bot that already has a tab brings that tab forward.
+ * The Bots section, each bot's chat tab and each bot's settings tab are Home
+ * tabs, so Home owns opening, titling, and closing them. A bot's tabs are named
+ * by its server and bot, so opening a bot that already has the tab brings that
+ * tab forward.
  */
 
 export type BotTabTarget = Readonly<{
@@ -11,11 +15,32 @@ export type BotTabTarget = Readonly<{
 	botId: string;
 	/** Open in this mode; omitted keeps the tab's remembered mode. */
 	mode?: 'chat' | 'configure';
-	/** Open Configure on this place, such as Agent for a bot just created. */
-	configTab?: 'profile' | 'agent';
+	/** Open the settings on this place, such as Agent for a bot just created. */
+	configTab?: BotConfigTab;
+	/** With Environment, open this view of it, such as Files. */
+	environmentTab?: BotEnvironmentSubTab;
+	/** With Memories, select the memory index. */
+	memoryIndex?: boolean;
 	/** Bring this session forward in the tab, for a Needs you entry. */
 	sessionId?: string;
+	/** Bring this message into view in Chat, or open its thread. */
+	messageId?: string;
 }>;
+
+/** Which of a bot's two tabs shows a target: its chat, or its settings. */
+export type BotTabView = 'chat' | 'settings';
+
+/**
+ * A target that names Configure, one of its places, or a session is shown by
+ * the bot's settings tab; anything else by its chat tab.
+ */
+export function botTabView(target: BotTabTarget): BotTabView {
+	return target.mode === 'configure' ||
+		target.configTab !== undefined ||
+		target.sessionId !== undefined
+		? 'settings'
+		: 'chat';
+}
 
 export type BotTabHost = Readonly<{
 	/** Open a bot's tab, or bring it forward. */

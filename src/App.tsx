@@ -10960,9 +10960,11 @@ function App({
 			onOpenAutomations: openAutomationsFromOverview,
 			onActivatePanel: activatePanelFromOverview,
 			onActivateAgent: activateDashboardAgent,
-			onOpenBot: (serverId, botId) => {
+			onOpenBot: (serverId, botId, sessionId) => {
 				selectHome();
-				openInHome({ kind: 'bot', serverId, botId });
+				// With a session waiting on the user, this opens the bot's settings
+				// tab on that session.
+				openInHome({ kind: 'bot', serverId, botId, sessionId });
 			},
 			onActivateNotification: activateTerminalFromOverview,
 			onDismissNotification: dismissNotification,
@@ -12432,6 +12434,7 @@ function App({
 							<BotTab
 								server={serverBots.get(target.serverId)}
 								botId={target.botId}
+								view={target.view}
 								host={host}
 								onRevealAction={revealBotAction}
 							/>

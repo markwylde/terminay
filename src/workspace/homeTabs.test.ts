@@ -69,6 +69,25 @@ test('a bot tab belongs to Bots and round-trips through its id', () => {
 	assert.equal(parseHomeTabId('bot:only-one-part'), undefined);
 });
 
+test("a bot's settings tab belongs to Bots, round-trips through its id, and is not its chat tab", () => {
+	const descriptor = {
+		kind: 'bot-settings',
+		serverId: 'srv:1',
+		botId: 'abcdef123456',
+	} as const;
+	const id = homeTabId(descriptor);
+	assert.equal(id, 'bot-settings:srv%3A1:abcdef123456');
+	assert.notEqual(
+		id,
+		homeTabId({ kind: 'bot', serverId: 'srv:1', botId: 'abcdef123456' }),
+	);
+	assert.deepEqual(parseHomeTabId(id), descriptor);
+	assert.equal(homeTabSection(descriptor), 'bots');
+	assert.equal(homeTabServerId(descriptor), 'srv:1');
+	assert.equal(defaultHomeTabTitle(descriptor), 'Bot settings');
+	assert.equal(parseHomeTabId('bot-settings:only-one-part'), undefined);
+});
+
 test('every section owns its own section tab, and other tabs keep their owners', () => {
 	for (const section of HOME_SECTIONS)
 		assert.equal(homeTabSection({ kind: 'section', section }), section);

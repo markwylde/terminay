@@ -116,19 +116,16 @@
 	flex: 1;
 	min-height: 0;
 }
-/* Who runs the bot and where, after its name. It gives way before the name. */
-.bots-tab__agent {
+/* What the bot is doing, after its name. It gives way before the name. */
+.bots-tab__status {
 	margin-left: 12px;
 	color: var(--tds-second);
 	font-size: var(--tds-size-small);
 	font-weight: 400;
 }
-.bots-tab__agent code {
-	font-family: var(--tds-mono);
-}
-.bots-tab__views {
-	display: flex;
-	gap: 4px;
+.bots-tab__status .tds-status {
+	display: inline-flex;
+	vertical-align: baseline;
 }
 .bots-cbody {
 	flex: 1;
@@ -2465,4 +2462,83 @@
 }
 :is(.bots-msgs, .bots-thread__body, .bots-tx) .bots-lab {
 	font-size: calc(11px * var(--content-zoom, 1));
+}
+
+/* Threads with replies this device has not read: a band pinned to the top of
+ * the message area, the full width of the scroller, however far it scrolls. */
+.bots-unread-threads {
+	position: sticky;
+	top: 0;
+	z-index: var(--tds-z-header);
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: var(--tds-row);
+	margin: -20px calc(-1 * var(--tds-g, 24px)) 0;
+	padding: 4px var(--tds-g, 24px);
+	background: var(--tds-page);
+	border-bottom: 1px solid var(--tds-line);
+	color: var(--tds-text);
+	font-size: var(--tds-size-small);
+}
+@container tds-page (width < 600px) {
+	.bots-unread-threads {
+		margin-top: -16px;
+	}
+}
+.bots-unread-threads::before {
+	content: "";
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--bots-accent);
+}
+.bots-unread-threads__text {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: 600;
+}
+
+/* Empty and unfocused, a composer folds to one line with no controls; focusing
+ * it opens it to its three lines and reveals them. */
+.bots-composer textarea {
+	transition: min-height var(--tds-fast, 150ms) ease-out;
+}
+.bots-composer form[data-folded="true"] textarea,
+.bots-composer form[data-folded="true"] textarea:focus,
+.bots-composer form[data-folded="true"] textarea:focus-visible {
+	min-height: 1.5em;
+	overflow-y: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.bots-composer__controls {
+	display: grid;
+	grid-template-rows: 1fr;
+	transition:
+		grid-template-rows var(--tds-fast, 150ms) ease-out,
+		opacity var(--tds-fast, 150ms) ease-out;
+}
+.bots-composer__controls > .bots-composer__row {
+	min-height: 0;
+	overflow: hidden;
+}
+.bots-composer form[data-folded="true"] .bots-composer__controls {
+	grid-template-rows: 0fr;
+	opacity: 0;
+	visibility: hidden;
+}
+.bots-composer form[data-folded="true"] .bots-composer__row {
+	margin-top: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+	.bots-composer textarea,
+	.bots-composer__controls {
+		transition: none;
+	}
 }

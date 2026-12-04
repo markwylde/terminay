@@ -37,7 +37,7 @@ test('the rules and the visual guide agree on every number and title', () => {
 	);
 });
 
-test('rule 35 and the visual guide both allow a sidebar toggle as the one extra bare icon', () => {
+test('rule 35 and the visual guide both allow a sidebar toggle as a bare icon', () => {
 	const rule = rules.find((each) => each.number === 35);
 	assert.match(rule.body, /An exception is a sidebar's toggle/);
 	assert.match(rule.body, /`SidebarToggle`/);
@@ -45,6 +45,29 @@ test('rule 35 and the visual guide both allow a sidebar toggle as the one extra 
 	const table = guide.slice(guide.indexOf('Allow these exceptions and no others'));
 	assert.match(table, /A sidebar&#39;s toggle as a bare panel icon<\/b><\/td><td[^>]*>Beside the column it shows, rule 35</);
 	assert.match(read('src/buttons.tsx'), /^export function SidebarToggle/m);
+});
+
+test("rule 35 and the visual guide both allow a bot's cog menu and composer paperclip as bare icons", () => {
+	const rule = rules.find((each) => each.number === 35);
+	assert.match(rule.body, /the cog at the end of a bot's header/);
+	assert.match(
+		rule.body,
+		/the paperclip that attaches files in a bot's composer/,
+	);
+	const guide = read('kitchen-sink/public/guide.html');
+	const table = guide.slice(
+		guide.indexOf('Allow these exceptions and no others'),
+	);
+	assert.match(
+		table,
+		/A cog as a bare icon for a bot&#39;s menu<\/b><\/td><td[^>]*>The end of a bot&#39;s header, rule 35</,
+	);
+	assert.match(
+		table,
+		/A paperclip as a bare icon for Attach<\/b><\/td><td[^>]*>A bot&#39;s composer, rule 35</,
+	);
+	assert.match(read('src/buttons.tsx'), /settings: \{ glyph: Settings/);
+	assert.match(read('src/buttons.tsx'), /attach: \{ glyph: Paperclip/);
 });
 
 test('every exported component has a kitchen sink entry', () => {

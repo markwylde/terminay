@@ -1,9 +1,12 @@
 /** A message composer: text, files by button, drop and paste, and an
- * idempotent send. Chat's main stream and each thread panel have their own. */
-import { Button, formatSize } from '@terminay/design-system';
+ * idempotent send. Chat's main stream and each thread panel have their own.
+ * Empty and unfocused it folds to one line with no controls; focusing it
+ * opens it. */
+
 import type { BotMessagesClient } from '@terminay/client-core';
+import { Button, formatSize, IconButton } from '@terminay/design-system';
 import { BOT_MESSAGE_UPLOAD_LIMITS, type BotMessage } from '@terminay/protocol';
-import { FileText, Paperclip, X } from 'lucide-react';
+import { FileText, X } from 'lucide-react';
 import {
 	type ClipboardEvent,
 	type DragEvent,
@@ -169,7 +172,9 @@ export function BotComposer({
 	// retry of the same attempt does not upload or post it twice.
 	const [pending, setPending] = useState<readonly PendingFile[]>([]),
 		[attachError, setAttachError] = useState<string>(),
-		[dragging, setDragging] = useState(false);
+		[dragging, setDragging] = useState(false),
+		// Focus is somewhere in the composer.
+		[focused, setFocused] = useState(false);
 	const picker = useRef<HTMLInputElement>(null),
 		form = useRef<HTMLFormElement>(null),
 		mounted = useRef(false),
@@ -410,6 +415,15 @@ export function BotComposer({
 		}
 	};
 	const asking = pending.some((item) => item.asks);
+	// Nothing to show and nobody using it: one line, no controls.
+	const folded =
+		!focused &&
+		!draft &&
+		!pending.length &&
+		!error &&
+		!attachError &&
+		!sending &&
+		!dragging;
 	const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
 		if (
 			event.key === 'Enter' &&
@@ -444,6 +458,30 @@ export function BotComposer({
 				ref={form}
 				className={dragging ? 'bots-composer--drop' : undefined}
 				data-terminay-bot-composer-form="true"
+				data-folded={folded ? 'true' : 'false'}
+				onFocus={() => setFocused(true)}
+				onBlur={(event) => {
+					// Focus moving within the composer leaves it open, and so does the
+					// window losing focus (a file picker, another app), which keeps
+					// the textarea as the active element. Focus anywhere else in the
+					// window, a frame included, folds it.
+					const form = event.currentTarget;
+					if (form.contains(event.relatedTarget as Node | null)) return;
+					setTimeout(() => {
+						if (!form.contains(document.activeElement)) setFocused(false);
+					});
+				}}
+				onPointerDown={(event) => {
+					// A press on the composer's own surface (its padding, the gap
+					// between its controls) keeps the text box focused.
+					const target = event.target as Element;
+					if (
+						target.closest(
+							'textarea, input, button, a, select, [tabindex], [contenteditable="true"]',
+						) === null
+					)
+						event.preventDefault();
+				}}
 				onSubmit={(event) => {
 					event.preventDefault();
 					void send();
@@ -554,29 +592,29 @@ export function BotComposer({
 						event.target.value = '';
 					}}
 				/>
-				<div className="bots-composer__row">
-					<div className="bots-composer__actions">
+				<div className="bots-composer__controls" inert={folded}>
+					<div className="bots-composer__row">
+						<div className="bots-composer__actions">
+							<IconButton
+								icon="attach"
+								label="Attach files"
+								aria-disabled={sending || undefined}
+								data-terminay-bot-attach="true"
+								onClick={() => {
+									if (!sending) picker.current?.click();
+								}}
+							/>
+							{actions}
+						</div>
 						<Button
-							kind="quiet"
-							icon={Paperclip}
-							aria-label="Attach files"
-							title="Attach files"
-							off={sending}
-							data-terminay-bot-attach="true"
-							onClick={() => picker.current?.click()}
+							type="submit"
+							kind="primary"
+							off={sending || asking || (!draft.trim() && !pending.length)}
+							data-terminay-bot-send="true"
 						>
-							Attach
+							{sending ? 'Posting…' : threadId ? 'Reply' : 'Send'}
 						</Button>
-						{actions}
 					</div>
-					<Button
-						type="submit"
-						kind="primary"
-						off={sending || asking || (!draft.trim() && !pending.length)}
-						data-terminay-bot-send="true"
-					>
-						{sending ? 'Posting…' : threadId ? 'Reply' : 'Send'}
-					</Button>
 				</div>
 			</form>
 		</div>

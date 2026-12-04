@@ -67,7 +67,12 @@ import {
 } from './automations/AutomationPanels';
 import type { AutomationForm } from './automations/automationsModel';
 import { requestBotFocus } from './bots/botFocus';
-import type { BotTabHost, BotTabTarget } from './bots/botTabHost';
+import {
+	type BotTabHost,
+	type BotTabTarget,
+	type BotTabView,
+	botTabView,
+} from './bots/botTabHost';
 import {
 	HOME_SECTION_ICONS,
 	HomeView,
@@ -157,7 +162,7 @@ type HomeTabsContextValue = Readonly<{
 	hiddenSections?: ReadonlySet<HomeSection>;
 	renderBots: (host: BotTabHost) => ReactNode;
 	renderBot: (
-		target: Readonly<{ serverId: string; botId: string }>,
+		target: Readonly<{ serverId: string; botId: string; view: BotTabView }>,
 		host: BotTabHost,
 	) => ReactNode;
 	renderBotIcon?: (
@@ -192,6 +197,7 @@ function descriptorIcon(descriptor: HomeTabDescriptor): ReactNode {
 		case 'recording':
 			return <Film size={15} aria-hidden="true" />;
 		case 'bot':
+		case 'bot-settings':
 			return <Bot size={15} aria-hidden="true" />;
 		case 'server-desktop':
 			return <Monitor size={15} aria-hidden="true" />;
@@ -293,8 +299,13 @@ function HomeTabPanel({ api, params }: IDockviewPanelProps<HomeTabParams>) {
 			}
 			break;
 		case 'bot':
+		case 'bot-settings':
 			content = home.renderBot(
-				{ serverId: descriptor.serverId, botId: descriptor.botId },
+				{
+					serverId: descriptor.serverId,
+					botId: descriptor.botId,
+					view: descriptor.kind === 'bot' ? 'chat' : 'settings',
+				},
 				botHost,
 			);
 			break;
@@ -420,6 +431,12 @@ function HomeTabChip({
 						serverId: descriptor.serverId,
 						botId: descriptor.botId,
 					});
+				else if (event.button === 0 && descriptor.kind === 'bot-settings')
+					requestBotFocus({
+						serverId: descriptor.serverId,
+						botId: descriptor.botId,
+						mode: 'configure',
+					});
 			}}
 			onAuxClick={(event) => {
 				if (event.button !== 1) return;
@@ -428,7 +445,8 @@ function HomeTabChip({
 			}}
 		>
 			<span className="home-tab__icon">
-				{(params.descriptor.kind === 'bot'
+				{(params.descriptor.kind === 'bot' ||
+				params.descriptor.kind === 'bot-settings'
 					? home.renderBotIcon?.(params.descriptor)
 					: undefined) ?? descriptorIcon(params.descriptor)}
 			</span>
@@ -560,7 +578,7 @@ export type HomeWorkspaceProps = Readonly<{
 	/** The Bots section and each bot's tab, which the window composes. */
 	renderBots: (host: BotTabHost) => ReactNode;
 	renderBot: (
-		target: Readonly<{ serverId: string; botId: string }>,
+		target: Readonly<{ serverId: string; botId: string; view: BotTabView }>,
 		host: BotTabHost,
 	) => ReactNode;
 	sidebarWidth: number;
@@ -765,7 +783,11 @@ export const HomeWorkspace = forwardRef<
 	const openBot = useCallback(
 		(target: BotTabTarget, from?: string) => {
 			openDescriptor(
-				{ kind: 'bot', serverId: target.serverId, botId: target.botId },
+				{
+					kind: botTabView(target) === 'chat' ? 'bot' : 'bot-settings',
+					serverId: target.serverId,
+					botId: target.botId,
+				},
 				from === undefined ? {} : { from },
 			);
 			// Every open is the user asking for this bot, which the tab counts
@@ -998,7 +1020,8 @@ export const HomeWorkspace = forwardRef<
 			{...(hiddenSections === undefined ? {} : { hiddenSections })}
 			sidebarExtra={renderSidebarBots?.({
 				activeBot:
-					activeDescriptor?.kind === 'bot'
+					activeDescriptor?.kind === 'bot' ||
+					activeDescriptor?.kind === 'bot-settings'
 						? {
 								serverId: activeDescriptor.serverId,
 								botId: activeDescriptor.botId,
