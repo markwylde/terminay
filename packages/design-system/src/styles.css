@@ -1079,7 +1079,6 @@ textarea.tds-input {
 }
 .tds-menu-wrap {
 	position: absolute;
-	filter: drop-shadow(0 6px 12px var(--tds-shadow));
 }
 .tds-menu {
 	position: relative;
@@ -1087,6 +1086,15 @@ textarea.tds-input {
 	padding: 4px;
 	border: 1px solid var(--tds-overlay-edge);
 	border-radius: var(--tds-radius-overlay);
+	box-shadow: 0 6px 12px var(--tds-shadow);
+}
+/* The shadow falls away from the button, never over it: a joined button
+   shaded by its own panel would read darker than the panel. */
+.tds-menu-wrap[data-join="bottom"] > .tds-menu {
+	clip-path: inset(0 -32px -32px -32px);
+}
+.tds-menu-wrap[data-join="top"] > .tds-menu {
+	clip-path: inset(-32px -32px 0 -32px);
 }
 .tds-menu-wrap {
 	display: flex;
@@ -1192,6 +1200,7 @@ textarea.tds-input {
 .tds-joined[data-open="top"] {
 	background: var(--tds-overlay);
 	box-shadow: inset 0 0 0 1px var(--tds-overlay-edge);
+	border-color: transparent;
 	color: var(--tds-strong);
 }
 .tds-joined[data-open="bottom"] {
@@ -1210,7 +1219,13 @@ textarea.tds-input {
 [data-joined="bottom"],
 [data-joined="top"] {
 	background: var(--tds-overlay) !important;
-	box-shadow: inset 0 0 0 1px var(--tds-overlay-edge) !important;
+	/* The outline sits on the button's outer edge whatever border it has, so
+	   the panel's seam covers it along the joined edge. A border of its own,
+	   or an inset shadow inside one, would draw a line across that edge. */
+	border-color: transparent !important;
+	box-shadow: none !important;
+	outline: 1px solid var(--tds-overlay-edge) !important;
+	outline-offset: -1px !important;
 	color: var(--tds-strong) !important;
 	/* The panel appears at once, so the button joins it at once. */
 	transition: none !important;

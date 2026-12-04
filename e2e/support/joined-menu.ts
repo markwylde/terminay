@@ -77,6 +77,33 @@ export async function expectBleedsIntoButton(
 	// The button takes the panel's fill, even under the pointer, so the two
 	// read as one shape rather than a tinted button over a panel.
 	expect.soft(shape.fill.button, `${what}: the button has the panel's fill`).toBe(shape.fill.panel);
+	// What is drawn, not only what is computed: just inside the button's joined
+	// edge, and just inside the panel past it, the pixels are the same colour.
+	// A border of the button's own, or the panel's shadow falling on it, shows
+	// here as a line or a darker button.
+	const page = button.page();
+	const at = { x: Math.round(b.left + 3), y: Math.round(below ? b.bottom : b.top) };
+	const png = await page.screenshot({ clip: { x: at.x, y: at.y - 6, width: 1, height: 12 }, scale: 'css', animations: 'disabled' });
+	const column = await page.evaluate(async (base64) => {
+		const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+		const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+		const canvas = new OffscreenCanvas(image.width, image.height);
+		const context = canvas.getContext('2d');
+		if (!context) return [];
+		context.drawImage(image, 0, 0);
+		const data = context.getImageData(0, 0, 1, image.height).data;
+		return Array.from({ length: image.height }, (_, row) => [data[row * 4], data[row * 4 + 1], data[row * 4 + 2]]);
+	}, png.toString('base64'));
+	const rgb = (row: number) => column[Math.min(row, column.length - 1)] ?? [0, 0, 0];
+	// Rows 0-4 are the button (above its bottom edge), rows 8-11 the panel.
+	const buttonRows = below ? [1, 2, 3, 4] : [8, 9, 10, 11];
+	const panelRows = below ? [8, 9, 10, 11] : [1, 2, 3, 4];
+	const panelPixel = rgb(panelRows[1]);
+	for (const row of buttonRows) {
+		const pixel = rgb(row);
+		const apart = Math.max(...pixel.map((value, c) => Math.abs(value - panelPixel[c])));
+		expect.soft(apart, `${what}: the button is drawn in the panel's colour by its joined edge (row ${row}: ${pixel} vs ${panelPixel})`).toBeLessThanOrEqual(2);
+	}
 	// The button's joined corners are square, so the two read as one shape.
 	const joined = below ? [shape.radius.bottomLeft, shape.radius.bottomRight] : [shape.radius.topLeft, shape.radius.topRight];
 	expect.soft(joined, `${what}: the button's joined corners are square`).toEqual(['0px', '0px']);
