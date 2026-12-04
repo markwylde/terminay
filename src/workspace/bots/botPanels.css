@@ -153,7 +153,8 @@
 	scroll-behavior: auto;
 	flex: 1;
 	/* Every message starts on the page's edge, under the bot's name (rule 59). */
-	padding: 20px var(--tds-g, 24px);
+	--bots-msgs-pad: 20px;
+	padding: var(--bots-msgs-pad) var(--tds-g, 24px);
 	display: flex;
 	flex-direction: column;
 	gap: 14px;
@@ -783,7 +784,7 @@
 		min-width: 0;
 	}
 	.bots-msgs {
-		padding-block: 16px;
+		--bots-msgs-pad: 16px;
 	}
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2464,30 +2465,42 @@
 	font-size: calc(11px * var(--content-zoom, 1));
 }
 
-/* Threads with replies this device has not read: a band pinned to the top of
- * the message area, the full width of the scroller, however far it scrolls. */
+/* Threads with replies this device has not read: a band pinned flush to the
+ * top of the message area, the full width of the scroller, however far it
+ * scrolls (rule 63). A sticky box stops at the scroller's padding edge, so it
+ * is offset up by that padding; nothing may show between it and the header. */
 .bots-unread-threads {
 	position: sticky;
-	top: 0;
+	top: calc(-1 * var(--bots-msgs-pad));
 	z-index: var(--tds-z-header);
 	flex: none;
+	display: flex;
+	margin: calc(-1 * var(--bots-msgs-pad)) calc(-1 * var(--tds-g, 24px)) 0;
+	background: var(--tds-page);
+	border-bottom: 1px solid var(--tds-line);
+}
+.bots-unread-threads__open {
+	flex: 1;
+	min-width: 0;
 	display: flex;
 	align-items: center;
 	gap: 8px;
 	min-height: var(--tds-row);
-	margin: -20px calc(-1 * var(--tds-g, 24px)) 0;
+	margin: 0;
 	padding: 4px var(--tds-g, 24px);
-	background: var(--tds-page);
-	border-bottom: 1px solid var(--tds-line);
+	border: 0;
+	background: none;
 	color: var(--tds-text);
+	font: inherit;
 	font-size: var(--tds-size-small);
+	font-weight: 600;
+	text-align: start;
+	cursor: pointer;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
-@container tds-page (width < 600px) {
-	.bots-unread-threads {
-		margin-top: -16px;
-	}
-}
-.bots-unread-threads::before {
+.bots-unread-threads__open::before {
 	content: "";
 	flex: none;
 	width: 8px;
@@ -2495,13 +2508,12 @@
 	border-radius: 50%;
 	background: var(--bots-accent);
 }
-.bots-unread-threads__text {
-	flex: 1;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-weight: 600;
+.bots-unread-threads__open:hover {
+	background: var(--tds-hover);
+}
+.bots-unread-threads__open:focus-visible {
+	outline: 2px solid var(--tds-accent);
+	outline-offset: -2px;
 }
 
 /* Empty and unfocused, a composer folds to one line with no controls; focusing

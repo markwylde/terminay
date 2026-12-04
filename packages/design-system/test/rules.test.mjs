@@ -14,10 +14,10 @@ const rules = readdirSync(new URL('rules/', root))
 		),
 	);
 
-test('there are 62 rules, numbered in order, each with a do, a don\'t and a check', () => {
+test('there are 63 rules, numbered in order, each with a do, a don\'t and a check', () => {
 	assert.deepEqual(
 		rules.map((rule) => rule.number),
-		Array.from({ length: 62 }, (_, index) => index + 1),
+		Array.from({ length: 63 }, (_, index) => index + 1),
 	);
 	for (const rule of rules) {
 		assert.match(rule.body, /^- \*\*Do:\*\* \S/m, `rule ${rule.number} has no do`);
