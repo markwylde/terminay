@@ -171,3 +171,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0160](./0160-a-file-outside-the-project-is-read-through-a-terminal-scoped-single-file-grant.md) | A file outside the project is read through a terminal-scoped, single-file grant | accepted | 2026-12-02 |
 | [0161](./0161-an-agent-opens-a-server-desktop-tab-through-its-client-and-learns-only-its-state.md) | An agent opens a server desktop tab through its client and learns only the desktop's state | accepted, supersedes 0146 in part | 2026-12-02 |
 | [0162](./0162-a-server-ui-reads-the-clipboard-only-for-a-paste-the-host-saw.md) | A server UI reads the clipboard only for a paste the host saw | accepted, supersedes 0132 in part | 2026-12-03 |
+| [0163](./0163-a-chat-session-that-ends-without-posting-is-asked-once.md) | A chat session that ends without posting is asked once | accepted | 2026-12-03 |

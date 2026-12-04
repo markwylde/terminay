@@ -691,7 +691,7 @@ export class BotExecutionRuntime {
 		}
 		return [
 			'You are the bot described above. This is a fresh execution, not a continuing provider chat.',
-			'Your provider output is diagnostic and is NOT posted to the user. Use chat_post to communicate. Bot posts do not trigger executions.',
+			"The user won't read your session history or output; they only see chat. If the user seems to expect a reply, post it with chat_post. Bot posts do not trigger executions.",
 			BOT_CLEANUP_NOTE,
 			terminay
 				? "Use the scoped bot-runtime MCP tools for communication, coordination and managing your own triggers. You also have the `terminay` MCP server, with full control of the user's Terminay: projects, terminals, tabs, the window layout and settings. When the user asks for anything in Terminay, do it with those tools; never tell them you cannot or to ask Pixel."

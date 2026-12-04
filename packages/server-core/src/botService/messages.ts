@@ -613,6 +613,18 @@ export class BotMessageStore extends EventEmitter {
 			.reverse()
 			.map((r) => ({ author: r.author, text: r.text }));
 	}
+	/**
+	 * Whether this execution posted to chat (ADR-0163): any bot message of it,
+	 * deleted ones included, action entries excluded.
+	 */
+	hasPost(botId: string, executionId: string): boolean {
+		return this.state(botId).rows.some(
+			(r) =>
+				r.executionId === executionId &&
+				r.author === 'bot' &&
+				r.activity === undefined,
+		);
+	}
 	/** Whether the log holds an action entry of this execution with this tool. */
 	hasActivity(botId: string, executionId: string, tool: string): boolean {
 		return this.latest(this.state(botId)).some(

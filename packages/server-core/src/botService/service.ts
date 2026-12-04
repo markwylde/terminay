@@ -2519,6 +2519,19 @@ export class BotService extends EventEmitter {
 		client.on('done-answer', (lastAnswer: 'waiting' | 'done') =>
 			this.patchBackgroundWait(id, (wait) => ({ ...wait, lastAnswer })),
 		);
+		// Only a chat session has someone waiting for a reply (ADR-0163).
+		if (this.sessions.get(id).origin.kind === 'chat') {
+			client.offerChatFollowUp(() => {
+				const record = this.sessions.get(id);
+				return (
+					!this.live.get(id)?.closing &&
+					!this.messages.hasPost(record.botId, id)
+				);
+			});
+			client.on('chat-follow-up', (text: string) =>
+				this.sessions.append(id, { kind: 'user', text }),
+			);
+		}
 		client.on('permission-request', (permission) => {
 			this.sessions.append(id, {
 				kind: 'permission-request',

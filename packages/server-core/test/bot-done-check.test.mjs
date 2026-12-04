@@ -5,6 +5,7 @@ import test from 'node:test';
 import { noBotCredentials } from '../dist/botService/credentials.js';
 import {
 	BOT_DONE_CHECK_INTERVAL_MS,
+	BOT_CHAT_FOLLOW_UP,
 	BOT_DONE_SHUTDOWN_MS,
 	BotNativeClient,
 } from '../dist/botService/native.js';
@@ -39,7 +40,7 @@ function clock() {
 }
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
-async function agent({ mode = 'autonomous', credential } = {}) {
+async function agent({ mode = 'autonomous', credential, followUp } = {}) {
 	const process = new EventEmitter();
 	Object.assign(process, {
 		stdin: new PassThrough(),
@@ -70,6 +71,9 @@ async function agent({ mode = 'autonomous', credential } = {}) {
 	const waits = [];
 	const answers = [];
 	const checks = [];
+	const followUps = [];
+	if (followUp) client.offerChatFollowUp(followUp);
+	client.on('chat-follow-up', (text) => followUps.push(text));
 	client.on('background-wait', (wait) => waits.push(wait));
 	client.on('done-answer', (answer) => answers.push(answer));
 	client.on('done-check', (text) => checks.push(text));
@@ -98,6 +102,7 @@ async function agent({ mode = 'autonomous', credential } = {}) {
 		waits,
 		answers,
 		checks,
+		followUps,
 		turn,
 		state,
 		send,
@@ -140,6 +145,12 @@ async function agent({ mode = 'autonomous', credential } = {}) {
 				.at(-1)
 				.message.content.split('\n')
 				.find((line) => line.startsWith('TERMINAY-DONE ')),
+		followed: () =>
+			sent.filter(
+				(m) =>
+					m.type === 'user' &&
+					String(m.message.content).startsWith('Just checking:'),
+			),
 		stops: () =>
 			sent
 				.filter((m) => m.request?.subtype === 'stop_task')
@@ -470,4 +481,204 @@ test('a notification during a wait refreshes the recorded follow-up count', asyn
 	await f.init();
 	await f.result();
 	await f.exit();
+});
+
+// ADR-0163: one follow-up for a chat session that ended without posting.
+test('a finished turn with no post gets one follow-up before the session ends', async () => {
+	let asks = 0;
+	const f = await agent({
+		followUp: () => {
+			asks++;
+			return true;
+		},
+	});
+	await f.result();
+	assert.equal(f.followed().length, 1);
+	assert.equal(f.followed()[0].message.content, BOT_CHAT_FOLLOW_UP);
+	assert.deepEqual(f.followUps, [BOT_CHAT_FOLLOW_UP]);
+	assert.equal(f.process.stdin.writableEnded, false);
+	assert.equal(f.state.settled, undefined);
+	await f.init();
+	await f.result();
+	assert.equal(f.followed().length, 1, 'never a second follow-up');
+	assert.equal(asks, 1);
+	assert.equal(f.process.stdin.writableEnded, true);
+	await f.exit();
+	assert.equal(f.state.settled, 'completed');
+});
+
+test('no follow-up when it is not offered, or not wanted', async () => {
+	for (const options of [{}, { followUp: () => false }]) {
+		const f = await agent(options);
+		await f.result();
+		assert.equal(f.followed().length, 0);
+		assert.equal(f.process.stdin.writableEnded, true);
+	}
+});
+
+test('no follow-up while background work is pending, only once it ends', async () => {
+	const f = await agent({ followUp: () => true });
+	await f.tasks(['m1']);
+	await f.result();
+	assert.equal(f.followed().length, 0);
+	await f.tasks();
+	await f.notify();
+	await f.init();
+	await f.result();
+	assert.equal(f.followed().length, 1);
+});
+
+test('no follow-up after an accepted done answer', async () => {
+	const f = await asked({ followUp: () => true });
+	await f.result(f.nonceLine());
+	assert.deepEqual(f.answers, ['done']);
+	await f.tasks();
+	assert.equal(f.followed().length, 0);
+	assert.equal(f.process.stdin.writableEnded, true);
+});
+
+test('no follow-up for a failed turn', async () => {
+	const f = await agent({ followUp: () => true });
+	await f.result('boom', { subtype: 'error_during_execution', is_error: true });
+	assert.equal(f.followed().length, 0);
+	await f.exit();
+	assert.ok(f.state.settled instanceof Error);
+});
+
+test('background work started in the follow-up turn is asked about, with no second follow-up', async () => {
+	const f = await agent({ followUp: () => true });
+	await f.result();
+	await f.init();
+	await f.tasks(['m2']);
+	await f.result();
+	await f.wait();
+	assert.equal(f.asked().length, 1);
+	await f.init();
+	await f.result(f.nonceLine());
+	await f.tasks();
+	assert.equal(f.followed().length, 1);
+	assert.equal(f.process.stdin.writableEnded, true);
+});
+
+test('a follow-up check that throws counts as not wanted', async () => {
+	const f = await agent({
+		followUp: () => {
+			throw new Error('gone');
+		},
+	});
+	await f.result();
+	assert.equal(f.followed().length, 0);
+	assert.equal(f.process.stdin.writableEnded, true);
+});
+
+test('a notification before the follow-up starts keeps its own turn', async () => {
+	const f = await agent({ followUp: () => true });
+	await f.result();
+	assert.equal(f.followed().length, 1);
+	await f.notify();
+	await f.init();
+	await f.result();
+	assert.equal(
+		f.process.stdin.writableEnded,
+		false,
+		'the woken turn is still due',
+	);
+	await f.init();
+	await f.result();
+	assert.equal(f.process.stdin.writableEnded, true);
+	assert.equal(f.followed().length, 1);
+});
+
+test('an error answering the follow-up does not fail the finished task', async () => {
+	const f = await agent({ followUp: () => true });
+	await f.result();
+	await f.init();
+	await f.send({
+		type: 'assistant',
+		error: 'rate_limit',
+		message: { content: [] },
+	});
+	await f.result('limit', {
+		subtype: 'error_during_execution',
+		is_error: true,
+	});
+	assert.equal(f.process.stdin.writableEnded, true);
+	// Claude Code exits non-zero after an error result.
+	await f.exit(1);
+	assert.equal(f.state.settled, 'completed');
+});
+
+test('a session that answered a check "waiting" still gets the follow-up at its natural end', async () => {
+	const f = await asked({ followUp: () => true });
+	await f.result('Still waiting.');
+	assert.deepEqual(f.answers, ['waiting']);
+	await f.tasks();
+	await f.notify();
+	await f.init();
+	await f.result();
+	assert.equal(f.followed().length, 1);
+});
+
+test('a cancel during the follow-up turn ends it with no second follow-up', async () => {
+	const f = await agent({ followUp: () => true });
+	await f.result();
+	await f.init();
+	const cancelled = f.client.cancel();
+	await f.result();
+	await f.exit();
+	await cancelled;
+	assert.equal(f.state.settled, 'completed');
+	assert.equal(f.followed().length, 1);
+	assert.equal(f.process.stdin.writableEnded, true);
+});
+
+test('a Codex execution is never followed up', async () => {
+	const process = new EventEmitter();
+	Object.assign(process, {
+		stdin: new PassThrough(),
+		stdout: new PassThrough(),
+		stderr: new PassThrough(),
+		kill: () => true,
+	});
+	let input = '';
+	process.stdin.on('data', (chunk) => {
+		input += chunk;
+	});
+	const client = new BotNativeClient(
+		process,
+		noBotCredentials(),
+		'codex-cli',
+		'autonomous',
+		undefined,
+		clock(),
+	);
+	const followUps = [];
+	client.offerChatFollowUp(() => true);
+	client.on('chat-follow-up', (text) => followUps.push(text));
+	await client.initialize();
+	const turn = client.prompt('task');
+	process.stdout.write(`${JSON.stringify({ type: 'turn.completed' })}\n`);
+	await tick();
+	process.emit('close', 0);
+	await turn;
+	assert.deepEqual(followUps, []);
+	assert.equal(input, 'task\n');
+});
+
+test('the agent dying during the follow-up turn does not fail the finished task', async () => {
+	const f = await agent({ followUp: () => true });
+	await f.result();
+	await f.init();
+	await f.exit(137);
+	assert.equal(f.state.settled, 'completed');
+});
+
+test('an error in work started by the follow-up turn still fails the session', async () => {
+	const f = await agent({ followUp: () => true });
+	await f.result();
+	await f.init();
+	await f.tasks(['m2']);
+	await f.result();
+	await f.exit(1);
+	assert.ok(f.state.settled instanceof Error);
 });

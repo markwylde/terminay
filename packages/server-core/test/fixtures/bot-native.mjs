@@ -17,6 +17,7 @@ async function postReply(
 	needsHuman = false,
 	threadId = undefined,
 	attachment = undefined,
+	silent = false,
 ) {
 	if (
 		!process.env.TERMINAY_RUNTIME_SOCKET ||
@@ -78,6 +79,8 @@ async function postReply(
 					},
 				},
 			}));
+		// Connects and loads its tools, as every agent does, but posts nothing.
+		if (silent) requests.splice(2);
 		let previous = null;
 		let index = 0,
 			buffer = '';
@@ -204,6 +207,8 @@ async function terminayActions() {
 	});
 }
 let ignoreCancel = false;
+/** The task of an execution that ended its first turn without posting. */
+let silentTask;
 /** Set while the fixture is held open by background work. */
 let held;
 /** An agent left waiting on a Monitor, with a command still running. */
@@ -350,6 +355,23 @@ lines.on('line', async (line) => {
 			return;
 		}
 		ignoreCancel = prompt.includes('ignore-cancel');
+		// Terminay's one follow-up for a chat session that posted nothing:
+		// `silent-reply` answers it with a post, `silent` stays silent.
+		if (prompt.startsWith('Just checking:')) {
+			send({ type: 'system', subtype: 'init' });
+			if (silentTask?.includes('silent-reply')) await postReply();
+			result();
+			return;
+		}
+		if (prompt.includes('silent')) {
+			// Ends its turn with no chat post, as an agent that answered only in
+			// its own output does.
+			silentTask = prompt;
+			send({ type: 'system', subtype: 'init' });
+			await postReply(false, undefined, undefined, true);
+			result();
+			return;
+		}
 		if (prompt.startsWith('Terminay check')) {
 			answerDoneCheck(prompt);
 			return;
