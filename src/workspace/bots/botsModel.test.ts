@@ -14,6 +14,7 @@ import {
 	botActivity,
 	botAgentRemember,
 	botAvatarStyle,
+	botEntries,
 	botStatusLabel,
 	chatFileKind,
 	chatImageAsks,
@@ -29,6 +30,7 @@ import {
 	investigatesFailures,
 	isActiveSession,
 	isRememberSession,
+	listedBots,
 	needsYou,
 	recentSessions,
 	recoveryNotice,
@@ -41,10 +43,10 @@ import {
 	shortAge,
 	signInChoice,
 	startupSummary,
-	listedBots,
 	visibleBots,
 	withPreviousUsage,
 } from './botsModel.ts';
+import type { ServerBots } from './useServerBots.ts';
 
 const bot = (id: string, name: string): BotProfile => ({
 	id,
@@ -951,5 +953,51 @@ test('a filter hides bots without changing the order of the rest', () => {
 	assert.deepEqual(
 		visibleBots(fleet, 'working', '').map((e) => e.bot.name),
 		['Cal', 'Bea'],
+	);
+});
+
+test("bots from two servers stay together, each in its server's order", () => {
+	const server = (
+		serverId: string,
+		bots: { id: string; name: string }[],
+		orderSupported: boolean,
+	) =>
+		({
+			serverId,
+			label: serverId,
+			orderSupported,
+			bots,
+			agents: [],
+			sessions: new Map(),
+			environments: new Map(),
+			upcoming: new Map(),
+		}) as unknown as ServerBots;
+	const servers = new Map([
+		[
+			'one',
+			server(
+				'one',
+				[
+					{ id: 'c', name: 'Cal' },
+					{ id: 'a', name: 'Ada' },
+				],
+				true,
+			),
+		],
+		[
+			'two',
+			server(
+				'two',
+				[
+					{ id: 'z', name: 'Zed' },
+					{ id: 'b', name: 'Bea' },
+				],
+				false,
+			),
+		],
+	]);
+	assert.deepEqual(
+		botEntries(servers).map((e) => `${e.serverId}:${e.bot.name}`),
+		['one:Cal', 'one:Ada', 'two:Bea', 'two:Zed'],
 	);
 });

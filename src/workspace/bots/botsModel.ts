@@ -26,6 +26,7 @@ import {
 	isBotImageMime,
 	isBotVideoMime,
 } from '@terminay/protocol';
+import type { ServerBots } from './useServerBots';
 
 /** What a bot is doing, as its card and tab show it. */
 export type BotActivity =
@@ -904,4 +905,32 @@ export function signInChoice(
 				? `${agentName} is not signed in ${until}.`
 				: `${agentName} still signs in with ${current.label} ${until}.`,
 	};
+}
+
+/**
+ * Every bot across servers, as the dashboard lists them: server by server, each
+ * server's bots in that server's order (ADR-0180).
+ */
+export function botEntries(
+	servers: ReadonlyMap<string, ServerBots>,
+): BotEntry[] {
+	const entries: BotEntry[] = [];
+	for (const server of servers.values()) {
+		for (const bot of listedBots(server.bots, server.orderSupported === true)) {
+			const agent = server.agents.find((a) => a.id === bot.agentId);
+			const next = server.upcoming.get(bot.id)?.[0];
+			entries.push({
+				serverId: server.serverId,
+				serverLabel: server.label,
+				bot,
+				sessions: server.sessions.get(bot.id) ?? [],
+				environment: server.environments.get(bot.id) ?? 'unknown',
+				...(agent === undefined ? {} : { agentName: agent.displayName }),
+				...(next === undefined
+					? {}
+					: { nextTrigger: { name: next.triggerName, at: next.at } }),
+			});
+		}
+	}
+	return entries;
 }
