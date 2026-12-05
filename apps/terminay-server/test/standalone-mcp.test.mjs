@@ -15,6 +15,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { withoutServerDesktop } from './fixtures/without-server-desktop.mjs';
 
 const packageRoot = fileURLToPath(new URL('../', import.meta.url));
 const mcpEntry = join(packageRoot, 'dist', 'mcpEntry.js');
@@ -171,6 +172,7 @@ test('a standalone server whose control socket has nowhere to go stops with the 
 		await writeFile(runtime, '');
 		const dataRoot = join(root, 'd'.repeat(120), 'e'.repeat(120));
 		await mkdir(dataRoot, { recursive: true });
+		await withoutServerDesktop(dataRoot);
 		const child = spawn(
 			process.execPath,
 			[
@@ -267,6 +269,7 @@ async function startServer(settings = {}) {
 			...settings,
 		}),
 	);
+	await withoutServerDesktop(dataRoot);
 	const child = spawn(
 		process.execPath,
 		[

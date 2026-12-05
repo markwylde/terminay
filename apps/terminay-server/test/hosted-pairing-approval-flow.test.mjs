@@ -35,6 +35,7 @@ import { deriveHostedPairingSecrets } from '../dist/remote/hostedPairingSecrets.
 import { startHostedPairingHost } from '../dist/remote/hostedPairingHost.js';
 import { createServerRemoteExposure } from '../dist/remote/serverExposure.js';
 import { loadSelectedSecureWeriftRuntime } from '../dist/remote/secureWeriftRuntime.js';
+import { withoutServerDesktop } from './fixtures/without-server-desktop.mjs';
 
 /**
  * Real loopback WebRTC between the hosted pairing host and a Werift client,
@@ -1316,6 +1317,7 @@ test('a standalone server started with --expose hosted registers its rooms befor
 	});
 
 	const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
+	await withoutServerDesktop(dataRoot);
 	const child = spawn(
 		process.execPath,
 		[
