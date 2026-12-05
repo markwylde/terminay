@@ -225,12 +225,14 @@ function decodeCommand(body: string): TerminalActivitySignal | null {
 function decodeOsc777(body: string): TerminalActivitySignal | null {
 	const parts = body.split(';');
 	if (parts[0] !== 'notify') return null;
+	// The title is the second field; the body is the whole remainder, so a
+	// leading semicolon is body text rather than the absence of a body.
+	const title = parts[1];
+	const remainder = parts.slice(2).join(';');
 	return {
 		kind: 'notification',
-		...(parts[1] === undefined || parts[1] === '' ? {} : { title: parts[1] }),
-		...(parts[2] === undefined || parts[2] === ''
-			? {}
-			: { body: parts.slice(2).join(';') }),
+		...(title === undefined || title === '' ? {} : { title }),
+		...(remainder === '' ? {} : { body: remainder }),
 	};
 }
 
