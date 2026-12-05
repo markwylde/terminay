@@ -14,6 +14,7 @@ import {
 	botActivity,
 	botAgentRemember,
 	botAvatarStyle,
+	botStatusLabel,
 	chatFileKind,
 	chatImageAsks,
 	chatImageChoice,
@@ -907,4 +908,18 @@ test('the Sign-in card saves only a saved token, and says which way is still in 
 			.save,
 		false,
 	);
+});
+
+test('a disabled bot is written as turned off, whatever it is doing', () => {
+	assert.equal(
+		botStatusLabel({ enabled: false }, 'idle'),
+		'Stopped, turned off',
+	);
+	assert.equal(
+		botStatusLabel({ enabled: false }, 'working'),
+		'Stopped, turned off',
+	);
+	assert.equal(botStatusLabel({ enabled: true }, 'idle'), 'Idle');
+	assert.equal(botStatusLabel({}, 'stopped'), 'Stopped');
+	assert.equal(botStatusLabel({ enabled: true }, 'working'), 'Working');
 });

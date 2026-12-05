@@ -151,6 +151,19 @@ export function botActivity(
 	return 'idle';
 }
 
+/**
+ * A bot's status in words, as written beside its avatar: a disabled bot is
+ * turned off whatever it is doing, so the words agree with its grey avatar.
+ */
+export function botStatusLabel(
+	bot: Pick<BotProfile, 'enabled'>,
+	activity: BotActivity,
+): string {
+	return bot.enabled === false
+		? 'Stopped, turned off'
+		: BOT_ACTIVITY_LABELS[activity];
+}
+
 export function matchesFilter(
 	activity: BotActivity,
 	filter: BotFilter,

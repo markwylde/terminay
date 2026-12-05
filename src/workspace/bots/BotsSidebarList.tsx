@@ -11,7 +11,7 @@ import {
 	botUnreadLabel,
 } from '../publishedNotifications';
 import { BotAvatar } from './BotAvatar';
-import { BOT_ACTIVITY_LABELS, botActivity, shortAge } from './botsModel';
+import { botActivity, botStatusLabel, shortAge } from './botsModel';
 import type { BotTabTarget } from './botTabHost';
 import { useNow } from './useNow';
 import { botEntries, type ServerBots } from './useServerBots';
@@ -67,7 +67,7 @@ export function BotsSidebarList({
 							key={`${entry.serverId}/${entry.bot.id}`}
 							type="button"
 							className={`home-sidebar__section home-sidebar__bot${active ? ' home-sidebar__section--active' : ''}`}
-							title={`${entry.bot.name} · ${BOT_ACTIVITY_LABELS[activity]}`}
+							title={`${entry.bot.name} · ${botStatusLabel(entry.bot, activity)}`}
 							{...(unreadCount > 0
 								? {
 										'aria-label': `${entry.bot.name}, ${botUnreadLabel(unreadCount)}`,

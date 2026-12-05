@@ -13,5 +13,5 @@
 ## 3. Verification
 
 - [x] 3.1 TypeScript, Biome lint, settings tests, and `openspec validate greyscale-dormant-bot-avatars --strict` pass (`--all` reports 13 failures, all in other changes)
-- [ ] 3.2 Checked in the running app: stopped bots grey, idle bots in colour, working bot animates in colour, setting off stills them
+- [ ] 3.2 Checked in the running app: idle bots in colour, working bot animates in colour, setting off stills them (which avatars are grey is revised by `bot-avatar-colour-follows-enabled`: only disabled bots)
 - [ ] 3.3 Every Gitea commit status on the pull request head SHA is `success` or `skipped`
