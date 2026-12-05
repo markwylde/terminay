@@ -1350,11 +1350,15 @@ textarea.tds-input {
 	border-radius: var(--tds-radius-overlay) var(--tds-radius-overlay) 0 0;
 	background: var(--tds-overlay);
 }
+/* Centred by its margins, not a transform: a laid-out box is snapped to device
+   pixels when painted and a translated one is not, so a choice's box joined to
+   a menu over the dialog would show a seam between them. */
 .tds-dialog[data-wide] {
-	inset: 50% auto auto 50%;
+	inset: 0;
 	width: 440px;
 	max-width: calc(100% - 32px);
-	transform: translate(-50%, -50%);
+	height: fit-content;
+	margin: auto;
 	padding: 24px;
 	border: 1px solid var(--tds-overlay-edge);
 	border-radius: var(--tds-radius-overlay);
@@ -1438,53 +1442,6 @@ textarea.tds-input {
 }
 .tds-dialog[data-wide] .tds-choice:has(.tds-choice-box:focus-visible)::after {
 	display: none;
-}
-.tds-dialog[data-wide] .tds-choice-box:is([data-open="bottom"], [data-open="top"]) {
-	outline: none;
-	border-color: var(--tds-overlay-edge);
-	box-shadow: none;
-}
-.tds-dialog[data-wide] .tds-choice-box[data-open="bottom"] {
-	border-bottom-color: var(--tds-overlay);
-}
-.tds-dialog[data-wide] .tds-choice-box[data-open="top"] {
-	border-top-color: var(--tds-overlay);
-}
-/*
- * A choice's options in a dialog open in place, under the box, so nothing is
- * stacked on the dialog (rule 18). On a sheet they are rows continuing the
- * choice's band; in a box they hang from the box as its menu would.
- */
-.tds-dialog .tds-choice-field {
-	display: flex;
-	flex-direction: column;
-}
-.tds-dialog .tds-choice-field > :is(.tds-help, .tds-msg) {
-	order: 1;
-}
-.tds-in-place {
-	margin-inline: calc(-1 * var(--tds-g));
-	border-top: 1px solid var(--tds-overlay-line);
-}
-.tds-in-place .tds-item {
-	min-height: max(48px, var(--tds-r1));
-	padding-inline: var(--tds-g);
-	border-radius: 0;
-	border-bottom: 1px solid var(--tds-overlay-line);
-}
-.tds-dialog[data-wide] .tds-in-place {
-	width: min(320px, 100% + 24px);
-	margin: 0 0 0 -12px;
-	padding: 4px;
-	border: 1px solid var(--tds-overlay-edge);
-	border-top: 0;
-	border-radius: 0 0 var(--tds-radius) var(--tds-radius);
-}
-.tds-dialog[data-wide] .tds-in-place .tds-item {
-	min-height: var(--tds-r1);
-	padding-inline: 7px;
-	border-radius: var(--tds-radius);
-	border-bottom: 0;
 }
 .tds-toast {
 	position: absolute;

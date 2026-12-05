@@ -61,7 +61,7 @@ In a dialog the buttons end on its verb. They sit together at the dialog's trail
 
 Name the thing, say what is lost, and put the verb on the button, last, with Cancel just before it. Focus starts on Cancel.
 
-If a menu opened it, the menu closes first. Nothing stacks.
+If a menu opened it, the menu closes first. Nothing stacks on it but its own choice's options, which open over it and leave it where it is.
 
 - **Do:** **The name, the loss and the verb.**
 - **Don't:** **The browser's own box.** Which recording, and OK to what?

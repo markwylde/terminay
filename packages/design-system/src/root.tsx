@@ -100,13 +100,7 @@ export function Layer({ children }: { children: ReactNode }) {
 	);
 }
 
-/**
- * Inside a dialog. A choice there opens its options in place, under its box,
- * so nothing is ever stacked over the dialog (rule 18).
- */
-export const InDialog = createContext(false);
-
-/** The open overlays, bottom first. Only a popup opened from inside the topmost stacks. */
+/** The open overlays, bottom first. Only a popup opened from inside the topmost (a menu, sheet or dialog) stacks. */
 const openStack: (() => void)[] = [];
 
 /**

@@ -150,3 +150,14 @@ test('text is 4.5:1 and field lines are 3:1', () => {
 	assert.ok(contrast(token('field-line'), token('row')) >= 3);
 	assert.ok(contrast(token('accent'), token('page')) >= 3);
 });
+
+test('rule 18 and the visual guide both say a choice in a dialog opens over it without moving it', () => {
+	const rule = rules.find((each) => each.number === 18);
+	assert.match(rule.body, /A choice in a dialog opens over the dialog, joined to its box, and never resizes or moves it\./);
+	assert.doesNotMatch(rule.body, /never stacked/);
+	const guide = read('kitchen-sink/public/guide.html');
+	const section = guide.slice(guide.indexOf('id="r18"'), guide.indexOf('id="r19"'));
+	assert.match(section, /A choice in a dialog opens over the dialog, joined to its box, and never resizes or moves it\./);
+	assert.doesNotMatch(section, /never stacked/);
+	assert.doesNotMatch(read('rules/3-controls-and-overlays.md'), /Nothing stacks\./);
+});
