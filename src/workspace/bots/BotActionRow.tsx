@@ -18,7 +18,6 @@ import { useState } from 'react';
 import { messageTime } from './BotTranscript';
 import {
 	actionGroupKey,
-	actionLinkLabel,
 	actionRevealNotice,
 	type BotActionItem,
 	type BotActionReveal,
@@ -103,16 +102,9 @@ function BotActionRow({
 			setBusy(false);
 		}
 	};
-	return (
-		<li
-			className={`bots-action${failed ? ' bots-action--failed' : ''}`}
-			data-terminay-bot-action={activity.tool}
-			data-terminay-bot-action-outcome={activity.outcome}
-			title={`${item.text} · ${when.toLocaleString(undefined, {
-				dateStyle: 'full',
-				timeStyle: 'medium',
-			})}`}
-		>
+	const linkable = activity.target !== undefined && onReveal !== undefined;
+	const content = (
+		<>
 			<Icon className="bots-action__icon" size={14} aria-hidden="true" />
 			<span className="bots-action__text">
 				{item.text}
@@ -147,21 +139,34 @@ function BotActionRow({
 			<time className="bots-action__time" dateTime={when.toISOString()}>
 				{messageTime(item.at)}
 			</time>
-			{activity.target && onReveal ? (
-				notice ? (
-					<span className="bots-action__notice" role="status">
-						{notice}
-					</span>
-				) : (
-					<button
-						type="button"
-						className="bots-action__link"
-						onClick={() => void reveal()}
-						disabled={busy}
-					>
-						{actionLinkLabel(activity.target)}
-					</button>
-				)
+		</>
+	);
+	return (
+		<li
+			className={`bots-action${failed ? ' bots-action--failed' : ''}${linkable ? ' bots-action--link' : ''}`}
+			data-terminay-bot-action={activity.tool}
+			data-terminay-bot-action-outcome={activity.outcome}
+			title={`${item.text} · ${when.toLocaleString(undefined, {
+				dateStyle: 'full',
+				timeStyle: 'medium',
+			})}`}
+		>
+			{linkable ? (
+				<button
+					type="button"
+					className="bots-action__open"
+					onClick={() => void reveal()}
+					disabled={busy}
+				>
+					{content}
+				</button>
+			) : (
+				content
+			)}
+			{notice ? (
+				<span className="bots-action__notice" role="status">
+					{notice}
+				</span>
 			) : null}
 		</li>
 	);

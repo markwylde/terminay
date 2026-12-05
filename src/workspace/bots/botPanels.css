@@ -2059,7 +2059,7 @@
 }
 
 /* A bot's recorded Terminay actions (ADR-0134): compact rows under the
- * message text column, quieter than messages, with a link to what they did. */
+ * message text column, quieter than messages; a row opens what it did. */
 .bots-actions {
 	display: flex;
 	flex-direction: column;
@@ -2079,7 +2079,7 @@
 	gap: 1px;
 }
 .bots-actions__more,
-.bots-action__link {
+.bots-action__open {
 	appearance: none;
 	background: none;
 	border: 0;
@@ -2154,25 +2154,26 @@
 .bots-action:focus-within .bots-action__time {
 	opacity: 0.8;
 }
-.bots-action__link,
+.bots-action__open {
+	display: flex;
+	flex: 0 1 auto;
+	align-items: center;
+	gap: 7px;
+	min-width: 0;
+	min-height: 22px;
+	text-align: left;
+}
+.bots-action--link:hover,
+.bots-action--link:focus-within {
+	color: var(--bots-fg);
+}
+.bots-action__open:disabled {
+	cursor: default;
+}
 .bots-action__notice {
 	flex: none;
 	margin-left: auto;
 	font-size: calc(11.5px * var(--content-zoom, 1));
-}
-.bots-action__link {
-	color: var(--bots-accent);
-	text-underline-offset: 2px;
-}
-.bots-action__link:hover,
-.bots-action__link:focus-visible {
-	text-decoration: underline;
-}
-.bots-action__link:disabled {
-	opacity: 0.6;
-	cursor: default;
-}
-.bots-action__notice {
 	font-style: italic;
 }
 
