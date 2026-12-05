@@ -43,5 +43,5 @@
 
 - [x] 8.1 Update the bot instructions or tool descriptions that mention Inspect other bots so they name the Other bots levels. Verified by `rg -n "Inspect other bots" src packages apps` returning nothing.
 - [x] 8.2 Run the server-core and client unit tests with bounded `node --test --test-force-exit --test-timeout=120000` / the package scripts, after `npx turbo run build --filter=@terminay/server-core...`. Verified by every suite passing.
-- [ ] 8.3 Add an e2e (`npm run test:e2e`) covering the Other bots choice on the Agent tab and a guest reply rendered in a host thread, with screenshots of both. Verified by the e2e passing in Docker.
+- [x] 8.3 Add an e2e (`npm run test:e2e`) covering the Other bots choice on the Agent tab and a guest reply rendered in a host thread, with screenshots of both. Verified by the e2e passing in Docker.
 - [x] 8.4 Run `openspec validate --all` and `npm run lint` (or Biome check) clean. Verified by both exiting 0.

@@ -302,7 +302,7 @@ export const OTHER_BOTS_LABELS: Readonly<Record<BotOtherBots, string>> = {
 export const OTHER_BOTS_EXPLANATIONS: Readonly<Record<BotOtherBots, string>> = {
 	none: 'The bot cannot read or post to other bots.',
 	read: 'The bot can read the config, sessions, output, chats and triggers of every other bot on this server, including anything written in that content, and cannot change them.',
-	post: "The bot can read every other bot on this server, as above, and post in any other bot's channel, top level or in a thread. Its posts start no execution.",
+	post: "The bot can read the config, sessions, output, chats and triggers of every other bot on this server, and post in any other bot's channel, top level or in a thread. Its posts start no session.",
 };
 /** Said below the choice, whatever the level. */
 export const OTHER_BOTS_MENTION_NOTE =
