@@ -443,7 +443,9 @@ export class BotMentionHandOvers {
 				this.save(hostId);
 				this.moved(hostId, h);
 				const why =
-					error instanceof Error && error.message
+					(error as { code?: unknown })?.code === 'busy'
+						? 'it is busy'
+						: error instanceof Error && error.message
 						? error.message.replace(/\s+/g, ' ').slice(0, 160)
 						: 'it could not start';
 				await this.host.notice(

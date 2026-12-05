@@ -46,6 +46,7 @@ import { attachmentView, formatPlaybackTime } from './botsModel';
 import {
 	botNames,
 	guestAuthor,
+	mentionNames,
 	type MessageMeta,
 	replyCountLabel,
 	waitingLabel,
@@ -807,7 +808,7 @@ export const BotTranscript = memo(function BotTranscript({
 							load={attachmentLoader}
 						/>
 						<MentionNotes
-							mentions={botNames(
+							mentions={mentionNames(
 								meta?.get(block.item.key)?.mentions ?? [],
 								bots,
 							)}

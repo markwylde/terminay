@@ -28,7 +28,10 @@ function fakeHost() {
 		dispatch: (_host, messageId) => h.dispatches.get(messageId),
 		unreachable: (botId) => h.unreachableBots.get(botId) ?? null,
 		start: async (botId, origin, reservedId) => {
-			if (h.failStart.has(botId)) throw new Error('the queue is full');
+			if (h.failStart.has(botId))
+				throw Object.assign(new Error('Bot execution queue is full'), {
+					code: 'busy',
+				});
 			h.started.push({ botId, origin, reservedId });
 			sessions.set(reservedId, { id: reservedId, botId, state: 'running' });
 		},
@@ -124,7 +127,7 @@ test('an unreachable or failing bot is noticed in the thread and the next one is
 		s.host.notices.map((n) => [n.threadId, n.text]),
 		[
 			['c'.repeat(24), 'Ada could not be reached: it is disabled.'],
-			['c'.repeat(24), 'Bo could not be reached: the queue is full.'],
+			['c'.repeat(24), 'Bo could not be reached: it is busy.'],
 		],
 	);
 	assert.deepEqual(
