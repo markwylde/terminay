@@ -26,9 +26,15 @@ function fixture({ root = "/repo" } = {}) {
     worktrees: async () => {
       git.reads += 1;
       if (git.worktrees instanceof Error) throw git.worktrees;
-      return { state: git.state, worktrees: git.worktrees };
+      // The listing is what Git said when it was read; a held read answers late with it.
+      const listing = { state: git.state, worktrees: git.worktrees };
+      if (git.hold !== undefined) await git.hold;
+      return listing;
     },
-    canonicalRoot: async (path) => (path === "/missing" ? null : path),
+    canonicalRoot: async (path) => {
+      if (git.holdRoot !== undefined) await git.holdRoot;
+      return path === "/missing" ? null : path;
+    },
     onWorktreeAppeared: (event) => appeared.push(event),
     onError: (_projectId, error) => errors.push(error),
   });
@@ -349,4 +355,140 @@ test("a worktree removed while another appears on a different branch is a remova
   git.worktrees = [MAIN, row("/wt/detached-moved", { branch: null })];
   await reconciler.reconcile("project-a");
   assert.deepEqual(linked().map((folder) => folder.name), ["detached-moved"]);
+});
+
+test("a pass already reading the listing when Terminay moves a worktree does not act on that stale listing", async () => {
+  const { reconciler, git, host, linked, general } = fixture();
+  // A detached worktree has no branch the pass could follow, so only relink keeps its folder.
+  git.worktrees = [MAIN, row("/wt/detached", { branch: null })];
+  await reconciler.reconcile("project-a");
+  const folderId = linked()[0].id;
+  host({ type: "panel.moveToFolder", panelId: "panel-b", folderId });
+
+  // A pass starts and reads the listing from before the move, but answers late.
+  let release;
+  git.hold = new Promise((resolve) => { release = resolve; });
+  const pass = reconciler.reconcile("project-a");
+  await new Promise((resolve) => setImmediate(resolve));
+
+  // Terminay renames the worktree while that pass is waiting.
+  const resume = reconciler.suspend("project-a");
+  git.worktrees = [MAIN, row("/wt/detached-moved", { branch: null })];
+  assert.equal(reconciler.relink("project-a", "repo", "/wt/detached", "/wt/detached-moved"), true);
+  resume();
+
+  git.hold = undefined;
+  release();
+  await pass;
+  await reconciler.reconcile("project-a");
+
+  assert.deepEqual(linked().map((folder) => [folder.id, folder.worktree.path, folder.panelIds]), [[folderId, "/wt/detached-moved", ["panel-b"]]]);
+  assert.deepEqual(general().panelIds, ["panel-a"]);
+});
+
+/** Hold one of the fixture's reads until `release` is called. */
+function hold(git, field) {
+  let release;
+  git[field] = new Promise((resolve) => { release = resolve; });
+  return () => {
+    git[field] = undefined;
+    release();
+  };
+}
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+/** A project with a detached worktree at /wt/detached whose folder holds panel-b. */
+async function detachedFixture() {
+  const context = fixture();
+  context.git.worktrees = [MAIN, row("/wt/detached", { branch: null })];
+  await context.reconciler.reconcile("project-a");
+  const folderId = context.linked()[0].id;
+  context.host({ type: "panel.moveToFolder", panelId: "panel-b", folderId });
+  return { ...context, folderId };
+}
+
+test("a pass set aside while the move is still in flight runs when the move ends", async () => {
+  const { reconciler, git, linked, general, folderId } = await detachedFixture();
+  const release = hold(git, "hold");
+  const pass = reconciler.reconcile("project-a");
+  await settle();
+  const resume = reconciler.suspend("project-a");
+  release();
+  await pass;
+  // Nothing was decided from the listing read before the move.
+  assert.deepEqual(linked().map((folder) => [folder.id, folder.worktree.path]), [[folderId, "/wt/detached"]]);
+  const reads = git.reads;
+
+  git.worktrees = [MAIN, row("/wt/detached-moved", { branch: null })];
+  reconciler.relink("project-a", "repo", "/wt/detached", "/wt/detached-moved");
+  resume();
+  await settle();
+  assert.equal(git.reads, reads + 1);
+  assert.deepEqual(linked().map((folder) => [folder.id, folder.worktree.path, folder.panelIds]), [[folderId, "/wt/detached-moved", ["panel-b"]]]);
+  assert.deepEqual(general().panelIds, ["panel-a"]);
+});
+
+test("a pass waiting on the project root when Terminay moves a worktree is set aside too", async () => {
+  const { reconciler, git, linked, general, folderId } = await detachedFixture();
+  const release = hold(git, "holdRoot");
+  const pass = reconciler.reconcile("project-a");
+  await settle();
+  const resume = reconciler.suspend("project-a");
+  git.worktrees = [MAIN, row("/wt/detached-moved", { branch: null })];
+  reconciler.relink("project-a", "repo", "/wt/detached", "/wt/detached-moved");
+  resume();
+  release();
+  await pass;
+  await settle();
+  assert.deepEqual(linked().map((folder) => [folder.id, folder.worktree.path, folder.panelIds]), [[folderId, "/wt/detached-moved", ["panel-b"]]]);
+  assert.deepEqual(general().panelIds, ["panel-a"]);
+});
+
+test("a worktree added while a move fails still gets its folder once the move ends", async () => {
+  const { reconciler, git, linked, folderId } = await detachedFixture();
+  const release = hold(git, "hold");
+  const pass = reconciler.reconcile("project-a");
+  await settle();
+  const resume = reconciler.suspend("project-a");
+  // The move fails, so nothing is relinked; meanwhile a worktree is added from a shell.
+  git.worktrees = [MAIN, row("/wt/detached", { branch: null }), row("/wt/added", { branch: "feat/added" })];
+  resume();
+  release();
+  await pass;
+  await settle();
+  assert.deepEqual(linked().map((folder) => folder.worktree.path), ["/wt/detached", "/wt/added"]);
+  assert.equal(linked()[0].id, folderId);
+  assert.deepEqual(linked()[0].panelIds, ["panel-b"]);
+});
+
+test("a project released during a pass is not reconciled again and keeps nothing from that pass", async () => {
+  const { reconciler, git, linked } = await detachedFixture();
+  git.worktrees = [{ ...MAIN, id: "wt-main" }, { ...row("/wt/detached", { branch: null }), id: "wt-detached" }];
+  const release = hold(git, "hold");
+  const pass = reconciler.reconcile("project-a");
+  await settle();
+  reconciler.release("project-a");
+  const reads = git.reads;
+  release();
+  await pass;
+  await settle();
+  assert.equal(git.reads, reads);
+  assert.equal(linked().length, 1);
+  // The released pass recorded no worktrees, so a change in one still runs a pass.
+  reconciler.onGitChange({ projectId: "project-a", worktreeId: "wt-main" });
+  await settle();
+  assert.equal(git.reads, reads + 1);
+});
+
+test("a relink made during a pass without a suspension still sets that pass aside", async () => {
+  const { reconciler, git, linked, general, folderId } = await detachedFixture();
+  const release = hold(git, "hold");
+  const pass = reconciler.reconcile("project-a");
+  await settle();
+  git.worktrees = [MAIN, row("/wt/detached-moved", { branch: null })];
+  reconciler.relink("project-a", "repo", "/wt/detached", "/wt/detached-moved");
+  release();
+  await pass;
+  assert.deepEqual(linked().map((folder) => [folder.id, folder.worktree.path, folder.panelIds]), [[folderId, "/wt/detached-moved", ["panel-b"]]]);
+  assert.deepEqual(general().panelIds, ["panel-a"]);
 });

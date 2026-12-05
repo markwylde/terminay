@@ -10,6 +10,10 @@ import {
 	type WorkspaceState,
 } from './workspace.js';
 
+/** Marks the pass of a project that was released while it ran: it stops and
+ * does not run again. */
+const RELEASED: object = Object.freeze({});
+
 /** What the Git service knows about a project's repository right now. */
 export interface ReconcilerWorktreeListing {
 	/** Only `ready` and `not-repository` are definite. Anything else is a
@@ -79,6 +83,10 @@ export class FolderReconciler {
 	/** The branch each worktree was on at a project's last pass, by link. It is
 	 * what tells a worktree that moved from one that was removed. */
 	private readonly branches = new Map<string, ReadonlyMap<string, string>>();
+	/** The token of each project's pass in progress. Terminay's own worktree
+	 * operations take it away, so a pass that read the listing before one began
+	 * stops instead of acting on it. */
+	private readonly passes = new Map<string, object>();
 	private serial = 0;
 
 	constructor(private readonly options: FolderReconcilerOptions) {}
@@ -96,9 +104,7 @@ export class FolderReconciler {
 			this.again.add(projectId);
 			return current;
 		}
-		const pass = this.loop(projectId).finally(() => {
-			this.running.delete(projectId);
-		});
+		const pass = this.loop(projectId);
 		this.running.set(projectId, pass);
 		return pass;
 	}
@@ -131,6 +137,8 @@ export class FolderReconciler {
 		this.settled.delete(projectId);
 		this.again.delete(projectId);
 		this.suspended.delete(projectId);
+		if (this.running.has(projectId)) this.passes.set(projectId, RELEASED);
+		else this.passes.delete(projectId);
 	}
 
 	/**
@@ -138,10 +146,12 @@ export class FolderReconciler {
 	 * The registry watch fires in the middle of such an operation; a pass run
 	 * then would act on a half-finished state. Call the returned function when
 	 * the operation has finished, after any `relink`; a pass that was asked for
-	 * in the meantime runs then.
+	 * in the meantime runs then. A pass already under way stops at its next
+	 * step, and runs again once nothing is suspended.
 	 */
 	suspend(projectId: string): () => void {
 		this.suspended.set(projectId, (this.suspended.get(projectId) ?? 0) + 1);
+		this.interrupt(projectId);
 		let resumed = false;
 		return () => {
 			if (resumed) return;
@@ -159,9 +169,25 @@ export class FolderReconciler {
 	/**
 	 * Keep a folder linked to a worktree that Terminay itself renamed or moved.
 	 * Without this the next pass would see one worktree vanish and another
-	 * appear, and would empty the folder into General.
+	 * appear, and would empty the folder into General. A pass already under way
+	 * read the worktrees from before the move, so it stops and runs again.
 	 */
 	relink(
+		projectId: string,
+		repositoryId: string,
+		fromPath: string,
+		toPath: string,
+	): boolean {
+		this.interrupt(projectId);
+		return this.relinkFolder(projectId, repositoryId, fromPath, toPath);
+	}
+
+	/** Set aside the pass under way for a project, unless it was released. */
+	private interrupt(projectId: string): void {
+		if (this.passes.get(projectId) !== RELEASED) this.passes.delete(projectId);
+	}
+
+	private relinkFolder(
 		projectId: string,
 		repositoryId: string,
 		fromPath: string,
@@ -181,20 +207,38 @@ export class FolderReconciler {
 	}
 
 	private async loop(projectId: string): Promise<void> {
-		do {
-			this.again.delete(projectId);
-			try {
-				await this.pass(projectId);
-			} catch (error) {
-				this.options.onError?.(projectId, error);
-			}
-		} while (this.again.has(projectId) && !this.suspended.has(projectId));
+		try {
+			do {
+				this.again.delete(projectId);
+				try {
+					await this.pass(projectId);
+				} catch (error) {
+					this.options.onError?.(projectId, error);
+				}
+			} while (this.again.has(projectId) && !this.suspended.has(projectId));
+		} finally {
+			// Cleared in the same step as the last check, so a call that arrives
+			// as the loop ends starts a new one instead of waiting on this one.
+			this.running.delete(projectId);
+			this.passes.delete(projectId);
+		}
 	}
 
 	private async pass(projectId: string): Promise<void> {
 		const project = this.options.workspace().projects[projectId];
 		if (project === undefined || isAutomationSpace(project)) return;
+		const token = {};
+		this.passes.set(projectId, token);
+		// Whether what this pass has read still stands. A pass set aside by one
+		// of Terminay's own worktree operations runs again; a released one ends.
+		const current = () => {
+			const holder = this.passes.get(projectId);
+			if (holder === token && !this.suspended.has(projectId)) return true;
+			if (holder !== RELEASED) this.again.add(projectId);
+			return false;
+		};
 		const listing = await this.options.worktrees(projectId);
+		if (!current()) return;
 		if (listing.state !== 'ready' && listing.state !== 'not-repository') return;
 		this.known.set(
 			projectId,
@@ -208,6 +252,7 @@ export class FolderReconciler {
 			listing.state === 'ready'
 				? await this.options.canonicalRoot(project.root)
 				: null;
+		if (!current()) return;
 		// Without the project root there is no telling which checkout General
 		// stands for, so nothing is decided on this pass.
 		if (listing.state === 'ready' && root === null) return;
@@ -256,7 +301,7 @@ export class FolderReconciler {
 						);
 			if (
 				moved !== undefined &&
-				this.relink(projectId, from.repositoryId, from.path, moved.path)
+				this.relinkFolder(projectId, from.repositoryId, from.path, moved.path)
 			) {
 				have.add(key(moved));
 				// A folder still named after its worktree's directory follows it.
@@ -280,6 +325,7 @@ export class FolderReconciler {
 						.creatorOf?.({ projectId, worktree: link })
 						.catch(() => undefined)
 				: undefined;
+			if (!current()) return;
 			// A creator that closed or left the project while it was being worked
 			// out makes the command invalid; the folder is still wanted.
 			const created =
