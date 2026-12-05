@@ -33,6 +33,27 @@ test("OSC 9 progress is not confused with notifications and malformed payloads a
   }]);
 });
 
+test("OSC 777 body is the whole remainder after the title (#769)", () => {
+  assert.deepEqual(parseTerminalSignals("\x1b]777;notify;title;; 3 warnings\x07"), [{
+    kind: "notification",
+    title: "title",
+    body: "; 3 warnings",
+  }]);
+  assert.deepEqual(parseTerminalSignals("\x1b]777;notify;title;3 warnings;\x07"), [{
+    kind: "notification",
+    title: "title",
+    body: "3 warnings;",
+  }]);
+  assert.deepEqual(parseTerminalSignals("\x1b]777;notify;title\x07"), [{
+    kind: "notification",
+    title: "title",
+  }]);
+  assert.deepEqual(parseTerminalSignals("\x1b]777;notify;title;\x07"), [{
+    kind: "notification",
+    title: "title",
+  }]);
+});
+
 test("ConEmu OSC 9 subcommands 1-12 other than progress are not notifications (#739)", () => {
   assert.deepEqual(parseTerminalSignals("\x1b]9;9;C:\\Users\\me\\project\x07"), []);
   assert.deepEqual(parseTerminalSignals("\x1b]9;9;\"/home/me/project\"\x1b\\"), []);

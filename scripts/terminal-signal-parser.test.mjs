@@ -121,6 +121,37 @@ test('parses OSC 777 notify sequences', async () => {
   assert.deepEqual(signals, [{ kind: 'notification', title: 'Title', body: 'Body text' }])
 })
 
+test('keeps semicolons in an OSC 777 notification body (#769)', async () => {
+  const signals = await collectSignals([
+    `${OSC}777;notify;Title;3 warnings;2 skipped${BEL}`,
+  ])
+  assert.deepEqual(signals, [
+    { kind: 'notification', title: 'Title', body: '3 warnings;2 skipped' },
+  ])
+})
+
+test('OSC 777 bodies may end with a semicolon or be absent (#769)', async () => {
+  const signals = await collectSignals([
+    `${OSC}777;notify;Title;3 warnings;${BEL}`,
+    `${OSC}777;notify;Title${BEL}`,
+  ])
+  assert.deepEqual(signals, [
+    { kind: 'notification', title: 'Title', body: '3 warnings;' },
+    { kind: 'notification', title: 'Title' },
+  ])
+})
+
+test('OSC 777 bodies may start with a semicolon or be empty (#769)', async () => {
+  const signals = await collectSignals([
+    `${OSC}777;notify;Title;; 3 warnings${BEL}`,
+    `${OSC}777;notify;Title;${BEL}`,
+  ])
+  assert.deepEqual(signals, [
+    { kind: 'notification', title: 'Title', body: '; 3 warnings' },
+    { kind: 'notification', title: 'Title' },
+  ])
+})
+
 test('surfaces the terminal bell', async () => {
   const signals = await collectSignals([BEL])
   assert.deepEqual(signals, [{ kind: 'bell' }])

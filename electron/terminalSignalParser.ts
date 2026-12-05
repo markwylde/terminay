@@ -52,7 +52,15 @@ export function attachSignalParser(
     terminal.parser.registerOscHandler(777, (data) => {
       const parts = data.split(';')
       if (parts[0] === 'notify') {
-        emit({ kind: 'notification', title: parts[1], body: parts[2] })
+        // The title is the second field; the body is the whole remainder, so
+        // semicolons inside it survive intact.
+        const title = parts[1]
+        const body = parts.slice(2).join(';')
+        emit({
+          kind: 'notification',
+          ...(title ? { title } : {}),
+          ...(body ? { body } : {}),
+        })
       }
       return false
     }),
