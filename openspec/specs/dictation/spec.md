@@ -157,6 +157,17 @@ Dictation SHALL follow an ordered flow: the user starts dictation while a live t
 - **THEN** Terminay offers to cancel the first request
 - **AND** never runs two microphone captures implicitly
 
+#### Scenario: Second start while the microphone is opening
+
+- **WHEN** the user starts dictation again while the first start is still waiting for microphone permission or setting up capture, before recording begins
+- **THEN** the second start is refused with a message that dictation is already starting, and no prompt to cancel the first request is shown
+- **AND** only one microphone stream is opened, and once recording has started, stopping or cancelling dictation releases it
+
+#### Scenario: Start after a failed start
+
+- **WHEN** a dictation start fails because microphone permission is denied or capture setup fails
+- **THEN** a later start asks for the microphone again
+
 ### Requirement: Immutable insertion target
 
 The terminal active at start SHALL be the only insertion target. Later focus changes, tab renames, panel movement, another window becoming active, or a second client connecting SHALL NOT retarget the transcript. If the terminal exits, the server connection changes, authorization is revoked, or the request is cancelled before insertion, Terminay SHALL discard the result and report that nothing was written.
