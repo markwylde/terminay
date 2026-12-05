@@ -301,7 +301,8 @@ test('an account switched in gh is listed as the new account, not the old one (#
 	});
 	const { fetch } = graphqlFetch((body) => {
 		if (!body.query.includes('viewer')) return {};
-		return { viewer: { login: calls.at(-1).authorization === 'bearer gho_new' ? 'new' : 'old', organizations: { nodes: [] } } };
+		const fresh = calls.at(-1).authorization === 'bearer gho_new';
+		return { viewer: { login: fresh ? 'new' : 'old', organizations: { nodes: [{ login: fresh ? 'new-org' : 'old-org' }] } } };
 	});
 	const calls = [];
 	const recording = async (url, init) => {
@@ -309,7 +310,30 @@ test('an account switched in gh is listed as the new account, not the old one (#
 		return fetch(url, init);
 	};
 	const source = createGitHubForgeSource({ fetch: recording, probe: { isGitHub: async () => true }, cli: store, credentials: credentials() });
-	assert.deepEqual((await source.accounts(signal)).map((account) => account.login), ['old']);
+	const listed = async () => (await source.accounts(signal)).map((account) => [account.login, account.owners]);
+	assert.deepEqual(await listed(), [['old', ['old', 'old-org']]]);
+	const viewerCalls = () => calls.length;
+	const before = viewerCalls();
+	assert.deepEqual(await listed(), [['old', ['old', 'old-org']]]);
+	assert.equal(viewerCalls(), before, 'the same token reuses the viewer');
 	hosts = 'github.com:\n    oauth_token: gho_new\n    user: new\n';
-	assert.deepEqual((await source.accounts(signal)).map((account) => account.login), ['new']);
+	assert.deepEqual(await listed(), [['new', ['new', 'new-org']]]);
+});
+
+test('a gh login made after startup is listed on the next account lookup, as Check again does (#755)', async () => {
+	let hosts = null;
+	const store = createCliTokenStore({
+		env: {},
+		path: '/hosts.yml',
+		readFile: async () => {
+			if (hosts === null) throw new Error('ENOENT');
+			return hosts;
+		},
+		ghToken: async () => undefined,
+	});
+	const { fetch } = graphqlFetch(() => viewerAnswer);
+	const source = createGitHubForgeSource({ fetch, probe: { isGitHub: async () => true }, cli: store, credentials: credentials() });
+	assert.deepEqual(await source.accounts(signal), []);
+	hosts = 'github.com:\n    oauth_token: gho_later\n    user: me\n';
+	assert.deepEqual((await source.accounts(signal)).map((account) => [account.origin, account.login]), [[GH, 'me']]);
 });

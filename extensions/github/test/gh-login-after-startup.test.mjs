@@ -92,3 +92,18 @@ test('hosts.yml replaced atomically more than once is followed every time', asyn
 	await atomicWrite(dir, path, hostsYml('gho_third'));
 	assert.equal(await tokenEventually(store, 'gho_third'), 'gho_third');
 });
+
+test('hosts.yml deleted and written again is followed, and later edits too', async (t) => {
+	const { store, dir, path } = await realStore(t);
+	await writeFile(path, hostsYml('gho_before_logout'));
+	assert.equal(await store.token('https://github.com'), 'gho_before_logout');
+
+	await rm(path);
+	assert.equal(await tokenEventually(store, undefined), undefined);
+
+	await atomicWrite(dir, path, hostsYml('gho_relogin'));
+	assert.equal(await tokenEventually(store, 'gho_relogin'), 'gho_relogin');
+
+	await atomicWrite(dir, path, hostsYml('gho_edit'));
+	assert.equal(await tokenEventually(store, 'gho_edit'), 'gho_edit');
+});

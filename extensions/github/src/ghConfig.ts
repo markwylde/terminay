@@ -265,7 +265,10 @@ export function createCliTokenStore(options: {
 			// A failed read is not kept; an event during the read has already
 			// cleared `hosts`, so a stale result is not kept either.
 			read.catch(() => {
-				if (hosts === result) hosts = undefined;
+				if (hosts !== result) return;
+				hosts = undefined;
+				// The watch may be on a file that is gone; arm a new one next time.
+				dropWatch();
 			});
 		}
 		return result;
@@ -379,6 +382,8 @@ export function createCliTokenStore(options: {
 		},
 		dispose() {
 			disposed = true;
+			hosts = undefined;
+			fromGh.clear();
 			dropWatch();
 		},
 	};

@@ -13,5 +13,5 @@
 ## 3. Check
 
 - [x] 3.1 `timeout 600 npx turbo run build --filter=terminay-github...`, then in `extensions/github` `timeout 600 npm test` (bounded `node --test --test-force-exit --test-timeout=120000`). Verified: all pass, including the existing "file is read once" test.
-- [x] 3.2 `timeout 600 npm run lint`, `timeout 600 npx biome format extensions/github` and `timeout 600 npm run typecheck --workspace terminay-github`. Verified: all exit 0.
+- [x] 3.2 `timeout 600 npm run lint`, `timeout 600 npx biome check` on the new test file and `timeout 600 npm run typecheck --workspace terminay-github`. Verified: all exit 0 (formatting differences already on `main` in the touched files are left alone).
 - [x] 3.3 `openspec validate gh-login-after-startup` and `openspec validate --all`. Verified: the change is valid (its only warning is the length of the requirement as it already stands on `main`), and `--all` reports no failure beyond those already on `main`.

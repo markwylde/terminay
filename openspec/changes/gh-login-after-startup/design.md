@@ -34,8 +34,9 @@ host boundary.
 **Non-Goals:**
 - Waking a signed-out project's status refresh when `hosts.yml` changes. A
   project with no credential goes idle (`refresh.ts`) until it becomes active
-  again, its repository context changes, a credential arrives through sign-in,
-  or the user chooses **Check again**; that is unchanged, as for Gitea. A
+  again, its repository context changes, or a credential arrives through
+  sign-in; that is unchanged, as for Gitea. **Check again** in Settings re-lists
+  accounts, which reads `hosts.yml`, but does not wake the idle refresh. A
   wake-up would be a new trigger under ADR-0028 and belongs in its own change.
 - Invalidating the server's 60-second forge account and page cache; it expires
   by itself.
@@ -84,7 +85,8 @@ host boundary.
 - [A burst of watch events during one replace] → The first event closes the
   watcher; reads are deduplicated by the cached promise.
 - [A signed-out project does not refresh by itself after `gh auth login`] →
-  Documented non-goal; **Check again** or reopening the project picks it up.
+  Documented non-goal; **Check again** lists the account at once, and the
+  status appears when the project next becomes active.
 
 ## Open Questions
 

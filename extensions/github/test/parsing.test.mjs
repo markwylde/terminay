@@ -714,12 +714,63 @@ test('a change closes the watch, and the next lookup watches the new file (#755)
 	assert.equal(harness.watchers.at(-1).closed, false);
 });
 
-test('a watch error drops the cache like a change (#755)', async () => {
+test('a watch error closes the watch, and the next lookup reads and watches again (#755)', async () => {
 	const harness = watchedStore({ text: HOSTS_YML });
 	assert.equal(await harness.store.token('https://github.com'), 'gho_active');
-	harness.set(null);
-	harness.watchers[0].listener(); // index.ts forwards `error` here
+	harness.watchers[0].listener(); // index.ts forwards the watcher's `error` here
+	assert.equal(harness.watchers[0].closed, true);
+	harness.set(HOSTS_YML.replace('gho_active', 'gho_after_error'));
+	assert.equal(await harness.store.token('https://github.com'), 'gho_after_error');
+	assert.equal(harness.watchers.length, 2);
+	assert.equal(harness.watchers[1].closed, false);
+});
+
+test('a read that fails under a live watch drops that watch too (#755)', async () => {
+	const harness = watchedStore();
 	assert.equal(await harness.store.token('https://github.com'), undefined);
+	await Promise.resolve();
+	assert.equal(harness.watchers[0].closed, true);
+	harness.set(HOSTS_YML);
+	assert.equal(await harness.store.token('https://github.com'), 'gho_active');
+	assert.equal(harness.watchers.at(-1).closed, false);
+});
+
+test('a change during a read is not lost: the read is not kept (#755)', async () => {
+	let release;
+	let text = HOSTS_YML;
+	let version = 0;
+	let listener;
+	const store = createCliTokenStore({
+		env: {},
+		path: '/hosts.yml',
+		version: async () => String(version),
+		readFile: async () => {
+			const seen = text;
+			if (release === undefined) await new Promise((resolve) => (release = resolve));
+			return seen;
+		},
+		watch: (_path, onChange) => {
+			listener = onChange;
+			return { close() {} };
+		},
+		ghToken: async () => undefined,
+	});
+	const first = store.token('https://github.com');
+	await new Promise((resolve) => setImmediate(resolve));
+	text = HOSTS_YML.replace('gho_active', 'gho_during');
+	version += 1;
+	listener();
+	release();
+	assert.equal(await first, 'gho_active');
+	assert.equal(await store.token('https://github.com'), 'gho_during');
+});
+
+test('without a live watch an unchanged hosts.yml never offers a rejected token again (#755)', async () => {
+	const harness = watchedStore({ text: HOSTS_YML, watchThrows: true });
+	assert.equal(await harness.store.token('https://github.com'), 'gho_active');
+	harness.store.reject('https://github.com');
+	for (let index = 0; index < 3; index += 1)
+		assert.equal(await harness.store.token('https://github.com'), undefined);
 });
 
 test('a rejected hosts.yml token stays unused until the file changes (#755)', async () => {
