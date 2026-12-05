@@ -5,21 +5,22 @@
  */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 
+const root = fileURLToPath(new URL('..', import.meta.url));
 const directory = await mkdtemp(join(tmpdir(), 'terminay-bot-avatar-look-'));
+test.after(() => rm(directory, { recursive: true, force: true }));
 const entry = join(directory, 'entry.tsx');
 const bundle = join(directory, 'entry.mjs');
-const { writeFile } = await import('node:fs/promises');
 await writeFile(
 	entry,
 	`import { renderToStaticMarkup } from 'react-dom/server';
-import { BotAvatar } from ${JSON.stringify(join(process.cwd(), 'src/workspace/bots/BotAvatar.tsx'))};
+import { BotAvatar } from ${JSON.stringify(join(root, 'src/workspace/bots/BotAvatar.tsx'))};
 export function render(props) {
 	return renderToStaticMarkup(<BotAvatar {...props} />);
 }`,
@@ -32,7 +33,7 @@ await build({
 	jsx: 'automatic',
 	loader: { '.css': 'text' },
 	outfile: bundle,
-	nodePaths: [join(process.cwd(), 'node_modules')],
+	nodePaths: [join(root, 'node_modules')],
 	banner: {
 		js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);",
 	},
@@ -57,8 +58,6 @@ await build({
 	],
 });
 const { render } = await import(pathToFileURL(bundle).href);
-
-test.after(() => rm(directory, { recursive: true, force: true }));
 
 const PICTURE = 'data:image/png;base64,iVBORw0KGgo=';
 

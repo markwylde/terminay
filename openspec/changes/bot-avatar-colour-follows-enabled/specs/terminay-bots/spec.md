@@ -7,7 +7,7 @@
 
 ### Requirement: Disabled bots have greyscale avatars
 
-While a bot is disabled, every surface showing its avatar with its activity dot SHALL draw the avatar in greyscale, whatever the bot's activity or machine state: a Critter or picture desaturated, a Character tile in the grey of its colour's luminance. While the bot is enabled, the avatar SHALL be in colour whatever its activity, including while its machine is stopped. A bot profile that does not say whether the bot is enabled SHALL read as enabled. The activity dot SHALL keep its colour. Avatars without an activity dot SHALL be in colour, even for a disabled bot.
+While a bot is disabled, every surface showing its avatar with its activity dot SHALL draw the avatar in greyscale, whatever the bot's activity or machine state: a Critter or picture desaturated, a Character tile in the grey of its colour's luminance. While the bot is enabled, the avatar SHALL be in colour whatever its activity, including while its machine is stopped. A bot profile that does not say whether the bot is enabled SHALL read as enabled. The activity dot SHALL keep its colour. Avatars without an activity dot SHALL be in colour, even for a disabled bot. Where such an avatar's status is also given in words, as in Home's sidebar roster tooltip and the Home Bots widget, a disabled bot's status SHALL read "Stopped, turned off".
 
 #### Scenario: Idle bot in the sidebar roster
 
@@ -38,6 +38,11 @@ While a bot is disabled, every surface showing its avatar with its activity dot 
 
 - **WHEN** a bot with a picture avatar has a stopped environment
 - **THEN** the picture is in colour while the bot is enabled and desaturated while it is disabled
+
+#### Scenario: Disabled bot's status in words
+
+- **WHEN** a disabled bot whose environment is running is shown in Home's sidebar roster and Home's Bots widget
+- **THEN** the roster's tooltip and the widget's detail say "Stopped, turned off", not "Idle"
 
 #### Scenario: Disabled bot in a chat message
 

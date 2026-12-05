@@ -67,7 +67,7 @@ export function BotsSidebarList({
 							key={`${entry.serverId}/${entry.bot.id}`}
 							type="button"
 							className={`home-sidebar__section home-sidebar__bot${active ? ' home-sidebar__section--active' : ''}`}
-							title={`${entry.bot.name} · ${BOT_ACTIVITY_LABELS[activity]}`}
+							title={`${entry.bot.name} · ${entry.bot.enabled === false ? 'Stopped, turned off' : BOT_ACTIVITY_LABELS[activity]}`}
 							{...(unreadCount > 0
 								? {
 										'aria-label': `${entry.bot.name}, ${botUnreadLabel(unreadCount)}`,

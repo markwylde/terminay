@@ -15,8 +15,10 @@ bot is enabled; the Critter's pose should say what it is doing.
   - machine on, idle → colour, `idle`;
   - working → colour, `working`; queued → colour, `thinking`; needs you →
     colour, `idle`.
-- The activity dot, card status text and avatars shown without an activity
-  are unchanged.
+- Home's sidebar roster tooltip and Home's Bots widget say "Stopped, turned
+  off" for a disabled bot, as its card and tab header already do, so the words
+  agree with the grey avatar.
+- The activity dot and avatars shown without an activity are unchanged.
 - The requirement "Stopped bots have greyscale avatars" becomes "Disabled bots
   have greyscale avatars".
 
@@ -33,7 +35,9 @@ None.
 ### Modified Capabilities
 
 - `terminay-bots`: avatar greyscale follows whether the bot is enabled rather
-  than whether its machine runs; a disabled bot's Critter sleeps.
+  than whether its machine runs; a disabled bot's Critter sleeps, and its
+  status in words says it is turned off wherever the avatar's status is
+  written.
 
 ## Impact
 
@@ -41,5 +45,7 @@ None.
   marker is renamed from "dormant" to "greyscale").
 - `src/workspace/bots/bots.css` (selector and comment for the greyscale
   picture).
+- `src/workspace/bots/BotsSidebarList.tsx`, `src/workspace/homeOverviewWidgets.tsx`
+  (status words for a disabled bot).
 - New test `scripts/bot-avatar-look.test.mjs`, run by `npm run smoke` in
   `package.json`.

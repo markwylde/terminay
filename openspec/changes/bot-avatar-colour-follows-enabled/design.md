@@ -34,6 +34,11 @@ in the renderer and crosses no host, server or security boundary.
   become `bots-avatar--greyscale` / `data-terminay-bot-avatar-greyscale`, so
   they name the look rather than a machine state they no longer track. Nothing
   outside `BotAvatar` and `bots.css` reads them.
+- **Words agree with the avatar.** The sidebar roster's tooltip and the Home
+  Bots widget's detail wrote the activity ("Idle") beside what is now a grey,
+  sleeping avatar. They say "Stopped, turned off" for a disabled bot, as
+  `BotsSection`, `BotTab` and `BotsCompactPage` already do (design-system rule
+  4: shape and colour repeat the word).
 - **`BotAvatar`'s `bot` prop picks `enabled`** so the type says what it reads;
   it is optional on `BotProfile`, so callers without it still type-check.
 - **Test by static render, run in CI.** `scripts/bot-avatar-look.test.mjs`
@@ -48,8 +53,7 @@ in the renderer and crosses no host, server or security boundary.
 
 - [A disabled bot whose machine is still up, or finishing a session, shows a
   grey, sleeping Critter beside a green or amber dot] → Intended: the issue
-  makes disabled override activity. The dot and the sidebar tooltip still
-  report the activity, and cards and tab headers already say "Stopped, turned
-  off".
+  makes disabled override activity. The dot still reports the activity;
+  every status written beside the avatar says "Stopped, turned off".
 - [On a phone the compact list also dims a disabled bot's row] → Checked at
   390px in the visual check.
