@@ -1589,21 +1589,14 @@ export class ServerTerminalAuthority {
 			? await realpath(requestedPath)
 			: await scope.resolver.resolve(requestedPath, { requireFile: true });
 		// In a folder the file must lie in that folder's root; otherwise in the
-		// root of the project the request names.
-		const project =
-			scope.folder === undefined
-				? this.projectForPath(canonicalPath)
-				: { projectId, root: scope.root };
-		if (
-			project.projectId !== projectId ||
-			(canonicalPath !== project.root &&
-				!canonicalPath.startsWith(`${project.root}${sep}`))
-		)
+		// root of the project the request names. The named project decides, never
+		// whichever other open project happens to contain the path.
+		if (!isPathWithin(canonicalPath, scope.root))
 			throw new Error('file diff target is outside the connected project');
-		const relativePath = relative(project.root, canonicalPath);
+		const relativePath = relative(scope.root, canonicalPath);
 		const result = await this.git.diff(
 			{
-				projectId: project.projectId,
+				projectId,
 				path: relativePath,
 				...(scope.folder?.worktreeId === undefined
 					? {}
@@ -1630,7 +1623,7 @@ export class ServerTerminalAuthority {
 			isTracked: result.state === 'ready' || result.state === 'command-error',
 			path: canonicalPath,
 			relativePath,
-			repoRoot: project.root,
+			repoRoot: scope.root,
 			tooLarge: result.bounded,
 		} as unknown as JsonValue;
 		return {
@@ -1685,8 +1678,12 @@ export class ServerTerminalAuthority {
 		const canonicalRoot = await realpath(projectRoot);
 		const canonicalPath = await realpath(path);
 		if (payload.folderId === undefined) {
-			const project = this.projectForPath(canonicalPath);
-			if (project.root !== canonicalRoot)
+			// The client names the project's root; it must be an open project's
+			// canonical root, and the path must lie inside it.
+			if (
+				!this.isOpenProjectRoot(canonicalRoot) ||
+				!isPathWithin(canonicalPath, canonicalRoot)
+			)
 				throw new Error('sparse file target is outside the connected project');
 		} else {
 			// The root the client names is checked against the one the server
@@ -1702,7 +1699,7 @@ export class ServerTerminalAuthority {
 			);
 			if (
 				scope.root !== canonicalRoot ||
-				!canonicalPath.startsWith(`${scope.root}${sep}`)
+				!isPathWithin(canonicalPath, scope.root)
 			)
 				throw new Error('sparse file target is outside the connected project');
 		}
@@ -1750,12 +1747,13 @@ export class ServerTerminalAuthority {
 		};
 	}
 
-	private projectForPath(path: string): { projectId: string; root: string } {
-		for (const [projectId, root] of this.fileProjectRoots) {
-			if (path === root || path.startsWith(`${root}${sep}`))
-				return { projectId, root };
-		}
-		throw new Error('file path is outside the connected workspace');
+	/** Whether a canonical root is one this server registered for an open
+	 * project. A sparse save names its root directly, so it is checked against
+	 * the open set rather than trusted. */
+	private isOpenProjectRoot(root: string): boolean {
+		for (const registered of this.fileProjectRoots.values())
+			if (registered === root) return true;
+		return false;
 	}
 
 	/** Register a workspace project's root with the server-owned catalog before
@@ -2566,6 +2564,16 @@ export class ServerTerminalAuthority {
 		});
 		if (!result.ok) throw new Error(result.conflict.message);
 	}
+}
+
+/** Whether a canonical path is the root itself or lies inside it. A root that
+ * already ends with the separator — `/`, or `C:\` on Windows — is used as its
+ * own prefix. Windows paths compare without case, as the filesystem does. */
+function isPathWithin(path: string, root: string): boolean {
+	const candidate = sep === '\\' ? path.toLowerCase() : path;
+	const base = sep === '\\' ? root.toLowerCase() : root;
+	const prefix = base.endsWith(sep) ? base : `${base}${sep}`;
+	return candidate === base || candidate.startsWith(prefix);
 }
 
 function isMissingProjectRootError(error: unknown): boolean {
