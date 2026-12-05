@@ -2,7 +2,7 @@
 
 ### Requirement: Supported harnesses
 
-The extension SHALL declare one session source with five harnesses. Each harness SHALL map to exactly one library provider:
+The extension SHALL declare one session source with six harnesses. Each harness SHALL map to exactly one library provider:
 
 | Harness | Library provider |
 |---|---|
@@ -11,6 +11,7 @@ The extension SHALL declare one session source with five harnesses. Each harness
 | Grok | `grok-build` |
 | oh-my-pi | `oh-my-pi` |
 | Antigravity | `antigravity-cli` |
+| OpenCode | `opencode` |
 
 The library SHALL be started with only the providers whose harness is switched on. A change to the enabled set SHALL stop the library, restart it with the new provider set, and publish a reset of the live sessions. A session for a provider the extension does not map SHALL NOT be published.
 
@@ -28,6 +29,11 @@ The library SHALL be started with only the providers whose harness is switched o
 
 - **WHEN** the Antigravity harness is switched on and `agy` runs in a Terminay terminal
 - **THEN** the library reports the session through its `antigravity-cli` provider and the extension publishes it under the Antigravity harness
+
+#### Scenario: OpenCode session observed
+
+- **WHEN** the OpenCode harness is switched on and `opencode` runs a turn in a Terminay terminal
+- **THEN** the library reports the session through its `opencode` provider and the extension publishes it under the OpenCode harness
 
 ### Requirement: Built-in MCP install targets
 
