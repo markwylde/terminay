@@ -17,6 +17,6 @@
 
 ## 4. Ship
 
-- [ ] 4.1 Commit, push the branch to `origin` (Gitea), and open a PR with `tea` whose body carries the Reproduction before/after and `Refs #785`; verify the PR exists.
-- [ ] 4.2 Wait for the Gitea Actions statuses on the PR head SHA; for every failure read the logs, fix, push and re-wait; verify every status is `success` or `skipped` (an empty status list is not success).
-- [ ] 4.3 After markwylde merges, archive this change through its own PR on branch `issue-785-archive-build-dependency-advisories`; verify `openspec validate` passes on it.
+- [x] 4.1 Commit, push the branch to `origin` (Gitea), and open a PR with `tea` whose body carries the Reproduction before/after and `Refs #785`; verify the PR exists.
+- [x] 4.2 Wait for the Gitea Actions statuses on the PR head SHA; for every failure read the logs, fix, push and re-wait; verify every status is `success` or `skipped` (an empty status list is not success).
+- [x] 4.3 After markwylde merges, archive this change through its own PR on branch `issue-785-archive-build-dependency-advisories`; verify `openspec validate` passes on it.
