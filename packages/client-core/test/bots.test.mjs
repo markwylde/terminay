@@ -292,3 +292,31 @@ test('an agent reports whether it can remember rules, with a reason when it cann
 			/invalid bot agent/,
 		);
 });
+test('reorder sends every bot id and order invalidations carry only a revision', async () => {
+	const wire = transport(profile);
+	const calls = [];
+	wire.command = async (...args) => {
+		calls.push(args);
+		return { revision: 7 };
+	};
+	let event;
+	let callback;
+	wire.subscribe = (name, listener) => {
+		event = name;
+		callback = listener;
+		return () => {};
+	};
+	const client = new BotsClient(wire);
+	assert.deepEqual(await client.reorder(['b', 'a']), { revision: 7 });
+	assert.equal(calls[0][0], op.reorder);
+	assert.deepEqual(calls[0][1], { botIds: ['b', 'a'] });
+	const seen = [];
+	client.watchOrder((value) => seen.push(value));
+	assert.equal(event, 'bots.reordered');
+	callback({ revision: 8 });
+	assert.deepEqual(seen, [{ revision: 8 }]);
+	assert.throws(() => callback({ revision: 9, botIds: ['a'] }), /invalid bot order/);
+	assert.throws(() => callback({ revision: 'x' }), /invalid bot order/);
+	wire.command = async () => ({});
+	await assert.rejects(client.reorder(['a']), /invalid bot reorder result/);
+});

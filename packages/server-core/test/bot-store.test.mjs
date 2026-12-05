@@ -250,3 +250,103 @@ test('Remember rules defaults on, round-trips an explicit value and rejects a no
 		/Remember rules/,
 	);
 });
+
+const names = (store) => store.list().map((bot) => bot.name);
+
+test('bot order: new bots go last and edits, enabling and deleting keep places', (t) => {
+	const root = mkdtempSync(join(tmpdir(), 'bots-order-'));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const path = join(root, 'bots.json');
+	const store = new BotStore(path);
+	const ada = store.save({ name: 'Ada', agentId: 'fake.agent' });
+	store.save({ name: 'Bea', agentId: 'fake.agent' });
+	const cal = store.save({ name: 'Cal', agentId: 'fake.agent' });
+	store.save({ ...ada, name: 'Zed' });
+	assert.deepEqual(names(store), ['Zed', 'Bea', 'Cal']);
+	store.save({ ...store.get(ada.id), enabled: false });
+	assert.deepEqual(names(store), ['Zed', 'Bea', 'Cal']);
+	store.save({ name: 'Dot', agentId: 'fake.agent' });
+	assert.deepEqual(names(store), ['Zed', 'Bea', 'Cal', 'Dot']);
+	store.remove(store.list()[1].id);
+	assert.deepEqual(names(store), ['Zed', 'Cal', 'Dot']);
+	assert.deepEqual(names(new BotStore(path)), ['Zed', 'Cal', 'Dot']);
+	assert.equal(cal.name, 'Cal');
+});
+
+test('bot order: a reorder is stored, announced and survives a restart', (t) => {
+	const root = mkdtempSync(join(tmpdir(), 'bots-reorder-'));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const path = join(root, 'bots.json');
+	const store = new BotStore(path);
+	const [ada, bea, cal] = ['Ada', 'Bea', 'Cal'].map((name) =>
+		store.save({ name, agentId: 'fake.agent' }),
+	);
+	const events = [];
+	store.on('reordered', (event) => events.push(event));
+	const before = store.revision;
+	store.reorder([cal.id, ada.id, bea.id]);
+	assert.deepEqual(names(store), ['Cal', 'Ada', 'Bea']);
+	assert.deepEqual(events, [{ revision: before + 1 }]);
+	assert.deepEqual(names(new BotStore(path)), ['Cal', 'Ada', 'Bea']);
+	// Editing after a reorder keeps the new place.
+	store.save({ ...store.get(ada.id), description: 'first mate' });
+	assert.deepEqual(names(store), ['Cal', 'Ada', 'Bea']);
+});
+
+test('bot order: an unchanged order writes nothing and announces nothing', (t) => {
+	const root = mkdtempSync(join(tmpdir(), 'bots-reorder-noop-'));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const path = join(root, 'bots.json');
+	const store = new BotStore(path);
+	const ids = ['Ada', 'Bea'].map(
+		(name) => store.save({ name, agentId: 'fake.agent' }).id,
+	);
+	const raw = readFileSync(path, 'utf8');
+	const events = [];
+	store.on('reordered', (event) => events.push(event));
+	store.reorder(ids);
+	assert.equal(readFileSync(path, 'utf8'), raw);
+	assert.deepEqual(events, []);
+});
+
+test('bot order: a reorder that is not exactly the current bots is refused', (t) => {
+	const root = mkdtempSync(join(tmpdir(), 'bots-reorder-refused-'));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const store = new BotStore(join(root, 'bots.json'));
+	const [ada, bea, cal] = ['Ada', 'Bea', 'Cal'].map((name) =>
+		store.save({ name, agentId: 'fake.agent' }),
+	);
+	for (const ids of [
+		[cal.id, ada.id],
+		[cal.id, ada.id, ada.id],
+		[cal.id, ada.id, bea.id, 'aaaaaaaaaaaa'],
+		[cal.id, ada.id, 'aaaaaaaaaaaa'],
+	])
+		assert.throws(
+			() => store.reorder(ids),
+			(error) => error.code === 'conflict',
+		);
+	assert.deepEqual(names(store), ['Ada', 'Bea', 'Cal']);
+});
+
+test('bot order: a file without the order marker is shown by name once', (t) => {
+	const root = mkdtempSync(join(tmpdir(), 'bots-order-upgrade-'));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const path = join(root, 'bots.json');
+	const store = new BotStore(path);
+	for (const name of ['bea', 'Cal', 'Ada'])
+		store.save({ name, agentId: 'fake.agent' });
+	for (const version of [2, 1]) {
+		const stored = JSON.parse(readFileSync(path, 'utf8'));
+		delete stored.ordered;
+		stored.version = version;
+		stored.bots = [stored.bots[1], stored.bots[2], stored.bots[0]];
+		writeFileSync(path, JSON.stringify(stored));
+		const upgraded = new BotStore(path);
+		assert.deepEqual(names(upgraded), ['Ada', 'bea', 'Cal']);
+		const [ada, bea, cal] = upgraded.list();
+		upgraded.reorder([cal.id, ada.id, bea.id]);
+		assert.equal(JSON.parse(readFileSync(path, 'utf8')).ordered, true);
+		assert.deepEqual(names(new BotStore(path)), ['Cal', 'Ada', 'bea']);
+	}
+});

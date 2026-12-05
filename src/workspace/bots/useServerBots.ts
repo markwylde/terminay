@@ -28,6 +28,7 @@ import {
 	type BotEntry,
 	type BotEnvironmentSummary,
 	botAgentRemember,
+	listedBots,
 	retainRecentSessions,
 } from './botsModel';
 
@@ -76,6 +77,14 @@ export type ServerBots = Readonly<{
 	serverId: string;
 	label: string;
 	sourcesSupported?: boolean;
+	/** Whether the server keeps a user's bot order and can reorder its bots
+	 * (`bots.order.v1`). Without it, its bots are listed by name. */
+	orderSupported?: boolean;
+	/**
+	 * Show the bots in this order at once and save it on the server. Rejects
+	 * when the server refuses, after the server's order is shown again.
+	 */
+	reorder?: (botIds: readonly string[]) => Promise<void>;
 	client: BotsClient;
 	environment: BotEnvironmentClient;
 	/** The raw transport, for operation families this hook does not wrap. */
@@ -238,8 +247,14 @@ function startController(
 			}),
 		]);
 		if (disposed) return;
-		const bots = current.bots.filter((bot) => bot.id !== botId);
-		if (profile.status === 'fulfilled') bots.push(profile.value);
+		// A refreshed bot keeps its place; only a bot not yet held joins, last.
+		const held = current.bots.some((bot) => bot.id === botId);
+		const bots =
+			profile.status === 'rejected'
+				? current.bots.filter((bot) => bot.id !== botId)
+				: held
+					? current.bots.map((bot) => (bot.id === botId ? profile.value : bot))
+					: [...current.bots, profile.value];
 		const sessionMap = new Map(current.sessions);
 		const environmentMap = new Map(current.environments);
 		const upcomingMap = new Map(current.upcoming);
@@ -294,6 +309,67 @@ function startController(
 			set({ status: 'error', error: refusalText(error) });
 		}
 	};
+	// Re-reads the list after the order changed: keeps what is held for each
+	// listed bot, loads a bot not yet held, and drops one no longer listed.
+	const syncOrder = async () => {
+		try {
+			const { revision, bots } = await client.list();
+			if (disposed) return;
+			const held = new Set(current.bots.map((bot) => bot.id));
+			const listed = new Set(bots.map((bot) => bot.id));
+			const keep = <V>(map: ReadonlyMap<string, V>) =>
+				new Map([...map].filter(([botId]) => listed.has(botId)));
+			set({
+				revision: Math.max(revision, current.revision),
+				bots,
+				sessions: keep(current.sessions),
+				environments: keep(current.environments),
+				upcoming: keep(current.upcoming),
+			});
+			await Promise.all(
+				bots.filter((bot) => !held.has(bot.id)).map((bot) => loadBot(bot.id)),
+			);
+		} catch {
+			// The next event or refresh tries again.
+		}
+	};
+	// Reorders go to the server one after another, so the last one sent is the
+	// order the user ended on. An order event that lands while any is in
+	// flight is answered once they have all settled.
+	let reordering = 0;
+	let orderChangedMeanwhile = false;
+	let reorderChain: Promise<unknown> = Promise.resolve();
+	const settleReorder = () => {
+		reordering -= 1;
+		if (reordering === 0 && orderChangedMeanwhile) {
+			orderChangedMeanwhile = false;
+			void syncOrder();
+		}
+	};
+	const reorder = (botIds: readonly string[]): Promise<void> => {
+		const byId = new Map(current.bots.map((bot) => [bot.id, bot]));
+		set({
+			bots: botIds.flatMap((botId) => {
+				const bot = byId.get(botId);
+				return bot === undefined ? [] : [bot];
+			}),
+		});
+		reordering += 1;
+		const sent = reorderChain.then(() => client.reorder(botIds));
+		reorderChain = sent.catch(() => {});
+		return sent.then(
+			({ revision }) => {
+				if (revision > current.revision) set({ revision });
+				settleReorder();
+			},
+			async (error: unknown) => {
+				orderChangedMeanwhile = false;
+				await syncOrder();
+				settleReorder();
+				throw error;
+			},
+		);
+	};
 	const scheduleBot = (botId: string) => {
 		if (timers.has(botId)) return;
 		timers.set(
@@ -307,6 +383,8 @@ function startController(
 	current = Object.freeze({
 		serverId: entry.serverId,
 		sourcesSupported: entry.capabilities?.includes('bots.sources.v1') === true,
+		orderSupported: entry.capabilities?.includes('bots.order.v1') === true,
+		reorder,
 		label: entry.label,
 		client,
 		environment,
@@ -330,6 +408,20 @@ function startController(
 	});
 	publish(entry.serverId, current);
 	let unsubscribe: (() => void) | undefined;
+	let unsubscribeOrder: (() => void) | undefined;
+	if (current.orderSupported === true)
+		try {
+			unsubscribeOrder = client.watchOrder(
+				({ revision }) => {
+					if (revision > current.revision) set({ revision });
+					if (reordering > 0) orderChangedMeanwhile = true;
+					else void syncOrder();
+				},
+				() => void syncOrder(),
+			);
+		} catch {
+			// As for bot changes below.
+		}
 	try {
 		unsubscribe = client.watch(
 			(event) => {
@@ -379,6 +471,7 @@ function startController(
 			for (const timer of timers.values()) clearTimeout(timer);
 			clearTimeout(buildPoll);
 			unsubscribe?.();
+			unsubscribeOrder?.();
 			unsubscribeEngine?.();
 		},
 	});
@@ -434,13 +527,16 @@ export function useServerBots(
 	return byServer;
 }
 
-/** Every bot across servers, as the dashboard lists them. */
+/**
+ * Every bot across servers, as the dashboard lists them: server by server, each
+ * server's bots in that server's order (ADR-0180).
+ */
 export function botEntries(
 	servers: ReadonlyMap<string, ServerBots>,
 ): BotEntry[] {
 	const entries: BotEntry[] = [];
 	for (const server of servers.values()) {
-		for (const bot of server.bots) {
+		for (const bot of listedBots(server.bots, server.orderSupported === true)) {
 			const agent = server.agents.find((a) => a.id === bot.agentId);
 			const next = server.upcoming.get(bot.id)?.[0];
 			entries.push({

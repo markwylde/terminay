@@ -129,7 +129,16 @@ export function useGripReorder({
 			stopFrame();
 			const current = dragRef.current;
 			update(null);
-			if (current?.started === true) swallowClickRef.current = true;
+			if (current?.started === true) {
+				// The click a release produces is dispatched before the next task;
+				// a drag cancelled by Escape, or released off the item, produces
+				// none, so the swallow must not outlive this task and eat the next
+				// real press.
+				swallowClickRef.current = true;
+				setTimeout(() => {
+					swallowClickRef.current = false;
+				}, 0);
+			}
 			if (!commit || current === null || !current.started) return;
 			if (current.target !== current.from)
 				commitRef.current(current.from, current.target);
@@ -174,7 +183,14 @@ export function useGripReorder({
 		};
 	}, [dragPointerId, end, move, tick]);
 
-	useEffect(() => stopFrame, []);
+	useEffect(
+		() => () => {
+			stopFrame();
+			// A list unmounted mid-drag must not leave Escape held by the drag.
+			if (dragRef.current?.started === true) gripDragState.active = false;
+		},
+		[],
+	);
 
 	const gripProps = (index: number, count: number) => ({
 		onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {

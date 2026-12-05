@@ -194,24 +194,35 @@ export function matchesSearch(entry: BotEntry, search: string): boolean {
 	].some((text) => text.toLowerCase().includes(needle));
 }
 
-/** The bots a filter and search leave, in a stable order: by name, then id. */
+/**
+ * One server's bots in the order its lists show them: the server's own order
+ * when it keeps one (ADR-0180), otherwise by name.
+ */
+export function listedBots<T extends Readonly<{ id: string; name: string }>>(
+	bots: readonly T[],
+	ordered: boolean,
+): readonly T[] {
+	return ordered
+		? bots
+		: [...bots].sort(
+				(a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
+			);
+}
+
+/**
+ * The bots a filter and search leave, in the order they were given: each
+ * server's bots in that server's order (see `botEntries`).
+ */
 export function visibleBots(
 	entries: readonly BotEntry[],
 	filter: BotFilter,
 	search: string,
 ): BotEntry[] {
-	return entries
-		.filter(
-			(entry) =>
-				matchesFilter(botActivity(entry.sessions, entry.environment), filter) &&
-				matchesSearch(entry, search),
-		)
-		.sort(
-			(a, b) =>
-				a.bot.name.localeCompare(b.bot.name) ||
-				a.serverId.localeCompare(b.serverId) ||
-				a.bot.id.localeCompare(b.bot.id),
-		);
+	return entries.filter(
+		(entry) =>
+			matchesFilter(botActivity(entry.sessions, entry.environment), filter) &&
+			matchesSearch(entry, search),
+	);
 }
 
 export function filterCounts(

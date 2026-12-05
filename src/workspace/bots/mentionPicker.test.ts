@@ -44,7 +44,8 @@ test('names that start with the query come first, then word starts, then the res
 	);
 	assert.deepEqual(
 		mentionMatches(bots, '', 'host').map((b) => b.id),
-		['night', 'owl', 'oz', 'term'],
+		// Equal matches keep the server's bot order.
+		['owl', 'oz', 'night', 'term'],
 	);
 	assert.deepEqual(
 		mentionMatches(bots, 'quack', 'host').map((b) => b.id),

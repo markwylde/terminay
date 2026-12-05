@@ -242,6 +242,9 @@ function environmentSettings(value: unknown): StoredEnvironmentSettings {
 interface State {
 	version: 2;
 	revision: number;
+	/** The bots array is the user's order (ADR-0180). Without it, the bots are
+	 * shown by name until the next write marks the file. */
+	ordered: true;
 	bots: BotProfile[];
 	triggers: BotTrigger[];
 	firings: BotTriggerFiring[];
@@ -304,12 +307,20 @@ function state(value: unknown): State {
 	return {
 		version: 2,
 		revision: data.revision as number,
-		bots,
+		ordered: true,
+		// A file from before the order was kept is shown in the name order it
+		// was always shown in, with a collation that does not depend on the
+		// server's locale.
+		bots:
+			data.ordered === true
+				? bots
+				: [...bots].sort((a, b) => NAME_ORDER.compare(a.name, b.name)),
 		triggers,
 		firings,
 		environments,
 	};
 }
+const NAME_ORDER = new Intl.Collator('en');
 /** Canonical profiles. Saving never touches a container engine. */
 export class BotStore extends EventEmitter {
 	private current: State;
@@ -342,6 +353,7 @@ export class BotStore extends EventEmitter {
 		}) ?? {
 			version: 2,
 			revision: 0,
+			ordered: true,
 			bots: [],
 			triggers: [],
 			firings: [],
@@ -427,11 +439,36 @@ export class BotStore extends EventEmitter {
 		});
 		if (this.current.bots.some((b) => b.id !== bot.id && b.name === bot.name))
 			throw new BotError('conflict', 'a bot with that name already exists');
+		// A saved bot keeps its place; only a new bot joins, last (ADR-0180).
 		this.commit(
-			[...this.current.bots.filter((b) => b.id !== bot.id), bot],
+			previous
+				? this.current.bots.map((b) => (b.id === bot.id ? bot : b))
+				: [...this.current.bots, bot],
 			bot.id,
 		);
 		return structuredClone(bot);
+	}
+	/**
+	 * Puts the bots in the order named. The ids must be exactly the current
+	 * bots; no revision is checked, since bookkeeping advances it (ADR-0180).
+	 */
+	reorder(botIds: readonly string[]): void {
+		const byId = new Map(this.current.bots.map((b) => [b.id, b]));
+		if (
+			botIds.length !== byId.size ||
+			new Set(botIds).size !== botIds.length ||
+			botIds.some((id) => !byId.has(id))
+		)
+			throw new BotError(
+				'conflict',
+				'The bots changed since they were listed; list them again and retry',
+			);
+		if (botIds.every((id, index) => this.current.bots[index]?.id === id))
+			return;
+		this.commit(
+			botIds.map((id) => byId.get(id)!),
+			undefined,
+		);
 	}
 	remove(id: string, expectedRevision?: number): void {
 		this.checkRevision(expectedRevision);
@@ -556,7 +593,8 @@ export class BotStore extends EventEmitter {
 	}
 	private commit(
 		bots: BotProfile[],
-		botId: string,
+		/** The bot the write is about; undefined for a reorder. */
+		botId: string | undefined,
 		patch: Partial<Pick<State, 'triggers' | 'firings' | 'environments'>> = {},
 	): void {
 		const next: State = {
@@ -564,6 +602,7 @@ export class BotStore extends EventEmitter {
 			...patch,
 			version: 2,
 			revision: this.revision + 1,
+			ordered: true,
 			bots,
 		};
 		next.environments = Object.fromEntries(
@@ -581,6 +620,8 @@ export class BotStore extends EventEmitter {
 			keepPrevious: true,
 		});
 		this.current = next;
-		this.emit('changed', { botId, revision: next.revision });
+		if (botId === undefined)
+			this.emit('reordered', { revision: next.revision });
+		else this.emit('changed', { botId, revision: next.revision });
 	}
 }
