@@ -122,3 +122,65 @@ test('reset revokes every device and closes pending approvals; reconnect proofs 
 		assert.throws(() => exposure.createDeviceChallenge(approved.deviceId), /revoked/u);
 	});
 });
+
+test('wrong fragments presented to enrollment lock the room after bounded failures', () => {
+	const { exposure, handoff } = exposureWithRoom();
+	for (let attempt = 0; attempt < 5; attempt += 1) {
+		assert.throws(
+			() => request(exposure, handoff, { pairingToken: 'x'.repeat(43), peerId: `peer-guess-${attempt}` }),
+			/pairing secret is invalid/u,
+		);
+	}
+	assert.equal(exposure.pairing.metadata(handoff.roomId).state, 'locked');
+	assert.throws(() => request(exposure, handoff), /unavailable/u);
+});
+
+test('a room that locks while an approval is pending resolves it and enrolls no device', () => {
+	const { exposure, handoff } = exposureWithRoom();
+	const resolutions = [];
+	exposure.onApprovalResolved((resolution) => resolutions.push(resolution));
+	const pending = request(exposure, handoff);
+	for (let attempt = 0; attempt < 5; attempt += 1) {
+		assert.throws(
+			() => request(exposure, handoff, { pairingToken: 'y'.repeat(43), peerId: `peer-race-${attempt}` }),
+			/pairing secret is invalid/u,
+		);
+	}
+	assert.equal(exposure.pairing.metadata(handoff.roomId).state, 'locked');
+	assert.deepEqual(exposure.listPendingApprovals(), [], 'a locked room keeps no pending request');
+	assert.deepEqual(
+		resolutions.map((resolution) => resolution.outcome),
+		['expired'],
+		'the host and client are told the pending request is over',
+	);
+	assert.throws(() => exposure.approveEnrollment(pending.approvalId), /no longer pending/u);
+	assert.equal(exposure.devices.list().length, 0);
+});
+
+test('enrollment counts one failure per wrong secret and consumes on success', () => {
+	const { exposure, handoff } = exposureWithRoom();
+	const key = deviceKey();
+	assert.throws(
+		() =>
+			exposure.enrollDevice({
+				pairingSessionId: handoff.pairingSessionId,
+				pairingToken: 'x'.repeat(43),
+				deviceName: 'Phone',
+				publicKeyPem: key.publicKey,
+			}),
+		/pairing secret is invalid/u,
+	);
+	assert.equal(
+		exposure.pairing.metadata(handoff.roomId).failedAttempts,
+		1,
+		'one wrong secret is one failed attempt, not two',
+	);
+	exposure.enrollDevice({
+		pairingSessionId: handoff.pairingSessionId,
+		pairingToken: handoff.pairingToken,
+		deviceName: 'Phone',
+		publicKeyPem: key.publicKey,
+	});
+	assert.equal(exposure.pairing.metadata(handoff.roomId).state, 'consumed');
+	assert.equal(exposure.devices.list().length, 1);
+});
