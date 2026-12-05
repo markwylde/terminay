@@ -360,7 +360,19 @@ export class ServerRemoteExposure {
 			sessionOrigin: this.devices.sessionOrigin,
 			secret: input.pairingToken,
 		};
-		this.pairing.assertAvailable(pairingAttempt);
+		try {
+			this.pairing.assertAvailable(pairingAttempt);
+		} catch (error) {
+			// A locked room can never approve anything. Clear any pending request
+			// for it now so the host and the waiting client are told the link is
+			// over, rather than being left with a code that cannot succeed.
+			if (this.pairing.metadata(input.pairingSessionId)?.state === 'locked')
+				this.resolvePendingApprovals(
+					(pending) => pending.roomId === input.pairingSessionId,
+					'expired',
+				);
+			throw error;
+		}
 		if (!isMatchCode(input.matchCode))
 			throw new TypeError('pairing match code is invalid');
 		if (!APPROVAL_ID_PATTERN.test(input.peerId))
@@ -409,13 +421,25 @@ export class ServerRemoteExposure {
 		const approval = this.pendingApprovals.get(approvalId);
 		if (approval === undefined)
 			throw new Error('pairing approval is no longer pending');
+		let device: ReturnType<ServerRemoteExposure['enrollDevice']>;
+		try {
+			device = this.enrollDevice({
+				pairingSessionId: approval.roomId,
+				pairingToken: this.roomSecretFor(approval),
+				deviceName: approval.deviceName,
+				publicKeyPem: approval.publicKeyPem,
+			});
+		} catch (error) {
+			// The room is no longer consumable (locked, expired, replaced, or
+			// already spent): resolve the request so the host and client hear an
+			// outcome instead of the request being dropped silently.
+			this.resolvePendingApprovals(
+				(pending) => pending.approvalId === approvalId,
+				'expired',
+			);
+			throw error;
+		}
 		this.pendingApprovals.delete(approvalId);
-		const device = this.enrollDevice({
-			pairingSessionId: approval.roomId,
-			pairingToken: this.roomSecretFor(approval),
-			deviceName: approval.deviceName,
-			publicKeyPem: approval.publicKeyPem,
-		});
 		const ticket = this.devices.issueConnectionTicket(
 			device.deviceId,
 			approval.peerId,
