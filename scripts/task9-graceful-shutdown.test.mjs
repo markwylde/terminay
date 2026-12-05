@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { build } from 'esbuild'
 
-const { createGracefulQuitHandler } = await importGracefulQuit()
+const { createGracefulQuitHandler, GRACEFUL_QUIT_DEADLINE_MS, GracefulQuitDeadlineError } = await importGracefulQuit()
 
 test('Electron before-quit delegates authority teardown through the graceful gate', async () => {
   const main = await readFile(new URL('../electron/main.ts', import.meta.url), 'utf8')
@@ -16,6 +16,16 @@ test('Electron before-quit delegates authority teardown through the graceful gat
   assert.match(sequence, /await Promise\.allSettled\(\[[\s\S]*terminalAuthority\?\.shutdown\(\)/u)
   assert.match(main, /app\.on\('before-quit', \(event\) => \{[\s\S]*handleBeforeQuit\(event\)/u)
   assert.doesNotMatch(main, /void serverTerminalAuthority\?\.shutdown\(\)/u)
+  // The handler's default deadline bounds the quit, and abandoning it still
+  // forgets saved MCP capabilities when the person chose to end terminals.
+  const quitHandler = main.slice(main.indexOf('const handleBeforeQuit = createGracefulQuitHandler('), main.indexOf("app.on('before-quit'"))
+  assert.doesNotMatch(quitHandler, /deadlineMs:/u)
+  assert.match(quitHandler, /error instanceof GracefulQuitDeadlineError/u)
+  assert.match(quitHandler, /onDeadline: \(\) =>\s*abandonDesktopShutdown\(\{ endTerminals: endTerminalsOnQuit, mcpHost \}\)/u)
+})
+
+test('graceful shutdown is held for at most 15 seconds by default (#740)', () => {
+  assert.equal(GRACEFUL_QUIT_DEADLINE_MS, 15_000)
 })
 
 test('before-quit waits for cleanup, coalesces repeat events, then permits the final quit', async () => {
@@ -74,6 +84,167 @@ test('before-quit logs cleanup failure but still completes the quit path', async
   assert.match(errors[0].message, /close failed/u)
 })
 
+test('before-quit quits at the deadline when a shutdown step never settles (#740)', async () => {
+  const errors = []
+  const quit = signal()
+  let quitCalls = 0
+  const handler = createGracefulQuitHandler({
+    app: { quit: () => { quitCalls += 1; quit.fire() } },
+    // A never-settling step: an MCP socket or holder RPC that never answers.
+    shutdown: () => new Promise(() => {}),
+    onShutdownError: (error) => errors.push(error),
+    deadlineMs: 50,
+  })
+  const first = createEvent()
+  handler(first.event)
+  assert.equal(first.prevented(), 1)
+
+  const outcome = await Promise.race([
+    quit.fired.then(() => 'quit'),
+    delay(2_000).then(() => 'still waiting'),
+  ])
+  assert.equal(outcome, 'quit', 'Cmd+Q must quit once the shutdown deadline passes')
+  assert.equal(quitCalls, 1)
+  assert.equal(errors.length, 1)
+  assert.ok(errors[0] instanceof GracefulQuitDeadlineError)
+  assert.match(errors[0].message, /did not finish within 50 ms/u)
+
+  const later = createEvent()
+  handler(later.event)
+  assert.equal(later.prevented(), 0, 'a later quit must not be cancelled')
+})
+
+test('a quit pressed after the deadline is not cancelled while a step still hangs (#740)', async () => {
+  const handler = createGracefulQuitHandler({
+    app: { quit: () => {} },
+    shutdown: () => new Promise(() => {}),
+    deadlineMs: 20,
+  })
+  handler(createEvent().event)
+  await delay(200)
+  const later = createEvent()
+  handler(later.event)
+  assert.equal(later.prevented(), 0, 'a quit after the deadline must not be cancelled')
+})
+
+test('a shutdown that settles after the deadline does not quit a second time', async () => {
+  let resolveShutdown
+  const quit = signal()
+  let quitCalls = 0
+  const handler = createGracefulQuitHandler({
+    app: { quit: () => { quitCalls += 1; quit.fire() } },
+    shutdown: () => new Promise((resolve) => { resolveShutdown = resolve }),
+    deadlineMs: 20,
+  })
+  handler(createEvent().event)
+  const outcome = await Promise.race([
+    quit.fired.then(() => 'quit'),
+    delay(2_000).then(() => 'still waiting'),
+  ])
+  assert.equal(outcome, 'quit')
+  resolveShutdown()
+  await delay(20)
+  assert.equal(quitCalls, 1)
+})
+
+test('a shutdown that settles before the deadline quits at once and clears the timer', async () => {
+  const quit = signal()
+  let quitCalls = 0
+  const pending = new Set()
+  let nextHandle = 0
+  let requestedMs
+  const timers = {
+    setTimeout: (_callback, ms) => { requestedMs = ms; nextHandle += 1; pending.add(nextHandle); return nextHandle },
+    clearTimeout: (handle) => { pending.delete(handle) },
+  }
+  const handler = createGracefulQuitHandler({
+    app: { quit: () => { quitCalls += 1; quit.fire() } },
+    shutdown: async () => {},
+    timers,
+  })
+  handler(createEvent().event)
+  assert.equal(requestedMs, 15_000)
+  assert.equal(pending.size, 1)
+  await quit.fired
+  assert.equal(quitCalls, 1)
+  assert.equal(pending.size, 0, 'the deadline timer must be cleared once shutdown settles')
+})
+
+test('the deadline hook runs before the final quit, and a throwing hook still quits', async () => {
+  const order = []
+  const errors = []
+  const quit = signal()
+  const handler = createGracefulQuitHandler({
+    app: { quit: () => { order.push('quit'); quit.fire() } },
+    shutdown: () => new Promise(() => {}),
+    onDeadline: () => { order.push('abandon'); throw new Error('forget failed') },
+    onShutdownError: (error) => errors.push(error.message),
+    deadlineMs: 20,
+  })
+  handler(createEvent().event)
+  await quit.fired
+  assert.deepEqual(order, ['abandon', 'quit'])
+  assert.equal(errors.length, 2)
+  assert.match(errors[0], /did not finish within 20 ms/u)
+  assert.equal(errors[1], 'forget failed')
+})
+
+test('the deadline hook does not run when shutdown settles in time', async () => {
+  let abandoned = 0
+  const quit = signal()
+  const handler = createGracefulQuitHandler({
+    app: { quit: () => quit.fire() },
+    shutdown: async () => {},
+    onDeadline: () => { abandoned += 1 },
+    deadlineMs: 20,
+  })
+  handler(createEvent().event)
+  await quit.fired
+  await delay(60)
+  assert.equal(abandoned, 0)
+})
+
+test('a step that fails after the deadline is still reported, without a second quit', async () => {
+  let rejectShutdown
+  const errors = []
+  const quit = signal()
+  let quitCalls = 0
+  const handler = createGracefulQuitHandler({
+    app: { quit: () => { quitCalls += 1; quit.fire() } },
+    shutdown: () => new Promise((_resolve, reject) => { rejectShutdown = reject }),
+    onShutdownError: (error) => errors.push(error.message),
+    deadlineMs: 20,
+  })
+  handler(createEvent().event)
+  await quit.fired
+  rejectShutdown(new Error('holder RPC failed late'))
+  await delay(20)
+  assert.equal(quitCalls, 1)
+  assert.deepEqual(errors.slice(1), ['holder RPC failed late'])
+})
+
+test('a final quit that throws at the deadline is reported, not thrown from the timer', async () => {
+  const errors = []
+  let quitCalls = 0
+  const handler = createGracefulQuitHandler({
+    app: { quit: () => { quitCalls += 1; throw new Error('update file missing') } },
+    shutdown: () => new Promise(() => {}),
+    onShutdownError: (error) => errors.push(error.message),
+    deadlineMs: 20,
+  })
+  handler(createEvent().event)
+  await delay(100)
+  assert.equal(quitCalls, 1)
+  assert.equal(errors.at(-1), 'update file missing')
+  const later = createEvent()
+  handler(later.event)
+  assert.equal(later.prevented(), 0)
+})
+
+function delay(ms) {
+  return new Promise((resolve) => { setTimeout(resolve, ms).unref?.() })
+}
+
 function createEvent() {
   let preventions = 0
   return {
@@ -99,7 +270,7 @@ async function importGracefulQuit() {
       outfile: outputPath,
       platform: 'node',
       stdin: {
-        contents: `export { createGracefulQuitHandler } from ${JSON.stringify(new URL('../electron/gracefulQuit.ts', import.meta.url).pathname)}`,
+        contents: `export { createGracefulQuitHandler, GRACEFUL_QUIT_DEADLINE_MS, GracefulQuitDeadlineError } from ${JSON.stringify(new URL('../electron/gracefulQuit.ts', import.meta.url).pathname)}`,
         loader: 'ts',
         resolveDir: process.cwd(),
       },

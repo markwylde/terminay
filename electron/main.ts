@@ -254,8 +254,11 @@ import {
 import { TerminalResourceSampler } from './diagnostics/terminalResources';
 import { normalizeExternalUrl } from './externalUrl';
 import { FileBufferService } from './fileViewer/fileBufferService';
-import { runDesktopShutdown } from './desktopShutdown';
-import { createGracefulQuitHandler } from './gracefulQuit';
+import { abandonDesktopShutdown, runDesktopShutdown } from './desktopShutdown';
+import {
+	createGracefulQuitHandler,
+	GracefulQuitDeadlineError,
+} from './gracefulQuit';
 import {
 	appQuitChoice,
 	createAppQuitConfirmationDialog,
@@ -6233,7 +6236,15 @@ const handleBeforeQuit = createGracefulQuitHandler({
 			remoteExposure: desktopRemoteExposure,
 			terminalAuthority: serverTerminalAuthority,
 		}),
+	// A step that never settles must not keep Terminay from quitting; saved
+	// MCP capabilities still go when the person chose to end terminals.
+	onDeadline: () =>
+		abandonDesktopShutdown({ endTerminals: endTerminalsOnQuit, mcpHost }),
 	onShutdownError: (error) => {
+		if (error instanceof GracefulQuitDeadlineError) {
+			console.error(`[shutdown] graceful shutdown overran its deadline: ${error.message}`);
+			return;
+		}
 		console.error('[shutdown] graceful cleanup failed', error);
 	},
 });
