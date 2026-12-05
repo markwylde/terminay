@@ -1,0 +1,259 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  discoverWorkspacePackages,
+  findTestBuildOrderViolations,
+  formatViolation,
+  moduleSpecifiers,
+  parseTurboDryRun,
+  taskOutputsFromTurboConfig,
+} from './check-test-build-order.mjs';
+
+const repositoryRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
+
+const TURBO = {
+  tasks: {
+    build: { outputs: ['dist/**', '*.tsbuildinfo'] },
+    compile: { outputs: ['./dist/**'] },
+    'test:ci': { outputs: [] },
+  },
+};
+
+// Packages live in packages/<directory>. Each has a test:ci script unless
+// `test: false`; `scripts` overrides the build/compile scripts.
+async function fixture(packages) {
+  const root = await mkdtemp(join(tmpdir(), 'terminay-test-build-order-'));
+  await writeFile(join(root, 'package.json'), JSON.stringify({ private: true, workspaces: ['packages/*'] }));
+  for (const entry of packages) {
+    const directory = join(root, 'packages', entry.directory);
+    await mkdir(directory, { recursive: true });
+    await writeFile(join(directory, 'package.json'), JSON.stringify({
+      name: entry.name,
+      private: true,
+      type: 'module',
+      ...(entry.exports === undefined ? { exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' } } } : entry.exports === null ? {} : { exports: entry.exports }),
+      scripts: {
+        ...(entry.scripts ?? { build: 'tsc' }),
+        ...(entry.test === false ? {} : { 'test:ci': 'node --test test/*.test.mjs' }),
+      },
+    }));
+    for (const [path, contents] of Object.entries(entry.files ?? {})) {
+      const target = join(directory, path);
+      await mkdir(join(target, '..'), { recursive: true });
+      await writeFile(target, contents);
+    }
+  }
+  return root;
+}
+
+async function check(packages, edges) {
+  const root = await fixture(packages);
+  try {
+    const graph = new Map(Object.entries(edges));
+    const records = discoverWorkspacePackages(root);
+    return findTestBuildOrderViolations({ root, records, graph, taskOutputs: taskOutputsFromTurboConfig(TURBO) });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+const a = (files, extra = {}) => ({ directory: 'a', name: '@fixture/a', files, ...extra });
+const b = (extra = {}) => ({ directory: 'b', name: '@fixture/b', ...extra });
+const c = (extra = {}) => ({ directory: 'c', name: '@fixture/c', ...extra });
+
+test('a test importing a package its task does not wait for fails and names everything', async () => {
+  const violations = await check(
+    [a({ 'test/recordings.test.mjs': "import assert from 'node:assert';\nimport { x } from '@fixture/b';\n" }), b()],
+    { '@fixture/a#test:ci': ['@fixture/a#build'], '@fixture/a#build': [] },
+  );
+  assert.deepEqual(violations, [{
+    file: 'packages/a/test/recordings.test.mjs',
+    line: 2,
+    specifier: '@fixture/b',
+    testTask: '@fixture/a#test:ci',
+    missingTask: '@fixture/b#build',
+  }]);
+  assert.equal(
+    formatViolation(violations[0]),
+    'packages/a/test/recordings.test.mjs:2 imports @fixture/b, but @fixture/a#test:ci does not wait for @fixture/b#build. Add "@fixture/b#build" to its dependsOn in turbo.json.',
+  );
+});
+
+test('a direct wait satisfies the import', async () => {
+  const violations = await check(
+    [a({ 'test/a.test.mjs': "import '@fixture/b';" }), b()],
+    { '@fixture/a#test:ci': ['@fixture/b#build'], '@fixture/b#build': [] },
+  );
+  assert.deepEqual(violations, []);
+});
+
+test('a wait reached through another task satisfies the import', async () => {
+  const violations = await check(
+    [a({ 'test/a.test.mjs': "import '@fixture/c';" }), b(), c()],
+    {
+      '@fixture/a#test:ci': ['@fixture/a#build'],
+      '@fixture/a#build': ['@fixture/b#build'],
+      '@fixture/b#build': ['@fixture/c#build'],
+      '@fixture/c#build': [],
+    },
+  );
+  assert.deepEqual(violations, []);
+});
+
+test('a relative import into another package output fails', async () => {
+  const violations = await check(
+    [a({ 'test/a.test.mjs': "import { x } from '../../b/dist/index.js';" }), b()],
+    { '@fixture/a#test:ci': [] },
+  );
+  assert.deepEqual(violations.map((item) => [item.specifier, item.missingTask]), [['../../b/dist/index.js', '@fixture/b#build']]);
+});
+
+test('a package built by compile needs its compile task', async () => {
+  const packages = [a({ 'test/a.test.mjs': "import '@fixture/b';" }), b({ scripts: { compile: 'tsc' } })];
+  const missing = await check(packages, { '@fixture/a#test:ci': [] });
+  assert.deepEqual(missing.map((item) => item.missingTask), ['@fixture/b#compile']);
+  assert.deepEqual(await check(packages, { '@fixture/a#test:ci': ['@fixture/b#compile'] }), []);
+});
+
+test('a test importing its own output needs its own producing task', async () => {
+  const packages = [a({ 'test/a.test.mjs': "import '../dist/index.js';" }, { scripts: { compile: 'tsc' } })];
+  const missing = await check(packages, { '@fixture/a#test:ci': ['@fixture/a#build'] });
+  assert.deepEqual(missing.map((item) => [item.testTask, item.missingTask]), [['@fixture/a#test:ci', '@fixture/a#compile']]);
+  assert.deepEqual(await check(packages, { '@fixture/a#test:ci': ['@fixture/a#compile'] }), []);
+});
+
+test('source files of another package need no wait', async () => {
+  const violations = await check(
+    [
+      a({ 'test/a.test.mjs': "import pkg from '../../b/package.json' with { type: 'json' };\nimport '@fixture/b/styles.css';\n" }),
+      b({ exports: { '.': './dist/index.js', './styles.css': './src/styles.css' } }),
+    ],
+    { '@fixture/a#test:ci': [] },
+  );
+  assert.deepEqual(violations, []);
+});
+
+test('a package with nothing to build needs no wait', async () => {
+  const violations = await check(
+    [a({ 'test/a.test.mjs': "import '@fixture/b';" }), b({ scripts: {} })],
+    { '@fixture/a#test:ci': [] },
+  );
+  assert.deepEqual(violations, []);
+});
+
+test('a subpath the exports map does not resolve counts as needing the build', async () => {
+  const violations = await check(
+    [a({ 'test/a.test.mjs': "import '@fixture/b/internal';" }), b()],
+    { '@fixture/a#test:ci': [] },
+  );
+  assert.deepEqual(violations.map((item) => item.missingTask), ['@fixture/b#build']);
+});
+
+test('export patterns, string exports and no exports resolve into outputs', async () => {
+  const violations = await check(
+    [
+      a({ 'test/a.test.mjs': "import '@fixture/b/feature/x';\nimport '@fixture/c';\nimport '@fixture/d';\n" }),
+      b({ exports: { '.': './dist/index.js', './feature/*': { import: './dist/feature/*.js' } } }),
+      c({ exports: './dist/index.js' }),
+      { directory: 'd', name: '@fixture/d', exports: null, files: {} },
+    ],
+    { '@fixture/a#test:ci': [] },
+  );
+  // @fixture/d has no exports map: main defaults to index.js, a source file.
+  assert.deepEqual(violations.map((item) => item.missingTask), ['@fixture/b#build', '@fixture/c#build']);
+});
+
+test('a helper in the same package that imports a package is charged to the test task', async () => {
+  const violations = await check(
+    [a({
+      'test/a.test.ts': "import { helper } from './support/helper.js';",
+      'test/support/helper.ts': "export { x as helper } from '@fixture/b';",
+    }), b()],
+    { '@fixture/a#test:ci': [] },
+  );
+  assert.deepEqual(violations.map((item) => [item.file, item.missingTask]), [['packages/a/test/support/helper.ts', '@fixture/b#build']]);
+});
+
+test('a helper in another package is followed too', async () => {
+  const violations = await check(
+    [
+      a({ 'test/a.test.mjs': "import '../../b/test/support/display.mjs';" }),
+      b({ files: { 'test/support/display.mjs': "import '@fixture/c';" } }),
+      c(),
+    ],
+    { '@fixture/a#test:ci': ['@fixture/b#build'] },
+  );
+  assert.deepEqual(violations.map((item) => [item.file, item.missingTask]), [['packages/b/test/support/display.mjs', '@fixture/c#build']]);
+});
+
+test('type-only imports need no wait', async () => {
+  const violations = await check(
+    [a({
+      'src/ui/view.test.ts': "import type { X } from '@fixture/b';\nimport { type Y } from '@fixture/b';\nexport type { Z } from '@fixture/b';\n",
+    }), b()],
+    { '@fixture/a#test:ci': [] },
+  );
+  assert.deepEqual(violations, []);
+});
+
+test('a package without a test:ci script is not checked', async () => {
+  const violations = await check(
+    [a({ 'test/a.test.mjs': "import '@fixture/b';" }, { test: false }), b()],
+    { '@fixture/a#test:ci': [] },
+  );
+  assert.deepEqual(violations, []);
+});
+
+test('non-test files are not entry points', async () => {
+  const violations = await check(
+    [a({ 'src/index.ts': "import '@fixture/b';", 'test/fixtures/data.json': '{}', 'test/run.sh': "import '@fixture/b'" }), b()],
+    { '@fixture/a#test:ci': [] },
+  );
+  assert.deepEqual(violations, []);
+});
+
+test('counts the run-time import forms and ignores other resolve calls', () => {
+  const text = [
+    "import { createRequire } from 'node:module';",
+    "import path from 'node:path';",
+    "const req = createRequire(import.meta.url);",
+    "await import('dyn');",
+    "require('req');",
+    "require.resolve('req-resolve');",
+    "import.meta.resolve('meta-resolve');",
+    "req.resolve('created-resolve');",
+    "createRequire(import.meta.url).resolve('inline-resolve');",
+    "export * from 'reexport';",
+    "path.resolve('not-a-module');",
+    "Promise.resolve('not-a-module-either');",
+  ].join('\n');
+  assert.deepEqual(
+    moduleSpecifiers('/fixture/test/a.test.mjs', text).map((item) => item.specifier),
+    ['node:module', 'node:path', 'dyn', 'req', 'req-resolve', 'meta-resolve', 'created-resolve', 'inline-resolve', 'reexport'],
+  );
+});
+
+test('an unreadable turbo dry run fails instead of passing', () => {
+  assert.throws(() => parseTurboDryRun('turbo: something went wrong'), /no JSON/);
+  assert.throws(() => parseTurboDryRun('{"tasks": []}'), /no tasks/);
+  assert.throws(() => parseTurboDryRun('{"tasks": [{"taskId": "a#test:ci"}]}'), /without taskId and dependencies/);
+  assert.deepEqual(
+    parseTurboDryRun('npm notice\n{"tasks": [{"taskId": "a#test:ci", "dependencies": ["a#build"]}]}'),
+    new Map([['a#test:ci', ['a#build']]]),
+  );
+});
+
+test('every workspace test task in this repository waits for the builds its tests import', () => {
+  const output = execFileSync(process.execPath, [join(repositoryRoot, 'scripts', 'check-test-build-order.mjs')], {
+    cwd: repositoryRoot,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: 90_000,
+  });
+  assert.match(output, /Test build order OK/);
+});

@@ -104,6 +104,7 @@
       "dependsOn": [
         "^build",
         "build",
+        "@terminay/web#build",
         "@terminay/server#test:ci"
       ],
       "outputs": [],
