@@ -250,6 +250,66 @@ test('provider timeout and oversized output remain typed server errors', async (
 	);
 });
 
+test('a multibyte character split across output chunks is decoded intact', async () => {
+	// 😀 is F0 9F 98 80. The CLI writes its first two bytes, waits, then the
+	// last two, so the server reads two separate stdout chunks. Decoding each
+	// chunk on its own turns the character into replacement characters.
+	const adapters = createServerAiProviderAdapters({
+		cwd: process.cwd(),
+		environment: {},
+		commands: {
+			codex: command(`
+				const bytes = Buffer.from('😀', 'utf8');
+				process.stdout.write(bytes.subarray(0, 2));
+				setTimeout(() => process.stdout.write(bytes.subarray(2)), 50);
+			`),
+		},
+	});
+	const value = await generate(adapters);
+	assert.equal(value, '😀');
+});
+
+test('a multibyte character split across stderr chunks is decoded intact', async () => {
+	// stderr becomes the error text when the CLI exits non-zero, so the same
+	// split must not corrupt it there either. Exit from the write callback so
+	// the last bytes are flushed before the process ends.
+	const adapters = createServerAiProviderAdapters({
+		cwd: process.cwd(),
+		environment: {},
+		commands: {
+			codex: command(`
+				const bytes = Buffer.from('😀', 'utf8');
+				process.stderr.write(bytes.subarray(0, 2));
+				setTimeout(() => {
+					process.stderr.write(bytes.subarray(2), () => process.exit(1));
+				}, 50);
+			`),
+		},
+	});
+	await assert.rejects(generate(adapters), (error) => {
+		assert.equal(error.message, '😀');
+		return true;
+	});
+});
+
+test('a multibyte character split across three or more chunks is decoded intact', async () => {
+	// One byte per chunk: no read boundary lines up with the character.
+	const adapters = createServerAiProviderAdapters({
+		cwd: process.cwd(),
+		environment: {},
+		commands: {
+			codex: command(`
+				const bytes = Buffer.from('😀', 'utf8');
+				bytes.forEach((byte, index) => {
+					setTimeout(() => process.stdout.write(Buffer.from([byte])), index * 30);
+				});
+			`),
+		},
+	});
+	const value = await generate(adapters);
+	assert.equal(value, '😀');
+});
+
 test('provider cancellation terminates the child and remains typed', async () => {
 	const adapters = createServerAiProviderAdapters({
 		cwd: process.cwd(),

@@ -607,8 +607,7 @@ function runCli(options: {
 			cancelled = true;
 			terminate();
 		};
-		const append = (current: string, chunk: Buffer | string): string => {
-			const text = typeof chunk === 'string' ? chunk : chunk.toString('utf8');
+		const append = (current: string, text: string): string => {
 			outputBytes += utf8ByteLength(text);
 			if (outputBytes > options.maxOutputBytes) {
 				tooLarge = true;
@@ -618,6 +617,10 @@ function runCli(options: {
 			return current + text;
 		};
 		options.signal.addEventListener('abort', abort, { once: true });
+		// Decode each stream as one UTF-8 stream so a multibyte character split
+		// between two chunks is preserved instead of becoming U+FFFD.
+		child.stdout.setEncoding('utf8');
+		child.stderr.setEncoding('utf8');
 		// Once the request settles these streams are destroyed; a late error
 		// on them is not the request's to report.
 		child.stdout.on('error', () => undefined);
