@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import http from 'node:http';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { create as tar } from 'tar';
+import { Readable } from 'node:stream';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
@@ -88,7 +89,7 @@ test('real Compose and native Podman use API attribution; another bot can contro
 				resolve();
 			}catch(error){reject(error);}
 		});build.setTimeout(30000,()=>build.destroy(new Error('Build stream deadline')));build.on('error',reject);
-		tar({cwd:context},['Dockerfile','marker']).on('error',reject).pipe(build);
+		Readable.fromWeb(tar({cwd:context},['Dockerfile','marker'])).on('error',reject).pipe(build);
 	});
 	assert.ok((await request(rawSocket,'GET',`/images/${encodeURIComponent(tag)}/json`)).Id);
 });
