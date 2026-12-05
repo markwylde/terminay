@@ -23,8 +23,10 @@ import {
 	validateForgeImageRequest,
 	validateForgeReference,
 } from '@terminay/extension-api';
+import type { JsonValue } from '@terminay/protocol';
 import { randomUUID } from 'node:crypto';
 import { isStateReadError } from '../durableFile.js';
+import { queryResultHeaderBytes } from '../queryResultSize.js';
 
 /**
  * The host forge service (ADR-0106). It asks forge sources for accounts,
@@ -37,6 +39,12 @@ import { isStateReadError } from '../durableFile.js';
 export const FORGE_CACHE_MS = 60_000;
 /** How many extra pages one merged page may pull from one account. */
 const MAX_REFILLS = 3;
+/**
+ * The most a merged page's `query_result` header may take, continuation
+ * included. It stays well under the 64 KB header limit, so a page reaches
+ * every client, and keeps the first page quick (ADR-0177).
+ */
+export const FORGE_PAGE_BUDGET_BYTES = 48 * 1024;
 
 export interface ForgeServiceSourceEntry {
 	readonly extensionId: string;
@@ -753,13 +761,14 @@ export class ForgeService {
 				};
 		}
 		const items: ForgeListItem[] = [];
+		const drawnFrom: Stream[] = [];
 		for (let round = 0; round <= MAX_REFILLS; round += 1) {
 			await Promise.all(
 				continuation.streams
 					.filter((stream) => stream.buffer.length === 0 && !stream.done)
 					.map((stream) => this.refill(stream, checked.fresh === true)),
 			);
-			this.drain(continuation, items, pageSize);
+			this.drain(continuation, items, drawnFrom, pageSize);
 			if (
 				items.length >= pageSize ||
 				continuation.streams.every(
@@ -782,39 +791,58 @@ export class ForgeService {
 				? outcome
 				: { ...outcome, state: 'failed' as const, error: failed.failed };
 		});
-		const more = continuation.streams.some(
-			(stream) => !stream.done || stream.buffer.length > 0,
-		);
 		const totals = continuation.streams.map((stream) => stream.total);
-		const result: ForgeListResult = {
-			items,
-			sources: outcomes,
-			fetchedAt: continuation.at,
-			noAccounts: false,
-			...(totals.length > 0 && totals.every((total) => total !== undefined)
-				? {
-						totalCount: totals.reduce(
-							(sum, total) => (sum ?? 0) + (total ?? 0),
-							0,
-						),
-					}
-				: {}),
-		};
-		if (!more) return result;
-		this.sweepContinuations();
 		const token = randomUUID();
+		const page = (): ForgeListResult => {
+			const more = continuation.streams.some(
+				(stream) => !stream.done || stream.buffer.length > 0,
+			);
+			return {
+				items: [...items],
+				sources: outcomes,
+				fetchedAt: continuation.at,
+				noAccounts: false,
+				...(totals.length > 0 && totals.every((total) => total !== undefined)
+					? {
+							totalCount: totals.reduce(
+								(sum, total) => (sum ?? 0) + (total ?? 0),
+								0,
+							),
+						}
+					: {}),
+				...(more ? { nextCursor: token } : {}),
+			};
+		};
+		// End the page before its header outgrows the budget. The newest items
+		// stay; each one held back returns to the front of the stream it came
+		// from, so the next page starts with it. One item always goes out, even
+		// one larger than the budget on its own.
+		let result = page();
+		while (
+			items.length > 1 &&
+			queryResultHeaderBytes(result as unknown as JsonValue) >
+				FORGE_PAGE_BUDGET_BYTES
+		) {
+			const held = items.pop()!;
+			drawnFrom.pop()!.buffer.unshift(held.item);
+			continuation.emitted.delete(itemKey(held.item.reference));
+			result = page();
+		}
+		if (result.nextCursor === undefined) return result;
+		this.sweepContinuations();
 		this.continuations.set(token, {
 			...continuation,
 			outcomes,
 			at: this.now(),
 		});
-		return { ...result, nextCursor: token };
+		return result;
 	}
 
 	/** Emit the newest items while no unfinished stream could hold a newer one. */
 	private drain(
 		continuation: Continuation,
 		items: ForgeListItem[],
+		drawnFrom: Stream[],
 		pageSize: number,
 	): void {
 		while (items.length < pageSize) {
@@ -840,6 +868,7 @@ export class ForgeService {
 			if (continuation.emitted.has(key)) continue;
 			continuation.emitted.add(key);
 			items.push({ sourceId: best.sourceId, item, worktrees: [] });
+			drawnFrom.push(best);
 		}
 	}
 

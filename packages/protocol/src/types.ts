@@ -25,7 +25,12 @@ export interface IncompatibleVersionEnvelope {
   error: ProtocolError;
 }
 export interface QueryEnvelope { type: "query"; queryId: ProtocolId; operation: string; payload: JsonValue; deadlineMs?: number; }
-export interface QueryResultEnvelope { type: "query_result"; queryId: ProtocolId; ok: boolean; result?: JsonValue; error?: ProtocolError; bodyLength?: number; }
+/** A client lists this capability in its hello to receive JSON query results
+ * that do not fit the header in the frame body (ADR-0177). */
+export const QUERY_RESULT_BODY_CAPABILITY = "query.result-body";
+/** `resultInBody` marks a successful JSON result carried as UTF-8 JSON in the
+ * frame body; it is only sent to clients that listed `query.result-body`. */
+export interface QueryResultEnvelope { type: "query_result"; queryId: ProtocolId; ok: boolean; result?: JsonValue; error?: ProtocolError; bodyLength?: number; resultInBody?: true; }
 export interface CommandEnvelope {
   type: "command"; commandId: ProtocolId; correlationId: ProtocolId; operation: string; payload: JsonValue;
   expectedRevision?: number; deadlineMs?: number;
@@ -69,7 +74,7 @@ const schemas: Record<Envelope["type"], string[]> = {
   client_hello: ["type", "protocolMin", "protocolMax", "clientId", "clientVersion", "capabilities", "limits"],
   server_hello: ["type", "protocolVersion", "serverId", "serverVersion", "clientId", "capabilities", "limits", "authScope"],
   capabilities: ["type", "capabilities", "limits"], incompatible_version: ["type", "supportedMin", "supportedMax", "requestedMin", "requestedMax", "error"],
-  query: ["type", "queryId", "operation", "payload", "deadlineMs"], query_result: ["type", "queryId", "ok", "result", "error", "bodyLength"],
+  query: ["type", "queryId", "operation", "payload", "deadlineMs"], query_result: ["type", "queryId", "ok", "result", "error", "bodyLength", "resultInBody"],
   command: ["type", "commandId", "correlationId", "operation", "payload", "expectedRevision", "deadlineMs"], command_result: ["type", "commandId", "correlationId", "ok", "result", "error", "revision"],
   event: ["type", "subscriptionId", "revision", "cursor", "event", "payload"], event_resync: ["type", "subscriptionId", "revision", "cursor", "snapshot"], stream_open: ["type", "streamId", "sessionId", "position", "contentType"],
   stream_chunk: ["type", "streamId", "position", "final"], stream_ack: ["type", "streamId", "position"], stream_close: ["type", "streamId", "position", "error"],
@@ -109,6 +114,12 @@ function checkCommon(value: Record<string, unknown>, type: Envelope["type"]): vo
   if ("error" in value) checkError(value.error);
   if ((type === "query_result" || type === "command_result") && value.ok === true && "error" in value) throw new TypeError("successful result has error");
   if ((type === "query_result" || type === "command_result") && value.ok === false && !("error" in value)) throw new TypeError("failed result has no error");
+  if (type === "query_result" && "resultInBody" in value) {
+    if (value.resultInBody !== true) throw new TypeError("invalid resultInBody");
+    if (value.ok !== true) throw new TypeError("failed result has resultInBody");
+    if (!("bodyLength" in value)) throw new TypeError("resultInBody requires bodyLength");
+    if ("result" in value) throw new TypeError("resultInBody result also carries result");
+  }
 }
 function checkId(value: unknown, name: string): asserts value is string { if (typeof value !== "string" || !idPattern.test(value)) throw new TypeError(`invalid ${name}`); }
 function checkUInt(value: unknown, name: string): void { if (!Number.isSafeInteger(value) || (value as number) < 0) throw new TypeError(`invalid ${name}`); }

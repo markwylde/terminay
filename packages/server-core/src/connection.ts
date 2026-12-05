@@ -8,11 +8,14 @@ import {
 	DEFLATE_FRAMES_CAPABILITY,
 	decodeFrame,
 	type Envelope,
+	encodeCanonicalJson,
 	encodeFrame,
 	type JsonValue,
 	negotiateVersion,
 	protocolError,
+	QUERY_RESULT_BODY_CAPABILITY,
 	type QueryEnvelope,
+	type QueryResultEnvelope,
 	SERVER_DESKTOP_PREFIX,
 	type ServerHello,
 	validateEnvelope,
@@ -570,11 +573,15 @@ export class ServerConnection implements ServerConnectionLike {
 			return;
 		}
 		try {
-			const result = await this.dispatcher.query({
+			const dispatched = await this.dispatcher.query({
 				envelope: query,
 				body,
 				context: this.context(query, request.controller.signal),
 			});
+			const result = this.carryResultInBody(
+				dispatched.envelope,
+				dispatched.body,
+			);
 			await this.send(
 				result.envelope,
 				result.body,
@@ -641,6 +648,37 @@ export class ServerConnection implements ServerConnectionLike {
 		} finally {
 			this.finishRequest(command.correlationId, request);
 		}
+	}
+
+	/**
+	 * A successful JSON result too large for the header travels as JSON in the
+	 * body, for a client that listed `query.result-body` (ADR-0177). The body
+	 * and frame limits still apply in `encodeFrame`; a result over them fails
+	 * as a `resource` error like any other oversized response.
+	 */
+	private carryResultInBody(
+		envelope: QueryResultEnvelope,
+		body: Uint8Array,
+	): { envelope: QueryResultEnvelope; body: Uint8Array } {
+		if (
+			!envelope.ok ||
+			envelope.result === undefined ||
+			envelope.bodyLength !== undefined ||
+			body.byteLength !== 0 ||
+			!this.clientCapabilities.has(QUERY_RESULT_BODY_CAPABILITY)
+		)
+			return { envelope, body };
+		const maxHeaderBytes =
+			this.options.limits?.maxHeaderBytes ??
+			DEFAULT_PROTOCOL_LIMITS.maxHeaderBytes;
+		if (encodeCanonicalJson(envelope).byteLength <= maxHeaderBytes)
+			return { envelope, body };
+		const { result, ...rest } = envelope;
+		const json = encodeCanonicalJson(result);
+		return {
+			envelope: { ...rest, resultInBody: true, bodyLength: json.byteLength },
+			body: json,
+		};
 	}
 
 	private beginRequest(correlationId: string): InFlightRequest | undefined {
