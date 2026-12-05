@@ -1,3 +1,4 @@
+import { BotBanner } from './BotBanner';
 import { BotRecovery } from './BotRecovery';
 /**
  * One of a bot's two tabs: its chat, or its settings with Profile, Agent,
@@ -408,6 +409,9 @@ export function BotTab({
 										title="The bot's availability did not change"
 										detail={availabilityError}
 									/>
+								) : null}
+								{mode === 'chat' ? (
+									<BotBanner server={server} botId={bot.id} />
 								) : null}
 								{mode === 'chat' ? (
 									<BotChat

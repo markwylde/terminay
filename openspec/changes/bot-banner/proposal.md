@@ -60,8 +60,7 @@ user act on that state with one click.
   one serialized step, briefing text, and removal when the bot is deleted.
 - `src/workspace/bots`: a banner component under the bot tab header, the
   device-local collapsed state, and the "from banner" label on chat messages.
-- `src/workspace/appWindows/viewDocument.ts`, a new banner view bridge, and
-  `public/app-view.html`: a banner view source with a no-network policy, the
+- `src/workspace/appWindows/viewDocument.ts` and a new banner view bridge: a banner view source with a no-network policy, the
   `terminay.act`, `terminay.onData` and `terminay.openLink` script interface,
   and the banner action as a gesture-only request.
 - E2E coverage for a bot banner: shown, collapsed, an action posting a message.

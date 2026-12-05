@@ -14,7 +14,9 @@ export type ViewSource =
 	| { readonly kind: 'agent' }
 	| { readonly kind: 'mcp-app' }
 	/** A project file previewed as a page (ADR-0042). */
-	| { readonly kind: 'file' };
+	| { readonly kind: 'file' }
+	/** A bot's banner, under its chat header (ADR-0177). */
+	| { readonly kind: 'banner' };
 
 export interface ViewCsp {
 	readonly connectDomains?: readonly string[];
@@ -28,7 +30,7 @@ export interface ViewDocumentInput {
 	readonly source: ViewSource;
 	readonly csp?: ViewCsp;
 	readonly permissions?: Readonly<Record<string, unknown>>;
-	/** A JSON value an agent-authored document reads as `window.terminay.data`. */
+	/** A JSON value an agent-authored document or a banner reads as `window.terminay.data`. */
 	readonly data?: unknown;
 	/** Whether a message from an agent-authored view may carry files. */
 	readonly attachments?: boolean;
@@ -97,7 +99,8 @@ export function viewContentSecurityPolicy(
 	csp: ViewCsp = {},
 ): string {
 	if (source.kind === 'agent') return AGENT_POLICY;
-	if (source.kind === 'file') return FILE_POLICY;
+	// A banner's live data comes from its bot, never the network (ADR-0177).
+	if (source.kind === 'file' || source.kind === 'banner') return FILE_POLICY;
 	const resource = origins(csp.resourceDomains);
 	const connect = origins(csp.connectDomains);
 	const frame = origins(csp.frameDomains);
@@ -255,6 +258,115 @@ const AGENT_VIEW_BASE_STYLE =
 	'font:13px/1.5 var(--font-sans,system-ui,sans-serif);' +
 	'color:var(--color-text-primary,#e6e6e6);background:var(--color-background-primary,#16181c)}';
 
+/** The JSON-RPC notification that carries a banner's new data and summary. */
+export const BANNER_DATA_METHOD = 'terminay/banner-data';
+/**
+ * A banner page calls one of its bot's actions with `ui/message`, the request
+ * the sandbox proxy already passes on only on the person's gesture (ADR-0038
+ * point 8), so the proxy needs no change. The action rides in this field; a
+ * `ui/message` without it is refused, so the page never sends words of its own.
+ */
+export const BANNER_ACTION_METHOD = 'ui/message';
+export const BANNER_ACTION_FIELD = 'terminayBannerAction';
+
+/**
+ * Runs inside a bot's banner (ADR-0177). It performs the handshake, applies
+ * the host theme, and offers a frozen `window.terminay`: the bot's `data`, an
+ * `onData` listener for data the bot sends later, `act` to call an action the
+ * bot declared, and `openLink`. It cannot send a message of its own words.
+ *
+ * The size it reports is the content's height, not the frame's: the frame
+ * starts at the tallest a banner is drawn, and a page laid out to fill it
+ * still reports the height its content takes.
+ */
+export const BANNER_VIEW_BOOTSTRAP = `(() => {
+	const pending = new Map();
+	let next = 0;
+	const post = (message) => parent.postMessage(message, '*');
+	const request = (method, params) => new Promise((resolve, reject) => {
+		const id = 'terminay-' + (++next);
+		pending.set(id, { resolve, reject });
+		try { post({ jsonrpc: '2.0', id, method, params }); }
+		catch (error) { pending.delete(id); reject(error); }
+	});
+	const notify = (method, params) => post({ jsonrpc: '2.0', method, params });
+	const apply = (context) => {
+		const variables = context && context.styles && context.styles.variables;
+		if (variables) for (const name of Object.keys(variables)) {
+			if (/^--[a-z0-9-]+$/.test(name) && typeof variables[name] === 'string')
+				document.documentElement.style.setProperty(name, variables[name]);
+		}
+	};
+	const frozen = (value) => {
+		if (value && typeof value === 'object') { for (const key of Object.keys(value)) frozen(value[key]); Object.freeze(value); }
+		return value;
+	};
+	let current = frozen(typeof terminayData === 'undefined' ? undefined : terminayData);
+	const listeners = [];
+	addEventListener('message', (event) => {
+		const message = event.data;
+		if (event.source !== parent || !message || message.jsonrpc !== '2.0') return;
+		if (typeof message.method === 'string') {
+			if (message.method === '${BANNER_DATA_METHOD}') {
+				const params = message.params || {};
+				let value;
+				try { value = frozen(JSON.parse(JSON.stringify(params.data === undefined ? null : params.data))); } catch { return; }
+				current = params.data === undefined ? undefined : value;
+				const summary = typeof params.summary === 'string' ? params.summary : undefined;
+				for (const listener of listeners.slice()) {
+					try { listener(current, summary); } catch (error) { setTimeout(() => { throw error; }); }
+				}
+			} else if (message.method === 'ui/notifications/host-context-changed') apply(message.params);
+			if (message.id !== undefined) post({ jsonrpc: '2.0', id: message.id, result: {} });
+			return;
+		}
+		const waiter = pending.get(message.id);
+		if (!waiter) return;
+		pending.delete(message.id);
+		if (message.error) waiter.reject(new Error(String(message.error.message || 'request failed')));
+		else waiter.resolve(message.result);
+	});
+	Object.defineProperty(window, 'terminay', { value: Object.freeze({
+		get data() { return current; },
+		onData: (listener) => {
+			if (typeof listener !== 'function') throw new TypeError('onData needs a function');
+			listeners.push(listener);
+			return () => { const at = listeners.indexOf(listener); if (at >= 0) listeners.splice(at, 1); };
+		},
+		act: (id, values) => request('${BANNER_ACTION_METHOD}', { ${BANNER_ACTION_FIELD}: { id: String(id), values: values === undefined ? {} : values } }),
+		openLink: (url) => request('ui/open-link', { url: String(url) }),
+	}) });
+	let reported = -1;
+	const report = () => {
+		const root = document.documentElement;
+		const body = document.body;
+		// The root's box is its content's height, and the body's scroll height
+		// is the content of a body sized to the frame.
+		const height = Math.ceil(Math.max(root.getBoundingClientRect().height, body ? body.scrollHeight : 0));
+		if (height === reported || height <= 0) return;
+		reported = height;
+		notify('ui/notifications/size-changed', { width: Math.ceil(root.scrollWidth), height });
+	};
+	const start = () => {
+		request('ui/initialize', {
+			protocolVersion: '2026-01-26',
+			appInfo: { name: 'terminay-bot-banner', version: '1' },
+			appCapabilities: {},
+		}).then((result) => {
+			apply(result && result.hostContext);
+			new ResizeObserver(report).observe(document.documentElement);
+			if (document.body) new ResizeObserver(report).observe(document.body);
+			report();
+			notify('ui/notifications/initialized', {});
+		}, () => {});
+	};
+	if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start, { once: true });
+	else start();
+})();`;
+
+/** A banner never scrolls: what does not fit is cut off at the frame's foot. */
+const BANNER_VIEW_BASE_STYLE = `${AGENT_VIEW_BASE_STYLE}html{overflow:hidden!important}`;
+
 function escapeAttribute(value: string): string {
 	return value
 		.replaceAll('&', '&amp;')
@@ -366,6 +478,14 @@ export function inertJsonLiteral(value: unknown): string | undefined {
 	return `JSON.parse(${literal})`;
 }
 
+/** The banner's bootstrap, with its data in scope for it and for nothing else. */
+function bannerBootstrap(data: unknown): string {
+	const literal = data === undefined ? undefined : inertJsonLiteral(data);
+	return literal === undefined
+		? BANNER_VIEW_BOOTSTRAP
+		: `{const terminayData=${literal};${BANNER_VIEW_BOOTSTRAP}}`;
+}
+
 /** The bootstrap, with the window's data and what the host offers in scope for it and for nothing else. */
 function agentBootstrap(data: unknown, attachments: boolean): string {
 	const literal = data === undefined ? undefined : inertJsonLiteral(data);
@@ -389,7 +509,13 @@ export function buildViewDocument(input: ViewDocumentInput): ViewDocument {
 			? // A file preview is rendered by each client from the shared draft, so
 				// it is never mirrored and carries no loader.
 				`${policyTag}<script>${FILE_VIEW_LINK_HANDLER}</script>`
-			: policyTag +
+			: input.source.kind === 'banner'
+				? // A banner is drawn by each client from the server's copy, so it is
+					// never mirrored either. Its links follow a file's: only a link
+					// written out in full is a web link.
+					`${policyTag}<script>${FILE_VIEW_LINK_HANDLER}</script>` +
+					`<meta charset="utf-8"><style>${BANNER_VIEW_BASE_STYLE}</style><script>${bannerBootstrap(input.data)}</script>`
+				: policyTag +
 				`<script>${VIEW_LINK_HANDLER}</script>` +
 				(input.source.kind === 'agent'
 					? `<meta charset="utf-8"><style>${AGENT_VIEW_BASE_STYLE}</style><script>${agentBootstrap(input.data, input.attachments === true)}</script>`

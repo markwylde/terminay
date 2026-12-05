@@ -15,6 +15,7 @@ import {
 	type BotMessageActivity,
 	type BotMessageAttachment,
 	type BotMessageDetail,
+	type BotMessageOrigin,
 	type BotMessagePage,
 	type BotMessageSummary,
 	type BotRuntimeEvent,
@@ -24,6 +25,7 @@ import {
 	botAttachmentType,
 	botEnvironmentId,
 	botMessageActivity,
+	botMessageOrigin,
 	isBotAudioMime,
 	isBotImageMime,
 	isBotVideoMime,
@@ -181,7 +183,9 @@ function parse(value: unknown): State {
 				(typeof r.threadId !== 'string' ||
 					!/^[a-f0-9]{24}$/.test(r.threadId))) ||
 			(r.activity !== undefined &&
-				(r.author !== 'bot' || botMessageActivity(r.activity) === undefined))
+				(r.author !== 'bot' || botMessageActivity(r.activity) === undefined)) ||
+			(r.origin !== undefined &&
+				(r.author !== 'user' || botMessageOrigin(r.origin) === undefined))
 		)
 			throw new Error('Invalid stored message');
 	}
@@ -423,8 +427,12 @@ export class BotMessageStore extends EventEmitter {
 		attachments: readonly BotMessageAttachment[] = [],
 		uploads: readonly string[] = [],
 		threadId?: string,
+		/** Only the server's banner action path passes one (bot-banner). */
+		origin?: BotMessageOrigin,
 	): BotMessage {
 		text(body, 65536, 'message', true);
+		if (origin !== undefined && (author !== 'user' || !botMessageOrigin(origin)))
+			throw new BotError('validation', 'Invalid message origin');
 		if (threadId !== undefined) id(threadId);
 		if (!body.trim() && !attachments.length && !uploads.length)
 			throw new BotError('validation', 'Message cannot be empty');
@@ -441,6 +449,7 @@ export class BotMessageStore extends EventEmitter {
 						: { author, body, executionId, attachments }),
 					// Only a reply names a thread, so earlier keys hash as before.
 					...(threadId === undefined ? {} : { threadId }),
+					...(origin === undefined ? {} : { origin }),
 				}),
 			),
 			prior = s.keys[key];
@@ -485,6 +494,7 @@ export class BotMessageStore extends EventEmitter {
 			text: body,
 			attachments: [...attachments],
 			...(root ? { threadId: root } : {}),
+			...(origin ? { origin: botMessageOrigin(origin)! } : {}),
 			...(author === 'user'
 				? { dispatch: { state: 'pending' as const, executionId: null } }
 				: {}),
@@ -752,6 +762,15 @@ export class BotMessageStore extends EventEmitter {
 			recursive: true,
 			force: true,
 		});
+	}
+	/**
+	 * Record a change that lives outside the message log, such as the bot's
+	 * banner, so that clients and executions following events see it.
+	 */
+	recordEvent(botId: string, type: string, subjectId: string, revision: number): void {
+		const next = structuredClone(this.state(botId));
+		this.change(next, type, subjectId, revision);
+		this.save(botId, next);
 	}
 	removeBot(botId: string): void {
 		this.states.delete(botId);

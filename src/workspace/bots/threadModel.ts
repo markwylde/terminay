@@ -92,6 +92,17 @@ export function messageItem(
 			};
 }
 
+/** The IDs of the user messages a banner action posted. */
+export function bannerOrigins(
+	messages: readonly Pick<BotMessage, 'id' | 'author' | 'origin'>[],
+): ReadonlySet<string> {
+	return new Set(
+		messages
+			.filter((m) => m.author === 'user' && m.origin?.kind === 'banner')
+			.map((m) => m.id),
+	);
+}
+
 /** "1 reply", "3 replies". */
 export function replyCountLabel(count: number): string {
 	return `${count} ${count === 1 ? 'reply' : 'replies'}`;

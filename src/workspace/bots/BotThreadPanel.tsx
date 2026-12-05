@@ -21,6 +21,7 @@ import { BotHistoryEdge } from './BotHistoryEdge';
 import { BotStartFailures } from './BotStartFailures';
 import { BotTranscript, type MessageMenuRequest } from './BotTranscript';
 import {
+	bannerOrigins,
 	fullMessage,
 	fullMessages,
 	isNotFound,
@@ -247,6 +248,7 @@ export function BotThreadPanel({
 		if (shown !== undefined) onObserved(shown);
 	}, [shown, onObserved]);
 	const rootItems = useMemo(() => (root ? [messageItem(root)] : []), [root]);
+	const rootFromBanner = useMemo(() => bannerOrigins(root ? [root] : []), [root]);
 	const times = useMemo(
 		() =>
 			new Map(
@@ -385,6 +387,7 @@ export function BotThreadPanel({
 						<BotTranscript
 							items={rootItems}
 							messageTimes={times}
+							fromBanner={rootFromBanner}
 							bot={bot}
 							transport={transport}
 							onMessageMenu={(request) => onMessageMenu(request, root)}

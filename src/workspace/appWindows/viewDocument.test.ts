@@ -219,3 +219,111 @@ test('a previewed project file gets the policy first, its own link handling, and
 	assert.equal(built.html.includes('terminayMirror'), false);
 	assert.ok(built.html.endsWith('<body>hi</body></html>'));
 });
+
+test('a banner may reach nothing, as a previewed file may not', () => {
+	const policy = viewContentSecurityPolicy({ kind: 'banner' });
+	assert.equal(policy, viewContentSecurityPolicy({ kind: 'file' }));
+	assert.equal(directive(policy, 'connect-src'), "connect-src 'none'");
+	assert.equal(directive(policy, 'frame-src'), "frame-src 'none'");
+	assert.equal(
+		viewContentSecurityPolicy({ kind: 'banner' }, { connectDomains: ['https://api.example.com'] }),
+		policy,
+	);
+	assert.equal(viewAllowAttribute({ kind: 'banner' }, { camera: {} }), '');
+});
+
+test('a banner gets the policy first, its bootstrap before its content, and no mirror loader', () => {
+	const built = buildViewDocument({
+		html: '<!doctype html><h1>Next train</h1><script>window.terminay.onData(() => {})</script>',
+		source: { kind: 'banner' },
+		data: { next: '07:42' },
+	});
+	assert.equal(built.allow, '');
+	assert.ok(built.html.startsWith('<!doctype html><meta http-equiv="Content-Security-Policy"'));
+	assert.ok(built.html.includes("connect-src 'none'"));
+	assert.equal(built.html.includes('terminayMirror'), false);
+	const bootstrap = built.html.indexOf("'terminay'");
+	assert.ok(bootstrap > 0 && bootstrap < built.html.indexOf('<h1>Next train</h1>'));
+	const dataAt = built.html.indexOf('const terminayData=JSON.parse(');
+	assert.ok(dataAt > 0 && dataAt < bootstrap);
+	// Its interface: data, onData, act and openLink, and no way to send words.
+	assert.match(built.html, /get data\(\)/u);
+	assert.match(built.html, /onData: \(listener\)/u);
+	assert.match(built.html, /act: \(id, values\) => request\('ui\/message', \{ terminayBannerAction: /u);
+	assert.match(built.html, /openLink: \(url\) => request\('ui\/open-link'/u);
+	assert.match(built.html, /'terminay\/banner-data'/u);
+	assert.equal(built.html.includes('sendMessage'), false);
+	// The only ui/message the page can send is an action call.
+	assert.equal(built.html.split("'ui/message'").length - 1, 1);
+	// The handshake, the theme, and the content's height.
+	assert.match(built.html, /ui\/initialize/u);
+	assert.match(built.html, /setProperty\(name, variables\[name\]\)/u);
+	assert.match(built.html, /ui\/notifications\/size-changed/u);
+	assert.match(built.html, /body\.scrollHeight/u);
+	assert.match(built.html, /html\{overflow:hidden!important\}/u);
+	// Only a link written out in full is a web link.
+	assert.ok(built.html.includes('if (!/^https?:\\/\\//i.test(raw)) return;'));
+});
+
+test('the banner bootstrap runs: frozen data, onData with a frozen copy, act and openLink as requests', async () => {
+	const built = buildViewDocument({ html: '<p>x</p>', source: { kind: 'banner' }, data: { n: 1 } });
+	const script = /<script>(\{const terminayData=[\s\S]*?)<\/script>/u.exec(built.html)?.[1];
+	assert.ok(script);
+	const posted: Record<string, unknown>[] = [];
+	type Listener = (event: { source: unknown; data: unknown }) => void;
+	const listeners: Listener[] = [];
+	const parent = { postMessage: (message: Record<string, unknown>) => posted.push(message) };
+	const window: Record<string, unknown> = {};
+	const documentStub = { readyState: 'loading', documentElement: { style: { setProperty() {} } } };
+	new Function('window', 'parent', 'document', 'addEventListener', 'ResizeObserver', script)(
+		window,
+		parent,
+		documentStub,
+		(type: string, listener: Listener) => {
+			if (type === 'message') listeners.push(listener);
+		},
+		class {
+			observe() {}
+		},
+	);
+	const terminay = window.terminay as {
+		data: { n: number };
+		onData: (listener: (data: unknown, summary?: string) => void) => () => void;
+		act: (id: string, values: unknown) => Promise<unknown>;
+		openLink: (url: string) => Promise<unknown>;
+	};
+	assert.ok(Object.isFrozen(terminay));
+	assert.ok(Object.isFrozen(terminay.data));
+	assert.equal(terminay.data.n, 1);
+	const heard: [unknown, unknown][] = [];
+	terminay.onData((data, summary) => heard.push([data, summary]));
+	const deliver = (source: unknown, data: unknown) => {
+		for (const listener of listeners) listener({ source, data });
+	};
+	// Only the proxy above the page speaks for the host.
+	deliver({}, { jsonrpc: '2.0', method: 'terminay/banner-data', params: { data: { n: 9 }, summary: 'x' } });
+	assert.equal(heard.length, 0);
+	deliver(parent, {
+		jsonrpc: '2.0',
+		method: 'terminay/banner-data',
+		params: { data: { n: 2 }, summary: '<b>2</b>' },
+	});
+	assert.equal(heard.length, 1);
+	assert.deepEqual(heard[0], [{ n: 2 }, '<b>2</b>']);
+	assert.ok(Object.isFrozen(heard[0]?.[0]));
+	assert.equal(terminay.data.n, 2);
+
+	const acted = terminay.act('solve', { issue: 879 });
+	const call = posted.at(-1);
+	assert.equal(call?.method, 'ui/message');
+	assert.deepEqual(call?.params, { terminayBannerAction: { id: 'solve', values: { issue: 879 } } });
+	deliver(parent, { jsonrpc: '2.0', id: call?.id, error: { code: -32000, message: 'Action not declared' } });
+	await assert.rejects(acted, /Action not declared/u);
+
+	const opened = terminay.openLink('https://example.com/');
+	const link = posted.at(-1);
+	assert.equal(link?.method, 'ui/open-link');
+	assert.deepEqual(link?.params, { url: 'https://example.com/' });
+	deliver(parent, { jsonrpc: '2.0', id: link?.id, result: {} });
+	assert.deepEqual(await opened, {});
+});

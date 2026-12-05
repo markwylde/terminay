@@ -2,6 +2,7 @@ export * from './botBuild.js';
 export * from './botEngine.js';
 export * from './botEnvironment.js';
 export * from './botIo.js';
+export * from './botBanner.js';
 export * from './botMessages.js';
 export * from './botSources.js';
 export * from './botStreams.js';

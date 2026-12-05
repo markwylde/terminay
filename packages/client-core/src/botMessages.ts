@@ -1,6 +1,9 @@
 import {
 	assertJsonValue,
+	BOT_BANNER_OPERATIONS,
 	BOT_OPAQUE_ATTACHMENT_MIME,
+	type BotBanner,
+	type BotBannerState,
 	type BotMessage,
 	type BotMessageDetail,
 	type BotMessagePage,
@@ -8,6 +11,7 @@ import {
 	type BotRuntimeEventPage,
 	botAttachmentLimit,
 	botMessageActivity,
+	botMessageOrigin,
 	isBotAudioMime,
 	isBotImageMime,
 	isBotVideoMime,
@@ -41,12 +45,33 @@ function record(value: unknown): Record<string, unknown> {
  * A message whose recorded action is well formed, or undefined when its
  * action data is malformed: such a row is dropped, never shown as a post.
  */
-export function withValidActivity<T extends { activity?: unknown }>(
-	message: T,
-): T | undefined {
-	if (message.activity === undefined) return message;
-	const activity = botMessageActivity(message.activity);
-	return activity === undefined ? undefined : { ...message, activity };
+export function withValidActivity<
+	T extends { activity?: unknown; origin?: unknown },
+>(message: T): T | undefined {
+	// A malformed origin is dropped; the message is still the user's.
+	const checked =
+		message.origin === undefined || botMessageOrigin(message.origin)
+			? message
+			: { ...message, origin: undefined };
+	if (checked.activity === undefined) return checked;
+	const activity = botMessageActivity(checked.activity);
+	return activity === undefined ? undefined : { ...checked, activity };
+}
+/** A banner as the server sent it, or a TypeError. */
+function bannerRecord(value: unknown): BotBanner | null {
+	if (value === null || value === undefined) return null;
+	const r = record(value);
+	if (
+		typeof r.botId !== 'string' ||
+		typeof r.revision !== 'number' ||
+		typeof r.contentRevision !== 'number' ||
+		typeof r.updatedAt !== 'number' ||
+		typeof r.content !== 'string' ||
+		typeof r.summary !== 'string' ||
+		!Array.isArray(r.actions)
+	)
+		throw new TypeError('Invalid banner');
+	return r as unknown as BotBanner;
 }
 export class BotMessagesClient {
 	constructor(private readonly transport: BotTransport) {}
@@ -222,6 +247,52 @@ export class BotMessagesClient {
 		if (!knownMime(r.mime) || body.length > botAttachmentLimit(String(r.mime)))
 			throw new TypeError('Invalid attachment');
 		return { mime: String(r.mime), bytes: body };
+	}
+	/** The bot's banner, or none, and the events cursor taken with it. */
+	async banner(botId: string): Promise<BotBannerState> {
+		const value = record(
+			await this.transport.query(BOT_BANNER_OPERATIONS.get, json({ botId })),
+		);
+		if (
+			typeof value.revision !== 'number' ||
+			typeof value.eventsCursor !== 'string'
+		)
+			throw new TypeError('Invalid banner state');
+		return {
+			banner: bannerRecord(value.banner),
+			revision: value.revision,
+			eventsCursor: value.eventsCursor,
+		};
+	}
+	/** Call one of the banner's declared actions; resolves once its message is stored. */
+	async bannerAct(
+		botId: string,
+		action: {
+			contentRevision: number;
+			actionId: string;
+			values: Readonly<Record<string, string | number>>;
+			key: string;
+		},
+	): Promise<{ messageId: string }> {
+		const value = record(
+			await this.transport.command(
+				BOT_BANNER_OPERATIONS.act,
+				json({ botId, ...action }),
+			),
+		);
+		if (typeof value.messageId !== 'string')
+			throw new TypeError('Invalid banner action response');
+		return { messageId: value.messageId };
+	}
+	/** Report how the banner's page measured where it is shown. */
+	async bannerFit(
+		botId: string,
+		fit: { contentRevision: number; width: number; contentHeight: number },
+	): Promise<void> {
+		await this.transport.command(
+			BOT_BANNER_OPERATIONS.fit,
+			json({ botId, ...fit }),
+		);
 	}
 	watch(botId: string, listener: () => void): () => void {
 		return this.transport.subscribe(

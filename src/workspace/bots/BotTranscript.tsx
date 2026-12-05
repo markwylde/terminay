@@ -648,6 +648,7 @@ export const BotTranscript = memo(function BotTranscript({
 	transport,
 	containerRef,
 	messageTimes,
+	fromBanner,
 	unread,
 	threads,
 	onOpenThread,
@@ -663,6 +664,8 @@ export const BotTranscript = memo(function BotTranscript({
 	/** Chat: each message's posting time. When given, every message is its own
 	 * block with avatar, author and time instead of folding into one turn. */
 	messageTimes?: ReadonlyMap<string, number>;
+	/** Chat: the user messages a banner action posted, by message key. */
+	fromBanner?: ReadonlySet<string>;
 	/** Chat: the first unread message and how many there are. */
 	unread?: Readonly<{
 		key: string;
@@ -774,7 +777,11 @@ export const BotTranscript = memo(function BotTranscript({
 						You
 					</span>
 					<div className="bots-msg__main">
-						<MessageHead who="You" at={at} />
+						<MessageHead
+							who="You"
+							at={at}
+							fromBanner={fromBanner?.has(block.item.key) === true}
+						/>
 						{block.item.text ? (
 							<div className="bots-msg__body bots-msg__body--plain">
 								{block.item.text}
@@ -932,13 +939,23 @@ export const BotTranscript = memo(function BotTranscript({
 	}
 });
 
-function MessageHead({ who, at }: Readonly<{ who: string; at?: number }>) {
-	if (transcriptTime(at) === undefined)
+function MessageHead({
+	who,
+	at,
+	fromBanner = false,
+}: Readonly<{ who: string; at?: number; fromBanner?: boolean }>) {
+	const origin = fromBanner ? (
+		<span className="bots-msg__origin" data-terminay-message-origin="banner">
+			from banner
+		</span>
+	) : null;
+	if (transcriptTime(at) === undefined && origin === null)
 		return <div className="bots-msg__who">{who}</div>;
 	return (
 		<div className="bots-msg__head">
 			<span className="bots-msg__who">{who}</span>
 			<EntryTime at={at} />
+			{origin}
 		</div>
 	);
 }

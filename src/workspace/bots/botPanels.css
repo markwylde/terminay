@@ -2555,3 +2555,10 @@
 		transition: none;
 	}
 }
+
+/* A user message a banner action posted says so beside its time. */
+.bots-msg__origin {
+	font-size: calc(11.5px * var(--content-zoom, 1));
+	color: var(--bots-faint);
+	white-space: nowrap;
+}

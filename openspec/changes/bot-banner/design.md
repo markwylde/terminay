@@ -104,17 +104,24 @@ It injects a banner bootstrap that:
 - runs the `ui/initialize` handshake and applies the theme variables from the
   host context, as the agent bootstrap does;
 - defines a frozen `window.terminay` with `data`, `onData(fn)`,
-  `act(id, values)` (JSON-RPC `terminay/banner-action`) and
+  `act(id, values)` (a `ui/message` request whose only parameter is
+  `terminayBannerAction: { id, values }`) and
   `openLink(url)` (`ui/open-link`);
-- reports `{ height: documentElement.scrollHeight }` through
+- reports `{ height: max(root box height, body.scrollHeight) }` (the
+  document's own scroll height never falls below the frame, which starts at
+  the cap, so it cannot report a short page) through
   `ui/notifications/size-changed` on a `ResizeObserver` of the root and the
   body.
 
 The frame starts at the cap height, so a page sized to the frame (`100vh`)
-still reports its real content height through `scrollHeight`. The briefing
+still reports its content height, measured from the body. The briefing
 also tells bots not to size the page to the frame.
 
-`public/app-view.html` adds `terminay/banner-action` to `GESTURE_ONLY`.
+An action rides on `ui/message` because the proxy already passes that request
+on only during a recorded gesture (ADR-0038). The proxy is unchanged, so the
+copy terminay.com serves for hosted sessions stays in step with no second
+deployment. The bridge refuses a `ui/message` that does not carry
+`terminayBannerAction`, so a page still cannot send words of its own.
 
 The banner does not reuse `AppViewBridge`, which would make it implement
 `sendMessage`, `updateContext` and `viewRequest`. It gets a small
@@ -123,7 +130,7 @@ The banner does not reuse `AppViewBridge`, which would make it implement
 - It accepts messages only when `event.source` is its own proxy frame's
   `contentWindow`.
 - It answers `ui/initialize`, and handles `size-changed`, `initialized`,
-  `terminay/banner-action` and `ui/open-link`.
+  `ui/message` carrying `terminayBannerAction`, and `ui/open-link`.
 - It refuses every other method with a JSON-RPC error.
 - It sends `terminay/banner-data` notifications.
 
@@ -250,7 +257,7 @@ refetch in a loop. `banner_get` adds `overflow = max(0, contentHeight - cap)`.
 ### D9. Briefing
 
 `briefing()` adds one fixed banner paragraph (the points listed in the spec)
-and `banner: { revision } | null` to the context JSON. Remember executions get
+and `banner: { revision, contentRevision }`, or `{ none: true, revision }` with the revision a first `banner_set` names, to the context JSON. Remember executions get
 no briefing and are unaffected.
 
 ## Risks / Trade-offs

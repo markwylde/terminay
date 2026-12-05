@@ -1,3 +1,4 @@
+import type { BotMessageOrigin } from './botBanner.js';
 export interface BotMessageAttachment {
 	readonly id: string;
 	readonly name: string;
@@ -381,6 +382,8 @@ export interface BotMessage {
 	readonly activity?: BotMessageActivity;
 	/** The thread's root, for a reply; absent for a top-level message. */
 	readonly threadId?: string;
+	/** Set by the server on a user message a banner action posted. */
+	readonly origin?: BotMessageOrigin;
 	/** Derived for a root with replies; never stored. */
 	readonly thread?: BotThreadSummary;
 }

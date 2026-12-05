@@ -18,6 +18,7 @@ async function postReply(
 	threadId = undefined,
 	attachment = undefined,
 	silent = false,
+	banner = false,
 ) {
 	if (
 		!process.env.TERMINAY_RUNTIME_SOCKET ||
@@ -79,6 +80,34 @@ async function postReply(
 					},
 				},
 			}));
+		// `set-banner`: show the page the test left in the attachment
+		// directory as the bot's banner, at whatever revision it is now.
+		if (banner)
+			requests.splice(
+				2,
+				0,
+				{
+					method: 'tools/call',
+					params: { name: 'banner_get', arguments: {} },
+				},
+				(read) => ({
+					method: 'tools/call',
+					params: {
+						name: 'banner_set',
+						arguments: {
+							path: '/tmp/fixture-attachments/banner.html',
+							summary:
+								'<b>2 issues</b> in flight · <span data-tone="good">#879 ready</span>',
+							data: { next: '07:42' },
+							actions: [
+								{ id: 'solve', label: 'Solve', message: 'Solve issue #{issue}' },
+							],
+							revision: read.revision,
+							key: `fixture-banner-${read.revision}`,
+						},
+					},
+				}),
+			);
 		// Connects and loads its tools, as every agent does, but posts nothing.
 		if (silent) requests.splice(2);
 		let previous = null;
@@ -489,6 +518,8 @@ lines.on('line', async (line) => {
 			prompt.includes('fixture-portal-refused'),
 			context?.thread?.rootId,
 			/post-file:([\w.-]+)/.exec(prompt)?.[1],
+			false,
+			prompt.includes('set-banner'),
 		);
 		result();
 	}

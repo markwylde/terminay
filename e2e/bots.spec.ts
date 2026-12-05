@@ -6063,3 +6063,109 @@ test('generic network and file sources preview real checks without starting sess
 	await expect(editor).toContainText('0 events would fire', { timeout: 20000 });
 	await expect(editor).toContainText('Continuous watching keeps it running.');
 });
+
+test('a bot banner shows under the header, collapses to its summary, and its action posts as the user', async ({
+	mainWindow,
+	tempDir,
+}, testInfo) => {
+	test.setTimeout(240_000);
+	await mainWindow.setViewportSize({ width: 1280, height: 850 });
+	await setEngineDown(tempDir, false);
+	await engineReady(mainWindow);
+	const tab = await chat(await withoutRememberRules(await createBot(mainWindow, 'Quackie')));
+	const shot = (name: string) =>
+		mainWindow.screenshot({ path: testInfo.outputPath(`banner-${name}.png`) });
+
+	// A wide page that reflows under 600 px, with one button for an action.
+	const files = path.join(fakeRoot(tempDir), 'attachments');
+	await mkdir(files, { recursive: true });
+	await writeFile(
+		path.join(files, 'banner.html'),
+		`<!doctype html><style>
+body{margin:0;padding:14px 16px;font:13px/1.4 system-ui,sans-serif}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.card{border:1px solid #3a3f47;border-radius:8px;padding:10px 12px}
+.card b{display:block;font-size:15px;margin-bottom:4px}
+.tall{height:260px}
+button{margin-top:8px;font:inherit;padding:4px 10px}
+@media (max-width:600px){.grid{grid-template-columns:1fr}}
+</style>
+<h3 style="margin:0 0 10px">Quackie · issues in flight</h3>
+<div class="grid">
+<div class="card"><b>#879 Settings row clipping</b>Ready to solve<br><button id="solve" onclick="terminay.act('solve',{issue:879})">Solve #879</button></div>
+<div class="card"><b>#885 Card corners</b>Fix pushed, CI running</div>
+<div class="card tall" id="next"><b>Next check</b><span id="time"></span></div>
+</div>
+<script>document.getElementById('time').textContent = terminay.data.next;</script>`,
+	);
+	await send(tab, 'set-banner');
+
+	const banner = tab.locator('[data-terminay-bot-banner]');
+	await expect(banner).toHaveAttribute('data-terminay-bot-banner-state', 'expanded', {
+		timeout: 60_000,
+	});
+	const frame = banner.locator('[data-terminay-bot-banner-frame]');
+	const page = tab
+		.frameLocator('[data-terminay-bot-banner-frame]')
+		.frameLocator('iframe');
+	await expect(page.locator('#time')).toHaveText('07:42', { timeout: 30_000 });
+	// The page takes the workspace's theme: an opaque, dark background.
+	await expect
+		.poll(() =>
+			page.locator('body').evaluate((el) => {
+				const [r, g, b, a = 1] = (getComputedStyle(el).backgroundColor.match(/[\d.]+/g) ?? []).map(Number);
+				return a === 1 && r + g + b < 200;
+			}),
+		)
+		.toBe(true);
+	// Under the header, above the transcript, the full width of the tab.
+	const header = await tab.locator('[data-terminay-bot-mode]').boundingBox();
+	const strip = await banner.boundingBox();
+	const transcript = await tab.locator('.bots-msgs').boundingBox();
+	expect(strip!.y + strip!.height).toBeLessThanOrEqual(transcript!.y + 1);
+	expect(strip!.width).toBeGreaterThan((header?.width ?? 0) * 0.9);
+	// Grows to its content and stops at the 400 px cap.
+	await expect
+		.poll(async () => (await frame.boundingBox())?.height ?? 0)
+		.toBeGreaterThan(150);
+	expect((await frame.boundingBox())!.height).toBeLessThanOrEqual(400);
+	await shot('expanded');
+
+	// The action, on a real click: posted as the user, labelled from banner.
+	await page.locator('#solve').click();
+	const messages = tab.locator('[data-terminay-bot-transcript]').first();
+	await expect(messages).toContainText('Solve issue #879', { timeout: 30_000 });
+	await expect(messages.locator('[data-terminay-message-origin="banner"]')).toHaveCount(1);
+	// It starts a session that answers like any other.
+	await expect(messages.locator('.bots-msg')).toHaveCount(4, { timeout: 60_000 });
+	await shot('action-posted');
+
+	// Collapsed: one line of summary, no page running.
+	const toggle = banner.locator('[data-terminay-bot-banner-toggle]');
+	await toggle.click();
+	await expect(banner).toHaveAttribute('data-terminay-bot-banner-state', 'collapsed');
+	await expect(frame).toHaveCount(0);
+	const summary = banner.locator('[data-terminay-bot-banner-summary]');
+	await expect(summary).toContainText('2 issues in flight');
+	await expect(summary.locator('[data-tone="good"]')).toContainText('#879 ready');
+	expect((await banner.boundingBox())!.height).toBeLessThan(60);
+	await shot('collapsed');
+
+	// The collapse holds when the bot replaces its banner.
+	await send(tab, 'set-banner again');
+	await expect(banner).toHaveAttribute('data-terminay-bot-banner-content-revision', '2', {
+		timeout: 60_000,
+	});
+	await expect(banner).toHaveAttribute('data-terminay-bot-banner-state', 'collapsed');
+
+	// On a phone the page reflows and is cut at 300 px, never scrolled.
+	await toggle.click();
+	await mainWindow.setViewportSize({ width: 390, height: 844 });
+	await expect(page.locator('#time')).toHaveText('07:42', { timeout: 30_000 });
+	await expect
+		.poll(async () => (await frame.boundingBox())?.height ?? 0)
+		.toBeGreaterThan(250);
+	expect((await frame.boundingBox())!.height).toBeLessThanOrEqual(300);
+	await shot('phone');
+	await mainWindow.setViewportSize({ width: 1280, height: 850 });
+});

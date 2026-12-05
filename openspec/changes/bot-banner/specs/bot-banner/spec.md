@@ -11,7 +11,7 @@ A bot SHALL have at most one banner. A banner SHALL have content (an HTML page),
 
 ### Requirement: Banner size limits
 
-A banner's content SHALL be at most 256 KiB, its summary at most 2 KiB, and its data at most 32 KiB of JSON. A change that exceeds a limit SHALL be refused with the limit it exceeded, and the banner SHALL be unchanged.
+A banner's content SHALL be at most 256 KiB, its summary at most 2 KiB on one line with no control characters, and its data at most 32 KiB of JSON. A change that exceeds a limit SHALL be refused with the limit it exceeded, and the banner SHALL be unchanged.
 
 #### Scenario: Content too large
 
@@ -105,16 +105,25 @@ A live execution SHALL replace the banner's data, its summary, or both with `ban
 
 ### Requirement: Reading the banner
 
-`banner_get` SHALL return the banner's summary, revision, content revision, the time of its last change, each action's id and label, the byte sizes of its content and data, and its fit reports, or say there is none and give the revision the next banner will follow. It SHALL return the content or the data in slices of at most 6 KiB with a cursor, and one action's message when asked for that action. Every response SHALL fit the runtime tools' 8 KiB response bound.
+`banner_get` SHALL return the banner's summary, revision, content revision, the time of its last change, each action's id and label, the byte sizes of its summary, content and data, and its fit reports, or say there is none and give the revision the next banner will follow. Every response SHALL fit the runtime tools' 8 KiB response bound.
 
 #### Scenario: The largest banner reads back
 
 - **WHEN** a banner has 256 KiB of content, 32 KiB of data and 16 actions with 2 KiB messages
 - **THEN** `banner_get` returns its overview, every slice of content and data, and each action, with no response over 8 KiB
 
+### Requirement: Reading the banner in parts
+
+`banner_get` SHALL return the content, the data or the summary in slices of at most 6 KiB with a cursor, and one action's message when asked for that action. When the summary would carry the overview past the 8 KiB bound, the overview SHALL leave it out, to be read in parts.
+
+#### Scenario: A long summary beside long labels
+
+- **WHEN** a banner has a 2 KiB summary and sixteen actions with long labels
+- **THEN** the overview leaves the summary out and `banner_get` with part `summary` returns it
+
 ### Requirement: Declared actions
 
-Each action SHALL have an id of 1 to 40 characters from `A-Z`, `a-z`, `0-9`, `_` and `-`, unique in the banner, a label of at most 80 characters, and a message of at most 2 KiB. In a message, `{name}` with a name of 1 to 40 characters from `A-Z`, `a-z`, `0-9` and `_` SHALL be a placeholder; any other brace SHALL be literal text. `banner_set` SHALL refuse actions that break these rules.
+Each action SHALL have an id of 1 to 40 characters from `A-Z`, `a-z`, `0-9`, `_` and `-`, unique in the banner, a one-line label of at most 80 characters with no control characters, and a message of at most 2 KiB with no control characters other than tabs and line breaks. In a message, `{name}` with a name of 1 to 40 characters from `A-Z`, `a-z`, `0-9` and `_` SHALL be a placeholder; any other brace SHALL be literal text. `banner_set` SHALL refuse actions that break these rules.
 
 #### Scenario: An invalid action id
 
@@ -142,7 +151,7 @@ In Chat, the bot tab SHALL show the bot's banner directly under the bot tab head
 
 ### Requirement: The banner's height follows its content up to a cap
 
-The expanded banner's page SHALL take the height of its content, up to 400 pixels when the page the bot tab is drawn on is 600 pixels wide or wider, and up to 300 pixels when it is narrower. The banner SHALL NOT scroll: content beyond that height is cut off. The user SHALL NOT be able to resize it. The content's height SHALL be measured as its scroll height, so a page that sizes itself to the frame still reports how tall its content is.
+The expanded banner's page SHALL take the height of its content, up to 400 pixels when the page the bot tab is drawn on is 600 pixels wide or wider, and up to 300 pixels when it is narrower. The banner SHALL NOT scroll: content beyond that height is cut off. The user SHALL NOT be able to resize it.
 
 #### Scenario: A short banner
 
@@ -153,6 +162,15 @@ The expanded banner's page SHALL take the height of its content, up to 400 pixel
 
 - **WHEN** a banner's content is 500 pixels tall on a page 390 pixels wide
 - **THEN** the page area shows its first 300 pixels, and it cannot be scrolled
+
+### Requirement: The banner's content height is measured from its body
+
+The content's height SHALL be measured from the page's body (its scroll height, or the root's laid-out height when larger), not from the document's scroll height, which never falls below the frame's own height. A page that sizes itself to the frame still reports how tall its content is.
+
+#### Scenario: A short page in a frame at the cap
+
+- **WHEN** a page whose content is 180 pixels tall first loads in a frame 400 pixels tall
+- **THEN** it reports a height of 180 pixels and the frame shrinks to it
 
 ### Requirement: The user collapses the banner to its summary
 
@@ -253,7 +271,7 @@ The page SHALL call an action with `terminay.act(id, values)`. The call SHALL be
 
 ### Requirement: The server checks every banner action
 
-The server SHALL accept an action only when the bot is enabled, the banner is at the content revision the page was loaded from, the action is declared, every placeholder has a value, and the values are at most 16 strings or finite numbers of at most 256 bytes each with no control characters. It SHALL fill each placeholder once, inserting values as text that is never read as a further placeholder, and writing numbers in their plain decimal form. A refused action SHALL post nothing, and the strip SHALL show the reason.
+The server SHALL accept an action only when the bot is enabled, the banner is at the content revision the page was loaded from, the action is declared, every placeholder has a value, and the values are at most 16 strings or finite numbers of at most 256 bytes each with no control characters. These checks SHALL hold at the moment the message is stored. A refused action SHALL post nothing, and the strip SHALL show the reason.
 
 #### Scenario: Undeclared action
 
@@ -270,15 +288,24 @@ The server SHALL accept an action only when the bot is enabled, the banner is at
 - **WHEN** the bot has called `banner_data` since the page loaded, and the user clicks an action
 - **THEN** the action is accepted, because the content revision has not changed
 
+#### Scenario: A turned-off bot
+
+- **WHEN** the user clicks an action of a bot that is turned off
+- **THEN** nothing is posted and the strip says the bot is turned off
+
+### Requirement: Action values are filled in as text
+
+The server SHALL fill each placeholder in an action's message once, inserting values as text that is never read as a further placeholder, and writing numbers in their plain decimal form.
+
 #### Scenario: A value that looks like a placeholder
 
 - **WHEN** an action's message is `Solve {issue}` and the page sends `{ issue: "{other}" }`
 - **THEN** the message posted is `Solve {other}`
 
-#### Scenario: A turned-off bot
+#### Scenario: A number
 
-- **WHEN** the user clicks an action of a bot that is turned off
-- **THEN** nothing is posted and the strip says the bot is turned off
+- **WHEN** an action's message is `Solve issue #{issue}` and the page sends `{ issue: 879 }`
+- **THEN** the message posted is `Solve issue #879`
 
 ### Requirement: Banner actions post messages as the user
 
@@ -291,12 +318,16 @@ An accepted action SHALL post its filled message as a user message, recording th
 
 ### Requirement: The workspace reports how the banner fits
 
-While a banner is expanded, the workspace SHALL report to the server the content's height, the width it was shown at, and the content revision, after the page's first size report and again whenever that height changes, at most once a second. The server SHALL keep, in memory, the latest report for the current content revision for a wide page and for a narrow page, and `banner_get` SHALL return them with how many pixels the content exceeds the cap for that width. A report SHALL be information only: it SHALL NOT change the banner, its revision or its events.
+While a banner is expanded, the workspace SHALL report to the server the content's height, the width of the page the banner is drawn on, and the content revision, after the page's first size report and again whenever that height changes, at most once a second.
 
 #### Scenario: The bot learns its page overflowed
 
 - **WHEN** the user opens a banner on a phone and its content measures 420 pixels
 - **THEN** `banner_get` reports the narrow width, a content height of 420, and an overflow of 120 pixels
+
+### Requirement: The server keeps fit reports in memory
+
+The server SHALL keep, in memory, the latest fit report for the current content revision for a wide page and for a narrow page, and `banner_get` SHALL return them with how many pixels the content exceeds the cap for that width. A report SHALL be information only: it SHALL NOT change the banner, its revision or its events.
 
 #### Scenario: Reports follow the content revision
 
@@ -305,12 +336,21 @@ While a banner is expanded, the workspace SHALL report to the server the content
 
 ### Requirement: Briefings explain the banner
 
-Every execution briefing other than a remember execution's SHALL tell the agent what the banner is for and SHALL state: the space and caps; that the page must lay itself out to fit, favouring a wide layout, reflowing for a narrow one and not sizing itself to the frame; the summary's one line and formatting; that the page has no network and updates through `banner_data` and `terminay.onData`; how to declare and call actions, which arrive as user messages; that `banner_get` reports fit and an overflow should be fixed; and the banner's current revision, or that there is none.
+Every execution briefing other than a remember execution's SHALL tell the agent what the banner is for and SHALL state: the space and caps; that the page must lay itself out to fit, favouring a wide layout, reflowing for a narrow one and not sizing itself to the frame; the summary's one line and formatting; and the banner's current revision, or that there is none.
 
 #### Scenario: A briefing names the banner
 
 - **WHEN** an execution starts for a bot whose banner is at revision 3
 - **THEN** its briefing explains the banner tools and the space, and names revision 3
+
+### Requirement: Briefings explain banner updates and actions
+
+Every execution briefing other than a remember execution's SHALL state that the banner page has no network and updates through `banner_data` and `terminay.onData`; how to declare and call actions, which arrive as user messages; and that `banner_get` reports fit and an overflow should be fixed.
+
+#### Scenario: A briefing explains actions
+
+- **WHEN** an execution starts for any bot
+- **THEN** its briefing says a page calls `terminay.act` with an action the bot declared, the click arrives as a user message, and `banner_get` reports overflow to fix
 
 ### Requirement: Banner access follows bot authority
 
