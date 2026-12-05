@@ -569,3 +569,84 @@ test("a source that serves no images answers not-found, a failing one unavailabl
   };
   await assert.rejects(service.image(unbound, "gitea/forge", ISSUE, ATTACHMENT), (error) => error.code === "unavailable");
 });
+
+// ── Page byte budget (ADR-0179) ─────────────────────────────────────────
+
+const { queryResultHeaderBytes } = await import("../dist/queryResultSize.js");
+const { FORGE_PAGE_BUDGET_BYTES } = await import("../dist/index.js");
+
+function bulkyPages(origin, owner, pageCount, perPage) {
+  const pages = [];
+  let n = 1;
+  for (let p = 0; p < pageCount; p += 1) {
+    const items = [];
+    for (let i = 0; i < perPage; i += 1) {
+      // Newest first within each account; the two accounts interleave in time.
+      const minute = 10_000 - n * 2 - (origin === GITHUB ? 1 : 0);
+      const updatedAt = new Date(Date.UTC(2026, 10, 1) + minute * 60_000).toISOString();
+      items.push(summary(origin, owner, "app", n, updatedAt, {
+        title: `PR ${n} ${"long title text ".repeat(28)}`,
+        labels: Array.from({ length: 8 }, (_, l) => ({ name: `label-${l}-${"x".repeat(40)}`, color: "aabbcc" })),
+      }));
+      n += 1;
+    }
+    pages.push({ items });
+  }
+  return pages;
+}
+
+test("a merged page ends before its header exceeds the byte budget and paging returns every item once in order", async () => {
+  const hosts = fakeHosts({
+    pages: {
+      "gitea/forge": bulkyPages(GITEA, "acme", 3, 30),
+      "github/forge": bulkyPages(GITHUB, "me", 3, 30),
+    },
+  });
+  const service = new ForgeService({ hosts, projects: fakeProjects() });
+  const seen = [];
+  let cursor;
+  let pages = 0;
+  do {
+    const result = await service.list(unbound, home(cursor === undefined ? {} : { cursor }));
+    pages += 1;
+    assert.ok(result.items.length >= 1);
+    assert.ok(result.items.length <= 50);
+    const bytes = queryResultHeaderBytes(result);
+    assert.ok(bytes <= FORGE_PAGE_BUDGET_BYTES, `page ${pages} is ${bytes} bytes`);
+    for (const item of result.items) seen.push(item.item);
+    cursor = result.nextCursor;
+  } while (cursor !== undefined && pages < 100);
+  assert.equal(cursor, undefined);
+  assert.ok(pages > 4, "the budget, not the page size, ended pages");
+  assert.equal(seen.length, 180);
+  const keys = seen.map((item) => `${item.reference.origin}#${item.reference.number}`);
+  assert.equal(new Set(keys).size, 180, "no item repeats");
+  for (let i = 1; i < seen.length; i += 1)
+    assert.ok(Date.parse(seen[i - 1].updatedAt) >= Date.parse(seen[i].updatedAt), `order breaks at ${i}`);
+});
+
+test("an item larger than the budget comes back alone with a continuation", async () => {
+  const huge = summary(GITEA, "acme", "app", 1, "2026-11-10T00:00:00Z", { title: "x".repeat(FORGE_PAGE_BUDGET_BYTES) });
+  const next = summary(GITEA, "acme", "app", 2, "2026-11-09T00:00:00Z");
+  const hosts = fakeHosts({ pages: { "gitea/forge": [{ items: [huge, next] }] } });
+  const service = new ForgeService({ hosts, projects: fakeProjects() });
+  const first = await service.list(unbound, home());
+  assert.deepEqual(first.items.map((item) => item.item.reference.number), [1]);
+  assert.notEqual(first.nextCursor, undefined);
+  const second = await service.list(unbound, home({ cursor: first.nextCursor }));
+  assert.deepEqual(second.items.map((item) => item.item.reference.number), [2]);
+  assert.equal(second.nextCursor, undefined);
+});
+
+test("an oversized last item held back after others is not stranded", async () => {
+  const small = (n, day) => summary(GITEA, "acme", "app", n, `2026-11-${day}T00:00:00Z`);
+  const huge = summary(GITEA, "acme", "app", 3, "2026-11-08T00:00:00Z", { title: "x".repeat(FORGE_PAGE_BUDGET_BYTES) });
+  const hosts = fakeHosts({ pages: { "gitea/forge": [{ items: [small(1, 10), small(2, 9), huge] }] } });
+  const service = new ForgeService({ hosts, projects: fakeProjects() });
+  const first = await service.list(unbound, home());
+  assert.deepEqual(first.items.map((item) => item.item.reference.number), [1, 2]);
+  assert.notEqual(first.nextCursor, undefined, "the held-back item keeps a continuation");
+  const second = await service.list(unbound, home({ cursor: first.nextCursor }));
+  assert.deepEqual(second.items.map((item) => item.item.reference.number), [3]);
+  assert.equal(second.nextCursor, undefined);
+});

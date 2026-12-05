@@ -194,8 +194,12 @@ service SHALL ask every enabled source that serves the kind, once per account,
 and SHALL merge the valid items into one list ordered by most recently updated
 first, removing an item that two accounts both return. The service SHALL
 return at most the requested page size and SHALL return an item only when no
-source that still has further pages could return a more recently updated one;
-items held back SHALL be returned first on the next page. The client's
+source that still has further pages could return a more recently updated one.
+The service SHALL also end a page before the complete `query_result` header
+that would carry the page, including its continuation token, exceeds a 48 KB
+budget. A page SHALL hold at least one item while any remain, so an item that
+alone exceeds the budget is returned on a page of its own. Items held back for
+either reason SHALL be returned first on the next page. The client's
 continuation SHALL be an opaque token issued by the service that records each
 account's cursor and held-back items; a source's cursor SHALL NOT reach a
 client. A merged page MAY be shorter than the page size.
@@ -231,6 +235,27 @@ a source returns SHALL be written to disk.
 - **WHEN** the Gitea extension is disabled while a Gitea query is in flight
 - **THEN** that query's result is discarded, its items disappear from every
   list, and nothing is kept for it
+
+#### Scenario: A page larger than the byte budget
+
+- **WHEN** a user's accounts have 50 open pull requests whose summaries,
+  labels and worktree matches together encode to more than 48 KB
+- **THEN** the first page holds the most recently updated ones that fit and
+  carries a continuation, and loading more returns the rest in the same order
+  without repeating or skipping any
+
+#### Scenario: Paging across two accounts under the byte budget
+
+- **WHEN** two accounts each return several pages of pull requests and the
+  merged list is loaded page by page until no continuation remains
+- **THEN** every page's header fits the 48 KB budget, and the pages together
+  hold every item exactly once in most recently updated order
+
+#### Scenario: One very large item
+
+- **WHEN** the next item on its own makes the page's header exceed 48 KB
+- **THEN** the page holds that item alone and carries a continuation if more
+  remain
 
 ### Requirement: Forge protocol availability
 
