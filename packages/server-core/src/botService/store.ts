@@ -242,7 +242,7 @@ function environmentSettings(value: unknown): StoredEnvironmentSettings {
 interface State {
 	version: 2;
 	revision: number;
-	/** The bots array is the user's order (ADR-0180). Without it, the bots are
+	/** The bots array is the user's order (ADR-0181). Without it, the bots are
 	 * shown by name until the next write marks the file. */
 	ordered: true;
 	bots: BotProfile[];
@@ -439,7 +439,7 @@ export class BotStore extends EventEmitter {
 		});
 		if (this.current.bots.some((b) => b.id !== bot.id && b.name === bot.name))
 			throw new BotError('conflict', 'a bot with that name already exists');
-		// A saved bot keeps its place; only a new bot joins, last (ADR-0180).
+		// A saved bot keeps its place; only a new bot joins, last (ADR-0181).
 		this.commit(
 			previous
 				? this.current.bots.map((b) => (b.id === bot.id ? bot : b))
@@ -450,7 +450,7 @@ export class BotStore extends EventEmitter {
 	}
 	/**
 	 * Puts the bots in the order named. The ids must be exactly the current
-	 * bots; no revision is checked, since bookkeeping advances it (ADR-0180).
+	 * bots; no revision is checked, since bookkeeping advances it (ADR-0181).
 	 */
 	reorder(botIds: readonly string[]): void {
 		const byId = new Map(this.current.bots.map((b) => [b.id, b]));

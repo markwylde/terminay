@@ -528,7 +528,7 @@ export class BotsClient {
 	}
 	/**
 	 * Puts the server's bots in the order named. The ids must be exactly the
-	 * server's bots, or the server refuses with a conflict (ADR-0180).
+	 * server's bots, or the server refuses with a conflict (ADR-0181).
 	 */
 	async reorder(
 		botIds: readonly string[],

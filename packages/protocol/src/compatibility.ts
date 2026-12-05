@@ -25,7 +25,7 @@ export const FEATURE_CAPABILITIES = Object.freeze({
 	bots: 'bots.v1',
 	botSources: 'bots.sources.v1',
 	/** A server keeps its bots in a user's order and reorders them on
-	 * `bots.reorder` (ADR-0180). */
+	 * `bots.reorder` (ADR-0181). */
 	botOrder: 'bots.order.v1',
 	/** Server-owned MCP permission approvals answered inline by clients. */
 	mcpApprovals: 'mcp-approvals.v1',

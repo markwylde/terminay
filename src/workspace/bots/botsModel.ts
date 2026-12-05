@@ -197,7 +197,7 @@ export function matchesSearch(entry: BotEntry, search: string): boolean {
 
 /**
  * One server's bots in the order its lists show them: the server's own order
- * when it keeps one (ADR-0180), otherwise by name.
+ * when it keeps one (ADR-0181), otherwise by name.
  */
 export function listedBots<T extends Readonly<{ id: string; name: string }>>(
 	bots: readonly T[],
@@ -909,7 +909,7 @@ export function signInChoice(
 
 /**
  * Every bot across servers, as the dashboard lists them: server by server, each
- * server's bots in that server's order (ADR-0180).
+ * server's bots in that server's order (ADR-0181).
  */
 export function botEntries(
 	servers: ReadonlyMap<string, ServerBots>,

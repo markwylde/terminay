@@ -5,7 +5,7 @@
  *
  * Each server's bots are listed in that server's order and can be reordered
  * by dragging a row with a mouse or pen, or with Alt+Arrow Up/Down on a
- * focused row. A bot moves only among its own server's bots (ADR-0180).
+ * focused row. A bot moves only among its own server's bots (ADR-0181).
  */
 
 import { Plus } from 'lucide-react';

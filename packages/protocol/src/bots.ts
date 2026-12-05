@@ -10,7 +10,7 @@ import type { JsonValue } from './errors.js';
 export const BOTS_CAPABILITY = 'bots.v1';
 export const BOT_EVENTS = {
 	changed: 'bots.changed',
-	/** The server's bot order changed (ADR-0180). */
+	/** The server's bot order changed (ADR-0181). */
 	reordered: 'bots.reordered',
 } as const;
 export const BOT_OPERATIONS = Object.freeze({
@@ -35,7 +35,7 @@ export const BOT_OPERATIONS = Object.freeze({
 	get: 'bots.get',
 	save: 'bots.save',
 	remove: 'bots.remove',
-	/** Puts a server's bots in the order named (ADR-0180). */
+	/** Puts a server's bots in the order named (ADR-0181). */
 	reorder: 'bots.reorder',
 	sessions: 'bots.sessions',
 	session: 'bots.session',
