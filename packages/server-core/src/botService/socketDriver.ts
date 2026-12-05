@@ -1,4 +1,5 @@
-import { type Duplex, type Readable } from 'node:stream';
+import { type Duplex, Readable } from 'node:stream';
+import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 import { StringDecoder } from 'node:string_decoder';
 import { create as tar } from 'tar';
 import type { EngineDetails, EngineDriver, EngineResource } from './engine.js';
@@ -246,16 +247,18 @@ export class SocketDriver implements EngineDriver {
 					buildargs[value.slice(0, n)] = value.slice(n + 1);
 				} else directory = args[i]!;
 			}
-			const archive = tar({ cwd: directory, portable: true, follow: false }, [
-				'.',
-			]);
+			const archive = Readable.fromWeb(
+				tar({ cwd: directory, portable: true, follow: false }, [
+					'.',
+				]) as WebReadableStream<Uint8Array>,
+			);
 			const response = await this.transport.open(
 				'POST',
 				`/build?${query({ t: tag, buildargs, rm: true })}`,
 				undefined,
 				{ ...options, deadlineMs: options.deadlineMs ?? 900_000 },
 				false,
-				archive as unknown as Readable,
+				archive,
 			);
 			const decoder = new StringDecoder('utf8');
 			let buffer = '',
