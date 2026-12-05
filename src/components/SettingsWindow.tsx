@@ -127,6 +127,18 @@ import type {
 	RemoteAccessStatus,
 } from '../types/terminay';
 
+/**
+ * Whatever is allowed to set the on-device engine status: the page's first
+ * load for the selected server, or one install started from Settings. Only
+ * the newest source's answers are shown.
+ */
+type ParakeetStatusSource = {
+	/** The load or install request has answered. */
+	settled: boolean;
+	/** The install's next status poll. */
+	poll?: ReturnType<typeof setTimeout>;
+};
+
 function toParakeetRuntimeStatus(status: {
 	readonly state: ParakeetRuntimeStatus['state'];
 	readonly model: string;
@@ -861,6 +873,21 @@ export function SettingsWindow({
 	const [parakeetStatus, setParakeetStatus] =
 		useState<ParakeetRuntimeStatus | null>(null);
 	const [isInstallingParakeet, setIsInstallingParakeet] = useState(false);
+	const parakeetStatusSourceRef = useRef<ParakeetStatusSource | undefined>(
+		undefined,
+	);
+	// Leaving the server, or closing Settings, ends its install's polling and
+	// stops anything still in flight for that server from touching the page.
+	useEffect(
+		() => () => {
+			const source = parakeetStatusSourceRef.current;
+			parakeetStatusSourceRef.current = undefined;
+			if (source?.poll !== undefined) clearTimeout(source.poll);
+			setIsInstallingParakeet(false);
+			setParakeetStatus(null);
+		},
+		[serverAiClient],
+	);
 	const [dictationMicrophoneDevices, setDictationMicrophoneDevices] = useState<
 		MicrophoneDeviceOption[]
 	>([]);
@@ -1000,13 +1027,18 @@ export function SettingsWindow({
 				}
 			});
 
+		const parakeetLoad: ParakeetStatusSource = { settled: false };
+		parakeetStatusSourceRef.current = parakeetLoad;
+		const parakeetLoadCurrent = () =>
+			isMounted && parakeetStatusSourceRef.current === parakeetLoad;
 		void serverAiClient
 			?.dictationRuntimeStatus()
 			?.then((status) => {
-				if (isMounted) setParakeetStatus(toParakeetRuntimeStatus(status));
+				if (parakeetLoadCurrent())
+					setParakeetStatus(toParakeetRuntimeStatus(status));
 			})
 			.catch((error) => {
-				if (isMounted) {
+				if (parakeetLoadCurrent()) {
 					setParakeetStatus({
 						model: 'mlx-community/parakeet-tdt-0.6b-v3',
 						state: 'error',
@@ -1592,6 +1624,10 @@ export function SettingsWindow({
 	};
 
 	const installParakeet = async () => {
+		const install: ParakeetStatusSource = { settled: false };
+		parakeetStatusSourceRef.current = install;
+		// Settings left this server, closed, or started another install.
+		const current = () => parakeetStatusSourceRef.current === install;
 		setIsInstallingParakeet(true);
 		setParakeetStatus({
 			model: 'mlx-community/parakeet-tdt-0.6b-v3',
@@ -1599,30 +1635,45 @@ export function SettingsWindow({
 			progress: 0,
 			message: 'Starting on-device setup…',
 		});
-		let statusPoll: ReturnType<typeof setInterval> | undefined;
 		try {
 			if (serverAiClient === undefined)
 				throw new Error('Dictation runtime management is unavailable.');
-			statusPoll = setInterval(() => {
-				void serverAiClient
-					.dictationRuntimeStatus()
-					.then((status) => setParakeetStatus(toParakeetRuntimeStatus(status)))
-					.catch(() => {
-						// The install request owns final error reporting.
-					});
-			}, 500);
-			setParakeetStatus(
-				toParakeetRuntimeStatus(await serverAiClient.installDictationRuntime()),
-			);
+			const client = serverAiClient;
+			// One poll at a time, each sent after the last answered, so answers
+			// arrive in order and a slow server does not collect a backlog.
+			const pollAfterDelay = () => {
+				install.poll = setTimeout(() => {
+					void client
+						.dictationRuntimeStatus()
+						.then((status) => {
+							// A poll that answers after the install did saw an
+							// older state than the install's own answer.
+							if (!install.settled && current())
+								setParakeetStatus(toParakeetRuntimeStatus(status));
+						})
+						.catch(() => {
+							// The install request owns final error reporting.
+						})
+						.finally(() => {
+							if (!install.settled && current()) pollAfterDelay();
+						});
+				}, 500);
+			};
+			pollAfterDelay();
+			const status = await client.installDictationRuntime();
+			install.settled = true;
+			if (current()) setParakeetStatus(toParakeetRuntimeStatus(status));
 		} catch (error) {
-			setParakeetStatus({
-				model: 'mlx-community/parakeet-tdt-0.6b-v3',
-				state: 'error',
-				message: error instanceof Error ? error.message : String(error),
-			});
+			install.settled = true;
+			if (current())
+				setParakeetStatus({
+					model: 'mlx-community/parakeet-tdt-0.6b-v3',
+					state: 'error',
+					message: error instanceof Error ? error.message : String(error),
+				});
 		} finally {
-			if (statusPoll !== undefined) clearInterval(statusPoll);
-			setIsInstallingParakeet(false);
+			if (install.poll !== undefined) clearTimeout(install.poll);
+			if (current()) setIsInstallingParakeet(false);
 		}
 	};
 
@@ -2025,7 +2076,12 @@ export function SettingsWindow({
 						action={
 							<Button
 								busy={isInstallingParakeet}
-								off={state === 'unsupported'}
+								// An install this page did not start is still running
+								// on the server; a second one must not start.
+								off={
+									state === 'unsupported' ||
+									(state === 'installing' && !isInstallingParakeet)
+								}
 								onClick={() => void installParakeet()}
 							>
 								{state === 'ready' ? 'Reinstall' : 'Install engine and model'}
