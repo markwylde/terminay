@@ -16,4 +16,4 @@
 
 ## 4. Deliver
 
-- [ ] 4.1 Open the PR on origin with `tea` ("Closes #751") and read back every CI status until each is `success` or `skipped`.
+- [x] 4.1 Open the PR on origin with `tea` ("Closes #751") and read back every CI status until each is `success` or `skipped`.
