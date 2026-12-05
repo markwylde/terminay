@@ -117,5 +117,9 @@ export async function runDesktopShutdown(
 export function abandonDesktopShutdown(
 	services: Pick<DesktopShutdownServices, 'endTerminals' | 'mcpHost'>,
 ): void {
-	if (services.endTerminals) services.mcpHost?.forgetSaved();
+	if (!services.endTerminals || services.mcpHost === null) return;
+	// The hang may have come before persisting stopped; a capability change
+	// during teardown must not write the saved copy back.
+	services.mcpHost.stopPersisting();
+	services.mcpHost.forgetSaved();
 }

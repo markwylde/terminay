@@ -152,7 +152,7 @@ test('several failures in ending terminals are each recorded', async () => {
 test('abandoning shutdown at its deadline forgets saved capabilities only when ending terminals (#740)', () => {
 	const ending = harness({ endTerminals: true });
 	abandonDesktopShutdown(ending.services);
-	assert.deepEqual(ending.calls, ['mcp.forgetSaved']);
+	assert.deepEqual(ending.calls, ['mcp.stopPersisting', 'mcp.forgetSaved']);
 
 	const keeping = harness({ endTerminals: false });
 	abandonDesktopShutdown(keeping.services);

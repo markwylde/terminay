@@ -6,8 +6,9 @@ The desktop's graceful quit holds Electron's `before-quit` until `runDesktopShut
 
 ## What Changes
 
-- Desktop graceful shutdown has an overall deadline of 10 seconds from when shutdown begins (after any quit confirmation). When it passes, Desktop logs the overrun and stops holding the quit, whatever is still pending.
-- When the person chose to end terminals, the MCP capabilities saved for terminals are forgotten at the deadline too, so a hung terminal-ending step cannot leave them to be restored on the next start. This bounds the in-flight `quit-ends-terminals-despite-failures` requirement that every step completes: steps are still all attempted, but the quit no longer waits past the deadline for them.
+- Desktop graceful shutdown has an overall deadline of 15 seconds from when shutdown begins (after any quit confirmation). When it passes, Desktop logs the overrun and stops holding the quit, whatever is still pending.
+- The issue suggested about 10 seconds; 15 seconds is chosen because a healthy Quit and End Terminals can spend about 9 seconds in kill grace periods alone.
+- When the person chose to end terminals, saving MCP capabilities stops and those saved for terminals are forgotten at the deadline too, so a hung terminal-ending step cannot leave them to be restored on the next start. This bounds the in-flight `quit-ends-terminals-despite-failures` requirement that every step completes: steps are still all attempted, but the quit no longer waits past the deadline for them.
 - Once the deadline has passed, a later quit is not cancelled.
 - A shutdown that settles after the deadline does not quit a second time; a late failure is still logged.
 - A shutdown that settles in time quits at once, as now; the deadline timer is cleared and never holds the process open.

@@ -11,8 +11,21 @@ export interface GracefulQuitTimers {
   clearTimeout(handle: unknown): void
 }
 
-/** How long a quit is held for graceful shutdown before Desktop quits anyway. */
-export const GRACEFUL_QUIT_DEADLINE_MS = 10_000
+/**
+ * How long a quit is held for graceful shutdown before Desktop quits anyway.
+ * A healthy Quit and End Terminals can spend about 9 s in kill grace periods
+ * alone (terminal service 2 s, session holder 2 s, server desktop 5 s), so the
+ * deadline leaves headroom above that.
+ */
+export const GRACEFUL_QUIT_DEADLINE_MS = 15_000
+
+/** Reported when graceful shutdown is abandoned at its deadline. */
+export class GracefulQuitDeadlineError extends Error {
+  constructor(readonly deadlineMs: number) {
+    super(`Graceful shutdown did not finish within ${deadlineMs} ms; quitting anyway.`)
+    this.name = 'GracefulQuitDeadlineError'
+  }
+}
 
 const systemTimers: GracefulQuitTimers = {
   setTimeout: (callback, ms) => {
@@ -64,14 +77,16 @@ export function createGracefulQuitHandler(options: {
       if (cleanupComplete) return
       cleanupComplete = true
       timers.clearTimeout(deadline)
-      options.app.quit()
+      try {
+        options.app.quit()
+      } catch (error) {
+        reportError(error)
+      }
     }
 
     deadline = timers.setTimeout(() => {
       if (cleanupComplete) return
-      reportError(
-        new Error(`Graceful shutdown did not finish within ${deadlineMs} ms; quitting anyway.`),
-      )
+      reportError(new GracefulQuitDeadlineError(deadlineMs))
       try {
         options.onDeadline?.()
       } catch (error) {
