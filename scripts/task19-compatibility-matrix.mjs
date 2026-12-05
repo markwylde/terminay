@@ -166,7 +166,7 @@ const featureRows = [
 		id: 'recordings',
 		spec: 'openspec/changes/archive/2026-07-27-server-recordings/tasks.md',
 		evidence: [
-			'packages/client-core/test/recordings.test.mjs',
+			'packages/server-core/test/recordings-client.test.mjs',
 			'packages/server-core/test/recordingService.test.mjs',
 			'packages/responsive-ui/test/ui.test.mjs',
 			'e2e/recordings.spec.ts',
