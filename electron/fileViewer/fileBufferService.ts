@@ -73,7 +73,7 @@ export class FileBufferService {
 
     const tempPath = path.join(
       path.dirname(scoped.canonicalPath),
-      `.${path.basename(scoped.canonicalPath)}.${randomUUID()}.tmp`,
+      `.terminay-save-${randomUUID()}.tmp`,
     )
     const source = await open(scoped.canonicalPath, 'r')
     let destination: Awaited<ReturnType<typeof open>> | null = null
