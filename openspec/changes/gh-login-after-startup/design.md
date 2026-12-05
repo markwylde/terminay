@@ -52,11 +52,23 @@ host boundary.
   no watch after the watch failed to arm.
 - **A failed read is never kept.** A read that rejects clears the cache, if it
   is still the cached one, so a late failure cannot discard a newer read.
-- **One `invalidate` for change, replace and error.** The watch callback drops
-  the cache, the `gh auth token` results, `rejectedGh`, `'file'` rejections and
-  non-environment `lastSource` entries, then closes and forgets the watcher
-  (forget first, close in `try`, so a throwing `close` cannot skip the reset).
-  The next lookup arms a fresh watch on the file now at the path.
+- **A watch event re-reads; a new file version resets.** The watch callback
+  only drops the cached hosts and the watcher (forget first, close in `try`, so
+  a throwing `close` cannot skip the reset); the next lookup arms a fresh watch
+  on the file now at the path and reads it. Whether the file was written is
+  decided by its version (mtime, size and inode, taken before the read): a new
+  version, or the file reappearing, clears the `gh auth token` results,
+  `rejectedGh`, `'file'` rejections and non-environment `lastSource`. Chosen
+  over resetting on every event because a watch can fire without a write (on
+  Windows, libuv also reports last-access updates, so the store's own read
+  could fire it), which would re-run `gh` and break ADR-0063's once-per-host
+  bound; and over comparing text, because `gh auth login` may renew a keychain
+  token while writing identical bytes, which must still let `gh` run once more.
+  The same check runs on every read, so with no live watch a rewritten file
+  still lifts rejections and asks `gh` again.
+- **A rejection started before a change is not applied after it.** A `gh`
+  rejection is recorded when the pending `gh auth token` settles; a generation
+  counter, bumped on each change, drops it if the file changed meanwhile.
 - **A watch error is a change.** The adapter in `index.ts` forwards `error` to
   the same callback (`watcher.on('error', onChange)`), as `terminay-gitea`
   does, so watcher lifecycle stays in the store.

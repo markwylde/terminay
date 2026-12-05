@@ -168,15 +168,23 @@ type Source = 'env' | 'file' | 'gh';
  * a watch on it is live, and the watch is set up before the file is read, so no
  * change is missed; a change, replacement or watch error drops both. A failed
  * read is never kept: a file that is missing now, such as before
- * `gh auth login` has run, is read again on the next lookup. `gh auth token` runs only for a host the
- * file lists without a token (the token is in the keychain), at most once
- * until that token is rejected or the file changes, and never from a refresh
- * that already holds a token (ADR-0063).
+ * `gh auth login` has run, is read again on the next lookup. The file counts as
+ * changed when its `version` differs from the last read's, whether or not a
+ * watch saw it. `gh auth token` runs only for a host the file lists without a
+ * token (the token is in the keychain), at most once until that token is
+ * rejected or the file changes, and never from a refresh that already holds a
+ * token (ADR-0063).
  */
 export function createCliTokenStore(options: {
 	env: NodeJS.ProcessEnv;
 	path: string;
 	readFile: (path: string) => Promise<string>;
+	/**
+	 * A value that changes whenever the file is written, such as its mtime,
+	 * size and inode; reading the file must not change it. Without it the
+	 * file's text stands in.
+	 */
+	version?: (path: string) => Promise<string>;
 	/** Watch the file; call `onChange` on any change or watcher error. */
 	watch?: (path: string, onChange: () => void) => { close(): void } | undefined;
 	ghToken: GhTokenCommand;
@@ -191,6 +199,10 @@ export function createCliTokenStore(options: {
 	/** Tokens from `gh` that their host rejected. */
 	const rejectedGh = new Map<string, Set<string>>();
 	const lastSource = new Map<string, Source>();
+	/** The version of the last successful read; undefined after a failed one. */
+	let lastVersion: string | undefined;
+	/** Counts changes, so a rejection begun before one is not applied after it. */
+	let generation = 0;
 
 	const dropWatch = () => {
 		const current = watcher;
@@ -201,17 +213,36 @@ export function createCliTokenStore(options: {
 			/* already closed */
 		}
 	};
-	// hosts.yml changed, was replaced, or can no longer be watched: forget what
-	// was read, and the watch that guarded it, and give tokens taken from the
-	// file or from `gh` a fresh chance with whatever the file now holds.
+	// The watch fired or failed: forget what was read, and the watch that
+	// guarded it. Whether the file really changed is decided on the next read.
 	const invalidate = () => {
 		hosts = undefined;
+		dropWatch();
+	};
+	// hosts.yml was written: give tokens taken from the file or from `gh` a
+	// fresh chance with whatever the file now holds.
+	const changed = () => {
+		generation += 1;
 		fromGh.clear();
 		rejectedGh.clear();
 		for (const sources of rejected.values()) sources.delete('file');
 		for (const [origin, source] of lastSource)
 			if (source !== 'env') lastSource.delete(origin);
-		dropWatch();
+	};
+	const readHosts = async (): Promise<Map<string, GhHost>> => {
+		try {
+			// The version is taken first, so a write during the read shows as a
+			// change on the next one rather than being missed.
+			const version = await options.version?.(options.path);
+			const text = await options.readFile(options.path);
+			const current = version ?? text;
+			if (current !== lastVersion) changed();
+			lastVersion = current;
+			return parseGhHosts(text);
+		} catch (error) {
+			lastVersion = undefined;
+			throw error;
+		}
 	};
 	const ensureWatch = () => {
 		if (watcher !== undefined || disposed || options.watch === undefined)
@@ -227,7 +258,7 @@ export function createCliTokenStore(options: {
 		if (hosts !== undefined) return hosts;
 		// Watch before reading, so a change during the read is not missed.
 		ensureWatch();
-		const read = options.readFile(options.path).then(parseGhHosts);
+		const read = readHosts();
 		const result = read.catch(() => new Map<string, GhHost>());
 		if (watcher !== undefined) {
 			hosts = result;
@@ -325,8 +356,10 @@ export function createCliTokenStore(options: {
 				// The answer is cached, so a token it still holds that was
 				// rejected costs one spawn, not one per refresh.
 				const host = ghHostOf(origin);
+				const at = generation;
 				void fromGh.get(host)?.then((token) => {
-					if (token === undefined) return;
+					// hosts.yml changed meanwhile; that lifted this rejection.
+					if (token === undefined || generation !== at) return;
 					let tokens = rejectedGh.get(host);
 					if (tokens === undefined) {
 						tokens = new Set();

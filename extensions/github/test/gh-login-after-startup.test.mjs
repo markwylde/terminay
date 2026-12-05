@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { watch } from 'node:fs';
-import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import {
+	mkdtemp,
+	readFile,
+	rename,
+	rm,
+	stat,
+	writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -19,6 +26,10 @@ async function realStore(t) {
 		env: {},
 		path,
 		readFile: (file) => readFile(file, 'utf8'),
+		version: async (file) => {
+			const { mtimeMs, size, ino } = await stat(file);
+			return `${mtimeMs}:${size}:${ino}`;
+		},
 		watch: (file, onChange) => {
 			const watcher = watch(file, { persistent: false }, onChange);
 			watcher.on('error', onChange);

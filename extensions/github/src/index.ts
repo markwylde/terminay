@@ -1,5 +1,5 @@
 import { watch } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { defineExtension } from '@terminay/extension-api';
 import { createGitHubForgeSource } from './forge.js';
@@ -61,6 +61,10 @@ export default defineExtension({
 				home: homedir(),
 			}),
 			readFile: (path) => readFile(path, 'utf8'),
+			version: async (path) => {
+				const { mtimeMs, size, ino } = await stat(path);
+				return `${mtimeMs}:${size}:${ino}`;
+			},
 			watch: (path, onChange) => {
 				const watcher = watch(path, { persistent: false }, onChange);
 				// A dead watch can't guard the cached hosts; the store drops both.

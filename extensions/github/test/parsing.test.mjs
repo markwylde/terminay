@@ -248,9 +248,12 @@ function cliStore({ env = {}, text = HOSTS_YML, ghTokens = {} } = {}) {
 	const spawns = [];
 	let onChange;
 	let reads = 0;
+	// Each write gives the file a new version, as its mtime would.
+	let version = 0;
 	const store = createCliTokenStore({
 		env,
 		path: '/hosts.yml',
+		version: async () => String(version),
 		readFile: async () => {
 			reads += 1;
 			if (text === null) throw new Error('ENOENT');
@@ -271,6 +274,7 @@ function cliStore({ env = {}, text = HOSTS_YML, ghTokens = {} } = {}) {
 		reads: () => reads,
 		change(next) {
 			text = next;
+			version += 1;
 			onChange();
 		},
 	};
@@ -649,9 +653,11 @@ test('a merged pull request is matched when no open one is, even with its branch
 function watchedStore({ text = null, watchThrows = false } = {}) {
 	const watchers = [];
 	let reads = 0;
+	let version = 0;
 	const store = createCliTokenStore({
 		env: {},
 		path: '/hosts.yml',
+		version: async () => String(version),
 		readFile: async () => {
 			reads += 1;
 			if (text === null) throw new Error('ENOENT');
@@ -671,6 +677,7 @@ function watchedStore({ text = null, watchThrows = false } = {}) {
 		reads: () => reads,
 		set(next) {
 			text = next;
+			version += 1;
 		},
 	};
 }
@@ -723,4 +730,59 @@ test('a rejected hosts.yml token stays unused until the file changes (#755)', as
 	harness.set(HOSTS_YML.replace('gho_active', 'gho_new'));
 	harness.watchers.at(-1).listener();
 	assert.equal(await harness.store.token('https://github.com'), 'gho_new');
+});
+
+test('a watch event that is not a write, such as a read, does not run gh again (#755)', async () => {
+	const { store, spawns, onEvent } = (() => {
+		const spawns = [];
+		let listener;
+		const store = createCliTokenStore({
+			env: {},
+			path: '/hosts.yml',
+			version: async () => 'unchanged',
+			readFile: async () => HOSTS_YML,
+			watch: (_path, onChange) => {
+				listener = onChange;
+				return { close() {} };
+			},
+			ghToken: async (host) => {
+				spawns.push(host);
+				return 'gho_keychain';
+			},
+		});
+		return { store, spawns, onEvent: () => listener() };
+	})();
+	for (let index = 0; index < 5; index += 1) {
+		assert.equal(await store.token('https://ghe.example.com'), 'gho_keychain');
+		onEvent();
+	}
+	assert.deepEqual(spawns, ['ghe.example.com']);
+});
+
+test('without a live watch a rewritten hosts.yml lifts a rejection and asks gh again (#755)', async () => {
+	let text = HOSTS_YML;
+	let version = 0;
+	const spawns = [];
+	const store = createCliTokenStore({
+		env: {},
+		path: '/hosts.yml',
+		version: async () => String(version),
+		readFile: async () => text,
+		watch: () => {
+			throw new Error('ENOSPC');
+		},
+		ghToken: async (host) => {
+			spawns.push(host);
+			return `gho_keychain_${version}`;
+		},
+	});
+	assert.equal(await store.token('https://github.com'), 'gho_active');
+	store.reject('https://github.com');
+	assert.equal(await store.token('https://github.com'), undefined);
+	assert.equal(await store.token('https://ghe.example.com'), 'gho_keychain_0');
+	text = HOSTS_YML.replace('gho_active', 'gho_new');
+	version += 1;
+	assert.equal(await store.token('https://github.com'), 'gho_new');
+	assert.equal(await store.token('https://ghe.example.com'), 'gho_keychain_1');
+	assert.deepEqual(spawns, ['ghe.example.com', 'ghe.example.com']);
 });
