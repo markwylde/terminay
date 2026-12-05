@@ -443,7 +443,7 @@
 	z-index: 1;
 	box-shadow: inset 0 0 0 2px var(--tds-accent);
 }
-.tds-row:has(.tds-row-press:not([aria-disabled="true"])):hover {
+.tds-row:has(.tds-row-press:not([aria-disabled="true"], :disabled)):hover {
 	background-color: var(--tds-hover);
 }
 .tds-row-detail {
@@ -1894,6 +1894,8 @@ textarea.tds-input {
 	font-size: var(--tds-size-small);
 	color: var(--tds-second);
 	white-space: nowrap;
+	display: inline-block;
+	line-height: 1.2;
 }
 .tds-row-press:disabled {
 	cursor: default;

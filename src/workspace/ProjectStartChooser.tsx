@@ -336,8 +336,8 @@ export function ProjectStartChooserView({
 					}
 				>
 					<div className="project-start__panel" onKeyDown={moveFocus}>
-						<Section title="Start">
-							<Form card label="Start">
+						<Section>
+							<Form card label="Ways to start">
 								<Row
 									className="project-start__start"
 									mark={<Icon of={FolderOpen} />}

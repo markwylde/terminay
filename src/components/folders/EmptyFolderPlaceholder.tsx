@@ -72,6 +72,11 @@ export function EmptyFolderPlaceholder() {
 										<Shortcut keys={folder.newTerminalShortcutLabel} />
 									) : undefined
 								}
+								{...(folder.newTerminalShortcutLabel
+									? {
+											pressLabel: `New terminal, ${folder.newTerminalShortcutLabel}`,
+										}
+									: {})}
 								onPress={folder.onNewTerminal}
 								pressData={{
 									'data-terminay-folder-empty-new-terminal': 'true',

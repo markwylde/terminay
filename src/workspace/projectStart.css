@@ -11,7 +11,6 @@
 .project-start__panel {
 	box-sizing: border-box;
 	min-width: 0;
-	padding-bottom: 24px;
 }
 
 /* A start's icon is in the project's colour, as its tab is. */

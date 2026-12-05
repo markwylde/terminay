@@ -758,8 +758,8 @@ function LaunchDemo() {
 	return (
 		<Dark>
 			<Launch title="Start Project 1" aside="On build-server">
-				<Section title="Start">
-					<Form card label="Start">
+				<Section>
+					<Form card label="Ways to start">
 						<Row
 							mark={<Icon of={FolderOpen} />}
 							title="Open a folder"

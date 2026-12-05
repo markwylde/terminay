@@ -11,7 +11,7 @@ markwylde asked for these to be "a bit more centered like VS Code", and said a w
 ## What Changes
 
 - A new shared part, `Launch`, draws a launch page: one column, at most rule 20's 640px measure, centred in its pane from 600px and on the phone edge below it. The column holds a heading, then cards: what the page says sits on its card, and its starts are rows in that card. Shortcuts in those rows use a new shared `Shortcut`. `Row` gains `pressRef` and `disabled` so a start can take focus and wait while a choice is committed.
-- The **start chooser** becomes a launch page. "Open a folder" and "Home directory" become rows with their icons and a second line, in a Start card, and Recent projects is a card in the same column, so every row's Forget sits within 640px of its name.
+- The **start chooser** becomes a launch page. "Open a folder" and "Home directory" become rows with their icons and a second line, in one card, and Recent projects is a card in the same column, so every row's Forget sits within 640px of its name.
 - **Home with no tabs** becomes a launch page: heading Home, a card saying nothing is open, the sections as rows, and Search with its shortcut.
 - **An empty folder** becomes a launch page: the folder's name, and a card saying "No terminals are open in this folder." with New terminal as a row with its shortcut (and, for a linked folder, the path it starts in), drawn the same as every other start. The lone blue button and its one-off key chip go.
 - Rules 1, 3, 16, 20 and 41 gain the launch page, the `terminay-ui` skill points to `Launch`, and the visual guide's exceptions table lists "A launch page centres one 640px column" with markwylde's say from #808.

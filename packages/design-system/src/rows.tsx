@@ -43,7 +43,7 @@ export type RowProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
 	pressLabel?: string;
 	/** The press button, to focus it, as a page that starts there does. */
 	pressRef?: Ref<HTMLButtonElement>;
-	/** Unavailable for now, as while a choice is being made. Unlike `off`, it keeps the second line. */
+	/** Unavailable for now, as while a choice is being made: out of the tab order and with no hover. Unlike `off`, it keeps the second line. */
 	disabled?: boolean;
 };
 
