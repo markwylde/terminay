@@ -118,17 +118,15 @@ A change to a bot's profile or agent settings SHALL apply to sessions that start
 
 A bot's settings SHALL be divided between two Configure tabs:
 
-- **Profile**: who the bot is and how it behaves. It SHALL hold an Identity card (name, avatar, description, instructions), a Behaviour card (Investigate failures, Remember rules), the Save for those settings, and Delete.
+- **Profile**: who the bot is and how it behaves. It SHALL hold an Identity card (name, avatar, description, instructions), a Behaviour card (Investigate failures, Remember rules), and Delete. It SHALL have no Save button.
 - **Agent**: how the bot's agent runs. It SHALL hold an Agent card (agent, model, approval mode), the Sign-in card (see bot-environment), and an Access card (Terminay MCP access, Other bots).
 
 No setting SHALL appear on both tabs. In the list of Configure's places, Agent SHALL name the bot's agent and model.
 
-Profile SHALL keep its changes until the user saves them, and SHALL say when there are unsaved changes. Each setting on the Agent tab SHALL save as it changes, sending only that setting, so it never undoes unsaved or saved changes on Profile; Profile's Save SHALL send only Profile's settings. When an Agent tab save fails, the setting SHALL show its saved value again, with a message at that setting that says it did not change and why, until a later save works.
-
 #### Scenario: Agent settings are not on Profile
 
 - **WHEN** a user opens a bot's Profile
-- **THEN** it shows Identity, Behaviour, Save and Delete, and no agent, model, approval mode, sign-in, Terminay MCP access or Other bots setting
+- **THEN** it shows Identity, Behaviour and Delete, and no Save button and no agent, model, approval mode, sign-in, Terminay MCP access or Other bots setting
 
 #### Scenario: Agent tab holds the agent's settings
 
@@ -147,8 +145,8 @@ Profile SHALL keep its changes until the user saves them, and SHALL say when the
 
 #### Scenario: Profile and Agent changes together
 
-- **WHEN** a user changes a bot's approval mode on the Agent tab, and then edits and saves its name on Profile
-- **THEN** the Agent tab's save sends only the approval mode, Profile's save sends no agent setting, and the bot has both the new approval mode and the new name
+- **WHEN** a user changes a bot's approval mode on the Agent tab, and then edits its name on Profile
+- **THEN** the Agent tab's save sends only the approval mode, Profile's save sends the name and no other Profile or Agent setting, and the bot has both the new approval mode and the new name
 
 ### Requirement: Bot authority
 
