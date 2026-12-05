@@ -290,3 +290,26 @@ test('the GH_HOST enterprise account is reported with its environment token, and
 	assert.ok(calls.every((call) => call.url === 'https://ghe.internal/api/graphql' && call.authorization === 'bearer ghe-env'));
 	assert.equal(await store.token('https://evil.example'), undefined);
 });
+
+test('an account switched in gh is listed as the new account, not the old one (#755)', async () => {
+	let hosts = 'github.com:\n    oauth_token: gho_old\n    user: old\n';
+	const store = createCliTokenStore({
+		env: {},
+		path: '/hosts.yml',
+		readFile: async () => hosts,
+		ghToken: async () => undefined,
+	});
+	const { fetch } = graphqlFetch((body) => {
+		if (!body.query.includes('viewer')) return {};
+		return { viewer: { login: calls.at(-1).authorization === 'bearer gho_new' ? 'new' : 'old', organizations: { nodes: [] } } };
+	});
+	const calls = [];
+	const recording = async (url, init) => {
+		calls.push({ authorization: init.headers.authorization });
+		return fetch(url, init);
+	};
+	const source = createGitHubForgeSource({ fetch: recording, probe: { isGitHub: async () => true }, cli: store, credentials: credentials() });
+	assert.deepEqual((await source.accounts(signal)).map((account) => account.login), ['old']);
+	hosts = 'github.com:\n    oauth_token: gho_new\n    user: new\n';
+	assert.deepEqual((await source.accounts(signal)).map((account) => account.login), ['new']);
+});

@@ -164,8 +164,11 @@ export interface CliTokenStore {
 type Source = 'env' | 'file' | 'gh';
 
 /**
- * Credentials `gh` already has, held in memory. `hosts.yml` is read once and
- * again only when it changes on disk. `gh auth token` runs only for a host the
+ * Credentials `gh` already has, held in memory. `hosts.yml` is kept only while
+ * a watch on it is live, and the watch is set up before the file is read, so no
+ * change is missed; a change, replacement or watch error drops both. A failed
+ * read is never kept: a file that is missing now, such as before
+ * `gh auth login` has run, is read again on the next lookup. `gh auth token` runs only for a host the
  * file lists without a token (the token is in the keychain), at most once
  * until that token is rejected or the file changes, and never from a refresh
  * that already holds a token (ADR-0063).
@@ -174,6 +177,7 @@ export function createCliTokenStore(options: {
 	env: NodeJS.ProcessEnv;
 	path: string;
 	readFile: (path: string) => Promise<string>;
+	/** Watch the file; call `onChange` on any change or watcher error. */
 	watch?: (path: string, onChange: () => void) => { close(): void } | undefined;
 	ghToken: GhTokenCommand;
 }): CliTokenStore {
@@ -188,25 +192,52 @@ export function createCliTokenStore(options: {
 	const rejectedGh = new Map<string, Set<string>>();
 	const lastSource = new Map<string, Source>();
 
+	const dropWatch = () => {
+		const current = watcher;
+		watcher = undefined;
+		try {
+			current?.close();
+		} catch {
+			/* already closed */
+		}
+	};
+	// hosts.yml changed, was replaced, or can no longer be watched: forget what
+	// was read, and the watch that guarded it, and give tokens taken from the
+	// file or from `gh` a fresh chance with whatever the file now holds.
+	const invalidate = () => {
+		hosts = undefined;
+		fromGh.clear();
+		rejectedGh.clear();
+		for (const sources of rejected.values()) sources.delete('file');
+		for (const [origin, source] of lastSource)
+			if (source !== 'env') lastSource.delete(origin);
+		dropWatch();
+	};
+	const ensureWatch = () => {
+		if (watcher !== undefined || disposed || options.watch === undefined)
+			return;
+		try {
+			watcher = options.watch(options.path, invalidate);
+		} catch {
+			// Typically the file does not exist yet.
+			watcher = undefined;
+		}
+	};
 	const load = (): Promise<Map<string, GhHost>> => {
-		hosts ??= options
-			.readFile(options.path)
-			.then((text) => {
-				if (watcher === undefined && !disposed && options.watch !== undefined)
-					try {
-						watcher = options.watch(options.path, () => {
-							hosts = undefined;
-							fromGh.clear();
-							rejectedGh.clear();
-							for (const sources of rejected.values()) sources.delete('file');
-						});
-					} catch {
-						/* without a watch the hosts read at start stay in use */
-					}
-				return parseGhHosts(text);
-			})
-			.catch(() => new Map());
-		return hosts;
+		if (hosts !== undefined) return hosts;
+		// Watch before reading, so a change during the read is not missed.
+		ensureWatch();
+		const read = options.readFile(options.path).then(parseGhHosts);
+		const result = read.catch(() => new Map<string, GhHost>());
+		if (watcher !== undefined) {
+			hosts = result;
+			// A failed read is not kept; an event during the read has already
+			// cleared `hosts`, so a stale result is not kept either.
+			read.catch(() => {
+				if (hosts === result) hosts = undefined;
+			});
+		}
+		return result;
 	};
 
 	/** Hosts the enterprise environment token may go to: GH_HOST and hosts.yml's. */
@@ -315,8 +346,7 @@ export function createCliTokenStore(options: {
 		},
 		dispose() {
 			disposed = true;
-			watcher?.close();
-			watcher = undefined;
+			dropWatch();
 		},
 	};
 }

@@ -156,7 +156,8 @@ export function createGitHubForgeSource(options: GitHubForgeOptions): ForgeSourc
 } {
 	const now = options.now ?? Date.now;
 	const knownOrigins = new Set<string>();
-	const viewers = new Map<string, Viewer>();
+	/** Who each origin's token belongs to, kept with the token it was asked with. */
+	const viewers = new Map<string, { token: string; viewer: Viewer }>();
 	const notBefore = new Map<string, number>();
 
 	const credential = async (origin: string): Promise<Credential | undefined> => {
@@ -223,8 +224,9 @@ export function createGitHubForgeSource(options: GitHubForgeOptions): ForgeSourc
 	};
 
 	const viewer = async (origin: string, token: string, signal: AbortSignal): Promise<Viewer> => {
+		// A different token (an account switched in gh) is asked again.
 		const known = viewers.get(origin);
-		if (known !== undefined) return known;
+		if (known !== undefined && known.token === token) return known.viewer;
 		const { data } = await graphql(origin, VIEWER_QUERY, {}, token, signal);
 		const value = data.viewer as { login?: unknown; organizations?: { nodes?: unknown } } | undefined;
 		if (typeof value?.login !== 'string' || value.login.length === 0)
@@ -239,7 +241,7 @@ export function createGitHubForgeSource(options: GitHubForgeOptions): ForgeSourc
 					.filter((login): login is string => typeof login === 'string' && login.length > 0),
 			].slice(0, 50),
 		};
-		viewers.set(origin, result);
+		viewers.set(origin, { token, viewer: result });
 		return result;
 	};
 

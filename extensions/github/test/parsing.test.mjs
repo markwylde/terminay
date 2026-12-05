@@ -644,3 +644,83 @@ test('a merged pull request is matched when no open one is, even with its branch
 	);
 	assert.equal(toProperties(null, 'feat/x', 'owner', 'repo', [fork]), null);
 });
+
+/** A store whose watch is recorded, so tests can fire changes and errors. */
+function watchedStore({ text = null, watchThrows = false } = {}) {
+	const watchers = [];
+	let reads = 0;
+	const store = createCliTokenStore({
+		env: {},
+		path: '/hosts.yml',
+		readFile: async () => {
+			reads += 1;
+			if (text === null) throw new Error('ENOENT');
+			return text;
+		},
+		watch: (_path, listener) => {
+			if (watchThrows) throw new Error('ENOENT');
+			const watcher = { listener, closed: false, close() { this.closed = true; } };
+			watchers.push(watcher);
+			return watcher;
+		},
+		ghToken: async () => undefined,
+	});
+	return {
+		store,
+		watchers,
+		reads: () => reads,
+		set(next) {
+			text = next;
+		},
+	};
+}
+
+test('a failed hosts.yml read is not kept: the next lookup reads it again (#755)', async () => {
+	const harness = watchedStore();
+	assert.equal(await harness.store.token('https://github.com'), undefined);
+	assert.deepEqual(await harness.store.origins(), []);
+	harness.set(HOSTS_YML);
+	assert.equal(await harness.store.token('https://github.com'), 'gho_active');
+	// Read and kept once it succeeded under a live watch.
+	const reads = harness.reads();
+	assert.equal(await harness.store.token('https://github.com'), 'gho_active');
+	assert.equal(harness.reads(), reads);
+});
+
+test('without a live watch hosts.yml is read on every lookup (#755)', async () => {
+	const harness = watchedStore({ text: HOSTS_YML, watchThrows: true });
+	assert.equal(await harness.store.token('https://github.com'), 'gho_active');
+	harness.set(HOSTS_YML.replace('gho_active', 'gho_new'));
+	assert.equal(await harness.store.token('https://github.com'), 'gho_new');
+});
+
+test('a change closes the watch, and the next lookup watches the new file (#755)', async () => {
+	const harness = watchedStore({ text: HOSTS_YML });
+	assert.equal(await harness.store.token('https://github.com'), 'gho_active');
+	for (const token of ['gho_second', 'gho_third']) {
+		harness.set(HOSTS_YML.replace('gho_active', token));
+		harness.watchers.at(-1).listener();
+		assert.equal(harness.watchers.at(-1).closed, true);
+		assert.equal(await harness.store.token('https://github.com'), token);
+	}
+	assert.equal(harness.watchers.length, 3);
+	assert.equal(harness.watchers.at(-1).closed, false);
+});
+
+test('a watch error drops the cache like a change (#755)', async () => {
+	const harness = watchedStore({ text: HOSTS_YML });
+	assert.equal(await harness.store.token('https://github.com'), 'gho_active');
+	harness.set(null);
+	harness.watchers[0].listener(); // index.ts forwards `error` here
+	assert.equal(await harness.store.token('https://github.com'), undefined);
+});
+
+test('a rejected hosts.yml token stays unused until the file changes (#755)', async () => {
+	const harness = watchedStore({ text: HOSTS_YML });
+	assert.equal(await harness.store.token('https://github.com'), 'gho_active');
+	harness.store.reject('https://github.com');
+	assert.equal(await harness.store.token('https://github.com'), undefined);
+	harness.set(HOSTS_YML.replace('gho_active', 'gho_new'));
+	harness.watchers.at(-1).listener();
+	assert.equal(await harness.store.token('https://github.com'), 'gho_new');
+});
