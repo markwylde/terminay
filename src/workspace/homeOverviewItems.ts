@@ -524,11 +524,11 @@ export function buildBotItems(
 						: { nextTrigger: entry.nextTrigger }),
 				}),
 			)
+			// Bots of equal activity keep the order they were given, which is
+			// each server's own bot order (the sort is stable).
 			.sort(
 				(left, right) =>
-					ACTIVITY_ORDER[left.activity] - ACTIVITY_ORDER[right.activity] ||
-					left.bot.name.localeCompare(right.bot.name) ||
-					left.key.localeCompare(right.key),
+					ACTIVITY_ORDER[left.activity] - ACTIVITY_ORDER[right.activity],
 			),
 	);
 }

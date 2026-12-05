@@ -1210,3 +1210,65 @@ test('a bot post is published as a notification only to bot-authorized clients, 
 	await writer.client.command('notifications.dismiss', { id: left.id, botId: bot.id });
 	await eventually(() => snapshot(writer), (rows) => rows.length === 0);
 });
+
+test('bots.reorder over the connection is stored, announced, gated and refused for restricted clients', {
+	timeout: 30000,
+}, async (t) => {
+	const r = await setup(t),
+		c = await r.connect();
+	assert.ok(c.hello.capabilities.includes('bots.order.v1'));
+	const saved = [];
+	for (const name of ['Ada', 'Bea', 'Cal'])
+		saved.push(await c.bots.save({ name, agentId: agent.id }));
+	const other = await r.connect({ clientId: 'second', authScope: 'write' });
+	const subscription = await other.client.subscribe('bots.reordered');
+	t.after(() => subscription.unsubscribe());
+	const seen = [];
+	subscription.onEvent((event) => seen.push(event.payload));
+	const ids = [saved[2].id, saved[0].id, saved[1].id];
+	const { revision } = await c.bots.reorder(ids);
+	assert.deepEqual(
+		(await other.bots.list()).bots.map((bot) => bot.name),
+		['Cal', 'Ada', 'Bea'],
+	);
+	for (let n = 0; n < 100 && seen.length === 0; n++)
+		await new Promise((resolve) => setTimeout(resolve, 20));
+	assert.deepEqual(seen, [{ revision }]);
+	await assert.rejects(
+		c.bots.reorder([saved[0].id, saved[1].id]),
+		(e) => e.cause?.code === 'conflict' || e.code === 'conflict',
+	);
+	for (const botIds of ['nope', [''], [123], ['x'.repeat(13)]])
+		await assert.rejects(
+			c.client.command('bots.reorder', { botIds }),
+			(e) => e.code === 'validation',
+		);
+	// A project-bound authorization cannot reorder either.
+	const project = await r.connect({
+		clientId: 'project',
+		authScope: 'admin',
+		claims: { projectId: 'p' },
+	});
+	await assert.rejects(
+		project.client.command('bots.reorder', { botIds: ids }),
+		(e) => e.code === 'forbidden',
+	);
+	for (const identity of [
+		{ clientId: 'read', authScope: 'read' },
+		{ clientId: 'bound', authScope: 'write', claims: { capabilityId: 'cap' } },
+	]) {
+		const restricted = await r.connect(identity);
+		await assert.rejects(
+			restricted.client.command('bots.reorder', { botIds: [...ids].reverse() }),
+			(e) => e.code === 'forbidden',
+		);
+		await assert.rejects(
+			restricted.client.subscribe('bots.reordered'),
+			(e) => e.code === 'forbidden',
+		);
+	}
+	assert.deepEqual(
+		(await c.bots.list()).bots.map((bot) => bot.name),
+		['Cal', 'Ada', 'Bea'],
+	);
+});

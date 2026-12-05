@@ -526,6 +526,25 @@ export class BotsClient {
 			throw new TypeError('invalid saved bot');
 		return this.get(result.botId, options);
 	}
+	/**
+	 * Puts the server's bots in the order named. The ids must be exactly the
+	 * server's bots, or the server refuses with a conflict (ADR-0181).
+	 */
+	async reorder(
+		botIds: readonly string[],
+		options: CommandOptions = {},
+	): Promise<{ revision: number }> {
+		const result = record(
+			await this.transport.command(
+				op.reorder,
+				{ botIds: [...botIds] },
+				options,
+			),
+		);
+		if (!Number.isSafeInteger(result.revision))
+			throw new TypeError('invalid bot reorder result');
+		return { revision: result.revision as number };
+	}
 	async remove(
 		botId: string,
 		deleteHome = false,
@@ -717,6 +736,25 @@ export class BotsClient {
 			closed = true;
 			await this.transport.command(op.unwatchMemories, { watchId }, options);
 		};
+	}
+	/** Called when the server's bot order changes; re-read the list. */
+	watchOrder(
+		listener: (value: { revision: number }) => void,
+		onResync?: () => void,
+	): () => void {
+		return this.transport.subscribe(
+			BOT_EVENTS.reordered,
+			(value) => {
+				const r = record(value);
+				if (
+					!Number.isSafeInteger(r.revision) ||
+					Object.keys(r).some((k) => k !== 'revision')
+				)
+					throw new TypeError('invalid bot order invalidation');
+				listener({ revision: r.revision as number });
+			},
+			onResync,
+		);
 	}
 	watch(
 		listener: (value: BotInvalidation) => void,

@@ -2030,6 +2030,10 @@ export function createServerCoreComposition(
 		eventJournal.publishTransient('bots.changed', { botId, revision });
 	};
 	options.bots?.on('changed', botChanged);
+	const botsReordered = ({ revision }: { revision: number }) => {
+		eventJournal.publishTransient('bots.reordered', { revision });
+	};
+	options.bots?.on('reordered', botsReordered);
 	const botMessagesChanged = ({
 		botId,
 		sequence,
@@ -2535,6 +2539,7 @@ export function createServerCoreComposition(
 			await attempt(async () => {
 				botNotifications?.close();
 				options.bots?.off('changed', botChanged);
+				options.bots?.off('reordered', botsReordered);
 				options.bots?.off('messages-changed', botMessagesChanged);
 				options.bots?.off('engine-changed', botEngineChanged);
 				await options.bots?.shutdown();
@@ -2935,7 +2940,8 @@ function uniqueCapabilities(
 				(capability) =>
 					capability !== FEATURE_CAPABILITIES.serverDesktop &&
 					((capability !== FEATURE_CAPABILITIES.bots &&
-						capability !== FEATURE_CAPABILITIES.botSources) ||
+						capability !== FEATURE_CAPABILITIES.botSources &&
+						capability !== FEATURE_CAPABILITIES.botOrder) ||
 						options.bots !== undefined),
 			),
 			...(options.serverDesktop === undefined
@@ -2974,7 +2980,11 @@ function uniqueCapabilities(
 				: [FEATURE_CAPABILITIES.terminalLaunchers]),
 			...(options.bots === undefined
 				? []
-				: [FEATURE_CAPABILITIES.bots, FEATURE_CAPABILITIES.botSources]),
+				: [
+						FEATURE_CAPABILITIES.bots,
+						FEATURE_CAPABILITIES.botSources,
+						FEATURE_CAPABILITIES.botOrder,
+					]),
 			...(options.macros === undefined ? [] : [FEATURE_CAPABILITIES.macros]),
 			...(options.workflows === undefined
 				? []

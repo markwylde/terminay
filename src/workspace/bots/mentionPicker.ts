@@ -51,17 +51,12 @@ export function mentionMatches<T extends BotMentionCandidate>(
 		if (n.includes(q)) return 2;
 		return -1;
 	};
+	// Equal matches keep the server's bot order (the sort is stable).
 	return bots
 		.filter((bot) => bot.id !== hostId && bot.name.length > 0)
 		.map((bot) => ({ bot, rank: rank(bot.name) }))
 		.filter((entry) => entry.rank !== -1)
-		.sort(
-			(a, b) =>
-				a.rank - b.rank ||
-				a.bot.name.localeCompare(b.bot.name, undefined, {
-					sensitivity: 'base',
-				}),
-		)
+		.sort((a, b) => a.rank - b.rank)
 		.slice(0, MENTION_PICKER_ROWS)
 		.map((entry) => entry.bot);
 }

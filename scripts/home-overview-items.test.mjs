@@ -365,6 +365,17 @@ test('bots lead with those that need the user and expose the soonest trigger', (
 	assert.equal(overview.bots.nextTrigger?.nextTrigger.name, 'Hourly');
 });
 
+test("bots of equal activity keep the server's bot order", () => {
+	const overview = buildHomeOverview({
+		sources: [source()],
+		bots: [bot('Cal'), bot('Ada'), bot('Bea')],
+	});
+	assert.deepEqual(
+		overview.bots.items.map((item) => item.bot.id),
+		['Cal', 'Ada', 'Bea'],
+	);
+});
+
 test('bot sessions are listed newest first across bots', () => {
 	const overview = buildHomeOverview({
 		sources: [source()],
