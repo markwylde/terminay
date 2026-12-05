@@ -11,4 +11,4 @@
 
 ## 3. Evidence
 
-- [ ] 3.1 Capture before and after screenshots of the bot Profile page and the kitchen-sink card. Verified by the images existing in the E2E output and being uploaded to the pull request.
+- [x] 3.1 Capture before and after screenshots of the bot Profile page and the kitchen-sink card. Verified by the images existing in the E2E output and being uploaded to the pull request.
