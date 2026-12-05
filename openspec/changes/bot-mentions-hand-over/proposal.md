@@ -10,7 +10,7 @@ A user talking to one bot often needs another bot's knowledge. In Quackie's chan
 - Handing over has no deadline. A running host is watched by the existing 15-minute check-ins. When it is holding up a hand-over, the check-in names the waiting bots. A new `mention_hand_over` runtime tool lets the host, or its check-in, let the waiting bots go before the host ends.
 - The rule that bot posts never start executions stays. An @mention in a bot's post starts nothing, so bots cannot ping-pong.
 - **BREAKING (setting):** the **Inspect other bots** switch is replaced by one **Other bots** choice: **Can't see them** (default), **Can read them**, or **Can read them and post**. A bot set to Can read them and post may post anywhere in another bot's channel, top level or in a thread, through `chat_post` with a `botId`. Bots saved with Inspect other bots on load as Can read them.
-- A new ADR records the general rule that nothing waiting on an agent has a deadline: waits are watched by reminders and steering. This includes a hand-over waiting on its host. The ADR supersedes ADR-0149. A second ADR records how one bot reaches another bot's channel, superseding ADR-0138 in part.
+- A new ADR records the general rule that nothing waiting on an agent has a deadline: waits are watched by reminders and steering. The ADR supersedes ADR-0149. It is a design principle. Today's waits on agents (bot turns, background waits, queued work) already follow it, so the only new behaviour is that a hand-over waits on its host without a deadline. A second ADR records how one bot reaches another bot's channel, superseding ADR-0138 in part.
 
 ## Capabilities
 

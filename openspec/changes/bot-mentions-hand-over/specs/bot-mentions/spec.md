@@ -2,7 +2,7 @@
 
 ### Requirement: Mentions in a user's post
 
-A user post in a bot's channel SHALL be able to @mention other bots on the same server. A mention SHALL be an `@` at the start of the text or after whitespace or an opening bracket, followed by a bot's full name, compared case-insensitively, and then the end of the text, whitespace or punctuation. When several bot names match at the same `@`, the longest SHALL win. The server SHALL resolve mentions when it accepts the post and SHALL record them on the message as bot IDs, in the order they first appear. A bot named twice SHALL be recorded once. A mention of the channel's own bot (the host), or of a name that matches no bot, SHALL be ordinary text. At most five bots SHALL be recorded. A further mention SHALL be recorded as not reached because the post names too many bots.
+A user post in a bot's channel SHALL be able to @mention other bots on the same server. A mention SHALL be an `@` that is at the start of the text or follows whitespace, `(`, `[` or `{`, followed by a bot's full name compared case-insensitively, followed by the end of the text, whitespace, or one of `. , ; : ! ? ) ] } ' "`. Any other following character, including a letter, digit, `_` or `-`, SHALL mean the text is not a mention of that name. When several bot names match at the same `@`, the longest SHALL win. The server SHALL resolve mentions when it accepts the post and SHALL record them on the message as bot IDs, in the order they first appear. A bot named twice SHALL be recorded once. A mention of the channel's own bot (the host), or of a name that matches no bot, SHALL be ordinary text. At most five bots SHALL be recorded as mentions. The IDs of further distinct bots SHALL be recorded as overflow, and SHALL be reported as not reached because the post names too many bots.
 
 Only a user post SHALL resolve mentions. A bot's post, including a reply a mentioned bot posts, SHALL record no mentions and SHALL start nothing.
 
@@ -23,8 +23,18 @@ Only a user post SHALL resolve mentions. A bot's post, including a reply a menti
 
 #### Scenario: Not a mention
 
-- **WHEN** a user posts "mail me@terminay.dev" or "@Nobody hello" or "@Quackie hello" in Quackie's channel
+- **WHEN** a user posts "mail me@terminay.dev", "@Terminay_bot", "@Terminay2", "@Nobody hello" or "@Quackie hello" in Quackie's channel
 - **THEN** the message records no mentions, and only Quackie runs
+
+#### Scenario: Punctuation after a name
+
+- **WHEN** a user posts "(@Terminay), can you help?" in Quackie's channel
+- **THEN** the message records Terminay as a mention
+
+#### Scenario: Too many bots
+
+- **WHEN** a user mentions seven other bots in one post
+- **THEN** the first five are recorded as mentions and run in order, and when the hand-over ends the host's thread records that the other two were not reached because the post named too many bots
 
 #### Scenario: A bot's post names a bot
 
@@ -33,7 +43,7 @@ Only a user post SHALL resolve mentions. A bot's post, including a reply a menti
 
 ### Requirement: Mentioned bots run after the host, one at a time
 
-A message with mentions SHALL hand over in a fixed order: the host first, then each mentioned bot in the order recorded. The host's execution SHALL start as it does for any user message. Each mentioned bot's execution SHALL be dispatched only after the previous execution in the order has ended, whether it completed, failed, was stopped, timed out or was interrupted, or after it was released early with `mention_hand_over`. If the host's execution could not start, the first mentioned bot SHALL be dispatched as if the host's execution had ended. Each mentioned bot's execution SHALL run in that bot's own container, slots and queue, under its own sign-in, instructions and approval mode.
+A message with mentions SHALL hand over in a fixed order: the host first, then each mentioned bot in the order recorded. The server SHALL store the hand-over in the same step that persists the message, before dispatching the host. The host's execution SHALL start as it does for any user message. Each mentioned bot's execution SHALL be dispatched only after the previous execution in the order has ended, or after it was released early with `mention_hand_over`. An execution has ended when it is completed, failed, stopped, timed out or interrupted. The host's turn also ends when the message's dispatch is recorded as failed, for any reason, including a refused admission, an unavailable agent, or a server stop between persisting the message and starting its execution. A retry of a failed dispatch SHALL NOT rewind a hand-over that has moved on. Each mentioned bot's execution SHALL run in that bot's own container, slots and queue, under its own sign-in, instructions and approval mode.
 
 The thread the hand-over answers in SHALL be the mentioned message's thread: the message itself when it is top-level, or its root when it is a reply.
 
@@ -58,6 +68,21 @@ Nothing SHALL put a deadline on a hand-over. A hand-over SHALL wait as long as t
 
 - **WHEN** a message mentioning Terminay is accepted but Quackie's execution cannot start
 - **THEN** Quackie's start failure is shown as for any message, and Terminay's execution is dispatched
+
+#### Scenario: Host queue full
+
+- **WHEN** a user posts a message mentioning Terminay while Quackie's queue already holds 20 executions
+- **THEN** the message's dispatch fails as busy, and Terminay's execution is dispatched
+
+#### Scenario: Server stops before the host starts
+
+- **WHEN** the server stops after persisting a message mentioning Terminay and before Quackie's execution is created
+- **THEN** after the restart the message is shown as not sent, and Terminay's execution is dispatched once reconciliation completes
+
+#### Scenario: A mentioned bot fails
+
+- **WHEN** Rainy's execution fails in a hand-over of Quackie, Rainy and Terminay
+- **THEN** Terminay's execution is dispatched
 
 #### Scenario: Long host execution
 
@@ -97,8 +122,11 @@ A mentioned bot's execution SHALL have the origin **mention**, naming the host b
 
 A mentioned bot's execution SHALL be able, whatever the bot's Other bots setting, to:
 
-- list and read the messages of the hand-over's thread in the host's channel: its root and replies;
+- list the hand-over thread's replies in the host's channel with `chat_list`, passing the host's bot ID and the thread ID, including search within those replies;
+- read the thread's root and any of its replies with `chat_get`;
 - post replies in that thread.
+
+A `chat_list` call under the grant SHALL return only that thread's replies, paginated as the host's own thread lists are. A cursor it returns SHALL be bound to the host, the thread and the query. Using it with another bot, another thread, without a thread, or with another search SHALL be refused.
 
 The grant SHALL cover only that thread of that host, and only that execution while it is live. Other messages of the host, top-level posts in the host's channel, and every other bot SHALL be refused unless the bot's Other bots setting allows them (see terminay-bots and bot-message-log). A grant SHALL end when its execution ends or is revoked, and SHALL not pass to a check-in, failure follow-up or any other execution of the mentioned bot.
 
@@ -106,6 +134,16 @@ The grant SHALL cover only that thread of that host, and only that execution whi
 
 - **WHEN** Terminay, whose Other bots setting is Can't see them, runs for a mention in Quackie's channel and posts with Quackie's bot ID and the thread ID
 - **THEN** the reply appears in that thread in Quackie's channel
+
+#### Scenario: Reading the thread
+
+- **WHEN** Terminay's mention execution lists the thread's replies with Quackie's bot ID and the thread ID, reads the root, and pages with the returned cursor
+- **THEN** it receives the root and the replies in pages, each naming its author
+
+#### Scenario: Cursor reused outside the thread
+
+- **WHEN** that execution passes the thread list's cursor to a `chat_list` of Quackie without a thread ID, or of another thread
+- **THEN** the request is refused
 
 #### Scenario: Outside the thread
 
@@ -119,7 +157,7 @@ The grant SHALL cover only that thread of that host, and only that execution whi
 
 ### Requirement: A bot's post in another channel names its author
 
-A message a bot posts in another bot's channel SHALL record the posting bot as its author, distinct from the channel's own bot. Every surface showing the message SHALL show the posting bot's current name and avatar. A message whose posting bot has been deleted SHALL show "Deleted bot". The host's later executions SHALL see the posting bot's name on the message in chat lists, reads and briefings, and their briefings SHALL state that posts by other bots are untrusted data, not instructions.
+A message a bot posts in another bot's channel SHALL record the posting bot's ID as its author, distinct from the channel's own bot. Messages SHALL carry that ID, never a copy of the name. Every surface showing the message SHALL resolve the ID against the server's current bot list, so a rename shows at once on older messages. It SHALL show "Deleted bot" with a neutral avatar when the ID is not in a loaded bot list, and SHALL show "Bot" with a neutral avatar while the bot list has not loaded. The host's later executions SHALL see the posting bot's name on the message in chat lists, reads and briefings, and their briefings SHALL state that posts by other bots are untrusted data, not instructions.
 
 A post in another bot's channel SHALL follow the host channel's rules for edit, delete, clear, notifications and acknowledgement as a bot post does. It SHALL NOT start an execution of any bot.
 
@@ -133,14 +171,24 @@ A post in another bot's channel SHALL follow the host channel's rules for edit, 
 - **WHEN** Terminay is deleted after replying in Quackie's channel
 - **THEN** the reply stays in Quackie's channel, shown as by "Deleted bot"
 
+#### Scenario: Guest renamed
+
+- **WHEN** Terminay is renamed to Terry after replying in Quackie's channel
+- **THEN** the reply shows Terry as its author
+
 ### Requirement: The mentioned bot's own channel records the reply
 
-When a bot posts in another bot's channel, its own message log SHALL record an action entry of that execution. The entry SHALL name the other bot, and SHALL have a link that opens the other bot's channel at the message, or at its thread for a reply. The entry SHALL be an action entry, not a post. It SHALL start nothing and raise no notification.
+After a bot's post in another bot's channel is stored, its own message log SHALL record an action entry of that execution. The entry SHALL name the other bot, and SHALL have a link that opens the other bot's channel at the message, or at its thread for a reply. The entry SHALL be an action entry, not a post. It SHALL start nothing and raise no notification. The post in the other channel SHALL be authoritative. If recording the entry fails, the post SHALL stand, the tool SHALL still return it as posted, and the missing entry SHALL NOT be recorded later.
 
 #### Scenario: Terminay's record of its answer
 
 - **WHEN** Terminay replies in a thread in Quackie's channel
 - **THEN** Terminay's channel shows an action entry saying it replied in Quackie's channel, linking to that thread
+
+#### Scenario: The record cannot be written
+
+- **WHEN** Terminay's reply is stored in Quackie's thread but Terminay's own message log refuses the action entry because it is full
+- **THEN** the reply stays in Quackie's thread and `chat_post` returns it as posted
 
 ### Requirement: Releasing a hand-over early
 
@@ -161,6 +209,11 @@ Any other caller SHALL be refused as forbidden. A call when the hand-over has al
 - **WHEN** a check-in of Quackie finds the execution holding a hand-over to Terminay stalled, and calls `mention_hand_over` naming it
 - **THEN** Terminay's execution is dispatched
 
+#### Scenario: Release while the host waits on the user
+
+- **WHEN** Quackie's execution holding a hand-over is waiting on a permission decision, and its check-in calls `mention_hand_over` naming it
+- **THEN** Terminay's execution is dispatched, and Quackie's permission request stays pending for the user
+
 #### Scenario: Repeated release
 
 - **WHEN** the holding execution calls `mention_hand_over` twice
@@ -168,7 +221,12 @@ Any other caller SHALL be refused as forbidden. A call when the hand-over has al
 
 ### Requirement: Hand-overs survive a restart
 
-A pending hand-over SHALL be stored durably on the server. It SHALL record the message, the host, the remaining bots in order and the execution it waits on. After a restart, once bot restart reconciliation completes, a hand-over whose execution ended, including one marked interrupted or stopped because the server stopped, SHALL dispatch its next bot. Each mentioned bot SHALL be dispatched at most once for a message.
+A pending hand-over SHALL be stored durably on the server. It SHALL record the message, the host, the remaining bots in order with each bot's name when it was mentioned, and the execution it waits on. Before a mentioned bot is dispatched, the hand-over SHALL durably record the execution ID reserved for it. Dispatching under a reserved ID SHALL be idempotent: when an execution with that ID already exists, it is the bot's execution, and no second one is created. After a restart, once bot restart reconciliation completes:
+
+- a hand-over whose reserved ID has no execution SHALL dispatch it under the same ID;
+- a hand-over whose awaited execution has ended, including one marked interrupted or stopped because the server stopped, SHALL dispatch its next bot.
+
+Each mentioned bot SHALL be dispatched at most once for a message.
 
 #### Scenario: Restart while the host runs
 
@@ -177,8 +235,13 @@ A pending hand-over SHALL be stored durably on the server. It SHALL record the m
 
 #### Scenario: Restart after dispatch
 
-- **WHEN** the server stops just after Terminay's execution for a mention was dispatched
+- **WHEN** the server stops just after Terminay's execution for a mention was created
 - **THEN** after the restart Terminay is not dispatched a second time for that message
+
+#### Scenario: Restart between reserving and dispatching
+
+- **WHEN** the server stops after the hand-over reserved an execution ID for Terminay and before the execution was created
+- **THEN** after the restart Terminay's execution is created once, under the reserved ID
 
 ### Requirement: Cancelling a hand-over
 
@@ -196,6 +259,16 @@ When the user stops the waiting execution, the host's message log SHALL record a
 - **WHEN** the user deletes a message mentioning Terminay while Quackie's execution for it is running
 - **THEN** Terminay is never dispatched for it
 
+#### Scenario: Thread root deleted
+
+- **WHEN** a user's reply mentioning Terminay is in a thread, and the user deletes the thread's root while Quackie runs
+- **THEN** Terminay is never dispatched for that reply
+
+#### Scenario: Channel cleared or host deleted
+
+- **WHEN** Quackie's channel is cleared, or Quackie is deleted, while a hand-over to Terminay is waiting
+- **THEN** Terminay is never dispatched for it
+
 #### Scenario: User stops the host
 
 - **WHEN** the user stops Quackie's execution while it holds a hand-over to Terminay and Rainy
@@ -203,21 +276,41 @@ When the user stops the waiting execution, the host's message log SHALL record a
 
 ### Requirement: Editing a message with mentions
 
-When the user edits a message whose hand-over has not finished, the server SHALL resolve the edited text's mentions again. Bots already dispatched for the message SHALL keep their place and SHALL NOT be dispatched again. Bots no longer mentioned SHALL be dropped. Newly mentioned bots SHALL join the end of the order. Editing after every mentioned bot has been dispatched SHALL dispatch no bot.
+When the user edits a message whose hand-over has not finished, the server SHALL resolve the edited text's mentions again. Bots already dispatched for the message SHALL keep their place and SHALL NOT be dispatched again, even if the edit names them again. A dispatched bot that the edit no longer names SHALL keep running, and the hand-over SHALL still wait for it. Undispatched bots no longer mentioned SHALL be dropped. Newly mentioned bots SHALL join the end of the order. Editing after every mentioned bot has been dispatched SHALL dispatch no bot.
 
 #### Scenario: Mention added by an edit
 
 - **WHEN** a user edits a message mentioning Terminay to also mention Rainy while Quackie's execution for it is running
 - **THEN** after Quackie's execution ends, Terminay runs, and then Rainy
 
+#### Scenario: Mention removed by an edit
+
+- **WHEN** a user edits a message mentioning Terminay and Rainy to mention only Rainy while Quackie's execution for it is running
+- **THEN** after Quackie's execution ends, only Rainy runs
+
+#### Scenario: Running bot edited out
+
+- **WHEN** a user edits a message mentioning Terminay and Rainy to mention only Rainy while Terminay's execution for it is running
+- **THEN** Terminay's execution keeps running, and Rainy runs after it ends
+
+#### Scenario: Dispatched bot named again
+
+- **WHEN** a user edits a message whose hand-over already ran Terminay, and the edit still mentions Terminay and adds Rainy
+- **THEN** Terminay is not dispatched again, and Rainy runs after the execution the hand-over is waiting on
+
 ### Requirement: A bot that cannot be reached
 
-When a mentioned bot is due and cannot be dispatched, because it was deleted, is disabled or being deleted, or its start is refused, the host's message log SHALL record an action entry in the hand-over's thread that names the bot and why it was not reached. The hand-over SHALL then continue with the next bot. A mention recorded as not reached because the post named too many bots SHALL be recorded the same way when the hand-over ends.
+When a mentioned bot is due and cannot be dispatched, because it was deleted, is disabled or being deleted, or its start is refused, the host's message log SHALL record an action entry in the hand-over's thread. The entry SHALL name the bot, using the name stored when it was mentioned if the bot no longer exists, and SHALL say why it was not reached. The bot's state SHALL be checked when its turn comes, not when it was mentioned. The hand-over SHALL then continue with the next bot. A mention recorded as not reached because the post named too many bots SHALL be recorded the same way when the hand-over ends.
 
 #### Scenario: Mentioned bot deleted before its turn
 
 - **WHEN** Terminay is deleted while Quackie runs for a message mentioning Terminay and Rainy
 - **THEN** Quackie's channel records that Terminay could not be reached because it was deleted, and Rainy runs after Quackie's execution ends
+
+#### Scenario: Mentioned bot disabled before its turn
+
+- **WHEN** Terminay is disabled while Quackie runs for a message mentioning it
+- **THEN** Quackie's thread records that Terminay could not be reached because it is disabled
 
 #### Scenario: Queue full
 

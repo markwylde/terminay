@@ -28,7 +28,7 @@ Boundaries crossed: the bot-to-bot boundary (ADR-0093 scoping, ADR-0138). Nothin
 
 ### 1. Mentions are resolved once on the server and stored as IDs
 
-`postUserMessage` resolves mentions under the bot's `serialize` section, against `this.bots.list()`. It matches `@` plus a full name, case-insensitively, longest name first, at a word boundary. The resulting bot IDs are stored on the row as `mentions: string[]`, with `mentionsOverflow` for names beyond five. Names are unique per server and at most 40 characters, so the match is a bounded scan.
+`postUserMessage` resolves mentions under the bot's `serialize` section, against `this.bots.list()`. It matches `@` plus a full name, case-insensitively, longest name first. The boundary is the explicit character set in the spec, not a regex `\b`, so `_`, digits, `-` and non-ASCII letters after a name all mean the text is not a mention. The resulting bot IDs are stored on the row as `mentions: string[]`, and `mentionsOverflow: string[]` holds the IDs of distinct bots beyond five. Names are unique per server and at most 40 characters, so the match is a bounded scan.
 
 *Alternative:* the client sends the IDs. Rejected because the client is untrusted, and a picker would then be required.
 
@@ -39,14 +39,24 @@ Boundaries crossed: the bot-to-bot boundary (ADR-0093 scoping, ADR-0138). Nothin
 New module `botService/mentions.ts` (`BotMentionHandOvers`), modelled on `failureFollowUps.ts`. Each host bot has a state file holding pending hand-overs:
 
 ```
-{ messageId, threadId, order: [botId...], next: index,
-  waitingOn: executionId | null,      // the execution it waits to end
-  dispatched: { [botId]: executionId } }
+{ messageId, threadId,
+  order: [{ botId, name }...],         // name as mentioned, for notices
+  overflow: [{ botId, name }...],
+  next: index,
+  waitingOn: executionId | 'host-dispatch' | null,
+  reserved: { [botId]: executionId } } // written before dispatch
 ```
 
-It is driven by the existing session `state` listener. When the `waitingOn` execution leaves `queued/running/needs-you`, the record advances and dispatches the next bot. On `reconcile()` after restart, the records are walked and any whose `waitingOn` has ended advance. `dispatched` is written before the dispatch call returns, using a reserved session ID as `dispatchExecution` already supports through `reservedId`. A crash then leaves at most a reserved ID that reconciliation recognises, never a second dispatch.
+The record is written in the same `serialize` section that persists the message, before `startUserMessage` runs. `waitingOn` starts as `'host-dispatch'`. When the message's dispatch is recorded as started, it becomes the host's execution ID. When the dispatch is recorded as failed (busy, unavailable, or the restart path that marks pending messages as not sent), the host's turn has ended.
 
-The host's own execution is found through the message's `dispatch.executionId`. A `dispatch.state === 'failed'` counts as ended.
+It is driven by the existing session `state` listener and by message dispatch updates. When the `waitingOn` execution reaches `completed | failed | stopped | timed-out | interrupted`, the record advances.
+
+**At-most-once dispatch.** To dispatch bot *n*, the module first writes `reserved[botId] = randomId` durably, then calls the guest's `dispatchExecution(..., reservedId)`. `dispatchExecution` with a `reservedId` is already idempotent: when a session with that ID exists, it returns it and creates nothing. On `reconcile()` after restart:
+
+- a reserved ID with no session is dispatched again under the same ID, which is safe because of that idempotence;
+- a reserved ID with a session is treated as dispatched, and `waitingOn` follows it.
+
+A crash on either side of the dispatch therefore yields exactly one execution. A retry of a failed host dispatch (`retryUserMessage`) never rewinds a record that has moved on.
 
 *Alternative:* store the hand-over on the message row. Rejected because rows are communication records with revisions, and the hand-over is server scheduling state that clear and delete must cancel without rewriting history.
 
@@ -56,7 +66,7 @@ The host's own execution is found through the message's `dispatch.executionId`. 
 
 ### 4. The grant is derived from the execution's origin, not stored
 
-`chat_list`, `chat_get` and `chat_post` take an optional `botId`. In `runtime.ts`, a new `channelAccess(source, botId, threadId)` returns one of: own; `post-any`; `read-any`; `thread`, when `source.origin.kind === 'mention'`, `origin.hostBotId === botId` and the thread equals `origin.threadId`; or forbidden. The setting is read from the bot's current record on every call, as ADR-0138 requires. A live check uses `this.current(id)`, so an ended or revoked execution is refused like any runtime call. Forbidden is returned before looking up the target bot, so it reveals nothing.
+`chat_list`, `chat_get` and `chat_post` take an optional `botId`. Under the `thread` grant, `chat_list` requires `threadId` equal to the grant's thread, and `search` is applied within that thread's replies. The message store's existing cursors are already HMAC-bound to `botId`, `kind` and `filter`. The grant path folds the thread ID and search into `filter`, so a cursor cannot be replayed against another bot, thread or query. In `runtime.ts`, a new `channelAccess(source, botId, threadId)` returns one of: own; `post-any`; `read-any`; `thread`, when `source.origin.kind === 'mention'`, `origin.hostBotId === botId` and the thread equals `origin.threadId`; or forbidden. The setting is read from the bot's current record on every call, as ADR-0138 requires. A live check uses `this.current(id)`, so an ended or revoked execution is refused like any runtime call. Forbidden is returned before looking up the target bot, so it reveals nothing.
 
 Reads through `read-any` reuse the allowlisted inspection projection (`runtimeInspect.ts`, `bots_chat_list` / `bots_chat_get`). The new `botId` path then has the same fields and redaction, and no second projection to keep in step.
 
@@ -64,7 +74,7 @@ Reads through `read-any` reuse the allowlisted inspection projection (`runtimeIn
 
 `BotMessageStore.post` gains an optional `authorBotId`, accepted only with `author === 'bot'`. A row without it means the log's own bot, so stored state needs no rewrite. The idempotency hash includes `authorBotId` only when present, so existing keys hash as before.
 
-`BotService.postGuestMessage(executionId, hostBotId, …)` redacts with the posting bot's credentials, captures attachments from the poster's container (`readBotAttachment` on the poster's bot ID), and stores them in the host's attachment storage. It posts under the host's `serialize` section, then records an action entry in the poster's own log. That entry's target is a new `bot-message` action target holding host bot ID, message ID and thread ID. Bot posts already never dispatch, so no change is needed to keep guests from starting executions.
+`BotService.postGuestMessage(executionId, hostBotId, …)` redacts with the posting bot's credentials, captures attachments from the poster's container (`readBotAttachment` on the poster's bot ID), and stores them in the host's attachment storage. It posts under the host's `serialize` section, then records an action entry in the poster's own log. The host post is authoritative. The action entry is best effort: a failure to record it is logged and swallowed, the tool still returns the post, and nothing retries it. That entry's target is a new `bot-message` action target holding host bot ID, message ID and thread ID. Bot posts already never dispatch, so no change is needed to keep guests from starting executions.
 
 `hasPost(botId, executionId)` and the bot-post notification keep working on the host's log. The guest execution's own ADR-0163 "did it post" check must also count a guest post. `hasPost` therefore takes the poster's execution ID across logs: the service checks the poster's own log and the action entry it recorded.
 
@@ -88,7 +98,7 @@ It takes an optional `sessionId`. Allowed when the caller is the hand-over's `wa
 
 ### 9. Edits
 
-`editUserMessage` re-resolves mentions. `BotMentionHandOvers.edited()` keeps `dispatched` and the bots already passed, drops undispatched bots no longer named, and appends new ones. When a record has finished, an edit adds nothing.
+Message edit and delete move from direct `service.messages.edit` calls in `messageProtocol.ts` to `BotService.editMessage` / `removeMessage`, so hand-overs see them. An edit re-resolves mentions. `BotMentionHandOvers.edited()` keeps every bot in `reserved` (dispatched bots are never re-run, even when named again). A running bot that is edited out keeps running, and `waitingOn` still follows it. The edit drops undispatched bots that are no longer named and appends new ones. When a record has finished, an edit adds nothing.
 
 ### 10. Setting shape and load mapping
 
@@ -98,13 +108,13 @@ UI: in `BotAgentPanel.tsx` the switch becomes a `Choice` from the design system,
 
 ### 11. Transcript
 
-`transcriptModel.ts` and `BotTranscript.tsx` / `BotThreadPanel.tsx` choose the avatar and name from `authorBotId` when present, using `useServerBots` for the current name. A missing bot shows "Deleted bot" with a neutral avatar. Mentions are rendered by splitting the user text at the recorded names, shown as a token style from the design system. The message footer shows "Terminay is waiting to answer" from a `handOver` summary that the message list projection derives from the hand-over state.
+`transcriptModel.ts` and `BotTranscript.tsx` / `BotThreadPanel.tsx` choose the avatar and name from `authorBotId` when present, resolved against `useServerBots`, which is the same subscription the Bots rail uses. Renames therefore apply on the next bot-list invalidation. An ID missing from a loaded list shows "Deleted bot", and an unloaded list shows "Bot", both with a neutral avatar. Messages never carry a copy of the name. Mentions are rendered by splitting the user text at the recorded names, shown as a token style from the design system. The message footer shows "Terminay is waiting to answer" from a `handOver` summary that the message list projection derives from the hand-over state.
 
 ## Risks / Trade-offs
 
 - **A host that never ends blocks its mentioned bots indefinitely.** This is by design. Check-ins every 15 minutes name the waiting bots and can call `mention_hand_over`, and the user can stop the host. Stopping cancels the chain, so the user can then @mention again.
 - **Guest content in the host's context is a prompt-injection path.** It is the same class as ADR-0138 reads. It is marked untrusted in tool descriptions and briefings, and the grant only lets the guest write into a thread the user created by mentioning it.
-- **Cross-log writes take two `serialize` sections** (host log, then poster's action entry). Taking them in a fixed order (host then poster) avoids deadlock. A failure after the host post leaves the action entry missing, which is acceptable because it is not authoritative.
+- **Cross-log writes take two `serialize` sections** (host log, then poster's action entry). They are taken one after the other, never nested, so there is no deadlock. A failure after the host post leaves the action entry missing. The spec makes this explicit: the host post is authoritative.
 - **Briefing size.** Mention context competes with the guest's own recent messages. It is trimmed in the existing fixed order, thread-first.
 - **The setting rename breaks external profile writers.** Only the server's own UI writes profiles, and the load mapping keeps stored bots working.
 

@@ -14,6 +14,16 @@ Otherwise the post SHALL be refused as `forbidden`, before any target lookup rev
 - **WHEN** Terminay's Other bots setting is Can read them and post, and an execution of it posts top-level with Quackie's bot ID
 - **THEN** the message appears at the top level of Quackie's channel with Terminay as its author, and no execution of Quackie starts
 
+#### Scenario: Posting bot replies in a thread
+
+- **WHEN** Terminay's Other bots setting is Can read them and post, and an execution of it posts with Quackie's bot ID and the ID of a reply in one of Quackie's threads
+- **THEN** the message is stored in that thread of Quackie's channel, with Terminay as its author
+
+#### Scenario: Attachments and redaction across channels
+
+- **WHEN** Terminay posts in Quackie's channel with a screenshot from its container and text containing Terminay's saved token
+- **THEN** the token is redacted, the screenshot is stored in Quackie's attachment storage, and it stays readable after Terminay's container is replaced
+
 #### Scenario: Reader may not post
 
 - **WHEN** Terminay's Other bots setting is Can read them, and an execution of it that is not a mention execution posts with Quackie's bot ID
