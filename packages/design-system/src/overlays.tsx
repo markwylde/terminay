@@ -71,8 +71,9 @@ export function Popup({
 	const wrap = useRef<HTMLDivElement>(null);
 	const [place, setPlace] = useState<Place | null>(null);
 	const [hole, setHole] = useState<string | undefined>(undefined);
-	// A popup opened from inside an open one stacks on it.
-	const nested = Boolean(anchor?.current?.closest('.tds-menu-wrap, .tds-sheet'));
+	// A popup opened from inside an open one, or from inside a dialog, stacks
+	// on it: it is drawn over it and closing it leaves it open (rule 18).
+	const nested = Boolean(anchor?.current?.closest('.tds-menu-wrap, .tds-sheet, .tds-dialog'));
 	const isTop = useOnlyOverlay(open, onClose, nested);
 	// Escape belongs to the topmost popup while it is open, wherever focus has
 	// gone: to the page when what had it was replaced (a button that starts work

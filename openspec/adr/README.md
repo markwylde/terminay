@@ -182,3 +182,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0171](./0171-docs-only-changes-run-only-the-specification-checks.md) | Docs-only changes run only the specification checks | accepted, supersedes 0010 and 0036 in part | 2026-12-04 |
 | [0172](./0172-bot-work-sessions-load-the-bots-own-agent-configuration.md) | Bot work sessions load the bot's own agent configuration | accepted, supersedes 0151 in part | 2026-12-04 |
 | [0173](./0173-a-failed-read-is-not-corrupt-state.md) | A failed read is not corrupt state | accepted, supersedes 0088 in part | 2026-12-04 |
+| [0175](./0175-a-choice-in-a-dialog-floats-over-the-dialog.md) | A choice in a dialog floats over the dialog | accepted | 2026-12-05 |
