@@ -160,7 +160,7 @@ The expanded banner SHALL be drawn as one card across the width of the tab, on t
 
 ### Requirement: Every banner page starts with Terminay's kit
 
-Every client SHALL load the same kit into every banner page, ahead of the bot's own markup: Terminay's design tokens set to the user's theme and to the banner's edge, Terminay's font, styled body text, headings, links, tables and buttons, and the classes the style guide names for headers, tiles, lists, columns, status dots, progress bars and the five tones. No kit rule SHALL outweigh any rule the bot writes. The page SHALL be painted in the banner card's colour, so the strip and the page read as one card.
+Every client SHALL load the same kit into every banner page, ahead of the bot's own markup: Terminay's design tokens set to the user's theme and to the banner's edge, Terminay's font, styled body text, headings, links, tables and buttons, and the classes the style guide names. No kit rule SHALL outweigh any rule the bot writes.
 
 #### Scenario: A plain button looks like Terminay's
 
@@ -171,6 +171,15 @@ Every client SHALL load the same kit into every banner page, ahead of the bot's 
 
 - **WHEN** a banner page sets `button { background: none }`
 - **THEN** its buttons have no background, whatever the kit says
+
+### Requirement: The banner page is painted as part of its card
+
+The kit SHALL paint the banner page in the banner card's colour, so the strip and the page read as one card, and SHALL pad the page's body to the banner's edge.
+
+#### Scenario: Strip and page share a colour
+
+- **WHEN** a banner page with no CSS of its own is shown
+- **THEN** the page's background is the same colour as the strip above it
 
 ### Requirement: The bot can read a style guide for its banner
 

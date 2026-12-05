@@ -17,5 +17,5 @@
 ## 4. Tests and docs
 
 - [x] 4.1 Update tests that pressed Profile's Save: bots-ui (Remember rules saves off, keeps Remember rules, avatar style, Agent/Profile together) and `e2e/bots.spec.ts` (`withoutRememberRules`, Investigate failures off, no maximum turn setting); rewrite the #885 corner test to measure the Remember rules switch and Delete. Verified by `npm run test:bots-ui` and the bots spec through `npm run test:e2e` passing.
-- [ ] 4.2 Capture Profile screenshots (saved, refused switch, refused text). Verified by the images attached to the pull request.
+- [x] 4.2 Capture Profile screenshots (saved, refused switch, refused text). Verified by the images attached to the pull request.
 - [x] 4.3 `openspec validate bot-profile-saves-as-it-changes` passes, and `openspec validate --all` reports no failure this change adds. Verified by their output.
