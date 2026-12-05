@@ -579,6 +579,53 @@ function SettingsCardDemo() {
 					<EmptyState text="No stations yet." action={{ label: 'Add station', kind: 'outlined', onPress: nothing }} />
 				</Form>
 			</Section>
+			<Section title="Behaviour">
+				<Form card label="Behaviour">
+					<SwitchRow
+						label="Investigate failures"
+						detail="Starts a session to find out why a run failed."
+						checked={copy}
+						onChange={setCopy}
+					/>
+					<SwitchRow
+						label="Remember rules"
+						detail="Keeps each rule you give it."
+						checked={!bell}
+						onChange={(on) => setBell(!on)}
+					/>
+				</Form>
+			</Section>
+			<Section title="Changes">
+				<Form card label="Changes">
+					<Actions>
+						<Button kind="primary" onClick={nothing}>
+							Save
+						</Button>
+						<span>No unsaved changes</span>
+					</Actions>
+				</Form>
+			</Section>
+			<Section title="Command">
+				<Form card label="Command">
+					<CardPart label="Runs" help="Typed into its terminal on each run.">
+						<Code>{'npm run deploy -- --dry-run'}</Code>
+					</CardPart>
+				</Form>
+			</Section>
+			<Section title="Delete">
+				<Form card label="Delete">
+					<Row
+						title="Delete this bot"
+						detail="Ends its session and removes its history."
+						wrap
+						action={
+							<Button kind="danger" onClick={nothing}>
+								Delete…
+							</Button>
+						}
+					/>
+				</Form>
+			</Section>
 		</Page>
 	);
 }

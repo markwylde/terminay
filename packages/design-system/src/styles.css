@@ -2097,16 +2097,28 @@ textarea.tds-input {
 		border-radius: 0;
 	}
 	/* A part on a rounded card's top or bottom takes the card's corners, so
-	   its focus ring follows them instead of being clipped square. */
+	   its focus ring follows them instead of being clipped square. A part
+	   wrapped in a list (a row in its item) is reached through the wrappers;
+	   what is inside a part (a switch, a button, code) keeps its own shape. */
 	.tds-card > :first-child,
-	.tds-card > :first-child > :first-child,
-	.tds-card > :first-child > :first-child > :first-child {
+	.tds-card
+		> :first-child:not(:is(.tds-row, .tds-find, .tds-field, .tds-choice-field, .tds-card-part, .tds-actions, .tds-empty, .tds-banner, .tds-code, .tds-col-heads))
+		> :first-child:is(.tds-row, .tds-find, .tds-field, .tds-choice-field, .tds-card-part),
+	.tds-card
+		> :first-child:not(:is(.tds-row, .tds-find, .tds-field, .tds-choice-field, .tds-card-part, .tds-actions, .tds-empty, .tds-banner, .tds-code, .tds-col-heads))
+		> :first-child:not(:is(.tds-row, .tds-find, .tds-field, .tds-choice-field, .tds-card-part, .tds-actions, .tds-empty, .tds-banner, .tds-code, .tds-col-heads))
+		> :first-child:is(.tds-row, .tds-find, .tds-field, .tds-choice-field, .tds-card-part) {
 		border-start-start-radius: var(--tds-radius-overlay);
 		border-start-end-radius: var(--tds-radius-overlay);
 	}
 	.tds-card > :last-child,
-	.tds-card > :last-child > :last-child,
-	.tds-card > :last-child > :last-child > :last-child {
+	.tds-card
+		> :last-child:not(:is(.tds-row, .tds-find, .tds-field, .tds-choice-field, .tds-card-part, .tds-actions, .tds-empty, .tds-banner, .tds-code, .tds-col-heads))
+		> :last-child:is(.tds-row, .tds-find, .tds-field, .tds-choice-field, .tds-card-part),
+	.tds-card
+		> :last-child:not(:is(.tds-row, .tds-find, .tds-field, .tds-choice-field, .tds-card-part, .tds-actions, .tds-empty, .tds-banner, .tds-code, .tds-col-heads))
+		> :last-child:not(:is(.tds-row, .tds-find, .tds-field, .tds-choice-field, .tds-card-part, .tds-actions, .tds-empty, .tds-banner, .tds-code, .tds-col-heads))
+		> :last-child:is(.tds-row, .tds-find, .tds-field, .tds-choice-field, .tds-card-part) {
 		border-end-start-radius: var(--tds-radius-overlay);
 		border-end-end-radius: var(--tds-radius-overlay);
 	}
