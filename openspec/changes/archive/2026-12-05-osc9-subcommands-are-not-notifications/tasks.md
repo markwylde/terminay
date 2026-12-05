@@ -14,4 +14,4 @@
 
 - [x] 4.1 Add tests, separate from the 1.1 reproduction, that `OSC 9;10 files changed`, `OSC 9;42` and an empty `OSC 9;` stay notifications in both decoders. Verified by the same test runs.
 - [x] 4.2 `npm run test --workspace @terminay/server-core`, `npm run test:signal-parser`, `npm run lint` and `npm run typecheck:workspaces` pass. Verified by their output.
-- [ ] 4.3 Pull request checks green. Verified by reading back every head status.
+- [x] 4.3 Pull request checks green. Verified by reading back every head status.
