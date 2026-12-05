@@ -39,14 +39,16 @@ export function createBotMessageOperations(
 	const queries: OperationRegistries['queries'] = {
 		[op.list]: async (r) => {
 			const p = data(r);
-			return json(
-				service.messages.list(p.botId, {
-					cursor: cursor(p),
-					limit: p.limit as number | undefined,
-					search: p.search as string | undefined,
-					threadId: thread(p),
-				}),
-			);
+			const page = service.messages.list(p.botId, {
+				cursor: cursor(p),
+				limit: p.limit as number | undefined,
+				search: p.search as string | undefined,
+				threadId: thread(p),
+			});
+			return json({
+				...page,
+				items: service.withHandOvers(p.botId, page.items),
+			});
 		},
 		[op.get]: async (r) => {
 			const p = data(r);
@@ -152,7 +154,7 @@ export function createBotMessageOperations(
 			assertBotAuthority(r.context);
 			return {
 				result: json(
-					service.messages.edit(
+					await service.editMessage(
 						p.botId,
 						text(p.messageId, 24, 'message id'),
 						p.revision as number,
@@ -165,7 +167,7 @@ export function createBotMessageOperations(
 			const p = data(r);
 			return {
 				result: json(
-					service.messages.edit(
+					await service.editMessage(
 						p.botId,
 						text(p.messageId, 24, 'message id'),
 						p.revision as number,

@@ -37,3 +37,5 @@ export * from './failureFollowUps.js';
 export * from './notificationFeed.js';
 export * from './startup.js';
 export * from './actionWording.js';
+export * from './mentions.js';
+export * from './mentionParse.js';

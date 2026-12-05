@@ -131,22 +131,49 @@ test('Investigate failures defaults on, round-trips an explicit value and reject
 	);
 });
 
-test('Inspect other bots defaults off, round-trips an explicit value and rejects a non-boolean', (t) => {
+test("Other bots defaults to Can't see them, round-trips each level and rejects anything else", (t) => {
 	const root = mkdtempSync(join(tmpdir(), 'bots-store-inspect-'));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
 	const path = join(root, 'bots.json');
 	const store = new BotStore(path);
 	const bot = store.save({ name: 'Bird', agentId: 'fake.agent' });
-	assert.equal(bot.inspectOtherBots, false);
-	store.save({ ...store.get(bot.id), inspectOtherBots: true });
-	assert.equal(new BotStore(path).get(bot.id).inspectOtherBots, true);
+	assert.equal(bot.otherBots, 'none');
+	for (const level of ['read', 'post', 'none']) {
+		store.save({ ...store.get(bot.id), otherBots: level });
+		assert.equal(new BotStore(path).get(bot.id).otherBots, level);
+	}
 	const raw = JSON.parse(readFileSync(path, 'utf8'));
-	for (const b of raw.bots) delete b.inspectOtherBots;
+	for (const b of raw.bots) delete b.otherBots;
 	writeFileSync(path, JSON.stringify(raw));
-	assert.equal(new BotStore(path).get(bot.id).inspectOtherBots, false);
-	assert.throws(() =>
-		store.save({ ...store.get(bot.id), inspectOtherBots: 'yes' }),
+	assert.equal(new BotStore(path).get(bot.id).otherBots, 'none');
+	for (const level of ['yes', true, 1])
+		assert.throws(() =>
+			store.save({ ...store.get(bot.id), otherBots: level }),
+		);
+});
+
+test('a profile saved with Inspect other bots on loads as Can read them and saves only the level', (t) => {
+	const root = mkdtempSync(join(tmpdir(), 'bots-store-legacy-'));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const path = join(root, 'bots.json');
+	const store = new BotStore(path);
+	const on = store.save({ name: 'On', agentId: 'fake.agent' });
+	const off = store.save({ name: 'Off', agentId: 'fake.agent' });
+	const raw = JSON.parse(readFileSync(path, 'utf8'));
+	for (const b of raw.bots) {
+		delete b.otherBots;
+		b.inspectOtherBots = b.id === on.id;
+	}
+	writeFileSync(path, JSON.stringify(raw));
+	const loaded = new BotStore(path);
+	assert.equal(loaded.get(on.id).otherBots, 'read');
+	assert.equal(loaded.get(off.id).otherBots, 'none');
+	loaded.save({ ...loaded.get(on.id), name: 'On again' });
+	const written = JSON.parse(readFileSync(path, 'utf8')).bots.find(
+		(b) => b.id === on.id,
 	);
+	assert.equal(written.otherBots, 'read');
+	assert.equal('inspectOtherBots' in written, false);
 });
 
 test('Terminay MCP access defaults off, round-trips an explicit value and rejects a non-boolean', (t) => {

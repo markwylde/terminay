@@ -156,7 +156,7 @@ test('only an authorized client can turn on Inspect other bots through a bot sav
 					id: r.bot.id,
 					name: 'Bird',
 					agentId: 'fake.agent',
-					inspectOtherBots: true,
+					otherBots: 'post',
 				},
 			},
 		},
@@ -175,10 +175,10 @@ test('only an authorized client can turn on Inspect other bots through a bot sav
 			async () => save(request(auth)),
 			(e) => e.code === 'forbidden',
 		);
-		assert.equal(r.bots.get(r.bot.id).inspectOtherBots, false);
+		assert.equal(r.bots.get(r.bot.id).otherBots, 'none');
 	}
 	await save(request({}));
-	assert.equal(r.bots.get(r.bot.id).inspectOtherBots, true);
+	assert.equal(r.bots.get(r.bot.id).otherBots, 'post');
 });
 test('5.8 wire conformance refuses unauthorized list, get and subscribe, including capability-bound write clients', async (t) => {
 	const r = await setup(t);
