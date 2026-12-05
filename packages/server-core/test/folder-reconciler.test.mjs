@@ -25,10 +25,10 @@ function fixture({ root = "/repo" } = {}) {
     apply,
     worktrees: async () => {
       git.reads += 1;
-      if (git.worktrees instanceof Error) throw git.worktrees;
       // The listing is what Git said when it was read; a held read answers late with it.
       const listing = { state: git.state, worktrees: git.worktrees };
       if (git.hold !== undefined) await git.hold;
+      if (listing.worktrees instanceof Error) throw listing.worktrees;
       return listing;
     },
     canonicalRoot: async (path) => {
@@ -491,4 +491,63 @@ test("a relink made during a pass without a suspension still sets that pass asid
   await pass;
   assert.deepEqual(linked().map((folder) => [folder.id, folder.worktree.path, folder.panelIds]), [[folderId, "/wt/detached-moved", ["panel-b"]]]);
   assert.deepEqual(general().panelIds, ["panel-a"]);
+});
+
+test("a creator found by a pass that is then set aside is kept for the pass that runs next", async () => {
+  const workspace = new WorkspaceStore(createInitialWorkspace("server-a"));
+  const apply = (commandId, command) => workspace.apply({ commandId, command });
+  apply("p", { type: "project.create", projectId: "project-a", viewId: workspace.state.viewOrder[0], root: "/repo", name: "A" });
+  apply("t", { type: "terminal.createPanel", projectId: "project-a", sessionId: "session-a", panelId: "panel-a", createdAt: 1 });
+  const listing = { worktrees: [MAIN] };
+  // A creator can be told only once, as a remembered command is used up.
+  let answer = "panel-a";
+  let held;
+  const asked = [];
+  const reconciler = new FolderReconciler({
+    workspace: () => workspace.state,
+    apply,
+    worktrees: async () => ({ state: "ready", worktrees: listing.worktrees }),
+    canonicalRoot: async (path) => path,
+    creatorOf: async (event) => {
+      asked.push(event.worktree.path);
+      const found = answer;
+      answer = undefined;
+      if (held !== undefined) await held;
+      return found;
+    },
+  });
+  await reconciler.reconcile("project-a");
+
+  let release;
+  held = new Promise((resolve) => { release = resolve; });
+  listing.worktrees = [MAIN, row("/repo/.worktrees/feature")];
+  const pass = reconciler.reconcile("project-a");
+  await settle();
+  // Terminay moves another worktree while the creator is being worked out.
+  const resume = reconciler.suspend("project-a");
+  held = undefined;
+  release();
+  await pass;
+  assert.equal(Object.values(workspace.state.folders).some((folder) => folder.worktree?.path === "/repo/.worktrees/feature"), false);
+  resume();
+  await settle();
+  const folder = Object.values(workspace.state.folders).find((entry) => entry.worktree?.path === "/repo/.worktrees/feature");
+  assert.equal(folder.createdByPanelId, "panel-a");
+  assert.deepEqual(asked, ["/repo/.worktrees/feature"]);
+});
+
+test("a listing read that fails while Terminay moves a worktree still runs again", async () => {
+  const { reconciler, git, linked, errors } = fixture();
+  const release = hold(git, "hold");
+  git.worktrees = new Error("registry mid-move");
+  const pass = reconciler.reconcile("project-a");
+  await settle();
+  const resume = reconciler.suspend("project-a");
+  release();
+  await pass;
+  assert.equal(errors.length, 1);
+  git.worktrees = [MAIN, row("/repo/.worktrees/feature")];
+  resume();
+  await settle();
+  assert.equal(linked().length, 1);
 });

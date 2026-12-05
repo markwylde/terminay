@@ -87,6 +87,9 @@ export class FolderReconciler {
 	 * operations take it away, so a pass that read the listing before one began
 	 * stops instead of acting on it. */
 	private readonly passes = new Map<string, object>();
+	/** Creators found by a pass that was then set aside, by worktree link. A
+	 * lookup can be answered only once, so the pass that runs next uses them. */
+	private readonly creators = new Map<string, Map<string, string>>();
 	private serial = 0;
 
 	constructor(private readonly options: FolderReconcilerOptions) {}
@@ -135,6 +138,7 @@ export class FolderReconciler {
 		this.known.delete(projectId);
 		this.branches.delete(projectId);
 		this.settled.delete(projectId);
+		this.creators.delete(projectId);
 		this.again.delete(projectId);
 		this.suspended.delete(projectId);
 		if (this.running.has(projectId)) this.passes.set(projectId, RELEASED);
@@ -237,7 +241,16 @@ export class FolderReconciler {
 			if (holder !== RELEASED) this.again.add(projectId);
 			return false;
 		};
-		const listing = await this.options.worktrees(projectId);
+		// A read that fails because the operation was under way is set aside too.
+		const read = async <T>(reading: Promise<T>): Promise<T> => {
+			try {
+				return await reading;
+			} catch (error) {
+				current();
+				throw error;
+			}
+		};
+		const listing = await read(this.options.worktrees(projectId));
 		if (!current()) return;
 		if (listing.state !== 'ready' && listing.state !== 'not-repository') return;
 		this.known.set(
@@ -250,7 +263,7 @@ export class FolderReconciler {
 		);
 		const root =
 			listing.state === 'ready'
-				? await this.options.canonicalRoot(project.root)
+				? await read(this.options.canonicalRoot(project.root))
 				: null;
 		if (!current()) return;
 		// Without the project root there is no telling which checkout General
@@ -320,12 +333,22 @@ export class FolderReconciler {
 			if (have.has(key(worktree))) continue;
 			const link = { repositoryId: worktree.repositoryId, path: worktree.path };
 			const name = basename(worktree.path) || worktree.path;
-			const creator = announce
-				? await this.options
-						.creatorOf?.({ projectId, worktree: link })
-						.catch(() => undefined)
-				: undefined;
-			if (!current()) return;
+			const remembered = this.creators.get(projectId)?.get(key(link));
+			const creator = !announce
+				? undefined
+				: remembered !== undefined
+					? remembered
+					: await this.options
+							.creatorOf?.({ projectId, worktree: link })
+							.catch(() => undefined);
+			if (!current()) {
+				if (creator !== undefined) {
+					const found = this.creators.get(projectId) ?? new Map();
+					found.set(key(link), creator);
+					this.creators.set(projectId, found);
+				}
+				return;
+			}
 			// A creator that closed or left the project while it was being worked
 			// out makes the command invalid; the folder is still wanted.
 			const created =
@@ -361,6 +384,7 @@ export class FolderReconciler {
 				});
 		}
 		this.settled.add(projectId);
+		this.creators.delete(projectId);
 	}
 
 	private createWithCreator(

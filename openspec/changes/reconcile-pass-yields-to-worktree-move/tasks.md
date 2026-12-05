@@ -8,9 +8,11 @@
 - [x] 2.2 After each await in a pass (listing, canonical root, creator lookup) and before writing `known`, `branches` or any folder command, stop if the project is suspended or the token is not current; mark `again` unless released. Verified: the reproduction test passes.
 - [x] 2.3 Clear `running` (and any `RELEASED` marker) inside `loop()`'s own `finally`, so a `reconcile()` arriving as the loop ends is never lost. Verified by the in-flight and failed-move tests in 3.1, which rely on the resume starting a fresh loop.
 
+- [x] 2.4 Keep a creator found by a pass that is then set aside for the next pass, and set aside a pass whose listing or root read rejects during an operation. Verified by the creator and failed-read tests in 3.1.
+
 ## 3. Tests
 
-- [x] 3.1 Add tests for: a pass set aside while the operation is still in flight (the resume runs it); a pass set aside at the canonical-root await; a failed move (no relink) during which a worktree is added, which still gets its folder; `release()` during a pass (no rerun, no `known` written); a bare `relink()` during a pass. Verified: all pass with `node --test --test-force-exit --test-timeout=120000 test/folder-reconciler.test.mjs` in `packages/server-core` after `npx turbo run build --filter=@terminay/server-core...`.
+- [x] 3.1 Add tests for: a pass set aside while the operation is still in flight (the resume runs it); a pass set aside at the canonical-root await; a failed move (no relink) during which a worktree is added, which still gets its folder; `release()` during a pass (no rerun, no `known` written); a bare `relink()` during a pass; a pass set aside after its creator lookup; a listing read that fails during a move. Verified: all pass with `node --test --test-force-exit --test-timeout=120000 test/folder-reconciler.test.mjs` in `packages/server-core` after `npx turbo run build --filter=@terminay/server-core...`.
 
 ## 4. Checks and delivery
 

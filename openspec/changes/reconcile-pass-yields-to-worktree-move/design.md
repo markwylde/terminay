@@ -38,6 +38,10 @@ When the token is `RELEASED`, the pass stops without marking `again`. `release()
 
 **4. Where the checks go.** The checks sit right after `await worktrees()`, which is before `known` is written, and right after `await canonicalRoot()`, which is before any folder command or `branches` write. One more check follows each `await creatorOf()`. A pass stopped at a creator lookup has already removed or relinked folders and written `branches`. Those writes were made from a listing that was still current when they were made, because the check before them passed. The rerun then reconciles from the latest state. A first pass that is set aside leaves `settled` unset. That is correct: the rerun is the first pass to finish.
 
+**5. A creator found before the pass is set aside is kept.** Asking `creatorOf` answers only once: a remembered command is used up, and a matching process may already have exited. So a pass set aside right after that lookup stores the answer, keyed by project and worktree link, and the pass that runs next uses it instead of asking again. The stored answers are dropped when a pass finishes or the project is released.
+
+**6. A failed read during an operation is set aside as well.** If the listing or root read rejects, the pass applies the same check before passing on the error. A read that failed because the operation was under way therefore still gets its rerun.
+
 Alternative considered: make `suspend()` wait for the running pass, as the issue suggests. That would make the synchronous `onWorktreeMove` hook asynchronous, and a rename would then wait for a pass that itself waits on Git. The pass's listing would be out of date anyway once the move finishes. Setting the pass aside costs less and keeps the hook synchronous.
 
 No security or architectural boundary is crossed. The change stays inside the server-core reconciler, and the project/window boundary is untouched.
@@ -47,3 +51,4 @@ No security or architectural boundary is crossed. The change stays inside the se
 - [A long run of overlapping operations keeps setting passes aside] → Each set-aside pass leaves exactly one pending rerun (`again` is a set). The rerun goes ahead as soon as no operation is in flight, and operations are short and started by the user.
 - [A move fails and nothing is relinked] → `resume()` still triggers the rerun, which reads the real listing and leaves the folder linked to its original path.
 - [`relink()` is public] → It now invalidates any running pass itself. Correctness therefore does not depend on callers wrapping it in `suspend()`.
+- [A project released and bound again while a move is in flight loses its suspension] → This problem predates the change and is left as it is: `release()` already cleared `suspended`. It is out of scope here and noted for a follow-up.
