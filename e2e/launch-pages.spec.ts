@@ -146,6 +146,25 @@ test('the start chooser, an empty Home and an empty folder are one centred launc
 			'a recent project’s Forget stays within the measure of its name',
 		)
 		.toBeLessThanOrEqual(MEASURE);
+	// A focus ring on a card's top or bottom part follows the card's
+	// corners instead of being clipped square by them.
+	const search = chooser.locator('input[data-terminay-recent-search]');
+	await search.focus();
+	const corners = await search.evaluate((node) => {
+		const part = node.closest('.tds-find');
+		const card = node.closest('.tds-card');
+		if (part === null || card === null) return null;
+		return {
+			part: getComputedStyle(part).borderTopLeftRadius,
+			card: getComputedStyle(card).borderTopLeftRadius,
+		};
+	});
+	expect
+		.soft(corners, 'the focused search takes its card’s top corners')
+		.not.toBeNull();
+	expect
+		.soft(corners?.part, 'the focused search takes its card’s top corners')
+		.toBe(corners?.card);
 	const start = await drawnAs(
 		chooser.locator('[data-terminay-start-action="home"]'),
 	);

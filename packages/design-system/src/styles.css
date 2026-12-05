@@ -2139,6 +2139,20 @@ textarea.tds-input {
 		border-color: var(--tds-line);
 		border-radius: 0;
 	}
+	/* A part on a rounded card's top or bottom takes the card's corners, so
+	   its focus ring follows them instead of being clipped square. */
+	.tds-card > :first-child,
+	.tds-card > :first-child > :first-child,
+	.tds-card > :first-child > :first-child > :first-child {
+		border-start-start-radius: var(--tds-radius-overlay);
+		border-start-end-radius: var(--tds-radius-overlay);
+	}
+	.tds-card > :last-child,
+	.tds-card > :last-child > :last-child,
+	.tds-card > :last-child > :last-child > :last-child {
+		border-end-start-radius: var(--tds-radius-overlay);
+		border-end-end-radius: var(--tds-radius-overlay);
+	}
 	/* Beside a list the pane can be narrow in a wide page: the control goes
 	   back under its label, and the card stays a card. */
 	@container tds-pane (max-width: 479px) {
