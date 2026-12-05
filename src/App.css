@@ -3718,27 +3718,34 @@ button.macro-launcher-close:focus-visible {
   padding: 12px;
   border-top: 1px solid var(--tds-working);
   border-bottom: 0;
-  /* Above the workflow drawer's short-pane overlay: nothing covers a request. */
-  position: relative;
-  z-index: 4;
 }
 
-/* The details give way first; if the request still has to scroll, in a
+/* In a short pane the workflow drawer opens as an overlay drawn up from the
+ * pane's bottom. While a request waits it opens above the request instead,
+ * so nothing covers the answers. */
+.terminal-panel:has(> .terminal-mcp-approval) .workflow-drawer-overlay {
+  bottom: calc(100% + var(--terminal-mcp-approval, 0px));
+  height: max(
+    0px,
+    calc(
+      var(--workflow-drawer-overlay-height, 240px) -
+        var(--terminal-mcp-approval, 0px)
+    )
+  );
+}
+
+/* The details give way first; if they still make the request scroll, in a
  * short pane, the answers stay pinned to its bottom. The row carries the
- * strip's bottom padding on its own ground, so it never jumps when pinned. */
-.terminal-mcp-approval > .terminal-mcp-approval-actions:last-child {
+ * strip's bottom padding on its own ground, so it never jumps when pinned.
+ * Only with the details open: closed, the toggle's hit area reaches past
+ * its row and the pinned ground would paint over it. */
+.terminal-mcp-approval:has(> .terminal-mcp-approval-details)
+  > .terminal-mcp-approval-actions:last-child {
   position: sticky;
   bottom: 0;
   margin-bottom: -12px;
   padding-bottom: 12px;
   background: var(--tds-row);
-}
-
-/* The details toggle's hit area reaches past its row; keep it painted over
- * the pinned answers' ground. */
-.terminal-mcp-approval > .terminal-mcp-approval-actions:not(:last-child) {
-  position: relative;
-  z-index: 1;
 }
 
 .terminal-mcp-approval-summary {

@@ -7,10 +7,10 @@
 
 - [x] 2.1 In `src/components/TerminalPanel.tsx`, render `McpApprovalStrip` after `.terminal-app-window-rail` and before the terminal keys row. Verified by the E2E test in 1.1 passing.
 - [x] 2.2 In `McpApprovalStrip`, observe the strip and the terminal root and set `--terminal-mcp-approval` on its parent pane to the distance from the strip's top to the bottom of the terminal's area (so a keys row under it counts), removing it on unmount; update the doc comment. Verified by the E2E test in 2.4.
-- [x] 2.3 In `src/App.css`, give `.terminal-mcp-approval` a top separator instead of a bottom one (the take-control bar keeps its own), pin its last actions row with `position: sticky; bottom: 0` on the strip's ground, and fix the comment above the shared rule. Verified by the screenshots and 1.2.
+- [x] 2.3 In `src/App.css`, give `.terminal-mcp-approval` a top separator instead of a bottom one (the take-control bar keeps its own), pin its last actions row with `position: sticky; bottom: 0` on the strip's ground while the details are open, and fix the comment above the shared rule. Verified by the screenshots and 1.2.
 - [x] 2.4 Add `var(--terminal-mcp-approval, 0px)` to the bottom offset and max height (with a 56px floor) of `.terminal-panel-bottom-overlays` and the bottom offset of `.dictation-overlay`; give the narrow dictation rule the wide rule's full offset. Verified by an E2E assertion that an item in `.terminal-panel-bottom-overlays` laid out while an approval is pending ends above the strip, and by an assertion in `e2e/app-windows.spec.ts` that an open app window ends above a pending approval.
 
-- [x] 2.5 Give `.terminal-mcp-approval` `position: relative; z-index: 4` so the workflow drawer's short-pane overlay passes under it. Verified by reading the stacking order against `WorkflowPanel.css` (drawer z-index 3).
+- [x] 2.5 While a request waits, lift `.workflow-drawer-overlay` above the drawer and the request and shorten it by the request's offset, without a raw `z-index`. Verified by `npm run check:ui` (raw-layer unchanged at 75) and by reading the geometry against `drawerLayout` (overlay at most 85% of the pane).
 
 ## 3. Design system
 
