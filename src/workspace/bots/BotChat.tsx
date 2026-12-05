@@ -453,6 +453,8 @@ export function BotChat({
 		[ordered],
 	);
 	const items = useMemo(() => ordered.map(messageItem), [ordered]);
+	// Guest authors and mentions are named once the bot list has loaded.
+	const otherBots = server.loadedAt === undefined ? undefined : server.bots;
 	const threads = useMemo(() => {
 		const found = new Map<string, TranscriptThread>();
 		for (const m of ordered)
@@ -1041,6 +1043,8 @@ export function BotChat({
 						containerRef={transcript}
 						items={items}
 						messageTimes={times}
+						meta={messages}
+						bots={otherBots}
 						unread={unread ? { ...unread, ref: divider } : undefined}
 						bot={bot}
 						transport={server.transport}
@@ -1096,6 +1100,7 @@ export function BotChat({
 					bot={bot}
 					transport={server.transport}
 					rootId={thread}
+					bots={otherBots}
 					initialRoot={messages.get(thread)}
 					draft={threadDrafts.get(thread) ?? ''}
 					onDraftChange={(value) => setThreadDraft(thread, value)}

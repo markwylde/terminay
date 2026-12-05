@@ -23,9 +23,9 @@ import type {
 import {
 	BOT_BACKGROUND_DESCRIPTION_BYTES,
 	BOT_BACKGROUND_ITEMS_MAX,
+	BOT_MESSAGE_UPLOAD_LIMITS,
 	BOT_STARTUP_RETRIES_DEFAULT,
 	type BotBackgroundWait,
-	BOT_MESSAGE_UPLOAD_LIMITS,
 	botAttachmentLimit,
 	botAttachmentType,
 	botTriggerOrigin,
@@ -50,12 +50,12 @@ import type {
 } from './environment.js';
 import { botFailure, botFailureCause } from './failure.js';
 import { BotFailureFollowUps } from './failureFollowUps.js';
+import { parseMentions } from './mentionParse.js';
 import {
 	BOT_MENTION_PROMPT,
 	BotMentionHandOvers,
 	type MentionEntry,
 } from './mentions.js';
-import { parseMentions } from './mentionParse.js';
 
 /** Shown while a blocked bot's earlier process cleanup is still unconfirmed. */
 const BOT_CLEANUP_UNCONFIRMED =
@@ -87,10 +87,10 @@ import {
 } from './processExhaustion.js';
 import {
 	BOT_CLEANUP_FAILURE_LIMIT,
+	BOT_REMEMBER_WAITING_MAX,
 	type BotQueuedTurn,
 	type BotQueueFailure,
 	type BotRunResult,
-	BOT_REMEMBER_WAITING_MAX,
 	BotTurnQueue,
 } from './queue.js';
 import {
@@ -478,6 +478,11 @@ export class BotService extends EventEmitter {
 						() => true,
 						reservedId,
 					),
+				changed: (hostId, messageId) => {
+					try {
+						this.messages.announce(hostId, messageId);
+					} catch {}
+				},
 				notice: async (hostId, threadId, text) => {
 					try {
 						this.messages.recordActivity(

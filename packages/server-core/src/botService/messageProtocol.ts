@@ -52,13 +52,13 @@ export function createBotMessageOperations(
 		},
 		[op.get]: async (r) => {
 			const p = data(r);
-			return json(
-				service.messages.detail(
-					p.botId,
-					text(p.messageId, 24, 'message id'),
-					cursor(p),
-				),
+			const detail = service.messages.detail(
+				p.botId,
+				text(p.messageId, 24, 'message id'),
+				cursor(p),
 			);
+			const [message] = service.withHandOvers(p.botId, [detail.message]);
+			return json({ ...detail, message });
 		},
 		[op.events]: async (r) => {
 			const p = data(r);

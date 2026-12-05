@@ -1,9 +1,9 @@
-import { formatSize } from '@terminay/design-system';
 import {
 	BotIoClient,
 	type BotIoTransport,
 	BotMessagesClient,
 } from '@terminay/client-core';
+import { formatSize } from '@terminay/design-system';
 /**
  * A session's transcript: messages, collapsible tool entries, and the plan as
  * a checklist. Shared by Chat and the Sessions tab.
@@ -42,11 +42,14 @@ import {
 } from 'react';
 import { saveDownload } from '../../host/nativeActions';
 import { BotAvatar } from './BotAvatar';
+import { attachmentView, formatPlaybackTime } from './botsModel';
 import {
-	attachmentView,
-	formatPlaybackTime,
-} from './botsModel';
-import { replyCountLabel } from './threadModel';
+	botNames,
+	guestAuthor,
+	type MessageMeta,
+	replyCountLabel,
+	waitingLabel,
+} from './threadModel';
 
 /** A root's thread, as the reply bar under it shows it. */
 export type TranscriptThread = Readonly<{
@@ -403,9 +406,7 @@ function AudioPlayer({
 				<span className="bots-audio__name" title={name}>
 					{name}
 				</span>
-				<span className="bots-audio__size">
-					{formatSize(attachment.size)}
-				</span>
+				<span className="bots-audio__size">{formatSize(attachment.size)}</span>
 				<button
 					type="button"
 					className="bots-audio__download"
@@ -652,7 +653,14 @@ export const BotTranscript = memo(function BotTranscript({
 	threads,
 	onOpenThread,
 	onRevealAction,
+	meta,
+	bots,
 }: Readonly<{
+	/** Chat: each message's mentions, hand-over and guest author, by key. */
+	meta?: ReadonlyMap<string, MessageMeta>;
+	/** The server's bots, to name guest authors and mentions; undefined
+	 * until listed. */
+	bots?: readonly BotProfile[];
 	/** Chat: roots' threads, by message key. */
 	threads?: ReadonlyMap<string, TranscriptThread>;
 	/** Chat: offers Reply in thread on each message and opens a thread. */
@@ -798,6 +806,18 @@ export const BotTranscript = memo(function BotTranscript({
 							attachments={block.item.attachments}
 							load={attachmentLoader}
 						/>
+						<MentionNotes
+							mentions={botNames(
+								meta?.get(block.item.key)?.mentions ?? [],
+								bots,
+							)}
+							waiting={waitingLabel(
+								botNames(
+									meta?.get(block.item.key)?.handOver?.waiting ?? [],
+									bots,
+								),
+							)}
+						/>
 						{replyBar(block.item.key)}
 					</div>
 				</div>
@@ -829,15 +849,21 @@ export const BotTranscript = memo(function BotTranscript({
 			return null;
 		}
 		// One agent turn: a single avatar and name over its thoughts,
-		// tool runs and replies, in order.
+		// tool runs and replies, in order. Another bot's post shows that bot.
+		const guestId = separate ? meta?.get(block.key)?.authorBotId : undefined;
+		const author = guestId ? guestAuthor(guestId, bots) : bot;
 		return (
-			<div className="bots-msg" key={block.key}>
+			<div
+				className="bots-msg"
+				key={block.key}
+				data-terminay-bot-guest={guestId}
+			>
 				{onOpenThread && separate ? (
 					<MessageActions messageKey={block.key} onOpenThread={onOpenThread} />
 				) : null}
-				<BotAvatar bot={bot} size="sm" />
+				<BotAvatar bot={author} size="sm" />
 				<div className="bots-msg__main bots-msg__turn">
-					<MessageHead who={bot.name} at={at} />
+					<MessageHead who={author.name} at={at} />
 					{block.parts.map((part, index) => {
 						if (Array.isArray(part))
 							return part.length === 1 ? (
@@ -1310,6 +1336,32 @@ export function PlanList({
 					</li>
 				))}
 			</ul>
+		</div>
+	);
+}
+
+/** A user message's mentions, set apart, and who is still to answer it. */
+function MentionNotes({
+	mentions,
+	waiting,
+}: Readonly<{ mentions: readonly string[]; waiting: string | undefined }>) {
+	if (!mentions.length && waiting === undefined) return null;
+	return (
+		<div
+			className="bots-msg__mentions"
+			data-terminay-bot-mentions={mentions.length}
+		>
+			{mentions.map((name, index) => (
+				// Names can repeat as placeholders, so the position keys them.
+				<span key={`${index}:${name}`} className="bots-msg__mention">
+					@{name}
+				</span>
+			))}
+			{waiting === undefined ? null : (
+				<span className="bots-msg__waiting" data-terminay-bot-waiting="true">
+					{waiting}
+				</span>
+			)}
 		</div>
 	);
 }

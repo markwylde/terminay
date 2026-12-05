@@ -1949,7 +1949,7 @@ test.describe('Home: Bots', () => {
 			'[data-terminay-bot-approval]',
 			'[data-terminay-bot-signin]',
 			'[data-terminay-bot-terminay-mcp]',
-			'[data-terminay-bot-inspect-other]',
+			'[data-terminay-bot-other-bots]',
 			'[data-terminay-bot-summary]',
 		])
 			await expect(profile.locator(selector)).toHaveCount(0);
@@ -1967,7 +1967,7 @@ test.describe('Home: Bots', () => {
 			'[data-terminay-bot-approval]',
 			'[data-terminay-bot-signin]',
 			'[data-terminay-bot-terminay-mcp]',
-			'[data-terminay-bot-inspect-other]',
+			'[data-terminay-bot-other-bots]',
 		])
 			await expect(agent.locator(selector)).toHaveCount(1);
 		await mainWindow.screenshot({
@@ -2083,7 +2083,7 @@ test.describe('Home: Bots', () => {
 		});
 	});
 
-	test('Inspect other bots is off by default and saves on', async ({
+	test("Other bots starts at Can't see them and saves each level", async ({
 		mainWindow,
 	}, testInfo) => {
 		test.setTimeout(120_000);
@@ -2091,24 +2091,74 @@ test.describe('Home: Bots', () => {
 		const tab = await createBot(mainWindow, 'Bot inspector');
 		await settings(tab);
 		await tab.locator('[data-terminay-bot-config-tab="agent"]').click();
-		const toggle = tab.locator('[data-terminay-bot-inspect-other]');
-		await expect(toggle).toHaveAttribute('aria-checked', 'false');
-		await expect(toggle).toHaveAccessibleDescription(
-			/every other bot on this server/,
+		const agent = tab.locator('[data-terminay-bot-panel="agent"]');
+		const choice = agent.getByRole('combobox', {
+			name: 'Other bots',
+			exact: true,
+		});
+		await expect(choice).toHaveText(/Can't see them/);
+		await expect(agent).toContainText(
+			"a bot you @mention in another bot's channel can read that one thread",
 		);
-		await toggle.scrollIntoViewIfNeeded();
+		await choice.scrollIntoViewIfNeeded();
 		await mainWindow.screenshot({
-			path: testInfo.outputPath('inspect-other-bots-off.png'),
+			path: testInfo.outputPath('other-bots-none.png'),
 		});
 
-		await toggle.click();
-		await expect(toggle).toHaveAttribute('aria-checked', 'true');
+		await pick(agent, 'Other bots', 'post');
+		await expect(choice).toHaveText(/Can read them and post/);
+		await expect(agent).toContainText("post in any other bot's channel");
 		await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
 		await tab.locator('[data-terminay-bot-config-tab="agent"]').click();
-		await expect(toggle).toHaveAttribute('aria-checked', 'true');
-		await toggle.scrollIntoViewIfNeeded();
+		await expect(choice).toHaveText(/Can read them and post/);
+		await choice.click();
 		await mainWindow.screenshot({
-			path: testInfo.outputPath('inspect-other-bots-on.png'),
+			path: testInfo.outputPath('other-bots-choice-open.png'),
+		});
+		await mainWindow.keyboard.press('Escape');
+		await choice.scrollIntoViewIfNeeded();
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('other-bots-post.png'),
+		});
+	});
+
+	test("an @mentioned bot answers in the host's thread after the host", async ({
+		mainWindow,
+		tempDir,
+	}, testInfo) => {
+		test.setTimeout(180_000);
+		await setEngineDown(tempDir, false);
+		await engineReady(mainWindow);
+		await createBot(mainWindow, 'Owl');
+		const tab = await chat(await createBot(mainWindow, 'Quackie'));
+		const transcript = tab.locator('[data-terminay-bot-transcript]').first();
+		await send(tab, '@Owl can you tell us how you set up the nightly job');
+
+		// The message shows who it mentions, set apart from its text.
+		const userMessage = transcript.locator(':scope > .bots-msg').first();
+		await expect(userMessage.locator('.bots-msg__mention')).toHaveText('@Owl');
+		await expect(transcript).toContainText('secret', { timeout: 30_000 });
+
+		// Owl runs once Quackie has ended, and answers in the message's thread.
+		const replies = userMessage.locator('[data-terminay-bot-thread-replies]');
+		await expect(replies).toBeVisible({ timeout: 30_000 });
+		await expect(
+			userMessage.locator('[data-terminay-bot-waiting]'),
+		).toHaveCount(0, { timeout: 30_000 });
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('mention-host-channel.png'),
+			animations: 'disabled',
+		});
+		await replies.click();
+		const panel = tab.locator('[data-terminay-bot-thread]');
+		await expect(panel).toBeVisible();
+		const guest = panel.locator('[data-terminay-bot-guest]');
+		await expect(guest).toHaveCount(1);
+		await expect(guest).toContainText('Owl');
+		await expect(guest).toContainText('Answer from the mentioned bot');
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('mention-guest-reply-thread.png'),
+			animations: 'disabled',
 		});
 	});
 

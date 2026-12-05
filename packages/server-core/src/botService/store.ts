@@ -5,10 +5,10 @@ import { dirname } from 'node:path';
 import {
 	BOT_OTHER_BOTS,
 	type BotDraft,
-	type BotOtherBots,
 	type BotEnvironmentSetSettings,
 	type BotEnvironmentSettings,
 	type BotFailureCause,
+	type BotOtherBots,
 	type BotProfile,
 	type BotResourceLimits,
 	type BotSignIn,
@@ -93,8 +93,12 @@ export function memoryPath(value: unknown): string {
  * existed loads its Inspect other bots switch: on reads as 'read'.
  */
 function otherBots(d: Record<string, unknown>): BotOtherBots {
-	if (d.otherBots === undefined) return d.inspectOtherBots === true ? 'read' : 'none';
-	if (typeof d.otherBots === 'string' && BOT_OTHER_BOTS.includes(d.otherBots as BotOtherBots))
+	if (d.otherBots === undefined)
+		return d.inspectOtherBots === true ? 'read' : 'none';
+	if (
+		typeof d.otherBots === 'string' &&
+		BOT_OTHER_BOTS.includes(d.otherBots as BotOtherBots)
+	)
 		return d.otherBots as BotOtherBots;
 	throw new BotError('validation', 'invalid Other bots setting');
 }

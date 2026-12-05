@@ -52,6 +52,8 @@ export function actionLinkLabel(target: BotActionTarget): string {
 			return 'Open settings';
 		case 'memory':
 			return 'Open memories';
+		case 'botMessage':
+			return 'Open message';
 	}
 }
 
@@ -67,7 +69,9 @@ export function actionRevealNotice(
 			? 'workflow template'
 			: target.kind === 'workflow'
 				? 'terminal'
-				: target.kind;
+				: target.kind === 'botMessage'
+					? 'message'
+					: target.kind;
 	return `This ${noun} no longer exists`;
 }
 

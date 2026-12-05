@@ -2,9 +2,9 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-	botEnvironmentId,
 	type BotSessionOrigin,
 	type BotSessionRecord,
+	botEnvironmentId,
 } from '@terminay/protocol';
 import {
 	loadRebuildableStateSync,
@@ -57,6 +57,8 @@ export interface MentionHandOverHost {
 	): Promise<unknown>;
 	/** Record an action entry in the host's thread. */
 	notice(hostId: string, threadId: string, text: string): Promise<void>;
+	/** Who is waiting on a message changed. */
+	changed?(hostId: string, messageId: string): void;
 	/** Report an unexpected failure; never thrown to callers. */
 	error?(error: unknown): void;
 }
@@ -169,7 +171,10 @@ export class BotMentionHandOvers {
 		});
 	}
 	/** Run one host's work in order, so two events never advance it twice. */
-	private serial(hostId: string, work: () => Promise<void> | void): Promise<void> {
+	private serial(
+		hostId: string,
+		work: () => Promise<void> | void,
+	): Promise<void> {
 		const run = (this.chains.get(hostId) ?? Promise.resolve())
 			.then(work)
 			.catch((error) => this.host.error?.(error));
@@ -219,9 +224,7 @@ export class BotMentionHandOvers {
 		return h ? h.order.slice(h.next).map((e) => e.botId) : [];
 	}
 	/** The hand-over an execution is holding up, if any. */
-	holding(
-		executionId: string,
-	):
+	holding(executionId: string):
 		| {
 				hostId: string;
 				messageId: string;
@@ -244,9 +247,7 @@ export class BotMentionHandOvers {
 	ended(record: BotSessionRecord): void {
 		if (ACTIVE.includes(record.state)) return;
 		for (const hostId of this.hosts())
-			if (
-				this.state(hostId).handOvers.some((h) => h.waitingOn === record.id)
-			)
+			if (this.state(hostId).handOvers.some((h) => h.waitingOn === record.id))
 				void this.poke(hostId);
 	}
 	/**
@@ -280,6 +281,9 @@ export class BotMentionHandOvers {
 		const s = this.state(held.hostId);
 		s.handOvers = s.handOvers.filter((h) => h.messageId !== held.messageId);
 		this.save(held.hostId);
+		try {
+			this.host.changed?.(held.hostId, held.messageId);
+		} catch {}
 		const names = held.waiting.map((e) => e.name);
 		void this.serial(held.hostId, () =>
 			this.host.notice(
@@ -312,6 +316,7 @@ export class BotMentionHandOvers {
 		h.order = [...passed, ...kept, ...added];
 		h.overflow = overflow.filter((e) => !done.has(e.botId));
 		this.save(hostId);
+		this.moved(hostId, h);
 		void this.poke(hostId);
 	}
 	/** The host's channel was cleared, or the host deleted. */
@@ -346,6 +351,13 @@ export class BotMentionHandOvers {
 		const s = this.state(hostId);
 		s.handOvers = s.handOvers.filter((x) => x !== h);
 		this.save(hostId);
+		this.moved(hostId, h);
+	}
+	/** Readers of the message see who is still waiting. */
+	private moved(hostId: string, h: HandOver): void {
+		try {
+			this.host.changed?.(hostId, h.messageId);
+		} catch {}
 	}
 	private async advance(hostId: string, h: HandOver): Promise<void> {
 		for (;;) {
@@ -355,7 +367,8 @@ export class BotMentionHandOvers {
 			if (dispatch === undefined) return this.finish(hostId, h);
 			if (h.waitingOn === WAIT_HOST) {
 				if (dispatch.state === 'pending') return;
-				h.waitingOn = dispatch.state === 'started' ? dispatch.executionId : null;
+				h.waitingOn =
+					dispatch.state === 'started' ? dispatch.executionId : null;
 				this.save(hostId);
 				continue;
 			}
@@ -385,12 +398,14 @@ export class BotMentionHandOvers {
 				h.next++;
 				h.waitingOn = reserved;
 				this.save(hostId);
+				this.moved(hostId, h);
 				continue;
 			}
 			const reason = reserved ? null : this.host.unreachable(entry.botId);
 			if (reason !== null) {
 				h.next++;
 				this.save(hostId);
+				this.moved(hostId, h);
 				await this.host.notice(
 					hostId,
 					h.threadId,
@@ -417,11 +432,13 @@ export class BotMentionHandOvers {
 				h.next++;
 				h.waitingOn = id;
 				this.save(hostId);
+				this.moved(hostId, h);
 			} catch (error) {
 				// A server stopping mid-start keeps the reservation for restart.
 				if (this.stopped) return;
 				h.next++;
 				this.save(hostId);
+				this.moved(hostId, h);
 				const why =
 					error instanceof Error && error.message
 						? error.message.replace(/\s+/g, ' ').slice(0, 160)

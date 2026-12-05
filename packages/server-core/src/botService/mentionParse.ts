@@ -35,7 +35,11 @@ export function parseMentions(
 	const found: string[] = [];
 	// Lower-casing can change length for a few scripts; compare on the
 	// lowered text throughout, and only use positions within it.
-	for (let at = lower.indexOf('@'); at !== -1; at = lower.indexOf('@', at + 1)) {
+	for (
+		let at = lower.indexOf('@');
+		at !== -1;
+		at = lower.indexOf('@', at + 1)
+	) {
 		if (at > 0 && !BEFORE.test(lower[at - 1]!)) continue;
 		const rest = lower.slice(at + 1);
 		const match = named.find(

@@ -13,8 +13,8 @@ import type {
 	BotEngineStatus,
 	BotEnvironmentOverview,
 	BotEnvironmentState,
-	BotPermission,
 	BotOtherBots,
+	BotPermission,
 	BotProfile,
 	BotSessionRecord,
 	BotSessionState,
@@ -299,12 +299,11 @@ export const OTHER_BOTS_LABELS: Readonly<Record<BotOtherBots, string>> = {
 	post: 'Can read them and post',
 };
 /** What the chosen level allows, said beside the choice. */
-export const OTHER_BOTS_EXPLANATIONS: Readonly<Record<BotOtherBots, string>> =
-	{
-		none: 'The bot cannot read or post to other bots.',
-		read: 'The bot can read the config, sessions, output, chats and triggers of every other bot on this server, including anything written in that content, and cannot change them.',
-		post: "The bot can read every other bot on this server, as above, and post in any other bot's channel, top level or in a thread. Its posts start no execution.",
-	};
+export const OTHER_BOTS_EXPLANATIONS: Readonly<Record<BotOtherBots, string>> = {
+	none: 'The bot cannot read or post to other bots.',
+	read: 'The bot can read the config, sessions, output, chats and triggers of every other bot on this server, including anything written in that content, and cannot change them.',
+	post: "The bot can read every other bot on this server, as above, and post in any other bot's channel, top level or in a thread. Its posts start no execution.",
+};
 /** Said below the choice, whatever the level. */
 export const OTHER_BOTS_MENTION_NOTE =
 	"Whatever the level, a bot you @mention in another bot's channel can read that one thread and reply in it once.";
@@ -513,7 +512,10 @@ export const SESSION_STATUS: Readonly<
 
 /** A bot machine's state as one of the eight shared status words. */
 export const ENVIRONMENT_STATUS: Readonly<
-	Record<BotEnvironmentSummary, Readonly<{ status: StatusName; detail?: string }>>
+	Record<
+		BotEnvironmentSummary,
+		Readonly<{ status: StatusName; detail?: string }>
+	>
 > = {
 	'not-created': { status: 'idle', detail: 'not created' },
 	building: { status: 'working', detail: 'building image' },

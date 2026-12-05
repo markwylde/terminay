@@ -2,7 +2,7 @@
 
 - [x] 1.1 In `packages/protocol/src/bots.ts`, replace `inspectOtherBots?: boolean` with `otherBots?: 'none' | 'read' | 'post'` on the profile. Add `authorBotId?: string`, `mentions?: readonly string[]` and `mentionsOverflow?: readonly string[]` to `BotMessage`. Add a `{ kind: 'mention'; hostBotId; messageId; threadId }` member to `BotSessionOrigin`, and a `bot-message` action target. Verified by `npx turbo run build --filter=@terminay/protocol` and a type check of server-core and the client.
 - [x] 1.2 In `packages/server-core/src/botService/store.ts`, load `otherBots`. When it is absent, map stored `inspectOtherBots: true` to `'read'` and anything else to `'none'`. Write only `otherBots`, and default new bots to `'none'`. Verified by store unit tests covering all three cases and a round trip.
-- [ ] 1.3 Update `packages/client-core/src/bots.ts` and `src/workspace/bots/botsModel.ts` (`canInspectOtherBots` becomes an `otherBots` reader). Verified by `botsModel.test.ts`.
+- [x] 1.3 Update `packages/client-core/src/bots.ts` and `src/workspace/bots/botsModel.ts` (`canInspectOtherBots` becomes an `otherBots` reader). Verified by `botsModel.test.ts`.
 
 ## 2. Message store
 
@@ -35,13 +35,13 @@
 
 ## 7. Client
 
-- [ ] 7.1 In `BotAgentPanel.tsx`, replace the Inspect other bots switch with a design-system `Choice` (anchored, bleeding into its button per rule 27). It saves on change, sends only `otherBots`, shows the explanation for the chosen level, and has the mention sentence below. Read the `terminay-ui` skill first. Verified by component and model tests, and in the e2e.
-- [ ] 7.2 In `transcriptModel.ts`, `BotTranscript.tsx` and `BotThreadPanel.tsx`, render guest posts with the posting bot's current name and avatar resolved from `useServerBots`, "Deleted bot" when missing from a loaded list, and "Bot" before it loads. Show recorded mentions set apart in user messages, and "X is waiting to answer" while a hand-over is pending (from a `handOver` summary on the message list). Render the `bot-message` action link to open the other bot's channel at the thread. Verified by `threadModel.test.ts` / transcript model tests (including "Guest renamed" and "Guest deleted") and in the e2e.
+- [x] 7.1 In `BotAgentPanel.tsx`, replace the Inspect other bots switch with a design-system `Choice` (anchored, bleeding into its button per rule 27). It saves on change, sends only `otherBots`, shows the explanation for the chosen level, and has the mention sentence below. Read the `terminay-ui` skill first. Verified by component and model tests, and in the e2e.
+- [x] 7.2 In `transcriptModel.ts`, `BotTranscript.tsx` and `BotThreadPanel.tsx`, render guest posts with the posting bot's current name and avatar resolved from `useServerBots`, "Deleted bot" when missing from a loaded list, and "Bot" before it loads. Show recorded mentions set apart in user messages, and "X is waiting to answer" while a hand-over is pending (from a `handOver` summary on the message list). Render the `bot-message` action link to open the other bot's channel at the thread. Verified by `threadModel.test.ts` / transcript model tests (including "Guest renamed" and "Guest deleted") and in the e2e.
 - [x] 7.3 Add the `handOver` summary to the message list projection on the server (waiting bot IDs per message, derived from `BotMentionHandOvers`). Verified by a service test that the summary appears while the host runs and clears when the hand-over finishes.
 
 ## 8. Specs, docs and checks
 
-- [ ] 8.1 Update the bot instructions or tool descriptions that mention Inspect other bots so they name the Other bots levels. Verified by `rg -n "Inspect other bots" src packages apps` returning nothing.
-- [ ] 8.2 Run the server-core and client unit tests with bounded `node --test --test-force-exit --test-timeout=120000` / the package scripts, after `npx turbo run build --filter=@terminay/server-core...`. Verified by every suite passing.
+- [x] 8.1 Update the bot instructions or tool descriptions that mention Inspect other bots so they name the Other bots levels. Verified by `rg -n "Inspect other bots" src packages apps` returning nothing.
+- [x] 8.2 Run the server-core and client unit tests with bounded `node --test --test-force-exit --test-timeout=120000` / the package scripts, after `npx turbo run build --filter=@terminay/server-core...`. Verified by every suite passing.
 - [ ] 8.3 Add an e2e (`npm run test:e2e`) covering the Other bots choice on the Agent tab and a guest reply rendered in a host thread, with screenshots of both. Verified by the e2e passing in Docker.
-- [ ] 8.4 Run `openspec validate --all` and `npm run lint` (or Biome check) clean. Verified by both exiting 0.
+- [x] 8.4 Run `openspec validate --all` and `npm run lint` (or Biome check) clean. Verified by both exiting 0.

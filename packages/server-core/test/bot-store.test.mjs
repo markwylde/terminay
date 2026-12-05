@@ -147,9 +147,7 @@ test("Other bots defaults to Can't see them, round-trips each level and rejects 
 	writeFileSync(path, JSON.stringify(raw));
 	assert.equal(new BotStore(path).get(bot.id).otherBots, 'none');
 	for (const level of ['yes', true, 1])
-		assert.throws(() =>
-			store.save({ ...store.get(bot.id), otherBots: level }),
-		);
+		assert.throws(() => store.save({ ...store.get(bot.id), otherBots: level }));
 });
 
 test('a profile saved with Inspect other bots on loads as Can read them and saves only the level', (t) => {

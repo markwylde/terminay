@@ -791,7 +791,6 @@
 	.bots-spin {
 		animation: none;
 	}
-
 }
 
 /* Says why an action is unavailable instead of leaving a dead row. */
@@ -2553,4 +2552,23 @@
 	.bots-composer__controls {
 		transition: none;
 	}
+}
+
+/* A user message's @mentions and who is still to answer it (bot-mentions). */
+.bots-msg__mentions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	margin-top: 6px;
+	font-size: calc(12px * var(--content-zoom, 1));
+}
+.bots-msg__mention {
+	padding: 1px 6px;
+	border-radius: var(--tds-radius);
+	background: var(--bots-card2);
+	color: var(--bots-accent);
+}
+.bots-msg__waiting {
+	color: var(--bots-muted);
 }

@@ -51,7 +51,10 @@ function setup(t, root = mkdtempSync(join(tmpdir(), 'bot-mentions-'))) {
 		handOvers.ended(record);
 		await handOvers.poke(HOST);
 	};
-	const hostRuns = async (messageId = MSG, id = 'host-exec-' + messageId.slice(0, 4)) => {
+	const hostRuns = async (
+		messageId = MSG,
+		id = 'host-exec-' + messageId.slice(0, 4),
+	) => {
 		host.sessions.set(id, { id, botId: HOST, state: 'running' });
 		host.dispatches.set(messageId, { state: 'started', executionId: id });
 		await handOvers.poke(HOST);
@@ -66,7 +69,11 @@ test('the host goes first, then each mentioned bot in order, one after another',
 	s.host.dispatches.set(MSG, { state: 'pending' });
 	s.handOvers.start(HOST, MSG, MSG, [A, B], []);
 	await s.handOvers.poke(HOST);
-	assert.deepEqual(s.host.started, [], 'nothing starts while the host is pending');
+	assert.deepEqual(
+		s.host.started,
+		[],
+		'nothing starts while the host is pending',
+	);
 	assert.deepEqual(s.handOvers.waiting(HOST, MSG), [A.botId, B.botId]);
 	const hostId = await s.hostRuns();
 	assert.deepEqual(s.host.started, [], 'nothing starts while the host runs');
@@ -186,7 +193,11 @@ test('release lets the next bot start while the holder keeps running, once', asy
 		[A.botId],
 	);
 	assert.equal(s.host.sessions.get(hostId).state, 'running');
-	assert.equal(await s.handOvers.release(hostId), false, 'a second call changes nothing');
+	assert.equal(
+		await s.handOvers.release(hostId),
+		false,
+		'a second call changes nothing',
+	);
 	await s.end(hostId);
 	assert.deepEqual(
 		s.host.started.map((x) => x.botId),
@@ -224,15 +235,26 @@ test('a restart neither repeats a dispatched bot nor skips an undispatched one',
 	// The server stops; Ada's execution survives the restart (recorded).
 	s.handOvers.stop();
 	const again = fakeHost();
-	again.sessions.set(reservedA, { id: reservedA, botId: A.botId, state: 'running' });
-	again.dispatches.set(MSG, { state: 'started', executionId: 'host-exec-aaaa' });
+	again.sessions.set(reservedA, {
+		id: reservedA,
+		botId: A.botId,
+		state: 'running',
+	});
+	again.dispatches.set(MSG, {
+		state: 'started',
+		executionId: 'host-exec-aaaa',
+	});
 	const reloaded = new BotMentionHandOvers(s.root, again);
 	await reloaded.poke(HOST);
 	assert.deepEqual(again.started, [], 'nothing advances before reconciliation');
 	await reloaded.reconcile();
 	assert.deepEqual(again.started, [], 'Ada is not started twice');
 	assert.deepEqual(reloaded.waiting(HOST, MSG), [B.botId]);
-	again.sessions.set(reservedA, { id: reservedA, botId: A.botId, state: 'completed' });
+	again.sessions.set(reservedA, {
+		id: reservedA,
+		botId: A.botId,
+		state: 'completed',
+	});
 	await reloaded.poke(HOST);
 	assert.deepEqual(
 		again.started.map((x) => x.botId),

@@ -672,7 +672,7 @@ export async function mentionThreadContext(
 	hostId: string,
 	threadId: string,
 ): Promise<MentionThreadContext | undefined> {
-	let host;
+	let host: BotProfile;
 	try {
 		host = service.bots.get(hostId);
 	} catch {

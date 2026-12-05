@@ -201,8 +201,7 @@ function parse(value: unknown): State {
 				(typeof r.threadId !== 'string' ||
 					!/^[a-f0-9]{24}$/.test(r.threadId))) ||
 			(r.activity !== undefined &&
-				(r.author !== 'bot' ||
-					botMessageActivity(r.activity) === undefined)) ||
+				(r.author !== 'bot' || botMessageActivity(r.activity) === undefined)) ||
 			(r.authorBotId !== undefined &&
 				(r.author !== 'bot' || !isBotId(r.authorBotId))) ||
 			(r.mentions !== undefined &&
@@ -562,7 +561,9 @@ export class BotMessageStore extends EventEmitter {
 	): BotMessage {
 		if (threadId !== undefined) {
 			id(threadId);
-			const root = this.latest(this.state(botId)).find((r) => r.id === threadId);
+			const root = this.latest(this.state(botId)).find(
+				(r) => r.id === threadId,
+			);
 			if (!root || root.threadId || root.activity !== undefined)
 				throw new BotError('not_found', 'Thread not found');
 		}
@@ -749,11 +750,7 @@ export class BotMessageStore extends EventEmitter {
 					!botIdList(mentions.mentionsOverflow)))
 		)
 			throw new BotError('validation', 'Invalid message provenance');
-		const {
-			mentions: _m,
-			mentionsOverflow: _o,
-			...kept
-		} = previous;
+		const { mentions: _m, mentionsOverflow: _o, ...kept } = previous;
 		const row: Row = {
 			...(mentions !== undefined && body !== null ? kept : previous),
 			...(mentions !== undefined && body !== null
@@ -805,6 +802,16 @@ export class BotMessageStore extends EventEmitter {
 			message.revision,
 		);
 		next.rows.push({ ...message, dispatch, change, deleted: false });
+		this.save(botId, next);
+	}
+	/**
+	 * Tell readers a message's derived state changed, such as who is still
+	 * waiting to answer it (bot-mentions), without changing the message.
+	 */
+	announce(botId: string, messageId: string): void {
+		const message = this.row(this.state(botId), messageId);
+		const next = structuredClone(this.state(botId));
+		this.change(next, 'message.dispatch', messageId, message.revision);
 		this.save(botId, next);
 	}
 	pending(botId: string): BotMessage[] {

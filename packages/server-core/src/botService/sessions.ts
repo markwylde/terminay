@@ -349,9 +349,15 @@ function parseRecord(value: unknown): BotSessionRecord {
 			throw new Error('invalid fire time');
 	}
 	if (
-		!['chat', 'trigger', 'run-now', 'failure', 'check-in', 'remember', 'mention'].includes(
-			String(origin.kind),
-		) ||
+		![
+			'chat',
+			'trigger',
+			'run-now',
+			'failure',
+			'check-in',
+			'remember',
+			'mention',
+		].includes(String(origin.kind)) ||
 		typeof snapshot.agentId !== 'string' ||
 		typeof snapshot.context !== 'string' ||
 		Buffer.byteLength(snapshot.context) > 256 * 1024
@@ -438,6 +444,7 @@ function parseRecord(value: unknown): BotSessionRecord {
 	assertJsonValue(d);
 	return structuredClone(d) as unknown as BotSessionRecord;
 }
+
 /** Segments are committed before metadata counts them; no append-in-place writes. */
 /** Validates a stored session record; throws when it is malformed. */
 export { parseRecord as parseBotSessionRecord };

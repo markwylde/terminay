@@ -145,7 +145,7 @@ test('openRedactor redacts under one lease, releases it and refuses an unreadabl
 	);
 	r.hooks.credentials.acquire = acquire;
 });
-test('only an authorized client can turn on Inspect other bots through a bot save', async (t) => {
+test('only an authorized client can change Other bots through a bot save', async (t) => {
 	const r = await setup(t);
 	const save = createBotOperations(r.service).commands[op.save];
 	const request = (auth) => ({

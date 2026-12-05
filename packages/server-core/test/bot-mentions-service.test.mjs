@@ -67,13 +67,9 @@ async function setup(t) {
 			briefings().some((b) => b.includes(`{"executionId":"${id}"`)),
 		);
 	const briefingOf = (id) => {
-		const text = briefings().find((b) =>
-			b.includes(`{"executionId":"${id}"`),
-		);
+		const text = briefings().find((b) => b.includes(`{"executionId":"${id}"`));
 		assert.ok(text, `briefing for ${id}`);
-		const line = text
-			.split('\n')
-			.find((l) => l.startsWith('{"executionId":'));
+		const line = text.split('\n').find((l) => l.startsWith('{"executionId":'));
 		return { text, context: JSON.parse(line) };
 	};
 	return {
@@ -154,7 +150,10 @@ test('while the host runs, its briefing and the message say who is waiting', asy
 	assert.match(text, /They have not been started yet/);
 	assert.match(text, /mention_hand_over/);
 	assert.match(
-		checkInPrompt(sessionId, 15, { names: ['Terminay', 'Pip'], threadId: message.id }),
+		checkInPrompt(sessionId, 15, {
+			names: ['Terminay', 'Pip'],
+			threadId: message.id,
+		}),
 		new RegExp(
 			`Terminay, Pip are waiting to answer in thread ${message.id}.*mention_hand_over with sessionId ${sessionId}`,
 		),
@@ -301,12 +300,17 @@ test('a mention grants reading and replying in that one thread only', async (t) 
 
 test('Other bots decides reading and posting outside a mention, and a refusal reveals nothing', async (t) => {
 	const s = await setup(t);
-	const { sessionId: run } = await s.service.send(s.other.id, 'hold', undefined, {
-		kind: 'trigger',
-		triggerId: 'a'.repeat(24),
-		triggerName: 'Nightly',
-		fireTime: 1,
-	});
+	const { sessionId: run } = await s.service.send(
+		s.other.id,
+		'hold',
+		undefined,
+		{
+			kind: 'trigger',
+			triggerId: 'a'.repeat(24),
+			triggerName: 'Nightly',
+			fireTime: 1,
+		},
+	);
 	await s.running(run);
 	const call = (name, args) => s.service.runtime.call(run, name, args);
 	const forbidden = (e) => e.code === 'forbidden';

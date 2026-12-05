@@ -19,7 +19,9 @@ export interface BotCheckInHost {
 	/** The bots waiting for this execution's hand-over, and their thread. */
 	holding?(
 		id: string,
-	): { readonly names: readonly string[]; readonly threadId: string } | undefined;
+	):
+		| { readonly names: readonly string[]; readonly threadId: string }
+		| undefined;
 	/** Cancel a check-in for this execution that has not started. */
 	cancelQueued(botId: string, watchedSessionId: string): void;
 	setTimeout(fn: () => void, ms: number): unknown;
@@ -114,11 +116,15 @@ export class BotCheckIns {
 		const minutes = Math.floor((now - record.dispatchedAt) / 60_000);
 		this.dispatching.add(id);
 		void this.host
-			.dispatch(record.botId, checkInPrompt(id, minutes, this.host.holding?.(id)), {
-				kind: 'check-in',
-				watchedSessionId: id,
-				runningMinutes: minutes,
-			})
+			.dispatch(
+				record.botId,
+				checkInPrompt(id, minutes, this.host.holding?.(id)),
+				{
+					kind: 'check-in',
+					watchedSessionId: id,
+					runningMinutes: minutes,
+				},
+			)
 			// A refused check-in skips this mark; the next is already armed.
 			.catch(() => undefined)
 			.finally(() => this.dispatching.delete(id));

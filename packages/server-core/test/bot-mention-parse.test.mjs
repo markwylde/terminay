@@ -14,10 +14,13 @@ const bots = [
 const parse = (text) => parseMentions(text, bots, 'host00000000');
 
 test('a full name after @ is a mention, case-insensitively, in the order written', () => {
-	assert.deepEqual(parse('@terminay can you tell us how you set up the nightly job'), {
-		mentions: ['term00000000'],
-		overflow: [],
-	});
+	assert.deepEqual(
+		parse('@terminay can you tell us how you set up the nightly job'),
+		{
+			mentions: ['term00000000'],
+			overflow: [],
+		},
+	);
 	assert.deepEqual(parse('ask @Bird, then @TERMINAY.').mentions, [
 		'bird00000000',
 		'term00000000',
@@ -35,7 +38,21 @@ test('an @ starts a mention only at the start or after whitespace or an opening 
 
 test('a name must end at the end, whitespace or punctuation', () => {
 	assert.deepEqual(parse('@Birdie is not a bot').mentions, []);
-	for (const end of ['.', ',', ';', ':', '!', '?', ')', ']', '}', "'", '"', ' ', '\n'])
+	for (const end of [
+		'.',
+		',',
+		';',
+		':',
+		'!',
+		'?',
+		')',
+		']',
+		'}',
+		"'",
+		'"',
+		' ',
+		'\n',
+	])
 		assert.deepEqual(parse(`hi @Bird${end}`).mentions, ['bird00000000'], end);
 	assert.deepEqual(parse('@Bird-man').mentions, []);
 });
