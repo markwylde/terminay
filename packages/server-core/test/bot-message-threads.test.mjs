@@ -39,6 +39,7 @@ test('a reply is stored in its root thread and stays out of the main stream', (t
 	assert.equal(summary.lastReplySequence, reply.sequence);
 	assert.equal(summary.lastBotReplySequence, null);
 	assert.deepEqual(summary.authors, ['user']);
+	assert.deepEqual(summary.replyBots, []);
 	assert.equal(main.items.find((m) => m.id === plain.id).thread, undefined);
 	assert.equal(store.get(bot, root.id).thread.replyCount, 1);
 	assert.equal(store.detail(bot, root.id).message.thread.replyCount, 1);
@@ -155,6 +156,23 @@ test('summaries track the latest bot reply and are never persisted', (t) => {
 	assert.equal(reloaded.revision, 2);
 	assert.equal(reloaded.text, 'M edited');
 	assert.equal(reloaded.thread.replyCount, 1);
+});
+
+test('a summary names each bot that replied, most recent first', (t) => {
+	const { store } = setup(t);
+	const third = 'abc123def458';
+	const m = store.post(bot, 'user', 'M', null, 'm');
+	const guest = (who, key) =>
+		store.post(bot, 'bot', key, exec, key, [], [], m.id, { authorBotId: who });
+	guest(other, 'g1');
+	assert.deepEqual(store.get(bot, m.id).thread.replyBots, [other]);
+	assert.deepEqual(store.get(bot, m.id).thread.authors, ['bot']);
+	store.post(bot, 'bot', 'Own', exec, 'own', [], [], m.id);
+	guest(third, 'g2');
+	guest(other, 'g3');
+	const summary = store.get(bot, m.id).thread;
+	assert.deepEqual(summary.replyBots, [other, third, bot]);
+	assert.equal(summary.replyCount, 4);
 });
 
 test('deleting a reply keeps the thread; deleting a root deletes it with its attachments', (t) => {

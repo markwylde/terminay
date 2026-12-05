@@ -336,6 +336,7 @@ async function messageFields(m: MessageFields, redact: Redact) {
 						replyCount: m.thread.replyCount,
 						lastReplyAt: m.thread.lastReplyAt,
 						authors: [...m.thread.authors],
+						replyBots: [...(m.thread.replyBots ?? [])],
 					},
 				}
 			: {}),
