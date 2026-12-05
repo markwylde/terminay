@@ -563,6 +563,8 @@ function credentialLease(token: BotTokenLease): Promise<BotCredentialLease> {
 					decoder = new StringDecoder('utf8');
 				return {
 					push: (v: string) => decoder.write(r.push(v)),
+					// A partial UTF-8 character stays in the decoder for the next push.
+					flush: () => decoder.write(r.flush()),
 					finish: () => decoder.end(r.finish()),
 				};
 			},

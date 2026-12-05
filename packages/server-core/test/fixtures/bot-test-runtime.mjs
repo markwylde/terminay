@@ -57,6 +57,11 @@ export function credential(secret = 'secret', released = () => {}) {
 					pending = pending.slice(boundary);
 					return result;
 				},
+				flush() {
+					const result = pending.split(secret).join('[redacted]');
+					pending = '';
+					return result;
+				},
 				finish() {
 					const result = pending.split(secret).join('[redacted]');
 					pending = '';

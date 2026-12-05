@@ -90,6 +90,27 @@ test('an agent that replies to the follow-up posts once and the session complete
 	assert.equal(s.posts(sessionId).length, 1);
 });
 
+test("a turn's last words are recorded before the follow-up, not joined onto the next turn", async (t) => {
+	const s = await setup(t);
+	const { sessionId } = await s.service.send(s.bot.id, 'silent-tail');
+	await s.ended(sessionId);
+	const updates = s.record(sessionId).updates;
+	const at = updates.findIndex(
+		(u) => u.kind === 'user' && u.text.startsWith('Just checking:'),
+	);
+	assert.ok(at > 0, 'the follow-up is in the transcript');
+	const said = (list) =>
+		list
+			.filter((u) => u.sessionUpdate === 'agent_message_chunk')
+			.map((u) => u.content.text)
+			.join('');
+	assert.equal(
+		said(updates.slice(0, at)),
+		'Nothing for me here, and that is the end.',
+	);
+	assert.equal(said(updates.slice(at + 1)), 'Still nothing to post.');
+});
+
 test('no follow-up once the session has posted', async (t) => {
 	const s = await setup(t);
 	const { sessionId } = await s.service.send(s.bot.id, 'hello');

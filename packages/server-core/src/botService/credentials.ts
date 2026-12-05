@@ -10,6 +10,12 @@ export interface BotAgentStream extends EventEmitter {
 }
 export interface BotTextRedactor {
 	push(chunk: string): string;
+	/**
+	 * Releases the text held back in case a secret continues in the next
+	 * chunk, redacted, and stays open for more. For the end of a turn: what
+	 * follows is a separate piece of text, so nothing spans the boundary.
+	 */
+	flush?(): string;
 	finish(): string;
 }
 /** Owned by the credential broker. Device sign-in uses an empty lease.

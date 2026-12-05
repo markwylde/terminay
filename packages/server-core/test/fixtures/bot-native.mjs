@@ -291,6 +291,17 @@ function answerDoneCheck(prompt) {
 		result: held.stillWaiting ? 'Still waiting for the build.' : line,
 	});
 }
+/** Streams `text` as Claude does, a few characters per delta. */
+const streamText = (text) => {
+	for (let at = 0; at < text.length; at += 4)
+		send({
+			type: 'stream_event',
+			event: {
+				type: 'content_block_delta',
+				delta: { type: 'text_delta', text: text.slice(at, at + 4) },
+			},
+		});
+};
 const result = () =>
 	send({ type: 'result', subtype: 'success', is_error: false });
 /**
@@ -393,7 +404,18 @@ lines.on('line', async (line) => {
 		// `silent-reply` answers it with a post, `silent` stays silent.
 		if (prompt.startsWith('Just checking:')) {
 			send({ type: 'system', subtype: 'init' });
+			if (silentTask?.includes('silent-tail'))
+				streamText('Still nothing to post.');
 			if (silentTask?.includes('silent-reply')) await postReply();
+			result();
+			return;
+		}
+		if (prompt.includes('silent-tail')) {
+			// Answers in its own output only, streamed, so the end of its text
+			// is still held back for redaction when the turn ends.
+			silentTask = prompt;
+			send({ type: 'system', subtype: 'init' });
+			streamText('Nothing for me here, and that is the end.');
 			result();
 			return;
 		}
