@@ -4,8 +4,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInMemoryTransportPair } from "@terminay/protocol-conformance";
-import { createServerCore, RecordingService, ServerRecordingAdapter } from "@terminay/server-core";
-import { RecordingsClient, TerminayClient, TerminayClientFacade } from "../dist/index.js";
+import { createServerCore, RecordingService, ServerRecordingAdapter } from "../dist/index.js";
+import { RecordingsClient, TerminayClient, TerminayClientFacade } from "@terminay/client-core";
 
 const item = {
   recordingId: "recording-a",

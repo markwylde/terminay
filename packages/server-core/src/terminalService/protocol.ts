@@ -866,13 +866,16 @@ export function createTerminalOperationRegistry(
 				: undefined;
 		// A fresh emulator is valid only when the complete bounded transcript from
 		// position zero is available. Reconnecting emulators may resume from their
-		// exact rendered position. Never manufacture an arbitrary byte suffix.
+		// exact rendered position, but only when the output since then fits the
+		// same bound: the replay travels inside this command's reply, and a reply
+		// larger than the protocol carries fails every time it is asked for again.
+		// Never manufacture an arbitrary byte suffix; refuse, and the display
+		// recovers onto a fresh presentation from the live head.
 		const presentationUnavailable =
 			preparedCheckpoint === undefined &&
 			snapshot !== undefined &&
 			(requestedFromPosition < snapshot.replayFrom ||
-				((freshPresentation || requestedFromPosition === 0) &&
-					snapshot.outputPosition > maxInitialReplayBytes));
+				snapshot.outputPosition - requestedFromPosition > maxInitialReplayBytes);
 		// The service throttles how fast it feeds the checkpoint authority, so
 		// under sustained output a prepared checkpoint's head H can sit far behind
 		// the live head. Replaying H->live through the presentation lane is what
