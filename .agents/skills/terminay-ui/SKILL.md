@@ -57,7 +57,7 @@ A piece used in one place may stay where it is. A piece used in two belongs in t
 - A side pane beside a terminal uses the 16px edge and keeps its dense rows. The workspace has one dark page colour at every width.
 - Only Back, Close, Add, Search and More may be a bare icon, and a sidebar's toggle (`SidebarToggle`) beside the column it shows.
 - Escape never means Back and never closes a window.
-- Nothing covers a live terminal prompt, resizes a terminal or takes its focus.
+- Nothing covers a live terminal prompt, resizes a terminal or takes its focus. The one exception: an agent asking permission in its own terminal is a row at the bottom of its pane, under the output.
 - The exceptions are listed once, at the end of the visual guide (`packages/design-system/kitchen-sink/public/guide.html`). Do not add one without the user's say.
 
 ## Checking your work

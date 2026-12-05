@@ -81,6 +81,18 @@ test("rule 35 and the visual guide both allow a bot's cog menu and composer pape
 	assert.match(read('src/buttons.tsx'), /attach: \{ glyph: Paperclip/);
 });
 
+test("rule 50 and the visual guide both allow an approval request to take a terminal's bottom rows", () => {
+	const rule = rules.find((each) => each.number === 50);
+	assert.match(rule.body, /One thing may take rows: an agent asking permission in its own terminal/);
+	assert.match(rule.body, /a row at the bottom of the pane/);
+	const guide = read('kitchen-sink/public/guide.html');
+	const table = guide.slice(guide.indexOf('Allow these exceptions and no others'));
+	assert.match(
+		table,
+		/A row that takes a terminal&#39;s bottom rows<\/b><\/td><td[^>]*>An agent asking permission in its own terminal, rule 50</,
+	);
+});
+
 test('every exported component has a kitchen sink entry', () => {
 	const entries = read('kitchen-sink/entries.tsx');
 	const shown = new Set([...entries.matchAll(/components: \[(.*?)\]/g)].flatMap(([, list]) => [...list.matchAll(/'(\w+)'/g)].map(([, name]) => name)));

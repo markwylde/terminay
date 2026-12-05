@@ -572,6 +572,23 @@ test('a policy changed in Settings governs the next request, and the rail resize
 	await strip.getByRole('button', { name: 'Allow one time' }).click();
 	await expect(card).toHaveAttribute('data-placement', 'window');
 	await expect(strip).toHaveCount(0);
+	// A request raised while a window is open waits below it, uncovered.
+	await show();
+	await expect(strip).toContainText('App windows');
+	await expect
+		.poll(async () => {
+			const window = await boxOf(card);
+			return Math.round(window.y + window.height) <= Math.round((await boxOf(strip)).y);
+		})
+		.toBe(true);
+	await strip.getByRole('button', { name: 'Decline' }).click();
+	// The second refusal printed, not only the first one above.
+	await expect
+		.poll(async () =>
+			((await rows(mainWindow).textContent()) ?? '').split('RESULT show_window permission_declined')
+				.length - 1,
+		)
+		.toBe(2);
 	await card.getByRole('button', { name: 'Close window' }).click();
 
 	// --- Never Allow refuses without asking ---------------------------------

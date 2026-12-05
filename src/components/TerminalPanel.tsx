@@ -3855,14 +3855,17 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 					</Button>
 				</div>
 			) : null}
-			{mcpApprovals === undefined ? null : (
-				<McpApprovalStrip pending={mcpApprovals} />
-			)}
 			{/* A sibling, not a child: the terminal effect clears the xterm root's
 			    own markup, so nothing React renders may live inside it. */}
 			<div className="terminal-panel-root" ref={xtermRootRef} />
 			{/* Reserved for minimised app-window tabs; zero height without one. */}
 			<div className="terminal-app-window-rail" aria-hidden="true" />
+			{/* An agent's request waits at the bottom of the pane, under the output
+			    and the rail, so app windows end above it; the phone's keys row
+			    stays last, next to the keyboard. */}
+			{mcpApprovals === undefined ? null : (
+				<McpApprovalStrip pending={mcpApprovals} />
+			)}
 			{terminalWorkflow.view === undefined ||
 			workflowLayout === undefined ||
 			!terminalClientContext ? null : (
