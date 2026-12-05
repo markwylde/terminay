@@ -136,7 +136,7 @@ test("trusted Gitea builds use the signed internal Turborepo cache without bakin
 
   assert.equal(packageData.devDependencies.turbo, "2.11.10");
   assert.match(packageData.scripts["build:workspaces"], /^turbo run build --filter=!terminay-\* && turbo run compile --filter=terminay-\*$/u);
-  assert.match(packageData.scripts["test:workspaces"], /^turbo run test:ci --concurrency=2$/u);
+  assert.match(packageData.scripts["test:workspaces"], /^node scripts\/check-test-build-order\.mjs && turbo run test:ci --concurrency=2$/u);
   assert.deepEqual(turbo.remoteCache, {
     apiUrl: "https://turborepo.i.wylde.net",
     teamSlug: "wylde",
