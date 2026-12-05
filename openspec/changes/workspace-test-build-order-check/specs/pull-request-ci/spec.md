@@ -2,7 +2,7 @@
 
 ### Requirement: Workspace tests wait for the builds they import
 
-A workspace package's `test:ci` task SHALL wait, directly or through other tasks, for the task that produces every build output its tests import: the target's `build` task, or `compile` when it has no `build` script. An import counts when a test file, or a source file a test reaches by relative import, resolves into an output of that task. Imports that resolve to source files, imports of packages with nothing to build, and type-only imports need no wait.
+A workspace package's `test:ci` task SHALL wait, directly or through other tasks, for the task that produces every build output its tests import: the target's `build` task, or `compile` when it has no `build` script. An import counts when a test file, or a source file a test reaches through its imports, resolves into an output of that task. Imports that resolve to source files, imports of packages with nothing to build, and type-only imports need no wait.
 
 #### Scenario: A test imports a package its task does not wait for
 
@@ -51,13 +51,18 @@ A workspace package's `test:ci` task SHALL wait, directly or through other tasks
 
 #### Scenario: A helper imports the package
 
-- **WHEN** a test imports a helper file by relative path, in its own package or another, and the helper imports a build output the test task does not wait for
+- **WHEN** a test imports a helper source file, in its own package, another package or the repository root, and the helper imports a build output the test task does not wait for
 - **THEN** the check fails and names the helper file and its import
 
 #### Scenario: A type-only import
 
 - **WHEN** a TypeScript test has `import type` from a package whose build its task does not wait for
 - **THEN** the check does not require a wait for that import
+
+#### Scenario: Inline type specifiers
+
+- **WHEN** a TypeScript test has `import { type X } from` a package whose build its task does not wait for
+- **THEN** the check fails, because the module is still loaded
 
 ### Requirement: Workspace tests check their build order first
 
@@ -75,5 +80,5 @@ A workspace package's `test:ci` task SHALL wait, directly or through other tasks
 
 #### Scenario: Turbo's graph cannot be read
 
-- **WHEN** turbo's dry run fails or reports tasks without ids or dependencies
+- **WHEN** turbo's dry run fails, reports tasks without ids or dependencies, or has no `test:ci` task for a package with a `test:ci` script
 - **THEN** the check fails instead of passing

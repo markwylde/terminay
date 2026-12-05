@@ -54,8 +54,10 @@ async function fixture(packages) {
 async function check(packages, edges) {
   const root = await fixture(packages);
   try {
-    const graph = new Map(Object.entries(edges));
     const records = discoverWorkspacePackages(root);
+    // Every package with a test:ci script has a node, as in turbo's dry run.
+    const graph = new Map(records.filter((record) => record.manifest.scripts?.['test:ci']).map((record) => [`${record.name}#test:ci`, []]));
+    for (const [task, dependencies] of Object.entries(edges)) graph.set(task, dependencies);
     return findTestBuildOrderViolations({ root, records, graph, taskOutputs: taskOutputsFromTurboConfig(TURBO) });
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -186,19 +188,103 @@ test('a helper in another package is followed too', async () => {
       b({ files: { 'test/support/display.mjs': "import '@fixture/c';" } }),
       c(),
     ],
-    { '@fixture/a#test:ci': ['@fixture/b#build'] },
+    { '@fixture/a#test:ci': ['@fixture/b#build'], '@fixture/b#test:ci': ['@fixture/c#build'] },
   );
-  assert.deepEqual(violations.map((item) => [item.file, item.missingTask]), [['packages/b/test/support/display.mjs', '@fixture/c#build']]);
+  assert.deepEqual(violations.map((item) => [item.file, item.testTask, item.missingTask]), [['packages/b/test/support/display.mjs', '@fixture/a#test:ci', '@fixture/c#build']]);
 });
 
-test('type-only imports need no wait', async () => {
+test('import type and export type need no wait', async () => {
   const violations = await check(
     [a({
-      'src/ui/view.test.ts': "import type { X } from '@fixture/b';\nimport { type Y } from '@fixture/b';\nexport type { Z } from '@fixture/b';\n",
+      'src/ui/view.test.ts': "import type { X } from '@fixture/b';\nexport type { Z } from '@fixture/b';\n",
     }), b()],
     { '@fixture/a#test:ci': [] },
   );
   assert.deepEqual(violations, []);
+});
+
+test('inline type specifiers still load the module', async () => {
+  // Under verbatimModuleSyntax, strip-types keeps `import {} from '@fixture/b'`.
+  const violations = await check(
+    [a({ 'src/ui/view.test.ts': "import { type Y } from '@fixture/b';\n" }), b()],
+    { '@fixture/a#test:ci': [] },
+  );
+  assert.deepEqual(violations.map((item) => item.missingTask), ['@fixture/b#build']);
+});
+
+test('a helper at the repository root is followed', async () => {
+  const root = await fixture([a({ 'test/a.test.mjs': "import '../../../scripts/manifest.mjs';" }), b()]);
+  try {
+    await mkdir(join(root, 'scripts'), { recursive: true });
+    await writeFile(join(root, 'scripts', 'manifest.mjs'), "import '@fixture/b';\n");
+    const violations = findTestBuildOrderViolations({
+      root,
+      records: discoverWorkspacePackages(root),
+      graph: new Map([['@fixture/a#test:ci', []], ['@fixture/b#test:ci', []]]),
+      taskOutputs: taskOutputsFromTurboConfig(TURBO),
+    });
+    assert.deepEqual(violations.map((item) => [item.file, item.missingTask]), [['scripts/manifest.mjs', '@fixture/b#build']]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a package-name import that resolves to a source helper is followed', async () => {
+  const violations = await check(
+    [
+      a({ 'test/a.test.mjs': "import '@fixture/b/testing';" }),
+      b({ exports: { '.': './dist/index.js', './testing': './test/support.mjs' }, files: { 'test/support.mjs': "import '@fixture/c';" } }),
+      c(),
+    ],
+    { '@fixture/a#test:ci': [], '@fixture/b#test:ci': ['@fixture/c#build'] },
+  );
+  assert.deepEqual(violations.map((item) => [item.testTask, item.missingTask]), [['@fixture/a#test:ci', '@fixture/c#build']]);
+});
+
+test('a test under a nested build directory is still scanned', async () => {
+  const violations = await check(
+    [a({ 'test/build/bundle.test.mjs': "import '@fixture/b';", 'build/generated.test.mjs': "import '@fixture/b';" }), b()],
+    { '@fixture/a#test:ci': [] },
+  );
+  assert.deepEqual(violations.map((item) => item.file), ['packages/a/test/build/bundle.test.mjs']);
+});
+
+test('export conditions follow the map order and patterns follow specificity', async () => {
+  const violations = await check(
+    [
+      a({ 'test/a.test.mjs': "import '@fixture/b/src/x.js';\nimport '@fixture/c';\n" }),
+      b({ exports: { '.': './dist/index.js', './*': './dist/*', './src/*': './src/*' } }),
+      c({ exports: { '.': { node: './src/index.js', import: './dist/index.js' } } }),
+    ],
+    { '@fixture/a#test:ci': [] },
+  );
+  assert.deepEqual(violations, []);
+});
+
+test('a package with test:ci missing from turbo graph fails closed', async () => {
+  const root = await fixture([a({ 'test/a.test.mjs': '' })]);
+  try {
+    assert.throws(() => findTestBuildOrderViolations({
+      root,
+      records: discoverWorkspacePackages(root),
+      graph: new Map([['@fixture/other#test:ci', []]]),
+      taskOutputs: taskOutputsFromTurboConfig(TURBO),
+    }), /graph has no @fixture\/a#test:ci/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('literal workspace paths are discovered and glob patterns are refused', async () => {
+  const root = await fixture([a({})]);
+  try {
+    await writeFile(join(root, 'package.json'), JSON.stringify({ private: true, workspaces: ['packages/a'] }));
+    assert.deepEqual(discoverWorkspacePackages(root).map((record) => record.name), ['@fixture/a']);
+    await writeFile(join(root, 'package.json'), JSON.stringify({ private: true, workspaces: ['packages/**'] }));
+    assert.throws(() => discoverWorkspacePackages(root), /unsupported workspace pattern/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test('a package without a test:ci script is not checked', async () => {

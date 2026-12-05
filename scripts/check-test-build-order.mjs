@@ -17,13 +17,13 @@ const TYPESCRIPT_FOR_JAVASCRIPT = new Map([
   ['.mjs', ['.mts']],
   ['.cjs', ['.cts']],
 ]);
-const SKIPPED_DIRECTORIES = new Set(['node_modules', 'dist', 'dist-electron', 'dist-web', 'build', 'release', 'coverage', '.turbo']);
+const GENERATED_ROOT_DIRECTORIES = new Set(['dist', 'dist-electron', 'dist-web', 'build', 'release', 'coverage', '.turbo']);
 const TEST_DIRECTORIES = new Set(['test', 'tests', '__tests__']);
 const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
-const EXPORT_CONDITIONS = ['import', 'node', 'default', 'require'];
+const EXPORT_CONDITIONS = new Set(['import', 'node', 'default', 'require', 'module-sync']);
 const TEST_TASK = 'test:ci';
 const TURBO_TIMEOUT_MS = 60_000;
-const REMOTE_CACHE_ENV = ['TURBO_TOKEN', 'TURBO_TEAM', 'TURBO_TEAMID', 'TURBO_API', 'TURBO_REMOTE_CACHE_SIGNATURE_KEY'];
+const REMOTE_CACHE_ENV = ['TURBO_TOKEN', 'TURBO_TEAM', 'TURBO_TEAMID', 'TURBO_API', 'TURBO_REMOTE_CACHE_SIGNATURE_KEY', 'TURBO_REMOTE_ONLY'];
 
 function readJson(path) {
   return JSON.parse(readFileSync(path, 'utf8'));
@@ -58,17 +58,24 @@ export function discoverWorkspacePackages(rootDirectory) {
   const manifest = readJson(join(root, 'package.json'));
   const patterns = Array.isArray(manifest.workspaces) ? manifest.workspaces : manifest.workspaces?.packages ?? [];
   const records = [];
+  const add = (directory) => {
+    const manifestPath = join(directory, 'package.json');
+    if (!existsSync(manifestPath)) return;
+    const packageManifest = readJson(manifestPath);
+    if (typeof packageManifest.name === 'string') records.push({ name: packageManifest.name, directory, manifest: packageManifest });
+  };
   for (const pattern of patterns) {
-    if (typeof pattern !== 'string' || !pattern.endsWith('/*')) continue;
-    const base = join(root, pattern.slice(0, -2));
+    if (typeof pattern !== 'string' || pattern.startsWith('!')) continue;
+    const stem = pattern.endsWith('/*') ? pattern.slice(0, -2) : pattern;
+    if (/[*?[\]{}]/.test(stem)) throw new Error(`unsupported workspace pattern: ${pattern}`);
+    const base = join(root, stem);
     if (!isDirectory(base)) continue;
+    if (!pattern.endsWith('/*')) {
+      add(base);
+      continue;
+    }
     for (const entry of readdirSync(base, { withFileTypes: true })) {
-      const directory = join(base, entry.name);
-      const manifestPath = join(directory, 'package.json');
-      if (!entry.isDirectory() || !existsSync(manifestPath)) continue;
-      const packageManifest = readJson(manifestPath);
-      if (typeof packageManifest.name !== 'string') continue;
-      records.push({ name: packageManifest.name, directory, manifest: packageManifest });
+      if (entry.isDirectory()) add(join(base, entry.name));
     }
   }
   return records;
@@ -134,11 +141,11 @@ function exportTarget(value) {
     return null;
   }
   if (value && typeof value === 'object') {
-    for (const condition of EXPORT_CONDITIONS) {
-      if (Object.hasOwn(value, condition)) {
-        const target = exportTarget(value[condition]);
-        if (target) return target;
-      }
+    // Node takes the first key, in the map's own order, that it accepts.
+    for (const [condition, nested] of Object.entries(value)) {
+      if (!EXPORT_CONDITIONS.has(condition)) continue;
+      const target = exportTarget(nested);
+      if (target) return target;
     }
   }
   return null;
@@ -158,14 +165,20 @@ export function resolvePackageSpecifier(specifier, record) {
   } else if (Object.hasOwn(exportsMap, subpath)) {
     target = exportTarget(exportsMap[subpath]);
   } else {
-    for (const [key, value] of Object.entries(exportsMap)) {
+    // The most specific pattern wins, as in Node's PATTERN_KEY_COMPARE.
+    const patterns = Object.keys(exportsMap).filter((key) => key.includes('*')).sort((left, right) => {
+      const leftBase = left.indexOf('*');
+      const rightBase = right.indexOf('*');
+      if (leftBase !== rightBase) return rightBase - leftBase;
+      return right.length - left.length;
+    });
+    for (const key of patterns) {
       const star = key.indexOf('*');
-      if (star === -1) continue;
       const prefix = key.slice(0, star);
       const suffix = key.slice(star + 1);
       if (subpath.length >= prefix.length + suffix.length && subpath.startsWith(prefix) && subpath.endsWith(suffix)) {
         const match = subpath.slice(prefix.length, subpath.length - suffix.length);
-        const pattern = exportTarget(value);
+        const pattern = exportTarget(exportsMap[key]);
         if (pattern) target = pattern.replaceAll('*', match);
         break;
       }
@@ -187,13 +200,21 @@ export function resolveRelative(importer, specifier) {
   return candidates.find(isFile) ?? base;
 }
 
-function walkSourceFiles(directory, files = []) {
+// Generated directories are skipped only at the package root, so a test under
+// `test/build/` is still scanned. Nested workspace packages are left to their
+// own record.
+function walkSourceFiles(directory, files = [], packageRoot = directory) {
   if (!isDirectory(directory)) return files;
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
-    if (SKIPPED_DIRECTORIES.has(entry.name)) continue;
+    if (entry.name === 'node_modules') continue;
+    if (directory === packageRoot && GENERATED_ROOT_DIRECTORIES.has(entry.name)) continue;
     const path = join(directory, entry.name);
-    if (entry.isDirectory()) walkSourceFiles(path, files);
-    else if (SOURCE_EXTENSION_SET.has(extname(entry.name))) files.push(path);
+    if (entry.isDirectory()) {
+      if (existsSync(join(path, 'package.json')) && path !== packageRoot) continue;
+      walkSourceFiles(path, files, packageRoot);
+    } else if (SOURCE_EXTENSION_SET.has(extname(entry.name))) {
+      files.push(path);
+    }
   }
   return files;
 }
@@ -213,13 +234,10 @@ function scriptKind(file) {
   return ts.ScriptKind.JS;
 }
 
+// Only `import type` is erased. Under `verbatimModuleSyntax`, which strip-types
+// follows, `import { type X } from 'pkg'` still loads 'pkg'.
 function isTypeOnlyImport(node) {
-  const clause = node.importClause;
-  if (!clause) return false;
-  if (clause.isTypeOnly) return true;
-  const bindings = clause.namedBindings;
-  return !clause.name && bindings !== undefined && ts.isNamedImports(bindings)
-    && bindings.elements.length > 0 && bindings.elements.every((element) => element.isTypeOnly);
+  return node.importClause?.isTypeOnly === true;
 }
 
 function isCreateRequireCall(node) {
@@ -227,7 +245,7 @@ function isCreateRequireCall(node) {
 }
 
 // Every string-literal module reference that loads or resolves a module at
-// run time: static imports and re-exports (not type-only), `import x =
+// run time: static imports and re-exports (not `import type`/`export type`), `import x =
 // require()`, `import()`, `require()`, `require.resolve()`,
 // `import.meta.resolve()` and `.resolve()` on a `createRequire(...)` result.
 export function moduleSpecifiers(file, text = readFileSync(file, 'utf8')) {
@@ -300,10 +318,12 @@ export function findTestBuildOrderViolations({ root, records, graph, taskOutputs
     const producer = owner && producerTask(owner);
     return producer !== null && producer !== undefined && isTaskOutput(path, owner, taskOutputs(producer));
   };
+  const followable = (path) => SOURCE_EXTENSION_SET.has(extname(path))
+    && isInside(path, root) && !path.split(sep).includes('node_modules') && isFile(path);
   for (const record of records) {
     if (typeof record.manifest.scripts?.[TEST_TASK] !== 'string') continue;
     const testTask = `${record.name}#${TEST_TASK}`;
-    if (!graph.has(testTask)) continue;
+    if (!graph.has(testTask)) throw new Error(`turbo's ${TEST_TASK} graph has no ${testTask}`);
     const waits = taskClosure(graph, testTask);
     const visited = new Set();
     const pending = testEntryFiles(record);
@@ -317,17 +337,20 @@ export function findTestBuildOrderViolations({ root, records, graph, taskOutputs
         if (specifier.startsWith('.') || specifier.startsWith('/') || specifier.startsWith('file:')) {
           resolved = resolveRelative(file, specifier);
           target = packageForPath(resolved, records);
-          if (!target) continue;
-          if (!inBuildOutput(resolved, target)) {
-            // A source file (a helper, here or in another package): follow it.
-            if (SOURCE_EXTENSION_SET.has(extname(resolved)) && isFile(resolved)) pending.push(resolved);
+          if (!target || !inBuildOutput(resolved, target)) {
+            // A source file (a helper in this package, another package or the
+            // repository root): follow it, charging its imports to this task.
+            if (followable(resolved)) pending.push(resolved);
             continue;
           }
         } else {
           target = packageForSpecifier(specifier, records);
           if (!target) continue;
           resolved = resolvePackageSpecifier(specifier, target);
-          if (resolved && !inBuildOutput(resolved, target)) continue;
+          if (resolved && !inBuildOutput(resolved, target)) {
+            if (followable(resolved)) pending.push(resolved);
+            continue;
+          }
         }
         const producer = producerTask(target);
         if (!producer || waits.has(producer)) continue;
@@ -358,11 +381,13 @@ export function parseTurboDryRun(output) {
 }
 
 export function turboTaskGraph(root) {
-  const env = { ...process.env, TURBO_TELEMETRY_DISABLED: '1' };
+  const env = { ...process.env, TURBO_TELEMETRY_DISABLED: '1', TURBO_CACHE: 'local:rw' };
   for (const name of REMOTE_CACHE_ENV) delete env[name];
-  const output = execFileSync(join(root, 'node_modules', '.bin', 'turbo'), ['run', TEST_TASK, '--dry=json'], {
+  const windows = process.platform === 'win32';
+  const output = execFileSync(join(root, 'node_modules', '.bin', windows ? 'turbo.cmd' : 'turbo'), ['run', TEST_TASK, '--dry=json', '--cache=local:rw'], {
     cwd: root,
     env,
+    shell: windows,
     encoding: 'utf8',
     maxBuffer: 256 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'pipe'],

@@ -11,7 +11,7 @@
 
 - [x] 3.1 Add `@terminay/web#build` to `@terminay/desktop#test:ci` `dependsOn` in `turbo.json`. Verified: `npm run check:test-build-order` exits 0.
 - [x] 3.2 Add `scripts/test-build-order.test.mjs` with fixture workspaces for every scenario in the delta spec (missing wait, direct wait, transitive wait, relative import into `dist`, compile-built package, self-import, `package.json` read, export to a source file, package with nothing to build, unresolved subpath, cross-package helper, type-only import, package without a `test:ci` script, `path.resolve`/`Promise.resolve` not counted, `import()`/`require()`/`import.meta.resolve()`/`createRequire().resolve()` counted, malformed dry run fails), plus a test that runs the CLI on the repository and expects success. Add it to `test:boundaries`. Verified by `npm run test:boundaries` passing.
-- [x] 3.3 Make `test:workspaces` run `node scripts/check-test-build-order.mjs` before `turbo run test:ci --concurrency=2`. Verified by `node --test --test-force-exit --test-timeout=120000 scripts/provider-portable-ci.test.mjs scripts/ci-docs-only-gate.test.mjs` passing and by reading the script.
+- [x] 3.3 Make `test:workspaces` run `node scripts/check-test-build-order.mjs` before `turbo run test:ci --concurrency=2`. Update the `test:workspaces` assertion in `scripts/e2e-container-contract.test.mjs`. Verified by `node --test --test-force-exit --test-timeout=120000 scripts/provider-portable-ci.test.mjs scripts/ci-docs-only-gate.test.mjs scripts/e2e-container-contract.test.mjs` passing and by reading the script.
 
 ## 4. Verify
 
