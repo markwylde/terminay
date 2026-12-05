@@ -130,6 +130,10 @@ test('ignores malformed progress payloads (out-of-range / non-numeric state)', a
   const signals = await collectSignals([
     `${OSC}9;4;9;${BEL}`, // state 9 is out of range
     `${OSC}9;4;x;${BEL}`, // non-numeric state
+    `${OSC}9;4;${BEL}`, // empty state
+    `${OSC}9;4;1e0${BEL}`, // not digits only
+    `${OSC}9;4;1;150${BEL}`, // percentage over 100
+    `${OSC}9;4;1;50;x${BEL}`, // trailing field
   ])
 
   // Neither progress nor a notification.

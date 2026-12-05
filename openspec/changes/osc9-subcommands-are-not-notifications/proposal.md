@@ -20,7 +20,8 @@ comment, prompt start). None of them is a notification.
   progress, as today; every other subcommand is ignored and never becomes a
   notification or attention.
 - A malformed `9;4` payload is ignored by both decoders. The desktop decoder
-  no longer turns it into a notification, which the spec already forbids.
+  no longer turns it into a notification, which the spec already forbids, and
+  validates progress exactly as the server does.
 - `OSC 9;<message>` stays a notification for any other message, including one
   that starts with a number but is not exactly a subcommand number (for
   example `OSC 9;10 files changed` or `OSC 9;42`).
@@ -34,7 +35,8 @@ None.
 
 ### Modified Capabilities
 
-- `terminal-activity-signals`: "Notifications and bell" excludes ConEmu OSC 9
+- `terminal-activity-signals`: "OSC 9;4 progress signal" says a malformed
+  `OSC 9;4` is ignored; "Notifications and bell" excludes ConEmu OSC 9
   subcommands rather than only `OSC 9;4`; adds the requirement "ConEmu OSC 9
   subcommands".
 

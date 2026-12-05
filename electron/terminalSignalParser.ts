@@ -79,24 +79,30 @@ export function attachSignalParser(
 const CONEMU_OSC9_SUBCOMMAND = /^(?:[1-9]|1[0-2])$/
 
 function parseProgressPayload(data: string): ProtocolSignal | null {
+  // Same validation as the server decoder: a digits-only state 0-4, an
+  // optional 0-100 percentage, and nothing after it.
   const parts = data.split(';')
-  if (parts[0] !== '4') {
+  if (parts[0] !== '4' || parts[1] === undefined || !/^\d+$/.test(parts[1])) {
     return null
   }
 
   const state = Number(parts[1])
-  if (!Number.isInteger(state) || state < 0 || state > 4) {
+  if (state > 4) {
     return null
   }
 
   const signal: ProtocolSignal = { kind: 'progress', state: state as ProgressState }
-  if (parts.length > 2 && parts[2] !== '') {
-    const progress = Number(parts[2])
-    if (Number.isFinite(progress)) {
-      signal.progress = progress
-    }
+  if (parts.length < 3 || parts[2] === '') {
+    return signal
   }
-
+  if (parts.length > 3) {
+    return null
+  }
+  const progress = Number(parts[2])
+  if (!Number.isFinite(progress) || progress < 0 || progress > 100) {
+    return null
+  }
+  signal.progress = progress
   return signal
 }
 

@@ -50,7 +50,10 @@ signals result.
   but ConEmu treats it as a modal dialog request, and showing program-supplied
   text is outside the fallback contract, which only sets attention.
 - **Malformed `9;4` is dropped by both decoders.** The spec already says
-  `OSC 9;4` is never a notification; the desktop decoder now matches the server.
+  `OSC 9;4` is never a notification. The desktop decoder also takes the server's
+  validation (digits-only state, percentage `0`–`100`, no trailing field), so
+  the two accept the same progress payloads. The "OSC 9;4 progress signal"
+  requirement now says a malformed `9;4` is ignored.
 
 ## Risks / Trade-offs
 
