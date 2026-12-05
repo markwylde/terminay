@@ -1,13 +1,21 @@
 import type { McpApprovalDecision } from '@terminay/client-core';
 import { Button } from '@terminay/design-system';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { TerminalMcpApprovals } from '../workspace/mcpApprovals/useServerMcpApprovals';
 
 /**
- * An MCP request waiting on the user, shown inline above the terminal that
- * made it (ADR-0031). It is part of the pane, never a modal or a window, so
- * it works the same on desktop, in a browser, and on a phone. Every client
- * showing the terminal shows it; the first decision clears it everywhere.
+ * How far the strip's top is above the bottom of its terminal's area (the
+ * strip and any row under it, such as the phone's keys), set on its pane so
+ * bottom notices sit above it.
+ */
+const HEIGHT_VARIABLE = '--terminal-mcp-approval';
+
+/**
+ * An MCP request waiting on the user, shown inline at the bottom of the
+ * terminal that made it, under its output. It is a row of the pane, never a
+ * modal or a window, so it works the same on desktop, in a browser, and on a
+ * phone. Every client showing the terminal shows it; the first decision
+ * clears it everywhere.
  */
 export function McpApprovalStrip({ pending }: { readonly pending: TerminalMcpApprovals }) {
 	const approval = pending.approvals[0];
@@ -15,6 +23,35 @@ export function McpApprovalStrip({ pending }: { readonly pending: TerminalMcpApp
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string>();
 	const approvalId = approval?.id;
+	const stripRef = useRef<HTMLElement>(null);
+	const shown = approval !== undefined;
+	useLayoutEffect(() => {
+		const strip = stripRef.current;
+		const pane = strip?.parentElement;
+		if (!shown || strip === null || pane === null || pane === undefined) return;
+		const publish = (): void => {
+			const area =
+				pane.getBoundingClientRect().bottom -
+				Number.parseFloat(getComputedStyle(pane).paddingBottom || '0');
+			const height = Math.max(
+				strip.offsetHeight,
+				Math.round(area - strip.getBoundingClientRect().top),
+			);
+			pane.style.setProperty(HEIGHT_VARIABLE, `${height}px`);
+		};
+		publish();
+		const observer =
+			typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(publish);
+		observer?.observe(strip);
+		// A row appearing under the strip moves it without resizing it; the
+		// terminal above it changes size whenever that happens.
+		const terminal = pane.querySelector(':scope > .terminal-panel-root');
+		if (terminal !== null) observer?.observe(terminal);
+		return () => {
+			observer?.disconnect();
+			pane.style.removeProperty(HEIGHT_VARIABLE);
+		};
+	}, [shown]);
 	useEffect(() => {
 		setExpanded(false);
 		setBusy(false);
@@ -32,6 +69,7 @@ export function McpApprovalStrip({ pending }: { readonly pending: TerminalMcpApp
 	const count = pending.approvals.length;
 	return (
 		<section
+			ref={stripRef}
 			className="terminal-mcp-approval tds-dark"
 			role="alert"
 			aria-label="MCP permission request"

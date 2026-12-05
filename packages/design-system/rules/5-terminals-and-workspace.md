@@ -26,6 +26,8 @@ Only a shortcut with a modifier can leave a terminal, and each can be changed. N
 
 Agents and bots ask through the tab's dot, the bell or the switcher. Nothing floats over a terminal unless you opened it, and nothing resizes it. A toast appears only on the page that caused it.
 
+One thing may take rows: an agent asking permission in its own terminal. Its request is a row at the bottom of the pane, under the output it is about, and nothing covers it.
+
 - **Do:** Phone: **The header says it.** Press it to switch. Wide: **quackui's dot** says it, in the tabs you can already see.
 - **Don't:** **A card over the line you are typing.**
 - **Checked by:** test

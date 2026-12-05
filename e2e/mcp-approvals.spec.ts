@@ -199,6 +199,151 @@ test('managing automations over MCP asks inline in the calling terminal', async 
 		.toEqual(['Digest', 'Granted', 'Phone', 'Session']);
 });
 
+test('the approval prompt sits at the bottom of the calling terminal pane, below its output', async ({
+	mainWindow,
+	electronApp,
+	userDataDir,
+}, testInfo) => {
+	test.setTimeout(120_000);
+	const script = path.join(userDataDir, 'mcp-approval-bottom-e2e.mjs');
+	await writeFile(script, MCP_SCRIPT);
+	const run = (name: string) =>
+		submitTerminalCommand(
+			mainWindow,
+			`'${process.execPath}' '${script}' create_automation ${name}`,
+			activeTerminalPanel(mainWindow),
+		);
+	const panel = mainWindow.locator(
+		'.project-workspace--active .terminal-panel:visible',
+	);
+	const output = panel.locator('.terminal-panel-root');
+	const box = async (locator: Locator) => {
+		const found = await locator.boundingBox();
+		if (found === null) throw new Error('The element has no box.');
+		return found;
+	};
+	const expectAtBottom = async () => {
+		const stripBox = await box(strip(mainWindow));
+		const outputBox = await box(output);
+		const panelBox = await box(panel);
+		// Below the terminal output, not above it.
+		expect(stripBox.y).toBeGreaterThanOrEqual(outputBox.y + outputBox.height - 1);
+		// Its bottom edge is the pane's bottom edge.
+		expect(
+			Math.abs(stripBox.y + stripBox.height - (panelBox.y + panelBox.height)),
+		).toBeLessThanOrEqual(1);
+	};
+
+	const expectAnswersInView = async () => {
+		for (const name of ['Allow one time', 'Allow this session', 'Decline']) {
+			await expect(
+				strip(mainWindow).getByRole('button', { name }),
+			).toBeInViewport({ ratio: 1 });
+		}
+		// The pinned answers never paint over the details toggle above them.
+		const toggle = strip(mainWindow).getByRole('button', {
+			name: /^(Show|Hide) details$/,
+		});
+		expect(
+			await toggle.evaluate((button) => {
+				const rect = button.getBoundingClientRect();
+				const x = rect.left + rect.width / 2;
+				return [0.25, 0.5, 0.75].every((at) => {
+					const hit = document.elementFromPoint(x, rect.top + rect.height * at);
+					return hit !== null && button.contains(hit);
+				});
+			}),
+		).toBe(true);
+	};
+	/** Opening the details grows the request upward from the pane's bottom. */
+	const expectDetailsGrowUpward = async (name: string) => {
+		const closed = await box(strip(mainWindow));
+		await strip(mainWindow).getByRole('button', { name: 'Show details' }).click();
+		await expect(strip(mainWindow)).toContainText(`echo digest-${name}`);
+		await expect
+			.poll(async () => (await box(strip(mainWindow))).y)
+			.toBeLessThan(closed.y);
+		const open = await box(strip(mainWindow));
+		expect(
+			Math.abs(open.y + open.height - (closed.y + closed.height)),
+		).toBeLessThanOrEqual(1);
+		await expectAtBottom();
+		await expectAnswersInView();
+	};
+
+	await run('Bottom');
+	await expect(strip(mainWindow)).toContainText(
+		'wants to add the automation "Bottom"',
+	);
+	await expectAtBottom();
+	await expectAnswersInView();
+	// The request takes no focus: typing still goes to the terminal.
+	await expect(panel.locator('.xterm-helper-textarea')).toBeFocused();
+	await mainWindow.screenshot({ path: testInfo.outputPath('approval-at-bottom.png') });
+
+	// A notice at the bottom of the terminal sits above the request, not on it.
+	await expect
+		.poll(async () =>
+			panel.evaluate((element) =>
+				getComputedStyle(element).getPropertyValue('--terminal-mcp-approval'),
+			),
+		)
+		.toMatch(/^\d+px$/);
+	const notice = await panel.evaluate((element) => {
+		const overlays = document.createElement('div');
+		overlays.className = 'terminal-panel-bottom-overlays';
+		overlays.dataset.e2eProbe = '';
+		const item = document.createElement('div');
+		item.style.height = '24px';
+		overlays.append(item);
+		element.append(overlays);
+		const rect = item.getBoundingClientRect();
+		overlays.remove();
+		return { bottom: rect.bottom };
+	});
+	expect(notice.bottom).toBeLessThanOrEqual((await box(strip(mainWindow))).y);
+
+	// Opening the details keeps it at the bottom, answers in view.
+	await expectDetailsGrowUpward('Bottom');
+	await mainWindow.screenshot({
+		path: testInfo.outputPath('approval-at-bottom-details.png'),
+	});
+	await strip(mainWindow).getByRole('button', { name: 'Decline' }).click();
+	await expect(rows(mainWindow)).toContainText(
+		'RESULT create_automation Bottom permission_declined',
+	);
+	// Once answered, it gives its offset back.
+	await expect(strip(mainWindow)).toHaveCount(0);
+	expect(
+		await panel.evaluate((element) =>
+			element.style.getPropertyValue('--terminal-mcp-approval'),
+		),
+	).toBe('');
+
+	// The same at phone width.
+	const nativeWindow = await electronApp.browserWindow(mainWindow);
+	await nativeWindow.evaluate((window, next) => {
+		window.setBounds(next);
+	}, PHONE);
+	await run('PhoneBottom');
+	await expect(strip(mainWindow)).toContainText(
+		'wants to add the automation "PhoneBottom"',
+	);
+	await expectAtBottom();
+	await expectAnswersInView();
+	await mainWindow.screenshot({
+		path: testInfo.outputPath('approval-at-bottom-phone.png'),
+	});
+	await expectDetailsGrowUpward('PhoneBottom');
+	await mainWindow.screenshot({
+		path: testInfo.outputPath('approval-at-bottom-phone-details.png'),
+	});
+	await strip(mainWindow).getByRole('button', { name: 'Decline' }).click();
+	await expect(rows(mainWindow)).toContainText(
+		'RESULT create_automation PhoneBottom permission_declined',
+	);
+});
+
 test('Notifications is set from one window and governs sends asked for in another', async ({
 	mainWindow,
 	appHarness,

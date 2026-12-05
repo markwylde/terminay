@@ -3694,8 +3694,9 @@ button.macro-launcher-close:focus-visible {
   margin-inline-start: auto;
 }
 
-/* A request or a notice that belongs to one terminal: a band across the top
- * of its pane, on the page's ground, with a line under it. */
+/* A request or a notice that belongs to one terminal: a band across its
+ * pane, on the page's ground. The take-control bar sits at the top with a line
+ * under it; an agent's approval request sits at the bottom with a line above. */
 .terminal-mcp-approval,
 .terminal-presentation-control {
   box-sizing: border-box;
@@ -3715,7 +3716,36 @@ button.macro-launcher-close:focus-visible {
   max-height: 60%;
   overflow-y: auto;
   padding: 12px;
-  border-bottom-color: var(--tds-working);
+  border-top: 1px solid var(--tds-working);
+  border-bottom: 0;
+}
+
+/* In a short pane the workflow drawer opens as an overlay drawn up from the
+ * pane's bottom. While a request waits it opens above the request instead,
+ * so nothing covers the answers. */
+.terminal-panel:has(> .terminal-mcp-approval) .workflow-drawer-overlay {
+  bottom: calc(100% + var(--terminal-mcp-approval, 0px));
+  height: max(
+    0px,
+    calc(
+      var(--workflow-drawer-overlay-height, 240px) -
+        var(--terminal-mcp-approval, 0px)
+    )
+  );
+}
+
+/* The details give way first; if they still make the request scroll, in a
+ * short pane, the answers stay pinned to its bottom. The row carries the
+ * strip's bottom padding on its own ground, so it never jumps when pinned.
+ * Only with the details open: closed, the toggle's hit area reaches past
+ * its row and the pinned ground would paint over it. */
+.terminal-mcp-approval:has(> .terminal-mcp-approval-details)
+  > .terminal-mcp-approval-actions:last-child {
+  position: sticky;
+  bottom: 0;
+  margin-bottom: -12px;
+  padding-bottom: 12px;
+  background: var(--tds-row);
 }
 
 .terminal-mcp-approval-summary {
@@ -4192,14 +4222,15 @@ button.macro-launcher-close:focus-visible {
 /* A terminal pane reserves its right edge for the workflow panel and its bottom
  * for the workflow drawer and the minimised app-window rail. Absolute children
  * ignore that padding, so every overlay drawn over the terminal positions from
- * --terminal-reserved-right, --terminal-reserved-bottom and --app-window-rail
- * to stay inside the terminal's own area. */
+ * --terminal-reserved-right, --terminal-reserved-bottom, --app-window-rail and
+ * --terminal-mcp-approval to stay inside the terminal's own area. */
 .terminal-panel-bottom-overlays {
   position: absolute;
   left: 12px;
   right: calc(12px + var(--terminal-reserved-right, 0px));
   bottom: calc(
-    12px + var(--terminal-reserved-bottom, 0px) + var(--app-window-rail, 0px)
+    12px + var(--terminal-reserved-bottom, 0px) + var(--app-window-rail, 0px) +
+      var(--terminal-mcp-approval, 0px)
   );
   z-index: 6;
   box-sizing: border-box;
@@ -4207,9 +4238,12 @@ button.macro-launcher-close:focus-visible {
   flex-direction: column;
   justify-content: flex-end;
   gap: 8px;
-  max-height: calc(
-    100% - 24px - var(--terminal-reserved-bottom, 0px) -
-      var(--app-window-rail, 0px)
+  max-height: max(
+    56px,
+    calc(
+      100% - 24px - var(--terminal-reserved-bottom, 0px) -
+        var(--app-window-rail, 0px) - var(--terminal-mcp-approval, 0px)
+    )
   );
   overflow-y: auto;
   pointer-events: none;
