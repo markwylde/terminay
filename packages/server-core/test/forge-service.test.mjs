@@ -637,3 +637,16 @@ test("an item larger than the budget comes back alone with a continuation", asyn
   assert.deepEqual(second.items.map((item) => item.item.reference.number), [2]);
   assert.equal(second.nextCursor, undefined);
 });
+
+test("an oversized last item held back after others is not stranded", async () => {
+  const small = (n, day) => summary(GITEA, "acme", "app", n, `2026-11-${day}T00:00:00Z`);
+  const huge = summary(GITEA, "acme", "app", 3, "2026-11-08T00:00:00Z", { title: "x".repeat(FORGE_PAGE_BUDGET_BYTES) });
+  const hosts = fakeHosts({ pages: { "gitea/forge": [{ items: [small(1, 10), small(2, 9), huge] }] } });
+  const service = new ForgeService({ hosts, projects: fakeProjects() });
+  const first = await service.list(unbound, home());
+  assert.deepEqual(first.items.map((item) => item.item.reference.number), [1, 2]);
+  assert.notEqual(first.nextCursor, undefined, "the held-back item keeps a continuation");
+  const second = await service.list(unbound, home({ cursor: first.nextCursor }));
+  assert.deepEqual(second.items.map((item) => item.item.reference.number), [3]);
+  assert.equal(second.nextCursor, undefined);
+});
