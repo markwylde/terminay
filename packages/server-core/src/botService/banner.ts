@@ -1,5 +1,5 @@
 /**
- * A bot's banner (bot-banner, ADR-0177): stored in `banner.json` beside the
+ * A bot's banner (bot-banner, ADR-0179): stored in `banner.json` beside the
  * bot's message log, so a page of up to 256 KiB is not rewritten with every
  * message. After a clear the file stays as a tombstone, so revisions only
  * increase and idempotency keys are not forgotten.

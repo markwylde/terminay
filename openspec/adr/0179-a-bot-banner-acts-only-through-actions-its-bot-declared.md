@@ -1,4 +1,4 @@
-# ADR-0177: A bot banner runs without network and acts only through actions its bot declared
+# ADR-0179: A bot banner runs without network and acts only through actions its bot declared
 
 Status: accepted
 Date: 2026-12-05

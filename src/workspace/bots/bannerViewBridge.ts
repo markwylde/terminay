@@ -1,5 +1,5 @@
 /**
- * The host side of a bot's banner page (bot-banner, ADR-0177).
+ * The host side of a bot's banner page (bot-banner, ADR-0179).
  *
  * The page is untrusted. It runs in the app-view sandbox proxy and may say
  * only four things: start up, report its size, call one of the actions its

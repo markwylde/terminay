@@ -19,7 +19,7 @@
 
 ## Repository-Level ADRs Created
 
-- openspec/adr/0177-a-bot-banner-acts-only-through-actions-its-bot-declared.md - a banner page has no network and can only fire actions its bot declared, checked by the server and posted as user messages
+- openspec/adr/0179-a-bot-banner-acts-only-through-actions-its-bot-declared.md - a banner page has no network and can only fire actions its bot declared, checked by the server and posted as user messages
 
 ## Notes
 

@@ -729,3 +729,32 @@ test('act and fit are refused without bot authority', async (t) => {
 	assert.equal(userMessages().length, 0);
 	assert.deepEqual(s.banners.fitReports(b.id), []);
 });
+
+test('a banner action that names another bot hands nothing over to it', async (t) => {
+	const { r, s, bot: b, quiet } = await serviceSetup(t);
+	await r.service.save({
+		name: 'Newsy',
+		agentId: 'fake.agent',
+		signIn: { kind: 'token', environmentVariable: 'FAKE_KEY' },
+	});
+	s.banners.set(
+		b.id,
+		{
+			content: page,
+			summary: 's',
+			actions: [{ id: 'ask', label: 'Ask', message: '@Newsy what is new?' }],
+		},
+		1,
+		'mention',
+	);
+	const typed = await s.postUserMessage(b.id, '@Newsy what is new?', 'typed-mention');
+	assert.equal(typed.message.mentions?.length, 1, 'a typed mention resolves');
+	await quiet();
+	const { messageId } = await s.postBannerAction(b.id, {
+		contentRevision: 2,
+		actionId: 'ask',
+		values: {},
+		key: 'banner-mention',
+	});
+	assert.equal(s.messages.get(b.id, messageId).mentions, undefined);
+});

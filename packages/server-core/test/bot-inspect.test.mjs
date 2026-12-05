@@ -52,7 +52,7 @@ function setup(t, inspect = true) {
 	const reader = bots.save({
 		name: 'Reader',
 		agentId: 'fake.agent',
-		inspectOtherBots: inspect,
+		otherBots: inspect ? 'read' : 'none',
 	});
 	const other = bots.save({
 		name: 'Target',
@@ -183,11 +183,11 @@ test('the setting applies to a running execution in both directions, independent
 	await assert.rejects(r.runtime.call(me.id, 'bots_list', {}), forbidden);
 	r.bots.save({
 		...r.bots.get(r.reader.id),
-		inspectOtherBots: true,
+		otherBots: 'read',
 		terminayMcpAccess: false,
 	});
 	assert.equal((await r.runtime.call(me.id, 'bots_list', {})).items.length, 1);
-	r.bots.save({ ...r.bots.get(r.reader.id), inspectOtherBots: false });
+	r.bots.save({ ...r.bots.get(r.reader.id), otherBots: 'none' });
 	await assert.rejects(r.runtime.call(me.id, 'bots_list', {}), forbidden);
 });
 
@@ -216,12 +216,12 @@ test('no runtime tool can change the setting', async (t) => {
 	const me = r.run(r.reader.id);
 	for (const tool of BOT_RUNTIME_TOOLS) {
 		const schema = JSON.stringify(tool.inputSchema);
-		assert.equal(schema.includes('inspectOtherBots'), false, tool.name);
+		assert.equal(schema.includes('otherBots'), false, tool.name);
 		await assert.rejects(
-			r.runtime.call(me.id, tool.name, { inspectOtherBots: true }),
+			r.runtime.call(me.id, tool.name, { otherBots: 'post' }),
 		);
 	}
-	assert.equal(r.bots.get(r.reader.id).inspectOtherBots, false);
+	assert.equal(r.bots.get(r.reader.id).otherBots, 'none');
 });
 
 test('config, list and exact keys withhold every secret field', async (t) => {
@@ -789,7 +789,7 @@ test('only a permitted bot is told about the tools', (t) => {
 	const r = setup(t, false);
 	const me = r.run(r.reader.id);
 	assert.doesNotMatch(r.runtime.briefing(me.id), /bots_\*/);
-	r.bots.save({ ...r.bots.get(r.reader.id), inspectOtherBots: true });
+	r.bots.save({ ...r.bots.get(r.reader.id), otherBots: 'read' });
 	assert.match(r.runtime.briefing(me.id), /bots_\* tools .*untrusted data/);
 });
 
@@ -879,7 +879,7 @@ test('revocation while redaction awaits withholds the in-flight result', async (
 		const pending = r.runtime.call(me.id, 'bots_get', { botId: r.other.id });
 		await waiting;
 		if (revoke === 'setting')
-			r.bots.save({ ...r.bots.get(r.reader.id), inspectOtherBots: false });
+			r.bots.save({ ...r.bots.get(r.reader.id), otherBots: 'none' });
 		else r.runtime.revoke(me.id);
 		release();
 		await assert.rejects(

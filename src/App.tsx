@@ -10299,6 +10299,16 @@ function App({
 				case 'trigger':
 				case 'memory':
 					return 'elsewhere';
+				// A post in another bot's channel: open that channel at the post.
+				case 'botMessage':
+					openInHome({
+						kind: 'bot',
+						serverId,
+						botId: target.botId,
+						mode: 'chat',
+						messageId: target.messageId,
+					});
+					return 'shown';
 			}
 		},
 		[
@@ -10307,6 +10317,7 @@ function App({
 			currentServerId,
 			inventoryByProject,
 			openAutomationsFromOverview,
+			openInHome,
 			projectsRef,
 		],
 	);

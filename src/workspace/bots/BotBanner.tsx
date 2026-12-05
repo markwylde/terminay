@@ -1,5 +1,5 @@
 /**
- * A bot's banner under its chat header (bot-banner, ADR-0177): a one-line
+ * A bot's banner under its chat header (bot-banner, ADR-0179): a one-line
  * strip with the collapse toggle, and under it the bot's page, running in the
  * app-view sandbox with no network. Only the bot can remove it.
  */

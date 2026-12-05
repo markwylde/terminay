@@ -18,6 +18,8 @@ async function postReply(
 	threadId = undefined,
 	attachment = undefined,
 	silent = false,
+	/** Another bot's channel: a mention is answered in the host's thread. */
+	botId = undefined,
 	banner = false,
 ) {
 	if (
@@ -48,9 +50,10 @@ async function postReply(
 						params: {
 							name: 'chat_post',
 							arguments: {
-								text: 'secret',
+								text: botId ? 'Answer from the mentioned bot' : 'secret',
 								key: 'fixture-reply',
 								...(threadId ? { threadId } : {}),
+								...(botId ? { botId } : {}),
 								...(attachment
 									? {
 											attachments: [
@@ -270,8 +273,7 @@ async function holdOnBackgroundWork(prompt) {
 			{
 				task_id: 'monitor-1',
 				task_type: 'local_bash',
-				description:
-					process.env.FAKE_HOLD_DESCRIPTION ?? 'Watch the CI build',
+				description: process.env.FAKE_HOLD_DESCRIPTION ?? 'Watch the CI build',
 			},
 		],
 	});
@@ -301,7 +303,10 @@ const result = () =>
  */
 function answerRemember(prompt) {
 	const start = prompt.indexOf('<new-message>\n') + '<new-message>\n'.length;
-	const message = prompt.slice(start, prompt.indexOf('\n</new-message>', start));
+	const message = prompt.slice(
+		start,
+		prompt.indexOf('\n</new-message>', start),
+	);
 	send({ type: 'system', subtype: 'init' });
 	if (message.includes('remember-wait')) return;
 	if (message.includes('remember-flood')) {
@@ -516,9 +521,10 @@ lines.on('line', async (line) => {
 			);
 		await postReply(
 			prompt.includes('fixture-portal-refused'),
-			context?.thread?.rootId,
+			context?.mention?.rootId ?? context?.thread?.rootId,
 			/post-file:([\w.-]+)/.exec(prompt)?.[1],
 			false,
+			context?.mention?.host?.id,
 			prompt.includes('set-banner'),
 		);
 		result();

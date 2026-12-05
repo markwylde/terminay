@@ -4,6 +4,7 @@ export * from './botEnvironment.js';
 export * from './botIo.js';
 export * from './botBanner.js';
 export * from './botMessages.js';
+export * from './botMentions.js';
 export * from './botSources.js';
 export * from './botStreams.js';
 export * from './bots.js';

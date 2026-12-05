@@ -316,6 +316,11 @@ An accepted action SHALL post its filled message as a user message, recording th
 - **WHEN** the user clicks a button that calls `terminay.act('solve', { issue: 879 })`, and the banner declares `solve` with the message "Solve issue #{issue}"
 - **THEN** "Solve issue #879" is posted in chat as the user, labelled as sent from the banner, and a fresh execution starts for it
 
+#### Scenario: An action names another bot
+
+- **WHEN** an action's message is `@Newsy what is new?` and the user clicks it
+- **THEN** the message is posted, but no other bot is mentioned or handed the message, because the bot wrote its words
+
 ### Requirement: The workspace reports how the banner fits
 
 While a banner is expanded, the workspace SHALL report to the server the content's height, the width of the page the banner is drawn on, and the content revision, after the page's first size report and again whenever that height changes, at most once a second.

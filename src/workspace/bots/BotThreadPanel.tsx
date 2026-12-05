@@ -5,8 +5,8 @@
  * survive live updates.
  */
 import type { BotIoTransport, BotMessagesClient } from '@terminay/client-core';
-import type { BotMessage, BotProfile } from '@terminay/protocol';
 import { IconButton } from '@terminay/design-system';
+import type { BotMessage, BotProfile } from '@terminay/protocol';
 import {
 	type ReactNode,
 	useCallback,
@@ -51,9 +51,12 @@ export function BotThreadPanel({
 	onMessageMenu,
 	onPosted,
 	onSignIn,
+	bots,
 }: Readonly<{
 	client: BotMessagesClient;
 	bot: BotProfile;
+	/** The server's bots, to name guest authors; undefined until listed. */
+	bots?: readonly BotProfile[];
 	transport: BotIoTransport | undefined;
 	rootId: string;
 	/** The root as the main stream last showed it, until the panel reads it. */
@@ -249,6 +252,10 @@ export function BotThreadPanel({
 	}, [shown, onObserved]);
 	const rootItems = useMemo(() => (root ? [messageItem(root)] : []), [root]);
 	const rootFromBanner = useMemo(() => bannerOrigins(root ? [root] : []), [root]);
+	const rootMeta = useMemo(
+		() => new Map(root ? [[root.id, root] as const] : []),
+		[root],
+	);
 	const times = useMemo(
 		() =>
 			new Map(
@@ -388,6 +395,8 @@ export function BotThreadPanel({
 							items={rootItems}
 							messageTimes={times}
 							fromBanner={rootFromBanner}
+							meta={rootMeta}
+							bots={bots}
 							bot={bot}
 							transport={transport}
 							onMessageMenu={(request) => onMessageMenu(request, root)}
@@ -415,6 +424,8 @@ export function BotThreadPanel({
 				<BotTranscript
 					items={items}
 					messageTimes={times}
+					meta={replies}
+					bots={bots}
 					bot={bot}
 					transport={transport}
 					onMessageMenu={(request) => {
@@ -437,6 +448,7 @@ export function BotThreadPanel({
 				key={rootId}
 				client={client}
 				botId={bot.id}
+				mentionBots={bots}
 				threadId={rootId}
 				draft={draft}
 				onDraftChange={onDraftChange}

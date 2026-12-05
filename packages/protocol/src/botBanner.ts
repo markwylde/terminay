@@ -1,6 +1,6 @@
 /**
  * A bot's banner: a short, wide page the bot writes, shown under its chat
- * header (bot-banner, ADR-0177).
+ * header (bot-banner, ADR-0179).
  */
 
 /** The page's content, in bytes of UTF-8. */

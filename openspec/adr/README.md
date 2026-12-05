@@ -151,7 +151,7 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0134](./0134-a-bots-terminay-actions-are-recorded-by-the-server-in-its-message-log.md) | A bot's Terminay actions are recorded by the server in its message log | accepted (superseded by 0152 in part) | 2026-11-17 |
 | [0135](./0135-bot-message-threads-live-in-the-message-log.md) | Bot message threads are one level deep and live in the message log | accepted | 2026-11-17 |
 | [0137](./0137-the-workspace-admits-terminay-com-as-its-only-hosted-content-origin.md) | The workspace admits terminay.com as its only hosted content origin, in a sandboxed frame with a closed message bridge | accepted | 2026-11-17 |
-| [0138](./0138-a-permitted-bot-reads-other-bots-through-allowlisted-runtime-tools.md) | A permitted bot reads other bots through allowlisted runtime tools | accepted, supersedes 0100 and 0093 in part | 2026-11-23 |
+| [0138](./0138-a-permitted-bot-reads-other-bots-through-allowlisted-runtime-tools.md) | A permitted bot reads other bots through allowlisted runtime tools | accepted, supersedes 0100 and 0093 in part (superseded by 0177 in part) | 2026-11-23 |
 | [0139](./0139-the-workspace-plays-media-only-from-its-own-origin-and-blob-urls.md) | The workspace plays media only from its own origin and blob URLs | accepted (superseded by 0143 in part) | 2026-11-23 |
 | [0143](./0143-the-workspace-plays-server-typed-audio-as-well-as-video.md) | The workspace plays server-typed audio as well as video | accepted | 2026-11-26 |
 | [0140](./0140-bot-sessions-have-no-time-limit-and-are-watched-by-check-ins.md) | Bot sessions have no time limit and are watched by check-in sessions | accepted (superseded by 0149) | 2026-11-23 |
@@ -160,7 +160,7 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0146](./0146-the-server-desktop-is-a-server-wide-trust-domain-with-one-controlling-client.md) | The server desktop is a server-wide trust domain with one controlling client | accepted (superseded by 0161 in part) | 2026-11-27 |
 | [0147](./0147-bot-and-server-desktops-share-one-remote-desktop-package-and-differ-only-in-connector-and-authority.md) | Bot and server desktops share one remote-desktop package and differ only in connector and authority | accepted | 2026-11-27 |
 | [0148](./0148-host-packages-are-installed-only-by-a-root-helper-with-a-fixed-command-line.md) | Host packages are installed only by a root helper with a fixed command line | accepted | 2026-11-27 |
-| [0149](./0149-a-bot-session-waiting-on-background-work-is-asked-whether-it-is-done.md) | A bot session waiting on background work is asked whether it is done | accepted, supersedes 0140 | 2026-11-28 |
+| [0149](./0149-a-bot-session-waiting-on-background-work-is-asked-whether-it-is-done.md) | A bot session waiting on background work is asked whether it is done | accepted, supersedes 0140 (superseded by 0178) | 2026-11-28 |
 | [0150](./0150-storage-failures-are-classified-at-the-dispatcher-from-the-error-cause-chain.md) | Storage failures are classified at the dispatcher from the error cause chain | accepted | 2026-11-28 |
 | [0151](./0151-a-bots-memory-index-loads-through-the-agents-native-memory-location.md) | A bot's memory index loads through the agent's native memory location, linked to the bot's memories | accepted (superseded by 0171 in part) | 2026-11-28 |
 | [0152](./0152-a-bots-standing-rules-are-recorded-by-a-separate-server-run-pass.md) | A bot's standing rules are recorded by a separate server-run pass, and the server writes and shows each one | accepted, supersedes 0134 in part | 2026-11-28 |
@@ -184,4 +184,6 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0173](./0173-a-failed-read-is-not-corrupt-state.md) | A failed read is not corrupt state | accepted, supersedes 0088 in part | 2026-12-04 |
 | [0175](./0175-a-choice-in-a-dialog-floats-over-the-dialog.md) | A choice in a dialog floats over the dialog | accepted | 2026-12-05 |
 | [0176](./0176-forge-images-are-fetched-by-their-source-and-cross-to-the-host-in-pieces.md) | Forge images are fetched by their source and cross to the host in pieces | accepted, supersedes 0106 in part | 2026-12-05 |
-| [0177](./0177-a-bot-banner-acts-only-through-actions-its-bot-declared.md) | A bot banner runs without network and acts only through actions its bot declared | accepted | 2026-12-05 |
+| [0177](./0177-a-bot-posts-in-another-bots-channel-only-when-mentioned-or-permitted.md) | A bot posts in another bot's channel only when the user mentions it or its owner permits it | accepted, supersedes 0138 in part | 2026-12-05 |
+| [0178](./0178-waiting-on-an-agent-has-no-deadline-it-is-watched-by-reminders-and-steering.md) | Waiting on an agent has no deadline; it is watched by reminders and steering | accepted, supersedes 0149 | 2026-12-05 |
+| [0179](./0179-a-bot-banner-acts-only-through-actions-its-bot-declared.md) | A bot banner runs without network and acts only through actions its bot declared | accepted | 2026-12-05 |

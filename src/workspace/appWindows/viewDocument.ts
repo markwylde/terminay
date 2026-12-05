@@ -15,7 +15,7 @@ export type ViewSource =
 	| { readonly kind: 'mcp-app' }
 	/** A project file previewed as a page (ADR-0042). */
 	| { readonly kind: 'file' }
-	/** A bot's banner, under its chat header (ADR-0177). */
+	/** A bot's banner, under its chat header (ADR-0179). */
 	| { readonly kind: 'banner' };
 
 export interface ViewCsp {
@@ -99,7 +99,7 @@ export function viewContentSecurityPolicy(
 	csp: ViewCsp = {},
 ): string {
 	if (source.kind === 'agent') return AGENT_POLICY;
-	// A banner's live data comes from its bot, never the network (ADR-0177).
+	// A banner's live data comes from its bot, never the network (ADR-0179).
 	if (source.kind === 'file' || source.kind === 'banner') return FILE_POLICY;
 	const resource = origins(csp.resourceDomains);
 	const connect = origins(csp.connectDomains);
@@ -270,7 +270,7 @@ export const BANNER_ACTION_METHOD = 'ui/message';
 export const BANNER_ACTION_FIELD = 'terminayBannerAction';
 
 /**
- * Runs inside a bot's banner (ADR-0177). It performs the handshake, applies
+ * Runs inside a bot's banner (ADR-0179). It performs the handshake, applies
  * the host theme, and offers a frozen `window.terminay`: the bot's `data`, an
  * `onData` listener for data the bot sends later, `act` to call an action the
  * bot declared, and `openLink`. It cannot send a message of its own words.

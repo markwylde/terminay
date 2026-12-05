@@ -25,9 +25,9 @@ import {
 	BOT_BACKGROUND_DESCRIPTION_BYTES,
 	BOT_BACKGROUND_ITEMS_MAX,
 	BOT_BANNER_LABEL_CHARS,
+	BOT_MESSAGE_UPLOAD_LIMITS,
 	BOT_STARTUP_RETRIES_DEFAULT,
 	type BotBackgroundWait,
-	BOT_MESSAGE_UPLOAD_LIMITS,
 	botAttachmentLimit,
 	botAttachmentType,
 	botTriggerOrigin,
@@ -57,6 +57,12 @@ import type {
 } from './environment.js';
 import { botFailure, botFailureCause } from './failure.js';
 import { BotFailureFollowUps } from './failureFollowUps.js';
+import { parseMentions } from './mentionParse.js';
+import {
+	BOT_MENTION_PROMPT,
+	BotMentionHandOvers,
+	type MentionEntry,
+} from './mentions.js';
 
 /** Shown while a blocked bot's earlier process cleanup is still unconfirmed. */
 const BOT_CLEANUP_UNCONFIRMED =
@@ -88,10 +94,10 @@ import {
 } from './processExhaustion.js';
 import {
 	BOT_CLEANUP_FAILURE_LIMIT,
+	BOT_REMEMBER_WAITING_MAX,
 	type BotQueuedTurn,
 	type BotQueueFailure,
 	type BotRunResult,
-	BOT_REMEMBER_WAITING_MAX,
 	BotTurnQueue,
 } from './queue.js';
 import {
@@ -277,6 +283,7 @@ export class BotService extends EventEmitter {
 	readonly triggers: BotTriggers;
 	readonly failureFollowUps: BotFailureFollowUps;
 	readonly checkIns: BotCheckIns;
+	readonly handOvers: BotMentionHandOvers;
 	/** When each live execution last produced output or activity. */
 	private readonly activityTimes = new Map<string, number>();
 	readonly connections = new BotConnectionResources((id) =>
@@ -313,6 +320,8 @@ export class BotService extends EventEmitter {
 		{ connectionId: string; close: () => void }
 	>();
 	private readonly currentChats = new Map<string, string>();
+	/** Executions that posted in another bot's channel (ADR-0163 check). */
+	private readonly guestPosted = new Set<string>();
 	private readonly live = new Map<string, Live>();
 	private readonly activeRuns = new Map<
 		string,
@@ -375,6 +384,8 @@ export class BotService extends EventEmitter {
 			this.now,
 		);
 		const messageChanged = (botId: string) => {
+			// A dispatch recorded, or a message deleted: advance or drop hand-overs.
+			void this.handOvers?.poke(botId);
 			this.emit('messages-changed', {
 				botId,
 				sequence: this.messages.sequence(botId),
@@ -431,8 +442,90 @@ export class BotService extends EventEmitter {
 					clearTimeout(handle as ReturnType<typeof setTimeout>),
 			},
 		);
+		this.handOvers = new BotMentionHandOvers(
+			join(sessions.root, '..', 'mentions'),
+			{
+				session: (id) => {
+					try {
+						return this.sessions.get(id);
+					} catch {
+						return undefined;
+					}
+				},
+				dispatch: (hostId, messageId) => {
+					let message: BotMessage;
+					try {
+						message = this.messages.get(hostId, messageId);
+					} catch {
+						return undefined;
+					}
+					// A reply whose thread root was deleted went with it.
+					if (message.threadId)
+						try {
+							this.messages.get(hostId, message.threadId);
+						} catch {
+							return undefined;
+						}
+					const d = message.dispatch;
+					if (d?.state === 'started' && d.executionId)
+						return { state: 'started', executionId: d.executionId };
+					if (d?.state === 'failed') return { state: 'failed' };
+					return { state: 'pending' };
+				},
+				unreachable: (botId) => {
+					let bot: BotProfile;
+					try {
+						bot = this.bots.get(botId);
+					} catch {
+						return 'it was deleted';
+					}
+					if (this.deleting.has(botId)) return 'it is being deleted';
+					if (bot.enabled === false) return 'it is disabled';
+					return null;
+				},
+				start: (botId, origin, reservedId) =>
+					this.send(
+						botId,
+						BOT_MENTION_PROMPT,
+						undefined,
+						origin,
+						() => true,
+						reservedId,
+					),
+				changed: (hostId, messageId) => {
+					try {
+						this.messages.announce(hostId, messageId);
+					} catch {}
+				},
+				notice: async (hostId, threadId, text) => {
+					try {
+						this.messages.recordActivity(
+							hostId,
+							null,
+							{ text, tool: 'mention_hand_over', outcome: 'failed' },
+							threadId,
+						);
+					} catch {}
+				},
+			},
+		);
 		this.checkIns = new BotCheckIns({
 			now: this.now,
+			holding: (id) => {
+				const held = this.handOvers.holding(id);
+				return held
+					? {
+							names: held.waiting.map((e) => {
+								try {
+									return this.bots.get(e.botId).name;
+								} catch {
+									return e.name;
+								}
+							}),
+							threadId: held.threadId,
+						}
+					: undefined;
+			},
 			session: (id) => {
 				try {
 					return this.sessions.get(id);
@@ -481,6 +574,7 @@ export class BotService extends EventEmitter {
 			previous: string;
 		}) => {
 			this.checkIns.sync(record);
+			this.handOvers.ended(record);
 			if (!['running', 'needs-you'].includes(record.state)) {
 				this.endBackgroundWait(record);
 				this.activityTimes.delete(record.id);
@@ -901,6 +995,8 @@ export class BotService extends EventEmitter {
 			throw new BotError('validation', 'deleting a bot requires confirmation');
 		this.bots.get(botId);
 		this.hooks.deletion?.begin(botId, deleteHome);
+		// A host being deleted hands nothing over while its sessions stop.
+		this.handOvers.clear(botId);
 		// Revocation happens before any engine-dependent process cleanup.
 		this.revokeTerminayMcp(botId);
 		for (const record of this.sessions.list(botId))
@@ -927,6 +1023,7 @@ export class BotService extends EventEmitter {
 		this.hooks.environment.forget?.(botId);
 		this.triggers.removeBot(botId);
 		this.failureFollowUps.removeBot(botId);
+		this.handOvers.removeBot(botId);
 		await this.hooks.removeTriggers?.(botId);
 		this.sessions.removeBot(botId);
 		this.banners.removeBot(botId);
@@ -1129,7 +1226,12 @@ export class BotService extends EventEmitter {
 						'The banner changed; it shows its new page now',
 					);
 			}
-			return this.messages.post(
+			// A banner action's words are the bot's: they never hand work to
+			// another bot, as they never teach Remember (bot-banner).
+			const mentioned = origin
+				? { order: [], overflow: [] }
+				: this.mentionsOf(botId, safe);
+			const posted = this.messages.post(
 				botId,
 				'user',
 				safe,
@@ -1138,12 +1240,25 @@ export class BotService extends EventEmitter {
 				[],
 				input.uploads ?? [],
 				input.threadId,
-				origin,
+				{
+					mentions: mentioned.order.map((e) => e.botId),
+					mentionsOverflow: mentioned.overflow.map((e) => e.botId),
+					...(origin ? { origin } : {}),
+				},
 			);
+			// Stored with the message, before its host is dispatched.
+			this.handOvers.start(
+				botId,
+				posted.id,
+				posted.threadId ?? posted.id,
+				mentioned.order,
+				mentioned.overflow,
+			);
+			return posted;
 		});
 	}
 	/**
-	 * A banner action (bot-banner, ADR-0177): check it against the banner the
+	 * A banner action (bot-banner, ADR-0179): check it against the banner the
 	 * page was loaded from, fill in its message, and post it as the user, all
 	 * in the serialized section that stores the message. Returns once stored;
 	 * the reply starts without the page waiting for it.
@@ -1212,6 +1327,66 @@ export class BotService extends EventEmitter {
 		const remember = () => this.queueRemember(botId, message.id);
 		void reply.then(remember, remember);
 		return reply;
+	}
+	/** The other bots a user's text mentions (bot-mentions). */
+	private mentionsOf(
+		hostId: string,
+		text: string,
+	): { order: MentionEntry[]; overflow: MentionEntry[] } {
+		const bots = this.bots.list();
+		const { mentions, overflow } = parseMentions(text, bots, hostId);
+		const entry = (id: string): MentionEntry => ({
+			botId: id,
+			name: bots.find((b) => b.id === id)?.name ?? id,
+		});
+		return { order: mentions.map(entry), overflow: overflow.map(entry) };
+	}
+	/**
+	 * Edit or delete a message in the shared log. A user message's mentions
+	 * are resolved again, and its hand-over follows (bot-mentions).
+	 */
+	async editMessage(
+		botId: string,
+		messageId: string,
+		revision: number,
+		body: string | null,
+	): Promise<BotMessage | null> {
+		return this.serialize(botId, async () => {
+			const previous = this.messages.get(botId, messageId);
+			const mentioned =
+				body !== null && previous.author === 'user'
+					? this.mentionsOf(botId, body)
+					: undefined;
+			const result = this.messages.edit(
+				botId,
+				messageId,
+				revision,
+				body,
+				mentioned && {
+					mentions: mentioned.order.map((e) => e.botId),
+					mentionsOverflow: mentioned.overflow.map((e) => e.botId),
+				},
+			);
+			if (mentioned)
+				this.handOvers.edited(
+					botId,
+					messageId,
+					mentioned.order,
+					mentioned.overflow,
+				);
+			return result;
+		});
+	}
+	/** Message list items with each pending hand-over's waiting bots. */
+	withHandOvers<T extends { id: string; author: string }>(
+		botId: string,
+		items: readonly T[],
+	): T[] {
+		return items.map((item) => {
+			if (item.author !== 'user') return item;
+			const waiting = this.handOvers.waiting(botId, item.id);
+			return waiting.length ? { ...item, handOver: { waiting } } : item;
+		});
 	}
 	/** Whether a remember execution may run for this bot now. */
 	private rememberAvailable(bot: BotProfile): boolean {
@@ -1431,6 +1606,77 @@ export class BotService extends EventEmitter {
 	}
 
 	/**
+	 * Post as one bot's execution in another bot's channel (ADR-0177). The
+	 * caller decided access; `check` repeats it after every await. Redacted
+	 * with the poster's credentials; attachments move into the host's
+	 * storage. The host post is authoritative: the poster's own action entry
+	 * that links to it is best effort.
+	 */
+	async postGuestMessage(
+		executionId: string,
+		hostId: string,
+		body: string,
+		key: string,
+		captured: readonly { name: string; bytes: Uint8Array }[],
+		threadId: string | undefined,
+		check: () => void,
+	): Promise<BotMessage> {
+		this.runtime.assertPosting(executionId);
+		const record = this.sessions.get(executionId);
+		const safe = await this.redactMessage(record.botId, body),
+			safeKey = await this.redactMessage(record.botId, key);
+		const files = await Promise.all(
+			captured.map(async (file) => ({
+				...file,
+				name: await this.redactMessage(record.botId, file.name),
+			})),
+		);
+		const message = await this.serialize(hostId, async () => {
+			if (this.deleting.has(hostId))
+				throw new BotError('forbidden', 'Bot not found');
+			this.runtime.assertPosting(executionId);
+			check();
+			this.bots.get(hostId);
+			try {
+				const attachments = files.map((file) =>
+					this.messages.putAttachment(hostId, file.name, file.bytes),
+				);
+				return this.messages.post(
+					hostId,
+					'bot',
+					safe,
+					executionId,
+					safeKey,
+					attachments,
+					[],
+					threadId,
+					{ authorBotId: record.botId },
+				);
+			} catch (error) {
+				this.messages.pruneAttachments(hostId);
+				throw error;
+			}
+		});
+		this.guestPosted.add(executionId);
+		try {
+			const host = this.bots.get(hostId);
+			this.messages.recordActivity(record.botId, executionId, {
+				text: message.threadId
+					? `Replied in ${host.name}'s thread`
+					: `Posted in ${host.name}'s channel`,
+				tool: 'chat_post',
+				outcome: 'done',
+				target: {
+					kind: 'botMessage',
+					botId: hostId,
+					messageId: message.id,
+					...(message.threadId ? { threadId: message.threadId } : {}),
+				},
+			});
+		} catch {}
+		return message;
+	}
+	/**
 	 * Record a Terminay action one of this bot's executions took (ADR-0134).
 	 * Only an execution of `botId` records; the text and reason are redacted
 	 * like the bot's own posts, and a redaction failure records nothing (it
@@ -1465,6 +1711,9 @@ export class BotService extends EventEmitter {
 			for (const r of this.sessions.list(botId))
 				if (['queued', 'running', 'needs-you'].includes(r.state))
 					this.runtime.revoke(r.id);
+			// Before stopping anything, so a session ending meanwhile hands
+			// nothing over into a channel about to be cleared.
+			this.handOvers.clear(botId);
 			await this.stopBot(botId);
 			this.messages.clear(botId, this.now());
 		});
@@ -1714,6 +1963,8 @@ export class BotService extends EventEmitter {
 	}
 	async stop(botId: string, id: string): Promise<void> {
 		this.ownedSession(botId, id);
+		// Before the state change, which would otherwise hand over.
+		this.handOvers.userStopped(id);
 		this.runtime.revoke(id);
 		for (const item of [
 			...this.queue.list(botId),
@@ -2390,10 +2641,11 @@ export class BotService extends EventEmitter {
 			this.checkIns.sync(this.sessions.get(record.id));
 			startupPermit?.();
 			startupPermit = undefined;
+			const mention = await this.runtime.mentionContext(record.id);
 			// A remember execution's one user message is its prompt alone.
 			await live.runner.client.prompt(
 				rememberText ??
-					`${first ? `${record.snapshot.context}${memoryIndex}\n\n` : ''}${this.runtime.briefing(record.id, live.terminay)}\n\n${record.origin.kind === 'chat' ? '' : item.prompt}`,
+					`${first ? `${record.snapshot.context}${memoryIndex}\n\n` : ''}${this.runtime.briefing(record.id, live.terminay, mention)}\n\n${record.origin.kind === 'chat' ? '' : item.prompt}`,
 				first && !remember ? images : [],
 			);
 			if (!live.closing) bridge?.assertConnected();
@@ -2662,7 +2914,8 @@ export class BotService extends EventEmitter {
 				const record = this.sessions.get(id);
 				return (
 					!this.live.get(id)?.closing &&
-					!this.messages.hasPost(record.botId, id)
+					!this.messages.hasPost(record.botId, id) &&
+					!this.guestPosted.has(id)
 				);
 			});
 			client.on('chat-follow-up', (text: string) =>
@@ -2937,10 +3190,13 @@ export class BotService extends EventEmitter {
 			void this.failureFollowUps.reconcile(this.bots.list().map((b) => b.id));
 		// Recordings a stopped server left unfinished complete exactly once.
 		void this.remember.resume(this.bots.list().map((b) => b.id));
+		void this.handOvers.reconcile();
 	}
 
 	async shutdown(): Promise<void> {
 		this.shuttingDown = true;
+		// First: stopping executions must not hand anything over.
+		this.handOvers.stop();
 		this.checkIns.stop();
 		this.failureFollowUps.stop();
 		this.triggers.stop();
