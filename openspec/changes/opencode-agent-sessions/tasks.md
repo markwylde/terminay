@@ -16,14 +16,14 @@
 
 - [x] 4.1 Add the OpenCode harness mapped to `opencode()`; subscribe per library instance, attach, forward, close on notice, dispose on stop. Verified by source tests with a fake library and fake records.
 - [x] 4.2 Manifest: `opencode` harness, `OPENCODE_DB` in `environmentVariables`, `terminay.api` and extension-api ranges `^3.9.0`, description; catalog description in server-core. Verified by `scripts/extension-manager-harness-switches.test.mjs` and manifest tests.
-- [ ] 4.3 Pin `@markwylde/all-your-agents` to the release with the provider; refresh the lockfile; update the README harness table, pinned version and capability matrix. Verified by `npm ci`, the extension tests and `npm run test:packed --workspace terminay-builtin-agents`.
+- [x] 4.3 Pin `@markwylde/all-your-agents` to the release with the provider; refresh the lockfile; update the README harness table, pinned version and capability matrix. Verified by `npm ci`, the extension tests and `npm run test:packed --workspace terminay-builtin-agents`.
 
 ## 5. End-to-end
 
-- [ ] 5.1 OpenCode Agents-pane coverage in `e2e/extension-agent-runtime.spec.ts` with the library's OpenCode fixture driver: a stand-in process in a terminal holds the log file and writes the records; bound, subdirectory, worktree, unrelated and two-terminal cases. Verified by `npm run test:e2e`.
+- [x] 5.1 OpenCode Agents-pane coverage in `e2e/extension-agent-runtime.spec.ts` with the library's OpenCode fixture driver: a stand-in process in a terminal holds the log file and writes the records; bound, subdirectory, worktree, unrelated and two-terminal cases. Verified by `npm run test:e2e`.
 
 ## 6. Verification
 
 - [x] 6.1 Build workspace dependencies, then server-core, extension-api and builtin-agents tests, lint and typecheck. Verified by exit status.
-- [ ] 6.2 Live check: OpenCode in a Terminay terminal shows as an OpenCode agent bound to that terminal and returns to idle after a turn. Verified on a running build.
+- [x] 6.2 Live check: OpenCode in a Terminay terminal shows as an OpenCode agent bound to that terminal and returns to idle after a turn. Verified on a running build.
 - [x] 6.3 `openspec validate opencode-agent-sessions` passes, and `openspec validate --all` reports no failure beyond those already on main. Verified by their output.

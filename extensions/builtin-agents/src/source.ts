@@ -8,14 +8,16 @@ import type {
 	Provider,
 	Session,
 	Subagent,
+	TerminalHandle,
+	Terminals,
 } from '@markwylde/all-your-agents';
-import * as library from '@markwylde/all-your-agents';
 import AllYourAgents, {
 	antigravityCli,
 	claudeCode,
 	codexCli,
 	grokBuild,
 	ohMyPi,
+	opencode,
 } from '@markwylde/all-your-agents';
 import type {
 	AgentSessionPublisher,
@@ -55,37 +57,12 @@ export const HARNESSES: readonly HarnessDefinition[] = [
 	{
 		id: 'opencode',
 		displayName: 'OpenCode',
-		createProvider: () => opencodeProvider(),
+		createProvider: () => opencode(),
 	},
 ];
 
-/**
- * The library's `opencode()` provider. It is read from the module namespace,
- * not imported by name, so this builds and loads against a library release
- * without it; there the harness fails to start and is reported failed.
- */
-function opencodeProvider(): Provider {
-	const factory = (library as { opencode?: () => Provider }).opencode;
-	if (typeof factory !== 'function')
-		throw new Error('This all-your-agents release has no OpenCode provider.');
-	return factory();
-}
-
 /** OSC code of the program status records the host forwards. */
 const PROGRAM_STATUS_OSC = 7501;
-
-/**
- * The library's terminal hints (`instance.terminals`), declared here by shape
- * so this builds against a library release without them. Absent there, no
- * terminal records are fed.
- */
-type TerminalHandle = {
-	osc(code: number, payload: string): void;
-	close(): void;
-};
-type TerminalHints = {
-	attach(terminal: { id: string; pid?: number }): TerminalHandle;
-};
 
 /**
  * `waitingFor` words the library uses for a turn that has ended while background
@@ -394,7 +371,8 @@ function feedTerminals(
 	instance: AllYourAgentsInstance,
 	subscribe: AgentSessionSourceStart['onTerminalProgramStatus'] | undefined,
 ): Disposable | undefined {
-	const terminals = (instance as { terminals?: TerminalHints }).terminals;
+	// An instance a test builds may have no terminal hints.
+	const terminals: Terminals | undefined = instance.terminals;
 	if (terminals === undefined || typeof subscribe !== 'function')
 		return undefined;
 	const handles = new Map<

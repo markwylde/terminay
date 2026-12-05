@@ -131,23 +131,10 @@ test('each harness is backed by its own library provider', () => {
 	);
 });
 
-const libraryHasOpenCode = typeof library.opencode === 'function';
-
-test('the OpenCode harness is backed by the library opencode provider', {
-	skip:
-		!libraryHasOpenCode &&
-		'the installed all-your-agents has no opencode() yet (1.8.0)',
-}, () => {
+test('the OpenCode harness is backed by the library opencode provider', () => {
 	const opencode = HARNESSES.find(({ id }) => id === 'opencode');
 	assert.equal(opencode.displayName, 'OpenCode');
 	assert.equal(opencode.createProvider().id, 'opencode');
-});
-
-test('without a library opencode provider the OpenCode harness fails alone', {
-	skip: libraryHasOpenCode && 'the installed library has the provider',
-}, () => {
-	const opencode = HARNESSES.find(({ id }) => id === 'opencode');
-	assert.throws(() => opencode.createProvider(), /no OpenCode provider/);
 });
 
 /** Claude Code on the memory provider; every other harness on an idle fake. */
@@ -1091,11 +1078,7 @@ test('a provider error while live is a diagnostic and the harness stays live', a
 	harness.assertConformant();
 });
 
-test('an OpenCode session named in a terminal is published with its TUI pid', {
-	skip:
-		!libraryHasOpenCode &&
-		'the installed all-your-agents has no opencode() yet (1.8.0)',
-}, async (t) => {
+test('an OpenCode session named in a terminal is published with its TUI pid', async (t) => {
 	const { createOpenCodeFixtureDriver } = await import(
 		'@markwylde/all-your-agents/testing'
 	);
