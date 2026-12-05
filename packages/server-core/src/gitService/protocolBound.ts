@@ -1,11 +1,9 @@
+import { queryResultHeaderBytes } from '../queryResultSize.js';
 import {
 	DEFAULT_PROTOCOL_LIMITS,
-	encodeCanonicalJson,
 	type JsonValue,
 	type ProtocolLimits,
 } from '@terminay/protocol';
-
-const PROBE_QUERY_ID = 'g'.repeat(128);
 
 export function boundGitQueryResult(
 	result: JsonValue,
@@ -27,14 +25,7 @@ export function gitQueryResultFits(
 	return queryResultHeaderBytes(result) <= maxHeaderBytes;
 }
 
-export function queryResultHeaderBytes(result: JsonValue): number {
-	return encodeCanonicalJson({
-		type: 'query_result',
-		queryId: PROBE_QUERY_ID,
-		ok: true,
-		result,
-	}).byteLength;
-}
+export { queryResultHeaderBytes };
 
 function boundWorktreeList(
 	result: { readonly [key: string]: JsonValue },
