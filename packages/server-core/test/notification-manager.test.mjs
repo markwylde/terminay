@@ -416,6 +416,16 @@ test("an OSC notification's message never becomes notification text", () => {
   assert.deepEqual(Object.keys(published(second.manager)[0]).sort(), ["id", "kind", "owner", "projectId", "raisedAt", "sessionId", "source"]);
 });
 
+test("a ConEmu OSC 9 subcommand such as a prompt's 9;9 working directory raises no notification (#739)", () => {
+  const { clock, activity, manager } = fed();
+  activity.ingestPtyOutput(identity(), "\u001b]9;9;C:\\Users\\me\\project\u0007");
+  activity.ingestPtyOutput(identity(), "\u001b]9;9;\"/home/me/project\"\u001b\\");
+  activity.ingestPtyOutput(identity(), "\u001b]9;12\u0007");
+  activity.ingestPtyOutput(identity(), "\u001b]9;1;500\u0007");
+  clock.advance(5_000);
+  assert.deepEqual(published(manager), []);
+});
+
 test("activity present before the manager is bound is re-established and settles again", () => {
   const clock = fakeClock(0);
   const activity = new TerminalActivityService({ serverId: SERVER, now: clock.now, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout });

@@ -63,6 +63,29 @@ test('treats OSC 9 non-progress payloads as notifications', async () => {
   assert.deepEqual(signals, [{ kind: 'notification', body: 'Build finished' }])
 })
 
+test('does not turn ConEmu OSC 9 subcommands such as 9;9;<cwd> into notifications (#739)', async () => {
+  const signals = await collectSignals([
+    `${OSC}9;9;C:\\Users\\me\\project${BEL}`, // ConEmu / Windows Terminal working directory
+    `${OSC}9;9;"/home/me/project"${ST}`,
+    `${OSC}9;1;500${BEL}`, // ConEmu sleep
+    `${OSC}9;12${BEL}`, // ConEmu prompt start
+  ])
+  assert.deepEqual(signals, [])
+})
+
+test('keeps OSC 9 messages that are not exactly a ConEmu subcommand as notifications', async () => {
+  const signals = await collectSignals([
+    `${OSC}9;10 files changed${BEL}`,
+    `${OSC}9;42${BEL}`,
+    `${OSC}9;${BEL}`,
+  ])
+  assert.deepEqual(signals, [
+    { kind: 'notification', body: '10 files changed' },
+    { kind: 'notification', body: '42' },
+    { kind: 'notification', body: '' },
+  ])
+})
+
 test('parses OSC 133 command lifecycle including exit code', async () => {
   const signals = await collectSignals([
     `${OSC}133;A${BEL}`,
@@ -107,10 +130,14 @@ test('ignores malformed progress payloads (out-of-range / non-numeric state)', a
   const signals = await collectSignals([
     `${OSC}9;4;9;${BEL}`, // state 9 is out of range
     `${OSC}9;4;x;${BEL}`, // non-numeric state
+    `${OSC}9;4;${BEL}`, // empty state
+    `${OSC}9;4;1e0${BEL}`, // not digits only
+    `${OSC}9;4;1;150${BEL}`, // percentage over 100
+    `${OSC}9;4;1;50;x${BEL}`, // trailing field
   ])
 
-  // Both fall back to being treated as notifications, never progress.
-  assert.equal(signals.every((s) => s.kind === 'notification'), true)
+  // Neither progress nor a notification.
+  assert.deepEqual(signals, [])
 })
 
 test('command finished with no exit code omits exitCode', async () => {

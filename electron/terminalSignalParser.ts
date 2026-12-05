@@ -16,16 +16,19 @@ export function attachSignalParser(
 ): () => void {
   const disposers: IDisposable[] = []
 
-  // OSC 9 — either ConEmu progress (`9;4;<state>[;<pct>]`) or an iTerm2-style
-  // notification (`9;<message>`). Progress always wins so a notification can
-  // never be misread as progress and vice versa.
+  // OSC 9 — either a ConEmu subcommand (`9;<1-12>[;...]`, of which only
+  // `9;4;<state>[;<pct>]` progress is reported) or an iTerm2-style notification
+  // (`9;<message>`). A subcommand such as the `9;9;<cwd>` working-directory
+  // report a prompt sends is never a notification, nor is malformed progress.
   disposers.push(
     terminal.parser.registerOscHandler(9, (data) => {
+      if (!CONEMU_OSC9_SUBCOMMAND.test(data.split(';')[0])) {
+        emit({ kind: 'notification', body: data })
+        return false
+      }
       const progress = parseProgressPayload(data)
       if (progress) {
         emit(progress)
-      } else {
-        emit({ kind: 'notification', body: data })
       }
       return false
     }),
@@ -72,25 +75,34 @@ export function attachSignalParser(
   }
 }
 
+/** ConEmu's numeric OSC 9 subcommands, `1` (sleep) to `12` (prompt start). */
+const CONEMU_OSC9_SUBCOMMAND = /^(?:[1-9]|1[0-2])$/
+
 function parseProgressPayload(data: string): ProtocolSignal | null {
+  // Same validation as the server decoder: a digits-only state 0-4, an
+  // optional 0-100 percentage, and nothing after it.
   const parts = data.split(';')
-  if (parts[0] !== '4') {
+  if (parts[0] !== '4' || parts[1] === undefined || !/^\d+$/.test(parts[1])) {
     return null
   }
 
   const state = Number(parts[1])
-  if (!Number.isInteger(state) || state < 0 || state > 4) {
+  if (state > 4) {
     return null
   }
 
   const signal: ProtocolSignal = { kind: 'progress', state: state as ProgressState }
-  if (parts.length > 2 && parts[2] !== '') {
-    const progress = Number(parts[2])
-    if (Number.isFinite(progress)) {
-      signal.progress = progress
-    }
+  if (parts.length < 3 || parts[2] === '') {
+    return signal
   }
-
+  if (parts.length > 3) {
+    return null
+  }
+  const progress = Number(parts[2])
+  if (!Number.isFinite(progress) || progress < 0 || progress > 100) {
+    return null
+  }
+  signal.progress = progress
   return signal
 }
 
