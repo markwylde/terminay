@@ -3,10 +3,12 @@ import { abortError } from './abort.js';
 import { RequestAdmission } from './requestAdmission.js';
 import { canInflateFrames, inflateFrame } from './frameInflation.js';
 import {
+  decodeCanonicalJson,
   decodeFrame,
   encodeFrame,
   DEFAULT_PROTOCOL_LIMITS,
   DEFLATE_FRAMES_CAPABILITY,
+  QUERY_RESULT_BODY_CAPABILITY,
   isCompressedFrame,
   negotiateVersion,
   type ByteTransport,
@@ -161,6 +163,9 @@ export class TerminayClient {
 				...(this.serverCompatibilityRequirements?.optionalCapabilities ?? []),
 				"events.resync",
 				"terminal.binary-output",
+				// A JSON result too large for the header comes back in the body,
+				// and query() reads it from there (ADR-0179).
+				QUERY_RESULT_BODY_CAPABILITY,
 				// Asked for only where frames can be inflated; the server decides
 				// per route whether to compress (ADR-0168).
 				...(canInflateFrames() ? [DEFLATE_FRAMES_CAPABILITY] : []),
@@ -191,6 +196,17 @@ export class TerminayClient {
     const result = response.envelope;
     const error = resultError(result);
     if (error !== undefined) throw error;
+    if (result.resultInBody === true) {
+      if (result.bodyLength !== response.body.byteLength) throw new ClientError("invalid_response", "query result body length is invalid");
+      let value: JsonValue;
+      try {
+        value = decodeCanonicalJson(response.body);
+      } catch (cause) {
+        throw new ClientError("invalid_response", "query result body is not valid JSON", { cause });
+      }
+      const { resultInBody: _marker, bodyLength: _length, ...rest } = result;
+      return { ...rest, result: value } as ClientQueryResult<T>;
+    }
     if (response.body.byteLength !== 0) throw new ClientError("invalid_response", "JSON query returned an unexpected binary body");
     return result as ClientQueryResult<T>;
   }

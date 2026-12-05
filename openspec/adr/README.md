@@ -186,4 +186,5 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0176](./0176-forge-images-are-fetched-by-their-source-and-cross-to-the-host-in-pieces.md) | Forge images are fetched by their source and cross to the host in pieces | accepted, supersedes 0106 in part | 2026-12-05 |
 | [0177](./0177-a-bot-posts-in-another-bots-channel-only-when-mentioned-or-permitted.md) | A bot posts in another bot's channel only when the user mentions it or its owner permits it | accepted, supersedes 0138 in part | 2026-12-05 |
 | [0178](./0178-waiting-on-an-agent-has-no-deadline-it-is-watched-by-reminders-and-steering.md) | Waiting on an agent has no deadline; it is watched by reminders and steering | accepted, supersedes 0149 | 2026-12-05 |
-| [0179](./0179-a-bot-banner-acts-only-through-actions-its-bot-declared.md) | A bot banner runs without network and acts only through actions its bot declared | accepted | 2026-12-05 |
+| [0179](./0179-a-json-query-result-too-large-for-the-header-travels-in-the-body.md) | A JSON query result too large for the header travels in the body | accepted | 2026-12-05 |
+| [0180](./0180-a-bot-banner-acts-only-through-actions-its-bot-declared.md) | A bot banner runs without network and acts only through actions its bot declared | accepted | 2026-12-05 |

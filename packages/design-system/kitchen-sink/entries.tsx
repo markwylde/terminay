@@ -595,16 +595,6 @@ function SettingsCardDemo() {
 					/>
 				</Form>
 			</Section>
-			<Section title="Changes">
-				<Form card label="Changes">
-					<Actions>
-						<Button kind="primary" onClick={nothing}>
-							Save
-						</Button>
-						<span>No unsaved changes</span>
-					</Actions>
-				</Form>
-			</Section>
 			<Section title="Command">
 				<Form card label="Command">
 					<CardPart label="Runs" help="Typed into its terminal on each run.">

@@ -265,9 +265,9 @@ no briefing and are unaffected.
 - [A page takes the keyboard focus to get activation] → the focus guard (D6).
 - [A page navigates away and leaks data in the URL] → the proxy removes the
   frame, but the browser may already have opened a connection. This gap is
-  inherited from ADR-0038 and stated in ADR-0179.
+  inherited from ADR-0038 and stated in ADR-0180.
 - [A page opens a link carrying data] → links need a real gesture, are limited
-  to one a second, and open in the user's browser. Stated in ADR-0179.
+  to one a second, and open in the user's browser. Stated in ADR-0180.
 - [A bot copies outside text into action values] → values are bounded, have no
   control characters, and are recorded in the origin as data. Remember is
   skipped.

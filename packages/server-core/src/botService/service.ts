@@ -1258,7 +1258,7 @@ export class BotService extends EventEmitter {
 		});
 	}
 	/**
-	 * A banner action (bot-banner, ADR-0179): check it against the banner the
+	 * A banner action (bot-banner, ADR-0180): check it against the banner the
 	 * page was loaded from, fill in its message, and post it as the user, all
 	 * in the serialized section that stores the message. Returns once stored;
 	 * the reply starts without the page waiting for it.
