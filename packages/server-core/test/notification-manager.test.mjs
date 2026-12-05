@@ -421,6 +421,7 @@ test("a ConEmu OSC 9 subcommand such as a prompt's 9;9 working directory raises 
   activity.ingestPtyOutput(identity(), "\u001b]9;9;C:\\Users\\me\\project\u0007");
   activity.ingestPtyOutput(identity(), "\u001b]9;9;\"/home/me/project\"\u001b\\");
   activity.ingestPtyOutput(identity(), "\u001b]9;12\u0007");
+  activity.ingestPtyOutput(identity(), "\u001b]9;1;500\u0007");
   clock.advance(5_000);
   assert.deepEqual(published(manager), []);
 });

@@ -22,6 +22,9 @@ test("OSC 9 progress is not confused with notifications and malformed payloads a
   assert.deepEqual(parseTerminalSignals("\x1b]9;4;0\x07"), [{ kind: "progress", state: 0 }]);
   assert.deepEqual(parseTerminalSignals("\x1b]9;4;not-a-state\x07"), []);
   assert.deepEqual(parseTerminalSignals("\x1b]9;4;3;101\x07"), []);
+  assert.deepEqual(parseTerminalSignals("\x1b]9;4;9\x07"), []);
+  assert.deepEqual(parseTerminalSignals("\x1b]9;4;x\x07"), []);
+  assert.deepEqual(parseTerminalSignals("\x1b]9;4;1;150\x07"), []);
   assert.deepEqual(parseTerminalSignals("\x1b]633;P;foo=bar\x07"), []);
   assert.deepEqual(parseTerminalSignals("\x1b]777;notify;title;body;tail\x07"), [{
     kind: "notification",
