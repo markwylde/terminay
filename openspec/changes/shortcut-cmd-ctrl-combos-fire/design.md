@@ -39,13 +39,22 @@ not pressed and the shortcut never matches. The matcher also splits on every
 The matcher derives two required booleans — Control held, Meta/Command held —
 from the accelerator and the platform, and compares each against the event:
 
-- macOS: Command required ⇔ `CmdOrCtrl` or `Meta`; Control required ⇔ `Ctrl`.
-- Windows/Linux: Control required ⇔ `CmdOrCtrl` or `Ctrl`; Meta required ⇔ `Meta`.
+- macOS: Command required ⇔ `CmdOrCtrl`; Control required ⇔ `Ctrl`.
+- Windows/Linux: Control required ⇔ `CmdOrCtrl`; Meta required ⇔ `Meta`.
 
 Alt and Shift are compared directly, as before. This is the inverse of what the
-recorder does, so recording then matching round-trips by construction. It also
-matches Electron's own reading of these tokens, so a binding means the same keys
-in the native menu and in the input handler.
+recorder does, so recording then matching round-trips by construction.
+
+**The other platform's spelling keeps its meaning.** The recorder never writes
+`Meta` on macOS or `Ctrl` on Windows/Linux; such a binding arrives only by
+hand, by import or through MCP settings. Alongside `CmdOrCtrl` it names the
+same key and adds nothing; on its own it matches nothing. Both are what the
+matcher already did, so this fix makes no hand-written binding start firing.
+
+Alternative considered: read `Meta` as Command on macOS and `Ctrl` as
+Control elsewhere, as Electron's native menus do. Rejected: a binding such as
+`Meta+C` would then take ⌘C away from copy in every window, a new way for a
+stray binding to break system keys that this bug fix does not need.
 
 Alternative considered: keep the "primary pressed" flag and special-case the
 two combined combinations. Rejected: it keeps the exclusive check that caused
@@ -54,13 +63,15 @@ the bug and leaves the equivalence between recorder and matcher implicit.
 **Parse the accelerator the way the recorder writes it.** The matcher uses the
 module's `splitAccelerator` (which keeps a `+` key) and compares the event key
 after the same alias mapping the recorder applies (`Escape` → `Esc`, `' '` →
-`Space`).
+`Space`). Shortcut labels split the same way, so a `+`-key shortcut shows its
+key.
 
-**Reserve ⌘Q by the keys it resolves to.** `isReservedSystemAccelerator`
-reports a macOS accelerator as reserved when its key is `Q`, it requires
-Command, and it requires no Control, Alt or Shift — whatever tokens spell
-Command. Settings validation, the matcher and the native-menu filter all call
-it, so one rule covers all three.
+**Reserve ⌘Q however Command is spelled.** `isReservedSystemAccelerator`
+reports a macOS accelerator as reserved when its key is `Q`, it names
+`CmdOrCtrl` or `Meta`, and it names no Control, Alt or Shift. `Meta` counts
+here because Electron's native menus read it as Command. The matcher and the
+native-menu filter (`getMenuShortcut` in `electron/main.ts`) both call it;
+the Settings recorder already refuses ⌘Q when it is pressed.
 
 Boundary: `electron/main.ts` runs this module in the privileged main process,
 and the ⌘Q reservation is what keeps a configured binding from taking the
@@ -70,11 +81,10 @@ dispatches only configured commands to the focused window.
 
 ## Risks / Trade-offs
 
-- [Hand-written bindings that never fired now fire: `Meta+K` on macOS fires on
-  ⌘K, and `Ctrl+K` on Windows/Linux fires on Ctrl+K (for example a macOS ⌃K
-  binding synced through server settings)] → this is the meaning Electron
-  already gives those accelerators in native menus. If one duplicates another
-  command's keys, the first command in command order wins, as with any
-  duplicate; the recorder never produces such a duplicate on its own platform.
-- [Settings' duplicate badge compares accelerator strings, so it does not flag
-  `Meta+K` against `CmdOrCtrl+K` on macOS] → left as is; out of scope.
+- [A hand-written `Meta+K` on macOS or `Ctrl+K` on Windows/Linux still does
+  nothing in the input handler, while Electron may show it on a native menu
+  item] → unchanged from before; the recorder never produces it.
+- [Pre-existing, out of scope: Shift with a symbol key reports the shifted
+  character, Option on macOS composes a different character, a bare key can be
+  recorded, and the native menu is given `+` rather than `Plus`] → separate
+  defects; this change neither causes nor worsens them.

@@ -316,8 +316,7 @@ export function getCommandShortcutLabel(
     return ''
   }
 
-  return shortcut
-    .split('+')
+  return splitAccelerator(shortcut)
     .map((part) => {
       if (part === 'CmdOrCtrl') return isMac ? '⌘' : 'Ctrl'
       if (part === 'Ctrl') return isMac ? '⌃' : 'Ctrl'
@@ -347,9 +346,10 @@ export function eventMatchesAccelerator(event: KeyboardLikeEvent, accelerator: s
   }
 
   const modifiers = parts.slice(0, -1)
-  const { control, meta } = requiredPhysicalModifiers(modifiers, isMac)
-  if (control !== event.ctrlKey) return false
-  if (meta !== event.metaKey) return false
+  const required = requiredPhysicalModifiers(modifiers, isMac)
+  if (!required) return false
+  if (required.control !== event.ctrlKey) return false
+  if (required.meta !== event.metaKey) return false
   if (modifiers.includes('Alt') !== event.altKey) return false
   if (modifiers.includes('Shift') !== event.shiftKey) return false
 
@@ -358,16 +358,26 @@ export function eventMatchesAccelerator(event: KeyboardLikeEvent, accelerator: s
 
 /**
  * The physical Control and Meta (Command on macOS) keys an accelerator's
- * modifiers name. This is the inverse of acceleratorFromKeyboardEvent, so a
- * recorded shortcut always matches the keys it was recorded from.
+ * modifiers name, matched the way acceleratorFromKeyboardEvent records them:
+ * on macOS Command is `CmdOrCtrl` and Control is `Ctrl`; elsewhere Control is
+ * `CmdOrCtrl` and Meta is `Meta`. A recorded shortcut therefore always matches
+ * the keys it was recorded from. The other platform's spelling (`Meta` on
+ * macOS, `Ctrl` elsewhere) names the same key as `CmdOrCtrl`: alongside it, it
+ * adds nothing; on its own the recorder never writes it, so it matches nothing
+ * (null) and a foreign binding cannot take over a system key.
  */
-function requiredPhysicalModifiers(modifiers: string[], isMac: boolean): { control: boolean; meta: boolean } {
+function requiredPhysicalModifiers(
+  modifiers: string[],
+  isMac: boolean,
+): { control: boolean; meta: boolean } | null {
   const cmdOrCtrl = modifiers.includes('CmdOrCtrl')
-  const ctrl = modifiers.includes('Ctrl')
-  const meta = modifiers.includes('Meta')
+  const foreign = modifiers.includes(isMac ? 'Meta' : 'Ctrl')
+  if (foreign && !cmdOrCtrl) {
+    return null
+  }
   return isMac
-    ? { control: ctrl, meta: cmdOrCtrl || meta }
-    : { control: cmdOrCtrl || ctrl, meta }
+    ? { control: modifiers.includes('Ctrl'), meta: cmdOrCtrl }
+    : { control: cmdOrCtrl, meta: modifiers.includes('Meta') }
 }
 
 function normalizeEventKey(key: string): string {
@@ -386,9 +396,11 @@ export function isReservedSystemAccelerator(accelerator: string, isMac: boolean)
     return false
   }
 
+  // Command is spelled CmdOrCtrl or Meta (Electron's native menus read Meta as
+  // Command on macOS), so both spellings of Command+Q are reserved.
   const modifiers = parts.slice(0, -1)
-  const { control, meta } = requiredPhysicalModifiers(modifiers, true)
-  return meta && !control && !modifiers.includes('Alt') && !modifiers.includes('Shift')
+  const command = modifiers.includes('CmdOrCtrl') || modifiers.includes('Meta')
+  return command && !modifiers.some((modifier) => modifier === 'Ctrl' || modifier === 'Alt' || modifier === 'Shift')
 }
 
 function isReservedSystemKeyboardEvent(event: KeyboardLikeEvent, isMac: boolean): boolean {

@@ -4,9 +4,11 @@
 
 Where a command is available, its keyboard shortcut SHALL run it when the user
 presses that key with exactly the modifiers the shortcut names. Each modifier
-SHALL be matched on its own: on macOS Command satisfies `CmdOrCtrl` or `Meta`
-and Control satisfies `Ctrl`; on Windows and Linux Control satisfies
-`CmdOrCtrl` or `Ctrl` and the Windows or Super key satisfies `Meta`.
+SHALL be matched on its own: on macOS Command satisfies `CmdOrCtrl` and
+Control satisfies `Ctrl`; on Windows and Linux Control satisfies `CmdOrCtrl`
+and the Windows or Super key satisfies `Meta`. A shortcut that names `Meta`
+on macOS, or `Ctrl` on Windows and Linux, without `CmdOrCtrl` SHALL NOT
+fire there.
 
 #### Scenario: Command and Control together on macOS
 
@@ -20,7 +22,7 @@ and Control satisfies `Ctrl`; on Windows and Linux Control satisfies
 
 #### Scenario: Any recorded combination
 
-- **WHEN** a user records a shortcut from Command or Meta, Control, Alt or Shift held with a key, and later presses the same keys
+- **WHEN** a user records a shortcut holding Command or Meta, Control, or both, with any of Alt and Shift, and later presses the same keys
 - **THEN** the command runs
 
 #### Scenario: A shortcut on the plus key
@@ -32,6 +34,11 @@ and Control satisfies `Ctrl`; on Windows and Linux Control satisfies
 
 - **WHEN** a command is bound to `Ctrl+K` and a macOS user presses ⌃K, or it is bound to `Meta+K` and a Windows or Linux user presses Meta+K
 - **THEN** the command runs, and it does not run on ⌘K (macOS) or Ctrl+K (Windows and Linux)
+
+#### Scenario: The other platform's spelling
+
+- **WHEN** a command is bound to `Meta+C` and a macOS user presses ⌘C, or it is bound to `Ctrl+C` and a Windows or Linux user presses Ctrl+C
+- **THEN** that command does not run and the keys keep their usual meaning
 
 #### Scenario: An extra modifier is held
 
