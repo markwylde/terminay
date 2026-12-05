@@ -556,3 +556,16 @@ test("the adapter answers forge.image with its bytes as the binary body", async 
   assert.deepEqual(answer.result, { mediaType: "image/png" });
   assert.deepEqual([...answer.body], [...PNG], "the bytes travel in the frame body, not the JSON header");
 });
+
+test("a source that serves no images answers not-found, a failing one unavailable", async () => {
+  const hosts = imageHosts();
+  const service = new ForgeService({ hosts, projects: fakeProjects() });
+  hosts.forgeSourceImage = async () => {
+    throw new Error("the forge source does not serve images");
+  };
+  await assert.rejects(service.image(unbound, "gitea/forge", ISSUE, ATTACHMENT), (error) => error.code === "not-found");
+  hosts.forgeSourceImage = async () => {
+    throw new Error("connection reset");
+  };
+  await assert.rejects(service.image(unbound, "gitea/forge", ISSUE, ATTACHMENT), (error) => error.code === "unavailable");
+});

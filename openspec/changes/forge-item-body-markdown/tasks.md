@@ -30,4 +30,4 @@
 ## 6. Verification
 
 - [x] 6.1 E2E through `npm run test:e2e`, using a fake forge extension installed through Settings › Extensions as `e2e/forge-account-filter.spec.ts` does: an issue whose body is Markdown with a Gitea-style `<img src="attachments/…">` shows formatted text and the loaded image; capture screenshots with a fixture over 256 KiB so it crosses the host in pieces and exceeds a protocol header (verified: E2E passes, screenshots attached to the PR)
-- [ ] 6.2 `openspec validate --all` passes (verified: command output)
+- [x] 6.2 `openspec validate --all` passes for this change (verified: command output; the 15 failures listed are in other changes and unchanged from main)

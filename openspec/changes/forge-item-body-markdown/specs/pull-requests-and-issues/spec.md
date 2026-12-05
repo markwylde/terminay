@@ -108,8 +108,8 @@ guarded external-link path.
 #### Scenario: Image that cannot be loaded
 
 - **WHEN** an attachment on the item's origin cannot be loaded
-- **THEN** the pane shows its alt text and says the image is unavailable, and
-  the rest of the body is shown
+- **THEN** the pane shows its alt text and says the image is unavailable, as
+  a link to the image on the forge, and the rest of the body is shown
 
 ### Requirement: Image size from the tag
 

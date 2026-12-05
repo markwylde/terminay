@@ -51,7 +51,7 @@ SHALL be refused when `image` is present and is not a function.
 
 - **WHEN** a registered source does not implement `image`
 - **THEN** its registration is accepted and every image request for it is
-  answered as unavailable
+  answered as not found, without a network failure being reported
 
 ### Requirement: Forge authority
 
