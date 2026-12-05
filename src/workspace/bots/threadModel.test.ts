@@ -5,6 +5,7 @@ import {
 	fullMessages,
 	observedThrough,
 	replyCountLabel,
+	replyFaces,
 	threadIsNew,
 	visibleStartFailures,
 } from './threadModel.ts';
@@ -15,6 +16,7 @@ const summary = (lastBotReplySequence: number | null) => ({
 	lastReplySequence: 9,
 	lastBotReplySequence,
 	authors: ['user' as const],
+	replyBots: [],
 });
 
 test('reply count labels', () => {
@@ -116,4 +118,27 @@ test('not found is read from the code or, across the bridge, the refusal text', 
 	assert.equal(isNotFound(new Error('Attachment not found')), false);
 	assert.equal(isNotFound(new Error('disconnected')), false);
 	assert.equal(isNotFound(undefined), false);
+});
+
+test("reply faces show each bot that replied, not only the log's bot", () => {
+	const own = 'own000000000';
+	const faces = (authors: ('user' | 'bot')[], replyBots?: string[]) =>
+		replyFaces({ authors, replyBots }, own);
+	assert.deepEqual(faces(['bot'], ['guest1']), [
+		{ kind: 'bot', botId: 'guest1' },
+	]);
+	assert.deepEqual(faces(['bot'], [own]), [{ kind: 'bot', botId: own }]);
+	assert.deepEqual(faces(['user', 'bot'], ['guest1', own]), [
+		{ kind: 'user' },
+		{ kind: 'bot', botId: 'guest1' },
+		{ kind: 'bot', botId: own },
+	]);
+	assert.deepEqual(faces(['bot', 'user'], ['a', 'b', 'c', 'd']).length, 4);
+	assert.deepEqual(faces(['bot', 'user'], ['a']).at(-1), { kind: 'user' });
+	assert.deepEqual(faces(['user']), [{ kind: 'user' }]);
+	assert.deepEqual(
+		faces(['bot']),
+		[{ kind: 'bot', botId: own }],
+		'older server',
+	);
 });

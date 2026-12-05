@@ -2262,6 +2262,15 @@
 .bots-replies__faces > * + * {
 	margin-left: -5px;
 }
+.bots-replies__bot {
+	display: grid;
+}
+.bots-replies__bot > .bots-avatar {
+	width: 100%;
+	height: 100%;
+	border-radius: inherit;
+	font-size: inherit;
+}
 .bots-replies__you {
 	display: grid;
 	place-items: center;

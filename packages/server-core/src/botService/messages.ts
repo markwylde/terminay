@@ -327,8 +327,13 @@ export class BotMessageStore extends EventEmitter {
 		for (const [root, replies] of found) {
 			replies.sort((a, b) => b.sequence - a.sequence);
 			const authors: ('user' | 'bot')[] = [];
-			for (const reply of replies)
+			const replyBots: string[] = [];
+			for (const reply of replies) {
 				if (!authors.includes(reply.author)) authors.push(reply.author);
+				const bot =
+					reply.author === 'bot' ? (reply.authorBotId ?? reply.botId) : null;
+				if (bot !== null && !replyBots.includes(bot)) replyBots.push(bot);
+			}
 			summaries.set(root, {
 				replyCount: replies.length,
 				lastReplyAt: replies[0]!.createdAt,
@@ -336,6 +341,7 @@ export class BotMessageStore extends EventEmitter {
 				lastBotReplySequence:
 					replies.find((r) => r.author === 'bot')?.sequence ?? null,
 				authors,
+				replyBots,
 			});
 		}
 		return summaries;
