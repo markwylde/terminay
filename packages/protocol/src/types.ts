@@ -26,7 +26,7 @@ export interface IncompatibleVersionEnvelope {
 }
 export interface QueryEnvelope { type: "query"; queryId: ProtocolId; operation: string; payload: JsonValue; deadlineMs?: number; }
 /** A client lists this capability in its hello to receive JSON query results
- * that do not fit the header in the frame body (ADR-0177). */
+ * that do not fit the header in the frame body (ADR-0179). */
 export const QUERY_RESULT_BODY_CAPABILITY = "query.result-body";
 /** `resultInBody` marks a successful JSON result carried as UTF-8 JSON in the
  * frame body; it is only sent to clients that listed `query.result-body`. */

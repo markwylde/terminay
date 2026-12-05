@@ -15,6 +15,6 @@
 
 ## 4. Documentation and verification
 
-- [x] 4.1 Add ADR-0177 to the index in `openspec/adr/README.md`. Verified by the README listing it.
+- [x] 4.1 Add ADR-0179 to the index in `openspec/adr/README.md`. Verified by the README listing it.
 - [x] 4.2 Build and run the `protocol`, `server-core` and `client-core` test suites with bounded `node --test` runs, plus typecheck. Verified by all passing.
 - [x] 4.3 Run `openspec validate --all`. Verified by no errors.

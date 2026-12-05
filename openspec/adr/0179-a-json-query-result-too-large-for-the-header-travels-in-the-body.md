@@ -1,4 +1,4 @@
-# ADR-0177: A JSON query result too large for the header travels in the body
+# ADR-0179: A JSON query result too large for the header travels in the body
 
 Status: accepted
 Date: 2026-12-05

@@ -55,8 +55,8 @@ function profile(value: unknown): BotProfile {
 			typeof r.investigateFailures !== 'boolean') ||
 		(r.terminayMcpAccess !== undefined &&
 			typeof r.terminayMcpAccess !== 'boolean') ||
-		(r.inspectOtherBots !== undefined &&
-			typeof r.inspectOtherBots !== 'boolean') ||
+		(r.otherBots !== undefined &&
+			!['none', 'read', 'post'].includes(String(r.otherBots))) ||
 		(r.rememberRules !== undefined && typeof r.rememberRules !== 'boolean')
 	)
 		throw new TypeError('invalid bot profile');
@@ -65,8 +65,7 @@ function profile(value: unknown): BotProfile {
 /** Absent, available, or unavailable with a bounded reason. */
 function rememberAvailability(value: unknown): boolean {
 	if (value === undefined) return true;
-	if (!value || typeof value !== 'object' || Array.isArray(value))
-		return false;
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
 	const r = value as Record<string, unknown>;
 	return r.available === true
 		? Object.keys(r).length === 1

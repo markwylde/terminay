@@ -570,7 +570,7 @@ test("a source that serves no images answers not-found, a failing one unavailabl
   await assert.rejects(service.image(unbound, "gitea/forge", ISSUE, ATTACHMENT), (error) => error.code === "unavailable");
 });
 
-// ── Page byte budget (ADR-0177) ─────────────────────────────────────────
+// ── Page byte budget (ADR-0179) ─────────────────────────────────────────
 
 const { queryResultHeaderBytes } = await import("../dist/queryResultSize.js");
 const { FORGE_PAGE_BUDGET_BYTES } = await import("../dist/index.js");

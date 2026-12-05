@@ -652,7 +652,7 @@ export class ServerConnection implements ServerConnectionLike {
 
 	/**
 	 * A successful JSON result too large for the header travels as JSON in the
-	 * body, for a client that listed `query.result-body` (ADR-0177). The body
+	 * body, for a client that listed `query.result-body` (ADR-0179). The body
 	 * and frame limits still apply in `encodeFrame`; a result over them fails
 	 * as a `resource` error like any other oversized response.
 	 */

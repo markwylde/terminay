@@ -15,7 +15,7 @@
 
 ## Repository-Level ADRs Created
 
-- openspec/adr/0177-a-json-query-result-too-large-for-the-header-travels-in-the-body.md - capability-gated `resultInBody` query results; operations still page their own answers.
+- openspec/adr/0179-a-json-query-result-too-large-for-the-header-travels-in-the-body.md - capability-gated `resultInBody` query results; operations still page their own answers.
 
 ## Notes
 

@@ -42,7 +42,7 @@ const MAX_REFILLS = 3;
 /**
  * The most a merged page's `query_result` header may take, continuation
  * included. It stays well under the 64 KB header limit, so a page reaches
- * every client, and keeps the first page quick (ADR-0177).
+ * every client, and keeps the first page quick (ADR-0179).
  */
 export const FORGE_PAGE_BUDGET_BYTES = 48 * 1024;
 

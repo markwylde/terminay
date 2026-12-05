@@ -164,7 +164,7 @@ export class TerminayClient {
 				"events.resync",
 				"terminal.binary-output",
 				// A JSON result too large for the header comes back in the body,
-				// and query() reads it from there (ADR-0177).
+				// and query() reads it from there (ADR-0179).
 				QUERY_RESULT_BODY_CAPABILITY,
 				// Asked for only where frames can be inflated; the server decides
 				// per route whether to compress (ADR-0168).
