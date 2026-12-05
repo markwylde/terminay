@@ -370,6 +370,40 @@
 .home-sidebar__bot {
 	height: 46px;
 	gap: 10px;
+	/* A row is dragged to reorder; a drag must not select its text. */
+	user-select: none;
+}
+
+/* One server's bots: a drag or keyboard move stays inside it. */
+.home-sidebar__bot-group {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+/* The row being dragged rides above its neighbours as they step aside. */
+.home-sidebar__bot--dragging {
+	color: var(--tds-strong);
+	background: var(--tds-selected);
+	box-shadow: 0 6px 18px var(--tds-shadow);
+	cursor: grabbing;
+}
+
+/* Where a bot's move is announced; read, never seen. */
+.home-sidebar__live {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.home-sidebar__error {
+	margin: 2px 0 4px;
+	padding: 0 10px;
+	font-size: 12px;
+	color: var(--tds-error-text);
 }
 
 .home-sidebar__bot .bots-avatar {

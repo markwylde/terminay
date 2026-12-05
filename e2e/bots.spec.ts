@@ -8,6 +8,7 @@ import {
 	activeHome,
 	closeFrontHomeTab,
 	frontHomeTab,
+	frontHomeTabId,
 	homeTabChip,
 } from './support/home-tabs';
 import { expectBleedsIntoButton } from './support/joined-menu';
@@ -954,6 +955,142 @@ test.describe('Home: Bots', () => {
 				file.startsWith('image-'),
 			),
 		).toBe(true);
+	});
+
+	test('bots reorder in the Home sidebar by drag and Alt+Arrow, and the order is kept', async ({
+		mainWindow,
+	}, testInfo) => {
+		test.setTimeout(120_000);
+		await engineReady(mainWindow);
+		for (const name of ['Ada', 'Bea', 'Cal'])
+			await createBot(mainWindow, name, 'none');
+		const sidebar = mainWindow.locator('[data-terminay-home-sidebar-bots]');
+		const rows = sidebar.locator('[data-terminay-home-sidebar-bot]');
+		const row = (name: string) =>
+			rows.filter({
+				has: mainWindow.locator('.home-sidebar__label', {
+					hasText: new RegExp(`^${name}$`),
+				}),
+			});
+		const sidebarOrder = () =>
+			rows.locator('.home-sidebar__label').allTextContents();
+		const cards = async () => {
+			const dashboard = await openBots(mainWindow);
+			return dashboard
+				.locator('[data-terminay-bots-cards] [data-terminay-bot-card]')
+				.evaluateAll((nodes) =>
+					nodes.map((node) => node.getAttribute('data-terminay-bot-card')),
+				);
+		};
+		const ids = Object.fromEntries(
+			await Promise.all(
+				['Ada', 'Bea', 'Cal'].map(
+					async (name) =>
+						[
+							name,
+							await row(name).getAttribute('data-terminay-home-sidebar-bot'),
+						] as const,
+				),
+			),
+		);
+		await openBots(mainWindow);
+		await expect.poll(sidebarOrder).toEqual(['Ada', 'Bea', 'Cal']);
+		const dashboardTab = await frontHomeTabId(mainWindow);
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('bots-reorder-01-before.png'),
+		});
+
+		const boxOf = async (name: string) => {
+			const box = await row(name).boundingBox();
+			if (box === null) throw new Error(`${name} has no box`);
+			return box;
+		};
+		const ada = await boxOf('Ada');
+		const cal = await boxOf('Cal');
+		const x = cal.x + cal.width / 2;
+
+		// Escape puts a dragged row back, saves nothing, and the next press on
+		// a row still opens it.
+		await mainWindow.mouse.move(x, cal.y + cal.height / 2);
+		await mainWindow.mouse.down();
+		await mainWindow.mouse.move(x, ada.y + 4, { steps: 8 });
+		await mainWindow.keyboard.press('Escape');
+		await mainWindow.mouse.up();
+		await expect.poll(sidebarOrder).toEqual(['Ada', 'Bea', 'Cal']);
+		expect(await frontHomeTabId(mainWindow)).toBe(dashboardTab);
+		// Released on the row it started from, a cancelled drag opens nothing.
+		await mainWindow.mouse.move(x, cal.y + cal.height / 2);
+		await mainWindow.mouse.down();
+		await mainWindow.mouse.move(x, cal.y + cal.height / 2 - 8, { steps: 4 });
+		await mainWindow.keyboard.press('Escape');
+		await mainWindow.mouse.move(x, cal.y + cal.height / 2);
+		await mainWindow.mouse.up();
+		expect(await frontHomeTabId(mainWindow)).toBe(dashboardTab);
+		// And the next press on a row opens that bot.
+		await row('Ada').click();
+		await expect(
+			frontHomeTab(mainWindow).locator(`[data-terminay-bot-tab="${ids.Ada}"]`),
+		).toBeVisible();
+		await openBots(mainWindow);
+		expect(await frontHomeTabId(mainWindow)).toBe(dashboardTab);
+
+		// A drag shows the row riding over its neighbours, and opens nothing.
+		await mainWindow.mouse.move(x, cal.y + cal.height / 2);
+		await mainWindow.mouse.down();
+		await mainWindow.mouse.move(x, ada.y + 4, { steps: 8 });
+		await expect(row('Cal')).toHaveClass(/home-sidebar__bot--dragging/);
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('bots-reorder-02-dragging.png'),
+		});
+		await mainWindow.mouse.up();
+		await expect.poll(sidebarOrder).toEqual(['Cal', 'Ada', 'Bea']);
+		expect(await frontHomeTabId(mainWindow)).toBe(dashboardTab);
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('bots-reorder-03-dropped.png'),
+		});
+		// The Bots section follows the same order.
+		await expect.poll(cards).toEqual([ids.Cal, ids.Ada, ids.Bea]);
+
+		// A press without a drag opens the bot.
+		await row('Bea').click();
+		await expect(
+			frontHomeTab(mainWindow).locator(`[data-terminay-bot-tab="${ids.Bea}"]`),
+		).toBeVisible();
+		await expect.poll(sidebarOrder).toEqual(['Cal', 'Ada', 'Bea']);
+
+		// Alt+Arrow Down moves the focused bot, keeps focus and says where it
+		// went; plain arrows do not reorder; two quick moves both apply.
+		await row('Ada').focus();
+		await mainWindow.keyboard.press('ArrowDown');
+		await expect.poll(sidebarOrder).toEqual(['Cal', 'Ada', 'Bea']);
+		await row('Cal').focus();
+		await mainWindow.keyboard.press('Alt+ArrowDown');
+		await expect.poll(sidebarOrder).toEqual(['Ada', 'Cal', 'Bea']);
+		await expect(row('Cal')).toBeFocused();
+		await expect(sidebar.locator('[aria-live="polite"]')).toHaveText(
+			'Cal moved to position 2 of 3',
+		);
+		await mainWindow.keyboard.press('Alt+ArrowDown');
+		await mainWindow.keyboard.press('Alt+ArrowUp');
+		await mainWindow.keyboard.press('Alt+ArrowUp');
+		await expect.poll(sidebarOrder).toEqual(['Cal', 'Ada', 'Bea']);
+		await expect(row('Cal')).toBeFocused();
+		// Moving the first bot earlier does nothing.
+		await mainWindow.keyboard.press('Alt+ArrowUp');
+		await expect.poll(sidebarOrder).toEqual(['Cal', 'Ada', 'Bea']);
+		await row('Bea').focus();
+		await mainWindow.keyboard.press('Alt+ArrowUp');
+		await expect.poll(sidebarOrder).toEqual(['Cal', 'Bea', 'Ada']);
+		await expect(
+			sidebar.locator('[data-terminay-home-sidebar-bots-refused]'),
+		).toHaveCount(0);
+
+		// The order is the server's: once saved, it survives a reload.
+		await expect(sidebar.locator('[aria-busy="true"]')).toHaveCount(0);
+		await mainWindow.reload();
+		await openBots(mainWindow);
+		await expect.poll(sidebarOrder).toEqual(['Cal', 'Bea', 'Ada']);
+		await expect.poll(cards).toEqual([ids.Cal, ids.Bea, ids.Ada]);
 	});
 
 	test('the Bots rail resizes by drag and keyboard, is shared with bot tabs, and has no separator in a narrow window', async ({

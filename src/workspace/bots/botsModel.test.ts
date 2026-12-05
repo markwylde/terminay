@@ -14,6 +14,7 @@ import {
 	botActivity,
 	botAgentRemember,
 	botAvatarStyle,
+	botEntries,
 	botStatusLabel,
 	chatFileKind,
 	chatImageAsks,
@@ -29,6 +30,7 @@ import {
 	investigatesFailures,
 	isActiveSession,
 	isRememberSession,
+	listedBots,
 	needsYou,
 	recentSessions,
 	recoveryNotice,
@@ -44,6 +46,7 @@ import {
 	visibleBots,
 	withPreviousUsage,
 } from './botsModel.ts';
+import type { ServerBots } from './useServerBots.ts';
 
 const bot = (id: string, name: string): BotProfile => ({
 	id,
@@ -147,12 +150,13 @@ test('filters and search narrow the fleet, and counts match each filter', () => 
 	];
 	const names = (filter: Parameters<typeof visibleBots>[1], search = '') =>
 		visibleBots(fleet, filter, search).map((e) => e.bot.name);
-	assert.deepEqual(names('all'), ['Bird', 'Frame', 'Gauge', 'Sway']);
+	// The fleet's own order, which is each server's bot order.
+	assert.deepEqual(names('all'), ['Bird', 'Sway', 'Gauge', 'Frame']);
 	assert.deepEqual(names('working'), ['Bird']);
 	assert.deepEqual(names('needs-you'), ['Gauge']);
 	assert.deepEqual(names('stopped'), ['Sway']);
 	assert.deepEqual(names('all', 'gau'), ['Gauge']);
-	assert.deepEqual(names('all', 'LOCAL'), ['Bird', 'Frame', 'Gauge', 'Sway']);
+	assert.deepEqual(names('all', 'LOCAL'), ['Bird', 'Sway', 'Gauge', 'Frame']);
 	assert.deepEqual(filterCounts(fleet), {
 		all: 4,
 		working: 1,
@@ -922,4 +926,78 @@ test('a disabled bot is written as turned off, whatever it is doing', () => {
 	assert.equal(botStatusLabel({ enabled: true }, 'idle'), 'Idle');
 	assert.equal(botStatusLabel({}, 'stopped'), 'Stopped');
 	assert.equal(botStatusLabel({ enabled: true }, 'working'), 'Working');
+});
+
+test('a server that keeps an order lists its bots in it; one that does not, by name', () => {
+	const bots = [
+		{ id: 'c', name: 'Cal' },
+		{ id: 'a', name: 'Ada' },
+		{ id: 'b', name: 'Bea' },
+	];
+	assert.deepEqual(
+		listedBots(bots, true).map((b) => b.name),
+		['Cal', 'Ada', 'Bea'],
+	);
+	assert.deepEqual(
+		listedBots(bots, false).map((b) => b.name),
+		['Ada', 'Bea', 'Cal'],
+	);
+});
+
+test('a filter hides bots without changing the order of the rest', () => {
+	const fleet = [
+		entry('Cal', [session('1', 'running')]),
+		entry('Ada', [], 'stopped'),
+		entry('Bea', [session('2', 'running')]),
+	];
+	assert.deepEqual(
+		visibleBots(fleet, 'working', '').map((e) => e.bot.name),
+		['Cal', 'Bea'],
+	);
+});
+
+test("bots from two servers stay together, each in its server's order", () => {
+	const server = (
+		serverId: string,
+		bots: { id: string; name: string }[],
+		orderSupported: boolean,
+	) =>
+		({
+			serverId,
+			label: serverId,
+			orderSupported,
+			bots,
+			agents: [],
+			sessions: new Map(),
+			environments: new Map(),
+			upcoming: new Map(),
+		}) as unknown as ServerBots;
+	const servers = new Map([
+		[
+			'one',
+			server(
+				'one',
+				[
+					{ id: 'c', name: 'Cal' },
+					{ id: 'a', name: 'Ada' },
+				],
+				true,
+			),
+		],
+		[
+			'two',
+			server(
+				'two',
+				[
+					{ id: 'z', name: 'Zed' },
+					{ id: 'b', name: 'Bea' },
+				],
+				false,
+			),
+		],
+	]);
+	assert.deepEqual(
+		botEntries(servers).map((e) => `${e.serverId}:${e.bot.name}`),
+		['one:Cal', 'one:Ada', 'two:Bea', 'two:Zed'],
+	);
 });

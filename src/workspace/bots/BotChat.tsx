@@ -32,6 +32,7 @@ import {
 	type TranscriptThread,
 } from './BotTranscript';
 import type { BotActionReveal } from './botActions';
+import { listedBots } from './botsModel';
 import { appendQuote, quoteMessage } from './quoteMessage';
 import {
 	bannerOrigins,
@@ -465,7 +466,11 @@ export function BotChat({
 		[ordered, showToolCalls],
 	);
 	// Guest authors and mentions are named once the bot list has loaded.
-	const otherBots = server.loadedAt === undefined ? undefined : server.bots;
+	// The mention picker breaks ties by the order the sidebar shows.
+	const otherBots =
+		server.loadedAt === undefined
+			? undefined
+			: listedBots(server.bots, server.orderSupported === true);
 	const threads = useMemo(() => {
 		const found = new Map<string, TranscriptThread>();
 		for (const m of ordered)

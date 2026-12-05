@@ -632,6 +632,10 @@ export class BotService extends EventEmitter {
 			source.on('changed', changed);
 			this.detach.push(() => source.off('changed', changed));
 		}
+		const reordered = ({ revision }: { revision: number }) =>
+			this.emit('reordered', { revision });
+		bots.on('reordered', reordered);
+		this.detach.push(() => bots.off('reordered', reordered));
 		for (const bot of bots.list()) {
 			this.register(bot);
 			this.importMessages(bot.id);

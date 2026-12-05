@@ -24,6 +24,9 @@ export const FEATURE_CAPABILITIES = Object.freeze({
 	automations: 'automations.v1',
 	bots: 'bots.v1',
 	botSources: 'bots.sources.v1',
+	/** A server keeps its bots in a user's order and reorders them on
+	 * `bots.reorder` (ADR-0181). */
+	botOrder: 'bots.order.v1',
 	/** Server-owned MCP permission approvals answered inline by clients. */
 	mcpApprovals: 'mcp-approvals.v1',
 	/** Server-owned app windows shown beside the terminal that opened them. */
@@ -123,6 +126,7 @@ export const CLIENT_SERVER_COMPATIBILITY: ServerCompatibilityRequirements =
 			FEATURE_CAPABILITIES.automations,
 			FEATURE_CAPABILITIES.bots,
 			FEATURE_CAPABILITIES.botSources,
+			FEATURE_CAPABILITIES.botOrder,
 			FEATURE_CAPABILITIES.mcpApprovals,
 			FEATURE_CAPABILITIES.appWindows,
 			FEATURE_CAPABILITIES.appWindowMirror,

@@ -26,6 +26,7 @@ import {
 	isBotImageMime,
 	isBotVideoMime,
 } from '@terminay/protocol';
+import type { ServerBots } from './useServerBots';
 
 /** What a bot is doing, as its card and tab show it. */
 export type BotActivity =
@@ -194,24 +195,35 @@ export function matchesSearch(entry: BotEntry, search: string): boolean {
 	].some((text) => text.toLowerCase().includes(needle));
 }
 
-/** The bots a filter and search leave, in a stable order: by name, then id. */
+/**
+ * One server's bots in the order its lists show them: the server's own order
+ * when it keeps one (ADR-0181), otherwise by name.
+ */
+export function listedBots<T extends Readonly<{ id: string; name: string }>>(
+	bots: readonly T[],
+	ordered: boolean,
+): readonly T[] {
+	return ordered
+		? bots
+		: [...bots].sort(
+				(a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
+			);
+}
+
+/**
+ * The bots a filter and search leave, in the order they were given: each
+ * server's bots in that server's order (see `botEntries`).
+ */
 export function visibleBots(
 	entries: readonly BotEntry[],
 	filter: BotFilter,
 	search: string,
 ): BotEntry[] {
-	return entries
-		.filter(
-			(entry) =>
-				matchesFilter(botActivity(entry.sessions, entry.environment), filter) &&
-				matchesSearch(entry, search),
-		)
-		.sort(
-			(a, b) =>
-				a.bot.name.localeCompare(b.bot.name) ||
-				a.serverId.localeCompare(b.serverId) ||
-				a.bot.id.localeCompare(b.bot.id),
-		);
+	return entries.filter(
+		(entry) =>
+			matchesFilter(botActivity(entry.sessions, entry.environment), filter) &&
+			matchesSearch(entry, search),
+	);
 }
 
 export function filterCounts(
@@ -893,4 +905,32 @@ export function signInChoice(
 				? `${agentName} is not signed in ${until}.`
 				: `${agentName} still signs in with ${current.label} ${until}.`,
 	};
+}
+
+/**
+ * Every bot across servers, as the dashboard lists them: server by server, each
+ * server's bots in that server's order (ADR-0181).
+ */
+export function botEntries(
+	servers: ReadonlyMap<string, ServerBots>,
+): BotEntry[] {
+	const entries: BotEntry[] = [];
+	for (const server of servers.values()) {
+		for (const bot of listedBots(server.bots, server.orderSupported === true)) {
+			const agent = server.agents.find((a) => a.id === bot.agentId);
+			const next = server.upcoming.get(bot.id)?.[0];
+			entries.push({
+				serverId: server.serverId,
+				serverLabel: server.label,
+				bot,
+				sessions: server.sessions.get(bot.id) ?? [],
+				environment: server.environments.get(bot.id) ?? 'unknown',
+				...(agent === undefined ? {} : { agentName: agent.displayName }),
+				...(next === undefined
+					? {}
+					: { nextTrigger: { name: next.triggerName, at: next.at } }),
+			});
+		}
+	}
+	return entries;
 }

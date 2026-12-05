@@ -283,6 +283,14 @@ export function createBotOperations(service: BotService): OperationRegistries {
 				);
 				return { botId: saved.id, revision: service.bots.revision };
 			}),
+			[op.reorder]: command((d) => {
+				if (!Array.isArray(d.botIds))
+					throw new BotError('validation', 'botIds must be a list of bot ids');
+				service.bots.reorder(
+					d.botIds.map((botId) => text(botId, 12, 'bot id')),
+				);
+				return { revision: service.bots.revision };
+			}),
 			[op.remove]: command((d) => {
 				if (typeof d.deleteHome !== 'boolean')
 					throw new BotError('validation', 'deleteHome must be a boolean');

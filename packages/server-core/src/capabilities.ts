@@ -93,6 +93,7 @@ export function capabilityOf(
 		].includes(operation)
 	)
 		return FEATURE_CAPABILITIES.botSources;
+	if (operation === 'bots.reorder') return FEATURE_CAPABILITIES.botOrder;
 	// Opening a selected path is negotiated apart from the terminal itself
 	// (ADR-0160).
 	if (TERMINAL_OPEN_PATH_OPERATION_NAMES.has(operation))
