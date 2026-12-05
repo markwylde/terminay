@@ -1,4 +1,4 @@
-import { Choice, Confirm, Dark } from '@terminay/design-system';
+import { Confirm, Dark, SwitchRow } from '@terminay/design-system';
 import { useEffect, useState } from 'react';
 import type { FolderPanelsAnswer } from '../../workspace/folderDeleteFlow';
 
@@ -19,8 +19,8 @@ export type FolderDeleteDialogProps = {
 };
 
 /**
- * The one question a folder or worktree delete asks: what becomes of its
- * panels, and whether to go ahead at all. Nothing has been deleted when this is
+ * The one question a folder or worktree delete asks: whether to go ahead, and
+ * whether its terminals close too. Left off, they move to General. Nothing has been deleted when this is
  * shown, and nothing is asked after Delete. Cancel, Escape, and a click outside
  * all leave everything as it is. It is the shared confirmation, so focus starts
  * on Cancel and Enter never deletes a worktree from disk.
@@ -32,11 +32,11 @@ export function FolderDeleteDialog({
 	running,
 	onAnswer,
 }: FolderDeleteDialogProps) {
-	const [outcome, setOutcome] = useState<'move' | 'close'>('move');
-	const them = panelCount === 1 ? 'it' : 'them';
+	const [close, setClose] = useState(false);
+	const outcome = close ? 'close' : 'move';
 
 	// Escape cancels wherever focus went, as a click outside does. Inside the
-	// dialog, or in its choice's menu, the key is handled there first.
+	// dialog the key is handled there first.
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (event.key !== 'Escape' || event.defaultPrevented) return;
@@ -65,27 +65,19 @@ export function FolderDeleteDialog({
 				onAnswer={(yes) => onAnswer(yes ? outcome : 'cancel')}
 			>
 				{panelCount === 0 ? undefined : (
-					<Choice
-						label={panelCount === 1 ? 'Its panel' : `Its ${panelCount} panels`}
-						value={outcome}
-						options={[
-							{
-								value: 'move',
-								label: 'Move to General',
-								detail: 'Terminals keep running.',
-							},
-							{
-								value: 'close',
-								label: `Close ${them}`,
-								detail: `Stops anything running in ${them}.`,
-							},
-						]}
-						onChange={(next) => setOutcome(next === 'close' ? 'close' : 'move')}
-						help={
-							outcome === 'close' && (running.count > 0 || running.limited) ? (
+					<SwitchRow
+						label={
+							panelCount === 1
+								? 'Close its terminal too'
+								: `Close all ${panelCount} terminals too`
+						}
+						detail={
+							close && (running.count > 0 || running.limited) ? (
 								<RunningNote running={running} />
 							) : undefined
 						}
+						checked={close}
+						onChange={setClose}
 						data={{ 'data-folder-delete-panels': outcome }}
 					/>
 				)}

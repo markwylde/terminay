@@ -106,29 +106,25 @@ export function deleteDialog(page: Page): Locator {
 	return page.locator('[data-folder-delete-dialog]');
 }
 
-/** The delete dialog's choice of what becomes of the folder's panels. */
-export function panelsChoice(page: Page): Locator {
-	return deleteDialog(page).getByRole('combobox', {
-		name: /^Its (panel|\d+ panels)$/,
+/** The delete dialog's switch that closes the folder's terminals too. */
+export function closeTerminalsSwitch(page: Page): Locator {
+	return deleteDialog(page).getByRole('switch', {
+		name: /^Close (its terminal|all \d+ terminals) too$/,
 	});
 }
 
-/** Pick what becomes of the panels, from the choice's menu or sheet. */
-export async function choosePanels(
-	page: Page,
-	panels: 'Move to General' | 'Close them' | 'Close it',
-): Promise<void> {
-	await panelsChoice(page).click();
-	await page.getByRole('option', { name: new RegExp(`^${panels}`) }).click();
-	await expect(panelsChoice(page)).toContainText(panels);
+/** Turn on Close terminals too. Left off, the terminals move to General. */
+export async function chooseClose(page: Page): Promise<void> {
+	await closeTerminalsSwitch(page).click();
+	await expect(closeTerminalsSwitch(page)).toHaveAttribute('aria-checked', 'true');
 }
 
-/** Answer the delete dialog: choose what becomes of the panels, then Delete. */
+/** Answer the delete dialog: close its terminals too if asked, then Delete. */
 export async function confirmDelete(
 	page: Page,
-	panels?: 'Move to General' | 'Close them' | 'Close it',
+	{ close = false }: { close?: boolean } = {},
 ): Promise<void> {
-	if (panels !== undefined) await choosePanels(page, panels);
+	if (close) await chooseClose(page);
 	await deleteDialog(page).getByRole('button', { name: 'Delete' }).click();
 }
 
