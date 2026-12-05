@@ -3,6 +3,10 @@ import {
 	validateAgentSessionSourceReadiness,
 } from '@terminay/extension-api';
 import type { AgentStatusService } from '../activity/agentService.js';
+import type {
+	TerminalProgramStatusListener,
+	TerminalProgramStatusRelay,
+} from '../activity/programStatusRelay.js';
 import type { SessionSourceBridge } from '../activity/sessionSourceBridge.js';
 import type { ExtensionHostManager } from './manager.js';
 import type { ExtensionAgentBroker } from './types.js';
@@ -76,6 +80,12 @@ export class SessionSourceSupervisor implements ExtensionAgentBroker {
 	private readonly agents: AgentStatusService;
 	private readonly options: SessionSourceSupervisorOptions;
 	private hosts: ExtensionHostManager | undefined;
+	private programStatus: TerminalProgramStatusRelay | undefined;
+	/** Subscriptions made before a relay was bound, wired up when one is. */
+	private readonly unboundProgramStatus = new Set<{
+		readonly listener: TerminalProgramStatusListener;
+		unsubscribe?: () => void;
+	}>();
 	private switches: AgentHarnessSwitches;
 	private readonly sources = new Map<string, SupervisedSource>();
 	private attempts = 0;
@@ -110,6 +120,18 @@ export class SessionSourceSupervisor implements ExtensionAgentBroker {
 		});
 		if (stop !== undefined) this.unsubscribe.push(stop);
 		void this.reconcile();
+	}
+
+	/** Bind the terminals' program status once the server composition exists. */
+	bindTerminalProgramStatus(
+		relay: TerminalProgramStatusRelay | undefined,
+	): void {
+		this.programStatus = relay;
+		if (relay === undefined) return;
+		for (const waiting of [...this.unboundProgramStatus]) {
+			this.unboundProgramStatus.delete(waiting);
+			waiting.unsubscribe = relay.subscribe(waiting.listener);
+		}
 	}
 
 	setHarnessSwitches(switches: AgentHarnessSwitches): void {
@@ -165,6 +187,7 @@ export class SessionSourceSupervisor implements ExtensionAgentBroker {
 	async dispose(): Promise<void> {
 		this.disposed = true;
 		for (const stop of this.unsubscribe.splice(0)) stop();
+		this.unboundProgramStatus.clear();
 		await this.reconcile();
 	}
 
@@ -216,6 +239,35 @@ export class SessionSourceSupervisor implements ExtensionAgentBroker {
 		});
 		source.reports = applied;
 		return applied;
+	}
+
+	/** Only a running source of the extension that declared it subscribes. A
+	 * server without terminals accepts and never delivers. */
+	subscribeTerminalProgramStatus(
+		request: Readonly<{ extensionId: string; sourceId: string }>,
+		listener: TerminalProgramStatusListener,
+	): (() => void) | undefined {
+		const source = this.sources.get(request.sourceId);
+		if (
+			this.disposed ||
+			source === undefined ||
+			source.extensionId !== request.extensionId ||
+			!source.running
+		)
+			return undefined;
+		if (this.programStatus !== undefined)
+			return this.programStatus.subscribe(listener);
+		// No terminals yet: the subscription is wired up once they are bound.
+		const waiting: {
+			readonly listener: TerminalProgramStatusListener;
+			unsubscribe?: () => void;
+		} = { listener };
+		this.unboundProgramStatus.add(waiting);
+		return () => {
+			this.unboundProgramStatus.delete(waiting);
+			waiting.unsubscribe?.();
+			waiting.unsubscribe = undefined;
+		};
 	}
 
 	sourceStopped(

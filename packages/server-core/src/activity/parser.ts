@@ -1,8 +1,9 @@
-import type {
-	CommandPhase,
-	ProgramStatusState,
-	ProgressState,
-	TerminalActivitySignal,
+import { programStatusFields } from './programStatusRelay.js';
+import {
+	type CommandPhase,
+	PROGRAM_STATUS_PAYLOAD_MAX_BYTES,
+	type ProgressState,
+	type TerminalActivitySignal,
 } from './types.js';
 
 export interface TerminalSignalParserOptions {
@@ -180,34 +181,17 @@ function decodeOsc(payload: string): TerminalActivitySignal | null {
 	return null;
 }
 
-const PROGRAM_STATUS_STATES: ReadonlySet<string> = new Set<ProgramStatusState>([
-	'idle',
-	'working',
-	'done',
-	'blocked',
-	'error',
-	'clear',
-]);
-
-/** OSC 7501 program status: `?` (optionally followed by `:pairs`) is the
- * capability query; otherwise `:`-separated `key=value` pairs. Only the root
- * record is a signal: a report with a non-empty `id` describes one of the
- * program's sub-tasks. Title, message, app and progress never change
- * activity, so they are not decoded. */
+/** OSC 7501 program status. Only the exact payload `?` is the capability
+ * query, so a reply a program prints or a terminal echoes is never answered.
+ * A record is passed on as raw text for session sources to interpret, and
+ * only when it is one: a known `state`, no empty `id`, nothing starting with
+ * `?`. One over the byte limit is dropped, not truncated. */
 function decodeProgramStatus(body: string): TerminalActivitySignal | null {
-	const trimmed = body.trimStart();
-	if (trimmed.startsWith('?')) return { kind: 'programStatusQuery' };
-	let state: string | undefined;
-	for (const pair of body.split(':')) {
-		const equals = pair.indexOf('=');
-		if (equals < 0) continue;
-		const key = pair.slice(0, equals).trim();
-		const value = pair.slice(equals + 1).trim();
-		if (key === 'id' && value !== '') return null;
-		if (key === 'state') state = value;
-	}
-	if (state === undefined || !PROGRAM_STATUS_STATES.has(state)) return null;
-	return { kind: 'programStatus', state: state as ProgramStatusState };
+	if (body === '?') return { kind: 'programStatusQuery' };
+	if (textEncoder.encode(body).byteLength > PROGRAM_STATUS_PAYLOAD_MAX_BYTES)
+		return null;
+	if (programStatusFields(body) === undefined) return null;
+	return { kind: 'programStatusRecord', payload: body };
 }
 
 /** ConEmu's numeric OSC 9 subcommands (`9;1` sleep … `9;9` working directory

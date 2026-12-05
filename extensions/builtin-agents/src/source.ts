@@ -9,6 +9,7 @@ import type {
 	Session,
 	Subagent,
 } from '@markwylde/all-your-agents';
+import * as library from '@markwylde/all-your-agents';
 import AllYourAgents, {
 	antigravityCli,
 	claudeCode,
@@ -20,7 +21,9 @@ import type {
 	AgentSessionPublisher,
 	AgentSessionSnapshot,
 	AgentSessionSourceRuntime,
+	AgentSessionSourceStart,
 	AgentSubagentSnapshot,
+	Disposable,
 } from '@terminay/extension-api';
 import {
 	boundedAgentText,
@@ -49,7 +52,40 @@ export const HARNESSES: readonly HarnessDefinition[] = [
 		displayName: 'Antigravity',
 		createProvider: () => antigravityCli(),
 	},
+	{
+		id: 'opencode',
+		displayName: 'OpenCode',
+		createProvider: () => opencodeProvider(),
+	},
 ];
+
+/**
+ * The library's `opencode()` provider. It is read from the module namespace,
+ * not imported by name, so this builds and loads against a library release
+ * without it; there the harness fails to start and is reported failed.
+ */
+function opencodeProvider(): Provider {
+	const factory = (library as { opencode?: () => Provider }).opencode;
+	if (typeof factory !== 'function')
+		throw new Error('This all-your-agents release has no OpenCode provider.');
+	return factory();
+}
+
+/** OSC code of the program status records the host forwards. */
+const PROGRAM_STATUS_OSC = 7501;
+
+/**
+ * The library's terminal hints (`instance.terminals`), declared here by shape
+ * so this builds against a library release without them. Absent there, no
+ * terminal records are fed.
+ */
+type TerminalHandle = {
+	osc(code: number, payload: string): void;
+	close(): void;
+};
+type TerminalHints = {
+	attach(terminal: { id: string; pid?: number }): TerminalHandle;
+};
 
 /**
  * `waitingFor` words the library uses for a turn that has ended while background
@@ -68,6 +104,8 @@ export type SessionSourceOptions = {
 	instanceOptions?: Omit<InstanceOptions, 'providers'>;
 	/** Whether the library's native process-exit watch can load. */
 	processWatchAvailable?: () => boolean;
+	/** Creates each library instance. Tests replace it; defaults to the library. */
+	createInstance?: (options: InstanceOptions) => AllYourAgentsInstance;
 };
 
 type Tracked = {
@@ -90,12 +128,19 @@ export function createSessionSource(
 	const harnesses = options.harnesses ?? HARNESSES;
 	const processWatchAvailable =
 		options.processWatchAvailable ?? libraryProcessWatchAvailable;
+	const createInstance = options.createInstance ?? AllYourAgents;
 	// Settles once a harness's last instance has stopped. It outlives one start,
 	// so starting the source again never runs two instances of a harness.
 	const stopped = new Map<string, Promise<void>>();
 
 	return defineSessionSource({
-		start({ enabledHarnesses, publisher, signal, onEnabledHarnessesChanged }) {
+		start({
+			enabledHarnesses,
+			publisher,
+			signal,
+			onEnabledHarnessesChanged,
+			onTerminalProgramStatus,
+		}) {
 			if (!processWatchAvailable()) {
 				publisher.diagnostic({
 					code: 'process-watch-degraded',
@@ -126,6 +171,8 @@ export function createSessionSource(
 							launch(harness, {
 								publisher,
 								instanceOptions: options.instanceOptions,
+								createInstance,
+								terminalStatus: onTerminalProgramStatus,
 								stopped,
 								changed: report,
 							}),
@@ -161,11 +208,17 @@ function launch(
 	{
 		publisher,
 		instanceOptions,
+		createInstance,
+		terminalStatus,
 		stopped,
 		changed,
 	}: {
 		publisher: AgentSessionPublisher;
 		instanceOptions: SessionSourceOptions['instanceOptions'];
+		createInstance: (options: InstanceOptions) => AllYourAgentsInstance;
+		terminalStatus:
+			| AgentSessionSourceStart['onTerminalProgramStatus']
+			| undefined;
 		stopped: Map<string, Promise<void>>;
 		changed: () => void;
 	},
@@ -175,9 +228,13 @@ function launch(
 	const published = new Set<string>();
 	let ended = false;
 	let aya: AllYourAgentsInstance | undefined;
+	let terminalFeed: Disposable | undefined;
 	const release = (): void => {
 		const instance = aya;
 		aya = undefined;
+		const feed = terminalFeed;
+		terminalFeed = undefined;
+		feed?.dispose();
 		if (instance === undefined) return;
 		// The library finishes a start in flight before it stops.
 		stopped.set(
@@ -231,8 +288,13 @@ function launch(
 				}
 			},
 		});
-		const instance = AllYourAgents({ ...instanceOptions, providers: [watched] });
+		const instance = createInstance({
+			...instanceOptions,
+			providers: [watched],
+		});
 		aya = instance;
+		// Before `start()`, which keeps what it is given until providers subscribe.
+		terminalFeed = feedTerminals(instance, terminalStatus);
 
 		const track = (session: Session): Tracked | undefined => {
 			if (session.provider !== provider.id) return undefined;
@@ -320,6 +382,78 @@ function launch(
 	if (previous === undefined) attempt();
 	else void previous.then(attempt);
 	return run;
+}
+
+/**
+ * Hand the host's terminal program status records to one library instance:
+ * each terminal is attached on its first record, with its shell pid, each
+ * payload passed on as-is, and the handle closed on the terminal's close
+ * notice. Nothing here reads a payload.
+ */
+function feedTerminals(
+	instance: AllYourAgentsInstance,
+	subscribe: AgentSessionSourceStart['onTerminalProgramStatus'] | undefined,
+): Disposable | undefined {
+	const terminals = (instance as { terminals?: TerminalHints }).terminals;
+	if (terminals === undefined || typeof subscribe !== 'function')
+		return undefined;
+	const handles = new Map<
+		string,
+		{ readonly handle: TerminalHandle; readonly pid?: number }
+	>();
+	let ended = false;
+	let subscription: Disposable | undefined;
+	try {
+		subscription = subscribe((event) => {
+			if (ended) return;
+			try {
+				if ('closed' in event) {
+					const attached = handles.get(event.terminal);
+					handles.delete(event.terminal);
+					attached?.handle.close();
+					return;
+				}
+				let attached = handles.get(event.terminal);
+				// A terminal first seen before its shell pid was known is attached
+				// again once it is: the library closes the earlier handle, and the
+				// records that follow bind its sessions with the pid.
+				if (
+					attached === undefined ||
+					(attached.pid === undefined && event.shellPid !== undefined)
+				) {
+					attached =
+						event.shellPid === undefined
+							? { handle: terminals.attach({ id: event.terminal }) }
+							: {
+									handle: terminals.attach({
+										id: event.terminal,
+										pid: event.shellPid,
+									}),
+									pid: event.shellPid,
+								};
+					handles.set(event.terminal, attached);
+				}
+				attached.handle.osc(PROGRAM_STATUS_OSC, event.payload);
+			} catch {
+				// A record the library cannot take never stops the next one.
+			}
+		});
+	} catch {
+		return undefined;
+	}
+	return {
+		dispose() {
+			if (ended) return;
+			ended = true;
+			// The stopped instance forgets its terminals itself.
+			handles.clear();
+			try {
+				void Promise.resolve(subscription?.dispose()).catch(() => undefined);
+			} catch {
+				// The host ends the subscription with the source regardless.
+			}
+		},
+	};
 }
 
 /** Only live sessions with a usable id and absolute cwd cross to the host. */

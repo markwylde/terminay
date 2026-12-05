@@ -41,6 +41,13 @@ export const PROGRAM_STATUS_QUERY_REPLY: Uint8Array = new TextEncoder().encode(
 	'\u001b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\u001b\\',
 );
 
+/** Receives each OSC 7501 program status record a session's output carries,
+ * as raw text. The capability query is never one. */
+export type ProgramStatusRecordListener = (
+	identity: ActivitySessionIdentity,
+	payload: string,
+) => void;
+
 /** Receives each `OSC 0` / `OSC 2` title a session's output carries, raw. */
 export type ProgramTitleListener = (
 	identity: ActivitySessionIdentity,
@@ -96,6 +103,7 @@ export class TerminalActivityService {
 	private stopped = false;
 	private programTitleListener: ProgramTitleListener | undefined;
 	private terminalQueryReplyListener: TerminalQueryReplyListener | undefined;
+	private programStatusRecordListener: ProgramStatusRecordListener | undefined;
 	private readonly interactionListeners = new Set<TerminalInteractionListener>();
 
 	constructor(private readonly options: TerminalActivityServiceOptions) {
@@ -130,6 +138,14 @@ export class TerminalActivityService {
 		listener: TerminalQueryReplyListener | undefined,
 	): void {
 		this.terminalQueryReplyListener = listener;
+	}
+
+	/** A program status record is not activity and never reaches the reducer.
+	 * Composition binds the relay that hands it to session sources. */
+	setProgramStatusRecordListener(
+		listener: ProgramStatusRecordListener | undefined,
+	): void {
+		this.programStatusRecordListener = listener;
 	}
 
 	/**
@@ -176,9 +192,15 @@ export class TerminalActivityService {
 		);
 	}
 
+	/**
+	 * `retained` marks output a session holder kept while no server was
+	 * attached. It is parsed as before, but a query in it is not answered and
+	 * its program status records are not forwarded: they already happened.
+	 */
 	ingestPtyOutput(
 		identity: ActivitySessionIdentity,
 		bytes: string | Uint8Array,
+		options: { readonly retained?: boolean } = {},
 	): readonly ActivityEvent[] {
 		const state = this.requireActive(identity);
 		const signals = state.parser.push(bytes);
@@ -189,6 +211,7 @@ export class TerminalActivityService {
 				continue;
 			}
 			if (signal.kind === 'programStatusQuery') {
+				if (options.retained === true) continue;
 				try {
 					this.terminalQueryReplyListener?.(
 						identity,
@@ -196,6 +219,15 @@ export class TerminalActivityService {
 					);
 				} catch {
 					// A failed reply leaves the program reporting nothing, as before.
+				}
+				continue;
+			}
+			if (signal.kind === 'programStatusRecord') {
+				if (options.retained === true) continue;
+				try {
+					this.programStatusRecordListener?.(identity, signal.payload);
+				} catch {
+					// Forwarding cannot affect terminal activity.
 				}
 				continue;
 			}

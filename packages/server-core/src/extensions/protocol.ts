@@ -31,6 +31,9 @@ export const HOST_FRAME_KINDS = [
 	'agent.source.harnesses',
 	/** The host's answer to one `agent.source.publish`. */
 	'agent.source.ack',
+	/** One OSC 7501 record, or one terminal's end, for one subscription. */
+	'agent.source.terminal.record',
+	'agent.source.terminal.close',
 	/** One status, install, or uninstall call on an MCP install target. */
 	'mcp.target.invoke',
 	'language.request',
@@ -74,6 +77,9 @@ export const CHILD_FRAME_KINDS = [
 	/** Which enabled harnesses are pending or have failed. */
 	'agent.source.readiness',
 	'agent.source.disposed',
+	/** Open or end one terminal program status subscription. */
+	'agent.source.terminal.subscribe',
+	'agent.source.terminal.dispose',
 	'mcp.target.disposed',
 	'language.diagnostics',
 	'language.session.exited',

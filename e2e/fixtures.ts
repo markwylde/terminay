@@ -231,6 +231,11 @@ export function agentFixtureAntigravityHome(tempDir: string): string {
 	return path.join(tempDir, '.gemini', 'antigravity-cli');
 }
 
+/** OpenCode data directory the agent runtime spec's fixture driver writes into. */
+export function agentFixtureOpenCodeDataDir(tempDir: string): string {
+	return path.join(tempDir, 'agent-fixture-opencode');
+}
+
 const contentTypes: Record<string, string> = {
 	'.css': 'text/css',
 	'.html': 'text/html',
@@ -410,6 +415,10 @@ export async function launchDesktopApp(options: {
 			path.basename(testInfo.file) === 'extension-agent-runtime.spec.ts'
 				? {
 						CLAUDE_CONFIG_DIR: agentFixtureClaudeHome(tempDir),
+						OPENCODE_DB: path.join(
+							agentFixtureOpenCodeDataDir(tempDir),
+							'opencode.db',
+						),
 						// agy reads ~/.gemini/antigravity-cli with no override.
 						HOME: tempDir,
 					}

@@ -48,6 +48,8 @@ interface ChildSessionSource {
 	readiness?: Record<string, unknown>;
 	enabled: readonly string[];
 	readonly listeners: Set<(enabled: readonly string[]) => void>;
+	/** Terminal program status listeners of the current run, by subscription. */
+	readonly terminalListeners: Map<string, (event: unknown) => void>;
 	/** What the host holds once every sent batch applies. */
 	live: Map<string, unknown>;
 	/** Calls not yet sent, coalesced by session id. */
@@ -276,6 +278,11 @@ async function receive(message: unknown): Promise<void> {
 	if (message.kind === 'agent.source.start') await startSource(message);
 	if (message.kind === 'agent.source.stop') stopSource(message);
 	if (message.kind === 'agent.source.harnesses') setSourceHarnesses(message);
+	if (
+		message.kind === 'agent.source.terminal.record' ||
+		message.kind === 'agent.source.terminal.close'
+	)
+		deliverTerminalStatus(message);
 	if (message.kind === 'mcp.target.invoke') await invokeMcpTarget(message);
 	if (worktreeInsights.handles(message.kind))
 		await worktreeInsights.receive(message);
@@ -396,6 +403,7 @@ async function activateExtension(frame: HostFrame): Promise<void> {
 							runtime: value as ChildSessionSource['runtime'],
 							enabled: [],
 							listeners: new Set(),
+							terminalListeners: new Map(),
 							live: new Map(),
 							pending: { upserts: new Map(), removals: new Set() },
 							flushing: false,
@@ -595,6 +603,7 @@ async function startSource(frame: HostFrame): Promise<void> {
 		source.readiness = undefined;
 		source.enabled = enabledHarnessesOf(frame.payload);
 		source.listeners.clear();
+		source.terminalListeners.clear();
 		source.live = new Map();
 		source.pending = { upserts: new Map(), removals: new Set() };
 		const active = () =>
@@ -670,6 +679,37 @@ async function startSource(frame: HostFrame): Promise<void> {
 						},
 					});
 				},
+				onTerminalProgramStatus(listener: (event: unknown) => void) {
+					if (typeof listener !== 'function')
+						throw new TypeError(
+							'terminal program status listener must be a function',
+						);
+					if (!active()) return Object.freeze({ dispose() {} });
+					const subscription = `terminal-status:${++sequence}`;
+					const run = source.run;
+					source.terminalListeners.set(subscription, listener);
+					send({
+						protocolVersion: 1,
+						kind: 'agent.source.terminal.subscribe',
+						id: subscription,
+						payload: { sourceId, run, subscription } as Record<string, unknown>,
+					});
+					return Object.freeze({
+						dispose() {
+							if (!source.terminalListeners.delete(subscription)) return;
+							if (!active()) return;
+							send({
+								protocolVersion: 1,
+								kind: 'agent.source.terminal.dispose',
+								id: `terminal-status-dispose:${++sequence}`,
+								payload: { sourceId, run, subscription } as Record<
+									string,
+									unknown
+								>,
+							});
+						},
+					});
+				},
 			}),
 		);
 		// A report made during start reaches the host before the start's result.
@@ -686,6 +726,7 @@ function stopSource(frame: HostFrame): void {
 		source.controller?.abort();
 		source.controller = undefined;
 		source.listeners.clear();
+		source.terminalListeners.clear();
 		send({ protocolVersion: 1, kind: 'result', id: frame.id });
 	} catch (error) {
 		failure(frame.id, error);
@@ -698,6 +739,7 @@ function stopAllSources(): void {
 		source.controller?.abort();
 		source.controller = undefined;
 		source.listeners.clear();
+		source.terminalListeners.clear();
 	}
 }
 
@@ -718,6 +760,46 @@ function setSourceHarnesses(frame: HostFrame): void {
 		send({ protocolVersion: 1, kind: 'result', id: frame.id });
 	} catch (error) {
 		failure(frame.id, error);
+	}
+}
+
+/** Hand one host record or close notice to the subscription it names. Only
+ * the documented fields reach the listener. */
+function deliverTerminalStatus(frame: HostFrame): void {
+	const payload = object(frame.payload);
+	const sourceId = payload?.sourceId;
+	const subscription = payload?.subscription;
+	const terminal = payload?.terminal;
+	if (
+		typeof sourceId !== 'string' ||
+		typeof subscription !== 'string' ||
+		typeof terminal !== 'string'
+	)
+		return;
+	const source = sessionSources.get(sourceId);
+	const listener = source?.terminalListeners.get(subscription);
+	if (source === undefined || listener === undefined) return;
+	if (source.controller === undefined || source.controller.signal.aborted)
+		return;
+	let event: Readonly<Record<string, unknown>>;
+	if (frame.kind === 'agent.source.terminal.close') {
+		event = Object.freeze({ terminal, closed: true });
+	} else {
+		const text = payload?.payload;
+		if (typeof text !== 'string') return;
+		const shellPid = payload?.shellPid;
+		event = Object.freeze(
+			typeof shellPid === 'number' &&
+				Number.isSafeInteger(shellPid) &&
+				shellPid > 0
+				? { terminal, shellPid, payload: text }
+				: { terminal, payload: text },
+		);
+	}
+	try {
+		listener(event);
+	} catch {
+		/* a listener's failure stays inside the source */
 	}
 }
 

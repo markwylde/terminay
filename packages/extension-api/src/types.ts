@@ -388,6 +388,30 @@ export interface AgentSessionPublisher {
 	readiness(report: AgentSessionSourceReadiness): void;
 }
 
+/**
+ * One OSC 7501 program status record a server terminal emitted. `terminal` is
+ * an opaque id, stable for the terminal's life and unique among the server's
+ * terminals; no API accepts it. `shellPid` is the terminal's shell process
+ * id, absent until it is known. `payload` is the text after `7501;`, at most
+ * `EXTENSION_LIMITS.terminalProgramStatusPayloadBytes` UTF-8 bytes. Since
+ * API 3.9.
+ */
+export interface TerminalProgramStatusRecord {
+	readonly terminal: string;
+	readonly shellPid?: number;
+	readonly payload: string;
+}
+
+/** The terminal with this opaque id exited or was closed. Since API 3.9. */
+export interface TerminalProgramStatusClosed {
+	readonly terminal: string;
+	readonly closed: true;
+}
+
+export type TerminalProgramStatusEvent =
+	| TerminalProgramStatusRecord
+	| TerminalProgramStatusClosed;
+
 export interface AgentSessionSourceStart {
 	/** Declared harness ids currently switched on. */
 	enabledHarnesses: readonly string[];
@@ -404,6 +428,18 @@ export interface AgentSessionSourceStart {
 	 */
 	onEnabledHarnessesChanged(
 		listener: (enabledHarnesses: readonly string[]) => void,
+	): Disposable;
+	/**
+	 * Receive the OSC 7501 program status records server terminals emit, other
+	 * than the capability query, and one close notice per terminal when it
+	 * ends. A new subscription first receives each running terminal's current
+	 * records (its latest root record, then its latest record per child id),
+	 * then live records in order. Nothing else of a terminal is delivered.
+	 * Disposing, or the source stopping, ends delivery. Authorized by
+	 * `agent-observation`. Since API 3.9.
+	 */
+	onTerminalProgramStatus(
+		listener: (event: TerminalProgramStatusEvent) => void,
 	): Disposable;
 }
 

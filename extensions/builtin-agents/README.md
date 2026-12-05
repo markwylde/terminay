@@ -43,7 +43,7 @@ usual per-user install directories, including nvm's. A missing CLI reports
 ## Detection
 
 All detection is done by [`@markwylde/all-your-agents`](https://github.com/markwylde/all-your-agents),
-pinned to exactly **1.7.0**. The extension runs one library instance with the
+pinned to exactly **1.8.0**. The extension runs one library instance with the
 providers of the switched-on harnesses. It has no journal parser, process
 matcher, status inference, or timer of its own, and it never polls.
 
@@ -54,10 +54,16 @@ matcher, status inference, or timer of its own, and it never polls.
 | `grok` | Grok | `grok-build` |
 | `oh-my-pi` | oh-my-pi | `oh-my-pi` |
 | `antigravity` | Antigravity | `antigravity-cli` |
+| `opencode` | OpenCode | `opencode` |
 
-OpenCode sessions are not reported until the library has an OpenCode provider.
+OpenCode 2 cannot be detected from outside its terminal: one shared daemon owns
+every session, and only the TUI's own OSC 7501 program status records say which
+session it shows. Terminay forwards those records to the extension (see
+[Terminal records](#terminal-records)), and the extension hands them to the
+library, which binds the session to the OpenCode TUI's pid. Set `OPENCODE_DB`
+on the server to point the library at a non-default database.
 
-### Capability matrix (all-your-agents 1.7.0)
+### Capability matrix (all-your-agents 1.8.0)
 
 
 | Agent | Live detection | Status | Waiting for | Titles | Model | Tools | Turn outcome | Subagents | Transcript | History | Print mode |
@@ -67,6 +73,7 @@ OpenCode sessions are not reported until the library has an OpenCode provider.
 | Codex CLI | 🟢 | 🟢 | 🔴 ⁵ | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 |
 | oh-my-pi | 🟢 | 🟢 ⁶ | 🟠 ⁷ | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟠 ⁸ |
 | AntiGravity CLI | 🟢 ⁹ | 🟢 ⁹ | 🟢 ⁹ | 🟢 ⁹ | 🟢 ⁹ | 🟢 ⁹ | 🟢 ⁹ | 🟢 ⁹ | 🟢 ⁹ | 🟠 ⁹ | 🟢 ⁹ |
+| OpenCode | 🟠 ¹⁰ | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🔴 ¹¹ | 🟢 | 🟢 | 🔴 ¹¹ |
 
 🟢 full · 🟠 partial · 🔴 none. Subagents covers start, end, background and nested.
 
@@ -79,6 +86,8 @@ OpenCode sessions are not reported until the library has an OpenCode provider.
 7. A pending `ask` tool reads `waiting`. Permission approvals never reach disk, so a session blocked on one reads `running` (omp's default approval mode asks for none).
 8. omp names a run after the terminal on its stdin, in print mode too: `omp -p` typed in a terminal is live and reads `interactive`. Piped or detached, it has no terminal and appears in history only. Nothing on disk marks a run `headless`.
 9. AntiGravity CLI supports agy 1.5.5 SQLite sessions, including live print runs, approvals/questions, models, tools, turn outcomes and nested/background subagents. SQLite and holder probes are required for live detection. Older binary `.pb` history uses generated text logs when present, with reduced metadata. `kind` remains unset because the persisted state does not identify interactive versus print mode.
+10. OpenCode 2 is live only in a Terminay terminal, which answers its OSC 7501 query and forwards its records, and only from the first turn the TUI reports: a session opened and left idle is not shown. The pid comes from one-time `tty` and `holders` probes; with two OpenCode TUIs on one terminal it cannot be told apart, and the session is not shown. A session the TUI switched away from stays listed until the TUI exits. Reading `opencode.db` needs SQLite (Node ≥ 22.13).
+11. OpenCode child sessions (subagents) and `opencode run` print sessions are not reported.
 
 The library reports `waiting` both for a session blocked on the user and for one
 whose turn has ended while background work it started is still running
@@ -95,6 +104,17 @@ the enabled set changes, the extension stops the library, restarts it with only
 the enabled providers, and publishes a reset of the live sessions. Switching
 agent status off, or disabling the extension, stops the library and releases
 every file and process watch it held.
+
+## Terminal records
+
+Terminay hands this extension one thing from its terminals: the OSC 7501
+program status records a program writes, other than the capability query, each
+with an opaque terminal id and the terminal's shell pid, and a notice when the
+terminal ends (extension API 3.9, under `agent-observation`). No other terminal
+output reaches it. Each library instance subscribes once, attaches a terminal on
+its first record, passes every payload to the library unread, and closes the
+terminal's handle on its notice. A harness switched on later receives each
+running terminal's current records first.
 
 ## What crosses to Terminay
 
@@ -140,7 +160,7 @@ switched on.
 macOS and Linux, as the library supports. The host passes these variables to
 the extension when they are set on the server: `CLAUDE_CONFIG_DIR`,
 `CODEX_HOME`, `GROK_HOME`, `PI_CONFIG_DIR`, `PI_CODING_AGENT_DIR`,
-`XDG_DATA_HOME`, and `XDG_STATE_HOME`.
+`OPENCODE_DB`, `XDG_DATA_HOME`, and `XDG_STATE_HOME`.
 
 The library's optional native dependency, `koffi`, ships with the extension as
 prebuilt binaries and gives kqueue/pidfd process-exit watches, so a session

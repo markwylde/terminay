@@ -50,6 +50,7 @@ const agentsExtension = {
 				{ id: 'grok', displayName: 'Grok' },
 				{ id: 'oh-my-pi', displayName: 'oh-my-pi' },
 				{ id: 'antigravity', displayName: 'Antigravity' },
+				{ id: 'opencode', displayName: 'OpenCode' },
 			],
 		},
 	],
@@ -85,7 +86,14 @@ function harnessRows(markup) {
 
 test('a session source extension card shows one switch per declared harness, on by default', () => {
 	const markup = render({ onHarnessSwitchChange: () => {} });
-	for (const harness of ['claude-code', 'codex', 'grok', 'oh-my-pi', 'antigravity']) {
+	for (const harness of [
+		'claude-code',
+		'codex',
+		'grok',
+		'oh-my-pi',
+		'antigravity',
+		'opencode',
+	]) {
 		assert.match(
 			markup,
 			new RegExp(`data-harness-switch="${SOURCE}/${harness}"`),
@@ -93,9 +101,9 @@ test('a session source extension card shows one switch per declared harness, on 
 	}
 	// Each is a switch named after its harness, saying what it reports.
 	const rows = harnessRows(markup);
-	assert.equal(rows.length, 5);
+	assert.equal(rows.length, 6);
 	for (const row of rows) assert.match(row, /role="switch"[^>]*aria-checked="true"/u);
-	assert.equal(markup.match(/>Report [^<]+ sessions\.</g)?.length, 5);
+	assert.equal(markup.match(/>Report [^<]+ sessions\.</g)?.length, 6);
 });
 
 test('a switched-off harness renders off and the others stay on', () => {
@@ -104,7 +112,7 @@ test('a switched-off harness renders off and the others stay on', () => {
 		onHarnessSwitchChange: () => {},
 	});
 	const rows = harnessRows(markup);
-	assert.equal(rows.filter((row) => /role="switch"[^>]*aria-checked="true"/u.test(row)).length, 4);
+	assert.equal(rows.filter((row) => /role="switch"[^>]*aria-checked="true"/u.test(row)).length, 5);
 	const grok = rows.find((row) => row.startsWith(`${SOURCE}/grok"`));
 	assert.match(grok, /role="switch"[^>]*aria-checked="false"/u);
 });

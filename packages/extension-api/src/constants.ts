@@ -8,9 +8,11 @@ export const EXTENSION_MANIFEST_VERSION = 1 as const;
  * extension declaring `^2.x` is incompatible with this host. 3.1 added
  * worktree insight sources. 3.2 added chat providers. 3.3 added terminal
  * launchers and the agent icon marks. 3.4 added terminal command defaults. 3.5 added bot agents. 3.7 added forge
- * sources, the forge-source permission, and launchers' `initialPrompt`.
+ * sources, the forge-source permission, and launchers' `initialPrompt`. 3.8
+ * added session source readiness. 3.9 added terminal program status for
+ * session sources.
  */
-export const EXTENSION_API_VERSION = '3.8.0' as const;
+export const EXTENSION_API_VERSION = '3.9.0' as const;
 
 export const EXTENSION_LIMITS = Object.freeze({
 	manifestBytes: 64 * 1024,
@@ -48,6 +50,9 @@ export const EXTENSION_LIMITS = Object.freeze({
 	agentSubagentTypeLength: 128,
 	agentDiagnosticCodeLength: 64,
 	agentDiagnosticLength: 512,
+	/** The largest OSC 7501 payload a session source receives, in UTF-8
+	 * bytes. A larger one is dropped, never truncated. */
+	terminalProgramStatusPayloadBytes: 4_096,
 	/** MCP install targets and the host-supplied Terminay MCP server command. */
 	mcpInstallTargets: 16,
 	mcpCommandLength: 4_096,

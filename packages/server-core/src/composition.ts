@@ -19,6 +19,7 @@ import {
 import { AgentStatusService } from './activity/agentService.js';
 import { createAgentInactivityHold } from './activity/inactivityHold.js';
 import type { ProjectAgentScope } from './activity/projectAgentScope.js';
+import { TerminalProgramStatusRelay } from './activity/programStatusRelay.js';
 import type { SessionSourceBridge } from './activity/sessionSourceBridge.js';
 import type { SessionSourceSupervisor } from './extensions/sessionSources.js';
 import {
@@ -597,6 +598,9 @@ export interface ServerCoreComposition {
 	readonly activity?: TerminalActivityService;
 	readonly agents?: AgentStatusService;
 	readonly agentSessions?: AgentSessionComposition;
+	/** OSC 7501 program status records for session sources; present with
+	 * activity. */
+	readonly terminalProgramStatus?: TerminalProgramStatusRelay;
 	readonly activityOperations?: ActivityOperationRegistry;
 	/** The server's notifications (ADR-0061); present with activity. */
 	readonly notifications?: NotificationManager;
@@ -749,6 +753,24 @@ export function createServerCoreComposition(
 		terminalTitles === undefined
 			? undefined
 			: options.settings?.onChange(() => terminalTitles.reconcile());
+	// What a program reports about itself over OSC 7501 reaches session
+	// sources, and nothing else of a terminal's output does.
+	const terminalProgramStatus =
+		options.activity === undefined
+			? undefined
+			: new TerminalProgramStatusRelay();
+	const unbindTerminalProgramStatus =
+		terminalProgramStatus === undefined || options.activity === undefined
+			? undefined
+			: bindTerminalProgramStatus(
+					terminal,
+					options.activity,
+					terminalProgramStatus,
+				);
+	if (terminalProgramStatus !== undefined)
+		options.agentSessions?.supervisor.bindTerminalProgramStatus(
+			terminalProgramStatus,
+		);
 	if (
 		options.terminalProfiles !== undefined &&
 		options.workspace === undefined
@@ -2502,6 +2524,8 @@ export function createServerCoreComposition(
 			await attempt(() => unsubscribeBackgroundLimit?.());
 			await attempt(() => unsubscribeTerminalTitleSetting?.());
 			await attempt(() => unbindTerminalTitles?.());
+			await attempt(() => unbindTerminalProgramStatus?.());
+			await attempt(() => terminalProgramStatus?.clear());
 			await attempt(() => terminalTitleOperations?.close());
 			await attempt(() => terminalTitles?.dispose());
 			await attempt(() => presentationCheckpoints?.close());
@@ -2592,6 +2616,7 @@ export function createServerCoreComposition(
 		...(options.agentSessions === undefined
 			? {}
 			: { agentSessions: options.agentSessions }),
+		...(terminalProgramStatus === undefined ? {} : { terminalProgramStatus }),
 		...(activityOperations === undefined ? {} : { activityOperations }),
 		...(notifications === undefined ? {} : { notifications }),
 		...(push === undefined ? {} : { push }),
@@ -2821,9 +2846,36 @@ function bindTerminalActivity(
 		};
 		ensureActivitySession(activity, identity);
 		if (event.type === 'output')
-			activity.ingestPtyOutput(identity, event.bytes);
+			activity.ingestPtyOutput(
+				identity,
+				event.bytes,
+				event.retained === true ? { retained: true } : {},
+			);
 		else if (event.type === 'exit') activity.markExited(identity);
 	});
+}
+
+/** Hand each terminal's OSC 7501 records, with its shell pid, to the relay,
+ * and tell it when the terminal ends. */
+function bindTerminalProgramStatus(
+	terminal: TerminalService,
+	activity: TerminalActivityService,
+	relay: TerminalProgramStatusRelay,
+): () => void {
+	activity.setProgramStatusRecordListener((identity, payload) => {
+		relay.record(
+			identity.sessionId,
+			payload,
+			terminal.getSession(identity.sessionId)?.pid,
+		);
+	});
+	const unsubscribe = terminal.onEvent((event) => {
+		if (event.type === 'exit') relay.close(event.sessionId);
+	});
+	return () => {
+		activity.setProgramStatusRecordListener(undefined);
+		unsubscribe();
+	};
 }
 
 function isTerminalFocusReport(bytes: Uint8Array): boolean {

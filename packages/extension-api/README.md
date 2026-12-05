@@ -80,6 +80,20 @@ running. Publication rules:
   `start` promptly and let each harness become live on its own. Terminay
   delivers the enabled set again, on a growing delay, to ask for failed
   harnesses. A source that never reports is live once `start` resolves.
+- **Terminal program status.** Since API 3.9, under `agent-observation`.
+  `onTerminalProgramStatus(listener)` on the start context delivers each OSC
+  7501 program status record a server terminal emits, other than the
+  capability query, as `{ terminal, shellPid?, payload }`, and
+  `{ terminal, closed: true }` once when that terminal ends. `terminal` is an
+  opaque id that no API accepts; `shellPid` is absent until known; `payload`
+  is the raw text after `7501;`, and one over
+  `EXTENSION_LIMITS.terminalProgramStatusPayloadBytes` (4096) is dropped. A new
+  subscription first receives each running terminal's latest root record and
+  latest record per child id, then live records in order. No other terminal
+  output reaches an extension. It returns a disposable; stopping the source
+  ends it too. The test harness delivers records with
+  `harness.terminalProgramStatus(event)` and replays them to a later
+  subscription by the same rules.
 - **Cancellation.** `signal` aborts when the source is disposed, the extension
   is disabled, or agent status is switched off. Release every watch; later
   publisher calls are ignored.

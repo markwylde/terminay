@@ -9,14 +9,9 @@
 
 export type ProgressState = 0 | 1 | 2 | 3 | 4;
 
-/** The `state` of an OSC 7501 program status report. */
-export type ProgramStatusState =
-	| 'idle'
-	| 'working'
-	| 'done'
-	| 'blocked'
-	| 'error'
-	| 'clear';
+/** The largest OSC 7501 program status payload forwarded, in UTF-8 bytes. A
+ * larger payload is dropped, never truncated. */
+export const PROGRAM_STATUS_PAYLOAD_MAX_BYTES = 4096;
 
 export type CommandPhase =
 	| 'prompt'
@@ -42,11 +37,13 @@ export type TerminalActivitySignal =
 			readonly body?: string;
 	  }
 	| { readonly kind: 'bell' }
-	/** An `OSC 7501` program status root record. Per-task child records (with
-	 * an `id`) are never signals. */
-	| { readonly kind: 'programStatus'; readonly state: ProgramStatusState }
-	/** An `OSC 7501;?` capability query. The service answers it on the PTY;
-	 * it never reaches the reducer. */
+	/** An `OSC 7501` program status record: the raw text after `7501;`, at
+	 * most {@link PROGRAM_STATUS_PAYLOAD_MAX_BYTES} UTF-8 bytes. It carries no
+	 * activity; the service forwards it to session sources and it never
+	 * reaches the reducer. */
+	| { readonly kind: 'programStatusRecord'; readonly payload: string }
+	/** The exact `OSC 7501;?` capability query. The service answers it on the
+	 * PTY; it never reaches the reducer. */
 	| { readonly kind: 'programStatusQuery' }
 	/** `OSC 0` / `OSC 2`. The text is untrusted and unsanitised here; an empty
 	 * string asks for the title to be cleared. Never reaches the reducer. */
