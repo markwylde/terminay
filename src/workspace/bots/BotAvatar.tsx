@@ -12,10 +12,7 @@ const ACTIVITY_DOT: Readonly<Record<BotActivity, string>> = {
 	working: 'var(--bots-work-dot)',
 };
 
-/** Activities in which a bot's machine is off: its avatar loses its colour. */
-const DORMANT: ReadonlySet<BotActivity> = new Set(['stopped']);
-
-/** What an animated Critter does for each activity. */
+/** What an animated Critter does for each activity of an enabled bot. */
 const CRITTER_STATE: Readonly<Record<BotActivity, AvatarState>> = {
 	idle: 'idle',
 	'needs-you': 'idle',
@@ -44,16 +41,21 @@ function greyOf(colour: string): string {
 
 /**
  * A bot's Chara Critter or character/picture badge, with an activity dot.
- * While the bot's machine is stopped the avatar is drawn in greyscale; the
- * activity dot keeps its colour. A Critter given an activity animates it,
- * unless the `animateBotAvatars` setting is off.
+ * Given an activity, a disabled bot's avatar is drawn in greyscale and its
+ * Critter sleeps; an enabled bot's avatar stays in colour, its Critter acting
+ * out the activity (asleep while the machine is stopped). The activity dot
+ * keeps its colour. A Critter given an activity animates, unless the
+ * `animateBotAvatars` setting is off.
  */
 export function BotAvatar({
 	bot,
 	activity,
 	size = 'md',
 }: Readonly<{
-	bot: Pick<BotProfile, 'name' | 'colour' | 'avatar' | 'avatarStyle'>;
+	bot: Pick<
+		BotProfile,
+		'name' | 'colour' | 'avatar' | 'avatarStyle' | 'enabled'
+	>;
 	activity?: BotActivity;
 	size?: 'sm' | 'hd' | 'md' | 'lg' | 'xl';
 }>) {
@@ -66,18 +68,19 @@ export function BotAvatar({
 		? bot.avatar
 		: undefined;
 	const style = picture === undefined ? botAvatarStyle(bot) : 'character';
-	const dormant = activity !== undefined && DORMANT.has(activity);
+	// A profile that does not say reads as enabled.
+	const greyscale = activity !== undefined && bot.enabled === false;
 	const colour = bot.colour || '#7cc4f5';
 	return (
 		<span
-			className={`bots-avatar bots-avatar--${size}${style === 'critter' ? ' bots-avatar--critter' : ''}${dormant ? ' bots-avatar--dormant' : ''}`}
+			className={`bots-avatar bots-avatar--${size}${style === 'critter' ? ' bots-avatar--critter' : ''}${greyscale ? ' bots-avatar--greyscale' : ''}`}
 			style={
 				style === 'critter'
 					? undefined
-					: { background: dormant ? greyOf(colour) : colour }
+					: { background: greyscale ? greyOf(colour) : colour }
 			}
 			data-terminay-bot-avatar-style={style}
-			data-terminay-bot-avatar-dormant={dormant ? 'true' : undefined}
+			data-terminay-bot-avatar-greyscale={greyscale ? 'true' : undefined}
 			aria-hidden="true"
 		>
 			{picture !== undefined ? (
@@ -88,9 +91,15 @@ export function BotAvatar({
 					theme="critter"
 					variant="standalone"
 					idPrefix={idPrefix}
-					mono={dormant}
+					mono={greyscale}
 					animated={animate && activity !== undefined}
-					state={activity === undefined ? 'idle' : CRITTER_STATE[activity]}
+					state={
+						activity === undefined
+							? 'idle'
+							: greyscale
+								? 'sleeping'
+								: CRITTER_STATE[activity]
+					}
 				/>
 			) : (
 				bot.avatar.trim() || initials(bot.name)
