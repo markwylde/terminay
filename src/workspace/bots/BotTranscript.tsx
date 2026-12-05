@@ -49,6 +49,7 @@ import {
 	guestAuthor,
 	type MessageMeta,
 	replyCountLabel,
+	replyFaces,
 	waitingLabel,
 } from './threadModel';
 
@@ -85,14 +86,19 @@ function ReplyBar({
 	messageKey,
 	thread,
 	bot,
+	bots,
 	onOpenThread,
 }: Readonly<{
 	messageKey: string;
 	thread: TranscriptThread;
 	bot: Pick<BotProfile, 'id' | 'name' | 'colour' | 'avatar' | 'avatarStyle'>;
+	/** The server's bots, to draw other bots that replied. */
+	bots?: readonly BotProfile[];
 	onOpenThread: (key: string) => void;
 }>) {
 	const { summary, isNew } = thread;
+	const faces = replyFaces(summary, bot.id);
+	const replier = (id: string) => (id === bot.id ? bot : guestAuthor(id, bots));
 	return (
 		<button
 			type="button"
@@ -103,11 +109,18 @@ function ReplyBar({
 			onClick={() => onOpenThread(messageKey)}
 		>
 			<span className="bots-replies__faces" aria-hidden="true">
-				{summary.authors.slice(0, 2).map((author) =>
-					author === 'bot' ? (
-						<BotAvatar key={author} bot={bot} size="sm" />
+				{faces.map((face) =>
+					face.kind === 'bot' ? (
+						<span
+							key={face.botId}
+							className="bots-replies__bot"
+							title={replier(face.botId).name}
+							data-terminay-bot-thread-replier={face.botId}
+						>
+							<BotAvatar bot={replier(face.botId)} size="sm" />
+						</span>
 					) : (
-						<span key={author} className="bots-replies__you" title="You">
+						<span key="user" className="bots-replies__you" title="You">
 							<User size={12} aria-hidden />
 						</span>
 					),
@@ -960,6 +973,7 @@ export const BotTranscript = memo(function BotTranscript({
 				messageKey={key}
 				thread={thread}
 				bot={bot}
+				bots={bots}
 				onOpenThread={onOpenThread}
 			/>
 		) : null;

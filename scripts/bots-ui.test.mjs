@@ -20,7 +20,7 @@ await build({
 	bundle: true,
 	format: 'esm',
 	jsx: 'automatic',
-	loader: { '.css': 'text' },
+	loader: { '.css': 'text', '.woff2': 'dataurl' },
 	outfile: bundle,
 	define: { 'process.env.NODE_ENV': '"development"' },
 	logLevel: 'silent',
@@ -3701,6 +3701,73 @@ test('an older root with a newer reply stays new and is not acknowledged by scro
 			through.every((n) => n < 61),
 			`acknowledged ${through}`,
 		);
+	} finally {
+		await page.close();
+	}
+});
+
+test("a reply bar shows the avatar of each bot that replied, not the channel bot's", async () => {
+	// Bird's channel; Owl and Finch answer mentions in its threads (ADR-0177).
+	const at = NOW - 3_600_000;
+	const root = (
+		text,
+		replyBots,
+		authors = ['bot'],
+		replyCount = replyBots.length,
+	) => ({
+		author: 'user',
+		text,
+		createdAt: at,
+		thread: {
+			replyCount,
+			lastReplyAt: at + 60_000,
+			lastReplySequence: 99,
+			lastBotReplySequence: 99,
+			authors,
+			replyBots,
+		},
+	});
+	const rows = [
+		root('Same bot: Bird answers in its own channel', [BIRD]),
+		root("Different bot: @Owl answers in Bird's channel", [OWL]),
+		root('Both: @Owl answers, then Bird', [BIRD, OWL]),
+		root('Three bots: @Owl @Finch answer, then Bird', [BIRD, FINCH, OWL]),
+		root('Three bots and you', [OWL, FINCH, BIRD], ['user', 'bot'], 4),
+	];
+	const page = await open(
+		TAB({
+			bots: [
+				bot(BIRD, 'Bird', { agentId: 'claude-code', approvalMode: 'ask' }),
+				bot(OWL, 'Owl'),
+				bot(FINCH, 'Finch'),
+			],
+			botsLoaded: true,
+			messages: { [BIRD]: rows },
+		}),
+		{ width: 960, height: 820 },
+	);
+	try {
+		const repliers = async (text) =>
+			page
+				.locator('.bots-msg')
+				.filter({ hasText: text })
+				.locator('[data-terminay-bot-thread-replier]')
+				.evaluateAll((els) =>
+					els.map((el) => el.getAttribute('data-terminay-bot-thread-replier')),
+				);
+		await page.locator('[data-terminay-bot-thread-replies]').nth(4).waitFor();
+		assert.deepEqual(await repliers('Same bot'), [BIRD]);
+		assert.deepEqual(await repliers('Different bot'), [OWL]);
+		assert.deepEqual(await repliers('Both'), [BIRD, OWL]);
+		assert.deepEqual(await repliers('Three bots:'), [BIRD, FINCH, OWL]);
+		const mixed = page.locator('.bots-msg').filter({ hasText: 'and you' });
+		assert.deepEqual(await repliers('and you'), [OWL, FINCH, BIRD]);
+		assert.equal(await mixed.locator('.bots-replies__you').count(), 1);
+		// Other bots are drawn by their own profile once the bot list loads.
+		await mixed
+			.locator(`[data-terminay-bot-thread-replier="${OWL}"][title="Owl"]`)
+			.waitFor();
+		await shot(page, 'thread-reply-bar-repliers');
 	} finally {
 		await page.close();
 	}

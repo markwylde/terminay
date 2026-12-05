@@ -104,6 +104,34 @@ export function bannerOrigins(
 	);
 }
 
+/** Most faces a reply bar shows. */
+export const REPLY_FACE_LIMIT = 4;
+
+/** One face on a reply bar: the user, or a bot by its ID. */
+export type ReplyFace =
+	| Readonly<{ kind: 'user' }>
+	| Readonly<{ kind: 'bot'; botId: string }>;
+
+/**
+ * Who a reply bar shows, most recent first: each bot that replied, by its own
+ * ID, and the user. A summary without `replyBots` names only the log's bot.
+ */
+export function replyFaces(
+	summary: Pick<BotThreadSummary, 'authors'> &
+		Partial<Pick<BotThreadSummary, 'replyBots'>>,
+	ownBotId: string,
+): ReplyFace[] {
+	const botIds =
+		summary.replyBots ?? (summary.authors.includes('bot') ? [ownBotId] : []);
+	const bots: ReplyFace[] = botIds.map((botId) => ({ kind: 'bot', botId }));
+	const faces: ReplyFace[] = !summary.authors.includes('user')
+		? bots
+		: summary.authors[0] === 'user'
+			? [{ kind: 'user' }, ...bots]
+			: [...bots, { kind: 'user' }];
+	return faces.slice(0, REPLY_FACE_LIMIT);
+}
+
 /** "1 reply", "3 replies". */
 export function replyCountLabel(count: number): string {
 	return `${count} ${count === 1 ? 'reply' : 'replies'}`;

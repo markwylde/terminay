@@ -430,6 +430,11 @@ export interface BotThreadSummary {
 	readonly lastBotReplySequence: number | null;
 	/** Who has replied, most recent first, each once. */
 	readonly authors: readonly ('user' | 'bot')[];
+	/**
+	 * The bots that have replied, most recent first, each once: the log's own
+	 * bot by its ID, and any other bot that posted in the thread (ADR-0177).
+	 */
+	readonly replyBots: readonly string[];
 }
 export interface BotMessageSummary
 	extends Omit<BotMessage, 'text' | 'attachments'> {

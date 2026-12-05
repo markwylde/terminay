@@ -40,6 +40,8 @@ type Scenario = {
 	platform?: 'mac' | 'linux';
 	engine?: Record<string, unknown>;
 	bots: BotProfile[];
+	/** The bot list has loaded, so other bots are named by their profiles. */
+	botsLoaded?: boolean;
 	sessions: Record<string, BotSessionRecord[]>;
 	transcripts?: Record<string, unknown[]>;
 	environments?: Record<string, string>;
@@ -820,6 +822,7 @@ function makeServer(
 		status: 'ready',
 		revision,
 		bots: scenario.bots,
+		...(scenario.botsLoaded ? { loadedAt: 1 } : {}),
 		sessions,
 		environments: new Map(
 			Object.entries(scenario.environments ?? {}),
