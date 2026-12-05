@@ -912,8 +912,9 @@ test('the Agent tab saves only its own setting, and Profile saves no agent setti
 		])
 			assert.equal(key in agentSave.args[0], false, key);
 		await page.locator('[data-terminay-bot-config-tab="profile"]').click();
-		await page.locator('[data-terminay-bot-profile="name"]').fill('Robin');
-		await page.locator('[data-terminay-bot-profile-save]').click();
+		const name = page.locator('[data-terminay-bot-profile="name"]');
+		await name.fill('Robin');
+		await name.press('Tab');
 		await page.waitForFunction(
 			() => window.__calls.filter((c) => c.op === 'save').length === 2,
 		);
@@ -2697,7 +2698,6 @@ test('Remember rules is on by default for a Claude bot, with its note, and saves
 		await shot(page, 'profile-remember-rules');
 		await toggle.click();
 		assert.equal(await toggle.getAttribute('aria-checked'), 'false');
-		await page.locator('[data-terminay-bot-profile-save]').click();
 		await page.waitForFunction(() =>
 			window.__calls.some((c) => c.op === 'save'),
 		);
@@ -2708,18 +2708,25 @@ test('Remember rules is on by default for a Claude bot, with its note, and saves
 	}
 });
 
-test('a saved profile keeps Remember rules on when it is not touched', async () => {
+test('saving another Profile setting leaves Remember rules untouched', async () => {
 	const page = await configure('profile');
 	try {
-		await page
-			.locator('[data-terminay-bot-profile="description"]')
-			.fill('Keeps an eye on builds.');
-		await page.locator('[data-terminay-bot-profile-save]').click();
+		const description = page.locator(
+			'[data-terminay-bot-profile="description"]',
+		);
+		await description.fill('Keeps an eye on builds.');
+		await description.press('Tab');
 		await page.waitForFunction(() =>
 			window.__calls.some((c) => c.op === 'save'),
 		);
 		const saved = (await calls(page, 'save')).at(-1)?.args[0];
-		assert.equal(saved.rememberRules, true);
+		assert.equal('rememberRules' in saved, false);
+		assert.equal(
+			await page
+				.locator('[data-terminay-bot-remember-rules]')
+				.getAttribute('aria-checked'),
+			'true',
+		);
 	} finally {
 		await page.close();
 	}
@@ -2783,6 +2790,300 @@ test('deleting a bot asks first, names what is kept, and keeps or deletes its ho
 			true,
 			true,
 		]);
+	} finally {
+		await page.close();
+	}
+});
+
+/** The profile saves the harness recorded, newest last. */
+async function profileSaves(page) {
+	return (await calls(page, 'save')).map((call) => call.args[0]);
+}
+
+/** Waits up to `timeout` ms for the harness to record `count` saves. */
+async function waitForSaves(page, count, timeout = 3_000) {
+	await page.waitForFunction(
+		(n) => window.__calls.filter((c) => c.op === 'save').length >= n,
+		count,
+		{ timeout },
+	);
+}
+
+// Issue #891: Profile saves each setting as it changes, with no Save.
+test('Profile saves a switched behaviour at once and an edited name on leaving its field, with no Save', async () => {
+	const page = await configure('profile');
+	try {
+		const remember = page.locator('[data-terminay-bot-remember-rules]');
+		await remember.waitFor();
+		await remember.click();
+		await waitForSaves(page, 1);
+		const [behaviour] = await profileSaves(page);
+		assert.equal(behaviour.rememberRules, false);
+		// Only that setting, with the name and agent every save names.
+		assert.deepEqual(Object.keys(behaviour).sort(), [
+			'agentId',
+			'id',
+			'name',
+			'rememberRules',
+		]);
+
+		const name = page.locator('[data-terminay-bot-profile="name"]');
+		await name.fill('Robin');
+		await name.press('Tab');
+		await waitForSaves(page, 2);
+		const named = (await profileSaves(page))[1];
+		assert.equal(named.name, 'Robin');
+		for (const key of ['rememberRules', 'description', 'instructions'])
+			assert.equal(key in named, false, key);
+
+		assert.equal(
+			await page.locator('[data-terminay-bot-profile-save]').count(),
+			0,
+		);
+		assert.equal(
+			await page.getByRole('button', { name: 'Save', exact: true }).count(),
+			0,
+		);
+		assert.equal(await page.getByText('No unsaved changes').count(), 0);
+		await shot(page, 'profile-saves-as-it-changes');
+	} finally {
+		await page.close();
+	}
+});
+
+test('Profile saves typed text a second after the last key', async () => {
+	const page = await configure('profile');
+	try {
+		await page
+			.locator('[data-terminay-bot-profile="description"]')
+			.fill('Keeps an eye on builds.');
+		await waitForSaves(page, 1, 2_500);
+		const [saved] = await profileSaves(page);
+		assert.equal(saved.description, 'Keeps an eye on builds.');
+		assert.equal('instructions' in saved, false);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a refused Profile switch shows its saved value again, with why at the switch', async () => {
+	const page = await configure('profile', {
+		saveRefusal: 'The server is read-only.',
+	});
+	try {
+		const toggle = page.locator('[data-terminay-bot-investigate-failures]');
+		await toggle.waitFor();
+		await toggle.click();
+		await page.getByText('Still on. The server is read-only.').waitFor();
+		assert.equal(await toggle.getAttribute('aria-checked'), 'true');
+		await shot(page, 'profile-switch-refused');
+	} finally {
+		await page.close();
+	}
+});
+
+test('refused typed text stays, marked not saved, and Try again saves it again', async () => {
+	const page = await configure('profile', {
+		saveRefusal: 'The server is read-only.',
+	});
+	try {
+		const description = page.locator(
+			'[data-terminay-bot-profile="description"]',
+		);
+		await description.fill('Watches the nightly build.');
+		await description.press('Tab');
+		await page.getByText('Not saved. The server is read-only.').waitFor();
+		assert.equal(await description.inputValue(), 'Watches the nightly build.');
+		await shot(page, 'profile-text-refused');
+		const before = (await profileSaves(page)).length;
+		await page.getByRole('button', { name: 'Try again' }).click();
+		await waitForSaves(page, before + 1);
+		assert.equal(
+			(await profileSaves(page)).at(-1).description,
+			'Watches the nightly build.',
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+test('Instructions save only when their field is left', async () => {
+	const page = await configure('profile');
+	try {
+		const instructions = page.locator(
+			'[data-terminay-bot-profile="instructions"]',
+		);
+		await instructions.fill('Always run the tests first.');
+		await page.waitForTimeout(1_500);
+		assert.equal((await profileSaves(page)).length, 0);
+		await instructions.press('Tab');
+		await waitForSaves(page, 1);
+		assert.equal(
+			(await profileSaves(page))[0].instructions,
+			'Always run the tests first.',
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+test('leaving Profile straight after typing saves the text', async () => {
+	const page = await configure('profile');
+	try {
+		await page
+			.locator('[data-terminay-bot-profile="description"]')
+			.fill('Leaves in a hurry.');
+		await page.locator('[data-terminay-bot-config-tab="sessions"]').click();
+		await waitForSaves(page, 1);
+		assert.equal(
+			(await profileSaves(page))[0].description,
+			'Leaves in a hurry.',
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a refused colour shows its saved colour again, named, with why', async () => {
+	const page = await configure('profile', {
+		bots: [
+			bot(BIRD, 'Bird', {
+				agentId: 'claude-code',
+				avatarStyle: 'character',
+				avatar: 'B',
+			}),
+		],
+		saveRefusal: 'The server is read-only.',
+	});
+	try {
+		const picker = page.locator('[data-terminay-bot-avatar-picker]');
+		await picker.waitFor();
+		await pick(picker, 'Colour', '#f5a97c');
+		await page.getByText('Still Blue. The server is read-only.').waitFor();
+		assert.equal(await picked(picker, 'Colour'), '#7cc4f5');
+	} finally {
+		await page.close();
+	}
+});
+
+test('a name another bot has stays, marked not saved, with the server’s reason', async () => {
+	const page = await configure('profile', {
+		saveRefusal: 'a bot with that name already exists',
+	});
+	try {
+		const name = page.locator('[data-terminay-bot-profile="name"]');
+		await name.fill('Robin');
+		await name.press('Tab');
+		await page
+			.getByText('Not saved. a bot with that name already exists', {
+				exact: false,
+			})
+			.waitFor();
+		assert.equal(await name.inputValue(), 'Robin');
+	} finally {
+		await page.close();
+	}
+});
+
+test('a description over 200 characters saves nothing and says why', async () => {
+	const page = await configure('profile');
+	try {
+		const description = page.locator(
+			'[data-terminay-bot-profile="description"]',
+		);
+		// The field stops typing at 200; a paste or older value can still be longer.
+		await description.evaluate((node) => node.removeAttribute('maxlength'));
+		await description.fill('x'.repeat(201));
+		await description.press('Tab');
+		await page.getByText('A description is at most 200 characters.').waitFor();
+		await page.waitForTimeout(1_500);
+		assert.equal((await profileSaves(page)).length, 0);
+	} finally {
+		await page.close();
+	}
+});
+
+test('Profile says its settings apply to sessions that start after them', async () => {
+	const page = await configure('profile');
+	try {
+		const note = page.locator('[data-terminay-bot-profile-applies]');
+		await note.waitFor();
+		assert.match(
+			await note.innerText(),
+			/apply to sessions that start after them/,
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+test('an Agent tab save and a Profile save made together both land, one at a time', async () => {
+	const page = await agentTab({ saveDelayMs: 400 });
+	try {
+		await pick(page, 'Approval', 'autonomous');
+		await page.locator('[data-terminay-bot-config-tab="profile"]').click();
+		await page.locator('[data-terminay-bot-investigate-failures]').click();
+		await waitForSaves(page, 2);
+		const [agentSave, profileSave] = await profileSaves(page);
+		assert.equal(agentSave.approvalMode, 'autonomous');
+		assert.equal('investigateFailures' in agentSave, false);
+		assert.equal(profileSave.investigateFailures, false);
+		assert.equal('approvalMode' in profileSave, false);
+		assert.equal(profileSave.agentId, 'claude-code');
+	} finally {
+		await page.close();
+	}
+});
+
+test('a pause after a space in the name keeps the space', async () => {
+	const page = await configure('profile');
+	try {
+		const name = page.locator('[data-terminay-bot-profile="name"]');
+		await name.fill('Code ');
+		await waitForSaves(page, 1);
+		await page.waitForTimeout(300);
+		assert.equal(await name.inputValue(), 'Code ');
+		await name.pressSequentially('Bot');
+		await name.press('Tab');
+		await page.waitForFunction(() =>
+			window.__calls.some(
+				(c) => c.op === 'save' && c.args[0]?.name === 'Code Bot',
+			),
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+test('refused text is still there, marked not saved, after leaving Profile and coming back', async () => {
+	const page = await configure('profile', {
+		saveRefusal: 'The server is read-only.',
+	});
+	try {
+		const description = page.locator(
+			'[data-terminay-bot-profile="description"]',
+		);
+		await description.fill('Kept through a tab switch.');
+		await description.press('Tab');
+		await page.getByText('Not saved. The server is read-only.').waitFor();
+		await page.locator('[data-terminay-bot-config-tab="sessions"]').click();
+		await page.locator('[data-terminay-bot-config-tab="profile"]').click();
+		await page.getByText('Not saved. The server is read-only.').waitFor();
+		assert.equal(await description.inputValue(), 'Kept through a tab switch.');
+	} finally {
+		await page.close();
+	}
+});
+
+test('an empty name saves nothing and says why on its field', async () => {
+	const page = await configure('profile');
+	try {
+		const name = page.locator('[data-terminay-bot-profile="name"]');
+		await name.fill('');
+		await name.press('Tab');
+		await page.getByText('Give the bot a name.').waitFor();
+		await page.waitForTimeout(1_500);
+		assert.equal((await profileSaves(page)).length, 0);
 	} finally {
 		await page.close();
 	}
@@ -4556,18 +4857,6 @@ test('bots default to Chara Critter avatars, Profile switches between Critter an
 			'repeated Critter avatars on one page must not collide on SVG ids',
 		);
 		await shot(profilePage, 'bot-profile-critter');
-		// Editing Character fields and switching back to Critter does not leave a no-op dirty state.
-		await pick(picker, 'Avatar', 'character');
-		await profilePage
-			.locator('[data-terminay-bot-profile="avatar"]')
-			.fill('🦉');
-		await pick(picker, 'Avatar', 'critter');
-		assert.equal(
-			await profilePage
-				.locator('[data-terminay-bot-profile-save]')
-				.isDisabled(),
-			true,
-		);
 		await profilePage
 			.locator('[data-terminay-bot-profile="name"]')
 			.fill('Quail');
@@ -4579,11 +4868,23 @@ test('bots default to Chara Critter avatars, Profile switches between Critter an
 			previewBefore,
 			'renaming a Critter bot updates the live avatar preview',
 		);
+		// Each avatar setting saves as it changes.
+		const savedWith = (key, value) =>
+			profilePage.waitForFunction(
+				([k, v]) =>
+					window.__calls.some((c) => c.op === 'save' && c.args[0]?.[k] === v),
+				[key, value],
+			);
 		await pick(picker, 'Avatar', 'character');
-		await profilePage
-			.locator('[data-terminay-bot-profile="avatar"]')
-			.fill('🦅');
+		await savedWith('avatarStyle', 'character');
+		const character = profilePage.locator(
+			'[data-terminay-bot-profile="avatar"]',
+		);
+		await character.fill('🦅');
+		await character.press('Tab');
+		await savedWith('avatar', '🦅');
 		await pick(picker, 'Colour', '#f5a97c');
+		await savedWith('colour', '#f5a97c');
 		assert.equal(
 			await picker
 				.locator('.bots-avatar')
@@ -4591,11 +4892,17 @@ test('bots default to Chara Critter avatars, Profile switches between Critter an
 			'character',
 		);
 		await shot(profilePage, 'bot-profile-character');
-		await profilePage.locator('[data-terminay-bot-profile-save]').click();
-		const saved = (await calls(profilePage, 'save')).at(-1)?.args[0];
-		assert.equal(saved.avatarStyle, 'character');
-		assert.equal(saved.avatar, '🦅');
-		assert.equal(saved.colour, '#f5a97c');
+		const colourSave = (await calls(profilePage, 'save')).at(-1)?.args[0];
+		assert.deepEqual(Object.keys(colourSave).sort(), [
+			'agentId',
+			'colour',
+			'id',
+			'name',
+		]);
+		// Back to Critter saves only the style.
+		await pick(picker, 'Avatar', 'critter');
+		await savedWith('avatarStyle', 'critter');
+		assert.equal(await character.count(), 0);
 	} finally {
 		await profilePage.close();
 	}

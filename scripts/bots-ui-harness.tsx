@@ -546,17 +546,26 @@ const session = (botId: string, id: string): BotSession => {
 	return { ...found, updates: transcripts.get(id) ?? [] } as BotSession;
 };
 
+/** The profiles saves returned, by bot. */
+const savedProfiles = new Map<string, BotProfile>();
+
 const client = {
 	get: record('get'),
 	save: record('save', async (draft) => {
 		if (scenario.saveDelayMs)
 			await new Promise((resolve) => setTimeout(resolve, scenario.saveDelayMs));
 		if (scenario.saveRefusal) throw new Error(scenario.saveRefusal);
-		return {
-			...scenario.bots[0],
+		// Like the server, a save changes only what its draft names.
+		const id = (draft as { id?: string }).id;
+		const next = {
+			...(savedProfiles.get(String(id)) ??
+				scenario.bots.find((b) => b.id === id) ??
+				scenario.bots[0]),
 			...(draft as object),
 			updatedAt: Date.now(),
-		};
+		} as BotProfile;
+		savedProfiles.set(next.id, next);
+		return next;
 	}),
 	remove: record('remove', () => ({ warning: scenario.deleteWarning ?? null })),
 	sessions: record('sessions', (botId, filter) => {

@@ -167,11 +167,11 @@ async function withoutRememberRules(tab: Locator): Promise<Locator> {
 	await tab.locator('[data-terminay-bot-config-tab="profile"]').click();
 	const toggle = tab.locator('[data-terminay-bot-remember-rules]');
 	await expect(toggle).toHaveAttribute('aria-checked', 'true');
+	// Profile saves as it changes: no Save to press.
 	await toggle.click();
-	await tab.locator('[data-terminay-bot-profile-save]').click();
-	await expect(
-			tab.locator('[data-terminay-bot-profile-status="saved"]'),
-		).toContainText('Saved');
+	await expect(toggle).toHaveAttribute('aria-checked', 'false');
+	await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
+	await tab.locator('[data-terminay-bot-config-tab="profile"]').click();
 	await expect(toggle).toHaveAttribute('aria-checked', 'false');
 	return tab;
 }
@@ -1883,11 +1883,9 @@ test.describe('Home: Bots', () => {
 		await tab.locator('[data-terminay-bot-config-tab="profile"]').click();
 		const toggle = tab.locator('[data-terminay-bot-investigate-failures]');
 		await expect(toggle).toHaveAttribute('aria-checked', 'true');
+		// Profile saves as it changes: no Save to press.
 		await toggle.click();
-		await tab.locator('[data-terminay-bot-profile-save]').click();
-		await expect(
-			tab.locator('[data-terminay-bot-profile-status="saved"]'),
-		).toContainText('Saved');
+		await expect(toggle).toHaveAttribute('aria-checked', 'false');
 		await mainWindow.screenshot({
 			path: testInfo.outputPath('investigate-failures-off.png'),
 		});
@@ -2014,29 +2012,41 @@ test.describe('Home: Bots', () => {
 		);
 	});
 
-	test('the bot profile has no maximum turn setting and still saves', async ({
+	test('the bot profile has no maximum turn setting and no Save, and saves as it changes', async ({
 		mainWindow,
 	}, testInfo) => {
+		// Issue #891: Profile saves each setting as it changes.
 		await engineReady(mainWindow);
 		const tab = await createBot(mainWindow, 'No turn limit');
 		await tab.locator('[data-terminay-bot-config-tab="profile"]').click();
 		const profile = tab.locator('[data-terminay-bot-panel="profile"]');
 		await expect(profile).toBeVisible();
 		await expect(profile.getByText(/maximum turn/i)).toHaveCount(0);
-		await tab.locator('[data-terminay-bot-investigate-failures]').click();
-		await tab.locator('[data-terminay-bot-profile-save]').click();
 		await expect(
-			tab.locator('[data-terminay-bot-profile-status="saved"]'),
-		).toContainText('Saved');
+			profile.getByRole('button', { name: 'Save', exact: true }),
+		).toHaveCount(0);
+		await expect(profile.getByText('No unsaved changes')).toHaveCount(0);
+		const investigate = tab.locator('[data-terminay-bot-investigate-failures]');
+		await investigate.click();
+		const description = profile.locator(
+			'[data-terminay-bot-profile="description"]',
+		);
+		await description.fill('Checks the nightly build.');
+		await description.press('Tab');
 		await mainWindow.screenshot({
-			path: testInfo.outputPath('bot-profile-no-turn-limit.png'),
+			path: testInfo.outputPath('bot-profile-saves-as-it-changes.png'),
 		});
+		// Both survive leaving Profile and coming back.
+		await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
+		await tab.locator('[data-terminay-bot-config-tab="profile"]').click();
+		await expect(investigate).toHaveAttribute('aria-checked', 'false');
+		await expect(description).toHaveValue('Checks the nightly build.');
 	});
 
-	test('the profile’s last switch, Save and Delete buttons keep their own corners on their cards’ edges', async ({
+	test('the profile’s last switch and Delete button keep their own corners on their cards’ edges', async ({
 		mainWindow,
 	}, testInfo) => {
-		// Issue #885: the last switch and Save took the card's corners on one side.
+		// Issue #885: the last switch took the card's corners on one side.
 		await engineReady(mainWindow);
 		const tab = await createBot(mainWindow, 'Corners');
 		await tab.locator('[data-terminay-bot-config-tab="profile"]').click();
@@ -2053,9 +2063,8 @@ test.describe('Home: Bots', () => {
 		const remember = profile.locator(
 			'.tds-row:has([data-terminay-bot-remember-rules]) > .tds-switch',
 		);
-		const save = profile.locator('[data-terminay-bot-profile-save]');
 		const remove = profile.locator('[data-terminay-bot-delete]');
-		await save.scrollIntoViewIfNeeded();
+		await remember.scrollIntoViewIfNeeded();
 		// The cards are rounded at this width, so their corners are in play.
 		await expect(profile.locator('.tds-card').first()).toHaveCSS(
 			'border-top-left-radius',
@@ -2071,10 +2080,6 @@ test.describe('Home: Bots', () => {
 				'Remember rules’ switch keeps its own corners',
 			)
 			.toBe(switchCorners.top);
-		const saveCorners = await corners(save);
-		expect
-			.soft(saveCorners.top, 'Save keeps its own corners')
-			.toBe(saveCorners.bottom);
 		const deleteCorners = await corners(remove);
 		expect
 			.soft(deleteCorners.bottom, 'Delete keeps its own corners')

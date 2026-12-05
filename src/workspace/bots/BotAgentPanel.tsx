@@ -31,6 +31,7 @@ import {
 	groupAgents,
 } from './BotProfilePanel';
 import { BotSignInSection } from './BotSignInSection';
+import { newestSaved, saveBotSetting } from './botSettingsSave';
 import {
 	hasTerminayMcpAccess,
 	OTHER_BOTS_EXPLANATIONS,
@@ -63,18 +64,6 @@ function settingsOf(bot: BotProfile): AgentSettings {
 	};
 }
 
-/**
- * The newest profile each bot's Agent tab has saved, so Profile's Save
- * names the agent just chosen even before the projection catches up.
- */
-const lastSaved = new Map<string, BotProfile>();
-
-/** The newer of a bot's projected profile and the one its last save returned. */
-export function newestSaved(bot: BotProfile): BotProfile {
-	const mine = lastSaved.get(bot.id);
-	return mine !== undefined && mine.updatedAt > bot.updatedAt ? mine : bot;
-}
-
 /** A refused save: which setting, and why it did not change. */
 type Refusal = Readonly<{ setting: keyof AgentSettings; reason: string }>;
 
@@ -92,35 +81,20 @@ export function BotAgentPanel({
 		latest.current = next;
 		setSaved(next);
 	}, []);
-	useEffect(() => accept(bot), [bot, accept]);
-	// Saves go one at a time, each built when it is sent from the newest
-	// saved profile, so a later save never carries an agent an earlier one
-	// is changing, and answers cannot land out of order.
-	const queue = useRef<Promise<unknown>>(Promise.resolve());
+	useEffect(() => accept(newestSaved(bot)), [bot, accept]);
+	// Saves go one at a time, shared with Profile, each built when it is
+	// sent from the newest saved profile, so a later save never carries an
+	// agent an earlier one is changing, and answers cannot land out of order.
 	// How many changes of each setting were made, so an answer clears its
 	// pending value only when no newer change of that setting is waiting.
 	const changes = useRef(new Map<string, number>());
 	const send = useCallback(
-		(patch: Partial<BotDraft>): Promise<BotProfile> => {
-			const sent = queue.current.then(() =>
-				server.client
-					.save({
-						...patch,
-						id: bot.id,
-						name: latest.current.name,
-						agentId: patch.agentId ?? latest.current.agentId,
-					})
-					.then((next) => {
-						lastSaved.set(bot.id, next);
-						accept(next);
-						server.refreshBot(bot.id);
-						return next;
-					}),
-			);
-			queue.current = sent.catch(() => undefined);
-			return sent;
-		},
-		[server, bot.id, accept],
+		(patch: Partial<BotDraft>): Promise<BotProfile> =>
+			saveBotSetting(server, () => latest.current, patch).then((next) => {
+				accept(next);
+				return next;
+			}),
+		[server, accept],
 	);
 	// Values on their way to the server, shown until it answers.
 	const [pending, setPending] = useState<Partial<AgentSettings>>({});

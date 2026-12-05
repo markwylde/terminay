@@ -4,7 +4,6 @@
  */
 
 import {
-	Actions,
 	Banner,
 	Body,
 	Button,
@@ -17,10 +16,10 @@ import {
 	SwitchRow,
 	useConfirm,
 } from '@terminay/design-system';
-import type { BotAvatarStyle, BotProfile } from '@terminay/protocol';
-import { useEffect, useState } from 'react';
-import { newestSaved } from './BotAgentPanel';
+import type { BotAvatarStyle, BotDraft, BotProfile } from '@terminay/protocol';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BotAvatar } from './BotAvatar';
+import { newestSaved, saveBotSetting, unsavedText } from './botSettingsSave';
 import {
 	botAvatarStyle,
 	investigatesFailures,
@@ -63,30 +62,6 @@ const COLOURS = [
 	{ value: '#f5d97c', label: 'Yellow' },
 ] as const;
 
-type ProfileForm = Readonly<{
-	name: string;
-	avatar: string;
-	avatarStyle: BotAvatarStyle;
-	colour: string;
-	description: string;
-	instructions: string;
-	investigateFailures: boolean;
-	rememberRules: boolean;
-}>;
-
-function formFromBot(bot: BotProfile): ProfileForm {
-	return {
-		name: bot.name,
-		avatar: bot.avatar,
-		avatarStyle: botAvatarStyle(bot),
-		colour: bot.colour,
-		description: bot.description,
-		instructions: bot.instructions,
-		investigateFailures: investigatesFailures(bot),
-		rememberRules: remembersRules(bot),
-	};
-}
-
 /** Agents grouped under their extension's name, in the order listed. */
 export function groupAgents(
 	agents: readonly BotAgentOption[],
@@ -103,24 +78,162 @@ export function groupAgents(
 	return [...groups].map(([extension, list]) => ({ extension, agents: list }));
 }
 
-/** Why the form cannot be saved, if it cannot. */
-export function profileProblem(form: ProfileForm): string | undefined {
-	if (form.name.trim().length === 0) return 'Give the bot a name.';
-	if ([...form.name.trim()].length > MAX_NAME)
+/** Why a name cannot be saved, if it cannot. */
+export function nameProblem(name: string): string | undefined {
+	if (name.trim().length === 0) return 'Give the bot a name.';
+	if ([...name.trim()].length > MAX_NAME)
 		return `A name is at most ${MAX_NAME} characters.`;
-	if (
-		form.avatarStyle === 'character' &&
-		[...form.avatar].length > 2 &&
-		!/^\p{Extended_Pictographic}/u.test(form.avatar)
-	)
+	return undefined;
+}
+
+/** Why a character avatar cannot be saved, if it cannot. */
+export function avatarProblem(avatar: string): string | undefined {
+	if ([...avatar].length > 2 && !/^\p{Extended_Pictographic}/u.test(avatar))
 		return 'The avatar is one emoji or one character.';
-	if ([...form.description].length > MAX_DESCRIPTION)
+	return undefined;
+}
+
+/** Why a description cannot be saved, if it cannot. */
+export function descriptionProblem(description: string): string | undefined {
+	if ([...description].length > MAX_DESCRIPTION)
 		return `A description is at most ${MAX_DESCRIPTION} characters.`;
-	if (
-		new TextEncoder().encode(form.instructions).length > MAX_INSTRUCTIONS_BYTES
-	)
+	return undefined;
+}
+
+/** Why instructions cannot be saved, if they cannot. */
+export function instructionsProblem(instructions: string): string | undefined {
+	if (new TextEncoder().encode(instructions).length > MAX_INSTRUCTIONS_BYTES)
 		return 'Instructions are at most 32 KiB.';
 	return undefined;
+}
+
+/** The first letter of a name, the avatar a cleared character falls back to. */
+function initialOf(name: string): string {
+	return [...name.trim()][0]?.toUpperCase() ?? '?';
+}
+
+/** The settings that save the moment they change. */
+type Choices = Readonly<{
+	investigateFailures: boolean;
+	rememberRules: boolean;
+	avatarStyle: BotAvatarStyle;
+	colour: string;
+}>;
+
+function choicesOf(bot: BotProfile): Choices {
+	return {
+		investigateFailures: investigatesFailures(bot),
+		rememberRules: remembersRules(bot),
+		avatarStyle: botAvatarStyle(bot),
+		colour: bot.colour,
+	};
+}
+
+/** A refused save: which setting, and why it did not change. */
+type Refusal = Readonly<{ setting: keyof Choices; reason: string }>;
+
+/**
+ * One text setting that saves on its own (rule 33): when its field is left,
+ * and, unless it is a prompt, a second after the last key. Typed text is kept
+ * until it saves; a refused value is kept, marked not saved, with Try again,
+ * and is not sent again until it changes or Try again is pressed. A wrong
+ * value saves nothing and says why. Text still waiting when the field goes
+ * away is sent then.
+ */
+function useTextSetting({
+	field,
+	saved,
+	problem,
+	save,
+	normalize = (value: string) => value,
+	onBlurOnly = false,
+}: Readonly<{
+	/** Where text not saved yet is kept while Profile is closed. */
+	field: string;
+	saved: string;
+	problem: (value: string) => string | undefined;
+	save: (value: string) => Promise<unknown>;
+	/** What the server stores for a value, e.g. without outer spaces. */
+	normalize?: (value: string) => string;
+	onBlurOnly?: boolean;
+}>) {
+	const kept = unsavedText.get(field);
+	const [draft, setDraft] = useState<string | undefined>(kept?.draft);
+	const [refused, setRefused] = useState<string | undefined>(kept?.refused);
+	// A refused value is not sent again until it changes or Try again.
+	const tried = useRef<string | undefined>(
+		kept?.refused === undefined ? undefined : kept.draft,
+	);
+	const draftRef = useRef(draft);
+	draftRef.current = draft;
+	const value = draft ?? saved;
+	const wrong = draft === undefined ? undefined : problem(draft);
+
+	// Typed text is never thrown away: what is not saved outlives Profile.
+	useEffect(() => {
+		if (draft === undefined) unsavedText.delete(field);
+		else unsavedText.set(field, { draft, refused });
+	}, [field, draft, refused]);
+
+	/** Saves the draft; `leaving` also tidies a draft the server already has. */
+	const commit = (leaving: boolean) => {
+		if (draft === undefined || wrong !== undefined) return;
+		if (normalize(draft) === saved) {
+			// Mid-typing, "Code " stays as typed; on leaving it shows as saved.
+			if (leaving || draft === saved) {
+				setDraft(undefined);
+				setRefused(undefined);
+			}
+			return;
+		}
+		if (draft === tried.current) return;
+		const sent = draft;
+		tried.current = sent;
+		save(sent)
+			.then(() => {
+				tried.current = undefined;
+				setRefused(undefined);
+				// Keys typed while it saved stay to be saved next, and so does
+				// text the server stores differently while it is being typed.
+				const done = draftRef.current === sent && normalize(sent) === sent;
+				if (done) {
+					unsavedText.delete(field);
+					setDraft(undefined);
+				}
+			})
+			.catch((cause: unknown) => {
+				// Only the text that was sent is marked not saved.
+				if (draftRef.current !== sent) return;
+				const reason = refusalText(cause);
+				unsavedText.set(field, { draft: sent, refused: reason });
+				setRefused(reason);
+			});
+	};
+	const commitRef = useRef(commit);
+	commitRef.current = commit;
+
+	useEffect(() => {
+		if (onBlurOnly || draft === undefined || draft === tried.current) return;
+		const timer = setTimeout(() => commitRef.current(false), 1_000);
+		return () => clearTimeout(timer);
+	}, [draft, onBlurOnly]);
+	// Leaving Profile saves what is still waiting.
+	useEffect(() => () => commitRef.current(false), []);
+
+	return {
+		value,
+		onChange: (next: string) => setDraft(next),
+		onBlur: () => commit(true),
+		error:
+			wrong ?? (refused === undefined ? undefined : `Not saved. ${refused}`),
+		retry:
+			refused === undefined || wrong !== undefined
+				? undefined
+				: () => {
+						tried.current = undefined;
+						commit(true);
+					},
+	};
 }
 
 export function BotProfilePanel({
@@ -132,96 +245,105 @@ export function BotProfilePanel({
 	bot: BotProfile;
 	onDeleted: (warning?: string) => void;
 }>) {
-	const [form, setForm] = useState<ProfileForm>(() => formFromBot(bot));
-	const [base, setBase] = useState(bot);
-	const [busy, setBusy] = useState(false);
-	const [error, setError] = useState<string>();
-	const [saved, setSaved] = useState(false);
-	const update = (patch: Partial<ProfileForm>) => {
-		setSaved(false);
-		setForm((current) => ({ ...current, ...patch }));
+	// The newest saved profile: the projection's, or the one a save returned.
+	const [saved, setSaved] = useState(() => newestSaved(bot));
+	const latest = useRef(saved);
+	const accept = useCallback((next: BotProfile) => {
+		if (next.updatedAt < latest.current.updatedAt) return;
+		latest.current = next;
+		setSaved(next);
+	}, []);
+	useEffect(() => accept(newestSaved(bot)), [bot, accept]);
+	const send = useCallback(
+		(patch: Partial<BotDraft>): Promise<BotProfile> =>
+			saveBotSetting(server, () => latest.current, patch).then((next) => {
+				accept(next);
+				return next;
+			}),
+		[server, accept],
+	);
+
+	// Choices on their way to the server, shown until it answers.
+	const [pending, setPending] = useState<Partial<Choices>>({});
+	const [refusal, setRefusal] = useState<Refusal>();
+	const changes = useRef(new Map<keyof Choices, number>());
+	const choose = (patch: Partial<Choices> & Partial<BotDraft>) => {
+		const keys = (Object.keys(patch) as (keyof Choices)[]).filter(
+			(key) => key in choicesOf(saved),
+		);
+		const setting = keys[0];
+		if (setting === undefined) return;
+		setPending((current) => ({ ...current, [setting]: patch[setting] }));
+		const mine = (changes.current.get(setting) ?? 0) + 1;
+		changes.current.set(setting, mine);
+		const settle = () =>
+			setPending((current) => {
+				if (changes.current.get(setting) !== mine) return current;
+				const { [setting]: _settled, ...rest } = current;
+				return rest;
+			});
+		send(patch)
+			.then(() => {
+				settle();
+				setRefusal((current) =>
+					current?.setting === setting ? undefined : current,
+				);
+			})
+			.catch((cause: unknown) => {
+				// The control falls back to its saved value and says why.
+				settle();
+				setRefusal({ setting, reason: refusalText(cause) });
+			});
 	};
+	/** At the setting: its saved value, then why it did not change. */
+	const refused = (setting: keyof Choices, value: string) =>
+		refusal?.setting === setting
+			? `Still ${value}. ${refusal.reason}`
+			: undefined;
+	const shown: Choices = { ...choicesOf(saved), ...pending };
 
-	// Another device saved: take its values for fields this one has not
-	// touched.
-	useEffect(() => {
-		if (bot.updatedAt === base.updatedAt) return;
-		const before = formFromBot(base);
-		const after = formFromBot(bot);
-		setForm((current) => {
-			const next: Record<string, unknown> = { ...current };
-			for (const key of Object.keys(after) as (keyof ProfileForm)[])
-				if (current[key] === before[key]) next[key] = after[key];
-			return next as ProfileForm;
-		});
-		setBase(bot);
-	}, [bot, base]);
+	const trim = (value: string) => value.trim();
+	const name = useTextSetting({
+		field: `${bot.id}:name`,
+		saved: saved.name,
+		normalize: trim,
+		problem: nameProblem,
+		save: (value) => send({ name: value.trim() }),
+	});
+	const avatar = useTextSetting({
+		field: `${bot.id}:avatar`,
+		saved: saved.avatar,
+		normalize: (value) => value.trim() || initialOf(latest.current.name),
+		problem: avatarProblem,
+		save: (value) =>
+			send({ avatar: value.trim() || initialOf(latest.current.name) }),
+	});
+	const description = useTextSetting({
+		field: `${bot.id}:description`,
+		saved: saved.description,
+		problem: descriptionProblem,
+		save: (value) => send({ description: value }),
+	});
+	// A prompt applies only when its field is left (rule 33).
+	const instructions = useTextSetting({
+		field: `${bot.id}:instructions`,
+		saved: saved.instructions,
+		problem: instructionsProblem,
+		save: (value) => send({ instructions: value }),
+		onBlurOnly: true,
+	});
 
-	const agent = server.agents.find((a) => a.id === bot.agentId);
+	const agent = server.agents.find((a) => a.id === saved.agentId);
 	// An agent that cannot turn every tool off never runs a remember pass,
 	// whatever the saved value says.
 	const rememberUnavailable =
 		agent?.remember?.available === false ? agent.remember.reason : undefined;
-	const problem = profileProblem(form);
-	const original = formFromBot(base);
-	const dirty = (Object.keys(form) as (keyof ProfileForm)[]).some((key) => {
-		if (
-			form.avatarStyle === 'critter' &&
-			original.avatarStyle === 'critter' &&
-			(key === 'avatar' || key === 'colour')
-		)
-			return false;
-		return form[key] !== original[key];
-	});
-
-	const save = () => {
-		if (problem !== undefined || busy) return;
-		setBusy(true);
-		setError(undefined);
-		const trimmedName = form.name.trim();
-		const fallbackInitial = [...trimmedName][0]?.toUpperCase() ?? '?';
-		server.client
-			.save({
-				id: bot.id,
-				name: trimmedName,
-				avatarStyle: form.avatarStyle,
-				avatar:
-					form.avatarStyle === 'character'
-						? form.avatar.trim() || fallbackInitial
-						: base.avatar.trim() || fallbackInitial,
-				colour: form.colour,
-				description: form.description,
-				instructions: form.instructions,
-				// The draft names the agent; the Agent tab changes it, so take
-				// the newest it saved, even before the projection shows it.
-				agentId: newestSaved(bot).agentId,
-				investigateFailures: form.investigateFailures,
-				rememberRules: form.rememberRules,
-			})
-			.then((next) => {
-				setBase(next);
-				setForm(formFromBot(next));
-				setSaved(true);
-				server.refreshBot(bot.id);
-			})
-			.catch((cause: unknown) => setError(refusalText(cause)))
-			.finally(() => setBusy(false));
-	};
-
-	const bytes = new TextEncoder().encode(form.instructions).length;
-	const status = error ? (
-		<span role="alert" data-terminay-bot-profile-status="error">
-			{error}
-		</span>
-	) : problem && dirty ? (
-		<span data-terminay-bot-profile-status="problem">{problem}</span>
-	) : saved ? (
-		<span data-terminay-bot-profile-status="saved">
-			Saved. Applies to sessions that start from now.
-		</span>
-	) : dirty ? (
-		<span data-terminay-bot-profile-status="unsaved">Unsaved changes</span>
-	) : null;
+	const savedChoices = choicesOf(saved);
+	const onOff = (on: boolean) => (on ? 'on' : 'off');
+	const colourLabel = (value: string) =>
+		COLOURS.find((colour) => colour.value === value)?.label ?? value;
+	const previewName = name.value.trim() || saved.name;
+	const bytes = new TextEncoder().encode(instructions.value).length;
 
 	return (
 		<Body>
@@ -232,28 +354,33 @@ export function BotProfilePanel({
 							<CardPart className="bots-profile__preview">
 								<BotAvatar
 									bot={{
-										name: form.name.trim() || bot.name,
-										avatar: form.avatar,
-										avatarStyle: form.avatarStyle,
-										colour: form.colour,
+										name: previewName,
+										avatar: avatar.value,
+										avatarStyle: shown.avatarStyle,
+										colour: shown.colour,
 									}}
 									size="xl"
 								/>
 								<span className="bots-profile__who">
-									<b className="tds-cut">{form.name.trim() || bot.name}</b>
-									<span>{form.description.trim() || 'No description yet'}</span>
+									<b className="tds-cut">{previewName}</b>
+									<span>
+										{description.value.trim() || 'No description yet'}
+									</span>
 								</span>
 							</CardPart>
 							<Field
 								label="Name"
-								value={form.name}
+								value={name.value}
 								maxLength={MAX_NAME}
-								onChange={(name) => update({ name })}
+								onChange={name.onChange}
+								onBlur={name.onBlur}
+								error={name.error}
+								retry={name.retry}
 								data={{ 'data-terminay-bot-profile': 'name' }}
 							/>
 							<Choice
 								label="Avatar"
-								value={form.avatarStyle}
+								value={shown.avatarStyle}
 								options={[
 									{
 										value: 'critter',
@@ -266,54 +393,80 @@ export function BotProfilePanel({
 										detail: 'One emoji or character on a colour',
 									},
 								]}
-								onChange={(avatarStyle) =>
-									update({ avatarStyle: avatarStyle as BotAvatarStyle })
+								onChange={(style) =>
+									choose(
+										style === 'character'
+											? {
+													avatarStyle: 'character',
+													// A character needs one to show.
+													...(saved.avatar.trim() === ''
+														? { avatar: initialOf(saved.name) }
+														: {}),
+												}
+											: { avatarStyle: style as BotAvatarStyle },
+									)
 								}
+								error={refused(
+									'avatarStyle',
+									savedChoices.avatarStyle === 'critter'
+										? 'Critter'
+										: 'Character',
+								)}
 								help={
-									form.avatarStyle === 'critter'
+									shown.avatarStyle === 'critter'
 										? 'Generated from the bot’s name using Chara’s Critter theme.'
 										: undefined
 								}
 								data={{ 'data-terminay-bot-avatar-style-choice': 'true' }}
 							/>
-							{form.avatarStyle === 'character' ? (
+							{shown.avatarStyle === 'character' ? (
 								<>
 									<Field
 										label="Character"
-										value={form.avatar}
-										placeholder={[...form.name.trim()][0]?.toUpperCase() ?? 'B'}
+										value={avatar.value}
+										placeholder={initialOf(name.value || saved.name)}
 										maxLength={8}
-										onChange={(avatar) => update({ avatar })}
+										onChange={avatar.onChange}
+										onBlur={avatar.onBlur}
+										error={avatar.error}
+										retry={avatar.retry}
 										data={{ 'data-terminay-bot-profile': 'avatar' }}
 									/>
 									<Choice
 										label="Colour"
-										value={form.colour}
+										value={shown.colour}
 										options={COLOURS.map((colour) => ({
 											value: colour.value,
 											label: colour.label,
 											mark: <Swatch colour={colour.value} />,
 										}))}
-										onChange={(colour) => update({ colour })}
+										onChange={(colour) => choose({ colour })}
+										error={refused('colour', colourLabel(savedChoices.colour))}
 										data={{ 'data-terminay-bot-profile': 'colour' }}
 									/>
 								</>
 							) : null}
 							<Field
 								label="Description"
-								value={form.description}
+								value={description.value}
 								maxLength={MAX_DESCRIPTION}
 								placeholder="What this bot is for"
-								onChange={(description) => update({ description })}
+								onChange={description.onChange}
+								onBlur={description.onBlur}
+								error={description.error}
+								retry={description.retry}
 								data={{ 'data-terminay-bot-profile': 'description' }}
 							/>
 							<Field
 								label="Instructions"
 								rows={6}
-								value={form.instructions}
+								value={instructions.value}
 								placeholder="How this bot should work. Given to the agent at the start of every session."
-								onChange={(instructions) => update({ instructions })}
-								help={`${bytes.toLocaleString()} of 32,768 bytes. Pinned memories follow them in each session’s context.`}
+								onChange={instructions.onChange}
+								onBlur={instructions.onBlur}
+								error={instructions.error}
+								retry={instructions.retry}
+								help={`${bytes.toLocaleString()} of 32,768 bytes. Saved when you leave the field. Pinned memories follow them in each session’s context.`}
 								data={{ 'data-terminay-bot-profile': 'instructions' }}
 							/>
 						</Form>
@@ -324,17 +477,25 @@ export function BotProfilePanel({
 						<SwitchRow
 							label="Investigate failures"
 							detail="When a session, trigger run or trigger check fails, the bot starts a session to find out why. At most six an hour."
-							checked={form.investigateFailures}
+							checked={shown.investigateFailures}
 							onChange={(investigateFailures) =>
-								update({ investigateFailures })
+								choose({ investigateFailures })
 							}
+							error={refused(
+								'investigateFailures',
+								onOff(savedChoices.investigateFailures),
+							)}
 							data={{ 'data-terminay-bot-investigate-failures': 'true' }}
 						/>
 						<SwitchRow
 							label="Remember rules"
 							detail="After each message you send, a small separate session on the bot’s own sign-in checks it for a rule to keep, and adds any rule it finds to the bot’s memory index."
-							checked={rememberUnavailable === undefined && form.rememberRules}
-							onChange={(rememberRules) => update({ rememberRules })}
+							checked={rememberUnavailable === undefined && shown.rememberRules}
+							onChange={(rememberRules) => choose({ rememberRules })}
+							error={refused(
+								'rememberRules',
+								onOff(savedChoices.rememberRules),
+							)}
 							off={
 								rememberUnavailable === undefined
 									? undefined
@@ -345,44 +506,10 @@ export function BotProfilePanel({
 									rememberUnavailable === undefined ? 'true' : 'unavailable',
 							}}
 						/>
-					</Form>
-				</Section>
-				<Section title="Changes">
-					<Form card label="Changes">
-						<Actions>
-							<Button
-								kind="primary"
-								busy={busy}
-								off={!dirty || problem !== undefined}
-								onClick={save}
-								data-terminay-bot-profile-save="true"
-							>
-								Save
-							</Button>
-							{dirty ? (
-								<Button
-									off={busy}
-									onClick={() => {
-										setForm(formFromBot(base));
-										setError(undefined);
-									}}
-								>
-									Revert
-								</Button>
-							) : null}
-							<span
-								className="bots-profile__status"
-								data-kind={
-									error || (problem && dirty)
-										? 'problem'
-										: saved
-											? 'saved'
-											: undefined
-								}
-							>
-								{status ?? 'No unsaved changes'}
-							</span>
-						</Actions>
+						<CardPart
+							help="Profile saves as you change it. Changes apply to sessions that start after them."
+							data={{ 'data-terminay-bot-profile-applies': 'true' }}
+						/>
 					</Form>
 				</Section>
 				<DeleteBot server={server} bot={bot} onDeleted={onDeleted} />

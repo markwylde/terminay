@@ -533,18 +533,6 @@
 .bots-profile__warn {
 	color: var(--tds-error-text);
 }
-.bots-profile__status {
-	align-self: center;
-	color: var(--tds-second);
-	font-size: var(--tds-size-small);
-	overflow-wrap: anywhere;
-}
-.bots-profile__status[data-kind="problem"] {
-	color: var(--tds-error-text);
-}
-.bots-profile__status[data-kind="saved"] {
-	color: var(--tds-done);
-}
 .bots-profile__action {
 	display: flex;
 	flex-wrap: wrap;
