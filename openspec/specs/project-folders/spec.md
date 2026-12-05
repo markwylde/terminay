@@ -313,6 +313,16 @@ In a project whose root is inside a Git repository, every worktree of that repos
 - **WHEN** a worktree whose folder holds a running terminal is removed from a shell with `git worktree remove`
 - **THEN** the terminal is in General, still running, and the linked folder is gone
 
+#### Scenario: Worktree renamed through Terminay while the server is reading its worktrees
+
+- **WHEN** a detached-HEAD worktree whose folder holds a running terminal is renamed through Terminay while the server is already reading the project's worktree listing
+- **THEN** the same folder is linked to the worktree's new path with the terminal still in it, the terminal is not moved to General, and no folder exists for the old path
+
+#### Scenario: A worktree added while Terminay moves another
+
+- **WHEN** a worktree is added from a shell while Terminay is renaming another worktree of the same project
+- **THEN** once the rename has finished, the added worktree has its linked folder
+
 #### Scenario: Worktree moved outside Terminay
 
 - **WHEN** a worktree whose folder holds a running terminal is moved from a shell with `git worktree move`

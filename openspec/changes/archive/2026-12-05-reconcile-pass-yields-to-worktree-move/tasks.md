@@ -18,4 +18,4 @@
 
 - [x] 4.1 `npm run lint`, `npm run typecheck --workspace @terminay/server-core` and `npm run test:ci --workspace @terminay/server-core` (under `timeout`) pass. Verified by their exit codes.
 - [x] 4.2 `openspec validate --all` reports no new failures for this change. Verified by its output.
-- [ ] 4.3 Open the pull request on Gitea with `tea` and read back every commit status as `success` or `skipped`. Verified with `~/work/terminay-bin/pr-wait-ci.sh`.
+- [x] 4.3 Open the pull request on Gitea with `tea` and read back every commit status as `success` or `skipped`. Verified with `~/work/terminay-bin/pr-wait-ci.sh`.
