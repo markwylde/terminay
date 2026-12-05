@@ -149,6 +149,13 @@ export class TerminalActivityReducer {
 		options: ApplyActivityOptions = {},
 	): ActivityEvent | undefined {
 		assertSessionId(sessionId);
+		// Program status is not activity evidence (ADR-0182): agent state comes
+		// from the session source that reads it.
+		if (
+			signal.kind === 'programStatusRecord' ||
+			signal.kind === 'programStatusQuery'
+		)
+			return undefined;
 		if (this.exited.has(sessionId)) return undefined;
 		const at = normalizeTime(options.now ?? this.now());
 		const existing = this.sessionsById.get(sessionId);

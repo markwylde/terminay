@@ -250,6 +250,10 @@ export interface TerminalOutputEvent {
 	/** Alias useful to stream adapters which call the payload `data`. */
 	readonly data: Uint8Array;
 	readonly replay: boolean;
+	/** Output a session holder retained while no server was attached, delivered
+	 * when this server adopted the session. It already happened: nothing may
+	 * answer a terminal query it carries. Absent for live output. */
+	readonly retained?: true;
 }
 
 export interface TerminalExitEvent extends TerminalIdentity {

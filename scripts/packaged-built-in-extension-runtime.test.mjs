@@ -213,10 +213,11 @@ async function exercisePackagedHostRuntime(label, artifactRoot) {
   const sessionSource = agentsArtifact.manifestMetadata.contributes.agentSessionSources?.find((contribution) => contribution.id === AGENTS_SOURCE_ID)
   assert.deepEqual(
     sessionSource?.harnesses.map((harness) => harness.id),
-    ['claude-code', 'codex', 'grok', 'oh-my-pi', 'antigravity'],
-    `${label} must package the five library harnesses`,
+    ['claude-code', 'codex', 'grok', 'oh-my-pi', 'antigravity', 'opencode'],
+    `${label} must package the six library harnesses`,
   )
   assert.ok(sessionSource.environmentVariables.includes('CLAUDE_CONFIG_DIR'), `${label} must declare the harness home variables`)
+  assert.ok(sessionSource.environmentVariables.includes('OPENCODE_DB'), `${label} must pass OpenCode's database path through`)
   const registry = new OverrideRegistry(agentsArtifact.manifestMetadata)
   const dataRoot = await realpath(await mkdtemp(join(tmpdir(), `terminay-${label}-built-in-host-`)))
   const project = join(dataRoot, 'project')

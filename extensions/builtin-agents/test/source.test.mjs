@@ -3,7 +3,8 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { claudeCode } from '@markwylde/all-your-agents';
+import * as library from '@markwylde/all-your-agents';
+import AllYourAgents, { claudeCode } from '@markwylde/all-your-agents';
 import {
 	createClaudeFixtureDriver,
 	createMemoryHarness,
@@ -49,6 +50,7 @@ async function start(
 		enabledHarnesses = ['claude-code'],
 		processWatchAvailable = () => true,
 		caughtUp = true,
+		createInstance,
 	} = {},
 ) {
 	const extension = createBuiltInAgentsExtension({
@@ -56,6 +58,7 @@ async function start(
 			harnesses,
 			instanceOptions: { processes, sqlite: false },
 			processWatchAvailable,
+			...(createInstance ? { createInstance } : {}),
 		},
 	});
 	const harness = await createAgentExtensionHarness(extension, { manifest });
@@ -98,10 +101,25 @@ test('the manifest declares exactly the runtime harnesses, and the MCP targets m
 	);
 });
 
+test('the server passes OPENCODE_DB through to the extension', () => {
+	assert.ok(
+		manifest.contributes.agentSessionSources[0].environmentVariables.includes(
+			'OPENCODE_DB',
+		),
+	);
+});
+
 test('each harness is backed by its own library provider', () => {
 	assert.deepEqual(
+		HARNESSES.map(({ id }) => id),
+		['claude-code', 'codex', 'grok', 'oh-my-pi', 'antigravity', 'opencode'],
+	);
+	assert.deepEqual(
 		Object.fromEntries(
-			HARNESSES.map((harness) => [harness.id, harness.createProvider().id]),
+			HARNESSES.filter(({ id }) => id !== 'opencode').map((harness) => [
+				harness.id,
+				harness.createProvider().id,
+			]),
 		),
 		{
 			'claude-code': 'claude-code',
@@ -111,6 +129,224 @@ test('each harness is backed by its own library provider', () => {
 			antigravity: 'antigravity-cli',
 		},
 	);
+});
+
+test('the OpenCode harness is backed by the library opencode provider', () => {
+	const opencode = HARNESSES.find(({ id }) => id === 'opencode');
+	assert.equal(opencode.displayName, 'OpenCode');
+	assert.equal(opencode.createProvider().id, 'opencode');
+});
+
+/** Claude Code on the memory provider; every other harness on an idle fake. */
+function quietHarnesses() {
+	const { harnesses } = memoryHarnesses();
+	return harnesses.map((harness) =>
+		harness.id === 'claude-code'
+			? harness
+			: {
+					...harness,
+					createProvider: () => ({
+						id: `fake-${harness.id}`,
+						harness: harness.displayName,
+						watch: () => () => {},
+						async *list() {},
+						async *inspect() {},
+					}),
+				},
+	);
+}
+
+/**
+ * A library whose instances carry fake terminal hints that record every call,
+ * tagged with the instance's provider.
+ */
+function recordingTerminals({ failAttach = () => false } = {}) {
+	const calls = [];
+	const createInstance = (options) => {
+		const instance = AllYourAgents(options);
+		const provider = options.providers[0].id;
+		instance.terminals = {
+			attach(terminal) {
+				if (failAttach(terminal)) throw new Error('attach failed');
+				calls.push(['attach', provider, terminal]);
+				return {
+					osc(code, payload) {
+						calls.push(['osc', provider, terminal.id, code, payload]);
+					},
+					close() {
+						calls.push(['close', provider, terminal.id]);
+					},
+				};
+			},
+		};
+		return instance;
+	};
+	return { calls, createInstance };
+}
+
+test('terminal program status reaches each library instance through its terminal handles', async (t) => {
+	const harnesses = quietHarnesses();
+	const { calls, createInstance } = recordingTerminals();
+	const harness = await start(t, {
+		harnesses,
+		enabledHarnesses: ['claude-code', 'grok'],
+		createInstance,
+	});
+	assert.equal(
+		harness.terminalProgramStatusSubscriptions(SOURCE),
+		2,
+		'one subscription per library instance',
+	);
+	harness.terminalProgramStatus(
+		{ terminal: 't-1', shellPid: 4242, payload: 'state=working:app=opencode' },
+		SOURCE,
+	);
+	harness.terminalProgramStatus(
+		{ terminal: 't-1', shellPid: 4242, payload: 'state=working:id=ses_1' },
+		SOURCE,
+	);
+	harness.terminalProgramStatus(
+		{ terminal: 't-2', payload: 'state=idle' },
+		SOURCE,
+	);
+	harness.terminalProgramStatus({ terminal: 't-1', closed: true }, SOURCE);
+	harness.terminalProgramStatus({ terminal: 't-9', closed: true }, SOURCE);
+	harness.terminalProgramStatus(
+		{ terminal: 't-1', shellPid: 5151, payload: 'state=idle' },
+		SOURCE,
+	);
+	const memoryId = harnesses[0].createProvider().id;
+	for (const provider of [memoryId, 'fake-grok'])
+		assert.deepEqual(
+			calls.filter((call) => call[1] === provider),
+			[
+				['attach', provider, { id: 't-1', pid: 4242 }],
+				['osc', provider, 't-1', 7501, 'state=working:app=opencode'],
+				['osc', provider, 't-1', 7501, 'state=working:id=ses_1'],
+				['attach', provider, { id: 't-2' }],
+				['osc', provider, 't-2', 7501, 'state=idle'],
+				['close', provider, 't-1'],
+				['attach', provider, { id: 't-1', pid: 5151 }],
+				['osc', provider, 't-1', 7501, 'state=idle'],
+			],
+			provider,
+		);
+});
+
+test('a library instance stops hearing terminals when its harness is switched off or the source stops', async (t) => {
+	const harnesses = quietHarnesses();
+	const { calls, createInstance } = recordingTerminals();
+	const harness = await start(t, {
+		harnesses,
+		enabledHarnesses: ['claude-code', 'grok'],
+		createInstance,
+	});
+	assert.equal(harness.terminalProgramStatusSubscriptions(SOURCE), 2);
+	harness.setEnabledHarnesses(['claude-code'], SOURCE);
+	await harness.waitFor(
+		(h) => h.terminalProgramStatusSubscriptions(SOURCE) === 1,
+	);
+	harness.terminalProgramStatus(
+		{ terminal: 't', payload: 'state=idle' },
+		SOURCE,
+	);
+	assert.deepEqual(
+		calls.filter((call) => call[0] === 'osc').map((call) => call[1]),
+		[harnesses[0].createProvider().id],
+	);
+	harness.stop(SOURCE);
+	assert.equal(harness.terminalProgramStatusSubscriptions(SOURCE), 0);
+});
+
+test('a terminal first seen without its shell pid is attached again once the pid is known', async (t) => {
+	const harnesses = quietHarnesses();
+	const { calls, createInstance } = recordingTerminals();
+	const harness = await start(t, { harnesses, createInstance });
+	harness.terminalProgramStatus(
+		{ terminal: 't', payload: 'state=idle:app=opencode' },
+		SOURCE,
+	);
+	harness.terminalProgramStatus(
+		{ terminal: 't', shellPid: 77, payload: 'state=working:id=ses_1' },
+		SOURCE,
+	);
+	harness.terminalProgramStatus(
+		{ terminal: 't', shellPid: 77, payload: 'state=clear:id=ses_1' },
+		SOURCE,
+	);
+	const provider = harnesses[0].createProvider().id;
+	assert.deepEqual(calls, [
+		['attach', provider, { id: 't' }],
+		['osc', provider, 't', 7501, 'state=idle:app=opencode'],
+		['attach', provider, { id: 't', pid: 77 }],
+		['osc', provider, 't', 7501, 'state=working:id=ses_1'],
+		['osc', provider, 't', 7501, 'state=clear:id=ses_1'],
+	]);
+});
+
+test('a harness switched on later receives the records terminals already reported', async (t) => {
+	const harnesses = quietHarnesses();
+	const { calls, createInstance } = recordingTerminals();
+	const harness = await start(t, {
+		harnesses,
+		enabledHarnesses: ['claude-code'],
+		createInstance,
+	});
+	harness.terminalProgramStatus(
+		{ terminal: 't', shellPid: 42, payload: 'state=idle:app=opencode' },
+		SOURCE,
+	);
+	harness.terminalProgramStatus(
+		{
+			terminal: 't',
+			shellPid: 42,
+			payload: 'state=working:id=ses_1:app=opencode',
+		},
+		SOURCE,
+	);
+	harness.setEnabledHarnesses(['claude-code', 'grok'], SOURCE);
+	await harness.waitFor(
+		(h) => h.terminalProgramStatusSubscriptions(SOURCE) === 2,
+	);
+	assert.deepEqual(
+		calls.filter((call) => call[1] === 'fake-grok'),
+		[
+			['attach', 'fake-grok', { id: 't', pid: 42 }],
+			['osc', 'fake-grok', 't', 7501, 'state=idle:app=opencode'],
+			['osc', 'fake-grok', 't', 7501, 'state=working:id=ses_1:app=opencode'],
+		],
+	);
+});
+
+test('a record the library refuses never stops the next one', async (t) => {
+	const harnesses = quietHarnesses();
+	const { calls, createInstance } = recordingTerminals({
+		failAttach: ({ id }) => id === 'bad',
+	});
+	const harness = await start(t, { harnesses, createInstance });
+	harness.terminalProgramStatus(
+		{ terminal: 'bad', payload: 'state=idle' },
+		SOURCE,
+	);
+	harness.terminalProgramStatus(
+		{ terminal: 'good', payload: 'state=idle' },
+		SOURCE,
+	);
+	assert.deepEqual(
+		calls.map((call) => call[0]),
+		['attach', 'osc'],
+	);
+});
+
+test('a library without terminal hints is not subscribed', async (t) => {
+	const harness = await start(t, {
+		harnesses: quietHarnesses(),
+		createInstance: (options) =>
+			Object.defineProperty(AllYourAgents(options), 'terminals', {
+				value: undefined,
+			}),
+	});
+	assert.equal(harness.terminalProgramStatusSubscriptions(SOURCE), 0);
 });
 
 test('the library runs only the providers whose harness is switched on', async (t) => {
@@ -840,4 +1076,56 @@ test('a provider error while live is a diagnostic and the harness stays live', a
 	assert.equal(held.grok.launches.length, 1);
 	assert.doesNotMatch(JSON.stringify(harness.diagnostics()), /secret/u);
 	harness.assertConformant();
+});
+
+test('an OpenCode session named in a terminal is published with its TUI pid', async (t) => {
+	const { createOpenCodeFixtureDriver } = await import(
+		'@markwylde/all-your-agents/testing'
+	);
+	const dataDir = await mkdtemp(join(tmpdir(), 'terminay-opencode-'));
+	t.after(() => rm(dataDir, { recursive: true, force: true }));
+	const driver = createOpenCodeFixtureDriver({ dataDir });
+	await driver.init();
+	const id = await driver.createSession({ cwd: '/work/app', title: 'Fix it' });
+	driver.processes.tui(7001, '/dev/pts/7', 7000);
+	const harnesses = HARNESSES.map((harness) =>
+		harness.id === 'opencode'
+			? { ...harness, createProvider: () => library.opencode({ dataDir }) }
+			: harness,
+	);
+	const harness = await start(t, {
+		harnesses,
+		enabledHarnesses: ['opencode'],
+		createInstance: (options) =>
+			AllYourAgents({
+				...options,
+				sqlite: undefined,
+				processes: driver.processes,
+			}),
+	});
+	const payloads = driver.payloads(id);
+	await driver.startTurn(id, 'go');
+	for (const payload of [payloads.rootWorking, payloads.working])
+		harness.terminalProgramStatus(
+			{ terminal: 't-1', shellPid: 7000, payload },
+			SOURCE,
+		);
+	await harness.waitFor((h) => h.sessions().some((s) => s.id === id));
+	const session = harness.sessions().find((s) => s.id === id);
+	assert.equal(session.harness, 'opencode');
+	assert.equal(session.pid, 7001);
+	assert.equal(session.cwd, '/work/app');
+
+	await driver.reply(id, 'done');
+	await driver.endTurn(id);
+	harness.terminalProgramStatus(
+		{ terminal: 't-1', shellPid: 7000, payload: payloads.cleared },
+		SOURCE,
+	);
+	await harness.waitFor(
+		(h) => h.sessions().find((s) => s.id === id)?.status === 'idle',
+	);
+
+	harness.terminalProgramStatus({ terminal: 't-1', closed: true }, SOURCE);
+	await harness.waitFor((h) => !h.sessions().some((s) => s.id === id));
 });

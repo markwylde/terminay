@@ -64,8 +64,8 @@ test('shows selected-server extensions and installs an uploaded extension', asyn
   // Each harness is a switch in the card named Agents.
   const agents = agentsCard.getByRole('form', { name: 'Agents', exact: true })
   const harnessSwitches = agents.locator('[data-harness-switch]').getByRole('switch')
-  await expect(harnessSwitches).toHaveCount(5)
-  for (const harness of ['Claude Code', 'Codex', 'Grok', 'oh-my-pi', 'Antigravity']) {
+  await expect(harnessSwitches).toHaveCount(6)
+  for (const harness of ['Claude Code', 'Codex', 'Grok', 'oh-my-pi', 'Antigravity', 'OpenCode']) {
     await expect(settingsSwitch(agents, harness)).toBeChecked()
   }
   // A harness switch is a persisted server setting: it survives reopening Settings.

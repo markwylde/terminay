@@ -8,6 +8,7 @@ import {
   defineExtension,
   defineMcpInstallTarget,
   defineSessionSource,
+  EXTENSION_LIMITS,
   validAgentManifestFixture,
 } from "../dist/index.js";
 import { createAgentExtensionHarness } from "../dist/testing.js";
@@ -224,6 +225,54 @@ test("readiness replaces the last report, is bounded to declared harnesses, and 
   const ended = harness.violations().length;
   publisher.readiness({ pending: [first], failed: [] });
   assert.equal(harness.violations().length, ended, "a stopped source is not heard");
+  await harness.dispose();
+});
+
+test("terminal program status reaches subscribers until they dispose or the source stops", async () => {
+  let subscribe;
+  const harness = await createAgentExtensionHarness(sourceExtension((context) => { subscribe = context.onTerminalProgramStatus; }), { manifest });
+  await harness.start(sourceId);
+  assert.equal(EXTENSION_LIMITS.terminalProgramStatusPayloadBytes, 4096);
+  const first = [];
+  const second = [];
+  const one = subscribe((event) => first.push(event));
+  subscribe((event) => second.push(event));
+  assert.equal(harness.terminalProgramStatusSubscriptions(), 2);
+  const record = { terminal: "t-1", shellPid: 4242, payload: "state=working:id=ses_1:app=opencode" };
+  harness.terminalProgramStatus(record);
+  harness.terminalProgramStatus({ terminal: "t-1", payload: "x".repeat(4097) });
+  one.dispose();
+  harness.terminalProgramStatus({ terminal: "t-1", closed: true });
+  assert.deepEqual(first, [record]);
+  assert.deepEqual(second, [record, { terminal: "t-1", closed: true }]);
+  harness.stop();
+  assert.equal(harness.terminalProgramStatusSubscriptions(), 0);
+  await harness.dispose();
+});
+
+test("the harness replays terminal program status to a late subscription by the host's rules", async () => {
+  let subscribe;
+  const harness = await createAgentExtensionHarness(sourceExtension((context) => { subscribe = context.onTerminalProgramStatus; }), { manifest });
+  await harness.start(sourceId);
+  for (const payload of ["state=idle:app=opencode", "state=working:id=ses_1", "state=clear:id=ses_1", "?:states=idle", "state=clear:id=", "app=opencode"])
+    harness.terminalProgramStatus({ terminal: "t-1", shellPid: 7, payload });
+  harness.terminalProgramStatus({ terminal: "t-2", payload: "state=working:id=a" });
+  harness.terminalProgramStatus({ terminal: "t-2", payload: "state=clear" });
+  harness.terminalProgramStatus({ terminal: "t-3", payload: "state=idle" });
+  harness.terminalProgramStatus({ terminal: "t-3", closed: true });
+  for (let index = 0; index < 70; index += 1) harness.terminalProgramStatus({ terminal: "t-4", payload: `state=working:id=s${index}` });
+  const seen = [];
+  subscribe((event) => seen.push(event));
+  assert.deepEqual(seen.slice(0, 3), [
+    { terminal: "t-1", shellPid: 7, payload: "state=idle:app=opencode" },
+    { terminal: "t-1", shellPid: 7, payload: "state=clear:id=ses_1" },
+    { terminal: "t-2", payload: "state=clear" },
+  ]);
+  const children = seen.slice(3).map(({ payload }) => payload);
+  assert.equal(children.length, 64);
+  assert.equal(children[0], "state=working:id=s6");
+  harness.terminalProgramStatus({ terminal: "t-1", payload: "state=working:id=ses_2" });
+  assert.deepEqual(seen.at(-1), { terminal: "t-1", shellPid: 7, payload: "state=working:id=ses_2" });
   await harness.dispose();
 });
 

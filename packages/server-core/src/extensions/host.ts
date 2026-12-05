@@ -51,6 +51,7 @@ import {
 	type WorktreeInsightSourceContribution,
 } from '@terminay/extension-api';
 import { BotAgentRuntimeHost } from '@terminay/extension-api/testing';
+import type { TerminalProgramStatusDelivery } from '../activity/programStatusRelay.js';
 import { validateExtensionLaunchDescriptor } from './descriptor.js';
 import {
 	type ExtensionErrorDetail,
@@ -86,6 +87,10 @@ import type {
 	ExtensionForgeBroker,
 	ExtensionWorktreeBroker,
 } from './types.js';
+
+/** A source subscribes once per library instance it runs; this bounds a
+ * child that subscribes in a loop. */
+const MAX_TERMINAL_STATUS_SUBSCRIPTIONS_PER_SOURCE = 32;
 
 interface PendingCall {
 	readonly resolve: (value: unknown) => void;
@@ -226,6 +231,12 @@ export class ExtensionHost {
 	 * earlier run are dropped, and that run's result changes nothing. */
 	private readonly runningSources = new Map<string, number>();
 	private sourceRuns = 0;
+	/** Each running source's terminal program status subscriptions, by the
+	 * child's subscription id. Ended with the source however it ends. */
+	private readonly terminalStatusSubscriptions = new Map<
+		string,
+		Map<string, () => void>
+	>();
 	private worktreeInsightSources: readonly WorktreeInsightSourceContribution[] =
 		Object.freeze([]);
 	/** Worktree insight sources the host started and has not yet seen stop. */
@@ -638,6 +649,7 @@ export class ExtensionHost {
 			// hold up the next attempt.
 			if (this.runningSources.get(sourceId) === run) {
 				this.runningSources.delete(sourceId);
+				this.endTerminalStatus(sourceId);
 				this.cancelSource(sourceId);
 			}
 			throw error;
@@ -1289,6 +1301,7 @@ export class ExtensionHost {
 	/** A source ends exactly once however it ends, and the bridge forgets its
 	 * sessions then. */
 	private sourceStopped(sourceId: string): void {
+		this.endTerminalStatus(sourceId);
 		if (!this.runningSources.delete(sourceId)) return;
 		try {
 			this.options.agents?.sourceStopped?.({
@@ -1459,6 +1472,14 @@ export class ExtensionHost {
 		}
 		if (message.kind === 'agent.source.readiness') {
 			this.handleSessionReadiness(message);
+			return;
+		}
+		if (message.kind === 'agent.source.terminal.subscribe') {
+			this.handleTerminalStatusSubscribe(message);
+			return;
+		}
+		if (message.kind === 'agent.source.terminal.dispose') {
+			this.handleTerminalStatusDispose(message);
 			return;
 		}
 		if (message.kind === 'language.diagnostics') {
@@ -1773,6 +1794,108 @@ export class ExtensionHost {
 		}
 	}
 
+	/**
+	 * Subscribe a running source to terminal program status. Records and close
+	 * notices go to the child as they arrive, replay first; nothing else of a
+	 * terminal does. A subscription ends on dispose and with its source.
+	 */
+	private handleTerminalStatusSubscribe(frame: ChildFrame): void {
+		const payload = record(frame.payload);
+		const sourceId = boundedId(payload?.sourceId);
+		const subscription = boundedId(payload?.subscription);
+		if (
+			sourceId === undefined ||
+			subscription === undefined ||
+			!this.isCurrentRun(sourceId, payload?.run) ||
+			this.descriptor?.permissions.includes('agent-observation') !== true
+		)
+			return;
+		let subscriptions = this.terminalStatusSubscriptions.get(sourceId);
+		if (subscriptions?.has(subscription) === true) {
+			this.protocolViolation('terminal program status subscription repeated');
+			return;
+		}
+		if (
+			(subscriptions?.size ?? 0) >= MAX_TERMINAL_STATUS_SUBSCRIPTIONS_PER_SOURCE
+		) {
+			this.protocolViolation('too many terminal program status subscriptions');
+			return;
+		}
+		const forward = (delivery: TerminalProgramStatusDelivery): void => {
+			if (this.terminalStatusSubscriptions.get(sourceId) !== subscriptions)
+				return;
+			this.send({
+				protocolVersion: EXTENSION_HOST_PROTOCOL_VERSION,
+				kind:
+					'closed' in delivery
+						? 'agent.source.terminal.close'
+						: 'agent.source.terminal.record',
+				id: `${this.extensionId}:${++this.sequence}`,
+				payload: { sourceId, subscription, ...delivery },
+			});
+		};
+		if (subscriptions === undefined) {
+			subscriptions = new Map();
+			this.terminalStatusSubscriptions.set(sourceId, subscriptions);
+		}
+		const held = subscriptions;
+		// Held before subscribing, so the replay delivered during the call
+		// already reaches the child.
+		held.set(subscription, () => undefined);
+		let unsubscribe: (() => void) | undefined;
+		try {
+			unsubscribe = this.options.agents?.subscribeTerminalProgramStatus?.(
+				{ extensionId: this.extensionId, sourceId },
+				forward,
+			);
+		} catch {
+			unsubscribe = undefined;
+		}
+		if (unsubscribe === undefined || !held.has(subscription)) {
+			// Refused, or ended while it was replaying: hold no slot for it.
+			held.delete(subscription);
+			if (
+				held.size === 0 &&
+				this.terminalStatusSubscriptions.get(sourceId) === held
+			)
+				this.terminalStatusSubscriptions.delete(sourceId);
+			unsubscribe?.();
+			return;
+		}
+		held.set(subscription, unsubscribe);
+	}
+
+	private handleTerminalStatusDispose(frame: ChildFrame): void {
+		const payload = record(frame.payload);
+		const sourceId = boundedId(payload?.sourceId);
+		const subscription = boundedId(payload?.subscription);
+		if (
+			sourceId === undefined ||
+			subscription === undefined ||
+			!this.isCurrentRun(sourceId, payload?.run)
+		)
+			return;
+		const subscriptions = this.terminalStatusSubscriptions.get(sourceId);
+		const unsubscribe = subscriptions?.get(subscription);
+		if (subscriptions === undefined || unsubscribe === undefined) return;
+		subscriptions.delete(subscription);
+		unsubscribe();
+	}
+
+	private endTerminalStatus(sourceId: string): void {
+		const subscriptions = this.terminalStatusSubscriptions.get(sourceId);
+		if (subscriptions === undefined) return;
+		this.terminalStatusSubscriptions.delete(sourceId);
+		for (const unsubscribe of subscriptions.values()) {
+			try {
+				unsubscribe();
+			} catch {
+				/* an ended subscription cannot affect the host */
+			}
+		}
+		subscriptions.clear();
+	}
+
 	private handleSessionReadiness(frame: ChildFrame): void {
 		const payload = record(frame.payload);
 		const sourceId = boundedId(payload?.sourceId);
@@ -1908,6 +2031,9 @@ export class ExtensionHost {
 		// nothing it still owed can arrive afterwards, so settle it all here.
 		this.terminateChild();
 		this.rejectPending(error);
+		// The child's exit is no longer observed, so its sources end here.
+		for (const sourceId of [...this.runningSources.keys()])
+			this.sourceStopped(sourceId);
 		this.setState({
 			extensionId: this.extensionId,
 			state: 'quarantined',

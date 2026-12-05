@@ -33,7 +33,9 @@ Every harness the built-in agents extension reports SHALL have Electron end-to-e
 - a session in a subdirectory of the project
 - a session in a linked worktree outside the project root
 - a session outside the project, which is not shown
-- a session owned by a process outside every Terminay terminal, which is shown as External
+- a session owned by a process outside every Terminay terminal, which is shown as External, except for a harness whose sessions are live only through records its process writes to a Terminay terminal, such as OpenCode
+
+For such a harness the fixture SHALL write those records from a process inside the terminal, as the CLI does.
 
 #### Scenario: Ordinary end-to-end run
 
@@ -64,3 +66,8 @@ Every harness the built-in agents extension reports SHALL have Electron end-to-e
 
 - **WHEN** a reported harness has no Agents-pane coverage
 - **THEN** it is treated as unverified at the application surface
+
+#### Scenario: Harness live only through terminal records
+
+- **WHEN** the OpenCode coverage runs
+- **THEN** a stand-in process inside a terminal writes OpenCode's OSC 7501 records for a fixture session, the Agents pane shows that session bound to the terminal, and no External case is asserted

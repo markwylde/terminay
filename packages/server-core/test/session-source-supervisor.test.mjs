@@ -8,6 +8,7 @@ import {
 	SessionSourceBridge,
 	SessionSourceSupervisor,
 	TerminalActivityService,
+	TerminalProgramStatusRelay,
 } from '../dist/index.js';
 
 const sourceId = 'com.terminay.builtin-agents/agents';
@@ -418,4 +419,77 @@ test('a failed harness is relaunched with growing delays that flapping does not 
 	await f.ready({ pending: [], failed: [] });
 	await f.ready({ pending: [], failed: ['grok'] });
 	assert.equal(f.timers.delays.at(-1), 1_000);
+});
+
+test('only a running source of its own extension subscribes to terminal program status', async () => {
+	const { supervisor, hosts } = await fixture();
+	const relay = new TerminalProgramStatusRelay();
+	relay.record('t', 'state=working:id=ses_1', 42);
+	supervisor.bindTerminalProgramStatus(relay);
+	const extensionId = 'com.terminay.builtin-agents';
+	const seen = [];
+	const listener = (delivery) => seen.push(delivery);
+	assert.equal(
+		supervisor.subscribeTerminalProgramStatus(
+			{ extensionId, sourceId },
+			listener,
+		),
+		undefined,
+		'not running yet',
+	);
+	hosts.publish([{ extensionId, contribution }]);
+	await supervisor.reconcile();
+	assert.equal(
+		supervisor.subscribeTerminalProgramStatus(
+			{ extensionId: 'someone.else', sourceId },
+			listener,
+		),
+		undefined,
+	);
+	const unsubscribe = supervisor.subscribeTerminalProgramStatus(
+		{ extensionId, sourceId },
+		listener,
+	);
+	assert.equal(typeof unsubscribe, 'function');
+	assert.deepEqual(seen, [
+		{ terminal: 't', shellPid: 42, payload: 'state=working:id=ses_1' },
+	]);
+	unsubscribe();
+	relay.record('t', 'state=idle');
+	assert.equal(seen.length, 1);
+	await supervisor.dispose();
+	assert.equal(
+		supervisor.subscribeTerminalProgramStatus(
+			{ extensionId, sourceId },
+			listener,
+		),
+		undefined,
+	);
+});
+
+test('a subscription made before terminals are bound is wired up when they are', async () => {
+	const { supervisor, hosts } = await fixture();
+	const extensionId = 'com.terminay.builtin-agents';
+	hosts.publish([{ extensionId, contribution }]);
+	await supervisor.reconcile();
+	const seen = [];
+	const unsubscribe = supervisor.subscribeTerminalProgramStatus(
+		{ extensionId, sourceId },
+		(delivery) => seen.push(delivery.payload),
+	);
+	const dropped = supervisor.subscribeTerminalProgramStatus(
+		{ extensionId, sourceId },
+		() => assert.fail('an unsubscribed listener is never wired up'),
+	);
+	dropped();
+	const relay = new TerminalProgramStatusRelay();
+	relay.record('t', 'state=working:id=ses_1');
+	supervisor.bindTerminalProgramStatus(relay);
+	assert.deepEqual(seen, ['state=working:id=ses_1'], 'replay on binding');
+	relay.record('t', 'state=idle');
+	assert.deepEqual(seen, ['state=working:id=ses_1', 'state=idle']);
+	unsubscribe();
+	relay.record('t', 'state=clear');
+	assert.equal(seen.length, 2);
+	await supervisor.dispose();
 });

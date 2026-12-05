@@ -10,6 +10,7 @@ import type {
 	TerminalLauncherContribution,
 	WorktreeInsightSourceContribution,
 } from '@terminay/extension-api';
+import type { TerminalProgramStatusListener } from '../activity/programStatusRelay.js';
 
 export type ExtensionHostState =
 	| 'stopped'
@@ -136,6 +137,15 @@ export interface ExtensionAgentBroker {
 	sourceStopped?(
 		request: Readonly<{ extensionId: string; sourceId: string }>,
 	): void;
+	/**
+	 * Subscribe a running source to terminal program status: replay first,
+	 * then live. Returns the unsubscribe, or `undefined` when the source may
+	 * not subscribe.
+	 */
+	subscribeTerminalProgramStatus?(
+		request: Readonly<{ extensionId: string; sourceId: string }>,
+		listener: TerminalProgramStatusListener,
+	): (() => void) | undefined;
 }
 
 /**

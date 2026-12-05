@@ -119,6 +119,8 @@ interface MutableSession {
 	};
 	readonly checkpointQueue: CheckpointOutputChunk[];
 	readonly checkpointDrainWaiters: Set<() => void>;
+	/** True while an adopted session's holder delivers its retained output. */
+	deliveringRetained?: boolean;
 }
 
 interface InactivityWaiter {
@@ -1111,7 +1113,14 @@ export class TerminalService {
 			if (options.presentationError !== undefined)
 				this.presentationCheckpoints?.invalidateSession(identity);
 		}
-		this.attachProcess(mutable, options.process);
+		// The holder delivers what it retained as soon as a listener attaches
+		// (SessionHolderClient.attach), so that output is marked retained.
+		mutable.deliveringRetained = true;
+		try {
+			this.attachProcess(mutable, options.process);
+		} finally {
+			mutable.deliveringRetained = false;
+		}
 		// The process has just delivered everything the holder retained. Until
 		// the checkpoint authority has taken it all in, no checkpoint shows the
 		// screen the session was left on.
@@ -1460,6 +1469,28 @@ export class TerminalService {
 	}
 
 	/**
+	 * Server-internal: answer a terminal query a program sent, as a terminal
+	 * emulator does. Not part of the application protocol. The reply is not
+	 * user input, so input listeners and the session lifecycle are not told.
+	 * A session without a live process is skipped silently.
+	 */
+	async answerTerminalQuery(
+		identity: TerminalIdentity,
+		reply: Uint8Array,
+	): Promise<void> {
+		const mutable = this.sessionsById.get(identity.sessionId);
+		if (mutable === undefined || mutable.status !== 'running') return;
+		this.assertIdentity(mutable, identity);
+		if (
+			mutable.process === undefined ||
+			reply.byteLength === 0 ||
+			reply.byteLength > this.limits.maxInputBytes
+		)
+			return;
+		await mutable.process.write(copyBytes(reply));
+	}
+
+	/**
 	 * Resolve after a session has produced no non-empty PTY output for the
 	 * requested period and nothing holds it open. Input, resize, focus, and
 	 * client attachment do not count as activity. Terminal exit resolves
@@ -1795,7 +1826,13 @@ export class TerminalService {
 			mutable.replay.push(chunk);
 			mutable.replayFrom =
 				mutable.replay.first?.position ?? mutable.outputPosition;
-			const event = outputEvent(mutable, chunk, position, false);
+			const event = outputEvent(
+				mutable,
+				chunk,
+				position,
+				false,
+				mutable.deliveringRetained === true,
+			);
 			// Raw history already represented by the host seed stays raw; it must
 			// not reset the restored emulator by being interpreted twice.
 			const seedThrough = mutable.presentationSeedThrough ?? 0;
@@ -2509,6 +2546,7 @@ function outputEvent(
 	chunk: ReplayChunk,
 	position: number,
 	replay: boolean,
+	retained = false,
 ): TerminalOutputEvent {
 	const start = Math.max(chunk.position, position);
 	const offset = start - chunk.position;
@@ -2521,6 +2559,7 @@ function outputEvent(
 		bytes,
 		data: bytes,
 		replay,
+		...(retained ? { retained: true as const } : {}),
 	});
 }
 

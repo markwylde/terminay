@@ -49,6 +49,7 @@ import type {
 	McpServerCommand,
 	ProviderVaultBinding,
 	ProviderVaultBroker,
+	TerminalProgramStatusEvent,
 	TerminayExtension,
 	TerminayExtensionManifest,
 } from './types.js';
@@ -270,6 +271,23 @@ export interface AgentExtensionHarness {
 		enabledHarnesses: readonly string[],
 		sourceId?: string,
 	): void;
+	/**
+	 * Delivers a terminal program status record or close notice to a running
+	 * source's subscribers, as the host does, and keeps the host's replay
+	 * state: a later subscription first receives each terminal's latest root
+	 * record and latest record per child id (a root `state=clear` drops the
+	 * children, at most 64 child ids), and a close notice discards the
+	 * terminal. A payload the host would not forward is dropped: one over
+	 * `EXTENSION_LIMITS.terminalProgramStatusPayloadBytes`, one starting with
+	 * `?`, one without a known `state`, or one with an empty `id`. Since API
+	 * 3.9.
+	 */
+	terminalProgramStatus(
+		event: TerminalProgramStatusEvent,
+		sourceId?: string,
+	): void;
+	/** How many terminal program status subscriptions a running source holds. */
+	terminalProgramStatusSubscriptions(sourceId?: string): number;
 	/** Aborts a running source's signal, as disabling agent status does. */
 	stop(sourceId?: string): void;
 	/** The live sessions the host would hold for a source, by id. */
@@ -387,6 +405,116 @@ interface RunningSource {
 	listeners: Set<(enabled: readonly string[]) => void>;
 	live: Map<string, AgentSessionSnapshot>;
 	readiness?: AgentSessionSourceReadiness;
+	terminalListeners: Set<(event: TerminalProgramStatusEvent) => void>;
+}
+
+function deliverTerminalStatus(
+	listener: (event: TerminalProgramStatusEvent) => void,
+	event: TerminalProgramStatusEvent,
+): void {
+	try {
+		listener(event);
+	} catch {
+		/* the host isolates a listener's failure */
+	}
+}
+
+const TERMINAL_PROGRAM_STATES: ReadonlySet<string> = new Set([
+	'idle',
+	'working',
+	'done',
+	'blocked',
+	'error',
+	'clear',
+]);
+/** Child ids the host keeps per terminal for replay. */
+const TERMINAL_PROGRAM_STATUS_CHILD_IDS = 64;
+
+/**
+ * The host's per-terminal replay state, by the same rules: `:`-separated
+ * pairs split at their first `=`, nothing trimmed, only `id` and `state` read.
+ */
+class TerminalProgramStatusReplay {
+	private readonly terminals = new Map<
+		string,
+		{ shellPid?: number; root?: string; children: Map<string, string> }
+	>();
+
+	/** Apply one event; returns what subscribers receive, or nothing. */
+	apply(
+		event: TerminalProgramStatusEvent,
+	): TerminalProgramStatusEvent | undefined {
+		if ('closed' in event) {
+			this.terminals.delete(event.terminal);
+			return Object.freeze({ terminal: event.terminal, closed: true });
+		}
+		const { payload } = event;
+		if (
+			new TextEncoder().encode(payload).byteLength >
+			EXTENSION_LIMITS.terminalProgramStatusPayloadBytes
+		)
+			return undefined;
+		const fields = terminalProgramStatusFields(payload);
+		if (fields === undefined) return undefined;
+		let terminal = this.terminals.get(event.terminal);
+		if (terminal === undefined) {
+			terminal = { children: new Map() };
+			this.terminals.set(event.terminal, terminal);
+		}
+		if (event.shellPid !== undefined) terminal.shellPid = event.shellPid;
+		if (fields.id === undefined) {
+			terminal.root = payload;
+			if (fields.state === 'clear') terminal.children.clear();
+		} else {
+			terminal.children.delete(fields.id);
+			terminal.children.set(fields.id, payload);
+			if (terminal.children.size > TERMINAL_PROGRAM_STATUS_CHILD_IDS) {
+				const stalest = terminal.children.keys().next().value;
+				if (stalest !== undefined) terminal.children.delete(stalest);
+			}
+		}
+		return statusRecord(event.terminal, terminal.shellPid, payload);
+	}
+
+	/** Each terminal's replay, root before children. */
+	*events(): Generator<TerminalProgramStatusEvent> {
+		for (const [id, terminal] of this.terminals) {
+			if (terminal.root !== undefined)
+				yield statusRecord(id, terminal.shellPid, terminal.root);
+			for (const payload of terminal.children.values())
+				yield statusRecord(id, terminal.shellPid, payload);
+		}
+	}
+}
+
+function statusRecord(
+	terminal: string,
+	shellPid: number | undefined,
+	payload: string,
+): TerminalProgramStatusEvent {
+	return Object.freeze(
+		shellPid === undefined
+			? { terminal, payload }
+			: { terminal, shellPid, payload },
+	);
+}
+
+function terminalProgramStatusFields(
+	payload: string,
+): { id?: string; state: string } | undefined {
+	if (payload.startsWith('?')) return undefined;
+	const fields = new Map<string, string>();
+	for (const pair of payload.split(':')) {
+		const equals = pair.indexOf('=');
+		if (equals <= 0) continue;
+		fields.set(pair.slice(0, equals), pair.slice(equals + 1));
+	}
+	const state = fields.get('state');
+	if (state === undefined || !TERMINAL_PROGRAM_STATES.has(state))
+		return undefined;
+	const id = fields.get('id');
+	if (id === undefined) return { state };
+	return id === '' ? undefined : { id, state };
 }
 
 /**
@@ -683,11 +811,16 @@ export async function createAgentExtensionHarness(
 		}
 	}
 
+	const terminalReplay = new TerminalProgramStatusReplay();
+
 	async function release(reason: ExtensionReleaseReason): Promise<void> {
 		void reason;
 		released = true;
 		botAgents.deactivate();
-		for (const state of running.values()) state.controller.abort();
+		for (const state of running.values()) {
+			state.controller.abort();
+			state.terminalListeners.clear();
+		}
 		running.clear();
 		for (const session of [...openChats]) await session.close();
 		openChats.clear();
@@ -724,6 +857,7 @@ export async function createAgentExtensionHarness(
 				enabled: new Set(enabled),
 				listeners: new Set(),
 				live: new Map(),
+				terminalListeners: new Set(),
 			};
 			running.set(id, state);
 			await sources.get(id)?.start({
@@ -738,7 +872,38 @@ export async function createAgentExtensionHarness(
 						},
 					};
 				},
+				onTerminalProgramStatus(listener) {
+					if (typeof listener !== 'function')
+						throw new TypeError(
+							'terminal program status listener must be a function',
+						);
+					// Each subscription is its own, so one listener may hold two.
+					const subscription = (event: TerminalProgramStatusEvent): void =>
+						listener(event);
+					if (!state.controller.signal.aborted) {
+						for (const event of terminalReplay.events())
+							deliverTerminalStatus(subscription, event);
+						state.terminalListeners.add(subscription);
+					}
+					return {
+						dispose(): void {
+							state.terminalListeners.delete(subscription);
+						},
+					};
+				},
 			});
+		},
+		terminalProgramStatus(event, sourceId) {
+			const id = pickSource(sourceId);
+			const state = running.get(id);
+			if (!state) throw new Error(`Source is not running: ${id}`);
+			const delivered = terminalReplay.apply(event);
+			if (delivered === undefined) return;
+			for (const listener of [...state.terminalListeners])
+				deliverTerminalStatus(listener, delivered);
+		},
+		terminalProgramStatusSubscriptions(sourceId) {
+			return running.get(pickSource(sourceId))?.terminalListeners.size ?? 0;
 		},
 		setEnabledHarnesses(enabledHarnesses, sourceId) {
 			const id = pickSource(sourceId);
@@ -760,6 +925,7 @@ export async function createAgentExtensionHarness(
 		stop(sourceId) {
 			const id = pickSource(sourceId);
 			running.get(id)?.controller.abort();
+			running.get(id)?.terminalListeners.clear();
 			running.delete(id);
 			notify();
 		},

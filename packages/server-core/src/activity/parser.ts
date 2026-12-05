@@ -1,7 +1,9 @@
-import type {
-	CommandPhase,
-	ProgressState,
-	TerminalActivitySignal,
+import { programStatusFields } from './programStatusRelay.js';
+import {
+	type CommandPhase,
+	PROGRAM_STATUS_PAYLOAD_MAX_BYTES,
+	type ProgressState,
+	type TerminalActivitySignal,
 } from './types.js';
 
 export interface TerminalSignalParserOptions {
@@ -175,7 +177,21 @@ function decodeOsc(payload: string): TerminalActivitySignal | null {
 	if (identifier === '9') return decodeOsc9(body);
 	if (identifier === '133' || identifier === '633') return decodeCommand(body);
 	if (identifier === '777') return decodeOsc777(body);
+	if (identifier === '7501') return decodeProgramStatus(body);
 	return null;
+}
+
+/** OSC 7501 program status. Only the exact payload `?` is the capability
+ * query, so a reply a program prints or a terminal echoes is never answered.
+ * A record is passed on as raw text for session sources to interpret, and
+ * only when it is one: a known `state`, no empty `id`, nothing starting with
+ * `?`. One over the byte limit is dropped, not truncated. */
+function decodeProgramStatus(body: string): TerminalActivitySignal | null {
+	if (body === '?') return { kind: 'programStatusQuery' };
+	if (textEncoder.encode(body).byteLength > PROGRAM_STATUS_PAYLOAD_MAX_BYTES)
+		return null;
+	if (programStatusFields(body) === undefined) return null;
+	return { kind: 'programStatusRecord', payload: body };
 }
 
 /** ConEmu's numeric OSC 9 subcommands (`9;1` sleep … `9;9` working directory
