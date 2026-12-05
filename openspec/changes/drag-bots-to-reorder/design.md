@@ -138,7 +138,10 @@ no longer eats the user's next click; and unmounting mid-drag resets
 `gripDragState.active`. The compact switcher benefits from both.
 
 A refused reorder shows a one-line message under the sidebar's Bots heading,
-in the warning tone, cleared by the next successful reorder (UI rules 33, 43).
+in the error text colour, cleared by the next successful reorder (UI rules 33,
+43). Reorders settle in the order they were made, so the message always
+reflects the latest one. When the list cannot be re-read after a refusal, the
+sidebar shows the last order the server confirmed.
 
 *Boundary:* renderer only.
 

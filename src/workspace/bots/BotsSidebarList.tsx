@@ -55,6 +55,11 @@ export function BotsSidebarList({
 	const now = useNow(60_000);
 	const rootRef = useRef<HTMLDivElement>(null);
 	const [announcement, setAnnouncement] = useState('');
+	// A live region reads a change, so the same words twice are cleared first.
+	const announce = useCallback((message: string) => {
+		setAnnouncement('');
+		requestAnimationFrame(() => setAnnouncement(message));
+	}, []);
 	const [refused, setRefused] = useState(false);
 	// The bot a keyboard move was made on, to keep focus on its row once the
 	// list re-renders in the new order.
@@ -66,8 +71,10 @@ export function BotsSidebarList({
 		const row = rootRef.current?.querySelector<HTMLElement>(
 			`[data-terminay-home-sidebar-bot-key="${CSS.escape(key)}"]`,
 		);
-		if (row !== null && row !== undefined && document.activeElement !== row)
-			row.focus({ preventScroll: true });
+		if (row === null || row === undefined) return;
+		if (document.activeElement !== row) row.focus({ preventScroll: true });
+		// A row moved past the sidebar's edge is brought into view.
+		row.scrollIntoView({ block: 'nearest' });
 	});
 	const reorder = useCallback((server: ServerBots, botIds: string[]) => {
 		const save = server.reorder;
@@ -128,15 +135,15 @@ export function BotsSidebarList({
 						unread={unread}
 						multipleServers={multipleServers}
 						now={now}
-						onAnnounce={setAnnouncement}
+						onAnnounce={announce}
 						onReorder={(botIds) => reorder(group.server, botIds)}
-						onKeyboardMove={(key) => {
+						onMoved={(key) => {
 							focusAfterMove.current = key;
 						}}
 					/>
 				))
 			)}
-			<span className="home-sr-only" aria-live="polite">
+			<span className="home-sidebar__live" aria-live="polite">
 				{announcement}
 			</span>
 		</div>
@@ -155,7 +162,7 @@ function BotGroup({
 	now,
 	onAnnounce,
 	onReorder,
-	onKeyboardMove,
+	onMoved,
 }: Readonly<{
 	server: ServerBots;
 	entries: readonly BotEntry[];
@@ -167,9 +174,13 @@ function BotGroup({
 	now: number;
 	onAnnounce: (message: string) => void;
 	onReorder: (botIds: string[]) => void;
-	onKeyboardMove: (key: string) => void;
+	/** Names the row a move was made on, to keep focus on it. */
+	onMoved: (key: string) => void;
 }>) {
 	const listRef = useRef<HTMLDivElement>(null);
+	// The bots as they stood when a drag began. The drag's positions are
+	// counted in them, so a list that changes mid-drag cannot move another bot.
+	const dragStart = useRef<readonly BotEntry[] | undefined>(undefined);
 	const movable =
 		server.orderSupported === true &&
 		server.reorder !== undefined &&
@@ -177,19 +188,27 @@ function BotGroup({
 	const grip = useGripReorder({
 		listRef,
 		scrollRef,
-		onCommit: (from, to) =>
-			onReorder(
-				moveItem(
-					entries.map((entry) => entry.bot.id),
-					from,
-					to,
-				),
-			),
+		onCommit: (from, to) => {
+			const start = dragStart.current ?? entries;
+			dragStart.current = undefined;
+			const ids = start.map((entry) => entry.bot.id);
+			const current = new Set(entries.map((entry) => entry.bot.id));
+			// The bots changed while the row was held: drop the move.
+			if (ids.length !== current.size || ids.some((id) => !current.has(id)))
+				return;
+			const moved = start[from];
+			if (moved !== undefined) onMoved(`${moved.serverId}/${moved.bot.id}`);
+			onReorder(moveItem(ids, from, to));
+		},
 		onAnnounce,
 		describe: (index) => entries[index]?.bot.name ?? 'Bot',
 	});
 	return (
-		<div ref={listRef} className="home-sidebar__bot-group">
+		<div
+			ref={listRef}
+			className="home-sidebar__bot-group"
+			aria-busy={server.orderSaving === true}
+		>
 			{entries.map((entry, index) => {
 				const activity = botActivity(entry.sessions, entry.environment);
 				const active =
@@ -221,13 +240,17 @@ function BotGroup({
 									onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
 										// A touch drag scrolls the sidebar instead.
 										if (event.pointerType === 'touch') return;
-										// The hook keeps the press from focusing the row; focus it
-										// without the keyboard ring a press never shows.
-										event.currentTarget.focus({
-											preventScroll: true,
-											focusVisible: false,
-										} as FocusOptions);
-										handlers.onPointerDown(event);
+										dragStart.current = entries;
+										// The press stays a press: it focuses the row and reaches
+										// whatever closes on a press outside it, such as a menu.
+										// The row's text is not selectable, so a drag selects nothing.
+										handlers.onPointerDown({
+											button: event.button,
+											clientY: event.clientY,
+											pointerId: event.pointerId,
+											preventDefault: () => {},
+											stopPropagation: () => {},
+										} as ReactPointerEvent<HTMLElement>);
 									},
 									onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
 										if (
@@ -237,11 +260,7 @@ function BotGroup({
 											event.shiftKey
 										)
 											return;
-										if (
-											(event.key === 'ArrowUp' && index > 0) ||
-											(event.key === 'ArrowDown' && index < entries.length - 1)
-										)
-											onKeyboardMove(key);
+										dragStart.current = undefined;
 										handlers.onKeyDown(event);
 									},
 								}

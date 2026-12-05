@@ -125,19 +125,27 @@ export function useGripReorder({
 	}, [move, scrollRef]);
 
 	const end = useCallback(
-		(commit: boolean) => {
+		(commit: boolean, pointerHeld = false) => {
 			stopFrame();
 			const current = dragRef.current;
 			update(null);
 			if (current?.started === true) {
-				// The click a release produces is dispatched before the next task;
-				// a drag cancelled by Escape, or released off the item, produces
-				// none, so the swallow must not outlive this task and eat the next
-				// real press.
+				// The click a release produces is dispatched before the next task,
+				// so the swallow lasts until then and no longer: a drag released off
+				// the item produces no click, and must not eat the next real press.
+				// A drag cancelled by Escape is released later, so its swallow waits
+				// for that release.
 				swallowClickRef.current = true;
-				setTimeout(() => {
-					swallowClickRef.current = false;
-				}, 0);
+				const clear = () =>
+					setTimeout(() => {
+						swallowClickRef.current = false;
+					}, 0);
+				if (pointerHeld)
+					window.addEventListener('pointerup', clear, {
+						capture: true,
+						once: true,
+					});
+				else clear();
 			}
 			if (!commit || current === null || !current.started) return;
 			if (current.target !== current.from)
@@ -169,7 +177,7 @@ export function useGripReorder({
 			// The drag is the topmost layer while it lasts.
 			event.preventDefault();
 			event.stopPropagation();
-			end(false);
+			end(false, true);
 		};
 		window.addEventListener('pointermove', onMove);
 		window.addEventListener('pointerup', onUp);

@@ -1018,6 +1018,21 @@ test.describe('Home: Bots', () => {
 		await mainWindow.mouse.up();
 		await expect.poll(sidebarOrder).toEqual(['Ada', 'Bea', 'Cal']);
 		expect(await frontHomeTabId(mainWindow)).toBe(dashboardTab);
+		// Released on the row it started from, a cancelled drag opens nothing.
+		await mainWindow.mouse.move(x, cal.y + cal.height / 2);
+		await mainWindow.mouse.down();
+		await mainWindow.mouse.move(x, cal.y + cal.height / 2 - 8, { steps: 4 });
+		await mainWindow.keyboard.press('Escape');
+		await mainWindow.mouse.move(x, cal.y + cal.height / 2);
+		await mainWindow.mouse.up();
+		expect(await frontHomeTabId(mainWindow)).toBe(dashboardTab);
+		// And the next press on a row opens that bot.
+		await row('Ada').click();
+		await expect(
+			frontHomeTab(mainWindow).locator(`[data-terminay-bot-tab="${ids.Ada}"]`),
+		).toBeVisible();
+		await openBots(mainWindow);
+		expect(await frontHomeTabId(mainWindow)).toBe(dashboardTab);
 
 		// A drag shows the row riding over its neighbours, and opens nothing.
 		await mainWindow.mouse.move(x, cal.y + cal.height / 2);
@@ -1070,7 +1085,8 @@ test.describe('Home: Bots', () => {
 			sidebar.locator('[data-terminay-home-sidebar-bots-refused]'),
 		).toHaveCount(0);
 
-		// The order is the server's: it survives a reload.
+		// The order is the server's: once saved, it survives a reload.
+		await expect(sidebar.locator('[aria-busy="true"]')).toHaveCount(0);
 		await mainWindow.reload();
 		await openBots(mainWindow);
 		await expect.poll(sidebarOrder).toEqual(['Cal', 'Bea', 'Ada']);

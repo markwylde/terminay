@@ -1238,9 +1238,20 @@ test('bots.reorder over the connection is stored, announced, gated and refused f
 		c.bots.reorder([saved[0].id, saved[1].id]),
 		(e) => e.cause?.code === 'conflict' || e.code === 'conflict',
 	);
+	for (const botIds of ['nope', [''], [123], ['x'.repeat(13)]])
+		await assert.rejects(
+			c.client.command('bots.reorder', { botIds }),
+			(e) => e.code === 'validation',
+		);
+	// A project-bound authorization cannot reorder either.
+	const project = await r.connect({
+		clientId: 'project',
+		authScope: 'admin',
+		claims: { projectId: 'p' },
+	});
 	await assert.rejects(
-		c.client.command('bots.reorder', { botIds: 'nope' }),
-		(e) => e.code === 'validation',
+		project.client.command('bots.reorder', { botIds: ids }),
+		(e) => e.code === 'forbidden',
 	);
 	for (const identity of [
 		{ clientId: 'read', authScope: 'read' },

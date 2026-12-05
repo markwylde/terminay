@@ -85,6 +85,8 @@ export type ServerBots = Readonly<{
 	 * when the server refuses, after the server's order is shown again.
 	 */
 	reorder?: (botIds: readonly string[]) => Promise<void>;
+	/** Whether a reorder is still on its way to the server. */
+	orderSaving?: boolean;
 	client: BotsClient;
 	environment: BotEnvironmentClient;
 	/** The raw transport, for operation families this hook does not wrap. */
@@ -126,6 +128,23 @@ const UPCOMING_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
 export function supportsBots(capabilities: readonly string[] | undefined) {
 	return capabilities?.includes(BOTS_CAPABILITY) === true;
+}
+
+/** Whether a refused read says the bot is gone or no longer ours to see,
+ * rather than that the read failed. */
+function botGone(error: unknown): boolean {
+	if (typeof error !== 'object' || error === null) return false;
+	const { code, message, cause } = error as {
+		code?: unknown;
+		message?: unknown;
+		cause?: { code?: unknown };
+	};
+	const reason = cause?.code ?? code;
+	return (
+		reason === 'not_found' ||
+		reason === 'forbidden' ||
+		(typeof message === 'string' && /\bbot not found\b/i.test(message))
+	);
 }
 
 export function refusalText(error: unknown): string {
@@ -236,6 +255,11 @@ function startController(
 		current = Object.freeze({ ...current, ...patch });
 		publish(entry.serverId, current);
 	};
+	let reordering = 0;
+	let orderChangedMeanwhile = false;
+	// The last order the server confirmed, shown again when a refused
+	// reorder cannot re-read the list.
+	let confirmedOrder: readonly string[] = [];
 	const loadBot = async (botId: string) => {
 		const now = Date.now();
 		const [profile, sessions, overview, upcoming] = await Promise.allSettled([
@@ -247,6 +271,10 @@ function startController(
 			}),
 		]);
 		if (disposed) return;
+		// A read that failed for any other reason than the bot being gone keeps
+		// what is held, in its place: dropping it would re-add it last and put
+		// this window's order out of step with the server's.
+		if (profile.status === 'rejected' && !botGone(profile.reason)) return;
 		// A refreshed bot keeps its place; only a bot not yet held joins, last.
 		const held = current.bots.some((bot) => bot.id === botId);
 		const bots =
@@ -296,9 +324,12 @@ function startController(
 							.catch(() => current.agents)
 					: current.agents,
 			]);
+			if (reordering === 0) confirmedOrder = bots.map((bot) => bot.id);
 			set({
 				revision,
-				bots,
+				// A reorder sent meanwhile is newer than this list; its own event
+				// re-reads the order once it settles.
+				...(reordering > 0 ? {} : { bots }),
 				agents,
 				status: 'ready',
 				error: undefined,
@@ -311,14 +342,38 @@ function startController(
 	};
 	// Re-reads the list after the order changed: keeps what is held for each
 	// listed bot, loads a bot not yet held, and drops one no longer listed.
-	const syncOrder = async () => {
+	// Puts the held bots in the order of `ids`; a held bot it does not name
+	// keeps its place after them, so no open bot is dropped.
+	const ordered = (ids: readonly string[]) => {
+		const byId = new Map(current.bots.map((bot) => [bot.id, bot]));
+		const named = ids.flatMap((botId) => {
+			const bot = byId.get(botId);
+			return bot === undefined ? [] : [bot];
+		});
+		const listed = new Set(ids);
+		return [...named, ...current.bots.filter((bot) => !listed.has(bot.id))];
+	};
+	/**
+	 * Re-reads the list after the order changed: keeps what is held for each
+	 * listed bot, loads a bot not yet held, and drops one no longer listed.
+	 * While a reorder is in flight the list is older than what is shown, so
+	 * it is left for the reorders to settle, unless `restore` asks for the
+	 * server's order after a refusal. A restore that cannot read the list
+	 * shows the last order the server confirmed.
+	 */
+	const syncOrder = async (restore = false) => {
 		try {
 			const { revision, bots } = await client.list();
 			if (disposed) return;
+			if (!restore && reordering > 0) {
+				orderChangedMeanwhile = true;
+				return;
+			}
 			const held = new Set(current.bots.map((bot) => bot.id));
 			const listed = new Set(bots.map((bot) => bot.id));
 			const keep = <V>(map: ReadonlyMap<string, V>) =>
 				new Map([...map].filter(([botId]) => listed.has(botId)));
+			confirmedOrder = bots.map((bot) => bot.id);
 			set({
 				revision: Math.max(revision, current.revision),
 				bots,
@@ -330,45 +385,38 @@ function startController(
 				bots.filter((bot) => !held.has(bot.id)).map((bot) => loadBot(bot.id)),
 			);
 		} catch {
-			// The next event or refresh tries again.
+			if (restore && !disposed) set({ bots: ordered(confirmedOrder) });
+			// Otherwise the next event or refresh tries again.
 		}
 	};
-	// Reorders go to the server one after another, so the last one sent is the
-	// order the user ended on. An order event that lands while any is in
-	// flight is answered once they have all settled.
-	let reordering = 0;
-	let orderChangedMeanwhile = false;
+	// Reorders go to the server one after another, each waiting for the one
+	// before it to settle, refusal recovery included, so the last one sent is
+	// the order the user ended on and outcomes arrive in the order made. An
+	// order event that lands while any is in flight is answered once they
+	// have all settled.
 	let reorderChain: Promise<unknown> = Promise.resolve();
-	const settleReorder = () => {
-		reordering -= 1;
-		if (reordering === 0 && orderChangedMeanwhile) {
-			orderChangedMeanwhile = false;
-			void syncOrder();
-		}
-	};
 	const reorder = (botIds: readonly string[]): Promise<void> => {
-		const byId = new Map(current.bots.map((bot) => [bot.id, bot]));
-		set({
-			bots: botIds.flatMap((botId) => {
-				const bot = byId.get(botId);
-				return bot === undefined ? [] : [bot];
-			}),
-		});
 		reordering += 1;
-		const sent = reorderChain.then(() => client.reorder(botIds));
-		reorderChain = sent.catch(() => {});
-		return sent.then(
-			({ revision }) => {
+		set({ bots: ordered(botIds), orderSaving: true });
+		const run = reorderChain.then(async () => {
+			try {
+				const { revision } = await client.reorder(botIds);
+				confirmedOrder = [...botIds];
 				if (revision > current.revision) set({ revision });
-				settleReorder();
-			},
-			async (error: unknown) => {
-				orderChangedMeanwhile = false;
-				await syncOrder();
-				settleReorder();
+			} catch (error) {
+				await syncOrder(true);
 				throw error;
-			},
-		);
+			} finally {
+				reordering -= 1;
+				if (reordering === 0 && !disposed) set({ orderSaving: false });
+				if (reordering === 0 && orderChangedMeanwhile) {
+					orderChangedMeanwhile = false;
+					void syncOrder();
+				}
+			}
+		});
+		reorderChain = run.catch(() => {});
+		return run;
 	};
 	const scheduleBot = (botId: string) => {
 		if (timers.has(botId)) return;

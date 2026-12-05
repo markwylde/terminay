@@ -265,6 +265,8 @@ test('bot order: new bots go last and edits, enabling and deleting keep places',
 	assert.deepEqual(names(store), ['Zed', 'Bea', 'Cal']);
 	store.save({ ...store.get(ada.id), enabled: false });
 	assert.deepEqual(names(store), ['Zed', 'Bea', 'Cal']);
+	store.setEnvironmentSettings({ botId: ada.id, idleStopMs: null });
+	assert.deepEqual(names(store), ['Zed', 'Bea', 'Cal']);
 	store.save({ name: 'Dot', agentId: 'fake.agent' });
 	assert.deepEqual(names(store), ['Zed', 'Bea', 'Cal', 'Dot']);
 	store.remove(store.list()[1].id);
