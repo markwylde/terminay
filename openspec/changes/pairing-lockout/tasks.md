@@ -19,7 +19,7 @@
 
 ## 4. Ship
 
-- [ ] 4.1 Open the pull request on Gitea (`origin`, not the github mirror) with `Closes #760` and the Reproduction before/after results, linking this change. Verified by: the PR URL and that `tea pr create` reported success.
+- [x] 4.1 Open the pull request on Gitea (`origin`, not the github mirror) with `Closes #760` and the Reproduction before/after results, linking this change. Verified by: the PR URL and that `tea pr create` reported success.
 - [ ] 4.2 Drive CI green. Verified by: every commit status on the PR head SHA reads `success` or `skipped` with a non-empty status list.
 
 Spec sync and archive are deferred to a separate change-archive pull request opened after this one merges, per the project workflow.
