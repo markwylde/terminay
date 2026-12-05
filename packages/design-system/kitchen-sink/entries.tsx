@@ -605,6 +605,13 @@ function SettingsCardDemo() {
 					</Actions>
 				</Form>
 			</Section>
+			<Section title="Command">
+				<Form card label="Command">
+					<CardPart label="Runs" help="Typed into its terminal on each run.">
+						<Code>{'npm run deploy -- --dry-run'}</Code>
+					</CardPart>
+				</Form>
+			</Section>
 			<Section title="Delete">
 				<Form card label="Delete">
 					<Row
