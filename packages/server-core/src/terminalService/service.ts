@@ -1460,6 +1460,28 @@ export class TerminalService {
 	}
 
 	/**
+	 * Server-internal: answer a terminal query a program sent, as a terminal
+	 * emulator does. Not part of the application protocol. The reply is not
+	 * user input, so input listeners and the session lifecycle are not told.
+	 * A session without a live process is skipped silently.
+	 */
+	async answerTerminalQuery(
+		identity: TerminalIdentity,
+		reply: Uint8Array,
+	): Promise<void> {
+		const mutable = this.sessionsById.get(identity.sessionId);
+		if (mutable === undefined || mutable.status !== 'running') return;
+		this.assertIdentity(mutable, identity);
+		if (
+			mutable.process === undefined ||
+			reply.byteLength === 0 ||
+			reply.byteLength > this.limits.maxInputBytes
+		)
+			return;
+		await mutable.process.write(copyBytes(reply));
+	}
+
+	/**
 	 * Resolve after a session has produced no non-empty PTY output for the
 	 * requested period and nothing holds it open. Input, resize, focus, and
 	 * client attachment do not count as activity. Terminal exit resolves

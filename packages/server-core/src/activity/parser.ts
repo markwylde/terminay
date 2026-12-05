@@ -1,5 +1,6 @@
 import type {
 	CommandPhase,
+	ProgramStatusState,
 	ProgressState,
 	TerminalActivitySignal,
 } from './types.js';
@@ -175,7 +176,38 @@ function decodeOsc(payload: string): TerminalActivitySignal | null {
 	if (identifier === '9') return decodeOsc9(body);
 	if (identifier === '133' || identifier === '633') return decodeCommand(body);
 	if (identifier === '777') return decodeOsc777(body);
+	if (identifier === '7501') return decodeProgramStatus(body);
 	return null;
+}
+
+const PROGRAM_STATUS_STATES: ReadonlySet<string> = new Set<ProgramStatusState>([
+	'idle',
+	'working',
+	'done',
+	'blocked',
+	'error',
+	'clear',
+]);
+
+/** OSC 7501 program status: `?` (optionally followed by `:pairs`) is the
+ * capability query; otherwise `:`-separated `key=value` pairs. Only the root
+ * record is a signal: a report with a non-empty `id` describes one of the
+ * program's sub-tasks. Title, message, app and progress never change
+ * activity, so they are not decoded. */
+function decodeProgramStatus(body: string): TerminalActivitySignal | null {
+	const trimmed = body.trimStart();
+	if (trimmed.startsWith('?')) return { kind: 'programStatusQuery' };
+	let state: string | undefined;
+	for (const pair of body.split(':')) {
+		const equals = pair.indexOf('=');
+		if (equals < 0) continue;
+		const key = pair.slice(0, equals).trim();
+		const value = pair.slice(equals + 1).trim();
+		if (key === 'id' && value !== '') return null;
+		if (key === 'state') state = value;
+	}
+	if (state === undefined || !PROGRAM_STATUS_STATES.has(state)) return null;
+	return { kind: 'programStatus', state: state as ProgramStatusState };
 }
 
 /** ConEmu's numeric OSC 9 subcommands (`9;1` sleep … `9;9` working directory

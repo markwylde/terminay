@@ -5,6 +5,7 @@ import type {
 	ActivityReplay,
 	ActivitySnapshot,
 	ForegroundObservationState,
+	ProgramStatusState,
 	ProviderActivityState,
 	ProviderActivityUpdate,
 	TerminalActivityReducerOptions,
@@ -39,6 +40,11 @@ interface MutableSession {
 	foregroundObservation: ForegroundObservationState;
 	foregroundProcess?: string;
 	explicitSeen: boolean;
+	/** The state an OSC 7501 program status claim holds the terminal in, or
+	 * undefined while no program claims it. A claim outranks command markers
+	 * and foreground evidence: the program inside the command reports its own
+	 * state. `clear`, the shell back in front, or exit end it. */
+	programState?: 'working' | 'blocked' | 'idle';
 	/** True once the user (or a structured command/progress marker) has asked
 	 * this shell to do something. Until then, start-up noise such as rc files,
 	 * version managers, or a late prompt paint must never read as "finished". */
@@ -240,6 +246,15 @@ export class TerminalActivityReducer {
 				session.foregroundBusy = signal.busy;
 				session.foregroundProcess = signal.processName;
 				session.foregroundObservation = 'available';
+				// The shell is back in front: whatever program claimed the terminal
+				// has gone, even if it never sent `clear`.
+				if (!signal.busy) this.endProgramClaim(session, at);
+				break;
+			case 'programStatus':
+				this.applyProgramStatus(session, signal.state, at);
+				break;
+			case 'programStatusQuery':
+				// Answered by the service on the PTY; carries no activity.
 				break;
 			case 'notification':
 			case 'bell':
@@ -687,11 +702,65 @@ export class TerminalActivityReducer {
 		}
 	}
 
+	private applyProgramStatus(
+		session: MutableSession,
+		state: ProgramStatusState,
+		at: number,
+	): void {
+		session.authority = 'structured';
+		session.source = 'structured:program-status';
+		if (state === 'clear') {
+			this.endProgramClaim(session, at);
+			return;
+		}
+		const before = session.programState;
+		session.settled = true;
+		if (before === 'blocked' && state !== 'blocked') session.attention = false;
+		if (state === 'working') {
+			session.programState = 'working';
+			if (before !== 'working' && !recentInput(session, at))
+				session.acknowledged = false;
+		} else if (state === 'blocked') {
+			session.programState = 'blocked';
+			session.attention = true;
+			session.acknowledged = false;
+		} else {
+			session.programState = 'idle';
+			if (
+				(state !== 'idle' || before === 'working') &&
+				!recentInput(session, at)
+			)
+				session.acknowledged = false;
+		}
+	}
+
+	/** End a program status claim. Work it left unfinished reads as finished
+	 * and unread; attention it raised leaves with it. */
+	private endProgramClaim(session: MutableSession, at: number): void {
+		const before = session.programState;
+		if (before === undefined) return;
+		session.programState = undefined;
+		if (before === 'blocked') session.attention = false;
+		if (before === 'working' && !recentInput(session, at))
+			session.acknowledged = false;
+	}
+
 	private updateFallbackEvidence(
 		session: MutableSession,
 		signal: TerminalActivitySignal,
 		at: number,
 	): void {
+		// Program status is tracked under provider authority so the claim is
+		// current if the provider releases the terminal, but it changes nothing
+		// the provider owns.
+		if (signal.kind === 'programStatus') {
+			session.programState =
+				signal.state === 'clear'
+					? undefined
+					: signal.state === 'working' || signal.state === 'blocked'
+						? signal.state
+						: 'idle';
+		}
 		// Keep timeout state from pinning internal resources after provider claim;
 		// no canonical event is emitted because provider authority remains intact.
 		if (signal.kind === 'progress') {
@@ -706,6 +775,7 @@ export class TerminalActivityReducer {
 				session.foregroundBusy = signal.busy;
 				session.foregroundProcess = signal.processName;
 				session.foregroundObservation = 'available';
+				if (!signal.busy) session.programState = undefined;
 			}
 		}
 	}
@@ -823,22 +893,30 @@ function derive(
 	// shell echo must stop contributing immediately. Otherwise a completion
 	// marker can remain permanently "working" until some unrelated later call
 	// happens to expire the raw timer.
+	const programClaimed = session.programState !== undefined;
 	const rawWorking =
 		!session.explicitSeen &&
+		!programClaimed &&
 		session.rawActivityAt !== undefined &&
 		at < session.rawActivityAt + rawActivityMs;
 	const running =
-		session.commandExecuting ||
-		(session.foregroundBusy && !session.explicitSeen);
+		!programClaimed &&
+		(session.commandExecuting ||
+			(session.foregroundBusy && !session.explicitSeen));
 	session.uncertain =
 		!observationSettled &&
 		running &&
 		!session.progressBusy &&
 		!rawWorking &&
 		session.lastOutputAt === undefined;
-	const working = session.progressBusy || running || rawWorking;
+	const working =
+		session.progressBusy ||
+		session.programState === 'working' ||
+		running ||
+		rawWorking;
 	session.status = working && !session.uncertain ? 'working' : 'idle';
-	session.claimed = session.provider !== undefined || session.explicitSeen;
+	session.claimed =
+		session.provider !== undefined || session.explicitSeen || programClaimed;
 	if (session.provider !== undefined) session.authority = 'provider';
 	session.updatedAt = at;
 }

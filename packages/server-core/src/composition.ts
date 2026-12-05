@@ -2806,6 +2806,13 @@ function bindTerminalActivity(
 		ensureActivitySession(activity, identity);
 		activity.ingestSignal(identity, { kind: 'resize' });
 	});
+	// A program's terminal query (OSC 7501) is answered on its own PTY by the
+	// server, never by a client, and the answer is not user input (ADR-0182).
+	activity.setTerminalQueryReplyListener((identity, reply) => {
+		void terminal.answerTerminalQuery(identity, reply).catch(() => {
+			// A program that gets no answer reports no status, as before.
+		});
+	});
 	terminal.onEvent((event) => {
 		const identity = {
 			serverId: event.serverId,

@@ -9,6 +9,15 @@
 
 export type ProgressState = 0 | 1 | 2 | 3 | 4;
 
+/** The `state` of an OSC 7501 program status report. */
+export type ProgramStatusState =
+	| 'idle'
+	| 'working'
+	| 'done'
+	| 'blocked'
+	| 'error'
+	| 'clear';
+
 export type CommandPhase =
 	| 'prompt'
 	| 'input'
@@ -33,6 +42,12 @@ export type TerminalActivitySignal =
 			readonly body?: string;
 	  }
 	| { readonly kind: 'bell' }
+	/** An `OSC 7501` program status root record. Per-task child records (with
+	 * an `id`) are never signals. */
+	| { readonly kind: 'programStatus'; readonly state: ProgramStatusState }
+	/** An `OSC 7501;?` capability query. The service answers it on the PTY;
+	 * it never reaches the reducer. */
+	| { readonly kind: 'programStatusQuery' }
 	/** `OSC 0` / `OSC 2`. The text is untrusted and unsanitised here; an empty
 	 * string asks for the title to be cleared. Never reaches the reducer. */
 	| { readonly kind: 'title'; readonly title: string }

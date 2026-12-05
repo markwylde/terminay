@@ -189,3 +189,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0179](./0179-a-json-query-result-too-large-for-the-header-travels-in-the-body.md) | A JSON query result too large for the header travels in the body | accepted | 2026-12-05 |
 | [0180](./0180-a-bot-banner-acts-only-through-actions-its-bot-declared.md) | A bot banner runs without network and acts only through actions its bot declared | accepted | 2026-12-05 |
 | [0181](./0181-a-servers-bot-order-is-its-store-order-and-a-reorder-names-every-bot.md) | A server's bot order is its store order, and a reorder names every bot | accepted, supersedes 0153 in part | 2026-12-05 |
+| [0182](./0182-the-server-answers-a-programs-terminal-status-query-and-the-reply-is-not-input.md) | The server answers a program's terminal status query, and the reply is not input | accepted | 2026-12-05 |

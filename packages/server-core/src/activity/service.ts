@@ -29,6 +29,18 @@ export interface TerminalActivityServiceOptions {
 	readonly clearTimeout?: (handle: unknown) => void;
 }
 
+/** Bytes the server writes on a PTY to answer a program's terminal query. */
+export type TerminalQueryReplyListener = (
+	identity: ActivitySessionIdentity,
+	reply: Uint8Array,
+) => void;
+
+/** The answer to `OSC 7501;?`: this terminal shows every program status state
+ * and blocked kind. Fixed bytes; nothing from the query is echoed. */
+export const PROGRAM_STATUS_QUERY_REPLY: Uint8Array = new TextEncoder().encode(
+	'\u001b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\u001b\\',
+);
+
 /** Receives each `OSC 0` / `OSC 2` title a session's output carries, raw. */
 export type ProgramTitleListener = (
 	identity: ActivitySessionIdentity,
@@ -83,6 +95,7 @@ export class TerminalActivityService {
 	private deadlineAt: number | null = null;
 	private stopped = false;
 	private programTitleListener: ProgramTitleListener | undefined;
+	private terminalQueryReplyListener: TerminalQueryReplyListener | undefined;
 	private readonly interactionListeners = new Set<TerminalInteractionListener>();
 
 	constructor(private readonly options: TerminalActivityServiceOptions) {
@@ -109,6 +122,14 @@ export class TerminalActivityService {
 	 * the one consumer once the workspace exists. */
 	setProgramTitleListener(listener: ProgramTitleListener | undefined): void {
 		this.programTitleListener = listener;
+	}
+
+	/** A query reply is not activity and never reaches the reducer.
+	 * Composition binds the PTY writer; the reply is never user input. */
+	setTerminalQueryReplyListener(
+		listener: TerminalQueryReplyListener | undefined,
+	): void {
+		this.terminalQueryReplyListener = listener;
 	}
 
 	/**
@@ -165,6 +186,17 @@ export class TerminalActivityService {
 		for (const signal of signals) {
 			if (signal.kind === 'title') {
 				this.programTitleListener?.(identity, signal.title);
+				continue;
+			}
+			if (signal.kind === 'programStatusQuery') {
+				try {
+					this.terminalQueryReplyListener?.(
+						identity,
+						PROGRAM_STATUS_QUERY_REPLY.slice(),
+					);
+				} catch {
+					// A failed reply leaves the program reporting nothing, as before.
+				}
 				continue;
 			}
 			const event = this.reducer.applySignal(identity.sessionId, signal, {
