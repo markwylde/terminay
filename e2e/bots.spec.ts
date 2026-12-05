@@ -2033,6 +2033,54 @@ test.describe('Home: Bots', () => {
 		});
 	});
 
+	test('the profile’s last switch, Save and Delete buttons keep their own corners on their cards’ edges', async ({
+		mainWindow,
+	}, testInfo) => {
+		// Issue #885: the last switch and Save took the card's corners on one side.
+		await engineReady(mainWindow);
+		const tab = await createBot(mainWindow, 'Corners');
+		await tab.locator('[data-terminay-bot-config-tab="profile"]').click();
+		const profile = tab.locator('[data-terminay-bot-panel="profile"]');
+		await expect(profile).toBeVisible();
+		const corners = (control: Locator) =>
+			control.evaluate((node) => {
+				const style = getComputedStyle(node);
+				return {
+					top: `${style.borderTopLeftRadius} ${style.borderTopRightRadius}`,
+					bottom: `${style.borderBottomLeftRadius} ${style.borderBottomRightRadius}`,
+				};
+			});
+		const remember = profile.locator(
+			'.tds-row:has([data-terminay-bot-remember-rules]) > .tds-switch',
+		);
+		const save = profile.locator('[data-terminay-bot-profile-save]');
+		const remove = profile.locator('[data-terminay-bot-delete]');
+		await save.scrollIntoViewIfNeeded();
+		// The cards are rounded at this width, so their corners are in play.
+		await expect(profile.locator('.tds-card').first()).toHaveCSS(
+			'border-top-left-radius',
+			'10px',
+		);
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('bot-profile-corners.png'),
+		});
+		const switchCorners = await corners(remember);
+		expect
+			.soft(
+				switchCorners.bottom,
+				'Remember rules’ switch keeps its own corners',
+			)
+			.toBe(switchCorners.top);
+		const saveCorners = await corners(save);
+		expect
+			.soft(saveCorners.top, 'Save keeps its own corners')
+			.toBe(saveCorners.bottom);
+		const deleteCorners = await corners(remove);
+		expect
+			.soft(deleteCorners.bottom, 'Delete keeps its own corners')
+			.toBe(deleteCorners.top);
+	});
+
 	test('Terminay MCP access is off by default, saves on, and explains when the server has MCP off', async ({
 		appHarness,
 		mainWindow,
