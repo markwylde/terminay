@@ -627,6 +627,75 @@ test('list and detail are side by side from 600px and one at a time below it', a
 	await expect(page.getByRole('button', { name: 'Triggers' })).toBeVisible();
 });
 
+/**
+ * Everything inside a card whose top and bottom corners differ. Only the
+ * card's edge parts take its corners; a switch, button, mark or code inside
+ * one keeps its own shape.
+ */
+function bentInCards(page: Page) {
+	return page.evaluate(() => {
+		const found: string[] = [];
+		const edgeParts =
+			'.tds-row, .tds-find, .tds-field, .tds-choice-field, .tds-card-part';
+		for (const card of document.querySelectorAll('.tds-card')) {
+			if ((card as HTMLElement).offsetParent === null) continue;
+			for (const element of card.querySelectorAll('*')) {
+				if (element.parentElement === card || element.matches(edgeParts))
+					continue;
+				const style = getComputedStyle(element);
+				const top = `${style.borderTopLeftRadius} ${style.borderTopRightRadius}`;
+				const bottom = `${style.borderBottomLeftRadius} ${style.borderBottomRightRadius}`;
+				if (top !== bottom)
+					found.push(
+						`${element.tagName.toLowerCase()}.${(element.getAttribute('class') ?? '').trim().replace(/\s+/g, '.')} "${element.textContent?.trim().slice(0, 24)}" has top corners ${top} and bottom corners ${bottom}`,
+					);
+			}
+			// The part on each edge, through a list's wrappers, takes the
+			// card's corners so its focus ring follows them.
+			const radius = getComputedStyle(card).borderTopLeftRadius;
+			for (const [end, corner] of [
+				['firstElementChild', 'borderTopLeftRadius'],
+				['lastElementChild', 'borderBottomLeftRadius'],
+			] as const) {
+				let part = card[end];
+				for (
+					let depth = 1;
+					part && depth < 3 && !part.matches(edgeParts);
+					depth++
+				)
+					part = part[end];
+				if (part?.matches(edgeParts)) {
+					const got = getComputedStyle(part)[corner];
+					if (got !== radius)
+						found.push(
+							`edge part .${(part.getAttribute('class') ?? '').trim().replace(/\s+/g, '.')} "${part.textContent?.trim().slice(0, 24)}" has ${corner} ${got}, not the card's ${radius}`,
+						);
+				}
+			}
+		}
+		return found;
+	});
+}
+
+test('a rounded card gives its corners to its edge parts and never to what is inside them', async ({
+	page,
+}, testInfo) => {
+	const problems: string[] = [];
+	for (const entry of ENTRIES) {
+		await open(page, entry, 960);
+		for (const problem of await bentInCards(page))
+			problems.push(`${entry}: ${problem}`);
+	}
+	await open(page, 'card', 960);
+	await page
+		.locator('[data-entry="card"] section[aria-label="Behaviour"]')
+		.scrollIntoViewIfNeeded();
+	await page.screenshot({
+		path: testInfo.outputPath('card-edge-controls.png'),
+	});
+	expect(problems).toEqual([]);
+});
+
 test('a card of settings is a band to both edges on a phone and a card with controls at its end when wide', async ({
 	page,
 }) => {
