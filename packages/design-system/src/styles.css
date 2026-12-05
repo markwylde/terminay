@@ -1404,6 +1404,11 @@ textarea.tds-input {
 	margin-inline: calc(-1 * var(--tds-g));
 	border-top: 1px solid var(--tds-line);
 }
+/* A switch in a question: its words start in line with the question's. */
+.tds-dialog-control > .tds-row {
+	margin-inline: calc(-1 * var(--tds-hang));
+	border-bottom: 0;
+}
 .tds-dialog .tds-choice-field > :is(.tds-help, .tds-msg) {
 	padding-inline: 0;
 }

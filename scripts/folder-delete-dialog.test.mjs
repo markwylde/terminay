@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 /**
  * The one dialog a folder or worktree delete asks: Cancel and Delete, the
- * removal warning for a worktree, and a choice about the panels it holds.
+ * removal warning for a worktree, and a switch that closes its terminals too.
  */
 
 const require = createRequire(import.meta.url);
@@ -82,7 +82,7 @@ const render = (props) =>
 		),
 	);
 
-test('a worktree with panels names it, says what is lost once, and asks about its panels in the choice', () => {
+test('a worktree with panels names it, says what is lost once, and offers to close its terminals', () => {
 	const html = render({
 		folderName: 'feature',
 		worktree: { path: '/repo-feature', warning: 'Deletes this folder from disk.' },
@@ -93,19 +93,18 @@ test('a worktree with panels names it, says what is lost once, and asks about it
 	assert.doesNotMatch(html, /Delete worktree/);
 	assert.match(html, /\/repo-feature/);
 	assert.match(html, /Deletes this folder from disk\./);
-	// The count is the choice's label, not a sentence of its own.
-	assert.match(html, /Its 2 panels/);
-	assert.doesNotMatch(html, /still holds|What should happen/);
-	assert.match(html, /Move to General/);
+	// The count is the switch's label, not a sentence of its own.
+	assert.match(html, /Close all 2 terminals too/);
+	assert.doesNotMatch(html, /still holds|What should happen|Move to General/);
 	assert.match(html, />Cancel</);
 	assert.match(html, />Delete</);
-	// Move to General is selected when the dialog opens, with no help under it.
-	assert.match(html, /role="combobox"[^>]*data-value="move"/);
-	assert.doesNotMatch(html, /tds-help/);
+	// The switch is off when the dialog opens, with nothing under it.
+	assert.match(html, /role="switch"[^>]*aria-checked="false"[^>]*data-folder-delete-panels="move"/);
+	assert.doesNotMatch(html, /tds-row-detail/);
 	assert.match(html, /data-folder-delete-dialog=""/);
 });
 
-test('a worktree with no panels offers no choice about them', () => {
+test('a worktree with no panels offers no switch', () => {
 	const html = render({
 		folderName: 'feature',
 		worktree: { path: '/repo-feature', warning: 'Gone.' },
@@ -113,7 +112,7 @@ test('a worktree with no panels offers no choice about them', () => {
 		running: idle,
 	});
 	assert.match(html, /Delete feature\?/);
-	assert.doesNotMatch(html, /role="combobox"/);
+	assert.doesNotMatch(html, /role="switch"/);
 	assert.match(html, />Delete</);
 });
 
@@ -122,10 +121,10 @@ test('a plain folder carries no worktree warning and names its one panel', () =>
 	assert.match(html, /Delete Notes\?/);
 	assert.doesNotMatch(html, /data-folder-delete-warning/);
 	assert.doesNotMatch(html, /<p>/);
-	assert.match(html, /Its panel</);
+	assert.match(html, /Close its terminal too</);
 });
 
-test('the running line is not shown while Move to General is selected', () => {
+test('the running line is not shown while the switch is off', () => {
 	const html = render({
 		folderName: 'feature',
 		panelCount: 1,

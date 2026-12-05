@@ -11,7 +11,8 @@ import { waitUntilBusy } from './support/busy-terminals';
 import {
 	activeFolderWorkspace,
 	changesPane,
-	choosePanels,
+	chooseClose,
+	closeTerminalsSwitch,
 	confirmDelete,
 	contextMenuLabels,
 	createPlainFolder,
@@ -25,7 +26,6 @@ import {
 	git,
 	initRepository,
 	openFolderMenu,
-	panelsChoice,
 	projectRootOnScreen,
 	selectFolder,
 } from './support/folders';
@@ -744,8 +744,8 @@ test('deleting a plain folder that holds terminals asks once whether to move or 
 		await expect(
 			mainWindow.getByRole('alertdialog', { name: `Delete ${folder}?` }),
 		).toBeVisible();
-		await expect(panelsChoice(mainWindow)).toHaveAccessibleName(
-			'Its 2 panels',
+		await expect(closeTerminalsSwitch(mainWindow)).toHaveAccessibleName(
+			'Close all 2 terminals too',
 		);
 	};
 
@@ -771,10 +771,10 @@ test('deleting a plain folder that holds terminals asks once whether to move or 
 	expect(await sessionsUnder(mainWindow, 'Movers')).toEqual(moved);
 	expect(await sessionsUnder(mainWindow, 'General')).toEqual([generalSession]);
 
-	// Move to General: both terminals are in General, running, and the folder
-	// is gone.
+	// Left off, Close terminals too moves both terminals to General, still
+	// running, and the folder is gone.
 	await askToDelete('Movers');
-	await expect(panelsChoice(mainWindow)).toContainText('Move to General');
+	await expect(closeTerminalsSwitch(mainWindow)).toHaveAttribute('aria-checked', 'false');
 	await confirmDelete(mainWindow);
 	await expect(folderRow(mainWindow, 'Movers')).toHaveCount(0);
 	await expect(folderNames(mainWindow)).toHaveText(['General', 'Closers']);
@@ -794,9 +794,9 @@ test('deleting a plain folder that holds terminals asks once whether to move or 
 		).toContainText('moved-alive');
 	}
 
-	// Close them: both terminals are closed and the folder is gone.
+	// Turned on: both terminals are closed and the folder is gone.
 	await askToDelete('Closers');
-	await confirmDelete(mainWindow, 'Close them');
+	await confirmDelete(mainWindow, { close: true });
 	await expect(folderRow(mainWindow, 'Closers')).toHaveCount(0);
 	await expect(folderNames(mainWindow)).toHaveText(['General']);
 	for (const sessionId of closed) {
@@ -841,11 +841,13 @@ test('deleting a worktree whose folder holds a terminal asks one question and no
 	await expect(deleteDialog(mainWindow)).toContainText(
 		'Permanently deletes this folder, with any uncommitted, untracked and unmerged changes.',
 	);
-	await expect(panelsChoice(mainWindow)).toHaveAccessibleName('Its panel');
-	await expect(panelsChoice(mainWindow)).toContainText('Move to General');
-	// Says it once: no question in a sentence, and no help under the choice.
+	await expect(closeTerminalsSwitch(mainWindow)).toHaveAccessibleName(
+		'Close its terminal too',
+	);
+	await expect(closeTerminalsSwitch(mainWindow)).toHaveAttribute('aria-checked', 'false');
+	// Says it once: no question in a sentence, and nothing under the switch.
 	await expect(deleteDialog(mainWindow)).not.toContainText('What should happen');
-	await expect(deleteDialog(mainWindow).locator('.tds-help')).toHaveCount(0);
+	await expect(deleteDialog(mainWindow).locator('.tds-row-detail')).toHaveCount(0);
 	await deleteDialog(mainWindow)
 		.getByRole('button', { name: 'Cancel' })
 		.click();
@@ -863,7 +865,7 @@ test('deleting a worktree whose folder holds a terminal asks one question and no
 	await dialogs.clearCalls();
 	await openFolderMenu(mainWindow, 'alpha');
 	await contextMenuItem(mainWindow, 'Delete worktree…').click();
-	await confirmDelete(mainWindow, 'Move to General');
+	await confirmDelete(mainWindow);
 	await expect(folderRow(mainWindow, 'alpha')).toHaveCount(0, {
 		timeout: 10_000,
 	});
@@ -907,7 +909,7 @@ test('closing a busy terminal while deleting its worktree is said once, in the d
 	await openFolderMenu(mainWindow, 'alpha');
 	await contextMenuItem(mainWindow, 'Delete worktree…').click();
 	await expect(deleteDialog(mainWindow)).toBeVisible();
-	await choosePanels(mainWindow, 'Close it');
+	await chooseClose(mainWindow);
 	await expect(deleteDialog(mainWindow)).toContainText(
 		'1 terminal has a process running. Closing stops it.',
 	);
@@ -979,7 +981,7 @@ test('a worktree being deleted shows a trash icon in place of its branch icon un
 	await openFolderMenu(mainWindow, 'alpha');
 	await contextMenuItem(mainWindow, 'Delete worktree…').click();
 	await expect(deleteDialog(mainWindow)).toBeVisible();
-	await expect(panelsChoice(mainWindow)).toHaveCount(0);
+	await expect(closeTerminalsSwitch(mainWindow)).toHaveCount(0);
 	// Git checks the worktree is clean before removing it; a monitor hook that
 	// takes a few seconds to answer holds the removal long enough to look at.
 	const slowMonitor = join(repo.root, '..', 'slow-fsmonitor.sh');

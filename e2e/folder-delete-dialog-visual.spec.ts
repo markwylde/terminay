@@ -14,9 +14,8 @@ import { contextMenuItem, setProjectRoot } from './support/ui';
 
 /**
  * The question asked before deleting a worktree, at a phone's width and at a
- * desktop's, for review. The panels choice must line up with the dialog's own
- * text at both (rule 28): issue #726 had its label pressed against the edge of
- * its band.
+ * desktop's, for review. The Close terminals too switch must line up with the
+ * dialog's own text at both (rule 28).
  */
 
 test.describe.configure({ timeout: 120_000 });
@@ -90,41 +89,25 @@ test('the worktree delete question at phone and desktop widths', async ({
 	const dialog = question(mainWindow);
 	await expect(dialog).toBeVisible();
 	const title = dialog.getByRole('heading', { name: /^Delete/ });
-	const label = dialog.locator('.tds-choice-label');
-	const box = dialog.getByRole('combobox');
+	const toggle = dialog.getByRole('switch', { name: 'Close its terminal too' });
+	await expect(toggle).toHaveAttribute('aria-checked', 'false');
 
 	await shot(mainWindow, testInfo, 'wide-delete-worktree');
-	// From 600px the choice is a box under its label; both start with the title.
-	expect(await left(label)).toBe(await left(title));
-	const boxText = box.locator('.tds-cut');
-	expect(Math.abs((await left(boxText)) - (await left(title)))).toBeLessThanOrEqual(1);
-	// Its options open over the question, joined to its box, and the question
-	// stays where it was (rule 18).
-	const closed = await dialog.boundingBox();
-	await box.click();
-	await expect(mainWindow.getByRole('option')).toHaveCount(2);
-	await expect(dialog.getByRole('option')).toHaveCount(0);
-	expect(await dialog.boundingBox()).toEqual(closed);
-	await shot(mainWindow, testInfo, 'wide-delete-worktree-open');
-	await mainWindow.keyboard.press('Escape');
-	await expect(mainWindow.getByRole('option')).toHaveCount(0);
+	expect(await left(toggle)).toBe(await left(title));
+	// Turning it on keeps the question where it was and only changes the switch.
+	const before = await dialog.boundingBox();
+	await toggle.click();
+	await expect(toggle).toHaveAttribute('aria-checked', 'true');
 	await expect(dialog).toBeVisible();
+	expect((await dialog.boundingBox())?.x).toBe(before?.x);
+	await shot(mainWindow, testInfo, 'wide-delete-worktree-close');
+	await toggle.click();
+	await expect(toggle).toHaveAttribute('aria-checked', 'false');
 
 	await resize(mainWindow, electronApp, PHONE);
 	await expect(dialog).toBeVisible();
 	await shot(mainWindow, testInfo, 'phone-delete-worktree');
-	// On a phone the choice is a row: its label is in line with the title,
-	// and its band reaches both edges of the sheet.
-	expect(await left(label)).toBe(await left(title));
-	const band = dialog.locator('.tds-choice');
-	const [bandBox, dialogBox] = await Promise.all([band.boundingBox(), dialog.boundingBox()]);
-	expect(Math.round(bandBox?.x ?? -1)).toBe(Math.round(dialogBox?.x ?? -2));
-	expect(Math.round((bandBox?.x ?? 0) + (bandBox?.width ?? 0))).toBe(
-		Math.round((dialogBox?.x ?? 0) + (dialogBox?.width ?? 0)),
-	);
-	await box.click();
-	await expect(mainWindow.getByRole('option')).toHaveCount(2);
-	await shot(mainWindow, testInfo, 'phone-delete-worktree-open');
+	expect(await left(toggle)).toBe(await left(title));
 	await mainWindow.keyboard.press('Escape');
-	await expect(dialog).toBeVisible();
+	await expect(dialog).toBeHidden();
 });
