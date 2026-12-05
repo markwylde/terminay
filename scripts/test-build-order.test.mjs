@@ -12,6 +12,7 @@ import {
   moduleSpecifiers,
   parseTurboDryRun,
   taskOutputsFromTurboConfig,
+  turboDryRunEnvironment,
 } from './check-test-build-order.mjs';
 
 const repositoryRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -36,6 +37,7 @@ async function fixture(packages) {
       name: entry.name,
       private: true,
       type: 'module',
+      ...(entry.main ? { main: entry.main } : {}),
       ...(entry.exports === undefined ? { exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' } } } : entry.exports === null ? {} : { exports: entry.exports }),
       scripts: {
         ...(entry.scripts ?? { build: 'tsc' }),
@@ -322,6 +324,90 @@ test('counts the run-time import forms and ignores other resolve calls', () => {
     moduleSpecifiers('/fixture/test/a.test.mjs', text).map((item) => item.specifier),
     ['node:module', 'node:path', 'dyn', 'req', 'req-resolve', 'meta-resolve', 'created-resolve', 'inline-resolve', 'reexport'],
   );
+});
+
+test('ESM and CommonJS imports resolve with their own export conditions', async () => {
+  const packages = [
+    a({ 'test/esm.test.mjs': "import '@fixture/b';", 'test/cjs.test.cjs': "const b = require('@fixture/c');" }),
+    b({ exports: { '.': { require: './src/index.cjs', import: './dist/index.js' } } }),
+    c({ exports: { '.': { import: './src/index.js', require: './dist/index.cjs' } } }),
+  ];
+  const violations = await check(packages, { '@fixture/a#test:ci': [] });
+  assert.deepEqual(violations.map((item) => [item.specifier, item.missingTask]), [['@fixture/c', '@fixture/c#build'], ['@fixture/b', '@fixture/b#build']]);
+});
+
+test('a test directory with its own package.json is still scanned', async () => {
+  const violations = await check(
+    [a({ 'test/package.json': '{"type":"commonjs"}', 'test/a.test.cjs': "require('@fixture/b');" }), b()],
+    { '@fixture/a#test:ci': [] },
+  );
+  assert.deepEqual(violations.map((item) => item.missingTask), ['@fixture/b#build']);
+});
+
+test('a directory import of an output counts on a clean checkout', async () => {
+  const violations = await check(
+    [a({ 'test/a.test.cjs': "require('../../b/dist');\nrequire('@fixture/c');\n" }), b(), c({ exports: null, main: undefined })],
+    { '@fixture/a#test:ci': [] },
+  );
+  assert.deepEqual(violations.map((item) => item.missingTask), ['@fixture/b#build']);
+});
+
+test('a file: URL Node cannot load is skipped, not fatal', async () => {
+  const violations = await check(
+    [a({ 'test/a.test.mjs': "await import('file://example.com/x.js').catch(() => {});\nimport '@fixture/b';\n" }), b()],
+    { '@fixture/a#test:ci': [] },
+  );
+  assert.deepEqual(violations.map((item) => item.specifier), ['@fixture/b']);
+});
+
+test('negated workspace patterns are refused', async () => {
+  const root = await fixture([a({})]);
+  try {
+    await writeFile(join(root, 'package.json'), JSON.stringify({ private: true, workspaces: ['packages/*', '!packages/a'] }));
+    assert.throws(() => discoverWorkspacePackages(root), /unsupported workspace pattern: !packages\/a/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a package export to an extensionless or .js-named source helper is followed', async () => {
+  const violations = await check(
+    [
+      a({ 'test/a.test.mjs': "import '@fixture/b/testing';\nimport '@fixture/b/more';\n" }),
+      b({
+        exports: { '.': './dist/index.js', './testing': './test/support', './more': './test/more.js' },
+        files: { 'test/support.mjs': "import '@fixture/c';", 'test/more.ts': "import '@fixture/c';" },
+      }),
+      c(),
+    ],
+    { '@fixture/a#test:ci': [], '@fixture/b#test:ci': ['@fixture/c#build'] },
+  );
+  assert.deepEqual(violations.map((item) => [item.file, item.testTask]), [
+    ['packages/b/test/more.ts', '@fixture/a#test:ci'],
+    ['packages/b/test/support.mjs', '@fixture/a#test:ci'],
+  ]);
+});
+
+test('CommonJS forms are counted, type-only import-equals is not', () => {
+  const text = [
+    "import module from 'node:module';",
+    "const req = module.createRequire(import.meta.url);",
+    "req('called-require');",
+    "createRequire(import.meta.url)('inline-require');",
+    "import fs = require('equals-require');",
+    "import type T = require('type-equals');",
+  ].join('\n');
+  assert.deepEqual(
+    moduleSpecifiers('/fixture/test/a.test.ts', text).map((item) => [item.specifier, item.kind]),
+    [['node:module', 'import'], ['called-require', 'require'], ['inline-require', 'require'], ['equals-require', 'require']],
+  );
+});
+
+test('the dry run never gets remote-cache settings', () => {
+  const env = turboDryRunEnvironment({
+    PATH: '/bin', TURBO_TOKEN: 't', TURBO_TEAM: 'wylde', TURBO_API: 'https://x', TURBO_REMOTE_CACHE_SIGNATURE_KEY: 'k', TURBO_REMOTE_ONLY: '1', TURBO_CACHE: 'remote:rw',
+  });
+  assert.deepEqual(env, { PATH: '/bin', TURBO_TELEMETRY_DISABLED: '1', TURBO_CACHE: 'local:rw' });
 });
 
 test('an unreadable turbo dry run fails instead of passing', () => {
