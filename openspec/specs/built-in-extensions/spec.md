@@ -671,6 +671,12 @@ the page for creating a fine-grained personal access token, and on any other
 host `<origin>/settings/tokens`. When the API answers 401 to a token, the
 extension SHALL stop using it and, for a stored token, report it rejected.
 
+The extension SHALL pick up a `hosts.yml` that is created, changed, replaced or
+removed while it runs, without being restarted. A read that fails, including
+because the file does not exist, SHALL NOT be remembered: the next credential or
+account lookup SHALL read the file again. A `hosts.yml` or `gh` token the origin
+rejected SHALL stay unused until `hosts.yml` changes.
+
 #### Scenario: gh login with the token in hosts.yml
 
 - **WHEN** `hosts.yml` has an `oauth_token` for the host
@@ -696,6 +702,35 @@ extension SHALL stop using it and, for a stored token, report it rejected.
 - **WHEN** the API answers 401 to the stored token
 - **THEN** the extension reports the credential rejected and requests sign-in
   again
+
+#### Scenario: gh signed in after the extension started
+
+- **WHEN** `hosts.yml` did not exist when the extension started, and the user
+  then runs `gh auth login` and chooses **Check again** in the GitHub
+  extension's Settings
+- **THEN** the account from that login is listed, and the next status refresh
+  uses its token, without restarting the extension
+
+#### Scenario: hosts.yml replaced or removed
+
+- **WHEN** `hosts.yml` is replaced by renaming a new file over it, more than
+  once, or is deleted and later written again
+- **THEN** the extension uses the login in the latest file on its next lookup,
+  uses no `hosts.yml` login while the file is absent, and picks up later edits
+  too
+
+#### Scenario: New gh token after a rejection
+
+- **WHEN** the origin answered 401 to a `hosts.yml` or `gh` token, and `gh`
+  then writes a new login to `hosts.yml`
+- **THEN** the extension uses the new token on its next lookup, while an
+  unchanged file never offers the rejected token again
+
+#### Scenario: Account switched in gh
+
+- **WHEN** `gh` switches the login for a host to a different account
+- **THEN** the GitHub forge source lists the new account's login and
+  organisations, not the previous account's
 
 ### Requirement: GitHub status refresh is bounded
 
