@@ -1,6 +1,7 @@
 export * from './actionWording.js';
 export * from './agentProcess.js';
 export * from './authority.js';
+export * from './banner.js';
 export * from './botProtocol.js';
 export * from './composition.js';
 export * from './connections.js';

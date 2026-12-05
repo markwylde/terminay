@@ -34,6 +34,7 @@ import {
 import type { BotActionReveal } from './botActions';
 import { appendQuote, quoteMessage } from './quoteMessage';
 import {
+	bannerOrigins,
 	deleteLabel,
 	fullMessage,
 	fullMessages,
@@ -453,6 +454,7 @@ export function BotChat({
 		() => new Map(ordered.map((m) => [m.id, m.createdAt])),
 		[ordered],
 	);
+	const fromBanner = useMemo(() => bannerOrigins(ordered), [ordered]);
 	const showToolCalls = useToolCallsShown();
 	const items = useMemo(
 		() =>
@@ -1052,6 +1054,7 @@ export function BotChat({
 						containerRef={transcript}
 						items={items}
 						messageTimes={times}
+						fromBanner={fromBanner}
 						meta={messages}
 						bots={otherBots}
 						unread={unread ? { ...unread, ref: divider } : undefined}

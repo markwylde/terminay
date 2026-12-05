@@ -1243,7 +1243,7 @@ function AttachmentSendBar(props: { sending: AttachmentSend }): ReactElement {
 }
 
 /** The standard MCP Apps theme variables, taken from the pane the view is in. */
-function themeVariables(style: CSSStyleDeclaration): Record<string, string> {
+export function themeVariables(style: CSSStyleDeclaration): Record<string, string> {
 	const background = style.backgroundColor || '#111316';
 	const text = style.color || '#e6e6e6';
 	return {

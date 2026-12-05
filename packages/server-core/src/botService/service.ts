@@ -13,6 +13,7 @@ import type {
 	BotDraft,
 	BotMessage,
 	BotMessageAttachment,
+	BotMessageOrigin,
 	BotProfile,
 	BotSessionOrigin,
 	BotSessionRecord,
@@ -23,6 +24,7 @@ import type {
 import {
 	BOT_BACKGROUND_DESCRIPTION_BYTES,
 	BOT_BACKGROUND_ITEMS_MAX,
+	BOT_BANNER_LABEL_CHARS,
 	BOT_MESSAGE_UPLOAD_LIMITS,
 	BOT_STARTUP_RETRIES_DEFAULT,
 	type BotBackgroundWait,
@@ -39,6 +41,11 @@ import {
 	BotCleanupError,
 } from './agentProcess.js';
 import { assertBotAuthority } from './authority.js';
+import {
+	BotBannerStore,
+	bannerValues,
+	fillBannerMessage,
+} from './banner.js';
 import { BotCheckIns } from './checkIns.js';
 import { BotConnectionResources } from './connections.js';
 import type { BotCredentialLease } from './credentials.js';
@@ -264,6 +271,7 @@ export function botAgentConfigFiles(
 /** The server owns profiles, arbitration, ACP, permissions and all stored content. */
 export class BotService extends EventEmitter {
 	readonly messages: BotMessageStore;
+	readonly banners: BotBannerStore;
 	/** Remember executions' prompts and recordings (ADR-0152). */
 	readonly remember: BotRemember;
 	readonly runtime: BotExecutionRuntime;
@@ -367,6 +375,12 @@ export class BotService extends EventEmitter {
 		this.now = hooks.now ?? Date.now;
 		this.messages = new BotMessageStore(
 			join(sessions.root, '..', 'messages'),
+			this.now,
+		);
+		this.banners = new BotBannerStore(
+			join(sessions.root, '..', 'messages'),
+			(botId, revision) =>
+				this.messages.recordEvent(botId, 'banner.changed', botId, revision),
 			this.now,
 		);
 		const messageChanged = (botId: string) => {
@@ -1012,6 +1026,7 @@ export class BotService extends EventEmitter {
 		this.handOvers.removeBot(botId);
 		await this.hooks.removeTriggers?.(botId);
 		this.sessions.removeBot(botId);
+		this.banners.removeBot(botId);
 		this.messages.removeBot(botId);
 		this.bots.remove(botId);
 		this.currentChats.delete(botId);
@@ -1139,16 +1154,83 @@ export class BotService extends EventEmitter {
 		queueId?: string;
 		error?: string;
 	}> {
-		this.assertEnabled(botId);
 		text(body, 65536, 'message', uploads.length > 0);
-		const message = await this.serialize(botId, async () => {
+		const message = await this.storeUserMessage(botId, key, {
+			body,
+			uploads,
+			...(threadId === undefined ? {} : { threadId }),
+		});
+		return this.replyToUserMessage(botId, message);
+	}
+	/**
+	 * Store a user message, in the bot's serialized section. `prepare`, when
+	 * given, runs inside that same section and returns the body, so that what
+	 * it checks cannot change before the message is stored (a banner action).
+	 */
+	async storeUserMessage(
+		botId: string,
+		key: string,
+		input: {
+			readonly body?: string;
+			readonly uploads?: readonly string[];
+			readonly threadId?: string;
+			/** Returns the body and its origin, checked inside the section. */
+			readonly prepare?: () => {
+				readonly body: string;
+				readonly origin?: BotMessageOrigin;
+			};
+		},
+	): Promise<BotMessage> {
+		this.assertEnabled(botId);
+		return this.serialize(botId, async () => {
 			if (this.deleting.has(botId))
 				throw new BotError('conflict', 'This bot is being deleted.');
 			this.bots.get(botId);
+			// A prepared message (a banner action) is checked against state the
+			// runtime can change while this section waits on redaction, so its
+			// checks run once before the waits and again, synchronously, after.
+			const enabledPrepare = input.prepare
+				? () => {
+						this.assertEnabled(botId);
+						return input.prepare!();
+					}
+				: undefined;
+			const prepared = enabledPrepare?.(),
+				body = prepared ? prepared.body : (input.body ?? '');
+			text(body, 65536, 'message', (input.uploads?.length ?? 0) > 0);
 			this.importMessages(botId);
 			const safe = await this.redactMessage(botId, body),
 				safeKey = await this.redactMessage(botId, key);
-			const mentioned = this.mentionsOf(botId, safe);
+			let origin = prepared?.origin;
+			if (origin) {
+				const values: Record<string, string | number> = {};
+				for (const [name, value] of Object.entries(origin.values))
+					values[name] =
+						typeof value === 'string'
+							? await this.redactMessage(botId, value)
+							: value;
+				origin = {
+					...origin,
+					// A redaction marker can lengthen a label past the limit.
+					label: [...(await this.redactMessage(botId, origin.label))]
+						.slice(0, BOT_BANNER_LABEL_CHARS)
+						.join(''),
+					values,
+				};
+			}
+			if (enabledPrepare) {
+				const again = enabledPrepare();
+				if (again.body !== body)
+					throw new BotError(
+						'conflict',
+						'The banner changed; it shows its new page now',
+					);
+			}
+			// A banner action's words are the bot's: they never hand work to
+			// another bot, as they never teach Remember (bot-banner).
+			const mentioned = origin
+				? { order: [], overflow: [] }
+				: this.mentionsOf(botId, safe);
 			const posted = this.messages.post(
 				botId,
 				'user',
@@ -1156,11 +1238,12 @@ export class BotService extends EventEmitter {
 				null,
 				safeKey,
 				[],
-				uploads,
-				threadId,
+				input.uploads ?? [],
+				input.threadId,
 				{
 					mentions: mentioned.order.map((e) => e.botId),
 					mentionsOverflow: mentioned.overflow.map((e) => e.botId),
+					...(origin ? { origin } : {}),
 				},
 			);
 			// Stored with the message, before its host is dispatched.
@@ -1173,11 +1256,72 @@ export class BotService extends EventEmitter {
 			);
 			return posted;
 		});
+	}
+	/**
+	 * A banner action (bot-banner, ADR-0180): check it against the banner the
+	 * page was loaded from, fill in its message, and post it as the user, all
+	 * in the serialized section that stores the message. Returns once stored;
+	 * the reply starts without the page waiting for it.
+	 */
+	async postBannerAction(
+		botId: string,
+		input: {
+			readonly contentRevision: unknown;
+			readonly actionId: unknown;
+			readonly values: unknown;
+			readonly key: string;
+		},
+	): Promise<{ messageId: string }> {
+		const prepare = () => {
+			const { banner } = this.banners.get(botId);
+			if (!banner) throw new BotError('not_found', 'This bot has no banner');
+			if (input.contentRevision !== banner.contentRevision)
+				throw new BotError(
+					'conflict',
+					'The banner changed; it shows its new page now',
+				);
+			const action = banner.actions.find((a) => a.id === input.actionId);
+			if (!action)
+				throw new BotError('not_found', 'The banner has no such action');
+			const values = bannerValues(input.values);
+			const body = fillBannerMessage(action.message, values);
+			const origin: BotMessageOrigin = {
+				kind: 'banner',
+				actionId: action.id,
+				label: action.label,
+				values,
+			};
+			return { body, origin };
+		};
+		const message = await this.storeUserMessage(botId, input.key, {
+			prepare,
+		});
+		void this.replyToUserMessage(botId, message).catch(() => undefined);
+		return { messageId: message.id };
+	}
+	/**
+	 * Start the reply to a stored user message and, for words the user wrote,
+	 * queue the remember pass. A banner action's words are the bot's, so they
+	 * are never remembered (bot-banner).
+	 */
+	replyToUserMessage(
+		botId: string,
+		message: BotMessage,
+	): Promise<{
+		message: BotMessage;
+		sessionId?: string;
+		queueId?: string;
+		error?: string;
+	}> {
 		if (message.dispatch?.state === 'started' && message.dispatch.executionId)
-			return { message, sessionId: message.dispatch.executionId };
+			return Promise.resolve({
+				message,
+				sessionId: message.dispatch.executionId,
+			});
 		if (message.dispatch?.state === 'failed')
-			return { message, error: message.dispatch.error };
+			return Promise.resolve({ message, error: message.dispatch.error });
 		const reply = this.startUserMessage(botId, message);
+		if (message.origin !== undefined) return reply;
 		// Side by side with the reply, which is dispatched exactly as it would
 		// be without remembering; neither waits for the other (ADR-0152).
 		const remember = () => this.queueRemember(botId, message.id);

@@ -773,3 +773,75 @@
 	width: 100%;
 	box-sizing: border-box;
 }
+
+/* A bot's banner: under the header, across the whole tab, above chat and its rail. */
+/* The banner is a card across the pane (rule 20): its colour and its lines
+   say where it starts and ends, and its page keeps the chat's edge. */
+.bots-banner {
+	flex: none;
+	min-width: 0;
+	border-bottom: 1px solid var(--tds-line);
+	background: var(--tds-row);
+}
+.bots-banner__strip {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 12px;
+	min-height: var(--tds-hit);
+	padding: 2px var(--tds-g);
+	box-sizing: border-box;
+}
+.bots-banner__line {
+	flex: 1 1 0;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--tds-text);
+	font-size: var(--tds-size-body);
+}
+.bots-banner__summary {
+	white-space: nowrap;
+}
+.bots-banner__summary code {
+	font-family: var(--tds-mono);
+	font-size: var(--tds-size-small);
+}
+.bots-banner__summary [data-tone="good"] {
+	color: var(--tds-done);
+}
+.bots-banner__summary [data-tone="warn"] {
+	color: var(--tds-working);
+}
+.bots-banner__summary [data-tone="bad"] {
+	color: var(--tds-failed);
+}
+.bots-banner__summary [data-tone="info"] {
+	color: var(--tds-accent);
+}
+.bots-banner__summary [data-tone="muted"] {
+	color: var(--tds-second);
+}
+.bots-banner__updated {
+	color: var(--tds-second);
+}
+/* A reason always wraps (rule 47), on its own line under the strip's. */
+.bots-banner__note {
+	flex-basis: 100%;
+	margin: 0 0 6px;
+	color: var(--tds-second);
+	font-size: var(--tds-size-small);
+	overflow-wrap: anywhere;
+}
+.bots-banner__note[data-terminay-bot-banner-note="refused"] {
+	color: var(--tds-error-text);
+}
+.bots-banner__frame {
+	display: block;
+	width: 100%;
+	border: 0;
+	overflow: hidden;
+	resize: none;
+	background: transparent;
+}

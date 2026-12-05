@@ -15,6 +15,7 @@ import {
 	type BotMessageActivity,
 	type BotMessageAttachment,
 	type BotMessageDetail,
+	type BotMessageOrigin,
 	type BotMessagePage,
 	type BotMessageSummary,
 	type BotRuntimeEvent,
@@ -24,6 +25,7 @@ import {
 	botAttachmentType,
 	botEnvironmentId,
 	botMessageActivity,
+	botMessageOrigin,
 	isBotAudioMime,
 	isBotImageMime,
 	isBotVideoMime,
@@ -171,6 +173,8 @@ export interface BotPostProvenance {
 	/** Bots a user's post mentions, in order, and those past the limit. */
 	readonly mentions?: readonly string[];
 	readonly mentionsOverflow?: readonly string[];
+	/** Only the server's banner action path passes one (bot-banner). */
+	readonly origin?: BotMessageOrigin;
 }
 function parse(value: unknown): State {
 	const d = object(value);
@@ -202,6 +206,8 @@ function parse(value: unknown): State {
 					!/^[a-f0-9]{24}$/.test(r.threadId))) ||
 			(r.activity !== undefined &&
 				(r.author !== 'bot' || botMessageActivity(r.activity) === undefined)) ||
+			(r.origin !== undefined &&
+				(r.author !== 'user' || botMessageOrigin(r.origin) === undefined)) ||
 			(r.authorBotId !== undefined &&
 				(r.author !== 'bot' || !isBotId(r.authorBotId))) ||
 			(r.mentions !== undefined &&
@@ -454,7 +460,9 @@ export class BotMessageStore extends EventEmitter {
 	): BotMessage {
 		text(body, 65536, 'message', true);
 		if (threadId !== undefined) id(threadId);
-		const { authorBotId, mentions, mentionsOverflow } = provenance;
+		const { authorBotId, mentions, mentionsOverflow, origin } = provenance;
+		if (origin !== undefined && (author !== 'user' || !botMessageOrigin(origin)))
+			throw new BotError('validation', 'Invalid message origin');
 		if (
 			(authorBotId !== undefined &&
 				(author !== 'bot' || !isBotId(authorBotId) || authorBotId === botId)) ||
@@ -481,6 +489,7 @@ export class BotMessageStore extends EventEmitter {
 					// Likewise only a guest post names its author bot. Mentions are
 					// derived from the body, so they never change the hash.
 					...(authorBotId === undefined ? {} : { authorBotId }),
+					...(origin === undefined ? {} : { origin }),
 				}),
 			),
 			prior = s.keys[key];
@@ -530,6 +539,7 @@ export class BotMessageStore extends EventEmitter {
 			...(mentionsOverflow?.length
 				? { mentionsOverflow: [...mentionsOverflow] }
 				: {}),
+			...(origin ? { origin: botMessageOrigin(origin)! } : {}),
 			...(author === 'user'
 				? { dispatch: { state: 'pending' as const, executionId: null } }
 				: {}),
@@ -840,6 +850,15 @@ export class BotMessageStore extends EventEmitter {
 			recursive: true,
 			force: true,
 		});
+	}
+	/**
+	 * Record a change that lives outside the message log, such as the bot's
+	 * banner, so that clients and executions following events see it.
+	 */
+	recordEvent(botId: string, type: string, subjectId: string, revision: number): void {
+		const next = structuredClone(this.state(botId));
+		this.change(next, type, subjectId, revision);
+		this.save(botId, next);
 	}
 	removeBot(botId: string): void {
 		this.states.delete(botId);

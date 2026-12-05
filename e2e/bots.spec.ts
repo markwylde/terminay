@@ -6175,3 +6175,231 @@ test('generic network and file sources preview real checks without starting sess
 	await expect(editor).toContainText('0 events would fire', { timeout: 20000 });
 	await expect(editor).toContainText('Continuous watching keeps it running.');
 });
+
+/**
+ * Banner pages written the way the style guide asks: Terminay's kit, no
+ * colours or sizes of their own, one main action at most.
+ */
+const BANNER_EXAMPLES = {
+	quackie: `<!doctype html>
+<div class="t-head"><h2>Issues in flight</h2><span class="t-meta">Next check <span id="time"></span></span></div>
+<div class="t-tiles">
+  <div class="t-tile">
+    <span class="t-label">#879 · Settings row clipping</span>
+    <span class="t-row"><i class="t-dot" data-tone="info"></i>Ready to solve</span>
+    <span class="t-meta">Reproduced at 390 px · 2 files</span>
+    <div class="t-actions"><button id="solve" class="t-primary" onclick="terminay.act('solve',{issue:879})">Solve #879</button></div>
+  </div>
+  <div class="t-tile">
+    <span class="t-label">#885 · Card corners</span>
+    <span class="t-row"><i class="t-dot" data-tone="warn"></i>CI running</span>
+    <span class="t-meta">14 of 30 checks</span>
+    <div class="t-bar"><span data-tone="warn" style="width:47%"></span></div>
+  </div>
+  <div class="t-tile wide-only">
+    <span class="t-label">#871 · Tab overflow menu</span>
+    <span class="t-row"><i class="t-dot" data-tone="good"></i>Merged</span>
+    <span class="t-meta">2 h ago · closed #868 too</span>
+  </div>
+</div>
+<style>@media (max-width: 599px) { .wide-only { display: none } }</style>
+<script>document.getElementById('time').textContent = terminay.data.next;</script>`,
+	sally: `<!doctype html>
+<div class="t-head"><h2>Groceries</h2><span class="t-meta">Last shop Tuesday</span></div>
+<div class="t-tiles">
+  <div class="t-tile">
+    <span class="t-label">Since the last shop</span>
+    <span class="t-value">4 days</span>
+    <span class="t-meta">You usually shop every 6</span>
+  </div>
+  <div class="t-tile">
+    <span class="t-label">Running low</span>
+    <ul class="t-list">
+      <li>Milk<span class="t-end t-meta" data-tone="warn">1 left</span></li>
+      <li>Eggs<span class="t-end t-meta">2 left</span></li>
+      <li>Coffee<span class="t-end t-meta">this week</span></li>
+    </ul>
+  </div>
+  <div class="t-tile">
+    <span class="t-label">Basket</span>
+    <span class="t-value">£38.40</span>
+    <span class="t-meta">12 items · delivery Sat 9–10</span>
+    <div class="t-actions"><button class="t-primary" onclick="terminay.act('solve',{issue:'basket'})">Book Saturday</button><button onclick="terminay.act('solve',{issue:'list'})">Edit list</button></div>
+  </div>
+</div>`,
+	journey: `<!doctype html>
+<div class="t-head"><h2>Next departure</h2><span class="t-row t-meta"><i class="t-dot" data-tone="good"></i>Live · 07:31</span></div>
+<div class="t-tiles">
+  <div class="t-tile">
+    <span class="t-label">08:02 to Leeds · platform 3</span>
+    <span class="t-value">in 31 min</span>
+    <span class="t-meta">Leave by 07:50 · 12 min walk</span>
+    <div class="t-bar"><span data-tone="good" style="width:72%"></span></div>
+  </div>
+  <div class="t-tile">
+    <span class="t-label">Later</span>
+    <ul class="t-list">
+      <li>08:17<span class="t-meta">Leeds</span><span class="t-end" data-tone="warn">+6 min</span></li>
+      <li>08:32<span class="t-meta">Leeds</span><span class="t-end t-meta">On time</span></li>
+      <li>08:47<span class="t-meta">York</span><span class="t-end t-meta">On time</span></li>
+    </ul>
+  </div>
+  <div class="t-tile">
+    <span class="t-label">Home tonight</span>
+    <span class="t-value">17:45</span>
+    <span class="t-meta">Last direct train 22:10</span>
+    <div class="t-actions"><button onclick="terminay.act('solve',{issue:'return'})">Plan the way home</button></div>
+  </div>
+</div>`,
+	newsy: `<!doctype html>
+<div class="t-head"><h2>Top stories</h2><span class="t-meta">6 new since 08:00</span><button class="t-quiet" onclick="terminay.act('solve',{issue:'brief'})">Brief me</button></div>
+<div class="t-cols">
+  <ul class="t-list">
+    <li><a href="https://example.com/rates">Central bank holds rates for a third month</a><span class="t-end t-meta">08:40</span></li>
+    <li><a href="https://example.com/rail">Rail strike called off after late talks</a><span class="t-end t-meta">08:12</span></li>
+    <li><a href="https://example.com/chips">Chip makers lift forecasts on data-centre demand</a><span class="t-end t-meta">07:55</span></li>
+  </ul>
+  <ul class="t-list">
+    <li><a href="https://example.com/storm">Storm warning for the north coast tonight</a><span class="t-end t-meta" data-tone="warn">Weather</span></li>
+    <li><a href="https://example.com/cup">Late winner sends the hosts through</a><span class="t-end t-meta">Sport</span></li>
+    <li><a href="https://example.com/library">City library reopens after a two-year rebuild</a><span class="t-end t-meta">Local</span></li>
+  </ul>
+</div>`,
+};
+
+test('a bot banner shows under the header, collapses to its summary, and its action posts as the user', async ({
+	mainWindow,
+	tempDir,
+}, testInfo) => {
+	test.setTimeout(240_000);
+	await mainWindow.setViewportSize({ width: 1280, height: 850 });
+	await setEngineDown(tempDir, false);
+	await engineReady(mainWindow);
+	const tab = await chat(await withoutRememberRules(await createBot(mainWindow, 'Quackie')));
+	const shot = (name: string) =>
+		mainWindow.screenshot({ path: testInfo.outputPath(`banner-${name}.png`) });
+
+	// A wide page that reflows under 600 px, with one button for an action.
+	const files = path.join(fakeRoot(tempDir), 'attachments');
+	await mkdir(files, { recursive: true });
+	await writeFile(path.join(files, 'banner.html'), BANNER_EXAMPLES.quackie);
+	await send(tab, 'set-banner');
+
+	const banner = tab.locator('[data-terminay-bot-banner]');
+	await expect(banner).toHaveAttribute('data-terminay-bot-banner-state', 'expanded', {
+		timeout: 60_000,
+	});
+	const frame = banner.locator('[data-terminay-bot-banner-frame]');
+	const page = tab
+		.frameLocator('[data-terminay-bot-banner-frame]')
+		.frameLocator('iframe');
+	await expect(page.locator('#time')).toHaveText('07:42', { timeout: 30_000 });
+	// The banner is a dark card across the pane, and its page draws with
+	// Terminay's kit: a filled primary button, not the browser's white one.
+	expect(await banner.evaluate((el) => {
+		const [r, g, b, a = 1] = (getComputedStyle(el).backgroundColor.match(/[\d.]+/g) ?? []).map(Number);
+		return a === 1 && r + g + b < 200;
+	})).toBe(true);
+	await expect
+		.poll(() =>
+			page.locator('#solve').evaluate((el) => {
+				const [r, g, b] = (getComputedStyle(el).backgroundColor.match(/[\d.]+/g) ?? []).map(Number);
+				return b > r && b > g && r + g + b < 600;
+			}),
+		)
+		.toBe(true);
+	// The page's edge is the strip's: its heading starts where "Updated" does.
+	const updated = await banner.locator('.bots-banner__updated').boundingBox();
+	const heading = await page.locator('h2').first().boundingBox();
+	expect(Math.abs(heading!.x - updated!.x)).toBeLessThanOrEqual(1);
+	// Under the header, above the transcript, the full width of the tab.
+	const header = await tab.locator('[data-terminay-bot-mode]').boundingBox();
+	const strip = await banner.boundingBox();
+	const transcript = await tab.locator('.bots-msgs').boundingBox();
+	expect(strip!.y + strip!.height).toBeLessThanOrEqual(transcript!.y + 1);
+	expect(strip!.width).toBeGreaterThan((header?.width ?? 0) * 0.9);
+	// Grows to its content and stops at the 400 px cap.
+	await expect
+		.poll(async () => (await frame.boundingBox())?.height ?? 0)
+		.toBeGreaterThan(100);
+	expect((await frame.boundingBox())!.height).toBeLessThanOrEqual(400);
+	await shot('expanded');
+
+	// The action, on a real click: posted as the user, labelled from banner.
+	await page.locator('#solve').click();
+	const messages = tab.locator('[data-terminay-bot-transcript]').first();
+	await expect(messages).toContainText('Solve issue #879', { timeout: 30_000 });
+	await expect(messages.locator('[data-terminay-message-origin="banner"]')).toHaveCount(1);
+	// It starts a session that answers like any other.
+	await expect(messages.locator('.bots-msg')).toHaveCount(4, { timeout: 60_000 });
+	await shot('action-posted');
+
+	// Collapsed: one line of summary, no page running.
+	const toggle = banner.locator('[data-terminay-bot-banner-toggle]');
+	await toggle.click();
+	await expect(banner).toHaveAttribute('data-terminay-bot-banner-state', 'collapsed');
+	await expect(frame).toHaveCount(0);
+	const summary = banner.locator('[data-terminay-bot-banner-summary]');
+	await expect(summary).toContainText('2 issues in flight');
+	await expect(summary.locator('[data-tone="good"]')).toContainText('#879 ready');
+	expect((await banner.boundingBox())!.height).toBeLessThan(60);
+	await shot('collapsed');
+
+	// The collapse holds when the bot replaces its banner.
+	await send(tab, 'set-banner again');
+	await expect(banner).toHaveAttribute('data-terminay-bot-banner-content-revision', '2', {
+		timeout: 60_000,
+	});
+	await expect(banner).toHaveAttribute('data-terminay-bot-banner-state', 'collapsed');
+
+	// On a phone the page reflows and is cut at 300 px, never scrolled.
+	await toggle.click();
+	await mainWindow.setViewportSize({ width: 390, height: 844 });
+	await expect(page.locator('#time')).toHaveText('07:42', { timeout: 30_000 });
+	await expect
+		.poll(async () => (await frame.boundingBox())?.height ?? 0)
+		.toBeGreaterThan(200);
+	expect((await frame.boundingBox())!.height).toBeLessThanOrEqual(300);
+	const phoneUpdated = await banner.locator('.bots-banner__updated').boundingBox();
+	const phoneHeading = await page.locator('h2').first().boundingBox();
+	expect(Math.abs(phoneHeading!.x - phoneUpdated!.x)).toBeLessThanOrEqual(1);
+	await shot('phone');
+	await mainWindow.setViewportSize({ width: 1280, height: 850 });
+});
+
+test('bot banners for three more kinds of bot look like part of Terminay', async ({
+	mainWindow,
+	tempDir,
+}, testInfo) => {
+	test.setTimeout(300_000);
+	await mainWindow.setViewportSize({ width: 1280, height: 850 });
+	await setEngineDown(tempDir, false);
+	await engineReady(mainWindow);
+	const files = path.join(fakeRoot(tempDir), 'attachments');
+	await mkdir(files, { recursive: true });
+	for (const [name, example] of [
+		['Sally Shopper', 'sally'],
+		['Journey', 'journey'],
+		['Newsy', 'newsy'],
+	] as const) {
+		const tab = await chat(await createBot(mainWindow, name));
+		await writeFile(path.join(files, 'banner.html'), BANNER_EXAMPLES[example]);
+		await send(tab, 'set-banner');
+		const banner = tab.locator('[data-terminay-bot-banner]');
+		await expect(banner).toHaveAttribute('data-terminay-bot-banner-state', 'expanded', {
+			timeout: 60_000,
+		});
+		const frame = banner.locator('[data-terminay-bot-banner-frame]');
+		const page = tab.frameLocator('[data-terminay-bot-banner-frame]').frameLocator('iframe');
+		await expect(page.locator('h2')).toBeVisible({ timeout: 30_000 });
+		// Sized to its content, well inside the cap, and on the strip's edge.
+		await expect
+			.poll(async () => (await frame.boundingBox())?.height ?? 0)
+			.toBeGreaterThan(100);
+		expect((await frame.boundingBox())!.height).toBeLessThan(300);
+		const updated = await banner.locator('.bots-banner__updated').boundingBox();
+		const heading = await page.locator('h2').boundingBox();
+		expect(Math.abs(heading!.x - updated!.x)).toBeLessThanOrEqual(1);
+		await mainWindow.screenshot({ path: testInfo.outputPath(`banner-${example}.png`) });
+	}
+});

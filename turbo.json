@@ -113,6 +113,7 @@
       "dependsOn": [
         "@terminay/protocol-conformance#build",
         "@terminay/remote-desktop#build",
+        "@terminay/server-core#build",
         "^build",
         "build"
       ],

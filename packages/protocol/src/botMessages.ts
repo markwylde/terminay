@@ -1,3 +1,4 @@
+import type { BotMessageOrigin } from './botBanner.js';
 export interface BotMessageAttachment {
 	readonly id: string;
 	readonly name: string;
@@ -413,6 +414,8 @@ export interface BotMessage {
 	readonly mentionsOverflow?: readonly string[];
 	/** Bots still to answer this message's hand-over; derived, never stored. */
 	readonly handOver?: { readonly waiting: readonly string[] };
+	/** Set by the server on a user message a banner action posted. */
+	readonly origin?: BotMessageOrigin;
 	/** Derived for a root with replies; never stored. */
 	readonly thread?: BotThreadSummary;
 }

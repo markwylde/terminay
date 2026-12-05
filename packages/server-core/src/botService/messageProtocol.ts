@@ -1,5 +1,7 @@
 import {
 	assertJsonValue,
+	BOT_BANNER_OPERATIONS as bannerOp,
+	type BotBannerState,
 	type JsonValue,
 	BOT_MESSAGE_OPERATIONS as op,
 } from '@terminay/protocol';
@@ -37,6 +39,16 @@ export function createBotMessageOperations(
 	const thread = (p: Record<string, unknown>) =>
 		p.threadId === undefined ? undefined : text(p.threadId, 24, 'thread id');
 	const queries: OperationRegistries['queries'] = {
+		[bannerOp.get]: async (r) => {
+			const p = data(r);
+			// The cursor first: an event after it is never missed.
+			const eventsCursor = service.messages.eventCursor(p.botId);
+			const state: BotBannerState = {
+				...service.banners.get(p.botId),
+				eventsCursor,
+			};
+			return json(state);
+		},
 		[op.list]: async (r) => {
 			const p = data(r);
 			const page = service.messages.list(p.botId, {
@@ -190,6 +202,39 @@ export function createBotMessageOperations(
 				}),
 			};
 		},
+		[bannerOp.act]: async (r) => {
+			const p = data(r);
+			const result = await service.postBannerAction(p.botId, {
+				contentRevision: p.contentRevision,
+				actionId: text(p.actionId, 40, 'action id'),
+				values: p.values,
+				key: text(p.key, 128, 'idempotency key'),
+			});
+			assertBotAuthority(r.context);
+			// Like a post, the execution it starts acts on the asking window.
+			service.recordViewer(p.botId, {
+				clientId: r.context.clientId,
+				connectionId: r.context.connectionId,
+			});
+			return { result: json(result) };
+		},
+		[bannerOp.fit]: async (r) => {
+			const p = data(r);
+			const number = (value: unknown, name: string): number => {
+				if (typeof value !== 'number' || !Number.isFinite(value))
+					throw new BotError('validation', `Invalid ${name}`);
+				return value;
+			};
+			if (!Number.isSafeInteger(p.contentRevision))
+				throw new BotError('validation', 'Invalid content revision');
+			service.banners.fit(
+				p.botId,
+				p.contentRevision as number,
+				number(p.width, 'width'),
+				number(p.contentHeight, 'content height'),
+			);
+			return { result: null };
+		},
 		[op.clear]: async (r) => {
 			const p = data(r);
 			if (p.confirmed !== true)
@@ -203,7 +248,10 @@ export function createBotMessageOperations(
 	};
 	return {
 		policies: Object.fromEntries(
-			Object.values(op).map((name) => [name, { scope: 'write' as const }]),
+			[...Object.values(op), ...Object.values(bannerOp)].map((name) => [
+				name,
+				{ scope: 'write' as const },
+			]),
 		),
 		queries,
 		commands,
