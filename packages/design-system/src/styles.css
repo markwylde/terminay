@@ -1350,8 +1350,9 @@ textarea.tds-input {
 	border-radius: var(--tds-radius-overlay) var(--tds-radius-overlay) 0 0;
 	background: var(--tds-overlay);
 }
-/* Centred by its margins, not a transform: a half-pixel translate would leave
-   its edges, and a choice's box joined to a menu over it, between pixels. */
+/* Centred by its margins, not a transform: a laid-out box is snapped to device
+   pixels when painted and a translated one is not, so a choice's box joined to
+   a menu over the dialog would show a seam between them. */
 .tds-dialog[data-wide] {
 	inset: 0;
 	width: 440px;

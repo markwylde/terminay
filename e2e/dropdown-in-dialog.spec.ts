@@ -71,6 +71,9 @@ async function opensOverDialog(
 	// The options are drawn over the dialog, not inside it, and are read as a
 	// listbox while the dialog is modal.
 	await expect(dialog.getByRole('option')).toHaveCount(0);
+	// It is the topmost modal while open, so it is read even where what is
+	// outside the topmost modal is hidden.
+	await expect(page.getByRole('dialog', { name: 'Its panel' })).toHaveAttribute('aria-modal', 'true');
 	await expect(page.getByRole('listbox', { name: 'Its panel' })).toMatchAriaSnapshot(`
 		- listbox "Its panel":
 		  - option /Move to General/ [selected]

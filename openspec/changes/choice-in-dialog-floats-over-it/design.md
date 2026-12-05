@@ -26,7 +26,9 @@ A survey of every dialog, in-page window, drawer and sheet in `src/` found no ot
 
 3. **Keys and presses stay with the popup.** `Popup`'s key handler prevents default and stops propagation for Escape and Tab, so the event never reaches `Confirm`'s handler (React events bubble through the portal to the dialog), and the app's window-level Escape listener in `FolderDeleteDialog` already ignores prevented events. The popup's scrim covers the layer above the dialog and swallows the press: pressing where Delete is closes only the options and never deletes. (The in-place list closed on a capture-phase press it did not cancel, so that same press also deleted.) `useFocusReturn` puts focus back on the box. Focus inside the stacked popup counts as inside the dialog for the confirmation's "keep focus inside it" requirement.
 
-   The popup renders outside the dialog's `aria-modal` element. If Chromium drops it from the accessibility tree, the stacked popup's frame takes `role="dialog"`/`aria-modal` of its own; an accessibility snapshot in the E2E decides.
+   The popup renders outside the dialog's `aria-modal` element, which Safari and VoiceOver treat as hidden. So a popup stacked on a dialog is itself `role="dialog"` with `aria-modal` and the choice's name while it is open: the topmost modal is the one assistive technology reads.
+
+   `Popup`'s document-level Escape handler skips only keys from inside the popup itself, not anything in the overlay layer. Focus left elsewhere in the layer, such as on the choice's box when its list has nothing to focus, therefore closes the popup on top and not the dialog under it.
 
 4. **`InDialog` is removed.** With no reader left, the context and its provider in `Confirm` go. `Confirm` still marks the dialog with `.tds-dialog`, which is what the popup checks.
 
@@ -34,7 +36,7 @@ A survey of every dialog, in-page window, drawer and sheet in `src/` found no ot
 
 6. **The dialog's choice-box CSS follows the shared join.** `.tds-dialog[data-wide] .tds-choice-box[data-open]` (the in-place join look) and the `.tds-dialog .tds-choice-field` flex/`order` rules existed only for the in-place list. They go with `.tds-in-place`; the box takes the shared `[data-joined]` look like every anchored button.
 
-7. **A wide dialog is centred by its margins, not a transform.** `translate(-50%, -50%)` left a dialog of odd height on a half pixel, so the choice's box sat between pixels and its 1px edge showed through under the joined menu (caught by the shared bleed check). `inset: 0; margin: auto; height: fit-content` centres it on whole layout pixels and looks the same.
+7. **A wide dialog is centred by its margins, not a transform.** `translate(-50%, -50%)` left a dialog of odd height on a half pixel, so the choice's box sat between pixels and its 1px edge showed through under the joined menu (caught by the shared bleed check). `inset: 0; margin: auto; height: fit-content` centres it as a laid-out box, which is snapped to device pixels when painted, and looks the same.
 
 The change stays inside the renderer's design-system package. It crosses no privileged, project, or terminal-session boundary.
 

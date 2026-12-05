@@ -74,6 +74,11 @@ export function Popup({
 	// A popup opened from inside an open one, or from inside a dialog, stacks
 	// on it: it is drawn over it and closing it leaves it open (rule 18).
 	const nested = Boolean(anchor?.current?.closest('.tds-menu-wrap, .tds-sheet, .tds-dialog'));
+	// Over a modal dialog it is the modal one while open, so assistive
+	// technology that hides what is outside the topmost modal still reads it.
+	const onDialog = Boolean(anchor?.current?.closest('.tds-dialog'));
+	const modal = onDialog ? { role: 'dialog', 'aria-modal': true, 'aria-label': title } : {};
+	const sheet = useRef<HTMLDivElement>(null);
 	const isTop = useOnlyOverlay(open, onClose, nested);
 	// Escape belongs to the topmost popup while it is open, wherever focus has
 	// gone: to the page when what had it was replaced (a button that starts work
@@ -87,7 +92,10 @@ export function Popup({
 		const onKey = (event: globalThis.KeyboardEvent) => {
 			if (event.key !== 'Escape' || event.defaultPrevented) return;
 			const target = event.target instanceof Element ? event.target : null;
-			if (target?.closest('.tds-layer')) return;
+			// Keys inside the popup are its own handler's. Focus left elsewhere in
+			// the layer, such as on the box of a choice in a dialog, is not: the
+			// popup on top closes first.
+			if (target && (wrap.current?.contains(target) || sheet.current?.contains(target))) return;
 			if (!isTop()) return;
 			event.preventDefault();
 			event.stopPropagation();
@@ -241,7 +249,13 @@ export function Popup({
 				onContextMenu={(event) => event.preventDefault()}
 			/>
 			{narrow ? (
-				<div className="tds-sheet" onKeyDown={keys} onKeyUp={(event) => event.stopPropagation()}>
+				<div
+					ref={sheet}
+					className="tds-sheet"
+					{...modal}
+					onKeyDown={keys}
+					onKeyUp={(event) => event.stopPropagation()}
+				>
 					<div className="tds-sheet-hd">
 						<span className="tds-cut">{title}</span>
 						<IconButton icon="close" label="Close" onClick={onClose} />
@@ -252,6 +266,7 @@ export function Popup({
 				<div
 					ref={wrap}
 					className="tds-menu-wrap"
+					{...modal}
 					data-join={place?.join}
 					data-align={place?.align}
 					style={

@@ -1025,6 +1025,7 @@ for (const scheme of ['light', 'dark'] as const)
 			await expect(dialog.getByRole('option')).toHaveCount(0);
 			if (width >= 600)
 				await expectBleedsIntoButton(box, page.getByRole('listbox', { name: 'Its 2 panels' }), 'Its 2 panels');
+			await expect(page.getByRole('dialog', { name: 'Its 2 panels' })).toHaveAttribute('aria-modal', 'true');
 			await expect(page.getByRole('listbox', { name: 'Its 2 panels' })).toMatchAriaSnapshot(`
 				- listbox "Its 2 panels":
 				  - option /Move to General/ [selected]

@@ -9,6 +9,7 @@
 - [x] 2.3 Remove the `InDialog` context and its provider in `Confirm`; the `.tds-in-place` CSS and its comment; the in-place-only `.tds-dialog[data-wide] .tds-choice-box[data-open]` rules and `.tds-dialog .tds-choice-field` flex/`order` rules; update the stale comments in `root.tsx`. Verified: `grep -rn "InDialog\|tds-in-place\|InPlaceList" packages src` finds nothing; lint passes.
 - [x] 2.4 Rule 18 (`rules/1-layout.md`) and rule 31 (`rules/3-controls-and-overlays.md`) and their sections in `kitchen-sink/public/guide.html` say a choice in a dialog opens over it, joined to its box, and never resizes or moves it. Verified: a new rules test asserts that wording in rule 18 and in the guide; design-system package tests pass.
 - [x] 2.6 Centre the wide dialog with `margin: auto` instead of a half-pixel transform, so a box joined to a menu over it is drawn on whole pixels. Verified: `expectBleedsIntoButton` passes for the choice in the app's dialog.
+- [x] 2.7 A popup stacked on a dialog is `role="dialog"` `aria-modal` named after its choice, and Popup's document Escape skips only its own frame. Verified: E2E aria snapshot of the stacked popup; Escape closes only the options.
 - [x] 2.5 Add ADR-0175 to `openspec/adr/README.md`. Verified: the index lists it.
 
 ## 3. Tests
