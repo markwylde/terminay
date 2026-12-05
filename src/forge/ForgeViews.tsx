@@ -76,7 +76,6 @@ import {
 	ISSUE_STATES,
 	itemKey,
 	labelColor,
-	linkify,
 	orderedChecks,
 	PULL_REQUEST_SCOPES,
 	PULL_REQUEST_STATES,
@@ -92,6 +91,8 @@ import {
 } from './forgeModel.ts';
 import { staleNotice } from '../shared/staleContent.ts';
 import { startWorkPlanState } from './forgeActions.ts';
+import { type ForgeImageUrls, type ForgeRepositoryRef, forgeMarkdownImages, renderForgeMarkdown } from './forgeMarkdown.ts';
+import { useForgeImages } from './useForgeImages.ts';
 import './forge.css';
 
 // ── What the views act through ─────────────────────────────────────────
@@ -139,6 +140,12 @@ export interface ForgeActions {
 	openInWorktree(target: ForgeWorktreeTarget, terminal: ForgeTerminalChoice): Promise<ForgeActionResult>;
 	openExternal(url: string): void;
 	openSettings(): void;
+	/**
+	 * One image an item's body or comments show, fetched by its forge source
+	 * (ADR-0176). Absent where there is no forge client: images then show as
+	 * unavailable.
+	 */
+	loadImage?(sourceId: string, reference: ForgeReference, url: string, signal: AbortSignal): Promise<Blob>;
 }
 
 export type ForgeLauncherOption = Readonly<{ id: string; label: string }>;
@@ -230,27 +237,35 @@ function Labels({ labels }: Readonly<{ labels: ForgeSummaryView['labels'] }>) {
 	);
 }
 
-/** Body text with https links as links; never markup. */
-export function ForgeText({ text, onOpenLink }: Readonly<{ text: string; onOpenLink: (url: string) => void }>) {
+/**
+ * An item's body or comment as Markdown (issue #877). The markup comes from
+ * `renderForgeMarkdown`, which never passes forge-supplied HTML through; a link
+ * opens through the guarded external-link path.
+ */
+export function ForgeMarkdown({
+	text,
+	repository,
+	images,
+	onOpenLink,
+}: Readonly<{
+	text: string;
+	repository: ForgeRepositoryRef;
+	images?: ForgeImageUrls;
+	onOpenLink: (url: string) => void;
+}>) {
+	const html = useMemo(() => renderForgeMarkdown(text, repository, images), [text, repository, images]);
 	return (
-		<>
-			{linkify(text).map((part, index) =>
-				part.url === undefined ? (
-					<span key={index}>{part.text}</span>
-				) : (
-					<a
-						key={index}
-						href={part.url}
-						onClick={(event) => {
-							event.preventDefault();
-							onOpenLink(part.url as string);
-						}}
-					>
-						{part.text}
-					</a>
-				),
-			)}
-		</>
+		<div
+			className="forge-md"
+			dangerouslySetInnerHTML={{ __html: html }}
+			onClick={(event) => {
+				const anchor = (event.target as Element | null)?.closest?.('a[href]');
+				if (anchor === null || anchor === undefined) return;
+				event.preventDefault();
+				const href = anchor.getAttribute('href');
+				if (href !== null) onOpenLink(href);
+			}}
+		/>
 	);
 }
 
@@ -699,6 +714,8 @@ export type ForgeDetailPaneProps = Readonly<{
 	entry: ForgeListItemView;
 	body?: string;
 	comments?: ReadonlyArray<Readonly<{ author: string; createdAt: string; body: string }>>;
+	/** Images already loaded, by canonical URL; left out, the pane loads them through `loadImage`. */
+	images?: ForgeImageUrls;
 	loading: boolean;
 	error?: string;
 	environment: ForgeEnvironment;
@@ -751,6 +768,7 @@ export function ForgeDetailPane({
 	entry,
 	body,
 	comments,
+	images,
 	loading,
 	error,
 	environment,
@@ -773,6 +791,19 @@ export function ForgeDetailPane({
 	const [projectId, setProjectId] = useState<string | undefined>(projects[0]?.projectId);
 	const [matchIndex, setMatchIndex] = useState(0);
 	const referenceKey = itemKey(item.reference);
+	const { origin, owner, name } = item.reference;
+	const repository = useMemo(() => ({ origin, owner, name }), [origin, owner, name]);
+	const imageUrls = useMemo(
+		() => forgeMarkdownImages([body ?? '', ...(comments ?? []).map((comment) => comment.body)], repository),
+		[body, comments, repository],
+	);
+	const loadImage = environment.actions.loadImage;
+	const loaded = useForgeImages(
+		`${entry.sourceId}\u0000${referenceKey}`,
+		images === undefined ? imageUrls : [],
+		loadImage === undefined ? undefined : (url, signal) => loadImage(entry.sourceId, item.reference, url, signal),
+	);
+	const shownImages = images ?? loaded;
 	useEffect(() => {
 		setPanel('none');
 		setActionError(undefined);
@@ -795,7 +826,6 @@ export function ForgeDetailPane({
 			setBusy(false);
 		}
 	};
-	const repository = { origin: item.reference.origin, owner: item.reference.owner, name: item.reference.name };
 	const match = entry.worktrees[matchIndex] ?? entry.worktrees[0];
 	const chooser =
 		projects.length > 1 ? (
@@ -1097,7 +1127,12 @@ export function ForgeDetailPane({
 							<EmptyState text="No description." />
 						) : (
 							<CardPart className="forge-body" data={{ 'data-forge-body': 'true' }}>
-								<ForgeText text={body} onOpenLink={environment.actions.openExternal} />
+								<ForgeMarkdown
+									text={body}
+									repository={repository}
+									images={shownImages}
+									onOpenLink={environment.actions.openExternal}
+								/>
 							</CardPart>
 						)}
 					</Form>
@@ -1112,7 +1147,12 @@ export function ForgeDetailPane({
 									<b>{comment.author}</b> · {relativeTime(comment.createdAt, now)}
 								</div>
 								<div className="forge-body">
-									<ForgeText text={comment.body} onOpenLink={environment.actions.openExternal} />
+									<ForgeMarkdown
+										text={comment.body}
+										repository={repository}
+										images={shownImages}
+										onOpenLink={environment.actions.openExternal}
+									/>
 								</div>
 							</CardPart>
 						))}

@@ -55,6 +55,8 @@ export const HOST_FRAME_KINDS = [
 	'forge.source.claim',
 	'forge.source.query',
 	'forge.source.detail',
+	/** One piece of an image an item refers to (ADR-0176). */
+	'forge.source.image',
 	/** A token was stored for one of the extension's origins. */
 	'forge.source.credential',
 ] as const;

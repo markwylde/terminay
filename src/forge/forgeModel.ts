@@ -458,22 +458,6 @@ export function failedSourcesText(
 		.join(' · ');
 }
 
-/** Split body text into plain text and links; nothing is ever HTML. */
-export function linkify(text: string): Array<{ text: string; url?: string }> {
-	const parts: Array<{ text: string; url?: string }> = [];
-	const pattern = /https:\/\/[^\s<>()"']+/gu;
-	let last = 0;
-	for (const match of text.matchAll(pattern)) {
-		const index = match.index ?? 0;
-		if (index > last) parts.push({ text: text.slice(last, index) });
-		const url = match[0].replace(/[.,;:!?]+$/u, '');
-		parts.push({ text: url, url });
-		last = index + url.length;
-	}
-	if (last < text.length) parts.push({ text: text.slice(last) });
-	return parts;
-}
-
 /** A label colour as CSS, or undefined for anything that is not six hex digits. */
 export function labelColor(color: string): string | undefined {
 	return /^[0-9a-f]{6}$/iu.test(color) ? `#${color}` : undefined;

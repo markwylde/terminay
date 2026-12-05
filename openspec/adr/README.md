@@ -183,3 +183,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0172](./0172-bot-work-sessions-load-the-bots-own-agent-configuration.md) | Bot work sessions load the bot's own agent configuration | accepted, supersedes 0151 in part | 2026-12-04 |
 | [0173](./0173-a-failed-read-is-not-corrupt-state.md) | A failed read is not corrupt state | accepted, supersedes 0088 in part | 2026-12-04 |
 | [0175](./0175-a-choice-in-a-dialog-floats-over-the-dialog.md) | A choice in a dialog floats over the dialog | accepted | 2026-12-05 |
+| [0176](./0176-forge-images-are-fetched-by-their-source-and-cross-to-the-host-in-pieces.md) | Forge images are fetched by their source and cross to the host in pieces | accepted, supersedes 0106 in part | 2026-12-05 |

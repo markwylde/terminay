@@ -11,7 +11,6 @@ import {
 	forgeDetailLayout,
 	forgeDetailWidthBounds,
 	groupByRepository,
-	linkify,
 	orderedChecks,
 	projectPullRequestGroups,
 	pullRequestActions,
@@ -134,15 +133,6 @@ test('an empty list says why', () => {
 	assert.deepEqual(emptyReason(0, 1, failed), { kind: 'failed', sources: failed });
 	assert.deepEqual(emptyReason(3, 1, failed), { kind: 'failed', sources: failed }, 'items from others still show');
 	assert.equal(emptyReason(3, 1, []), undefined);
-});
-
-test('bodies are text with links, never markup', () => {
-	assert.deepEqual(linkify('<script>x</script> see https://example.com/a.'), [
-		{ text: '<script>x</script> see ' },
-		{ text: 'https://example.com/a', url: 'https://example.com/a' },
-		{ text: '.' },
-	]);
-	assert.deepEqual(linkify('javascript:alert(1)'), [{ text: 'javascript:alert(1)' }]);
 });
 
 test('the project tab lists this worktree first and at most five merged', () => {

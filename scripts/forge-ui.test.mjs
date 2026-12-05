@@ -234,7 +234,7 @@ test('a partial failure still shows the items from the others', () => {
 
 // ── The detail pane (6.2, 6.3) ──────────────────────────────────────────
 
-test('the detail shows the body as text and failed checks first', () => {
+test('the detail never renders body markup and lists failed checks first', () => {
 	const checks = {
 		passed: 1, failed: 2, pending: 0, skipped: 0, total: 3,
 		items: [
@@ -254,14 +254,53 @@ test('the detail shows the body as text and failed checks first', () => {
 			now: NOW,
 		}),
 	);
-	assert.doesNotMatch(markup, /<script>/u);
-	assert.match(markup, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/u);
+	assert.doesNotMatch(markup, /<script/u);
+	assert.match(markup, /alert\(1\)/u, 'the script text shows as text');
 	assert.match(markup, /<a href="https:\/\/example.com\/x">https:\/\/example.com\/x<\/a>/u);
 	const order = [...markup.matchAll(/data-forge-check="([a-z]+)"/gu)].map((match) => match[1]);
 	assert.deepEqual(order, ['failed', 'failed', 'passed']);
 	assert.match(markup, /change\/13-events → main/u);
 	assert.match(markup, /data-forge-action="Check out in new worktree"/u);
 	assert.match(markup, /Open on Gitea/u);
+});
+
+// #877: an issue body is Markdown, and Gitea embeds its uploaded images as
+// <img> tags pointing at the repository's attachments.
+const MARKDOWN_BODY = [
+	'## Steps',
+	'',
+	'Open the **Issues** view and pick:',
+	'',
+	'- the first issue',
+	'- its `body`',
+	'',
+	'<img width="1648" alt="shot.png" src="attachments/943b201c-09aa-4f9a-ae2a-ff8fef91c56e">',
+	'',
+	'It should format the markdown and display the images.',
+].join('\n');
+const ATTACHMENT_URL = `${ORIGIN}/acme/app/attachments/943b201c-09aa-4f9a-ae2a-ff8fef91c56e`;
+
+test('the detail formats the issue body as Markdown and shows its attached images', () => {
+	const markup = viewHtml(
+		h(views.ForgeDetailPane, {
+			entry: issue(877),
+			body: MARKDOWN_BODY,
+			comments: [{ author: 'octo', createdAt: '2026-11-10T00:00:00Z', body: 'Seen with **bold** too.' }],
+			images: new Map([[ATTACHMENT_URL, 'blob:terminay/shot']]),
+			loading: false,
+			environment: environment(),
+			now: NOW,
+		}),
+	);
+	assert.doesNotMatch(markup, /## Steps/u, 'the heading marker is shown as text');
+	assert.match(markup, /<h2[^>]*>Steps<\/h2>/u);
+	assert.match(markup, /<strong>Issues<\/strong>/u);
+	assert.match(markup, /<li>the first issue<\/li>/u);
+	assert.match(markup, /<code>body<\/code>/u);
+	assert.match(markup, /<strong>bold<\/strong>/u, 'comments are Markdown too');
+	assert.doesNotMatch(markup, /&lt;img/u, 'the attachment is shown as an escaped tag');
+	assert.match(markup, /<img[^>]*src="blob:terminay\/shot"[^>]*>/u);
+	assert.match(markup, /<img[^>]*alt="shot.png"/u);
 });
 
 test('the Home preview separator is a focusable vertical separator carrying its width and bounds', () => {

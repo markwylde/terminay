@@ -257,9 +257,111 @@
 }
 
 .forge-body {
+	min-width: 0;
 	line-height: 1.5;
 	overflow-wrap: anywhere;
-	white-space: pre-wrap;
+}
+
+/* An item's body or comment as Markdown (issue #877). Wide things scroll
+ * inside themselves (rule 58); images scale down to the card. */
+.forge-md > :first-child {
+	margin-top: 0;
+}
+
+.forge-md > :last-child {
+	margin-bottom: 0;
+}
+
+.forge-md p,
+.forge-md ul,
+.forge-md ol,
+.forge-md pre,
+.forge-md blockquote,
+.forge-md table {
+	margin: 0 0 8px;
+}
+
+.forge-md ul,
+.forge-md ol {
+	padding-left: 20px;
+}
+
+.forge-md h1,
+.forge-md h2,
+.forge-md h3,
+.forge-md h4,
+.forge-md h5,
+.forge-md h6 {
+	margin: 12px 0 4px;
+	color: var(--tds-strong);
+	font-size: var(--tds-size-title);
+	font-weight: 600;
+}
+
+.forge-md h1 {
+	font-size: var(--tds-size-head);
+}
+
+.forge-md code {
+	padding: 1px 4px;
+	border-radius: var(--tds-radius);
+	background: var(--tds-selected);
+	font-family: var(--tds-mono);
+	font-size: var(--tds-size-small);
+}
+
+.forge-md pre {
+	padding: 8px 10px;
+	overflow-x: auto;
+	border: 1px solid var(--tds-line);
+	border-radius: var(--tds-radius);
+	background: var(--tds-terminal);
+	overflow-wrap: normal;
+}
+
+.forge-md pre code {
+	padding: 0;
+	background: none;
+	white-space: pre;
+}
+
+.forge-md blockquote {
+	padding-left: 10px;
+	border-left: 2px solid var(--tds-line);
+	color: var(--tds-second);
+}
+
+.forge-md table {
+	display: block;
+	max-width: 100%;
+	overflow-x: auto;
+	border-collapse: collapse;
+	overflow-wrap: normal;
+}
+
+.forge-md th,
+.forge-md td {
+	padding: 4px 8px;
+	border: 1px solid var(--tds-line);
+	text-align: left;
+}
+
+.forge-md hr {
+	border: 0;
+	border-top: 1px solid var(--tds-line);
+}
+
+.forge-md img.forge-md__image {
+	display: block;
+	max-width: 100%;
+	height: auto;
+	margin: 4px 0;
+	border-radius: var(--tds-radius);
+}
+
+.forge-md__image-note {
+	color: var(--tds-second);
+	font-style: italic;
 }
 
 .forge-comment__by {

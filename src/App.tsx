@@ -9972,10 +9972,20 @@ function App({
 				openExternal: (url) => void openExternalUrl(url),
 				openSettings: () =>
 					void auxiliaryRouteController.openSettings('extensions'),
+				...(forgeClient === undefined
+					? {}
+					: {
+							loadImage: async (sourceId, reference, url, signal) => {
+								const image = await forgeClient.image(sourceId, reference, url);
+								signal.throwIfAborted();
+								return new Blob([image.bytes as Uint8Array<ArrayBuffer>], { type: image.mediaType });
+							},
+						}),
 			},
 		};
 	}, [
 		auxiliaryRouteController,
+		forgeClient,
 		folderForWorktree,
 		forgeClaims,
 		forgeGitClient,

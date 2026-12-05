@@ -48,7 +48,9 @@ export function fileForgeSettings(path: string): ForgeSettingsStore {
 /** Settings kept in memory, for tests and hosts without a data root. */
 export function memoryForgeSettings(
 	initial: Record<string, ForgeExtensionSettings> = {},
-): ForgeSettingsStore & { readonly saved: Record<string, ForgeExtensionSettings> } {
+): ForgeSettingsStore & {
+	readonly saved: Record<string, ForgeExtensionSettings>;
+} {
 	const saved = { ...initial };
 	return {
 		saved,

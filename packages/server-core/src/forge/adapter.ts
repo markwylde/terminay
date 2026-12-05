@@ -1,5 +1,9 @@
 import type { JsonValue } from '@terminay/protocol';
-import type { CommandRequest, QueryRequest } from '../types.js';
+import type {
+	BinaryQueryHandlerResult,
+	CommandRequest,
+	QueryRequest,
+} from '../types.js';
 import {
 	type ForgeCaller,
 	type ForgeListRequest,
@@ -15,6 +19,7 @@ export const FORGE_OPERATIONS = Object.freeze({
 	owners: 'forge.owners',
 	query: 'forge.query',
 	detail: 'forge.detail',
+	image: 'forge.image',
 	claims: 'forge.claims',
 	counts: 'forge.counts',
 	settingsGet: 'forge.settings.get',
@@ -28,7 +33,15 @@ export const FORGE_CHANGED_EVENT = 'forge.changed';
 
 export interface ForgeOperationHandlers {
 	readonly queries: Readonly<
-		Record<string, (request: QueryRequest) => JsonValue | Promise<JsonValue>>
+		Record<
+			string,
+			(
+				request: QueryRequest,
+			) =>
+				| JsonValue
+				| BinaryQueryHandlerResult
+				| Promise<JsonValue | BinaryQueryHandlerResult>
+		>
 	>;
 	readonly commands: Readonly<
 		Record<string, (request: CommandRequest) => JsonValue | Promise<JsonValue>>
@@ -83,6 +96,18 @@ export class ServerForgeAdapter {
 						),
 					);
 				},
+				[FORGE_OPERATIONS.image]: async (request) => {
+					const body = payload(request);
+					const image = await this.service.image(
+						caller(request),
+						text(body.sourceId, 'sourceId'),
+						body.reference,
+						body.url,
+					);
+					// The bytes go in the frame body: a JSON result is capped by
+					// the header limit, far below a screenshot.
+					return { result: { mediaType: image.mediaType }, body: image.bytes };
+				},
 				[FORGE_OPERATIONS.claims]: async (request) =>
 					json({
 						claims: await this.service.claims(
@@ -95,7 +120,8 @@ export class ServerForgeAdapter {
 				[FORGE_OPERATIONS.settingsGet]: async (request) => {
 					const sources = await this.service.sources(caller(request));
 					const settings: Record<string, unknown> = {};
-					for (const source of sources) settings[source.extensionId] = source.settings;
+					for (const source of sources)
+						settings[source.extensionId] = source.settings;
 					return json({ settings });
 				},
 			},
@@ -139,7 +165,9 @@ export class ServerForgeAdapter {
 function caller(request: QueryRequest | CommandRequest): ForgeCaller {
 	const claims = request.context.claims;
 	const projectId =
-		claims && typeof claims === 'object' && !Array.isArray(claims) &&
+		claims &&
+		typeof claims === 'object' &&
+		!Array.isArray(claims) &&
 		typeof (claims as Record<string, unknown>).projectId === 'string'
 			? ((claims as Record<string, unknown>).projectId as string)
 			: undefined;
@@ -150,7 +178,9 @@ function caller(request: QueryRequest | CommandRequest): ForgeCaller {
 	};
 }
 
-function payload(request: QueryRequest | CommandRequest): Record<string, unknown> {
+function payload(
+	request: QueryRequest | CommandRequest,
+): Record<string, unknown> {
 	const value = request.envelope.payload;
 	if (value === undefined || value === null) return {};
 	if (typeof value !== 'object' || Array.isArray(value))
@@ -171,12 +201,16 @@ function listRequest(request: QueryRequest): ForgeListRequest {
 		scope: body.scope as ForgeListRequest['scope'],
 		state: body.state as ForgeListRequest['state'],
 		purpose: body.purpose as ForgeListRequest['purpose'],
-		...(typeof body.projectId === 'string' ? { projectId: body.projectId } : {}),
+		...(typeof body.projectId === 'string'
+			? { projectId: body.projectId }
+			: {}),
 		...(Array.isArray(body.repositories)
 			? { repositories: body.repositories as ForgeListRequest['repositories'] }
 			: {}),
 		// Any value is passed on so a malformed filter is refused, never ignored.
-		...('accounts' in body ? { accounts: body.accounts as ForgeListRequest['accounts'] } : {}),
+		...('accounts' in body
+			? { accounts: body.accounts as ForgeListRequest['accounts'] }
+			: {}),
 		...(typeof body.text === 'string' ? { text: body.text } : {}),
 		...(typeof body.pageSize === 'number' ? { pageSize: body.pageSize } : {}),
 		...(typeof body.cursor === 'string' ? { cursor: body.cursor } : {}),

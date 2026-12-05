@@ -1,7 +1,9 @@
 import {
+	canonicalForgeUrl,
 	EXTENSION_LIMITS,
 	type ForgeAccount,
 	type ForgeAllReach,
+	type ForgeImage,
 	type ForgeItemDetail,
 	type ForgeItemKind,
 	type ForgeItemReference,
@@ -13,10 +15,12 @@ import {
 	type ForgeRepository,
 	type ForgeScope,
 	type ForgeSourceContribution,
+	forgeReferencedUrls,
 	forgeScopesFor,
 	forgeStatesFor,
 	isHttpsOrigin,
 	type RepositoryContext,
+	validateForgeImageRequest,
 	validateForgeReference,
 } from '@terminay/extension-api';
 import { randomUUID } from 'node:crypto';
@@ -40,13 +44,21 @@ export interface ForgeServiceSourceEntry {
 }
 
 export type ForgeServiceHostEvent =
-	| Readonly<{ kind: 'invalidate'; extensionId: string; sourceId: string; origin: string }>
+	| Readonly<{
+			kind: 'invalidate';
+			extensionId: string;
+			sourceId: string;
+			origin: string;
+	  }>
 	| Readonly<{ kind: 'stopped'; extensionId: string; sourceId: string }>;
 
 /** The extension host manager, as the forge service uses it. */
 export interface ForgeHosts {
 	forgeSourceContributions(): readonly ForgeServiceSourceEntry[];
-	forgeSourceAccounts(sourceId: string, signal?: AbortSignal): Promise<ForgeAccount[]>;
+	forgeSourceAccounts(
+		sourceId: string,
+		signal?: AbortSignal,
+	): Promise<ForgeAccount[]>;
 	claimForgeRemote(
 		sourceId: string,
 		remote: ForgeRemote,
@@ -62,8 +74,17 @@ export interface ForgeHosts {
 		reference: ForgeItemReference,
 		signal?: AbortSignal,
 	): Promise<ForgeItemDetail>;
+	/** One image an item refers to; absent on hosts that serve none. */
+	forgeSourceImage?(
+		sourceId: string,
+		reference: ForgeItemReference,
+		url: string,
+		signal?: AbortSignal,
+	): Promise<ForgeImage>;
 	onContributionsChanged(listener: () => void | Promise<void>): () => void;
-	onForgeSourceEvent(listener: (event: ForgeServiceHostEvent) => void): () => void;
+	onForgeSourceEvent(
+		listener: (event: ForgeServiceHostEvent) => void,
+	): () => void;
 	notifyForgeCredential?(extensionId: string, origin: string): Promise<void>;
 }
 
@@ -109,7 +130,9 @@ export const DEFAULT_FORGE_SETTINGS: ForgeExtensionSettings = Object.freeze({
 
 export interface ForgeSettingsStore {
 	load(): Promise<Readonly<Record<string, ForgeExtensionSettings>>>;
-	save(settings: Readonly<Record<string, ForgeExtensionSettings>>): Promise<void>;
+	save(
+		settings: Readonly<Record<string, ForgeExtensionSettings>>,
+	): Promise<void>;
 }
 
 /** Who is asking: the same shape as Git authorization. */
@@ -258,8 +281,14 @@ export class ForgeService {
 	private readonly now: () => number;
 	private readonly generations = new Map<string, number>();
 	private readonly accountCache = new Map<string, CacheEntry<ForgeAccount[]>>();
-	private readonly claimCache = new Map<string, CacheEntry<ForgeRepository | null>>();
-	private readonly pageCache = new Map<string, CacheEntry<ForgePageValidation>>();
+	private readonly claimCache = new Map<
+		string,
+		CacheEntry<ForgeRepository | null>
+	>();
+	private readonly pageCache = new Map<
+		string,
+		CacheEntry<ForgePageValidation>
+	>();
 	private readonly detailCache = new Map<string, CacheEntry<ForgeItemDetail>>();
 	private readonly continuations = new Map<string, Continuation>();
 	private settings: Record<string, ForgeExtensionSettings> | undefined;
@@ -271,7 +300,9 @@ export class ForgeService {
 		this.now = options.now ?? Date.now;
 		this.unsubscribe.push(
 			options.hosts.onContributionsChanged(() => {
-				const live = new Set(this.entries().map((entry) => entry.contribution.id));
+				const live = new Set(
+					this.entries().map((entry) => entry.contribution.id),
+				);
 				for (const sourceId of [...this.generations.keys()])
 					if (!live.has(sourceId)) this.dropSource(sourceId);
 				this.emit({ reason: 'sources' });
@@ -315,7 +346,9 @@ export class ForgeService {
 		return this.entries().find((entry) => entry.contribution.id === sourceId);
 	}
 
-	private async loadSettings(): Promise<Record<string, ForgeExtensionSettings>> {
+	private async loadSettings(): Promise<
+		Record<string, ForgeExtensionSettings>
+	> {
 		this.settingsLoad ??= (async () => {
 			const stored = await this.options.settings?.load().catch((error) => {
 				// A failed read is not empty settings (ADR-0173): saving from {}
@@ -374,15 +407,22 @@ export class ForgeService {
 	): Promise<ForgeExtensionSettings> {
 		requireScope(caller, 'admin');
 		if (caller.projectId !== undefined)
-			throw new ForgeServiceError('forbidden', 'forge settings need an unbound client');
+			throw new ForgeServiceError(
+				'forbidden',
+				'forge settings need an unbound client',
+			);
 		if (!this.entries().some((entry) => entry.extensionId === extensionId))
-			throw new ForgeServiceError('not-found', 'the extension has no forge source');
+			throw new ForgeServiceError(
+				'not-found',
+				'the extension has no forge source',
+			);
 		const settings = await this.loadSettings();
 		const next = normalizeSettings(value, true);
 		settings[extensionId] = next;
 		await this.options.settings?.save({ ...settings });
 		for (const entry of this.entries())
-			if (entry.extensionId === extensionId) this.dropSource(entry.contribution.id);
+			if (entry.extensionId === extensionId)
+				this.dropSource(entry.contribution.id);
 		this.emit({ reason: 'settings' });
 		return next;
 	}
@@ -390,12 +430,8 @@ export class ForgeService {
 	// ── Accounts ────────────────────────────────────────────────────────
 
 	private accountsOf(sourceId: string, fresh = false): Promise<ForgeAccount[]> {
-		return this.cached(
-			this.accountCache,
-			sourceId,
-			sourceId,
-			fresh,
-			(signal) => this.options.hosts.forgeSourceAccounts(sourceId, signal),
+		return this.cached(this.accountCache, sourceId, sourceId, fresh, (signal) =>
+			this.options.hosts.forgeSourceAccounts(sourceId, signal),
 		);
 	}
 
@@ -412,7 +448,10 @@ export class ForgeService {
 	> {
 		requireScope(caller, 'read');
 		if (caller.projectId !== undefined)
-			throw new ForgeServiceError('forbidden', 'accounts need an unbound client');
+			throw new ForgeServiceError(
+				'forbidden',
+				'accounts need an unbound client',
+			);
 		return Promise.all(
 			this.entries().map(async (entry) => {
 				const sourceId = entry.contribution.id;
@@ -464,15 +503,29 @@ export class ForgeService {
 	): Promise<void> {
 		requireScope(caller, 'admin');
 		if (caller.projectId !== undefined)
-			throw new ForgeServiceError('forbidden', 'accounts need an unbound client');
+			throw new ForgeServiceError(
+				'forbidden',
+				'accounts need an unbound client',
+			);
 		if (!isHttpsOrigin(origin))
-			throw new ForgeServiceError('invalid', 'the origin must be an HTTPS origin');
-		const sources = this.entries().filter((entry) => entry.extensionId === extensionId);
+			throw new ForgeServiceError(
+				'invalid',
+				'the origin must be an HTTPS origin',
+			);
+		const sources = this.entries().filter(
+			(entry) => entry.extensionId === extensionId,
+		);
 		if (sources.length === 0)
-			throw new ForgeServiceError('not-found', 'the extension has no forge source');
+			throw new ForgeServiceError(
+				'not-found',
+				'the extension has no forge source',
+			);
 		const credentials = this.options.credentials;
 		if (credentials === undefined)
-			throw new ForgeServiceError('unavailable', 'the server vault is unavailable');
+			throw new ForgeServiceError(
+				'unavailable',
+				'the server vault is unavailable',
+			);
 		let claimed = false;
 		for (const entry of sources) {
 			const claim = await this.options.hosts
@@ -508,10 +561,17 @@ export class ForgeService {
 	): Promise<void> {
 		requireScope(caller, 'admin');
 		if (caller.projectId !== undefined)
-			throw new ForgeServiceError('forbidden', 'accounts need an unbound client');
-		const sources = this.entries().filter((entry) => entry.extensionId === extensionId);
+			throw new ForgeServiceError(
+				'forbidden',
+				'accounts need an unbound client',
+			);
+		const sources = this.entries().filter(
+			(entry) => entry.extensionId === extensionId,
+		);
 		for (const entry of sources) {
-			const accounts = await this.accountsOf(entry.contribution.id).catch(() => []);
+			const accounts = await this.accountsOf(entry.contribution.id).catch(
+				() => [],
+			);
 			const account = accounts.find((candidate) => candidate.origin === origin);
 			if (account !== undefined && account.credentialSource !== 'sign-in')
 				throw new ForgeServiceError(
@@ -526,7 +586,10 @@ export class ForgeService {
 
 	// ── Claims and joins ────────────────────────────────────────────────
 
-	private claimOf(sourceId: string, remote: ForgeRemote): Promise<ForgeRepository | null> {
+	private claimOf(
+		sourceId: string,
+		remote: ForgeRemote,
+	): Promise<ForgeRepository | null> {
 		return this.cached(
 			this.claimCache,
 			`${sourceId}\u0000${remote.url}`,
@@ -584,7 +647,10 @@ export class ForgeService {
 	}
 
 	/** The repositories a project's remotes map to. */
-	async claims(caller: ForgeCaller, projectId: string): Promise<ForgeProjectClaim[]> {
+	async claims(
+		caller: ForgeCaller,
+		projectId: string,
+	): Promise<ForgeProjectClaim[]> {
 		requireScope(caller, 'read');
 		requireProject(caller, projectId);
 		return this.projectClaims(projectId);
@@ -606,7 +672,10 @@ export class ForgeService {
 		const key = repositoryKey(item.reference);
 		const matches: ForgeWorktreeMatch[] = [];
 		for (const project of this.options.projects.repositoryContexts()) {
-			if (caller.projectId !== undefined && caller.projectId !== project.projectId)
+			if (
+				caller.projectId !== undefined &&
+				caller.projectId !== project.projectId
+			)
 				continue;
 			const claim = (await this.projectClaims(project.projectId)).find(
 				(candidate) =>
@@ -637,12 +706,18 @@ export class ForgeService {
 	// ── Queries ─────────────────────────────────────────────────────────
 
 	/** One merged page of items (ADR-0106 §1, §5). */
-	async list(caller: ForgeCaller, request: ForgeListRequest): Promise<ForgeListResult> {
+	async list(
+		caller: ForgeCaller,
+		request: ForgeListRequest,
+	): Promise<ForgeListResult> {
 		requireScope(caller, 'read');
 		const checked = checkListRequest(request);
 		if (caller.projectId !== undefined) {
 			if (checked.purpose !== 'project')
-				throw new ForgeServiceError('forbidden', 'Home lists need an unbound client');
+				throw new ForgeServiceError(
+					'forbidden',
+					'Home lists need an unbound client',
+				);
 			requireProject(caller, checked.projectId);
 		}
 		const pageSize = checked.pageSize;
@@ -651,12 +726,24 @@ export class ForgeService {
 		if (checked.cursor !== undefined) {
 			const found = this.continuations.get(checked.cursor);
 			if (found === undefined || found.key !== key)
-				throw new ForgeServiceError('invalid', 'the list has expired; refresh it');
+				throw new ForgeServiceError(
+					'invalid',
+					'the list has expired; refresh it',
+				);
 			continuation = found;
 			this.continuations.delete(checked.cursor);
 		} else {
-			const { streams, outcomes, noAccounts } = await this.openStreams(caller, checked);
-			continuation = { at: this.now(), key, streams, emitted: new Set(), outcomes };
+			const { streams, outcomes, noAccounts } = await this.openStreams(
+				caller,
+				checked,
+			);
+			continuation = {
+				at: this.now(),
+				key,
+				streams,
+				emitted: new Set(),
+				outcomes,
+			};
 			if (noAccounts && streams.length === 0)
 				return {
 					items: [],
@@ -705,18 +792,31 @@ export class ForgeService {
 			fetchedAt: continuation.at,
 			noAccounts: false,
 			...(totals.length > 0 && totals.every((total) => total !== undefined)
-				? { totalCount: totals.reduce((sum, total) => (sum ?? 0) + (total ?? 0), 0) }
+				? {
+						totalCount: totals.reduce(
+							(sum, total) => (sum ?? 0) + (total ?? 0),
+							0,
+						),
+					}
 				: {}),
 		};
 		if (!more) return result;
 		this.sweepContinuations();
 		const token = randomUUID();
-		this.continuations.set(token, { ...continuation, outcomes, at: this.now() });
+		this.continuations.set(token, {
+			...continuation,
+			outcomes,
+			at: this.now(),
+		});
 		return { ...result, nextCursor: token };
 	}
 
 	/** Emit the newest items while no unfinished stream could hold a newer one. */
-	private drain(continuation: Continuation, items: ForgeListItem[], pageSize: number): void {
+	private drain(
+		continuation: Continuation,
+		items: ForgeListItem[],
+		pageSize: number,
+	): void {
 		while (items.length < pageSize) {
 			if (
 				continuation.streams.some(
@@ -754,7 +854,8 @@ export class ForgeService {
 				`${stream.sourceId}\u0000${JSON.stringify(query)}`,
 				stream.sourceId,
 				fresh,
-				(signal) => this.options.hosts.queryForgeSource(stream.sourceId, query, signal),
+				(signal) =>
+					this.options.hosts.queryForgeSource(stream.sourceId, query, signal),
 			);
 			stream.buffer.push(
 				...[...page.page.items].sort(
@@ -775,7 +876,11 @@ export class ForgeService {
 	private async openStreams(
 		_caller: ForgeCaller,
 		request: CheckedListRequest,
-	): Promise<{ streams: Stream[]; outcomes: ForgeSourceOutcome[]; noAccounts: boolean }> {
+	): Promise<{
+		streams: Stream[];
+		outcomes: ForgeSourceOutcome[];
+		noAccounts: boolean;
+	}> {
 		const streams: Stream[] = [];
 		const outcomes: ForgeSourceOutcome[] = [];
 		let anyAccount = false;
@@ -790,7 +895,8 @@ export class ForgeService {
 			const sourceId = contribution.id;
 			const settings = await this.settingsFor(entry.extensionId);
 			if (request.purpose === 'home') {
-				if (request.kind === 'pullRequest' && !settings.pullRequestsOnHome) continue;
+				if (request.kind === 'pullRequest' && !settings.pullRequestsOnHome)
+					continue;
 				if (request.kind === 'issue' && !settings.issuesOnHome) continue;
 			} else if (!settings.projectTabs) continue;
 			const namedOrigins =
@@ -819,7 +925,8 @@ export class ForgeService {
 			for (const account of accounts) {
 				anyAccount = true;
 				if (account.state !== 'ready') continue;
-				if (namedOrigins !== undefined && !namedOrigins.has(account.origin)) continue;
+				if (namedOrigins !== undefined && !namedOrigins.has(account.origin))
+					continue;
 				// Every restriction is a set of repositories or owners on this
 				// origin. Absent is unrestricted; empty sends nothing (fail closed).
 				let repositories: Set<string> | undefined;
@@ -836,7 +943,8 @@ export class ForgeService {
 						projectClaims
 							.filter(
 								(claim) =>
-									claim.sourceId === sourceId && claim.origin === account.origin,
+									claim.sourceId === sourceId &&
+									claim.origin === account.origin,
 							)
 							.map((claim) => ownerName(claim)),
 					);
@@ -901,7 +1009,9 @@ export class ForgeService {
 						state: request.state,
 						origin: account.origin,
 						pageSize: request.pageSize,
-						...(repositoryList === undefined ? {} : { repositories: repositoryList }),
+						...(repositoryList === undefined
+							? {}
+							: { repositories: repositoryList }),
 						...(owners === undefined
 							? {}
 							: {
@@ -917,14 +1027,23 @@ export class ForgeService {
 			}
 		}
 		// A narrowed list is never "no account set up": the filter named one.
-		return { streams, outcomes, noAccounts: request.accounts === undefined && !anyAccount };
+		return {
+			streams,
+			outcomes,
+			noAccounts: request.accounts === undefined && !anyAccount,
+		};
 	}
 
 	/** Badge counts: open pull requests requesting review, open issues assigned. */
-	async counts(caller: ForgeCaller): Promise<{ pullRequests: number | null; issues: number | null }> {
+	async counts(
+		caller: ForgeCaller,
+	): Promise<{ pullRequests: number | null; issues: number | null }> {
 		requireScope(caller, 'read');
 		if (caller.projectId !== undefined)
-			throw new ForgeServiceError('forbidden', 'Home counts need an unbound client');
+			throw new ForgeServiceError(
+				'forbidden',
+				'Home counts need an unbound client',
+			);
 		const count = async (kind: ForgeItemKind, scope: ForgeScope) => {
 			const result = await this.list(caller, {
 				kind,
@@ -934,8 +1053,12 @@ export class ForgeService {
 				pageSize: 1,
 			}).catch(() => undefined);
 			if (result === undefined || result.noAccounts) return null;
-			if (result.sources.some((source) => source.state === 'failed')) return null;
-			return result.totalCount ?? (result.nextCursor === undefined ? result.items.length : null);
+			if (result.sources.some((source) => source.state === 'failed'))
+				return null;
+			return (
+				result.totalCount ??
+				(result.nextCursor === undefined ? result.items.length : null)
+			);
 		};
 		const [pullRequests, issues] = await Promise.all([
 			count('pullRequest', 'reviewRequested'),
@@ -951,11 +1074,77 @@ export class ForgeService {
 		reference: unknown,
 		fresh = false,
 	): Promise<{ detail: ForgeItemDetail; worktrees: ForgeWorktreeMatch[] }> {
+		const checked = await this.authorizeItem(caller, sourceId, reference);
+		const detail = await this.itemDetail(sourceId, checked, fresh);
+		return {
+			detail,
+			worktrees: await this.matchWorktrees(detail.summary, sourceId, caller),
+		};
+	}
+
+	/**
+	 * One image an item's body or comments refer to (ADR-0176). Authorized as
+	 * a detail is, and refused unless the item refers to the URL, before any
+	 * source is asked. Images are never cached.
+	 */
+	async image(
+		caller: ForgeCaller,
+		sourceId: string,
+		reference: unknown,
+		url: unknown,
+	): Promise<ForgeImage> {
+		const checked = await this.authorizeItem(caller, sourceId, reference);
+		const request = validateForgeImageRequest(checked, url);
+		if (!request.ok) throw new ForgeServiceError('invalid', request.reason);
+		const detail = await this.itemDetail(sourceId, checked, false);
+		const referenced = forgeReferencedUrls(checked, [
+			detail.body,
+			...detail.comments.map((comment) => comment.body),
+		]);
+		if (!referenced.has(canonicalForgeUrl(request.value)))
+			throw new ForgeServiceError(
+				'forbidden',
+				'the item does not refer to that image',
+			);
+		const load = this.options.hosts.forgeSourceImage;
+		if (load === undefined)
+			throw new ForgeServiceError(
+				'not-found',
+				'the forge source serves no images',
+			);
+		try {
+			return await load.call(
+				this.options.hosts,
+				sourceId,
+				checked,
+				request.value,
+			);
+		} catch (error) {
+			const message =
+				error instanceof Error
+					? error.message
+					: 'the image could not be loaded';
+			throw new ForgeServiceError(
+				/does not serve images/u.test(message) ? 'not-found' : 'unavailable',
+				message,
+			);
+		}
+	}
+
+	/** Read scope, a valid reference, a known source, and the project's claims. */
+	private async authorizeItem(
+		caller: ForgeCaller,
+		sourceId: string,
+		reference: unknown,
+	): Promise<ForgeItemReference> {
 		requireScope(caller, 'read');
 		const checked = validateForgeReference(reference);
 		if (!checked.ok) throw new ForgeServiceError('invalid', checked.reason);
 		if (this.entry(sourceId) === undefined)
-			throw new ForgeServiceError('not-found', 'the forge source is unavailable');
+			throw new ForgeServiceError(
+				'not-found',
+				'the forge source is unavailable',
+			);
 		if (caller.projectId !== undefined) {
 			const claims = await this.projectClaims(caller.projectId);
 			if (
@@ -965,19 +1154,27 @@ export class ForgeService {
 						repositoryKey(claim) === repositoryKey(checked.value),
 				)
 			)
-				throw new ForgeServiceError('forbidden', 'the repository is outside the authorized project');
+				throw new ForgeServiceError(
+					'forbidden',
+					'the repository is outside the authorized project',
+				);
 		}
-		const detail = await this.cached(
+		return checked.value;
+	}
+
+	private itemDetail(
+		sourceId: string,
+		reference: ForgeItemReference,
+		fresh: boolean,
+	): Promise<ForgeItemDetail> {
+		return this.cached(
 			this.detailCache,
-			`${sourceId}\u0000${itemKey(checked.value)}`,
+			`${sourceId}\u0000${itemKey(reference)}`,
 			sourceId,
 			fresh,
-			(signal) => this.options.hosts.forgeSourceDetail(sourceId, checked.value, signal),
+			(signal) =>
+				this.options.hosts.forgeSourceDetail(sourceId, reference, signal),
 		);
-		return {
-			detail,
-			worktrees: await this.matchWorktrees(detail.summary, sourceId, caller),
-		};
 	}
 
 	// ── Cache and generations ───────────────────────────────────────────
@@ -1012,7 +1209,10 @@ export class ForgeService {
 		const controller = new AbortController();
 		const value = load(controller.signal).then((result) => {
 			if (this.generation(sourceId) !== generation)
-				throw new ForgeServiceError('unavailable', 'the forge source changed; refresh');
+				throw new ForgeServiceError(
+					'unavailable',
+					'the forge source changed; refresh',
+				);
 			return result;
 		});
 		const entry: CacheEntry<T> = { at: now, generation, value };
@@ -1030,8 +1230,13 @@ export class ForgeService {
 	private dropSource(sourceId: string): void {
 		this.bump(sourceId);
 		const prefix = `${sourceId}\u0000`;
-		for (const cache of [this.claimCache, this.pageCache, this.detailCache] as Map<string, unknown>[])
-			for (const key of [...cache.keys()]) if (key.startsWith(prefix)) cache.delete(key);
+		for (const cache of [
+			this.claimCache,
+			this.pageCache,
+			this.detailCache,
+		] as Map<string, unknown>[])
+			for (const key of [...cache.keys()])
+				if (key.startsWith(prefix)) cache.delete(key);
 		this.accountCache.delete(sourceId);
 		for (const [token, continuation] of this.continuations)
 			if (continuation.streams.some((stream) => stream.sourceId === sourceId))
@@ -1041,7 +1246,10 @@ export class ForgeService {
 	private dropOrigin(sourceId: string, origin: string): void {
 		this.bump(sourceId);
 		const prefix = `${sourceId}\u0000`;
-		for (const cache of [this.pageCache, this.detailCache] as Map<string, unknown>[])
+		for (const cache of [this.pageCache, this.detailCache] as Map<
+			string,
+			unknown
+		>[])
 			for (const key of [...cache.keys()])
 				if (key.startsWith(prefix) && key.includes(origin)) cache.delete(key);
 		this.accountCache.delete(sourceId);
@@ -1058,7 +1266,8 @@ export class ForgeService {
 	private sweepContinuations(): void {
 		const now = this.now();
 		for (const [token, continuation] of this.continuations)
-			if (now - continuation.at > FORGE_CACHE_MS * 5) this.continuations.delete(token);
+			if (now - continuation.at > FORGE_CACHE_MS * 5)
+				this.continuations.delete(token);
 		while (this.continuations.size > 256) {
 			const oldest = this.continuations.keys().next().value;
 			if (oldest === undefined) break;
@@ -1093,7 +1302,11 @@ function checkListRequest(request: ForgeListRequest): CheckedListRequest {
 	if (request.purpose === 'project' && typeof request.projectId !== 'string')
 		throw new ForgeServiceError('invalid', 'a project list needs a project');
 	const pageSize = request.pageSize ?? EXTENSION_LIMITS.forgePageSize;
-	if (!Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > EXTENSION_LIMITS.forgePageSize)
+	if (
+		!Number.isSafeInteger(pageSize) ||
+		pageSize < 1 ||
+		pageSize > EXTENSION_LIMITS.forgePageSize
+	)
 		throw new ForgeServiceError('invalid', 'pageSize is invalid');
 	if (
 		request.text !== undefined &&
@@ -1144,7 +1357,10 @@ function checkListRequest(request: ForgeListRequest): CheckedListRequest {
 	};
 }
 
-function normalizeSettings(value: unknown, strict = false): ForgeExtensionSettings {
+function normalizeSettings(
+	value: unknown,
+	strict = false,
+): ForgeExtensionSettings {
 	const record =
 		typeof value === 'object' && value !== null && !Array.isArray(value)
 			? (value as Record<string, unknown>)
@@ -1153,7 +1369,11 @@ function normalizeSettings(value: unknown, strict = false): ForgeExtensionSettin
 		if (strict) throw new ForgeServiceError('invalid', reason);
 	};
 	const repositories = record.repositories;
-	if (repositories !== 'all' && repositories !== 'openProjects' && repositories !== 'owners')
+	if (
+		repositories !== 'all' &&
+		repositories !== 'openProjects' &&
+		repositories !== 'owners'
+	)
 		fail('repositories is invalid');
 	const owners = Array.isArray(record.owners)
 		? record.owners.filter(
@@ -1161,15 +1381,19 @@ function normalizeSettings(value: unknown, strict = false): ForgeExtensionSettin
 					typeof owner === 'string' && owner.length > 0 && owner.length <= 128,
 			)
 		: [];
-	if (record.owners !== undefined && !Array.isArray(record.owners)) fail('owners is invalid');
+	if (record.owners !== undefined && !Array.isArray(record.owners))
+		fail('owners is invalid');
 	const flag = (key: keyof ForgeExtensionSettings) => {
 		const flagValue = record[key];
-		if (flagValue !== undefined && typeof flagValue !== 'boolean') fail(`${key} is invalid`);
+		if (flagValue !== undefined && typeof flagValue !== 'boolean')
+			fail(`${key} is invalid`);
 		return typeof flagValue === 'boolean' ? flagValue : true;
 	};
 	return {
 		repositories:
-			repositories === 'openProjects' || repositories === 'owners' ? repositories : 'all',
+			repositories === 'openProjects' || repositories === 'owners'
+				? repositories
+				: 'all',
 		owners: [...new Set(owners)].slice(0, EXTENSION_LIMITS.forgeQueryOwners),
 		pullRequestsOnHome: flag('pullRequestsOnHome'),
 		issuesOnHome: flag('issuesOnHome'),
@@ -1177,24 +1401,40 @@ function normalizeSettings(value: unknown, strict = false): ForgeExtensionSettin
 	};
 }
 
-function requireScope(caller: ForgeCaller, required: 'read' | 'write' | 'admin'): void {
+function requireScope(
+	caller: ForgeCaller,
+	required: 'read' | 'write' | 'admin',
+): void {
 	const rank = { read: 0, write: 1, admin: 2 } as const;
 	if (rank[caller.scope] === undefined || rank[caller.scope] < rank[required])
-		throw new ForgeServiceError('forbidden', `forge operation requires ${required} scope`);
+		throw new ForgeServiceError(
+			'forbidden',
+			`forge operation requires ${required} scope`,
+		);
 }
 
-function requireProject(caller: ForgeCaller, projectId: string | undefined): void {
+function requireProject(
+	caller: ForgeCaller,
+	projectId: string | undefined,
+): void {
 	if (typeof projectId !== 'string' || projectId.length === 0)
 		throw new ForgeServiceError('invalid', 'a project is required');
 	if (caller.projectId !== undefined && caller.projectId !== projectId)
-		throw new ForgeServiceError('forbidden', 'the project is outside the authorized scope');
+		throw new ForgeServiceError(
+			'forbidden',
+			'the project is outside the authorized scope',
+		);
 }
 
 function ownerName(repository: { owner: string; name: string }): string {
 	return `${repository.owner.toLowerCase()}/${repository.name.toLowerCase()}`;
 }
 
-function repositoryKey(repository: { origin: string; owner: string; name: string }): string {
+function repositoryKey(repository: {
+	origin: string;
+	owner: string;
+	name: string;
+}): string {
 	return `${repository.origin}\u0000${ownerName(repository)}`;
 }
 
@@ -1211,12 +1451,15 @@ function listKey(caller: ForgeCaller, request: CheckedListRequest): string {
 		request.purpose,
 		request.projectId ?? null,
 		request.repositories ?? null,
-		request.accounts?.map((account) => [account.sourceId, account.origin]) ?? null,
+		request.accounts?.map((account) => [account.sourceId, account.origin]) ??
+			null,
 		request.text ?? null,
 		request.pageSize,
 	]);
 }
 
 function message(error: unknown): string {
-	return error instanceof Error ? error.message.slice(0, 500) : 'forge source failed';
+	return error instanceof Error
+		? error.message.slice(0, 500)
+		: 'forge source failed';
 }

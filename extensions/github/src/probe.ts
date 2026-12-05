@@ -13,6 +13,9 @@ export type FetchLike = (
 	readonly ok: boolean;
 	readonly headers: { get(name: string): string | null };
 	json(): Promise<unknown>;
+	/** Read for images (ADR-0176). */
+	readonly body?: ReadableStream<Uint8Array> | null;
+	arrayBuffer?(): Promise<ArrayBuffer>;
 }>;
 
 const PROBE_TIMEOUT_MS = 10_000;

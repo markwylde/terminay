@@ -1,4 +1,5 @@
 import { EXTENSION_LIMITS } from './constants.js';
+import type { ForgeImage } from './forgeImage.js';
 import type { Disposable } from './types.js';
 import {
 	isHttpsOrigin,
@@ -162,6 +163,17 @@ export interface ForgeSourceRuntime {
 		reference: ForgeItemReference,
 		signal: AbortSignal,
 	): Promise<ForgeItemDetail>;
+	/**
+	 * Optional: one image an item's body or comments refer to, fetched with the
+	 * source's own credential. Terminay asks only for credential-free HTTPS URLs
+	 * on the item's origin that the item refers to; a source fetches only from
+	 * the paths its forge serves attachments from, and throws for any other.
+	 */
+	image?(
+		reference: ForgeItemReference,
+		url: string,
+		signal: AbortSignal,
+	): Promise<ForgeImage>;
 }
 
 export interface ForgeSourceRegistration extends Disposable {
