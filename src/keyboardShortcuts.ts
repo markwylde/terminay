@@ -296,8 +296,7 @@ export function acceleratorFromKeyboardEvent(event: KeyboardLikeEvent, isMac: bo
     parts.push('Meta')
   }
 
-  const key = event.key === ' ' ? 'Space' : keyAliases.get(event.key.toLowerCase()) ?? event.key
-  return normalizeAccelerator([...parts, key].join('+'))
+  return normalizeAccelerator([...parts, normalizeEventKey(event.key)].join('+'))
 }
 
 export function getCommandShortcut(
@@ -341,27 +340,38 @@ export function eventMatchesAccelerator(event: KeyboardLikeEvent, accelerator: s
     return false
   }
 
-  const parts = shortcut.split('+')
+  const parts = splitAccelerator(shortcut)
   const key = parts[parts.length - 1]
   if (!key) {
     return false
   }
 
-  const requiresCmdOrCtrl = parts.includes('CmdOrCtrl')
-  const requiresCtrl = parts.includes('Ctrl')
-  const requiresAlt = parts.includes('Alt')
-  const requiresShift = parts.includes('Shift')
-  const requiresMeta = parts.includes('Meta')
-  const shortcutModifierPressed = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
+  const modifiers = parts.slice(0, -1)
+  const { control, meta } = requiredPhysicalModifiers(modifiers, isMac)
+  if (control !== event.ctrlKey) return false
+  if (meta !== event.metaKey) return false
+  if (modifiers.includes('Alt') !== event.altKey) return false
+  if (modifiers.includes('Shift') !== event.shiftKey) return false
 
-  if (requiresCmdOrCtrl !== shortcutModifierPressed) return false
-  if (requiresCtrl !== event.ctrlKey && !(requiresCmdOrCtrl && !isMac)) return false
-  if (requiresMeta !== event.metaKey && !(requiresCmdOrCtrl && isMac)) return false
-  if (requiresAlt !== event.altKey) return false
-  if (requiresShift !== event.shiftKey) return false
+  return normalizeEventKey(event.key).toLowerCase() === key.toLowerCase()
+}
 
-  const eventKey = event.key === ' ' ? 'Space' : event.key
-  return eventKey.toLowerCase() === key.toLowerCase()
+/**
+ * The physical Control and Meta (Command on macOS) keys an accelerator's
+ * modifiers name. This is the inverse of acceleratorFromKeyboardEvent, so a
+ * recorded shortcut always matches the keys it was recorded from.
+ */
+function requiredPhysicalModifiers(modifiers: string[], isMac: boolean): { control: boolean; meta: boolean } {
+  const cmdOrCtrl = modifiers.includes('CmdOrCtrl')
+  const ctrl = modifiers.includes('Ctrl')
+  const meta = modifiers.includes('Meta')
+  return isMac
+    ? { control: ctrl, meta: cmdOrCtrl || meta }
+    : { control: cmdOrCtrl || ctrl, meta }
+}
+
+function normalizeEventKey(key: string): string {
+  return key === ' ' ? 'Space' : keyAliases.get(key.toLowerCase()) ?? key
 }
 
 export function isReservedSystemAccelerator(accelerator: string, isMac: boolean): boolean {
@@ -369,7 +379,16 @@ export function isReservedSystemAccelerator(accelerator: string, isMac: boolean)
     return false
   }
 
-  return normalizeAccelerator(accelerator) === 'CmdOrCtrl+Q'
+  // Command+Q alone quits on macOS, however the accelerator spells Command.
+  const parts = splitAccelerator(normalizeAccelerator(accelerator))
+  const key = parts[parts.length - 1]
+  if (key !== 'Q') {
+    return false
+  }
+
+  const modifiers = parts.slice(0, -1)
+  const { control, meta } = requiredPhysicalModifiers(modifiers, true)
+  return meta && !control && !modifiers.includes('Alt') && !modifiers.includes('Shift')
 }
 
 function isReservedSystemKeyboardEvent(event: KeyboardLikeEvent, isMac: boolean): boolean {
