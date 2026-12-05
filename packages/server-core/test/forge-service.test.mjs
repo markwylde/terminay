@@ -490,3 +490,68 @@ test("the adapter refuses a malformed account set instead of ignoring it", async
   const ok = await query(request(home({ accounts: [{ sourceId: "github/forge", origin: GITHUB }] })));
   assert.deepEqual(ok.items.map((entry) => entry.item.reference.number), [3]);
 });
+
+// ── Images an item refers to (ADR-0176) ─────────────────────────────────
+
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+const ISSUE = { kind: "issue", origin: GITEA, owner: "acme", name: "app", number: 877 };
+const ATTACHMENT = `${GITEA}/acme/app/attachments/943b`;
+
+function imageHosts() {
+  const hosts = fakeHosts({
+    details: {
+      877: {
+        summary: summary(GITEA, "acme", "app", 877, "2026-11-10T00:00:00Z"),
+        body: '<img width="1648" alt="shot.png" src="attachments/943b">',
+        comments: [{ author: "octo", createdAt: "2026-11-10T00:00:00Z", body: "![also](/acme/app/attachments/c0)" }],
+      },
+    },
+  });
+  hosts.forgeSourceImage = async (sourceId, reference, url) => {
+    hosts.calls.push(["image", sourceId, url]);
+    return { mediaType: "image/png", bytes: PNG };
+  };
+  return hosts;
+}
+const images = (hosts) => hosts.calls.filter(([kind]) => kind === "image");
+
+test("an image the item refers to is fetched through its source", async () => {
+  const hosts = imageHosts();
+  const service = new ForgeService({ hosts, projects: fakeProjects() });
+  const image = await service.image(unbound, "gitea/forge", ISSUE, ATTACHMENT);
+  assert.equal(image.mediaType, "image/png");
+  assert.deepEqual([...image.bytes], [...PNG]);
+  await service.image(unbound, "gitea/forge", ISSUE, `${GITEA}/acme/app/attachments/c0`);
+  assert.deepEqual(images(hosts).map(([, , url]) => url), [ATTACHMENT, `${GITEA}/acme/app/attachments/c0`]);
+  assert.equal(hosts.calls.filter(([kind]) => kind === "detail").length, 1, "the detail cache answers the check");
+});
+
+test("an image the item does not refer to, or on another origin, is refused before any source is asked", async () => {
+  const hosts = imageHosts();
+  const service = new ForgeService({ hosts, projects: fakeProjects() });
+  await assert.rejects(service.image(unbound, "gitea/forge", ISSUE, `${GITEA}/acme/secret/attachments/11aa`), /does not refer/);
+  await assert.rejects(service.image(unbound, "gitea/forge", ISSUE, "https://evil.example/x.png"), /origin/);
+  await assert.rejects(service.image(unbound, "gitea/forge", ISSUE, "javascript:alert(1)"), /HTTPS/);
+  assert.equal(images(hosts).length, 0);
+});
+
+test("a project-bound client cannot fetch an image of another repository", async () => {
+  const hosts = imageHosts();
+  const projects = fakeProjects([project("A", [{ name: "origin", url: "git@git.example.net:acme/other.git" }])]);
+  const service = new ForgeService({ hosts, projects });
+  await assert.rejects(service.image({ scope: "read", projectId: "A" }, "gitea/forge", ISSUE, ATTACHMENT), /outside/);
+  assert.equal(images(hosts).length, 0);
+  assert.equal(hosts.calls.filter(([kind]) => kind === "detail").length, 0);
+});
+
+test("the adapter answers forge.image as base64 with its media type", async () => {
+  const hosts = imageHosts();
+  const adapter = new ServerForgeAdapter(new ForgeService({ hosts, projects: fakeProjects() }));
+  const handler = adapter.operations().queries["forge.image"];
+  const answer = await handler({
+    envelope: { payload: { sourceId: "gitea/forge", reference: ISSUE, url: ATTACHMENT } },
+    body: new Uint8Array(),
+    context: { authScope: "read", clientId: "c" },
+  });
+  assert.deepEqual(answer, { mediaType: "image/png", data: Buffer.from(PNG).toString("base64") });
+});

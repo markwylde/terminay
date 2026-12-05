@@ -8,6 +8,7 @@ export const FORGE_CLIENT_OPERATIONS = Object.freeze({
   owners: "forge.owners",
   query: "forge.query",
   detail: "forge.detail",
+  image: "forge.image",
   claims: "forge.claims",
   counts: "forge.counts",
   settingsGet: "forge.settings.get",
@@ -155,6 +156,21 @@ export class TerminayForgeClient {
     });
     if (options.key !== undefined && this.sequences.get(options.key) !== sequence) throw new ForgeSupersededError();
     return result;
+  }
+
+  /** One image an item's body or comments refer to, fetched by its forge source (ADR-0176). */
+  async image(
+    sourceId: string,
+    reference: ForgeClientItemReference,
+    url: string,
+  ): Promise<{ mediaType: string; data: string }> {
+    const result = (await this.transport.query(FORGE_CLIENT_OPERATIONS.image, {
+      sourceId,
+      reference: reference as unknown as JsonValue,
+      url,
+    })) as unknown as { mediaType?: unknown; data?: unknown };
+    if (typeof result?.mediaType !== "string" || typeof result.data !== "string") throw new Error("the image answer is invalid");
+    return { mediaType: result.mediaType, data: result.data };
   }
 
   async settings(): Promise<{ settings: Record<string, ForgeClientSettings> }> {

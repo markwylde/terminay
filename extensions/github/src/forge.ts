@@ -2,6 +2,7 @@ import type {
 	ForgeAccount,
 	ForgeComment,
 	ForgeCredentialSource,
+	ForgeImage,
 	ForgeItemDetail,
 	ForgeItemKind,
 	ForgeItemReference,
@@ -15,6 +16,7 @@ import type {
 } from '@terminay/extension-api';
 import type { CliTokenStore } from './ghConfig.js';
 import { isSafeHttpsUrl } from './https.js';
+import { isAttachmentPath, readImage } from './image.js';
 import { type GitHubCommit, toChecks } from './mapping.js';
 import type { FetchLike, GitHubProbe } from './probe.js';
 import { graphqlEndpoint, parseRemoteUrl } from './remote.js';
@@ -343,6 +345,26 @@ export function createGitHubForgeSource(options: GitHubForgeOptions): ForgeSourc
 					.slice(-10);
 				return { summary, body: typeof node.body === 'string' ? node.body.slice(0, 65_536) : '', comments };
 			});
+		},
+
+		/**
+		 * One uploaded image the item refers to (ADR-0176), from GitHub's
+		 * attachment paths only. GitHub redirects to a signed storage URL; the
+		 * redirect drops the token, which that URL does not need. A refusal here
+		 * does not reject the token.
+		 */
+		async image(reference: ForgeItemReference, url: string, signal: AbortSignal): Promise<ForgeImage> {
+			const repository = `/${reference.owner}/${reference.name}/assets/`;
+			if (!isAttachmentPath(url, reference.origin, ['/user-attachments/assets/', repository]))
+				throw new Error('GitHub serves item images only from attachments');
+			const value = await credential(reference.origin);
+			if (value === undefined) throw new Error(`no GitHub account for ${reference.origin}`);
+			const response = await options.fetch(url, {
+				headers: { accept: 'image/*', authorization: `bearer ${value.token}` },
+				signal: AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
+			});
+			if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
+			return readImage(response);
 		},
 	};
 }

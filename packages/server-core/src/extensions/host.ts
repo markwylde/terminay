@@ -37,6 +37,10 @@ import {
 	validateForgeAccounts,
 	validateForgeClaim,
 	validateForgeDetail,
+	FORGE_IMAGE_MAX_BYTES,
+	type ForgeImage,
+	validateForgeImage,
+	validateForgeImageRequest,
 	validateForgePage,
 	validateForgeQuery,
 	validateMcpInstallTargetActionResult,
@@ -920,6 +924,56 @@ export class ExtensionHost {
 			reference,
 		);
 		if (!result.ok) throw new Error(`forge source detail: ${result.reason}`);
+		return result.value;
+	}
+
+	/**
+	 * One image an item refers to (ADR-0176), read from the extension in
+	 * pieces that each fit the message limit, then checked whole.
+	 */
+	async forgeSourceImage(
+		sourceId: string,
+		reference: ForgeItemReference,
+		url: string,
+		signal?: AbortSignal,
+	): Promise<ForgeImage> {
+		this.assertForgeSource(sourceId);
+		const checked = validateForgeImageRequest(reference, url);
+		if (!checked.ok) throw new TypeError(`forge image: ${checked.reason}`);
+		const pieces: Buffer[] = [];
+		let received = 0;
+		let total: number | undefined;
+		let mediaType: unknown;
+		do {
+			const answer = (await this.call(
+				'forge.source.image',
+				{ sourceId, reference, url: checked.value, offset: received },
+				Math.min(this.limits.invocationTimeoutMs, FORGE_CALL_TIMEOUT_MS),
+				signal,
+			)) as { mediaType?: unknown; total?: unknown; data?: unknown } | null;
+			if (
+				typeof answer !== 'object' ||
+				answer === null ||
+				typeof answer.data !== 'string' ||
+				!Number.isSafeInteger(answer.total) ||
+				(answer.total as number) < 1 ||
+				(answer.total as number) > FORGE_IMAGE_MAX_BYTES ||
+				(total !== undefined && (answer.total !== total || answer.mediaType !== mediaType))
+			)
+				throw new Error('forge source image: the answer is invalid');
+			total = answer.total as number;
+			mediaType = answer.mediaType;
+			const piece = Buffer.from(answer.data, 'base64');
+			if (piece.byteLength === 0 || received + piece.byteLength > total)
+				throw new Error('forge source image: the answer is invalid');
+			pieces.push(piece);
+			received += piece.byteLength;
+		} while (received < total);
+		const result = validateForgeImage({
+			mediaType,
+			bytes: new Uint8Array(Buffer.concat(pieces, received)),
+		});
+		if (!result.ok) throw new Error(`forge source image: ${result.reason}`);
 		return result.value;
 	}
 

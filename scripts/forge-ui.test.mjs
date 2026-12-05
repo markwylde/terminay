@@ -234,7 +234,7 @@ test('a partial failure still shows the items from the others', () => {
 
 // ── The detail pane (6.2, 6.3) ──────────────────────────────────────────
 
-test('the detail shows the body as text and failed checks first', () => {
+test('the detail never renders body markup and lists failed checks first', () => {
 	const checks = {
 		passed: 1, failed: 2, pending: 0, skipped: 0, total: 3,
 		items: [
@@ -254,8 +254,8 @@ test('the detail shows the body as text and failed checks first', () => {
 			now: NOW,
 		}),
 	);
-	assert.doesNotMatch(markup, /<script>/u);
-	assert.match(markup, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/u);
+	assert.doesNotMatch(markup, /<script/u);
+	assert.match(markup, /alert\(1\)/u, 'the script text shows as text');
 	assert.match(markup, /<a href="https:\/\/example.com\/x">https:\/\/example.com\/x<\/a>/u);
 	const order = [...markup.matchAll(/data-forge-check="([a-z]+)"/gu)].map((match) => match[1]);
 	assert.deepEqual(order, ['failed', 'failed', 'passed']);

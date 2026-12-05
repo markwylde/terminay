@@ -1,7 +1,9 @@
 import {
+	canonicalForgeUrl,
 	EXTENSION_LIMITS,
 	type ForgeAccount,
 	type ForgeAllReach,
+	type ForgeImage,
 	type ForgeItemDetail,
 	type ForgeItemKind,
 	type ForgeItemReference,
@@ -13,10 +15,12 @@ import {
 	type ForgeRepository,
 	type ForgeScope,
 	type ForgeSourceContribution,
+	forgeReferencedUrls,
 	forgeScopesFor,
 	forgeStatesFor,
 	isHttpsOrigin,
 	type RepositoryContext,
+	validateForgeImageRequest,
 	validateForgeReference,
 } from '@terminay/extension-api';
 import { randomUUID } from 'node:crypto';
@@ -62,6 +66,13 @@ export interface ForgeHosts {
 		reference: ForgeItemReference,
 		signal?: AbortSignal,
 	): Promise<ForgeItemDetail>;
+	/** One image an item refers to; absent on hosts that serve none. */
+	forgeSourceImage?(
+		sourceId: string,
+		reference: ForgeItemReference,
+		url: string,
+		signal?: AbortSignal,
+	): Promise<ForgeImage>;
 	onContributionsChanged(listener: () => void | Promise<void>): () => void;
 	onForgeSourceEvent(listener: (event: ForgeServiceHostEvent) => void): () => void;
 	notifyForgeCredential?(extensionId: string, origin: string): Promise<void>;
@@ -951,6 +962,54 @@ export class ForgeService {
 		reference: unknown,
 		fresh = false,
 	): Promise<{ detail: ForgeItemDetail; worktrees: ForgeWorktreeMatch[] }> {
+		const checked = await this.authorizeItem(caller, sourceId, reference);
+		const detail = await this.itemDetail(sourceId, checked, fresh);
+		return {
+			detail,
+			worktrees: await this.matchWorktrees(detail.summary, sourceId, caller),
+		};
+	}
+
+	/**
+	 * One image an item's body or comments refer to (ADR-0176). Authorized as
+	 * a detail is, and refused unless the item refers to the URL, before any
+	 * source is asked. Images are never cached.
+	 */
+	async image(
+		caller: ForgeCaller,
+		sourceId: string,
+		reference: unknown,
+		url: unknown,
+	): Promise<ForgeImage> {
+		const checked = await this.authorizeItem(caller, sourceId, reference);
+		const request = validateForgeImageRequest(checked, url);
+		if (!request.ok) throw new ForgeServiceError('invalid', request.reason);
+		const detail = await this.itemDetail(sourceId, checked, false);
+		const referenced = forgeReferencedUrls(checked, [
+			detail.body,
+			...detail.comments.map((comment) => comment.body),
+		]);
+		if (!referenced.has(canonicalForgeUrl(request.value)))
+			throw new ForgeServiceError('forbidden', 'the item does not refer to that image');
+		const load = this.options.hosts.forgeSourceImage;
+		if (load === undefined)
+			throw new ForgeServiceError('not-found', 'the forge source serves no images');
+		try {
+			return await load.call(this.options.hosts, sourceId, checked, request.value);
+		} catch (error) {
+			throw new ForgeServiceError(
+				'unavailable',
+				error instanceof Error ? error.message : 'the image could not be loaded',
+			);
+		}
+	}
+
+	/** Read scope, a valid reference, a known source, and the project's claims. */
+	private async authorizeItem(
+		caller: ForgeCaller,
+		sourceId: string,
+		reference: unknown,
+	): Promise<ForgeItemReference> {
 		requireScope(caller, 'read');
 		const checked = validateForgeReference(reference);
 		if (!checked.ok) throw new ForgeServiceError('invalid', checked.reason);
@@ -967,17 +1026,21 @@ export class ForgeService {
 			)
 				throw new ForgeServiceError('forbidden', 'the repository is outside the authorized project');
 		}
-		const detail = await this.cached(
+		return checked.value;
+	}
+
+	private itemDetail(
+		sourceId: string,
+		reference: ForgeItemReference,
+		fresh: boolean,
+	): Promise<ForgeItemDetail> {
+		return this.cached(
 			this.detailCache,
-			`${sourceId}\u0000${itemKey(checked.value)}`,
+			`${sourceId}\u0000${itemKey(reference)}`,
 			sourceId,
 			fresh,
-			(signal) => this.options.hosts.forgeSourceDetail(sourceId, checked.value, signal),
+			(signal) => this.options.hosts.forgeSourceDetail(sourceId, reference, signal),
 		);
-		return {
-			detail,
-			worktrees: await this.matchWorktrees(detail.summary, sourceId, caller),
-		};
 	}
 
 	// ── Cache and generations ───────────────────────────────────────────

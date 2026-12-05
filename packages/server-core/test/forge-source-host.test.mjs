@@ -168,3 +168,62 @@ test("a forge source may only resolve its own extension's tokens", async (t) => 
   assert.equal(asked[0].extensionId, "example.forge");
   assert.equal(asked[0].origin, ORIGIN);
 });
+
+// ── Images (ADR-0176) ───────────────────────────────────────────────────
+
+const imaging = (image) => `${answering}
+    async image(reference, url) { ${image} },`;
+const ISSUE = { kind: "issue", origin: ORIGIN, owner: "acme", name: "app", number: 877 };
+const ATTACHMENT = `${ORIGIN}/acme/app/attachments/943b`;
+
+test("an image larger than one extension message crosses in pieces and arrives whole", async (t) => {
+  const host = new ExtensionHost("example.forge", { broker: { async request() {} } });
+  t.after(() => host.stop());
+  await host.start(
+    await fixture(
+      imaging(`
+      globalThis.imageCalls = (globalThis.imageCalls ?? 0) + 1;
+      if (globalThis.imageCalls > 1) throw new Error("asked twice");
+      const bytes = new Uint8Array(2 * 1024 * 1024);
+      bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      for (let i = 8; i < bytes.length; i++) bytes[i] = i % 251;
+      return { mediaType: "image/png", bytes };`),
+    ),
+  );
+  const image = await host.forgeSourceImage(SOURCE_ID, ISSUE, ATTACHMENT);
+  assert.equal(image.mediaType, "image/png");
+  assert.equal(image.bytes.byteLength, 2 * 1024 * 1024);
+  assert.equal(image.bytes[1000], 1000 % 251);
+  assert.equal(image.bytes[image.bytes.length - 1], (image.bytes.length - 1) % 251);
+});
+
+test("an SVG, a mismatched signature, or an off-origin URL is refused", async (t) => {
+  const host = new ExtensionHost("example.forge", { broker: { async request() {} } });
+  t.after(() => host.stop());
+  await host.start(
+    await fixture(
+      imaging(`
+      if (url.endsWith("svg")) return { mediaType: "image/svg+xml", bytes: new TextEncoder().encode("<svg onload='x'/>") };
+      return { mediaType: "image/png", bytes: new TextEncoder().encode("GIF89a not a png") };`),
+    ),
+  );
+  await assert.rejects(host.forgeSourceImage(SOURCE_ID, ISSUE, `${ATTACHMENT}.svg`), /media type/);
+  await assert.rejects(host.forgeSourceImage(SOURCE_ID, ISSUE, ATTACHMENT), /do not match/);
+  await assert.rejects(host.forgeSourceImage(SOURCE_ID, ISSUE, "https://evil.example/x.png"), /origin/);
+});
+
+test("a source without image answers that it serves none, and a non-function image is refused", async (t) => {
+  const host = new ExtensionHost("example.forge", { broker: { async request() {} } });
+  t.after(() => host.stop());
+  await host.start(await fixture(answering));
+  await assert.rejects(host.forgeSourceImage(SOURCE_ID, ISSUE, ATTACHMENT), /serve images/);
+  const broken = new ExtensionHost("example.forge", { broker: { async request() {} } });
+  t.after(() => broken.stop());
+  await assert.rejects(
+    (async () => {
+      await broken.start(await fixture(`${answering}\n    image: "not a function",`));
+      if (broken.status().forgeSources.length === 0) throw new Error("registration refused");
+    })(),
+    /refused|undeclared or invalid/,
+  );
+});

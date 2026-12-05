@@ -4,6 +4,7 @@ export * from './chat.js';
 export * from './constants.js';
 export * from './fixtures.js';
 export * from './forge.js';
+export * from './forgeImage.js';
 export * from './protocol.js';
 export * from './terminals.js';
 export * from './testing.js';

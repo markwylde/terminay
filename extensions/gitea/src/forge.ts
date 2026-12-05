@@ -2,6 +2,7 @@ import type {
 	ForgeAccount,
 	ForgeComment,
 	ForgeCredentialSource,
+	ForgeImage,
 	ForgeItemDetail,
 	ForgeItemReference,
 	ForgeItemState,
@@ -14,6 +15,7 @@ import type {
 	WorktreeCredentials,
 } from '@terminay/extension-api';
 import { isSafeHttpsUrl } from './https.js';
+import { type ImageResponse, isAttachmentPath, readImage } from './image.js';
 import { type GiteaCommitStatus, toChecks } from './mapping.js';
 import type { GiteaProbe } from './probe.js';
 import { parseRemoteUrl } from './remote.js';
@@ -28,7 +30,7 @@ export type ForgeFetch = (
 	readonly ok: boolean;
 	readonly headers?: { get(name: string): string | null };
 	json(): Promise<unknown>;
-}>;
+} & Partial<Pick<ImageResponse, 'body' | 'arrayBuffer'>>>;
 
 export interface GiteaForgeOptions {
 	fetch: ForgeFetch;
@@ -261,6 +263,27 @@ export function createGiteaForgeSource(options: GiteaForgeOptions): ForgeSourceR
 					comments,
 				};
 			});
+		},
+
+		/**
+		 * One attachment the item refers to (ADR-0176). Gitea accepts the API
+		 * token on attachment downloads; nothing outside the item's repository
+		 * attachments or the global attachment route is fetched. A refusal here
+		 * does not reject the token, since Gitea answers 404 for an attachment
+		 * the account cannot read.
+		 */
+		async image(reference: ForgeItemReference, url: string, signal: AbortSignal): Promise<ForgeImage> {
+			const repository = `/${reference.owner}/${reference.name}/attachments/`;
+			if (!isAttachmentPath(url, reference.origin, [repository, '/attachments/']))
+				throw new Error('Gitea serves item images only from attachments');
+			const value = await credential(reference.origin);
+			if (value === undefined) throw new Error(`no Gitea account for ${reference.origin}`);
+			const response = await options.fetch(url, {
+				headers: { accept: 'image/*', authorization: `token ${value.token}` },
+				signal: AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
+			});
+			if (!response.ok) throw new Error(`Gitea answered ${response.status}`);
+			return readImage(response);
 		},
 	};
 }

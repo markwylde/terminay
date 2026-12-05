@@ -1,5 +1,6 @@
 import type {
 	ForgeAccount,
+	ForgeImage,
 	ForgeItemDetail,
 	ForgeItemReference,
 	ForgePageValidation,
@@ -559,6 +560,15 @@ export class ExtensionHostManager {
 			reference,
 			signal,
 		);
+	}
+
+	forgeSourceImage(
+		sourceId: string,
+		reference: ForgeItemReference,
+		url: string,
+		signal?: AbortSignal,
+	): Promise<ForgeImage> {
+		return this.ownerHost(sourceId).forgeSourceImage(sourceId, reference, url, signal);
 	}
 
 	/** Tell one extension's forge sources a token was stored for an origin. */

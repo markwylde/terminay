@@ -15,6 +15,7 @@ export const FORGE_OPERATIONS = Object.freeze({
 	owners: 'forge.owners',
 	query: 'forge.query',
 	detail: 'forge.detail',
+	image: 'forge.image',
 	claims: 'forge.claims',
 	counts: 'forge.counts',
 	settingsGet: 'forge.settings.get',
@@ -82,6 +83,19 @@ export class ServerForgeAdapter {
 							body.fresh === true,
 						),
 					);
+				},
+				[FORGE_OPERATIONS.image]: async (request) => {
+					const body = payload(request);
+					const image = await this.service.image(
+						caller(request),
+						text(body.sourceId, 'sourceId'),
+						body.reference,
+						body.url,
+					);
+					return {
+						mediaType: image.mediaType,
+						data: Buffer.from(image.bytes).toString('base64'),
+					};
 				},
 				[FORGE_OPERATIONS.claims]: async (request) =>
 					json({
