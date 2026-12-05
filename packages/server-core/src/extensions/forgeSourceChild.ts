@@ -20,7 +20,8 @@ const IMAGE_HOLD_COUNT = 4;
 
 interface HeldImage {
 	readonly answer: Promise<{ mediaType: string; bytes: Uint8Array }>;
-	readonly at: number;
+	/** When a piece was last read, so a slow reader keeps the image. */
+	at: number;
 }
 
 /**
@@ -45,7 +46,11 @@ interface ChildForgeRuntime {
 	claim(remote: unknown, signal: AbortSignal): Promise<unknown>;
 	query(query: unknown, signal: AbortSignal): Promise<unknown>;
 	detail(reference: unknown, signal: AbortSignal): Promise<unknown>;
-	image?(reference: unknown, url: string, signal: AbortSignal): Promise<unknown>;
+	image?(
+		reference: unknown,
+		url: string,
+		signal: AbortSignal,
+	): Promise<unknown>;
 }
 
 const FORGE_FRAMES: readonly HostFrame['kind'][] = [
@@ -193,7 +198,8 @@ export class ForgeSourceChild {
 				typeof payload.sourceId === 'string'
 					? this.sources.get(payload.sourceId)
 					: undefined;
-			if (runtime === undefined) throw new Error('forge source is not registered');
+			if (runtime === undefined)
+				throw new Error('forge source is not registered');
 			const signal = controller.signal;
 			let answer: unknown;
 			if (frame.kind === 'forge.source.accounts') {
@@ -202,10 +208,7 @@ export class ForgeSourceChild {
 				answer = result.value;
 			} else if (frame.kind === 'forge.source.claim') {
 				const remote = payload.remote as { name: string; url: string };
-				if (
-					typeof remote?.name !== 'string' ||
-					typeof remote?.url !== 'string'
-				)
+				if (typeof remote?.name !== 'string' || typeof remote?.url !== 'string')
 					throw new Error('remote is invalid');
 				const result = validateForgeClaim(
 					await runtime.claim({ name: remote.name, url: remote.url }, signal),
@@ -223,7 +226,11 @@ export class ForgeSourceChild {
 				if (!result.ok) throw new Error(result.reason);
 				answer = result.value.page;
 			} else if (frame.kind === 'forge.source.image') {
-				answer = await this.imagePiece(payload, runtime, payload.sourceId as string);
+				answer = await this.imagePiece(
+					payload,
+					runtime,
+					payload.sourceId as string,
+				);
 			} else {
 				const reference = validateForgeReference(payload.reference);
 				if (!reference.ok) throw new Error(reference.reason);
@@ -258,24 +265,32 @@ export class ForgeSourceChild {
 		const url = validateForgeImageRequest(reference.value, payload.url);
 		if (!url.ok) throw new Error(url.reason);
 		const offset = payload.offset;
-		if (!Number.isSafeInteger(offset) || (offset as number) < 0) throw new Error('offset is invalid');
-		if (typeof runtime.image !== 'function') throw new Error('the forge source does not serve images');
+		if (!Number.isSafeInteger(offset) || (offset as number) < 0)
+			throw new Error('offset is invalid');
+		if (typeof runtime.image !== 'function')
+			throw new Error('the forge source does not serve images');
 		const key = `${sourceId}\u0000${JSON.stringify(reference.value)}\u0000${url.value}`;
 		const now = Date.now();
 		for (const [heldKey, held] of this.images)
 			if (now - held.at > IMAGE_HOLD_MS) this.images.delete(heldKey);
-		let held = offset === 0 ? undefined : this.images.get(key);
+		// A held answer, in flight or done, is reused even from offset 0: a host
+		// call that timed out while the source fetched can then pick it up.
+		let held = this.images.get(key);
 		if (held === undefined) {
 			const image = runtime.image.bind(runtime);
 			// The fetch outlives this one call: later pieces read the same answer.
-			const answer = image(reference.value, url.value, this.generation.signal).then((value) => {
+			const answer = image(
+				reference.value,
+				url.value,
+				this.generation.signal,
+			).then((value) => {
 				const result = validateForgeImage(value);
 				if (!result.ok) throw new Error(result.reason);
 				return result.value;
 			});
-			answer.catch(() => this.images.delete(key));
-			held = { answer, at: now };
-			this.images.delete(key);
+			const entry: HeldImage = { answer, at: now };
+			answer.catch(() => this.forgetImage(key, entry));
+			held = entry;
 			this.images.set(key, held);
 			while (this.images.size > IMAGE_HOLD_COUNT) {
 				const oldest = this.images.keys().next().value as string;
@@ -283,14 +298,24 @@ export class ForgeSourceChild {
 			}
 		}
 		const image = await held.answer;
+		held.at = Date.now();
 		const start = offset as number;
-		if (start > image.bytes.byteLength) throw new Error('offset is past the image');
-		const end = Math.min(image.bytes.byteLength, start + FORGE_IMAGE_PIECE_BYTES);
-		if (end === image.bytes.byteLength) this.images.delete(key);
+		if (start > image.bytes.byteLength)
+			throw new Error('offset is past the image');
+		const end = Math.min(
+			image.bytes.byteLength,
+			start + FORGE_IMAGE_PIECE_BYTES,
+		);
+		if (end === image.bytes.byteLength) this.forgetImage(key, held);
 		return {
 			mediaType: image.mediaType,
 			total: image.bytes.byteLength,
 			data: Buffer.from(image.bytes.subarray(start, end)).toString('base64'),
 		};
+	}
+
+	/** Forget a held image only if it is still the one this call held. */
+	private forgetImage(key: string, held: HeldImage): void {
+		if (this.images.get(key) === held) this.images.delete(key);
 	}
 }

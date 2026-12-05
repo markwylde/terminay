@@ -544,7 +544,7 @@ test("a project-bound client cannot fetch an image of another repository", async
   assert.equal(hosts.calls.filter(([kind]) => kind === "detail").length, 0);
 });
 
-test("the adapter answers forge.image as base64 with its media type", async () => {
+test("the adapter answers forge.image with its bytes as the binary body", async () => {
   const hosts = imageHosts();
   const adapter = new ServerForgeAdapter(new ForgeService({ hosts, projects: fakeProjects() }));
   const handler = adapter.operations().queries["forge.image"];
@@ -553,5 +553,6 @@ test("the adapter answers forge.image as base64 with its media type", async () =
     body: new Uint8Array(),
     context: { authScope: "read", clientId: "c" },
   });
-  assert.deepEqual(answer, { mediaType: "image/png", data: Buffer.from(PNG).toString("base64") });
+  assert.deepEqual(answer.result, { mediaType: "image/png" });
+  assert.deepEqual([...answer.body], [...PNG], "the bytes travel in the frame body, not the JSON header");
 });

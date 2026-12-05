@@ -44,6 +44,7 @@ export function createForgeClient(
 		{
 			query: (operation, payload, options) => facade.query(operation, payload, options),
 			command: (operation, payload, options) => facade.command(operation, payload, options),
+			queryWithBody: (operation, payload, options) => facade.queryWithBody(operation, payload, options),
 			subscribeClientEvents: async (event, listener, onResync) =>
 				facade.subscribe(event, (payload) => listener({ payload } as never), onResync),
 		},

@@ -141,12 +141,25 @@ function imageTag(attributes: string): ImageTag {
 	};
 }
 
-/** Splits HTML into text, `<img>` tags, and everything else (comments and other tags). */
+/** Fenced code and code spans in an HTML block's text, where a tag is only text. */
+const CODE =
+	/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[`~]*[^\S\n]*$|(?![\s\S]))|(`+)(?!`)[\s\S]*?[^`]\2(?!`)/gmu;
+
+function codeRanges(content: string): Array<[number, number]> {
+	return [...content.matchAll(CODE)].map((match) => [
+		match.index ?? 0,
+		(match.index ?? 0) + match[0].length,
+	]);
+}
+
+/** Splits HTML into text, `<img>` tags, and everything else (comments and other tags); a tag inside code is text. */
 function htmlParts(content: string): HtmlPart[] {
 	const parts: HtmlPart[] = [];
+	const code = codeRanges(content);
 	let last = 0;
 	for (const match of content.matchAll(HTML_PART)) {
 		const index = match.index ?? 0;
+		if (code.some(([start, end]) => index >= start && index < end)) continue;
 		if (index > last) parts.push({ text: content.slice(last, index) });
 		if (match[2]?.toLowerCase() === 'img' && match[1] === '')
 			parts.push({ image: imageTag(match[3] ?? '') });
@@ -174,8 +187,11 @@ function renderImage(image: ImageTag, env: RenderEnv): string {
 		].join('');
 		return `<img src="${escapeHtml(loaded)}" alt="${escapeHtml(alt)}"${size} class="forge-md__image" data-forge-image="${escapeHtml(url)}" />`;
 	}
-	const note = env.images?.has(key) ? 'Image unavailable' : 'Loading image';
-	return `<span class="forge-md__image-note" data-forge-image-note="${escapeHtml(url)}">${note}: ${escapeHtml(alt)}</span>`;
+	// One that could not be loaded (a badge, a path the source does not serve)
+	// can still be opened on the forge.
+	if (env.images?.has(key))
+		return `<a href="${escapeHtml(url)}" class="forge-md__image-note" data-forge-image-note="${escapeHtml(url)}">Image unavailable: ${escapeHtml(alt)}</a>`;
+	return `<span class="forge-md__image-note" data-forge-image-note="${escapeHtml(url)}">Loading image: ${escapeHtml(alt)}</span>`;
 }
 
 /**

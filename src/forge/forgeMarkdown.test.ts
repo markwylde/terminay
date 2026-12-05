@@ -132,3 +132,17 @@ test('an image tag written inside alt text cannot break out of the attribute', (
 	assert.doesNotMatch(html, /alt="[^"]*</u);
 	assert.equal((html.match(/<img/gu) ?? []).length, 1);
 });
+
+test('tags written as code inside an HTML block stay code and load nothing', () => {
+	const body = '<details>\n<summary>Repro</summary>\nUse `<img src="attachments/1">` and `<div>` here\n</details>';
+	const html = render(body);
+	assert.match(html, /<code>&lt;img src=&quot;attachments\/1&quot;&gt;<\/code>/u);
+	assert.match(html, /<code>&lt;div&gt;<\/code>/u);
+	assert.deepEqual(forgeMarkdownImages([body], repository), []);
+	assert.match(html, /Repro/u);
+});
+
+test('an image that could not be loaded links to where it lives', () => {
+	const html = render('![CI](/acme/app/actions/badge.svg)', new Map([[canonicalForgeUrl('https://git.example.net/acme/app/actions/badge.svg'), null]]));
+	assert.match(html, /<a href="https:\/\/git.example.net\/acme\/app\/actions\/badge.svg" class="forge-md__image-note"[^>]*>Image unavailable: CI<\/a>/u);
+});

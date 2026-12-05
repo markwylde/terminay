@@ -16,20 +16,42 @@ test.describe.configure({ timeout: 300_000 });
 const ORIGIN = 'https://forge.e2e.test';
 const SOURCE = 'dev.terminay.e2e-forge-markdown/forge';
 const ATTACHMENT = `${ORIGIN}/acme/app/attachments/943b201c`;
+const FIXTURE_WIDTH = 640;
 
-/** A 480×180 PNG drawn as a stand-in screenshot: a title bar and three coloured rows. */
+/**
+ * A 640×360 PNG drawn as a stand-in screenshot: a title bar and coloured rows
+ * over a fine grain. The grain keeps it from compressing, so at several
+ * hundred KiB it is larger than one extension message and far larger than a
+ * protocol header, as a real screenshot is.
+ */
 function fixturePng(): Buffer {
-	const width = 480;
-	const height = 180;
+	const width = FIXTURE_WIDTH;
+	const height = 360;
 	const rows: Buffer[] = [];
+	let seed = 877;
+	const grain = () => {
+		seed ^= seed << 13;
+		seed >>>= 0;
+		seed ^= seed >>> 17;
+		seed ^= seed << 5;
+		seed >>>= 0;
+		return seed & 15;
+	};
 	for (let y = 0; y < height; y++) {
 		const row = Buffer.alloc(1 + width * 3);
 		for (let x = 0; x < width; x++) {
 			let colour: [number, number, number] = [24, 28, 36];
-			if (y < 28) colour = [52, 60, 76];
-			else if (x > 24 && x < 456 && y % 50 > 38 && y % 50 < 48)
-				colour = [[87, 140, 219], [87, 219, 140], [219, 87, 87]][Math.floor(y / 50) % 3] as [number, number, number];
-			row.set(colour, 1 + x * 3);
+			if (y < 36) colour = [52, 60, 76];
+			else if (x > 32 && x < width - 32 && y % 64 > 46 && y % 64 < 58)
+				colour = [
+					[87, 140, 219],
+					[87, 219, 140],
+					[219, 87, 87],
+				][Math.floor(y / 64) % 3] as [number, number, number];
+			row.set(
+				[colour[0] + grain(), colour[1] + grain(), colour[2] + grain()],
+				1 + x * 3,
+			);
 		}
 		rows.push(row);
 	}
@@ -57,7 +79,8 @@ function crc32(bytes: Buffer): number {
 	let crc = 0xffffffff;
 	for (const byte of bytes) {
 		crc ^= byte;
-		for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+		for (let bit = 0; bit < 8; bit++)
+			crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
 	}
 	return (crc ^ 0xffffffff) >>> 0;
 }
@@ -134,7 +157,14 @@ const PACKAGE_JSON = JSON.stringify({
 		entrypoint: 'dist/extension.js',
 		permissions: ['forge-source'],
 		contributes: {
-			forgeSources: [{ id: SOURCE, displayName: 'E2E Forge', kinds: ['pullRequest', 'issue'], allReach: 'readable' }],
+			forgeSources: [
+				{
+					id: SOURCE,
+					displayName: 'E2E Forge',
+					kinds: ['pullRequest', 'issue'],
+					allReach: 'readable',
+				},
+			],
 		},
 	},
 });
@@ -154,14 +184,24 @@ function npmPackArchive(files: Readonly<Record<string, string>>): Buffer {
 		header[156] = 0x30;
 		header.write('ustar\0', 257, 6, 'ascii');
 		header.write('00', 263, 2, 'ascii');
-		writeOctal(header, 148, 8, header.reduce((sum, byte) => sum + byte, 0));
+		writeOctal(
+			header,
+			148,
+			8,
+			header.reduce((sum, byte) => sum + byte, 0),
+		);
 		blocks.push(header, body, Buffer.alloc((512 - (body.length % 512)) % 512));
 	}
 	blocks.push(Buffer.alloc(1024));
 	return gzipSync(Buffer.concat(blocks));
 }
 
-function writeOctal(target: Buffer, offset: number, length: number, value: number): void {
+function writeOctal(
+	target: Buffer,
+	offset: number,
+	length: number,
+	value: number,
+): void {
 	const text = value.toString(8).padStart(length - 2, '0');
 	target.write(`${text}\0 `, offset, length, 'ascii');
 }
@@ -169,10 +209,16 @@ function writeOctal(target: Buffer, offset: number, length: number, value: numbe
 function listItem(page: Page, label: string) {
 	return page
 		.locator('.settings-list-column .settings-list-item')
-		.filter({ has: page.locator('.settings-list-item-label', { hasText: label }) });
+		.filter({
+			has: page.locator('.settings-list-item-label', { hasText: label }),
+		});
 }
 
-async function shot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+async function shot(
+	page: Page,
+	testInfo: TestInfo,
+	name: string,
+): Promise<void> {
 	const path = testInfo.outputPath('screenshots', `${name}.png`);
 	await page.screenshot({ path });
 	await testInfo.attach(name, { path, contentType: 'image/png' });
@@ -183,10 +229,17 @@ test('forge item Markdown: an issue body is formatted and shows its attached ima
 	createWorkspace,
 	mainWindow,
 }, testInfo) => {
+	expect(
+		fixturePng().byteLength,
+		'the fixture must exceed one extension message',
+	).toBeGreaterThan(256 * 1024);
 	await createWorkspace({ name: 'forge-markdown' });
 
 	await test.step('install the fake forge extension', async () => {
-		const settings = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'extensions' });
+		const settings = await appHarness.openSettingsWindow({
+			page: mainWindow,
+			sectionId: 'extensions',
+		});
 		await listItem(settings, 'Install extension…').click();
 		await settings.locator('input[type="file"][accept*=".tgz"]').setInputFiles({
 			name: 'terminay-e2e-forge-markdown-1.0.0.tgz',
@@ -197,18 +250,25 @@ test('forge item Markdown: an issue body is formatted and shows its attached ima
 			}),
 		});
 		await settings.getByRole('button', { name: /Install on/u }).click();
-		await expect(settings.getByRole('status').filter({ hasText: /was installed/u })).toBeVisible({ timeout: 30_000 });
+		await expect(
+			settings.getByRole('status').filter({ hasText: /was installed/u }),
+		).toBeVisible({ timeout: 30_000 });
 		await settings.close();
 	});
 
-	const detail = () => activeHome(mainWindow).locator('[data-forge-detail="877"]');
+	const detail = () =>
+		activeHome(mainWindow).locator('[data-forge-detail="877"]');
 	const description = () => detail().locator('[data-forge-body="true"]');
 
 	await test.step('open the issue from Home › Issues', async () => {
 		await mainWindow.getByRole('button', { name: 'Home', exact: true }).click();
-		await mainWindow.locator('[data-terminay-home-section-tab="issues"]').click();
+		await mainWindow
+			.locator('[data-terminay-home-section-tab="issues"]')
+			.click();
 		await expectHomeSection(mainWindow, 'issues');
-		const row = activeHome(mainWindow).locator('[data-forge-list="issue"] [data-forge-row="877"]');
+		const row = activeHome(mainWindow).locator(
+			'[data-forge-list="issue"] [data-forge-row="877"]',
+		);
 		await expect(row).toBeVisible({ timeout: 30_000 });
 		await row.click();
 		await expect(description()).toBeVisible({ timeout: 30_000 });
@@ -220,13 +280,19 @@ test('forge item Markdown: an issue body is formatted and shows its attached ima
 			.first()
 			.waitFor({ timeout: 10_000 })
 			.catch(() => undefined);
+		await detail()
+			.locator('section[aria-label="Description"]')
+			.evaluate((element) => element.scrollIntoView({ block: 'start' }));
 		await shot(mainWindow, testInfo, 'issue-877-detail');
 	});
 
 	await test.step('the body is Markdown, with no markers, comments, or tags as text', async () => {
 		await expect(description().locator('h2')).toHaveText('Steps');
 		await expect(description().locator('strong')).toHaveText('Issues');
-		await expect(description().locator('li')).toHaveText(['the first issue', 'its body']);
+		await expect(description().locator('li')).toHaveText([
+			'the first issue',
+			'its body',
+		]);
 		await expect(description().locator('code')).toHaveText('body');
 		await expect(description()).not.toContainText('## Steps');
 		await expect(description()).not.toContainText('<img');
@@ -242,16 +308,21 @@ test('forge item Markdown: an issue body is formatted and shows its attached ima
 		const size = await image.evaluate((element: HTMLImageElement) => ({
 			natural: element.naturalWidth,
 			shown: element.getBoundingClientRect().width,
-			card: (element.closest('[data-forge-body]') as HTMLElement).getBoundingClientRect().width,
+			card: (
+				element.closest('[data-forge-body]') as HTMLElement
+			).getBoundingClientRect().width,
 		}));
-		expect(size.natural).toBe(480);
+		expect(size.natural).toBe(FIXTURE_WIDTH);
 		expect(size.shown).toBeLessThanOrEqual(size.card);
 	});
 
 	await test.step('an image on another origin is a link and is never loaded', async () => {
 		const link = description().locator('a.forge-md__image-link');
 		await expect(link).toHaveText('the chart');
-		await expect(link).toHaveAttribute('href', 'https://images.e2e.test/chart.png');
+		await expect(link).toHaveAttribute(
+			'href',
+			'https://images.e2e.test/chart.png',
+		);
 		await expect(description().locator('img[alt="the chart"]')).toHaveCount(0);
 	});
 });

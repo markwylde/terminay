@@ -9978,9 +9978,7 @@ function App({
 							loadImage: async (sourceId, reference, url, signal) => {
 								const image = await forgeClient.image(sourceId, reference, url);
 								signal.throwIfAborted();
-								return new Blob([Uint8Array.from(atob(image.data), (character) => character.charCodeAt(0))], {
-									type: image.mediaType,
-								});
+								return new Blob([image.bytes as Uint8Array<ArrayBuffer>], { type: image.mediaType });
 							},
 						}),
 			},

@@ -148,3 +148,13 @@ test('two spellings of one URL share a canonical form', () => {
 		canonicalForgeUrl('https://git.example.net/a[b]'),
 	);
 });
+
+test("adjacent images, linked badges, and quoted definitions are all referenced", () => {
+  const urls = forgeReferencedUrls(reference, [
+    "![a](attachments/1)![b](attachments/2)",
+    "[![c](attachments/3)](x)[![d](attachments/4)](y)",
+    "> ![e][r]\n>\n> [r]: attachments/5",
+  ]);
+  for (const id of [1, 2, 3, 4, 5])
+    assert.ok(urls.has(canonicalForgeUrl(`https://git.example.net/acme/app/attachments/${id}`)), String(id));
+});

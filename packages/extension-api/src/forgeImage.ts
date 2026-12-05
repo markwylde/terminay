@@ -163,8 +163,11 @@ function codePoint(value: number, fallback: string): string {
 }
 
 const SRC_ATTRIBUTE = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/giu;
-const INLINE_TARGET = /\]\(\s*(?:<([^<>\n]*)>|(\S+))/gu;
-const DEFINITION = /^ {0,3}\[[^\]\n]+\]:\s*(?:<([^<>\n]*)>|(\S+))/gmu;
+// Lookaheads consume nothing, so a target that runs into the next `](` does
+// not hide it: `![a](x)![b](y)` yields both.
+const INLINE_TARGET = /\]\(\s*(?=<([^<>\n]*)>|(\S+))/gu;
+// Anywhere on a line, so definitions in block quotes and list items count.
+const DEFINITION = /\[[^\]\n]+\]:\s*(?=<([^<>\n]*)>|(\S+))/gu;
 
 /**
  * Every URL an item's text could make Terminay show: `src` attribute values,

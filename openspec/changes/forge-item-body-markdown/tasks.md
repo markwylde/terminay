@@ -13,7 +13,7 @@
 - [x] 3.1 Add `forge.source.image` to `HOST_FRAME_KINDS` (`server-core/src/extensions/protocol.ts`) and `FORGE_FRAMES`, with its own branch in `ForgeSourceChild.receive()`: memoize one `image()` call per source and URL for 30 s (at most four), validate, and answer `{ mediaType, total, data }` pieces of at most 128 KiB; refuse registration of a non-function `image` (verified: server-core test)
 - [x] 3.2 Add `ExtensionHost.forgeSourceImage` that validates the request, loops over pieces, and validates the reassembled image (verified: server-core test with a 2 MiB PNG crossing in pieces, and an SVG rejected)
 - [x] 3.3 Add `ForgeService.image`: read scope, project-claim check, URL validation, then the item's detail through the detail cache and refusal of a URL not in `forgeReferencedUrls`, before the host is asked; and the `forge.image` query in `ServerForgeAdapter` (verified: service tests for off-origin URL, unreferenced URL, and project-bound refusal, each asking no source)
-- [x] 3.4 Add `ForgeClient.image()` in `packages/client-core` returning `{ mediaType, data }` (verified: typecheck)
+- [x] 3.4 Add `ForgeClient.image()` in `packages/client-core` reading the binary query body and returning `{ mediaType, bytes }` (verified: typecheck; adapter test checks the bytes travel as the body)
 
 ## 4. Built-in sources
 
@@ -29,5 +29,5 @@
 
 ## 6. Verification
 
-- [ ] 6.1 E2E through `npm run test:e2e`, using a fake forge extension installed through Settings › Extensions as `e2e/forge-account-filter.spec.ts` does: an issue whose body is Markdown with a Gitea-style `<img src="attachments/…">` shows formatted text and the loaded image; capture screenshots (verified: E2E passes, screenshots attached to the PR)
+- [x] 6.1 E2E through `npm run test:e2e`, using a fake forge extension installed through Settings › Extensions as `e2e/forge-account-filter.spec.ts` does: an issue whose body is Markdown with a Gitea-style `<img src="attachments/…">` shows formatted text and the loaded image; capture screenshots with a fixture over 256 KiB so it crosses the host in pieces and exceeds a protocol header (verified: E2E passes, screenshots attached to the PR)
 - [ ] 6.2 `openspec validate --all` passes (verified: command output)

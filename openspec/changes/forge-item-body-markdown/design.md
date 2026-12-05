@@ -82,9 +82,11 @@ at a time. `src/App.tsx` builds that action, beside the other `ForgeActions`
 (and a refusing stub in `NO_FORGE_ENVIRONMENT`): it calls
 `ForgeClient.image()` and returns a `Blob`. The pane makes object URLs and
 revokes them when it unmounts or the body changes. Loading one at a time keeps
-a 4 MiB image (about 5.4 MiB as base64 JSON) within the 8 MiB protocol frame
-and the 16 MiB send queue for remote and web clients. Until an image answers, its alt text is
-shown with "Loading image"; on failure, "Image unavailable".
+one 4 MiB image body in flight, within the 8 MiB protocol frame and the 16 MiB
+send queue for remote and web clients. A refresh fetches only images it has not
+loaded and revokes only those that are gone. Until an image answers, its alt
+text is shown with "Loading image"; on failure, "Image unavailable" as a link
+to the image on the forge.
 
 ### 3. Sources fetch images; bytes cross to the host in pieces
 
@@ -141,8 +143,10 @@ applies the project-claim check `detail` uses, validates the URL, then loads
 the item's detail through the same 60-second detail cache and refuses a URL
 not in `forgeReferencedUrls` of its body and comments. Only then does it call
 the host. The image itself is not cached. `ServerForgeAdapter` exposes it as
-`forge.image`, returning `{ mediaType, data }` (base64). A source without
-`image` answers `not-found`.
+`forge.image`, returning `{ mediaType }` as the result and the image bytes as
+the frame's binary body: a JSON result travels in the frame header, which is
+capped at 64 KiB, far below a screenshot. A source without `image` answers
+`not-found`.
 
 No new capability is needed: every `forge.*` operation is classified under the
 `forge` capability by namespace (`server-core/src/capabilities.ts`).
@@ -153,8 +157,8 @@ another repository on the same forge.
 
 ## Risks / Trade-offs
 
-- [A 4 MiB image as base64 JSON is ~5.4 MiB per answer] → one image in
-  flight per pane, under the 8 MiB default protocol frame.
+- [A 4 MiB image body per answer] → one image in flight per pane, under the
+  8 MiB default protocol frame; the bytes never enter the 64 KiB header.
 - [The referenced-URL extractor and markdown-it could disagree on an odd
   target] → both resolve through `resolveForgeUrl`; an image the server
   refuses shows as unavailable, never as a leak.
