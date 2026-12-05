@@ -39,7 +39,11 @@ import { useLiveTerminalTitle } from '../shared/useWorkspaceProjection';
 import type { TerminalActivityOverviewItem } from './activityStates';
 import { terminalOverviewStateToAgentState } from './activityStates';
 import { BotAvatar } from './bots/BotAvatar';
-import { ENVIRONMENT_STATUS, SESSION_STATUS } from './bots/botsModel';
+import {
+	botStatusLabel,
+	ENVIRONMENT_STATUS,
+	SESSION_STATUS,
+} from './bots/botsModel';
 import type { DashboardAgent } from './dashboardRows';
 import type { HomeAttentionItem, HomeWorkflowItem } from './homeOverviewItems';
 import {
@@ -560,7 +564,7 @@ export function BotsWidget({ overview, actions, now }: HomeWidgetProps) {
 								<BotAvatar bot={item.bot} activity={item.activity} size="sm" />
 							}
 							title={item.bot.name}
-							detail={`${STATUSES[item.activity]} · Environment ${statusWords(ENVIRONMENT_STATUS[item.environment]).toLowerCase()}${serverSuffix(item)}`}
+							detail={`${botStatusLabel(item.bot, item.activity)} · Environment ${statusWords(ENVIRONMENT_STATUS[item.environment]).toLowerCase()}${serverSuffix(item)}`}
 							value={
 								item.needsYou > 0
 									? `${STATUSES['needs-you']}: ${item.needsYou}`

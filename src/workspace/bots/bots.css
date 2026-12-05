@@ -243,9 +243,9 @@
 	border-radius: inherit;
 	object-fit: cover;
 }
-/* A stopped bot's picture is greyscale; its activity dot is not.
+/* A disabled bot's picture is greyscale; its activity dot is not.
    A Critter draws itself in greys (Chara's mono). */
-.bots-avatar--dormant img {
+.bots-avatar--greyscale img {
 	filter: grayscale(1);
 }
 .bots-avatar i {
