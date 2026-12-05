@@ -968,6 +968,7 @@ export class BotExecutionRuntime {
 		if (
 			origin.kind === 'mention' &&
 			origin.hostBotId === target &&
+			this.threadLive(target, origin.threadId) &&
 			(want === 'read' || this.inThread(target, origin.threadId, threadId))
 		)
 			return 'thread';
@@ -975,6 +976,18 @@ export class BotExecutionRuntime {
 			'forbidden',
 			"This bot cannot do that in another bot's channel. A mention allows only its own thread; anything else needs the user to change this bot's Other bots setting.",
 		);
+	}
+	/**
+	 * Whether a mention's thread still exists: its host was not deleted and
+	 * its root not deleted or cleared. The grant ends with it.
+	 */
+	private threadLive(hostId: string, thread: string): boolean {
+		try {
+			this.service.bots.get(hostId);
+			return !this.service.messages.get(hostId, thread).threadId;
+		} catch {
+			return false;
+		}
 	}
 	/** Whether a posted threadId (a root or a reply) is in the mention's thread. */
 	private inThread(hostId: string, thread: string, value: unknown): boolean {

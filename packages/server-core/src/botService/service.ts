@@ -981,6 +981,8 @@ export class BotService extends EventEmitter {
 			throw new BotError('validation', 'deleting a bot requires confirmation');
 		this.bots.get(botId);
 		this.hooks.deletion?.begin(botId, deleteHome);
+		// A host being deleted hands nothing over while its sessions stop.
+		this.handOvers.clear(botId);
 		// Revocation happens before any engine-dependent process cleanup.
 		this.revokeTerminayMcp(botId);
 		for (const record of this.sessions.list(botId))
@@ -1565,8 +1567,10 @@ export class BotService extends EventEmitter {
 			for (const r of this.sessions.list(botId))
 				if (['queued', 'running', 'needs-you'].includes(r.state))
 					this.runtime.revoke(r.id);
-			await this.stopBot(botId);
+			// Before stopping anything, so a session ending meanwhile hands
+			// nothing over into a channel about to be cleared.
 			this.handOvers.clear(botId);
+			await this.stopBot(botId);
 			this.messages.clear(botId, this.now());
 		});
 	}

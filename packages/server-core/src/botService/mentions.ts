@@ -261,15 +261,18 @@ export class BotMentionHandOvers {
 	release(executionId: string): Promise<boolean> {
 		const held = this.holding(executionId);
 		if (!held) return Promise.resolve(false);
+		let released = false;
 		return this.serial(held.hostId, async () => {
 			const h = this.state(held.hostId).handOvers.find(
 				(x) => x.messageId === held.messageId,
 			);
+			// A stop, clear or delete may have ended it while this waited.
 			if (!h || h.waitingOn !== executionId) return;
 			h.waitingOn = null;
+			released = true;
 			this.save(held.hostId);
 			await this.pump(held.hostId);
-		}).then(() => true);
+		}).then(() => released);
 	}
 	/**
 	 * The user stopped `executionId`: the bots after it are not asked. Runs

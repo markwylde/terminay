@@ -416,6 +416,44 @@ test('a check-in may release the execution it watches, and nothing else', async 
 		await s.service.stop(s.host.id, id);
 });
 
+test("a mention's grant ends when its thread is deleted", async (t) => {
+	const s = await setup(t);
+	const first = await post(s, s.host.id, 'question');
+	await s.ended(first.sessionId);
+	const { sessionId: guestRun } = await s.service.send(
+		s.guest.id,
+		'hold',
+		undefined,
+		{
+			kind: 'mention',
+			hostBotId: s.host.id,
+			messageId: first.message.id,
+			threadId: first.message.id,
+		},
+	);
+	await s.running(guestRun);
+	const root = s.service.messages.get(s.host.id, first.message.id);
+	await s.service.editMessage(s.host.id, root.id, root.revision, null);
+	const forbidden = (e) => e.code === 'forbidden';
+	await assert.rejects(
+		s.service.runtime.call(guestRun, 'chat_post', {
+			botId: s.host.id,
+			threadId: first.message.id,
+			text: 'too late',
+			key: 'gone',
+		}),
+		forbidden,
+	);
+	await assert.rejects(
+		s.service.runtime.call(guestRun, 'chat_list', {
+			botId: s.host.id,
+			threadId: first.message.id,
+		}),
+		forbidden,
+	);
+	await s.service.stop(s.guest.id, guestRun);
+});
+
 test("an ended mention execution can no longer post in the host's thread", async (t) => {
 	const s = await setup(t);
 	const first = await post(s, s.host.id, 'question');
