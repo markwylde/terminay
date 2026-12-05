@@ -11,7 +11,7 @@
 
 ## 3. Verification
 
-- [ ] 3.1 `npx tsc -p tsconfig.json --noEmit`, `npm run lint`, `npm run check:ui`, `openspec validate bot-avatar-colour-follows-enabled --strict` and `openspec validate --specs` pass
-- [ ] 3.2 Checked in the running app at 960px and 390px: disabled bot grey and asleep, enabled stopped bot asleep in colour, idle bot idle in colour, working bot animated in colour — screenshots on the pull request
+- [x] 3.1 `npx tsc -p tsconfig.json --noEmit`, `npm run lint`, `npm run check:ui`, `openspec validate bot-avatar-colour-follows-enabled --strict` and `openspec validate --specs` pass
+- [ ] 3.2 Rendered `BotAvatar` in Chromium with the app's design-system and bot styles, light and dark: disabled bot grey and asleep, enabled stopped bot asleep in colour, idle bot idle in colour, working bot animated in colour — screenshots, before and after, on the pull request
 - [ ] 3.3 Every Gitea commit status on the pull request head SHA is `success` or `skipped`
 - [ ] 3.4 Archive after `greyscale-dormant-bot-avatars` is archived, so the renamed and modified requirements exist in `openspec/specs/terminay-bots/spec.md` — verified by `openspec archive` applying the delta without "not found"
