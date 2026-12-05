@@ -1024,8 +1024,10 @@ jobs:
         run: timeout --signal=TERM --kill-after=30s 2400s sh scripts/ui-adherence/live-review.sh "$IMAGE_TAG" "$UI_REVIEW_BASE" "$UI_REVIEW_HEAD"
 
       # A pull request that changes no UI still gets the comment saying so.
+      # On a push there is no pull request and steps.ui is skipped; its empty
+      # output compares equal to '0', so the event check keeps this step off.
       - name: Report that no UI changed
-        if: steps.ui.outputs.files == '0'
+        if: github.event_name == 'pull_request' && steps.ui.outputs.files == '0'
         shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
         env:
           UI_REVIEW_COMMENT_TOKEN: ${{ github.token }}
