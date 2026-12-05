@@ -152,3 +152,18 @@ test('4.6 separate log channels redact split tokens even when stderr interleaves
 	assert.ok(output.includes('unrela'));
 	assert.ok(output.includes('ted error'));
 });
+
+test('flush releases held-back text at a turn end and keeps redacting what follows', () => {
+	const redactor = new BotTokenRedactor(['secret']);
+	// The start of a word that could be the secret is held back.
+	assert.equal(redactor.push('done: sec').toString(), 'done');
+	assert.equal(redactor.flush().toString(), ': sec');
+	// Still open, and still redacting a secret split across later chunks.
+	const after = Buffer.concat([
+		redactor.push('next sec'),
+		redactor.push('ret!'),
+		redactor.finish(),
+	]).toString();
+	assert.equal(after, 'next [redacted]!');
+	assert.equal(redactor.flush().length, 0, 'nothing after finish');
+});

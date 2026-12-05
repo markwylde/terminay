@@ -523,6 +523,13 @@ export async function openBotRuntimeBridge(
 					decoder = new StringDecoder('utf8');
 				return {
 					push: (chunk) => decoder.write(second.push(first.push(chunk))),
+					flush: () =>
+						decoder.write(
+							Buffer.concat([
+								second.push(first.flush?.() ?? ''),
+								second.flush(),
+							]),
+						),
 					finish: () =>
 						decoder.end(
 							Buffer.concat([second.push(first.finish()), second.finish()]),

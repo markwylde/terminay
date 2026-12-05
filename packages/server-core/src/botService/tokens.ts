@@ -33,6 +33,11 @@ export class BotTokenRedactor {
 		if (this.closed) throw new Error('redactor closed');
 		return this.drain(Buffer.from(chunk), false);
 	}
+	/** Everything held back, redacted; the redactor stays open. */
+	flush(): Buffer {
+		if (this.closed) return Buffer.alloc(0);
+		return this.drain(Buffer.alloc(0), true);
+	}
 	finish(): Buffer {
 		if (this.closed) return Buffer.alloc(0);
 		const result = this.drain(Buffer.alloc(0), true);

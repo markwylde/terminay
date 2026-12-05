@@ -600,6 +600,25 @@ export class BotNativeClient extends EventEmitter {
 				content: { type: 'text', text: safe },
 			});
 	}
+	/**
+	 * Mid-session: the held-back end of the agent's text goes in now, before
+	 * whatever comes next (a tool call, a prompt, the next turn). The
+	 * redactors stay open.
+	 */
+	private releaseText(): void {
+		for (const [redactor, type] of [
+			[this.message, 'agent_message_chunk'],
+			[this.thought, 'agent_thought_chunk'],
+		] as const) {
+			const text = redactor.flush?.();
+			if (text)
+				this.emit('update', {
+					sessionUpdate: type,
+					content: { type: 'text', text },
+				});
+		}
+	}
+	/** At process close: the last of the text, and the redactors close. */
 	private flushText(): void {
 		for (const [redactor, type] of [
 			[this.message, 'agent_message_chunk'],
@@ -614,6 +633,10 @@ export class BotNativeClient extends EventEmitter {
 		}
 	}
 	private update(value: Record<string, unknown>): void {
+		// A tool call ends the text before it, so that text's held-back end
+		// goes in first. Other updates (progress, plans) can arrive in the
+		// middle of a text, where releasing could split a secret.
+		if (value.sessionUpdate === 'tool_call') this.releaseText();
 		this.emit('update', redactBotJson(value as JsonValue, this.credential));
 	}
 	private event(e: Record<string, unknown>): void {
@@ -686,6 +709,7 @@ export class BotNativeClient extends EventEmitter {
 					this.respond(permission.id, false);
 					return;
 				}
+				this.releaseText();
 				this.emit('permission-request', permission);
 				if (this.mode === 'autonomous') this.respond(permission.id, true);
 				else this.emit('permission', permission);
@@ -798,8 +822,11 @@ export class BotNativeClient extends EventEmitter {
 					});
 				}
 			} else if (e.type === 'result') {
+				// The turn is over: its last words go in before any prompt that
+				// follows it, so the next turn's text is never joined onto them.
 				if (!this.textDelta && typeof e.result === 'string')
 					this.text(e.result);
+				this.releaseText();
 				// Redacted here, under this execution's own lease, so no
 				// unredacted answer outlives it: a sign-in changed later could
 				// not cover this credential.
@@ -960,6 +987,7 @@ export class BotNativeClient extends EventEmitter {
 			})),
 			this.claudePendingWakeups,
 		);
+		this.releaseText();
 		this.emit('done-check', this.credential.redact(text));
 		this.write({
 			type: 'user',
@@ -996,6 +1024,7 @@ export class BotNativeClient extends EventEmitter {
 		if (!wanted) return false;
 		this.chatFollowUpSent = true;
 		this.unstartedFollowUps++;
+		this.releaseText();
 		this.emit('chat-follow-up', BOT_CHAT_FOLLOW_UP);
 		this.write({
 			type: 'user',
