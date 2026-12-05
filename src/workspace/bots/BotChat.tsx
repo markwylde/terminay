@@ -42,6 +42,7 @@ import {
 	threadIsNew,
 	visibleStartFailures,
 } from './threadModel';
+import { useToolCallsShown } from './toolCallsShown';
 import {
 	botPaneStyle,
 	useBotPaneRow,
@@ -452,7 +453,15 @@ export function BotChat({
 		() => new Map(ordered.map((m) => [m.id, m.createdAt])),
 		[ordered],
 	);
-	const items = useMemo(() => ordered.map(messageItem), [ordered]);
+	const showToolCalls = useToolCallsShown();
+	const items = useMemo(
+		() =>
+			(showToolCalls
+				? ordered
+				: ordered.filter((m) => m.activity === undefined)
+			).map(messageItem),
+		[ordered, showToolCalls],
+	);
 	const threads = useMemo(() => {
 		const found = new Map<string, TranscriptThread>();
 		for (const m of ordered)

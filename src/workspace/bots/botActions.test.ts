@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
 	actionGroupKey,
-	actionLinkLabel,
 	actionRevealNotice,
 	collapseActions,
 	expandActionGroup,
@@ -40,15 +39,7 @@ test('a group key stays the same as rows arrive, so expansion is kept', () => {
 	assert.equal(isActionGroupExpanded('bot-b', key), false);
 });
 
-test('links and notices name the target kind', () => {
-	assert.equal(
-		actionLinkLabel({ kind: 'terminal', projectId: 'p', sessionId: 's' }),
-		'Open terminal',
-	);
-	assert.equal(
-		actionLinkLabel({ kind: 'trigger', triggerId: 't' }),
-		'Open triggers',
-	);
+test('notices name the target kind', () => {
 	assert.equal(
 		actionRevealNotice({ kind: 'project', projectId: 'p' }, 'missing'),
 		'This project no longer exists',

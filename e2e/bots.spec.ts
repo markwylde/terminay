@@ -2163,7 +2163,7 @@ test.describe('Home: Bots', () => {
 		);
 		await expect(row('close_terminal')).toContainText("Couldn't close");
 		await expect(
-			row('close_terminal').locator('.bots-action__link'),
+			row('close_terminal').locator('.bots-action__open'),
 		).toHaveCount(0);
 		await mainWindow.screenshot({
 			path: testInfo.outputPath('bot-chat-terminay-actions.png'),
@@ -2179,8 +2179,10 @@ test.describe('Home: Bots', () => {
 		await expect(transcript.locator('.bots-msg')).toHaveCount(2);
 		await expect(tab.locator('[data-terminay-bot-unread]')).toHaveCount(0);
 		await expect(
-			row('create_project').locator('.bots-action__link'),
-		).toHaveText('Open project');
+			row('create_project').getByRole('button', {
+				name: /Created the project “fixture-api”/,
+			}),
+		).toBeVisible();
 		await mainWindow.screenshot({
 			path: testInfo.outputPath('bot-chat-terminay-actions-expanded.png'),
 		});
@@ -2189,10 +2191,20 @@ test.describe('Home: Bots', () => {
 			path: testInfo.outputPath('bot-chat-terminay-action-failed-row.png'),
 		});
 
-		// Open terminal reveals the terminal the bot opened, in its project.
-		const open = row('open_terminal').locator('.bots-action__link');
-		await expect(open).toHaveText('Open terminal');
-		await open.click();
+		// Hide tool calls takes the rows out of Chat; Show tool calls brings them back.
+		await botMenu(tab, 'tool-calls');
+		await expect(actions).toHaveCount(0);
+		await expect(transcript.locator('.bots-msg')).toHaveCount(2);
+		await tab.locator('[data-terminay-bot-menu]').click();
+		await expect(
+			mainWindow.locator('[data-terminay-bot-menu-item="tool-calls"]'),
+		).toContainText('Show tool calls');
+		await mainWindow.keyboard.press('Escape');
+		await botMenu(tab, 'tool-calls');
+		await expect(actions).toHaveCount(4);
+
+		// Activating a row reveals what it touched: the terminal the bot opened.
+		await row('open_terminal').locator('.bots-action__open').click();
 		await expect(
 			mainWindow.getByText('build', { exact: true }).first(),
 		).toBeVisible();
@@ -2270,8 +2282,8 @@ test.describe('Home: Bots', () => {
 			path: testInfo.outputPath('remember-remembered-row.png'),
 		});
 
-		// Open memories selects the index, which holds the line.
-		await remembered.getByRole('button', { name: 'Open memories' }).click();
+		// Activating the row selects the index, which holds the line.
+		await remembered.locator('.bots-action__open').click();
 		await expect(
 			tab.locator(
 				'[data-terminay-bot-config-tab="memories"][aria-selected="true"]',
@@ -4475,6 +4487,7 @@ test.describe('Home: Bots', () => {
 		await expect(menu.locator('.tds-item-label')).toHaveText([
 			'Bot settings',
 			'Clear all unreads',
+			'Hide tool calls',
 			'Stop all sessions',
 			'Disable bot',
 			'Clear chat…',

@@ -33,29 +33,7 @@ export function actionGroupKey(rows: readonly { key: string }[]): string {
 	return rows[0]?.key ?? '';
 }
 
-/** The link a row offers for its target. */
-export function actionLinkLabel(target: BotActionTarget): string {
-	switch (target.kind) {
-		case 'project':
-			return 'Open project';
-		case 'terminal':
-			return 'Open terminal';
-		case 'workflow':
-			return 'Open workflow';
-		case 'automation':
-			return 'Open automation';
-		case 'workflowTemplate':
-			return 'Open workflow template';
-		case 'trigger':
-			return 'Open triggers';
-		case 'settings':
-			return 'Open settings';
-		case 'memory':
-			return 'Open memories';
-	}
-}
-
-/** What a row says after a link could not reveal its target. */
+/** What a row says after activating it could not reveal its target. */
 export function actionRevealNotice(
 	target: BotActionTarget,
 	result: BotActionReveal,

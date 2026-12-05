@@ -58,6 +58,7 @@ import {
 	isActiveSession,
 } from './botsModel';
 import type { BotTabHost, BotTabTarget, BotTabView } from './botTabHost';
+import { setToolCallsShown, useToolCallsShown } from './toolCallsShown';
 import type { BotPlaceInside } from './useBotPaneWidth';
 import { useBotRailVisible } from './useBotRailVisible';
 import type { ServerBots } from './useServerBots';
@@ -142,7 +143,7 @@ export function BotTab({
 	// Sessions filtered to one trigger, entered from that trigger's Sessions
 	// action. The name is the one the trigger had when the filter was applied.
 	const [sessionsTrigger, setSessionsTrigger] = useState<SessionsTrigger>();
-	// Set when Open memories asks the Memories tab to select the index; a
+	// Set when a Remembered row asks the Memories tab to select the index; a
 	// tab the user chooses clears it.
 	const [memoryIndexRequest, setMemoryIndexRequest] = useState<number>();
 	// A message Chat should bring into view, such as a remember session's.
@@ -155,6 +156,7 @@ export function BotTab({
 	const [railVisible, setRailVisible] = useBotRailVisible();
 	const [threadOpen, setThreadOpen] = useState(false);
 	const [chatActions, setChatActions] = useState<BotChatActions>();
+	const showToolCalls = useToolCallsShown();
 	const [availabilityError, setAvailabilityError] = useState<string>();
 	// How many times the user has done something with this bot: asked for it,
 	// or pressed a pointer or key inside its tab. Only this acknowledges its
@@ -293,6 +295,12 @@ export function BotTab({
 						...(chatActions?.unread ? {} : { off: 'Nothing is unread' }),
 						onSelect: () => chatActions?.clearUnreads(),
 						data: { 'data-terminay-bot-menu-item': 'unreads' } as const,
+					},
+					{
+						id: 'tool-calls',
+						label: showToolCalls ? 'Hide tool calls' : 'Show tool calls',
+						onSelect: () => setToolCallsShown(!showToolCalls),
+						data: { 'data-terminay-bot-menu-item': 'tool-calls' } as const,
 					},
 				]
 			: []),
