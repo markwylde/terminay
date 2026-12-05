@@ -16,16 +16,19 @@ export function attachSignalParser(
 ): () => void {
   const disposers: IDisposable[] = []
 
-  // OSC 9 — either ConEmu progress (`9;4;<state>[;<pct>]`) or an iTerm2-style
-  // notification (`9;<message>`). Progress always wins so a notification can
-  // never be misread as progress and vice versa.
+  // OSC 9 — either a ConEmu subcommand (`9;<1-12>[;...]`, of which only
+  // `9;4;<state>[;<pct>]` progress is reported) or an iTerm2-style notification
+  // (`9;<message>`). A subcommand such as the `9;9;<cwd>` working-directory
+  // report a prompt sends is never a notification, nor is malformed progress.
   disposers.push(
     terminal.parser.registerOscHandler(9, (data) => {
+      if (!CONEMU_OSC9_SUBCOMMAND.test(data.split(';')[0])) {
+        emit({ kind: 'notification', body: data })
+        return false
+      }
       const progress = parseProgressPayload(data)
       if (progress) {
         emit(progress)
-      } else {
-        emit({ kind: 'notification', body: data })
       }
       return false
     }),
@@ -71,6 +74,9 @@ export function attachSignalParser(
     }
   }
 }
+
+/** ConEmu's numeric OSC 9 subcommands, `1` (sleep) to `12` (prompt start). */
+const CONEMU_OSC9_SUBCOMMAND = /^(?:[1-9]|1[0-2])$/
 
 function parseProgressPayload(data: string): ProtocolSignal | null {
   const parts = data.split(';')

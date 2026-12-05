@@ -178,10 +178,19 @@ function decodeOsc(payload: string): TerminalActivitySignal | null {
 	return null;
 }
 
+/** ConEmu's numeric OSC 9 subcommands (`9;1` sleep … `9;9` working directory
+ * … `9;12` prompt start). An exact match of the first field is a subcommand,
+ * never an iTerm2-style `OSC 9;<message>` notification. */
+const CONEMU_OSC9_SUBCOMMAND = /^(?:[1-9]|1[0-2])$/;
+
 function decodeOsc9(body: string): TerminalActivitySignal | null {
-	// OSC 9;4;state is progress. Every other OSC 9 payload is a notification.
+	// OSC 9;4;state is progress. Other ConEmu subcommands are ignored. Every
+	// other OSC 9 payload is a notification.
 	const parts = body.split(';');
-	if (parts[0] !== '4') return { kind: 'notification', body };
+	if (!CONEMU_OSC9_SUBCOMMAND.test(parts[0] ?? '')) {
+		return { kind: 'notification', body };
+	}
+	if (parts[0] !== '4') return null;
 	if (parts[1] === undefined || !/^\d+$/.test(parts[1])) return null;
 	const stateValue = Number(parts[1]);
 	if (!Number.isInteger(stateValue) || stateValue < 0 || stateValue > 4) {
