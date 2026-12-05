@@ -328,3 +328,32 @@ test('rejects paths outside the canonical project and invalid edit ordering with
     await rm(outsideRoot, { force: true, recursive: true })
   }
 })
+
+test('saves a file whose name leaves no room for a name-derived temporary file', async () => {
+  const { projectRoot, service } = await createProject()
+  const fileName = `${'a'.repeat(216)}.txt`
+  const filePath = path.join(projectRoot, fileName)
+
+  try {
+    assert.equal(Buffer.byteLength(fileName), 220, 'the reproduction name is 220 bytes')
+    await writeFile(filePath, 'before\n', 'utf8')
+    const metadata = await revision(filePath)
+
+    await service.saveSparseFile({
+      edits: [{ dataBase64: encodeBase64('after\n'), end: 7, start: 0 }],
+      expectedIno: metadata.ino,
+      expectedMtimeMs: metadata.mtimeMs,
+      expectedSize: metadata.size,
+      path: filePath,
+      projectRoot,
+    })
+
+    assert.equal(await readFile(filePath, 'utf8'), 'after\n')
+    assert.deepEqual(
+      (await readdir(projectRoot)).filter((name) => name.endsWith('.tmp')),
+      [],
+    )
+  } finally {
+    await rm(projectRoot, { force: true, recursive: true })
+  }
+})
