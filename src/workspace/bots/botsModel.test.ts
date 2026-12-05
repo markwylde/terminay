@@ -8,16 +8,17 @@ import type {
 } from '@terminay/protocol';
 import {
 	acceptChatFiles,
-	chatImageAsks,
-	chatImageChoice,
-	chatImageMayAnimate,
 	attachmentView,
 	type BotEntry,
 	backgroundWaitView,
 	botActivity,
 	botAgentRemember,
 	botAvatarStyle,
+	botStatusLabel,
 	chatFileKind,
+	chatImageAsks,
+	chatImageChoice,
+	chatImageMayAnimate,
 	chatSendAttempt,
 	engineNeedsAttention,
 	filterCounts,
@@ -38,10 +39,10 @@ import {
 	sessionOriginLabel,
 	sessionTitle,
 	shortAge,
+	signInChoice,
 	startupSummary,
 	visibleBots,
 	withPreviousUsage,
-	signInChoice,
 } from './botsModel.ts';
 
 const bot = (id: string, name: string): BotProfile => ({
@@ -906,4 +907,18 @@ test('the Sign-in card saves only a saved token, and says which way is still in 
 			.save,
 		false,
 	);
+});
+
+test('a disabled bot is written as turned off, whatever it is doing', () => {
+	assert.equal(
+		botStatusLabel({ enabled: false }, 'idle'),
+		'Stopped, turned off',
+	);
+	assert.equal(
+		botStatusLabel({ enabled: false }, 'working'),
+		'Stopped, turned off',
+	);
+	assert.equal(botStatusLabel({ enabled: true }, 'idle'), 'Idle');
+	assert.equal(botStatusLabel({}, 'stopped'), 'Stopped');
+	assert.equal(botStatusLabel({ enabled: true }, 'working'), 'Working');
 });

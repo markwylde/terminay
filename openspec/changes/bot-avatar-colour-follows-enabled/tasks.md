@@ -6,7 +6,7 @@
 
 - [x] 2.1 `BotAvatar`: grey only when an activity is shown and `bot.enabled === false`; a disabled bot's Critter is `sleeping`; add `enabled` to the `bot` prop's type; rename the marker to `bots-avatar--greyscale` / `data-terminay-bot-avatar-greyscale` and update its comments — verified by the test above passing
 - [x] 2.2 `bots.css`: greyscale selector and comment follow the rename — verified by the picture case of the test and the visual check
-- [x] 2.3 Home's sidebar roster tooltip and Home Bots widget detail say "Stopped, turned off" for a disabled bot — verified by reading the rendered title and detail in the visual check
+- [x] 2.3 Home's sidebar roster tooltip and Home Bots widget detail say "Stopped, turned off" for a disabled bot, through `botStatusLabel` in `botsModel.ts` — verified by its test in `src/workspace/bots/botsModel.test.ts`
 - [x] 2.4 Add the test to the `node --test` list in `npm run smoke` — verified by `package.json` listing it
 
 ## 3. Verification

@@ -45,7 +45,8 @@ None.
   marker is renamed from "dormant" to "greyscale").
 - `src/workspace/bots/bots.css` (selector and comment for the greyscale
   picture).
-- `src/workspace/bots/BotsSidebarList.tsx`, `src/workspace/homeOverviewWidgets.tsx`
-  (status words for a disabled bot).
+- `src/workspace/bots/botsModel.ts` (`botStatusLabel`, tested in
+  `botsModel.test.ts`), used by `src/workspace/bots/BotsSidebarList.tsx` and
+  `src/workspace/homeOverviewWidgets.tsx` for a disabled bot's status words.
 - New test `scripts/bot-avatar-look.test.mjs`, run by `npm run smoke` in
   `package.json`.

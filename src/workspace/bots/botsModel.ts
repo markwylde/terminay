@@ -150,6 +150,19 @@ export function botActivity(
 	return 'idle';
 }
 
+/**
+ * A bot's status in words, as written beside its avatar: a disabled bot is
+ * turned off whatever it is doing, so the words agree with its grey avatar.
+ */
+export function botStatusLabel(
+	bot: Pick<BotProfile, 'enabled'>,
+	activity: BotActivity,
+): string {
+	return bot.enabled === false
+		? 'Stopped, turned off'
+		: BOT_ACTIVITY_LABELS[activity];
+}
+
 export function matchesFilter(
 	activity: BotActivity,
 	filter: BotFilter,
@@ -489,7 +502,10 @@ export const SESSION_STATUS: Readonly<
 
 /** A bot machine's state as one of the eight shared status words. */
 export const ENVIRONMENT_STATUS: Readonly<
-	Record<BotEnvironmentSummary, Readonly<{ status: StatusName; detail?: string }>>
+	Record<
+		BotEnvironmentSummary,
+		Readonly<{ status: StatusName; detail?: string }>
+	>
 > = {
 	'not-created': { status: 'idle', detail: 'not created' },
 	building: { status: 'working', detail: 'building image' },
