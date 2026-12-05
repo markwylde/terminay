@@ -3559,6 +3559,7 @@ function bindAppShortcuts(webContents: Electron.WebContents): void {
 		const command = findCommandForKeyboardEvent(
 			{
 				altKey: input.alt,
+				code: input.code,
 				ctrlKey: input.control,
 				key: input.key,
 				metaKey: input.meta,
@@ -3584,6 +3585,8 @@ function bindAppShortcuts(webContents: Electron.WebContents): void {
 		}
 
 		event.preventDefault();
+		// Like the renderer, run a command once per press, not per key repeat.
+		if (input.isAutoRepeat) return;
 		const owner = BrowserWindow.fromWebContents(webContents);
 		if (owner && closeAuxiliaryWindowForCommand(owner, command)) return;
 		webContents.send('server-ui-host:event', {

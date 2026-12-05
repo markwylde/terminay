@@ -5,7 +5,10 @@ import type { KeyboardShortcutSettings } from './types/settings'
 type KeyboardLikeEvent = Pick<
   KeyboardEvent | ReactKeyboardEvent,
   'altKey' | 'ctrlKey' | 'key' | 'metaKey' | 'shiftKey'
->
+> & {
+  /** The physical key position (`KeyboardEvent.code`), when the caller has it. */
+  code?: string
+}
 
 export type AppCommandMetadata = {
   command: AppCommand
@@ -330,30 +333,92 @@ export function getCommandShortcutLabel(
 }
 
 export function eventMatchesAccelerator(event: KeyboardLikeEvent, accelerator: string, isMac: boolean): boolean {
+  return matchAccelerator(event, accelerator, isMac) !== null
+}
+
+/**
+ * The characters the key at `code` types without and with Shift on a US
+ * layout, for the symbol and digit keys. With Shift held the event reports the
+ * shifted character (`_` for `-`), so a shortcut written on the unshifted key
+ * is matched by key position, but only when the key reports the US shifted
+ * character: on another layout that key types something else and is left to
+ * match on its own character.
+ */
+const usCharactersByCode = new Map<string, readonly [unshifted: string, shifted: string]>([
+  ['Minus', ['-', '_']],
+  ['Equal', ['=', '+']],
+  ['BracketLeft', ['[', '{']],
+  ['BracketRight', [']', '}']],
+  ['Backslash', ['\\', '|']],
+  ['Semicolon', [';', ':']],
+  ['Quote', ["'", '"']],
+  ['Comma', [',', '<']],
+  ['Period', ['.', '>']],
+  ['Slash', ['/', '?']],
+  ['Backquote', ['`', '~']],
+  ['Digit0', ['0', ')']],
+  ['Digit1', ['1', '!']],
+  ['Digit2', ['2', '@']],
+  ['Digit3', ['3', '#']],
+  ['Digit4', ['4', '$']],
+  ['Digit5', ['5', '%']],
+  ['Digit6', ['6', '^']],
+  ['Digit7', ['7', '&']],
+  ['Digit8', ['8', '*']],
+  ['Digit9', ['9', '(']],
+])
+
+/**
+ * How an event matches an accelerator: on the character it reports (`key`),
+ * on its key position (`code`, only for a Shift shortcut on a US symbol or digit
+ * key that reports its US shifted character), or not at all (null).
+ */
+function matchAccelerator(
+  event: KeyboardLikeEvent,
+  accelerator: string,
+  isMac: boolean,
+): 'key' | 'code' | null {
   const shortcut = normalizeAccelerator(accelerator)
   if (!shortcut) {
-    return false
+    return null
   }
 
   if (isReservedSystemAccelerator(shortcut, isMac)) {
-    return false
+    return null
   }
 
   const parts = splitAccelerator(shortcut)
   const key = parts[parts.length - 1]
   if (!key) {
-    return false
+    return null
   }
 
   const modifiers = parts.slice(0, -1)
   const required = requiredPhysicalModifiers(modifiers, isMac)
-  if (!required) return false
-  if (required.control !== event.ctrlKey) return false
-  if (required.meta !== event.metaKey) return false
-  if (modifiers.includes('Alt') !== event.altKey) return false
-  if (modifiers.includes('Shift') !== event.shiftKey) return false
+  if (!required) return null
+  if (required.control !== event.ctrlKey) return null
+  if (required.meta !== event.metaKey) return null
+  if (modifiers.includes('Alt') !== event.altKey) return null
+  if (modifiers.includes('Shift') !== event.shiftKey) return null
 
-  return normalizeEventKey(event.key).toLowerCase() === key.toLowerCase()
+  if (normalizeEventKey(event.key).toLowerCase() === key.toLowerCase()) {
+    return 'key'
+  }
+
+  // By key position only with Shift and another modifier, so a bare Shift
+  // binding never takes over typing a symbol.
+  const usCharacters = event.code ? usCharactersByCode.get(event.code) : undefined
+  if (
+    usCharacters &&
+    modifiers.includes('Shift') &&
+    modifiers.some((modifier) => modifier !== 'Shift') &&
+    usCharacters[0] === key &&
+    usCharacters[1] === event.key
+  ) {
+    return 'code'
+  }
+
+  return null
 }
 
 /**
@@ -412,11 +477,18 @@ export function findCommandForKeyboardEvent(
   shortcuts: Partial<KeyboardShortcutSettings> | undefined,
   isMac: boolean,
 ): AppCommand | null {
+  // A shortcut on the character the event reports wins over one that matches
+  // only by key position, whatever order the commands are listed in.
+  let matchedByCode: AppCommand | null = null
   for (const { command } of appCommandMetadata) {
-    if (eventMatchesAccelerator(event, getCommandShortcut(shortcuts, command), isMac)) {
+    const match = matchAccelerator(event, getCommandShortcut(shortcuts, command), isMac)
+    if (match === 'key') {
       return command
+    }
+    if (match === 'code' && matchedByCode === null) {
+      matchedByCode = command
     }
   }
 
-  return null
+  return matchedByCode
 }

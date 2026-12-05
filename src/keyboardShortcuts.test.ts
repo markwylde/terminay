@@ -146,3 +146,149 @@ test('existing single-modifier shortcuts still fire', () => {
   assert.equal(eventMatchesAccelerator(keyEvent('t', { metaKey: true }), 'CmdOrCtrl+T', true), true)
   assert.equal(eventMatchesAccelerator(keyEvent('t', { ctrlKey: true }), 'CmdOrCtrl+T', false), true)
 })
+
+// With Shift held the browser reports the shifted character (`_`, `|`) as
+// event.key, so default shortcuts written on the unshifted key must also match
+// the physical key (event.code). Issue #750.
+function codeEvent(key: string, code: string, modifiers: Modifiers = {}) {
+  return { ...keyEvent(key, modifiers), code }
+}
+
+test('default split shortcuts fire when Shift turns - into _ and \\ into |', () => {
+  const macHorizontal = codeEvent('_', 'Minus', { metaKey: true, shiftKey: true })
+  const macVertical = codeEvent('|', 'Backslash', { metaKey: true, shiftKey: true })
+  const pcHorizontal = codeEvent('_', 'Minus', { ctrlKey: true, shiftKey: true })
+  const pcVertical = codeEvent('|', 'Backslash', { ctrlKey: true, shiftKey: true })
+
+  assert.equal(findCommandForKeyboardEvent(macHorizontal, undefined, true), 'split-horizontal')
+  assert.equal(findCommandForKeyboardEvent(macVertical, undefined, true), 'split-vertical')
+  assert.equal(findCommandForKeyboardEvent(pcHorizontal, undefined, false), 'split-horizontal')
+  assert.equal(findCommandForKeyboardEvent(pcVertical, undefined, false), 'split-vertical')
+})
+
+// Every US-layout symbol and digit key: a Shift shortcut written on the
+// unshifted character fires from the shifted character its key reports.
+const shiftedByCode: Array<[code: string, unshifted: string, shifted: string]> = [
+  ['Minus', '-', '_'],
+  ['Equal', '=', '+'],
+  ['BracketLeft', '[', '{'],
+  ['BracketRight', ']', '}'],
+  ['Backslash', '\\', '|'],
+  ['Semicolon', ';', ':'],
+  ['Quote', "'", '"'],
+  ['Comma', ',', '<'],
+  ['Period', '.', '>'],
+  ['Slash', '/', '?'],
+  ['Backquote', '`', '~'],
+  ['Digit0', '0', ')'],
+  ['Digit1', '1', '!'],
+  ['Digit2', '2', '@'],
+  ['Digit3', '3', '#'],
+  ['Digit4', '4', '$'],
+  ['Digit5', '5', '%'],
+  ['Digit6', '6', '^'],
+  ['Digit7', '7', '&'],
+  ['Digit8', '8', '*'],
+  ['Digit9', '9', '('],
+]
+
+for (const isMac of [true, false]) {
+  const platform = isMac ? 'macOS' : 'Windows/Linux'
+  const primary: Modifiers = isMac ? { metaKey: true } : { ctrlKey: true }
+  for (const [code, unshifted, shifted] of shiftedByCode) {
+    test(`${platform}: CmdOrCtrl+Shift+${unshifted} fires on ${code} reporting ${shifted}`, () => {
+      const event = codeEvent(shifted, code, { ...primary, shiftKey: true })
+      assert.equal(eventMatchesAccelerator(event, `CmdOrCtrl+Shift+${unshifted}`, isMac), true)
+    })
+  }
+
+  test(`${platform}: the CmdOrCtrl+Shift+Minus spelling fires on Minus`, () => {
+    const event = codeEvent('_', 'Minus', { ...primary, shiftKey: true })
+    assert.equal(eventMatchesAccelerator(event, 'CmdOrCtrl+Shift+Minus', isMac), true)
+  })
+
+  test(`${platform}: the split shortcut needs Shift and no extra modifier`, () => {
+    assert.equal(findCommandForKeyboardEvent(codeEvent('-', 'Minus', primary), undefined, isMac), null)
+    assert.equal(
+      findCommandForKeyboardEvent(codeEvent('_', 'Minus', { ...primary, shiftKey: true, altKey: true }), undefined, isMac),
+      null,
+    )
+    const extra: Modifiers = isMac ? { ctrlKey: true } : { metaKey: true }
+    assert.equal(
+      findCommandForKeyboardEvent(codeEvent('_', 'Minus', { ...primary, ...extra, shiftKey: true }), undefined, isMac),
+      null,
+    )
+  })
+
+  test(`${platform}: a shortcut without Shift does not match by key position`, () => {
+    // On a layout where the US `;` position types another character.
+    const event = codeEvent('ö', 'Semicolon', primary)
+    assert.equal(eventMatchesAccelerator(event, 'CmdOrCtrl+;', isMac), false)
+    assert.equal(eventMatchesAccelerator(codeEvent(';', 'Semicolon', primary), 'CmdOrCtrl+;', isMac), true)
+  })
+
+  test(`${platform}: an event without a code matches on its character only`, () => {
+    assert.equal(findCommandForKeyboardEvent(keyEvent('_', { ...primary, shiftKey: true }), undefined, isMac), null)
+    assert.equal(
+      findCommandForKeyboardEvent(keyEvent('_', { ...primary, shiftKey: true }), { 'toggle-status-bar': 'CmdOrCtrl+Shift+_' }, isMac),
+      'toggle-status-bar',
+    )
+  })
+
+  test(`${platform}: a shortcut on the shifted character wins over the key position`, () => {
+    // toggle-status-bar is listed after split-horizontal.
+    const event = codeEvent('_', 'Minus', { ...primary, shiftKey: true })
+    assert.equal(
+      findCommandForKeyboardEvent(event, { 'toggle-status-bar': 'CmdOrCtrl+Shift+_' }, isMac),
+      'toggle-status-bar',
+    )
+  })
+}
+
+test('a key position matches only when it reports the US shifted character', () => {
+  // German layout: the US Minus position types ß/?, and `-`/`_` sits on Slash.
+  assert.equal(findCommandForKeyboardEvent(codeEvent('?', 'Minus', { metaKey: true, shiftKey: true }), undefined, true), null)
+  assert.equal(
+    eventMatchesAccelerator(codeEvent('_', 'Slash', { metaKey: true, shiftKey: true }), 'CmdOrCtrl+Shift+/', true),
+    false,
+  )
+  // macOS Option composes another character, so ⌘⌥⇧- does not match by position.
+  assert.equal(
+    eventMatchesAccelerator(codeEvent('—', 'Minus', { metaKey: true, altKey: true, shiftKey: true }), 'CmdOrCtrl+Alt+Shift+-', true),
+    false,
+  )
+  // A mismatched or unmapped code does not match.
+  assert.equal(eventMatchesAccelerator(codeEvent('_', 'Equal', { ctrlKey: true, shiftKey: true }), 'CmdOrCtrl+Shift+-', false), false)
+  assert.equal(eventMatchesAccelerator(codeEvent('_', 'IntlBackslash', { ctrlKey: true, shiftKey: true }), 'CmdOrCtrl+Shift+-', false), false)
+  assert.equal(eventMatchesAccelerator(codeEvent('-', 'NumpadSubtract', { ctrlKey: true, shiftKey: true }), 'CmdOrCtrl+Shift+-', false), true)
+})
+
+test('a bare Shift binding never matches by key position', () => {
+  for (const isMac of [true, false]) {
+    assert.equal(eventMatchesAccelerator(codeEvent('?', 'Slash', { shiftKey: true }), 'Shift+/', isMac), false)
+    assert.equal(eventMatchesAccelerator(codeEvent('!', 'Digit1', { shiftKey: true }), 'Shift+1', isMac), false)
+  }
+})
+
+test('between two key-position matches the first listed command runs', () => {
+  const event = codeEvent('!', 'Digit1', { metaKey: true, shiftKey: true })
+  const shortcuts = { 'open-macros': 'CmdOrCtrl+Shift+1', 'toggle-status-bar': 'CmdOrCtrl+Shift+1' }
+  assert.equal(findCommandForKeyboardEvent(event, shortcuts, true), 'open-macros')
+})
+
+test('Desktop window input dispatch runs a command once per press', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const main = await readFile(new URL('../electron/main.ts', import.meta.url), 'utf8')
+  const start = main.indexOf('function bindAppShortcuts')
+  const source = main.slice(start, main.indexOf('\nfunction ', start + 1))
+  assert.match(source, /event\.preventDefault\(\);\s*(\/\/[^\n]*\n\s*)?if \(input\.isAutoRepeat\) return;/u)
+})
+
+test('Desktop window input dispatch forwards the key position', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const main = await readFile(new URL('../electron/main.ts', import.meta.url), 'utf8')
+  const start = main.indexOf('function bindAppShortcuts')
+  assert.notEqual(start, -1, 'bindAppShortcuts must exist')
+  const source = main.slice(start, main.indexOf('\nfunction ', start + 1))
+  assert.match(source, /findCommandForKeyboardEvent\(\s*\{[^}]*\bcode:\s*input\.code\b/u)
+})
