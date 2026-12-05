@@ -5,14 +5,14 @@
 A bot's settings SHALL be divided between two Configure tabs:
 
 - **Profile**: who the bot is and how it behaves. It SHALL hold an Identity card (name, avatar, description, instructions), a Behaviour card (Investigate failures, Remember rules), and Delete. It SHALL have no Save button.
-- **Agent**: how the bot's agent runs. It SHALL hold an Agent card (agent, model, approval mode), the Sign-in card (see bot-environment), and an Access card (Terminay MCP access, Inspect other bots).
+- **Agent**: how the bot's agent runs. It SHALL hold an Agent card (agent, model, approval mode), the Sign-in card (see bot-environment), and an Access card (Terminay MCP access, Other bots).
 
 No setting SHALL appear on both tabs. In the list of Configure's places, Agent SHALL name the bot's agent and model.
 
 #### Scenario: Agent settings are not on Profile
 
 - **WHEN** a user opens a bot's Profile
-- **THEN** it shows Identity, Behaviour and Delete, and no Save button and no agent, model, approval mode, sign-in, Terminay MCP access or Inspect other bots setting
+- **THEN** it shows Identity, Behaviour and Delete, and no Save button and no agent, model, approval mode, sign-in, Terminay MCP access or Other bots setting
 
 #### Scenario: Agent tab holds the agent's settings
 

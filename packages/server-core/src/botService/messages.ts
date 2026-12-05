@@ -152,6 +152,26 @@ function digest(value: string): string {
 		.update(value)
 		.digest('hex');
 }
+const BOT_ID = /^[a-z0-9]{12}$/;
+function isBotId(value: unknown): value is string {
+	return typeof value === 'string' && BOT_ID.test(value);
+}
+function botIdList(value: unknown): boolean {
+	return (
+		Array.isArray(value) &&
+		value.length <= 64 &&
+		value.every(isBotId) &&
+		new Set(value).size === value.length
+	);
+}
+/** Who wrote a post beyond `author`: a guest bot, or a user's mentions. */
+export interface BotPostProvenance {
+	/** A bot posting in another bot's channel (ADR-0177). */
+	readonly authorBotId?: string;
+	/** Bots a user's post mentions, in order, and those past the limit. */
+	readonly mentions?: readonly string[];
+	readonly mentionsOverflow?: readonly string[];
+}
 function parse(value: unknown): State {
 	const d = object(value);
 	if (
@@ -181,7 +201,13 @@ function parse(value: unknown): State {
 				(typeof r.threadId !== 'string' ||
 					!/^[a-f0-9]{24}$/.test(r.threadId))) ||
 			(r.activity !== undefined &&
-				(r.author !== 'bot' || botMessageActivity(r.activity) === undefined))
+				(r.author !== 'bot' || botMessageActivity(r.activity) === undefined)) ||
+			(r.authorBotId !== undefined &&
+				(r.author !== 'bot' || !isBotId(r.authorBotId))) ||
+			(r.mentions !== undefined &&
+				(r.author !== 'user' || !botIdList(r.mentions))) ||
+			(r.mentionsOverflow !== undefined &&
+				(r.author !== 'user' || !botIdList(r.mentionsOverflow)))
 		)
 			throw new Error('Invalid stored message');
 	}
@@ -284,8 +310,9 @@ export class BotMessageStore extends EventEmitter {
 	/** Every root's thread summary, derived from the current replies. */
 	private threads(rows: readonly Row[]): Map<string, BotThreadSummary> {
 		const found = new Map<string, Row[]>();
+		// A recorded action in a thread is shown there but is not a reply.
 		for (const row of rows)
-			if (row.threadId) {
+			if (row.threadId && row.activity === undefined) {
 				const replies = found.get(row.threadId) ?? [];
 				replies.push(row);
 				found.set(row.threadId, replies);
@@ -423,9 +450,19 @@ export class BotMessageStore extends EventEmitter {
 		attachments: readonly BotMessageAttachment[] = [],
 		uploads: readonly string[] = [],
 		threadId?: string,
+		provenance: BotPostProvenance = {},
 	): BotMessage {
 		text(body, 65536, 'message', true);
 		if (threadId !== undefined) id(threadId);
+		const { authorBotId, mentions, mentionsOverflow } = provenance;
+		if (
+			(authorBotId !== undefined &&
+				(author !== 'bot' || !isBotId(authorBotId) || authorBotId === botId)) ||
+			(mentions !== undefined && (author !== 'user' || !botIdList(mentions))) ||
+			(mentionsOverflow !== undefined &&
+				(author !== 'user' || !botIdList(mentionsOverflow)))
+		)
+			throw new BotError('validation', 'Invalid message provenance');
 		if (!body.trim() && !attachments.length && !uploads.length)
 			throw new BotError('validation', 'Message cannot be empty');
 		text(key, 256, 'idempotency key');
@@ -441,6 +478,9 @@ export class BotMessageStore extends EventEmitter {
 						: { author, body, executionId, attachments }),
 					// Only a reply names a thread, so earlier keys hash as before.
 					...(threadId === undefined ? {} : { threadId }),
+					// Likewise only a guest post names its author bot. Mentions are
+					// derived from the body, so they never change the hash.
+					...(authorBotId === undefined ? {} : { authorBotId }),
 				}),
 			),
 			prior = s.keys[key];
@@ -485,6 +525,11 @@ export class BotMessageStore extends EventEmitter {
 			text: body,
 			attachments: [...attachments],
 			...(root ? { threadId: root } : {}),
+			...(authorBotId ? { authorBotId } : {}),
+			...(mentions?.length ? { mentions: [...mentions] } : {}),
+			...(mentionsOverflow?.length
+				? { mentionsOverflow: [...mentionsOverflow] }
+				: {}),
 			...(author === 'user'
 				? { dispatch: { state: 'pending' as const, executionId: null } }
 				: {}),
@@ -509,9 +554,19 @@ export class BotMessageStore extends EventEmitter {
 	 */
 	recordActivity(
 		botId: string,
-		executionId: string,
+		executionId: string | null,
 		action: BotActionRecord,
+		/** A thread root: record the entry in that thread (bot-mentions). */
+		threadId?: string,
 	): BotMessage {
+		if (threadId !== undefined) {
+			id(threadId);
+			const root = this.latest(this.state(botId)).find(
+				(r) => r.id === threadId,
+			);
+			if (!root || root.threadId || root.activity !== undefined)
+				throw new BotError('not_found', 'Thread not found');
+		}
 		const body = utf8(
 			action.text.replace(/\s+/gu, ' ').trim(),
 			ACTION_TEXT_BYTES,
@@ -534,6 +589,7 @@ export class BotMessageStore extends EventEmitter {
 			same =
 				newest?.activity !== undefined &&
 				newest.executionId === executionId &&
+				newest.threadId === threadId &&
 				newest.text === body &&
 				newest.activity.tool === activity.tool &&
 				newest.activity.outcome === activity.outcome &&
@@ -572,6 +628,7 @@ export class BotMessageStore extends EventEmitter {
 			text: body,
 			attachments: [],
 			activity,
+			...(threadId ? { threadId } : {}),
 			change,
 			deleted: false,
 		};
@@ -644,6 +701,8 @@ export class BotMessageStore extends EventEmitter {
 		messageId: string,
 		revision: number,
 		body: string | null,
+		/** A user message's mentions of the edited text, resolved again. */
+		mentions?: Pick<BotPostProvenance, 'mentions' | 'mentionsOverflow'>,
 	): BotMessage | null {
 		const previous = this.row(this.state(botId), messageId);
 		if (previous.activity !== undefined)
@@ -683,8 +742,27 @@ export class BotMessageStore extends EventEmitter {
 			messageId,
 			revision + 1,
 		);
+		if (
+			mentions !== undefined &&
+			(previous.author !== 'user' ||
+				(mentions.mentions !== undefined && !botIdList(mentions.mentions)) ||
+				(mentions.mentionsOverflow !== undefined &&
+					!botIdList(mentions.mentionsOverflow)))
+		)
+			throw new BotError('validation', 'Invalid message provenance');
+		const { mentions: _m, mentionsOverflow: _o, ...kept } = previous;
 		const row: Row = {
-			...previous,
+			...(mentions !== undefined && body !== null ? kept : previous),
+			...(mentions !== undefined && body !== null
+				? {
+						...(mentions.mentions?.length
+							? { mentions: [...mentions.mentions] }
+							: {}),
+						...(mentions.mentionsOverflow?.length
+							? { mentionsOverflow: [...mentions.mentionsOverflow] }
+							: {}),
+					}
+				: {}),
 			text: body ?? '',
 			attachments: body === null ? [] : previous.attachments,
 			revision: revision + 1,
@@ -724,6 +802,16 @@ export class BotMessageStore extends EventEmitter {
 			message.revision,
 		);
 		next.rows.push({ ...message, dispatch, change, deleted: false });
+		this.save(botId, next);
+	}
+	/**
+	 * Tell readers a message's derived state changed, such as who is still
+	 * waiting to answer it (bot-mentions), without changing the message.
+	 */
+	announce(botId: string, messageId: string): void {
+		const message = this.row(this.state(botId), messageId);
+		const next = structuredClone(this.state(botId));
+		this.change(next, 'message.dispatch', messageId, message.revision);
 		this.save(botId, next);
 	}
 	pending(botId: string): BotMessage[] {
@@ -778,6 +866,8 @@ export class BotMessageStore extends EventEmitter {
 		botId: string,
 		options: MessagePageOptions,
 		redact: (value: string) => Promise<string>,
+		/** The cursor scope; a cursor never crosses from one to another. */
+		kind = 'inspect-messages',
 	): Promise<BotMessagePage> {
 		const s = this.state(botId);
 		const rows = await Promise.all(
@@ -796,7 +886,7 @@ export class BotMessageStore extends EventEmitter {
 					: {}),
 			})),
 		);
-		return this.listPage(botId, options, { ...s, rows }, 'inspect-messages');
+		return this.listPage(botId, options, { ...s, rows }, kind);
 	}
 	private listPage(
 		botId: string,

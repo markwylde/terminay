@@ -15,11 +15,13 @@ import {
 	Section,
 	SwitchRow,
 } from '@terminay/design-system';
-import type {
-	BotApprovalMode,
-	BotDraft,
-	BotProfile,
-	BotSignIn,
+import {
+	BOT_OTHER_BOTS,
+	type BotApprovalMode,
+	type BotDraft,
+	type BotOtherBots,
+	type BotProfile,
+	type BotSignIn,
 } from '@terminay/protocol';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useOptionalTerminalSettings } from '../../hooks/useTerminalSettings';
@@ -30,7 +32,13 @@ import {
 } from './BotProfilePanel';
 import { BotSignInSection } from './BotSignInSection';
 import { newestSaved, saveBotSetting } from './botSettingsSave';
-import { canInspectOtherBots, hasTerminayMcpAccess } from './botsModel';
+import {
+	hasTerminayMcpAccess,
+	OTHER_BOTS_EXPLANATIONS,
+	OTHER_BOTS_LABELS,
+	OTHER_BOTS_MENTION_NOTE,
+	otherBotsLevel,
+} from './botsModel';
 import {
 	type BotAgentOption,
 	refusalText,
@@ -43,7 +51,7 @@ type AgentSettings = Readonly<{
 	modelId: string | null;
 	approvalMode: BotApprovalMode;
 	terminayMcpAccess: boolean;
-	inspectOtherBots: boolean;
+	otherBots: BotOtherBots;
 }>;
 
 function settingsOf(bot: BotProfile): AgentSettings {
@@ -52,7 +60,7 @@ function settingsOf(bot: BotProfile): AgentSettings {
 		modelId: bot.modelId,
 		approvalMode: bot.approvalMode,
 		terminayMcpAccess: hasTerminayMcpAccess(bot),
-		inspectOtherBots: canInspectOtherBots(bot),
+		otherBots: otherBotsLevel(bot),
 	};
 }
 
@@ -276,20 +284,24 @@ export function BotAgentPanel({
 							)}
 							data={{ 'data-terminay-bot-terminay-mcp': 'true' }}
 						/>
-						<SwitchRow
-							label="Inspect other bots"
-							detail="The bot can read the config, sessions, output, chats and triggers of every other bot on this server, including anything written in them. It cannot change them, and never sees their sign-ins, instructions or trigger commands."
-							checked={shown.inspectOtherBots}
-							onChange={(inspectOtherBots) =>
-								change('inspectOtherBots', { inspectOtherBots })
+						<Choice
+							label="Other bots"
+							value={shown.otherBots}
+							onChange={(level) =>
+								change('otherBots', { otherBots: level as BotOtherBots })
 							}
+							options={BOT_OTHER_BOTS.map((level) => ({
+								value: level,
+								label: OTHER_BOTS_LABELS[level],
+							}))}
+							help={`${OTHER_BOTS_EXPLANATIONS[shown.otherBots]} It never sees their sign-ins, instructions or trigger commands. ${OTHER_BOTS_MENTION_NOTE}`}
 							error={refused(
-								'inspectOtherBots',
-								canInspectOtherBots(saved) ? 'on' : 'off',
+								'otherBots',
+								OTHER_BOTS_LABELS[otherBotsLevel(saved)],
 							)}
-							data={{ 'data-terminay-bot-inspect-other': 'true' }}
+							data={{ 'data-terminay-bot-other-bots': shown.otherBots }}
 						/>
-						<CardPart help="Turning Terminay MCP access off, or Inspect other bots on or off, applies at once, to running sessions too." />
+						<CardPart help="Turning Terminay MCP access off, or changing Other bots, applies at once, to running sessions too." />
 					</Form>
 				</Section>
 			</div>

@@ -45,7 +45,9 @@ export function actionRevealNotice(
 			? 'workflow template'
 			: target.kind === 'workflow'
 				? 'terminal'
-				: target.kind;
+				: target.kind === 'botMessage'
+					? 'message'
+					: target.kind;
 	return `This ${noun} no longer exists`;
 }
 

@@ -7,6 +7,7 @@ import {
 	LayoutTemplate,
 	ListChecks,
 	type LucideIcon,
+	MessageSquare,
 	Settings,
 	SquareTerminal,
 	Wrench,
@@ -34,6 +35,7 @@ const ICONS: Record<BotActionTarget['kind'], LucideIcon> = {
 	trigger: Clock,
 	settings: Settings,
 	memory: Brain,
+	botMessage: MessageSquare,
 };
 
 export type RevealAction = (

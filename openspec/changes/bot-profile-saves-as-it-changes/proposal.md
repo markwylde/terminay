@@ -30,3 +30,7 @@ A bot's Profile tab is the one settings screen that still waits for a Save butto
 - `src/workspace/bots/BotAgentPanel.tsx`: its save queue and newest-saved profile move to a module both tabs share.
 - `scripts/bots-ui.test.mjs` and `e2e/bots.spec.ts`: tests that pressed Profile's Save, and the #885 corner test that measured it.
 - No protocol or server change: `bots.save` already merges a partial draft over the stored bot.
+
+## Coordination
+
+`bot-mentions-hand-over` (#890) also modifies *Profile and Agent tabs divide a bot's settings*, renaming Inspect other bots to Other bots. This delta carries that rename. If `bot-mentions-hand-over` is archived after this change, its block for this requirement must first take this change's text, or it would bring Profile's Save back into the main spec.

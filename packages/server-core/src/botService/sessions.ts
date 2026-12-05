@@ -332,6 +332,13 @@ function parseRecord(value: unknown): BotSessionRecord {
 			!/^[a-f0-9]{24}$/.test(origin.messageId)
 		)
 			throw new Error('invalid remember origin');
+	} else if (origin.kind === 'mention') {
+		for (const key of ['hostBotId', 'messageId', 'threadId'])
+			if (
+				typeof origin[key] !== 'string' ||
+				!/^[a-z0-9]{12,24}$/.test(origin[key] as string)
+			)
+				throw new Error('invalid mention origin');
 	} else if (origin.kind !== 'chat') {
 		text(origin.triggerId, 256, 'trigger id');
 		text(origin.triggerName, 1024, 'trigger name');
@@ -342,9 +349,15 @@ function parseRecord(value: unknown): BotSessionRecord {
 			throw new Error('invalid fire time');
 	}
 	if (
-		!['chat', 'trigger', 'run-now', 'failure', 'check-in', 'remember'].includes(
-			String(origin.kind),
-		) ||
+		![
+			'chat',
+			'trigger',
+			'run-now',
+			'failure',
+			'check-in',
+			'remember',
+			'mention',
+		].includes(String(origin.kind)) ||
 		typeof snapshot.agentId !== 'string' ||
 		typeof snapshot.context !== 'string' ||
 		Buffer.byteLength(snapshot.context) > 256 * 1024
@@ -431,6 +444,7 @@ function parseRecord(value: unknown): BotSessionRecord {
 	assertJsonValue(d);
 	return structuredClone(d) as unknown as BotSessionRecord;
 }
+
 /** Segments are committed before metadata counts them; no append-in-place writes. */
 /** Validates a stored session record; throws when it is malformed. */
 export { parseRecord as parseBotSessionRecord };

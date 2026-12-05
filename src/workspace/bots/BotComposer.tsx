@@ -5,7 +5,12 @@
 
 import type { BotMessagesClient } from '@terminay/client-core';
 import { Button, formatSize, IconButton } from '@terminay/design-system';
-import { BOT_MESSAGE_UPLOAD_LIMITS, type BotMessage } from '@terminay/protocol';
+import {
+	BOT_MESSAGE_UPLOAD_LIMITS,
+	type BotMessage,
+	type BotProfile,
+	findBotMentions,
+} from '@terminay/protocol';
 import { FileText, X } from 'lucide-react';
 import {
 	type ClipboardEvent,
@@ -14,9 +19,13 @@ import {
 	type ReactNode,
 	useCallback,
 	useEffect,
+	useId,
+	useLayoutEffect,
+	useMemo,
 	useRef,
 	useState,
 } from 'react';
+import { BotAvatar } from './BotAvatar';
 import {
 	acceptChatFiles,
 	BOT_CHAT_ANIMATION_BYTES,
@@ -27,6 +36,14 @@ import {
 	chatSendAttempt,
 } from './botsModel';
 import { resizedImageName, resizeImage } from './imageResize';
+import {
+	insertMention,
+	type MentionQuery,
+	mentionBefore,
+	mentionMatches,
+	mentionPieces,
+	mentionQuery,
+} from './mentionPicker';
 import { useFitTextarea } from './useFitTextarea';
 import { refusalText } from './useServerBots';
 
@@ -146,6 +163,7 @@ export function BotComposer({
 	actions,
 	onPosted,
 	onSignIn,
+	mentionBots,
 }: Readonly<{
 	client: BotMessagesClient;
 	botId: string;
@@ -165,6 +183,8 @@ export function BotComposer({
 	/** A post was accepted; `result.error` is a start failure, if any. */
 	onPosted: (result: BotPostResult) => void;
 	onSignIn: () => void;
+	/** The server's bots, for the `@` picker; absent until they load. */
+	mentionBots?: readonly BotProfile[];
 }>) {
 	const [sending, setSending] = useState(false),
 		[error, setError] = useState<string>();
@@ -194,13 +214,68 @@ export function BotComposer({
 		};
 	}, []);
 	const fit = useFitTextarea(draft),
+		area = useRef<HTMLTextAreaElement | null>(null),
+		mirror = useRef<HTMLDivElement>(null),
 		textareaRef = useCallback(
 			(element: HTMLTextAreaElement | null) => {
+				area.current = element;
 				fit(element);
 				inputRef?.(element);
 			},
 			[fit, inputRef],
 		);
+	// The `@` picker: where the caret is, which row is active, and an `@`
+	// whose picker Escape closed (it stays closed until another `@`).
+	const [caret, setCaret] = useState<number | undefined>(undefined),
+		[active, setActive] = useState(0),
+		[dismissed, setDismissed] = useState<number | undefined>(undefined),
+		nextCaret = useRef<number | undefined>(undefined),
+		listId = useId();
+	const spans = useMemo(
+		() => (mentionBots ? findBotMentions(draft, mentionBots, botId) : []),
+		[draft, mentionBots, botId],
+	);
+	const typing: MentionQuery | undefined =
+		mentionBots && caret !== undefined && focused
+			? mentionQuery(draft, caret)
+			: undefined;
+	const matches =
+		typing && typing.start !== dismissed
+			? mentionMatches(mentionBots ?? [], typing.query, botId)
+			: [];
+	const picking = typing !== undefined && matches.length > 0;
+	const activeIndex = Math.min(active, Math.max(matches.length - 1, 0));
+	const syncCaret = () => {
+		const element = area.current;
+		if (!element) return;
+		setCaret(
+			element.selectionStart === element.selectionEnd
+				? element.selectionStart
+				: undefined,
+		);
+	};
+	// A picked mention or a removed one puts the caret where it belongs once
+	// the new draft is in the textarea.
+	useLayoutEffect(() => {
+		const element = area.current,
+			at = nextCaret.current;
+		if (!element || at === undefined || element.value !== draft) return;
+		nextCaret.current = undefined;
+		element.setSelectionRange(at, at);
+		setCaret(at);
+	}, [draft]);
+	// The highlight layer scrolls with the text it draws behind.
+	useLayoutEffect(() => {
+		if (mirror.current && area.current)
+			mirror.current.scrollTop = area.current.scrollTop;
+	});
+	const pick = (bot: Pick<BotProfile, 'name'>) => {
+		if (!typing || caret === undefined) return;
+		const next = insertMention(draft, typing, caret, bot.name);
+		nextCaret.current = next.caret;
+		setActive(0);
+		onDraftChange(next.text);
+	};
 	// Files are classified by their first bytes, as the server does, so a
 	// thumbnail is shown only for content the server will store as an image.
 	const addFiles = async (files: readonly File[]) => {
@@ -425,6 +500,44 @@ export function BotComposer({
 		!sending &&
 		!dragging;
 	const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+		if (picking && !event.nativeEvent.isComposing) {
+			const move =
+				event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+			if (move) {
+				event.preventDefault();
+				setActive((activeIndex + move + matches.length) % matches.length);
+				return;
+			}
+			if (
+				(event.key === 'Enter' && !event.shiftKey) ||
+				(event.key === 'Tab' && !event.shiftKey)
+			) {
+				event.preventDefault();
+				pick(matches[activeIndex]!);
+				return;
+			}
+			if (event.key === 'Escape') {
+				// Closes the picker only; nothing behind it sees the key.
+				event.preventDefault();
+				event.stopPropagation();
+				setDismissed(typing?.start);
+				return;
+			}
+		}
+		if (event.key === 'Backspace' && !event.altKey && !event.metaKey) {
+			const element = event.currentTarget;
+			const whole =
+				element.selectionStart === element.selectionEnd
+					? mentionBefore(spans, element.selectionStart)
+					: undefined;
+			if (whole) {
+				// A mention goes as one piece, as it was put in.
+				event.preventDefault();
+				nextCaret.current = whole.start;
+				onDraftChange(draft.slice(0, whole.start) + draft.slice(whole.end));
+				return;
+			}
+		}
 		if (
 			event.key === 'Enter' &&
 			!event.shiftKey &&
@@ -459,6 +572,7 @@ export function BotComposer({
 				className={dragging ? 'bots-composer--drop' : undefined}
 				data-terminay-bot-composer-form="true"
 				data-folded={folded ? 'true' : 'false'}
+				data-picker={picking ? 'open' : undefined}
 				onFocus={() => setFocused(true)}
 				onBlur={(event) => {
 					// Focus moving within the composer leaves it open, and so does the
@@ -570,17 +684,97 @@ export function BotComposer({
 						{attachError}
 					</p>
 				) : null}
-				<textarea
-					ref={textareaRef}
-					value={draft}
-					rows={1}
-					aria-label={label}
-					placeholder={placeholder}
-					onChange={(event) => onDraftChange(event.target.value)}
-					onKeyDown={keyDown}
-					onPaste={onPaste}
-					data-terminay-bot-composer="true"
-				/>
+				{picking ? (
+					<div
+						className="bots-mention-picker"
+						role="listbox"
+						id={listId}
+						aria-label="Mention a bot"
+						data-terminay-bot-mention-picker="true"
+					>
+						{matches.map((bot, index) => (
+							<div
+								key={bot.id}
+								id={`${listId}-${index}`}
+								role="option"
+								// The textarea keeps focus; the active row is its active descendant.
+								tabIndex={-1}
+								aria-selected={index === activeIndex}
+								className="bots-mention-picker__row"
+								data-terminay-bot-mention-option={bot.name}
+								onPointerDown={(event) => {
+									// The textarea keeps focus and its caret.
+									event.preventDefault();
+									pick(bot);
+								}}
+								onPointerMove={() => setActive(index)}
+							>
+								<BotAvatar bot={bot} size="sm" />
+								<span className="bots-mention-picker__name">{bot.name}</span>
+							</div>
+						))}
+					</div>
+				) : null}
+				<div className="bots-composer__field">
+					{spans.length ? (
+						<div
+							ref={mirror}
+							className="bots-composer__mirror"
+							aria-hidden="true"
+						>
+							{mentionPieces(draft, spans).map((piece, index) =>
+								piece.mention ? (
+									<mark
+										// Pieces only move when the text does.
+										key={`${index}:${piece.mention}`}
+										className="bots-composer__mention"
+									>
+										{piece.text}
+									</mark>
+								) : (
+									<span key={`${index}:text`}>{piece.text}</span>
+								),
+							)}
+							{/* A trailing newline still takes a line, as in the textarea. */}
+							{'\u200b'}
+						</div>
+					) : null}
+					<textarea
+						ref={textareaRef}
+						value={draft}
+						rows={1}
+						aria-label={label}
+						placeholder={placeholder}
+						role="combobox"
+						aria-autocomplete="list"
+						aria-expanded={picking}
+						aria-controls={picking ? listId : undefined}
+						aria-activedescendant={
+							picking ? `${listId}-${activeIndex}` : undefined
+						}
+						data-mentions={spans.length ? 'true' : undefined}
+						onChange={(event) => {
+							onDraftChange(event.target.value);
+							setActive(0);
+							const at = event.target.selectionStart;
+							setCaret(at);
+							// A new `@` opens the picker again.
+							if (
+								dismissed !== undefined &&
+								mentionQuery(event.target.value, at)?.start !== dismissed
+							)
+								setDismissed(undefined);
+						}}
+						onSelect={syncCaret}
+						onScroll={(event) => {
+							if (mirror.current)
+								mirror.current.scrollTop = event.currentTarget.scrollTop;
+						}}
+						onKeyDown={keyDown}
+						onPaste={onPaste}
+						data-terminay-bot-composer="true"
+					/>
+				</div>
 				<input
 					ref={picker}
 					type="file"
