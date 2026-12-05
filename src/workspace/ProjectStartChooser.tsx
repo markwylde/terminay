@@ -9,8 +9,7 @@ import {
 	Dark,
 	Form,
 	Icon,
-	Page,
-	PageHeader,
+	Launch,
 	Row,
 	Search,
 	Section,
@@ -325,60 +324,47 @@ export function ProjectStartChooserView({
 			style={{ '--project-color': projectColor } as CSSProperties}
 		>
 			<Dark>
-				<Page
+				<Launch
 					label={`Start ${projectTitle}`}
-					header={
-						<PageHeader
-							title={`Start ${projectTitle}`}
-							actions={
-								serverLabel === undefined ? undefined : (
-									<span
-										className="project-start__server"
-										data-terminay-start-chooser-server="true"
-									>
-										On {serverLabel}
-									</span>
-								)
-							}
-						/>
+					title={`Start ${projectTitle}`}
+					aside={
+						serverLabel === undefined ? undefined : (
+							<span data-terminay-start-chooser-server="true">
+								On {serverLabel}
+							</span>
+						)
 					}
 				>
 					<div className="project-start__panel" onKeyDown={moveFocus}>
-						<div className="project-start__actions">
-							<button
-								ref={firstActionRef}
-								type="button"
-								className="project-start__action"
-								disabled={busy}
-								onClick={onOpenFolder}
-								data-start-chooser-item=""
-								data-terminay-start-action="folder"
-							>
-								<FolderOpen size={20} aria-hidden="true" />
-								<span className="project-start__action-text">
-									<strong>Open a folder</strong>
-									<small>
-										Choose this project&apos;s root folder on the server.
-									</small>
-								</span>
-							</button>
-							<button
-								type="button"
-								className="project-start__action"
-								disabled={busy}
-								onClick={onHome}
-								data-start-chooser-item=""
-								data-terminay-start-action="home"
-							>
-								<House size={20} aria-hidden="true" />
-								<span className="project-start__action-text">
-									<strong>Home directory</strong>
-									<small>
-										Work in the home directory, with no root folder.
-									</small>
-								</span>
-							</button>
-						</div>
+						<Section title="Start">
+							<Form card label="Start">
+								<Row
+									className="project-start__start"
+									mark={<Icon of={FolderOpen} />}
+									title="Open a folder"
+									detail="Choose this project's root folder on the server."
+									disabled={busy}
+									onPress={onOpenFolder}
+									pressRef={firstActionRef}
+									pressData={{
+										'data-start-chooser-item': '',
+										'data-terminay-start-action': 'folder',
+									}}
+								/>
+								<Row
+									className="project-start__start"
+									mark={<Icon of={House} />}
+									title="Home directory"
+									detail="Work in the home directory, with no root folder."
+									disabled={busy}
+									onPress={onHome}
+									pressData={{
+										'data-start-chooser-item': '',
+										'data-terminay-start-action': 'home',
+									}}
+								/>
+							</Form>
+						</Section>
 						{error === null ? null : (
 							<div
 								className="project-start__error"
@@ -507,7 +493,7 @@ export function ProjectStartChooserView({
 							</Form>
 						</Section>
 					</div>
-				</Page>
+				</Launch>
 			</Dark>
 		</section>
 	);

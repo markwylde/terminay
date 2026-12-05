@@ -166,15 +166,6 @@
 	height: auto;
 }
 
-.home-empty__key {
-	padding: 1px 6px;
-	border-radius: var(--tds-radius);
-	font-family: inherit;
-	font-size: var(--tds-size-small);
-	background: var(--tds-selected);
-	color: var(--tds-second);
-}
-
 .home-view__panel {
 	position: relative;
 	display: flex;

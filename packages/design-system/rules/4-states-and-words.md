@@ -24,6 +24,8 @@ Show nothing for 300ms. After that, show the header and placeholder rows on the 
 
 One sentence on the ruler, then one action. “No triggers yet.” when there are none, “No triggers match.” when a filter hid them.
 
+On a launch page (rule 20) the sentence is the first line of its card, and the starts are rows in that card, each with its shortcut as a `Shortcut`. None is a filled button.
+
 - **Do:** **What, why, and the button.**
 - **Don't:** **A centred paragraph** and no button.
 - **Checked by:** review

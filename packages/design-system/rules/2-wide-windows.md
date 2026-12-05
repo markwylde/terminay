@@ -10,6 +10,8 @@ Centring moves the left edge whenever the window changes size.
 
 A card takes the width of its pane (rule 16), and a page header's actions end on the pane's edge with it. The 640px stop is for prose and for fields that sit on the page with no card. A bot chat transcript is a conversation, not prose on a page: it fills its pane.
 
+A launch page is the one exception, where a person lands before anything is open: a new project's start chooser, Home with no tabs, and an empty folder. It is one column of at most 640px, centred in its pane from 600px, with a heading and then cards. Inside it, the column is the ruler. Use `Launch`.
+
 - **Do:** **Title, labels and fields** start on one edge. Switches end in line with the chevrons.
 - **Don't:** **A centred column** leaves the ruler that its own title sits on.
 - **Checked by:** test

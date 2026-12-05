@@ -1,4 +1,4 @@
-import { Bot, Copy, File, Folder, GitBranch, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Bot, Copy, File, Folder, FolderOpen, GitBranch, House, Pencil, Plus, Trash2 } from 'lucide-react';
 import { type ComponentType, useRef, useState } from 'react';
 import {
 	Actions,
@@ -33,6 +33,7 @@ import {
 	Icon,
 	IconButton,
 	KeyStrip,
+	Launch,
 	ListDetail,
 	Log,
 	LostStrip,
@@ -48,6 +49,7 @@ import {
 	Row,
 	Search,
 	Section,
+	Shortcut,
 	SidebarPage,
 	SidebarToggle,
 	SplitPane,
@@ -750,6 +752,50 @@ function DarkDemo() {
 	);
 }
 
+/** A place to start (rule 20): one centred column, a heading, then cards whose starts are rows. */
+function LaunchDemo() {
+	const [busy, setBusy] = useState(false);
+	return (
+		<Dark>
+			<Launch title="Start Project 1" aside="On build-server">
+				<Section title="Start">
+					<Form card label="Start">
+						<Row
+							mark={<Icon of={FolderOpen} />}
+							title="Open a folder"
+							detail="Choose this project's root folder on the server."
+							disabled={busy}
+							onPress={() => setBusy(true)}
+						/>
+						<Row
+							mark={<Icon of={House} />}
+							title="Home directory"
+							detail="Work in the home directory, with no root folder."
+							disabled={busy}
+							onPress={() => setBusy(true)}
+						/>
+						<Row mark={<Icon of={Plus} />} title="New terminal" value={<Shortcut keys="⌘T" />} onPress={() => setBusy(false)} />
+					</Form>
+				</Section>
+				<Section title="Recent projects">
+					<Form card label="Recent projects">
+						{['terminay', 'quackui', 'infrastructure'].map((name) => (
+							<Row
+								key={name}
+								mark={<Icon of={Folder} />}
+								title={name}
+								detail={`/home/me/Projects/${name}`}
+								onPress={nothing}
+								action={<Button kind="quiet">Forget</Button>}
+							/>
+						))}
+					</Form>
+				</Section>
+			</Launch>
+		</Dark>
+	);
+}
+
 /** A product dialog of its own, with three buttons in `DialogActions`: they end on the verb and wrap there. */
 function UpdateDialog({ open, onClose }: { open: boolean; onClose: (said: string) => void }) {
 	const { narrow } = useRoot();
@@ -1092,6 +1138,7 @@ export const entries: Entry[] = [
 	{ id: 'menus', title: 'Menus', group: 'Controls', components: ['MenuButton', 'ContextMenu', 'Popup'], Demo: MenusDemo },
 	{ id: 'confirm', title: 'Confirm', group: 'Controls', components: ['Confirm', 'ConfirmProvider', 'DesignRoot', 'DialogActions'], Demo: DialogsDemo },
 	{ id: 'dark', title: 'Dark surface', group: 'Pages', components: ['Dark'], Demo: DarkDemo },
+	{ id: 'launch', title: 'Launch page', group: 'Pages', components: ['Launch', 'Shortcut'], Demo: LaunchDemo },
 	{ id: 'toast', title: 'Toast', group: 'Controls', components: [], Demo: ToastDemo },
 	{ id: 'status', title: 'Status', group: 'States', components: ['Status', 'StatusDot', 'Avatar', 'Icon'], Demo: StatusDemo },
 	{ id: 'states', title: 'Empty, loading, errors', group: 'States', components: ['Banner', 'EmptyState', 'Placeholder'], Demo: StatesDemo },

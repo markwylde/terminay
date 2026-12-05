@@ -327,6 +327,11 @@ export function SplitPane({ focused, children }: { focused?: boolean; children: 
 	);
 }
 
+/** A keyboard shortcut at the end of a start, such as ⌘T beside New terminal. */
+export function Shortcut({ keys }: { keys: string }) {
+	return <kbd className="tds-shortcut">{keys}</kbd>;
+}
+
 export type TerminalKey = { id: string; label: string; pressed?: boolean };
 
 /** The keys a phone keyboard lacks (rule 55). Pressing one keeps the keyboard open. */

@@ -139,6 +139,39 @@ export function Page({ children, header, panes, label, data, className }: PagePr
 	);
 }
 
+export type LaunchProps = {
+	/** What is being started: a project, Home, a folder. */
+	title: string;
+	/** A line under the title, such as the server it is on. */
+	aside?: ReactNode;
+	label?: string;
+	data?: Data;
+	className?: string;
+	/** Cards: what the page says, then its starts as rows, then anything else it offers. */
+	children: ReactNode;
+};
+
+/**
+ * A place a person lands on before anything is open (rule 20): one column at
+ * most 640px wide, centred in its pane from 600px and the pane itself below,
+ * a heading, then cards. Inside the column, the column is the ruler.
+ */
+export function Launch({ title, aside, label, data, className, children }: LaunchProps) {
+	return (
+		<Page label={label ?? title} data={data} className={`tds-launch${className ? ` ${className}` : ''}`}>
+			<div className="tds-launch-column" data-tds-launch-column="">
+				<div className="tds-launch-head">
+					<h2 className="tds-launch-title" title={title}>
+						{title}
+					</h2>
+					{aside ? <p className="tds-launch-aside">{aside}</p> : null}
+				</div>
+				{children}
+			</div>
+		</Page>
+	);
+}
+
 export type PageHeaderProps = {
 	title: ReactNode;
 	/** One step: the parent, by name (rule 12). */

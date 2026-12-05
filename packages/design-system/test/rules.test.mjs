@@ -47,6 +47,17 @@ test('rule 35 and the visual guide both allow a sidebar toggle as a bare icon', 
 	assert.match(read('src/buttons.tsx'), /^export function SidebarToggle/m);
 });
 
+test('rule 20 and the visual guide both allow a launch page to centre one 640px column', () => {
+	const rule = rules.find((each) => each.number === 20);
+	assert.match(rule.body, /A launch page is the one exception/);
+	assert.match(rule.body, /`Launch`/);
+	const guide = read('kitchen-sink/public/guide.html');
+	const table = guide.slice(guide.indexOf('Allow these exceptions and no others'));
+	assert.match(table, /A launch page centres one 640px column<\/b><\/td><td[^>]*>The start chooser, Home with no tabs and an empty folder, rule 20</);
+	assert.match(read('src/page.tsx'), /^export function Launch/m);
+	assert.match(read('src/styles.css'), /\.tds-launch-column \{[^}]*max-width: 640px;/);
+});
+
 test("rule 35 and the visual guide both allow a bot's cog menu and composer paperclip as bare icons", () => {
 	const rule = rules.find((each) => each.number === 35);
 	assert.match(rule.body, /the cog at the end of a bot's header/);

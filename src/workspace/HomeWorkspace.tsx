@@ -20,10 +20,10 @@ import {
 	EmptyState,
 	Form,
 	Icon,
-	Page,
-	PageHeader,
+	Launch,
 	Row,
 	Section,
+	Shortcut,
 } from '@terminay/design-system';
 import {
 	type DockviewApi,
@@ -484,15 +484,14 @@ function HomeEmptyState() {
 	const home = useHomeTabs();
 	return (
 		<Dark>
-			<Page
-				label="Home"
+			<Launch
+				title="Home"
 				className="home-empty"
 				data={{ 'data-terminay-home-empty': 'true' }}
-				header={<PageHeader title="Home" />}
 			>
-				<Section title="Nothing open in Home">
+				<Section>
 					<Form card label="Home sections">
-						<EmptyState text="Open a section to get started." />
+						<EmptyState text="Nothing is open in Home." />
 						{visibleHomeSections(home.hiddenSections).map((section) => (
 							<Row
 								key={section}
@@ -510,9 +509,7 @@ function HomeEmptyState() {
 							wrap
 							value={
 								home.commandBarShortcutLabel ? (
-									<kbd className="home-empty__key">
-										{home.commandBarShortcutLabel}
-									</kbd>
+									<Shortcut keys={home.commandBarShortcutLabel} />
 								) : undefined
 							}
 							pressData={{ 'data-terminay-home-empty-command-bar': 'true' }}
@@ -520,7 +517,7 @@ function HomeEmptyState() {
 						/>
 					</Form>
 				</Section>
-			</Page>
+			</Launch>
 		</Dark>
 	);
 }

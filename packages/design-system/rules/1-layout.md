@@ -6,6 +6,8 @@ Edges, rows, headers and fields. These hold at every width.
 
 The edge is 16px on a phone and 24px from 600px up. It never depends on the component.
 
+On a launch page (rule 20) the edge is measured from its column, not from the pane.
+
 - **Do:** Phone: **One edge at 16px.** Wide: **One edge at 24px.** The first tab starts on it too.
 - **Don't:** Phone: **Four left edges:** 20, 24, 30 and 39px. Wide: **The same four edges,** and a card stretched across the page.
 - **Checked by:** test
@@ -25,6 +27,8 @@ Colour follows the same rule. The workspace, and every screen opened inside it, 
 ## 3. Put everything on the ruler
 
 The visible edge counts: the glyph of an icon, the side of an avatar or dot, the first letter of text, including text inside a field. The trailing edge matches.
+
+On a launch page the ruler is its column's edge.
 
 - **Do:** Phone: **Every mark and heading starts at 16px.** Wide: **Every mark and heading starts at 24px.**
 - **Don't:** **Each block picks its own inset,** so dots, icons and headings drift apart.
@@ -157,7 +161,7 @@ A choice is the same box, up to 320px. A switch ends its label's row, in line wi
 
 Touch inputs use 16px text, which stops iOS Safari zooming in.
 
-Settings are grouped in cards (`Form card`). Each group has its name above it and one ground under all its settings, with a line between each, so no label or help text sits on the bare page. On a phone the card is a band from edge to edge, both sides. From 600px it is a bordered card as wide as its pane, with each label and its help at the start and the switch, choice or field at the end. A long text field takes the card's width under its label.
+Settings are grouped in cards (`Form card`). Each group has its name above it and one ground under all its settings, with a line between each, so no label or help text sits on the bare page. On a phone the card is a band from edge to edge, both sides. From 600px it is a bordered card as wide as its pane (on a launch page, its column), with each label and its help at the start and the switch, choice or field at the end. A long text field takes the card's width under its label.
 
 - **Do:** Phone: **Label, field text and rows share one line.** Bio is focused. Wide: **Fields and choices are one box.** The switches end in line with the chevrons.
 - **Don't:** Phone: **The box pushes its text to 37px.** Each switch takes three lines. Wide: **A field as wide as the window** for a short answer, and text off its label.

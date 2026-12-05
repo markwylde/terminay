@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import type { CSSProperties, HTMLAttributes, ReactNode } from 'react';
+import type { CSSProperties, HTMLAttributes, ReactNode, Ref } from 'react';
 import { Icon } from './icons.tsx';
 
 type Data = Record<`data-${string}`, string | undefined>;
@@ -41,6 +41,10 @@ export type RowProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
 	wrap?: boolean;
 	pressData?: Data;
 	pressLabel?: string;
+	/** The press button, to focus it, as a page that starts there does. */
+	pressRef?: Ref<HTMLButtonElement>;
+	/** Unavailable for now, as while a choice is being made. Unlike `off`, it keeps the second line. */
+	disabled?: boolean;
 };
 
 /** Text stays on the ruler; its background hangs past it (rule 5). */
@@ -59,6 +63,8 @@ export function Row({
 	wrap,
 	pressData,
 	pressLabel,
+	pressRef,
+	disabled,
 	className,
 	style,
 	...rest
@@ -69,7 +75,7 @@ export function Row({
 			{...rest}
 			className={`tds-row${className ? ` ${className}` : ''}`}
 			data-two={words ? '' : undefined}
-			data-off={off ? '' : undefined}
+			data-off={off || disabled ? '' : undefined}
 			data-selected={selected ? '' : undefined}
 			data-cols={columns ? '' : undefined}
 			style={grid ? ({ '--tds-grid': grid, ...style } as CSSProperties) : style}
@@ -78,14 +84,16 @@ export function Row({
 			<span className="tds-row-text">
 				{onPress ? (
 					<button
+						ref={pressRef}
 						type="button"
 						className="tds-row-title tds-row-press"
 						data-wrap={wrap ? '' : undefined}
 						aria-current={selected || undefined}
 						aria-disabled={off ? true : undefined}
+						disabled={disabled}
 						aria-label={pressLabel}
 						{...pressData}
-						onClick={() => !off && onPress()}
+						onClick={() => !off && !disabled && onPress()}
 					>
 						{title}
 					</button>
