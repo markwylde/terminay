@@ -97,26 +97,27 @@ export const TERMINAL_ACKNOWLEDGEMENT_INTERVAL_MS = 16;
 export interface TerminalClientTimings {
 	/** A coalesced rendering acknowledgement with no reply fails after this. */
 	readonly acknowledgementDeadlineMs: number;
-	/** A re-attach waits at most this long for an earlier attach or detach of
-	 * the same terminal, answered or not, before it asks the server. */
+	/** A re-attach waits at most this long for the replaced attachment's
+	 * acknowledgement flush and detach, answered or not, before it asks the
+	 * server. The server retires the replaced attachment on attach anyway. */
 	readonly priorOperationWaitMs: number;
-	/** An attach or resume with no reply fails after this. */
-	readonly openDeadlineMs: number;
 	/** Injected so tests can stand in for a suspended client. */
 	readonly now?: () => number;
 }
 
 export const DEFAULT_TERMINAL_CLIENT_TIMINGS: TerminalClientTimings =
 	Object.freeze({
-		acknowledgementDeadlineMs: 15_000,
+		acknowledgementDeadlineMs: 30_000,
 		priorOperationWaitMs: 2_000,
-		openDeadlineMs: 20_000,
 	});
+
+/** A deadline timer this late fired across a suspension of the client. */
+const SUSPENSION_LATENESS_MS = 1_000;
 
 /** Raised when a terminal acknowledgement got no reply within its deadline. */
 export class TerminalAcknowledgementTimeoutError extends Error {
 	constructor() {
-		super('terminal acknowledgement got no reply. Retry the connection to continue.');
+		super('The terminal stopped responding. Retry to reconnect.');
 		this.name = 'TerminalAcknowledgementTimeoutError';
 	}
 }
@@ -715,69 +716,22 @@ export class TerminayTerminalClient {
 		validateClientId(request.clientId);
 		validateAuthorizationForIdentity(request.authorization, request);
 		const key = clientSessionKey(request.clientId, request);
-		const preceding = this.openingAttachments.get(key);
-		const opening = (async () => {
-			// An earlier open of this terminal whose reply was lost must not hold
-			// this one: wait a bounded time, then ask the server regardless.
-			if (
-				preceding !== undefined &&
-				!(await this.settlesWithin(preceding, this.timings.priorOperationWaitMs))
-			)
-				recordTerminalStreamDiagnostic('prior_operation_abandoned', {
-					operation: 'open',
-					sessionId: request.sessionId,
-					waitedMs: this.timings.priorOperationWaitMs,
-				});
-			return this.openAttachment(operation, request, key);
-		})();
+		const preceding = this.openingAttachments.get(key) ?? Promise.resolve();
+		const opening = preceding
+			.catch(() => undefined)
+			.then(() => this.openAttachment(operation, request, key));
 		const settled = opening.then(
 			() => undefined,
 			() => undefined,
 		);
 		this.openingAttachments.set(key, settled);
 		try {
-			return await this.boundOpen(opening, operation, request);
+			return await opening;
 		} finally {
 			if (this.openingAttachments.get(key) === settled) {
 				this.openingAttachments.delete(key);
 			}
 		}
-	}
-
-	/** Fail an open whose reply never comes, so the panel can show Retry and a
-	 * later open is not left waiting. An attachment that arrives after the
-	 * caller gave up is detached rather than leaked. */
-	private boundOpen(
-		opening: Promise<TerminalClientAttachment>,
-		operation: 'terminal.attach' | 'terminal.resume',
-		request: TerminalClientAttachRequest,
-	): Promise<TerminalClientAttachment> {
-		return new Promise((resolve, reject) => {
-			let expired = false;
-			const cancel = this.startDeadline(this.timings.openDeadlineMs, () => {
-				expired = true;
-				recordTerminalStreamDiagnostic('open_timed_out', {
-					operation,
-					sessionId: request.sessionId,
-					deadlineMs: this.timings.openDeadlineMs,
-				});
-				reject(new Error(`${operation} got no reply. Retry the connection to continue.`));
-			});
-			opening.then(
-				(attachment) => {
-					cancel();
-					if (expired) {
-						void this.detach(attachment).catch(() => undefined);
-						return;
-					}
-					resolve(attachment);
-				},
-				(error: unknown) => {
-					cancel();
-					reject(error);
-				},
-			);
-		});
 	}
 
 	/** True when `promise` settles within `ms`; false once `ms` has passed. */
@@ -799,19 +753,17 @@ export class TerminayTerminalClient {
 
 	/**
 	 * A deadline that counts only time this client was running (ADR-0041). A
-	 * timer that fires far later than it was armed for found the client
-	 * suspended; it re-arms once so the peer gets a fresh deadline rather than
-	 * being blamed for the sleep. Detecting that adds no timer.
+	 * timer that fires well after it was due found the client suspended; it
+	 * re-arms so the peer gets a fresh deadline rather than being blamed for
+	 * the sleep. Detecting that adds no timer.
 	 */
 	private startDeadline(ms: number, onExpire: () => void): () => void {
 		const now = this.timings.now ?? (() => Date.now());
-		let rearmed = false;
 		let armedAt = now();
 		let timer: ReturnType<typeof setTimeout>;
 		const fire = () => {
 			const lateBy = now() - armedAt - ms;
-			if (!rearmed && lateBy > Math.max(1_000, ms)) {
-				rearmed = true;
+			if (lateBy > SUSPENSION_LATENESS_MS) {
 				armedAt = now();
 				timer = setTimeout(fire, ms);
 				return;
@@ -1303,7 +1255,9 @@ export class TerminayTerminalClient {
 
 	/**
 	 * The server widens this terminal's stream only on acknowledgement, so one
-	 * that is never answered leaves the stream stopped. Fail it at the deadline
+	 * that is never answered leaves the stream stopped. The deadline is far
+	 * beyond a healthy round trip, including time queued behind large uploads
+	 * on the same connection. Fail it at the deadline
 	 * (whether or not the transport honours the abort) so the panel shows a
 	 * retryable error instead of a terminal that silently stops.
 	 */

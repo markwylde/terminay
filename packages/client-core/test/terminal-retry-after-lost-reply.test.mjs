@@ -25,7 +25,6 @@ const fresh = { ...request, fromPosition: 0, freshPresentation: true };
 const timings = {
 	acknowledgementDeadlineMs: 100,
 	priorOperationWaitMs: 50,
-	openDeadlineMs: 200,
 };
 
 function output(position, text) {
@@ -195,7 +194,7 @@ test('an acknowledgement with no reply fails within its deadline so the panel ca
 	assert.equal(outcome.error?.name, 'TerminalAcknowledgementTimeoutError');
 });
 
-test('an acknowledgement deadline found late after a suspension re-arms once instead of failing', async () => {
+test('an acknowledgement deadline found late after a suspension re-arms instead of failing', async () => {
 	const transport = transportThatLosesReplies({ 'terminal.ack': Infinity });
 	let skew = 0;
 	const client = new TerminayTerminalClient(transport, {
@@ -239,14 +238,30 @@ for (const operation of ['terminal.detach', 'events.unsubscribe']) {
 	});
 }
 
-test('a resume with no reply fails within its deadline and a second Retry reaches the server', async () => {
-	const transport = transportThatLosesReplies({ 'terminal.resume': 1 });
+test('a slow but answered attach is never overlapped by the next one', async () => {
+	const transport = transportThatLosesReplies({});
 	const client = new TerminayTerminalClient(transport, timings);
 	await client.attach({ ...request, fromPosition: 0 });
-	const firstRetry = await settles(client.resume(fresh));
-	assert.equal(firstRetry.settled, true, 'Retry hung on the lost reply');
-	assert.match(String(firstRetry.error?.message), /no reply/);
-	const secondRetry = await settles(client.resume(fresh));
-	assert.equal(secondRetry.settled, true, 'the second Retry queued behind the first');
-	assert.equal(secondRetry.error, undefined);
+	// Hold the next resume's reply well past the cleanup wait.
+	const command = transport.command.bind(transport);
+	let releaseSlow;
+	transport.command = (operation, payload) => {
+		const reply = command(operation, payload);
+		if (operation !== 'terminal.resume' || releaseSlow !== undefined) return reply;
+		return new Promise((resolve) => {
+			releaseSlow = () => resolve(reply);
+		});
+	};
+	const slow = client.resume(fresh);
+	await until(() => releaseSlow !== undefined);
+	const next = client.resume(fresh);
+	await new Promise((resolve) => setTimeout(resolve, timings.priorOperationWaitMs * 4));
+	assert.equal(
+		transport.calls.filter((c) => c === 'terminal.resume').length,
+		1,
+		'the next attach was sent while the slow one was still in flight',
+	);
+	releaseSlow();
+	assert.equal((await settles(slow)).error, undefined);
+	assert.equal((await settles(next)).error, undefined);
 });

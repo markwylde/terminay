@@ -4,7 +4,7 @@
 
 Whether a re-attach is already pending for a gap SHALL be state a recovery controller owns, and every path out of recovery SHALL either start that re-attach or return the display to streaming where the next skip is honoured. Declining an attempt because a newer attachment has taken the display over SHALL end that attempt and never the display's ability to recover; the same SHALL apply to an attach that fails or throws. No sequence of skips, attach completions, and retry timers SHALL leave a display that ignores skips with no re-attach pending.
 
-No reply the client waits for SHALL hold a display unrecoverable. A terminal acknowledgement, the replaced attachment's acknowledgement flush and detach, and each attach or resume SHALL each end within a bounded time, measured only while the client was running. A lost acknowledgement reply SHALL become a visible, retryable terminal error. A re-attach on the same client SHALL go to the server after at most a bounded wait for any earlier attach or detach of that terminal, answered or not. A window reload SHALL NOT be the only way back to a terminal whose session is still running.
+A lost reply SHALL NOT hold a display unrecoverable. A terminal acknowledgement SHALL end within a bounded time, measured only while the client was running, and a lost acknowledgement reply SHALL become a visible, retryable terminal error. A re-attach SHALL wait only a bounded time for the replaced attachment's acknowledgement flush and detach, answered or not, and SHALL NOT overlap an earlier attach of the same terminal that is still in flight. A window reload SHALL NOT be the only way back to a terminal whose session is still running.
 
 #### Scenario: Newer attachment takes over
 
@@ -36,10 +36,10 @@ No reply the client waits for SHALL hold a display unrecoverable. A terminal ack
 - **WHEN** the reply to the replaced attachment's detach or event unsubscribe never arrives
 - **THEN** the replacement attachment is still requested after a bounded wait, and the late cleanup never removes or disables the replacement
 
-#### Scenario: An attach or resume reply is lost
+#### Scenario: A slow attach is still in flight
 
-- **WHEN** an attach or resume on Retry gets no reply
-- **THEN** it fails within its deadline with a retryable error, and a second Retry reaches the server instead of queueing behind the first
+- **WHEN** an earlier attach of the same terminal is slow but still in flight and another re-attach starts
+- **THEN** the re-attach waits for it rather than overlapping it
 
 #### Scenario: The client was suspended while a reply was outstanding
 
