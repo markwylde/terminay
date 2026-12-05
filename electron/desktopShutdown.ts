@@ -107,3 +107,15 @@ export async function runDesktopShutdown(
 	await attempt(() => diagnostics.close({ clean: failures.length === 0 }));
 	if (failures.length > 0) throw failures[0];
 }
+
+/**
+ * What must still happen when graceful shutdown is abandoned at its deadline.
+ * When the person chose to end terminals, the MCP capabilities saved for them
+ * are forgotten now, even if ending the terminals is still pending: they must
+ * not be restored on the next start.
+ */
+export function abandonDesktopShutdown(
+	services: Pick<DesktopShutdownServices, 'endTerminals' | 'mcpHost'>,
+): void {
+	if (services.endTerminals) services.mcpHost?.forgetSaved();
+}

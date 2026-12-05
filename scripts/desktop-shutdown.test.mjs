@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { runDesktopShutdown } from '../electron/desktopShutdown.ts';
+import { abandonDesktopShutdown, runDesktopShutdown } from '../electron/desktopShutdown.ts';
 
 function harness({ endTerminals, endFails = false, forgetFails = false, stopFails = false, closeLastFails = false }) {
 	const calls = [];
@@ -147,4 +147,16 @@ test('several failures in ending terminals are each recorded', async () => {
 	await assert.rejects(runDesktopShutdown(services), AggregateError);
 	assert.ok(events.includes('local-server.failed: the terminal service would not end'));
 	assert.ok(events.includes('local-server.failed: the holder would not end'));
+});
+
+test('abandoning shutdown at its deadline forgets saved capabilities only when ending terminals (#740)', () => {
+	const ending = harness({ endTerminals: true });
+	abandonDesktopShutdown(ending.services);
+	assert.deepEqual(ending.calls, ['mcp.forgetSaved']);
+
+	const keeping = harness({ endTerminals: false });
+	abandonDesktopShutdown(keeping.services);
+	assert.deepEqual(keeping.calls, []);
+
+	assert.doesNotThrow(() => abandonDesktopShutdown({ endTerminals: true, mcpHost: null }));
 });
