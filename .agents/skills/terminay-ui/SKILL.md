@@ -25,6 +25,7 @@ Each rule has a **Do**, a **Don't** and what checks it. `npm run design-system` 
 | You need | Use | Never |
 |---|---|---|
 | A screen | `Page`, `PageHeader` | padding on the screen itself |
+| A place to start: a new project, Home with no tabs, an empty folder | `Launch`, its starts as `Row`s in a `Form card`, a shortcut as `Shortcut` | tiles, or a filled button for a start |
 | A bot, person or project with places | `EntityPage` | a second tab bar, or a header that scrolls away |
 | More places than fit as tabs | `SidebarPage` | scrolling or wrapping tabs |
 | A list with detail | `ListDetail` | your own panes, or a third pane |

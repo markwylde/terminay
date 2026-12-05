@@ -46,6 +46,8 @@
 	--tds-z-drawer: 4000;
 	--tds-z-window: 10000;
 	--tds-z-overlay: 11000;
+	/* The space above a launch page's column from 600px (rule 20). */
+	--tds-launch-top: 48px;
 	--tds-fast: 120ms;
 	--tds-slow: 200ms;
 }
@@ -441,7 +443,7 @@
 	z-index: 1;
 	box-shadow: inset 0 0 0 2px var(--tds-accent);
 }
-.tds-row:has(.tds-row-press:not([aria-disabled="true"])):hover {
+.tds-row:has(.tds-row-press:not([aria-disabled="true"], :disabled)):hover {
 	background-color: var(--tds-hover);
 }
 .tds-row-detail {
@@ -1814,8 +1816,53 @@ textarea.tds-input {
 	display: contents;
 }
 
+/* A launch page: one column, at most rule 20's 640px, centred in its pane
+   from 600px and the pane itself below. The column is the ruler. */
+.tds-launch-column {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 640px;
+	margin-inline: auto;
+	padding-bottom: 24px;
+}
+.tds-launch-head {
+	padding: 16px var(--tds-g) 0;
+}
+.tds-launch-title {
+	margin: 0;
+	overflow: hidden;
+	color: var(--tds-strong);
+	font-size: var(--tds-size-head);
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.tds-launch-aside {
+	margin: 4px 0 0;
+	color: var(--tds-second);
+	overflow-wrap: anywhere;
+}
+/* A shortcut at the end of a start: quiet, in the row's own type. */
+.tds-shortcut {
+	padding: 1px 6px;
+	border: 1px solid var(--tds-line);
+	border-radius: var(--tds-radius);
+	font-family: inherit;
+	font-size: var(--tds-size-small);
+	color: var(--tds-second);
+	white-space: nowrap;
+	display: inline-block;
+	line-height: 1.2;
+}
+.tds-row-press:disabled {
+	cursor: default;
+}
+
 /* From 600px of page */
 @container tds-page (min-width: 600px) {
+	.tds-launch-column {
+		padding-top: var(--tds-launch-top);
+	}
 	.tds-page-in,
 	.tds-page > * {
 		--tds-g: 24px;
@@ -2048,6 +2095,20 @@ textarea.tds-input {
 		border-width: 1px 0 0;
 		border-color: var(--tds-line);
 		border-radius: 0;
+	}
+	/* A part on a rounded card's top or bottom takes the card's corners, so
+	   its focus ring follows them instead of being clipped square. */
+	.tds-card > :first-child,
+	.tds-card > :first-child > :first-child,
+	.tds-card > :first-child > :first-child > :first-child {
+		border-start-start-radius: var(--tds-radius-overlay);
+		border-start-end-radius: var(--tds-radius-overlay);
+	}
+	.tds-card > :last-child,
+	.tds-card > :last-child > :last-child,
+	.tds-card > :last-child > :last-child > :last-child {
+		border-end-start-radius: var(--tds-radius-overlay);
+		border-end-end-radius: var(--tds-radius-overlay);
 	}
 	/* Beside a list the pane can be narrow in a wide page: the control goes
 	   back under its label, and the card stays a card. */

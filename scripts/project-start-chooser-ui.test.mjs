@@ -303,10 +303,9 @@ test('the compact chooser is one column scrolled vertically alone', () => {
 		)?.[1] ?? '';
 	assert.match(rule('.project-start'), /overflow-x:\s*hidden/u);
 	assert.match(rule('.project-start'), /overflow-y:\s*auto/u);
-	assert.match(
-		rule('.project-start--compact .project-start__actions'),
-		/grid-template-columns:\s*minmax\(0, 1fr\)/u,
-	);
+	// The starts are rows in a card, one column at every width: a launch page.
+	assert.match(markup, /data-tds-launch-column/u);
+	assert.doesNotMatch(css, /project-start__actions/u);
 	// A path is its row's detail, which wraps instead of widening the row.
 	assert.match(
 		markup,
@@ -580,7 +579,7 @@ test('the chooser focuses its first start, Open a folder, when it is shown', asy
 	assert.match(source, /if \(isActive\) firstActionRef\.current\?\.focus\(/u);
 	assert.match(
 		source,
-		/ref=\{firstActionRef\}[\s\S]{0,200}data-terminay-start-action="folder"/u,
+		/pressRef=\{firstActionRef\}[\s\S]{0,200}'data-terminay-start-action': 'folder'/u,
 	);
 	// With a search box, focus moves there from the first start, so typing
 	// searches at once, but never from where the person has already moved.

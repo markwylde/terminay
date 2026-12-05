@@ -56,7 +56,7 @@ function measure(page: Page) {
 		const frame = document.querySelector('.ks-frame') as HTMLElement;
 		const from = (element: Element) =>
 			(
-				element.closest('.tds-pane, .tds-page') as HTMLElement
+				element.closest('.tds-launch-column, .tds-pane, .tds-page') as HTMLElement
 			).getBoundingClientRect().left;
 		const edge = frame.clientWidth < 600 ? 16 : 24;
 		const textLeft = (element: Element) => {
@@ -171,6 +171,7 @@ const ENTRIES = [
 	'menus',
 	'confirm',
 	'dark',
+	'launch',
 	'toast',
 	'status',
 	'states',

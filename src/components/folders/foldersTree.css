@@ -958,40 +958,12 @@
 	display: none;
 }
 
-/* What is empty, then the one thing to do, on the pane's left ruler. */
-.folder-empty__body {
+/* A launch page on the terminal surface, under the tab strip. */
+.folder-empty__page.tds-page {
 	flex: 1 1 auto;
+	height: auto;
 	min-height: 0;
-	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	gap: 8px;
-	padding: 16px;
-	box-sizing: border-box;
-}
-
-@container (min-width: 600px) {
-	.folder-empty__body {
-		padding: 24px;
-	}
-}
-
-.folder-empty__title {
-	max-width: 100%;
-	margin: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	color: var(--tds-strong);
-	font-size: var(--tds-size-title);
-	font-weight: 600;
-}
-
-.folder-empty__text {
-	max-width: 100%;
-	margin: 0;
-	font-size: var(--tds-size-body);
-	color: var(--tds-second);
+	background: transparent;
 }
 
 .folder-empty__path {
@@ -1000,16 +972,3 @@
 	color: var(--tds-text);
 }
 
-.folder-empty__action {
-	margin-top: 8px;
-}
-
-.folder-empty__key {
-	padding: 1px 6px;
-	border-radius: 4px;
-	font-family: inherit;
-	font-size: var(--tds-size-small);
-	font-weight: 400;
-	background: var(--tds-shadow);
-	color: var(--tds-on-primary);
-}
