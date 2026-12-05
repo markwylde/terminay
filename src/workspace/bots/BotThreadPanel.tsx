@@ -28,6 +28,7 @@ import {
 	replyCountLabel,
 	visibleStartFailures,
 } from './threadModel';
+import { useToolCallsShown } from './toolCallsShown';
 import { useOlderHistory } from './useOlderHistory';
 import { refusalText } from './useServerBots';
 
@@ -232,7 +233,15 @@ export function BotThreadPanel({
 		() => [...replies.values()].sort((a, b) => a.sequence - b.sequence),
 		[replies],
 	);
-	const items = useMemo(() => ordered.map(messageItem), [ordered]);
+	const showToolCalls = useToolCallsShown();
+	const items = useMemo(
+		() =>
+			(showToolCalls
+				? ordered
+				: ordered.filter((m) => m.activity === undefined)
+			).map(messageItem),
+		[ordered, showToolCalls],
+	);
 	const shown = ordered.at(-1)?.sequence ?? root?.sequence;
 	useEffect(() => {
 		if (shown !== undefined) onObserved(shown);
