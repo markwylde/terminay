@@ -14,7 +14,7 @@ The question asked before deleting a folder or a worktree SHALL be the shared co
 
 #### Scenario: Opening the panels choice keeps the question open
 - **WHEN** the user opens the panels choice and picks Close it
-- **THEN** its options open inside the dialog under the choice, with no second menu or sheet over the dialog
+- **THEN** its options open over the dialog, joined to the choice's box, and the dialog keeps its size and position while they are open
 - **AND** once Close it is picked the options close, the delete dialog is still open with Close it selected, and nothing has been deleted
 
 #### Scenario: An empty folder in a wide window
