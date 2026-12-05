@@ -318,6 +318,10 @@ export class AutomationExecutor implements AutomationRunController {
 				'concurrencyLimit',
 				`${this.maxConcurrentRuns} automation runs were already in progress`,
 			);
+		// A full automation space is known without awaiting anything: skip
+		// before reserving, so a doomed start never holds a place under the bound.
+		if (launchesRunTerminal(automation.action) && this.automationSpaceFull())
+			return this.skipSpaceFull(request);
 		// Reserve in the same synchronous step as the check: triggers are
 		// dispatched without awaiting each other, so a burst of fires must not
 		// all pass it before any of them is counted.
@@ -368,7 +372,6 @@ export class AutomationExecutor implements AutomationRunController {
 		if (!launchesRunTerminal(automation.action))
 			throw new TypeError('not a run-terminal automation');
 		const action = automation.action;
-		const workspace = this.options.workspace;
 		const home = await (
 			this.options.homeDirectory ?? nodeTerminalLaunchPathAuthority.homeDirectory
 		)();
@@ -391,16 +394,7 @@ export class AutomationExecutor implements AutomationRunController {
 				slot,
 			);
 		}
-		if (
-			liveAutomationTerminalCount(workspace.state) >=
-			AUTOMATION_SPACE_TERMINAL_LIMIT
-		)
-			return this.skip(
-				request,
-				'automationSpaceFull',
-				`the automation space already holds ${AUTOMATION_SPACE_TERMINAL_LIMIT} live terminals`,
-				slot,
-			);
+		if (this.automationSpaceFull()) return this.skipSpaceFull(request, slot);
 
 		const run = await this.begin(request, slot);
 		if (this.disposed) return this.completeStopping(run);
@@ -416,6 +410,8 @@ export class AutomationExecutor implements AutomationRunController {
 				explicitCwd: action.cwd ?? home,
 				...RUN_TERMINAL_DIMENSIONS,
 			});
+			// dispose() may have begun while the launch resolved: never spawn after it.
+			if (this.disposed) return this.completeStopping(run);
 			const launch = nonInteractiveLaunch(
 				resolved,
 				action.command,
@@ -711,6 +707,7 @@ export class AutomationExecutor implements AutomationRunController {
 					outcome: 'failed',
 					reason: 'the macro is no longer available',
 				});
+			if (this.disposed) return this.completeStopping(run);
 			const environment = macros.environmentFor(
 				automationPrincipalRequest(this.now()),
 				target,
@@ -909,6 +906,25 @@ export class AutomationExecutor implements AutomationRunController {
 			skipReason: 'executorUnavailable',
 			reason: 'the server is stopping',
 		});
+	}
+
+	private automationSpaceFull(): boolean {
+		return (
+			liveAutomationTerminalCount(this.options.workspace.state) >=
+			AUTOMATION_SPACE_TERMINAL_LIMIT
+		);
+	}
+
+	private skipSpaceFull(
+		request: AutomationRunStartRequest,
+		slot?: RunSlot,
+	): Promise<AutomationRunEntry> {
+		return this.skip(
+			request,
+			'automationSpaceFull',
+			`the automation space already holds ${AUTOMATION_SPACE_TERMINAL_LIMIT} live terminals`,
+			slot,
+		);
 	}
 
 	private reserveSlot(): RunSlot {

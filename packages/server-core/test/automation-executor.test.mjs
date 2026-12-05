@@ -587,6 +587,21 @@ test("a start that ends without a run frees its place before it is logged", { sk
   assert.equal(entries.filter((entry) => entry.skipReason === "concurrencyLimit").length, 0);
 });
 
+test("a burst into a full automation space holds no place from subject actions", { skip: !posix }, async (t) => {
+  const h = await harness(t);
+  h.workspaceOperations.ensureAutomationSpace(h.home);
+  for (let index = 0; index < 50; index += 1)
+    assert.equal(h.workspaceOperations.applyHostCommand(`fill-${index}`, { type: "terminal.create", sessionId: `fill-${index}`, projectId: AUTOMATION_SPACE_PROJECT_ID }).ok, true);
+  const subjects = [await subjectTerminal(h, "live-1"), await subjectTerminal(h, "live-2")];
+  const entries = await Promise.all([
+    ...Array.from({ length: 8 }, (_, index) => idleFire(h, sleeper(`idle-${index}`))),
+    ...subjects.map((subject, index) => idleFire(h, definition({ id: `write-${index}`, trigger: { kind: "event", event: "terminal.idle" }, action: { kind: "writeText", text: "hi", submit: false } }), { subject })),
+  ]);
+  assert.deepEqual(entries.slice(0, 8).map((entry) => entry.skipReason), Array(8).fill("automationSpaceFull"));
+  for (const entry of entries.slice(8)) await finished(h.runLog, entry.runId);
+  assert.deepEqual(entries.slice(8).map((entry) => h.runLog.get(entry.runId).outcome), ["succeeded", "succeeded"]);
+});
+
 test("a start that throws leaks no place under the limit", { skip: !posix }, async (t) => {
   const h = await harness(t);
   const record = h.runLog.record.bind(h.runLog);
@@ -605,14 +620,21 @@ test("a start admitted before the executor is disposed never spawns after it", {
   const h = await harness(t);
   const record = h.runLog.record.bind(h.runLog);
   let open;
+  let arrived;
   const gate = new Promise((resolve) => { open = resolve; });
+  const allWaiting = new Promise((resolve) => { arrived = resolve; });
+  let waiting = 0;
   h.runLog.record = async (entry) => {
-    if (entry.status === "running") await gate;
+    if (entry.status === "running") {
+      waiting += 1;
+      if (waiting === 3) arrived();
+      await gate;
+    }
     return record(entry);
   };
   const burst = Array.from({ length: 3 }, (_, index) => idleFire(h, sleeper(`idle-${index}`)));
-  // Let every fire pass admission and wait on the run log.
-  await new Promise((resolve) => setImmediate(resolve));
+  // Every fire has passed admission and waits on the run log.
+  await allWaiting;
   await h.executor.dispose();
   open();
   const entries = await Promise.all(burst);

@@ -19,7 +19,7 @@ After an automation acts on a subject terminal, it SHALL NOT fire again for that
 - **WHEN** ten terminals go idle at the same moment under `terminal.idle` automations, with no runs already in progress and a bound of eight
 - **THEN** while all eight are still in progress, exactly eight runs have started and the other two are logged as skipped because of the concurrency limit
 
-#### Scenario: A start that ends without a run frees its place at once
+#### Scenario: A start known not to run holds no place
 
-- **WHEN** a burst of triggers includes some whose start ends without a run, such as a subject terminal already gone, alongside eight that can run
-- **THEN** all eight runs start, and none is skipped because of the concurrency limit
+- **WHEN** a burst of triggers includes some that cannot run because their subject terminal is already gone or the automation space is already full, alongside others that can run
+- **THEN** none of the others is skipped because of the concurrency limit on account of the ones that cannot run
