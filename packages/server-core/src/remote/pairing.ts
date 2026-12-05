@@ -221,11 +221,8 @@ export class RemotePairingStore {
 			throw new Error('pairing room is unavailable');
 		if (typeof attempt.secret !== 'string' || attempt.secret.length > 256)
 			throw new Error('pairing secret is invalid');
-		if (!constantTimeDigestEqual(room.secretDigest, digest(attempt.secret))) {
-			room.failedAttempts += 1;
-			if (room.failedAttempts >= this.maxFailedAttempts) room.state = 'locked';
-			throw new Error('pairing secret is invalid');
-		}
+		if (!constantTimeDigestEqual(room.secretDigest, digest(attempt.secret)))
+			this.rejectSecret(room);
 		room.state = 'consumed';
 		return Object.freeze({
 			roomId: room.roomId,
@@ -252,7 +249,18 @@ export class RemotePairingStore {
 		if (typeof attempt.secret !== 'string' || attempt.secret.length > 256)
 			throw new Error('pairing secret is invalid');
 		if (!constantTimeDigestEqual(room.secretDigest, digest(attempt.secret)))
-			throw new Error('pairing secret is invalid');
+			this.rejectSecret(room);
+	}
+
+	/**
+	 * Account a wrong secret for an active room and refuse the attempt. Both the
+	 * non-consuming availability check and the consuming admission run this, so
+	 * repeated wrong secrets lock the room whichever check they arrive on.
+	 */
+	private rejectSecret(room: PairingRoomState): never {
+		room.failedAttempts += 1;
+		if (room.failedAttempts >= this.maxFailedAttempts) room.state = 'locked';
+		throw new Error('pairing secret is invalid');
 	}
 
 	metadata(roomId: ProtocolId): RemotePairingRoomMetadata | undefined {

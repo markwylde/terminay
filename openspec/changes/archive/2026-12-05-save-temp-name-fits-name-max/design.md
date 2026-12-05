@@ -20,7 +20,7 @@ any temporary file is created.
 
 - Saving a file succeeds for every legal file name the filesystem accepts,
   including one at `NAME_MAX`.
-- Keep the atomic write-plus-rename and the existing revsision/replace checks.
+- Keep the atomic write-plus-rename and the existing revision/replace checks.
 - Keep the temporary file in the target's own directory and cleaned up on
   failure.
 
@@ -29,6 +29,10 @@ any temporary file is created.
 - Changing how the sparse edits themselves are applied, bounded, or validated.
 - Changing the canonical-path, symlink, or project-scope checks.
 - Supporting `NAME_MAX` values below the fixed temporary name length.
+- Other name-derived temporary names that handle Terminay's own files rather
+  than a user's (`electron/main.ts` preview download and bundle export, which
+  keep the same bug, and `durableFile.ts`/`desktopInstanceIdentity.ts`, which
+  are safe because their targets are fixed). Recorded as a follow-up.
 
 ## Decisions
 
@@ -40,9 +44,9 @@ so the `rename` remains an atomic same-directory replace.
 
 Alternatives considered:
 
-- *Hash the target name* (e.g. `sha256(basename)`): still deterministic per
-  target, but shorter savings are irrelevant and it wastes time on hashing;
-  a fixed prefix plus a UUID is simpler and equally unique.
+- *Hash the target name* (e.g. `sha256(basename)`): also bounds the length, but
+  adds hashing for no gain — a fixed prefix plus a UUID is shorter, simpler, and
+  equally unique.
 - *Truncate the long name and append the UUID*: still wastes a little of the
   name budget and adds branchy code for no benefit, since the temporary name
   does not need to resemble the target.
@@ -54,12 +58,20 @@ Alternatives considered:
 break atomicity, because `rename` across filesystems is not atomic and cannot
 replace the target in place.
 
+**Boundary.** This decision crosses no authority boundary. The temporary file is
+created in the same canonical project directory the target already resolved to,
+only after the existing canonical-root, symlink, and project-scope checks have
+passed; it grants no reach the save did not already have. Only the temporary
+file's name changes.
+
 ## Risks / Trade-offs
 
-- [A fixed temporary name is less recognisable when left behind after a crash]
-  → The `finally`/`catch` paths already `rm` the temporary file on every
-  failure, and the `wx` create mode prevents adopting a stale file; the
-  existing "no temporary file left beside it" tests still apply.
+- [A hard crash or power loss leaves a `.terminay-save-*.tmp` beside the target,
+  and its name no longer shows which file it belonged to] → The `finally`/`catch`
+  paths remove the temporary file on every handled failure, and `wx` prevents
+  adopting a stale file; only an unhandled process death leaves one behind,
+  where it is inert until the next save of that file. This is the accepted cost
+  of no longer deriving the name from the target.
 - [UUID collisions could make `open` fail with `EEXIST`] → The name includes a
   version-4 UUID; the previous name did too, and the exclusive create already
   guarded this. No regression.

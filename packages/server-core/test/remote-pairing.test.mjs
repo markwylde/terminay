@@ -38,6 +38,37 @@ test("pairing attempts are origin-bound and wrong secrets lock after bounded fai
   assert.throws(() => store.consume({ ...second, sessionOrigin: "https://other.example.test" }), /unavailable/);
 });
 
+test("the availability check counts wrong secrets and locks the room after bounded failures", () => {
+  const { store } = fixture({ maxFailedAttempts: 2 });
+  const room = store.create(300);
+  assert.throws(() => store.assertAvailable({ ...room, secret: "wrong" }), /invalid/);
+  assert.throws(() => store.assertAvailable({ ...room, secret: "wrong-again" }), /invalid/);
+  const metadata = store.metadata(room.roomId);
+  assert.equal(metadata.failedAttempts, 2);
+  assert.equal(metadata.state, "locked");
+  assert.throws(() => store.assertAvailable({ ...room }), /unavailable/);
+  assert.throws(() => store.consume({ ...room }), /unavailable/);
+});
+
+test("a correct secret through the availability check is not a failed attempt and still consumes", () => {
+  const { store } = fixture({ maxFailedAttempts: 2 });
+  const room = store.create(300);
+  store.assertAvailable({ ...room });
+  assert.equal(store.metadata(room.roomId).failedAttempts, 0);
+  assert.equal(store.metadata(room.roomId).state, "active");
+  assert.equal(store.consume({ ...room }).roomId, room.roomId);
+});
+
+test("a malformed secret is refused without counting a failed attempt", () => {
+  const { store } = fixture({ maxFailedAttempts: 2 });
+  const room = store.create(300);
+  assert.throws(() => store.assertAvailable({ ...room, secret: "x".repeat(257) }), /invalid/);
+  assert.throws(() => store.assertAvailable({ ...room, secret: 42 }), /invalid/);
+  const metadata = store.metadata(room.roomId);
+  assert.equal(metadata.failedAttempts, 0);
+  assert.equal(metadata.state, "active");
+});
+
 test("rotation invalidates active rooms without changing server or session origin", () => {
   const { store } = fixture();
   const oldRoom = store.create(300);

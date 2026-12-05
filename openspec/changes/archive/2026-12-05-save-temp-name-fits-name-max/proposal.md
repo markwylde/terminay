@@ -36,5 +36,6 @@ cannot save the file at all, even though the file name itself is legal.
   construction only; the sparse write, revision checks, and rename are
   unchanged).
 - Tests: `scripts/file-viewer-performant.test.mjs`.
-- No protocol, API, or dependency changes. Saves of shorter names behave
-  exactly as before.
+- No protocol, API, or dependency changes. Saves of shorter names behave the
+  same, but the temporary file's name in the directory changes (visible to file
+  watchers and `.gitignore` patterns).

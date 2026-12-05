@@ -647,6 +647,97 @@ test('the folder wiring adds no timer and no filesystem watcher of its own', asy
 	assert.doesNotMatch(source, /setInterval|setTimeout|\bwatch\w*\(/u);
 });
 
+test('a file resolves against the project the request names, not by root order', async (t) => {
+	const base = await realpath(
+		await mkdtemp(join(tmpdir(), 'terminay-desktop-nested-projects-')),
+	);
+	t.after(() => rm(base, { recursive: true, force: true }));
+	const inner = join(base, 'inner');
+	const stray = join(base, 'stray');
+	await mkdir(inner, { recursive: true });
+	await mkdir(stray, { recursive: true });
+	await writeFile(join(base, 'outer-file.ts'), 'export const outer = 1;\n');
+	await writeFile(join(stray, 'none.ts'), 'nothing\n');
+	await git(inner, 'init', '-b', 'main');
+	await writeFile(join(inner, 'file.ts'), 'export const inner = 1;\n');
+	await git(inner, 'add', '.');
+	await git(inner, 'commit', '-m', 'initial');
+	// A privileged sparse writer the authority calls only after it has bound the
+	// path to an open project's root.
+	const saved = [];
+	const { facade, createProject } = await embeddedServer(
+		t,
+		'nested-project-scope',
+		{ saveSparseFile: async (request) => void saved.push(request) },
+	);
+	// The enclosing project is created first, so a first-match resolver picks it
+	// for anything under `inner` and rejects the inner project's own files.
+	await createProject('outer', base);
+	await createProject('inner', inner);
+
+	const diffOf = async (payload) => {
+		const answer = await facade.queryWithBody('file.get-git-diff', payload);
+		const body = answer?.body ?? answer?.bytes;
+		return body === undefined
+			? answer
+			: JSON.parse(new TextDecoder().decode(body));
+	};
+	const save = (path, projectRoot) =>
+		facade.command('file.save-sparse', { path, projectRoot });
+
+	// The nested project resolves and saves its own file.
+	const inInner = await diffOf({ projectId: 'inner', path: 'file.ts' });
+	assert.equal(inInner.repoRoot, inner);
+	assert.equal(inInner.path, join(inner, 'file.ts'));
+	assert.equal(inInner.relativePath, 'file.ts');
+	await save(join(inner, 'file.ts'), inner);
+
+	// The enclosing project still resolves and saves the same file within its
+	// own scope: matching is against the named project, never another root.
+	const inOuter = await diffOf({
+		projectId: 'outer',
+		path: join('inner', 'file.ts'),
+	});
+	assert.equal(inOuter.repoRoot, base);
+	assert.equal(inOuter.relativePath, join('inner', 'file.ts'));
+	await save(join(inner, 'file.ts'), base);
+
+	// A path outside the named project, and a save naming a root that is not
+	// open, both fail closed.
+	await assert.rejects(
+		diffOf({ projectId: 'inner', path: join(base, 'outer-file.ts') }),
+	);
+	await assert.rejects(save(join(base, 'outer-file.ts'), inner));
+	await assert.rejects(save(join(inner, 'file.ts'), stray));
+	// A path under no open project is refused.
+	await assert.rejects(save(join(stray, 'none.ts'), stray));
+	assert.equal(saved.length, 2);
+});
+
+test('a project whose root is "/" resolves a file beneath it', async (t) => {
+	const directory = await realpath(
+		await mkdtemp(join(tmpdir(), 'terminay-desktop-root-project-')),
+	);
+	t.after(() => rm(directory, { recursive: true, force: true }));
+	const file = join(directory, 'file.txt');
+	await writeFile(file, 'x\n');
+	const canonical = await realpath(file);
+	const { facade, createProject } = await embeddedServer(
+		t,
+		'filesystem-root-project',
+	);
+	await createProject('root', '/');
+	const answer = await facade.queryWithBody('file.get-git-diff', {
+		projectId: 'root',
+		path: canonical,
+	});
+	const body = answer?.body ?? answer?.bytes;
+	const diff =
+		body === undefined ? answer : JSON.parse(new TextDecoder().decode(body));
+	assert.equal(diff.repoRoot, '/');
+	assert.equal(diff.path, canonical);
+});
+
 async function importAuthority() {
 	const cacheRoot = join(process.cwd(), 'node_modules', '.cache');
 	await mkdir(cacheRoot, { recursive: true });
