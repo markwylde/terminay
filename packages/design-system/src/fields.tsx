@@ -6,8 +6,6 @@ import {
 	type ReactNode,
 	type Ref,
 	type TextareaHTMLAttributes,
-	useContext,
-	useEffect,
 	useId,
 	useLayoutEffect,
 	useRef,
@@ -16,7 +14,6 @@ import {
 import { Button } from './buttons.tsx';
 import { Icon } from './icons.tsx';
 import { type Join, moveFocus, Popup } from './overlays.tsx';
-import { InDialog } from './root.tsx';
 
 type Data = Record<`data-${string}`, string | undefined>;
 
@@ -290,7 +287,6 @@ function OptionPopup({
 	onPick,
 	onJoin,
 }: OptionPopupProps) {
-	const inDialog = useContext(InDialog);
 	const list = useRef<HTMLDivElement>(null);
 	const search = useRef<HTMLInputElement>(null);
 	const [text, setText] = useState('');
@@ -384,18 +380,6 @@ function OptionPopup({
 			</div>
 		</>
 	);
-	if (inDialog)
-		return open ? (
-			<InPlaceList
-				anchor={anchor}
-				focus={focus}
-				onKeyDown={keys}
-				onClose={onClose}
-				onJoin={onJoin}
-			>
-				{content}
-			</InPlaceList>
-		) : null;
 	return (
 		<Popup
 			open={open}
@@ -409,77 +393,6 @@ function OptionPopup({
 		>
 			{content}
 		</Popup>
-	);
-}
-
-/**
- * A choice's options opened under its box, inside the dialog that asks. A
- * dialog is already an overlay, and nothing is stacked on one (rule 18).
- * Escape, Tab out, or pressing outside closes the list and leaves the dialog.
- */
-function InPlaceList({
-	anchor,
-	focus,
-	onKeyDown,
-	onClose,
-	onJoin,
-	children,
-}: {
-	anchor: React.RefObject<HTMLElement | null>;
-	focus: () => HTMLElement | undefined;
-	onKeyDown: (event: KeyboardEvent) => void;
-	onClose: () => void;
-	onJoin?: (join: Join | null) => void;
-	children: ReactNode;
-}) {
-	const box = useRef<HTMLDivElement>(null);
-	const latest = useRef({ focus, onClose });
-	latest.current = { focus, onClose };
-	const join = useRef(onJoin);
-	join.current = onJoin;
-	useLayoutEffect(() => {
-		// The box and its list are one shape, as a menu is (rule 18).
-		join.current?.('bottom');
-		latest.current.focus()?.focus({ preventScroll: true });
-		const button = anchor.current;
-		return () => {
-			join.current?.(null);
-			// Back on the box, unless focus was moved on purpose.
-			const active = button?.ownerDocument.activeElement;
-			if (!active || active === button?.ownerDocument.body || box.current?.contains(active))
-				button?.focus({ preventScroll: true });
-		};
-	}, [anchor]);
-	useEffect(() => {
-		const outside = (event: PointerEvent) => {
-			const target = event.target as Node;
-			if (!box.current?.contains(target) && !anchor.current?.contains(target))
-				latest.current.onClose();
-		};
-		document.addEventListener('pointerdown', outside, true);
-		return () => document.removeEventListener('pointerdown', outside, true);
-	}, [anchor]);
-	return (
-		<div
-			ref={box}
-			className="tds-in-place"
-			role="presentation"
-			onKeyDown={(event) => {
-				onKeyDown(event);
-				if (event.defaultPrevented) {
-					if (event.key === 'Escape') event.stopPropagation();
-					return;
-				}
-				if (event.key === 'Escape') {
-					// Closes the list, not the dialog around it.
-					event.preventDefault();
-					event.stopPropagation();
-					onClose();
-				} else if (event.key === 'Tab') onClose();
-			}}
-		>
-			{children}
-		</div>
 	);
 }
 

@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import { build } from 'esbuild';
 import { test } from './support/isolated-test';
+import { expectBleedsIntoButton } from './support/joined-menu';
 
 /**
  * The design system's layout contract, measured on its own components in the
@@ -438,7 +439,7 @@ test('a confirmation starts on Cancel, holds focus, and follows a closed menu', 
 
 async function shot(page: Page, testInfo: TestInfo, name: string) {
 	const path = testInfo.outputPath('screenshots', `${name}.png`);
-	await page.screenshot({ path });
+	await page.screenshot({ path, animations: 'disabled' });
 	await testInfo.attach(name, { path, contentType: 'image/png' });
 }
 
@@ -504,7 +505,7 @@ test('a dialog with three buttons ends on its action, and wraps at its trailing 
 });
 
 for (const width of [390, 960]) {
-	test(`a choice in a confirmation lines up with its words and opens in place at ${width}px`, async ({
+	test(`a choice in a confirmation lines up with its words and opens over it at ${width}px`, async ({
 		page,
 	}) => {
 		await open(page, 'confirm', width, width < 600);
@@ -538,35 +539,23 @@ for (const width of [390, 960]) {
 			expect(before.value).toBeCloseTo(before.title, 0);
 		}
 
-		// Its options open inside the question, under the box: no second
-		// overlay is stacked on the dialog (rule 18).
+		// Its options open over the question, joined to its box, and the
+		// question keeps its size and place (rule 18).
 		const choice = dialog.getByRole('combobox', { name: 'Its 2 panels' });
+		const frame = await dialog.boundingBox();
 		await choice.click();
-		await expect(dialog.getByRole('option')).toHaveCount(2);
-		await expect(page.locator('.tds-menu, .tds-sheet')).toHaveCount(0);
-		const placed = await dialog.evaluate((box) => {
-			const list = (box.querySelector('[role="listbox"]') as HTMLElement).getBoundingClientRect();
-			const row = (box.querySelector('.tds-choice') as HTMLElement).getBoundingClientRect();
-			const frame = box.getBoundingClientRect();
-			const item = box.querySelector('[role="option"] .tds-item-label') as HTMLElement;
-			return {
-				below: list.top - row.bottom,
-				start: list.left - frame.left,
-				end: frame.right - list.right,
-				text: item.getBoundingClientRect().left,
-				title: (box.querySelector('h2') as HTMLElement).getBoundingClientRect().left,
-			};
-		});
-		expect(placed.below).toBeGreaterThanOrEqual(-1);
-		if (width < 600) {
-			// Rows continuing the band, from edge to edge, text on the title's line.
-			expect(placed.start).toBeCloseTo(0, 0);
-			expect(placed.end).toBeCloseTo(0, 0);
-			expect(placed.text).toBeCloseTo(placed.title, 0);
-		}
-		await expect(dialog.getByRole('option', { name: /^Move to General/ })).toBeFocused();
-		await dialog.getByRole('option', { name: /^Close them/ }).click();
+		await expect(page.getByRole('option')).toHaveCount(2);
 		await expect(dialog.getByRole('option')).toHaveCount(0);
+		expect(await dialog.boundingBox()).toEqual(frame);
+		if (width >= 600) {
+			// One shape with the box: under it, as wide as it, with no gap.
+			await expectBleedsIntoButton(choice, page.getByRole('listbox', { name: 'Its 2 panels' }), 'Its 2 panels');
+		} else {
+			await expect(page.locator('.tds-sheet')).toBeVisible();
+		}
+		await expect(page.getByRole('option', { name: /^Move to General/ })).toBeFocused();
+		await page.getByRole('option', { name: /^Close them/ }).click();
+		await expect(page.getByRole('option')).toHaveCount(0);
 		await expect(choice).toBeFocused();
 		await expect(dialog).toBeVisible();
 		await expect(choice).toContainText('Close them');
@@ -576,7 +565,7 @@ for (const width of [390, 960]) {
 
 		// Escape in the open list closes only the list.
 		await choice.click();
-		await expect(dialog.getByRole('option', { name: /^Move to General/ })).toBeVisible();
+		await expect(page.getByRole('option', { name: /^Move to General/ })).toBeVisible();
 		await page.keyboard.press('Escape');
 		await expect(page.getByRole('option')).toHaveCount(0);
 		await expect(dialog).toBeVisible();
@@ -1010,3 +999,62 @@ test('a banner with two ways out offers both as buttons after its words', async 
 	const first = await buttons.first().boundingBox();
 	expect(first!.x).toBeGreaterThanOrEqual(text!.x + text!.width);
 });
+
+for (const scheme of ['light', 'dark'] as const)
+	for (const width of [960, 390])
+		test(`a choice in a dialog opens over it without moving it, ${scheme} at ${width}px (#804)`, async ({
+			page,
+		}, testInfo) => {
+			await page.emulateMedia({ colorScheme: scheme });
+			await open(page, 'confirm', width, width < 600);
+			await page.getByRole('button', { name: 'Delete worktree…' }).click();
+			const dialog = page.getByRole('alertdialog', { name: 'Delete feat/open-path?' });
+			await expect(dialog).toBeVisible();
+			const box = dialog.getByRole('combobox');
+			const place = async () => {
+				const rect = await dialog.boundingBox();
+				return rect && [rect.x, rect.y, rect.width, rect.height].map(Math.round);
+			};
+			const before = await place();
+			await shot(page, testInfo, `dialog-choice-${scheme}-${width}-closed`);
+			await box.click();
+			await expect(page.getByRole('option')).toHaveCount(2);
+			await shot(page, testInfo, `dialog-choice-${scheme}-${width}-open`);
+			expect(await place(), 'the dialog keeps its place and size').toEqual(before);
+			// Its options float over the dialog, outside it, and assistive
+			// technology still reads them while the dialog is modal.
+			await expect(dialog.getByRole('option')).toHaveCount(0);
+			if (width >= 600)
+				await expectBleedsIntoButton(box, page.getByRole('listbox', { name: 'Its 2 panels' }), 'Its 2 panels');
+			await expect(page.getByRole('dialog', { name: 'Its 2 panels' })).toHaveAttribute('aria-modal', 'true');
+			await expect(page.getByRole('listbox', { name: 'Its 2 panels' })).toMatchAriaSnapshot(`
+				- listbox "Its 2 panels":
+				  - option /Move to General/ [selected]
+				  - option /Close them/
+			`);
+			await page.keyboard.press('Escape');
+			await expect(page.getByRole('option')).toHaveCount(0);
+			await expect(dialog).toBeVisible();
+			await expect(box).toBeFocused();
+			// Tab closes only the options.
+			await box.click();
+			await expect(page.getByRole('option')).toHaveCount(2);
+			await page.keyboard.press('Tab');
+			await expect(page.getByRole('option')).toHaveCount(0);
+			await expect(dialog).toBeVisible();
+			// A press where Delete is closes only the options: nothing is
+			// deleted. (On a phone the options' sheet covers the buttons.)
+			if (width >= 600) {
+				await box.click();
+				await expect(page.getByRole('option')).toHaveCount(2);
+				const verb = await dialog.getByRole('button', { name: 'Delete' }).boundingBox();
+				if (!verb) throw new Error('Delete is not on screen');
+				await page.mouse.click(verb.x + verb.width / 2, verb.y + verb.height / 2);
+				await expect(page.getByRole('option')).toHaveCount(0);
+				await expect(dialog).toBeVisible();
+				expect(await place()).toEqual(before);
+			}
+			await page.keyboard.press('Escape');
+			await expect(dialog).toBeHidden();
+			await expect(page.getByRole('status')).toHaveText('Kept');
+		});

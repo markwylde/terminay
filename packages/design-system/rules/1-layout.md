@@ -180,7 +180,8 @@ The field background is only 1.07:1 against the page, so its line must reach 3:1
 - Phone: a bottom sheet with a title and Close.
 - From 600px: a menu that grows out of its box, as one shape.
 - Close, Back, Escape or pressing outside dismisses it.
-- One at a time, never stacked.
+- One at a time. Only what is opened from inside one stacks on it.
+- A choice in a dialog opens over the dialog, joined to its box, and never resizes or moves it.
 - Forms and long content get a page.
 
 - **Do:** Phone: **One sheet, named after its row.** Wide: **The box opens into its menu,** at the same width.
