@@ -143,7 +143,7 @@ export function BotTab({
 	// Sessions filtered to one trigger, entered from that trigger's Sessions
 	// action. The name is the one the trigger had when the filter was applied.
 	const [sessionsTrigger, setSessionsTrigger] = useState<SessionsTrigger>();
-	// Set when Open memories asks the Memories tab to select the index; a
+	// Set when a Remembered row asks the Memories tab to select the index; a
 	// tab the user chooses clears it.
 	const [memoryIndexRequest, setMemoryIndexRequest] = useState<number>();
 	// A message Chat should bring into view, such as a remember session's.

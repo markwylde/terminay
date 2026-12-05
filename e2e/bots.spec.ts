@@ -2282,8 +2282,8 @@ test.describe('Home: Bots', () => {
 			path: testInfo.outputPath('remember-remembered-row.png'),
 		});
 
-		// Open memories selects the index, which holds the line.
-		await remembered.getByRole('button', { name: 'Open memories' }).click();
+		// Activating the row selects the index, which holds the line.
+		await remembered.locator('.bots-action__open').click();
 		await expect(
 			tab.locator(
 				'[data-terminay-bot-config-tab="memories"][aria-selected="true"]',
@@ -4487,6 +4487,7 @@ test.describe('Home: Bots', () => {
 		await expect(menu.locator('.tds-item-label')).toHaveText([
 			'Bot settings',
 			'Clear all unreads',
+			'Hide tool calls',
 			'Stop all sessions',
 			'Disable bot',
 			'Clear chat…',

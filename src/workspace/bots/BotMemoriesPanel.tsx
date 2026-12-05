@@ -108,7 +108,7 @@ export function BotMemoriesPanel({
 	// Under 600px the list and a memory are one at a time (rule 10): the memory
 	// shows once one is asked for, and the back link returns.
 	const [reading, setReading] = useState(false);
-	// Open memories on a Remembered row asks for the index.
+	// Activating a Remembered row asks for the index.
 	useEffect(() => {
 		if (selectIndex === undefined) return;
 		setCreating(false);
