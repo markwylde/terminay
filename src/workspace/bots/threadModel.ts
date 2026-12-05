@@ -3,6 +3,7 @@ import type { BotMessagesClient } from '@terminay/client-core';
 import type {
 	BotMessage,
 	BotMessageDetail,
+	BotProfile,
 	BotThreadSummary,
 	TranscriptItem,
 } from '@terminay/protocol';
@@ -163,3 +164,52 @@ export function deleteLabel(
 		? 'Delete message and replies'
 		: 'Delete message';
 }
+
+/** How a post by another bot (bot-mentions) names its author. */
+export type GuestAuthor = Pick<
+	BotProfile,
+	'name' | 'colour' | 'avatar' | 'avatarStyle'
+>;
+
+/**
+ * The posting bot of a guest post, by its current profile. Before the bot
+ * list has loaded it is "Bot"; once loaded, a bot missing from it is
+ * "Deleted bot". The name is never stored with the post.
+ */
+export function guestAuthor(
+	botId: string,
+	bots: readonly BotProfile[] | undefined,
+): GuestAuthor {
+	const found = bots?.find((b) => b.id === botId);
+	if (found) return found;
+	return {
+		name: bots === undefined ? 'Bot' : 'Deleted bot',
+		colour: '',
+		avatar: '?',
+		avatarStyle: 'character',
+	};
+}
+
+/** Bot names for IDs, with the same placeholders as a guest author. */
+export function botNames(
+	ids: readonly string[],
+	bots: readonly BotProfile[] | undefined,
+): string[] {
+	return ids.map((id) => guestAuthor(id, bots).name);
+}
+
+/** "Terminay is waiting to answer", "Terminay and Pip are waiting to answer". */
+export function waitingLabel(names: readonly string[]): string | undefined {
+	if (!names.length) return undefined;
+	const list =
+		names.length === 1
+			? names[0]
+			: `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+	return `${list} ${names.length === 1 ? 'is' : 'are'} waiting to answer`;
+}
+
+/** What Chat shows about a message beyond its text (bot-mentions). */
+export type MessageMeta = Pick<
+	BotMessage,
+	'authorBotId' | 'mentions' | 'handOver'
+>;

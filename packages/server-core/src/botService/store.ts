@@ -3,10 +3,12 @@ import { EventEmitter } from 'node:events';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import {
+	BOT_OTHER_BOTS,
 	type BotDraft,
 	type BotEnvironmentSetSettings,
 	type BotEnvironmentSettings,
 	type BotFailureCause,
+	type BotOtherBots,
 	type BotProfile,
 	type BotResourceLimits,
 	type BotSignIn,
@@ -85,6 +87,20 @@ export function memoryPath(value: unknown): string {
 	)
 		throw new BotError('validation', 'memory must be a Markdown filename');
 	return path;
+}
+/**
+ * The Other bots level (ADR-0177). A profile saved before the setting
+ * existed loads its Inspect other bots switch: on reads as 'read'.
+ */
+function otherBots(d: Record<string, unknown>): BotOtherBots {
+	if (d.otherBots === undefined)
+		return d.inspectOtherBots === true ? 'read' : 'none';
+	if (
+		typeof d.otherBots === 'string' &&
+		BOT_OTHER_BOTS.includes(d.otherBots as BotOtherBots)
+	)
+		return d.otherBots as BotOtherBots;
+	throw new BotError('validation', 'invalid Other bots setting');
 }
 function initialOf(name: string): string {
 	const first = [
@@ -203,17 +219,7 @@ function profile(value: unknown): BotProfile {
 								'invalid Terminay MCP access setting',
 							);
 						})(),
-		inspectOtherBots:
-			d.inspectOtherBots === undefined
-				? false
-				: typeof d.inspectOtherBots === 'boolean'
-					? d.inspectOtherBots
-					: (() => {
-							throw new BotError(
-								'validation',
-								'invalid Inspect other bots setting',
-							);
-						})(),
+		otherBots: otherBots(d),
 		pinnedMemories: pins,
 		createdAt: d.createdAt as number,
 		updatedAt: d.updatedAt as number,
@@ -409,7 +415,7 @@ export class BotStore extends EventEmitter {
 			investigateFailures: true,
 			rememberRules: true,
 			terminayMcpAccess: false,
-			inspectOtherBots: false,
+			otherBots: 'none',
 			pinnedMemories: [],
 			...previous,
 			...draft,

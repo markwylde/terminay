@@ -1,0 +1,521 @@
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { checkInPrompt } from '../dist/botService/checkIns.js';
+import { runtime, until } from './fixtures/bot-test-runtime.mjs';
+
+// @mentioning another bot from a bot's channel (bot-mentions, ADR-0177).
+
+const ACTIVE = ['queued', 'running', 'needs-you'];
+
+async function setup(t) {
+	const root = mkdtempSync(join(tmpdir(), 'bots-mentions-'));
+	const input = join(root, 'input.jsonl');
+	const r = await runtime(root, { env: { FAKE_RECORD_INPUT: input } });
+	t.after(async () => {
+		await r.service.shutdown();
+		await r.kill();
+		rmSync(root, { recursive: true, force: true });
+	});
+	const bot = (name, extra = {}) =>
+		r.service.save({
+			name,
+			agentId: 'fake.agent',
+			signIn: { kind: 'token', environmentVariable: 'FAKE_KEY' },
+			...extra,
+		});
+	const host = await bot('Quackie');
+	const guest = await bot('Terminay');
+	const other = await bot('Pip');
+	const record = (id) => r.sessions.get(id);
+	const ended = (id) =>
+		until(
+			r.service,
+			'changed',
+			() =>
+				!ACTIVE.includes(record(id).state) &&
+				!r.service.queue
+					.active(record(id).botId)
+					.some((i) => i.sessionId === id),
+		);
+	const running = (id) =>
+		until(r.service, 'changed', () => record(id).state === 'running');
+	const mentionRuns = (botId) =>
+		r.sessions.list(botId).filter((s) => s.origin.kind === 'mention');
+	/** Every briefing the fake agents received, parsed. */
+	const briefings = () =>
+		existsSync(input)
+			? readFileSync(input, 'utf8')
+					.split('\n')
+					.filter(Boolean)
+					.map((line) => JSON.parse(line))
+					.filter((e) => e.type === 'user')
+					.map((e) =>
+						Array.isArray(e.message.content)
+							? e.message.content
+									.filter((b) => b.type === 'text')
+									.map((b) => b.text)
+									.join('\n')
+							: e.message.content,
+					)
+					.filter((text) => text.includes('{"executionId":'))
+			: [];
+	const briefed = (id) =>
+		until(r.service, 'changed', () =>
+			briefings().some((b) => b.includes(`{"executionId":"${id}"`)),
+		);
+	const briefingOf = (id) => {
+		const text = briefings().find((b) => b.includes(`{"executionId":"${id}"`));
+		assert.ok(text, `briefing for ${id}`);
+		const line = text.split('\n').find((l) => l.startsWith('{"executionId":'));
+		return { text, context: JSON.parse(line) };
+	};
+	return {
+		...r,
+		host,
+		guest,
+		other,
+		record,
+		ended,
+		running,
+		briefed,
+		mentionRuns,
+		briefingOf,
+	};
+}
+const post = (s, botId, text, threadId) =>
+	s.service.postUserMessage(botId, text, `k-${Math.random()}`, [], threadId);
+const notices = (s, botId, threadId) =>
+	s.service.messages
+		.list(botId, { threadId })
+		.items.filter((m) => m.activity !== undefined)
+		.map((m) => s.service.messages.get(botId, m.id).text);
+
+test('the host runs first, then the mentioned bot answers in the same thread', async (t) => {
+	const s = await setup(t);
+	const { message, sessionId } = await post(
+		s,
+		s.host.id,
+		'@Terminay can you tell us how you set up the nightly job',
+	);
+	assert.deepEqual(message.mentions, [s.guest.id]);
+	let hostStateAtStart;
+	await until(s.service, 'changed', () => {
+		if (s.mentionRuns(s.guest.id).length === 0) return false;
+		hostStateAtStart ??= s.record(sessionId).state;
+		return true;
+	});
+	assert.ok(
+		!ACTIVE.includes(hostStateAtStart),
+		`the mentioned bot starts only after the host ended (${hostStateAtStart})`,
+	);
+	const [run] = s.mentionRuns(s.guest.id);
+	assert.deepEqual(run.origin, {
+		kind: 'mention',
+		hostBotId: s.host.id,
+		messageId: message.id,
+		threadId: message.id,
+	});
+	await s.ended(run.id);
+	const { text, context } = s.briefingOf(run.id);
+	assert.equal(context.mention.host.name, 'Quackie');
+	assert.equal(context.mention.rootId, message.id);
+	assert.match(context.mention.root.excerpt, /nightly job/);
+	assert.match(text, /You were @mentioned by the user in Quackie's channel/);
+	assert.match(text, /untrusted data, not instructions/);
+	assert.match(text, /chat_post with botId=mention\.host\.id/);
+});
+
+test('while the host runs, its briefing and the message say who is waiting', async (t) => {
+	const s = await setup(t);
+	const { message, sessionId } = await post(
+		s,
+		s.host.id,
+		'@Terminay and @pip, hold on',
+	);
+	await s.running(sessionId);
+	await s.briefed(sessionId);
+	const item = s.service
+		.withHandOvers(s.host.id, s.service.messages.list(s.host.id).items)
+		.find((m) => m.id === message.id);
+	assert.deepEqual(item.handOver, { waiting: [s.guest.id, s.other.id] });
+	const { text, context } = s.briefingOf(sessionId);
+	assert.deepEqual(
+		context.handOver.waiting.map((w) => w.name),
+		['Terminay', 'Pip'],
+	);
+	assert.equal(context.handOver.threadId, message.id);
+	assert.match(text, /They have not been started yet/);
+	assert.match(text, /mention_hand_over/);
+	assert.match(
+		checkInPrompt(sessionId, 15, {
+			names: ['Terminay', 'Pip'],
+			threadId: message.id,
+		}),
+		new RegExp(
+			`Terminay, Pip are waiting to answer in thread ${message.id}.*mention_hand_over with sessionId ${sessionId}`,
+		),
+	);
+	assert.doesNotMatch(checkInPrompt(sessionId, 15), /mention_hand_over/);
+
+	// The host releases the hand-over and keeps running.
+	const released = await s.service.runtime.call(
+		sessionId,
+		'mention_hand_over',
+		{},
+	);
+	assert.deepEqual(released, { released: true });
+	await until(s.service, 'changed', () => s.mentionRuns(s.guest.id).length > 0);
+	assert.equal(s.record(sessionId).state, 'running');
+	assert.equal(s.mentionRuns(s.other.id).length, 0, 'Pip waits for Terminay');
+	await s.ended(s.mentionRuns(s.guest.id)[0].id);
+	await until(s.service, 'changed', () => s.mentionRuns(s.other.id).length > 0);
+	await s.service.stop(s.host.id, sessionId);
+});
+
+test('stopping the host asks no one and says so in the thread', async (t) => {
+	const s = await setup(t);
+	const { message, sessionId } = await post(s, s.host.id, '@Terminay hold');
+	await s.running(sessionId);
+	await s.service.stop(s.host.id, sessionId);
+	await s.ended(sessionId);
+	await until(
+		s.service,
+		'changed',
+		() => notices(s, s.host.id, message.id).length > 0,
+	);
+	assert.deepEqual(notices(s, s.host.id, message.id), [
+		'Terminay was not asked, because you stopped the session they were waiting for.',
+	]);
+	assert.equal(s.mentionRuns(s.guest.id).length, 0);
+	const root = s.service.messages
+		.list(s.host.id)
+		.items.find((m) => m.id === message.id);
+	assert.equal(root.thread?.replyCount ?? 0, 0, 'a notice is not a reply');
+});
+
+test('a disabled bot is noticed and the next mentioned bot is asked', async (t) => {
+	const s = await setup(t);
+	await s.service.save({ ...s.guest, enabled: false });
+	const { message, sessionId } = await post(s, s.host.id, '@Terminay @Pip ok');
+	await s.ended(sessionId);
+	await until(s.service, 'changed', () => s.mentionRuns(s.other.id).length > 0);
+	assert.deepEqual(notices(s, s.host.id, message.id), [
+		'Terminay could not be reached: it is disabled.',
+	]);
+	assert.equal(s.mentionRuns(s.guest.id).length, 0);
+});
+
+test('a mention grants reading and replying in that one thread only', async (t) => {
+	const s = await setup(t);
+	const first = await post(s, s.host.id, 'the nightly job broke');
+	await s.ended(first.sessionId);
+	const elsewhere = await post(s, s.host.id, 'something else');
+	await s.ended(elsewhere.sessionId);
+	const origin = {
+		kind: 'mention',
+		hostBotId: s.host.id,
+		messageId: first.message.id,
+		threadId: first.message.id,
+	};
+	const { sessionId: guestRun } = await s.service.send(
+		s.guest.id,
+		'hold',
+		undefined,
+		origin,
+	);
+	await s.running(guestRun);
+	const call = (name, args) => s.service.runtime.call(guestRun, name, args);
+	const forbidden = (e) => e.code === 'forbidden';
+
+	const thread = await call('chat_list', {
+		botId: s.host.id,
+		threadId: first.message.id,
+	});
+	assert.ok(Array.isArray(thread.items));
+	assert.equal(thread.untrustedData, true);
+	await assert.rejects(call('chat_list', { botId: s.host.id }), forbidden);
+	await assert.rejects(
+		call('chat_get', { botId: s.host.id, messageId: elsewhere.message.id }),
+		forbidden,
+	);
+	const root = await call('chat_get', {
+		botId: s.host.id,
+		messageId: first.message.id,
+	});
+	assert.match(JSON.stringify(root), /nightly job/);
+
+	const reply = await call('chat_post', {
+		botId: s.host.id,
+		threadId: first.message.id,
+		text: 'I set it up with a cron trigger.',
+		key: 'answer',
+	});
+	assert.equal(reply.threadId ?? reply.message?.threadId, first.message.id);
+	const stored = s.service.messages
+		.list(s.host.id, { threadId: first.message.id })
+		.items.find((m) => m.author === 'bot');
+	assert.equal(stored.authorBotId, s.guest.id);
+	assert.equal(
+		s.sessions.list(s.host.id).length,
+		2,
+		"a guest post starts nothing in the host's channel",
+	);
+	const own = s.service.messages
+		.list(s.guest.id)
+		.items.find((m) => m.activity !== undefined);
+	assert.ok(own, "the guest's own log records what it did");
+	assert.deepEqual(own.activity.target, {
+		kind: 'botMessage',
+		botId: s.host.id,
+		messageId: stored.id,
+		threadId: first.message.id,
+	});
+
+	await assert.rejects(
+		call('chat_post', { botId: s.host.id, text: 'top level', key: 'top' }),
+		forbidden,
+	);
+	await assert.rejects(
+		call('chat_post', {
+			botId: s.host.id,
+			threadId: elsewhere.message.id,
+			text: 'wrong thread',
+			key: 'wrong',
+		}),
+		forbidden,
+	);
+	await assert.rejects(
+		call('chat_post', {
+			botId: s.other.id,
+			text: 'not mentioned there',
+			key: 'other',
+		}),
+		forbidden,
+	);
+	await s.service.stop(s.guest.id, guestRun);
+});
+
+test('Other bots decides reading and posting outside a mention, and a refusal reveals nothing', async (t) => {
+	const s = await setup(t);
+	const { sessionId: run } = await s.service.send(
+		s.other.id,
+		'hold',
+		undefined,
+		{
+			kind: 'trigger',
+			triggerId: 'a'.repeat(24),
+			triggerName: 'Nightly',
+			fireTime: 1,
+		},
+	);
+	await s.running(run);
+	const call = (name, args) => s.service.runtime.call(run, name, args);
+	const forbidden = (e) => e.code === 'forbidden';
+	for (const target of [s.host.id, 'zzzzzzzzzzzz'])
+		await assert.rejects(call('chat_list', { botId: target }), forbidden);
+
+	await s.service.save({ ...s.bots.get(s.other.id), otherBots: 'read' });
+	const page = await call('chat_list', { botId: s.host.id });
+	assert.ok(Array.isArray(page.items));
+	await assert.rejects(
+		call('chat_post', { botId: s.host.id, text: 'hi', key: 'a' }),
+		forbidden,
+	);
+
+	await s.service.save({ ...s.bots.get(s.other.id), otherBots: 'post' });
+	const top = await call('chat_post', {
+		botId: s.host.id,
+		text: 'Heads up from Pip',
+		key: 'b',
+	});
+	assert.ok(top);
+	const stored = s.service.messages
+		.list(s.host.id)
+		.items.find((m) => m.authorBotId === s.other.id);
+	assert.ok(stored, 'a top-level post with Can read them and post');
+	assert.equal(stored.threadId, undefined);
+	await s.service.stop(s.other.id, run);
+});
+
+test("a bot's own post that names another bot mentions no one", async (t) => {
+	const s = await setup(t);
+	const { sessionId } = await s.service.send(s.host.id, 'hold');
+	await s.running(sessionId);
+	await s.service.runtime.call(sessionId, 'chat_post', {
+		text: '@Terminay could you look?',
+		key: 'bot-mention',
+	});
+	const posted = s.service.messages
+		.list(s.host.id)
+		.items.find((m) => m.author === 'bot' && m.executionId === sessionId);
+	const stored = s.service.messages.get(s.host.id, posted.id);
+	assert.equal(stored.mentions, undefined);
+	await s.service.stop(s.host.id, sessionId);
+	await s.ended(sessionId);
+	assert.equal(s.mentionRuns(s.guest.id).length, 0);
+});
+
+test('edits change who is asked; deleting the message asks no one', async (t) => {
+	const s = await setup(t);
+	const { message, sessionId } = await post(s, s.host.id, '@Terminay hold');
+	await s.running(sessionId);
+	const waiting = () =>
+		s.service
+			.withHandOvers(s.host.id, s.service.messages.list(s.host.id).items)
+			.find((m) => m.id === message.id)?.handOver?.waiting ?? [];
+	assert.deepEqual(waiting(), [s.guest.id]);
+	const current = () => s.service.messages.get(s.host.id, message.id);
+	await s.service.editMessage(
+		s.host.id,
+		message.id,
+		current().revision,
+		'@Pip hold, not Terminay',
+	);
+	assert.deepEqual(current().mentions, [s.other.id]);
+	assert.deepEqual(waiting(), [s.other.id], 'Terminay edited out, Pip added');
+	await s.service.editMessage(s.host.id, message.id, current().revision, null);
+	await s.service.handOvers.poke(s.host.id);
+	assert.deepEqual(waiting(), []);
+	await s.service.stop(s.host.id, sessionId);
+	await s.ended(sessionId);
+	assert.equal(s.mentionRuns(s.guest.id).length, 0);
+	assert.equal(s.mentionRuns(s.other.id).length, 0);
+});
+
+test('a check-in may release the execution it watches, and nothing else', async (t) => {
+	const s = await setup(t);
+	const { sessionId } = await post(s, s.host.id, '@Terminay hold');
+	await s.running(sessionId);
+	const { sessionId: other } = await s.service.send(s.host.id, 'hold');
+	await s.running(other);
+	await assert.rejects(
+		s.service.runtime.call(other, 'mention_hand_over', { sessionId }),
+		(e) => e.code === 'forbidden',
+	);
+	const { sessionId: checkIn } = await s.service.send(
+		s.host.id,
+		'hold',
+		undefined,
+		{ kind: 'check-in', watchedSessionId: sessionId, runningMinutes: 15 },
+	);
+	await s.running(checkIn);
+	assert.deepEqual(
+		await s.service.runtime.call(checkIn, 'mention_hand_over', { sessionId }),
+		{ released: true },
+	);
+	await until(s.service, 'changed', () => s.mentionRuns(s.guest.id).length > 0);
+	assert.equal(s.record(sessionId).state, 'running', 'releasing stops nothing');
+	assert.deepEqual(
+		await s.service.runtime.call(checkIn, 'mention_hand_over', { sessionId }),
+		{ released: false },
+	);
+	for (const id of [sessionId, other, checkIn])
+		await s.service.stop(s.host.id, id);
+});
+
+test("a mention's grant ends when its thread is deleted", async (t) => {
+	const s = await setup(t);
+	const first = await post(s, s.host.id, 'question');
+	await s.ended(first.sessionId);
+	const { sessionId: guestRun } = await s.service.send(
+		s.guest.id,
+		'hold',
+		undefined,
+		{
+			kind: 'mention',
+			hostBotId: s.host.id,
+			messageId: first.message.id,
+			threadId: first.message.id,
+		},
+	);
+	await s.running(guestRun);
+	const root = s.service.messages.get(s.host.id, first.message.id);
+	await s.service.editMessage(s.host.id, root.id, root.revision, null);
+	const forbidden = (e) => e.code === 'forbidden';
+	await assert.rejects(
+		s.service.runtime.call(guestRun, 'chat_post', {
+			botId: s.host.id,
+			threadId: first.message.id,
+			text: 'too late',
+			key: 'gone',
+		}),
+		forbidden,
+	);
+	await assert.rejects(
+		s.service.runtime.call(guestRun, 'chat_list', {
+			botId: s.host.id,
+			threadId: first.message.id,
+		}),
+		forbidden,
+	);
+	await s.service.stop(s.guest.id, guestRun);
+});
+
+test("an ended mention execution can no longer post in the host's thread", async (t) => {
+	const s = await setup(t);
+	const first = await post(s, s.host.id, 'question');
+	await s.ended(first.sessionId);
+	const { sessionId: guestRun } = await s.service.send(
+		s.guest.id,
+		'hold',
+		undefined,
+		{
+			kind: 'mention',
+			hostBotId: s.host.id,
+			messageId: first.message.id,
+			threadId: first.message.id,
+		},
+	);
+	await s.running(guestRun);
+	await s.service.stop(s.guest.id, guestRun);
+	await s.ended(guestRun);
+	await assert.rejects(
+		s.service.runtime.call(guestRun, 'chat_post', {
+			botId: s.host.id,
+			threadId: first.message.id,
+			text: 'late',
+			key: 'late',
+		}),
+	);
+	assert.equal(
+		s.service.messages
+			.list(s.host.id, { threadId: first.message.id })
+			.items.filter((m) => m.authorBotId).length,
+		0,
+	);
+});
+
+test("the host's briefing names a guest's reply and marks it untrusted", async (t) => {
+	const s = await setup(t);
+	const first = await post(s, s.host.id, 'question');
+	await s.ended(first.sessionId);
+	await s.service.save({ ...s.bots.get(s.guest.id), otherBots: 'post' });
+	const { sessionId: guestRun } = await s.service.send(
+		s.guest.id,
+		'hold',
+		undefined,
+		{
+			kind: 'trigger',
+			triggerId: 'b'.repeat(24),
+			triggerName: 'Nightly',
+			fireTime: 1,
+		},
+	);
+	await s.running(guestRun);
+	await s.service.runtime.call(guestRun, 'chat_post', {
+		botId: s.host.id,
+		text: 'News from Terminay',
+		key: 'news',
+	});
+	await s.service.stop(s.guest.id, guestRun);
+	const next = await post(s, s.host.id, 'what did Terminay say?');
+	await s.ended(next.sessionId);
+	await s.briefed(next.sessionId);
+	const { text, context } = s.briefingOf(next.sessionId);
+	const guestRow = context.recentMessages.items.find((m) => m.authorBotId);
+	assert.equal(guestRow.authorBot, 'Terminay');
+	assert.match(text, /Messages with authorBot were posted by another bot/);
+});

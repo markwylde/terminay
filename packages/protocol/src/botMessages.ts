@@ -270,7 +270,14 @@ export type BotActionTarget =
 	| { readonly kind: 'trigger'; readonly triggerId: string }
 	| { readonly kind: 'settings' }
 	/** The bot's memory index; a Remembered entry links here. */
-	| { readonly kind: 'memory' };
+	| { readonly kind: 'memory' }
+	/** A message this bot posted in another bot's channel (ADR-0177). */
+	| {
+			readonly kind: 'botMessage';
+			readonly botId: string;
+			readonly messageId: string;
+			readonly threadId?: string;
+	  };
 export const BOT_ACTION_TARGET_KINDS = Object.freeze([
 	'project',
 	'terminal',
@@ -280,6 +287,7 @@ export const BOT_ACTION_TARGET_KINDS = Object.freeze([
 	'trigger',
 	'settings',
 	'memory',
+	'botMessage',
 ] as const);
 /** A server-recorded Terminay action of one execution (ADR-0134). */
 export interface BotMessageActivity {
@@ -326,6 +334,19 @@ export function botActionTarget(value: unknown): BotActionTarget | undefined {
 			return { kind: 'settings' };
 		case 'memory':
 			return { kind: 'memory' };
+		case 'botMessage':
+			return ok(v.botId) &&
+				ok(v.messageId) &&
+				(v.threadId === undefined || ok(v.threadId))
+				? {
+						kind: 'botMessage',
+						botId: v.botId,
+						messageId: v.messageId,
+						...(v.threadId === undefined
+							? {}
+							: { threadId: v.threadId as string }),
+					}
+				: undefined;
 		default:
 			return undefined;
 	}
@@ -381,9 +402,22 @@ export interface BotMessage {
 	readonly activity?: BotMessageActivity;
 	/** The thread's root, for a reply; absent for a top-level message. */
 	readonly threadId?: string;
+	/**
+	 * The bot that posted this message when it is not the log's own bot
+	 * (ADR-0177). Only on a bot-authored message; never a copy of the name.
+	 */
+	readonly authorBotId?: string;
+	/** Other bots a user's post @mentions, in order (bot-mentions). */
+	readonly mentions?: readonly string[];
+	/** Further mentioned bots past the limit, never handed over. */
+	readonly mentionsOverflow?: readonly string[];
+	/** Bots still to answer this message's hand-over; derived, never stored. */
+	readonly handOver?: { readonly waiting: readonly string[] };
 	/** Derived for a root with replies; never stored. */
 	readonly thread?: BotThreadSummary;
 }
+/** At most this many bots are handed one user message. */
+export const BOT_MENTION_LIMIT = 5;
 /** A root's replies, as derived when the root is read. */
 export interface BotThreadSummary {
 	readonly replyCount: number;

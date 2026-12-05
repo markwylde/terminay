@@ -13,6 +13,7 @@ import type {
 	BotEngineStatus,
 	BotEnvironmentOverview,
 	BotEnvironmentState,
+	BotOtherBots,
 	BotPermission,
 	BotProfile,
 	BotSessionRecord,
@@ -296,12 +297,29 @@ export function remembersRules(
 	return bot.rememberRules !== false;
 }
 
-/** Inspecting other bots is off unless the profile turns it on (ADR-0138). */
-export function canInspectOtherBots(
-	bot: Pick<BotProfile, 'inspectOtherBots'>,
-): boolean {
-	return bot.inspectOtherBots === true;
+/** A bot's Other bots level; missing reads as Can't see them (ADR-0177). */
+export function otherBotsLevel(
+	bot: Pick<BotProfile, 'otherBots'>,
+): BotOtherBots {
+	return bot.otherBots === 'read' || bot.otherBots === 'post'
+		? bot.otherBots
+		: 'none';
 }
+/** The Other bots choice's labels, in menu order. */
+export const OTHER_BOTS_LABELS: Readonly<Record<BotOtherBots, string>> = {
+	none: "Can't see them",
+	read: 'Can read them',
+	post: 'Can read them and post',
+};
+/** What the chosen level allows, said beside the choice. */
+export const OTHER_BOTS_EXPLANATIONS: Readonly<Record<BotOtherBots, string>> = {
+	none: 'The bot cannot read or post to other bots.',
+	read: 'The bot can read the config, sessions, output, chats and triggers of every other bot on this server, including anything written in that content, and cannot change them.',
+	post: "The bot can read the config, sessions, output, chats and triggers of every other bot on this server, and post in any other bot's channel, top level or in a thread. Its posts start no session.",
+};
+/** Said below the choice, whatever the level. */
+export const OTHER_BOTS_MENTION_NOTE =
+	"Whatever the level, a bot you @mention in another bot's channel can read that one thread and reply in it once.";
 
 /** How many failures a failure investigation covers, listed or only counted. */
 function failureCount(origin: BotSessionRecord['origin']): number {
@@ -428,6 +446,7 @@ export function sessionTitle(session: BotSessionRecord): string {
 	if (session.origin.kind === 'check-in')
 		return `Check-in at ${session.origin.runningMinutes} minutes`;
 	if (session.origin.kind === 'remember') return 'Remember rules';
+	if (session.origin.kind === 'mention') return 'Mentioned in another channel';
 	if (session.origin.kind !== 'chat') return session.origin.triggerName;
 	const text = session.queuedMessage?.text?.trim();
 	if (text) return text.length > 80 ? `${text.slice(0, 79)}…` : text;
@@ -447,6 +466,7 @@ export const SESSION_ORIGIN_FILTER_LABELS: Readonly<
 	failure: 'Failure',
 	'check-in': 'Check-in',
 	remember: 'Remember',
+	mention: 'Mention',
 };
 /** The short chip on a session row. */
 export const SESSION_ORIGIN_CHIPS: Readonly<Record<SessionOrigin, string>> = {
@@ -456,6 +476,7 @@ export const SESSION_ORIGIN_CHIPS: Readonly<Record<SessionOrigin, string>> = {
 	failure: 'Investigate',
 	'check-in': 'Check-in',
 	remember: 'Remember',
+	mention: 'Mention',
 };
 /** What started a session, as its detail view says it. */
 export function sessionOriginLabel(origin: BotSessionRecord['origin']): string {
@@ -472,6 +493,8 @@ export function sessionOriginLabel(origin: BotSessionRecord['origin']): string {
 			return `Trigger · ${origin.triggerName}`;
 		case 'remember':
 			return 'Remember rules';
+		case 'mention':
+			return 'Mentioned in another channel';
 	}
 }
 export const FAILURE_KIND_LABELS: Readonly<

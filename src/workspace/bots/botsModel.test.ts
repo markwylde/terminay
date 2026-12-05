@@ -234,6 +234,7 @@ test('failure investigations have their own filter, chip, label and title', () =
 		'failure',
 		'check-in',
 		'remember',
+		'mention',
 	]);
 	assert.equal(SESSION_ORIGIN_FILTER_LABELS.failure, 'Failure');
 	assert.equal(SESSION_ORIGIN_CHIPS.failure, 'Investigate');

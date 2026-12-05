@@ -64,6 +64,13 @@ export type BotSignIn =
 	  }
 	| { readonly kind: 'none' };
 export type BotApprovalMode = 'autonomous' | 'ask';
+/** A bot's access to other bots (ADR-0177). */
+export type BotOtherBots = 'none' | 'read' | 'post';
+export const BOT_OTHER_BOTS: readonly BotOtherBots[] = Object.freeze([
+	'none',
+	'read',
+	'post',
+]);
 export type BotAvatarStyle = 'critter' | 'character';
 export interface BotProfile {
 	readonly enabled?: boolean;
@@ -87,10 +94,11 @@ export interface BotProfile {
 	 */
 	readonly terminayMcpAccess?: boolean;
 	/**
-	 * Let this bot's executions read other bots on this server through the
-	 * read-only inspection tools (ADR-0138). Missing reads as false.
+	 * What this bot's executions may do with other bots on this server
+	 * (ADR-0177): nothing, read them (ADR-0138), or read them and post in
+	 * their channels. Missing reads as 'none'.
 	 */
-	readonly inspectOtherBots?: boolean;
+	readonly otherBots?: BotOtherBots;
 	/**
 	 * After each message the user sends, run a tool-less remember execution
 	 * that may add one rule to the memory index (ADR-0152). Missing reads as
@@ -147,6 +155,15 @@ export type BotSessionOrigin =
 			readonly kind: 'remember';
 			/** The user-authored message the pass reads for a rule. */
 			readonly messageId: string;
+	  }
+	| {
+			/** A mentioned bot answering in another bot's thread (bot-mentions). */
+			readonly kind: 'mention';
+			readonly hostBotId: string;
+			/** The user message that mentioned this bot. */
+			readonly messageId: string;
+			/** The thread the hand-over answers in. */
+			readonly threadId: string;
 	  };
 export type BotTriggerOrigin = Extract<
 	BotSessionOrigin,
