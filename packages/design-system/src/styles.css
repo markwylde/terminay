@@ -2099,8 +2099,7 @@ textarea.tds-input {
 	/* A part on a rounded card's top or bottom takes the card's corners, so
 	   its focus ring follows them instead of being clipped square. A part
 	   wrapped in a list (a row in its item) is reached through the wrappers;
-	   what is inside a part (a switch, a button, code) keeps its own shape,
-	   because a part's padding keeps it off the card's edge. */
+	   what is inside a part (a switch, a button, code) keeps its own shape. */
 	.tds-card > :first-child,
 	.tds-card
 		> :first-child:not(:is(.tds-row, .tds-find, .tds-field, .tds-choice-field, .tds-card-part, .tds-actions, .tds-empty, .tds-banner, .tds-code, .tds-col-heads))
