@@ -531,6 +531,34 @@ test('a holder that cannot be started is reported as failed, with the manual com
 	assert.equal(f.service.displayEnvironment(), undefined);
 });
 
+test('asking to turn on a desktop that failed to start stops that holder and starts a fresh one', async (t) => {
+	const options = {
+		holderState: { phase: 'failed', display: 786, generation: 0, reason: 'The display server did not start.' },
+	};
+	const f = await fixture(t, options);
+	await f.service.start();
+	const a = f.context('a');
+	assert.equal((await f.query(op.status, a)).status.state, 'failed');
+	// Asking for the status again does not restart it: only an explicit ask does.
+	assert.equal((await f.query(op.status, a)).status.state, 'failed');
+	assert.equal(f.holders.length, 1);
+	options.holderState = { phase: 'running', display: 786, generation: 1 };
+	const status = (await f.command(op.enable, a, {})).result.status;
+	assert.equal(f.holders[0].stops, 1);
+	assert.equal(f.holders.length, 2);
+	assert.equal(status.state, 'ready');
+	assert.equal(status.display, 786);
+});
+
+test('turning on a desktop that is running leaves its holder alone', async (t) => {
+	const f = await fixture(t);
+	await f.service.start();
+	const status = (await f.command(op.enable, f.context('a'), {})).result.status;
+	assert.equal(status.state, 'ready');
+	assert.equal(f.holders[0].stops, 0);
+	assert.equal(f.holders.length, 1);
+});
+
 test('stopping the server leaves the desktop running', async (t) => {
 	const f = await fixture(t);
 	await f.service.start();

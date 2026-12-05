@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { withoutServerDesktop } from './fixtures/without-server-desktop.mjs';
 
 test('standalone settings migration preserves the raw source and safely retries after an existing backup', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-settings-migration-'));
@@ -22,6 +23,7 @@ test('standalone settings migration preserves the raw source and safely retries 
 		// Models a crash after the recoverable backup was written but before the
 		// canonical replacement committed. Retry must not overwrite that backup.
 		await writeFile(backupPath, JSON.stringify(priorBackup));
+		await withoutServerDesktop(dataRoot);
 		child = spawn(
 			process.execPath,
 			[

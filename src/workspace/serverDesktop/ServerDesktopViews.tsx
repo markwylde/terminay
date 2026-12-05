@@ -281,7 +281,9 @@ export function ServerDesktopStateView({
 							type="button"
 							className={action === 'check' ? 'server-desktop__primary' : ''}
 							disabled={busy}
-							onClick={actions.onCheckAgain}
+							// A failed start is started again; a missing program is looked
+							// for again.
+							onClick={action === 'check' ? actions.onTurnOn : actions.onCheckAgain}
 							data-server-desktop-action="check"
 						>
 							<RefreshCw size={13} aria-hidden="true" />{' '}

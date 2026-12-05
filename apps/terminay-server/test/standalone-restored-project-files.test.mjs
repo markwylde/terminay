@@ -13,6 +13,7 @@ import {
 	WebSocketByteTransport,
 } from '@terminay/client-core';
 import { WebSocket } from 'ws';
+import { withoutServerDesktop } from './fixtures/without-server-desktop.mjs';
 
 // A restored project's files stay reachable after the server restarts: the
 // standalone server binds every restored project's root before the restore,
@@ -22,6 +23,7 @@ import { WebSocket } from 'ws';
 // depends on it.
 
 async function startServer(root) {
+	await withoutServerDesktop(join(root, 'data'));
 	const child = spawn(
 		process.execPath,
 		[

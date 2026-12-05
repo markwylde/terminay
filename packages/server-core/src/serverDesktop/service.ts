@@ -408,8 +408,12 @@ export class ServerDesktopService {
 
 	// ---- on and off ----
 
+	/** Turn the desktop on, or start it again after it failed to start: a
+	 * holder that has given up is stopped so the next look starts a fresh one. */
 	private async enable(): Promise<ServerDesktopStatus> {
 		await rm(serverDesktopOffRecord(this.options.dataRoot), { force: true });
+		if (this.holder?.alive && this.holder.state.phase === 'failed')
+			await this.stopHolder();
 		return this.refresh();
 	}
 

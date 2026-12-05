@@ -31,10 +31,11 @@ export function xauthorityEntry(display: number, cookie: Uint8Array): Buffer {
 	]);
 }
 
-/** The cookie for `display` in an `.Xauthority` file's bytes, if present. */
+/** The cookie for `display` in an `.Xauthority` file's bytes, if present;
+ * with no display, the first cookie for any display. */
 export function readXauthorityCookie(
 	file: Uint8Array,
-	display: number,
+	display?: number,
 ): Buffer | undefined {
 	const bytes = Buffer.from(file);
 	let at = 0;
@@ -54,7 +55,10 @@ export function readXauthorityCookie(
 			const number = field().toString();
 			const name = field().toString();
 			const data = field();
-			if (number === String(display) && name === COOKIE_NAME)
+			if (
+				(display === undefined || number === String(display)) &&
+				name === COOKIE_NAME
+			)
 				return Buffer.from(data);
 		}
 	} catch {

@@ -47,3 +47,13 @@ On a phone each row becomes a title and one line of details, most useful first. 
 - **Do:** Phone: **Title, then details.** Wide: **Columns,** with numbers lined up.
 - **Don't:** **A grid of boxes** and numbers that do not line up.
 - **Checked by:** component
+
+## 63. Pin a notice flush, and let its words lead
+
+A notice pinned over a scrolling list sits flush under the header and runs to both edges of its pane. No gap above it shows text sliding past. Its mark and words start on the ruler.
+
+When the notice leads to one place, the whole notice is the button: pressing its words goes there. No Open beside it. Any rarer action, such as marking everything read, belongs in the page's menu.
+
+- **Do:** **Flush under the header,** and the words open what they count.
+- **Don't:** **A gap above the band** where text scrolls past, and **Open and Mark all read** beside words that could do it alone.
+- **Checked by:** test

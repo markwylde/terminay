@@ -5,7 +5,7 @@ description: Terminay's UI rules and shared components. Use before writing or ch
 
 # Terminay UI
 
-Every screen is built from `@terminay/design-system` and follows 62 written rules. Read the chapter that covers what you are changing before you write anything. The rules are the source; this file only says where to look.
+Every screen is built from `@terminay/design-system` and follows 63 written rules. Read the chapter that covers what you are changing before you write anything. The rules are the source; this file only says where to look.
 
 ## The rules
 
@@ -16,7 +16,7 @@ Every screen is built from `@terminay/design-system` and follows 62 written rule
 | `packages/design-system/rules/3-controls-and-overlays.md` (27-38) | menus, choices, dialogs, saving, search, icons |
 | `packages/design-system/rules/4-states-and-words.md` (39-47) | status, loading, empty, errors, offline, sizes, times, verbs |
 | `packages/design-system/rules/5-terminals-and-workspace.md` (48-57) | terminals, workspace tabs, trees, splits, status bar, windows |
-| `packages/design-system/rules/6-long-content.md` (58-62) | code, logs, chat, diffs, tables |
+| `packages/design-system/rules/6-long-content.md` (58-63) | code, logs, chat, diffs, tables |
 
 Each rule has a **Do**, a **Don't** and what checks it. `npm run design-system` opens the kitchen sink: every component in every state at any width, and the rules drawn as pictures.
 
@@ -64,5 +64,5 @@ A piece used in one place may stay where it is. A piece used in two belongs in t
 - `npx turbo run test:ci --filter=@terminay/design-system` for formatters, rules and coverage of the kitchen sink.
 - `npm run test:e2e -- e2e/design-system.spec.ts` measures every part's left edge from 320 to 1440px, for touch and mouse.
 - `npm run check:ui` counts native selects, browser dialogs, raw colours, window breakpoints and raw layers in `src/`. A count may fall, never rise; record a fall with `npm run check:ui -- --update`.
-- Every pull request gets a "Check UI Adherence" review of its changed lines against these rules. Fix what it marks "Must fix".
+- Every pull request gets a "Review UI against the rules" review: Claude opens the screens the change touches in the built app and checks them, and its changed lines, against these rules. Fix what it marks "Must fix".
 - Look at it at 390px with touch and at 960px with a mouse before you call it done.
