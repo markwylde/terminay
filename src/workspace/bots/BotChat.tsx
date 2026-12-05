@@ -1092,6 +1092,7 @@ export function BotChat({
 				<BotComposer
 					client={client}
 					botId={bot.id}
+					mentionBots={otherBots}
 					draft={draft}
 					onDraftChange={onDraftChange}
 					label={`Message ${bot.name}`}

@@ -319,9 +319,42 @@ When a mentioned bot is due and cannot be dispatched, because it was deleted, is
 
 ### Requirement: Mentions are shown in the message
 
-The transcript and the thread panel SHALL show each recorded mention in a user's message as the mentioned bot's name, set apart from the surrounding text. A message whose hand-over is waiting SHALL show which bots are still to run. A mention of a bot that has since been deleted SHALL show as plain text.
+The transcript and the thread panel SHALL set apart each recorded mention in a user's message where it is written in the text, as the `@Name` the user wrote. They SHALL NOT repeat the mentions anywhere else in the message. Only bots the server recorded as mentioned SHALL be set apart, found by their current names. A mention of a bot that has since been deleted, or whose name no longer matches the text, SHALL show as plain text. A message whose hand-over is waiting SHALL show which bots are still to run.
 
 #### Scenario: Waiting bots are shown
 
 - **WHEN** a user's message mentions Terminay and Quackie's execution for it is still running
-- **THEN** the message shows "@Terminay" set apart and says Terminay is waiting to answer
+- **THEN** "@Terminay" is set apart inside the message's text, and the message says Terminay is waiting to answer
+
+#### Scenario: Deleted bot
+
+- **WHEN** a user's message mentioned Terminay and Terminay has since been deleted
+- **THEN** "@Terminay" shows as plain text in the message
+
+### Requirement: Picking a bot to mention
+
+Chat's composer and the thread panel's composer SHALL offer the server's other bots as the user types a mention. Typing `@` at the start of the text or after whitespace or `([{` SHALL open a list of bots that opens upwards, joined to the composer's box. The list SHALL narrow as the user types after the `@`. It SHALL put names starting with the typed text first, then names with a word starting with it, then names containing it. It SHALL show at most eight bots and never the host. It SHALL close when nothing matches, when the text after the `@` reaches a new line, and when focus leaves the composer.
+
+While the list is open, focus SHALL stay in the text. Up and Down SHALL move through the bots. Enter or Tab SHALL pick the active bot, and so SHALL a click. Escape SHALL close the list without changing the text and without closing anything else; the list stays closed for that `@`. Picking a bot SHALL replace the typed `@` text with `@Name` and a space, and put the caret after them, so the user keeps writing. Enter with the list closed SHALL send as before.
+
+In the composer, every `@Name` of another bot SHALL be set apart where it is written, by the same rules the server uses to record mentions, whether it was picked or typed in full. Backspace with the caret just after a mention SHALL remove the whole mention.
+
+#### Scenario: Pick with the keyboard
+
+- **WHEN** the user types "@" in Quackie's composer, presses Down, then Enter
+- **THEN** the second bot in the list is written as "@Name " and the caret is after the space, and nothing is sent
+
+#### Scenario: Narrow by typing
+
+- **WHEN** the user types "@ow" with bots named Owl, Night Owl and Terminay
+- **THEN** the list shows Owl, then Night Owl, and not Terminay
+
+#### Scenario: Escape
+
+- **WHEN** the list is open and the user presses Escape
+- **THEN** the list closes, the text is unchanged and the composer stays open
+
+#### Scenario: Remove a mention
+
+- **WHEN** the caret is just after "@Owl" in the composer and the user presses Backspace
+- **THEN** "@Owl" is removed as a whole

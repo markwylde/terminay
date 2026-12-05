@@ -108,7 +108,13 @@ UI: in `BotAgentPanel.tsx` the switch becomes a `Choice` from the design system,
 
 ### 11. Transcript
 
-`transcriptModel.ts` and `BotTranscript.tsx` / `BotThreadPanel.tsx` choose the avatar and name from `authorBotId` when present, resolved against `useServerBots`, which is the same subscription the Bots rail uses. Renames therefore apply on the next bot-list invalidation. An ID missing from a loaded list shows "Deleted bot", and an unloaded list shows "Bot", both with a neutral avatar. Messages never carry a copy of the name. Mentions are rendered by splitting the user text at the recorded names, shown as a token style from the design system. The message footer shows "Terminay is waiting to answer" from a `handOver` summary that the message list projection derives from the hand-over state.
+`transcriptModel.ts` and `BotTranscript.tsx` / `BotThreadPanel.tsx` choose the avatar and name from `authorBotId` when present, resolved against `useServerBots`, which is the same subscription the Bots rail uses. Renames therefore apply on the next bot-list invalidation. An ID missing from a loaded list shows "Deleted bot", and an unloaded list shows "Bot", both with a neutral avatar. Messages never carry a copy of the name. Mentions are set apart inside the user's text, never in a row of their own. The text is split by `findBotMentions` from `@terminay/protocol`, the same scanner the server records mentions with, run over only the recorded bots under their current names. A deleted bot, or a renamed one whose old name is in the text, is left as plain text. The message footer shows "Terminay is waiting to answer" from a `handOver` summary that the message list projection derives from the hand-over state.
+
+### 12. Composer picker
+
+Typing `@` opens a list as Slack and Teams do. The composer stays a plain `<textarea>`, so typing, IME, undo, paste and the draft store keep working unchanged. A layer behind the textarea draws the same text with each `@Name` set apart. Once the text holds a mention, the textarea's own glyphs turn transparent while its caret and selection stay visible, and the two scroll together. A rich-text editor would give atomic tokens for free, but it would replace the composer's tested input, draft and paste handling for one feature. The highlight uses the shared scanner, so what is set apart is what the server hands over. Backspace just after a mention removes it whole, which is the one atomic behaviour users expect.
+
+The list is a `listbox` that the textarea controls as a `combobox`, with `aria-activedescendant`. Focus never leaves the text, so the design system's `Popup` (which takes focus and puts a scrim behind it) does not fit. The list is placed in the composer's form and opens upwards from its top edge. It has the same fill and one outline with the box, with no gap or caret, which is rule 27's joined shape. Escape closes only the list, and stops there.
 
 ## Risks / Trade-offs
 

@@ -7,12 +7,7 @@ import {
 	otherBotsLevel,
 	sessionOriginLabel,
 } from './botsModel.ts';
-import {
-	botNames,
-	guestAuthor,
-	mentionNames,
-	waitingLabel,
-} from './threadModel.ts';
+import { botNames, guestAuthor, waitingLabel } from './threadModel.ts';
 
 // Guest posts, mentions and the Other bots level (bot-mentions).
 
@@ -75,12 +70,4 @@ test('a mention session says where it came from', () => {
 			threadId: 'a'.repeat(24),
 		}),
 	);
-});
-
-test('a mention of a deleted bot is plain text, not set apart', () => {
-	const bots = [bot('bbbb00000000', 'Pip')];
-	assert.deepEqual(mentionNames(['aaaa00000000', 'bbbb00000000'], bots), [
-		'Pip',
-	]);
-	assert.deepEqual(mentionNames(['bbbb00000000'], undefined), []);
 });

@@ -198,22 +198,6 @@ export function botNames(
 	return ids.map((id) => guestAuthor(id, bots).name);
 }
 
-/**
- * The names a message's mentions are shown with, set apart. A bot deleted
- * since is left as the plain text it was written as; none are shown before
- * the bot list loads.
- */
-export function mentionNames(
-	ids: readonly string[],
-	bots: readonly BotProfile[] | undefined,
-): string[] {
-	if (bots === undefined) return [];
-	return ids.flatMap((id) => {
-		const bot = bots.find((b) => b.id === id);
-		return bot ? [bot.name] : [];
-	});
-}
-
 /** "Terminay is waiting to answer", "Terminay and Pip are waiting to answer". */
 export function waitingLabel(names: readonly string[]): string | undefined {
 	if (!names.length) return undefined;

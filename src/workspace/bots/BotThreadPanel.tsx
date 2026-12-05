@@ -445,6 +445,7 @@ export function BotThreadPanel({
 				key={rootId}
 				client={client}
 				botId={bot.id}
+				mentionBots={bots}
 				threadId={rootId}
 				draft={draft}
 				onDraftChange={onDraftChange}

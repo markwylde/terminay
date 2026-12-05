@@ -2130,13 +2130,70 @@ test.describe('Home: Bots', () => {
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
 		await createBot(mainWindow, 'Owl');
+		await createBot(mainWindow, 'Night Owl', 'none');
 		const tab = await chat(await createBot(mainWindow, 'Quackie'));
 		const transcript = tab.locator('[data-terminay-bot-transcript]').first();
-		await send(tab, '@Owl can you tell us how you set up the nightly job');
+		// Typing @ opens the picker above the composer; the host is never offered.
+		const composer = tab.locator('[data-terminay-bot-composer]');
+		await composer.click();
+		await composer.pressSequentially('@');
+		const picker = tab.locator('[data-terminay-bot-mention-picker]');
+		await expect(picker).toBeVisible();
+		await expect(
+			picker.locator('[data-terminay-bot-mention-option="Quackie"]'),
+		).toHaveCount(0);
+		// Typing narrows it: names starting with "ow" first.
+		await composer.pressSequentially('ow');
+		await expect(picker.locator('[role="option"]')).toHaveText([
+			'Owl',
+			'Night Owl',
+		]);
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('mention-picker-open.png'),
+			animations: 'disabled',
+		});
+		// Escape closes only the list, and it stays closed for that @.
+		await composer.press('Escape');
+		await expect(picker).toHaveCount(0);
+		await expect(composer).toHaveValue('@ow');
+		await composer.pressSequentially('l');
+		await expect(picker).toHaveCount(0);
+		// Starting again: Down then Up comes back to Owl, and Enter picks it.
+		await composer.fill('');
+		await composer.pressSequentially('@ow');
+		await expect(picker).toBeVisible();
+		await composer.press('ArrowDown');
+		await composer.press('ArrowUp');
+		await composer.press('Enter');
+		await expect(picker).toHaveCount(0);
+		await expect(composer).toHaveValue('@Owl ');
+		// Backspace just after a mention removes it whole.
+		await composer.press('Backspace');
+		await composer.press('Backspace');
+		await expect(composer).toHaveValue('');
+		// Tab picks too, and the user keeps writing.
+		await composer.pressSequentially('@Ow');
+		await composer.press('Tab');
+		await composer.pressSequentially(
+			'can you tell us how you set up the nightly job',
+		);
+		await expect(composer).toHaveValue(
+			'@Owl can you tell us how you set up the nightly job',
+		);
+		await expect(tab.locator('.bots-composer__mention')).toHaveText('@Owl');
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('mention-composer-inline.png'),
+			animations: 'disabled',
+		});
+		await composer.press('Enter');
 
-		// The message shows who it mentions, set apart from its text.
+		// The message sets the mention apart where it is written, not in a row.
 		const userMessage = transcript.locator(':scope > .bots-msg').first();
-		await expect(userMessage.locator('.bots-msg__mention')).toHaveText('@Owl');
+		const body = userMessage.locator('.bots-msg__body--plain');
+		await expect(body.locator('.bots-msg__mention')).toHaveText('@Owl');
+		await expect(body).toHaveText(
+			'@Owl can you tell us how you set up the nightly job',
+		);
 		await expect(transcript).toContainText('secret', { timeout: 30_000 });
 
 		// Owl runs once Quackie has ended, and answers in the message's thread.

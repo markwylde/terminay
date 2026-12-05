@@ -43,10 +43,10 @@ import {
 import { saveDownload } from '../../host/nativeActions';
 import { BotAvatar } from './BotAvatar';
 import { attachmentView, formatPlaybackTime } from './botsModel';
+import { mentionPieces, sentMentionSpans } from './mentionPicker';
 import {
 	botNames,
 	guestAuthor,
-	mentionNames,
 	type MessageMeta,
 	replyCountLabel,
 	waitingLabel,
@@ -786,7 +786,11 @@ export const BotTranscript = memo(function BotTranscript({
 						<MessageHead who="You" at={at} />
 						{block.item.text ? (
 							<div className="bots-msg__body bots-msg__body--plain">
-								{block.item.text}
+								<MentionText
+									text={block.item.text}
+									mentions={meta?.get(block.item.key)?.mentions ?? []}
+									bots={bots}
+								/>
 							</div>
 						) : null}
 						{block.item.attachments?.some(
@@ -808,10 +812,6 @@ export const BotTranscript = memo(function BotTranscript({
 							load={attachmentLoader}
 						/>
 						<MentionNotes
-							mentions={mentionNames(
-								meta?.get(block.item.key)?.mentions ?? [],
-								bots,
-							)}
 							waiting={waitingLabel(
 								botNames(
 									meta?.get(block.item.key)?.handOver?.waiting ?? [],
@@ -1341,28 +1341,42 @@ export function PlanList({
 	);
 }
 
-/** A user message's mentions, set apart, and who is still to answer it. */
-function MentionNotes({
+/** A user message's text with each recorded mention set apart in place. */
+function MentionText({
+	text,
 	mentions,
-	waiting,
-}: Readonly<{ mentions: readonly string[]; waiting: string | undefined }>) {
-	if (!mentions.length && waiting === undefined) return null;
+	bots,
+}: Readonly<{
+	text: string;
+	mentions: readonly string[];
+	bots: readonly BotProfile[] | undefined;
+}>) {
+	const spans = sentMentionSpans(text, mentions, bots);
+	if (!spans.length) return text;
+	return mentionPieces(text, spans).map((piece, index) =>
+		piece.mention ? (
+			<span
+				// Pieces only move when the text does.
+				key={`${index}:${piece.mention}`}
+				className="bots-msg__mention"
+				data-terminay-bot-mention={piece.mention}
+			>
+				{piece.text}
+			</span>
+		) : (
+			<Fragment key={`${index}:text`}>{piece.text}</Fragment>
+		),
+	);
+}
+
+/** Who is still to answer a user message's mentions. */
+function MentionNotes({ waiting }: Readonly<{ waiting: string | undefined }>) {
+	if (waiting === undefined) return null;
 	return (
-		<div
-			className="bots-msg__mentions"
-			data-terminay-bot-mentions={mentions.length}
-		>
-			{mentions.map((name, index) => (
-				// Names can repeat as placeholders, so the position keys them.
-				<span key={`${index}:${name}`} className="bots-msg__mention">
-					@{name}
-				</span>
-			))}
-			{waiting === undefined ? null : (
-				<span className="bots-msg__waiting" data-terminay-bot-waiting="true">
-					{waiting}
-				</span>
-			)}
+		<div className="bots-msg__mentions">
+			<span className="bots-msg__waiting" data-terminay-bot-waiting="true">
+				{waiting}
+			</span>
 		</div>
 	);
 }
