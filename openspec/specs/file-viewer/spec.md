@@ -282,6 +282,12 @@ Save SHALL declare the expected disk revision and write atomically using a tempo
 - **WHEN** the bounded write fails
 - **THEN** the disk bytes and the retained draft are unchanged
 
+#### Scenario: Save of a file name at the platform's name limit
+
+- **WHEN** a user saves a file whose name is at the platform's maximum name length
+- **THEN** the save succeeds
+- **AND** the target holds the saved content with no temporary file left beside it
+
 ### Requirement: Saving through a symbolic link keeps the link
 
 A save of a file opened through a symbolic link SHALL write the content to the link's canonical target inside the authorized root and SHALL leave the link, and every link in a chain of links, in place. The atomic temporary file SHALL replace the target, never the link. Opening a path whose link is dangling, or whose target lies outside the authorized root, SHALL fail and SHALL leave the link unchanged.
