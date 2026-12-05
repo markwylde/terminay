@@ -132,8 +132,10 @@ Alternatives considered:
   round-trip large and Unicode-heavy results through `encodeFrame` and
   `decodeFrame`.
 - [Measuring each result costs one extra canonical encode] → Only results
-  larger than a cheap length estimate are measured exactly, and `forge.list`
-  measures at most once per removed item.
+  for clients that opted in are measured, and only once each. A JSON result
+  is at most 64 KB unless it spills, so the encode is small next to the
+  frame encode that follows. `forge.list` measures once per page plus once
+  per held-back item.
 - [Removing items from the page's tail could reorder or skip items] → Items
   go back to the front of their own stream's buffer in reverse removal order.
   A test pages through a large fixture and checks the concatenation matches
