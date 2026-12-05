@@ -88,6 +88,40 @@ export const MAX_TERMINAL_HYDRATION_QUEUE_BYTES = 4 * 1024 * 1024;
  */
 export const TERMINAL_ACKNOWLEDGEMENT_INTERVAL_MS = 16;
 
+/**
+ * How long the client waits on the replies that stand between a terminal and
+ * its next attachment. Each of these used to wait forever, so one lost reply
+ * froze a terminal and made every Retry on that client a no-op until the
+ * window was reloaded (#879).
+ */
+export interface TerminalClientTimings {
+	/** A coalesced rendering acknowledgement with no reply fails after this. */
+	readonly acknowledgementDeadlineMs: number;
+	/** A re-attach waits at most this long for the replaced attachment's
+	 * acknowledgement flush and detach, answered or not, before it asks the
+	 * server. The server retires the replaced attachment on attach anyway. */
+	readonly priorOperationWaitMs: number;
+	/** Injected so tests can stand in for a suspended client. */
+	readonly now?: () => number;
+}
+
+export const DEFAULT_TERMINAL_CLIENT_TIMINGS: TerminalClientTimings =
+	Object.freeze({
+		acknowledgementDeadlineMs: 30_000,
+		priorOperationWaitMs: 2_000,
+	});
+
+/** A deadline timer this late fired across a suspension of the client. */
+const SUSPENSION_LATENESS_MS = 1_000;
+
+/** Raised when a terminal acknowledgement got no reply within its deadline. */
+export class TerminalAcknowledgementTimeoutError extends Error {
+	constructor() {
+		super('The terminal stopped responding. Retry to reconnect.');
+		this.name = 'TerminalAcknowledgementTimeoutError';
+	}
+}
+
 /** The exact server/project/session identity carried by every terminal call. */
 export interface TerminalClientIdentity {
 	readonly serverId: string;
@@ -413,8 +447,13 @@ interface MutableAttachment {
 export class TerminayTerminalClient {
 	private readonly attachments = new Map<string, MutableAttachment>();
 	private readonly openingAttachments = new Map<string, Promise<void>>();
+	private readonly timings: TerminalClientTimings;
 
-	constructor(private readonly transport: TerminalClientTransport) {
+	constructor(
+		private readonly transport: TerminalClientTransport,
+		timings: Partial<TerminalClientTimings> = {},
+	) {
+		this.timings = { ...DEFAULT_TERMINAL_CLIENT_TIMINGS, ...timings };
 		// Live attachment state, read at snapshot time. For a frozen terminal the
 		// decisive question is whether this display still believes it is attached
 		// and how far behind its acknowledged position has fallen.
@@ -695,6 +734,46 @@ export class TerminayTerminalClient {
 		}
 	}
 
+	/** True when `promise` settles within `ms`; false once `ms` has passed. */
+	private settlesWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
+		return new Promise((resolve) => {
+			const cancel = this.startDeadline(ms, () => resolve(false));
+			promise.then(
+				() => {
+					cancel();
+					resolve(true);
+				},
+				() => {
+					cancel();
+					resolve(true);
+				},
+			);
+		});
+	}
+
+	/**
+	 * A deadline that counts only time this client was running (ADR-0041). A
+	 * timer that fires well after it was due found the client suspended; it
+	 * re-arms so the peer gets a fresh deadline rather than being blamed for
+	 * the sleep. Detecting that adds no timer.
+	 */
+	private startDeadline(ms: number, onExpire: () => void): () => void {
+		const now = this.timings.now ?? (() => Date.now());
+		let armedAt = now();
+		let timer: ReturnType<typeof setTimeout>;
+		const fire = () => {
+			const lateBy = now() - armedAt - ms;
+			if (lateBy > SUSPENSION_LATENESS_MS) {
+				armedAt = now();
+				timer = setTimeout(fire, ms);
+				return;
+			}
+			onExpire();
+		};
+		timer = setTimeout(fire, ms);
+		return () => clearTimeout(timer);
+	}
+
 	/** Complete the attach, subscription, and optional binary hydration as one
 	 * same-session critical section. A replacement attach must not invalidate
 	 * the prior attachment's one-use checkpoint while it is still in flight. */
@@ -707,8 +786,21 @@ export class TerminayTerminalClient {
 		// A prior attachment the server has already ended — its terminal moved to
 		// another project and back, or the server restarted — cannot be detached,
 		// and has nothing left to release. It must not stop this display opening.
-		if (prior !== undefined)
-			await this.detachMutable(prior).catch(() => undefined);
+		// The server retires the prior attachment when this one attaches, so a
+		// lost reply to its cleanup must not stop this display opening either.
+		if (
+			prior !== undefined &&
+			!(await this.settlesWithin(
+				this.detachMutable(prior),
+				this.timings.priorOperationWaitMs,
+			))
+		)
+			recordTerminalStreamDiagnostic('prior_operation_abandoned', {
+				operation: 'detach',
+				attachmentId: prior.id,
+				sessionId: prior.identity.sessionId,
+				waitedMs: this.timings.priorOperationWaitMs,
+			});
 		// A reconnect states the position it actually rendered, or asks for a
 		// fresh presentation. There is deliberately no remembered watermark to
 		// fall back on: resuming from a cursor this display never reached is
@@ -1024,7 +1116,19 @@ export class TerminayTerminalClient {
 		mutable.detached = (async () => {
 			// Detach supersedes delivery progress. Pending callers already receive
 			// an acknowledgement failure; cleanup must still release the attachment.
-			await this.flushAcknowledgement(mutable).catch(() => undefined);
+			// A lost acknowledgement reply must not hold the detach open.
+			if (
+				!(await this.settlesWithin(
+					this.flushAcknowledgement(mutable),
+					this.timings.priorOperationWaitMs,
+				))
+			)
+				recordTerminalStreamDiagnostic('prior_operation_abandoned', {
+					operation: 'acknowledgement_flush',
+					attachmentId: mutable.id,
+					sessionId: mutable.identity.sessionId,
+					waitedMs: this.timings.priorOperationWaitMs,
+				});
 			recordTerminalStreamDiagnostic('detached', {
 				attachmentId: mutable.id,
 				sessionId: mutable.identity.sessionId,
@@ -1036,9 +1140,10 @@ export class TerminayTerminalClient {
 			try {
 				await mutable.subscription.unsubscribe();
 			} finally {
-				this.attachments.delete(
-					clientSessionKey(mutable.clientId, mutable.identity),
-				);
+				// A late detach of a replaced attachment must not remove the
+				// attachment that replaced it.
+				const key = clientSessionKey(mutable.clientId, mutable.identity);
+				if (this.attachments.get(key) === mutable) this.attachments.delete(key);
 				await this.invokeVoid(
 					'terminal.detach',
 					{
@@ -1114,7 +1219,7 @@ export class TerminayTerminalClient {
 			) {
 				const position = mutable.pendingAcknowledgementPosition;
 				try {
-					await this.sendAcknowledgement(mutable, position, {});
+					await this.sendAcknowledgementWithDeadline(mutable, position);
 					mutable.acknowledgedPosition = Math.max(
 						mutable.acknowledgedPosition,
 						position,
@@ -1146,6 +1251,47 @@ export class TerminayTerminalClient {
 				waiter.resolve();
 			}
 		}
+	}
+
+	/**
+	 * The server widens this terminal's stream only on acknowledgement, so one
+	 * that is never answered leaves the stream stopped. The deadline is far
+	 * beyond a healthy round trip, including time queued behind large uploads
+	 * on the same connection. Fail it at the deadline
+	 * (whether or not the transport honours the abort) so the panel shows a
+	 * retryable error instead of a terminal that silently stops.
+	 */
+	private sendAcknowledgementWithDeadline(
+		mutable: MutableAttachment,
+		position: number,
+	): Promise<void> {
+		const abort = new AbortController();
+		return new Promise<void>((resolve, reject) => {
+			const cancel = this.startDeadline(
+				this.timings.acknowledgementDeadlineMs,
+				() => {
+					recordTerminalStreamDiagnostic('acknowledgement_timed_out', {
+						attachmentId: mutable.id,
+						sessionId: mutable.identity.sessionId,
+						position,
+						deadlineMs: this.timings.acknowledgementDeadlineMs,
+					});
+					const error = new TerminalAcknowledgementTimeoutError();
+					abort.abort(error);
+					reject(error);
+				},
+			);
+			this.sendAcknowledgement(mutable, position, { signal: abort.signal }).then(
+				() => {
+					cancel();
+					resolve();
+				},
+				(error: unknown) => {
+					cancel();
+					reject(error);
+				},
+			);
+		});
 	}
 
 	private sendAcknowledgement(
