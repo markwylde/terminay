@@ -530,6 +530,100 @@ test("the server-wide limit of 8 runs skips over-limit runs; scheduled runs neve
   for (const entry of started) await finished(h.runLog, entry.runId);
 });
 
+test("a burst of triggers fired together never starts more runs than the server-wide limit (#743)", { skip: !posix }, async (t) => {
+  const h = await harness(t);
+  // Ten terminals go idle at once: every trigger is dispatched without awaiting the one before.
+  const burst = Array.from({ length: 10 }, (_, index) => h.executor.fire({
+    automation: definition({ id: `idle-${index}`, trigger: { kind: "event", event: "terminal.idle" }, action: { kind: "runCommand", command: "sleep 30", maxDurationSeconds: 600 } }),
+    startedBy: "trigger", firedAt: 1, event: "terminal.idle",
+  }));
+  const entries = await Promise.all(burst);
+  const started = entries.filter((entry) => entry.status === "running");
+  const skipped = entries.filter((entry) => entry.outcome === "skipped");
+  const inProgress = h.executor.runningCount;
+  for (const entry of started) await h.executor.stop(entry.runId);
+  for (const entry of started) await finished(h.runLog, entry.runId);
+  assert.equal(inProgress, 8, `${inProgress} runs in progress at once; the limit is 8`);
+  assert.equal(started.length, 8);
+  assert.equal(skipped.length, 2);
+  for (const entry of skipped) assert.equal(entry.skipReason, "concurrencyLimit");
+});
+
+function sleeper(id) {
+  return definition({ id, trigger: { kind: "event", event: "terminal.idle" }, action: { kind: "runCommand", command: "sleep 30", maxDurationSeconds: 600 } });
+}
+
+function idleFire(h, automation, extra = {}) {
+  return h.executor.fire({ automation, startedBy: "trigger", firedAt: 1, event: "terminal.idle", ...extra });
+}
+
+async function stopAll(h, entries) {
+  const started = entries.filter((entry) => entry?.status === "running");
+  for (const entry of started) await h.executor.stop(entry.runId);
+  for (const entry of started) await finished(h.runLog, entry.runId);
+  return started;
+}
+
+test("a burst of exactly the limit starts every run", { skip: !posix }, async (t) => {
+  const h = await harness(t);
+  const entries = await Promise.all(Array.from({ length: 8 }, (_, index) => idleFire(h, sleeper(`idle-${index}`))));
+  const inProgress = h.executor.runningCount;
+  const started = await stopAll(h, entries);
+  assert.equal(inProgress, 8);
+  assert.equal(started.length, 8);
+});
+
+test("a start that ends without a run frees its place before it is logged", { skip: !posix }, async (t) => {
+  const h = await harness(t);
+  const gone = { kind: "terminal", serverId: SERVER, projectId: "project-a", sessionId: "gone", sessionCreatedAt: 1 };
+  const burst = [
+    ...Array.from({ length: 4 }, (_, index) => idleFire(h, definition({ id: `write-${index}`, trigger: { kind: "event", event: "terminal.idle" }, action: { kind: "writeText", text: "hi", submit: false } }), { subject: gone })),
+    ...Array.from({ length: 8 }, (_, index) => idleFire(h, sleeper(`idle-${index}`))),
+  ];
+  const entries = await Promise.all(burst);
+  const started = await stopAll(h, entries);
+  assert.deepEqual(entries.slice(0, 4).map((entry) => entry.skipReason), ["subjectGone", "subjectGone", "subjectGone", "subjectGone"]);
+  assert.equal(started.length, 8);
+  assert.equal(entries.filter((entry) => entry.skipReason === "concurrencyLimit").length, 0);
+});
+
+test("a start that throws leaks no place under the limit", { skip: !posix }, async (t) => {
+  const h = await harness(t);
+  const record = h.runLog.record.bind(h.runLog);
+  let fail = true;
+  h.runLog.record = async (entry) => {
+    if (fail && entry.status === "running") { fail = false; throw new Error("the run log is unavailable"); }
+    return record(entry);
+  };
+  await assert.rejects(idleFire(h, sleeper("broken")), /run log is unavailable/);
+  const entries = await Promise.all(Array.from({ length: 8 }, (_, index) => idleFire(h, sleeper(`idle-${index}`))));
+  const started = await stopAll(h, entries);
+  assert.equal(started.length, 8);
+});
+
+test("a start admitted before the executor is disposed never spawns after it", { skip: !posix }, async (t) => {
+  const h = await harness(t);
+  const record = h.runLog.record.bind(h.runLog);
+  let open;
+  const gate = new Promise((resolve) => { open = resolve; });
+  h.runLog.record = async (entry) => {
+    if (entry.status === "running") await gate;
+    return record(entry);
+  };
+  const burst = Array.from({ length: 3 }, (_, index) => idleFire(h, sleeper(`idle-${index}`)));
+  // Let every fire pass admission and wait on the run log.
+  await new Promise((resolve) => setImmediate(resolve));
+  await h.executor.dispose();
+  open();
+  const entries = await Promise.all(burst);
+  for (const entry of entries) {
+    assert.equal(entry.outcome, "skipped");
+    assert.equal(entry.skipReason, "executorUnavailable");
+  }
+  assert.equal(h.executor.runningCount, 0);
+  assert.deepEqual(h.marks, []);
+});
+
 test("the audit trail records definition changes with the editing actor", async () => {
   const audit = new AutomationAuditLog({ serverId: SERVER });
   const repository = new AutomationRepository(memoryBackend());

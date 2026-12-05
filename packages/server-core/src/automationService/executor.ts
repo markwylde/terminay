@@ -146,6 +146,13 @@ export interface AutomationExecutorOptions {
 	readonly clearTimer?: (handle: unknown) => void;
 }
 
+/** A place under the server-wide bound, held from the moment a fire is
+ * admitted until its run is counted in progress or its start ends without a
+ * run. Released at most once. */
+interface RunSlot {
+	held: boolean;
+}
+
 interface ActiveRun {
 	readonly automation: AutomationDefinition;
 	readonly requestedBy?: AutomationRunStartRequest['actor'];
@@ -164,6 +171,8 @@ interface ActiveRun {
  */
 export class AutomationExecutor implements AutomationRunController {
 	private readonly running = new Map<string, ActiveRun>();
+	/** Admitted starts not yet counted in `running` (#743). */
+	private reservedSlots = 0;
 	private readonly loopGuard = new Map<string, number>();
 	private readonly runTerminals = new Set<string>();
 	private readonly exitWaiters = new Map<
@@ -303,19 +312,27 @@ export class AutomationExecutor implements AutomationRunController {
 				'previousRunStillRunning',
 				'the previous run was still running',
 			);
-		if (this.running.size >= this.maxConcurrentRuns)
+		if (this.running.size + this.reservedSlots >= this.maxConcurrentRuns)
 			return this.skip(
 				request,
 				'concurrencyLimit',
 				`${this.maxConcurrentRuns} automation runs were already in progress`,
 			);
-		switch (automation.action.kind) {
-			case 'runCommand':
-			case 'promptAgent':
-				return this.startCommand(request);
-			case 'runMacro':
-			case 'writeText':
-				return this.startSubjectAction(request);
+		// Reserve in the same synchronous step as the check: triggers are
+		// dispatched without awaiting each other, so a burst of fires must not
+		// all pass it before any of them is counted.
+		const slot = this.reserveSlot();
+		try {
+			switch (automation.action.kind) {
+				case 'runCommand':
+				case 'promptAgent':
+					return await this.startCommand(request, slot);
+				case 'runMacro':
+				case 'writeText':
+					return await this.startSubjectAction(request, slot);
+			}
+		} finally {
+			this.releaseSlot(slot);
 		}
 	}
 
@@ -345,6 +362,7 @@ export class AutomationExecutor implements AutomationRunController {
 
 	private async startCommand(
 		request: AutomationRunStartRequest,
+		slot: RunSlot,
 	): Promise<AutomationRunEntry> {
 		const { automation } = request;
 		if (!launchesRunTerminal(automation.action))
@@ -359,6 +377,8 @@ export class AutomationExecutor implements AutomationRunController {
 				request,
 				'failed',
 				'a safe home folder could not be resolved on this server',
+				undefined,
+				slot,
 			);
 		let spaceId: string;
 		try {
@@ -368,6 +388,7 @@ export class AutomationExecutor implements AutomationRunController {
 				request,
 				'executorUnavailable',
 				'the automation terminal space is unavailable',
+				slot,
 			);
 		}
 		if (
@@ -378,9 +399,11 @@ export class AutomationExecutor implements AutomationRunController {
 				request,
 				'automationSpaceFull',
 				`the automation space already holds ${AUTOMATION_SPACE_TERMINAL_LIMIT} live terminals`,
+				slot,
 			);
 
-		const run = await this.begin(request);
+		const run = await this.begin(request, slot);
+		if (this.disposed) return this.completeStopping(run);
 		const identity = this.options.terminal.allocateIdentity(spaceId);
 		const sessionId = identity.sessionId;
 		let exited: Promise<Extract<TerminalEvent, { type: 'exit' }>>;
@@ -623,22 +646,24 @@ export class AutomationExecutor implements AutomationRunController {
 
 	private async startSubjectAction(
 		request: AutomationRunStartRequest,
+		slot: RunSlot,
 	): Promise<AutomationRunEntry> {
 		const { automation } = request;
 		const subject = request.subject;
 		if (subject?.kind !== 'terminal')
-			return this.skip(request, 'subjectGone', 'the event had no subject terminal');
+			return this.skip(request, 'subjectGone', 'the event had no subject terminal', slot);
 		const target: MacroTarget = {
 			serverId: subject.serverId,
 			projectId: subject.projectId,
 			sessionId: subject.sessionId,
 		};
 		if (!this.subjectIsCurrent(request))
-			return this.skip(request, 'subjectGone', 'the subject terminal was gone');
+			return this.skip(request, 'subjectGone', 'the subject terminal was gone', slot);
 		// Guard before the first await: a second event for this subject that
 		// arrives while the run is being recorded must already be suppressed.
 		this.guard(automation, subject.sessionId);
-		const run = await this.begin(request);
+		const run = await this.begin(request, slot);
+		if (this.disposed) return this.completeStopping(run);
 		try {
 			if (automation.action.kind === 'writeText') {
 				const text = renderMacroTemplate(
@@ -853,7 +878,10 @@ export class AutomationExecutor implements AutomationRunController {
 	// -------------------------------------------------------------------------
 	// Run log
 
-	private async begin(request: AutomationRunStartRequest): Promise<ActiveRun> {
+	private async begin(
+		request: AutomationRunStartRequest,
+		slot: RunSlot,
+	): Promise<ActiveRun> {
 		const now = this.now();
 		const entry = await this.options.runLog.record({
 			...baseEntry(request, this.runId(), now),
@@ -866,9 +894,32 @@ export class AutomationExecutor implements AutomationRunController {
 			stopRequested: false,
 			timedOut: false,
 		};
+		// Hand the reserved slot over to the run in one step: never counted twice.
+		this.releaseSlot(slot);
 		this.running.set(entry.runId, run);
 		this.audit(request, entry, 'automation.run.started');
 		return run;
+	}
+
+	/** A start that reached the run log after `dispose()` began: it was not
+	 * among the runs dispose stopped, so it must not act. */
+	private completeStopping(run: ActiveRun): Promise<AutomationRunEntry> {
+		return this.complete(run, {
+			outcome: 'skipped',
+			skipReason: 'executorUnavailable',
+			reason: 'the server is stopping',
+		});
+	}
+
+	private reserveSlot(): RunSlot {
+		this.reservedSlots += 1;
+		return { held: true };
+	}
+
+	private releaseSlot(slot: RunSlot | undefined): void {
+		if (slot === undefined || !slot.held) return;
+		slot.held = false;
+		this.reservedSlots -= 1;
 	}
 
 	private async update(
@@ -928,8 +979,9 @@ export class AutomationExecutor implements AutomationRunController {
 		request: AutomationRunStartRequest,
 		skipReason: AutomationSkipReason,
 		reason: string,
+		slot?: RunSlot,
 	): Promise<AutomationRunEntry> {
-		return this.finishImmediately(request, 'skipped', reason, skipReason);
+		return this.finishImmediately(request, 'skipped', reason, skipReason, slot);
 	}
 
 	private async finishImmediately(
@@ -937,7 +989,10 @@ export class AutomationExecutor implements AutomationRunController {
 		outcome: AutomationRunOutcome,
 		reason: string,
 		skipReason?: AutomationSkipReason,
+		slot?: RunSlot,
 	): Promise<AutomationRunEntry> {
+		// A start that ends without a run frees its place before it is logged.
+		this.releaseSlot(slot);
 		const now = this.now();
 		const entry = await this.options.runLog.record({
 			...baseEntry(request, this.runId(), now),
