@@ -8,9 +8,6 @@ import type {
 } from '@terminay/protocol';
 import {
 	acceptChatFiles,
-	chatImageAsks,
-	chatImageChoice,
-	chatImageMayAnimate,
 	attachmentView,
 	type BotEntry,
 	backgroundWaitView,
@@ -18,6 +15,9 @@ import {
 	botAgentRemember,
 	botAvatarStyle,
 	chatFileKind,
+	chatImageAsks,
+	chatImageChoice,
+	chatImageMayAnimate,
 	chatSendAttempt,
 	engineNeedsAttention,
 	filterCounts,
@@ -38,10 +38,10 @@ import {
 	sessionOriginLabel,
 	sessionTitle,
 	shortAge,
+	signInChoice,
 	startupSummary,
 	visibleBots,
 	withPreviousUsage,
-	signInChoice,
 } from './botsModel.ts';
 
 const bot = (id: string, name: string): BotProfile => ({
@@ -233,6 +233,7 @@ test('failure investigations have their own filter, chip, label and title', () =
 		'failure',
 		'check-in',
 		'remember',
+		'mention',
 	]);
 	assert.equal(SESSION_ORIGIN_FILTER_LABELS.failure, 'Failure');
 	assert.equal(SESSION_ORIGIN_CHIPS.failure, 'Investigate');

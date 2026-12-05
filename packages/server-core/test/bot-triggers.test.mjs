@@ -823,7 +823,7 @@ test('runtime refusals name the wrong arguments and the accepted ones', async (t
 	);
 	assert.match(
 		await refusal('chat_post', { text: 'hi' }),
-		/missing "key"\. Accepted: text, key, threadId, attachments\. Required: text, key\./,
+		/missing "key"\. Accepted: text, key, threadId, botId, attachments\. Required: text, key\./,
 	);
 	const { prompt: _prompt, ...rest } = draft();
 	assert.match(
