@@ -13,20 +13,32 @@ export interface ImageResponse {
 }
 
 /** The raster type the bytes begin with; SVG and anything else is refused. */
-export function sniffImage(bytes: Uint8Array): ForgeImage['mediaType'] | undefined {
+export function sniffImage(
+	bytes: Uint8Array,
+): ForgeImage['mediaType'] | undefined {
 	const starts = (prefix: readonly number[], at = 0) =>
-		bytes.length >= at + prefix.length && prefix.every((byte, index) => bytes[at + index] === byte);
-	if (starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png';
+		bytes.length >= at + prefix.length &&
+		prefix.every((byte, index) => bytes[at + index] === byte);
+	if (starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+		return 'image/png';
 	if (starts([0xff, 0xd8, 0xff])) return 'image/jpeg';
-	if (starts([0x47, 0x49, 0x46, 0x38, 0x37, 0x61]) || starts([0x47, 0x49, 0x46, 0x38, 0x39, 0x61])) return 'image/gif';
-	if (starts([0x52, 0x49, 0x46, 0x46]) && starts([0x57, 0x45, 0x42, 0x50], 8)) return 'image/webp';
+	if (
+		starts([0x47, 0x49, 0x46, 0x38, 0x37, 0x61]) ||
+		starts([0x47, 0x49, 0x46, 0x38, 0x39, 0x61])
+	)
+		return 'image/gif';
+	if (starts([0x52, 0x49, 0x46, 0x46]) && starts([0x57, 0x45, 0x42, 0x50], 8))
+		return 'image/webp';
 	return undefined;
 }
 
 /** Reads at most `MAX_IMAGE_BYTES`, refusing a larger body without reading it all. */
 export async function readImage(response: ImageResponse): Promise<ForgeImage> {
-	const declared = Number(response.headers?.get('content-length') ?? Number.NaN);
-	if (Number.isFinite(declared) && declared > MAX_IMAGE_BYTES) throw new Error('the image is larger than 4 MiB');
+	const declared = Number(
+		response.headers?.get('content-length') ?? Number.NaN,
+	);
+	if (Number.isFinite(declared) && declared > MAX_IMAGE_BYTES)
+		throw new Error('the image is larger than 4 MiB');
 	let bytes: Uint8Array;
 	if (response.body) {
 		const reader = response.body.getReader();
@@ -50,23 +62,42 @@ export async function readImage(response: ImageResponse): Promise<ForgeImage> {
 		}
 	} else if (response.arrayBuffer) {
 		bytes = new Uint8Array(await response.arrayBuffer());
-		if (bytes.byteLength > MAX_IMAGE_BYTES) throw new Error('the image is larger than 4 MiB');
+		if (bytes.byteLength > MAX_IMAGE_BYTES)
+			throw new Error('the image is larger than 4 MiB');
 	} else throw new Error('the image could not be read');
 	const mediaType = sniffImage(bytes);
-	if (mediaType === undefined) throw new Error('the image is not a PNG, JPEG, GIF or WebP');
+	if (mediaType === undefined)
+		throw new Error('the image is not a PNG, JPEG, GIF or WebP');
 	return { mediaType, bytes };
 }
 
 /** Whether a URL's path is one of the given repository or forge attachment paths. */
-export function isAttachmentPath(url: string, origin: string, prefixes: readonly string[]): boolean {
+export function isAttachmentPath(
+	url: string,
+	origin: string,
+	prefixes: readonly string[],
+): boolean {
 	let parsed: URL;
 	try {
 		parsed = new URL(url);
 	} catch {
 		return false;
 	}
-	if (parsed.origin !== origin || parsed.username !== '' || parsed.password !== '') return false;
+	if (
+		parsed.origin !== origin ||
+		parsed.username !== '' ||
+		parsed.password !== ''
+	)
+		return false;
 	const path = parsed.pathname.toLowerCase();
-	if (path.split('/').some((part) => part === '..' || part === '.' || part === '%2e%2e')) return false;
-	return prefixes.some((prefix) => path.startsWith(prefix.toLowerCase()) && path.length > prefix.length);
+	if (
+		path
+			.split('/')
+			.some((part) => part === '..' || part === '.' || part === '%2e%2e')
+	)
+		return false;
+	return prefixes.some(
+		(prefix) =>
+			path.startsWith(prefix.toLowerCase()) && path.length > prefix.length,
+	);
 }

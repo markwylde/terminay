@@ -6,7 +6,13 @@ import { createGitHubForgeSource } from '../dist/index.js';
 const GH = 'https://github.com';
 const signal = new AbortController().signal;
 const GIF = new TextEncoder().encode('GIF89a....');
-const issue = { kind: 'issue', origin: GH, owner: 'acme', name: 'app', number: 5 };
+const issue = {
+	kind: 'issue',
+	origin: GH,
+	owner: 'acme',
+	name: 'app',
+	number: 5,
+};
 
 function source() {
 	const calls = [];
@@ -18,7 +24,11 @@ function source() {
 		fetch,
 		probe: { isGitHub: async () => true },
 		cli: { token: async () => 'gh-token', reject() {} },
-		credentials: { token: async () => undefined, reject: async () => {}, onAvailable: () => ({ dispose() {} }) },
+		credentials: {
+			token: async () => undefined,
+			reject: async () => {},
+			onAvailable: () => ({ dispose() {} }),
+		},
 	});
 	return { source: value, calls };
 }
@@ -34,7 +44,13 @@ test('a user attachment is fetched with the account token', async () => {
 
 test('a path outside attachments is not fetched', async () => {
 	const { source: github, calls } = source();
-	await assert.rejects(github.image(issue, `${GH}/acme/app/raw/main/x.png`, signal), /attachments/);
-	await assert.rejects(github.image(issue, `${GH}/acme/other/assets/1/abc`, signal), /attachments/);
+	await assert.rejects(
+		github.image(issue, `${GH}/acme/app/raw/main/x.png`, signal),
+		/attachments/,
+	);
+	await assert.rejects(
+		github.image(issue, `${GH}/acme/other/assets/1/abc`, signal),
+		/attachments/,
+	);
 	assert.equal(calls.length, 0);
 });

@@ -255,10 +255,8 @@ export function ForgeMarkdown({
 }>) {
 	const html = useMemo(() => renderForgeMarkdown(text, repository, images), [text, repository, images]);
 	return (
-		// biome-ignore lint/a11y/useKeyWithClickEvents: links inside are anchors, reachable and activated by keyboard as links.
 		<div
 			className="forge-md"
-			// biome-ignore lint/security/noDangerouslySetInnerHtml: renderForgeMarkdown escapes every forge-supplied character.
 			dangerouslySetInnerHTML={{ __html: html }}
 			onClick={(event) => {
 				const anchor = (event.target as Element | null)?.closest?.('a[href]');

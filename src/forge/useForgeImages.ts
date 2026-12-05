@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { canonicalForgeUrl, type ForgeImageUrls } from './forgeMarkdown.ts';
 
-export type ForgeImageLoader = (url: string, signal: AbortSignal) => Promise<Blob>;
+export type ForgeImageLoader = (
+	url: string,
+	signal: AbortSignal,
+) => Promise<Blob>;
 
 /**
  * Loads an item's images one at a time (ADR-0176: one answer in flight keeps
@@ -20,7 +23,6 @@ export function useForgeImages(
 	const available = load !== undefined;
 	// The item is part of the key: the same URL in another item is asked for again, as that item.
 	const key = `${scope}\n${urls.join('\n')}`;
-	// biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for `scope` and `urls`.
 	useEffect(() => {
 		setImages(new Map());
 		if (urls.length === 0) return;
@@ -40,7 +42,9 @@ export function useForgeImages(
 				} catch {
 					if (controller.signal.aborted) return;
 				}
-				setImages((previous) => new Map(previous).set(canonicalForgeUrl(url), value));
+				setImages((previous) =>
+					new Map(previous).set(canonicalForgeUrl(url), value),
+				);
 			}
 		})();
 		return () => {

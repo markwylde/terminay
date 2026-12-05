@@ -507,7 +507,7 @@ function imageHosts() {
       },
     },
   });
-  hosts.forgeSourceImage = async (sourceId, reference, url) => {
+  hosts.forgeSourceImage = async (sourceId, _reference, url) => {
     hosts.calls.push(["image", sourceId, url]);
     return { mediaType: "image/png", bytes: PNG };
   };

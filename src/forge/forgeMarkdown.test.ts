@@ -1,13 +1,24 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canonicalForgeUrl, forgeMarkdownImages, renderForgeMarkdown } from './forgeMarkdown.ts';
+import {
+	canonicalForgeUrl,
+	forgeMarkdownImages,
+	renderForgeMarkdown,
+} from './forgeMarkdown.ts';
 
-const repository = { origin: 'https://git.example.net', owner: 'acme', name: 'app' };
+const repository = {
+	origin: 'https://git.example.net',
+	owner: 'acme',
+	name: 'app',
+};
 const ATTACHMENT = 'https://git.example.net/acme/app/attachments/943b';
-const render = (text: string, images?: Map<string, string | null>) => renderForgeMarkdown(text, repository, images);
+const render = (text: string, images?: Map<string, string | null>) =>
+	renderForgeMarkdown(text, repository, images);
 
 test('Markdown renders as headings, emphasis, lists, code, and tables', () => {
-	const html = render('## Steps\n\n**Issues** and ~~old~~\n\n- one\n- `two`\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n```\ncode\n```');
+	const html = render(
+		'## Steps\n\n**Issues** and ~~old~~\n\n- one\n- `two`\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n```\ncode\n```',
+	);
 	assert.match(html, /<h2>Steps<\/h2>/u);
 	assert.match(html, /<strong>Issues<\/strong>/u);
 	assert.match(html, /<s>old<\/s>/u);
@@ -17,7 +28,9 @@ test('Markdown renders as headings, emphasis, lists, code, and tables', () => {
 });
 
 test('a script, a style, and other tags never reach the markup; their text does', () => {
-	const html = render('<script>alert(1)</script>\n\n<div onclick="x()"><b>bold</b> text</div>\n\nok <span style="color:red">inline</span>');
+	const html = render(
+		'<script>alert(1)</script>\n\n<div onclick="x()"><b>bold</b> text</div>\n\nok <span style="color:red">inline</span>',
+	);
 	assert.doesNotMatch(html, /<script|<div|<b>|<span style|onclick/u);
 	assert.match(html, /alert\(1\)/u);
 	assert.match(html, /bold text/u);
@@ -25,43 +38,78 @@ test('a script, a style, and other tags never reach the markup; their text does'
 });
 
 test('an HTML comment is hidden', () => {
-	const html = render('<!-- Describe the bug -->\nThe bug.\n\nInline <!-- note --> end');
+	const html = render(
+		'<!-- Describe the bug -->\nThe bug.\n\nInline <!-- note --> end',
+	);
 	assert.doesNotMatch(html, /Describe the bug|note|&lt;!--/u);
 	assert.match(html, /The bug\./u);
 });
 
 test('a javascript: or http: link is text, a relative link resolves against the repository', () => {
-	const html = render('[click](javascript:alert(1)) [plain](http://plain.example/) [log.zip](attachments/7c1) https://example.com/x');
+	const html = render(
+		'[click](javascript:alert(1)) [plain](http://plain.example/) [log.zip](attachments/7c1) https://example.com/x',
+	);
 	assert.doesNotMatch(html, /href="javascript|href="http:/u);
-	assert.match(html, /<a href="https:\/\/git.example.net\/acme\/app\/attachments\/7c1">log.zip<\/a>/u);
+	assert.match(
+		html,
+		/<a href="https:\/\/git.example.net\/acme\/app\/attachments\/7c1">log.zip<\/a>/u,
+	);
 	assert.match(html, /plain/u);
-	assert.match(html, /<a href="https:\/\/example.com\/x">https:\/\/example.com\/x<\/a>/u);
+	assert.match(
+		html,
+		/<a href="https:\/\/example.com\/x">https:\/\/example.com\/x<\/a>/u,
+	);
 });
 
 test('a Gitea attachment tag shows the loaded image at its whole-number size, or says why not', () => {
-	const tag = '<img width="1648" height="100%;x" alt="shot.png" src="attachments/943b">';
+	const tag =
+		'<img width="1648" height="100%;x" alt="shot.png" src="attachments/943b">';
 	assert.deepEqual(forgeMarkdownImages([tag], repository), [ATTACHMENT]);
-	const loaded = render(tag, new Map([[canonicalForgeUrl(ATTACHMENT), 'blob:terminay/1']]));
-	assert.match(loaded, /<img src="blob:terminay\/1" alt="shot.png" width="1648" class="forge-md__image"/u);
+	const loaded = render(
+		tag,
+		new Map([[canonicalForgeUrl(ATTACHMENT), 'blob:terminay/1']]),
+	);
+	assert.match(
+		loaded,
+		/<img src="blob:terminay\/1" alt="shot.png" width="1648" class="forge-md__image"/u,
+	);
 	assert.doesNotMatch(loaded, /height=/u);
 	assert.match(render(tag), /Loading image: shot.png/u);
-	assert.match(render(tag, new Map([[canonicalForgeUrl(ATTACHMENT), null]])), /Image unavailable: shot.png/u);
-	assert.doesNotMatch(render(tag, new Map([[canonicalForgeUrl(ATTACHMENT), 'https://evil.example/x']])), /<img/u);
+	assert.match(
+		render(tag, new Map([[canonicalForgeUrl(ATTACHMENT), null]])),
+		/Image unavailable: shot.png/u,
+	);
+	assert.doesNotMatch(
+		render(
+			tag,
+			new Map([[canonicalForgeUrl(ATTACHMENT), 'https://evil.example/x']]),
+		),
+		/<img/u,
+	);
 });
 
 test('a tag wrapped around an image keeps only the image, and Markdown after an image line still renders', () => {
-	const body = '<p align="center"><img src="attachments/9f" alt="logo"></p>\n**Expected**';
+	const body =
+		'<p align="center"><img src="attachments/9f" alt="logo"></p>\n**Expected**';
 	const html = render(body);
 	assert.doesNotMatch(html, /&lt;p|<p align/u);
 	assert.match(html, /Loading image: logo/u);
 	assert.match(html, /<strong>Expected<\/strong>/u);
-	assert.deepEqual(forgeMarkdownImages([body], repository), ['https://git.example.net/acme/app/attachments/9f']);
+	assert.deepEqual(forgeMarkdownImages([body], repository), [
+		'https://git.example.net/acme/app/attachments/9f',
+	]);
 });
 
 test('an image on another origin is a link and is never loaded', () => {
-	const body = '![chart](https://images.example.org/c.png) ![local](/acme/app/attachments/c0)';
-	assert.deepEqual(forgeMarkdownImages([body], repository), ['https://git.example.net/acme/app/attachments/c0']);
-	assert.match(render(body), /<a href="https:\/\/images.example.org\/c.png" class="forge-md__image-link">chart<\/a>/u);
+	const body =
+		'![chart](https://images.example.org/c.png) ![local](/acme/app/attachments/c0)';
+	assert.deepEqual(forgeMarkdownImages([body], repository), [
+		'https://git.example.net/acme/app/attachments/c0',
+	]);
+	assert.match(
+		render(body),
+		/<a href="https:\/\/images.example.org\/c.png" class="forge-md__image-link">chart<\/a>/u,
+	);
 });
 
 test('text that only looks like HTML is shown as text', () => {
@@ -72,9 +120,15 @@ test('text that only looks like HTML is shown as text', () => {
 
 test('an image tag written inside alt text cannot break out of the attribute', () => {
 	const loaded = new Map(
-		['1', '2'].map((id) => [canonicalForgeUrl(`https://git.example.net/acme/app/attachments/${id}`), `blob:terminay/${id}`]),
+		['1', '2'].map((id) => [
+			canonicalForgeUrl(`https://git.example.net/acme/app/attachments/${id}`),
+			`blob:terminay/${id}`,
+		]),
 	);
-	const html = render('<p>![<img src="attachments/1" alt="x">](attachments/2)</p>', loaded);
+	const html = render(
+		'<p>![<img src="attachments/1" alt="x">](attachments/2)</p>',
+		loaded,
+	);
 	assert.doesNotMatch(html, /alt="[^"]*</u);
 	assert.equal((html.match(/<img/gu) ?? []).length, 1);
 });
