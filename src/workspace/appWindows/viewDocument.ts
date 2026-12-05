@@ -8,6 +8,7 @@
  * the author knowing the MCP Apps protocol.
  */
 
+import { BOT_BANNER_KIT_CSS } from '@terminay/protocol';
 import { MIRROR_LOADER_SCRIPT } from './mirror/bundles.generated.ts';
 
 export type ViewSource =
@@ -34,6 +35,11 @@ export interface ViewDocumentInput {
 	readonly data?: unknown;
 	/** Whether a message from an agent-authored view may carry files. */
 	readonly attachments?: boolean;
+	/**
+	 * `@font-face` rules for a banner's kit, with each font inline: a banner
+	 * loads nothing, so Terminay's font reaches it only this way.
+	 */
+	readonly fonts?: string;
 }
 
 export interface ViewDocument {
@@ -364,8 +370,11 @@ export const BANNER_VIEW_BOOTSTRAP = `(() => {
 	else start();
 })();`;
 
-/** A banner never scrolls: what does not fit is cut off at the frame's foot. */
-const BANNER_VIEW_BASE_STYLE = `${AGENT_VIEW_BASE_STYLE}html{overflow:hidden!important}`;
+/**
+ * A banner page starts with Terminay's kit (bot-banner), and never scrolls:
+ * what does not fit is cut off at the frame's foot.
+ */
+const BANNER_VIEW_BASE_STYLE = `${BOT_BANNER_KIT_CSS}html{overflow:hidden!important}`;
 
 function escapeAttribute(value: string): string {
 	return value
@@ -514,7 +523,7 @@ export function buildViewDocument(input: ViewDocumentInput): ViewDocument {
 					// never mirrored either. Its links follow a file's: only a link
 					// written out in full is a web link.
 					`${policyTag}<script>${FILE_VIEW_LINK_HANDLER}</script>` +
-					`<meta charset="utf-8"><style>${BANNER_VIEW_BASE_STYLE}</style><script>${bannerBootstrap(input.data)}</script>`
+					`<meta charset="utf-8"><style>${input.fonts ?? ''}${BANNER_VIEW_BASE_STYLE}</style><script>${bannerBootstrap(input.data)}</script>`
 				: policyTag +
 				`<script>${VIEW_LINK_HANDLER}</script>` +
 				(input.source.kind === 'agent'

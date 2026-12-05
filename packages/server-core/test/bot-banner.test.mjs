@@ -15,6 +15,12 @@ import {
 	BotExecutionRuntime,
 } from '../dist/botService/runtime.js';
 import { BotSessionStore } from '../dist/botService/sessions.js';
+import {
+	BOT_BANNER_GUIDE,
+	BOT_BANNER_KIT_CLASSES,
+	BOT_BANNER_KIT_CSS,
+	BOT_BANNER_TOKENS,
+} from '@terminay/protocol';
 import { runtime as botRuntime, until } from './fixtures/bot-test-runtime.mjs';
 
 const bot = 'abc123def456';
@@ -378,8 +384,25 @@ test('the briefing note covers the space, summary, data, actions and fit', () =>
 		'as the user',
 		'overflow',
 		'banner_clear',
+		'part "guide"',
 	])
 		assert.ok(BOT_BANNER_NOTE.includes(part), part);
+});
+
+test('banner_get gives the style guide, with or without a banner, naming every kit class', async (t) => {
+	const r = runtimeSetup(t);
+	const me = r.create();
+	const { guide } = await r.runtime.call(me.id, 'banner_get', { part: 'guide' });
+	assert.equal(guide, BOT_BANNER_GUIDE);
+	assert.ok(Buffer.byteLength(JSON.stringify({ guide })) < 7800, 'one tool response');
+	for (const name of BOT_BANNER_KIT_CLASSES) {
+		assert.ok(guide.includes(name), `the guide names ${name}`);
+		assert.ok(BOT_BANNER_KIT_CSS.includes(`.${name}`), `the kit styles ${name}`);
+	}
+	for (const token of BOT_BANNER_TOKENS) assert.ok(BOT_BANNER_KIT_CSS.includes(`${token}:`), token);
+	// Every kit rule weighs nothing, so the bot's own CSS always wins.
+	for (const rule of BOT_BANNER_KIT_CSS.split('}').filter(Boolean).slice(1))
+		assert.match(rule, /^:where\(/u, rule);
 });
 
 /** A real bot service, as the remember tests build it. */

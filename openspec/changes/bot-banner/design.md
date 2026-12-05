@@ -260,6 +260,32 @@ refetch in a loop. `banner_get` adds `overflow = max(0, contentHeight - cap)`.
 and `banner: { revision, contentRevision }`, or `{ none: true, revision }` with the revision a first `banner_set` names, to the context JSON. Remember executions get
 no briefing and are unaffected.
 
+### D10. A kit and a guide, so a banner looks like Terminay
+
+A bot may write any page, and left alone it writes a web page: the browser's
+white buttons, its own colours and padding, and an edge that does not meet
+the chat's. So every banner page starts with a kit, and the bot reads a guide
+to it.
+
+- The kit (`BOT_BANNER_KIT_CSS` in `@terminay/protocol`) is one stylesheet
+  every client puts ahead of the page. It sets defaults for the tokens, styles
+  plain elements as Terminay draws them, and adds a few `t-` classes: a header
+  row, tiles in one bordered strip, lists, columns, a status dot, a progress
+  bar and the five tones. Every rule sits in `:where()`, so it weighs nothing
+  and the bot's CSS always wins.
+- The host sends the tokens it resolves on the banner itself
+  (`BOT_BANNER_TOKENS`) with the theme handshake, including `--tds-g`, the
+  banner's edge, so the page's padding matches the strip's at every width.
+- Terminay's font comes inline as `@font-face` with data URLs, since a banner
+  loads nothing.
+- The banner itself is drawn as a card on `--tds-row`, and the kit paints the
+  page's root in the same colour (a dark frame otherwise paints its own
+  canvas, a shade off), so the card's colour and lines show where it begins
+  and ends.
+- The guide (`BOT_BANNER_GUIDE`) is read with `banner_get` and `part:
+  "guide"`, not put in every briefing, which is already long. The briefing
+  says to read it. It is about 3.5 KiB, inside one tool response.
+
 ## Risks / Trade-offs
 
 - [A page takes the keyboard focus to get activation] → the focus guard (D6).

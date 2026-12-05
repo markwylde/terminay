@@ -6,8 +6,11 @@
 
 import type { BotMessagesClient } from '@terminay/client-core';
 import { Button, formatAgo, formatFull, usePageWide } from '@terminay/design-system';
+import openSans400 from '@fontsource/open-sans/files/open-sans-latin-400-normal.woff2?inline';
+import openSans600 from '@fontsource/open-sans/files/open-sans-latin-600-normal.woff2?inline';
 import {
 	BOT_BANNER_NARROW_WIDTH,
+	BOT_BANNER_TOKENS,
 	type BotBanner as BotBannerRecord,
 	botBannerCap,
 } from '@terminay/protocol';
@@ -283,6 +286,7 @@ function BannerFrame({
 				html: banner.content,
 				source: { kind: 'banner' },
 				data: banner.data,
+				fonts: BANNER_FONTS,
 			}).html,
 	);
 	const sentRevision = useRef(banner.revision);
@@ -330,7 +334,10 @@ function BannerFrame({
 				const frame = frameRef.current;
 				return {
 					theme: 'dark',
-					variables: themeVariables(opaqueStyle(frame?.parentElement ?? document.body)),
+					variables: {
+						...themeVariables(opaqueStyle(frame?.parentElement ?? document.body)),
+						...bannerTokens(frame?.parentElement ?? document.body),
+					},
 					width: frame?.getBoundingClientRect().width ?? 0,
 					touch: matchMedia('(pointer: coarse)').matches,
 				};
@@ -420,6 +427,25 @@ function BannerFrame({
 			style={{ height: `${bannerFrameHeight(reported, cap)}px` }}
 		/>
 	);
+}
+
+/** Terminay's font for the kit, inline: a banner page loads nothing. */
+const BANNER_FONTS =
+	`@font-face{font-family:"Open Sans";font-weight:400;font-display:block;src:url(${openSans400}) format("woff2")}` +
+	`@font-face{font-family:"Open Sans";font-weight:600;font-display:block;src:url(${openSans600}) format("woff2")}`;
+
+/**
+ * The kit's tokens as the banner itself resolves them, so a page drawn with
+ * them takes the workspace's theme and the banner's own edge (bot-banner).
+ */
+function bannerTokens(at: Element): Record<string, string> {
+	const style = getComputedStyle(at);
+	const tokens: Record<string, string> = {};
+	for (const name of BOT_BANNER_TOKENS) {
+		const value = style.getPropertyValue(name).trim();
+		if (value !== '') tokens[name] = value;
+	}
+	return tokens;
 }
 
 /**

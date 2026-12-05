@@ -3,6 +3,7 @@ export * from './botEngine.js';
 export * from './botEnvironment.js';
 export * from './botIo.js';
 export * from './botBanner.js';
+export * from './botBannerKit.js';
 export * from './botMessages.js';
 export * from './botMentions.js';
 export * from './botSources.js';

@@ -54,4 +54,6 @@
   - it collapses to its summary;
   - a click on an action posts a message labelled "from banner".
   Capture screenshots of the expanded, collapsed and phone states. Verify: the spec passes under `npm run test:e2e` in Docker.
+- [x] 6.3 Add the banner kit and guide to `@terminay/protocol` (`BOT_BANNER_KIT_CSS`, `BOT_BANNER_TOKENS`, `BOT_BANNER_KIT_CLASSES`, `BOT_BANNER_GUIDE`). Load the kit and Terminay's font into every banner page, send the resolved tokens with the theme, draw the banner as a card, and return the guide from `banner_get` with `part: "guide"`. Verify: a server test that the guide fits one response and names every class, that every kit rule is in `:where()`, and that the view document puts the kit before the page.
+- [x] 6.4 Rewrite the e2e banner pages with the kit, and add Sally Shopper, Journey and Newsy examples. Check that each page's heading starts on the strip's edge, at 1280 and 390 pixels wide. Verify: both banner e2e tests pass under `npm run test:e2e` in Docker, with a screenshot of each.
 - [x] 6.2 Run `openspec validate --all`, the server-core and workspace unit tests, and lint. Verify: all pass.

@@ -775,10 +775,13 @@
 }
 
 /* A bot's banner: under the header, across the whole tab, above chat and its rail. */
+/* The banner is a card across the pane (rule 20): its colour and its lines
+   say where it starts and ends, and its page keeps the chat's edge. */
 .bots-banner {
 	flex: none;
 	min-width: 0;
 	border-bottom: 1px solid var(--tds-line);
+	background: var(--tds-row);
 }
 .bots-banner__strip {
 	display: flex;

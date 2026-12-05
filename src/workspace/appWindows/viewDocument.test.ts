@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { BOT_BANNER_KIT_CSS } from '@terminay/protocol';
 import {
 	buildViewDocument,
 	inertJsonLiteral,
@@ -261,6 +262,9 @@ test('a banner gets the policy first, its bootstrap before its content, and no m
 	assert.match(built.html, /ui\/notifications\/size-changed/u);
 	assert.match(built.html, /body\.scrollHeight/u);
 	assert.match(built.html, /html\{overflow:hidden!important\}/u);
+	// Terminay's kit comes before the page, so the page's own CSS wins.
+	const kit = built.html.indexOf(BOT_BANNER_KIT_CSS);
+	assert.ok(kit > 0 && kit < built.html.indexOf('<h1>Next train</h1>'));
 	// Only a link written out in full is a web link.
 	assert.ok(built.html.includes('if (!/^https?:\\/\\//i.test(raw)) return;'));
 });

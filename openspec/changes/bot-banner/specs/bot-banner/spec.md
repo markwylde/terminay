@@ -149,6 +149,38 @@ In Chat, the bot tab SHALL show the bot's banner directly under the bot tab head
 - **WHEN** an execution calls `banner_clear` while the user has the bot tab open
 - **THEN** the banner disappears from the tab
 
+### Requirement: The banner is a card across the tab
+
+The expanded banner SHALL be drawn as one card across the width of the tab, on the card colour with a line under it, so the user can see where it starts and ends. Its page SHALL start at the same left edge as the strip above it and the chat under it.
+
+#### Scenario: The page lines up with the strip
+
+- **WHEN** a banner page written with the kit shows on a page 1280 pixels wide, and again on one 390 pixels wide
+- **THEN** the page's first heading starts at the same left edge as the strip's "Updated" text
+
+### Requirement: Every banner page starts with Terminay's kit
+
+Every client SHALL load the same kit into every banner page, ahead of the bot's own markup: Terminay's design tokens set to the user's theme and to the banner's edge, Terminay's font, styled body text, headings, links, tables and buttons, and the classes the style guide names for headers, tiles, lists, columns, status dots, progress bars and the five tones. No kit rule SHALL outweigh any rule the bot writes. The page SHALL be painted in the banner card's colour, so the strip and the page read as one card.
+
+#### Scenario: A plain button looks like Terminay's
+
+- **WHEN** a banner page holds `<button class="t-primary">Solve #879</button>` and no CSS of its own
+- **THEN** the button is drawn as Terminay's filled primary button, not the browser's default
+
+#### Scenario: The bot's own CSS wins
+
+- **WHEN** a banner page sets `button { background: none }`
+- **THEN** its buttons have no background, whatever the kit says
+
+### Requirement: The bot can read a style guide for its banner
+
+`banner_get` with `part: "guide"` SHALL return the banner style guide, whether or not the bot has a banner, within one tool response. The guide SHALL name every kit token and class, say how to lay a page out to fit, and give an example page. The briefing SHALL tell the agent to read it before writing or redesigning a page.
+
+#### Scenario: A bot with no banner reads the guide
+
+- **WHEN** a bot with no banner calls `banner_get` with `part: "guide"`
+- **THEN** it receives the guide, which names every class the kit styles
+
 ### Requirement: The banner's height follows its content up to a cap
 
 The expanded banner's page SHALL take the height of its content, up to 400 pixels when the page the bot tab is drawn on is 600 pixels wide or wider, and up to 300 pixels when it is narrower. The banner SHALL NOT scroll: content beyond that height is cut off. The user SHALL NOT be able to resize it.
@@ -350,7 +382,7 @@ Every execution briefing other than a remember execution's SHALL tell the agent 
 
 ### Requirement: Briefings explain banner updates and actions
 
-Every execution briefing other than a remember execution's SHALL state that the banner page has no network and updates through `banner_data` and `terminay.onData`; how to declare and call actions, which arrive as user messages; and that `banner_get` reports fit and an overflow should be fixed.
+Every execution briefing other than a remember execution's SHALL state that the banner page has no network and updates through `banner_data` and `terminay.onData`; how to declare and call actions, which arrive as user messages; that `banner_get` reports fit and an overflow should be fixed; and that the page has Terminay's look built in, with a style guide to read before writing one.
 
 #### Scenario: A briefing explains actions
 

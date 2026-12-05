@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import {
+	BOT_BANNER_GUIDE,
 	BOT_OPAQUE_ATTACHMENT_MIME,
 	type BotBackgroundWait,
 	type BotExecutionRuntimeState,
@@ -63,6 +64,7 @@ const BRIEFING_EXCERPT_BYTES = 256;
 /** What every briefing says about the banner (bot-banner). */
 export const BOT_BANNER_NOTE = [
 	'You can show a banner under your chat header (banner_set): a short, wide HTML page that shows what you are doing at a glance, such as progress, upcoming work, a next departure or top stories. Context field `banner` gives its revision, or none.',
+	'The page comes with Terminay\'s look built in: its colours, font and buttons, and classes for tiles, lists and status. Read the style guide (banner_get with part "guide") before you write or redesign a page, and follow it so the banner looks like part of Terminay.',
 	'Space: the full width of the tab, at most 400 px tall on a page 600 px wide or wider and 300 px on a narrower page (phones). It never scrolls and anything taller is cut off, so lay the page out to fit: favour a wide, landscape layout (columns, tiles), reflow to a single column under 600 px, keep text short, and never size the page to the frame (no 100vh or height:100%). After the user has seen it, banner_get reports its measured height per width; if overflow is above 0, fix the page.',
 	'The summary is one line shown when the user collapses the banner; keep it short and use only b, strong, i, em, code, s, small and span data-tone="good|warn|bad|info|muted".',
 	'The page runs its own script but has no network: put everything it needs in the page, and update it with banner_data, which sends new data (read as terminay.data, and by terminay.onData(fn) listeners) and/or a new summary without reloading. Links open with terminay.openLink(url) on a click.',
@@ -120,9 +122,9 @@ export const BOT_RUNTIME_TOOLS = [
 	{
 		name: 'banner_get',
 		description:
-			'Read your banner. Without part: its summary, revision, contentRevision, action ids and labels, sizes, and how it fit where it was last shown (overflow > 0 means the page is cut off: fix it). part "content", "data" or "summary" (when the overview gives no summary) reads 6 KiB slices with a cursor; actionId reads one action\'s message. With no banner, gives the revision your next banner_set must name.',
+			'Read your banner, or with part "guide" the style guide for its page (read it before you write one). Without part: its summary, revision, contentRevision, action ids and labels, sizes, and how it fit where it was last shown (overflow > 0 means the page is cut off: fix it). part "content", "data" or "summary" (when the overview gives no summary) reads 6 KiB slices with a cursor; actionId reads one action\'s message. With no banner, gives the revision your next banner_set must name.',
 		inputSchema: schema({
-			part: { enum: ['content', 'data', 'summary'] },
+			part: { enum: ['content', 'data', 'summary', 'guide'] },
 			cursor: string,
 			actionId: string,
 		}),
@@ -1566,6 +1568,8 @@ export class BotExecutionRuntime {
 	}
 	/** `banner_get`: an overview, a 6 KiB slice of content or data, or one action. */
 	private bannerRead(botId: string, a: Record<string, unknown>): unknown {
+		// The guide is the same for every bot, with or without a banner.
+		if (a.part === 'guide') return { guide: BOT_BANNER_GUIDE };
 		const { banner, revision } = this.service.banners.get(botId);
 		if (!banner) {
 			if (a.part !== undefined || a.actionId !== undefined)
