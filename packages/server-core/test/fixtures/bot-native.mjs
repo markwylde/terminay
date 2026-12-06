@@ -1,7 +1,7 @@
 // Deterministic native Claude control stream for host lifecycle tests.
 
 import { spawn } from 'node:child_process';
-import { appendFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { createInterface } from 'node:readline';
 import { MessageChannel } from 'node:worker_threads';
@@ -537,6 +537,11 @@ lines.on('line', async (line) => {
 			});
 		}
 		if (prompt.includes('hold')) return;
+		// Answers only once the test writes `release` in the fake root, so a
+		// reply can be made to land while the user is elsewhere.
+		if (prompt.includes('wait-release') && process.env.TERMINAY_FAKE_BOT_ROOT)
+			while (!existsSync(`${process.env.TERMINAY_FAKE_BOT_ROOT}/release`))
+				await new Promise((resolve) => setTimeout(resolve, 100));
 		if (prompt.includes('terminay-actions'))
 			await terminayActions().catch((error) =>
 				traceActions(`error=${error?.message ?? error}`),

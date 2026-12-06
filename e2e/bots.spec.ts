@@ -3599,11 +3599,14 @@ test.describe('Home: Bots', () => {
 		await userMessage.locator('[data-terminay-bot-reply-in-thread]').click();
 		const panelComposer = panel.locator('[data-terminay-bot-composer]');
 		await panelComposer.click();
-		await panelComposer.fill('Is it fixed?');
+		// The bot holds its answer until the user has left Chat.
+		await panelComposer.fill('Is it fixed? wait-release');
 		await panelComposer.press('Enter');
+		await expect(panel).toContainText('Is it fixed?');
 		await panelComposer.press('Escape');
 		await expect(panel).toHaveCount(0);
 		await settings(tab);
+		await writeFile(path.join(fakeRoot(tempDir), 'release'), '');
 		await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
 		await expect(
 			tab.locator('[data-terminay-bot-session-row]').first(),
