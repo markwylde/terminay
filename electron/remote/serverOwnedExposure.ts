@@ -380,20 +380,8 @@ export class DesktopServerOwnedExposure {
 		}
 		const hostKey = this.requireHostKey();
 		this.hostKey = hostKey;
-		this.stopApprovalSubscriptions?.();
-		const stopRequested = exposure.onApprovalRequested((approval) => {
-			this.onApprovalRequested?.(approval);
-			this.onStatusChanged?.();
-		});
-		const stopResolved = exposure.onApprovalResolved(() => {
-			this.onStatusChanged?.();
-		});
-		this.stopApprovalSubscriptions = () => {
-			stopRequested();
-			stopResolved();
-		};
 		const hostedEndpoints = this.resolveHostedEndpoints?.();
-		return startHostedPairingHost({
+		const hosted = await startHostedPairingHost({
 			...(hostedEndpoints === undefined ? {} : { hostedEndpoints }),
 			handoff,
 			hostKey,
@@ -453,6 +441,22 @@ export class DesktopServerOwnedExposure {
 				? {}
 				: { iceRecoveryGraceMs: this.iceRecoveryGraceMs }),
 		});
+		// Subscribe only once the new host is up. A start that throws must leave
+		// the approval notifications on the exposure that is still serving, not
+		// move them to a host that was never returned.
+		this.stopApprovalSubscriptions?.();
+		const stopRequested = exposure.onApprovalRequested((approval) => {
+			this.onApprovalRequested?.(approval);
+			this.onStatusChanged?.();
+		});
+		const stopResolved = exposure.onApprovalResolved(() => {
+			this.onStatusChanged?.();
+		});
+		this.stopApprovalSubscriptions = () => {
+			stopRequested();
+			stopResolved();
+		};
+		return hosted;
 	}
 
 	private requireExposure(): ServerRemoteExposure {
