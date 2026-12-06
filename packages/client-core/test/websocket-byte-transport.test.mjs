@@ -112,6 +112,147 @@ test("WebSocketByteTransport aborts a backpressure wait without failing", async 
   await transport.close();
 });
 
+test("WebSocketByteTransport writes concurrent sends in call order under backpressure", async () => {
+  const socket = new OrderingWebSocket();
+  const transport = openedTransport(socket);
+  const opening = transport.open();
+  socket.emit("open");
+  await opening;
+
+  // A large frame cannot be accepted yet; a small frame sent afterwards could be.
+  socket.bufferedAmount = 32;
+  const first = transport.send(new Uint8Array(48).fill(1));
+  await delay(1);
+  const second = transport.send(new Uint8Array(1).fill(2));
+  await delay(25);
+  assert.equal(socket.sent.length, 0, "the small frame must not overtake the large frame waiting for backpressure");
+
+  socket.bufferedAmount = 0;
+  await Promise.all([first, second]);
+  assert.deepEqual(socket.sent.map((frame) => frame.byteLength), [48, 1]);
+  await transport.close();
+});
+
+test("WebSocketByteTransport keeps call order when a queued send is aborted", async () => {
+  const socket = new OrderingWebSocket();
+  const transport = openedTransport(socket);
+  const opening = transport.open();
+  socket.emit("open");
+  await opening;
+
+  socket.bufferedAmount = 32;
+  const first = transport.send(new Uint8Array(48).fill(1));
+  await delay(1);
+  const controller = new AbortController();
+  const second = transport.send(new Uint8Array(2).fill(2), { signal: controller.signal });
+  const third = transport.send(new Uint8Array(3).fill(3));
+  controller.abort(new Error("scripted abort"));
+  await assert.rejects(second, /scripted abort/u);
+  assert.equal(socket.sent.length, 0, "the aborted queued send must not write");
+
+  socket.bufferedAmount = 0;
+  await Promise.all([first, third]);
+  assert.deepEqual(socket.sent.map((frame) => frame.byteLength), [48, 3]);
+  assert.equal(transport.state, "open");
+  await transport.close();
+});
+
+test("WebSocketByteTransport aborts a send waiting for backpressure without failing", async () => {
+  const socket = new OrderingWebSocket();
+  const transport = openedTransport(socket);
+  const opening = transport.open();
+  socket.emit("open");
+  await opening;
+
+  socket.bufferedAmount = 64;
+  const controller = new AbortController();
+  const sending = transport.send(new Uint8Array([1]), { signal: controller.signal });
+  controller.abort(new Error("scripted abort"));
+  await assert.rejects(sending, /scripted abort/u);
+  assert.equal(transport.state, "open");
+  await transport.close();
+});
+
+test("WebSocketByteTransport aborts a send handed to the socket without failing", async () => {
+  const socket = new OrderingWebSocket();
+  socket.deferSend = true;
+  const transport = openedTransport(socket);
+  const opening = transport.open();
+  socket.emit("open");
+  await opening;
+
+  const controller = new AbortController();
+  const sending = transport.send(new Uint8Array([1]), { signal: controller.signal });
+  await delay(1);
+  assert.equal(socket.sent.length, 1, "the frame reaches the socket before the socket reports it finished");
+  controller.abort(new Error("scripted abort"));
+  await assert.rejects(sending, /scripted abort/u);
+  assert.equal(transport.state, "open");
+  await transport.close();
+});
+
+test("WebSocketByteTransport rejects a queued send when the transport fails", async () => {
+  const socket = new LifecycleWebSocket();
+  const transport = openedTransport(socket, { maxFrameBytes: 8, maxQueuedBytes: 16 });
+  const opening = transport.open();
+  socket.emit("open");
+  await opening;
+
+  socket.bufferedAmount = 16;
+  const first = transport.send(new Uint8Array(8).fill(1));
+  const second = transport.send(new Uint8Array([2]));
+  await delay(1);
+  socket.readyState = 2;
+  await assert.rejects(first, /failed|not open/u);
+  await assert.rejects(second, /failed|not open/u);
+  assert.equal(transport.state, "failed");
+});
+
+function openedTransport(socket, overrides = {}) {
+  return new WebSocketByteTransport({
+    origin: "http://127.0.0.1:4317",
+    authToken: "pairing-token-123456",
+    WebSocket: function FakeWebSocketConstructor() {
+      return socket;
+    },
+    maxFrameBytes: 64,
+    maxQueuedBytes: 64,
+    ...overrides,
+  });
+}
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+class OrderingWebSocket {
+  readyState = 1;
+  bufferedAmount = 0;
+  sent = [];
+  deferSend = false;
+  listeners = new Map();
+  addEventListener(type, listener) {
+    const listeners = this.listeners.get(type) ?? [];
+    listeners.push(listener);
+    this.listeners.set(type, listeners);
+  }
+  removeEventListener(type, listener) {
+    this.listeners.set(type, (this.listeners.get(type) ?? []).filter((candidate) => candidate !== listener));
+  }
+  send(data, callback) {
+    this.sent.push(data);
+    this.bufferedAmount += data.byteLength;
+    if (!this.deferSend) callback?.(undefined);
+  }
+  close() {
+    this.readyState = 3;
+    this.emit("close", { code: 1000, reason: "" });
+  }
+  emit(type, event = {}) {
+    for (const listener of this.listeners.get(type) ?? []) listener(event);
+  }
+}
+
 class LifecycleWebSocket {
   readyState = 1;
   bufferedAmount = 0;

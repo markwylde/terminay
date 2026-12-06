@@ -74,6 +74,7 @@ export class WebSocketByteTransport implements ByteTransport {
 		(result: IteratorResult<Uint8Array>) => void
 	> = [];
 	private socket: WebSocketLike | undefined;
+	private sendChain: Promise<void> = Promise.resolve();
 	private currentState: TransportState = 'opening';
 	private buffered = 0;
 	private terminalReason: TransportCloseReason | undefined;
@@ -183,10 +184,42 @@ export class WebSocketByteTransport implements ByteTransport {
 	): Promise<void> {
 		validateTransportFrame(frame, this.maxFrameBytes);
 		abortIfSignalled(options.signal);
+		// Deliver frames in call order: each send waits for the previous send to
+		// hand its frame to the socket. The chain advances on failure and abort
+		// too, so one rejected or cancelled send never wedges later sends.
+		const previous = this.sendChain;
+		const handed = previous.then(
+			() => this.handOff(frame, options),
+			() => this.handOff(frame, options),
+		);
+		this.sendChain = handed.then(
+			() => undefined,
+			() => undefined,
+		);
+		const turn = await raceAbort(handed, options.signal);
+		return await raceAbort(turn.settled, options.signal);
+	}
+
+	/** Wait for backpressure, then hand the frame to the socket. Resolves once
+	 * the frame is written, carrying a promise that settles when the socket
+	 * reports it finished. */
+	private async handOff(
+		frame: Uint8Array,
+		options: TransportSendOptions,
+	): Promise<{ readonly settled: Promise<void> }> {
+		abortIfSignalled(options.signal);
 		const socket = this.socket;
 		await this.waitForWritable(frame.byteLength, options.signal);
 		this.assertWritable(socket);
-		await new Promise<void>((resolve, reject) => {
+		return { settled: this.write(socket, frame, options) };
+	}
+
+	private write(
+		socket: WebSocketLike,
+		frame: Uint8Array,
+		options: TransportSendOptions,
+	): Promise<void> {
+		return new Promise<void>((resolve, reject) => {
 			let settled = false;
 			const finish = (error?: Error | null): void => {
 				if (settled) return;
@@ -198,7 +231,14 @@ export class WebSocketByteTransport implements ByteTransport {
 				}
 				else resolve();
 			};
-			const abort = (): void => finish(abortError(options.signal));
+			const abort = (): void => {
+				// The frame may already be with the socket, so a caller cancelling
+				// its own send rejects without failing the transport.
+				if (settled) return;
+				settled = true;
+				options.signal?.removeEventListener('abort', abort);
+				reject(abortError(options.signal));
+			};
 			options.signal?.addEventListener('abort', abort, { once: true });
 			if (options.signal?.aborted) {
 				abort();
@@ -371,6 +411,38 @@ async function abortableDelay(signal?: AbortSignal): Promise<void> {
 			resolve();
 		}
 		signal?.addEventListener('abort', abort, { once: true });
+	});
+}
+
+/** Reject as soon as `signal` aborts, without cancelling `promise` itself. */
+async function raceAbort<T>(
+	promise: Promise<T>,
+	signal?: AbortSignal,
+): Promise<T> {
+	if (signal === undefined) return promise;
+	return await new Promise<T>((resolve, reject) => {
+		// Always observe `promise` so an abort here can never leave its later
+		// rejection unhandled.
+		if (signal.aborted) {
+			promise.then(
+				() => undefined,
+				() => undefined,
+			);
+			reject(abortError(signal));
+			return;
+		}
+		const abort = (): void => reject(abortError(signal));
+		signal.addEventListener('abort', abort, { once: true });
+		promise.then(
+			(value) => {
+				signal.removeEventListener('abort', abort);
+				resolve(value);
+			},
+			(error) => {
+				signal.removeEventListener('abort', abort);
+				reject(error);
+			},
+		);
 	});
 }
 
