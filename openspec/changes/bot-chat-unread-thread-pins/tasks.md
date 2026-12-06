@@ -28,7 +28,7 @@
 ## 5. Tests and checks
 
 - [x] 5.1 Update `scripts/bots-ui.test.mjs`'s band test to the pins, and adjust any test that reads a new reply bar inside its message. Verify: `npm run test:bots-ui` passes.
-- [ ] 5.2 Add the specs' scenarios to `e2e/bots.spec.ts`. Verify: `npm run test:e2e -- e2e/bots.spec.ts` passes in Docker.
+- [x] 5.2 Add the specs' scenarios to `e2e/bots.spec.ts`. Verify: `npm run test:e2e -- e2e/bots.spec.ts` passes in Docker.
 - [x] 5.3 Build workspace dependencies, then run the TypeScript build, `npm run lint`, `npm run check:ui` and `npm run test:workspace-models`, keeping the bounded `node --test` flags. Verify: all pass.
 - [x] 5.4 Look at the chat at 390px with touch and at 960px with a mouse (terminay-ui skill). Verify: screenshots of both are saved in the scratchpad.
 - [x] 5.5 Run `openspec validate --all` and `openspec validate --all --archived`. Verify: this change reports no errors.
