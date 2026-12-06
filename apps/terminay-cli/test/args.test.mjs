@@ -204,6 +204,7 @@ test('a routable address that merely looks loopback-adjacent is accepted', () =>
 		'192.168.1.20:51000',
 		'[2001:db8::1]:51000',
 		'[fe80::1]:51000',
+		'[::ffff:192.168.1.20]:51000',
 	]) {
 		assert.equal(
 			parse('daemon', 'install', '--advertise-address', value).options
@@ -254,6 +255,56 @@ test('a malformed or out-of-range advertised address is refused', () => {
 		'300.0.0.1:51000',
 	]) {
 		usage('daemon', 'install', '--advertise-address', value);
+	}
+});
+
+test('an unspecified advertised address is refused, and the message says so', () => {
+	// An unspecified address names no peer, so a candidate carrying it can
+	// never pair. Every spelling must be caught: leading-zero IPv4 that
+	// `isIP` rejects, the all-zero IPv6 forms, and the IPv4-mapped ones.
+	for (const value of [
+		'0.0.0.0:51000',
+		'000.000.000.000:51000',
+		'0.0.0.00:51000',
+		'[::]:51000',
+		'[0:0:0:0:0:0:0:0]:51000',
+		'[::0.0.0.0]:51000',
+		'[::ffff:0.0.0.0]:51000',
+		'[0::ffff:0.0.0.0]:51000',
+		'[0:0:0:0:0:ffff:0.0.0.0]:51000',
+		'[::ffff:0:0]:51000',
+	]) {
+		for (const command of ['install', 'upgrade']) {
+			assert.throws(
+				() => parse('daemon', command, '--advertise-address', value),
+				(error) =>
+					error instanceof UsageError &&
+					/unspecified address/u.test(error.message),
+				value,
+			);
+		}
+	}
+});
+
+test('a malformed IPv6 advertised address is refused, and the message says why', () => {
+	// The bracketed form used to accept any run of hex digits, dots and colons,
+	// so nine-group strings and over-long groups were written as an ICE
+	// candidate and only failed later, in the browser, as pairing that never
+	// completes.
+	for (const value of [
+		'[1:2:3:4:5:6:7:8:9]:51000',
+		'[fe80:::1]:51000',
+		'[12345::1]:51000',
+	]) {
+		for (const command of ['install', 'upgrade']) {
+			assert.throws(
+				() => parse('daemon', command, '--advertise-address', value),
+				(error) =>
+					error instanceof UsageError &&
+					/not a valid IPv6 address/u.test(error.message),
+				value,
+			);
+		}
 	}
 });
 
@@ -314,7 +365,10 @@ test('a public host that is not a bare host is refused before anything runs', ()
 		'300.1.1.1',
 		'192.168.2',
 		'0.0.0.0',
+		'000.000.000.000',
 		'::',
+		'::0.0.0.0',
+		'::ffff:0.0.0.0',
 		'box example',
 		'-box.example.com',
 		'fe80::1%eth0',

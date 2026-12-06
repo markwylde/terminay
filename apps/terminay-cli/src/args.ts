@@ -204,6 +204,73 @@ export function isLoopbackHost(host: string): boolean {
 }
 
 /**
+ * The eight 16-bit groups of an IPv6 literal, or null when the text is not one.
+ *
+ * A trailing dotted-quad — the IPv4-mapped and IPv4-embedded spellings — is
+ * folded into the two groups it stands for, so every spelling of one address
+ * compares alike. `isIP` has already accepted the text by the time this runs.
+ */
+function ipv6Groups(host: string): number[] | null {
+	let value = host;
+	const lastColon = host.lastIndexOf(':');
+	const tail = host.slice(lastColon + 1);
+	if (tail.includes('.')) {
+		const octets = tail.split('.').map(Number);
+		if (octets.length !== 4 || octets.some((octet) => octet > 255))
+			return null;
+		const top = ((octets[0] as number) << 8) | (octets[1] as number);
+		const bottom = ((octets[2] as number) << 8) | (octets[3] as number);
+		value = `${host.slice(0, lastColon)}:${top.toString(16)}:${bottom.toString(16)}`;
+	}
+	let parts: string[];
+	if (value.includes('::')) {
+		if (value.indexOf('::') !== value.lastIndexOf('::')) return null;
+		const [head = '', rest = ''] = value.split('::', 2);
+		const left = head === '' ? [] : head.split(':');
+		const right = rest === '' ? [] : rest.split(':');
+		const filler = 8 - left.length - right.length;
+		if (filler < 1) return null;
+		parts = [...left, ...Array.from({ length: filler }, () => '0'), ...right];
+	} else {
+		parts = value.split(':');
+	}
+	if (parts.length !== 8) return null;
+	const groups: number[] = [];
+	for (const part of parts) {
+		if (!/^[0-9A-Fa-f]{1,4}$/u.test(part)) return null;
+		groups.push(Number.parseInt(part, 16));
+	}
+	return groups;
+}
+
+/**
+ * Is this the address no peer can reach?
+ *
+ * `0.0.0.0` and the all-zero IPv6 address in every spelling, including the
+ * IPv4-mapped `::ffff:0.0.0.0` and the embedded `::0.0.0.0`. An unspecified
+ * address names no peer, so a candidate carrying it can never pair.
+ */
+export function isUnspecifiedHost(host: string): boolean {
+	const value = host.toLowerCase();
+	// Any dotted quad of zeros is the unspecified IPv4 address, including the
+	// leading-zero spellings `isIP` rejects.
+	if (/^[0-9]{1,3}(?:\.[0-9]{1,3}){3}$/u.test(value))
+		return value.split('.').every((octet) => Number(octet) === 0);
+	if (isIP(value) !== 6) return false;
+	const groups = ipv6Groups(value);
+	if (groups === null) return false;
+	if (groups.every((group) => group === 0)) return true;
+	// An IPv4-mapped literal is unspecified when it maps 0.0.0.0, in every
+	// spelling: `::ffff:0.0.0.0`, `0:0:0:0:0:ffff:0.0.0.0`, `::ffff:0:0`.
+	return (
+		groups.slice(0, 5).every((group) => group === 0) &&
+		groups[5] === 0xffff &&
+		groups[6] === 0 &&
+		groups[7] === 0
+	);
+}
+
+/**
  * Validate `<host>:<port>` before anything is written.
  *
  * Literal addresses only: an ICE candidate is where a peer sends connectivity
@@ -212,35 +279,48 @@ export function isLoopbackHost(host: string): boolean {
  */
 function parseAdvertiseAddress(raw: string): string {
 	if (raw === '') return raw;
-	const bracketed = /^\[([0-9A-Fa-f:.]+)\]:(\d{1,5})$/u.exec(raw.trim());
-	const plain = /^([0-9]{1,3}(?:\.[0-9]{1,3}){3}):(\d{1,5})$/u.exec(raw.trim());
+	const trimmed = raw.trim();
+	const bracketed = /^\[([0-9A-Fa-f:.]+)\]:(\d{1,5})$/u.exec(trimmed);
+	const plain = /^([0-9]{1,3}(?:\.[0-9]{1,3}){3}):(\d{1,5})$/u.exec(trimmed);
 	const match = bracketed ?? plain;
 	if (match === null) {
 		fail(
 			`--advertise-address must be a literal address and port, such as 192.168.1.20:51000 or [2001:db8::20]:51000 (got ${raw}). An ICE candidate is a destination for the other side's connectivity checks, so a hostname cannot stand in for it.`,
 		);
 	}
+	const host = match[1] as string;
 	const port = Number(match[2]);
 	if (port < 1 || port > 65535) {
 		fail('--advertise-address port must be between 1 and 65535');
 	}
-	if (
-		bracketed === null &&
-		(match[1] as string).split('.').some((octet) => Number(octet) > 255)
-	) {
-		fail(`--advertise-address is not a valid IPv4 address: ${match[1]}`);
+	// The bracketed form matched a character class, so it accepted any run of
+	// hex digits, dots and colons. `isIP` is what decides it is an address.
+	if (bracketed !== null && isIP(host) !== 6) {
+		fail(`--advertise-address is not a valid IPv6 address: ${host}`);
+	}
+	// A dotted quad whose octets are out of range is a typo, not an address. The
+	// plain branch keeps this check so every IPv4 literal accepted before is
+	// still accepted, including one with leading zeros that `isIP` rejects.
+	if (bracketed === null && host.split('.').some((octet) => Number(octet) > 255)) {
+		fail(`--advertise-address is not a valid IPv4 address: ${host}`);
 	}
 	// Refused rather than warned about: the address is written here and the
-	// failure it causes arrives minutes later, in a browser, as a message about
-	// data channels. Firefox prunes a remote loopback candidate without sending
-	// a single connectivity check, so such a server pairs from Chromium and
-	// hangs everywhere else with nothing to read.
-	if (isLoopbackHost(match[1] as string)) {
+	// failure it causes arrives minutes later, in a browser, as a pairing that
+	// never completes. An unspecified address names no peer at all.
+	if (isUnspecifiedHost(host)) {
+		fail(
+			`--advertise-address cannot be the unspecified address (got ${raw}). It names no peer, so no browser can send connectivity checks to it. Use this machine's routable address, such as 192.168.1.20:${port}.`,
+		);
+	}
+	// A loopback candidate is refused for a different reason: Firefox prunes it
+	// without sending a connectivity check, so such a server pairs from Chromium
+	// and hangs everywhere else with nothing to read.
+	if (isLoopbackHost(host)) {
 		fail(
 			`--advertise-address cannot be a loopback address (got ${raw}). A browser need not send connectivity checks to a loopback candidate and Firefox does not, so this server would pair from some browsers and hang in others. Use this machine's routable address, such as 192.168.1.20:${port} — it is the address the forwarded port already answers on.`,
 		);
 	}
-	return raw.trim();
+	return trimmed;
 }
 
 const HOST_NAME =
@@ -260,7 +340,7 @@ function parsePublicHost(raw: string): string {
 			? trimmed.slice(1, -1)
 			: trimmed;
 	const family = isIP(host);
-	if (family !== 0 && /^(?:0\.0\.0\.0|[0:]+)$/u.test(host))
+	if (isUnspecifiedHost(host))
 		fail(
 			`--public-host must be an address devices can reach, and ${host} is the unspecified address.`,
 		);
