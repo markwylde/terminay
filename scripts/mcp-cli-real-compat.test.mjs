@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { removeWorkDirectory } from './mcp-cli-real-cleanup.mjs'
 
 const workDirectory = await mkdtemp(join(tmpdir(), 'terminay-real-mcp-clients-'))
 const homeDirectory = join(workDirectory, 'home')
@@ -75,7 +76,9 @@ try {
 
   await assertAntigravityPassesTerminalEnvironment(installMcpAgent)
 } finally {
-  await rm(workDirectory, { recursive: true, force: true })
+  // A client can leave children writing here after it exits (#953). Cleanup
+  // ends them and warns on anything left; the assertions decide the result.
+  await removeWorkDirectory(workDirectory)
 }
 
 /**
@@ -130,6 +133,8 @@ async function assertAntigravityPassesTerminalEnvironment(installMcpAgent) {
 
 function runClient(binary, args, timeout) {
   const result = spawnSync(binary, args, {
+    // Inside the work directory, so cleanup can trace any child left behind.
+    cwd: homeDirectory,
     encoding: 'utf8',
     env: { ...process.env, HOME: homeDirectory, NO_COLOR: '1', TERM: 'dumb' },
     maxBuffer: 1024 * 1024,

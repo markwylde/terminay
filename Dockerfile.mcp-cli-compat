@@ -32,6 +32,7 @@ RUN curl -fsSL https://antigravity.google/cli/install.sh | bash
 
 WORKDIR /workspace
 COPY --chown=node:node extensions/builtin-agents/src/mcp extensions/builtin-agents/src/mcp
+COPY --chown=node:node scripts/mcp-cli-real-cleanup.mjs scripts/mcp-cli-real-cleanup.mjs
 COPY --chown=node:node scripts/mcp-cli-real-compat.test.mjs scripts/mcp-cli-real-compat.test.mjs
 
 ENTRYPOINT ["node", "scripts/mcp-cli-real-compat.test.mjs"]

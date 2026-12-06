@@ -47,6 +47,13 @@ test('real MCP client compatibility installs latest CLIs inside an isolated imag
   }
   assert.match(probe, /mkdtemp\(join\(tmpdir\(\), 'terminay-real-mcp-clients-'\)\)/u)
   assert.match(probe, /process\.env\.HOME = homeDirectory/u)
+  assert.match(
+    dockerfile,
+    /^COPY --chown=node:node scripts\/mcp-cli-real-cleanup\.mjs scripts\/mcp-cli-real-cleanup\.mjs$/mu,
+  )
+  assert.match(probe, /import \{ removeWorkDirectory \} from '\.\/mcp-cli-real-cleanup\.mjs'/u)
+  assert.match(probe, /\} finally \{[^}]*await removeWorkDirectory\(workDirectory\)\n\}/u)
+  assert.doesNotMatch(probe, /await rm\(workDirectory/u)
 })
 
 test('Gitea CI calls the Docker compatibility entrypoint', async () => {
