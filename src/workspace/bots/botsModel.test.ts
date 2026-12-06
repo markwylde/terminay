@@ -23,6 +23,7 @@ import {
 	chatImageMayAnimate,
 	chatSendAttempt,
 	engineNeedsAttention,
+	engineProblem,
 	filterCounts,
 	foregroundSessions,
 	formatPlaybackTime,
@@ -159,6 +160,10 @@ test('filters and search narrow the fleet, and counts match each filter', () => 
 	assert.deepEqual(names('stopped'), ['Sway']);
 	assert.deepEqual(names('all', 'gau'), ['Gauge']);
 	assert.deepEqual(names('all', 'LOCAL'), ['Bird', 'Sway', 'Gauge', 'Frame']);
+	// Several statuses leave a bot that matches any; none leaves every bot.
+	assert.deepEqual(names(['working', 'stopped']), ['Bird', 'Sway']);
+	assert.deepEqual(names([]), ['Bird', 'Sway', 'Gauge', 'Frame']);
+	assert.deepEqual(names(['needs-you'], 'bird'), []);
 	assert.deepEqual(filterCounts(fleet), {
 		all: 4,
 		working: 1,
@@ -904,6 +909,33 @@ test('the engine card shows only for a known engine problem, never while loading
 	assert.equal(at({ available: true, image: image('current') }), false);
 	assert.equal(at({ available: true, image: image('outdated') }), false);
 	assert.equal(at({ available: true, image: image('building') }), false);
+});
+
+test('the Bots page names an engine problem only when it knows of one', () => {
+	const image = (
+		state: 'missing' | 'building' | 'current' | 'outdated' | 'failed',
+	) => ({ state, fingerprint: null, builtAt: null, error: null });
+	const build = { state: 'failed' } as never;
+	const at = (
+		status: Parameters<typeof engineProblem>[0]['status'],
+		error?: string,
+	) => engineProblem({ status, error });
+	assert.equal(at(undefined), undefined);
+	assert.equal(at(undefined, 'Server unavailable'), 'error');
+	assert.equal(
+		at({ available: false, image: image('current') }),
+		'unavailable',
+	);
+	assert.equal(at({ available: true, image: image('missing') }), 'missing');
+	assert.equal(at({ available: true, image: image('failed') }), 'failed');
+	// A failed build with its progress on hand has its own banner.
+	assert.equal(
+		at({ available: true, image: image('failed'), build }),
+		undefined,
+	);
+	assert.equal(at({ available: true, image: image('building') }), undefined);
+	assert.equal(at({ available: true, image: image('outdated') }), undefined);
+	assert.equal(at({ available: true, image: image('current') }), undefined);
 });
 
 test('the Sign-in card saves only a saved token, and says which way is still in use', () => {

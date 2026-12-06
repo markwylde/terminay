@@ -69,6 +69,14 @@ test('A workflow column has no Open button: its full-width heading opens the ter
 	await mainWindow.getByRole('searchbox', { name: 'Search commands' }).fill('show workflows');
 	await mainWindow.getByRole('dialog', { name: 'Command bar' }).getByText('Show workflows', { exact: true }).click();
 	await expect(activeHome(mainWindow)).toHaveAttribute('data-terminay-home-view', 'workflows');
+	// It opens in Stack; this is about the Columns view's heading. Layout is in Display.
+	const display = frontHomeTab(mainWindow).locator('[data-workflows-home-display]');
+	await display.click();
+	const columnsView = mainWindow.locator('[data-workflows-home-view-option="columns"]');
+	await columnsView.click();
+	await expect(columnsView).toHaveAttribute('aria-pressed', 'true');
+	await mainWindow.keyboard.press('Escape');
+	await expect(display).toHaveAttribute('aria-expanded', 'false');
 
 	const column = frontHomeTab(mainWindow).locator('[data-workflows-home-column]').first();
 	await expect(column).toBeVisible({ timeout: READY_TIMEOUT_MS });

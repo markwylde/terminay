@@ -1,16 +1,21 @@
 import {
-	Button,
-	CardPart,
+	Choice,
+	CollectionBar,
+	CollectionCount,
 	Dark,
+	DisplayMenu,
 	EmptyState,
+	type FilterChip,
+	type FilterGroup,
+	FilterMenu,
 	Form,
 	formatDuration,
 	Page,
 	PageHeader,
 	Row,
 	Search,
+	SearchToggle,
 	Section,
-	Switch,
 } from '@terminay/design-system';
 import {
 	ChevronDown,
@@ -33,6 +38,7 @@ import {
 	type ReactNode,
 	useEffect,
 	useMemo,
+	useRef,
 	useState,
 } from 'react';
 import { AgentStatusIndicator } from '../components/AgentStatusIndicator';
@@ -59,7 +65,10 @@ import {
 import { SheetSegment, SheetToggle } from './compact/CompactSheet';
 import { CompactSectionPage } from './compact/CompactSectionPage';
 import { countTabs, rowsForTab } from './compact/compactSectionModel';
-import { filterDashboardGroups } from './dashboardFilter';
+import {
+	filterDashboardGroups,
+	narrowDashboardGroups,
+} from './dashboardFilter';
 import type {
 	DashboardAgent,
 	DashboardPanelRow,
@@ -1035,50 +1044,67 @@ function ProjectCard({
 /* Header                                                                     */
 /* -------------------------------------------------------------------------- */
 
-function SummaryChip({
-	count,
-	label,
-	tone,
+/** The statuses a reader can narrow to, most urgent first. */
+const FILTER_STATUSES: readonly DashboardBoardColumn[] = [
+	'attention',
+	'working',
+	'done',
+	'idle',
+	'untracked',
+];
+
+/** How a page's tabs are drawn: the three views, then the Board's grouping. */
+export function TabsDisplayOptions({
+	mode,
+	boardGrouped,
+	onBoardGrouped,
 }: {
-	count: number;
-	label: string;
-	tone: 'attention' | 'done' | 'idle' | 'untracked' | 'working';
+	mode: DashboardViewMode;
+	boardGrouped: boolean;
+	onBoardGrouped: (next: boolean) => void;
 }) {
+	// Grouping refines the Board, so nothing else offers it.
+	if (mode !== 'board') return null;
 	return (
-		<span
-			className={`workspace-dashboard__summary-chip workspace-dashboard__summary-chip--${tone}`}
-			data-terminay-dashboard-summary={tone}
-		>
-			<span className="workspace-dashboard__summary-count">{count}</span>
-			<span className="workspace-dashboard__summary-label">{label}</span>
-		</span>
+		<Choice
+			label="Group"
+			value={boardGrouped ? 'project' : 'none'}
+			onChange={(next) => onBoardGrouped(next === 'project')}
+			options={[
+				{ value: 'none', label: 'None' },
+				{ value: 'project', label: 'Project' },
+			]}
+			data={{ 'data-terminay-dashboard-group-by-project': 'true' }}
+		/>
 	);
 }
 
-/** Three views of the same thing: the one shown is pressed. */
-function ViewModeSwitcher({
-	mode,
-	onChange,
-}: {
-	mode: DashboardViewMode;
-	onChange: (next: DashboardViewMode) => void;
-}) {
-	return (
-		<>
-			{DASHBOARD_VIEW_MODES.map((candidate) => (
-				<Button
-					aria-label={`${DASHBOARD_VIEW_MODE_LABELS[candidate]} view`}
-					data-terminay-dashboard-mode={candidate}
-					icon={VIEW_MODE_ICON[candidate]}
-					key={candidate}
-					onClick={() => onChange(candidate)}
-					pressed={candidate === mode}
-				>
-					{DASHBOARD_VIEW_MODE_LABELS[candidate]}
-				</Button>
-			))}
-		</>
-	);
+/** The views of the Display menu, each pressing its mode. */
+function viewSwitchFor(
+	mode: DashboardViewMode,
+	onChange: (next: DashboardViewMode) => void,
+) {
+	return {
+		label: 'Dashboard view',
+		value: mode,
+		onChange: (next: string) => onChange(next as DashboardViewMode),
+		options: DASHBOARD_VIEW_MODES.map((candidate) => ({
+			value: candidate,
+			label: DASHBOARD_VIEW_MODE_LABELS[candidate],
+			icon: VIEW_MODE_ICON[candidate],
+			data: { 'data-terminay-dashboard-mode': candidate },
+		})),
+	};
+}
+
+/** What needs the reader, for the header's note: nothing when nothing does. */
+function attentionAlert(count: number, onPress: () => void) {
+	if (count === 0) return null;
+	return {
+		label: `${count} need${count === 1 ? 's' : ''} you`,
+		onPress,
+		data: { 'data-terminay-dashboard-alert': 'attention' },
+	};
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1104,6 +1130,38 @@ export function WorkspaceDashboard({
 	// Transient by design: a filter is what you are doing right now, not a
 	// setting. It is never persisted and never leaves this device.
 	const [filter, setFilter] = useState('');
+	const [searchOpen, setSearchOpen] = useState(false);
+	const searchInput = useRef<HTMLInputElement>(null);
+	const [statuses, setStatuses] = useState<DashboardBoardColumn[]>(
+		[],
+	);
+	const [projects, setProjects] = useState<string[]>([]);
+	// Opened, the search takes the focus so typing goes straight in.
+	useEffect(() => {
+		if (searchOpen) searchInput.current?.focus();
+	}, [searchOpen]);
+	const toggleSearch = () => {
+		if (searchOpen || filter !== '') {
+			setSearchOpen(false);
+			setFilter('');
+		} else setSearchOpen(true);
+	};
+	const toggleStatus = (status: DashboardBoardColumn) =>
+		setStatuses((now) =>
+			now.includes(status)
+				? now.filter((candidate) => candidate !== status)
+				: [...now, status],
+		);
+	const toggleProject = (key: string) =>
+		setProjects((now) =>
+			now.includes(key)
+				? now.filter((candidate) => candidate !== key)
+				: [...now, key],
+		);
+	const clearFilters = () => {
+		setStatuses([]);
+		setProjects([]);
+	};
 	const [boardGrouped, setBoardGrouped] = useState(
 		recallDashboardBoardGrouped,
 	);
@@ -1128,15 +1186,20 @@ export function WorkspaceDashboard({
 		[sources],
 	);
 	const groups = useMemo(
-		() => filterDashboardGroups(allGroups, filter),
-		[allGroups, filter],
+		() =>
+			narrowDashboardGroups(filterDashboardGroups(allGroups, filter), {
+				projects,
+				statuses,
+			}),
+		[allGroups, filter, projects, statuses],
 	);
 	const summary = useMemo(
 		() => summarizeDashboard(allGroups.map((scoped) => scoped.row)),
 		[allGroups],
 	);
 	const namesServers = sources.length > 1;
-	const filtering = filter.trim().length > 0;
+	const filtering =
+		filter.trim().length > 0 || statuses.length > 0 || projects.length > 0;
 
 	const selectMode = (next: DashboardViewMode) => {
 		setMode(next);
@@ -1178,13 +1241,85 @@ export function WorkspaceDashboard({
 			</section>
 		);
 
-	const term = filter.trim();
 	// What the filter left: every tab and agent, and each project with neither.
 	const matches = groups.reduce(
 		(total, { row }) =>
 			total + Math.max(1, row.panels.length + row.detachedAgents.length),
 		0,
 	);
+	// Every tab and agent in the workspace, whatever the filter leaves.
+	const tabCount =
+		summary.attention +
+		summary.working +
+		summary.done +
+		summary.idle +
+		summary.untracked;
+	const statusCount: Record<DashboardBoardColumn, number> = {
+		attention: summary.attention,
+		done: summary.done,
+		idle: summary.idle,
+		untracked: summary.untracked,
+		working: summary.working,
+	};
+	const projectName = ({ row, serverLabel }: (typeof allGroups)[number]) =>
+		namesServers && serverLabel !== undefined
+			? `${row.project.title} · ${serverLabel}`
+			: row.project.title;
+	const filterGroups: FilterGroup[] = [
+		{
+			id: 'status',
+			label: 'Status',
+			value: statuses,
+			onToggle: (value) => toggleStatus(value as DashboardBoardColumn),
+			options: FILTER_STATUSES.filter(
+				// Untracked is offered only while something is.
+				(status) =>
+					status !== 'untracked' ||
+					summary.untracked > 0 ||
+					statuses.includes(status),
+			).map((status) => ({
+				value: status,
+				label: DASHBOARD_BOARD_COLUMN_LABELS[status],
+				count: statusCount[status],
+				data: { 'data-terminay-dashboard-summary': status },
+			})),
+		},
+		...(allGroups.length < 2 && projects.length === 0
+			? []
+			: [
+					{
+						id: 'project',
+						label: 'Project',
+						value: projects,
+						onToggle: toggleProject,
+						options: allGroups.map((scoped) => ({
+							value: scoped.key,
+							label: projectName(scoped),
+							count:
+								scoped.row.panels.length + scoped.row.detachedAgents.length,
+							data: { 'data-terminay-dashboard-filter-project': scoped.key },
+						})),
+					},
+				]),
+	];
+	const chips: FilterChip[] = [
+		...statuses.map((status) => ({
+			id: `status:${status}`,
+			label: DASHBOARD_BOARD_COLUMN_LABELS[status],
+			onRemove: () => toggleStatus(status),
+			data: { 'data-terminay-dashboard-chip': status },
+		})),
+		...projects.map((key) => {
+			const scoped = allGroups.find((candidate) => candidate.key === key);
+			return {
+				id: `project:${key}`,
+				label: scoped === undefined ? 'Project' : projectName(scoped),
+				onRemove: () => toggleProject(key),
+				data: { 'data-terminay-dashboard-chip': `project:${key}` },
+			};
+		}),
+	];
+	const searchShown = searchOpen || filter !== '';
 	return (
 		<section
 			aria-label="Dashboard"
@@ -1200,81 +1335,67 @@ export function WorkspaceDashboard({
 					header={
 						<PageHeader
 							title="Tabs"
+							note={
+								<CollectionCount
+									total={tabCount}
+									alert={attentionAlert(summary.attention, () => {
+										setStatuses(['attention']);
+										setProjects([]);
+									})}
+								/>
+							}
 							actions={
 								<>
-									{mode === 'board' ? (
-										// biome-ignore lint/a11y/noLabelWithoutControl: the switch is the label's control.
-										<label className="workspace-dashboard__group-by">
-											<span>Group by project</span>
-											<Switch
-												label="Group by project"
-												checked={boardGrouped}
-												onChange={selectBoardGrouped}
-												data={{
-													'data-terminay-dashboard-group-by-project': 'true',
-												}}
-											/>
-										</label>
-									) : null}
-									<ViewModeSwitcher mode={mode} onChange={selectMode} />
+									<SearchToggle
+										open={searchShown}
+										onToggle={toggleSearch}
+										data={{ 'data-terminay-dashboard-search-toggle': 'true' }}
+									/>
+									<FilterMenu
+										groups={filterGroups}
+										data={{ 'data-terminay-dashboard-filter-menu': 'true' }}
+									/>
+									<DisplayMenu
+										views={viewSwitchFor(mode, selectMode)}
+										data={{ 'data-terminay-dashboard-display': 'true' }}
+									>
+										<TabsDisplayOptions
+											mode={mode}
+											boardGrouped={boardGrouped}
+											onBoardGrouped={selectBoardGrouped}
+										/>
+									</DisplayMenu>
 								</>
 							}
 						/>
 					}
 				>
-					<div className="workspace-dashboard__top">
-						<Form card label="Filter and summary">
-							<Search
-								label="Filter the dashboard"
-								hint="Filter projects, tabs, agents…"
-								value={filter}
-								onChange={setFilter}
-								count={matches}
-								data={{ 'data-terminay-dashboard-filter': 'true' }}
-							/>
-							<CardPart>
-								<div className="workspace-dashboard__summary">
-									<SummaryChip
-										count={summary.attention}
-										label="need you"
-										tone="attention"
-									/>
-									<SummaryChip
-										count={summary.working}
-										label="working"
-										tone="working"
-									/>
-									<SummaryChip count={summary.done} label="done" tone="done" />
-									<SummaryChip count={summary.idle} label="idle" tone="idle" />
-									{summary.untracked > 0 ? (
-										<SummaryChip
-											count={summary.untracked}
-											label="untracked"
-											tone="untracked"
-										/>
-									) : null}
-									<span className="workspace-dashboard__summary-projects">
-										{summary.projects} project
-										{summary.projects === 1 ? '' : 's'}
-									</span>
-									{filtering ? (
-										<span className="workspace-dashboard__filtered">
-											<span className="workspace-dashboard__filtered-by">
-												Filtered by “{term}”
-											</span>
-											<Button
-												kind="quiet"
-												data-terminay-dashboard-clear-filter="true"
-												onClick={() => setFilter('')}
-											>
-												Clear filter
-											</Button>
-										</span>
-									) : null}
-								</div>
-							</CardPart>
-						</Form>
-					</div>
+					<CollectionBar
+						label="Search and filters"
+						search={
+							searchShown ? (
+								<Search
+									label="Filter the dashboard"
+									hint="Filter projects, tabs, agents…"
+									value={filter}
+									onChange={setFilter}
+									count={matches}
+									inputRef={searchInput}
+									onKeyDown={(event) => {
+										// Escape in an empty field closes it; Search clears text first.
+										if (event.key === 'Escape') {
+											event.preventDefault();
+											setSearchOpen(false);
+										}
+									}}
+									data={{ 'data-terminay-dashboard-filter': 'true' }}
+								/>
+							) : null
+						}
+						chips={chips}
+						onClear={clearFilters}
+						data={{ 'data-terminay-dashboard-bar': 'true' }}
+					/>
 					<DashboardBody
 						boardGrouped={boardGrouped}
 						empty={
@@ -1284,7 +1405,10 @@ export function WorkspaceDashboard({
 									action={{
 										label: 'Clear filter',
 										kind: 'outlined',
-										onPress: () => setFilter(''),
+										onPress: () => {
+											setFilter('');
+											clearFilters();
+										},
 									}}
 								/>
 							) : (

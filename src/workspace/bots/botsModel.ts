@@ -210,20 +210,32 @@ export function listedBots<T extends Readonly<{ id: string; name: string }>>(
 			);
 }
 
+/** The statuses the dashboard's Filter offers; none chosen shows every bot. */
+export const BOT_STATUS_FILTERS: readonly Exclude<BotFilter, 'all'>[] = [
+	'working',
+	'needs-you',
+	'stopped',
+];
+
 /**
  * The bots a filter and search leave, in the order they were given: each
- * server's bots in that server's order (see `botEntries`).
+ * server's bots in that server's order (see `botEntries`). Several filters
+ * leave a bot any of them matches; none leaves every bot.
  */
 export function visibleBots(
 	entries: readonly BotEntry[],
-	filter: BotFilter,
+	filter: BotFilter | readonly BotFilter[],
 	search: string,
 ): BotEntry[] {
-	return entries.filter(
-		(entry) =>
-			matchesFilter(botActivity(entry.sessions, entry.environment), filter) &&
-			matchesSearch(entry, search),
-	);
+	const filters = typeof filter === 'string' ? [filter] : filter;
+	return entries.filter((entry) => {
+		const activity = botActivity(entry.sessions, entry.environment);
+		return (
+			(filters.length === 0 ||
+				filters.some((each) => matchesFilter(activity, each))) &&
+			matchesSearch(entry, search)
+		);
+	});
 }
 
 export function filterCounts(
@@ -825,6 +837,30 @@ export function engineNeedsAttention({
 		status.image.state === 'missing' ||
 		status.image.state === 'failed'
 	);
+}
+
+/**
+ * What the Bots page says about the container engine, if anything: only a
+ * known problem the page can point at. A build in progress, or one that
+ * failed with its progress on hand, has its own banner; an out-of-date image
+ * is a routine update, built on the next start; a status not read yet is
+ * nothing.
+ */
+export type EngineProblem = 'error' | 'unavailable' | 'missing' | 'failed';
+
+export function engineProblem({
+	status,
+	error,
+}: Readonly<{
+	status: Pick<BotEngineStatus, 'available' | 'image' | 'build'> | undefined;
+	error: string | undefined;
+}>): EngineProblem | undefined {
+	if (error) return 'error';
+	if (status === undefined) return undefined;
+	if (!status.available) return 'unavailable';
+	if (status.image.state === 'missing') return 'missing';
+	if (status.image.state === 'failed' && !status.build) return 'failed';
+	return undefined;
 }
 
 /** What an environment that needs the user says, and the actions it offers. */

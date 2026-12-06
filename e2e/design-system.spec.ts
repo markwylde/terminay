@@ -166,6 +166,7 @@ const ENTRIES = [
 	'list-card',
 	'tree',
 	'search',
+	'collection',
 	'buttons',
 	'fields',
 	'menus',

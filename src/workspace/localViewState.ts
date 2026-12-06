@@ -444,6 +444,43 @@ export function recallBotRailVisible(): boolean {
 }
 
 /**
+ * How Home's Bots section draws its bots on this device: cards in a grid, or
+ * rows in a list. A device with no answer, or one it cannot read, shows Grid.
+ */
+export const BOTS_SECTION_VIEW_STORAGE_KEY = 'terminay.view.bots-section.v1';
+
+export const BOTS_SECTION_VIEWS = ['grid', 'list'] as const;
+export type BotsSectionView = (typeof BOTS_SECTION_VIEWS)[number];
+export const DEFAULT_BOTS_SECTION_VIEW: BotsSectionView = 'grid';
+
+/** The stored answer read as a view: anything but a known one is Grid. */
+export function parseBotsSectionView(
+	raw: string | null | undefined,
+): BotsSectionView {
+	return (BOTS_SECTION_VIEWS as readonly unknown[]).includes(raw)
+		? (raw as BotsSectionView)
+		: DEFAULT_BOTS_SECTION_VIEW;
+}
+
+export function rememberBotsSectionView(view: BotsSectionView): void {
+	try {
+		globalThis.localStorage?.setItem(BOTS_SECTION_VIEW_STORAGE_KEY, view);
+	} catch {
+		/* A device that cannot remember still works; it starts on Grid. */
+	}
+}
+
+export function recallBotsSectionView(): BotsSectionView {
+	try {
+		return parseBotsSectionView(
+			globalThis.localStorage?.getItem(BOTS_SECTION_VIEW_STORAGE_KEY),
+		);
+	} catch {
+		return DEFAULT_BOTS_SECTION_VIEW;
+	}
+}
+
+/**
  * How wide this device draws each resizable column.
  *
  * A width is the device's, not a project's: the Folders tree has one width and

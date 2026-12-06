@@ -3,7 +3,7 @@ import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, launchDesktopApp, test } from './fixtures';
-import { prepareWindow } from './support/app';
+import { prepareWindow, presentNativeRoute } from './support/app';
 import {
 	activeHome,
 	closeFrontHomeTab,
@@ -18,6 +18,7 @@ import {
 	tearOffProjectTab,
 } from './support/project-tab-drag';
 import { settingsSwitch } from './support/settings';
+import { atWindowWidth } from './support/window-width';
 
 /**
  * Home › Bots, end to end. The suite runs against a Docker-compatible socket API fixture
@@ -97,17 +98,68 @@ async function notices(
 	await page.setViewportSize({ width: 1280, height: 850 });
 }
 
+/**
+ * Settings › Bots, where the container engine lives, in its own window.
+ * Close it when done: a second request would bring this one forward.
+ */
+async function openEngineSettings(page: Page): Promise<Page> {
+	const next = page.context().waitForEvent('page');
+	await presentNativeRoute(
+		page,
+		`/?${new URLSearchParams({ auxiliary: 'settings', section: 'bots' })}`,
+		'settings',
+	);
+	const settings = await next;
+	await settings.waitForURL(
+		(url) => url.protocol !== 'data:' && url.protocol !== 'about:',
+	);
+	await prepareWindow(settings);
+	await expect(
+		settings.locator('[data-terminay-settings-bots] [data-terminay-bots-engine]'),
+	).toHaveCount(1, { timeout: 20_000 });
+	return settings;
+}
+
+/** Checks the engine again from Settings › Bots, then closes Settings. */
+async function checkEngineAgain(page: Page): Promise<void> {
+	const settings = await openEngineSettings(page);
+	await settings.getByRole('button', { name: 'Check again' }).click();
+	await expect(
+		settings.getByRole('button', { name: 'Check again' }),
+	).not.toHaveAttribute('aria-disabled', 'true');
+	await settings.close();
+}
+
+/** What the Bots page knows of the engine: unknown, ready, building, or a problem. */
+const engineState = (dashboard: Locator, state: string): Locator =>
+	dashboard.locator(`[data-terminay-bots-engine-state="${state}"]`);
+
 async function engineReady(page: Page): Promise<void> {
 	const dashboard = await openBots(page);
-	await dashboard.getByRole('button', { name: 'Check again' }).click();
+	const settings = await openEngineSettings(page);
+	await settings.getByRole('button', { name: 'Check again' }).click();
 	await expect(
-		dashboard.locator('[data-terminay-bots-engine="ready"]'),
+		settings.locator('[data-terminay-bots-engine="ready"]'),
 	).toBeVisible();
-	const build = dashboard.getByRole('button', { name: 'Build image' });
+	const build = settings.getByRole('button', { name: 'Build image' });
 	if (await build.isVisible()) await build.click();
 	await expect(
-		dashboard.locator('[data-terminay-bots-image="current"]'),
+		settings.locator('[data-terminay-bots-image="current"]'),
 	).toBeVisible({ timeout: 30_000 });
+	await settings.close();
+	// The Bots page has nothing to say about a healthy engine.
+	await expect(engineState(dashboard, 'ready')).toHaveCount(1);
+	await expect(
+		dashboard.locator('[data-terminay-bots-engine-banner]'),
+	).toHaveCount(0);
+}
+
+/** Opens the Bots search row from the header's Search button, then types. */
+async function searchBots(dashboard: Locator, text: string): Promise<void> {
+	const field = dashboard.locator('[data-terminay-bots-search]');
+	if ((await field.count()) === 0)
+		await dashboard.locator('[data-terminay-bots-search-toggle]').click();
+	await field.fill(text);
 }
 
 /**
@@ -292,8 +344,11 @@ test.describe('Home: Bots', () => {
 		await writeFile(path.join(fakeRoot(tempDir), 'build-delay'), '2000');
 		await writeFile(path.join(fakeRoot(tempDir), 'build-fail'), '');
 		const dashboard = await openBots(mainWindow);
-		await dashboard.getByRole('button', { name: 'Check again' }).click();
-		await dashboard.getByRole('button', { name: 'Build image' }).click();
+		// The image is built from Settings › Bots; its progress shows on Bots.
+		const engineSettings = await openEngineSettings(mainWindow);
+		await engineSettings.getByRole('button', { name: 'Check again' }).click();
+		await engineSettings.getByRole('button', { name: 'Build image' }).click();
+		await engineSettings.close();
 		const banner = dashboard.locator('[data-terminay-build-banner]');
 		await expect(banner).toBeVisible();
 		expect((await banner.boundingBox())!.height).toBeLessThanOrEqual(40);
@@ -367,28 +422,40 @@ test.describe('Home: Bots', () => {
 		await expect(ready).toHaveCount(0);
 		await forgetBrowserStorageAndReload(mainWindow);
 		const reopened = await openBots(mainWindow);
-		await expect(
-			reopened.locator('[data-terminay-bots-image="current"]'),
-		).toBeVisible();
+		await expect(engineState(reopened, 'ready')).toHaveCount(1);
 		await expect(ready).toHaveCount(0);
 		await notices(mainWindow, testInfo, 'dismissed-after-reload');
-		// The finished build stays reachable from the image controls.
-		await reopened.locator('[data-terminay-build-details]').click();
+		// The finished build stays reachable from Settings › Bots.
+		let engineAgain = await openEngineSettings(mainWindow);
 		await expect(
-			progress.getByRole('heading', { name: 'Your bot image is ready' }),
+			engineAgain.locator('[data-terminay-bots-image="current"]'),
 		).toBeVisible();
-		await progress.getByRole('button', { name: 'Close', exact: true }).click();
-		await expect(progress).toHaveCount(0);
+		await engineAgain.screenshot({
+			path: testInfo.outputPath('settings-bots-engine.png'),
+		});
+		await engineAgain.locator('[data-terminay-build-details]').click();
+		const settingsProgress = engineAgain.locator('[data-terminay-build-page]');
+		await expect(
+			settingsProgress.getByRole('heading', { name: 'Your bot image is ready' }),
+		).toBeVisible();
+		await settingsProgress
+			.getByRole('button', { name: 'Close', exact: true })
+			.click();
+		await expect(settingsProgress).toHaveCount(0);
+		await engineAgain.close();
 		await expect(ready).toHaveCount(0);
 
 		// The same image built again is not news.
 		await rm(path.join(fakeRoot(tempDir), 'image-terminay-bot%3Alocal.json'));
 		await rm(path.join(fakeRoot(tempDir), 'build-delay'));
-		await reopened.getByRole('button', { name: 'Check again' }).click();
-		await reopened.getByRole('button', { name: 'Build image' }).click();
+		engineAgain = await openEngineSettings(mainWindow);
+		await engineAgain.getByRole('button', { name: 'Check again' }).click();
+		await engineAgain.getByRole('button', { name: 'Build image' }).click();
 		await expect(
-			reopened.locator('[data-terminay-bots-image="current"]'),
+			engineAgain.locator('[data-terminay-bots-image="current"]'),
 		).toBeVisible({ timeout: 30_000 });
+		await engineAgain.close();
+		await expect(engineState(reopened, 'ready')).toHaveCount(1);
 		await expect(
 			reopened.locator('[data-terminay-build-banner-state]'),
 		).toHaveCount(0);
@@ -417,9 +484,7 @@ test.describe('Home: Bots', () => {
 		// Reload before Bots is shown again: leaving alone told the server.
 		await forgetBrowserStorageAndReload(mainWindow);
 		const dashboard = await openBots(mainWindow);
-		await expect(
-			dashboard.locator('[data-terminay-bots-image="current"]'),
-		).toBeVisible();
+		await expect(engineState(dashboard, 'ready')).toHaveCount(1);
 		await expect(ready).toHaveCount(0);
 	});
 
@@ -462,15 +527,72 @@ test.describe('Home: Bots', () => {
 		await expect(readyNotice(other!)).toHaveCount(0);
 	});
 
+	test('Bots switches between Grid and List and keeps the choice across a reload', async ({
+		electronApp,
+		mainWindow,
+	}, testInfo) => {
+		await engineReady(mainWindow);
+		await createBot(mainWindow, 'Wren', 'none');
+		await createBot(mainWindow, 'Ivy', 'none');
+		// Layout lives in the header's Display menu, which stays open while it changes.
+		const view = (name: 'grid' | 'list') =>
+			mainWindow.locator(`[data-terminay-bots-view="${name}"]`);
+		const display = () =>
+			frontHomeTab(mainWindow).locator('[data-terminay-bots-display]');
+		await atWindowWidth(electronApp, mainWindow, 960, async () => {
+			const dashboard = await openBots(mainWindow);
+			await expect(dashboard.locator('[data-terminay-bot-card]')).toHaveCount(2);
+			await mainWindow.screenshot({ path: testInfo.outputPath('bots-grid-960.png') });
+			await display().click();
+			await expect(view('grid')).toHaveAttribute('aria-pressed', 'true');
+			await mainWindow.screenshot({
+				path: testInfo.outputPath('bots-display-960.png'),
+			});
+			await view('list').click();
+			await expect(view('list')).toHaveAttribute('aria-pressed', 'true');
+			await mainWindow.keyboard.press('Escape');
+			await expect(view('list')).toHaveCount(0);
+			await expect(dashboard.locator('[data-terminay-bot-row]')).toHaveCount(2);
+			await mainWindow.screenshot({ path: testInfo.outputPath('bots-list-960.png') });
+			await mainWindow.reload();
+			const again = await openBots(mainWindow);
+			await expect(again.locator('[data-terminay-bot-row]')).toHaveCount(2);
+			await display().click();
+			await expect(view('list')).toHaveAttribute('aria-pressed', 'true');
+			await view('grid').click();
+			await mainWindow.keyboard.press('Escape');
+			await expect(again.locator('[data-terminay-bot-card]')).toHaveCount(2);
+		});
+	});
+
 	test('a bot is created while Docker is down, and chats once Docker is up', async ({
 		mainWindow,
 		tempDir,
 	}) => {
 		await setEngineDown(tempDir, true);
 		const dashboard = await openBots(mainWindow);
+		// Only a problem shows on Bots: a banner that says what and opens Settings.
+		const banner = dashboard.locator(
+			'[data-terminay-bots-engine-banner="unavailable"]',
+		);
+		await expect(banner).toHaveAttribute(
+			'data-terminay-bots-engine-reason',
+			'not-running',
+		);
+		await expect(banner).toContainText('not running');
+		const opened = mainWindow.context().waitForEvent('page');
+		await banner.getByRole('button', { name: 'Open settings' }).click();
+		const settingsWindow = await opened;
+		await settingsWindow.waitForURL(
+			(url) => url.protocol !== 'data:' && url.protocol !== 'about:',
+		);
+		await prepareWindow(settingsWindow);
 		await expect(
-			dashboard.locator('[data-terminay-bots-engine-reason="not-running"]'),
-		).toBeVisible();
+			settingsWindow.locator(
+				'[data-terminay-settings-bots] [data-terminay-bots-engine-reason="not-running"]',
+			),
+		).toBeVisible({ timeout: 20_000 });
+		await settingsWindow.close();
 
 		const tab = await createBot(mainWindow, 'Wren');
 
@@ -747,7 +869,7 @@ test.describe('Home: Bots', () => {
 		const tab = await createBot(mainWindow, 'Recoverable');
 		await setEngineDown(tempDir, true);
 		const dashboard = await openBots(mainWindow);
-		await dashboard.getByRole('button', { name: 'Check again' }).click();
+		await checkEngineAgain(mainWindow);
 		await expect(
 			dashboard.locator('[data-terminay-bots-engine-reason="not-running"]'),
 		).toBeVisible();
@@ -851,7 +973,7 @@ test.describe('Home: Bots', () => {
 		}
 		await setEngineDown(tempDir, false);
 		const dashboard = await openBots(mainWindow);
-		await dashboard.getByRole('button', { name: 'Check again' }).click();
+		await checkEngineAgain(mainWindow);
 		await expect(
 			dashboard.locator('[data-terminay-bots-engine-reason="engine-changed"]'),
 		).toBeVisible();
@@ -1086,7 +1208,7 @@ test.describe('Home: Bots', () => {
 		await expect.poll(cards).toEqual([ids.Cal, ids.Bea, ids.Ada]);
 	});
 
-	test('the Bots rail resizes by drag and keyboard, is shared with bot tabs, and has no separator in a narrow window', async ({
+	test('a bot tab’s context rail resizes by drag and keyboard, keeps its width across tabs, and has no separator in a narrow window', async ({
 		electronApp,
 		mainWindow,
 	}, testInfo) => {
@@ -1111,9 +1233,14 @@ test.describe('Home: Bots', () => {
 		const widthOf = async (locator: Locator) =>
 			Math.round((await locator.boundingBox())?.width ?? 0);
 
+		// Bots itself has no rail: its list takes the page's width.
 		const dashboard = await openBots(mainWindow);
-		const rail = dashboard.locator('aside.bots-rail');
-		const separator = dashboard.locator('[data-bots-rail-separator]');
+		await expect(dashboard.locator('[data-terminay-bot-card]')).toHaveCount(1);
+		await expect(dashboard.locator('aside.bots-rail')).toHaveCount(0);
+		await expect(dashboard.locator('[data-bots-rail-separator]')).toHaveCount(0);
+		const tab = await openBotChat(mainWindow, 'Rail Bot');
+		const rail = tab.locator('aside.bots-rail');
+		const separator = tab.locator('[data-bots-rail-separator]');
 		await expect(separator).toBeVisible();
 		await expect(separator).toHaveAttribute('aria-valuenow', '300');
 		await expect(separator).toHaveAttribute('aria-valuemin', '240');
@@ -1179,13 +1306,13 @@ test.describe('Home: Bots', () => {
 		await expect.poll(() => widthOf(rail)).toBe(416);
 		expect(await remembered()).toBe(416);
 
-		// A bot tab's context rail draws the same chosen width.
-		const tab = await openBotChat(mainWindow, 'Rail Bot');
-		const context = tab.locator('aside.bots-rail');
-		await expect(tab.locator('[data-bots-rail-separator]')).toHaveAttribute(
-			'aria-valuenow',
-			'416',
-		);
+		// Leaving the tab and coming back draws the same chosen width.
+		await openBots(mainWindow);
+		const reopened = await openBotChat(mainWindow, 'Rail Bot');
+		const context = reopened.locator('aside.bots-rail');
+		await expect(
+			reopened.locator('[data-bots-rail-separator]'),
+		).toHaveAttribute('aria-valuenow', '416');
 		await expect.poll(() => widthOf(context)).toBe(416);
 		await mainWindow.screenshot({
 			path: testInfo.outputPath('bots-rail-03-chat.png'),
@@ -1206,29 +1333,14 @@ test.describe('Home: Bots', () => {
 		await expect(tab.locator('[data-bots-rail-separator]')).toBeVisible();
 		await expect.poll(() => widthOf(context)).toBe(416);
 
-		// In a narrow window Chat hides its rail and the overview stacks it.
+		// In a narrow window Chat hides its rail and its separator.
 		await nativeWindow.evaluate((window, next) => window.setBounds(next), {
 			...original,
 			width: 800,
 			height: 860,
 		});
 		await expect(context).toBeHidden({ timeout: 20_000 });
-		await expect(tab.locator('[data-bots-rail-separator]')).toHaveCount(0);
-		const narrow = await openBots(mainWindow);
-		await expect(narrow.locator('[data-bots-rail-separator]')).toHaveCount(0);
-		const stacked = narrow.locator('aside.bots-rail');
-		const main = narrow.locator('.bots-dmain');
-		await expect
-			.poll(async () => {
-				const [railBox, mainBox] = await Promise.all([
-					stacked.boundingBox(),
-					main.boundingBox(),
-				]);
-				return railBox !== null && mainBox !== null
-					? railBox.y >= mainBox.y + mainBox.height - 1
-					: false;
-			})
-			.toBe(true);
+		await expect(reopened.locator('[data-bots-rail-separator]')).toHaveCount(0);
 		await mainWindow.screenshot({
 			path: testInfo.outputPath('bots-rail-04-narrow.png'),
 		});
@@ -1240,10 +1352,10 @@ test.describe('Home: Bots', () => {
 			width: 1280,
 			height: 860,
 		});
-		await expect(narrow.locator('[data-bots-rail-separator]')).toBeVisible({
+		await expect(reopened.locator('[data-bots-rail-separator]')).toBeVisible({
 			timeout: 20_000,
 		});
-		await expect.poll(() => widthOf(stacked)).toBe(416);
+		await expect.poll(() => widthOf(context)).toBe(416);
 		await nativeWindow.evaluate(
 			(window, next) => window.setBounds(next),
 			original,
@@ -1785,9 +1897,10 @@ test.describe('Home: Bots', () => {
 		}
 	});
 
-	test('on a phone, Bots is a compact section page with status tabs, avatar rows, and the engine card', async ({
+	test('on a phone, Bots is a compact section page with status tabs and avatar rows, and the engine only as a problem', async ({
 		electronApp,
 		mainWindow,
+		tempDir,
 	}, testInfo) => {
 		await engineReady(mainWindow);
 		await createBot(mainWindow, 'Phone Bot');
@@ -1814,29 +1927,30 @@ test.describe('Home: Bots', () => {
 			page.locator('[data-compact-tab="all"] [data-compact-tab-count]'),
 		).toHaveText('1');
 		await expect(page).toContainText('Phone Bot');
-		// The engine is one card; it opens the sheet and focus comes back to it.
-		const card = page.locator('[data-terminay-bots-engine-card]');
-		await card.click();
-		const sheet = mainWindow.locator('[data-compact-sheet="true"]');
-		await expect(sheet).toBeVisible();
-		await mainWindow.screenshot({
-			path: testInfo.outputPath('bots-phone-engine.png'),
-		});
-		// On a phone the build page opens from the engine sheet, which closes.
-		await sheet.locator('[data-terminay-build-details]').click();
-		const buildPage = mainWindow.locator('[data-terminay-build-page]');
-		await expect(buildPage).toBeVisible();
-		await expect(sheet).toHaveCount(0);
-		await buildPage.getByRole('button', { name: 'Close', exact: true }).click();
-		await expect(buildPage).toHaveCount(0);
-		await card.click();
-		await expect(sheet).toBeVisible();
-		await mainWindow.keyboard.press('Escape');
-		await expect(sheet).toHaveCount(0);
-		await expect(card).toBeFocused();
+		// The engine lives in Settings › Bots: a healthy one draws nothing here.
+		await expect(page.locator('[data-terminay-bots-engine-card]')).toHaveCount(0);
+		await expect(
+			page.locator('[data-terminay-bots-engine-banner]'),
+		).toHaveCount(0);
 		await mainWindow.screenshot({
 			path: testInfo.outputPath('bots-phone.png'),
 		});
+		// A problem shows as a banner above the rows, with the way to Settings.
+		await setEngineDown(tempDir, true);
+		await checkEngineAgain(mainWindow);
+		const banner = page.locator(
+			'[data-terminay-bots-engine-banner="unavailable"]',
+		);
+		await expect(banner).toBeVisible();
+		await expect(
+			banner.getByRole('button', { name: 'Open settings' }),
+		).toBeVisible();
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('bots-phone-engine.png'),
+		});
+		await setEngineDown(tempDir, false);
+		await checkEngineAgain(mainWindow);
+		await expect(banner).toHaveCount(0);
 		await nativeWindow.evaluate((window, next) => window.setBounds(next), wide);
 		await expect(page).toHaveCount(0, { timeout: 20_000 });
 	});
@@ -1872,7 +1986,7 @@ test.describe('Home: Bots', () => {
 			await expect(dashboard.locator('[data-terminay-bot-card]')).toHaveCount(
 				2,
 			);
-			await dashboard.locator('[data-terminay-bots-search]').fill('Loop');
+			await searchBots(dashboard, 'Loop');
 			await expect(dashboard.locator('[data-terminay-bot-card]')).toHaveCount(
 				2,
 			);
@@ -1904,7 +2018,7 @@ test.describe('Home: Bots', () => {
 		await mainWindow.waitForTimeout(1000);
 		expect(await helperCount()).toBe(2);
 		const dashboard = await openBots(mainWindow);
-		await dashboard.locator('[data-terminay-bots-search]').fill('Two');
+		await searchBots(dashboard, 'Two');
 		await expect(dashboard.locator('[data-terminay-bot-card]')).toHaveCount(1);
 	});
 

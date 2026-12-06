@@ -177,10 +177,12 @@ export type PageHeaderProps = {
 	/** One step: the parent, by name (rule 12). */
 	back?: { label: string; onPress: () => void };
 	actions?: ReactNode;
+	/** A count or a short word beside the title, such as how many it shows. */
+	note?: ReactNode;
 	data?: Data;
 };
 
-export function PageHeader({ title, back, actions, data }: PageHeaderProps) {
+export function PageHeader({ title, back, actions, note, data }: PageHeaderProps) {
 	return (
 		<div className="tds-hd" {...data}>
 			{back ? (
@@ -194,7 +196,14 @@ export function PageHeader({ title, back, actions, data }: PageHeaderProps) {
 					</span>
 				</>
 			) : null}
-			<h2 className="tds-hd-title tds-cut">{title}</h2>
+			{note !== undefined && note !== null ? (
+				<h2 className="tds-hd-title" data-note="">
+					<span className="tds-cut">{title}</span>
+					<span className="tds-hd-note">{note}</span>
+				</h2>
+			) : (
+				<h2 className="tds-hd-title tds-cut">{title}</h2>
+			)}
 			{actions ? <div className="tds-hd-actions">{actions}</div> : null}
 		</div>
 	);

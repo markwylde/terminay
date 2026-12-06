@@ -90,6 +90,9 @@ export const ISSUE_STATES: readonly ForgeScopeOption[] = [
 
 export type ForgeGrouping = 'repo' | 'none';
 
+/** How a wide section draws its items: rows, or a grid of cards. */
+export type ForgeSectionView = 'list' | 'grid';
+
 /** One account: a forge source's login on one origin. */
 export type ForgeAccountRef = Readonly<{ sourceId: string; origin: string }>;
 
@@ -99,6 +102,7 @@ export type ForgeViewPreferences = Readonly<{
 	group: ForgeGrouping;
 	/** The account the list is narrowed to; null is All accounts. */
 	account: ForgeAccountRef | null;
+	view: ForgeSectionView;
 }>;
 
 export function defaultPreferences(kind: ForgeKind): ForgeViewPreferences {
@@ -107,6 +111,7 @@ export function defaultPreferences(kind: ForgeKind): ForgeViewPreferences {
 		state: 'open',
 		group: 'repo',
 		account: null,
+		view: 'list',
 	};
 }
 
@@ -232,10 +237,37 @@ export function readPreferences(kind: ForgeKind, raw: string | null | undefined)
 			state: states.some((option) => option.id === value.state) ? (value.state as string) : fallback.state,
 			group: value.group === 'none' ? 'none' : 'repo',
 			account: readAccountRef(value.account),
+			view: value.view === 'grid' ? 'grid' : 'list',
 		};
 	} catch {
 		return fallback;
 	}
+}
+
+/**
+ * Scope and State each ask the server one thing at a time, so their filters
+ * hold one choice: the one on, or none for All.
+ */
+export function soleChoice(value: string): string[] {
+	return value === 'all' ? [] : [value];
+}
+
+/** Pressing an option turns it on alone, or, when it was the one on, back to All. */
+export function pressSole(current: string, pressed: string): string {
+	return current === pressed ? 'all' : pressed;
+}
+
+/** A kind's scopes and states as filters: everything but All, which is none on. */
+export function forgeFilterOptions(kind: ForgeKind): Readonly<{
+	scopes: readonly ForgeScopeOption[];
+	states: readonly ForgeScopeOption[];
+}> {
+	const scopes = kind === 'pullRequest' ? PULL_REQUEST_SCOPES : ISSUE_SCOPES;
+	const states = kind === 'pullRequest' ? PULL_REQUEST_STATES : ISSUE_STATES;
+	return {
+		scopes: scopes.filter((option) => option.id !== 'all'),
+		states: states.filter((option) => option.id !== 'all'),
+	};
 }
 
 export const preferencesKey = (kind: ForgeKind) => `terminay.forge.${kind}.view.v1`;
@@ -277,6 +309,27 @@ export function groupByRepository(items: readonly ForgeListItemView[]): ForgeGro
 		group.items.push(entry);
 	}
 	return [...groups.values()];
+}
+
+/**
+ * The loaded items whose title, number, author, repository or labels contain
+ * the text, in any case. Empty text keeps them all.
+ */
+export function filterForgeItems<T extends ForgeListItemView>(items: readonly T[], text: string): readonly T[] {
+	const needle = text.trim().toLowerCase();
+	if (needle === '') return items;
+	return items.filter(({ item }) => {
+		const { reference } = item;
+		const words = [
+			item.title,
+			String(reference.number),
+			`#${reference.number}`,
+			item.author,
+			`${reference.owner}/${reference.name}`,
+			...item.labels.map((label) => label.name),
+		];
+		return words.some((word) => word.toLowerCase().includes(needle));
+	});
 }
 
 export function sortByUpdated<T extends { item: { updatedAt: string } }>(items: readonly T[]): T[] {

@@ -290,26 +290,20 @@
 	border-bottom: 0;
 	background: none;
 }
-.bots-dbody {
-	flex: 1;
-	display: flex;
-	min-height: 0;
-}
 .bots-dmain {
 	flex: 1;
-}
-/* The fieldset reset in botPanels.css outranks the shared filter strip's own padding. */
-.bots-ui fieldset.tds-filters {
-	padding: 4px calc(var(--tds-g) - 12px);
 }
 /* The shared search draws its own focus ring on its row. */
 .bots-ui .tds-find input:focus-visible {
 	outline: none;
 }
-/* The filters are the second row of the search's card: their words start on
-   the card's edge, like the search's. */
-.bots-ui .tds-card-part.bots-filters {
-	padding: 2px 0;
+/* List: the agent and model follow the name, quieter, on the title's line. */
+.bots-lrow__who {
+	color: var(--tds-second);
+	font-weight: 400;
+}
+.bots-lrow__who::before {
+	content: " · ";
 }
 /* One tile a bot. Under 600px of page the tiles are one band that reaches
    both edges, a line between them, like the cards around them. */
@@ -386,6 +380,11 @@
 .bots-acard__state .tds-status {
 	flex: none;
 }
+/* A waiting bot's status opens its session; it keeps the status's place. */
+.bots-ui .bots-needs-link {
+	flex: none;
+	padding-inline: 0;
+}
 .bots-acard__desc {
 	display: -webkit-box;
 	overflow: hidden;
@@ -424,7 +423,7 @@
 	.bots-agrid {
 		grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
 		gap: 12px;
-		padding: 0 16px 24px 8px;
+		padding: 12px 16px 24px 8px;
 		border-top: 0;
 	}
 	.bots-acard {
@@ -550,25 +549,6 @@
 	font-size: 18px;
 }
 
-/* Under 600px of the page the rail goes under the bot cards (rule 20). */
-@container tds-page (width < 600px) {
-	.bots-dbody {
-		flex-direction: column;
-		overflow-y: auto;
-	}
-	.bots-dmain,
-	.bots-rail {
-		overflow: visible;
-	}
-	.bots-dmain {
-		flex: none;
-	}
-	.bots-rail {
-		width: auto;
-		border-left: 0;
-		border-top: 1px solid var(--tds-line);
-	}
-}
 
 .bots-ui.bots-chat-overlays {
 	position: fixed;
@@ -844,4 +824,10 @@
 	overflow: hidden;
 	resize: none;
 	background: transparent;
+}
+
+/* Settings › Bots: the engine's summary in the Settings page's flow. */
+.bots-ui.bots-engine-settings {
+	height: auto;
+	background: none;
 }

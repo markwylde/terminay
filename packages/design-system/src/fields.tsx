@@ -541,7 +541,7 @@ export type FilterStripProps = {
 	label: string;
 	value: string;
 	/** `data` goes on the option's button, for a test or a hook to find it. */
-	options: { value: string; label: string; data?: Data }[];
+	options: { value: string; label: string; count?: number; data?: Data }[];
 	onChange: (value: string) => void;
 };
 
@@ -564,6 +564,7 @@ export function FilterStrip({ label, value, options, onChange }: FilterStripProp
 				{options.map((option) => (
 					<span className="tds-filter" key={option.value}>
 						{option.label}
+						{option.count !== undefined ? <span className="tds-filter-count"> {option.count}</span> : null}
 					</span>
 				))}
 			</div>
@@ -579,6 +580,7 @@ export function FilterStrip({ label, value, options, onChange }: FilterStripProp
 							onClick={() => onChange(option.value)}
 						>
 							{option.label}
+							{option.count !== undefined ? <span className="tds-filter-count"> {option.count}</span> : null}
 						</button>
 					))}
 				</fieldset>
@@ -586,7 +588,10 @@ export function FilterStrip({ label, value, options, onChange }: FilterStripProp
 				<Choice
 					label={label}
 					value={value}
-					options={options.map(({ value: id, label: name }) => ({ value: id, label: name }))}
+					options={options.map(({ value: id, label: name, count }) => ({
+						value: id,
+						label: count === undefined ? name : `${name} (${count})`,
+					}))}
 					onChange={onChange}
 				/>
 			)}

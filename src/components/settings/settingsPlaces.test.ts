@@ -33,6 +33,7 @@ const NON_FIELD_CATEGORIES = [
 	'import-export',
 	'macros',
 	'workflows',
+	'bots',
 	'extensions',
 	'diagnostics',
 	'updates',
@@ -131,7 +132,7 @@ test('categories of a server, on any host', () => {
 		['General', ['files', 'ai']],
 		['Terminal', ['shell', 'interaction', 'scrolling']],
 		['Connections', ['remote']],
-		['Automation', ['macros', 'workflows', 'recording']],
+		['Automation', ['macros', 'workflows', 'recording', 'bots']],
 		['Extensions', ['extensions']],
 		['System', ['updates']],
 	];

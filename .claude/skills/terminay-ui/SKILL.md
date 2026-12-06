@@ -30,7 +30,8 @@ Each rule has a **Do**, a **Don't** and what checks it. `npm run design-system` 
 | More places than fit as tabs | `SidebarPage` | scrolling or wrapping tabs |
 | A list with detail | `ListDetail` | your own panes, or a third pane |
 | A list | `Section`, `Row`, `ColumnHeads`, in a `Form card` when the group has a name | a card for each row, or a table |
-| Things known by sight (bots, Home widgets, workflows) | tiles in a grid, drawn with the tokens | flattening them into rows |
+| Things known by sight (bots, Home widgets, workflows) | tiles in a grid, drawn with the tokens; List only as a view the reader picks | opening them as rows |
+| A collection page (Tabs, Bots, Workflows, Pull requests, Issues) | `CollectionBar` with `Search`, `ViewSwitch`, quick filters, menus and `DisplayMenu`; `GroupHead`, `CardGrid`, `CollectionCard` | a toolbar of the page's own |
 | Folders, files, agents | `TreeRow` | your own indent |
 | A setting | `SwitchRow`, `Choice`, `Field` inside `Form card`, one card per named `Section` | a native `select`, or label, control and help stacked by hand |
 | An action | `Button`, `IconButton` | a styled `button` |

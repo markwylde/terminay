@@ -2,7 +2,7 @@ import { BotEnvironmentClient } from '@terminay/client-core';
 import { Banner, Icon, useConfirm } from '@terminay/design-system';
 import { TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
-import { EngineSummary } from './BotsSection';
+import { EngineSummary } from './BotEngineSummary';
 import { engineNeedsAttention, recoveryNotice } from './botsModel';
 import { useBotEngine } from './useBotEngine';
 import { refusalText, type ServerBots } from './useServerBots';

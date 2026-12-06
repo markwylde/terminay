@@ -145,6 +145,18 @@ export function getCategoryIcon(id: string) {
 					<path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662" />
 				</>,
 			);
+		case 'bots':
+			return renderCategoryIcon(
+				'Bots',
+				<>
+					<path d="M12 8V4H8" />
+					<rect x="4" y="8" width="16" height="12" rx="2" />
+					<path d="M2 14h2" />
+					<path d="M20 14h2" />
+					<path d="M15 13v2" />
+					<path d="M9 13v2" />
+				</>,
+			);
 		case 'updates':
 			return renderCategoryIcon(
 				'Updates',

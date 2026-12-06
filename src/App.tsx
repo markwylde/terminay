@@ -12449,7 +12449,13 @@ function App({
 						sectionBadges={homeSectionBadges}
 						hiddenSections={hiddenHomeSections}
 						renderBots={(host) => (
-							<BotsSection servers={serverBots} host={host} />
+							<BotsSection
+								servers={serverBots}
+								host={host}
+								onOpenSettings={(categoryId) =>
+									void auxiliaryRouteController.openSettings(categoryId)
+								}
+							/>
 						)}
 						renderBot={(target, host) => (
 							<BotTab

@@ -88,6 +88,7 @@ const NON_FIELD_CATEGORY_PLACES: Readonly<Record<string, SettingsPlaceKind | 'bo
 		remote: 'server',
 		macros: 'server',
 		workflows: 'server',
+		bots: 'server',
 		extensions: 'server',
 		// Each place has its own Updates page: Desktop's channel, or a server's track.
 		updates: 'both',

@@ -5,9 +5,10 @@ import { gzipSync } from 'node:zlib';
 import type { Page, TestInfo } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { folderGroup, folderRow, folderTerminals, git, initRepository } from './support/folders';
-import { activeHome, expectHomeSection, frontHomeTab, homeTabChip } from './support/home-tabs';
+import { activeHome, closeFrontHomeTab, expectHomeSection, frontHomeTab, homeTabChip } from './support/home-tabs';
 import { pickOption } from './support/settings';
 import { setProjectRoot } from './support/ui';
+import { atWindowWidth } from './support/window-width';
 
 /**
  * Pull Requests and Issues end to end. A fake forge extension, uploaded through
@@ -226,6 +227,14 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 	const pullsList = () => activeHome(mainWindow).locator('[data-forge-list="pullRequest"]');
 	const issuesList = () => activeHome(mainWindow).locator('[data-forge-list="issue"]');
 	const detail = (number: number) => activeHome(mainWindow).locator(`[data-forge-detail="${number}"]`);
+	const pullsHome = () => activeHome(mainWindow).locator('[data-forge-home="pullRequest"]');
+	/** Picks List or Grid from Display, which holds the layout, then closes it. */
+	const chooseView = async (name: 'list' | 'grid') => {
+		await pullsHome().locator('[data-forge-display]').click();
+		await mainWindow.locator(`[data-forge-section-view="${name}"]`).click();
+		await mainWindow.keyboard.press('Escape');
+		await expect(mainWindow.locator(`[data-forge-section-view="${name}"]`)).toHaveCount(0);
+	};
 
 	await test.step('Home › Pull requests lists and details pull requests', async () => {
 		await home.click();
@@ -233,10 +242,40 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 		await expect(sectionTab('pullRequests').locator('.home-sidebar__badge--neutral')).toHaveText('2', { timeout: 30_000 });
 		await sectionTab('pullRequests').click();
 		await expectHomeSection(mainWindow, 'pullRequests');
-		await expect(pullsList().locator('[data-forge-scope="reviewRequested"]')).toHaveAttribute('aria-pressed', 'true');
+		// The scope on is a chip under the header.
+		await expect(pullsList().locator('[data-forge-chip="scope:reviewRequested"]')).toBeVisible();
 		await expect(pullsList().locator('[data-forge-group="acme/app"]')).toBeVisible({ timeout: 30_000 });
 		await expect(pullsList().locator('[data-forge-row]')).toHaveCount(2);
 		await expect(pullsList().locator('[data-forge-row]').first()).toContainText('Add event stream');
+
+		// Filter holds the scope, one at a time: pressing the one on is All.
+		const filterMenu = pullsHome().locator('[data-forge-filter-menu]');
+		await expect(filterMenu).toContainText('2');
+		await filterMenu.click();
+		const review = mainWindow.locator('[data-forge-scope="reviewRequested"]');
+		await expect(review).toHaveAttribute('aria-pressed', 'true');
+		await shot(mainWindow, testInfo, '01-filter-open');
+		await review.click();
+		await expect(review).toHaveAttribute('aria-pressed', 'false');
+		await expect(pullsList().locator('[data-forge-chip="scope:reviewRequested"]')).toHaveCount(0);
+		await review.click();
+		await expect(review).toHaveAttribute('aria-pressed', 'true');
+		await mainWindow.keyboard.press('Escape');
+		await expect(review).toHaveCount(0);
+		await expect(pullsList().locator('[data-forge-row]')).toHaveCount(2, { timeout: 30_000 });
+
+		// Search waits behind its button; Escape clears it, then closes it.
+		const search = pullsList().locator('[data-forge-filter]');
+		await expect(search).toHaveCount(0);
+		await pullsHome().locator('[data-forge-search-toggle]').click();
+		await expect(search).toBeFocused();
+		await search.fill('#88');
+		await expect(pullsList().locator('[data-forge-row]')).toHaveCount(1);
+		await search.press('Escape');
+		await expect(search).toHaveValue('');
+		await expect(pullsList().locator('[data-forge-row]')).toHaveCount(2);
+		await search.press('Escape');
+		await expect(search).toHaveCount(0);
 
 		// A fork's pull request says why it cannot be checked out.
 		await pullsList().locator('[data-forge-row="90"]').click();
@@ -390,6 +429,28 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 		await expect(detail(88)).toBeVisible();
 	});
 
+	await test.step('Home › Pull requests switches between List and Grid and remembers the choice', async () => {
+		await atWindowWidth(electronApp, mainWindow, 960, async () => {
+			await expect(pullsList()).toHaveAttribute('data-forge-list-view', 'list');
+			await shot(mainWindow, testInfo, '01f-960-list');
+			await chooseView('grid');
+			await expect(pullsList()).toHaveAttribute('data-forge-list-view', 'grid');
+			await expect(pullsList().locator('[data-forge-card]')).toHaveCount(2);
+			await shot(mainWindow, testInfo, '01g-960-grid');
+		});
+		const stored = await mainWindow.evaluate(() => localStorage.getItem('terminay.forge.pullRequest.view.v1'));
+		expect(JSON.parse(stored ?? '{}').view).toBe('grid');
+		// Reopened, the section comes back in Grid.
+		await closeFrontHomeTab(mainWindow);
+		await home.click().catch(() => undefined);
+		await sectionTab('pullRequests').click();
+		await expect(pullsList()).toHaveAttribute('data-forge-list-view', 'grid', { timeout: 30_000 });
+		await expect(pullsList().locator('[data-forge-card]')).toHaveCount(2, { timeout: 30_000 });
+		await chooseView('list');
+		await pullsList().locator('[data-forge-row="88"]').click();
+		await expect(detail(88)).toBeVisible();
+	});
+
 	await test.step('Check out in new worktree creates and selects the linked folder', async () => {
 		await detail(88).locator('[data-forge-action="Check out in new worktree"]').click();
 		await expect(folderRow(mainWindow, 'change/13-events')).toBeVisible({ timeout: 30_000 });
@@ -451,7 +512,7 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 		await home.click();
 		await sectionTab('issues').click();
 		await expectHomeSection(mainWindow, 'issues');
-		await expect(issuesList().locator('[data-forge-scope="assigned"]')).toHaveAttribute('aria-pressed', 'true');
+		await expect(issuesList().locator('[data-forge-chip="scope:assigned"]')).toBeVisible();
 		await expect(issuesList().locator('[data-forge-row]')).toHaveCount(2, { timeout: 30_000 });
 
 		// No preview, no separator.

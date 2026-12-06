@@ -37,7 +37,7 @@ async function bundle(entryPoint, outputName, source) {
 
 // The section draws design-system parts, which need the root that every
 // window has. It comes from the same bundle, so both share one context.
-const { WorkflowsHome, DesignRoot } = await bundle(
+const { WorkflowsHome, WorkflowsDisplayOptions, DesignRoot } = await bundle(
 	undefined,
 	'home.cjs',
 	"export * from './src/workspace/workflows/WorkflowsHome.tsx'; export { DesignRoot } from '@terminay/design-system';",
@@ -127,7 +127,8 @@ const rows = rowsFor(
 	],
 	[running, failing, finished],
 );
-const view = (overrides = {}) => ({ ...viewModule.DEFAULT_WORKFLOWS_HOME_VIEW, ...overrides });
+// Most cases below are of Columns; the Stack and List cases say so.
+const view = (overrides = {}) => ({ ...viewModule.DEFAULT_WORKFLOWS_HOME_VIEW, view: 'columns', ...overrides });
 const render = (props = {}) =>
 	renderToStaticMarkup(
 		React.createElement(
@@ -148,7 +149,7 @@ const count = (html, needle) => html.split(needle).length - 1;
 test('3.1 every workflow is a column naming its project and terminal', () => {
 	const html = render();
 	assert.equal(count(html, 'data-workflows-home-column='), 3);
-	assert.match(html, /3 of 3 workflows · 2 projects/);
+	assert.match(html, /data-workflows-home-count="true">3<span class="tds-hd-sep" aria-hidden="true">·<\/span><button type="button" class="tds-hd-alert" data-workflows-home-alert="true">1 needs you<\/button>/);
 	assert.match(html, /claude · pairing/);
 	assert.match(html, /Alpha/);
 	// The heading is the open control (#839): an untitled workflow's label is its terminal, said once.
@@ -187,12 +188,29 @@ test('3.1 notes are text, never markup', () => {
 	assert.match(html, /1 of 1 done · finished/);
 });
 
-test('3.1 status chips count and expose their pressed state', () => {
+test('3.1 a status filter shows as a removable chip and on the Filter button', () => {
 	const html = render({ initialView: view({ statuses: ['alert'] }) });
-	assert.match(html, /data-workflows-home-status="alert"[^>]*aria-pressed="true"[^>]*>.*?Needs you<span class="workflows-home__chip-count">1</);
-	assert.match(html, /data-workflows-home-status="done"[^>]*aria-pressed="false"[^>]*>.*?Done<span class="workflows-home__chip-count">1</);
+	assert.match(html, /aria-label="Remove filter: Needs you" data-workflows-home-chip="status:alert"/);
+	assert.match(html, /data-workflows-home-filter="true"[^>]*>.*?Filter<span class="tds-filter-on">1<\/span>/);
+	// One chip offers no Clear.
+	assert.doesNotMatch(html, /tds-chip-clear/);
 	assert.equal(count(html, 'data-workflows-home-column='), 1);
-	assert.match(html, /Reset view/);
+	const two = render({ initialView: view({ statuses: ['alert', 'running'] }) });
+	assert.equal(count(two, 'data-workflows-home-chip='), 2);
+	assert.match(two, /class="tds-chip-clear">Clear</);
+});
+
+test('3.1 projects left out show as chips naming the projects kept', () => {
+	const html = render({ initialView: view({ excludedProjects: ['s:b'] }) });
+	assert.match(html, /aria-label="Remove filter: Project: Alpha" data-workflows-home-chip="project:Alpha"/);
+	assert.doesNotMatch(html, /project:Beta/);
+	assert.equal(count(html, 'data-workflows-home-column='), 2);
+	// A project this device has not seen does not count as a filter.
+	const unseen = render({ initialView: view({ excludedProjects: ['s:zzz'] }) });
+	assert.doesNotMatch(unseen, /tds-coll-bar|data-workflows-home-chip/);
+	// Every project left out still says so, so it can be taken off.
+	const none = render({ initialView: view({ excludedProjects: ['s:a', 's:b'] }) });
+	assert.match(none, /data-workflows-home-chip="project:none"/);
 });
 
 test('3.1 grouping by project in rows: one row per project, columns do not repeat the project', () => {
@@ -201,8 +219,9 @@ test('3.1 grouping by project in rows: one row per project, columns do not repea
 	assert.equal(count(html, 'data-workflows-home-group='), 2);
 	assert.equal(count(html, 'workflows-home__row-scroller'), 2);
 	assert.equal(count(html, 'class="workflows-home__project"'), 0);
-	assert.match(html, /data-workflows-home-menu="layout"[^>]*>Layout: Rows</);
 	assert.match(html, /1 need you<\/span><span>1 working/);
+	// Each group is headed by the shared heading, its kind before its name.
+	assert.match(html, /class="tds-group-kind">Project<\/span><span class="tds-group-name tds-cut">Alpha<\/span><span class="tds-group-count">2</);
 });
 
 test('3.1 grouping by workflow drops the repeated name from columns, keeping their labels', () => {
@@ -215,18 +234,10 @@ test('3.1 grouping by workflow drops the repeated name from columns, keeping the
 
 test('3.1 a folded group keeps its header and a dial per workflow, and says it is collapsed', () => {
 	const html = render({ initialView: view({ group: 'project', folded: ['s:a'] }) });
-	assert.match(html, /aria-expanded="false" aria-label="Unfold Alpha"/);
-	assert.match(html, /aria-expanded="true" aria-label="Fold Beta"/);
+	assert.match(html, /data-workflows-home-fold="Alpha"><button type="button" class="tds-group-fold" aria-expanded="false">/);
+	assert.match(html, /data-workflows-home-fold="Beta"><button type="button" class="tds-group-fold" aria-expanded="true">/);
 	assert.equal(count(html, 'data-workflow-dial='), 2);
 	assert.equal(count(html, 'data-workflows-home-column='), 1);
-});
-
-test('3.1 the layout option shows only while grouped', () => {
-	assert.doesNotMatch(render(), /data-workflows-home-menu="layout"/);
-	assert.match(
-		render({ initialView: view({ group: 'project' }) }),
-		/data-workflows-home-menu="layout"[^>]*>Layout: Side by side</,
-	);
 });
 
 test('3.1 loading, empty, and no-match states', () => {
@@ -236,7 +247,9 @@ test('3.1 loading, empty, and no-match states', () => {
 	assert.match(empty, /Launch one from a terminal’s Command bar/);
 	const none = render({ initialView: view({ text: 'zzz' }) });
 	assert.match(none, /data-workflows-home-state="no-match"/);
-	assert.match(none, /0 of 3 workflows/);
+	assert.match(none, /data-workflows-home-count="true">3</);
+	// The text keeps the search open.
+	assert.match(none, /aria-label="Filter workflows"[^>]*value="zzz"|value="zzz"[^>]*aria-label="Filter workflows"/);
 });
 
 test('3.1 an unrestorable workflow says so and needs you', () => {
@@ -380,4 +393,134 @@ test('the Workflows and Needs you widgets lead with the label, then the step', a
 		actions: {}, now: NOW,
 	}));
 	assert.deepEqual(lines(needs), [label, 'Approve needs you · quackui']);
+});
+
+// collection-pages-share-one-frame: the frame, and the Stack, Columns and List views.
+
+test('the header holds the count and Search, Filter and Display; nothing stands under it until used', () => {
+	const html = render({ initialView: view({ view: 'stack' }) });
+	const header = html.slice(html.indexOf('class="tds-hd"'), html.indexOf('</div>', html.indexOf('tds-hd-actions')));
+	const order = ['data-workflows-home-search-toggle', 'data-workflows-home-filter', 'data-workflows-home-display'].map((hook) => header.indexOf(hook));
+	assert.ok(order.every((at) => at > 0), 'every control is in the header');
+	assert.deepEqual([...order].sort((x, y) => x - y), order, 'Search, Filter, Display in that order');
+	assert.match(header, /aria-label="Search workflows"[^>]*aria-expanded="false"|aria-expanded="false"[^>]*aria-label="Search workflows"/);
+	// No search card, quick filters, view switch or toolbar menus.
+	assert.doesNotMatch(html, /tds-coll-bar|tds-coll-quick|tds-views|data-workflows-home-projects|workflows-home__toolbar/);
+	assert.doesNotMatch(html, /data-workflows-home-options-toggle/);
+	// Reset view is at Display's foot, never in the header, changed or not.
+	assert.doesNotMatch(html, /Reset view/);
+	assert.doesNotMatch(render({ initialView: view({ view: 'list' }) }), /Reset view/);
+	// No alert while nothing needs the user: Beta has none.
+	const calm = render({ initialView: view({ excludedProjects: ['s:a'] }) });
+	assert.doesNotMatch(calm, /data-workflows-home-alert/);
+});
+
+test('Display dims Layout, Notes and Narrow columns off Columns, saying they apply to Columns', () => {
+	const display = (overrides) =>
+		renderToStaticMarkup(
+			React.createElement(DesignRoot, null, React.createElement(WorkflowsDisplayOptions, { view: view(overrides), onChange: () => {} })),
+		);
+	for (const mode of ['stack', 'list']) {
+		const html = display({ view: mode, group: 'project' });
+		assert.equal(count(html, 'Applies to Columns'), 3, mode);
+		assert.match(html, /aria-disabled="true"[^>]*data-workflows-home-menu="layout"/);
+		assert.match(html, /aria-disabled="true"[^>]*data-workflows-home-menu="notes"/);
+		assert.match(html, /aria-disabled="true"[^>]*data-workflows-home-toggle="narrow"/);
+		assert.doesNotMatch(html, /aria-disabled="true"[^>]*data-workflows-home-toggle="finished"/);
+	}
+	const columns = display({ view: 'columns', group: 'project' });
+	assert.doesNotMatch(columns, /Applies to Columns|aria-disabled/);
+	// Ungrouped Columns has no layout to choose.
+	assert.match(display({ view: 'columns' }), /Applies when grouped/);
+	// Narrow, the section is always Columns stacked: no Layout or Narrow columns, nothing dimmed.
+	const narrow = renderToStaticMarkup(
+		React.createElement(DesignRoot, null, React.createElement(WorkflowsDisplayOptions, { view: view({ view: 'stack', group: 'project' }), compact: true, onChange: () => {} })),
+	);
+	assert.doesNotMatch(narrow, /data-workflows-home-menu="layout"|data-workflows-home-toggle="narrow"|aria-disabled/);
+	assert.match(narrow, /data-workflows-home-menu="notes"/);
+});
+
+test('Stack: a long card per workflow with its status, title, template, project, time and the collapsed strip', () => {
+	const html = render({ initialView: view({ view: 'stack' }) });
+	assert.match(html, /data-workflows-home-layout="stack"/);
+	assert.equal(count(html, 'data-workflows-home-card='), 3);
+	assert.equal(count(html, 'data-workflows-home-column='), 0);
+	const card = html.slice(html.indexOf('data-workflows-home-card="claude · pairing"'));
+	// The title opens the terminal, as the column's heading does.
+	assert.match(card, /<button type="button" class="tds-coll-card-title tds-coll-card-press" aria-label="claude · pairing, open terminal" data-workflows-home-open="claude · pairing">claude · pairing<\/button>/);
+	assert.match(card, /tds-coll-card-detail tds-cut">OpenSpec: Propose → Ship</);
+	assert.match(card, /tds-coll-card-detail tds-cut">Alpha · 20m elapsed</);
+	assert.match(card, /data-status="working"><\/span><span>Working</);
+	// The strip, as the terminal's collapsed workflow bar says it.
+	assert.match(card, /<span class="workflow-strip-count">3\/7<\/span><svg class="workflow-strip-map"/);
+	assert.match(card, /class="workflow-strip-now"[^>]*><span><b>Step 4<\/b>/);
+	assert.match(card, /aria-expanded="false"[^>]*data-workflows-home-expand="claude · pairing"[^>]*>.*?Show steps</);
+	assert.doesNotMatch(html, /data-workflows-home-map|workflow-station/);
+	// Stack scrolls the page, so the page has no panes.
+	assert.doesNotMatch(html, /tds-page-in tds-fixed/);
+	assert.match(render(), /tds-page-in tds-fixed/);
+	// The finished card says it is done and how long it took.
+	assert.match(html, /Beta · finished in 30m</);
+});
+
+test('Stack: expanding one card shows its full map in a sideways box, read-only, and no other card', () => {
+	const html = render({ initialView: view({ view: 'stack' }), initialExpanded: ['s:session-a1'] });
+	assert.equal(count(html, 'data-workflows-home-map'), 1);
+	const mapId = html.match(/aria-expanded="true" aria-controls="(workflows-home-map-[^"]+)"[^>]*>.*?Hide steps</)?.[1];
+	assert.ok(mapId, 'the expanded card controls its map');
+	assert.ok(
+		html.includes(`class="workflows-home__map" id="${mapId}" data-workflows-home-map="true"><div class="workflow-drawer-body"><div class="workflow-metro"`),
+	);
+	assert.equal(count(html, 'data-workflow-step-id='), 7);
+	assert.match(html, /class="workflow-station-label">Step 4</);
+	// No step actions: there is no client.
+	assert.doesNotMatch(html, /Skip|Restore/);
+	assert.equal(count(html, 'Show steps'), 2);
+});
+
+test('Stack: grouped by project, each group is headed and its cards drop the project', () => {
+	const html = render({ initialView: view({ view: 'stack', group: 'project', folded: ['s:b'] }) });
+	assert.equal(count(html, 'data-workflows-home-group='), 2);
+	assert.match(html, /data-workflows-home-fold="Alpha"><button type="button" class="tds-group-fold" aria-expanded="true">/);
+	assert.match(html, /data-workflows-home-fold="Beta"><button type="button" class="tds-group-fold" aria-expanded="false">/);
+	assert.equal(count(html, 'data-workflows-home-card='), 2);
+	assert.doesNotMatch(html, /Alpha · /);
+	assert.match(html, /tds-coll-card-detail tds-cut">20m elapsed</);
+});
+
+test('List: one row per workflow under its headings, the title opening the terminal', () => {
+	const html = render({ initialView: view({ view: 'list' }) });
+	assert.match(html, /data-workflows-home-layout="list"/);
+	assert.match(html, /<span>Workflow<\/span><span class="tds-col">Status<\/span><span class="tds-col" data-number="">Progress<\/span><span class="tds-col">Current step<\/span><span class="tds-col" data-number="">Elapsed<\/span>/);
+	assert.equal(count(html, 'data-workflows-home-list-row='), 3);
+	const row = html.slice(html.indexOf('data-workflows-home-list-row="claude · pairing"'));
+	assert.match(row, /aria-label="claude · pairing, open terminal" data-workflows-home-open="claude · pairing">claude · pairing<\/button>/);
+	assert.match(row, /<span>Working<\/span><\/span><\/span><span class="tds-col tds-cut" data-number="">3\/7<\/span><span class="tds-col tds-cut">Step 4<\/span><span class="tds-col tds-cut" data-number="">20m<\/span>/);
+	// Filters, Show finished and sort hold in List as in every view.
+	const filtered = render({ initialView: view({ view: 'list', showFinished: false }) });
+	assert.equal(count(filtered, 'data-workflows-home-list-row='), 2);
+	assert.ok(filtered.indexOf('list-row="release"') < filtered.indexOf('list-row="claude · pairing"'));
+});
+
+test('an unrestorable workflow says so in Stack and in List', () => {
+	const broken = rowsFor([['p', 'Proj', [terminal('t', 'build')]]], [{ sessionId: 'session-t', state: 'unrestorable' }]);
+	const stack = render({ rows: broken, initialView: view({ view: 'stack' }) });
+	assert.match(stack, /This terminal’s workflow could not be restored\./);
+	assert.match(stack, /Workflow could not be restored/);
+	assert.doesNotMatch(stack, /Show steps/);
+	const list = render({ rows: broken, initialView: view({ view: 'list' }) });
+	assert.match(list, /<span class="tds-col tds-cut">Could not be restored<\/span>/);
+});
+
+test('narrow, the section shows Columns under the same header whatever view it remembers', () => {
+	for (const mode of ['stack', 'list']) {
+		const html = render({ initialView: view({ view: mode }), initialCompact: true });
+		assert.match(html, /data-workflows-home-compact="true"/);
+		assert.match(html, /data-workflows-home-view="columns"/);
+		assert.equal(count(html, 'data-workflows-home-column='), 3);
+		assert.doesNotMatch(html, /data-workflows-home-options-toggle|tds-coll-bar|tds-views/);
+		for (const hook of ['data-workflows-home-search-toggle', 'data-workflows-home-filter', 'data-workflows-home-display'])
+			assert.match(html, new RegExp(hook));
+		assert.match(html, /data-workflows-home-count="true">3</);
+	}
 });

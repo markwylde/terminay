@@ -51,6 +51,8 @@ import { useConnections } from '../shared/connections/ConnectionsContext';
 import { deviceHostKind } from '../components/settings/settingsPlaces';
 import { isLocalConnection } from '../workspace/serverUpgradeModel.ts';
 import { SettingsServerUpdates } from '../workspace/SettingsServerUpdates';
+import { BotEngineSettings } from '../workspace/bots/BotEngineSummary';
+import { supportsBots } from '../workspace/bots/useServerBots';
 import {
 	ResponsiveWorkspaceEntry,
 	sharedRouteForView,
@@ -358,6 +360,39 @@ export function ConnectedWebRendererWorkspace({
 			/>
 		);
 	};
+	// Settings › Bots: the selected server's container engine, when it serves bots.
+	const settingsBotsConnection = settingsPlaceConnection ?? selectedServer.connection;
+	const settingsBotsContext =
+		settingsBotsConnection?.context ??
+		(settingsBotsConnection?.role === 'primary' ? terminalClientContext : undefined);
+	// Unknown until the server has said what it offers: the page waits rather
+	// than leaving, so a request for it is not lost.
+	const settingsBotsKnown = settingsBotsContext?.serverCapabilities !== undefined;
+	const settingsBotsClient = supportsBots(settingsBotsContext?.serverCapabilities)
+		? settingsBotsContext?.applicationClient
+		: undefined;
+	const settingsBotsServerId =
+		settingsBotsConnection?.serverId ?? settingsBotsContext?.serverId;
+	const settingsBotsServer = useMemo(
+		() =>
+			settingsBotsClient === undefined || settingsBotsServerId === undefined
+				? undefined
+				: {
+						serverId: settingsBotsServerId,
+						transport: new TerminayClientFacade(settingsBotsClient),
+					},
+		[settingsBotsClient, settingsBotsServerId],
+	);
+	const renderSettingsServerBots =
+		settingsBotsConnection === undefined ||
+		(settingsBotsKnown && settingsBotsServer === undefined)
+			? undefined
+			: () => (
+					<BotEngineSettings
+						key={settingsBotsServer?.serverId ?? 'waiting'}
+						server={settingsBotsServer}
+					/>
+				);
 	const applicationClient =
 		selectedServer.connection?.context?.applicationClient ??
 		terminalClientContext.applicationClient;
@@ -594,6 +629,9 @@ export function ConnectedWebRendererWorkspace({
 						initialItemId={route.itemId}
 						places={settingsPlaces}
 						renderServerUpdates={renderSettingsServerUpdates}
+						{...(renderSettingsServerBots === undefined
+							? {}
+							: { renderServerBots: renderSettingsServerBots })}
 						macroSettingsClient={macroSettingsClient}
 						renderRemoteAccess={renderRemoteAccess}
 						remoteAccessStatusClient={remoteAccessStatusClient}

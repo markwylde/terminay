@@ -23,80 +23,11 @@
 	overflow: hidden;
 }
 
-/* --- Filter and summary --------------------------------------------------- */
+/* --- Search and filters ------------------------------------------------- */
 
 /* Above the Board, whose columns take what height is left. */
-.workspace-dashboard__top {
+.workspace-dashboard .tds-coll-bar {
 	flex: none;
-}
-
-.workspace-dashboard__top .tds-form {
-	padding-bottom: 12px;
-}
-
-.workspace-dashboard__summary {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	flex-wrap: wrap;
-	min-width: 0;
-}
-
-.workspace-dashboard__summary-chip {
-	display: inline-flex;
-	align-items: baseline;
-	gap: 6px;
-	padding: 2px 10px;
-	border-radius: 999px;
-	font-size: var(--tds-size-small);
-	white-space: nowrap;
-	background: var(--tds-hover);
-	color: var(--tds-second);
-}
-
-.workspace-dashboard__summary-count {
-	font-size: var(--tds-size-body);
-	font-weight: 700;
-	font-variant-numeric: tabular-nums;
-}
-
-.workspace-dashboard__summary-chip--attention {
-	color: var(--tds-error-text);
-	background: color-mix(in srgb, var(--tds-failed) 16%, transparent);
-}
-
-.workspace-dashboard__summary-chip--working {
-	color: var(--tds-working);
-	background: color-mix(in srgb, var(--tds-working) 16%, transparent);
-}
-
-.workspace-dashboard__summary-chip--done {
-	color: var(--tds-done);
-	background: color-mix(in srgb, var(--tds-done) 16%, transparent);
-}
-
-.workspace-dashboard__summary-projects {
-	font-size: var(--tds-size-small);
-	color: var(--tds-second);
-	white-space: nowrap;
-}
-
-/* Says a filter is on, and clears it. */
-.workspace-dashboard__filtered {
-	display: inline-flex;
-	align-items: center;
-	gap: 12px;
-	min-width: 0;
-	margin-left: auto;
-}
-
-.workspace-dashboard__filtered-by {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: var(--tds-size-small);
-	color: var(--tds-second);
 }
 
 /* --- List view ---------------------------------------------------------- */
@@ -713,11 +644,6 @@
 
 /* From 600px the shared cards start 8px in and stop 16px short; so do these. */
 @container tds-page (min-width: 600px) {
-	/* The first card has no name above it, so it stands off the header itself. */
-	.workspace-dashboard__top {
-		padding-top: 16px;
-	}
-
 	.workspace-dashboard__board,
 	.workspace-dashboard__lanes {
 		padding-right: 16px;
@@ -810,13 +736,3 @@
 	}
 }
 
-/* Group by project, in the header beside the view it refines. */
-.workspace-dashboard__group-by {
-	display: inline-flex;
-	align-items: center;
-	gap: 8px;
-	color: var(--tds-text);
-	font-size: var(--tds-size-body);
-	white-space: nowrap;
-	cursor: pointer;
-}

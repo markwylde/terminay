@@ -4,7 +4,10 @@ import {
 	buildCrossServerDashboardGroups,
 	flattenCrossServerDashboardGroups,
 } from '../src/workspace/crossServerRows.ts';
-import { filterDashboardGroups } from '../src/workspace/dashboardFilter.ts';
+import {
+	filterDashboardGroups,
+	narrowDashboardGroups,
+} from '../src/workspace/dashboardFilter.ts';
 import {
 	buildDashboardGroups,
 	resolveAgentActivation,
@@ -452,6 +455,64 @@ test('a subagent match keeps its root', () => {
 	assert.deepEqual(
 		kept[0].row.panels[0].agents.map((entry) => entry.name),
 		['Claude Code'],
+	);
+});
+
+function statusFixture() {
+	return buildCrossServerDashboardGroups([
+		{
+			serverId: 'srv-1',
+			projects,
+			inventoryByProject: {
+				'p-a': [
+					panel({ panelId: 'a', sessionId: 's1', status: 'waiting' }),
+					panel({ panelId: 'b', sessionId: 's2', status: 'idle' }),
+					panel({ panelId: 'u', sessionId: 's4', status: 'idle', untracked: true }),
+				],
+				'p-b': [panel({ panelId: 'c', projectId: 'p-b', sessionId: 's3', status: 'working' })],
+			},
+			agentsByProject: {},
+		},
+	]);
+}
+
+test('no status and no project chosen is no narrowing at all', () => {
+	const scoped = statusFixture();
+	assert.equal(narrowDashboardGroups(scoped, {}), scoped);
+	assert.equal(narrowDashboardGroups(scoped, { projects: [], statuses: [] }), scoped);
+});
+
+test('statuses keep the panels in them, and drop a project left with none', () => {
+	const scoped = statusFixture();
+	const panels = (statuses) =>
+		narrowDashboardGroups(scoped, { statuses }).map((entry) => [
+			entry.row.project.title,
+			entry.row.panels.map((row) => row.panelId),
+		]);
+	assert.deepEqual(panels(['attention']), [['Terminay', ['a']]]);
+	assert.deepEqual(panels(['attention', 'working']), [
+		['Terminay', ['a']],
+		['Books', ['c']],
+	]);
+	assert.deepEqual(panels(['untracked']), [['Terminay', ['u']]]);
+	assert.deepEqual(panels(['idle']), [['Terminay', ['b']]]);
+	assert.deepEqual(panels(['done']), []);
+});
+
+test('projects narrow by their key, and combine with statuses', () => {
+	const scoped = statusFixture();
+	const books = scoped.find((entry) => entry.row.project.title === 'Books').key;
+	const terminay = scoped.find((entry) => entry.row.project.title === 'Terminay').key;
+	assert.deepEqual(
+		narrowDashboardGroups(scoped, { projects: [books] }).map((entry) => entry.row.project.title),
+		['Books'],
+	);
+	assert.deepEqual(narrowDashboardGroups(scoped, { projects: [books], statuses: ['attention'] }), []);
+	assert.deepEqual(
+		narrowDashboardGroups(scoped, { projects: [terminay], statuses: ['attention'] }).map(
+			(entry) => entry.row.panels.length,
+		),
+		[1],
 	);
 });
 

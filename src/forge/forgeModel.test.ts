@@ -8,6 +8,10 @@ import {
 	forgeItemTabTitle,
 	drawnForgeDetailWidth,
 	emptyReason,
+	filterForgeItems,
+	forgeFilterOptions,
+	pressSole,
+	soleChoice,
 	forgeDetailLayout,
 	forgeDetailWidthBounds,
 	groupByRepository,
@@ -50,10 +54,58 @@ function entry(number: number, updatedAt: string, extra: Record<string, unknown>
 }
 
 test('a first visit selects Needs my review, open, grouped by repository', () => {
-	assert.deepEqual(readPreferences('pullRequest', null), { scope: 'reviewRequested', state: 'open', group: 'repo', account: null });
-	assert.deepEqual(readPreferences('issue', 'not json'), { scope: 'assigned', state: 'open', group: 'repo', account: null });
-	assert.deepEqual(readPreferences('issue', '{"scope":"mentioned","state":"closed","group":"none"}'), { scope: 'mentioned', state: 'closed', group: 'none', account: null });
+	assert.deepEqual(readPreferences('pullRequest', null), { scope: 'reviewRequested', state: 'open', group: 'repo', account: null, view: 'list' });
+	assert.deepEqual(readPreferences('issue', 'not json'), { scope: 'assigned', state: 'open', group: 'repo', account: null, view: 'list' });
+	assert.deepEqual(readPreferences('issue', '{"scope":"mentioned","state":"closed","group":"none"}'), { scope: 'mentioned', state: 'closed', group: 'none', account: null, view: 'list' });
 	assert.equal(readPreferences('issue', '{"state":"merged"}').state, 'open', 'issues have no merged state');
+});
+
+test('Scope and State filter one at a time, and none on is All', () => {
+	assert.deepEqual(soleChoice('all'), []);
+	assert.deepEqual(soleChoice('open'), ['open']);
+	assert.equal(pressSole('all', 'open'), 'open');
+	assert.equal(pressSole('open', 'merged'), 'merged');
+	assert.equal(pressSole('open', 'open'), 'all');
+	const pulls = forgeFilterOptions('pullRequest');
+	assert.deepEqual(pulls.scopes.map((option) => option.id), ['reviewRequested', 'authored', 'involved']);
+	assert.deepEqual(pulls.states.map((option) => option.id), ['open', 'merged']);
+	const issues = forgeFilterOptions('issue');
+	assert.deepEqual(issues.scopes.map((option) => option.id), ['assigned', 'authored', 'mentioned']);
+	assert.deepEqual(issues.states.map((option) => option.id), ['open', 'closed']);
+	// A stored All, from the old strip or the filter with none on, reads back as All.
+	assert.deepEqual(
+		[readPreferences('pullRequest', '{"scope":"all","state":"all"}').scope, readPreferences('pullRequest', '{"scope":"all","state":"all"}').state],
+		['all', 'all'],
+	);
+});
+
+test('the view is remembered per kind, and an unknown one falls back to List', () => {
+	assert.equal(readPreferences('pullRequest', '{"view":"grid"}').view, 'grid');
+	assert.equal(readPreferences('issue', '{"view":"list"}').view, 'list');
+	assert.equal(readPreferences('issue', '{"view":"board"}').view, 'list');
+	assert.equal(readPreferences('issue', '{"view":7}').view, 'list');
+	assert.equal(readPreferences('pullRequest', '{"scope":"all"}').view, 'list');
+});
+
+test('the text filter matches title, number, author, repository and labels in any case', () => {
+	const items = [
+		entry(1, '2026-11-01T00:00:00Z', { title: 'Fix WebSocket reconnect' }),
+		entry(22, '2026-11-02T00:00:00Z', { author: 'Mallory' }, 'site'),
+		entry(3, '2026-11-03T00:00:00Z', { labels: [{ name: 'Needs-Design', color: 'ff0000' }] }),
+		entry(4, '2026-11-04T00:00:00Z', {}, 'docs'),
+	];
+	const numbers = (text: string) => filterForgeItems(items, text).map((each) => each.item.reference.number);
+	assert.deepEqual(numbers(''), [1, 22, 3, 4]);
+	assert.deepEqual(numbers('   '), [1, 22, 3, 4]);
+	assert.deepEqual(numbers('websocket'), [1]);
+	assert.deepEqual(numbers('WEBSOCKET'), [1]);
+	assert.deepEqual(numbers('22'), [22]);
+	assert.deepEqual(numbers('#4'), [4]);
+	assert.deepEqual(numbers('mallory'), [22]);
+	assert.deepEqual(numbers('acme/docs'), [4]);
+	assert.deepEqual(numbers('SITE'), [22]);
+	assert.deepEqual(numbers('needs-design'), [3]);
+	assert.deepEqual(numbers('nothing like it'), []);
 });
 
 test('groups are repositories in the order of their newest item', () => {

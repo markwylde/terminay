@@ -1,7 +1,8 @@
-/* Home's Workflows section: a card of filters over tiles that scroll sideways.
-   The page, header, card and controls are the design system's. The tiles are
-   the section's own, on the system's palette, and reuse the workflow panel's
-   step styles (WorkflowPanel.css), which take that palette here too. */
+/* Home's Workflows section: the collection frame over long cards (Stack),
+   tiles that scroll sideways (Columns) or rows (List). The page, header,
+   cards and controls are the design system's. The tiles are the section's
+   own, on the system's palette, and reuse the workflow panel's step styles
+   (WorkflowPanel.css), which take that palette here too. */
 
 .workflows-home {
 	overflow: hidden;
@@ -15,71 +16,6 @@
 /* A step's marker hides the line behind it with the tile's own ground. */
 .workflows-home--board {
 	--workflow-ground: var(--tds-row);
-}
-
-/* --- Filters ------------------------------------------------------------ */
-
-.workflows-home__toolbar {
-	flex: none;
-}
-
-/* The card of filters has no name above it, so from 600px it stands off the
-   header itself, as far as on Tabs, Recordings and Pull Requests. */
-.workflows-home:not(.workflows-home--compact) .workflows-home__toolbar {
-	padding-top: 16px;
-}
-
-/* A line of controls on the card's ground. */
-.workflows-home__bar {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 8px;
-}
-
-.workflows-home__statuses {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px;
-	min-width: 0;
-	margin: 0;
-	padding: 0;
-	border: 0;
-}
-
-.workflows-home__dot {
-	flex: none;
-	width: 8px;
-	height: 8px;
-	border-radius: 50%;
-	background: var(--workflows-home-tone);
-}
-
-.workflows-home__status--alert {
-	--workflows-home-tone: var(--tds-failed);
-}
-
-.workflows-home__status--running {
-	--workflows-home-tone: var(--tds-working);
-}
-
-.workflows-home__status--done {
-	--workflows-home-tone: var(--tds-done);
-}
-
-.workflows-home__chip-count {
-	color: var(--tds-second);
-	font-variant-numeric: tabular-nums;
-}
-
-.workflows-home__count {
-	margin-left: auto;
-	color: var(--tds-second);
-	font-size: var(--tds-size-small);
-}
-
-.workflows-home__changed {
-	color: var(--tds-working);
 }
 
 .workflows-home__swatch {
@@ -144,53 +80,27 @@
 	align-self: flex-start;
 }
 
-.workflows-home__group-head {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	min-width: 0;
-	min-height: var(--tds-hit);
-}
-
-.workflows-home__group-title {
-	margin: 0;
-	min-width: 0;
-	overflow: hidden;
-	color: var(--tds-strong);
-	font-size: var(--tds-size-body);
-	font-weight: 600;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+/* A group's heading is the shared one; beside columns it sits on the tiles'
+   own line rather than the page's. */
+.workflows-home__scroller > .workflows-home__group > .tds-group-head,
+.workflows-home__rows > .workflows-home__group > .tds-group-head {
+	margin-top: 0;
+	padding-inline: 0;
 }
 
 .workflows-home__group-title--mono {
 	font-family: var(--terminal-font-family, var(--tds-mono));
 }
 
-.workflows-home__group-count,
-.workflows-home__group-tones {
-	color: var(--tds-second);
-	font-size: var(--tds-size-small);
-	white-space: nowrap;
-}
-
-.workflows-home__group-count {
-	font-variant-numeric: tabular-nums;
-}
-
 .workflows-home__group-tones {
 	display: inline-flex;
 	gap: 8px;
+	white-space: nowrap;
 }
 
 .workflows-home__group-dials {
 	display: inline-flex;
 	gap: 2px;
-}
-
-.workflows-home__fold {
-	flex: none;
-	margin-left: auto;
 }
 
 .workflows-home__group-columns {
@@ -386,9 +296,6 @@
 	padding-inline: 0;
 }
 
-.workflows-home--compact .workflows-home__group-head {
-	padding-inline: var(--tds-g);
-}
 
 .workflows-home--compact .workflows-home__column {
 	border-inline: 0;
@@ -402,7 +309,8 @@
 	padding-inline: 8px 16px;
 }
 
-.workflows-home:not(.workflows-home--compact) .workflows-home__group-head {
+.workflows-home:not(.workflows-home--compact) .workflows-home__scroller > .workflows-home__group > .tds-group-head,
+.workflows-home:not(.workflows-home--compact) .workflows-home__rows > .workflows-home__group > .tds-group-head {
 	padding-left: 16px;
 }
 
@@ -410,12 +318,8 @@
 	padding-left: 15px;
 }
 
-.workflows-home--compact .workflows-home__group-head {
+.workflows-home--compact .workflows-home__group > .tds-group-head {
 	flex-wrap: wrap;
-}
-
-.workflows-home--compact .workflows-home__group-title {
-	flex: 1 1 auto;
 }
 
 .workflows-home--compact .workflows-home__column,
@@ -429,10 +333,7 @@
 	overflow: visible;
 }
 
-.workflows-home--compact .workflows-home__status,
-.workflows-home--compact .workflows-home__options-toggle,
-.workflows-home--compact .workflows-home__option,
-.workflows-home--compact .workflows-home__fold {
+.workflows-home--compact .tds-group-fold {
 	min-height: 36px;
 }
 
@@ -441,13 +342,49 @@
 	height: max(100%, 36px, var(--tds-hit));
 }
 
-/* An on/off view option beside the menus: its words, then its switch. */
-.workflows-home__switch {
-	display: inline-flex;
-	align-items: center;
-	gap: 8px;
-	color: var(--tds-text);
-	font-size: var(--tds-size-body);
-	white-space: nowrap;
-	cursor: pointer;
+/* --- Stack and List ------------------------------------------------------
+   Wide only. The page is the one scroll area; groups stack one above
+   another, each under its heading. */
+
+.workflows-home--flow .workflows-home__body {
+	flex: 0 0 auto;
+	min-height: auto;
 }
+
+.workflows-home__flow {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding-bottom: 24px;
+}
+
+.workflows-home__flow > .tds-card-grid {
+	margin-top: 16px;
+}
+
+.workflows-home__card[data-tone="alert"] {
+	border-color: color-mix(in srgb, var(--tds-failed) 60%, var(--tds-line));
+}
+
+/* The terminal's collapsed workflow bar, at the card's foot. */
+.workflows-home__strip.workflow-strip {
+	height: auto;
+	padding: 0;
+}
+
+/* The full map scrolls sideways inside its card, never the page. */
+.workflows-home__map {
+	overflow-x: auto;
+	overflow-y: hidden;
+	scrollbar-width: thin;
+}
+
+.workflows-home__map .workflow-drawer-body {
+	overflow: visible;
+	padding: 4px 0 0;
+}
+
+.workflows-home__card .workflows-home__unrestorable {
+	margin: 0;
+}
+

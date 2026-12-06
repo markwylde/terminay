@@ -47,7 +47,9 @@ export type BotEngineView = Readonly<{
 	readBuildProgress: () => Promise<BotBuildProgress | null>;
 }>;
 
-export function useBotEngine(server: ServerBots | undefined): BotEngineView {
+export function useBotEngine(
+	server: Pick<ServerBots, 'serverId' | 'transport'> | undefined,
+): BotEngineView {
 	const [loaded, setLoaded] = useState<{
 		client: BotEngineClient;
 		status: BotEngineStatus;

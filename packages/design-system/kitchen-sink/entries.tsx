@@ -1,4 +1,19 @@
-import { Bot, Copy, File, Folder, FolderOpen, GitBranch, House, Pencil, Plus, Trash2 } from 'lucide-react';
+import {
+	Bot,
+	Columns3,
+	Copy,
+	File,
+	Folder,
+	FolderOpen,
+	GitBranch,
+	House,
+	LayoutGrid,
+	List,
+	Pencil,
+	Plus,
+	Rows3,
+	Trash2,
+} from 'lucide-react';
 import { type ComponentType, useRef, useState } from 'react';
 import {
 	Actions,
@@ -6,13 +21,19 @@ import {
 	Banner,
 	Body,
 	Button,
+	CardGrid,
 	CardPart,
+	CollectionBar,
+	CollectionCount,
+	CollectionCard,
 	Choice,
 	Code,
 	ColumnHeads,
 	Composer,
 	Confirm,
 	DialogActions,
+	DisplayMenu,
+	FilterMenu,
 	Dark,
 	ContextMenu,
 	cutPath,
@@ -30,6 +51,7 @@ import {
 	formatFull,
 	formatSize,
 	formatWhen,
+	GroupHead,
 	Icon,
 	IconButton,
 	KeyStrip,
@@ -48,6 +70,7 @@ import {
 	Placeholder,
 	Row,
 	Search,
+	SearchToggle,
 	Section,
 	Shortcut,
 	SidebarPage,
@@ -1159,6 +1182,119 @@ function FormatDemo() {
 	);
 }
 
+const fleet: { name: string; status: StatusName; detail: string; next: string }[] = [
+	{ name: 'Bird', status: 'working', detail: 'claude · Sonnet', next: 'Today 18:00' },
+	{ name: 'Station check', status: 'needs-you', detail: 'codex · GPT', next: 'Mon 09:00' },
+	{ name: 'Nightly build', status: 'stopped', detail: 'claude · Opus', next: 'None' },
+];
+
+function CollectionDemo() {
+	const [text, setText] = useState('');
+	const [searching, setSearching] = useState(false);
+	const [view, setView] = useState<'grid' | 'list' | 'stack' | 'columns'>('grid');
+	const [tones, setTones] = useState<string[]>([]);
+	const [sort, setSort] = useState('name');
+	const [finished, setFinished] = useState(true);
+	const [folded, setFolded] = useState(false);
+	const toggle = (tone: string) => setTones((now) => (now.includes(tone) ? now.filter((each) => each !== tone) : [...now, tone]));
+	const names: Record<string, string> = { 'needs-you': 'Needs you', working: 'Working', stopped: 'Stopped' };
+	const shown = fleet.filter((bot) => bot.name.toLowerCase().includes(text.toLowerCase()));
+	return (
+		<Page
+			header={
+				<PageHeader
+					title="Bots"
+					note={<CollectionCount total={shown.length} alert={{ label: '1 needs you', onPress: () => setTones(['needs-you']) }} />}
+					actions={
+						<>
+							<SearchToggle
+								open={searching || text !== ''}
+								onToggle={() => {
+									setSearching((now) => !now);
+									setText('');
+								}}
+							/>
+							<FilterMenu
+								groups={[
+									{
+										id: 'status',
+										label: 'Status',
+										value: tones,
+										onToggle: toggle,
+										options: [
+											{ value: 'needs-you', label: 'Needs you', count: 1 },
+											{ value: 'working', label: 'Working', count: 1 },
+											{ value: 'stopped', label: 'Stopped', count: 1 },
+										],
+									},
+								]}
+							/>
+							<DisplayMenu
+								views={{
+									value: view,
+									onChange: (next) => setView(next as typeof view),
+									options: [
+										{ value: 'grid', label: 'Grid', icon: LayoutGrid },
+										{ value: 'list', label: 'List', icon: List },
+										{ value: 'stack', label: 'Stack', icon: Rows3 },
+										{ value: 'columns', label: 'Columns', icon: Columns3 },
+									],
+								}}
+							>
+								<Choice
+									label="Sort"
+									value={sort}
+									onChange={setSort}
+									options={[
+										{ value: 'name', label: 'Name' },
+										{ value: 'recent', label: 'Most recent' },
+									]}
+								/>
+								<SwitchRow label="Show finished" checked={finished} onChange={setFinished} />
+							</DisplayMenu>
+							<Button kind="primary" icon={Plus}>
+								New bot
+							</Button>
+						</>
+					}
+				/>
+			}
+		>
+			<CollectionBar
+				search={
+					searching || text !== '' ? (
+						<Search label="Search bots" value={text} onChange={setText} count={shown.length} />
+					) : null
+				}
+				chips={tones.map((tone) => ({ id: tone, label: names[tone] ?? tone, onRemove: () => toggle(tone) }))}
+				onClear={() => setTones([])}
+			/>
+			<GroupHead
+				kind="Server"
+				name="This server"
+				count={shown.length}
+				expanded={!folded}
+				onFold={() => setFolded((now) => !now)}
+			/>
+			{folded ? null : (
+				<CardGrid label="Bots">
+					{shown.map((bot) => (
+						<CollectionCard
+							key={bot.name}
+							mark={<Icon of={Bot} />}
+							title={bot.name}
+							detail={[bot.detail, `Next ${bot.next}`]}
+							status={<Status status={bot.status} />}
+							onPress={nothing}
+							controls={<Button>Chat</Button>}
+						/>
+					))}
+				</CardGrid>
+			)}
+		</Page>
+	);
+}
+
 export const entries: Entry[] = [
 	{ id: 'entity', title: 'Entity page', group: 'Pages', components: ['EntityPage', 'ListDetail'], Demo: EntityDemo },
 	{ id: 'sidebar', title: 'Sidebar page', group: 'Pages', components: ['SidebarPage'], Demo: SidebarDemo },
@@ -1170,6 +1306,13 @@ export const entries: Entry[] = [
 	{ id: 'list-card', title: 'List in a card', group: 'Lists', components: ['Switch', 'Row', 'ColumnHeads'], Demo: ListCardDemo },
 	{ id: 'tree', title: 'Tree', group: 'Lists', components: ['TreeRow'], Demo: TreeDemo },
 	{ id: 'search', title: 'Search and filters', group: 'Lists', components: ['Search', 'FilterStrip'], Demo: SearchDemo },
+	{
+		id: 'collection',
+		title: 'Collection page',
+		group: 'Lists',
+		components: ['CollectionBar', 'SearchToggle', 'FilterMenu', 'DisplayMenu', 'CollectionCount', 'ViewSwitch', 'GroupHead', 'CardGrid', 'CollectionCard'],
+		Demo: CollectionDemo,
+	},
 	{ id: 'buttons', title: 'Buttons', group: 'Controls', components: ['Button', 'IconButton', 'SidebarToggle', 'Actions'], Demo: ButtonsDemo },
 	{ id: 'fields', title: 'Fields', group: 'Controls', components: ['Field', 'Choice', 'SwitchRow'], Demo: FieldsDemo },
 	{ id: 'menus', title: 'Menus', group: 'Controls', components: ['MenuButton', 'ContextMenu', 'Popup'], Demo: MenusDemo },

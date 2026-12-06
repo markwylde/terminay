@@ -134,7 +134,10 @@ test('a List row keeps its pull request and checks chips on its own line', async
 	await mainWindow.locator('[data-terminay-home-section-tab="tabs"]').click();
 	const dashboard = mainWindow.locator('[data-terminay-home-active="true"] [data-terminay-dashboard]');
 	await expect(dashboard).toBeVisible({ timeout: READY });
+	// The views live in Display.
+	await dashboard.locator('[data-terminay-dashboard-display]').click();
 	await mainWindow.locator('[data-terminay-dashboard-mode="list"]').click();
+	await mainWindow.keyboard.press('Escape');
 	await expect(dashboard).toHaveAttribute('data-terminay-dashboard-view', 'list');
 
 	// A row with an agent detail.

@@ -35,7 +35,17 @@ import {
 	readGitPaneLayout,
 	readPreferences,
 } from './forgeModel.ts';
-import { Banner, Button, Dark, MenuButton, type MenuItem, Page, PageHeader, Placeholder } from '@terminay/design-system';
+import {
+	Banner,
+	Button,
+	CollectionCount,
+	Dark,
+	MenuButton,
+	type MenuItem,
+	Page,
+	PageHeader,
+	Placeholder,
+} from '@terminay/design-system';
 import { RefreshCw } from 'lucide-react';
 import {
 	SidebarPanelStack,
@@ -44,6 +54,7 @@ import {
 import {
 	type ForgeEnvironment,
 	ForgeDetailPane,
+	ForgeListControls,
 	ForgeListPane,
 	ForgeSidebarRow,
 } from './ForgeViews.tsx';
@@ -231,6 +242,9 @@ type Selection = Readonly<{ sourceId: string; reference: ForgeReference }>;
 export function ForgeHomeSection({ client, kind, environment, sources, focus, visible, onOpenItem }: ForgeHomeSectionProps) {
 	const [preferences, setPreferences] = useState(() => recallPreferences(kind));
 	const [filter, setFilter] = useState<ForgeRepositoryFocus>();
+	// The text filter is transient: it narrows the loaded items and is never remembered.
+	const [filterText, setFilterText] = useState('');
+	const [searchOpen, setSearchOpen] = useState(false);
 	const [selection, setSelection] = useState<Selection>();
 	const [now, setNow] = useState(() => Date.now());
 	const appliedNonce = focus?.kind === kind ? focus.nonce : undefined;
@@ -395,6 +409,14 @@ export function ForgeHomeSection({ client, kind, environment, sources, focus, vi
 	}
 	// While the list is from before a failed refresh, its age is that load's.
 	const updated = updatedAgo(list.staleSince ?? list.fetchedAt, now);
+	const filterProps = {
+		kind,
+		preferences,
+		onPreferencesChange: setPreferencesAndRemember,
+		accountOptions: accountOptions ?? [],
+		account,
+		onAccountChange: chooseAccount,
+	};
 	return (
 		<Dark>
 		<div className="forge-home" data-forge-home={kind}>
@@ -403,18 +425,27 @@ export function ForgeHomeSection({ client, kind, environment, sources, focus, vi
 				label={title}
 				header={
 					<PageHeader
-						title={
-							<>
-								{title}
-								<span className="forge-title-note" data-forge-count="true">
-									{list.settled
-										? ` ${list.items.length}${list.nextCursor === undefined ? '' : '+'} ${kind === 'pullRequest' ? 'pull requests' : 'issues'}`
-										: ''}
+						title={title}
+						// How many are loaded; Search says how many of them match.
+						note={
+							list.settled ? (
+								<span data-forge-count="true">
+									<CollectionCount total={`${list.items.length}${list.nextCursor === undefined ? '' : '+'}`} />
 								</span>
-							</>
+							) : undefined
 						}
 						actions={
 							<>
+								<ForgeListControls
+									{...filterProps}
+									searchOpen={searchOpen || filterText !== ''}
+									onSearchToggle={() => {
+										if (searchOpen || filterText !== '') {
+											setSearchOpen(false);
+											setFilterText('');
+										} else setSearchOpen(true);
+									}}
+								/>
 								{updated === undefined ? null : (
 									<span className="forge-updated" data-forge-updated="true">
 										{updated}
@@ -436,10 +467,7 @@ export function ForgeHomeSection({ client, kind, environment, sources, focus, vi
 				<ForgeListPane
 					kind={kind}
 					preferences={preferences}
-					onPreferencesChange={(next) => {
-						setPreferences(next);
-						rememberPreferences(kind, next);
-					}}
+					onPreferencesChange={setPreferencesAndRemember}
 					items={list.items}
 					sources={list.sources}
 					noAccounts={list.noAccounts}
@@ -465,6 +493,10 @@ export function ForgeHomeSection({ client, kind, environment, sources, focus, vi
 					accountOptions={accountOptions ?? []}
 					account={account}
 					onAccountChange={chooseAccount}
+					filterText={filterText}
+					onFilterTextChange={setFilterText}
+					searchOpen={searchOpen}
+					onSearchOpenChange={setSearchOpen}
 					projectTitle={projectTitle}
 					projectOrder={environment.projects.map((project) => project.projectId)}
 					displayNames={environment.displayNames}
