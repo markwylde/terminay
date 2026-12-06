@@ -30,13 +30,15 @@ import type {
 	BotSessionState,
 } from '@terminay/protocol';
 import { Square } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BotPaneSeparator } from './BotPaneSeparator';
 import { PermissionPrompt } from './BotPermissionPrompt';
 import { BotTranscript } from './BotTranscript';
 import {
+	activeFirst,
 	backgroundWaitView,
 	FAILURE_KIND_LABELS,
+	newerCopy,
 	OUTCOME_LABELS,
 	SESSION_ORIGIN_CHIPS,
 	SESSION_ORIGIN_FILTER_LABELS,
@@ -62,6 +64,21 @@ type OriginFilter = SessionOriginFilter;
 /** The trigger a Sessions list is filtered to, named as it was when chosen. */
 export type SessionsTrigger = Readonly<{ id: string; name: string }>;
 type OutcomeFilter = 'all' | BotSessionState;
+
+/**
+ * How often, at most, live updates re-read the list. A streaming session
+ * changes the bot several times a second; re-reading the whole list and
+ * redrawing it each time is what made it too slow to scroll on a phone.
+ */
+const LIVE_READ_MS = 1_000;
+
+type ListFilters = Readonly<{
+	origin: OriginFilter;
+	outcome: OutcomeFilter;
+	query: string;
+	triggerId: string | undefined;
+	opened: string | undefined;
+}>;
 
 const ORIGIN_LABELS = SESSION_ORIGIN_FILTER_LABELS;
 const OUTCOMES: readonly OutcomeFilter[] = [
@@ -93,6 +110,38 @@ function statusWords(
 		? `${STATUSES[status.status]}, ${status.detail}`
 		: STATUSES[status.status];
 }
+
+/**
+ * One row of the list. Rows take only what they show, so a re-read that
+ * changed nothing about a row does not draw it again.
+ */
+const SessionRow = memo(function SessionRow({
+	id,
+	state,
+	title,
+	detail,
+	selected,
+	onOpen,
+}: Readonly<{
+	id: string;
+	state: BotSessionState;
+	title: string;
+	detail: string;
+	selected: boolean;
+	onOpen: (id: string) => void;
+}>) {
+	return (
+		<Row
+			mark={<StatusDot status={SESSION_STATUS[state].status} />}
+			title={title}
+			detail={detail}
+			selected={selected}
+			onPress={() => onOpen(id)}
+			data-terminay-bot-session-row={id}
+			data-terminay-bot-session-state={state}
+		/>
+	);
+});
 
 function BackgroundWait({ record }: { record: BotSessionRecord }) {
 	const view = backgroundWaitView(record);
@@ -159,7 +208,10 @@ export function BotSessionsPanel({
 	const [search, setSearch] = useState('');
 	const [query, setQuery] = useState('');
 	const [list, setList] = useState<readonly BotSessionRecord[]>();
+	// The session the user chose, and the one shown while none is chosen:
+	// that stays shown while it is listed, even when it ends and moves down.
 	const [selected, setSelected] = useState<string>();
+	const [shown, setShown] = useState<string>();
 	// A session opened by request stays listed even when it is a remember
 	// session and the origin filter is not Remember.
 	const [opened, setOpened] = useState<string>();
@@ -175,58 +227,158 @@ export function BotSessionsPanel({
 	useEffect(() => {
 		if (triggerId !== undefined) {
 			setSelected(undefined);
+			setShown(undefined);
 			setReading(false);
 		}
 	}, [triggerId]);
 	const [error, setError] = useState<string>();
-	const recent = server.sessions.get(bot.id);
 
 	useEffect(() => {
 		const timer = setTimeout(() => setQuery(search.trim()), 250);
 		return () => clearTimeout(timer);
 	}, [search]);
 
-	// The projection's recent sessions move on every change to this bot.
-	useEffect(() => {
-		let live = true;
-		server.client
-			.sessions(bot.id, {
-				...(origin === 'all' ? {} : { origin }),
-				...(outcome === 'all' ? {} : { state: outcome }),
-				...(query === '' ? {} : { search: query }),
-				...(triggerId === undefined ? {} : { triggerId }),
-			})
-			.then((sessions) => {
-				if (!live) return;
-				setList(
-					listedSessions(sessions, origin, opened).sort(
-						(a, b) => b.startedAt - a.startedAt,
-					),
+	const filters: ListFilters = useMemo(
+		() => ({ origin, outcome, query, triggerId, opened }),
+		[origin, outcome, query, triggerId, opened],
+	);
+	const latestFilters = useRef(filters);
+	latestFilters.current = filters;
+	// Only the newest read started may answer, so a slow read for an older
+	// filter never replaces a newer one. A live update while a read is out
+	// waits for it, then reads once, at most once a second: starting another
+	// read would throw the slow one's answer away and could starve the list.
+	const client = server.client;
+	const botId = bot.id;
+	const reads = useRef<{
+		sequence: number;
+		startedAt: number;
+		inFlight: boolean;
+		dirty: boolean;
+		trailing?: ReturnType<typeof setTimeout>;
+	}>({
+		sequence: 0,
+		startedAt: Number.NEGATIVE_INFINITY,
+		inFlight: false,
+		dirty: false,
+	});
+	const read = useCallback(
+		function read(filters: ListFilters) {
+			const state = reads.current;
+			clearTimeout(state.trailing);
+			state.trailing = undefined;
+			state.dirty = false;
+			state.inFlight = true;
+			state.sequence += 1;
+			state.startedAt = Date.now();
+			const sequence = state.sequence;
+			const settled = () => {
+				state.inFlight = false;
+				if (!state.dirty) return;
+				state.dirty = false;
+				const wait = state.startedAt + LIVE_READ_MS - Date.now();
+				state.trailing = setTimeout(
+					() => read(latestFilters.current),
+					Math.max(0, wait),
 				);
-				setError(undefined);
-			})
-			.catch((cause: unknown) => {
-				if (live) setError(refusalText(cause));
-			});
-		return () => {
-			live = false;
-		};
-	}, [
-		server.client,
-		bot.id,
-		origin,
-		outcome,
-		query,
-		triggerId,
-		recent,
-		opened,
-	]);
+			};
+			const { origin, outcome, query, triggerId, opened } = filters;
+			client
+				.sessions(botId, {
+					...(origin === 'all' ? {} : { origin }),
+					...(outcome === 'all' ? {} : { state: outcome }),
+					...(query === '' ? {} : { search: query }),
+					...(triggerId === undefined ? {} : { triggerId }),
+				})
+				.then((sessions) => {
+					if (sequence !== reads.current.sequence) return;
+					const next = activeFirst(listedSessions(sessions, origin, opened));
+					setList(next);
+					setShown((held) =>
+						held !== undefined && next.some((s) => s.id === held)
+							? held
+							: next[0]?.id,
+					);
+					setError(undefined);
+					settled();
+				})
+				.catch((cause: unknown) => {
+					if (sequence !== reads.current.sequence) return;
+					setError(refusalText(cause));
+					settled();
+				});
+		},
+		[client, botId],
+	);
+	useEffect(
+		() => () => {
+			clearTimeout(reads.current.trailing);
+			reads.current.sequence += 1;
+		},
+		[],
+	);
+	const recent = server.sessions.get(bot.id);
+	const latestRecent = useRef(recent);
+	latestRecent.current = recent;
+	const seenRecent = useRef(recent);
+	// A new filter, search, trigger or bot is read at once; that read covers
+	// any change to the bot that came with it.
+	useEffect(() => {
+		seenRecent.current = latestRecent.current;
+		read(filters);
+	}, [read, filters]);
+	// The projection's recent sessions move on every change to this bot,
+	// several times a second while one streams. Those re-read the list at most
+	// once a second: at once after a quiet second, otherwise once that second
+	// is up, so the last change always shows.
+	useEffect(() => {
+		if (seenRecent.current === recent) return;
+		seenRecent.current = recent;
+		const state = reads.current;
+		if (state.inFlight) {
+			state.dirty = true;
+			return;
+		}
+		const wait = state.startedAt + LIVE_READ_MS - Date.now();
+		if (wait <= 0) read(latestFilters.current);
+		else state.trailing ??= setTimeout(() => read(latestFilters.current), wait);
+	}, [recent, read]);
 
 	const record =
-		list?.find((s) => s.id === selected) ?? (selected ? undefined : list?.[0]);
+		selected !== undefined
+			? list?.find((s) => s.id === selected)
+			: (list?.find((s) => s.id === shown) ?? list?.[0]);
+	// The bot's own copy of a session moves with every update, while the list
+	// is re-read at most once a second; the session being read follows the
+	// newer of the two.
+	const detailRecord =
+		record === undefined
+			? undefined
+			: newerCopy(
+					recent?.find((s) => s.id === record.id),
+					record,
+				);
+	const rows = useMemo(
+		() =>
+			list?.map((s) => ({
+				id: s.id,
+				state: s.state,
+				title: sessionTitle(s),
+				detail: `${statusWords(SESSION_STATUS[s.state])} · ${SESSION_ORIGIN_CHIPS[s.origin.kind]} · ${
+					s.durationMs > 0 ? `${formatDuration(s.durationMs)} · ` : ''
+				}${shortAge(s.startedAt, now)}`,
+			})),
+		[list, now],
+	);
+	const openRow = useCallback((id: string) => {
+		setSelected(id);
+		setReading(true);
+	}, []);
 	const showDetail = wide || (reading && record !== undefined);
 	const insideTitle =
-		!wide && reading && record !== undefined ? sessionTitle(record) : undefined;
+		!wide && reading && detailRecord !== undefined
+			? sessionTitle(detailRecord)
+			: undefined;
 	useEffect(() => {
 		onInside?.(
 			insideTitle === undefined
@@ -293,7 +445,7 @@ export function BotSessionsPanel({
 					{error ? <Banner role="alert" title={error} /> : null}
 					{list === undefined ? (
 						<Placeholder rows={4} two mark waitingFor="Loading sessions" />
-					) : list.length === 0 ? (
+					) : rows === undefined || rows.length === 0 ? (
 						origin === 'all' &&
 						outcome === 'all' &&
 						query === '' &&
@@ -316,21 +468,12 @@ export function BotSessionsPanel({
 							/>
 						)
 					) : (
-						list.map((s) => (
-							<Row
-								key={s.id}
-								mark={<StatusDot status={SESSION_STATUS[s.state].status} />}
-								title={sessionTitle(s)}
-								detail={`${statusWords(SESSION_STATUS[s.state])} · ${SESSION_ORIGIN_CHIPS[s.origin.kind]} · ${
-									s.durationMs > 0 ? `${formatDuration(s.durationMs)} · ` : ''
-								}${shortAge(s.startedAt, now)}`}
-								selected={s.id === record?.id}
-								onPress={() => {
-									setSelected(s.id);
-									setReading(true);
-								}}
-								data-terminay-bot-session-row={s.id}
-								data-terminay-bot-session-state={s.state}
+						rows.map((row) => (
+							<SessionRow
+								key={row.id}
+								{...row}
+								selected={row.id === record?.id}
+								onOpen={openRow}
 							/>
 						))
 					)}
@@ -338,14 +481,14 @@ export function BotSessionsPanel({
 			</div>
 			{wide ? <BotPaneSeparator pane="botList" width={listPane} /> : null}
 			<div className="bots-sdetail tds-body tds-pane" hidden={!showDetail}>
-				{!showDetail ? null : record === undefined ? (
+				{!showDetail ? null : detailRecord === undefined ? (
 					<EmptyState text="Choose a session to read it." />
 				) : (
 					<SessionDetail
-						key={record.id}
+						key={detailRecord.id}
 						server={server}
 						bot={bot}
-						record={record}
+						record={detailRecord}
 						onOpenInChat={onOpenInChat}
 						onOpenTriggers={onOpenTriggers}
 						onOpenMessage={onOpenMessage}

@@ -1969,7 +1969,13 @@ test.describe('Home: Bots', () => {
 		});
 		await settings(tab);
 		await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
-		await tab.locator('[data-terminay-bot-session-row]').first().click();
+		// The failure investigation it wakes is active, so it lists above.
+		await tab
+			.locator(
+				'[data-terminay-bot-session-row][data-terminay-bot-session-state="failed"]',
+			)
+			.first()
+			.click();
 		await expect(tab.locator('[data-terminay-bot-session]')).toContainText(
 			'did not connect to terminay_bot',
 		);

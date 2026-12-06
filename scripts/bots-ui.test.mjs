@@ -2160,6 +2160,9 @@ test('Sessions filters and reads diagnostics without conversation continuation',
 		transcripts: { s2: [{ kind: 'user', text: 'Run it' }] },
 	});
 	try {
+		// The running session is listed, and shown, above the newer failed one.
+		await page.locator('[data-terminay-bot-session="s1"]').waitFor();
+		await page.locator('[data-terminay-bot-session-row="s2"]').click();
 		await page.locator('[data-terminay-bot-session="s2"]').waitFor();
 		assert.match(
 			await page.locator('[data-terminay-bot-session-lifetime]').innerText(),
@@ -2191,6 +2194,431 @@ test('Sessions filters and reads diagnostics without conversation continuation',
 		await page.locator('[data-terminay-bot-session-row="s1"]').click();
 		await page.locator('[data-terminay-bot-session-stop]').waitFor();
 		await shot(page, 'sessions');
+	} finally {
+		await page.close();
+	}
+});
+
+const PHONE = { width: 390, height: 844 };
+
+/** A bot's Sessions tab on a phone, where the list fills the page. */
+async function phoneSessions(patch) {
+	const page = await open(TAB(patch), PHONE);
+	await botMenu(page, 'settings');
+	await page.locator('[data-terminay-bot-config-tab="sessions"]').click();
+	return page;
+}
+
+const listedIds = (page) =>
+	page
+		.locator('[data-terminay-bot-session-row]')
+		.evaluateAll((rows) =>
+			rows.map((r) => r.getAttribute('data-terminay-bot-session-row')),
+		);
+
+test('Sessions lists active sessions above ended ones, each newest first', async () => {
+	const fired = (name) => ({
+		kind: 'trigger',
+		triggerId: 't1',
+		triggerName: name,
+	});
+	const rows = [
+		session('paused', BIRD, { state: 'suspended', startedAt: NOW - 40_000 }),
+		session('wait', BIRD, { state: 'queued', startedAt: NOW - 50_000 }),
+		session('done1', BIRD, { startedAt: NOW - 60_000, durationMs: 69_000 }),
+		session('done2', BIRD, { startedAt: NOW - 70_000, durationMs: 38_000 }),
+		session('done3', BIRD, { startedAt: NOW - 100_000, durationMs: 80_000 }),
+		session('work', BIRD, { state: 'running', startedAt: NOW - 120_000 }),
+		session('ask', BIRD, { state: 'needs-you', startedAt: NOW - 110_000 }),
+		session('done4', BIRD, { startedAt: NOW - 900_000, durationMs: 9_000 }),
+	].map((s) => ({ ...s, origin: fired(`Check issue ${s.id}`) }));
+	const page = await phoneSessions({ sessions: { [BIRD]: rows } });
+	try {
+		await page.locator('[data-terminay-bot-session-row="done4"]').waitFor();
+		await shot(page, 'sessions-active-first-phone');
+		assert.deepEqual(await listedIds(page), [
+			'wait',
+			'ask',
+			'work',
+			'paused',
+			'done1',
+			'done2',
+			'done3',
+			'done4',
+		]);
+		// A session that ends leaves the active group for its newest-first place.
+		await page.evaluate(
+			({ botId, next }) => window.__harness.setSessions(botId, next),
+			{
+				botId: BIRD,
+				next: rows.map((s) =>
+					s.id === 'work' ? { ...s, state: 'completed', durationMs: 5_000 } : s,
+				),
+			},
+		);
+		await page.waitForFunction(
+			() =>
+				document
+					.querySelector('[data-terminay-bot-session-row="work"]')
+					?.getAttribute('data-terminay-bot-session-state') === 'completed',
+		);
+		assert.deepEqual(await listedIds(page), [
+			'wait',
+			'ask',
+			'paused',
+			'done1',
+			'done2',
+			'done3',
+			'work',
+			'done4',
+		]);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a streaming session does not refetch and re-render the whole Sessions list on each update', async () => {
+	const ended = Array.from({ length: 200 }, (_, i) =>
+		session(`d${i}`, BIRD, {
+			startedAt: NOW - 120_000 - i * 60_000,
+			durationMs: 30_000 + i * 1_000,
+			origin: { kind: 'trigger', triggerId: 't1', triggerName: 'Watch PRs' },
+		}),
+	);
+	const live = session('live', BIRD, {
+		state: 'running',
+		startedAt: NOW - 60_000,
+	});
+	const page = await phoneSessions({ sessions: { [BIRD]: [live, ...ended] } });
+	try {
+		await page.locator('[data-terminay-bot-session-row="d199"]').waitFor();
+		await page.waitForTimeout(1_500);
+		// A phone's CPU, roughly: six times slower than this one.
+		const cdp = await page.context().newCDPSession(page);
+		await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+		const before = (await calls(page, 'sessions')).length;
+		const countsBefore =
+			(await calls(page, 'memories')).length +
+			(await calls(page, 'triggers')).length;
+		// While a session streams, every transcript update re-reads the bot,
+		// about eight times a second, each a new copy of its recent sessions.
+		// Meanwhile the user scrolls the list, a frame at a time.
+		const frames = await page.evaluate(
+			async ({ botId, live, ended }) => {
+				window.__commits.length = 0;
+				const list = document.querySelector('.bots-slist__rows');
+				const gaps = [];
+				let scrolling = true;
+				let last = performance.now();
+				const frame = (t) => {
+					gaps.push(t - last);
+					last = t;
+					list.scrollTop += 24;
+					if (scrolling) requestAnimationFrame(frame);
+				};
+				requestAnimationFrame(frame);
+				for (let i = 1; i <= 24; i += 1) {
+					window.__harness.setSessions(botId, [
+						{ ...live, transcriptBytes: 10 + i * 500 },
+						...ended,
+					]);
+					await new Promise((resolve) => setTimeout(resolve, 125));
+				}
+				scrolling = false;
+				return {
+					count: gaps.length,
+					over50ms: gaps.filter((g) => g > 50).length,
+					worstMs: Math.round(Math.max(...gaps)),
+				};
+			},
+			{ botId: BIRD, live, ended },
+		);
+		// It completes inside the throttle window, so only a trailing read
+		// can show it.
+		await page.evaluate(
+			({ botId, live, ended }) =>
+				window.__harness.setSessions(botId, [
+					{ ...live, state: 'completed', durationMs: 61_000 },
+					...ended,
+				]),
+			{ botId: BIRD, live, ended },
+		);
+		await page.waitForFunction(
+			() =>
+				document
+					.querySelector('[data-terminay-bot-session-row="live"]')
+					?.getAttribute('data-terminay-bot-session-state') === 'completed',
+			undefined,
+			{ timeout: 3_000 },
+		);
+		await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+		const fetched = (await calls(page, 'sessions')).length - before;
+		const counted =
+			(await calls(page, 'memories')).length +
+			(await calls(page, 'triggers')).length -
+			countsBefore;
+		const updates = await page.evaluate(() =>
+			window.__commits.filter((c) => c.phase !== 'mount'),
+		);
+		const actual = updates.reduce((sum, c) => sum + c.actual, 0);
+		const base = updates.reduce((sum, c) => sum + c.base, 0);
+		const share = actual / base;
+		console.log(
+			`[sessions-perf] list refetches: ${fetched} for 25 updates; ` +
+				`tab count reads: ${counted}; ` +
+				`render work per commit: ${(share * 100).toFixed(0)}% of a full render ` +
+				`(${actual.toFixed(0)}ms of ${base.toFixed(0)}ms over ${updates.length} commits); ` +
+				`frames: ${frames.count}, over 50ms: ${frames.over50ms}, worst ${frames.worstMs}ms`,
+		);
+		// The list is re-read at most about once a second while updates stream.
+		assert.ok(
+			fetched <= 6,
+			`refetched the list ${fetched} times for 25 updates`,
+		);
+		// The tab counts (two reads each) are re-read at most about once a
+		// second too, not on every update.
+		assert.ok(counted <= 10, `re-read the tab counts ${counted / 2} times`);
+		// Rows whose words did not change are not rendered again: before,
+		// every update redrew the whole tree, list included.
+		assert.ok(
+			share < 0.8,
+			`each update re-rendered ${(share * 100).toFixed(0)}% of the tree`,
+		);
+		// And scrolling keeps up: before, a third of frames ran over 50ms.
+		assert.ok(frames.count > 20, `only ${frames.count} frames ran`);
+		assert.ok(
+			frames.over50ms <= frames.count * 0.1,
+			`${frames.over50ms} of ${frames.count} frames ran over 50ms`,
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a filter changed while a session streams is answered at once, and an older read never replaces it', async () => {
+	const rows = [
+		session('live', BIRD, { state: 'running', startedAt: NOW - 30_000 }),
+		session('ok', BIRD, { startedAt: NOW - 60_000, durationMs: 5_000 }),
+		session('bad', BIRD, {
+			state: 'failed',
+			startedAt: NOW - 90_000,
+			reason: 'agent crashed',
+		}),
+	];
+	for (const refuse of [undefined, 'connection lost']) {
+		const page = await phoneSessions({
+			filterSessions: true,
+			sessions: { [BIRD]: rows },
+		});
+		try {
+			await page.locator('[data-terminay-bot-session-row="bad"]').waitFor();
+			await page.waitForTimeout(1_200);
+			// A live update's read, for every outcome, is slow to answer.
+			await page.evaluate(
+				({ botId, next, refuse }) => {
+					window.__holdSessions = { state: 'all', refuse };
+					window.__harness.setSessions(botId, next);
+				},
+				{
+					botId: BIRD,
+					refuse,
+					next: rows.map((s) =>
+						s.id === 'live' ? { ...s, transcriptBytes: 99 } : s,
+					),
+				},
+			);
+			await page.waitForFunction(() => window.__releaseSessions !== undefined);
+			await pick(page, 'Outcome', 'failed');
+			await page.waitForFunction(
+				() =>
+					document.querySelectorAll('[data-terminay-bot-session-row]')
+						.length === 1,
+			);
+			assert.deepEqual(await listedIds(page), ['bad']);
+			await page.evaluate(() => window.__releaseSessions());
+			await page.waitForTimeout(300);
+			assert.deepEqual(await listedIds(page), ['bad']);
+			assert.equal(await page.locator('[role="alert"]').count(), 0);
+		} finally {
+			await page.close();
+		}
+	}
+});
+
+test('a slow read is never overlapped by live reads, and the list catches up once it answers', async () => {
+	const rows = [
+		session('live', BIRD, { state: 'running', startedAt: NOW - 30_000 }),
+		session('ok', BIRD, { startedAt: NOW - 60_000, durationMs: 5_000 }),
+	];
+	const page = await phoneSessions({ sessions: { [BIRD]: rows } });
+	try {
+		await page.locator('[data-terminay-bot-session-row="ok"]').waitFor();
+		await page.waitForTimeout(1_200);
+		const before = (await calls(page, 'sessions')).length;
+		// The next read takes three seconds to answer while the session
+		// streams on, then completes.
+		await page.evaluate(
+			async ({ botId, rows }) => {
+				window.__holdSessions = { state: 'all' };
+				for (let i = 1; i <= 24; i += 1) {
+					window.__harness.setSessions(
+						botId,
+						rows.map((s) =>
+							s.id === 'live'
+								? {
+										...s,
+										transcriptBytes: 10 + i,
+										...(i === 24
+											? { state: 'completed', durationMs: 31_000 }
+											: {}),
+									}
+								: s,
+						),
+					);
+					await new Promise((resolve) => setTimeout(resolve, 125));
+				}
+			},
+			{ botId: BIRD, rows },
+		);
+		assert.equal(
+			(await calls(page, 'sessions')).length - before,
+			1,
+			'no read starts while the slow one is out',
+		);
+		await page.evaluate(() => window.__releaseSessions());
+		await page.waitForFunction(
+			() =>
+				document
+					.querySelector('[data-terminay-bot-session-row="live"]')
+					?.getAttribute('data-terminay-bot-session-state') === 'completed',
+			undefined,
+			{ timeout: 3_000 },
+		);
+		assert.equal((await calls(page, 'sessions')).length - before, 2);
+	} finally {
+		await page.close();
+	}
+});
+
+test('the session being read follows the bot while a list read is still out', async () => {
+	const rows = [
+		session('work', BIRD, { state: 'running', startedAt: NOW - 30_000 }),
+		session('ok', BIRD, { startedAt: NOW - 60_000, durationMs: 5_000 }),
+	];
+	const page = await configure('sessions', { sessions: { [BIRD]: rows } });
+	try {
+		await page.locator('[data-terminay-bot-session="work"]').waitFor();
+		await page.waitForTimeout(1_200);
+		// The list's next read is slow; the bot's own copy asks for permission.
+		await page.evaluate(
+			({ botId, next }) => {
+				window.__holdSessions = { state: 'all' };
+				window.__harness.setSessions(botId, next);
+			},
+			{
+				botId: BIRD,
+				next: rows.map((s) =>
+					s.id === 'work'
+						? {
+								...s,
+								state: 'needs-you',
+								permission: {
+									id: 'p9',
+									options: [
+										{ optionId: 'allow', name: 'Allow once', kind: 'allow_once' },
+									],
+									toolCall: { title: 'Edit deploy.sh' },
+								},
+							}
+						: s,
+				),
+			},
+		);
+		await page.locator('[data-terminay-bot-permission="p9"]').waitFor();
+		// The row still waits for the list's answer.
+		assert.equal(
+			await page
+				.locator('[data-terminay-bot-session-row="work"]')
+				.getAttribute('data-terminay-bot-session-state'),
+			'running',
+		);
+		await page.evaluate(() => window.__releaseSessions());
+		await page.waitForFunction(
+			() =>
+				document
+					.querySelector('[data-terminay-bot-session-row="work"]')
+					?.getAttribute('data-terminay-bot-session-state') === 'needs-you',
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+test('the session shown first stays shown when it ends, and a trigger filter selects its running session', async () => {
+	const fired = {
+		kind: 'trigger',
+		triggerId: 'tr1',
+		triggerName: 'Nightly build',
+	};
+	const rows = [
+		session('newer', BIRD, {
+			startedAt: NOW - 30_000,
+			durationMs: 9_000,
+			origin: fired,
+		}),
+		session('chat', BIRD, { startedAt: NOW - 40_000, durationMs: 4_000 }),
+		session('work', BIRD, {
+			state: 'running',
+			startedAt: NOW - 120_000,
+			origin: fired,
+		}),
+	];
+	const page = await configure('sessions', {
+		filterSessions: true,
+		sessions: { [BIRD]: rows },
+	});
+	try {
+		// Nothing chosen: the first listed, the running session, is shown.
+		await page.locator('[data-terminay-bot-session="work"]').waitFor();
+		await page.evaluate(
+			({ botId, next }) => window.__harness.setSessions(botId, next),
+			{
+				botId: BIRD,
+				next: rows.map((s) =>
+					s.id === 'work'
+						? { ...s, state: 'completed', durationMs: 90_000 }
+						: s,
+				),
+			},
+		);
+		await page.waitForFunction(
+			() =>
+				document
+					.querySelector('[data-terminay-bot-session-row="work"]')
+					?.getAttribute('data-terminay-bot-session-state') === 'completed',
+		);
+		assert.deepEqual(await listedIds(page), ['newer', 'chat', 'work']);
+		assert.equal(
+			await page.locator('[data-terminay-bot-session="work"]').count(),
+			1,
+		);
+		// Start it again: a trigger filter selects that trigger's running session.
+		await page.evaluate(
+			({ botId, next }) => window.__harness.setSessions(botId, next),
+			{ botId: BIRD, next: rows },
+		);
+		await page.locator('[data-terminay-bot-config-tab="triggers"]').click();
+		// Wide, a trigger row keeps Sessions in its More menu.
+		await page.getByRole('button', { name: 'More for Nightly build' }).click();
+		await page.locator('[data-terminay-bot-trigger-more="sessions"]').click();
+		await page.locator('[data-terminay-bot-sessions-trigger="tr1"]').waitFor();
+		await page.waitForFunction(
+			() =>
+				document.querySelectorAll('[data-terminay-bot-session-row]').length ===
+				2,
+		);
+		assert.deepEqual(await listedIds(page), ['work', 'newer']);
+		await page.locator('[data-terminay-bot-session="work"]').waitFor();
 	} finally {
 		await page.close();
 	}
@@ -2664,6 +3092,9 @@ test('a check-in session names and opens the session it watches', async () => {
 		transcripts: { c1: [{ kind: 'user', text: 'Check on it' }] },
 	});
 	try {
+		// The running session it watches is listed, and shown, first.
+		await page.locator('[data-terminay-bot-session="w1"]').waitFor();
+		await page.locator('[data-terminay-bot-session-row="c1"]').click();
 		await page.locator('[data-terminay-bot-session="c1"]').waitFor();
 		assert.equal(
 			await page
