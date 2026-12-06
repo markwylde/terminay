@@ -121,8 +121,9 @@ async function main(argv: readonly string[]): Promise<number> {
 
 	// A relocated system root would have a state-changing command read one
 	// installation's record and drive the machine's real unit. Refuse it before
-	// anything is resolved; read-only commands may still inspect the root.
-	assertSystemRootNotRelocated(parsed.command);
+	// anything is resolved; read-only commands, and `upgrade --check`, may still
+	// inspect the root.
+	assertSystemRootNotRelocated(parsed.command, parsed.options);
 
 	// A foreground server needs neither systemd nor an install, so the commands
 	// that only talk to one are resolved before the gate rather than behind it.

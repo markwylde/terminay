@@ -7,7 +7,7 @@
 - [x] 2.1 Add an exported resolver in `src/context.ts` that returns the system root: the explicit `systemRoot` when given, else `TERMINAY_SYSTEM_ROOT` when it is an absolute path and the user the command runs as is not root by real or effective uid (passed as a parameter), else `undefined` (which leaves `installLayout`'s `/` default). Verified: a unit test drives it with an injected root flag and covers explicit-over-environment, absolute-over-empty-and-relative, and root-ignores-the-environment.
 - [x] 2.2 In `resolveContext`, compute the root with the resolver from the effective env (`options.env ?? process.env`) and pass it to `installLayout`. Verified: `npm run typecheck` passes and the existing resolve tests are unchanged.
 - [x] 2.3 In `resolveForeground`, use the same resolver, so the `systemRoot` option it advertises is honoured, asserted with an explicit root rather than only through the environment. Verified: a resolve with an explicit populated temp root finds that system install and a resolve with an explicit empty root leaves a foreground server.
-- [x] 2.4 Add `assertSystemRootNotRelocated` and call it from `src/cli.ts`, so `start`, `stop`, `upgrade`, `uninstall`, and `reset-identity` refuse a root relocated by the environment and name the variable. Verified: a unit test and a spawned-binary test both see the refusal.
+- [x] 2.4 Add `assertSystemRootNotRelocated` and call it from `src/cli.ts` with the parsed options, so `start`, `stop`, `upgrade`, `uninstall`, and `reset-identity` refuse a root relocated by the environment and name the variable, while `upgrade --check` is let through because it only describes the installation. Verified: a unit test and a spawned-binary test cover both the refusal and the allowed check.
 
 ## 3. Isolate the tests
 
@@ -19,7 +19,7 @@
 - [x] 4.1 Add a test for the resolver: explicit beats environment; an absolute environment value is honoured for a non-root uid; an empty or relative value and a root uid are treated as unset. Verified: it fails if any rule is dropped.
 - [x] 4.2 Add a resolve test that records a system install under a temp root and asserts the explicit root reads it, and that an explicit empty root leaves the system scope uninstalled. Verified: it touches no path under `/`, so it passes on a host with or without a real install.
 - [x] 4.3 Add an environment-based resolve test — skipped when the suite runs as root — that sets `TERMINAY_SYSTEM_ROOT` and asserts `resolveContext` reads the relocated install and `resolveForeground` finds a foreground server when the relocated root is empty. Verified: on a host with a real install it fails if a resolve stops honouring the variable.
-- [x] 4.4 Add a test for the refusal: a unit test over the state-changing and read-only commands, and a spawned-binary test — skipped when the suite runs as root — that runs `daemon uninstall` with the variable set and asserts the refusal message. Verified: both fail if the guard is removed.
+- [x] 4.4 Add tests for the refusal: a unit test over the state-changing and read-only commands and `upgrade --check`, and a spawned-binary test — skipped when the suite runs as root — that asserts `upgrade --check` is not refused while `upgrade` and `uninstall` are. Verified: both fail if the guard is removed or stops letting `--check` through.
 
 ## 5. Documentation
 

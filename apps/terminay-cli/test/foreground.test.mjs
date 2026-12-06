@@ -418,31 +418,33 @@ test('the system root is explicit, then an absolute non-root environment, then u
 	assert.equal(resolveSystemRoot({ env: {} }, false), undefined);
 });
 
-test('a state-changing command refuses a relocated system root, a read-only one does not', () => {
+test('a state-changing command refuses a relocated root, a read-only one or a check does not', () => {
 	const env = { TERMINAY_SYSTEM_ROOT: '/tmp/relocated-terminay' };
-	for (const command of [
-		'start',
-		'stop',
-		'upgrade',
-		'uninstall',
-		'reset-identity',
-	])
+	for (const command of ['start', 'stop', 'uninstall', 'reset-identity'])
 		assert.throws(
-			() => assertSystemRootNotRelocated(command, env, false),
+			() => assertSystemRootNotRelocated(command, {}, env, false),
 			RelocatedRootError,
 			command,
 		);
+	// A real upgrade is refused; `upgrade --check` only describes the install.
+	assert.throws(
+		() => assertSystemRootNotRelocated('upgrade', {}, env, false),
+		RelocatedRootError,
+	);
+	assert.doesNotThrow(() =>
+		assertSystemRootNotRelocated('upgrade', { check: true }, env, false),
+	);
 	for (const command of ['status', 'doctor', 'qr-code'])
 		assert.doesNotThrow(
-			() => assertSystemRootNotRelocated(command, env, false),
+			() => assertSystemRootNotRelocated(command, {}, env, false),
 			command,
 		);
 	// Without the variable, and as root, nothing is refused.
 	assert.doesNotThrow(() =>
-		assertSystemRootNotRelocated('uninstall', {}, false),
+		assertSystemRootNotRelocated('uninstall', {}, {}, false),
 	);
 	assert.doesNotThrow(
-		() => assertSystemRootNotRelocated('uninstall', env, true),
+		() => assertSystemRootNotRelocated('uninstall', {}, env, true),
 		'a root caller ignores the variable',
 	);
 });
@@ -695,25 +697,36 @@ test('the binary reaches a foreground server with no systemd, no install, and no
 	});
 });
 
-test('the binary refuses a lifecycle command when TERMINAY_SYSTEM_ROOT is set', {
-	skip: IS_ROOT && 'root ignores the override by design',
-}, async () => {
-	await withForeground(undefined, async ({ home, env }) => {
-		const failure = await execFileAsync(
-			process.execPath,
-			[CLI, 'daemon', 'uninstall'],
-			{ env: { ...env, HOME: home } },
-		).then(
-			() => undefined,
-			(error) => error,
-		);
-		assert.equal(failure.code, 1);
-		assert.match(
-			failure.stderr,
-			/TERMINAY_SYSTEM_ROOT relocates the system install/u,
-		);
-	});
-});
+test(
+	'the binary refuses a real upgrade and a lifecycle command under TERMINAY_SYSTEM_ROOT, but lets a check through',
+	{ skip: IS_ROOT && 'root ignores the override by design' },
+	async () => {
+		await withForeground(undefined, async ({ home, env }) => {
+			const run = (args) =>
+				execFileAsync(process.execPath, [CLI, 'daemon', ...args], {
+					env: { ...env, HOME: home },
+				}).then(
+					() => undefined,
+					(error) => error,
+				);
+			// `upgrade --check` only describes the installation, so it is not
+			// refused; it fails later for the empty relocated root instead.
+			const check = await run(['upgrade', '--check']);
+			assert.doesNotMatch(
+				check.stderr,
+				/TERMINAY_SYSTEM_ROOT relocates/u,
+			);
+			for (const args of [['upgrade'], ['uninstall']]) {
+				const failure = await run(args);
+				assert.equal(failure.code, 1, args.join(' '));
+				assert.match(
+					failure.stderr,
+					/TERMINAY_SYSTEM_ROOT relocates the system install/u,
+				);
+			}
+		});
+	},
+);
 
 test('the binary says no server is running when the data root has no listener', async () => {
 	await withForeground(undefined, async ({ home, env, dataRoot }) => {

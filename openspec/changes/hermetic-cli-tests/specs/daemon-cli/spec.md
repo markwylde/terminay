@@ -46,3 +46,9 @@ The CLI SHALL install each server version under `<prefix>/versions/<version-or-r
 - **WHEN** `start`, `stop`, `upgrade`, `uninstall`, or `reset-identity` runs with `TERMINAY_SYSTEM_ROOT` set to an absolute directory and the user the command runs as is not root
 - **THEN** the command refuses, names the variable, and exits non-zero
 - **AND** reads no installation and drives no unit
+
+#### Scenario: A check may inspect a relocated root
+
+- **WHEN** `upgrade --check` runs with `TERMINAY_SYSTEM_ROOT` set to an absolute directory and the user the command runs as is not root
+- **THEN** it describes the installation under that root
+- **AND** it is not refused

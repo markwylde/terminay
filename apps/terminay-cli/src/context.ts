@@ -229,16 +229,20 @@ export class RelocatedRootError extends Error {}
  *
  * Such a command reads the relocated record but still drives the machine's real
  * unit, so it would stop or remove one installation while acting on another.
- * Read-only commands (`status`, `doctor`, `upgrade --check`) may still inspect a
- * relocated root, and an explicit root a caller passes is not the environment's
- * doing. The `isRoot` default is a parameter for the same reason as above.
+ * Read-only commands (`status`, `doctor`) and `upgrade --check` may still
+ * inspect a relocated root: `--check` only describes the installation, so it is
+ * let through while a real upgrade is refused. An explicit root a caller passes
+ * is not the environment's doing. The `isRoot` default is a parameter for the
+ * same reason as above.
  */
 export function assertSystemRootNotRelocated(
 	command: DaemonCommand,
+	options: Pick<DaemonOptions, 'check'> = {},
 	env: Readonly<Record<string, string | undefined>> = process.env,
 	isRoot: boolean = invokingUserIsRoot(),
 ): void {
 	if (!SERVICE_CHANGING_COMMANDS.includes(command)) return;
+	if (command === 'upgrade' && options.check === true) return;
 	if (systemRootOverride(env, isRoot) === undefined) return;
 	throw new RelocatedRootError(
 		`TERMINAY_SYSTEM_ROOT relocates the system install, so \`daemon ${command}\` would read one installation and drive another. Unset it to manage the installed service.`,
