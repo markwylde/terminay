@@ -92,6 +92,15 @@ interface MutableSession {
 	readonly cwd: string;
 	readonly createdAt: number;
 	readonly dimensions: { cols: number; rows: number };
+	/** The columns and rows most recently requested by a resize, whether or
+	 * not the PTY has applied them yet. The same-size check compares here so a
+	 * request that reverses an in-flight resize is still delivered. */
+	resizeTarget: { cols: number; rows: number };
+	/** Resizes requested but not yet settled at the PTY. When the last one
+	 * settles, `resizeTarget` falls back to the applied `dimensions`, so a
+	 * rejected resize (or one overtaken by a newer request) cannot leave the
+	 * target pointing at a size the PTY never took. */
+	resizePending: number;
 	readonly launch?: TerminalSessionSnapshot['launch'];
 	readonly replay: BoundedChunkQueue<ReplayChunk>;
 	readonly subscribers: Set<TerminalSubscription>;
@@ -748,6 +757,8 @@ export class TerminalService {
 			cwd,
 			createdAt,
 			dimensions: { ...dimensions },
+			resizeTarget: { ...dimensions },
+			resizePending: 0,
 			replay: this.createReplay(),
 			subscribers: new Set(),
 			inactivityWaiters: new Set(),
@@ -898,6 +909,8 @@ export class TerminalService {
 			cwd: launch.cwd,
 			createdAt: launch.createdAt,
 			dimensions: { ...dimensions },
+			resizeTarget: { ...dimensions },
+			resizePending: 0,
 			launch: Object.freeze({
 				profileId: launch.profile.id,
 				profileRevision: launch.profile.revision,
@@ -1068,6 +1081,8 @@ export class TerminalService {
 			cwd: options.cwd,
 			createdAt: options.createdAt,
 			dimensions: { ...dimensions },
+			resizeTarget: { ...dimensions },
+			resizePending: 0,
 			...(options.launch === undefined ? {} : { launch: options.launch }),
 			replay: this.createReplay(),
 			subscribers: new Set(),
@@ -1192,6 +1207,8 @@ export class TerminalService {
 			cwd: options.cwd,
 			createdAt: options.createdAt,
 			dimensions: { ...dimensions },
+			resizeTarget: { ...dimensions },
+			resizePending: 0,
 			...(options.launch === undefined ? {} : { launch: options.launch }),
 			replay,
 			subscribers: new Set(),
@@ -1551,12 +1568,17 @@ export class TerminalService {
 			);
 		// A POSIX kernel drops a same-size TIOCSWINSZ, but Windows ConPTY repaints
 		// the whole screen for it. Focus and controller claims re-send the current
-		// size, so that repaint would read as raw-output activity.
+		// size, so that repaint would read as raw-output activity. Compare against
+		// the latest requested size, not the last one the PTY has finished
+		// applying: the PTY call may still be in flight, and a request that
+		// reverses it must still be delivered.
 		if (
-			next.cols === mutable.dimensions.cols &&
-			next.rows === mutable.dimensions.rows
+			next.cols === mutable.resizeTarget.cols &&
+			next.rows === mutable.resizeTarget.rows
 		)
 			return;
+		mutable.resizeTarget = { ...next };
+		mutable.resizePending += 1;
 		// Heard before the PTY is resized: the redraw that answers the resize
 		// can arrive before this call returns, and must already be known as one.
 		for (const listener of this.resizeListeners) {
@@ -1566,10 +1588,19 @@ export class TerminalService {
 				// An observer cannot interfere with the PTY.
 			}
 		}
-		await mutable.process.resize(next);
-		mutable.dimensions.cols = next.cols;
-		mutable.dimensions.rows = next.rows;
-		this.observePresentationResize(mutable, next);
+		try {
+			await mutable.process.resize(next);
+			mutable.dimensions.cols = next.cols;
+			mutable.dimensions.rows = next.rows;
+			this.observePresentationResize(mutable, next);
+		} finally {
+			// Once nothing is in flight, the target is whatever the PTY last
+			// applied, so a rejected or overtaken resize cannot be mistaken for
+			// the current size by the next same-size check.
+			mutable.resizePending -= 1;
+			if (mutable.resizePending === 0)
+				mutable.resizeTarget = { ...mutable.dimensions };
+		}
 	}
 
 	async kill(
