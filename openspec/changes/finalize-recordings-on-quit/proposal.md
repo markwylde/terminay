@@ -12,15 +12,16 @@ the configured recordings directory, does not. Its tail is lost on every quit.
 - The desktop recording service gains a shutdown that finalizes every recording
   it is still writing as `interrupted`, flushes each cast stream, and waits for
   the bytes to reach disk.
+- A terminal exit is mapped to its recording state: a terminal the quit ends, or
+  one that cannot be reattached, finalizes as `interrupted`; a terminal that
+  exits on its own stays `completed`. Both the server-owned and desktop recorders
+  use the same mapping.
 - The desktop graceful-quit path finalizes the recording service after terminals
-  and the other services have stopped, so a terminal that exited cleanly keeps
-  its `completed` state and only recordings that were genuinely cut short are
-  marked `interrupted`.
-- The finalization is attempted like every other shutdown step: a failure is
-  recorded and does not hide the remaining shutdown work.
+  and the other services have stopped, and one recording that will not finalize
+  does not stop the rest.
 - A regression test runs the real quit path with an active recording and proves
-  the recording ends `interrupted` with its last chunk on disk, and a second
-  test proves a cleanly-exited terminal stays `completed`.
+  the recording ends `interrupted` with its decoder tail on disk, plus tests for
+  the exit-reason mapping, a clean exit, and a quit that ends terminals.
 
 ## Capabilities
 

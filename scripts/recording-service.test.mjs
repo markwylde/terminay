@@ -13,6 +13,7 @@ const {
 const { writeRecordedTerminalInput } = await importBundled('../electron/recording/inputBoundary.ts')
 const { defaultTerminalSettings } = await importBundled('../src/terminalSettings.ts')
 const { runDesktopShutdown } = await importBundled('../electron/desktopShutdown.ts')
+const { recordingLifecycleForExitReason } = await importBundled('../packages/server-core/src/recordingService/lifecycle.ts')
 
 function createHarness(home, initialRoot, overrides = {}) {
   const settings = {
@@ -362,6 +363,9 @@ test('quitting finalizes an active recording as interrupted and flushes its last
     const { service } = createHarness(home, root);
     const started = service.start('quit-session');
     service.appendOutput('quit-session', 'the final chunk\n');
+    // A partial UTF-8 character is held in the decoder, not the stream: only
+    // finalizing flushes it, so this proves the quit path finalizes and flushes.
+    service.appendOutputBytes('quit-session', Uint8Array.of(0xe2));
 
     // The desktop quit path, with the person keeping their terminals: no exit
     // event fires, so only the quit path itself can finalize the recording.
@@ -381,11 +385,19 @@ test('quitting finalizes an active recording as interrupted and flushes its last
     assert.equal(metadata.endedAt !== null, true);
     const cast = await readFile(files.cast, 'utf8');
     assert.equal(cast.includes('the final chunk'), true, 'the last chunk reached disk');
+    assert.equal(cast.includes('\ufffd'), true, 'the decoder tail reached disk');
     const [listed] = await service.listRecordings();
     assert.equal(listed.recordingState, 'interrupted');
   } finally {
     await rm(home, { force: true, recursive: true });
   }
+});
+
+test('a terminal exit maps to its recording state (#771)', () => {
+  assert.equal(recordingLifecycleForExitReason('exit'), 'completed');
+  assert.equal(recordingLifecycleForExitReason('killed'), 'completed');
+  assert.equal(recordingLifecycleForExitReason('shutdown'), 'interrupted');
+  assert.equal(recordingLifecycleForExitReason('interrupted'), 'interrupted');
 });
 
 test('a terminal that exits cleanly during quit keeps its completed recording (#771)', async () => {
@@ -397,8 +409,9 @@ test('a terminal that exits cleanly during quit keeps its completed recording (#
     service.appendOutput('ended-session', 'finished cleanly\n');
     const closed = once(service.activeRecordings.get('ended-session').stream, 'close');
 
-    // Ending terminals delivers each exit before the quit path runs, so the
-    // recording is already completed when the quit path finalizes the rest.
+    // Ending terminals delivers each exit before the quit path runs, mapped to
+    // its recording state, so the recording is already completed when the quit
+    // path finalizes the rest.
     await runDesktopShutdown({
       closeLast: async () => {},
       diagnostics: { record: async () => {}, close: async () => {} },
@@ -408,7 +421,7 @@ test('a terminal that exits cleanly during quit keeps its completed recording (#
       remoteExposure: null,
       terminalAuthority: {
         endAllTerminalSessions: async () => {
-          service.finalize('ended-session', 0, null);
+          service.finalize('ended-session', 0, null, recordingLifecycleForExitReason('exit'));
           await closed;
         },
         shutdown: async () => {},
@@ -419,6 +432,41 @@ test('a terminal that exits cleanly during quit keeps its completed recording (#
     const metadata = JSON.parse(await readFile(files.metadata, 'utf8'));
     assert.equal(metadata.recordingState, 'completed');
     assert.equal(metadata.exitCode, 0);
+  } finally {
+    await rm(home, { force: true, recursive: true });
+  }
+});
+
+test('a terminal the quit ends is finalized interrupted (#771)', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'terminay-recording-quit-ended-'));
+  const root = join(home, 'recordings');
+  try {
+    const { service } = createHarness(home, root);
+    const started = service.start('shutdown-session');
+    service.appendOutput('shutdown-session', 'cut short\n');
+    const closed = once(service.activeRecordings.get('shutdown-session').stream, 'close');
+
+    await runDesktopShutdown({
+      closeLast: async () => {},
+      diagnostics: { record: async () => {}, close: async () => {} },
+      endTerminals: true,
+      mcpHost: null,
+      recordings: service,
+      remoteExposure: null,
+      terminalAuthority: {
+        endAllTerminalSessions: async () => {
+          // The real quit kills the shell with exit 143 and reason 'shutdown'.
+          service.finalize('shutdown-session', 143, 15, recordingLifecycleForExitReason('shutdown'));
+          await closed;
+        },
+        shutdown: async () => {},
+      },
+    });
+
+    const files = await findRecordingFiles(root, started.recordingId);
+    const metadata = JSON.parse(await readFile(files.metadata, 'utf8'));
+    assert.equal(metadata.recordingState, 'interrupted');
+    assert.equal(metadata.exitCode, 143);
   } finally {
     await rm(home, { force: true, recursive: true });
   }

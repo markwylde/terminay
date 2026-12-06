@@ -426,13 +426,21 @@ export class TerminalRecordingService {
    * process exits. Idempotent with finalize. */
   async shutdown(): Promise<void> {
     const closing: Promise<void>[] = []
+    const failures: unknown[] = []
     for (const sessionId of [...this.activeRecordings.keys()]) {
       const active = this.activeRecordings.get(sessionId)
       if (!active) continue
       closing.push(waitForStreamClose(active.stream))
-      this.finalize(sessionId, null, null, 'interrupted')
+      try {
+        this.finalize(sessionId, null, null, 'interrupted')
+      } catch (error) {
+        // One recording that will not finalize must not leave the others
+        // active; the failure is reported once every close has been awaited.
+        failures.push(error)
+      }
     }
     await Promise.all(closing)
+    if (failures.length > 0) throw failures[0]
   }
 
   async listRecordings(): Promise<TerminalRecordingListItem[]> {

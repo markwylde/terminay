@@ -56,21 +56,35 @@ session through the existing `finalize(sessionId, null, null, 'interrupted')`,
 which already decodes the trailing bytes, writes the sidecar, and ends the
 stream.
 
-**Await each cast stream's close, guarded against an already-closed stream.**
+**Await each cast stream's close, guarded against an already-closed stream, and
+keep finalizing after one failure.**
 `finalize()` writes metadata synchronously but ends the stream asynchronously;
 the buffered tail reaches disk only when the stream closes. `shutdown()` captures
 each stream's close promise before finalizing and awaits them. It checks
 `stream.closed` first and resolves immediately for a stream that already closed,
 and it listens only for `close`, so an error that `markFailed` already handled
-cannot reject the wait and a closed stream cannot hang it.
+cannot reject the wait and a closed stream cannot hang it. Each `finalize` runs in
+its own try/catch, so one recording that will not finalize cannot leave the rest
+active; the first failure is rethrown once every close has been awaited.
 
 **Run it after terminals and the other stops.**
-`endAllTerminalSessions()` fires exit events that finalize cleanly-exited
-terminals as `completed`, and `terminalAuthority.shutdown()` may also emit
-terminal events. Running the recording shutdown after the `Promise.allSettled`
-stops means those events have all fired, so only the genuinely cut-short
-recordings are marked `interrupted`. Finalization is idempotent, so an order
-mistake cannot double-finalize.
+`endAllTerminalSessions()` fires exit events that finalize ended terminals, and
+`terminalAuthority.shutdown()` may also emit terminal events. Running the
+recording shutdown after the `Promise.allSettled` stops means those events have
+all fired, so only the recordings with no exit event at all are left for it.
+Finalization is idempotent, so an order mistake cannot double-finalize.
+
+**Map the terminal exit reason to the recording state, in both recorders.**
+`terminal.shutdown()` kills each shell and emits an exit event with exit code
+143 and reason `shutdown`; a terminal that cannot be reattached emits reason
+`interrupted`. Both the server-owned recorder (wired in `composition.ts`) and the
+desktop host's recorder (`main.ts`) finalized every exit as `completed`, so a
+quit that ends terminals recorded them as if the shells had exited cleanly. A
+shared `recordingLifecycleForExitReason` maps `shutdown` and `interrupted` to
+`interrupted` and every other reason to `completed`, and both exit boundaries use
+it. Chosen over handling only the desktop recorder so the visible server
+recordings and the desktop recorder agree, and over changing `finalize`'s
+default so the many explicit-stop callers keep `completed`.
 
 **Attempt it like every other shutdown step.**
 It is one more `attempt(...)` in `runDesktopShutdown`, so a failure is recorded
@@ -83,12 +97,15 @@ is an optional service on the shutdown interface (`| null`), like `mcpHost` and
 - [A slow or hung stream close delays quit] → the graceful path already has a
   15-second deadline (`GracefulQuitDeadlineError`) and `onDeadline` abandons
   shutdown; the recording step is bounded by the same deadline.
-- [Finalizing a terminal that was about to exit cleanly as `interrupted`] →
-  finalization runs after the stops and is idempotent, so a clean exit wins when
-  it has already fired.
+- [A terminal the quit ends could be recorded as a clean exit] → the exit reason
+  is mapped, so `shutdown`/`interrupted` reasons finalize as `interrupted` and
+  only a genuine exit stays `completed`.
 - [The abandoned-deadline path still loses the tail] → accepted; it is an
   exceptional path, and startup recovery still marks the recording interrupted
   and preserves its valid events.
+- [The sidecar can claim more bytes than reached disk if the deadline abandons
+  shutdown mid-flush] → accepted; `finalize` writes the sidecar before the stream
+  closes, and a kill mid-flush is the same exceptional path as above.
 - [The change keeps a second, unlisted recording writer alive] → out of scope
   for this low-severity fix; the writer already exists and this change only stops
   it losing data. Removing it is raised under Open Questions.
