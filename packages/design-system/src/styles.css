@@ -2330,13 +2330,37 @@ textarea.tds-input {
 	min-width: 0;
 	margin-left: auto;
 }
+/* Under 600px the cards are bands from edge to edge, their words on the ruler. */
 .tds-card-grid {
 	display: grid;
 	margin: 0;
 	list-style: none;
 	grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-	gap: 12px;
-	padding: 0 var(--tds-g);
+	gap: 8px;
+	padding: 0;
+}
+.tds-card-grid[data-stack] {
+	grid-template-columns: minmax(0, 1fr);
+}
+.tds-card-grid > .tds-coll-card {
+	border-inline: 0;
+	border-radius: 0;
+	padding-inline: var(--tds-g);
+}
+/* From 600px they sit where a card does, 8px in and 16px short, so their words meet the 24px edge. */
+@container tds-page (min-width: 600px) {
+	.tds-card-grid {
+		gap: 12px;
+		padding: 0 16px 0 8px;
+	}
+	.tds-card-grid[data-stack] {
+		gap: 8px;
+	}
+	.tds-card-grid > .tds-coll-card {
+		border-inline: 1px solid var(--tds-line);
+		border-radius: var(--tds-radius-overlay);
+		padding-inline: 15px;
+	}
 }
 .tds-coll-card {
 	position: relative;

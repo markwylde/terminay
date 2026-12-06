@@ -426,24 +426,8 @@
 	padding-bottom: 24px;
 }
 
-/* The cards line up with the search card above them (8px in, 16px short),
-   so their words start on the page's 24px edge. */
-.workflows-home__stack {
-	display: flex;
-	margin-block: 0;
-	padding: 0;
-	list-style: none;
-	flex-direction: column;
-	gap: 8px;
-	margin-inline: 8px 16px;
-}
-
-.workflows-home__flow > .workflows-home__stack {
+.workflows-home__flow > .tds-card-grid {
 	margin-top: 16px;
-}
-
-.workflows-home__card.tds-coll-card {
-	padding-inline: 15px;
 }
 
 .workflows-home__card[data-tone="alert"] {

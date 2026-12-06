@@ -18,6 +18,7 @@ import {
 	CardPart,
 	Choice,
 	CollectionBar,
+	CardGrid,
 	CollectionCard,
 	ColumnHeads,
 	Dark,
@@ -886,7 +887,7 @@ function WorkflowStack(props: {
 	readonly onOpen: (row: WorkflowsHomeRow) => void;
 }) {
 	return (
-		<ul className="workflows-home__stack" aria-label="Workflows">
+		<CardGrid stack label="Workflows" data={{ 'data-workflows-home-stack': 'true' }}>
 			{props.rows.map((row) => (
 				<WorkflowCard
 					key={row.key}
@@ -898,7 +899,7 @@ function WorkflowStack(props: {
 					onOpen={props.onOpen}
 				/>
 			))}
-		</ul>
+		</CardGrid>
 	);
 }
 

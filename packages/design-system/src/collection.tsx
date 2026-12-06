@@ -219,10 +219,24 @@ export function GroupHead({ name, kind, swatch, count, summary, expanded = true,
 	);
 }
 
-/** Cards of at least 280px filling the pane's width, never scrolling sideways. */
-export function CardGrid({ children, label, data }: { children: ReactNode; label?: string; data?: Data }) {
+/**
+ * Cards of at least 280px filling the pane's width, never scrolling sideways.
+ * `stack` sets them one above another, each as wide as the pane. The grid
+ * owns the cards' inset, so their words start on the page's edge.
+ */
+export function CardGrid({
+	children,
+	label,
+	stack,
+	data,
+}: {
+	children: ReactNode;
+	label?: string;
+	stack?: boolean;
+	data?: Data;
+}) {
 	return (
-		<ul className="tds-card-grid" aria-label={label} {...data}>
+		<ul className="tds-card-grid" data-stack={stack ? '' : undefined} aria-label={label} {...data}>
 			{children}
 		</ul>
 	);
