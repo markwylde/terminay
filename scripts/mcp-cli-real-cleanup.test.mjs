@@ -1,13 +1,27 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, mkdtemp, readlink, realpath, rm } from 'node:fs/promises'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { reapProcessesInside, removeWorkDirectory } from './mcp-cli-real-cleanup.mjs'
 
-const hasProcessTable = existsSync('/proc/self/cwd')
+// Other processes' cwd links can be hidden (hidepid, sandboxed runners) even
+// when /proc exists, so probe one of our own children before relying on it.
+const hasProcessTable = await canInspectChildren()
+
+async function canInspectChildren() {
+  if (!existsSync('/proc/self/cwd')) return false
+  const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 10000)'], { cwd: tmpdir(), stdio: 'ignore' })
+  try {
+    return (await readlink(`/proc/${child.pid}/cwd`)) === (await realpath(tmpdir()))
+  } catch {
+    return false
+  } finally {
+    child.kill('SIGKILL')
+  }
+}
 
 // Stands in for agy's detached child: it outlives `spawnSync` and keeps
 // writing under agy-probe-home/.gemini/antigravity-cli while cleanup runs.
@@ -65,8 +79,9 @@ test('cleanup removes the work directory while an orphaned agy child keeps writi
   const warnings = []
   try {
     await removeWorkDirectory(workDirectory, { warn: (message) => warnings.push(message) })
-    assert.deepEqual(warnings, [])
     assert.equal(existsSync(workDirectory), false)
+    assert.equal(warnings.length, 1)
+    assert.match(warnings[0], new RegExp(`ended processes still inside .*${writer.pid} \\(`, 'u'))
     await exited(writer)
     assert.equal(writer.signalCode, 'SIGKILL')
   } finally {
@@ -147,6 +162,21 @@ test('reaping refuses the filesystem root and the temp root', async () => {
   const procRoot = join(tmpdir(), 'terminay-no-such-proc')
   await assert.rejects(reapProcessesInside(tmpdir(), procRoot), /refusing to end processes/u)
   await assert.rejects(reapProcessesInside('/', procRoot), /refusing to end processes/u)
+})
+
+test('cleanup refuses to remove the temp root, the filesystem root or home', async () => {
+  const removed = []
+  const warnings = []
+  for (const directory of [tmpdir(), '/', homedir()]) {
+    await removeWorkDirectory(directory, {
+      warn: (message) => warnings.push(message),
+      remove: async (path) => { removed.push(path) },
+      procRoot: join(tmpdir(), 'terminay-no-such-proc'),
+    })
+  }
+  assert.deepEqual(removed, [])
+  assert.equal(warnings.length, 3)
+  for (const warning of warnings) assert.match(warning, /refusing to clean up/u)
 })
 
 test('an assertion failure still fails the run when cleanup cannot finish', async () => {

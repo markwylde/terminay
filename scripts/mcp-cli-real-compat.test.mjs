@@ -9,6 +9,9 @@ import { removeWorkDirectory } from './mcp-cli-real-cleanup.mjs'
 const workDirectory = await mkdtemp(join(tmpdir(), 'terminay-real-mcp-clients-'))
 const homeDirectory = join(workDirectory, 'home')
 const bundlePath = join(workDirectory, 'mcp-install.mjs')
+// Clients run from here rather than from HOME, so project-scoped config never
+// aliases user config, and any child they leave is traceable to the work directory.
+const clientDirectory = join(workDirectory, 'cwd')
 
 const clients = [
   { id: 'claudeCode', binary: 'claude', listArgs: ['mcp', 'list'] },
@@ -26,8 +29,7 @@ const clients = [
 ]
 
 try {
-  // Clients run with their cwd here, so it must exist before the first one.
-  await mkdir(homeDirectory, { recursive: true })
+  await mkdir(clientDirectory, { recursive: true })
   execFileSync('esbuild', [
     'extensions/builtin-agents/src/mcp/index.ts',
     '--bundle',
@@ -135,8 +137,7 @@ async function assertAntigravityPassesTerminalEnvironment(installMcpAgent) {
 
 function runClient(binary, args, timeout) {
   const result = spawnSync(binary, args, {
-    // Inside the work directory, so cleanup can trace any child left behind.
-    cwd: homeDirectory,
+    cwd: clientDirectory,
     encoding: 'utf8',
     env: { ...process.env, HOME: homeDirectory, NO_COLOR: '1', TERM: 'dumb' },
     maxBuffer: 1024 * 1024,

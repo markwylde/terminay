@@ -1,4 +1,4 @@
-import { readdir, readlink, realpath, rm } from 'node:fs/promises'
+import { readdir, readFile, readlink, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve, sep } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -17,8 +17,16 @@ export async function removeWorkDirectory(directory, {
   retryDelay = 100,
   procRoot = '/proc',
 } = {}) {
+  const root = await canonical(directory)
+  if (await isProtected(root)) {
+    warn(`warning: refusing to clean up ${directory}: not a scratch directory`)
+    return
+  }
   try {
-    await reapProcessesInside(directory, procRoot)
+    const ended = await reapProcessesInside(directory, procRoot)
+    if (ended.length > 0) {
+      warn(`warning: ended processes still inside ${directory}: ${ended.map(({ pid, command }) => `${pid} (${command})`).join(', ')}`)
+    }
   } catch (error) {
     warn(`warning: could not end processes inside ${directory}: ${describe(error)}`)
   }
@@ -32,11 +40,12 @@ export async function removeWorkDirectory(directory, {
 /**
  * Sends SIGKILL to every process, other than this one and PID 1, whose working
  * directory or any open file lies inside `directory`, rescanning until none is
- * left. Without a readable process table this does nothing.
+ * left, and returns the processes it ended. Without a readable process table
+ * this does nothing. It refuses the filesystem root, home and temp root.
  */
 export async function reapProcessesInside(directory, procRoot = '/proc') {
-  const root = await realpath(directory).catch(() => resolve(directory))
-  if (root === sep || root === resolve(tmpdir())) {
+  const root = await canonical(directory)
+  if (await isProtected(root)) {
     throw new Error(`refusing to end processes under ${root}`)
   }
   const ended = []
@@ -44,9 +53,12 @@ export async function reapProcessesInside(directory, procRoot = '/proc') {
     const matches = await processesInside(root, procRoot)
     if (matches.length === 0) return ended
     for (const pid of matches) {
+      const command = await readFile(`${procRoot}/${pid}/cmdline`, 'utf8')
+        .then((text) => text.split('\0').filter(Boolean).join(' ').slice(0, 200) || '?')
+        .catch(() => '?')
       try {
         process.kill(pid, 'SIGKILL')
-        ended.push(pid)
+        ended.push({ pid, command })
       } catch {
         // Already gone, or not ours to signal.
       }
@@ -54,6 +66,20 @@ export async function reapProcessesInside(directory, procRoot = '/proc') {
     await delay(50)
   }
   return ended
+}
+
+async function canonical(path) {
+  return realpath(path).catch(() => resolve(path))
+}
+
+/** The filesystem root, the home directory and the temp root are never scratch. */
+async function isProtected(root) {
+  const guarded = new Set([sep, resolve(tmpdir()), await canonical(tmpdir())])
+  if (process.env.HOME) {
+    guarded.add(resolve(process.env.HOME))
+    guarded.add(await canonical(process.env.HOME))
+  }
+  return guarded.has(root)
 }
 
 async function processesInside(root, procRoot) {

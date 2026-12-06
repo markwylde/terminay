@@ -52,7 +52,7 @@ test('real MCP client compatibility installs latest CLIs inside an isolated imag
     /^COPY --chown=node:node scripts\/mcp-cli-real-cleanup\.mjs scripts\/mcp-cli-real-cleanup\.mjs$/mu,
   )
   assert.match(probe, /import \{ removeWorkDirectory \} from '\.\/mcp-cli-real-cleanup\.mjs'/u)
-  assert.match(probe, /\} finally \{[^}]*await removeWorkDirectory\(workDirectory\)\n\}/u)
+  assert.match(probe, /^ {2}await removeWorkDirectory\(workDirectory\)$/mu)
   assert.doesNotMatch(probe, /await rm\(workDirectory/u)
 })
 

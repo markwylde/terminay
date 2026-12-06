@@ -37,11 +37,13 @@ boundary is crossed: this is test-harness code.
 ## Decisions
 
 1. **End processes rooted in the work directory, then remove with retries.**
-   Resolve the work directory with `realpath` and refuse to reap for `/` or the
-   system temp directory itself. On Linux, list `/proc`, and for each numeric
-   PID other than the current process and PID 1 read `/proc/<pid>/cwd` and the
-   targets of `/proc/<pid>/fd/*`. A process matches when any of those equals
-   the root or starts with `root + '/'` (so `<work>-other` never matches).
+   Resolve the work directory and the guarded paths with `realpath` (macOS
+   temp dirs are symlinks), and refuse to reap or remove the filesystem root,
+   the home directory or the temp root itself. On Linux, list `/proc`, and for
+   each numeric PID other than the current process and PID 1 read
+   `/proc/<pid>/cwd` and the targets of `/proc/<pid>/fd/*`. A process matches
+   when any of those equals the root or starts with `root + '/'` (so
+   `<work>-other` never matches).
    Send `SIGKILL` to matches, wait briefly, and rescan until a scan finds none,
    for at most 10 rounds, since a child can fork between scan and kill. Every
    read and signal error (`ENOENT`, `EACCES`, `ESRCH`, `EPERM`) skips that
@@ -57,14 +59,18 @@ boundary is crossed: this is test-harness code.
    - *Alternative: match `HOME` in `/proc/<pid>/environ`.* A helper can reset
      its environment; open files and cwd are what actually block removal.
 
-2. **Clients run with their cwd inside the test's home.** `runClient` sets
-   `cwd: homeDirectory`, matching how the agy probe already runs, so any child a
-   client leaves behind is traceable to the work directory even if it holds no
-   file open at that instant.
+2. **Clients run from a directory inside the work directory.** `runClient`
+   sets `cwd: <work>/cwd`, matching how the agy probe already runs inside its
+   own home, so any child a client leaves behind is traceable to the work
+   directory even if it holds no file open at that instant. It is not the
+   clients' `HOME`, so project-scoped configuration never aliases user
+   configuration.
 
 3. **Cleanup failure warns instead of throwing.** After reaping and retries, a
    remaining error is written to stderr as a warning naming the directory and
-   the error, and cleanup resolves. The container is removed by `--rm`, so a
+   the error, and cleanup resolves. Processes it had to end are also listed in
+   a warning (PID and command line), so a client that starts leaving writers
+   behind stays visible in the job log while the job stays green. The container is removed by `--rm`, so a
    leftover directory cannot leak into later runs. Assertion failures are
    thrown from the `try` body and propagate unchanged, because cleanup no
    longer throws from `finally`.
@@ -72,8 +78,9 @@ boundary is crossed: this is test-harness code.
 4. **Cleanup lives in its own module with a unit suite.** `removeWorkDirectory`
    in `scripts/mcp-cli-real-cleanup.mjs` takes optional `warn`, `remove`,
    `retryDelay` and `procRoot` hooks so tests can force each path
-   deterministically. The late-writer and sibling-safety tests need `/proc` and
-   skip elsewhere; the warning, inspection-failure and assertion-propagation
+   deterministically. The late-writer and sibling-safety tests need a `/proc` that
+   shows other processes' links, probed with a child process, and skip
+   elsewhere; the warning, inspection-failure and assertion-propagation
    tests run everywhere. The suite, and the container contract test (which now
    asserts the module is copied into the image and used in `finally`), run in
    `npm run smoke` and in `test:mcp-install`.
