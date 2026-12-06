@@ -90,6 +90,9 @@ export const ISSUE_STATES: readonly ForgeScopeOption[] = [
 
 export type ForgeGrouping = 'repo' | 'none';
 
+/** How a wide section draws its items: rows, or a grid of cards. */
+export type ForgeSectionView = 'list' | 'grid';
+
 /** One account: a forge source's login on one origin. */
 export type ForgeAccountRef = Readonly<{ sourceId: string; origin: string }>;
 
@@ -99,6 +102,7 @@ export type ForgeViewPreferences = Readonly<{
 	group: ForgeGrouping;
 	/** The account the list is narrowed to; null is All accounts. */
 	account: ForgeAccountRef | null;
+	view: ForgeSectionView;
 }>;
 
 export function defaultPreferences(kind: ForgeKind): ForgeViewPreferences {
@@ -107,6 +111,7 @@ export function defaultPreferences(kind: ForgeKind): ForgeViewPreferences {
 		state: 'open',
 		group: 'repo',
 		account: null,
+		view: 'list',
 	};
 }
 
@@ -232,6 +237,7 @@ export function readPreferences(kind: ForgeKind, raw: string | null | undefined)
 			state: states.some((option) => option.id === value.state) ? (value.state as string) : fallback.state,
 			group: value.group === 'none' ? 'none' : 'repo',
 			account: readAccountRef(value.account),
+			view: value.view === 'grid' ? 'grid' : 'list',
 		};
 	} catch {
 		return fallback;
@@ -277,6 +283,27 @@ export function groupByRepository(items: readonly ForgeListItemView[]): ForgeGro
 		group.items.push(entry);
 	}
 	return [...groups.values()];
+}
+
+/**
+ * The loaded items whose title, number, author, repository or labels contain
+ * the text, in any case. Empty text keeps them all.
+ */
+export function filterForgeItems<T extends ForgeListItemView>(items: readonly T[], text: string): readonly T[] {
+	const needle = text.trim().toLowerCase();
+	if (needle === '') return items;
+	return items.filter(({ item }) => {
+		const { reference } = item;
+		const words = [
+			item.title,
+			String(reference.number),
+			`#${reference.number}`,
+			item.author,
+			`${reference.owner}/${reference.name}`,
+			...item.labels.map((label) => label.name),
+		];
+		return words.some((word) => word.toLowerCase().includes(needle));
+	});
 }
 
 export function sortByUpdated<T extends { item: { updatedAt: string } }>(items: readonly T[]): T[] {

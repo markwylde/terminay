@@ -112,7 +112,7 @@ function environment(overrides = {}) {
 
 const listProps = (overrides = {}) => ({
 	kind: 'pullRequest',
-	preferences: { scope: 'reviewRequested', state: 'open', group: 'repo' },
+	preferences: { scope: 'reviewRequested', state: 'open', group: 'repo', view: 'list' },
 	onPreferencesChange() {},
 	items: [],
 	sources: [],
@@ -198,9 +198,9 @@ test('the list groups by repository, marks the selected row, and chips worktrees
 
 test('All carries the owners reach note; other scopes do not', () => {
 	const note = 'GitHub: All covers repositories owned by your account and its organisations.';
-	const all = viewHtml(h(views.ForgeListPane, listProps({ preferences: { scope: 'all', state: 'open', group: 'repo' }, ownersReachNote: note })));
+	const all = viewHtml(h(views.ForgeListPane, listProps({ preferences: { scope: 'all', state: 'open', group: 'repo', view: 'list' }, ownersReachNote: note })));
 	assert.match(all, /data-forge-owners-note="true">GitHub: All covers/u);
-	const mine = viewHtml(h(views.ForgeListPane, listProps({ preferences: { scope: 'authored', state: 'open', group: 'repo' }, ownersReachNote: note })));
+	const mine = viewHtml(h(views.ForgeListPane, listProps({ preferences: { scope: 'authored', state: 'open', group: 'repo', view: 'list' }, ownersReachNote: note })));
 	assert.doesNotMatch(mine, /data-forge-owners-note/u);
 });
 
@@ -230,6 +230,140 @@ test('a partial failure still shows the items from the others', () => {
 	assert.match(markup, /data-forge-failure="true"/u);
 	assert.match(markup, /data-forge-row="1"/u);
 	assert.doesNotMatch(markup, /data-forge-empty/u);
+});
+
+// ── The collection frame (collection-pages-share-one-frame) ─────────────
+
+test('the search, view switch, scope and menus share one bar; repositories have folding heads', () => {
+	const markup = viewHtml(h(views.ForgeListPane, listProps({ items: [entry(1), entry(2, {}, 'site')] })));
+	assert.match(markup, /class="tds-card tds-coll-bar"[^>]*aria-label="Filter pull requests"/u);
+	const bar = markup.slice(markup.indexOf('tds-coll-bar'), markup.indexOf('forge-list__body'));
+	assert.match(bar, /type="search"[^>]*aria-label="Filter pull requests"/u);
+	assert.match(bar, /data-forge-section-view="list"[^>]*aria-pressed="true"/u);
+	assert.match(bar, /data-forge-section-view="grid"[^>]*aria-pressed="false"/u);
+	assert.match(bar, /class="tds-coll-quick"[\s\S]*data-forge-scope="reviewRequested"/u);
+	assert.match(bar, /class="tds-coll-menus"[\s\S]*data-forge-view="state"[\s\S]*data-forge-view="group"/u);
+	assert.match(markup, /class="tds-group-head"[^>]*data-forge-group="acme\/app"/u);
+	assert.match(markup, /data-forge-group="acme\/app"><button[^>]*aria-expanded="true"[\s\S]*?Repo<\/span>[\s\S]*?acme\/app<\/span><span class="tds-group-count">1</u);
+	assert.doesNotMatch(markup, /forge-group__head/u);
+});
+
+test('the text filter narrows the loaded items in every view', () => {
+	const items = [
+		entry(1, { title: 'Fix WebSocket reconnect' }),
+		entry(2, { author: 'mallory' }),
+		entry(3, { labels: [{ name: 'websocket', color: '00ff00' }] }, 'site'),
+	];
+	for (const view of ['list', 'grid']) {
+		const markup = viewHtml(
+			h(views.ForgeListPane, listProps({ items, filterText: 'WEBSOCKET', preferences: { scope: 'reviewRequested', state: 'open', group: 'repo', view } })),
+		);
+		const shown = [...markup.matchAll(view === 'list' ? /data-forge-row="(\d+)"/gu : /data-forge-card="(\d+)"/gu)].map((match) => match[1]).sort();
+		assert.deepEqual(shown, ['1', '3'], view);
+		assert.match(markup, /value="WEBSOCKET"/u);
+	}
+	const byAuthor = viewHtml(h(views.ForgeListPane, listProps({ items, filterText: 'Mallory' })));
+	assert.deepEqual([...byAuthor.matchAll(/data-forge-row="(\d+)"/gu)].map((match) => match[1]), ['2']);
+});
+
+test('a filter that hides every loaded item says so, offers Clear filter, and keeps Load more', () => {
+	const markup = viewHtml(h(views.ForgeListPane, listProps({ items: [entry(1)], filterText: 'nothing like it', nextCursor: 'next' })));
+	assert.match(markup, /data-forge-empty="noFilterMatches"/u);
+	assert.match(markup, /No loaded pull requests match\./u);
+	assert.match(markup, />Clear filter</u);
+	assert.match(markup, />Load more</u);
+	assert.doesNotMatch(markup, /data-forge-row=/u);
+	const issues = viewHtml(h(views.ForgeListPane, listProps({ kind: 'issue', items: [issue(5)], filterText: 'zzz' })));
+	assert.match(issues, /No loaded issues match\./u);
+	// With nothing loaded at all, the scope's own empty state stays.
+	const none = viewHtml(h(views.ForgeListPane, listProps({ filterText: 'zzz' })));
+	assert.match(none, /data-forge-empty="noMatches"/u);
+	assert.doesNotMatch(none, /noFilterMatches/u);
+});
+
+test('Grid shows a card per item, with its facts, and the selected card marked', () => {
+	const checks = { passed: 2, failed: 0, pending: 0, skipped: 0, total: 2 };
+	const items = [
+		entry(1, { labels: [{ name: 'bug', color: 'ff0000' }], pullRequest: { ...entry(1).item.pullRequest, checks } }, 'app', [
+			{ projectId: 'forum', worktreeId: 'w1', branch: 'change/1' },
+		]),
+		entry(2),
+		entry(3, {}, 'site'),
+	];
+	const grid = (group, selectedKey) =>
+		viewHtml(
+			h(views.ForgeListPane, listProps({
+				items,
+				preferences: { scope: 'reviewRequested', state: 'open', group, view: 'grid' },
+				...(selectedKey === undefined ? {} : { selectedKey }),
+			})),
+		);
+	const markup = grid('repo', 'pullRequest\u0000https://git.example.net\u0000acme/app#2');
+	assert.match(markup, /data-forge-section-view="grid"[^>]*aria-pressed="true"/u);
+	assert.deepEqual([...markup.matchAll(/data-forge-grid="([^"]+)"/gu)].map((match) => match[1]), ['acme/site', 'acme/app']);
+	assert.doesNotMatch(markup, /data-forge-row=/u);
+	const card = (number) => {
+		const start = markup.indexOf(`data-forge-card="${number}"`);
+		return markup.slice(markup.lastIndexOf('<div', start), markup.indexOf('data-forge-card=', start + 20) === -1 ? undefined : markup.indexOf('data-forge-card=', start + 20));
+	};
+	const first = card(1);
+	assert.match(first, /class="forge-state forge-state--open"/u);
+	assert.match(first, /data-forge-card-press="1"[^>]*>Pull request 1</u);
+	assert.match(first, />#1<\/span><span>octo</u);
+	assert.match(first, /data-forge-checks="ok"/u);
+	assert.match(first, /class="forge-label"[^>]*>bug</u);
+	assert.match(first, /data-forge-worktree-chip="true">.*Forum</u);
+	assert.match(first, />Updated /u);
+	assert.doesNotMatch(first, />acme\/app</u, 'grouped by repo, a card does not repeat the repository');
+	assert.match(markup, /data-selected=""[^>]*data-forge-card="2"/u);
+	assert.match(markup, /aria-current="true"[^>]*data-forge-card-press="2"/u);
+	assert.equal(markup.match(/aria-current="true"/gu)?.length, 1);
+	const ungrouped = grid('none');
+	assert.match(ungrouped, /data-forge-card="3"[\s\S]*?>acme\/site</u, 'ungrouped, a card names its repository');
+	assert.doesNotMatch(ungrouped, /data-forge-group=/u);
+});
+
+test('pressing a card selects its item, as its row does', () => {
+	const selected = [];
+	const card = views.ForgeCard({
+		entry: entry(7),
+		showRepository: false,
+		selected: false,
+		now: NOW,
+		onSelect: (next) => selected.push(next.item.reference.number),
+		projectTitle: () => undefined,
+		projectOrder: [],
+	});
+	card.props.onPress();
+	assert.deepEqual(selected, [7]);
+});
+
+test('choosing Grid is remembered with the other preferences of its kind', () => {
+	const changes = [];
+	// The switch reports the whole preferences with the new view.
+	const markup = viewHtml(h(views.ForgeListPane, listProps({ onPreferencesChange: (next) => changes.push(next) })));
+	assert.match(markup, /data-forge-section-view="list"[^>]*aria-pressed="true"/u);
+	const stored = (kind, view) => ({ [`terminay.forge.${kind}.view.v1`]: JSON.stringify({ scope: 'all', state: 'open', group: 'repo', account: null, view }) });
+	const section = (kind) =>
+		html(
+			h(homeModule.DesignRoot, null, h(homeModule.ForgeHomeSection, {
+				client: {},
+				kind,
+				environment: environment(),
+				sources: [],
+				visible: false,
+			})),
+		);
+	withStorage({ ...stored('pullRequest', 'grid') }, () => {
+		assert.match(section('pullRequest'), /data-forge-section-view="grid"[^>]*aria-pressed="true"/u);
+		assert.match(section('issue'), /data-forge-section-view="list"[^>]*aria-pressed="true"/u, 'Issues keeps its own view');
+	});
+	withStorage({ ...stored('issue', 'board') }, () => {
+		assert.match(section('issue'), /data-forge-section-view="list"[^>]*aria-pressed="true"/u, 'an unknown view falls back to List');
+	});
+	withStorage({}, () => {
+		assert.doesNotMatch(section('issue'), /type="search"[^>]*value="[^"]/u, 'the text filter starts empty');
+	});
 });
 
 // ── The detail pane (6.2, 6.3) ──────────────────────────────────────────

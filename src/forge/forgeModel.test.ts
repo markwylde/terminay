@@ -8,6 +8,7 @@ import {
 	forgeItemTabTitle,
 	drawnForgeDetailWidth,
 	emptyReason,
+	filterForgeItems,
 	forgeDetailLayout,
 	forgeDetailWidthBounds,
 	groupByRepository,
@@ -50,10 +51,39 @@ function entry(number: number, updatedAt: string, extra: Record<string, unknown>
 }
 
 test('a first visit selects Needs my review, open, grouped by repository', () => {
-	assert.deepEqual(readPreferences('pullRequest', null), { scope: 'reviewRequested', state: 'open', group: 'repo', account: null });
-	assert.deepEqual(readPreferences('issue', 'not json'), { scope: 'assigned', state: 'open', group: 'repo', account: null });
-	assert.deepEqual(readPreferences('issue', '{"scope":"mentioned","state":"closed","group":"none"}'), { scope: 'mentioned', state: 'closed', group: 'none', account: null });
+	assert.deepEqual(readPreferences('pullRequest', null), { scope: 'reviewRequested', state: 'open', group: 'repo', account: null, view: 'list' });
+	assert.deepEqual(readPreferences('issue', 'not json'), { scope: 'assigned', state: 'open', group: 'repo', account: null, view: 'list' });
+	assert.deepEqual(readPreferences('issue', '{"scope":"mentioned","state":"closed","group":"none"}'), { scope: 'mentioned', state: 'closed', group: 'none', account: null, view: 'list' });
 	assert.equal(readPreferences('issue', '{"state":"merged"}').state, 'open', 'issues have no merged state');
+});
+
+test('the view is remembered per kind, and an unknown one falls back to List', () => {
+	assert.equal(readPreferences('pullRequest', '{"view":"grid"}').view, 'grid');
+	assert.equal(readPreferences('issue', '{"view":"list"}').view, 'list');
+	assert.equal(readPreferences('issue', '{"view":"board"}').view, 'list');
+	assert.equal(readPreferences('issue', '{"view":7}').view, 'list');
+	assert.equal(readPreferences('pullRequest', '{"scope":"all"}').view, 'list');
+});
+
+test('the text filter matches title, number, author, repository and labels in any case', () => {
+	const items = [
+		entry(1, '2026-11-01T00:00:00Z', { title: 'Fix WebSocket reconnect' }),
+		entry(22, '2026-11-02T00:00:00Z', { author: 'Mallory' }, 'site'),
+		entry(3, '2026-11-03T00:00:00Z', { labels: [{ name: 'Needs-Design', color: 'ff0000' }] }),
+		entry(4, '2026-11-04T00:00:00Z', {}, 'docs'),
+	];
+	const numbers = (text: string) => filterForgeItems(items, text).map((each) => each.item.reference.number);
+	assert.deepEqual(numbers(''), [1, 22, 3, 4]);
+	assert.deepEqual(numbers('   '), [1, 22, 3, 4]);
+	assert.deepEqual(numbers('websocket'), [1]);
+	assert.deepEqual(numbers('WEBSOCKET'), [1]);
+	assert.deepEqual(numbers('22'), [22]);
+	assert.deepEqual(numbers('#4'), [4]);
+	assert.deepEqual(numbers('mallory'), [22]);
+	assert.deepEqual(numbers('acme/docs'), [4]);
+	assert.deepEqual(numbers('SITE'), [22]);
+	assert.deepEqual(numbers('needs-design'), [3]);
+	assert.deepEqual(numbers('nothing like it'), []);
 });
 
 test('groups are repositories in the order of their newest item', () => {

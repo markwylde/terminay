@@ -2,8 +2,8 @@ import { BuildBanner } from './BotBuildProgress';
 /**
  * Home › Bots: the fleet dashboard.
  *
- * Every bot on every attached server, as a card, with filters, the container
- * engine's summary, and a Needs you list. Cards update as the servers report
+ * Every bot on every attached server, as a card in Grid or a row in List,
+ * with filters, the container engine's summary, and a Needs you list. Cards update as the servers report
  * changes; nothing here polls.
  */
 
@@ -12,10 +12,13 @@ import {
 	Banner,
 	Button,
 	CardPart,
+	CollectionBar,
+	ColumnHeads,
 	Dark,
 	EmptyState,
 	FilterStrip,
 	Form,
+	MenuButton,
 	Page,
 	PageHeader,
 	Placeholder,
@@ -26,11 +29,23 @@ import {
 	Status,
 	StatusDot,
 	useConfirm,
+	ViewSwitch,
 } from '@terminay/design-system';
-import { MessageSquare, Plus, Settings } from 'lucide-react';
+import {
+	LayoutGrid,
+	List,
+	MessageSquare,
+	Plus,
+	Settings,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { staleNotice } from '../../shared/staleContent';
 import { useCompactHome } from '../compact/CompactHomeContext';
+import {
+	type BotsSectionView,
+	recallBotsSectionView,
+	rememberBotsSectionView,
+} from '../localViewState';
 import { BotAvatar } from './BotAvatar';
 import { BotPaneSeparator } from './BotPaneSeparator';
 import { BotsCompactPage } from './BotsCompactPage';
@@ -79,6 +94,12 @@ export function BotsSection({ servers, host }: BotsSectionProps) {
 	const rail = useBotPaneWidth('botsRail', row);
 	const [filter, setFilter] = useState<BotFilter>('all');
 	const [search, setSearch] = useState('');
+	// Grid or List, remembered on this device; never sent to a server.
+	const [view, setView] = useState<BotsSectionView>(recallBotsSectionView);
+	const chooseView = (next: BotsSectionView) => {
+		setView(next);
+		rememberBotsSectionView(next);
+	};
 	const [creating, setCreating] = useState(false);
 	const [availabilityError, setAvailabilityError] = useState<string>();
 	useEffect(() => subscribeNewBot(() => setCreating(true)), []);
@@ -229,6 +250,7 @@ export function BotsSection({ servers, host }: BotsSectionProps) {
 					header={
 						<PageHeader
 							title="Bots"
+							note={entries.length > 0 ? entries.length : undefined}
 							actions={
 								<Button
 									kind="primary"
@@ -267,36 +289,60 @@ export function BotsSection({ servers, host }: BotsSectionProps) {
 							) : (
 								<>
 									<Section>
-									<Form card label="Filter bots">
-										<Search
+										<CollectionBar
 											label="Filter bots"
-											value={search}
-											onChange={setSearch}
-											count={visible.length}
-											data={{ 'data-terminay-bots-search': 'true' }}
+											search={
+												<Search
+													label="Filter bots"
+													value={search}
+													onChange={setSearch}
+													count={visible.length}
+													data={{ 'data-terminay-bots-search': 'true' }}
+												/>
+											}
+											views={
+												<ViewSwitch
+													label="Bots view"
+													value={view}
+													onChange={chooseView}
+													options={[
+														{
+															value: 'grid',
+															label: 'Grid',
+															icon: LayoutGrid,
+															data: { 'data-terminay-bots-view': 'grid' },
+														},
+														{
+															value: 'list',
+															label: 'List',
+															icon: List,
+															data: { 'data-terminay-bots-view': 'list' },
+														},
+													]}
+												/>
+											}
+											filters={
+												<FilterStrip
+													label="Show bots"
+													value={filter}
+													options={BOT_FILTERS.map((candidate) => ({
+														value: candidate,
+														label: BOT_FILTER_LABELS[candidate],
+														count: counts[candidate],
+													}))}
+													onChange={(next) => setFilter(next as BotFilter)}
+												/>
+											}
 										/>
-										<CardPart className="bots-filters">
-											<FilterStrip
-												label="Show bots"
-												value={filter}
-												options={BOT_FILTERS.map((candidate) => ({
-													value: candidate,
-													label: `${BOT_FILTER_LABELS[candidate]} ${counts[candidate]}`,
-												}))}
-												onChange={(next) => setFilter(next as BotFilter)}
-											/>
-										</CardPart>
-									</Form>
 									</Section>
-									<div className="bots-agrid" data-terminay-bots-cards="true">
-										{visible.map((entry) => (
-											<BotCard
-												key={`${entry.serverId}:${entry.bot.id}`}
-												entry={entry}
+									{view === 'list' ? (
+										visible.length > 0 ? (
+											<BotList
+												entries={visible}
 												showServer={servers.size > 1}
-												onToggle={() => toggle(entry)}
 												now={now}
-												onOpen={(mode) =>
+												onToggle={toggle}
+												onOpen={(entry, mode) =>
 													host.openBot({
 														serverId: entry.serverId,
 														botId: entry.bot.id,
@@ -304,18 +350,37 @@ export function BotsSection({ servers, host }: BotsSectionProps) {
 													})
 												}
 											/>
-										))}
-										{visible.length > 0 ? (
-											<button
-												type="button"
-												className="bots-acard bots-acard--new"
-												onClick={() => setCreating(true)}
-											>
-												<Plus size={20} aria-hidden="true" />
-												<span>New bot</span>
-											</button>
-										) : null}
-									</div>
+										) : null
+									) : (
+										<div className="bots-agrid" data-terminay-bots-cards="true">
+											{visible.map((entry) => (
+												<BotCard
+													key={`${entry.serverId}:${entry.bot.id}`}
+													entry={entry}
+													showServer={servers.size > 1}
+													onToggle={() => toggle(entry)}
+													now={now}
+													onOpen={(mode) =>
+														host.openBot({
+															serverId: entry.serverId,
+															botId: entry.bot.id,
+															mode,
+														})
+													}
+												/>
+											))}
+											{visible.length > 0 ? (
+												<button
+													type="button"
+													className="bots-acard bots-acard--new"
+													onClick={() => setCreating(true)}
+												>
+													<Plus size={20} aria-hidden="true" />
+													<span>New bot</span>
+												</button>
+											) : null}
+										</div>
+									)}
 									{visible.length > 0 ? null : loading ? (
 										<Placeholder mark two waitingFor="Loading bots" />
 									) : (
@@ -365,7 +430,145 @@ export function BotsSection({ servers, host }: BotsSectionProps) {
 	);
 }
 
-/** One bot in the list: who, what it is doing, and its actions under More. */
+/** Agent, model, and the server when more than one is attached. */
+function botWho(entry: BotEntry, showServer: boolean): string {
+	return [
+		entry.agentName ?? entry.bot.agentId,
+		entry.bot.modelId,
+		showServer ? entry.serverLabel : null,
+	]
+		.filter(Boolean)
+		.join(' · ');
+}
+
+/** The bot's latest session in words, or that it has none. */
+function latestWords(entry: BotEntry, now: number): string {
+	const latest = entry.sessions[0];
+	return latest === undefined
+		? 'No sessions yet'
+		: `${sessionTitle(latest)} · ${STATUSES[SESSION_STATUS[latest.state].status].toLowerCase()} ${shortAge(latest.startedAt, now)}`;
+}
+
+/** The bot's next trigger in words, or that it has none. */
+function nextWords(entry: BotEntry): string {
+	return entry.nextTrigger === undefined
+		? 'No upcoming triggers'
+		: `Next: ${entry.nextTrigger.name}`;
+}
+
+/** The bot's status, in words: turned off, or what it is doing. */
+function BotStatus({ entry, now }: Readonly<{ entry: BotEntry; now: number }>) {
+	const activity = botActivity(entry.sessions, entry.environment);
+	const live = entry.sessions.find((s) => s.state === 'running');
+	return entry.bot.enabled === false ? (
+		<Status status="stopped" detail="turned off" />
+	) : (
+		<Status
+			status={activity}
+			detail={live === undefined ? undefined : shortAge(live.startedAt, now)}
+		/>
+	);
+}
+
+const LIST_GRID = 'minmax(0, 160px) minmax(0, 200px) minmax(0, 160px)';
+
+/** List: the bots as rows under Bot, Status, Last session and Next trigger. */
+function BotList({
+	entries,
+	showServer,
+	now,
+	onOpen,
+	onToggle,
+}: Readonly<{
+	entries: readonly BotEntry[];
+	showServer: boolean;
+	now: number;
+	onOpen: (entry: BotEntry, mode: 'chat' | 'configure') => void;
+	onToggle: (entry: BotEntry) => void;
+}>) {
+	return (
+		<Section>
+			<Form card label="Bots">
+				<div className="bots-list" data-terminay-bots-list="true">
+					<ColumnHeads
+						title="Bot"
+						columns={[
+							{ label: 'Status' },
+							{ label: 'Last session' },
+							{ label: 'Next trigger' },
+						]}
+						grid={LIST_GRID}
+						mark
+						action={36}
+					/>
+					{entries.map((entry) => {
+						const { bot } = entry;
+						const activity = botActivity(entry.sessions, entry.environment);
+						const who = botWho(entry, showServer);
+						return (
+							<Row
+								key={`${entry.serverId}:${bot.id}`}
+								className="bots-lrow"
+								data-terminay-bot-row={bot.id}
+								data-terminay-bot-activity={activity}
+								mark={<BotAvatar bot={bot} activity={activity} size="sm" />}
+								title={
+									<>
+										<span className="bots-lrow__name">{bot.name}</span>
+										{who ? <span className="bots-lrow__who">{who}</span> : null}
+									</>
+								}
+								pressLabel={`Open ${bot.name}`}
+								onPress={() => onOpen(entry, 'chat')}
+								detail={
+									<>
+										<BotStatus entry={entry} now={now} />
+										{` · ${latestWords(entry, now)}`}
+									</>
+								}
+								columns={[
+									{ value: <BotStatus entry={entry} now={now} /> },
+									{ value: latestWords(entry, now) },
+									{ value: nextWords(entry) },
+								]}
+								grid={LIST_GRID}
+								action={
+									<MenuButton
+										icon="more"
+										label={`More for ${bot.name}`}
+										data={{ 'data-terminay-bot-row-more': bot.id }}
+										items={[
+											{
+												id: 'chat',
+												label: 'Chat',
+												icon: MessageSquare,
+												onSelect: () => onOpen(entry, 'chat'),
+											},
+											{
+												id: 'configure',
+												label: 'Configure',
+												icon: Settings,
+												onSelect: () => onOpen(entry, 'configure'),
+											},
+											{
+												id: 'availability',
+												label:
+													bot.enabled === false ? 'Enable bot' : 'Disable bot',
+												onSelect: () => onToggle(entry),
+											},
+										]}
+									/>
+								}
+							/>
+						);
+					})}
+				</div>
+			</Form>
+		</Section>
+	);
+}
+
+/** One bot as a card: who, what it is doing, and its actions as buttons. */
 function BotCard({
 	entry,
 	showServer,
@@ -381,8 +584,6 @@ function BotCard({
 }>) {
 	const { bot } = entry;
 	const activity = botActivity(entry.sessions, entry.environment);
-	const latest = entry.sessions[0];
-	const live = entry.sessions.find((s) => s.state === 'running');
 	const machine = ENVIRONMENT_STATUS[entry.environment];
 	return (
 		<article
@@ -399,28 +600,11 @@ function BotCard({
 				<BotAvatar bot={bot} activity={activity} size="lg" />
 				<span className="bots-acard__name">
 					<b>{bot.name}</b>
-					<span>
-						{[
-							entry.agentName ?? bot.agentId,
-							bot.modelId,
-							showServer ? entry.serverLabel : null,
-						]
-							.filter(Boolean)
-							.join(' · ')}
-					</span>
+					<span>{botWho(entry, showServer)}</span>
 				</span>
 			</button>
 			<div className="bots-acard__state">
-				{bot.enabled === false ? (
-					<Status status="stopped" detail="turned off" />
-				) : (
-					<Status
-						status={activity}
-						detail={
-							live === undefined ? undefined : shortAge(live.startedAt, now)
-						}
-					/>
-				)}
+				<BotStatus entry={entry} now={now} />
 				<span className="bots-acard__env">
 					Machine {STATUSES[machine.status].toLowerCase()}
 					{machine.detail ? `, ${machine.detail}` : ''}
@@ -428,16 +612,8 @@ function BotCard({
 			</div>
 			<p className="bots-acard__desc">{bot.description || 'No description'}</p>
 			<div className="bots-acard__meta">
-				<span>
-					{latest === undefined
-						? 'No sessions yet'
-						: `${sessionTitle(latest)} · ${STATUSES[SESSION_STATUS[latest.state].status].toLowerCase()} ${shortAge(latest.startedAt, now)}`}
-				</span>
-				<span>
-					{entry.nextTrigger === undefined
-						? 'No upcoming triggers'
-						: `Next: ${entry.nextTrigger.name}`}
-				</span>
+				<span>{latestWords(entry, now)}</span>
+				<span>{nextWords(entry)}</span>
 			</div>
 			<div className="bots-acard__actions">
 				<Button onClick={onToggle}>

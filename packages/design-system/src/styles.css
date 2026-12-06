@@ -2188,3 +2188,229 @@ textarea.tds-input {
 		transition: none !important;
 	}
 }
+
+/* Collection pages: one frame for every page that shows a collection. */
+.tds-hd-title[data-note] {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	min-width: 0;
+}
+.tds-hd-note {
+	flex: none;
+	color: var(--tds-second);
+	font-size: var(--tds-size-body);
+	font-weight: 400;
+	font-variant-numeric: tabular-nums;
+}
+.tds-filter-count {
+	margin-left: 6px;
+	color: var(--tds-second);
+	font-variant-numeric: tabular-nums;
+}
+.tds-filters[data-wrap] {
+	flex-wrap: wrap;
+	overflow: visible;
+}
+.tds-views {
+	display: flex;
+	flex: none;
+	gap: 4px;
+	margin: 0;
+	border: 0;
+	padding: 0;
+}
+.tds-coll-find {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	border-top: 1px solid var(--tds-line);
+}
+.tds-card .tds-coll-find > .tds-find {
+	flex: 1 1 240px;
+	min-width: 0;
+	border-top: 0;
+}
+.tds-coll-views {
+	flex: none;
+	max-width: 100%;
+	padding: 4px var(--tds-g);
+}
+.tds-coll-views .tds-views {
+	flex-wrap: wrap;
+}
+/* A strip of filters that no longer fits folds into a bare box in the row. */
+.tds-card .tds-coll-quick .tds-choice-field {
+	display: block;
+	min-height: 0;
+	padding: 0 0 0 12px;
+	border-top: 0;
+}
+.tds-card .tds-coll-quick .tds-choice-label {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+.tds-coll-filters {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 8px;
+	padding: 4px var(--tds-g) 4px calc(var(--tds-g) - 12px);
+	border-top: 1px solid var(--tds-line);
+}
+.tds-coll-quick {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+.tds-coll-quick > * {
+	min-width: 0;
+}
+.tds-coll-quick .tds-filters {
+	padding: 0;
+}
+.tds-coll-menus {
+	display: flex;
+	flex-wrap: wrap;
+	flex: none;
+	gap: 8px;
+	margin-left: auto;
+}
+/* The panel is drawn in the layer, outside any page, so its rows take their
+   inset from the menu's gutter, level with Layout and Notes. */
+.tds-display {
+	--tds-hang: var(--tds-g);
+	border-block: 0;
+}
+.tds-group-head {
+	display: flex;
+	font-weight: 400;
+	align-items: center;
+	gap: 8px;
+	min-height: var(--tds-hit);
+	margin: 12px 0 0;
+	padding: 0 var(--tds-g);
+	color: var(--tds-second);
+	font-size: var(--tds-size-small);
+}
+.tds-group-fold {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	min-height: var(--tds-hit);
+	color: inherit;
+}
+.tds-group-fold > .tds-icon {
+	flex: none;
+	width: 20px;
+	margin-right: 0;
+}
+.tds-group-kind {
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}
+.tds-group-name {
+	color: var(--tds-strong);
+	font-weight: 600;
+}
+.tds-group-count {
+	font-variant-numeric: tabular-nums;
+}
+.tds-group-swatch {
+	display: flex;
+	flex: none;
+}
+.tds-group-summary {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	margin-left: auto;
+}
+.tds-card-grid {
+	display: grid;
+	margin: 0;
+	list-style: none;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+	gap: 12px;
+	padding: 0 var(--tds-g);
+}
+.tds-coll-card {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-width: 0;
+	padding: 12px 16px;
+	border: 1px solid var(--tds-line);
+	border-radius: var(--tds-radius);
+	background: var(--tds-row);
+}
+.tds-coll-card[data-press]:hover {
+	background: var(--tds-hover);
+}
+.tds-coll-card[data-selected] {
+	border-color: var(--tds-accent);
+	background: var(--tds-selected);
+}
+.tds-coll-card:has(.tds-coll-card-press:focus-visible) {
+	box-shadow: 0 0 0 2px var(--tds-accent);
+}
+.tds-coll-card-top {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	min-width: 0;
+}
+.tds-coll-card-text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+.tds-coll-card-title {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	color: var(--tds-strong);
+	font-weight: 600;
+	text-align: left;
+	overflow-wrap: anywhere;
+}
+.tds-coll-card-press::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+}
+.tds-coll-card-press:focus-visible {
+	outline: none;
+}
+.tds-coll-card-detail {
+	color: var(--tds-second);
+	font-size: var(--tds-size-small);
+}
+.tds-coll-card-status {
+	flex: none;
+}
+.tds-coll-card-body {
+	position: relative;
+	min-width: 0;
+}
+.tds-coll-card-controls {
+	position: relative;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+/* A choice that cannot be used, in a card or a panel. */
+.tds-choice-field:has(.tds-choice-box[aria-disabled="true"]) :is(.tds-choice-label, .tds-choice-box) {
+	color: var(--tds-disabled);
+	cursor: default;
+}

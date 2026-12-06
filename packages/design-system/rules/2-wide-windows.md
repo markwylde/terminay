@@ -42,7 +42,7 @@ When a list has 560px, its second line becomes aligned columns under quiet headi
 
 The columns never sit further apart than their content needs: the list stops at 960px.
 
-Things known by their picture stay tiles in a grid: bots, Home's widgets and workflows. Rows are for what is compared down the page.
+Things known by their picture open as tiles in a grid: bots, Home's widgets and workflows. Rows are for what is compared down the page. A collection page may also offer List as a view the reader picks, and remembers that choice.
 
 - **Do:** **Name, schedule and last run** line up, so they can be compared down the page.
 - **Don't:** **A stretched phone list.** The switch is a whole window away from its name.

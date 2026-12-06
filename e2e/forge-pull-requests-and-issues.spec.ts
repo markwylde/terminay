@@ -5,9 +5,10 @@ import { gzipSync } from 'node:zlib';
 import type { Page, TestInfo } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { folderGroup, folderRow, folderTerminals, git, initRepository } from './support/folders';
-import { activeHome, expectHomeSection, frontHomeTab, homeTabChip } from './support/home-tabs';
+import { activeHome, closeFrontHomeTab, expectHomeSection, frontHomeTab, homeTabChip } from './support/home-tabs';
 import { pickOption } from './support/settings';
 import { setProjectRoot } from './support/ui';
+import { atWindowWidth } from './support/window-width';
 
 /**
  * Pull Requests and Issues end to end. A fake forge extension, uploaded through
@@ -386,6 +387,29 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 		await expect(sheet).toHaveCount(0);
 		await nativeWindow.evaluate((window, next) => window.setBounds(next), wide);
 		await expect(pullsList()).toBeVisible({ timeout: 30_000 });
+		await pullsList().locator('[data-forge-row="88"]').click();
+		await expect(detail(88)).toBeVisible();
+	});
+
+	await test.step('Home › Pull requests switches between List and Grid and remembers the choice', async () => {
+		const view = (name: 'list' | 'grid') => pullsList().locator(`[data-forge-section-view="${name}"]`);
+		await atWindowWidth(electronApp, mainWindow, 960, async () => {
+			await expect(view('list')).toHaveAttribute('aria-pressed', 'true');
+			await shot(mainWindow, testInfo, '01f-960-list');
+			await view('grid').click();
+			await expect(view('grid')).toHaveAttribute('aria-pressed', 'true');
+			await expect(pullsList().locator('[data-forge-card]')).toHaveCount(2);
+			await shot(mainWindow, testInfo, '01g-960-grid');
+		});
+		const stored = await mainWindow.evaluate(() => localStorage.getItem('terminay.forge.pullRequest.view.v1'));
+		expect(JSON.parse(stored ?? '{}').view).toBe('grid');
+		// Reopened, the section comes back in Grid.
+		await closeFrontHomeTab(mainWindow);
+		await home.click().catch(() => undefined);
+		await sectionTab('pullRequests').click();
+		await expect(view('grid')).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 });
+		await expect(pullsList().locator('[data-forge-card]')).toHaveCount(2, { timeout: 30_000 });
+		await view('list').click();
 		await pullsList().locator('[data-forge-row="88"]').click();
 		await expect(detail(88)).toBeVisible();
 	});

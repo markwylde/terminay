@@ -249,7 +249,7 @@ function memoryStorage(initial) {
 
 test('2.1 a view round-trips through storage', () => {
 	const storage = memoryStorage();
-	const chosen = view({ group: 'project', layout: 'rows', statuses: ['alert'], excludedProjects: ['s:p'], folded: ['s:p'], notes: 'current', narrow: true, showFinished: false, sort: 'name', text: 'x' });
+	const chosen = view({ view: 'list', group: 'project', layout: 'rows', statuses: ['alert'], excludedProjects: ['s:p'], folded: ['s:p'], notes: 'current', narrow: true, showFinished: false, sort: 'name', text: 'x' });
 	writeWorkflowsHomeView(chosen, storage);
 	assert.deepEqual(readWorkflowsHomeView(storage), chosen);
 });
@@ -284,6 +284,7 @@ test('2.1 reset is the default view', () => {
 	assert.equal(isDefaultWorkflowsHomeView(DEFAULT_WORKFLOWS_HOME_VIEW), true);
 	assert.equal(isDefaultWorkflowsHomeView(view({ group: 'project' })), false);
 	assert.deepEqual(DEFAULT_WORKFLOWS_HOME_VIEW, {
+		view: 'stack',
 		text: '',
 		statuses: [],
 		excludedProjects: [],
@@ -295,6 +296,27 @@ test('2.1 reset is the default view', () => {
 		narrow: false,
 		folded: [],
 	});
+});
+
+test('2.2 the view is stack by default, kept when known, and unknown falls back', () => {
+	assert.equal(DEFAULT_WORKFLOWS_HOME_VIEW.view, 'stack');
+	for (const known of ['stack', 'columns', 'list'])
+		assert.equal(parseWorkflowsHomeView({ view: known }).view, known);
+	for (const unknown of ['grid', 'board', '', 3, null, ['list']])
+		assert.equal(parseWorkflowsHomeView({ view: unknown, group: 'project' }).view, 'stack');
+	// A record from before the view existed opens in Stack and keeps the rest.
+	const old = parseWorkflowsHomeView({ group: 'project', layout: 'rows' });
+	assert.equal(old.view, 'stack');
+	assert.equal(old.layout, 'rows');
+	const storage = memoryStorage(JSON.stringify({ view: 'columns' }));
+	assert.equal(readWorkflowsHomeView(storage).view, 'columns');
+});
+
+test('2.2 a view other than Stack is a change, and reset returns to Stack', () => {
+	assert.equal(isDefaultWorkflowsHomeView(view({ view: 'columns' })), false);
+	assert.equal(isDefaultWorkflowsHomeView(view({ view: 'list' })), false);
+	assert.equal(isDefaultWorkflowsHomeView(parseWorkflowsHomeView({ view: 'stack' })), true);
+	assert.equal(isDefaultWorkflowsHomeView(parseWorkflowsHomeView({ view: 'grid' })), true);
 });
 
 // skip-workflow-steps

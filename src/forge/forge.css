@@ -17,13 +17,6 @@
 	overflow: hidden;
 }
 
-/* Said after the title, small: how many are shown. */
-.forge-title-note {
-	color: var(--tds-second);
-	font-size: var(--tds-size-body);
-	font-weight: 400;
-}
-
 .forge-updated {
 	color: var(--tds-second);
 	font-size: var(--tds-size-small);
@@ -63,7 +56,7 @@
 	border-top: 1px solid var(--tds-line);
 }
 
-/* The list: its filters in one card, then a card of rows for each repository. */
+/* The list: its search and filters in one card, then each repository's rows or cards. */
 .forge-list .tds-form {
 	padding-bottom: 0;
 }
@@ -78,13 +71,6 @@
 	padding-top: 12px;
 }
 
-.forge-bar {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 8px;
-}
-
 .forge-account-label {
 	max-width: 240px;
 }
@@ -94,25 +80,8 @@
 	font-size: var(--tds-size-small);
 }
 
-.forge-group__head {
-	display: flex;
-	align-items: baseline;
-	gap: 8px;
-	padding-top: 4px;
-}
-
 .forge-group__forge {
 	font-weight: 400;
-}
-
-.forge-group__name {
-	color: var(--tds-strong);
-}
-
-.forge-count {
-	font-size: var(--tds-size-small);
-	font-weight: 400;
-	font-variant-numeric: tabular-nums;
 }
 
 .forge-row__meta {

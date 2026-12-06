@@ -1,4 +1,5 @@
 export * from './buttons.tsx';
+export * from './collection.tsx';
 export * from './content.tsx';
 export {
 	askConfirm,

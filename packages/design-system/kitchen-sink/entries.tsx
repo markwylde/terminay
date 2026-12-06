@@ -1,4 +1,19 @@
-import { Bot, Copy, File, Folder, FolderOpen, GitBranch, House, Pencil, Plus, Trash2 } from 'lucide-react';
+import {
+	Bot,
+	Columns3,
+	Copy,
+	File,
+	Folder,
+	FolderOpen,
+	GitBranch,
+	House,
+	LayoutGrid,
+	List,
+	Pencil,
+	Plus,
+	Rows3,
+	Trash2,
+} from 'lucide-react';
 import { type ComponentType, useRef, useState } from 'react';
 import {
 	Actions,
@@ -6,13 +21,17 @@ import {
 	Banner,
 	Body,
 	Button,
+	CardGrid,
 	CardPart,
+	CollectionBar,
+	CollectionCard,
 	Choice,
 	Code,
 	ColumnHeads,
 	Composer,
 	Confirm,
 	DialogActions,
+	DisplayMenu,
 	Dark,
 	ContextMenu,
 	cutPath,
@@ -30,6 +49,7 @@ import {
 	formatFull,
 	formatSize,
 	formatWhen,
+	GroupHead,
 	Icon,
 	IconButton,
 	KeyStrip,
@@ -46,6 +66,7 @@ import {
 	PageHeader,
 	PlaceRows,
 	Placeholder,
+	QuickFilters,
 	Row,
 	Search,
 	Section,
@@ -67,6 +88,7 @@ import {
 	useContextMenu,
 	usePageWide,
 	useToast,
+	ViewSwitch,
 } from '../src/index.ts';
 import { Layer, useOnlyOverlay, useRoot } from '../src/root.tsx';
 
@@ -1159,6 +1181,104 @@ function FormatDemo() {
 	);
 }
 
+const fleet: { name: string; status: StatusName; detail: string; next: string }[] = [
+	{ name: 'Bird', status: 'working', detail: 'claude · Sonnet', next: 'Today 18:00' },
+	{ name: 'Station check', status: 'needs-you', detail: 'codex · GPT', next: 'Mon 09:00' },
+	{ name: 'Nightly build', status: 'stopped', detail: 'claude · Opus', next: 'None' },
+];
+
+function CollectionDemo() {
+	const [text, setText] = useState('');
+	const [view, setView] = useState<'grid' | 'list' | 'stack' | 'columns'>('grid');
+	const [scope, setScope] = useState('all');
+	const [tones, setTones] = useState<string[]>([]);
+	const [finished, setFinished] = useState(true);
+	const [layout, setLayout] = useState('side');
+	const [folded, setFolded] = useState(false);
+	const shown = fleet.filter((bot) => bot.name.toLowerCase().includes(text.toLowerCase()));
+	return (
+		<Page header={<PageHeader title="Bots" note={shown.length} actions={<Button kind="primary" icon={Plus}>New bot</Button>} />}>
+			<CollectionBar
+				search={<Search label="Search bots" value={text} onChange={setText} count={shown.length} />}
+				views={
+					<ViewSwitch
+						value={view}
+						onChange={setView}
+						options={[
+							{ value: 'grid', label: 'Grid', icon: LayoutGrid },
+							{ value: 'list', label: 'List', icon: List },
+							{ value: 'stack', label: 'Stack', icon: Rows3 },
+							{ value: 'columns', label: 'Columns', icon: Columns3 },
+						]}
+					/>
+				}
+				filters={
+					<FilterStrip
+						label="Show"
+						value={scope}
+						onChange={setScope}
+						options={[
+							{ value: 'all', label: 'All', count: 3 },
+							{ value: 'working', label: 'Working', count: 1 },
+							{ value: 'stopped', label: 'Stopped', count: 1 },
+						]}
+					/>
+				}
+				menus={
+					<>
+						<MenuButton label="Sort" items={[{ id: 'name', label: 'Name', checked: true, onSelect: nothing }]}>
+							Sort: Name
+						</MenuButton>
+						<DisplayMenu>
+							<Choice
+								label="Layout"
+								value={layout}
+								onChange={setLayout}
+								options={[
+									{ value: 'side', label: 'Side by side' },
+									{ value: 'rows', label: 'Rows' },
+								]}
+							/>
+							<SwitchRow label="Show finished" checked={finished} onChange={setFinished} />
+						</DisplayMenu>
+					</>
+				}
+			/>
+			<QuickFilters
+				label="Status"
+				value={tones}
+				onToggle={(tone) => setTones((now) => (now.includes(tone) ? now.filter((each) => each !== tone) : [...now, tone]))}
+				options={[
+					{ value: 'needs-you', label: 'Needs you', count: 1 },
+					{ value: 'working', label: 'Working', count: 1 },
+				]}
+			/>
+			<GroupHead
+				kind="Server"
+				name="This server"
+				count={shown.length}
+				expanded={!folded}
+				onFold={() => setFolded((now) => !now)}
+			/>
+			{folded ? null : (
+				<CardGrid label="Bots">
+					{shown.map((bot) => (
+						<CollectionCard
+							key={bot.name}
+							mark={<Icon of={Bot} />}
+							title={bot.name}
+							detail={[bot.detail, `Next ${bot.next}`]}
+							status={<Status status={bot.status} />}
+							onPress={nothing}
+							controls={<Button>Chat</Button>}
+						/>
+					))}
+				</CardGrid>
+			)}
+		</Page>
+	);
+}
+
 export const entries: Entry[] = [
 	{ id: 'entity', title: 'Entity page', group: 'Pages', components: ['EntityPage', 'ListDetail'], Demo: EntityDemo },
 	{ id: 'sidebar', title: 'Sidebar page', group: 'Pages', components: ['SidebarPage'], Demo: SidebarDemo },
@@ -1170,6 +1290,13 @@ export const entries: Entry[] = [
 	{ id: 'list-card', title: 'List in a card', group: 'Lists', components: ['Switch', 'Row', 'ColumnHeads'], Demo: ListCardDemo },
 	{ id: 'tree', title: 'Tree', group: 'Lists', components: ['TreeRow'], Demo: TreeDemo },
 	{ id: 'search', title: 'Search and filters', group: 'Lists', components: ['Search', 'FilterStrip'], Demo: SearchDemo },
+	{
+		id: 'collection',
+		title: 'Collection page',
+		group: 'Lists',
+		components: ['CollectionBar', 'ViewSwitch', 'QuickFilters', 'DisplayMenu', 'GroupHead', 'CardGrid', 'CollectionCard'],
+		Demo: CollectionDemo,
+	},
 	{ id: 'buttons', title: 'Buttons', group: 'Controls', components: ['Button', 'IconButton', 'SidebarToggle', 'Actions'], Demo: ButtonsDemo },
 	{ id: 'fields', title: 'Fields', group: 'Controls', components: ['Field', 'Choice', 'SwitchRow'], Demo: FieldsDemo },
 	{ id: 'menus', title: 'Menus', group: 'Controls', components: ['MenuButton', 'ContextMenu', 'Popup'], Demo: MenusDemo },

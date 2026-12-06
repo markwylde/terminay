@@ -3,6 +3,7 @@ import { expect, test } from './fixtures';
 import { sendAppCommand } from './support/app';
 import { settingsSwitch } from './support/settings';
 import { typeInVisibleTerminal } from './support/terminal-input';
+import { atWindowWidth } from './support/window-width';
 import {
 	activeTerminalSessionId,
 	settledTerminalSessionId,
@@ -380,10 +381,15 @@ test.describe('workspace dashboard', () => {
 	});
 
 	test('the dashboard switches between its three views and remembers the choice', async ({
+		electronApp,
 		mainWindow,
-	}) => {
+	}, testInfo) => {
 		const projectId = await activeProjectId(mainWindow);
 		await showDashboard(mainWindow);
+		await atWindowWidth(electronApp, mainWindow, 960, async () => {
+			await expect(dashboard(mainWindow)).toBeVisible();
+			await mainWindow.screenshot({ path: testInfo.outputPath('tabs-list-960.png') });
+		});
 
 		// Every view is an arrangement of the same projects, so the project is
 		// reachable in each of them.

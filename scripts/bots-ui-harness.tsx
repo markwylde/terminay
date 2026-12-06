@@ -37,6 +37,8 @@ type Scenario = {
 	view: 'dashboard' | 'tab' | 'sidebar';
 	/** How far this device has read each bot's chat, as Chat left it. */
 	botReads?: Record<string, number>;
+	/** Device storage to seed, by key. */
+	storage?: Record<string, string>;
 	platform?: 'mac' | 'linux';
 	engine?: Record<string, unknown>;
 	bots: BotProfile[];
@@ -176,6 +178,8 @@ if (scenario.botReads)
 		'terminay.view.bot-chat-read.v1',
 		JSON.stringify(scenario.botReads),
 	);
+for (const [key, value] of Object.entries(scenario.storage ?? {}))
+	window.localStorage.setItem(key, String(value));
 window.__calls = [];
 window.__opened = [];
 window.__uploads = [];

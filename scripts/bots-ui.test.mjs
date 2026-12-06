@@ -257,6 +257,134 @@ test('the dashboard shows each bot as a card, and filters them', async () => {
 	}
 });
 
+test('List shows each bot as a row under its headings, with the same filters', async () => {
+	const page = await open(FLEET);
+	try {
+		await page.locator('[data-terminay-bot-card]').first().waitFor();
+		const views = page.getByRole('group', { name: 'Bots view' });
+		const grid = views.getByRole('button', { name: 'Grid', exact: true });
+		const list = views.getByRole('button', { name: 'List', exact: true });
+		assert.equal(await grid.getAttribute('aria-pressed'), 'true');
+		assert.equal(await list.getAttribute('aria-pressed'), 'false');
+		// The view switch and the filters share the search's card.
+		const bar = page.getByRole('group', { name: 'Filter bots' });
+		await bar.locator('[data-terminay-bots-search]').waitFor();
+		await bar.getByRole('group', { name: 'Show bots' }).waitFor();
+
+		const filters = page.getByRole('group', { name: 'Show bots' });
+		await filters.getByRole('button', { name: /^Needs you/ }).click();
+		await list.click();
+		assert.equal(await list.getAttribute('aria-pressed'), 'true');
+		assert.equal(await page.locator('[data-terminay-bot-card]').count(), 0);
+		// The filter still applies: only Owl needs you.
+		assert.deepEqual(
+			await page
+				.locator('[data-terminay-bot-row]')
+				.evaluateAll((rows) => rows.map((r) => r.dataset.terminayBotRow)),
+			[OWL],
+		);
+		await filters.getByRole('button', { name: /^All bots/ }).click();
+		const rows = page.locator('[data-terminay-bot-row]');
+		assert.equal(await rows.count(), 3);
+		// The rail stays beside List, and List has no New bot card.
+		await page.getByRole('complementary', { name: 'Bots overview' }).waitFor();
+		assert.equal(
+			await page
+				.locator('[data-terminay-bots-list]')
+				.getByRole('button', { name: 'New bot', exact: true })
+				.count(),
+			0,
+		);
+		const heads = await page
+			.locator('[data-terminay-bots-list] .tds-col-heads')
+			.innerText();
+		for (const word of ['Bot', 'Status', 'Last session', 'Next trigger'])
+			assert.match(heads, new RegExp(word));
+		const owl = page.locator(`[data-terminay-bot-row="${OWL}"]`);
+		assert.match(await owl.innerText(), /Owl/);
+		assert.match(await owl.innerText(), /Claude Code/);
+		assert.match(await owl.innerText(), /No upcoming triggers/);
+		await shot(page, 'dashboard-list');
+
+		// Pressing the name opens the bot's chat, as the card's name does.
+		await owl.getByRole('button', { name: 'Open Owl', exact: true }).click();
+		assert.deepEqual((await page.evaluate(() => window.__opened)).at(-1), {
+			serverId: 'local',
+			botId: OWL,
+			mode: 'chat',
+		});
+		// More offers Chat, Configure and Disable bot.
+		await owl.getByRole('button', { name: 'More for Owl' }).click();
+		const menu = page.getByRole('menu');
+		for (const name of ['Chat', 'Configure', 'Disable bot'])
+			await menu.getByRole('menuitem', { name }).waitFor();
+		await menu.getByRole('menuitem', { name: 'Configure' }).click();
+		assert.deepEqual((await page.evaluate(() => window.__opened)).at(-1), {
+			serverId: 'local',
+			botId: OWL,
+			mode: 'configure',
+		});
+		await owl.getByRole('button', { name: 'More for Owl' }).click();
+		await page
+			.getByRole('menu')
+			.getByRole('menuitem', { name: 'Disable bot' })
+			.click();
+		assert.deepEqual(
+			(await calls(page, 'enableBot')).map((c) => c.args),
+			[[OWL, false]],
+		);
+
+		await page.locator('[data-terminay-bots-search]').fill('finch');
+		assert.equal(await rows.count(), 1);
+		assert.equal(
+			await page.evaluate(() =>
+				window.localStorage.getItem('terminay.view.bots-section.v1'),
+			),
+			'list',
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+test('the Bots view is remembered, and an unknown one opens Grid', async () => {
+	const remembered = await open({
+		...FLEET,
+		storage: { 'terminay.view.bots-section.v1': 'list' },
+	});
+	try {
+		await remembered.locator('[data-terminay-bot-row]').first().waitFor();
+		assert.equal(
+			await remembered.locator('[data-terminay-bot-row]').count(),
+			3,
+		);
+		assert.equal(
+			await remembered
+				.locator('[data-terminay-bots-view="list"]')
+				.getAttribute('aria-pressed'),
+			'true',
+		);
+	} finally {
+		await remembered.close();
+	}
+	const unknown = await open({
+		...FLEET,
+		storage: { 'terminay.view.bots-section.v1': 'columns' },
+	});
+	try {
+		await unknown.locator('[data-terminay-bot-card]').first().waitFor();
+		assert.equal(await unknown.locator('[data-terminay-bot-card]').count(), 3);
+		assert.equal(
+			await unknown
+				.locator('[data-terminay-bots-view="grid"]')
+				.getAttribute('aria-pressed'),
+			'true',
+		);
+	} finally {
+		await unknown.close();
+	}
+});
+
 test('cards update live, and Needs you opens the session in its bot settings tab', async () => {
 	const page = await open(FLEET);
 	try {

@@ -24,10 +24,10 @@ import {
 	useState,
 } from 'react';
 import { useWorkflowTrace, type WorkflowTrace } from './useWorkflowTrace';
-import { type MetroLayout, metroLayout } from './workflowGraph';
-import { WorkflowStepMarker } from './workflowIcons';
 import { WorkflowOptionsMenu } from './WorkflowOptionsMenu';
 import { StepAction, useNow, WorkflowProgress } from './WorkflowPanel';
+import { type MetroLayout, metroLayout } from './workflowGraph';
+import { WorkflowStepMarker } from './workflowIcons';
 import {
 	isSettledStatus,
 	markerStyle,
@@ -111,42 +111,9 @@ export function WorkflowDrawer(props: WorkflowDrawerProps) {
 
 function WorkflowStrip(props: WorkflowDrawerProps & { readonly onExpand: () => void }) {
 	const { view } = props;
-	const words = view.state === 'attached' ? stripWords(view.workflow.steps) : undefined;
-	const done =
-		view.state === 'attached'
-			? view.workflow.steps.filter((step) => isSettledStatus(step.status)).length
-			: 0;
 	return (
 		<div className="workflow-strip">
-			{view.state === 'attached' ? (
-				<>
-					<span className="workflow-strip-count">
-						{done}/{view.workflow.steps.length}
-					</span>
-					<SmallMap workflow={view.workflow} />
-					<span className="workflow-strip-now" title={workflowHeading(view.workflow)}>
-						{typeof words === 'string' || words === undefined
-							? words
-							: words.map((word, index) => (
-									<span key={`${index}:${word.title}`}>
-										{index > 0 ? ' · ' : null}
-										<b
-											className={
-												word.needsYou ? 'workflow-strip-word--alert' : undefined
-											}
-										>
-											{word.title}
-										</b>
-										{word.needsYou ? ' needs you' : null}
-									</span>
-								))}
-					</span>
-				</>
-			) : (
-				<span className="workflow-strip-now workflow-error" role="status">
-					Workflow could not be restored
-				</span>
-			)}
+			<WorkflowStripSummary view={view} />
 			<div className="workflow-header-buttons">
 				<WorkflowOptionsMenu
 					view={view}
@@ -165,6 +132,51 @@ function WorkflowStrip(props: WorkflowDrawerProps & { readonly onExpand: () => v
 			</div>
 		</div>
 	);
+}
+
+/**
+ * What the collapsed strip says: the settled steps out of the total, the
+ * small step map, and the current steps in words. Home's Stack view draws it
+ * too, inside its own `workflow-strip`.
+ */
+export function WorkflowStripSummary({ view }: { readonly view: SessionWorkflow }) {
+	if (view.state !== 'attached')
+		return (
+			<span className="workflow-strip-now workflow-error" role="status">
+				Workflow could not be restored
+			</span>
+		);
+	const words = stripWords(view.workflow.steps);
+	const done = view.workflow.steps.filter((step) => isSettledStatus(step.status)).length;
+	return (
+		<>
+			<span className="workflow-strip-count">
+				{done}/{view.workflow.steps.length}
+			</span>
+			<SmallMap workflow={view.workflow} />
+			<span className="workflow-strip-now" title={workflowHeading(view.workflow)}>
+				{typeof words === 'string'
+					? words
+					: words.map((word, index) => (
+							<span key={`${index}:${word.title}`}>
+								{index > 0 ? ' · ' : null}
+								<b className={word.needsYou ? 'workflow-strip-word--alert' : undefined}>
+									{word.title}
+								</b>
+								{word.needsYou ? ' needs you' : null}
+							</span>
+						))}
+			</span>
+		</>
+	);
+}
+
+/**
+ * The expanded drawer's full step map, read-only: with no client, a selected
+ * station shows its step but offers no step action.
+ */
+export function WorkflowMap({ workflow }: { readonly workflow: Workflow }) {
+	return <MetroMap workflow={workflow} client={undefined} target={undefined} />;
 }
 
 function ExpandedDrawer(props: WorkflowDrawerProps & { readonly onCollapse: () => void }) {
@@ -253,7 +265,7 @@ function MetroMap({
 }: {
 	readonly workflow: Workflow;
 	readonly client: WorkflowClient | undefined;
-	readonly target: WorkflowTarget;
+	readonly target: WorkflowTarget | undefined;
 }) {
 	const now = useNow(workflow);
 	const layout = useMemo(() => metroLayout(workflow.steps), [workflow.steps]);
@@ -396,7 +408,7 @@ function StationDetail({
 	readonly step: WorkflowStep;
 	readonly now: number;
 	readonly client: WorkflowClient | undefined;
-	readonly target: WorkflowTarget;
+	readonly target: WorkflowTarget | undefined;
 }) {
 	const time = stepTime(step, now);
 	return (
@@ -415,7 +427,7 @@ function StationDetail({
 					<span className="workflow-step-note workflow-text">{step.note}</span>
 				)}
 			</div>
-			{client === undefined ? null : (
+			{client === undefined || target === undefined ? null : (
 				<StepAction step={step} client={client} target={target} />
 			)}
 		</div>

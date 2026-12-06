@@ -133,3 +133,43 @@ test('grouped by project, every lane keeps the Untracked column', () => {
 	assert.match(cell, /^[^>]*data-terminay-dashboard-column-collapsed="false"/);
 	assert.match(cell, /data-terminay-dashboard-panel="caffeinate"/);
 });
+
+/** The slice of markup inside the element whose opening tag carries `marker`. */
+function slice(markup, marker, endMarker) {
+	const start = markup.indexOf(marker);
+	assert.notEqual(start, -1, `${marker} is rendered`);
+	const end = endMarker === undefined ? markup.length : markup.indexOf(endMarker, start);
+	return markup.slice(start, end);
+}
+
+test('the search card holds the views, the summary and, on the Board, Group by project', () => {
+	const markup = render({});
+	const bar = slice(markup, 'tds-coll-bar', 'data-terminay-dashboard-column=');
+	// The search comes first, then the three views at its end.
+	const find = slice(bar, 'tds-coll-find', 'tds-coll-filters');
+	assert.match(find, /data-terminay-dashboard-filter="true"/);
+	const modes = [...find.matchAll(/data-terminay-dashboard-mode="(\w+)"/g)].map((m) => m[1]);
+	assert.deepEqual(modes, ['list', 'board', 'projects']);
+	assert.match(find, /aria-pressed="true"[^>]*data-terminay-dashboard-mode="board"|data-terminay-dashboard-mode="board"[^>]*aria-pressed="true"/);
+	assert.match(find, /aria-label="Dashboard view"/);
+	// The summary starts the filter row and Group by project ends it.
+	const quick = slice(bar, 'tds-coll-quick', 'tds-coll-menus');
+	assert.match(quick, /data-terminay-dashboard-summary="attention"/);
+	assert.match(quick, /data-terminay-dashboard-summary="idle"/);
+	assert.doesNotMatch(quick, /<button[^>]*data-terminay-dashboard-summary/);
+	assert.match(slice(bar, 'tds-coll-menus'), /data-terminay-dashboard-group-by-project="true"/);
+	// The header keeps the title and a count, and no view buttons.
+	const header = slice(markup, 'tds-hd', 'tds-coll-bar');
+	assert.match(header, /Tabs<\/span><span class="tds-hd-note">2<\/span>/);
+	assert.doesNotMatch(header, /data-terminay-dashboard-mode/);
+	assert.doesNotMatch(header, /Group by project/);
+});
+
+test('Group by project is offered on the Board only', () => {
+	for (const mode of ['list', 'projects']) {
+		const markup = render({ 'terminay.view.dashboard-mode.v1': mode });
+		assert.match(markup, new RegExp(`data-terminay-dashboard-mode="${mode}"`));
+		assert.doesNotMatch(markup, /data-terminay-dashboard-group-by-project/);
+		assert.doesNotMatch(markup, /tds-coll-menus/);
+	}
+});

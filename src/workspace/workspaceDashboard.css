@@ -23,23 +23,25 @@
 	overflow: hidden;
 }
 
-/* --- Filter and summary --------------------------------------------------- */
+/* --- Search card: filter, views, summary ---------------------------------- */
 
 /* Above the Board, whose columns take what height is left. */
 .workspace-dashboard__top {
 	flex: none;
 }
 
-.workspace-dashboard__top .tds-form {
-	padding-bottom: 12px;
-}
-
+/*
+ * A summary, not filters. The filter row starts 12px before the label line,
+ * and a chip's text sits 10px into its fill, so 2px puts it on the line.
+ */
 .workspace-dashboard__summary {
 	display: flex;
 	align-items: center;
 	gap: 8px;
 	flex-wrap: wrap;
 	min-width: 0;
+	min-height: var(--tds-hit);
+	padding-left: 2px;
 }
 
 .workspace-dashboard__summary-chip {
@@ -810,7 +812,7 @@
 	}
 }
 
-/* Group by project, in the header beside the view it refines. */
+/* Group by project, at the end of the filter row while the Board shows. */
 .workspace-dashboard__group-by {
 	display: inline-flex;
 	align-items: center;

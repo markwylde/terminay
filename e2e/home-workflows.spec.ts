@@ -7,6 +7,7 @@ import { openMacroLauncher } from './support/app';
 import { activeHome, closeFrontHomeTab, frontHomeTab } from './support/home-tabs';
 import { createStartedProject } from './support/project-start';
 import { submitTerminalCommand } from './support/terminal';
+import { atWindowWidth } from './support/window-width';
 import {
 	activeTerminalSessionId,
 	createTerminal,
@@ -19,7 +20,7 @@ const workflowMenu = (scope: Locator): Locator =>
 
 /**
  * Home's Workflows section (workspace-dashboard): every workflow on a
- * terminal the dashboard lists, as columns, with filters, grouping, sort and
+ * terminal the dashboard lists, in Stack, Columns or List, with filters, grouping, sort and
  * density, a needs-you count on the sidebar, and Show workflows in the
  * Command Bar. Terminals drive their workflows over MCP, as agents would.
  */
@@ -137,8 +138,33 @@ const column = (page: Page, terminal: string) =>
 	section(page).locator(`[data-workflows-home-column="${terminal}"]`);
 /** One option of the view, as the button in the section's filters that opens its choices. */
 const viewMenu = (page: Page, menu: string) => section(page).locator(`[data-workflows-home-menu="${menu}"]`);
-/** Chooses one option of the view from its menu, which opens in the window's overlay layer. */
+/** The Display button, whose panel opens in the window's overlay layer. */
+const displayButton = (page: Page) => section(page).locator('[data-workflows-home-display]');
+/** Opens Display, unless it is open. */
+async function openDisplay(page: Page): Promise<void> {
+	if ((await displayButton(page).getAttribute('aria-expanded')) !== 'true') await displayButton(page).click();
+}
+/** Chooses Stack, Columns or List with the view switch in the search card. */
+async function pickView(page: Page, mode: 'stack' | 'columns' | 'list'): Promise<void> {
+	const option = section(page).locator(`[data-workflows-home-view-option="${mode}"]`);
+	await option.click();
+	await expect(option).toHaveAttribute('aria-pressed', 'true');
+}
+/**
+ * Chooses one option of the view. Group and Sort are menus in the filter row;
+ * Layout and Notes are choices in Display. Either opens in the window's
+ * overlay layer. Display is closed again afterwards.
+ */
 async function chooseView(page: Page, menu: string, option: string): Promise<void> {
+	if (menu === 'layout' || menu === 'notes') {
+		await openDisplay(page);
+		await page.locator(`[data-workflows-home-menu="${menu}"]`).click();
+		await page.locator(`[role="option"][data-value="${option}"]`).click();
+		await expect(page.locator(`[data-workflows-home-menu="${menu}"]`)).toHaveAttribute('data-value', option);
+		await page.keyboard.press('Escape');
+		await expect(displayButton(page)).toHaveAttribute('aria-expanded', 'false');
+		return;
+	}
 	await viewMenu(page, menu).click();
 	await page.locator(`[data-workflows-home-option="${menu}:${option}"]`).click();
 }
@@ -150,6 +176,7 @@ async function shot(page: Page, testInfo: TestInfo, name: string): Promise<void>
 const OPENSPEC = ['Propose', 'Review', 'Amend', 'Implement', 'Verify', 'Open PR', 'CI green'];
 
 test('Home shows every workflow as columns, filters, groups and remembers its view, and counts what needs you', async ({
+	electronApp,
 	mainWindow,
 	userDataDir,
 }, testInfo) => {
@@ -211,7 +238,15 @@ test('Home shows every workflow as columns, filters, groups and remembers its vi
 	await expect(activeHome(mainWindow)).toHaveAttribute('data-terminay-home-view', 'workflows');
 	await expect(workflowsItem(mainWindow)).toHaveAttribute('aria-selected', 'true');
 
+	// It opens in Stack: a long card per workflow, with its terminal's workflow bar.
+	const cards = section(mainWindow).locator('[data-workflows-home-card]');
+	await expect(cards).toHaveCount(3, { timeout: READY_TIMEOUT_MS });
+	await expect(section(mainWindow).locator('[data-workflows-home-view-option="stack"]')).toHaveAttribute('aria-pressed', 'true');
+	await expect(cards.filter({ hasText: 'claude · home' }).locator('.workflow-strip-count')).toHaveText('3/7');
+	await shot(mainWindow, testInfo, '00-stack');
+
 	// Three columns across two projects, each naming its terminal.
+	await pickView(mainWindow, 'columns');
 	await expect(columns(mainWindow)).toHaveCount(3, { timeout: READY_TIMEOUT_MS });
 	await expect(section(mainWindow).locator('[data-workflows-home-count]')).toHaveText('3 of 3 workflows · 2 projects');
 	const columnA = column(mainWindow, 'claude · home');
@@ -318,7 +353,7 @@ test('Home shows every workflow as columns, filters, groups and remembers its vi
 	await expect(section(mainWindow).locator('.workflows-home__row-scroller')).toHaveCount(2);
 	await expect(columnA.locator('.workflows-home__project')).toHaveCount(0);
 	await shot(mainWindow, testInfo, '03-project-rows');
-	const fold = groups.first().locator('[data-workflows-home-fold]');
+	const fold = groups.first().locator('[data-workflows-home-fold] button');
 	await fold.focus();
 	await mainWindow.keyboard.press('Enter');
 	await expect(fold).toHaveAttribute('aria-expanded', 'false');
@@ -334,7 +369,7 @@ test('Home shows every workflow as columns, filters, groups and remembers its vi
 	await homeControl(mainWindow).click().catch(() => undefined);
 	await workflowsItem(mainWindow).click();
 	await expect(section(mainWindow).locator('[data-workflows-home-layout="rows"]')).toBeVisible({ timeout: READY_TIMEOUT_MS });
-	await expect(section(mainWindow).locator('[data-workflows-home-fold][aria-expanded="false"]')).toHaveCount(1);
+	await expect(section(mainWindow).locator('[data-workflows-home-fold] [aria-expanded="false"]')).toHaveCount(1);
 
 	// Group by workflow, side by side, notes for the current step only.
 	await chooseView(mainWindow, 'group', 'workflow');
@@ -345,8 +380,52 @@ test('Home shows every workflow as columns, filters, groups and remembers its vi
 	await expect(column(mainWindow, 'release')).toContainText('Notarize with which identity?');
 	await shot(mainWindow, testInfo, '05-by-workflow');
 
-	// Reset view returns every option to its default.
+	// Reset view returns every option to its default, Stack included.
 	await section(mainWindow).getByRole('button', { name: 'Reset view' }).click();
+	await expect(section(mainWindow).locator('[data-workflows-home-layout="stack"]')).toBeVisible();
+	await expect(cards).toHaveCount(3);
+
+	// At 960px: each view, a card's steps shown, and Display open. List survives a reload.
+	await atWindowWidth(electronApp, mainWindow, 960, async () => {
+		await shot(mainWindow, testInfo, '06-960-stack');
+		await section(mainWindow).locator('[data-workflows-home-expand]').first().click();
+		await expect(section(mainWindow).locator('[data-workflows-home-map]')).toHaveCount(1);
+		await shot(mainWindow, testInfo, '06b-960-stack-expanded');
+		await pickView(mainWindow, 'columns');
+		await expect(columns(mainWindow)).toHaveCount(3);
+		await shot(mainWindow, testInfo, '06c-960-columns');
+		await pickView(mainWindow, 'list');
+		await expect(section(mainWindow).locator('[data-workflows-home-layout="list"]')).toBeVisible();
+		await shot(mainWindow, testInfo, '06d-960-list');
+		await openDisplay(mainWindow);
+		await expect(displayButton(mainWindow)).toHaveAttribute('aria-expanded', 'true');
+		await shot(mainWindow, testInfo, '06e-960-display');
+		// Changing an option leaves the panel open for the next one.
+		const showFinished = mainWindow.getByRole('switch', { name: 'Show finished' });
+		await showFinished.click();
+		await expect(showFinished).toHaveAttribute('aria-checked', 'false');
+		await expect(displayButton(mainWindow)).toHaveAttribute('aria-expanded', 'true');
+		await showFinished.click();
+		await expect(showFinished).toHaveAttribute('aria-checked', 'true');
+		await mainWindow.keyboard.press('Escape');
+		await expect(displayButton(mainWindow)).toHaveAttribute('aria-expanded', 'false');
+		await expect(displayButton(mainWindow)).not.toHaveAttribute('data-open', /.+/);
+		await expect(displayButton(mainWindow)).toBeFocused();
+		await mainWindow.reload({ waitUntil: 'domcontentloaded' });
+		await homeControl(mainWindow).click().catch(() => undefined);
+		await workflowsItem(mainWindow).click();
+		await expect(section(mainWindow).locator('[data-workflows-home-view-option="list"]')).toHaveAttribute(
+			'aria-pressed',
+			'true',
+			{ timeout: READY_TIMEOUT_MS },
+		);
+		await expect(section(mainWindow).locator('[data-workflows-home-layout="list"]')).toBeVisible();
+		// A card's shown steps are not remembered.
+		await pickView(mainWindow, 'stack');
+		await expect(section(mainWindow).locator('[data-workflows-home-card]')).toHaveCount(3);
+		await expect(section(mainWindow).locator('[data-workflows-home-map]')).toHaveCount(0);
+	});
+	await pickView(mainWindow, 'columns');
 	await expect(section(mainWindow).locator('[data-workflows-home-layout="flat"]')).toBeVisible();
 	await expect(columns(mainWindow)).toHaveCount(3);
 
@@ -455,17 +534,22 @@ test('On a phone, Workflows is a compact section page with tabs, a View options 
 	// Changes made while Home is in front go through a long-running agent.
 	const agent = await agentIn(mainWindow, userDataDir, panelB);
 
-	// Wide: every option is shown directly; there is no View options control.
+	// Wide: every option is in the frame or Display; there is no View options control.
 	await showWorkflows(mainWindow);
+	await pickView(mainWindow, 'columns');
 	await expect(columns(mainWindow)).toHaveCount(2, { timeout: READY_TIMEOUT_MS });
 	await expect(section(mainWindow)).toHaveAttribute('data-workflows-home-compact', 'false');
 	await expect(section(mainWindow).locator('[data-workflows-home-options-toggle]')).toHaveCount(0);
 	// Remember a non-default view: by project, as rows, with narrow columns.
 	await chooseView(mainWindow, 'group', 'project');
 	await chooseView(mainWindow, 'layout', 'rows');
-	const narrowColumns = section(mainWindow).getByRole('switch', { name: 'Narrow columns' });
+	// Narrow columns is a switch in Display, which stays open while it changes.
+	const narrowColumns = mainWindow.getByRole('switch', { name: 'Narrow columns' });
+	await openDisplay(mainWindow);
 	await narrowColumns.click();
 	await expect(narrowColumns).toBeChecked();
+	await mainWindow.keyboard.press('Escape');
+	await expect(narrowColumns).toHaveCount(0);
 	await shot(mainWindow, testInfo, '10-desktop');
 
 	// A Home tab exactly 600px wide is narrow; 601px is not.
@@ -650,6 +734,8 @@ test('On a phone, Workflows is a compact section page with tabs, a View options 
 	await expect(section(mainWindow).locator('[data-workflows-home-status="running"]')).toHaveAttribute('aria-pressed', 'true');
 	// Each menu's button names the option in force.
 	await expect(viewMenu(mainWindow, 'group')).toHaveText('Group: Project');
-	await expect(viewMenu(mainWindow, 'layout')).toHaveText('Layout: Rows');
+	await openDisplay(mainWindow);
+	await expect(mainWindow.locator('[data-workflows-home-menu="layout"]')).toHaveAttribute('data-value', 'rows');
 	await expect(narrowColumns).toBeChecked();
+	await mainWindow.keyboard.press('Escape');
 });

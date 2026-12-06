@@ -7,6 +7,8 @@
  * the default, so a broken or missing record never breaks the section.
  */
 
+/** How the workflows are drawn: long cards, tall columns, or rows. */
+export type WorkflowsHomeViewMode = 'stack' | 'columns' | 'list';
 export type WorkflowsHomeStatus = 'alert' | 'running' | 'done';
 export type WorkflowsHomeGroup = 'none' | 'project' | 'workflow';
 export type WorkflowsHomeLayout = 'side' | 'rows';
@@ -14,6 +16,8 @@ export type WorkflowsHomeSort = 'attention' | 'recent' | 'progress' | 'name';
 export type WorkflowsHomeNotes = 'full' | 'short' | 'current';
 
 export type WorkflowsHomeView = Readonly<{
+	/** Which view is shown while the section is not narrow. Narrow, it is always Columns. */
+	view: WorkflowsHomeViewMode;
 	text: string;
 	/** None selected means every status. */
 	statuses: readonly WorkflowsHomeStatus[];
@@ -35,6 +39,7 @@ export type WorkflowsHomeView = Readonly<{
 export const WORKFLOWS_HOME_VIEW_KEY = 'terminay.workflowsHome.view.v1';
 
 export const DEFAULT_WORKFLOWS_HOME_VIEW: WorkflowsHomeView = Object.freeze({
+	view: 'stack',
 	text: '',
 	statuses: Object.freeze([]),
 	excludedProjects: Object.freeze([]),
@@ -47,6 +52,7 @@ export const DEFAULT_WORKFLOWS_HOME_VIEW: WorkflowsHomeView = Object.freeze({
 	folded: Object.freeze([]),
 });
 
+const VIEWS: readonly WorkflowsHomeViewMode[] = ['stack', 'columns', 'list'];
 const STATUSES: readonly WorkflowsHomeStatus[] = ['alert', 'running', 'done'];
 const GROUPS: readonly WorkflowsHomeGroup[] = ['none', 'project', 'workflow'];
 const LAYOUTS: readonly WorkflowsHomeLayout[] = ['side', 'rows'];
@@ -83,6 +89,7 @@ export function parseWorkflowsHomeView(value: unknown): WorkflowsHomeView {
 		? STATUSES.filter((status) => (record.statuses as unknown[]).includes(status))
 		: [];
 	return Object.freeze({
+		view: oneOf(record.view, VIEWS, d.view),
 		text: typeof record.text === 'string' ? record.text.slice(0, MAX_TEXT) : d.text,
 		statuses: Object.freeze(statuses),
 		excludedProjects: keys(record.excludedProjects),

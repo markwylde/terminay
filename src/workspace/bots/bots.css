@@ -298,18 +298,17 @@
 .bots-dmain {
 	flex: 1;
 }
-/* The fieldset reset in botPanels.css outranks the shared filter strip's own padding. */
-.bots-ui fieldset.tds-filters {
-	padding: 4px calc(var(--tds-g) - 12px);
-}
 /* The shared search draws its own focus ring on its row. */
 .bots-ui .tds-find input:focus-visible {
 	outline: none;
 }
-/* The filters are the second row of the search's card: their words start on
-   the card's edge, like the search's. */
-.bots-ui .tds-card-part.bots-filters {
-	padding: 2px 0;
+/* List: the agent and model follow the name, quieter, on the title's line. */
+.bots-lrow__who {
+	color: var(--tds-second);
+	font-weight: 400;
+}
+.bots-lrow__who::before {
+	content: " · ";
 }
 /* One tile a bot. Under 600px of page the tiles are one band that reaches
    both edges, a line between them, like the cards around them. */

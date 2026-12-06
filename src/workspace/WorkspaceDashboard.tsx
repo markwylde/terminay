@@ -1,6 +1,6 @@
 import {
 	Button,
-	CardPart,
+	CollectionBar,
 	Dark,
 	EmptyState,
 	Form,
@@ -11,6 +11,7 @@ import {
 	Search,
 	Section,
 	Switch,
+	ViewSwitch,
 } from '@terminay/design-system';
 import {
 	ChevronDown,
@@ -1064,20 +1065,17 @@ function ViewModeSwitcher({
 	onChange: (next: DashboardViewMode) => void;
 }) {
 	return (
-		<>
-			{DASHBOARD_VIEW_MODES.map((candidate) => (
-				<Button
-					aria-label={`${DASHBOARD_VIEW_MODE_LABELS[candidate]} view`}
-					data-terminay-dashboard-mode={candidate}
-					icon={VIEW_MODE_ICON[candidate]}
-					key={candidate}
-					onClick={() => onChange(candidate)}
-					pressed={candidate === mode}
-				>
-					{DASHBOARD_VIEW_MODE_LABELS[candidate]}
-				</Button>
-			))}
-		</>
+		<ViewSwitch
+			label="Dashboard view"
+			value={mode}
+			onChange={onChange}
+			options={DASHBOARD_VIEW_MODES.map((candidate) => ({
+				value: candidate,
+				label: DASHBOARD_VIEW_MODE_LABELS[candidate],
+				icon: VIEW_MODE_ICON[candidate],
+				data: { 'data-terminay-dashboard-mode': candidate },
+			}))}
+		/>
 	);
 }
 
@@ -1185,6 +1183,13 @@ export function WorkspaceDashboard({
 			total + Math.max(1, row.panels.length + row.detachedAgents.length),
 		0,
 	);
+	// Every tab and agent in the workspace, whatever the filter leaves.
+	const tabCount =
+		summary.attention +
+		summary.working +
+		summary.done +
+		summary.idle +
+		summary.untracked;
 	return (
 		<section
 			aria-label="Dashboard"
@@ -1197,42 +1202,23 @@ export function WorkspaceDashboard({
 					// The Board's columns scroll, so its page does not.
 					panes={mode === 'board'}
 					label="Tabs"
-					header={
-						<PageHeader
-							title="Tabs"
-							actions={
-								<>
-									{mode === 'board' ? (
-										// biome-ignore lint/a11y/noLabelWithoutControl: the switch is the label's control.
-										<label className="workspace-dashboard__group-by">
-											<span>Group by project</span>
-											<Switch
-												label="Group by project"
-												checked={boardGrouped}
-												onChange={selectBoardGrouped}
-												data={{
-													'data-terminay-dashboard-group-by-project': 'true',
-												}}
-											/>
-										</label>
-									) : null}
-									<ViewModeSwitcher mode={mode} onChange={selectMode} />
-								</>
-							}
-						/>
-					}
+					header={<PageHeader title="Tabs" note={tabCount} />}
 				>
 					<div className="workspace-dashboard__top">
-						<Form card label="Filter and summary">
-							<Search
-								label="Filter the dashboard"
-								hint="Filter projects, tabs, agents…"
-								value={filter}
-								onChange={setFilter}
-								count={matches}
-								data={{ 'data-terminay-dashboard-filter': 'true' }}
-							/>
-							<CardPart>
+						<CollectionBar
+							label="Filter and summary"
+							search={
+								<Search
+									label="Filter the dashboard"
+									hint="Filter projects, tabs, agents…"
+									value={filter}
+									onChange={setFilter}
+									count={matches}
+									data={{ 'data-terminay-dashboard-filter': 'true' }}
+								/>
+							}
+							views={<ViewModeSwitcher mode={mode} onChange={selectMode} />}
+							filters={
 								<div className="workspace-dashboard__summary">
 									<SummaryChip
 										count={summary.attention}
@@ -1272,8 +1258,24 @@ export function WorkspaceDashboard({
 										</span>
 									) : null}
 								</div>
-							</CardPart>
-						</Form>
+							}
+							menus={
+								mode === 'board' ? (
+									// biome-ignore lint/a11y/noLabelWithoutControl: the switch is the label's control.
+									<label className="workspace-dashboard__group-by">
+										<span>Group by project</span>
+										<Switch
+											label="Group by project"
+											checked={boardGrouped}
+											onChange={selectBoardGrouped}
+											data={{
+												'data-terminay-dashboard-group-by-project': 'true',
+											}}
+										/>
+									</label>
+								) : undefined
+							}
+						/>
 					</div>
 					<DashboardBody
 						boardGrouped={boardGrouped}

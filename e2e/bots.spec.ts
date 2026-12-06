@@ -18,6 +18,7 @@ import {
 	tearOffProjectTab,
 } from './support/project-tab-drag';
 import { settingsSwitch } from './support/settings';
+import { atWindowWidth } from './support/window-width';
 
 /**
  * Home › Bots, end to end. The suite runs against a Docker-compatible socket API fixture
@@ -466,6 +467,33 @@ test.describe('Home: Bots', () => {
 			.locator('[data-terminay-build-banner-dismiss]')
 			.click();
 		await expect(readyNotice(other!)).toHaveCount(0);
+	});
+
+	test('Bots switches between Grid and List and keeps the choice across a reload', async ({
+		electronApp,
+		mainWindow,
+	}, testInfo) => {
+		await engineReady(mainWindow);
+		await createBot(mainWindow, 'Wren', 'none');
+		await createBot(mainWindow, 'Ivy', 'none');
+		const view = (name: 'grid' | 'list') =>
+			frontHomeTab(mainWindow).locator(`[data-terminay-bots-view="${name}"]`);
+		await atWindowWidth(electronApp, mainWindow, 960, async () => {
+			const dashboard = await openBots(mainWindow);
+			await expect(view('grid')).toHaveAttribute('aria-pressed', 'true');
+			await expect(dashboard.locator('[data-terminay-bot-card]')).toHaveCount(2);
+			await mainWindow.screenshot({ path: testInfo.outputPath('bots-grid-960.png') });
+			await view('list').click();
+			await expect(view('list')).toHaveAttribute('aria-pressed', 'true');
+			await expect(dashboard.locator('[data-terminay-bot-row]')).toHaveCount(2);
+			await mainWindow.screenshot({ path: testInfo.outputPath('bots-list-960.png') });
+			await mainWindow.reload();
+			const again = await openBots(mainWindow);
+			await expect(view('list')).toHaveAttribute('aria-pressed', 'true');
+			await expect(again.locator('[data-terminay-bot-row]')).toHaveCount(2);
+			await view('grid').click();
+			await expect(again.locator('[data-terminay-bot-card]')).toHaveCount(2);
+		});
 	});
 
 	test('a bot is created while Docker is down, and chats once Docker is up', async ({

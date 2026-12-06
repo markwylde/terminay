@@ -628,6 +628,53 @@ test('a bot rail choice that cannot be read shows the rail', async () => {
   assert.equal(module.recallBotRailVisible(), true)
 })
 
+/**
+ * The Bots section's view is the device's: Grid until it chooses List, and
+ * Grid again whenever its choice is unknown or cannot be read.
+ */
+test('a device remembers the Bots section view, Grid by default', async () => {
+  const { module } = await loadModule()
+  globalThis.localStorage = fakeStorage()
+  try {
+    assert.equal(module.recallBotsSectionView(), 'grid')
+    module.rememberBotsSectionView('list')
+    assert.equal(module.recallBotsSectionView(), 'list')
+    assert.equal(
+      globalThis.localStorage.getItem('terminay.view.bots-section.v1'),
+      'list',
+    )
+    module.rememberBotsSectionView('grid')
+    assert.equal(module.recallBotsSectionView(), 'grid')
+  } finally {
+    delete globalThis.localStorage
+  }
+})
+
+test('a Bots section view that is unknown or unreadable is Grid, with no error', async () => {
+  const { module } = await loadModule()
+  assert.equal(module.parseBotsSectionView(null), 'grid')
+  assert.equal(module.parseBotsSectionView('board'), 'grid')
+  assert.equal(module.parseBotsSectionView('list'), 'list')
+  globalThis.localStorage = fakeStorage({
+    'terminay.view.bots-section.v1': 'columns',
+  })
+  try {
+    assert.equal(module.recallBotsSectionView(), 'grid')
+  } finally {
+    delete globalThis.localStorage
+  }
+  globalThis.localStorage = {
+    getItem() { throw new Error('storage disabled') },
+    setItem() { throw new Error('storage disabled') },
+  }
+  try {
+    assert.doesNotThrow(() => module.rememberBotsSectionView('list'))
+    assert.equal(module.recallBotsSectionView(), 'grid')
+  } finally {
+    delete globalThis.localStorage
+  }
+})
+
 test('a device with no remembered Home tabs opens on the section it last showed', async () => {
   const { module } = await loadModule()
   globalThis.localStorage = fakeStorage()

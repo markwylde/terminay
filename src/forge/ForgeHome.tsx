@@ -27,6 +27,7 @@ import {
 	type ForgeReference,
 	type ForgeRepositoryFocus,
 	type ForgeViewPreferences,
+	filterForgeItems,
 	forgeDetailWidthBounds,
 	itemKey,
 	preferencesKey,
@@ -231,6 +232,8 @@ type Selection = Readonly<{ sourceId: string; reference: ForgeReference }>;
 export function ForgeHomeSection({ client, kind, environment, sources, focus, visible, onOpenItem }: ForgeHomeSectionProps) {
 	const [preferences, setPreferences] = useState(() => recallPreferences(kind));
 	const [filter, setFilter] = useState<ForgeRepositoryFocus>();
+	// The text filter is transient: it narrows the loaded items and is never remembered.
+	const [filterText, setFilterText] = useState('');
 	const [selection, setSelection] = useState<Selection>();
 	const [now, setNow] = useState(() => Date.now());
 	const appliedNonce = focus?.kind === kind ? focus.nonce : undefined;
@@ -395,6 +398,14 @@ export function ForgeHomeSection({ client, kind, environment, sources, focus, vi
 	}
 	// While the list is from before a failed refresh, its age is that load's.
 	const updated = updatedAgo(list.staleSince ?? list.fetchedAt, now);
+	const plural = kind === 'pullRequest' ? 'pull requests' : 'issues';
+	const loadedCount = `${list.items.length}${list.nextCursor === undefined ? '' : '+'}`;
+	// The count says what is shown: with a text filter, how many of those loaded match.
+	const countNote = !list.settled
+		? undefined
+		: filterText.trim() === ''
+			? `${loadedCount} ${plural}`
+			: `${filterForgeItems(list.items, filterText).length} of ${loadedCount} ${plural}`;
 	return (
 		<Dark>
 		<div className="forge-home" data-forge-home={kind}>
@@ -403,16 +414,8 @@ export function ForgeHomeSection({ client, kind, environment, sources, focus, vi
 				label={title}
 				header={
 					<PageHeader
-						title={
-							<>
-								{title}
-								<span className="forge-title-note" data-forge-count="true">
-									{list.settled
-										? ` ${list.items.length}${list.nextCursor === undefined ? '' : '+'} ${kind === 'pullRequest' ? 'pull requests' : 'issues'}`
-										: ''}
-								</span>
-							</>
-						}
+						title={title}
+						note={countNote === undefined ? undefined : <span data-forge-count="true">{countNote}</span>}
 						actions={
 							<>
 								{updated === undefined ? null : (
@@ -465,6 +468,8 @@ export function ForgeHomeSection({ client, kind, environment, sources, focus, vi
 					accountOptions={accountOptions ?? []}
 					account={account}
 					onAccountChange={chooseAccount}
+					filterText={filterText}
+					onFilterTextChange={setFilterText}
 					projectTitle={projectTitle}
 					projectOrder={environment.projects.map((project) => project.projectId)}
 					displayNames={environment.displayNames}
