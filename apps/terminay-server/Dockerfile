@@ -19,14 +19,22 @@ COPY packages/responsive-ui/package.json ./packages/responsive-ui/package.json
 COPY packages/server-core/package.json ./packages/server-core/package.json
 COPY packages/ui-bundle/package.json ./packages/ui-bundle/package.json
 COPY scripts/ensure-node-pty-helper-mode.mjs ./scripts/ensure-node-pty-helper-mode.mjs
+COPY scripts/apply-dependency-patches.mjs ./scripts/apply-dependency-patches.mjs
+COPY patches ./patches
+COPY scripts/node-build-header-prefix.mjs ./scripts/node-build-header-prefix.mjs
 
 RUN --mount=type=cache,id=terminay-apt-cache-bookworm,target=/var/cache/apt,sharing=locked \
   --mount=type=cache,id=terminay-apt-lists-bookworm,target=/var/lib/apt/lists,sharing=locked \
   rm -f /etc/apt/apt.conf.d/docker-clean \
   && apt-get update \
   && apt-get install --yes --no-install-recommends python3 make g++
+# node-pty builds from source on Linux before the root postinstall patches
+# node-gyp for tar@8 (ADR-0185), so it must use this image's own Node headers
+# rather than download them.
 RUN --mount=type=cache,id=terminay-npm-cache-node24,target=/root/.npm,sharing=locked \
-  npm ci
+  header_prefix="$(node scripts/node-build-header-prefix.mjs)" \
+  && test -n "$header_prefix" \
+  && npm_config_nodedir="$header_prefix" npm ci
 
 COPY tsconfig.base.json ./
 COPY turbo.json ./

@@ -1,4 +1,4 @@
-# ADR-0185: Home collection pages share one frame and one view vocabulary
+# ADR-0186: Home collection pages share one frame and one view vocabulary
 
 Status: accepted
 Date: 2026-12-06

@@ -18,7 +18,7 @@
 
 ## Repository-Level ADRs Created
 
-- openspec/adr/0185-home-collection-pages-share-one-frame-and-view-vocabulary.md - wide Home collection pages use one frame and views from one closed set, remembered per page on the device
+- openspec/adr/0186-home-collection-pages-share-one-frame-and-view-vocabulary.md - wide Home collection pages use one frame and views from one closed set, remembered per page on the device
 
 ## Notes
 

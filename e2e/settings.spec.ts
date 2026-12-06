@@ -267,7 +267,7 @@ function npmPackArchive(files: Readonly<Record<string, string>>): Buffer {
   blocks.push(Buffer.alloc(1024)); return gzipSync(Buffer.concat(blocks))
 }
 
-function writeOctal(target: Buffer, offset: number, length: number, value: number): void { const text = value.toString(8).padStart(length - 2, '0'); target.write(`${text}\0 `, offset, length, 'ascii') }
+function writeOctal(target: Buffer, offset: number, length: number, value: number): void { const text = value.toString(8).padStart(length - 2, '0'); target.write(`${text} \0`, offset, length, 'ascii') }
 
 test('shows recording settings and saves recording defaults', async ({ appHarness, mainWindow, tempDir }) => {
   const recordingDir = `${tempDir}/settings-recordings`

@@ -1,0 +1,32 @@
+diff --git a/lib/crawlfs.js b/lib/crawlfs.js
+index bc614ab..b9f959b 100644
+--- a/lib/crawlfs.js
++++ b/lib/crawlfs.js
+@@ -28,11 +28,9 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
+ Object.defineProperty(exports, "__esModule", { value: true });
+ exports.determineFileType = determineFileType;
+ exports.crawl = crawl;
+-const util_1 = require("util");
+ const glob_1 = require("glob");
+ const wrapped_fs_1 = __importDefault(require("./wrapped-fs"));
+ const path = __importStar(require("path"));
+-const glob = (0, util_1.promisify)(glob_1.glob);
+ async function determineFileType(filename) {
+     const stat = await wrapped_fs_1.default.lstat(filename);
+     if (stat.isFile()) {
+@@ -48,8 +46,13 @@ async function determineFileType(filename) {
+ }
+ async function crawl(dir, options) {
+     const metadata = {};
+-    const crawled = await glob(dir, options);
+-    const results = await Promise.all(crawled.map(async (filename) => [filename, await determineFileType(filename)]));
++    // glob@14 returns a promise and does not sort; glob@7 sorted. A backslash
++    // is a path separator on Windows, as in @electron/asar@4.
++    const crawled = await (0, glob_1.glob)(dir, {
++        windowsPathsNoEscape: true,
++        ...options,
++    });
++    const results = await Promise.all(crawled.sort().map(async (filename) => [filename, await determineFileType(filename)]));
+     const links = [];
+     const filenames = results
+         .map(([filename, type]) => {
