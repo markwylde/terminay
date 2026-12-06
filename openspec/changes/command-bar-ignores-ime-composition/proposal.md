@@ -16,7 +16,8 @@ whose text arrives through an IME.
 - Escape during composition does not close the Command Bar and does not close a
   layer behind it.
 - Arrow keys during composition do not move the highlighted item.
-- Composition keys do not reach key handlers behind the Command Bar.
+- Composition keys do not reach key handlers behind the Command Bar that run
+  after its listener.
 - Keys that arrive when no composition is in progress keep their present
   behaviour: arrows move the highlight, Enter runs the highlighted command,
   and Escape closes the bar.

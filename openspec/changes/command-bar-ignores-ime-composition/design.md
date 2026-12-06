@@ -15,7 +15,8 @@ normally consumes Escape so those layers stay as they are.
 ## Goals / Non-Goals
 
 - Goal: the Command Bar leaves composition keys to the input.
-- Goal: a composition key does not reach layers behind the Command Bar.
+- Goal: a composition key does not reach layers behind the Command Bar that
+  would otherwise run after its listener.
 - Goal: the guard covers the signals a native DOM event actually carries.
 - Non-goal: changing what Enter, Escape, or the arrow keys do outside a
   composition, or handling composition in any other control.
@@ -36,6 +37,13 @@ normally consumes Escape so those layers stay as they are.
   there is no React synthetic event whose `nativeEvent` could carry it. Engines
   that do not populate `isComposing` report a composing key as `keyCode` 229.
   The guard is unusual: it is what lets an input method editor use the bar.
+- **The bar stops handlers that run after it, not before it.**
+  `stopImmediatePropagation` affects listeners later in the dispatch order. A
+  window capture listener registered before the bar runs first, and this change
+  does not reorder it. Today opening the bar closes the compact drawers, so no
+  such layer sits under it; the non-composition Escape path has the same
+  limit. The in-page dialog's bubble listener and other handlers that run after
+  the bar's capture listener are covered.
 - **Guard every key, including the arrows.** An IME uses ArrowUp and ArrowDown
   within candidate text as well. A user who wants to move the highlight commits
   or cancels the composition first.
@@ -56,3 +64,9 @@ boundary.
   them; the alternative is stealing them from the text being composed.
 - `keyCode` is deprecated. It is only read when present and only to recognise
   229, so its removal would leave the standard `isComposing` path intact.
+- The regression test drives the exported hook through React's client
+  dispatcher, recording effects instead of mounting a DOM. React does not
+  promise that internal surface, so a React upgrade can break the test loudly.
+  A browser fixture would be a stronger real-DOM check, but the fast CI gate
+  does not install a browser; the test asserts that the hook registered a
+  capture-phase `keydown` listener so a silent miss is not possible.
