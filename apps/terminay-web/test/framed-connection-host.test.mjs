@@ -70,7 +70,7 @@ function fakeTransport() {
 	};
 }
 
-function harness(t, overrides = {}) {
+function harness(t, overrides = {}, options = {}) {
 	const posted = [];
 	const postWaiters = [];
 	/** Resolves once the manager has posted `count` messages to the frame. */
@@ -95,7 +95,7 @@ function harness(t, overrides = {}) {
 	};
 	const host = new FramedConnectionManagerHost({
 		sessionOrigin: SESSION_ORIGIN,
-		frame: {
+		frame: options.frame ?? {
 			postMessage(message, targetOrigin, transfer) {
 				posted.push({ message, targetOrigin, transfer });
 				for (const waiter of postWaiters.filter((entry) => posted.length >= entry.count)) {
@@ -110,6 +110,7 @@ function harness(t, overrides = {}) {
 			removeEventListener(_type, listener) { listeners.delete(listener); },
 		},
 		delegate,
+		...(options.createChannel === undefined ? {} : { createChannel: options.createChannel }),
 	});
 	host.start();
 	t.after(async () => {
@@ -325,4 +326,134 @@ test('a failed attached transport is closed and the manager is told', async (t) 
 	// left behind by a lane that has stopped working.
 	assert.equal(transportClosed, true);
 	assert.deepEqual(closedProfiles, ['profile-a']);
+});
+
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test('an attach with an invalid server id closes the opened transport and answers the frame', async (t) => {
+	// A server id that fails the identifier grammar must not leave the
+	// transport the delegate already opened with nothing holding it, must
+	// answer the attach request, and must not reject the frame listener's
+	// unawaited promise.
+	const rejections = [];
+	const onRejection = (reason) => rejections.push(reason);
+	process.on('unhandledRejection', onRejection);
+	t.after(() => process.off('unhandledRejection', onRejection));
+
+	const closedProfiles = [];
+	let transportClosed = false;
+	const invalid = fakeTransport();
+	invalid.transport.close = async () => {
+		transportClosed = true;
+	};
+	const { posted, postedReach, dispatch } = harness(t, {
+		openConnection: async () => ({
+			serverId: 'invalid server id',
+			transport: invalid.transport,
+		}),
+		closeConnection: async (profileId) => {
+			closedProfiles.push(profileId);
+		},
+	});
+	dispatch({ v: 1, type: 'connections.attach', requestId: 'bad1', profileId: 'profile-a' });
+	// Bounded: the bug neither answers nor closes, so waiting forever would
+	// only hang the suite.
+	await Promise.race([postedReach(1), delay(250)]);
+	await delay(0);
+	assert.equal(posted.length, 1, 'the attach must be answered');
+	assert.equal(posted[0].message.type, 'connections.error');
+	assert.equal(posted[0].message.code, 'attach-failed');
+	assert.equal(transportClosed, true, 'the opened transport must be closed');
+	assert.deepEqual(closedProfiles, ['profile-a']);
+	assert.deepEqual(rejections, []);
+});
+
+test('an attach that fails before commit releases the opened transport', async (t) => {
+	// createChannel runs before the connection is committed, so its failure must
+	// take the pre-commit cleanup: close the transport and tell the manager.
+	const closedProfiles = [];
+	let transportClosed = false;
+	const opened = fakeTransport();
+	opened.transport.close = async () => {
+		transportClosed = true;
+	};
+	const { posted, postedReach, dispatch } = harness(
+		t,
+		{
+			openConnection: async () => ({ serverId: 'server-a', transport: opened.transport }),
+			closeConnection: async (profileId) => {
+				closedProfiles.push(profileId);
+			},
+		},
+		{
+			createChannel: () => {
+				throw new Error('no byte channel available');
+			},
+		},
+	);
+	dispatch({ v: 1, type: 'connections.attach', requestId: 'cc1', profileId: 'profile-a' });
+	await Promise.race([postedReach(1), delay(250)]);
+	await delay(0);
+	assert.equal(posted.length, 1);
+	assert.equal(posted[0].message.code, 'attach-failed');
+	assert.equal(transportClosed, true);
+	assert.deepEqual(closedProfiles, ['profile-a']);
+});
+
+test('a failure posting an attach releases the connection without an unhandled rejection', async (t) => {
+	// A committed attachment whose result cannot be posted must still release
+	// its transport and manager record, and must not leave a rejection behind.
+	const rejections = [];
+	const onRejection = (reason) => rejections.push(reason);
+	process.on('unhandledRejection', onRejection);
+	t.after(() => process.off('unhandledRejection', onRejection));
+
+	const closedProfiles = [];
+	let transportClosed = false;
+	const opened = fakeTransport();
+	opened.transport.close = async () => {
+		transportClosed = true;
+	};
+	const { dispatch } = harness(
+		t,
+		{
+			openConnection: async () => ({ serverId: 'server-a', transport: opened.transport }),
+			closeConnection: async (profileId) => {
+				closedProfiles.push(profileId);
+			},
+		},
+		{
+			// The frame's message target is gone: the commit cannot be reported.
+			frame: {
+				postMessage() {
+					throw new Error('frame is gone');
+				},
+			},
+		},
+	);
+	dispatch({ v: 1, type: 'connections.attach', requestId: 'pt1', profileId: 'profile-a' });
+	await delay(20);
+	assert.equal(transportClosed, true);
+	assert.deepEqual(closedProfiles, ['profile-a']);
+	assert.deepEqual(rejections, []);
+});
+
+test('a failed attach releases the profile so a later attach can retry', async (t) => {
+	let attempt = 0;
+	const good = fakeTransport();
+	t.after(() => good.end());
+	const { posted, send } = harness(t, {
+		openConnection: async () => {
+			attempt += 1;
+			return attempt === 1
+				? { serverId: 'invalid server id', transport: fakeTransport().transport }
+				: { serverId: 'server-a', transport: good.transport };
+		},
+		closeConnection: async () => {},
+	});
+	await send({ v: 1, type: 'connections.attach', requestId: 'retry1', profileId: 'profile-a' });
+	assert.equal(posted[0].message.code, 'attach-failed');
+	// The opening claim must be released, or this second attach would be refused.
+	await send({ v: 1, type: 'connections.attach', requestId: 'retry2', profileId: 'profile-a' });
+	assert.equal(posted[1].message.result.kind, 'attached');
 });

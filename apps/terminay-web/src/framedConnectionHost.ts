@@ -420,7 +420,9 @@ export interface FramedConnectionManagerHostOptions {
  */
 export class FramedConnectionManagerHost {
 	private readonly listener = (event: FramedMessageEventLike): void => {
-		void this.receive(event);
+		// Handlers answer their own requests; this backstop keeps a throw from
+		// becoming an unhandled rejection on the frame's message target.
+		void this.receive(event).catch(() => undefined);
 	};
 	private readonly attached = new Map<
 		string,
@@ -548,31 +550,56 @@ export class FramedConnectionManagerHost {
 			return;
 		}
 		this.opening.add(profileId);
-		let opened: Readonly<{ serverId: string; transport: ByteTransport }>;
+		let opened: Readonly<{ serverId: string; transport: ByteTransport }> | undefined;
 		try {
 			opened = await this.options.delegate.openConnection(profileId);
+			// Validate the server id inside the try, before the connection is
+			// committed: an id that fails the grammar must close the transport the
+			// delegate already opened and answer the frame, not leave an orphan
+			// session open with nothing holding it.
+			const serverId = identifier(opened.serverId, 'server id');
+			const channel = (this.options.createChannel ?? defaultChannel)();
+			this.attached.set(
+				profileId,
+				Object.freeze({ port: channel.port1, transport: opened.transport }),
+			);
+			this.pump(profileId, channel.port1, opened.transport);
+			this.post(
+				{
+					v: 1,
+					type: 'connections.result',
+					requestId,
+					result: Object.freeze({ kind: 'attached', profileId, serverId }),
+				},
+				[channel.port2],
+			);
 		} catch (error) {
-			this.fail(requestId, 'attach-failed', message(error));
-			return;
+			try {
+				if (this.attached.has(profileId)) this.releasePort(profileId);
+				else if (opened !== undefined)
+					this.abandonOpened(profileId, opened.transport);
+			} finally {
+				// Answer even if best-effort cleanup throws: an unanswered attach
+				// is the failure this path exists to prevent.
+				this.fail(requestId, 'attach-failed', message(error));
+			}
 		} finally {
 			this.opening.delete(profileId);
 		}
-		const serverId = identifier(opened.serverId, 'server id');
-		const channel = (this.options.createChannel ?? defaultChannel)();
-		this.attached.set(
-			profileId,
-			Object.freeze({ port: channel.port1, transport: opened.transport }),
-		);
-		this.pump(profileId, channel.port1, opened.transport);
-		this.post(
-			{
-				v: 1,
-				type: 'connections.result',
-				requestId,
-				result: Object.freeze({ kind: 'attached', profileId, serverId }),
-			},
-			[channel.port2],
-		);
+	}
+
+	/**
+	 * Release a transport whose attach never committed, and tell the manager.
+	 *
+	 * A transport left open here keeps a server session alive for a workspace
+	 * that never learned about it, and a manager that is never told keeps
+	 * offering the profile as attached.
+	 */
+	private abandonOpened(profileId: string, transport: ByteTransport): void {
+		void transport.close({ code: 'normal' }).catch(() => undefined);
+		void this.options.delegate
+			.closeConnection(profileId)
+			.catch(() => undefined);
 	}
 
 	private async detach(requestId: string, profileId: string): Promise<void> {
