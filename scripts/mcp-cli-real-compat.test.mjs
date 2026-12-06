@@ -26,6 +26,8 @@ const clients = [
 ]
 
 try {
+  // Clients run with their cwd here, so it must exist before the first one.
+  await mkdir(homeDirectory, { recursive: true })
   execFileSync('esbuild', [
     'extensions/builtin-agents/src/mcp/index.ts',
     '--bundle',
@@ -141,7 +143,7 @@ function runClient(binary, args, timeout) {
     timeout,
   })
   return {
-    output: `${result.stdout ?? ''}\n${result.stderr ?? ''}`.trim(),
+    output: `${result.stdout ?? ''}\n${result.stderr ?? ''}\n${result.error && result.error.code !== 'ETIMEDOUT' ? String(result.error) : ''}`.trim(),
     status: result.status,
     timedOut: result.error?.code === 'ETIMEDOUT',
   }
