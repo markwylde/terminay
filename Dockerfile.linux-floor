@@ -39,6 +39,8 @@ COPY --chown=node:node packages/responsive-ui/package.json packages/responsive-u
 COPY --chown=node:node packages/server-core/package.json packages/server-core/package.json
 COPY --chown=node:node packages/ui-bundle/package.json packages/ui-bundle/package.json
 COPY --chown=node:node scripts/ensure-node-pty-helper-mode.mjs scripts/ensure-node-pty-helper-mode.mjs
+COPY --chown=node:node scripts/apply-dependency-patches.mjs scripts/apply-dependency-patches.mjs
+COPY --chown=node:node patches patches
 COPY --chown=node:node scripts/node-build-header-prefix.mjs scripts/node-build-header-prefix.mjs
 
 USER node

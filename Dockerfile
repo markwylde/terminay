@@ -38,6 +38,8 @@ COPY packages/responsive-ui/package.json ./packages/responsive-ui/package.json
 COPY packages/server-core/package.json ./packages/server-core/package.json
 COPY packages/ui-bundle/package.json ./packages/ui-bundle/package.json
 COPY scripts/ensure-node-pty-helper-mode.mjs ./scripts/ensure-node-pty-helper-mode.mjs
+COPY scripts/apply-dependency-patches.mjs ./scripts/apply-dependency-patches.mjs
+COPY patches ./patches
 
 RUN --mount=type=cache,id=terminay-npm-cache-node24,target=/root/.npm,sharing=locked \
   npm ci

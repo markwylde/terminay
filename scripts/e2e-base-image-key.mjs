@@ -1,20 +1,40 @@
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
+import { dirname, join, posix } from 'node:path';
+
+/** Every file under `directory`, as sorted paths relative to `context`. */
+async function filesUnder(context, directory) {
+	const files = [];
+	const entries = await readdir(join(context, directory), { withFileTypes: true });
+	for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+		const path = posix.join(directory, entry.name);
+		if (entry.isDirectory()) files.push(...(await filesUnder(context, path)));
+		else files.push(path);
+	}
+	return files;
+}
 
 /**
  * The files Dockerfile.e2e-base reads: the Dockerfile itself and every COPY
- * source. Derived from the Dockerfile so a new COPY cannot be left out of the
- * key; the contract test checks the derivation.
+ * source, relative to the build context (the Dockerfile's directory). A
+ * directory source counts as every file under it, so adding, removing or
+ * changing one moves the key. Derived from the Dockerfile so a new COPY cannot
+ * be left out of the key; the contract test checks the derivation.
  */
 export async function e2eBaseImageInputs(dockerfile = 'Dockerfile.e2e-base') {
 	const source = await readFile(dockerfile, 'utf8');
+	const context = dirname(dockerfile);
 	const inputs = new Set([dockerfile]);
 	for (const line of source.split('\n')) {
 		const match = /^COPY\s+(?:--\S+\s+)*(.+)$/u.exec(line.trim());
 		if (match === null) continue;
 		const parts = match[1].trim().split(/\s+/u);
-		for (const part of parts.slice(0, -1))
-			inputs.add(part.replace(/^\.\//u, ''));
+		for (const part of parts.slice(0, -1)) {
+			const path = posix.normalize(part.replace(/^\.\//u, '')).replace(/\/$/u, '');
+			if ((await stat(join(context, path))).isDirectory()) {
+				for (const file of await filesUnder(context, path)) inputs.add(file);
+			} else inputs.add(path);
+		}
 	}
 	return [...inputs].sort();
 }

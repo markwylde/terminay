@@ -269,6 +269,17 @@ test("CI image cleanup keeps the newest and the named E2E image and base, and ne
   }
 });
 
+async function filesUnder(directory) {
+  const { readdir } = await import("node:fs/promises");
+  const { join, relative, sep } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const entries = await readdir(new URL(`${directory}/`, root), { recursive: true, withFileTypes: true });
+  return entries
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(fileURLToPath(root), join(entry.parentPath, entry.name)).split(sep).join("/"))
+    .sort();
+}
+
 test("the base image key covers every file the base Dockerfile copies", async () => {
   const { e2eBaseImageInputs } = await import("./e2e-base-image-key.mjs");
   const dockerfile = await text("Dockerfile.e2e-base");
@@ -277,7 +288,16 @@ test("the base image key covers every file the base Dockerfile copies", async ()
     .flatMap((match) => match[1].trim().split(/\s+/u).slice(0, -1))
     .map((source) => source.replace(/^\.\//u, ""));
   assert.ok(copied.includes("package-lock.json"));
-  for (const source of copied) assert.ok(inputs.includes(source), `${source} is not in the base image key`);
+  assert.ok(copied.includes("patches"));
+  const { stat } = await import("node:fs/promises");
+  for (const source of copied) {
+    if ((await stat(new URL(source, root))).isDirectory()) {
+      // A directory counts as every file under it.
+      const files = await filesUnder(source);
+      assert.ok(files.length > 0, `${source} is empty`);
+      for (const file of files) assert.ok(inputs.includes(file), `${file} (under ${source}) is not in the base image key`);
+    } else assert.ok(inputs.includes(source), `${source} is not in the base image key`);
+  }
   assert.ok(inputs.some((input) => input.endsWith("Dockerfile.e2e-base")));
   assert.match(dockerfile, /^LABEL net\.wylde\.ci\.retain=true$/mu);
 });
@@ -341,4 +361,69 @@ test("CI captures retry traces/video and preserves first-failure screenshots and
   assert.match(config, /screenshot: 'only-on-failure'/u);
   assert.match(config, /retries: process\.env\.CI \? 2 : 0/u);
   assert.match(config, /\['list'\]/u);
+});
+
+test("adding, changing or removing a dependency patch moves the base image key", async (t) => {
+  const { mkdtemp, mkdir, writeFile, rm, copyFile } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { e2eBaseImageInputs } = await import("./e2e-base-image-key.mjs");
+  const context = await mkdtemp(join(tmpdir(), "e2e-key-"));
+  t.after(() => rm(context, { recursive: true, force: true }));
+  await writeFile(join(context, "Dockerfile.e2e-base"), "FROM x\nCOPY --chown=node:node package-lock.json ./\nCOPY --chown=node:node patches patches\n");
+  await writeFile(join(context, "package-lock.json"), "{}");
+  await mkdir(join(context, "patches/@electron"), { recursive: true });
+  await writeFile(join(context, "patches/@electron/asar@3.4.1.patch"), "a");
+  await writeFile(join(context, "patches/pacote@22.0.1.patch"), "b");
+  const dockerfile = join(context, "Dockerfile.e2e-base");
+  const inputs = await e2eBaseImageInputs(dockerfile);
+  assert.deepEqual(inputs.filter((input) => input.startsWith("patches/")), [
+    "patches/@electron/asar@3.4.1.patch",
+    "patches/pacote@22.0.1.patch",
+  ]);
+
+  const key = async () => {
+    const { createHash } = await import("node:crypto");
+    const { readFile } = await import("node:fs/promises");
+    const { e2eBaseImageInputContent } = await import("./e2e-base-image-key.mjs");
+    const hash = createHash("sha256");
+    for (const input of await e2eBaseImageInputs(dockerfile)) {
+      const path = input === dockerfile ? input : join(context, input);
+      hash.update(`${input}\0`);
+      hash.update(e2eBaseImageInputContent(input, await readFile(path)));
+    }
+    return hash.digest("hex");
+  };
+  const before = await key();
+  await writeFile(join(context, "patches/pacote@22.0.1.patch"), "c");
+  const changed = await key();
+  assert.notEqual(changed, before);
+  await writeFile(join(context, "patches/node-gyp@13.1.0.patch"), "d");
+  const added = await key();
+  assert.notEqual(added, changed);
+  await rm(join(context, "patches/node-gyp@13.1.0.patch"));
+  assert.equal(await key(), changed);
+  await copyFile(join(context, "patches/pacote@22.0.1.patch"), join(context, "patches/@electron/extra@1.0.0.patch"));
+  assert.notEqual(await key(), changed);
+});
+
+/**
+ * Dependency patches are applied by the root postinstall (ADR-0185). A
+ * Dockerfile that installs from the lockfile without them installs the
+ * vulnerable code path, or fails, without saying why.
+ */
+test("every Dockerfile that installs from the lockfile copies the dependency patches", async () => {
+  const dockerfiles = ["Dockerfile", "Dockerfile.e2e-base", "Dockerfile.linux-floor", "apps/terminay-server/Dockerfile"];
+  for (const path of dockerfiles) {
+    const dockerfile = await text(path);
+    assert.match(dockerfile, /^COPY\s+(?:--\S+\s+)*package\.json package-lock\.json/mu, `${path} copies the lockfile`);
+    assert.match(dockerfile, /\bnpm ci\b/u, `${path} runs npm ci`);
+    const beforeInstall = dockerfile.slice(0, dockerfile.search(/\bnpm ci\b/u));
+    assert.match(beforeInstall, /^COPY\s+(?:--\S+\s+)*patches \S*patches$/mu, `${path} must copy patches before npm ci`);
+    assert.match(
+      beforeInstall,
+      /^COPY\s+(?:--\S+\s+)*scripts\/apply-dependency-patches\.mjs \S*scripts\/apply-dependency-patches\.mjs$/mu,
+      `${path} must copy scripts/apply-dependency-patches.mjs before npm ci`,
+    );
+  }
 });

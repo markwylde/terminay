@@ -1,0 +1,55 @@
+diff --git a/rimraf.js b/rimraf.js
+index e80dd10..e846759 100644
+--- a/rimraf.js
++++ b/rimraf.js
+@@ -5,6 +5,13 @@ var assert = require("assert")
+ var path = require("path")
+ var fs = require("fs")
+ var glob = require("glob")
++// glob@14 treats a backslash as an escape; glob@7 treated it as a path
++// separator on Windows, and rimraf passes Windows paths.
++function globOptions (opts) {
++  return process.platform === "win32"
++    ? Object.assign({ windowsPathsNoEscape: true }, opts)
++    : opts
++}
+ var _0666 = parseInt('666', 8)
+ 
+ var defaultGlobOpts = {
+@@ -59,14 +66,17 @@ function rimraf (p, options, cb) {
+   var errState = null
+   var n = 0
+ 
+-  if (options.disableGlob || !glob.hasMagic(p))
++  if (options.disableGlob || !glob.hasMagic(p, globOptions(options.glob)))
+     return afterGlob(null, [p])
+ 
+   options.lstat(p, function (er, stat) {
+     if (!er)
+       return afterGlob(null, [p])
+ 
+-    glob(p, options.glob, afterGlob)
++    // glob@14 returns a promise and has no callback form
++    glob.glob(p, globOptions(options.glob)).then(function (results) {
++      afterGlob(null, results)
++    }, afterGlob)
+   })
+ 
+   function next (er) {
+@@ -270,14 +280,14 @@ function rimrafSync (p, options) {
+ 
+   var results
+ 
+-  if (options.disableGlob || !glob.hasMagic(p)) {
++  if (options.disableGlob || !glob.hasMagic(p, globOptions(options.glob))) {
+     results = [p]
+   } else {
+     try {
+       options.lstatSync(p)
+       results = [p]
+     } catch (er) {
+-      results = glob.sync(p, options.glob)
++      results = glob.globSync(p, globOptions(options.glob))
+     }
+   }
+ 

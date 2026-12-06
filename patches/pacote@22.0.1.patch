@@ -1,0 +1,195 @@
+diff --git a/lib/dir.js b/lib/dir.js
+index f1d416f..3dded8f 100644
+--- a/lib/dir.js
++++ b/lib/dir.js
+@@ -1,6 +1,5 @@
+-const { resolve, join } = require('node:path')
+-const { mkdtemp, writeFile, rm } = require('node:fs/promises')
+-const { tmpdir } = require('node:os')
++const { resolve } = require('node:path')
++const { Readable } = require('node:stream')
+ const packlist = require('npm-packlist')
+ const runScript = require('@npmcli/run-script')
+ const tar = require('tar')
+@@ -83,7 +82,8 @@ class DirFetcher extends Fetcher {
+       })
+       .then(async files => {
+         const { options, cleanup } = await this.#tarOptions()
+-        const source = tar.c(options, files)
++        // tar@8 returns a web ReadableStream; the fetcher stream is a Node stream
++        const source = Readable.fromWeb(tar.c(options, files))
+         // the strip temp file must outlive content consumption, so clean up once the stream is done
+         source.once('end', cleanup)
+         source.once('error', cleanup)
+@@ -113,30 +113,19 @@ class DirFetcher extends Fetcher {
+     const newline = content[Symbol.for('newline')]
+     const stripped = `${JSON.stringify(content, null, indent)}\n`.replace(/\n/g, newline)
+ 
+-    // write the stripped copy to a temp dir, removing it if the write itself fails.
+-    const dir = await mkdtemp(join(tmpdir(), 'pacote-pack-'))
+-    const strippedPath = join(dir, 'package.json')
+-    try {
+-      await writeFile(strippedPath, stripped)
+-    } catch (er) {
+-      /* istanbul ignore next - writing to a freshly created temp dir is not deterministically failable */
+-      await rm(dir, { recursive: true, force: true })
+-      /* istanbul ignore next */
+-      throw er
+-    }
+-    const size = Buffer.byteLength(stripped)
+-
+     // point only the top-level package.json entry at the stripped copy; every other file is untouched.
+-    // onWriteEntry runs before the tar header and the file's hardlink check, so size and nlink here are honored.
++    // tar@8 gives each entry to onWriteEntry before its header is written, so a new body and size are honored.
++    const body = Buffer.from(stripped)
++    const { onWriteEntry } = options
+     options.onWriteEntry = (entry) => {
+-      if (entry.path === 'package.json') {
+-        entry.absolute = strippedPath
+-        entry.stat.size = size
+-        entry.stat.nlink = 1
++      onWriteEntry?.(entry)
++      if (entry.type === 'File' && entry.path === 'package.json') {
++        entry.body = body
++        entry.size = body.length
+       }
+     }
+ 
+-    return { options, cleanup: () => rm(dir, { recursive: true, force: true }) }
++    return { options, cleanup: () => {} }
+   }
+ 
+   manifest () {
+diff --git a/lib/fetcher.js b/lib/fetcher.js
+index 20c0d67..a8d555a 100644
+--- a/lib/fetcher.js
++++ b/lib/fetcher.js
+@@ -386,27 +386,19 @@ class FetcherBase {
+   }
+ 
+   #extract (dest, tarball) {
+-    const extractor = tar.x(this.#tarxOptions({ cwd: dest }))
+-    const p = new Promise((resolve, reject) => {
+-      extractor.on('end', () => {
+-        resolve({
+-          resolved: this.resolved,
+-          integrity: this.integrity && String(this.integrity),
+-          from: this.from,
+-        })
+-      })
+-
+-      extractor.on('error', er => {
++    // tar@8 reads its input as an async iterable and stops at the end of the
++    // archive. The tarball stream verifies integrity only at its end, so
++    // drain() reads what tar leaves, and an integrity error rejects.
++    return tar.x({ ...this.#tarxOptions({ cwd: dest }), input: drain(tarball) })
++      .then(() => ({
++        resolved: this.resolved,
++        integrity: this.integrity && String(this.integrity),
++        from: this.from,
++      }), er => {
+         log.warn('tar', er.message)
+         log.silly('tar', er)
+-        reject(er)
++        throw er
+       })
+-
+-      tarball.on('error', er => reject(er))
+-    })
+-
+-    tarball.pipe(extractor)
+-    return p
+   }
+ 
+   // always ensure that entries are at least as permissive as our configured
+@@ -464,6 +456,69 @@ class FetcherBase {
+   }
+ }
+ 
++// Read a stream as an async iterable of chunks, for tar@8's `input`. The
++// 'error' listener is attached now and stays, so an error at any time rejects
++// the next read instead of going unhandled. tar@8 stops reading at the end of
++// the archive and calls return(); return() still reads the stream to its end,
++// so an error raised only at the end (an integrity or checksum failure)
++// rejects the extraction.
++function drain (stream) {
++  const queue = []
++  let ended = false
++  let failure = null
++  let waiting = []
++  const wake = () => {
++    const resolvers = waiting
++    waiting = []
++    for (const resolve of resolvers) {
++      resolve()
++    }
++  }
++  stream.on('data', chunk => {
++    queue.push(chunk)
++    stream.pause()
++    wake()
++  })
++  stream.on('end', () => {
++    ended = true
++    wake()
++  })
++  stream.on('error', er => {
++    failure = er
++    wake()
++  })
++  stream.pause()
++  const next = async () => {
++    for (;;) {
++      if (failure) {
++        throw failure
++      }
++      if (queue.length) {
++        return { value: queue.shift(), done: false }
++      }
++      if (ended) {
++        return { value: undefined, done: true }
++      }
++      await new Promise(resolve => {
++        waiting.push(resolve)
++        stream.resume()
++      })
++    }
++  }
++  return {
++    [Symbol.asyncIterator] () {
++      return this
++    },
++    next,
++    async return () {
++      while (!(await next()).done) {
++        // discard the rest
++      }
++      return { value: undefined, done: true }
++    },
++  }
++}
++
+ module.exports = FetcherBase
+ 
+ // Child classes
+diff --git a/lib/util/tar-create-options.js b/lib/util/tar-create-options.js
+index d070f0f..1103f93 100644
+--- a/lib/util/tar-create-options.js
++++ b/lib/util/tar-create-options.js
+@@ -16,11 +16,12 @@ const tarCreateOptions = manifest => ({
+   // Note that npm-packlist is already filtering out
+   // anything that is not a regular file, ignored by
+   // .npmignore or package.json "files", etc.
+-  filter: (path, stat) => {
+-    if (isPackageBin(manifest, path)) {
+-      stat.mode |= 0o111
++  // tar@8 gives each entry to onWriteEntry before its header is written.
++  // Its path does not have the prefix yet; isPackageBin expects it.
++  onWriteEntry: (entry) => {
++    if (entry.type === 'File' && isPackageBin(manifest, `package/${entry.path}`)) {
++      entry.mode |= 0o111
+     }
+-    return true
+   },
+ 
+   // Provide a specific date in the 1980s for the benefit of zip,

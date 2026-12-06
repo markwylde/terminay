@@ -192,3 +192,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0182](./0182-the-server-answers-a-programs-terminal-status-query-and-the-reply-is-not-input.md) | The server answers a program's terminal status query, and the reply is not input | accepted | 2026-12-05 |
 | [0183](./0183-opencode-runs-with-a-private-server-in-terminay-terminals.md) | opencode runs with a private server in Terminay terminals | accepted, supersedes 0124 | 2026-12-06 |
 | [0184](./0184-the-cli-reads-a-system-install-under-a-relocatable-root.md) | The CLI reads a system install under a relocatable root | accepted | 2026-12-06 |
+| [0185](./0185-a-breaking-major-security-fix-is-adopted-with-an-override-and-a-repository-patch.md) | A security fix in a breaking major is adopted with an override and a repository patch | accepted | 2026-12-06 |
