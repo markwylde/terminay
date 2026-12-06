@@ -41,5 +41,5 @@
 ## 7. Ship
 
 - [x] 7.1 Archive the change so the deltas fold into `extension-platform` and `pull-request-ci`, before opening the PR. Verify: `openspec validate --all` passes after the archive.
-- [ ] 7.2 Open the PR on Gitea with "Closes #785", and include before/after `npm audit` output under "Reproduction". Verify: the PR exists and its body has both audits.
+- [x] 7.2 Open the PR on Gitea with "Closes #785", and include before/after `npm audit` output under "Reproduction". Verify: the PR exists and its body has both audits.
 - [ ] 7.3 Get every CI status on the final head SHA green. Verify: every status is `success` or `skipped`.
