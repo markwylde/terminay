@@ -42,11 +42,11 @@
 
 ## 4. Land the change
 
-- [ ] 4.1 Commit, push the branch to `origin` (Gitea, not the github mirror),
+- [x] 4.1 Commit, push the branch to `origin` (Gitea, not the github mirror),
   and open the PR with `Closes #783` and a "Reproduction" section containing the
   before/after test commands and results. Verified by the PR URL.
-- [ ] 4.2 Read back every Gitea Actions status on the PR head; each is
+- [x] 4.2 Read back every Gitea Actions status on the PR head; each is
   `success` or `skipped`. Verified by the status list.
-- [ ] 4.3 After the PR is merged, archive this change (deltas fold into the main
+- [x] 4.3 After the PR is merged, archive this change (deltas fold into the main
   spec) on its own branch and open an archive PR. Verified by
   `openspec validate --all --archived` and the archive PR.
