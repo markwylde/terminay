@@ -17,9 +17,9 @@
 - [x] 3.1 Run the affected unit suites: `node --test --test-force-exit --test-timeout=120000 --experimental-strip-types src/components/file-viewer/grantTab.test.ts scripts/markdown-preview-link-navigation.test.mjs scripts/markdown-preview-local-urls.test.mjs`. Verify: all pass.
 - [x] 3.2 Run `openspec validate markdown-preview-links-stay-in-app` and `openspec validate --all`. Verify: no error in this change.
 - [x] 3.3 Extend `e2e/file-viewer-modes.spec.ts`: open a Markdown preview that links a project-root-relative path, activate the link, and assert the target opens and the workspace did not navigate. Verify: `npm run test:e2e` passes for that spec.
-- [ ] 3.4 Sync the change's spec delta into `openspec/specs/file-viewer/spec.md` when the change is archived (its own pull request, never merged by the agent). Verify: `openspec validate --all --archived` passes after archiving.
+- [x] 3.4 Sync the change's spec delta into `openspec/specs/file-viewer/spec.md` when the change is archived (its own pull request, never merged by the agent). Verify: `openspec validate --all --archived` passes after archiving.
 
 ## 4. Pull request
 
-- [ ] 4.1 Commit, push the branch to `origin` (Gitea) and open a pull request with `tea`, with `Closes #778` and a Reproduction section showing the before/after test output and inline screenshots. Do not merge.
-- [ ] 4.2 Read back every commit status on the head SHA with the Gitea CI tooling and fix failures until each is `success` or `skipped`, resolving merge conflicts against `origin/main` before each push. Verify: the final status list is green.
+- [x] 4.1 Commit, push the branch to `origin` (Gitea) and open a pull request with `tea`, with `Closes #778` and a Reproduction section showing the before/after test output and inline screenshots. Do not merge.
+- [x] 4.2 Read back every commit status on the head SHA with the Gitea CI tooling and fix failures until each is `success` or `skipped`, resolving merge conflicts against `origin/main` before each push. Verify: the final status list is green.
