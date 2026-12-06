@@ -24,4 +24,4 @@
 
 ## 5. Archive
 
-- [ ] 5.1 After the pull request is merged, sync the delta into the main spec and archive the change in its own pull request on `issue-776-archive-latest-diff-response-wins` — verified by `openspec validate --all --archived`
+- [x] 5.1 After the pull request is merged, sync the delta into the main spec and archive the change in its own pull request on `issue-776-archive-latest-diff-response-wins` — verified by `openspec validate --all --archived`
