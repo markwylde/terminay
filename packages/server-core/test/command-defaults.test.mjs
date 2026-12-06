@@ -101,6 +101,21 @@ test('a default whose harness is off is neither applied nor asked', async () => 
 	assert.deepEqual(registry.current(), []);
 });
 
+test('a default naming no harness applies whatever the harness switches say (ADR-0183)', async () => {
+	const opencode = entry(BUILT_IN, 'opencode-standalone', 'opencode');
+	const source = fakeSource([opencode], {
+		[opencode.contribution.id]: { applies: true, args: ['--standalone'] },
+	});
+	const registry = new TerminalCommandDefaultRegistry({
+		harnessSwitches: { [`${SOURCE}/opencode`]: false },
+	});
+	registry.attach(source);
+	await registry.refresh();
+	assert.deepEqual(registry.current(), [
+		{ command: 'opencode', args: ['--standalone'], environment: {} },
+	]);
+});
+
 test('an answer that is not flags, a failure, or a timeout does not apply', async () => {
 	for (const answer of [
 		{ applies: true, args: ['exec'] },
