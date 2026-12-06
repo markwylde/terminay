@@ -57,6 +57,25 @@ export function createServerTerminalSettingsClient(
 ): TerminalSettingsClient {
 	let connectionHostSettings = readConnectionHostSettings();
 	let lastServerState: JsonValue | null = null;
+	/** The newest server revision seen, so a slower read cannot roll state back. */
+	let lastServerRevision: number | undefined;
+	// A change event can arrive before the initial read resolves. Recording an
+	// older revision would roll settings back to state the server has already
+	// replaced, so the newest revision wins.
+	const observeServerState = (state: JsonValue): boolean => {
+		const revision = serverRevision(state);
+		if (
+			revision !== undefined &&
+			lastServerRevision !== undefined &&
+			revision < lastServerRevision
+		) {
+			return false;
+		}
+		lastServerState = state;
+		lastServerRevision = revision;
+		return true;
+	};
+	const currentServerState = (): JsonValue => lastServerState as JsonValue;
 	const effectiveSettings = (server: JsonValue) =>
 		normalizeTerminalSettings(
 			mergeSettings(
@@ -72,8 +91,8 @@ export function createServerTerminalSettingsClient(
 			: effectiveSettings(lastServerState);
 	return {
 		async get<T>() {
-			lastServerState = await client.get<JsonValue>();
-			return effectiveSettings(lastServerState) as T;
+			observeServerState(await client.get<JsonValue>());
+			return effectiveSettings(currentServerState()) as T;
 		},
 		async update<T>(settings: JsonValue) {
 			// What belongs to this device is handed to the host before anything
@@ -89,8 +108,8 @@ export function createServerTerminalSettingsClient(
 			connectionHostSettings = (await deviceWrite) ?? selectedDeviceSettings;
 			if (!hasNativeSettingsHost())
 				writeConnectionHostSettings(connectionHostSettings);
-			lastServerState = await client.update<JsonValue>(serverUpdate);
-			const state = serverSettings(lastServerState);
+			observeServerState(await client.update<JsonValue>(serverUpdate));
+			const state = serverSettings(currentServerState());
 			return normalizeTerminalSettings(
 				mergeSettings(mergeSettings(defaultTerminalSettings, state), connectionHostSettings),
 			) as T;
@@ -107,10 +126,10 @@ export function createServerTerminalSettingsClient(
 				return deviceEffectiveSettings() as T;
 			}
 			const current = serverSettings(await client.get<JsonValue>());
-			lastServerState = await client.update<JsonValue>(
+			observeServerState(await client.update<JsonValue>(
 				selectServerSettings(settings, current),
-			);
-			return effectiveSettings(lastServerState) as T;
+			));
+			return effectiveSettings(currentServerState()) as T;
 		},
 		async resetPlace<T>(place: SettingsPlace) {
 			if (place === 'device') {
@@ -124,8 +143,8 @@ export function createServerTerminalSettingsClient(
 					writeConnectionHostSettings(connectionHostSettings);
 				return deviceEffectiveSettings() as T;
 			}
-			lastServerState = await client.reset<JsonValue>();
-			return effectiveSettings(lastServerState) as T;
+			observeServerState(await client.reset<JsonValue>());
+			return effectiveSettings(currentServerState()) as T;
 		},
 		async getDevice<T>() {
 			return deviceEffectiveSettings() as T;
@@ -138,20 +157,20 @@ export function createServerTerminalSettingsClient(
 				(await updateDeviceTerminalSettings(defaultDeviceSettings)) ?? {};
 			if (!hasNativeSettingsHost())
 				writeConnectionHostSettings(connectionHostSettings);
-			lastServerState = await client.reset<JsonValue>();
-			const state = serverSettings(lastServerState);
+			observeServerState(await client.reset<JsonValue>());
+			const state = serverSettings(currentServerState());
 			return normalizeTerminalSettings(mergeSettings(defaultTerminalSettings, state)) as T;
 		},
 		onChanged: (listener) => {
 			const stopServer = client.onChanged((state) => {
-				lastServerState = state;
+				if (!observeServerState(state)) return;
 				listener(effectiveSettings(state) as unknown as JsonValue);
 			});
 			const emitDeviceSettings = (settings: JsonValue) => {
 				connectionHostSettings = settings;
 				const emit = async () => {
-					if (lastServerState === null) lastServerState = await client.get<JsonValue>();
-					listener(effectiveSettings(lastServerState) as unknown as JsonValue);
+					if (lastServerState === null) observeServerState(await client.get<JsonValue>());
+					listener(effectiveSettings(currentServerState()) as unknown as JsonValue);
 				};
 				void emit().catch(() => {
 					// The selected-server subscription owns availability reporting.
@@ -256,6 +275,14 @@ function selectServerSettings(
 			return [[key, child]];
 		}),
 	) as JsonValue;
+}
+
+/** The revision the server attached to a settings state, when it carries one. */
+function serverRevision(value: JsonValue): number | undefined {
+	if (typeof value !== 'object' || value === null || Array.isArray(value))
+		return undefined;
+	const revision = (value as { revision?: unknown }).revision;
+	return typeof revision === 'number' ? revision : undefined;
 }
 
 function serverSettings(value: JsonValue): JsonValue {

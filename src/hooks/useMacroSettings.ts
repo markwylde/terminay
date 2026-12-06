@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { MACRO_CATEGORIES_SCHEMA_VERSION, type MacroClient, type MacroState } from '@terminay/client-core'
 import type { MacroDefinition } from '../types/macros'
 
@@ -83,17 +83,32 @@ export function useMacroSettings(client?: MacroDefinitionsClient) {
   })
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<Error | null>(null)
+  const latestRevision = useRef(Number.NEGATIVE_INFINITY)
 
   useEffect(() => {
     let mounted = true
+    // A different client is a different server, with its own revision series.
+    latestRevision.current = Number.NEGATIVE_INFINITY
+
+    const apply = (next: MacroLibrary) => {
+      // A change event can arrive before the initial read resolves. Applying
+      // the read's older revision would roll the library back to state the
+      // server has already replaced, so the newest revision wins.
+      if (next.revision < latestRevision.current) {
+        return
+      }
+      latestRevision.current = next.revision
+      setLibrary(next)
+      setError(null)
+      setIsLoading(false)
+    }
+
     void client.getMacroLibrary().then((next) => {
       if (!mounted) {
         return
       }
 
-      setLibrary(next)
-      setError(null)
-      setIsLoading(false)
+      apply(next)
     }).catch((cause: unknown) => {
       if (!mounted) {
         return
@@ -103,9 +118,10 @@ export function useMacroSettings(client?: MacroDefinitionsClient) {
     })
 
     const unsubscribe = client.onMacrosChanged((next) => {
-      setLibrary(next)
-      setError(null)
-      setIsLoading(false)
+      if (!mounted) {
+        return
+      }
+      apply(next)
     })
 
     return () => {
