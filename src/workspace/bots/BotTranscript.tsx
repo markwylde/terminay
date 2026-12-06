@@ -3,7 +3,7 @@ import {
 	type BotIoTransport,
 	BotMessagesClient,
 } from '@terminay/client-core';
-import { formatSize } from '@terminay/design-system';
+import { Button, formatSize, IconButton } from '@terminay/design-system';
 /**
  * A session's transcript: messages, collapsible tool entries, and the plan as
  * a checklist. Shared by Chat and the Sessions tab.
@@ -15,13 +15,14 @@ import type {
 	BotThreadSummary,
 } from '@terminay/protocol';
 import {
+	ArrowDown,
+	ArrowUp,
 	Check,
 	ChevronRight,
 	Circle,
 	Download,
 	FileText,
 	LoaderCircle,
-	MessageSquareReply,
 	Music,
 	Pause,
 	Play,
@@ -30,9 +31,11 @@ import {
 } from 'lucide-react';
 import {
 	type CSSProperties,
+	type FocusEvent,
 	Fragment,
 	type MouseEvent,
 	memo,
+	type PointerEvent,
 	type Ref,
 	type RefObject,
 	useEffect,
@@ -48,10 +51,12 @@ import {
 	botNames,
 	guestAuthor,
 	type MessageMeta,
+	pinExcerpt,
 	replyCountLabel,
 	replyFaces,
 	waitingLabel,
 } from './threadModel';
+import { placeToolbar } from './transcriptChrome';
 
 /** A root's thread, as the reply bar under it shows it. */
 export type TranscriptThread = Readonly<{
@@ -60,25 +65,160 @@ export type TranscriptThread = Readonly<{
 	isNew: boolean;
 }>;
 
-/** Shown on a top-level message while it is hovered or holds focus. */
-function MessageActions({
+type TranscriptBot = Pick<
+	BotProfile,
+	'id' | 'name' | 'colour' | 'avatar' | 'avatarStyle'
+>;
+
+/** The row a toolbar button sits in, and the message body inside it. */
+function rowOf(element: Element) {
+	const row = element.closest<HTMLElement>('[data-terminay-bot-row]');
+	const focusable = '[data-terminay-message-key][tabindex]';
+	return {
+		row,
+		body: row?.querySelector('.bots-msg__body') ?? null,
+		surface: row?.matches(focusable)
+			? row
+			: (row?.querySelector<HTMLElement>(focusable) ?? row),
+	};
+}
+
+/**
+ * A message's toolbar: a tab on its top edge while it is hovered, holds
+ * keyboard focus or has its menu open. Reply opens a top-level message's
+ * thread; Quote quotes a thread message; More opens the message menu joined
+ * to it (rules 24, 27, 35).
+ */
+function MessageToolbar({
 	messageKey,
+	quotable,
+	menuOpen,
 	onOpenThread,
-}: Readonly<{ messageKey: string; onOpenThread: (key: string) => void }>) {
+	onMessageMenu,
+}: Readonly<{
+	messageKey: string;
+	quotable: boolean;
+	menuOpen: boolean;
+	onOpenThread?: (key: string) => void;
+	onMessageMenu: (request: MessageMenuRequest) => void;
+}>) {
+	// A press can collapse the selection before the click; read it first.
+	const pressed = useRef<string | undefined>(undefined);
+	const request = (
+		{ currentTarget: button, detail }: MouseEvent<HTMLElement>,
+		intent?: 'quote',
+	) => {
+		const { body, surface } = rowOf(button);
+		// Only a pointer press reads what it captured; a key reads the selection now.
+		const selection =
+			detail > 0 && pressed.current !== undefined
+				? pressed.current
+				: selectionWithin(body);
+		pressed.current = undefined;
+		const rect = button.getBoundingClientRect();
+		onMessageMenu({
+			key: messageKey,
+			element: surface ?? button,
+			x: rect.left,
+			y: rect.bottom,
+			keyboard: false,
+			selection,
+			anchor: button,
+			intent,
+		});
+	};
 	return (
-		<div className="bots-msg__actions">
-			<button
-				type="button"
-				className="bots-msg__action"
-				aria-label="Reply in thread"
-				title="Reply in thread"
-				data-terminay-bot-reply-in-thread={messageKey}
-				onClick={() => onOpenThread(messageKey)}
-			>
-				<MessageSquareReply size={15} aria-hidden="true" />
-			</button>
+		<div
+			className="bots-msg__toolbar"
+			data-terminay-bot-toolbar={messageKey}
+			onPointerDown={(event) => {
+				pressed.current = selectionWithin(rowOf(event.currentTarget).body);
+			}}
+			// Pressing a tool keeps the reader's selection and focus where they are.
+			onMouseDown={(event) => event.preventDefault()}
+		>
+			{onOpenThread ? (
+				<Button
+					kind="quiet"
+					className="bots-msg__tool"
+					aria-label="Reply in thread"
+					title="Reply in thread"
+					data-terminay-bot-reply-in-thread={messageKey}
+					onClick={() => onOpenThread(messageKey)}
+				>
+					Reply
+				</Button>
+			) : quotable ? (
+				<Button
+					kind="quiet"
+					className="bots-msg__tool"
+					data-terminay-bot-quote={messageKey}
+					onClick={(event) => request(event, 'quote')}
+				>
+					Quote
+				</Button>
+			) : null}
+			<IconButton
+				icon="more"
+				label="More actions"
+				className="bots-msg__tool"
+				aria-haspopup="menu"
+				aria-expanded={menuOpen}
+				data-terminay-bot-more={messageKey}
+				onClick={(event) => request(event)}
+			/>
 		</div>
 	);
+}
+
+/** Who has replied in a thread, as overlapping faces. */
+function ReplyFaces({
+	summary,
+	bot,
+	bots,
+}: Readonly<{
+	summary: BotThreadSummary;
+	bot: TranscriptBot;
+	bots?: readonly BotProfile[];
+}>) {
+	const replier = (id: string) => (id === bot.id ? bot : guestAuthor(id, bots));
+	return (
+		<span className="bots-replies__faces" aria-hidden="true">
+			{replyFaces(summary, bot.id).map((face) =>
+				face.kind === 'bot' ? (
+					<span
+						key={face.botId}
+						className="bots-replies__bot"
+						title={replier(face.botId).name}
+						data-terminay-bot-thread-replier={face.botId}
+					>
+						<BotAvatar bot={replier(face.botId)} size="sm" />
+					</span>
+				) : (
+					<span key="user" className="bots-replies__you" title="You">
+						<User size={12} aria-hidden />
+					</span>
+				),
+			)}
+		</span>
+	);
+}
+
+/** "3 replies", or "3 replies · new" while the thread is new to this device. */
+function ReplyCount({
+	count,
+	isNew,
+}: Readonly<{ count: number; isNew: boolean }>) {
+	return (
+		<span className="bots-replies__count">
+			{replyCountLabel(count)}
+			{isNew ? ' · new' : ''}
+		</span>
+	);
+}
+
+function replyBarLabel(count: number, isNew: boolean) {
+	return `${replyCountLabel(count)}${isNew ? ', new' : ''}. Open thread`;
 }
 
 /** Under a root with replies: who replied, how many, and when. */
@@ -91,44 +231,23 @@ function ReplyBar({
 }: Readonly<{
 	messageKey: string;
 	thread: TranscriptThread;
-	bot: Pick<BotProfile, 'id' | 'name' | 'colour' | 'avatar' | 'avatarStyle'>;
+	bot: TranscriptBot;
 	/** The server's bots, to draw other bots that replied. */
 	bots?: readonly BotProfile[];
 	onOpenThread: (key: string) => void;
 }>) {
 	const { summary, isNew } = thread;
-	const faces = replyFaces(summary, bot.id);
-	const replier = (id: string) => (id === bot.id ? bot : guestAuthor(id, bots));
 	return (
 		<button
 			type="button"
 			className={isNew ? 'bots-replies bots-replies--new' : 'bots-replies'}
 			data-terminay-bot-thread-replies={summary.replyCount}
 			data-terminay-bot-thread-new={isNew ? 'true' : undefined}
-			aria-label={`${replyCountLabel(summary.replyCount)}${isNew ? ', new' : ''}. Open thread`}
+			aria-label={replyBarLabel(summary.replyCount, isNew)}
 			onClick={() => onOpenThread(messageKey)}
 		>
-			<span className="bots-replies__faces" aria-hidden="true">
-				{faces.map((face) =>
-					face.kind === 'bot' ? (
-						<span
-							key={face.botId}
-							className="bots-replies__bot"
-							title={replier(face.botId).name}
-							data-terminay-bot-thread-replier={face.botId}
-						>
-							<BotAvatar bot={replier(face.botId)} size="sm" />
-						</span>
-					) : (
-						<span key="user" className="bots-replies__you" title="You">
-							<User size={12} aria-hidden />
-						</span>
-					),
-				)}
-			</span>
-			<span className="bots-replies__count">
-				{replyCountLabel(summary.replyCount)}
-			</span>
+			<ReplyFaces summary={summary} bot={bot} bots={bots} />
+			<ReplyCount count={summary.replyCount} isNew={isNew} />
 			<span className="bots-replies__time">
 				Last reply {messageTime(summary.lastReplyAt)}
 			</span>
@@ -137,6 +256,77 @@ function ReplyBar({
 				<ChevronRight size={13} />
 			</span>
 		</button>
+	);
+}
+
+/**
+ * A new thread's reply bar, moved out of its message so it can stick to the
+ * message area's top or bottom edge while its root is out of view. Stuck, it
+ * says which message it belongs to; `transcriptChrome` sets `data-stuck`.
+ */
+function ThreadPin({
+	messageKey,
+	summary,
+	bot,
+	bots,
+	who,
+	at,
+	excerpt,
+	index,
+	count,
+	onOpen,
+}: Readonly<{
+	messageKey: string;
+	summary: BotThreadSummary;
+	bot: TranscriptBot;
+	bots?: readonly BotProfile[];
+	who: string;
+	at: number | undefined;
+	excerpt: string;
+	index: number;
+	count: number;
+	onOpen: (key: string, pin: HTMLElement) => void;
+}>) {
+	const time = transcriptTime(at);
+	return (
+		<div
+			className="bots-pin"
+			data-terminay-bot-thread-root={messageKey}
+			style={{ '--i': index, '--n': count } as CSSProperties}
+		>
+			<button
+				type="button"
+				className="bots-replies bots-replies--new bots-pin__bar"
+				data-terminay-bot-thread-replies={summary.replyCount}
+				data-terminay-bot-thread-new="true"
+				aria-label={`${replyCountLabel(summary.replyCount)}, new, on ${
+					who === 'You' ? 'your message' : `${who}'s message`
+				}${excerpt ? `: ${excerpt}` : ''}. Open thread`}
+				onClick={(event) => {
+					const pin = event.currentTarget.parentElement;
+					if (pin) onOpen(messageKey, pin);
+				}}
+			>
+				<span className="bots-pin__who">{who}</span>
+				{time === undefined ? null : (
+					<span className="bots-pin__time">{messageTime(time)}</span>
+				)}
+				<span className="bots-pin__text">{excerpt}</span>
+				<ReplyFaces summary={summary} bot={bot} bots={bots} />
+				<ReplyCount count={summary.replyCount} isNew />
+				<span className="bots-replies__time">
+					Last reply {messageTime(summary.lastReplyAt)}
+				</span>
+				<span className="bots-replies__open" aria-hidden="true">
+					View thread
+					<ChevronRight size={13} />
+				</span>
+				<span className="bots-pin__arrow" aria-hidden="true">
+					<ArrowUp size={14} className="bots-pin__up" />
+					<ArrowDown size={14} className="bots-pin__down" />
+				</span>
+			</button>
+		</div>
 	);
 }
 
@@ -598,6 +788,10 @@ export type MessageMenuRequest = Readonly<{
 	keyboard: boolean;
 	/** The user's selection, when it lies wholly inside this message's body. */
 	selection?: string;
+	/** The toolbar's More or Quote button: the menu opens joined to it. */
+	anchor?: HTMLElement;
+	/** The toolbar's Quote: quote at once instead of opening the menu. */
+	intent?: 'quote';
 }>;
 
 /** The selection's text when it is non-empty and wholly inside `body`. */
@@ -670,7 +864,16 @@ export const BotTranscript = memo(function BotTranscript({
 	onRevealAction,
 	meta,
 	bots,
+	menuOpenKey,
+	threadOpenKey,
+	onOpenPin,
 }: Readonly<{
+	/** Chat and the thread panel: the message whose menu is open. */
+	menuOpenKey?: string;
+	/** Chat: the root whose thread is open beside it. */
+	threadOpenKey?: string;
+	/** Chat: a new thread's pin was pressed; draws new threads as pins. */
+	onOpenPin?: (key: string, pin: HTMLElement) => void;
 	/** Chat: each message's mentions, hand-over and guest author, by key. */
 	meta?: ReadonlyMap<string, MessageMeta>;
 	/** The server's bots, to name guest authors and mentions; undefined
@@ -733,6 +936,11 @@ export const BotTranscript = memo(function BotTranscript({
 	const activeBlock = [...blocks]
 		.reverse()
 		.find((block) => block.kind === 'agent');
+	// New threads' roots, in order: each draws its reply bar as a pin.
+	const pinKeys =
+		separate && onOpenPin && threads
+			? blocks.map(blockKey).filter((key) => threads.get(key)?.isNew)
+			: [];
 	return (
 		<div
 			ref={containerRef}
@@ -742,25 +950,96 @@ export const BotTranscript = memo(function BotTranscript({
 			{blocks.map((block) => {
 				const key = blockKey(block);
 				const rendered = renderBlock(block);
-				return unread?.key === key && rendered ? (
+				if (!rendered) return null;
+				const pinAt = pinKeys.indexOf(key);
+				// Always a fragment, so a pin coming or going never remounts its row.
+				return (
 					<Fragment key={key}>
-						<div
-							className="bots-unread"
-							ref={unread.ref}
-							data-terminay-bot-unread={unread.count}
-						>
-							<span>
-								{unread.count} new message{unread.count === 1 ? '' : 's'}
-							</span>
-						</div>
+						{unread?.key === key ? (
+							<div
+								className="bots-unread"
+								ref={unread.ref}
+								data-terminay-bot-unread={unread.count}
+							>
+								<span>
+									{unread.count} new message{unread.count === 1 ? '' : 's'}
+								</span>
+							</div>
+						) : null}
 						{rendered}
+						{pinAt >= 0 ? renderPin(block, pinAt, pinKeys.length) : null}
 					</Fragment>
-				) : (
-					rendered
 				);
 			})}
 		</div>
 	);
+	/** What a stuck pin says about its root: author, time and first line. */
+	function renderPin(block: TurnBlock, index: number, count: number) {
+		const key = blockKey(block);
+		const summary = threads?.get(key)?.summary;
+		if (!summary || !onOpenPin) return null;
+		let who = 'You';
+		if (block.kind === 'agent') {
+			const guestId = meta?.get(key)?.authorBotId;
+			who = (guestId ? guestAuthor(guestId, bots) : bot).name;
+		}
+		const { text, attachments } = stored(block);
+		const excerpt = pinExcerpt(text, attachments);
+		return (
+			<ThreadPin
+				messageKey={key}
+				summary={summary}
+				bot={bot}
+				bots={bots}
+				who={who}
+				at={messageTimes?.get(key)}
+				excerpt={excerpt}
+				index={index}
+				count={count}
+				onOpen={onOpenPin}
+			/>
+		);
+	}
+	/** A message's stored text and attachments: the transcript item's text
+	 * carries a bot's images as Markdown, which is neither text to quote nor
+	 * to excerpt. */
+	function stored(block: TurnBlock): {
+		text: string;
+		attachments: readonly { mime: string }[];
+	} {
+		const key = blockKey(block);
+		const message = meta?.get(key);
+		const item = block.kind === 'user' ? block.item : firstMessage(block);
+		return {
+			text: message?.text ?? item?.text ?? '',
+			attachments: message?.attachments ?? item?.attachments ?? [],
+		};
+	}
+	/** A row's attributes: what it is, and whether its menu or thread is open. */
+	function rowProps(key: string) {
+		if (!separate) return {};
+		return {
+			'data-terminay-bot-row': key,
+			'data-menu-open': menuOpenKey === key ? 'true' : undefined,
+			'data-thread-open': threadOpenKey === key ? 'true' : undefined,
+			onPointerEnter: (event: PointerEvent<HTMLElement>) =>
+				placeToolbar(event.currentTarget),
+			onFocus: (event: FocusEvent<HTMLElement>) =>
+				placeToolbar(event.currentTarget),
+		};
+	}
+	function toolbar(key: string, quotable: boolean) {
+		if (!separate || !onMessageMenu) return null;
+		return (
+			<MessageToolbar
+				messageKey={key}
+				quotable={quotable}
+				menuOpen={menuOpenKey === key}
+				onOpenThread={onOpenThread}
+				onMessageMenu={onMessageMenu}
+			/>
+		);
+	}
 	function renderBlock(block: TurnBlock) {
 		if (block.kind === 'actions')
 			return (
@@ -788,15 +1067,10 @@ export const BotTranscript = memo(function BotTranscript({
 					tabIndex={onMessageMenu ? 0 : undefined}
 					onMouseDown={menuHandlers.onMouseDown}
 					onContextMenu={menuHandlers.onContextMenu}
+					{...rowProps(block.item.key)}
 				>
-					{onOpenThread ? (
-						<MessageActions
-							messageKey={block.item.key}
-							onOpenThread={onOpenThread}
-						/>
-					) : null}
 					<span className="bots-msg__you" aria-hidden="true">
-						You
+						{separate ? <User size={16} /> : 'You'}
 					</span>
 					<div className="bots-msg__main">
 						<MessageHead
@@ -841,6 +1115,8 @@ export const BotTranscript = memo(function BotTranscript({
 						/>
 						{replyBar(block.item.key)}
 					</div>
+					{/* Last, so Tab reaches it after the message it acts on. */}
+					{toolbar(block.item.key, stored(block).text.trim() !== '')}
 				</div>
 			);
 		}
@@ -873,15 +1149,14 @@ export const BotTranscript = memo(function BotTranscript({
 		// tool runs and replies, in order. Another bot's post shows that bot.
 		const guestId = separate ? meta?.get(block.key)?.authorBotId : undefined;
 		const author = guestId ? guestAuthor(guestId, bots) : bot;
+		const first = firstMessage(block);
 		return (
 			<div
 				className="bots-msg"
 				key={block.key}
 				data-terminay-bot-guest={guestId}
+				{...rowProps(block.key)}
 			>
-				{onOpenThread && separate ? (
-					<MessageActions messageKey={block.key} onOpenThread={onOpenThread} />
-				) : null}
 				<BotAvatar bot={author} size="sm" />
 				<div className="bots-msg__main bots-msg__turn">
 					<MessageHead who={author.name} at={at} />
@@ -963,12 +1238,17 @@ export const BotTranscript = memo(function BotTranscript({
 					})}
 					{separate ? replyBar(block.key) : null}
 				</div>
+				{/* Last, so Tab reaches it after the message it acts on. */}
+				{first?.key === block.key
+					? toolbar(block.key, stored(block).text.trim() !== '')
+					: null}
 			</div>
 		);
 	}
 	function replyBar(key: string) {
 		const thread = threads?.get(key);
-		return thread && onOpenThread ? (
+		// A new thread's bar is drawn as a pin after the row instead.
+		return thread && onOpenThread && !pinKeys.includes(key) ? (
 			<ReplyBar
 				messageKey={key}
 				thread={thread}
@@ -1061,6 +1341,15 @@ type TurnBlock =
 	| { kind: 'agent'; key: string; parts: AgentPart[] }
 	| { kind: 'other'; item: TranscriptItem }
 	| { kind: 'actions'; key: string; items: BotActionItem[] };
+
+/** A Chat agent block's message: its first part, when that is a post. */
+function firstMessage(block: TurnBlock) {
+	if (block.kind !== 'agent') return undefined;
+	const first = block.parts[0];
+	return first && !Array.isArray(first) && first.kind === 'agent'
+		? first
+		: undefined;
+}
 
 /** A block's key: what the unread divider and React keys use. */
 function blockKey(block: TurnBlock): string {

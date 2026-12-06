@@ -137,6 +137,32 @@ export function replyCountLabel(count: number): string {
 	return `${count} ${count === 1 ? 'reply' : 'replies'}`;
 }
 
+/**
+ * A root's text as one line for a stuck unread-thread pin: Markdown marks
+ * dropped and whitespace collapsed. CSS cuts it with an ellipsis. A root with
+ * no text names what it carries instead.
+ */
+export function pinExcerpt(
+	text: string,
+	attachments: readonly { mime: string }[] = [],
+): string {
+	const line = text
+		.replace(/```[^\n]*\n?/g, ' ')
+		.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+		.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+		.replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/gm, '')
+		.replace(/\*\*|__|~~|`/g, '')
+		.replace(/(^|[\s(])[*_](\S(?:.*?\S)?)[*_](?=[\s).,!?:;]|$)/gm, '$1$2')
+		.replace(/\s+/g, ' ')
+		.trim();
+	if (line) return line;
+	if (attachments.length === 0) return '';
+	const images = attachments.filter((a) => isBotImageMime(a.mime)).length;
+	if (images === attachments.length)
+		return images === 1 ? 'Image' : `${images} images`;
+	return attachments.length === 1 ? 'File' : `${attachments.length} files`;
+}
+
 /** A thread is new to this device when its latest bot reply is past the read position. */
 export function threadIsNew(
 	summary: Pick<BotThreadSummary, 'lastBotReplySequence'> | undefined,
@@ -251,4 +277,6 @@ export function waitingLabel(names: readonly string[]): string | undefined {
 export type MessageMeta = Pick<
 	BotMessage,
 	'authorBotId' | 'mentions' | 'handOver'
->;
+> &
+	/** The stored text and attachments, before images join the text as Markdown. */
+	Partial<Pick<BotMessage, 'text' | 'attachments'>>;

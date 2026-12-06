@@ -46,6 +46,13 @@ import {
 } from './threadModel';
 import { useToolCallsShown } from './toolCallsShown';
 import {
+	pinMetrics,
+	stackHeight,
+	updatePinStuck,
+	useDragSelectGuard,
+	useToolbarFollowsScroll,
+} from './transcriptChrome';
+import {
 	botPaneStyle,
 	useBotPaneRow,
 	useBotPaneWidth,
@@ -159,6 +166,8 @@ export function BotChat({
 		x: number;
 		y: number;
 		keyboard: boolean;
+		/** The toolbar's More: the menu opens joined to it (rule 27). */
+		anchor?: { readonly current: HTMLElement };
 	}>();
 	const composer = useRef<HTMLTextAreaElement | null>(null),
 		threadComposer = useRef<HTMLTextAreaElement | null>(null),
@@ -377,7 +386,10 @@ export function BotChat({
 		if (!here) return;
 		const id = bot.id;
 		setReadThrough(recallBotChatRead(id));
-		setOpenedThreads(new Set());
+		// A thread already open beside Chat stays read.
+		setOpenedThreads(
+			new Set(threadRef.current === undefined ? [] : [threadRef.current]),
+		);
 		jumpPending.current = true;
 		return () => {
 			if (latestRef.current !== undefined)
@@ -500,10 +512,15 @@ export function BotChat({
 					line.getBoundingClientRect().top -
 					viewport.getBoundingClientRect().top +
 					viewport.scrollTop;
-				// The unread-threads band is pinned over the top of the viewport.
-				const band =
-					viewport.querySelector<HTMLElement>('.bots-unread-threads')
-						?.offsetHeight ?? 0;
+				// New threads above the divider will be pinned over the top.
+				const band = stackHeight(
+					[...viewport.querySelectorAll('.bots-pin')].filter(
+						(pin) =>
+							pin.compareDocumentPosition(line) &
+							Node.DOCUMENT_POSITION_FOLLOWING,
+					).length,
+					pinMetrics(viewport),
+				);
 				// Open at the divider only when the unread run would not fit.
 				if (viewport.scrollHeight - top > viewport.clientHeight - band) {
 					pinned.current = false;
@@ -577,25 +594,6 @@ export function BotChat({
 				acknowledged.current = last;
 		});
 	};
-	const openNewThread = (root: string) => {
-		openThread(root);
-		pinned.current = false;
-		const viewport = scroller.current;
-		const message = transcript.current?.querySelector<HTMLElement>(
-			`[data-terminay-message-key="${CSS.escape(root)}"]`,
-		);
-		if (!viewport || !message) return;
-		message.scrollIntoView({ block: 'nearest' });
-		// The band is pinned over the top of the viewport; keep the root clear of it.
-		const band =
-			viewport.querySelector<HTMLElement>('.bots-unread-threads')
-				?.offsetHeight ?? 0;
-		const above =
-			message.getBoundingClientRect().top -
-			viewport.getBoundingClientRect().top -
-			band;
-		if (above < 0) viewport.scrollTop += above;
-	};
 	const recover = async (message: BotMessage, action: 'retry' | 'dismiss') => {
 		if (recovering) return;
 		const view = generation.current,
@@ -648,6 +646,79 @@ export function BotChat({
 		});
 	}, []);
 	const openThread = useCallback((root: string) => setThread(root), []);
+	useDragSelectGuard(scroller);
+	useToolbarFollowsScroll(scroller);
+	// Pins follow scrolling and layout without rendering; see transcriptChrome.
+	// A render that changes what is shown re-checks them before paint.
+	useLayoutEffect(() => {
+		if (scroller.current) updatePinStuck(scroller.current);
+	}, [items, threads, visible]);
+	useEffect(() => {
+		const viewport = scroller.current,
+			content = transcript.current;
+		if (!visible || !viewport || !content) return;
+		let frame = 0;
+		const schedule = () => {
+			if (frame) return;
+			frame = requestAnimationFrame(() => {
+				frame = 0;
+				updatePinStuck(viewport);
+			});
+		};
+		viewport.addEventListener('scroll', schedule, { passive: true });
+		const observer = new ResizeObserver(schedule);
+		observer.observe(viewport);
+		observer.observe(content);
+		return () => {
+			cancelAnimationFrame(frame);
+			viewport.removeEventListener('scroll', schedule);
+			observer.disconnect();
+		};
+	}, [visible]);
+	// A stuck pin's root to bring into view once its thread has opened and
+	// its pin has gone back into it as a plain reply bar.
+	const revealRoot = useRef<string | undefined>(undefined);
+	const openPin = useCallback(
+		(root: string, pin: HTMLElement) => {
+			// Its thread is already open beside Chat: it is read now.
+			if (root === threadRef.current) {
+				setOpenedThreads((current) => new Set(current).add(root));
+				return;
+			}
+			if (pin.dataset.stuck) {
+				revealRoot.current = root;
+				pinned.current = false;
+			}
+			openThread(root);
+		},
+		[openThread],
+	);
+	useLayoutEffect(() => {
+		const root = revealRoot.current,
+			viewport = scroller.current;
+		if (root === undefined || !viewport) return;
+		const row = viewport.querySelector<HTMLElement>(
+			`[data-terminay-bot-row="${CSS.escape(root)}"]`,
+		);
+		if (row?.nextElementSibling?.classList.contains('bots-pin')) return;
+		revealRoot.current = undefined;
+		if (!row) return;
+		updatePinStuck(viewport);
+		const metrics = pinMetrics(viewport);
+		const pins = [...viewport.querySelectorAll('.bots-pin')];
+		const before = pins.filter(
+			(pin) =>
+				row.compareDocumentPosition(pin) & Node.DOCUMENT_POSITION_PRECEDING,
+		).length;
+		const view = viewport.getBoundingClientRect(),
+			box = row.getBoundingClientRect();
+		// Clear of the pins that stay stuck at either edge.
+		const top = view.top + stackHeight(before, metrics),
+			bottom = view.bottom - stackHeight(pins.length - before, metrics);
+		if (box.top < top) viewport.scrollTop -= top - box.top;
+		else if (box.bottom > bottom)
+			viewport.scrollTop += Math.min(box.bottom - bottom, box.top - top);
+	});
 	// Closing hands focus back to the root in the main stream.
 	const closeThread = useCallback(() => {
 		const root = threadRef.current;
@@ -838,11 +909,26 @@ export function BotChat({
 		onDraftChange(appendQuote(draftRef.current, text));
 	};
 	const openMenu = (
-		{ key, element, x, y, keyboard, selection }: MessageMenuRequest,
+		{
+			key,
+			element,
+			x,
+			y,
+			keyboard,
+			selection,
+			anchor,
+			intent,
+		}: MessageMenuRequest,
 		message: BotMessage,
 		inThread: string | undefined,
-	) =>
+	) => {
+		if (intent === 'quote') {
+			const text = quoteMessage(selection ?? message.text);
+			if (text) quote(text, inThread);
+			return;
+		}
 		setMenu({
+			anchor: anchor ? { current: anchor } : undefined,
 			id: key,
 			element,
 			text: message.text,
@@ -855,6 +941,7 @@ export function BotChat({
 			y,
 			keyboard,
 		});
+	};
 	const signIn = () => onConfigure('agent');
 	// The header's bot menu reads these; its handlers always call this
 	// render's functions, and it is told again only when what it shows changes.
@@ -885,6 +972,7 @@ export function BotChat({
 					key={`${menu.id}:${menu.x}:${menu.y}`}
 					x={menu.x}
 					y={menu.y}
+					anchor={menu.anchor}
 					keyboard={{ autoFocus: menu.keyboard }}
 					label="Message actions"
 					onClose={() => setMenu(undefined)}
@@ -981,6 +1069,18 @@ export function BotChat({
 				document.body,
 			)}
 			<div className="bots-chatcol">
+				{/* Each new thread is pinned in place; this says how many there are. */}
+				<div
+					className="bots-visually-hidden"
+					role="status"
+					data-terminay-bot-unread-threads={newThreads.length}
+				>
+					{newThreads.length === 0
+						? ''
+						: newThreads.length === 1
+							? '1 thread with new replies'
+							: `${newThreads.length} threads with new replies`}
+				</div>
 				<div
 					className="bots-scroll bots-msgs"
 					ref={scroller}
@@ -1011,29 +1111,6 @@ export function BotChat({
 							pinned.current = true;
 					}}
 				>
-					{newThreads.length ? (
-						<div
-							className="bots-unread-threads"
-							data-terminay-bot-unread-threads={newThreads.length}
-							role="status"
-						>
-							{/* The words are the way in (rule 63): pressing them opens the
-							 * next thread. Clear all unreads is in the bot's menu. */}
-							<button
-								type="button"
-								className="bots-unread-threads__open"
-								data-terminay-bot-unread-threads-open="true"
-								onClick={() => {
-									const next = newThreads[0];
-									if (next !== undefined) openNewThread(next);
-								}}
-							>
-								{newThreads.length === 1
-									? '1 thread with new replies'
-									: `${newThreads.length} threads with new replies`}
-							</button>
-						</div>
-					) : null}
 					<BotHistoryEdge
 						sentinel={sentinel}
 						more={!!older}
@@ -1068,6 +1145,9 @@ export function BotChat({
 						threads={threads}
 						onRevealAction={revealAction}
 						onOpenThread={openThread}
+						onOpenPin={openPin}
+						menuOpenKey={menu && !menu.inThread ? menu.id : undefined}
+						threadOpenKey={thread}
 						onMessageMenu={(request) => {
 							const message = messages.get(request.key);
 							if (message) openMenu(request, message, undefined);
@@ -1131,6 +1211,7 @@ export function BotChat({
 					onMessageMenu={(request, message) =>
 						openMenu(request, message, thread)
 					}
+					menuOpenKey={menu?.inThread === thread ? menu.id : undefined}
 					onPosted={posted}
 					onSignIn={signIn}
 				/>
