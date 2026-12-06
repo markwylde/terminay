@@ -2,7 +2,7 @@
 
 ### Requirement: OpenCode runs with a private server in Terminay terminals
 
-The built-in agents extension SHALL declare a terminal command default for the command `opencode` that names no harness, so it applies whether or not the OpenCode harness is switched on. It SHALL apply only when opencode is found on the server account and the installed opencode's `--help` lists `--standalone` as an option. It SHALL then report the argument `--standalone` and, as first-argument exceptions, every subcommand and alias the help lists except `run` and `mini`, plus `--server`. Otherwise it SHALL report that it does not apply.
+The built-in agents extension SHALL declare a terminal command default for the command `opencode` that names no harness, so it applies whether or not the OpenCode harness is switched on. It SHALL apply only when opencode is found on the server account and the installed opencode's `--help` lists `--standalone` itself as an option, not only a longer option starting with it. It SHALL then report the argument `--standalone` and, as first-argument exceptions, the subcommands opencode 2.4.2 refuses it before (`upgrade`, `update`, `uninstall`, `acp`, `debug`, `mcp`, `plugin`, `service`, `pair` and `serve`) whether or not the help lists them, every other subcommand and alias the help lists except `run` and `mini`, and `--server`. A wrapped description line in the help SHALL NOT be read as a subcommand. Otherwise it SHALL report that it does not apply.
 
 #### Scenario: Supporting opencode installed
 
@@ -16,8 +16,8 @@ The built-in agents extension SHALL declare a terminal command default for the c
 
 #### Scenario: Subcommands keep working
 
-- **WHEN** the installed opencode's help lists the subcommands `upgrade, update`, `serve`, `run` and `mini`
-- **THEN** the default's exceptions are `upgrade`, `update`, `serve` and `--server`, and `opencode upgrade` runs without `--standalone`
+- **WHEN** the installed opencode's help lists the subcommands `upgrade, update`, `stats`, `run` and `mini`
+- **THEN** the default's exceptions are the known refusing subcommands, then `stats`, then `--server`, and `opencode upgrade` and `opencode debug config` run without `--standalone`
 
 #### Scenario: opencode without the option
 

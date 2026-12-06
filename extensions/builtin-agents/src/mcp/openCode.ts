@@ -173,11 +173,11 @@ export async function inspectOpenCodeRegistration(
 	const result = await readConfig(resolution.path);
 	if ('error' in result) return { state: 'unavailable', message: result.error };
 	const legacy = legacyServerEntry(result.config);
-	if (legacy !== undefined)
-		return carriesCapability(legacy)
-			? capabilityChanged()
-			: legacyEntryUnavailable(resolution.path);
 	const existing = result.config.mcp?.[SERVER_KEY];
+	// A capability in either entry overrides every terminal's own.
+	if (carriesCapability(legacy) || carriesCapability(existing))
+		return capabilityChanged();
+	if (legacy !== undefined) return legacyEntryUnavailable(resolution.path);
 	if (existing === undefined) return { state: 'not-installed' };
 	if (carriesCapability(existing)) return capabilityChanged();
 	return isDeepStrictEqual(existing, openCodeEntry(server))
@@ -212,11 +212,15 @@ export async function installOpenCode(
 		const config = result.config;
 		const legacy = legacyServerEntry(config);
 		if (legacy !== undefined) {
-			if (!carriesCapability(legacy)) return legacyEntryActionResult(path);
+			const stable = config.mcp?.[SERVER_KEY];
+			if (!carriesCapability(legacy) && !carriesCapability(stable))
+				return legacyEntryActionResult(path);
 			// A capability is removed even from a layout Terminay otherwise
-			// leaves for the user to review.
+			// leaves for the user to review, and from a stable entry beside it.
 			(config.mcp?.servers as Record<string, unknown>)[SERVER_KEY] =
 				withoutCapability(legacy);
+			if (stable !== undefined && config.mcp !== undefined)
+				config.mcp[SERVER_KEY] = withoutCapability(stable);
 			await writeConfig(path, config);
 			return {
 				ok: true,
@@ -304,8 +308,16 @@ export async function uninstallOpenCode(
 		}
 		if (
 			server !== undefined &&
-			!isDeepStrictEqual(mcp[SERVER_KEY], openCodeEntry(server))
+			!isDeepStrictEqual(
+				withoutCapability(mcp[SERVER_KEY]),
+				openCodeEntry(server),
+			)
 		) {
+			if (carriesCapability(mcp[SERVER_KEY])) {
+				// The rest is left for review, but never the capability.
+				mcp[SERVER_KEY] = withoutCapability(mcp[SERVER_KEY]);
+				await writeConfig(path, result.config);
+			}
 			return changedEntryResult(path);
 		}
 

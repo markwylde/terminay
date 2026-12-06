@@ -40,7 +40,10 @@ async function runInNewTerminal(page: Page, command: string): Promise<Locator> {
  * Open terminals until one starts after the extension has answered: the
  * answer is never awaited at launch, so the first terminals may predate it.
  */
-async function terminalWithDefaults(page: Page): Promise<string> {
+async function terminalWithDefaults(
+	page: Page,
+	{ opencode = false }: { opencode?: boolean } = {},
+): Promise<string> {
 	let sessionId = '';
 	await expect(async () => {
 		sessionId = await createTerminal(page);
@@ -50,7 +53,21 @@ async function terminalWithDefaults(page: Page): Promise<string> {
 			.poll(() => terminalText(panel), { timeout: 5_000 })
 			.toContain('FAKE-CODEX ARGS:');
 		expect(await terminalText(panel)).toContain(WITH_DEFAULT);
-	}).toPass({ timeout: 60_000, intervals: [1_000] });
+		if (opencode) {
+			// opencode's default is probed separately, and may answer later.
+			await runShellCommand(
+				page,
+				'type opencode | head -1 | sed "s/^/TYPE-OPENCODE /"',
+				sessionId,
+			);
+			await expect
+				.poll(() => terminalText(panel), { timeout: 5_000 })
+				.toContain('TYPE-OPENCODE ');
+			expect(await terminalText(panel)).toContain(
+				'TYPE-OPENCODE opencode is a function',
+			);
+		}
+	}).toPass({ timeout: opencode ? 30_000 : 60_000, intervals: [1_000] });
 	return sessionId;
 }
 
@@ -195,7 +212,7 @@ test('two opencode terminals each reach Terminay MCP as their own terminal', asy
 	mainWindow,
 	userDataDir,
 }) => {
-	test.setTimeout(180_000);
+	test.setTimeout(240_000);
 	const script = path.join(userDataDir, 'create-workflow.mjs');
 	await writeFile(script, CREATE_WORKFLOW_SCRIPT);
 	const seen: { name: string; args: string; workflow: string }[] = [];
@@ -203,10 +220,12 @@ test('two opencode terminals each reach Terminay MCP as their own terminal', asy
 	// workflow, then its opencode asks for "the terminal you are running in",
 	// as an agent does. The first opencode starts the shared service.
 	for (const name of ['Workflow-A', 'Workflow-B']) {
-		const sessionId = await terminalWithDefaults(mainWindow);
+		// Prefer a terminal that already has opencode's default. Without one
+		// (as before #943 was fixed) carry on, so the assertions below say why.
+		const sessionId = await terminalWithDefaults(mainWindow, {
+			opencode: true,
+		}).catch(() => terminalWithDefaults(mainWindow));
 		const panel = terminalPanelForSession(mainWindow, sessionId);
-		// terminalWithDefaults waits for codex's default; opencode's resolves in
-		// the same pass, from the same kind of --help probe.
 		await runShellCommand(
 			mainWindow,
 			`clear; '${process.execPath}' '${script}' ${name}`,

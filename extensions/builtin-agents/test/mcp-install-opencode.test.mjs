@@ -331,6 +331,49 @@ test('OpenCode removes a persisted token from a customised entry even when it re
 	});
 });
 
+test('OpenCode removes a capability from a stable entry beside a mcp.servers entry', async () => {
+	await withHome(async (home) => {
+		const path = getOpenCodeConfigPath(home);
+		await mkdir(join(home, '.config', 'opencode'), { recursive: true });
+		await writeFile(
+			path,
+			`${JSON.stringify({ mcp: { servers: { terminay: { type: 'local', command: ['/x'] } }, terminay: { ...expectedEntry, environment: { ...expectedEntry.environment, TERMINAY_CONTROL_TOKEN: PERSISTED_TOKEN } } } }, null, 2)}\n`,
+		);
+		assert.equal((await inspectOpenCodeRegistration(server, home)).state, 'changed');
+		const result = await installOpenCode(server, home);
+		assert.equal(result.ok, true);
+		assert.match(result.message, /incompatible mcp\.servers layout/u);
+		const written = JSON.parse(await readFile(path, 'utf8'));
+		assert.deepEqual(written.mcp.terminay, expectedEntry);
+		assert.deepEqual(written.mcp.servers.terminay, { type: 'local', command: ['/x'] });
+		assert.equal(
+			(await inspectOpenCodeRegistration(server, home)).state,
+			'unavailable',
+		);
+	});
+});
+
+test('OpenCode removal takes a registration that carries a capability, and never leaves one behind', async () => {
+	await withHome(async (home) => {
+		const path = getOpenCodeConfigPath(home);
+		await mkdir(join(home, '.config', 'opencode'), { recursive: true });
+		const leaky = { ...expectedEntry, environment: { ...expectedEntry.environment, TERMINAY_CONTROL_TOKEN: PERSISTED_TOKEN } };
+		await writeFile(path, `${JSON.stringify({ mcp: { terminay: leaky } }, null, 2)}\n`);
+		const removed = await uninstallOpenCode(server, home);
+		assert.equal(removed.ok, true);
+		assert.equal('terminay' in JSON.parse(await readFile(path, 'utf8')).mcp, false);
+
+		const custom = { type: 'local', command: ['/custom'], environment: { TERMINAY_CONTROL_TOKEN: PERSISTED_TOKEN } };
+		await writeFile(path, `${JSON.stringify({ mcp: { terminay: custom } }, null, 2)}\n`);
+		const refused = await uninstallOpenCode(server, home);
+		assert.equal(refused.ok, false);
+		assert.deepEqual(JSON.parse(await readFile(path, 'utf8')).mcp.terminay, {
+			type: 'local',
+			command: ['/custom'],
+		});
+	});
+});
+
 test('OpenCode never writes a control token from the Terminay launch contract', async () => {
 	await withHome(async (home) => {
 		const path = getOpenCodeConfigPath(home);

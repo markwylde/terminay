@@ -319,8 +319,11 @@ test('an opencode whose help lists --standalone gets it, except before its subco
 				'update',
 				'uninstall',
 				'acp',
+				'debug',
 				'mcp',
+				'plugin',
 				'service',
+				'pair',
 				'serve',
 				'--server',
 			],
@@ -328,8 +331,30 @@ test('an opencode whose help lists --standalone gets it, except before its subco
 	);
 });
 
-test('the opencode exceptions skip odd names and stay bounded', () => {
-	assert.deepEqual(openCodeExceptions('no subcommands here'), ['--server']);
+const KNOWN_REFUSING = [
+	'upgrade',
+	'update',
+	'uninstall',
+	'acp',
+	'debug',
+	'mcp',
+	'plugin',
+	'service',
+	'pair',
+	'serve',
+];
+
+test('the opencode exceptions keep the known refusing subcommands, skip wrapped lines, and stay bounded', () => {
+	assert.deepEqual(openCodeExceptions('no subcommands here'), [
+		...KNOWN_REFUSING,
+		'--server',
+	]);
+	assert.deepEqual(
+		openCodeExceptions(
+			'SUBCOMMANDS\n  stats    Show usage\n           statistics\n  run      Run\n',
+		),
+		[...KNOWN_REFUSING, 'stats', '--server'],
+	);
 	const many = Array.from({ length: 100 }, (_, index) => `  sub${index}    x`);
 	const help = `SUBCOMMANDS\n  $(boom)    x\n  run    x\n${many.join('\n')}\n\nMORE\n  late    x\n`;
 	const exceptions = openCodeExceptions(help);
@@ -342,7 +367,8 @@ test('the opencode exceptions skip odd names and stay bounded', () => {
 
 test('an opencode without --standalone, or a failed check, does not apply', async (t) => {
 	const home = await root(t);
-	await opencode(home, printing('FLAGS\n  --continue, -c\n'));
+	// A longer flag that starts the same way is not --standalone.
+	await opencode(home, printing('FLAGS\n  --standalone-ui\n  --continue, -c\n'));
 	const harness = await harnessWith(t, home);
 	const unsupported = await harness.resolveCommandDefault(
 		OPENCODE_COMMAND_DEFAULT_ID,

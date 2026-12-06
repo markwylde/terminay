@@ -186,9 +186,25 @@ export const OPENCODE_STANDALONE_ARGS: readonly string[] = Object.freeze([
 	'--standalone',
 ]);
 
-const STANDALONE_OPTION = /^\s*--standalone\b/mu;
+const STANDALONE_OPTION = /^\s*--standalone(?![\w-])/mu;
 /** Subcommands that start an agent, and so need a private server. */
 const OPENCODE_AGENT_SUBCOMMANDS: ReadonlySet<string> = new Set(['run', 'mini']);
+/**
+ * Subcommands opencode 2.4.2 was seen to refuse `--standalone` before, kept
+ * even when a build's help leaves them out.
+ */
+const OPENCODE_REFUSING_SUBCOMMANDS: readonly string[] = Object.freeze([
+	'upgrade',
+	'update',
+	'uninstall',
+	'acp',
+	'debug',
+	'mcp',
+	'plugin',
+	'service',
+	'pair',
+	'serve',
+]);
 const OPENCODE_SERVER_OPTION = '--server';
 
 export type OpenCodeCommandDefaultOptions = {
@@ -197,13 +213,15 @@ export type OpenCodeCommandDefaultOptions = {
 };
 
 /**
- * The subcommands and aliases listed under `SUBCOMMANDS` in opencode's help,
- * other than those that start an agent, then `--server`. Names that are not
- * plain words are skipped, and the list is bounded.
+ * The subcommands opencode 2.4.2 refuses `--standalone` before, then the other
+ * subcommands and aliases listed under `SUBCOMMANDS` in opencode's help except
+ * those that start an agent, then `--server`. Names that are not plain words
+ * and wrapped description lines are skipped, and the list is bounded.
  */
 export function openCodeExceptions(help: string): string[] {
 	const names: string[] = [];
 	let inSection = false;
+	let indent: number | undefined;
 	for (const line of help.split(/\r?\n/u)) {
 		if (/^SUBCOMMANDS\s*$/u.test(line)) {
 			inSection = true;
@@ -212,6 +230,10 @@ export function openCodeExceptions(help: string): string[] {
 		if (!inSection) continue;
 		// The section ends at a blank line or the next heading.
 		if (!/^\s+\S/u.test(line)) break;
+		// A description wrapped onto its own line is indented further.
+		const lineIndent = line.length - line.trimStart().length;
+		indent ??= lineIndent;
+		if (lineIndent !== indent) continue;
 		const column = line.trim().split(/\s{2,}/u)[0] ?? '';
 		for (const name of column.split(/,\s*/u)) {
 			if (
@@ -222,8 +244,12 @@ export function openCodeExceptions(help: string): string[] {
 				names.push(name);
 		}
 	}
+	const exceptions = [
+		...OPENCODE_REFUSING_SUBCOMMANDS,
+		...names.filter((name) => !OPENCODE_REFUSING_SUBCOMMANDS.includes(name)),
+	];
 	return [
-		...names.slice(0, EXTENSION_LIMITS.commandDefaultExceptions - 1),
+		...exceptions.slice(0, EXTENSION_LIMITS.commandDefaultExceptions - 1),
 		OPENCODE_SERVER_OPTION,
 	];
 }

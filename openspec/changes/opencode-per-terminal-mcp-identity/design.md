@@ -40,6 +40,10 @@ The repository owner approved the fix in chat: launch opencode per terminal with
 - [opencode in Terminay terminals no longer shares sessions with the background service] → Accepted by the owner, as for Codex.
 - [opencode persists the token again later] → A token in `environment` would override the inherited one, so status shows changed and repair removes it.
 
+- **Windows** → The agent locator does not try `PATHEXT` suffixes, so it finds no `opencode.exe`, and the default does not apply on Windows servers. The same is true of the Codex and Claude defaults today. Windows support for command defaults is a separate change; the PowerShell integration still honours exceptions, so a future locator fix needs nothing more here.
+- **Help drift** → A subcommand hidden from a later help still refuses `--standalone`, so the subcommands opencode 2.4.2 refuses are always exceptions, whatever the help lists.
+- **API version** → `exceptFirstArguments` is a contract addition, so the extension API moves to 3.10 and the built-in agents extension requires `^3.10.0`.
+
 ## Migration Plan
 
 None. New terminals pick the default up once the extension resolves it. The persisted token is removed when the user installs or repairs the OpenCode registration from Settings, which shows the entry as changed.
