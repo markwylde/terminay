@@ -166,8 +166,12 @@ const AGENTS = [
 	},
 ];
 
-async function open(scenario, viewport = { width: 1280, height: 820 }) {
-	const page = await browser.newPage({ viewport });
+async function open(
+	scenario,
+	viewport = { width: 1280, height: 820 },
+	device = {},
+) {
+	const page = await browser.newPage({ viewport, ...device });
 	page.setDefaultTimeout(10_000);
 	await page.setContent(`
 		<style>html, body, #root { width: 100%; height: 100%; margin: 0; background: #1a1c20; font-family: sans-serif; }${css}</style>
@@ -703,7 +707,9 @@ test('Copy from another bot lists only bots with that token saved', async () => 
 		assert.deepEqual(names, ['Owl']);
 		await page.keyboard.press('Escape');
 		await pick(page, 'Signs in with', 'ANTHROPIC_API_KEY');
-		const without = page.locator('[data-terminay-bot-token="ANTHROPIC_API_KEY"]');
+		const without = page.locator(
+			'[data-terminay-bot-token="ANTHROPIC_API_KEY"]',
+		);
 		await without.waitFor();
 		assert.equal(
 			await without
@@ -1359,7 +1365,9 @@ test('Environment › Overview settings: default proxy, limits and idle stop sav
 			0,
 		);
 		await cpus.press('Tab');
-		const limitsState = settings.locator('[data-terminay-bot-env-limits-state]');
+		const limitsState = settings.locator(
+			'[data-terminay-bot-env-limits-state]',
+		);
 		assert.equal(
 			await limitsState.getAttribute('data-terminay-bot-env-limits-state'),
 			'unsaved',
@@ -1402,7 +1410,10 @@ test('Environment › Overview settings: default proxy, limits and idle stop sav
 		await page.waitForFunction(
 			() => window.__calls.filter((c) => c.op === 'setSettings').length === 3,
 		);
-		assert.equal((await calls(page, 'setSettings'))[2].args[0].limits.pids, 256);
+		assert.equal(
+			(await calls(page, 'setSettings'))[2].args[0].limits.pids,
+			256,
+		);
 		assert.equal(
 			await pids.evaluate((field) => field === document.activeElement),
 			true,
@@ -2525,7 +2536,11 @@ test('the session being read follows the bot while a list read is still out', as
 								permission: {
 									id: 'p9',
 									options: [
-										{ optionId: 'allow', name: 'Allow once', kind: 'allow_once' },
+										{
+											optionId: 'allow',
+											name: 'Allow once',
+											kind: 'allow_once',
+										},
 									],
 									toolCall: { title: 'Edit deploy.sh' },
 								},
@@ -4629,7 +4644,10 @@ test('generic source editor groups fields, preserves a narrow draft, and tests w
 		await page.locator('[data-terminay-bot-trigger-new]').click();
 		const editor = page.locator('[data-terminay-bot-trigger-editor]');
 		// Escape closes the open list of sources, not the editor under it.
-		const source = editor.getByRole('combobox', { name: 'Source', exact: true });
+		const source = editor.getByRole('combobox', {
+			name: 'Source',
+			exact: true,
+		});
 		await source.click();
 		await page.getByRole('option', { name: /Command result/ }).waitFor();
 		await page.keyboard.press('Escape');
@@ -4798,7 +4816,9 @@ test('a narrow Triggers page shows quiet closed cards that open one at a time', 
 					await page
 						.locator(hidden)
 						.evaluateAll((all) =>
-							all.filter((el) => el.getBoundingClientRect().height > 0).map(String),
+							all
+								.filter((el) => el.getBoundingClientRect().height > 0)
+								.map(String),
 						),
 					[],
 					hidden,
@@ -4830,7 +4850,9 @@ test('a narrow Triggers page shows quiet closed cards that open one at a time', 
 				assert.deepEqual(await outside(), [], `${width}px ${id} open`);
 				assert.equal(
 					await page
-						.locator('[data-terminay-bot-trigger-details][aria-expanded="true"]')
+						.locator(
+							'[data-terminay-bot-trigger-details][aria-expanded="true"]',
+						)
 						.count(),
 					1,
 					'one card is open',
@@ -4839,16 +4861,21 @@ test('a narrow Triggers page shows quiet closed cards that open one at a time', 
 				await shot(page, `triggers-cards-${width}-${id}`);
 			}
 			await details('tr4').click();
-			assert.equal(await page
-						.locator('[data-terminay-bot-trigger-details][aria-expanded="true"]')
-						.count(), 0);
+			assert.equal(
+				await page
+					.locator('[data-terminay-bot-trigger-details][aria-expanded="true"]')
+					.count(),
+				0,
+			);
 		}
 		// Coming up: the next firing, then all of them on one line each.
 		const firings = page.locator('[data-terminay-bot-upcoming-strip] li');
 		assert.equal(
-			(await firings.evaluateAll((all) =>
-				all.filter((el) => el.getBoundingClientRect().height > 0),
-			)).length,
+			(
+				await firings.evaluateAll((all) =>
+					all.filter((el) => el.getBoundingClientRect().height > 0),
+				)
+			).length,
 			1,
 		);
 		await page.getByRole('button', { name: 'Show all' }).click();
@@ -5555,11 +5582,11 @@ async function addImages(page, specs) {
 			const parts = spec.turned
 				? [blob.slice(0, 2), exif, blob.slice(2)]
 				: spec.broken
-				? [
-						new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-						new Uint8Array(spec.pad),
-					]
-				: [blob, new Uint8Array(spec.pad ?? 0)];
+					? [
+							new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+							new Uint8Array(spec.pad),
+						]
+					: [blob, new Uint8Array(spec.pad ?? 0)];
 			data.items.add(new File(parts, spec.name, { type: blob.type }));
 		}
 		const input = document.querySelector('[data-terminay-bot-attach-input]');
@@ -5696,9 +5723,7 @@ test('a large original is sent as it is, and each image is answered alone', asyn
 test('an image that cannot be decoded keeps asking with an error', async () => {
 	const page = await open(TAB());
 	try {
-		await addImages(page, [
-			{ name: 'broken.png', broken: true, pad: 3 * MIB },
-		]);
+		await addImages(page, [{ name: 'broken.png', broken: true, pad: 3 * MIB }]);
 		await page.locator('[data-terminay-bot-image-resize]').click();
 		await choiceOf(page).getByRole('alert').waitFor();
 		assert.equal(
@@ -5868,8 +5893,8 @@ test('the images of a message are read one at a time', async () => {
 	}
 });
 
-
-test('a band pinned flush above Chat counts threads with new replies, and pressing its words opens the next one', async () => {
+/** Two threads with new replies, under m37 and m39, with filler after them. */
+function pinnedThreads() {
 	const thread = (sequence) => ({
 		replyCount: 1,
 		lastReplyAt: 0,
@@ -5877,73 +5902,638 @@ test('a band pinned flush above Chat counts threads with new replies, and pressi
 		lastBotReplySequence: sequence,
 		authors: ['bot'],
 	});
-	// Enough history to scroll, with the two threads near the end.
+	// m1–m38, then the roots m39 and m41, then m43–m54; the first page (the
+	// last 25) holds the tall messages before the roots too.
 	const rows = [];
-	for (let index = 0; index < 36; index += 1)
-		rows.push({
-			author: index % 2 ? 'bot' : 'user',
-			text: `Earlier message ${index}. `.repeat(6),
-		});
+	for (let index = 0; index < 30; index += 1)
+		rows.push({ author: index % 2 ? 'bot' : 'user', text: `Earlier ${index}` });
+	for (let index = 0; index < 8; index += 1)
+		rows.push({ author: 'bot', text: `Before message ${index}. `.repeat(40) });
 	rows.push(
-		{ author: 'user', text: 'First question', thread: thread(41) },
+		{
+			author: 'user',
+			text: 'First **question** about `docs`',
+			thread: thread(55),
+		},
 		{ author: 'bot', text: 'First answer' },
-		{ author: 'user', text: 'Second question', thread: thread(42) },
+		{ author: 'user', text: 'Second question', thread: thread(56) },
 		{ author: 'bot', text: 'Second answer' },
-		{ author: 'bot', threadId: 'm37', text: 'A reply in the first thread' },
-		{ author: 'bot', threadId: 'm39', text: 'A reply in the second thread' },
+	);
+	for (let index = 0; index < 12; index += 1)
+		rows.push({ author: 'bot', text: `Later message ${index}. `.repeat(10) });
+	rows.push(
+		{ author: 'bot', threadId: 'm39', text: 'A reply in the first thread' },
+		{ author: 'bot', threadId: 'm41', text: 'A reply in the second thread' },
 	);
 	// This device last left Chat after the top-level messages.
-	const page = await open(
-		TAB({ messages: { [BIRD]: rows }, botReads: { [BIRD]: 40 } }),
-	);
-	try {
-		const band = page.locator('[data-terminay-bot-unread-threads]');
-		await band.waitFor();
-		assert.equal(await band.getAttribute('role'), 'status');
-		// The words are the band's one control (rule 63): no Open, no Mark all read.
-		const words = band.getByRole('button', {
-			name: '2 threads with new replies',
-			exact: true,
-		});
-		assert.equal(await band.getByRole('button').count(), 1);
-		await words.waitFor();
-		// Flush with the top of the scroller and as wide as it, wherever it is
-		// scrolled: nothing in the transcript shows above it (rule 63).
-		for (const to of [0, 5, 1e6, 300]) {
-			const at = await page.evaluate((to) => {
-				const scroller = document.querySelector('.bots-msgs');
-				scroller.scrollTop = to;
-				const box = scroller.getBoundingClientRect();
-				const pinned = document
-					.querySelector('[data-terminay-bot-unread-threads]')
-					.getBoundingClientRect();
-				return {
-					top: pinned.top - box.top,
-					left: pinned.left - box.left,
-					right: box.left + scroller.clientWidth - pinned.right,
-				};
-			}, to);
-			assert.deepEqual(at, { top: 0, left: 0, right: 0 }, `scrolled to ${to}`);
-		}
-		await shot(page, 'unread-threads-band');
+	return TAB({ messages: { [BIRD]: rows }, botReads: { [BIRD]: 54 } });
+}
 
-		// Pressing the words shows the next thread; the band counts one fewer.
-		await words.click();
+/** A scroll position with the row `key` just below the view. */
+const below = (page, key) =>
+	page.evaluate((key) => {
+		const scroller = document.querySelector('.bots-msgs');
+		const row = scroller.querySelector(`[data-terminay-bot-row="${key}"]`);
+		return (
+			scroller.scrollTop +
+			row.getBoundingClientRect().top -
+			scroller.getBoundingClientRect().top -
+			scroller.clientHeight +
+			-40
+		);
+	}, key);
+
+/** Each pin's root, stuck state and box against the scroller's edges. */
+const pinBoxes = (page, to) =>
+	page.evaluate((to) => {
+		const scroller = document.querySelector('.bots-msgs');
+		if (to !== undefined) scroller.scrollTop = to;
+		scroller.dispatchEvent(new Event('scroll'));
+		return new Promise((resolve) =>
+			requestAnimationFrame(() =>
+				requestAnimationFrame(() => {
+					const box = scroller.getBoundingClientRect();
+					resolve(
+						[...document.querySelectorAll('.bots-pin')].map((pin) => {
+							const at = pin.getBoundingClientRect();
+							const row = pin.previousElementSibling.getBoundingClientRect();
+							return {
+								root: pin.getAttribute('data-terminay-bot-thread-root'),
+								stuck: pin.getAttribute('data-stuck'),
+								top: Math.round(at.top - box.top),
+								bottom: Math.round(box.bottom - at.bottom),
+								left: Math.round(at.left - box.left),
+								right: Math.round(box.left + scroller.clientWidth - at.right),
+								underRow: Math.round(at.top - row.bottom),
+								height: Math.round(at.height),
+							};
+						}),
+					);
+				}),
+			),
+		);
+	}, to);
+
+test('each thread with new replies pins its reply bar to the edge its root is past, and settles under the root in view', async () => {
+	const page = await open(pinnedThreads());
+	try {
+		// The count is said, not drawn: there is no band.
+		const status = page.locator('[data-terminay-bot-unread-threads]');
+		await status.waitFor({ state: 'attached' });
+		assert.equal(await status.getAttribute('role'), 'status');
+		assert.equal(await status.textContent(), '2 threads with new replies');
+		assert.equal(await page.locator('.bots-unread-threads').count(), 0);
+		await page.locator('.bots-pin').nth(1).waitFor();
+
+		// Scrolled past both roots: stacked at the top in root order, flush.
+		const atEnd = await pinBoxes(page, 1e6);
+		assert.deepEqual(
+			atEnd.map(({ root, stuck }) => [root, stuck]),
+			[
+				['m39', 'top'],
+				['m41', 'top'],
+			],
+		);
+		const h = atEnd[0].height;
+		assert.ok(h >= 32, `a pin is at least a hit target tall: ${h}`);
+		assert.deepEqual(
+			atEnd.map(({ top, left, right }) => ({ top, left, right })),
+			[
+				{ top: 0, left: 0, right: 0 },
+				{ top: h, left: 0, right: 0 },
+			],
+		);
+		// Stuck, it says which message: author, its first line, the count, an up arrow.
+		const first = page.locator(
+			'.bots-pin[data-terminay-bot-thread-root="m39"]',
+		);
+		assert.equal(await first.locator('.bots-pin__who').textContent(), 'You');
+		assert.equal(
+			await first.locator('.bots-pin__text').textContent(),
+			'First question about docs',
+		);
+		assert.equal(
+			await first.locator('.bots-replies__count').textContent(),
+			'1 reply · new',
+		);
+		assert.ok(await first.locator('.bots-pin__up').isVisible());
+		assert.ok(!(await first.locator('.bots-pin__down').isVisible()));
+		await shot(page, 'unread-thread-pins-top');
+
+		// Scrolled above both roots: stacked at the bottom, later root lowest.
+		const atTop = await pinBoxes(page, await below(page, 'm39'));
+		assert.deepEqual(
+			atTop.map(({ root, stuck, bottom }) => [root, stuck, bottom]),
+			[
+				['m39', 'bottom', h],
+				['m41', 'bottom', 0],
+			],
+		);
+		assert.ok(await first.locator('.bots-pin__down').isVisible());
+		await shot(page, 'unread-thread-pins-bottom');
+
+		// With the roots in view, each pin is its root's reply bar, under it.
+		await page.evaluate(() =>
+			document
+				.querySelector('.bots-msgs [data-terminay-bot-row="m39"]')
+				.scrollIntoView({ block: 'center' }),
+		);
+		const settled = await pinBoxes(page);
+		for (const pin of settled) {
+			assert.equal(pin.stuck, null, `${pin.root} is settled`);
+			assert.equal(pin.underRow, 0, `${pin.root} sits under its row`);
+		}
+		assert.ok(!(await first.locator('.bots-pin__who').isVisible()));
+		await shot(page, 'unread-thread-pins-settled');
+	} finally {
+		await page.close();
+	}
+});
+
+test('pressing a stuck pin opens its thread and brings its root clear of the pins still stuck', async () => {
+	const page = await open(pinnedThreads());
+	try {
+		await page.locator('.bots-pin').nth(1).waitFor();
+		const atEnd = await pinBoxes(page, 1e6);
+		const h = atEnd[0].height;
+		// The later root's pin, under the earlier one at the top.
 		await page
-			.locator('[data-terminay-bot-thread]')
-			.getByText('A reply in the first thread', { exact: true })
-			.waitFor();
-		await band
-			.getByRole('button', { name: '1 thread with new replies', exact: true })
-			.waitFor();
-		await band
-			.getByRole('button', { name: '1 thread with new replies', exact: true })
+			.locator('.bots-pin[data-terminay-bot-thread-root="m41"] button')
 			.click();
 		await page
 			.locator('[data-terminay-bot-thread]')
 			.getByText('A reply in the second thread', { exact: true })
 			.waitFor();
-		await band.waitFor({ state: 'detached' });
+		await page
+			.locator('[data-terminay-bot-unread-threads]')
+			.filter({ hasText: '1 thread with new replies' })
+			.waitFor({ state: 'attached' });
+		// Its pin went back into the row as a plain reply bar.
+		await page
+			.locator('.bots-pin[data-terminay-bot-thread-root="m41"]')
+			.waitFor({ state: 'detached' });
+		const row = page.locator('.bots-msgs [data-terminay-bot-row="m41"]');
+		assert.equal(await row.getAttribute('data-thread-open'), 'true');
+		const bar = row.locator('[data-terminay-bot-thread-replies]');
+		assert.equal(await bar.getAttribute('data-terminay-bot-thread-new'), null);
+		assert.equal(await bar.textContent().then((t) => t.includes('new')), false);
+		const clear = await page.evaluate(() => {
+			const scroller = document.querySelector('.bots-msgs');
+			return (
+				document
+					.querySelector('.bots-msgs [data-terminay-bot-row="m41"]')
+					.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+			);
+		});
+		assert.ok(clear >= h - 1, `m41 is below m39's stuck pin: ${clear}`);
+		const [rest] = await pinBoxes(page);
+		assert.deepEqual([rest.root, rest.stuck], ['m39', 'top']);
+	} finally {
+		await page.close();
+	}
+});
+
+test('pressing a bottom pin brings its root and reply bar above the pin still stuck below', async () => {
+	const page = await open(pinnedThreads());
+	try {
+		await page.locator('.bots-pin').nth(1).waitFor();
+		const atTop = await pinBoxes(page, await below(page, 'm39'));
+		const h = atTop[0].height;
+		assert.deepEqual(
+			atTop.map(({ root, stuck }) => [root, stuck]),
+			[
+				['m39', 'bottom'],
+				['m41', 'bottom'],
+			],
+		);
+		await page
+			.locator('.bots-pin[data-terminay-bot-thread-root="m39"] button')
+			.click();
+		await page
+			.locator('.bots-pin[data-terminay-bot-thread-root="m39"]')
+			.waitFor({ state: 'detached' });
+		await page.locator('[data-terminay-bot-thread]').waitFor();
+		const [rest] = await pinBoxes(page);
+		assert.deepEqual([rest.root, rest.stuck], ['m41', 'bottom']);
+		const gap = await page.evaluate(() => {
+			const scroller = document.querySelector('.bots-msgs');
+			const bar = document.querySelector(
+				'.bots-msgs [data-terminay-bot-row="m39"] [data-terminay-bot-thread-replies]',
+			);
+			return (
+				scroller.getBoundingClientRect().top +
+				scroller.clientHeight -
+				bar.getBoundingClientRect().bottom
+			);
+		});
+		assert.ok(gap >= h - 1, `m39's reply bar is above m41's pin: ${gap}`);
+	} finally {
+		await page.close();
+	}
+});
+
+test('opening a thread from the message menu, or clearing unreads, takes its pin away', async () => {
+	const page = await open(pinnedThreads());
+	try {
+		await page.locator('.bots-pin').nth(1).waitFor();
+		await pinBoxes(page, 1e6);
+		// m41 is above the view; open its thread from its menu.
+		const row = page.locator('.bots-msgs [data-terminay-bot-row="m41"]');
+		await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+		await row.locator('.bots-msg__body--plain').click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'Reply in thread' }).click();
+		await page
+			.locator('.bots-pin[data-terminay-bot-thread-root="m41"]')
+			.waitFor({ state: 'detached' });
+		// The open thread's row keeps its fill with the pointer elsewhere.
+		await page.mouse.move(1, 1);
+		assert.equal(await row.getAttribute('data-thread-open'), 'true');
+		await page.waitForTimeout(150);
+		assert.ok(!(await row.locator('[data-terminay-bot-toolbar]').isVisible()));
+		const fill = await row.evaluate(
+			(el) => getComputedStyle(el).backgroundColor,
+		);
+		assert.notEqual(fill, 'rgba(0, 0, 0, 0)');
+		// Clear all unreads takes the last pin.
+		await botMenu(page, 'unreads');
+		await page.locator('.bots-pin').waitFor({ state: 'detached' });
+		assert.equal(
+			await page.locator('[data-terminay-bot-unread-threads]').textContent(),
+			'',
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a stuck pin for a bot root that is only an image names the bot and reads Image', async () => {
+	const rows = [
+		{
+			author: 'bot',
+			text: '',
+			attachments: [
+				{ id: 'a1', name: 'chart.png', mime: 'image/png', size: 10 },
+			],
+			thread: {
+				replyCount: 1,
+				lastReplyAt: 0,
+				lastReplySequence: 22,
+				lastBotReplySequence: 22,
+				authors: ['bot'],
+			},
+		},
+	];
+	for (let index = 0; index < 20; index += 1)
+		rows.push({ author: 'bot', text: `Later message ${index}. `.repeat(10) });
+	rows.push({ author: 'bot', threadId: 'm1', text: 'About the chart' });
+	const page = await open(
+		TAB({ messages: { [BIRD]: rows }, botReads: { [BIRD]: 21 } }),
+	);
+	try {
+		const pin = page.locator('.bots-pin[data-terminay-bot-thread-root="m1"]');
+		await pin.waitFor();
+		const [box] = await pinBoxes(page, 1e6);
+		assert.equal(box.stuck, 'top');
+		assert.equal(await pin.locator('.bots-pin__text').textContent(), 'Image');
+		assert.notEqual(await pin.locator('.bots-pin__who').textContent(), 'You');
+		// The root has no text, so its toolbar offers no Quote.
+		assert.equal(
+			await page.locator('[data-terminay-bot-quote="m1"]').count(),
+			0,
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a read reply bar is quiet and a new one is accent, bold and says new', async () => {
+	const page = await open(pinnedThreads());
+	try {
+		const pin = page.locator(
+			'.bots-pin[data-terminay-bot-thread-root="m39"] .bots-replies__count',
+		);
+		await pin.waitFor();
+		const style = (locator) =>
+			locator.evaluate((el) => {
+				const s = getComputedStyle(el);
+				return { color: s.color, weight: s.fontWeight };
+			});
+		const fresh = await style(pin);
+		assert.equal(fresh.weight, '600');
+		await page
+			.locator('.bots-pin[data-terminay-bot-thread-root="m39"] button')
+			.click();
+		const read = page.locator(
+			'.bots-msgs [data-terminay-bot-row="m39"] .bots-replies__count',
+		);
+		await read.waitFor();
+		assert.equal(await read.textContent(), '1 reply');
+		const quiet = await style(read);
+		assert.equal(quiet.weight, '400');
+		assert.notEqual(quiet.color, fresh.color);
+		const time = await page
+			.locator('.bots-msgs [data-terminay-bot-row="m39"] .bots-replies__time')
+			.evaluate((el) => getComputedStyle(el).color);
+		assert.equal(quiet.color, time);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a message shows its toolbar as a tab on its top edge on hover, and More opens its menu joined to it', async () => {
+	const page = await open(pinnedThreads());
+	try {
+		const row = page.locator('.bots-msgs [data-terminay-bot-row="m42"]');
+		await row.waitFor();
+		await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+		const toolbar = row.locator('[data-terminay-bot-toolbar]');
+		assert.ok(!(await toolbar.isVisible()));
+		await row.hover();
+		await toolbar.waitFor();
+		const [bar, box, body] = await Promise.all([
+			toolbar.boundingBox(),
+			row.boundingBox(),
+			row.locator('.bots-msg__body').boundingBox(),
+		]);
+		assert.ok(
+			Math.abs(bar.y + bar.height - box.y) < 1,
+			'the tab ends on the row top',
+		);
+		assert.ok(bar.y + bar.height <= body.y, 'the tab covers none of the text');
+		assert.equal(
+			await toolbar.getByRole('button', { name: 'Reply in thread' }).count(),
+			1,
+		);
+		// Its fill is the row's, opaque (once the row's fade has finished).
+		await page.waitForTimeout(250);
+		const fills = await row.evaluate((el) => [
+			getComputedStyle(el).backgroundColor,
+			getComputedStyle(el.querySelector('.bots-msg__toolbar')).backgroundColor,
+		]);
+		assert.equal(fills[0], fills[1]);
+		assert.doesNotMatch(fills[0], /rgba\(.*, 0(\.\d+)?\)$/);
+		await shot(page, 'message-toolbar');
+
+		await toolbar.getByRole('button', { name: 'More actions' }).click();
+		const menu = page.locator('.context-menu--joined');
+		await menu.waitFor();
+		assert.deepEqual(
+			await menu.locator('.context-menu__item').allTextContents(),
+			['Quote', 'Reply in thread', 'Edit message', 'Delete message'],
+		);
+		assert.equal(await row.getAttribute('data-menu-open'), 'true');
+		// Joined as one shape: flush under More, its end on More's end (rule 27).
+		const join = await page.evaluate(() => {
+			const more = document.querySelector('[data-terminay-bot-more="m42"]');
+			const box = more.getBoundingClientRect();
+			const at = document
+				.querySelector('.context-menu--joined')
+				.closest('.tds-menu')
+				.getBoundingClientRect();
+			return {
+				joined: more.getAttribute('data-joined'),
+				gap: Math.round(at.top - box.bottom),
+				end: Math.round(at.right - box.right),
+				radius: getComputedStyle(more).borderBottomLeftRadius,
+			};
+		});
+		assert.deepEqual(join, {
+			joined: 'bottom',
+			gap: -1,
+			end: 0,
+			radius: '0px',
+		});
+		await page.mouse.move(0, 0);
+		assert.ok(
+			await toolbar.isVisible(),
+			'the toolbar stays while its menu is open',
+		);
+		await shot(page, 'message-more-menu');
+		await page.keyboard.press('Escape');
+		await menu.waitFor({ state: 'detached' });
+		assert.equal(await row.getAttribute('data-menu-open'), null);
+	} finally {
+		await page.close();
+	}
+});
+
+test('the toolbar sits inside a message with no room above it, and hides while text is dragged', async () => {
+	const page = await open(pinnedThreads());
+	try {
+		await page.locator('.bots-pin').nth(1).waitFor();
+		// Scrolled near the end, m48 starts just under the two stuck pins.
+		const [{ height }] = await pinBoxes(page, 1e6);
+		const row = page.locator('.bots-msgs [data-terminay-bot-row="m48"]');
+		await row.evaluate(
+			(el, below) => {
+				const scroller = document.querySelector('.bots-msgs');
+				scroller.scrollTop +=
+					el.getBoundingClientRect().top -
+					scroller.getBoundingClientRect().top -
+					below;
+			},
+			2 * height + 6,
+		);
+		await pinBoxes(page);
+		await row.hover();
+		const toolbar = row.locator('[data-terminay-bot-toolbar]');
+		await toolbar.waitFor();
+		assert.equal(await row.getAttribute('data-toolbar'), 'inside');
+		const [bar, box] = await Promise.all([
+			toolbar.boundingBox(),
+			row.boundingBox(),
+		]);
+		assert.ok(bar.y >= box.y, 'inside the row');
+
+		// Pressing in the text and dragging hides every toolbar until release.
+		const text = await row.locator('.bots-msg__body').boundingBox();
+		await page.mouse.move(text.x + 4, text.y + 4);
+		await page.mouse.down();
+		await page.mouse.move(text.x + 80, text.y + 10);
+		assert.ok(!(await toolbar.isVisible()), 'hidden while selecting');
+		await page.mouse.up();
+		assert.ok(await toolbar.isVisible(), 'back once released');
+	} finally {
+		await page.close();
+	}
+});
+
+test('keyboard focus on a message shows its toolbar, which Tab reaches next', async () => {
+	const page = await open(pinnedThreads());
+	try {
+		const bot = page.locator('.bots-msgs [data-terminay-bot-row="m40"]');
+		const user = page.locator('.bots-msgs [data-terminay-bot-row="m41"]');
+		await bot.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+		await bot.locator('.bots-md').focus();
+		// Tab on, through the bot message's tools, to your message.
+		let reached = false;
+		for (let step = 0; step < 6 && !reached; step += 1) {
+			await page.keyboard.press('Tab');
+			reached = await user.evaluate((el) => el === document.activeElement);
+		}
+		assert.ok(reached, 'Tab reaches your message');
+		const toolbar = user.locator('[data-terminay-bot-toolbar]');
+		assert.ok(
+			await toolbar.isVisible(),
+			'your focused message shows its toolbar',
+		);
+		assert.equal(
+			await user.evaluate((el) => getComputedStyle(el).outlineStyle),
+			'solid',
+		);
+		await page.keyboard.press('Tab');
+		assert.equal(
+			await page.evaluate(() =>
+				document.activeElement?.getAttribute(
+					'data-terminay-bot-reply-in-thread',
+				),
+			),
+			'm41',
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a thread reply offers Quote and More, Quote takes the selection, and a reply with no text offers no Quote', async () => {
+	const page = await open(
+		TAB({
+			messages: {
+				[BIRD]: [
+					{
+						author: 'user',
+						text: 'Where are the logs?',
+						thread: {
+							replyCount: 2,
+							lastReplyAt: 0,
+							lastReplySequence: 3,
+							lastBotReplySequence: 3,
+							authors: ['bot'],
+						},
+					},
+					{
+						author: 'bot',
+						threadId: 'm1',
+						text: 'They are in the build folder',
+					},
+					{
+						author: 'bot',
+						threadId: 'm1',
+						text: '',
+						attachments: [
+							{ id: 'a1', name: 'shot.png', mime: 'image/png', size: 10 },
+						],
+					},
+				],
+			},
+		}),
+	);
+	try {
+		await page.locator('[data-terminay-bot-thread-replies]').first().click();
+		const panel = page.locator('[data-terminay-bot-thread]');
+		const reply = panel.locator('[data-terminay-bot-row="m2"]');
+		await reply.waitFor();
+		await reply.hover();
+		const toolbar = reply.locator('[data-terminay-bot-toolbar]');
+		await toolbar.waitFor();
+		assert.deepEqual(
+			await toolbar
+				.getByRole('button')
+				.evaluateAll((buttons) =>
+					buttons.map((b) => b.textContent || b.getAttribute('aria-label')),
+				),
+			['Quote', 'More actions'],
+		);
+		// Select "build folder" inside the reply, then press Quote.
+		await reply.locator('.bots-md').evaluate((body) => {
+			const text = body.querySelector('p')?.firstChild ?? body.firstChild;
+			const at = text.textContent.indexOf('build folder');
+			const range = document.createRange();
+			range.setStart(text, at);
+			range.setEnd(text, at + 'build folder'.length);
+			getSelection().removeAllRanges();
+			getSelection().addRange(range);
+		});
+		await toolbar.getByRole('button', { name: 'Quote' }).click();
+		await page.waitForFunction(() =>
+			document
+				.querySelector('[data-terminay-bot-thread] textarea')
+				?.value.startsWith('> build folder'),
+		);
+		// The reply that is only an image has no Quote.
+		const image = panel.locator('[data-terminay-bot-row="m3"]');
+		await image.hover();
+		const imageTools = image.locator('[data-terminay-bot-toolbar]');
+		await imageTools.waitFor();
+		assert.equal(
+			await imageTools.getByRole('button', { name: 'Quote' }).count(),
+			0,
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+test('on a touch screen every message shows More at the end of its header line, and pins are a touch target tall', async () => {
+	const page = await open(
+		pinnedThreads(),
+		{ width: 390, height: 760 },
+		{ hasTouch: true },
+	);
+	try {
+		await page.locator('.bots-pin').nth(1).waitFor();
+		const rows = page.locator('.bots-msgs [data-terminay-bot-row]');
+		const count = await rows.count();
+		assert.ok(count > 5);
+		for (let index = 0; index < count; index += 1) {
+			const more = rows
+				.nth(index)
+				.getByRole('button', { name: 'More actions' });
+			await more.scrollIntoViewIfNeeded();
+			assert.ok(await more.isVisible(), `row ${index} shows More`);
+		}
+		// Only More: Reply in thread and Quote are in its menu.
+		assert.equal(
+			await rows
+				.first()
+				.getByRole('button', { name: 'Reply in thread' })
+				.isVisible(),
+			false,
+		);
+		const [pin] = await pinBoxes(page, 1e6);
+		assert.ok(pin.height >= 44, `a pin is a touch target tall: ${pin.height}`);
+		await shot(page, 'touch-390-pins');
+		const row = page.locator('.bots-msgs [data-terminay-bot-row="m42"]');
+		await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+		await shot(page, 'touch-390-rows');
+	} finally {
+		await page.close();
+	}
+});
+
+test('a message shows the ring only for keyboard focus, and the user row is tinted with a person avatar', async () => {
+	const page = await open(pinnedThreads());
+	try {
+		const user = page.locator('.bots-msgs [data-terminay-bot-row="m41"]');
+		const bot = page.locator('.bots-msgs [data-terminay-bot-row="m42"]');
+		await user.scrollIntoViewIfNeeded();
+		const look = (locator) =>
+			locator.evaluate((el) => ({
+				background: getComputedStyle(el).backgroundColor,
+				outline: getComputedStyle(el).outlineStyle,
+				text: el.querySelector('.bots-msg__main').getBoundingClientRect().left,
+			}));
+		const [theirs, mine] = await Promise.all([look(bot), look(user)]);
+		assert.notEqual(mine.background, theirs.background, 'your row is tinted');
+		assert.equal(mine.text, theirs.text, 'both on one ruler');
+		assert.equal(await user.locator('.bots-msg__you svg').count(), 1);
+
+		const body = bot.locator('.bots-msg__body');
+		await body.click();
+		assert.equal((await look(bot)).outline, 'none', 'a click draws no ring');
+		await page.keyboard.press('Shift+Tab');
+		await page.keyboard.press('Tab');
+		assert.equal((await look(bot)).outline, 'solid', 'the keyboard does');
 	} finally {
 		await page.close();
 	}

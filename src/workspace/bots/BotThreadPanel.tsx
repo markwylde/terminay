@@ -30,6 +30,10 @@ import {
 	visibleStartFailures,
 } from './threadModel';
 import { useToolCallsShown } from './toolCallsShown';
+import {
+	useDragSelectGuard,
+	useToolbarFollowsScroll,
+} from './transcriptChrome';
 import { useOlderHistory } from './useOlderHistory';
 import { refusalText } from './useServerBots';
 
@@ -52,7 +56,10 @@ export function BotThreadPanel({
 	onPosted,
 	onSignIn,
 	bots,
+	menuOpenKey,
 }: Readonly<{
+	/** The message whose menu is open. */
+	menuOpenKey?: string;
 	client: BotMessagesClient;
 	bot: BotProfile;
 	/** The server's bots, to name guest authors; undefined until listed. */
@@ -251,7 +258,10 @@ export function BotThreadPanel({
 		if (shown !== undefined) onObserved(shown);
 	}, [shown, onObserved]);
 	const rootItems = useMemo(() => (root ? [messageItem(root)] : []), [root]);
-	const rootFromBanner = useMemo(() => bannerOrigins(root ? [root] : []), [root]);
+	const rootFromBanner = useMemo(
+		() => bannerOrigins(root ? [root] : []),
+		[root],
+	);
 	const rootMeta = useMemo(
 		() => new Map(root ? [[root.id, root] as const] : []),
 		[root],
@@ -340,6 +350,8 @@ export function BotThreadPanel({
 		separatorFocused.current = false;
 		panel.current?.focus({ preventScroll: true });
 	});
+	useDragSelectGuard(scroller);
+	useToolbarFollowsScroll(scroller);
 	const count = root?.thread?.replyCount ?? replies.size;
 	return (
 		<aside
@@ -400,6 +412,7 @@ export function BotThreadPanel({
 							bot={bot}
 							transport={transport}
 							onMessageMenu={(request) => onMessageMenu(request, root)}
+							menuOpenKey={menuOpenKey}
 						/>
 					</div>
 				) : null}
@@ -432,6 +445,7 @@ export function BotThreadPanel({
 						const message = replies.get(request.key);
 						if (message) onMessageMenu(request, message);
 					}}
+					menuOpenKey={menuOpenKey}
 				/>
 				<BotStartFailures
 					failures={failures}

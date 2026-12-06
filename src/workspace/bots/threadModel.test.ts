@@ -4,6 +4,7 @@ import {
 	deleteLabel,
 	fullMessages,
 	observedThrough,
+	pinExcerpt,
 	replyCountLabel,
 	replyFaces,
 	threadIsNew,
@@ -17,6 +18,30 @@ const summary = (lastBotReplySequence: number | null) => ({
 	lastBotReplySequence,
 	authors: ['user' as const],
 	replyBots: [],
+});
+
+test('a pin excerpt is one line of the root without Markdown marks', () => {
+	assert.equal(
+		pinExcerpt(
+			'## Nightly docs\n\nThe **trigger** left `main`\n  in a bad state',
+		),
+		'Nightly docs The trigger left main in a bad state',
+	);
+	assert.equal(
+		pinExcerpt('- one\n- [two](https://example.com)\n> _three_'),
+		'one two three',
+	);
+	assert.equal(pinExcerpt('snake_case_name stays'), 'snake_case_name stays');
+});
+
+test('a pin excerpt for a root with no text names what it carries', () => {
+	const image = { mime: 'image/png' },
+		file = { mime: 'application/pdf' };
+	assert.equal(pinExcerpt('', [image]), 'Image');
+	assert.equal(pinExcerpt('  ', [image, image]), '2 images');
+	assert.equal(pinExcerpt('', [file]), 'File');
+	assert.equal(pinExcerpt('', [image, file]), '2 files');
+	assert.equal(pinExcerpt(''), '');
 });
 
 test('reply count labels', () => {
