@@ -16,5 +16,5 @@
 
 ## 4. Delivery
 
-- [ ] 4.1 Open a pull request on `origin` with the reproduction before/after results in the description under "Reproduction" and `Closes #777`.
-- [ ] 4.2 Read back every commit status on the head SHA and resolve failures until each is `success` or `skipped`.
+- [x] 4.1 Open a pull request on `origin` with the reproduction before/after results in the description under "Reproduction" and `Closes #777`. Verified by PR #942.
+- [x] 4.2 Read back every commit status on the head SHA and resolve failures until each is `success` or `skipped`. Verified by combined `success`, 30 checks, on the PR head; the one environmental systemd-container failure was re-run and passed.
