@@ -53,6 +53,118 @@ test("bounded event replay sends event_resync only to clients that advertised th
   await capable.task;
 });
 
+test("a client cursor from before a server restart resyncs instead of returning no events", async () => {
+  // The server restarts: the journal begins again at revision 0 with no events,
+  // while the reconnecting client still holds a revision it confirmed before.
+  const journal = new OrderedEventJournal();
+  const core = createServerCore({
+    serverId: "restart-resync-server", serverVersion: "test", capabilities: [], eventJournal: journal,
+    authenticate: ({ hello }) => ({ clientId: hello.clientId, authScope: "read" }),
+  });
+
+  const pair = createInMemoryTransportPair();
+  const connection = core.accept(pair.server);
+  const task = connection.start();
+  await pair.open();
+  const iterator = pair.client.incoming[Symbol.asyncIterator]();
+  await pair.client.send(encodeFrame({ type: "client_hello", protocolMin: 1, protocolMax: 1, clientId: "restarted-client", clientVersion: "test", capabilities: ["events.resync"], limits: {} }));
+  assert.equal(decodeFrame((await iterator.next()).value).envelope.type, "server_hello");
+  await pair.client.send(encodeFrame({
+    type: "command", commandId: "subscribe-command", correlationId: "subscribe-correlation", operation: "events.subscribe",
+    payload: { subscriptionId: "subscription", event: null, fromRevision: 5 },
+  }));
+  assert.equal(decodeFrame((await iterator.next()).value).envelope.type, "command_result");
+  const frame = await nextFrameOrTimeout(iterator);
+  assert.equal(frame?.type, "event_resync", "a cursor ahead of the restarted journal must resync the client");
+  assert.equal(frame.revision, 0);
+  assert.equal(frame.cursor, "0");
+  await pair.client.close();
+  await task;
+});
+
+test("journal replay from a revision ahead of the journal resyncs at its current revision", async () => {
+  const journal = new OrderedEventJournal();
+  journal.append("terminal", { value: 1 });
+  const ahead = await journal.replay(5);
+  assert.equal(ahead.kind, "resync");
+  assert.equal(ahead.revision, 1);
+  assert.equal(ahead.cursor, "1");
+  const caughtUp = await journal.replay(1);
+  assert.equal(caughtUp.kind, "events");
+  assert.deepEqual(caughtUp.events, []);
+});
+
+test("a snapshot below a behind client's revision is rejected", async () => {
+  const journal = new OrderedEventJournal({
+    maxEvents: 1,
+    snapshot: () => ({ revision: 0, cursor: "0", payload: {} }),
+  });
+  journal.append("terminal", { value: 1 });
+  journal.append("terminal", { value: 2 });
+  journal.append("terminal", { value: 3 });
+  await assert.rejects(Promise.resolve(journal.replay(1)), /snapshot revision is invalid/);
+});
+
+test("an ahead client resyncs at the snapshot's revision when a provider is present", async () => {
+  const journal = new OrderedEventJournal({
+    maxEvents: 1,
+    snapshot: () => ({ revision: journal.revision, cursor: journal.cursor, payload: { hidden: true } }),
+  });
+  journal.append("terminal", { value: 1 });
+  journal.append("terminal", { value: 2 });
+  const core = createServerCore({
+    serverId: "snapshot-resync-server", serverVersion: "test", capabilities: [], eventJournal: journal,
+    authenticate: ({ hello }) => ({ clientId: hello.clientId, authScope: "read" }),
+  });
+
+  const subscription = await subscribeFrom(core, ["events.resync"], "snapshot-client", 5);
+  assert.equal(subscription.result.type, "command_result");
+  const resync = await nextFrameOrTimeout(subscription.iterator);
+  assert.deepEqual(resync, { type: "event_resync", subscriptionId: "subscription", revision: 2, cursor: "2" });
+  await subscription.transport.close();
+  await subscription.task;
+});
+
+test("a client behind the retained window keeps its own revision as the resync watermark", async () => {
+  const journal = new OrderedEventJournal({ maxEvents: 1 });
+  journal.append("terminal", { value: 1 });
+  journal.append("terminal", { value: 2 });
+  journal.append("terminal", { value: 3 });
+  const core = createServerCore({
+    serverId: "behind-window-server", serverVersion: "test", capabilities: [], eventJournal: journal,
+    authenticate: ({ hello }) => ({ clientId: hello.clientId, authScope: "read" }),
+  });
+
+  const subscription = await subscribeFrom(core, ["events.resync"], "behind-client", 0);
+  assert.equal(subscription.result.type, "command_result");
+  const resync = await nextFrameOrTimeout(subscription.iterator);
+  assert.deepEqual(resync, { type: "event_resync", subscriptionId: "subscription", revision: 0, cursor: "0" });
+  await subscription.transport.close();
+  await subscription.task;
+});
+
+test("a live event after an ahead resync reaches the client", async () => {
+  const journal = new OrderedEventJournal();
+  const core = createServerCore({
+    serverId: "ahead-live-server", serverVersion: "test", capabilities: [], eventJournal: journal,
+    authenticate: ({ hello }) => ({ clientId: hello.clientId, authScope: "read" }),
+  });
+
+  const subscription = await subscribeFrom(core, ["events.resync"], "ahead-live-client", 5);
+  assert.equal(subscription.result.type, "command_result");
+  assert.equal((await nextFrameOrTimeout(subscription.iterator)).type, "event_resync");
+  // Activation flips out of replay buffering once the resync frame has been
+  // handed off; give that a moment before appending the live event.
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  journal.append("terminal", { value: 1 });
+  const live = await nextFrameOrTimeout(subscription.iterator, 500);
+  assert.equal(live?.type, "event");
+  assert.equal(live.revision, 1);
+  assert.deepEqual(live.payload, { value: 1 });
+  await subscription.transport.close();
+  await subscription.task;
+});
+
 test("a failed live event send closes the connection without an unhandled rejection", async () => {
   const journal = new OrderedEventJournal();
   const pair = createInMemoryTransportPair();
@@ -155,6 +267,10 @@ test("unknown feature projections resync without entering the fatal control queu
 });
 
 async function subscribeWithCapabilities(core, capabilities, clientId) {
+  return subscribeFrom(core, capabilities, clientId, 0);
+}
+
+async function subscribeFrom(core, capabilities, clientId, fromRevision) {
   const pair = createInMemoryTransportPair();
   const connection = core.accept(pair.server);
   const task = connection.start();
@@ -165,16 +281,16 @@ async function subscribeWithCapabilities(core, capabilities, clientId) {
   assert.equal(hello.type, "server_hello");
   await pair.client.send(encodeFrame({
     type: "command", commandId: "subscribe-command", correlationId: "subscribe-correlation", operation: "events.subscribe",
-    payload: { subscriptionId: "subscription", event: null, fromRevision: 0 },
+    payload: { subscriptionId: "subscription", event: null, fromRevision },
   }));
   const result = decodeFrame((await iterator.next()).value).envelope;
   return { iterator, task, transport: pair.client, result };
 }
 
-async function nextFrameOrTimeout(iterator) {
+async function nextFrameOrTimeout(iterator, timeout = 25) {
   const result = await Promise.race([
     iterator.next(),
-    new Promise((resolve) => setTimeout(() => resolve({ done: true }), 25)),
+    new Promise((resolve) => setTimeout(() => resolve({ done: true }), timeout)),
   ]);
   return result.done ? undefined : decodeFrame(result.value).envelope;
 }
