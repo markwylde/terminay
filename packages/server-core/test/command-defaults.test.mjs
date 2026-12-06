@@ -101,6 +101,21 @@ test('a default whose harness is off is neither applied nor asked', async () => 
 	assert.deepEqual(registry.current(), []);
 });
 
+test('a default naming no harness applies whatever the harness switches say (ADR-0183)', async () => {
+	const opencode = entry(BUILT_IN, 'opencode-standalone', 'opencode');
+	const source = fakeSource([opencode], {
+		[opencode.contribution.id]: { applies: true, args: ['--standalone'] },
+	});
+	const registry = new TerminalCommandDefaultRegistry({
+		harnessSwitches: { [`${SOURCE}/opencode`]: false },
+	});
+	registry.attach(source);
+	await registry.refresh();
+	assert.deepEqual(registry.current(), [
+		{ command: 'opencode', args: ['--standalone'], environment: {} },
+	]);
+});
+
 test('an answer that is not flags, a failure, or a timeout does not apply', async () => {
 	for (const answer of [
 		{ applies: true, args: ['exec'] },
@@ -204,6 +219,69 @@ test('the environment encoding round-trips hostile flags as data and drops inval
 	]);
 	assert.equal(encodeCommandDefaults([]), '');
 	assert.deepEqual(decodeCommandDefaults(''), []);
+});
+
+test('first-argument exceptions travel with the flags as marked data (ADR-0183)', async () => {
+	const opencode = entry(BUILT_IN, 'opencode-standalone', 'opencode');
+	const source = fakeSource([opencode], {
+		[opencode.contribution.id]: {
+			applies: true,
+			args: ['--standalone'],
+			exceptFirstArguments: ['upgrade', '--server'],
+		},
+	});
+	const registry = new TerminalCommandDefaultRegistry();
+	registry.attach(source);
+	await registry.refresh();
+	assert.deepEqual(registry.current(), [
+		{
+			command: 'opencode',
+			args: ['--standalone'],
+			environment: {},
+			exceptFirstArguments: ['upgrade', '--server'],
+		},
+	]);
+	const encoded = encodeCommandDefaults(registry.current());
+	assert.equal(
+		encoded,
+		'opencode\u001f--standalone\u001f\u001dupgrade\u001f\u001d--server',
+	);
+	assert.deepEqual(decodeCommandDefaults(encoded), registry.current());
+	// A launcher types the flags; it has no user first argument to compare.
+	assert.deepEqual(registry.argsForExecutable('/usr/local/bin/opencode'), [
+		'--standalone',
+	]);
+	// Invalid exceptions, or exceptions without flags, do not apply.
+	for (const resolution of [
+		{ applies: true, args: ['--standalone'], exceptFirstArguments: ['$(x)'] },
+		{ applies: true, args: ['--standalone'], exceptFirstArguments: [] },
+		{
+			applies: true,
+			environment: { OPENCODE_X: '1' },
+			exceptFirstArguments: ['upgrade'],
+		},
+	]) {
+		const bad = new TerminalCommandDefaultRegistry();
+		bad.attach(fakeSource([opencode], { [opencode.contribution.id]: resolution }));
+		await bad.refresh();
+		assert.deepEqual(bad.current(), [], JSON.stringify(resolution));
+	}
+	// An encoded entry whose exceptions break the rules is dropped whole.
+	assert.equal(
+		encodeCommandDefaults([
+			{
+				command: 'opencode',
+				args: ['--standalone'],
+				environment: {},
+				exceptFirstArguments: ['a b'],
+			},
+		]),
+		'',
+	);
+	assert.deepEqual(
+		decodeCommandDefaults('opencode\u001f--standalone\u001f\u001d$(x)'),
+		[],
+	);
 });
 
 test("a launcher line carries a matching default's flags, quoted for the shell", () => {

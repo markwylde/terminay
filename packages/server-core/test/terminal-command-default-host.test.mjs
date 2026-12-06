@@ -84,6 +84,33 @@ test('a command default may report environment, bounded and upper-case (ADR-0124
 	await assert.rejects(empty.resolveTerminalCommandDefault(DEFAULT_ID));
 });
 
+test('a command default may name first arguments to leave its flags out before (ADR-0183)', async (t) => {
+	const value = host(t);
+	await value.start(
+		await fixture(
+			`return { applies: true, args: ["--standalone"], exceptFirstArguments: ["upgrade", "--server"] };`,
+		),
+	);
+	assert.deepEqual(await value.resolveTerminalCommandDefault(DEFAULT_ID), {
+		applies: true,
+		args: ['--standalone'],
+		exceptFirstArguments: ['upgrade', '--server'],
+	});
+	for (const body of [
+		// No arguments to leave out.
+		`return { applies: true, environment: { A: "1" }, exceptFirstArguments: ["upgrade"] };`,
+		// Not a word or a long option.
+		`return { applies: true, args: ["--standalone"], exceptFirstArguments: ["$(rm)"] };`,
+		`return { applies: true, args: ["--standalone"], exceptFirstArguments: ["-s"] };`,
+		`return { applies: true, args: ["--standalone"], exceptFirstArguments: [] };`,
+		`return { applies: true, args: ["--standalone"], exceptFirstArguments: ["a", "a"] };`,
+	]) {
+		const refused = host(t);
+		await refused.start(await fixture(body));
+		await assert.rejects(refused.resolveTerminalCommandDefault(DEFAULT_ID), body);
+	}
+});
+
 test('an argument that is not a flag is refused', async (t) => {
 	const value = host(t);
 	await value.start(await fixture(`return { applies: true, args: ["exec"] };`));

@@ -1,3 +1,5 @@
+import { writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { chooseOption, settingsSwitch } from './support/settings';
@@ -16,6 +18,8 @@ import { setProjectRoot } from './support/ui';
  * server's PATH; its help lists `--no-daemon`, so the built-in agents
  * extension's command default applies and new zsh and bash terminals define
  * `codex` as a function that adds it. The fake prints the arguments it got.
+ * A fake `opencode` beside it lists `--standalone` and, without it, behaves
+ * like opencode 2.4's shared background service (#943).
  */
 
 const WITH_DEFAULT = 'FAKE-CODEX ARGS:[--no-daemon resume --last]';
@@ -36,7 +40,10 @@ async function runInNewTerminal(page: Page, command: string): Promise<Locator> {
  * Open terminals until one starts after the extension has answered: the
  * answer is never awaited at launch, so the first terminals may predate it.
  */
-async function terminalWithDefaults(page: Page): Promise<string> {
+async function terminalWithDefaults(
+	page: Page,
+	{ opencode = false }: { opencode?: boolean } = {},
+): Promise<string> {
 	let sessionId = '';
 	await expect(async () => {
 		sessionId = await createTerminal(page);
@@ -46,7 +53,22 @@ async function terminalWithDefaults(page: Page): Promise<string> {
 			.poll(() => terminalText(panel), { timeout: 5_000 })
 			.toContain('FAKE-CODEX ARGS:');
 		expect(await terminalText(panel)).toContain(WITH_DEFAULT);
-	}).toPass({ timeout: 60_000, intervals: [1_000] });
+		if (opencode) {
+			// opencode's default is probed separately, and may answer later.
+			await runShellCommand(
+				page,
+				'type opencode | head -1 | sed "s/^/TYPE-OPENCODE /"',
+				sessionId,
+			);
+			// Only the output, not the echoed command line, has this text.
+			await expect
+				.poll(() => terminalText(panel), { timeout: 5_000 })
+				.toContain('TYPE-OPENCODE opencode');
+			expect(await terminalText(panel)).toContain(
+				'TYPE-OPENCODE opencode is a function',
+			);
+		}
+	}).toPass({ timeout: opencode ? 30_000 : 60_000, intervals: [1_000] });
 	return sessionId;
 }
 
@@ -166,4 +188,63 @@ test("the Codex launcher types codex's default after the executable", async ({
 			timeout: 20_000,
 		})
 		.toContain('FAKE-CODEX ARGS:[--no-daemon]');
+});
+
+/** Creates a workflow on the terminal it runs in, through the control socket. */
+const CREATE_WORKFLOW_SCRIPT = `
+import { connect } from 'node:net';
+const [name] = process.argv.slice(2);
+const socket = connect(process.env.TERMINAY_CONTROL_SOCKET);
+let buffer = '';
+socket.on('connect', () => {
+	socket.write(JSON.stringify({ id: 'mcp-1', token: process.env.TERMINAY_CONTROL_TOKEN, version: 1, op: 'create_workflow', params: { name, steps: [{ title: 'One' }] } }) + '\\n');
+});
+socket.on('data', (chunk) => {
+	buffer += chunk;
+	const end = buffer.indexOf('\\n');
+	if (end < 0) return;
+	const response = JSON.parse(buffer.slice(0, end));
+	console.log(response.ok ? 'CREATED ' + response.result.workflow.name : 'REFUSED ' + response.error.code);
+	socket.end();
+});
+`;
+
+test('two opencode terminals each reach Terminay MCP as their own terminal', async ({
+	mainWindow,
+	userDataDir,
+}) => {
+	test.setTimeout(240_000);
+	const script = path.join(userDataDir, 'create-workflow.mjs');
+	await writeFile(script, CREATE_WORKFLOW_SCRIPT);
+	const seen: { name: string; args: string; workflow: string }[] = [];
+	// Each terminal is driven while it is the active tab: it gets its own
+	// workflow, then its opencode asks for "the terminal you are running in",
+	// as an agent does. The first opencode starts the shared service.
+	for (const name of ['Workflow-A', 'Workflow-B']) {
+		// Prefer a terminal that already has opencode's default. Without one
+		// (as before #943 was fixed) carry on, so the assertions below say why.
+		const sessionId = await terminalWithDefaults(mainWindow, {
+			opencode: true,
+		}).catch(() => terminalWithDefaults(mainWindow));
+		const panel = terminalPanelForSession(mainWindow, sessionId);
+		await runShellCommand(
+			mainWindow,
+			`clear; '${process.execPath}' '${script}' ${name}`,
+			sessionId,
+		);
+		await expect
+			.poll(() => terminalText(panel), { timeout: 20_000 })
+			.toContain(`CREATED ${name}`);
+		await runShellCommand(mainWindow, 'clear; opencode', sessionId);
+		await expect
+			.poll(() => terminalText(panel), { timeout: 20_000 })
+			.toMatch(/FAKE-OPENCODE ARGS:\[.*\] WORKFLOW:\[.*\]/u);
+		const match = /FAKE-OPENCODE ARGS:\[(.*?)\] WORKFLOW:\[(.*?)\]/u.exec(
+			await terminalText(panel),
+		);
+		seen.push({ name, args: match?.[1] ?? '', workflow: match?.[2] ?? '' });
+	}
+	// Each terminal's opencode reads its own workflow, not the first one's.
+	expect(seen.map((run) => run.workflow)).toEqual(seen.map((run) => run.name));
+	expect(seen.map((run) => run.args)).toEqual(['--standalone', '--standalone']);
 });

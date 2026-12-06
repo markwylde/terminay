@@ -1,8 +1,13 @@
 import { spawn } from 'node:child_process';
-import { realpath, stat } from 'node:fs/promises';
-import { delimiter, dirname } from 'node:path';
+import { mkdtemp, realpath, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { delimiter, dirname, join } from 'node:path';
 import type { TerminalCommandDefaultRuntime } from '@terminay/extension-api';
-import { defineTerminalCommandDefault } from '@terminay/extension-api';
+import {
+	defineTerminalCommandDefault,
+	EXTENSION_LIMITS,
+	isTerminalCommandDefaultExceptions,
+} from '@terminay/extension-api';
 import type { AgentLocator } from './chat/locate.js';
 
 /**
@@ -20,6 +25,7 @@ import type { AgentLocator } from './chat/locate.js';
 export const COMMAND_DEFAULT_LOCAL_IDS = Object.freeze({
 	claude: 'claude-no-agent-view',
 	codex: 'codex-no-daemon',
+	opencode: 'opencode-standalone',
 } as const);
 
 export const CODEX_NO_DAEMON_ARGS: readonly string[] = Object.freeze([
@@ -161,6 +167,183 @@ export function createClaudeCommandDefault(
 					};
 		},
 	});
+}
+
+/**
+ * The OpenCode command default (ADR-0183). opencode 2.4 runs MCP servers
+ * inside its shared background service, started with the environment of the
+ * first TUI that needed it, so every opencode agent reaches Terminay MCP with
+ * that first terminal's control token. `--standalone` gives each TUI a private
+ * server whose MCP servers inherit its own terminal's token. opencode accepts
+ * the flag only on its root command and a few subcommands, so the default
+ * leaves it out before every subcommand its help lists except `run` and
+ * `mini`, which start an agent, and before `--server`.
+ *
+ * The check runs opencode with a throwaway home: even `--help` creates
+ * opencode's configuration, cache, state and log directories.
+ */
+export const OPENCODE_STANDALONE_ARGS: readonly string[] = Object.freeze([
+	'--standalone',
+]);
+
+const STANDALONE_OPTION = /^\s*--standalone(?![\w-])/mu;
+/** Subcommands that start an agent, and so need a private server. */
+const OPENCODE_AGENT_SUBCOMMANDS: ReadonlySet<string> = new Set(['run', 'mini']);
+/**
+ * Subcommands opencode 2.4.2 was seen to refuse `--standalone` before, kept
+ * even when a build's help leaves them out.
+ */
+const OPENCODE_REFUSING_SUBCOMMANDS: readonly string[] = Object.freeze([
+	'upgrade',
+	'update',
+	'uninstall',
+	'acp',
+	'debug',
+	'mcp',
+	'plugin',
+	'service',
+	'pair',
+	'serve',
+]);
+const OPENCODE_SERVER_OPTION = '--server';
+
+export type OpenCodeCommandDefaultOptions = {
+	/** Replaces running the executable, for tests. */
+	probe?: HelpProbe;
+};
+
+/**
+ * The subcommands opencode 2.4.2 refuses `--standalone` before, then the other
+ * subcommands and aliases listed under `SUBCOMMANDS` in opencode's help except
+ * those that start an agent, then `--server`. Names that are not plain words
+ * and wrapped description lines are skipped, and the list is bounded.
+ */
+export function openCodeExceptions(help: string): string[] {
+	const names: string[] = [];
+	let inSection = false;
+	let indent: number | undefined;
+	for (const line of help.split(/\r?\n/u)) {
+		if (/^SUBCOMMANDS\s*$/u.test(line)) {
+			inSection = true;
+			continue;
+		}
+		if (!inSection) continue;
+		// The section ends at a blank line or the next heading.
+		if (!/^\s+\S/u.test(line)) break;
+		// A description wrapped onto its own line is indented further.
+		const lineIndent = line.length - line.trimStart().length;
+		indent ??= lineIndent;
+		if (lineIndent !== indent) continue;
+		const column = line.trim().split(/\s{2,}/u)[0] ?? '';
+		for (const name of column.split(/,\s*/u)) {
+			if (
+				!name.startsWith('-') &&
+				!OPENCODE_AGENT_SUBCOMMANDS.has(name) &&
+				!names.includes(name) &&
+				isTerminalCommandDefaultExceptions([name])
+			)
+				names.push(name);
+		}
+	}
+	const exceptions = [
+		...OPENCODE_REFUSING_SUBCOMMANDS,
+		...names.filter((name) => !OPENCODE_REFUSING_SUBCOMMANDS.includes(name)),
+	];
+	return [
+		...exceptions.slice(0, EXTENSION_LIMITS.commandDefaultExceptions - 1),
+		OPENCODE_SERVER_OPTION,
+	];
+}
+
+export function createOpenCodeCommandDefault(
+	locator: AgentLocator,
+	options: OpenCodeCommandDefaultOptions = {},
+): TerminalCommandDefaultRuntime {
+	const probe = options.probe ?? readOpenCodeHelp;
+	let cached:
+		| { identity: string; exceptions: string[] | undefined }
+		| undefined;
+	return defineTerminalCommandDefault({
+		async resolve(signal) {
+			const executable = await locator.locate('opencode');
+			if (executable === undefined)
+				return {
+					applies: false,
+					reason: 'not_installed',
+					detail: 'No opencode executable was found on this server account.',
+				};
+			const identity = await fileIdentity(executable);
+			if (identity === undefined)
+				return {
+					applies: false,
+					reason: 'not_installed',
+					detail: 'The opencode executable could not be read.',
+				};
+			if (cached?.identity !== identity) {
+				const help = await probe(executable, signal);
+				// A failed check is not remembered, so the next one tries again.
+				if (help === undefined)
+					return {
+						applies: false,
+						reason: 'unavailable',
+						detail: 'opencode --help did not finish successfully.',
+					};
+				const plain = withoutTerminalEscapes(help);
+				cached = {
+					identity,
+					exceptions: STANDALONE_OPTION.test(plain)
+						? openCodeExceptions(plain)
+						: undefined,
+				};
+			}
+			return cached.exceptions !== undefined
+				? {
+						applies: true,
+						args: [...OPENCODE_STANDALONE_ARGS],
+						exceptFirstArguments: [...cached.exceptions],
+					}
+				: {
+						applies: false,
+						reason: 'unsupported',
+						detail: 'This opencode does not list --standalone in its help.',
+					};
+		},
+	});
+}
+
+/** Help text without colour or other terminal escape sequences. */
+function withoutTerminalEscapes(text: string): string {
+	// biome-ignore lint/suspicious/noControlCharactersInRegex: matches ESC.
+	return text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/gu, '');
+}
+
+/**
+ * Runs `opencode --help` with HOME and the XDG directories pointed at a fresh
+ * temporary directory, removed afterwards, so the check writes nothing of the
+ * user's.
+ */
+export async function readOpenCodeHelp(
+	executable: string,
+	signal: AbortSignal,
+): Promise<string | undefined> {
+	let home: string;
+	try {
+		home = await mkdtemp(join(tmpdir(), 'terminay-opencode-probe-'));
+	} catch {
+		return undefined;
+	}
+	try {
+		return await runBounded(executable, ['--help'], signal, {
+			HOME: home,
+			XDG_CONFIG_HOME: join(home, 'config'),
+			XDG_DATA_HOME: join(home, 'data'),
+			XDG_STATE_HOME: join(home, 'state'),
+			XDG_CACHE_HOME: join(home, 'cache'),
+			NO_COLOR: '1',
+		});
+	} finally {
+		await rm(home, { recursive: true, force: true }).catch(() => undefined);
+	}
 }
 
 /**

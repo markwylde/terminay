@@ -91,13 +91,16 @@ export type TerminalCommandDefaultSkipReason =
 /**
  * What an applying default adds: flags placed before the user's arguments,
  * environment set on the terminal's integrated shell (ADR-0124), or both. At
- * least one of them is present.
+ * least one of them is present. With flags, `exceptFirstArguments` names
+ * first arguments, subcommand words or long options, before which the flags
+ * are left out (ADR-0183): a long option also matches `--option=value`.
  */
 export type TerminalCommandDefaultResolution =
 	| {
 			applies: true;
 			args?: string[];
 			environment?: Record<string, string>;
+			exceptFirstArguments?: string[];
 	  }
 	| {
 			applies: false;
@@ -265,6 +268,48 @@ export function isTerminalCommandDefaultArgs(
 	);
 }
 
+/** A subcommand word, or a long option, that a default's flags skip. */
+const EXCEPTION_PATTERN = /^(?:[A-Za-z0-9][A-Za-z0-9._:-]*|--[A-Za-z0-9][A-Za-z0-9-]*)$/;
+
+/**
+ * Whether a list is a valid set of command default exceptions: one or more,
+ * bounded, distinct, each a word of letters, digits, `.`, `_`, `:` and `-`
+ * starting with a letter or digit, or a long option `--name`. None of them is
+ * ever shell syntax.
+ */
+export function isTerminalCommandDefaultExceptions(
+	value: unknown,
+): value is string[] {
+	return (
+		Array.isArray(value) &&
+		value.length > 0 &&
+		value.length <= EXTENSION_LIMITS.commandDefaultExceptions &&
+		new Set(value).size === value.length &&
+		value.every(
+			(entry) =>
+				typeof entry === 'string' &&
+				entry.length <= EXTENSION_LIMITS.commandDefaultExceptionLength &&
+				EXCEPTION_PATTERN.test(entry),
+		)
+	);
+}
+
+/**
+ * Whether a default's flags are left out for this first argument: it equals
+ * an exception, or an exception is a long option and it is `--option=…`.
+ */
+export function isTerminalCommandDefaultException(
+	exceptions: readonly string[],
+	firstArgument: string | undefined,
+): boolean {
+	if (firstArgument === undefined) return false;
+	return exceptions.some(
+		(entry) =>
+			entry === firstArgument ||
+			(entry.startsWith('--') && firstArgument.startsWith(`${entry}=`)),
+	);
+}
+
 /** An upper-case variable name; `TERMINAY_` names are Terminay's own. */
 const ENVIRONMENT_NAME_PATTERN = /^[A-Z][A-Z0-9_]*$/;
 
@@ -315,11 +360,22 @@ export function validateTerminalCommandDefaultResolution(
 			return invalid('environment must be bounded upper-case names');
 		if (value.args === undefined && value.environment === undefined)
 			return invalid('an applying default adds flags or environment');
+		if (value.exceptFirstArguments !== undefined) {
+			if (value.args === undefined)
+				return invalid('exceptFirstArguments needs flags to leave out');
+			if (!isTerminalCommandDefaultExceptions(value.exceptFirstArguments))
+				return invalid(
+					'exceptFirstArguments must be bounded subcommand words or long options',
+				);
+		}
 		return {
 			ok: true,
 			value: {
 				applies: true,
 				...(value.args === undefined ? {} : { args: [...value.args] }),
+				...(value.exceptFirstArguments === undefined
+					? {}
+					: { exceptFirstArguments: [...value.exceptFirstArguments] }),
 				...(value.environment === undefined
 					? {}
 					: { environment: { ...value.environment } }),

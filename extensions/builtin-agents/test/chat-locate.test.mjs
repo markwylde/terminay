@@ -102,3 +102,16 @@ test('an agent installed after a miss is found without restarting', async (t) =>
 	const claude = await executable(join(root, 'bin', 'claude'));
 	assert.equal(await locator.locate('claude'), claude);
 });
+
+test("opencode is found in its installer's directory, with no override variable (ADR-0183)", async (t) => {
+	const root = await home(t);
+	const opencode = await executable(join(root, '.opencode', 'bin', 'opencode'));
+	assert.equal(
+		await createAgentLocator({
+			env: { PATH: '/nonexistent', TERMINAY_OPENCODE_COMMAND: '/bin/sh' },
+			homeDirectory: root,
+			loginShellPath: async () => undefined,
+		}).locate('opencode'),
+		opencode,
+	);
+});

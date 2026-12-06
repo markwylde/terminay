@@ -223,6 +223,9 @@ permission, and register it with
 - `resolve(signal)` returns `{ applies: true, args }`, where every argument is
   a flag starting with `-`, or `{ applies: false, reason, detail? }` with
   `reason` one of `not_installed`, `unsupported`, or `unavailable`.
+- `exceptFirstArguments` (since API 3.10) optionally lists up to 64 distinct
+  first arguments before which the flags are left out: subcommand words, or
+  long options `--name`, which also match `--name=value`. It needs `args`.
 
 Terminay turns each default into a shell function in new terminals with shell
 integration, so typing `example run` runs `example <args> run`, and appends

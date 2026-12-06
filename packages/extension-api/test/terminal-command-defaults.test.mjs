@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import {
+	isTerminalCommandDefaultException,
+	isTerminalCommandDefaultExceptions,
 	EXTENSION_LIMITS,
 	createAgentExtensionHarness,
 	defineExtension,
@@ -222,6 +224,68 @@ test('a resolution reports flags or a bounded reason and nothing else', () => {
 		long.value.detail.length,
 		EXTENSION_LIMITS.commandDefaultDetailLength,
 	);
+});
+
+test('a resolution may name first arguments its flags skip (ADR-0183)', () => {
+	assert.deepEqual(
+		validateTerminalCommandDefaultResolution({
+			applies: true,
+			args: ['--standalone'],
+			exceptFirstArguments: ['upgrade', 'serve', '--server'],
+		}).value,
+		{
+			applies: true,
+			args: ['--standalone'],
+			exceptFirstArguments: ['upgrade', 'serve', '--server'],
+		},
+	);
+	// Exceptions only make sense with flags to leave out.
+	assert.equal(
+		validateTerminalCommandDefaultResolution({
+			applies: true,
+			environment: { A_VARIABLE: '1' },
+			exceptFirstArguments: ['upgrade'],
+		}).ok,
+		false,
+	);
+	for (const bad of [
+		[],
+		['up grade'],
+		['$(touch x)'],
+		['-s'],
+		['--'],
+		['--a=b'],
+		['upgrade', 'upgrade'],
+		['x'.repeat(EXTENSION_LIMITS.commandDefaultExceptionLength + 1)],
+		Array.from(
+			{ length: EXTENSION_LIMITS.commandDefaultExceptions + 1 },
+			(_, index) => `sub${index}`,
+		),
+		[7],
+		'upgrade',
+	]) {
+		assert.equal(isTerminalCommandDefaultExceptions(bad), false, JSON.stringify(bad));
+		assert.equal(
+			validateTerminalCommandDefaultResolution({
+				applies: true,
+				args: ['--standalone'],
+				exceptFirstArguments: bad,
+			}).ok,
+			false,
+			JSON.stringify(bad),
+		);
+	}
+	const exceptions = ['upgrade', '--server'];
+	assert.equal(isTerminalCommandDefaultException(exceptions, 'upgrade'), true);
+	assert.equal(isTerminalCommandDefaultException(exceptions, '--server'), true);
+	assert.equal(
+		isTerminalCommandDefaultException(exceptions, '--server=http://x'),
+		true,
+	);
+	assert.equal(isTerminalCommandDefaultException(exceptions, 'upgrades'), false);
+	assert.equal(isTerminalCommandDefaultException(exceptions, '-c'), false);
+	assert.equal(isTerminalCommandDefaultException(exceptions, undefined), false);
+	assert.equal(isTerminalCommandDefaultException(['upgrade'], 'upgrade=1'), false);
 });
 
 test('a declared command default registers and resolves through the harness', async () => {
