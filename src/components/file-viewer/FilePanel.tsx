@@ -80,6 +80,7 @@ import {
 	resolveFileWatchDisposition,
 	retainDocumentationAcknowledgedRevision,
 } from './fileWatchDisposition';
+import { createLatestRequestRunner } from './latestRequestRunner';
 import { DiffViewer } from './modes/DiffViewer';
 import { HexViewer } from './modes/HexViewer';
 import { PerformantTextViewer } from './modes/PerformantTextViewer';
@@ -566,42 +567,57 @@ function CanonicalFilePanel(
 		return () => { cancelled = true; };
 	}, [filePath, fileViewerClient, mode, projectRoot, readOnly, terminalClientContext.projectId]);
 
+	const runLatestDiffRequestRef = useRef<ReturnType<
+		typeof createLatestRequestRunner
+	> | null>(null);
+	runLatestDiffRequestRef.current ??= createLatestRequestRunner();
+	const runLatestDiffRequest = runLatestDiffRequestRef.current;
+
 	const refreshDiff = useCallback(
 		async (targetPath: string, options?: { keepPrevious?: boolean }) => {
 			// A grant tab has no Git and no diff.
 			if (!isMountedRef.current || readOnly) {
 				return;
 			}
-			if (!options?.keepPrevious) {
+			const keepPrevious = options?.keepPrevious === true;
+			if (!keepPrevious) {
 				setDiff(null);
 			}
 			setDiffError(null);
 			setDiffStatus('loading');
 
-			try {
-				const [nextRepoInfo, nextDiff] = await Promise.all([
-					fileGateway.getGitRepoInfo(targetPath),
-					fileGateway.getFileDiff(targetPath),
-				]);
-				if (!isMountedRef.current) {
-					return;
-				}
-				setGitRepoInfo(nextRepoInfo);
-				setDiff(nextDiff);
-				setDiffStatus('ready');
-			} catch (error) {
-				if (!isMountedRef.current) {
-					return;
-				}
-				setGitRepoInfo(null);
-				if (!options?.keepPrevious) {
-					setDiff(null);
-				}
-				setDiffError(error instanceof Error ? error.message : String(error));
-				setDiffStatus('error');
-			}
+			await runLatestDiffRequest(
+				async () => {
+					const [nextRepoInfo, nextDiff] = await Promise.all([
+						fileGateway.getGitRepoInfo(targetPath),
+						fileGateway.getFileDiff(targetPath),
+					]);
+					return { nextDiff, nextRepoInfo };
+				},
+				{
+					onResult: ({ nextDiff, nextRepoInfo }) => {
+						if (!isMountedRef.current) {
+							return;
+						}
+						setGitRepoInfo(nextRepoInfo);
+						setDiff(nextDiff);
+						setDiffStatus('ready');
+					},
+					onError: (error) => {
+						if (!isMountedRef.current) {
+							return;
+						}
+						setGitRepoInfo(null);
+						if (!keepPrevious) {
+							setDiff(null);
+						}
+						setDiffError(error instanceof Error ? error.message : String(error));
+						setDiffStatus('error');
+					},
+				},
+			);
 		},
-		[fileGateway, readOnly],
+		[fileGateway, readOnly, runLatestDiffRequest],
 	);
 
 	const saveSparseDraft = useCallback(async (): Promise<FileInfo> => {
