@@ -3,33 +3,51 @@
 `useCommandBarNavigation` installs one capturing `keydown` listener on `window`
 while the Command Bar is open. It handles Escape, both arrow keys, and Enter for
 every key event it sees. Those keys are also how an input method editor commits
-or cancels composed text: in Chromium the commit `keydown` carries
-`isComposing`, and some engines report `keyCode` 229 instead. The listener does
-not look at either, so it acts on the keys before the input can use them.
+or cancels composed text and moves within it: in Chromium the composition
+`keydown` carries `isComposing`, and some engines report `keyCode` 229 instead.
+The listener does not look at either, so it acts on the keys before the input
+can use them.
+
+Layers behind the bar also listen for keys: an in-page dialog handles Escape in
+the bubble phase, and a drawer handles it in the capture phase. The Command Bar
+normally consumes Escape so those layers stay as they are.
 
 ## Goals / Non-Goals
 
 - Goal: the Command Bar leaves composition keys to the input.
-- Goal: the guard covers the signals browsers actually send, so it does not
-  depend on one property.
+- Goal: a composition key does not reach layers behind the Command Bar.
+- Goal: the guard covers the signals a native DOM event actually carries.
 - Non-goal: changing what Enter, Escape, or the arrow keys do outside a
   composition, or handling composition in any other control.
 
 ## Decisions
 
 - **Guard first in the listener, before any key is inspected.** A composition
-  event returns without `preventDefault`, `stopImmediatePropagation`, closing,
-  or selecting, whichever key it carries. The input keeps the event so the IME
-  commits or cancels the text.
-- **Recognise `isComposing`, a composing `nativeEvent`, and `keyCode` 229.**
-  `KeyboardEvent.isComposing` is the standard signal. A synthetic event wrapped
-  around a native one exposes it as `nativeEvent.isComposing`. Engines that do
-  not populate `isComposing` report a composing key as `keyCode` 229. The
-  listener is a DOM listener, so the first is the normal path; the other two
-  are cheap defensive checks that keep the guard true on those engines.
-- **No change to the rest of the handler.** The guard covers the arrow keys as
-  well, because an IME uses them to move within candidate text. A user who
-  wants to move the highlight commits or cancels the composition first.
+  event returns before closing, selecting, or moving the highlight, whichever
+  key it carries.
+- **Stop propagation, not the default action.** A composition key calls
+  `stopImmediatePropagation` so the in-page dialog, the drawer, and any other
+  handler behind the bar do not see it. It does not call `preventDefault`, so
+  the browser and the input method editor still commit or cancel the
+  composition. The Command Bar's input has no keydown handler that would be
+  lost by stopping propagation.
+- **Recognise `isComposing` and `keyCode` 229 only.** This is a native DOM
+  listener, so the standard `KeyboardEvent.isComposing` is the normal signal;
+  there is no React synthetic event whose `nativeEvent` could carry it. Engines
+  that do not populate `isComposing` report a composing key as `keyCode` 229.
+  The guard is unusual: it is what lets an input method editor use the bar.
+- **Guard every key, including the arrows.** An IME uses ArrowUp and ArrowDown
+  within candidate text as well. A user who wants to move the highlight commits
+  or cancels the composition first.
+- **Place the contract in `settings-shortcuts-and-desktop-integration`.** That
+  capability owns the Command Bar's contents, opening, and reach.
+  `terminal-workspace` only owns Command Bar terminal targeting.
+
+## Boundaries
+
+The change is renderer-only keyboard handling for the Command Bar. It crosses
+no Electron privilege, project/window, terminal-session, server, or network
+boundary.
 
 ## Risks / Trade-offs
 

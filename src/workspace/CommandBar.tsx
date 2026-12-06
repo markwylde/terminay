@@ -360,20 +360,13 @@ export function useCommandBarNavigation({
 		}
 
 		const onKeyDown = (event: KeyboardEvent) => {
-			// These keys belong to the input method editor while it is composing
-			// text: Enter and Escape commit or cancel the composition. Leave the
-			// event to the input rather than running a command, closing the bar,
-			// or stopping it from reaching the field.
-			const nativeEvent = (
-				event as KeyboardEvent & {
-					nativeEvent?: { isComposing?: boolean };
-				}
-			).nativeEvent;
-			if (
-				event.isComposing ||
-				event.keyCode === 229 ||
-				nativeEvent?.isComposing
-			) {
+			// An input method editor owns these keys while it is composing text:
+			// Enter and Escape commit or cancel the composition, and the arrows
+			// move within it. Keep the key from the Command Bar's actions and
+			// from the layers behind it, but leave its default action to the
+			// input so the composition can finish.
+			if (event.isComposing || event.keyCode === 229) {
+				event.stopImmediatePropagation();
 				return;
 			}
 
