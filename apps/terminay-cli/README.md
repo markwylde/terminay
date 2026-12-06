@@ -132,6 +132,31 @@ dedicated `terminay` system account is the default.
 Answer both up front with `--system` or `--user` and `--run-as <user>`, which is
 also required when there is no terminal to ask on.
 
+## Relocating the system install
+
+A command that locates a server reads the system-scope install under `/` by
+default: `/opt/terminay`, `/etc/terminay`, and the record inside the prefix.
+`TERMINAY_SYSTEM_ROOT` relocates that root — the prefix, its versions and
+`current` link, its units, its environment file, its record, and its default
+data root — for a command that is not run as root and when the value is an
+absolute path:
+
+```bash
+TERMINAY_SYSTEM_ROOT=/srv/terminay terminay daemon status --system
+```
+
+It is for locating and reading, not for managing. A command that changes a
+service's state — `start`, `stop`, `upgrade`, `uninstall`, `reset-identity` —
+refuses to run when the root is relocated, because it would read one
+installation's record and drive the machine's real unit. Read-only commands
+(`status`, `doctor`, `upgrade --check`) still inspect the relocated install;
+`daemon install` is unaffected and always writes `/opt/terminay`.
+
+Root ignores it, so a privileged command always reads `/` and the variable can
+never point one at a tree someone else can write. An empty or relative value is
+treated as unset. It is also the seam the CLI's own tests use to keep off a real
+installation.
+
 ## Reaching the server
 
 Exposure defaults to `hosted,direct`, and the direct origin is derived from the

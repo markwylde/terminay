@@ -1,6 +1,6 @@
 import { accessSync, constants } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve, sep } from 'node:path';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 
 import type { DaemonCommand, DaemonOptions, InstallScope } from './args.js';
 import {
@@ -169,6 +169,87 @@ export interface ResolveForegroundOptions extends ResolveContextOptions {
 }
 
 /**
+ * Whether this process runs as root, by either uid.
+ *
+ * A root process that inherits `TERMINAY_SYSTEM_ROOT` must never be steered at
+ * a tree someone else can write, where it could execute that tree's runtime or
+ * uninstall the data root that tree names. Real and effective uid are both
+ * checked so a process that is root by either is treated as root.
+ */
+function invokingUserIsRoot(): boolean {
+	return process.getuid?.() === 0 || process.geteuid?.() === 0;
+}
+
+/**
+ * The system-scope root the environment asks for, or `undefined`.
+ *
+ * Honoured only when `TERMINAY_SYSTEM_ROOT` is an absolute path and the caller
+ * is not root. An empty or relative value is treated as unset, so a mis-set
+ * variable can never silently root the layout at the working directory. The
+ * `isRoot` default is a parameter so the rule is testable without running the
+ * tests as root.
+ */
+export function systemRootOverride(
+	env: Readonly<Record<string, string | undefined>> = process.env,
+	isRoot: boolean = invokingUserIsRoot(),
+): string | undefined {
+	const value = env.TERMINAY_SYSTEM_ROOT;
+	if (value === undefined || !isAbsolute(value) || isRoot) return undefined;
+	return value;
+}
+
+/**
+ * The root the system-scope layout is read from.
+ *
+ * An explicit root wins; otherwise the environment's override; `undefined`
+ * leaves `installLayout`'s `/` default in place.
+ */
+export function resolveSystemRoot(
+	options: Pick<ResolveContextOptions, 'systemRoot' | 'env'>,
+	isRoot: boolean = invokingUserIsRoot(),
+): string | undefined {
+	if (options.systemRoot !== undefined) return options.systemRoot;
+	return systemRootOverride(options.env ?? process.env, isRoot);
+}
+
+/** The commands that change a service's state, which a relocated root refuses. */
+const SERVICE_CHANGING_COMMANDS: readonly DaemonCommand[] = Object.freeze([
+	'start',
+	'stop',
+	'upgrade',
+	'uninstall',
+	'reset-identity',
+]);
+
+export class RelocatedRootError extends Error {}
+
+/**
+ * Refuse a command that changes a service's state when the environment
+ * relocates the system root.
+ *
+ * Such a command reads the relocated record but still drives the machine's real
+ * unit, so it would stop or remove one installation while acting on another.
+ * Read-only commands (`status`, `doctor`) and `upgrade --check` may still
+ * inspect a relocated root: `--check` only describes the installation, so it is
+ * let through while a real upgrade is refused. An explicit root a caller passes
+ * is not the environment's doing. The `isRoot` default is a parameter for the
+ * same reason as above.
+ */
+export function assertSystemRootNotRelocated(
+	command: DaemonCommand,
+	options: Pick<DaemonOptions, 'check'> = {},
+	env: Readonly<Record<string, string | undefined>> = process.env,
+	isRoot: boolean = invokingUserIsRoot(),
+): void {
+	if (!SERVICE_CHANGING_COMMANDS.includes(command)) return;
+	if (command === 'upgrade' && options.check === true) return;
+	if (systemRootOverride(env, isRoot) === undefined) return;
+	throw new RelocatedRootError(
+		`TERMINAY_SYSTEM_ROOT relocates the system install, so \`daemon ${command}\` would read one installation and drive another. Unset it to manage the installed service.`,
+	);
+}
+
+/**
  * The foreground server a command should talk to, when there is one.
  *
  * Only when nothing is installed and the environment names a data root. An
@@ -188,10 +269,11 @@ export async function resolveForeground(
 	)
 		return undefined;
 	const home = options.home ?? homedir();
+	const systemRoot = resolveSystemRoot(options);
 	for (const scope of ['system', 'user'] as const) {
-		const record = await readInstallRecord(installLayout(scope, home)).catch(
-			() => undefined,
-		);
+		const record = await readInstallRecord(
+			installLayout(scope, home, systemRoot),
+		).catch(() => undefined);
 		if (record !== undefined) return undefined;
 	}
 	return Object.freeze({
@@ -208,12 +290,13 @@ export async function resolveContext(
 	const write =
 		options.write ?? ((line: string) => process.stdout.write(`${line}\n`));
 	const requested = options.options.scope;
+	const systemRoot = resolveSystemRoot(options);
 
 	const candidates: InstallScope[] =
 		requested === undefined ? ['system', 'user'] : [requested];
 	const found: { layout: InstallLayout; record: InstallRecord }[] = [];
 	for (const scope of candidates) {
-		const layout = installLayout(scope, home, options.systemRoot);
+		const layout = installLayout(scope, home, systemRoot);
 		const record = await readInstallRecord(layout).catch(() => undefined);
 		if (record !== undefined) found.push({ layout, record });
 	}

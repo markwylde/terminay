@@ -92,7 +92,9 @@ export interface InstallLayout extends ReleaseTree {
 
 /**
  * `systemRoot` relocates the system layout for the tests, which cannot write
- * `/opt` and `/etc`. The `terminay` binary never passes it.
+ * `/opt` and `/etc`. The `terminay` binary never passes one explicitly; when it
+ * is not given, resolution may take one from `TERMINAY_SYSTEM_ROOT` (see
+ * `context.ts`), and `undefined` here means `/`.
  */
 export function installLayout(
 	scope: InstallScope,

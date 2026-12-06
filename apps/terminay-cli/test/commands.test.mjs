@@ -1070,9 +1070,11 @@ test('reset-identity refuses to unpair every device without confirmation', async
 
 test('commands run against a machine with nothing installed say so', async () => {
 	const home = await mkdtemp(join(tmpdir(), 'terminay-empty-'));
+	// A system root of its own, so the host's real install is never read.
+	const systemRoot = join(home, 'root');
 	try {
 		await assert.rejects(
-			() => resolveContext({ options: OPTIONS, home }),
+			() => resolveContext({ options: OPTIONS, home, systemRoot }),
 			(error) =>
 				error instanceof NotInstalledError &&
 				/npx terminay daemon install/u.test(error.message),
