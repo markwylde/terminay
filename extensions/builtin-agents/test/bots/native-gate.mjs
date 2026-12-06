@@ -5,11 +5,24 @@ import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fakeModel } from './model.mjs';
+import {
+	nativeCliExitFailure,
+	nativeCliRejectionFailure,
+	waitForNativeCliExit,
+} from './native-cli-exit.mjs';
 
 assert.equal(process.env.HOME, '/home/bot');
 const fake = await fakeModel();
 const mcpScript = new URL('./native-mcp.mjs', import.meta.url).pathname;
 const key = 'terminay-native-gate-synthetic-key';
+// A completed turn is the check's evidence. Once a driver's terminal marker is
+// seen, only this grace is allowed for the process to exit on its own before it
+// is killed and the turn accepted. The turn backstop is also the absolute cap on
+// one check, so it stays at the original 30 s; Claude Code runs four checks and
+// Codex three, and run.mjs's login checks run first, so the gate's checks must
+// not grow the per-agent bound (a 200 s `docker exec`, a 240 s `docker run`).
+const NATIVE_CLI_TURN_TIMEOUT_MS = 30_000;
+const NATIVE_CLI_EXIT_GRACE_MS = 10_000;
 // The bot's own configuration, which a work launch loads (ADR-0172): a user
 // server, a user server named like Terminay's, and settings that try to undo
 // Terminay's tool shell and native memory. Terminay's launch must win each.
@@ -147,6 +160,9 @@ async function checkClaudeLaunch(allow, action) {
 				TERMINAY_CREDENTIAL_VARIABLES: 'ANTHROPIC_API_KEY',
 			},
 			stdio: ['pipe', 'pipe', 'pipe'],
+			// Lead its own process group so the check can kill the CLI's MCP server
+			// with it when a turn completes but the process does not exit.
+			detached: true,
 		},
 	);
 	const events = [];
@@ -156,10 +172,11 @@ async function checkClaudeLaunch(allow, action) {
 		stderr = (stderr + c).slice(-8192);
 	});
 	const send = (value) => child.stdin.write(`${JSON.stringify(value)}\n`);
-	const timer = setTimeout(() => child.kill('SIGKILL'), 30000);
-	const closed = new Promise((resolve) =>
-		child.once('close', (code) => resolve(code)),
-	);
+	const exit = waitForNativeCliExit(child, {
+		timeoutMs: NATIVE_CLI_TURN_TIMEOUT_MS,
+		graceMs: NATIVE_CLI_EXIT_GRACE_MS,
+		label: 'claude',
+	});
 	send({
 		type: 'control_request',
 		request_id: 'init',
@@ -193,10 +210,14 @@ async function checkClaudeLaunch(allow, action) {
 				},
 			});
 		}
-		if (e.type === 'result') child.stdin.end();
+		if (e.type === 'result') {
+			// The turn is done. A rejection still requires the CLI's own exit, so it
+			// is not settled and a killed process fails.
+			if (!fake.state.rejectAuth) exit.settle();
+			child.stdin.end();
+		}
 	}
-	clearTimeout(timer);
-	const exit = await closed;
+	const result = await exit.promise;
 	// The bot's own server loads, and Terminay's wins the name clash.
 	const init = events.find((e) => e.type === 'system' && e.subtype === 'init');
 	const servers = Object.fromEntries(
@@ -205,11 +226,21 @@ async function checkClaudeLaunch(allow, action) {
 	assert.equal(servers.user_notes, 'connected', JSON.stringify(init));
 	assert.equal(servers.terminay_bot, 'connected', JSON.stringify(init));
 	if (fake.state.rejectAuth) {
-		assert.notEqual(exit, 0);
+		const rejection = nativeCliRejectionFailure(result, 'claude');
+		assert.equal(
+			rejection,
+			null,
+			`${rejection}\n${stderr}\n${JSON.stringify(events)}`,
+		);
 		console.log('claude native authentication rejection passed');
 		return;
 	}
-	assert.equal(exit, 0, `${stderr}\n${JSON.stringify(events)}`);
+	const failure = nativeCliExitFailure(result, 'claude');
+	assert.equal(
+		failure,
+		null,
+		`${failure}\n${stderr}\n${JSON.stringify(events)}`,
+	);
 	assert.equal(permissions, 1, JSON.stringify(events));
 	assert.ok(
 		events.some((e) => e.type === 'result' && !e.is_error),
@@ -267,21 +298,36 @@ async function checkCodex(action = 'tool') {
 		cwd: '/home/bot',
 		env: { PATH: process.env.PATH, HOME: '/home/bot', CODEX_API_KEY: key },
 		stdio: ['pipe', 'pipe', 'pipe'],
+		// Lead its own process group so the check can kill the CLI's MCP server
+		// with it when a turn completes but the process does not exit.
+		detached: true,
 	});
 	child.stdin.end();
 	let stdout = '';
 	let stderr = '';
-	child.stdout.on('data', (c) => (stdout += c));
 	child.stderr.on('data', (c) => (stderr = (stderr + c).slice(-8192)));
-	const timer = setTimeout(() => child.kill('SIGKILL'), 30000);
-	const code = await new Promise((resolve) => child.once('close', resolve));
-	clearTimeout(timer);
+	const exit = waitForNativeCliExit(child, {
+		timeoutMs: NATIVE_CLI_TURN_TIMEOUT_MS,
+		graceMs: NATIVE_CLI_EXIT_GRACE_MS,
+		label: 'codex',
+	});
+	// Read line by line so the turn's terminal marker settles the wait as soon as
+	// it arrives, instead of only after the process closes its output.
+	for await (const line of createInterface({ input: child.stdout })) {
+		if (!line.trim()) continue;
+		stdout += `${line}\n`;
+		if (!fake.state.rejectAuth && JSON.parse(line).type === 'turn.completed')
+			exit.settle();
+	}
+	const result = await exit.promise;
 	if (fake.state.rejectAuth) {
-		assert.notEqual(code, 0);
+		const rejection = nativeCliRejectionFailure(result, 'codex');
+		assert.equal(rejection, null, `${rejection}\n${stderr}\n${stdout}`);
 		console.log('codex native authentication rejection passed');
 		return;
 	}
-	assert.equal(code, 0, `${stderr}\n${stdout}`);
+	const failure = nativeCliExitFailure(result, 'codex');
+	assert.equal(failure, null, `${failure}\n${stderr}\n${stdout}`);
 	assert.ok(
 		stdout
 			.split('\n')
