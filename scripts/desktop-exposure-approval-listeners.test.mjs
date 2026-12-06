@@ -8,14 +8,13 @@ import { build } from 'esbuild';
 
 /**
  * Desktop raises a notification when a device is waiting for approval, and
- * re-projects its status when an approval is resolved. Those subscriptions
- * belong to the exposure the host is actually serving. When the host replaces
- * its exposure and the replacement fails to start (a rotate that cannot reach
- * hosted signaling), the live exposure is still the one serving pairing rooms,
- * so it must keep its approval subscriptions. Issue #762: `register()` moved
- * the subscriptions to the candidate before `startHostedPairingHost` could
- * throw, so a failed rotate left the live exposure unable to raise approval
- * notifications.
+ * re-projects its status when an approval is resolved. Those listeners belong
+ * to the exposure the host is actually serving. When the host replaces its
+ * exposure — a rotate or an identity reset, via `replaceExposure` — and the
+ * replacement cannot start, the exposure still serving pairing rooms must keep
+ * its listeners. Issue #762: `register()` bound them to the replacement before
+ * `startHostedPairingHost` could throw, so a failed rotate left the serving
+ * exposure unable to raise approval notifications.
  */
 
 // Inside the repository so the bundle's remaining require() calls resolve
@@ -27,7 +26,7 @@ test.after(() => rm(outDir, { recursive: true, force: true }));
 
 // Replace the hosted signaling host with a stub whose behaviour the test
 // controls through a global, so the real `register()` runs (including the
-// approval subscription ordering) without a network round trip.
+// approval listener binding) without a network round trip.
 const stubPath = join(outDir, 'hostedPairingHost.stub.mjs');
 await writeFile(
 	stubPath,
@@ -84,7 +83,8 @@ function hostKeyStore() {
 }
 
 /** Controls the stubbed hosted signaling host: `failNext()` makes the next
- * `startHostedPairingHost` reject, as a rotate that cannot reach the relay. */
+ * `startHostedPairingHost` reject, as a replacement that cannot reach the
+ * relay. */
 function installHostedPairingHost() {
 	let failNext = false;
 	globalThis.__terminayHostedPairingHost = async () => {
@@ -108,13 +108,14 @@ function installHostedPairingHost() {
 const ORIGIN = 'https://server762.terminay.com';
 const MATCH_CODE = 'K7Q2M';
 
-function createDesktop(notifications) {
+function createDesktop(notifications, statusChanges) {
 	return new DesktopServerOwnedExposure({
 		serverId: 'server-762',
 		hostKeyStore: hostKeyStore(),
 		resolveSessionOrigin: () => ORIGIN,
 		webrtcRuntimeRoot: outDir,
 		onApprovalRequested: (approval) => notifications.push(approval),
+		onStatusChanged: () => statusChanges.push(true),
 	});
 }
 
@@ -136,7 +137,8 @@ function requestApproval(exposure) {
 test('a failed rotate keeps raising approval notifications on the live exposure', async () => {
 	const hosted = installHostedPairingHost();
 	const notifications = [];
-	const desktop = createDesktop(notifications);
+	const statusChanges = [];
+	const desktop = createDesktop(notifications, statusChanges);
 
 	await desktop.toggle();
 	assert.equal(desktop.getStatus().isRunning, true, 'exposed before rotating');
@@ -150,6 +152,64 @@ test('a failed rotate keeps raising approval notifications on the live exposure'
 
 	// The replacement never started, so the exposure serving pairing rooms is
 	// still the one from `toggle()`; it must still notify the host.
+	assert.equal(desktop.getStatus().isRunning, true, 'live exposure still serving');
+	notifications.length = 0;
+	const pending = requestApproval(desktop.exposure);
+	assert.deepEqual(
+		notifications.map((approval) => approval.approvalId),
+		[pending.approvalId],
+		'the live exposure still raises approval notifications',
+	);
+
+	// Resolving that approval must still re-project the host's status.
+	const beforeResolution = statusChanges.length;
+	desktop.exposure.approveEnrollment(pending.approvalId);
+	assert.equal(
+		statusChanges.length,
+		beforeResolution + 1,
+		'the live exposure still re-projects status on resolution',
+	);
+
+	await desktop.shutdown();
+});
+
+test('a successful rotate moves approval notifications to the replacement', async () => {
+	installHostedPairingHost();
+	const notifications = [];
+	const statusChanges = [];
+	const desktop = createDesktop(notifications, statusChanges);
+
+	await desktop.toggle();
+	const replaced = desktop.exposure;
+	await desktop.rotate();
+	assert.equal(desktop.getStatus().isRunning, true, 'replacement serving');
+	assert.notEqual(desktop.exposure, replaced, 'the replacement took over');
+
+	notifications.length = 0;
+	const pending = requestApproval(desktop.exposure);
+	assert.deepEqual(
+		notifications.map((approval) => approval.approvalId),
+		[pending.approvalId],
+		'the replacement raises approval notifications',
+	);
+
+	await desktop.shutdown();
+});
+
+test('a failed identity reset keeps raising approval notifications on the live exposure', async () => {
+	const hosted = installHostedPairingHost();
+	const notifications = [];
+	const statusChanges = [];
+	const desktop = createDesktop(notifications, statusChanges);
+
+	await desktop.toggle();
+	hosted.failNext();
+	await assert.rejects(
+		desktop.resetIdentity(),
+		/Hosted signaling could not connect/u,
+		'the reset reports the signaling failure',
+	);
+
 	assert.equal(desktop.getStatus().isRunning, true, 'live exposure still serving');
 	notifications.length = 0;
 	const pending = requestApproval(desktop.exposure);

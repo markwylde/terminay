@@ -1,23 +1,22 @@
 ## ADDED Requirements
 
-### Requirement: A failed exposure replacement keeps the live exposure's host subscriptions
+### Requirement: Host notifications survive an exposure replacement that cannot start
 
-The host SHALL keep the approval notifications and status projections of the exposure currently serving until a replacement exposure's hosted signaling host has started. If that start fails, the host SHALL discard the replacement and the serving exposure SHALL keep raising approval notifications. Subscriptions SHALL never be left on a replacement the host did not return.
+While the host is exposed, replacing its exposure (a rotate or an identity reset) SHALL keep the approval notifications and status updates of the exposure it is serving until the replacement is ready to serve. If the replacement cannot start, the host SHALL discard it and the serving exposure SHALL keep showing pending approvals and status changes. The host SHALL NOT depend on a replacement that did not start to show those notifications.
 
-#### Scenario: A failed rotate still raises approval notifications
+#### Scenario: A failed rotate still shows a pending approval
 
-- **WHEN** the host rotates while it is exposed, the replacement's hosted signaling host cannot start, and a device then presents a pairing enrollment on the live exposure
-- **THEN** the rotate reports its failure and the live exposure is still serving
-- **AND** the host still raises the pending-approval notification for the requesting device
+- **WHEN** the host is exposed, a rotate's replacement cannot start, and a device then presents an enrollment on the serving exposure
+- **THEN** the rotate reports its failure and the serving exposure is still exposed
+- **AND** the host shows the pending-approval notification for the requesting device
 
-#### Scenario: A successful replacement moves the subscriptions
+#### Scenario: Resolving that approval still updates the host
 
-- **WHEN** the host replaces its exposure and the replacement's hosted signaling host starts
-- **THEN** the host stops notifying for the replaced exposure and notifies for the replacement
-- **AND** a later approval on the replacement is shown on the host
+- **WHEN** a failed rotate has left the serving exposure in place and the administrator resolves the pending approval
+- **THEN** the host re-reads its status for that outcome
 
-#### Scenario: An identity reset that cannot connect keeps the live exposure notifying
+#### Scenario: A replacement that starts takes over the notifications
 
-- **WHEN** the host resets identity while exposed and the replacement cannot connect to hosted signaling
-- **THEN** the live exposure stays serving and its approval notifications are still delivered
-- **AND** no replacement is left holding the host's subscriptions
+- **WHEN** the host replaces its exposure and the replacement starts
+- **THEN** the replacement shows the pending-approval notifications from then on
+- **AND** the replaced exposure is no longer serving

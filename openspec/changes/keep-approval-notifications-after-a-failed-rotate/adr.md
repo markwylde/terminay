@@ -3,7 +3,7 @@
 ## ADR Review Completed
 
 - Date: 2026-12-06
-- Reviewer: DeepSeek OpenSpec workflow (review manifest author)
+- Reviewer: Claude Opus (proposal review), recorded by the task agent
 - Change: keep-approval-notifications-after-a-failed-rotate
 
 ## In-Force ADR Context Reviewed
@@ -20,7 +20,9 @@
 
 ## Notes
 
-The change reorders two statements inside `DesktopServerOwnedExposure.register`
-so the approval subscriptions are bound after `startHostedPairingHost` resolves.
-It leaves the replacement, device-carry, revocation, and signaling behavior
-unchanged, so it does not alter the trust-boundary contract those ADRs record.
+The change moves the approval listener binding in
+`DesktopServerOwnedExposure.register` to after `startHostedPairingHost`
+resolves, and narrows when a replacement takes over the notifications: only a
+replacement that starts does. It leaves the replacement, device-carry,
+revocation, signaling, and new-session-origin behavior unchanged, so it does not
+alter the trust-boundary contract those ADRs record.
