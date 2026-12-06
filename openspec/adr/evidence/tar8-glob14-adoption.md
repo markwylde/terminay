@@ -67,11 +67,31 @@ reports every copy already patched. `npm audit`: `found 0 vulnerabilities`;
   is created outside the stage and work directories or in a sibling package, no link
   is created, and the outside file keeps one link.
 - `node-gyp install --target=24.15.0` succeeds through both patched copies (12.4.0 and
-  13.1.0), with checksums verified against `SHASUMS256.txt`.
-- `scripts/patched-build-tools.test.mjs`: rimraf sync and async glob deletion and
-  `@electron/asar` `createPackage` with sorted entries pass.
-- server-core suite: 3373 tests, 3338 pass, 35 skipped, 0 fail.
-- `npm run test:release-evidence`: 177 pass, 0 fail (run with a clean environment; a
-  shell inside a running Terminay leaks `TERMINAY_*` variables into the packed-server
-  test). `scripts/e2e-container-contract.test.mjs` 14/14, `scripts/ghcr-image.test.mjs`
-  15/15, `apps/terminay-server/test/docker-contract.test.mjs` 1/1, `npm run lint` clean.
+  13.1.0) against nodejs.org, with checksums verified against `SHASUMS256.txt`. The
+  packaging check repeats this offline against a local server, and a wrong checksum
+  fails the install.
+- `scripts/patched-build-tools.test.mjs`: rimraf sync and async glob deletion,
+  `@electron/asar` `createPackage` with sorted entries, and the node-gyp checks pass.
+- A packed directory strips `patchedDependencies` from its manifest, including when
+  `package.json` is hard-linked to a file that sorts before it.
+
+## Native builds run before the postinstall
+
+npm runs dependency lifecycle scripts before the root `postinstall`. On Linux,
+node-pty has no prebuilt binary and runs `node-gyp rebuild` through the root
+`node_modules/.bin/node-gyp` (12.4.0), still unpatched. A Docker build of
+`apps/terminay-server/Dockerfile` through `npm ci` on `node:24.15.0-bookworm-slim`
+fails with `gyp ERR! stack TypeError: extract needs input or file` when node-gyp
+must download headers. With `npm_config_nodedir` set from
+`scripts/node-build-header-prefix.mjs` (the image ships matching headers at
+`/usr/local`), the same build installs, applies every patch, and resolves only
+`tar@8.1.3` and `glob@14.0.7`.
+
+- server-core suite: 3351 tests, 3316 pass, 35 skipped, 0 fail.
+- `npm run test:release-evidence`, run part by part with a clean environment: 183
+  pass, 1 fail. The failure is the packed-server test in `test:standalone-artifact`,
+  whose cleanup races a desktop session the packed server starts on this host
+  (`ENOTEMPTY` under `data/desktop`); it fails the same way on `origin/main`
+  (`200546f3`). `scripts/e2e-container-contract.test.mjs` 14/14,
+  `scripts/ghcr-image.test.mjs` 15/15, `apps/terminay-server/test/docker-contract.test.mjs`
+  1/1, `npm run lint` clean.

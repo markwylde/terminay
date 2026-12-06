@@ -31,7 +31,7 @@ test("local Electron E2E defaults to an isolated Linux container", async () => {
   assert.match(dockerfile, /^ARG DOCKER_HUB=docker\.io\/library\nFROM \$\{DOCKER_HUB\}\/node:24\.15\.0-bookworm-slim$/mu);
   assert.match(dockerfile, /npm install --global npm@12\.2\.1/u);
   assert.match(dockerfile, /COPY --chown=node:node scripts\/ensure-node-pty-helper-mode\.mjs scripts\/ensure-node-pty-helper-mode\.mjs/u);
-  assert.match(dockerfile, /USER node\nRUN npm ci \\\n\s+&& node node_modules\/electron\/install\.js \\\n\s+&& npx playwright install chromium/u);
+  assert.match(dockerfile, /USER node\n(?:#[^\n]*\n)*RUN header_prefix="\$\(node scripts\/node-build-header-prefix\.mjs\)" \\\n\s+&& test -n "\$header_prefix" \\\n\s+&& npm_config_nodedir="\$header_prefix" npm ci \\\n\s+&& node node_modules\/electron\/install\.js \\\n\s+&& npx playwright install chromium/u);
   assert.match(dockerfile, /USER root\nRUN npx playwright install-deps chromium/u);
   assert.match(dockerfile, /apt-get install --yes --no-install-recommends libgtk-3-0 libxss1 xauth/u);
   assert.match(dockerignore, /^\*\.tsbuildinfo$/mu);
@@ -413,11 +413,16 @@ test("adding, changing or removing a dependency patch moves the base image key",
  * vulnerable code path, or fails, without saying why.
  */
 test("every Dockerfile that installs from the lockfile copies the dependency patches", async () => {
-  const dockerfiles = ["Dockerfile", "Dockerfile.e2e-base", "Dockerfile.linux-floor", "apps/terminay-server/Dockerfile"];
-  for (const path of dockerfiles) {
+  const { execFileSync } = await import("node:child_process");
+  const { fileURLToPath } = await import("node:url");
+  const tracked = execFileSync("git", ["ls-files"], { cwd: fileURLToPath(root), encoding: "utf8" }).split("\n");
+  const dockerfiles = [];
+  for (const path of tracked.filter((file) => /(?:^|\/)Dockerfile[^/]*$/u.test(file))) {
     const dockerfile = await text(path);
-    assert.match(dockerfile, /^COPY\s+(?:--\S+\s+)*package\.json package-lock\.json/mu, `${path} copies the lockfile`);
-    assert.match(dockerfile, /\bnpm ci\b/u, `${path} runs npm ci`);
+    if (/package-lock\.json/u.test(dockerfile) && /\bnpm ci\b/u.test(dockerfile)) dockerfiles.push([path, dockerfile]);
+  }
+  assert.ok(dockerfiles.length >= 4, `found only ${dockerfiles.map(([path]) => path).join(", ")}`);
+  for (const [path, dockerfile] of dockerfiles) {
     const beforeInstall = dockerfile.slice(0, dockerfile.search(/\bnpm ci\b/u));
     assert.match(beforeInstall, /^COPY\s+(?:--\S+\s+)*patches \S*patches$/mu, `${path} must copy patches before npm ci`);
     assert.match(
@@ -425,5 +430,9 @@ test("every Dockerfile that installs from the lockfile copies the dependency pat
       /^COPY\s+(?:--\S+\s+)*scripts\/apply-dependency-patches\.mjs \S*scripts\/apply-dependency-patches\.mjs$/mu,
       `${path} must copy scripts/apply-dependency-patches.mjs before npm ci`,
     );
+    // node-pty builds from source before the postinstall patches node-gyp, so
+    // the install must not need node-gyp to download headers.
+    assert.match(beforeInstall, /^COPY\s+(?:--\S+\s+)*scripts\/node-build-header-prefix\.mjs /mu, `${path} must copy the header prefix script`);
+    assert.match(dockerfile, /npm_config_nodedir="\$header_prefix"[^\n]*\bnpm ci\b/u, `${path} must install with the image's own Node headers`);
   }
 });

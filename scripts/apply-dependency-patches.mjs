@@ -1,5 +1,5 @@
-import { lstat, readdir, readFile, writeFile } from 'node:fs/promises';
-import { isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
+import { lstat, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Applies patches/<name>@<version>.patch to every installed copy of that exact
@@ -72,6 +72,7 @@ export function parsePatch(text, patchName = 'patch') {
 			hunk = {
 				oldStart: Number(header[1]),
 				oldCount: header[2] === undefined ? 1 : Number(header[2]),
+				newStart: Number(header[3]),
 				newCount: header[4] === undefined ? 1 : Number(header[4]),
 				before: [],
 				after: [],
@@ -145,7 +146,8 @@ function replaceHunks(lines, hunks, from, to, label) {
 	for (const hunk of hunks) {
 		const positions = positionsOf(lines, hunk[from]);
 		if (positions.length === 0) return undefined;
-		located.push({ at: nearest(positions, hunk.oldStart - 1), hunk });
+		const expected = from === 'before' ? hunk.oldStart : hunk.newStart;
+		located.push({ at: nearest(positions, expected - 1), hunk });
 	}
 	located.sort((a, b) => b.at - a.at);
 	for (let index = 1; index < located.length; index += 1) {
@@ -184,7 +186,10 @@ export function applyHunks(text, hunks, label) {
 async function listPatchFiles(directory, prefix = '') {
 	const entries = await readdir(join(directory, prefix), { withFileTypes: true }).catch(
 		(error) => {
-			if (error?.code === 'ENOENT') return [];
+			// An install without the patches would leave dependents unpatched.
+			if (error?.code === 'ENOENT' && prefix === '') {
+				throw new DependencyPatchError(`no patches directory at ${directory}`);
+			}
 			throw error;
 		},
 	);
@@ -208,6 +213,20 @@ export function installedCopies(lockfile, name, version) {
 		if ((entry.name ?? installedAs) === name && entry.version === version) copies.push(key);
 	}
 	return copies.sort();
+}
+
+/** The file must be a regular file whose real directory is inside the package. */
+async function regularFileInside(path, packageDirectory, label) {
+	const realPackage = await realpath(packageDirectory);
+	const realParent = await realpath(dirname(path)).catch((error) => {
+		if (error?.code === 'ENOENT') return undefined;
+		throw error;
+	});
+	const inside = realParent === undefined ? '..' : relative(realPackage, realParent);
+	if (inside.startsWith('..') || isAbsolute(inside)) {
+		throw new DependencyPatchError(`${label} is not inside its package`);
+	}
+	await regularFile(path, label);
 }
 
 async function regularFile(path, label) {
@@ -267,7 +286,7 @@ export async function applyDependencyPatches({
 				if (inside.startsWith('..') || isAbsolute(inside)) {
 					throw new DependencyPatchError(`${patchPath} names a file outside ${key}`);
 				}
-				await regularFile(target, `${key}/${file.path}`);
+				await regularFileInside(target, directory, `${key}/${file.path}`);
 				const next = applyHunks(await readFile(target, 'utf8'), file.hunks, `${key}/${file.path}`);
 				results.push({ target, next });
 				if (next !== undefined) changed.push(file.path);

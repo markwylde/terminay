@@ -46,12 +46,18 @@ COPY --chown=node:node packages/ui-bundle/package.json packages/ui-bundle/packag
 COPY --chown=node:node scripts/ensure-node-pty-helper-mode.mjs scripts/ensure-node-pty-helper-mode.mjs
 COPY --chown=node:node scripts/apply-dependency-patches.mjs scripts/apply-dependency-patches.mjs
 COPY --chown=node:node patches patches
+COPY --chown=node:node scripts/node-build-header-prefix.mjs scripts/node-build-header-prefix.mjs
 
 RUN mkdir -p /ms-playwright \
     && chown node:node /workspace /ms-playwright
 
 USER node
-RUN npm ci \
+# node-pty builds from source on Linux before the root postinstall patches
+# node-gyp for tar@8 (ADR-0185), so it must use this image's own Node headers
+# rather than download them.
+RUN header_prefix="$(node scripts/node-build-header-prefix.mjs)" \
+    && test -n "$header_prefix" \
+    && npm_config_nodedir="$header_prefix" npm ci \
     && node node_modules/electron/install.js \
     && npx playwright install chromium
 

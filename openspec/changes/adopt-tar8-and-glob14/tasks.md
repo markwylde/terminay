@@ -21,12 +21,16 @@
 - [x] 4.2 Make `scripts/e2e-base-image-key.mjs` expand a directory COPY source recursively (relative to the Dockerfile's directory) into sorted files, and update the existing "covers every file the base Dockerfile copies" assertion to accept a directory source covered by its files. Verify: a new test shows every `patches/**` file, including `patches/@electron/...`, is an input, and that adding or changing a patch changes the key.
 - [x] 4.3 In `scripts/e2e-container-contract.test.mjs` (run by the `spec-checks` CI job), add a test that every Dockerfile that copies `package-lock.json` and runs `npm ci` also copies `patches` and the patch script. Verify: it passes, and fails with the COPY line removed.
 
+- [x] 4.4 Make every Linux install give node-pty's source build local Node headers, because it runs before the postinstall patches node-gyp: the three Dockerfiles without it set `npm_config_nodedir` from `scripts/node-build-header-prefix.mjs`, `scripts/install-ci-dependencies.sh` prefetches headers with npm's own node-gyp when none match, and AGENTS.md says so. Verify: a Docker build of `apps/terminay-server/Dockerfile` through `npm ci` succeeds, fails with `extract needs input or file` without `npm_config_nodedir`, and the 4.3 test checks every tracked Dockerfile that runs `npm ci`.
+
 ## 5. Installer tests for the specified behaviour
 
 - [x] 5.1 `packages/server-core/test/npm-client.test.mjs`: the real worker materializes an uploaded archive with crafted traversal, absolute, sibling-package, outward-symlink, through-symlink and hard-link entries. Nothing is created outside the package directory: nothing in the test root outside the stage and work directories, and nothing in a sibling package. No link is created. Verify: the test passes.
 - [x] 5.2 Same file: the worker's `install` operation, given a lock whose integrity for the archive doesn't match its bytes, fails with an integrity error and installs nothing. Verify: the test passes, and fails if `drain()`'s end-of-stream read is removed.
 - [x] 5.3 Same file, or a pacote-level test: a tarball stream that errors before the first chunk rejects extraction rather than crashing the process. Verify: the test passes.
 - [x] 5.4 Same file: a well-formed archive with a declared bin and a `.gitignore` extracts with its content; on POSIX the bin file is owner-executable, and `.gitignore` is installed as `.npmignore`. Verify: the test passes.
+
+- [x] 5.5 Same file: a packed directory strips `patchedDependencies` from its manifest, also when `package.json` is hard-linked to a file that sorts before it. Verify: the test passes, and fails without the hard-link handling.
 
 ## 6. Regression runs and evidence
 

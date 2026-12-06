@@ -78,9 +78,10 @@ enabled. The script:
   `patches/@scope/`);
 - finds every installed copy from the v3 lockfile's `packages` map (by package name,
   so aliases count) and patches each copy whose version matches;
-- fails the install if a patch matches no installed copy (an upstream bump made it
-  stale), if a patched file is not under the package directory, or if a hunk's
-  context doesn't match exactly (no fuzz);
+- fails the install if `patches/` is missing, if a patch matches no installed copy
+  (an upstream bump made it stale), if a patched file or its real directory is not
+  under the package directory, or if a hunk's context doesn't match exactly (no
+  fuzz);
 - is idempotent: a file whose hunks are already in their patched form is left alone,
   so re-running `npm install` or the script is safe;
 - needs no `patch` or `git` binary, so it works in `node:*-slim` images.
@@ -96,11 +97,13 @@ Dependabot sees the real versions. A Dependabot bump of a patched package fails 
 - **pacote `fetcher.js` `#extract`**: `tar.x({ ...#tarxOptions, input: drain(tarball) })`.
   tar@8 calls `filter` in its parser before the path checks and `strip`, so pacote's
   in-place `entry.path`/`entry.mode` rewrites and its `Link$` drop work unchanged.
-  `drain()` is a plain function. It attaches a persistent `'error'` listener to the
-  Minipass stream **synchronously**, because Minipass's async iterator removes its
-  own listener between chunks and an unhandled `'error'` would crash the worker. It
-  then returns a generator that yields every chunk, rethrows a recorded error, and in
-  `finally` reads the rest of the stream. tar@8 calls `return()` on its input at
+  `drain()` is a plain function. It attaches persistent `'error'`, `'end'` and
+  `'close'` listeners to the Minipass stream **synchronously**, before the `'data'`
+  listener that starts the flow, because Minipass's async iterator removes its own
+  listener between chunks and an unhandled `'error'` would crash the worker. A
+  `'close'` without an end is an error, so a destroyed stream cannot hang the read.
+  It returns an async iterator that yields every chunk, rethrows a recorded error,
+  and in `return()` reads the rest of the stream. tar@8 calls `return()` on its input at
   end-of-archive, and pacote's `ssri` stream verifies integrity only at its end, so
   without draining, the check would never run. An `EINTEGRITY` raised there rejects
   `return()`, which tar@8 turns into a fatal extraction error.
@@ -110,11 +113,13 @@ Dependabot sees the real versions. A Dependabot bump of a patched package fails 
   `onWriteEntry`, which may change `mode`, `body` and `size` before the header is
   written. Its path does not yet have the `package/` prefix, so the bin check adds it,
   which is what `isPackageBin` expects. The stripped `package.json` is an in-memory
-  body.
+  body. A `package.json` that the packer sees as a hard link to an earlier file is
+  written as the stripped file, as tar@7's `nlink = 1` did.
 - **node-gyp `install.js`** (13.1.0 and 12.4.0, identical code): the streamed header
   download becomes `Promise.all([pipeline(res.body, shaSum), extract({ input:
   drain(shaSum) })])`, with the same `drain()`, so the SHA-256 checked against
-  `SHASUMS256.txt` covers every byte. The `tarPath` branch already used
+  `SHASUMS256.txt` covers every byte. A failed extraction destroys the hash stream,
+  so the download does not wait on a reader that has gone. The `tarPath` branch already used
   `extract({ file })`.
 - **@electron/asar 3.4.1 `crawlfs.js`**: `glob(dir, { windowsPathsNoEscape: true,
   ...options })` then `.sort()`. That's glob@7's default order, and it matches
@@ -130,7 +135,21 @@ extract round trip (bin `0711`, `patchedDependencies` stripped). A wrong integri
 gives `EINTEGRITY`. Both node-gyp copies download and verify Node 24.15.0 headers.
 rimraf and asar work. The installer suites pass 51/51 (3 skipped).
 
-### D4. Every install sees the patches
+### D4. Every install sees the patches, and none needs an unpatched node-gyp
+
+npm runs every dependency's lifecycle scripts before the root `postinstall`. On
+Linux node-pty has no prebuilt binary, so its `install` script runs
+`node-gyp rebuild` through the root `node_modules/.bin/node-gyp` (node-gyp 12.4.0)
+before it is patched. If that node-gyp has to download Node headers it fails
+against tar@8 (`extract needs input or file`). So every Linux install gives it
+local headers: the Dockerfiles set `npm_config_nodedir` from
+`scripts/node-build-header-prefix.mjs` (the official `node` images ship verified
+headers), as `Dockerfile.linux-floor` and `scripts/install-ci-dependencies.sh`
+already did. When CI has no matching local headers, that script first fetches them
+into node-gyp's cache with npm's own bundled node-gyp (same `installVersion`), so
+the repository's copy finds them and downloads nothing. AGENTS.md tells a Linux
+developer to install the same way.
+
 
 The four Docker builds that copy manifests before `npm ci` (`Dockerfile`,
 `Dockerfile.e2e-base`, `Dockerfile.linux-floor`, `apps/terminay-server/Dockerfile`)
@@ -142,7 +161,8 @@ contract assertion ("the base image key covers every file the base Dockerfile
 copies") is updated to accept a directory source when the key covers every file
 under it. A new test in `scripts/e2e-container-contract.test.mjs`, which runs in the
 `spec-checks` CI job, checks that every Dockerfile that copies `package-lock.json` and
-runs `npm ci` also copies `patches` and the patch script.
+runs `npm ci` (found from the tracked files) also copies `patches`, the patch
+script and the header-prefix script, and installs with `npm_config_nodedir`.
 
 ### D5. Guards against regressions
 
@@ -159,8 +179,9 @@ runs `npm ci` also copies `patches` and the patch script.
     match the archive bytes, which exercises `drain()` past the client's own lock
     validation.
 - A packaging check (`scripts/patched-build-tools.test.mjs`) runs patched rimraf
-  (sync and async glob) and `asar.createPackage` on the host, because no PR CI lane
-  runs the Windows-only Squirrel chain.
+  (sync and async glob), `asar.createPackage`, and both patched node-gyp copies
+  downloading headers from a local server with a good and a bad checksum. No PR CI
+  lane runs the Windows-only Squirrel chain, and CI gives node-gyp local headers.
 
 ## Risks / Trade-offs
 
@@ -175,10 +196,12 @@ runs `npm ci` also copies `patches` and the patch script.
 - [Draining after a failed extraction keeps downloading] → For pacote, the download
   is bounded by the worker deadline. For node-gyp it's the Node headers tarball, a few
   MB, and it's what tar@7's pipe did too.
-- [Coverage gaps] → No PR CI lane runs the Windows-only `rimraf@2.6.3` chain,
-  `app-builder-lib`'s `.tar.*` targets (Terminay builds dmg/zip/AppImage/nsis), or
-  node-gyp's header download (CI provides `npm_config_nodedir`). The host packaging
-  check and the header-download spike in the evidence cover those, and the macOS
+- [A Linux install without local headers and without a cached download fails] →
+  Official Node distributions ship the headers, and the Dockerfiles, CI and AGENTS.md
+  all point node-gyp at them. The failure is loud, at `npm ci`.
+- [Coverage gaps] → No PR CI lane runs the Windows-only `rimraf@2.6.3` chain or
+  `app-builder-lib`'s `.tar.*` targets (Terminay builds dmg/zip/AppImage/nsis). The
+  packaging check covers rimraf, asar and node-gyp's header download, and the macOS
   packaged smoke covers asar.
 
 ## Migration Plan

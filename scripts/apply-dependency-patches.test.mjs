@@ -2,10 +2,12 @@ import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 
 import {
   applyDependencyPatches,
+  applyHunks,
   installedCopies,
   parsePatch,
   patchTarget,
@@ -160,11 +162,53 @@ test('a malformed hunk is refused', () => {
 })
 
 test('every repository patch applies to the current install', async () => {
-  const reports = await applyDependencyPatches({ root: new URL('..', import.meta.url).pathname })
+  const reports = await applyDependencyPatches({ root: fileURLToPath(new URL('..', import.meta.url)) })
   assert.ok(reports.length > 0)
   assert.deepEqual(
     reports.filter((report) => report.changed.length > 0).map((report) => report.copy),
     [],
     'the install should already be patched by postinstall',
   )
+})
+
+test('an install without the patches directory fails', async (t) => {
+  const root = await fixture(t, {
+    packages: { 'node_modules/dep': { name: 'dep', version: '1.0.0', files: { 'lib/index.js': ORIGINAL } } },
+    patches: {},
+  })
+  await assert.rejects(applyDependencyPatches({ root }), /no patches directory/)
+})
+
+test('a file reached through a symlinked directory outside the package is refused', async (t) => {
+  const root = await fixture(t, {
+    packages: { 'node_modules/dep': { name: 'dep', version: '1.0.0', files: {} } },
+    patches: { 'dep@1.0.0.patch': PATCH },
+  })
+  await mkdir(join(root, 'elsewhere'))
+  await writeFile(join(root, 'elsewhere/index.js'), ORIGINAL)
+  await symlink(join(root, 'elsewhere'), join(root, 'node_modules/dep/lib'), 'dir')
+  await assert.rejects(applyDependencyPatches({ root }), /not inside its package/)
+  assert.equal(await readFile(join(root, 'elsewhere/index.js'), 'utf8'), ORIGINAL)
+})
+
+test('a patched file is recognised by where its hunks sit after patching', () => {
+  // The second hunk adds lines, so its patched form starts later than its
+  // original; a repeated block before it must not be taken for it.
+  const original = ['a', 'x', 'b', 'c', 'pad', 'pad', 'pad', 'c', 'd'].join('\n')
+  const [file] = parsePatch(`--- a/f.js
++++ b/f.js
+@@ -1,3 +1,5 @@
+ a
++n1
++n2
+ x
+ b
+@@ -8,2 +10,3 @@
+ c
++e
+ d
+`, 'p')
+  const patched = applyHunks(original, file.hunks, 'f.js')
+  assert.equal(patched, ['a', 'n1', 'n2', 'x', 'b', 'c', 'pad', 'pad', 'pad', 'c', 'e', 'd'].join('\n'))
+  assert.equal(applyHunks(patched, file.hunks, 'f.js'), undefined)
 })

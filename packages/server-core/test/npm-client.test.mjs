@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { execFile } from "node:child_process";
-import { lstat, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { link, lstat, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { promisify } from "node:util";
 import { gzipSync } from "node:zlib";
 import test from "node:test";
@@ -126,6 +126,8 @@ function tarArchive(entries, trailer = Buffer.alloc(0)) {
     const field = (offset, length, value) => header.write(value, offset, length, "utf8");
     const octal = (offset, length, value) => field(offset, length, `${value.toString(8).padStart(length - 1, "0")}\0`);
     const content = Buffer.from(body);
+    // The ustar name and link fields hold 100 bytes; a longer path would be cut.
+    for (const value of [path, linkpath]) assert.ok(Buffer.byteLength(value) <= 100, `tar field too long: ${value}`);
     field(0, 100, path); octal(100, 8, mode); octal(108, 8, 0); octal(116, 8, 0);
     octal(124, 12, type === "0" ? content.length : 0); octal(136, 12, 0);
     field(148, 8, "        "); field(156, 1, type); field(157, 100, linkpath);
@@ -162,7 +164,7 @@ test("the real worker extracts no hostile archive entry outside the package dire
     { path: "package/package.json", body: manifest },
     { path: "package/../../escaped-traversal.txt", body: "traversal" },
     { path: "package/../sibling/owned.txt", body: "sibling" },
-    { path: `${root}/escaped-absolute.txt`, body: "absolute" },
+    { path: `${root}/abs.txt`, body: "absolute" },
     { path: `/package/escaped-absolute-2.txt`, body: "absolute" },
     { path: "package/outward", type: "2", linkpath: root },
     { path: "package/outward/escaped-through-link.txt", body: "through" },
@@ -177,13 +179,13 @@ test("the real worker extracts no hostile archive entry outside the package dire
   assert.equal(await readFile(join(installed, "kept.txt"), "utf8"), "kept");
 
   const created = (await treeOf(root)).filter((path) => !before.includes(path));
-  const within = (directory) => (path) => path === directory || path.startsWith(`${directory}/`);
+  const within = (directory) => (path) => path === directory || path.startsWith(`${directory}${sep}`);
   const outside = created.filter((path) => !within(join(root, "stage"))(path) && !within(join(root, "work"))(path));
   assert.deepEqual(outside, [], "nothing is created outside the stage and work directories");
   const strays = created.filter((path) => within(join(root, "stage", "node_modules"))(path) && !within(installed)(path) && path !== join(root, "stage", "node_modules") && !path.endsWith(".package-lock.json"));
   assert.deepEqual(strays, [], "nothing is created in a sibling package");
   for (const path of created) {
-    assert.ok(/escaped|owned/u.test(path) === false || path.startsWith(`${installed}/`), `${path} escaped`);
+    assert.ok(/escaped|owned|abs\.txt/u.test(path) === false || within(installed)(path), `${path} escaped`);
     const details = await lstat(path);
     assert.equal(details.isSymbolicLink(), false, `${path} is a link`);
     if (details.isFile()) assert.equal(details.nlink, 1, `${path} is hard-linked`);
@@ -259,4 +261,22 @@ test("a packed directory marks its declared bin executable", () => withRoot(asyn
   await load("tar").list({ file: upload.archivePath, onReadEntry: (entry) => { entries.set(entry.path, entry.mode); } });
   assert.equal(entries.get("package/cli.js") & 0o111, 0o111);
   assert.equal(entries.get("package/package.json") & 0o111, 0);
+}));
+
+test("a packed directory strips patchedDependencies from its manifest, even when package.json is hard-linked", () => withRoot(async (root) => {
+  const load = createRequire(import.meta.url);
+  const source = join(root, "source"); await mkdir(source, { recursive: true });
+  const manifestText = JSON.stringify({ name: "stripped", version: "1.0.0", patchedDependencies: { "x@1.0.0": "patches/x.patch" } }, null, 2);
+  await writeFile(join(source, "package.json"), `${manifestText}\n`);
+  // Sorts before package.json, so the packer sees package.json as its link.
+  await link(join(source, "package.json"), join(source, "a-copy.json"));
+  await writeFile(join(source, "package.json5"), "{}\n");
+  const archivePath = join(root, "stripped.tgz");
+  await load("pacote").tarball.file(source, archivePath, { Arborist: load("@npmcli/arborist"), ignoreScripts: true, cache: join(root, "cache") });
+  const types = new Map();
+  await load("tar").list({ file: archivePath, onReadEntry: (entry) => { types.set(entry.path, entry.type); } });
+  assert.equal(types.get("package/package.json"), "File");
+  const out = join(root, "out"); await mkdir(out);
+  await load("tar").extract({ file: archivePath, cwd: out });
+  assert.deepEqual(JSON.parse(await readFile(join(out, "package", "package.json"), "utf8")), { name: "stripped", version: "1.0.0" });
 }));

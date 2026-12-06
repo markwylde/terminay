@@ -38,6 +38,10 @@ not read. The repository relies on them to report advisories.
    that copy manifests before `npm ci` copy both, and patch files count towards any
    dependency-cache key. A lockfile floor test keeps the vulnerable versions from
    returning.
+6. Dependency lifecycle scripts run before the root `postinstall`, so no install
+   may depend on a patched package doing the patched work before then. Where one
+   would, the install avoids that code path, as Linux installs do by giving native
+   builds local Node headers.
 
 ## Consequences
 

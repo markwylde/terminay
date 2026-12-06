@@ -1,5 +1,5 @@
 diff --git a/lib/dir.js b/lib/dir.js
-index f1d416f..3dded8f 100644
+index f1d416f..0188db4 100644
 --- a/lib/dir.js
 +++ b/lib/dir.js
 @@ -1,6 +1,5 @@
@@ -21,7 +21,7 @@ index f1d416f..3dded8f 100644
          // the strip temp file must outlive content consumption, so clean up once the stream is done
          source.once('end', cleanup)
          source.once('error', cleanup)
-@@ -113,30 +113,19 @@ class DirFetcher extends Fetcher {
+@@ -113,30 +113,22 @@ class DirFetcher extends Fetcher {
      const newline = content[Symbol.for('newline')]
      const stripped = `${JSON.stringify(content, null, indent)}\n`.replace(/\n/g, newline)
  
@@ -49,7 +49,10 @@ index f1d416f..3dded8f 100644
 -        entry.stat.size = size
 -        entry.stat.nlink = 1
 +      onWriteEntry?.(entry)
-+      if (entry.type === 'File' && entry.path === 'package.json') {
++      // A hard link to package.json is written as the stripped file itself.
++      if (entry.path === 'package.json' && (entry.type === 'File' || entry.type === 'Link')) {
++        entry.type = 'File'
++        entry.linkpath = undefined
 +        entry.body = body
 +        entry.size = body.length
        }
@@ -61,7 +64,7 @@ index f1d416f..3dded8f 100644
  
    manifest () {
 diff --git a/lib/fetcher.js b/lib/fetcher.js
-index 20c0d67..a8d555a 100644
+index 20c0d67..fe21d21 100644
 --- a/lib/fetcher.js
 +++ b/lib/fetcher.js
 @@ -386,27 +386,19 @@ class FetcherBase {
@@ -102,7 +105,7 @@ index 20c0d67..a8d555a 100644
    }
  
    // always ensure that entries are at least as permissive as our configured
-@@ -464,6 +456,69 @@ class FetcherBase {
+@@ -464,6 +456,76 @@ class FetcherBase {
    }
  }
  
@@ -124,17 +127,24 @@ index 20c0d67..a8d555a 100644
 +      resolve()
 +    }
 +  }
-+  stream.on('data', chunk => {
-+    queue.push(chunk)
-+    stream.pause()
++  // Listen for the end and for failure before 'data', which starts the flow.
++  stream.on('error', er => {
++    failure = failure || er
 +    wake()
 +  })
 +  stream.on('end', () => {
 +    ended = true
 +    wake()
 +  })
-+  stream.on('error', er => {
-+    failure = er
++  stream.on('close', () => {
++    if (!ended && !failure) {
++      failure = Object.assign(new Error('stream closed before its end'), { code: 'ERR_STREAM_PREMATURE_CLOSE' })
++    }
++    wake()
++  })
++  stream.on('data', chunk => {
++    queue.push(chunk)
++    stream.pause()
 +    wake()
 +  })
 +  stream.pause()
