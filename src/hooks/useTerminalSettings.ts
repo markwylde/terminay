@@ -59,6 +59,8 @@ export function createServerTerminalSettingsClient(
 	let lastServerState: JsonValue | null = null;
 	/** The newest server revision seen, so a slower read cannot roll state back. */
 	let lastServerRevision: number | undefined;
+	/** Whether a server change event has already been applied. */
+	let observedChangeEvent = false;
 	// A change event can arrive before the initial read resolves. Recording an
 	// older revision would roll settings back to state the server has already
 	// replaced, so the newest revision wins.
@@ -72,7 +74,9 @@ export function createServerTerminalSettingsClient(
 			return false;
 		}
 		lastServerState = state;
-		lastServerRevision = revision;
+		// A state without a revision cannot lower the newest one seen, or a
+		// later older state would slip through the guard.
+		if (revision !== undefined) lastServerRevision = revision;
 		return true;
 	};
 	const currentServerState = (): JsonValue => lastServerState as JsonValue;
@@ -91,7 +95,17 @@ export function createServerTerminalSettingsClient(
 			: effectiveSettings(lastServerState);
 	return {
 		async get<T>() {
-			observeServerState(await client.get<JsonValue>());
+			let state: JsonValue;
+			try {
+				state = await client.get<JsonValue>();
+			} catch (cause) {
+				// A change event that already applied leaves the settings
+				// current; a failed read is not a reason to report an error
+				// over it.
+				if (!observedChangeEvent) throw cause;
+				return effectiveSettings(currentServerState()) as T;
+			}
+			observeServerState(state);
 			return effectiveSettings(currentServerState()) as T;
 		},
 		async update<T>(settings: JsonValue) {
@@ -164,6 +178,7 @@ export function createServerTerminalSettingsClient(
 		onChanged: (listener) => {
 			const stopServer = client.onChanged((state) => {
 				if (!observeServerState(state)) return;
+				observedChangeEvent = true;
 				listener(effectiveSettings(state) as unknown as JsonValue);
 			});
 			const emitDeviceSettings = (settings: JsonValue) => {

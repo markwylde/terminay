@@ -9,10 +9,22 @@ import { build } from 'esbuild';
 // older revision is applied after it, the client rolls back to state the
 // server has already replaced (issue #780). Both the macro library and the
 // terminal settings client must ignore a result older than the latest
-// revision seen.
+// revision seen, and a failed read must not replace a newer change with an
+// error.
 const require = createRequire(import.meta.url);
 const directory = await mkdtemp(join(process.cwd(), '.settings-load-revision-test-'));
 test.after(() => rm(directory, { recursive: true, force: true }));
+
+/** A promise whose resolve and reject are handed out for the test to drive. */
+function deferred() {
+	let resolve;
+	let reject;
+	const promise = new Promise((res, rej) => {
+		resolve = res;
+		reject = rej;
+	});
+	return { promise, resolve, reject };
+}
 
 /** A minimal React that runs effects so the macro hook can be exercised. */
 function createHookHarness() {
@@ -174,67 +186,136 @@ await build({
 });
 const { createServerTerminalSettingsClient } = require(terminalBundlePath);
 
-test('a macro change event is not overwritten by the initial library load', async () => {
-	const harness = createHookHarness();
-	macroBundle.__setController(harness.controller);
-	let resolveLoad;
-	let emitChange;
-	const client = {
-		getMacroLibrary: () => new Promise((resolve) => { resolveLoad = resolve; }),
-		saveMacroLibrary: async () => { throw new Error('unused in this test'); },
-		resetMacros: async () => { throw new Error('unused in this test'); },
-		onMacrosChanged: (listener) => {
-			emitChange = listener;
-			return () => { emitChange = undefined; };
+const library = (revision) => ({ macros: [], categories: [], revision, supportsCategories: true });
+
+/** A macro definitions client whose read the test resolves by hand. */
+function macroClient() {
+	const read = deferred();
+	const changes = new Set();
+	return {
+		read,
+		emit: (next) => { for (const listener of changes) listener(next); },
+		client: {
+			getMacroLibrary: () => read.promise,
+			saveMacroLibrary: async () => { throw new Error('unused in this test'); },
+			resetMacros: async () => { throw new Error('unused in this test'); },
+			onMacrosChanged: (listener) => {
+				changes.add(listener);
+				return () => changes.delete(listener);
+			},
 		},
 	};
-	let latest;
+}
+
+/** Mount the macro hook and return a reader for its latest result. */
+function mountMacroHook(clientRef) {
+	const harness = createHookHarness();
+	macroBundle.__setController(harness.controller);
+	const state = { latest: undefined };
 	harness.render(() => {
-		latest = macroBundle.useMacroSettings(client);
+		state.latest = macroBundle.useMacroSettings(clientRef.current);
 		return null;
 	});
-	assert.equal(latest.isLoading, true);
+	return { harness, state };
+}
 
-	// The change event arrives first, while the initial read is still in flight.
-	emitChange({ macros: [], categories: [], revision: 5, supportsCategories: true });
+test('a macro change event is not overwritten by the initial library load', async () => {
+	const a = macroClient();
+	const { harness, state } = mountMacroHook({ current: a.client });
+	assert.equal(state.latest.isLoading, true);
+
+	a.emit(library(5));
 	await harness.flush();
-	assert.equal(latest.library.revision, 5);
+	assert.equal(state.latest.library.revision, 5);
 
-	// The initial read then resolves with an older revision.
-	resolveLoad({ macros: [], categories: [], revision: 1, supportsCategories: true });
+	a.read.resolve(library(1));
 	await harness.flush();
 	assert.equal(
-		latest.library.revision,
+		state.latest.library.revision,
 		5,
 		'the older initial library load must not replace the newer change',
 	);
 });
 
-test('a terminal-settings change event is not overwritten by the initial read', async () => {
+test('a different macro client starts a fresh revision series', async () => {
+	const a = macroClient();
+	const b = macroClient();
+	const clientRef = { current: a.client };
+	const { harness, state } = mountMacroHook(clientRef);
+
+	a.emit(library(5));
+	await harness.flush();
+	assert.equal(state.latest.library.revision, 5);
+
+	clientRef.current = b.client;
+	harness.render(() => {
+		state.latest = macroBundle.useMacroSettings(clientRef.current);
+		return null;
+	});
+	b.read.resolve(library(1));
+	await harness.flush();
+	assert.equal(
+		state.latest.library.revision,
+		1,
+		'a new client must not be held back by the previous server revision',
+	);
+});
+
+test('a failed macro read does not replace a newer change with an error', async () => {
+	const a = macroClient();
+	const { harness, state } = mountMacroHook({ current: a.client });
+
+	a.emit(library(5));
+	await harness.flush();
+
+	a.read.reject(new Error('read failed'));
+	await harness.flush();
+	assert.equal(state.latest.error, null, 'a failed read must not surface over current state');
+	assert.equal(state.latest.library.revision, 5);
+});
+
+/** A terminal settings client whose raw operations the test drives. */
+function terminalClient({ get, update, reset } = {}) {
 	const listeners = new Set();
-	let resolveRead;
-	const rawClient = {
-		get() { return new Promise((resolve) => { resolveRead = resolve; }); },
-		update(value) { return Promise.resolve({ revision: 9, settings: value }); },
-		reset() { return Promise.resolve({ revision: 10, settings: {} }); },
+	const calls = { get: 0, update: 0, reset: 0 };
+	const raw = {
+		get() {
+			calls.get += 1;
+			return get ? get() : Promise.resolve({ revision: 1, settings: {} });
+		},
+		update(value) {
+			calls.update += 1;
+			return update ? update(value) : Promise.resolve({ revision: 9, settings: value });
+		},
+		reset() {
+			calls.reset += 1;
+			return reset ? reset() : Promise.resolve({ revision: 10, settings: {} });
+		},
 		onChanged(listener) {
 			listeners.add(listener);
 			return () => listeners.delete(listener);
 		},
 	};
-	const client = createServerTerminalSettingsClient(rawClient);
+	return {
+		calls,
+		emit: (state) => { for (const listener of listeners) listener(state); },
+		client: createServerTerminalSettingsClient(raw),
+	};
+}
+
+test('a terminal-settings change event is not overwritten by the initial read', async () => {
+	const read = deferred();
+	const { client, emit } = terminalClient({ get: () => read.promise });
 
 	// The hook starts the read, then subscribes before it resolves.
 	const initial = client.get();
 	let observed;
 	const stop = client.onChanged((value) => { observed = value; });
 
-	// The change event arrives first, while the initial read is still in flight.
-	for (const listener of listeners) listener({ revision: 5, settings: { cursorStyle: 'block' } });
+	emit({ revision: 5, settings: { cursorStyle: 'block' } });
 	assert.equal(observed.cursorStyle, 'block');
 
-	// The initial read then resolves with an older revision.
-	resolveRead({ revision: 1, settings: { cursorStyle: 'bar' } });
+	read.resolve({ revision: 1, settings: { cursorStyle: 'bar' } });
 	const resolved = await initial;
 	stop();
 	assert.equal(
@@ -242,4 +323,69 @@ test('a terminal-settings change event is not overwritten by the initial read', 
 		'block',
 		'the older initial settings read must not replace the newer change',
 	);
+});
+
+test('a terminal-settings change with no revision is applied', async () => {
+	const { client, emit } = terminalClient();
+	let observed;
+	const stop = client.onChanged((value) => { observed = value; });
+	emit({ settings: { cursorStyle: 'block' } });
+	stop();
+	assert.equal(observed.cursorStyle, 'block', 'a state without a revision is applied unchanged');
+});
+
+test('a state without a revision does not lower the newest revision seen', async () => {
+	const read = deferred();
+	const { client, emit } = terminalClient({ get: () => read.promise });
+	const initial = client.get();
+	const stop = client.onChanged(() => {});
+	emit({ revision: 5, settings: { cursorStyle: 'block' } });
+	// The no-revision state is applied but must not clear the guard.
+	emit({ settings: { cursorStyle: 'underline' } });
+	read.resolve({ revision: 1, settings: { cursorStyle: 'bar' } });
+	const resolved = await initial;
+	stop();
+	assert.equal(resolved.cursorStyle, 'underline');
+});
+
+test('an update older than a newer change is ignored', async () => {
+	const { client, emit } = terminalClient({
+		update: (value) => Promise.resolve({ revision: 4, settings: value }),
+	});
+	let observed;
+	const stop = client.onChanged((value) => { observed = value; });
+	emit({ revision: 5, settings: { scrollback: 5000 } });
+
+	const updated = await client.update({ scrollback: 1000 });
+	stop();
+	assert.equal(observed.scrollback, 5000);
+	assert.equal(updated.scrollback, 5000, 'the older update result must not roll state back');
+});
+
+test('a reset older than a newer change is ignored', async () => {
+	const { client, emit } = terminalClient({
+		reset: () => Promise.resolve({ revision: 4, settings: {} }),
+	});
+	let observed;
+	const stop = client.onChanged((value) => { observed = value; });
+	emit({ revision: 5, settings: { scrollback: 5000 } });
+
+	const reset = await client.reset();
+	stop();
+	assert.equal(observed.scrollback, 5000);
+	assert.equal(reset.scrollback, 5000, 'the older reset result must not roll state back');
+});
+
+test('a failed terminal-settings read does not replace a newer change with an error', async () => {
+	const { client, emit } = terminalClient({
+		get: () => Promise.reject(new Error('server offline')),
+	});
+	let observed;
+	const stop = client.onChanged((value) => { observed = value; });
+	emit({ revision: 5, settings: { cursorStyle: 'block' } });
+
+	const resolved = await client.get();
+	stop();
+	assert.equal(observed.cursorStyle, 'block');
+	assert.equal(resolved.cursorStyle, 'block', 'a failed read must not surface over current state');
 });

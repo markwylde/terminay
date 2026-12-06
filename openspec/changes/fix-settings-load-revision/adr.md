@@ -3,7 +3,7 @@
 ## ADR Review Completed
 
 - Date: 2026-12-06
-- Reviewer: Claude (DeepSeek V4.1 Flash)
+- Reviewer: DeepSeek V4.1 Flash
 - Change: fix-settings-load-revision
 
 ## In-Force ADR Context Reviewed

@@ -1,21 +1,28 @@
 ## ADDED Requirements
 
-### Requirement: Macro library keeps the newest revision
+### Requirement: The selected server's macro library keeps the newest revision
 
-The Macros window SHALL treat the macro library as server-owned revisioned
-state. When a change event arrives before the initial library read resolves, the
-read's older revision SHALL NOT replace the newer state. A library whose
-revision is older than the newest revision already seen SHALL be ignored, and a
-different server SHALL start a fresh revision series.
+Wherever the client shows the selected server's macro library — the Command
+Bar's list and any other reader — it SHALL treat it as revisioned server state.
+A change event that arrives before the initial read resolves SHALL win over the
+read's older revision, and an older library SHALL be ignored. A different server
+SHALL start a fresh series, and a failed read after a newer change SHALL leave
+it in place without an error.
 
 #### Scenario: Change arrives before the initial read resolves
 
 - **WHEN** the selected server publishes a macro change at a newer revision
-  while the window's initial library read is still in flight
-- **THEN** the window keeps the newer change and ignores the read's older
+  while a client's initial library read is still in flight
+- **THEN** the client keeps the newer change and ignores the read's older
   revision
 
-#### Scenario: A server that reports no revision
+#### Scenario: A different server starts a fresh revision series
 
-- **WHEN** a macro library arrives with no revision
-- **THEN** it is applied unchanged
+- **WHEN** the shown server changes while the client is mounted
+- **THEN** the client applies the new server's library even at a revision lower
+  than the previous server's newest
+
+#### Scenario: The read fails after a newer change
+
+- **WHEN** a client's library read fails after a newer change has been applied
+- **THEN** the newer change stays and no load error is shown over it

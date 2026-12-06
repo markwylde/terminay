@@ -113,6 +113,11 @@ export function useMacroSettings(client?: MacroDefinitionsClient) {
       if (!mounted) {
         return
       }
+      // A change event that already applied leaves the library current; a
+      // failed read is not a reason to show an error over it.
+      if (latestRevision.current !== Number.NEGATIVE_INFINITY) {
+        return
+      }
       setError(cause instanceof Error ? cause : new Error(String(cause)))
       setIsLoading(false)
     })
