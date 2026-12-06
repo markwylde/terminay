@@ -17,7 +17,7 @@
 
 ## 4. Ship
 
-- [ ] 4.1 Commit, push the branch to `origin` (Gitea) and open a pull request that closes #768 and records the before/after reproduction — verified by `tea pr create` and by reading the PR back
+- [x] 4.1 Commit, push the branch to `origin` (Gitea) and open a pull request that closes #768 and records the before/after reproduction — verified by `tea pr create` and by reading the PR back
 - [ ] 4.2 Every Gitea commit status on the pull request head SHA is `success` or `skipped` — verified with `~/work/terminay-bin/pr-wait-ci.sh`
 
 ## 5. Archive
