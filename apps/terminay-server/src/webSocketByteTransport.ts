@@ -168,10 +168,18 @@ export class ServerWebSocketByteTransport implements ByteTransport {
 	}
 
 	private push(value: Uint8Array): void {
+		if (this.stateValue === 'closed' || this.stateValue === 'failed') return;
 		const copy = value.slice();
 		const waiter = this.waiters.shift();
 		if (waiter !== undefined) {
 			waiter({ done: false, value: copy });
+			return;
+		}
+		if (this.buffered + copy.byteLength > this.maxQueuedBytes) {
+			this.fail({
+				code: 'resource',
+				message: 'remote stream inbound queue limit reached',
+			});
 			return;
 		}
 		this.values.push(copy);
