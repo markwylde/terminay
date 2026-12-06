@@ -393,6 +393,36 @@ test('quitting finalizes an active recording as interrupted and flushes its last
   }
 });
 
+test('one recording that will not finalize does not leave the others active (#771)', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'terminay-recording-quit-failure-'));
+  const root = join(home, 'recordings');
+  try {
+    const { options } = createHarness(home, root);
+    let failNext = false;
+    options.onStateChanged = () => {
+      if (failNext) {
+        failNext = false;
+        throw new Error('state observer failed');
+      }
+    };
+    const service = new TerminalRecordingService(options);
+    const first = service.start('first');
+    const second = service.start('second');
+    service.appendOutput('first', 'a');
+    service.appendOutput('second', 'b');
+    failNext = true;
+    await assert.rejects(service.shutdown(), /state observer failed/);
+    const listed = await service.listRecordings();
+    assert.deepEqual(
+      new Set(listed.map((item) => item.recordingId)),
+      new Set([first.recordingId, second.recordingId]),
+    );
+    assert.equal(listed.every((item) => item.recordingState === 'interrupted'), true);
+  } finally {
+    await rm(home, { force: true, recursive: true });
+  }
+});
+
 test('a terminal exit maps to its recording state (#771)', () => {
   assert.equal(recordingLifecycleForExitReason('exit'), 'completed');
   assert.equal(recordingLifecycleForExitReason('killed'), 'completed');
