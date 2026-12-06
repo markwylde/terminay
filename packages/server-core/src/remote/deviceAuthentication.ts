@@ -12,7 +12,7 @@ export interface RemoteDeviceAuthenticationOptions {
 	readonly now?: () => number;
 	readonly challengeTtlMs?: number;
 	readonly ticketTtlMs?: number;
-	readonly maxChallenges?: number;
+	readonly maxChallengesPerDevice?: number;
 	readonly randomBytes?: (size: number) => Uint8Array;
 }
 
@@ -60,7 +60,7 @@ interface TicketRecord {
 
 const DEFAULT_CHALLENGE_TTL_MS = 60_000;
 const DEFAULT_TICKET_TTL_MS = 60_000;
-const DEFAULT_MAX_CHALLENGES = 64;
+const DEFAULT_MAX_CHALLENGES_PER_DEVICE = 64;
 const RSA_PSS_SALT_LENGTH = 32;
 const DOMAIN = 'terminay\u0000v1\u0000device-authentication\u0000';
 
@@ -73,7 +73,7 @@ export class RemoteDeviceAuthentication {
 	private readonly now: () => number;
 	private readonly challengeTtlMs: number;
 	private readonly ticketTtlMs: number;
-	private readonly maxChallenges: number;
+	private readonly maxChallengesPerDevice: number;
 	private readonly randomBytes: (size: number) => Uint8Array;
 	private readonly devices = new Map<ProtocolId, RemoteRegisteredDevice>();
 	private readonly challenges = new Map<ProtocolId, PendingChallenge>();
@@ -92,9 +92,9 @@ export class RemoteDeviceAuthentication {
 			options.ticketTtlMs ?? DEFAULT_TICKET_TTL_MS,
 			'ticketTtlMs',
 		);
-		this.maxChallenges = positive(
-			options.maxChallenges ?? DEFAULT_MAX_CHALLENGES,
-			'maxChallenges',
+		this.maxChallengesPerDevice = positive(
+			options.maxChallengesPerDevice ?? DEFAULT_MAX_CHALLENGES_PER_DEVICE,
+			'maxChallengesPerDevice',
 		);
 		this.randomBytes =
 			options.randomBytes ?? ((size) => new Uint8Array(nodeRandomBytes(size)));
@@ -200,7 +200,7 @@ export class RemoteDeviceAuthentication {
 	} {
 		this.cleanup();
 		const device = this.requireActiveDevice(deviceId);
-		if (this.challenges.size >= this.maxChallenges)
+		if (this.pendingChallengeCount(device.deviceId) >= this.maxChallengesPerDevice)
 			throw new Error('remote challenge limit reached');
 		const issuedAt = this.currentTime();
 		const challenge: RemoteDeviceChallenge = Object.freeze({
@@ -238,6 +238,10 @@ export class RemoteDeviceAuthentication {
 			pending.challenge.sessionOrigin !== (input.sessionOrigin ?? this.options.sessionOrigin)
 		)
 			throw new Error('remote device challenge is unavailable');
+		// A challenge is single-use. Spend it on the attempt itself, before the
+		// signature is checked, so a failed verify cannot leave it occupying the
+		// device's pending-challenge budget until expiry.
+		this.challenges.delete(input.challengeId);
 		const device = this.requireActiveDevice(input.deviceId);
 		if (!validSignature(input.deviceSignature))
 			throw new Error('remote device signature is invalid');
@@ -252,7 +256,6 @@ export class RemoteDeviceAuthentication {
 			Buffer.from(input.deviceSignature, 'base64url'),
 		);
 		if (!valid) throw new Error('remote device signature is invalid');
-		this.challenges.delete(input.challengeId);
 		return this.issueConnectionTicket(device.deviceId, input.peerId);
 	}
 
@@ -319,6 +322,13 @@ export class RemoteDeviceAuthentication {
 				removed += 1;
 			}
 		return removed;
+	}
+
+	private pendingChallengeCount(deviceId: ProtocolId): number {
+		let count = 0;
+		for (const pending of this.challenges.values())
+			if (pending.challenge.deviceId === deviceId) count += 1;
+		return count;
 	}
 
 	private requireActiveDevice(deviceId: ProtocolId): RemoteRegisteredDevice {
