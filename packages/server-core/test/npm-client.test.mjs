@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createHash, randomBytes } from "node:crypto";
+import { execFile } from "node:child_process";
+import { link, lstat, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
+import { promisify } from "node:util";
+import { gzipSync } from "node:zlib";
 import test from "node:test";
 import { installerLibraryOptions, NpmRegistryClient, NpmRegistryUnavailableError } from "../dist/extensions/index.js";
 
@@ -113,4 +116,167 @@ test("the real worker installs a dependency-free uploaded archive with scripts a
   assert.equal(JSON.parse(await readFile(join(installed, "package.json"), "utf8")).version, "1.0.0");
   await assert.rejects(readFile(join(installed, "ran")), { code: "ENOENT" });
   await assert.rejects(readFile(join(root, "stage", "node_modules", ".bin", "fixture")), { code: "ENOENT" });
+}));
+
+// A ustar archive written byte by byte, so it can hold entries no packer emits.
+function tarArchive(entries, trailer = Buffer.alloc(0)) {
+  const blocks = [];
+  for (const { path, type = "0", body = "", linkpath = "", mode = 0o644 } of entries) {
+    const header = Buffer.alloc(512);
+    const field = (offset, length, value) => header.write(value, offset, length, "utf8");
+    const octal = (offset, length, value) => field(offset, length, `${value.toString(8).padStart(length - 1, "0")}\0`);
+    const content = Buffer.from(body);
+    // The ustar name and link fields hold 100 bytes; a longer path would be cut.
+    for (const value of [path, linkpath]) assert.ok(Buffer.byteLength(value) <= 100, `tar field too long: ${value}`);
+    field(0, 100, path); octal(100, 8, mode); octal(108, 8, 0); octal(116, 8, 0);
+    octal(124, 12, type === "0" ? content.length : 0); octal(136, 12, 0);
+    field(148, 8, "        "); field(156, 1, type); field(157, 100, linkpath);
+    field(257, 6, "ustar\0"); field(263, 2, "00");
+    let sum = 0; for (const byte of header) sum += byte;
+    field(148, 8, `${sum.toString(8).padStart(6, "0")}\0 `);
+    blocks.push(header);
+    if (type === "0" && content.length > 0) blocks.push(content, Buffer.alloc((512 - (content.length % 512)) % 512));
+  }
+  blocks.push(Buffer.alloc(1024), trailer);
+  return gzipSync(Buffer.concat(blocks));
+}
+
+async function archiveUpload(root, archive) {
+  const archivePath = join(root, "uploaded-fixture-1.0.0.tgz");
+  await writeFile(archivePath, archive);
+  const digest = createHash("sha512").update(archive).digest("base64");
+  return { packageName: "uploaded-fixture", version: "1.0.0", integrity: `sha512-${digest}`, source: "uploaded", archivePath };
+}
+
+async function treeOf(directory) {
+  const found = [];
+  for (const entry of await readdir(directory, { recursive: true, withFileTypes: true })) {
+    found.push(join(entry.parentPath, entry.name));
+  }
+  return found.sort();
+}
+
+const manifest = JSON.stringify({ name: "uploaded-fixture", version: "1.0.0" });
+
+test("the real worker extracts no hostile archive entry outside the package directory", () => withRoot(async (root) => {
+  const secret = join(root, "secret.txt"); await writeFile(secret, "secret");
+  const upload = await archiveUpload(root, tarArchive([
+    { path: "package/package.json", body: manifest },
+    { path: "package/../../escaped-traversal.txt", body: "traversal" },
+    { path: "package/../sibling/owned.txt", body: "sibling" },
+    { path: `${root}/abs.txt`, body: "absolute" },
+    { path: `/package/escaped-absolute-2.txt`, body: "absolute" },
+    { path: "package/outward", type: "2", linkpath: root },
+    { path: "package/outward/escaped-through-link.txt", body: "through" },
+    { path: "package/hard", type: "1", linkpath: secret },
+    { path: "package/hard-inside", type: "1", linkpath: "package/package.json" },
+    { path: "package/kept.txt", body: "kept" },
+  ]));
+  const before = await treeOf(root);
+  const client = new NpmRegistryClient({ workRoot: join(root, "work"), installerVersion: "test", workerEntrypoint: worker });
+  await client.materialize(upload, join(root, "stage"));
+  const installed = join(root, "stage", "node_modules", "uploaded-fixture");
+  assert.equal(await readFile(join(installed, "kept.txt"), "utf8"), "kept");
+
+  const created = (await treeOf(root)).filter((path) => !before.includes(path));
+  const within = (directory) => (path) => path === directory || path.startsWith(`${directory}${sep}`);
+  const outside = created.filter((path) => !within(join(root, "stage"))(path) && !within(join(root, "work"))(path));
+  assert.deepEqual(outside, [], "nothing is created outside the stage and work directories");
+  const strays = created.filter((path) => within(join(root, "stage", "node_modules"))(path) && !within(installed)(path) && path !== join(root, "stage", "node_modules") && !path.endsWith(".package-lock.json"));
+  assert.deepEqual(strays, [], "nothing is created in a sibling package");
+  for (const path of created) {
+    assert.ok(/escaped|owned|abs\.txt/u.test(path) === false || within(installed)(path), `${path} escaped`);
+    const details = await lstat(path);
+    assert.equal(details.isSymbolicLink(), false, `${path} is a link`);
+    if (details.isFile()) assert.equal(details.nlink, 1, `${path} is hard-linked`);
+  }
+  assert.equal(await readFile(secret, "utf8"), "secret");
+  assert.equal((await stat(secret)).nlink, 1);
+}));
+
+const runWorker = promisify(execFile);
+async function realWorker(request, { cwd, env }) {
+  try {
+    const { stdout } = await runWorker(process.execPath, [worker, JSON.stringify(request)], { cwd, env, maxBuffer: 2 * 1024 * 1024 });
+    return JSON.parse(stdout);
+  } catch (error) {
+    return JSON.parse(error.stdout);
+  }
+}
+
+test("the real worker's install fails when the tarball's bytes do not match the locked integrity", () => withRoot(async (root) => {
+  // Bytes after the end-of-archive marker, more than one read's worth: tar
+  // stops before them, so the integrity check runs only if the rest of the
+  // stream is still read.
+  const trailer = randomBytes(1024 * 1024);
+  const original = tarArchive([{ path: "package/package.json", body: manifest }, { path: "package/index.js", body: "module.exports = 1;\n" }], trailer);
+  const tampered = tarArchive([{ path: "package/package.json", body: manifest }, { path: "package/index.js", body: "module.exports = 2;\n" }], trailer);
+  const upload = await archiveUpload(root, original);
+  const ops = [];
+  const client = new NpmRegistryClient({ workRoot: join(root, "work"), installerVersion: "test", runner: async (request, options) => {
+    ops.push(request.op);
+    // The lock is validated against the original; the install then reads other
+    // bytes. The lock step cached the original by its integrity, so clear the
+    // cache to make the install read the archive itself.
+    if (request.op === "install") {
+      await writeFile(upload.archivePath, tampered);
+      await rm(request.cache, { recursive: true, force: true });
+    }
+    return realWorker(request, options);
+  } });
+  await assert.rejects(client.materialize(upload, join(root, "stage")), /\(EINTEGRITY\)/u);
+  assert.deepEqual(ops, ["lock", "install"]);
+  await assert.rejects(readFile(join(root, "stage", "node_modules", "uploaded-fixture", "index.js"), "utf8"), { code: "ENOENT" });
+}));
+
+test("a tarball stream that fails before its first chunk rejects the extraction", () => withRoot(async (root) => {
+  const load = createRequire(import.meta.url);
+  const pacote = load("pacote");
+  // Opening the file fails after the stream is handed to tar, before any chunk.
+  const missing = join(root, "missing.tgz");
+  const integrity = `sha512-${createHash("sha512").update("x").digest("base64")}`;
+  await assert.rejects(pacote.extract(`file:${missing}`, join(root, "out"), { cache: join(root, "cache"), integrity }), { code: "ENOENT" });
+}));
+
+test("the real worker extracts a well-formed archive with its bin executable and .gitignore renamed", () => withRoot(async (root) => {
+  const upload = await archiveUpload(root, tarArchive([
+    { path: "package/package.json", body: JSON.stringify({ name: "uploaded-fixture", version: "1.0.0", bin: { fixture: "cli.js" } }) },
+    { path: "package/cli.js", body: "#!/usr/bin/env node\n", mode: 0o644 },
+    { path: "package/.gitignore", body: "ignored\n" },
+    { path: "package/lib/index.js", body: "module.exports = 1;\n" },
+  ]));
+  const client = new NpmRegistryClient({ workRoot: join(root, "work"), installerVersion: "test", workerEntrypoint: worker });
+  await client.materialize(upload, join(root, "stage"));
+  const installed = join(root, "stage", "node_modules", "uploaded-fixture");
+  assert.equal(await readFile(join(installed, "lib", "index.js"), "utf8"), "module.exports = 1;\n");
+  assert.equal(await readFile(join(installed, ".npmignore"), "utf8"), "ignored\n");
+  await assert.rejects(readFile(join(installed, ".gitignore")), { code: "ENOENT" });
+  if (process.platform !== "win32") assert.ok(((await stat(join(installed, "cli.js"))).mode & 0o100) !== 0, "bin is owner-executable");
+}));
+
+test("a packed directory marks its declared bin executable", () => withRoot(async (root) => {
+  const upload = await uploadedFixture(root, {}, { packageJson: { bin: { fixture: "cli.js" } }, files: { "cli.js": "#!/usr/bin/env node\n" } });
+  const load = createRequire(import.meta.url);
+  const entries = new Map();
+  await load("tar").list({ file: upload.archivePath, onReadEntry: (entry) => { entries.set(entry.path, entry.mode); } });
+  assert.equal(entries.get("package/cli.js") & 0o111, 0o111);
+  assert.equal(entries.get("package/package.json") & 0o111, 0);
+}));
+
+test("a packed directory strips patchedDependencies from its manifest, even when package.json is hard-linked", () => withRoot(async (root) => {
+  const load = createRequire(import.meta.url);
+  const source = join(root, "source"); await mkdir(source, { recursive: true });
+  const manifestText = JSON.stringify({ name: "stripped", version: "1.0.0", patchedDependencies: { "x@1.0.0": "patches/x.patch" } }, null, 2);
+  await writeFile(join(source, "package.json"), `${manifestText}\n`);
+  // Sorts before package.json, so the packer sees package.json as its link.
+  await link(join(source, "package.json"), join(source, "a-copy.json"));
+  await writeFile(join(source, "package.json5"), "{}\n");
+  const archivePath = join(root, "stripped.tgz");
+  await load("pacote").tarball.file(source, archivePath, { Arborist: load("@npmcli/arborist"), ignoreScripts: true, cache: join(root, "cache") });
+  const types = new Map();
+  await load("tar").list({ file: archivePath, onReadEntry: (entry) => { types.set(entry.path, entry.type); } });
+  assert.equal(types.get("package/package.json"), "File");
+  const out = join(root, "out"); await mkdir(out);
+  await load("tar").extract({ file: archivePath, cwd: out });
+  assert.deepEqual(JSON.parse(await readFile(join(out, "package", "package.json"), "utf8")), { name: "stripped", version: "1.0.0" });
 }));

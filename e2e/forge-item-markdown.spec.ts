@@ -203,7 +203,7 @@ function writeOctal(
 	value: number,
 ): void {
 	const text = value.toString(8).padStart(length - 2, '0');
-	target.write(`${text}\0 `, offset, length, 'ascii');
+	target.write(`${text} \0`, offset, length, 'ascii');
 }
 
 function listItem(page: Page, label: string) {

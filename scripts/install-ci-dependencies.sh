@@ -25,6 +25,11 @@ if [ -n "$header_prefix" ]; then
   echo "Using verified Node headers for $(node --version)"
   env npm_config_nodedir="$header_prefix" "$@"
 else
-  echo "Matching local Node headers unavailable; node-gyp will fetch its pinned headers"
+  # node-pty builds from source on Linux before the root postinstall patches the
+  # repository's node-gyp for tar@8 (ADR-0185). Fetch the headers first with
+  # npm's own node-gyp, so the build finds them cached and downloads nothing.
+  echo "Matching local Node headers unavailable; fetching them with npm's own node-gyp"
+  npm_gyp=$(node -e "const { dirname } = require('node:path'); const { realpathSync } = require('node:fs'); process.stdout.write(require.resolve('node-gyp/bin/node-gyp.js', { paths: [dirname(realpathSync(process.argv[1]))] }))" "$(command -v npm)")
+  timeout --signal=TERM --kill-after=10s 120s node "$npm_gyp" install
   "$@"
 fi

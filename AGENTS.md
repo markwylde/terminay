@@ -93,8 +93,14 @@ failing, and agents sat on those hangs for hours.
 - **Install with `npm ci`, never `npm ci --ignore-scripts`.** The root
   `postinstall` (`scripts/ensure-node-pty-helper-mode.mjs`) makes node-pty's
   `spawn-helper` executable. Without it, every PTY spawn fails with
-  `posix_spawnp failed`. If a worktree was installed without scripts, run
-  `node scripts/ensure-node-pty-helper-mode.mjs` before testing.
+  `posix_spawnp failed`. It then runs `scripts/apply-dependency-patches.mjs`,
+  which adapts dependencies to tar@8 and glob@14 (ADR-0185). If a worktree was
+  installed without scripts, run both before testing.
+- **On Linux, give node-pty's source build local Node headers.** It runs before
+  the postinstall patches node-gyp, and an unpatched node-gyp cannot download
+  headers (`extract needs input or file`). Install with
+  `npm_config_nodedir="$(node scripts/node-build-header-prefix.mjs)" npm ci`,
+  as CI and the Dockerfiles do.
 - **Build workspace dependencies first.** A package's tests import other
   packages' `dist/`. Run `npx turbo run build --filter=<package>...` before its
   tests. `ERR_MODULE_NOT_FOUND ... /dist/index.js` means a dependency wasn't

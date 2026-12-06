@@ -73,7 +73,7 @@ function npmPackArchive(files: Readonly<Record<string, string>>): Buffer {
 		const header = Buffer.alloc(512);
 		const octal = (offset: number, length: number, value: number) =>
 			header.write(
-				`${value.toString(8).padStart(length - 2, '0')}\0 `,
+				`${value.toString(8).padStart(length - 2, '0')} \0`,
 				offset,
 				length,
 				'ascii',
