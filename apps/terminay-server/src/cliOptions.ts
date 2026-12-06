@@ -527,6 +527,73 @@ function parseRevision(value: string | undefined): string | undefined {
 }
 
 /**
+ * The eight 16-bit groups of an IPv6 literal, or null when the text is not one.
+ *
+ * A trailing dotted-quad — the IPv4-mapped and IPv4-embedded spellings — is
+ * folded into the two groups it stands for. `isIP` has already accepted the
+ * text by the time this runs.
+ */
+function ipv6Groups(host: string): number[] | null {
+	let text = host;
+	const lastColon = host.lastIndexOf(':');
+	const tail = host.slice(lastColon + 1);
+	if (tail.includes('.')) {
+		const octets = tail.split('.').map(Number);
+		if (octets.length !== 4 || octets.some((octet) => octet > 255))
+			return null;
+		const top = ((octets[0] as number) << 8) | (octets[1] as number);
+		const bottom = ((octets[2] as number) << 8) | (octets[3] as number);
+		text = `${host.slice(0, lastColon)}:${top.toString(16)}:${bottom.toString(16)}`;
+	}
+	let parts: string[];
+	if (text.includes('::')) {
+		if (text.indexOf('::') !== text.lastIndexOf('::')) return null;
+		const [head = '', rest = ''] = text.split('::', 2);
+		const left = head === '' ? [] : head.split(':');
+		const right = rest === '' ? [] : rest.split(':');
+		const filler = 8 - left.length - right.length;
+		if (filler < 1) return null;
+		parts = [...left, ...Array.from({ length: filler }, () => '0'), ...right];
+	} else {
+		parts = text.split(':');
+	}
+	if (parts.length !== 8) return null;
+	const groups: number[] = [];
+	for (const part of parts) {
+		if (!/^[0-9A-Fa-f]{1,4}$/u.test(part)) return null;
+		groups.push(Number.parseInt(part, 16));
+	}
+	return groups;
+}
+
+/**
+ * Is this the address no peer can reach?
+ *
+ * `0.0.0.0` and the all-zero IPv6 address in every spelling, including the
+ * IPv4-mapped `::ffff:0.0.0.0` and the embedded `::0.0.0.0`. An unspecified
+ * address names no peer, so a candidate carrying it can never pair.
+ */
+function isUnspecifiedAddress(host: string): boolean {
+	const value = host.toLowerCase();
+	// Any dotted quad of zeros is the unspecified IPv4 address, including the
+	// leading-zero spellings `isIP` rejects.
+	if (/^[0-9]{1,3}(?:\.[0-9]{1,3}){3}$/u.test(value))
+		return value.split('.').every((octet) => Number(octet) === 0);
+	if (isIP(value) !== 6) return false;
+	const groups = ipv6Groups(value);
+	if (groups === null) return false;
+	if (groups.every((group) => group === 0)) return true;
+	// An IPv4-mapped literal is unspecified when it maps 0.0.0.0, in every
+	// spelling: `::ffff:0.0.0.0`, `0:0:0:0:0:ffff:0.0.0.0`, `::ffff:0:0`.
+	return (
+		groups.slice(0, 5).every((group) => group === 0) &&
+		groups[5] === 0xffff &&
+		groups[6] === 0 &&
+		groups[7] === 0
+	);
+}
+
+/**
  * Parse `<host>:<port>` into a candidate destination.
  *
  * Literal addresses only. An ICE candidate is where a peer sends its
@@ -556,8 +623,17 @@ export function parseAdvertiseAddress(value: string): AdvertisedIceAddress {
 				`--advertise-address is not a valid IPv4 address: ${host}`,
 			);
 		}
-	} else if (!host.includes(':')) {
+	} else if (isIP(host) !== 6) {
+		// The bracketed form matched a character class; `isIP` decides it.
 		throw new Error(`--advertise-address is not a valid IPv6 address: ${host}`);
+	}
+	// Refused rather than offered: an unspecified address names no peer, so a
+	// candidate carrying it can never pair. The failure it would cause arrives
+	// minutes later, in a browser, as a pairing that never completes.
+	if (isUnspecifiedAddress(host)) {
+		throw new Error(
+			`--advertise-address cannot be the unspecified address: ${host}`,
+		);
 	}
 	return Object.freeze({ host, port });
 }

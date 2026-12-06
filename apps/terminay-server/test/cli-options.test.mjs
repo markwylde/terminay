@@ -184,6 +184,53 @@ test("a malformed advertised address is refused", () => {
   }
 });
 
+test("an unspecified advertised address is refused from the flag and the environment", () => {
+  // An unspecified address names no peer, so a candidate carrying it can
+  // never pair. Every spelling must be caught: leading-zero IPv4 that `isIP`
+  // rejects, the all-zero IPv6 forms, and the IPv4-mapped ones. The flag and
+  // the environment variable are the same value, so both are checked.
+  for (const value of [
+    "0.0.0.0:51000",
+    "000.000.000.000:51000",
+    "0.0.0.00:51000",
+    "[::]:51000",
+    "[0:0:0:0:0:0:0:0]:51000",
+    "[::0.0.0.0]:51000",
+    "[::ffff:0.0.0.0]:51000",
+    "[0::ffff:0.0.0.0]:51000",
+    "[0:0:0:0:0:ffff:0.0.0.0]:51000",
+    "[::ffff:0:0]:51000",
+  ]) {
+    assert.throws(
+      () => parse(["--advertise-address", value]),
+      /unspecified address/u,
+      value,
+    );
+    assert.throws(
+      () => parse([], { TERMINAY_WEBRTC_ADVERTISE_ADDRESS: value }),
+      /unspecified address/u,
+      value,
+    );
+  }
+});
+
+test("a malformed IPv6 advertised address is refused", () => {
+  // The bracketed form matched any run of hex digits, dots and colons, so
+  // nine-group strings and over-long groups were offered as an ICE candidate
+  // and only failed later, in the browser, as pairing that never completes.
+  for (const value of [
+    "[1:2:3:4:5:6:7:8:9]:51000",
+    "[fe80:::1]:51000",
+    "[12345::1]:51000",
+  ]) {
+    assert.throws(
+      () => parse(["--advertise-address", value]),
+      /not a valid IPv6 address/u,
+      value,
+    );
+  }
+});
+
 test("an out-of-range port or octet is refused", () => {
   assert.throws(() => parse(["--advertise-address", "127.0.0.1:0"]), /between 1 and 65535/u);
   assert.throws(() => parse(["--advertise-address", "127.0.0.1:65536"]), /--advertise-address/u);
