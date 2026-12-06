@@ -355,6 +355,12 @@ test('the opencode exceptions keep the known refusing subcommands, skip wrapped 
 		),
 		[...KNOWN_REFUSING, 'stats', '--server'],
 	);
+	// An option listed where a subcommand belongs is never an exception, so
+	// --server is not repeated.
+	assert.deepEqual(
+		openCodeExceptions('SUBCOMMANDS\n  --server    x\n  -h    x\n  stats    x\n'),
+		[...KNOWN_REFUSING, 'stats', '--server'],
+	);
 	const many = Array.from({ length: 100 }, (_, index) => `  sub${index}    x`);
 	const help = `SUBCOMMANDS\n  $(boom)    x\n  run    x\n${many.join('\n')}\n\nMORE\n  late    x\n`;
 	const exceptions = openCodeExceptions(help);
@@ -363,6 +369,20 @@ test('the opencode exceptions keep the known refusing subcommands, skip wrapped 
 	assert.ok(!exceptions.includes('$(boom)'));
 	assert.ok(!exceptions.includes('run'));
 	assert.ok(!exceptions.includes('late'));
+});
+
+test('an opencode whose help is coloured is still read', async (t) => {
+	const home = await root(t);
+	const coloured = OPENCODE_HELP.replace(
+		'--standalone',
+		'\u001b[1m--standalone\u001b[0m',
+	).replace('SUBCOMMANDS', '\u001b[1;4mSUBCOMMANDS\u001b[0m');
+	await opencode(home, printing(coloured));
+	const result = await (await harnessWith(t, home)).resolveCommandDefault(
+		OPENCODE_COMMAND_DEFAULT_ID,
+	);
+	assert.equal(result.applies, true);
+	assert.equal(result.exceptFirstArguments.at(-1), '--server');
 });
 
 test('an opencode without --standalone, or a failed check, does not apply', async (t) => {

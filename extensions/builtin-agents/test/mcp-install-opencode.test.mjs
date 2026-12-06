@@ -374,6 +374,24 @@ test('OpenCode removal takes a registration that carries a capability, and never
 	});
 });
 
+test('OpenCode removal leaves a mcp.servers layout for review but takes its capability', async () => {
+	await withHome(async (home) => {
+		const path = getOpenCodeConfigPath(home);
+		await mkdir(join(home, '.config', 'opencode'), { recursive: true });
+		await writeFile(
+			path,
+			`${JSON.stringify({ mcp: { servers: { terminay: { type: 'local', command: ['/x'], environment: { TERMINAY_CONTROL_TOKEN: PERSISTED_TOKEN } } }, terminay: { ...expectedEntry, environment: { ...expectedEntry.environment, TERMINAY_CONTROL_SOCKET: '/s.sock' } } } }, null, 2)}\n`,
+		);
+		const result = await uninstallOpenCode(server, home);
+		assert.equal(result.ok, false);
+		assert.match(result.error, /incompatible mcp\.servers layout/u);
+		assert.doesNotMatch(JSON.stringify(result), /tc_persisted/u);
+		const written = JSON.parse(await readFile(path, 'utf8'));
+		assert.deepEqual(written.mcp.servers.terminay, { type: 'local', command: ['/x'] });
+		assert.deepEqual(written.mcp.terminay, expectedEntry);
+	});
+});
+
 test('OpenCode never writes a control token from the Terminay launch contract', async () => {
 	await withHome(async (home) => {
 		const path = getOpenCodeConfigPath(home);

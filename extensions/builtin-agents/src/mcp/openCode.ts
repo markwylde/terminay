@@ -179,7 +179,6 @@ export async function inspectOpenCodeRegistration(
 		return capabilityChanged();
 	if (legacy !== undefined) return legacyEntryUnavailable(resolution.path);
 	if (existing === undefined) return { state: 'not-installed' };
-	if (carriesCapability(existing)) return capabilityChanged();
 	return isDeepStrictEqual(existing, openCodeEntry(server))
 		? { state: 'installed' }
 		: {
@@ -297,7 +296,18 @@ export async function uninstallOpenCode(
 			};
 
 		const legacy = legacyServerEntry(result.config);
-		if (legacy !== undefined) return legacyEntryActionResult(path);
+		if (legacy !== undefined) {
+			const stable = result.config.mcp?.[SERVER_KEY];
+			if (carriesCapability(legacy) || carriesCapability(stable)) {
+				// The layout is left for review, but never a capability.
+				(result.config.mcp?.servers as Record<string, unknown>)[SERVER_KEY] =
+					withoutCapability(legacy);
+				if (stable !== undefined && result.config.mcp !== undefined)
+					result.config.mcp[SERVER_KEY] = withoutCapability(stable);
+				await writeConfig(path, result.config);
+			}
+			return legacyEntryActionResult(path);
+		}
 		const mcp = result.config.mcp;
 		if (mcp === undefined || !(SERVER_KEY in mcp)) {
 			return {

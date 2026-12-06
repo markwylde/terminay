@@ -237,6 +237,7 @@ export function openCodeExceptions(help: string): string[] {
 		const column = line.trim().split(/\s{2,}/u)[0] ?? '';
 		for (const name of column.split(/,\s*/u)) {
 			if (
+				!name.startsWith('-') &&
 				!OPENCODE_AGENT_SUBCOMMANDS.has(name) &&
 				!names.includes(name) &&
 				isTerminalCommandDefaultExceptions([name])
@@ -287,10 +288,11 @@ export function createOpenCodeCommandDefault(
 						reason: 'unavailable',
 						detail: 'opencode --help did not finish successfully.',
 					};
+				const plain = withoutTerminalEscapes(help);
 				cached = {
 					identity,
-					exceptions: STANDALONE_OPTION.test(help)
-						? openCodeExceptions(help)
+					exceptions: STANDALONE_OPTION.test(plain)
+						? openCodeExceptions(plain)
 						: undefined,
 				};
 			}
@@ -307,6 +309,12 @@ export function createOpenCodeCommandDefault(
 					};
 		},
 	});
+}
+
+/** Help text without colour or other terminal escape sequences. */
+function withoutTerminalEscapes(text: string): string {
+	// biome-ignore lint/suspicious/noControlCharactersInRegex: matches ESC.
+	return text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/gu, '');
 }
 
 /**
@@ -331,6 +339,7 @@ export async function readOpenCodeHelp(
 			XDG_DATA_HOME: join(home, 'data'),
 			XDG_STATE_HOME: join(home, 'state'),
 			XDG_CACHE_HOME: join(home, 'cache'),
+			NO_COLOR: '1',
 		});
 	} finally {
 		await rm(home, { recursive: true, force: true }).catch(() => undefined);

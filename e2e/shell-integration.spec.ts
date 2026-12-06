@@ -60,9 +60,10 @@ async function terminalWithDefaults(
 				'type opencode | head -1 | sed "s/^/TYPE-OPENCODE /"',
 				sessionId,
 			);
+			// Only the output, not the echoed command line, has this text.
 			await expect
 				.poll(() => terminalText(panel), { timeout: 5_000 })
-				.toContain('TYPE-OPENCODE ');
+				.toContain('TYPE-OPENCODE opencode');
 			expect(await terminalText(panel)).toContain(
 				'TYPE-OPENCODE opencode is a function',
 			);

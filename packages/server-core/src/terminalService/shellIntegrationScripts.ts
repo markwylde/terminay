@@ -60,7 +60,8 @@ __terminay_run_command_default() {
 	eval "__terminay_exceptions=(\\\${__terminay_command_default_except_\${__terminay_index}[@]+\\"\\\${__terminay_command_default_except_\${__terminay_index}[@]}\\"})"
 	if [ $# -gt 0 ]; then
 		for __terminay_exception in \${__terminay_exceptions[@]+"\${__terminay_exceptions[@]}"}; do
-			if [[ $1 == "$__terminay_exception" || ( $__terminay_exception == --* && $1 == "$__terminay_exception="* ) ]]; then
+			# test, unlike [[ ]], compares exactly even under nocasematch.
+			if [ "$1" = "$__terminay_exception" ] || { [[ $__terminay_exception == --* ]] && [ "\${1:0:\${#__terminay_exception}+1}" = "$__terminay_exception=" ]; }; then
 				command "\${__terminay_command_default_names[$__terminay_index]}" "$@"
 				return
 			fi
@@ -179,9 +180,9 @@ function __terminay_define_command_defaults
         set -l exceptions
         for arg in $fields[2..-1]
             if string match -q -- \\x1d'*' "$arg"
-                set -l exception (string sub -s 2 -- "$arg")
-                if string match -qr '^([A-Za-z0-9][A-Za-z0-9._:-]*|--[A-Za-z0-9][A-Za-z0-9-]*)$' -- "$exception"
-                    set -a exceptions $exception
+                # \\z, not $, so a trailing newline is not read as the end.
+                if string match -qr '^\\x1d([A-Za-z0-9][A-Za-z0-9._:-]*|--[A-Za-z0-9][A-Za-z0-9-]*)\\z' -- "$arg"
+                    set -a exceptions (string sub -s 2 -- "$arg")
                 else
                     set valid 0
                 end
@@ -240,7 +241,7 @@ if ($__terminayRaw) {
 		$__terminayExceptions = @($__terminayRest | Where-Object { $_.StartsWith($__terminayMark, [StringComparison]::Ordinal) } | ForEach-Object { $_.Substring(1) })
 		if ($__terminayDefaults.Count -eq 0) { continue }
 		if (@($__terminayDefaults | Where-Object { -not $_.StartsWith('-') }).Count -gt 0) { continue }
-		if (@($__terminayExceptions | Where-Object { $_ -cnotmatch '^([A-Za-z0-9][A-Za-z0-9._:-]*|--[A-Za-z0-9][A-Za-z0-9-]*)$' }).Count -gt 0) { continue }
+		if (@($__terminayExceptions | Where-Object { $_ -cnotmatch '^([A-Za-z0-9][A-Za-z0-9._:-]*|--[A-Za-z0-9][A-Za-z0-9-]*)\\z' }).Count -gt 0) { continue }
 		# The user's own alias or function of that name wins.
 		if (Get-Command -Name $__terminayName -CommandType Alias, Function, Cmdlet -ErrorAction SilentlyContinue) { continue }
 		$__terminayFunction = & {

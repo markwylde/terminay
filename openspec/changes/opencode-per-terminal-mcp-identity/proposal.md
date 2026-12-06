@@ -5,8 +5,8 @@ Every opencode agent running in a Terminay terminal acts as the same terminal th
 ## What Changes
 
 - In Terminay terminals, `opencode` runs with `--standalone`, opencode's switch for a private server instead of the background service. Each TUI then starts its own MCP servers, which inherit its own terminal's token. This is a terminal command default contributed by the built-in agents extension, the same mechanism that runs `codex` with `--no-daemon`. It applies only when the installed opencode lists `--standalone` in its `--help`, and that check runs opencode with a throwaway home so it writes nothing of the user's.
-- opencode 2.4.2 refuses `--standalone` in front of most subcommands (`upgrade`, `serve`, `mcp`, `service`, …) and together with `--server`. A command default may therefore name first arguments before which its flags are left out. The opencode default names the subcommands its `--help` lists, except `run` and `mini`, which start an agent, plus `--server`.
-- The OpenCode MCP install target never writes a `TERMINAY_CONTROL_TOKEN` or `TERMINAY_CONTROL_SOCKET` value into opencode's configuration. Registration status reports a `terminay` entry that carries one as changed, in both the stable `mcp.terminay` and the `mcp.servers.terminay` layouts, and install or repair removes it.
+- opencode 2.4.2 refuses `--standalone` in front of most subcommands (`upgrade`, `serve`, `mcp`, `service`, …) and together with `--server`. A command default may therefore name first arguments before which its flags are left out. The opencode default names the subcommands opencode 2.4.2 refuses it before, the other subcommands its `--help` lists except `run` and `mini`, which start an agent, and `--server`. The field is a contract addition, so the extension API moves to 3.10.
+- The OpenCode MCP install target never writes a `TERMINAY_CONTROL_TOKEN` or `TERMINAY_CONTROL_SOCKET` value into opencode's configuration. Registration status reports a `terminay` entry that carries one as changed, in both the stable `mcp.terminay` and the `mcp.servers.terminay` layouts, and install, repair or removal removes it.
 - A new ADR approves `opencode` → `--standalone` and the first-argument exceptions, superseding ADR-0124.
 
 ## Capabilities
@@ -20,7 +20,7 @@ None.
 - `extension-platform`: a command default's resolution may name first arguments before which its flags are left out.
 - `shell-profiles-and-terminal-launch`: integrated shells honour those exceptions.
 - `builtin-agents-extension`: adds the OpenCode `--standalone` terminal command default.
-- `mcp-server`: the OpenCode registration never holds a terminal's control token or socket, and install and repair remove them.
+- `mcp-server`: the OpenCode registration never holds a terminal's control token or socket, and install, repair and removal remove them.
 
 ## Impact
 

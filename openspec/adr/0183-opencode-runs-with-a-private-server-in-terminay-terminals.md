@@ -14,9 +14,9 @@ opencode 2.4 runs MCP servers inside its shared background service (`opencode se
 
 1. **ADR-0124 carries forward** unchanged, apart from points 2 to 4 and the approved list below.
 2. **A default may name no harness** when it protects a boundary rather than status binding. Such a default is gated by the extension being enabled, the `terminal-command-defaults` permission, and shell integration being on, but not by a harness switch.
-3. **A default's flags may be left out before named first arguments.** A resolution that adds flags may name up to 64 first arguments, subcommand words or long options, before which the flags are left out. They reach the shell as data, never as shell code. This keeps a flag that only the root command accepts from breaking the command's subcommands.
-4. **opencode → `--standalone`**, contributed by the built-in agents extension with no harness. It applies when the installed opencode's `--help`, run with a throwaway home, lists `--standalone`. Its exceptions are the subcommands that help lists, except `run` and `mini`, plus `--server`.
-5. **opencode's configuration never holds a terminal's capability.** The OpenCode MCP install target never writes a `TERMINAY_CONTROL_TOKEN` or `TERMINAY_CONTROL_SOCKET` value, reports an entry that carries one as changed, and removes it on install or repair. The other targets already write neither.
+3. **A default's flags may be left out before named first arguments.** A resolution that adds flags may name up to 64 first arguments, subcommand words or long options, before which the flags are left out. They reach the shell as data, never as shell code. This keeps a flag that only the root command accepts from breaking the command's subcommands. The field arrives in extension API 3.10.
+4. **opencode → `--standalone`**, contributed by the built-in agents extension with no harness. It applies when the installed opencode's `--help`, run with a throwaway home, lists `--standalone`. Its exceptions are the subcommands opencode 2.4.2 refuses the flag before, whether or not help lists them, the other subcommands help lists except `run` and `mini`, and `--server`.
+5. **opencode's configuration never holds a terminal's capability.** The OpenCode MCP install target never writes a `TERMINAY_CONTROL_TOKEN` or `TERMINAY_CONTROL_SOCKET` value, reports an entry that carries one as changed, and removes it on install, repair or removal, from both the `mcp.terminay` and `mcp.servers.terminay` layouts. The other targets already write neither.
 
 The approved defaults are:
 

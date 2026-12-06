@@ -467,6 +467,8 @@ async function opencodeRuns(t, shellPath, shellArgs, wrap) {
 		'opencode --server http://x',
 		'opencode --server=http://x',
 		'opencode upgrades',
+		'opencode UPGRADE',
+		'opencode --SERVER=http://x',
 	];
 	const { stdout } = await run(shellPath, wrap(injected.args, lines), {
 		env: { HOME: box.home, PATH: `${box.bin}:/usr/bin:/bin`, ...injected.env },
@@ -485,6 +487,9 @@ const OPENCODE_EXPECTED = [
 	'OC:[--server][http://x]',
 	'OC:[--server=http://x]',
 	'OC:[--standalone][upgrades]',
+	// Exceptions match exactly, case included.
+	'OC:[--standalone][UPGRADE]',
+	'OC:[--standalone][--SERVER=http://x]',
 ];
 
 test('bash: a default leaves its flags out before an exception (ADR-0183)', {
@@ -495,7 +500,8 @@ test('bash: a default leaves its flags out before an exception (ADR-0183)', {
 			...args,
 			'-i',
 			'-c',
-			lines.join('; '),
+			// A user's nocasematch must not make exceptions case-insensitive.
+			['shopt -s nocasematch', ...lines].join('; '),
 		]),
 		OPENCODE_EXPECTED,
 	);
@@ -543,31 +549,64 @@ test('PowerShell: a default leaves its flags out before an exception (ADR-0183)'
 	);
 });
 
-test('bash: a record with an exception it cannot read defines no function', {
-	skip: bash === undefined,
-}, async (t) => {
-	const box = await sandbox(t);
-	const injected = await integration(box.directory, [
-		{ command: 'codex', args: ['--no-daemon'] },
-	]).inject({ shellPath: bash, args: [], env: {} });
-	const { stdout } = await run(
-		bash,
-		[...injected.args, '-i', '-c', 'type -t codex'],
-		{
-			env: {
-				HOME: box.home,
-				PATH: `${box.bin}:/usr/bin:/bin`,
-				...injected.env,
-				TERMINAY_COMMAND_DEFAULTS:
-					'codex\u001f--no-daemon\u001f\u001d$(touch PWNED)',
-			},
-			cwd: box.root,
-			timeout: 20_000,
+const UNREADABLE_EXCEPTIONS = [
+	'\u001d$(touch PWNED)',
+	'\u001dupgrade\n',
+	'\u001d',
+];
+
+for (const [label, shell, shellArgs, wrap] of [
+	['bash', bash, [], (args, line) => [...args, '-i', '-c', line]],
+	['zsh', zsh, [], (args, line) => [...args, '-i', '-c', line]],
+	['fish', fish, [], (args, line) => [...args, '-c', line]],
+	[
+		'PowerShell',
+		pwsh,
+		['-NoLogo'],
+		(args, line) => {
+			const out = args.map((arg) => (arg === '-NoExit' ? '-NonInteractive' : arg));
+			out[out.length - 1] += `; ${line}`;
+			return out;
 		},
-	);
-	assert.match(stdout, /^file$/m);
-	assert.equal(existsSync(join(box.root, 'PWNED')), false);
-});
+	],
+]) {
+	test(`${label}: a record with an exception it cannot read defines no function`, {
+		skip: shell === undefined,
+	}, async (t) => {
+		const box = await sandbox(t);
+		const injected = await integration(box.directory, [
+			{ command: 'codex', args: ['--no-daemon'] },
+		]).inject({ shellPath: shell, args: shellArgs, env: {} });
+		const probe =
+			label === 'PowerShell'
+				? "'KIND:' + (Get-Command codex -ErrorAction SilentlyContinue).CommandType"
+				: label === 'fish'
+					? 'echo KIND:(type -t codex 2>/dev/null)'
+					: label === 'zsh'
+						? 'echo KIND:$(whence -w codex 2>/dev/null)'
+						: 'echo KIND:$(type -t codex 2>/dev/null)';
+		const kind = async (exception) =>
+			(
+				await run(shell, wrap(injected.args, probe), {
+					env: {
+						HOME: box.home,
+						PATH: `${box.bin}:/usr/bin:/bin`,
+						...injected.env,
+						TERMINAY_COMMAND_DEFAULTS: `codex\u001f--no-daemon\u001f${exception}`,
+					},
+					cwd: box.root,
+					timeout: 30_000,
+				})
+			).stdout;
+		// A readable exception does define it, so the check below can fail.
+		assert.match(await kind('\u001dupgrade'), /KIND:.*[Ff]unction/u);
+		for (const exception of UNREADABLE_EXCEPTIONS) {
+			const stdout = await kind(exception);
+			assert.doesNotMatch(stdout, /KIND:.*[Ff]unction/u, JSON.stringify(exception));
+			assert.equal(existsSync(join(box.root, 'PWNED')), false);
+		}
+	});
+}
 
 test('Windows PowerShell integration also keeps the process directory in step with the location (ADR-0087)', async (t) => {
 	const { directory } = await sandbox(t);
