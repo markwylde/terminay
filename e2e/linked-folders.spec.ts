@@ -1852,7 +1852,11 @@ test('activating a dashboard row for a terminal in an unselected folder shows it
 		'[data-terminay-home-active="true"] [data-terminay-dashboard]',
 	);
 	await expect(dashboard).toBeVisible();
+	// The views live in Display.
+	await dashboard.locator('[data-terminay-dashboard-display]').click();
 	await mainWindow.locator('[data-terminay-dashboard-mode="list"]').click();
+	await mainWindow.keyboard.press('Escape');
+	await expect(mainWindow.locator('[data-terminay-dashboard-mode="list"]')).toHaveCount(0);
 	await dashboard
 		.locator(`[data-terminay-dashboard-panel="${alphaPanelId}"]`)
 		.click();

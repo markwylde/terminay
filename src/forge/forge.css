@@ -71,10 +71,6 @@
 	padding-top: 12px;
 }
 
-.forge-account-label {
-	max-width: 240px;
-}
-
 .forge-note {
 	color: var(--tds-second);
 	font-size: var(--tds-size-small);

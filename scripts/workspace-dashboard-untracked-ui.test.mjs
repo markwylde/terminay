@@ -19,7 +19,13 @@ test.after(() => rm(testDirectory, { force: true, recursive: true }));
 
 const outputPath = join(testDirectory, 'workspace-dashboard.cjs');
 await build({
-	entryPoints: ['src/workspace/WorkspaceDashboard.tsx'],
+	// The dashboard, and the design root its choices need, from one bundle.
+	stdin: {
+		contents:
+			"export * from './src/workspace/WorkspaceDashboard.tsx';\nexport { DesignRoot } from '@terminay/design-system';",
+		resolveDir: process.cwd(),
+		loader: 'ts',
+	},
 	outfile: outputPath,
 	bundle: true,
 	format: 'cjs',
@@ -28,7 +34,7 @@ await build({
 	loader: { '.css': 'empty' },
 	logLevel: 'silent',
 });
-const { WorkspaceDashboard } = require(outputPath);
+const { DesignRoot, TabsDisplayOptions, WorkspaceDashboard } = require(outputPath);
 
 function storage(values) {
 	return {
@@ -69,7 +75,7 @@ const sources = [
 	},
 ];
 
-function render(values) {
+function render(values, from = sources) {
 	globalThis.localStorage = storage({
 		'terminay.view.dashboard-mode.v1': 'board',
 		...values,
@@ -79,7 +85,7 @@ function render(values) {
 			React.createElement(WorkspaceDashboard, {
 				onActivate: () => {},
 				onActivateAgent: () => {},
-				sources,
+				sources: from,
 			}),
 		);
 	} finally {
@@ -101,9 +107,8 @@ test('the Untracked column starts collapsed and still names its count', () => {
 	assert.match(column, /aria-expanded="false"/);
 	assert.match(column, /aria-label="Untracked, 1 tab\. Expand"/);
 	assert.doesNotMatch(column, /data-terminay-dashboard-panel="caffeinate"/);
-	// It is in no other column either, and the summary counts it apart.
+	// It is in no other column either.
 	assert.doesNotMatch(markup, /data-terminay-dashboard-panel="caffeinate"/);
-	assert.match(markup, /data-terminay-dashboard-summary="untracked"/);
 	// Columns read in order, Untracked last.
 	const order = [...markup.matchAll(/data-terminay-dashboard-column="(\w+)"/g)].map(
 		(match) => match[1],
@@ -142,34 +147,48 @@ function slice(markup, marker, endMarker) {
 	return markup.slice(start, end);
 }
 
-test('the search card holds the views, the summary and, on the Board, Group by project', () => {
+test('the header holds the count, Search, Filter and Display, and nothing is drawn under it', () => {
 	const markup = render({});
-	const bar = slice(markup, 'tds-coll-bar', 'data-terminay-dashboard-column=');
-	// The search comes first, then the three views at its end.
-	const find = slice(bar, 'tds-coll-find', 'tds-coll-filters');
-	assert.match(find, /data-terminay-dashboard-filter="true"/);
-	const modes = [...find.matchAll(/data-terminay-dashboard-mode="(\w+)"/g)].map((m) => m[1]);
-	assert.deepEqual(modes, ['list', 'board', 'projects']);
-	assert.match(find, /aria-pressed="true"[^>]*data-terminay-dashboard-mode="board"|data-terminay-dashboard-mode="board"[^>]*aria-pressed="true"/);
-	assert.match(find, /aria-label="Dashboard view"/);
-	// The summary starts the filter row and Group by project ends it.
-	const quick = slice(bar, 'tds-coll-quick', 'tds-coll-menus');
-	assert.match(quick, /data-terminay-dashboard-summary="attention"/);
-	assert.match(quick, /data-terminay-dashboard-summary="idle"/);
-	assert.doesNotMatch(quick, /<button[^>]*data-terminay-dashboard-summary/);
-	assert.match(slice(bar, 'tds-coll-menus'), /data-terminay-dashboard-group-by-project="true"/);
-	// The header keeps the title and a count, and no view buttons.
-	const header = slice(markup, 'tds-hd', 'tds-coll-bar');
+	const header = slice(markup, 'tds-hd', 'data-terminay-dashboard-column=');
 	assert.match(header, /Tabs<\/span><span class="tds-hd-note">2<\/span>/);
-	assert.doesNotMatch(header, /data-terminay-dashboard-mode/);
-	assert.doesNotMatch(header, /Group by project/);
+	assert.match(header, /data-terminay-dashboard-search-toggle="true" aria-label="Search"/);
+	assert.match(header, /data-terminay-dashboard-filter-menu="true"[\s\S]*?Filter<\/button>/);
+	assert.match(header, /data-terminay-dashboard-display="true"[\s\S]*?Display<\/button>/);
+	// The views and the grouping wait in Display; search waits for Search.
+	assert.doesNotMatch(markup, /data-terminay-dashboard-mode=/);
+	assert.doesNotMatch(markup, /data-terminay-dashboard-filter="true"/);
+	assert.doesNotMatch(markup, /tds-coll-bar/);
+	// Nothing needs the reader, so the note says only the count.
+	assert.doesNotMatch(markup, /tds-hd-alert/);
 });
 
-test('Group by project is offered on the Board only', () => {
+test('the note names what needs the reader as a link', () => {
+	const waiting = [
+		{
+			...sources[0],
+			inventoryByProject: {
+				'p-a': [...sources[0].inventoryByProject['p-a'], entry('ask', { status: 'waiting' })],
+			},
+		},
+	];
+	const markup = render({}, waiting);
+	assert.match(markup, /class="tds-hd-alert"[^>]*data-terminay-dashboard-alert="attention"[^>]*>1 needs you</);
+});
+
+test('Display groups by project on the Board only', () => {
+	const board = renderToStaticMarkup(
+		React.createElement(
+			DesignRoot,
+			null,
+			React.createElement(TabsDisplayOptions, { mode: 'board', boardGrouped: true, onBoardGrouped() {} }),
+		),
+	);
+	assert.match(board, /data-terminay-dashboard-group-by-project="true"/);
+	assert.match(board, /Project/);
 	for (const mode of ['list', 'projects']) {
-		const markup = render({ 'terminay.view.dashboard-mode.v1': mode });
-		assert.match(markup, new RegExp(`data-terminay-dashboard-mode="${mode}"`));
-		assert.doesNotMatch(markup, /data-terminay-dashboard-group-by-project/);
-		assert.doesNotMatch(markup, /tds-coll-menus/);
+		const markup = renderToStaticMarkup(
+			React.createElement(TabsDisplayOptions, { mode, boardGrouped: true, onBoardGrouped() {} }),
+		);
+		assert.equal(markup, '');
 	}
 });

@@ -102,7 +102,7 @@ test('Group order: each place groups its own categories, with counts for collect
   const groups = settingsCategoryGroups(settings)
   await expect(groups).toHaveText(['General', 'Terminal', 'Connections', 'Automation', 'Extensions', 'System'])
   await expect.poll(() => settingsCategoriesIn(settings, 'Connections')).toEqual(['Remote access'])
-  await expect.poll(() => settingsCategoriesIn(settings, 'Automation')).toEqual(['Macros', 'Workflows', 'Recording'])
+  await expect.poll(() => settingsCategoriesIn(settings, 'Automation')).toEqual(['Macros', 'Workflows', 'Recording', 'Bots'])
   await expect(settingsCategoryCount(settings, 'Macros')).toHaveText(/^3/u)
 
   await settings.locator('[data-settings-place="device"]').click()

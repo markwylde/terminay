@@ -130,6 +130,14 @@ const listProps = (overrides = {}) => ({
 	...overrides,
 });
 
+const giteaAccount = { sourceId: 'com.terminay.gitea/forge', origin: ORIGIN };
+const githubAccount = { sourceId: 'com.terminay.github/forge', origin: 'https://github.com' };
+const accountOption = (account, login, host, forge) => ({ account, login, host, forge, label: `${login} · ${host} (${forge})` });
+const twoAccounts = [
+	accountOption(giteaAccount, 'alice', new URL(ORIGIN).host, 'Gitea'),
+	accountOption(githubAccount, 'alice', 'github.com', 'GitHub'),
+];
+
 // ── Home sidebar (6.1) ──────────────────────────────────────────────────
 
 const homeView = (props = {}) =>
@@ -193,7 +201,7 @@ test('the list groups by repository, marks the selected row, and chips worktrees
 	assert.equal(markup.match(/aria-current="true"/gu)?.length, 1);
 	assert.match(markup, /aria-current="true"[^>]*>Pull request 2</u);
 	assert.match(markup, /data-forge-worktree-chip="true">.*Forum \+1</u);
-	assert.match(markup, /data-forge-scope="reviewRequested"[^>]*aria-pressed="true"/u);
+	assert.match(markup, /data-forge-chip="scope:reviewRequested"/u);
 });
 
 test('All carries the owners reach note; other scopes do not', () => {
@@ -234,18 +242,96 @@ test('a partial failure still shows the items from the others', () => {
 
 // ── The collection frame (collection-pages-share-one-frame) ─────────────
 
-test('the search, view switch, scope and menus share one bar; repositories have folding heads', () => {
+test('the bar under the header holds the filters that are on, and the search only once opened', () => {
 	const markup = viewHtml(h(views.ForgeListPane, listProps({ items: [entry(1), entry(2, {}, 'site')] })));
-	assert.match(markup, /class="tds-card tds-coll-bar"[^>]*aria-label="Filter pull requests"/u);
+	assert.match(markup, /class="tds-card tds-coll-bar"[^>]*aria-label="Search and filter pull requests"/u);
 	const bar = markup.slice(markup.indexOf('tds-coll-bar'), markup.indexOf('forge-list__body'));
-	assert.match(bar, /type="search"[^>]*aria-label="Filter pull requests"/u);
-	assert.match(bar, /data-forge-section-view="list"[^>]*aria-pressed="true"/u);
-	assert.match(bar, /data-forge-section-view="grid"[^>]*aria-pressed="false"/u);
-	assert.match(bar, /class="tds-coll-quick"[\s\S]*data-forge-scope="reviewRequested"/u);
-	assert.match(bar, /class="tds-coll-menus"[\s\S]*data-forge-view="state"[\s\S]*data-forge-view="group"/u);
+	assert.doesNotMatch(bar, /type="search"/u, 'the search waits for the header\'s Search');
+	assert.match(bar, /aria-label="Remove filter: Needs my review"[^>]*data-forge-chip="scope:reviewRequested"/u);
+	assert.match(bar, /aria-label="Remove filter: Open"[^>]*data-forge-chip="state:open"/u);
+	assert.match(bar, />Clear</u);
+	// Opened, the search comes first.
+	const open = viewHtml(h(views.ForgeListPane, listProps({ items: [entry(1)], searchOpen: true })));
+	assert.match(open, /tds-coll-find[\s\S]*type="search"[^>]*aria-label="Filter pull requests"[^>]*data-forge-filter="true"/u);
+	// With every filter off and the search closed, nothing is drawn.
+	const quiet = viewHtml(h(views.ForgeListPane, listProps({ preferences: { scope: 'all', state: 'all', group: 'repo', view: 'list' } })));
+	assert.doesNotMatch(quiet, /tds-coll-bar/u);
 	assert.match(markup, /class="tds-group-head"[^>]*data-forge-group="acme\/app"/u);
 	assert.match(markup, /data-forge-group="acme\/app"><button[^>]*aria-expanded="true"[\s\S]*?Repo<\/span>[\s\S]*?acme\/app<\/span><span class="tds-group-count">1</u);
 	assert.doesNotMatch(markup, /forge-group__head/u);
+});
+
+test('the header holds Search, Filter with how many are on, and Display', () => {
+	const controls = (preferences, extra = {}) =>
+		viewHtml(
+			h(views.ForgeListControls, {
+				kind: 'pullRequest',
+				preferences,
+				onPreferencesChange() {},
+				searchOpen: false,
+				onSearchToggle() {},
+				...extra,
+			}),
+		);
+	const markup = controls({ scope: 'reviewRequested', state: 'open', group: 'repo', view: 'list' });
+	assert.match(markup, /data-forge-search-toggle="true" aria-label="Search"/u);
+	assert.match(markup, /data-forge-filter-menu="true"[\s\S]*?Filter<span class="tds-filter-on">2<\/span>/u);
+	assert.match(markup, /data-forge-display="true"[\s\S]*?Display/u);
+	const none = controls({ scope: 'all', state: 'all', group: 'repo', view: 'list' });
+	assert.doesNotMatch(none, /tds-filter-on/u);
+});
+
+test('Scope, State and Account each hold one choice, and none is All', () => {
+	const changes = [];
+	const accounts = [];
+	const preferences = { scope: 'reviewRequested', state: 'open', group: 'repo', account: null, view: 'list' };
+	const groups = views.forgeFilterGroups({
+		kind: 'pullRequest',
+		preferences,
+		onPreferencesChange: (next) => changes.push([next.scope, next.state]),
+		accountOptions: twoAccounts,
+		account: githubAccount,
+		onAccountChange: (next) => accounts.push(next),
+	});
+	assert.deepEqual(groups.map((group) => group.id), ['scope', 'state', 'account']);
+	const [scope, state, account] = groups;
+	assert.deepEqual(scope.options.map((option) => option.value), ['reviewRequested', 'authored', 'involved']);
+	assert.deepEqual(scope.value, ['reviewRequested']);
+	assert.deepEqual(state.options.map((option) => option.value), ['open', 'merged']);
+	assert.deepEqual(account.value, ['1']);
+	scope.onToggle('authored');
+	scope.onToggle('reviewRequested');
+	state.onToggle('open');
+	assert.deepEqual(changes, [['authored', 'open'], ['all', 'open'], ['reviewRequested', 'all']]);
+	account.onToggle('1');
+	account.onToggle('0');
+	assert.deepEqual(accounts, [null, giteaAccount]);
+	const issueGroups = views.forgeFilterGroups({ kind: 'issue', preferences: { ...preferences, scope: 'all', state: 'all' }, onPreferencesChange() {} });
+	assert.deepEqual(issueGroups.map((group) => group.id), ['scope', 'state'], 'one account offers no Account filter');
+	assert.deepEqual(issueGroups[0].value, []);
+	assert.deepEqual(issueGroups[1].options.map((option) => option.label), ['Open', 'Closed']);
+});
+
+test('a project tab\'s repository shows as a chip that takes it off', () => {
+	let cleared = 0;
+	const markup = viewHtml(
+		h(views.ForgeListPane, listProps({
+			repositoryFilter: { origin: ORIGIN, owner: 'acme', name: 'app' },
+			onClearRepositoryFilter: () => {
+				cleared += 1;
+			},
+		})),
+	);
+	assert.match(markup, /aria-label="Remove filter: acme\/app"[^>]*data-forge-repository-filter="true"/u);
+	const chips = views.forgeFilterChips({
+		...listProps(),
+		repositoryFilter: { origin: ORIGIN, owner: 'acme', name: 'app' },
+		onClearRepositoryFilter: () => {
+			cleared += 1;
+		},
+	});
+	chips.find((chip) => chip.id === 'repository').onRemove();
+	assert.equal(cleared, 1);
 });
 
 test('the text filter narrows the loaded items in every view', () => {
@@ -299,7 +385,7 @@ test('Grid shows a card per item, with its facts, and the selected card marked',
 			})),
 		);
 	const markup = grid('repo', 'pullRequest\u0000https://git.example.net\u0000acme/app#2');
-	assert.match(markup, /data-forge-section-view="grid"[^>]*aria-pressed="true"/u);
+	assert.match(markup, /data-forge-list-view="grid"/u);
 	assert.deepEqual([...markup.matchAll(/data-forge-grid="([^"]+)"/gu)].map((match) => match[1]), ['acme/site', 'acme/app']);
 	assert.doesNotMatch(markup, /data-forge-row=/u);
 	const card = (number) => {
@@ -342,7 +428,7 @@ test('choosing Grid is remembered with the other preferences of its kind', () =>
 	const changes = [];
 	// The switch reports the whole preferences with the new view.
 	const markup = viewHtml(h(views.ForgeListPane, listProps({ onPreferencesChange: (next) => changes.push(next) })));
-	assert.match(markup, /data-forge-section-view="list"[^>]*aria-pressed="true"/u);
+	assert.match(markup, /data-forge-list-view="list"/u);
 	const stored = (kind, view) => ({ [`terminay.forge.${kind}.view.v1`]: JSON.stringify({ scope: 'all', state: 'open', group: 'repo', account: null, view }) });
 	const section = (kind) =>
 		html(
@@ -355,11 +441,11 @@ test('choosing Grid is remembered with the other preferences of its kind', () =>
 			})),
 		);
 	withStorage({ ...stored('pullRequest', 'grid') }, () => {
-		assert.match(section('pullRequest'), /data-forge-section-view="grid"[^>]*aria-pressed="true"/u);
-		assert.match(section('issue'), /data-forge-section-view="list"[^>]*aria-pressed="true"/u, 'Issues keeps its own view');
+		assert.match(section('pullRequest'), /data-forge-list-view="grid"/u);
+		assert.match(section('issue'), /data-forge-list-view="list"/u, 'Issues keeps its own view');
 	});
 	withStorage({ ...stored('issue', 'board') }, () => {
-		assert.match(section('issue'), /data-forge-section-view="list"[^>]*aria-pressed="true"/u, 'an unknown view falls back to List');
+		assert.match(section('issue'), /data-forge-list-view="list"/u, 'an unknown view falls back to List');
 	});
 	withStorage({}, () => {
 		assert.doesNotMatch(section('issue'), /type="search"[^>]*value="[^"]/u, 'the text filter starts empty');
@@ -742,27 +828,18 @@ test('loadForgeSettings reads one extension\'s sources, accounts, and owners', a
 
 // ── Account filter (filter-forge-lists-by-account) ──────────────────────
 
-const giteaAccount = { sourceId: 'com.terminay.gitea/forge', origin: ORIGIN };
-const githubAccount = { sourceId: 'com.terminay.github/forge', origin: 'https://github.com' };
-const accountOption = (account, login, host, forge) => ({ account, login, host, forge, label: `${login} · ${host} (${forge})` });
-const twoAccounts = [
-	accountOption(giteaAccount, 'alice', new URL(ORIGIN).host, 'Gitea'),
-	accountOption(githubAccount, 'alice', 'github.com', 'GitHub'),
-];
 
-test('the Account control shows with two or more accounts and selects the effective one', () => {
+test('the Account filter offers each account with two or more, and the chosen one is a chip', () => {
 	const all = viewHtml(h(views.ForgeListPane, listProps({ accountOptions: twoAccounts, account: null, onAccountChange() {} })));
-	assert.match(all, /data-forge-account-select="true" data-value="all"/u);
-	assert.match(all, />Account: All accounts</u);
+	assert.doesNotMatch(all, /data-forge-account-chip/u);
 	assert.deepEqual(
 		views.accountChoices(twoAccounts).map((choice) => `${choice.value} ${choice.label}`),
 		['all All accounts', `0 ${twoAccounts[0].label}`, '1 alice · github.com (GitHub)'],
 	);
 	const chosen = viewHtml(h(views.ForgeListPane, listProps({ accountOptions: twoAccounts, account: githubAccount, onAccountChange() {} })));
-	assert.match(chosen, /data-forge-account-select="true" data-value="1"/u);
-	assert.match(chosen, />Account: alice · github\.com \(GitHub\)</u);
-	const one = viewHtml(h(views.ForgeListPane, listProps({ accountOptions: twoAccounts.slice(0, 1), account: null, onAccountChange() {} })));
-	assert.doesNotMatch(one, /data-forge-account-select/u);
+	assert.match(chosen, /aria-label="Remove filter: alice · github\.com \(GitHub\)"[^>]*data-forge-account-chip="1"/u);
+	const one = views.forgeFilterGroups({ ...listProps(), accountOptions: twoAccounts.slice(0, 1), account: null, onAccountChange() {} });
+	assert.equal(one.some((group) => group.id === 'account'), false);
 });
 
 test('an empty list for the chosen account names it and offers Show all accounts; a failure comes first', () => {

@@ -136,37 +136,70 @@ const section = (page: Page) => frontHomeTab(page).locator('[data-terminay-home-
 const columns = (page: Page) => section(page).locator('[data-workflows-home-column]');
 const column = (page: Page, terminal: string) =>
 	section(page).locator(`[data-workflows-home-column="${terminal}"]`);
-/** One option of the view, as the button in the section's filters that opens its choices. */
-const viewMenu = (page: Page, menu: string) => section(page).locator(`[data-workflows-home-menu="${menu}"]`);
 /** The Display button, whose panel opens in the window's overlay layer. */
 const displayButton = (page: Page) => section(page).locator('[data-workflows-home-display]');
+/** The Filter button, whose panel opens in the window's overlay layer. */
+const filterButton = (page: Page) => section(page).locator('[data-workflows-home-filter]');
+/** A filter that is on, as its chip in the collection bar. */
+const chip = (page: Page, id: string) => section(page).locator(`[data-workflows-home-chip="${id}"]`);
+/** A status choice in the open Filter panel. */
+const statusOption = (page: Page, name: string) => page.locator(`[data-workflows-home-status="${name}"]`);
 /** Opens Display, unless it is open. */
 async function openDisplay(page: Page): Promise<void> {
 	if ((await displayButton(page).getAttribute('aria-expanded')) !== 'true') await displayButton(page).click();
 }
-/** Chooses Stack, Columns or List with the view switch in the search card. */
+/** Opens Filter, unless it is open. */
+async function openFilter(page: Page): Promise<void> {
+	if ((await filterButton(page).getAttribute('aria-expanded')) !== 'true') await filterButton(page).click();
+}
+/** Closes an open Filter or Display panel. */
+async function closePanel(page: Page, button: Locator): Promise<void> {
+	await page.keyboard.press('Escape');
+	await expect(button).toHaveAttribute('aria-expanded', 'false');
+}
+/** Turns statuses on or off in Filter, then closes it. */
+async function toggleStatuses(page: Page, ...names: string[]): Promise<void> {
+	await openFilter(page);
+	for (const name of names) await statusOption(page, name).click();
+	await closePanel(page, filterButton(page));
+}
+/** Opens the search row from the header, unless it is open, and returns its field. */
+async function searchField(page: Page): Promise<Locator> {
+	const toggle = section(page).locator('[data-workflows-home-search-toggle]');
+	const field = section(page).getByRole('searchbox', { name: 'Filter workflows' });
+	if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
+		await toggle.click();
+		// Opening it puts focus in the field.
+		await expect(field).toBeFocused();
+	}
+	return field;
+}
+/** Chooses Stack, Columns or List with Display's Layout. */
 async function pickView(page: Page, mode: 'stack' | 'columns' | 'list'): Promise<void> {
-	const option = section(page).locator(`[data-workflows-home-view-option="${mode}"]`);
+	await openDisplay(page);
+	const option = page.locator(`[data-workflows-home-view-option="${mode}"]`);
 	await option.click();
 	await expect(option).toHaveAttribute('aria-pressed', 'true');
+	await closePanel(page, displayButton(page));
+}
+/** Display's Layout says this view is shown. */
+async function expectView(page: Page, mode: 'stack' | 'columns' | 'list', timeout?: number): Promise<void> {
+	await expect(displayButton(page)).toBeVisible(timeout === undefined ? {} : { timeout });
+	await openDisplay(page);
+	await expect(page.locator(`[data-workflows-home-view-option="${mode}"]`)).toHaveAttribute('aria-pressed', 'true');
+	await closePanel(page, displayButton(page));
 }
 /**
- * Chooses one option of the view. Group and Sort are menus in the filter row;
- * Layout and Notes are choices in Display. Either opens in the window's
- * overlay layer. Display is closed again afterwards.
+ * Chooses one option of the view: Group, Sort, Layout and Notes are choices
+ * in Display, which opens in the window's overlay layer and is closed again
+ * afterwards.
  */
 async function chooseView(page: Page, menu: string, option: string): Promise<void> {
-	if (menu === 'layout' || menu === 'notes') {
-		await openDisplay(page);
-		await page.locator(`[data-workflows-home-menu="${menu}"]`).click();
-		await page.locator(`[role="option"][data-value="${option}"]`).click();
-		await expect(page.locator(`[data-workflows-home-menu="${menu}"]`)).toHaveAttribute('data-value', option);
-		await page.keyboard.press('Escape');
-		await expect(displayButton(page)).toHaveAttribute('aria-expanded', 'false');
-		return;
-	}
-	await viewMenu(page, menu).click();
-	await page.locator(`[data-workflows-home-option="${menu}:${option}"]`).click();
+	await openDisplay(page);
+	await page.locator(`[data-workflows-home-menu="${menu}"]`).click();
+	await page.locator(`[role="option"][data-value="${option}"]`).click();
+	await expect(page.locator(`[data-workflows-home-menu="${menu}"]`)).toHaveAttribute('data-value', option);
+	await closePanel(page, displayButton(page));
 }
 
 async function shot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
@@ -241,14 +274,16 @@ test('Home shows every workflow as columns, filters, groups and remembers its vi
 	// It opens in Stack: a long card per workflow, with its terminal's workflow bar.
 	const cards = section(mainWindow).locator('[data-workflows-home-card]');
 	await expect(cards).toHaveCount(3, { timeout: READY_TIMEOUT_MS });
-	await expect(section(mainWindow).locator('[data-workflows-home-view-option="stack"]')).toHaveAttribute('aria-pressed', 'true');
+	await expectView(mainWindow, 'stack');
+	// Nothing stands between the header and the cards until search or a filter is used.
+	await expect(section(mainWindow).locator('[data-workflows-home-bar]')).toHaveCount(0);
 	await expect(cards.filter({ hasText: 'claude · home' }).locator('.workflow-strip-count')).toHaveText('3/7');
 	await shot(mainWindow, testInfo, '00-stack');
 
 	// Three columns across two projects, each naming its terminal.
 	await pickView(mainWindow, 'columns');
 	await expect(columns(mainWindow)).toHaveCount(3, { timeout: READY_TIMEOUT_MS });
-	await expect(section(mainWindow).locator('[data-workflows-home-count]')).toHaveText('3 of 3 workflows · 2 projects');
+	await expect(section(mainWindow).locator('[data-workflows-home-count]')).toHaveText(/^3\b/);
 	const columnA = column(mainWindow, 'claude · home');
 	await expect(columnA).toContainText('3 of 7 done');
 	await expect(columnA).toContainText('Editing the section');
@@ -272,7 +307,7 @@ test('Home shows every workflow as columns, filters, groups and remembers its vi
 	// The other workflow of that name is told apart by its own title.
 	await expect(columns(mainWindow).filter({ hasText: '#42 Security headers' }).locator('.workflow-subname')).toHaveText('OpenSpec: Propose → Ship');
 	await shot(mainWindow, testInfo, '01b-titled');
-	const titleFilter = section(mainWindow).getByRole('searchbox', { name: 'Filter workflows' });
+	const titleFilter = await searchField(mainWindow);
 	await titleFilter.fill('rate limiter');
 	await expect(columns(mainWindow)).toHaveCount(1);
 	await titleFilter.fill('');
@@ -286,6 +321,14 @@ test('Home shows every workflow as columns, filters, groups and remembers its vi
 	const badge = mainWindow.locator('[data-terminay-home-section-badge="workflows"]');
 	await expect(badge).toHaveText('1');
 	await expect(workflowsItem(mainWindow)).toHaveAttribute('aria-label', 'Workflows, 1 workflow needs you');
+	// The header says so as a link that filters to it.
+	const alert = section(mainWindow).locator('[data-workflows-home-alert]');
+	await expect(alert).toHaveText('1 needs you');
+	await alert.click();
+	await expect(columns(mainWindow)).toHaveCount(1);
+	await expect(chip(mainWindow, 'status:alert')).toBeVisible();
+	await chip(mainWindow, 'status:alert').click();
+	await expect(columns(mainWindow)).toHaveCount(3);
 	// Needs you first: the waiting workflow leads.
 	await expect(columns(mainWindow).first()).toHaveAttribute('data-workflows-home-column', 'release');
 	await shot(mainWindow, testInfo, '02-needs-you');
@@ -307,45 +350,53 @@ test('Home shows every workflow as columns, filters, groups and remembers its vi
 	await setA(3, 'done', 'Implemented');
 	await expect(columnA).toContainText('4 of 7 done', { timeout: READY_TIMEOUT_MS });
 
-	// Text filter.
-	const filter = section(mainWindow).getByRole('searchbox', { name: 'Filter workflows' });
+	// Text filter. Closing the search clears it.
+	const filter = await searchField(mainWindow);
 	await filter.fill('release');
 	await expect(columns(mainWindow)).toHaveCount(1);
-	await expect(section(mainWindow).locator('[data-workflows-home-count]')).toHaveText('1 of 3 workflows · 1 project');
-	await filter.fill('');
-
-	// Status filters combine; none selected means all.
-	const status = (name: string) => section(mainWindow).locator(`[data-workflows-home-status="${name}"]`);
-	await status('done').click();
-	await expect(status('done')).toHaveAttribute('aria-pressed', 'true');
-	await expect(columns(mainWindow)).toHaveCount(1);
-	await status('alert').click();
-	await expect(columns(mainWindow)).toHaveCount(2);
-	await status('done').click();
-	await status('alert').click();
+	await section(mainWindow).locator('[data-workflows-home-search-toggle]').click();
+	await expect(filter).toHaveCount(0);
 	await expect(columns(mainWindow)).toHaveCount(3);
+	await expect(section(mainWindow).locator('[data-workflows-home-bar]')).toHaveCount(0);
 
-	// Project filter: leave the second project out.
-	const projectsMenu = section(mainWindow).locator('[data-workflows-home-projects]');
-	// The menu opens in the window's overlay layer, outside the section.
-	const projectItems = mainWindow.locator('[data-workflows-home-project]');
-	await projectsMenu.click();
-	await expect(projectItems).toHaveCount(2);
-	await expect(projectItems.nth(1)).toHaveAttribute('aria-checked', 'true');
-	await projectItems.nth(1).click();
+	// Status filters combine in Filter, which stays open; none selected means all.
+	await openFilter(mainWindow);
+	await statusOption(mainWindow, 'done').click();
+	await expect(statusOption(mainWindow, 'done')).toHaveAttribute('aria-pressed', 'true');
+	await expect(columns(mainWindow)).toHaveCount(1);
+	await statusOption(mainWindow, 'alert').click();
 	await expect(columns(mainWindow)).toHaveCount(2);
-	// Choosing closes the menu. Opened again it shows the project left out, and Escape closes it.
+	await expect(filterButton(mainWindow)).toContainText('2');
+	await shot(mainWindow, testInfo, '02c-filter');
+	await closePanel(mainWindow, filterButton(mainWindow));
+	// Each is a chip; two offer Clear, and removing one leaves the other.
+	await expect(chip(mainWindow, 'status:done')).toBeVisible();
+	await expect(section(mainWindow).getByRole('button', { name: 'Clear', exact: true })).toBeVisible();
+	await chip(mainWindow, 'status:done').click();
+	await expect(columns(mainWindow)).toHaveCount(1);
+	await expect(section(mainWindow).getByRole('button', { name: 'Clear', exact: true })).toHaveCount(0);
+	await chip(mainWindow, 'status:alert').click();
+	await expect(columns(mainWindow)).toHaveCount(3);
+	await expect(section(mainWindow).locator('[data-workflows-home-bar]')).toHaveCount(0);
+
+	// Project filter: keep only the first project.
+	// The panel opens in the window's overlay layer, outside the section.
+	const projectItems = mainWindow.locator('[data-workflows-home-project]');
+	await openFilter(mainWindow);
+	await expect(projectItems).toHaveCount(2);
+	await expect(projectItems.nth(0)).toHaveAttribute('aria-pressed', 'false');
+	await projectItems.nth(0).click();
+	await expect(projectItems.nth(0)).toHaveAttribute('aria-pressed', 'true');
+	await expect(columns(mainWindow)).toHaveCount(2);
+	await closePanel(mainWindow, filterButton(mainWindow));
 	await expect(projectItems).toHaveCount(0);
-	await projectsMenu.click();
-	await expect(projectItems.nth(1)).toHaveAttribute('aria-checked', 'false');
-	await mainWindow.keyboard.press('Escape');
-	await expect(projectItems).toHaveCount(0);
+	const projectChip = section(mainWindow).locator('[data-workflows-home-chip^="project:"]');
+	await expect(projectChip).toHaveCount(1);
+	await expect(projectChip).toContainText('Project: ');
+	await projectChip.click();
+	await expect(columns(mainWindow)).toHaveCount(3);
 
 	// Group by project, as rows; fold the first by keyboard.
-	await projectsMenu.click();
-	await mainWindow.getByRole('menuitem', { name: 'Include all' }).click();
-	await expect(projectItems).toHaveCount(0);
-	await expect(columns(mainWindow)).toHaveCount(3);
 	await chooseView(mainWindow, 'group', 'project');
 	await chooseView(mainWindow, 'layout', 'rows');
 	const groups = section(mainWindow).locator('[data-workflows-home-group]');
@@ -380,8 +431,11 @@ test('Home shows every workflow as columns, filters, groups and remembers its vi
 	await expect(column(mainWindow, 'release')).toContainText('Notarize with which identity?');
 	await shot(mainWindow, testInfo, '05-by-workflow');
 
-	// Reset view returns every option to its default, Stack included.
-	await section(mainWindow).getByRole('button', { name: 'Reset view' }).click();
+	// Reset view, at Display's foot, returns every option to its default, Stack included.
+	await openDisplay(mainWindow);
+	await mainWindow.locator('[data-workflows-home-reset]').click();
+	await expect(mainWindow.locator('[data-workflows-home-reset]')).toHaveCount(0);
+	await closePanel(mainWindow, displayButton(mainWindow));
 	await expect(section(mainWindow).locator('[data-workflows-home-layout="stack"]')).toBeVisible();
 	await expect(cards).toHaveCount(3);
 
@@ -414,12 +468,8 @@ test('Home shows every workflow as columns, filters, groups and remembers its vi
 		await mainWindow.reload({ waitUntil: 'domcontentloaded' });
 		await homeControl(mainWindow).click().catch(() => undefined);
 		await workflowsItem(mainWindow).click();
-		await expect(section(mainWindow).locator('[data-workflows-home-view-option="list"]')).toHaveAttribute(
-			'aria-pressed',
-			'true',
-			{ timeout: READY_TIMEOUT_MS },
-		);
-		await expect(section(mainWindow).locator('[data-workflows-home-layout="list"]')).toBeVisible();
+		await expect(section(mainWindow).locator('[data-workflows-home-layout="list"]')).toBeVisible({ timeout: READY_TIMEOUT_MS });
+		await expectView(mainWindow, 'list');
 		// A card's shown steps are not remembered.
 		await pickView(mainWindow, 'stack');
 		await expect(section(mainWindow).locator('[data-workflows-home-card]')).toHaveCount(3);
@@ -534,7 +584,7 @@ test('On a phone, Workflows is a compact section page with tabs, a View options 
 	// Changes made while Home is in front go through a long-running agent.
 	const agent = await agentIn(mainWindow, userDataDir, panelB);
 
-	// Wide: every option is in the frame or Display; there is no View options control.
+	// Wide: every option is in the header's Filter or Display; there is no View options control.
 	await showWorkflows(mainWindow);
 	await pickView(mainWindow, 'columns');
 	await expect(columns(mainWindow)).toHaveCount(2, { timeout: READY_TIMEOUT_MS });
@@ -566,11 +616,35 @@ test('On a phone, Workflows is a compact section page with tabs, a View options 
 		}, width);
 	await sectionWidth(600);
 	await expect(section(mainWindow)).toHaveAttribute('data-workflows-home-compact', 'true');
-	// A narrow Home tab in a wide window keeps its toolbar on the page, behind View options.
-	const toggle = section(mainWindow).locator('[data-workflows-home-options-toggle]');
-	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-	await expect(toggle).toHaveAccessibleName('View options, changed');
-	await expect(section(mainWindow).getByRole('searchbox', { name: 'Filter workflows' })).toBeVisible();
+	// A narrow Home tab in a wide window keeps the same header: Search, Filter and Display.
+	for (const hook of ['search-toggle', 'filter', 'display'])
+		await expect(section(mainWindow).locator(`[data-workflows-home-${hook}]`)).toBeVisible();
+	await expect(section(mainWindow).locator('[data-workflows-home-options-toggle]')).toHaveCount(0);
+	// Narrow, Display offers neither a view, Layout nor Narrow columns.
+	await openDisplay(mainWindow);
+	await expect(mainWindow.locator('[data-workflows-home-view-option]')).toHaveCount(0);
+	await expect(mainWindow.locator('[data-workflows-home-menu="layout"]')).toHaveCount(0);
+	await expect(narrowColumns).toHaveCount(0);
+	await expect(mainWindow.locator('[data-workflows-home-menu="group"]')).toBeVisible();
+	// Reset view ends the panel, since the view differs from the default.
+	await expect(mainWindow.locator('[data-workflows-home-reset]')).toBeVisible();
+	await closePanel(mainWindow, displayButton(mainWindow));
+	// At 320px the header's actions wrap under the title; nothing scrolls sideways.
+	await sectionWidth(320);
+	const header = section(mainWindow).locator('.tds-hd');
+	const fits = await header.evaluate((element) => {
+		const box = element.getBoundingClientRect();
+		const page = element.closest('.tds-page') as HTMLElement;
+		return {
+			page: page.scrollWidth <= page.clientWidth + 1,
+			header: element.scrollWidth <= element.clientWidth + 1,
+			actions: [...element.querySelectorAll('.tds-hd-actions > *')].every(
+				(child) => child.getBoundingClientRect().right <= box.right + 1,
+			),
+		};
+	});
+	expect(fits).toEqual({ page: true, header: true, actions: true });
+	await shot(mainWindow, testInfo, '10b-320-header');
 	await sectionWidth(601);
 	await expect(section(mainWindow)).toHaveAttribute('data-workflows-home-compact', 'false');
 	await sectionWidth(undefined);
@@ -579,7 +653,7 @@ test('On a phone, Workflows is a compact section page with tabs, a View options 
 	await setWindowSize(mainWindow, electronApp, { x: desktop.x, y: desktop.y, ...PHONE });
 	const phone = section(mainWindow).locator('[data-compact-section="workflows"]');
 	await expect(phone).toBeVisible({ timeout: READY_TIMEOUT_MS });
-	await expect(toggle).toHaveCount(0);
+	await expect(phone.locator('[data-workflows-home-search-toggle]')).toHaveCount(0);
 	await expect(phone.getByRole('searchbox')).toHaveCount(0);
 	await expect(phone.getByRole('tablist', { name: 'Workflows status' })).toBeVisible();
 	const tab = (id: string) => phone.locator(`[data-compact-tab="${id}"]`);
@@ -715,8 +789,7 @@ test('On a phone, Workflows is a compact section page with tabs, a View options 
 	await expect(section(mainWindow)).toHaveAttribute('data-workflows-home-compact', 'false', {
 		timeout: READY_TIMEOUT_MS,
 	});
-	await section(mainWindow).locator('[data-workflows-home-status="alert"]').click();
-	await section(mainWindow).locator('[data-workflows-home-status="running"]').click();
+	await toggleStatuses(mainWindow, 'alert', 'running');
 	await setWindowSize(mainWindow, electronApp, { x: desktop.x, y: desktop.y, ...PHONE });
 	await expect(phone).toBeVisible({ timeout: READY_TIMEOUT_MS });
 	await expect(tab('all')).toHaveAttribute('aria-selected', 'true');
@@ -729,12 +802,17 @@ test('On a phone, Workflows is a compact section page with tabs, a View options 
 	await expect(section(mainWindow)).toHaveAttribute('data-workflows-home-compact', 'false', {
 		timeout: READY_TIMEOUT_MS,
 	});
+	// Text keeps the search row open.
 	await expect(section(mainWindow).getByRole('searchbox', { name: 'Filter workflows' })).toHaveValue('short');
-	await expect(section(mainWindow).locator('[data-workflows-home-status="alert"]')).toHaveAttribute('aria-pressed', 'true');
-	await expect(section(mainWindow).locator('[data-workflows-home-status="running"]')).toHaveAttribute('aria-pressed', 'true');
-	// Each menu's button names the option in force.
-	await expect(viewMenu(mainWindow, 'group')).toHaveText('Group: Project');
+	await expect(chip(mainWindow, 'status:alert')).toBeVisible();
+	await expect(chip(mainWindow, 'status:running')).toBeVisible();
+	await openFilter(mainWindow);
+	await expect(statusOption(mainWindow, 'alert')).toHaveAttribute('aria-pressed', 'true');
+	await expect(statusOption(mainWindow, 'running')).toHaveAttribute('aria-pressed', 'true');
+	await closePanel(mainWindow, filterButton(mainWindow));
+	// Display's choices name the options in force.
 	await openDisplay(mainWindow);
+	await expect(mainWindow.locator('[data-workflows-home-menu="group"]')).toHaveAttribute('data-value', 'project');
 	await expect(mainWindow.locator('[data-workflows-home-menu="layout"]')).toHaveAttribute('data-value', 'rows');
 	await expect(narrowColumns).toBeChecked();
 	await mainWindow.keyboard.press('Escape');

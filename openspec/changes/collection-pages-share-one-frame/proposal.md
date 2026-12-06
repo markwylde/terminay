@@ -13,16 +13,17 @@ Moving between pages means re-learning where everything is, and you cannot see a
 
 **One frame on every wide collection page.** Tabs, Bots, Workflows, Pull requests and Issues share it, in this order:
 
-- **Header:** the title, a count, an "Updated" time, Refresh or Reset view, and at most one primary action.
-- **Search card:** the search field, with the **view switch** at its end.
-- **Filter row:** filled quick filters, with counts when known, on the start side. The page's menus sit on the end side (Group, Sort, State, Account, Projects), then one **Display** panel. Display holds the drawing options as switches and choices, and opens joined to its button.
+- **Header, one quiet row:** the title and a count, with what needs you as a link ("3 · 1 needs you"), then a bare **Search** button, **Filter**, **Display**, an "Updated" time, Refresh or Reset view, and at most one primary action.
+- **Filter:** a panel joined to its button holding everything that narrows the page (status, project, state, account, scope), each choice with its count when known. The button says how many are on.
+- **Display:** a panel joined to its button holding everything about how items are drawn: Layout (the views) first, then Group and Sort, then what each item shows.
+- **Collection bar:** drawn under the header only while search is open or a filter is on. It holds the search field and one removable chip per filter, with Clear.
 - **Group headings:** pages whose groups fold (Workflows, Pull requests, Issues) use one shared heading: a swatch, a kind, a name, a count and a fold control.
 
 **One view vocabulary.** Views are named from one set: **List** (rows under column headings), **Grid** (cards), **Stack** (long full-width cards), **Columns** (tall side-by-side cards) and **Board** (status columns). Tabs keeps its **Projects** view too.
 
 - Each page offers the views that suit it and opens in its default.
 - Your choice is remembered per page on this device.
-- A page with one view shows no switch.
+- A page with one view shows no Layout.
 
 **Per page:**
 
@@ -33,8 +34,8 @@ Moving between pages means re-learning where everything is, and you cannot see a
 | Workflows | Stack, Columns, List | Stack |
 | Pull requests, Issues | List, Grid | List |
 
-- **Tabs:** the view switch moves into the search card. "Group by project" moves to the filter row. The summary chips stay a summary.
-- **Bots:** the List view is rows under headings, keeping the same actions.
+- **Tabs:** List, Board and Projects move into Display's Layout, with "Group by project" (Board only).
+- **Bots:** the List view is rows under headings, keeping the same actions. The rail goes: the container engine moves to Settings, and the page shows a Banner only when the engine or its image needs attention. Needs you becomes a Filter choice and the header's link.
 - **Workflows:**
   - **Stack** shows each workflow with the workflow bar a terminal tab shows. Collapsed, it reads `done/total`, the small step map and the current steps. Expanded, it shows the full step map.
   - **Columns** is the tall card with the vertical step timeline.
@@ -49,7 +50,7 @@ Moving between pages means re-learning where everything is, and you cannot see a
 ## Capabilities
 
 ### New Capabilities
-- `collection-pages`: the shared frame for Home's collection pages: header, search card and view switch, filter row and Display panel, group headings, the view vocabulary, and per-page view memory on the device.
+- `collection-pages`: the shared frame for Home's collection pages: header controls (Search, Filter, Display), the collection bar of search and filter chips, group headings, the view vocabulary, and per-page view memory on the device.
 
 ### Modified Capabilities
 - `design-system`: the shared parts behind the frame (view switch, collection bar, display panel, group heading, card grid, collection card, and a header count), plus rule 23's allowance for an optional List view.

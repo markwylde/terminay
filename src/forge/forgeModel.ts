@@ -244,6 +244,32 @@ export function readPreferences(kind: ForgeKind, raw: string | null | undefined)
 	}
 }
 
+/**
+ * Scope and State each ask the server one thing at a time, so their filters
+ * hold one choice: the one on, or none for All.
+ */
+export function soleChoice(value: string): string[] {
+	return value === 'all' ? [] : [value];
+}
+
+/** Pressing an option turns it on alone, or, when it was the one on, back to All. */
+export function pressSole(current: string, pressed: string): string {
+	return current === pressed ? 'all' : pressed;
+}
+
+/** A kind's scopes and states as filters: everything but All, which is none on. */
+export function forgeFilterOptions(kind: ForgeKind): Readonly<{
+	scopes: readonly ForgeScopeOption[];
+	states: readonly ForgeScopeOption[];
+}> {
+	const scopes = kind === 'pullRequest' ? PULL_REQUEST_SCOPES : ISSUE_SCOPES;
+	const states = kind === 'pullRequest' ? PULL_REQUEST_STATES : ISSUE_STATES;
+	return {
+		scopes: scopes.filter((option) => option.id !== 'all'),
+		states: states.filter((option) => option.id !== 'all'),
+	};
+}
+
 export const preferencesKey = (kind: ForgeKind) => `terminay.forge.${kind}.view.v1`;
 
 export function repositoryKey(reference: Pick<ForgeReference, 'origin' | 'owner' | 'name'>): string {

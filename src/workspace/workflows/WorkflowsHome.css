@@ -18,71 +18,6 @@
 	--workflow-ground: var(--tds-row);
 }
 
-/* --- Filters ------------------------------------------------------------ */
-
-.workflows-home__toolbar {
-	flex: none;
-}
-
-/* The card of filters has no name above it, so from 600px it stands off the
-   header itself, as far as on Tabs, Recordings and Pull Requests. */
-.workflows-home:not(.workflows-home--compact) .workflows-home__toolbar {
-	padding-top: 16px;
-}
-
-/* A line of controls on the card's ground. */
-.workflows-home__bar {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 8px;
-}
-
-.workflows-home__statuses {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px;
-	min-width: 0;
-	margin: 0;
-	padding: 0;
-	border: 0;
-}
-
-.workflows-home__dot {
-	flex: none;
-	width: 8px;
-	height: 8px;
-	border-radius: 50%;
-	background: var(--workflows-home-tone);
-}
-
-.workflows-home__status--alert {
-	--workflows-home-tone: var(--tds-failed);
-}
-
-.workflows-home__status--running {
-	--workflows-home-tone: var(--tds-working);
-}
-
-.workflows-home__status--done {
-	--workflows-home-tone: var(--tds-done);
-}
-
-.workflows-home__chip-count {
-	color: var(--tds-second);
-	font-variant-numeric: tabular-nums;
-}
-
-.workflows-home__count {
-	margin-left: auto;
-	color: var(--tds-second);
-	font-size: var(--tds-size-small);
-}
-
-.workflows-home__changed {
-	color: var(--tds-working);
-}
-
 .workflows-home__swatch {
 	flex: 0 0 auto;
 	display: inline-block;
@@ -398,9 +333,6 @@
 	overflow: visible;
 }
 
-.workflows-home--compact .workflows-home__status,
-.workflows-home--compact .workflows-home__options-toggle,
-.workflows-home--compact .workflows-home__option,
 .workflows-home--compact .tds-group-fold {
 	min-height: 36px;
 }

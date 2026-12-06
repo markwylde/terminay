@@ -163,17 +163,22 @@ test('forge account filter: Home sections narrow to one account and remember it 
 	const sectionTab = (section: string) => mainWindow.locator(`[data-terminay-home-section-tab="${section}"]`);
 	const pullsList = () => activeHome(mainWindow).locator('[data-forge-list="pullRequest"]');
 	const issuesList = () => activeHome(mainWindow).locator('[data-forge-list="issue"]');
-	const accountSelect = (list: ReturnType<typeof pullsList>) => list.locator('[data-forge-account-select]');
 	const rows = (list: ReturnType<typeof pullsList>) => list.locator('[data-forge-row]');
-	// The Account control is a button that opens a menu with the chosen account ticked.
-	const accountMenu = () => mainWindow.getByRole('menu', { name: 'Account' });
+	// Account is a group in the header's Filter menu; the one chosen is a chip under the header.
+	const filterMenu = (list: ReturnType<typeof pullsList>) =>
+		list.locator('xpath=ancestor::*[@data-forge-home][1]').locator('[data-forge-filter-menu]');
+	const accountOptions = () => mainWindow.locator('[data-forge-account-option]');
+	const accountChip = (list: ReturnType<typeof pullsList>) => list.locator('[data-forge-account-chip]');
 	const chooseAccount = async (list: ReturnType<typeof pullsList>, label: string) => {
-		await accountSelect(list).click();
-		await accountMenu().getByRole('menuitemradio', { name: label, exact: true }).click();
-		await expect(accountMenu()).toHaveCount(0);
+		await filterMenu(list).click();
+		await accountOptions().filter({ hasText: label }).click();
+		await mainWindow.keyboard.press('Escape');
+		await expect(accountOptions()).toHaveCount(0);
 	};
 	const expectAccount = (list: ReturnType<typeof pullsList>, label: string, timeout = 5_000) =>
-		expect(accountSelect(list)).toHaveText(`Account: ${label}`, { timeout });
+		label === 'All accounts'
+			? expect(accountChip(list)).toHaveCount(0, { timeout })
+			: expect(accountChip(list)).toHaveText(label, { timeout });
 	const alphaLabel = 'alice · alpha.e2e.test (E2E Forge)';
 	const betaLabel = 'alice · beta.e2e.test (E2E Forge)';
 	const remembered = (kind: 'pullRequest' | 'issue') =>
@@ -187,13 +192,13 @@ test('forge account filter: Home sections narrow to one account and remember it 
 		await sectionTab('pullRequests').click();
 		await expectHomeSection(mainWindow, 'pullRequests');
 		await expect(rows(pullsList())).toHaveCount(3, { timeout: 30_000 });
-		await expect(accountSelect(pullsList())).toBeVisible();
 		await expectAccount(pullsList(), 'All accounts');
-		await accountSelect(pullsList()).click();
-		await expect(accountMenu().getByRole('menuitemradio')).toHaveText(['All accounts', alphaLabel, betaLabel]);
-		await expect(accountMenu().getByRole('menuitemradio', { checked: true })).toHaveText('All accounts');
+		await filterMenu(pullsList()).click();
+		// Each account, none on: none is All accounts.
+		await expect(accountOptions()).toHaveText([alphaLabel, betaLabel]);
+		await expect(accountOptions().and(mainWindow.locator('[aria-pressed="true"]'))).toHaveCount(0);
 		await mainWindow.keyboard.press('Escape');
-		await expect(accountMenu()).toHaveCount(0);
+		await expect(accountOptions()).toHaveCount(0);
 		await shot(mainWindow, testInfo, '01-pull-requests-all-accounts');
 	});
 

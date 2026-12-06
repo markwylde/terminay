@@ -35,3 +35,11 @@
 - [x] 6.1 Run `npm run lint`, the typecheck and `npm run check:ui`, recording any fall with `--update`. Verify that each exits zero.
 - [x] 6.2 Run `openspec validate --all`. Verify that it exits zero.
 - [x] 6.3 Add e2e coverage that switches views on Bots, Workflows and Pull requests and checks a reload remembers the choice. Capture screenshots of each page at 960px. Verify with `npm run test:e2e` on the touched specs.
+
+## 7. One quiet header (review of the first build)
+
+- [x] 7.1 Replace `QuickFilters` and the always-on `CollectionBar` with `SearchToggle`, `FilterMenu`, `DisplayMenu` holding Layout (`views`), `CollectionCount` and a `CollectionBar` of the open search and filter chips that draws nothing when empty. Update the kitchen sink entry and `test/collection.test.mjs`. Verify with `npx turbo run test:ci --filter=@terminay/design-system`.
+- [x] 7.2 Move Workflows' search, status and project filters, view switch, Group and Sort into the header's Search, Filter and Display, with "N needs you" in the count; the narrow page uses the same header. Verify with `npm run test:workflow-ui` and `e2e/home-workflows.spec.ts`.
+- [x] 7.3 Do the same on Tabs (status counts move from the summary card into Filter) and on Pull requests and Issues (Scope, State and Account in Filter, one at a time; the repository a pane opened becomes a chip). Verify with `npm run test:forge-ui`, the dashboard suites, and the `workspace-dashboard`, `forge-pull-requests-and-issues` and `forge-account-filter` e2e specs.
+- [x] 7.4 Drop the Bots rail: Needs you becomes a Filter choice, the header's link and the card's status link; the engine moves to a server-place Settings › Bots category; the page shows an engine Banner only when the engine or image needs attention. Verify with `npm run test:bots-ui` and the `bots` and `settings` e2e specs.
+- [x] 7.5 Run lint, the typecheck, `check:ui`, `openspec validate`, and the touched e2e specs in Docker, and refresh the PR's screenshots.

@@ -1,10 +1,11 @@
 /**
  * Home's Workflows section: every workflow on a terminal the dashboard lists,
- * with filters, grouping, sort and density. Wide, it is a collection page:
- * the shared search card and filter row, then Stack (a long card per
- * workflow, with its terminal's workflow bar), Columns (tall columns that
- * scroll sideways) or List (rows). At 600px or less it is compact: Columns
- * stack and scroll with the page, and most options fold behind View options.
+ * with filters, grouping, sort and density. It is a collection page: its
+ * header holds the count, Search, Filter and Display, and the collection bar
+ * under it shows only while search is open or a filter is on. Then Stack (a
+ * long card per workflow, with its terminal's workflow bar), Columns (tall
+ * columns that scroll sideways) or List (rows). At 600px or less it is
+ * compact: Columns stack and scroll with the page whatever view it remembers.
  * The page, its header, the cards and every control are the design system's;
  * the columns are the section's own tiles.
  *
@@ -15,34 +16,33 @@
 
 import {
 	Button,
-	CardPart,
 	Choice,
 	CollectionBar,
+	CollectionCount,
 	CardGrid,
 	CollectionCard,
 	ColumnHeads,
 	Dark,
 	DisplayMenu,
 	EmptyState,
+	type FilterChip,
+	FilterMenu,
 	Form,
 	GroupHead,
-	Icon,
-	MenuButton,
 	Page,
 	PageHeader,
 	Placeholder,
-	QuickFilters,
 	Row,
 	Search,
+	SearchToggle,
 	Section,
 	STATUSES,
 	Status,
 	type StatusName,
 	SwitchRow,
 	type ViewOption,
-	ViewSwitch,
 } from '@terminay/design-system';
-import { ChevronDown, ChevronUp, Columns3, List, Rows3, SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, ChevronUp, Columns3, List, Rows3 } from 'lucide-react';
 import { type ReactElement, type RefObject, useContext, useEffect, useMemo, useRef, useState, useId } from 'react';
 import { TerminalTitleStoreContext } from '../../shared/useWorkspaceProjection';
 import { useCompactHome } from '../compact/CompactHomeContext';
@@ -202,13 +202,25 @@ export function WorkflowsHome(props: WorkflowsHomeProps): ReactElement {
 	const update = (patch: Partial<WorkflowsHomeView>) =>
 		setView((previous) => ({ ...previous, ...patch }));
 	const reset = () => setView(DEFAULT_WORKFLOWS_HOME_VIEW);
+	// Search opens on demand; it stays open while it holds text, and closing it clears the text.
+	const [searching, setSearching] = useState(false);
+	const searchOpen = searching || view.text !== '';
+	const searchInput = useRef<HTMLInputElement | null>(null);
+	const toggleSearch = () => {
+		if (searchOpen) {
+			setSearching(false);
+			update({ text: '' });
+		} else setSearching(true);
+	};
+	useEffect(() => {
+		if (searching) searchInput.current?.focus();
+	}, [searching]);
 
 	const root = useRef<HTMLDivElement | null>(null);
 	const compact = useCompact(root, props.initialCompact);
 	const rows = useLiveTitles(props.rows);
 	const model = useMemo(() => applyWorkflowsHomeView(rows, view), [rows, view]);
 	const now = useSectionNow(model.shown, props.now);
-	const projectCount = new Set(model.shown.map((row) => row.projectKey)).size;
 	// A phone's page: its tab and open workflow live here, above the branch,
 	// so a round trip to another Home tab or across the breakpoint keeps them.
 	const compactHome = useCompactHome();
@@ -351,13 +363,6 @@ export function WorkflowsHome(props: WorkflowsHomeProps): ReactElement {
 			);
 	}
 
-	const count = `${model.shown.length} of ${model.total} ${
-		model.total === 1 ? 'workflow' : 'workflows'
-	}${
-		model.shown.length > 0
-			? ` · ${projectCount} ${projectCount === 1 ? 'project' : 'projects'}`
-			: ''
-	}`;
 	const hasRows = props.rows.length > 0;
 	return (
 		<Dark>
@@ -379,26 +384,70 @@ export function WorkflowsHome(props: WorkflowsHomeProps): ReactElement {
 						<PageHeader
 							title="Workflows"
 							note={
-								hasRows && !compact ? <span data-workflows-home-count>{count}</span> : undefined
+								hasRows ? (
+									<span data-workflows-home-count>
+										<CollectionCount
+											total={model.total}
+											alert={
+												model.statusCounts.alert > 0
+													? {
+															label: `${model.statusCounts.alert} needs you`,
+															onPress: () => update({ statuses: ['alert'] }),
+															data: { 'data-workflows-home-alert': 'true' },
+														}
+													: null
+											}
+										/>
+									</span>
+								) : undefined
 							}
 							actions={
-								changed && !compact ? <Button onClick={reset}>Reset view</Button> : undefined
+								hasRows ? (
+									<WorkflowsActions
+										view={view}
+										model={model}
+										compact={compact}
+										changed={changed}
+										searching={searchOpen}
+										onSearch={toggleSearch}
+										onChange={update}
+										onReset={reset}
+									/>
+								) : undefined
 							}
 						/>
 					}
 				>
-					{!hasRows ? null : compact ? (
-						<WorkflowsCompactToolbar
-							view={view}
-							model={model}
-							changed={changed}
-							count={count}
-							onChange={update}
-							onReset={reset}
+					{hasRows ? (
+						<CollectionBar
+							label="Search and filters"
+							data={{ 'data-workflows-home-bar': 'true' }}
+							search={
+								searchOpen ? (
+									<Search
+										label="Filter workflows"
+										hint="Filter by title, name or terminal"
+										value={view.text}
+										count={model.shown.length}
+										inputRef={searchInput}
+										onChange={(text) => update({ text: text.slice(0, 200) })}
+										onKeyDown={(event) => {
+											if (event.key === 'Escape' && view.text === '') setSearching(false);
+										}}
+									/>
+								) : undefined
+							}
+							chips={filterChips(view, model, update)}
+							onClear={() =>
+								update({
+									statuses: [],
+									excludedProjects: view.excludedProjects.filter(
+										(key) => !model.projects.some((project) => project.key === key),
+									),
+								})
+							}
 						/>
-					) : (
-						<WorkflowsBar view={view} model={model} onChange={update} />
-					)}
+					) : null}
 					<div className="workflows-home__body">{body}</div>
 				</Page>
 			</div>
@@ -409,34 +458,7 @@ export function WorkflowsHome(props: WorkflowsHomeProps): ReactElement {
 type ViewChange = (patch: Partial<WorkflowsHomeView>) => void;
 type ViewModel = ReturnType<typeof applyWorkflowsHomeView>;
 
-/** One option of the view, as a button that opens its choices with the current one ticked. */
-function ViewMenu<T extends string>(props: {
-	readonly id: string;
-	readonly label: string;
-	readonly options: readonly [T, string][];
-	readonly value: T;
-	readonly onChange: (value: T) => void;
-}) {
-	const current = props.options.find(([value]) => value === props.value)?.[1] ?? '';
-	return (
-		<MenuButton
-			label={props.label}
-			data={{ 'data-workflows-home-menu': props.id }}
-			items={props.options.map(([value, text]) => ({
-				id: value,
-				label: text,
-				checked: value === props.value,
-				onSelect: () => props.onChange(value),
-				data: { 'data-workflows-home-option': `${props.id}:${value}` },
-			}))}
-		>
-			{`${props.label}: ${current}`}
-			<Icon of={ChevronDown} />
-		</MenuButton>
-	);
-}
-
-/** The same option as a row of the View options card. */
+/** One option of the view, as a choice in Display. */
 function ViewChoice<T extends string>(props: {
 	readonly id: string;
 	readonly label: string;
@@ -462,18 +484,6 @@ function ViewChoice<T extends string>(props: {
 	);
 }
 
-function projectsLabel(model: ViewModel): string {
-	const included = model.projects.filter((project) => project.included);
-	if (included.length === model.projects.length) return 'All projects';
-	if (included.length === 0) return 'No projects';
-	if (included.length === 1) return included[0]?.title ?? '';
-	return `${included.length} projects`;
-}
-
-function workflowCount(count: number): string {
-	return count === 1 ? '1 workflow' : `${count} workflows`;
-}
-
 const VIEW_OPTIONS: ViewOption<WorkflowsHomeViewMode>[] = [
 	{ value: 'stack', label: 'Stack', icon: Rows3, data: { 'data-workflows-home-view-option': 'stack' } },
 	{ value: 'columns', label: 'Columns', icon: Columns3, data: { 'data-workflows-home-view-option': 'columns' } },
@@ -483,24 +493,31 @@ const VIEW_OPTIONS: ViewOption<WorkflowsHomeViewMode>[] = [
 /** Said under an option of Display that only Columns draws. */
 const COLUMNS_ONLY = 'Applies to Columns';
 
-/** Including or leaving out projects, shared by both toolbars. */
-function useProjectChoice(view: WorkflowsHomeView, model: ViewModel, onChange: ViewChange) {
-	const all = model.projects.every((project) => project.included);
-	const setIncluded = (key: string, include: boolean) =>
+/**
+ * The projects Filter keeps on. Stored the other way round, as projects left
+ * out, so a project this device has not seen is shown; none on means every
+ * project, so with nothing left out (or everything) the group reads empty.
+ */
+function projectFilter(view: WorkflowsHomeView, model: ViewModel, onChange: ViewChange) {
+	const known = new Set(model.projects.map((project) => project.key));
+	const included = model.projects.filter((project) => project.included).map((project) => project.key);
+	const narrowed = included.length < model.projects.length;
+	/** Every known project included again; unknown ones stay as they were. */
+	const unknownExcluded = view.excludedProjects.filter((key) => !known.has(key));
+	const keep = (keys: readonly string[]) =>
 		onChange({
-			excludedProjects: include
-				? view.excludedProjects.filter((candidate) => candidate !== key)
-				: [...view.excludedProjects, key],
+			excludedProjects:
+				keys.length === 0
+					? unknownExcluded
+					: [
+							...unknownExcluded,
+							...model.projects.filter((project) => !keys.includes(project.key)).map((project) => project.key),
+						],
 		});
-	const setAll = () =>
-		onChange({
-			excludedProjects: all
-				? [...new Set([...view.excludedProjects, ...model.projects.map((project) => project.key)])]
-				: view.excludedProjects.filter(
-						(key) => !model.projects.some((project) => project.key === key),
-					),
-		});
-	return { all, setIncluded, setAll };
+	const value = narrowed ? included : [];
+	const toggle = (key: string) =>
+		keep(value.includes(key) ? value.filter((candidate) => candidate !== key) : [...value, key]);
+	return { value, narrowed, toggle, clear: () => keep([]) };
 }
 
 function toggledStatus(view: WorkflowsHomeView, status: WorkflowsHomeStatus) {
@@ -510,111 +527,148 @@ function toggledStatus(view: WorkflowsHomeView, status: WorkflowsHomeStatus) {
 }
 
 /**
- * The wide toolbar: the collection frame. Search and the view switch, then
- * the status filters, Projects, Group, Sort and Display.
+ * The header's controls, wide and narrow alike: Search, Filter (status and
+ * project), Display (the view, Group, Sort and how each workflow is drawn),
+ * with Reset view at Display's foot once anything has changed. Narrow, the section always
+ * shows Columns, so Display offers no view, Layout or Narrow columns.
  */
-function WorkflowsBar(props: {
+function WorkflowsActions(props: {
 	readonly view: WorkflowsHomeView;
 	readonly model: ViewModel;
+	readonly compact: boolean;
+	readonly changed: boolean;
+	readonly searching: boolean;
+	readonly onSearch: () => void;
 	readonly onChange: ViewChange;
+	readonly onReset: () => void;
 }) {
-	const { view, model, onChange } = props;
-	const { all, setIncluded, setAll } = useProjectChoice(view, model, onChange);
+	const { view, model, compact, onChange } = props;
+	const projects = projectFilter(view, model, onChange);
 	return (
-		<div className="workflows-home__toolbar">
-			<CollectionBar
-				label="Filter workflows"
-				search={
-					<Search
-						label="Filter workflows"
-						hint="Filter by title, name or terminal"
-						value={view.text}
-						onChange={(text) => onChange({ text: text.slice(0, 200) })}
-					/>
-				}
-				views={
-					<ViewSwitch
-						label="Workflows view"
-						value={view.view}
-						options={VIEW_OPTIONS}
-						onChange={(next) => onChange({ view: next })}
-					/>
-				}
-				filters={
-					<QuickFilters
-						label="Status"
-						value={[...view.statuses]}
-						onToggle={(status) =>
-							onChange({ statuses: toggledStatus(view, status as WorkflowsHomeStatus) })
-						}
-						options={STATUS_OPTIONS.map(([status, label]) => ({
+		<>
+			<SearchToggle
+				open={props.searching}
+				onToggle={props.onSearch}
+				label="Search workflows"
+				data={{ 'data-workflows-home-search-toggle': 'true' }}
+			/>
+			<FilterMenu
+				data={{ 'data-workflows-home-filter': 'true' }}
+				groups={[
+					{
+						id: 'status',
+						label: 'Status',
+						value: [...view.statuses],
+						onToggle: (status) =>
+							onChange({ statuses: toggledStatus(view, status as WorkflowsHomeStatus) }),
+						options: STATUS_OPTIONS.map(([status, label]) => ({
 							value: status,
 							label,
 							count: model.statusCounts[status],
 							data: { 'data-workflows-home-status': status },
-						}))}
-					/>
-				}
-				menus={
-					<>
-						<MenuButton
-							label="Projects"
-							data={{ 'data-workflows-home-projects': 'true' }}
-							items={[
-								...model.projects.map((project) => ({
-									id: project.key,
-									label: project.title,
-									detail: workflowCount(project.count),
-									checked: project.included,
-									onSelect: () => setIncluded(project.key, !project.included),
-									data: { 'data-workflows-home-project': project.title },
-								})),
+						})),
+					},
+					...(model.projects.length > 1 || projects.narrowed
+						? [
 								{
-									id: 'workflows-home-all-projects',
-									label: all ? 'Leave out all' : 'Include all',
-									line: true,
-									onSelect: setAll,
-									data: { 'data-workflows-home-projects-all': 'true' },
+									id: 'project',
+									label: 'Project',
+									value: projects.value,
+									onToggle: projects.toggle,
+									options: model.projects.map((project) => ({
+										value: project.key,
+										label: project.title,
+										count: project.count,
+										data: { 'data-workflows-home-project': project.title },
+									})),
 								},
-							]}
-						>
-							{`Projects: ${projectsLabel(model)}`}
-							<Icon of={ChevronDown} />
-						</MenuButton>
-						<ViewMenu
-							id="group"
-							label="Group"
-							options={GROUP_OPTIONS}
-							value={view.group}
-							onChange={(group) => onChange({ group })}
-						/>
-						<ViewMenu
-							id="sort"
-							label="Sort"
-							options={SORT_OPTIONS}
-							value={view.sort}
-							onChange={(sort) => onChange({ sort })}
-						/>
-						<DisplayMenu data={{ 'data-workflows-home-display': 'true' }}>
-							<WorkflowsDisplayOptions view={view} onChange={onChange} />
-						</DisplayMenu>
-					</>
-				}
+							]
+						: []),
+				]}
 			/>
-		</div>
+			<DisplayMenu
+				data={{ 'data-workflows-home-display': 'true' }}
+				foot={
+					props.changed ? (
+						<Button data-workflows-home-reset onClick={props.onReset}>
+							Reset view
+						</Button>
+					) : undefined
+				}
+				{...(compact
+					? {}
+					: {
+							views: {
+								label: 'Workflows view',
+								value: view.view,
+								options: VIEW_OPTIONS,
+								onChange: (next: string) => onChange({ view: next as WorkflowsHomeViewMode }),
+							},
+						})}
+			>
+				<ViewChoice
+					id="group"
+					label="Group"
+					options={GROUP_OPTIONS}
+					value={view.group}
+					onChange={(group) => onChange({ group })}
+				/>
+				<ViewChoice
+					id="sort"
+					label="Sort"
+					options={SORT_OPTIONS}
+					value={view.sort}
+					onChange={(sort) => onChange({ sort })}
+				/>
+				<WorkflowsDisplayOptions view={view} compact={compact} onChange={onChange} />
+			</DisplayMenu>
+		</>
 	);
 }
 
+/** The filters that are on, as the collection bar's chips. */
+function filterChips(view: WorkflowsHomeView, model: ViewModel, onChange: ViewChange): FilterChip[] {
+	const projects = projectFilter(view, model, onChange);
+	const chips: FilterChip[] = STATUS_OPTIONS.filter(([status]) => view.statuses.includes(status)).map(
+		([status, label]) => ({
+			id: `status:${status}`,
+			label,
+			onRemove: () => onChange({ statuses: toggledStatus(view, status) }),
+			data: { 'data-workflows-home-chip': `status:${status}` },
+		}),
+	);
+	if (projects.narrowed && projects.value.length === 0)
+		chips.push({
+			id: 'project:none',
+			label: 'Project: none',
+			onRemove: projects.clear,
+			data: { 'data-workflows-home-chip': 'project:none' },
+		});
+	for (const project of model.projects)
+		if (projects.value.includes(project.key))
+			chips.push({
+				id: `project:${project.key}`,
+				label: `Project: ${project.title}`,
+				onRemove: () => projects.toggle(project.key),
+				data: { 'data-workflows-home-chip': `project:${project.title}` },
+			});
+	return chips;
+}
+
 /**
- * What Display holds: Layout and Notes as choices, Show finished and Narrow
- * columns as switches. Those only Columns draws are dimmed off Columns.
+ * What Display holds after Group and Sort: Layout and Notes as choices, Show
+ * finished and Narrow columns as switches. Those only Columns draws are
+ * dimmed off Columns; narrow, where the section is always Columns stacked,
+ * Layout and Narrow columns are not offered.
  */
 export function WorkflowsDisplayOptions(props: {
 	readonly view: WorkflowsHomeView;
+	readonly compact?: boolean;
 	readonly onChange: ViewChange;
 }) {
 	const { view, onChange } = props;
-	const columns = view.view === 'columns';
+	const compact = props.compact === true;
+	const columns = compact || view.view === 'columns';
 	const layoutOff = !columns
 		? COLUMNS_ONLY
 		: view.group === 'none'
@@ -622,14 +676,16 @@ export function WorkflowsDisplayOptions(props: {
 			: undefined;
 	return (
 		<>
-			<ViewChoice
-				id="layout"
-				label="Layout"
-				options={LAYOUT_OPTIONS}
-				value={view.layout}
-				off={layoutOff}
-				onChange={(layout) => onChange({ layout })}
-			/>
+			{compact ? null : (
+				<ViewChoice
+					id="layout"
+					label="Groups"
+					options={LAYOUT_OPTIONS}
+					value={view.layout}
+					off={layoutOff}
+					onChange={(layout) => onChange({ layout })}
+				/>
+			)}
 			<ViewChoice
 				id="notes"
 				label="Notes"
@@ -644,121 +700,16 @@ export function WorkflowsDisplayOptions(props: {
 				onChange={(showFinished) => onChange({ showFinished })}
 				data={{ 'data-workflows-home-toggle': 'finished' }}
 			/>
-			<SwitchRow
-				label="Narrow columns"
-				checked={view.narrow}
-				off={columns ? undefined : COLUMNS_ONLY}
-				onChange={(narrow) => onChange({ narrow })}
-				data={{ 'data-workflows-home-toggle': 'narrow' }}
-			/>
-		</>
-	);
-}
-
-/** The narrow toolbar: search, status, the count, and View options. */
-function WorkflowsCompactToolbar(props: {
-	readonly view: WorkflowsHomeView;
-	readonly model: ViewModel;
-	readonly changed: boolean;
-	readonly count: string;
-	readonly onChange: ViewChange;
-	readonly onReset: () => void;
-}) {
-	const { view, model, changed, onChange } = props;
-	const [optionsOpen, setOptionsOpen] = useState(false);
-	const { all, setIncluded, setAll } = useProjectChoice(view, model, onChange);
-	const group = { id: 'group', label: 'Group', options: GROUP_OPTIONS, value: view.group };
-	const sort = { id: 'sort', label: 'Sort', options: SORT_OPTIONS, value: view.sort };
-	const notes = { id: 'notes', label: 'Notes', options: NOTES_OPTIONS, value: view.notes };
-	return (
-		<div className="workflows-home__toolbar">
-			<Form card label="Filter workflows">
-				<Search
-					label="Filter workflows"
-					hint="Filter by title, name or terminal"
-					value={view.text}
-					onChange={(text) => onChange({ text: text.slice(0, 200) })}
+			{compact ? null : (
+				<SwitchRow
+					label="Narrow columns"
+					checked={view.narrow}
+					off={columns ? undefined : COLUMNS_ONLY}
+					onChange={(narrow) => onChange({ narrow })}
+					data={{ 'data-workflows-home-toggle': 'narrow' }}
 				/>
-				<CardPart className="workflows-home__bar">
-					<fieldset className="workflows-home__statuses" aria-label="Status">
-						{STATUS_OPTIONS.map(([status, label]) => (
-							<Button
-								key={status}
-								className={`workflows-home__status workflows-home__status--${status}`}
-								data-workflows-home-status={status}
-								pressed={view.statuses.includes(status)}
-								onClick={() => onChange({ statuses: toggledStatus(view, status) })}
-							>
-								<span className="workflows-home__dot" aria-hidden="true" />
-								{label}
-								<span className="workflows-home__chip-count">{model.statusCounts[status]}</span>
-							</Button>
-						))}
-					</fieldset>
-					<span className="workflows-home__count" data-workflows-home-count>
-						{props.count}
-					</span>
-				</CardPart>
-				<CardPart className="workflows-home__bar">
-					<Button
-						icon={SlidersHorizontal}
-						className="workflows-home__options-toggle"
-						aria-expanded={optionsOpen}
-						aria-controls="workflows-home-options"
-						aria-label={changed ? 'View options, changed' : 'View options'}
-						data-workflows-home-options-toggle
-						onClick={() => setOptionsOpen((open) => !open)}
-					>
-						View options
-						{changed ? (
-							<span className="workflows-home__changed" aria-hidden="true">
-								· changed
-							</span>
-						) : null}
-					</Button>
-				</CardPart>
-				{optionsOpen ? (
-					<div id="workflows-home-options" data-workflows-home-options>
-						<ViewChoice {...group} onChange={(value) => onChange({ group: value })} />
-						<ViewChoice {...sort} onChange={(value) => onChange({ sort: value })} />
-						<ViewChoice {...notes} onChange={(value) => onChange({ notes: value })} />
-						<SwitchRow
-							label="Show finished"
-							checked={view.showFinished}
-							onChange={(showFinished) => onChange({ showFinished })}
-							data={{ 'data-workflows-home-toggle': 'finished' }}
-						/>
-						{model.projects.map((project) => (
-							<SwitchRow
-								key={project.key}
-								label={project.title}
-								detail={`Project, ${workflowCount(project.count)}`}
-								mark={
-									<span
-										className="workflows-home__swatch"
-										style={{ background: project.color }}
-										aria-hidden="true"
-									/>
-								}
-								checked={project.included}
-								onChange={(include) => setIncluded(project.key, include)}
-								data={{ 'data-workflows-home-project': project.title }}
-							/>
-						))}
-						<CardPart className="workflows-home__bar">
-							<Button className="workflows-home__option" onClick={setAll}>
-								{all ? 'Leave out all projects' : 'Include all projects'}
-							</Button>
-							{changed ? (
-								<Button className="workflows-home__option" onClick={props.onReset}>
-									Reset view
-								</Button>
-							) : null}
-						</CardPart>
-					</div>
-				) : null}
-			</Form>
-		</div>
+			)}
+		</>
 	);
 }
 

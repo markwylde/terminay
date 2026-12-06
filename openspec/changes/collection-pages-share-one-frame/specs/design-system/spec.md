@@ -4,27 +4,33 @@
 
 The design system SHALL provide the parts collection pages are built from, each with a kitchen sink entry:
 
-- a **view switch** of pressed-or-not buttons, each with a word and an icon;
-- a **collection bar**: a card holding the search with an optional view switch at its end, then a filter row of quick filters and menus;
-- a **display panel**: a button named Display that opens a panel joined to it;
+- a **search toggle**: the bare Search button for a page header, opened also by `/`;
+- a **filter panel**: a button named Filter, saying how many choices are on, that opens a panel joined to it of named groups of counted choices;
+- a **display panel**: a button named Display that opens a panel joined to it, Layout first;
+- a **view switch** of pressed-or-not buttons, each with a word and an icon, for Layout;
+- a **collection bar**: a card under the header holding the open search and a removable chip for each filter that is on;
+- a **collection count** for a page header: how many, then what needs the user as a link;
 - a **group heading**;
 - a **card grid**;
-- a **collection card**;
-- a count beside a page header's title.
+- a **collection card**.
 
-A filter row with nothing in it SHALL NOT be drawn.
+A collection bar with no open search and no filter on SHALL NOT be drawn.
 
 #### Scenario: View switch states
 - **WHEN** the kitchen sink shows a view switch offering Grid and List with List shown
 - **THEN** List is pressed, Grid is not, and each button has a word and an icon
 
 #### Scenario: Collection bar on the edge
-- **WHEN** a collection bar is drawn in a pane 960 pixels wide
-- **THEN** the search icon starts on the 24 pixel edge, the search text starts on the label line 28 pixels later, and the first quick filter's text starts on the 24 pixel edge
+- **WHEN** a collection bar with its search open and one chip is drawn in a pane 960 pixels wide
+- **THEN** the search icon and the first chip start on the 24 pixel edge, and the search text starts on the label line 28 pixels later
 
-#### Scenario: No empty filter row
-- **WHEN** a collection bar has no quick filters and no menus
-- **THEN** it draws only the search line
+#### Scenario: Nothing to show
+- **WHEN** a collection bar has no open search and no chips
+- **THEN** nothing is drawn
+
+#### Scenario: Filter says how many are on
+- **WHEN** two choices are on in a filter panel
+- **THEN** its button reads Filter, then 2
 
 ### Requirement: The card grid never scrolls sideways
 

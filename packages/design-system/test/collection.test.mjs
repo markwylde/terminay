@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { CardGrid, CollectionBar, CollectionCard, GroupHead, QuickFilters, ViewSwitch } from '../dist/collection.js';
+import { CardGrid, CollectionBar, CollectionCard, CollectionCount, FilterMenu, GroupHead, ViewSwitch } from '../dist/collection.js';
 
 const Icon = () => h('svg');
 
@@ -26,27 +26,40 @@ test('a view switch marks the shown view pressed, and is not drawn for one view'
 	assert.equal(one, '');
 });
 
-test('a collection bar draws no filter row when it has nothing to filter', () => {
-	const bare = renderToStaticMarkup(h(CollectionBar, { search: h('search') }));
-	assert.doesNotMatch(bare, /tds-coll-filters/);
-	const full = renderToStaticMarkup(h(CollectionBar, { search: h('search'), menus: h('button', null, 'Sort') }));
-	assert.match(full, /tds-coll-filters/);
-});
-
-test('quick filters say their count apart from their name', () => {
-	const html = renderToStaticMarkup(
-		h(QuickFilters, {
-			label: 'Status',
-			value: ['working'],
-			onToggle: () => {},
-			options: [
-				{ value: 'working', label: 'Working', count: 2 },
-				{ value: 'done', label: 'Done' },
+test('a collection bar is drawn only while search is open or a filter is on', () => {
+	assert.equal(renderToStaticMarkup(h(CollectionBar, {})), '');
+	const searching = renderToStaticMarkup(h(CollectionBar, { search: h('search') }));
+	assert.match(searching, /tds-coll-find/);
+	assert.doesNotMatch(searching, /tds-coll-chips/);
+	const one = renderToStaticMarkup(
+		h(CollectionBar, { chips: [{ id: 'w', label: 'Working', onRemove: () => {} }], onClear: () => {} }),
+	);
+	assert.match(one, /aria-label="Remove filter: Working"/);
+	assert.doesNotMatch(one, /Clear/);
+	const two = renderToStaticMarkup(
+		h(CollectionBar, {
+			chips: [
+				{ id: 'w', label: 'Working', onRemove: () => {} },
+				{ id: 'd', label: 'Done', onRemove: () => {} },
 			],
+			onClear: () => {},
 		}),
 	);
-	assert.match(html, /aria-pressed="true"[^>]*>Working<span class="tds-filter-count"> 2<\/span>/);
-	assert.match(html, /aria-pressed="false"[^>]*>Done<\/button>/);
+	assert.match(two, /tds-chip-clear[^>]*>Clear</);
+});
+
+test('the Filter button says how many filters are on', () => {
+	const groups = (value) => [
+		{ id: 'status', label: 'Status', value, onToggle: () => {}, options: [{ value: 'working', label: 'Working', count: 2 }] },
+	];
+	assert.doesNotMatch(renderToStaticMarkup(h(FilterMenu, { groups: groups([]) })), /tds-filter-on/);
+	assert.match(renderToStaticMarkup(h(FilterMenu, { groups: groups(['working']) })), /tds-filter-on">1</);
+});
+
+test("a collection's count names what needs the reader as a link", () => {
+	assert.equal(renderToStaticMarkup(h(CollectionCount, { total: 3 })), '3');
+	const html = renderToStaticMarkup(h(CollectionCount, { total: 3, alert: { label: '1 needs you', onPress: () => {} } }));
+	assert.match(html, /<button type="button" class="tds-hd-alert">1 needs you<\/button>/);
 });
 
 test('a group heading is a heading whose fold control reports its state', () => {

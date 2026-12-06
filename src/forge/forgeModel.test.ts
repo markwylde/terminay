@@ -9,6 +9,9 @@ import {
 	drawnForgeDetailWidth,
 	emptyReason,
 	filterForgeItems,
+	forgeFilterOptions,
+	pressSole,
+	soleChoice,
 	forgeDetailLayout,
 	forgeDetailWidthBounds,
 	groupByRepository,
@@ -55,6 +58,25 @@ test('a first visit selects Needs my review, open, grouped by repository', () =>
 	assert.deepEqual(readPreferences('issue', 'not json'), { scope: 'assigned', state: 'open', group: 'repo', account: null, view: 'list' });
 	assert.deepEqual(readPreferences('issue', '{"scope":"mentioned","state":"closed","group":"none"}'), { scope: 'mentioned', state: 'closed', group: 'none', account: null, view: 'list' });
 	assert.equal(readPreferences('issue', '{"state":"merged"}').state, 'open', 'issues have no merged state');
+});
+
+test('Scope and State filter one at a time, and none on is All', () => {
+	assert.deepEqual(soleChoice('all'), []);
+	assert.deepEqual(soleChoice('open'), ['open']);
+	assert.equal(pressSole('all', 'open'), 'open');
+	assert.equal(pressSole('open', 'merged'), 'merged');
+	assert.equal(pressSole('open', 'open'), 'all');
+	const pulls = forgeFilterOptions('pullRequest');
+	assert.deepEqual(pulls.scopes.map((option) => option.id), ['reviewRequested', 'authored', 'involved']);
+	assert.deepEqual(pulls.states.map((option) => option.id), ['open', 'merged']);
+	const issues = forgeFilterOptions('issue');
+	assert.deepEqual(issues.scopes.map((option) => option.id), ['assigned', 'authored', 'mentioned']);
+	assert.deepEqual(issues.states.map((option) => option.id), ['open', 'closed']);
+	// A stored All, from the old strip or the filter with none on, reads back as All.
+	assert.deepEqual(
+		[readPreferences('pullRequest', '{"scope":"all","state":"all"}').scope, readPreferences('pullRequest', '{"scope":"all","state":"all"}').state],
+		['all', 'all'],
+	);
 });
 
 test('the view is remembered per kind, and an unknown one falls back to List', () => {

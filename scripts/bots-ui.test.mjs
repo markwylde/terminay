@@ -216,21 +216,65 @@ const FLEET = {
 	agents: AGENTS,
 };
 
+/** Turns a status on or off in the dashboard's Filter, then closes it. */
+async function filterStatus(page, status) {
+	await page.locator('[data-terminay-bots-filter]').click();
+	await page.locator(`[data-terminay-bots-filter-status="${status}"]`).click();
+	await page.keyboard.press('Escape');
+	await page.locator(`[data-terminay-bots-filter-status="${status}"]`).waitFor({
+		state: 'detached',
+	});
+}
+
+/** Chooses Grid or List in the dashboard's Display, then closes it. */
+async function chooseLayout(page, view) {
+	await page.locator('[data-terminay-bots-display]').click();
+	await page.locator(`[data-terminay-bots-view="${view}"]`).click();
+	assert.equal(
+		await page
+			.locator(`[data-terminay-bots-view="${view}"]`)
+			.getAttribute('aria-pressed'),
+		'true',
+	);
+	await page.keyboard.press('Escape');
+	await page.locator(`[data-terminay-bots-view="${view}"]`).waitFor({
+		state: 'detached',
+	});
+}
+
+/** Opens the search row from the header's Search button and types. */
+async function searchBots(page, text) {
+	const field = page.locator('[data-terminay-bots-search]');
+	if ((await field.count()) === 0)
+		await page.locator('[data-terminay-bots-search-toggle]').click();
+	await field.fill(text);
+}
+
+const cardIds = (page) =>
+	page
+		.locator('[data-terminay-bot-card]')
+		.evaluateAll((cards) => cards.map((c) => c.dataset.terminayBotCard));
+
 test('the dashboard shows each bot as a card, and filters them', async () => {
 	const page = await open(FLEET);
 	try {
 		await page.locator('[data-terminay-bot-card]').first().waitFor();
 		assert.equal(await page.locator('[data-terminay-bot-card]').count(), 3);
-		const filters = page.getByRole('group', { name: 'Show bots' });
 		assert.equal(
 			await page
 				.locator(`[data-terminay-bot-card="${OWL}"]`)
 				.getAttribute('data-terminay-bot-activity'),
 			'needs-you',
 		);
-		assert.match(
-			await filters.getByRole('button', { name: /^Working/ }).innerText(),
-			/1/,
+		// One quiet header: no search row, no filter chips, no rail.
+		assert.equal(await page.locator('[data-terminay-bots-search]').count(), 0);
+		assert.equal(await page.locator('.tds-coll-bar').count(), 0);
+		assert.equal(await page.locator('.bots-rail').count(), 0);
+		assert.equal(await page.locator('[data-terminay-bots-engine]').count(), 0);
+		// Healthy engine: nothing about it on the page.
+		assert.equal(
+			await page.locator('[data-terminay-bots-engine-banner]').count(),
+			0,
 		);
 		// Each bot is a card of its own, with its actions as named buttons.
 		const owl = page.locator(`[data-terminay-bot-card="${OWL}"]`);
@@ -242,16 +286,69 @@ test('the dashboard shows each bot as a card, and filters them', async () => {
 			.getByRole('button', { name: 'New bot', exact: true })
 			.waitFor();
 		await shot(page, 'dashboard');
-		await filters.getByRole('button', { name: /^Needs you/ }).click();
-		assert.deepEqual(
+		// Filter lists each status with its count.
+		await page.locator('[data-terminay-bots-filter]').click();
+		assert.match(
 			await page
-				.locator('[data-terminay-bot-card]')
-				.evaluateAll((cards) => cards.map((c) => c.dataset.terminayBotCard)),
-			[OWL],
+				.locator('[data-terminay-bots-filter-status="working"]')
+				.innerText(),
+			/Working\s*1/,
 		);
-		await filters.getByRole('button', { name: /^All bots/ }).click();
-		await page.locator('[data-terminay-bots-search]').fill('finch');
+		assert.match(
+			await page
+				.locator('[data-terminay-bots-filter-status="needs-you"]')
+				.innerText(),
+			/Needs you\s*1/,
+		);
+		await shot(page, 'dashboard-filter');
+		await page.keyboard.press('Escape');
+		await filterStatus(page, 'needs-you');
+		assert.deepEqual(await cardIds(page), [OWL]);
+		// The filter that is on shows as a chip, and the button counts it.
+		const chip = page.locator('[data-terminay-bots-filter-chip="needs-you"]');
+		await chip.waitFor();
+		assert.match(
+			await page.locator('[data-terminay-bots-filter]').innerText(),
+			/1/,
+		);
+		// Two filters show bots that match either.
+		await filterStatus(page, 'stopped');
+		assert.deepEqual((await cardIds(page)).sort(), [OWL, FINCH].sort());
+		await page.getByRole('button', { name: 'Clear', exact: true }).click();
+		assert.equal(await page.locator('[data-terminay-bot-card]').count(), 3);
+		await searchBots(page, 'finch');
 		assert.equal(await page.locator('[data-terminay-bot-card]').count(), 1);
+		// Escape clears the text, and Escape again closes the search row.
+		await page.locator('[data-terminay-bots-search]').press('Escape');
+		assert.equal(await page.locator('[data-terminay-bot-card]').count(), 3);
+		await page.locator('[data-terminay-bots-search]').press('Escape');
+		await page
+			.locator('[data-terminay-bots-search]')
+			.waitFor({ state: 'detached' });
+		// `/` opens it again, focused.
+		await page.locator('body').press('/');
+		await page.locator('[data-terminay-bots-search]:focus').waitFor();
+	} finally {
+		await page.close();
+	}
+});
+
+test('the header names what needs you, and pressing it shows just those bots', async () => {
+	const page = await open(FLEET);
+	try {
+		const alert = page.locator('[data-terminay-bots-needs-you]');
+		await alert.waitFor();
+		assert.equal(await alert.innerText(), '1 needs you');
+		await alert.click();
+		assert.deepEqual(await cardIds(page), [OWL]);
+		await page.locator('[data-terminay-bots-filter-chip="needs-you"]').click();
+		assert.equal(await page.locator('[data-terminay-bot-card]').count(), 3);
+		// Nothing waiting: the header has only its count.
+		await page.evaluate(
+			([id, s]) => window.__harness.setSessions(id, [s]),
+			[OWL, session('s-owl', OWL, { state: 'completed' })],
+		);
+		await alert.waitFor({ state: 'detached' });
 	} finally {
 		await page.close();
 	}
@@ -261,20 +358,18 @@ test('List shows each bot as a row under its headings, with the same filters', a
 	const page = await open(FLEET);
 	try {
 		await page.locator('[data-terminay-bot-card]').first().waitFor();
+		// Layout lives in Display, Grid first.
+		await page.locator('[data-terminay-bots-display]').click();
 		const views = page.getByRole('group', { name: 'Bots view' });
 		const grid = views.getByRole('button', { name: 'Grid', exact: true });
 		const list = views.getByRole('button', { name: 'List', exact: true });
 		assert.equal(await grid.getAttribute('aria-pressed'), 'true');
 		assert.equal(await list.getAttribute('aria-pressed'), 'false');
-		// The view switch and the filters share the search's card.
-		const bar = page.getByRole('group', { name: 'Filter bots' });
-		await bar.locator('[data-terminay-bots-search]').waitFor();
-		await bar.getByRole('group', { name: 'Show bots' }).waitFor();
+		await shot(page, 'dashboard-display');
+		await page.keyboard.press('Escape');
 
-		const filters = page.getByRole('group', { name: 'Show bots' });
-		await filters.getByRole('button', { name: /^Needs you/ }).click();
-		await list.click();
-		assert.equal(await list.getAttribute('aria-pressed'), 'true');
+		await filterStatus(page, 'needs-you');
+		await chooseLayout(page, 'list');
 		assert.equal(await page.locator('[data-terminay-bot-card]').count(), 0);
 		// The filter still applies: only Owl needs you.
 		assert.deepEqual(
@@ -283,11 +378,11 @@ test('List shows each bot as a row under its headings, with the same filters', a
 				.evaluateAll((rows) => rows.map((r) => r.dataset.terminayBotRow)),
 			[OWL],
 		);
-		await filters.getByRole('button', { name: /^All bots/ }).click();
+		await page.locator('[data-terminay-bots-filter-chip="needs-you"]').click();
 		const rows = page.locator('[data-terminay-bot-row]');
 		assert.equal(await rows.count(), 3);
-		// The rail stays beside List, and List has no New bot card.
-		await page.getByRole('complementary', { name: 'Bots overview' }).waitFor();
+		// The list takes the page's width, and has no New bot card.
+		assert.equal(await page.locator('.bots-rail').count(), 0);
 		assert.equal(
 			await page
 				.locator('[data-terminay-bots-list]')
@@ -313,12 +408,27 @@ test('List shows each bot as a row under its headings, with the same filters', a
 			botId: OWL,
 			mode: 'chat',
 		});
-		// More offers Chat, Configure and Disable bot.
+		// More offers the waiting session, Chat, Configure and Disable bot.
 		await owl.getByRole('button', { name: 'More for Owl' }).click();
 		const menu = page.getByRole('menu');
-		for (const name of ['Chat', 'Configure', 'Disable bot'])
+		for (const name of [
+			'Open waiting session',
+			'Chat',
+			'Configure',
+			'Disable bot',
+		])
 			await menu.getByRole('menuitem', { name }).waitFor();
-		await menu.getByRole('menuitem', { name: 'Configure' }).click();
+		await menu.getByRole('menuitem', { name: 'Open waiting session' }).click();
+		assert.deepEqual((await page.evaluate(() => window.__opened)).at(-1), {
+			serverId: 'local',
+			botId: OWL,
+			sessionId: 's-owl',
+		});
+		await owl.getByRole('button', { name: 'More for Owl' }).click();
+		await page
+			.getByRole('menu')
+			.getByRole('menuitem', { name: 'Configure' })
+			.click();
 		assert.deepEqual((await page.evaluate(() => window.__opened)).at(-1), {
 			serverId: 'local',
 			botId: OWL,
@@ -334,7 +444,7 @@ test('List shows each bot as a row under its headings, with the same filters', a
 			[[OWL, false]],
 		);
 
-		await page.locator('[data-terminay-bots-search]').fill('finch');
+		await searchBots(page, 'finch');
 		assert.equal(await rows.count(), 1);
 		assert.equal(
 			await page.evaluate(() =>
@@ -358,6 +468,7 @@ test('the Bots view is remembered, and an unknown one opens Grid', async () => {
 			await remembered.locator('[data-terminay-bot-row]').count(),
 			3,
 		);
+		await remembered.locator('[data-terminay-bots-display]').click();
 		assert.equal(
 			await remembered
 				.locator('[data-terminay-bots-view="list"]')
@@ -374,6 +485,7 @@ test('the Bots view is remembered, and an unknown one opens Grid', async () => {
 	try {
 		await unknown.locator('[data-terminay-bot-card]').first().waitFor();
 		assert.equal(await unknown.locator('[data-terminay-bot-card]').count(), 3);
+		await unknown.locator('[data-terminay-bots-display]').click();
 		assert.equal(
 			await unknown
 				.locator('[data-terminay-bots-view="grid"]')
@@ -385,7 +497,7 @@ test('the Bots view is remembered, and an unknown one opens Grid', async () => {
 	}
 });
 
-test('cards update live, and Needs you opens the session in its bot settings tab', async () => {
+test('cards update live, and a waiting bot’s status opens the session in its bot settings tab', async () => {
 	const page = await open(FLEET);
 	try {
 		const finch = page.locator(`[data-terminay-bot-card="${FINCH}"]`);
@@ -404,13 +516,100 @@ test('cards update live, and Needs you opens the session in its bot settings tab
 					.terminayBotActivity === 'working',
 			FINCH,
 		);
-		await page.locator('[data-terminay-bots-needs-session="s-owl"]').click();
+		// Only the waiting bot's status is a link.
+		assert.equal(
+			await page.locator('[data-terminay-bots-needs-session]').count(),
+			1,
+		);
+		await page
+			.locator(`[data-terminay-bot-card="${OWL}"]`)
+			.locator('[data-terminay-bots-needs-session="s-owl"]')
+			.click();
 		const opened = await page.evaluate(() => window.__opened);
 		assert.deepEqual(opened.at(-1), {
 			serverId: 'local',
 			botId: OWL,
 			sessionId: 's-owl',
 		});
+	} finally {
+		await page.close();
+	}
+});
+
+const ENGINE_DOWN = {
+	engine: null,
+	available: false,
+	reason: 'not-running',
+	detail: '',
+	pinned: null,
+	candidates: [],
+	runningContainers: 0,
+	botContainers: 0,
+	image: { state: 'missing', fingerprint: null, builtAt: null, error: null },
+};
+
+test('an engine problem shows as a banner on the dashboard that opens Settings', async () => {
+	const page = await open({ ...FLEET, engine: ENGINE_DOWN });
+	try {
+		const banner = page.locator(
+			'[data-terminay-bots-engine-banner="unavailable"]',
+		);
+		await banner.waitFor();
+		assert.match(await banner.innerText(), /container engine is unavailable/);
+		assert.match(await banner.innerText(), /not running/);
+		assert.equal(
+			await banner.getAttribute('data-terminay-bots-engine-reason'),
+			'not-running',
+		);
+		await shot(page, 'dashboard-engine-banner');
+		await banner.getByRole('button', { name: 'Open settings' }).click();
+		assert.deepEqual(
+			(await calls(page, 'open-settings')).map((c) => c.args),
+			[['bots']],
+		);
+		await banner.getByRole('button', { name: 'Check again' }).click();
+		await page.waitForFunction(() =>
+			window.__calls.some(
+				(c) =>
+					c.op === 'transport.command' && c.args[0] === 'bots.engine.check',
+			),
+		);
+	} finally {
+		await page.close();
+	}
+	const unbuilt = await open({
+		...FLEET,
+		engine: { ...ENGINE_DOWN, engine: 'podman', available: true, reason: null },
+	});
+	try {
+		const banner = unbuilt.locator(
+			'[data-terminay-bots-engine-banner="missing"]',
+		);
+		await banner.waitFor();
+		assert.match(await banner.innerText(), /bot image is not built/);
+	} finally {
+		await unbuilt.close();
+	}
+});
+
+test('Settings › Bots shows the engine, its containers and image, with Check again', async () => {
+	const page = await open({ ...FLEET, view: 'engine' });
+	try {
+		const engine = page.locator('[data-terminay-settings-bots]');
+		await engine.locator('[data-terminay-bots-image="current"]').waitFor();
+		const text = await engine.innerText();
+		assert.match(text, /Container engine/);
+		assert.match(text, /Podman/);
+		assert.match(text, /1 \/ 2 running/);
+		assert.match(text, /Built and current/);
+		await shot(page, 'settings-bots');
+		await engine.getByRole('button', { name: 'Check again' }).click();
+		await page.waitForFunction(() =>
+			window.__calls.some(
+				(c) =>
+					c.op === 'transport.command' && c.args[0] === 'bots.engine.check',
+			),
+		);
 	} finally {
 		await page.close();
 	}
@@ -428,6 +627,7 @@ for (const [reason, text] of [
 	test(`the engine summary explains ${reason}`, async () => {
 		const page = await open({
 			...FLEET,
+			view: 'engine',
 			engine: {
 				engine: reason === 'unsupported-engine-mode' ? 'docker' : null,
 				available: false,
@@ -831,7 +1031,9 @@ test('Copy from another bot lists only bots with that token saved', async () => 
 		assert.deepEqual(names, ['Owl']);
 		await page.keyboard.press('Escape');
 		await pick(page, 'Signs in with', 'ANTHROPIC_API_KEY');
-		const without = page.locator('[data-terminay-bot-token="ANTHROPIC_API_KEY"]');
+		const without = page.locator(
+			'[data-terminay-bot-token="ANTHROPIC_API_KEY"]',
+		);
 		await without.waitFor();
 		assert.equal(
 			await without
@@ -1487,7 +1689,9 @@ test('Environment › Overview settings: default proxy, limits and idle stop sav
 			0,
 		);
 		await cpus.press('Tab');
-		const limitsState = settings.locator('[data-terminay-bot-env-limits-state]');
+		const limitsState = settings.locator(
+			'[data-terminay-bot-env-limits-state]',
+		);
 		assert.equal(
 			await limitsState.getAttribute('data-terminay-bot-env-limits-state'),
 			'unsaved',
@@ -1530,7 +1734,10 @@ test('Environment › Overview settings: default proxy, limits and idle stop sav
 		await page.waitForFunction(
 			() => window.__calls.filter((c) => c.op === 'setSettings').length === 3,
 		);
-		assert.equal((await calls(page, 'setSettings'))[2].args[0].limits.pids, 256);
+		assert.equal(
+			(await calls(page, 'setSettings'))[2].args[0].limits.pids,
+			256,
+		);
 		assert.equal(
 			await pids.evaluate((field) => field === document.activeElement),
 			true,
@@ -2653,7 +2860,11 @@ test('the session being read follows the bot while a list read is still out', as
 								permission: {
 									id: 'p9',
 									options: [
-										{ optionId: 'allow', name: 'Allow once', kind: 'allow_once' },
+										{
+											optionId: 'allow',
+											name: 'Allow once',
+											kind: 'allow_once',
+										},
 									],
 									toolCall: { title: 'Edit deploy.sh' },
 								},
@@ -3659,6 +3870,7 @@ test('the bot profile has no maximum turn setting', async () => {
 test('Use this engine asks before replacing a pinned engine', async () => {
 	const page = await open({
 		...FLEET,
+		view: 'engine',
 		engine: {
 			engine: 'docker',
 			available: true,
@@ -3716,40 +3928,48 @@ test('Use this engine asks before replacing a pinned engine', async () => {
 	}
 });
 
-test('changed engine at the same long socket address keeps its recovery action visible inside the rail', async () => {
+test('changed engine at the same long socket address keeps its recovery action visible in Settings', async () => {
 	const address = `unix:///private/var/folders/${'long-machine-socket-path-'.repeat(8)}/podman-machine-default-api.sock`;
-	const page = await open({
-		...FLEET,
-		engine: {
-			engine: 'podman',
-			available: false,
-			reason: 'engine-changed',
-			detail: 'Select the engine again',
-			pinned: { kind: 'podman', address },
-			candidates: [{ kind: 'podman', address, available: true, reason: null }],
-			runningContainers: 0,
-			botContainers: 0,
-			image: {
-				state: 'missing',
-				fingerprint: null,
-				builtAt: null,
-				error: null,
+	const page = await open(
+		{
+			...FLEET,
+			view: 'engine',
+			engine: {
+				engine: 'podman',
+				available: false,
+				reason: 'engine-changed',
+				detail: 'Select the engine again',
+				pinned: { kind: 'podman', address },
+				candidates: [
+					{ kind: 'podman', address, available: true, reason: null },
+				],
+				runningContainers: 0,
+				botContainers: 0,
+				image: {
+					state: 'missing',
+					fingerprint: null,
+					builtAt: null,
+					error: null,
+				},
 			},
 		},
-	});
+		// As narrow as a Settings page beside its categories.
+		{ width: 360, height: 820 },
+	);
 	try {
 		const use = page.getByRole('button', { name: 'Use this engine' });
 		await use.waitFor({ state: 'visible' });
+		const pane = page.locator('[data-terminay-settings-bots]');
 		const box = await use.boundingBox(),
-			rail = await page.locator('.bots-rail').boundingBox();
-		assert.ok(box && rail);
+			frame = await pane.boundingBox();
+		assert.ok(box && frame);
 		assert.ok(
-			box.x >= rail.x && box.x + box.width <= rail.x + rail.width,
-			'button stays inside rail',
+			box.x >= frame.x && box.x + box.width <= frame.x + frame.width,
+			'button stays inside the page',
 		);
-		const overflow = await page
-			.locator('.bots-rail')
-			.evaluate((el) => el.scrollWidth > el.clientWidth);
+		const overflow = await pane.evaluate(
+			(el) => el.scrollWidth > el.clientWidth,
+		);
 		assert.equal(
 			overflow,
 			false,
@@ -4757,7 +4977,10 @@ test('generic source editor groups fields, preserves a narrow draft, and tests w
 		await page.locator('[data-terminay-bot-trigger-new]').click();
 		const editor = page.locator('[data-terminay-bot-trigger-editor]');
 		// Escape closes the open list of sources, not the editor under it.
-		const source = editor.getByRole('combobox', { name: 'Source', exact: true });
+		const source = editor.getByRole('combobox', {
+			name: 'Source',
+			exact: true,
+		});
 		await source.click();
 		await page.getByRole('option', { name: /Command result/ }).waitFor();
 		await page.keyboard.press('Escape');
@@ -4926,7 +5149,9 @@ test('a narrow Triggers page shows quiet closed cards that open one at a time', 
 					await page
 						.locator(hidden)
 						.evaluateAll((all) =>
-							all.filter((el) => el.getBoundingClientRect().height > 0).map(String),
+							all
+								.filter((el) => el.getBoundingClientRect().height > 0)
+								.map(String),
 						),
 					[],
 					hidden,
@@ -4958,7 +5183,9 @@ test('a narrow Triggers page shows quiet closed cards that open one at a time', 
 				assert.deepEqual(await outside(), [], `${width}px ${id} open`);
 				assert.equal(
 					await page
-						.locator('[data-terminay-bot-trigger-details][aria-expanded="true"]')
+						.locator(
+							'[data-terminay-bot-trigger-details][aria-expanded="true"]',
+						)
 						.count(),
 					1,
 					'one card is open',
@@ -4967,16 +5194,21 @@ test('a narrow Triggers page shows quiet closed cards that open one at a time', 
 				await shot(page, `triggers-cards-${width}-${id}`);
 			}
 			await details('tr4').click();
-			assert.equal(await page
-						.locator('[data-terminay-bot-trigger-details][aria-expanded="true"]')
-						.count(), 0);
+			assert.equal(
+				await page
+					.locator('[data-terminay-bot-trigger-details][aria-expanded="true"]')
+					.count(),
+				0,
+			);
 		}
 		// Coming up: the next firing, then all of them on one line each.
 		const firings = page.locator('[data-terminay-bot-upcoming-strip] li');
 		assert.equal(
-			(await firings.evaluateAll((all) =>
-				all.filter((el) => el.getBoundingClientRect().height > 0),
-			)).length,
+			(
+				await firings.evaluateAll((all) =>
+					all.filter((el) => el.getBoundingClientRect().height > 0),
+				)
+			).length,
 			1,
 		);
 		await page.getByRole('button', { name: 'Show all' }).click();
@@ -5683,11 +5915,11 @@ async function addImages(page, specs) {
 			const parts = spec.turned
 				? [blob.slice(0, 2), exif, blob.slice(2)]
 				: spec.broken
-				? [
-						new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-						new Uint8Array(spec.pad),
-					]
-				: [blob, new Uint8Array(spec.pad ?? 0)];
+					? [
+							new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+							new Uint8Array(spec.pad),
+						]
+					: [blob, new Uint8Array(spec.pad ?? 0)];
 			data.items.add(new File(parts, spec.name, { type: blob.type }));
 		}
 		const input = document.querySelector('[data-terminay-bot-attach-input]');
@@ -5824,9 +6056,7 @@ test('a large original is sent as it is, and each image is answered alone', asyn
 test('an image that cannot be decoded keeps asking with an error', async () => {
 	const page = await open(TAB());
 	try {
-		await addImages(page, [
-			{ name: 'broken.png', broken: true, pad: 3 * MIB },
-		]);
+		await addImages(page, [{ name: 'broken.png', broken: true, pad: 3 * MIB }]);
 		await page.locator('[data-terminay-bot-image-resize]').click();
 		await choiceOf(page).getByRole('alert').waitFor();
 		assert.equal(
@@ -5995,7 +6225,6 @@ test('the images of a message are read one at a time', async () => {
 		await page.close();
 	}
 });
-
 
 test('a band pinned flush above Chat counts threads with new replies, and pressing its words opens the next one', async () => {
 	const thread = (sequence) => ({

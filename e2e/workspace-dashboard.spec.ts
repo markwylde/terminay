@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { sendAppCommand } from './support/app';
-import { settingsSwitch } from './support/settings';
+import { pickOption, settingsSwitch } from './support/settings';
 import { typeInVisibleTerminal } from './support/terminal-input';
 import { atWindowWidth } from './support/window-width';
 import {
@@ -41,10 +41,25 @@ const projectRow = (page: Page, projectId: string) =>
 	page.locator(`[data-terminay-dashboard-project="${projectId}"]`);
 const panelRows = (page: Page) => page.locator('[data-terminay-dashboard-panel]');
 
-const viewMode = (page: Page, mode: 'list' | 'board' | 'projects') =>
-	page.locator(`[data-terminay-dashboard-mode="${mode}"]`);
 const dashboardFilter = (page: Page) =>
 	page.locator('[data-terminay-dashboard-filter]');
+const displayMenu = (page: Page) =>
+	dashboard(page).locator('[data-terminay-dashboard-display]');
+const filterMenu = (page: Page) =>
+	dashboard(page).locator('[data-terminay-dashboard-filter-menu]');
+
+/** Picks a view from Display, which holds the views, then closes it. */
+async function chooseView(
+	page: Page,
+	mode: 'list' | 'board' | 'projects',
+): Promise<void> {
+	await displayMenu(page).click();
+	const option = page.locator(`[data-terminay-dashboard-mode="${mode}"]`);
+	await option.click();
+	await expect(option).toHaveAttribute('aria-pressed', 'true');
+	await page.keyboard.press('Escape');
+	await expect(option).toHaveCount(0);
+}
 
 /**
  * The view mode is remembered per device, so a suite that switches it would
@@ -56,7 +71,7 @@ async function showDashboard(page: Page): Promise<void> {
 	// returns to Home land on it again.
 	await tabsSection(page).click();
 	await expect(dashboard(page)).toBeVisible();
-	await viewMode(page, 'list').click();
+	await chooseView(page, 'list');
 	await expect(dashboard(page)).toHaveAttribute(
 		'data-terminay-dashboard-view',
 		'list',
@@ -393,7 +408,7 @@ test.describe('workspace dashboard', () => {
 
 		// Every view is an arrangement of the same projects, so the project is
 		// reachable in each of them.
-		await viewMode(mainWindow, 'projects').click();
+		await chooseView(mainWindow, 'projects');
 		await expect(dashboard(mainWindow)).toHaveAttribute(
 			'data-terminay-dashboard-view',
 			'projects',
@@ -404,7 +419,7 @@ test.describe('workspace dashboard', () => {
 			),
 		).toBeVisible();
 
-		await viewMode(mainWindow, 'board').click();
+		await chooseView(mainWindow, 'board');
 		await expect(dashboard(mainWindow)).toHaveAttribute(
 			'data-terminay-dashboard-view',
 			'board',
@@ -436,7 +451,7 @@ test.describe('workspace dashboard', () => {
 			'board',
 		);
 
-		await viewMode(mainWindow, 'list').click();
+		await chooseView(mainWindow, 'list');
 	});
 
 	test('the Board groups by project, keeps every card, and remembers it', async ({
@@ -450,12 +465,17 @@ test.describe('workspace dashboard', () => {
 		await showDashboard(mainWindow);
 
 		// Grouping refines the Board, so nothing else offers it.
+		await displayMenu(mainWindow).click();
 		await expect(groupByProject).toHaveCount(0);
-		await viewMode(mainWindow, 'board').click();
-		await expect(groupByProject).not.toBeChecked();
+		await mainWindow.keyboard.press('Escape');
+		await chooseView(mainWindow, 'board');
+		await displayMenu(mainWindow).click();
+		await expect(groupByProject).toHaveAttribute('data-value', 'none');
 		const ungroupedCards = await cards.count();
 
-		await groupByProject.check();
+		await pickOption(groupByProject, 'Project');
+		await mainWindow.keyboard.press('Escape');
+		await expect(groupByProject).toHaveCount(0);
 		const lane = mainWindow.locator(
 			`[data-terminay-dashboard-lane="${projectId}"]`,
 		);
@@ -478,8 +498,10 @@ test.describe('workspace dashboard', () => {
 		await mainWindow.locator('.project-tab').first().click();
 		await expect(dashboard(mainWindow)).toHaveCount(0);
 		await homeControl(mainWindow).click();
-		await expect(groupByProject).toBeChecked();
 		await expect(lane).toBeVisible();
+		await displayMenu(mainWindow).click();
+		await expect(groupByProject).toHaveAttribute('data-value', 'project');
+		await mainWindow.keyboard.press('Escape');
 
 		// A lane heading activates its project, as a project heading does.
 		await lane.locator(`[data-terminay-dashboard-project="${projectId}"]`).click();
@@ -490,9 +512,11 @@ test.describe('workspace dashboard', () => {
 		);
 
 		await showDashboard(mainWindow);
-		await viewMode(mainWindow, 'board').click();
-		await groupByProject.uncheck();
-		await viewMode(mainWindow, 'list').click();
+		await chooseView(mainWindow, 'board');
+		await displayMenu(mainWindow).click();
+		await pickOption(groupByProject, 'None');
+		await mainWindow.keyboard.press('Escape');
+		await chooseView(mainWindow, 'list');
 	});
 
 	test('activating a card lands on its panel, exactly as a row does', async ({
@@ -500,7 +524,7 @@ test.describe('workspace dashboard', () => {
 	}) => {
 		const projectId = await activeProjectId(mainWindow);
 		await showDashboard(mainWindow);
-		await viewMode(mainWindow, 'projects').click();
+		await chooseView(mainWindow, 'projects');
 
 		const card = mainWindow
 			.locator(
@@ -529,6 +553,13 @@ test.describe('workspace dashboard', () => {
 		await showDashboard(mainWindow);
 		await expect(projectRow(mainWindow, projectId)).toBeVisible();
 
+		// Search waits behind its button, and opened, takes the focus.
+		const toggle = dashboard(mainWindow).locator(
+			'[data-terminay-dashboard-search-toggle]',
+		);
+		await expect(dashboardFilter(mainWindow)).toHaveCount(0);
+		await toggle.click();
+		await expect(dashboardFilter(mainWindow)).toBeFocused();
 		await dashboardFilter(mainWindow).fill('nothing-matches-this-at-all');
 		await expect(projectRow(mainWindow, projectId)).toHaveCount(0);
 		await expect(
@@ -536,19 +567,41 @@ test.describe('workspace dashboard', () => {
 		).toContainText('clear the filter');
 
 		await mainWindow
-			.locator('[data-terminay-dashboard-clear-filter]')
+			.locator('.workspace-dashboard__empty')
+			.getByRole('button', { name: 'Clear filter' })
 			.click();
 		await expect(projectRow(mainWindow, projectId)).toBeVisible();
+		// Escape in an empty search closes it.
+		await dashboardFilter(mainWindow).press('Escape');
+		await expect(dashboardFilter(mainWindow)).toHaveCount(0);
 	});
 
-	test('the summary counts the workspace', async ({ mainWindow }) => {
+	test('the Filter menu counts each status and narrows to the ones chosen', async ({
+		mainWindow,
+	}, testInfo) => {
+		const projectId = await activeProjectId(mainWindow);
 		await showDashboard(mainWindow);
+		await filterMenu(mainWindow).click();
+		const idle = mainWindow.locator('[data-terminay-dashboard-summary="idle"]');
+		await expect(idle).toContainText(/Idle\s*\d+/u);
+		await expect(idle).toHaveAttribute('aria-pressed', 'false');
+		await idle.click();
+		await expect(idle).toHaveAttribute('aria-pressed', 'true');
+		await expect(filterMenu(mainWindow)).toContainText('1');
+		await mainWindow.screenshot({ path: testInfo.outputPath('tabs-filter-open.png') });
+		await mainWindow.keyboard.press('Escape');
+
+		// The filter shows as a chip under the header, and the chip takes it off.
+		const chip = dashboard(mainWindow).locator(
+			'[data-terminay-dashboard-chip="idle"]',
+		);
+		await expect(chip).toBeVisible();
+		await expect(projectRow(mainWindow, projectId)).toBeVisible();
+		await chip.click();
+		await expect(chip).toHaveCount(0);
 		await expect(
-			mainWindow.locator('[data-terminay-dashboard-summary="idle"]'),
-		).toContainText('idle');
-		await expect(
-			mainWindow.locator('.workspace-dashboard__summary-projects'),
-		).toContainText('project');
+			dashboard(mainWindow).locator('[data-terminay-dashboard-bar]'),
+		).toHaveCount(0);
 	});
 
 	test('an untracked tab reads idle everywhere and sits in a collapsed Untracked column', {
@@ -615,12 +668,14 @@ test.describe('workspace dashboard', () => {
 			'data-terminay-dashboard-status',
 			'idle',
 		);
+		await filterMenu(mainWindow).click();
 		await expect(
 			mainWindow.locator('[data-terminay-dashboard-summary="untracked"]'),
 		).toContainText('1');
+		await mainWindow.keyboard.press('Escape');
 
 		// Board: only in Untracked, which starts collapsed and says it holds one.
-		await viewMode(mainWindow, 'board').click();
+		await chooseView(mainWindow, 'board');
 		const untracked = mainWindow.locator(
 			'[data-terminay-dashboard-column="untracked"]',
 		);
@@ -657,6 +712,6 @@ test.describe('workspace dashboard', () => {
 		);
 
 		await toggle.click();
-		await viewMode(mainWindow, 'list').click();
+		await chooseView(mainWindow, 'list');
 	});
 });

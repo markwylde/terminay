@@ -11,10 +11,15 @@ All of Home's collection pages already use `Page`, `PageHeader` and `Dark`, but 
 The POC canvas the user reviewed settled these points:
 
 - one frame for every page;
-- filled quick filters, then Group, Sort and Display;
 - Bots open in cards, Workflows in long cards, and Pull requests and Issues in lists, each switchable;
 - Workflows Stack uses the tab's workflow bar, collapsed with expandable icons;
 - the vertical Columns view stays.
+
+Reviewing the first build, the user rejected the always-on search card and filter row ("why do they need to always be there if we're showing everything"). They asked for filters and search behind toggles, for Display to hold everything about drawing, and for the Bots page's container engine to move to Settings. They chose, from options put to them:
+
+- one quiet header row: Search (a bare icon), Filter, Display, then the page's actions, as Linear does;
+- status counts inside Filter, and in the header only what needs the user, as a link;
+- the Bots rail dropped, its engine in Settings and a Banner on the page only when the engine is in trouble.
 
 ## Goals / Non-Goals
 
@@ -28,7 +33,6 @@ The POC canvas the user reviewed settled these points:
 **Non-Goals:**
 - Automations and Recordings (single view, and already close to the frame).
 - Phone (`*CompactPage`) layouts.
-- The Bots rail.
 - A Board view outside Tabs.
 - Making Tabs' summary chips filters.
 - Anything fetched, or any server state.
@@ -36,16 +40,18 @@ The POC canvas the user reviewed settled these points:
 ## Decisions
 
 1. **The shared parts go in `@terminay/design-system`** (ADR-0156):
-   - `ViewSwitch`: a `fieldset` of `Button pressed`, each with a label and an icon.
-   - `CollectionBar`: a `Form card`. Its first part is `Search` plus the optional `ViewSwitch`, at the search's trailing edge, so the search keeps the card's top corners. Its second part (`filters` at the start, `menus` at the end, wrapping) is drawn only when either slot is filled.
-   - `DisplayMenu`: a `Button` that opens `Popup kind="panel"` with `anchor` (ADR-0166), holding `SwitchRow`s and `Choice`s.
-   - `GroupHead`, `CardGrid` (`repeat(auto-fill, minmax(min(100%, 280px), 1fr))`) and `CollectionCard`.
-   - A `note` on `PageHeader`.
+   - `SearchToggle`: the bare Search `IconButton` for the header. It also opens on `/`, unless focus is in a field, a dialog or a terminal (`.xterm`), so it never takes a terminal's keys.
+   - `FilterMenu`: a `Button` that opens `Popup kind="panel"` with `anchor` (ADR-0166) of `fieldset` groups. Each choice is a pressed-or-not button with a tick and its count. The button carries a badge of how many are on.
+   - `DisplayMenu`: the same panel, with `views` (a `ViewSwitch`) as Layout first, then the page's `Choice`s and `SwitchRow`s.
+   - `CollectionBar`: a card under the header with the open `Search` and one removable chip per filter that is on, plus Clear for two or more. It returns nothing when it has neither.
+   - `CollectionCount`: the header `note`, the total, then an alert link that applies the matching filter.
+   - `GroupHead`, `CardGrid` (`repeat(auto-fill, minmax(min(100%, 280px), 1fr))`, owning the cards' inset) and `CollectionCard`.
 
    `CollectionCard` uses the `Row` pattern: the title is the press button, and its own controls sit beside it, never inside it.
-   - *Alternative:* putting Display on `MenuButton` checked items was rejected. Toggles would be `menuitemradio` and would close on each press (rule 28 wants switches).
+   - *Alternative:* keeping search and filters always on, in a card under the header, was built first and rejected by the user. It cost two rows on every page to say "showing everything".
+   - *Alternative:* putting Filter or Display on `MenuButton` checked items was rejected. Choices would close on each press, and Display holds switches (rule 28).
    - *Alternative:* a single data-owning `CollectionPage` was rejected, because the pages' models differ too much.
-2. **Quick filters are a slot.** Bots and the forge pages pass `FilterStrip`, which is single-select. Workflows passes its existing multi-select pressed buttons. Tabs passes its summary. Counts appear only where they are known; the forge pages do not fetch per scope.
+2. **Every narrowing is a Filter group, and multi-select.** A page's old single-select strip (Bots' All/Working/Needs you/Stopped, the forge scopes) becomes a group where none on means all. Group and Sort move from the toolbar into Display. Counts appear only where they are known; the forge pages do not fetch per scope.
 3. **View memory reuses each page's existing store:**
    - Tabs: its mode key.
    - Workflows: a `view` field in `WorkflowsHomeView`, so Reset view and "changed" cover it.

@@ -24,6 +24,7 @@ import {
 	CardGrid,
 	CardPart,
 	CollectionBar,
+	CollectionCount,
 	CollectionCard,
 	Choice,
 	Code,
@@ -32,6 +33,7 @@ import {
 	Confirm,
 	DialogActions,
 	DisplayMenu,
+	FilterMenu,
 	Dark,
 	ContextMenu,
 	cutPath,
@@ -66,9 +68,9 @@ import {
 	PageHeader,
 	PlaceRows,
 	Placeholder,
-	QuickFilters,
 	Row,
 	Search,
+	SearchToggle,
 	Section,
 	Shortcut,
 	SidebarPage,
@@ -88,7 +90,6 @@ import {
 	useContextMenu,
 	usePageWide,
 	useToast,
-	ViewSwitch,
 } from '../src/index.ts';
 import { Layer, useOnlyOverlay, useRoot } from '../src/root.tsx';
 
@@ -1189,69 +1190,84 @@ const fleet: { name: string; status: StatusName; detail: string; next: string }[
 
 function CollectionDemo() {
 	const [text, setText] = useState('');
+	const [searching, setSearching] = useState(false);
 	const [view, setView] = useState<'grid' | 'list' | 'stack' | 'columns'>('grid');
-	const [scope, setScope] = useState('all');
 	const [tones, setTones] = useState<string[]>([]);
+	const [sort, setSort] = useState('name');
 	const [finished, setFinished] = useState(true);
-	const [layout, setLayout] = useState('side');
 	const [folded, setFolded] = useState(false);
+	const toggle = (tone: string) => setTones((now) => (now.includes(tone) ? now.filter((each) => each !== tone) : [...now, tone]));
+	const names: Record<string, string> = { 'needs-you': 'Needs you', working: 'Working', stopped: 'Stopped' };
 	const shown = fleet.filter((bot) => bot.name.toLowerCase().includes(text.toLowerCase()));
 	return (
-		<Page header={<PageHeader title="Bots" note={shown.length} actions={<Button kind="primary" icon={Plus}>New bot</Button>} />}>
-			<CollectionBar
-				search={<Search label="Search bots" value={text} onChange={setText} count={shown.length} />}
-				views={
-					<ViewSwitch
-						value={view}
-						onChange={setView}
-						options={[
-							{ value: 'grid', label: 'Grid', icon: LayoutGrid },
-							{ value: 'list', label: 'List', icon: List },
-							{ value: 'stack', label: 'Stack', icon: Rows3 },
-							{ value: 'columns', label: 'Columns', icon: Columns3 },
-						]}
-					/>
-				}
-				filters={
-					<FilterStrip
-						label="Show"
-						value={scope}
-						onChange={setScope}
-						options={[
-							{ value: 'all', label: 'All', count: 3 },
-							{ value: 'working', label: 'Working', count: 1 },
-							{ value: 'stopped', label: 'Stopped', count: 1 },
-						]}
-					/>
-				}
-				menus={
-					<>
-						<MenuButton label="Sort" items={[{ id: 'name', label: 'Name', checked: true, onSelect: nothing }]}>
-							Sort: Name
-						</MenuButton>
-						<DisplayMenu>
-							<Choice
-								label="Layout"
-								value={layout}
-								onChange={setLayout}
-								options={[
-									{ value: 'side', label: 'Side by side' },
-									{ value: 'rows', label: 'Rows' },
+		<Page
+			header={
+				<PageHeader
+					title="Bots"
+					note={<CollectionCount total={shown.length} alert={{ label: '1 needs you', onPress: () => setTones(['needs-you']) }} />}
+					actions={
+						<>
+							<SearchToggle
+								open={searching || text !== ''}
+								onToggle={() => {
+									setSearching((now) => !now);
+									setText('');
+								}}
+							/>
+							<FilterMenu
+								groups={[
+									{
+										id: 'status',
+										label: 'Status',
+										value: tones,
+										onToggle: toggle,
+										options: [
+											{ value: 'needs-you', label: 'Needs you', count: 1 },
+											{ value: 'working', label: 'Working', count: 1 },
+											{ value: 'stopped', label: 'Stopped', count: 1 },
+										],
+									},
 								]}
 							/>
-							<SwitchRow label="Show finished" checked={finished} onChange={setFinished} />
-						</DisplayMenu>
-					</>
+							<DisplayMenu
+								views={{
+									value: view,
+									onChange: (next) => setView(next as typeof view),
+									options: [
+										{ value: 'grid', label: 'Grid', icon: LayoutGrid },
+										{ value: 'list', label: 'List', icon: List },
+										{ value: 'stack', label: 'Stack', icon: Rows3 },
+										{ value: 'columns', label: 'Columns', icon: Columns3 },
+									],
+								}}
+							>
+								<Choice
+									label="Sort"
+									value={sort}
+									onChange={setSort}
+									options={[
+										{ value: 'name', label: 'Name' },
+										{ value: 'recent', label: 'Most recent' },
+									]}
+								/>
+								<SwitchRow label="Show finished" checked={finished} onChange={setFinished} />
+							</DisplayMenu>
+							<Button kind="primary" icon={Plus}>
+								New bot
+							</Button>
+						</>
+					}
+				/>
+			}
+		>
+			<CollectionBar
+				search={
+					searching || text !== '' ? (
+						<Search label="Search bots" value={text} onChange={setText} count={shown.length} />
+					) : null
 				}
-			/>
-			<QuickFilters
-				label="Status"
-				value={tones}
-				onToggle={(tone) => setTones((now) => (now.includes(tone) ? now.filter((each) => each !== tone) : [...now, tone]))}
-				options={[
-					{ value: 'needs-you', label: 'Needs you', count: 1 },
-					{ value: 'working', label: 'Working', count: 1 },
-				]}
+				chips={tones.map((tone) => ({ id: tone, label: names[tone] ?? tone, onRemove: () => toggle(tone) }))}
+				onClear={() => setTones([])}
 			/>
 			<GroupHead
 				kind="Server"
@@ -1294,7 +1310,7 @@ export const entries: Entry[] = [
 		id: 'collection',
 		title: 'Collection page',
 		group: 'Lists',
-		components: ['CollectionBar', 'ViewSwitch', 'QuickFilters', 'DisplayMenu', 'GroupHead', 'CardGrid', 'CollectionCard'],
+		components: ['CollectionBar', 'SearchToggle', 'FilterMenu', 'DisplayMenu', 'CollectionCount', 'ViewSwitch', 'GroupHead', 'CardGrid', 'CollectionCard'],
 		Demo: CollectionDemo,
 	},
 	{ id: 'buttons', title: 'Buttons', group: 'Controls', components: ['Button', 'IconButton', 'SidebarToggle', 'Actions'], Demo: ButtonsDemo },

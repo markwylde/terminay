@@ -169,6 +169,7 @@ type CategoryId =
 	| 'diagnostics'
 	| 'macros'
 	| 'workflows'
+	| 'bots'
 	| 'import-export'
 	| 'servers';
 
@@ -182,6 +183,7 @@ const REQUESTABLE_CATEGORY_IDS: ReadonlySet<string> = new Set([
 	'diagnostics',
 	'macros',
 	'workflows',
+	'bots',
 	'remote',
 	'import-export',
 	'servers',
@@ -279,6 +281,13 @@ const workflowsSettingsCategory = Object.freeze({
 	id: 'workflows' as const,
 	label: 'Workflows',
 });
+
+const botsSettingsCategory = Object.freeze({
+	id: 'bots' as const,
+	label: 'Bots',
+});
+
+const BOTS_SEARCH_TERMS = 'bots container engine docker podman image';
 
 const extensionSettingsCategory = Object.freeze({
 	id: 'extensions' as const,
@@ -547,6 +556,7 @@ export function SettingsWindow({
 	serverIdentity = 'Connected server',
 	places = NO_PLACES,
 	renderServerUpdates,
+	renderServerBots,
 	macroSettingsClient,
 	renderRemoteAccess,
 	initialItemId,
@@ -562,6 +572,8 @@ export function SettingsWindow({
 	places?: SettingsPlacesProps;
 	/** The selected server's Updates page; absent where it cannot be shown. */
 	renderServerUpdates?: (controls: Readonly<{ openDeviceUpdates: () => void }>) => ReactNode;
+	/** The selected server's Bots page, its container engine; absent where it serves no bots. */
+	renderServerBots?: () => ReactNode;
 	/** The selected server's macros; absent when its connection is unavailable. */
 	macroSettingsClient?: MacroSettingsClient;
 	/** Draws the Remote Access category; absent where the host cannot manage it. */
@@ -1120,6 +1132,9 @@ export function SettingsWindow({
 		);
 
 	const macrosAvailable = macroSettingsClient !== undefined && placeKind === 'server';
+	const botsAvailable = renderServerBots !== undefined && placeKind === 'server';
+	const botsQueryMatches =
+		normalizedQuery.length > 0 && BOTS_SEARCH_TERMS.includes(normalizedQuery);
 	const { profiles: savedServers } = useConnections();
 	// Search reaches into collections: macro names, descriptions and script
 	// text, and saved server names.
@@ -1190,6 +1205,7 @@ export function SettingsWindow({
 			...(serversAvailable ? [serversSettingsCategory] : []),
 			...(macrosAvailable ? [macrosSettingsCategory] : []),
 			...(workflowsAvailable ? [workflowsSettingsCategory] : []),
+			...(botsAvailable ? [botsSettingsCategory] : []),
 			...(importExportAvailable && inPlace('import-export')
 				? [importExportSettingsCategory]
 				: []),
@@ -1212,6 +1228,7 @@ export function SettingsWindow({
 			...(workflowsAvailable && workflowsQueryMatches
 				? [workflowsSettingsCategory]
 				: []),
+			...(botsAvailable && botsQueryMatches ? [botsSettingsCategory] : []),
 			...(importExportAvailable && inPlace('import-export') && importExportQueryMatches
 				? [importExportSettingsCategory]
 				: []),
@@ -1240,6 +1257,8 @@ export function SettingsWindow({
 		macrosQueryMatches,
 		workflowsAvailable,
 		workflowsQueryMatches,
+		botsAvailable,
+		botsQueryMatches,
 		normalizedQuery,
 		serverMatches.length,
 	]);
@@ -2561,6 +2580,7 @@ export function SettingsWindow({
 			'servers',
 			'macros',
 			'workflows',
+			'bots',
 			'extensions',
 			'import-export',
 			'diagnostics',
@@ -2570,6 +2590,7 @@ export function SettingsWindow({
 			.filter((id) => (id !== 'remote' && id !== 'servers') || renderRemoteAccess !== undefined)
 			.filter((id) => id !== 'macros' || macroSettingsClient !== undefined)
 			.filter((id) => id !== 'workflows' || applicationClient !== undefined)
+			.filter((id) => id !== 'bots' || renderServerBots !== undefined)
 			.filter((id) => id !== 'diagnostics' || diagnosticsAvailable)
 			.filter((id) => !(id === 'updates' && kind === 'server' && renderServerUpdates === undefined));
 		return groupSettingsCategories(ids.map((id) => ({ id, label: id }))).flatMap((group) =>
@@ -2781,6 +2802,7 @@ export function SettingsWindow({
 	const matchCount =
 		(shownCategoryIds.has('diagnostics') ? 1 : 0) +
 		(shownCategoryIds.has('extensions') ? 1 : 0) +
+		(shownCategoryIds.has('bots') ? 1 : 0) +
 		(shownCategoryIds.has('updates') && placeKind === 'server' ? 1 : 0) +
 		filteredSections
 			.filter(
@@ -2841,6 +2863,7 @@ export function SettingsWindow({
 				activeCategoryId === 'extensions' ||
 				activeCategoryId === 'macros' ||
 				activeCategoryId === 'workflows' ||
+				activeCategoryId === 'bots' ||
 				activeCategoryId === 'remote' ||
 				activeCategoryId === 'servers' ||
 				activeCategoryId === 'import-export' ||
@@ -3118,6 +3141,8 @@ export function SettingsWindow({
 			{displayedCategories.map((cat) => {
 				if (cat.id === 'extensions' || cat.id === 'diagnostics' || cat.id === 'macros' || cat.id === 'workflows')
 					return null;
+				// A server's Bots page is its container engine, not settings fields.
+				if (cat.id === 'bots') return <div key={cat.id}>{renderServerBots?.()}</div>;
 				// A server's Updates page is its release track, not settings fields.
 				if (cat.id === 'updates' && placeKind === 'server')
 					return (

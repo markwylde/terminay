@@ -14,12 +14,14 @@ import {
 	CollectionBar,
 	CollectionCard,
 	Dark,
+	DisplayMenu,
 	EmptyState,
-	FilterStrip,
+	type FilterChip,
+	type FilterGroup,
+	FilterMenu,
 	Field,
 	Form,
 	GroupHead,
-	Icon,
 	IconButton,
 	type LucideIcon,
 	MenuButton,
@@ -30,15 +32,14 @@ import {
 	Placeholder,
 	Row,
 	Search,
+	SearchToggle,
 	Section,
 	STATUSES,
 	type StatusName,
 	StatusDot,
 	SwitchRow,
-	ViewSwitch,
 } from '@terminay/design-system';
 import {
-	ChevronDown,
 	CircleCheck,
 	CircleDot,
 	CircleSlash,
@@ -73,26 +74,24 @@ import {
 	type ForgeProjectOption,
 	type ForgeReference,
 	type ForgeRepositoryFocus,
-	type ForgeScopeOption,
 	type ForgeSectionView,
 	type ForgeSourceOutcomeView,
 	type ForgeSummaryView,
 	type ForgeViewPreferences,
 	type ForgeWorktreeMatchView,
 	filterForgeItems,
+	forgeFilterOptions,
 	forgeName,
 	groupByRepository,
-	ISSUE_SCOPES,
-	ISSUE_STATES,
 	itemKey,
 	labelColor,
 	orderedChecks,
-	PULL_REQUEST_SCOPES,
-	PULL_REQUEST_STATES,
+	pressSole,
 	pullRequestActions,
 	relativeTime,
 	reviewPrompt,
 	sameAccount,
+	soleChoice,
 	sortByUpdated,
 	startWorkAvailability,
 	startWorkPrompt,
@@ -279,45 +278,12 @@ export function ForgeMarkdown({
 	);
 }
 
-const GROUP_OPTIONS: readonly ForgeScopeOption[] = [
-	{ id: 'repo', label: 'Repo' },
-	{ id: 'none', label: 'None' },
+const GROUP_OPTIONS: readonly Option[] = [
+	{ value: 'repo', label: 'Repo' },
+	{ value: 'none', label: 'None' },
 ];
 
-/** One option of the view, as a button that opens its choices with the current one ticked. */
-function ViewMenu({
-	id,
-	label,
-	options,
-	value,
-	onChange,
-}: Readonly<{
-	id: string;
-	label: string;
-	options: readonly ForgeScopeOption[];
-	value: string;
-	onChange: (value: string) => void;
-}>) {
-	const current = options.find((option) => option.id === value)?.label ?? value;
-	return (
-		<MenuButton
-			label={label}
-			data={{ 'data-forge-view': id }}
-			items={options.map((option) => ({
-				id: option.id,
-				label: option.label,
-				checked: option.id === value,
-				onSelect: () => onChange(option.id),
-				data: { 'data-forge-view-option': `${id}:${option.id}` },
-			}))}
-		>
-			{`${label}: ${current}`}
-			<Icon of={ChevronDown} />
-		</MenuButton>
-	);
-}
-
-/** What the Account control offers: All accounts, then each account that serves this list, by its place. */
+/** What the Account filter offers: All accounts, then each account that serves this list, by its place. */
 export function accountChoices(options: readonly ForgeAccountOption[]): Option[] {
 	return [
 		{ value: 'all', label: 'All accounts' },
@@ -325,35 +291,151 @@ export function accountChoices(options: readonly ForgeAccountOption[]): Option[]
 	];
 }
 
-/** The Account control: All accounts, then each account that serves this list. */
-function AccountMenu({
-	options,
-	value,
-	onChange,
-}: Readonly<{
-	options: readonly ForgeAccountOption[];
-	value: ForgeAccountRef | null;
-	onChange: (account: ForgeAccountRef | null) => void;
-}>) {
-	const index = value === null ? -1 : options.findIndex((option) => sameAccount(option.account, value));
-	const chosen = index === -1 ? 'all' : String(index);
-	const choices = accountChoices(options);
+/** The place of the account the list is narrowed to, or 'all'. */
+function chosenAccountValue(options: readonly ForgeAccountOption[], account: ForgeAccountRef | null | undefined): string {
+	if (account === null || account === undefined) return 'all';
+	const index = options.findIndex((option) => sameAccount(option.account, account));
+	return index === -1 ? 'all' : String(index);
+}
+
+export type ForgeFilterProps = Readonly<{
+	kind: ForgeKind;
+	preferences: ForgeViewPreferences;
+	onPreferencesChange: (next: ForgeViewPreferences) => void;
+	/** The accounts the list can be narrowed to; the filter offers them with two or more. */
+	accountOptions?: readonly ForgeAccountOption[];
+	/** The account the list is narrowed to now; null is All accounts. */
+	account?: ForgeAccountRef | null;
+	onAccountChange?: (account: ForgeAccountRef | null) => void;
+}>;
+
+/**
+ * The Filter menu's groups: Scope, State and, with two or more, Account. Each
+ * asks the server one thing, so each holds one choice, and none is All.
+ */
+export function forgeFilterGroups(props: ForgeFilterProps): FilterGroup[] {
+	const { kind, preferences, onPreferencesChange } = props;
+	const { scopes, states } = forgeFilterOptions(kind);
+	const accountOptions = props.accountOptions ?? [];
+	const groups: FilterGroup[] = [
+		{
+			id: 'scope',
+			label: 'Scope',
+			value: soleChoice(preferences.scope),
+			onToggle: (scope) => onPreferencesChange({ ...preferences, scope: pressSole(preferences.scope, scope) }),
+			options: scopes.map((scope) => ({ value: scope.id, label: scope.label, data: { 'data-forge-scope': scope.id } })),
+		},
+		{
+			id: 'state',
+			label: 'State',
+			value: soleChoice(preferences.state),
+			onToggle: (state) => onPreferencesChange({ ...preferences, state: pressSole(preferences.state, state) }),
+			options: states.map((state) => ({ value: state.id, label: state.label, data: { 'data-forge-state': state.id } })),
+		},
+	];
+	if (accountOptions.length >= 2 && props.onAccountChange !== undefined) {
+		const onAccountChange = props.onAccountChange;
+		const chosen = chosenAccountValue(accountOptions, props.account);
+		groups.push({
+			id: 'account',
+			label: 'Account',
+			value: soleChoice(chosen),
+			onToggle: (value) => {
+				const next = pressSole(chosen, value);
+				onAccountChange(next === 'all' ? null : (accountOptions[Number(next)]?.account ?? null));
+			},
+			options: accountOptions.map((option, position) => ({
+				value: String(position),
+				label: option.label,
+				data: { 'data-forge-account-option': String(position) },
+			})),
+		});
+	}
+	return groups;
+}
+
+/**
+ * The header's controls for a forge list: Search, Filter and Display. Search
+ * opens the row under the header; Display holds the layout and grouping.
+ */
+export function ForgeListControls(
+	props: ForgeFilterProps &
+		Readonly<{
+			/** Whether the search row shows. */
+			searchOpen: boolean;
+			onSearchToggle: () => void;
+		}>,
+) {
+	const { preferences, onPreferencesChange } = props;
 	return (
-		<MenuButton
-			label="Account"
-			data={{ 'data-forge-account-select': 'true', 'data-value': chosen }}
-			items={choices.map((choice) => ({
-				id: choice.value,
-				label: choice.label,
-				checked: choice.value === chosen,
-				onSelect: () => onChange(choice.value === 'all' ? null : (options[Number(choice.value)]?.account ?? null)),
-				data: { 'data-forge-account-option': choice.value },
-			}))}
-		>
-			<span className="forge-account-label tds-cut">{`Account: ${choices.find((choice) => choice.value === chosen)?.label ?? ''}`}</span>
-			<Icon of={ChevronDown} />
-		</MenuButton>
+		<>
+			<SearchToggle open={props.searchOpen} onToggle={props.onSearchToggle} data={{ 'data-forge-search-toggle': 'true' }} />
+			<FilterMenu groups={forgeFilterGroups(props)} data={{ 'data-forge-filter-menu': 'true' }} />
+			<DisplayMenu
+				views={{
+					label: 'View',
+					value: preferences.view,
+					options: [...VIEW_OPTIONS],
+					onChange: (view) => onPreferencesChange({ ...preferences, view: view === 'grid' ? 'grid' : 'list' }),
+				}}
+				data={{ 'data-forge-display': 'true' }}
+			>
+				<Choice
+					label="Group"
+					value={preferences.group}
+					options={[...GROUP_OPTIONS]}
+					onChange={(group) => onPreferencesChange({ ...preferences, group: group === 'none' ? 'none' : 'repo' })}
+					data={{ 'data-forge-view': 'group' }}
+				/>
+			</DisplayMenu>
+		</>
 	);
+}
+
+/** The filters that are on, each a chip that takes it off. */
+export function forgeFilterChips(
+	props: ForgeFilterProps &
+		Readonly<{ repositoryFilter?: ForgeRepositoryFocus; onClearRepositoryFilter?: () => void }>,
+): FilterChip[] {
+	const { kind, preferences, onPreferencesChange } = props;
+	const { scopes, states } = forgeFilterOptions(kind);
+	const chips: FilterChip[] = [];
+	const scope = scopes.find((option) => option.id === preferences.scope);
+	if (scope !== undefined)
+		chips.push({
+			id: 'scope',
+			label: scope.label,
+			onRemove: () => onPreferencesChange({ ...preferences, scope: 'all' }),
+			data: { 'data-forge-chip': `scope:${scope.id}` },
+		});
+	const state = states.find((option) => option.id === preferences.state);
+	if (state !== undefined)
+		chips.push({
+			id: 'state',
+			label: state.label,
+			onRemove: () => onPreferencesChange({ ...preferences, state: 'all' }),
+			data: { 'data-forge-chip': `state:${state.id}` },
+		});
+	const accountOptions = props.accountOptions ?? [];
+	const chosen = chosenAccountValue(accountOptions, props.account);
+	const onAccountChange = props.onAccountChange;
+	if (chosen !== 'all' && onAccountChange !== undefined)
+		chips.push({
+			id: 'account',
+			label: accountOptions[Number(chosen)]?.label ?? 'Account',
+			onRemove: () => onAccountChange(null),
+			data: { 'data-forge-chip': 'account', 'data-forge-account-chip': chosen },
+		});
+	const repository = props.repositoryFilter;
+	const onClearRepository = props.onClearRepositoryFilter;
+	if (repository !== undefined && onClearRepository !== undefined)
+		chips.push({
+			id: 'repository',
+			label: `${repository.owner}/${repository.name}`,
+			onRemove: onClearRepository,
+			data: { 'data-forge-chip': 'repository', 'data-forge-repository-filter': 'true' },
+		});
+	return chips;
 }
 
 // ── The list ───────────────────────────────────────────────────────────
@@ -393,6 +475,9 @@ export type ForgeListPaneProps = Readonly<{
 	/** The text filter over the loaded items. Never remembered. */
 	filterText?: string;
 	onFilterTextChange?: (text: string) => void;
+	/** Whether the header's Search has opened the search row. */
+	searchOpen?: boolean;
+	onSearchOpenChange?: (open: boolean) => void;
 	projectTitle: (projectId: string) => string | undefined;
 	projectOrder: readonly string[];
 	displayNames: ReadonlyMap<string, string>;
@@ -405,11 +490,17 @@ const VIEW_OPTIONS = [
 
 export function ForgeListPane(props: ForgeListPaneProps) {
 	const { kind, preferences, onPreferencesChange, items, now } = props;
-	const scopes = kind === 'pullRequest' ? PULL_REQUEST_SCOPES : ISSUE_SCOPES;
-	const states = kind === 'pullRequest' ? PULL_REQUEST_STATES : ISSUE_STATES;
 	const noun = kind === 'pullRequest' ? 'pull requests' : 'issues';
 	const text = props.filterText ?? '';
 	const onFilterTextChange = props.onFilterTextChange ?? (() => {});
+	// The row shows while Search is open, or while it still holds text.
+	const searchShown = props.searchOpen === true || text !== '';
+	const searchInput = useRef<HTMLInputElement>(null);
+	// Opened, the search takes the focus so typing goes straight in.
+	useEffect(() => {
+		if (props.searchOpen) searchInput.current?.focus();
+	}, [props.searchOpen]);
+	const chips = forgeFilterChips(props);
 	// The text filter narrows what scope, state and account loaded, in every view.
 	const shown = filterForgeItems(items, text);
 	const filteredOut = items.length > 0 && shown.length === 0;
@@ -463,82 +554,44 @@ export function ForgeListPane(props: ForgeListPaneProps) {
 		</div>
 	);
 	return (
-		<div className="forge-list tds-pane" data-forge-list={kind}>
+		<div className="forge-list tds-pane" data-forge-list={kind} data-forge-list-view={preferences.view}>
 			<div className="forge-list__filters">
 				<CollectionBar
-					label={`Filter ${noun}`}
+					label={`Search and filter ${noun}`}
 					search={
-						<Search
-							label={`Filter ${noun}`}
-							value={text}
-							onChange={onFilterTextChange}
-							{...(text.trim() === '' ? {} : { count: shown.length })}
-							data={{ 'data-forge-filter': 'true' }}
-						/>
-					}
-					views={
-						<ViewSwitch
-							label="View"
-							value={preferences.view}
-							options={[...VIEW_OPTIONS]}
-							onChange={(view) => onPreferencesChange({ ...preferences, view })}
-						/>
-					}
-					filters={
-						// Which rows show is a filter: small filled buttons, as on every list (rule 14).
-						<FilterStrip
-							label="Scope"
-							value={preferences.scope}
-							options={scopes.map((scope) => ({
-								value: scope.id,
-								label: scope.label,
-								data: { 'data-forge-scope': scope.id },
-							}))}
-							onChange={(scope) => onPreferencesChange({ ...preferences, scope: scope as typeof preferences.scope })}
-						/>
-					}
-					menus={
-						<>
-							<ViewMenu
-								id="state"
-								label="State"
-								options={states}
-								value={preferences.state}
-								onChange={(state) => onPreferencesChange({ ...preferences, state })}
+						searchShown ? (
+							<Search
+								label={`Filter ${noun}`}
+								value={text}
+								onChange={onFilterTextChange}
+								{...(text.trim() === '' ? {} : { count: shown.length })}
+								inputRef={searchInput}
+								onKeyDown={(event) => {
+									// Escape in an empty field closes it; Search clears text first.
+									if (event.key === 'Escape') {
+										event.preventDefault();
+										props.onSearchOpenChange?.(false);
+									}
+								}}
+								data={{ 'data-forge-filter': 'true' }}
 							/>
-							<ViewMenu
-								id="group"
-								label="Group"
-								options={GROUP_OPTIONS}
-								value={preferences.group}
-								onChange={(group) => onPreferencesChange({ ...preferences, group: group === 'none' ? 'none' : 'repo' })}
-							/>
-							{accountOptions.length < 2 || props.onAccountChange === undefined ? null : (
-								<AccountMenu options={accountOptions} value={props.account ?? null} onChange={props.onAccountChange} />
-							)}
-						</>
+						) : null
 					}
+					chips={chips}
+					onClear={() => {
+						onPreferencesChange({ ...preferences, scope: 'all', state: 'all' });
+						if (props.account !== null && props.account !== undefined) props.onAccountChange?.(null);
+						props.onClearRepositoryFilter?.();
+					}}
+					data={{ 'data-forge-bar': 'true' }}
 				/>
-				{props.repositoryFilter === undefined && !(preferences.scope === 'all' && props.ownersReachNote !== undefined) ? null : (
+				{preferences.scope === 'all' && props.ownersReachNote !== undefined ? (
 					<Form card label={`About these ${noun}`}>
-						{props.repositoryFilter === undefined ? null : (
-							<Row
-								data-forge-repository-filter="true"
-								title={`Showing ${props.repositoryFilter.owner}/${props.repositoryFilter.name}`}
-								action={
-									<Button kind="quiet" aria-label="Show every repository" onClick={props.onClearRepositoryFilter}>
-										Show all
-									</Button>
-								}
-							/>
-						)}
-						{preferences.scope === 'all' && props.ownersReachNote !== undefined ? (
-							<CardPart className="forge-note" data={{ 'data-forge-owners-note': 'true' }}>
-								{props.ownersReachNote}
-							</CardPart>
-						) : null}
+						<CardPart className="forge-note" data={{ 'data-forge-owners-note': 'true' }}>
+							{props.ownersReachNote}
+						</CardPart>
 					</Form>
-				)}
+				) : null}
 			</div>
 			<div className="forge-list__body" aria-busy={props.loading}>
 				{items.length > 0 ? failedNote : null}

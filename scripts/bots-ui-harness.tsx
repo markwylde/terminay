@@ -18,6 +18,7 @@ import type {
 import { botAttachmentType } from '@terminay/protocol';
 import { Profiler, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { BotEngineSettings } from '../src/workspace/bots/BotEngineSummary';
 import { BotsSection } from '../src/workspace/bots/BotsSection';
 import { BotsSidebarList } from '../src/workspace/bots/BotsSidebarList';
 import { BotTab } from '../src/workspace/bots/BotTab';
@@ -34,7 +35,7 @@ import type {
 
 type Call = { op: string; args: unknown[] };
 type Scenario = {
-	view: 'dashboard' | 'tab' | 'sidebar';
+	view: 'dashboard' | 'tab' | 'sidebar' | 'engine';
 	/** How far this device has read each bot's chat, as Chat left it. */
 	botReads?: Record<string, number>;
 	/** Device storage to seed, by key. */
@@ -505,7 +506,10 @@ const transport = {
 		bytes: Uint8Array,
 	) => {
 		// The bytes stay out of `__calls`: they are megabytes in some tests.
-		window.__calls.push({ op: 'transport.commandWithBody', args: [op, payload] });
+		window.__calls.push({
+			op: 'transport.commandWithBody',
+			args: [op, payload],
+		});
 		if (op !== 'bots.messages.upload') return null;
 		window.__uploads.push({ name: payload.name, bytes });
 		return {
@@ -925,7 +929,16 @@ function Harness() {
 	return (
 		<div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
 			{scenario.view === 'dashboard' ? (
-				<BotsSection servers={new Map([['local', server]])} host={host} />
+				<BotsSection
+					servers={new Map([['local', server]])}
+					host={host}
+					onOpenSettings={(categoryId) =>
+						window.__calls.push({ op: 'open-settings', args: [categoryId] })
+					}
+				/>
+			) : scenario.view === 'engine' ? (
+				// Settings › Bots draws the same server's engine.
+				<BotEngineSettings server={server} />
 			) : scenario.view === 'sidebar' ? (
 				<aside className="home-sidebar" style={{ width: 240 }}>
 					<BotsSidebarList

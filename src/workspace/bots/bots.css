@@ -290,11 +290,6 @@
 	border-bottom: 0;
 	background: none;
 }
-.bots-dbody {
-	flex: 1;
-	display: flex;
-	min-height: 0;
-}
 .bots-dmain {
 	flex: 1;
 }
@@ -385,6 +380,11 @@
 .bots-acard__state .tds-status {
 	flex: none;
 }
+/* A waiting bot's status opens its session; it keeps the status's place. */
+.bots-ui .bots-needs-link {
+	flex: none;
+	padding-inline: 0;
+}
 .bots-acard__desc {
 	display: -webkit-box;
 	overflow: hidden;
@@ -423,7 +423,7 @@
 	.bots-agrid {
 		grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
 		gap: 12px;
-		padding: 0 16px 24px 8px;
+		padding: 12px 16px 24px 8px;
 		border-top: 0;
 	}
 	.bots-acard {
@@ -549,25 +549,6 @@
 	font-size: 18px;
 }
 
-/* Under 600px of the page the rail goes under the bot cards (rule 20). */
-@container tds-page (width < 600px) {
-	.bots-dbody {
-		flex-direction: column;
-		overflow-y: auto;
-	}
-	.bots-dmain,
-	.bots-rail {
-		overflow: visible;
-	}
-	.bots-dmain {
-		flex: none;
-	}
-	.bots-rail {
-		width: auto;
-		border-left: 0;
-		border-top: 1px solid var(--tds-line);
-	}
-}
 
 .bots-ui.bots-chat-overlays {
 	position: fixed;
@@ -843,4 +824,10 @@
 	overflow: hidden;
 	resize: none;
 	background: transparent;
+}
+
+/* Settings › Bots: the engine's summary in the Settings page's flow. */
+.bots-ui.bots-engine-settings {
+	height: auto;
+	background: none;
 }

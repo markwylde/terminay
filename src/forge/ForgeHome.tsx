@@ -27,7 +27,6 @@ import {
 	type ForgeReference,
 	type ForgeRepositoryFocus,
 	type ForgeViewPreferences,
-	filterForgeItems,
 	forgeDetailWidthBounds,
 	itemKey,
 	preferencesKey,
@@ -36,7 +35,17 @@ import {
 	readGitPaneLayout,
 	readPreferences,
 } from './forgeModel.ts';
-import { Banner, Button, Dark, MenuButton, type MenuItem, Page, PageHeader, Placeholder } from '@terminay/design-system';
+import {
+	Banner,
+	Button,
+	CollectionCount,
+	Dark,
+	MenuButton,
+	type MenuItem,
+	Page,
+	PageHeader,
+	Placeholder,
+} from '@terminay/design-system';
 import { RefreshCw } from 'lucide-react';
 import {
 	SidebarPanelStack,
@@ -45,6 +54,7 @@ import {
 import {
 	type ForgeEnvironment,
 	ForgeDetailPane,
+	ForgeListControls,
 	ForgeListPane,
 	ForgeSidebarRow,
 } from './ForgeViews.tsx';
@@ -234,6 +244,7 @@ export function ForgeHomeSection({ client, kind, environment, sources, focus, vi
 	const [filter, setFilter] = useState<ForgeRepositoryFocus>();
 	// The text filter is transient: it narrows the loaded items and is never remembered.
 	const [filterText, setFilterText] = useState('');
+	const [searchOpen, setSearchOpen] = useState(false);
 	const [selection, setSelection] = useState<Selection>();
 	const [now, setNow] = useState(() => Date.now());
 	const appliedNonce = focus?.kind === kind ? focus.nonce : undefined;
@@ -398,14 +409,14 @@ export function ForgeHomeSection({ client, kind, environment, sources, focus, vi
 	}
 	// While the list is from before a failed refresh, its age is that load's.
 	const updated = updatedAgo(list.staleSince ?? list.fetchedAt, now);
-	const plural = kind === 'pullRequest' ? 'pull requests' : 'issues';
-	const loadedCount = `${list.items.length}${list.nextCursor === undefined ? '' : '+'}`;
-	// The count says what is shown: with a text filter, how many of those loaded match.
-	const countNote = !list.settled
-		? undefined
-		: filterText.trim() === ''
-			? `${loadedCount} ${plural}`
-			: `${filterForgeItems(list.items, filterText).length} of ${loadedCount} ${plural}`;
+	const filterProps = {
+		kind,
+		preferences,
+		onPreferencesChange: setPreferencesAndRemember,
+		accountOptions: accountOptions ?? [],
+		account,
+		onAccountChange: chooseAccount,
+	};
 	return (
 		<Dark>
 		<div className="forge-home" data-forge-home={kind}>
@@ -415,9 +426,26 @@ export function ForgeHomeSection({ client, kind, environment, sources, focus, vi
 				header={
 					<PageHeader
 						title={title}
-						note={countNote === undefined ? undefined : <span data-forge-count="true">{countNote}</span>}
+						// How many are loaded; Search says how many of them match.
+						note={
+							list.settled ? (
+								<span data-forge-count="true">
+									<CollectionCount total={`${list.items.length}${list.nextCursor === undefined ? '' : '+'}`} />
+								</span>
+							) : undefined
+						}
 						actions={
 							<>
+								<ForgeListControls
+									{...filterProps}
+									searchOpen={searchOpen || filterText !== ''}
+									onSearchToggle={() => {
+										if (searchOpen || filterText !== '') {
+											setSearchOpen(false);
+											setFilterText('');
+										} else setSearchOpen(true);
+									}}
+								/>
 								{updated === undefined ? null : (
 									<span className="forge-updated" data-forge-updated="true">
 										{updated}
@@ -439,10 +467,7 @@ export function ForgeHomeSection({ client, kind, environment, sources, focus, vi
 				<ForgeListPane
 					kind={kind}
 					preferences={preferences}
-					onPreferencesChange={(next) => {
-						setPreferences(next);
-						rememberPreferences(kind, next);
-					}}
+					onPreferencesChange={setPreferencesAndRemember}
 					items={list.items}
 					sources={list.sources}
 					noAccounts={list.noAccounts}
@@ -470,6 +495,8 @@ export function ForgeHomeSection({ client, kind, environment, sources, focus, vi
 					onAccountChange={chooseAccount}
 					filterText={filterText}
 					onFilterTextChange={setFilterText}
+					searchOpen={searchOpen}
+					onSearchOpenChange={setSearchOpen}
 					projectTitle={projectTitle}
 					projectOrder={environment.projects.map((project) => project.projectId)}
 					displayNames={environment.displayNames}

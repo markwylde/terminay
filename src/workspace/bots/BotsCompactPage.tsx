@@ -3,24 +3,19 @@
  *
  * Tabs are the wide filter chips (one state, shared); rows are the bots;
  * Needs you shows each waiting request as a card that can be decided in
- * place; the container engine closes the All list and opens the sheet.
+ * place. The container engine lives in Settings › Bots; a problem with it
+ * shows as a banner above the rows.
  */
 
 import { Banner, Button } from '@terminay/design-system';
-import { Box, MessageSquare } from 'lucide-react';
+import { MessageSquare } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import {
-	CompactChip,
-	CompactEmpty,
-	CompactLinkRow,
-	CompactRow,
-} from '../compact/CompactRow';
+import { CompactChip, CompactEmpty, CompactRow } from '../compact/CompactRow';
 import { CompactSectionPage } from '../compact/CompactSectionPage';
 import type { CompactTab } from '../compact/compactSectionModel';
 import { BotAvatar } from './BotAvatar';
 import { BuildBanner } from './BotBuildProgress';
 import { PermissionPrompt } from './BotPermissionPrompt';
-import { EngineSummary } from './BotsSection';
 import {
 	BOT_ACTIVITY_LABELS,
 	BOT_FILTER_LABELS,
@@ -93,32 +88,12 @@ export function BotsCompactPage({
 		}>,
 	) => void;
 }>) {
-	const [isSheetOpen, setIsSheetOpen] = useState(false);
 	const tabs: CompactTab<BotFilter>[] = BOT_FILTERS.map((id) => ({
 		id,
 		label: id === 'all' ? 'All' : BOT_FILTER_LABELS[id],
 		count: counts[id],
 		attention: id === 'needs-you',
 	}));
-	const status = engine.status;
-	const engineName =
-		status?.engine === 'podman'
-			? 'Podman'
-			: status?.engine === 'docker'
-				? 'Docker'
-				: 'No engine';
-	const imageText =
-		status === undefined
-			? engine.error
-				? 'Could not check'
-				: 'Checking…'
-			: {
-					missing: 'Image not built',
-					building: 'Building image…',
-					current: 'Image current',
-					outdated: 'Image out of date',
-					failed: 'Image build failed',
-				}[status.image.state];
 	const term = search.trim().toLowerCase();
 	const cards = waiting.filter(
 		(item) =>
@@ -166,11 +141,7 @@ export function BotsCompactPage({
 			<CompactEmpty title="Loading bots…" />
 		) : (
 			<CompactEmpty
-				title={
-					search.trim() === ''
-						? 'No bots here'
-						: 'No bots match.'
-				}
+				title={search.trim() === '' ? 'No bots here' : 'No bots match.'}
 				action={
 					search.trim() === ''
 						? { label: 'Show all bots', onActivate: () => onFilter('all') }
@@ -215,41 +186,6 @@ export function BotsCompactPage({
 			tabs={tabs}
 			selectedTab={filter}
 			onSelectTab={onFilter}
-			sheet={
-				isSheetOpen
-					? {
-							title: 'Container engine',
-							canReset: false,
-							onReset: () => {},
-							isOpen: true,
-							offerControl: false,
-							onOpenChange: (open) => {
-								setIsSheetOpen(open);
-								// The engine card opened it, so focus goes back there.
-								if (!open)
-									window.requestAnimationFrame(() =>
-										document
-											.querySelector<HTMLElement>(
-												'[data-terminay-bots-engine-card]',
-											)
-											?.focus(),
-									);
-							},
-							content: (
-								<EngineSummary
-									engine={engine}
-									label={engineLabel}
-									visible={isVisible}
-									showBanner={false}
-									onShowBuild={() => {
-										setIsSheetOpen(false);
-										onBuildOpenChange(true);
-									}}
-								/>
-							),
-						}
-					: undefined
-			}
 			banner={
 				<>
 					<div className="cpage__notes">
@@ -266,22 +202,6 @@ export function BotsCompactPage({
 			}
 		>
 			{body}
-			{filter === 'all' && entries.length > 0 ? (
-				<CompactLinkRow
-					icon={<Box size={17} />}
-					label="Container engine"
-					detail={
-						status === undefined ? imageText : `${engineName} · ${imageText}`
-					}
-					count={
-						status === undefined
-							? undefined
-							: `${status.runningContainers} / ${status.botContainers}`
-					}
-					onActivate={() => setIsSheetOpen(true)}
-					dataAttr="data-terminay-bots-engine-card"
-				/>
-			) : null}
 		</CompactSectionPage>
 	);
 }

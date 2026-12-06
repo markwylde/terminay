@@ -4,60 +4,87 @@
 
 Home's Tabs, Bots, Workflows, Pull requests and Issues sections SHALL be collection pages. While a collection page's pane is wider than 600 pixels, it SHALL present, top to bottom:
 
-- a **header**: the title, then a count of what it shows when it has one;
-- a **search card**: the page's search field, then the page's **view switch** when the page offers more than one view;
-- a **filter row** in that card, holding the page's quick filters and menus;
+- a **header** holding the title, a count of what it shows when it has one, and then the page's controls: a bare Search button, Filter when the page can be narrowed, Display when its items can be drawn in more than one way, and the page's other actions;
+- a **collection bar**, drawn only while search is open or a filter is on;
 - the page's items.
 
-Each part SHALL use the same shared component and sit in the same place on every collection page.
+Each part SHALL use the same shared component and sit in the same place on every collection page. Nothing SHALL stand between the header and the items while search is closed and no filter is on.
 
 #### Scenario: Same place on every page
 - **WHEN** a user opens Workflows and then Pull requests on a wide window
-- **THEN** both show the title in the header, the search field first in the search card, and the quick filters at the start of the filter row
+- **THEN** both show Search, Filter and Display in the header, in that order, and their items directly under it
 
 #### Scenario: A phone keeps its page
 - **WHEN** a phone opens Home › Bots
-- **THEN** the compact Bots page is shown, with no search card or view switch from the frame
+- **THEN** the compact Bots page is shown, with no collection bar until search is opened or a filter is on
 
 ### Requirement: Header actions in one order
 
-A collection page's header SHALL end with its actions in this order: an "Updated" time, then Refresh or Reset view, then at most one primary action.
+A collection page's header SHALL end with its actions in this order: Search, Filter, Display, an "Updated" time, Refresh, then at most one primary action. A Reset view SHALL end the Display panel, not the header.
 
 #### Scenario: Updated, Refresh and nothing else
 - **WHEN** the Pull requests page has loaded
-- **THEN** its header ends with the Updated time and then Refresh
+- **THEN** its header ends with Search, Filter, Display, the Updated time and then Refresh
 
 #### Scenario: A primary action
 - **WHEN** the Bots page is shown
 - **THEN** its header ends with New bot as its one primary action
 
-### Requirement: Quick filters are filled and counted
+### Requirement: Search opens on demand
 
-A collection page's quick filters SHALL be small filled buttons, never underlined like tabs, and SHALL sit at the start of the filter row. When the page knows how many items a quick filter would show, that number SHALL follow its name. A quick filter that is on SHALL report itself pressed.
+A collection page's search SHALL be behind a bare Search button in its header. Pressing it, or pressing `/` while focus is in neither a field nor a terminal, SHALL open the collection bar's search field and focus it. The field SHALL stay shown while it holds text. Closing the search SHALL clear its text. Escape in an empty field SHALL close it.
 
-#### Scenario: Counted filter
-- **WHEN** the Bots page shows five stopped bots
-- **THEN** its Stopped filter reads Stopped, then 5
+#### Scenario: Opening search
+- **WHEN** a user presses Search on the Bots page
+- **THEN** a search field appears under the header with focus in it
 
-#### Scenario: Chosen filter
-- **WHEN** a user turns on Needs my review on Pull requests
-- **THEN** that filter reports itself pressed and the others do not
+#### Scenario: Slash inside a terminal
+- **WHEN** a user types `/` in a terminal
+- **THEN** the terminal receives it and no search opens
 
-### Requirement: Menus and the Display panel end the filter row
+#### Scenario: Closing clears
+- **WHEN** a user who has typed "wren" presses Search again
+- **THEN** the field closes and every bot is shown
 
-The filter row SHALL end with the page's menus, each a button naming its current value, such as Group, Sort, State, Account or Projects. When the page has options that change how its items are drawn, a **Display** button SHALL come last. Display opens a panel joined to its button, in which on-or-off options are switches and other options are choices. The panel SHALL stay open while its options are changed. Escape, or a press outside the panel, SHALL close it and return focus to its button.
+### Requirement: Filter narrows, and shows what it narrowed
+
+Everything that narrows a collection page's items SHALL be in its **Filter** panel, joined to its button: each group, such as Status, Project or State, under its name, each choice with how many items it would show when the page knows. Choices are on or off, and any number may be on; a group with none on keeps every item. A group whose source can be asked for only one choice at a time SHALL replace the choice that is on when another is pressed. The panel SHALL stay open while choices change. The Filter button SHALL say how many choices are on. Each choice that is on SHALL be a removable chip in the collection bar, and two or more SHALL be offered Clear.
+
+#### Scenario: Counted choice
+- **WHEN** the Bots page shows five stopped bots and a user opens Filter
+- **THEN** the Stopped choice reads Stopped, then 5
+
+#### Scenario: A chip per filter
+- **WHEN** a user turns on Needs you and Working on Workflows
+- **THEN** the Filter button reads 2, the collection bar shows a Needs you chip, a Working chip and Clear, and removing the Working chip leaves only Needs you on
+
+#### Scenario: No filter, no bar
+- **WHEN** no filter is on and search is closed
+- **THEN** no collection bar is drawn
+
+### Requirement: The header names what needs the user
+
+When some of a collection page's items need the user, its header count SHALL be followed by how many, as a link, such as "1 needs you". Pressing it SHALL show only those items through the Filter, as a chip. A count of none SHALL never be shown, and status counts SHALL NOT stand in the header otherwise.
+
+#### Scenario: One workflow needs the user
+- **WHEN** one of three workflows is waiting on the user
+- **THEN** the Workflows header reads 3 · 1 needs you, and pressing "1 needs you" shows that workflow alone with a Needs you chip
+
+#### Scenario: Nothing waiting
+- **WHEN** no bot is waiting on the user
+- **THEN** the Bots header shows only its count
+
+### Requirement: Display holds how items are drawn
+
+When a page's items can be drawn in more than one way, a **Display** button SHALL open a panel joined to it holding, in order: Layout, the page's views; then its Group and Sort choices; then the options that change what each item shows, on-or-off options as switches; then Reset view, when the page has one and an option differs from its default. Display SHALL never hide an item. The panel SHALL stay open while its options change. Escape, or a press outside it, SHALL close it and return focus to its button.
 
 #### Scenario: Workflows Display panel
 - **WHEN** a user opens Display on the wide Workflows page
-- **THEN** a panel joined to the button offers Layout and Notes as choices and Show finished and Narrow columns as switches
+- **THEN** a panel joined to the button offers Layout (Stack, Columns, List), then Group and Sort, then Groups, Notes, Show finished and Narrow columns
 
 #### Scenario: Changing two options
-- **WHEN** a user turns Show finished off in the Display panel
+- **WHEN** a user picks Columns in the Display panel
 - **THEN** the panel stays open and Narrow columns can be changed next
-
-#### Scenario: A page with nothing to display
-- **WHEN** the Bots page is shown
-- **THEN** its filter row has no Display button
 
 ### Requirement: One view vocabulary
 
@@ -70,7 +97,7 @@ Collection pages SHALL name their views from one set:
 - **Board**: status columns;
 - **Projects**: one card per project, on Tabs only.
 
-A page SHALL offer only the views that suit its items and SHALL open in its default until the user chooses another. Every view of a page SHALL show the same items under the active search and filters. The view switch SHALL name each view with a word and an icon and SHALL mark the shown view as pressed. A page with one view SHALL show no view switch.
+A page SHALL offer only the views that suit its items and SHALL open in its default until the user chooses another. Every view of a page SHALL show the same items under the active search and filters. Display's Layout SHALL name each view with a word and an icon and SHALL mark the shown view as pressed. A page with one view SHALL show no Layout.
 
 #### Scenario: Switching view keeps the items
 - **WHEN** a user filters Bots to Stopped and switches from Grid to List
@@ -78,7 +105,7 @@ A page SHALL offer only the views that suit its items and SHALL open in its defa
 
 #### Scenario: The shown view is pressed
 - **WHEN** Workflows shows its Stack view
-- **THEN** the Stack button is pressed and Columns and List are not
+- **THEN** Stack is pressed in Display's Layout and Columns and List are not
 
 ### Requirement: The chosen view is remembered per page on the device
 

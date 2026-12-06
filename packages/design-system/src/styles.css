@@ -284,6 +284,21 @@
 	font-size: var(--tds-size-body);
 	font-weight: 400;
 }
+/* Under 600px a header whose actions do not fit beside its title takes them onto a line of their own, still ending on the pane's edge. */
+@container tds-page (max-width: 599.98px) {
+	.tds-hd {
+		flex-wrap: wrap;
+		row-gap: 0;
+		padding-block: 4px;
+	}
+	.tds-hd-actions {
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		min-width: 0;
+		max-width: 100%;
+		margin-left: auto;
+	}
+}
 .tds-back {
 	display: flex;
 	align-items: center;
@@ -2222,61 +2237,139 @@ textarea.tds-input {
 }
 .tds-coll-find {
 	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
 	border-top: 1px solid var(--tds-line);
 }
 .tds-card .tds-coll-find > .tds-find {
-	flex: 1 1 240px;
+	flex: 1 1 auto;
 	min-width: 0;
 	border-top: 0;
 }
-.tds-coll-views {
-	flex: none;
-	max-width: 100%;
-	padding: 4px var(--tds-g);
+.tds-coll-find + .tds-coll-chips {
+	border-top: 1px solid var(--tds-line);
 }
-.tds-coll-views .tds-views {
-	flex-wrap: wrap;
-}
-/* A strip of filters that no longer fits folds into a bare box in the row. */
-.tds-card .tds-coll-quick .tds-choice-field {
-	display: block;
-	min-height: 0;
-	padding: 0 0 0 12px;
-	border-top: 0;
-}
-.tds-card .tds-coll-quick .tds-choice-label {
-	position: absolute;
-	width: 1px;
-	height: 1px;
-	overflow: hidden;
-	clip-path: inset(50%);
-}
-.tds-coll-filters {
+/* The filters that are on: each says what it keeps and comes off with its cross. */
+.tds-coll-chips {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 4px 8px;
-	padding: 4px var(--tds-g) 4px calc(var(--tds-g) - 12px);
+	padding: 8px var(--tds-g);
 	border-top: 1px solid var(--tds-line);
 }
-.tds-coll-quick {
-	flex: 1 1 auto;
-	min-width: 0;
+.tds-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	max-width: 100%;
+	min-height: 28px;
+	padding: 0 8px 0 12px;
+	border-radius: var(--tds-radius);
+	background: var(--tds-selected);
+	color: var(--tds-strong);
 }
-.tds-coll-quick > * {
-	min-width: 0;
-}
-.tds-coll-quick .tds-filters {
-	padding: 0;
-}
-.tds-coll-menus {
-	display: flex;
-	flex-wrap: wrap;
+.tds-chip > .tds-icon {
 	flex: none;
-	gap: 8px;
+	width: 14px;
+	height: 14px;
+	margin: 0;
+	color: var(--tds-second);
+}
+.tds-chip:hover > .tds-icon {
+	color: var(--tds-strong);
+}
+.tds-chip-clear {
+	min-height: 28px;
+	padding: 0 8px;
+	color: var(--tds-accent);
+}
+.tds-filter-on {
+	margin-left: 8px;
+	min-width: 18px;
+	padding: 0 5px;
+	border-radius: 9px;
+	background: var(--tds-primary);
+	color: var(--tds-on-primary);
+	font-size: var(--tds-size-small);
+	font-variant-numeric: tabular-nums;
+	line-height: 18px;
+	text-align: center;
+}
+.tds-hd-sep {
+	margin: 0 6px;
+	color: var(--tds-second);
+}
+.tds-hd-alert {
+	color: var(--tds-failed);
+	font-size: inherit;
+}
+.tds-hd-alert:hover {
+	text-decoration: underline;
+}
+/* Filter's panel: a group's name, then its choices with a tick and a count. */
+.tds-filter-group {
+	margin: 0;
+	padding: 4px 0;
+	border: 0;
+}
+.tds-filter-group + .tds-filter-group {
+	border-top: 1px solid var(--tds-line);
+}
+.tds-filter-legend {
+	padding: 8px var(--tds-g) 4px;
+	color: var(--tds-second);
+	font-size: var(--tds-size-small);
+}
+.tds-filter-option {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	width: 100%;
+	min-height: var(--tds-hit);
+	padding: 0 var(--tds-g) 0 calc(var(--tds-g) - 4px);
+	color: var(--tds-strong);
+	text-align: left;
+}
+.tds-filter-option:hover {
+	background: var(--tds-hover);
+}
+.tds-filter-option > .tds-slot {
+	color: var(--tds-accent);
+}
+.tds-filter-option > .tds-filter-count {
 	margin-left: auto;
+	padding-left: 12px;
+}
+.tds-filter-option:focus-visible {
+	outline-offset: -2px;
+}
+/* Display's Layout: the views as words with their icons, above its choices. */
+.tds-display-views {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 12px var(--tds-g);
+	border-bottom: 1px solid var(--tds-line);
+}
+.tds-display-foot {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	padding: 8px var(--tds-g);
+	border-top: 1px solid var(--tds-line);
+}
+.tds-display-views-label {
+	color: var(--tds-second);
+	font-size: var(--tds-size-small);
+}
+.tds-display-views .tds-views {
+	flex-wrap: wrap;
+}
+.tds-hd-actions > .tds-icon-button[data-active] {
+	color: var(--tds-strong);
+	background: var(--tds-selected);
+}
+.tds-button[data-active] {
+	color: var(--tds-strong);
 }
 /* The panel is drawn in the layer, outside any page, so its rows take their
    inset from the menu's gutter, level with Layout and Notes. */

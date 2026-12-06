@@ -5,7 +5,7 @@ import { groupSettingsCategories } from './settingsCategoryGroups.ts';
 const all = [
 	'ai', 'recording', 'remote', 'shell', 'files', 'appearance', 'cursor',
 	'interaction', 'keyboard', 'scrolling', 'accessibility', 'theme', 'updates',
-	'macros', 'workflows', 'extensions', 'diagnostics', 'import-export',
+	'macros', 'workflows', 'bots', 'extensions', 'diagnostics', 'import-export',
 ].map((id) => ({ id, label: id }));
 
 test('groups are drawn in their fixed order', () => {
@@ -15,12 +15,12 @@ test('groups are drawn in their fixed order', () => {
 	);
 });
 
-test('Remote access and Import & export sit under Connections, and Macros, Workflows and Recording under Automation', () => {
+test('Remote access and Import & export sit under Connections, and Macros, Workflows, Recording and Bots under Automation', () => {
 	const groups = groupSettingsCategories(all);
 	const ids = (label: string) =>
 		groups.find((group) => group.label === label)?.categories.map((category) => category.id);
 	assert.deepEqual(ids('Connections'), ['remote', 'import-export']);
-	assert.deepEqual(ids('Automation'), ['macros', 'workflows', 'recording']);
+	assert.deepEqual(ids('Automation'), ['macros', 'workflows', 'recording', 'bots']);
 	assert.deepEqual(ids('System'), ['updates', 'diagnostics']);
 });
 

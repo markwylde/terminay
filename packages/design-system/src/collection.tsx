@@ -1,6 +1,6 @@
-import { ChevronDown, ChevronRight, SlidersHorizontal } from 'lucide-react';
-import { type CSSProperties, type ReactNode, useRef, useState } from 'react';
-import { Button } from './buttons.tsx';
+import { Check, ChevronDown, ChevronRight, ListFilter, SlidersHorizontal, X } from 'lucide-react';
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
+import { Button, IconButton } from './buttons.tsx';
 import { Icon, type LucideIcon } from './icons.tsx';
 import { type Join, moveFocus, Popup } from './overlays.tsx';
 
@@ -44,84 +44,26 @@ export function ViewSwitch<V extends string>({ label = 'View', value, options, o
 	);
 }
 
-export type QuickFilter = {
+export type FilterOption = {
 	value: string;
 	label: string;
-	/** How many it would show, when known. */
+	/** How many it would show, when known. A filter with none is still offered. */
 	count?: number;
 	data?: Data;
 };
 
-export type QuickFiltersProps = {
+export type FilterGroup = {
+	id: string;
+	/** The group's name in the panel, such as Status or Project. */
 	label: string;
-	options: QuickFilter[];
+	options: FilterOption[];
 	/** The ones that are on. Any number may be. */
 	value: string[];
 	onToggle: (value: string) => void;
 };
 
-/**
- * Filled filters of which any number may be on, each saying how many it
- * would show. They wrap rather than fold. One of a set is `FilterStrip`.
- */
-export function QuickFilters({ label, options, value, onToggle }: QuickFiltersProps) {
-	return (
-		<fieldset className="tds-filters" data-wrap="" aria-label={label}>
-			{options.map((option) => (
-				<button
-					type="button"
-					className="tds-filter"
-					key={option.value}
-					{...option.data}
-					aria-pressed={value.includes(option.value)}
-					onClick={() => onToggle(option.value)}
-				>
-					{option.label}
-					{option.count !== undefined ? <span className="tds-filter-count"> {option.count}</span> : null}
-				</button>
-			))}
-		</fieldset>
-	);
-}
-
-export type CollectionBarProps = {
-	/** The page's `Search`. */
-	search: ReactNode;
-	/** A `ViewSwitch`, at the search's end. */
-	views?: ReactNode;
-	/** Quick filters, at the start of the filter row. */
-	filters?: ReactNode;
-	/** Menus, then `DisplayMenu`, at the end of the filter row. */
-	menus?: ReactNode;
-	label?: string;
-	data?: Data;
-};
-
-/**
- * The card under a collection page's header: its search and view switch,
- * then a filter row. A filter row with nothing in it is not drawn.
- */
-export function CollectionBar({ search, views, filters, menus, label = 'Search and filters', data }: CollectionBarProps) {
-	return (
-		// biome-ignore lint/a11y/useSemanticElements: a fieldset draws its own frame inside the card.
-		<div className="tds-card tds-coll-bar" role="group" aria-label={label} {...data}>
-			<div className="tds-coll-find">
-				{search}
-				{views ? <div className="tds-coll-views">{views}</div> : null}
-			</div>
-			{filters || menus ? (
-				<div className="tds-coll-filters">
-					{filters ? <div className="tds-coll-quick">{filters}</div> : null}
-					{menus ? <div className="tds-coll-menus">{menus}</div> : null}
-				</div>
-			) : null}
-		</div>
-	);
-}
-
-export type DisplayMenuProps = {
-	/** `SwitchRow`s and `Choice`s: how the items are drawn. */
-	children: ReactNode;
+export type FilterMenuProps = {
+	groups: FilterGroup[];
 	label?: string;
 	width?: number;
 	data?: Data;
@@ -129,52 +71,277 @@ export type DisplayMenuProps = {
 
 const controlSelector = 'button:not([aria-disabled="true"]), input, [tabindex="0"]';
 
-/**
- * A button that opens a panel joined to it, holding the options that change
- * how a collection's items are drawn. It stays open while they change.
- */
-export function DisplayMenu({ children, label = 'Display', width = 300, data }: DisplayMenuProps) {
+/** A panel joined to its button, kept open while its controls change. */
+function usePanel() {
 	const [open, setOpen] = useState(false);
 	const [join, setJoin] = useState<Join | null>(null);
 	const button = useRef<HTMLButtonElement>(null);
 	const panel = useRef<HTMLDivElement>(null);
 	const all = () => [...(panel.current?.querySelectorAll<HTMLElement>(controlSelector) ?? [])];
+	return { open, setOpen, join, setJoin, button, panel, all };
+}
+
+function PanelPopup({
+	state,
+	label,
+	width,
+	children,
+}: {
+	state: ReturnType<typeof usePanel>;
+	label: string;
+	width: number;
+	children: ReactNode;
+}) {
+	if (!state.open) return null;
+	return (
+		<Popup
+			open
+			onClose={() => state.setOpen(false)}
+			anchor={state.button}
+			title={label}
+			kind="panel"
+			width={width}
+			focus={() => state.all()[0]}
+			onKeyDown={(event) => {
+				// A choice inside opens its own options on these keys.
+				if (event.defaultPrevented) return;
+				if (event.key === 'ArrowDown' || event.key === 'ArrowUp') moveFocus(event, state.all());
+			}}
+			onJoin={state.setJoin}
+		>
+			{/* biome-ignore lint/a11y/useSemanticElements: a fieldset draws its own frame inside the panel. */}
+			<div className="tds-card tds-display" ref={state.panel} role="group" aria-label={label}>
+				{children}
+			</div>
+		</Popup>
+	);
+}
+
+/**
+ * Filter: a button whose panel narrows what the page shows, each choice with
+ * how many it would show. The button says how many filters are on.
+ */
+export function FilterMenu({ groups, label = 'Filter', width = 280, data }: FilterMenuProps) {
+	const state = usePanel();
+	const on = groups.reduce((sum, group) => sum + group.value.length, 0);
 	return (
 		<>
 			<Button
-				ref={button}
+				ref={state.button}
+				icon={ListFilter}
+				className="tds-joined"
+				aria-haspopup="dialog"
+				aria-expanded={state.open}
+				data-open={state.open ? (state.join ?? undefined) : undefined}
+				data-active={on > 0 ? '' : undefined}
+				{...data}
+				onClick={() => state.setOpen((now) => !now)}
+			>
+				{label}
+				{on > 0 ? <span className="tds-filter-on">{on}</span> : null}
+			</Button>
+			<PanelPopup state={state} label={label} width={width}>
+				{groups.map((group) => (
+					<fieldset className="tds-filter-group" key={group.id} aria-label={group.label}>
+						<legend className="tds-filter-legend">{group.label}</legend>
+						{group.options.map((option) => {
+							const checked = group.value.includes(option.value);
+							return (
+								<button
+									type="button"
+									className="tds-filter-option"
+									key={option.value}
+									aria-pressed={checked}
+									{...option.data}
+									onClick={() => group.onToggle(option.value)}
+								>
+									<span className="tds-slot">{checked ? <Icon of={Check} /> : null}</span>
+									<span className="tds-cut">{option.label}</span>
+									{option.count !== undefined ? (
+										<span className="tds-filter-count"> {option.count}</span>
+									) : null}
+								</button>
+							);
+						})}
+					</fieldset>
+				))}
+			</PanelPopup>
+		</>
+	);
+}
+
+export type FilterChip = {
+	id: string;
+	label: string;
+	onRemove: () => void;
+	data?: Data;
+};
+
+export type CollectionBarProps = {
+	/** The page's `Search`, while it is open. */
+	search?: ReactNode;
+	/** The filters that are on, each removable. */
+	chips?: FilterChip[];
+	/** Takes every filter off. Offered with two or more. */
+	onClear?: () => void;
+	label?: string;
+	data?: Data;
+};
+
+/**
+ * The row under a collection page's header, drawn only while it has
+ * something to say: the search once it is opened, and the filters that are on.
+ */
+export function CollectionBar({ search, chips = [], onClear, label = 'Search and filters', data }: CollectionBarProps) {
+	if (!search && chips.length === 0) return null;
+	return (
+		// biome-ignore lint/a11y/useSemanticElements: a fieldset draws its own frame inside the card.
+		<div className="tds-card tds-coll-bar" role="group" aria-label={label} {...data}>
+			{search ? <div className="tds-coll-find">{search}</div> : null}
+			{chips.length > 0 ? (
+				<div className="tds-coll-chips">
+					{chips.map((chip) => (
+						<button
+							type="button"
+							className="tds-chip"
+							key={chip.id}
+							aria-label={`Remove filter: ${chip.label}`}
+							{...chip.data}
+							onClick={chip.onRemove}
+						>
+							<span className="tds-cut">{chip.label}</span>
+							<Icon of={X} />
+						</button>
+					))}
+					{onClear && chips.length > 1 ? (
+						<button type="button" className="tds-chip-clear" onClick={onClear}>
+							Clear
+						</button>
+					) : null}
+				</div>
+			) : null}
+		</div>
+	);
+}
+
+/**
+ * The bare Search button in a collection page's header. It opens the search
+ * row; `/` does too while focus is not in a field or a terminal.
+ */
+export function SearchToggle({
+	open,
+	onToggle,
+	label = 'Search',
+	data,
+}: {
+	open: boolean;
+	onToggle: () => void;
+	label?: string;
+	data?: Data;
+}) {
+	const button = useRef<HTMLButtonElement>(null);
+	const latest = useRef({ open, onToggle });
+	latest.current = { open, onToggle };
+	useEffect(() => {
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
+			const own = button.current;
+			if (!own?.isConnected || own.offsetParent === null) return;
+			const target = event.target as HTMLElement | null;
+			if (target?.closest('input, textarea, select, [contenteditable="true"], .xterm, [role="dialog"]')) return;
+			event.preventDefault();
+			if (!latest.current.open) latest.current.onToggle();
+			else own.closest('.tds-page, main, body')?.querySelector<HTMLInputElement>('.tds-coll-bar input')?.focus();
+		};
+		window.addEventListener('keydown', onKey);
+		return () => window.removeEventListener('keydown', onKey);
+	}, []);
+	return (
+		<IconButton
+			ref={button}
+			icon="search"
+			label={label}
+			shortcut="/"
+			aria-expanded={open}
+			data-active={open ? '' : undefined}
+			{...data}
+			onClick={onToggle}
+		/>
+	);
+}
+
+/**
+ * A collection's count for its header's note, and what needs the reader, if
+ * anything does, as a link that shows just those.
+ */
+export function CollectionCount({
+	total,
+	alert,
+}: {
+	/** How many, such as 3, or 30+ when more are to load. */
+	total: number | string;
+	alert?: { label: string; onPress: () => void; data?: Data } | null;
+}) {
+	return (
+		<>
+			{total}
+			{alert ? (
+				<>
+					<span className="tds-hd-sep" aria-hidden="true">
+						·
+					</span>
+					<button type="button" className="tds-hd-alert" {...alert.data} onClick={alert.onPress}>
+						{alert.label}
+					</button>
+				</>
+			) : null}
+		</>
+	);
+}
+
+export type DisplayMenuProps = {
+	/** Layout first: the page's views, when it has more than one. */
+	views?: ViewSwitchProps;
+	/** `Choice`s then `SwitchRow`s: grouping, order and what each item shows. */
+	children?: ReactNode;
+	/** An action that ends the panel, such as Reset view. */
+	foot?: ReactNode;
+	label?: string;
+	width?: number;
+	data?: Data;
+};
+
+/**
+ * Display: a button whose panel holds everything about how the items are
+ * drawn: layout, grouping, order and what each shows. It stays open while
+ * they change, and never hides an item.
+ */
+export function DisplayMenu({ views, children, foot, label = 'Display', width = 320, data }: DisplayMenuProps) {
+	const state = usePanel();
+	return (
+		<>
+			<Button
+				ref={state.button}
 				icon={SlidersHorizontal}
 				className="tds-joined"
 				aria-haspopup="dialog"
-				aria-expanded={open}
-				data-open={open ? (join ?? undefined) : undefined}
+				aria-expanded={state.open}
+				data-open={state.open ? (state.join ?? undefined) : undefined}
 				{...data}
-				onClick={() => setOpen((now) => !now)}
+				onClick={() => state.setOpen((now) => !now)}
 			>
 				{label}
 			</Button>
-			{open ? (
-				<Popup
-					open={open}
-					onClose={() => setOpen(false)}
-					anchor={button}
-					title={label}
-					kind="panel"
-					width={width}
-					focus={() => all()[0]}
-					onKeyDown={(event) => {
-						// A choice inside opens its own options on these keys.
-						if (event.defaultPrevented) return;
-						if (event.key === 'ArrowDown' || event.key === 'ArrowUp') moveFocus(event, all());
-					}}
-					onJoin={setJoin}
-				>
-					{/* biome-ignore lint/a11y/useSemanticElements: a fieldset draws its own frame inside the panel. */}
-					<div className="tds-card tds-display" ref={panel} role="group" aria-label={label}>
-						{children}
+			<PanelPopup state={state} label={label} width={width}>
+				{views && views.options.length > 1 ? (
+					<div className="tds-display-views">
+						<span className="tds-display-views-label">Layout</span>
+						<ViewSwitch {...views} />
 					</div>
-				</Popup>
-			) : null}
+				) : null}
+				{children}
+				{foot ? <div className="tds-display-foot">{foot}</div> : null}
+			</PanelPopup>
 		</>
 	);
 }

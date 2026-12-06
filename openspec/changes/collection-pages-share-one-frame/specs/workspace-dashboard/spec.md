@@ -2,7 +2,7 @@
 
 ### Requirement: Dashboard view modes
 
-The dashboard SHALL offer exactly three view modes over one model — List, Board, and Projects — selectable from the view switch at the end of the dashboard's search card, which names each mode, marks the current mode as pressed, and is reachable by keyboard. Every mode SHALL present the same facts, differing only in arrangement: a status, count, or name SHALL NEVER read one way in one mode and another way in another.
+The dashboard SHALL offer exactly three view modes over one model — List, Board, and Projects — selectable from Layout in the dashboard's Display panel, which names each mode, marks the current mode as pressed, and is reachable by keyboard. Every mode SHALL present the same facts, differing only in arrangement: a status, count, or name SHALL NEVER read one way in one mode and another way in another.
 
 - **List** SHALL present every project as a header row followed by its panels, one unwrapped line each.
 - **Board** SHALL present one column per canonical status group, in the reading order Idle, Working, Needs you, Done, followed by the Untracked column. Each column holds one card per agent, or per panel where no agent owns it, named with the project it belongs to. Board is a triage view and MAY omit a project that has nothing in a column.
@@ -15,10 +15,10 @@ The selected mode SHALL be per-device presentation state, SHALL NEVER be written
 - **WHEN** a user selects a different view mode
 - **THEN** the dashboard re-arranges into that mode over the same projects, panels, and agents
 
-#### Scenario: Mode switch in the search card
+#### Scenario: Mode switch in Display
 
-- **WHEN** the dashboard is shown on a wide window
-- **THEN** the List, Board and Projects buttons sit at the end of the search card, and the shown mode's button is pressed, while the summary of need you, working, done and idle stays a summary in the filter row
+- **WHEN** a user opens Display on the dashboard on a wide window
+- **THEN** Layout offers List, Board and Projects with the shown mode's button pressed
 
 #### Scenario: Board column order
 
@@ -45,9 +45,43 @@ The selected mode SHALL be per-device presentation state, SHALL NEVER be written
 - **WHEN** no agent or panel in the workspace is in a status group
 - **THEN** that Board column is shown as empty rather than removed, and no project is claimed to be missing
 
+### Requirement: Dashboard summary and filter
+
+The dashboard SHALL count the whole workspace — the panels and agents needing a person, working, done, and idle, and the untracked terminals — over every attached connection, with each contribution still belonging to exactly one server. An untracked terminal and its agent SHALL be counted only as untracked and SHALL NEVER be counted as needing a person, working, done, or idle. Those counts SHALL be given beside each status in the dashboard's Filter, where each status narrows every view mode to the panels and agents in it; an untracked count MAY be omitted while it is zero. The header SHALL name how many need a person when any do, as a link that turns that status on. The dashboard SHALL also offer a search that narrows every view mode to the projects, panels, and agents whose project name, panel title, agent name, provider, model, or prompt text matches the entered text, case-insensitively. A project SHALL be kept when it matches or when anything it holds matches. While a search or filter is active the dashboard SHALL say so and SHALL offer to clear it, so an empty result is never mistaken for an empty workspace. Search and filters SHALL be transient: they SHALL NOT be remembered across reconnects and SHALL NOT be written to server-owned workspace state.
+
+#### Scenario: Summary counts
+
+- **WHEN** a user opens the dashboard's Filter
+- **THEN** it states how many panels and agents need a person, are working, are done, and are idle across every attached connection, and how many terminals are untracked when any are
+
+#### Scenario: Untracked terminal in the summary
+
+- **WHEN** an untracked terminal is running a command
+- **THEN** the Filter counts it as untracked and not as working
+
+#### Scenario: Needs a person in the header
+
+- **WHEN** one agent needs a person
+- **THEN** the header reads "1 needs you", and pressing it shows only what needs a person, with a Needs you chip
+
+#### Scenario: Filtering
+
+- **WHEN** a user enters search text
+- **THEN** every view mode shows only the projects, panels, and agents matching it by name, title, provider, model, or prompt
+
+#### Scenario: Filter matches nothing
+
+- **WHEN** the search text matches nothing
+- **THEN** the dashboard says the search is active, offers to clear it, and does not present the workspace as empty
+
+#### Scenario: Filter is not remembered
+
+- **WHEN** a device with an active search or filter reopens the dashboard
+- **THEN** no search or filter is applied
+
 ### Requirement: Board grouping by project
 
-While the Board view is selected the dashboard SHALL offer a "Group by project" switch at the end of the filter row in the dashboard's search card, reachable by keyboard and stating whether grouping is on. The control SHALL NOT be offered in the List or Projects view. With grouping on, the Board SHALL keep its columns in the same order as the ungrouped Board — Idle, Working, Needs you, Done, and Untracked — and SHALL band them into one lane per project, in the window's tab order, each lane naming its project and, when more than one connection is attached, the server that owns it. The Untracked column's collapsed state SHALL apply to it in every lane. A lane SHALL hold exactly the cards the ungrouped Board presents for that project, each under the column the ungrouped Board places it in: grouping SHALL NEVER add, remove, or re-classify a card. Two projects on different servers SHALL NEVER share a lane. A project with nothing in any column MAY be given no lane. Activating a lane's heading SHALL activate that project.
+While the Board view is selected the dashboard SHALL offer a "Group by project" switch in the dashboard's Display panel, reachable by keyboard and stating whether grouping is on. The control SHALL NOT be offered in the List or Projects view. With grouping on, the Board SHALL keep its columns in the same order as the ungrouped Board — Idle, Working, Needs you, Done, and Untracked — and SHALL band them into one lane per project, in the window's tab order, each lane naming its project and, when more than one connection is attached, the server that owns it. The Untracked column's collapsed state SHALL apply to it in every lane. A lane SHALL hold exactly the cards the ungrouped Board presents for that project, each under the column the ungrouped Board places it in: grouping SHALL NEVER add, remove, or re-classify a card. Two projects on different servers SHALL NEVER share a lane. A project with nothing in any column MAY be given no lane. Activating a lane's heading SHALL activate that project.
 
 Whether the Board is grouped SHALL be per-device presentation state, SHALL NEVER be written to server-owned workspace state, and SHALL be remembered across reconnects. That memory SHALL be a hint: when it cannot be read, or when device storage is unavailable, the Board SHALL be ungrouped and SHALL report no error.
 
@@ -133,12 +167,12 @@ The section's view, filters, grouping, layout, sort, density, toggles, and folde
 
 ### Requirement: Workflows toolbar on a narrow width
 
-While narrow, the toolbar SHALL show the full-width text filter and the status filter, and place the project filter, grouping, sort, notes, Show finished, and Reset view behind one **View options** control. The layout control, Narrow columns and the view switch SHALL NOT be offered, and the section SHALL show its Columns view, stacked as narrow requires, whatever view it remembers. Every option SHALL be reachable by scrolling the section. While not narrow, View options SHALL NOT be offered and the section SHALL use the collection frame.
+While narrow, the section SHALL keep the same header controls as when wide, its actions wrapping under the title so that nothing scrolls sideways. Display SHALL then offer neither Layout, Groups nor Narrow columns, and the section SHALL show its Columns view, stacked as narrow requires, whatever view it remembers.
 
 #### Scenario: Toolbar on a phone
 
-- **WHEN** a phone shows the Workflows section
-- **THEN** the text filter and status filter are shown, grouping, sort, and notes are behind a collapsed View options control, and neither the layout control, Narrow columns nor the view switch is offered
+- **WHEN** a 320 pixel wide pane shows the Workflows section
+- **THEN** Search, Filter and Display are shown within the header, nothing scrolls sideways, and Display offers neither Layout, Groups nor Narrow columns
 
 #### Scenario: Narrow and back
 
@@ -149,12 +183,12 @@ While narrow, the toolbar SHALL show the full-width text filter and the status f
 
 ### Requirement: Workflows frame on a wide pane
 
-While not narrow, the Workflows section's search card SHALL hold its text filter and its view switch. The filter row SHALL hold the multi-select status filters with their counts, then Projects, Group and Sort as menus, then Display. Display SHALL hold Layout and Notes as choices and Show finished and Narrow columns as switches. Layout, Notes and Narrow columns SHALL be dimmed, with "Applies to Columns" said under them, while Stack or List is shown.
+The Workflows section's header SHALL read its workflow count, then how many need the user when any do. Its controls SHALL be Search, Filter and Display. Filter SHALL hold Status (Needs you, Working, Done) with counts and, when the window has two or more projects, Project with each project's count. Display SHALL hold Layout (Stack, Columns, List), then Group and Sort, then Groups (side by side or as rows) and Notes as choices, Show finished and Narrow columns as switches, and Reset view once any option differs from its default. Groups, Notes and Narrow columns SHALL be dimmed, with "Applies to Columns" said under them, while Stack or List is shown. Each project kept by Filter SHALL be a chip reading "Project:" and its name.
 
 #### Scenario: Toolbar on a wide window
 
-- **WHEN** a wide window shows the Workflows section in Stack
-- **THEN** the search card holds the text filter and the view switch, the filter row holds the status filters, Projects, Group, Sort and Display, and in Display, Layout, Notes and Narrow columns say they apply to Columns
+- **WHEN** a wide window shows the Workflows section in Stack with nothing filtered
+- **THEN** the header holds Search, Filter and Display, no collection bar is drawn, and in Display Groups, Notes and Narrow columns say they apply to Columns
 
 ### Requirement: Workflows views
 
