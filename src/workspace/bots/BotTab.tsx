@@ -63,6 +63,7 @@ import { setToolCallsShown, useToolCallsShown } from './toolCallsShown';
 import type { BotPlaceInside } from './useBotPaneWidth';
 import { useBotRailVisible } from './useBotRailVisible';
 import type { ServerBots } from './useServerBots';
+import { useThrottledValue } from './useThrottledValue';
 import '../../components/AgentStatusIndicator.css';
 import './bots.css';
 import './botPanels.css';
@@ -639,10 +640,12 @@ function BotTabHeader({
 	);
 }
 
+const TAB_COUNTS_READ_MS = 1_000;
+
 /**
- * Counts shown beside the Memories, Triggers and Sessions tabs. Re-read
- * whenever the bot's sessions change, which is when memories and trigger
- * firings move too.
+ * Counts shown beside the Memories, Triggers and Sessions tabs. Re-read when
+ * the bot changes, which is when memories and triggers move too, but at most
+ * once a second: a streaming session changes the bot several times a second.
  */
 function useTabCounts(
 	server: ServerBots | undefined,
@@ -650,6 +653,12 @@ function useTabCounts(
 	active: boolean,
 	sessions: readonly unknown[],
 ): Partial<Record<BotConfigTab, number>> {
+	// The projection's own array, a new one on each change to the bot; held
+	// still while the counts are not shown.
+	const changed = useThrottledValue(
+		active ? server?.sessions.get(botId) : undefined,
+		TAB_COUNTS_READ_MS,
+	);
 	const [counts, setCounts] = useState<{
 		memories?: number;
 		triggers?: number;
@@ -663,7 +672,7 @@ function useTabCounts(
 			client.triggers(botId),
 		]).then(([memories, triggers]) => {
 			if (!live) return;
-			setCounts({
+			const next = {
 				memories:
 					memories.status === 'fulfilled'
 						? memories.value.memories.length
@@ -672,12 +681,18 @@ function useTabCounts(
 					triggers.status === 'fulfilled'
 						? triggers.value.triggers.length
 						: undefined,
-			});
+			};
+			setCounts((held) =>
+				held.memories === next.memories && held.triggers === next.triggers
+					? held
+					: next,
+			);
 		});
 		return () => {
 			live = false;
 		};
-	}, [client, botId, active, sessions]);
+		// `changed` moves with each change to the bot, at most once a second.
+	}, [client, botId, active, changed]);
 	return {
 		memories: counts.memories || undefined,
 		triggers: counts.triggers || undefined,

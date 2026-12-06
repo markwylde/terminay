@@ -580,6 +580,36 @@ const newestFirst = (a: BotSessionRecord, b: BotSessionRecord) =>
 	b.startedAt - a.startedAt;
 
 /**
+ * Sessions in the order the bot's views list them: active sessions above the
+ * rest, each group newest first. A new array; nothing is left out.
+ */
+export function activeFirst(
+	sessions: readonly BotSessionRecord[],
+): BotSessionRecord[] {
+	const sorted = [...sessions].sort(newestFirst);
+	return [
+		...sorted.filter(isActiveSession),
+		...sorted.filter((s) => !isActiveSession(s)),
+	];
+}
+
+/**
+ * The later of two copies of one session: an ended copy is later than an
+ * active one, then the one with more transcript. A tie keeps `live`, the
+ * bot's own copy, which moves with every update.
+ */
+export function newerCopy(
+	live: BotSessionRecord | undefined,
+	listed: BotSessionRecord,
+): BotSessionRecord {
+	if (live === undefined) return listed;
+	const ended = (s: BotSessionRecord) => (isActiveSession(s) ? 0 : 1);
+	if (ended(live) !== ended(listed))
+		return ended(live) > ended(listed) ? live : listed;
+	return listed.transcriptBytes > live.transcriptBytes ? listed : live;
+}
+
+/**
  * The context rail's recent sessions: active sessions pinned above inactive
  * ones, each group newest first, then cut to `limit`.
  */
@@ -587,11 +617,7 @@ export function recentSessions(
 	sessions: readonly BotSessionRecord[],
 	limit: number,
 ): BotSessionRecord[] {
-	const sorted = foregroundSessions(sessions).sort(newestFirst);
-	return [
-		...sorted.filter(isActiveSession),
-		...sorted.filter((s) => !isActiveSession(s)),
-	].slice(0, limit);
+	return activeFirst(foregroundSessions(sessions)).slice(0, limit);
 }
 
 /**

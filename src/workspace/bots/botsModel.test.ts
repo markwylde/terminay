@@ -8,6 +8,7 @@ import type {
 } from '@terminay/protocol';
 import {
 	acceptChatFiles,
+	activeFirst,
 	attachmentView,
 	type BotEntry,
 	backgroundWaitView,
@@ -32,6 +33,7 @@ import {
 	isRememberSession,
 	listedBots,
 	needsYou,
+	newerCopy,
 	recentSessions,
 	recoveryNotice,
 	remembersRules,
@@ -572,6 +574,51 @@ test('with more active sessions than rows, the newest active are shown', () => {
 	);
 	const shown = recentSessions([at('done', 'completed', 999), ...active], 6);
 	assert.deepEqual(ids(shown), ['q-7', 'q-6', 'q-5', 'q-4', 'q-3', 'q-2']);
+});
+
+test('the Sessions list order puts every active session first, each group newest first, keeping all', () => {
+	// #957: a working session started before four that are done.
+	const input = [
+		at('paused', 'suspended', 900),
+		at('wait', 'queued', 800),
+		at('done-1', 'completed', 700),
+		at('done-2', 'completed', 600),
+		at('done-3', 'failed', 500),
+		at('ask', 'needs-you', 450),
+		at('work', 'running', 400),
+		{
+			...at('remembered', 'running', 250),
+			origin: { kind: 'remember', messageId: 'm' },
+		} as BotSessionRecord,
+		at('done-4', 'stopped', 100),
+	];
+	const before = ids(input);
+	assert.deepEqual(ids(activeFirst(input)), [
+		'wait',
+		'ask',
+		'work',
+		'remembered',
+		'paused',
+		'done-1',
+		'done-2',
+		'done-3',
+		'done-4',
+	]);
+	assert.deepEqual(ids(input), before, 'input is not mutated');
+	assert.notEqual(activeFirst(input), input);
+});
+
+test('the session being read follows the later of its two copies', () => {
+	const running = session('s', 'running', { transcriptBytes: 100 });
+	const longer = { ...running, transcriptBytes: 300 };
+	const ended = { ...running, state: 'completed' as const };
+	assert.equal(newerCopy(undefined, running), running);
+	assert.equal(newerCopy(longer, running), longer, 'more transcript wins');
+	assert.equal(newerCopy(running, longer), longer, 'from either side');
+	assert.equal(newerCopy(running, ended), ended, 'an ended copy wins');
+	assert.equal(newerCopy(ended, longer), ended);
+	const same = { ...running };
+	assert.equal(newerCopy(same, running), same, 'a tie keeps the live copy');
 });
 
 test('retained sessions keep the newest plus older active ones, newest first', () => {

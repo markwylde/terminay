@@ -16,7 +16,7 @@ import type {
 	BotSiblingContainer,
 } from '@terminay/protocol';
 import { botAttachmentType } from '@terminay/protocol';
-import { useState } from 'react';
+import { Profiler, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BotsSection } from '../src/workspace/bots/BotsSection';
 import { BotsSidebarList } from '../src/workspace/bots/BotsSidebarList';
@@ -51,6 +51,11 @@ type Scenario = {
 	containers?: BotSiblingContainer[];
 	socketShared?: boolean;
 	limitsChangePending?: boolean;
+	/**
+	 * The fake sessions read applies the outcome and trigger filters too, as
+	 * the server does; by default it applies only the origin filter.
+	 */
+	filterSessions?: boolean;
 	/** Triggers listed after the fixed `tr1`. */
 	/** The bot has no triggers at all. */
 	noTriggers?: boolean;
@@ -122,6 +127,17 @@ declare global {
 		__reads: { running: number; most: number; total: number };
 		__uploads: { name: string; bytes: Uint8Array }[];
 		__closed: unknown[];
+		/**
+		 * Each React commit under the harness: how long the update took to
+		 * render, and how long rendering the whole tree afresh would take.
+		 */
+		__commits: { phase: string; actual: number; base: number }[];
+		/**
+		 * Hold the next sessions read for this outcome filter ('all' for none)
+		 * until `__releaseSessions` is called; with `refuse`, it then fails.
+		 */
+		__holdSessions?: { state: string; refuse?: string };
+		__releaseSessions?: () => void;
 		/** Ask a bot's tab to show a session, as Needs you or a card does. */
 		__focusBot: typeof requestBotFocus;
 	}
@@ -166,6 +182,7 @@ window.__uploads = [];
 window.__reads = { running: 0, most: 0, total: 0 };
 window.__focusBot = requestBotFocus;
 window.__closed = [];
+window.__commits = [];
 const record =
 	(op: string, result: (...args: unknown[]) => unknown = () => undefined) =>
 	async (...args: unknown[]) => {
@@ -571,10 +588,32 @@ const client = {
 	}),
 	remove: record('remove', () => ({ warning: scenario.deleteWarning ?? null })),
 	sessions: record('sessions', (botId, filter) => {
-		const origin = (filter as { origin?: string } | undefined)?.origin;
-		return (sessionsNow.get(String(botId)) ?? []).filter(
-			(s) => origin === undefined || s.origin.kind === origin,
+		const { origin, state, triggerId } = (filter ?? {}) as {
+			origin?: string;
+			state?: string;
+			triggerId?: string;
+		};
+		const filtered = scenario.filterSessions === true;
+		// A fresh copy, as each read off the wire would be.
+		const rows = structuredClone(
+			(sessionsNow.get(String(botId)) ?? []).filter(
+				(s) =>
+					(origin === undefined || s.origin.kind === origin) &&
+					(!filtered || state === undefined || s.state === state) &&
+					(!filtered ||
+						triggerId === undefined ||
+						(s.origin as { triggerId?: string }).triggerId === triggerId),
+			),
 		);
+		const hold = window.__holdSessions;
+		if (hold === undefined || hold.state !== (state ?? 'all')) return rows;
+		window.__holdSessions = undefined;
+		return new Promise((resolve, reject) => {
+			window.__releaseSessions = () =>
+				hold.refuse === undefined
+					? resolve(rows)
+					: reject(new Error(hold.refuse));
+		});
 	}),
 	session: record('session', (botId, id) => session(String(botId), String(id))),
 	send: record('send', (botId) => {
@@ -907,7 +946,14 @@ function Harness() {
 createRoot(document.getElementById('root') as HTMLElement).render(
 	<DesignRoot>
 		<ConfirmProvider>
-			<Harness />
+			<Profiler
+				id="harness"
+				onRender={(_id, phase, actual, base) =>
+					window.__commits.push({ phase, actual, base })
+				}
+			>
+				<Harness />
+			</Profiler>
 		</ConfirmProvider>
 	</DesignRoot>,
 );
