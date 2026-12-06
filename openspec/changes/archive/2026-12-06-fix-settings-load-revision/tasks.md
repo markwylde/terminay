@@ -39,5 +39,5 @@
 - [x] 4.2 `openspec validate --all` passes for the change and the main specs.
 - [x] 4.3 Open the pull request and confirm every CI status is `success` or
   `skipped`.
-- [ ] 4.4 After the pull request merges, archive the change in a follow-up pull
-  request so its deltas fold into the main specs.
+- [x] 4.4 Archived in a follow-up pull request after the fix merged, folding the
+  deltas into the main specs.
