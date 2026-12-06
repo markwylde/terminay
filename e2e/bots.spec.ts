@@ -65,18 +65,14 @@ async function pick(
 	value: string,
 ): Promise<void> {
 	await scope.getByRole('combobox', { name: label, exact: true }).click();
-	const list = scope
-		.page()
-		.getByRole('listbox', { name: label, exact: true });
+	const list = scope.page().getByRole('listbox', { name: label, exact: true });
 	await list
 		.locator(`[role="option"][data-value=${JSON.stringify(value)}]`)
 		.click();
 }
 
 const readyNotice = (page: Page): Locator =>
-	frontHomeTab(page).locator(
-		'[data-terminay-build-banner-state="completed"]',
-	);
+	frontHomeTab(page).locator('[data-terminay-build-banner-state="completed"]');
 
 /** What an iOS framed session can do between visits: drop everything stored. */
 async function forgetBrowserStorageAndReload(page: Page): Promise<void> {
@@ -450,9 +446,7 @@ test.describe('Home: Bots', () => {
 		await expect(ready).toHaveCount(0);
 
 		// The same image built again is not news.
-		await rm(
-			path.join(fakeRoot(tempDir), 'image-terminay-bot%3Alocal.json'),
-		);
+		await rm(path.join(fakeRoot(tempDir), 'image-terminay-bot%3Alocal.json'));
 		await rm(path.join(fakeRoot(tempDir), 'build-delay'));
 		engineAgain = await openEngineSettings(mainWindow);
 		await engineAgain.getByRole('button', { name: 'Check again' }).click();
@@ -604,7 +598,9 @@ test.describe('Home: Bots', () => {
 
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
-		await mainWindow.locator('[data-terminay-home-tab^="bot-settings:"]').click();
+		await mainWindow
+			.locator('[data-terminay-home-tab^="bot-settings:"]')
+			.click();
 		await chat(tab);
 		await send(tab, 'hello');
 
@@ -697,14 +693,10 @@ test.describe('Home: Bots', () => {
 		for (let step = 0; step < 3; step++) await clickViewMenuItem('Zoom in');
 		// Three steps scale text the way they scale a 13px terminal: 16/13.
 		const scale = 16 / 13;
-		await expect
-			.poll(fontSize(message))
-			.toBeCloseTo(base.message * scale, 1);
+		await expect.poll(fontSize(message)).toBeCloseTo(base.message * scale, 1);
 		await expect.poll(fontSize(reply)).toBeCloseTo(base.reply * scale, 1);
 		await expect.poll(fontSize(threadText)).toBeCloseTo(base.thread * scale, 1);
-		await expect
-			.poll(fontSize(composer))
-			.toBeCloseTo(base.composer * scale, 1);
+		await expect.poll(fontSize(composer)).toBeCloseTo(base.composer * scale, 1);
 		// The draft refits to the larger text.
 		await expect.poll(height).toBeGreaterThan(base.composerHeight * 1.15);
 		expect(await fitsText()).toBe(true);
@@ -721,9 +713,7 @@ test.describe('Home: Bots', () => {
 		// A chat opened while zoomed starts zoomed.
 		await reopenChat(tab);
 		await expect(transcript).toContainText('secret');
-		await expect
-			.poll(fontSize(message))
-			.toBeCloseTo(base.message * scale, 1);
+		await expect.poll(fontSize(message)).toBeCloseTo(base.message * scale, 1);
 
 		await clickViewMenuItem('Reset zoom');
 		await clickViewMenuItem('Zoom out');
@@ -883,7 +873,9 @@ test.describe('Home: Bots', () => {
 		await expect(
 			dashboard.locator('[data-terminay-bots-engine-reason="not-running"]'),
 		).toBeVisible();
-		await mainWindow.locator('[data-terminay-home-tab^="bot-settings:"]').click();
+		await mainWindow
+			.locator('[data-terminay-home-tab^="bot-settings:"]')
+			.click();
 		await expect(tab.locator('[data-terminay-bot-recovery]')).toContainText(
 			'not running',
 		);
@@ -1031,7 +1023,9 @@ test.describe('Home: Bots', () => {
 			'old bot recovered',
 		);
 		await expect(tab.locator('[data-terminay-bot-sess]')).toHaveCount(2);
-		const recoveredOutcome = tab.locator('[data-terminay-bot-sess-state]').first();
+		const recoveredOutcome = tab
+			.locator('[data-terminay-bot-sess-state]')
+			.first();
 		await expect(recoveredOutcome).toContainText(/Done|Failed/, {
 			timeout: 30_000,
 		});
@@ -1068,10 +1062,9 @@ test.describe('Home: Bots', () => {
 			'secret',
 			{ timeout: 30_000 },
 		);
-		await expect(tab.locator('[data-terminay-bot-sess-state]').first()).toContainText(
-			'Done',
-			{ timeout: 30_000 },
-		);
+		await expect(
+			tab.locator('[data-terminay-bot-sess-state]').first(),
+		).toContainText('Done', { timeout: 30_000 });
 		expect(
 			(await readdir(fakeRoot(tempDir))).some((file) =>
 				file.startsWith('image-'),
@@ -1814,7 +1807,9 @@ test.describe('Home: Bots', () => {
 		await expect(toggle).toHaveAttribute('aria-pressed', 'false');
 		await expect.poll(() => widthOf(column)).toBeGreaterThan(narrowColumn);
 		await expect
-			.poll(async () => Math.abs((await widthOf(column)) - (await widthOf(wrap))))
+			.poll(async () =>
+				Math.abs((await widthOf(column)) - (await widthOf(wrap))),
+			)
 			.toBeLessThan(2);
 		expect(await remembered()).toBe('false');
 		await shot('bot-sidebar-02-hidden');
@@ -1883,7 +1878,11 @@ test.describe('Home: Bots', () => {
 
 		// The choice survives a relaunch.
 		await electronApp.close();
-		const relaunched = await launchDesktopApp({ tempDir, userDataDir, testInfo });
+		const relaunched = await launchDesktopApp({
+			tempDir,
+			userDataDir,
+			testInfo,
+		});
 		try {
 			const window = await prepareWindow(
 				await relaunched.electronApp.firstWindow(),
@@ -1965,10 +1964,9 @@ test.describe('Home: Bots', () => {
 		for (const name of ['Loop One', 'Loop Two']) {
 			const tab = await chat(await createBot(mainWindow, name));
 			await send(tab, 'hello');
-			await expect(tab.locator('[data-terminay-bot-sess-state]').first()).toContainText(
-				'Done',
-				{ timeout: 30_000 },
-			);
+			await expect(
+				tab.locator('[data-terminay-bot-sess-state]').first(),
+			).toContainText('Done', { timeout: 30_000 });
 			await settings(tab);
 		}
 		const helperCount = async () =>
@@ -2039,7 +2037,9 @@ test.describe('Home: Bots', () => {
 			'true',
 		);
 		await send(tab, 'hello');
-		await expect(tab.locator('[data-terminay-bot-sess-state]').first()).toContainText('Failed', {
+		await expect(
+			tab.locator('[data-terminay-bot-sess-state]').first(),
+		).toContainText('Failed', {
 			timeout: 30_000,
 		});
 		await settings(tab);
@@ -2078,7 +2078,9 @@ test.describe('Home: Bots', () => {
 			'true',
 		);
 		await send(tab, 'hi');
-		await expect(tab.locator('[data-terminay-bot-sess-state]').first()).toContainText('Failed', {
+		await expect(
+			tab.locator('[data-terminay-bot-sess-state]').first(),
+		).toContainText('Failed', {
 			timeout: 30_000,
 		});
 		await settings(tab);
@@ -2507,7 +2509,8 @@ test.describe('Home: Bots', () => {
 		await expect(transcript).toContainText('secret', { timeout: 30_000 });
 
 		// Owl runs once Quackie has ended, and answers in the message's thread.
-		const replies = userMessage.locator('[data-terminay-bot-thread-replies]');
+		// Its reply bar, or its pin while the thread is new to this device.
+		const replies = transcript.locator('[data-terminay-bot-thread-replies]');
 		await expect(replies).toBeVisible({ timeout: 30_000 });
 		await expect(
 			userMessage.locator('[data-terminay-bot-waiting]'),
@@ -2805,7 +2808,9 @@ test.describe('Home: Bots', () => {
 		const panel = tab.locator('[data-terminay-bot-panel="memories"]');
 		await panel.locator('[data-terminay-bot-memory-new]').click();
 		const draft = panel.locator('[data-terminay-bot-memory-editor="new"]');
-		await draft.locator('[data-terminay-bot-memory-title]').fill('Deploy notes');
+		await draft
+			.locator('[data-terminay-bot-memory-title]')
+			.fill('Deploy notes');
 		await draft
 			.locator('[data-terminay-bot-memory-text]')
 			.fill('Deploy on Fridays.\n');
@@ -2852,9 +2857,9 @@ test.describe('Home: Bots', () => {
 			await expect(stop).toBeVisible({ timeout: 30_000 });
 			await stop.click();
 			await expect(stop).toHaveCount(0, { timeout: 30_000 });
-			await expect(tab.locator('[data-terminay-bot-sess-state]').first()).toContainText(
-				'Stopped',
-			);
+			await expect(
+				tab.locator('[data-terminay-bot-sess-state]').first(),
+			).toContainText('Stopped');
 		}
 		// No session process is left behind in the fake engine.
 		await expect
@@ -2925,7 +2930,9 @@ test.describe('Home: Bots', () => {
 		await expect(menu).toBeVisible();
 		await expectBleedsIntoButton(more('hello'), menu, 'Bot file ⋯ menu');
 		const opened = (await menu
-			.locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " tds-menu-wrap ")]')
+			.locator(
+				'xpath=ancestor::*[contains(concat(" ", @class, " "), " tds-menu-wrap ")]',
+			)
 			.boundingBox())!;
 		expect(opened.x).toBeLessThan(button.x);
 		expect(
@@ -2945,7 +2952,10 @@ test.describe('Home: Bots', () => {
 		await mainWindow.emulateMedia({ colorScheme: 'dark' });
 		// A press on the open menu's own button closes it. The open popup's
 		// scrim takes that press, so it is made where the button is.
-		await mainWindow.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
+		await mainWindow.mouse.click(
+			button.x + button.width / 2,
+			button.y + button.height / 2,
+		);
 		await expect(menu).toHaveCount(0);
 
 		// Download goes through the Desktop host save (ADR-0130): the user picks
@@ -3643,6 +3653,101 @@ test.describe('Home: Bots', () => {
 		await expect(
 			tab.locator('[data-terminay-bot-transcript] .bots-msg time'),
 		).toHaveCount(2);
+	});
+
+	test('a thread answered while away shows a new reply bar that opening makes plain, and each message has a toolbar on its top edge', async ({
+		mainWindow,
+		tempDir,
+	}, testInfo) => {
+		test.setTimeout(180_000);
+		await setEngineDown(tempDir, false);
+		await engineReady(mainWindow);
+		const tab = await chat(await createBot(mainWindow, 'Plover'));
+		const transcript = tab.locator('[data-terminay-bot-transcript]').first();
+		const panel = tab.locator('[data-terminay-bot-thread]');
+		const shot = (name: string) =>
+			mainWindow.screenshot({
+				path: testInfo.outputPath(`${name}.png`),
+				animations: 'disabled',
+			});
+
+		await send(tab, 'Check the nightly docs job');
+		await expect(transcript).toContainText('secret', { timeout: 30_000 });
+		const userMessage = transcript.locator(':scope > .bots-msg').first();
+		const botMessage = transcript.locator(':scope > .bots-msg').nth(1);
+
+		// Your message is a tinted row; the bot's is not.
+		const ground = (row: Locator) =>
+			row.evaluate((el) => getComputedStyle(el).backgroundColor);
+		expect(await ground(userMessage)).not.toBe('rgba(0, 0, 0, 0)');
+		expect(await ground(botMessage)).toBe('rgba(0, 0, 0, 0)');
+
+		// Hovering shows Reply and More as a tab on the message's top edge.
+		await botMessage.hover();
+		const toolbar = botMessage.locator('[data-terminay-bot-toolbar]');
+		await expect(toolbar).toBeVisible();
+		await expect(
+			toolbar.getByRole('button', { name: 'Reply in thread' }),
+		).toBeVisible();
+		const more = toolbar.getByRole('button', { name: 'More actions' });
+		await expect(more).toBeVisible();
+		const [tabBox, rowBox] = await Promise.all([
+			toolbar.boundingBox(),
+			botMessage.boundingBox(),
+		]);
+		expect(Math.round(tabBox!.y + tabBox!.height)).toBe(Math.round(rowBox!.y));
+		await shot('message-toolbar');
+
+		// More opens the message menu joined to it.
+		await more.click();
+		const menu = mainWindow.locator('.context-menu');
+		await expect(menu).toBeVisible();
+		await expect(more).toHaveAttribute('aria-expanded', 'true');
+		await expect(botMessage).toHaveAttribute('data-menu-open', 'true');
+		await shot('message-more-menu');
+		await mainWindow.keyboard.press('Escape');
+		await expect(menu).toHaveCount(0);
+
+		// Start a thread on your message, then leave Chat while the bot answers.
+		await userMessage.hover();
+		await userMessage.locator('[data-terminay-bot-reply-in-thread]').click();
+		const panelComposer = panel.locator('[data-terminay-bot-composer]');
+		await panelComposer.click();
+		// The bot holds its answer until the user has left Chat.
+		await panelComposer.fill('Is it fixed? wait-release');
+		await panelComposer.press('Enter');
+		await expect(panel).toContainText('Is it fixed?');
+		await panelComposer.press('Escape');
+		await expect(panel).toHaveCount(0);
+		await settings(tab);
+		await writeFile(path.join(fakeRoot(tempDir), 'release'), '');
+		await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
+		await expect(
+			tab.locator('[data-terminay-bot-session-row]').first(),
+		).toHaveAttribute('data-terminay-bot-session-state', 'completed', {
+			timeout: 30_000,
+		});
+
+		// Back in Chat the thread is new: its bar is a pin, settled under the root.
+		await chat(tab);
+		const pin = transcript.locator('.bots-pin');
+		await expect(pin).toHaveCount(1, { timeout: 30_000 });
+		await expect(pin.locator('.bots-replies__count')).toHaveText(
+			'2 replies · new',
+		);
+		await expect(tab.locator('[data-terminay-bot-unread-threads]')).toHaveText(
+			'1 thread with new replies',
+		);
+		await shot('thread-new-reply-bar');
+
+		// Opening the thread makes its bar plain.
+		await pin.locator('button').click();
+		await expect(panel).toBeVisible();
+		await expect(pin).toHaveCount(0);
+		const bar = userMessage.locator('[data-terminay-bot-thread-replies]');
+		await expect(bar.locator('.bots-replies__count')).toHaveText('2 replies');
+		await expect(userMessage).toHaveAttribute('data-thread-open', 'true');
+		await shot('thread-read-reply-bar');
 	});
 
 	test('any message can grow a thread: reply action, reply bar, panel, drafts and deletion', async ({
@@ -4417,7 +4522,10 @@ test.describe('Home: Bots', () => {
 			'section[aria-label="If something goes wrong"]',
 		);
 		await expect(
-			failureSettings.getByRole('combobox', { name: 'Startup retries', exact: true }),
+			failureSettings.getByRole('combobox', {
+				name: 'Startup retries',
+				exact: true,
+			}),
 		).toContainText('3');
 		await pick(editor, 'Startup retries', '1');
 		await failureSettings.scrollIntoViewIfNeeded();
@@ -4749,7 +4857,10 @@ test.describe('Home: Bots', () => {
 
 		// Opening another trigger's session from the rail clears the filter.
 		await chat(tab);
-		await tab.locator('[data-terminay-bot-sess]').filter({ hasText: 'Alpha check' }).click();
+		await tab
+			.locator('[data-terminay-bot-sess]')
+			.filter({ hasText: 'Alpha check' })
+			.click();
 		await expect(
 			tab.locator('[data-terminay-bot-panel="sessions"]'),
 		).toBeVisible();
@@ -4777,7 +4888,9 @@ test.describe('Home: Bots', () => {
 		);
 		await expect(tab.locator('[data-terminay-bot-sess]')).toHaveCount(2);
 		await send(tab, 'later');
-		await expect(tab.locator('[data-terminay-bot-sess]')).toHaveCount(3, { timeout: 30000 });
+		await expect(tab.locator('[data-terminay-bot-sess]')).toHaveCount(3, {
+			timeout: 30000,
+		});
 		await expect(tab.locator('[data-terminay-bot-stop]')).toHaveCount(1);
 
 		// The held session is the oldest, yet it is pinned above the newer
@@ -6286,7 +6399,9 @@ test.describe('Home: Bots', () => {
 		const note = tab.locator('[data-terminay-bot-chat-error]');
 		await expect(note).toContainText('not signed in');
 		await tab.locator('[data-terminay-bot-open-signin]').click();
-		await expect(tab.locator('[data-terminay-bot-panel="agent"]')).toBeVisible();
+		await expect(
+			tab.locator('[data-terminay-bot-panel="agent"]'),
+		).toBeVisible();
 		await expect(tab.locator('[data-terminay-bot-signin]')).toHaveAttribute(
 			'data-terminay-bot-signin',
 			'none',
@@ -6532,7 +6647,9 @@ test('a bot banner shows under the header, collapses to its summary, and its act
 	await mainWindow.setViewportSize({ width: 1280, height: 850 });
 	await setEngineDown(tempDir, false);
 	await engineReady(mainWindow);
-	const tab = await chat(await withoutRememberRules(await createBot(mainWindow, 'Quackie')));
+	const tab = await chat(
+		await withoutRememberRules(await createBot(mainWindow, 'Quackie')),
+	);
 	const shot = (name: string) =>
 		mainWindow.screenshot({ path: testInfo.outputPath(`banner-${name}.png`) });
 
@@ -6543,9 +6660,13 @@ test('a bot banner shows under the header, collapses to its summary, and its act
 	await send(tab, 'set-banner');
 
 	const banner = tab.locator('[data-terminay-bot-banner]');
-	await expect(banner).toHaveAttribute('data-terminay-bot-banner-state', 'expanded', {
-		timeout: 60_000,
-	});
+	await expect(banner).toHaveAttribute(
+		'data-terminay-bot-banner-state',
+		'expanded',
+		{
+			timeout: 60_000,
+		},
+	);
 	const frame = banner.locator('[data-terminay-bot-banner-frame]');
 	const page = tab
 		.frameLocator('[data-terminay-bot-banner-frame]')
@@ -6553,14 +6674,20 @@ test('a bot banner shows under the header, collapses to its summary, and its act
 	await expect(page.locator('#time')).toHaveText('07:42', { timeout: 30_000 });
 	// The banner is a dark card across the pane, and its page draws with
 	// Terminay's kit: a filled primary button, not the browser's white one.
-	expect(await banner.evaluate((el) => {
-		const [r, g, b, a = 1] = (getComputedStyle(el).backgroundColor.match(/[\d.]+/g) ?? []).map(Number);
-		return a === 1 && r + g + b < 200;
-	})).toBe(true);
+	expect(
+		await banner.evaluate((el) => {
+			const [r, g, b, a = 1] = (
+				getComputedStyle(el).backgroundColor.match(/[\d.]+/g) ?? []
+			).map(Number);
+			return a === 1 && r + g + b < 200;
+		}),
+	).toBe(true);
 	await expect
 		.poll(() =>
 			page.locator('#solve').evaluate((el) => {
-				const [r, g, b] = (getComputedStyle(el).backgroundColor.match(/[\d.]+/g) ?? []).map(Number);
+				const [r, g, b] = (
+					getComputedStyle(el).backgroundColor.match(/[\d.]+/g) ?? []
+				).map(Number);
 				return b > r && b > g && r + g + b < 600;
 			}),
 		)
@@ -6586,28 +6713,44 @@ test('a bot banner shows under the header, collapses to its summary, and its act
 	await page.locator('#solve').click();
 	const messages = tab.locator('[data-terminay-bot-transcript]').first();
 	await expect(messages).toContainText('Solve issue #879', { timeout: 30_000 });
-	await expect(messages.locator('[data-terminay-message-origin="banner"]')).toHaveCount(1);
+	await expect(
+		messages.locator('[data-terminay-message-origin="banner"]'),
+	).toHaveCount(1);
 	// It starts a session that answers like any other.
-	await expect(messages.locator('.bots-msg')).toHaveCount(4, { timeout: 60_000 });
+	await expect(messages.locator('.bots-msg')).toHaveCount(4, {
+		timeout: 60_000,
+	});
 	await shot('action-posted');
 
 	// Collapsed: one line of summary, no page running.
 	const toggle = banner.locator('[data-terminay-bot-banner-toggle]');
 	await toggle.click();
-	await expect(banner).toHaveAttribute('data-terminay-bot-banner-state', 'collapsed');
+	await expect(banner).toHaveAttribute(
+		'data-terminay-bot-banner-state',
+		'collapsed',
+	);
 	await expect(frame).toHaveCount(0);
 	const summary = banner.locator('[data-terminay-bot-banner-summary]');
 	await expect(summary).toContainText('2 issues in flight');
-	await expect(summary.locator('[data-tone="good"]')).toContainText('#879 ready');
+	await expect(summary.locator('[data-tone="good"]')).toContainText(
+		'#879 ready',
+	);
 	expect((await banner.boundingBox())!.height).toBeLessThan(60);
 	await shot('collapsed');
 
 	// The collapse holds when the bot replaces its banner.
 	await send(tab, 'set-banner again');
-	await expect(banner).toHaveAttribute('data-terminay-bot-banner-content-revision', '2', {
-		timeout: 60_000,
-	});
-	await expect(banner).toHaveAttribute('data-terminay-bot-banner-state', 'collapsed');
+	await expect(banner).toHaveAttribute(
+		'data-terminay-bot-banner-content-revision',
+		'2',
+		{
+			timeout: 60_000,
+		},
+	);
+	await expect(banner).toHaveAttribute(
+		'data-terminay-bot-banner-state',
+		'collapsed',
+	);
 
 	// On a phone the page reflows and is cut at 300 px, never scrolled.
 	await toggle.click();
@@ -6617,7 +6760,9 @@ test('a bot banner shows under the header, collapses to its summary, and its act
 		.poll(async () => (await frame.boundingBox())?.height ?? 0)
 		.toBeGreaterThan(200);
 	expect((await frame.boundingBox())!.height).toBeLessThanOrEqual(300);
-	const phoneUpdated = await banner.locator('.bots-banner__updated').boundingBox();
+	const phoneUpdated = await banner
+		.locator('.bots-banner__updated')
+		.boundingBox();
 	const phoneHeading = await page.locator('h2').first().boundingBox();
 	expect(Math.abs(phoneHeading!.x - phoneUpdated!.x)).toBeLessThanOrEqual(1);
 	await shot('phone');
@@ -6643,11 +6788,17 @@ test('bot banners for three more kinds of bot look like part of Terminay', async
 		await writeFile(path.join(files, 'banner.html'), BANNER_EXAMPLES[example]);
 		await send(tab, 'set-banner');
 		const banner = tab.locator('[data-terminay-bot-banner]');
-		await expect(banner).toHaveAttribute('data-terminay-bot-banner-state', 'expanded', {
-			timeout: 60_000,
-		});
+		await expect(banner).toHaveAttribute(
+			'data-terminay-bot-banner-state',
+			'expanded',
+			{
+				timeout: 60_000,
+			},
+		);
 		const frame = banner.locator('[data-terminay-bot-banner-frame]');
-		const page = tab.frameLocator('[data-terminay-bot-banner-frame]').frameLocator('iframe');
+		const page = tab
+			.frameLocator('[data-terminay-bot-banner-frame]')
+			.frameLocator('iframe');
 		await expect(page.locator('h2')).toBeVisible({ timeout: 30_000 });
 		// Sized to its content, well inside the cap, and on the strip's edge.
 		await expect
@@ -6657,6 +6808,8 @@ test('bot banners for three more kinds of bot look like part of Terminay', async
 		const updated = await banner.locator('.bots-banner__updated').boundingBox();
 		const heading = await page.locator('h2').boundingBox();
 		expect(Math.abs(heading!.x - updated!.x)).toBeLessThanOrEqual(1);
-		await mainWindow.screenshot({ path: testInfo.outputPath(`banner-${example}.png`) });
+		await mainWindow.screenshot({
+			path: testInfo.outputPath(`banner-${example}.png`),
+		});
 	}
 });

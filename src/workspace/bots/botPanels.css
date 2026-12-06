@@ -1912,24 +1912,73 @@
 .bots-tx--chat {
 	gap: 4px;
 }
+/* Rows reach the transcript's edges so your tint and the hover fill are full
+ * width and the toolbar's tab joins a straight edge; text stays on the ruler. */
+.bots-msgs {
+	--bots-row-inset: var(--tds-g, 24px);
+}
+.bots-thread__body {
+	--bots-row-inset: 18px;
+}
 .bots-tx--chat > .bots-msg {
+	/* Opaque, because the toolbar's tab overlaps the message above. */
+	--bots-row-fill: var(--tds-hover);
+	position: relative;
 	gap: 12px;
-	padding: 8px 10px;
-	margin: 0 -10px;
-	border-radius: 8px;
+	padding: 8px var(--bots-row-inset);
+	margin: 0 calc(-1 * var(--bots-row-inset));
 	transition: background-color 120ms ease;
 }
-.bots-tx--chat > .bots-msg:hover,
-.bots-tx--chat > .bots-msg:focus-within {
-	background: color-mix(in srgb, var(--tds-hover) 50%, transparent);
+/* Your messages are a tinted row; the bots' are not (rule 59). */
+.bots-tx--chat > .bots-msg--user {
+	--bots-row-fill: var(--tds-selected);
+	background: var(--tds-row);
+}
+.bots-tx--chat
+	> .bots-msg:is(
+		:hover,
+		:focus-visible,
+		:has(:focus-visible),
+		[data-menu-open],
+		[data-thread-open]
+	),
+.bots-tx--chat > .bots-msg:has(+ .bots-pin:not([data-stuck]):hover) {
+	background: var(--bots-row-fill);
+}
+/* The ring is for the keyboard (rule 25), and goes round the whole row. */
+.bots-tx--chat
+	> .bots-msg:is(
+		[data-terminay-message-key]:focus-visible,
+		:has([data-terminay-message-key]:focus-visible)
+	) {
+	outline: 2px solid var(--bots-accent);
+	outline-offset: -2px;
+}
+.bots-ui .bots-tx--chat > .bots-msg [data-terminay-message-key]:focus-visible {
+	outline: none;
+}
+/* A message's avatar and its header line share a centre: the line is as tall
+ * as the avatar, or as a touch target where More sits on it. */
+.bots-tx--chat > .bots-msg {
+	--bots-mark: 28px;
+	--bots-head-h: var(--bots-mark);
 }
 .bots-tx--chat > .bots-msg > .bots-avatar,
 .bots-tx--chat .bots-msg__you {
-	width: 28px;
-	height: 28px;
+	width: var(--bots-mark);
+	height: var(--bots-mark);
 	border-radius: 7px;
 	font-size: 11px;
-	margin-top: 1px;
+	margin-top: calc((var(--bots-head-h) - var(--bots-mark)) / 2);
+}
+/* The name and time keep one baseline; the line's padding centres it. */
+.bots-tx--chat > .bots-msg > .bots-msg__main > .bots-msg__head {
+	min-height: var(--bots-head-h);
+	padding-top: calc(
+		(var(--bots-head-h) - 13px * var(--content-zoom, 1) * 1.3) /
+		2
+	);
+	box-sizing: border-box;
 }
 .bots-tx--chat .bots-msg__you {
 	font-size: 9px;
@@ -2181,49 +2230,108 @@
 	justify-content: space-between;
 	gap: 0 12px;
 }
-.bots-tx--chat > .bots-msg {
-	position: relative;
-}
-.bots-msg__actions {
+/* A message's toolbar: a tab on its top edge, in the row's own fill, curved
+ * into it, so it covers only space above the message, never its text. */
+.bots-msg__toolbar {
 	position: absolute;
-	top: -12px;
-	right: 10px;
-	z-index: 2;
+	bottom: 100%;
+	right: var(--bots-row-inset);
 	display: flex;
+	align-items: center;
 	gap: 2px;
-	padding: 2px;
-	border: 1px solid var(--bots-line2);
-	border-radius: 8px;
-	background: var(--bots-card);
-	box-shadow: 0 4px 14px var(--tds-shadow);
-	opacity: 0;
-	pointer-events: none;
-	transform: translateY(2px);
-	transition:
-		opacity 120ms ease,
-		transform 120ms ease;
+	padding: 2px 4px 0;
+	border-radius: var(--tds-radius) var(--tds-radius) 0 0;
+	background: var(--bots-row-fill);
+	visibility: hidden;
+	/* Tab blurs the row before it focuses a tool; hiding a beat later
+	 * leaves the tool focusable in between. */
+	transition: visibility 0s linear 50ms;
 }
-.bots-tx--chat > .bots-msg:hover > .bots-msg__actions,
-.bots-tx--chat > .bots-msg:focus-within > .bots-msg__actions {
-	opacity: 1;
-	pointer-events: auto;
-	transform: none;
+.bots-msg__toolbar::before,
+.bots-msg__toolbar::after {
+	content: "";
+	position: absolute;
+	bottom: 0;
+	width: var(--tds-radius);
+	height: var(--tds-radius);
 }
-.bots-msg__action {
-	display: grid;
-	place-items: center;
-	width: 28px;
-	height: 26px;
-	border: 0;
-	border-radius: 6px;
-	background: transparent;
-	color: var(--bots-muted);
-	cursor: pointer;
+.bots-msg__toolbar::before {
+	right: 100%;
+	background: radial-gradient(
+		circle at 0 0,
+		transparent var(--tds-radius),
+		var(--bots-row-fill) calc(var(--tds-radius) + 0.5px)
+	);
 }
-.bots-msg__action:hover,
-.bots-msg__action:focus-visible {
-	background: var(--bots-hover);
-	color: var(--bots-strong);
+.bots-msg__toolbar::after {
+	left: 100%;
+	background: radial-gradient(
+		circle at 100% 0,
+		transparent var(--tds-radius),
+		var(--bots-row-fill) calc(var(--tds-radius) + 0.5px)
+	);
+}
+.bots-tx--chat
+	> .bots-msg:is(:hover, :focus-visible, :has(:focus-visible), [data-menu-open])
+	> .bots-msg__toolbar {
+	visibility: visible;
+	transition-delay: 0s;
+}
+/* Out of the way while the reader drags a selection. */
+:is(.bots-msgs, .bots-thread__body)[data-selecting]
+	.bots-tx--chat
+	> .bots-msg
+	> .bots-msg__toolbar {
+	visibility: hidden;
+}
+/* No room above (the message is under the header or stuck pins): the tab sits
+ * inside the row at the end of its header line. */
+.bots-tx--chat > .bots-msg[data-toolbar="inside"] > .bots-msg__toolbar {
+	bottom: auto;
+	top: 0;
+	padding: 0 4px;
+	border-radius: var(--tds-radius);
+}
+.bots-tx--chat > .bots-msg[data-toolbar="inside"] > .bots-msg__toolbar::before,
+.bots-tx--chat > .bots-msg[data-toolbar="inside"] > .bots-msg__toolbar::after {
+	display: none;
+}
+.bots-msg__toolbar > .tds-button[data-kind="quiet"] {
+	padding-inline: 10px;
+	color: var(--tds-text);
+}
+.bots-msg__toolbar > .tds-button[data-kind="quiet"]:hover {
+	text-decoration: none;
+	background: var(--tds-selected);
+}
+.bots-msg__toolbar > .tds-icon-button:hover {
+	background: var(--tds-selected);
+}
+/* Touch has no hover: More is always at the end of the header line (rule 24),
+ * and its menu holds Reply in thread and Quote too. */
+@media (hover: none) {
+	.bots-tx--chat > .bots-msg > .bots-msg__toolbar,
+	.bots-tx--chat > .bots-msg[data-toolbar] > .bots-msg__toolbar {
+		visibility: visible;
+		bottom: auto;
+		top: 8px;
+		padding: 0;
+		background: none;
+	}
+	.bots-msg__toolbar::before,
+	.bots-msg__toolbar::after,
+	.bots-msg__toolbar > :not(.tds-icon-button) {
+		display: none;
+	}
+	.bots-tx--chat > .bots-msg:has(> .bots-msg__toolbar) {
+		--bots-head-h: var(--tds-hit);
+	}
+	.bots-tx--chat
+		> .bots-msg:has(> .bots-msg__toolbar)
+		.bots-msg__main
+		> :first-child {
+		padding-right: var(--tds-hit);
+	}
 }
 .bots-replies {
 	align-self: flex-start;
@@ -2279,19 +2387,15 @@
 	font-size: 8px;
 	font-weight: 600;
 }
+/* A read thread's count is quiet; a new one is accent and bold, "· new". */
 .bots-replies__count {
+	color: var(--bots-muted);
+	font-weight: 400;
+	white-space: nowrap;
+}
+.bots-replies--new .bots-replies__count {
 	color: var(--bots-accent);
 	font-weight: 600;
-}
-.bots-replies--new .bots-replies__count::after {
-	content: "";
-	display: inline-block;
-	width: 6px;
-	height: 6px;
-	margin-left: 6px;
-	border-radius: 50%;
-	background: var(--bots-accent);
-	vertical-align: middle;
 }
 .bots-replies__time {
 	white-space: nowrap;
@@ -2407,7 +2511,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
 	.bots-thread,
-	.bots-msg__actions,
 	.bots-replies {
 		animation: none;
 		transition: none;
@@ -2462,55 +2565,135 @@
 	font-size: calc(11px * var(--content-zoom, 1));
 }
 
-/* Threads with replies this device has not read: a band pinned flush to the
- * top of the message area, the full width of the scroller, however far it
- * scrolls (rule 63). A sticky box stops at the scroller's padding edge, so it
- * is offset up by that padding; nothing may show between it and the header. */
-.bots-unread-threads {
-	position: sticky;
-	top: calc(-1 * var(--bots-msgs-pad));
-	z-index: var(--tds-z-header);
-	flex: none;
-	display: flex;
-	margin: calc(-1 * var(--bots-msgs-pad)) calc(-1 * var(--tds-g, 24px)) 0;
-	background: var(--tds-page);
-	border-bottom: 1px solid var(--tds-line);
+/* A new thread's reply bar is a pin: under its root while the root is in view,
+ * and stuck flush to the top or bottom edge of the message area while it is
+ * not, stacked in root order (rule 63). A sticky box stops at the scroller's
+ * padding edge, so the offsets start a padding's width outside it. The script
+ * caps a stack at --bots-pin-max; pins past it share the outermost slot. */
+.bots-msgs {
+	--bots-pin-h: max(var(--tds-hit), calc(28px * var(--content-zoom, 1)));
 }
-.bots-unread-threads__open {
-	flex: 1;
-	min-width: 0;
+.bots-pin {
+	--bots-row-fill: var(--tds-hover);
+	position: sticky;
+	top: calc(
+		-1 *
+		var(--bots-msgs-pad) +
+		min(var(--i), var(--bots-pin-max, 3) - 1) *
+		var(--bots-pin-h)
+	);
+	bottom: calc(
+		-1 *
+		var(--bots-msgs-pad) +
+		min(var(--n) - 1 - var(--i), var(--bots-pin-max, 3) - 1) *
+		var(--bots-pin-h)
+	);
 	display: flex;
 	align-items: center;
-	gap: 8px;
-	min-height: var(--tds-row);
+	box-sizing: border-box;
+	height: var(--bots-pin-h);
+	/* Settled, it closes the transcript's gap and reads as part of its row. */
+	margin: -4px calc(-1 * var(--bots-row-inset)) 0;
+	padding: 0 var(--bots-row-inset) 0 calc(var(--bots-row-inset) + 40px);
+}
+.bots-tx--chat > .bots-msg:has(+ .bots-pin) {
+	padding-bottom: 0;
+}
+.bots-msg--user + .bots-pin {
+	--bots-row-fill: var(--tds-selected);
+	background: var(--tds-row);
+}
+.bots-tx--chat
+	> .bots-msg:is(
+		:hover,
+		:focus-visible,
+		:has(:focus-visible),
+		[data-menu-open],
+		[data-thread-open]
+	)
+	+ .bots-pin:not([data-stuck]),
+.bots-pin:hover {
+	background: var(--bots-row-fill);
+}
+.bots-pin > .bots-pin__bar {
+	margin: 0 0 0 -6px;
+}
+.bots-pin__who,
+.bots-pin__time,
+.bots-pin__text,
+.bots-pin__arrow {
+	display: none;
+}
+/* Stuck: an opaque band the width of the message area whose words say which
+ * message it belongs to, with an arrow toward it. */
+.bots-pin[data-stuck] {
+	z-index: var(--tds-z-header);
+	padding: 0;
+	background: var(--bots-main);
+}
+.bots-pin[data-stuck="top"] {
+	box-shadow: inset 0 -1px var(--tds-line);
+}
+.bots-pin[data-stuck="bottom"] {
+	box-shadow: inset 0 1px var(--tds-line);
+}
+.bots-pin[data-stuck] > .bots-pin__bar {
+	flex: 1;
+	align-self: stretch;
+	min-width: 0;
 	margin: 0;
-	padding: 4px var(--tds-g, 24px);
-	border: 0;
+	padding: 0 var(--bots-row-inset);
+	border-width: 0;
+	border-radius: 0;
 	background: none;
-	color: var(--tds-text);
-	font: inherit;
-	font-size: var(--tds-size-small);
-	font-weight: 600;
+	color: var(--bots-muted);
 	text-align: start;
-	cursor: pointer;
-	overflow: hidden;
-	text-overflow: ellipsis;
 	white-space: nowrap;
+	overflow: hidden;
 }
-.bots-unread-threads__open::before {
-	content: "";
-	flex: none;
-	width: 8px;
-	height: 8px;
-	border-radius: 50%;
-	background: var(--bots-accent);
-}
-.bots-unread-threads__open:hover {
+.bots-pin[data-stuck] > .bots-pin__bar:hover {
 	background: var(--tds-hover);
 }
-.bots-unread-threads__open:focus-visible {
-	outline: 2px solid var(--tds-accent);
+.bots-pin[data-stuck] > .bots-pin__bar:focus-visible {
 	outline-offset: -2px;
+}
+.bots-pin[data-stuck]
+	.bots-pin__bar
+	:is(.bots-replies__faces, .bots-replies__time, .bots-replies__open) {
+	display: none;
+}
+.bots-pin[data-stuck] :is(.bots-pin__who, .bots-pin__time, .bots-pin__arrow) {
+	display: inline-flex;
+	flex: none;
+}
+.bots-pin[data-stuck] .bots-pin__who {
+	color: var(--bots-strong);
+	font-weight: 600;
+}
+.bots-pin[data-stuck] .bots-pin__text {
+	display: block;
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--tds-text);
+}
+.bots-pin[data-stuck] .bots-pin__arrow {
+	color: var(--bots-accent);
+}
+.bots-pin[data-stuck="top"] .bots-pin__down,
+.bots-pin[data-stuck="bottom"] .bots-pin__up {
+	display: none;
+}
+
+/* Read by assistive technology, not drawn. */
+.bots-visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
 
 /* Empty and unfocused, a composer folds to one line with no controls; focusing
