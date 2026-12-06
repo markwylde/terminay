@@ -100,6 +100,20 @@ In Chat and in the thread panel, each of the user's messages SHALL have a tinted
 - **WHEN** another bot posts in this bot's chat
 - **THEN** its message shows that bot's own avatar and name and has no tint
 
+### Requirement: A message's avatar sits on its header line
+
+Each message's avatar in Chat and the thread panel SHALL be centred on its header line, whose name and time share one baseline. With a mouse the line SHALL be as tall as the avatar; on touch, where More sits on it, a touch target tall.
+
+#### Scenario: With a mouse
+
+- **WHEN** a message is shown with a mouse
+- **THEN** its avatar's centre is level with its name's
+
+#### Scenario: On a phone
+
+- **WHEN** a message is shown on a phone, with More at the end of its header line
+- **THEN** its avatar's centre is still level with its name's, not with the top of the row
+
 ### Requirement: Message hover toolbar
 
 A message in Chat or the thread panel SHALL show a toolbar while the pointer is over it, while keyboard focus is within it, or while its menu is open. The toolbar SHALL sit on the message's top edge, toward its end, as a tab in the message's opaque hover fill, joined to it with no gap or line, never covering the message's own text. Where the area above the message is not in view, the toolbar SHALL sit just inside the message's top edge, at the end of its header line.

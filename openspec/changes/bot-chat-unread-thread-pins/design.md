@@ -134,6 +134,7 @@ On `pointerdown` with `button === 0` in the Chat scroller or the thread body, th
 - **Rows.** Chat and thread-panel rows become full-bleed: margin `0 calc(-1 * var(--tds-g))`, padding `8px var(--tds-g)`, square corners. Text stays on the same ruler, and the tab joins a straight edge.
 - **Your rows.** `.bots-msg--user` takes `--tds-row` as its fill.
 - **Your avatar.** The "You" box becomes the bot picture avatar's size and shape, `--tds-selected` with a `User` icon.
+- **Avatar on its line.** `--bots-head-h` is the header line's height: the avatar's 28px with a mouse, `--tds-hit` on touch where More sits on it. The header's padding centres its line in it, keeping name and time on one baseline, and the avatar's top margin centres it on the same line.
 - **Focus ring.** The ring moves to the row, `.bots-msg:is(:focus-visible, :has(:focus-visible))`, so it surrounds the row for user and bot messages alike, and the inner focusable gets no outline of its own. A pointer press shows no ring and no stuck toolbar.
 - **Tokens.** Removing `.bots-msg__actions`' raw `z-index` lowers a `check:ui` count. It is recorded with `npm run check:ui -- --update`.
 

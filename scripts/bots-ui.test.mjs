@@ -5943,6 +5943,31 @@ const below = (page, key) =>
 		);
 	}, key);
 
+/** Every message in view has its avatar centred on its name's line. */
+async function assertMarksCentred(page) {
+	const offsets = await page.evaluate(() => {
+		const centre = (el) => {
+			const box = el.getBoundingClientRect();
+			return box.top + box.height / 2;
+		};
+		return [...document.querySelectorAll('.bots-msgs [data-terminay-bot-row]')]
+			.filter((row) => {
+				const box = row.getBoundingClientRect();
+				return box.top > 60 && box.bottom < innerHeight - 80;
+			})
+			.map((row) => ({
+				key: row.dataset.terminayBotRow,
+				off:
+					centre(
+						row.querySelector(':scope > .bots-avatar, :scope > .bots-msg__you'),
+					) - centre(row.querySelector('.bots-msg__head .bots-msg__who')),
+			}));
+	});
+	assert.ok(offsets.length > 0, 'messages are in view');
+	for (const { key, off } of offsets)
+		assert.ok(Math.abs(off) <= 1, `${key}'s avatar is ${off}px off its name`);
+}
+
 /** Each pin's root, stuck state and box against the scroller's edges. */
 const pinBoxes = (page, to) =>
 	page.evaluate((to) => {
@@ -6272,6 +6297,7 @@ test('a message shows its toolbar as a tab on its top edge on hover, and More op
 		]);
 		assert.equal(fills[0], fills[1]);
 		assert.doesNotMatch(fills[0], /rgba\(.*, 0(\.\d+)?\)$/);
+		await assertMarksCentred(page);
 		await shot(page, 'message-toolbar');
 
 		await toolbar.getByRole('button', { name: 'More actions' }).click();
@@ -6505,6 +6531,7 @@ test('on a touch screen every message shows More at the end of its header line, 
 		await shot(page, 'touch-390-pins');
 		const row = page.locator('.bots-msgs [data-terminay-bot-row="m42"]');
 		await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+		await assertMarksCentred(page);
 		await shot(page, 'touch-390-rows');
 	} finally {
 		await page.close();
