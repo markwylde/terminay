@@ -20,8 +20,9 @@ import {
 	NotInstalledError,
 	resolveContext,
 	resolveForeground,
+	resolveSystemRoot,
 } from '../dist/context.js';
-import { installLayout } from '../dist/layout.js';
+import { installLayout, writeInstallRecord } from '../dist/layout.js';
 import { SocketError } from '../dist/socket.js';
 import { createFakeBin } from './fake-bin.mjs';
 import { startFakeApprovalSocket } from './fake-server.mjs';
@@ -30,6 +31,8 @@ const execFileAsync = promisify(execFile);
 const CLI = resolve(dirname(fileURLToPath(import.meta.url)), '../dist/cli.js');
 const OPTIONS = { allowDowngrade: false, purge: false, yes: false, wait: true };
 const HOSTED_URL = 'https://box.terminay.com/v1/?hostName=box#secret';
+/** The override is ignored by design when the suite runs as root. */
+const IS_ROOT = (process.geteuid?.() ?? process.getuid?.()) === 0;
 
 /**
  * A machine with nothing installed and a server in the foreground: an empty
@@ -41,6 +44,10 @@ async function withForeground(script, run) {
 	const home = await mkdtemp(join(tmpdir(), 'terminay-fg-home-'));
 	const dataRoot = await mkdtemp(join(tmpdir(), 'tfg-'));
 	const emptyBin = await mkdtemp(join(tmpdir(), 'terminay-fg-bin-'));
+	// The host's real system install must never be read: a resolve that fell
+	// through to `/` would find it and answer with that server instead. The
+	// variable reaches both in-process calls and the spawned binary tests.
+	const systemRoot = await mkdtemp(join(tmpdir(), 'terminay-fg-root-'));
 	const server =
 		script === undefined
 			? undefined
@@ -53,14 +60,19 @@ async function withForeground(script, run) {
 			home,
 			dataRoot,
 			server,
+			systemRoot,
 			lines,
 			write: (line) => lines.push(line),
-			env: { PATH: emptyBin, TERMINAY_DATA_ROOT: dataRoot },
+			env: {
+				PATH: emptyBin,
+				TERMINAY_DATA_ROOT: dataRoot,
+				TERMINAY_SYSTEM_ROOT: systemRoot,
+			},
 		});
 	} finally {
 		process.env.PATH = path;
 		await server?.close();
-		for (const directory of [home, dataRoot, emptyBin])
+		for (const directory of [home, dataRoot, emptyBin, systemRoot])
 			await rm(directory, { recursive: true, force: true });
 	}
 }
@@ -273,7 +285,7 @@ test('a data root no server is listening on says no server is running against it
 test('without TERMINAY_DATA_ROOT, or for a command that needs an install, nothing changes', async () => {
 	await withForeground(undefined, async ({ home, env, write }) => {
 		for (const bare of [
-			{ PATH: env.PATH },
+			{ PATH: env.PATH, TERMINAY_SYSTEM_ROOT: env.TERMINAY_SYSTEM_ROOT },
 			{ ...env, TERMINAY_DATA_ROOT: '' },
 		]) {
 			assert.equal(
@@ -288,7 +300,15 @@ test('without TERMINAY_DATA_ROOT, or for a command that needs an install, nothin
 			);
 		}
 		await assert.rejects(
-			() => resolveContext({ options: OPTIONS, home, env: { PATH: env.PATH } }),
+			() =>
+				resolveContext({
+					options: OPTIONS,
+					home,
+					env: {
+						PATH: env.PATH,
+						TERMINAY_SYSTEM_ROOT: env.TERMINAY_SYSTEM_ROOT,
+					},
+				}),
 			(error) =>
 				error instanceof NotInstalledError &&
 				/no Terminay Server is installed on this machine/u.test(error.message),
@@ -362,6 +382,159 @@ test('an install record wins over TERMINAY_DATA_ROOT', async () => {
 		const context = await resolveContext({ options: OPTIONS, home, env });
 		assert.equal(context.record.dataRoot, layout.defaultDataRoot);
 	});
+});
+
+test('the system root is explicit, then an absolute non-root environment, then unset', () => {
+	const environment = { TERMINAY_SYSTEM_ROOT: '/tmp/relocated-terminay' };
+	// The explicit root a caller supplies always wins.
+	assert.equal(
+		resolveSystemRoot({ systemRoot: '/tmp/explicit', env: environment }, 1000),
+		'/tmp/explicit',
+	);
+	// An absolute environment value relocates for a caller that is not root.
+	assert.equal(
+		resolveSystemRoot({ env: environment }, 1000),
+		'/tmp/relocated-terminay',
+	);
+	// Empty and relative values are unset, never rooted at the working directory.
+	assert.equal(
+		resolveSystemRoot({ env: { TERMINAY_SYSTEM_ROOT: '' } }, 1000),
+		undefined,
+	);
+	assert.equal(
+		resolveSystemRoot({ env: { TERMINAY_SYSTEM_ROOT: 'opt/terminay' } }, 1000),
+		undefined,
+	);
+	// A root caller ignores the environment, so it cannot be pointed at a tree
+	// someone else can write; the explicit in-process option still applies.
+	assert.equal(resolveSystemRoot({ env: environment }, 0), undefined);
+	assert.equal(
+		resolveSystemRoot({ systemRoot: '/tmp/explicit', env: environment }, 0),
+		'/tmp/explicit',
+	);
+	// Nothing set leaves installLayout's `/` default in place.
+	assert.equal(resolveSystemRoot({ env: {} }, 1000), undefined);
+});
+
+test('an explicit system root is read, and an empty one leaves the system scope uninstalled', async () => {
+	const home = await mkdtemp(join(tmpdir(), 'terminay-root-home-'));
+	const systemRoot = await mkdtemp(join(tmpdir(), 'terminay-root-'));
+	const empty = await mkdtemp(join(tmpdir(), 'terminay-root-empty-'));
+	try {
+		const layout = installLayout('system', home, systemRoot);
+		await mkdir(layout.prefix, { recursive: true });
+		await writeInstallRecord(layout, {
+			schemaVersion: 1,
+			scope: 'system',
+			channel: 'tag',
+			version: '4.1.0',
+			revision: 'a'.repeat(40),
+			runAs: 'ada',
+			dataRoot: join(systemRoot, 'var/lib/terminay'),
+			projectRoot: systemRoot,
+			port: 8443,
+			healthPort: 8444,
+			expose: 'hosted',
+			hostedDomain: 'terminay.com',
+			installedAt: '2026-09-01T00:00:00Z',
+		});
+		const context = await resolveContext({
+			options: OPTIONS,
+			home,
+			systemRoot,
+			env: { PATH: process.env.PATH },
+		});
+		assert.equal(context.layout.scope, 'system');
+		assert.equal(context.layout.prefix, layout.prefix);
+		assert.equal(context.record.version, '4.1.0');
+		// An explicit root with nothing in it finds no system install, and the
+		// temporary home holds no user install either.
+		await assert.rejects(
+			() =>
+				resolveContext({
+					options: OPTIONS,
+					home,
+					systemRoot: empty,
+					env: { PATH: process.env.PATH },
+				}),
+			(error) => error instanceof NotInstalledError,
+		);
+	} finally {
+		for (const directory of [home, systemRoot, empty])
+			await rm(directory, { recursive: true, force: true });
+	}
+});
+
+test('a non-root process reads a relocated system install through TERMINAY_SYSTEM_ROOT', {
+	skip: IS_ROOT && 'root ignores the override by design',
+}, async () => {
+	const home = await mkdtemp(join(tmpdir(), 'terminay-env-home-'));
+	const systemRoot = await mkdtemp(join(tmpdir(), 'terminay-env-root-'));
+	const dataRoot = await mkdtemp(join(tmpdir(), 'terminay-env-data-'));
+	const lines = [];
+	const write = (line) => lines.push(line);
+	const env = {
+		PATH: process.env.PATH,
+		TERMINAY_DATA_ROOT: dataRoot,
+		TERMINAY_SYSTEM_ROOT: systemRoot,
+	};
+	try {
+		const layout = installLayout('system', home, systemRoot);
+		await mkdir(layout.prefix, { recursive: true });
+		await writeInstallRecord(layout, {
+			schemaVersion: 1,
+			scope: 'system',
+			channel: 'tag',
+			version: '4.1.0',
+			revision: 'a'.repeat(40),
+			runAs: 'ada',
+			dataRoot: join(systemRoot, 'var/lib/terminay'),
+			projectRoot: systemRoot,
+			port: 8443,
+			healthPort: 8444,
+			expose: 'hosted',
+			hostedDomain: 'terminay.com',
+			installedAt: '2026-09-01T00:00:00Z',
+		});
+		// resolveContext must read the environment's root, not `/`.
+		const context = await resolveContext({ options: OPTIONS, home, env });
+		assert.equal(context.layout.prefix, layout.prefix);
+		assert.equal(context.record.version, '4.1.0');
+
+		// A relocated root that holds an install is still an install, so a
+		// foreground resolve answers undefined rather than falling to `/`.
+		assert.equal(
+			await resolveForeground({
+				command: 'status',
+				options: OPTIONS,
+				home,
+				env,
+				write,
+			}),
+			undefined,
+		);
+
+		// An empty relocated root leaves the foreground server to answer,
+		// which a resolve that ignored the variable would not do on a host
+		// whose `/` holds a real install.
+		const empty = await mkdtemp(join(tmpdir(), 'terminay-env-empty-'));
+		try {
+			const foreground = await resolveForeground({
+				command: 'status',
+				options: OPTIONS,
+				home,
+				env: { ...env, TERMINAY_SYSTEM_ROOT: empty },
+				write,
+			});
+			assert.ok(foreground !== undefined);
+			assert.equal(foreground.dataRoot, dataRoot);
+		} finally {
+			await rm(empty, { recursive: true, force: true });
+		}
+	} finally {
+		for (const directory of [home, systemRoot, dataRoot])
+			await rm(directory, { recursive: true, force: true });
+	}
 });
 
 // `upgrade` is not here: inside the image it upgrades in place.

@@ -1,6 +1,6 @@
 import { accessSync, constants } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve, sep } from 'node:path';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 
 import type { DaemonCommand, DaemonOptions, InstallScope } from './args.js';
 import {
@@ -169,6 +169,29 @@ export interface ResolveForegroundOptions extends ResolveContextOptions {
 }
 
 /**
+ * The root the system-scope layout is read from.
+ *
+ * An explicit root wins. Otherwise the environment may relocate it with
+ * `TERMINAY_SYSTEM_ROOT`, but only for a caller that is not root and only when
+ * the value is an absolute path. A root process that inherits the variable must
+ * never be steered at a tree someone else can write, where it would execute that
+ * tree's runtime or uninstall the data root that tree names; and an empty or
+ * relative value must never silently root the layout at the working directory.
+ * `undefined` leaves `installLayout`'s `/` default in place. Root is the same
+ * real uid the approval-socket drop uses (`socket.ts`), and the uid is a
+ * parameter so the rule is testable without running the tests as root.
+ */
+export function resolveSystemRoot(
+	options: Pick<ResolveContextOptions, 'systemRoot' | 'env'>,
+	uid: number | undefined = process.getuid?.(),
+): string | undefined {
+	if (options.systemRoot !== undefined) return options.systemRoot;
+	const value = (options.env ?? process.env).TERMINAY_SYSTEM_ROOT;
+	if (value === undefined || !isAbsolute(value) || uid === 0) return undefined;
+	return value;
+}
+
+/**
  * The foreground server a command should talk to, when there is one.
  *
  * Only when nothing is installed and the environment names a data root. An
@@ -188,10 +211,11 @@ export async function resolveForeground(
 	)
 		return undefined;
 	const home = options.home ?? homedir();
+	const systemRoot = resolveSystemRoot(options);
 	for (const scope of ['system', 'user'] as const) {
-		const record = await readInstallRecord(installLayout(scope, home)).catch(
-			() => undefined,
-		);
+		const record = await readInstallRecord(
+			installLayout(scope, home, systemRoot),
+		).catch(() => undefined);
 		if (record !== undefined) return undefined;
 	}
 	return Object.freeze({
@@ -208,12 +232,13 @@ export async function resolveContext(
 	const write =
 		options.write ?? ((line: string) => process.stdout.write(`${line}\n`));
 	const requested = options.options.scope;
+	const systemRoot = resolveSystemRoot(options);
 
 	const candidates: InstallScope[] =
 		requested === undefined ? ['system', 'user'] : [requested];
 	const found: { layout: InstallLayout; record: InstallRecord }[] = [];
 	for (const scope of candidates) {
-		const layout = installLayout(scope, home, options.systemRoot);
+		const layout = installLayout(scope, home, systemRoot);
 		const record = await readInstallRecord(layout).catch(() => undefined);
 		if (record !== undefined) found.push({ layout, record });
 	}
