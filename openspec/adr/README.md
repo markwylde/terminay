@@ -141,7 +141,7 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0121](./0121-ci-readiness-is-measured-from-original-creation.md) | CI readiness is measured from original creation with complete coverage | accepted (superseded by 0123 in part) | 2026-11-14 |
 | [0122](./0122-ci-download-caches-can-live-in-daemon-owned-volumes.md) | CI download caches can live in daemon-owned volumes | accepted | 2026-11-14 |
 | [0123](./0123-ci-execution-budget-excludes-runner-queueing.md) | CI execution budget excludes runner queueing | accepted, supersedes 0121 in part | 2026-11-14 |
-| [0124](./0124-a-command-default-may-set-environment-on-the-integrated-shell.md) | A command default may set environment on the integrated shell, and Claude Code runs without agent view in Terminay terminals | accepted, supersedes 0105 | 2026-11-15 |
+| [0124](./0124-a-command-default-may-set-environment-on-the-integrated-shell.md) | A command default may set environment on the integrated shell, and Claude Code runs without agent view in Terminay terminals | accepted, supersedes 0105 (superseded by 0183) | 2026-11-15 |
 | [0125](./0125-a-server-upgrade-attempt-is-owned-by-the-server-and-ended-by-the-upgraders-record.md) | A server upgrade attempt is owned by the server and ended by the upgrader's record | accepted | 2026-11-16 |
 | [0127](./0127-a-bots-executions-share-its-shell-and-desktop.md) | A bot's live executions share its shell and desktop without a lease | accepted, supersedes 0093 in part | 2026-11-16 |
 | [0128](./0128-workflow-steps-form-a-dependency-graph-and-the-plans-shape-is-derived.md) | Workflow steps form a dependency graph, and the plan's shape is derived from it | accepted, supersedes 0097 in part | 2026-11-16 |
@@ -190,3 +190,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0180](./0180-a-bot-banner-acts-only-through-actions-its-bot-declared.md) | A bot banner runs without network and acts only through actions its bot declared | accepted | 2026-12-05 |
 | [0181](./0181-a-servers-bot-order-is-its-store-order-and-a-reorder-names-every-bot.md) | A server's bot order is its store order, and a reorder names every bot | accepted, supersedes 0153 in part | 2026-12-05 |
 | [0182](./0182-the-server-answers-a-programs-terminal-status-query-and-the-reply-is-not-input.md) | The server answers a program's terminal status query, and the reply is not input | accepted | 2026-12-05 |
+| [0183](./0183-opencode-runs-with-a-private-server-in-terminay-terminals.md) | opencode runs with a private server in Terminay terminals | accepted, supersedes 0124 | 2026-12-06 |

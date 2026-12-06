@@ -436,6 +436,139 @@ test("PowerShell: the default applies after the user's profile", {
 	assert.equal(existsSync(join(box.root, 'PWNED')), false);
 });
 
+const OPENCODE_DEFAULTS = [
+	{
+		command: 'opencode',
+		args: ['--standalone'],
+		exceptFirstArguments: ['upgrade', 'serve', '--server'],
+	},
+];
+
+/** Runs each line in a shell with the opencode default, and returns what the fake printed. */
+async function opencodeRuns(t, shellPath, shellArgs, wrap) {
+	const box = await sandbox(t);
+	await writeFile(
+		join(box.bin, 'opencode'),
+		'#!/bin/sh\nprintf "OC:"; for a in "$@"; do printf "[%s]" "$a"; done; echo\n',
+	);
+	await chmod(join(box.bin, 'opencode'), 0o755);
+	const injected = await integration(box.directory, OPENCODE_DEFAULTS).inject({
+		shellPath,
+		args: shellArgs,
+		env: {},
+	});
+	assert.ok(injected, `${shellPath} is integrated`);
+	const lines = [
+		'opencode',
+		'opencode -c',
+		'opencode run hi',
+		'opencode upgrade',
+		'opencode serve --port 4096',
+		'opencode --server http://x',
+		'opencode --server=http://x',
+		'opencode upgrades',
+	];
+	const { stdout } = await run(shellPath, wrap(injected.args, lines), {
+		env: { HOME: box.home, PATH: `${box.bin}:/usr/bin:/bin`, ...injected.env },
+		cwd: box.root,
+		timeout: 30_000,
+	});
+	return stdout.split('\n').filter((line) => line.startsWith('OC:'));
+}
+
+const OPENCODE_EXPECTED = [
+	'OC:[--standalone]',
+	'OC:[--standalone][-c]',
+	'OC:[--standalone][run][hi]',
+	'OC:[upgrade]',
+	'OC:[serve][--port][4096]',
+	'OC:[--server][http://x]',
+	'OC:[--server=http://x]',
+	'OC:[--standalone][upgrades]',
+];
+
+test('bash: a default leaves its flags out before an exception (ADR-0183)', {
+	skip: bash === undefined,
+}, async (t) => {
+	assert.deepEqual(
+		await opencodeRuns(t, bash, [], (args, lines) => [
+			...args,
+			'-i',
+			'-c',
+			lines.join('; '),
+		]),
+		OPENCODE_EXPECTED,
+	);
+});
+
+test('zsh: a default leaves its flags out before an exception (ADR-0183)', {
+	skip: zsh === undefined,
+}, async (t) => {
+	assert.deepEqual(
+		await opencodeRuns(t, zsh, [], (args, lines) => [
+			...args,
+			'-i',
+			'-c',
+			lines.join('; '),
+		]),
+		OPENCODE_EXPECTED,
+	);
+});
+
+test('fish: a default leaves its flags out before an exception (ADR-0183)', {
+	skip: fish === undefined,
+}, async (t) => {
+	assert.deepEqual(
+		await opencodeRuns(t, fish, [], (args, lines) => [
+			...args,
+			'-c',
+			lines.join('; '),
+		]),
+		OPENCODE_EXPECTED,
+	);
+});
+
+test('PowerShell: a default leaves its flags out before an exception (ADR-0183)', {
+	skip: pwsh === undefined,
+}, async (t) => {
+	assert.deepEqual(
+		await opencodeRuns(t, pwsh, ['-NoLogo'], (args, lines) => {
+			const out = args.map((arg) =>
+				arg === '-NoExit' ? '-NonInteractive' : arg,
+			);
+			out[out.length - 1] += `; ${lines.join('; ')}`;
+			return out;
+		}),
+		OPENCODE_EXPECTED,
+	);
+});
+
+test('bash: a record with an exception it cannot read defines no function', {
+	skip: bash === undefined,
+}, async (t) => {
+	const box = await sandbox(t);
+	const injected = await integration(box.directory, [
+		{ command: 'codex', args: ['--no-daemon'] },
+	]).inject({ shellPath: bash, args: [], env: {} });
+	const { stdout } = await run(
+		bash,
+		[...injected.args, '-i', '-c', 'type -t codex'],
+		{
+			env: {
+				HOME: box.home,
+				PATH: `${box.bin}:/usr/bin:/bin`,
+				...injected.env,
+				TERMINAY_COMMAND_DEFAULTS:
+					'codex\u001f--no-daemon\u001f\u001d$(touch PWNED)',
+			},
+			cwd: box.root,
+			timeout: 20_000,
+		},
+	);
+	assert.match(stdout, /^file$/m);
+	assert.equal(existsSync(join(box.root, 'PWNED')), false);
+});
+
 test('Windows PowerShell integration also keeps the process directory in step with the location (ADR-0087)', async (t) => {
 	const { directory } = await sandbox(t);
 	const { POWERSHELL_LOCATION_HOOK } = await import('../dist/index.js');

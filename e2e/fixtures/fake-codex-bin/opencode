@@ -1,0 +1,72 @@
+#!/usr/bin/env node
+// A stand-in opencode 2.4 for the shell integration spec. Its help lists
+// --standalone, as opencode 2.4.2 does. Without --standalone it behaves like
+// opencode's shared background service: the MCP servers are started once,
+// with the environment of the first opencode that needed them, so every later
+// run reaches Terminay MCP with that first run's control token. With
+// --standalone it uses its own terminal's token. Either way it calls
+// get_workflow without naming a terminal and prints the workflow it got.
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { connect } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const args = process.argv.slice(2);
+if (args[0] === '--help') {
+	process.stdout.write(
+		[
+			'USAGE',
+			'  opencode <subcommand> [flags] [<directory>]',
+			'',
+			'FLAGS',
+			'  --standalone            Run with a private server instead of the background service',
+			'  --continue, -c          Continue the last session',
+			'',
+		].join('\n'),
+	);
+	process.exit(0);
+}
+
+const socketPath = process.env.TERMINAY_CONTROL_SOCKET ?? '';
+let token = process.env.TERMINAY_CONTROL_TOKEN;
+if (!args.includes('--standalone')) {
+	// One "service" per Terminay server, keyed by its control socket.
+	const service = join(
+		tmpdir(),
+		`fake-opencode-service-${createHash('sha256').update(socketPath).digest('hex').slice(0, 16)}`,
+	);
+	mkdirSync(service, { recursive: true });
+	const environment = join(service, 'mcp-environment.json');
+	try {
+		writeFileSync(environment, JSON.stringify({ token }), { flag: 'wx' });
+	} catch {
+		// The service is already running with an earlier terminal's environment.
+	}
+	token = JSON.parse(readFileSync(environment, 'utf8')).token;
+}
+
+const socket = connect(socketPath);
+let buffer = '';
+socket.on('connect', () => {
+	socket.write(
+		`${JSON.stringify({ id: 'mcp-1', token, version: 1, op: 'get_workflow', params: {} })}\n`,
+	);
+});
+socket.on('data', (chunk) => {
+	buffer += chunk;
+	const end = buffer.indexOf('\n');
+	if (end < 0) return;
+	const response = JSON.parse(buffer.slice(0, end));
+	const workflow = response.ok
+		? (response.result.workflow?.name ?? 'none')
+		: `error:${response.error.code}`;
+	process.stdout.write(
+		`FAKE-OPENCODE ARGS:[${args.join(' ')}] WORKFLOW:[${workflow}]\n`,
+	);
+	socket.end();
+});
+socket.on('error', (error) => {
+	process.stdout.write(`FAKE-OPENCODE ERROR:[${error.message}]\n`);
+	process.exit(2);
+});

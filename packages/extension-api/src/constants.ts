@@ -102,6 +102,8 @@ export const EXTENSION_LIMITS = Object.freeze({
 	commandDefaultArgLength: 256,
 	commandDefaultEnvironment: 4,
 	commandDefaultEnvironmentNameLength: 128,
+	commandDefaultExceptions: 64,
+	commandDefaultExceptionLength: 64,
 	commandDefaultDetailLength: 1_024,
 	/** Forge sources and the pull requests and issues they may answer with. */
 	forgeSources: 8,

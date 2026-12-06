@@ -6,6 +6,13 @@ import { delimiter, isAbsolute, join } from 'node:path';
 
 export type AgentExecutable = 'claude' | 'codex';
 
+/**
+ * Everything the locator finds: the agents with chat providers and launchers,
+ * and `opencode`, which only its terminal command default looks for (ADR-0183)
+ * and which has no override variable.
+ */
+export type LocatableExecutable = AgentExecutable | 'opencode';
+
 /** The absolute-path override for each agent, checked before anything else. */
 export const OVERRIDE_VARIABLES: Readonly<Record<AgentExecutable, string>> =
 	Object.freeze({
@@ -24,7 +31,7 @@ export type LocatorOptions = {
 
 export type AgentLocator = {
 	/** The absolute path of the agent's executable, or undefined when it is not installed. */
-	locate(agent: AgentExecutable): Promise<string | undefined>;
+	locate(agent: LocatableExecutable): Promise<string | undefined>;
 };
 
 /**
@@ -39,12 +46,14 @@ export function createAgentLocator(options: LocatorOptions = {}): AgentLocator {
 	const readLoginShellPath =
 		options.loginShellPath ?? (() => loginShellPath(env));
 	let loginPath: Promise<string | undefined> | undefined;
-	const cache = new Map<AgentExecutable, Promise<string | undefined>>();
+	const cache = new Map<LocatableExecutable, Promise<string | undefined>>();
 
 	const search = async (
-		agent: AgentExecutable,
+		agent: LocatableExecutable,
 	): Promise<string | undefined> => {
-		const override = env[OVERRIDE_VARIABLES[agent]];
+		const variable =
+			agent === 'opencode' ? undefined : OVERRIDE_VARIABLES[agent];
+		const override = variable === undefined ? undefined : env[variable];
 		if (override !== undefined && override.length > 0)
 			return isAbsolute(override) && (await isExecutable(override))
 				? override
@@ -107,6 +116,8 @@ async function userDirectories(home: string): Promise<string[]> {
 	const directories = [
 		join(home, '.local', 'bin'),
 		join(home, '.claude', 'local'),
+		// Where opencode's installer puts it.
+		join(home, '.opencode', 'bin'),
 		'/opt/homebrew/bin',
 		'/usr/local/bin',
 		join(home, '.npm-global', 'bin'),

@@ -17,8 +17,11 @@ import {
 	CLAUDE_COMMAND_DEFAULT_ID,
 	CODEX_COMMAND_DEFAULT_ID,
 	createBuiltInAgentsExtension,
+	OPENCODE_COMMAND_DEFAULT_ID,
+	openCodeExceptions,
 	readAgentViewRefusal,
 	readHelp,
+	readOpenCodeHelp,
 } from '../dist/index.js';
 
 const manifest = JSON.parse(
@@ -71,7 +74,7 @@ async function harnessWith(t, home, codexCommandDefault) {
 	return harness;
 }
 
-test('the manifest declares the claude and codex command defaults under their harnesses', () => {
+test('the manifest declares the claude and codex command defaults under their harnesses, and opencode with none', () => {
 	assert.equal(validateExtensionManifest(manifest).ok, true);
 	assert.ok(manifest.permissions.includes('terminal-command-defaults'));
 	assert.deepEqual(manifest.contributes.terminalCommandDefaults, [
@@ -91,6 +94,9 @@ test('the manifest declares the claude and codex command defaults under their ha
 				harness: 'codex',
 			},
 		},
+		// opencode's guards the MCP capability boundary, so no harness switch
+		// turns it off (ADR-0183).
+		{ id: OPENCODE_COMMAND_DEFAULT_ID, command: 'opencode' },
 	]);
 });
 
@@ -101,6 +107,7 @@ test('a Codex whose help lists --no-daemon gets --no-daemon', async (t) => {
 	assert.deepEqual(harness.registeredCommandDefaultIds(), [
 		CODEX_COMMAND_DEFAULT_ID,
 		CLAUDE_COMMAND_DEFAULT_ID,
+		OPENCODE_COMMAND_DEFAULT_ID,
 	]);
 	assert.deepEqual(
 		await harness.resolveCommandDefault(CODEX_COMMAND_DEFAULT_ID),
@@ -261,5 +268,143 @@ test('the agent-view probe passes only agents --json, with the variable set', as
 	assert.equal(
 		await readAgentViewRefusal(path, new AbortController().signal),
 		'2\nagents\n--json\n1\n',
+	);
+});
+
+/** opencode 2.4.2's own --help, trimmed. */
+const OPENCODE_HELP = `DESCRIPTION
+  OpenCode command line interface
+
+USAGE
+  opencode <subcommand> [flags] [<directory>]
+
+FLAGS
+  --standalone            Run with a private server instead of the background service
+  --server string         Connect to a server URL instead of the background service
+  --continue, -c          Continue the last session
+
+GLOBAL FLAGS
+  --help, -h              Show help information
+
+SUBCOMMANDS
+  upgrade, update    Upgrade OpenCode to the latest or a specific version
+  uninstall          Uninstall OpenCode, keeping session data, configuration, and state
+  acp                Start an Agent Client Protocol server
+  mcp                Manage MCP (Model Context Protocol) servers
+  mini               Start the minimal interactive interface
+  run                Run OpenCode with a message
+  service            Manage the background server
+  serve              Start the v2 API and web server
+`;
+
+async function opencode(home, body) {
+	const path = join(home, '.opencode', 'bin', 'opencode');
+	await mkdir(join(path, '..'), { recursive: true });
+	await writeFile(path, `#!/bin/sh\n${body}\n`);
+	await chmod(path, 0o755);
+	return path;
+}
+
+test('an opencode whose help lists --standalone gets it, except before its subcommands (ADR-0183)', async (t) => {
+	const home = await root(t);
+	await opencode(home, printing(OPENCODE_HELP));
+	const harness = await harnessWith(t, home);
+	assert.deepEqual(
+		await harness.resolveCommandDefault(OPENCODE_COMMAND_DEFAULT_ID),
+		{
+			applies: true,
+			args: ['--standalone'],
+			exceptFirstArguments: [
+				'upgrade',
+				'update',
+				'uninstall',
+				'acp',
+				'mcp',
+				'service',
+				'serve',
+				'--server',
+			],
+		},
+	);
+});
+
+test('the opencode exceptions skip odd names and stay bounded', () => {
+	assert.deepEqual(openCodeExceptions('no subcommands here'), ['--server']);
+	const many = Array.from({ length: 100 }, (_, index) => `  sub${index}    x`);
+	const help = `SUBCOMMANDS\n  $(boom)    x\n  run    x\n${many.join('\n')}\n\nMORE\n  late    x\n`;
+	const exceptions = openCodeExceptions(help);
+	assert.equal(exceptions.length, 64);
+	assert.equal(exceptions.at(-1), '--server');
+	assert.ok(!exceptions.includes('$(boom)'));
+	assert.ok(!exceptions.includes('run'));
+	assert.ok(!exceptions.includes('late'));
+});
+
+test('an opencode without --standalone, or a failed check, does not apply', async (t) => {
+	const home = await root(t);
+	await opencode(home, printing('FLAGS\n  --continue, -c\n'));
+	const harness = await harnessWith(t, home);
+	const unsupported = await harness.resolveCommandDefault(
+		OPENCODE_COMMAND_DEFAULT_ID,
+	);
+	assert.equal(unsupported.applies, false);
+	assert.equal(unsupported.reason, 'unsupported');
+
+	const failing = await root(t);
+	await opencode(failing, printing(OPENCODE_HELP, 1));
+	const failed = await (await harnessWith(t, failing)).resolveCommandDefault(
+		OPENCODE_COMMAND_DEFAULT_ID,
+	);
+	assert.equal(failed.applies, false);
+	assert.equal(failed.reason, 'unavailable');
+});
+
+test('no opencode installed means the opencode default does not apply', async (t) => {
+	const harness = await harnessWith(t, await root(t));
+	const result = await harness.resolveCommandDefault(OPENCODE_COMMAND_DEFAULT_ID);
+	assert.equal(result.applies, false);
+	assert.equal(result.reason, 'not_installed');
+});
+
+test('the opencode probe runs --help with a throwaway home and removes it', async (t) => {
+	const home = await root(t);
+	const record = join(home, 'record');
+	// Like opencode 2.4.2, the fake writes into its configuration directory
+	// even for --help.
+	const path = await opencode(
+		home,
+		[
+			`printf "%s\\n" "$#" "$@" "$HOME" "$XDG_CONFIG_HOME" > '${record}'`,
+			'mkdir -p "$XDG_CONFIG_HOME/opencode" && : > "$XDG_CONFIG_HOME/opencode/written"',
+			'echo "  --standalone"',
+		].join('\n'),
+	);
+	const help = await readOpenCodeHelp(path, new AbortController().signal);
+	assert.equal(help, '  --standalone\n');
+	const [count, arg, probeHome, configHome] = (
+		await readFile(record, 'utf8')
+	).split('\n');
+	assert.equal(count, '1');
+	assert.equal(arg, '--help');
+	assert.notEqual(probeHome, process.env.HOME);
+	assert.ok(configHome.startsWith(probeHome));
+	// The throwaway home is gone, and nothing reached the real one.
+	await assert.rejects(readFile(join(configHome, 'opencode', 'written')));
+	await assert.rejects(readFile(join(probeHome, 'config', 'opencode', 'written')));
+});
+
+test('a replaced opencode is checked again', async (t) => {
+	const home = await root(t);
+	const path = await opencode(home, printing('FLAGS\n'));
+	const harness = await harnessWith(t, home);
+	assert.equal(
+		(await harness.resolveCommandDefault(OPENCODE_COMMAND_DEFAULT_ID)).applies,
+		false,
+	);
+	await writeFile(path, `#!/bin/sh\n${printing(OPENCODE_HELP)}\n`);
+	await utimes(path, new Date(), new Date(Date.now() + 5_000));
+	assert.equal(
+		(await harness.resolveCommandDefault(OPENCODE_COMMAND_DEFAULT_ID)).applies,
+		true,
 	);
 });

@@ -60,7 +60,7 @@
 		"manifestVersion": 1,
 		"id": "com.terminay.builtin-agents",
 		"displayName": "Built-in Agents",
-		"description": "Shows Claude Code, Codex, Grok, oh-my-pi, Antigravity, and OpenCode sessions in the Agents panel, registers the Terminay MCP server with coding-agent CLIs, runs Claude Code and Codex chats, starts Claude Code and Codex in new terminals, and runs Codex without its shared background server in Terminay terminals.",
+		"description": "Shows Claude Code, Codex, Grok, oh-my-pi, Antigravity, and OpenCode sessions in the Agents panel, registers the Terminay MCP server with coding-agent CLIs, runs Claude Code and Codex chats, starts Claude Code and Codex in new terminals, and runs Codex and OpenCode without their shared background servers in Terminay terminals.",
 		"api": "^3.9.0",
 		"engines": {
 			"terminay": ">=1.0.0",
@@ -196,6 +196,10 @@
 						"source": "com.terminay.builtin-agents/agents",
 						"harness": "codex"
 					}
+				},
+				{
+					"id": "com.terminay.builtin-agents/opencode-standalone",
+					"command": "opencode"
 				}
 			],
 			"mcpInstallTargets": [

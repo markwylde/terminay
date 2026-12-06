@@ -11,6 +11,15 @@ import type {
 } from './types.js';
 
 const SERVER_KEY = 'terminay';
+/**
+ * A terminal's Terminay capability. It reaches the MCP server only through the
+ * environment the server inherits from its terminal; one written into
+ * opencode's configuration would override every terminal's own (ADR-0183).
+ */
+const CAPABILITY_VARIABLES: readonly string[] = Object.freeze([
+	'TERMINAY_CONTROL_TOKEN',
+	'TERMINAY_CONTROL_SOCKET',
+]);
 const CONFIG_DIRECTORY = ['.config', 'opencode'];
 const JSON_CONFIG = 'opencode.json';
 const JSONC_CONFIG = 'opencode.jsonc';
@@ -164,9 +173,13 @@ export async function inspectOpenCodeRegistration(
 	const result = await readConfig(resolution.path);
 	if ('error' in result) return { state: 'unavailable', message: result.error };
 	const legacy = legacyServerEntry(result.config);
-	if (legacy !== undefined) return legacyEntryUnavailable(resolution.path);
+	if (legacy !== undefined)
+		return carriesCapability(legacy)
+			? capabilityChanged()
+			: legacyEntryUnavailable(resolution.path);
 	const existing = result.config.mcp?.[SERVER_KEY];
 	if (existing === undefined) return { state: 'not-installed' };
+	if (carriesCapability(existing)) return capabilityChanged();
 	return isDeepStrictEqual(existing, openCodeEntry(server))
 		? { state: 'installed' }
 		: {
@@ -198,10 +211,40 @@ export async function installOpenCode(
 
 		const config = result.config;
 		const legacy = legacyServerEntry(config);
-		if (legacy !== undefined) return legacyEntryActionResult(path);
+		if (legacy !== undefined) {
+			if (!carriesCapability(legacy)) return legacyEntryActionResult(path);
+			// A capability is removed even from a layout Terminay otherwise
+			// leaves for the user to review.
+			(config.mcp?.servers as Record<string, unknown>)[SERVER_KEY] =
+				withoutCapability(legacy);
+			await writeConfig(path, config);
+			return {
+				ok: true,
+				installed: true,
+				message: `Removed a terminal's Terminay capability from the terminay entry in ${path}. That entry uses the incompatible mcp.servers layout; review it before changing it.`,
+			};
+		}
 		const mcp = config.mcp ?? {};
 		const entry = openCodeEntry(server);
-		const existing = mcp[SERVER_KEY];
+		let existing = mcp[SERVER_KEY];
+		if (existing !== undefined && carriesCapability(existing)) {
+			existing = withoutCapability(existing);
+			mcp[SERVER_KEY] = existing;
+			config.mcp = mcp;
+			if (!options.replace && !isDeepStrictEqual(existing, entry)) {
+				// Removed even when the rest of the entry is left for review.
+				await writeConfig(path, config);
+				return changedEntryResult(path);
+			}
+			if (isDeepStrictEqual(existing, entry)) {
+				await writeConfig(path, config);
+				return {
+					ok: true,
+					installed: true,
+					message: `Removed a terminal's Terminay capability from the terminay entry in ${path}`,
+				};
+			}
+		}
 		if (existing !== undefined &&
 			!options.replace &&
 			!isDeepStrictEqual(existing, entry))
@@ -216,7 +259,7 @@ export async function installOpenCode(
 
 		mcp[SERVER_KEY] = entry;
 		config.mcp = mcp;
-		await atomicWriteConfig(path, `${JSON.stringify(config, null, 2)}\n`);
+		await writeConfig(path, config);
 		return {
 			ok: true,
 			installed: true,
@@ -286,11 +329,61 @@ export async function uninstallOpenCode(
 }
 
 function openCodeEntry(server: McpServerCommand): OpenCodeServerEntry {
+	const environment =
+		server.env === undefined
+			? undefined
+			: Object.fromEntries(
+					Object.entries(server.env).filter(
+						([name]) => !CAPABILITY_VARIABLES.includes(name),
+					),
+				);
 	return {
 		type: 'local',
 		command: [server.command, ...server.args],
-		...(server.env === undefined ? {} : { environment: server.env }),
+		...(environment === undefined || Object.keys(environment).length === 0
+			? {}
+			: { environment }),
 	};
+}
+
+/** Whether an entry's environment holds a terminal capability, even an empty one. */
+function carriesCapability(entry: unknown): boolean {
+	return (
+		isPlainObject(entry) &&
+		isPlainObject(entry.environment) &&
+		CAPABILITY_VARIABLES.some((name) =>
+			Object.hasOwn(entry.environment as Record<string, unknown>, name),
+		)
+	);
+}
+
+/** The entry without capability variables, and without an emptied environment. */
+function withoutCapability(entry: unknown): unknown {
+	if (!isPlainObject(entry) || !isPlainObject(entry.environment)) return entry;
+	const environment = Object.fromEntries(
+		Object.entries(entry.environment).filter(
+			([name]) => !CAPABILITY_VARIABLES.includes(name),
+		),
+	);
+	const { environment: _removed, ...rest } = entry;
+	return Object.keys(environment).length === 0
+		? rest
+		: { ...rest, environment };
+}
+
+function capabilityChanged(): {
+	state: McpAgentRegistrationState;
+	message: string;
+} {
+	return {
+		state: 'changed',
+		message:
+			"The Terminay MCP entry holds a terminal's Terminay capability; repair it to remove it.",
+	};
+}
+
+function writeConfig(path: string, config: OpenCodeConfig): Promise<void> {
+	return atomicWriteConfig(path, `${JSON.stringify(config, null, 2)}\n`);
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

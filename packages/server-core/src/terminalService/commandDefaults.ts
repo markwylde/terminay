@@ -5,6 +5,7 @@ import type {
 import {
 	isTerminalCommandDefaultArgs,
 	isTerminalCommandDefaultEnvironment,
+	isTerminalCommandDefaultExceptions,
 	isTerminalCommandName,
 } from '@terminay/extension-api';
 
@@ -21,12 +22,14 @@ import {
 /**
  * One command, the flags placed before the user's arguments, and the
  * environment set on the integrated shell (ADR-0124). Either may be empty, but
- * not both.
+ * not both. The flags are left out when the user's first argument is one of
+ * `exceptFirstArguments` (ADR-0183), which is empty when there are none.
  */
 export interface TerminalCommandDefault {
 	readonly command: string;
 	readonly args: readonly string[];
 	readonly environment: Readonly<Record<string, string>>;
+	readonly exceptFirstArguments?: readonly string[];
 }
 
 /** Two or more contributions claimed one command, so none of them applies. */
@@ -71,6 +74,7 @@ interface Resolved {
 		| {
 				readonly args: readonly string[];
 				readonly environment: Readonly<Record<string, string>>;
+				readonly exceptFirstArguments: readonly string[];
 		  }
 		| undefined;
 	readonly at: number;
@@ -165,6 +169,13 @@ export class TerminalCommandDefaultRegistry {
 						command,
 						args: Object.freeze([...resolved.args]),
 						environment: Object.freeze({ ...resolved.environment }),
+						...(resolved.exceptFirstArguments.length === 0
+							? {}
+							: {
+									exceptFirstArguments: Object.freeze([
+										...resolved.exceptFirstArguments,
+									]),
+								}),
 					}),
 				);
 		}
@@ -285,9 +296,13 @@ export class TerminalCommandDefaultRegistry {
  * part breaks the rules or both are missing.
  */
 function appliedParts(
-	result: Readonly<{ args?: unknown; environment?: unknown }>,
+	result: Readonly<{
+		args?: unknown;
+		environment?: unknown;
+		exceptFirstArguments?: unknown;
+	}>,
 ): Resolved['applied'] {
-	const { args, environment } = result;
+	const { args, environment, exceptFirstArguments } = result;
 	if (args !== undefined && !isTerminalCommandDefaultArgs(args))
 		return undefined;
 	if (
@@ -296,9 +311,17 @@ function appliedParts(
 	)
 		return undefined;
 	if (args === undefined && environment === undefined) return undefined;
+	// Exceptions only ever leave flags out, so they need flags.
+	if (
+		exceptFirstArguments !== undefined &&
+		(args === undefined ||
+			!isTerminalCommandDefaultExceptions(exceptFirstArguments))
+	)
+		return undefined;
 	return Object.freeze({
 		args: Object.freeze([...(args ?? [])]),
 		environment: Object.freeze({ ...(environment ?? {}) }),
+		exceptFirstArguments: Object.freeze([...(exceptFirstArguments ?? [])]),
 	});
 }
 
@@ -339,13 +362,24 @@ function harnessKey(
 export const COMMAND_DEFAULT_RECORD_SEPARATOR = '\u001e';
 /** Separates a command from its flags, and each flag from the next. */
 export const COMMAND_DEFAULT_UNIT_SEPARATOR = '\u001f';
+/** Starts a field that is a first-argument exception rather than a flag. */
+export const COMMAND_DEFAULT_EXCEPTION_MARK = '\u001d';
+
+/** The exceptions of a default, when it has valid ones. */
+function exceptionsOf(entry: TerminalCommandDefault): readonly string[] {
+	const exceptions = entry.exceptFirstArguments ?? [];
+	return exceptions.length > 0 && isTerminalCommandDefaultExceptions(exceptions)
+		? exceptions
+		: [];
+}
 
 /**
  * The value of `TERMINAY_COMMAND_DEFAULTS`: records of `command`, then each
- * flag, joined by ASCII unit separators, and records joined by ASCII record
- * separators. Names and flags never hold control characters, so the encoding
- * cannot be confused, and no part of it is shell syntax. Entries that break
- * the registry's rules are left out, never escaped.
+ * flag, then each first-argument exception marked with a leading ASCII group
+ * separator (ADR-0183), joined by ASCII unit separators, and records joined by
+ * ASCII record separators. Names, flags and exceptions never hold control
+ * characters, so the encoding cannot be confused, and no part of it is shell
+ * syntax. Entries that break the registry's rules are left out, never escaped.
  */
 export function encodeCommandDefaults(
 	defaults: readonly TerminalCommandDefault[],
@@ -355,10 +389,20 @@ export function encodeCommandDefaults(
 		.filter(
 			(entry) =>
 				isTerminalCommandName(entry.command) &&
-				isTerminalCommandDefaultArgs(entry.args),
+				isTerminalCommandDefaultArgs(entry.args) &&
+				// An entry whose exceptions are invalid is left out, not run
+				// without them.
+				((entry.exceptFirstArguments?.length ?? 0) === 0 ||
+					exceptionsOf(entry).length > 0),
 		)
 		.map((entry) =>
-			[entry.command, ...entry.args].join(COMMAND_DEFAULT_UNIT_SEPARATOR),
+			[
+				entry.command,
+				...entry.args,
+				...exceptionsOf(entry).map(
+					(exception) => `${COMMAND_DEFAULT_EXCEPTION_MARK}${exception}`,
+				),
+			].join(COMMAND_DEFAULT_UNIT_SEPARATOR),
 		)
 		.join(COMMAND_DEFAULT_RECORD_SEPARATOR);
 }
@@ -370,16 +414,31 @@ export function decodeCommandDefaults(
 	if (value.length === 0) return [];
 	return value
 		.split(COMMAND_DEFAULT_RECORD_SEPARATOR)
-		.map((record) => record.split(COMMAND_DEFAULT_UNIT_SEPARATOR))
+		.map((record) => {
+			const [command, ...fields] = record.split(COMMAND_DEFAULT_UNIT_SEPARATOR);
+			const args = fields.filter(
+				(field) => !field.startsWith(COMMAND_DEFAULT_EXCEPTION_MARK),
+			);
+			const exceptions = fields
+				.filter((field) => field.startsWith(COMMAND_DEFAULT_EXCEPTION_MARK))
+				.map((field) => field.slice(COMMAND_DEFAULT_EXCEPTION_MARK.length));
+			return { command, args, exceptions };
+		})
 		.filter(
-			([command, ...args]) =>
-				isTerminalCommandName(command) && isTerminalCommandDefaultArgs(args),
+			({ command, args, exceptions }) =>
+				isTerminalCommandName(command) &&
+				isTerminalCommandDefaultArgs(args) &&
+				(exceptions.length === 0 ||
+					isTerminalCommandDefaultExceptions(exceptions)),
 		)
-		.map(([command, ...args]) =>
+		.map(({ command, args, exceptions }) =>
 			Object.freeze({
 				command: command as string,
 				args: Object.freeze(args),
 				environment: Object.freeze({}),
+				...(exceptions.length === 0
+					? {}
+					: { exceptFirstArguments: Object.freeze(exceptions) }),
 			}),
 		);
 }

@@ -47,27 +47,41 @@ builtin unset TERMINAY_SHELL_INTEGRATION
 __terminay_command_default_names=()
 
 # Runs a command default: the command found on PATH, never a function or
-# alias, with the default's flags before the user's arguments.
+# alias, with the default's flags before the user's arguments, unless the
+# first argument is one of the default's exceptions (ADR-0183).
 __terminay_run_command_default() {
 	local __terminay_index=$1
 	shift
 	case $__terminay_index in
 	'' | *[!0-9]*) return 127 ;;
 	esac
+	local __terminay_exception
+	local -a __terminay_exceptions
+	eval "__terminay_exceptions=(\\\${__terminay_command_default_except_\${__terminay_index}[@]+\\"\\\${__terminay_command_default_except_\${__terminay_index}[@]}\\"})"
+	if [ $# -gt 0 ]; then
+		for __terminay_exception in \${__terminay_exceptions[@]+"\${__terminay_exceptions[@]}"}; do
+			if [[ $1 == "$__terminay_exception" || ( $__terminay_exception == --* && $1 == "$__terminay_exception="* ) ]]; then
+				command "\${__terminay_command_default_names[$__terminay_index]}" "$@"
+				return
+			fi
+		done
+	fi
 	eval "set -- \\"\\\${__terminay_command_default_args_\${__terminay_index}[@]}\\" \\"\\$@\\""
 	command "\${__terminay_command_default_names[$__terminay_index]}" "$@"
 }
 
 # Reads TERMINAY_COMMAND_DEFAULTS: records split by ASCII RS, and in each the
-# command then its flags split by ASCII US. Values are only ever expanded as
-# data; the only text given to eval is a checked name and a number.
+# command, its flags, then its exceptions marked by a leading ASCII GS, split
+# by ASCII US. Values are only ever expanded as data; the only text given to
+# eval is a checked name and a number.
 __terminay_define_command_defaults() {
 	local raw="\${TERMINAY_COMMAND_DEFAULTS-}"
 	builtin unset TERMINAY_COMMAND_DEFAULTS
 	[ -n "$raw" ] || return 0
-	local rs=$'\\x1e' us=$'\\x1f' pattern='^[A-Za-z0-9_][A-Za-z0-9._-]*$'
+	local rs=$'\\x1e' us=$'\\x1f' gs=$'\\x1d' pattern='^[A-Za-z0-9_][A-Za-z0-9._-]*$'
+	local exception_pattern='^([A-Za-z0-9][A-Za-z0-9._:-]*|--[A-Za-z0-9][A-Za-z0-9-]*)$'
 	local rest="$raw$rs" record fields name arg index valid
-	local -a args
+	local -a args exceptions
 	while [ -n "$rest" ]; do
 		record=\${rest%%"$rs"*}
 		rest=\${rest#*"$rs"}
@@ -76,16 +90,25 @@ __terminay_define_command_defaults() {
 		[[ $name =~ $pattern ]] || continue
 		fields=\${record#*"$us"}$us
 		args=()
+		exceptions=()
 		valid=1
 		while [ -n "$fields" ]; do
 			arg=\${fields%%"$us"*}
 			fields=\${fields#*"$us"}
 			case $arg in
+			"$gs"*)
+				arg=\${arg#"$gs"}
+				if [[ $arg =~ $exception_pattern ]]; then
+					exceptions[\${#exceptions[@]}]=$arg
+				else
+					valid=0
+				fi
+				;;
 			-*) args[\${#args[@]}]=$arg ;;
 			*) valid=0 ;;
 			esac
 		done
-		[ "$valid" = 1 ] || continue
+		[ "$valid" = 1 ] && [ \${#args[@]} -gt 0 ] || continue
 		# The user's own alias or function of that name wins.
 		case $(builtin type -t "$name" 2>/dev/null) in
 		alias | function | builtin | keyword) continue ;;
@@ -93,6 +116,7 @@ __terminay_define_command_defaults() {
 		index=\${#__terminay_command_default_names[@]}
 		__terminay_command_default_names[$index]=$name
 		eval "__terminay_command_default_args_\${index}=(\\"\\\${args[@]}\\")"
+		eval "__terminay_command_default_except_\${index}=(\\\${exceptions[@]+\\"\\\${exceptions[@]}\\"})"
 		eval "$name() { __terminay_run_command_default $index \\"\\$@\\"; }" 2>/dev/null
 	done
 	return 0
@@ -113,17 +137,33 @@ set -g __terminay_shell_integration_ran 1
 set -e TERMINAY_SHELL_INTEGRATION
 
 # Runs a command default: the command found on PATH, never a function, with
-# the default's flags before the user's arguments.
+# the default's flags before the user's arguments, unless the first argument
+# is one of the default's exceptions (ADR-0183).
 function __terminay_run_command_default
     set -l index $argv[1]
     string match -qr '^[0-9]+$' -- "$index"; or return 127
     set -l name $__terminay_command_default_names[(math $index + 1)]
     set -l defaults __terminay_command_default_args_$index
-    command $name $$defaults $argv[2..-1]
+    set -l exceptions __terminay_command_default_except_$index
+    set -l flags $$defaults
+    if set -q argv[2]
+        for exception in $$exceptions
+            if test "$argv[2]" = "$exception"
+                set flags
+                break
+            end
+            if string match -q -- '--*' "$exception"; and string match -q -- "$exception=*" "$argv[2]"
+                set flags
+                break
+            end
+        end
+    end
+    command $name $flags $argv[2..-1]
 end
 
 # Reads TERMINAY_COMMAND_DEFAULTS: records split by ASCII RS, and in each the
-# command then its flags split by ASCII US. Values are only ever used as data.
+# command, its flags, then its exceptions marked by a leading ASCII GS, split
+# by ASCII US. Values are only ever used as data.
 function __terminay_define_command_defaults
     set -l raw "$TERMINAY_COMMAND_DEFAULTS"
     set -e TERMINAY_COMMAND_DEFAULTS
@@ -135,16 +175,31 @@ function __terminay_define_command_defaults
         set -l name $fields[1]
         string match -qr '^[A-Za-z0-9_][A-Za-z0-9._-]*$' -- "$name"; or continue
         set -l valid 1
+        set -l defaults
+        set -l exceptions
         for arg in $fields[2..-1]
-            string match -q -- '-*' "$arg"; or set valid 0
+            if string match -q -- \\x1d'*' "$arg"
+                set -l exception (string sub -s 2 -- "$arg")
+                if string match -qr '^([A-Za-z0-9][A-Za-z0-9._:-]*|--[A-Za-z0-9][A-Za-z0-9-]*)$' -- "$exception"
+                    set -a exceptions $exception
+                else
+                    set valid 0
+                end
+            else if string match -q -- '-*' "$arg"
+                set -a defaults $arg
+            else
+                set valid 0
+            end
         end
         test $valid = 1; or continue
+        set -q defaults[1]; or continue
         # The user's own function of that name wins.
         functions -q -- $name; and continue
         contains -- $name (builtin --names); and continue
         set -l index (count $__terminay_command_default_names)
         set -ga __terminay_command_default_names $name
-        set -g __terminay_command_default_args_$index $fields[2..-1]
+        set -g __terminay_command_default_args_$index $defaults
+        set -g __terminay_command_default_except_$index $exceptions
         function $name --inherit-variable index
             __terminay_run_command_default $index $argv
         end
@@ -168,31 +223,48 @@ $__terminayRaw = $env:TERMINAY_COMMAND_DEFAULTS
 Remove-Item -Path Env:TERMINAY_COMMAND_DEFAULTS, Env:TERMINAY_SHELL_INTEGRATION -ErrorAction SilentlyContinue
 
 # Reads the command defaults: records split by ASCII RS, and in each the
-# command then its flags split by ASCII US. Each becomes a function that runs
-# the application found on PATH, never an alias or function, with the
-# default's flags before the user's arguments. Values are only used as data.
+# command, its flags, then its exceptions marked by a leading ASCII GS, split
+# by ASCII US. Each becomes a function that runs the application found on
+# PATH, never an alias or function, with the default's flags before the
+# user's arguments unless the first argument is one of the exceptions
+# (ADR-0183). Values are only used as data.
 if ($__terminayRaw) {
 	foreach ($__terminayRecord in $__terminayRaw.Split([char]0x1e)) {
 		$__terminayFields = $__terminayRecord.Split([char]0x1f)
 		if ($__terminayFields.Count -lt 2) { continue }
 		$__terminayName = $__terminayFields[0]
 		if ($__terminayName -cnotmatch '^[A-Za-z0-9_][A-Za-z0-9._-]*$') { continue }
-		$__terminayDefaults = @($__terminayFields[1..($__terminayFields.Count - 1)])
+		$__terminayRest = @($__terminayFields[1..($__terminayFields.Count - 1)])
+		$__terminayMark = [string][char]0x1d
+		$__terminayDefaults = @($__terminayRest | Where-Object { -not $_.StartsWith($__terminayMark, [StringComparison]::Ordinal) })
+		$__terminayExceptions = @($__terminayRest | Where-Object { $_.StartsWith($__terminayMark, [StringComparison]::Ordinal) } | ForEach-Object { $_.Substring(1) })
+		if ($__terminayDefaults.Count -eq 0) { continue }
 		if (@($__terminayDefaults | Where-Object { -not $_.StartsWith('-') }).Count -gt 0) { continue }
+		if (@($__terminayExceptions | Where-Object { $_ -cnotmatch '^([A-Za-z0-9][A-Za-z0-9._:-]*|--[A-Za-z0-9][A-Za-z0-9-]*)$' }).Count -gt 0) { continue }
 		# The user's own alias or function of that name wins.
 		if (Get-Command -Name $__terminayName -CommandType Alias, Function, Cmdlet -ErrorAction SilentlyContinue) { continue }
 		$__terminayFunction = & {
-			param($Name, $Defaults)
+			param($Name, $Defaults, $Exceptions)
 			{
 				$application = Get-Command -Name $Name -CommandType Application, ExternalScript -ErrorAction Stop |
 					Select-Object -First 1
-				& $application @Defaults @args
+				$flags = $Defaults
+				if ($args.Count -gt 0) {
+					$first = [string]$args[0]
+					foreach ($exception in $Exceptions) {
+						if ($first -ceq $exception -or ($exception.StartsWith('--', [StringComparison]::Ordinal) -and $first.StartsWith("$exception=", [StringComparison]::Ordinal))) {
+							$flags = @()
+							break
+						}
+					}
+				}
+				& $application @flags @args
 			}.GetNewClosure()
-		} $__terminayName $__terminayDefaults
+		} $__terminayName $__terminayDefaults $__terminayExceptions
 		Set-Item -Path "Function:global:$__terminayName" -Value $__terminayFunction
 	}
 }
-Remove-Variable -Name __terminayRaw, __terminayRecord, __terminayFields, __terminayName, __terminayDefaults, __terminayFunction -ErrorAction SilentlyContinue
+Remove-Variable -Name __terminayRaw, __terminayRecord, __terminayFields, __terminayName, __terminayRest, __terminayMark, __terminayDefaults, __terminayExceptions, __terminayFunction -ErrorAction SilentlyContinue
 `,
 	/** `zsh/.zshenv` */
 	zshEnv: `# Terminay shell integration for zsh (ADR-0082). Terminay starts zsh with
@@ -247,41 +319,66 @@ fi
 typeset -ga __terminay_command_default_names
 
 # Runs a command default: the command found on PATH, never a function or
-# alias, with the default's flags before the user's arguments.
+# alias, with the default's flags before the user's arguments, unless the
+# first argument is one of the default's exceptions (ADR-0183).
 __terminay_run_command_default() {
 	builtin emulate -L zsh
 	local index=$1
 	shift
 	[[ $index == <-> ]] || return 127
-	local -a defaults
+	local -a defaults exceptions
+	local exception
 	defaults=("\${(@P)\${:-__terminay_command_default_args_$index}}")
+	exceptions=("\${(@P)\${:-__terminay_command_default_except_$index}}")
+	if (( $# )); then
+		for exception in "\${exceptions[@]}"; do
+			if [[ $1 == "$exception" || ( $exception == --* && $1 == "$exception="* ) ]]; then
+				defaults=()
+				break
+			fi
+		done
+	fi
 	command "\${__terminay_command_default_names[index + 1]}" "\${defaults[@]}" "$@"
 }
 
 # Reads TERMINAY_COMMAND_DEFAULTS: records split by ASCII RS, and in each the
-# command then its flags split by ASCII US. Values are only ever used as data.
+# command, its flags, then its exceptions marked by a leading ASCII GS, split
+# by ASCII US. Values are only ever used as data.
 () {
 	builtin emulate -L zsh
 	local raw=\${TERMINAY_COMMAND_DEFAULTS-}
 	builtin unset TERMINAY_COMMAND_DEFAULTS
 	[[ -n $raw ]] || return 0
-	local rs=$'\\x1e' us=$'\\x1f' record name arg
-	local -a fields
+	local rs=$'\\x1e' us=$'\\x1f' gs=$'\\x1d' record name arg
+	local -a fields args exceptions
 	local -i index
 	for record in "\${(@ps:$rs:)raw}"; do
 		fields=("\${(@ps:$us:)record}")
 		(( \${#fields} > 1 )) || continue
 		name=$fields[1]
 		[[ $name =~ '^[A-Za-z0-9_][A-Za-z0-9._-]*$' ]] || continue
+		args=()
+		exceptions=()
 		for arg in "\${(@)fields[2,-1]}"; do
-			[[ $arg == -* ]] || continue 2
+			if [[ $arg == \${gs}* ]]; then
+				arg=\${arg#$gs}
+				[[ $arg =~ '^([A-Za-z0-9][A-Za-z0-9._:-]*|--[A-Za-z0-9][A-Za-z0-9-]*)$' ]] || continue 2
+				exceptions+=("$arg")
+			elif [[ $arg == -* ]]; then
+				args+=("$arg")
+			else
+				continue 2
+			fi
 		done
+		(( \${#args} )) || continue
 		# The user's own alias or function of that name wins.
 		(( \${+aliases[$name]} || \${+functions[$name]} || \${+builtins[$name]} )) && continue
 		index=\${#__terminay_command_default_names}
 		__terminay_command_default_names+=("$name")
 		typeset -ga "__terminay_command_default_args_$index"
-		set -A "__terminay_command_default_args_$index" "\${(@)fields[2,-1]}"
+		set -A "__terminay_command_default_args_$index" "\${(@)args}"
+		typeset -ga "__terminay_command_default_except_$index"
+		set -A "__terminay_command_default_except_$index" "\${(@)exceptions}"
 		functions[$name]="__terminay_run_command_default $index \\"\\$@\\""
 	done
 }
