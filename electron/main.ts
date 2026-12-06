@@ -6236,6 +6236,7 @@ const handleBeforeQuit = createGracefulQuitHandler({
 			diagnostics: desktopDiagnostics,
 			endTerminals: endTerminalsOnQuit,
 			mcpHost,
+			recordings: recordingService,
 			remoteExposure: desktopRemoteExposure,
 			terminalAuthority: serverTerminalAuthority,
 		}),

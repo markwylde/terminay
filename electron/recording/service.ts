@@ -101,6 +101,15 @@ type ActiveRecording = {
   stream: WriteStream
 }
 
+/** Resolves once a cast stream has closed and flushed. A stream that already
+ * closed resolves at once; one that never closes is bounded by the caller. */
+function waitForStreamClose(stream: WriteStream): Promise<void> {
+  if (stream.closed) return Promise.resolve()
+  return new Promise((resolve) => {
+    stream.once('close', () => resolve())
+  })
+}
+
 const SENSITIVE_OUTPUT_PATTERN =
   /\b(password|passphrase|secret|token|api[-_\s]?key|private[-_\s]?key|otp|verification code|sudo)\b[^\r\n]*[:?]?\s*$/i
 const RECORDING_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/
@@ -409,6 +418,21 @@ export class TerminalRecordingService {
     const state = this.toState(active, active.errorMessage ? 'failed' : 'idle')
     this.options.onStateChanged?.(state)
     return state
+  }
+
+  /** Finalize every active recording as interrupted and flush its cast. The
+   * host is quitting, so a recording still being written cannot continue: it is
+   * marked interrupted, and its buffered tail is waited onto disk before the
+   * process exits. Idempotent with finalize. */
+  async shutdown(): Promise<void> {
+    const closing: Promise<void>[] = []
+    for (const sessionId of [...this.activeRecordings.keys()]) {
+      const active = this.activeRecordings.get(sessionId)
+      if (!active) continue
+      closing.push(waitForStreamClose(active.stream))
+      this.finalize(sessionId, null, null, 'interrupted')
+    }
+    await Promise.all(closing)
   }
 
   async listRecordings(): Promise<TerminalRecordingListItem[]> {

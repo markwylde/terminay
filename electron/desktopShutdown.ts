@@ -10,6 +10,11 @@ export interface DesktopShutdownServices {
 	readonly remoteExposure: {
 		shutdown(): Promise<unknown> | unknown;
 	} | null;
+	/** The desktop host's own recording writer, finalized on quit so a cast
+	 * still being written is not left unfinalized. */
+	readonly recordings: {
+		shutdown(): Promise<unknown> | unknown;
+	} | null;
 	readonly terminalAuthority: {
 		endAllTerminalSessions(): Promise<void>;
 		shutdown(): Promise<unknown> | unknown;
@@ -69,6 +74,10 @@ export async function runDesktopShutdown(
 	for (const stop of stops) {
 		if (stop.status === 'rejected') failures.push(stop.reason);
 	}
+	// Terminals and the other services have stopped, so any exit events that
+	// finalize a recording have fired. A recording still being written was cut
+	// short: finalize it as interrupted and flush its tail before the quit.
+	await attempt(() => services.recordings?.shutdown());
 	// Recording is itself attempted, so one failure cannot hide the others.
 	const recorded = [...failures].flatMap((error) =>
 		error instanceof AggregateError ? error.errors : [error],
