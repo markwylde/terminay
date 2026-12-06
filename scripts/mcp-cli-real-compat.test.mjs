@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { removeWorkDirectory } from './mcp-cli-real-cleanup.mjs'
 
 const workDirectory = await mkdtemp(join(tmpdir(), 'terminay-real-mcp-clients-'))
 const homeDirectory = join(workDirectory, 'home')
 const bundlePath = join(workDirectory, 'mcp-install.mjs')
+// Clients run from here rather than from HOME, so project-scoped config never
+// aliases user config, and any child they leave is traceable to the work directory.
+const clientDirectory = join(workDirectory, 'cwd')
 
 const clients = [
   { id: 'claudeCode', binary: 'claude', listArgs: ['mcp', 'list'] },
@@ -25,6 +29,7 @@ const clients = [
 ]
 
 try {
+  await mkdir(clientDirectory, { recursive: true })
   execFileSync('esbuild', [
     'extensions/builtin-agents/src/mcp/index.ts',
     '--bundle',
@@ -75,7 +80,9 @@ try {
 
   await assertAntigravityPassesTerminalEnvironment(installMcpAgent)
 } finally {
-  await rm(workDirectory, { recursive: true, force: true })
+  // A client can leave children writing here after it exits (#953). Cleanup
+  // ends them and warns on anything left; the assertions decide the result.
+  await removeWorkDirectory(workDirectory)
 }
 
 /**
@@ -130,13 +137,14 @@ async function assertAntigravityPassesTerminalEnvironment(installMcpAgent) {
 
 function runClient(binary, args, timeout) {
   const result = spawnSync(binary, args, {
+    cwd: clientDirectory,
     encoding: 'utf8',
     env: { ...process.env, HOME: homeDirectory, NO_COLOR: '1', TERM: 'dumb' },
     maxBuffer: 1024 * 1024,
     timeout,
   })
   return {
-    output: `${result.stdout ?? ''}\n${result.stderr ?? ''}`.trim(),
+    output: `${result.stdout ?? ''}\n${result.stderr ?? ''}\n${result.error && result.error.code !== 'ETIMEDOUT' ? String(result.error) : ''}`.trim(),
     status: result.status,
     timedOut: result.error?.code === 'ETIMEDOUT',
   }
