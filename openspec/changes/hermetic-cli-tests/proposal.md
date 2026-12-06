@@ -24,11 +24,16 @@ the code under test.
   consistently with `resolveContext`: an explicit root the caller supplies wins,
   then the environment, then `/`. An empty or relative environment value is
   treated as unset.
-- The override is **ignored when the effective user is root**, so a root process
-  that inherits the variable (through `sudo -E`, an `env_keep` entry, a root
-  shell, or a CI container) cannot be steered at a tree someone else can write.
-  Because a system-scope install needs root, this also means `daemon install`
-  never writes an installation outside the real `/`.
+- The override is **ignored when the user the command runs as is root** (by real
+  or effective uid), so a root process that inherits the variable (through
+  `sudo -E`, an `env_keep` entry, a root shell, or a CI container) cannot be
+  steered at a tree someone else can write.
+- A command that **changes a service's state** — `start`, `stop`, `upgrade`,
+  `uninstall`, `reset-identity` — **refuses a root relocated by the
+  environment**, because it would read the relocated installation's record and
+  drive the machine's real unit at the same time. Read-only locating still works,
+  and `daemon install` is unaffected: it resolves its own layout and never
+  consults the override.
 - The CLI test harnesses set `TERMINAY_SYSTEM_ROOT` to a temporary root, so
   every in-process and spawned-binary test is isolated from the host's real
   install. A regression test covers the resolver's precedence — an explicit root

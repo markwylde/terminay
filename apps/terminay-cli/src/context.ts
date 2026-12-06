@@ -169,26 +169,80 @@ export interface ResolveForegroundOptions extends ResolveContextOptions {
 }
 
 /**
+ * Whether this process runs as root, by either uid.
+ *
+ * A root process that inherits `TERMINAY_SYSTEM_ROOT` must never be steered at
+ * a tree someone else can write, where it could execute that tree's runtime or
+ * uninstall the data root that tree names. Real and effective uid are both
+ * checked so a process that is root by either is treated as root.
+ */
+function invokingUserIsRoot(): boolean {
+	return process.getuid?.() === 0 || process.geteuid?.() === 0;
+}
+
+/**
+ * The system-scope root the environment asks for, or `undefined`.
+ *
+ * Honoured only when `TERMINAY_SYSTEM_ROOT` is an absolute path and the caller
+ * is not root. An empty or relative value is treated as unset, so a mis-set
+ * variable can never silently root the layout at the working directory. The
+ * `isRoot` default is a parameter so the rule is testable without running the
+ * tests as root.
+ */
+export function systemRootOverride(
+	env: Readonly<Record<string, string | undefined>> = process.env,
+	isRoot: boolean = invokingUserIsRoot(),
+): string | undefined {
+	const value = env.TERMINAY_SYSTEM_ROOT;
+	if (value === undefined || !isAbsolute(value) || isRoot) return undefined;
+	return value;
+}
+
+/**
  * The root the system-scope layout is read from.
  *
- * An explicit root wins. Otherwise the environment may relocate it with
- * `TERMINAY_SYSTEM_ROOT`, but only for a caller that is not root and only when
- * the value is an absolute path. A root process that inherits the variable must
- * never be steered at a tree someone else can write, where it would execute that
- * tree's runtime or uninstall the data root that tree names; and an empty or
- * relative value must never silently root the layout at the working directory.
- * `undefined` leaves `installLayout`'s `/` default in place. Root is the same
- * real uid the approval-socket drop uses (`socket.ts`), and the uid is a
- * parameter so the rule is testable without running the tests as root.
+ * An explicit root wins; otherwise the environment's override; `undefined`
+ * leaves `installLayout`'s `/` default in place.
  */
 export function resolveSystemRoot(
 	options: Pick<ResolveContextOptions, 'systemRoot' | 'env'>,
-	uid: number | undefined = process.getuid?.(),
+	isRoot: boolean = invokingUserIsRoot(),
 ): string | undefined {
 	if (options.systemRoot !== undefined) return options.systemRoot;
-	const value = (options.env ?? process.env).TERMINAY_SYSTEM_ROOT;
-	if (value === undefined || !isAbsolute(value) || uid === 0) return undefined;
-	return value;
+	return systemRootOverride(options.env ?? process.env, isRoot);
+}
+
+/** The commands that change a service's state, which a relocated root refuses. */
+const SERVICE_CHANGING_COMMANDS: readonly DaemonCommand[] = Object.freeze([
+	'start',
+	'stop',
+	'upgrade',
+	'uninstall',
+	'reset-identity',
+]);
+
+export class RelocatedRootError extends Error {}
+
+/**
+ * Refuse a command that changes a service's state when the environment
+ * relocates the system root.
+ *
+ * Such a command reads the relocated record but still drives the machine's real
+ * unit, so it would stop or remove one installation while acting on another.
+ * Read-only commands (`status`, `doctor`, `upgrade --check`) may still inspect a
+ * relocated root, and an explicit root a caller passes is not the environment's
+ * doing. The `isRoot` default is a parameter for the same reason as above.
+ */
+export function assertSystemRootNotRelocated(
+	command: DaemonCommand,
+	env: Readonly<Record<string, string | undefined>> = process.env,
+	isRoot: boolean = invokingUserIsRoot(),
+): void {
+	if (!SERVICE_CHANGING_COMMANDS.includes(command)) return;
+	if (systemRootOverride(env, isRoot) === undefined) return;
+	throw new RelocatedRootError(
+		`TERMINAY_SYSTEM_ROOT relocates the system install, so \`daemon ${command}\` would read one installation and drive another. Unset it to manage the installed service.`,
+	);
 }
 
 /**

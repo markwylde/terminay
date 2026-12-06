@@ -84,16 +84,17 @@ variable (`sudo -E`, an `env_keep` entry, a root shell, a CI container) and is
 pointed at a tree someone else can write could name a run-as account and a
 `current/bin/node` that `sendAsUser` then executes, or uninstall a `dataRoot`
 and prefix of the attacker's choosing. Ignoring the environment override when
-the user the command runs as is root removes that case: root always reads `/`.
-The rule is gated on the same real uid the approval-socket drop uses
-(`needsDrop = getuid() === 0 && runAs !== 'root'`), so the two checks can never
-disagree: whenever the CLI would execute a binary as another account, it has
-already ignored the override. A non-root operator who sets the variable gains
-nothing, because that drop never happens for them. The explicit `systemRoot`
-option stays honoured for every uid, because only in-process callers (tests)
-supply it and it is not inheritable. This is deliberately narrower than the
-trust extended to `TERMINAY_DATA_ROOT`, which applies only to the foreground
-server when nothing is installed.
+the command runs as root — by real or effective uid — removes that case: root
+always reads `/`. Real uid is the boundary the approval-socket drop uses
+(`needsDrop = getuid() === 0 && runAs !== 'root'`), and effective uid 0 is
+treated as root too, since a process that is root in effect can do root's work;
+either being 0 means the override is ignored, so the two checks can never
+disagree in the direction that matters. A non-root operator who sets the
+variable gains nothing, because that drop never happens for them. The explicit
+`systemRoot` option stays honoured for every uid, because only in-process
+callers (tests) supply it and it is not inheritable. This is deliberately
+narrower than the trust extended to `TERMINAY_DATA_ROOT`, which applies only to
+the foreground server when nothing is installed.
 
 **Decision 4 — Tests set the environment; both the resolver and a call site are
 tested.**
@@ -115,19 +116,25 @@ what fails if a resolve stops honouring the environment. CI runs the suite as
 root in a container with no install, so the explicit-option and resolver tests
 hold there and the environment test reports skipped.
 
-**Decision 5 — The override changes what is read, not what systemd drives.**
+**Decision 5 — State-changing commands refuse a relocated root.**
 
-`systemctl` still addresses the machine's real systemd. A relocated record is
-read beside the real unit's state, so `status` may report a relocated version
-next to the real unit's up/down. That is expected for a test seam and is why the
-override is aimed at locating an install rather than at a running service.
+A command that changes a service's state reads the relocated record's `dataRoot`
+and prefix but still drives the machine's real unit through `systemctl`: an
+`uninstall` would stop and disable the real service and then delete the
+relocated files, and `reset-identity` would rotate the relocated identity but
+restart the real service. Refusing `start`, `stop`, `upgrade`, `uninstall`, and
+`reset-identity` when the environment relocated the root keeps the override to
+locating and reading, which is all the tests need. Read-only commands (`status`,
+`doctor`, `upgrade --check`) still inspect the relocated install, and an explicit
+root a caller supplies is not refused because it is not the environment's doing.
+The alternative — documenting the two-install behaviour — was rejected: a
+footgun an operator can trigger is worth a refusal, not a paragraph.
 
 ## Risks / Trade-offs
 
-- [An operator sets `TERMINAY_SYSTEM_ROOT` and the CLI reads a different tree
-  than the installed service] → The variable is inert unless set; when set it is
-  the operator's deliberate choice, and the CLI reports the resolved scope in
-  `status` and `doctor`.
+- [An operator sets `TERMINAY_SYSTEM_ROOT` and a command acts on two installs] →
+  State-changing commands refuse a relocated root (Decision 5), so the variable
+  can only be used for read-only locating.
 - [A root test container relies on the environment override and instead ignores
   it] → CI containers have no install, so resolving `/` finds nothing and the
   foreground tests pass; the resolver test asserts the ignore-root behaviour

@@ -4,9 +4,10 @@
 
 ## 2. Fix resolution
 
-- [x] 2.1 Add an exported resolver in `src/context.ts` that returns the system root: the explicit `systemRoot` when given, else `TERMINAY_SYSTEM_ROOT` when it is an absolute path and the uid (passed as a parameter; the same real uid the approval-socket drop uses) is not 0, else `undefined` (which leaves `installLayout`'s `/` default). Verified: a unit test drives it with an injected uid and covers explicit-over-environment, absolute-over-empty-and-relative, and root-ignores-the-environment.
+- [x] 2.1 Add an exported resolver in `src/context.ts` that returns the system root: the explicit `systemRoot` when given, else `TERMINAY_SYSTEM_ROOT` when it is an absolute path and the user the command runs as is not root by real or effective uid (passed as a parameter), else `undefined` (which leaves `installLayout`'s `/` default). Verified: a unit test drives it with an injected root flag and covers explicit-over-environment, absolute-over-empty-and-relative, and root-ignores-the-environment.
 - [x] 2.2 In `resolveContext`, compute the root with the resolver from the effective env (`options.env ?? process.env`) and pass it to `installLayout`. Verified: `npm run typecheck` passes and the existing resolve tests are unchanged.
-- [x] 2.3 In `resolveForeground`, use the same resolver, so the `systemRoot` option it advertises is honoured. Verified: a resolve with an explicit populated temp root finds that system install.
+- [x] 2.3 In `resolveForeground`, use the same resolver, so the `systemRoot` option it advertises is honoured, asserted with an explicit root rather than only through the environment. Verified: a resolve with an explicit populated temp root finds that system install and a resolve with an explicit empty root leaves a foreground server.
+- [x] 2.4 Add `assertSystemRootNotRelocated` and call it from `src/cli.ts`, so `start`, `stop`, `upgrade`, `uninstall`, and `reset-identity` refuse a root relocated by the environment and name the variable. Verified: a unit test and a spawned-binary test both see the refusal.
 
 ## 3. Isolate the tests
 
@@ -18,11 +19,12 @@
 - [x] 4.1 Add a test for the resolver: explicit beats environment; an absolute environment value is honoured for a non-root uid; an empty or relative value and a root uid are treated as unset. Verified: it fails if any rule is dropped.
 - [x] 4.2 Add a resolve test that records a system install under a temp root and asserts the explicit root reads it, and that an explicit empty root leaves the system scope uninstalled. Verified: it touches no path under `/`, so it passes on a host with or without a real install.
 - [x] 4.3 Add an environment-based resolve test — skipped when the suite runs as root — that sets `TERMINAY_SYSTEM_ROOT` and asserts `resolveContext` reads the relocated install and `resolveForeground` finds a foreground server when the relocated root is empty. Verified: on a host with a real install it fails if a resolve stops honouring the variable.
+- [x] 4.4 Add a test for the refusal: a unit test over the state-changing and read-only commands, and a spawned-binary test — skipped when the suite runs as root — that runs `daemon uninstall` with the variable set and asserts the refusal message. Verified: both fail if the guard is removed.
 
 ## 5. Documentation
 
 - [x] 5.1 Correct the `src/layout.ts` comment that says the binary never supplies a system root. Verified: the comment matches how the root is now resolved.
-- [x] 5.2 Document `TERMINAY_SYSTEM_ROOT` in `apps/terminay-cli/README.md`. Verified: the README names the variable, its default, that root ignores it, and that lifecycle commands still drive the machine's real unit.
+- [x] 5.2 Document `TERMINAY_SYSTEM_ROOT` in `apps/terminay-cli/README.md`. Verified: the README names the variable, its default, that root ignores it, and that state-changing commands refuse a relocated root.
 
 ## 6. Verify
 
@@ -32,5 +34,5 @@
 
 ## 7. Pull request and CI
 
-- [ ] 7.1 Commit, push branch `issue-787-hermetic-cli-tests` to `origin`, and open a pull request with `tea` linking the change and closing #787. Verified: the PR exists on Gitea with the reproduction before/after in its body.
+- [x] 7.1 Commit, push branch `issue-787-hermetic-cli-tests` to `origin`, and open a pull request with `tea` linking the change and closing #787. Verified: PR #952 exists on Gitea with the reproduction before/after in its body.
 - [ ] 7.2 Wait for every status on the PR head SHA with `~/work/terminay-bin/pr-wait-ci.sh`. Verified: every status is `success` or `skipped` (an empty list is not success), and the branch has no merge conflict with `origin/main`.

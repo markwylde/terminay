@@ -16,8 +16,10 @@ import {
 } from '../dist/commands/pairing.js';
 import {
 	assertNotContainerManaged,
+	assertSystemRootNotRelocated,
 	ContainerManagedError,
 	NotInstalledError,
+	RelocatedRootError,
 	resolveContext,
 	resolveForeground,
 	resolveSystemRoot,
@@ -388,32 +390,61 @@ test('the system root is explicit, then an absolute non-root environment, then u
 	const environment = { TERMINAY_SYSTEM_ROOT: '/tmp/relocated-terminay' };
 	// The explicit root a caller supplies always wins.
 	assert.equal(
-		resolveSystemRoot({ systemRoot: '/tmp/explicit', env: environment }, 1000),
+		resolveSystemRoot({ systemRoot: '/tmp/explicit', env: environment }, false),
 		'/tmp/explicit',
 	);
 	// An absolute environment value relocates for a caller that is not root.
 	assert.equal(
-		resolveSystemRoot({ env: environment }, 1000),
+		resolveSystemRoot({ env: environment }, false),
 		'/tmp/relocated-terminay',
 	);
 	// Empty and relative values are unset, never rooted at the working directory.
 	assert.equal(
-		resolveSystemRoot({ env: { TERMINAY_SYSTEM_ROOT: '' } }, 1000),
+		resolveSystemRoot({ env: { TERMINAY_SYSTEM_ROOT: '' } }, false),
 		undefined,
 	);
 	assert.equal(
-		resolveSystemRoot({ env: { TERMINAY_SYSTEM_ROOT: 'opt/terminay' } }, 1000),
+		resolveSystemRoot({ env: { TERMINAY_SYSTEM_ROOT: 'opt/terminay' } }, false),
 		undefined,
 	);
 	// A root caller ignores the environment, so it cannot be pointed at a tree
 	// someone else can write; the explicit in-process option still applies.
-	assert.equal(resolveSystemRoot({ env: environment }, 0), undefined);
+	assert.equal(resolveSystemRoot({ env: environment }, true), undefined);
 	assert.equal(
-		resolveSystemRoot({ systemRoot: '/tmp/explicit', env: environment }, 0),
+		resolveSystemRoot({ systemRoot: '/tmp/explicit', env: environment }, true),
 		'/tmp/explicit',
 	);
 	// Nothing set leaves installLayout's `/` default in place.
-	assert.equal(resolveSystemRoot({ env: {} }, 1000), undefined);
+	assert.equal(resolveSystemRoot({ env: {} }, false), undefined);
+});
+
+test('a state-changing command refuses a relocated system root, a read-only one does not', () => {
+	const env = { TERMINAY_SYSTEM_ROOT: '/tmp/relocated-terminay' };
+	for (const command of [
+		'start',
+		'stop',
+		'upgrade',
+		'uninstall',
+		'reset-identity',
+	])
+		assert.throws(
+			() => assertSystemRootNotRelocated(command, env, false),
+			RelocatedRootError,
+			command,
+		);
+	for (const command of ['status', 'doctor', 'qr-code'])
+		assert.doesNotThrow(
+			() => assertSystemRootNotRelocated(command, env, false),
+			command,
+		);
+	// Without the variable, and as root, nothing is refused.
+	assert.doesNotThrow(() =>
+		assertSystemRootNotRelocated('uninstall', {}, false),
+	);
+	assert.doesNotThrow(
+		() => assertSystemRootNotRelocated('uninstall', env, true),
+		'a root caller ignores the variable',
+	);
 });
 
 test('an explicit system root is read, and an empty one leaves the system scope uninstalled', async () => {
@@ -459,6 +490,28 @@ test('an explicit system root is read, and an empty one leaves the system scope 
 				}),
 			(error) => error instanceof NotInstalledError,
 		);
+		// resolveForeground honours the same explicit root: the populated root
+		// holds a record, and the empty root leaves a foreground server.
+		assert.equal(
+			await resolveForeground({
+				command: 'status',
+				options: OPTIONS,
+				home,
+				systemRoot,
+				env: { PATH: process.env.PATH },
+				write: () => undefined,
+			}),
+			undefined,
+		);
+		const foreground = await resolveForeground({
+			command: 'status',
+			options: OPTIONS,
+			home,
+			systemRoot: empty,
+			env: { PATH: process.env.PATH, TERMINAY_DATA_ROOT: join(home, 'data') },
+			write: () => undefined,
+		});
+		assert.ok(foreground !== undefined);
 	} finally {
 		for (const directory of [home, systemRoot, empty])
 			await rm(directory, { recursive: true, force: true });
@@ -639,6 +692,26 @@ test('the binary reaches a foreground server with no systemd, no install, and no
 			(error) => error,
 		);
 		assert.equal(start.code, 1);
+	});
+});
+
+test('the binary refuses a lifecycle command when TERMINAY_SYSTEM_ROOT is set', {
+	skip: IS_ROOT && 'root ignores the override by design',
+}, async () => {
+	await withForeground(undefined, async ({ home, env }) => {
+		const failure = await execFileAsync(
+			process.execPath,
+			[CLI, 'daemon', 'uninstall'],
+			{ env: { ...env, HOME: home } },
+		).then(
+			() => undefined,
+			(error) => error,
+		);
+		assert.equal(failure.code, 1);
+		assert.match(
+			failure.stderr,
+			/TERMINAY_SYSTEM_ROOT relocates the system install/u,
+		);
 	});
 });
 

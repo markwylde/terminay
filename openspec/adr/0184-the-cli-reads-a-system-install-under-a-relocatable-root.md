@@ -42,19 +42,22 @@ part of the install path, and a system-scope install still needs root.
 
 The environment value is honoured only when it is an absolute path; an empty or
 relative value is treated as unset, so a mis-set variable cannot silently root
-the layout at the current directory. A process running as root ignores the
-environment override entirely and always resolves `/`. That closes the
-confused-deputy case: a root process that inherits the variable (`sudo -E`, an
-`env_keep` entry, a root shell, a CI container) cannot be pointed at a tree
-someone else can write, where it would execute that tree's `current/bin/node` as
-the run-as account, or uninstall the `dataRoot` that tree names. The rule is
-gated on the same real uid the approval-socket drop uses
-(`getuid() === 0 && runAs !== 'root'`), so the two checks cannot disagree:
-whenever the CLI would execute a binary as another account, it has already
-ignored the override. A non-root operator who sets the variable gains no
-privilege, because that drop never happens for them. The explicit option stays
-honoured for every uid, because only in-process callers supply it and it is not
-inheritable.
+the layout at the current directory. A command that changes a service's state —
+`start`, `stop`, `upgrade`, `uninstall`, `reset-identity` — refuses a root the
+environment relocated and names the variable, because it would read the
+relocated record but drive the machine's real unit. Read-only commands still
+inspect the relocated install. A process running as root, by real or effective
+uid, ignores the environment override entirely and always resolves `/`. That
+closes the confused-deputy case: a root process that inherits the variable
+(`sudo -E`, an `env_keep` entry, a root shell, a CI container) cannot be pointed
+at a tree someone else can write, where it would execute that tree's
+`current/bin/node` as the run-as account, or uninstall the `dataRoot` that tree
+names. Real uid is the boundary the approval-socket drop uses
+(`getuid() === 0 && runAs !== 'root'`), and effective uid 0 is treated as root
+too, so the two checks cannot disagree in the direction that matters. A non-root
+operator who sets the variable gains no privilege, because that drop never
+happens for them. The explicit option stays honoured for every uid, because only
+in-process callers supply it and it is not inheritable.
 
 Tests set `TERMINAY_SYSTEM_ROOT` in the environment they thread into both
 in-process calls and spawned binaries, which is why the environment is the
@@ -76,13 +79,10 @@ passing `systemRoot` explicitly, and that value still wins.
   default `/` keeps it inert unless set. `status` and `doctor` report the
   resolved scope, not the root, so a deliberately relocated root is the
   operator's own doing.
-- The override does not change what `systemctl` drives: a relocated record is
-  read beside the real unit's state, which is why it is aimed at locating an
-  install rather than at a running service.
+- The override is a relocation of what is read, not of what is managed: a
+  command that changes a service's state refuses a relocated root instead of
+  reading one installation and driving the machine's real unit.
 - A future resolution path that forgets the resolver reads the real root and
   leaves the suite non-hermetic again. An env-based resolve test catches that on
   a host with a real install, where a forgotten seam is visible; a unit test of
   the resolver cannot, because it cannot see a missing call site.
-- The override is a relocation of what is read, not of what is managed: a
-  relocated record is read beside the machine's real unit, and a lifecycle
-  command still asks the real service manager to change the real unit.

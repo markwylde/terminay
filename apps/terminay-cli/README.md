@@ -145,11 +145,12 @@ absolute path:
 TERMINAY_SYSTEM_ROOT=/srv/terminay terminay daemon status --system
 ```
 
-It changes what a command reads, not what it manages. A lifecycle command —
-`start`, `stop`, `upgrade`, `uninstall` — still drives the machine's real
-systemd unit even with a relocated record, so use it to inspect a layout rooted
-elsewhere, not to manage a second installation; `daemon install` is unaffected
-and always writes `/opt/terminay`.
+It is for locating and reading, not for managing. A command that changes a
+service's state — `start`, `stop`, `upgrade`, `uninstall`, `reset-identity` —
+refuses to run when the root is relocated, because it would read one
+installation's record and drive the machine's real unit. Read-only commands
+(`status`, `doctor`, `upgrade --check`) still inspect the relocated install;
+`daemon install` is unaffected and always writes `/opt/terminay`.
 
 Root ignores it, so a privileged command always reads `/` and the variable can
 never point one at a tree someone else can write. An empty or relative value is

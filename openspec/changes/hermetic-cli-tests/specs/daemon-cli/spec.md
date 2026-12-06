@@ -2,7 +2,7 @@
 
 ### Requirement: Install layout
 
-The CLI SHALL install each server version under `<prefix>/versions/<version-or-revision>/` and SHALL point `<prefix>/current` at the active version through an atomically replaced symbolic link. `<prefix>` SHALL be `/opt/terminay` for system scope and `~/.local/share/terminay` for user scope. When locating an installed server, the CLI SHALL resolve the system-scope layout — the prefix, its versions directory and current link, its units, its environment file, its install record, and its default data root — under the root named by `TERMINAY_SYSTEM_ROOT` when that value is an absolute path and the user the command runs as is not root, and under `/` otherwise. A system root supplied by the caller SHALL take precedence over the environment. An empty or relative `TERMINAY_SYSTEM_ROOT` SHALL be treated as unset. Installed versions SHALL be immutable after verification; the CLI SHALL never edit files inside a versioned directory.
+The CLI SHALL install each server version under `<prefix>/versions/<version-or-revision>/` and SHALL point `<prefix>/current` at the active version through an atomically replaced symbolic link. `<prefix>` SHALL be `/opt/terminay` for system scope and `~/.local/share/terminay` for user scope. When locating an installed server, the CLI SHALL resolve the system-scope layout — the prefix, its versions directory and current link, its units, its environment file, its install record, and its default data root — under the root named by `TERMINAY_SYSTEM_ROOT` when that value is an absolute path and the user the command runs as is not root, and under `/` otherwise. A system root supplied by the caller SHALL take precedence over the environment. An empty or relative `TERMINAY_SYSTEM_ROOT` SHALL be treated as unset. A command that changes a service's state SHALL refuse a root relocated by the environment and SHALL name the variable, because it would read one installation and drive the machine's real unit. Installed versions SHALL be immutable after verification; the CLI SHALL never edit files inside a versioned directory.
 
 #### Scenario: Fresh install
 
@@ -40,3 +40,9 @@ The CLI SHALL install each server version under `<prefix>/versions/<version-or-r
 - **WHEN** `TERMINAY_SYSTEM_ROOT` names a directory and the user the command runs as is root
 - **THEN** the CLI resolves the system-scope layout under `/`
 - **AND** the named directory is not consulted
+
+#### Scenario: A state-changing command refuses a relocated root
+
+- **WHEN** `start`, `stop`, `upgrade`, `uninstall`, or `reset-identity` runs with `TERMINAY_SYSTEM_ROOT` set to an absolute directory and the user the command runs as is not root
+- **THEN** the command refuses, names the variable, and exits non-zero
+- **AND** reads no installation and drives no unit
