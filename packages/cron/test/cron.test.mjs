@@ -13,6 +13,7 @@ import {
 	nextOccurrences,
 	parseCron,
 	presetToCron,
+	previousOccurrence,
 	validateCron,
 	weekdaysAt,
 	weeklyAt,
@@ -426,6 +427,127 @@ test('preset builders produce expressions that round-trip', () => {
 	]) {
 		assert.throws(build, RangeError);
 	}
+});
+
+test('nextOccurrences stops at until without losing the occurrences before it', () => {
+	const from = new Date('2026-05-01T10:00:30Z');
+	assert.deepEqual(
+		iso(
+			nextOccurrences(
+				'* * * * *',
+				from,
+				10,
+				'UTC',
+				new Date('2026-05-01T10:03:00Z'),
+			),
+		),
+		[
+			'2026-05-01T10:01:00.000Z',
+			'2026-05-01T10:02:00.000Z',
+			'2026-05-01T10:03:00.000Z',
+		],
+	);
+	// An until before the first occurrence yields nothing.
+	assert.deepEqual(
+		nextOccurrences(
+			'0 * * * *',
+			from,
+			5,
+			'UTC',
+			new Date('2026-05-01T10:30:00Z'),
+		),
+		[],
+	);
+	// An until past the requested count changes nothing.
+	assert.deepEqual(
+		iso(
+			nextOccurrences(
+				'* * * * *',
+				from,
+				2,
+				'UTC',
+				new Date('2026-05-02T00:00:00Z'),
+			),
+		),
+		['2026-05-01T10:01:00.000Z', '2026-05-01T10:02:00.000Z'],
+	);
+	assert.throws(
+		() => nextOccurrences('* * * * *', from, 1, 'UTC', new Date(Number.NaN)),
+		TypeError,
+	);
+});
+
+test('finds the previous occurrence strictly before an instant', () => {
+	const cases = [
+		['* * * * *', '2026-05-01T10:00:00Z', '2026-05-01T09:59:00.000Z'],
+		['* * * * *', '2026-05-01T10:00:30Z', '2026-05-01T10:00:00.000Z'],
+		['*/15 * * * *', '2026-05-01T10:15:00Z', '2026-05-01T10:00:00.000Z'],
+		['0 * * * *', '2026-12-31T23:30:00Z', '2026-12-31T23:00:00.000Z'],
+		['0 9 * * 1-5', '2026-05-05T09:30:00Z', '2026-05-05T09:00:00.000Z'],
+		['0 0 29 2 *', '2028-03-01T00:00:00Z', '2028-02-29T00:00:00.000Z'],
+	];
+	for (const [expression, before, expected] of cases) {
+		assert.equal(
+			previousOccurrence(expression, new Date(before), 'UTC')?.toISOString(),
+			expected,
+			`${expression} before ${before}`,
+		);
+	}
+	assert.throws(
+		() => previousOccurrence('* * * * *', new Date(Number.NaN), 'UTC'),
+		TypeError,
+	);
+	assert.throws(
+		() => previousOccurrence('* * * * *', new Date(), 'Mars/Olympus_Mons'),
+		RangeError,
+	);
+});
+
+test('previousOccurrence follows the same DST rules as the forward search', () => {
+	// New York springs forward 2026-03-08 02:00 EST -> 03:00 EDT, so 02:30
+	// never happens that day; the previous fire is the day before.
+	assert.equal(
+		previousOccurrence(
+			'30 2 * * *',
+			new Date('2026-03-08T12:00:00Z'),
+			'America/New_York',
+		)?.toISOString(),
+		'2026-03-07T07:30:00.000Z',
+	);
+	// New York falls back 2026-11-01 02:00 EDT -> 01:00 EST; 01:30 fires once,
+	// at its first (EDT) occurrence.
+	assert.equal(
+		previousOccurrence(
+			'30 1 * * *',
+			new Date('2026-11-01T06:00:00Z'),
+			'America/New_York',
+		)?.toISOString(),
+		'2026-11-01T05:30:00.000Z',
+	);
+	assert.equal(
+		previousOccurrence(
+			'30 1 * * *',
+			new Date('2026-11-01T05:00:00Z'),
+			'America/New_York',
+		)?.toISOString(),
+		'2026-10-31T05:30:00.000Z',
+	);
+	// Stepping backwards through the repeated hour yields each firing once,
+	// at its first instant, mirroring the forward search.
+	const halfHourly = '*/30 * * * *';
+	let before = new Date('2026-11-01T08:00:00Z');
+	const backwards = [];
+	for (let step = 0; step < 4; step += 1) {
+		const previous = previousOccurrence(halfHourly, before, 'America/New_York');
+		backwards.push(previous?.toISOString());
+		before = previous;
+	}
+	assert.deepEqual(backwards, [
+		'2026-11-01T07:30:00.000Z', // 03:30 EST
+		'2026-11-01T07:00:00.000Z', // 02:00 EST
+		'2026-11-01T05:30:00.000Z', // 01:30 EDT, first occurrence
+		'2026-11-01T05:00:00.000Z', // 01:00 EDT
+	]);
 });
 
 test('the hourly preset matches the spec scenario', () => {

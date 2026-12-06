@@ -1,9 +1,21 @@
-import { type CronSchedule, nextOccurrence, parseCron } from '@terminay/cron';
+import {
+	type CronSchedule,
+	nextOccurrence,
+	nextOccurrences,
+	parseCron,
+	previousOccurrence,
+} from '@terminay/cron';
 
 /** A later wake records slept-through occurrences instead of catching up. */
 export const SCHEDULE_LATE_TOLERANCE_MS = 60_000;
 export const MIN_SCHEDULE_INTERVAL_MS = 5 * 60_000;
-const MAX_COUNTED_OCCURRENCES = 1_000_000;
+/**
+ * How many missed occurrences a cron is counted up to on catch-up. Counts are
+ * only ever recorded for a human-facing notice and never replayed, so a very
+ * long outage is reported as this many missed rather than enumerating every
+ * one on the server's event loop.
+ */
+const MAX_COUNTED_OCCURRENCES = 1_000;
 const MAX_TIMER_DELAY_MS = 2_147_483_647;
 
 export type Schedule =
@@ -126,6 +138,7 @@ export class ScheduleEngine {
 					entry.schedule,
 					definition.evaluatedThrough,
 					now,
+					source.recoverMissed === undefined,
 				);
 				await this.guard(async () => {
 					if (missed.count > 0 && source.recoverMissed)
@@ -137,7 +150,7 @@ export class ScheduleEngine {
 					else if (missed.count > 0)
 						await source.recordMissed(
 							definition.id,
-							missed.count,
+							Math.min(missed.count, MAX_COUNTED_OCCURRENCES),
 							missed.latest,
 						);
 					if (active()) await source.markEvaluated(definition.id, now);
@@ -285,7 +298,12 @@ export class ScheduleEngine {
 					)
 						continue;
 					const armedFor = entry.nextDueAt;
-					const rest = this.occurrencesBetween(entry.schedule, armedFor, now);
+					const rest = this.occurrencesBetween(
+						entry.schedule,
+						armedFor,
+						now,
+						source.recoverMissed === undefined,
+					);
 					const latest = rest.count > 0 ? rest.latest : armedFor;
 					const count = 1 + rest.count;
 					const onTime =
@@ -308,7 +326,11 @@ export class ScheduleEngine {
 						)
 							await source.recoverMissed(id, armedFor - 1, missedLatest);
 						else if (missedCount > 0 && missedLatest !== undefined)
-							await source.recordMissed(id, missedCount, missedLatest);
+							await source.recordMissed(
+								id,
+								Math.min(missedCount, MAX_COUNTED_OCCURRENCES),
+								missedLatest,
+							);
 						if (active(id, entry)) await source.markEvaluated(id, now);
 						if (active(id, entry) && onTime) await source.onDue(id, latest);
 					});
@@ -323,11 +345,14 @@ export class ScheduleEngine {
 		return next;
 	}
 
-	/** Occurrences strictly after `after` and at or before `through`. */
+	/** Occurrences strictly after `after` and at or before `through`. When
+	 * `counted` is false only existence is reported, for a source that recovers
+	 * missed occurrences itself and only needs to know whether any were. */
 	private occurrencesBetween(
 		schedule: ParsedSchedule,
 		after: number,
 		through: number,
+		counted = true,
 	): { count: number; latest: number } {
 		// Intervals can be counted without scanning an arbitrarily long outage.
 		if (schedule.kind === 'every') {
@@ -337,15 +362,30 @@ export class ScheduleEngine {
 			const count = Math.floor((through - first) / schedule.intervalMs) + 1;
 			return { count, latest: first + (count - 1) * schedule.intervalMs };
 		}
-		let count = 0;
-		let latest = after;
-		while (count < MAX_COUNTED_OCCURRENCES) {
-			const next = this.next(schedule, latest);
-			if (next === undefined || next > through) break;
-			count += 1;
-			latest = next;
+		if (schedule.kind === 'once') {
+			const at = schedule.at;
+			return at > after && at <= through
+				? { count: 1, latest: at }
+				: { count: 0, latest: after };
 		}
-		return { count, latest };
+		// A cron's latest occurrence is found by looking backwards from
+		// `through`, so a long outage never walks every missed occurrence
+		// through the Intl-backed forward search.
+		const latest = this.previousCronOccurrence(schedule, through);
+		if (latest === undefined || latest <= after)
+			return { count: 0, latest: after };
+		if (!counted) return { count: 1, latest };
+		// Counting is bounded (MAX_COUNTED_OCCURRENCES) and one batched search
+		// does the work, rather than one search per missed occurrence. `latest`
+		// is exact even when the count is capped.
+		const occurrences = nextOccurrences(
+			schedule.value,
+			new Date(after),
+			MAX_COUNTED_OCCURRENCES,
+			this.options.timeZone,
+			new Date(through),
+		);
+		return { count: occurrences.length, latest };
 	}
 
 	private previousOccurrenceBefore(
@@ -354,12 +394,21 @@ export class ScheduleEngine {
 		before: number,
 	): number {
 		if (schedule.kind === 'every') return before - schedule.intervalMs;
-		let previous = from;
-		for (;;) {
-			const next = this.next(schedule, previous);
-			if (next === undefined || next >= before) return previous;
-			previous = next;
-		}
+		if (schedule.kind === 'once') return from;
+		return this.previousCronOccurrence(schedule, before - 1) ?? from;
+	}
+
+	/** The latest cron occurrence at or before `through`, or undefined. */
+	private previousCronOccurrence(
+		schedule: ParsedSchedule,
+		through: number,
+	): number | undefined {
+		if (schedule.kind !== 'cron') return undefined;
+		return previousOccurrence(
+			schedule.value,
+			new Date(through + 1),
+			this.options.timeZone,
+		)?.getTime();
 	}
 
 	private next(schedule: ParsedSchedule, after: number): number | undefined {

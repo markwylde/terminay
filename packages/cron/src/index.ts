@@ -3,6 +3,7 @@ export {
 	localTimeZone,
 	nextOccurrence,
 	nextOccurrences,
+	previousOccurrence,
 } from './occurrences.js';
 export {
 	CRON_FIELD_LABELS,

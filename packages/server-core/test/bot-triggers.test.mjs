@@ -1392,6 +1392,41 @@ test('6.1 restart keeps interval anchor, records missed firings until dismissed,
 	);
 });
 
+// Recovery defaults to "skip", so this measures the count path only; a
+// trigger set to replay its window still replays it one firing at a time.
+test('6.1 recovering a per-minute cron after a long outage does not walk every missed firing', async (t) => {
+	const root = mkdtempSync(join(tmpdir(), 'bot-triggers-cron-cost-'));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const first = await setup(t, { root, keepRoot: true });
+	const trigger = first.triggers.create(
+		first.bot.id,
+		draft({ kind: 'cron', cron: '* * * * *' }),
+	);
+	first.triggers.stop();
+	first.engine.stop();
+	let calls = 0;
+	const original = Intl.DateTimeFormat.prototype.formatToParts;
+	Intl.DateTimeFormat.prototype.formatToParts = function (...args) {
+		calls += 1;
+		return original.apply(this, args);
+	};
+	let second;
+	try {
+		second = await setup(t, { root, keepRoot: true, at: start + 24 * HOUR });
+	} finally {
+		Intl.DateTimeFormat.prototype.formatToParts = original;
+	}
+	const recovered = second.bots.trigger(second.bot.id, trigger.id);
+	assert.equal(recovered.missedCount, 1_000, 'a day of per-minute misses is capped at the bound');
+	assert.equal(recovered.missedLatest, start + 24 * HOUR);
+	assert.ok(
+		calls < 200_000,
+		`cron recovery made ${calls} Intl calls; it must not enumerate every missed firing`,
+	);
+	second.triggers.stop();
+	second.engine.stop();
+});
+
 test('6.1 sleep skips late bot ticks without changing the next deadline', async (t) => {
 	const r = await setup(t, { autoComplete: true });
 	const trigger = r.triggers.create(r.bot.id, draft());
