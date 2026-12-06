@@ -13,14 +13,14 @@
 ## 3. Verify
 
 - [x] 3.1 The reproduction test passes after the fix, in the same run — verified by `node --test --test-force-exit --test-timeout=120000 scripts/file-viewer-diff-sequencing.test.mjs`
-- [ ] 3.2 The test runs in CI — verified by adding it to `npm run smoke` beside `scripts/file-viewer-view-modes.test.mjs`; the run itself is `npm run smoke` in the CI job at `.gitea/workflows/ci.yml:617`
+- [x] 3.2 The test runs in CI — verified by adding it to `npm run smoke` beside `scripts/file-viewer-view-modes.test.mjs`; the run itself is `npm run smoke` in the CI job at `.gitea/workflows/ci.yml:617`
 - [x] 3.3 `npx tsc -p tsconfig.json --noEmit` and `npm run lint` pass — verified by running both
 - [x] 3.4 `openspec validate latest-diff-response-wins --type change` is valid — verified by running it and `openspec validate --all --archived`
 
 ## 4. Ship
 
-- [ ] 4.1 Commit, push the branch to `origin` (Gitea) and open a pull request that closes #776 and records the before/after reproduction — verified by `tea pr create` and by reading the PR back
-- [ ] 4.2 Every Gitea commit status on the pull request head SHA is `success` or `skipped` — verified with `~/work/terminay-bin/pr-wait-ci.sh`
+- [x] 4.1 Commit, push the branch to `origin` (Gitea) and open a pull request that closes #776 and records the before/after reproduction — verified by `tea pr create` and by reading the PR back
+- [x] 4.2 Every Gitea commit status on the pull request head SHA is `success` or `skipped` — verified with `~/work/terminay-bin/pr-wait-ci.sh`
 
 ## 5. Archive
 
