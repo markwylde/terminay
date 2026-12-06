@@ -1675,6 +1675,11 @@ function CanonicalFolderPanel(
 
 	const handleExpandDirectory = useCallback(
 		(directoryPath: string) => {
+			// A directory listing belongs to the tree load that asked for it. A
+			// refresh replaces the tree and moves the request id on, so a result
+			// that arrives afterwards is dropped rather than grafted into the
+			// newer tree.
+			const requestId = treeLoadRequestRef.current;
 			setTreeRoot((currentRoot) => {
 				if (!currentRoot) {
 					return currentRoot;
@@ -1702,29 +1707,47 @@ function CanonicalFolderPanel(
 				projectId,
 			)
 				.then((children) => {
+					if (treeLoadRequestRef.current !== requestId) {
+						return;
+					}
 					setTreeRoot((currentRoot) => {
 						if (!currentRoot) {
 							return currentRoot;
 						}
-						return upsertDirectoryNode(currentRoot, directoryPath, (node) => ({
-							...node,
-							children,
-							childrenLoaded: true,
-							isLoadingChildren: false,
-							loadError: undefined,
-						}));
+						return upsertDirectoryNode(currentRoot, directoryPath, (node) => {
+							// Re-expanding a folder that already has children keeps
+							// them; only a first load fills a directory in.
+							if (node.childrenLoaded) {
+								return node;
+							}
+							return {
+								...node,
+								children,
+								childrenLoaded: true,
+								isLoadingChildren: false,
+								loadError: undefined,
+							};
+						});
 					});
 				})
 				.catch((error) => {
+					if (treeLoadRequestRef.current !== requestId) {
+						return;
+					}
 					setTreeRoot((currentRoot) => {
 						if (!currentRoot) {
 							return currentRoot;
 						}
-						return upsertDirectoryNode(currentRoot, directoryPath, (node) => ({
-							...node,
-							isLoadingChildren: false,
-							loadError: error instanceof Error ? error.message : String(error),
-						}));
+						return upsertDirectoryNode(currentRoot, directoryPath, (node) => {
+							if (node.childrenLoaded) {
+								return node;
+							}
+							return {
+								...node,
+								isLoadingChildren: false,
+								loadError: error instanceof Error ? error.message : String(error),
+							};
+						});
 					});
 				});
 		},
