@@ -190,7 +190,7 @@ jobs:
       - name: Install dependencies
         run: |
           npm install --global npm@12.2.1
-          npm ci
+          node scripts/npm-ci.mjs
 
       - name: Prepare integrity-pinned Secure Werift source mirror
         run: |
@@ -341,7 +341,7 @@ jobs:
       - name: Install dependencies
         run: |
           npm install --global npm@12.2.1
-          npm ci
+          node scripts/npm-ci.mjs
 
       - name: Check macOS signing secrets
         if: matrix.os == 'macos-latest'

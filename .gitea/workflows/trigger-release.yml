@@ -50,7 +50,7 @@ jobs:
         npm install --global --prefix "$HOME/.local" npm@12.2.1
         export PATH="$HOME/.local/bin:$PATH"
         echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-        npm ci
+        node scripts/npm-ci.mjs
     - name: Test built-in extensions
       run: npm run test:built-in-extensions
     - name: Run smoke checks
@@ -128,7 +128,7 @@ jobs:
         npm install --global --prefix "$HOME/.local" npm@12.2.1
         export PATH="$HOME/.local/bin:$PATH"
         echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-        npm ci
+        node scripts/npm-ci.mjs
     - env:
         APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
         APPLE_ID: ${{ vars.APPLE_ID }}
