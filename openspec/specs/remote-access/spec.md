@@ -1071,7 +1071,7 @@ An administrator MAY supply one advertised ICE address, as a host and UDP port, 
 
 The range is a budget. Each candidate takes one port from it, so a host with more local addresses than the range has ports SHALL offer fewer of its own addresses than it would unpinned. The advertised address SHALL keep its port regardless: it is the candidate the client can reach, and the reason the option was set. A server given no advertised address SHALL gather and offer candidates exactly as before, on ephemeral ports.
 
-The advertised address SHALL be a literal IPv4 or IPv6 address and a port, never a hostname: a candidate is a destination for a peer's connectivity checks, and a name resolved on the client's machine is not the address the administrator forwarded. A server SHALL refuse to start when the advertised address cannot be parsed, when its port is outside the range a UDP socket can bind, or when that port is already in use, rather than starting with an exposure whose advertised candidate is unreachable.
+The advertised address SHALL be a literal IPv4 or IPv6 address and a port, never a hostname: a candidate is a destination for a peer's connectivity checks, and a name resolved on the client's machine is not the address the administrator forwarded. The advertised address SHALL NOT be the unspecified address — `0.0.0.0` or the all-zero IPv6 address in any spelling, including `::` and the IPv4-mapped `::ffff:0.0.0.0` — because it names no peer and a candidate carrying it can never pair. A server SHALL refuse to start when the advertised address cannot be parsed as a literal address, when it is the unspecified address, when its port is outside the range a UDP socket can bind, or when that port is already in use, rather than starting with an exposure whose advertised candidate is unreachable.
 
 #### Scenario: The advertised candidate is offered on the advertised port
 
@@ -1104,6 +1104,11 @@ The advertised address SHALL be a literal IPv4 or IPv6 address and a port, never
 #### Scenario: An unusable advertised address fails at startup
 
 - **WHEN** the advertised address is not a literal address and port, or its port cannot be bound
+- **THEN** the server refuses to start and names the advertised address in the failure
+
+#### Scenario: An unspecified or malformed IPv6 advertised address fails at startup
+
+- **WHEN** the advertised address is `[::]:51000`, `0.0.0.0:51000`, or a bracketed string that is not an IPv6 address such as `[1:2:3:4:5:6:7:8:9]:51000`
 - **THEN** the server refuses to start and names the advertised address in the failure
 
 ### Requirement: An advertised ICE address grants no authority
