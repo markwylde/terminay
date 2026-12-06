@@ -17,9 +17,9 @@
 
 ## 4. Ship
 
-- [ ] 4.1 Commit, push the branch to `origin` (Gitea) and open a pull request that closes #781 and records the before/after reproduction — verified by `tea pr create` and by reading the PR back
-- [ ] 4.2 Every Gitea commit status on the pull request head SHA is `success` or `skipped` — verified with `~/work/terminay-bin/pr-wait-ci.sh`
+- [x] 4.1 Commit, push the branch to `origin` (Gitea) and open a pull request that closes #781 and records the before/after reproduction — verified by `tea pr create` and by reading the PR back (PR #950)
+- [x] 4.2 Every Gitea commit status on the pull request head SHA is `success` or `skipped` — verified with `~/work/terminay-bin/pr-wait-ci.sh` (30/30 success)
 
 ## 5. Archive
 
-- [ ] 5.1 After the pull request is merged, sync the delta into the main spec and archive the change in its own pull request on `issue-781-archive-ordered-transport-sends` (its own PR is this repository's convention and the delivery convention for this ticket; it is never merged) — verified by `openspec validate --all --archived`
+- [x] 5.1 After the pull request is merged, sync the delta into the main spec and archive the change in its own pull request on `issue-781-archive-ordered-transport-sends` (its own PR is this repository's convention and the delivery convention for this ticket; it is never merged) — verified by `openspec validate --all --archived`
