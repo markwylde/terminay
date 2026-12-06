@@ -33,5 +33,5 @@ children SHALL keep those children rather than reset them.
 
 - **WHEN** the user collapses and expands a folder whose children were already
   loaded
-- **THEN** the loaded children are kept, and no later listing for that folder
-  replaces them
+- **THEN** the loaded children are kept, and no listing issued by the
+  re-expansion replaces them
