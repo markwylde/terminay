@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readlink, realpath, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readlink, realpath, rm, symlink } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -86,6 +86,7 @@ test('cleanup removes the work directory while an orphaned agy child keeps writi
     assert.equal(writer.signalCode, 'SIGKILL')
   } finally {
     stop(writer)
+    await exited(writer)
     await forceRemove(workDirectory)
   }
 })
@@ -96,8 +97,10 @@ test('cleanup leaves processes in a sibling directory that shares the path prefi
   const workDirectory = await scratch()
   const sibling = `${workDirectory}-other`
   const writer = await startLateWriter(join(sibling, 'out'), sibling)
+  const warnings = []
   try {
-    await removeWorkDirectory(workDirectory, { warn: () => {} })
+    await removeWorkDirectory(workDirectory, { warn: (message) => warnings.push(message) })
+    assert.deepEqual(warnings, [])
     assert.equal(existsSync(workDirectory), false)
     assert.equal(writer.exitCode, null)
     assert.equal(writer.signalCode, null)
@@ -162,6 +165,7 @@ test('reaping refuses the filesystem root and the temp root', async () => {
   const procRoot = join(tmpdir(), 'terminay-no-such-proc')
   await assert.rejects(reapProcessesInside(tmpdir(), procRoot), /refusing to end processes/u)
   await assert.rejects(reapProcessesInside('/', procRoot), /refusing to end processes/u)
+  await assert.rejects(reapProcessesInside(homedir(), procRoot), /refusing to end processes/u)
 })
 
 test('cleanup refuses to remove the temp root, the filesystem root or home', async () => {
@@ -177,6 +181,56 @@ test('cleanup refuses to remove the temp root, the filesystem root or home', asy
   assert.deepEqual(removed, [])
   assert.equal(warnings.length, 3)
   for (const warning of warnings) assert.match(warning, /refusing to clean up/u)
+})
+
+test('cleanup ends a process that runs elsewhere but holds a file open inside the work directory', {
+  skip: !hasProcessTable && 'needs /proc to find processes',
+}, async () => {
+  const workDirectory = await scratch()
+  const held = join(workDirectory, 'agy-probe-home', 'held.log')
+  await mkdir(join(workDirectory, 'agy-probe-home'), { recursive: true })
+  const holder = spawn(process.execPath, ['-e', `
+    const fd = require('node:fs').openSync(process.argv[1], 'a')
+    process.stdout.write('holding\\n')
+    setInterval(() => require('node:fs').writeSync(fd, 'x'), 5)
+  `, held], { cwd: tmpdir(), detached: true, stdio: ['ignore', 'pipe', 'ignore'] })
+  await new Promise((resolve, reject) => {
+    holder.once('error', reject)
+    holder.stdout.once('data', resolve)
+  })
+  const warnings = []
+  try {
+    await removeWorkDirectory(workDirectory, { warn: (message) => warnings.push(message) })
+    await exited(holder)
+    assert.equal(holder.signalCode, 'SIGKILL')
+    assert.equal(existsSync(workDirectory), false)
+    assert.equal(warnings.length, 1)
+    assert.ok(warnings[0].includes(String(holder.pid)))
+  } finally {
+    stop(holder)
+    await exited(holder)
+    await forceRemove(workDirectory)
+  }
+})
+
+test('cleanup skips a process it cannot inspect or signal and still removes the directory', async () => {
+  const workDirectory = await scratch()
+  // A fake process table: one entry with no links, and one whose cwd points
+  // inside the work directory but whose PID is above any possible pid_max
+  // (2^22), so no real process has it and SIGKILL fails with ESRCH.
+  const procRoot = await mkdtemp(join(tmpdir(), 'terminay-fake-proc-'))
+  await mkdir(join(procRoot, '2147483645'))
+  await mkdir(join(procRoot, '2147483646', 'fd'), { recursive: true })
+  await symlink(workDirectory, join(procRoot, '2147483646', 'cwd'))
+  const warnings = []
+  try {
+    await removeWorkDirectory(workDirectory, { warn: (message) => warnings.push(message), procRoot })
+    assert.deepEqual(warnings, [])
+    assert.equal(existsSync(workDirectory), false)
+  } finally {
+    await forceRemove(procRoot)
+    await forceRemove(workDirectory)
+  }
 })
 
 test('an assertion failure still fails the run when cleanup cannot finish', async () => {

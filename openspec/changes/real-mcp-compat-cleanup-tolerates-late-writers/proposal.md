@@ -14,8 +14,9 @@ directory while an orphaned `agy` child is still writing under
 - If processes cannot be inspected or the directory still cannot be removed,
   cleanup prints a warning and the run's result is decided by its assertions
   alone. The container is discarded (`docker run --rm`), so nothing leaks.
-- Every client the test runs gets its working directory inside the test's
-  home, so leftovers are traceable to the work directory.
+- Every client the test runs gets a working directory inside the work
+  directory (not its home), so leftovers are traceable to it. Processes
+  cleanup ends are listed in a warning.
 - Cleanup moves into a small module, `scripts/mcp-cli-real-cleanup.mjs`, copied
   into the compatibility image and covered by a `node --test` suite that runs a
   late writer in the probe home. That suite and the existing container contract

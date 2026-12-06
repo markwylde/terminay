@@ -1,6 +1,6 @@
 import { readdir, readFile, readlink, realpath, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { resolve, sep } from 'node:path'
+import { homedir, tmpdir } from 'node:os'
+import { parse, resolve, sep } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const MAX_REAP_ROUNDS = 10
@@ -48,36 +48,44 @@ export async function reapProcessesInside(directory, procRoot = '/proc') {
   if (await isProtected(root)) {
     throw new Error(`refusing to end processes under ${root}`)
   }
-  const ended = []
+  const ended = new Map()
   for (let round = 0; round < MAX_REAP_ROUNDS; round += 1) {
     const matches = await processesInside(root, procRoot)
-    if (matches.length === 0) return ended
+    if (matches.length === 0) return [...ended.values()]
     for (const pid of matches) {
       const command = await readFile(`${procRoot}/${pid}/cmdline`, 'utf8')
         .then((text) => text.split('\0').filter(Boolean).join(' ').slice(0, 200) || '?')
         .catch(() => '?')
       try {
         process.kill(pid, 'SIGKILL')
-        ended.push({ pid, command })
+        if (!ended.has(pid)) ended.set(pid, { pid, command })
       } catch {
         // Already gone, or not ours to signal.
       }
     }
     await delay(50)
   }
-  return ended
+  return [...ended.values()]
 }
 
 async function canonical(path) {
   return realpath(path).catch(() => resolve(path))
 }
 
-/** The filesystem root, the home directory and the temp root are never scratch. */
+/** A filesystem root, the home directory and the temp root are never scratch. */
 async function isProtected(root) {
-  const guarded = new Set([sep, resolve(tmpdir()), await canonical(tmpdir())])
-  if (process.env.HOME) {
-    guarded.add(resolve(process.env.HOME))
-    guarded.add(await canonical(process.env.HOME))
+  if (parse(root).root === root) return true
+  const homes = [process.env.HOME]
+  try {
+    homes.push(homedir())
+  } catch {
+    // No home directory can be determined.
+  }
+  const guarded = new Set()
+  for (const path of [tmpdir(), ...homes]) {
+    if (!path) continue
+    guarded.add(resolve(path))
+    guarded.add(await canonical(path))
   }
   return guarded.has(root)
 }
@@ -88,7 +96,7 @@ async function processesInside(root, procRoot) {
   for (const entry of entries) {
     if (!/^\d+$/u.test(entry)) continue
     const pid = Number(entry)
-    if (pid === process.pid || pid === 1) continue
+    if (pid <= 1 || pid === process.pid) continue
     if (await processTouches(`${procRoot}/${entry}`, root)) matches.push(pid)
   }
   return matches
