@@ -1569,6 +1569,7 @@ function CanonicalFilePanel(
 						file={fileInfo}
 						htmlResources={htmlResources}
 						previewSourceUrl={previewSourceUrl}
+						projectRoot={projectRoot}
 						readOnly={readOnly}
 						text={draftText}
 					/>

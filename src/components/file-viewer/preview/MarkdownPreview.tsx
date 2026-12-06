@@ -90,6 +90,10 @@ type MarkdownPreviewProps = {
   /** Relative links and images open or load the file's neighbours. A grant
    * tab reaches only its own file, so it turns this off (ADR-0160). */
   localLinks?: boolean
+  /** The panel's project (folder) root. A link that begins with `/` resolves
+   * against it, as GitHub renders a README, instead of against the app origin.
+   * Defaults to the file's folder when a caller does not know it. */
+  projectRoot?: string
   text: string
 }
 
@@ -118,12 +122,98 @@ function folderUrlPath(basePath: string): string {
   return `${root}${segments.map((segment) => `${segment}/`).join('')}`
 }
 
-function normalizeRelativeUrls(html: string, basePath: string): string {
-  const folder = escapeHtml(folderUrlPath(basePath))
-  // markdown-it has already percent-encoded and HTML-escaped the relative part.
-  return html.replace(/(src|href)="(?![a-z]+:|#|\/)([^"]+)"/gi, (_match, attribute, relativePath) => {
-    return `${attribute}="file://${folder}${relativePath.replace(/\/{2,}/g, '/')}"`
+function htmlUnescapeAttribute(value: string): string {
+  // Decode the HTML entities markdown-it's renderer produced, in an order that
+  // does not double-decode `&amp;lt;`, so the reference is the real URL value.
+  return value
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&')
+}
+
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
+
+/** A path's segments with `.`/`..` applied and percent-encoding decoded, so a
+ * smuggled `%2F` separator or `%2e%2e` climb is resolved the way the click
+ * handler and the file gateway will read it. A macOS `/private` alias is
+ * dropped so an aliased project root still matches. */
+function pathSegments(path: string): string[] {
+  const comparable = path.replace(/\\/g, '/')
+  const decoded = safeDecode(
+    comparable.startsWith('/private/') ? comparable.slice('/private'.length) : comparable,
+  )
+  const segments: string[] = []
+  for (const segment of decoded.split('/')) {
+    if (segment === '' || segment === '.') continue
+    if (segment === '..') {
+      segments.pop()
+      continue
+    }
+    segments.push(segment)
+  }
+  return segments
+}
+
+/** True when `candidatePath` names something strictly inside `rootPath` (a
+ * file, not the root folder itself). Any climb above the root is false. */
+function withinProject(candidatePath: string, rootPath: string): boolean {
+  const root = pathSegments(rootPath)
+  const candidate = pathSegments(candidatePath)
+  if (candidate.length <= root.length) return false
+  return root.every((segment, index) => {
+    const other = candidate[index]
+    return /^[a-z]:$/i.test(segment)
+      ? other.toLowerCase() === segment.toLowerCase()
+      : other === segment
   })
+}
+
+/** Rewrite a preview's `src`/`href` to `file://` URLs: a relative reference
+ * resolves against the file's folder, a leading `/` against the project root
+ * (as GitHub renders a README). A reference the browser can address itself (a
+ * scheme, a fragment, or `//host`) is left as it is. A reference that leaves
+ * the project is dropped, so the app's own origin is never addressed; when
+ * local links are off (a grant tab, ADR-0160) a project reference is dropped
+ * too, because its neighbouring file is not reachable (issue #778). */
+function normalizePreviewUrls(
+  html: string,
+  basePath: string,
+  projectRoot: string,
+  allowLocal: boolean,
+): string {
+  const rootPath = folderUrlPath(projectRoot)
+  const rootUrl = `file://${rootPath}`
+  const folderUrl = `file://${folderUrlPath(basePath)}`
+  return html.replace(
+    /(src|href)="([^"]+)"/gi,
+    (match, attribute: string, value: string) => {
+      if (/^[a-z][a-z\d+.-]*:/i.test(value) || value.startsWith('#') || value.startsWith('//')) {
+        return match
+      }
+      const reference = htmlUnescapeAttribute(value)
+      // A leading `/` is project-root-relative, not filesystem-root-relative, so
+      // resolve it as if the root were the base and strip the slash.
+      const rootRelative = reference.startsWith('/')
+      let resolved: URL
+      try {
+        resolved = new URL(rootRelative ? reference.slice(1) : reference, rootRelative ? rootUrl : folderUrl)
+      } catch {
+        return ''
+      }
+      if (resolved.protocol !== 'file:' || !withinProject(resolved.pathname, rootPath) || !allowLocal) {
+        return ''
+      }
+      return `${attribute}="${escapeHtml(resolved.href)}"`
+    },
+  )
 }
 
 function normalizeTaskListMarkers(text: string): string {
@@ -134,6 +224,12 @@ function normalizeTaskListMarkers(text: string): string {
 }
 
 function handlePreviewClick(event: MouseEvent<HTMLElement>, localLinks: boolean) {
+  // A primary or middle click only: a secondary (right) click must not open a
+  // link, and must leave the context menu alone.
+  if (event.button !== 0 && event.button !== 1) {
+    return
+  }
+
   if (!(event.target instanceof Element)) {
     return
   }
@@ -145,38 +241,44 @@ function handlePreviewClick(event: MouseEvent<HTMLElement>, localLinks: boolean)
     return
   }
 
-	if (/^https?:/i.test(href)) {
-		event.preventDefault()
-		void openExternalUrl(href)
+  // A preview must never navigate the workspace: intercept every other link and
+  // hand it to the app, or ignore it (issue #778). The fragment link above is
+  // the only one the document itself should follow.
+  event.preventDefault()
+
+  if (/^https?:/i.test(href)) {
+    void openExternalUrl(href)
     return
   }
 
-  if (!localLinks) {
-    event.preventDefault()
+  if (!localLinks || !href.startsWith('file://')) {
     return
   }
 
-  if (href.startsWith('file://')) {
-    event.preventDefault()
-    try {
-      const filePath = decodeURIComponent(new URL(href).pathname)
-      window.dispatchEvent(new CustomEvent('terminay-open-file', { detail: { path: filePath } }))
-    } catch {
-      // Ignore malformed file URLs.
-    }
+  try {
+    const filePath = decodeURIComponent(new URL(href).pathname)
+    window.dispatchEvent(new CustomEvent('terminay-open-file', { detail: { path: filePath } }))
+  } catch {
+    // Ignore malformed file URLs.
   }
 }
 
-export function MarkdownPreview({ basePath, localLinks = true, text }: MarkdownPreviewProps) {
+export function MarkdownPreview({
+  basePath,
+  localLinks = true,
+  projectRoot = basePath,
+  text,
+}: MarkdownPreviewProps) {
   const html = useMemo(() => {
     const rendered = markdown.render(normalizeTaskListMarkers(text))
-    return localLinks ? normalizeRelativeUrls(rendered, basePath) : rendered
-  }, [basePath, localLinks, text])
+    return normalizePreviewUrls(rendered, basePath, projectRoot, localLinks)
+  }, [basePath, localLinks, projectRoot, text])
 
   return (
     <article
       className="file-preview-markdown"
       onClick={(event) => handlePreviewClick(event, localLinks)}
+      onAuxClick={(event) => handlePreviewClick(event, localLinks)}
       dangerouslySetInnerHTML={{ __html: html }}
     />
   )

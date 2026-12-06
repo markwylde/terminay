@@ -107,6 +107,35 @@ test('file viewer supports markdown image pdf hex and diff modes', async ({ crea
   await expect.poll(() => mainWindow.locator('.file-viewer-virtual-surface__row').count()).toBeLessThan(100)
 })
 
+test('a project-root-relative Markdown preview link opens the file and does not navigate the app', async ({ createWorkspace, mainWindow }) => {
+  const workspace = await createWorkspace({
+    name: 'file-viewer-markdown-links',
+    seed: {
+      files: {
+        'README.md': '# Read me\n\nSee the [guide](/docs/guide.md).\n',
+        'docs/guide.md': '# Guide\n\nThe guide body.\n',
+      },
+    },
+  })
+
+  await setProjectRoot(mainWindow, workspace.rootDir)
+  await openFileExplorer(mainWindow)
+
+  await fileExplorerItem(mainWindow, 'README.md').dblclick()
+  await leaveDocumentView(mainWindow)
+  const preview = mainWindow.locator('.file-preview-markdown')
+  await expect(preview).toContainText('See the guide')
+
+  const urlBeforeNavigation = mainWindow.url()
+  await preview.getByRole('link', { name: 'guide' }).click()
+
+  // The linked document opens in its own tab, in the Documentation view.
+  await expect(mainWindow.locator('.documentation-editor:visible')).toContainText('The guide body.')
+  await expect(mainWindow.getByLabel('Close file tab')).toHaveCount(2)
+  // The click was intercepted: the app window did not navigate to the link.
+  expect(mainWindow.url()).toBe(urlBeforeNavigation)
+})
+
 test('text mode colorizes syntax on open without needing a scroll', async ({ createWorkspace, mainWindow }) => {
   const workspace = await createWorkspace({
     name: 'file-viewer-text-colorize',
