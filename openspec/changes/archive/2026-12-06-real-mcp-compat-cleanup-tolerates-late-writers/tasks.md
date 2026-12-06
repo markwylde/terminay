@@ -14,4 +14,4 @@
 ## 3. Verify
 
 - [x] 3.1 Run `openspec validate --specs` and `openspec validate real-mcp-compat-cleanup-tolerates-late-writers --type change` (the checks CI runs; `--all` already fails on unrelated changes). Verify: both pass.
-- [ ] 3.2 Open the pull request and read back every Gitea commit status. Verify: all are `success` or `skipped`, including "Real MCP CLI compatibility", whose log shows `agy passed the terminal environment to its MCP server`.
+- [x] 3.2 Open the pull request and read back every Gitea commit status. Verify: all are `success` or `skipped`, including "Real MCP CLI compatibility", whose log shows `agy passed the terminal environment to its MCP server`.
