@@ -35,8 +35,8 @@ test.after(async () => {
 
 const README = '![logo](logo.png)\n\n[guide](docs/guide.md)\n'
 
-function render(basePath, text = README) {
-  return renderToStaticMarkup(createElement(MarkdownPreview, { basePath, text }))
+function render(basePath, text = README, projectRoot) {
+  return renderToStaticMarkup(createElement(MarkdownPreview, { basePath, text, projectRoot }))
 }
 
 function tag(html, name) {
@@ -135,9 +135,22 @@ test('a folder name with an unpaired surrogate still renders', () => {
   assert.deepEqual(attributeNames(tag(html, 'img')), ['alt', 'src'])
 })
 
-test('absolute, anchor, and web links are left alone', () => {
-  const html = render('/repo/x" y="', '[a](https://example.com/a)\n[b](#top)\n[c](/abs/file.md)\n')
+test('a project-root-relative link and asset resolve against the project root', () => {
+  const html = render('/repo/docs', '[guide](/x.md)\n\n![logo](/img/logo.png)\n', '/repo')
+  assert.equal(attribute(tag(html, 'a'), 'href'), 'file:///repo/x.md')
+  assert.equal(attribute(tag(html, 'img'), 'src'), 'file:///repo/img/logo.png')
+  assert.equal(openedPath(attribute(tag(html, 'a'), 'href')), '/repo/x.md')
+})
+
+test('a link that climbs out of the project root is dropped', () => {
+  const html = render('/repo/docs', '[x](/../outside.md)\n[y](../../outside.md)\n', '/repo')
+  assert.doesNotMatch(html, /href="[.\/]/)
+  assert.equal(html.match(/href="#"/g)?.length, 2)
+})
+
+test('a protocol-relative link, a fragment and a web link are left alone', () => {
+  const html = render('/repo', '[a](https://example.com/a)\n[b](#top)\n[c](//example.com/b)\n', '/repo')
   assert.ok(html.includes('href="https://example.com/a"'))
   assert.ok(html.includes('href="#top"'))
-  assert.ok(html.includes('href="/abs/file.md"'))
+  assert.ok(html.includes('href="//example.com/b"'))
 })

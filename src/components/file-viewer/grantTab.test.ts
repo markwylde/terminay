@@ -38,8 +38,9 @@ test('a grant preview never falls back to a client file URL or opens neighbourin
 	assert.match(preview, /localLinks=\{!readOnly\}/);
 	assert.match(preview, /resources=\{readOnly \? undefined : htmlResources\}/);
 	const markdown = await read('./preview/MarkdownPreview.tsx');
-	assert.match(markdown, /return localLinks \? normalizeRelativeUrls\(rendered, basePath\) : rendered/);
-	assert.match(markdown, /if \(!localLinks\) \{\s*event\.preventDefault\(\)\s*return/);
+	assert.match(markdown, /return normalizePreviewUrls\(rendered, basePath, projectRoot, localLinks\)/);
+	assert.match(markdown, /event\.preventDefault\(\)/);
+	assert.match(markdown, /if \(!localLinks \|\| !href\.startsWith\('file:\/\/'\)\) \{\s*return\s*\}/);
 });
 
 test('a grant tab path loses its start so the file name stays', async () => {

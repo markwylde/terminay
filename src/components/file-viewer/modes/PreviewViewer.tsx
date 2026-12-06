@@ -12,13 +12,16 @@ type PreviewViewerProps = {
   /** How an HTML preview reads the project files its page refers to. */
   htmlResources?: HtmlPreviewResources
   previewSourceUrl?: string | null
+  /** The panel's project (folder) root, so a Markdown link that begins with `/`
+   * resolves against it rather than the app origin (issue #778). */
+  projectRoot?: string
   /** A grant tab: content only through the server, and no neighbouring files
    * (ADR-0160). */
   readOnly?: boolean
   text: string
 }
 
-export function PreviewViewer({ file, htmlResources, previewSourceUrl, readOnly, text }: PreviewViewerProps) {
+export function PreviewViewer({ file, htmlResources, previewSourceUrl, projectRoot, readOnly, text }: PreviewViewerProps) {
   const previewKind = file.viewerCapabilities?.previewKind ?? detectPreviewKind(file)
   const fileUrl = previewSourceUrl ?? (readOnly ? null : `file://${file.path}`)
   const basePath = file.path.replace(/[/\\][^/\\]+$/, '')
@@ -28,7 +31,7 @@ export function PreviewViewer({ file, htmlResources, previewSourceUrl, readOnly,
     case 'image':
       return fileUrl === null ? <PreviewUnavailable /> : <ImagePreview src={fileUrl} />
     case 'markdown':
-      return <MarkdownPreview text={text} basePath={basePath} localLinks={!readOnly} />
+      return <MarkdownPreview text={text} basePath={basePath} localLinks={!readOnly} projectRoot={projectRoot} />
     case 'pdf':
       return fileUrl === null ? <PreviewUnavailable /> : <PdfPreview src={fileUrl} />
     case 'html':
