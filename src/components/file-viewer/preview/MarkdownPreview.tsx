@@ -198,6 +198,11 @@ function normalizePreviewUrls(
       if (/^[a-z][a-z\d+.-]*:/i.test(value) || value.startsWith('#') || value.startsWith('//')) {
         return match
       }
+      const isLink = attribute.toLowerCase() === 'href'
+      // A dropped reference keeps the link's role as an inert fragment, but an
+      // asset is removed outright so the browser cannot fetch it from the
+      // application's own origin.
+      const dropped = isLink ? `${attribute}="#"` : ''
       const reference = htmlUnescapeAttribute(value)
       // A leading `/` is project-root-relative, not filesystem-root-relative, so
       // resolve it as if the root were the base and strip the slash.
@@ -206,10 +211,10 @@ function normalizePreviewUrls(
       try {
         resolved = new URL(rootRelative ? reference.slice(1) : reference, rootRelative ? rootUrl : folderUrl)
       } catch {
-        return ''
+        return dropped
       }
       if (resolved.protocol !== 'file:' || !withinProject(resolved.pathname, rootPath) || !allowLocal) {
-        return ''
+        return dropped
       }
       return `${attribute}="${escapeHtml(resolved.href)}"`
     },

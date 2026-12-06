@@ -54,7 +54,7 @@ Preview SHALL support Markdown, images, PDF, and HTML. A Markdown link or relati
 #### Scenario: Grant-tab preview reference
 
 - **WHEN** a preview that opens no neighbouring files (a grant tab, ADR-0160) renders a link or asset that names a project file
-- **THEN** it opens and loads nothing, and no request is made to the application's own origin
+- **THEN** the link opens nothing and the asset is not loaded, and nothing is requested from the application's own origin
 
 #### Scenario: Raw HTML in Markdown
 

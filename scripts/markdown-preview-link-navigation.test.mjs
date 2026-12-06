@@ -183,9 +183,9 @@ test('a grant tab (localLinks off) intercepts a link without opening a sibling f
 test('a link that climbs out of the project root opens nothing', () => {
   reset()
   const html = render({ basePath: '/repo/docs', projectRoot: '/repo', text: '[x](/../outside.md)\n' })
-  assert.doesNotMatch(html, /href=/)
-  const event = click('/../outside.md')
-  assert.equal(event.defaultPrevented, true)
+  assert.match(html, /href="#"/)
+  const event = click('#')
+  assert.equal(event.defaultPrevented, false)
   assert.deepEqual(dispatched, [])
   assert.deepEqual(opened, [])
 })
@@ -193,21 +193,21 @@ test('a link that climbs out of the project root opens nothing', () => {
 test('an encoded-separator climb is resolved and dropped, not smuggled through', () => {
   reset()
   const html = render({ basePath: '/repo', projectRoot: '/repo', text: '[x](/..%2F..%2Fetc%2Fpasswd)\n' })
-  assert.doesNotMatch(html, /href=/)
+  assert.match(html, /href="#"/)
   assert.deepEqual(dispatched, [])
 })
 
 test('a link to the project root itself opens nothing', () => {
   reset()
   const html = render({ basePath: '/repo/docs', projectRoot: '/repo', text: '[x](/)\n' })
-  assert.doesNotMatch(html, /href=/)
+  assert.match(html, /href="#"/)
 })
 
-test('a grant tab drops a neighbouring image and link rather than addressing the app origin', () => {
+test('a grant tab drops a neighbouring image and makes its link inert', () => {
   reset()
   const html = render({ basePath: '/repo/docs', localLinks: false, projectRoot: '/repo', text: '![x](logo.png)\n[y](y.md)\n' })
   assert.doesNotMatch(html, /src=/)
-  assert.doesNotMatch(html, /href=/)
+  assert.match(html, /href="#"/)
 })
 
 test('a right-click does not open a link', () => {

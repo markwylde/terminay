@@ -144,7 +144,8 @@ test('a project-root-relative link and asset resolve against the project root', 
 
 test('a link that climbs out of the project root is dropped', () => {
   const html = render('/repo/docs', '[x](/../outside.md)\n[y](../../outside.md)\n', '/repo')
-  assert.doesNotMatch(html, /href=/)
+  assert.doesNotMatch(html, /href="[.\/]/)
+  assert.equal(html.match(/href="#"/g)?.length, 2)
 })
 
 test('a protocol-relative link, a fragment and a web link are left alone', () => {
