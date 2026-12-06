@@ -360,6 +360,16 @@ export function useCommandBarNavigation({
 		}
 
 		const onKeyDown = (event: KeyboardEvent) => {
+			// An input method editor owns these keys while it is composing text:
+			// Enter and Escape commit or cancel the composition, and the arrows
+			// move within it. Keep the key from the Command Bar's actions and
+			// from the layers behind it, but leave its default action to the
+			// input so the composition can finish.
+			if (event.isComposing || event.keyCode === 229) {
+				event.stopImmediatePropagation();
+				return;
+			}
+
 			if (event.key === 'Escape') {
 				// The Command Bar is over everything else, so Escape closes it
 				// and nothing behind it — a drawer, say — as well.
