@@ -43,7 +43,7 @@ jobs:
       - name: Install dependencies
         run: |
           npm install --global npm@12.2.1
-          npm ci
+          node scripts/npm-ci.mjs
 
       # Builds stage the built-in extensions without re-running their suites;
       # CI covers them through `test:workspaces`, so the release path runs them
@@ -86,7 +86,7 @@ jobs:
       - name: Install dependencies
         run: |
           npm install --global npm@12.2.1
-          npm ci
+          node scripts/npm-ci.mjs
 
       - name: Record immutable release source and tag baseline
         id: release_source
@@ -237,7 +237,7 @@ jobs:
       - name: Install dependencies
         run: |
           npm install --global npm@12.2.1
-          npm ci
+          node scripts/npm-ci.mjs
 
       - name: Check macOS signing secrets
         if: matrix.os == 'macos-latest'
@@ -649,7 +649,7 @@ jobs:
       - name: Install dependencies
         run: |
           npm install --global npm@12.2.1
-          npm ci
+          node scripts/npm-ci.mjs
 
       - name: Sync package version to release tag
         env:
@@ -812,7 +812,7 @@ jobs:
           # Trusted publishing needs npm 11.5.1 or newer, which is what
           # exchanges the OIDC token for a short-lived registry credential.
           npm install --global npm@12.2.1
-          npm ci
+          node scripts/npm-ci.mjs
 
       - name: Sync package version to release tag
         env:

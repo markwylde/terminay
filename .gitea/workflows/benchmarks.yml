@@ -49,7 +49,7 @@ jobs:
           npm_config_cache: ${{ runner.tool_cache }}/npm-cache
         run: |
           npm install --global npm@12.2.1
-          npm ci
+          node scripts/npm-ci.mjs
 
       - name: Stage the WebRTC runtime and run the load benchmark
         shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
