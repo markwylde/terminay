@@ -161,6 +161,7 @@ import type {
 	MacroTarget,
 } from './macroService/types.js';
 import type { RecordingAdapter } from './recordingService/adapter.js';
+import { recordingLifecycleForExitReason } from './recordingService/lifecycle.js';
 import {
 	createSettingsOperationRegistry,
 	type SettingsOperationRegistry,
@@ -2002,6 +2003,7 @@ export function createServerCoreComposition(
 					event.sessionId,
 					event.exitCode,
 					event.signal,
+					recordingLifecycleForExitReason(event.metadata.reason),
 				);
 			}
 		});

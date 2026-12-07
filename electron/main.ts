@@ -119,6 +119,7 @@ import {
 } from '../packages/server-core/src/workflowService/templateRepository';
 import {
 	RecordingService,
+	recordingLifecycleForExitReason,
 	ServerRecordingAdapter,
 } from '../packages/server-core/src/recordingService/index';
 import { ServerSettingsRepository } from '../packages/server-core/src/settings/repository';
@@ -1968,7 +1969,12 @@ function handleServerTerminalEvent(event: TerminalEvent): void {
 
 	if (event.type === 'exit') {
 		mcpHost?.onTerminalExit(event.sessionId);
-		recordingService.finalize(event.sessionId, event.exitCode, event.signal);
+		recordingService.finalize(
+			event.sessionId,
+			event.exitCode,
+			event.signal,
+			recordingLifecycleForExitReason(event.metadata.reason),
+		);
 	}
 }
 
@@ -6236,6 +6242,7 @@ const handleBeforeQuit = createGracefulQuitHandler({
 			diagnostics: desktopDiagnostics,
 			endTerminals: endTerminalsOnQuit,
 			mcpHost,
+			recordings: recordingService,
 			remoteExposure: desktopRemoteExposure,
 			terminalAuthority: serverTerminalAuthority,
 		}),

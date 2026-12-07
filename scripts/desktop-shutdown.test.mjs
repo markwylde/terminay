@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { abandonDesktopShutdown, runDesktopShutdown } from '../electron/desktopShutdown.ts';
 
-function harness({ endTerminals, endFails = false, forgetFails = false, stopFails = false, closeLastFails = false }) {
+function harness({ endTerminals, endFails = false, forgetFails = false, recordingsFails = false, stopFails = false, closeLastFails = false }) {
 	const calls = [];
 	const events = [];
 	const endFailure = new Error('one session would not end');
@@ -30,6 +30,12 @@ function harness({ endTerminals, endFails = false, forgetFails = false, stopFail
 			stop: async () => {
 				if (stopFails) throw new Error('the MCP endpoint would not stop');
 				calls.push('mcp.stop');
+			},
+		},
+		recordings: {
+			shutdown: async () => {
+				calls.push('recordings.shutdown');
+				if (recordingsFails) throw new Error('a recording would not finalize');
 			},
 		},
 		remoteExposure: {
@@ -62,6 +68,7 @@ test('Quit and End Terminals ends terminals, forgets saved capabilities, then st
 		'mcp.stop',
 		'authority.shutdown',
 		'remote.shutdown',
+		'recordings.shutdown',
 		'closeLast',
 		'diagnostics.close(clean=true)',
 	]);
@@ -76,6 +83,7 @@ test('Quit and Keep Terminals neither ends terminals nor forgets saved capabilit
 		'mcp.stop',
 		'authority.shutdown',
 		'remote.shutdown',
+		'recordings.shutdown',
 		'closeLast',
 		'diagnostics.close(clean=true)',
 	]);
@@ -93,6 +101,7 @@ test('a terminal that fails to end still lets every stop and shutdown step run (
 		'mcp.stop',
 		'authority.shutdown',
 		'remote.shutdown',
+		'recordings.shutdown',
 		'closeLast',
 		'diagnostics.close(clean=false)',
 	]);
@@ -111,6 +120,7 @@ test('saved capabilities that cannot be removed still let every stop run', async
 		'mcp.stop',
 		'authority.shutdown',
 		'remote.shutdown',
+		'recordings.shutdown',
 		'closeLast',
 		'diagnostics.close(clean=false)',
 	]);
@@ -124,10 +134,26 @@ test('a stop that fails lets the other stops finish before diagnostics close', a
 		'mcp.stopPersisting',
 		'authority.shutdown',
 		'remote.shutdown',
+		'recordings.shutdown',
 		'closeLast',
 		'diagnostics.close(clean=false)',
 	]);
 	assert.ok(events.includes('local-server.failed: the MCP endpoint would not stop'));
+});
+
+test('a recording that will not finalize still lets every stop run (#771)', async () => {
+	const { calls, events, services } = harness({ endTerminals: false, recordingsFails: true });
+	await assert.rejects(runDesktopShutdown(services), /a recording would not finalize/);
+	assert.deepEqual(calls, [
+		'mcp.stopPersisting',
+		'mcp.stop',
+		'authority.shutdown',
+		'remote.shutdown',
+		'recordings.shutdown',
+		'closeLast',
+		'diagnostics.close(clean=false)',
+	]);
+	assert.ok(events.includes('local-server.failed: a recording would not finalize'));
 });
 
 test('a log that will not close still lets diagnostics close, not clean', async () => {
