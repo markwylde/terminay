@@ -75,3 +75,127 @@ test('pairing enrollment can mint a connection ticket without a challenge', () =
   const ticket = authority.issueConnectionTicket(device.deviceId);
   assert.equal(authority.consumeTicket(ticket.ticket).deviceId, device.deviceId);
 });
+
+test('one device filling its pending-challenge budget does not lock out another device', () => {
+  const authority = new RemoteDeviceAuthentication({ serverId: SERVER_ID, sessionOrigin: ORIGIN });
+  const first = keys();
+  const second = keys();
+  authority.enroll({ deviceId: 'device-a', deviceName: 'A', publicKeyPem: first.publicKey });
+  authority.enroll({ deviceId: 'device-b', deviceName: 'B', publicKeyPem: second.publicKey });
+  let filled = 0;
+  let refusal;
+  for (;;) {
+    try {
+      authority.createChallenge('device-a');
+      filled += 1;
+    } catch (error) {
+      refusal = error;
+      break;
+    }
+  }
+  assert.ok(filled > 0, 'device-a reached its own pending-challenge budget');
+  assert.match(String(refusal), /limit reached/);
+  const challenge = authority.createChallenge('device-b');
+  assert.equal(challenge.challenge.deviceId, 'device-b');
+});
+
+test('a device is refused at its own pending-challenge bound', () => {
+  const authority = new RemoteDeviceAuthentication({
+    serverId: SERVER_ID, sessionOrigin: ORIGIN, maxChallengesPerDevice: 2,
+  });
+  const first = keys();
+  const second = keys();
+  authority.enroll({ deviceId: 'device-a', deviceName: 'A', publicKeyPem: first.publicKey });
+  authority.enroll({ deviceId: 'device-b', deviceName: 'B', publicKeyPem: second.publicKey });
+  authority.createChallenge('device-a');
+  authority.createChallenge('device-a');
+  assert.throws(() => authority.createChallenge('device-a'), /limit reached/);
+  assert.equal(authority.createChallenge('device-b').challenge.deviceId, 'device-b');
+});
+
+test('a failed verify consumes the challenge instead of leaving it pending', () => {
+  const authority = new RemoteDeviceAuthentication({ serverId: SERVER_ID, sessionOrigin: ORIGIN });
+  const key = keys();
+  authority.enroll({ deviceId: 'device-a', deviceName: 'A', publicKeyPem: key.publicKey });
+  const pending = authority.createChallenge('device-a');
+  const wrong = signature(key.privateKey, 'not the challenge');
+  assert.throws(() => authority.verify({
+    deviceId: 'device-a',
+    challengeId: pending.challenge.challengeId,
+    deviceSignature: wrong,
+  }), /invalid/);
+  assert.throws(() => authority.verify({
+    deviceId: 'device-a',
+    challengeId: pending.challenge.challengeId,
+    deviceSignature: signature(key.privateKey, pending.signingInput),
+  }), /unavailable/);
+});
+
+test('a verify that names another device does not spend the challenge', () => {
+  const authority = new RemoteDeviceAuthentication({ serverId: SERVER_ID, sessionOrigin: ORIGIN });
+  const first = keys();
+  const second = keys();
+  authority.enroll({ deviceId: 'device-a', deviceName: 'A', publicKeyPem: first.publicKey });
+  authority.enroll({ deviceId: 'device-b', deviceName: 'B', publicKeyPem: second.publicKey });
+  const pending = authority.createChallenge('device-a');
+  assert.throws(() => authority.verify({
+    deviceId: 'device-b',
+    challengeId: pending.challenge.challengeId,
+    deviceSignature: signature(second.privateKey, pending.signingInput),
+  }), /unavailable/);
+  const ticket = authority.verify({
+    deviceId: 'device-a',
+    challengeId: pending.challenge.challengeId,
+    deviceSignature: signature(first.privateKey, pending.signingInput),
+  });
+  assert.equal(ticket.deviceId, 'device-a');
+});
+
+test('a verify on another origin does not spend the challenge', () => {
+  const authority = new RemoteDeviceAuthentication({ serverId: SERVER_ID, sessionOrigin: ORIGIN });
+  const key = keys();
+  authority.enroll({ deviceId: 'device-a', deviceName: 'A', publicKeyPem: key.publicKey });
+  const pending = authority.createChallenge('device-a', 'https://other.terminay.com');
+  assert.throws(() => authority.verify({
+    deviceId: 'device-a',
+    challengeId: pending.challenge.challengeId,
+    deviceSignature: signature(key.privateKey, pending.signingInput),
+    sessionOrigin: ORIGIN,
+  }), /unavailable/);
+  const ticket = authority.verify({
+    deviceId: 'device-a',
+    challengeId: pending.challenge.challengeId,
+    deviceSignature: signature(key.privateKey, pending.signingInput),
+    sessionOrigin: 'https://other.terminay.com',
+  });
+  assert.equal(ticket.deviceId, 'device-a');
+});
+
+test('a failed verify frees the device pending-challenge slot', () => {
+  const authority = new RemoteDeviceAuthentication({
+    serverId: SERVER_ID, sessionOrigin: ORIGIN, maxChallengesPerDevice: 1,
+  });
+  const key = keys();
+  authority.enroll({ deviceId: 'device-a', deviceName: 'A', publicKeyPem: key.publicKey });
+  const pending = authority.createChallenge('device-a');
+  assert.throws(() => authority.createChallenge('device-a'), /limit reached/);
+  assert.throws(() => authority.verify({
+    deviceId: 'device-a',
+    challengeId: pending.challenge.challengeId,
+    deviceSignature: signature(key.privateKey, 'not the challenge'),
+  }), /invalid/);
+  assert.equal(authority.createChallenge('device-a').challenge.deviceId, 'device-a');
+});
+
+test('an expired challenge stops counting toward the device bound', () => {
+  let now = 1_000;
+  const authority = new RemoteDeviceAuthentication({
+    serverId: SERVER_ID, sessionOrigin: ORIGIN, now: () => now, maxChallengesPerDevice: 1,
+  });
+  const key = keys();
+  authority.enroll({ deviceId: 'device-a', deviceName: 'A', publicKeyPem: key.publicKey });
+  authority.createChallenge('device-a');
+  assert.throws(() => authority.createChallenge('device-a'), /limit reached/);
+  now += 60_001;
+  assert.equal(authority.createChallenge('device-a').challenge.deviceId, 'device-a');
+});
