@@ -86,7 +86,12 @@ export function agentLayer(agents: readonly BotAgentInstall[]): string {
 				]
 			: []),
 		...(npm.size
-			? [`RUN npm install -g -- ${[...npm.values()].sort().join(' ')}`]
+			? [
+					// npm only runs the install scripts of packages it is told to
+					// allow (npm 12 blocks the rest); an agent CLI such as Claude
+					// Code installs its native binary from one.
+					`RUN npm install -g --allow-scripts=${[...npm.keys()].sort().join(',')} -- ${[...npm.values()].sort().join(' ')}`,
+				]
 			: []),
 		'',
 	].join('\n');

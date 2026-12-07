@@ -30,7 +30,18 @@ test('4.2 only pinned npm and Debian lists reach generated Dockerfile', () => {
 	const layer = agentLayer([agent]);
 	assert.match(
 		layer,
-		/npm install -g -- @agentclientprotocol\/codex-acp@2\.5\.0/,
+		/npm install -g --allow-scripts=@agentclientprotocol\/codex-acp -- @agentclientprotocol\/codex-acp@2\.5\.0/,
+	);
+	// Every pinned package, and only those, may run its install scripts.
+	assert.match(
+		agentLayer([
+			agent,
+			{
+				id: 'builtin/claude',
+				install: { npm: ['@anthropic-ai/claude-code@2.1.312'] },
+			},
+		]),
+		/RUN npm install -g --allow-scripts=@agentclientprotocol\/codex-acp,@anthropic-ai\/claude-code -- @agentclientprotocol\/codex-acp@2\.5\.0 @anthropic-ai\/claude-code@2\.1\.312\n/,
 	);
 	assert.match(layer, /apt-get install -y --no-install-recommends git/);
 	assert.equal(
