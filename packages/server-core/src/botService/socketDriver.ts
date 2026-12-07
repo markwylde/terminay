@@ -237,10 +237,14 @@ export class SocketDriver implements EngineDriver {
 		if (kind === 'run') return this.collect(this.stream(args), options);
 		if (kind === 'build') {
 			let tag = '',
-				directory = '';
+				directory = '',
+				nocache: true | undefined,
+				pull: true | undefined;
 			const buildargs: Record<string, string> = {};
 			for (let i = 1; i < args.length; i++) {
 				if (args[i] === '--tag') tag = args[++i]!;
+				else if (args[i] === '--no-cache') nocache = true;
+				else if (args[i] === '--pull') pull = true;
 				else if (args[i] === '--build-arg') {
 					const value = args[++i]!;
 					const n = value.indexOf('=');
@@ -254,7 +258,7 @@ export class SocketDriver implements EngineDriver {
 			);
 			const response = await this.transport.open(
 				'POST',
-				`/build?${query({ t: tag, buildargs, rm: true })}`,
+				`/build?${query({ t: tag, buildargs, rm: true, nocache, pull })}`,
 				undefined,
 				{ ...options, deadlineMs: options.deadlineMs ?? 900_000 },
 				false,

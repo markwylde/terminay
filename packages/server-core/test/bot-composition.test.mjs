@@ -423,7 +423,9 @@ test('every composed operation family refuses restricted clients; a second devic
 		for (const op of [
 			'bots.environment.set-settings',
 			'bots.engine.check',
+			'bots.engine.use-socket',
 			'bots.image.build',
+			'bots.image.remove',
 			'bots.shell.open',
 			'bots.desktop.open',
 			'bots.files.open',

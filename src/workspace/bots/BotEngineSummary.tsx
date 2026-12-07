@@ -9,6 +9,7 @@ import {
 	Banner,
 	Button,
 	CardPart,
+	Field,
 	Form,
 	Placeholder,
 	Row,
@@ -16,7 +17,7 @@ import {
 	Status,
 	useConfirm,
 } from '@terminay/design-system';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BuildBanner } from './BotBuildProgress';
 import { engineProblem } from './botsModel';
 import {
@@ -61,8 +62,53 @@ export function EngineSummary({
 	// A dismissed ready notice leaves this as the way to the finished build.
 	const showBuild =
 		onShowBuild ?? (showBanner ? () => setBuildOpen(true) : undefined);
+	// The build banner owns the space while a build runs. The full summary
+	// stays after a failed build, for its other actions.
 	const building =
-		status?.image.state === 'building' || status?.image.state === 'failed';
+		status?.image.state === 'building' ||
+		(compact && status?.image.state === 'failed');
+	const imageExists =
+		status?.available === true &&
+		status.image.state !== 'missing' &&
+		status.image.state !== 'building' &&
+		(status.image.state !== 'failed' || status.image.fingerprint !== null);
+	const socket = status?.pinned?.address ?? null;
+	const [naming, setNaming] = useState(false);
+	const [path, setPath] = useState('');
+	const [pathError, setPathError] = useState<string>();
+	// Each opening of the form, and each server, is its own attempt: an
+	// answer that arrives after Cancel, or for another server, is dropped.
+	const attempt = useRef(0);
+	const closeNaming = () => {
+		attempt.current++;
+		setNaming(false);
+		setPath('');
+		setPathError(undefined);
+	};
+	useEffect(closeNaming, [engine.serverId]);
+	const nameSocket = async () => {
+		const mine = ++attempt.current;
+		setPathError(undefined);
+		let answer = await engine.useSocket(path, false);
+		if (mine !== attempt.current) return;
+		if (answer.kind === 'confirm') {
+			const kindName = ENGINE_NAMES[answer.engine];
+			const yes = await confirm({
+				title: `Switch to ${kindName} at this socket?`,
+				body: `New containers will use ${kindName} at ${answer.address}. Bots already on ${status?.pinned ? ENGINE_NAMES[status.pinned.kind] : 'the current engine'} keep their containers and homes there, untouched.`,
+				verb: 'Switch',
+				danger: false,
+			});
+			if (!yes || mine !== attempt.current) return;
+			answer = await engine.useSocket(path, true);
+			if (mine !== attempt.current) return;
+		}
+		if (answer.kind === 'refused') {
+			setPathError(answer.reason);
+			return;
+		}
+		if (answer.kind === 'used') closeNaming();
+	};
 	const name = status?.engine ? ENGINE_NAMES[status.engine] : '—';
 	const title = `Container engine${label === undefined ? '' : ` · ${label}`}`;
 	const candidates =
@@ -88,6 +134,15 @@ export function EngineSummary({
 				}
 				value={status !== undefined && !status.engine ? 'None found' : name}
 			/>
+			{!compact && socket !== null ? (
+				<CardPart
+					label="Socket"
+					className="bots-engine__socket"
+					data={{ 'data-terminay-bots-engine-socket': '' }}
+				>
+					<span className="bots-engine__address">{socket}</span>
+				</CardPart>
+			) : null}
 			{!compact ? (
 				<Row
 					title="Containers"
@@ -136,12 +191,97 @@ export function EngineSummary({
 						Build image
 					</Button>
 				) : null}
+				{!compact && imageExists ? (
+					<Button
+						off={engine.busy}
+						onClick={async () => {
+							const yes = await confirm({
+								title: 'Rebuild the bot image?',
+								body: 'The image is built again from scratch, without the cache and with a fresh base image. Each bot moves to the new image before its next run.',
+								verb: 'Rebuild',
+								danger: false,
+							});
+							if (yes) engine.rebuildImage();
+						}}
+						data-terminay-bots-image-rebuild=""
+					>
+						Rebuild image
+					</Button>
+				) : null}
+				{!compact && !naming ? (
+					<Button
+						off={engine.busy || status?.image.state === 'building'}
+						onClick={() => {
+							setPathError(undefined);
+							setNaming(true);
+						}}
+						data-terminay-bots-engine-name-socket=""
+					>
+						Use another socket
+					</Button>
+				) : null}
 				{showBuild && status?.build?.state === 'completed' ? (
 					<Button onClick={showBuild} data-terminay-build-details>
 						Build details
 					</Button>
 				) : null}
+				{!compact && imageExists ? (
+					<Button
+						kind="danger"
+						off={engine.busy}
+						onClick={async () => {
+							const yes = await confirm({
+								title: 'Delete the bot image?',
+								body: 'terminay-bot:local is deleted from the engine. Bot homes are kept, and the next bot to start builds the image again.',
+								verb: 'Delete',
+							});
+							if (yes) engine.deleteImage();
+						}}
+						data-terminay-bots-image-delete=""
+					>
+						Delete image
+					</Button>
+				) : null}
 			</Actions>
+			{!compact && naming ? (
+				<>
+					<Field
+						label="Socket path"
+						value={path}
+						onChange={(value) => {
+							setPath(value);
+							setPathError(undefined);
+						}}
+						mono
+						autoFocus
+						spellCheck={false}
+						autoComplete="off"
+						placeholder="/var/run/docker.sock"
+						help="A local Docker or Podman socket on the server."
+						error={pathError}
+						data={{ 'data-terminay-bots-engine-socket-path': '' }}
+						onKeyDown={(event) => {
+							// Inside the card's own form: Enter uses the socket here
+							// instead of submitting that form.
+							if (event.key !== 'Enter') return;
+							event.preventDefault();
+							if (path.trim() !== '' && !engine.busy) void nameSocket();
+						}}
+					/>
+					<Actions>
+						<Button
+							kind="primary"
+							busy={engine.busy}
+							off={path.trim() === ''}
+							onClick={() => void nameSocket()}
+							data-terminay-bots-engine-socket-use=""
+						>
+							Use this socket
+						</Button>
+						<Button onClick={closeNaming}>Cancel</Button>
+					</Actions>
+				</>
+			) : null}
 			{candidates.map((candidate) => {
 				const kindName = ENGINE_NAMES[candidate.kind];
 				return (

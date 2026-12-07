@@ -150,3 +150,38 @@ test('build detail query is validated and independent of the compact status proj
 	wire.query = async () => ({ id: 'invalid' });
 	await assert.rejects(client.progress(), /build progress/);
 });
+
+test('engine client sends clean builds, image deletion and named sockets, and parses a confirmation request', async () => {
+	const calls = [];
+	let reply = null;
+	const c = new BotEngineClient({
+		command: async (...args) => {
+			calls.push(args);
+			return reply;
+		},
+	});
+	await c.build();
+	await c.build({ clean: true });
+	await c.removeImage();
+	assert.deepEqual(await c.useSocket('/run/a.sock'), {});
+	reply = { confirm: { kind: 'podman', address: 'unix:///run/a.sock' } };
+	assert.deepEqual(await c.useSocket('/run/a.sock'), {
+		confirm: { kind: 'podman', address: 'unix:///run/a.sock' },
+	});
+	await c.useSocket('/run/a.sock', true);
+	assert.deepEqual(
+		calls.map(([op, payload]) => [op, payload]),
+		[
+			['bots.image.build', {}],
+			['bots.image.build', { clean: true }],
+			['bots.image.remove', {}],
+			['bots.engine.use-socket', { address: '/run/a.sock', confirmed: false }],
+			['bots.engine.use-socket', { address: '/run/a.sock', confirmed: false }],
+			['bots.engine.use-socket', { address: '/run/a.sock', confirmed: true }],
+		],
+	);
+	assert.equal(calls[0][2].deadlineMs, 16 * 60_000);
+	assert.equal(calls[1][2].deadlineMs, 31 * 60_000);
+	reply = { confirm: { kind: 'remote', address: 1 } };
+	await assert.rejects(c.useSocket('/x'), /invalid engine socket confirmation/);
+});

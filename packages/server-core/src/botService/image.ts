@@ -211,6 +211,7 @@ export async function buildBotImage(
 		state: 'running' | 'completed',
 	) => void,
 	onBuildEvent?: (event: Record<string, unknown>) => void,
+	{ clean = false }: { clean?: boolean } = {},
 ): Promise<void> {
 	const directory = await mkdtemp(path.join(tmpdir(), 'terminay-bot-image-'));
 	const temporaryTag = `terminay-bot:build-${randomUUID()}`;
@@ -222,6 +223,7 @@ export async function buildBotImage(
 		await driver.run(
 			[
 				'build',
+				...(clean ? ['--no-cache', '--pull'] : []),
 				'--tag',
 				temporaryTag,
 				'--build-arg',
@@ -231,7 +233,7 @@ export async function buildBotImage(
 				directory,
 			],
 			{
-				deadlineMs: 15 * 60_000,
+				deadlineMs: (clean ? 30 : 15) * 60_000,
 				onOutput,
 				onBuildEvent,
 				tail: true,

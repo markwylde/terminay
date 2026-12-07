@@ -18,10 +18,13 @@ const setup = (t, options = {}) => {
 	const driver = fakeDriver(options);
 	const clock = fakeClock();
 	let fingerprint = 'fingerprint-1';
+	let imageId;
+	driver.imageId = () => imageId;
 	const hooks = {
 		engine: async () => driver,
 		ensureImage: async () => fingerprint,
 		currentFingerprint: () => fingerprint,
+		currentImageId: () => imageId,
 		closeHelper: async (id) => {
 			driver.calls.push(['helper-close', id]);
 		},
@@ -47,6 +50,9 @@ const setup = (t, options = {}) => {
 		clock,
 		fingerprint: (value) => {
 			fingerprint = value;
+		},
+		imageId: (value) => {
+			imageId = value;
 		},
 	};
 };
@@ -866,6 +872,29 @@ test('an unknown fingerprint never updates; an AppArmor-only change does', async
 		'terminay-bot';
 	await service.prepareSession(botId);
 	assert.equal(creates(driver), 1);
+	assert.equal((await service.overview(botId)).current, true);
+});
+
+test('a clean rebuild with the same fingerprint updates an idle bot; an unknown image ID never does', async (t) => {
+	const { service, driver, imageId } = setup(t);
+	imageId('sha256:first');
+	await service.start(botId);
+	service.setActivity(botId, idle);
+	driver.calls.length = 0;
+	await service.prepareSession(botId);
+	assert.equal(creates(driver), 0, 'the same image changes nothing');
+	// The image is rebuilt from scratch: same inputs, a new image.
+	imageId('second');
+	assert.equal((await service.overview(botId)).current, false);
+	await service.prepareSession(botId);
+	assert.equal(creates(driver), 1);
+	assert.equal((await service.overview(botId)).current, true);
+	assert.equal(driver.resources.get(`container:${name}`).Image, 'second');
+	// The engine could not say which image is current: nothing is replaced.
+	imageId(undefined);
+	driver.calls.length = 0;
+	await service.prepareSession(botId);
+	assert.equal(creates(driver), 0);
 	assert.equal((await service.overview(botId)).current, true);
 });
 

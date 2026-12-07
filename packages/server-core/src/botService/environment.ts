@@ -63,6 +63,8 @@ export interface BotEnvironmentHooks {
 		progress: (chunk: string) => void,
 	) => Promise<string>;
 	readonly currentFingerprint: () => string;
+	/** The current bot image's ID; undefined when unknown or absent. */
+	readonly currentImageId?: () => string | undefined;
 	readonly closeHelper: (botId: string) => Promise<void>;
 	readonly stopSessions: (botId: string) => Promise<void>;
 	/** Vault-backed bootstrap delivered on stdin. */
@@ -111,17 +113,27 @@ export const botAppArmorLabel = (
 		? 'terminay-bot'
 		: 'default';
 
-/** Current when it runs the current image under the AppArmor choice the
- * server would give a new container now. An unknown choice (the engine could
- * not be asked) never makes a container out of date. */
+/** An image ID without its optional `sha256:` prefix. */
+function imageDigest(id: string | undefined): string | undefined {
+	return id?.replace(/^sha256:/, '') || undefined;
+}
+
+/** Current when it runs the current image, of the current inputs, under the
+ * AppArmor choice the server would give a new container now. An unknown
+ * choice or image ID (the engine could not be asked, or no image exists)
+ * never makes a container out of date. */
 export function botContainerCurrent(
 	container: EngineResource | undefined,
 	fingerprint: string,
 	appArmor: BotAppArmorProfile | undefined,
+	imageId?: string,
 ): boolean {
+	const current = imageDigest(imageId);
+	const running = imageDigest(container?.Image);
 	return (
 		container?.Config?.Labels?.['terminay.fingerprint'] === fingerprint &&
-		(appArmor === undefined || botAppArmorLabel(container) === appArmor)
+		(appArmor === undefined || botAppArmorLabel(container) === appArmor) &&
+		(current === undefined || running === undefined || running === current)
 	);
 }
 
@@ -159,8 +171,7 @@ export class BotEnvironmentService extends EventEmitter {
 		)
 			throw new TypeError('invalid idle stop');
 		validateConfigFiles(bot.configFiles ?? []);
-		if (bot.nativeMemory !== undefined)
-			validateNativeMemory(bot.nativeMemory);
+		if (bot.nativeMemory !== undefined) validateNativeMemory(bot.nativeMemory);
 		this.bots.set(bot.id, structuredClone(bot));
 		if (!this.states.has(bot.id)) this.states.set(bot.id, 'not-created');
 		this.armIdle(bot.id);
@@ -559,7 +570,12 @@ export class BotEnvironmentService extends EventEmitter {
 				this.setState(id, 'starting');
 				const appArmor = await this.appArmorDecision(driver);
 				if (
-					botContainerCurrent(container, built, appArmor?.profile) ||
+					botContainerCurrent(
+						container,
+						built,
+						appArmor?.profile,
+						this.hooks.currentImageId?.(),
+					) ||
 					!(await this.outdatedWhileIdle(driver, id, container))
 				) {
 					this.setState(id, 'running');
@@ -593,7 +609,12 @@ export class BotEnvironmentService extends EventEmitter {
 			const appArmor = await this.appArmorDecision(driver);
 			if (
 				container &&
-				!botContainerCurrent(container, fingerprint, appArmor?.profile)
+				!botContainerCurrent(
+					container,
+					fingerprint,
+					appArmor?.profile,
+					this.hooks.currentImageId?.(),
+				)
 			) {
 				await this.removeResources(driver, id, false);
 				container = undefined;
@@ -645,7 +666,12 @@ export class BotEnvironmentService extends EventEmitter {
 		)
 			return false;
 		const appArmor = await this.appArmorDecision(driver);
-		return !botContainerCurrent(container, fingerprint, appArmor?.profile);
+		return !botContainerCurrent(
+			container,
+			fingerprint,
+			appArmor?.profile,
+			this.hooks.currentImageId?.(),
+		);
 	}
 	stop(id: string): Promise<void> {
 		return this.enqueue(id, () => this.stopNow(id));
@@ -958,6 +984,7 @@ export class BotEnvironmentService extends EventEmitter {
 					: usage
 						? (await this.appArmorDecision(driver))?.profile
 						: this.settledAppArmorDecision(driver)?.profile,
+				this.hooks.currentImageId?.(),
 			),
 			homeVolume: `${name}-home`,
 			limits: bot.limits ?? defaults,
@@ -1166,9 +1193,7 @@ function validateNativeMemory(directory: string): void {
 		typeof directory !== 'string' ||
 		directory.length > 1024 ||
 		directory.startsWith('/') ||
-		directory
-			.split('/')
-			.some((part) => ['..', '.', ''].includes(part)) ||
+		directory.split('/').some((part) => ['..', '.', ''].includes(part)) ||
 		['memories', '.terminay'].includes(directory.split('/')[0]!) ||
 		[...directory].some((character) => character.charCodeAt(0) < 32)
 	)

@@ -3932,6 +3932,344 @@ test('Use this engine asks before replacing a pinned engine', async () => {
 	}
 });
 
+const engineCommands = (page, op) =>
+	page.evaluate(
+		(name) =>
+			window.__calls
+				.filter((c) => c.op === 'transport.command' && c.args[0] === name)
+				.map((c) => c.args[1]),
+		op,
+	);
+
+test('Settings › Bots names the socket in use, and Rebuild image asks before building from scratch', async () => {
+	const page = await open({ ...FLEET, view: 'engine' });
+	try {
+		const engine = page.locator('[data-terminay-settings-bots]');
+		await engine.locator('[data-terminay-bots-image="current"]').waitFor();
+		assert.equal(
+			await engine.locator('[data-terminay-bots-engine-socket]').innerText(),
+			'Socket\nunix:///run/podman.sock',
+		);
+		assert.match(await engine.innerText(), /Available/);
+		await engine.getByRole('button', { name: 'Rebuild image' }).click();
+		const dialog = page.getByRole('alertdialog', {
+			name: 'Rebuild the bot image?',
+		});
+		await dialog.waitFor();
+		assert.match(await dialog.innerText(), /from scratch/);
+		assert.deepEqual(await engineCommands(page, 'bots.image.build'), []);
+		await dialog.getByRole('button', { name: 'Rebuild', exact: true }).click();
+		await page.waitForFunction(() =>
+			window.__calls.some(
+				(c) => c.op === 'transport.command' && c.args[0] === 'bots.image.build',
+			),
+		);
+		assert.deepEqual(await engineCommands(page, 'bots.image.build'), [
+			{ clean: true },
+		]);
+	} finally {
+		await page.close();
+	}
+});
+
+test('Delete image asks first, and a refusal is said on the summary', async () => {
+	const refusal =
+		'A bot container still uses the image, so it cannot be deleted. Rebuild image replaces it instead.';
+	const page = await open({
+		...FLEET,
+		view: 'engine',
+		imageRemoveRefusal: refusal,
+	});
+	try {
+		const engine = page.locator('[data-terminay-settings-bots]');
+		await engine.locator('[data-terminay-bots-image="current"]').waitFor();
+		await engine.getByRole('button', { name: 'Delete image' }).click();
+		const dialog = page.getByRole('alertdialog', {
+			name: 'Delete the bot image?',
+		});
+		await dialog.waitFor();
+		await dialog.getByRole('button', { name: 'Cancel' }).click();
+		assert.deepEqual(await engineCommands(page, 'bots.image.remove'), []);
+		await engine.getByRole('button', { name: 'Delete image' }).click();
+		await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+		await engine.getByText(refusal).waitFor();
+		assert.equal((await engineCommands(page, 'bots.image.remove')).length, 1);
+	} finally {
+		await page.close();
+	}
+});
+
+test('no image offers Build image, not Rebuild or Delete', async () => {
+	const page = await open({
+		...FLEET,
+		view: 'engine',
+		engine: {
+			engine: 'docker',
+			available: true,
+			reason: null,
+			detail: '',
+			pinned: { kind: 'docker', address: 'unix:///var/run/docker.sock' },
+			candidates: [],
+			runningContainers: 0,
+			botContainers: 0,
+			image: {
+				state: 'missing',
+				fingerprint: null,
+				builtAt: null,
+				error: null,
+			},
+		},
+	});
+	try {
+		const engine = page.locator('[data-terminay-settings-bots]');
+		await engine.locator('[data-terminay-bots-image="missing"]').waitFor();
+		await engine.getByRole('button', { name: 'Build image' }).waitFor();
+		assert.equal(
+			await engine.getByRole('button', { name: 'Rebuild image' }).count(),
+			0,
+		);
+		assert.equal(
+			await engine.getByRole('button', { name: 'Delete image' }).count(),
+			0,
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a deleted image is said as not built, and its ready notice goes with it', async () => {
+	const page = await open({
+		...FLEET,
+		view: 'engine',
+		engine: {
+			engine: 'podman',
+			available: true,
+			reason: null,
+			detail: '',
+			pinned: { kind: 'podman', address: 'unix:///run/podman.sock' },
+			candidates: [],
+			runningContainers: 0,
+			botContainers: 0,
+			image: { state: 'current', fingerprint: 'abc', builtAt: 1, error: null },
+			build: {
+				id: 'kept-build',
+				engineIdentity: 'engine',
+				fingerprint: 'abc',
+				revision: 1,
+				startedAt: 1,
+				endedAt: 2,
+				state: 'completed',
+				previousImageAvailable: false,
+				steps: [],
+				truncated: false,
+				acknowledged: false,
+			},
+		},
+	});
+	try {
+		const engine = page.locator('[data-terminay-settings-bots]');
+		const notice = page.locator(
+			'[data-terminay-build-banner-state="completed"]',
+		);
+		await notice.waitFor();
+		await engine.getByRole('button', { name: 'Delete image' }).click();
+		await page
+			.getByRole('alertdialog', { name: 'Delete the bot image?' })
+			.getByRole('button', { name: 'Delete', exact: true })
+			.click();
+		await engine.locator('[data-terminay-bots-image="missing"]').waitFor();
+		await notice.waitFor({ state: 'detached' });
+		await engine.getByRole('button', { name: 'Build image' }).waitFor();
+		await shot(page, 'settings-bots-image-deleted');
+	} finally {
+		await page.close();
+	}
+});
+
+test('after a failed build the full summary stays, with its other actions', async () => {
+	const page = await open({
+		...FLEET,
+		view: 'engine',
+		engine: {
+			engine: 'podman',
+			available: true,
+			reason: null,
+			detail: '',
+			pinned: { kind: 'podman', address: 'unix:///run/podman.sock' },
+			candidates: [],
+			runningContainers: 0,
+			botContainers: 1,
+			image: {
+				state: 'failed',
+				fingerprint: 'abc',
+				builtAt: 1,
+				error: 'Step 4 failed.',
+			},
+		},
+	});
+	try {
+		const engine = page.locator('[data-terminay-settings-bots]');
+		await engine.locator('[data-terminay-bots-engine-socket]').waitFor();
+		for (const name of ['Rebuild image', 'Use another socket', 'Delete image'])
+			await engine.getByRole('button', { name }).waitFor();
+	} finally {
+		await page.close();
+	}
+});
+
+test('Use another socket says a refusal under its field, and asks before switching engines', async () => {
+	const page = await open({ ...FLEET, view: 'engine' });
+	try {
+		const engine = page.locator('[data-terminay-settings-bots]');
+		await engine.locator('[data-terminay-bots-image="current"]').waitFor();
+		await engine.getByRole('button', { name: 'Use another socket' }).click();
+		const field = engine.getByLabel('Socket path');
+		await field.fill('tcp://build-host:2375');
+		await engine.getByRole('button', { name: 'Use this socket' }).click();
+		const alert = engine.getByRole('alert');
+		await alert.waitFor();
+		assert.match(await alert.innerText(), /local Unix socket/);
+		assert.equal(await field.getAttribute('aria-invalid'), 'true');
+		await shot(page, 'settings-bots-socket-refused');
+
+		await field.fill('/Users/ada/.colima/default/docker.sock');
+		assert.equal(await alert.count(), 0, 'typing clears the refusal');
+		await field.press('Enter');
+		const dialog = page.getByRole('alertdialog', {
+			name: 'Switch to Docker at this socket?',
+		});
+		await dialog.waitFor();
+		await dialog.getByRole('button', { name: 'Switch', exact: true }).click();
+		await field.waitFor({ state: 'detached' });
+		await page.waitForFunction(() =>
+			document
+				.querySelector('[data-terminay-bots-engine-socket]')
+				?.textContent?.includes('colima'),
+		);
+		assert.deepEqual(await engineCommands(page, 'bots.engine.use-socket'), [
+			{ address: 'tcp://build-host:2375', confirmed: false },
+			{ address: '/Users/ada/.colima/default/docker.sock', confirmed: false },
+			{ address: '/Users/ada/.colima/default/docker.sock', confirmed: true },
+		]);
+		await shot(page, 'settings-bots-socket-used');
+	} finally {
+		await page.close();
+	}
+});
+
+test('on a phone the engine summary, its socket and its socket field fit without scrolling sideways', async () => {
+	const page = await open(
+		{
+			...FLEET,
+			view: 'engine',
+			engine: {
+				engine: 'podman',
+				available: true,
+				reason: null,
+				detail: '',
+				pinned: {
+					kind: 'podman',
+					address: `unix:///Users/ada/.local/share/containers/podman/machine/${'podman-machine-default-'.repeat(3)}api.sock`,
+				},
+				candidates: [],
+				runningContainers: 1,
+				botContainers: 2,
+				image: {
+					state: 'current',
+					fingerprint: 'abc',
+					builtAt: 1,
+					error: null,
+				},
+			},
+		},
+		{ width: 390, height: 844 },
+		{ hasTouch: true, isMobile: true },
+	);
+	try {
+		const engine = page.locator('[data-terminay-settings-bots]');
+		await engine.locator('[data-terminay-bots-image="current"]').waitFor();
+		await shot(page, 'settings-bots-phone');
+		await engine.getByRole('button', { name: 'Use another socket' }).click();
+		await engine.getByLabel('Socket path').fill('tcp://build-host:2375');
+		await engine.getByRole('button', { name: 'Use this socket' }).click();
+		await engine.getByRole('alert').waitFor();
+		await shot(page, 'settings-bots-phone-socket-refused');
+		const overflow = await page.evaluate(
+			() =>
+				[...document.querySelectorAll('[data-terminay-settings-bots] *')].some(
+					(element) =>
+						element.scrollWidth > element.clientWidth + 1 &&
+						getComputedStyle(element).overflowX !== 'visible',
+				) || document.documentElement.scrollWidth > window.innerWidth,
+		);
+		assert.equal(overflow, false);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a stopped pinned engine still names its whole socket, without scrolling sideways', async () => {
+	const address = `unix:///Users/ada/.local/share/containers/podman/machine/${'podman-machine-default-'.repeat(3)}api.sock`;
+	const page = await open(
+		{
+			...FLEET,
+			view: 'engine',
+			engine: {
+				engine: null,
+				available: false,
+				reason: 'not-running',
+				detail: '',
+				pinned: { kind: 'podman', address },
+				candidates: [],
+				runningContainers: 0,
+				botContainers: 0,
+				image: {
+					state: 'missing',
+					fingerprint: null,
+					builtAt: null,
+					error: null,
+				},
+			},
+		},
+		{ width: 390, height: 844 },
+		{ hasTouch: true, isMobile: true },
+	);
+	try {
+		const socket = page.locator('[data-terminay-bots-engine-socket]');
+		await socket.waitFor();
+		assert.match(
+			await socket.innerText(),
+			new RegExp(address.slice(-40).replace(/[.-]/g, '\\$&')),
+		);
+		assert.equal(
+			await page.evaluate(
+				() => document.documentElement.scrollWidth <= window.innerWidth,
+			),
+			true,
+		);
+		await shot(page, 'settings-bots-pinned-stopped-phone');
+	} finally {
+		await page.close();
+	}
+});
+
+test('a bot’s compact engine card offers none of the engine controls', async () => {
+	const source = await readFile(
+		new URL('../src/workspace/bots/BotEngineSummary.tsx', import.meta.url),
+		'utf8',
+	);
+	for (const marker of [
+		'data-terminay-bots-image-rebuild',
+		'data-terminay-bots-image-delete',
+		'data-terminay-bots-engine-name-socket',
+	]) {
+		const at = source.indexOf(marker);
+		assert.ok(at > 0, marker);
+		const guard = source.lastIndexOf('{!compact', at);
+		assert.ok(guard > 0 && at - guard < 1200, `${marker} is behind !compact`);
+	}
+});
+
 test('changed engine at the same long socket address keeps its recovery action visible in Settings', async () => {
 	const address = `unix:///private/var/folders/${'long-machine-socket-path-'.repeat(8)}/podman-machine-default-api.sock`;
 	const page = await open(

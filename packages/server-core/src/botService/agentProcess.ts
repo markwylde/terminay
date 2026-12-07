@@ -7,10 +7,11 @@ import { type BotAgentStream, type BotCredentialLease } from './credentials.js';
 import { BOT_KILL_DEADLINE_MS, type EngineDriver } from './engine.js';
 import {
 	BotNativeClient,
-	type BotNativeTimers,
 	type BotNativePurpose,
+	type BotNativeTimers,
 	nativeApiKeyLaunch,
 	nativeArguments,
+	nativeDefaultEnvironment,
 } from './native.js';
 import { BotError } from './store.js';
 
@@ -107,6 +108,7 @@ export class BotAgentProcess {
 					.join(' '),
 			};
 			const environment: Record<string, string> = {
+				...nativeDefaultEnvironment(o.agent.nativeDriver, o.purpose ?? 'work'),
 				...publicEnvironment,
 				...o.credential.environment,
 			};

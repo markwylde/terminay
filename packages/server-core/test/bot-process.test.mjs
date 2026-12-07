@@ -236,6 +236,7 @@ test('a remember process launches Claude with every tool off, no MCP servers and
 	const { agent, credential } = await import('./fixtures/bot-test-runtime.mjs');
 	let child;
 	const commands = [];
+	const environments = [];
 	const options = (purpose) => ({
 		botId: 'abc123def456',
 		sessionId: '123456789012345678901234',
@@ -257,8 +258,9 @@ test('a remember process launches Claude with every tool off, no MCP servers and
 		launch: async () => ({ args: [], env: {} }),
 		onClient() {},
 		driver: { exec: async () => {} },
-		spawn(command) {
+		spawn(command, environment) {
 			commands.push(command);
+			environments.push(environment);
 			child = spawn(
 				process.execPath,
 				[new URL('./fixtures/bot-native.mjs', import.meta.url).pathname],
@@ -284,6 +286,16 @@ test('a remember process launches Claude with every tool off, no MCP servers and
 	assert.ok(!work.includes('--tools'));
 	assert.ok(JSON.parse(value(work, '--mcp-config')).mcpServers.terminay_bot);
 	assert.equal(value(work, '--model'), 'opus');
+	// Issue #107: a work launch turns Claude Code's Artifact tool on, as a
+	// default in its environment the bot's own settings can override, never
+	// pinned in --settings; a remember launch does not.
+	const [rememberEnv, workEnv] = environments;
+	assert.equal(workEnv.CLAUDE_CODE_ARTIFACT, '1');
+	assert.equal(rememberEnv.CLAUDE_CODE_ARTIFACT, undefined);
+	assert.equal(
+		JSON.parse(value(work, '--settings')).env?.CLAUDE_CODE_ARTIFACT,
+		undefined,
+	);
 });
 
 // Issue #827 / ADR-0172: a work launch pins Terminay's public launch

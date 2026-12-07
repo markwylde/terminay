@@ -60,6 +60,8 @@ export interface EngineResource {
 		readonly Labels?: Record<string, string>;
 		readonly Image?: string;
 	};
+	/** A container's image ID (an image's own ID is `Id`). */
+	readonly Image?: string;
 	readonly State?: {
 		readonly Running?: boolean;
 		readonly Status?: string;
@@ -235,12 +237,27 @@ export class BotEngine extends EventEmitter {
 			);
 		return this.driverValue;
 	}
-	private async probe(address: string): Promise<{
+	/**
+	 * What engine answers at a local socket, read without touching the live
+	 * driver, the pin or any engine resource. For a socket the user names.
+	 */
+	async inspect(address: string, deadlineMs = 10_000): Promise<EngineDetails> {
+		if (this.platform !== 'linux' && this.platform !== 'darwin')
+			throw new EngineCommandError(
+				'unsupported-platform',
+				'bots require macOS or Linux',
+			);
+		return (await this.probe(address, deadlineMs)).details;
+	}
+	private async probe(
+		address: string,
+		deadlineMs?: number,
+	): Promise<{
 		details: EngineDetails;
 		transport: SocketTransport;
 		legacyIdentity?: string;
 	}> {
-		const transport = new SocketTransport(unixSocketPath(address));
+		const transport = new SocketTransport(unixSocketPath(address), deadlineMs);
 		const version = await transport.negotiate();
 		const info = await transport.json<{
 			SecurityOptions?: unknown;
@@ -363,6 +380,11 @@ export class BotEngine extends EventEmitter {
 				this.platform,
 				this.runner,
 			);
+			// A socket the user named is not found by discovery; its pin keeps it
+			// offered, so a changed identity there can still be recovered.
+			const pinned = await this.pinnedAddress();
+			if (pinned && !sockets.some((s) => s.address === pinned))
+				sockets.push({ address: pinned });
 			if (!sockets.length)
 				return [{ kind: 'docker', available: false, reason: 'not-installed' }];
 			const choices = await Promise.all(
@@ -393,6 +415,14 @@ export class BotEngine extends EventEmitter {
 			});
 		} catch (error) {
 			return [{ kind: 'docker', available: false, reason: reason(error) }];
+		}
+	}
+	private async pinnedAddress(): Promise<string | undefined> {
+		try {
+			const pin = await this.store.load();
+			return pin?.version === 2 ? pin.address : undefined;
+		} catch {
+			return undefined;
 		}
 	}
 	private async verifiedLegacyPin(
@@ -427,6 +457,11 @@ export class BotEngine extends EventEmitter {
 		kind?: EngineKind,
 		acceptChanged = false,
 		selection?: EnginePin,
+		/**
+		 * A trial of a selection: when it fails, the error is thrown and the
+		 * engine in use, its driver and its sessions are left as they were.
+		 */
+		trial = false,
 	): Promise<EngineAvailability> {
 		try {
 			const pin = await this.store.load();
@@ -493,6 +528,7 @@ export class BotEngine extends EventEmitter {
 			await this.store.save(details.pin);
 			this.availability = { available: true, details };
 		} catch (error) {
+			if (trial) throw error;
 			this.close();
 			this.availability = { available: false, reason: reason(error) };
 		}

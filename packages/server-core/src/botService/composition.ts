@@ -224,6 +224,7 @@ export function createBotServerService(options: BotServerOptions): BotService {
 		engine: () => images.driver(),
 		ensureImage: (d) => images.ensureImage(d),
 		currentFingerprint: () => images.fingerprint,
+		currentImageId: () => images.currentImageId,
 		closeHelper: async (id) => {
 			await io?.closeBot(id);
 			await files.closeBot(id);

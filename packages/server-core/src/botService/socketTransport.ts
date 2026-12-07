@@ -181,7 +181,11 @@ export class SocketTransport {
 		this.controller.abort();
 	}
 	expectedIdentity?: string;
-	constructor(readonly socketPath: string) {
+	constructor(
+		readonly socketPath: string,
+		/** How long a request may take when its caller names no deadline. */
+		private readonly defaultDeadlineMs = 30_000,
+	) {
 		if (!socketPath.startsWith('/') || socketPath.includes('\0'))
 			throw new EngineCommandError(
 				'remote-engine',
@@ -308,7 +312,7 @@ export class SocketTransport {
 				);
 				response?.destroy(error);
 				req.destroy(error);
-			}, options.deadlineMs ?? 30_000);
+			}, options.deadlineMs ?? this.defaultDeadlineMs);
 			const clean = () => {
 				clearTimeout(timer);
 				upload?.destroy();

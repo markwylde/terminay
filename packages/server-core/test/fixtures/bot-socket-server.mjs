@@ -213,11 +213,15 @@ export async function startBotSocketServer(root, options = {}) {
 					await readFile(path.join(root, 'build-fail'));
 					fail = true;
 				} catch {}
-				const result = await invoke(
-					args,
-					'',
-					fail ? { TERMINAY_FAKE_BUILD_FAIL: '1' } : {},
-				);
+				const result = await invoke(args, '', {
+					...(fail ? { TERMINAY_FAKE_BUILD_FAIL: '1' } : {}),
+					...(['1', 'true'].includes(url.searchParams.get('nocache'))
+						? { TERMINAY_FAKE_BUILD_NOCACHE: '1' }
+						: {}),
+					...(['1', 'true'].includes(url.searchParams.get('pull'))
+						? { TERMINAY_FAKE_BUILD_PULL: '1' }
+						: {}),
+				});
 
 				res.end(
 					`${JSON.stringify(
@@ -231,9 +235,13 @@ export async function startBotSocketServer(root, options = {}) {
 			}
 			if (p[0] === 'containers' && p[1] === 'create') {
 				const name = url.searchParams.get('name') || `helper-${randomUUID()}`;
+				const image = b.Image ? await read('image', b.Image) : undefined;
 				const resource = {
 					Id: name,
 					Name: name,
+					// Like Docker, a container records the ID of the image it was
+					// made from, never the tag.
+					...(image?.Id ? { Image: image.Id } : {}),
 					Labels: b.Labels ?? {},
 					Config: { ...b, Labels: b.Labels ?? {} },
 					HostConfig: b.HostConfig,
@@ -334,6 +342,8 @@ export async function startBotSocketServer(root, options = {}) {
 				images: 'image',
 			}[p[0]];
 			if (kind && p[1] === 'create') {
+				if (kind === 'volume' && config.volumeCreateError)
+					return send({ message: 'volume create failed' }, 500);
 				let resource = await read(kind, b.Name);
 				if (!resource) {
 					resource = { Id: b.Name, Name: b.Name, Labels: b.Labels ?? {} };
@@ -348,6 +358,43 @@ export async function startBotSocketServer(root, options = {}) {
 					resource ?? { message: 'image not known' },
 					resource ? 200 : 404,
 				);
+			}
+			if (kind === 'image' && req.method === 'DELETE') {
+				const image = await read('image', p[1]);
+				if (!image) return send({ message: 'image not known' }, 404);
+				// Without force, the engine refuses to remove an image that a
+				// container, running or stopped, was made from.
+				const { readdir } = await import('node:fs/promises');
+				const entries = await readdir(root);
+				// Removing one of several tags of an image only untags it.
+				let tags = 0;
+				for (const entry of entries)
+					if (
+						entry.startsWith('image-') &&
+						JSON.parse(await readFile(path.join(root, entry), 'utf8'))?.Id ===
+							image.Id
+					)
+						tags++;
+				if (
+					tags < 2 &&
+					!['1', 'true'].includes(url.searchParams.get('force'))
+				) {
+					for (const entry of entries) {
+						if (!entry.startsWith('container-')) continue;
+						const c = JSON.parse(
+							await readFile(path.join(root, entry), 'utf8'),
+						);
+						if (image.Id && c.Image === image.Id)
+							return send(
+								{
+									message: `conflict: unable to remove repository reference "${p[1]}" (must force) - container ${c.Id} is using its referenced image`,
+								},
+								409,
+							);
+					}
+				}
+				await invoke(['image', 'rm', p[1]]);
+				return send([{ Untagged: p[1] }], 200);
 			}
 			if (kind && req.method === 'DELETE') {
 				const resource =
