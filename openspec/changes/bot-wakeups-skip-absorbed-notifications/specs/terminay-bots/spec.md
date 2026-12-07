@@ -2,7 +2,7 @@
 
 ### Requirement: Only a notification that starts a turn holds a Claude bot open
 
-The server SHALL count a Claude Code task notification reporting a completed or failed task as a queued wake-up unless, within the same turn, a tool result of the main agent follows it and a further model response of the main agent follows that tool result. Tool results and model responses of a subagent SHALL NOT discount a notification.
+The server SHALL count a Claude Code task notification reporting a completed or failed task as a queued wake-up unless, within the same turn, a tool result of the main agent follows it and a further model response of the main agent follows that tool result. A model response that reports an error, and tool results and model responses of a subagent, SHALL NOT discount a notification.
 
 #### Scenario: A task's notification is absorbed into the running turn
 - **WHEN** a background task's notification arrives during a turn, then a main-agent tool result and a main-agent model response follow it in that turn, and Claude reports a result with no background work active
@@ -31,6 +31,14 @@ The server SHALL count a Claude Code task notification reporting a completed or 
 #### Scenario: A turn ends right after a tool result
 - **WHEN** a background task's notification is followed by a main-agent tool result but the turn ends with no further main-agent model response
 - **THEN** the execution keeps the agent's input open for the follow-up turn
+
+#### Scenario: Only an errored model response follows the tool result
+- **WHEN** a background task's notification is followed by a main-agent tool result and then only by a main-agent model response that reports an error before Claude reports a result
+- **THEN** the execution keeps the agent's input open for the follow-up turn
+
+#### Scenario: A carried and an uncarried notification in one turn
+- **WHEN** one notification is followed by a main-agent tool result and model response, and a second arrives during the turn's last model call
+- **THEN** only the second holds the execution open, until its follow-up turn's result
 
 #### Scenario: A task ends after the result
 - **WHEN** a background task's notification arrives after a result, including while a done check or chat follow-up has been sent but its turn has not started

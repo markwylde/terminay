@@ -40,8 +40,9 @@ grace period. Reading notification text out of the model transcript.
    - `carried`: those a main-agent tool result has since followed.
 
    A main-agent `user` event with a `tool_result` part moves `uncarried` into `carried`.
-   The next main-agent `assistant` event subtracts `carried` from `claudePendingWakeups`
-   (never below zero) and emits the updated wait state. A `result` or `system init` zeroes
+   The next main-agent `assistant` event without an `error` subtracts `carried` from
+   `claudePendingWakeups` (never below zero). An errored response carried nothing. No wait
+   is open mid-turn, so the next result's wait state shows the updated count. A `result` or `system init` zeroes
    both without subtracting, so a notification after the last tool result, during the final
    model call, after the result, or in a turn that ends straight after a tool result stays
    counted.

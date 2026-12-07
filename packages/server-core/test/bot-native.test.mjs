@@ -805,3 +805,25 @@ for (const [name, carrier] of [
 		f.process.emit('close', 0);
 		await turn.catch(() => {});
 	});
+test('a carried notification does not discount one the last model call got', async () => {
+	const f = fixture('autonomous');
+	const { turn } = await start(f);
+	f.receive({ type: 'system', subtype: 'init' });
+	f.receive(backgroundTasks('first', 'second'));
+	f.receive(notification());
+	f.receive(backgroundTasks('second'));
+	f.receive(toolResult());
+	// The second lands as the last model call starts, before any of its output.
+	f.receive(notification());
+	f.receive(backgroundTasks());
+	f.receive(modelResponse(null, 'thinking'));
+	f.receive(modelResponse());
+	f.receive(success);
+	assert.equal(f.process.stdin.writableEnded, false);
+	f.receive({ type: 'system', subtype: 'init' });
+	f.receive(modelResponse());
+	f.receive(success);
+	assert.equal(f.process.stdin.writableEnded, true);
+	f.process.emit('close', 0);
+	await turn;
+});

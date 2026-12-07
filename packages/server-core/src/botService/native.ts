@@ -807,8 +807,8 @@ export class BotNativeClient extends EventEmitter {
 						0,
 						this.claudePendingWakeups - this.carriedWakeups,
 					);
+					// No wait is open mid-turn; the next result reports the count.
 					this.carriedWakeups = 0;
-					if (this.waiting) this.emitWait();
 				}
 				const message = object(e.message);
 				for (const raw of Array.isArray(message.content)

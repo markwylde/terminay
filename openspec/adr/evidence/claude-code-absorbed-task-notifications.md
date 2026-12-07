@@ -35,5 +35,8 @@ subagent's `Agent` tool use.
 - A notification that lands between a tool result being emitted and the next
   model request being built. Counting it as queued keeps the earlier behaviour:
   the done check settles it after five minutes.
+- A notification that arrives during a model call that then calls another
+  tool. Terminay treats it as carried by that tool's result, the same way as
+  one that arrives while a tool runs (probes 1 and 5).
 - A turn that ends after a main-agent tool result with no further model call
   (interrupt, error, turn limit). Terminay keeps such a notification counted.
