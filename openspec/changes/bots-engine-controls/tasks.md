@@ -20,4 +20,4 @@
 
 - [x] 4.1 Add ADR-0188 to `openspec/adr/README.md`. Verify: the row is present.
 - [x] 4.2 Extend `e2e/bots.spec.ts` for Settings › Bots: the Socket row; Rebuild confirmed starts a build; Delete refused while bot containers exist; Use another socket refusing a TCP address. Verify: `npm run test:e2e` for the bots spec, with screenshots.
-- [ ] 4.3 `openspec validate bots-engine-controls`, plus `openspec validate --all` with no new failures, lint, typecheck and unit tests. Open a Gitea PR and read back every CI status as success or skipped.
+- [x] 4.3 `openspec validate bots-engine-controls`, plus `openspec validate --all` with no new failures, lint, typecheck and unit tests. Open a Gitea PR and read back every CI status as success or skipped.
