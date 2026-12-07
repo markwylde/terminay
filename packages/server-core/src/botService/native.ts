@@ -354,6 +354,14 @@ export class BotNativeClient extends EventEmitter {
 	private resultFailed = false;
 	private claudeTasks: BotNativeTask[] = [];
 	private claudePendingWakeups = 0;
+	/**
+	 * Notifications counted in the running turn that no main-agent tool result
+	 * has followed yet, and those one has. Claude hands a notification to the
+	 * model call after such a tool result, so it then starts no turn of its
+	 * own (openspec/adr/evidence/claude-code-absorbed-task-notifications.md).
+	 */
+	private uncarriedWakeups = 0;
+	private carriedWakeups = 0;
 	/** The agent's input is held open and no turn is running. */
 	private waiting = false;
 	private checkTimer?: unknown;
@@ -759,12 +767,15 @@ export class BotNativeClient extends EventEmitter {
 			) {
 				// Claude queues a turn per completed or failed background task.
 				this.claudePendingWakeups++;
+				this.uncarriedWakeups++;
 				if (this.waiting) this.emitWait();
 			} else if (e.type === 'system' && e.subtype === 'init') {
 				// One init per check sent is the check's own, so a check never
 				// accounts for a notification's turn, whichever starts first.
 				this.checkTurn = this.unstartedChecks > 0;
 				this.followUpTurn = false;
+				this.uncarriedWakeups = 0;
+				this.carriedWakeups = 0;
 				if (this.checkTurn) this.unstartedChecks--;
 				else if (this.unstartedFollowUps > 0) {
 					this.unstartedFollowUps--;
@@ -785,6 +796,20 @@ export class BotNativeClient extends EventEmitter {
 			} else if (e.type === 'assistant') {
 				// The task had already ended well before the follow-up (ADR-0163).
 				if (e.error && !this.followUpTurn) this.resultFailed = true;
+				// A main-agent model call after a main-agent tool result carried
+				// the notifications that came before that tool result.
+				if (
+					!e.error &&
+					e.parent_tool_use_id == null &&
+					this.carriedWakeups > 0
+				) {
+					this.claudePendingWakeups = Math.max(
+						0,
+						this.claudePendingWakeups - this.carriedWakeups,
+					);
+					// No wait is open mid-turn; the next result reports the count.
+					this.carriedWakeups = 0;
+				}
 				const message = object(e.message);
 				for (const raw of Array.isArray(message.content)
 					? message.content
@@ -814,6 +839,10 @@ export class BotNativeClient extends EventEmitter {
 					: []) {
 					const part = object(raw);
 					if (part.type !== 'tool_result') continue;
+					if (e.parent_tool_use_id == null) {
+						this.carriedWakeups += this.uncarriedWakeups;
+						this.uncarriedWakeups = 0;
+					}
 					if (
 						part.is_error === true &&
 						part.content ===
@@ -836,6 +865,9 @@ export class BotNativeClient extends EventEmitter {
 					});
 				}
 			} else if (e.type === 'result') {
+				// A notification no model call has carried yet starts a turn.
+				this.uncarriedWakeups = 0;
+				this.carriedWakeups = 0;
 				// The turn is over: its last words go in before any prompt that
 				// follows it, so the next turn's text is never joined onto them.
 				if (!this.textDelta && typeof e.result === 'string')

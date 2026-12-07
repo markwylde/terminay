@@ -682,3 +682,45 @@ test('an error in work started by the follow-up turn still fails the session', a
 	await f.exit(1);
 	assert.ok(f.state.settled instanceof Error);
 });
+// openspec/adr/evidence/claude-code-absorbed-task-notifications.md
+const toolResult = {
+	type: 'user',
+	parent_tool_use_id: null,
+	message: {
+		role: 'user',
+		content: [{ type: 'tool_result', tool_use_id: 'tool', content: 'ok' }],
+	},
+};
+const modelResponse = {
+	type: 'assistant',
+	parent_tool_use_id: null,
+	message: { role: 'assistant', content: [{ type: 'text', text: '' }] },
+};
+test('a notification a done check turn absorbs does not hold the session', async () => {
+	const f = await agent();
+	await f.tasks(['monitor']);
+	await f.result();
+	await f.wait();
+	assert.equal(f.asked().length, 1);
+	await f.init();
+	await f.send(toolResult);
+	await f.notify();
+	await f.tasks();
+	await f.send(toolResult);
+	await f.send(modelResponse);
+	await f.result('stopped the monitor, still finishing');
+	assert.equal(f.process.stdin.writableEnded, true);
+});
+test('the wait state does not count a follow-up the turn absorbed', async () => {
+	const f = await agent();
+	await f.tasks(['sleep'], ['monitor']);
+	await f.send(toolResult);
+	await f.notify();
+	await f.tasks(['monitor']);
+	await f.send(toolResult);
+	await f.send(modelResponse);
+	await f.result();
+	assert.equal(f.waits.at(-1).waiting, true);
+	assert.equal(f.waits.at(-1).followUps, 0);
+	assert.equal(f.waits.at(-1).items.length, 1);
+});
