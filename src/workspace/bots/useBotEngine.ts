@@ -6,6 +6,7 @@
 import { BotEngineClient } from '@terminay/client-core';
 import type {
 	BotBuildProgress,
+	BotEngineKind,
 	BotEngineReason,
 	BotEngineStatus,
 } from '@terminay/protocol';
@@ -41,6 +42,27 @@ export type BotEngineView = Readonly<{
 	/** Pins a candidate. Replacing an existing pin needs `confirmed`. */
 	useEngine: (candidate: BotEngineCandidate, confirmed: boolean) => void;
 	buildImage: () => void;
+	/** Builds from scratch: no layer cache, a fresh base image. */
+	rebuildImage: () => void;
+	/** Deletes the image; the server refuses while bot containers exist. */
+	deleteImage: () => void;
+	/**
+	 * Pins the engine at a socket the user named. Resolves to what the field
+	 * says: nothing when it is in use, the engine to confirm switching to, or
+	 * the server's refusal in words. Never rejects.
+	 */
+	useSocket: (
+		address: string,
+		confirmed: boolean,
+	) => Promise<
+		| { readonly kind: 'used' }
+		| {
+				readonly kind: 'confirm';
+				readonly engine: BotEngineKind;
+				readonly address: string;
+		  }
+		| { readonly kind: 'refused'; readonly reason: string }
+	>;
 	/** Dismisses the ready notice of a build's image, for every client. */
 	acknowledgeImage: (buildId: string) => Promise<void>;
 	readBuildLog: () => Promise<string>;
@@ -191,5 +213,29 @@ export function useBotEngine(
 			run((c) => c.use(candidate.kind, address, confirmed));
 		},
 		buildImage: () => run((c) => c.build()),
+		rebuildImage: () => run((c) => c.build({ clean: true })),
+		deleteImage: () => run((c) => c.removeImage()),
+		useSocket: async (address, confirmed) => {
+			if (client === undefined)
+				return { kind: 'refused', reason: 'The server is not connected.' };
+			const state = reading;
+			setBusy(true);
+			try {
+				const answer = await client.useSocket(address, confirmed);
+				if (answer.confirm)
+					return {
+						kind: 'confirm',
+						engine: answer.confirm.kind,
+						address: answer.confirm.address,
+					};
+				setError(undefined);
+				await load();
+				return { kind: 'used' };
+			} catch (cause) {
+				return { kind: 'refused', reason: refusalText(cause) };
+			} finally {
+				if (state.active) setBusy(false);
+			}
+		},
 	};
 }

@@ -21,6 +21,8 @@ import {
 	buildBotImage,
 	planBotImage,
 } from './image.js';
+import { EngineCommandError } from './process.js';
+import { BotError } from './store.js';
 
 /** Event-driven engine/image owner. Builds are shared by all bots and callers. */
 export class BotEngineService extends EventEmitter {
@@ -28,6 +30,10 @@ export class BotEngineService extends EventEmitter {
 	private plan?: BotImagePlan;
 	private imageProbeFailed = false;
 	private buildTask?: Promise<void>;
+	/** Set while the image is being deleted; no build starts under it. */
+	private removeTask?: Promise<void>;
+	/** The current image's ID, when it was read; undefined while unknown. */
+	private imageId?: string;
 	private readonly buildTracker: BotBuildTracker;
 	private checkTask?: Promise<void>;
 	private image: BotEngineStatus['image'] = {
@@ -88,6 +94,10 @@ export class BotEngineService extends EventEmitter {
 	get fingerprint(): string {
 		return this.plan?.fingerprint ?? '';
 	}
+	/** The ID of `terminay-bot:local`, or undefined when unknown or absent. */
+	get currentImageId(): string | undefined {
+		return this.imageId;
+	}
 	async driver(): Promise<EngineDriver> {
 		if (!this.engine.availability.available) await this.check();
 		return this.engine.driver;
@@ -142,7 +152,7 @@ export class BotEngineService extends EventEmitter {
 		address: unknown,
 		confirmed: boolean,
 	): Promise<void> {
-		if (this.buildTask)
+		if (this.buildTask || this.removeTask)
 			throw new Error('wait for the image build before switching engines');
 		this.candidates = await this.engine.discover();
 		const candidate = this.candidates.find(
@@ -163,8 +173,139 @@ export class BotEngineService extends EventEmitter {
 		);
 		if (!this.engine.availability.available)
 			throw new Error('selected engine unavailable');
+		if (!previous || !samePin(previous, candidate.details.pin))
+			this.forgetImage();
 		await this.refreshImage(this.engine.driver);
 		this.changed();
+	}
+	/**
+	 * Pins the engine at a socket the user named. Nothing changes until the
+	 * socket answers as a supported engine and, when another engine is
+	 * pinned, the user has confirmed: until then the engine found there is
+	 * returned for confirmation.
+	 */
+	async useSocket(
+		value: unknown,
+		confirmed: boolean,
+	): Promise<{ confirm?: { kind: 'docker' | 'podman'; address: string } }> {
+		const address = namedSocketAddress(value);
+		this.assertIdle();
+		let details: Awaited<ReturnType<BotEngine['inspect']>>;
+		try {
+			details = await this.engine.inspect(address);
+		} catch (error) {
+			throw new BotError('validation', socketRefusal(error));
+		}
+		// A build or a delete may have started while the socket answered.
+		this.assertIdle();
+		const previous = await this.pins.load();
+		const same =
+			previous !== undefined &&
+			samePin(previous, details.pin) &&
+			this.engine.availability.available;
+		if (same) return {};
+		if (previous && !samePin(previous, details.pin) && !confirmed)
+			return { confirm: { kind: details.pin.kind, address } };
+		try {
+			// A trial: if the named engine fails now, the engine in use and
+			// its bots' sessions are left exactly as they were.
+			await this.engine.check(details.pin.kind, true, details.pin, true);
+		} catch (error) {
+			throw new BotError('validation', socketRefusal(error));
+		}
+		if (!previous || !samePin(previous, details.pin)) this.forgetImage();
+		this.candidates = await this.engine.discover();
+		await this.refreshImage(this.engine.driver);
+		this.changed();
+		return {};
+	}
+	private assertIdle(): void {
+		if (this.buildTask)
+			throw new BotError(
+				'conflict',
+				'Wait for the image build to finish, then try again.',
+			);
+		if (this.removeTask)
+			throw new BotError(
+				'conflict',
+				'Wait for the image to finish deleting, then try again.',
+			);
+	}
+	/** Another engine's image state, and its failure, say nothing of this one. */
+	private forgetImage(): void {
+		this.imageId = undefined;
+		this.imageProbeFailed = false;
+		this.image = {
+			state: 'missing',
+			fingerprint: null,
+			builtAt: null,
+			error: null,
+		};
+	}
+	/**
+	 * Deletes `terminay-bot:local`, never by force: an image a container
+	 * still uses stays. Refused while a build runs or any bot container of
+	 * this server exists.
+	 */
+	removeImage(): Promise<void> {
+		if (this.buildTask)
+			return Promise.reject(
+				new BotError(
+					'conflict',
+					'The image is building. Wait for the build to finish, then try again.',
+				),
+			);
+		if (this.removeTask) return this.removeTask;
+		const work = async () => {
+			const driver = await this.driver();
+			const containers = (
+				await driver.run([
+					'container',
+					'ls',
+					'-aq',
+					'--filter',
+					`label=terminay.server=${this.serverId}`,
+					'--filter',
+					'label=terminay.bot',
+					'--filter',
+					'label=terminay.managed=1',
+					'--filter',
+					'label!=terminay.helper',
+					'--filter',
+					'label!=terminay.role=helper',
+				])
+			)
+				.trim()
+				.split(/\s+/)
+				.filter(Boolean);
+			if (containers.length)
+				throw new BotError('conflict', inUseRefusal(containers.length));
+			try {
+				await driver.run(['image', 'rm', BOT_IMAGE]);
+			} catch (error) {
+				if (error instanceof EngineCommandError && error.code === 'conflict')
+					throw new BotError('conflict', inUseRefusal());
+				if (
+					!(error instanceof EngineCommandError && error.code === 'not-found')
+				)
+					throw error;
+			}
+			this.imageId = undefined;
+			this.image = {
+				state: 'missing',
+				fingerprint: null,
+				builtAt: null,
+				error: null,
+			};
+			this.buildTracker.forgetCompleted();
+			this.output = Buffer.from(this.buildTracker.retainedOutput);
+			this.outputRevision++;
+			this.changed();
+		};
+		this.removeTask = work().finally(() => {
+			this.removeTask = undefined;
+		});
+		return this.removeTask;
 	}
 	private async refreshImage(driver: EngineDriver): Promise<void> {
 		let resource: Awaited<ReturnType<EngineDriver['inspect']>>;
@@ -179,6 +320,7 @@ export class BotEngineService extends EventEmitter {
 			resource = await driver.inspect('image', BOT_IMAGE);
 		} catch {
 			this.imageProbeFailed = true;
+			this.imageId = undefined;
 			this.image = {
 				state: 'failed',
 				fingerprint: null,
@@ -190,6 +332,7 @@ export class BotEngineService extends EventEmitter {
 		}
 		const recoveringProbe = this.imageProbeFailed;
 		this.imageProbeFailed = false;
+		this.imageId = typeof resource?.Id === 'string' ? resource.Id : undefined;
 		const fingerprint =
 			resource?.Config?.Labels?.['terminay.fingerprint'] ?? null;
 		const created = Date.parse(String(resource?.Created ?? ''));
@@ -282,9 +425,20 @@ export class BotEngineService extends EventEmitter {
 				: null,
 		};
 	}
-	build(): Promise<void> {
-		if (this.buildTask) return this.buildTask;
+	build({ clean = false }: { clean?: boolean } = {}): Promise<void> {
+		if (this.buildTask) {
+			// A clean rebuild never joins a build that uses the cache.
+			if (clean)
+				return Promise.reject(
+					new BotError(
+						'conflict',
+						'The image is already building. Wait for the build to finish, then try again.',
+					),
+				);
+			return this.buildTask;
+		}
 		const work = async () => {
+			await this.removeTask?.catch(() => undefined);
 			const driver = await this.driver();
 			this.plan = await planBotImage(
 				this.contextPath,
@@ -320,7 +474,14 @@ export class BotEngineService extends EventEmitter {
 						this.buildTracker.event(event);
 						this.changed();
 					},
+					{ clean },
 				);
+				try {
+					const built = await driver.inspect('image', BOT_IMAGE);
+					this.imageId = typeof built?.Id === 'string' ? built.Id : undefined;
+				} catch {
+					this.imageId = undefined;
+				}
 				this.buildTracker.finish(true);
 				this.output = Buffer.from(this.buildTracker.retainedOutput);
 				this.image = {
@@ -386,8 +547,26 @@ export class BotEngineService extends EventEmitter {
 				},
 				[op.build]: async (r) => {
 					authorize(r.context);
-					await this.build();
+					const p = r.envelope.payload as Record<string, JsonValue> | null;
+					const clean = p?.clean;
+					if (clean !== undefined && typeof clean !== 'boolean')
+						throw new BotError('validation', 'invalid build request');
+					await this.build({ clean: clean === true });
 					return { result: null };
+				},
+				[op.remove]: async (r) => {
+					authorize(r.context);
+					await this.removeImage();
+					return { result: null };
+				},
+				[op.useSocket]: async (r) => {
+					authorize(r.context);
+					const p = r.envelope.payload as Record<string, JsonValue> | null;
+					const confirmed = p?.confirmed;
+					if (confirmed !== undefined && typeof confirmed !== 'boolean')
+						throw new BotError('validation', 'invalid socket request');
+					const answer = await this.useSocket(p?.address, confirmed === true);
+					return { result: (answer.confirm ? answer : null) as JsonValue };
 				},
 				[op.acknowledge]: async (r) => {
 					authorize(r.context);
@@ -409,6 +588,7 @@ export class BotEngineService extends EventEmitter {
 	}
 	async close(): Promise<void> {
 		await this.buildTask?.catch(() => undefined);
+		await this.removeTask?.catch(() => undefined);
 		this.engine.off('availability', this.availabilityChanged);
 		this.engine.off('container-event', this.containerChanged);
 		this.engine.close();
@@ -436,4 +616,57 @@ export function validateEnginePin(value: unknown): EnginePin {
 		connection: p.connection,
 		...(p.version === 2 ? { version: 2 as const } : {}),
 	};
+}
+
+/** A socket the user named, as a `unix://` address, or a refusal in words. */
+export function namedSocketAddress(value: unknown): string {
+	if (typeof value !== 'string')
+		throw new BotError('validation', 'Enter the path of a Unix socket.');
+	if (
+		value.length > 4096 ||
+		[...value].some((c) => c.charCodeAt(0) < 0x20 || c.charCodeAt(0) === 0x7f)
+	)
+		throw new BotError('validation', 'That socket path is not valid.');
+	const text = value.trim();
+	if (!text)
+		throw new BotError('validation', 'Enter the path of a Unix socket.');
+	const address = text.startsWith('/') ? `unix://${text}` : text;
+	if (
+		!address.startsWith('unix:///') ||
+		address.includes('?') ||
+		address.includes('#')
+	)
+		throw new BotError(
+			'validation',
+			'Bots need a local Unix socket, such as /var/run/docker.sock.',
+		);
+	return address;
+}
+
+function socketRefusal(error: unknown): string {
+	const code = error instanceof EngineCommandError ? error.code : '';
+	switch (code) {
+		case 'remote-engine':
+			return 'Bots need a local Unix socket, such as /var/run/docker.sock.';
+		case 'not-installed':
+			return 'Nothing is at that socket path.';
+		case 'permission-denied':
+			return 'The server account is not allowed to use that socket.';
+		case 'unsupported-engine-mode':
+			return 'That engine is not supported. Rootless Docker is not supported: use rootful Docker or Podman.';
+		case 'unsupported-platform':
+			return 'Bots are not supported on this platform.';
+		default:
+			return 'Nothing answered at that socket. Start the engine, then try again.';
+	}
+}
+
+function inUseRefusal(count?: number): string {
+	const who =
+		count === undefined
+			? 'Bot containers still use'
+			: count === 1
+				? 'A bot container still uses'
+				: `${count} bot containers still use`;
+	return `${who} the image, so it cannot be deleted. Rebuild image replaces it instead.`;
 }

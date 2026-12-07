@@ -123,6 +123,20 @@ export class BotBuildTracker {
 		this.acknowledged = acknowledged;
 		return true;
 	}
+	/**
+	 * Forgets a completed build, whose image was since deleted, so no ready
+	 * notice outlives it. A failed or interrupted record stays, for its log.
+	 * Returns whether anything changed.
+	 */
+	forgetCompleted(): boolean {
+		if (this.value?.state !== 'completed') return false;
+		this.buffer = '';
+		this.tail = '';
+		this.sequential = null;
+		this.persist(null);
+		this.value = null;
+		return true;
+	}
 	start(
 		engineIdentity: string,
 		fingerprint: string,

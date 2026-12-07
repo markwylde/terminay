@@ -1,5 +1,6 @@
 // Stateful fake Docker/Podman executable. No sockets, containers or providers.
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
@@ -72,7 +73,21 @@ if (kind === 'info' && fs.existsSync(path.join(root, 'engine-down'))) {
 	const fingerprint = /LABEL terminay.fingerprint="([^"]+)"/.exec(
 		dockerfile,
 	)[1];
+	// The same inputs give the same ID, as a cached engine build does; a
+	// build without cache gives a new one.
+	const id = createHash('sha256')
+		.update(
+			process.env.TERMINAY_FAKE_BUILD_NOCACHE === '1'
+				? `${fingerprint}:${Date.now()}:${Math.random()}`
+				: fingerprint,
+		)
+		.digest('hex');
+	fs.appendFileSync(
+		path.join(root, 'builds.jsonl'),
+		`${JSON.stringify({ nocache: process.env.TERMINAY_FAKE_BUILD_NOCACHE === '1', pull: process.env.TERMINAY_FAKE_BUILD_PULL === '1' })}\n`,
+	);
 	put('image', args[args.indexOf('--tag') + 1], {
+		Id: `sha256:${id}`,
 		Config: { Labels: { 'terminay.fingerprint': fingerprint } },
 		Created: new Date().toISOString(),
 	});

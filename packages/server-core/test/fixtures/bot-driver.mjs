@@ -70,6 +70,10 @@ export function fakeDriver(options = {}) {
 					Id: String(++n).padStart(64, 'a'),
 					Name: `/${key}`,
 					Created: '2026-11-01T00:00:00Z',
+					// Like an engine, the ID of the image it was made from.
+					...(kind === 'container' && driver.imageId?.()
+						? { Image: driver.imageId() }
+						: {}),
 					Labels: labels,
 					Config: { Labels: labels, Image: 'terminay-bot:local' },
 					State: { Running: false, Status: 'created', ExitCode: 0 },

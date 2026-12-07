@@ -28,12 +28,50 @@ export class BotEngineClient {
 	): Promise<void> {
 		await this.transport.command(op.use, { kind, address, confirmed }, options);
 	}
-	async build(options: CommandOptions = {}): Promise<void> {
-		await this.transport.command(
-			op.build,
-			{},
-			{ deadlineMs: 16 * 60_000, ...options },
+	/**
+	 * Pins the engine at a socket the user named. When another engine is
+	 * pinned and `confirmed` is false, nothing changes and the engine found
+	 * there is returned for the user to confirm.
+	 */
+	async useSocket(
+		address: string,
+		confirmed = false,
+		options: CommandOptions = {},
+	): Promise<{ confirm?: { kind: BotEngineKind; address: string } }> {
+		const result = await this.transport.command(
+			op.useSocket,
+			{ address, confirmed },
+			options,
 		);
+		if (result === null || result === undefined) return {};
+		const confirm =
+			typeof result === 'object' && !Array.isArray(result)
+				? (result as Record<string, unknown>).confirm
+				: undefined;
+		if (confirm === undefined) return {};
+		const c = confirm as Record<string, unknown> | null;
+		if (
+			!c ||
+			typeof c !== 'object' ||
+			(c.kind !== 'docker' && c.kind !== 'podman') ||
+			typeof c.address !== 'string'
+		)
+			throw new TypeError('invalid engine socket confirmation');
+		return { confirm: { kind: c.kind, address: c.address } };
+	}
+	/** Builds the image; `clean` builds without cache and with a fresh base. */
+	async build(
+		{ clean = false }: { clean?: boolean } = {},
+		options: CommandOptions = {},
+	): Promise<void> {
+		await this.transport.command(op.build, clean ? { clean: true } : {}, {
+			deadlineMs: (clean ? 31 : 16) * 60_000,
+			...options,
+		});
+	}
+	/** Deletes the bot image. Refused while a build runs or bot containers exist. */
+	async removeImage(options: CommandOptions = {}): Promise<void> {
+		await this.transport.command(op.remove, {}, options);
 	}
 	async acknowledgeImage(
 		buildId: string,

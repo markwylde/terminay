@@ -42,6 +42,8 @@ type Scenario = {
 	storage?: Record<string, string>;
 	platform?: 'mac' | 'linux';
 	engine?: Record<string, unknown>;
+	/** Refuses Delete image with this message. */
+	imageRemoveRefusal?: string;
 	bots: BotProfile[];
 	/** The bot list has loaded, so other bots are named by their profiles. */
 	botsLoaded?: boolean;
@@ -397,6 +399,42 @@ const transport = {
 			text: string;
 		};
 		const rows = messageRows.get(a.botId) ?? [];
+		if (op === 'bots.image.remove') {
+			if (scenario.imageRemoveRefusal)
+				throw new Error(scenario.imageRemoveRefusal);
+			// Like the server: the image is gone, and so is its ready notice.
+			Object.assign(engineStatus, {
+				image: {
+					state: 'missing',
+					fingerprint: null,
+					builtAt: null,
+					error: null,
+				},
+				build: null,
+			});
+			return null;
+		}
+		if (op === 'bots.engine.use-socket') {
+			// Like the server: only a local Unix socket, and a switch from a
+			// pinned engine is confirmed first.
+			const p = payload as { address: string; confirmed: boolean };
+			const address = p.address.startsWith('/')
+				? `unix://${p.address}`
+				: p.address;
+			if (!address.startsWith('unix:///'))
+				throw new Error(
+					'Bots need a local Unix socket, such as /var/run/docker.sock.',
+				);
+			const pinned = (engineStatus as { pinned?: { address: string } | null })
+				.pinned;
+			if (pinned && pinned.address !== address && !p.confirmed)
+				return { confirm: { kind: 'docker', address } };
+			Object.assign(engineStatus, {
+				engine: 'docker',
+				pinned: { kind: 'docker', address },
+			});
+			return null;
+		}
 		if (op === 'bots.messages.post') {
 			if (scenario.sendRefusal) throw new Error(scenario.sendRefusal);
 			const message = {

@@ -85,7 +85,9 @@ function ServerBuildBanner({
 	const close = useCallback(() => setOpen(false), [setOpen]);
 	const last = useRef<BotBuildProgress | null>(null);
 	const banner = useRef<HTMLDivElement>(null);
-	if (engine.status?.build) last.current = engine.status.build;
+	// The last build is kept only while status is being read again: a status
+	// with no build (the image was deleted) clears it.
+	if (engine.status) last.current = engine.status.build ?? null;
 	const progress = engine.status?.build ?? last.current;
 	const acknowledgements = buildAcknowledgementsFor(engine.serverId);
 	const buildId = progress?.id ?? '';

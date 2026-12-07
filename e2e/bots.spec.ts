@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, launchDesktopApp, test } from './fixtures';
 import { prepareWindow, presentNativeRoute } from './support/app';
+import { createDialogController } from './support/dialogs';
 import {
 	activeHome,
 	closeFrontHomeTab,
@@ -115,7 +116,9 @@ async function openEngineSettings(page: Page): Promise<Page> {
 	);
 	await prepareWindow(settings);
 	await expect(
-		settings.locator('[data-terminay-settings-bots] [data-terminay-bots-engine]'),
+		settings.locator(
+			'[data-terminay-settings-bots] [data-terminay-bots-engine]',
+		),
 	).toHaveCount(1, { timeout: 20_000 });
 	return settings;
 }
@@ -436,7 +439,9 @@ test.describe('Home: Bots', () => {
 		await engineAgain.locator('[data-terminay-build-details]').click();
 		const settingsProgress = engineAgain.locator('[data-terminay-build-page]');
 		await expect(
-			settingsProgress.getByRole('heading', { name: 'Your bot image is ready' }),
+			settingsProgress.getByRole('heading', {
+				name: 'Your bot image is ready',
+			}),
 		).toBeVisible();
 		await settingsProgress
 			.getByRole('button', { name: 'Close', exact: true })
@@ -459,6 +464,118 @@ test.describe('Home: Bots', () => {
 		await expect(
 			reopened.locator('[data-terminay-build-banner-state]'),
 		).toHaveCount(0);
+	});
+
+	test('the engine settings name their socket, rebuild from scratch, delete the image and refuse a remote socket', async ({
+		mainWindow,
+		tempDir,
+	}, testInfo) => {
+		await prepareWindow(mainWindow);
+		await engineReady(mainWindow);
+		const settings = await openEngineSettings(mainWindow);
+		const summary = settings.locator('[data-terminay-settings-bots]');
+		const checkAgain = settings.getByRole('button', { name: 'Check again' });
+		await checkAgain.click();
+		// Every engine control waits for the check to finish.
+		await expect(checkAgain).not.toHaveAttribute('aria-disabled', 'true');
+
+		// The socket in use is named, whole.
+		const socket = summary.locator('[data-terminay-bots-engine-socket]');
+		await expect(socket).toContainText('unix:///');
+		const address = (
+			await socket.locator('.bots-engine__address').innerText()
+		).trim();
+		await settings.screenshot({
+			path: testInfo.outputPath('settings-bots-engine-controls.png'),
+		});
+
+		// Rebuild image asks, then builds with no cache and a fresh base.
+		const buildsFile = path.join(fakeRoot(tempDir), 'builds.jsonl');
+		const builds = async () =>
+			existsSync(buildsFile)
+				? (await readFile(buildsFile, 'utf8'))
+						.trim()
+						.split('\n')
+						.filter(Boolean)
+						.map((line) => JSON.parse(line))
+				: [];
+		const before = (await builds()).length;
+		// The suite answers design-system confirmations itself and records them.
+		const dialogs = createDialogController(settings);
+		await dialogs.clearCalls();
+		// Rebuild image asks first; declining builds nothing.
+		const rebuildButton = summary.getByRole('button', {
+			name: 'Rebuild image',
+		});
+		await dialogs.queueConfirm(false);
+		await rebuildButton.click();
+		await expect
+			.poll(async () => (await dialogs.getCalls()).map((c) => c.message))
+			.toEqual([expect.stringMatching(/^Rebuild the bot image\?/)]);
+		expect((await builds()).length).toBe(before);
+		await expect(rebuildButton).not.toHaveAttribute('aria-disabled', 'true');
+		await rebuildButton.click();
+		await expect
+			.poll(async () => (await builds()).slice(before), { timeout: 30_000 })
+			.toEqual([{ nocache: true, pull: true }]);
+		await expect(
+			summary.locator('[data-terminay-bots-image="current"]'),
+		).toBeVisible({ timeout: 30_000 });
+
+		// A remote socket is refused under the field, and changes nothing.
+		await summary.getByRole('button', { name: 'Use another socket' }).click();
+		const field = summary.getByLabel('Socket path');
+		await field.fill('tcp://build-host:2375');
+		await summary.getByRole('button', { name: 'Use this socket' }).click();
+		await expect(summary.getByRole('alert')).toContainText('local Unix socket');
+		await expect(field).toHaveAttribute('aria-invalid', 'true');
+		await settings.screenshot({
+			path: testInfo.outputPath('settings-bots-socket-refused.png'),
+		});
+		// Naming the socket already in use changes nothing and closes the field.
+		await field.fill(address.replace(/^unix:\/\//, ''));
+		await field.press('Enter');
+		await expect(field).toHaveCount(0);
+		await expect(socket).toContainText(address);
+
+		// Delete image asks, then leaves it not built, with Build image.
+		await dialogs.clearCalls();
+		await summary.getByRole('button', { name: 'Delete image' }).click();
+		await expect
+			.poll(async () => (await dialogs.getCalls()).map((c) => c.message))
+			.toEqual([expect.stringMatching(/^Delete the bot image\?/)]);
+		await expect(
+			summary.locator('[data-terminay-bots-image="missing"]'),
+		).toBeVisible();
+		await expect(
+			summary.getByRole('button', { name: 'Build image' }),
+		).toBeVisible();
+		await expect(
+			summary.getByRole('button', { name: 'Delete image' }),
+		).toHaveCount(0);
+		await expect(
+			settings.locator('[data-terminay-build-banner-state="completed"]'),
+		).toHaveCount(0);
+		expect(
+			existsSync(
+				path.join(fakeRoot(tempDir), 'image-terminay-bot%3Alocal.json'),
+			),
+		).toBe(false);
+		await settings.screenshot({
+			path: testInfo.outputPath('settings-bots-image-deleted.png'),
+		});
+
+		// On a phone the summary and its long socket fit without scrolling sideways.
+		await settings.setViewportSize({ width: 390, height: 844 });
+		expect(
+			await settings.evaluate(
+				() => document.documentElement.scrollWidth <= window.innerWidth,
+			),
+		).toBe(true);
+		await settings.screenshot({
+			path: testInfo.outputPath('settings-bots-engine-phone.png'),
+		});
+		await settings.close();
 	});
 
 	test('a ready notice that was seen and left stays retired without any browser storage', async ({
@@ -541,8 +658,12 @@ test.describe('Home: Bots', () => {
 			frontHomeTab(mainWindow).locator('[data-terminay-bots-display]');
 		await atWindowWidth(electronApp, mainWindow, 960, async () => {
 			const dashboard = await openBots(mainWindow);
-			await expect(dashboard.locator('[data-terminay-bot-card]')).toHaveCount(2);
-			await mainWindow.screenshot({ path: testInfo.outputPath('bots-grid-960.png') });
+			await expect(dashboard.locator('[data-terminay-bot-card]')).toHaveCount(
+				2,
+			);
+			await mainWindow.screenshot({
+				path: testInfo.outputPath('bots-grid-960.png'),
+			});
 			await display().click();
 			await expect(view('grid')).toHaveAttribute('aria-pressed', 'true');
 			await mainWindow.screenshot({
@@ -553,7 +674,9 @@ test.describe('Home: Bots', () => {
 			await mainWindow.keyboard.press('Escape');
 			await expect(view('list')).toHaveCount(0);
 			await expect(dashboard.locator('[data-terminay-bot-row]')).toHaveCount(2);
-			await mainWindow.screenshot({ path: testInfo.outputPath('bots-list-960.png') });
+			await mainWindow.screenshot({
+				path: testInfo.outputPath('bots-list-960.png'),
+			});
 			await mainWindow.reload();
 			const again = await openBots(mainWindow);
 			await expect(again.locator('[data-terminay-bot-row]')).toHaveCount(2);
@@ -1237,7 +1360,9 @@ test.describe('Home: Bots', () => {
 		const dashboard = await openBots(mainWindow);
 		await expect(dashboard.locator('[data-terminay-bot-card]')).toHaveCount(1);
 		await expect(dashboard.locator('aside.bots-rail')).toHaveCount(0);
-		await expect(dashboard.locator('[data-bots-rail-separator]')).toHaveCount(0);
+		await expect(dashboard.locator('[data-bots-rail-separator]')).toHaveCount(
+			0,
+		);
 		const tab = await openBotChat(mainWindow, 'Rail Bot');
 		const rail = tab.locator('aside.bots-rail');
 		const separator = tab.locator('[data-bots-rail-separator]');
@@ -1928,7 +2053,9 @@ test.describe('Home: Bots', () => {
 		).toHaveText('1');
 		await expect(page).toContainText('Phone Bot');
 		// The engine lives in Settings › Bots: a healthy one draws nothing here.
-		await expect(page.locator('[data-terminay-bots-engine-card]')).toHaveCount(0);
+		await expect(page.locator('[data-terminay-bots-engine-card]')).toHaveCount(
+			0,
+		);
 		await expect(
 			page.locator('[data-terminay-bots-engine-banner]'),
 		).toHaveCount(0);
