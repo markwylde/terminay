@@ -388,3 +388,31 @@
 	margin: 0;
 }
 
+
+/* Status, then the Steps toggle, at the card's top right, above the card's press. */
+.workflows-home__card-end {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+/* Elapsed, then the current steps, on one line under the name. */
+.workflows-home__where {
+	display: flex;
+	min-width: 0;
+}
+
+.workflows-home__where > span:first-child {
+	flex: none;
+	white-space: pre;
+}
+
+.workflows-home__where .workflow-strip-now {
+	font-size: inherit;
+}
+
+/* Beside a project swatch the strip starts under the name, 28px in, as a label beside a mark does. */
+.workflows-home__card:has(> .tds-coll-card-top > .tds-slot) .workflows-home__strip {
+	padding-left: 28px;
+}
