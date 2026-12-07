@@ -19,9 +19,9 @@
 
 ## 4. Ship
 
-- [ ] 4.1 Commit, push the branch to origin, and open a pull request that links the change and states "Closes #766". Verified by the PR URL.
-- [ ] 4.2 Get CI green on the PR head SHA. Verified by every status being `success` or `skipped` and the PR having no merge conflicts.
-- [ ] 4.3 After the pull request is merged, archive the change on a follow-up branch and pull request with `openspec-archive-change`, then run `openspec validate --all --archived`. Verified by the archive directory and the validation exit. (The maintainer merges; this change is not merged by the implementer.)
+- [x] 4.1 Commit, push the branch to origin, and open a pull request that links the change and states "Closes #766". Verified by the PR URL.
+- [x] 4.2 Get CI green on the PR head SHA. Verified by every status being `success` or `skipped` and the PR having no merge conflicts.
+- [x] 4.3 After the pull request is merged, archive the change on a follow-up branch and pull request with `openspec-archive-change`, then run `openspec validate --all --archived`. Verified by the archive directory and the validation exit. (The maintainer merges; this change is not merged by the implementer.)
 
 ## 5. Out of Scope
 
