@@ -46,7 +46,7 @@ import { ChevronDown, ChevronUp, Columns3, List, Rows3 } from 'lucide-react';
 import { type ReactElement, type RefObject, useContext, useEffect, useMemo, useRef, useState, useId } from 'react';
 import { TerminalTitleStoreContext } from '../../shared/useWorkspaceProjection';
 import { useCompactHome } from '../compact/CompactHomeContext';
-import { WorkflowMap, WorkflowStripSummary } from './WorkflowDrawer';
+import { WorkflowMap, WorkflowStripNow, WorkflowStripSummary } from './WorkflowDrawer';
 import { renderStages } from './WorkflowPanel';
 import { WorkflowsCompactPage, type WorkflowsCompactTab } from './WorkflowsCompactPage';
 import { WORKFLOW_DIAL_TICK_MS, WorkflowDial } from './WorkflowTabBadge';
@@ -889,29 +889,41 @@ function WorkflowCard(props: {
 					/>
 				)
 			}
-			detail={[which, where].filter((line) => line !== '')}
-			status={<Status status={workflowStatus(row)} />}
+			detail={[
+				which,
+				workflow === undefined ? (
+					where
+				) : (
+					<span className="workflows-home__where">
+						{where === '' ? null : <span>{where} · </span>}
+						<WorkflowStripNow workflow={workflow} />
+					</span>
+				),
+			].filter((line) => line !== '')}
+			status={
+				<span className="workflows-home__card-end">
+					<Status status={workflowStatus(row)} />
+					{workflow === undefined ? null : (
+						<Button
+							kind="quiet"
+							icon={expanded ? ChevronUp : ChevronDown}
+							aria-expanded={expanded}
+							aria-controls={mapId}
+							data-workflows-home-expand={row.terminalTitle}
+							onClick={props.onExpand}
+						>
+							Steps
+						</Button>
+					)}
+				</span>
+			}
 			onPress={() => props.onOpen(row)}
 			pressLabel={workflowOpenName(row)}
 			pressData={{ 'data-workflows-home-open': row.terminalTitle }}
 			data={{ 'data-workflows-home-card': row.terminalTitle, 'data-tone': row.tone }}
-			controls={
-				workflow === undefined ? undefined : (
-					<Button
-						kind="quiet"
-						icon={expanded ? ChevronUp : ChevronDown}
-						aria-expanded={expanded}
-						aria-controls={mapId}
-						data-workflows-home-expand={row.terminalTitle}
-						onClick={props.onExpand}
-					>
-						{expanded ? 'Hide steps' : 'Show steps'}
-					</Button>
-				)
-			}
 		>
 			<div className="workflow-strip workflows-home__strip" data-workflows-home-strip>
-				<WorkflowStripSummary view={row.view} />
+				<WorkflowStripSummary view={row.view} words={false} />
 			</div>
 			{workflow === undefined ? (
 				<p className="workflows-home__unrestorable" role="status">
