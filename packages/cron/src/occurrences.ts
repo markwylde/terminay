@@ -88,12 +88,17 @@ function resolveTimeZone(timeZone: string | undefined): string {
  *
  * A wall-clock time skipped by a DST gap does not fire. A wall-clock time
  * repeated by a DST overlap fires once, at its first occurrence.
+ *
+ * `until`, when given, caps the search: an occurrence after it is not
+ * returned, so a caller that only wants occurrences up to a deadline does not
+ * pay for occurrences beyond it.
  */
 export function nextOccurrences(
 	expression: string | CronSchedule,
 	from: Date,
 	count: number,
 	timeZone?: string,
+	until?: Date,
 ): Date[] {
 	const schedule =
 		typeof expression === 'string' ? parseCron(expression) : expression;
@@ -102,6 +107,13 @@ export function nextOccurrences(
 	}
 	if (!Number.isInteger(count) || count < 0) {
 		throw new RangeError('count must be a non-negative whole number');
+	}
+	if (until !== undefined && !(until instanceof Date)) {
+		throw new TypeError('until must be a valid Date');
+	}
+	const untilMs = until?.getTime();
+	if (untilMs !== undefined && Number.isNaN(untilMs)) {
+		throw new TypeError('until must be a valid Date');
 	}
 	const zone = resolveTimeZone(timeZone);
 	const results: Date[] = [];
@@ -134,6 +146,7 @@ export function nextOccurrences(
 				if (wall <= lowestWall) continue;
 				const instant = earliestInstantForWall(zone, wall);
 				if (instant === null || instant <= after) continue;
+				if (untilMs !== undefined && instant > untilMs) return results;
 				results.push(new Date(instant));
 				if (results.length === count) return results;
 			}
@@ -149,4 +162,65 @@ export function nextOccurrence(
 	timeZone?: string,
 ): Date | null {
 	return nextOccurrences(expression, from, 1, timeZone)[0] ?? null;
+}
+
+/**
+ * The last time the schedule fires strictly before `before`, evaluated at
+ * one-minute resolution in the IANA `timeZone` (the host's zone when
+ * omitted), or null when there is none within the search horizon.
+ *
+ * It walks calendar days backwards from `before`, so recovering the most
+ * recent occurrence costs a bounded amount of work independent of how many
+ * occurrences there have been — unlike walking forward one occurrence at a
+ * time. The same DST rules as `nextOccurrence` apply: a wall-clock time
+ * skipped by a gap does not fire, and a repeated wall-clock time fires once at
+ * its first occurrence.
+ */
+export function previousOccurrence(
+	expression: string | CronSchedule,
+	before: Date,
+	timeZone?: string,
+): Date | null {
+	const schedule =
+		typeof expression === 'string' ? parseCron(expression) : expression;
+	if (!(before instanceof Date) || Number.isNaN(before.getTime())) {
+		throw new TypeError('before must be a valid Date');
+	}
+	const zone = resolveTimeZone(timeZone);
+	const beforeMs = before.getTime();
+	// An instant strictly before `beforeMs` has a wall time strictly below
+	// `beforeMs + MAX_OFFSET`, so scanning starts on that wall calendar day.
+	const highestWall = beforeMs + MAX_OFFSET;
+	const startDay = Math.floor(highestWall / DAY) * DAY;
+	// Latest first, so the first qualifying wall time found is the answer.
+	const hours = [...schedule.hour.values].sort((a, b) => b - a);
+	const minutes = [...schedule.minute.values].sort((a, b) => b - a);
+
+	for (let dayIndex = 0; dayIndex < SEARCH_DAYS; dayIndex += 1) {
+		const dayStart = startDay - dayIndex * DAY;
+		const date = new Date(dayStart);
+		if (
+			!matchesDay(
+				schedule,
+				date.getUTCDate(),
+				date.getUTCMonth() + 1,
+				date.getUTCDay(),
+			)
+		) {
+			continue;
+		}
+		for (const hour of hours) {
+			const hourStart = dayStart + hour * HOUR;
+			if (hourStart >= highestWall) continue;
+			for (const minute of minutes) {
+				const wall = hourStart + minute * MINUTE;
+				if (wall >= highestWall) continue;
+				const instant = earliestInstantForWall(zone, wall);
+				if (instant !== null && instant < beforeMs) {
+					return new Date(instant);
+				}
+			}
+		}
+	}
+	return null;
 }

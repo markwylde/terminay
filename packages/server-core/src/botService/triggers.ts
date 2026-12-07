@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
+import { nextOccurrences } from '@terminay/cron';
 import {
 	BOT_STARTUP_RETRIES_DEFAULT,
 	type BotSourceTest,
@@ -7,6 +8,7 @@ import {
 	type BotTriggerBlocker,
 	type BotTriggerDraft,
 	type BotTriggerFiring,
+	type BotTriggerSchedule,
 	type BotUpcomingCursor,
 	type BotUpcomingPage,
 	botTriggerOrigin,
@@ -64,6 +66,14 @@ import {
 } from './triggerState.js';
 
 const WAITING_FOR_YOU = 'waiting for you';
+/**
+ * How many missed firings a recovered trigger is counted up to. Missed
+ * firings are shown to the user and never replayed automatically, so a long
+ * outage reports this many rather than walking every missed firing. The
+ * schedule engine counts an automation's missed occurrences to the same
+ * bound (MAX_COUNTED_OCCURRENCES).
+ */
+const RECOVERED_OCCURRENCE_LIMIT = 1000;
 function blockerMessage(trigger: string, reason: string, action: string) {
 	return `The trigger "${trigger}" needs you: ${reason}\n\nWhat to do: ${action}\n\nIt runs again when you choose Resume on the trigger, or when I confirm the fix.`;
 }
@@ -684,18 +694,7 @@ export class BotTriggers {
 	): Promise<void> {
 		const schedule = asSchedule(t.condition);
 		if (!schedule) return;
-		const times = previewSchedule(
-			schedule,
-			after,
-			1001,
-			this.timeZone,
-			60000,
-		).filter((at) => at <= through);
-		const count =
-			schedule.kind === 'every'
-				? Math.floor((through - (times[0] ?? through)) / schedule.intervalMs) +
-					(times.length ? 1 : 0)
-				: times.length;
+		const count = this.countMissed(schedule, after, through);
 		this.patch(t.id, {
 			missedCount: t.missedCount + count,
 			missedLatest: through,
@@ -703,6 +702,34 @@ export class BotTriggers {
 		if ((t.recovery ?? 'skip') === 'skip') return;
 		this.addRange(t, after, through);
 		void this.check(t);
+	}
+	/** Missed firings in (after, through], capped at RECOVERED_OCCURRENCE_LIMIT.
+	 * A cron is counted with one batched search rather than one search per
+	 * firing, so a long outage does not walk every missed firing through Intl. */
+	private countMissed(
+		schedule: BotTriggerSchedule,
+		after: number,
+		through: number,
+	): number {
+		if (schedule.kind === 'cron')
+			return nextOccurrences(
+				schedule.cron,
+				new Date(after),
+				RECOVERED_OCCURRENCE_LIMIT,
+				this.timeZone,
+				new Date(through),
+			).length;
+		const times = previewSchedule(
+			schedule,
+			after,
+			RECOVERED_OCCURRENCE_LIMIT,
+			this.timeZone,
+			60000,
+		).filter((at) => at <= through);
+		return schedule.kind === 'every'
+			? Math.floor((through - (times[0] ?? through)) / schedule.intervalMs) +
+					(times.length ? 1 : 0)
+			: times.length;
 	}
 	private check(t: BotTrigger): Promise<void> {
 		const existing = this.checks.get(t.id);
