@@ -17,9 +17,9 @@
 
 ## 4. Ship
 
-- [ ] 4.1 Commit, push the branch to `origin` (Gitea) and open a pull request that closes #782 and records the before/after reproduction — verified by `tea pr create` and by reading the PR back
-- [ ] 4.2 Every Gitea commit status on the pull request head SHA is `success` or `skipped` — verified with `~/work/terminay-bin/pr-wait-ci.sh`
+- [x] 4.1 Commit, push the branch to `origin` (Gitea) and open a pull request that closes #782 and records the before/after reproduction — verified by `tea pr create` and by reading the PR back
+- [x] 4.2 Every Gitea commit status on the pull request head SHA is `success` or `skipped` — verified with `~/work/terminay-bin/pr-wait-ci.sh`
 
 ## 5. Archive
 
-- [ ] 5.1 After the pull request is merged, sync the delta into the main spec and archive the change in its own pull request on `issue-782-archive-bound-server-websocket-inbound-queue` (its own PR is this repository's convention; it is never merged by the agent) — verified by `openspec validate --all --archived`
+- [x] 5.1 After the pull request is merged, sync the delta into the main spec and archive the change in its own pull request on `issue-782-archive-bound-server-websocket-inbound-queue` (its own PR is this repository's convention; it is never merged by the agent) — verified by `openspec validate --all --archived`
