@@ -682,3 +682,12 @@ test('a Claude work launch pins Terminay settings over the bot settings, with no
 	const remember = nativeArguments('claude-code-cli', null, 'autonomous', [], true, [], 'remember', pinned);
 	assert.ok(!remember.includes('--settings'));
 });
+
+test('only a Claude Code work launch defaults its Artifact tool on (issue #107)', async () => {
+	const { nativeDefaultEnvironment } = await import('../dist/botService/native.js');
+	assert.deepEqual(nativeDefaultEnvironment('claude-code-cli', 'work'), {
+		CLAUDE_CODE_ARTIFACT: '1',
+	});
+	assert.deepEqual(nativeDefaultEnvironment('claude-code-cli', 'remember'), {});
+	assert.deepEqual(nativeDefaultEnvironment('codex-cli', 'work'), {});
+});

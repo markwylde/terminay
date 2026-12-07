@@ -90,6 +90,20 @@ export interface BotNativePinned {
 	/** The declared native memory directory, relative to /home/bot. */
 	readonly nativeMemory?: string;
 }
+/**
+ * Environment a native work launch starts with, under everything else. A
+ * default, never pinned: the bot's own settings can still turn it off.
+ * Claude Code leaves its Artifact tool out of a `-p` launch unless
+ * `CLAUDE_CODE_ARTIFACT` is set. A remember launch gets none of it.
+ */
+export function nativeDefaultEnvironment(
+	driver: BotNativeDriver,
+	purpose: BotNativePurpose = 'work',
+): Record<string, string> {
+	return driver === 'claude-code-cli' && purpose === 'work'
+		? { CLAUDE_CODE_ARTIFACT: '1' }
+		: {};
+}
 /** The `--settings` JSON that keeps Terminay's launch over the bot's settings. */
 export function pinnedClaudeSettings(pinned: BotNativePinned): string {
 	const env: Record<string, string> = { ...pinned.environment };
