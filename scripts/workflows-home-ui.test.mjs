@@ -453,10 +453,10 @@ test('Stack: a long card per workflow with its status, title, template, project,
 	assert.match(card, /tds-coll-card-detail tds-cut"><span class="workflows-home__where"><span>Alpha · 20m elapsed · <\/span><span class="workflow-strip-now"[^>]*><span><b>Step 4<\/b>/);
 	assert.match(card, /data-status="working"><\/span><span>Working</);
 	// The strip: the count and the small map, its words on the line above.
-	assert.match(card, /<span class="workflow-strip-count">3\/7<\/span><svg class="workflow-strip-map"[^]*?<\/svg><\/div>/);
+	assert.match(card, /<span class="workflow-strip-count">3\/7<\/span><svg class="workflow-strip-map"[\s\S]*?<\/svg><\/div>/);
 	assert.doesNotMatch(card.slice(card.indexOf('data-workflows-home-strip'), card.indexOf('</li>')), /workflow-strip-now/);
 	// Steps sits at the top right, after the status.
-	assert.match(card, /<span class="tds-coll-card-status"><span class="workflows-home__card-end"><span class="tds-status">[^]*?<\/span><\/span><button type="button" aria-expanded="false"[^>]*data-workflows-home-expand="claude · pairing"[^>]*>.*?Steps<\/button>/);
+	assert.match(card, /<span class="tds-coll-card-status"><span class="workflows-home__card-end"><span class="tds-status">[\s\S]*?<\/span><\/span><button type="button" aria-expanded="false"[^>]*data-workflows-home-expand="claude · pairing"[^>]*>.*?Steps<\/button>/);
 	assert.doesNotMatch(html, /data-workflows-home-map|workflow-station/);
 	// Stack scrolls the page, so the page has no panes.
 	assert.doesNotMatch(html, /tds-page-in tds-fixed/);
