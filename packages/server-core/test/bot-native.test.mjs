@@ -691,3 +691,117 @@ test('only a Claude Code work launch defaults its Artifact tool on (issue #107)'
 	assert.deepEqual(nativeDefaultEnvironment('claude-code-cli', 'remember'), {});
 	assert.deepEqual(nativeDefaultEnvironment('codex-cli', 'work'), {});
 });
+// openspec/adr/evidence/claude-code-absorbed-task-notifications.md
+const notification = (status = 'completed') => ({
+	type: 'system',
+	subtype: 'task_notification',
+	status,
+});
+const toolResult = (parent = null) => ({
+	type: 'user',
+	parent_tool_use_id: parent,
+	message: {
+		role: 'user',
+		content: [{ type: 'tool_result', tool_use_id: 'tool', content: 'ok' }],
+	},
+});
+const modelResponse = (parent = null, type = 'text') => ({
+	type: 'assistant',
+	parent_tool_use_id: parent,
+	message: { role: 'assistant', content: [{ type, text: '' }] },
+});
+for (const status of ['completed', 'failed'])
+	test(`a ${status} notification a tool result and model call carry ends with the turn`, async () => {
+		const f = fixture('autonomous');
+		const { turn } = await start(f);
+		f.receive({ type: 'system', subtype: 'init' });
+		f.receive(backgroundTasks('sleep'));
+		f.receive(toolResult());
+		f.receive(modelResponse(null, 'tool_use'));
+		f.receive(notification(status));
+		f.receive(backgroundTasks());
+		f.receive(toolResult());
+		f.receive(modelResponse());
+		f.receive(success);
+		assert.equal(f.process.stdin.writableEnded, true);
+		f.process.emit('close', 0);
+		await turn;
+	});
+test('a foreground command notification ends with the turn', async () => {
+	const f = fixture('autonomous');
+	const { turn } = await start(f);
+	f.receive({ type: 'system', subtype: 'init' });
+	f.receive(modelResponse(null, 'tool_use'));
+	f.receive(notification());
+	f.receive(toolResult());
+	f.receive(modelResponse());
+	f.receive(success);
+	assert.equal(f.process.stdin.writableEnded, true);
+	f.process.emit('close', 0);
+	await turn;
+});
+test('a subagent and the work it waited on end with the turn', async () => {
+	const f = fixture('autonomous');
+	const { turn } = await start(f);
+	f.receive({ type: 'system', subtype: 'init' });
+	f.receive(backgroundTasks('sleep'));
+	f.receive(toolResult());
+	f.receive(modelResponse(null, 'tool_use'));
+	f.receive(toolResult('agent'));
+	f.receive(modelResponse('agent', 'tool_use'));
+	f.receive(notification());
+	f.receive(backgroundTasks());
+	f.receive(notification());
+	f.receive(toolResult('agent'));
+	f.receive(notification());
+	f.receive(toolResult());
+	f.receive(modelResponse(null, 'thinking'));
+	f.receive(modelResponse());
+	f.receive(success);
+	assert.equal(f.process.stdin.writableEnded, true);
+	f.process.emit('close', 0);
+	await turn;
+});
+test('a notification during the last model call still waits for its turn', async () => {
+	const f = fixture('autonomous');
+	const { turn } = await start(f);
+	f.receive({ type: 'system', subtype: 'init' });
+	f.receive(backgroundTasks('sleep'));
+	f.receive(toolResult());
+	f.receive(modelResponse(null, 'thinking'));
+	f.receive(notification());
+	f.receive(backgroundTasks());
+	f.receive(modelResponse());
+	f.receive(success);
+	assert.equal(f.process.stdin.writableEnded, false);
+	f.receive({ type: 'system', subtype: 'init' });
+	f.receive(modelResponse());
+	f.receive(success);
+	assert.equal(f.process.stdin.writableEnded, true);
+	f.process.emit('close', 0);
+	await turn;
+});
+for (const [name, carrier] of [
+	['only a tool result', [toolResult()]],
+	['only a subagent', [toolResult('agent'), modelResponse('agent')]],
+	[
+		'an errored model call',
+		[toolResult(), { ...modelResponse(), error: 'rate_limit' }],
+	],
+])
+	test(`a notification followed by ${name} still waits for its turn`, async () => {
+		const f = fixture('autonomous');
+		const { turn } = await start(f);
+		f.receive({ type: 'system', subtype: 'init' });
+		f.receive(backgroundTasks('sleep'));
+		f.receive(notification());
+		f.receive(backgroundTasks());
+		for (const event of carrier) f.receive(event);
+		f.receive(success);
+		assert.equal(f.process.stdin.writableEnded, false);
+		f.receive({ type: 'system', subtype: 'init' });
+		f.receive(success);
+		assert.equal(f.process.stdin.writableEnded, true);
+		f.process.emit('close', 0);
+		await turn.catch(() => {});
+	});
