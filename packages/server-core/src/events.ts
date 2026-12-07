@@ -91,18 +91,28 @@ export class OrderedEventJournal implements OrderedEventJournalLike {
 	replay(afterRevision = 0): EventReplay | Promise<EventReplay> {
 		if (!Number.isSafeInteger(afterRevision) || afterRevision < 0)
 			throw new RangeError('afterRevision must be non-negative');
+		// A revision the journal never issued can only belong to an earlier
+		// journal instance: the counter restarts at 0 on every boot. It must
+		// resync rather than report the client as caught up, and the client
+		// adopts the journal's own revision and cursor.
+		const ahead = afterRevision > this.nextRevision;
 		const oldest = this.events[0]?.revision;
-		if (oldest !== undefined && afterRevision < oldest - 1) {
+		if (ahead || (oldest !== undefined && afterRevision < oldest - 1)) {
+			const watermark = ahead
+				? { revision: this.nextRevision, cursor: this.currentCursor }
+				: {};
 			if (!this.snapshotProvider) {
-				return { kind: 'resync', events: [] };
+				return { kind: 'resync', events: [], ...watermark };
 			}
 			return Promise.resolve(this.snapshotProvider()).then((snapshot) => {
 				if (
 					!Number.isSafeInteger(snapshot.revision) ||
-					snapshot.revision < afterRevision
+					// A snapshot below the client's revision is valid only when
+					// the client is ahead: the server legitimately rewound.
+					(!ahead && snapshot.revision < afterRevision)
 				)
 					throw new RangeError('snapshot revision is invalid');
-				return { kind: 'resync', events: [], snapshot };
+				return { kind: 'resync', events: [], snapshot, ...watermark };
 			});
 		}
 		return {

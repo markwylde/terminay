@@ -870,8 +870,10 @@ export class ServerConnection implements ServerConnectionLike {
 				await this.send({
 					type: 'event_resync',
 					subscriptionId,
-					revision: snapshot?.revision ?? fromRevision,
-					cursor: snapshot?.cursor ?? String(fromRevision),
+					// A client ahead of the journal reconnects after a restart:
+					// replay carries the journal's own watermark to anchor it.
+					revision: snapshot?.revision ?? replay.revision ?? fromRevision,
+					cursor: snapshot?.cursor ?? replay.cursor ?? String(fromRevision),
 				});
 			}
 			replaying = false;

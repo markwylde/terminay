@@ -143,6 +143,11 @@ export interface EventReplay {
 	readonly kind: 'events' | 'resync';
 	readonly events: readonly OrderedEvent[];
 	readonly snapshot?: ResyncSnapshot;
+	/** Resync watermark the client should adopt. Present on a resync whose
+	 * starting revision was ahead of the journal, where the journal's own
+	 * revision and cursor replace the client's stale ones. */
+	readonly revision?: number;
+	readonly cursor?: string;
 }
 
 export type EventListener = (event: OrderedEvent) => void;
