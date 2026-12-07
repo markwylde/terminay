@@ -137,16 +137,22 @@ function WorkflowStrip(props: WorkflowDrawerProps & { readonly onExpand: () => v
 /**
  * What the collapsed strip says: the settled steps out of the total, the
  * small step map, and the current steps in words. Home's Stack view draws it
- * too, inside its own `workflow-strip`.
+ * too, inside its own `workflow-strip`, with the words on its line above
+ * (`words={false}` here, `WorkflowStripNow` there).
  */
-export function WorkflowStripSummary({ view }: { readonly view: SessionWorkflow }) {
+export function WorkflowStripSummary({
+	view,
+	words = true,
+}: {
+	readonly view: SessionWorkflow;
+	readonly words?: boolean;
+}) {
 	if (view.state !== 'attached')
 		return (
 			<span className="workflow-strip-now workflow-error" role="status">
 				Workflow could not be restored
 			</span>
 		);
-	const words = stripWords(view.workflow.steps);
 	const done = view.workflow.steps.filter((step) => isSettledStatus(step.status)).length;
 	return (
 		<>
@@ -154,20 +160,26 @@ export function WorkflowStripSummary({ view }: { readonly view: SessionWorkflow 
 				{done}/{view.workflow.steps.length}
 			</span>
 			<SmallMap workflow={view.workflow} />
-			<span className="workflow-strip-now" title={workflowHeading(view.workflow)}>
-				{typeof words === 'string'
-					? words
-					: words.map((word, index) => (
-							<span key={`${index}:${word.title}`}>
-								{index > 0 ? ' · ' : null}
-								<b className={word.needsYou ? 'workflow-strip-word--alert' : undefined}>
-									{word.title}
-								</b>
-								{word.needsYou ? ' needs you' : null}
-							</span>
-						))}
-			</span>
+			{words ? <WorkflowStripNow workflow={view.workflow} /> : null}
 		</>
+	);
+}
+
+/** The current steps in words, the one needing you in the alert colour. */
+export function WorkflowStripNow({ workflow }: { readonly workflow: Workflow }) {
+	const words = stripWords(workflow.steps);
+	return (
+		<span className="workflow-strip-now" title={workflowHeading(workflow)}>
+			{typeof words === 'string'
+				? words
+				: words.map((word, index) => (
+						<span key={`${index}:${word.title}`}>
+							{index > 0 ? ' · ' : null}
+							<b className={word.needsYou ? 'workflow-strip-word--alert' : undefined}>{word.title}</b>
+							{word.needsYou ? ' needs you' : null}
+						</span>
+					))}
+		</span>
 	);
 }
 
