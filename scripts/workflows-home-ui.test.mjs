@@ -449,24 +449,26 @@ test('Stack: a long card per workflow with its status, title, template, project,
 	// The title opens the terminal, as the column's heading does.
 	assert.match(card, /<button type="button" class="tds-coll-card-title tds-coll-card-press" aria-label="claude · pairing, open terminal" data-workflows-home-open="claude · pairing">claude · pairing<\/button>/);
 	assert.match(card, /tds-coll-card-detail tds-cut">OpenSpec: Propose → Ship</);
-	assert.match(card, /tds-coll-card-detail tds-cut">Alpha · 20m elapsed</);
+	// The time and the current step share one line.
+	assert.match(card, /tds-coll-card-detail tds-cut"><span class="workflows-home__where"><span>Alpha · 20m elapsed · <\/span><span class="workflow-strip-now"[^>]*><span><b>Step 4<\/b>/);
 	assert.match(card, /data-status="working"><\/span><span>Working</);
-	// The strip, as the terminal's collapsed workflow bar says it.
-	assert.match(card, /<span class="workflow-strip-count">3\/7<\/span><svg class="workflow-strip-map"/);
-	assert.match(card, /class="workflow-strip-now"[^>]*><span><b>Step 4<\/b>/);
-	assert.match(card, /aria-expanded="false"[^>]*data-workflows-home-expand="claude · pairing"[^>]*>.*?Show steps</);
+	// The strip: the count and the small map, its words on the line above.
+	assert.match(card, /<span class="workflow-strip-count">3\/7<\/span><svg class="workflow-strip-map"[^]*?<\/svg><\/div>/);
+	assert.doesNotMatch(card.slice(card.indexOf('data-workflows-home-strip'), card.indexOf('</li>')), /workflow-strip-now/);
+	// Steps sits at the top right, after the status.
+	assert.match(card, /<span class="tds-coll-card-status"><span class="workflows-home__card-end"><span class="tds-status">[^]*?<\/span><\/span><button type="button" aria-expanded="false"[^>]*data-workflows-home-expand="claude · pairing"[^>]*>.*?Steps<\/button>/);
 	assert.doesNotMatch(html, /data-workflows-home-map|workflow-station/);
 	// Stack scrolls the page, so the page has no panes.
 	assert.doesNotMatch(html, /tds-page-in tds-fixed/);
 	assert.match(render(), /tds-page-in tds-fixed/);
 	// The finished card says it is done and how long it took.
-	assert.match(html, /Beta · finished in 30m</);
+	assert.match(html, /Beta · finished in 30m · <\/span><span class="workflow-strip-now"[^>]*>Finished</);
 });
 
 test('Stack: expanding one card shows its full map in a sideways box, read-only, and no other card', () => {
 	const html = render({ initialView: view({ view: 'stack' }), initialExpanded: ['s:session-a1'] });
 	assert.equal(count(html, 'data-workflows-home-map'), 1);
-	const mapId = html.match(/aria-expanded="true" aria-controls="(workflows-home-map-[^"]+)"[^>]*>.*?Hide steps</)?.[1];
+	const mapId = html.match(/aria-expanded="true" aria-controls="(workflows-home-map-[^"]+)"[^>]*>.*?Steps</)?.[1];
 	assert.ok(mapId, 'the expanded card controls its map');
 	assert.ok(
 		html.includes(`class="workflows-home__map" id="${mapId}" data-workflows-home-map="true"><div class="workflow-drawer-body"><div class="workflow-metro"`),
@@ -475,7 +477,7 @@ test('Stack: expanding one card shows its full map in a sideways box, read-only,
 	assert.match(html, /class="workflow-station-label">Step 4</);
 	// No step actions: there is no client.
 	assert.doesNotMatch(html, /Skip|Restore/);
-	assert.equal(count(html, 'Show steps'), 2);
+	assert.equal(count(html, 'aria-expanded="false" aria-controls="workflows-home-map-'), 2);
 });
 
 test('Stack: grouped by project, each group is headed and its cards drop the project', () => {
@@ -485,7 +487,7 @@ test('Stack: grouped by project, each group is headed and its cards drop the pro
 	assert.match(html, /data-workflows-home-fold="Beta"><button type="button" class="tds-group-fold" aria-expanded="false">/);
 	assert.equal(count(html, 'data-workflows-home-card='), 2);
 	assert.doesNotMatch(html, /Alpha · /);
-	assert.match(html, /tds-coll-card-detail tds-cut">20m elapsed</);
+	assert.match(html, /<span class="workflows-home__where"><span>20m elapsed · <\/span>/);
 });
 
 test('List: one row per workflow under its headings, the title opening the terminal', () => {
@@ -507,7 +509,7 @@ test('an unrestorable workflow says so in Stack and in List', () => {
 	const stack = render({ rows: broken, initialView: view({ view: 'stack' }) });
 	assert.match(stack, /This terminal’s workflow could not be restored\./);
 	assert.match(stack, /Workflow could not be restored/);
-	assert.doesNotMatch(stack, /Show steps/);
+	assert.doesNotMatch(stack, /data-workflows-home-expand/);
 	const list = render({ rows: broken, initialView: view({ view: 'list' }) });
 	assert.match(list, /<span class="tds-col tds-cut">Could not be restored<\/span>/);
 });
