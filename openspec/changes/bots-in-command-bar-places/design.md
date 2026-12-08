@@ -89,6 +89,16 @@ already uses.
    *Alternative:* the bot's `BotAvatar` — needs profile data and the avatar
    animation setting threaded through `commandBarPlaceItems` for a 18px glyph.
 
+8. **A banner page hears its new edge when its width changes (CI follow-up).**
+   The banner's gutter token narrows below 600px of page, but a banner page
+   heard the tokens only at `ui/initialize`, so on a slow host it could stay
+   on the wide edge after a resize. `BannerViewBridge.contextChanged()` sends
+   `ui/notifications/host-context-changed` as `ViewBridge` does for app
+   windows, and `BotBanner` calls it from a `ResizeObserver` on the frame. It
+   fixes existing `bot-banner` behaviour and needs no spec delta.
+   *Alternative:* poll the alignment in the E2E test — it would hide a real
+   misalignment that lasts until the server re-renders.
+
 ## Risks / Trade-offs
 
 - [Many bots crowd the results] → bounded at `HOME_SEARCH_GROUP_LIMIT`.

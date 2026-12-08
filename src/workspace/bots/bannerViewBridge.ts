@@ -84,6 +84,8 @@ export class BannerViewBridge {
 	private lastActionAt = Number.NEGATIVE_INFINITY;
 	private lastLinkAt = Number.NEGATIVE_INFINITY;
 	private nextQuestion = 0;
+	/** The host context the page last heard, so a change is told once. */
+	private lastContext: string | undefined;
 	/** Data the bot sent before the page could hear it. */
 	private pendingData:
 		| { readonly data: unknown; readonly summary: string }
@@ -98,6 +100,36 @@ export class BannerViewBridge {
 		this.html = html;
 		this.source = source;
 		this.host = host;
+	}
+
+	/**
+	 * Where the page is shown changed, such as its width and with it the
+	 * banner's edge: tell an initialised page, once per actual change, so its
+	 * body stays on the strip's edge (bot-banner).
+	 */
+	contextChanged(): void {
+		if (!this.initialized) return;
+		const hostContext = this.hostContext();
+		const key = JSON.stringify(hostContext);
+		if (key === this.lastContext) return;
+		this.lastContext = key;
+		this.host.post({
+			jsonrpc: '2.0',
+			method: 'ui/notifications/host-context-changed',
+			params: hostContext,
+		});
+	}
+
+	private hostContext() {
+		const context = this.host.context();
+		return {
+			theme: context.theme,
+			styles: { variables: context.variables },
+			platform: context.touch ? 'mobile' : 'desktop',
+			deviceCapabilities: { touch: context.touch, hover: !context.touch },
+			containerDimensions: { width: Math.round(context.width) },
+			userAgent: 'terminay',
+		};
 	}
 
 	/** One message from the workspace's window; anything not from the frame is ignored. */
@@ -138,19 +170,13 @@ export class BannerViewBridge {
 				});
 				return;
 			case 'ui/initialize': {
-				const context = this.host.context();
+				const hostContext = this.hostContext();
+				this.lastContext = JSON.stringify(hostContext);
 				reply({
 					protocolVersion: VIEW_PROTOCOL_VERSION,
 					hostInfo: { name: 'terminay', version: '1' },
 					hostCapabilities: { openLinks: {} },
-					hostContext: {
-						theme: context.theme,
-						styles: { variables: context.variables },
-						platform: context.touch ? 'mobile' : 'desktop',
-						deviceCapabilities: { touch: context.touch, hover: !context.touch },
-						containerDimensions: { width: Math.round(context.width) },
-						userAgent: 'terminay',
-					},
+					hostContext,
 				});
 				return;
 			}

@@ -17,3 +17,7 @@
 
 - [x] 4.1 Add a case to `e2e/bots.spec.ts`: create a bot, turn it off, reload (so Bots has not loaded agents), select a project, open the Command Bar, type the bot's name, see it under **Bots**, choose it, and see the Command Bar close with Home selected on that bot's chat tab; choose it again from Home and see the same tab, not a second. Capture screenshots of the result list. Verified by a passing `npm run test:e2e` run of that file.
 - [x] 4.2 Run `npm run lint`, `npm run check:ui`, `npx tsc --noEmit -p tsconfig.json`, the bounded `scripts/home-search-model.test.mjs`, and `openspec validate --all`. Verified by clean exits.
+
+## 5. CI follow-up
+
+- [x] 5.1 A banner page kept the gutter it was given at `ui/initialize`, so after a phone-width resize its first heading sat 8px off the strip's edge (`bot-banner`: the page starts at the strip's left edge). On the slower CI runner `e2e/bots.spec.ts` "a bot banner shows under the header…" failed on that every attempt. `BannerViewBridge.contextChanged()` now sends `ui/notifications/host-context-changed` (once per change, after initialisation) and `BotBanner` calls it when the frame resizes. Verified by `src/workspace/bots/bannerViewBridge.test.ts` and by that E2E run with the container limited to 0.5 CPU: 8px off before the fix, passing 2/2 after.

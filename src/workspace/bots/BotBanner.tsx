@@ -384,6 +384,16 @@ function BannerFrame({
 		};
 	}, [html, act, reporter]);
 
+	// The frame's width moves the banner's edge (the page's gutter narrows on a
+	// phone): the page hears the new tokens and width, so it stays on the edge.
+	useEffect(() => {
+		const frame = frameRef.current;
+		if (frame === null || typeof ResizeObserver === 'undefined') return;
+		const observer = new ResizeObserver(() => bridgeRef.current?.contextChanged());
+		observer.observe(frame);
+		return () => observer.disconnect();
+	}, []);
+
 	// The bot changed only the data or summary: the page hears it, and is not reloaded.
 	useEffect(() => {
 		if (banner.revision === sentRevision.current) return;
