@@ -1,6 +1,7 @@
 import type { ClipboardSyncSnapshot } from './desktopClipboardSync';
 import type { TerminalClipboardForUpload } from './terminalClipboardUpload';
 import type {
+	TerminalPathQuoting,
 	TerminayHostActionRequest,
 	TerminayHostContext,
 	TerminayHostEvent,
@@ -28,7 +29,8 @@ export type ServerUiHostBridge = Readonly<{
 	subscribeClipboardSync(
 		listener: (snapshot: ClipboardSyncSnapshot) => void,
 	): () => void;
-	readTerminalClipboard(): Promise<string>;
+	/** `pathQuoting` names the terminal's shell's quoting (ADR-0189). */
+	readTerminalClipboard(pathQuoting?: TerminalPathQuoting): Promise<string>;
 	readTerminalClipboardForUpload(): Promise<TerminalClipboardForUpload>;
 	readTerminalClipboardFilePart(
 		token: string,

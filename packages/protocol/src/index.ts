@@ -34,6 +34,7 @@ export * from './serverUpgrade.js';
 export * from './signalingBootstrap.js';
 export * from './terminalOpenPath.js';
 export * from './storageFailure.js';
+export * from './terminalPathQuoting.js';
 export * from './transport.js';
 export * from './transportAuthentication.js';
 export * from './types.js';

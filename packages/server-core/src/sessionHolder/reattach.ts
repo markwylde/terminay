@@ -1,3 +1,4 @@
+import { terminalPathQuotingForShell } from '@terminay/protocol';
 import type { TerminalService } from '../terminalService/service.js';
 import type { PtyProcess } from '../terminalService/types.js';
 import type {
@@ -108,6 +109,7 @@ export async function reattachHeldSessions(
 					createdAt: session.createdAt,
 					cols: taken.record.cols,
 					rows: taken.record.rows,
+					pathQuoting: terminalPathQuotingForShell(taken.record.shellPath),
 					process: taken.process,
 					outputPosition: taken.from,
 					presentationRecovery: taken.presentationRecovery,
@@ -159,6 +161,8 @@ export async function reattachHeldSessions(
 					cols: taken.record.cols,
 					rows: taken.record.rows,
 					...(session.launch === undefined ? {} : { launch: session.launch }),
+					// ADR-0189: used when the persisted launch does not name it.
+					pathQuoting: terminalPathQuotingForShell(taken.record.shellPath),
 					// A process that has already ended has no pid worth binding
 					// anything to: the number may belong to something else by now.
 					process:

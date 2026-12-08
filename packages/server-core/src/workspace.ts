@@ -1,7 +1,9 @@
 import {
 	FEATURE_CAPABILITIES,
+	isTerminalPathQuoting,
 	type JsonValue,
 	type ProtocolId,
+	type TerminalPathQuoting,
 } from '@terminay/protocol';
 
 export const WORKSPACE_SCHEMA_VERSION = 7;
@@ -286,6 +288,8 @@ export interface TerminalLaunchMetadata {
 	readonly settingsRevision: number;
 	readonly icon?: string;
 	readonly color?: string;
+	/** How the launched shell reads a quoted path (ADR-0189). */
+	readonly pathQuoting?: TerminalPathQuoting;
 }
 
 export interface WorkspaceState {
@@ -3306,7 +3310,16 @@ function validateLaunchMetadata(
 		...(value.color === undefined
 			? {}
 			: { color: boundedPresentation(value.color, 'launch color') }),
+		...(value.pathQuoting === undefined
+			? {}
+			: { pathQuoting: validPathQuoting(value.pathQuoting) }),
 	};
+}
+
+function validPathQuoting(value: unknown): TerminalPathQuoting {
+	if (!isTerminalPathQuoting(value))
+		throw new Error('launch path quoting is invalid');
+	return value;
 }
 function requireView(state: WorkspaceState, id: ProtocolId): WorkspaceView {
 	assertId(id, 'viewId');

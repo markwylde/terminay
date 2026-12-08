@@ -184,7 +184,7 @@ function fakeHolder(held = {}, tails = {}) {
       return Object.entries(held).map(([sessionId, session]) => ({
         sessionId,
         projectId: "default",
-        shellPath: "/bin/zsh",
+        shellPath: session.shellPath ?? "/bin/zsh",
         cwd: "/held/cwd",
         cols: 132,
         rows: 43,
@@ -274,6 +274,21 @@ test("a restart sorts every persisted session into running, exited, or interrupt
   // Input to an ended session goes nowhere.
   await assert.rejects(terminal.write("lost", bytesOf("ls\n")));
   assert.deepEqual(holder.pruned, [["lost", "tail-exit"]]);
+});
+
+test("an adopted session reports the path quoting of the shell its holder runs", async () => {
+  const workspace = reloaded(seededWorkspace(["cmd", "zsh"]));
+  const holder = fakeHolder({
+    cmd: { pid: 6161, from: 0, retained: "", shellPath: "C:\\Windows\\System32\\cmd.exe" },
+    zsh: { pid: 6262, from: 0, retained: "" },
+  });
+  const terminal = service();
+
+  const result = await reattachHeldSessions({ serverId: SERVER_ID, workspace, terminal, holder, now: () => 1000 });
+
+  assert.deepEqual(result.adopted.sort(), ["cmd", "zsh"]);
+  assert.equal(terminal.getSession("cmd").pathQuoting, "cmd");
+  assert.equal(terminal.getSession("zsh").pathQuoting, "posix");
 });
 
 test("a terminal moved to another project before the restart is adopted under that project", async () => {

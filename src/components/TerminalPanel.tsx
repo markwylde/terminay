@@ -32,6 +32,7 @@ import type { IBufferRange, ILinkHandler } from '@xterm/xterm';
 import { Terminal } from '@xterm/xterm';
 import type { IDockviewPanelProps } from 'dockview-react';
 import { Button, Icon, IconButton } from '@terminay/design-system';
+import type { TerminalPathQuoting } from '@terminay/protocol';
 import { KeyboardOff, Lock, MonitorSmartphone } from 'lucide-react';
 import type {
 	ClipboardEvent as ReactClipboardEvent,
@@ -975,7 +976,11 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 				totalBytes: files.reduce((sum, file) => sum + file.size, 0),
 			});
 			try {
-				const text = await uploadTerminalDropFiles(files, upload);
+				const text = await uploadTerminalDropFiles(
+					files,
+					upload,
+					pathQuotingRef.current,
+				);
 				return controller.signal.aborted ? null : text;
 			} catch (error) {
 				if (!controller.signal.aborted) {
@@ -1003,6 +1008,8 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 	const [terminalInputNotice, setTerminalInputNotice] = useState<TerminalInputNotice | null>(null);
 	// ADR-0116: the server found this shell's temporary directory unusable.
 	const [degraded, setDegraded] = useState<string | undefined>(undefined);
+	/** How the attached session's shell reads a quoted path (ADR-0189). */
+	const pathQuotingRef = useRef<TerminalPathQuoting>('posix');
 	const dismissDegraded = useCallback(() => setDegraded(undefined), []);
 	const resumeTerminalInputRef = useRef<() => boolean>(() => false);
 	const [presentationUnavailable, setPresentationUnavailable] = useState(false);
@@ -1162,7 +1169,8 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 				announceInput,
 				paste: (text: string) => pasteTerminalTextRef.current(text),
 				focus: () => terminalRef.current?.focus(),
-				escapePath: escapeTerminalPathForShell,
+				escapePath: (path: string) =>
+					escapeTerminalPathForShell(path, pathQuotingRef.current),
 				onImageUploadFailed: writeClipboardImageFailure,
 				...(context === undefined
 					? {}
@@ -1198,11 +1206,10 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 				fileDropRouteRef.current.resolveNativePath !== undefined ||
 				uploadRoute === undefined
 			) {
-				void pasteTerminalClipboard(readTerminalClipboard, {
-					announceInput,
-					paste,
-					focus,
-				});
+				void pasteTerminalClipboard(
+					() => readTerminalClipboard(pathQuotingRef.current),
+					{ announceInput, paste, focus },
+				);
 				return;
 			}
 			const context = browserClipboardContextRef.current;
@@ -1210,7 +1217,8 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 				announceInput,
 				paste,
 				focus,
-				escapePath: escapeTerminalPathForShell,
+				escapePath: (path: string) =>
+					escapeTerminalPathForShell(path, pathQuotingRef.current),
 				readFilePart: uploadRoute.readFilePart,
 				uploadFiles: (files) => uploadFilesToTerminal(files, 'paste'),
 				onFailure: (reason) => writeFileUploadFailure('paste', reason),
@@ -2229,6 +2237,9 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 
 						panelAttachment = attachment;
 						setDegraded(attachment.degraded);
+						// ADR-0189: read at insert time, so listeners never hold a
+						// stale value and nothing re-renders.
+						pathQuotingRef.current = attachment.pathQuoting ?? 'posix';
 						// Everything up to here was delivered with the attach: history,
 						// a checkpoint tail, or output merged into that batch. Only
 						// output the server streams after it is live.
@@ -3084,7 +3095,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 			}
 
 			writePanelInput(
-				`${escapeTerminalPathForShell(customEvent.detail.path)} `,
+				`${escapeTerminalPathForShell(customEvent.detail.path, pathQuotingRef.current)} `,
 			);
 			terminal.focus();
 			announceTerminalFocus();
@@ -3159,7 +3170,11 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 				route.resolveNativePath !== undefined ||
 				dataTransfer.types.includes('terminay/path')
 			) {
-				droppedText = getTerminalDropText(dataTransfer, route.resolveNativePath);
+				droppedText = getTerminalDropText(
+					dataTransfer,
+					route.resolveNativePath,
+					pathQuotingRef.current,
+				);
 			}
 			if (!droppedText && dataTransfer.files.length > 0) {
 				// Read before the first await: the browser empties the drop's items
@@ -3209,7 +3224,8 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 					announceInput: announceTerminalUserInput,
 					paste: pasteTerminalText,
 					focus: () => terminal.focus(),
-					escapePath: escapeTerminalPathForShell,
+					escapePath: (path: string) =>
+						escapeTerminalPathForShell(path, pathQuotingRef.current),
 					onImageUploadFailed: () => {
 						terminal.write(
 							'\r\n\x1b[31m[clipboard image failed: the file could not be uploaded]\x1b[0m\r\n',

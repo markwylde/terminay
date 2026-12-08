@@ -1,3 +1,4 @@
+import type { TerminalPathQuoting } from '@terminay/protocol';
 import type { TerminalPresentationRecovery } from './presentationRecovery.js';
 /**
  * Transport and host neutral terminal service contracts.
@@ -224,7 +225,12 @@ export interface TerminalSessionSnapshot extends TerminalIdentity {
 		color?: string;
 		workspaceRevision: number;
 		settingsRevision: number;
+		/** How the launched shell reads a quoted path (ADR-0189). */
+		pathQuoting?: TerminalPathQuoting;
 	}>;
+	/** How the session's shell reads a quoted path (ADR-0189). Known for every
+	 * session this server spawned or adopted. */
+	readonly pathQuoting?: TerminalPathQuoting;
 	readonly status: TerminalSessionStatus;
 	readonly createdAt: number;
 	readonly outputPosition: number;
@@ -475,6 +481,9 @@ export interface TerminalAdoptOptions extends TerminalDimensions {
 	readonly cwd: string;
 	readonly createdAt: number;
 	readonly launch?: TerminalSessionSnapshot['launch'];
+	/** How the adopted shell reads a quoted path, when its launch metadata
+	 * does not say. */
+	readonly pathQuoting?: TerminalPathQuoting;
 	readonly process: PtyProcess;
 	/** Output position of the first byte `process` will deliver. */
 	readonly outputPosition: number;

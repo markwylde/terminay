@@ -39,7 +39,9 @@ import {
 	PRODUCTION_HOSTED_ENDPOINTS,
 	parseHostedEndpoints,
 	parseTerminayHostBytePacket,
+	quoteTerminalPath,
 	TERMINAY_BUNDLE_SAVE_MAX_BYTES,
+	type TerminalPathQuoting,
 	type TerminayHostActionRequest,
 	type TerminayHostConnectionProfile,
 	type TerminayHostContext,
@@ -749,10 +751,6 @@ async function openInBrowser(url: unknown): Promise<void> {
 	await shell.openExternal(normalizeExternalUrl(url));
 }
 
-function shellEscapePath(pathValue: string): string {
-	return `'${pathValue.replace(/'/g, `'\\''`)}'`;
-}
-
 
 async function readClipboardItemText(
 	item: Electron.ClipboardItem,
@@ -813,14 +811,19 @@ async function readClipboardImagePath(
 	}
 }
 
-async function readTerminalClipboard(): Promise<string> {
+/** Terminal-ready clipboard contents, with any path quoted for the
+ * terminal's shell (ADR-0189). */
+async function readTerminalClipboard(
+	pathQuoting: TerminalPathQuoting,
+): Promise<string> {
 	const items = await clipboard.read();
 	const filePaths = await readClipboardFilePaths(items);
-	if (filePaths.length > 0) return filePaths.map(shellEscapePath).join(' ');
+	if (filePaths.length > 0)
+		return filePaths.map((path) => quoteTerminalPath(path, pathQuoting)).join(' ');
 	const text = await clipboard.readText();
 	if (text.length > 0) return text;
 	const imagePath = await readClipboardImagePath(items);
-	return imagePath === null ? '' : shellEscapePath(imagePath);
+	return imagePath === null ? '' : quoteTerminalPath(imagePath, pathQuoting);
 }
 
 const terminalClipboardUploadReader = new TerminalClipboardUploadReader();

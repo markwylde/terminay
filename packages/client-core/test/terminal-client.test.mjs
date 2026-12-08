@@ -668,3 +668,33 @@ test('an attachment carries the server saying its session lost its temporary dir
 	await plain.detach();
 	await assert.rejects(attachWith({ degraded: '/tmp/x' }), /degradation is invalid/u);
 });
+
+test('an attachment carries the path quoting its server reports, and POSIX for none or an unknown one', async () => {
+	const attachWith = async (extra) => {
+		const transport = fakeTransport();
+		transport.command = async (operation, payload) => {
+			if (operation === 'terminal.attach')
+				return {
+					attachmentId: 'attachment-quoting',
+					fromPosition: payload.fromPosition,
+					position: 0,
+					events: [],
+					...extra,
+				};
+			return null;
+		};
+		return new TerminayTerminalClient(transport).attach({ ...identity, clientId: 'client-a' });
+	};
+	for (const [extra, expected] of [
+		[{ pathQuoting: 'cmd' }, 'cmd'],
+		[{ pathQuoting: 'powershell' }, 'powershell'],
+		[{ pathQuoting: 'fish' }, 'fish'],
+		[{}, 'posix'],
+		[{ pathQuoting: 'nushell' }, 'posix'],
+		[{ pathQuoting: 7 }, 'posix'],
+	]) {
+		const attachment = await attachWith(extra);
+		assert.equal(attachment.pathQuoting, expected, JSON.stringify(extra));
+		await attachment.detach();
+	}
+});

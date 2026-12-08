@@ -761,6 +761,9 @@ export function createTerminalOperationRegistry(
 			...(snapshot.launch === undefined
 				? {}
 				: { launch: { ...snapshot.launch } }),
+			...(snapshot.pathQuoting === undefined
+				? {}
+				: { pathQuoting: snapshot.pathQuoting }),
 			...(snapshot.pid === undefined ? {} : { pid: snapshot.pid }),
 		};
 	}
@@ -1255,6 +1258,10 @@ export function createTerminalOperationRegistry(
 			...(snapshot?.degraded === undefined
 				? {}
 				: { degraded: snapshot.degraded }),
+			// ADR-0189: how the panel quotes a path it inserts.
+			...(snapshot?.pathQuoting === undefined
+				? {}
+				: { pathQuoting: snapshot.pathQuoting }),
 		};
 	}
 
@@ -1842,6 +1849,9 @@ export function createTerminalOperationRegistry(
 					...(session.launch === undefined
 						? {}
 						: { launch: { ...session.launch } }),
+					...(session.pathQuoting === undefined
+						? {}
+						: { pathQuoting: session.pathQuoting }),
 					...(session.pid === undefined ? {} : { pid: session.pid }),
 					...(session.exit === undefined ? {} : { exit: { ...session.exit } }),
 					...(session.degraded === undefined
