@@ -592,6 +592,7 @@ import {
 import { buildCrossServerDashboardGroups } from './workspace/crossServerRows';
 import {
 	type HomeSearchAutomation,
+	type HomeSearchBot,
 	type HomeSearchResult,
 	searchHome,
 } from './workspace/homeSearchModel';
@@ -10046,6 +10047,17 @@ function App({
 			),
 		[serverAutomations],
 	);
+	// The bots Home's sidebar lists, in its order, as places to go.
+	const homeSearchBots = useMemo<readonly HomeSearchBot[]>(
+		() =>
+			botEntries(serverBots).map((entry) => ({
+				serverId: entry.serverId,
+				id: entry.bot.id,
+				name: entry.bot.name,
+				detail: entry.agentName ?? '',
+			})),
+		[serverBots],
+	);
 	/**
 	 * A dashboard activation on another server is a place to go: bind the
 	 * workspace there first, and let the tab activation land once its projects
@@ -10690,6 +10702,15 @@ function App({
 				case 'agent':
 					activateDashboardAgent(result.serverId, result.projectId, result.agent);
 					return;
+				case 'bot':
+					// As the bot's row in Home's sidebar does: its chat tab.
+					selectHome();
+					openInHome({
+						kind: 'bot',
+						serverId: result.serverId,
+						botId: result.botId,
+					});
+					return;
 				case 'automation':
 					openAutomationsFromOverview({
 						kind: 'automation',
@@ -10704,24 +10725,29 @@ function App({
 			activateDashboardRow,
 			openAutomationsFromOverview,
 			openHomeSection,
+			openInHome,
+			selectHome,
 		],
 	);
-	const placeServerLabels = useMemo(
-		() =>
-			new Map(
-				dashboardSources.map((source) => [
-					source.serverId,
-					source.serverLabel ?? source.serverId,
-				]),
-			),
-		[dashboardSources],
-	);
+	const placeServerLabels = useMemo(() => {
+		const labels = new Map(
+			dashboardSources.map((source) => [
+				source.serverId,
+				source.serverLabel ?? source.serverId,
+			]),
+		);
+		// A server that serves bots names its bots' places too.
+		for (const server of serverBots.values())
+			if (!labels.has(server.serverId))
+				labels.set(server.serverId, server.label);
+		return labels;
+	}, [dashboardSources, serverBots]);
 	// The places the Command Bar offers for what has been typed: nothing until
 	// something is.
 	const searchPlaces = useCallback(
 		(query: string) =>
 			commandBarPlaceItems(
-				searchHome(dashboardGroups, homeSearchAutomations, query),
+				searchHome(dashboardGroups, homeSearchAutomations, query, homeSearchBots),
 				chooseHomeSearchResult,
 				placeServerLabels,
 			),
@@ -10729,6 +10755,7 @@ function App({
 			chooseHomeSearchResult,
 			dashboardGroups,
 			homeSearchAutomations,
+			homeSearchBots,
 			placeServerLabels,
 		],
 	);

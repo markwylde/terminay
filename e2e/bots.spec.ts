@@ -3,7 +3,11 @@ import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, launchDesktopApp, test } from './fixtures';
-import { prepareWindow, presentNativeRoute } from './support/app';
+import {
+	openMacroLauncher,
+	prepareWindow,
+	presentNativeRoute,
+} from './support/app';
 import { createDialogController } from './support/dialogs';
 import {
 	activeHome,
@@ -685,6 +689,66 @@ test.describe('Home: Bots', () => {
 			await view('grid').click();
 			await mainWindow.keyboard.press('Escape');
 			await expect(again.locator('[data-terminay-bot-card]')).toHaveCount(2);
+		});
+	});
+
+	test('a bot is a Command Bar place, on or turned off, and opens its chat tab (#963)', async ({
+		mainWindow,
+	}, testInfo) => {
+		await engineReady(mainWindow);
+		const rainy = await chat(await createBot(mainWindow, 'Rainy', 'none'));
+		// Turned off, as in the issue: it is still listed, so still a place.
+		const header = rainy.locator('[data-terminay-bot-header]');
+		await header.locator('[data-terminay-bot-menu]').click();
+		await mainWindow
+			.getByRole('menu', { name: 'Bot menu' })
+			.getByRole('menuitem', { name: 'Disable bot' })
+			.click();
+		await expect(header.locator('[data-terminay-bot-status]')).toHaveText(
+			'Stopped, turned off',
+		);
+		await createBot(mainWindow, 'Quackie', 'none');
+		// A fresh load has not read the agent list, as when Bots is never opened.
+		await mainWindow.reload();
+		await prepareWindow(mainWindow);
+		await createStartedProject(mainWindow);
+		await expect(activeHome(mainWindow)).toHaveCount(0);
+
+		const commandBar = mainWindow.getByRole('dialog', { name: 'Command bar' });
+		const input = mainWindow.getByRole('searchbox', { name: 'Search commands' });
+		const botPlaces = commandBar.locator(
+			'[data-terminay-command-bar-group="Bots"] .macro-launcher-item',
+		);
+		const frontBotName = () =>
+			frontHomeTab(mainWindow).locator('[data-terminay-bot-name]');
+
+		// From a project: typing the bot's name finds it under Bots.
+		await openMacroLauncher(mainWindow);
+		await input.fill('rainy');
+		await expect(botPlaces).toHaveCount(1);
+		await expect(botPlaces.first()).toContainText('Rainy');
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('command-bar-bot-place.png'),
+		});
+		await botPlaces.first().click();
+		await expect(commandBar).toHaveCount(0);
+		await expect(activeHome(mainWindow)).toHaveCount(1);
+		await expect(frontBotName()).toHaveText('Rainy');
+		await expect(
+			frontHomeTab(mainWindow).locator('[data-terminay-bot-mode]'),
+		).toHaveAttribute('data-terminay-bot-mode', 'chat');
+		const rainyTabs = await homeTabChip(mainWindow, 'bot:').count();
+
+		// From Home, with another tab in front: the open tab comes forward again.
+		await openBots(mainWindow);
+		await openMacroLauncher(mainWindow);
+		await input.fill('rain');
+		await botPlaces.first().click();
+		await expect(commandBar).toHaveCount(0);
+		await expect(frontBotName()).toHaveText('Rainy');
+		await expect(homeTabChip(mainWindow, 'bot:')).toHaveCount(rainyTabs);
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('command-bar-bot-opened.png'),
 		});
 	});
 
