@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
-import { once } from 'node:events';
 import { chmodSync, lstatSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /**
  * Starting a standalone server for a test, so that nothing it starts outlives
@@ -17,23 +17,29 @@ import { join } from 'node:path';
  * Every server started here leads its own process group. After the test, and
  * when this process exits or is signalled, every group still running is
  * killed and every root is removed; removing a root is what ends a desktop
- * holder started under it.
+ * holder started under it. A reaper process outside this process's group does
+ * the same if this process dies without running any of that, SIGKILL
+ * included.
  */
 
 const serverRoot = new URL('../../', import.meta.url);
 const STOP_GRACE_MS = 10_000;
 const ENTRY = 'dist/cli.js';
+const posix = process.platform !== 'win32';
 
-/** Servers started and not yet stopped. */
+/** Servers whose process group may still hold processes. */
 const running = new Set();
 /** Temporary roots to remove when this process ends. */
 const roots = new Set();
 
-function killGroup(child, signal) {
+function killGroup(server, signal) {
+	// Once the server has exited and its group has been killed, the group id
+	// may be reused by an unrelated process: never signal it again.
+	if (server.reaped) return;
 	try {
 		// Windows has no process groups: end the server itself.
-		if (process.platform === 'win32') child.kill(signal);
-		else process.kill(-child.pid, signal);
+		if (posix) process.kill(-server.child.pid, signal);
+		else server.child.kill(signal);
 	} catch {
 		/* the group is already empty */
 	}
@@ -63,40 +69,48 @@ function makeWritable(path) {
 	for (const entry of entries) makeWritable(join(path, entry));
 }
 
-/** Remove a test root, synchronously, whatever a test did to it. */
-export function removeRoot(root) {
+/** Remove a test root, synchronously, whatever a test did to it. A desktop
+ * session that is still ending may write into it meanwhile; the retries give
+ * it the time it needs. */
+function removeRootNow(root) {
 	try {
 		rmSync(root, {
 			recursive: true,
 			force: true,
-			maxRetries: 3,
-			retryDelay: 100,
+			maxRetries: 5,
+			retryDelay: 200,
 		});
-		return;
 	} catch {
-		/* a read-only directory, most likely */
+		makeWritable(root);
+		rmSync(root, {
+			recursive: true,
+			force: true,
+			maxRetries: 5,
+			retryDelay: 200,
+		});
 	}
-	makeWritable(root);
-	rmSync(root, {
-		recursive: true,
-		force: true,
-		maxRetries: 3,
-		retryDelay: 100,
-	});
+	roots.delete(root);
+	tellReaper({ remove: 'root', path: root });
+}
+
+let reaper;
+/** Tell the reaper, if this platform has one, what is live. */
+function tellReaper(message) {
+	if (reaper === undefined || reaper.stdin.destroyed) return;
+	reaper.stdin.write(`${JSON.stringify(message)}\n`);
 }
 
 /** End everything, synchronously: the process is about to end. */
 function endAll() {
-	for (const server of running) killGroup(server.child, 'SIGKILL');
+	for (const server of running) killGroup(server, 'SIGKILL');
 	running.clear();
 	for (const root of roots) {
 		try {
-			removeRoot(root);
+			removeRootNow(root);
 		} catch {
 			/* nothing more can be done as the process ends */
 		}
 	}
-	roots.clear();
 }
 
 let hooked = false;
@@ -112,6 +126,41 @@ function hookProcessEnd() {
 			// Then end as the signal would have.
 			process.kill(process.pid, signal);
 		});
+	if (posix) {
+		// Nothing in this process runs when it is killed outright, or when its
+		// whole process group is (`timeout -k`, a cancelled CI job). The reaper
+		// is in a group of its own and learns of it when its stdin ends.
+		reaper = spawn(
+			process.execPath,
+			[fileURLToPath(new URL('./reaper.mjs', import.meta.url))],
+			{ detached: true, stdio: ['pipe', 'ignore', 'ignore'] },
+		);
+		reaper.unref();
+		reaper.stdin.unref?.();
+		reaper.stdin.on('error', () => undefined);
+	}
+}
+
+function trackRoot(root) {
+	hookProcessEnd();
+	if (roots.has(root)) return;
+	roots.add(root);
+	tellReaper({ add: 'root', path: root });
+}
+
+/** Stop every server running on `root`, then remove it. */
+async function stopAndRemove(root) {
+	for (const server of [...running])
+		if (server.root === root) await server.stop();
+	if (roots.has(root)) removeRootNow(root);
+}
+
+/** Remove `root` after test `t` and, whatever happens, when this process
+ * ends. Call it right after creating a root that a server will use later, so
+ * the root is removed even if setup fails before the server starts. */
+export function removeRootAfter(t, root) {
+	trackRoot(root);
+	t?.after(() => stopAndRemove(root));
 }
 
 /** The environment a test server inherits: this process's, without the
@@ -155,10 +204,10 @@ export function standaloneStartArgs({
 }
 
 /**
- * Spawn `node dist/cli.js ...args` (or `entry`) for a test. `root` is the test's temporary
- * directory: it is removed after test `t` (when given) and, whatever happens,
- * when this process ends. `passphrase` is written to descriptor 3; pass
- * `null` for a server started without `--vault-unlock-fd`.
+ * Spawn `node dist/cli.js ...args` (or `entry`) for a test. `root` is the
+ * test's temporary directory: it is removed after test `t` (when given) and,
+ * whatever happens, when this process ends. `passphrase` is written to
+ * descriptor 3; pass `null` for a server started without `--vault-unlock-fd`.
  *
  * The server inherits no `TERMINAY_*` variable, its HOME is `root`, and its
  * terminals do not outlive it (TERMINAY_SESSION_HOLDER=0); `env` overrides
@@ -179,8 +228,7 @@ export function spawnStandaloneServer(
 		entry = ENTRY,
 	},
 ) {
-	hookProcessEnd();
-	roots.add(root);
+	trackRoot(root);
 	const child = spawn(process.execPath, [entry, ...args], {
 		cwd: serverRoot,
 		// Its own process group, so it and everything it starts that stays in
@@ -198,12 +246,21 @@ export function spawnStandaloneServer(
 				? ['ignore', 'pipe', 'pipe']
 				: ['ignore', 'pipe', 'pipe', 'pipe'],
 	});
-	const server = { child };
-	running.add(server);
-	child.once('exit', () => {
-		// The server is gone; anything it left in its group is not.
-		killGroup(child, 'SIGKILL');
-		running.delete(server);
+	const server = { child, root, reaped: false, closed: false };
+	if (child.pid !== undefined) {
+		running.add(server);
+		tellReaper({ add: 'group', pid: child.pid });
+	}
+	const exited = new Promise((resolve) => {
+		child.once('exit', () => {
+			// The server is gone; anything it left in its group is not.
+			killGroup(server, 'SIGKILL');
+			server.reaped = true;
+			running.delete(server);
+			tellReaper({ remove: 'group', pid: child.pid });
+			resolve();
+		});
+		child.once('error', resolve);
 	});
 	if (passphrase !== null) {
 		// The server reads its passphrase and may close its end at once.
@@ -211,56 +268,87 @@ export function spawnStandaloneServer(
 		child.stdio[3].end(`${passphrase}\n`);
 	}
 	let stderr = '';
-	child.stderr.on('data', (bytes) => (stderr += bytes));
+	child.stdout.setEncoding('utf8');
+	child.stderr.setEncoding('utf8');
+	child.stderr.on('data', (text) => (stderr += text));
+	child.once('close', () => (server.closed = true));
 	const stop = async () => {
-		if (child.exitCode === null && child.signalCode === null) {
-			const exited = once(child, 'exit');
+		if (
+			child.exitCode === null &&
+			child.signalCode === null &&
+			child.pid !== undefined
+		) {
 			child.kill('SIGTERM');
-			const timer = setTimeout(() => killGroup(child, 'SIGKILL'), stopGraceMs);
+			const timer = setTimeout(() => killGroup(server, 'SIGKILL'), stopGraceMs);
 			await exited;
 			clearTimeout(timer);
 		}
-		killGroup(child, 'SIGKILL');
-		running.delete(server);
+		await exited;
 	};
-	t?.after(async () => {
-		await stop();
-		removeRoot(root);
-		roots.delete(root);
-	});
-	return { child, stderr: () => stderr, stop };
+	server.stop = stop;
+	// After the test: stop the server (and any other on this root), then
+	// remove the root.
+	t?.after(() => stopAndRemove(root));
+	return { child, stderr: () => stderr, stop, closed: () => server.closed };
 }
 
+/** How long a server may take to print readiness. */
+const READINESS_MS = 60_000;
+
 /** The first line the server prints on stdout, parsed: its readiness. Rejects
- * if the server exits first. */
-export function readiness(server) {
+ * naming everything the server wrote to stderr if it ends first, or prints
+ * nothing within `timeoutMs`. */
+export function readiness(server, { timeoutMs = READINESS_MS } = {}) {
 	const { child } = server;
 	return new Promise((resolve, reject) => {
+		const fail = (why) =>
+			reject(new Error(`CLI ${why} before readiness: ${server.stderr()}`));
+		if (server.closed()) {
+			fail(`exited (${child.exitCode ?? child.signalCode})`);
+			return;
+		}
 		let output = '';
-		child.stdout.on('data', (bytes) => {
-			output += bytes;
+		const onData = (text) => {
+			output += text;
 			const end = output.indexOf('\n');
-			if (end >= 0) {
-				try {
-					resolve(JSON.parse(output.slice(0, end)));
-				} catch (error) {
-					reject(error);
-				}
+			if (end < 0) return;
+			finish();
+			try {
+				resolve(JSON.parse(output.slice(0, end)));
+			} catch (error) {
+				reject(error);
 			}
-		});
-		child.once('error', reject);
-		child.once('exit', (code, signal) =>
-			reject(
-				new Error(
-					`CLI exited before readiness (${code ?? signal}): ${server.stderr()}`,
-				),
-			),
-		);
+		};
+		// 'close', not 'exit': stderr may still hold unread output at 'exit'.
+		const onClose = (code, signal) => {
+			finish();
+			fail(`exited (${code ?? signal})`);
+		};
+		const onError = (error) => {
+			finish();
+			reject(error);
+		};
+		const timer = setTimeout(() => {
+			finish();
+			fail(`printed nothing for ${timeoutMs} ms`);
+		}, timeoutMs);
+		function finish() {
+			clearTimeout(timer);
+			child.stdout.off('data', onData);
+			child.off('close', onClose);
+			child.off('error', onError);
+		}
+		child.stdout.on('data', onData);
+		child.once('close', onClose);
+		child.once('error', onError);
 	});
 }
 
 /** Spawn a server as `spawnStandaloneServer` does and wait for readiness. */
 export async function startStandaloneServer(t, options) {
 	const server = spawnStandaloneServer(t, options);
-	return { ...server, ready: await readiness(server) };
+	return {
+		...server,
+		ready: await readiness(server, { timeoutMs: options.readinessTimeoutMs }),
+	};
 }

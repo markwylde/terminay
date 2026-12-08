@@ -1311,10 +1311,6 @@ test('a standalone server started with --expose hosted registers its rooms befor
 		join(rendererDirectory, 'server.html'),
 		'<!doctype html><title>test</title>',
 	);
-	t.after(async () => {
-		await relay.close();
-		await rm(dataRoot, { recursive: true, force: true });
-	});
 
 	await withoutServerDesktop(dataRoot);
 	// The helper ends the server however this test ends (issue #786).
@@ -1345,6 +1341,8 @@ test('a standalone server started with --expose hosted registers its rooms befor
 		},
 	});
 
+	// After the helper's own after-hook, which stops the server first.
+	t.after(() => relay.close());
 	const readiness = await readFirstJsonLine(child);
 	assert.equal(readiness.ready, true);
 	assert.equal(readiness.serverId, 'exposed-server');

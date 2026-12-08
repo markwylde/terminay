@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import {
 	chmod,
@@ -15,7 +14,11 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { startStandaloneServer } from './fixtures/standalone-server.mjs';
+import {
+	removeRootAfter,
+	spawnStandaloneServer,
+	startStandaloneServer,
+} from './fixtures/standalone-server.mjs';
 import { withoutServerDesktop } from './fixtures/without-server-desktop.mjs';
 
 const packageRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -164,69 +167,52 @@ test('a standalone server with Terminay MCP off gives its terminals no capabilit
 
 test('a standalone server whose control socket has nowhere to go stops with the reason', {
 	skip: process.platform === 'win32',
-}, async () => {
+}, async (t) => {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-mcp-placement-'));
-	try {
-		// A runtime directory that is not a directory cannot hold the socket,
-		// and the data directory path is far too long for a socket either.
-		const runtime = join(root, 'not-a-directory');
-		await writeFile(runtime, '');
-		const dataRoot = join(root, 'd'.repeat(120), 'e'.repeat(120));
-		await mkdir(dataRoot, { recursive: true });
-		await withoutServerDesktop(dataRoot);
-		const child = spawn(
-			process.execPath,
-			[
-				'dist/cli.js',
-				'--server-id',
-				'mcp-placement',
-				'--data-root',
-				dataRoot,
-				'--project-root',
-				root,
-				'--endpoint',
-				'disabled',
-				'--agent-integration',
-				'disabled',
-				'--vault-unlock-fd',
-				'3',
-			],
-			{
-				cwd: packageRoot,
-				env: {
-					...process.env,
-					HOME: root,
-					TMPDIR: join(root, 't'.repeat(120)),
-					XDG_RUNTIME_DIR: runtime,
-					TERMINAY_SERVER_VERSION: 'test',
-				},
-				stdio: ['ignore', 'pipe', 'pipe', 'pipe'],
-			},
-		);
-		// A server that stops before reading the passphrase closes the pipe; that
-		// is not this test's failure.
-		child.stdio[3].on('error', () => undefined);
-		child.stdio[3].end('test-vault-passphrase\n');
-		let stdout = '';
-		let stderr = '';
-		child.stdout.setEncoding('utf8');
-		child.stderr.setEncoding('utf8');
-		child.stdout.on('data', (chunk) => {
-			stdout += chunk;
-		});
-		child.stderr.on('data', (chunk) => {
-			stderr += chunk;
-		});
-		const [code] = await once(child, 'exit');
-		assert.notEqual(code, 0);
-		assert.equal(stdout, '', 'no readiness line was printed');
-		assert.match(stderr, /path too long for a local socket/);
-		// It stopped before the Git command socket, which shares the data
-		// directory, was ever placed.
-		assert.doesNotMatch(stderr, /git command/i);
-	} finally {
-		await rm(root, { recursive: true, force: true });
-	}
+	removeRootAfter(t, root);
+	// A runtime directory that is not a directory cannot hold the socket,
+	// and the data directory path is far too long for a socket either.
+	const runtime = join(root, 'not-a-directory');
+	await writeFile(runtime, '');
+	const dataRoot = join(root, 'd'.repeat(120), 'e'.repeat(120));
+	await mkdir(dataRoot, { recursive: true });
+	await withoutServerDesktop(dataRoot);
+	// Through the helper, so a server that wrongly keeps running is still
+	// ended however this test ends.
+	const server = spawnStandaloneServer(t, {
+		root,
+		args: [
+			'--server-id',
+			'mcp-placement',
+			'--data-root',
+			dataRoot,
+			'--project-root',
+			root,
+			'--endpoint',
+			'disabled',
+			'--agent-integration',
+			'disabled',
+			'--vault-unlock-fd',
+			'3',
+		],
+		env: {
+			TMPDIR: join(root, 't'.repeat(120)),
+			XDG_RUNTIME_DIR: runtime,
+		},
+	});
+	let stdout = '';
+	server.child.stdout.on('data', (chunk) => {
+		stdout += chunk;
+	});
+	// 'close', so all of stderr has been read.
+	const [code] = await once(server.child, 'close');
+	const stderr = server.stderr();
+	assert.notEqual(code, 0);
+	assert.equal(stdout, '', 'no readiness line was printed');
+	assert.match(stderr, /path too long for a local socket/);
+	// It stopped before the Git command socket, which shares the data
+	// directory, was ever placed.
+	assert.doesNotMatch(stderr, /git command/i);
 });
 
 function countSessions(result) {

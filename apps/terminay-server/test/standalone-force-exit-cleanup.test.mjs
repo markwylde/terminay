@@ -6,11 +6,11 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { processesUnder } from './fixtures/leftover-processes.mjs';
 
-const fixture = new URL(
-	'./fixtures/force-exited-standalone.mjs',
-	import.meta.url,
+const fixture = fileURLToPath(
+	new URL('./fixtures/force-exited-standalone.mjs', import.meta.url),
 );
 const onLinux = process.platform === 'linux';
 
@@ -23,8 +23,20 @@ async function runAndEnd(t, end, mode = 'hang') {
 	const scratch = await mkdtemp(join(tmpdir(), 'terminay-force-exit-run-'));
 	const stateFile = join(scratch, 'state.json');
 	let root;
+	let run;
 	t.after(async () => {
-		// Whatever the outcome, this test leaves nothing behind itself.
+		// Whatever the outcome, this test leaves nothing behind itself: the
+		// inner runner's whole group first, then anything under the fixture's
+		// root, found from the state file even if the runner never ended.
+		if (run?.exitCode === null && run.signalCode === null)
+			try {
+				process.kill(-run.pid, 'SIGKILL');
+			} catch {
+				/* already gone */
+			}
+		root ??= await readFile(stateFile, 'utf8')
+			.then((text) => JSON.parse(text).root)
+			.catch(() => undefined);
 		if (root)
 			for (const leftover of await processesUnder(root))
 				try {
@@ -35,9 +47,9 @@ async function runAndEnd(t, end, mode = 'hang') {
 		if (root) await rm(root, { recursive: true, force: true });
 		await rm(scratch, { recursive: true, force: true });
 	});
-	const run = spawn(
+	run = spawn(
 		process.execPath,
-		['--test', '--test-force-exit', '--test-timeout=40000', fixture.pathname],
+		['--test', '--test-force-exit', '--test-timeout=40000', fixture],
 		{
 			cwd: new URL('../', import.meta.url),
 			env: {
@@ -50,6 +62,9 @@ async function runAndEnd(t, end, mode = 'hang') {
 				TERMINAY_FORCE_EXITED_STATE: stateFile,
 				TERMINAY_FORCE_EXITED_MODE: mode,
 			},
+			// A group of its own, so a case can kill the whole runner the way
+			// `timeout -k` or a cancelled CI job does.
+			detached: true,
 			stdio: ['ignore', 'pipe', 'pipe'],
 		},
 	);
@@ -57,7 +72,18 @@ async function runAndEnd(t, end, mode = 'hang') {
 	run.stdout.on('data', (bytes) => (output += bytes));
 	run.stderr.on('data', (bytes) => (output += bytes));
 	const exited = once(run, 'exit');
-	await end(run, () => existsSync(stateFile));
+	// Whether the fixture has started its server; a runner that ended first
+	// never will.
+	const started = async () => {
+		while (
+			!existsSync(stateFile) &&
+			run.exitCode === null &&
+			run.signalCode === null
+		)
+			await new Promise((resolve) => setTimeout(resolve, 200));
+		return existsSync(stateFile);
+	};
+	await end(run, started);
 	const [code, signal] = await exited;
 	const state = JSON.parse(
 		await readFile(stateFile, 'utf8').catch(() => {
@@ -123,12 +149,27 @@ test('a standalone test whose runner is stopped with SIGTERM leaves no server or
 	timeout: 110_000,
 }, async (t) => {
 	const { leftovers } = await runAndEnd(t, async (run, started) => {
-		while (!started()) await new Promise((resolve) => setTimeout(resolve, 200));
-		run.kill('SIGTERM');
+		if (await started()) run.kill('SIGTERM');
 	});
 	assert.deepEqual(
 		leftovers.map((p) => `${p.pid} ${p.command}`),
 		[],
 		'processes started by the stopped test are still running',
+	);
+});
+
+test("a standalone test whose runner's whole process group is killed leaves no server or desktop behind", {
+	skip: !onLinux && 'reads /proc',
+	timeout: 110_000,
+}, async (t) => {
+	// What `timeout -k` or a cancelled CI job does: SIGKILL to every process
+	// in the runner's group, so nothing in the test process runs at all.
+	const { leftovers } = await runAndEnd(t, async (run, started) => {
+		if (await started()) process.kill(-run.pid, 'SIGKILL');
+	});
+	assert.deepEqual(
+		leftovers.map((p) => `${p.pid} ${p.command}`),
+		[],
+		'processes started by the killed test are still running',
 	);
 });

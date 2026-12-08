@@ -28,7 +28,24 @@
 
 - [x] 3.1 Move the long-running servers in these eight files to the helper, keeping each test's assertions and `withoutServerDesktop` calls: `standalone-server-desktop` (still disables its desktop first), `standalone-pixel`, `standalone-settings-migration`, `standalone-storage-failure`, `standalone-restored-project-files` (restart on one root), `standalone-mcp` (`startServer`), `standalone-pairing-handoff` (the foreground test) and `hosted-pairing-approval-flow` (the `--expose hosted` test, without a passphrase). Verified by `grep -n "dist/cli.js" apps/terminay-server/test/*.test.mjs` showing only short-lived invocations that exit by themselves, and by 4.1.
 
-## 4. Verify
+## 4. Review fixes
 
-- [x] 4.1 Build first with `npx turbo run build --filter=@terminay/server...` and `npm run build:postcompile --workspace @terminay/server`. Then, from `apps/terminay-server`, with the host's `TERMINAY_*` unset, run `node --test --test-force-exit --test-timeout=120000 test/*.test.mjs`. Check `hosted-pairing-approval-flow`'s `--expose hosted` test runs rather than skips, or run it with the WebRTC runtime staged. Afterwards, list processes under `/tmp/terminay-*` test roots and confirm none are left. Verified by passing output and an empty listing.
-- [x] 4.2 Run `npm run lint`, `openspec validate standalone-tests-leave-nothing-running` and `openspec validate --all`. Verified by clean output. The change is archived after merge in its own pull request, at which point `openspec validate --all --archived` is run.
+- [x] 4.0 Fold in the code reviews:
+  - a reaper for SIGKILL of the test process or its group, plus a fourth regression case that fails without it;
+  - no group signal after a server has exited (group ids can be reused);
+  - root removal retries as before, and stops a root's servers before removing it;
+  - `readiness` rejects on `close`, with a limit and the server's stderr;
+  - early root removal (`removeRootAfter`) in tests whose setup precedes the server;
+  - the regression test's own cleanup and `fileURLToPath`;
+  - an atomic state file;
+  - zombie-aware checks;
+  - the env restore in the helper test;
+  - after-hook order in `hosted-pairing-approval-flow`;
+  - the three short-lived CLI tests through the helper.
+
+  Verified by 5.1.
+
+## 5. Verify
+
+- [x] 5.1 Build first with `npx turbo run build --filter=@terminay/server...` and `npm run build:postcompile --workspace @terminay/server`. Then, from `apps/terminay-server`, with the host's `TERMINAY_*` unset, run `node --test --test-force-exit --test-timeout=120000 test/*.test.mjs`. Check `hosted-pairing-approval-flow`'s `--expose hosted` test runs rather than skips, or run it with the WebRTC runtime staged. Afterwards, list processes under `/tmp/terminay-*` test roots and confirm none are left. Verified by passing output and an empty listing.
+- [x] 5.2 Run `npm run lint`, `openspec validate standalone-tests-leave-nothing-running` and `openspec validate --all`. Verified by clean output. The change is archived after merge in its own pull request, at which point `openspec validate --all --archived` is run.

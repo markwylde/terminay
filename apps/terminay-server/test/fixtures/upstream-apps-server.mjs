@@ -71,10 +71,27 @@ const tools = [
 		inputSchema: { type: 'object', properties: { shape: { type: 'string' } } },
 		_meta: { ui: { resourceUri: 'ui://diagrams/draw', visibility: ['model'] } },
 	},
-	{ name: 'plain', description: 'No view.', inputSchema: { type: 'object', properties: {} } },
-	{ name: 'poll', description: 'Polled by the view.', inputSchema: { type: 'object', properties: {} }, _meta: { ui: { visibility: ['app'] } } },
-	{ name: 'capabilities', description: 'What the client advertised.', inputSchema: { type: 'object', properties: {} } },
-	{ name: 'huge', description: 'Returns more than 1 MiB.', inputSchema: { type: 'object', properties: {} } },
+	{
+		name: 'plain',
+		description: 'No view.',
+		inputSchema: { type: 'object', properties: {} },
+	},
+	{
+		name: 'poll',
+		description: 'Polled by the view.',
+		inputSchema: { type: 'object', properties: {} },
+		_meta: { ui: { visibility: ['app'] } },
+	},
+	{
+		name: 'capabilities',
+		description: 'What the client advertised.',
+		inputSchema: { type: 'object', properties: {} },
+	},
+	{
+		name: 'huge',
+		description: 'Returns more than 1 MiB.',
+		inputSchema: { type: 'object', properties: {} },
+	},
 ];
 
 const server = new Server(
@@ -89,14 +106,20 @@ server.setRequestHandler(ListResourcesRequestSchema, async () => ({
 	resources: [{ uri: 'ui://diagrams/draw', name: 'draw', mimeType: UI_MIME }],
 }));
 server.setRequestHandler(ReadResourceRequestSchema, async ({ params }) => {
-	if (params.uri !== 'ui://diagrams/draw') throw new Error(`Unknown resource ${params.uri}`);
+	if (params.uri !== 'ui://diagrams/draw')
+		throw new Error(`Unknown resource ${params.uri}`);
 	return {
 		contents: [
 			{
 				uri: params.uri,
 				mimeType: process.env.FIXTURE_UI_MIME ?? UI_MIME,
 				text: VIEW,
-				_meta: { ui: { csp: { connectDomains: ['https://api.example'] }, permissions: { clipboardWrite: {} } } },
+				_meta: {
+					ui: {
+						csp: { connectDomains: ['https://api.example'] },
+						permissions: { clipboardWrite: {} },
+					},
+				},
 			},
 		],
 	};
@@ -104,17 +127,37 @@ server.setRequestHandler(ReadResourceRequestSchema, async ({ params }) => {
 server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
 	switch (params.name) {
 		case 'draw':
-			return { content: [{ type: 'text', text: `drew ${params.arguments?.shape ?? 'nothing'}` }], structuredContent: { shapes: 1 } };
+			return {
+				content: [
+					{
+						type: 'text',
+						text: `drew ${params.arguments?.shape ?? 'nothing'}`,
+					},
+				],
+				structuredContent: { shapes: 1 },
+			};
 		case 'plain':
 			return { content: [{ type: 'text', text: 'plain result' }] };
 		case 'poll':
-			return { content: [{ type: 'text', text: 'polled' }], structuredContent: { polled: true } };
+			return {
+				content: [{ type: 'text', text: 'polled' }],
+				structuredContent: { polled: true },
+			};
 		case 'capabilities':
-			return { content: [{ type: 'text', text: JSON.stringify(clientCapabilities ?? null) }] };
+			return {
+				content: [
+					{ type: 'text', text: JSON.stringify(clientCapabilities ?? null) },
+				],
+			};
 		case 'huge':
-			return { content: [{ type: 'text', text: 'x'.repeat(1024 * 1024 + 10) }] };
+			return {
+				content: [{ type: 'text', text: 'x'.repeat(1024 * 1024 + 10) }],
+			};
 		default:
-			return { isError: true, content: [{ type: 'text', text: `Unknown tool ${params.name}` }] };
+			return {
+				isError: true,
+				content: [{ type: 'text', text: `Unknown tool ${params.name}` }],
+			};
 	}
 });
 await server.connect(new StdioServerTransport());

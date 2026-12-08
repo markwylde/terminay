@@ -24,8 +24,9 @@ export async function processesUnder(root) {
 			.catch(() => '');
 		if (command === '') continue;
 		const state = await readFile(`/proc/${pid}/stat`, 'utf8').catch(() => '');
-		// A zombie has already ended; only its parent's bookkeeping is left.
-		if (/^\d+ \(.*\) Z /su.test(state)) continue;
+		// A process that has just gone, or a zombie, has already ended; only
+		// its parent's bookkeeping is left.
+		if (state === '' || /^\d+ \(.*\) Z /su.test(state)) continue;
 		const cwd = await readlink(`/proc/${pid}/cwd`).catch(() => '');
 		const environment = await readFile(`/proc/${pid}/environ`, 'utf8')
 			.then((text) => text.split('\0'))

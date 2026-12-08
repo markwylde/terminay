@@ -1,10 +1,21 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
-import { chmod, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
+import {
+	chmod,
+	mkdir,
+	mkdtemp,
+	readFile,
+	rm,
+	writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { startStandaloneServer } from './fixtures/standalone-server.mjs';
+import {
+	readiness,
+	spawnStandaloneServer,
+	startStandaloneServer,
+} from './fixtures/standalone-server.mjs';
 
 // The helper every standalone-server test starts its server through
 // (issue #786), checked against a stand-in server so each guarantee is quick
@@ -13,6 +24,14 @@ const entry = 'test/fixtures/stand-in-server.mjs';
 const posix = process.platform !== 'win32';
 
 function alive(pid) {
+	// A zombie has ended: in a container whose init does not reap orphans it
+	// stays listed, and signal 0 still reaches it.
+	if (process.platform === 'linux') {
+		const state = existsSync(`/proc/${pid}/stat`)
+			? readFileSync(`/proc/${pid}/stat`, 'utf8')
+			: '';
+		if (state === '' || /^\d+ \(.*\) Z /su.test(state)) return false;
+	}
 	try {
 		process.kill(pid, 0);
 		return true;
@@ -32,11 +51,16 @@ const tempRoot = () => mkdtemp(join(tmpdir(), 'terminay-helper-'));
 
 test('a server inherits no TERMINAY_* setting and keeps no terminals by default', async (t) => {
 	const root = await tempRoot();
+	const saved = {
+		TERMINAY_HEALTH_PORT: process.env.TERMINAY_HEALTH_PORT,
+		TERMINAY_CONTROL_SOCKET: process.env.TERMINAY_CONTROL_SOCKET,
+	};
 	process.env.TERMINAY_HEALTH_PORT = '8444';
 	process.env.TERMINAY_CONTROL_SOCKET = '/somewhere/else.sock';
 	t.after(() => {
-		delete process.env.TERMINAY_HEALTH_PORT;
-		delete process.env.TERMINAY_CONTROL_SOCKET;
+		for (const [name, value] of Object.entries(saved))
+			if (value === undefined) delete process.env[name];
+			else process.env[name] = value;
 	});
 	const { ready } = await startStandaloneServer(t, {
 		root,
@@ -96,7 +120,7 @@ test('a server that exits before readiness fails with its stderr, and its root i
 				passphrase: null,
 				env: { STAND_IN_MODE: 'exit-early' },
 			}),
-			/CLI exited before readiness \(3\): stand-in: refused to start/u,
+			/CLI exited \(3\) before readiness: stand-in: refused to start/u,
 		);
 	});
 	assert.equal(existsSync(root), false);
@@ -135,4 +159,39 @@ test('a root with a read-only directory in it is still removed after the test', 
 		await chmod(locked, 0o500);
 	});
 	assert.equal(existsSync(root), false);
+});
+
+test('a server that never prints readiness fails with its stderr, and is ended after the test', async (t) => {
+	const root = await tempRoot();
+	let pid;
+	await t.test('the silent start', async (t) => {
+		const server = spawnStandaloneServer(t, {
+			root,
+			args: [],
+			entry,
+			passphrase: null,
+			env: { STAND_IN_MODE: 'silent' },
+		});
+		pid = server.child.pid;
+		await assert.rejects(
+			readiness(server, { timeoutMs: 1_000 }),
+			/CLI printed nothing for 1000 ms before readiness: stand-in: staying quiet/u,
+		);
+	});
+	assert.ok(await gone(pid), 'the server is gone');
+	assert.equal(existsSync(root), false);
+});
+
+test('a server started without a test is stopped by its caller and the root stays', async () => {
+	const root = await tempRoot();
+	const server = await startStandaloneServer(undefined, {
+		root,
+		args: [],
+		entry,
+		passphrase: null,
+	});
+	await server.stop();
+	assert.ok(await gone(server.ready.pid), 'the server is gone');
+	assert.equal(existsSync(root), true, 'the caller removes its own root');
+	await rm(root, { recursive: true, force: true });
 });

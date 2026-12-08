@@ -19,6 +19,11 @@ A test in `apps/terminay-server/test/` that starts a long-running standalone ser
 - **WHEN** the test process running a standalone-server test receives `SIGINT`, `SIGTERM` or `SIGHUP` while the test's server and server desktop are running
 - **THEN** within 20 seconds no process started under that test's temporary root is still running
 
+#### Scenario: The test process is killed outright
+
+- **WHEN** the test process running a standalone-server test, or its whole process group, is sent `SIGKILL` while the test's server and server desktop are running
+- **THEN** within 20 seconds no process started under that test's temporary root is still running
+
 #### Scenario: A test ends normally
 
 - **WHEN** a standalone-server test passes or fails
@@ -26,7 +31,7 @@ A test in `apps/terminay-server/test/` that starts a long-running standalone ser
 
 #### Scenario: A server fails before readiness
 
-- **WHEN** a test's server exits, or never prints readiness, before the test can use it
+- **WHEN** a test's server exits before printing readiness, or prints nothing within the readiness limit
 - **THEN** the test fails naming the server's stderr, and the server and its root are still cleaned up after the test
 
 #### Scenario: A server ignores SIGTERM

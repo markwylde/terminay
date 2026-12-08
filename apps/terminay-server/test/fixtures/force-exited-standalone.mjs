@@ -4,7 +4,7 @@
 // (TERMINAY_FORCE_EXITED_MODE=exit) ends the process itself before any
 // after-hook runs. standalone-force-exit-cleanup.test.mjs runs it.
 import { existsSync } from 'node:fs';
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdtemp, rename, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
@@ -38,8 +38,10 @@ test('a standalone test that never finishes cleanly', async (t) => {
 		)
 	)
 		await new Promise((resolve) => setTimeout(resolve, 250));
+	// Written whole, then renamed, so the outer test never reads half of it.
+	const stateFile = process.env.TERMINAY_FORCE_EXITED_STATE;
 	await writeFile(
-		process.env.TERMINAY_FORCE_EXITED_STATE,
+		`${stateFile}.tmp`,
 		JSON.stringify({
 			root,
 			pid: server.child.pid,
@@ -47,6 +49,7 @@ test('a standalone test that never finishes cleanly', async (t) => {
 			processes: await processesUnder(root),
 		}),
 	);
+	await rename(`${stateFile}.tmp`, stateFile);
 	if (process.env.TERMINAY_FORCE_EXITED_MODE === 'exit') process.exit(1);
 	await new Promise(() => {});
 });

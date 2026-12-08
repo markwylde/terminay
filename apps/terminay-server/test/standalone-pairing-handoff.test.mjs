@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { spawn } from 'node:child_process';
-import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { mkdtemp, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import {
 	createServerRemoteExposure,
@@ -102,57 +100,52 @@ test('hosted session ids come from the stable session hostname', async () => {
 	assert.throws(() => hostedSessionId('https://app.terminay.com'), /invalid/);
 });
 
-test('the compiled pairing CLI mints nothing of its own and fails when no server owns the data root', async () => {
+test('the compiled pairing CLI mints nothing of its own and fails when no server owns the data root', async (t) => {
 	// A room only exists once the running server has registered it with a
 	// relay, so a command that minted one in its own process printed a URL
 	// nothing would answer. It now asks the server, or fails.
 	const dataRoot = await mkdtemp(join(tmpdir(), 'terminay-pairing-cli-'));
-	const child = spawn(process.execPath, [
-		'dist/cli.js',
-		'--pairing',
-		'--server-id', 'compiled-pairing-server',
-		'--remote-origin', 'https://pairing.example.test',
-		'--data-root', join(dataRoot, 'state'),
-	], {
-		cwd: fileURLToPath(new URL('../', import.meta.url)),
-		env: { ...process.env, TERMINAY_SERVER_VERSION: '0.0.0' },
-		stdio: ['ignore', 'pipe', 'pipe'],
+	// Through the helper, so a CLI that wrongly keeps running is still ended
+	// however this test ends.
+	const { child, stderr } = spawnStandaloneServer(t, {
+		root: dataRoot,
+		passphrase: null,
+		args: [
+			'--pairing',
+			'--server-id', 'compiled-pairing-server',
+			'--remote-origin', 'https://pairing.example.test',
+			'--data-root', join(dataRoot, 'state'),
+		],
+		env: { TERMINAY_SERVER_VERSION: '0.0.0' },
 	});
-
 	let stdout = '';
-	let stderr = '';
 	child.stdout.on('data', (chunk) => { stdout += chunk.toString(); });
-	child.stderr.on('data', (chunk) => { stderr += chunk.toString(); });
-	try {
-		const [code] = await once(child, 'exit');
-		assert.equal(code, 1, stdout);
-		assert.equal(stdout, '');
-		assert.match(stderr, /no running server accepts approvals at this data root/u);
-		assert.equal(stderr.includes('pairingToken'), false);
-		// Looking up a handoff must not create server state either.
-		await assert.rejects(stat(join(dataRoot, 'state')), { code: 'ENOENT' });
-	} finally {
-		await rm(dataRoot, { recursive: true, force: true });
-	}
+	const [code] = await once(child, 'close');
+	assert.equal(code, 1, stdout);
+	assert.equal(stdout, '');
+	assert.match(stderr(), /no running server accepts approvals at this data root/u);
+	assert.equal(stderr().includes('pairingToken'), false);
+	// Looking up a handoff must not create server state either.
+	await assert.rejects(stat(join(dataRoot, 'state')), { code: 'ENOENT' });
 });
 
-test('compiled standalone CLI refuses a leftover pairing PIN variable without revealing it', async () => {
+test('compiled standalone CLI refuses a leftover pairing PIN variable without revealing it', async (t) => {
 	// The PIN is gone: pairing is approved on the host with a match code. A
 	// stale operator environment must fail visibly rather than be ignored.
-	const child = spawn(process.execPath, ['dist/cli.js', '--pairing'], {
-		cwd: fileURLToPath(new URL('../', import.meta.url)),
-		env: { ...process.env, TERMINAY_REMOTE_PAIRING_PIN: '736941', TERMINAY_SERVER_VERSION: '0.0.0' },
-		stdio: ['ignore', 'pipe', 'pipe'],
+	const root = await mkdtemp(join(tmpdir(), 'terminay-pairing-pin-'));
+	const { child, stderr } = spawnStandaloneServer(t, {
+		root,
+		passphrase: null,
+		args: ['--pairing'],
+		env: { TERMINAY_REMOTE_PAIRING_PIN: '736941', TERMINAY_SERVER_VERSION: '0.0.0' },
 	});
 	let stdout = '';
-	let stderr = '';
 	child.stdout.on('data', (chunk) => { stdout += chunk.toString(); });
-	child.stderr.on('data', (chunk) => { stderr += chunk.toString(); });
-	const [code] = await once(child, 'exit');
+	const [code] = await once(child, 'close');
 	assert.equal(code, 1);
 	assert.equal(stdout, '');
-	assert.match(stderr, /TERMINAY_REMOTE_PAIRING_PIN is no longer used/u);
-	assert.doesNotMatch(stderr, /736941/u);
+	assert.match(stderr(), /TERMINAY_REMOTE_PAIRING_PIN is no longer used/u);
+	assert.doesNotMatch(stderr(), /736941/u);
 });
 
 test('standalone CLI emits a pairing handoff and remains foreground until terminated', async (t) => {

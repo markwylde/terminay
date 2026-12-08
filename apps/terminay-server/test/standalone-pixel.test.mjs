@@ -9,13 +9,18 @@ import {
 	TerminayClientFacade,
 	WebSocketByteTransport,
 } from '@terminay/client-core';
-import { standaloneStartArgs, startStandaloneServer } from './fixtures/standalone-server.mjs';
+import {
+	removeRootAfter,
+	standaloneStartArgs,
+	startStandaloneServer,
+} from './fixtures/standalone-server.mjs';
 import { withoutServerDesktop } from './fixtures/without-server-desktop.mjs';
 
 test('standalone clients can discover Pixel, enable it, and read its state without an agent', {
 	timeout: 30000,
 }, async (t) => {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-standalone-pixel-'));
+	removeRootAfter(t, root);
 	let client;
 	await withoutServerDesktop(join(root, 'data'));
 	const { ready } = await startStandaloneServer(t, {

@@ -3,11 +3,12 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { startStandaloneServer } from './fixtures/standalone-server.mjs';
+import { removeRootAfter, startStandaloneServer } from './fixtures/standalone-server.mjs';
 import { withoutServerDesktop } from './fixtures/without-server-desktop.mjs';
 
 test('standalone settings migration preserves the raw source and safely retries after an existing backup', async (t) => {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-settings-migration-'));
+	removeRootAfter(t, root);
 	const dataRoot = join(root, 'data');
 	const settingsPath = join(dataRoot, 'settings.v1.json');
 	const backupPath = `${settingsPath}.pre-migration.json`;
