@@ -13,6 +13,8 @@
 - [x] 3.2 Name the marker `parakeet-mlx-<version>-<sha256 hex[0..16]>.installed` and delete every `parakeet-mlx-*.installed` marker before recreating the venv. Verified by tests showing that (a) an old `parakeet-mlx-0.5.2.installed` marker or another-digest marker yields `not-installed`, and `transcribe` does not spawn the worker; (b) a failing `uv pip install` yields `error`, leaves no marker, and a fresh runtime reports `not-installed`; (c) setup over a stale environment ends `ready` with the current marker.
 - [x] 3.3 Add a server-core test that the generated module equals `python/parakeet-requirements.txt` byte for byte. Verified by the test passing, and by it failing when either file is edited alone.
 
+- [x] 3.4 Write the installed marker only after the model loads, and report a failed engine install as one bounded line with local paths elided. Verified by tests showing a failed model load leaves no marker, and a long hash-mismatch output that names the runtime root yields a message of at most 512 characters, without the path, that the provider keeps.
+
 ## 4. Check
 
 - [x] 4.1 Run `npx turbo run build --filter=@terminay/server-core...`, the bounded server-core `node --test` suite, `npm run test:parakeet-runtime`, `node --test --test-force-exit --test-timeout=120000 scripts/parakeet-server-composition.test.mjs`, `npm run lint`, `npx turbo run typecheck --filter=@terminay/server-core`, and `openspec validate parakeet-hash-locked-install --strict`. Verified by every command exiting 0 (`scripts/parakeet-server-composition.test.mjs` already fails on main and is not part of CI).
