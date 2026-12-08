@@ -3371,7 +3371,7 @@ function getSessionHolderEntryPath(): string {
 /**
  * What a holder runs. An installed Windows build runs it from a copy in the
  * data root, so the installation can be replaced while it holds terminals;
- * copies of builds whose holders have gone are removed as this one is made.
+ * copies nothing runs from are removed as this one is made (ADR-0189).
  * The copy is made once per build, on the first terminal after an update.
  */
 function sessionHolderRuntime(): { executablePath: string; entryPath: string } {
@@ -3388,7 +3388,7 @@ function sessionHolderRuntime(): { executablePath: string; entryPath: string } {
 		dataRoot,
 		buildId,
 	});
-	pruneHolderRuntimes(dataRoot, buildId);
+	pruneHolderRuntimes(dataRoot, buildId, runtime.directory);
 	// ADR-0088: the copy proved itself, or was made again; say which and how
 	// long the check took, so a slow disk or a recurring corruption shows.
 	void desktopDiagnostics
@@ -3399,6 +3399,7 @@ function sessionHolderRuntime(): { executablePath: string; entryPath: string } {
 				fields: {
 					outcome: runtime.verification.outcome,
 					durationMs: runtime.verification.durationMs,
+					beside: runtime.verification.beside,
 				},
 				severity:
 					runtime.verification.outcome === 'recopied-corrupt' ? 'warning' : 'info',
