@@ -10,6 +10,7 @@ const useDevelopmentWorkspaceSources =
 const nodeBuiltins = [
   'node:fs',
   'node:fs/promises',
+  'node:sqlite',
   'node:path',
   'node:crypto',
   'node:child_process',
