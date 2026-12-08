@@ -302,21 +302,26 @@ export class ParakeetRuntime {
 			this.updateInstallStatus(0.4, 'Installing the pinned MLX speech engine…');
 			// Every package, transitive ones included, comes from the hash-locked
 			// lock as a prebuilt wheel; uv's config files cannot add indexes.
+			await rm(this.requirementsPath(), { force: true });
 			await writeFile(this.requirementsPath(), PARAKEET_REQUIREMENTS_LOCK, {
 				encoding: 'utf8',
 				mode: 0o600,
 			});
-			await this.run(uv, [
-				'pip',
-				'install',
-				'--no-config',
-				'--no-build',
-				'--require-hashes',
-				'--python',
-				this.pythonPath(),
-				'--requirement',
-				this.requirementsPath(),
-			]);
+			try {
+				await this.run(uv, [
+					'pip',
+					'install',
+					'--no-config',
+					'--no-build',
+					'--require-hashes',
+					'--python',
+					this.pythonPath(),
+					'--requirement',
+					this.requirementsPath(),
+				]);
+			} catch (error) {
+				throw new Error(this.engineInstallError(error));
+			}
 			this.updateInstallStatus(
 				0.7,
 				'Downloading and loading the Parakeet model. The first setup may take several minutes…',
@@ -334,6 +339,23 @@ export class ParakeetRuntime {
 			this.installStatus = null;
 			return this.status('error', this.lastError);
 		}
+	}
+
+	// uv's hash-mismatch output lists every expected hash and names local
+	// paths; status carries one bounded line without them.
+	private engineInstallError(error: unknown): string {
+		const output = error instanceof Error ? error.message : String(error);
+		const line =
+			output
+				.split(/\r?\n/u)
+				.map((entry) => entry.trim())
+				.find((entry) => /^error\b/iu.test(entry)) ??
+			output.trim().split(/\r?\n/u)[0] ??
+			'';
+		const detail = [this.rootDirectory, this.homeDirectory]
+			.reduce((text, directory) => text.split(directory).join('…'), line)
+			.slice(0, 300);
+		return `The speech engine did not match Terminay's hash-locked package list or could not be downloaded.${detail ? ` ${detail}` : ''}`;
 	}
 
 	private updateInstallStatus(progress: number, message: string): void {

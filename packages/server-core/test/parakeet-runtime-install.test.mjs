@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import {
 	chmod,
@@ -15,7 +16,11 @@ import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { PARAKEET_MLX_VERSION, ParakeetRuntime } from '../dist/index.js';
+import {
+	PARAKEET_MLX_VERSION,
+	ParakeetRuntime,
+	ServerParakeetDictationProvider,
+} from '../dist/index.js';
 
 const packageRoot = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
@@ -62,8 +67,9 @@ function makeRuntime(
 		homeDirectory: fixture.home,
 		platform: 'darwin',
 		arch: 'arm64',
-		spawnProcess(command, args) {
+		spawnProcess(command, args, options) {
 			const call = {
+				env: options?.env,
 				command,
 				args: [...args],
 				requirements: undefined,
@@ -94,7 +100,9 @@ function makeRuntime(
 					call.requirementsMode = (await stat(requirementsPath)).mode & 0o777;
 				}
 				if (failPipInstall && args[0] === 'pip') {
-					child.stderr.write('error: Hash mismatch for `numpy==2.5.5`\n');
+					child.stderr.write(
+						`Resolved 53 packages\nerror: Hash mismatch for \`numpy==2.5.5\` from ${fixture.runtimeRoot}/parakeet-requirements.txt\n\nExpected:\n${'  sha256:0000000000000000000000000000000000000000000000000000000000000000\n'.repeat(40)}`,
+					);
 					child.emit('exit', 1);
 					return;
 				}
@@ -195,15 +203,19 @@ test('Parakeet setup installs wheels only, ignores ambient uv config, and keeps 
 	);
 	assert.ok(venv.args.includes('--no-config'), 'uv venv passes --no-config');
 	assert.equal(pipInstall.requirementsMode, 0o600);
-	const markers = await installedMarkers(fixture.runtimeRoot);
-	assert.equal(markers.length, 1);
-	assert.match(
-		markers[0],
-		new RegExp(
-			`^parakeet-mlx-${PARAKEET_MLX_VERSION.replaceAll('.', '\\.')}-[0-9a-f]{16}\\.installed$`,
-			'u',
-		),
-	);
+	for (const call of calls.filter((entry) => entry.command === fixture.uv))
+		assert.deepEqual(
+			Object.keys(call.env ?? {}).sort(),
+			['HOME', 'PATH'],
+			'uv runs without ambient UV_*, PIP_* or XDG_* variables',
+		);
+	const digest = createHash('sha256')
+		.update(pipInstall.requirements, 'utf8')
+		.digest('hex')
+		.slice(0, 16);
+	assert.deepEqual(await installedMarkers(fixture.runtimeRoot), [
+		`parakeet-mlx-${PARAKEET_MLX_VERSION}-${digest}.installed`,
+	]);
 	assert.equal((await runtime.getStatus()).state, 'ready');
 });
 
@@ -255,7 +267,26 @@ test('a failed hash-checked install leaves no installed marker, even over a work
 	const failing = makeRuntime(fixture, { failPipInstall: true });
 	const status = await failing.runtime.install();
 	assert.equal(status.state, 'error');
-	assert.match(status.message, /Hash mismatch/u);
+	assert.match(status.message, /Hash mismatch for `numpy==2\.5\.5`/u);
+	assert.ok(
+		status.message.length <= 512,
+		'the error fits the status message bound',
+	);
+	assert.equal(
+		status.message.includes(fixture.runtimeRoot),
+		false,
+		'no local paths',
+	);
+	const viaProvider = await new ServerParakeetDictationProvider(
+		makeRuntime(fixture, { failPipInstall: true }).runtime,
+		path.join(fixture.runtimeRoot, 'inputs'),
+	).install();
+	assert.equal(viaProvider.state, 'error');
+	assert.match(
+		viaProvider.message ?? '',
+		/Hash mismatch/u,
+		'the provider keeps the error message',
+	);
 	assert.deepEqual(await installedMarkers(fixture.runtimeRoot), []);
 	assert.equal(
 		failing.calls.some((call) => call.command === fixture.python),

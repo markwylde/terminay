@@ -5,7 +5,7 @@
 ## 2. Lock
 
 - [x] 2.1 Add `scripts/lock-parakeet-requirements.mjs`, which writes `packages/server-core/python/parakeet-requirements.txt` from `parakeet-requirements.in` (digest-pinned uv 0.9.17 container, `--no-config --no-build --generate-hashes`, Python 3.12, `aarch64-apple-darwin`, `MACOSX_DEPLOYMENT_TARGET=13.0`, fixed `--exclude-newer`) and writes `parakeetRequirementsLock.generated.ts`. Verified by running it and seeing the test parser accept every entry, including `parakeet-mlx==0.5.2`, `mlx`, `huggingface-hub` and `numpy`.
-- [x] 2.2 Verify the lock with real uv: `uv pip install --no-config --no-build --require-hashes --python-platform aarch64-apple-darwin --python-version 3.12 --target <tmp> -r parakeet-requirements.txt` in the same container. Verified by exit 0, with the output recorded for the PR.
+- [x] 2.2 Verify the lock with real uv: `MACOSX_DEPLOYMENT_TARGET=13.0 uv pip install --no-config --no-build --require-hashes --python-platform aarch64-apple-darwin --python-version 3.12 --target <tmp> -r parakeet-requirements.txt` in the same container. Verified by exit 0, with the output recorded for the PR.
 
 ## 3. Install
 
