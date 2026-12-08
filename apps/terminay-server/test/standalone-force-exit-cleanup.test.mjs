@@ -83,6 +83,7 @@ async function runAndEnd(t, end, mode = 'hang') {
 			await new Promise((resolve) => setTimeout(resolve, 200));
 		return existsSync(stateFile);
 	};
+	run.stateFile = stateFile;
 	await end(run, started);
 	const [code, signal] = await exited;
 	const state = JSON.parse(
@@ -157,6 +158,23 @@ test('a standalone test whose runner is stopped with SIGTERM leaves no server or
 		'processes started by the stopped test are still running',
 	);
 });
+
+for (const signal of ['SIGINT', 'SIGHUP'])
+	test(`a standalone test whose process receives ${signal} leaves no server or desktop behind`, {
+		skip: !onLinux && 'reads /proc',
+		timeout: 110_000,
+	}, async (t) => {
+		const { leftovers } = await runAndEnd(t, async (run, started) => {
+			if (!(await started())) return;
+			const { testPid } = JSON.parse(await readFile(run.stateFile, 'utf8'));
+			process.kill(testPid, signal);
+		});
+		assert.deepEqual(
+			leftovers.map((p) => `${p.pid} ${p.command}`),
+			[],
+			`processes started by the test interrupted with ${signal} are still running`,
+		);
+	});
 
 test("a standalone test whose runner's whole process group is killed leaves no server or desktop behind", {
 	skip: !onLinux && 'reads /proc',

@@ -14,7 +14,7 @@ The cause is how the tests clean up. Each standalone test spawns `dist/cli.js st
   - starts the server without the inherited `TERMINAY_*` settings of any Terminay Server the tests themselves run under. Otherwise a test server would bind that server's health port or use its sockets;
   - turns the terminal session holder off (`TERMINAY_SESSION_HOLDER=0`) unless a test asks for it. Otherwise a test's terminals would outlive it for the holder's unattached limit.
 - Every test in `apps/terminay-server/test/` that starts a long-running server uses the helper instead of its own `spawn`/`finally`. Tests that turn the server desktop off keep calling `withoutServerDesktop`. The helper does not change whether the desktop runs.
-- A regression test, `apps/terminay-server/test/standalone-force-exit-cleanup.test.mjs`, runs a standalone test that hangs under its own `node --test --test-force-exit` runner. It ends that test by timeout, by `process.exit()` before the test's cleanup, by SIGTERM to the runner and by SIGKILL to the runner's whole group, then asserts that no process started under the test's root is still running.
+- A regression test, `apps/terminay-server/test/standalone-force-exit-cleanup.test.mjs`, runs a standalone test that hangs under its own `node --test --test-force-exit` runner. It ends that test by timeout, by `process.exit()` before the test's cleanup, by SIGTERM to the runner, by SIGINT and SIGHUP to the test process, and by SIGKILL to the runner's whole group, then asserts that no process started under the test's root is still running.
 - No product behaviour changes. The server, its desktop holder and its session holder are unchanged.
 
 ## Capabilities

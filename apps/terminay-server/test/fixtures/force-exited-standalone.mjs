@@ -45,6 +45,7 @@ test('a standalone test that never finishes cleanly', async (t) => {
 		JSON.stringify({
 			root,
 			pid: server.child.pid,
+			testPid: process.pid,
 			hasDisplayServer,
 			processes: await processesUnder(root),
 		}),
