@@ -9,6 +9,7 @@ import test from 'node:test';
 import {
 	createServerRemoteExposure,
 } from '../dist/index.js';
+import { readiness, spawnStandaloneServer } from './fixtures/standalone-server.mjs';
 import { withoutServerDesktop } from './fixtures/without-server-desktop.mjs';
 
 test('standalone pairing handoff uses the remote client bootstrap contract', () => {
@@ -154,67 +155,34 @@ test('compiled standalone CLI refuses a leftover pairing PIN variable without re
 	assert.doesNotMatch(stderr, /736941/u);
 });
 
-test('standalone CLI emits a pairing handoff and remains foreground until terminated', async () => {
+test('standalone CLI emits a pairing handoff and remains foreground until terminated', async (t) => {
 	// A data root is leased exclusively and is deliberately never auto-stolen,
 	// so a shared fixed path leaves a lock behind whenever a run is killed and
 	// every later run then fails to start. Isolate and clean up this one.
 	const dataRoot = await mkdtemp(join(tmpdir(), 'terminay-foreground-pairing-'));
 	await withoutServerDesktop(dataRoot);
-	const child = spawn(process.execPath, [
-		'dist/cli.js',
-		'--server-id', 'foreground-server',
-		'--data-root', dataRoot,
-		'--health-host', '127.0.0.1',
-		'--health-port', '0',
-		'--vault-unlock-fd', '3',
-	], {
-		cwd: fileURLToPath(new URL('../', import.meta.url)),
-		env: { ...process.env, TERMINAY_SERVER_VERSION: 'test' },
-		stdio: ['ignore', 'pipe', 'pipe', 'pipe'],
+	const server = spawnStandaloneServer(t, {
+		root: dataRoot,
+		args: [
+			'--server-id', 'foreground-server',
+			'--data-root', dataRoot,
+			'--health-host', '127.0.0.1',
+			'--health-port', '0',
+			'--vault-unlock-fd', '3',
+		],
 	});
-	child.stdio[3].end('test-vault-passphrase\n');
-
-	let output = '';
-	// Startup failures are reported on stderr. Carry them into the failure so
-	// it names its cause.
-	let errorOutput = '';
-	child.stderr.on('data', (chunk) => {
-		errorOutput += chunk.toString();
-	});
+	const { child } = server;
 	// Readiness is the first line on stdout. The CLI either prints it or exits;
-	// both are events, so nothing here waits on a clock.
-	const line = new Promise((resolve, reject) => {
-		child.stdout.on('data', (chunk) => {
-			output += chunk.toString();
-			const newline = output.indexOf('\n');
-			if (newline < 0) return;
-			resolve(JSON.parse(output.slice(0, newline)));
-		});
-		child.once('error', reject);
-		child.once('exit', (code, signal) =>
-			reject(
-				new Error(
-					`CLI exited before readiness (${code ?? signal})${errorOutput.trim() === '' ? '' : `: ${errorOutput.trim()}`}`,
-				),
-			),
-		);
-	});
-
-	try {
-		const ready = await line;
-		assert.equal(ready.ready, true);
-		assert.equal(ready.pairing.pairingSessionId.startsWith('pair-'), true);
-		assert.equal(typeof ready.pairing.pairingExpiresAt, 'string');
-		const pairingUrl = new URL(ready.pairing.pairingUrl);
-		const bootstrap = new URLSearchParams(pairingUrl.hash.slice(1));
-		assert.equal(bootstrap.get('pairingSessionId'), ready.pairing.pairingSessionId);
-		assert.equal(typeof bootstrap.get('pairingToken'), 'string');
-		assert.equal(child.exitCode, null);
-	} finally {
-		if (child.exitCode === null) {
-			child.kill('SIGTERM');
-			await once(child, 'exit').catch(() => undefined);
-		}
-		await rm(dataRoot, { force: true, recursive: true }).catch(() => undefined);
-	}
+	// both are events, so nothing here waits on a clock. A failure names the
+	// CLI's stderr. The helper stops the server and removes the root after the
+	// test, however it ends.
+	const ready = await readiness(server);
+	assert.equal(ready.ready, true);
+	assert.equal(ready.pairing.pairingSessionId.startsWith('pair-'), true);
+	assert.equal(typeof ready.pairing.pairingExpiresAt, 'string');
+	const pairingUrl = new URL(ready.pairing.pairingUrl);
+	const bootstrap = new URLSearchParams(pairingUrl.hash.slice(1));
+	assert.equal(bootstrap.get('pairingSessionId'), ready.pairing.pairingSessionId);
+	assert.equal(typeof bootstrap.get('pairingToken'), 'string');
+	assert.equal(child.exitCode, null);
 });

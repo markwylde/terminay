@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -11,62 +9,20 @@ import {
 	TerminayClientFacade,
 	WebSocketByteTransport,
 } from '@terminay/client-core';
+import { standaloneStartArgs, startStandaloneServer } from './fixtures/standalone-server.mjs';
 
 test('a standalone server advertises the server desktop and answers its status, on any host', {
 	timeout: 60000,
-}, async () => {
+}, async (t) => {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-standalone-desktop-'));
-	let child, client, facade, status;
+	let client, facade, status;
+	// The helper ends the server, and the desktop it starts, however this test
+	// ends (issue #786).
+	const { ready } = await startStandaloneServer(t, {
+		root,
+		args: standaloneStartArgs({ serverId: 'desktop-test', root }),
+	});
 	try {
-		child = spawn(
-			process.execPath,
-			[
-				'dist/cli.js',
-				'start',
-				'--server-id',
-				'desktop-test',
-				'--data-root',
-				join(root, 'data'),
-				'--project-root',
-				root,
-				'--http-host',
-				'127.0.0.1',
-				'--http-port',
-				'0',
-				'--remote-origin',
-				'http://127.0.0.1:9123',
-				'--expose',
-				'off',
-				'--vault-unlock-fd',
-				'3',
-			],
-			{
-				cwd: new URL('../', import.meta.url),
-				env: { ...process.env, HOME: root, TERMINAY_SERVER_VERSION: 'test' },
-				stdio: ['ignore', 'pipe', 'pipe', 'pipe'],
-			},
-		);
-		child.stdio[3].end('test-vault-passphrase\n');
-		let stderr = '';
-		child.stderr.on('data', (bytes) => (stderr += bytes));
-		const ready = await new Promise((resolve, reject) => {
-			let output = '';
-			child.stdout.on('data', (bytes) => {
-				output += bytes;
-				const end = output.indexOf('\n');
-				if (end >= 0) {
-					try {
-						resolve(JSON.parse(output.slice(0, end)));
-					} catch (error) {
-						reject(error);
-					}
-				}
-			});
-			child.once('error', reject);
-			child.once('exit', () =>
-				reject(new Error(`CLI exited before readiness: ${stderr}`)),
-			);
-		});
 		const token = new URLSearchParams(
 			new URL(ready.pairing.pairingUrl).hash.slice(1),
 		).get('pairingToken');
@@ -112,10 +68,5 @@ test('a standalone server advertises the server desktop and answers its status, 
 				.command('server.desktop.disable', { confirmed: true })
 				.catch(() => undefined);
 		await client?.close();
-		if (child?.exitCode === null) {
-			child.kill('SIGTERM');
-			await once(child, 'exit');
-		}
-		await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 	}
 });

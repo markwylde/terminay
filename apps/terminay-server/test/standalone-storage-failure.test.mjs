@@ -1,6 +1,4 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
 import { chmod, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,77 +9,25 @@ import {
 	WebSocketByteTransport,
 } from '@terminay/client-core';
 import { WebSocket } from 'ws';
+import { standaloneStartArgs, startStandaloneServer } from './fixtures/standalone-server.mjs';
 import { withoutServerDesktop } from './fixtures/without-server-desktop.mjs';
 
 // A real standalone server whose data root stops accepting writes: the client
 // is told so, in words naming the data folder (ADR-0150).
 
-async function startServer(root) {
+async function startServer(t, root) {
 	await withoutServerDesktop(join(root, 'data'));
-	const child = spawn(
-		process.execPath,
-		[
-			'dist/cli.js',
-			'start',
-			'--server-id',
-			'storage-failure-test',
-			'--data-root',
-			join(root, 'data'),
-			'--project-root',
-			join(root, 'default'),
-			'--http-host',
-			'127.0.0.1',
-			'--http-port',
-			'0',
-			'--remote-origin',
-			'http://127.0.0.1:9123',
-			'--expose',
-			'off',
-			'--vault-unlock-fd',
-			'3',
-		],
-		{
-			cwd: new URL('../', import.meta.url),
-			// Do not inherit the running host's listeners, control socket or data
-			// paths. This child owns only its temporary server state.
-			env: {
-				...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('TERMINAY_'))),
-				HOME: root,
-				TERMINAY_SERVER_VERSION: 'test',
-			},
-			stdio: ['ignore', 'pipe', 'pipe', 'pipe'],
-		},
-	);
-	// The child may close its end once it has read the passphrase.
-	child.stdio[3].on('error', () => undefined);
-	child.stdio[3].end('test-vault-passphrase\n');
-	let stderr = '';
-	child.stderr.on('data', (bytes) => (stderr += bytes));
-	const stop = async () => {
-		if (child.exitCode === null) {
-			child.kill('SIGTERM');
-			await once(child, 'exit');
-		}
-	};
+	// The helper drops the running host's TERMINAY_* settings, so this child
+	// owns only its temporary server state, and ends it however the test ends.
+	const { ready, stop } = await startStandaloneServer(t, {
+		root,
+		args: standaloneStartArgs({
+			serverId: 'storage-failure-test',
+			root,
+			projectRoot: join(root, 'default'),
+		}),
+	});
 	try {
-		const ready = await new Promise((resolve, reject) => {
-			let output = '';
-			child.stdout.on('data', (bytes) => {
-				output += bytes;
-				const end = output.indexOf('\n');
-				if (end >= 0) {
-					try {
-						resolve(JSON.parse(output.slice(0, end)));
-					} catch (error) {
-						reject(error);
-					}
-				}
-			});
-			child.once('error', reject);
-			child.once('exit', () =>
-				reject(new Error(`CLI exited before readiness: ${stderr}`)),
-			);
-		});
 		assert.equal(ready.ready, true);
 		const token = new URLSearchParams(
 			new URL(ready.pairing.pairingUrl).hash.slice(1),
@@ -127,13 +73,13 @@ test('a write the data root refuses is named to the client', {
 	timeout: 90000,
 	// Permissions do not refuse root, and Windows ignores the mode.
 	skip: process.platform === 'win32' || process.getuid?.() === 0,
-}, async () => {
+}, async (t) => {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-storage-failure-'));
 	const data = join(root, 'data');
 	let server;
 	try {
 		await mkdir(join(root, 'default'));
-		server = await startServer(root);
+		server = await startServer(t, root);
 		await chmod(data, 0o500);
 		await assert.rejects(
 			createProject(server.facade, 'project-refused'),

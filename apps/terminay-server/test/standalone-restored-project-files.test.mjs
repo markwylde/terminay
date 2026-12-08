@@ -1,6 +1,4 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +11,7 @@ import {
 	WebSocketByteTransport,
 } from '@terminay/client-core';
 import { WebSocket } from 'ws';
+import { standaloneStartArgs, startStandaloneServer } from './fixtures/standalone-server.mjs';
 import { withoutServerDesktop } from './fixtures/without-server-desktop.mjs';
 
 // A restored project's files stay reachable after the server restarts: the
@@ -22,60 +21,19 @@ import { withoutServerDesktop } from './fixtures/without-server-desktop.mjs';
 // whether a session holder is used is the CLI's own choice, and nothing here
 // depends on it.
 
-async function startServer(root) {
+async function startServer(t, root) {
 	await withoutServerDesktop(join(root, 'data'));
-	const child = spawn(
-		process.execPath,
-		[
-			'dist/cli.js',
-			'start',
-			'--server-id',
-			'restored-files-test',
-			'--data-root',
-			join(root, 'data'),
-			'--project-root',
-			join(root, 'default'),
-			'--http-host',
-			'127.0.0.1',
-			'--http-port',
-			'0',
-			'--remote-origin',
-			'http://127.0.0.1:9123',
-			'--expose',
-			'off',
-			'--vault-unlock-fd',
-			'3',
-		],
-		{
-			cwd: new URL('../', import.meta.url),
-			env: { ...process.env, HOME: root, TERMINAY_SERVER_VERSION: 'test' },
-			stdio: ['ignore', 'pipe', 'pipe', 'pipe'],
-		},
-	);
-	// The child may close its end once it has read the passphrase.
-	child.stdio[3].on('error', () => undefined);
-	child.stdio[3].end('test-vault-passphrase\n');
-	let stderr = '';
-	child.stderr.on('data', (bytes) => (stderr += bytes));
+	// Stopping keeps the root, so the next server restores from the same data;
+	// the helper removes it, and ends any server still running, after the test.
+	const { child, ready, stop } = await startStandaloneServer(t, {
+		root,
+		args: standaloneStartArgs({
+			serverId: 'restored-files-test',
+			root,
+			projectRoot: join(root, 'default'),
+		}),
+	});
 	try {
-		const ready = await new Promise((resolve, reject) => {
-			let output = '';
-			child.stdout.on('data', (bytes) => {
-				output += bytes;
-				const end = output.indexOf('\n');
-				if (end >= 0) {
-					try {
-						resolve(JSON.parse(output.slice(0, end)));
-					} catch (error) {
-						reject(error);
-					}
-				}
-			});
-			child.once('error', reject);
-			child.once('exit', () =>
-				reject(new Error(`CLI exited before readiness: ${stderr}`)),
-			);
-		});
 		assert.equal(ready.ready, true);
 		const token = new URLSearchParams(
 			new URL(ready.pairing.pairingUrl).hash.slice(1),
@@ -96,16 +54,14 @@ async function startServer(root) {
 		const facade = new TerminayClientFacade(client);
 		return {
 			child,
+			stop,
 			client,
 			facade,
 			files: new FileViewerClient(facade),
 			git: new TerminayGitClient(facade),
 		};
 	} catch (error) {
-		if (child.exitCode === null) {
-			child.kill('SIGTERM');
-			await once(child, 'exit');
-		}
+		await stop();
 		throw error;
 	}
 }
@@ -113,15 +69,12 @@ async function startServer(root) {
 async function stopServer(server) {
 	if (server === undefined) return;
 	await server.client.close().catch(() => undefined);
-	if (server.child.exitCode === null) {
-		server.child.kill('SIGTERM');
-		await once(server.child, 'exit');
-	}
+	await server.stop();
 }
 
-async function restart(server, root) {
+async function restart(t, server, root) {
 	await stopServer(server);
-	return startServer(root);
+	return startServer(t, root);
 }
 
 /** Without a root the server holds the project awaiting its start choice. */
@@ -152,7 +105,7 @@ function names(page) {
 
 test('a restored project keeps its file and Git access after a standalone restart', {
 	timeout: 90000,
-}, async () => {
+}, async (t) => {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-restored-files-'));
 	let server;
 	try {
@@ -161,7 +114,7 @@ test('a restored project keeps its file and Git access after a standalone restar
 		await mkdir(projectRoot);
 		await writeFile(join(projectRoot, 'marker.txt'), 'kept\n');
 
-		server = await startServer(root);
+		server = await startServer(t, root);
 		await createProject(server.facade, 'project-kept', projectRoot);
 		assert.ok(
 			names(await server.files.listFolder('.', 'project-kept')).includes(
@@ -169,7 +122,7 @@ test('a restored project keeps its file and Git access after a standalone restar
 			),
 		);
 
-		server = await restart(server, root);
+		server = await restart(t, server, root);
 		const snapshot = await server.facade.query('workspace.snapshot');
 		assert.ok(snapshot.projects['project-kept'], 'the project is restored');
 		assert.ok(
@@ -194,7 +147,7 @@ test('a restored project keeps its file and Git access after a standalone restar
 
 test('a restored project whose root is gone stays refused until repaired, without stopping the restart', {
 	timeout: 90000,
-}, async () => {
+}, async (t) => {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-restored-missing-'));
 	let server;
 	try {
@@ -205,12 +158,12 @@ test('a restored project whose root is gone stays refused until repaired, withou
 		await mkdir(keptRoot);
 		await mkdir(goneRoot);
 
-		server = await startServer(root);
+		server = await startServer(t, root);
 		await createProject(server.facade, 'project-kept', keptRoot);
 		await createProject(server.facade, 'project-gone', goneRoot);
 		await rm(goneRoot, { recursive: true, force: true });
 
-		server = await restart(server, root);
+		server = await restart(t, server, root);
 		const snapshot = await server.facade.query('workspace.snapshot');
 		assert.ok(
 			snapshot.projects['project-gone'],
@@ -247,12 +200,12 @@ test('a restored project whose root is gone stays refused until repaired, withou
 
 test('a restored project awaiting its start choice survives a standalone restart', {
 	timeout: 90000,
-}, async () => {
+}, async (t) => {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-restored-start-'));
 	let server;
 	try {
 		await mkdir(join(root, 'default'));
-		server = await startServer(root);
+		server = await startServer(t, root);
 		await createProject(server.facade, 'project-waiting');
 		assert.equal(
 			(await server.facade.query('workspace.snapshot')).projects[
@@ -261,7 +214,7 @@ test('a restored project awaiting its start choice survives a standalone restart
 			'awaiting-choice',
 		);
 
-		server = await restart(server, root);
+		server = await restart(t, server, root);
 		const project = (await server.facade.query('workspace.snapshot')).projects[
 			'project-waiting'
 		];

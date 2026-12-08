@@ -15,6 +15,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { startStandaloneServer } from './fixtures/standalone-server.mjs';
 import { withoutServerDesktop } from './fixtures/without-server-desktop.mjs';
 
 const packageRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -27,8 +28,8 @@ const INHERITED_TOKEN = 'tc_inherited';
 // agent in one of them reaches the server's MCP tools through the stdio entry.
 test('a standalone server terminal reaches Terminay MCP', {
 	skip: process.platform === 'win32',
-}, async () => {
-	const server = await startServer();
+}, async (t) => {
+	const server = await startServer(t);
 	try {
 		const env = await server.terminalEnvironment();
 		assert.ok(env.TERMINAY_CONTROL_SOCKET, 'terminal has the control socket');
@@ -90,8 +91,8 @@ test('a standalone server terminal reaches Terminay MCP', {
 // terminal's reach is refused before any prompt.
 test('a standalone server applies the Terminay MCP permission policy', {
 	skip: process.platform === 'win32',
-}, async () => {
-	const server = await startServer({
+}, async (t) => {
+	const server = await startServer(t, {
 		terminayMcp: {
 			enabled: true,
 			permissions: {
@@ -150,8 +151,8 @@ test('a standalone server applies the Terminay MCP permission policy', {
 
 test('a standalone server with Terminay MCP off gives its terminals no capability', {
 	skip: process.platform === 'win32',
-}, async () => {
-	const server = await startServer({ terminayMcp: { enabled: false } });
+}, async (t) => {
+	const server = await startServer(t, { terminayMcp: { enabled: false } });
 	try {
 		const env = await server.terminalEnvironment();
 		assert.equal(env.TERMINAY_CONTROL_TOKEN, undefined);
@@ -249,7 +250,7 @@ async function connectMcp(env) {
 	return client;
 }
 
-async function startServer(settings = {}) {
+async function startServer(t, settings = {}) {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-mcp-'));
 	const dataRoot = join(root, 'data');
 	const envFile = join(root, 'terminal-env.json');
@@ -270,10 +271,9 @@ async function startServer(settings = {}) {
 		}),
 	);
 	await withoutServerDesktop(dataRoot);
-	const child = spawn(
-		process.execPath,
-		[
-			'dist/cli.js',
+	const { ready, stop } = await startStandaloneServer(t, {
+		root,
+		args: [
 			'--server-id',
 			'standalone-mcp',
 			'--data-root',
@@ -287,25 +287,13 @@ async function startServer(settings = {}) {
 			'--vault-unlock-fd',
 			'3',
 		],
-		{
-			cwd: packageRoot,
-			env: {
-				...process.env,
-				HOME: root,
-				TERMINAY_SERVER_VERSION: 'test',
-				// What started the server may itself be a Terminay terminal. Its
-				// socket and token are never this server's terminals' to have.
-				TERMINAY_CONTROL_SOCKET: INHERITED_SOCKET,
-				TERMINAY_CONTROL_TOKEN: INHERITED_TOKEN,
-			},
-			stdio: ['ignore', 'pipe', 'pipe', 'pipe'],
+		env: {
+			// What started the server may itself be a Terminay terminal. Its
+			// socket and token are never this server's terminals' to have.
+			TERMINAY_CONTROL_SOCKET: INHERITED_SOCKET,
+			TERMINAY_CONTROL_TOKEN: INHERITED_TOKEN,
 		},
-	);
-	// A server that stops before reading the passphrase closes the pipe; that
-	// is not this test's failure.
-	child.stdio[3].on('error', () => undefined);
-	child.stdio[3].end('test-vault-passphrase\n');
-	const ready = await readiness(child);
+	});
 	assert.equal(ready.ready, true);
 	return {
 		async terminalEnvironment() {
@@ -320,39 +308,8 @@ async function startServer(settings = {}) {
 			}
 		},
 		async stop() {
-			if (child.exitCode === null && child.signalCode === null) {
-				child.kill('SIGTERM');
-				await once(child, 'exit');
-			}
+			await stop();
 			await rm(root, { recursive: true, force: true });
 		},
 	};
-}
-
-async function readiness(child) {
-	let stdout = '';
-	let stderr = '';
-	child.stdout.setEncoding('utf8');
-	child.stderr.setEncoding('utf8');
-	child.stderr.on('data', (chunk) => {
-		stderr += chunk;
-	});
-	return new Promise((resolve, reject) => {
-		child.stdout.on('data', (chunk) => {
-			stdout += chunk;
-			const newline = stdout.indexOf('\n');
-			if (newline < 0) return;
-			try {
-				resolve(JSON.parse(stdout.slice(0, newline)));
-			} catch (error) {
-				reject(error);
-			}
-		});
-		child.once('error', reject);
-		child.once('exit', (code, signal) =>
-			reject(
-				new Error(`CLI exited before readiness (${code ?? signal}): ${stderr}`),
-			),
-		);
-	});
 }
