@@ -707,12 +707,16 @@ test.describe('Home: Bots', () => {
 		await expect(header.locator('[data-terminay-bot-status]')).toHaveText(
 			'Stopped, turned off',
 		);
+		// Close its chat tab, so choosing the place has to open one.
+		await closeFrontHomeTab(mainWindow);
 		await createBot(mainWindow, 'Quackie', 'none');
-		// A fresh load has not read the agent list, as when Bots is never opened.
+		// Reload onto a project: Home is not mounted and Bots has not read the
+		// agent list, as for someone who never opens Home.
+		await createStartedProject(mainWindow);
 		await mainWindow.reload();
 		await prepareWindow(mainWindow);
-		await createStartedProject(mainWindow);
 		await expect(activeHome(mainWindow)).toHaveCount(0);
+		await expect(mainWindow.locator('[data-terminay-home-view]')).toHaveCount(0);
 
 		const commandBar = mainWindow.getByRole('dialog', { name: 'Command bar' });
 		const input = mainWindow.getByRole('searchbox', { name: 'Search commands' });
@@ -721,10 +725,22 @@ test.describe('Home: Bots', () => {
 		);
 		const frontBotName = () =>
 			frontHomeTab(mainWindow).locator('[data-terminay-bot-name]');
+		// The new project's terminal can take focus as the bar opens; type
+		// again until the search box holds the text.
+		const search = async (text: string) =>
+			await expect(async () => {
+				await input.fill(text);
+				await expect(input).toHaveValue(text, { timeout: 500 });
+			}).toPass();
+
+		// A bot that is on is a place too.
+		await openMacroLauncher(mainWindow);
+		await search('quack');
+		await expect(botPlaces).toHaveCount(1);
+		await expect(botPlaces.first()).toContainText('Quackie');
 
 		// From a project: typing the bot's name finds it under Bots.
-		await openMacroLauncher(mainWindow);
-		await input.fill('rainy');
+		await search('rainy');
 		await expect(botPlaces).toHaveCount(1);
 		await expect(botPlaces.first()).toContainText('Rainy');
 		await mainWindow.screenshot({
@@ -734,19 +750,20 @@ test.describe('Home: Bots', () => {
 		await expect(commandBar).toHaveCount(0);
 		await expect(activeHome(mainWindow)).toHaveCount(1);
 		await expect(frontBotName()).toHaveText('Rainy');
+		// Its chat tab was closed: choosing the place opened a new one.
 		await expect(
 			frontHomeTab(mainWindow).locator('[data-terminay-bot-mode]'),
 		).toHaveAttribute('data-terminay-bot-mode', 'chat');
-		const rainyTabs = await homeTabChip(mainWindow, 'bot:').count();
+		await expect(homeTabChip(mainWindow, 'bot:')).toHaveCount(1);
 
 		// From Home, with another tab in front: the open tab comes forward again.
 		await openBots(mainWindow);
 		await openMacroLauncher(mainWindow);
-		await input.fill('rain');
+		await search('rain');
 		await botPlaces.first().click();
 		await expect(commandBar).toHaveCount(0);
 		await expect(frontBotName()).toHaveText('Rainy');
-		await expect(homeTabChip(mainWindow, 'bot:')).toHaveCount(rainyTabs);
+		await expect(homeTabChip(mainWindow, 'bot:')).toHaveCount(1);
 		await mainWindow.screenshot({
 			path: testInfo.outputPath('command-bar-bot-opened.png'),
 		});

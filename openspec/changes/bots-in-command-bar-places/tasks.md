@@ -15,5 +15,5 @@
 
 ## 4. Tests and checks
 
-- [ ] 4.1 Add a case to `e2e/bots.spec.ts`: create a bot, turn it off, reload (so Bots has not loaded agents), select a project, open the Command Bar, type the bot's name, see it under **Bots**, choose it, and see the Command Bar close with Home selected on that bot's chat tab; choose it again from Home and see the same tab, not a second. Capture screenshots of the result list. Verified by a passing `npm run test:e2e` run of that file.
-- [ ] 4.2 Run `npm run lint`, `npm run check:ui`, `npx tsc --noEmit -p tsconfig.json`, the bounded `scripts/home-search-model.test.mjs`, and `openspec validate --all`. Verified by clean exits.
+- [x] 4.1 Add a case to `e2e/bots.spec.ts`: create a bot, turn it off, reload (so Bots has not loaded agents), select a project, open the Command Bar, type the bot's name, see it under **Bots**, choose it, and see the Command Bar close with Home selected on that bot's chat tab; choose it again from Home and see the same tab, not a second. Capture screenshots of the result list. Verified by a passing `npm run test:e2e` run of that file.
+- [x] 4.2 Run `npm run lint`, `npm run check:ui`, `npx tsc --noEmit -p tsconfig.json`, the bounded `scripts/home-search-model.test.mjs`, and `openspec validate --all`. Verified by clean exits.

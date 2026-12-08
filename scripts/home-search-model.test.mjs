@@ -177,14 +177,14 @@ test('bot matching is case-insensitive, by name only, and ranks a name start fir
 test('bots are grouped after agents and before automations', () => {
 	assert.deepEqual(HOME_SEARCH_KIND_ORDER, ['section', 'project', 'panel', 'agent', 'bot', 'automation']);
 	const results = searchHome(
-		groups,
+		[group('local', 'p3', 'Terminay', [['t9', 'Shell', [agent('a9', 'Terminay docs')]]])],
 		[{ serverId: 'local', id: 'x2', name: 'Terminay nightly', detail: 'Every night' }],
 		'terminay',
 		bots,
 	);
 	assert.deepEqual(
 		results.map((result) => result.kind),
-		['project', 'bot', 'automation'],
+		['project', 'agent', 'bot', 'automation'],
 	);
 });
 
