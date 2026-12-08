@@ -317,14 +317,15 @@ export class ParakeetRuntime {
 				'--requirement',
 				this.requirementsPath(),
 			]);
-			await writeFile(this.markerPath(), `${PARAKEET_MLX_VERSION}\n`, {
-				mode: 0o600,
-			});
 			this.updateInstallStatus(
 				0.7,
 				'Downloading and loading the Parakeet model. The first setup may take several minutes…',
 			);
 			await this.ensureWorker(path.dirname(ffmpeg), WORKER_INSTALL_TIMEOUT_MS);
+			// Only a fully installed environment, model loaded, counts as installed.
+			await writeFile(this.markerPath(), `${PARAKEET_MLX_VERSION}\n`, {
+				mode: 0o600,
+			});
 			this.installStatus = null;
 			return this.status('ready');
 		} catch (error) {

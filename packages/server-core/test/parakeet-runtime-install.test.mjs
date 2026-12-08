@@ -52,7 +52,10 @@ async function makeFixture(t) {
 
 // A runtime whose uv and worker are fakes. `failPipInstall` makes the
 // `uv pip install` step exit non-zero the way a hash mismatch does.
-function makeRuntime(fixture, { failPipInstall = false } = {}) {
+function makeRuntime(
+	fixture,
+	{ failPipInstall = false, failModelLoad = false } = {},
+) {
 	const calls = [];
 	const runtime = new ParakeetRuntime({
 		rootDirectory: fixture.runtimeRoot,
@@ -69,7 +72,9 @@ function makeRuntime(fixture, { failPipInstall = false } = {}) {
 			calls.push(call);
 			return fakeChild(async (child) => {
 				if (command !== fixture.uv) {
-					child.stdout.write(`${JSON.stringify({ type: 'ready' })}\n`);
+					child.stdout.write(
+						`${JSON.stringify(failModelLoad ? { type: 'fatal', error: 'model download failed' } : { type: 'ready' })}\n`,
+					);
 					return;
 				}
 				if (args[0] === 'venv') {
@@ -258,6 +263,16 @@ test('a failed hash-checked install leaves no installed marker, even over a work
 		'the worker is not started after a failed install',
 	);
 
+	const restarted = makeRuntime(fixture);
+	assert.equal((await restarted.runtime.getStatus()).state, 'not-installed');
+});
+
+test('a setup whose model fails to load is not installed after a restart', async (t) => {
+	const fixture = await makeFixture(t);
+	const failing = makeRuntime(fixture, { failModelLoad: true });
+	const status = await failing.runtime.install();
+	assert.equal(status.state, 'error');
+	assert.deepEqual(await installedMarkers(fixture.runtimeRoot), []);
 	const restarted = makeRuntime(fixture);
 	assert.equal((await restarted.runtime.getStatus()).state, 'not-installed');
 });

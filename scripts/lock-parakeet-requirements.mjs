@@ -54,6 +54,9 @@ const compile = spawnSync(
 		'--no-config',
 		'--no-build',
 		'--generate-hashes',
+		// Re-resolve from scratch: without it uv keeps the pins already in the
+		// output file and moving EXCLUDE_NEWER would change nothing.
+		'--upgrade',
 		'--python-version',
 		'3.12',
 		'--python-platform',
@@ -67,6 +70,10 @@ const compile = spawnSync(
 	],
 	{ stdio: 'inherit' },
 );
+if (compile.error) {
+	console.error(`Could not run docker: ${compile.error.message}`);
+	process.exit(1);
+}
 if (compile.status !== 0) {
 	console.error(`uv pip compile failed with status ${compile.status}`);
 	process.exit(compile.status ?? 1);
