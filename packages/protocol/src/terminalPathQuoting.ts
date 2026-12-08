@@ -39,7 +39,7 @@ function executableName(executable: string): string {
 
 /**
  * Classify the shell a terminal runs. `args` matter only for the WSL launcher,
- * whose `--exec` names the shell run inside it; with none it runs the
+ * whose `--exec` (or `-e`) names the shell run inside it; with none it runs the
  * distribution's default shell, which is a POSIX shell.
  */
 export function terminalPathQuotingForShell(
@@ -48,7 +48,7 @@ export function terminalPathQuotingForShell(
 ): TerminalPathQuoting {
 	const name = executableName(executable);
 	if (name === 'wsl') {
-		const exec = args.indexOf('--exec');
+		const exec = args.findIndex((arg) => arg === '--exec' || arg === '-e');
 		const inner = exec === -1 ? undefined : args[exec + 1];
 		if (inner === undefined || executableName(inner) === 'wsl') return 'posix';
 		return terminalPathQuotingForShell(inner);
@@ -71,7 +71,8 @@ const CMD_UNQUOTABLE = /["\u0000-\u001f\u007f]/gu;
  * - `fish`: single quotes; fish reads `\\` and `\'` inside them, so both are
  *   escaped with a backslash.
  * - `powershell`: single quotes; PowerShell ends them at any of five
- *   single-quote characters, each of which is doubled.
+ *   single-quote characters, each of which is doubled. The string is
+ *   verbatim, so a trailing backslash is left as it is.
  * - `cmd`: double quotes. `"` and control characters are removed first; a run
  *   of backslashes before the closing quote is doubled so a program reading
  *   MSVC argument rules does not take it as an escaped quote.

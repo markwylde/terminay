@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { TerminayTerminalClient } from '../dist/index.js';
+import { TerminayTerminalClient, TerminayTerminalPanelClient } from '../dist/index.js';
 
 const identity = {
 	serverId: 'server-a',
@@ -697,4 +697,15 @@ test('an attachment carries the path quoting its server reports, and POSIX for n
 		assert.equal(attachment.pathQuoting, expected, JSON.stringify(extra));
 		await attachment.detach();
 	}
+});
+
+test('a panel attachment carries the path quoting of the attachment it wraps', async () => {
+	const transport = fakeTransport();
+	transport.command = async (operation, payload) =>
+		operation === 'terminal.attach'
+			? { attachmentId: 'attachment-panel', fromPosition: payload.fromPosition, position: 0, events: [], pathQuoting: 'powershell' }
+			: null;
+	const panel = await new TerminayTerminalPanelClient(new TerminayTerminalClient(transport)).attach({ ...identity, clientId: 'client-a' });
+	assert.equal(panel.pathQuoting, 'powershell');
+	await panel.detach();
 });

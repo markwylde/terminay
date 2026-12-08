@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { escapeTerminalPathForShell, getTerminalDropText } from './terminalDropInteraction.ts'
+import { escapeTerminalPathForShell, getTerminalDropText, uploadTerminalDropFiles } from './terminalDropInteraction.ts'
 
 /**
  * How cmd.exe hands a typed line to a program (MSVC `argv` rules): whitespace
@@ -132,4 +132,26 @@ test('several dropped paths are each quoted for the terminal and separated by on
 
 test('POSIX quoting is the default', () => {
 	assert.equal(escapeTerminalPathForShell("/home/sam/Bob's file.txt"), "'/home/sam/Bob'\\''s file.txt'")
+})
+
+test('a file-tree drag and a dropped path as text are quoted for the terminal', () => {
+	const drop = (type: string, value: string) => ({
+		types: [type],
+		files: [],
+		getData: (format: string) => (format === type ? value : ''),
+	})
+	assert.equal(
+		getTerminalDropText(drop('terminay/path', "C:\\Sam O'Brien\\a.txt"), undefined, 'powershell'),
+		"'C:\\Sam O''Brien\\a.txt'",
+	)
+	assert.equal(
+		getTerminalDropText(drop('text/plain', 'C:\\Sam Lee\\a.txt'), undefined, 'cmd'),
+		'"C:\\Sam Lee\\a.txt"',
+	)
+})
+
+test('uploaded server paths are quoted for the terminal', async () => {
+	const file = { name: 'a b.txt', size: 1, slice: () => ({ arrayBuffer: async () => new ArrayBuffer(1) }) }
+	const text = await uploadTerminalDropFiles([file], async () => ['C:\\Temp\\terminay-drops\\x\\a b.txt'], 'cmd')
+	assert.equal(text, '"C:\\Temp\\terminay-drops\\x\\a b.txt"')
 })

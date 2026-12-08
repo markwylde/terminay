@@ -291,6 +291,32 @@ test("an adopted session reports the path quoting of the shell its holder runs",
   assert.equal(terminal.getSession("zsh").pathQuoting, "posix");
 });
 
+test("an adopted session's own shell outranks a persisted quoting, except behind the WSL launcher", async () => {
+  const seeded = seededWorkspace([]);
+  const launch = (pathQuoting) => ({
+    profileId: "system", profileRevision: 1, profileName: "S", targetSummary: "t",
+    workspaceRevision: 1, settingsRevision: 1, pathQuoting,
+  });
+  for (const [sessionId, pathQuoting] of [["bash", "cmd"], ["wsl", "fish"]]) {
+    const result = seeded.apply({
+      commandId: `terminal-${sessionId}`,
+      command: { type: "terminal.createPanel", projectId: "default", sessionId, panelId: `panel-${sessionId}`, title: sessionId, cwd: tmpdir(), createdAt: 1, launch: launch(pathQuoting) },
+    });
+    assert.equal(result.ok, true);
+  }
+  const workspace = reloaded(seeded);
+  const holder = fakeHolder({
+    bash: { pid: 7171, from: 0, retained: "", shellPath: "/bin/bash" },
+    wsl: { pid: 7272, from: 0, retained: "", shellPath: "C:\\Windows\\System32\\wsl.exe" },
+  });
+  const terminal = service();
+
+  await reattachHeldSessions({ serverId: SERVER_ID, workspace, terminal, holder, now: () => 1000 });
+
+  assert.equal(terminal.getSession("bash").pathQuoting, "posix");
+  assert.equal(terminal.getSession("wsl").pathQuoting, "fish");
+});
+
 test("a terminal moved to another project before the restart is adopted under that project", async () => {
   const seeded = seededWorkspace(["moved"]);
   assert.equal(seeded.apply({ commandId: "move", command: { type: "panel.move", panelId: "panel-moved", targetProjectId: "other" } }).ok, true);

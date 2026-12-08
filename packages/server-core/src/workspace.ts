@@ -3310,16 +3310,13 @@ function validateLaunchMetadata(
 		...(value.color === undefined
 			? {}
 			: { color: boundedPresentation(value.color, 'launch color') }),
-		...(value.pathQuoting === undefined
-			? {}
-			: { pathQuoting: validPathQuoting(value.pathQuoting) }),
+		// ADR-0189: a quoting this build does not know, such as one a newer
+		// build wrote, is dropped rather than refusing the workspace; it then
+		// reads as POSIX.
+		...(isTerminalPathQuoting(value.pathQuoting)
+			? { pathQuoting: value.pathQuoting }
+			: {}),
 	};
-}
-
-function validPathQuoting(value: unknown): TerminalPathQuoting {
-	if (!isTerminalPathQuoting(value))
-		throw new Error('launch path quoting is invalid');
-	return value;
 }
 function requireView(state: WorkspaceState, id: ProtocolId): WorkspaceView {
 	assertId(id, 'viewId');

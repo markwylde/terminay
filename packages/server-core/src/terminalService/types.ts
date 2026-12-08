@@ -481,8 +481,8 @@ export interface TerminalAdoptOptions extends TerminalDimensions {
 	readonly cwd: string;
 	readonly createdAt: number;
 	readonly launch?: TerminalSessionSnapshot['launch'];
-	/** How the adopted shell reads a quoted path, when its launch metadata
-	 * does not say. */
+	/** How the adopted shell reads a quoted path, classified from what its
+	 * holder runs. Preferred over the launch metadata's. */
 	readonly pathQuoting?: TerminalPathQuoting;
 	readonly process: PtyProcess;
 	/** Output position of the first byte `process` will deliver. */

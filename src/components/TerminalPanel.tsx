@@ -1010,6 +1010,10 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 	const [degraded, setDegraded] = useState<string | undefined>(undefined);
 	/** How the attached session's shell reads a quoted path (ADR-0189). */
 	const pathQuotingRef = useRef<TerminalPathQuoting>('posix');
+	// Another session's quoting never applies to this one before it attaches.
+	useEffect(() => {
+		pathQuotingRef.current = 'posix';
+	}, [props.params.sessionId]);
 	const dismissDegraded = useCallback(() => setDegraded(undefined), []);
 	const resumeTerminalInputRef = useRef<() => boolean>(() => false);
 	const [presentationUnavailable, setPresentationUnavailable] = useState(false);

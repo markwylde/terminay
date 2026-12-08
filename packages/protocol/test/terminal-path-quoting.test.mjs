@@ -27,6 +27,7 @@ test('a WSL launch is classified by the shell it runs inside', () => {
 		terminalPathQuotingForShell('wsl.exe', ['--distribution', 'Ubuntu', '--exec', '/usr/bin/fish']),
 		'fish',
 	);
+	assert.equal(terminalPathQuotingForShell('wsl.exe', ['-d', 'Ubuntu', '-e', 'fish']), 'fish');
 	assert.equal(terminalPathQuotingForShell('wsl.exe', ['--exec', 'wsl.exe']), 'posix');
 });
 
@@ -50,6 +51,7 @@ test('powershell quoting doubles every single-quote character', () => {
 		quoteTerminalPath('a\u2018b\u2019c\u201ad\u201be', 'powershell'),
 		"'a\u2018\u2018b\u2019\u2019c\u201a\u201ad\u201b\u201be'",
 	);
+	assert.equal(quoteTerminalPath('C:\\Users\\Sam Lee\\', 'powershell'), "'C:\\Users\\Sam Lee\\'");
 	assert.equal(quoteTerminalPath('', 'powershell'), "''");
 });
 

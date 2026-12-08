@@ -76,7 +76,7 @@ test("a spawned session records the path quoting of the shell it runs", async ()
   }
 });
 
-test("an adopted session prefers the quoting its launch recorded, then the one it is given", () => {
+test("an adopted session prefers the quoting it is given, then the one its launch recorded", () => {
   const service = new TerminalService({ serverId: "server-a", ptyFactory: ptyFactory() });
   const process = { pid: 1, write() {}, resize() {}, kill() {}, onData() { return () => {}; }, onExit() { return () => {}; }, dispose() {} };
   const base = (sessionId) => ({
@@ -94,10 +94,21 @@ test("an adopted session prefers the quoting its launch recorded, then the one i
     launch: { profileId: "p", profileRevision: 1, profileName: "P", targetSummary: "fish", workspaceRevision: 1, settingsRevision: 1, pathQuoting: "fish" },
     pathQuoting: "posix",
   });
+  service.adoptSession({
+    ...base("launch-only"),
+    launch: { profileId: "p", profileRevision: 1, profileName: "P", targetSummary: "fish", workspaceRevision: 1, settingsRevision: 1, pathQuoting: "fish" },
+  });
   service.adoptSession(base("unknown"));
   assert.equal(service.getSession("given").pathQuoting, "cmd");
-  assert.equal(service.getSession("recorded").pathQuoting, "fish");
+  assert.equal(service.getSession("recorded").pathQuoting, "posix");
+  assert.equal(service.getSession("launch-only").pathQuoting, "fish");
   assert.equal(service.getSession("unknown").pathQuoting, undefined);
+  // A quoting a newer build persisted is never emitted by this one.
+  service.adoptSession({
+    ...base("newer"),
+    launch: { profileId: "p", profileRevision: 1, profileName: "P", targetSummary: "nu", workspaceRevision: 1, settingsRevision: 1, pathQuoting: "nushell" },
+  });
+  assert.equal(service.getSession("newer").pathQuoting, undefined);
 });
 
 test("terminal.attach and terminal.list report the session's path quoting", async () => {
@@ -117,7 +128,7 @@ test("terminal.attach and terminal.list report the session's path quoting", asyn
   registry.closeConnection("connection-a");
 });
 
-test("workspace launch metadata keeps a known path quoting and rejects any other", () => {
+test("workspace launch metadata keeps a known path quoting and drops any other", () => {
   const launch = (pathQuoting) => ({
     profileId: "system", profileRevision: 1, profileName: "System", targetSummary: "cmd.exe",
     workspaceRevision: 1, settingsRevision: 1, ...(pathQuoting === undefined ? {} : { pathQuoting }),
@@ -133,8 +144,7 @@ test("workspace launch metadata keeps a known path quoting and rejects any other
   assert.equal(store.state.terminalSessions.kept.launch.pathQuoting, "powershell");
   assert.equal(store.apply(create("plain")).ok, true);
   assert.equal("pathQuoting" in store.state.terminalSessions.plain.launch, false);
-  assert.throws(() => {
-    const result = store.apply(create("bad", "nushell"));
-    if (!result.ok) throw new Error(result.conflict?.message ?? "rejected");
-  });
+  // A quoting this build does not know is dropped, never a refusal.
+  assert.equal(store.apply(create("newer", "nushell")).ok, true);
+  assert.equal("pathQuoting" in store.state.terminalSessions.newer.launch, false);
 });

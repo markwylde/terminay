@@ -1,4 +1,8 @@
-import { terminalPathQuotingForShell } from '@terminay/protocol';
+import {
+	isTerminalPathQuoting,
+	type TerminalPathQuoting,
+	terminalPathQuotingForShell,
+} from '@terminay/protocol';
 import type { TerminalService } from '../terminalService/service.js';
 import type { PtyProcess } from '../terminalService/types.js';
 import type {
@@ -161,8 +165,10 @@ export async function reattachHeldSessions(
 					cols: taken.record.cols,
 					rows: taken.record.rows,
 					...(session.launch === undefined ? {} : { launch: session.launch }),
-					// ADR-0189: used when the persisted launch does not name it.
-					pathQuoting: terminalPathQuotingForShell(taken.record.shellPath),
+					pathQuoting: adoptedPathQuoting(
+						taken.record.shellPath,
+						session.launch?.pathQuoting,
+					),
 					// A process that has already ended has no pid worth binding
 					// anything to: the number may belong to something else by now.
 					process:
@@ -296,4 +302,19 @@ function projectRoot(
 function withoutPid(process: PtyProcess): PtyProcess {
 	const { pid: _pid, getCwd: _getCwd, ...rest } = process;
 	return rest;
+}
+
+/**
+ * ADR-0189: an adopted shell's quoting comes from what its holder runs, not
+ * from persisted workspace data. Only a WSL launcher hides its shell, and the
+ * holder keeps no arguments, so there the quoting the launch recorded is used.
+ */
+function adoptedPathQuoting(
+	shellPath: string,
+	recorded: unknown,
+): TerminalPathQuoting {
+	const spawned = terminalPathQuotingForShell(shellPath);
+	const launcher = shellPath.replace(/\\/gu, '/').split('/').at(-1)?.toLowerCase();
+	const wsl = launcher === 'wsl' || launcher === 'wsl.exe';
+	return wsl && isTerminalPathQuoting(recorded) ? recorded : spawned;
 }

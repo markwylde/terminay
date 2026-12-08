@@ -199,6 +199,9 @@ export interface TerminalClientSession extends TerminalClientIdentity {
 	readonly dimensions: TerminalDimensions;
 	readonly pid?: number;
 	readonly degraded?: TerminalSessionDegradation;
+	/** How the session's shell reads a quoted path (ADR-0189); read a missing
+	 * or unknown value as POSIX. */
+	readonly pathQuoting?: string;
 }
 
 export interface TerminalClientListResult {

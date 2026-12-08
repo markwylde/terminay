@@ -1,4 +1,5 @@
 import {
+	isTerminalPathQuoting,
 	type TerminalPathQuoting,
 	terminalPathQuotingForShell,
 } from '@terminay/protocol';
@@ -1101,7 +1102,7 @@ export class TerminalService {
 			resizeTarget: { ...dimensions },
 			resizePending: 0,
 			...(options.launch === undefined ? {} : { launch: options.launch }),
-			...withPathQuoting(options.launch?.pathQuoting ?? options.pathQuoting),
+			...withPathQuoting(options.pathQuoting ?? options.launch?.pathQuoting),
 			replay: this.createReplay(),
 			subscribers: new Set(),
 			inactivityWaiters: new Set(),
@@ -2638,10 +2639,10 @@ function skipEvent(
 	});
 }
 
-function withPathQuoting(
-	value: TerminalPathQuoting | undefined,
-): { pathQuoting?: TerminalPathQuoting } {
-	return value === undefined ? {} : { pathQuoting: value };
+/** Only a known quoting is kept: persisted launch metadata may carry one a
+ * newer build wrote, and the server emits only names this build defines. */
+function withPathQuoting(value: unknown): { pathQuoting?: TerminalPathQuoting } {
+	return isTerminalPathQuoting(value) ? { pathQuoting: value } : {};
 }
 
 function snapshotOf(session: MutableSession): TerminalSessionSnapshot {
