@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { constants, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
@@ -35,6 +34,7 @@ import { deriveHostedPairingSecrets } from '../dist/remote/hostedPairingSecrets.
 import { startHostedPairingHost } from '../dist/remote/hostedPairingHost.js';
 import { createServerRemoteExposure } from '../dist/remote/serverExposure.js';
 import { loadSelectedSecureWeriftRuntime } from '../dist/remote/secureWeriftRuntime.js';
+import { spawnStandaloneServer } from './fixtures/standalone-server.mjs';
 import { withoutServerDesktop } from './fixtures/without-server-desktop.mjs';
 
 /**
@@ -1311,17 +1311,13 @@ test('a standalone server started with --expose hosted registers its rooms befor
 		join(rendererDirectory, 'server.html'),
 		'<!doctype html><title>test</title>',
 	);
-	t.after(async () => {
-		await relay.close();
-		await rm(dataRoot, { recursive: true, force: true });
-	});
 
-	const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
 	await withoutServerDesktop(dataRoot);
-	const child = spawn(
-		process.execPath,
-		[
-			cli,
+	// The helper ends the server however this test ends (issue #786).
+	const { child } = spawnStandaloneServer(t, {
+		root: dataRoot,
+		passphrase: null,
+		args: [
 			'--data-root',
 			dataRoot,
 			'--project-root',
@@ -1337,23 +1333,16 @@ test('a standalone server started with --expose hosted registers its rooms befor
 			'--session-server',
 			`http://<session>.localhost:${relay.port}`,
 		],
-		{
-			env: {
-				...process.env,
-				TERMINAY_SIGNAL_CONNECT_HOST: '127.0.0.1',
-				TERMINAY_WEBRTC_RUNTIME_ROOT: RUNTIME_ROOT,
-				TERMINAY_UI_RENDERER_DIRECTORY: rendererDirectory,
-				TERMINAY_AGENT_INTEGRATION: 'disabled',
-			},
-			stdio: ['ignore', 'pipe', 'pipe'],
+		env: {
+			TERMINAY_SIGNAL_CONNECT_HOST: '127.0.0.1',
+			TERMINAY_WEBRTC_RUNTIME_ROOT: RUNTIME_ROOT,
+			TERMINAY_UI_RENDERER_DIRECTORY: rendererDirectory,
+			TERMINAY_AGENT_INTEGRATION: 'disabled',
 		},
-	);
-	t.after(async () => {
-		if (child.exitCode !== null || child.signalCode !== null) return;
-		child.kill('SIGTERM');
-		await once(child, 'exit');
 	});
 
+	// After the helper's own after-hook, which stops the server first.
+	t.after(() => relay.close());
 	const readiness = await readFirstJsonLine(child);
 	assert.equal(readiness.ready, true);
 	assert.equal(readiness.serverId, 'exposed-server');
