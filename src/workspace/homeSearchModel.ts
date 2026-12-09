@@ -2,8 +2,8 @@
  * Places: everything the Command Bar can take you to.
  *
  * It searches the same model the Tabs section shows — every project, tab, and
- * agent of every attached server — plus Home's own sections and each server's
- * automations. A result is a place to go, never a filter: choosing one leaves
+ * agent of every attached server — plus Home's own sections, each server's
+ * bots, and each server's automations. A result is a place to go, never a filter: choosing one leaves
  * the Command Bar and opens that thing.
  *
  * Matching is case-insensitive substring matching, as the dashboard filter's
@@ -30,6 +30,16 @@ export type HomeSearchAutomation = Readonly<{
 	id: string;
 	name: string;
 	/** The trigger in words, e.g. "Every hour, on the hour". */
+	detail: string;
+}>;
+
+/** One bot, as the search needs it. */
+export type HomeSearchBot = Readonly<{
+	serverId: string;
+	id: string;
+	name: string;
+	/** The bot's agent, e.g. "Claude Code"; empty until the agent is known.
+	 * Shown, never matched. */
 	detail: string;
 }>;
 
@@ -61,6 +71,14 @@ export type HomeSearchResult =
 			detail: string;
 	  }>
 	| Readonly<{
+			kind: 'bot';
+			key: string;
+			serverId: string;
+			botId: string;
+			title: string;
+			detail: string;
+	  }>
+	| Readonly<{
 			kind: 'automation';
 			key: string;
 			serverId: string;
@@ -78,6 +96,7 @@ export const HOME_SEARCH_KIND_LABELS: Readonly<
 	project: 'Projects',
 	panel: 'Tabs',
 	agent: 'Agents',
+	bot: 'Bots',
 	automation: 'Automations',
 };
 
@@ -87,6 +106,7 @@ export const HOME_SEARCH_KIND_ORDER: readonly HomeSearchResultKind[] = [
 	'project',
 	'panel',
 	'agent',
+	'bot',
 	'automation',
 ];
 
@@ -136,6 +156,7 @@ export function searchHome(
 	groups: readonly ServerScopedRow<DashboardProjectGroup>[],
 	automations: readonly HomeSearchAutomation[],
 	query: string,
+	bots: readonly HomeSearchBot[] = [],
 ): readonly HomeSearchResult[] {
 	const needle = query.trim().toLowerCase();
 	if (needle.length === 0) return [];
@@ -219,6 +240,21 @@ export function searchHome(
 				),
 			);
 	}
+
+	// A bot is found by its name alone: its agent's name is known only once
+	// Bots has loaded the agent list, and a search must not depend on that.
+	for (const bot of bots)
+		add(
+			{
+				kind: 'bot',
+				key: `bot:${bot.serverId}:${bot.id}`,
+				serverId: bot.serverId,
+				botId: bot.id,
+				title: bot.name,
+				detail: bot.detail,
+			},
+			matchRank(bot.name, needle),
+		);
 
 	for (const automation of automations)
 		add(

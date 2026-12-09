@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
 	HOME_SEARCH_GROUP_LIMIT,
+	HOME_SEARCH_KIND_ORDER,
 	matchRank,
 	searchHome,
 } from '../src/workspace/homeSearchModel.ts';
@@ -141,4 +142,72 @@ test('projects from two servers stay apart and name their server', () => {
 		[['a', 'Laptop'], ['b', 'Desktop']],
 	);
 	assert.notEqual(results[0].key, results[1].key);
+});
+
+// Issue #963: typing a bot's name into the Command Bar (Cmd+L) found nothing,
+// though the bot was listed in Home's sidebar.
+const bots = [
+	{ serverId: 'local', id: 'bot-rainy', name: 'Rainy', detail: 'Claude Code' },
+	{ serverId: 'local', id: 'bot-quackie', name: 'Quackie', detail: 'Claude Code' },
+	{ serverId: 'local', id: 'bot-terminay', name: 'Terminay', detail: '' },
+];
+
+test('a bot is a place, found by its name', () => {
+	const results = searchHome([], [], 'Rainy', bots);
+	assert.deepEqual(
+		results.map((result) => [result.kind, result.title, result.detail]),
+		[['bot', 'Rainy', 'Claude Code']],
+		'a bot named Rainy is a place the Command Bar offers for "Rainy"',
+	);
+	assert.equal(results[0].serverId, 'local');
+	assert.equal(results[0].botId, 'bot-rainy');
+	assert.equal(results[0].key, 'bot:local:bot-rainy');
+});
+
+test('bot matching is case-insensitive, by name only, and ranks a name start first', () => {
+	assert.deepEqual(
+		searchHome([], [], 'ina', [...bots, { serverId: 'local', id: 'bot-ina', name: 'Inabot', detail: '' }])
+			.map((result) => result.title),
+		['Inabot', 'Terminay'],
+	);
+	// The agent's name is shown, not searched: it is not known until Bots loads it.
+	assert.deepEqual(searchHome([], [], 'claude', bots), []);
+});
+
+test('bots are grouped after agents and before automations', () => {
+	assert.deepEqual(HOME_SEARCH_KIND_ORDER, ['section', 'project', 'panel', 'agent', 'bot', 'automation']);
+	const results = searchHome(
+		[group('local', 'p3', 'Terminay', [['t9', 'Shell', [agent('a9', 'Terminay docs')]]])],
+		[{ serverId: 'local', id: 'x2', name: 'Terminay nightly', detail: 'Every night' }],
+		'terminay',
+		bots,
+	);
+	assert.deepEqual(
+		results.map((result) => result.kind),
+		['project', 'agent', 'bot', 'automation'],
+	);
+});
+
+test('bots are capped like every other kind', () => {
+	const many = Array.from({ length: 20 }, (_, index) => ({
+		serverId: 'local',
+		id: `b${index}`,
+		name: `Bot ${index}`,
+		detail: '',
+	}));
+	const results = searchHome([], [], 'bot ', many);
+	assert.equal(results.filter((result) => result.kind === 'bot').length, HOME_SEARCH_GROUP_LIMIT);
+});
+
+test('same-named bots on two servers stay apart', () => {
+	const results = searchHome([], [], 'echo', [
+		{ serverId: 'a', id: 'b1', name: 'Echo', detail: '' },
+		{ serverId: 'b', id: 'b1', name: 'Echo', detail: '' },
+	]);
+	assert.deepEqual(results.map((result) => result.serverId), ['a', 'b']);
+	assert.notEqual(results[0].key, results[1].key);
+});
+
+test('an empty search offers no bots', () => {
+	assert.deepEqual(searchHome([], [], '   ', bots), []);
 });

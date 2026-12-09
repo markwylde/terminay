@@ -19,14 +19,15 @@ function harness(options: { act?: (id: string, values: BannerActionValues) => Pr
 	const activations: [number, boolean][] = [];
 	let gone = 0;
 	let now = 100_000;
+	let context = {
+		theme: 'dark' as const,
+		variables: { '--color-text-primary': '#fff' } as Record<string, string>,
+		width: 800,
+		touch: false,
+	};
 	const bridge = new BannerViewBridge('<p>page</p>', () => frame, {
 		post: (message) => posted.push(message as Posted),
-		context: () => ({
-			theme: 'dark',
-			variables: { '--color-text-primary': '#fff' },
-			width: 800,
-			touch: false,
-		}),
+		context: () => context,
 		resized: (height) => sizes.push(height),
 		act: async (id, values) => {
 			acted.push([id, values]);
@@ -56,6 +57,9 @@ function harness(options: { act?: (id: string, values: BannerActionValues) => Pr
 		activations,
 		send,
 		gone: () => gone,
+		setContext: (next: Partial<typeof context>) => {
+			context = { ...context, ...next };
+		},
 		advance: (ms: number) => {
 			now += ms;
 		},
@@ -223,4 +227,30 @@ test('size reports, the page leaving and the activation answer reach the host', 
 	assert.deepEqual(h.activations, [[id, false]]);
 	await h.send({ terminayProxy: { type: 'view-gone' } });
 	assert.equal(h.gone(), 1);
+});
+
+test("the page is told when the banner's width and edge change, once per change, and only after it initialised", async () => {
+	const h = harness();
+	h.bridge.contextChanged();
+	assert.equal(h.posted.length, 0, 'nothing before the page initialised');
+	await h.send(rpc('1', 'ui/initialize'));
+	await h.send({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} });
+	h.posted.length = 0;
+	h.bridge.contextChanged();
+	assert.equal(h.posted.length, 0, 'an unchanged context is not repeated');
+	// On a phone the page narrows and the banner's gutter with it.
+	h.setContext({ width: 358, variables: { '--color-text-primary': '#fff', '--tds-g': '16px' } });
+	h.bridge.contextChanged();
+	h.bridge.contextChanged();
+	assert.equal(h.posted.length, 1);
+	const message = h.posted[0] as {
+		method: string;
+		params: {
+			styles: { variables: Record<string, string> };
+			containerDimensions: { width: number };
+		};
+	};
+	assert.equal(message.method, 'ui/notifications/host-context-changed');
+	assert.equal(message.params.styles.variables['--tds-g'], '16px');
+	assert.deepEqual(message.params.containerDimensions, { width: 358 });
 });

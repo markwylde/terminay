@@ -2,7 +2,7 @@
  * The Command Bar: one box for running a command or going somewhere.
  *
  * It lists built-in commands and saved macros, and — once something is typed —
- * places: Home's sections and every project, tab, agent, and automation the
+ * places: Home's sections and every project, tab, agent, bot, and automation the
  * window can reach. A project draws it with that project's commands; with Home
  * in front, or no project at all, the workspace view draws it with the commands
  * that are its own. Both draw the same dialog and move through it the same way.
@@ -11,6 +11,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import {
 	Bot,
+	BotMessageSquare,
 	FolderClosed,
 	House,
 	LayoutList,
@@ -28,6 +29,7 @@ import {
 } from 'react';
 import {
 	HOME_SEARCH_KIND_LABELS,
+	HOME_SEARCH_KIND_ORDER,
 	type HomeSearchResult,
 	type HomeSearchResultKind,
 } from './homeSearchModel.ts';
@@ -55,7 +57,7 @@ const GROUP_ORDER: readonly string[] = [
 	'Workspace',
 	'Macros',
 	'Workflows',
-	...Object.values(HOME_SEARCH_KIND_LABELS),
+	...HOME_SEARCH_KIND_ORDER.map((kind) => HOME_SEARCH_KIND_LABELS[kind]),
 ];
 
 export type CommandBarGroup = Readonly<{
@@ -261,6 +263,7 @@ export function filterCommandBarItems(
 const PLACE_ICONS: Readonly<Record<HomeSearchResultKind, ReactNode>> = {
 	agent: <Bot size={18} strokeWidth={2.1} />,
 	automation: <Workflow size={18} strokeWidth={2.1} />,
+	bot: <BotMessageSquare size={18} strokeWidth={2.1} />,
 	panel: <SquareTerminal size={18} strokeWidth={2.1} />,
 	project: <FolderClosed size={18} strokeWidth={2.1} />,
 	section: <House size={18} strokeWidth={2.1} />,
