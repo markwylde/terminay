@@ -5,6 +5,7 @@ import {
 	connectionMetricsEnabledFrom,
 } from './connectionMetrics/index.js';
 import {
+	BOT_BOOKMARK_EVENT,
 	CONNECTION_METRICS_CAPABILITY,
 	FEATURE_CAPABILITIES,
 	LANGUAGE_CAPABILITY,
@@ -2067,6 +2068,9 @@ export function createServerCoreComposition(
 	}) =>
 		eventJournal.publishTransient('bots.messages.changed', { botId, sequence });
 	options.bots?.on('messages-changed', botMessagesChanged);
+	const botBookmarksChanged = ({ botId }: { botId: string }) =>
+		eventJournal.publishTransient(BOT_BOOKMARK_EVENT, { botId });
+	options.bots?.on('bookmarks-changed', botBookmarksChanged);
 	const botEngineChanged = ({ revision }: { revision: number }) => {
 		eventJournal.publishTransient('bots.engine.changed', { revision });
 	};
@@ -2567,6 +2571,7 @@ export function createServerCoreComposition(
 				options.bots?.off('changed', botChanged);
 				options.bots?.off('reordered', botsReordered);
 				options.bots?.off('messages-changed', botMessagesChanged);
+				options.bots?.off('bookmarks-changed', botBookmarksChanged);
 				options.bots?.off('engine-changed', botEngineChanged);
 				await options.bots?.shutdown();
 			});
@@ -3003,7 +3008,8 @@ function uniqueCapabilities(
 					((capability !== FEATURE_CAPABILITIES.bots &&
 						capability !== FEATURE_CAPABILITIES.botSources &&
 						capability !== FEATURE_CAPABILITIES.botOrder &&
-						capability !== FEATURE_CAPABILITIES.botMessageSearch) ||
+						capability !== FEATURE_CAPABILITIES.botMessageSearch &&
+						capability !== FEATURE_CAPABILITIES.botBookmarks) ||
 						options.bots !== undefined),
 			),
 			...(options.serverDesktop === undefined
@@ -3047,6 +3053,7 @@ function uniqueCapabilities(
 						FEATURE_CAPABILITIES.botSources,
 						FEATURE_CAPABILITIES.botOrder,
 						FEATURE_CAPABILITIES.botMessageSearch,
+						FEATURE_CAPABILITIES.botBookmarks,
 					]),
 			...(options.macros === undefined ? [] : [FEATURE_CAPABILITIES.macros]),
 			...(options.workflows === undefined

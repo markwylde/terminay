@@ -11,6 +11,7 @@ import {
 } from '@terminay/design-system';
 import type { BotProfile, BotSessionRecord } from '@terminay/protocol';
 import {
+	Bookmark,
 	Brain,
 	FolderOpen,
 	History,
@@ -44,7 +45,10 @@ export function BotContextRail({
 	visible,
 	onConfigure,
 	onExecution,
+	bookmarks,
 }: {
+	/** How many bookmarks the bot has; undefined when its server keeps none. */
+	bookmarks?: number;
 	server: ServerBots;
 	bot: BotProfile;
 	sessions: readonly BotSessionRecord[];
@@ -219,6 +223,16 @@ export function BotContextRail({
 						end="next"
 						onPress={() => onConfigure('memories')}
 					/>
+					{bookmarks === undefined ? null : (
+						<Row
+							mark={<Icon of={Bookmark} />}
+							title="Bookmarks"
+							value={bookmarks > 0 ? String(bookmarks) : undefined}
+							end="next"
+							onPress={() => onConfigure('bookmarks')}
+							data-terminay-bot-rail-bookmarks={String(bookmarks)}
+						/>
+					)}
 					<Row
 						mark={<Icon of={Zap} />}
 						title="Triggers"

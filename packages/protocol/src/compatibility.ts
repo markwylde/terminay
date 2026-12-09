@@ -30,6 +30,9 @@ export const FEATURE_CAPABILITIES = Object.freeze({
 	/** A server searches every bot's message log in one bounded query,
 	 * `bots.messages.search` (ADR-0191). */
 	botMessageSearch: 'bots.messages.search.v1',
+	/** A server keeps the user's bookmarks of bot messages and threads
+	 * (bot-bookmarks). */
+	botBookmarks: 'bots.bookmarks.v1',
 	/** Server-owned MCP permission approvals answered inline by clients. */
 	mcpApprovals: 'mcp-approvals.v1',
 	/** Server-owned app windows shown beside the terminal that opened them. */
@@ -131,6 +134,7 @@ export const CLIENT_SERVER_COMPATIBILITY: ServerCompatibilityRequirements =
 			FEATURE_CAPABILITIES.botSources,
 			FEATURE_CAPABILITIES.botOrder,
 			FEATURE_CAPABILITIES.botMessageSearch,
+			FEATURE_CAPABILITIES.botBookmarks,
 			FEATURE_CAPABILITIES.mcpApprovals,
 			FEATURE_CAPABILITIES.appWindows,
 			FEATURE_CAPABILITIES.appWindowMirror,

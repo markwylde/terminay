@@ -57,12 +57,14 @@ export function BotThreadPanel({
 	onSignIn,
 	bots,
 	menuOpenKey,
-	focusReplyId,
+	bookmarks,
+	focusReply,
 	onReplyFocused,
 }: Readonly<{
-	/** A reply to bring into view and highlight, loading older replies to find it. */
-	focusReplyId?: string;
-	/** The reply was shown, or could not be found. */
+	/** Each bookmarked message's mark label, by message id (bot-bookmarks). */
+	bookmarks?: ReadonlyMap<string, string>;
+	/** A reply to load, scroll into view and highlight; cleared once done. */
+	focusReply?: Readonly<{ id: string; nonce: number }>;
 	onReplyFocused?: () => void;
 	/** The message whose menu is open. */
 	menuOpenKey?: string;
@@ -319,40 +321,39 @@ export function BotThreadPanel({
 		},
 		[upsert],
 	);
-	// Bring a reply a search result named into view: load older replies until
-	// the panel holds it, then centre and highlight it as Chat does.
-	const repliesRef = useRef(replies);
-	repliesRef.current = replies;
-	const olderRef = useRef(older);
-	olderRef.current = older;
-	const replyFocusDone = useRef(onReplyFocused);
-	replyFocusDone.current = onReplyFocused;
+	// Bring a requested reply into view: load older pages until one holds it,
+	// stop following the end, then centre and highlight it (bot-bookmarks).
+	const replyDone = useRef(onReplyFocused);
+	replyDone.current = onReplyFocused;
+	const loadedReplies = useRef(replies);
+	loadedReplies.current = replies;
+	const olderReplies = useRef(older);
+	olderReplies.current = older;
 	const [revealReply, setRevealReply] = useState<string>();
 	useEffect(() => {
-		if (focusReplyId === undefined || loading) return;
-		const id = focusReplyId;
-		const view = generation.current;
+		if (focusReply === undefined || loading) return;
+		const id = focusReply.id;
 		let live = true;
-		const current = () => live && view === generation.current;
+		pinned.current = false;
 		(async () => {
-			let cursor = olderRef.current;
-			while (!repliesRef.current.has(id) && cursor) {
+			let cursor = olderReplies.current;
+			while (!loadedReplies.current.has(id) && cursor) {
 				const page = await fetchOlder(cursor);
-				if (!current()) return;
+				if (!live) return;
 				applyOlder(page);
 				if (page.details.some((m) => m.id === id)) break;
 				cursor = page.next;
 			}
-			if (current()) setRevealReply(id);
-		})().catch(() => {
-			if (!current()) return;
-			setError('Older replies could not be loaded.');
-			replyFocusDone.current?.();
+			if (live) setRevealReply(id);
+		})().catch((cause: unknown) => {
+			if (!live) return;
+			setError(refusalText(cause));
+			replyDone.current?.();
 		});
 		return () => {
 			live = false;
 		};
-	}, [focusReplyId, loading, fetchOlder, applyOlder]);
+	}, [focusReply, loading, fetchOlder, applyOlder]);
 	useEffect(() => {
 		if (revealReply === undefined) return;
 		setRevealReply(undefined);
@@ -364,8 +365,8 @@ export function BotThreadPanel({
 			element.scrollIntoView({ block: 'center' });
 			element.classList.add('bots-msg--focus');
 			setTimeout(() => element.classList.remove('bots-msg--focus'), 2000);
-		}
-		replyFocusDone.current?.();
+		} else setError('That message no longer exists.');
+		replyDone.current?.();
 	}, [revealReply]);
 	const history = useOlderHistory({
 		scroller,
@@ -458,6 +459,7 @@ export function BotThreadPanel({
 				{root ? (
 					<div className="bots-thread__root">
 						<BotTranscript
+							bookmarks={bookmarks}
 							items={rootItems}
 							messageTimes={times}
 							fromBanner={rootFromBanner}
@@ -489,6 +491,7 @@ export function BotThreadPanel({
 					<p className="bots-faint">Loading replies…</p>
 				) : null}
 				<BotTranscript
+					bookmarks={bookmarks}
 					items={items}
 					messageTimes={times}
 					meta={replies}

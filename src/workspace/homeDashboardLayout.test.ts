@@ -170,3 +170,12 @@ test('a failed save drops unconfirmed edits and reports the failure', async () =
 	queue.settle({ widgets: [{ id: 'tabs', size: 'small', hidden: false }] });
 	assert.equal(queue.snapshot().failed, false);
 });
+
+test('the Bookmarks widget is shown by default, small, after Bot sessions', () => {
+	const resolved = resolveLayout(EMPTY);
+	const order = ids(resolved);
+	assert.equal(order.indexOf('bookmarks'), order.indexOf('bot-sessions') + 1);
+	const bookmarks = resolved.find((item) => item.id === 'bookmarks');
+	assert.equal(bookmarks?.size, 'small');
+	assert.equal(bookmarks?.hidden, false);
+});

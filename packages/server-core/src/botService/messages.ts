@@ -10,7 +10,10 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import {
+	BOT_BOOKMARK_LIST_MAX,
+	BOT_BOOKMARKS_PER_BOT,
 	BOT_MESSAGE_UPLOAD_LIMITS,
+	type BotBookmark,
 	type BotMessage,
 	type BotMessageActivity,
 	type BotMessageAttachment,
@@ -26,12 +29,13 @@ import {
 	type BotThreadSummary,
 	botAttachmentLimit,
 	botAttachmentType,
+	botAttachmentOnlyExcerpt,
+	botBookmarkExcerpt,
 	botEnvironmentId,
 	botMessageActivity,
 	botMessageOrigin,
-	isBotAudioMime,
 	isBotImageMime,
-	isBotVideoMime,
+	normalizeBotBookmarkName,
 } from '@terminay/protocol';
 import {
 	loadCanonicalStateSync,
@@ -74,6 +78,36 @@ interface State {
 	acknowledged?: number;
 	/** When history was last cleared; nothing older may be re-posted. */
 	clearedAt?: number;
+	/**
+	 * The user's bookmarks of messages in this log (bot-bookmarks). Never part
+	 * of a runtime event or anything a bot reads. Missing means none.
+	 */
+	bookmarks?: StoredBookmark[];
+}
+/** A bookmark as kept in the state file; the rest is derived when listed. */
+interface StoredBookmark {
+	messageId: string;
+	threadId?: string;
+	name: string;
+	createdAt: number;
+	updatedAt: number;
+}
+function storedBookmark(value: unknown): StoredBookmark {
+	const b = object(value);
+	if (
+		typeof b.messageId !== 'string' ||
+		!/^[a-f0-9]{24}$/.test(b.messageId) ||
+		(b.threadId !== undefined &&
+			(typeof b.threadId !== 'string' || !/^[a-f0-9]{24}$/.test(b.threadId))) ||
+		typeof b.name !== 'string' ||
+		normalizeBotBookmarkName(b.name) !== b.name ||
+		!Number.isSafeInteger(b.createdAt) ||
+		(b.createdAt as number) < 0 ||
+		!Number.isSafeInteger(b.updatedAt) ||
+		(b.updatedAt as number) < 0
+	)
+		throw new Error('Invalid stored bookmark');
+	return b as unknown as StoredBookmark;
 }
 
 /** One bot's unacknowledged posts, as its notification shows them. */
@@ -84,21 +118,16 @@ export interface BotUnacknowledgedPosts {
 	readonly throughSequence: number;
 }
 
-/** What a notification says of a post with images and no text. */
-export const BOT_IMAGE_ONLY_EXCERPT = 'Sent an image';
-export const BOT_VIDEO_ONLY_EXCERPT = 'Sent a video';
-export const BOT_AUDIO_ONLY_EXCERPT = 'Sent an audio file';
-export const BOT_FILE_ONLY_EXCERPT = 'Sent a file';
+export {
+	BOT_AUDIO_ONLY_EXCERPT,
+	BOT_FILE_ONLY_EXCERPT,
+	BOT_IMAGE_ONLY_EXCERPT,
+	BOT_VIDEO_ONLY_EXCERPT,
+} from '@terminay/protocol';
 function attachmentOnlyExcerpt(
 	attachments: readonly BotMessageAttachment[],
 ): string {
-	if (attachments.every((a) => isBotImageMime(a.mime)))
-		return BOT_IMAGE_ONLY_EXCERPT;
-	if (attachments.every((a) => isBotVideoMime(a.mime)))
-		return BOT_VIDEO_ONLY_EXCERPT;
-	return attachments.every((a) => isBotAudioMime(a.mime))
-		? BOT_AUDIO_ONLY_EXCERPT
-		: BOT_FILE_ONLY_EXCERPT;
+	return botAttachmentOnlyExcerpt(attachments.map((a) => a.mime));
 }
 const EXCERPT_CHARS = 280;
 interface Cursor {
@@ -245,9 +274,20 @@ function parse(value: unknown): State {
 		(d.acknowledged !== undefined &&
 			(!Number.isSafeInteger(d.acknowledged) ||
 				(d.acknowledged as number) < 0)) ||
-		(d.clearedAt !== undefined && !Number.isSafeInteger(d.clearedAt))
+		(d.clearedAt !== undefined && !Number.isSafeInteger(d.clearedAt)) ||
+		(d.bookmarks !== undefined && !Array.isArray(d.bookmarks))
 	)
 		throw new BotError('state_unreadable', 'Invalid bot communication state');
+	// A malformed bookmark is dropped, never allowed to make the log unreadable.
+	if (Array.isArray(d.bookmarks))
+		d.bookmarks = d.bookmarks.filter((raw) => {
+			try {
+				storedBookmark(raw);
+				return true;
+			} catch {
+				return false;
+			}
+		});
 	for (const raw of d.rows) {
 		const r = object(raw);
 		id(r.id);
@@ -280,6 +320,8 @@ function parse(value: unknown): State {
  * Atomic snapshots are bounded to 16 MiB, including revision history. */
 export class BotMessageStore extends EventEmitter {
 	private states = new Map<string, State>();
+	/** What each bot's bookmark list last showed, to emit only on a change. */
+	private bookmarkShown = new Map<string, string>();
 	/** In memory: a restart drops staging, and load prunes the orphaned blobs. */
 	private staging = new Map<string, Map<string, Staged>>();
 	constructor(
@@ -321,15 +363,39 @@ export class BotMessageStore extends EventEmitter {
 				JSON.stringify(s),
 				{ mode: 0o600 },
 			);
+		// A bookmark whose message is gone, which a build without bookmarks
+		// can leave behind, is dropped on load without announcing anything.
+		if (s.bookmarks?.length) {
+			const live = new Set(this.latest(s).map((r) => r.id));
+			const kept = s.bookmarks.filter((b) => live.has(b.messageId));
+			if (kept.length !== s.bookmarks.length) {
+				s = { ...s, bookmarks: kept };
+				writeFileDurablySync(
+					join(directory, 'messages.json'),
+					JSON.stringify(s),
+					{ keepPrevious: true, mode: 0o600 },
+				);
+			}
+		}
 		this.states.set(botId, s);
+		this.bookmarkShown.set(botId, this.bookmarkSignature(botId, s));
 		if (loaded) this.pruneAttachments(botId);
 		return s;
 	}
 	private save(
 		botId: string,
 		next: State,
-		event: 'changed' | 'acknowledged' = 'changed',
+		event: 'changed' | 'acknowledged' | 'bookmarks' = 'changed',
 	): void {
+		// A bookmark never outlives its message: whatever removed the message
+		// removes its bookmark in the same write.
+		if (next.bookmarks?.length) {
+			const live = new Set(this.latest(next).map((r) => r.id));
+			next = {
+				...next,
+				bookmarks: next.bookmarks.filter((b) => live.has(b.messageId)),
+			};
+		}
 		const bytes = JSON.stringify(next);
 		if (Buffer.byteLength(bytes) > STATE_BYTES)
 			throw new BotError(
@@ -341,7 +407,12 @@ export class BotMessageStore extends EventEmitter {
 			mode: 0o600,
 		});
 		this.states.set(botId, next);
-		this.emit(event, botId);
+		if (event !== 'bookmarks') this.emit(event, botId);
+		const shown = this.bookmarkSignature(botId, next);
+		if (event === 'bookmarks' || shown !== this.bookmarkShown.get(botId)) {
+			this.bookmarkShown.set(botId, shown);
+			this.emit('bookmarks', botId);
+		}
 	}
 	private change(
 		s: State,
@@ -524,7 +595,10 @@ export class BotMessageStore extends EventEmitter {
 		text(body, 65536, 'message', true);
 		if (threadId !== undefined) id(threadId);
 		const { authorBotId, mentions, mentionsOverflow, origin } = provenance;
-		if (origin !== undefined && (author !== 'user' || !botMessageOrigin(origin)))
+		if (
+			origin !== undefined &&
+			(author !== 'user' || !botMessageOrigin(origin))
+		)
 			throw new BotError('validation', 'Invalid message origin');
 		if (
 			(authorBotId !== undefined &&
@@ -905,6 +979,7 @@ export class BotMessageStore extends EventEmitter {
 			events: [],
 			imported: true,
 			clearedAt: at,
+			bookmarks: [],
 		};
 		this.change(next, 'messages.cleared', botId, 1);
 		this.save(botId, next);
@@ -918,7 +993,12 @@ export class BotMessageStore extends EventEmitter {
 	 * Record a change that lives outside the message log, such as the bot's
 	 * banner, so that clients and executions following events see it.
 	 */
-	recordEvent(botId: string, type: string, subjectId: string, revision: number): void {
+	recordEvent(
+		botId: string,
+		type: string,
+		subjectId: string,
+		revision: number,
+	): void {
 		const next = structuredClone(this.state(botId));
 		this.change(next, type, subjectId, revision);
 		this.save(botId, next);
@@ -926,8 +1006,147 @@ export class BotMessageStore extends EventEmitter {
 	removeBot(botId: string): void {
 		this.states.delete(botId);
 		this.staging.delete(botId);
+		this.bookmarkShown.delete(botId);
 		rmSync(this.directory(botId), { recursive: true, force: true });
 		this.emit('removed', botId);
+		this.emit('bookmarks', botId);
+	}
+	/** What a bot's bookmark list shows, as a string to compare. */
+	private bookmarkSignature(botId: string, s: State): string {
+		return s.bookmarks?.length
+			? JSON.stringify(this.bookmarkItems(botId, s))
+			: '';
+	}
+	/** A bot's bookmarks as clients see them, most recently made first. */
+	private bookmarkItems(botId: string, s: State): BotBookmark[] {
+		if (!s.bookmarks?.length) return [];
+		const rows = this.latest(s);
+		const byId = new Map(rows.map((r) => [r.id, r]));
+		const threads = this.threads(rows);
+		const items: BotBookmark[] = [];
+		for (const b of s.bookmarks) {
+			const row = byId.get(b.messageId);
+			if (!row) continue;
+			items.push({
+				botId,
+				messageId: b.messageId,
+				...(row.threadId ? { threadId: row.threadId } : {}),
+				name: b.name,
+				excerpt: row.text.trim()
+					? botBookmarkExcerpt(row.text)
+					: row.attachments.length
+						? attachmentOnlyExcerpt(row.attachments)
+						: '',
+				author: row.author,
+				...(row.authorBotId ? { authorBotId: row.authorBotId } : {}),
+				thread: !row.threadId && (threads.get(row.id)?.replyCount ?? 0) > 0,
+				postedAt: row.createdAt,
+				createdAt: b.createdAt,
+				updatedAt: b.updatedAt,
+			});
+		}
+		return items.sort(
+			(a, b) =>
+				b.createdAt - a.createdAt || (a.messageId < b.messageId ? -1 : 1),
+		);
+	}
+	/** Whether this bot has message state on disk, without creating it. */
+	hasState(botId: string): boolean {
+		return (
+			this.states.has(botId) ||
+			existsSync(join(this.directory(botId), 'messages.json'))
+		);
+	}
+	/** One bot's bookmarks, most recently made first. */
+	bookmarks(botId: string): BotBookmark[] {
+		return this.bookmarkItems(botId, this.state(botId));
+	}
+	/**
+	 * The bookmarks of these bots, most recently made first, bounded. A bot
+	 * that has never had a message is skipped without creating its state.
+	 */
+	allBookmarks(botIds: readonly string[]): {
+		items: BotBookmark[];
+		truncated: boolean;
+	} {
+		const all = botIds
+			.filter((botId) => this.hasState(botId))
+			.flatMap((botId) => this.bookmarks(botId))
+			.sort(
+				(a, b) =>
+					b.createdAt - a.createdAt ||
+					(a.botId < b.botId ? -1 : a.botId > b.botId ? 1 : 0) ||
+					(a.messageId < b.messageId ? -1 : 1),
+			);
+		return {
+			items: all.slice(0, BOT_BOOKMARK_LIST_MAX),
+			truncated: all.length > BOT_BOOKMARK_LIST_MAX,
+		};
+	}
+	/**
+	 * Bookmark a message, or rename its bookmark. The name is normalised; an
+	 * empty one leaves the bookmark unnamed. Refuses action entries, messages
+	 * the log does not hold, invalid names and a bookmark past the limit.
+	 */
+	setBookmark(botId: string, messageId: string, name: unknown): BotBookmark {
+		id(messageId);
+		// A bot without a message log holds no message: never create one here.
+		if (!this.hasState(botId))
+			throw new BotError('not_found', 'Message not found');
+		const s = this.state(botId);
+		const row = this.row(s, messageId);
+		if (row.activity !== undefined)
+			throw new BotError(
+				'validation',
+				'A recorded Terminay action cannot be bookmarked',
+			);
+		const normalized = normalizeBotBookmarkName(name);
+		if (normalized === undefined)
+			throw new BotError(
+				'validation',
+				typeof name === 'string' && !name.includes('\0')
+					? 'Bookmark name is too long; use at most 80 characters'
+					: 'Invalid bookmark name',
+			);
+		const bookmarks = [...(s.bookmarks ?? [])];
+		const at = this.now();
+		const index = bookmarks.findIndex((b) => b.messageId === messageId);
+		if (index >= 0) {
+			const current = bookmarks[index]!;
+			if (current.name === normalized)
+				return this.bookmarks(botId).find((b) => b.messageId === messageId)!;
+			bookmarks[index] = { ...current, name: normalized, updatedAt: at };
+		} else {
+			if (bookmarks.length >= BOT_BOOKMARKS_PER_BOT)
+				throw new BotError(
+					'resource',
+					`This bot has reached ${BOT_BOOKMARKS_PER_BOT} bookmarks; remove one first`,
+				);
+			bookmarks.push({
+				messageId,
+				...(row.threadId ? { threadId: row.threadId } : {}),
+				name: normalized,
+				createdAt: at,
+				updatedAt: at,
+			});
+		}
+		this.save(botId, { ...structuredClone(s), bookmarks }, 'bookmarks');
+		return this.bookmarks(botId).find((b) => b.messageId === messageId)!;
+	}
+	/** Remove a message's bookmark; one that does not exist changes nothing. */
+	removeBookmark(botId: string, messageId: string): void {
+		id(messageId);
+		if (!this.hasState(botId)) return;
+		const s = this.state(botId);
+		if (!s.bookmarks?.some((b) => b.messageId === messageId)) return;
+		this.save(
+			botId,
+			{
+				...structuredClone(s),
+				bookmarks: s.bookmarks.filter((b) => b.messageId !== messageId),
+			},
+			'bookmarks',
+		);
 	}
 	/** Posts in the log, leaving action entries out: all, last hour, last day. */
 	counts(botId: string, now: number): BotMessageCounts {

@@ -29,6 +29,7 @@ const DEFAULT_ORDER = [
 	'notifications',
 	'projects',
 	'bot-sessions',
+	'bookmarks',
 	'automations',
 	'recordings',
 ];

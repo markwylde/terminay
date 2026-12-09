@@ -7301,3 +7301,265 @@ test('the bot menu clears every unread, stops every session, and offers Clear ch
 		await page.close();
 	}
 });
+
+// bot-bookmarks: the message menu bookmarks, renames and removes, the mark
+// shows it, and the Bookmarks place lists it.
+function bookmarkChat() {
+	return TAB({
+		messages: {
+			[BIRD]: [
+				{ author: 'user', text: 'When do we ship?' },
+				{ author: 'bot', text: 'Deploy notes for Friday: tag, build, announce.' },
+			],
+		},
+		bookmarks: [],
+	});
+}
+
+async function messageMenu(page, id) {
+	const row = page.locator(`.bots-msgs [data-terminay-bot-row="${id}"]`);
+	await row.waitFor();
+	await row.hover();
+	await row
+		.locator('[data-terminay-bot-toolbar]')
+		.getByRole('button', { name: 'More actions' })
+		.click();
+	const menu = page.locator('.context-menu--joined');
+	await menu.waitFor();
+	return menu;
+}
+
+test('a message is bookmarked, renamed and removed from its menu, and marked while bookmarked', async () => {
+	const page = await open(bookmarkChat());
+	try {
+		let menu = await messageMenu(page, 'm2');
+		assert.deepEqual(
+			await menu.locator('.context-menu__item').allTextContents(),
+			['Quote', 'Reply in thread', 'Bookmark…', 'Edit message', 'Delete message'],
+		);
+		await menu.getByText('Bookmark…').click();
+		const dialog = page.locator('[data-terminay-bot-bookmark-dialog="create"]');
+		await dialog.waitFor();
+		assert.equal(await dialog.getByRole('heading').textContent(), 'Bookmark message');
+		const name = dialog.locator('[data-terminay-bot-bookmark-name]');
+		assert.equal(
+			await name.getAttribute('placeholder'),
+			'Deploy notes for Friday: tag, build, announce.',
+		);
+		assert.deepEqual(
+			await dialog.locator('.tds-dialog-actions button').allTextContents(),
+			['Cancel', 'Bookmark'],
+		);
+		await shot(page, 'bookmark-dialog');
+		// Too long a name is refused in the dialog, which stays open.
+		await name.fill('x'.repeat(81));
+		await name.press('Enter');
+		await dialog.getByText('Bookmark name is too long; use at most 80 characters').waitFor();
+		await name.fill('  Friday   deploy ');
+		await name.press('Enter');
+		await dialog.waitFor({ state: 'detached' });
+		const mark = page.locator(
+			'.bots-msgs [data-terminay-bot-row="m2"] [data-terminay-bot-bookmark]',
+		);
+		await mark.waitFor();
+		assert.equal(await mark.getAttribute('aria-label'), 'Bookmarked: Friday deploy');
+		const saved = await page.evaluate(() => window.__bookmarks());
+		assert.equal(saved.length, 1);
+		assert.equal(saved[0].name, 'Friday deploy');
+		await shot(page, 'bookmark-mark');
+
+		// Bookmarked: Rename and Remove take Bookmark's place.
+		menu = await messageMenu(page, 'm2');
+		assert.deepEqual(
+			await menu.locator('.context-menu__item').allTextContents(),
+			[
+				'Quote',
+				'Reply in thread',
+				'Rename bookmark…',
+				'Remove bookmark',
+				'Edit message',
+				'Delete message',
+			],
+		);
+		await menu.getByText('Rename bookmark…').click();
+		const rename = page.locator('[data-terminay-bot-bookmark-dialog="rename"]');
+		await rename.waitFor();
+		assert.equal(
+			await rename.locator('[data-terminay-bot-bookmark-name]').inputValue(),
+			'Friday deploy',
+		);
+		// Escape closes only the dialog.
+		await page.keyboard.press('Escape');
+		await rename.waitFor({ state: 'detached' });
+		menu = await messageMenu(page, 'm2');
+		await menu.getByText('Rename bookmark…').click();
+		await rename.locator('[data-terminay-bot-bookmark-name]').fill('');
+		await rename.getByRole('button', { name: 'Save' }).click();
+		await rename.waitFor({ state: 'detached' });
+		await page.waitForFunction(
+			() =>
+				document
+					.querySelector('.bots-msgs [data-terminay-bot-row="m2"] [data-terminay-bot-bookmark]')
+					?.getAttribute('aria-label') === 'Bookmarked',
+		);
+
+		// Remove leaves at once and offers Undo; Undo brings it back untold.
+		menu = await messageMenu(page, 'm2');
+		await menu.getByText('Remove bookmark').click();
+		await mark.waitFor({ state: 'detached' });
+		await page.getByRole('button', { name: 'Undo' }).click();
+		await mark.waitFor();
+		assert.equal((await page.evaluate(() => window.__bookmarks())).length, 1);
+		// The other message offers Bookmark…, and a user's post can be bookmarked too.
+		menu = await messageMenu(page, 'm1');
+		assert.ok((await menu.locator('.context-menu__item').allTextContents()).includes('Bookmark…'));
+		await page.keyboard.press('Escape');
+	} finally {
+		await page.close();
+	}
+});
+
+test('the Bookmarks place lists a bot\'s bookmarks, opens one in Chat and renames from its More menu', async () => {
+	const scenario = bookmarkChat();
+	scenario.bookmarks = [
+		{
+			botId: BIRD,
+			messageId: 'm2',
+			name: 'Friday deploy',
+			excerpt: 'Deploy notes for Friday: tag, build, announce.',
+			author: 'bot',
+			thread: false,
+			postedAt: 0,
+			createdAt: 1,
+			updatedAt: 1,
+		},
+	];
+	const page = await open(scenario);
+	try {
+		// The rail's Shortcuts carry Bookmarks with its count.
+		const rail = page.locator('[data-terminay-bot-rail-bookmarks]');
+		await rail.waitFor();
+		assert.equal(await rail.getAttribute('data-terminay-bot-rail-bookmarks'), '1');
+		await rail.locator('.tds-row-press').click();
+		const panel = page.locator('[data-terminay-bot-panel="bookmarks"]');
+		await panel.waitFor();
+		const row = panel.locator('[data-terminay-bot-bookmark-row="m2"]');
+		await row.waitFor();
+		assert.match(await row.textContent(), /Friday deploy/);
+		assert.match(await row.textContent(), /Deploy notes for Friday/);
+		await shot(page, 'bookmarks-place');
+		await panel.locator('[data-terminay-bot-bookmark-more="m2"]').click();
+		await page.getByRole('menuitem', { name: 'Rename bookmark…' }).click();
+		const rename = page.locator('[data-terminay-bot-bookmark-dialog="rename"]');
+		await rename.locator('[data-terminay-bot-bookmark-name]').fill('Ship day');
+		await rename.getByRole('button', { name: 'Save' }).click();
+		await row.getByText('Ship day').waitFor();
+		// A row opens its message in Chat, highlighted.
+		await row.locator('.tds-row-press').click();
+		await page.locator('.bots-msgs [data-terminay-message-key="m2"].bots-msg--focus').waitFor();
+	} finally {
+		await page.close();
+	}
+});
+
+test('a server that does not keep bookmarks offers no bookmark controls', async () => {
+	const scenario = bookmarkChat();
+	delete scenario.bookmarks;
+	const page = await open(scenario);
+	try {
+		const menu = await messageMenu(page, 'm2');
+		const items = await menu.locator('.context-menu__item').allTextContents();
+		assert.ok(!items.some((item) => /bookmark/i.test(item)));
+		await page.keyboard.press('Escape');
+		assert.equal(await page.locator('[data-terminay-bot-rail-bookmarks]').count(), 0);
+	} finally {
+		await page.close();
+	}
+});
+
+test('opening a reply bookmark opens its thread, loads older replies and highlights it; a thread bookmark opens its thread; a gone message says so', async () => {
+	// m1 is a root with 40 replies (m2–m41): the panel's first page holds the
+	// last 25, so m2 needs older pages.
+	const rows = [
+		{
+			author: 'user',
+			text: 'Release plan',
+			thread: {
+				replyCount: 40,
+				lastReplyAt: 0,
+				lastReplySequence: 41,
+				lastBotReplySequence: 41,
+				authors: ['bot'],
+			},
+		},
+	];
+	for (let index = 0; index < 40; index += 1)
+		rows.push({ author: 'bot', threadId: 'm1', text: `Step ${index + 1}` });
+	const at = (messageId, extra = {}) => ({
+		botId: BIRD,
+		messageId,
+		name: '',
+		excerpt: messageId === 'm1' ? 'Release plan' : 'Step 1',
+		author: messageId === 'm1' ? 'user' : 'bot',
+		thread: false,
+		postedAt: 0,
+		createdAt: 1,
+		updatedAt: 1,
+		...extra,
+	});
+	const page = await open(
+		TAB({
+			messages: { [BIRD]: rows },
+			bookmarks: [
+				at('m2', { threadId: 'm1', name: 'First step', createdAt: 3 }),
+				at('m1', { thread: true, createdAt: 2 }),
+				at('m99', { excerpt: 'Gone', createdAt: 1 }),
+			],
+		}),
+	);
+	try {
+		const place = async () => {
+			await page.locator('[data-terminay-bot-rail-bookmarks] .tds-row-press').click();
+			await page.locator('[data-terminay-bot-panel="bookmarks"]').waitFor();
+		};
+		await place();
+		await page
+			.locator('[data-terminay-bot-bookmark-row="m2"] .tds-row-press')
+			.click();
+		const panel = page.locator('[data-terminay-bot-thread="m1"]');
+		await panel.waitFor();
+		await panel
+			.locator('[data-terminay-message-key="m2"].bots-msg--focus')
+			.waitFor();
+		// The reply's mark shows in the panel too.
+		assert.equal(
+			await panel
+				.locator('[data-terminay-bot-bookmark][aria-label="Bookmarked: First step"]')
+				.count(),
+			1,
+		);
+		await shot(page, 'bookmark-open-reply');
+		await page.keyboard.press('Escape');
+		await panel.waitFor({ state: 'detached' });
+
+		await place();
+		await page
+			.locator('[data-terminay-bot-bookmark-row="m1"] .tds-row-press')
+			.click();
+		await panel.waitFor();
+		await page
+			.locator('.bots-msgs [data-terminay-message-key="m1"].bots-msg--focus')
+			.waitFor();
+		await page.keyboard.press('Escape');
+		await panel.waitFor({ state: 'detached' });
+
+		// A bookmark whose message has gone brings Chat forward and says so.
+		await place();
+		await page
+			.locator('[data-terminay-bot-bookmark-row="m99"] .tds-row-press')
+			.click();
+		await page.getByText('That message no longer exists.').waitFor();
+	} finally {
+		await page.close();
+	}
+});

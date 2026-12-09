@@ -62,7 +62,9 @@ import {
 	useReducer,
 	useRef,
 	useState,
+	useSyncExternalStore,
 } from 'react';
+import { undoableRemovals } from './shared/undoableRemovals';
 import { createPortal } from 'react-dom';
 import {
 	FocusedFileSummary,
@@ -563,6 +565,11 @@ import { BotTab } from './workspace/bots/BotTab';
 import { BotsSection } from './workspace/bots/BotsSection';
 import { BotTabIcon, BotsSidebarList } from './workspace/bots/BotsSidebarList';
 import { requestNewBot } from './workspace/bots/botFocus';
+import {
+	bookmarkTitle,
+	withoutHeldBookmarks,
+} from './workspace/bots/bookmarksModel';
+import { useBotBookmarks } from './workspace/bots/useBotBookmarks';
 import { botEntries, useServerBots } from './workspace/bots/useServerBots';
 import {
 	HomeOverview,
@@ -600,6 +607,7 @@ import {
 import { buildCrossServerDashboardGroups } from './workspace/crossServerRows';
 import {
 	type HomeSearchAutomation,
+	type HomeSearchBookmark,
 	type HomeSearchBot,
 	type HomeSearchResult,
 	searchHome,
@@ -9151,6 +9159,17 @@ function App({
 	);
 	const serverAutomations = useServerAutomations(automationEntries);
 	const serverBots = useServerBots(automationEntries);
+	// Each server's bot bookmarks, for the Command Bar, the Home widget and
+	// each bot's tab (bot-bookmarks).
+	const readBookmarks = useBotBookmarks(serverBots);
+	const heldRemovals = useSyncExternalStore(
+		undoableRemovals.subscribe,
+		undoableRemovals.held,
+	);
+	const serverBookmarks = useMemo(
+		() => withoutHeldBookmarks(readBookmarks, heldRemovals),
+		[readBookmarks, heldRemovals],
+	);
 	// The server decides what a notification is and when it is shown; this
 	// window lists what it published. A server that does not publish them
 	// leaves the window reading terminal activity itself.
@@ -9737,6 +9756,7 @@ function App({
 								pairedDeviceCount: remoteStatus.pairedDeviceCount,
 							},
 				bots: botEntries(serverBots),
+				bookmarks: serverBookmarks,
 				botServers: [...serverBots.values()].map((server) => ({
 					serverId: server.serverId,
 					serverLabel: server.label,
@@ -9758,6 +9778,7 @@ function App({
 			dashboardSources,
 			projectTabSources,
 			remoteStatus,
+			serverBookmarks,
 			serverBots,
 			serverWorkflows,
 			terminalActivityItems.notifications,
@@ -10082,6 +10103,28 @@ function App({
 			})),
 		[serverBots],
 	);
+	// Every bookmark across servers, as places to go: by name and excerpt.
+	const homeSearchBookmarks = useMemo<readonly HomeSearchBookmark[]>(() => {
+		const found: HomeSearchBookmark[] = [];
+		for (const [serverId, connection] of serverBookmarks) {
+			const bots = serverBots.get(serverId)?.bots ?? [];
+			for (const bookmark of connection.items) {
+				const bot = bots.find((each) => each.id === bookmark.botId);
+				if (bot === undefined) continue;
+				found.push({
+					serverId,
+					botId: bookmark.botId,
+					messageId: bookmark.messageId,
+					name: bookmark.name,
+					excerpt: bookmark.excerpt,
+					thread: bookmark.thread,
+					title: bookmarkTitle(bookmark),
+					detail: bookmark.thread ? `${bot.name} · Thread` : bot.name,
+				});
+			}
+		}
+		return found;
+	}, [serverBookmarks, serverBots]);
 	/**
 	 * A dashboard activation on another server is a place to go: bind the
 	 * workspace there first, and let the tab activation land once its projects
@@ -10711,6 +10754,28 @@ function App({
 			projectsRef,
 		],
 	);
+	// A bookmark opens its message in its bot's chat, and a thread bookmark
+	// its thread; a bookmark of a bot since deleted does nothing.
+	const openBookmark = useCallback(
+		(
+			serverId: string,
+			bookmark: Readonly<{ botId: string; messageId: string; thread: boolean }>,
+		) => {
+			const bots = serverBots.get(serverId)?.bots;
+			if (!bots?.some((bot) => bot.id === bookmark.botId)) return;
+			selectHome();
+			openInHome({
+				kind: 'bot',
+				serverId,
+				botId: bookmark.botId,
+				mode: 'chat',
+				messageId: bookmark.messageId,
+				openThread: bookmark.thread,
+				focusNonce: Date.now(),
+			});
+		},
+		[openInHome, selectHome, serverBots],
+	);
 	// A search result is a place to go: it opens the thing it names, exactly
 	// as activating it in the Tabs or Automations section would.
 	const chooseHomeSearchResult = useCallback(
@@ -10735,6 +10800,9 @@ function App({
 						botId: result.botId,
 					});
 					return;
+				case 'bookmark':
+					openBookmark(result.serverId, result);
+					return;
 				case 'automation':
 					openAutomationsFromOverview({
 						kind: 'automation',
@@ -10748,6 +10816,7 @@ function App({
 			activateDashboardAgent,
 			activateDashboardRow,
 			openAutomationsFromOverview,
+			openBookmark,
 			openHomeSection,
 			openInHome,
 			selectHome,
@@ -10771,7 +10840,13 @@ function App({
 	const searchPlaces = useCallback(
 		(query: string) =>
 			commandBarPlaceItems(
-				searchHome(dashboardGroups, homeSearchAutomations, query, homeSearchBots),
+				searchHome(
+					dashboardGroups,
+					homeSearchAutomations,
+					query,
+					homeSearchBots,
+					homeSearchBookmarks,
+				),
 				chooseHomeSearchResult,
 				placeServerLabels,
 			),
@@ -10779,6 +10854,7 @@ function App({
 			chooseHomeSearchResult,
 			dashboardGroups,
 			homeSearchAutomations,
+			homeSearchBookmarks,
 			homeSearchBots,
 			placeServerLabels,
 		],
@@ -11083,6 +11159,7 @@ function App({
 				// tab on that session.
 				openInHome({ kind: 'bot', serverId, botId, sessionId });
 			},
+			onOpenBookmark: openBookmark,
 			onActivateNotification: activateTerminalFromOverview,
 			onDismissNotification: dismissNotification,
 			onDismissAllNotifications: dismissAllNotifications,
@@ -11129,6 +11206,7 @@ function App({
 			dismissNotification,
 			isMac,
 			openAutomationsFromOverview,
+			openBookmark,
 			openHomeSection,
 			openInHome,
 			selectHome,
