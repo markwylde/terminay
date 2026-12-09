@@ -22,7 +22,6 @@ import { BotEngineSettings } from '../src/workspace/bots/BotEngineSummary';
 import { BotsSection } from '../src/workspace/bots/BotsSection';
 import { BotsSidebarList } from '../src/workspace/bots/BotsSidebarList';
 import { BotTab } from '../src/workspace/bots/BotTab';
-import { useBotBookmarks } from '../src/workspace/bots/useBotBookmarks';
 import { requestBotFocus } from '../src/workspace/bots/botFocus';
 import {
 	type BotTabHost,
@@ -1013,7 +1012,6 @@ function Harness() {
 		...makeServer(sessions, revision),
 		...connection,
 	} as ServerBots;
-	const bookmarks = useBotBookmarks(new Map([['local', server]]));
 	const host: BotTabHost = {
 		// Home would bring the bot's chat or settings tab forward; the harness
 		// shows one tab, so it switches that tab's view and passes the request on.
@@ -1055,7 +1053,6 @@ function Harness() {
 					botId={scenario.bots[0]?.id ?? ''}
 					view={tabView}
 					host={host}
-					bookmarks={bookmarks.get('local')}
 				/>
 			)}
 		</div>

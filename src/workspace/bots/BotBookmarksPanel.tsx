@@ -47,7 +47,7 @@ export function BotBookmarksPanel({
 	onOpen: (bookmark: BotBookmark) => void;
 }>) {
 	const client = useMemo(() => bookmarkClient(server), [server]);
-	const scope = bookmarkUndoScope(server.serverId, bot.id);
+	const scope = bookmarkUndoScope(server.serverId, bot.id, 'place');
 	const removals = useHeldRemovals(scope);
 	const [renaming, setRenaming] = useState<BotBookmark>();
 	const author = (bookmark: BotBookmark) =>
@@ -131,7 +131,7 @@ export function BotBookmarksPanel({
 																	label: 'Remove bookmark',
 																	onSelect: () =>
 																		removeBookmarkWithUndo(
-																			server.serverId,
+																			scope,
 																			client,
 																			bookmark,
 																		),
@@ -155,7 +155,13 @@ export function BotBookmarksPanel({
 						placeholder={renaming.excerpt}
 						onCancel={() => setRenaming(undefined)}
 						onSave={async (name) => {
-							await saveBookmark(client, bot.id, renaming.messageId, name);
+							await saveBookmark(
+								server.serverId,
+								client,
+								bot.id,
+								renaming.messageId,
+								name,
+							);
 							setRenaming(undefined);
 						}}
 					/>

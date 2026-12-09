@@ -793,10 +793,7 @@ test.describe('Home: Bots', () => {
 		const userMessage = transcript.locator(':scope > .bots-msg').first();
 
 		// Bookmark… sits before Edit message and asks for an optional name.
-		await userMessage
-			.locator('[data-terminay-message-key]')
-			.first()
-			.click({ button: 'right' });
+		await userMessage.click({ button: 'right' });
 		expect(await labels()).toEqual([
 			'Quote',
 			'Reply in thread',

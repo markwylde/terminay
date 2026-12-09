@@ -26,13 +26,12 @@ import {
 	type BotThreadSummary,
 	botAttachmentLimit,
 	botAttachmentType,
+	botAttachmentOnlyExcerpt,
 	botBookmarkExcerpt,
 	botEnvironmentId,
 	botMessageActivity,
 	botMessageOrigin,
-	isBotAudioMime,
 	isBotImageMime,
-	isBotVideoMime,
 	normalizeBotBookmarkName,
 } from '@terminay/protocol';
 import {
@@ -109,21 +108,16 @@ export interface BotUnacknowledgedPosts {
 	readonly throughSequence: number;
 }
 
-/** What a notification says of a post with images and no text. */
-export const BOT_IMAGE_ONLY_EXCERPT = 'Sent an image';
-export const BOT_VIDEO_ONLY_EXCERPT = 'Sent a video';
-export const BOT_AUDIO_ONLY_EXCERPT = 'Sent an audio file';
-export const BOT_FILE_ONLY_EXCERPT = 'Sent a file';
+export {
+	BOT_AUDIO_ONLY_EXCERPT,
+	BOT_FILE_ONLY_EXCERPT,
+	BOT_IMAGE_ONLY_EXCERPT,
+	BOT_VIDEO_ONLY_EXCERPT,
+} from '@terminay/protocol';
 function attachmentOnlyExcerpt(
 	attachments: readonly BotMessageAttachment[],
 ): string {
-	if (attachments.every((a) => isBotImageMime(a.mime)))
-		return BOT_IMAGE_ONLY_EXCERPT;
-	if (attachments.every((a) => isBotVideoMime(a.mime)))
-		return BOT_VIDEO_ONLY_EXCERPT;
-	return attachments.every((a) => isBotAudioMime(a.mime))
-		? BOT_AUDIO_ONLY_EXCERPT
-		: BOT_FILE_ONLY_EXCERPT;
+	return botAttachmentOnlyExcerpt(attachments.map((a) => a.mime));
 }
 const EXCERPT_CHARS = 280;
 interface Cursor {
@@ -225,8 +219,16 @@ function parse(value: unknown): State {
 		(d.bookmarks !== undefined && !Array.isArray(d.bookmarks))
 	)
 		throw new BotError('state_unreadable', 'Invalid bot communication state');
+	// A malformed bookmark is dropped, never allowed to make the log unreadable.
 	if (Array.isArray(d.bookmarks))
-		for (const raw of d.bookmarks) storedBookmark(raw);
+		d.bookmarks = d.bookmarks.filter((raw) => {
+			try {
+				storedBookmark(raw);
+				return true;
+			} catch {
+				return false;
+			}
+		});
 	for (const raw of d.rows) {
 		const r = object(raw);
 		id(r.id);
@@ -990,7 +992,7 @@ export class BotMessageStore extends EventEmitter {
 		);
 	}
 	/** Whether this bot has message state on disk, without creating it. */
-	private hasState(botId: string): boolean {
+	hasState(botId: string): boolean {
 		return (
 			this.states.has(botId) ||
 			existsSync(join(this.directory(botId), 'messages.json'))

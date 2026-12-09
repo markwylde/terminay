@@ -53,8 +53,8 @@ import { BotMemoriesPanel } from './BotMemoriesPanel';
 import { BotProfilePanel } from './BotProfilePanel';
 import { BotSessionsPanel, type SessionsTrigger } from './BotSessionsPanel';
 import { BotTriggersPanel } from './BotTriggersPanel';
+import { useBotBookmarkList } from './useBotBookmarks';
 import {
-	type BookmarkConnection,
 	bookmarksByMessage,
 	bookmarkUndoScope,
 	botBookmarks,
@@ -134,11 +134,8 @@ export function BotTab({
 	view,
 	host,
 	onRevealAction,
-	bookmarks: bookmarkConnection,
 }: Readonly<{
 	server: ServerBots | undefined;
-	/** The bookmarks of this bot's server, when it keeps them (bot-bookmarks). */
-	bookmarks?: BookmarkConnection;
 	botId: string;
 	/** The bot's chat, or its settings. */
 	view: BotTabView;
@@ -169,20 +166,26 @@ export function BotTab({
 		openThread: boolean;
 		nonce: number;
 	}>();
-	// This bot's bookmarks, less any whose removal is waiting on its Undo.
-	const bookmarkScope =
-		server?.bookmarksSupported === true
-			? bookmarkUndoScope(server.serverId, botId)
-			: undefined;
-	const heldBookmarks = useHeldRemovals(bookmarkScope);
+	// This bot's bookmarks, read for it alone, less any whose removal is
+	// waiting on its Undo in Chat or in the Bookmarks place.
+	const bookmarkConnection = useBotBookmarkList(server, botId);
+	const keeps = server?.bookmarksSupported === true;
+	const heldInChat = useHeldRemovals(
+		keeps ? bookmarkUndoScope(server.serverId, botId, 'chat') : undefined,
+	);
+	const heldInPlace = useHeldRemovals(
+		keeps ? bookmarkUndoScope(server.serverId, botId, 'place') : undefined,
+	);
 	const shownBookmarks = useMemo(
 		() =>
-			server?.bookmarksSupported === true
+			keeps
 				? botBookmarks(bookmarkConnection?.items ?? [], botId).filter(
-						(b) => !heldBookmarks.held.has(b.messageId),
+						(b) =>
+							!heldInChat.held.has(b.messageId) &&
+							!heldInPlace.held.has(b.messageId),
 					)
 				: undefined,
-		[server?.bookmarksSupported, bookmarkConnection, botId, heldBookmarks.held],
+		[keeps, bookmarkConnection, botId, heldInChat.held, heldInPlace.held],
 	);
 	const bookmarksByMessageId = useMemo(
 		() =>

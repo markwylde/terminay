@@ -1,3 +1,4 @@
+import { isBotAudioMime, isBotImageMime, isBotVideoMime } from './botMessages.js';
 /**
  * Bookmarks of bot chat messages and threads (bot-bookmarks). They are kept by
  * the server beside each bot's message log, belong to the user, and are never
@@ -64,6 +65,19 @@ export function normalizeBotBookmarkName(value: unknown): string | undefined {
  * One line of a message's text: whitespace collapsed, cut to
  * {@link BOT_BOOKMARK_EXCERPT_MAX} code points with `…`.
  */
+/** What a notification or bookmark says of a post with attachments and no text. */
+export const BOT_IMAGE_ONLY_EXCERPT = 'Sent an image';
+export const BOT_VIDEO_ONLY_EXCERPT = 'Sent a video';
+export const BOT_AUDIO_ONLY_EXCERPT = 'Sent an audio file';
+export const BOT_FILE_ONLY_EXCERPT = 'Sent a file';
+
+/** The words for a post that is only attachments, by their types. */
+export function botAttachmentOnlyExcerpt(mimes: readonly string[]): string {
+	if (mimes.every(isBotImageMime)) return BOT_IMAGE_ONLY_EXCERPT;
+	if (mimes.every(isBotVideoMime)) return BOT_VIDEO_ONLY_EXCERPT;
+	return mimes.every(isBotAudioMime) ? BOT_AUDIO_ONLY_EXCERPT : BOT_FILE_ONLY_EXCERPT;
+}
+
 export function botBookmarkExcerpt(text: string): string {
 	const line = text.replace(/\s+/gu, ' ').trim();
 	const points = [...line];

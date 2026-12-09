@@ -12,6 +12,8 @@ import {
 	recentBookmarks,
 	supportsBookmarks,
 	unavailableBookmarkServers,
+	bookmarkUndoScope,
+	withoutHeldBookmarks,
 } from './bookmarksModel.ts';
 
 const mark = (over: Partial<BotBookmark>): BotBookmark => ({
@@ -81,4 +83,20 @@ test('recent bookmarks span servers, newest first, and keep equal ids apart', ()
 	);
 	assert.equal(recentBookmarks(connections, 1).length, 1);
 	assert.deepEqual(unavailableBookmarkServers(connections), ['c']);
+});
+
+test('a bookmark whose removal waits on Undo leaves every view, on its own server only', () => {
+	const a = mark({ botId: 'abc123def456', messageId: 'm1' });
+	const b = mark({ botId: 'abc123def456', messageId: 'm2' });
+	const connections = new Map([
+		['one', { status: 'ready' as const, items: [a, b], truncated: false }],
+		['two', { status: 'ready' as const, items: [a], truncated: false }],
+	]);
+	assert.equal(withoutHeldBookmarks(connections, []), connections);
+	const shown = withoutHeldBookmarks(connections, [
+		{ scope: bookmarkUndoScope('one', 'abc123def456', 'chat'), key: 'm1' },
+		{ scope: 'automations:one', key: 'm2' },
+	]);
+	assert.deepEqual(shown.get('one')?.items.map((x) => x.messageId), ['m2']);
+	assert.deepEqual(shown.get('two')?.items.map((x) => x.messageId), ['m1']);
 });

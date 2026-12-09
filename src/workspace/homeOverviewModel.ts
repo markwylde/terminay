@@ -501,8 +501,18 @@ function buildBookmarkItems(
 			(server) => !server.available && !input.bookmarks?.has(server.serverId),
 		)
 		.map((server) => ref(server, 'offline'));
+	const offline = new Set(
+		(input.botServers ?? [])
+			.filter((server) => !server.available)
+			.map((server) => server.serverId),
+	);
 	for (const [serverId, connection] of input.bookmarks ?? []) {
 		const serverLabel = labels.get(serverId) ?? serverId;
+		// An offline server's last list is not live: name it, list none of it.
+		if (offline.has(serverId)) {
+			unavailable.push(ref({ serverId, serverLabel }, 'offline'));
+			continue;
+		}
 		if (connection.status === 'unavailable')
 			unavailable.push(ref({ serverId, serverLabel }, 'offline'));
 		for (const bookmark of connection.items) {

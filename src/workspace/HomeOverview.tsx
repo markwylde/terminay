@@ -195,10 +195,6 @@ const WIDGETS: Readonly<Record<HomeWidgetId, WidgetSpec>> = {
 	bookmarks: {
 		icon: Bookmark,
 		Body: BookmarksWidget,
-		meta: (o) =>
-			o.bookmarks === undefined || o.bookmarks.items.length === 0
-				? undefined
-				: String(o.bookmarks.items.length),
 		unavailable: (o) => o.bookmarks?.unavailable ?? [],
 	},
 	automations: {

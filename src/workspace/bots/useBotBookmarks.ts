@@ -100,3 +100,66 @@ export function useBotBookmarks(
 	}, []);
 	return state;
 }
+
+/**
+ * One bot's bookmarks, read for that bot alone so the cross-bot list's cap
+ * never hides any (a bot keeps at most 500). Read again whenever the server
+ * says this bot's bookmarks changed, or on a resync. Undefined when the
+ * server keeps no bookmarks.
+ */
+export function useBotBookmarkList(
+	server: ServerBots | undefined,
+	botId: string,
+): BookmarkConnection | undefined {
+	const transport = server?.bookmarksSupported ? server.transport : undefined;
+	const [state, setState] = useState<{
+		transport: unknown;
+		botId: string;
+		value: BookmarkConnection;
+	}>();
+	useEffect(() => {
+		if (transport === undefined) return;
+		const client = new BotBookmarksClient(transport as never);
+		let live = true,
+			busy = false,
+			again = false,
+			items: BookmarkConnection['items'] = [];
+		const publish = (value: BookmarkConnection) =>
+			setState({ transport, botId, value });
+		const read = async () => {
+			if (busy) {
+				again = true;
+				return;
+			}
+			busy = true;
+			try {
+				do {
+					again = false;
+					try {
+						const list = await client.list(botId);
+						if (!live) return;
+						items = list.items;
+						publish({ status: 'ready', items, truncated: list.truncated });
+					} catch (cause) {
+						if (!live) return;
+						publish({ status: 'unavailable', items, error: refusalText(cause) });
+					}
+				} while (again && live);
+			} finally {
+				busy = false;
+			}
+		};
+		const unwatch = client.watch((changed) => {
+			if (changed === undefined || changed === botId) void read();
+		});
+		void read();
+		return () => {
+			live = false;
+			unwatch();
+		};
+	}, [transport, botId]);
+	if (transport === undefined) return undefined;
+	return state?.transport === transport && state.botId === botId
+		? state.value
+		: { status: 'loading', items: [] };
+}

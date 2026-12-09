@@ -61,7 +61,9 @@ import {
 	useReducer,
 	useRef,
 	useState,
+	useSyncExternalStore,
 } from 'react';
+import { undoableRemovals } from './shared/undoableRemovals';
 import { createPortal } from 'react-dom';
 import {
 	FocusedFileSummary,
@@ -562,7 +564,10 @@ import { BotTab } from './workspace/bots/BotTab';
 import { BotsSection } from './workspace/bots/BotsSection';
 import { BotTabIcon, BotsSidebarList } from './workspace/bots/BotsSidebarList';
 import { requestNewBot } from './workspace/bots/botFocus';
-import { bookmarkTitle } from './workspace/bots/bookmarksModel';
+import {
+	bookmarkTitle,
+	withoutHeldBookmarks,
+} from './workspace/bots/bookmarksModel';
 import { useBotBookmarks } from './workspace/bots/useBotBookmarks';
 import { botEntries, useServerBots } from './workspace/bots/useServerBots';
 import {
@@ -9132,7 +9137,15 @@ function App({
 	const serverBots = useServerBots(automationEntries);
 	// Each server's bot bookmarks, for the Command Bar, the Home widget and
 	// each bot's tab (bot-bookmarks).
-	const serverBookmarks = useBotBookmarks(serverBots);
+	const readBookmarks = useBotBookmarks(serverBots);
+	const heldRemovals = useSyncExternalStore(
+		undoableRemovals.subscribe,
+		undoableRemovals.held,
+	);
+	const serverBookmarks = useMemo(
+		() => withoutHeldBookmarks(readBookmarks, heldRemovals),
+		[readBookmarks, heldRemovals],
+	);
 	// The server decides what a notification is and when it is shown; this
 	// window lists what it published. A server that does not publish them
 	// leaves the window reading terminal activity itself.
@@ -12556,7 +12569,6 @@ function App({
 								view={target.view}
 								host={host}
 								onRevealAction={revealBotAction}
-								bookmarks={serverBookmarks.get(target.serverId)}
 							/>
 						)}
 						renderSidebarBots={({ activeBot, openBot, openBots }) => (

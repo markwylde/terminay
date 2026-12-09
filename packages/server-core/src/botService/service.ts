@@ -1714,6 +1714,8 @@ export class BotService extends EventEmitter {
 	bookmarks(botId?: string): { items: BotBookmark[]; truncated: boolean } {
 		if (botId !== undefined) {
 			this.bots.get(botId);
+			// Reading never creates a message log for a bot without one.
+			if (!this.messages.hasState(botId)) return { items: [], truncated: false };
 			return { items: this.messages.bookmarks(botId), truncated: false };
 		}
 		return this.messages.allBookmarks(this.bots.list().map((b) => b.id));

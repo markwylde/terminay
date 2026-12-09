@@ -469,3 +469,20 @@ test('bookmarks: an unreadable or offline server is named, one that keeps none i
 	);
 	assert.equal(buildHomeOverview({ sources: [source()] }).bookmarks, undefined);
 });
+
+test('bookmarks: an offline server lists none of its last bookmarks and is named', () => {
+	const overview = buildHomeOverview({
+		sources: [source()],
+		bots: [botEntry('server-a', 'b1', 'Scout'), botEntry('server-b', 'b1', 'Scout')],
+		botServers: [
+			{ serverId: 'server-a', serverLabel: 'Local', available: true },
+			{ serverId: 'server-b', serverLabel: 'Studio', available: false },
+		],
+		bookmarks: new Map([
+			['server-a', { status: 'ready', items: [mark('b1', 'm1', 1)] }],
+			['server-b', { status: 'ready', items: [mark('b1', 'm2', 2)] }],
+		]),
+	});
+	assert.deepEqual(overview.bookmarks.items.map((item) => item.serverId), ['server-a']);
+	assert.deepEqual(overview.bookmarks.unavailable.map((ref) => ref.serverLabel), ['Studio']);
+});

@@ -386,3 +386,20 @@ test('a remote client lists, sets and removes bookmarks and hears each change', 
 	assert.ok(heard.filter((id) => id === r.bot.id).length >= 2, `${heard}`);
 	assert.equal(BOT_BOOKMARK_EVENT, 'bots.bookmarks.changed');
 });
+
+test('a malformed stored bookmark is dropped, and the chat still loads', (t) => {
+	const { root, store } = setup(t);
+	const keep = store.post(bot, 'user', 'Keep', null, 'k');
+	store.setBookmark(bot, keep.id, 'Kept');
+	const file = join(root, bot, 'messages.json');
+	const state = JSON.parse(readFileSync(file));
+	state.bookmarks.push({ messageId: keep.id, name: 'Trailing ', createdAt: 1, updatedAt: 1 });
+	state.bookmarks.push({ messageId: 7 });
+	writeFileSync(file, JSON.stringify(state));
+	const restored = new BotMessageStore(root);
+	assert.deepEqual(
+		restored.bookmarks(bot).map((b) => [b.messageId, b.name]),
+		[[keep.id, 'Kept']],
+	);
+	assert.equal(restored.list(bot).items.length, 1);
+});

@@ -97,7 +97,42 @@ export function unavailableBookmarkServers(
 		.map(([serverId]) => serverId);
 }
 
-/** The Undo scope of one bot's bookmark removals (rule 32). */
-export function bookmarkUndoScope(serverId: string, botId: string): string {
-	return `bot-bookmarks\u0000${serverId}\u0000${botId}`;
+/** Where a bookmark removal was asked: its toast shows there (rule 32). */
+export type BookmarkUndoPlace = 'chat' | 'place';
+
+export const BOOKMARK_UNDO_PLACES: readonly BookmarkUndoPlace[] = ['chat', 'place'];
+
+/** The Undo scope of one bot's bookmark removals asked in one place. */
+export function bookmarkUndoScope(
+	serverId: string,
+	botId: string,
+	where: BookmarkUndoPlace,
+): string {
+	return `bot-bookmarks\u0000${serverId}\u0000${botId}\u0000${where}`;
+}
+
+/**
+ * Every connection's bookmarks less those whose removal waits on its Undo,
+ * wherever it was asked, so a removed bookmark leaves every view at once.
+ */
+export function withoutHeldBookmarks(
+	connections: ReadonlyMap<string, BookmarkConnection>,
+	held: readonly Readonly<{ scope: string; key: string }>[],
+): ReadonlyMap<string, BookmarkConnection> {
+	const gone = new Set<string>();
+	for (const removal of held) {
+		const [kind, serverId, botId] = removal.scope.split('\u0000');
+		if (kind === 'bot-bookmarks')
+			gone.add(`${serverId}\u0000${botId}\u0000${removal.key}`);
+	}
+	if (gone.size === 0) return connections;
+	const shown = new Map<string, BookmarkConnection>();
+	for (const [serverId, connection] of connections)
+		shown.set(serverId, {
+			...connection,
+			items: connection.items.filter(
+				(b) => !gone.has(`${serverId}\u0000${b.botId}\u0000${b.messageId}`),
+			),
+		});
+	return shown;
 }
