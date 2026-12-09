@@ -31,12 +31,16 @@ export interface HolderRuntimeOptions {
 }
 
 export interface HolderRuntime {
+	/** The copy this launch runs holders from. */
+	readonly directory: string
 	readonly executablePath: string
 	readonly entryPath: string
 	/** How this launch obtained the copy, and how long checking it took. */
 	readonly verification: {
 		readonly outcome: 'reused' | 'copied' | 'recopied-corrupt'
 		readonly durationMs: number
+		/** The copy is one made beside a damaged copy still in use (ADR-0189). */
+		readonly beside: boolean
 	}
 }
 
@@ -52,28 +56,43 @@ interface ManifestEntry {
  * replaced, so a holder run from the installation would block every update,
  * and the installer kills processes by Terminay's name. The copy holds the
  * executable and its runtime files, the holder bundle, and the unpacked
- * `node-pty` and the headless presentation packages. One copy serves every holder of a build; it is made beside its
- * final name and renamed into place, so a half-made copy is never run.
+ * `node-pty` and the headless presentation packages. Holders of a build run
+ * from its copy; it is made beside its final name and renamed into place, so a
+ * half-made copy is never run.
+ *
+ * ADR-0189: a damaged copy that a holder still runs from cannot be moved, so
+ * until it is free the runtime is copied again beside it, under a name of its
+ * own, and holders of the build start from that copy instead.
  */
 export function prepareHolderRuntime(options: HolderRuntimeOptions): HolderRuntime {
 	const started = Date.now()
 	const root = holderRuntimeRoot(options.dataRoot)
-	const target = join(root, holderRuntimeKey(options.buildId))
-	const paths = {
-		executablePath: join(target, HOLDER_RUNTIME_EXECUTABLE),
-		entryPath: join(target, 'app', 'dist-electron', 'sessionHolderEntry.js'),
-	}
-	const done = (outcome: HolderRuntime['verification']['outcome']): HolderRuntime => ({
-		...paths,
-		verification: { outcome, durationMs: Date.now() - started },
+	const key = holderRuntimeKey(options.buildId)
+	const target = join(root, key)
+	const done = (
+		directory: string,
+		outcome: HolderRuntime['verification']['outcome'],
+	): HolderRuntime => ({
+		directory,
+		executablePath: join(directory, HOLDER_RUNTIME_EXECUTABLE),
+		entryPath: join(directory, 'app', 'dist-electron', 'sessionHolderEntry.js'),
+		verification: { outcome, durationMs: Date.now() - started, beside: directory !== target },
 	})
 	let outcome: HolderRuntime['verification']['outcome'] = 'copied'
-	if (existsSync(join(target, COMPLETE_MARKER))) {
-		// ADR-0088: a copy proves itself before it runs. After a power loss its
-		// files can be the right size and all zeros.
-		if (verifyHolderRuntime(target, options.buildId)) return done('reused')
-		renameSync(target, `${target}.corrupt-${Date.now()}`)
-		outcome = 'recopied-corrupt'
+	let destination = target
+	if (existsSync(target)) {
+		if (existsSync(join(target, COMPLETE_MARKER))) {
+			// ADR-0088: a copy proves itself before it runs. After a power loss its
+			// files can be the right size and all zeros.
+			if (verifyHolderRuntime(target, options.buildId)) return done(target, 'reused')
+			outcome = 'recopied-corrupt'
+		}
+		if (!setAside(target)) {
+			// A holder still runs from it, and Windows will not move it.
+			const sibling = verifiedSibling(root, key, options.buildId)
+			if (sibling) return done(sibling, 'reused')
+			destination = join(root, `${key}${SIBLING_INFIX}${randomBytes(4).toString('hex')}`)
+		}
 	}
 	mkdirSync(root, { recursive: true })
 	const staging = `${target}.${randomBytes(4).toString('hex')}.tmp`
@@ -94,16 +113,63 @@ export function prepareHolderRuntime(options: HolderRuntimeOptions): HolderRunti
 		)
 		writeFileDurablySync(join(staging, COMPLETE_MARKER), options.buildId)
 		flushDirectories(staging)
-		rmSync(target, { recursive: true, force: true })
-		renameSync(staging, target)
+		// Never delete what is there: it can only be a copy another server of
+		// this build has just made, and a holder may already run from it. The
+		// rename then fails, and that copy is used below.
+		renameSync(staging, destination)
 		flushDirectory(root)
 	} catch (error) {
-		rmSync(staging, { recursive: true, force: true })
+		try {
+			rmSync(staging, { recursive: true, force: true })
+		} catch {
+			// Left for pruning; the copy's own failure is what to report.
+		}
 		// Another server of this build finished first.
-		if (verifyHolderRuntime(target, options.buildId)) return done('reused')
+		if (isUsable(target, options.buildId)) return done(target, 'reused')
+		if (destination !== target) {
+			const sibling = verifiedSibling(root, key, options.buildId)
+			if (sibling) return done(sibling, 'reused')
+		}
 		throw error
 	}
-	return done(outcome)
+	return done(destination, outcome)
+}
+
+const SIBLING_INFIX = '.alt-'
+/** How long a copy being made, or just made beside a damaged one, is spared. */
+export const PRUNE_GRACE_MS = 10 * 60 * 1000
+
+/** Move a damaged or unfinished copy out of the way, to be pruned once nothing
+ * runs from it. False when it cannot be moved because it is in use; Windows
+ * reports that as EBUSY, EPERM or EACCES. Gone already is not in use. */
+function setAside(directory: string): boolean {
+	try {
+		renameSync(directory, `${directory}.corrupt-${Date.now()}-${randomBytes(4).toString('hex')}`)
+		return true
+	} catch (error) {
+		return (error as NodeJS.ErrnoException)?.code === 'ENOENT'
+	}
+}
+
+/** A complete, verified copy made beside the canonical one, in name order so
+ * every server of the build picks the same one. */
+function verifiedSibling(root: string, key: string, buildId: string): string | undefined {
+	let names: string[]
+	try {
+		names = readdirSync(root)
+	} catch {
+		return undefined
+	}
+	for (const name of names.filter((entry) => entry.startsWith(`${key}${SIBLING_INFIX}`)).sort()) {
+		const directory = join(root, name)
+		if (isUsable(directory, buildId)) return directory
+	}
+	return undefined
+}
+
+/** A copy is used only once it is complete and verified. */
+function isUsable(directory: string, buildId: string): boolean {
+	return existsSync(join(directory, COMPLETE_MARKER)) && verifyHolderRuntime(directory, buildId)
 }
 
 /** True when every file the copy's manifest lists has its recorded size and
@@ -187,28 +253,45 @@ function flushDirectories(directory: string): void {
 }
 
 /**
- * Remove every other build's copy whose holder has gone. Windows refuses to
- * delete an image a process is running, so the executable is removed first,
- * and a copy whose executable will not go is still in use and kept whole.
+ * Remove every copy nothing runs from, except this build's copy and the one
+ * this launch chose (`keepDirectory`, which may be a copy made beside it).
+ * Windows refuses to delete an image a process is running, so the executable
+ * is removed first, and a copy whose executable will not go is still in use
+ * and kept whole. A copy that will not delete never fails a holder start.
+ * A copy still being made, or one of this build made beside the canonical copy
+ * a moment ago, may be about to start a holder for another server, so it is
+ * left until it is older than `PRUNE_GRACE_MS`.
  */
-export function pruneHolderRuntimes(dataRoot: string, keepBuildId: string): void {
+export function pruneHolderRuntimes(
+	dataRoot: string,
+	keepBuildId: string,
+	keepDirectory?: string,
+): void {
 	const root = holderRuntimeRoot(dataRoot)
-	const keep = holderRuntimeKey(keepBuildId)
+	const keep = new Set([holderRuntimeKey(keepBuildId)])
+	if (keepDirectory) keep.add(basename(keepDirectory))
 	let names: string[]
 	try {
 		names = readdirSync(root)
 	} catch {
 		return
 	}
+	const now = Date.now()
 	for (const name of names) {
-		if (name === keep) continue
+		if (keep.has(name)) continue
 		const directory = join(root, name)
+		const mayBeStarting = name.endsWith('.tmp') || name.startsWith(`${holderRuntimeKey(keepBuildId)}${SIBLING_INFIX}`)
 		try {
-			rmSync(join(directory, HOLDER_RUNTIME_EXECUTABLE), { force: true })
+			if (mayBeStarting && now - statSync(directory).mtimeMs < PRUNE_GRACE_MS) continue
 		} catch {
 			continue
 		}
-		rmSync(directory, { recursive: true, force: true })
+		try {
+			rmSync(join(directory, HOLDER_RUNTIME_EXECUTABLE), { force: true })
+			rmSync(directory, { recursive: true, force: true })
+		} catch {
+			// Something still holds it; it goes once nothing does.
+		}
 	}
 }
 
