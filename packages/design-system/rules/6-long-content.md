@@ -57,3 +57,13 @@ When the notice leads to one place, the whole notice is the button: pressing its
 - **Do:** **Flush under the header,** and the words open what they count.
 - **Don't:** **A gap above the band** where text scrolls past, and **Open and Mark all read** beside words that could do it alone.
 - **Checked by:** test
+
+## 64. Search from the Command Bar
+
+Finding something is done from the Command Bar: a command, a place, or what was said in a chat. A screen does not add a search box of its own for anything the Command Bar can find.
+
+Narrowing a list already on screen, as rules 29 and 36 describe, stays with the list. Content too big for the window, like a bot's history, is searched by its server and listed under its own group, after commands and places.
+
+- **Do:** **One search,** and a bot's message is a result under Messages.
+- **Don't:** **A search box in the Bots tab** that finds only that bot's chat.
+- **Checked by:** review

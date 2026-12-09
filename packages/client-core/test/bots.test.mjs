@@ -320,3 +320,45 @@ test('reorder sends every bot id and order invalidations carry only a revision',
 	wire.command = async () => ({});
 	await assert.rejects(client.reorder(['a']), /invalid bot reorder result/);
 });
+
+test('message search sends one bounded query and rejects results that do not fit their snippet', async () => {
+	const { BotMessagesClient } = await import('../dist/index.js');
+	const result = {
+		botId: profile.id,
+		messageId: 'a'.repeat(24),
+		author: 'bot',
+		createdAt: 1,
+		threadId: 'b'.repeat(24),
+		snippet: 'roll back staging',
+		matchStart: 10,
+		matchLength: 7,
+	};
+	const calls = [];
+	let page = { items: [result], nextCursor: 'next', truncated: true };
+	const wire = {
+		query: async (operation, payload) => {
+			calls.push({ operation, payload });
+			return page;
+		},
+		command: async () => null,
+		subscribe: () => () => {},
+	};
+	const client = new BotMessagesClient(wire);
+	const found = await client.search('staging', { cursor: undefined, limit: 8 });
+	assert.deepEqual(calls[0], {
+		operation: 'bots.messages.search',
+		payload: { search: 'staging', limit: 8 },
+	});
+	assert.deepEqual(found, page);
+	for (const bad of [
+		{ ...result, matchStart: 15 },
+		{ ...result, snippet: 'x'.repeat(161), matchStart: 0 },
+		{ ...result, messageId: 'nope' },
+		{ ...result, author: 'system' },
+	]) {
+		page = { items: [bad], nextCursor: null, truncated: false };
+		await assert.rejects(client.search('staging'), /Invalid message search/);
+	}
+	page = { items: [], nextCursor: 5, truncated: false };
+	await assert.rejects(client.search('staging'), /Invalid message search page/);
+});

@@ -516,7 +516,7 @@ test('an uncomposed Bots capability is omitted from server hello capabilities', 
 	const composition = createServerCoreComposition({
 		serverId: 'without-bots',
 		serverVersion: 'test',
-		capabilities: ['bots.v1'],
+		capabilities: ['bots.v1', 'bots.messages.search.v1'],
 		allowUnresolvedTestSessions: true,
 		ptyFactory: {
 			spawn: () => {
@@ -525,6 +525,9 @@ test('an uncomposed Bots capability is omitted from server hello capabilities', 
 		},
 	});
 	assert.ok(!composition.coreOptions.capabilities.includes('bots.v1'));
+	assert.ok(
+		!composition.coreOptions.capabilities.includes('bots.messages.search.v1'),
+	);
 	await composition.shutdown();
 });
 
@@ -1273,4 +1276,54 @@ test('bots.reorder over the connection is stored, announced, gated and refused f
 		(await c.bots.list()).bots.map((bot) => bot.name),
 		['Cal', 'Ada', 'Bea'],
 	);
+});
+
+test('a connected client searches every bot through bots.messages.search, and restricted clients are refused', {
+	timeout: 30000,
+}, async (t) => {
+	const r = await setup(t),
+		c = await r.connect();
+	assert.ok(c.hello.capabilities.includes('bots.messages.search.v1'));
+	const first = await c.bots.save({ name: 'Ada', agentId: agent.id });
+	const second = await c.bots.save({ name: 'Bea', agentId: agent.id });
+	const root = r.service.messages.post(first.id, 'bot', 'Release notes', null, 'root');
+	const reply = r.service.messages.post(
+		first.id,
+		'user',
+		'Ship it to staging',
+		null,
+		'reply',
+		[],
+		[],
+		root.id,
+	);
+	const top = r.service.messages.post(second.id, 'bot', 'staging is ready', null, 'top');
+	r.service.messages.recordActivity(second.id, null, {
+		text: 'Opened staging',
+		tool: 'open_file',
+		outcome: 'done',
+	});
+	const messages = new BotMessagesClient(c.transport);
+	const page = await messages.search('staging', { limit: 5 });
+	// Both posts may share a millisecond, so compare without their order.
+	assert.deepEqual(
+		page.items
+			.map((item) => [item.botId, item.messageId, item.threadId ?? null])
+			.sort(),
+		[
+			[second.id, top.id, null],
+			[first.id, reply.id, root.id],
+		].sort(),
+	);
+	for (const identity of [
+		{ clientId: 'read', authScope: 'read' },
+		{ clientId: 'bound', authScope: 'write', claims: { capabilityId: 'cap' } },
+		{ clientId: 'project', authScope: 'admin', claims: { projectId: 'p' } },
+	]) {
+		const restricted = await r.connect(identity);
+		await assert.rejects(
+			restricted.client.query('bots.messages.search', { search: 'staging' }),
+			(e) => e.code === 'forbidden',
+		);
+	}
 });

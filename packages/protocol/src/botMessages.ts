@@ -449,6 +449,30 @@ export interface BotMessagePage {
 	readonly total: number;
 	readonly truncated: boolean;
 }
+/** The longest snippet a message search result carries, in UTF-16 units. */
+export const BOT_MESSAGE_SEARCH_SNIPPET_CHARS = 160;
+/** One message a cross-bot search found: never its full text or attachments. */
+export interface BotMessageSearchResult {
+	readonly botId: string;
+	readonly messageId: string;
+	readonly author: 'user' | 'bot';
+	/** The bot that posted it when that is not the log's own bot. */
+	readonly authorBotId?: string;
+	readonly createdAt: number;
+	/** The thread's root, for a reply; absent for a top-level message. */
+	readonly threadId?: string;
+	/** Text around the first match, whitespace collapsed, with an ellipsis
+	 * where it was cut. */
+	readonly snippet: string;
+	/** Where the match is in `snippet`, in UTF-16 units. */
+	readonly matchStart: number;
+	readonly matchLength: number;
+}
+export interface BotMessageSearchPage {
+	readonly items: readonly BotMessageSearchResult[];
+	readonly nextCursor: string | null;
+	readonly truncated: boolean;
+}
 export interface BotMessageDetail {
 	readonly message: Omit<BotMessage, 'text'>;
 	readonly text: string;
@@ -481,4 +505,6 @@ export const BOT_MESSAGE_OPERATIONS = Object.freeze({
 	upload: 'bots.messages.upload',
 	retry: 'bots.messages.retry',
 	dismiss: 'bots.messages.dismiss',
+	/** Every bot's log at once, for a client (`bots.messages.search.v1`). */
+	search: 'bots.messages.search',
 });

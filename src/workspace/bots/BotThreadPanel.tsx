@@ -57,7 +57,13 @@ export function BotThreadPanel({
 	onSignIn,
 	bots,
 	menuOpenKey,
+	focusReplyId,
+	onReplyFocused,
 }: Readonly<{
+	/** A reply to bring into view and highlight, loading older replies to find it. */
+	focusReplyId?: string;
+	/** The reply was shown, or could not be found. */
+	onReplyFocused?: () => void;
 	/** The message whose menu is open. */
 	menuOpenKey?: string;
 	client: BotMessagesClient;
@@ -313,6 +319,54 @@ export function BotThreadPanel({
 		},
 		[upsert],
 	);
+	// Bring a reply a search result named into view: load older replies until
+	// the panel holds it, then centre and highlight it as Chat does.
+	const repliesRef = useRef(replies);
+	repliesRef.current = replies;
+	const olderRef = useRef(older);
+	olderRef.current = older;
+	const replyFocusDone = useRef(onReplyFocused);
+	replyFocusDone.current = onReplyFocused;
+	const [revealReply, setRevealReply] = useState<string>();
+	useEffect(() => {
+		if (focusReplyId === undefined || loading) return;
+		const id = focusReplyId;
+		const view = generation.current;
+		let live = true;
+		const current = () => live && view === generation.current;
+		(async () => {
+			let cursor = olderRef.current;
+			while (!repliesRef.current.has(id) && cursor) {
+				const page = await fetchOlder(cursor);
+				if (!current()) return;
+				applyOlder(page);
+				if (page.details.some((m) => m.id === id)) break;
+				cursor = page.next;
+			}
+			if (current()) setRevealReply(id);
+		})().catch(() => {
+			if (!current()) return;
+			setError('Older replies could not be loaded.');
+			replyFocusDone.current?.();
+		});
+		return () => {
+			live = false;
+		};
+	}, [focusReplyId, loading, fetchOlder, applyOlder]);
+	useEffect(() => {
+		if (revealReply === undefined) return;
+		setRevealReply(undefined);
+		const element = scroller.current?.querySelector(
+			`[data-terminay-message-key="${CSS.escape(revealReply)}"]`,
+		);
+		if (element) {
+			pinned.current = false;
+			element.scrollIntoView({ block: 'center' });
+			element.classList.add('bots-msg--focus');
+			setTimeout(() => element.classList.remove('bots-msg--focus'), 2000);
+		}
+		replyFocusDone.current?.();
+	}, [revealReply]);
 	const history = useOlderHistory({
 		scroller,
 		sentinel,

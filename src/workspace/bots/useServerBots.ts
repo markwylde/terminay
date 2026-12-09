@@ -78,6 +78,9 @@ export type ServerBots = Readonly<{
 	/** Whether the server keeps a user's bot order and can reorder its bots
 	 * (`bots.order.v1`). Without it, its bots are listed by name. */
 	orderSupported?: boolean;
+	/** Whether the server searches every bot's messages at once
+	 * (`bots.messages.search.v1`), as the Command Bar does. */
+	messageSearchSupported?: boolean;
 	/**
 	 * Show the bots in this order at once and save it on the server. Rejects
 	 * when the server refuses, after the server's order is shown again.
@@ -430,6 +433,8 @@ function startController(
 		serverId: entry.serverId,
 		sourcesSupported: entry.capabilities?.includes('bots.sources.v1') === true,
 		orderSupported: entry.capabilities?.includes('bots.order.v1') === true,
+		messageSearchSupported:
+			entry.capabilities?.includes('bots.messages.search.v1') === true,
 		reorder,
 		label: entry.label,
 		client,

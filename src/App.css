@@ -2643,6 +2643,13 @@ button.macro-launcher-close:focus-visible {
   color: #fff;
 }
 
+/* The matched words of a bot message found in the Command Bar. */
+.macro-launcher-match {
+  background: transparent;
+  color: var(--tds-link);
+  font-weight: 600;
+}
+
 .macro-launcher-item-description {
   color: rgba(255, 255, 255, 0.45);
   font-size: 12px;

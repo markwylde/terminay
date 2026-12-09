@@ -33,6 +33,11 @@ import {
 	type HomeSearchResult,
 	type HomeSearchResultKind,
 } from './homeSearchModel.ts';
+import {
+	MESSAGES_GROUP,
+	SEARCHING_MESSAGES,
+	useCommandBarMessages,
+} from './commandBarMessages';
 
 export type CommandBarItem = {
 	description: string;
@@ -49,15 +54,19 @@ export type CommandBarItem = {
 	searchText: string;
 	shortcutLabel?: string;
 	title: string;
+	/** Drawn in place of `title`, such as a message snippet with its match
+	 * highlighted; `title` stays the plain text. */
+	titleContent?: ReactNode;
 };
 
-/** Commands and macros first, then places by kind. */
+/** Commands and macros first, then places by kind, then bot messages. */
 const GROUP_ORDER: readonly string[] = [
 	'Terminal',
 	'Workspace',
 	'Macros',
 	'Workflows',
 	...HOME_SEARCH_KIND_ORDER.map((kind) => HOME_SEARCH_KIND_LABELS[kind]),
+	MESSAGES_GROUP,
 ];
 
 export type CommandBarGroup = Readonly<{
@@ -449,6 +458,9 @@ export type CommandBarDialogProps = Readonly<{
 	items: readonly CommandBarItem[];
 	query: string;
 	selectedIndex: number;
+	/** Said instead of "Nothing matches your search." while a search that
+	 * could still find something is outstanding. */
+	pendingMessage?: string;
 	onClose: () => void;
 	onQueryChange: (query: string) => void;
 	onSelectIndex: (index: number) => void;
@@ -466,6 +478,7 @@ export function CommandBarDialog({
 	onClose,
 	onQueryChange,
 	onSelectIndex,
+	pendingMessage,
 	query,
 	selectedIndex,
 }: CommandBarDialogProps) {
@@ -520,7 +533,7 @@ export function CommandBarDialog({
 						<div ref={listRef} className="macro-launcher-list">
 							{items.length === 0 ? (
 								<div className="macro-launcher-empty">
-									<p>Nothing matches your search.</p>
+									<p>{pendingMessage ?? 'Nothing matches your search.'}</p>
 								</div>
 							) : (
 								groups.map(({ group, key, items: groupItems }) => (
@@ -553,7 +566,7 @@ export function CommandBarDialog({
 													</span>
 													<div className="macro-launcher-item-content">
 														<span className="macro-launcher-item-title">
-															{item.title}
+															{item.titleContent ?? item.title}
 														</span>
 														<span className="macro-launcher-item-description">
 															{item.description}
@@ -624,9 +637,14 @@ export function ViewCommandBar({
 		setSelectedIndex(0);
 	}, [isOpen]);
 
+	const messages = useCommandBarMessages(query, isOpen, onClose);
 	const items = useMemo(
-		() => [...filterCommandBarItems(commands, query), ...searchPlaces(query)],
-		[commands, query, searchPlaces],
+		() => [
+			...filterCommandBarItems(commands, query),
+			...searchPlaces(query),
+			...messages.items,
+		],
+		[commands, query, searchPlaces, messages.items],
 	);
 
 	useCommandBarNavigation({
@@ -650,6 +668,7 @@ export function ViewCommandBar({
 			onClose={onClose}
 			onQueryChange={setQuery}
 			onSelectIndex={setSelectedIndex}
+			pendingMessage={messages.searching ? SEARCHING_MESSAGES : undefined}
 			query={query}
 			selectedIndex={selectedIndex}
 		/>

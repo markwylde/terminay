@@ -198,3 +198,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0188](./0188-a-bot-container-is-current-only-on-the-current-bot-image.md) | A bot container is current only on the current bot image | accepted, supersedes ADR-0131 | 2026-12-07 |
 | [0189](./0189-a-damaged-holder-runtime-in-use-is-replaced-beside-it.md) | A damaged holder runtime in use is replaced beside it | accepted, supersedes ADR-0095 in part | 2026-12-08 |
 | [0190](./0190-an-inserted-path-is-quoted-for-the-shell-its-server-launched.md) | An inserted path is quoted for the shell its server launched | accepted | 2026-12-08 |
+| [0191](./0191-searching-lives-in-the-command-bar-and-content-is-searched-by-its-server.md) | Searching lives in the Command Bar, and content is searched by its server | accepted | 2026-12-09 |

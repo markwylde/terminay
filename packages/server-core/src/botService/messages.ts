@@ -17,7 +17,10 @@ import {
 	type BotMessageDetail,
 	type BotMessageOrigin,
 	type BotMessagePage,
+	type BotMessageSearchPage,
+	type BotMessageSearchResult,
 	type BotMessageSummary,
+	BOT_MESSAGE_SEARCH_SNIPPET_CHARS,
 	type BotRuntimeEvent,
 	type BotRuntimeEventPage,
 	type BotThreadSummary,
@@ -45,6 +48,11 @@ interface Staged {
 const PAGE_BYTES = 8192,
 	STATE_BYTES = 16 * 1024 * 1024,
 	MAX_EVENTS = 2000;
+interface SearchCursor {
+	q: string;
+	asOf: number;
+	last: [createdAt: number, botId: string, sequence: number] | null;
+}
 interface Row extends BotMessage {
 	change: number;
 	deleted: boolean;
@@ -143,6 +151,37 @@ export function utf8(value: string, limit: number): string {
 	let end = Math.max(0, Math.min(bytes.length, Math.floor(limit)));
 	while (end > 0 && end < bytes.length && (bytes[end]! & 0xc0) === 0x80) end--;
 	return bytes.subarray(0, end).toString('utf8');
+}
+/** Text around the first match of `needle` (lower case), whitespace collapsed,
+ * at most BOT_MESSAGE_SEARCH_SNIPPET_CHARS long, with the match's place in it. */
+export function searchSnippet(
+	body: string,
+	needle: string,
+): { snippet: string; matchStart: number; matchLength: number } {
+	const flat = body.replace(/\s+/g, ' ').trim(),
+		query = needle.replace(/\s+/g, ' ').trim(),
+		max = BOT_MESSAGE_SEARCH_SNIPPET_CHARS;
+	const lower = flat.toLocaleLowerCase();
+	let at = lower.length === flat.length ? lower.indexOf(query) : -1;
+	let length = at === -1 ? 0 : Math.min(query.length, max - 2);
+	if (at === -1) at = 0;
+	if (flat.length <= max)
+		return { snippet: flat, matchStart: at, matchLength: length };
+	// Some context before the match, the rest after it.
+	let start = Math.max(0, Math.min(at - 40, flat.length - (max - 1)));
+	if (start > 0 && start >= at) start = at;
+	const lead = start > 0 ? '…' : '';
+	const room = max - lead.length;
+	let end = start + room;
+	const tail = end < flat.length ? '…' : '';
+	if (tail) end -= 1;
+	// Never cut a surrogate pair.
+	if (start > 0 && /[\udc00-\udfff]/.test(flat[start] ?? '')) start += 1;
+	if (end < flat.length && /[\ud800-\udbff]/.test(flat[end - 1] ?? '')) end -= 1;
+	const snippet = lead + flat.slice(start, end) + tail;
+	const matchStart = lead.length + at - start;
+	length = Math.max(0, Math.min(length, lead.length + (end - start) - matchStart));
+	return { snippet, matchStart, matchLength: length };
 }
 function id(value: unknown): string {
 	if (typeof value !== 'string' || !/^[a-f0-9]{24}$/.test(value))
@@ -1221,6 +1260,122 @@ export class BotMessageStore extends EventEmitter {
 			revision,
 		);
 		this.save(botId, next);
+	}
+	/**
+	 * Search the given bots' logs at once for a client: posts only (no action
+	 * entries), newest first, bounded, with a snapshot cursor bound to the
+	 * search (bot-message-log; ADR-0191).
+	 */
+	searchAll(
+		botIds: readonly string[],
+		options: { search: string; cursor?: string; limit?: number },
+	): BotMessageSearchPage {
+		const search = text(options.search, 256, 'search').trim();
+		const needle = search.toLocaleLowerCase(),
+			limit = this.limit(options.limit);
+		const at = options.cursor
+			? this.decodeSearch(options.cursor, needle)
+			: { q: needle, asOf: this.now(), last: null };
+		const after = (r: { createdAt: number; botId: string; sequence: number }) => {
+			const last = at.last;
+			if (last === null) return true;
+			if (r.createdAt !== last[0]) return r.createdAt < last[0];
+			if (r.botId !== last[1]) return r.botId > last[1];
+			return r.sequence < last[2];
+		};
+		const found: Row[] = [];
+		for (const botId of [...new Set(botIds)].sort()) {
+			const log = this.existingState(botId);
+			if (log === undefined) continue;
+			for (const row of this.latest(log))
+				if (
+					row.activity === undefined &&
+					row.createdAt <= at.asOf &&
+					after(row) &&
+					row.text.toLocaleLowerCase().includes(needle)
+				)
+					found.push(row);
+		}
+		found.sort(
+			(a, b) =>
+				b.createdAt - a.createdAt ||
+				(a.botId < b.botId ? -1 : a.botId > b.botId ? 1 : 0) ||
+				b.sequence - a.sequence,
+		);
+		const items: BotMessageSearchResult[] = [];
+		let bytes = 0;
+		for (const row of found) {
+			const item: BotMessageSearchResult = {
+				botId: row.botId,
+				messageId: row.id,
+				author: row.author,
+				...(row.authorBotId === undefined ? {} : { authorBotId: row.authorBotId }),
+				createdAt: row.createdAt,
+				...(row.threadId === undefined ? {} : { threadId: row.threadId }),
+				...searchSnippet(row.text, needle),
+			};
+			const size = Buffer.byteLength(JSON.stringify(item));
+			if (items.length >= limit || bytes + size > PAGE_BYTES - 1536) break;
+			items.push(item);
+			bytes += size;
+		}
+		const more = found.length > items.length;
+		const last = items.at(-1);
+		return {
+			items,
+			nextCursor:
+				more && last
+					? this.encodeSearch({
+							q: needle,
+							asOf: at.asOf,
+							last: [last.createdAt, last.botId, found[items.length - 1]!.sequence],
+						})
+					: null,
+			truncated: more,
+		};
+	}
+	/**
+	 * A bot's log for a read that must not write: undefined when the bot has
+	 * none yet, or when it cannot be read, so one bad log never fails a search.
+	 */
+	private existingState(botId: string): State | undefined {
+		const loaded = this.states.get(botId);
+		if (loaded) return loaded;
+		try {
+			if (!existsSync(join(this.directory(botId), 'messages.json')))
+				return undefined;
+			return this.state(botId);
+		} catch {
+			return undefined;
+		}
+	}
+	/** Signs search cursors; held in memory, so a restart refuses old ones. */
+	private readonly searchKey = randomBytes(32);
+	private encodeSearch(c: SearchCursor): string {
+		const body = Buffer.from(JSON.stringify(c)).toString('base64url');
+		return `${body}.${createHmac('sha256', this.searchKey).update(body).digest('hex')}`;
+	}
+	private decodeSearch(raw: string, needle: string): SearchCursor {
+		if (typeof raw !== 'string' || raw.length > 4096)
+			throw new BotError('validation', 'Invalid cursor');
+		const [body, mac, ...extra] = raw.split('.');
+		const a = Buffer.from(mac ?? ''),
+			b = Buffer.from(
+				createHmac('sha256', this.searchKey).update(body ?? '').digest('hex'),
+			);
+		if (extra.length || a.length !== b.length || !timingSafeEqual(a, b))
+			throw new BotError('validation', 'Invalid cursor');
+		let c: SearchCursor;
+		try {
+			c = JSON.parse(Buffer.from(body!, 'base64url').toString());
+		} catch {
+			throw new BotError('validation', 'Invalid cursor');
+		}
+		if (typeof c?.q !== 'string' || typeof c.asOf !== 'number')
+			throw new BotError('validation', 'Invalid cursor');
+		if (c.q !== needle)
+			throw new BotError('conflict', 'Cursor belongs to another search query');
+		return c;
 	}
 	private limit(value = 10): number {
 		if (!Number.isInteger(value) || value < 1 || value > 25)
