@@ -21,8 +21,10 @@ import {
 	StatusDot,
 	type StatusName,
 } from '@terminay/design-system';
+import type { BotBookmark } from '@terminay/protocol';
 import {
 	AlarmClock,
+	Bookmark,
 	Bot,
 	CalendarClock,
 	CirclePlay,
@@ -30,6 +32,7 @@ import {
 	FolderPlus,
 	GitPullRequest,
 	GitPullRequestDraft,
+	MessagesSquare,
 	Settings,
 	Smartphone,
 	Workflow,
@@ -39,6 +42,7 @@ import { useLiveTerminalTitle } from '../shared/useWorkspaceProjection';
 import type { TerminalActivityOverviewItem } from './activityStates';
 import { terminalOverviewStateToAgentState } from './activityStates';
 import { BotAvatar } from './bots/BotAvatar';
+import { bookmarkTitle } from './bots/bookmarksModel';
 import {
 	botStatusLabel,
 	ENVIRONMENT_STATUS,
@@ -104,6 +108,8 @@ export type HomeWidgetActions = Readonly<{
 	) => void;
 	/** Opens a bot's chat, or with a session, that session in its settings. */
 	onOpenBot: (serverId: string, botId: string, sessionId?: string) => void;
+	/** Opens a bookmarked message in its bot's chat (bot-bookmarks). */
+	onOpenBookmark?: (serverId: string, bookmark: BotBookmark) => void;
 	onActivateNotification: (item: TerminalActivityOverviewItem) => void;
 	onDismissNotification: (item: TerminalActivityOverviewItem) => void;
 	onDismissAllNotifications: () => void;
@@ -520,7 +526,8 @@ export function WorkflowsWidget({ overview, actions, now }: HomeWidgetProps) {
 							mark={<WorkflowRing workflow={workflow} />}
 							title={workflowTitle(workflow)}
 							detail={
-								line === undefined && workflow.steps.length === 0 ? undefined : (
+								line === undefined &&
+								workflow.steps.length === 0 ? undefined : (
 									<>
 										{line === undefined ? null : (
 											<span className="home-workflow__line">{line}</span>
@@ -613,6 +620,32 @@ export function BotSessionsWidget({ overview, actions, now }: HomeWidgetProps) {
 					</li>
 				);
 			})}
+		</ul>
+	);
+}
+
+export function BookmarksWidget({ overview, actions, now }: HomeWidgetProps) {
+	const items = overview.bookmarks?.items ?? [];
+	if (items.length === 0) return <EmptyState text="No bookmarks yet." />;
+	return (
+		<ul className="home-widget__list">
+			{items.map((item) => (
+				<li key={item.key}>
+					<Row
+						className="home-widget__row"
+						data-terminay-home-bookmark={item.bookmark.messageId}
+						onPress={() =>
+							actions.onOpenBookmark?.(item.serverId, item.bookmark)
+						}
+						mark={
+							<Icon of={item.bookmark.thread ? MessagesSquare : Bookmark} />
+						}
+						title={bookmarkTitle(item.bookmark)}
+						detail={`${item.bookmark.thread ? 'Thread · ' : ''}${item.botName}${serverSuffix(item)}`}
+						value={formatAgo(item.bookmark.createdAt, { now })}
+					/>
+				</li>
+			))}
 		</ul>
 	);
 }

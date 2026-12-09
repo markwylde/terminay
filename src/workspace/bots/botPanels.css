@@ -2841,3 +2841,17 @@
 	color: var(--bots-faint);
 	white-space: nowrap;
 }
+
+/* A bookmarked message says so beside its time (bot-bookmarks). */
+.bots-msg__bookmark {
+	display: inline-flex;
+	align-items: center;
+	color: var(--tds-accent);
+}
+
+/* A bot's Bookmarks place: rows in its card, no bullets (bot-bookmarks). */
+.bots-bookmarks {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}

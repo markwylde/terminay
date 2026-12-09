@@ -769,6 +769,129 @@ test.describe('Home: Bots', () => {
 		});
 	});
 
+	test('a message is bookmarked with a name, marked, listed in its bot’s Bookmarks, found in the Command Bar and on Home, and kept across a reload (#999)', async ({
+		electronApp,
+		mainWindow,
+	}, testInfo) => {
+		test.setTimeout(180_000);
+		await engineReady(mainWindow);
+		const tab = await chat(await createBot(mainWindow, 'Kestrel'));
+		const transcript = tab.locator('[data-terminay-bot-transcript]').first();
+		const menu = mainWindow.locator('.context-menu');
+		const labels = () =>
+			menu
+				.locator('.context-menu__item .context-menu__label')
+				.allTextContents();
+		const shot = (name: string) =>
+			mainWindow.screenshot({
+				path: testInfo.outputPath(`${name}.png`),
+				animations: 'disabled',
+			});
+
+		await send(tab, 'Plan the Friday release checklist');
+		await expect(transcript).toContainText('secret', { timeout: 30_000 });
+		const userMessage = transcript.locator(':scope > .bots-msg').first();
+
+		// Bookmark… sits before Edit message and asks for an optional name.
+		await userMessage
+			.locator('[data-terminay-message-key]')
+			.first()
+			.click({ button: 'right' });
+		expect(await labels()).toEqual([
+			'Quote',
+			'Reply in thread',
+			'Bookmark…',
+			'Edit message',
+			'Delete message',
+		]);
+		await menu.getByRole('menuitem', { name: 'Bookmark…', exact: true }).click();
+		const dialog = mainWindow.getByRole('dialog', { name: 'Bookmark message' });
+		await expect(dialog).toBeVisible();
+		const name = dialog.locator('[data-terminay-bot-bookmark-name]');
+		await expect(name).toBeFocused();
+		await name.fill('Release plan');
+		await shot('bookmark-dialog');
+		await name.press('Enter');
+		await expect(dialog).toHaveCount(0);
+		const mark = userMessage.locator('[data-terminay-bot-bookmark]');
+		await expect(mark).toHaveAttribute('aria-label', 'Bookmarked: Release plan');
+		await shot('bookmark-marked-message');
+
+		// The rail's Shortcuts count it and open the bot's Bookmarks.
+		const railRow = tab.locator('[data-terminay-bot-rail-bookmarks]');
+		await expect(railRow).toHaveAttribute('data-terminay-bot-rail-bookmarks', '1');
+		await railRow.locator('.tds-row-press').click();
+		const place = tab.locator('[data-terminay-bot-panel="bookmarks"]');
+		await expect(place).toBeVisible();
+		const row = place.locator('[data-terminay-bot-bookmark-row]');
+		await expect(row).toHaveCount(1);
+		await expect(row).toContainText('Release plan');
+		await expect(row).toContainText('Plan the Friday release checklist');
+		await expect(
+			tab.locator('[data-terminay-bot-config-tab="bookmarks"]'),
+		).toBeVisible();
+		await shot('bookmarks-place');
+		await atWindowWidth(electronApp, mainWindow, 390, async () => {
+			await expect(row).toBeVisible();
+			await shot('bookmarks-place-390');
+		});
+
+		// The Command Bar finds it by name and by its text, under Bookmarks.
+		const commandBar = mainWindow.getByRole('dialog', { name: 'Command bar' });
+		const input = mainWindow.getByRole('searchbox', { name: 'Search commands' });
+		const bookmarkPlaces = commandBar.locator(
+			'[data-terminay-command-bar-group="Bookmarks"] .macro-launcher-item',
+		);
+		const search = async (text: string) =>
+			await expect(async () => {
+				await input.fill(text);
+				await expect(input).toHaveValue(text, { timeout: 500 });
+			}).toPass();
+		await openMacroLauncher(mainWindow);
+		await search('friday release');
+		await expect(bookmarkPlaces).toHaveCount(1);
+		await expect(bookmarkPlaces.first()).toContainText('Release plan');
+		await search('release plan');
+		await expect(bookmarkPlaces).toHaveCount(1);
+		await shot('command-bar-bookmarks');
+		await bookmarkPlaces.first().click();
+		await expect(commandBar).toHaveCount(0);
+		await expect(
+			frontHomeTab(mainWindow).locator('[data-terminay-bot-mode]'),
+		).toHaveAttribute('data-terminay-bot-mode', 'chat');
+		await expect(
+			frontHomeTab(mainWindow).locator('[data-terminay-bot-name]'),
+		).toHaveText('Kestrel');
+
+		// Home's Bookmarks widget lists it, and it outlives a reload: the
+		// server keeps it.
+		await mainWindow.reload();
+		await prepareWindow(mainWindow);
+		await mainWindow.locator('[data-terminay-home-control="true"]').click();
+		await mainWindow.locator('[data-terminay-home-section-tab="home"]').click();
+		const widget = frontHomeTab(mainWindow).locator(
+			'[data-terminay-home-widget="bookmarks"]',
+		);
+		await expect(widget).toBeVisible();
+		const widgetRow = widget.locator('[data-terminay-home-bookmark]');
+		await expect(widgetRow).toHaveCount(1);
+		await expect(widgetRow).toContainText('Release plan');
+		await expect(widgetRow).toContainText('Kestrel');
+		await widget.scrollIntoViewIfNeeded();
+		await shot('home-bookmarks-widget');
+		await widgetRow.locator('.tds-row-press').click();
+		const reopened = frontHomeTab(mainWindow);
+		await expect(reopened.locator('[data-terminay-bot-name]')).toHaveText('Kestrel');
+		await expect(
+			reopened
+				.locator('[data-terminay-bot-transcript]')
+				.first()
+				.locator(':scope > .bots-msg')
+				.first()
+				.locator('[data-terminay-bot-bookmark]'),
+		).toHaveAttribute('aria-label', 'Bookmarked: Release plan');
+	});
+
 	test('a bot is created while Docker is down, and chats once Docker is up', async ({
 		mainWindow,
 		tempDir,
@@ -4036,7 +4159,12 @@ test.describe('Home: Bots', () => {
 			.locator('.bots-md[data-terminay-message-key]')
 			.filter({ hasText: 'secret' })
 			.click({ button: 'right' });
-		expect(await labels()).toEqual(['Quote', 'Edit message', 'Delete message']);
+		expect(await labels()).toEqual([
+			'Quote',
+			'Bookmark…',
+			'Edit message',
+			'Delete message',
+		]);
 		await menu.getByRole('menuitem', { name: 'Quote', exact: true }).click();
 		await expect(panelComposer).toHaveValue('> secret\n\n');
 		await expect(panelComposer).toBeFocused();
@@ -4136,6 +4264,7 @@ test.describe('Home: Bots', () => {
 		expect(await labels()).toEqual([
 			'Quote',
 			'Reply in thread',
+			'Bookmark…',
 			'Edit message',
 			'Delete message',
 		]);
@@ -4192,6 +4321,7 @@ test.describe('Home: Bots', () => {
 		expect(await labels()).toEqual([
 			'Quote',
 			'Reply in thread',
+			'Bookmark…',
 			'Edit message',
 			'Delete message and replies',
 		]);
@@ -4285,6 +4415,7 @@ test.describe('Home: Bots', () => {
 		expect(await labels()).toEqual([
 			'Quote',
 			'Reply in thread',
+			'Bookmark…',
 			'Edit message',
 			'Delete message',
 		]);
@@ -4395,6 +4526,7 @@ test.describe('Home: Bots', () => {
 		await expect(menu).toBeVisible();
 		expect(await labels()).toEqual([
 			'Reply in thread',
+			'Bookmark…',
 			'Edit message',
 			'Delete message',
 		]);

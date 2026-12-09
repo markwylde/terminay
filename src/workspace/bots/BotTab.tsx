@@ -29,6 +29,7 @@ import {
 } from '@terminay/design-system';
 import type { BotActionTarget, BotProfile } from '@terminay/protocol';
 import {
+	Bookmark,
 	Box,
 	CalendarClock,
 	History,
@@ -37,9 +38,11 @@ import {
 	Sparkles,
 	UserRound,
 } from 'lucide-react';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { useHeldRemovals } from '../../shared/useUndoableRemovals';
 import { BotAgentPanel } from './BotAgentPanel';
 import { BotAvatar } from './BotAvatar';
+import { BotBookmarksPanel } from './BotBookmarksPanel';
 import { BotChat } from './BotChat';
 import {
 	BOT_ENVIRONMENT_TAB_LABELS,
@@ -50,6 +53,12 @@ import { BotMemoriesPanel } from './BotMemoriesPanel';
 import { BotProfilePanel } from './BotProfilePanel';
 import { BotSessionsPanel, type SessionsTrigger } from './BotSessionsPanel';
 import { BotTriggersPanel } from './BotTriggersPanel';
+import {
+	type BookmarkConnection,
+	bookmarksByMessage,
+	bookmarkUndoScope,
+	botBookmarks,
+} from './bookmarksModel';
 import type { BotActionReveal } from './botActions';
 import { subscribeBotFocus } from './botFocus';
 import {
@@ -73,6 +82,7 @@ export const BOT_CONFIG_TABS = [
 	'agent',
 	'environment',
 	'memories',
+	'bookmarks',
 	'triggers',
 	'sessions',
 ] as const;
@@ -88,6 +98,7 @@ const CONFIG_LABELS: Readonly<Record<BotConfigTab, string>> = {
 	agent: 'Agent',
 	environment: 'Environment',
 	memories: 'Memories',
+	bookmarks: 'Bookmarks',
 	triggers: 'Triggers',
 	sessions: 'Sessions',
 };
@@ -96,6 +107,7 @@ const CONFIG_ICONS: Readonly<Record<BotConfigTab, LucideIcon>> = {
 	agent: Sparkles,
 	environment: Box,
 	memories: NotebookText,
+	bookmarks: Bookmark,
 	triggers: CalendarClock,
 	sessions: History,
 };
@@ -122,8 +134,11 @@ export function BotTab({
 	view,
 	host,
 	onRevealAction,
+	bookmarks: bookmarkConnection,
 }: Readonly<{
 	server: ServerBots | undefined;
+	/** The bookmarks of this bot's server, when it keeps them (bot-bookmarks). */
+	bookmarks?: BookmarkConnection;
 	botId: string;
 	/** The bot's chat, or its settings. */
 	view: BotTabView;
@@ -149,7 +164,33 @@ export function BotTab({
 	// tab the user chooses clears it.
 	const [memoryIndexRequest, setMemoryIndexRequest] = useState<number>();
 	// A message Chat should bring into view, such as a remember session's.
-	const [messageFocus, setMessageFocus] = useState<string>();
+	const [messageFocus, setMessageFocus] = useState<{
+		id: string;
+		openThread: boolean;
+		nonce: number;
+	}>();
+	// This bot's bookmarks, less any whose removal is waiting on its Undo.
+	const bookmarkScope =
+		server?.bookmarksSupported === true
+			? bookmarkUndoScope(server.serverId, botId)
+			: undefined;
+	const heldBookmarks = useHeldRemovals(bookmarkScope);
+	const shownBookmarks = useMemo(
+		() =>
+			server?.bookmarksSupported === true
+				? botBookmarks(bookmarkConnection?.items ?? [], botId).filter(
+						(b) => !heldBookmarks.held.has(b.messageId),
+					)
+				: undefined,
+		[server?.bookmarksSupported, bookmarkConnection, botId, heldBookmarks.held],
+	);
+	const bookmarksByMessageId = useMemo(
+		() =>
+			shownBookmarks === undefined
+				? undefined
+				: bookmarksByMessage(shownBookmarks, botId),
+		[shownBookmarks, botId],
+	);
 	// What Sessions or Memories shows in place of its list under 600px.
 	const [listInside, setListInside] = useState<BotPlaceInside>();
 	const [draft, setDraft] = useState('');
@@ -191,7 +232,12 @@ export function BotTab({
 		if (server === undefined) return;
 		return subscribeBotFocus(server.serverId, botId, view, (target) => {
 			setInteraction((count) => count + 1);
-			if (target.messageId !== undefined) setMessageFocus(target.messageId);
+			if (target.messageId !== undefined)
+				setMessageFocus({
+					id: target.messageId,
+					openThread: target.openThread === true,
+					nonce: target.focusNonce ?? Date.now(),
+				});
 			// Settings asked for without a place or session open on the list of
 			// places, as a new settings tab does.
 			if (
@@ -344,7 +390,9 @@ export function BotTab({
 		setConfigTab(tab);
 		setIndex(false);
 	};
-	const places: Place[] = BOT_CONFIG_TABS.map((tab) => ({
+	const places: Place[] = BOT_CONFIG_TABS.filter(
+		(tab) => tab !== 'bookmarks' || server?.bookmarksSupported === true,
+	).map((tab) => ({
 		id: tab,
 		label: CONFIG_LABELS[tab],
 		icon: <Icon of={CONFIG_ICONS[tab]} />,
@@ -354,7 +402,8 @@ export function BotTab({
 				: tab === 'environment'
 					? machineWords(environment)
 					: undefined,
-		count: counts[tab],
+		count:
+			tab === 'bookmarks' ? shownBookmarks?.length || undefined : counts[tab],
 		data: { 'data-terminay-bot-config-tab': tab },
 	}));
 	return (
@@ -442,8 +491,11 @@ export function BotTab({
 												...(sub === undefined ? {} : { environmentTab: sub }),
 											})
 										}
-										focusMessageId={messageFocus}
+										focusMessageId={messageFocus?.id}
+										focusOpenThread={messageFocus?.openThread}
+										focusNonce={messageFocus?.nonce}
 										onMessageFocused={() => setMessageFocus(undefined)}
+										bookmarks={bookmarksByMessageId}
 										onOpenMemoryIndex={() =>
 											open({ configTab: 'memories', memoryIndex: true })
 										}
@@ -479,6 +531,21 @@ export function BotTab({
 												bot={bot}
 												selectIndex={memoryIndexRequest}
 												onInside={setListInside}
+											/>
+										) : configTab === 'bookmarks' ? (
+											<BotBookmarksPanel
+												server={server}
+												bot={bot}
+												bookmarks={shownBookmarks ?? []}
+												status={bookmarkConnection}
+												onOpen={(bookmark) =>
+													open({
+														mode: 'chat',
+														messageId: bookmark.messageId,
+														openThread: bookmark.thread,
+														focusNonce: Date.now(),
+													})
+												}
 											/>
 										) : configTab === 'triggers' ? (
 											<BotTriggersPanel

@@ -27,6 +27,7 @@ export type HomeWidgetId =
 	| 'notifications'
 	| 'projects'
 	| 'bot-sessions'
+	| 'bookmarks'
 	| 'automations'
 	| 'recordings'
 	| 'tabs'
@@ -74,6 +75,7 @@ export const HOME_WIDGETS: readonly HomeWidgetDefinition[] = Object.freeze([
 	widget('notifications', 'Notifications', 'small'),
 	widget('projects', 'Projects', 'small'),
 	widget('bot-sessions', 'Bot sessions', 'small'),
+	widget('bookmarks', 'Bookmarks', 'small'),
 	widget('automations', 'Automations', 'small'),
 	widget('recordings', 'Recordings', 'small'),
 	widget('tabs', 'Tabs', 'small', { hidden: true }),

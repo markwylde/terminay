@@ -1,0 +1,92 @@
+import { Button, DialogActions, Field } from '@terminay/design-system';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+
+/**
+ * Names a new bookmark or renames one (bot-bookmarks). Shared by Chat and the
+ * Bookmarks place. Escape closes only this dialog: it never reaches the
+ * thread panel or the tab behind it.
+ */
+export function BotBookmarkDialog({
+	rename,
+	initialName,
+	placeholder,
+	onCancel,
+	onSave,
+}: Readonly<{
+	/** Renaming an existing bookmark rather than making one. */
+	rename: boolean;
+	initialName: string;
+	/** The message's excerpt, shown while the name is empty. */
+	placeholder: string;
+	onCancel: () => void;
+	/** Resolves once saved; rejects with the reason to show. */
+	onSave: (name: string) => Promise<void>;
+}>) {
+	const [name, setName] = useState(initialName);
+	const [error, setError] = useState<string>();
+	const [busy, setBusy] = useState(false);
+	const input = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+	useEffect(() => {
+		input.current?.focus();
+		input.current?.select();
+	}, []);
+	const title = rename ? 'Rename bookmark' : 'Bookmark message';
+	const save = () => {
+		if (busy) return;
+		setBusy(true);
+		setError(undefined);
+		onSave(name).catch((cause: unknown) => {
+			setBusy(false);
+			setError(cause instanceof Error ? cause.message : String(cause));
+		});
+	};
+	return createPortal(
+		<div className="bots-ui bots-chat-overlays">
+			<div className="bots-modal bots-chat-modal">
+				<div
+					className="bots-dialog bots-bookmark-dialog"
+					role="dialog"
+					aria-modal="true"
+					aria-label={title}
+					data-terminay-bot-bookmark-dialog={rename ? 'rename' : 'create'}
+					onKeyDown={(event) => {
+						if (event.key === 'Escape') {
+							event.stopPropagation();
+							event.preventDefault();
+							onCancel();
+						}
+					}}
+				>
+					<h2>{title}</h2>
+					<form
+						onSubmit={(event) => {
+							event.preventDefault();
+							save();
+						}}
+					>
+						<Field
+							label="Name"
+							value={name}
+							onChange={setName}
+							placeholder={placeholder}
+							help="Optional. Without a name, the message's text is shown."
+							error={error}
+							inputRef={input}
+							data={{ 'data-terminay-bot-bookmark-name': 'true' }}
+						/>
+						<DialogActions>
+							<Button off={busy} onClick={onCancel}>
+								Cancel
+							</Button>
+							<Button kind="primary" off={busy} type="submit">
+								{rename ? 'Save' : 'Bookmark'}
+							</Button>
+						</DialogActions>
+					</form>
+				</div>
+			</div>
+		</div>,
+		document.body,
+	);
+}

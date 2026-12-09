@@ -22,6 +22,7 @@ import { BotEngineSettings } from '../src/workspace/bots/BotEngineSummary';
 import { BotsSection } from '../src/workspace/bots/BotsSection';
 import { BotsSidebarList } from '../src/workspace/bots/BotsSidebarList';
 import { BotTab } from '../src/workspace/bots/BotTab';
+import { useBotBookmarks } from '../src/workspace/bots/useBotBookmarks';
 import { requestBotFocus } from '../src/workspace/bots/botFocus';
 import {
 	type BotTabHost,
@@ -40,6 +41,8 @@ type Scenario = {
 	botReads?: Record<string, number>;
 	/** Device storage to seed, by key. */
 	storage?: Record<string, string>;
+	/** The fake server keeps bookmarks, starting with these. */
+	bookmarks?: Record<string, unknown>[];
 	platform?: 'mac' | 'linux';
 	engine?: Record<string, unknown>;
 	/** Refuses Delete image with this message. */
@@ -119,6 +122,8 @@ declare global {
 			setEnvironment: (botId: string, state: string) => void;
 		};
 		__older: OlderControl;
+		/** What the fake server's bookmarks are now. */
+		__bookmarks: () => Record<string, unknown>[];
 		/** The bot posts a top-level message, as another execution would. */
 		__botPosts: (botId: string, text: string, threadId?: string) => void;
 		/** Another client deletes a message. */
@@ -314,8 +319,23 @@ const engineStatus = scenario.engine ?? {
 	image: { state: 'current', fingerprint: 'abc', builtAt: 1, error: null },
 };
 
+// Bookmarks the fake server keeps, when the scenario's server keeps any.
+const bookmarkRows: Record<string, unknown>[] = [...(scenario.bookmarks ?? [])];
+const bookmarkListeners = new Set<(value: unknown) => void>();
+const emitBookmarks = (botId: string) => {
+	for (const listener of bookmarkListeners) listener({ botId });
+};
+window.__bookmarks = () => bookmarkRows;
+
 const transport = {
 	query: record('transport.query', (op, payload) => {
+		if (op === 'bots.bookmarks.list') {
+			const wanted = (payload as { botId?: string }).botId;
+			return {
+				items: bookmarkRows.filter((b) => !wanted || b.botId === wanted),
+				truncated: false,
+			};
+		}
 		const args = payload as {
 			botId: string;
 			messageId: string;
@@ -399,6 +419,43 @@ const transport = {
 			text: string;
 		};
 		const rows = messageRows.get(a.botId) ?? [];
+		if (op === 'bots.bookmarks.set') {
+			const name = String((payload as { name: string }).name)
+				.replace(/\s+/g, ' ')
+				.trim();
+			if ([...name].length > 80)
+				throw new Error('Bookmark name is too long; use at most 80 characters');
+			const row = rows.find((m) => m.id === a.messageId);
+			if (!row) throw new Error('That message no longer exists.');
+			const at = bookmarkRows.findIndex(
+				(b) => b.botId === a.botId && b.messageId === a.messageId,
+			);
+			const now = Date.now();
+			const bookmark = {
+				botId: a.botId,
+				messageId: a.messageId,
+				...(row.threadId ? { threadId: row.threadId } : {}),
+				name,
+				excerpt: row.text.slice(0, 140),
+				author: row.author,
+				thread: !row.threadId && rows.some((m) => m.threadId === row.id),
+				postedAt: row.createdAt,
+				createdAt: at === -1 ? now : bookmarkRows[at].createdAt,
+				updatedAt: now,
+			};
+			if (at === -1) bookmarkRows.unshift(bookmark);
+			else bookmarkRows[at] = bookmark;
+			emitBookmarks(a.botId);
+			return bookmark;
+		}
+		if (op === 'bots.bookmarks.remove') {
+			const at = bookmarkRows.findIndex(
+				(b) => b.botId === a.botId && b.messageId === a.messageId,
+			);
+			if (at !== -1) bookmarkRows.splice(at, 1);
+			emitBookmarks(a.botId);
+			return null;
+		}
 		if (op === 'bots.image.remove') {
 			if (scenario.imageRemoveRefusal)
 				throw new Error(scenario.imageRemoveRefusal);
@@ -598,6 +655,10 @@ const transport = {
 		},
 	),
 	subscribe: (event: string, listener: (value: unknown) => void) => {
+		if (event === 'bots.bookmarks.changed') {
+			bookmarkListeners.add(listener);
+			return () => bookmarkListeners.delete(listener);
+		}
 		if (event !== 'bots.messages.changed') return () => {};
 		const notify = () => listener({ botId: scenario.bots[0]?.id });
 		messageListeners.add(notify);
@@ -906,6 +967,7 @@ function makeServer(
 		transport: transport as never,
 		status: 'ready',
 		revision,
+		...(scenario.bookmarks ? { bookmarksSupported: true } : {}),
 		bots: scenario.bots,
 		...(scenario.botsLoaded ? { loadedAt: 1 } : {}),
 		sessions,
@@ -951,6 +1013,7 @@ function Harness() {
 		...makeServer(sessions, revision),
 		...connection,
 	} as ServerBots;
+	const bookmarks = useBotBookmarks(new Map([['local', server]]));
 	const host: BotTabHost = {
 		// Home would bring the bot's chat or settings tab forward; the harness
 		// shows one tab, so it switches that tab's view and passes the request on.
@@ -992,6 +1055,7 @@ function Harness() {
 					botId={scenario.bots[0]?.id ?? ''}
 					view={tabView}
 					host={host}
+					bookmarks={bookmarks.get('local')}
 				/>
 			)}
 		</div>

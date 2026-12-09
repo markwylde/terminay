@@ -16,6 +16,7 @@ import {
 import type { ExtensionInstaller } from '../extensions/installer.js';
 import type { PtyFactory } from '../terminalService/types.js';
 import type { OperationRegistries } from '../types.js';
+import { createBotBookmarkOperations } from './bookmarkProtocol.js';
 import { createBotCredentialOperations } from './credentialProtocol.js';
 import type { BotCredentialLease } from './credentials.js';
 import { noBotCredentials } from './credentials.js';
@@ -431,7 +432,10 @@ export function createBotServerService(options: BotServerOptions): BotService {
 				mergeOperationRegistries(
 					mergeOperationRegistries(
 						io.operations(),
-						createBotMessageOperations(service),
+						mergeOperationRegistries(
+							createBotMessageOperations(service),
+							createBotBookmarkOperations(service),
+						),
 					),
 					createBotCredentialOperations({
 						authority: (context) => service.connections.authority(context),

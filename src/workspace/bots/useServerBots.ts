@@ -24,6 +24,7 @@ import type {
 	BotUpcomingFiring,
 } from '@terminay/protocol';
 import { useEffect, useRef, useState } from 'react';
+import { supportsBookmarks } from './bookmarksModel';
 import {
 	type BotEnvironmentSummary,
 	botAgentRemember,
@@ -78,6 +79,9 @@ export type ServerBots = Readonly<{
 	/** Whether the server keeps a user's bot order and can reorder its bots
 	 * (`bots.order.v1`). Without it, its bots are listed by name. */
 	orderSupported?: boolean;
+	/** Whether the server keeps bookmarks of bot messages
+	 * (`bots.bookmarks.v1`). Without it, no bookmark controls are offered. */
+	bookmarksSupported?: boolean;
 	/**
 	 * Show the bots in this order at once and save it on the server. Rejects
 	 * when the server refuses, after the server's order is shown again.
@@ -430,6 +434,7 @@ function startController(
 		serverId: entry.serverId,
 		sourcesSupported: entry.capabilities?.includes('bots.sources.v1') === true,
 		orderSupported: entry.capabilities?.includes('bots.order.v1') === true,
+		bookmarksSupported: supportsBookmarks(entry.capabilities),
 		reorder,
 		label: entry.label,
 		client,

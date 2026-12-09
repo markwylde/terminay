@@ -25,6 +25,10 @@ export type BotTabTarget = Readonly<{
 	sessionId?: string;
 	/** Bring this message into view in Chat, or open its thread. */
 	messageId?: string;
+	/** With a top-level message, open its thread too: a thread bookmark. */
+	openThread?: boolean;
+	/** Set afresh on each request, so the same message can be asked again. */
+	focusNonce?: number;
 }>;
 
 /** Which of a bot's two tabs shows a target: its chat, or its settings. */

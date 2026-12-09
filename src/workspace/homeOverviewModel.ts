@@ -14,6 +14,7 @@
  */
 
 import type { SessionWorkflow } from '@terminay/client-core';
+import type { BotBookmark } from '@terminay/protocol';
 import type { AgentState } from '../types/agentStatus';
 import type { TerminalActivityOverviewItem } from './activityStates.ts';
 import type { BotEntry } from './bots/botsModel.ts';
@@ -109,6 +110,15 @@ export type HomeOverviewInput = Readonly<{
 		serverLabel: string;
 		available: boolean;
 	}>[];
+	/** Each server's bookmarks, keyed by server id; a server that keeps none
+	 * is absent (bot-bookmarks). */
+	bookmarks?: ReadonlyMap<
+		string,
+		Readonly<{
+			status: 'loading' | 'ready' | 'unavailable';
+			items: readonly BotBookmark[];
+		}>
+	>;
 	/** Workflows by server id: the workflows of that server's terminals. */
 	workflowsByServer?: ReadonlyMap<string, readonly SessionWorkflow[]>;
 	/** What the Notifications control lists. */
@@ -236,6 +246,20 @@ export type HomeOverviewList<T> = Readonly<{
 	unavailable: readonly HomeOverviewServerRef[];
 }>;
 
+/** A bookmark the Home widget lists (bot-bookmarks). */
+export type HomeBookmarkItem = Readonly<{
+	key: string;
+	serverId: string;
+	/** Set when more than one server is attached. */
+	serverLabel?: string;
+	botId: string;
+	botName: string;
+	bookmark: BotBookmark;
+}>;
+
+/** How many bookmarks the Home widget lists. */
+export const HOME_BOOKMARK_LIMIT = 8;
+
 export type HomeOverview = Readonly<{
 	projects: HomeOverviewCount;
 	projectItems: readonly HomeProjectItem[];
@@ -252,6 +276,8 @@ export type HomeOverview = Readonly<{
 			nextTrigger?: HomeBotItem & { nextTrigger: { name: string; at: number } };
 		}>;
 	botSessions: readonly HomeBotSessionItem[];
+	/** Undefined when no attached server keeps bookmarks. */
+	bookmarks?: HomeOverviewList<HomeBookmarkItem>;
 	notifications: readonly TerminalActivityOverviewItem[];
 }>;
 
@@ -447,6 +473,64 @@ function summarizeAutomations(
 	});
 }
 
+/**
+ * The most recent bookmarks across servers, newest first, of bots that still
+ * exist, naming each server whose bookmarks could not be read.
+ */
+function buildBookmarkItems(
+	input: HomeOverviewInput,
+	bots: readonly BotEntry[],
+	nameServers: boolean,
+): HomeOverviewList<HomeBookmarkItem> {
+	const labels = new Map(
+		(input.botServers ?? []).map((server) => [
+			server.serverId,
+			server.serverLabel,
+		]),
+	);
+	const names = new Map(
+		bots.map((entry) => [
+			`${entry.serverId}\u0000${entry.bot.id}`,
+			entry.bot.name,
+		]),
+	);
+	const all: HomeBookmarkItem[] = [];
+	// An offline server cannot say whether it keeps bookmarks: name it.
+	const unavailable: HomeOverviewServerRef[] = (input.botServers ?? [])
+		.filter(
+			(server) => !server.available && !input.bookmarks?.has(server.serverId),
+		)
+		.map((server) => ref(server, 'offline'));
+	for (const [serverId, connection] of input.bookmarks ?? []) {
+		const serverLabel = labels.get(serverId) ?? serverId;
+		if (connection.status === 'unavailable')
+			unavailable.push(ref({ serverId, serverLabel }, 'offline'));
+		for (const bookmark of connection.items) {
+			const botName = names.get(`${serverId}\u0000${bookmark.botId}`);
+			if (botName === undefined) continue;
+			all.push(
+				Object.freeze({
+					key: `${serverId}:${bookmark.botId}:${bookmark.messageId}`,
+					serverId,
+					...(nameServers ? { serverLabel } : {}),
+					botId: bookmark.botId,
+					botName,
+					bookmark,
+				}),
+			);
+		}
+	}
+	all.sort(
+		(a, b) =>
+			b.bookmark.createdAt - a.bookmark.createdAt ||
+			(a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
+	);
+	return Object.freeze({
+		items: Object.freeze(all.slice(0, HOME_BOOKMARK_LIMIT)),
+		unavailable: Object.freeze(unavailable),
+	});
+}
+
 export function buildHomeOverview(input: HomeOverviewInput): HomeOverview {
 	const { sources } = input;
 	const workspace = countWorkspace(sources);
@@ -523,6 +607,9 @@ export function buildHomeOverview(input: HomeOverviewInput): HomeOverview {
 			...(nextTrigger === undefined ? {} : { nextTrigger }),
 		}),
 		botSessions: buildBotSessionItems(bots, nameServers),
+		...(input.bookmarks === undefined || input.bookmarks.size === 0
+			? {}
+			: { bookmarks: buildBookmarkItems(input, bots, nameServers) }),
 		notifications: Object.freeze([...(input.notifications ?? [])]),
 		connections: Object.freeze({
 			attached: sources.length,
