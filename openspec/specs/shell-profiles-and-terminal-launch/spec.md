@@ -483,7 +483,7 @@ affect the next terminal, and MUST NOT produce a mixed launch.
 
 ### Requirement: Session metadata retention and environment redaction
 
-The resolved profile identity, target summary, working directory, and creation
+The resolved profile identity, target summary, path quoting, working directory, and creation
 time SHALL be retained as terminal-session metadata. Environment values MUST NOT
 be retained in workspace snapshots, events, recordings, diagnostics, or error
 reports.
@@ -492,7 +492,7 @@ reports.
 
 - **WHEN** a profile or default changes after a session was created
 - **THEN** that session's metadata still records the profile identity, target
-  summary, working directory, and creation time resolved at its creation
+  summary, path quoting, working directory, and creation time resolved at its creation
 
 #### Scenario: Environment values are absent from diagnostics
 
