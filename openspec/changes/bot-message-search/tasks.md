@@ -26,4 +26,4 @@
 
 ## 6. Validation
 
-- [ ] 6.1 `openspec validate bot-message-search`, `npx tsc --noEmit`, `npm run lint`, `npm run check:ui`, and the affected package suites (`npx turbo run build` first) pass; verified by their exit status.
+- [x] 6.1 `openspec validate bot-message-search`, `npx tsc --noEmit`, `npm run lint`, `npm run check:ui`, and the affected package suites (`npx turbo run build` first) pass; verified by their exit status.
