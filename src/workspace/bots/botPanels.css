@@ -2855,3 +2855,18 @@
 	margin: 0;
 	padding: 0;
 }
+
+/* The bookmark dialog's Name field sits on the dialog's own inset. */
+.bots-bookmark-dialog {
+	width: min(440px, 100%);
+}
+.bots-bookmark-dialog .tds-field {
+	padding-top: 0;
+}
+.bots-bookmark-dialog .tds-field > :is(.tds-label, .tds-help, .tds-msg) {
+	padding-inline: 0;
+}
+.bots-bookmark-dialog .tds-field > .tds-input {
+	width: 100%;
+	margin-inline: 0;
+}
