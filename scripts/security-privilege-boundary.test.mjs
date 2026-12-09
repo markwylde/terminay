@@ -253,3 +253,17 @@ test("Import & export bundles reach disk only through the Desktop save dialog", 
   assert.doesNotMatch(body, /writeFile\(action\./);
   assert.match(main, /case 'import-export\.bundle\.save':\n\s*return saveImportExportBundle\(window, action\);/);
 });
+
+test("server UI host honours only a known path quoting from the renderer, and Desktop quotes clipboard paths with it", async () => {
+  const host = await readFile(new URL("../electron/serverUiHost.ts", import.meta.url), "utf8");
+  // ADR-0190: renderer input to the clipboard read is narrowed to the known
+  // quotings; anything else is POSIX.
+  assert.match(
+    host,
+    /SERVER_UI_READ_TERMINAL_CLIPBOARD_CHANNEL,\s*async \(event, pathQuoting: unknown\) => \{[\s\S]*?consumeClipboardRead\(binding\);[\s\S]*?binding\.readTerminalClipboard\?\.\(\s*terminalPathQuotingOrPosix\(pathQuoting\),?\s*\)/,
+  );
+  const main = await readFile(new URL("../electron/main.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(main, /function shellEscapePath/);
+  assert.match(main, /filePaths\.map\(\(path\) => quoteTerminalPath\(path, pathQuoting\)\)/);
+  assert.match(main, /quoteTerminalPath\(imagePath, pathQuoting\)/);
+});

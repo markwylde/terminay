@@ -167,8 +167,11 @@ const bridge: ServerUiHostBridge = Object.freeze({
 	// Clipboard reads are intentionally narrower than a general Electron API.
 	// The bound Desktop document may request terminal-ready text, including a
 	// shell-escaped temporary image path, through the exact host IPC binding.
-	readTerminalClipboard: () => {
-		return ipcRenderer.invoke(READ_TERMINAL_CLIPBOARD) as Promise<string>;
+	readTerminalClipboard: (pathQuoting?: string) => {
+		return ipcRenderer.invoke(
+			READ_TERMINAL_CLIPBOARD,
+			typeof pathQuoting === 'string' ? pathQuoting : undefined,
+		) as Promise<string>;
 	},
 	// A paste into a terminal on another server: copied files are named, never
 	// pathed, and only the files named by the latest read can be read back.

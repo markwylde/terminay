@@ -26,6 +26,8 @@ export interface TerminalPanelAttachment {
   readonly presentation: TerminalPresentationState;
   /** The session's temporary directory is unusable (ADR-0116). */
   readonly degraded?: TerminalClientAttachment["degraded"];
+  /** How to quote a path inserted into this session (ADR-0190). */
+  readonly pathQuoting?: TerminalClientAttachment["pathQuoting"];
   readonly onEvent: (listener: (event: TerminalStreamEvent) => void) => () => void;
   readonly onOutput: (listener: (event: TerminalStreamOutputEvent) => void) => () => void;
   readonly onExit: (listener: (event: TerminalStreamExitEvent) => void) => () => void;
@@ -85,6 +87,7 @@ class PanelAttachmentView implements TerminalPanelAttachment {
   get closed(): boolean { return this.attachment.closed; }
   get presentation(): TerminalPresentationState { return this.attachment.presentation; }
   get degraded(): TerminalClientAttachment["degraded"] { return this.attachment.degraded; }
+  get pathQuoting(): TerminalClientAttachment["pathQuoting"] { return this.attachment.pathQuoting; }
 
   onEvent(listener: (event: TerminalStreamEvent) => void): () => void {
     if (typeof listener !== "function") throw new TypeError("terminal event listener must be a function");

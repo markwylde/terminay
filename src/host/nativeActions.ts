@@ -1,4 +1,5 @@
 import type {
+	TerminalPathQuoting,
 	TerminayHostClipboardSnapshot,
 	TerminayHostAction,
 	TerminayHostActionRequest,
@@ -21,7 +22,7 @@ type NativeHostBridge = Readonly<{
 	getContext(): Promise<TerminayHostContext>;
 	requestAction(request: TerminayHostActionRequest): Promise<unknown>;
 	resolveDroppedFilePath?(file: File): string | undefined;
-	readTerminalClipboard?(): Promise<string>;
+	readTerminalClipboard?(pathQuoting?: TerminalPathQuoting): Promise<string>;
 	readTerminalClipboardForUpload?(): Promise<DesktopClipboardForUpload>;
 	readTerminalClipboardFilePart?(
 		token: string,
@@ -119,11 +120,14 @@ export function canReadClipboardItems(): boolean {
 
 /** A Desktop terminal paste can safely read native clipboard formats within a
  * real user gesture. Browser hosts remain on their exact-origin text route. */
-export async function readTerminalClipboard(): Promise<string> {
+export async function readTerminalClipboard(
+	pathQuoting: TerminalPathQuoting = 'posix',
+): Promise<string> {
 	try {
 		const readDesktopClipboard = bridge()?.readTerminalClipboard;
 		if (readDesktopClipboard !== undefined) {
-			const text = await readDesktopClipboard();
+			// Desktop quotes a copied file's path for the terminal's shell.
+			const text = await readDesktopClipboard(pathQuoting);
 			if (text.length > 0) return text;
 		}
 	} catch {

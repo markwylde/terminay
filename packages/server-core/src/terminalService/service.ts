@@ -1,3 +1,8 @@
+import {
+	isTerminalPathQuoting,
+	type TerminalPathQuoting,
+	terminalPathQuotingForShell,
+} from '@terminay/protocol';
 import { recordStreamDiagnostic } from '../streamDiagnostics.js';
 import { BoundedChunkQueue } from './boundedChunkQueue.js';
 import { TerminalServiceError } from './errors.js';
@@ -102,6 +107,7 @@ interface MutableSession {
 	 * target pointing at a size the PTY never took. */
 	resizePending: number;
 	readonly launch?: TerminalSessionSnapshot['launch'];
+	readonly pathQuoting?: TerminalPathQuoting;
 	readonly replay: BoundedChunkQueue<ReplayChunk>;
 	readonly subscribers: Set<TerminalSubscription>;
 	readonly inactivityWaiters: Set<InactivityWaiter>;
@@ -759,6 +765,10 @@ export class TerminalService {
 			dimensions: { ...dimensions },
 			resizeTarget: { ...dimensions },
 			resizePending: 0,
+			pathQuoting: terminalPathQuotingForShell(
+				shellPath,
+				options.args ?? defaultShellOptions?.args ?? [],
+			),
 			replay: this.createReplay(),
 			subscribers: new Set(),
 			inactivityWaiters: new Set(),
@@ -902,6 +912,12 @@ export class TerminalService {
 		if (typeof launch.cwd !== 'string' || launch.cwd.length === 0)
 			throw new TypeError('resolved terminal cwd is invalid');
 		const identity = Object.freeze({ ...launch.identity });
+		// ADR-0190: classified from what is spawned, so every creation route,
+		// including a rewritten automation launch, reports its own shell.
+		const pathQuoting = terminalPathQuotingForShell(
+			launch.shellPath,
+			launch.args,
+		);
 		const lifecycleEnvironment =
 			this.sessionLifecycle?.prepareTerminalSession(identity);
 		const mutable: MutableSession = {
@@ -924,7 +940,9 @@ export class TerminalService {
 					: { color: launch.profile.color }),
 				workspaceRevision: launch.workspaceRevision,
 				settingsRevision: launch.settingsRevision,
+				pathQuoting,
 			}),
+			pathQuoting,
 			replay: this.createReplay(),
 			subscribers: new Set(),
 			inactivityWaiters: new Set(),
@@ -1084,6 +1102,7 @@ export class TerminalService {
 			resizeTarget: { ...dimensions },
 			resizePending: 0,
 			...(options.launch === undefined ? {} : { launch: options.launch }),
+			...withPathQuoting(options.pathQuoting ?? options.launch?.pathQuoting),
 			replay: this.createReplay(),
 			subscribers: new Set(),
 			inactivityWaiters: new Set(),
@@ -1210,6 +1229,7 @@ export class TerminalService {
 			resizeTarget: { ...dimensions },
 			resizePending: 0,
 			...(options.launch === undefined ? {} : { launch: options.launch }),
+			...withPathQuoting(options.launch?.pathQuoting),
 			replay,
 			subscribers: new Set(),
 			inactivityWaiters: new Set(),
@@ -2619,11 +2639,18 @@ function skipEvent(
 	});
 }
 
+/** Only a known quoting is kept: persisted launch metadata may carry one a
+ * newer build wrote, and the server emits only names this build defines. */
+function withPathQuoting(value: unknown): { pathQuoting?: TerminalPathQuoting } {
+	return isTerminalPathQuoting(value) ? { pathQuoting: value } : {};
+}
+
 function snapshotOf(session: MutableSession): TerminalSessionSnapshot {
 	return Object.freeze({
 		...session.identity,
 		cwd: session.cwd,
 		...(session.launch === undefined ? {} : { launch: session.launch }),
+		...withPathQuoting(session.pathQuoting),
 		status: session.status,
 		createdAt: session.createdAt,
 		outputPosition: session.outputPosition,

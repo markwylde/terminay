@@ -6,8 +6,10 @@ import {
 	parseTerminayHostActionRequest,
 	parseTerminayHostContext,
 	requiredTerminayHostCapability,
+	type TerminalPathQuoting,
 	type TerminayHostActionRequest,
 	type TerminayHostContext,
+	terminalPathQuotingOrPosix,
 } from '@terminay/protocol';
 import {
 	app,
@@ -53,7 +55,9 @@ type ServerUiBinding = {
 		context: TerminayHostContext,
 	) => Promise<unknown> | unknown;
 	clipboardSync?: DesktopClipboardSync;
-	readTerminalClipboard?: () => Promise<string> | string;
+	readTerminalClipboard?: (
+		pathQuoting: TerminalPathQuoting,
+	) => Promise<string> | string;
 	readTerminalClipboardForUpload?: () => Promise<TerminalClipboardForUpload>;
 	readTerminalClipboardFilePart?: (
 		token: unknown,
@@ -250,11 +254,20 @@ function installIpcHandlers(): void {
 			return binding.onHostAction?.(action, binding.context);
 		},
 	);
-	ipcMain.handle(SERVER_UI_READ_TERMINAL_CLIPBOARD_CHANNEL, async (event) => {
-		const binding = bindingForEvent(event);
-		consumeClipboardRead(binding);
-		return (await binding.readTerminalClipboard?.()) ?? '';
-	});
+	ipcMain.handle(
+		SERVER_UI_READ_TERMINAL_CLIPBOARD_CHANNEL,
+		async (event, pathQuoting: unknown) => {
+			const binding = bindingForEvent(event);
+			consumeClipboardRead(binding);
+			// ADR-0190: renderer input, so only a known quoting is honoured;
+			// anything else is POSIX.
+			return (
+				(await binding.readTerminalClipboard?.(
+					terminalPathQuotingOrPosix(pathQuoting),
+				)) ?? ''
+			);
+		},
+	);
 	ipcMain.handle(
 		SERVER_UI_READ_TERMINAL_CLIPBOARD_FOR_UPLOAD_CHANNEL,
 		async (event) => {

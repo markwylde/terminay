@@ -230,6 +230,7 @@ test("TerminalService owns PTY lifecycle and enforces exact server/project/sessi
     projectId: "project-a",
     sessionId: "session-a",
     cwd: "/tmp",
+    pathQuoting: "posix",
     status: "running",
     createdAt: 100,
     outputPosition: 0,

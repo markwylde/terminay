@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { terminalPathQuotingForShell } from '@terminay/protocol';
 import type { CommandRequest } from '../types.js';
 import type { MacroRepository } from '../macroService/repository.js';
 import type { MacroRunner } from '../macroService/runner.js';
@@ -452,6 +453,9 @@ export class AutomationExecutor implements AutomationRunController {
 						targetSummary: launch.profile.targetSummary,
 						workspaceRevision: launch.workspaceRevision,
 						settingsRevision: launch.settingsRevision,
+						// ADR-0190: kept so the run's terminal quotes paths for its
+						// shell after a restart too.
+						pathQuoting: terminalPathQuotingForShell(launch.shellPath, launch.args),
 					},
 				},
 			);

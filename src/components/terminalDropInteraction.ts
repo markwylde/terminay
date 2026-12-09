@@ -1,3 +1,5 @@
+import { quoteTerminalPath, type TerminalPathQuoting } from '@terminay/protocol'
+
 /**
  * Terminal drop handling deliberately distinguishes portable text/path drops
  * from File-object drops. A native path is inserted only when Desktop can
@@ -33,12 +35,12 @@ function hasControlCharacters(value: string): boolean {
   })
 }
 
-export function escapeTerminalPathForShell(path: string): string {
-  if (path.length === 0) {
-    return "''"
-  }
-
-  return `'${path.replace(/'/g, `'\\''`)}'`
+/**
+ * Quote a path for the terminal's shell (ADR-0190). `quoting` is what the
+ * terminal's server reported on attach; POSIX when it reported none.
+ */
+export function escapeTerminalPathForShell(path: string, quoting: TerminalPathQuoting = 'posix'): string {
+  return quoteTerminalPath(path, quoting)
 }
 
 function isPortableTerminalPath(value: string): boolean {
@@ -48,15 +50,16 @@ function isPortableTerminalPath(value: string): boolean {
 export function getTerminalDropText(
   dataTransfer: TerminalDropData,
   resolveDesktopFilePath?: TerminalDroppedFilePathResolver,
+  quoting: TerminalPathQuoting = 'posix',
 ): string | null {
   const customPath = dataTransfer.getData('terminay/path')
   if (customPath) {
-    return escapeTerminalPathForShell(customPath)
+    return escapeTerminalPathForShell(customPath, quoting)
   }
 
   const textData = dataTransfer.getData('text/plain')
   if (textData && isPortableTerminalPath(textData)) {
-    return escapeTerminalPathForShell(textData)
+    return escapeTerminalPathForShell(textData, quoting)
   }
 
   if (!resolveDesktopFilePath || dataTransfer.files.length === 0) {
@@ -67,7 +70,7 @@ export function getTerminalDropText(
     .map(resolveDesktopFilePath)
     .filter((path): path is string => typeof path === 'string' && path.length > 0)
 
-  return paths.length > 0 ? paths.map(escapeTerminalPathForShell).join(' ') : null
+  return paths.length > 0 ? paths.map(path => escapeTerminalPathForShell(path, quoting)).join(' ') : null
 }
 
 /** A path a drag or a paste supplied, or the fact that it carried a file whose path this host cannot resolve. */
@@ -195,6 +198,7 @@ export function droppedFileSources(
 export async function uploadTerminalDropFiles(
   files: readonly TerminalDroppedFileSource[],
   upload: TerminalDroppedFileUploader,
+  quoting: TerminalPathQuoting = 'posix',
 ): Promise<string | null> {
   if (files.length === 0) return null
   for (const file of files) {
@@ -210,5 +214,5 @@ export async function uploadTerminalDropFiles(
       return new Uint8Array(await file.slice(offset, offset + length).arrayBuffer())
     },
   )
-  return paths.length > 0 ? paths.map(escapeTerminalPathForShell).join(' ') : null
+  return paths.length > 0 ? paths.map(path => escapeTerminalPathForShell(path, quoting)).join(' ') : null
 }

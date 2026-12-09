@@ -1,4 +1,8 @@
-import type { JsonValue } from '@terminay/protocol';
+import {
+	type JsonValue,
+	type TerminalPathQuoting,
+	terminalPathQuotingOrPosix,
+} from '@terminay/protocol';
 import {
 	recordTerminalStreamDiagnostic,
 	recordVerboseTerminalStreamDiagnostic,
@@ -195,6 +199,9 @@ export interface TerminalClientSession extends TerminalClientIdentity {
 	readonly dimensions: TerminalDimensions;
 	readonly pid?: number;
 	readonly degraded?: TerminalSessionDegradation;
+	/** How the session's shell reads a quoted path (ADR-0190); read a missing
+	 * or unknown value as POSIX. */
+	readonly pathQuoting?: string;
 }
 
 export interface TerminalClientListResult {
@@ -342,6 +349,9 @@ export interface TerminalAttachResult {
 	readonly checkpoint?: TerminalPresentationCheckpointMetadata;
 	/** The session's temporary directory is no longer usable (ADR-0116). */
 	readonly degraded?: TerminalSessionDegradation;
+	/** How the session's shell reads a quoted path (ADR-0190). A client reads
+	 * a missing or unknown value as POSIX. */
+	readonly pathQuoting?: string;
 }
 
 /** Why a running session is shown as impaired. Nothing acts on it. */
@@ -384,6 +394,9 @@ export interface TerminalClientAttachment {
 	readonly presentation: TerminalPresentationState;
 	/** The server says this session's temporary directory is unusable. */
 	readonly degraded?: TerminalSessionDegradation;
+	/** How to quote a path inserted into this session (ADR-0190): `posix`
+	 * when the server named none, or one this client does not know. */
+	readonly pathQuoting: TerminalPathQuoting;
 	readonly onEvent: (
 		listener: (event: TerminalStreamEvent) => void,
 	) => () => void;
@@ -423,6 +436,7 @@ interface MutableAttachment {
 	position: number;
 	presentation: TerminalPresentationState;
 	readonly degraded: TerminalSessionDegradation | undefined;
+	readonly pathQuoting: TerminalPathQuoting;
 	closed: boolean;
 	detached: Promise<void> | undefined;
 	acknowledgedPosition: number;
@@ -929,6 +943,7 @@ export class TerminayTerminalClient {
 			position,
 			presentation: copyPresentation(result.presentation ?? { ...copyIdentity(request), revision: 0, role: 'read_only' }),
 			degraded: result.degraded,
+			pathQuoting: terminalPathQuotingOrPosix(result.pathQuoting),
 			closed: false,
 			detached: undefined,
 			acknowledgedPosition: result.fromPosition,
@@ -1707,6 +1722,9 @@ class AttachmentView implements TerminalClientAttachment {
 	get presentation(): TerminalPresentationState { return this.mutable.presentation; }
 	get degraded(): TerminalSessionDegradation | undefined {
 		return this.mutable.degraded;
+	}
+	get pathQuoting(): TerminalPathQuoting {
+		return this.mutable.pathQuoting;
 	}
 	onEvent(listener: (event: TerminalStreamEvent) => void): () => void {
 		if (typeof listener !== 'function')
