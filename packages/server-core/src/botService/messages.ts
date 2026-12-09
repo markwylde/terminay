@@ -161,10 +161,25 @@ export function searchSnippet(
 	const flat = body.replace(/\s+/g, ' ').trim(),
 		query = needle.replace(/\s+/g, ' ').trim(),
 		max = BOT_MESSAGE_SEARCH_SNIPPET_CHARS;
-	const lower = flat.toLocaleLowerCase();
-	let at = lower.length === flat.length ? lower.indexOf(query) : -1;
-	let length = at === -1 ? 0 : Math.min(query.length, max - 2);
-	if (at === -1) at = 0;
+	// Lower-case one character at a time, remembering where each lower-cased
+	// unit came from: some characters change length (İ becomes i̇).
+	// `from` and `to` give the original character each lower-cased unit is in.
+	let lower = '';
+	const from: number[] = [];
+	const to: number[] = [];
+	for (let i = 0; i < flat.length; ) {
+		const char = String.fromCodePoint(flat.codePointAt(i)!);
+		const folded = char.toLocaleLowerCase();
+		for (let unit = 0; unit < folded.length; unit++) {
+			from.push(i);
+			to.push(i + char.length);
+		}
+		lower += folded;
+		i += char.length;
+	}
+	const found = query === '' ? -1 : lower.indexOf(query);
+	const at = found === -1 ? 0 : from[found]!;
+	let length = found === -1 ? 0 : to[found + query.length - 1]! - at;
 	if (flat.length <= max)
 		return { snippet: flat, matchStart: at, matchLength: length };
 	// Some context before the match, the rest after it.
@@ -181,6 +196,9 @@ export function searchSnippet(
 	const snippet = lead + flat.slice(start, end) + tail;
 	const matchStart = lead.length + at - start;
 	length = Math.max(0, Math.min(length, lead.length + (end - start) - matchStart));
+	// A highlight cut short never ends inside a character.
+	if (length > 0 && /[\ud800-\udbff]/.test(snippet[matchStart + length - 1] ?? ''))
+		length -= 1;
 	return { snippet, matchStart, matchLength: length };
 }
 function id(value: unknown): string {

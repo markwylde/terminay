@@ -40,9 +40,20 @@ export function searchableMessageText(query: string): string | undefined {
 		: undefined;
 }
 
-/** A server refused a cursor it gave, as after a restart: start again. */
-function refusedCursor(error: unknown): boolean {
-	const code = (error as { code?: unknown } | null)?.code;
+/** A server refused a cursor it gave, as after a restart: start again. The
+ * server's code may be on the error or, through the client facade, its cause. */
+export function refusedCursor(error: unknown): boolean {
+	const codeOf = (value: unknown) =>
+		value !== null && typeof value === 'object'
+			? (value as { code?: unknown }).code
+			: undefined;
+	const code =
+		codeOf(error) ??
+		codeOf(
+			error !== null && typeof error === 'object'
+				? (error as { cause?: unknown }).cause
+				: undefined,
+		);
 	return code === 'conflict' || code === 'validation';
 }
 /** How long typing must pause before a search is sent. */
@@ -53,6 +64,9 @@ const PAGE_SIZE = 8;
 export type CommandBarMessageServer = Readonly<{
 	serverId: string;
 	label: string;
+	/** More than one connection is attached, so results name their server
+	 * even when only this one can search messages. */
+	namesServer?: boolean;
 	/** Each of the server's bots by ID, for naming where a message is. */
 	botNames: ReadonlyMap<string, string>;
 	search: (
@@ -73,8 +87,9 @@ export type CommandBarMessageTarget = Readonly<{
 }>;
 
 export type CommandBarMessageSearch = Readonly<{
-	/** Attached servers that offer the message search. */
-	servers: readonly CommandBarMessageServer[];
+	/** Attached servers that offer the message search, as they are now. A
+	 * getter, so bot activity does not re-render every Command Bar's owner. */
+	servers: () => readonly CommandBarMessageServer[];
 	/** Go to a message: its bot's chat, and the message in view. */
 	open: (target: CommandBarMessageTarget) => void;
 }>;
@@ -137,7 +152,8 @@ export function commandBarMessageItems(
 	actions: ItemActions,
 	now = Date.now(),
 ): CommandBarItem[] {
-	const namesServers = servers.length > 1;
+	const namesServers =
+		servers.length > 1 || servers.some((server) => server.namesServer === true);
 	const items: CommandBarItem[] = [];
 	for (const server of servers) {
 		const state = states.get(server.serverId);
@@ -208,10 +224,14 @@ export function useCommandBarMessages(
 	onLeave: () => void,
 ): CommandBarMessages {
 	const search = useContext(MessageSearchContext);
-	const servers = search?.servers;
 	const term = searchableMessageText(query) ?? '';
-	const active =
-		isOpen && servers !== undefined && servers.length > 0 && term !== '';
+	// Read the servers when the bar opens or the text changes, not on every
+	// change to a server's bots.
+	const servers = useMemo(
+		() => (isOpen && term !== '' ? search?.servers() : undefined),
+		[isOpen, term, search],
+	);
+	const active = servers !== undefined && servers.length > 0;
 	const [states, setStates] = useState<ReadonlyMap<string, ServerMessageState>>(
 		() => new Map(),
 	);

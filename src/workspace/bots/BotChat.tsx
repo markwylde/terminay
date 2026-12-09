@@ -127,11 +127,18 @@ export function BotChat({
 		[recovering, setRecovering] = useState<string>();
 	// The open thread's root, and each thread's draft while this tab lives.
 	// The reply the thread panel is to bring into view, as a search result asks.
-	const [threadFocus, setThreadFocus] = useState<string>();
+	// Keyed by its thread, so it never follows the reader into another one.
+	const [threadFocus, setThreadFocus] =
+		useState<Readonly<{ root: string; id: string }>>();
 	const [thread, setThread] = useState<string>(),
 		[threadDrafts, setThreadDrafts] = useState<ReadonlyMap<string, string>>(
 			new Map(),
 		);
+	// A reply still to be shown is dropped once its thread closes or another
+	// opens, so it never fires later in an unrelated thread.
+	useEffect(() => {
+		setThreadFocus((focus) => (focus && focus.root !== thread ? undefined : focus));
+	}, [thread]);
 	// The header hides the rail's toggle while a thread's panel is open.
 	const threadOpenRef = useRef(onThreadOpen);
 	threadOpenRef.current = onThreadOpen;
@@ -805,7 +812,7 @@ export function BotChat({
 			if (!current()) return;
 			if (detail.message.threadId) {
 				// A reply: open its thread, which brings the reply into view.
-				setThreadFocus(id);
+				setThreadFocus({ root: detail.message.threadId, id });
 				setThread(detail.message.threadId);
 				focusDone.current?.();
 				return;
@@ -1211,7 +1218,9 @@ export function BotChat({
 					escapeDisabled={!!menu || !!editing}
 					onClose={closeThread}
 					onRootGone={() => setThread(undefined)}
-					focusReplyId={threadFocus}
+					focusReplyId={
+						threadFocus?.root === thread ? threadFocus.id : undefined
+					}
 					onReplyFocused={() => setThreadFocus(undefined)}
 					onObserved={observePanel}
 					onMessageMenu={(request, message) =>

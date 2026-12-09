@@ -10789,7 +10789,7 @@ function App({
 	const messageSearchClients = useRef(
 		new WeakMap<object, BotMessagesClient>(),
 	);
-	const commandBarMessageSearch = useMemo<CommandBarMessageSearch>(() => {
+	const messageSearchServers = useMemo(() => {
 		const servers: CommandBarMessageServer[] = [];
 		for (const server of serverBots.values()) {
 			if (server.messageSearchSupported !== true) continue;
@@ -10802,18 +10802,32 @@ function App({
 			servers.push({
 				serverId: server.serverId,
 				label: placeServerLabels.get(server.serverId) ?? server.label,
+				namesServer: placeServerLabels.size > 1,
 				botNames: new Map(server.bots.map((bot) => [bot.id, bot.name])),
 				search: (query, options) => messages.search(query, options),
 			});
 		}
-		return {
-			servers,
-			open: ({ serverId, botId, messageId }) => {
-				selectHome();
-				openInHome({ kind: 'bot', serverId, botId, mode: 'chat', messageId });
-			},
-		};
-	}, [openInHome, placeServerLabels, selectHome, serverBots]);
+		return servers;
+	}, [placeServerLabels, serverBots]);
+	// Handed out once for the life of the window, like searchPlacesNow: bot
+	// activity changes the servers above often, and must not re-render every
+	// workspace. The Command Bar reads them as it searches.
+	const messageSearchServersRef = useRef(messageSearchServers);
+	messageSearchServersRef.current = messageSearchServers;
+	const openMessageRef = useRef(
+		(_target: Parameters<CommandBarMessageSearch['open']>[0]) => {},
+	);
+	openMessageRef.current = ({ serverId, botId, messageId }) => {
+		selectHome();
+		openInHome({ kind: 'bot', serverId, botId, mode: 'chat', messageId });
+	};
+	const commandBarMessageSearch = useMemo<CommandBarMessageSearch>(
+		() => ({
+			servers: () => messageSearchServersRef.current,
+			open: (target) => openMessageRef.current(target),
+		}),
+		[],
+	);
 	// A workspace searches when a person types. It is handed one function
 	// for the life of the window, which searches the places as they are then,
 	// so that the places changing is not a reason to render every workspace.

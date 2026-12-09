@@ -34,6 +34,8 @@ const {
   groupCommandBarItems,
   highlightedSnippet,
   messageAuthorLabel,
+  refusedCursor,
+  searchableMessageText,
   MESSAGES_GROUP,
 } = await import(outputPath)
 test.after(async () => rm(outputDirectory, { force: true, recursive: true }))
@@ -155,4 +157,22 @@ test('Messages sit after every place group', () => {
     groups.map((group) => group.group),
     ['Terminal', 'Projects', 'Bots', 'Automations', MESSAGES_GROUP],
   )
+})
+
+test('a refused cursor is recognised through the client facade, and only that', () => {
+  const wrapped = (code) => Object.assign(new Error('failed'), { cause: Object.assign(new Error('x'), { code }) })
+  assert.equal(refusedCursor(wrapped('conflict')), true)
+  assert.equal(refusedCursor(wrapped('validation')), true)
+  assert.equal(refusedCursor({ code: 'conflict' }), true)
+  assert.equal(refusedCursor(wrapped('unavailable')), false)
+  assert.equal(refusedCursor(new Error('network')), false)
+  assert.equal(refusedCursor(undefined), false)
+})
+
+test('only two to 256 bytes of trimmed text are searched', () => {
+  assert.equal(searchableMessageText(' a '), undefined)
+  assert.equal(searchableMessageText('  '), undefined)
+  assert.equal(searchableMessageText(' ab '), 'ab')
+  assert.equal(searchableMessageText('é'.repeat(128)), 'é'.repeat(128))
+  assert.equal(searchableMessageText('é'.repeat(129)), undefined)
 })

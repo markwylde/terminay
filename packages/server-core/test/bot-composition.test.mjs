@@ -1319,6 +1319,12 @@ test('a connected client searches every bot through bots.messages.search, and re
 		{ clientId: 'read', authScope: 'read' },
 		{ clientId: 'bound', authScope: 'write', claims: { capabilityId: 'cap' } },
 		{ clientId: 'project', authScope: 'admin', claims: { projectId: 'p' } },
+		{ clientId: 'system:mcp', authScope: 'admin' },
+		{
+			clientId: 'bot',
+			authScope: 'write',
+			claims: { botExecutionId: '0123456789abcdef01234567' },
+		},
 	]) {
 		const restricted = await r.connect(identity);
 		await assert.rejects(

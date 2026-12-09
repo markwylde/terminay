@@ -170,3 +170,26 @@ test('searching creates no log for a bot without one and skips a log it cannot r
 	assert.equal(page.items[0].botId, botA);
 	assert.equal(existsSync(join(root, botC)), false);
 });
+
+test('a character that lower-cases longer does not lose the match', () => {
+	const body = `İstanbul ${'x '.repeat(400)}rollback at the end`;
+	const item = searchSnippet(body, 'rollback');
+	assert.ok(item.snippet.length <= 160);
+	assert.equal(
+		item.snippet.slice(item.matchStart, item.matchStart + item.matchLength),
+		'rollback',
+	);
+	const first = searchSnippet('İSTANBUL deploy', 'i̇stanbul');
+	assert.equal(first.snippet.slice(first.matchStart, first.matchStart + first.matchLength), 'İSTANBUL');
+});
+
+test('a highlight covers whole characters, at a lengthened end and a cut one', () => {
+	const dotted = searchSnippet('hello İ', 'hello i');
+	assert.equal(dotted.snippet.slice(dotted.matchStart, dotted.matchStart + dotted.matchLength), 'hello İ');
+	const whole = searchSnippet('a'.repeat(160), 'a'.repeat(160));
+	assert.equal(whole.matchLength, 160);
+	const cut = searchSnippet(`${'a'.repeat(200)}🚀b`, `${'a'.repeat(200)}🚀`);
+	const mark = cut.snippet.slice(cut.matchStart, cut.matchStart + cut.matchLength);
+	assert.ok(!/[\ud800-\udbff]$/.test(mark));
+	assert.ok(cut.snippet.length <= 160);
+});

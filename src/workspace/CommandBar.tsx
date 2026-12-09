@@ -492,7 +492,7 @@ export function CommandBarDialog({
 						animate={{ opacity: 1, scale: 1, y: 0 }}
 						exit={{ opacity: 0, scale: 0.98, y: -10 }}
 						transition={{ duration: 0.15, ease: 'easeOut' }}
-						className="macro-launcher"
+						className="macro-launcher tds-dark"
 						role="dialog"
 						aria-modal="true"
 						aria-label="Command bar"

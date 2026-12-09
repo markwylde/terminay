@@ -18,7 +18,7 @@
 ## 4. Revealing the message
 
 - [x] 4.1 Hand a reply's ID from `BotChat` to `BotThreadPanel`, which loads older replies until it holds it, unpins, scrolls to it, highlights it and clears the focus; verified by the E2E in 4.2 (reply opened twice).
-- [ ] 4.2 Extend `e2e/bots.spec.ts`: seed messages and a thread reply, search from the Command Bar over a project and over Home, check the Messages group, its detail and highlight, open a top-level result and a reply result (twice), and capture screenshots of the results list and each revealed message; verified by `npm run test:e2e -- e2e/bots.spec.ts -g "Command Bar finds"` passing.
+- [x] 4.2 Extend `e2e/bots.spec.ts`: seed messages and a thread reply, search from the Command Bar over a project and over Home, check the Messages group, its detail and highlight, open a top-level result and a reply result (twice), and capture screenshots of the results list and each revealed message; verified by `npm run test:e2e -- e2e/bots.spec.ts -g "Command Bar finds"` passing.
 
 ## 5. Design system and docs
 
