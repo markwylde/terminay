@@ -7,7 +7,10 @@ import {
 	type BotMessage,
 	type BotMessageDetail,
 	type BotMessagePage,
+	type BotMessageSearchPage,
+	type BotMessageSearchResult,
 	type BotMessageUpload,
+	BOT_MESSAGE_SEARCH_SNIPPET_CHARS,
 	type BotRuntimeEventPage,
 	botAttachmentLimit,
 	botMessageActivity,
@@ -73,8 +76,66 @@ function bannerRecord(value: unknown): BotBanner | null {
 		throw new TypeError('Invalid banner');
 	return r as unknown as BotBanner;
 }
+/** A search result as the server sent it, or a TypeError. */
+function searchResult(value: unknown): BotMessageSearchResult {
+	const r = record(value);
+	const hex = (v: unknown) => typeof v === 'string' && /^[a-f0-9]{24}$/.test(v);
+	const bot = (v: unknown) => typeof v === 'string' && /^[a-z0-9]{12}$/.test(v);
+	if (
+		!bot(r.botId) ||
+		!hex(r.messageId) ||
+		(r.author !== 'user' && r.author !== 'bot') ||
+		(r.authorBotId !== undefined && !bot(r.authorBotId)) ||
+		typeof r.createdAt !== 'number' ||
+		!Number.isFinite(r.createdAt) ||
+		(r.threadId !== undefined && !hex(r.threadId)) ||
+		typeof r.snippet !== 'string' ||
+		r.snippet.length > BOT_MESSAGE_SEARCH_SNIPPET_CHARS ||
+		!Number.isSafeInteger(r.matchStart) ||
+		!Number.isSafeInteger(r.matchLength) ||
+		(r.matchStart as number) < 0 ||
+		(r.matchLength as number) < 0 ||
+		(r.matchStart as number) + (r.matchLength as number) > r.snippet.length
+	)
+		throw new TypeError('Invalid message search result');
+	return {
+		botId: r.botId as string,
+		messageId: r.messageId as string,
+		author: r.author,
+		...(r.authorBotId === undefined ? {} : { authorBotId: r.authorBotId as string }),
+		createdAt: r.createdAt,
+		...(r.threadId === undefined ? {} : { threadId: r.threadId as string }),
+		snippet: r.snippet,
+		matchStart: r.matchStart as number,
+		matchLength: r.matchLength as number,
+	};
+}
 export class BotMessagesClient {
 	constructor(private readonly transport: BotTransport) {}
+	/**
+	 * Search every bot's messages on the server at once (needs
+	 * `bots.messages.search.v1`). Posts only, newest first, one bounded page.
+	 */
+	async search(
+		search: string,
+		options: { cursor?: string; limit?: number } = {},
+	): Promise<BotMessageSearchPage> {
+		const value = record(
+			await this.transport.query(op.search, json({ search, ...options })),
+		);
+		if (
+			!Array.isArray(value.items) ||
+			value.items.length > 25 ||
+			(value.nextCursor !== null && typeof value.nextCursor !== 'string') ||
+			typeof value.truncated !== 'boolean'
+		)
+			throw new TypeError('Invalid message search page');
+		return {
+			items: value.items.map(searchResult),
+			nextCursor: value.nextCursor as string | null,
+			truncated: value.truncated,
+		};
+	}
 	async list(
 		botId: string,
 		options: {

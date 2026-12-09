@@ -62,6 +62,22 @@ export function createBotMessageOperations(
 				items: service.withHandOvers(p.botId, page.items),
 			});
 		},
+		[op.search]: async (r) => {
+			assertBotAuthority(r.context);
+			const p = object(r.envelope.payload);
+			if (p.limit !== undefined && typeof p.limit !== 'number')
+				throw new BotError('validation', 'Invalid limit');
+			return json(
+				service.messages.searchAll(
+					service.bots.list().map((bot) => bot.id),
+					{
+						search: text(p.search, 256, 'search'),
+						cursor: cursor(p),
+						limit: p.limit as number | undefined,
+					},
+				),
+			);
+		},
 		[op.get]: async (r) => {
 			const p = data(r);
 			const detail = service.messages.detail(

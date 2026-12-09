@@ -94,6 +94,8 @@ export function capabilityOf(
 	)
 		return FEATURE_CAPABILITIES.botSources;
 	if (operation === 'bots.reorder') return FEATURE_CAPABILITIES.botOrder;
+	if (operation === 'bots.messages.search')
+		return FEATURE_CAPABILITIES.botMessageSearch;
 	if (operation.startsWith('bots.bookmarks.'))
 		return FEATURE_CAPABILITIES.botBookmarks;
 	// Opening a selected path is negotiated apart from the terminal itself

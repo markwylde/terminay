@@ -3008,6 +3008,7 @@ function uniqueCapabilities(
 					((capability !== FEATURE_CAPABILITIES.bots &&
 						capability !== FEATURE_CAPABILITIES.botSources &&
 						capability !== FEATURE_CAPABILITIES.botOrder &&
+						capability !== FEATURE_CAPABILITIES.botMessageSearch &&
 						capability !== FEATURE_CAPABILITIES.botBookmarks) ||
 						options.bots !== undefined),
 			),
@@ -3051,6 +3052,7 @@ function uniqueCapabilities(
 						FEATURE_CAPABILITIES.bots,
 						FEATURE_CAPABILITIES.botSources,
 						FEATURE_CAPABILITIES.botOrder,
+						FEATURE_CAPABILITIES.botMessageSearch,
 						FEATURE_CAPABILITIES.botBookmarks,
 					]),
 			...(options.macros === undefined ? [] : [FEATURE_CAPABILITIES.macros]),

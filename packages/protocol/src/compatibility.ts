@@ -27,6 +27,9 @@ export const FEATURE_CAPABILITIES = Object.freeze({
 	/** A server keeps its bots in a user's order and reorders them on
 	 * `bots.reorder` (ADR-0181). */
 	botOrder: 'bots.order.v1',
+	/** A server searches every bot's message log in one bounded query,
+	 * `bots.messages.search` (ADR-0191). */
+	botMessageSearch: 'bots.messages.search.v1',
 	/** A server keeps the user's bookmarks of bot messages and threads
 	 * (bot-bookmarks). */
 	botBookmarks: 'bots.bookmarks.v1',
@@ -130,6 +133,7 @@ export const CLIENT_SERVER_COMPATIBILITY: ServerCompatibilityRequirements =
 			FEATURE_CAPABILITIES.bots,
 			FEATURE_CAPABILITIES.botSources,
 			FEATURE_CAPABILITIES.botOrder,
+			FEATURE_CAPABILITIES.botMessageSearch,
 			FEATURE_CAPABILITIES.botBookmarks,
 			FEATURE_CAPABILITIES.mcpApprovals,
 			FEATURE_CAPABILITIES.appWindows,

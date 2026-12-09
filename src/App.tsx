@@ -6,6 +6,7 @@ import {
 } from '@terminay/protocol';
 import {
 	type ActivitySessionSnapshot,
+	BotMessagesClient,
 	MacroClient,
 	SettingsClient,
 	type ShellProfileCatalogueEntry,
@@ -596,6 +597,13 @@ import {
 	useCommandBarNavigation,
 	ViewCommandBar,
 } from './workspace/CommandBar';
+import {
+	type CommandBarMessageSearch,
+	type CommandBarMessageServer,
+	CommandBarMessageSearchProvider,
+	SEARCHING_MESSAGES,
+	useCommandBarMessages,
+} from './workspace/commandBarMessages';
 import { buildCrossServerDashboardGroups } from './workspace/crossServerRows';
 import {
 	type HomeSearchAutomation,
@@ -4501,6 +4509,17 @@ const ProjectWorkspace = memo(forwardRef<
 		});
 
 		const isDesktopHost = useIsDesktopHost();
+		// Bot messages leave the Command Bar as places do: closed, with no
+		// terminal focused, since Home comes to the front.
+		const leaveCommandBarForMessage = useCallback(() => {
+			setIsMacroLauncherOpen(false);
+			setMacroQuery('');
+		}, [setIsMacroLauncherOpen, setMacroQuery]);
+		const commandBarMessages = useCommandBarMessages(
+			macroQuery,
+			isMacroLauncherOpen,
+			leaveCommandBarForMessage,
+		);
 		const filteredMacros = useMemo(() => {
 			const commandItems: CommandBarItem[] = [
 				{
@@ -4894,8 +4913,10 @@ const ProjectWorkspace = memo(forwardRef<
 						place.onSelect();
 					},
 				})),
+				...commandBarMessages.items,
 			];
 		}, [
+			commandBarMessages.items,
 			addTerminal,
 			auxiliaryRoutes,
 			clearActiveTerminal,
@@ -6573,6 +6594,9 @@ const ProjectWorkspace = memo(forwardRef<
 					onClose={closeMacroLauncher}
 					onQueryChange={setMacroQuery}
 					onSelectIndex={setSelectedMacroIndex}
+					pendingMessage={
+						commandBarMessages.searching ? SEARCHING_MESSAGES : undefined
+					}
 					query={macroQuery}
 					selectedIndex={selectedMacroIndex}
 				/>
@@ -10835,6 +10859,51 @@ function App({
 			placeServerLabels,
 		],
 	);
+	// Bot messages for the Command Bar: every attached server that searches
+	// its bots' logs itself (ADR-0191). Choosing one opens the bot's chat on
+	// that message, as a notification opens the bot's chat.
+	const messageSearchClients = useRef(
+		new WeakMap<object, BotMessagesClient>(),
+	);
+	const messageSearchServers = useMemo(() => {
+		const servers: CommandBarMessageServer[] = [];
+		for (const server of serverBots.values()) {
+			if (server.messageSearchSupported !== true) continue;
+			let client = messageSearchClients.current.get(server.transport);
+			if (client === undefined) {
+				client = new BotMessagesClient(server.transport as never);
+				messageSearchClients.current.set(server.transport, client);
+			}
+			const messages = client;
+			servers.push({
+				serverId: server.serverId,
+				label: placeServerLabels.get(server.serverId) ?? server.label,
+				namesServer: placeServerLabels.size > 1,
+				botNames: new Map(server.bots.map((bot) => [bot.id, bot.name])),
+				search: (query, options) => messages.search(query, options),
+			});
+		}
+		return servers;
+	}, [placeServerLabels, serverBots]);
+	// Handed out once for the life of the window, like searchPlacesNow: bot
+	// activity changes the servers above often, and must not re-render every
+	// workspace. The Command Bar reads them as it searches.
+	const messageSearchServersRef = useRef(messageSearchServers);
+	messageSearchServersRef.current = messageSearchServers;
+	const openMessageRef = useRef(
+		(_target: Parameters<CommandBarMessageSearch['open']>[0]) => {},
+	);
+	openMessageRef.current = ({ serverId, botId, messageId }) => {
+		selectHome();
+		openInHome({ kind: 'bot', serverId, botId, mode: 'chat', messageId });
+	};
+	const commandBarMessageSearch = useMemo<CommandBarMessageSearch>(
+		() => ({
+			servers: () => messageSearchServersRef.current,
+			open: (target) => openMessageRef.current(target),
+		}),
+		[],
+	);
 	// A workspace searches when a person types. It is handed one function
 	// for the life of the window, which searches the places as they are then,
 	// so that the places changing is not a reason to render every workspace.
@@ -11860,6 +11929,7 @@ function App({
 		>
 		<AppWindowsContext.Provider value={serverAppWindows}>
 		<WorkflowsContext.Provider value={serverWorkflows}>
+		<CommandBarMessageSearchProvider value={commandBarMessageSearch}>
 		<ServerDesktopHubProvider
 			key={currentServerId}
 			client={serverDesktopClient}
@@ -12792,6 +12862,7 @@ function App({
 		</div>
 		</ServerDesktopPlacesContext.Provider>
 		</ServerDesktopHubProvider>
+		</CommandBarMessageSearchProvider>
 		</WorkflowsContext.Provider>
 		</AppWindowsContext.Provider>
 		</TerminalTitleStoreContext.Provider>

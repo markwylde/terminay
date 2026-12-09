@@ -1,6 +1,6 @@
 # @terminay/design-system
 
-Terminay's shared UI: tokens, components, formatters, and the 63 rules they follow.
+Terminay's shared UI: tokens, components, formatters, and the 64 rules they follow.
 
 - `npm run design-system` (from the repository root) opens the kitchen sink on port 5199: every component in every state, at any width, with touch sizes and rulers.
 - `rules/` holds the rules, one chapter per file. Each rule has a do, a don't and what checks it.

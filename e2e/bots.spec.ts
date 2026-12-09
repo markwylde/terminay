@@ -891,6 +891,108 @@ test.describe('Home: Bots', () => {
 		).toHaveAttribute('aria-label', 'Bookmarked: Release plan');
 	});
 
+	test('the Command Bar finds bot messages, top-level and in threads, and opens them (#998)', async ({
+		mainWindow,
+		tempDir,
+	}, testInfo) => {
+		test.setTimeout(180_000);
+		await setEngineDown(tempDir, false);
+		await engineReady(mainWindow);
+		const tab = await chat(await createBot(mainWindow, 'Wren'));
+		const transcript = tab.locator('[data-terminay-bot-transcript]').first();
+		const shot = (name: string) =>
+			mainWindow.screenshot({
+				path: testInfo.outputPath(`${name}.png`),
+				animations: 'disabled',
+			});
+
+		// A top-level message, and a reply in its thread.
+		await send(tab, 'Check the nightly docs job');
+		await expect(transcript).toContainText('secret', { timeout: 30_000 });
+		const userMessage = transcript.locator(':scope > .bots-msg').first();
+		await userMessage.hover();
+		await userMessage.locator('[data-terminay-bot-reply-in-thread]').click();
+		const threadPanel = tab.locator('[data-terminay-bot-thread]');
+		const threadComposer = threadPanel.locator('[data-terminay-bot-composer]');
+		await threadComposer.click();
+		await threadComposer.fill('Roll back the nightly release first');
+		await threadComposer.press('Enter');
+		await expect(threadPanel).toContainText('Roll back the nightly');
+		await threadComposer.press('Escape');
+		await expect(threadPanel).toHaveCount(0);
+
+		// From a project: the Command Bar lists both under Messages, last.
+		await createStartedProject(mainWindow);
+		await expect(activeHome(mainWindow)).toHaveCount(0);
+		const commandBar = mainWindow.getByRole('dialog', { name: 'Command bar' });
+		const input = mainWindow.getByRole('searchbox', { name: 'Search commands' });
+		const search = async (text: string) =>
+			await expect(async () => {
+				await input.fill(text);
+				await expect(input).toHaveValue(text, { timeout: 500 });
+			}).toPass();
+		const messages = commandBar.locator(
+			'[data-terminay-command-bar-group="Messages"] .macro-launcher-item',
+		);
+		const reply = messages.filter({ hasText: 'Roll back the nightly' });
+		const topLevel = messages.filter({ hasText: 'Check the nightly docs job' });
+
+		await openMacroLauncher(mainWindow);
+		await search('n');
+		await expect(
+			commandBar.locator('[data-terminay-command-bar-group="Messages"]'),
+		).toHaveCount(0);
+		await search('nightly');
+		await expect(reply).toHaveCount(1);
+		await expect(topLevel).toHaveCount(1);
+		await expect(reply).toContainText('You in Wren');
+		await expect(reply).toContainText('In a thread');
+		await expect(reply.locator('mark')).toHaveText('nightly');
+		await expect(topLevel).not.toContainText('In a thread');
+		const groups = await commandBar
+			.locator('[data-terminay-command-bar-group]')
+			.evaluateAll((sections) =>
+				sections.map((section) =>
+					section.getAttribute('data-terminay-command-bar-group'),
+				),
+			);
+		expect(groups.at(-1)).toBe('Messages');
+		await shot('command-bar-message-results');
+
+		// A top-level message opens in the bot's chat, in view and highlighted.
+		await topLevel.click();
+		await expect(commandBar).toHaveCount(0);
+		await expect(activeHome(mainWindow)).toHaveCount(1);
+		const front = frontHomeTab(mainWindow);
+		await expect(front.locator('[data-terminay-bot-name]')).toHaveText('Wren');
+		await expect(front.locator('.bots-msg--focus')).toContainText(
+			'Check the nightly docs job',
+		);
+		await shot('command-bar-message-opened');
+
+		// Over Home: a reply opens its thread, highlighted there.
+		const openReply = async () => {
+			await openMacroLauncher(mainWindow);
+			await search('roll back');
+			await expect(reply).toHaveCount(1);
+			await reply.click();
+			await expect(commandBar).toHaveCount(0);
+			const thread = front.locator('[data-terminay-bot-thread]');
+			await expect(thread).toBeVisible();
+			await expect(thread.locator('.bots-msg--focus')).toContainText(
+				'Roll back the nightly release first',
+			);
+			return thread;
+		};
+		const thread = await openReply();
+		await shot('command-bar-message-reply-opened');
+		// The highlight fades, and choosing the same reply shows it again.
+		await expect(thread.locator('.bots-msg--focus')).toHaveCount(0, {
+			timeout: 5_000,
+		});
+		await openReply();
+	});
+
 	test('a bot is created while Docker is down, and chats once Docker is up', async ({
 		mainWindow,
 		tempDir,

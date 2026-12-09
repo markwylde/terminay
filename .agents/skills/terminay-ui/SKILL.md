@@ -5,7 +5,7 @@ description: Terminay's UI rules and shared components. Use before writing or ch
 
 # Terminay UI
 
-Every screen is built from `@terminay/design-system` and follows 63 written rules. Read the chapter that covers what you are changing before you write anything. The rules are the source; this file only says where to look.
+Every screen is built from `@terminay/design-system` and follows 64 written rules. Read the chapter that covers what you are changing before you write anything. The rules are the source; this file only says where to look.
 
 ## The rules
 
@@ -16,7 +16,7 @@ Every screen is built from `@terminay/design-system` and follows 63 written rule
 | `packages/design-system/rules/3-controls-and-overlays.md` (27-38) | menus, choices, dialogs, saving, search, icons |
 | `packages/design-system/rules/4-states-and-words.md` (39-47) | status, loading, empty, errors, offline, sizes, times, verbs |
 | `packages/design-system/rules/5-terminals-and-workspace.md` (48-57) | terminals, workspace tabs, trees, splits, status bar, windows |
-| `packages/design-system/rules/6-long-content.md` (58-63) | code, logs, chat, diffs, tables |
+| `packages/design-system/rules/6-long-content.md` (58-64) | code, logs, chat, diffs, tables, and rule 64 before adding any search |
 
 Each rule has a **Do**, a **Don't** and what checks it. `npm run design-system` opens the kitchen sink: every component in every state at any width, and the rules drawn as pictures.
 
