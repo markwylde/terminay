@@ -4621,7 +4621,7 @@ test.describe('Home: Bots', () => {
 		// opens on the list of its places.
 		await settings(tab);
 		const placeRows = tab.locator('[data-terminay-bot-config-tab]');
-		await expect(placeRows).toHaveCount(6);
+		await expect(placeRows).toHaveCount(7);
 		await expect(tab.locator('[data-terminay-bot-panel]')).toHaveCount(0);
 		await mainWindow.screenshot({
 			path: testInfo.outputPath('bot-configure-phone-places.png'),
