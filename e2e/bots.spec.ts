@@ -802,7 +802,9 @@ test.describe('Home: Bots', () => {
 			'Delete message',
 		]);
 		await menu.getByRole('menuitem', { name: 'Bookmark…', exact: true }).click();
-		const dialog = mainWindow.getByRole('dialog', { name: 'Bookmark message' });
+		const dialog = mainWindow.locator(
+			'[data-terminay-bot-bookmark-dialog="create"]',
+		);
 		await expect(dialog).toBeVisible();
 		const name = dialog.locator('[data-terminay-bot-bookmark-name]');
 		await expect(name).toBeFocused();

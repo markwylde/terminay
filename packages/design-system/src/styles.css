@@ -1427,6 +1427,17 @@ textarea.tds-input {
 .tds-dialog .tds-choice-field > :is(.tds-help, .tds-msg) {
 	padding-inline: 0;
 }
+/* A text field in a question: on the dialog's own inset, the dialog's width. */
+.tds-dialog-control > .tds-field {
+	padding-top: 0;
+}
+.tds-dialog-control > .tds-field > :is(.tds-label, .tds-help, .tds-msg) {
+	padding-inline: 0;
+}
+.tds-dialog-control > .tds-field > .tds-input {
+	width: 100%;
+	margin-inline: 0;
+}
 .tds-dialog[data-wide] {
 	--tds-g: 24px;
 }
