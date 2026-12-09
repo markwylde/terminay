@@ -139,7 +139,7 @@ test('a server still searching shows nothing yet', () => {
 test('the match is drawn as a highlight', () => {
   assert.equal(
     renderToStaticMarkup(highlightedSnippet(result())),
-    'please <mark class="macro-launcher-match">roll back</mark> staging',
+    'please <mark class="macro-launcher-match tds-dark">roll back</mark> staging',
   )
   assert.equal(renderToStaticMarkup(highlightedSnippet(result({ matchLength: 0 }))), 'please roll back staging')
 })

@@ -2644,8 +2644,10 @@ button.macro-launcher-close:focus-visible {
 }
 
 /* The matched words of a bot message found in the Command Bar. */
-.macro-launcher-match {
+.macro-launcher .macro-launcher-match {
   background: transparent;
+  /* The launcher is dark in either theme; the mark carries tds-dark so its
+     link colour is the dark one. */
   color: var(--tds-link);
   font-weight: 600;
 }
