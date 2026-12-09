@@ -11,7 +11,7 @@ import {
 } from "../dist/index.js";
 
 /**
- * ADR-0189: the server classifies each terminal's shell into a path quoting,
+ * ADR-0190: the server classifies each terminal's shell into a path quoting,
  * keeps it with the session, and reports it to clients.
  */
 

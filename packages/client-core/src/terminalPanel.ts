@@ -26,7 +26,7 @@ export interface TerminalPanelAttachment {
   readonly presentation: TerminalPresentationState;
   /** The session's temporary directory is unusable (ADR-0116). */
   readonly degraded?: TerminalClientAttachment["degraded"];
-  /** How to quote a path inserted into this session (ADR-0189). */
+  /** How to quote a path inserted into this session (ADR-0190). */
   readonly pathQuoting?: TerminalClientAttachment["pathQuoting"];
   readonly onEvent: (listener: (event: TerminalStreamEvent) => void) => () => void;
   readonly onOutput: (listener: (event: TerminalStreamOutputEvent) => void) => () => void;

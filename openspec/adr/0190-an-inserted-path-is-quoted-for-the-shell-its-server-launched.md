@@ -1,4 +1,4 @@
-# ADR-0189: An inserted path is quoted for the shell its server launched
+# ADR-0190: An inserted path is quoted for the shell its server launched
 
 Status: accepted
 Date: 2026-12-08

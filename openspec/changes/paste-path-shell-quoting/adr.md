@@ -17,8 +17,8 @@
 
 ## Repository-Level ADRs Created
 
-- openspec/adr/0189-an-inserted-path-is-quoted-for-the-shell-its-server-launched.md - the server classifies each terminal's path quoting and reports it on attach; one shared quoting in `@terminay/protocol`; unknown means POSIX.
+- openspec/adr/0190-an-inserted-path-is-quoted-for-the-shell-its-server-launched.md - the server classifies each terminal's path quoting and reports it on attach; one shared quoting in `@terminay/protocol`; unknown means POSIX.
 
 ## Notes
 
-No in-force ADR is superseded. `openspec/adr/README.md` indexes ADR-0189.
+No in-force ADR is superseded. `openspec/adr/README.md` indexes ADR-0190.

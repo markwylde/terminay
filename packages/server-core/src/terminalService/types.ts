@@ -225,10 +225,10 @@ export interface TerminalSessionSnapshot extends TerminalIdentity {
 		color?: string;
 		workspaceRevision: number;
 		settingsRevision: number;
-		/** How the launched shell reads a quoted path (ADR-0189). */
+		/** How the launched shell reads a quoted path (ADR-0190). */
 		pathQuoting?: TerminalPathQuoting;
 	}>;
-	/** How the session's shell reads a quoted path (ADR-0189). Known for every
+	/** How the session's shell reads a quoted path (ADR-0190). Known for every
 	 * session this server spawned or adopted. */
 	readonly pathQuoting?: TerminalPathQuoting;
 	readonly status: TerminalSessionStatus;

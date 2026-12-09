@@ -288,7 +288,7 @@ export interface TerminalLaunchMetadata {
 	readonly settingsRevision: number;
 	readonly icon?: string;
 	readonly color?: string;
-	/** How the launched shell reads a quoted path (ADR-0189). */
+	/** How the launched shell reads a quoted path (ADR-0190). */
 	readonly pathQuoting?: TerminalPathQuoting;
 }
 
@@ -3310,7 +3310,7 @@ function validateLaunchMetadata(
 		...(value.color === undefined
 			? {}
 			: { color: boundedPresentation(value.color, 'launch color') }),
-		// ADR-0189: a quoting this build does not know, such as one a newer
+		// ADR-0190: a quoting this build does not know, such as one a newer
 		// build wrote, is dropped rather than refusing the workspace; it then
 		// reads as POSIX.
 		...(isTerminalPathQuoting(value.pathQuoting)

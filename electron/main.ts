@@ -812,7 +812,7 @@ async function readClipboardImagePath(
 }
 
 /** Terminal-ready clipboard contents, with any path quoted for the
- * terminal's shell (ADR-0189). */
+ * terminal's shell (ADR-0190). */
 async function readTerminalClipboard(
 	pathQuoting: TerminalPathQuoting,
 ): Promise<string> {

@@ -1258,7 +1258,7 @@ export function createTerminalOperationRegistry(
 			...(snapshot?.degraded === undefined
 				? {}
 				: { degraded: snapshot.degraded }),
-			// ADR-0189: how the panel quotes a path it inserts.
+			// ADR-0190: how the panel quotes a path it inserts.
 			...(snapshot?.pathQuoting === undefined
 				? {}
 				: { pathQuoting: snapshot.pathQuoting }),

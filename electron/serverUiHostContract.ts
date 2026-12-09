@@ -29,7 +29,7 @@ export type ServerUiHostBridge = Readonly<{
 	subscribeClipboardSync(
 		listener: (snapshot: ClipboardSyncSnapshot) => void,
 	): () => void;
-	/** `pathQuoting` names the terminal's shell's quoting (ADR-0189). */
+	/** `pathQuoting` names the terminal's shell's quoting (ADR-0190). */
 	readTerminalClipboard(pathQuoting?: TerminalPathQuoting): Promise<string>;
 	readTerminalClipboardForUpload(): Promise<TerminalClipboardForUpload>;
 	readTerminalClipboardFilePart(

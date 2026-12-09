@@ -199,7 +199,7 @@ export interface TerminalClientSession extends TerminalClientIdentity {
 	readonly dimensions: TerminalDimensions;
 	readonly pid?: number;
 	readonly degraded?: TerminalSessionDegradation;
-	/** How the session's shell reads a quoted path (ADR-0189); read a missing
+	/** How the session's shell reads a quoted path (ADR-0190); read a missing
 	 * or unknown value as POSIX. */
 	readonly pathQuoting?: string;
 }
@@ -349,7 +349,7 @@ export interface TerminalAttachResult {
 	readonly checkpoint?: TerminalPresentationCheckpointMetadata;
 	/** The session's temporary directory is no longer usable (ADR-0116). */
 	readonly degraded?: TerminalSessionDegradation;
-	/** How the session's shell reads a quoted path (ADR-0189). A client reads
+	/** How the session's shell reads a quoted path (ADR-0190). A client reads
 	 * a missing or unknown value as POSIX. */
 	readonly pathQuoting?: string;
 }
@@ -394,7 +394,7 @@ export interface TerminalClientAttachment {
 	readonly presentation: TerminalPresentationState;
 	/** The server says this session's temporary directory is unusable. */
 	readonly degraded?: TerminalSessionDegradation;
-	/** How to quote a path inserted into this session (ADR-0189): `posix`
+	/** How to quote a path inserted into this session (ADR-0190): `posix`
 	 * when the server named none, or one this client does not know. */
 	readonly pathQuoting: TerminalPathQuoting;
 	readonly onEvent: (

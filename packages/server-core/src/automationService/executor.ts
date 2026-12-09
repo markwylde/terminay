@@ -453,7 +453,7 @@ export class AutomationExecutor implements AutomationRunController {
 						targetSummary: launch.profile.targetSummary,
 						workspaceRevision: launch.workspaceRevision,
 						settingsRevision: launch.settingsRevision,
-						// ADR-0189: kept so the run's terminal quotes paths for its
+						// ADR-0190: kept so the run's terminal quotes paths for its
 						// shell after a restart too.
 						pathQuoting: terminalPathQuotingForShell(launch.shellPath, launch.args),
 					},

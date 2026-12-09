@@ -256,7 +256,7 @@ test("Import & export bundles reach disk only through the Desktop save dialog", 
 
 test("server UI host honours only a known path quoting from the renderer, and Desktop quotes clipboard paths with it", async () => {
   const host = await readFile(new URL("../electron/serverUiHost.ts", import.meta.url), "utf8");
-  // ADR-0189: renderer input to the clipboard read is narrowed to the known
+  // ADR-0190: renderer input to the clipboard read is narrowed to the known
   // quotings; anything else is POSIX.
   assert.match(
     host,

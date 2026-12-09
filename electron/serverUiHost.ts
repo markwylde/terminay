@@ -259,7 +259,7 @@ function installIpcHandlers(): void {
 		async (event, pathQuoting: unknown) => {
 			const binding = bindingForEvent(event);
 			consumeClipboardRead(binding);
-			// ADR-0189: renderer input, so only a known quoting is honoured;
+			// ADR-0190: renderer input, so only a known quoting is honoured;
 			// anything else is POSIX.
 			return (
 				(await binding.readTerminalClipboard?.(

@@ -1,5 +1,5 @@
 /**
- * How a terminal's shell reads a quoted path (ADR-0189). The terminal's server
+ * How a terminal's shell reads a quoted path (ADR-0190). The terminal's server
  * classifies the shell it spawned; every path Terminay inserts into that
  * terminal is quoted for it with {@link quoteTerminalPath}.
  */

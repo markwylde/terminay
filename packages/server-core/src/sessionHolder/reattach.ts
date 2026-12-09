@@ -305,7 +305,7 @@ function withoutPid(process: PtyProcess): PtyProcess {
 }
 
 /**
- * ADR-0189: an adopted shell's quoting comes from what its holder runs, not
+ * ADR-0190: an adopted shell's quoting comes from what its holder runs, not
  * from persisted workspace data. Only a WSL launcher hides its shell, and the
  * holder keeps no arguments, so there the quoting the launch recorded is used.
  */

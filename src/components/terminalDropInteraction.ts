@@ -36,7 +36,7 @@ function hasControlCharacters(value: string): boolean {
 }
 
 /**
- * Quote a path for the terminal's shell (ADR-0189). `quoting` is what the
+ * Quote a path for the terminal's shell (ADR-0190). `quoting` is what the
  * terminal's server reported on attach; POSIX when it reported none.
  */
 export function escapeTerminalPathForShell(path: string, quoting: TerminalPathQuoting = 'posix'): string {

@@ -1008,7 +1008,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 	const [terminalInputNotice, setTerminalInputNotice] = useState<TerminalInputNotice | null>(null);
 	// ADR-0116: the server found this shell's temporary directory unusable.
 	const [degraded, setDegraded] = useState<string | undefined>(undefined);
-	/** How the attached session's shell reads a quoted path (ADR-0189). */
+	/** How the attached session's shell reads a quoted path (ADR-0190). */
 	const pathQuotingRef = useRef<TerminalPathQuoting>('posix');
 	// Another session's quoting never applies to this one before it attaches.
 	useEffect(() => {
@@ -2241,7 +2241,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 
 						panelAttachment = attachment;
 						setDegraded(attachment.degraded);
-						// ADR-0189: read at insert time, so listeners never hold a
+						// ADR-0190: read at insert time, so listeners never hold a
 						// stale value and nothing re-renders.
 						pathQuotingRef.current = attachment.pathQuoting ?? 'posix';
 						// Everything up to here was delivered with the attach: history,

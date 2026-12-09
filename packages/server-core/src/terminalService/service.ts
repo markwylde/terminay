@@ -912,7 +912,7 @@ export class TerminalService {
 		if (typeof launch.cwd !== 'string' || launch.cwd.length === 0)
 			throw new TypeError('resolved terminal cwd is invalid');
 		const identity = Object.freeze({ ...launch.identity });
-		// ADR-0189: classified from what is spawned, so every creation route,
+		// ADR-0190: classified from what is spawned, so every creation route,
 		// including a rewritten automation launch, reports its own shell.
 		const pathQuoting = terminalPathQuotingForShell(
 			launch.shellPath,
