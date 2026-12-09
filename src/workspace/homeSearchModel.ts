@@ -43,8 +43,29 @@ export type HomeSearchBot = Readonly<{
 	detail: string;
 }>;
 
+/** A bookmark of a bot message, as the Command Bar finds it (bot-bookmarks). */
+export type HomeSearchBookmark = Readonly<{
+	serverId: string;
+	botId: string;
+	messageId: string;
+	/** Empty when unnamed. */
+	name: string;
+	excerpt: string;
+	/** A bookmark of a thread: opening it opens the thread. */
+	thread: boolean;
+	/** The bookmark's title: its name, or its excerpt. */
+	title: string;
+	/** The bot, and "Thread" for a thread. Shown, never matched. */
+	detail: string;
+}>;
+
 export type HomeSearchResult =
-	| Readonly<{ kind: 'section'; key: string; section: HomeSection; title: string }>
+	| Readonly<{
+			kind: 'section';
+			key: string;
+			section: HomeSection;
+			title: string;
+	  }>
 	| Readonly<{
 			kind: 'project';
 			key: string;
@@ -79,6 +100,16 @@ export type HomeSearchResult =
 			detail: string;
 	  }>
 	| Readonly<{
+			kind: 'bookmark';
+			key: string;
+			serverId: string;
+			botId: string;
+			messageId: string;
+			thread: boolean;
+			title: string;
+			detail: string;
+	  }>
+	| Readonly<{
 			kind: 'automation';
 			key: string;
 			serverId: string;
@@ -97,6 +128,7 @@ export const HOME_SEARCH_KIND_LABELS: Readonly<
 	panel: 'Tabs',
 	agent: 'Agents',
 	bot: 'Bots',
+	bookmark: 'Bookmarks',
 	automation: 'Automations',
 };
 
@@ -107,6 +139,7 @@ export const HOME_SEARCH_KIND_ORDER: readonly HomeSearchResultKind[] = [
 	'panel',
 	'agent',
 	'bot',
+	'bookmark',
 	'automation',
 ];
 
@@ -157,6 +190,7 @@ export function searchHome(
 	automations: readonly HomeSearchAutomation[],
 	query: string,
 	bots: readonly HomeSearchBot[] = [],
+	bookmarks: readonly HomeSearchBookmark[] = [],
 ): readonly HomeSearchResult[] {
 	const needle = query.trim().toLowerCase();
 	if (needle.length === 0) return [];
@@ -254,6 +288,25 @@ export function searchHome(
 				detail: bot.detail,
 			},
 			matchRank(bot.name, needle),
+		);
+
+	// A bookmark is found by its name and by its message's excerpt.
+	for (const bookmark of bookmarks)
+		add(
+			{
+				kind: 'bookmark',
+				key: `bookmark:${bookmark.serverId}:${bookmark.botId}:${bookmark.messageId}`,
+				serverId: bookmark.serverId,
+				botId: bookmark.botId,
+				messageId: bookmark.messageId,
+				thread: bookmark.thread,
+				title: bookmark.title,
+				detail: bookmark.detail,
+			},
+			best(
+				matchRank(bookmark.name, needle),
+				matchRank(bookmark.excerpt, needle),
+			),
 		);
 
 	for (const automation of automations)

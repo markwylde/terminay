@@ -57,7 +57,15 @@ export function BotThreadPanel({
 	onSignIn,
 	bots,
 	menuOpenKey,
+	bookmarks,
+	focusReply,
+	onReplyFocused,
 }: Readonly<{
+	/** Each bookmarked message's mark label, by message id (bot-bookmarks). */
+	bookmarks?: ReadonlyMap<string, string>;
+	/** A reply to load, scroll into view and highlight; cleared once done. */
+	focusReply?: Readonly<{ id: string; nonce: number }>;
+	onReplyFocused?: () => void;
 	/** The message whose menu is open. */
 	menuOpenKey?: string;
 	client: BotMessagesClient;
@@ -313,6 +321,53 @@ export function BotThreadPanel({
 		},
 		[upsert],
 	);
+	// Bring a requested reply into view: load older pages until one holds it,
+	// stop following the end, then centre and highlight it (bot-bookmarks).
+	const replyDone = useRef(onReplyFocused);
+	replyDone.current = onReplyFocused;
+	const loadedReplies = useRef(replies);
+	loadedReplies.current = replies;
+	const olderReplies = useRef(older);
+	olderReplies.current = older;
+	const [revealReply, setRevealReply] = useState<string>();
+	useEffect(() => {
+		if (focusReply === undefined || loading) return;
+		const id = focusReply.id;
+		let live = true;
+		pinned.current = false;
+		(async () => {
+			let cursor = olderReplies.current;
+			while (!loadedReplies.current.has(id) && cursor) {
+				const page = await fetchOlder(cursor);
+				if (!live) return;
+				applyOlder(page);
+				if (page.details.some((m) => m.id === id)) break;
+				cursor = page.next;
+			}
+			if (live) setRevealReply(id);
+		})().catch((cause: unknown) => {
+			if (!live) return;
+			setError(refusalText(cause));
+			replyDone.current?.();
+		});
+		return () => {
+			live = false;
+		};
+	}, [focusReply, loading, fetchOlder, applyOlder]);
+	useEffect(() => {
+		if (revealReply === undefined) return;
+		setRevealReply(undefined);
+		const element = scroller.current?.querySelector(
+			`[data-terminay-message-key="${CSS.escape(revealReply)}"]`,
+		);
+		if (element) {
+			pinned.current = false;
+			element.scrollIntoView({ block: 'center' });
+			element.classList.add('bots-msg--focus');
+			setTimeout(() => element.classList.remove('bots-msg--focus'), 2000);
+		} else setError('That message no longer exists.');
+		replyDone.current?.();
+	}, [revealReply]);
 	const history = useOlderHistory({
 		scroller,
 		sentinel,
@@ -404,6 +459,7 @@ export function BotThreadPanel({
 				{root ? (
 					<div className="bots-thread__root">
 						<BotTranscript
+							bookmarks={bookmarks}
 							items={rootItems}
 							messageTimes={times}
 							fromBanner={rootFromBanner}
@@ -435,6 +491,7 @@ export function BotThreadPanel({
 					<p className="bots-faint">Loading replies…</p>
 				) : null}
 				<BotTranscript
+					bookmarks={bookmarks}
 					items={items}
 					messageTimes={times}
 					meta={replies}

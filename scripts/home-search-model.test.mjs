@@ -175,7 +175,7 @@ test('bot matching is case-insensitive, by name only, and ranks a name start fir
 });
 
 test('bots are grouped after agents and before automations', () => {
-	assert.deepEqual(HOME_SEARCH_KIND_ORDER, ['section', 'project', 'panel', 'agent', 'bot', 'automation']);
+	assert.deepEqual(HOME_SEARCH_KIND_ORDER, ['section', 'project', 'panel', 'agent', 'bot', 'bookmark', 'automation']);
 	const results = searchHome(
 		[group('local', 'p3', 'Terminay', [['t9', 'Shell', [agent('a9', 'Terminay docs')]]])],
 		[{ serverId: 'local', id: 'x2', name: 'Terminay nightly', detail: 'Every night' }],
@@ -210,4 +210,54 @@ test('same-named bots on two servers stay apart', () => {
 
 test('an empty search offers no bots', () => {
 	assert.deepEqual(searchHome([], [], '   ', bots), []);
+});
+
+function bookmark(serverId, botId, messageId, name, excerpt, thread = false) {
+	return {
+		serverId,
+		botId,
+		messageId,
+		name,
+		excerpt,
+		thread,
+		title: name || excerpt,
+		detail: thread ? 'Terminay · Thread' : 'Terminay',
+	};
+}
+
+test('bookmarks are found by name and by excerpt, in their own group after bots', () => {
+	const bookmarks = [
+		bookmark('local', 'bot-1', 'm1', 'Release checklist', 'Steps before we tag'),
+		bookmark('local', 'bot-1', 'm2', '', 'The release notes draft', true),
+		bookmark('local', 'bot-1', 'm3', 'Unrelated', 'Nothing here'),
+	];
+	const results = searchHome([], [], 'release', bots, bookmarks);
+	assert.deepEqual(
+		results.map((result) => [result.kind, result.title]),
+		[
+			['bookmark', 'Release checklist'],
+			['bookmark', 'The release notes draft'],
+		],
+	);
+	assert.equal(results[1].thread, true);
+	assert.equal(results[1].messageId, 'm2');
+	// The bot's name is shown, never matched.
+	assert.deepEqual(searchHome([], [], 'terminay', [], bookmarks), []);
+	const grouped = searchHome(
+		[],
+		[{ serverId: 'local', id: 'x', name: 'Terminay nightly', detail: '' }],
+		'terminay',
+		bots,
+		[bookmark('local', 'bot-1', 'm4', 'Terminay ideas', '')],
+	);
+	assert.deepEqual(grouped.map((result) => result.kind), ['bot', 'bookmark', 'automation']);
+});
+
+test('same bookmark ids on two servers stay apart', () => {
+	const results = searchHome([], [], 'plan', [], [
+		bookmark('a', 'b1', 'm1', 'Plan', ''),
+		bookmark('b', 'b1', 'm1', 'Plan', ''),
+	]);
+	assert.deepEqual(results.map((result) => result.serverId), ['a', 'b']);
+	assert.notEqual(results[0].key, results[1].key);
 });

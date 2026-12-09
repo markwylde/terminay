@@ -10,6 +10,7 @@ import type {
 } from '@terminay/extension-api';
 import type {
 	BotAgent,
+	BotBookmark,
 	BotDraft,
 	BotMessage,
 	BotMessageAttachment,
@@ -41,11 +42,7 @@ import {
 	BotCleanupError,
 } from './agentProcess.js';
 import { assertBotAuthority } from './authority.js';
-import {
-	BotBannerStore,
-	bannerValues,
-	fillBannerMessage,
-} from './banner.js';
+import { BotBannerStore, bannerValues, fillBannerMessage } from './banner.js';
 import { BotCheckIns } from './checkIns.js';
 import { BotConnectionResources } from './connections.js';
 import type { BotCredentialLease } from './credentials.js';
@@ -400,6 +397,10 @@ export class BotService extends EventEmitter {
 		});
 		this.messages.on('changed', messageChanged);
 		this.detach.push(() => this.messages.off('changed', messageChanged));
+		const bookmarksChanged = (botId: string) =>
+			this.emit('bookmarks-changed', { botId });
+		this.messages.on('bookmarks', bookmarksChanged);
+		this.detach.push(() => this.messages.off('bookmarks', bookmarksChanged));
 		this.triggers = new BotTriggers(this, bots, this.now);
 		this.failureFollowUps = new BotFailureFollowUps(
 			join(sessions.root, '..', 'failure-follow-ups'),
@@ -1709,6 +1710,33 @@ export class BotService extends EventEmitter {
 		});
 	}
 
+	/** The user's bookmarks of one bot, or of every bot (bot-bookmarks). */
+	bookmarks(botId?: string): { items: BotBookmark[]; truncated: boolean } {
+		if (botId !== undefined) {
+			this.bots.get(botId);
+			// Reading never creates a message log for a bot without one.
+			if (!this.messages.hasState(botId)) return { items: [], truncated: false };
+			return { items: this.messages.bookmarks(botId), truncated: false };
+		}
+		return this.messages.allBookmarks(this.bots.list().map((b) => b.id));
+	}
+	async setBookmark(
+		botId: string,
+		messageId: string,
+		name: unknown,
+	): Promise<BotBookmark> {
+		return this.serialize(botId, async () => {
+			// Inside the queue, so a bot deleted meanwhile is refused.
+			this.bots.get(botId);
+			return this.messages.setBookmark(botId, messageId, name);
+		});
+	}
+	async removeBookmark(botId: string, messageId: string): Promise<void> {
+		await this.serialize(botId, async () => {
+			this.bots.get(botId);
+			this.messages.removeBookmark(botId, messageId);
+		});
+	}
 	async clearMessages(botId: string): Promise<void> {
 		await this.serialize(botId, async () => {
 			this.bots.get(botId);

@@ -1,11 +1,14 @@
 /** Shared communication log. Provider output lives exclusively in execution details. */
 import { BotMessagesClient } from '@terminay/client-core';
 import { Button, DialogActions, useConfirm } from '@terminay/design-system';
-import type {
-	BotActionTarget,
-	BotMessage,
-	BotProfile,
-	BotSessionRecord,
+import {
+	type BotActionTarget,
+	type BotBookmark,
+	type BotMessage,
+	type BotProfile,
+	type BotSessionRecord,
+	botAttachmentOnlyExcerpt,
+	botBookmarkExcerpt,
 } from '@terminay/protocol';
 import {
 	useCallback,
@@ -17,7 +20,9 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { ContextMenu } from '../../components/ContextMenu';
+import { UndoToast, useHeldRemovals } from '../../shared/useUndoableRemovals';
 import { recallBotChatRead, rememberBotChatRead } from '../localViewState';
+import { BotBookmarkDialog } from './BotBookmarkDialog';
 import { BotComposer, type BotPostResult } from './BotComposer';
 import { BotContextRail } from './BotContextRail';
 import type { BotEnvironmentSubTab } from './BotEnvironmentPanel';
@@ -31,6 +36,12 @@ import {
 	type MessageMenuRequest,
 	type TranscriptThread,
 } from './BotTranscript';
+import {
+	bookmarkClient,
+	removeBookmarkWithUndo,
+	saveBookmark,
+} from './bookmarkActions';
+import { bookmarkMarkLabel, bookmarkUndoScope } from './bookmarksModel';
 import type { BotActionReveal } from './botActions';
 import { listedBots } from './botsModel';
 import { appendQuote, quoteMessage } from './quoteMessage';
@@ -71,7 +82,10 @@ export function BotChat({
 	onConfigure,
 	onOpenMemoryIndex,
 	focusMessageId,
+	focusOpenThread = false,
+	focusNonce,
 	onMessageFocused,
+	bookmarks,
 	visible,
 	railVisible,
 	onThreadOpen,
@@ -95,7 +109,14 @@ export function BotChat({
 	onOpenMemoryIndex?: () => void;
 	/** A message to bring into view, or open the thread of; cleared once done. */
 	focusMessageId?: string;
+	/** With a top-level focus message, open its thread too (a thread bookmark). */
+	focusOpenThread?: boolean;
+	/** Changes with every request, so the same message can be asked for again. */
+	focusNonce?: number;
 	onMessageFocused?: () => void;
+	/** This bot's bookmarks by message id; undefined when the server keeps
+	 * none, so no bookmark controls are offered (bot-bookmarks). */
+	bookmarks?: ReadonlyMap<string, BotBookmark>;
 	visible: boolean;
 	/** Whether the context rail is chosen to be shown; a thread shows regardless. */
 	railVisible: boolean;
@@ -162,6 +183,10 @@ export function BotChat({
 		inThread: string | undefined;
 		/** Reply in thread is offered for a top-level message. */
 		topLevel: boolean;
+		/** A post, not a recorded action: it can be bookmarked. */
+		bookmarkable: boolean;
+		/** The message's excerpt, the bookmark dialog's placeholder. */
+		excerpt: string;
 		deleteLabel: string;
 		x: number;
 		y: number;
@@ -174,6 +199,47 @@ export function BotChat({
 		// Which composer a quote just went into, to focus it after render.
 		caretPending = useRef<'main' | 'thread' | undefined>(undefined),
 		menuFor = useRef<HTMLElement | undefined>(undefined);
+	const bookmarks$ = useMemo(() => bookmarkClient(server), [server]);
+	// A removal the server refused brings the bookmark back; say why.
+	const bookmarkRemovals = useHeldRemovals(
+		bookmarks$ ? bookmarkUndoScope(server.serverId, bot.id, 'chat') : undefined,
+	);
+	const refusedRemoval = bookmarkRemovals.failure;
+	const clearRefusedRemoval = bookmarkRemovals.clearFailure;
+	useEffect(() => {
+		if (refusedRemoval === undefined) return;
+		setError(`${refusedRemoval.title}. ${refusedRemoval.detail}`);
+		clearRefusedRemoval();
+	}, [refusedRemoval, clearRefusedRemoval]);
+	const [bookmarking, setBookmarking] = useState<{
+		messageId: string;
+		rename: boolean;
+		name: string;
+		placeholder: string;
+	}>();
+	// A reply to bring into view in the thread panel, once it is open.
+	const [replyFocus, setReplyFocus] = useState<{
+		id: string;
+		thread: string;
+		nonce: number;
+	}>();
+	// A request for a reply belongs to its thread: closing or changing the
+	// thread drops it, so no other thread goes looking for that reply.
+	useEffect(() => {
+		setReplyFocus((now) => (now && now.thread !== thread ? undefined : now));
+	}, [thread]);
+	const bookmarkLabels = useMemo(
+		() =>
+			bookmarks === undefined
+				? undefined
+				: new Map(
+						[...bookmarks].map(([id, bookmark]) => [
+							id,
+							bookmarkMarkLabel(bookmark),
+						]),
+					),
+		[bookmarks],
+	);
 	const [editing, setEditing] = useState<{
 		id: string;
 		revision: number;
@@ -792,6 +858,7 @@ export function BotChat({
 		let live = true;
 		if (loadedMessages.current.has(id)) {
 			revealTopLevel(id);
+			if (focusOpenThread) setThread(id);
 			return;
 		}
 		const view = generation.current;
@@ -803,6 +870,12 @@ export function BotChat({
 			if (!current()) return;
 			if (detail.message.threadId) {
 				setThread(detail.message.threadId);
+				// The panel brings the reply into view once it has loaded it.
+				setReplyFocus({
+					id,
+					thread: detail.message.threadId,
+					nonce: Date.now(),
+				});
 				focusDone.current?.();
 				return;
 			}
@@ -816,6 +889,7 @@ export function BotChat({
 				cursor = page.next;
 			}
 			setRevealing(id);
+			if (focusOpenThread) setThread(id);
 		})().catch(() => {
 			if (!live) return;
 			setError(
@@ -830,6 +904,8 @@ export function BotChat({
 		};
 	}, [
 		focusMessageId,
+		focusOpenThread,
+		focusNonce,
 		loading,
 		client,
 		bot.id,
@@ -874,10 +950,10 @@ export function BotChat({
 		const element = menuFor.current;
 		menuFor.current = undefined;
 		const focused = document.activeElement;
-		if (!element || editing) return;
+		if (!element || editing || bookmarking) return;
 		if (focused && focused !== document.body && focused.isConnected) return;
 		if (element.isConnected) element.focus();
-	}, [menu, editing]);
+	}, [menu, editing, bookmarking]);
 	const revealAction = useCallback(
 		async (target: BotActionTarget): Promise<BotActionReveal> => {
 			if (target.kind === 'trigger') {
@@ -936,6 +1012,12 @@ export function BotChat({
 			revision: message.revision,
 			inThread,
 			topLevel: !message.threadId && !inThread,
+			bookmarkable: message.activity === undefined,
+			excerpt: message.text.trim()
+				? botBookmarkExcerpt(message.text)
+				: message.attachments.length
+					? botAttachmentOnlyExcerpt(message.attachments.map((a) => a.mime))
+					: '',
 			deleteLabel: deleteLabel(message),
 			x,
 			y,
@@ -993,6 +1075,45 @@ export function BotChat({
 									},
 								]
 							: []),
+						...(bookmarks$ && bookmarks && menu.bookmarkable
+							? bookmarks.has(menu.id)
+								? [
+										{
+											label: 'Rename bookmark…',
+											onClick: () =>
+												setBookmarking({
+													messageId: menu.id,
+													rename: true,
+													name: bookmarks.get(menu.id)?.name ?? '',
+													placeholder: menu.excerpt,
+												}),
+										},
+										{
+											label: 'Remove bookmark',
+											onClick: () => {
+												const bookmark = bookmarks.get(menu.id);
+												if (bookmark)
+													removeBookmarkWithUndo(
+														bookmarkUndoScope(server.serverId, bot.id, 'chat'),
+														bookmarks$,
+														bookmark,
+													);
+											},
+										},
+									]
+								: [
+										{
+											label: 'Bookmark…',
+											onClick: () =>
+												setBookmarking({
+													messageId: menu.id,
+													rename: false,
+													name: '',
+													placeholder: menu.excerpt,
+												}),
+										},
+									]
+							: []),
 						{
 							label: 'Edit message',
 							disabled: mutating,
@@ -1012,6 +1133,28 @@ export function BotChat({
 						},
 					]}
 				/>
+			) : null}
+			{bookmarking && bookmarks$ ? (
+				<BotBookmarkDialog
+					key={bookmarking.messageId}
+					rename={bookmarking.rename}
+					initialName={bookmarking.name}
+					placeholder={bookmarking.placeholder}
+					onCancel={() => setBookmarking(undefined)}
+					onSave={async (name) => {
+						await saveBookmark(
+							server.serverId,
+							bookmarks$,
+							bot.id,
+							bookmarking.messageId,
+							name,
+						);
+						setBookmarking(undefined);
+					}}
+				/>
+			) : null}
+			{bookmarks$ ? (
+				<UndoToast scope={bookmarkUndoScope(server.serverId, bot.id, 'chat')} />
 			) : null}
 			{createPortal(
 				<div className="bots-ui bots-chat-overlays">
@@ -1134,6 +1277,7 @@ export function BotChat({
 					) : null}
 					<BotTranscript
 						containerRef={transcript}
+						bookmarks={bookmarkLabels}
 						items={items}
 						messageTimes={times}
 						fromBanner={fromBanner}
@@ -1204,7 +1348,7 @@ export function BotChat({
 					onDraftChange={(value) => setThreadDraft(thread, value)}
 					clearSentDraft={(sent) => clearSentThreadDraft(thread, sent)}
 					inputRef={threadComposerRef}
-					escapeDisabled={!!menu || !!editing}
+					escapeDisabled={!!menu || !!editing || !!bookmarking}
 					onClose={closeThread}
 					onRootGone={() => setThread(undefined)}
 					onObserved={observePanel}
@@ -1212,6 +1356,9 @@ export function BotChat({
 						openMenu(request, message, thread)
 					}
 					menuOpenKey={menu?.inThread === thread ? menu.id : undefined}
+					bookmarks={bookmarkLabels}
+					focusReply={replyFocus?.thread === thread ? replyFocus : undefined}
+					onReplyFocused={() => setReplyFocus(undefined)}
 					onPosted={posted}
 					onSignIn={signIn}
 				/>
@@ -1226,6 +1373,7 @@ export function BotChat({
 						visible={visible}
 						onConfigure={onConfigure}
 						onExecution={onOpenSession}
+						bookmarks={bookmarks?.size}
 					/>
 				</>
 			)}

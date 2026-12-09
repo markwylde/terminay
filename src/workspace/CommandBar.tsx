@@ -10,6 +10,7 @@
 
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+	Bookmark,
 	Bot,
 	BotMessageSquare,
 	FolderClosed,
@@ -71,7 +72,11 @@ const UNCATEGORISED_MACROS_GROUP = 'Macros';
 
 /** A workflow group: Resume, a template category, or uncategorised templates. */
 function isWorkflowGroupKey(key: string): boolean {
-	return key === 'Workflows' || key === 'workflow-resume' || key.startsWith('workflow-category:');
+	return (
+		key === 'Workflows' ||
+		key === 'workflow-resume' ||
+		key.startsWith('workflow-category:')
+	);
 }
 
 /** Groups whose items keep their saved order when a search matches them. */
@@ -80,7 +85,9 @@ function keepsSavedOrder(key: string): boolean {
 }
 
 function isMacroGroupKey(key: string): boolean {
-	return key === UNCATEGORISED_MACROS_GROUP || key.startsWith(MACRO_GROUP_KEY_PREFIX);
+	return (
+		key === UNCATEGORISED_MACROS_GROUP || key.startsWith(MACRO_GROUP_KEY_PREFIX)
+	);
 }
 
 /**
@@ -117,7 +124,10 @@ export function orderMacrosByCategory<Macro extends { category: string }>(
 	};
 	return macros
 		.map((macro, index) => ({ macro, index }))
-		.sort((left, right) => rank(left.macro) - rank(right.macro) || left.index - right.index)
+		.sort(
+			(left, right) =>
+				rank(left.macro) - rank(right.macro) || left.index - right.index,
+		)
 		.map(({ macro }) => macro);
 }
 
@@ -128,7 +138,11 @@ export function groupCommandBarItems(
 ): readonly CommandBarGroup[] {
 	const groups = new Map<
 		string,
-		{ group: string; order: number; items: { index: number; item: CommandBarItem }[] }
+		{
+			group: string;
+			order: number;
+			items: { index: number; item: CommandBarItem }[];
+		}
 	>();
 	items.forEach((item, index) => {
 		const key = item.groupKey ?? item.group;
@@ -264,6 +278,7 @@ const PLACE_ICONS: Readonly<Record<HomeSearchResultKind, ReactNode>> = {
 	agent: <Bot size={18} strokeWidth={2.1} />,
 	automation: <Workflow size={18} strokeWidth={2.1} />,
 	bot: <BotMessageSquare size={18} strokeWidth={2.1} />,
+	bookmark: <Bookmark size={18} strokeWidth={2.1} />,
 	panel: <SquareTerminal size={18} strokeWidth={2.1} />,
 	project: <FolderClosed size={18} strokeWidth={2.1} />,
 	section: <House size={18} strokeWidth={2.1} />,
@@ -393,9 +408,7 @@ export function useCommandBarNavigation({
 			if (event.key === 'ArrowUp') {
 				event.preventDefault();
 				setSelectedIndex((current) =>
-					items.length === 0
-						? 0
-						: (current - 1 + items.length) % items.length,
+					items.length === 0 ? 0 : (current - 1 + items.length) % items.length,
 				);
 				return;
 			}

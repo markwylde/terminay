@@ -388,3 +388,101 @@ test('with one server attached, automation rows do not repeat its name', () => {
 	assert.equal(overview.automations.active[0]?.serverLabel, undefined);
 	assert.equal(overview.automations.nextRun, undefined);
 });
+
+function botEntry(serverId, id, name, serverLabel = serverId) {
+	return {
+		serverId,
+		serverLabel,
+		bot: { id, name },
+		sessions: [],
+		environment: { state: 'stopped' },
+	};
+}
+
+function mark(botId, messageId, createdAt, overrides = {}) {
+	return {
+		botId,
+		messageId,
+		name: '',
+		excerpt: `Message ${messageId}`,
+		author: 'bot',
+		thread: false,
+		postedAt: createdAt,
+		createdAt,
+		updatedAt: createdAt,
+		...overrides,
+	};
+}
+
+test('bookmarks: the eight most recent across bots and servers, naming servers when several are attached', () => {
+	const many = Array.from({ length: 6 }, (_, index) => mark('b1', `a${index}`, 100 + index));
+	const overview = buildHomeOverview({
+		sources: [source(), source({ serverId: 'server-b', serverLabel: 'Studio' })],
+		bots: [botEntry('server-a', 'b1', 'Scout', 'Local'), botEntry('server-b', 'b1', 'Scout', 'Studio')],
+		botServers: [
+			{ serverId: 'server-a', serverLabel: 'Local', available: true },
+			{ serverId: 'server-b', serverLabel: 'Studio', available: true },
+		],
+		bookmarks: new Map([
+			['server-a', { status: 'ready', items: [...many, mark('gone', 'x', 999)] }],
+			['server-b', { status: 'ready', items: [mark('b1', 'a0', 500, { thread: true }), mark('b1', 'b1', 50)] }],
+		]),
+	});
+	const items = overview.bookmarks.items;
+	assert.equal(items.length, 8);
+	// A bookmark of a bot that no longer exists is left out.
+	assert.ok(!items.some((item) => item.botId === 'gone'));
+	assert.deepEqual(items[0], {
+		key: 'server-b:b1:a0',
+		serverId: 'server-b',
+		serverLabel: 'Studio',
+		botId: 'b1',
+		botName: 'Scout',
+		bookmark: mark('b1', 'a0', 500, { thread: true }),
+	});
+	assert.deepEqual(
+		items.map((item) => item.bookmark.createdAt),
+		[500, 105, 104, 103, 102, 101, 100, 50],
+	);
+	assert.deepEqual(overview.bookmarks.unavailable, []);
+});
+
+test('bookmarks: an unreadable or offline server is named, one that keeps none is left out', () => {
+	const overview = buildHomeOverview({
+		sources: [source()],
+		bots: [botEntry('server-a', 'b1', 'Scout')],
+		botServers: [
+			{ serverId: 'server-a', serverLabel: 'Local', available: true },
+			{ serverId: 'server-b', serverLabel: 'Studio', available: true },
+			{ serverId: 'server-c', serverLabel: 'Lab', available: false },
+		],
+		bookmarks: new Map([
+			['server-a', { status: 'ready', items: [mark('b1', 'm1', 1)] }],
+			['server-b', { status: 'unavailable', items: [] }],
+		]),
+	});
+	assert.equal(overview.bookmarks.items.length, 1);
+	assert.equal(overview.bookmarks.items[0].serverLabel, 'Local');
+	assert.deepEqual(
+		overview.bookmarks.unavailable.map((ref) => ref.serverLabel),
+		['Lab', 'Studio'],
+	);
+	assert.equal(buildHomeOverview({ sources: [source()] }).bookmarks, undefined);
+});
+
+test('bookmarks: an offline server lists none of its last bookmarks and is named', () => {
+	const overview = buildHomeOverview({
+		sources: [source()],
+		bots: [botEntry('server-a', 'b1', 'Scout'), botEntry('server-b', 'b1', 'Scout')],
+		botServers: [
+			{ serverId: 'server-a', serverLabel: 'Local', available: true },
+			{ serverId: 'server-b', serverLabel: 'Studio', available: false },
+		],
+		bookmarks: new Map([
+			['server-a', { status: 'ready', items: [mark('b1', 'm1', 1)] }],
+			['server-b', { status: 'ready', items: [mark('b1', 'm2', 2)] }],
+		]),
+	});
+	assert.deepEqual(overview.bookmarks.items.map((item) => item.serverId), ['server-a']);
+	assert.deepEqual(overview.bookmarks.unavailable.map((ref) => ref.serverLabel), ['Studio']);
+});

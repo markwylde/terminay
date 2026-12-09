@@ -2841,3 +2841,32 @@
 	color: var(--bots-faint);
 	white-space: nowrap;
 }
+
+/* A bookmarked message says so beside its time (bot-bookmarks). */
+.bots-msg__bookmark {
+	display: inline-flex;
+	align-items: center;
+	color: var(--tds-accent);
+}
+
+/* A bot's Bookmarks place: rows in its card, no bullets (bot-bookmarks). */
+.bots-bookmarks {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+/* The bookmark dialog's Name field sits on the dialog's own inset. */
+.bots-bookmark-dialog {
+	width: min(440px, 100%);
+}
+.bots-bookmark-dialog .tds-field {
+	padding-top: 0;
+}
+.bots-bookmark-dialog .tds-field > :is(.tds-label, .tds-help, .tds-msg) {
+	padding-inline: 0;
+}
+.bots-bookmark-dialog .tds-field > .tds-input {
+	width: 100%;
+	margin-inline: 0;
+}

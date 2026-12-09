@@ -25,6 +25,7 @@ import {
 	Activity,
 	Bell,
 	BellRing,
+	Bookmark,
 	Bot,
 	Film,
 	FolderKanban,
@@ -65,6 +66,7 @@ import type {
 import {
 	AgentsWidget,
 	AutomationsWidget,
+	BookmarksWidget,
 	BotSessionsWidget,
 	BotsWidget,
 	ConnectionsWidget,
@@ -189,6 +191,11 @@ const WIDGETS: Readonly<Record<HomeWidgetId, WidgetSpec>> = {
 	'bot-sessions': {
 		icon: MessagesSquare,
 		Body: BotSessionsWidget,
+	},
+	bookmarks: {
+		icon: Bookmark,
+		Body: BookmarksWidget,
+		unavailable: (o) => o.bookmarks?.unavailable ?? [],
 	},
 	automations: {
 		icon: Workflow,

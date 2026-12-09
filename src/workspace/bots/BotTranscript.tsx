@@ -17,6 +17,7 @@ import type {
 import {
 	ArrowDown,
 	ArrowUp,
+	Bookmark,
 	Check,
 	ChevronRight,
 	Circle,
@@ -867,7 +868,11 @@ export const BotTranscript = memo(function BotTranscript({
 	menuOpenKey,
 	threadOpenKey,
 	onOpenPin,
+	bookmarks,
 }: Readonly<{
+	/** Chat and the thread panel: each bookmarked message's mark label, by
+	 * message key (bot-bookmarks). */
+	bookmarks?: ReadonlyMap<string, string>;
 	/** Chat and the thread panel: the message whose menu is open. */
 	menuOpenKey?: string;
 	/** Chat: the root whose thread is open beside it. */
@@ -1077,6 +1082,7 @@ export const BotTranscript = memo(function BotTranscript({
 							who="You"
 							at={at}
 							fromBanner={fromBanner?.has(block.item.key) === true}
+							bookmark={bookmarks?.get(block.item.key)}
 						/>
 						{block.item.text ? (
 							<div className="bots-msg__body bots-msg__body--plain">
@@ -1159,7 +1165,11 @@ export const BotTranscript = memo(function BotTranscript({
 			>
 				<BotAvatar bot={author} size="sm" />
 				<div className="bots-msg__main bots-msg__turn">
-					<MessageHead who={author.name} at={at} />
+					<MessageHead
+						who={author.name}
+						at={at}
+						bookmark={bookmarks?.get(blockKey(block))}
+					/>
 					{block.parts.map((part, index) => {
 						if (Array.isArray(part))
 							return part.length === 1 ? (
@@ -1264,18 +1274,38 @@ function MessageHead({
 	who,
 	at,
 	fromBanner = false,
-}: Readonly<{ who: string; at?: number; fromBanner?: boolean }>) {
+	bookmark,
+}: Readonly<{
+	who: string;
+	at?: number;
+	fromBanner?: boolean;
+	/** The bookmark mark's label, when the message is bookmarked. */
+	bookmark?: string;
+}>) {
 	const origin = fromBanner ? (
 		<span className="bots-msg__origin" data-terminay-message-origin="banner">
 			from banner
 		</span>
 	) : null;
-	if (transcriptTime(at) === undefined && origin === null)
+	const mark =
+		bookmark === undefined ? null : (
+			<span
+				className="bots-msg__bookmark"
+				role="img"
+				aria-label={bookmark}
+				title={bookmark}
+				data-terminay-bot-bookmark={bookmark}
+			>
+				<Bookmark size={12} aria-hidden="true" />
+			</span>
+		);
+	if (transcriptTime(at) === undefined && origin === null && mark === null)
 		return <div className="bots-msg__who">{who}</div>;
 	return (
 		<div className="bots-msg__head">
 			<span className="bots-msg__who">{who}</span>
 			<EntryTime at={at} />
+			{mark}
 			{origin}
 		</div>
 	);
