@@ -7476,3 +7476,90 @@ test('a server that does not keep bookmarks offers no bookmark controls', async 
 		await page.close();
 	}
 });
+
+test('opening a reply bookmark opens its thread, loads older replies and highlights it; a thread bookmark opens its thread; a gone message says so', async () => {
+	// m1 is a root with 40 replies (m2–m41): the panel's first page holds the
+	// last 25, so m2 needs older pages.
+	const rows = [
+		{
+			author: 'user',
+			text: 'Release plan',
+			thread: {
+				replyCount: 40,
+				lastReplyAt: 0,
+				lastReplySequence: 41,
+				lastBotReplySequence: 41,
+				authors: ['bot'],
+			},
+		},
+	];
+	for (let index = 0; index < 40; index += 1)
+		rows.push({ author: 'bot', threadId: 'm1', text: `Step ${index + 1}` });
+	const at = (messageId, extra = {}) => ({
+		botId: BIRD,
+		messageId,
+		name: '',
+		excerpt: messageId === 'm1' ? 'Release plan' : 'Step 1',
+		author: messageId === 'm1' ? 'user' : 'bot',
+		thread: false,
+		postedAt: 0,
+		createdAt: 1,
+		updatedAt: 1,
+		...extra,
+	});
+	const page = await open(
+		TAB({
+			messages: { [BIRD]: rows },
+			bookmarks: [
+				at('m2', { threadId: 'm1', name: 'First step', createdAt: 3 }),
+				at('m1', { thread: true, createdAt: 2 }),
+				at('m99', { excerpt: 'Gone', createdAt: 1 }),
+			],
+		}),
+	);
+	try {
+		const place = async () => {
+			await page.locator('[data-terminay-bot-rail-bookmarks] .tds-row-press').click();
+			await page.locator('[data-terminay-bot-panel="bookmarks"]').waitFor();
+		};
+		await place();
+		await page
+			.locator('[data-terminay-bot-bookmark-row="m2"] .tds-row-press')
+			.click();
+		const panel = page.locator('[data-terminay-bot-thread="m1"]');
+		await panel.waitFor();
+		await panel
+			.locator('[data-terminay-message-key="m2"].bots-msg--focus')
+			.waitFor();
+		// The reply's mark shows in the panel too.
+		assert.equal(
+			await panel
+				.locator('[data-terminay-bot-bookmark][aria-label="Bookmarked: First step"]')
+				.count(),
+			1,
+		);
+		await shot(page, 'bookmark-open-reply');
+		await page.keyboard.press('Escape');
+		await panel.waitFor({ state: 'detached' });
+
+		await place();
+		await page
+			.locator('[data-terminay-bot-bookmark-row="m1"] .tds-row-press')
+			.click();
+		await panel.waitFor();
+		await page
+			.locator('.bots-msgs [data-terminay-message-key="m1"].bots-msg--focus')
+			.waitFor();
+		await page.keyboard.press('Escape');
+		await panel.waitFor({ state: 'detached' });
+
+		// A bookmark whose message has gone brings Chat forward and says so.
+		await place();
+		await page
+			.locator('[data-terminay-bot-bookmark-row="m99"] .tds-row-press')
+			.click();
+		await page.getByText('That message no longer exists.').waitFor();
+	} finally {
+		await page.close();
+	}
+});

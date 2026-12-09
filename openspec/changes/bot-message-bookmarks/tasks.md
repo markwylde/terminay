@@ -36,8 +36,8 @@
 
 ## 6. Checks and evidence
 
-- [ ] 6.1 Run the gating check: a connection without `bots.bookmarks.v1` shows no bookmark menu items, mark, shortcut, place or Command Bar results. Verify: a renderer test of the gating helpers in `bookmarksModel.test.ts`.
-- [ ] 6.2 Build workspace dependencies, then run under `timeout`:
+- [x] 6.1 Run the gating check: a connection without `bots.bookmarks.v1` shows no bookmark menu items, mark, shortcut, place or Command Bar results. Verify: a renderer test of the gating helpers in `bookmarksModel.test.ts`.
+- [x] 6.2 Build workspace dependencies, then run under `timeout`:
   - `npm run typecheck:workspaces` and the root TypeScript build;
   - `npm run lint`, `npm run check:ui` and `npm run check:boundaries`;
   - `npm run test:workspace-models`, `npm run test:home-overview`, `npm run test:bots-ui` and `node --test --test-force-exit --test-timeout=120000 scripts/home-search-model.test.mjs`;
@@ -45,4 +45,4 @@
 
   Verify: all pass.
 - [ ] 6.3 Run the bot E2E through `npm run test:e2e -- e2e/bots.spec.ts` (Docker) with explicit screenshots of: the bookmark dialog, a marked message, the Bookmarks place (wide and 390px), the Command Bar Bookmarks group and the widget. Verify: the suite passes and the screenshots exist in the test output.
-- [ ] 6.4 Run `openspec validate --all` and `openspec validate --all --archived`. Verify: this change reports no errors.
+- [x] 6.4 Run `openspec validate --all` and `openspec validate --all --archived`. Verify: this change reports no errors.
