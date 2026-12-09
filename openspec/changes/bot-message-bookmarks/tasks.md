@@ -44,5 +44,5 @@
   - the protocol and server-core tests.
 
   Verify: all pass.
-- [ ] 6.3 Run the bot E2E through `npm run test:e2e -- e2e/bots.spec.ts` (Docker) with explicit screenshots of: the bookmark dialog, a marked message, the Bookmarks place (wide and 390px), the Command Bar Bookmarks group and the widget. Verify: the suite passes and the screenshots exist in the test output.
+- [x] 6.3 Run the bot E2E through `npm run test:e2e -- e2e/bots.spec.ts` (Docker) with explicit screenshots of: the bookmark dialog, a marked message, the Bookmarks place (wide and 390px), the Command Bar Bookmarks group and the widget. Verify: the suite passes and the screenshots exist in the test output.
 - [x] 6.4 Run `openspec validate --all` and `openspec validate --all --archived`. Verify: this change reports no errors.
