@@ -90,7 +90,7 @@ Desktop Settings SHALL expose a **Diagnostics** category whose Performance loggi
 
 The Command Bar SHALL search built-in commands, saved macros, workflow templates, and places. While the active panel is a terminal whose workflow is unfinished, **Resume workflow** SHALL be listed above every workflow template. Built-ins SHALL honour the active panel and project requirement and SHALL display user-configured shortcuts. Commands that act on the workspace view rather than a panel, including **Show Dashboard**, SHALL remain available when no panel or project is active.
 
-Places SHALL be Home's sections and every project, tab, and agent of every attached connection, and every automation of every connection that serves automations. Place matching SHALL be case-insensitive substring matching over names, SHALL rank a match at the start of a name or word above one elsewhere, and SHALL return nothing for an empty search, so that the Command Bar opens showing commands, macros, and workflows alone. Results SHALL be grouped, with commands, macros, and workflows first and then places by kind — sections, projects, tabs, agents, automations — each kind bounded. Choosing a place SHALL go to it: a section opens as a Home tab, a project or tab is activated as a dashboard row is, an agent as a dashboard agent is, and an automation opens in its Home tab. With more than one connection attached, a place SHALL name the server it belongs to.
+Places SHALL be Home's sections and every project, tab, and agent of every attached connection, every bot of every connection that serves bots, and every automation of every connection that serves automations. Place matching SHALL be case-insensitive substring matching over names, SHALL rank a match at the start of a name or word above one elsewhere, and SHALL return nothing for an empty search, so that the Command Bar opens showing commands, macros, and workflows alone. Results SHALL be grouped, with commands, macros, and workflows first and then places by kind — sections, projects, tabs, agents, bots, automations — each kind bounded. Choosing a place SHALL go to it: a section opens as a Home tab, a project or tab is activated as a dashboard row is, an agent as a dashboard agent is, a bot opens its chat tab in Home as its row in Home's sidebar does, and an automation opens in its Home tab. With more than one connection attached, a place SHALL name the server it belongs to.
 
 The Command Bar SHALL open whichever view is selected, including Home and a window that holds no project. A command that requires a project SHALL be left out of the results when no project is in front: while Home is selected, and when the window holds no project.
 
@@ -118,6 +118,21 @@ The Command Bar SHALL open whichever view is selected, including Home and a wind
 
 - **WHEN** a user types part of an automation's name into the Command Bar while a project is in front and chooses it
 - **THEN** Home is selected and that automation's tab is in front
+
+#### Scenario: Finding a bot
+
+- **WHEN** a user types part of a bot's name into the Command Bar, whether the bot is on or turned off
+- **THEN** the bot is listed under **Bots**, after agents and before automations, with its agent as its detail once the agent is known
+
+#### Scenario: Opening a bot from the Command Bar
+
+- **WHEN** a user chooses a bot place while a project is in front
+- **THEN** the Command Bar closes, Home is selected, and that bot's chat tab is in front
+
+#### Scenario: Opening a bot whose tab is already open
+
+- **WHEN** a user chooses a bot place from the Command Bar over Home while that bot's chat tab is already open behind another Home tab
+- **THEN** that existing tab comes to the front and no second tab for the bot is opened
 
 #### Scenario: Opening with nothing typed
 
