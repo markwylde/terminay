@@ -1734,9 +1734,9 @@ A bot transcript SHALL span the full width its scroll area offers, inside the pa
 
 ### Requirement: Bot settings tab
 
-A bot's settings SHALL open as a Home tab of their own in the Bots section, one per bot per device; opening it again SHALL bring the open one forward. This tab is the bot's Configure view. Its title SHALL be the bot's name followed by "settings", shown with the bot's avatar. It SHALL show the bot's header and Configure's places: Profile, Agent, Environment, Memories, Triggers, and Sessions. From 600px it SHALL open on Profile the first time; it SHALL keep its chosen place as Home tabs keep their state. It SHALL NOT acknowledge the bot's posts.
+A bot's settings SHALL open as a Home tab of their own in the Bots section, one per bot per device; opening it again SHALL bring the open one forward. This tab is the bot's Configure view. Its title SHALL be the bot's name followed by "settings", shown with the bot's avatar. It SHALL show the bot's header and Configure's places: Profile, Agent, Environment, Memories, Bookmarks, Triggers, and Sessions; Bookmarks only when the bot's server keeps bookmarks (bot-bookmarks), with its count beside it as Memories, Triggers and Sessions show theirs. From 600px it SHALL open on Profile the first time; it SHALL keep its chosen place as Home tabs keep their state. It SHALL NOT acknowledge the bot's posts.
 
-Every way into a bot's settings SHALL open this tab, at the place it names when it names one: the bot menu's Bot settings, the context rail's shortcuts, Chat's links to a setting, a trigger or the memory index, Chat's link to sign in, a new bot, and a Needs you entry for one of the bot's sessions. A link in the settings tab to a message or to Chat SHALL bring the bot's tab forward, showing that message.
+Every way into a bot's settings SHALL open this tab, at the place it names when it names one: the bot menu's Bot settings, the context rail's shortcuts, including Bookmarks, Chat's links to a setting, a trigger or the memory index, Chat's link to sign in, a new bot, and a Needs you entry for one of the bot's sessions. A link in the settings tab to a message or to Chat SHALL bring the bot's tab forward, showing that message.
 
 #### Scenario: Opening Bot settings
 
@@ -1762,6 +1762,16 @@ Every way into a bot's settings SHALL open this tab, at the place it names when 
 
 - **WHEN** a user in a bot's settings tab opens a session's message in Chat
 - **THEN** the bot's tab comes forward with that message in view
+
+#### Scenario: Bookmarks from the context rail
+
+- **WHEN** a user presses Bookmarks in the Shortcuts of a bot tab's context rail
+- **THEN** the bot's settings tab comes forward on Bookmarks, listing that bot's bookmarks
+
+#### Scenario: Opening a bookmark from settings
+
+- **WHEN** a user activates a bookmark in the bot's settings tab
+- **THEN** the bot's tab comes forward with that message in view and highlighted
 
 ### Requirement: Bot settings places on a narrow tab
 
