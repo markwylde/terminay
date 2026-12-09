@@ -20,7 +20,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { ContextMenu } from '../../components/ContextMenu';
-import { UndoToast } from '../../shared/useUndoableRemovals';
+import { UndoToast, useHeldRemovals } from '../../shared/useUndoableRemovals';
 import { recallBotChatRead, rememberBotChatRead } from '../localViewState';
 import { BotBookmarkDialog } from './BotBookmarkDialog';
 import { BotComposer, type BotPostResult } from './BotComposer';
@@ -200,6 +200,17 @@ export function BotChat({
 		caretPending = useRef<'main' | 'thread' | undefined>(undefined),
 		menuFor = useRef<HTMLElement | undefined>(undefined);
 	const bookmarks$ = useMemo(() => bookmarkClient(server), [server]);
+	// A removal the server refused brings the bookmark back; say why.
+	const bookmarkRemovals = useHeldRemovals(
+		bookmarks$ ? bookmarkUndoScope(server.serverId, bot.id, 'chat') : undefined,
+	);
+	const refusedRemoval = bookmarkRemovals.failure;
+	const clearRefusedRemoval = bookmarkRemovals.clearFailure;
+	useEffect(() => {
+		if (refusedRemoval === undefined) return;
+		setError(`${refusedRemoval.title}. ${refusedRemoval.detail}`);
+		clearRefusedRemoval();
+	}, [refusedRemoval, clearRefusedRemoval]);
 	const [bookmarking, setBookmarking] = useState<{
 		messageId: string;
 		rename: boolean;

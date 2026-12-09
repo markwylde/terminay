@@ -76,6 +76,7 @@ export function allBookmarks(
 		(a, b) =>
 			b.createdAt - a.createdAt ||
 			(a.serverId < b.serverId ? -1 : a.serverId > b.serverId ? 1 : 0) ||
+			(a.botId < b.botId ? -1 : a.botId > b.botId ? 1 : 0) ||
 			(a.messageId < b.messageId ? -1 : a.messageId > b.messageId ? 1 : 0),
 	);
 }

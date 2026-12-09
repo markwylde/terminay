@@ -31,6 +31,21 @@ export function BotBookmarkDialog({
 		input.current?.focus();
 		input.current?.select();
 	}, []);
+	// Escape closes only this dialog, wherever focus is, and never mid-save.
+	const cancel = useRef(onCancel);
+	cancel.current = onCancel;
+	const saving = useRef(busy);
+	saving.current = busy;
+	useEffect(() => {
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key !== 'Escape') return;
+			event.stopPropagation();
+			event.preventDefault();
+			if (!saving.current) cancel.current();
+		};
+		window.addEventListener('keydown', onKey, true);
+		return () => window.removeEventListener('keydown', onKey, true);
+	}, []);
 	const title = rename ? 'Rename bookmark' : 'Bookmark message';
 	const save = () => {
 		if (busy) return;
@@ -50,13 +65,6 @@ export function BotBookmarkDialog({
 					aria-modal="true"
 					aria-label={title}
 					data-terminay-bot-bookmark-dialog={rename ? 'rename' : 'create'}
-					onKeyDown={(event) => {
-						if (event.key === 'Escape') {
-							event.stopPropagation();
-							event.preventDefault();
-							onCancel();
-						}
-					}}
 				>
 					<h2>{title}</h2>
 					<form

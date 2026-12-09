@@ -403,3 +403,14 @@ test('a malformed stored bookmark is dropped, and the chat still loads', (t) => 
 	);
 	assert.equal(restored.list(bot).items.length, 1);
 });
+
+test('bookmarking or unbookmarking for a bot with no messages creates no log', (t) => {
+	const { root, store } = setup(t);
+	const silent = 'silent000001';
+	assert.throws(() => store.setBookmark(silent, 'd'.repeat(24), ''), /Message not found/);
+	store.removeBookmark(silent, 'd'.repeat(24));
+	assert.equal(existsSync(join(root, silent, 'messages.json')), false);
+	// A name holding a NUL is invalid, not too long.
+	const post = store.post(bot, 'user', 'Hi', null, 'p');
+	assert.throws(() => store.setBookmark(bot, post.id, 'a\0b'), /Invalid bookmark name/);
+});

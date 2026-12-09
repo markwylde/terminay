@@ -495,12 +495,19 @@ function buildBookmarkItems(
 		]),
 	);
 	const all: HomeBookmarkItem[] = [];
-	// An offline server cannot say whether it keeps bookmarks: name it.
-	const unavailable: HomeOverviewServerRef[] = (input.botServers ?? [])
-		.filter(
-			(server) => !server.available && !input.bookmarks?.has(server.serverId),
-		)
-		.map((server) => ref(server, 'offline'));
+	// An offline server cannot say whether it keeps bookmarks: name it,
+	// whether Bots still lists it or its connection has dropped out of Bots.
+	const unavailable: HomeOverviewServerRef[] = [];
+	const named = new Set<string>();
+	const name = (server: Readonly<{ serverId: string; serverLabel: string }>) => {
+		if (named.has(server.serverId)) return;
+		named.add(server.serverId);
+		unavailable.push(ref(server, 'offline'));
+	};
+	for (const server of input.botServers ?? [])
+		if (!server.available && !input.bookmarks?.has(server.serverId)) name(server);
+	for (const source of input.sources)
+		if (!source.available && !input.bookmarks?.has(source.serverId)) name(source);
 	const offline = new Set(
 		(input.botServers ?? [])
 			.filter((server) => !server.available)
@@ -510,11 +517,10 @@ function buildBookmarkItems(
 		const serverLabel = labels.get(serverId) ?? serverId;
 		// An offline server's last list is not live: name it, list none of it.
 		if (offline.has(serverId)) {
-			unavailable.push(ref({ serverId, serverLabel }, 'offline'));
+			name({ serverId, serverLabel });
 			continue;
 		}
-		if (connection.status === 'unavailable')
-			unavailable.push(ref({ serverId, serverLabel }, 'offline'));
+		if (connection.status === 'unavailable') name({ serverId, serverLabel });
 		for (const bookmark of connection.items) {
 			const botName = names.get(`${serverId}\u0000${bookmark.botId}`);
 			if (botName === undefined) continue;
@@ -617,7 +623,7 @@ export function buildHomeOverview(input: HomeOverviewInput): HomeOverview {
 			...(nextTrigger === undefined ? {} : { nextTrigger }),
 		}),
 		botSessions: buildBotSessionItems(bots, nameServers),
-		...(input.bookmarks === undefined || input.bookmarks.size === 0
+		...(input.bookmarks === undefined
 			? {}
 			: { bookmarks: buildBookmarkItems(input, bots, nameServers) }),
 		notifications: Object.freeze([...(input.notifications ?? [])]),

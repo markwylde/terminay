@@ -1725,16 +1725,17 @@ export class BotService extends EventEmitter {
 		messageId: string,
 		name: unknown,
 	): Promise<BotBookmark> {
-		this.bots.get(botId);
-		return this.serialize(botId, async () =>
-			this.messages.setBookmark(botId, messageId, name),
-		);
+		return this.serialize(botId, async () => {
+			// Inside the queue, so a bot deleted meanwhile is refused.
+			this.bots.get(botId);
+			return this.messages.setBookmark(botId, messageId, name);
+		});
 	}
 	async removeBookmark(botId: string, messageId: string): Promise<void> {
-		this.bots.get(botId);
-		await this.serialize(botId, async () =>
-			this.messages.removeBookmark(botId, messageId),
-		);
+		await this.serialize(botId, async () => {
+			this.bots.get(botId);
+			this.messages.removeBookmark(botId, messageId);
+		});
 	}
 	async clearMessages(botId: string): Promise<void> {
 		await this.serialize(botId, async () => {

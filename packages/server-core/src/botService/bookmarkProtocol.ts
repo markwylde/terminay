@@ -52,7 +52,11 @@ export function createBotBookmarkOperations(
 				const p = payload(r);
 				return {
 					result: json(
-						await service.setBookmark(bot(p), message(p), p.name ?? ''),
+						await service.setBookmark(
+							bot(p),
+							message(p),
+							p.name === undefined ? '' : p.name,
+						),
 					),
 				};
 			},

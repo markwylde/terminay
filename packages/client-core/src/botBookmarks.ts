@@ -53,7 +53,11 @@ export class BotBookmarksClient {
 		return this.transport.subscribe(
 			BOT_BOOKMARK_EVENT,
 			(value) => {
-				const botId = record(value).botId;
+				// A malformed event still prompts a read of every list.
+				const botId =
+					value && typeof value === 'object'
+						? (value as Record<string, unknown>).botId
+						: undefined;
 				listener(typeof botId === 'string' ? botId : undefined);
 			},
 			() => listener(),

@@ -99,7 +99,7 @@ The new capability `FEATURE_CAPABILITIES.botBookmarks = 'bots.bookmarks.v1'` is 
 
 `useBotBookmarks(connections)` in `src/workspace/bots/` keeps one state per connection, either `{status:'ready', items}` or `{status:'unavailable'}`, for connections that advertise `bots.bookmarks.v1`. It refetches on `bots.bookmarks.changed` and on resync or reconnect, with one fetch in flight per connection and a trailing re-run.
 
-App passes the result down. Through `HomeWorkspace`, `BotTab` receives the bot's items, which feed the marks, the menu state, the Bookmarks place and the tab count. `searchHome` and `buildHomeOverview` receive all the items. Mutations call the client and rely on the event to refresh; they don't update locally in the meantime.
+`searchHome` and `buildHomeOverview` receive every connection's items, less any whose removal waits on its Undo. `BotTab` does not take them from there: the cross-bot list is capped at 2000, so `useBotBookmarkList(server, botId)` reads the bot's own list (`list(botId)`, at most 500, never cut) and refetches on that bot's change event. That list feeds the marks, the menu state, the Bookmarks place and the tab count. Chat and the Bookmarks place hold removals in separate Undo scopes, so each toast shows where it was asked. Mutations call the client and rely on the event to refresh; they don't update locally in the meantime.
 
 **Boundary:** multiple connections. Every item is keyed by `(serverId, botId, messageId)`, so equal ids on two servers are never confused. Each connection's capability gates only that connection's UI.
 

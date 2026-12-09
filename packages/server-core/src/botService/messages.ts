@@ -94,7 +94,9 @@ function storedBookmark(value: unknown): StoredBookmark {
 		typeof b.name !== 'string' ||
 		normalizeBotBookmarkName(b.name) !== b.name ||
 		!Number.isSafeInteger(b.createdAt) ||
-		!Number.isSafeInteger(b.updatedAt)
+		(b.createdAt as number) < 0 ||
+		!Number.isSafeInteger(b.updatedAt) ||
+		(b.updatedAt as number) < 0
 	)
 		throw new Error('Invalid stored bookmark');
 	return b as unknown as StoredBookmark;
@@ -1030,6 +1032,10 @@ export class BotMessageStore extends EventEmitter {
 	 * the log does not hold, invalid names and a bookmark past the limit.
 	 */
 	setBookmark(botId: string, messageId: string, name: unknown): BotBookmark {
+		id(messageId);
+		// A bot without a message log holds no message: never create one here.
+		if (!this.hasState(botId))
+			throw new BotError('not_found', 'Message not found');
 		const s = this.state(botId);
 		const row = this.row(s, messageId);
 		if (row.activity !== undefined)
@@ -1041,7 +1047,7 @@ export class BotMessageStore extends EventEmitter {
 		if (normalized === undefined)
 			throw new BotError(
 				'validation',
-				typeof name === 'string'
+				typeof name === 'string' && !name.includes('\0')
 					? 'Bookmark name is too long; use at most 80 characters'
 					: 'Invalid bookmark name',
 			);
@@ -1073,6 +1079,7 @@ export class BotMessageStore extends EventEmitter {
 	/** Remove a message's bookmark; one that does not exist changes nothing. */
 	removeBookmark(botId: string, messageId: string): void {
 		id(messageId);
+		if (!this.hasState(botId)) return;
 		const s = this.state(botId);
 		if (!s.bookmarks?.some((b) => b.messageId === messageId)) return;
 		this.save(

@@ -71,7 +71,7 @@ Every bookmark SHALL carry an excerpt of its message's current text, taken by th
 Editing a bookmarked message SHALL update its excerpt in every list without reloading and keep the bookmark. Wherever a bookmark is shown:
 
 - an unnamed bookmark SHALL be titled with its excerpt;
-- a named bookmark SHALL be titled with its name and SHALL show its excerpt beneath it.
+- a named bookmark SHALL be titled with its name; in a bot's Bookmarks list it SHALL also show its excerpt beneath it, while the Command Bar and the Bookmarks widget show their own detail line under the title.
 
 #### Scenario: Unnamed bookmark
 

@@ -61,10 +61,6 @@ export function normalizeBotBookmarkName(value: unknown): string | undefined {
 	return [...name].length > BOT_BOOKMARK_NAME_MAX ? undefined : name;
 }
 
-/**
- * One line of a message's text: whitespace collapsed, cut to
- * {@link BOT_BOOKMARK_EXCERPT_MAX} code points with `…`.
- */
 /** What a notification or bookmark says of a post with attachments and no text. */
 export const BOT_IMAGE_ONLY_EXCERPT = 'Sent an image';
 export const BOT_VIDEO_ONLY_EXCERPT = 'Sent a video';
@@ -78,6 +74,10 @@ export function botAttachmentOnlyExcerpt(mimes: readonly string[]): string {
 	return mimes.every(isBotAudioMime) ? BOT_AUDIO_ONLY_EXCERPT : BOT_FILE_ONLY_EXCERPT;
 }
 
+/**
+ * One line of a message's text: whitespace collapsed, cut to
+ * {@link BOT_BOOKMARK_EXCERPT_MAX} code points with `…`.
+ */
 export function botBookmarkExcerpt(text: string): string {
 	const line = text.replace(/\s+/gu, ' ').trim();
 	const points = [...line];

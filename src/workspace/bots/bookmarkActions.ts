@@ -25,15 +25,15 @@ export async function saveBookmark(
 	messageId: string,
 	name: string,
 ): Promise<void> {
-	// A removal still waiting on its Undo would delete this bookmark once its
-	// toast goes: bookmarking the message again takes that removal back.
-	for (const where of BOOKMARK_UNDO_PLACES)
-		undoableRemovals.undo(bookmarkUndoScope(serverId, botId, where), messageId);
 	try {
 		await client.set(botId, messageId, name);
 	} catch (cause) {
 		throw new Error(refusalText(cause));
 	}
+	// A removal still waiting on its Undo would delete this bookmark once its
+	// toast goes: once it is saved again, that removal is taken back.
+	for (const where of BOOKMARK_UNDO_PLACES)
+		undoableRemovals.undo(bookmarkUndoScope(serverId, botId, where), messageId);
 }
 
 /**
