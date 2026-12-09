@@ -3,12 +3,21 @@ import {
 	type SpawnOptionsWithoutStdio,
 	spawn,
 } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { constants as fsConstants } from 'node:fs';
-import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import {
+	access,
+	mkdir,
+	mkdtemp,
+	readdir,
+	rm,
+	writeFile,
+} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import type { ServerParakeetRuntimeStatus as ParakeetRuntimeStatus } from './parakeetProvider.js';
+import { PARAKEET_REQUIREMENTS_LOCK } from './parakeetRequirementsLock.generated.js';
 
 export const PARAKEET_MODEL = 'mlx-community/parakeet-tdt-0.6b-v3' as const;
 export const PARAKEET_MODEL_REVISION =
@@ -30,6 +39,12 @@ export type ParakeetRuntimeDisclosure = {
 const MAX_WORKER_LINE_BYTES = 1024 * 1024;
 const WORKER_TIMEOUT_MS = 120_000;
 const WORKER_INSTALL_TIMEOUT_MS = 600_000;
+// Ties an installed environment to the exact lock it was installed from.
+const PARAKEET_REQUIREMENTS_DIGEST = createHash('sha256')
+	.update(PARAKEET_REQUIREMENTS_LOCK, 'utf8')
+	.digest('hex')
+	.slice(0, 16);
+const INSTALLED_MARKER_PATTERN = /^parakeet-mlx-.*\.installed$/u;
 
 export function parakeetFfmpegArguments(
 	inputPath: string,
@@ -228,11 +243,20 @@ export class ParakeetRuntime {
 	private workerPath(): string {
 		return path.join(this.rootDirectory, 'worker.py');
 	}
+	private requirementsPath(): string {
+		return path.join(this.rootDirectory, 'parakeet-requirements.txt');
+	}
 	private markerPath(): string {
 		return path.join(
 			this.rootDirectory,
-			`parakeet-mlx-${PARAKEET_MLX_VERSION}.installed`,
+			`parakeet-mlx-${PARAKEET_MLX_VERSION}-${PARAKEET_REQUIREMENTS_DIGEST}.installed`,
 		);
+	}
+	private async removeInstalledMarkers(): Promise<void> {
+		for (const entry of await readdir(this.rootDirectory)) {
+			if (INSTALLED_MARKER_PATTERN.test(entry))
+				await rm(path.join(this.rootDirectory, entry), { force: true });
+		}
 	}
 
 	private async installInternal(): Promise<ParakeetRuntimeStatus> {
@@ -260,6 +284,8 @@ export class ParakeetRuntime {
 					'ffmpeg is required to decode microphone audio. Install it with “brew install ffmpeg” and try again.',
 				);
 			await mkdir(this.rootDirectory, { recursive: true, mode: 0o700 });
+			// Whatever was installed before is no longer trusted once setup starts.
+			await this.removeInstalledMarkers();
 			await writeFile(this.workerPath(), WORKER_SOURCE, {
 				encoding: 'utf8',
 				mode: 0o600,
@@ -267,27 +293,44 @@ export class ParakeetRuntime {
 			this.updateInstallStatus(0.2, 'Creating the private Python environment…');
 			await this.run(uv, [
 				'venv',
+				'--no-config',
 				'--clear',
 				'--python',
 				'3.12',
 				this.venvDirectory(),
 			]);
 			this.updateInstallStatus(0.4, 'Installing the pinned MLX speech engine…');
-			await this.run(uv, [
-				'pip',
-				'install',
-				'--python',
-				this.pythonPath(),
-				`parakeet-mlx==${PARAKEET_MLX_VERSION}`,
-			]);
-			await writeFile(this.markerPath(), `${PARAKEET_MLX_VERSION}\n`, {
+			// Every package, transitive ones included, comes from the hash-locked
+			// lock as a prebuilt wheel; uv's config files cannot add indexes.
+			await rm(this.requirementsPath(), { force: true });
+			await writeFile(this.requirementsPath(), PARAKEET_REQUIREMENTS_LOCK, {
+				encoding: 'utf8',
 				mode: 0o600,
 			});
+			try {
+				await this.run(uv, [
+					'pip',
+					'install',
+					'--no-config',
+					'--no-build',
+					'--require-hashes',
+					'--python',
+					this.pythonPath(),
+					'--requirement',
+					this.requirementsPath(),
+				]);
+			} catch (error) {
+				throw new Error(this.engineInstallError(error));
+			}
 			this.updateInstallStatus(
 				0.7,
 				'Downloading and loading the Parakeet model. The first setup may take several minutes…',
 			);
 			await this.ensureWorker(path.dirname(ffmpeg), WORKER_INSTALL_TIMEOUT_MS);
+			// Only a fully installed environment, model loaded, counts as installed.
+			await writeFile(this.markerPath(), `${PARAKEET_MLX_VERSION}\n`, {
+				mode: 0o600,
+			});
 			this.installStatus = null;
 			return this.status('ready');
 		} catch (error) {
@@ -296,6 +339,23 @@ export class ParakeetRuntime {
 			this.installStatus = null;
 			return this.status('error', this.lastError);
 		}
+	}
+
+	// uv's hash-mismatch output lists every expected hash and names local
+	// paths; status carries one bounded line without them.
+	private engineInstallError(error: unknown): string {
+		const output = error instanceof Error ? error.message : String(error);
+		const line =
+			output
+				.split(/\r?\n/u)
+				.map((entry) => entry.trim())
+				.find((entry) => /^error\b/iu.test(entry)) ??
+			output.trim().split(/\r?\n/u)[0] ??
+			'';
+		const detail = [this.rootDirectory, this.homeDirectory]
+			.reduce((text, directory) => text.split(directory).join('…'), line)
+			.slice(0, 300);
+		return `The speech engine did not match Terminay's hash-locked package list or could not be downloaded.${detail ? ` ${detail}` : ''}`;
 	}
 
 	private updateInstallStatus(progress: number, message: string): void {
