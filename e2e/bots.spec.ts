@@ -5749,8 +5749,9 @@ test.describe('Home: Bots', () => {
 			await tab.getByRole('button', { name: `Remove ${name}` }).click();
 		await expect(thumbs).toHaveCount(1);
 
-		// A send the server refuses (its name is too long to store) keeps the
-		// draft and the pending images.
+		// A send the server refuses (its name is too long to store) leaves the
+		// composer empty at once and shows the message as not sent, with the
+		// reason, Retry and Discard.
 		const longName = `${'n'.repeat(300)}.png`;
 		await input.setInputFiles({
 			name: longName,
@@ -5759,15 +5760,26 @@ test.describe('Home: Bots', () => {
 		});
 		await expect(thumbs).toHaveCount(2);
 		await tab.locator('[data-terminay-bot-send]').click();
-		await expect(tab.locator('[data-terminay-bot-chat-error]')).toContainText(
-			'file name',
+		await expect(composer).toHaveValue('');
+		await expect(thumbs).toHaveCount(0);
+		const failed = tab.locator(
+			'[data-terminay-bot-outgoing][data-state="failed"]',
 		);
-		await expect(composer).toHaveValue('typed text');
-		await expect(thumbs).toHaveCount(2);
-		await tab.getByRole('button', { name: `Remove ${longName}` }).click();
+		await expect(
+			failed.locator('[data-terminay-bot-chat-error]'),
+		).toContainText('file name');
+		await expect(failed).toContainText('typed text');
+		await shot('chat-message-not-sent');
+		await failed.locator('[data-terminay-bot-outgoing-discard]').click();
+		await expect(tab.locator('[data-terminay-bot-outgoing]')).toHaveCount(0);
 
 		// An image-only message posts with Enter and shows the image inline.
-		await composer.fill('');
+		await input.setInputFiles({
+			name: 'blue.png',
+			mimeType: 'image/png',
+			buffer: await png('#3b82f6'),
+		});
+		await expect(thumbs).toHaveCount(1);
 		await expect(tab.locator('[data-terminay-bot-send]')).toBeEnabled();
 		await composer.press('Enter');
 		await expect(thumbs).toHaveCount(0);
