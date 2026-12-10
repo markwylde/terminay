@@ -2400,9 +2400,6 @@ export class ServerTerminalAuthority {
 	}
 }
 
-/** Whether a canonical path is the root itself or lies inside it. A root that
- * already ends with the separator — `/`, or `C:\` on Windows — is used as its
- * own prefix. Windows paths compare without case, as the filesystem does. */
 function isMissingProjectRootError(error: unknown): boolean {
 	return (
 		typeof error === 'object' &&

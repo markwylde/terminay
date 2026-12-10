@@ -54,6 +54,15 @@ async function fixture(t) {
 				},
 			]),
 		),
+		// One linked folder of project-a, whose root is roots.b.
+		folderScope: async (projectId, folderId) => {
+			if (projectId !== 'project-a' || folderId !== 'folder-b')
+				throw new Error('folder is unknown');
+			return {
+				projectId,
+				resolver: new CanonicalProjectPathResolver(roots.b, storage),
+			};
+		},
 		git: {
 			async diff(request) {
 				diffs.push(request);
@@ -287,4 +296,74 @@ test('refusals carry file-service codes the dispatcher maps, never internal', as
 		),
 		'save_precondition',
 	);
+});
+
+test('a folder-scoped sparse save lands in the folder root the server resolves', async (t) => {
+	const { queries, commands, roots, diffs } = await fixture(t);
+	const revision = await queries[FILE_GIT_OPERATIONS.mutationRevision](
+		request(FILE_GIT_OPERATIONS.mutationRevision, {
+			projectId: 'project-a',
+			folderId: 'folder-b',
+			path: 'other.txt',
+		}),
+	);
+	const sparse = {
+		projectId: 'project-a',
+		folderId: 'folder-b',
+		edits: [
+			{ start: 0, end: 5, dataBase64: Buffer.from('OTHER').toString('base64') },
+		],
+		expectedIno: revision.ino,
+		expectedMtimeMs: revision.mtimeMs,
+		expectedSize: revision.size,
+		path: join(roots.b, 'other.txt'),
+	};
+	const save = commands[FILE_GIT_OPERATIONS.saveSparse];
+	// The project's own root is not the folder's.
+	await assert.rejects(
+		save(
+			request(FILE_GIT_OPERATIONS.saveSparse, {
+				...sparse,
+				projectRoot: roots.a,
+			}),
+		),
+		(error) => error.code === 'path_escape',
+	);
+	await save(
+		request(FILE_GIT_OPERATIONS.saveSparse, {
+			...sparse,
+			projectRoot: roots.b,
+		}),
+	);
+	assert.equal(await readFile(join(roots.b, 'other.txt'), 'utf8'), 'OTHER\n');
+	// Only the diff asks Git for the folder's worktree.
+	await queries[FILE_GIT_OPERATIONS.gitDiff](
+		request(FILE_GIT_OPERATIONS.gitDiff, {
+			projectId: 'project-a',
+			folderId: 'folder-b',
+			path: 'other.txt',
+		}),
+	);
+	assert.deepEqual(diffs.at(-1), { projectId: 'project-a', path: 'other.txt' });
+});
+
+test('a terminal path grant reaches none of the three operations', async (t) => {
+	const { queries, commands } = await fixture(t);
+	for (const [operation, handler] of [
+		...Object.entries(queries),
+		...Object.entries(commands),
+	])
+		await assert.rejects(
+			Promise.resolve().then(() =>
+				handler(
+					request(operation, {
+						projectId: 'project-a',
+						path: 'file.txt',
+						grantId: 'grant-1',
+					}),
+				),
+			),
+			(error) => error.code === 'path_escape',
+			operation,
+		);
 });

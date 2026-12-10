@@ -21,7 +21,8 @@ export interface DiffAvailability {
 /**
  * Whether the Diff view can be selected. A failed Git query keeps Diff
  * selectable, so the Diff view shows the query's real error and selecting it
- * asks Git again. Only a successful answer can say a file is not tracked.
+ * asks Git again. A failed query never yields the "not tracked" reason; before
+ * the first query (`idle`) Diff stays unavailable, as it always has.
  */
 export function diffAvailability(
 	input: DiffAvailabilityInput,

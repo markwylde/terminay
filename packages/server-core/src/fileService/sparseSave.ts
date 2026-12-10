@@ -71,7 +71,8 @@ export async function saveSparseFile(
 		payload.edits.length < 1 ||
 		payload.edits.length > MAX_SPARSE_FILE_EDITS
 	) {
-		throw new Error(
+		throw new FileServiceError(
+			'invalid_range',
 			`Sparse saves require between 1 and ${MAX_SPARSE_FILE_EDITS} edits.`,
 		);
 	}
@@ -80,22 +81,30 @@ export async function saveSparseFile(
 	let insertedBytes = 0;
 	const edits = payload.edits.map((edit, index) => {
 		if (
+			typeof edit !== 'object' ||
+			edit === null ||
+			typeof edit.dataBase64 !== 'string' ||
 			!Number.isSafeInteger(edit.start) ||
 			!Number.isSafeInteger(edit.end) ||
 			edit.start < previousEnd ||
 			edit.end < edit.start ||
 			edit.end > scoped.stats.size
 		) {
-			throw new Error(
+			throw new FileServiceError(
+				'invalid_range',
 				'Sparse file edits must be sorted, non-overlapping byte ranges within the file.',
 			);
 		}
 		if (index > 0 && edit.start < (payload.edits[index - 1]?.end ?? 0)) {
-			throw new Error('Sparse file edits must not overlap.');
+			throw new FileServiceError(
+				'invalid_range',
+				'Sparse file edits must not overlap.',
+			);
 		}
 		const replacement = Buffer.from(edit.dataBase64, 'base64');
 		if (replacement.length > MAX_SPARSE_FILE_EDIT_BYTES) {
-			throw new Error(
+			throw new FileServiceError(
+				'range_too_large',
 				`A sparse file edit exceeds the ${MAX_SPARSE_FILE_EDIT_BYTES} byte limit.`,
 			);
 		}
@@ -103,11 +112,15 @@ export async function saveSparseFile(
 			replacement.toString('base64').replace(/=+$/, '') !==
 			edit.dataBase64.replace(/=+$/, '')
 		) {
-			throw new Error('Sparse file edit data is not valid base64.');
+			throw new FileServiceError(
+				'invalid_range',
+				'Sparse file edit data is not valid base64.',
+			);
 		}
 		insertedBytes += replacement.length;
 		if (insertedBytes > MAX_SPARSE_FILE_INSERTED_BYTES) {
-			throw new Error(
+			throw new FileServiceError(
+				'range_too_large',
 				`Sparse file edits exceed the ${MAX_SPARSE_FILE_INSERTED_BYTES} byte total limit.`,
 			);
 		}
@@ -138,7 +151,10 @@ export async function saveSparseFile(
 					destinationOffset + written,
 				);
 				if (result.bytesWritten === 0) {
-					throw new Error('Unable to write the sparse file temporary file.');
+					throw new FileServiceError(
+						'write_failed',
+						'Unable to write the sparse file temporary file.',
+					);
 				}
 				written += result.bytesWritten;
 			}
@@ -156,7 +172,10 @@ export async function saveSparseFile(
 					sourceOffset,
 				);
 				if (bytesRead === 0) {
-					throw new Error('File ended while applying sparse file edits.');
+					throw new FileServiceError(
+						'save_precondition',
+						'File ended while applying sparse file edits.',
+					);
 				}
 				await writeAll(buffer.subarray(0, bytesRead));
 				sourceOffset += bytesRead;
@@ -218,13 +237,19 @@ async function resolveScopedFile(
 	rawProjectRoot: string,
 ): Promise<ScopedFile> {
 	if (!isAbsolute(rawPath) || !isAbsolute(rawProjectRoot))
-		throw new Error('Sparse file paths must be absolute.');
+		throw new FileServiceError(
+			'invalid_path',
+			'Sparse file paths must be absolute.',
+		);
 	const [canonicalProjectRoot, targetLinkStats] = await Promise.all([
 		realpath(rawProjectRoot),
 		lstat(rawPath),
 	]);
 	if (targetLinkStats.isSymbolicLink()) {
-		throw new Error('Sparse file access does not follow a file symlink.');
+		throw new FileServiceError(
+			'path_escape',
+			'Sparse file access does not follow a file symlink.',
+		);
 	}
 	const canonicalPath = await realpath(rawPath);
 	const relativePath = relative(canonicalProjectRoot, canonicalPath);
@@ -234,11 +259,17 @@ async function resolveScopedFile(
 		relativePath === '..' ||
 		isAbsolute(relativePath)
 	) {
-		throw new Error('File is outside the canonical project scope.');
+		throw new FileServiceError(
+			'path_escape',
+			'File is outside the canonical project scope.',
+		);
 	}
 	const stats: FileStats = await stat(canonicalPath);
 	if (!stats.isFile()) {
-		throw new Error('Sparse file access requires a regular file.');
+		throw new FileServiceError(
+			'not_file',
+			'Sparse file access requires a regular file.',
+		);
 	}
 	return { canonicalPath, stats };
 }

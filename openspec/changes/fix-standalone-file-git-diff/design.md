@@ -38,7 +38,7 @@ Both hosts already hold what the handlers need:
 
 `packages/server-core/src/fileService/gitAdapter.ts` exposes
 `ServerFileGitAdapter`, whose `operations()` returns `{ queries, commands }` in
-the same shape as the other file adapters. Its options are the server id, the
+the same shape as the other file adapters. Its options are the
 project resolver map, the folder scope resolver, the `GitService` (`diff`,
 `worktrees`), the sparse writer (the shared one unless a host overrides it),
 and an optional diff diagnostic callback. Every host therefore registers all
@@ -53,7 +53,7 @@ path-containment check drift apart, and drift is how this bug happened.
 the diff and revision queries require read scope and the sparse save write
 scope; a project claim limits the connection to that project, and without one
 only admin scope reaches a project. Terminal path grants are refused before the
-handler runs (ADR-0160). The adapter resolves every path through the canonical
+handler runs (ADR-0160), and again inside the adapter. The adapter resolves every path through the canonical
 resolver of the project or folder the request names and refuses a path outside
 it. A sparse save now carries `projectId`, and its client-named root must equal
 that project's root or the named folder's server-resolved root. The embedded

@@ -135,6 +135,50 @@ test('the standalone server answers file Git diff, mutation revision and sparse 
 			await readFile(join(projectRoot, 'tracked.txt'), 'utf8'),
 			'one\ntwo\nthree\n',
 		);
+		// A stale revision, a save that names no project, and a root other than
+		// the project's are refused, and the file is left as it was.
+		const stale = {
+			edits: [
+				{ start: 0, end: 3, dataBase64: Buffer.from('ONE').toString('base64') },
+			],
+			expectedIno: revision.ino,
+			expectedMtimeMs: revision.mtimeMs,
+			expectedSize: revision.size,
+			path: join(canonicalRoot, 'tracked.txt'),
+			projectRoot: canonicalRoot,
+		};
+		const codeOf = (promise) =>
+			promise.then(
+				() => 'ok',
+				(error) => error.code ?? error.cause?.code,
+			);
+		assert.equal(
+			await codeOf(
+				server.facade.command('file.save-sparse', {
+					...stale,
+					projectId: 'default',
+				}),
+			),
+			'conflict',
+		);
+		assert.equal(
+			await codeOf(server.facade.command('file.save-sparse', stale)),
+			'validation',
+		);
+		assert.equal(
+			await codeOf(
+				server.facade.command('file.save-sparse', {
+					...stale,
+					projectId: 'default',
+					projectRoot: root,
+				}),
+			),
+			'forbidden',
+		);
+		assert.equal(
+			await readFile(join(projectRoot, 'tracked.txt'), 'utf8'),
+			'one\ntwo\nthree\n',
+		);
 		const clean = await server.files.getGitDiff('tracked.txt', 'default');
 		assert.equal(clean.isTracked, true);
 		assert.equal(clean.hasDiff, false);

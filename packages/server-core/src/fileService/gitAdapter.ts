@@ -99,9 +99,10 @@ export class ServerFileGitAdapter {
 			payload.folderId,
 			'file diff project is unavailable',
 			request.context.signal,
+			{ worktree: true },
 		);
 		const canonicalPath = isAbsolute(requestedPath)
-			? await realpath(requestedPath)
+			? await canonical(requestedPath)
 			: await scope.resolver.resolve(requestedPath, { requireFile: true });
 		// In a folder the file must lie in that folder's root; otherwise in the
 		// root of the project the request names. The named project decides, never
@@ -171,12 +172,12 @@ export class ServerFileGitAdapter {
 
 	private async saveSparse(request: CommandRequest): Promise<JsonValue> {
 		const payload = protocolPayload(request.envelope.payload);
-		const path = protocolString(payload.path, 'file path');
-		const projectRoot = protocolString(payload.projectRoot, 'project root');
 		// The request names its project; the server never searches open
 		// projects for one whose root matches.
 		const projectId = protocolString(payload.projectId, 'project id');
 		authorize(request, projectId, 'write');
+		const path = protocolString(payload.path, 'file path');
+		const projectRoot = protocolString(payload.projectRoot, 'project root');
 		if (!isAbsolute(path) || !isAbsolute(projectRoot))
 			throw new FileServiceError(
 				'path_escape',
@@ -191,10 +192,10 @@ export class ServerFileGitAdapter {
 			'sparse file project is unavailable',
 			request.context.signal,
 		);
-		const canonicalRoot = await realpath(projectRoot);
-		const canonicalPath = await realpath(path);
+		const canonicalRoot = await canonical(projectRoot);
+		const canonicalPath = await canonical(path);
 		if (
-			canonicalRoot !== scope.root ||
+			!samePath(canonicalRoot, scope.root) ||
 			!isPathWithin(canonicalPath, scope.root)
 		)
 			throw new FileServiceError(
@@ -202,9 +203,12 @@ export class ServerFileGitAdapter {
 				'sparse file target is outside the connected project',
 			);
 		const { projectId: _projectId, folderId: _folderId, ...save } = payload;
-		await (this.options.saveSparseFile ?? saveSparseFile)(
-			save as unknown as SparseFileSaveRequest,
-		);
+		// The writer checks containment again against the root the server
+		// resolved, never the one the client named.
+		await (this.options.saveSparseFile ?? saveSparseFile)({
+			...save,
+			projectRoot: scope.root,
+		} as unknown as SparseFileSaveRequest);
 		return null;
 	}
 
@@ -218,6 +222,8 @@ export class ServerFileGitAdapter {
 		folderId: unknown,
 		unavailable: string,
 		signal?: AbortSignal,
+		/** Whether to look up the folder's worktree id; only Git needs it. */
+		need: { readonly worktree?: boolean } = {},
 	): Promise<FileRequestScope> {
 		if (folderId === undefined) {
 			const context = this.options.projects.get(projectId);
@@ -238,11 +244,12 @@ export class ServerFileGitAdapter {
 		if (context === undefined)
 			throw new FileServiceError('path_missing', unavailable);
 		const root = await context.resolver.root();
+		if (need.worktree !== true) return { resolver: context.resolver, root };
 		// Git addresses a worktree by its own id, found from the same listing
 		// the folder's root was confirmed against.
-		const listing = await this.options.git.worktrees(projectId);
-		const worktreeId = listing.worktrees.find(
-			(worktree) => worktree.path === root,
+		const listing = await this.options.git.worktrees(projectId, signal);
+		const worktreeId = listing.worktrees.find((worktree) =>
+			samePath(worktree.path, root),
 		)?.id;
 		return {
 			resolver: context.resolver,
@@ -260,6 +267,16 @@ function authorize(
 	projectId: string,
 	required: AuthScope,
 ): void {
+	// A terminal path grant reads one file and never reaches Git or a save
+	// (ADR-0160), even where the composition has not refused it already.
+	if (
+		(request.envelope.payload as Record<string, unknown> | null)?.grantId !==
+		undefined
+	)
+		throw new FileServiceError(
+			'path_escape',
+			'a terminal path grant does not reach this operation',
+		);
 	const scope = request.context.authScope;
 	if (!scopeAllows(scope, required))
 		throw new FileServiceError(
@@ -281,6 +298,24 @@ function claimsProject(value: unknown): string | undefined {
 		typeof (value as Record<string, unknown>).projectId === 'string'
 		? (value as Record<string, string>).projectId
 		: undefined;
+}
+
+/** A canonical path, or `path_missing` when it does not exist. */
+async function canonical(path: string): Promise<string> {
+	try {
+		return await realpath(path);
+	} catch (error) {
+		if ((error as { readonly code?: unknown }).code === 'ENOENT')
+			throw new FileServiceError('path_missing', 'file does not exist');
+		throw error;
+	}
+}
+
+/** Windows paths compare without case, as the filesystem does. */
+function samePath(left: string, right: string): boolean {
+	return sep === '\\'
+		? left.toLowerCase() === right.toLowerCase()
+		: left === right;
 }
 
 function isPathWithin(path: string, root: string): boolean {
