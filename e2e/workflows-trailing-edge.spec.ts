@@ -36,16 +36,27 @@ socket.on('error', (error) => {
 });
 `;
 
-async function mcp(page: Page, userDataDir: string, panel: Locator, op: string, params: Record<string, unknown>) {
+type Response = { ok: boolean; result?: { workflow?: { steps: { id: string }[] } } };
+
+let calls = 0;
+async function mcp(
+	page: Page,
+	userDataDir: string,
+	panel: Locator,
+	op: string,
+	params: Record<string, unknown>,
+): Promise<Response> {
+	const n = ++calls;
 	const script = path.join(userDataDir, 'trailing-edge-e2e.mjs');
-	const paramsFile = path.join(userDataDir, 'trailing-edge.json');
-	const outFile = path.join(userDataDir, 'trailing-edge.out');
+	const paramsFile = path.join(userDataDir, `trailing-edge-${n}.json`);
+	const outFile = path.join(userDataDir, `trailing-edge-${n}.out`);
 	await writeFile(script, MCP_SCRIPT);
 	await writeFile(paramsFile, JSON.stringify(params));
 	await submitTerminalCommand(page, `clear; '${process.execPath}' '${script}' ${op} '${paramsFile}' '${outFile}'`, panel);
 	await expect.poll(() => existsSync(outFile), { timeout: 30_000 }).toBe(true);
-	const response = JSON.parse(await readFile(outFile, 'utf8')) as { ok: boolean };
+	const response = JSON.parse(await readFile(outFile, 'utf8')) as Response;
 	expect(response.ok, JSON.stringify(response)).toBe(true);
+	return response;
 }
 
 test('Workflows ends every trailing mark on one edge, and cards end on it (#1006)', async ({
@@ -54,10 +65,16 @@ test('Workflows ends every trailing mark on one edge, and cards end on it (#1006
 }, testInfo) => {
 	test.setTimeout(180_000);
 	const terminal = await activeTerminalSessionId(mainWindow);
-	await mcp(mainWindow, userDataDir, terminalPanelForSession(mainWindow, terminal), 'create_workflow', {
+	const panel = terminalPanelForSession(mainWindow, terminal);
+	const created = await mcp(mainWindow, userDataDir, panel, 'create_workflow', {
 		name: 'Bot Triggered OpenSpec Workflow',
 		title: '#1006 Alignment problem in workflows',
 		steps: [{ title: 'Propose' }, { title: 'Implement' }, { title: 'Ship' }],
+	});
+	// A step under way, so its group's summary says "1 working", as in the issue.
+	await mcp(mainWindow, userDataDir, panel, 'update_workflow_step', {
+		step_id: created.result?.workflow?.steps[0]?.id,
+		status: 'running',
 	});
 
 	await openMacroLauncher(mainWindow);
@@ -104,7 +121,7 @@ test('Workflows ends every trailing mark on one edge, and cards end on it (#1006
 	// Stack, grouped by project as in the issue: Display, the group's summary,
 	// and the card's content, status and Steps end on one line.
 	await choose('group', 'project');
-	await expect(section.locator('.tds-group-head > .tds-group-summary')).toHaveCount(1);
+	await expect(section.locator('.tds-group-head > .tds-group-summary')).toHaveText('1 working');
 	await mainWindow.screenshot({ path: testInfo.outputPath('screenshots', 'workflows-stack.png') });
 	const stack = await offsets();
 	testInfo.annotations.push({ type: 'stack', description: JSON.stringify(stack) });
