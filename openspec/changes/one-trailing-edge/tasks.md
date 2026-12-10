@@ -17,6 +17,6 @@
 
 ## 4. Checks
 
-- [ ] 4.1 A test moves a card grid and a header one pixel off the trailing edge and the measurement catches both. Verified by that test passing.
-- [ ] 4.2 `openspec validate one-trailing-edge`, `npm run lint`, `npm run check:ui`, and the design-system package tests (after `npx turbo run build --filter=@terminay/design-system...`) pass. Verified by their output.
-- [ ] 4.3 The E2E specs covering these screens pass through `npm run test:e2e`: `design-system`, `workflows-trailing-edge`, `home-workflows`, `home-overview`, `workspace-dashboard`, `bots`. Verified by their output; the full suite runs in CI and every PR status is read back.
+- [x] 4.1 A test moves a card grid and a header one pixel off the trailing edge and the measurement catches both. Verified by that test passing.
+- [x] 4.2 `openspec validate one-trailing-edge`, `npm run lint`, `npm run check:ui`, and the design-system package tests (after `npx turbo run build --filter=@terminay/design-system...`) pass. Verified by their output.
+- [x] 4.3 The E2E specs covering these screens pass through `npm run test:e2e`: `design-system`, `workflows-trailing-edge`, `home-workflows`, `home-overview`, `workspace-dashboard`, `bots`. Verified by their output; the full suite runs in CI and every PR status is read back.
