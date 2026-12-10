@@ -208,10 +208,7 @@ export async function runtime(root, options = {}) {
 			const sid = args[1];
 			const child = spawn(
 				'python3',
-				[
-					new URL('./bot-relay-host.py', import.meta.url).pathname,
-					args[4],
-				],
+				[new URL('./bot-relay-host.py', import.meta.url).pathname, args[4]],
 				{ stdio: ['pipe', 'pipe', 'pipe'], detached: true },
 			);
 			children.set(sid, child);
@@ -220,14 +217,17 @@ export async function runtime(root, options = {}) {
 		},
 		async run(args) {
 			calls.push(args);
+			// A test may report containers listed by label.
+			if (args[0] === 'container' && args[1] === 'ls' && options.list)
+				return options.list(args);
 			if (args[0] !== 'stats') return '';
 			if (options.stats instanceof Error) throw options.stats;
 			return JSON.stringify(options.stats ?? {});
 		},
 		async inspect(kind, name) {
 			if (kind !== 'container' || options.containerMissing) return undefined;
-			return {
-				State: { Running: true },
+			const container = {
+				State: { Running: true, Status: 'running' },
 				Config: {
 					Labels: {
 						'terminay.server': 'server',
@@ -236,10 +236,13 @@ export async function runtime(root, options = {}) {
 					},
 				},
 			};
+			// A test may report another container state, or an unreachable engine.
+			return options.inspect ? options.inspect(name, container) : container;
 		},
 		async exec(container, args, execOptions) {
 			calls.push(args);
-			if (options.execs) options.execs.push({ container, args, options: execOptions });
+			if (options.execs)
+				options.execs.push({ container, args, options: execOptions });
 			if (args[0] === 'terminay-run') {
 				await kill(args[1] === '--kill' ? args[2] : undefined);
 				// The engine ran the kill but the request still failed, as when
