@@ -19,4 +19,4 @@
 
 ## 4. Checks
 
-- [ ] 4.1 `npm run lint`, `npx tsc -p tsconfig.json --noEmit`, `npm run test:file-viewer-diff-sequencing`, `npm run test:file-viewer-performant`, the server-core and terminay-server suites, and `openspec validate fix-standalone-file-git-diff --type change --strict` pass. Verify: each exits 0.
+- [x] 4.1 `npm run lint`, `npx tsc -p tsconfig.json --noEmit`, `npm run test:file-viewer-diff-sequencing`, `npm run test:file-viewer-performant`, the server-core and terminay-server suites, and `openspec validate fix-standalone-file-git-diff --type change --strict` pass. Verify: each exits 0.
