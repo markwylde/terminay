@@ -173,3 +173,67 @@ export function boundedNotificationCount(count: number): number {
 	if (!Number.isFinite(count) || count <= 0) return 0;
 	return Math.min(Math.floor(count), 9999);
 }
+
+/** How long a banner opened on another server waits for its terminal. */
+export const HELD_NOTIFICATION_TARGET_MS = 15_000;
+
+/**
+ * A banner the user opened while the window worked in an attached server. It
+ * names a terminal of the session's own server, so it is held until the
+ * window is back there and that server's terminals have arrived.
+ */
+export type HeldNotificationTarget = Readonly<{
+	target: NotificationTarget;
+	/** After this time (ms) a target still not found is dropped. */
+	until: number;
+}>;
+
+export type HeldNotificationTargetStep =
+	| Readonly<{ kind: 'wait' }>
+	| Readonly<{ kind: 'drop' }>
+	| Readonly<{ kind: 'select'; projectId: string; panelId: string }>;
+
+/**
+ * What to do with a held banner target now. Leaving the session's server
+ * drops it; until the session server's collection holds its project and one
+ * of that project's folders lists its terminal, it waits, because folders
+ * publish one at a time; past its deadline it is dropped.
+ */
+export function stepHeldNotificationTarget(
+	held: HeldNotificationTarget,
+	state: Readonly<{
+		now: number;
+		workingInSessionServer: boolean;
+		projectIds: readonly string[];
+		inventoryByProject: Parameters<typeof findNotificationTargetPanel>[0];
+	}>,
+): HeldNotificationTargetStep {
+	if (!state.workingInSessionServer || state.now > held.until)
+		return { kind: 'drop' };
+	if (!state.projectIds.includes(held.target.projectId)) return { kind: 'wait' };
+	const panel = findNotificationTargetPanel(
+		state.inventoryByProject,
+		held.target,
+	);
+	return panel === undefined ? { kind: 'wait' } : { kind: 'select', ...panel };
+}
+
+/**
+ * Whether the window's count may be reported to the manager as the session
+ * server's: only while it works in that server and its project collection is
+ * that server's, never in the render that still holds another server's.
+ */
+export function maySessionReportCount(
+	state: Readonly<{
+		workingInSessionServer: boolean;
+		projectIds: readonly string[];
+		/** The session server's own project ids, where its projection says. */
+		sessionProjectIds: ReadonlySet<string> | undefined;
+	}>,
+): boolean {
+	if (!state.workingInSessionServer) return false;
+	const known = state.sessionProjectIds;
+	return (
+		known === undefined || state.projectIds.every((id) => known.has(id))
+	);
+}

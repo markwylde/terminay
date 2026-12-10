@@ -447,7 +447,11 @@ import {
 	bindPushHost,
 	boundedNotificationCount,
 	findNotificationTargetPanel,
+	HELD_NOTIFICATION_TARGET_MS,
+	type HeldNotificationTarget,
+	maySessionReportCount,
 	readSessionNotificationsHost,
+	stepHeldNotificationTarget,
 } from './workspace/pushHost';
 import { usePublishedNotifications } from './workspace/usePublishedNotifications';
 import { ServerUpgradeDialog } from './workspace/ServerUpgradeDialog';
@@ -625,6 +629,7 @@ import {
 
 /** A project on another server has no collapse this device knows of. */
 const NO_COLLAPSED_FOLDERS: ReadonlySet<string> = new Set();
+const NO_FOLDER_INVENTORIES: FolderInventories = Object.freeze({});
 import {
 	useWorkspaceViewController,
 	type WorkspaceViewWindow,
@@ -8251,9 +8256,14 @@ function App({
 	// Each folder's workspace publishes its own panels. The dashboard, the
 	// switcher, and the badges read a project as one list, so the folders'
 	// inventories are merged per project, in folder order, below.
-	const [inventoryByFolder, setInventoryByFolder] = useState<FolderInventories>(
-		{},
-	);
+	// Kept per server: the workspace tree remounts when the window changes
+	// server, and until the new server's folders publish, nothing of the
+	// previous server's inventory may be read as this one's, since project and
+	// session ids are per server and can coincide.
+	const [inventoryByServer, setInventoryByServer] = useState<
+		Readonly<Record<string, FolderInventories>>
+	>({});
+	const inventoryByFolder = inventoryByServer[currentServerId] ?? NO_FOLDER_INVENTORIES;
 	// A projection is a new object every revision; the folder order within it
 	// rarely changes. Keying on the order keeps the merged inventory, and
 	// everything derived from it, from being rebuilt for an unrelated change.
@@ -9123,13 +9133,19 @@ function App({
 		],
 	);
 
+	// Bound to the server whose workspace tree it is handed to, so a folder
+	// that unmounts after a switch still publishes into its own server.
 	const updateWorkspaceInventory = useCallback(
 		(projectId: string, folderId: string, entries: WorkspaceInventoryEntry[]) => {
-			setInventoryByFolder((current) =>
-				withFolderInventory(current, projectId, folderId, entries),
-			);
+			setInventoryByServer((current) => {
+				const folders = current[currentServerId] ?? NO_FOLDER_INVENTORIES;
+				const next = withFolderInventory(folders, projectId, folderId, entries);
+				return next === folders
+					? current
+					: { ...current, [currentServerId]: next };
+			});
 		},
-		[],
+		[currentServerId],
 	);
 
 	/** Every attached server that serves automations, kept current. */
@@ -9249,12 +9265,37 @@ function App({
 		() => readSessionNotificationsHost(),
 		[],
 	);
+	// All of that belongs to the server whose session origin the manager
+	// framed: the window's primary connection. It never follows the active
+	// tab, which may belong to an attached server (ADR-0060: one server's key,
+	// token and count slot are reachable only by that server's origin).
+	const pushConnection = primaryClientContext ?? primary?.context;
+	const sessionServerId = pushConnection?.serverId ?? 'desktop-local';
+	const workingInSessionServer =
+		pushConnection !== undefined && currentServerId === sessionServerId;
+	const sessionProjection =
+		pushConnection?.workspaceSnapshotStore?.snapshot?.projects;
+	const projectIds = useMemo(
+		() => projects.map((project) => project.id),
+		[projects],
+	);
+	// The count is the working server's; while that is an attached server, or
+	// in the render that still holds one's projects, the session reports
+	// nothing and its own slot keeps its last count.
+	const reportsSessionCount = maySessionReportCount({
+		workingInSessionServer,
+		projectIds,
+		sessionProjectIds:
+			sessionProjection === undefined
+				? undefined
+				: new Set(Object.keys(sessionProjection)),
+	});
 	useEffect(() => {
+		if (!reportsSessionCount) return;
 		sessionNotifications?.setNotificationCount(
 			boundedNotificationCount(notificationCount),
 		);
-	}, [notificationCount, sessionNotifications]);
-	const pushConnection = byServerId.get(currentServerId)?.context;
+	}, [notificationCount, reportsSessionCount, sessionNotifications]);
 	const pushClient = pushConnection?.applicationClient;
 	const serverPushes =
 		pushConnection?.serverCapabilities?.includes(FEATURE_CAPABILITIES.push) ===
@@ -10996,21 +11037,70 @@ function App({
 	);
 	// A banner the user opened names a terminal. Selecting it is what clears
 	// its notification, exactly as activating its row in the list does.
+	// The banner came from the session's own server, so its identifiers name a
+	// terminal there and are looked up only among that server's terminals.
 	const inventoryByProjectForTargetRef = useRef(inventoryByProject);
 	inventoryByProjectForTargetRef.current = inventoryByProject;
+	const workingInSessionServerRef = useRef(workingInSessionServer);
+	workingInSessionServerRef.current = workingInSessionServer;
+	// A banner opened while an attached server's tab is active, held until the
+	// window is back on the session's server and the terminal has arrived.
+	const heldNotificationTargetRef = useRef<HeldNotificationTarget | null>(null);
+	const selectNotificationPanel = useCallback(
+		(projectId: string, panelId: string) => {
+			setIsActivityMenuOpen(false);
+			activatePanelInProject(projectId, panelId);
+		},
+		[activatePanelInProject],
+	);
+	const sessionServerIdRef = useRef(sessionServerId);
+	sessionServerIdRef.current = sessionServerId;
 	useEffect(() => {
 		if (sessionNotifications === undefined) return;
 		return sessionNotifications.subscribeNotificationTarget((target) => {
-			const panel = findNotificationTargetPanel(
-				inventoryByProjectForTargetRef.current,
+			heldNotificationTargetRef.current = null;
+			if (workingInSessionServerRef.current) {
+				const panel = findNotificationTargetPanel(
+					inventoryByProjectForTargetRef.current,
+					target,
+				);
+				// A terminal that has since closed leaves the selection as it is.
+				if (panel === undefined) return;
+				selectNotificationPanel(panel.projectId, panel.panelId);
+				return;
+			}
+			// Go back to the session's server first, as a cross-server tab
+			// activation does, and select the terminal once it is there.
+			heldNotificationTargetRef.current = {
 				target,
-			);
-			// A terminal that has since closed leaves the selection as it is.
-			if (panel === undefined) return;
-			setIsActivityMenuOpen(false);
-			activatePanelInProject(panel.projectId, panel.panelId);
+				until: Date.now() + HELD_NOTIFICATION_TARGET_MS,
+			};
+			pendingServerActivationRef.current = {
+				serverId: sessionServerIdRef.current,
+				projectId: target.projectId,
+			};
+			setRequestedServerId(undefined);
 		});
-	}, [activatePanelInProject, sessionNotifications]);
+	}, [selectNotificationPanel, sessionNotifications]);
+	useEffect(() => {
+		const held = heldNotificationTargetRef.current;
+		if (held === null) return;
+		const step = stepHeldNotificationTarget(held, {
+			now: Date.now(),
+			workingInSessionServer,
+			projectIds,
+			inventoryByProject,
+		});
+		if (step.kind === 'wait') return;
+		heldNotificationTargetRef.current = null;
+		if (step.kind === 'select')
+			selectNotificationPanel(step.projectId, step.panelId);
+	}, [
+		inventoryByProject,
+		projectIds,
+		selectNotificationPanel,
+		workingInSessionServer,
+	]);
 
 	const dismissAllNotifications = useCallback(() => {
 		for (const item of terminalActivityItems.notifications)
