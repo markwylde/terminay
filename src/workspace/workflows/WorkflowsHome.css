@@ -309,6 +309,15 @@
 	padding-inline: 8px;
 }
 
+/* Rows scroll up and down under the header, and the workspace's scrollbars
+   take 8px (index.css). The gutter is kept whether or not it scrolls and
+   stands in for the right padding, so the group summaries stay on the
+   header's edge either way. */
+.workflows-home:not(.workflows-home--compact) .workflows-home__rows {
+	padding-right: 0;
+	scrollbar-gutter: stable;
+}
+
 .workflows-home:not(.workflows-home--compact) .workflows-home__scroller > .workflows-home__group > .tds-group-head,
 .workflows-home:not(.workflows-home--compact) .workflows-home__rows > .workflows-home__group > .tds-group-head {
 	padding-inline: 16px;

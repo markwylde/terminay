@@ -642,6 +642,17 @@
 
 /* --- By the page's width -------------------------------------------------- */
 
+/* From 600px the lanes scroll up and down under the page's header, and the
+   workspace's scrollbars take 8px (index.css). The gutter is kept whether or
+   not they scroll and stands in for the right padding, so the lanes hang as
+   far past the right edge as the left. */
+@container tds-page (min-width: 600px) {
+	.workspace-dashboard__lanes {
+		padding-right: 0;
+		scrollbar-gutter: stable;
+	}
+}
+
 /* Room for the columns side by side. */
 @container tds-page (min-width: 680px) {
 	.workspace-dashboard__column--collapsed .workspace-dashboard__column-head {

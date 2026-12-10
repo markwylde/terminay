@@ -50,7 +50,7 @@ No security or architectural boundary is crossed. The change touches renderer CS
 
 ## Risks / Trade-offs
 
-- [A classic scrollbar that takes layout width] → The header, its group headings and the cards share one scroller, so a scrollbar narrows them all equally. Electron and the Docker Chromium use overlay scrollbars.
+- [Scrollbars take 8px of width] → The workspace styles `::-webkit-scrollbar` at 8px (`src/index.css`), so Chromium draws scrollbars that take layout width. A page's header and its cards share the page's scroller (`.tds-page-in`), so its scrollbar narrows them equally. The two scrollers nested under a header, Workflows' Rows and the Tabs dashboard's lanes, keep a stable 8px scrollbar gutter in place of their right padding. Their content then ends on the header's edge whether they scroll or not, and the Rows E2E measures it.
 - [Another hand-rolled copy not in the audit] → The kitchen sink test now catches a copy in the shared parts. Rule 3's text names the trailing parts, and ADR 0174's UI review checks them on the running app.
 - [The existing bots E2E checks the composer against the transcript (`composer - 40`)] → The composer grows 8px wider and still passes. The `bots` spec is in the E2E run.
 
