@@ -798,6 +798,10 @@ function CanonicalFilePanel(
 		const currentInfo = fileInfoRef.current;
 		if (!currentInfo) throw new Error('The document is no longer available.');
 		if (conflictRef.current) throw new Error('Choose Reload from disk or Keep local edits before saving.');
+		// The mounted editor's autosave owns the file session's writes. Saving
+		// beside it would race its in-flight save, so an explicit save flushes it.
+		const flushAutosave = documentFlushRef.current;
+		if (flushAutosave !== undefined) return flushAutosave();
 		documentationSaveInFlightRef.current = true;
 		const relativePath = toProjectRelativePath(projectRoot, currentInfo.path);
 		try {
@@ -1164,6 +1168,17 @@ function CanonicalFilePanel(
 		}
 
 		let isMounted = true;
+		// The read was overtaken by an edit. The draft now rests on content
+		// older than the file, so the user chooses, as for any external change
+		// to a dirty file.
+		const dropOvertakenRead = () => {
+			conflictRef.current = true;
+			setConflict(true);
+			sessionStoreRef.current?.setConflict({
+				diskMtimeMs: fileInfo.mtimeMs ?? 0,
+				kind: 'external-change',
+			});
+		};
 
 		const loadContent = async () => {
 			// This panel's own save: the editor already holds what was saved,
@@ -1193,11 +1208,10 @@ function CanonicalFilePanel(
 
 				const draftBeforeRead = draftBufferRef.current.getRevision();
 				const text = await fileGateway.readFileText(fileInfo.path);
+				if (!isMounted) return;
 				// A draft edited while the read was in flight is newer than it.
-				if (
-					!isMounted ||
-					draftBufferRef.current.getRevision() !== draftBeforeRead
-				) {
+				if (draftBufferRef.current.getRevision() !== draftBeforeRead) {
+					dropOvertakenRead();
 					return;
 				}
 				setDraftText(text);
@@ -1209,10 +1223,9 @@ function CanonicalFilePanel(
 						length: fileInfo.size,
 						offset: 0,
 					});
-					if (
-						!isMounted ||
-						draftBufferRef.current.getRevision() !== draftBeforeRead
-					) {
+					if (!isMounted) return;
+					if (draftBufferRef.current.getRevision() !== draftBeforeRead) {
+						dropOvertakenRead();
 						return;
 					}
 					draftBufferRef.current.replaceBytes(response.base64);

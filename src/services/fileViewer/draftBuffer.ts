@@ -148,7 +148,7 @@ export function createFileDraftBuffer(options: {
     },
     setText(text: string) {
       // Writing back the text it already holds is not a change.
-      if (draftBytes !== null || draftText !== text) revision += 1
+      if (text !== this.getText()) revision += 1
       if (initialText === null && initialBytes) {
         initialText = new TextDecoder().decode(initialBytes)
       }

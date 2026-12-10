@@ -9,6 +9,7 @@
 - [x] 2.3 In `saveCurrentFile`, fold the editor's newest text into the draft (without writing `draftText`), call `markSaved(payload)`, and set dirty state from `isDirty()`. Verified: the Text-view test in `e2e/file-viewer-save-typing.spec.ts` passes.
 - [x] 2.4 In `saveDocumentationDraft` and the Document autosave session (`edit` records the text sent before any await, `save` marks it saved), derive dirty state from the draft rather than forcing clean. Verified: the Document autosave test in `e2e/file-viewer-save-typing.spec.ts` passes.
 - [x] 2.5 Retain the revision of every own write (`saveCurrentFile`, autosave `save`) in the panel's bounded own-write history. Verified: both end-to-end tests assert no external-change notice after the save, and `e2e/documentation-sidebar-editor.spec.ts` self-write tests pass.
+- [x] 2.6 Raise the external-change conflict when a content read is overtaken by an edit, and route an explicit Document save through the mounted editor's autosave flush. Verified: `e2e/documentation-sidebar-editor.spec.ts` and the new end-to-end tests pass.
 
 ## 3. Check
 

@@ -23,7 +23,7 @@ Save SHALL be available through the keyboard command. The active file panel SHAL
 
 ### Requirement: Edits made while a save is in flight are kept
 
-Completing a whole-file save SHALL NOT replace the editor's content. Text entered while the save is in flight SHALL remain in the editor and in the draft, and the panel SHALL stay dirty while the draft differs from what was saved. A content read that began before the draft changed SHALL NOT replace the draft. A watch event for the panel's own write SHALL NOT be treated as an external change, even while the panel is dirty.
+Completing a whole-file save SHALL NOT replace the editor's content. Text entered while the save is in flight SHALL remain in the editor and in the draft, and the panel SHALL stay dirty while the draft differs from what was saved. A content read that began before the draft changed SHALL NOT replace the draft; the panel SHALL instead treat the file as changed externally while dirty. A watch event for the panel's own write SHALL NOT be treated as an external change, even while the panel is dirty.
 
 #### Scenario: Typing while a save is in flight
 
@@ -38,7 +38,7 @@ Completing a whole-file save SHALL NOT replace the editor's content. Text entere
 #### Scenario: A read that is overtaken by typing
 
 - **WHEN** the panel reads the file's content and the user types before the read completes
-- **THEN** the read is discarded and the typed text stays in the editor
+- **THEN** the read is discarded, the typed text stays in the editor, and the panel offers the external-change choice between reloading from disk and keeping local edits
 
 #### Scenario: The panel's own write is observed
 
