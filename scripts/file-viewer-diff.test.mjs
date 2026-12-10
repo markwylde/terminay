@@ -22,7 +22,15 @@ async function bundle(entryPoint, outputName) {
   return require(outputPath)
 }
 
-const { buildSideBySideDiffRows, buildUnifiedDiffRows, getVirtualDiffRange } = await bundle(
+const {
+  buildSideBySideDiffRows,
+  buildUnifiedDiffRows,
+  diffLineColumns,
+  diffRowColumns,
+  diffRowOffsets,
+  getVirtualDiffRange,
+  wrappedLineCount,
+} = await bundle(
   'src/components/file-viewer/modes/diffRows.ts',
   'diff-rows.cjs',
 )
@@ -59,21 +67,57 @@ test('builds different unified and side-by-side row models', () => {
 })
 
 test('virtual range stays bounded and follows scrolling', () => {
-  const first = getVirtualDiffRange({
-    overscan: 10,
-    rowCount: 100_000,
-    rowHeight: 30,
-    scrollTop: 0,
-    viewportHeight: 600,
-  })
-  const later = getVirtualDiffRange({
-    overscan: 10,
-    rowCount: 100_000,
-    rowHeight: 30,
-    scrollTop: 60_000,
-    viewportHeight: 600,
-  })
+  const offsets = diffRowOffsets(new Array(100_000).fill(30))
+  const first = getVirtualDiffRange({ offsets, overscan: 10, scrollTop: 0, viewportHeight: 600 })
+  const later = getVirtualDiffRange({ offsets, overscan: 10, scrollTop: 60_000, viewportHeight: 600 })
 
   assert.deepEqual(first, { endIndex: 30, startIndex: 0 })
   assert.deepEqual(later, { endIndex: 2030, startIndex: 1990 })
+})
+
+test('virtual range follows rows of different heights', () => {
+  // Row 1 wraps to three lines; rows after it start lower.
+  const offsets = diffRowOffsets([30, 70, 30, 30, 30])
+  assert.deepEqual(offsets, [0, 30, 100, 130, 160, 190])
+  assert.deepEqual(getVirtualDiffRange({ offsets, overscan: 0, scrollTop: 0, viewportHeight: 30 }), {
+    endIndex: 1,
+    startIndex: 0,
+  })
+  assert.deepEqual(getVirtualDiffRange({ offsets, overscan: 0, scrollTop: 40, viewportHeight: 80 }), {
+    endIndex: 3,
+    startIndex: 1,
+  })
+  assert.deepEqual(getVirtualDiffRange({ offsets, overscan: 1, scrollTop: 185, viewportHeight: 600 }), {
+    endIndex: 5,
+    startIndex: 3,
+  })
+  assert.deepEqual(getVirtualDiffRange({ offsets: [0], overscan: 10, scrollTop: 0, viewportHeight: 600 }), {
+    endIndex: 0,
+    startIndex: 0,
+  })
+})
+
+test('long lines wrap to the number of lines the code column needs', () => {
+  assert.equal(wrappedLineCount(0, 40), 1)
+  assert.equal(wrappedLineCount(40, 40), 1)
+  assert.equal(wrappedLineCount(41, 40), 2)
+  assert.equal(wrappedLineCount(120, 40), 3)
+  // Before the column is measured every line takes one.
+  assert.equal(wrappedLineCount(500, 0), 1)
+})
+
+test('line width counts tabs to their stop and wide characters as two cells', () => {
+  assert.equal(diffLineColumns('abc'), 3)
+  assert.equal(diffLineColumns('\tx'), 9)
+  assert.equal(diffLineColumns('ab\tx'), 9)
+  assert.equal(diffLineColumns('漢字'), 4)
+  assert.equal(diffLineColumns('🙂'), 2)
+})
+
+test('side-by-side rows report both sides so the taller one sets the row', () => {
+  const rows = buildSideBySideDiffRows([hunk])
+  assert.deepEqual(diffRowColumns(rows[0]), [])
+  assert.deepEqual(diffRowColumns(rows[4]), [0, 'new three'.length])
+  const unified = buildUnifiedDiffRows([hunk])
+  assert.deepEqual(diffRowColumns(unified[1]), ['same'.length])
 })
