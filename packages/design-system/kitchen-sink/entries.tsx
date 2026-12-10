@@ -1274,6 +1274,7 @@ function CollectionDemo() {
 				kind="Server"
 				name="This server"
 				count={shown.length}
+				summary="1 working"
 				expanded={!folded}
 				onFold={() => setFolded((now) => !now)}
 			/>

@@ -642,15 +642,14 @@
 
 /* --- By the page's width -------------------------------------------------- */
 
-/* From 600px the shared cards start 8px in and stop 16px short; so do these. */
+/* From 600px the lanes scroll up and down under the page's header, and the
+   workspace's scrollbars take 8px (index.css). The gutter is kept whether or
+   not they scroll and stands in for the right padding, so the lanes hang as
+   far past the right edge as the left. */
 @container tds-page (min-width: 600px) {
-	.workspace-dashboard__board,
 	.workspace-dashboard__lanes {
-		padding-right: 16px;
-	}
-
-	.workspace-dashboard__projects {
-		padding-right: 16px;
+		padding-right: 0;
+		scrollbar-gutter: stable;
 	}
 }
 

@@ -423,7 +423,7 @@
 	.bots-agrid {
 		grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
 		gap: 12px;
-		padding: 12px 16px 24px 8px;
+		padding: 12px 8px 24px;
 		border-top: 0;
 	}
 	.bots-acard {

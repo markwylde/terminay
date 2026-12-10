@@ -1026,7 +1026,7 @@
    starts 8px in and what is typed starts on the page's edge. */
 @container tds-page (min-width: 600px) {
 	.bots-chatcol .bots-composer {
-		padding-inline: 8px 16px;
+		padding-inline: 8px;
 	}
 	.bots-chatcol .bots-composer form {
 		padding-inline: 15px;
@@ -1430,8 +1430,8 @@
 	align-items: center;
 	justify-content: space-between;
 	gap: 12px;
-	/* The button ends where the card under it does. */
-	padding: 12px 16px 8px 0;
+	/* The button ends on the page's edge, where the words of the cards under it end. */
+	padding: 12px var(--tds-g) 8px 0;
 }
 .bots-trig__head .tds-sec {
 	padding-block: 0;
