@@ -447,6 +447,7 @@ import {
 	bindPushHost,
 	boundedNotificationCount,
 	findNotificationTargetPanel,
+	type NotificationTarget,
 	readSessionNotificationsHost,
 } from './workspace/pushHost';
 import { usePublishedNotifications } from './workspace/usePublishedNotifications';
@@ -9249,12 +9250,21 @@ function App({
 		() => readSessionNotificationsHost(),
 		[],
 	);
+	// All of that belongs to the server whose session origin the manager
+	// framed: the window's primary connection. It never follows the active
+	// tab, which may belong to an attached server (ADR-0060: one server's key,
+	// token and count slot are reachable only by that server's origin).
+	const pushConnection = primaryClientContext ?? primary?.context;
+	const sessionServerId = pushConnection?.serverId ?? 'desktop-local';
+	const workingInSessionServer = currentServerId === sessionServerId;
+	// The count is the working server's; while that is an attached server the
+	// session reports nothing and its own slot keeps its last count.
 	useEffect(() => {
+		if (!workingInSessionServer) return;
 		sessionNotifications?.setNotificationCount(
 			boundedNotificationCount(notificationCount),
 		);
-	}, [notificationCount, sessionNotifications]);
-	const pushConnection = byServerId.get(currentServerId)?.context;
+	}, [notificationCount, sessionNotifications, workingInSessionServer]);
 	const pushClient = pushConnection?.applicationClient;
 	const serverPushes =
 		pushConnection?.serverCapabilities?.includes(FEATURE_CAPABILITIES.push) ===
@@ -10996,21 +11006,63 @@ function App({
 	);
 	// A banner the user opened names a terminal. Selecting it is what clears
 	// its notification, exactly as activating its row in the list does.
+	// The banner came from the session's own server, so its identifiers name a
+	// terminal there and are looked up only among that server's terminals.
 	const inventoryByProjectForTargetRef = useRef(inventoryByProject);
 	inventoryByProjectForTargetRef.current = inventoryByProject;
+	const workingInSessionServerRef = useRef(workingInSessionServer);
+	workingInSessionServerRef.current = workingInSessionServer;
+	// A banner opened while an attached server's tab is active, held until the
+	// window is back on the session's server and the project has its terminals.
+	const pendingNotificationTargetRef = useRef<NotificationTarget | null>(null);
+	const selectNotificationTarget = useCallback(
+		(target: NotificationTarget): boolean | undefined => {
+			const inventory = inventoryByProjectForTargetRef.current;
+			// Not yet known: this server's collection or the project's
+			// terminals have not arrived.
+			if (
+				!projectsRef.current.some((project) => project.id === target.projectId) ||
+				inventory[target.projectId] === undefined
+			)
+				return undefined;
+			const panel = findNotificationTargetPanel(inventory, target);
+			// A terminal that has since closed leaves the selection as it is.
+			if (panel === undefined) return false;
+			setIsActivityMenuOpen(false);
+			activatePanelInProject(panel.projectId, panel.panelId);
+			return true;
+		},
+		[activatePanelInProject],
+	);
 	useEffect(() => {
 		if (sessionNotifications === undefined) return;
 		return sessionNotifications.subscribeNotificationTarget((target) => {
-			const panel = findNotificationTargetPanel(
-				inventoryByProjectForTargetRef.current,
-				target,
-			);
-			// A terminal that has since closed leaves the selection as it is.
-			if (panel === undefined) return;
-			setIsActivityMenuOpen(false);
-			activatePanelInProject(panel.projectId, panel.panelId);
+			if (workingInSessionServerRef.current) {
+				pendingNotificationTargetRef.current = null;
+				selectNotificationTarget(target);
+				return;
+			}
+			// Go back to the session's server first, as a cross-server tab
+			// activation does, and select the terminal once it is there.
+			if (primary?.context === undefined) return;
+			pendingNotificationTargetRef.current = target;
+			pendingServerActivationRef.current = {
+				serverId: sessionServerId,
+				projectId: target.projectId,
+			};
+			setRequestedServerId(undefined);
 		});
-	}, [activatePanelInProject, sessionNotifications]);
+	}, [primary, selectNotificationTarget, sessionNotifications, sessionServerId]);
+	useEffect(() => {
+		const pending = pendingNotificationTargetRef.current;
+		if (pending === null) return;
+		if (!workingInSessionServer) {
+			pendingNotificationTargetRef.current = null;
+			return;
+		}
+		if (selectNotificationTarget(pending) !== undefined)
+			pendingNotificationTargetRef.current = null;
+	}, [inventoryByProject, selectNotificationTarget, workingInSessionServer]);
 
 	const dismissAllNotifications = useCallback(() => {
 		for (const item of terminalActivityItems.notifications)

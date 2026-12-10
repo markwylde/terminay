@@ -227,10 +227,71 @@ test('the workspace wires the manager to the count, the enrolment, and the targe
 	// Enrolment and visibility are bound only for a server that pushes.
 	assert.match(app, /!serverPushes\s*\)\s*return;\s*return bindPushHost\(/);
 	// A target selects its panel the way a list row does, and only if it exists.
-	const target = app.slice(app.indexOf('subscribeNotificationTarget('), app.indexOf('const dismissAllNotifications'));
+	const target = app.slice(app.indexOf('const selectNotificationTarget ='), app.indexOf('const dismissAllNotifications'));
 	assert.match(target, /findNotificationTargetPanel\(/);
-	assert.match(target, /if \(panel === undefined\) return;/);
+	assert.match(target, /if \(panel === undefined\) return false;/);
 	assert.match(target, /activatePanelInProject\(panel\.projectId, panel\.panelId\)/);
+});
+
+test("push enrolment goes only to the session's own server, never the active tab's", async () => {
+	const { readFile } = await import('node:fs/promises');
+	const app = await readFile('src/App.tsx', 'utf8');
+	// The window works in whichever server owns the active tab: clicking a tab
+	// of an attached server rebinds `currentServerId` to it.
+	const activate = app.slice(
+		app.indexOf('const activateComposedTab ='),
+		app.indexOf('const activateComposedTab =') + 1200,
+	);
+	assert.match(activate, /setRequestedServerId\(target\.serverId\)/);
+	// The push binding, from the connection it reads to the effect it starts.
+	const start = app.indexOf('const pushConnection =');
+	assert.notEqual(start, -1, 'App.tsx names the connection push is bound to');
+	const binding = app.slice(start, app.indexOf('return bindPushHost(', start));
+	// Server A's enrolment (routing id, key, token) belongs to A alone. With a
+	// tab of attached server B active, reading the active tab's server would
+	// send it to B and leave A without visibility updates.
+	assert.doesNotMatch(
+		binding.slice(0, binding.indexOf('\n')),
+		/currentServerId|activeConnection|requestedServerId|terminalClientContext|byServerId/,
+		'push is bound to the active tab\'s server, not the session\'s own',
+	);
+	assert.match(binding, /const pushConnection = primaryClientContext \?\? primary\?\.context;/);
+	// Push is gated on the session server's own capability, and the effect
+	// depends only on it, so a tab switch neither re-enrols nor withdraws.
+	assert.match(binding, /const pushClient = pushConnection\?\.applicationClient;/);
+	assert.match(binding, /pushConnection\?\.serverCapabilities\?\.includes\(FEATURE_CAPABILITIES\.push\)/);
+	const effect = app.slice(app.indexOf('return bindPushHost(', start));
+	assert.match(
+		effect.slice(0, effect.indexOf('// Which project a terminal belongs to')),
+		/\}, \[pushClient, serverPushes, sessionNotifications\]\);/,
+	);
+});
+
+test("the manager's count is reported only while working in the session's own server", async () => {
+	const { readFile } = await import('node:fs/promises');
+	const app = await readFile('src/App.tsx', 'utf8');
+	assert.match(app, /const workingInSessionServer = currentServerId === sessionServerId;/);
+	const report = app.slice(app.indexOf('const workingInSessionServer ='), app.indexOf('const pushClient ='));
+	assert.match(report, /if \(!workingInSessionServer\) return;\s*sessionNotifications\?\.setNotificationCount\(/);
+});
+
+test("a banner is resolved among the session server's terminals only", async () => {
+	const { readFile } = await import('node:fs/promises');
+	const app = await readFile('src/App.tsx', 'utf8');
+	const handler = app.slice(
+		app.indexOf('sessionNotifications.subscribeNotificationTarget('),
+		app.indexOf('const dismissAllNotifications'),
+	);
+	// Elsewhere, the window returns to the session's server before any lookup.
+	assert.match(handler, /if \(workingInSessionServerRef\.current\) \{/);
+	assert.match(handler, /serverId: sessionServerId,\s*projectId: target\.projectId,/);
+	assert.match(handler, /setRequestedServerId\(undefined\);/);
+	// A held target is dropped if the window leaves the session's server.
+	assert.match(handler, /if \(!workingInSessionServer\) \{\s*pendingNotificationTargetRef\.current = null;/);
+	// The lookup waits for that server's own collection to hold the project.
+	const select = app.slice(app.indexOf('const selectNotificationTarget ='), app.indexOf('sessionNotifications.subscribeNotificationTarget('));
+	assert.match(select, /projectsRef\.current\.some\(\(project\) => project\.id === target\.projectId\)/);
+	assert.match(select, /findNotificationTargetPanel\(inventory, target\)/);
 });
 
 test('the count handed to the manager is a whole number in range', () => {
