@@ -222,3 +222,69 @@ test('a sparse save names its project, needs write scope, and lands only in that
 	);
 	assert.equal(await readFile(join(roots.a, 'file.txt'), 'utf8'), 'one\nTWO\n');
 });
+
+test('refusals carry file-service codes the dispatcher maps, never internal', async (t) => {
+	const { queries, commands, roots } = await fixture(t);
+	const codeOf = (promise) =>
+		promise.then(
+			() => 'ok',
+			(error) => error.code,
+		);
+	const diff = queries[FILE_GIT_OPERATIONS.gitDiff];
+	assert.equal(
+		await codeOf(
+			diff(
+				request(
+					FILE_GIT_OPERATIONS.gitDiff,
+					{ projectId: 'project-a', path: 'file.txt' },
+					{ scope: 'none' },
+				),
+			),
+		),
+		'path_escape',
+	);
+	assert.equal(
+		await codeOf(
+			diff(
+				request(FILE_GIT_OPERATIONS.gitDiff, {
+					projectId: 'project-a',
+					path: roots.a,
+				}),
+			),
+		),
+		'not_file',
+	);
+	assert.equal(
+		await codeOf(
+			diff(
+				request(FILE_GIT_OPERATIONS.gitDiff, {
+					projectId: 'project-gone',
+					path: 'file.txt',
+				}),
+			),
+		),
+		'path_missing',
+	);
+	assert.equal(
+		await codeOf(
+			diff(request(FILE_GIT_OPERATIONS.gitDiff, { path: 'file.txt' })),
+		),
+		'invalid_path',
+	);
+	assert.equal(
+		await codeOf(
+			commands[FILE_GIT_OPERATIONS.saveSparse](
+				request(FILE_GIT_OPERATIONS.saveSparse, {
+					projectId: 'project-a',
+					edits: [{ start: 0, end: 1, dataBase64: 'eA==' }],
+					expectedIno: 1,
+					expectedMtimeMs: 1,
+					expectedSize: 1,
+					path: join(roots.a, 'file.txt'),
+					projectRoot: roots.a,
+				}),
+			),
+		),
+		'save_precondition',
+	);
+});

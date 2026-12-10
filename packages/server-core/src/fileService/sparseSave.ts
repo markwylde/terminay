@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { lstat, open, realpath, rename, rm, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { FileServiceError } from './types.js';
 
 const COPY_CHUNK_BYTES = 64 * 1024;
 const MAX_SPARSE_FILE_EDITS = 10_000;
@@ -60,7 +61,8 @@ export async function saveSparseFile(
 		scoped.stats.size !== payload.expectedSize ||
 		scoped.stats.mtimeMs !== payload.expectedMtimeMs
 	) {
-		throw new Error(
+		throw new FileServiceError(
+			'save_precondition',
 			'File changed on disk before the sparse draft could be saved.',
 		);
 	}
@@ -183,18 +185,13 @@ export async function saveSparseFile(
 			beforeReplace.stats.size !== scoped.stats.size ||
 			beforeReplace.stats.mtimeMs !== scoped.stats.mtimeMs
 		) {
-			throw new Error(
+			throw new FileServiceError(
+				'save_precondition',
 				'File changed on disk while the sparse draft was being saved.',
 			);
 		}
 
 		await rename(tempPath, scoped.canonicalPath);
-		const directory = await open(dirname(scoped.canonicalPath), 'r');
-		try {
-			await directory.sync();
-		} finally {
-			await directory.close();
-		}
 	} catch (error) {
 		await destination?.close().catch(() => undefined);
 		await rm(tempPath, { force: true }).catch(() => undefined);
@@ -203,6 +200,10 @@ export async function saveSparseFile(
 		await source.close();
 	}
 
+	// The file is replaced. Flushing its directory is best-effort: some
+	// filesystems (Windows, some network mounts) refuse to open or flush a
+	// directory, and the save must not report failure after it landed.
+	await flushDirectory(dirname(scoped.canonicalPath));
 	const savedStats = await stat(scoped.canonicalPath);
 	return {
 		byteLength: savedStats.size,
@@ -240,4 +241,17 @@ async function resolveScopedFile(
 		throw new Error('Sparse file access requires a regular file.');
 	}
 	return { canonicalPath, stats };
+}
+
+async function flushDirectory(directory: string): Promise<void> {
+	try {
+		const handle = await open(directory, 'r');
+		try {
+			await handle.sync();
+		} finally {
+			await handle.close();
+		}
+	} catch {
+		/* some filesystems refuse a directory flush; the file itself is durable */
+	}
 }

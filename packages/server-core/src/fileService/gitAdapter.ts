@@ -15,6 +15,7 @@ import {
 	resolveFolderScope,
 } from './folderScope.js';
 import type { CanonicalProjectPathResolver } from './pathResolver.js';
+import { FileServiceError } from './types.js';
 import { type SparseFileSaveRequest, saveSparseFile } from './sparseSave.js';
 
 /** Application-protocol operation names for the file viewer's Git diff,
@@ -106,9 +107,12 @@ export class ServerFileGitAdapter {
 		// root of the project the request names. The named project decides, never
 		// whichever other open project happens to contain the path.
 		if (!isPathWithin(canonicalPath, scope.root))
-			throw new Error('file diff target is outside the connected project');
+			throw new FileServiceError(
+				'path_escape',
+				'file diff target is outside the connected project',
+			);
 		if (!(await stat(canonicalPath)).isFile())
-			throw new Error('file diff target is not a file');
+			throw new FileServiceError('not_file', 'file diff target is not a file');
 		const relativePath = relative(scope.root, canonicalPath);
 		const result = await this.options.git.diff(
 			{
@@ -174,7 +178,10 @@ export class ServerFileGitAdapter {
 		const projectId = protocolString(payload.projectId, 'project id');
 		authorize(request, projectId, 'write');
 		if (!isAbsolute(path) || !isAbsolute(projectRoot))
-			throw new Error('sparse file target is outside the connected project');
+			throw new FileServiceError(
+				'path_escape',
+				'sparse file target is outside the connected project',
+			);
 		// The root the client names is checked against the one the server
 		// resolves for the project or folder; it never decides where the save
 		// may land.
@@ -190,7 +197,10 @@ export class ServerFileGitAdapter {
 			canonicalRoot !== scope.root ||
 			!isPathWithin(canonicalPath, scope.root)
 		)
-			throw new Error('sparse file target is outside the connected project');
+			throw new FileServiceError(
+				'path_escape',
+				'sparse file target is outside the connected project',
+			);
 		const { projectId: _projectId, folderId: _folderId, ...save } = payload;
 		await (this.options.saveSparseFile ?? saveSparseFile)(
 			save as unknown as SparseFileSaveRequest,
@@ -211,7 +221,8 @@ export class ServerFileGitAdapter {
 	): Promise<FileRequestScope> {
 		if (folderId === undefined) {
 			const context = this.options.projects.get(projectId);
-			if (context === undefined) throw new Error(unavailable);
+			if (context === undefined)
+				throw new FileServiceError('path_missing', unavailable);
 			return {
 				resolver: context.resolver,
 				root: await context.resolver.root(),
@@ -224,7 +235,8 @@ export class ServerFileGitAdapter {
 			field.folderId as string,
 			signal,
 		);
-		if (context === undefined) throw new Error(unavailable);
+		if (context === undefined)
+			throw new FileServiceError('path_missing', unavailable);
 		const root = await context.resolver.root();
 		// Git addresses a worktree by its own id, found from the same listing
 		// the folder's root was confirmed against.
@@ -250,10 +262,16 @@ function authorize(
 ): void {
 	const scope = request.context.authScope;
 	if (!scopeAllows(scope, required))
-		throw new Error(`file operation requires ${required} scope`);
+		throw new FileServiceError(
+			'path_escape',
+			`file operation requires ${required} scope`,
+		);
 	const claimed = claimsProject(request.context.claims);
 	if (claimed === undefined ? scope !== 'admin' : claimed !== projectId)
-		throw new Error('file is outside the authorized project');
+		throw new FileServiceError(
+			'path_escape',
+			'file is outside the authorized project',
+		);
 }
 
 function claimsProject(value: unknown): string | undefined {
@@ -274,7 +292,10 @@ function isPathWithin(path: string, root: string): boolean {
 
 function protocolPayload(value: unknown): Record<string, unknown> {
 	if (typeof value !== 'object' || value === null || Array.isArray(value))
-		throw new TypeError('protocol payload must be an object');
+		throw new FileServiceError(
+			'invalid_path',
+			'protocol payload must be an object',
+		);
 	return value as Record<string, unknown>;
 }
 
@@ -285,6 +306,6 @@ function protocolString(value: unknown, label: string): string {
 		value.length > 4096 ||
 		value.includes('\0')
 	)
-		throw new TypeError(`${label} is invalid`);
+		throw new FileServiceError('invalid_path', `${label} is invalid`);
 	return value;
 }
