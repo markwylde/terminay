@@ -29,6 +29,20 @@ export function relayDriver() {
 					}) + '\n',
 				);
 		},
+		/** A running container this server manages for the bot. */
+		async inspect(kind, name) {
+			if (kind !== 'container') return undefined;
+			return {
+				State: { Running: true, Status: 'running' },
+				Config: {
+					Labels: {
+						'terminay.server': 'server',
+						'terminay.bot': name.replace('terminay-bot-', ''),
+						'terminay.managed': '1',
+					},
+				},
+			};
+		},
 		async exec(_container, args) {
 			const ids = args[1] === '--kill-all' ? [...streams.keys()] : [args[2]];
 			for (const id of ids) {

@@ -64,6 +64,8 @@ export interface EngineResource {
 	readonly Image?: string;
 	readonly State?: {
 		readonly Running?: boolean;
+		readonly Paused?: boolean;
+		readonly Restarting?: boolean;
 		readonly Status?: string;
 		readonly StartedAt?: string;
 	};

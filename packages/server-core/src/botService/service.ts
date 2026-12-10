@@ -46,7 +46,12 @@ import { BotBannerStore, bannerValues, fillBannerMessage } from './banner.js';
 import { BotCheckIns } from './checkIns.js';
 import { BotConnectionResources } from './connections.js';
 import type { BotCredentialLease } from './credentials.js';
-import { BOT_KILL_DEADLINE_MS, type EngineDriver } from './engine.js';
+import {
+	BOT_KILL_DEADLINE_MS,
+	type EngineDriver,
+	type EngineResource,
+	ownedResource,
+} from './engine.js';
 import type {
 	BotEnvironmentDefinition,
 	BotEnvironmentService,
@@ -2065,23 +2070,82 @@ export class BotService extends EventEmitter {
 	/**
 	 * A bot blocked by unconfirmed process cleanup retries ending only those
 	 * sessions' process groups before new work, so it recovers without a
-	 * server restart. Other running executions are never ended.
+	 * server restart. Other running executions are never ended. A bot
+	 * container that is gone, or that this server manages and has stopped, has
+	 * no session processes left, so it confirms every retry without running
+	 * anything in it, provided no running container carries the bot's labels
+	 * under another name. Any other state fails closed: a container that cannot be
+	 * read, is paused, or is not this bot's keeps the bot blocked, and nothing
+	 * is run in a container this server does not manage for the bot.
 	 */
 	private async retryCleanup(botId: string): Promise<void> {
 		if (!this.queue.blocked(botId)) return;
-		for (const sessionId of this.queue.uncleaned(botId)) {
-			try {
-				await (await this.hooks.driver()).exec(
-					`terminay-bot-${botId}`,
-					['terminay-run', '--kill', sessionId],
-					{ user: 'root', deadlineMs: BOT_KILL_DEADLINE_MS },
-				);
-			} catch {
-				throw new BotBlockedError('engine', BOT_CLEANUP_UNCONFIRMED);
-			}
-			this.queue.cleaned(botId, sessionId);
-			this.sessions.runner(sessionId, 'Session cleanup confirmed on retry.\n');
+		if (!this.queue.uncleaned(botId).length) return;
+		const name = `terminay-bot-${botId}`;
+		const serverId = this.hooks.serverId ?? 'server';
+		let driver: EngineDriver;
+		let container: EngineResource | undefined;
+		let running: string;
+		try {
+			driver = await this.hooks.driver();
+			container = await driver.inspect('container', name);
+			// The bot can reach the engine, so it could rename its container
+			// away from its name: look for a running one by its labels too.
+			running = (
+				await driver.run([
+					'container',
+					'ls',
+					'-q',
+					'--filter',
+					`label=terminay.server=${serverId}`,
+					'--filter',
+					`label=terminay.bot=${botId}`,
+					'--filter',
+					'label=terminay.managed=1',
+					'--filter',
+					'label!=terminay.workload=1',
+					'--filter',
+					'label!=terminay.helper',
+					'--filter',
+					'label!=terminay.role=helper',
+				])
+			).trim();
+		} catch {
+			throw new BotBlockedError('engine', BOT_CLEANUP_UNCONFIRMED);
 		}
+		const managed = !!container && ownedResource(container, serverId, botId);
+		if (!running && (!container || (managed && containerStopped(container)))) {
+			// Read after the inspect: an execution that failed cleanup meanwhile
+			// left no process behind in a stopped container either.
+			for (const sessionId of this.queue.uncleaned(botId)) {
+				this.queue.cleaned(botId, sessionId);
+				this.sessions.runner(
+					sessionId,
+					'Session cleanup confirmed on retry: the bot container was not running.\n',
+				);
+			}
+		} else if (!container || !managed || !containerRunning(container))
+			throw new BotBlockedError('engine', BOT_CLEANUP_UNCONFIRMED);
+		else
+			for (const sessionId of this.queue.uncleaned(botId)) {
+				try {
+					await driver.exec(name, ['terminay-run', '--kill', sessionId], {
+						user: 'root',
+						deadlineMs: BOT_KILL_DEADLINE_MS,
+					});
+				} catch {
+					throw new BotBlockedError('engine', BOT_CLEANUP_UNCONFIRMED);
+				}
+				this.queue.cleaned(botId, sessionId);
+				this.sessions.runner(
+					sessionId,
+					'Session cleanup confirmed on retry.\n',
+				);
+			}
+		// A cleanup that failed while this retry waited on the engine is
+		// confirmed by the next retry, never skipped.
+		if (this.queue.blocked(botId))
+			throw new BotBlockedError('engine', BOT_CLEANUP_UNCONFIRMED);
 	}
 	private async suspend(id: string): Promise<void> {
 		if (this.live.has(id)) await this.closeLive(id, 'suspend');
@@ -3257,4 +3321,32 @@ export class BotService extends EventEmitter {
 			.catch(() => undefined);
 		return next;
 	}
+}
+/** Container states in which no process of the container can be running. */
+const STOPPED_CONTAINER_STATES = new Set([
+	'created',
+	'configured',
+	'exited',
+	'stopped',
+	'dead',
+]);
+/** A container that has definitely stopped: not running, paused or restarting. */
+function containerStopped(container: EngineResource): boolean {
+	const state = container.State;
+	return (
+		state?.Running === false &&
+		state.Paused !== true &&
+		state.Restarting !== true &&
+		STOPPED_CONTAINER_STATES.has(String(state.Status))
+	);
+}
+/** A container that is plainly running: not paused, restarting or stopping. */
+function containerRunning(container: EngineResource): boolean {
+	const state = container.State;
+	return (
+		state?.Running === true &&
+		state.Paused !== true &&
+		state.Restarting !== true &&
+		state.Status === 'running'
+	);
 }
