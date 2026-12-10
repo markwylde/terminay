@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { nextOccurrences } from '@terminay/cron';
 import {
 	BOT_STARTUP_RETRIES_DEFAULT,
+	type BotSessionRecord,
 	type BotSourceTest,
 	type BotTrigger,
 	type BotTriggerBlocker,
@@ -59,6 +60,7 @@ import {
 } from './store.js';
 import {
 	failureSettings,
+	firingReason,
 	storedTrigger,
 	triggerCondition,
 	triggerId,
@@ -102,6 +104,8 @@ export class BotTriggers {
 	>();
 	private tests = new Map<string, AbortController>();
 	private retries = new Map<string, ReturnType<typeof setTimeout>>();
+	/** Bots whose firing sync failed, retried after BOT_FIRING_RESYNC_MS. */
+	private resyncs = new Map<string, ReturnType<typeof setTimeout>>();
 	private attempts = new Map<string, number>();
 	private draining = new Set<string>();
 	/** Running gates by trigger ID. */
@@ -278,6 +282,8 @@ export class BotTriggers {
 		for (const g of this.gates.values()) g.abort();
 		for (const timer of this.retries.values()) clearTimeout(timer);
 		this.retries.clear();
+		for (const timer of this.resyncs.values()) clearTimeout(timer);
+		this.resyncs.clear();
 		for (const d of this.detach.splice(0)) d();
 	}
 	private stopSource(id: string): void {
@@ -1841,14 +1847,52 @@ export class BotTriggers {
 	private syncFirings(botId?: string): void {
 		if (this.syncing) return;
 		this.syncing = true;
+		// Firing bookkeeping never fails the execution, the session store or
+		// the queue that called it (#1049): a firing that cannot be updated is
+		// logged, left as it was, and synced again on its bot's next session
+		// change, after BOT_FIRING_RESYNC_MS, or by the drain at the next start.
+		const failed = (
+			bot: string | undefined,
+			firing: string,
+			error: unknown,
+		) => {
+			console.error(
+				`[terminay] bot trigger firing update failed: bot=${bot ?? '*'} firing=${firing}: ${error instanceof Error ? error.message : String(error)}`,
+			);
+			const key = bot ?? '*';
+			if (this.stopped || this.resyncs.has(key)) return;
+			const timer = setTimeout(() => {
+				this.resyncs.delete(key);
+				if (!this.stopped) this.syncFirings(bot);
+			}, BOT_FIRING_RESYNC_MS);
+			timer.unref?.();
+			this.resyncs.set(key, timer);
+		};
 		try {
-			for (const b of this.store.list().filter((b) => !botId || b.id === botId))
-				for (const f of this.store.firings(b.id)) {
-					if (!f.sessionId || !['pending', 'running'].includes(f.outcome))
-						continue;
-					const s = this.service.sessions
-						.list(b.id)
-						.find((s) => s.id === f.sessionId);
+			let bots: readonly { id: string }[];
+			try {
+				bots = this.store.list().filter((b) => !botId || b.id === botId);
+			} catch (error) {
+				failed(botId, '*', error);
+				return;
+			}
+			for (const b of bots) {
+				let firings: readonly BotTriggerFiring[];
+				let sessions: readonly BotSessionRecord[];
+				try {
+					firings = this.store
+						.firings(b.id)
+						.filter(
+							(f) => f.sessionId && ['pending', 'running'].includes(f.outcome),
+						);
+					// Listing sessions clones them; only do it when a firing follows one.
+					sessions = firings.length ? this.service.sessions.list(b.id) : [];
+				} catch (error) {
+					failed(b.id, '*', error);
+					continue;
+				}
+				for (const f of firings) {
+					const s = sessions.find((s) => s.id === f.sessionId);
 					if (!s) continue;
 					const outcome =
 						s.firing === 'skipped'
@@ -1860,14 +1904,22 @@ export class BotTriggers {
 									: s.state === 'completed'
 										? 'completed'
 										: 'failed';
-					if (f.outcome !== outcome || f.reason !== s.reason)
-						this.store.putFiring({ ...f, outcome, reason: s.reason });
+					try {
+						const reason = firingReason(s.reason) as string | null;
+						if (f.outcome !== outcome || f.reason !== reason)
+							this.store.putFiring({ ...f, outcome, reason });
+					} catch (error) {
+						failed(b.id, f.id, error);
+					}
 				}
+			}
 		} finally {
 			this.syncing = false;
 		}
 	}
 }
+/** How long a bot waits before its failed firing sync is retried. */
+export const BOT_FIRING_RESYNC_MS = 30_000;
 /** Explicit allowlist, bounded independently of the prompt. Never spread a source payload. */
 export function eventBlock(
 	event: TriggerEvent,
