@@ -91,6 +91,7 @@ import {
 	ServerFileAdapter,
 	ServerFileCatalogAdapter,
 	ServerFileContentAdapter,
+	ServerFileGitAdapter,
 	ServerFileObservationAdapter,
 	ServerForgeAdapter,
 	ServerGitAdapter,
@@ -1525,6 +1526,7 @@ async function createServerComposition(
 				...remoteAccessOperations.queries,
 				...files.session.operations().queries,
 				...files.content.operations().queries,
+				...files.git.operations().queries,
 				...files.catalog.operations().queries,
 				...files.documentation.operations().queries,
 				...files.mdxRuntime.operations().queries,
@@ -1535,6 +1537,7 @@ async function createServerComposition(
 			commands: {
 				...remoteAccessOperations.commands,
 				...files.session.operations().commands,
+				...files.git.operations().commands,
 				...files.catalog.operations().commands,
 				...files.mdxRuntime.operations().commands,
 				'mcp-install.install': (request) =>
@@ -1721,6 +1724,8 @@ function createDefaultProjectFileServices(
 	>;
 	readonly session: ServerFileAdapter;
 	readonly content: ServerFileContentAdapter;
+	/** Git diff, mutation revision and sparse save (ADR-0192). */
+	readonly git: ServerFileGitAdapter;
 	readonly catalog: ServerFileCatalogAdapter;
 	readonly documentation: ServerDocumentationCatalogAdapter;
 	readonly mdxRuntime: ServerMdxRuntimeAdapter;
@@ -1890,6 +1895,11 @@ function createDefaultProjectFileServices(
 			projects: contentProjects,
 			folderScope: folderScope.resolve,
 			grantScope: grantScopes.content,
+		}),
+		git: new ServerFileGitAdapter({
+			projects: sessionProjects,
+			folderScope: folderScope.resolve,
+			git: gitService,
 		}),
 		catalog: new ServerFileCatalogAdapter({
 			serverId,
