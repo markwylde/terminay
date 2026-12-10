@@ -609,6 +609,9 @@ export class ServerFileAdapter {
 	}
 	private editRequest(request: CommandRequest): FileEditRequest {
 		const payload = objectPayload(request.envelope.payload);
+		// The draft travels in the body (ADR-0193); naming it twice is ambiguous.
+		if (request.body.byteLength > 0 && payload.text !== undefined)
+			throw invalidRequest('draft text must not be in both payload and body');
 		return {
 			authorization: this.authorization(request),
 			sessionId: stringField(payload, 'sessionId'),

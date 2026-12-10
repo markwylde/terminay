@@ -1,5 +1,7 @@
 import {
 	LANGUAGE_CAPABILITY,
+	LANGUAGE_INLINE_PAYLOAD_BYTES,
+	encodeCanonicalJson,
 	LANGUAGE_OPERATIONS,
 	type LanguageCapabilitiesDto,
 	type LanguageCompletionResultDto,
@@ -17,7 +19,7 @@ import {
 	parseLanguageHoverResultDto,
 } from "@terminay/protocol";
 import type { QueryOptions } from "./types.js";
-import type { QueryCommandTransport } from "./queryCommand.js";
+import type { BinaryCommandTransport, QueryCommandTransport } from "./queryCommand.js";
 
 export { LANGUAGE_CAPABILITY, LANGUAGE_OPERATIONS };
 
@@ -39,11 +41,27 @@ export class LanguageClient {
 	}
 
 	async openDocument(request: LanguageDocumentOpenRequest): Promise<void> {
-		await this.transport.command(LANGUAGE_OPERATIONS.documentOpen, { ...request });
+		await this.sendDocument(LANGUAGE_OPERATIONS.documentOpen, request);
 	}
 
 	async changeDocument(request: LanguageDocumentChangeRequest): Promise<void> {
-		await this.transport.command(LANGUAGE_OPERATIONS.documentChange, { ...request });
+		await this.sendDocument(LANGUAGE_OPERATIONS.documentChange, request);
+	}
+
+	/** Text that would not fit the frame header travels in the command body
+	 * (ADR-0193). Everything that fits, measured as the escaped JSON the header
+	 * carries, stays in `text`, which older servers also read. */
+	private async sendDocument(operation: string, request: LanguageDocumentOpenRequest | LanguageDocumentChangeRequest): Promise<void> {
+		const { text, ...metadata } = request;
+		const inline = { ...metadata, text };
+		const binary = this.transport as Partial<BinaryCommandTransport>;
+		// Every UTF-16 unit takes at least one byte of JSON, so long text cannot fit.
+		const tooLarge = text.length > LANGUAGE_INLINE_PAYLOAD_BYTES || encodeCanonicalJson(inline).byteLength > LANGUAGE_INLINE_PAYLOAD_BYTES;
+		if (typeof binary.commandWithBody === "function" && tooLarge) {
+			await binary.commandWithBody(operation, { ...metadata }, new TextEncoder().encode(text));
+			return;
+		}
+		await this.transport.command(operation, inline);
 	}
 
 	async closeDocument(ref: LanguageDocumentRef): Promise<void> {
