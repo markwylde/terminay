@@ -1419,7 +1419,11 @@ test('6.1 recovering a per-minute cron after a long outage does not walk every m
 		Intl.DateTimeFormat.prototype.formatToParts = original;
 	}
 	const recovered = second.bots.trigger(second.bot.id, trigger.id);
-	assert.equal(recovered.missedCount, 1_000, 'a day of per-minute misses is capped at the bound');
+	assert.equal(
+		recovered.missedCount,
+		1_000,
+		'a day of per-minute misses is capped at the bound',
+	);
 	assert.equal(recovered.missedLatest, start + 24 * HOUR);
 	assert.ok(
 		calls < 200_000,
@@ -1973,14 +1977,19 @@ test('a startup failure reason over 1 KiB fails the firing instead of wedging th
 	// The adapter check appends up to 1 KiB of stderr after its own prefix.
 	const failure = adapterCheckFailure(
 		new Error('adapter exited'),
-		`Traceback (most recent call last):\n${'  File "adapter.py", line 1\n'.repeat(40)}`.slice(0, 1024),
+		`Traceback (most recent call last):\n${'  File "adapter.py", line 1\n'.repeat(40)}`.slice(
+			0,
+			1024,
+		),
 	);
 	assert.ok(Buffer.byteLength(failure.message) > 1024);
 	r.failures.prepare = failure;
 	const trigger = r.triggers.create(r.bot.id, draft());
 	await r.triggers.runNow(r.bot.id, trigger.id);
 	await settle(r);
-	const firing = r.triggers.firings(r.bot.id).find((f) => f.origin === 'run-now');
+	const firing = r.triggers
+		.firings(r.bot.id)
+		.find((f) => f.origin === 'run-now');
 	const execution = r.sessions.get(firing.sessionId);
 	assert.equal(execution.state, 'failed');
 	assert.equal(execution.reason, failure.message);
@@ -2017,16 +2026,20 @@ test('every firing write bounds its reason; a stored oversized reason is still r
 		sessionId: null,
 		reason,
 	});
-	const ids = ['a', 'b', 'c', 'd', 'e'].map((c) => c.repeat(24));
-	// '€' is three bytes: 1023 bytes of 'x' put it across the 1 KiB boundary.
+	// '€' is three bytes and '😀' four: each starts just before the 1 KiB boundary.
 	const cases = [
 		['y'.repeat(2048), 'y'.repeat(1024)],
 		[`${'x'.repeat(1023)}€tail`, 'x'.repeat(1023)],
+		[`${'x'.repeat(1022)}😀tail`, 'x'.repeat(1022)],
 		['   \n\t', null],
 		['', null],
+		['\0\0', null],
+		[`${' '.repeat(1024)}tail`, null],
 		['bad\0reason', 'badreason'],
 	];
-	cases.forEach(([reason], i) => r.bots.putFiring(firing(ids[i], reason)));
+	const ids = cases.map((_, i) => String(i).padStart(24, '0'));
+	for (const [i, [reason]] of cases.entries())
+		r.bots.putFiring(firing(ids[i], reason));
 	const stored = new BotStore(join(r.root, 'bots.json')).firings(r.bot.id);
 	cases.forEach(([, expected], i) => {
 		const f = stored.find((x) => x.id === ids[i]);
@@ -2040,24 +2053,21 @@ test('every firing write bounds its reason; a stored oversized reason is still r
 		() => r.bots.putFiring(firing(ids[0], 42)),
 		/invalid firing reason/,
 	);
+	// Loading is not bounded: a stored oversized reason is a corrupt file.
 	const path = join(r.root, 'bots.json');
 	const data = JSON.parse(readFileSync(path, 'utf8'));
 	data.firings[0].reason = 'z'.repeat(2048);
 	writeFileSync(path, JSON.stringify(data));
-	let loaded;
-	try {
-		loaded = new BotStore(path).firings(r.bot.id);
-	} catch {
-		loaded = [];
-	}
-	assert.ok(loaded.every((f) => f.reason !== 'z'.repeat(2048)));
+	rmSync(`${path}.previous`, { force: true });
+	assert.throws(() => new BotStore(path));
 });
 
 test('a running execution with a long reason rewrites its firing once (#1049)', async (t) => {
 	const r = await setup(t);
 	const trigger = r.triggers.create(r.bot.id, draft());
 	const started = await r.triggers.runNow(r.bot.id, trigger.id);
-	for (let i = 0; i < 50 && !r.clients.has(started.sessionId); i++) await flush();
+	for (let i = 0; i < 50 && !r.clients.has(started.sessionId); i++)
+		await flush();
 	assert.equal(r.sessions.get(started.sessionId).state, 'running');
 	const writes = [];
 	const put = r.bots.putFiring.bind(r.bots);
@@ -2078,54 +2088,95 @@ test('a running execution with a long reason rewrites its firing once (#1049)', 
 
 test('a firing update that fails is logged and does not fail its execution (#1049)', async (t) => {
 	const r = await setup(t);
-	const trigger = r.triggers.create(r.bot.id, draft());
-	const started = await r.triggers.runNow(r.bot.id, trigger.id);
-	for (let i = 0; i < 50 && !r.clients.has(started.sessionId); i++) await flush();
-	const before = r.triggers.firings(r.bot.id).find((f) => f.id === started.id);
+	const first = r.triggers.create(r.bot.id, draft());
+	const second = r.triggers.create(r.bot.id, { ...draft(), name: 'Second' });
+	const a = await r.triggers.runNow(r.bot.id, first.id);
+	const b = await r.triggers.runNow(r.bot.id, second.id);
+	for (let i = 0; i < 50 && !r.clients.has(a.sessionId); i++) await flush();
+	const firingOf = (id) =>
+		r.triggers.firings(r.bot.id).find((f) => f.id === id);
+	const before = firingOf(a.id);
 	const logged = [];
 	t.mock.method(console, 'error', (line) => logged.push(String(line)));
 	const unhandled = [];
 	const onUnhandled = (e) => unhandled.push(e);
 	process.on('unhandledRejection', onUnhandled);
 	t.after(() => process.off('unhandledRejection', onUnhandled));
+	t.mock.timers.enable({ apis: ['setTimeout'] });
 	const put = r.bots.putFiring.bind(r.bots);
+	const broken = new Set([a.id, b.id]);
 	r.bots.putFiring = (f) => {
-		if (f.id === started.id) throw new Error('disk full');
+		if (broken.has(f.id)) throw new Error('disk full');
 		return put(f);
 	};
-	r.sessions.patch(started.sessionId, {
+	// The second firing falls behind, then is caught up by the same sync in
+	// which the first firing's write fails.
+	r.sessions.patch(b.sessionId, { reason: 'second reason' });
+	broken.delete(b.id);
+	r.sessions.patch(a.sessionId, {
 		state: 'failed',
 		reason: 'agent crashed',
 		endedAt: r.time.now,
 	});
 	await r.triggers.drain(r.bot.id);
 	await flush();
-	r.bots.putFiring = put;
-	const execution = r.sessions.get(started.sessionId);
+	const execution = r.sessions.get(a.sessionId);
 	assert.equal(execution.state, 'failed');
 	assert.equal(execution.reason, 'agent crashed');
-	assert.deepEqual(
-		r.triggers.firings(r.bot.id).find((f) => f.id === started.id),
-		before,
-	);
+	assert.deepEqual(firingOf(a.id), before);
+	assert.equal(firingOf(b.id).reason, 'second reason');
 	assert.ok(
 		logged.some(
 			(l) =>
 				l.includes('bot trigger firing update failed') &&
 				l.includes(`bot=${r.bot.id}`) &&
-				l.includes(`firing=${started.id}`) &&
+				l.includes(`firing=${a.id}`) &&
 				l.includes('disk full'),
 		),
 	);
 	assert.deepEqual(unhandled, []);
 	assert.equal(r.service.queue.blocked(r.bot.id), false);
-	// The next change syncs the firing.
-	r.sessions.patch(started.sessionId, { reason: 'agent crashed' });
-	r.sessions.commit(started.sessionId);
+	// The ended execution never changes again; the retry catches the firing up.
+	broken.clear();
+	t.mock.timers.tick(30_000);
+	assert.equal(firingOf(a.id).outcome, 'failed');
+	assert.equal(firingOf(a.id).reason, 'agent crashed');
+});
+
+test('a firing a failed sync left behind is caught up at start (#1049)', async (t) => {
+	const root = mkdtempSync(join(tmpdir(), 'bot-triggers-'));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const r = await setup(t, { root, keepRoot: true, autoComplete: true });
+	const trigger = r.triggers.create(r.bot.id, draft());
+	t.mock.method(console, 'error', () => {});
+	const put = r.bots.putFiring.bind(r.bots);
+	let failures = 0;
+	r.bots.putFiring = (f) => {
+		if (f.triggerId === trigger.id && f.outcome === 'completed') {
+			failures++;
+			throw new Error('disk full');
+		}
+		return put(f);
+	};
+	const started = await r.triggers.runNow(r.bot.id, trigger.id);
+	for (
+		let i = 0;
+		i < 50 && r.sessions.get(started.sessionId).state !== 'completed';
+		i++
+	)
+		await flush();
+	assert.equal(r.sessions.get(started.sessionId).state, 'completed');
+	assert.ok(failures > 0);
 	assert.equal(
 		r.triggers.firings(r.bot.id).find((f) => f.id === started.id).outcome,
-		'failed',
+		'running',
 	);
+	r.triggers.stop();
+	const again = await setup(t, { root, keepRoot: true });
+	const firing = again.triggers
+		.firings(again.bot.id)
+		.find((f) => f.id === started.id);
+	assert.equal(firing.outcome, 'completed');
 });
 
 function switchable() {
