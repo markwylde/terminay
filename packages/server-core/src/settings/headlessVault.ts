@@ -169,6 +169,10 @@ export class HeadlessPassphraseVaultAdapter implements SecretVaultAdapter {
 	private protectorKey: Buffer | undefined;
 	private unavailable = false;
 	private readonly now: () => number;
+	/** Settles when every mutation requested so far has settled; never rejects. */
+	private mutationTail: Promise<void> = Promise.resolve();
+	/** Incremented by every lock, so a mutation can tell a lock landed while it ran. */
+	private lockGeneration = 0;
 
 	private constructor(
 		private readonly serverId: string,
@@ -241,15 +245,25 @@ export class HeadlessPassphraseVaultAdapter implements SecretVaultAdapter {
 
 	async unlock(request: { readonly secret: Uint8Array }): Promise<void> {
 		if (this.unavailable) throw new HeadlessVaultError('vault unavailable');
-		if (!(request?.secret instanceof Uint8Array))
-			throw new TypeError('unlock secret must be bytes');
-		if (
-			request.secret.byteLength < HEADLESS_VAULT_MIN_PASSPHRASE_BYTES ||
-			request.secret.byteLength > MAX_VAULT_UNLOCK_BYTES
-		) {
-			throw new RangeError('unlock secret length is outside the policy');
-		}
+		assertUnlockSecret(request);
+		const generation = this.lockGeneration;
 		const passphrase = Buffer.from(request.secret);
+		return this.enqueue(async () => {
+			try {
+				await this.unlockWith(passphrase, generation);
+			} finally {
+				passphrase.fill(0);
+			}
+		});
+	}
+
+	/** `generation` is the lock generation when unlock was called: a lock at
+	 * any point after the call wins over this unlock. */
+	private async unlockWith(
+		passphrase: Buffer,
+		generation: number,
+	): Promise<void> {
+		this.assertNotLockedSince(generation);
 		let candidateKey: Buffer | undefined;
 		let candidateProtectorKey: Buffer | undefined;
 		try {
@@ -258,6 +272,8 @@ export class HeadlessPassphraseVaultAdapter implements SecretVaultAdapter {
 				const salt = randomBytes(SCRYPT.saltBytes);
 				try {
 					candidateProtectorKey = await deriveKey(passphrase, salt);
+					// Locked during the derivation: create nothing.
+					this.assertNotLockedSince(generation);
 					const wrapped = encryptAesGcm(
 						dataKey,
 						candidateProtectorKey,
@@ -291,6 +307,11 @@ export class HeadlessPassphraseVaultAdapter implements SecretVaultAdapter {
 				);
 				try {
 					candidateProtectorKey = await deriveKey(passphrase, salt);
+				} finally {
+					salt.fill(0);
+				}
+				this.assertNotLockedSince(generation);
+				try {
 					candidateKey = decryptAesGcm(
 						this.envelope.keyEnvelope,
 						candidateProtectorKey,
@@ -302,10 +323,10 @@ export class HeadlessPassphraseVaultAdapter implements SecretVaultAdapter {
 					candidateKey?.fill(0);
 					candidateKey = undefined;
 					throw new HeadlessVaultError('vault unlock failed');
-				} finally {
-					salt.fill(0);
 				}
 			}
+			// A lock that landed while this unlock ran wins: the keys are dropped.
+			this.assertNotLockedSince(generation);
 			this.dataEncryptionKey?.fill(0);
 			this.protectorKey?.fill(0);
 			this.dataEncryptionKey = candidateKey;
@@ -313,13 +334,13 @@ export class HeadlessPassphraseVaultAdapter implements SecretVaultAdapter {
 			candidateKey = undefined;
 			candidateProtectorKey = undefined;
 		} finally {
-			passphrase.fill(0);
 			candidateKey?.fill(0);
 			candidateProtectorKey?.fill(0);
 		}
 	}
 
 	lock(): void {
+		this.lockGeneration += 1;
 		this.dataEncryptionKey?.fill(0);
 		this.protectorKey?.fill(0);
 		this.dataEncryptionKey = undefined;
@@ -340,45 +361,59 @@ export class HeadlessPassphraseVaultAdapter implements SecretVaultAdapter {
 	}
 
 	async remove(id: ProtocolId): Promise<boolean> {
-		const key = this.requireKey();
-		const current = this.envelope;
-		if (!current) return false;
-		const index = current.entries.findIndex((entry) => entry.id === id);
-		if (index < 0) return false;
-		const entries = current.entries.slice();
-		entries.splice(index, 1);
-		const candidate = createEnvelope(
-			this.serverId,
-			current.keyEnvelope,
-			key,
-			entries,
-			current.revision + 1,
-		);
-		await this.persist(candidate);
-		this.envelope = candidate;
-		return true;
+		return this.enqueue(async () => {
+			const key = this.requireKey();
+			const current = this.envelope;
+			if (!current) return false;
+			const index = current.entries.findIndex((entry) => entry.id === id);
+			if (index < 0) return false;
+			const entries = current.entries.slice();
+			entries.splice(index, 1);
+			const candidate = createEnvelope(
+				this.serverId,
+				current.keyEnvelope,
+				key,
+				entries,
+				current.revision + 1,
+			);
+			await this.persist(candidate);
+			this.envelope = candidate;
+			return true;
+		});
 	}
 
 	/** Wraps the current data key under a new unlock secret. Entries are left
 	 * as they are; the old secret no longer unlocks the vault. */
 	async rewrap(request: { readonly secret: Uint8Array }): Promise<void> {
-		if (!(request?.secret instanceof Uint8Array))
-			throw new TypeError('unlock secret must be bytes');
-		if (
-			request.secret.byteLength < HEADLESS_VAULT_MIN_PASSPHRASE_BYTES ||
-			request.secret.byteLength > MAX_VAULT_UNLOCK_BYTES
-		)
-			throw new RangeError('unlock secret length is outside the policy');
+		assertUnlockSecret(request);
+		const generation = this.lockGeneration;
+		const passphrase = Buffer.from(request.secret);
+		return this.enqueue(async () => {
+			try {
+				await this.rewrapWith(passphrase, generation);
+			} finally {
+				passphrase.fill(0);
+			}
+		});
+	}
+
+	private async rewrapWith(
+		passphrase: Buffer,
+		generation: number,
+	): Promise<void> {
+		this.assertNotLockedSince(generation);
 		const dataKey = this.requireKey();
 		const current = this.envelope;
 		if (!current) throw new HeadlessVaultError('vault is locked');
 		if (current.revision >= HEADLESS_VAULT_MAX_REVISION)
 			throw new HeadlessVaultError('vault revision limit reached');
-		const passphrase = Buffer.from(request.secret);
 		const salt = randomBytes(SCRYPT.saltBytes);
 		let nextProtectorKey: Buffer | undefined;
 		try {
 			nextProtectorKey = await deriveKey(passphrase, salt);
+			// A lock during the derivation zeroized dataKey in place; nothing may
+			// be built from it.
+			this.assertNotLockedSince(generation);
 			const usedNonces = new Set(current.entries.map((entry) => entry.nonce));
 			const wrapped = encryptAesGcm(
 				dataKey,
@@ -403,6 +438,7 @@ export class HeadlessPassphraseVaultAdapter implements SecretVaultAdapter {
 			);
 			await this.persist(candidate);
 			this.envelope = candidate;
+			this.assertNotLockedSince(generation);
 			this.protectorKey?.fill(0);
 			this.protectorKey = nextProtectorKey;
 			nextProtectorKey = undefined;
@@ -411,7 +447,6 @@ export class HeadlessPassphraseVaultAdapter implements SecretVaultAdapter {
 				? error
 				: new HeadlessVaultError();
 		} finally {
-			passphrase.fill(0);
 			salt.fill(0);
 			nextProtectorKey?.fill(0);
 		}
@@ -419,6 +454,12 @@ export class HeadlessPassphraseVaultAdapter implements SecretVaultAdapter {
 
 	/** Re-encrypts every entry under a fresh data key and refreshes its wrapped key. */
 	async rotate(): Promise<void> {
+		const generation = this.lockGeneration;
+		return this.enqueue(() => this.rotateNow(generation));
+	}
+
+	private async rotateNow(generation: number): Promise<void> {
+		this.assertNotLockedSince(generation);
 		const currentKey = this.requireKey();
 		const protectorKey = this.protectorKey;
 		if (!protectorKey || !this.envelope)
@@ -472,9 +513,12 @@ export class HeadlessPassphraseVaultAdapter implements SecretVaultAdapter {
 				usedNonces,
 			);
 			await this.persist(candidate);
-			currentKey.fill(0);
-			this.dataEncryptionKey = nextKey;
 			this.envelope = candidate;
+			currentKey.fill(0);
+			// A lock during the write keeps the vault locked: the persisted
+			// envelope stays, but the new key is not installed.
+			if (generation === this.lockGeneration) this.dataEncryptionKey = nextKey;
+			else nextKey.fill(0);
 		} catch (error) {
 			nextKey.fill(0);
 			throw error instanceof HeadlessVaultError
@@ -499,6 +543,23 @@ export class HeadlessPassphraseVaultAdapter implements SecretVaultAdapter {
 		}
 	}
 
+	/** Runs mutations one at a time, in call order. A task reads the envelope
+	 * and keys only once it starts, and its failure reaches only its caller.
+	 * Nothing a task awaits may wait on another mutation of this adapter. */
+	private enqueue<T>(task: () => Promise<T>): Promise<T> {
+		const run = this.mutationTail.then(task);
+		this.mutationTail = run.then(
+			() => undefined,
+			() => undefined,
+		);
+		return run;
+	}
+
+	private assertNotLockedSince(generation: number): void {
+		if (generation !== this.lockGeneration)
+			throw new HeadlessVaultError('vault is locked');
+	}
+
 	private requireKey(): Buffer {
 		if (this.unavailable) throw new HeadlessVaultError('vault unavailable');
 		if (!this.dataEncryptionKey)
@@ -514,7 +575,7 @@ export class HeadlessPassphraseVaultAdapter implements SecretVaultAdapter {
 		input: VaultSecretInput,
 		replace: boolean,
 	): Promise<SecretReference> {
-		const key = this.requireKey();
+		if (this.unavailable) throw new HeadlessVaultError('vault unavailable');
 		if (typeof input?.id !== 'string' || !VAULT_ID_PATTERN.test(input.id))
 			throw new TypeError('vault secret id is invalid');
 		if (
@@ -522,55 +583,60 @@ export class HeadlessPassphraseVaultAdapter implements SecretVaultAdapter {
 			input.value.byteLength > MAX_VAULT_SECRET_BYTES
 		)
 			throw new RangeError('secret exceeds the limit');
-		const current = this.envelope;
-		if (!current) throw new HeadlessVaultError('vault is locked');
-		const index = current.entries.findIndex((entry) => entry.id === input.id);
-		if (!replace && index >= 0)
-			throw new HeadlessVaultError('secret already exists');
-		if (replace && index < 0) throw new HeadlessVaultError('missing secret');
 		const label = input.label ?? '';
 		if (
 			typeof label !== 'string' ||
 			textEncoder.encode(label).byteLength > MAX_VAULT_LABEL_BYTES
 		)
 			throw new RangeError('secret label exceeds the limit');
+		const id = input.id;
 		const plaintext = Buffer.from(input.value);
-		try {
-			const usedNonces = new Set(current.entries.map((entry) => entry.nonce));
-			usedNonces.add(current.manifest.nonce);
-			const entry: EnvelopeEntry = {
-				id: input.id,
-				label,
-				version: 1,
-				updatedAt: Math.max(0, Math.floor(this.now())),
-				...encryptAesGcm(
-					plaintext,
+		return this.enqueue(async () => {
+			try {
+				const key = this.requireKey();
+				const current = this.envelope;
+				if (!current) throw new HeadlessVaultError('vault is locked');
+				const index = current.entries.findIndex((entry) => entry.id === id);
+				if (!replace && index >= 0)
+					throw new HeadlessVaultError('secret already exists');
+				if (replace && index < 0)
+					throw new HeadlessVaultError('missing secret');
+				const usedNonces = new Set(current.entries.map((entry) => entry.nonce));
+				usedNonces.add(current.manifest.nonce);
+				const entry: EnvelopeEntry = {
+					id,
+					label,
+					version: 1,
+					updatedAt: Math.max(0, Math.floor(this.now())),
+					...encryptAesGcm(
+						plaintext,
+						key,
+						entryAad(this.serverId, id),
+						usedNonces,
+					),
+				};
+				const entries = current.entries.slice();
+				if (replace) entries[index] = entry;
+				else {
+					if (entries.length >= HEADLESS_VAULT_MAX_ENTRIES)
+						throw new RangeError('vault entry count exceeds the limit');
+					entries.push(entry);
+				}
+				const candidate = createEnvelope(
+					this.serverId,
+					current.keyEnvelope,
 					key,
-					entryAad(this.serverId, input.id),
+					entries,
+					current.revision + 1,
 					usedNonces,
-				),
-			};
-			const entries = current.entries.slice();
-			if (replace) entries[index] = entry;
-			else {
-				if (entries.length >= HEADLESS_VAULT_MAX_ENTRIES)
-					throw new RangeError('vault entry count exceeds the limit');
-				entries.push(entry);
+				);
+				await this.persist(candidate);
+				this.envelope = candidate;
+				return toReference(entry);
+			} finally {
+				plaintext.fill(0);
 			}
-			const candidate = createEnvelope(
-				this.serverId,
-				current.keyEnvelope,
-				key,
-				entries,
-				current.revision + 1,
-				usedNonces,
-			);
-			await this.persist(candidate);
-			this.envelope = candidate;
-			return toReference(entry);
-		} finally {
-			plaintext.fill(0);
-		}
+		});
 	}
 
 	private async persist(candidate: VaultEnvelope): Promise<void> {
@@ -583,6 +649,16 @@ export class HeadlessPassphraseVaultAdapter implements SecretVaultAdapter {
 			throw new HeadlessVaultError('vault storage write failed');
 		}
 	}
+}
+
+function assertUnlockSecret(request: { readonly secret: Uint8Array }): void {
+	if (!(request?.secret instanceof Uint8Array))
+		throw new TypeError('unlock secret must be bytes');
+	if (
+		request.secret.byteLength < HEADLESS_VAULT_MIN_PASSPHRASE_BYTES ||
+		request.secret.byteLength > MAX_VAULT_UNLOCK_BYTES
+	)
+		throw new RangeError('unlock secret length is outside the policy');
 }
 
 function assertServerId(serverId: string): void {
