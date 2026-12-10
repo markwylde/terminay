@@ -1,0 +1,21 @@
+# ADR Review Manifest
+
+## ADR Review Completed
+
+- Date: 2026-12-10
+- Reviewer: Claude (agent)
+- Change: bot-chat-sends-at-once
+
+## In-Force ADR Context Reviewed
+
+- openspec/adr/0093-bots-communicate-through-a-durable-message-log.md - the log is server-owned; the client only shows unsent entries until the server's stored message replaces them.
+- openspec/adr/0135-bot-message-threads-live-in-the-message-log.md - replies are posted with the thread's root; the outbox keeps each entry's thread fixed at send time.
+- openspec/adr/0134-a-bots-terminay-actions-are-recorded-by-the-server-in-its-message-log.md - no effect; recorded actions are not posts.
+
+## Repository-Level ADRs Created
+
+- None: no major durable architectural decisions were introduced by this change. The outbox is a UI presentation of the existing idempotent post; it adds no protocol, storage or authority commitment.
+
+## Notes
+
+- Considered recording "stored messages echo the idempotency key" as a protocol decision; rejected for now (see design.md).
