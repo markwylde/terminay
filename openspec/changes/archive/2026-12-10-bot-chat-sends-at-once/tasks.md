@@ -27,4 +27,4 @@
 
 - [x] 5.1 Build workspace dependencies (`npm run build:shared`, design-system and protocol), then `npm run lint`, `npx tsc --noEmit`, `npm run typecheck:workspaces`, `npm run test:workspace-models`, `npm run test:bots-ui`, `npm run test:ui-adherence`, `npm run check:ui`, `openspec validate bot-chat-sends-at-once` and `openspec validate --all` (no new failures). Verified: all pass.
 - [x] 5.2 Capture screenshots of the sending, failed (with Retry) and sent states with `BOTS_UI_SCREENSHOTS`. Verified: images attached to the PR so they render inline.
-- [ ] 5.3 Read back every Gitea commit status on the PR head. Verified: each is `success` or `skipped`.
+- [x] 5.3 Read back every Gitea commit status on the PR head. Verified: each is `success` or `skipped`.
