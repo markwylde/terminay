@@ -305,6 +305,12 @@ function CanonicalFilePanel(
 	const hasAppliedDefaultModeRef = useRef(initialMode !== undefined);
 	const isMountedRef = useRef(true);
 	const skipNextMonacoContentLoadRef = useRef(false);
+	// The file info a save of this panel published. The editor already holds
+	// that content, and newer text may have been typed while the save was in
+	// flight, so the content load does not read it back.
+	const ownSaveFileInfoRef = useRef<FileInfo | null>(null);
+	// The text the Document autosave last sent to the file session.
+	const documentationSentTextRef = useRef<string | null>(null);
 	const monacoTransitionAbortRef = useRef<AbortController | null>(null);
 	const acknowledgedWatchRevisionRef = useRef<{
 		mtimeMs: number | null;
@@ -750,17 +756,36 @@ function CanonicalFilePanel(
 				'Save failed: disk bytes did not match the editor contents.',
 			);
 		}
-		if (payload.kind === 'text')
-			draftBufferRef.current.replaceText(payload.text);
-		else draftBufferRef.current.replaceBytes(payload.base64);
+		// The user may have typed while the save was in flight. What was saved
+		// becomes the base; the draft is kept, and stays dirty if it moved on.
+		if (modeRef.current === 'text') {
+			const latestText = currentTextGetterRef.current?.();
+			// The panel's `draftText` follows through the editor's own change
+			// event; writing it here would echo text back into the editor.
+			if (
+				latestText !== undefined &&
+				latestText !== draftBufferRef.current.getText()
+			)
+				draftBufferRef.current.setText(latestText);
+		}
+		draftBufferRef.current.markSaved(payload);
+		const dirty = draftBufferRef.current.isDirty();
 		acknowledgedWatchRevisionRef.current = {
 			mtimeMs: nextInfo.mtimeMs,
 			path: nextInfo.path,
 			size: nextInfo.size,
 		};
+		// The panel can stay dirty after its own save now, so a late or
+		// repeated watch event for this write must still read as its own.
+		documentationAcknowledgedWatchRevisionsRef.current =
+			retainDocumentationAcknowledgedRevision(
+				documentationAcknowledgedWatchRevisionsRef.current,
+				{ mtimeMs: nextInfo.mtimeMs, path: nextInfo.path, size: nextInfo.size },
+			);
+		ownSaveFileInfoRef.current = nextInfo;
 		setFileInfo(nextInfo);
-		setIsDirty(false);
-		sessionStoreRef.current?.setDirty(false);
+		setIsDirty(dirty);
+		sessionStoreRef.current?.setDirty(dirty);
 		conflictRef.current = false;
 		setConflict(false);
 		sessionStoreRef.current?.setConflict({ kind: 'none' });
@@ -791,6 +816,7 @@ function CanonicalFilePanel(
 			if (!saved.ok) { conflictRef.current = true; setConflict(true); throw new Error(saved.message); }
 			session.draftRevision = saved.draftRevision;
 			session.diskRevision = saved.diskRevision;
+			draftBufferRef.current.markSaved({ kind: 'text', text });
 			const nextInfo = await fileGateway.getFileInfo(currentInfo.path);
 			documentationAcknowledgedWatchRevisionsRef.current =
 				retainDocumentationAcknowledgedRevision(
@@ -801,6 +827,7 @@ function CanonicalFilePanel(
 						size: nextInfo.size,
 					},
 				);
+			ownSaveFileInfoRef.current = nextInfo;
 			setFileInfo(nextInfo);
 			sessionStoreRef.current?.setFile(nextInfo);
 			documentationSaveInFlightRef.current = false;
@@ -819,8 +846,10 @@ function CanonicalFilePanel(
 					throw new Error('The file changed on disk while the document was saving.');
 				}
 			}
-			setIsDirty(false);
-			sessionStoreRef.current?.setDirty(false);
+			// Text typed while the save was in flight keeps the panel dirty.
+			const dirty = draftBufferRef.current.isDirty();
+			setIsDirty(dirty);
+			sessionStoreRef.current?.setDirty(dirty);
 			conflictRef.current = false;
 			setConflict(false);
 			sessionStoreRef.current?.setConflict({ kind: 'none' });
@@ -845,6 +874,10 @@ function CanonicalFilePanel(
 				const currentInfo = fileInfoRef.current;
 				if (!currentInfo) throw new Error('The document is no longer available.');
 				const relativePath = toProjectRelativePath(projectRoot, currentInfo.path);
+				// Recorded before any await: text typed while the session opens
+				// is newer than `text` and must not be overwritten by it.
+				draftBufferRef.current.setText(text);
+				documentationSentTextRef.current = text;
 				let session = documentationSessionRef.current;
 				if (session === undefined) {
 					const opened = await fileViewerClient.openFile(
@@ -858,7 +891,6 @@ function CanonicalFilePanel(
 					};
 					documentationSessionRef.current = session;
 				}
-				draftBufferRef.current.setText(text);
 				const edited = mutationState(
 					await fileViewerClient.editSession(
 						session.sessionId,
@@ -889,14 +921,30 @@ function CanonicalFilePanel(
 				}
 				session.draftRevision = saved.draftRevision;
 				session.diskRevision = saved.diskRevision;
+				const sentText = documentationSentTextRef.current;
+				if (sentText !== null)
+					draftBufferRef.current.markSaved({ kind: 'text', text: sentText });
 				const currentInfo = fileInfoRef.current;
 				if (currentInfo) {
 					const nextInfo = await fileGateway.getFileInfo(currentInfo.path);
+					documentationAcknowledgedWatchRevisionsRef.current =
+						retainDocumentationAcknowledgedRevision(
+							documentationAcknowledgedWatchRevisionsRef.current,
+							{
+								mtimeMs: nextInfo.mtimeMs,
+								path: nextInfo.path,
+								size: nextInfo.size,
+							},
+						);
+					ownSaveFileInfoRef.current = nextInfo;
 					setFileInfo(nextInfo);
 					sessionStoreRef.current?.setFile(nextInfo);
 				}
-				setIsDirty(false);
-				sessionStoreRef.current?.setDirty(false);
+				// Text typed while the save was in flight keeps the document
+				// dirty; the autosave saves it next.
+				const dirty = draftBufferRef.current.isDirty();
+				setIsDirty(dirty);
+				sessionStoreRef.current?.setDirty(dirty);
 				conflictRef.current = false;
 				setConflict(false);
 				sessionStoreRef.current?.setConflict({ kind: 'none' });
@@ -1118,6 +1166,9 @@ function CanonicalFilePanel(
 		let isMounted = true;
 
 		const loadContent = async () => {
+			// This panel's own save: the editor already holds what was saved,
+			// and possibly newer text typed while the save was in flight.
+			if (ownSaveFileInfoRef.current === fileInfo) return;
 			if (engine === 'monaco' && skipNextMonacoContentLoadRef.current) {
 				skipNextMonacoContentLoadRef.current = false;
 				return;
@@ -1140,19 +1191,28 @@ function CanonicalFilePanel(
 					return;
 				}
 
+				const draftBeforeRead = draftBufferRef.current.getRevision();
 				const text = await fileGateway.readFileText(fileInfo.path);
-				if (!isMounted) {
+				// A draft edited while the read was in flight is newer than it.
+				if (
+					!isMounted ||
+					draftBufferRef.current.getRevision() !== draftBeforeRead
+				) {
 					return;
 				}
 				setDraftText(text);
 				draftBufferRef.current.replaceText(text);
 			} else {
 				if (fileInfo.size <= LARGE_FILE_THRESHOLD_BYTES) {
+					const draftBeforeRead = draftBufferRef.current.getRevision();
 					const response = await fileGateway.readFileBytes(fileInfo.path, {
 						length: fileInfo.size,
 						offset: 0,
 					});
-					if (!isMounted) {
+					if (
+						!isMounted ||
+						draftBufferRef.current.getRevision() !== draftBeforeRead
+					) {
 						return;
 					}
 					draftBufferRef.current.replaceBytes(response.base64);

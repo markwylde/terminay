@@ -27,6 +27,9 @@ export function createFileDraftBuffer(options: {
   let draftText: string | null = options.text ?? null
   let initialBytes = options.base64 ? decodeBase64(options.base64) : null
   let draftBytes = initialBytes ? initialBytes.slice() : null
+  // Counts every change to the draft, so a caller can tell whether the draft
+  // changed across an await without comparing its content.
+  let revision = 0
 
   return {
     getBase64(): string {
@@ -60,6 +63,9 @@ export function createFileDraftBuffer(options: {
         text: draftText ?? '',
       }
     },
+    getRevision(): number {
+      return revision
+    },
     getText(): string {
       if (draftText !== null) {
         return draftText
@@ -88,8 +94,29 @@ export function createFileDraftBuffer(options: {
 
       return (draftText ?? '') !== (initialText ?? '')
     },
+    /**
+     * Make `payload` the content on disk without touching the draft. The
+     * draft may have moved on while the save was in flight; it then stays
+     * dirty against what was saved.
+     */
+    markSaved(payload: FileSavePayload) {
+      if (draftBytes) {
+        initialBytes =
+          payload.kind === 'binary'
+            ? decodeBase64(payload.base64)
+            : new TextEncoder().encode(payload.text)
+        initialText = null
+        return
+      }
+      initialText =
+        payload.kind === 'text'
+          ? payload.text
+          : new TextDecoder().decode(decodeBase64(payload.base64))
+      initialBytes = null
+    },
     replaceBytes(base64: string) {
       const next = decodeBase64(base64)
+      revision += 1
       initialBytes = next.slice()
       draftBytes = next.slice()
       draftText = null
@@ -99,12 +126,14 @@ export function createFileDraftBuffer(options: {
       this.replaceBytes(readResponse.base64)
     },
     replaceText(text: string) {
+      revision += 1
       initialText = text
       draftText = text
       initialBytes = null
       draftBytes = null
     },
     setByte(offset: number, value: number) {
+      revision += 1
       if (!draftBytes) {
         const encoder = new TextEncoder()
         draftBytes = encoder.encode(draftText ?? '')
@@ -118,6 +147,8 @@ export function createFileDraftBuffer(options: {
       }
     },
     setText(text: string) {
+      // Writing back the text it already holds is not a change.
+      if (draftBytes !== null || draftText !== text) revision += 1
       if (initialText === null && initialBytes) {
         initialText = new TextDecoder().decode(initialBytes)
       }
