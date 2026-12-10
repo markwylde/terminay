@@ -11,5 +11,5 @@
 
 ## 3. Check
 
-- [ ] 3.1 `npx turbo run build --filter=@terminay/server-core...`, then `timeout 1200 npm run test:ci -w @terminay/server-core`, `npm run lint`, and `npm run typecheck -w @terminay/server-core`. Verified: all exit 0.
+- [x] 3.1 `npx turbo run build --filter=@terminay/server-core...`, then `timeout 1200 npm run test:ci -w @terminay/server-core`, `npm run lint`, and `npm run typecheck -w @terminay/server-core`. Verified: all exit 0.
 - [ ] 3.2 `openspec validate oversized-checkpoint-stays-recoverable --strict` and `openspec validate --specs`; `openspec validate --all` reports no failure in this change. Verified: this change and all main specs valid.
