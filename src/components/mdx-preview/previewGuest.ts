@@ -34,13 +34,26 @@ export function classifyPreviewNavigation(
 	return { kind: 'blocked' };
 }
 
+/** A JSON string literal that is safe inside an inline <script>: `<` is
+ * escaped so the bundle can never close the element or open a comment. */
+function inlineScriptString(value: string): string {
+	return JSON.stringify(value)
+		.replaceAll('<', '\\u003c')
+		.replaceAll('\u2028', '\\u2028')
+		.replaceAll('\u2029', '\\u2029');
+}
+
+/** The guest receives the compiled bundle as text and mints its own blob URL.
+ * A blob URL minted by the host belongs to the host's origin, and a Desktop
+ * host served from `file://` hands the opaque sandbox a `blob:file:` URL that
+ * Chromium refuses to load as a local resource. */
 export function previewGuestDocument(
 	runtimeId: string,
-	source: string,
+	bundleSource: string,
 	storage: PreviewStorageSnapshot,
 ): string {
 	const id = JSON.stringify(runtimeId);
-	const url = JSON.stringify(source);
+	const bundle = inlineScriptString(bundleSource);
 	const snapshot = JSON.stringify(storage);
 	return `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; connect-src https: http:; img-src https: http: data: blob:; style-src 'unsafe-inline' https: http:; font-src https: http: data:; media-src https: http: blob:"><body><div id="root"></div><script>
 const id=${id};
@@ -87,7 +100,7 @@ const frame=document.createElement('iframe');
 frame.addEventListener('load',()=>{try{frame.contentWindow.location.replace('about:blank')}catch{}});
 send('ready');
 const script=document.createElement('script');
-script.src=${url};
+script.src=URL.createObjectURL(new Blob([${bundle}],{type:'text/javascript'}));
 script.type='text/javascript';
 script.onerror=()=>send('diagnostic',{message:'Preview bundle failed to load.'});
 document.body.append(script);

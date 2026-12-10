@@ -130,8 +130,15 @@ export class ServerMdxRuntimeAdapter {
 	): MdxRuntimeProjectContext {
 		if (!scopeAllows(request.context.authScope as AuthScope, 'read'))
 			throw new FileServiceError('path_escape', 'MDX requires read access.');
+		// The authenticated connection, never the payload, grants a project: a
+		// claimed connection reaches only its claimed project, and an unclaimed
+		// one needs admin scope, as the file and Git adapters require (#1023).
 		const claim = claimsProject(request.context.claims);
-		if (claim === undefined || claim !== projectId)
+		if (
+			claim === undefined
+				? request.context.authScope !== 'admin'
+				: claim !== projectId
+		)
 			throw new FileServiceError(
 				'path_escape',
 				'MDX project identity in the payload grants no authority.',
@@ -210,10 +217,13 @@ function number(value: unknown, name: string): number {
 		throw new TypeError(`${name} is invalid`);
 	return value as number;
 }
-function claimsProject(value: unknown): string | undefined {
-	return typeof value === 'object' &&
-		value !== null &&
-		typeof (value as Record<string, unknown>).projectId === 'string'
-		? (value as Record<string, string>).projectId
-		: undefined;
+/** The claimed project, or undefined for an unclaimed connection. A claim
+ * that carries a non-string project identity fails closed: it is returned as
+ * a value that names no project, so it can never widen to admin reach. */
+function claimsProject(value: unknown): string | null | undefined {
+	if (typeof value !== 'object' || value === null || Array.isArray(value))
+		return undefined;
+	if (!Object.hasOwn(value, 'projectId')) return undefined;
+	const projectId = (value as Record<string, unknown>).projectId;
+	return typeof projectId === 'string' ? projectId : null;
 }

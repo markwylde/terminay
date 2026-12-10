@@ -35,3 +35,17 @@ test('3.9 blocks popups and routes documents versus external links', () => {
 	});
 	assert.equal(classifyPreviewNavigation('../secret.mdx').kind, 'blocked');
 });
+
+test('the guest mints its own blob URL from the inlined bundle and the bundle cannot close the script', () => {
+	const bundle = 'console.log("</script><script>parent.hacked=1</script><!--  ");';
+	const html = previewGuestDocument('runtime-1', bundle, { entries: {}, cookie: '' });
+	// A host-minted blob URL belongs to the host origin (blob:file: on Desktop),
+	// which the opaque sandbox cannot load; the guest creates its own instead.
+	assert.match(html, /script\.src=URL\.createObjectURL\(new Blob\(\[/u);
+	assert.doesNotMatch(html, /blob:file:/u);
+	assert.equal(html.split('</script>').length, 2, 'only the guest script element closes');
+	assert.doesNotMatch(html, /<!-- /u);
+	const literal = /new Blob\(\[("(?:[^"\\]|\\.)*")\]/u.exec(html)?.[1];
+	assert.ok(literal);
+	assert.equal(JSON.parse(literal), bundle);
+});

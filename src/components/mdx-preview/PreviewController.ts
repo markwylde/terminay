@@ -95,19 +95,9 @@ export class PreviewController {
 		frame.setAttribute('sandbox', this.options.host.capability.sandbox);
 		const bundle = await this.materialize();
 		if (this.destroyed) return;
-		const createObjectURL =
-			this.options.createObjectURL ?? ((blob) => URL.createObjectURL(blob));
-		const copy = bundle.buffer.slice(
-			bundle.byteOffset,
-			bundle.byteOffset + bundle.byteLength,
-		) as ArrayBuffer;
-		const sourceUrl = createObjectURL(
-			new Blob([copy], { type: 'text/javascript' }),
-		);
-		this.objectUrls.push(sourceUrl);
 		frame.srcdoc = previewGuestDocument(
 			this.options.runtimeId,
-			sourceUrl,
+			new TextDecoder().decode(bundle),
 			this.options.storage.snapshot(this.options.storageKey),
 		);
 		this.watchReady();
