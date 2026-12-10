@@ -19,12 +19,12 @@
 ## 4. Existing tests and docs
 
 - [x] 4.1 Update `scripts/bots-ui.test.mjs`: `composer keeps a grown draft when posting fails` (now a failed row with an empty composer), the not-signed-in refusal (Open Sign-in on the failed row), and `a pending post preserves text typed for the next message` (wait for the message, not the button label). Verified: `npm run test:bots-ui` passes.
-- [ ] 4.2 Update `e2e/bots.spec.ts` where a refused send (long file name) kept the draft and files: expect the failed row, Discard it, and re-attach the image for the image-only send. Leave the not-signed-in e2e test as the accepted-post composer notice. Verified: `npm run test:e2e -- e2e/bots.spec.ts` passes in Docker.
+- [x] 4.2 Update `e2e/bots.spec.ts` where a refused send (long file name) kept the draft and files: expect the failed row, Discard it, and re-attach the image for the image-only send. Leave the not-signed-in e2e test as the accepted-post composer notice. Verified: `npm run test:e2e -- e2e/bots.spec.ts` passes in Docker.
 - [x] 4.3 Add bots UI tests: a failure does not hold up a later message; Retry waits behind a waiting message; Retry with an image reuses its token; Open Sign-in on a refused post; files-only send clears at once; a failed thread reply shows when its panel reopens; Clear chat discards a failed message. Verified: `npm run test:bots-ui` passes.
 - [x] 4.4 Update any user documentation that describes a failed send keeping the draft. Verified: `grep -rn "Posting…\|keeps the draft" docs src` finds no stale wording.
 
 ## 5. Checks
 
-- [ ] 5.1 Build workspace dependencies (`npm run build:shared`, design-system and protocol), then `npm run lint`, `npx tsc --noEmit`, `npm run typecheck:workspaces`, `npm run test:workspace-models`, `npm run test:bots-ui`, `npm run test:ui-adherence`, `npm run check:ui`, `openspec validate bot-chat-sends-at-once` and `openspec validate --all` (no new failures). Verified: all pass.
-- [ ] 5.2 Capture screenshots of the sending, failed (with Retry) and sent states with `BOTS_UI_SCREENSHOTS`. Verified: images attached to the PR so they render inline.
+- [x] 5.1 Build workspace dependencies (`npm run build:shared`, design-system and protocol), then `npm run lint`, `npx tsc --noEmit`, `npm run typecheck:workspaces`, `npm run test:workspace-models`, `npm run test:bots-ui`, `npm run test:ui-adherence`, `npm run check:ui`, `openspec validate bot-chat-sends-at-once` and `openspec validate --all` (no new failures). Verified: all pass.
+- [x] 5.2 Capture screenshots of the sending, failed (with Retry) and sent states with `BOTS_UI_SCREENSHOTS`. Verified: images attached to the PR so they render inline.
 - [ ] 5.3 Read back every Gitea commit status on the PR head. Verified: each is `success` or `skipped`.
