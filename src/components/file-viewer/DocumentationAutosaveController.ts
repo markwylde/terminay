@@ -82,12 +82,21 @@ export class DocumentationAutosaveController {
 		this.arm();
 	}
 
+	/**
+	 * Saves every pending edit, including one made while an earlier save was
+	 * in flight, and resolves once nothing is pending or a save has failed.
+	 */
 	async flush(): Promise<boolean> {
-		if (this.disposed) return this.state !== 'failed' && this.state !== 'conflict';
-		this.disarm();
-		if (this.pipeline !== undefined) return this.pipeline;
-		if (this.pendingText === undefined) return this.state !== 'failed' && this.state !== 'conflict';
-		return this.run();
+		for (;;) {
+			if (this.disposed) return this.state !== 'failed' && this.state !== 'conflict';
+			this.disarm();
+			if (this.pipeline !== undefined) {
+				if (!(await this.pipeline)) return false;
+				continue;
+			}
+			if (this.pendingText === undefined) return this.state !== 'failed' && this.state !== 'conflict';
+			if (!(await this.run())) return false;
+		}
 	}
 
 	resolveConflict(kind: 'reload' | 'keep-local', next?: DocumentationAutosaveRevision): void {
