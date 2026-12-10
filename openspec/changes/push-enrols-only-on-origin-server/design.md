@@ -49,9 +49,27 @@ the primary while the user works in an attached server is held, not live.
 - **A banner target opened elsewhere returns to the primary first.** The
   target is held, the window goes to the primary server and the target's
   project as a cross-server tab activation does, and the terminal is selected
-  once that project's inventory is present. A target whose project inventory
-  arrives without the terminal is dropped, as on the primary today. Leaving
-  the primary again drops a held target.
+  once the session server's collection holds the project and one of its
+  folders lists the terminal. Folders publish one at a time, so a held target
+  waits rather than being dropped when the first folder lacks it; it is
+  dropped when the window leaves the primary, or after 15 seconds. The
+  decision is a pure helper, `stepHeldNotificationTarget`, so it is tested
+  behaviourally.
+- **The count waits for the session server's collection.** Besides working
+  in the primary, `maySessionReportCount` requires every project in the
+  window's collection to be one of the primary's projection, so the render
+  that still holds an attached server's projects reports nothing.
+- **No surface reads the previous server's state for one render after a
+  switch.** The window's inventory lives in App state and survived a switch,
+  and the published-notifications snapshot was replaced only in an effect, so
+  the first render on the session server still held the attached server's
+  terminals and list. The inventory is now kept per server, and a folder's
+  workspace publishes into the server whose tree it was mounted in, including
+  the empty list it publishes on unmount. The snapshot is kept with the client
+  it was read from, and a snapshot from another client is never returned.
+  Alternative considered: wait a render, or for a fresh object, before
+  reporting. Rejected: it depends on effect order and on how fast each source
+  republishes, and a count could still be computed from mixed inputs.
 
 ## Security boundary
 
@@ -67,6 +85,8 @@ attached server. No new boundary is introduced.
   arrives. During a reconnect the registry keeps the old context until the
   replacement is ready, so the binding stays on the primary throughout and is
   rebound when its client changes.
-- The tests are source-wiring checks, as the file's existing App wiring test
-  is: App cannot be rendered in a `node --test` unit. `bindPushHost` itself
-  stays covered behaviourally.
+- App cannot be rendered in a `node --test` unit, so its wiring is checked
+  from source, as the file's existing App wiring test is. The decisions that
+  can go wrong across a switch, the held banner target and the count gate,
+  are pure helpers with behavioural tests, and `bindPushHost` stays covered
+  behaviourally.

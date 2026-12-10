@@ -31,6 +31,9 @@ are reachable only by that server's origin").
 - Opening a banner while an attached server's tab is active first returns the
   window to the primary server and selects the terminal there, never a
   terminal of the attached server.
+- After a switch, the window never reads the previous server's terminals or
+  published notifications as the new server's: the inventory is kept per
+  server and the published list is kept with the client it came from.
 - Tests in `scripts/push-host.test.mjs` assert each of these wirings.
 
 ## Capabilities
@@ -48,6 +51,8 @@ None.
 ## Impact
 
 - `src/App.tsx`: the push binding, the count report and the banner target read
-  the primary connection.
+  the primary connection; the inventory is kept per server.
+- `src/workspace/usePublishedNotifications.ts`: the snapshot is kept with its
+  client.
 - `scripts/push-host.test.mjs`: the reproduction test and wiring checks
   (already in `npm run smoke`).

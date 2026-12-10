@@ -4,8 +4,10 @@ import {
 	bindPushHost,
 	boundedNotificationCount,
 	findNotificationTargetPanel,
+	maySessionReportCount,
 	PUSH_OPERATIONS,
 	readSessionNotificationsHost,
+	stepHeldNotificationTarget,
 } from '../src/workspace/pushHost.ts';
 
 const settle = async () => {
@@ -219,79 +221,125 @@ test("a banner's target resolves to its terminal's panel, or to nothing", () => 
 	assert.equal(findNotificationTargetPanel(inventory, { projectId: 'elsewhere', sessionId: 'session-1' }), undefined);
 });
 
-test('the workspace wires the manager to the count, the enrolment, and the target', async () => {
+const readApp = async () => {
 	const { readFile } = await import('node:fs/promises');
-	const app = await readFile('src/App.tsx', 'utf8');
+	return readFile('src/App.tsx', 'utf8');
+};
+/** The text from `from` up to `to`, both of which must be present. */
+const between = (text, from, to) => {
+	const start = text.indexOf(from);
+	assert.notEqual(start, -1, `App.tsx contains ${from}`);
+	const end = text.indexOf(to, start);
+	assert.notEqual(end, -1, `App.tsx contains ${to} after ${from}`);
+	return text.slice(start, end);
+};
+
+test('the workspace wires the manager to the count, the enrolment, and the target', async () => {
+	const app = await readApp();
 	// The manager is told a count and nothing else.
 	assert.match(app, /sessionNotifications\?\.setNotificationCount\(\s*boundedNotificationCount\(notificationCount\),?\s*\)/);
 	// Enrolment and visibility are bound only for a server that pushes.
 	assert.match(app, /!serverPushes\s*\)\s*return;\s*return bindPushHost\(/);
 	// A target selects its panel the way a list row does, and only if it exists.
-	const target = app.slice(app.indexOf('const selectNotificationTarget ='), app.indexOf('const dismissAllNotifications'));
+	const target = between(app, 'sessionNotifications.subscribeNotificationTarget(', 'const dismissAllNotifications');
 	assert.match(target, /findNotificationTargetPanel\(/);
-	assert.match(target, /if \(panel === undefined\) return false;/);
-	assert.match(target, /activatePanelInProject\(panel\.projectId, panel\.panelId\)/);
+	assert.match(target, /if \(panel === undefined\) return;/);
+	assert.match(between(app, 'const selectNotificationPanel =', 'const sessionServerIdRef'), /activatePanelInProject\(projectId, panelId\)/);
 });
 
 test("push enrolment goes only to the session's own server, never the active tab's", async () => {
-	const { readFile } = await import('node:fs/promises');
-	const app = await readFile('src/App.tsx', 'utf8');
+	const app = await readApp();
 	// The window works in whichever server owns the active tab: clicking a tab
 	// of an attached server rebinds `currentServerId` to it.
-	const activate = app.slice(
-		app.indexOf('const activateComposedTab ='),
-		app.indexOf('const activateComposedTab =') + 1200,
+	assert.match(
+		between(app, 'const activateComposedTab =', 'activateProject(target.projectId);'),
+		/setRequestedServerId\(target\.serverId\)/,
 	);
-	assert.match(activate, /setRequestedServerId\(target\.serverId\)/);
-	// The push binding, from the connection it reads to the effect it starts.
-	const start = app.indexOf('const pushConnection =');
-	assert.notEqual(start, -1, 'App.tsx names the connection push is bound to');
-	const binding = app.slice(start, app.indexOf('return bindPushHost(', start));
 	// Server A's enrolment (routing id, key, token) belongs to A alone. With a
 	// tab of attached server B active, reading the active tab's server would
 	// send it to B and leave A without visibility updates.
+	const connection = between(app, 'const pushConnection =', '\n');
 	assert.doesNotMatch(
-		binding.slice(0, binding.indexOf('\n')),
+		connection,
 		/currentServerId|activeConnection|requestedServerId|terminalClientContext|byServerId/,
 		'push is bound to the active tab\'s server, not the session\'s own',
 	);
-	assert.match(binding, /const pushConnection = primaryClientContext \?\? primary\?\.context;/);
+	assert.match(connection, /const pushConnection = primaryClientContext \?\? primary\?\.context;/);
 	// Push is gated on the session server's own capability, and the effect
 	// depends only on it, so a tab switch neither re-enrols nor withdraws.
-	assert.match(binding, /const pushClient = pushConnection\?\.applicationClient;/);
-	assert.match(binding, /pushConnection\?\.serverCapabilities\?\.includes\(FEATURE_CAPABILITIES\.push\)/);
-	const effect = app.slice(app.indexOf('return bindPushHost(', start));
-	assert.match(
-		effect.slice(0, effect.indexOf('// Which project a terminal belongs to')),
-		/\}, \[pushClient, serverPushes, sessionNotifications\]\);/,
-	);
+	const binding = between(app, 'const pushClient =', '// Which project a terminal belongs to');
+	assert.match(binding, /^const pushClient = pushConnection\?\.applicationClient;/);
+	assert.match(binding, /const serverPushes =\s*pushConnection\?\.serverCapabilities\?\.includes\(FEATURE_CAPABILITIES\.push\)/);
+	assert.doesNotMatch(binding, /currentServerId|byServerId|terminalClientContext/);
+	assert.match(binding, /\}, \[pushClient, serverPushes, sessionNotifications\]\);/);
 });
 
 test("the manager's count is reported only while working in the session's own server", async () => {
-	const { readFile } = await import('node:fs/promises');
-	const app = await readFile('src/App.tsx', 'utf8');
-	assert.match(app, /const workingInSessionServer = currentServerId === sessionServerId;/);
-	const report = app.slice(app.indexOf('const workingInSessionServer ='), app.indexOf('const pushClient ='));
-	assert.match(report, /if \(!workingInSessionServer\) return;\s*sessionNotifications\?\.setNotificationCount\(/);
+	const app = await readApp();
+	const report = between(app, 'const sessionServerId =', 'const pushClient =');
+	assert.match(report, /pushConnection !== undefined && currentServerId === sessionServerId/);
+	assert.match(report, /maySessionReportCount\(\{/);
+	assert.match(report, /if \(!reportsSessionCount\) return;\s*sessionNotifications\?\.setNotificationCount\(/);
+});
+
+test('a count is reported only for the session server, never in the render that still holds another', () => {
+	const session = new Set(['a-1', 'a-2']);
+	// Working in an attached server.
+	assert.equal(maySessionReportCount({ workingInSessionServer: false, projectIds: ['a-1'], sessionProjectIds: session }), false);
+	// Back on the session server, but the collection is still the other one's.
+	assert.equal(maySessionReportCount({ workingInSessionServer: true, projectIds: ['b-1'], sessionProjectIds: session }), false);
+	assert.equal(maySessionReportCount({ workingInSessionServer: true, projectIds: ['a-1', 'b-1'], sessionProjectIds: session }), false);
+	// The session server's own collection, or one with no projection to check.
+	assert.equal(maySessionReportCount({ workingInSessionServer: true, projectIds: ['a-1', 'a-2'], sessionProjectIds: session }), true);
+	assert.equal(maySessionReportCount({ workingInSessionServer: true, projectIds: [], sessionProjectIds: session }), true);
+	assert.equal(maySessionReportCount({ workingInSessionServer: true, projectIds: ['x'], sessionProjectIds: undefined }), true);
 });
 
 test("a banner is resolved among the session server's terminals only", async () => {
-	const { readFile } = await import('node:fs/promises');
-	const app = await readFile('src/App.tsx', 'utf8');
-	const handler = app.slice(
-		app.indexOf('sessionNotifications.subscribeNotificationTarget('),
-		app.indexOf('const dismissAllNotifications'),
-	);
+	const app = await readApp();
+	const handler = between(app, 'sessionNotifications.subscribeNotificationTarget(', 'const dismissAllNotifications');
 	// Elsewhere, the window returns to the session's server before any lookup.
 	assert.match(handler, /if \(workingInSessionServerRef\.current\) \{/);
-	assert.match(handler, /serverId: sessionServerId,\s*projectId: target\.projectId,/);
+	assert.match(handler, /serverId: sessionServerIdRef\.current,\s*projectId: target\.projectId,/);
 	assert.match(handler, /setRequestedServerId\(undefined\);/);
-	// A held target is dropped if the window leaves the session's server.
-	assert.match(handler, /if \(!workingInSessionServer\) \{\s*pendingNotificationTargetRef\.current = null;/);
-	// The lookup waits for that server's own collection to hold the project.
-	const select = app.slice(app.indexOf('const selectNotificationTarget ='), app.indexOf('sessionNotifications.subscribeNotificationTarget('));
-	assert.match(select, /projectsRef\.current\.some\(\(project\) => project\.id === target\.projectId\)/);
-	assert.match(select, /findNotificationTargetPanel\(inventory, target\)/);
+	// The held target is stepped against this server's collection and inventory.
+	assert.match(handler, /stepHeldNotificationTarget\(held, \{\s*now: Date\.now\(\),\s*workingInSessionServer,\s*projectIds,\s*inventoryByProject,\s*\}\)/);
+	assert.match(handler, /\[\s*inventoryByProject,\s*projectIds,\s*selectNotificationPanel,\s*workingInSessionServer,\s*\]/);
+});
+
+test('a held banner target waits for its terminal, selects it, or is dropped', () => {
+	const target = { projectId: 'project-1', sessionId: 'session-a' };
+	const held = { target, until: 1_000 };
+	const terminal = (folderPanel, sessionId) => ({
+		kind: 'terminal',
+		panelId: folderPanel,
+		projectId: 'project-1',
+		sessionId,
+	});
+	const state = (overrides = {}) => ({
+		now: 0,
+		workingInSessionServer: true,
+		projectIds: ['project-1'],
+		inventoryByProject: { 'project-1': [terminal('panel-a', 'session-a')] },
+		...overrides,
+	});
+	assert.deepEqual(stepHeldNotificationTarget(held, state()), {
+		kind: 'select',
+		projectId: 'project-1',
+		panelId: 'panel-a',
+	});
+	// Leaving the session's server, or running past the deadline, drops it.
+	assert.deepEqual(stepHeldNotificationTarget(held, state({ workingInSessionServer: false })), { kind: 'drop' });
+	assert.deepEqual(stepHeldNotificationTarget(held, state({ now: 1_001 })), { kind: 'drop' });
+	// The collection is not yet this server's: wait, even if an inventory with
+	// the same ids is present.
+	assert.deepEqual(stepHeldNotificationTarget(held, state({ projectIds: ['other'] })), { kind: 'wait' });
+	// One folder has published and the terminal is in another: wait for it.
+	assert.deepEqual(
+		stepHeldNotificationTarget(held, state({ inventoryByProject: { 'project-1': [terminal('panel-b', 'session-b')] } })),
+		{ kind: 'wait' },
+	);
+	assert.deepEqual(stepHeldNotificationTarget(held, state({ inventoryByProject: {} })), { kind: 'wait' });
 });
 
 test('the count handed to the manager is a whole number in range', () => {
@@ -330,4 +378,19 @@ test('the notifications surface is read only from a complete session host', () =
 		undefined,
 		'a partial surface is not used',
 	);
+});
+
+test("after a switch, no surface reads the previous server's notifications or terminals as this one's", async () => {
+	const { readFile } = await import('node:fs/promises');
+	const app = await readApp();
+	// The inventory is kept per server and read only for the working server;
+	// a folder publishes into the server whose tree it belongs to.
+	assert.match(app, /const inventoryByFolder = inventoryByServer\[currentServerId\] \?\? NO_FOLDER_INVENTORIES;/);
+	const publish = between(app, 'const updateWorkspaceInventory =', '/** Every attached server that serves automations');
+	assert.match(publish, /\[currentServerId\]: next/);
+	assert.match(publish, /\},\s*\[currentServerId\],\s*\);/);
+	// The published list is read with the client it came from, so the render
+	// that changes server never shows the previous server's list.
+	const hook = await readFile('src/workspace/usePublishedNotifications.ts', 'utf8');
+	assert.match(hook, /return read\.client === client \? read\.snapshot : client\?\.store\.snapshot;/);
 });
