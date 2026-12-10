@@ -334,6 +334,17 @@ function CanonicalFilePanel(
 		| undefined
 	>(undefined);
 	const documentationSessionRef = useRef<{ sessionId: string; diskRevision: number; draftRevision: number } | undefined>(undefined);
+	// Whether the panel's content has been read from disk. Until it has, the
+	// draft buffer is empty rather than the file, so nothing may be saved.
+	const [contentLoaded, setContentLoaded] = useState(false);
+	const contentLoadedRef = useRef(false);
+	// Bumped when the draft is replaced from disk, so the Document editor and
+	// its autosave start over instead of keeping the edits that were discarded.
+	const [documentEditorGeneration, setDocumentEditorGeneration] = useState(0);
+	const markContentLoaded = useCallback(() => {
+		contentLoadedRef.current = true;
+		setContentLoaded(true);
+	}, []);
 
 	const sessionStore = useMemo(
 		() =>
@@ -741,6 +752,8 @@ function CanonicalFilePanel(
 			await saveSparseDraft();
 			return true;
 		}
+		// Before the content has been read the draft is empty, not the file.
+		if (!contentLoadedRef.current) return true;
 		if (modeRef.current === 'hex' && !isHexValidRef.current)
 			throw new Error('Fix invalid HEX byte values before saving.');
 		if (modeRef.current === 'text') {
@@ -895,6 +908,7 @@ function CanonicalFilePanel(
 			}
 			// Text typed while the save was in flight keeps the panel dirty.
 			const dirty = draftBufferRef.current.isDirty();
+			isDirtyRef.current = dirty;
 			setIsDirty(dirty);
 			sessionStoreRef.current?.setDirty(dirty);
 			conflictRef.current = false;
@@ -916,6 +930,8 @@ function CanonicalFilePanel(
 	const documentationAutosaveSession = useMemo<DocumentationAutosaveSession>(
 		() => ({
 			async edit(text, expectedDraftRevision) {
+				if (!contentLoadedRef.current)
+					throw new Error('The document has not finished loading.');
 				if (conflictRef.current)
 					throw new Error('Choose Reload from disk or Keep local edits before saving.');
 				const currentInfo = fileInfoRef.current;
@@ -1003,6 +1019,7 @@ function CanonicalFilePanel(
 				// Text typed while the save was in flight keeps the document
 				// dirty; the autosave saves it next.
 				const dirty = draftBufferRef.current.isDirty();
+				isDirtyRef.current = dirty;
 				setIsDirty(dirty);
 				sessionStoreRef.current?.setDirty(dirty);
 				conflictRef.current = false;
@@ -1017,12 +1034,25 @@ function CanonicalFilePanel(
 
 	// A grant tab is never dirty, so its save has nothing to do.
 	const saveNothing = useCallback(async () => true, []);
+	// Closing the Document view, or its save shortcut, saves only what the user
+	// changed. Before the content has loaded the draft is not the file, so there
+	// is nothing to save. Otherwise every pending autosave reaches disk first;
+	// what is still unsaved after that (edits carried over from Text or HEX,
+	// which the editor never saw) is saved whole.
+	const saveDocumentationEdits = useCallback(async (): Promise<boolean> => {
+		if (!contentLoadedRef.current) return true;
+		const flush = documentFlushRef.current;
+		if (flush !== undefined && !(await flush()))
+			throw new Error('The document could not be saved. The editor shows why.');
+		if (!isDirtyRef.current) return true;
+		return saveDocumentationDraft();
+	}, [saveDocumentationDraft]);
 	useFilePanelSaveRegistration(
 		props.api.id,
 		readOnly
 			? saveNothing
 			: mode === 'document'
-				? saveDocumentationDraft
+				? saveDocumentationEdits
 				: saveCurrentFile,
 		!readOnly && mode === 'document',
 	);
@@ -1071,6 +1101,7 @@ function CanonicalFilePanel(
 		setDraftText(projectedText);
 		setIsDirty(projectedDraft.dirty);
 		sessionStoreRef.current?.setDirty(projectedDraft.dirty);
+		markContentLoaded();
 		skipNextMonacoContentLoadRef.current = true;
 		engineRef.current = 'monaco';
 		setEngine('monaco');
@@ -1078,6 +1109,7 @@ function CanonicalFilePanel(
 	}, [
 		contentFileViewerClient,
 		fileGateway,
+		markContentLoaded,
 		projectRoot,
 		terminalClientContext.projectId,
 	]);
@@ -1273,6 +1305,7 @@ function CanonicalFilePanel(
 				}
 				setDraftText(text);
 				draftBufferRef.current.replaceText(text);
+				markContentLoaded();
 			} else {
 				if (fileInfo.size <= LARGE_FILE_THRESHOLD_BYTES) {
 					const draftBeforeRead = draftBufferRef.current.getRevision();
@@ -1287,15 +1320,17 @@ function CanonicalFilePanel(
 					}
 					draftBufferRef.current.replaceBytes(response.base64);
 					setHexDraftBase64(response.base64);
+					markContentLoaded();
 				}
 			}
 		};
 
 		void loadContent().catch((error: unknown) => {
 			// A grant can end while its tab is open (a reconnect, or an older
-			// grant evicted). Show the shared failure state rather than an empty
-			// view that looks like an empty file.
-			if (!isMounted || !readOnly) return;
+			// grant evicted), and a first read can fail. Show the shared failure
+			// state rather than an empty view that looks like an empty file. A
+			// later reload that fails keeps the content and draft already shown.
+			if (!isMounted || (!readOnly && contentLoadedRef.current)) return;
 			setFileInfo(null);
 			setLoadError(error instanceof Error ? error.message : String(error));
 		});
@@ -1303,7 +1338,7 @@ function CanonicalFilePanel(
 		return () => {
 			isMounted = false;
 		};
-	}, [engine, fileGateway, fileInfo, readOnly, showEngineChoice]);
+	}, [engine, fileGateway, fileInfo, markContentLoaded, readOnly, showEngineChoice]);
 
 	useEffect(() => {
 		if (
@@ -1480,6 +1515,7 @@ function CanonicalFilePanel(
 		setDraftText(text);
 		draftBufferRef.current.setText(text);
 		const dirty = draftBufferRef.current.isDirty();
+		isDirtyRef.current = dirty;
 		setIsDirty(dirty);
 		sessionStoreRef.current?.setDirty(dirty);
 	}, []);
@@ -1663,7 +1699,9 @@ function CanonicalFilePanel(
 						if (!nextInfo.isBinary) {
 							setDraftText(await fileGateway.readFileText(nextInfo.path));
 						}
+						isDirtyRef.current = false;
 						setIsDirty(false);
+						setDocumentEditorGeneration((generation) => generation + 1);
 						conflictRef.current = false;
 						setConflict(false);
 						sessionStore?.setDirty(false);
@@ -1736,6 +1774,8 @@ function CanonicalFilePanel(
 			<div className="file-panel__body">
 				{effectiveMode === 'document' ? renderDocumentationSurface(
 					fileInfo,
+					contentLoaded,
+					documentEditorGeneration,
 					draftText,
 					handleDocumentationChange,
 					documentationAutosaveSession,
@@ -1896,6 +1936,8 @@ function readOnlyMode(
 
 function renderDocumentationSurface(
 	fileInfo: FileInfo,
+	contentLoaded: boolean,
+	editorGeneration: number,
 	draftText: string,
 	onChange: (value: string) => void,
 	autosaveSession: DocumentationAutosaveSession,
@@ -1926,9 +1968,12 @@ function renderDocumentationSurface(
 			</div>
 		);
 	}
+	// Nothing is editable until the document has been read: typing into an
+	// empty surface would be typing over a file that was never shown.
+	if (!contentLoaded) return <Placeholder rows={6} waitingFor="Loading file" />;
 	return (
 		<DocumentationEditor
-			key={fileInfo.path}
+			key={`${fileInfo.path}:${editorGeneration}`}
 			markdown={draftText}
 			onChange={onChange}
 			autosaveSession={autosaveSession}

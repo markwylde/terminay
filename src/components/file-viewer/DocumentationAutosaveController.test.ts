@@ -250,6 +250,65 @@ test('autosave uses the real file-session edit and save operations', async () =>
 	controller.dispose();
 });
 
+test('flush waits for an edit made while an earlier save was in flight', async () => {
+	const timers = new FakeTimers();
+	const events: string[] = [];
+	const gates: (() => void)[] = [];
+	const controller = new DocumentationAutosaveController(
+		session(async (text, draft) => {
+			await new Promise<void>((resolve) => gates.push(resolve));
+			events.push(`saved:${text}`);
+			return { draftRevision: draft + 1, diskRevision: 1 };
+		}),
+		() => {},
+		0,
+		1,
+		timers,
+	);
+	controller.changed('# One');
+	timers.tick(1_000);
+	await settle();
+	controller.changed('# One two');
+	const flushing = controller.flush().then((ok) => events.push(`flushed:${ok}`));
+	gates.shift()?.();
+	await settle();
+	gates.shift()?.();
+	await flushing;
+	// Closing disposes the editor as soon as flush resolves: the newer text
+	// must be on disk by then.
+	assert.deepEqual(events, ['saved:# One', 'saved:# One two', 'flushed:true']);
+	controller.dispose();
+});
+
+test('flush reports failure when the edit queued behind an in-flight save fails', async () => {
+	const timers = new FakeTimers();
+	const gates: (() => void)[] = [];
+	let calls = 0;
+	const controller = new DocumentationAutosaveController(
+		session(async (text, draft) => {
+			calls += 1;
+			await new Promise<void>((resolve) => gates.push(resolve));
+			if (calls === 2) throw new Error(`write failed: ${text}`);
+			return { draftRevision: draft + 1, diskRevision: 1 };
+		}),
+		() => {},
+		0,
+		1,
+		timers,
+	);
+	controller.changed('# One');
+	timers.tick(1_000);
+	await settle();
+	controller.changed('# One two');
+	const flushing = controller.flush();
+	gates.shift()?.();
+	await settle();
+	gates.shift()?.();
+	assert.equal(await flushing, false);
+	assert.equal(controller.currentState, 'failed');
+	controller.dispose();
+});
+
 test('keeping local edits resumes autosave from the server revisions', async () => {
 	const timers = new FakeTimers();
 	const edits: Array<number | undefined> = [];
