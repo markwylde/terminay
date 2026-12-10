@@ -1844,13 +1844,7 @@ button.file-kanban__card:hover {
 	flex-direction: column;
 }
 
-.file-diff-viewer {
-	overflow: hidden;
-}
-
-.file-hex-row,
-.file-diff-row,
-.file-diff-grid-row {
+.file-hex-row {
 	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
@@ -2027,11 +2021,6 @@ button.file-kanban__card:hover {
 	letter-spacing: 0.02em;
 }
 
-.file-diff-viewer--unified .file-diff-row,
-.file-diff-viewer--side-by-side .file-diff-grid-row {
-	border-bottom: 1px solid rgba(255, 255, 255, 0.03);
-}
-
 .file-diff-layout-toggle {
 	display: flex;
 	flex: 0 0 auto;
@@ -2042,52 +2031,6 @@ button.file-kanban__card:hover {
 	padding: 4px calc(var(--tds-g) - 12px);
 	border: 0;
 	border-bottom: 1px solid var(--tds-line);
-}
-
-.file-diff-viewer__viewport {
-	overflow-x: auto;
-}
-
-.file-diff-row {
-	display: grid;
-	grid-template-columns: 88px 28px minmax(0, 1fr);
-	min-height: 28px;
-}
-
-.file-diff-row--header {
-	display: flex;
-	align-items: center;
-	padding: 4px 16px;
-	color: #8dc8ff;
-	background: rgba(56, 139, 253, 0.12);
-	font-size: 12px;
-	font-weight: 600;
-	border-bottom: 1px solid rgba(56, 139, 253, 0.2);
-}
-
-.file-diff-row__numbers {
-	display: grid;
-	grid-template-columns: repeat(2, 1fr);
-	align-items: center;
-	padding: 0 10px;
-	color: rgba(220, 226, 240, 0.3);
-	font-size: 11px;
-	text-align: right;
-	border-right: 1px solid rgba(255, 255, 255, 0.04);
-}
-
-.file-diff-row__indicator {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	font-size: 14px;
-	font-weight: 700;
-	user-select: none;
-}
-
-.file-diff-row__content {
-	padding: 4px 12px;
-	white-space: pre;
 }
 
 .file-token--keyword {
@@ -2126,75 +2069,6 @@ button.file-kanban__card:hover {
 	color: rgba(220, 226, 240, 0.72);
 }
 
-.file-diff-grid-row {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-	min-height: 30px;
-}
-
-.file-diff-grid-row.file-diff-row--header {
-	display: flex;
-}
-
-.file-diff-side {
-	display: grid;
-	grid-template-columns: 52px 24px minmax(0, 1fr);
-	min-width: 0;
-	border-right: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-.file-diff-side__line-number {
-	padding: 5px 8px;
-	color: rgba(220, 226, 240, 0.42);
-	text-align: right;
-	user-select: none;
-}
-
-.file-diff-side__indicator {
-	padding: 5px 4px;
-	text-align: center;
-	user-select: none;
-}
-
-.file-diff-side__content {
-	min-width: 0;
-	overflow: hidden;
-	padding: 5px 8px;
-	white-space: pre;
-}
-
-.file-diff-side--added {
-	background: rgba(46, 160, 67, 0.12);
-}
-
-.file-diff-side--removed {
-	background: rgba(248, 81, 73, 0.14);
-}
-
-.file-diff-side--empty {
-	background: rgba(255, 255, 255, 0.015);
-}
-
-.file-diff-row--added {
-	background: rgba(46, 160, 67, 0.12);
-}
-
-.file-diff-row--added .file-diff-row__indicator {
-	color: #4cdba7;
-}
-
-.file-diff-row--removed {
-	background: rgba(248, 81, 73, 0.14);
-}
-
-.file-diff-row--removed .file-diff-row__indicator {
-	color: #ff8585;
-}
-
-.file-diff-row--context {
-	background: transparent;
-}
-
 .file-tab__dirty {
 	display: inline-flex;
 	align-items: center;
@@ -2215,9 +2089,6 @@ button.file-kanban__card:hover {
 		display: none;
 	}
 
-	.file-diff-grid-row {
-		grid-template-columns: 56px minmax(0, 1fr);
-	}
 
 }
 
@@ -2319,39 +2190,148 @@ button.file-kanban__card:hover {
 	color: rgba(220, 226, 240, 0.5);
 }
 
-.file-diff-viewer {
-	min-width: 0;
-	overflow: hidden;
-}
-
-.file-diff-virtual-surface {
-	position: relative;
-	flex: 1;
-	min-height: 0;
-	overflow: auto;
-	overflow-x: auto;
-}
-
-.file-diff-virtual-row {
-	position: absolute;
-	inset-inline: 0;
-	top: 0;
-	min-width: max-content;
-	cursor: default;
-	user-select: text;
-}
-
-.file-diff-grid-row {
-	display: grid;
-	grid-template-columns: minmax(440px, 1fr) minmax(440px, 1fr);
-	min-width: 880px;
-	min-height: 30px;
-}
-
 .file-hex-viewer__selection {
 	flex: 0 0 auto;
 	padding: 5px 16px;
 	border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 	color: rgba(220, 226, 240, 0.48);
 	font-size: 12px;
+}
+
+/*
+ * Diff. Every row is the width of the pane and long lines wrap inside their
+ * code column under a hanging indent (rule 61), so nothing scrolls sideways.
+ * DiffViewer.tsx sizes each row from the same gutter widths, line height and
+ * padding used here; change them together.
+ */
+.file-diff-viewer {
+	position: relative;
+	min-width: 0;
+	overflow: hidden;
+}
+
+.file-diff-viewer__viewport {
+	overflow-x: hidden;
+	font-family: var(--tds-mono);
+	font-variant-ligatures: none;
+	line-height: var(--file-diff-line-height);
+	tab-size: 8;
+}
+
+.file-diff-viewer__probe {
+	position: absolute;
+	visibility: hidden;
+	pointer-events: none;
+	font-family: var(--tds-mono);
+	font-variant-ligatures: none;
+	white-space: pre;
+}
+
+.file-diff-virtual-row {
+	cursor: default;
+	user-select: text;
+}
+
+.file-diff-row,
+.file-diff-grid-row {
+	min-height: 100%;
+	border-bottom: 1px solid color-mix(in srgb, var(--tds-line) 40%, transparent);
+}
+
+.file-diff-row {
+	display: grid;
+	grid-template-columns: 88px 28px minmax(0, 1fr);
+}
+
+.file-diff-grid-row {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.file-diff-row--header,
+.file-diff-grid-row.file-diff-row--header {
+	display: flex;
+	align-items: center;
+	height: var(--file-diff-header-height);
+	min-height: 0;
+	overflow: hidden;
+	padding: 0 var(--file-diff-code-padding-x);
+	color: var(--tds-accent);
+	background: color-mix(in srgb, var(--tds-accent) 12%, transparent);
+	font-size: var(--tds-size-small);
+	font-weight: 600;
+	white-space: pre;
+	text-overflow: ellipsis;
+	border-bottom: 1px solid color-mix(in srgb, var(--tds-accent) 20%, transparent);
+}
+
+.file-diff-row__numbers {
+	display: grid;
+	grid-template-columns: repeat(2, 1fr);
+	align-items: start;
+	padding: var(--file-diff-row-padding-y) 10px;
+	color: var(--tds-second);
+	font-size: var(--tds-size-small);
+	text-align: right;
+	user-select: none;
+	border-right: 1px solid color-mix(in srgb, var(--tds-line) 60%, transparent);
+}
+
+.file-diff-side {
+	display: grid;
+	grid-template-columns: 52px 24px minmax(0, 1fr);
+	min-width: 0;
+	border-right: 1px solid var(--tds-line);
+}
+
+.file-diff-side:last-child {
+	border-right-color: transparent;
+}
+
+.file-diff-side__line-number {
+	padding: var(--file-diff-row-padding-y) 8px;
+	color: var(--tds-second);
+	text-align: right;
+	user-select: none;
+}
+
+.file-diff-row__indicator,
+.file-diff-side__indicator {
+	padding: var(--file-diff-row-padding-y) 0;
+	text-align: center;
+	font-weight: 700;
+	user-select: none;
+}
+
+.file-diff-row__content,
+.file-diff-side__content {
+	min-width: 0;
+	padding: var(--file-diff-row-padding-y) var(--file-diff-code-padding-x);
+	font: inherit;
+	white-space: break-spaces;
+	word-break: break-all;
+}
+
+.file-diff-row--added,
+.file-diff-side--added {
+	background: var(--tds-added);
+}
+
+.file-diff-row--removed,
+.file-diff-side--removed {
+	background: var(--tds-removed);
+}
+
+.file-diff-row--added .file-diff-row__indicator,
+.file-diff-side--added .file-diff-side__indicator {
+	color: var(--tds-done);
+}
+
+.file-diff-row--removed .file-diff-row__indicator,
+.file-diff-side--removed .file-diff-side__indicator {
+	color: var(--tds-failed);
+}
+
+.file-diff-side--empty {
+	background: color-mix(in srgb, var(--tds-line) 25%, transparent);
 }
