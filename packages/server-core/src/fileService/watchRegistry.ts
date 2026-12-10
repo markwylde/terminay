@@ -366,6 +366,8 @@ export class FileWatchRegistry {
 		for (const subscriptionId of [...this.subscriptions.keys()])
 			this.unsubscribe(subscriptionId);
 		this.eventHistory.length = 0;
+		// Server-owned observers end with the registry; nothing is published after.
+		this.observers.clear();
 		this.recentFingerprints.clear();
 		this.fingerprintClearScheduled = false;
 	}

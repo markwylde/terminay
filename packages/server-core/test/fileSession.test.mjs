@@ -93,6 +93,8 @@ test("dirty external changes preserve the draft and require explicit keep-local 
   const storage = memoryStorage("one");
   const session = new FileSession("/project/file.txt", storage, { initialBytes: storage.bytes, initialMetadata: { size: 3 } });
   assert.equal(session.applyDraft(new TextEncoder().encode("local"), 0).ok, true);
+  // Another program rewrites the file, and the server observes it.
+  await storage.atomicWrite("/project/file.txt", new TextEncoder().encode("other"));
   session.observeDiskChange({ bytes: new TextEncoder().encode("other") });
   assert.equal(session.state.conflict, true);
   const blocked = await session.save({ expectedDiskRevision: 2, expectedDraftRevision: 1 });

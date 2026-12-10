@@ -828,6 +828,9 @@ export class ServerTerminalAuthority {
 			host: projectFileObservationHost,
 			folderScope: folders.observation.resolve,
 		});
+		// Open file sessions learn of external changes from the server's own
+		// watches (issue #1028). Closing the observations ends the subscription.
+		fileSessionAdapter.observeWatchEvents(fileObservations);
 		const fileCatalogOperations = fileCatalogAdapter.operations();
 		const documentationCatalogOperations =
 			documentationCatalogAdapter.operations();
@@ -2729,6 +2732,8 @@ function toPathStat(value: {
 	size: number;
 	mtimeMs: number;
 	mode: number;
+	dev: number;
+	ino: number;
 }) {
 	return {
 		isDirectory: value.isDirectory(),
@@ -2737,6 +2742,8 @@ function toPathStat(value: {
 		size: value.size,
 		mtimeMs: value.mtimeMs,
 		mode: value.mode,
+		// Opaque to clients; lets a save tell an atomic replacement apart.
+		identity: `${value.dev}:${value.ino}`,
 	};
 }
 

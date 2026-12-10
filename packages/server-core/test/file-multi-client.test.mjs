@@ -11,7 +11,13 @@ function memoryFile(initial = "base") {
     stat() { return { size: bytes.byteLength, identity: `disk-${bytes.byteLength}-${writes}` }; },
     atomicWrite(_path, next) { bytes = next.slice(); writes += 1; },
   };
-  return { storage, get bytes() { return bytes; }, get writes() { return writes; } };
+  return {
+    storage,
+    get bytes() { return bytes; },
+    get writes() { return writes; },
+    /** Another program replaces the file. */
+    replaceExternally(text) { bytes = new TextEncoder().encode(text); },
+  };
 }
 
 test("two clients share one canonical draft, observe conflicts, and save only after explicit keep-local", async () => {
@@ -32,7 +38,8 @@ test("two clients share one canonical draft, observe conflicts, and save only af
   assert.equal(staleEdit.error.code, "revision_conflict");
   assert.equal(second.metadata().draftRevision, 1);
 
-  first.observeDiskChange({ diskRevision: 2, bytes: new TextEncoder().encode("remote"), metadata: { size: 6, identity: "disk-2" } });
+  disk.replaceExternally("remote");
+  first.observeDiskChange({ diskRevision: 2, bytes: new TextEncoder().encode("remote"), metadata: disk.storage.stat() });
   watches.publish({ projectId: "project-a", resource: "file.txt", kind: "changed", revision: 2, metadata: { size: 6, identity: "opaque-watch-id" } });
   assert.equal((await watches.read(watchA.subscriptionId)).events[0].revision, 2);
   assert.equal((await watches.read(watchB.subscriptionId)).events[0].revision, 2);

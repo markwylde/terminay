@@ -3,11 +3,12 @@ import type {
   FileInfo,
   FileRangeRequest,
   FileReadResponse,
+  FileSaveBase,
   FileSavePayload,
   FileTextWindow,
   FileViewerGateway,
 } from '../../types/fileViewer'
-import { toGitFileDiff } from '../../types/fileViewer'
+import { FileSaveConflictError, toGitFileDiff } from '../../types/fileViewer'
 
 const MAX_READ_BYTES = 128 * 1024 * 1024
 const RANGE_BYTES = 1024 * 1024
@@ -108,11 +109,11 @@ export function createServerFileGateway(options: Readonly<{
       const lineCount = text.length === 0 ? 0 : text.split(/\r?\n/).length
       return { endLine: lineCount, lineEndOffset: range.offset + bytes.byteLength, lineStartOffset: range.offset, startLine: 0, text }
     },
-    async saveFile(path: string, payload: FileSavePayload): Promise<FileInfo> {
+    async saveFile(path: string, payload: FileSavePayload, base?: FileSaveBase): Promise<FileInfo> {
       if (payload.kind !== 'text') throw new Error('Server-backed binary saves are not available yet.')
       const session = await options.client.openFile(relative(path), options.projectId)
-      await options.client.editSession(session.sessionId, payload.text)
-      await options.client.saveSession(session.sessionId)
+      throwIfRefused(await options.client.editSession(session.sessionId, payload.text))
+      throwIfRefused(await options.client.saveSession(session.sessionId, undefined, undefined, base))
       return this.getFileInfo(path)
     },
     async unwatchFile(path) {
@@ -229,3 +230,13 @@ function joinBytes(chunks: readonly Uint8Array[]): Uint8Array {
 }
 function bytesToBase64(bytes: Uint8Array): string { let binary = ''; for (const byte of bytes) binary += String.fromCharCode(byte); return btoa(binary) }
 function base64ToBytes(value: string): Uint8Array { return Uint8Array.from(atob(value), (character) => character.charCodeAt(0)) }
+
+/** A file mutation the server refused is a failed save, never a silent one. A
+ * refusal because the file changed on disk is a conflict the panel shows. */
+function throwIfRefused(result: unknown): void {
+  if (typeof result !== 'object' || result === null || (result as { ok?: unknown }).ok !== false) return
+  const error = (result as { error?: { code?: unknown; message?: unknown } }).error
+  const message = typeof error?.message === 'string' ? error.message : 'The server refused the save.'
+  if (error?.code === 'save_precondition') throw new FileSaveConflictError(message)
+  throw new Error(message)
+}

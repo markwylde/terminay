@@ -101,7 +101,9 @@ test("catalog ignore patterns apply to directory entries and recursive search", 
 
 test("atomic save never mutates disk on failure and replaces once on success", async () => {
   const fixture = hardeningStorage();
-  const session = new FileSession("/project-real/file.txt", fixture.storage, { initialBytes: fixture.diskBytes, initialMetadata: { size: fixture.diskBytes.byteLength }, maxDraftBytes: 64 });
+  // The fixture's file.txt is the bytes it keeps outside its file map.
+  const storage = { ...fixture.storage, stat: () => ({ isFile: true, size: fixture.diskBytes.byteLength }) };
+  const session = new FileSession("/project-real/file.txt", storage, { initialBytes: fixture.diskBytes, initialMetadata: { size: fixture.diskBytes.byteLength }, maxDraftBytes: 64 });
   assert.equal(session.applyDraft(new TextEncoder().encode("replacement"), 0).ok, true);
   fixture.setAtomicWriteFailure(true);
   const failed = await session.save({ expectedDiskRevision: 1, expectedDraftRevision: 1 });

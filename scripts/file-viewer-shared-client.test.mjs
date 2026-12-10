@@ -169,6 +169,45 @@ test('connected FilePanel reads use canonical server paths and never preload fil
 	assert.equal(watchEvents[0]?.type, 'updated');
 });
 
+test('a server gateway save declares its base and reports a refused save as a conflict', async () => {
+	const saves = [];
+	let saveResult = { ok: true, value: {} };
+	const gateway = createServerFileGateway({
+		client: {
+			async openFile(relativePath) {
+				return { sessionId: `session:${relativePath}`, metadata: {} };
+			},
+			async editSession() {
+				return { ok: true, value: {} };
+			},
+			async saveSession(sessionId, diskRevision, draftRevision, base) {
+				saves.push([sessionId, diskRevision, draftRevision, base]);
+				return saveResult;
+			},
+			async getCapabilities(relativePath) {
+				return { relativePath, size: 4, mtimeMs: 7, previewKind: 'text', preferredMode: 'text', isBinary: false, isLargeFile: false, safePreview: true, canEditText: true, canEditHex: true, inspectedBytes: 4, inspectionTruncated: false };
+			},
+		},
+		projectId: 'project-a',
+		projectRoot: '/workspace/project-a',
+	});
+	const file = '/workspace/project-a/notes.txt';
+	const base = { mtimeMs: 5, size: 3 };
+	await gateway.saveFile(file, { kind: 'text', text: 'next' }, base);
+	assert.deepEqual(saves, [['session:notes.txt', undefined, undefined, base]]);
+
+	saveResult = { ok: false, error: { code: 'save_precondition', message: 'the file changed on disk' } };
+	await assert.rejects(
+		gateway.saveFile(file, { kind: 'text', text: 'next' }, base),
+		(error) => error.name === 'FileSaveConflictError' && error.message === 'the file changed on disk',
+	);
+	saveResult = { ok: false, error: { code: 'write_failed', message: 'disk full' } };
+	await assert.rejects(
+		gateway.saveFile(file, { kind: 'text', text: 'next' }, base),
+		(error) => error.name === 'Error' && error.message === 'disk full',
+	);
+});
+
 test('canonical Monaco handoff orders concurrent chunks and preserves split UTF-8 plus sparse overlays', async () => {
 	const boundary = 2 * 1024 * 1024;
 	const source = new Uint8Array(boundary + 32).fill('a'.charCodeAt(0));

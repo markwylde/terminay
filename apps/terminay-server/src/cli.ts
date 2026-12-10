@@ -1883,13 +1883,23 @@ function createDefaultProjectFileServices(
 		grants: terminalPathGrants,
 		storage,
 	});
+	const session = new ServerFileAdapter({
+		serverId,
+		projects: sessionProjects,
+		folderScope: folderScope.resolve,
+	});
+	const observations = new ServerFileObservationAdapter({
+		serverId,
+		host: observationHost,
+		folderScope: folderScope.resolve,
+		eventJournal,
+	});
+	// Open file sessions learn of external changes from the server's own
+	// watches (issue #1028). Closing the observations ends the subscription.
+	session.observeWatchEvents(observations);
 	return {
 		projects: sessionProjects,
-		session: new ServerFileAdapter({
-			serverId,
-			projects: sessionProjects,
-			folderScope: folderScope.resolve,
-		}),
+		session,
 		content: new ServerFileContentAdapter({
 			serverId,
 			projects: contentProjects,
@@ -1912,12 +1922,7 @@ function createDefaultProjectFileServices(
 			projects: documentationProjects,
 		}),
 		mdxRuntime,
-		observations: new ServerFileObservationAdapter({
-			serverId,
-			host: observationHost,
-			folderScope: folderScope.resolve,
-			eventJournal,
-		}),
+		observations,
 		releaseProject: (projectId) => {
 			mdxRuntime.disposeProject(projectId);
 			sessionProjects.delete(projectId);
@@ -2098,6 +2103,8 @@ function toPathStat(value: {
 	readonly size: number;
 	readonly mtimeMs: number;
 	readonly mode: number;
+	readonly dev: number;
+	readonly ino: number;
 }) {
 	return {
 		isDirectory: value.isDirectory(),
@@ -2106,6 +2113,8 @@ function toPathStat(value: {
 		size: value.size,
 		mtimeMs: value.mtimeMs,
 		mode: value.mode,
+		// Opaque to clients; lets a save tell an atomic replacement apart.
+		identity: `${value.dev}:${value.ino}`,
 	};
 }
 
