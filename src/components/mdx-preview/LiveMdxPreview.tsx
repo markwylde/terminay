@@ -1,6 +1,7 @@
 import type { MdxRuntimeClient } from '@terminay/client-core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { openExternalUrl, savePreviewDownload } from '../../host/nativeActions';
+import { loadLivePreview } from './loadLivePreview';
 import { MdxPreview } from './MdxPreview';
 
 export function LiveMdxPreview({
@@ -33,54 +34,23 @@ export function LiveMdxPreview({
 	useEffect(() => {
 		if (!runtimeClient || !/\.mdx$/iu.test(path) || paused) return;
 		let cancelled = false;
-		void within(
-			runtimeClient.compile(projectId, path),
-			15_000,
-			'MDX compilation',
-		)
-			.then(async (result) => {
+		void loadLivePreview({ client: runtimeClient, projectId, path })
+			.then(async (loaded) => {
 				if (cancelled) {
-					await runtimeClient.dispose(projectId, result.runtimeId);
-					return;
-				}
-				const objectUrls: string[] = [];
-				let source = new TextDecoder().decode(result.code);
-				for (const resource of result.resources) {
-					const bytes = await readResource(
-						runtimeClient,
-						projectId,
-						result.runtimeId,
-						resource.resourceId,
-						resource.totalLength,
-					);
-					const copy = bytes.buffer.slice(
-						bytes.byteOffset,
-						bytes.byteOffset + bytes.byteLength,
-					) as ArrayBuffer;
-					const url = URL.createObjectURL(
-						new Blob([copy], { type: resource.mimeType }),
-					);
-					objectUrls.push(url);
-					source = source.replaceAll(
-						`__terminay_resource_${resource.resourceId}__`,
-						url,
-					);
-				}
-				if (cancelled) {
-					objectUrls.forEach((url) => {
+					loaded.objectUrls.forEach((url) => {
 						URL.revokeObjectURL(url);
 					});
-					await runtimeClient.dispose(projectId, result.runtimeId);
+					await runtimeClient.dispose(projectId, loaded.runtimeId);
 					return;
 				}
 				resourceUrlsRef.current.forEach((url) => {
 					URL.revokeObjectURL(url);
 				});
-				resourceUrlsRef.current = objectUrls;
-				runtimeRef.current = result.runtimeId;
+				resourceUrlsRef.current = [...loaded.objectUrls];
+				runtimeRef.current = loaded.runtimeId;
 				setCompiled({
-					runtimeId: result.runtimeId,
-					code: new TextEncoder().encode(source),
+					runtimeId: loaded.runtimeId,
+					code: new TextEncoder().encode(loaded.source),
 				});
 			})
 			.catch(() => {
@@ -181,66 +151,4 @@ function filenameFromUrl(value: string): string {
 	} catch {
 		return 'download';
 	}
-}
-
-async function readResource(
-	client: MdxRuntimeClient,
-	projectId: string,
-	runtimeId: string,
-	resourceId: string,
-	totalLength: number,
-): Promise<Uint8Array> {
-	const chunks: Uint8Array[] = [];
-	let offset = 0;
-	while (offset < totalLength) {
-		const part = await within(
-			client.resource(
-				projectId,
-				runtimeId,
-				resourceId,
-				offset,
-				Math.min(1024 * 1024, totalLength - offset),
-			),
-			15_000,
-			'MDX resource transfer',
-		);
-		if (
-			part.offset !== offset ||
-			part.totalLength !== totalLength ||
-			part.bytes.byteLength === 0
-		)
-			throw new Error('MDX resource transfer is incomplete.');
-		chunks.push(part.bytes);
-		offset += part.bytes.byteLength;
-	}
-	const output = new Uint8Array(totalLength);
-	let cursor = 0;
-	for (const chunk of chunks) {
-		output.set(chunk, cursor);
-		cursor += chunk.byteLength;
-	}
-	return output;
-}
-
-function within<T>(
-	value: Promise<T>,
-	timeoutMs: number,
-	operation: string,
-): Promise<T> {
-	return new Promise<T>((resolve, reject) => {
-		const timeout = window.setTimeout(
-			() => reject(new Error(`${operation} timed out.`)),
-			timeoutMs,
-		);
-		void value.then(
-			(result) => {
-				window.clearTimeout(timeout);
-				resolve(result);
-			},
-			(error: unknown) => {
-				window.clearTimeout(timeout);
-				reject(error);
-			},
-		);
-	});
 }

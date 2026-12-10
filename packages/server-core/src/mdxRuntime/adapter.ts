@@ -130,8 +130,15 @@ export class ServerMdxRuntimeAdapter {
 	): MdxRuntimeProjectContext {
 		if (!scopeAllows(request.context.authScope as AuthScope, 'read'))
 			throw new FileServiceError('path_escape', 'MDX requires read access.');
+		// The authenticated connection, never the payload, grants a project: a
+		// claimed connection reaches only its claimed project, and an unclaimed
+		// one needs admin scope, as the file and Git adapters require (#1023).
 		const claim = claimsProject(request.context.claims);
-		if (claim === undefined || claim !== projectId)
+		if (
+			claim === undefined
+				? request.context.authScope !== 'admin'
+				: claim !== projectId
+		)
 			throw new FileServiceError(
 				'path_escape',
 				'MDX project identity in the payload grants no authority.',
@@ -210,10 +217,30 @@ function number(value: unknown, name: string): number {
 		throw new TypeError(`${name} is invalid`);
 	return value as number;
 }
-function claimsProject(value: unknown): string | undefined {
-	return typeof value === 'object' &&
-		value !== null &&
-		typeof (value as Record<string, unknown>).projectId === 'string'
-		? (value as Record<string, string>).projectId
+/** Claims that confine a connection to less than the whole server. A
+ * connection carrying any of them is scoped, never an unclaimed admin. */
+const SCOPING_CLAIMS = [
+	'projectId',
+	'sessionId',
+	'capability',
+	'capabilityId',
+	'mcpPrincipal',
+	'chatId',
+	'botExecutionId',
+	'mcp',
+] as const;
+
+/** The claimed project; null for a scoped or malformed claim that names no
+ * project; undefined only for a connection with no scoping claim at all.
+ * Anything that is not plainly unclaimed fails closed, so a claim can never
+ * widen a connection to admin reach over every project. */
+function claimsProject(value: unknown): string | null | undefined {
+	if (value === undefined || value === null) return undefined;
+	if (typeof value !== 'object' || Array.isArray(value)) return null;
+	const claims = value as Record<string, unknown>;
+	if (claims.projectId !== undefined)
+		return typeof claims.projectId === 'string' ? claims.projectId : null;
+	return SCOPING_CLAIMS.some((key) => claims[key] !== undefined)
+		? null
 		: undefined;
 }

@@ -25,7 +25,7 @@ test('3.2 preview interface accepts compiled bytes and resource callbacks, not f
 });
 
 test('3.3 sandboxed runtime has scripts and no parent authority in the guest document', () => {
-	const html = previewGuestDocument('runtime-1', 'blob:guest', {
+	const html = previewGuestDocument('runtime-1', 'console.log(1);', {
 		entries: {},
 		cookie: '',
 	});
