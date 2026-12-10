@@ -16,8 +16,9 @@ const ROWS = 40;
  * every cell sets its own 24-bit foreground and background colour.
  */
 function halfBlockLine(line) {
-  let text = "";
-  for (let col = 0; col < COLS; col += 1) {
+  // A plain label first, so tests can tell which rows a checkpoint kept.
+  let text = `L${String(line).padStart(4, "0")}`;
+  for (let col = 5; col < COLS; col += 1) {
     const r = (line * 7 + col * 3) % 256;
     const g = (line * 5 + col * 11) % 256;
     const b = (line * 13 + col * 17) % 256;
@@ -130,8 +131,13 @@ test("a fresh attach that serializes an oversized state itself still gets a boun
   assert.equal(checkpoint.tail.length, 0);
   const hydrated = await hydrate(checkpoint.state, checkpoint.checkpointDimensions);
   assert.equal(screenText(hydrated).at(-1), "prompt$");
-  // Scrollback was kept, newest first, as far as it fits.
-  assert.ok(hydrated.buffer.active.baseY > 0);
+  // Scrollback was kept, newest first, as far as it fits: the oldest rows are
+  // gone and the row just above the screen is the newest scrolled-off row.
+  const buffer = hydrated.buffer.active;
+  assert.ok(buffer.baseY > 0);
+  const label = (row) => buffer.getLine(row).translateToString(true).slice(0, 5);
+  assert.notEqual(label(0), "L0000");
+  assert.equal(label(buffer.baseY - 1), `L${String(600 - ROWS).padStart(4, "0")}`);
   hydrated.dispose();
   value.close();
 });
@@ -219,6 +225,13 @@ test("after a screen too large to serialize, output does not re-serialize until 
   position = await feed(value, position, "z");
   assert.equal(counter.calls, afterRetry);
 
+  // Another checkpoint interval of output (that leaves the screen as it is)
+  // allows one more attempt without any time passing.
+  const beforeBytes = counter.calls;
+  position = await feed(value, position, "\x1b[1;1H".repeat(Math.ceil((64 * 1024) / 6)));
+  assert.equal(counter.calls, beforeBytes + 1);
+  const afterBytes = counter.calls;
+
   // Fresh attaches and a resize drag within the interval do not repeat it.
   position = await feed(value, position, "w");
   await prepareAndRead(value, "client-a");
@@ -227,12 +240,12 @@ test("after a screen too large to serialize, output does not re-serialize until 
   for (let index = 0; index < 30; index += 1) {
     await value.ingestResize(identity, { cols: COLS - (index % 2), rows: ROWS });
   }
-  assert.equal(counter.calls, afterRetry);
+  assert.equal(counter.calls, afterBytes);
 
   // A retry after the interval probes the screen alone first: one serialization.
   time.advance(5_000);
   await value.ingestResize(identity, { cols: COLS, rows: ROWS });
-  assert.equal(counter.calls, afterRetry + 1);
+  assert.equal(counter.calls, afterBytes + 1);
   value.close();
 });
 
@@ -255,7 +268,7 @@ test("tail overflow behind a too-large screen is temporary and reads keep workin
   assert.equal(value.session(identity).unavailable, true);
   assert.equal(await value.bracketedPasteMode(identity), true);
   const read = await value.readPresentation(identity, { maxBytes: 64 * 1024, maxRows: ROWS });
-  assert.equal(read.rows[0], "\u2580".repeat(COLS));
+  assert.equal(read.rows[0], `L0000${"\u2580".repeat(COLS - 5)}`);
 
   position = await feed(value, position, "\x1b[3J\x1b[2J\x1b[Hcleared$ ");
   // The retry waits out one checkpoint interval after the miss, then recovers.
