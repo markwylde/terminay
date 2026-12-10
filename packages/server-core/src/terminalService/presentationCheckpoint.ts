@@ -183,7 +183,6 @@ interface TailRecord {
 interface OversizedCheckpoint {
 	readonly position: number;
 	readonly at: number;
-	readonly dimensions: TerminalDimensions;
 }
 
 interface MutableSession {
@@ -212,7 +211,7 @@ interface MutableSession {
 	tailOverflowed: boolean;
 	/**
 	 * Where a checkpoint was last skipped because even the screen alone did not
-	 * fit its size limit. Retrying waits for more output, time, or a resize.
+	 * fit its size limit. Retrying waits for more output or time.
 	 */
 	oversizedAt: OversizedCheckpoint | undefined;
 	lastCheckpointAt: number;
@@ -790,16 +789,23 @@ export class TerminalPresentationCheckpointAuthority {
 		return sequence;
 	}
 
-	private shouldCheckpoint(session: MutableSession): boolean {
+	/**
+	 * After a screen too large to serialize, wait for another checkpoint
+	 * interval of output or time before trying again. Resizes and fresh
+	 * attaches wait too, so neither can repeat the failed work on demand.
+	 */
+	private oversizedBackoff(session: MutableSession): boolean {
 		const oversized = session.oversizedAt;
-		if (
+		return (
 			oversized !== undefined &&
-			sameDimensions(oversized.dimensions, session.dimensions) &&
 			session.processedPosition - oversized.position <
 				this.limits.checkpointIntervalBytes &&
 			this.now() - oversized.at < this.limits.checkpointIntervalMs
-		)
-			return false;
+		);
+	}
+
+	private shouldCheckpoint(session: MutableSession): boolean {
+		if (this.oversizedBackoff(session)) return false;
 		return (
 			session.tailOverflowed ||
 			session.tailBytes >= this.limits.checkpointIntervalBytes ||
@@ -809,14 +815,7 @@ export class TerminalPresentationCheckpointAuthority {
 
 	private snapshot(session: MutableSession, throughSequence: number): void {
 		if (!session.safeScanner.safe) return;
-		const oversized = session.oversizedAt;
-		// The same state already failed to fit; serializing it again cannot help.
-		if (
-			oversized !== undefined &&
-			oversized.position === session.processedPosition &&
-			sameDimensions(oversized.dimensions, session.dimensions)
-		)
-			return;
+		if (this.oversizedBackoff(session)) return;
 		const state = this.serializeWithinLimit(session);
 		if (state === undefined) {
 			// Even the screen alone does not fit. Keep the previous checkpoint and
@@ -824,7 +823,6 @@ export class TerminalPresentationCheckpointAuthority {
 			session.oversizedAt = Object.freeze({
 				position: session.processedPosition,
 				at: this.now(),
-				dimensions: session.dimensions,
 			});
 			return;
 		}
@@ -852,15 +850,22 @@ export class TerminalPresentationCheckpointAuthority {
 	 * Serialize the emulator within the snapshot limit. Scrollback is bounded by
 	 * lines, so colourful output can exceed the byte limit; give up the oldest
 	 * scrollback rather than the session. At most four serializations, each no
-	 * larger than the first, keep checkpoint work proportional.
+	 * larger than the first, keep checkpoint work proportional; a retry after
+	 * a miss adds one screen-only probe.
 	 */
-	private serializeWithinLimit(session: MutableSession): Uint8Array | undefined {
+	private serializeWithinLimit(
+		session: MutableSession,
+	): Uint8Array | undefined {
 		const limit = this.limits.maxSnapshotBytes;
 		const encode = (scrollback: number): Uint8Array =>
 			new TextEncoder().encode(
 				session.serializer.serialize({ scrollback }) +
 					serializeCheckpointMouseModes(session.terminal),
 			);
+		// After a miss, probe the screen alone first: a screen that still does not
+		// fit then costs one serialization, not four.
+		if (session.oversizedAt !== undefined && encode(0).byteLength > limit)
+			return undefined;
 		const retained = Math.min(
 			this.limits.maxScrollback,
 			session.terminal.buffer.normal.baseY,

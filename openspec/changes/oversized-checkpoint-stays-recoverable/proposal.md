@@ -7,7 +7,7 @@ The checkpoint authority bounds scrollback by lines, not bytes. When the seriali
 ## What Changes
 
 - An oversized serialized state is not a session failure. When serializing the full retained scrollback exceeds the snapshot limit, the authority serializes again with less scrollback, the oldest rows going first, so the checkpoint always holds the current screen and as much recent history as fits.
-- If even the screen alone does not fit, the authority keeps its previous checkpoint and tail and does not try that state again until another checkpoint interval of output or time has passed, or the grid is resized. A later state that fits restores a current checkpoint. Only the existing tail-overflow rule can make fresh attaches unavailable meanwhile, and that recovers on its own at the next checkpoint that fits.
+- If even the screen alone does not fit, the authority keeps its previous checkpoint and tail and does not try again, whether for output, a resize or a fresh attach, until another checkpoint interval of output or time has passed. A later state that fits restores a current checkpoint. Only the existing tail-overflow rule can make fresh attaches unavailable meanwhile, and that recovers on its own at the next checkpoint that fits.
 - `readPresentation` (`read_terminal`) and bracketed-paste reads keep working, since the emulator itself was never broken. A trimmed checkpoint still carries the alternate screen and terminal modes.
 - The same applies to checkpoints taken by `prepare()` for a fresh attach and to the session holder, which shares the authority.
 

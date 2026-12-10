@@ -219,19 +219,27 @@ test("after a screen too large to serialize, output does not re-serialize until 
   position = await feed(value, position, "z");
   assert.equal(counter.calls, afterRetry);
 
-  // A fresh attach of the unchanged state does not serialize it again either.
-  const before = counter.calls;
+  // Fresh attaches and a resize drag within the interval do not repeat it.
+  position = await feed(value, position, "w");
   await prepareAndRead(value, "client-a");
-  assert.ok(counter.calls - before <= 4);
-  const repeat = counter.calls;
+  position = await feed(value, position, "v");
   await prepareAndRead(value, "client-b");
-  assert.equal(counter.calls, repeat);
+  for (let index = 0; index < 30; index += 1) {
+    await value.ingestResize(identity, { cols: COLS - (index % 2), rows: ROWS });
+  }
+  assert.equal(counter.calls, afterRetry);
+
+  // A retry after the interval probes the screen alone first: one serialization.
+  time.advance(5_000);
+  await value.ingestResize(identity, { cols: COLS, rows: ROWS });
+  assert.equal(counter.calls, afterRetry + 1);
   value.close();
 });
 
 test("tail overflow behind a too-large screen is temporary and reads keep working", async () => {
+  const time = clock();
   const value = new TerminalPresentationCheckpointAuthority({
-    now: clock().now,
+    now: time.now,
     maxSnapshotBytes: 64 * 1024,
     maxTailBytes: 16 * 1024,
   });
@@ -250,6 +258,8 @@ test("tail overflow behind a too-large screen is temporary and reads keep workin
   assert.equal(read.rows[0], "\u2580".repeat(COLS));
 
   position = await feed(value, position, "\x1b[3J\x1b[2J\x1b[Hcleared$ ");
+  // The retry waits out one checkpoint interval after the miss, then recovers.
+  time.advance(5_000);
   const checkpoint = await prepareAndRead(value, "client-b");
   assert.equal(checkpoint.position, position);
   assert.equal(value.session(identity).unavailable, false);
