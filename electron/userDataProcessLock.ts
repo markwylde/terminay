@@ -17,11 +17,16 @@ export const USER_DATA_PROCESS_OWNER_FILE = '.terminay-process.lock';
 
 const FILE_MODE = 0o600;
 const SQLITE_BUSY = 5;
+/** How long one attempt waits out another starter's transient lock. */
+const DEFAULT_CONTENTION_WAIT_MS = 1_000;
+const MAX_CONTENTION_WAIT_MS = 2 ** 31 - 1;
 
-/** Every lease this process holds. A `DatabaseSync` that becomes unreachable is
- * closed by the garbage collector, which would end its lock, so a lease must
- * not depend on the caller keeping its handle. */
-const HELD = new Set<DatabaseSync>();
+/** Every lease this process holds, by lock path. A `DatabaseSync` that becomes
+ * unreachable is closed by the garbage collector, which would end its lock, so
+ * a lease must not depend on the caller keeping its handle. It also refuses a
+ * second acquire in this process at once: the one thread that could release
+ * the lease would otherwise sit out the contention wait for nothing. */
+const HELD = new Map<string, DatabaseSync>();
 
 export interface UserDataProcessLock {
 	readonly lockPath: string;
@@ -35,6 +40,16 @@ export interface UserDataProcessLockOptions {
 	readonly retryAttempts?: number;
 	readonly retryDelayMs?: number;
 	readonly sleep?: (ms: number) => void;
+	/** `BEGIN EXCLUSIVE` climbs through SQLite's shared, reserved and pending
+	 * locks. Starters racing for a free root each hold one of those for a
+	 * moment, and an attempt that gives up on the first busy answer can be
+	 * refused by another starter that is itself about to give up, so every
+	 * starter is refused. Each attempt therefore lets SQLite's busy handler
+	 * wait up to this long; the starter that reaches the pending lock then
+	 * takes the root. A root that is really held is refused once it expires.
+	 * The wait applies to every attempt of the retry window. Defaults to
+	 * 1000 ms; non-finite values fall back to it. */
+	readonly contentionWaitMs?: number;
 }
 
 /** Who the owner record says holds the root. Empty when it cannot be read. */
@@ -72,18 +87,28 @@ export function acquireUserDataProcessLock(
 	if (typeof userDataPath !== 'string' || userDataPath.trim().length === 0) {
 		throw new TypeError('user-data path is required');
 	}
-	const lockPath = path.join(userDataPath, USER_DATA_PROCESS_LOCK_FILE);
+	const lockPath = path.resolve(userDataPath, USER_DATA_PROCESS_LOCK_FILE);
 	try {
 		mkdirSync(userDataPath, { recursive: true, mode: 0o700 });
 	} catch (error) {
 		throw new UserDataLockUnavailableError(lockPath, { cause: error });
 	}
-	const ownerPath = path.join(userDataPath, USER_DATA_PROCESS_OWNER_FILE);
+	const ownerPath = path.resolve(userDataPath, USER_DATA_PROCESS_OWNER_FILE);
 	const attempts = Math.max(1, finiteOr(options.retryAttempts, 1));
 	const delayMs = Math.max(0, finiteOr(options.retryDelayMs, 100));
 	const sleep = options.sleep ?? sleepSync;
+	// SQLite takes a whole number of milliseconds up to a 32-bit limit.
+	const contentionWaitMs = Math.min(
+		MAX_CONTENTION_WAIT_MS,
+		Math.max(
+			0,
+			Math.ceil(finiteOr(options.contentionWaitMs, DEFAULT_CONTENTION_WAIT_MS)),
+		),
+	);
 	for (let attempt = 0; attempt < attempts; attempt += 1) {
-		const lock = tryAcquireOnce(lockPath, ownerPath);
+		const lock = HELD.has(lockPath)
+			? undefined
+			: tryAcquireOnce(lockPath, ownerPath, contentionWaitMs);
 		if (lock !== undefined) return lock;
 		if (attempt + 1 < attempts) sleep(delayMs);
 	}
@@ -119,6 +144,7 @@ export function readUserDataLockOwner(userDataPath: string): UserDataLockOwner {
 function tryAcquireOnce(
 	lockPath: string,
 	ownerPath: string,
+	contentionWaitMs: number,
 ): UserDataProcessLock | undefined {
 	let database: DatabaseSync | undefined;
 	try {
@@ -129,7 +155,7 @@ function tryAcquireOnce(
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
 		}
-		database = new DatabaseSync(lockPath);
+		database = new DatabaseSync(lockPath, { timeout: contentionWaitMs });
 		database.exec('BEGIN EXCLUSIVE');
 	} catch (error) {
 		try {
@@ -141,12 +167,12 @@ function tryAcquireOnce(
 		throw new UserDataLockUnavailableError(lockPath, { cause: error });
 	}
 	const held = database;
-	HELD.add(held);
+	HELD.set(lockPath, held);
 	writeOwnerRecord(ownerPath);
 	return {
 		lockPath,
 		release() {
-			if (!HELD.has(held)) return;
+			if (HELD.get(lockPath) !== held) return;
 			// The record goes first, while the root is still ours to describe.
 			try {
 				rmSync(ownerPath, { force: true });
@@ -155,7 +181,7 @@ function tryAcquireOnce(
 			}
 			// Forgotten only once closed, so a failed close can be retried.
 			held.close();
-			HELD.delete(held);
+			HELD.delete(lockPath);
 		},
 	};
 }
