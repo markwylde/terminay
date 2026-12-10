@@ -104,7 +104,7 @@ test("editSession sends an empty draft so the file can be cleared", async () => 
   await client.close();
 });
 
-test("languageGateway open sends a document larger than the header limit as the command body", async () => {
+test("LanguageClient open sends a document larger than the header limit as the command body", async () => {
   const { client, transport, facade } = await connected();
   const text = largeDocument();
   await new LanguageClient(facade).openDocument({ projectId: "default", path: "main.ts", revision: 1, languageId: "typescript", text });
@@ -119,7 +119,7 @@ test("languageGateway open sends a document larger than the header limit as the 
   await client.close();
 });
 
-test("languageGateway change sends a document larger than the header limit as the command body", async () => {
+test("LanguageClient change sends a document larger than the header limit as the command body", async () => {
   const { client, transport, facade } = await connected();
   const text = largeDocument();
   await new LanguageClient(facade).changeDocument({ projectId: "default", path: "main.ts", revision: 2, text });
@@ -148,10 +148,10 @@ test("a transport without command bodies still sends the text in the payload", a
     async subscribeEvents() { return () => undefined; },
   };
   await new FileViewerClient(transport).editSession("session-1", "small draft", 2);
-  await new LanguageClient(transport).changeDocument({ projectId: "default", path: "main.ts", revision: 4, text: "x".repeat(40 * 1024) });
+  await new LanguageClient(transport).changeDocument({ projectId: "default", path: "main.ts", revision: 4, text: "x".repeat(70 * 1024) });
   assert.deepEqual(sent[0], { operation: "files.edit", payload: { sessionId: "session-1", expectedDraftRevision: 2, text: "small draft" } });
   assert.equal(sent[1].operation, LANGUAGE_OPERATIONS.documentChange);
-  assert.equal(sent[1].payload.text.length, 40 * 1024);
+  assert.equal(sent[1].payload.text.length, 70 * 1024);
 });
 
 test("a failed body-carried edit keeps the server's error code", async () => {

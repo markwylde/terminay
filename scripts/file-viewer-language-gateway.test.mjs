@@ -303,3 +303,61 @@ test('changes made while one is in flight coalesce into one send of the newest t
   )
   gateway.dispose()
 })
+
+test('a change made just as the change loop finishes is still sent', async () => {
+  // Fire the next edit at every microtask depth around the loop's exit, so
+  // it lands in any gap between the loop ending and the gateway noticing.
+  for (let depth = 0; depth < 8; depth += 1) {
+    const transport = createFakeTransport()
+    const gateway = createLanguageGateway({ timings: FAST_TIMINGS, transport })
+    await gateway.open('project-1', 'src/index.ts', 'typescript', 'v1')
+    let later
+    const baseCommand = transport.command
+    transport.command = async (operation, payload) => {
+      const result = await baseCommand(operation, payload)
+      if (operation === 'language.document.change' && payload.text === 'v2') {
+        later = (async () => {
+          for (let tick = 0; tick < depth; tick += 1) await Promise.resolve()
+          await gateway.change('project-1', 'src/index.ts', 'v3')
+        })()
+      }
+      return result
+    }
+    await gateway.change('project-1', 'src/index.ts', 'v2')
+    await later
+    for (let tick = 0; tick < 8; tick += 1) await Promise.resolve()
+    assert.deepEqual(
+      transport.commands.filter((entry) => entry.operation === 'language.document.change').map((entry) => entry.payload.text),
+      ['v2', 'v3'],
+      `edit at microtask depth ${depth} was dropped`,
+    )
+    gateway.dispose()
+  }
+})
+
+test('re-opening a document drops an older queued change', async () => {
+  const transport = createFakeTransport()
+  const gate = deferred()
+  const baseCommand = transport.command
+  transport.command = async (operation, payload) => {
+    const result = await baseCommand(operation, payload)
+    if (operation === 'language.document.change' && payload.revision === 2) await gate.promise
+    return result
+  }
+  const gateway = createLanguageGateway({ timings: FAST_TIMINGS, transport })
+  await gateway.open('project-1', 'src/index.ts', 'typescript', 'v1')
+  const inFlight = gateway.change('project-1', 'src/index.ts', 'v2')
+  void gateway.change('project-1', 'src/index.ts', 'stale')
+  await gateway.open('project-1', 'src/index.ts', 'typescript', 'fresh')
+  gate.resolve()
+  await inFlight
+  assert.deepEqual(
+    transport.commands.map((entry) => [entry.operation, entry.payload.text]).filter(([, text]) => text !== undefined),
+    [
+      ['language.document.open', 'v1'],
+      ['language.document.change', 'v2'],
+      ['language.document.open', 'fresh'],
+    ],
+  )
+  gateway.dispose()
+})

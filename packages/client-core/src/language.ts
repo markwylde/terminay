@@ -55,7 +55,9 @@ export class LanguageClient {
 		const { text, ...metadata } = request;
 		const inline = { ...metadata, text };
 		const binary = this.transport as Partial<BinaryCommandTransport>;
-		if (typeof binary.commandWithBody === "function" && encodeCanonicalJson(inline).byteLength > LANGUAGE_INLINE_PAYLOAD_BYTES) {
+		// Every UTF-16 unit takes at least one byte of JSON, so long text cannot fit.
+		const tooLarge = text.length > LANGUAGE_INLINE_PAYLOAD_BYTES || encodeCanonicalJson(inline).byteLength > LANGUAGE_INLINE_PAYLOAD_BYTES;
+		if (typeof binary.commandWithBody === "function" && tooLarge) {
 			await binary.commandWithBody(operation, { ...metadata }, new TextEncoder().encode(text));
 			return;
 		}

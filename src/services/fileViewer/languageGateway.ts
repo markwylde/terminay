@@ -117,6 +117,7 @@ export function createLanguageGateway(options: Readonly<{
   const cancelPending = (state: DocumentState): void => {
     for (const pending of [...state.pending.values()]) pending.cancel()
     state.pending.clear()
+    state.queuedChange = undefined
   }
 
   const request = <T extends { readonly revision: number }>(
@@ -203,22 +204,26 @@ export function createLanguageGateway(options: Readonly<{
       state.queuedChange = { revision: state.revision, text }
       if (state.changing !== undefined) return state.changing
       const run = async (): Promise<void> => {
-        while (state.queuedChange !== undefined && state.isOpen && !disposed) {
-          const next = state.queuedChange
-          state.queuedChange = undefined
-          try {
-            await client.changeDocument({ path, projectId, revision: next.revision, text: next.text })
-          } catch {
-            // A refused change means the session is gone. Stop pushing text so
-            // the editor never retries an unavailable session in a tight loop.
-            state.isOpen = false
+        try {
+          while (state.queuedChange !== undefined && state.isOpen && !disposed) {
+            const next = state.queuedChange
+            state.queuedChange = undefined
+            try {
+              await client.changeDocument({ path, projectId, revision: next.revision, text: next.text })
+            } catch {
+              // A refused change means the session is gone. Stop pushing text
+              // so the editor never retries an unavailable session in a loop.
+              state.isOpen = false
+            }
           }
+        } finally {
+          // Cleared in the same tick the loop ends, so a change made after
+          // this point starts a new loop rather than joining a finished one.
+          state.queuedChange = undefined
+          state.changing = undefined
         }
-        state.queuedChange = undefined
       }
-      state.changing = run().finally(() => {
-        state.changing = undefined
-      })
+      state.changing = run()
       return state.changing
     },
     async close(projectId, path) {
@@ -262,6 +267,8 @@ export function createLanguageGateway(options: Readonly<{
       if (disposed) return false
       const state = documentState(projectId, path)
       state.revision += 1
+      // The open carries the whole text; an older queued change must not follow it.
+      state.queuedChange = undefined
       try {
         await client.openDocument({ languageId, path, projectId, revision: state.revision, text })
         state.isOpen = true

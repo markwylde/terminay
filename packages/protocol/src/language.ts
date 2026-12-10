@@ -226,7 +226,7 @@ function documentText(value: Record<string, unknown>, body: Uint8Array | undefin
 	if (value.text !== undefined) throw new TypeError('language document text must not be in both payload and body');
 	if (body.byteLength > MAX_LANGUAGE_DOCUMENT_BYTES) throw new RangeError('language document exceeds the size limit');
 	try {
-		return new TextDecoder('utf-8', { fatal: true }).decode(body);
+		return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(body);
 	} catch {
 		throw new TypeError('language document body is not valid UTF-8');
 	}

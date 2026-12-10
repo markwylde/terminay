@@ -221,7 +221,28 @@ test("an edit with draft text in both payload and body is rejected as invalid", 
       server.client.commandWithBody("files.edit", { sessionId: session.sessionId, text: "from payload" }, new TextEncoder().encode("from body")),
       (error) => error.code === "validation",
     );
+    await assert.rejects(
+      server.client.commandWithBody("files.edit", { sessionId: session.sessionId, text: "" }, new TextEncoder().encode("from body")),
+      (error) => error.code === "validation",
+    );
     assert.equal((await server.viewer.readSessionText(session.sessionId, 0, 64)).text, "original\n");
+  } finally {
+    await server.close();
+    await rm(projectRoot, { recursive: true, force: true });
+  }
+});
+
+test("clearing a file sends an empty draft and saves zero bytes", async () => {
+  const projectRoot = await mkdtemp(join(tmpdir(), "terminay-clear-draft-"));
+  await writeFile(join(projectRoot, "a.txt"), "something\n");
+  const server = await startFileServer(projectRoot);
+  try {
+    const session = await server.viewer.openFile("a.txt", "project-a");
+    const edited = await server.viewer.editSession(session.sessionId, "", session.metadata.draftRevision);
+    assert.equal(edited.ok, true);
+    const saved = await server.viewer.saveSession(session.sessionId, edited.value.diskRevision, edited.value.draftRevision);
+    assert.equal(saved.ok, true);
+    assert.equal((await readFile(join(projectRoot, "a.txt"))).byteLength, 0);
   } finally {
     await server.close();
     await rm(projectRoot, { recursive: true, force: true });

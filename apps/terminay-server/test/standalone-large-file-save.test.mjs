@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -11,6 +11,7 @@ import {
 } from '@terminay/client-core';
 import { WebSocket } from 'ws';
 import {
+	removeRootAfter,
 	standaloneStartArgs,
 	startStandaloneServer,
 } from './fixtures/standalone-server.mjs';
@@ -60,6 +61,8 @@ test('the standalone server edits and saves a file larger than the frame header 
 	timeout: 90000,
 }, async (t) => {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-large-file-save-'));
+	// Removed with retries after the server's processes have exited.
+	removeRootAfter(t, root);
 	let server;
 	try {
 		const projectRoot = join(root, 'repo');
@@ -91,6 +94,5 @@ test('the standalone server edits and saves a file larger than the frame header 
 	} finally {
 		await server?.client.close().catch(() => undefined);
 		await server?.stop();
-		await rm(root, { recursive: true, force: true });
 	}
 });

@@ -261,3 +261,22 @@ test("a malformed document body is a validation or resource error and never reac
   await assert.rejects(run({ text: 42 }), (error) => error.code === "validation");
   assert.deepEqual(documentInvocations(harnessed.invocations), []);
 });
+
+test("a body-carried document keeps a leading byte-order mark, as inline text does", async () => {
+  const harnessed = harness();
+  const text = `﻿${largeText()}`;
+  await harnessed.operations.commands[LANGUAGE_OPERATIONS.documentOpen](open({}, new TextEncoder().encode(text)));
+  assert.equal(documentInvocations(harnessed.invocations)[0].input.text, text);
+});
+
+test("a malformed change body is rejected like a malformed open body", async () => {
+  const harnessed = harness();
+  const change = (payload, body) =>
+    harnessed.operations.commands[LANGUAGE_OPERATIONS.documentChange](
+      command(LANGUAGE_OPERATIONS.documentChange, { projectId: "default", path: "main.ts", revision: 2, ...payload }, body),
+    );
+  await assert.rejects(change({ text: "a" }, new TextEncoder().encode("b")), (error) => error.code === "validation");
+  await assert.rejects(change({}, Uint8Array.from([0xff])), (error) => error.code === "validation");
+  await assert.rejects(change({}, new Uint8Array(MAX_LANGUAGE_DOCUMENT_BYTES + 1)), (error) => error.code === "resource");
+  assert.deepEqual(documentInvocations(harnessed.invocations), []);
+});
