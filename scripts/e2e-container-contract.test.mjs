@@ -94,6 +94,12 @@ test("a local E2E container is bounded in memory and CPU and is the first out-of
   assert.match(chosen, /--memory 12g --memory-swap 12g --cpus 3 /u);
   const lifted = await run({ TERMINAY_E2E_MEMORY: "0", TERMINAY_E2E_CPUS: "0" });
   assert.doesNotMatch(lifted, /--memory|--cpus/u);
+  const ci = await run({ CI: "true" });
+  assert.doesNotMatch(ci, /--memory|--cpus/u);
+  assert.match(ci, /--oom-score-adj 500 /u);
+  const ciChosen = await run({ CI: "true", TERMINAY_E2E_MEMORY: "12g" });
+  assert.match(ciChosen, /--memory 12g --memory-swap 12g /u);
+  assert.doesNotMatch(ciChosen, /--cpus/u);
 });
 
 test("busy torn-off window E2E waits for a non-shell process the container can run", async () => {

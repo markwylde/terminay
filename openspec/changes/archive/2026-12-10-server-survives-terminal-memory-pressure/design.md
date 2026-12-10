@@ -197,7 +197,7 @@ The incident's pressure came from local e2e runs and from test servers, so the r
   - `--cpus` set to `${TERMINAY_E2E_CPUS:-half the CPUs, at least 1}`, counting CPUs with `nproc`, or `sysctl -n hw.ncpu` on macOS
   - `--oom-score-adj 500`
 
-  A runaway e2e run then hits its own limit, and is the first victim of a global OOM. A value of `0` drops either limit.
+  A runaway e2e run then hits its own limit, and is the first victim of a global OOM. A value of `0` drops either limit. Under CI (`CI` set) both limits default to off: a runner is dedicated to the run, and halving the CPUs of shards that share a runner made 5-second page loads time out.
 - **Test servers outside the fixture.** These start `cli.js` directly: `scripts/standalone-session-holder.test.mjs`, `scripts/standalone-server-cli.test.mjs`, `scripts/task20-crash-restart.test.mjs`, `scripts/desktop-loopback-standalone-pairing.test.mjs` and `apps/terminay-server/test/bootstrap.test.mjs`. They now:
   - spawn the server detached
   - kill its process group on `t.after` and when the runner exits or receives a signal

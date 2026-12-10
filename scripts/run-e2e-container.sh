@@ -93,10 +93,17 @@ else
   set -- "$image" "$@"
 fi
 
-# A run is bounded, so a runaway one hits its own limit instead of the host's,
-# and is the first choice when the host does run out of memory. 0 lifts a
-# limit. /dev/shm and /tmp below count towards the memory limit.
-e2e_memory=${TERMINAY_E2E_MEMORY:-8g}
+# A local run is bounded, so a runaway one hits its own limit instead of the
+# host's, and is the first choice when the host does run out of memory. 0 lifts
+# a limit. /dev/shm and /tmp below count towards the memory limit. A CI runner
+# is dedicated to the run, and its shards are timed against the whole runner,
+# so under CI the limits apply only when set.
+if [ -n "${CI:-}" ]; then
+  e2e_memory=${TERMINAY_E2E_MEMORY:-0}
+  TERMINAY_E2E_CPUS=${TERMINAY_E2E_CPUS:-0}
+else
+  e2e_memory=${TERMINAY_E2E_MEMORY:-8g}
+fi
 if [ -z "${TERMINAY_E2E_CPUS:-}" ]; then
   host_cpus=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)
   TERMINAY_E2E_CPUS=$((host_cpus / 2))
