@@ -68,40 +68,56 @@ test('Workflows ends every trailing mark on one edge, and cards end on it (#1006
 	const section = frontHomeTab(mainWindow).locator('[data-terminay-home-workflows]');
 	await expect(section.locator('[data-workflows-home-card]')).toHaveCount(1, { timeout: 20_000 });
 	await expect(section.locator('[data-workflows-home-expand]')).toBeVisible();
-	await mainWindow.screenshot({ path: testInfo.outputPath('screenshots', 'workflows-stack.png') });
+	const display = section.locator('[data-workflows-home-display]');
 
-	const edges = await section.evaluate((root) => {
-		const rect = (selector: string) => {
-			const element = root.querySelector(selector);
-			if (!element) throw new Error(`no ${selector}`);
-			return element.getBoundingClientRect();
-		};
-		const inner = (element: Element) => {
-			const style = getComputedStyle(element);
-			const box = element.getBoundingClientRect();
+	/** Chooses one of Display's options, then closes it. */
+	const choose = async (menu: string, value: string) => {
+		if ((await display.getAttribute('aria-expanded')) !== 'true') await display.click();
+		await mainWindow.locator(`[data-workflows-home-menu="${menu}"]`).click();
+		await mainWindow.locator(`[role="option"][data-value="${value}"]`).click();
+		await expect(mainWindow.locator(`[data-workflows-home-menu="${menu}"]`)).toHaveAttribute('data-value', value);
+		await mainWindow.keyboard.press('Escape');
+		await expect(display).toHaveAttribute('aria-expanded', 'false');
+	};
+	/** How far each trailing mark ends from Display's right edge, rounded to a pixel. */
+	const offsets = () =>
+		section.evaluate((root) => {
+			const header = (root.querySelector('[data-workflows-home-display]') as HTMLElement).getBoundingClientRect().right;
+			const off = (right: number) => Math.round(right - header) || 0;
+			const right = (element: Element | null) => (element ? off(element.getBoundingClientRect().right) : null);
+			const card = root.querySelector('[data-workflows-home-card]');
+			const content = card
+				? off(
+						card.getBoundingClientRect().right -
+							parseFloat(getComputedStyle(card).paddingRight) -
+							parseFloat(getComputedStyle(card).borderRightWidth),
+					)
+				: null;
 			return {
-				left: box.left + parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth),
-				right: box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth),
+				groups: [...root.querySelectorAll('.tds-group-head > .tds-group-summary')].map((summary) => right(summary)),
+				cardContent: content,
+				status: right(root.querySelector('.workflows-home__card-end')),
+				steps: right(root.querySelector('[data-workflows-home-expand]')),
 			};
-		};
-		const card = root.querySelector('[data-workflows-home-card]') as HTMLElement;
-		const heads = [...root.querySelectorAll('.tds-group-head')].map((head) => inner(head).right);
-		return {
-			header: rect('[data-workflows-home-display]').right,
-			groups: heads,
-			cardContent: inner(card).right,
-			status: rect('.workflows-home__card-end').right,
-			steps: rect('[data-workflows-home-expand]').right,
-		};
-	});
-	testInfo.annotations.push({ type: 'edges', description: JSON.stringify(edges) });
+		});
 
-	// One trailing edge: the header's last control, every group's summary, and the card's status and Steps.
-	const off = (right: number) => Math.round(right - edges.header) || 0;
-	expect({
-		cardContent: off(edges.cardContent),
-		status: off(edges.status),
-		steps: off(edges.steps),
-		groups: edges.groups.map(off),
-	}).toEqual({ cardContent: 0, status: 0, steps: 0, groups: edges.groups.map(() => 0) });
+	// Stack, grouped by project as in the issue: Display, the group's summary,
+	// and the card's content, status and Steps end on one line.
+	await choose('group', 'project');
+	await expect(section.locator('.tds-group-head > .tds-group-summary')).toHaveCount(1);
+	await mainWindow.screenshot({ path: testInfo.outputPath('screenshots', 'workflows-stack.png') });
+	const stack = await offsets();
+	testInfo.annotations.push({ type: 'stack', description: JSON.stringify(stack) });
+	expect(stack).toEqual({ groups: [0], cardContent: 0, status: 0, steps: 0 });
+
+	// Columns laid out as Rows: each group's summary still ends on Display's edge.
+	if ((await display.getAttribute('aria-expanded')) !== 'true') await display.click();
+	await mainWindow.locator('[data-workflows-home-view-option="columns"]').click();
+	await expect(mainWindow.locator('[data-workflows-home-view-option="columns"]')).toHaveAttribute('aria-pressed', 'true');
+	await choose('layout', 'rows');
+	await expect(section.locator('[data-workflows-home-column]')).toHaveCount(1);
+	await mainWindow.screenshot({ path: testInfo.outputPath('screenshots', 'workflows-rows.png') });
+	const rows = await offsets();
+	testInfo.annotations.push({ type: 'rows', description: JSON.stringify(rows) });
+	expect(rows.groups).toEqual([0]);
 });

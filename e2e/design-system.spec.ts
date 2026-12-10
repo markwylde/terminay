@@ -150,9 +150,13 @@ function measure(page: Page) {
 			check(element, element.getBoundingClientRect().left, edge, 'search mark');
 		// The trailing edge is a ruler too (rule 3): a header's last action, a
 		// group's summary and a card's status end where the page's edge is.
+		// Measured inside the page's scroller, so a scrollbar that takes width
+		// is not counted as page.
 		const to = (element: Element) => {
 			const page = element.closest('.tds-launch-column, .tds-pane, .tds-page') as HTMLElement;
-			return page.getBoundingClientRect().left + page.clientWidth;
+			const scroller = element.closest('.tds-page-in') as HTMLElement | null;
+			const box = scroller && page.contains(scroller) ? scroller : page;
+			return box.getBoundingClientRect().left + box.clientWidth;
 		};
 		const trailing = (element: Element, right: number, what: string) => {
 			if ((element as HTMLElement).offsetParent === null) return;
@@ -170,18 +174,22 @@ function measure(page: Page) {
 				parseFloat(style.borderRightWidth)
 			);
 		};
+		const shown = (element: Element) => (element as HTMLElement).offsetParent !== null;
 		for (const element of all('.tds-hd-actions')) {
-			const last = element.lastElementChild;
+			const last = [...element.children].filter(shown).at(-1);
 			if (!last) continue;
-			// A bare icon's visible edge is its glyph's ink, about 2 units inside
-			// its 24-unit box, give or take the icon's own shape; its button
-			// hangs past the edge.
-			const glyph = last.textContent?.trim() ? null : last.querySelector('svg');
-			if (glyph) {
-				const box = glyph.getBoundingClientRect();
-				const ink = box.right - box.width / 12;
-				if (Math.abs(ink - (to(last) - edge)) > 2)
-					found.push(`header icon "${last.getAttribute('aria-label') ?? ''}" is ${(ink - (to(last) - edge)).toFixed(1)}px off the trailing edge`);
+			// A bare icon's visible edge is its glyph's ink: its 20px box ends
+			// --tds-ink-end past the edge (1.7px for the sidebar's panel icon),
+			// and its button hangs further.
+			const button = last.matches('.tds-icon-button, .tds-sidebar-toggle')
+				? last
+				: last.querySelector(':scope > .tds-icon-button, :scope > .tds-sidebar-toggle');
+			const glyph = button?.querySelector('svg');
+			if (button && glyph) {
+				const end = button.matches('.tds-sidebar-toggle')
+					? 1.7
+					: parseFloat(getComputedStyle(button).getPropertyValue('--tds-ink-end')) || 3;
+				trailing(button, glyph.getBoundingClientRect().right - end, 'header icon');
 			} else trailing(last, last.getBoundingClientRect().right, 'header action');
 		}
 		// A group's summary, or the heading's end when it has none.
@@ -190,12 +198,29 @@ function measure(page: Page) {
 			if (summary) trailing(summary, summary.getBoundingClientRect().right, 'group summary');
 			else trailing(element, contentRight(element), 'group heading');
 		}
+		// A box hangs as far past the trailing edge as past the leading one.
+		const even = (element: Element, left: number, right: number, what: string) => {
+			if (!shown(element)) return;
+			const off = to(element) - right - (left - from(element));
+			if (Math.abs(off) > 0.6)
+				found.push(`${what} "${element.textContent?.trim().slice(0, 24)}" hangs ${off.toFixed(1)}px less on the right`);
+		};
+		for (const card of all('.tds-card'))
+			even(card, card.getBoundingClientRect().left, card.getBoundingClientRect().right, 'card');
 		// A card that ends a row of the grid ends its words on the edge. With
 		// fewer cards than columns no card reaches the grid's end.
-		for (const grid of all('.tds-card-grid'))
+		for (const grid of all('.tds-card-grid')) {
+			const style = getComputedStyle(grid);
+			even(
+				grid,
+				grid.getBoundingClientRect().left + parseFloat(style.paddingLeft),
+				contentRight(grid),
+				'card grid',
+			);
 			for (const card of grid.children)
 				if (Math.abs(card.getBoundingClientRect().right - contentRight(grid)) < 1)
 					trailing(card, contentRight(card), 'card');
+		}
 		const sideways = [...frame.querySelectorAll('.tds-page-in, .tds-pane')]
 			.filter((element) => element.scrollWidth > element.clientWidth + 1)
 			.map((element) => `${element.className} scrolls sideways`);
@@ -296,12 +321,13 @@ test('a part moved by one pixel is caught', async ({ page }) => {
 	expect((await measure(page)).length).toBeGreaterThan(0);
 });
 
-test('a card or header moved one pixel off the trailing edge is caught', async ({ page }) => {
-	for (const style of [
-		'.tds-card-grid { padding-right: 9px !important; }',
-		'.tds-hd { padding-right: 25px !important; }',
+test('a card, card grid or header moved one pixel off the trailing edge is caught', async ({ page }) => {
+	for (const [entry, style] of [
+		['collection', '.tds-card-grid { padding-right: 9px !important; }'],
+		['collection', '.tds-hd { padding-right: 25px !important; }'],
+		['card', '.tds-card { margin-right: 9px !important; }'],
 	]) {
-		await open(page, 'collection', 960);
+		await open(page, entry, 960);
 		await page.addStyleTag({ content: style });
 		expect(await measure(page), style).not.toEqual([]);
 	}

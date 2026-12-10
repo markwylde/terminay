@@ -19,4 +19,5 @@
 
 - [x] 4.1 A test moves a card grid and a header one pixel off the trailing edge and the measurement catches both. Verified by that test passing.
 - [x] 4.2 `openspec validate one-trailing-edge`, `npm run lint`, `npm run check:ui`, and the design-system package tests (after `npx turbo run build --filter=@terminay/design-system...`) pass. Verified by their output.
+- [x] 4.4 Fold in the code review: measure `.tds-card` and every card grid for an even hang, icons by `--tds-ink-end` and only visible actions, the page's scroller as the reference, a settings card in the one-pixel test, guide captions, and Workflows grouped by project in Stack and in Columns as Rows. Verified by the local kitchen sink sweep and `npm run test:e2e` on `design-system` and `workflows-trailing-edge`.
 - [x] 4.3 The E2E specs covering these screens pass through `npm run test:e2e`: `design-system`, `workflows-trailing-edge`, `home-workflows`, `home-overview`, `workspace-dashboard`, `bots`. Verified by their output; the full suite runs in CI and every PR status is read back.

@@ -35,13 +35,14 @@ Under 600px the shared parts and the Workflows tiles are bands from edge to edge
 
 2. **Strengthen rule 3 instead of adding rule 65.** Rule 3 already names the trailing edge, and code and reviews cite rule numbers (see `dialog-actions-end-on-the-verb`). The rule gains a paragraph that names the parts that end on the edge and the even hang. Its check stays `test`, which is now true for both edges.
 
-3. **Measure what the rule names, the way the leading edge is measured.** The trailing reference is the page's client right (or the pane's, or the launch column's) less the edge. This matches how the leading reference uses its left.
-   - A header's last action ends on the edge. A bare icon, meaning one with no text, is measured by its glyph's ink: about 2 of its 24 units inside its box. The tolerance is 2px because ink differs by icon, just as the leading check measures a back link by its chevron's ink.
-   - A group's summary ends on the edge, or the heading's content box does when it has no summary.
-   - A card whose box reaches the grid's content edge ends its content on the edge. When an auto-fill grid has fewer cards than columns, no card reaches the end and none is checked.
-   - Moving a card or a header one pixel must be caught.
+3. **Measure what the rule names, the way the leading edge is measured.** The trailing reference is the right of the page's scroller (`.tds-page-in`, or the page, pane or launch column) less the edge, so a scrollbar that takes width is not counted as page. Checks:
+   - A header's last visible action ends on the edge. A bare icon is measured by its glyph's ink, at its `--tds-ink-end` (1.7px for the sidebar toggle), like the leading check measures a back link by its chevron.
+   - Each group's summary ends on the edge, or the heading's content box does when it has no summary.
+   - Every settings card and every card grid hangs as far past the trailing edge as past the leading one.
+   - A card whose box reaches the grid's content edge ends its content on the edge. When an auto-fill grid has fewer cards than columns, none reaches the end and none is checked.
+   - A card grid, header or settings card moved one pixel is caught.
 
-   The collection demo gains a group summary, so the summary is measured. A Workflows E2E checks the issue's own screen in the app.
+   The collection demo gains a group summary so the summary is measured. A Workflows E2E checks the issue's own screen in the app: Stack grouped by project, and Columns in Rows.
 
 4. **Fix every copy, not only Workflows.** The issue says "possibly other pages", and the audit found the two shared parts plus five copies. The search covered both `padding-inline` and four-value `padding` shorthands. Each copy drops its extra 16px on the right. Where a heading sits above such cards, it pads both sides to the edge.
 
