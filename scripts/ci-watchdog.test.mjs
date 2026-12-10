@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import {
 	armWatchdog,
@@ -7,6 +9,7 @@ import {
 	descendantsOf,
 	dumpDiagnostics,
 	exitStatus,
+	killStep,
 	leadMs,
 	nodeOptionsFromEnviron,
 	nodeOptionsFromPsEnvironment,
@@ -17,6 +20,7 @@ import {
 	reportsOnSignal,
 	runningTestFiles,
 	summarizeReport,
+	TIMEOUT_STATUS,
 	watchdogPlan,
 	withReportOptions,
 } from './ci-watchdog.mjs';
@@ -303,7 +307,7 @@ test('the dump signals only Node processes that asked for reports, and stops not
 	assert.match(text, /tcp local=\[::\]:64967/u);
 	assert.match(text, /pid 13: no report within 20s; its JavaScript thread is busy/u);
 	assert.match(text, /Processes in container terminay-e2e-20261018T000000Z-7:\n\[ci-watchdog\] {3}PID PPID/u);
-	assert.match(text, /Diagnostics complete; the step continues/u);
+	assert.match(text, /Diagnostics complete; the step continues until it ends or the job times out, when it is killed/u);
 	assert.doesNotMatch(text, /unrelated --process/u, 'processes outside the step are not listed');
 });
 
@@ -322,4 +326,51 @@ test('a failing diagnostic is reported, never thrown', async () => {
 		},
 	});
 	assert.match(lines.at(-1), /Diagnostics failed: Error: no ps here/u);
+});
+
+test('at the timeout every process of the step is killed, deepest first, never the wrapper', async () => {
+	const signals = [];
+	const killed = await killStep({
+		rootPid: 11,
+		selfPid: 10,
+		dependencies: {
+			run: async () => ({
+				ok: true,
+				stdout: [
+					'10 1 05:00 0.0 node scripts/ci-watchdog.mjs bash',
+					'11 10 05:00 0.0 bash step.sh',
+					'12 11 04:59 0.0 npm run smoke',
+					'13 12 04:58 0.0 node --test a.test.mjs',
+					'14 13 04:58 0.0 node a.test.mjs',
+					'99 1 09:00 0.0 unrelated --process',
+				].join('\n'),
+				stderr: '',
+			}),
+			kill: (pid, signal) => signals.push([pid, signal]),
+		},
+	});
+	assert.deepEqual(killed, [14, 13, 12, 11]);
+	assert.ok(signals.every(([, signal]) => signal === 'SIGKILL'));
+});
+
+test('a step still running at the job timeout is killed and fails fast', async () => {
+	const wrapper = fileURLToPath(new URL('./ci-watchdog.mjs', import.meta.url));
+	const started = Date.now();
+	// A step that would otherwise run for ten minutes, in a grandchild.
+	const child = spawn(process.execPath, [wrapper, 'bash', '-c', 'sleep 600; true'], {
+		env: {
+			...process.env,
+			TERMINAY_CI_JOB_STARTED_AT: String(Math.floor(started / 1000)),
+			TERMINAY_CI_JOB_TIMEOUT_MINUTES: '0.05',
+		},
+		stdio: ['ignore', 'ignore', 'pipe'],
+	});
+	let stderr = '';
+	child.stderr.on('data', (chunk) => {
+		stderr += chunk;
+	});
+	const code = await new Promise((resolve) => child.on('exit', (status) => resolve(status)));
+	assert.equal(code, TIMEOUT_STATUS);
+	assert.ok(Date.now() - started < 30_000, 'the step ends at its timeout, not whenever it finishes');
+	assert.match(stderr, /timeout was reached; killing this step and failing it/u);
 });

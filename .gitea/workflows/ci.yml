@@ -32,7 +32,8 @@ concurrency:
 # watchdog, and runs its long steps through scripts/ci-watchdog.mjs as their
 # shell. Shortly before the timeout the watchdog prints the step's processes,
 # the test files still running, and each Node process's JavaScript stack and
-# open handles; it never stops or fails anything.
+# open handles. At the timeout it kills the step and fails it, because the
+# runner does not reliably enforce timeout-minutes itself.
 jobs:
   # ADR-0171: decide first whether the change touches code. On a change that
   # touches only docs and specs, every job below except the specification
@@ -581,10 +582,12 @@ jobs:
       volumes:
         - terminay-ci-npm-cache:/var/cache/terminay-npm
       options: --tmpfs /test-tmp:rw,exec,size=2g,mode=1777
-    timeout-minutes: 10
+    # It normally takes one to three minutes; scripts/ci-watchdog.mjs kills
+    # and fails it at five, so a hung test fails fast.
+    timeout-minutes: 5
     env:
       TMPDIR: /test-tmp
-      TERMINAY_CI_JOB_TIMEOUT_MINUTES: 10
+      TERMINAY_CI_JOB_TIMEOUT_MINUTES: 5
 
     steps:
       - name: Arm the timeout watchdog
