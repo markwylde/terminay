@@ -279,7 +279,7 @@ test("FileViewerClient bounds sparse saves and uses a canonical command", async 
     expectedSize: 20,
     path: "src/file.bin",
     projectRoot: "/project",
-  });
+  }, "project-a");
   assert.deepEqual(calls, [["file.save-sparse", {
     edits: [{ dataBase64: "AQI=", start: 0, end: 2 }],
     expectedIno: 7,
@@ -287,6 +287,9 @@ test("FileViewerClient bounds sparse saves and uses a canonical command", async 
     expectedSize: 20,
     path: "src/file.bin",
     projectRoot: "/project",
+    projectId: "project-a",
   }]]);
-  await assert.rejects(() => client.saveSparseFile({ edits: [{ dataBase64: "not base64!", start: 0, end: 1 }], expectedIno: 1, expectedMtimeMs: 1, expectedSize: 1, path: "src/file.bin", projectRoot: "/project" }), /edit/);
+  await assert.rejects(() => client.saveSparseFile({ edits: [{ dataBase64: "not base64!", start: 0, end: 1 }], expectedIno: 1, expectedMtimeMs: 1, expectedSize: 1, path: "src/file.bin", projectRoot: "/project" }, "project-a"), /edit/);
+  // The server never searches for the project a sparse save belongs to.
+  await assert.rejects(() => client.saveSparseFile({ edits: [{ dataBase64: "AQI=", start: 0, end: 2 }], expectedIno: 7, expectedMtimeMs: 10, expectedSize: 20, path: "src/file.bin", projectRoot: "/project" }), /project id/);
 });

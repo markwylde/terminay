@@ -80,6 +80,10 @@ import {
 	resolveFileWatchDisposition,
 	retainDocumentationAcknowledgedRevision,
 } from './fileWatchDisposition';
+import {
+	diffAvailability,
+	shouldRefreshDiffAfterChange,
+} from './diffAvailability';
 import { createLatestRequestRunner } from './latestRequestRunner';
 import { DiffViewer } from './modes/DiffViewer';
 import { HexViewer } from './modes/HexViewer';
@@ -276,6 +280,8 @@ function CanonicalFilePanel(
 	const [gitRepoInfo, setGitRepoInfo] = useState<FileViewerGitRepoInfo | null>(
 		null,
 	);
+	const diffStatusRef = useRef(diffStatus);
+	diffStatusRef.current = diffStatus;
 	const [isDirty, setIsDirty] = useState(false);
 	const [isHexValid, setIsHexValid] = useState(true);
 	const [conflict, setConflict] = useState(false);
@@ -653,14 +659,17 @@ function CanonicalFilePanel(
 		const expectedMtimeMs = mutationRevision.mtimeMs;
 
 		try {
-			await fileViewerClient.saveSparseFile({
-				edits,
-				expectedIno,
-				expectedMtimeMs,
-				expectedSize: mutationRevision.size,
-				path: currentFileInfo.path,
-				projectRoot,
-			});
+			await fileViewerClient.saveSparseFile(
+				{
+					edits,
+					expectedIno,
+					expectedMtimeMs,
+					expectedSize: mutationRevision.size,
+					path: currentFileInfo.path,
+					projectRoot,
+				},
+				terminalClientContext?.projectId,
+			);
 			const nextInfo = await fileGateway.getFileInfo(currentFileInfo.path);
 			acknowledgedWatchRevisionRef.current = {
 				mtimeMs: nextInfo.mtimeMs,
@@ -694,7 +703,13 @@ function CanonicalFilePanel(
 			});
 			throw error;
 		}
-	}, [fileGateway, fileViewerClient, projectRoot, refreshDiff]);
+	}, [
+		fileGateway,
+		fileViewerClient,
+		projectRoot,
+		refreshDiff,
+		terminalClientContext?.projectId,
+	]);
 
 	const saveCurrentFile = useCallback(async (): Promise<boolean> => {
 		const currentFileInfo = fileInfoRef.current;
@@ -749,7 +764,7 @@ function CanonicalFilePanel(
 		conflictRef.current = false;
 		setConflict(false);
 		sessionStoreRef.current?.setConflict({ kind: 'none' });
-		if (modeRef.current === 'diff' || modeRef.current === 'tasks')
+		if (shouldRefreshDiffAfterChange(modeRef.current, diffStatusRef.current))
 			void refreshDiff(nextInfo.path);
 		return true;
 	}, [fileGateway, refreshDiff, saveSparseDraft]);
@@ -1202,7 +1217,9 @@ function CanonicalFilePanel(
 				setFileInfo(nextInfo);
 				sessionStoreRef.current?.setFile(nextInfo);
 
-				if (modeRef.current === 'diff' || modeRef.current === 'tasks') {
+				if (
+					shouldRefreshDiffAfterChange(modeRef.current, diffStatusRef.current)
+				) {
 					void refreshDiff(nextInfo.path, { keepPrevious: true });
 				}
 			})();
@@ -1415,15 +1432,17 @@ function CanonicalFilePanel(
 
 	const capabilities = detectFileCapabilities(fileInfo, { pagePreview });
 	const pagePreviewUnavailable = isPage && pagePreview === false;
-	const canDiff =
-		gitRepoInfo?.canDiff === true ||
-		diff?.isTracked === true ||
-		diffStatus === 'loading';
-	const diffUnavailableReason = canDiff
-		? undefined
-		: gitRepoInfo?.gitAvailable === false
-			? 'Diff needs Git, which is not available here.'
-			: 'Nothing to compare: this file is not tracked by Git.';
+	const { canDiff, unavailableReason: diffUnavailableReason } =
+		diffAvailability({
+			...(gitRepoInfo === null
+				? {}
+				: {
+						repoCanDiff: gitRepoInfo.canDiff,
+						gitAvailable: gitRepoInfo.gitAvailable,
+					}),
+			...(diff === null ? {} : { isTracked: diff.isTracked }),
+			status: diffStatus,
+		});
 	const effectiveMode = readOnlyMode(
 		readOnly,
 		capabilities,
@@ -1661,6 +1680,7 @@ function CanonicalFilePanel(
 						filePath={fileInfo.path}
 						isLoading={diffStatus === 'loading'}
 						layout={settings.fileViewer.diffLayout}
+						onRetry={() => void refreshDiff(fileInfo.path)}
 						onChangeLayout={(diffLayout) => {
 							const nextSettings = {
 								...settings,

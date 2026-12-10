@@ -552,11 +552,12 @@ export class FileViewerClient {
     return validateTextWindow(await this.transport.query<JsonValue>(FILE_VIEWER_OPERATIONS.textLines, payload, options), true);
   }
 
-  async saveSparseFile(request: FileSparseSaveRequest, options: CommandOptions = {}): Promise<void> {
+  async saveSparseFile(request: FileSparseSaveRequest, projectId?: string, options: CommandOptions = {}): Promise<void> {
     this.refuseGrant();
-    // The caller's path is sent as it always was. A folder-scoped client also
-    // names its folder, and the server resolves that folder's root itself.
-    const payload = { ...validateSparseSaveRequest(request), ...(this.folderId === undefined ? {} : { folderId: this.folderId }) };
+    // The caller's path is sent as it always was, with the project it belongs
+    // to. A folder-scoped client also names its folder, and the server checks
+    // the root against that project's or folder's own.
+    const payload = { ...validateSparseSaveRequest(request), ...this.scope(projectId) };
     await this.transport.command<JsonValue>(FILE_VIEWER_OPERATIONS.saveSparse, payload, options);
   }
 

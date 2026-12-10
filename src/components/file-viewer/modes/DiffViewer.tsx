@@ -19,6 +19,8 @@ type DiffViewerProps = {
   isLoading?: boolean
   layout: FileDiffLayout
   onChangeLayout: (layout: FileDiffLayout) => void
+  /** Asks Git again after a failed query. */
+  onRetry?: () => void
 }
 
 const DIFF_ROW_HEIGHT = 30
@@ -116,6 +118,7 @@ export function DiffViewer({
   isLoading = false,
   layout,
   onChangeLayout,
+  onRetry,
 }: DiffViewerProps) {
   const [viewportElement, setViewportElement] = useState<HTMLDivElement | null>(null)
   const viewportRef = useCallback((element: HTMLDivElement | null) => setViewportElement(element), [])
@@ -144,7 +147,12 @@ export function DiffViewer({
   if (error) {
     return (
       <div className="file-diff-viewer file-diff-viewer--empty">
-        <Banner role="alert" title="Diff unavailable" detail={error} />
+        <Banner
+          role="alert"
+          title="Diff unavailable"
+          detail={error}
+          {...(onRetry === undefined ? {} : { action: { label: 'Try again', onPress: onRetry } })}
+        />
       </div>
     )
   }

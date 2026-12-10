@@ -682,15 +682,19 @@ test('a file resolves against the project the request names, not by root order',
 			? answer
 			: JSON.parse(new TextDecoder().decode(body));
 	};
-	const save = (path, projectRoot) =>
-		facade.command('file.save-sparse', { path, projectRoot });
+	const save = (projectId, path, projectRoot) =>
+		facade.command('file.save-sparse', {
+			...(projectId === undefined ? {} : { projectId }),
+			path,
+			projectRoot,
+		});
 
 	// The nested project resolves and saves its own file.
 	const inInner = await diffOf({ projectId: 'inner', path: 'file.ts' });
 	assert.equal(inInner.repoRoot, inner);
 	assert.equal(inInner.path, join(inner, 'file.ts'));
 	assert.equal(inInner.relativePath, 'file.ts');
-	await save(join(inner, 'file.ts'), inner);
+	await save('inner', join(inner, 'file.ts'), inner);
 
 	// The enclosing project still resolves and saves the same file within its
 	// own scope: matching is against the named project, never another root.
@@ -700,17 +704,19 @@ test('a file resolves against the project the request names, not by root order',
 	});
 	assert.equal(inOuter.repoRoot, base);
 	assert.equal(inOuter.relativePath, join('inner', 'file.ts'));
-	await save(join(inner, 'file.ts'), base);
+	await save('outer', join(inner, 'file.ts'), base);
 
-	// A path outside the named project, and a save naming a root that is not
-	// open, both fail closed.
+	// A path outside the named project, a save naming a root other than its
+	// project's, and a save that names no project all fail closed.
 	await assert.rejects(
 		diffOf({ projectId: 'inner', path: join(base, 'outer-file.ts') }),
 	);
-	await assert.rejects(save(join(base, 'outer-file.ts'), inner));
-	await assert.rejects(save(join(inner, 'file.ts'), stray));
+	await assert.rejects(save('inner', join(base, 'outer-file.ts'), inner));
+	await assert.rejects(save('inner', join(inner, 'file.ts'), stray));
+	await assert.rejects(save('outer', join(inner, 'file.ts'), inner));
+	await assert.rejects(save(undefined, join(inner, 'file.ts'), inner));
 	// A path under no open project is refused.
-	await assert.rejects(save(join(stray, 'none.ts'), stray));
+	await assert.rejects(save('inner', join(stray, 'none.ts'), stray));
 	assert.equal(saved.length, 2);
 });
 

@@ -1,0 +1,224 @@
+import assert from 'node:assert/strict';
+import {
+	lstat,
+	mkdir,
+	mkdtemp,
+	readFile,
+	realpath,
+	rm,
+	stat,
+	writeFile,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import {
+	CanonicalProjectPathResolver,
+	FILE_GIT_OPERATIONS,
+	ServerFileGitAdapter,
+} from '../dist/index.js';
+
+// The file viewer's Git diff, mutation revision and sparse save, as every
+// server host registers them (ADR-0192).
+
+const toPathStat = (value) => ({
+	isDirectory: value.isDirectory(),
+	isFile: value.isFile(),
+	isSymbolicLink: value.isSymbolicLink(),
+	size: value.size,
+});
+const storage = {
+	realpath: (path) => realpath(path),
+	stat: async (path) => toPathStat(await stat(path)),
+	lstat: async (path) => toPathStat(await lstat(path)),
+};
+
+async function fixture(t) {
+	const base = await realpath(
+		await mkdtemp(join(tmpdir(), 'terminay-file-git-')),
+	);
+	t.after(() => rm(base, { recursive: true, force: true }));
+	const roots = { a: join(base, 'a'), b: join(base, 'b') };
+	await mkdir(roots.a);
+	await mkdir(roots.b);
+	await writeFile(join(roots.a, 'file.txt'), 'one\ntwo\n');
+	await writeFile(join(roots.b, 'other.txt'), 'other\n');
+	const diffs = [];
+	const adapter = new ServerFileGitAdapter({
+		projects: new Map(
+			Object.entries(roots).map(([id, root]) => [
+				`project-${id}`,
+				{
+					projectId: `project-${id}`,
+					resolver: new CanonicalProjectPathResolver(root, storage),
+				},
+			]),
+		),
+		git: {
+			async diff(request) {
+				diffs.push(request);
+				return {
+					state: 'ready',
+					patch: '@@ -1 +1 @@\n',
+					hunks: [{}],
+					binary: false,
+					bounded: false,
+				};
+			},
+			async worktrees() {
+				return { worktrees: [] };
+			},
+		},
+	});
+	return { roots, diffs, ...adapter.operations() };
+}
+
+function request(operation, payload, { scope = 'admin', claims } = {}) {
+	return {
+		envelope: { operation, payload },
+		body: new Uint8Array(),
+		context: {
+			connectionId: 'connection-1',
+			clientId: 'client-1',
+			authScope: scope,
+			...(claims === undefined ? {} : { claims }),
+			signal: new AbortController().signal,
+		},
+	};
+}
+
+const diffJson = (answer) => JSON.parse(new TextDecoder().decode(answer.body));
+
+test('the diff answers for a file in the named project', async (t) => {
+	const { queries, diffs } = await fixture(t);
+	const answer = await queries[FILE_GIT_OPERATIONS.gitDiff](
+		request(
+			FILE_GIT_OPERATIONS.gitDiff,
+			{ projectId: 'project-a', path: 'file.txt' },
+			{ scope: 'read', claims: { projectId: 'project-a' } },
+		),
+	);
+	assert.equal(diffJson(answer).isTracked, true);
+	assert.deepEqual(diffs, [{ projectId: 'project-a', path: 'file.txt' }]);
+});
+
+test('a claim for another project, or no claim without admin, is refused', async (t) => {
+	const { queries } = await fixture(t);
+	const diff = queries[FILE_GIT_OPERATIONS.gitDiff];
+	await assert.rejects(
+		diff(
+			request(
+				FILE_GIT_OPERATIONS.gitDiff,
+				{ projectId: 'project-b', path: 'other.txt' },
+				{ scope: 'read', claims: { projectId: 'project-a' } },
+			),
+		),
+		/outside the authorized project/,
+	);
+	await assert.rejects(
+		diff(
+			request(
+				FILE_GIT_OPERATIONS.gitDiff,
+				{ projectId: 'project-a', path: 'file.txt' },
+				{ scope: 'write' },
+			),
+		),
+		/outside the authorized project/,
+	);
+	await assert.rejects(
+		queries[FILE_GIT_OPERATIONS.mutationRevision](
+			request(
+				FILE_GIT_OPERATIONS.mutationRevision,
+				{ projectId: 'project-a', path: 'file.txt' },
+				{ scope: 'none' },
+			),
+		),
+		/requires read scope/,
+	);
+});
+
+test('a path outside the named project, or a directory, is not diffed', async (t) => {
+	const { queries, roots } = await fixture(t);
+	const diff = queries[FILE_GIT_OPERATIONS.gitDiff];
+	await assert.rejects(
+		diff(
+			request(FILE_GIT_OPERATIONS.gitDiff, {
+				projectId: 'project-a',
+				path: join(roots.b, 'other.txt'),
+			}),
+		),
+		/outside the connected project/,
+	);
+	await assert.rejects(
+		diff(
+			request(FILE_GIT_OPERATIONS.gitDiff, {
+				projectId: 'project-a',
+				path: roots.a,
+			}),
+		),
+		/not a file/,
+	);
+});
+
+test('a sparse save names its project, needs write scope, and lands only in that project', async (t) => {
+	const { queries, commands, roots } = await fixture(t);
+	const save = commands[FILE_GIT_OPERATIONS.saveSparse];
+	const revision = await queries[FILE_GIT_OPERATIONS.mutationRevision](
+		request(FILE_GIT_OPERATIONS.mutationRevision, {
+			projectId: 'project-a',
+			path: 'file.txt',
+		}),
+	);
+	const sparse = {
+		edits: [
+			{ start: 4, end: 7, dataBase64: Buffer.from('TWO').toString('base64') },
+		],
+		expectedIno: revision.ino,
+		expectedMtimeMs: revision.mtimeMs,
+		expectedSize: revision.size,
+		path: join(roots.a, 'file.txt'),
+		projectRoot: roots.a,
+	};
+	await assert.rejects(
+		save(request(FILE_GIT_OPERATIONS.saveSparse, sparse)),
+		/project id is invalid/,
+	);
+	await assert.rejects(
+		save(
+			request(
+				FILE_GIT_OPERATIONS.saveSparse,
+				{ ...sparse, projectId: 'project-a' },
+				{ scope: 'read', claims: { projectId: 'project-a' } },
+			),
+		),
+		/requires write scope/,
+	);
+	await assert.rejects(
+		save(
+			request(FILE_GIT_OPERATIONS.saveSparse, {
+				...sparse,
+				projectId: 'project-b',
+			}),
+		),
+		/outside the connected project/,
+	);
+	await assert.rejects(
+		save(
+			request(FILE_GIT_OPERATIONS.saveSparse, {
+				...sparse,
+				projectId: 'project-a',
+				expectedSize: 1,
+			}),
+		),
+		/changed on disk/,
+	);
+	assert.equal(await readFile(join(roots.a, 'file.txt'), 'utf8'), 'one\ntwo\n');
+	await save(
+		request(
+			FILE_GIT_OPERATIONS.saveSparse,
+			{ ...sparse, projectId: 'project-a' },
+			{ scope: 'write', claims: { projectId: 'project-a' } },
+		),
+	);
+	assert.equal(await readFile(join(roots.a, 'file.txt'), 'utf8'), 'one\nTWO\n');
+});
