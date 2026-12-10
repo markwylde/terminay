@@ -35,21 +35,30 @@ The outbox posts the oldest waiting entry, waits for its answer, then the next. 
 
 ### Showing a stored message once
 
-An entry is hidden as soon as its stored message is in view. The answer names the stored message's ID, and the entry is removed on answer. Before the answer, the server's `message.posted` event may already have added the stored message. Because the outbox posts one entry at a time, the entry being posted is matched to the first user-authored message in the same thread (or top level) whose sequence is above the highest sequence the chat had loaded when the post began. That message hides the entry until the answer removes it. If a post fails after its message has been seen, the message was stored (for example, the answer was lost). The entry is then dropped instead of shown as failed, because the stored message is already in the log.
+An entry is hidden as soon as its stored message is in view. The answer names the stored message's ID, and the entry is removed on answer. Before the answer, the server's `message.posted` event may already have added the stored message. Because the outbox posts one entry at a time, the entry being posted is matched to the first user-authored message in the same thread (or top level) whose sequence is above the highest sequence the chat had loaded when the post began. That message hides the entry until the answer removes it. A user message a banner action posted (it carries an `origin`) is never matched. The highest sequence counts each loaded root's latest reply sequence and the replies the thread panel has shown, so an existing reply is never taken for a new one.
+
+A post that fails always shows as not sent, even if a stored copy was matched: the match is a heuristic, and dropping the entry on a wrong match would lose the message silently. If the post was in fact stored (its answer was lost), Retry under the same key returns the stored message and the entry leaves, so nothing is duplicated.
 
 Alternative: match by text. The server redacts secrets before storing, so the stored text can differ from what was sent. Alternative: add the idempotency key to stored messages. That is a protocol and storage change for a display concern; it is left for later if the sequence match proves too loose.
 
 ### Where entries render and what they look like
 
-Top-level entries render after the transcript in the main log, and replies at the end of their thread panel. They use the user message row's avatar, name and body, so a sent message does not jump when it becomes stored. A sending entry is dimmed and shows **Sending…** where the time goes. A failed entry shows **Not sent** and the reason in the danger tone, with quiet **Retry** and **Discard** buttons (design-system `Button`), plus **Open Sign-in** when the reason names sign-in. The send button always reads **Send** or **Reply**.
+Top-level entries render after the transcript in the main log, before start-failure warnings, and replies at the end of their thread panel. They sit in their own `bots-tx bots-tx--chat` container, so the chat's user-row rules (tint, avatar, header line, content zoom) apply unchanged and a sent message does not jump when it becomes stored. Images show as bounded thumbnails and other files as chips with name and size. Unsent rows have no message menu or toolbar: there is nothing on the server to quote, edit or delete. The not-sent reason is announced (`role="alert"`). Sending pins the main log to its end, and the scroll-follow observer watches the outgoing rows as well as the transcript, so a new row is brought into view. A sending entry is dimmed and shows **Sending…** where the time goes. A failed entry shows **Not sent** and the reason in the danger tone, with quiet **Retry** and **Discard** buttons (design-system `Button`), plus **Open Sign-in** when the reason names sign-in. The send button always reads **Send** or **Reply**.
 
 ### Sign-in notice on an accepted post
 
-When a post is accepted but its reply could not start because the bot is not signed in, the composer still shows the notice with **Open Sign-in**, as it does today. The outbox reports the answer to the chat, which passes the notice to the composer the message came from.
+When a post is accepted but its reply could not start because the bot is not signed in, the composer still shows the notice with **Open Sign-in**, as it does today. The outbox reports the answer to the chat, which passes the notice to the composer the message came from; it clears when that composer sends again. Open Sign-in is offered only for a reason that matches "not signed in", not any text containing "sign".
+
+### Unsent messages follow the log
+
+On `messages.cleared`, every entry is forgotten: waiting and failed ones leave at once, and one being posted leaves when it is answered or fails. A deleted root does the same to its thread's entries. `BotChat` is keyed per bot, so a bot change starts a fresh outbox.
 
 ## Risks / Trade-offs
 
-- [A different client posts as the user in the same thread while an entry is sending] → That message can hide the entry early. The entry still leaves on its own answer, and a later failure is then treated as stored. This is rare (same user, same thread, same second), and the only effect is that the entry's row is replaced by the other message slightly early.
+- [A refusal that Retry cannot fix, such as a file name the server will not store] → The message shows the reason; the user can Discard it and send it again without the file. Its text stays selectable in the row. Putting it back into a composer the user is typing in would mix two drafts.
+- [A reply fails after its thread panel closed] → It waits in that thread and shows when the panel reopens; the main stream does not mark the thread.
+
+- [A different client posts as the user in the same thread while an entry is sending] → That message can hide the entry early. The entry still leaves on its own answer, and a failure still shows it as not sent, so nothing is lost.
 - [Unsent entries are lost if the bot tab closes] → The current post keeps going after unmount. Entries not yet started are dropped with the tab, as unsent drafts are today.
 - [Many queued messages behind a slow post] → Each shows as sending, so the wait is visible; nothing is lost.
 

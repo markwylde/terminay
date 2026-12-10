@@ -105,6 +105,59 @@ The composer SHALL offer an attach button that opens a picker for files of any t
 - **THEN** the message shows in the chat log as not sent, with the error, Retry and Discard
 - **AND** the composer stays empty, or keeps only what the user typed after sending
 
+
+### Requirement: Thread panel
+
+Opening a thread SHALL show a thread panel beside the main stream, or over it where the chat is too narrow for both, with the root message, a divider giving the reply count, the replies oldest first with paginated older replies, and a composer. The panel composer SHALL behave as the main composer does: attachments by button, drop and paste with the same limits, Enter to send, and sending at once as Messages send at once states. A message sent from it SHALL be a reply in that thread. Each thread SHALL keep its own draft text while the bot tab stays open. Pending files SHALL belong to the thread they were added in: switching to another thread or closing the panel SHALL discard that thread's pending files, never carry them into another thread. A reply already sent SHALL be posted into the thread it was sent from, even after the panel closes or shows another thread, and while it is sending or not sent it SHALL show at the end of that thread's panel whenever the panel is open. New, edited and deleted replies and changes to the root SHALL appear in the panel live, without discarding older replies already loaded or moving the reading position. Replies SHALL offer Quote, Edit message and Delete message from their message menu, and Quote SHALL append to the panel's draft. Deleting a root whose thread has replies SHALL be labelled as deleting its replies too. The panel SHALL close with its close button or Escape, and SHALL close when its root is deleted or the chat is cleared. Opening a different thread SHALL replace the panel's contents.
+
+#### Scenario: Reply from the panel
+- **WHEN** the thread panel for M is open and the user types "Ship it" and presses Enter
+- **THEN** a reply with `threadId` M appears in the panel, the main stream is unchanged except for M's reply bar showing one more reply, and a fresh execution starts
+
+#### Scenario: Bot reply arrives live
+- **WHEN** the panel for M is open and the bot posts a reply in M
+- **THEN** the reply appears at the end of the panel without reloading
+
+#### Scenario: Reply deleted elsewhere
+- **WHEN** the panel for M shows older replies loaded with "Load older replies" and a reply is deleted on another device
+- **THEN** only that reply disappears, the older replies stay loaded, and the divider shows the new count
+
+#### Scenario: Root edited elsewhere
+- **WHEN** the panel for M is open and M is edited on another device
+- **THEN** the panel's root shows the edited text
+
+#### Scenario: Reply start failure
+- **WHEN** a reply sent from the panel fails to start an execution
+- **THEN** its failure with Retry and Dismiss appears in the panel, not in the main stream
+
+#### Scenario: Separate drafts
+- **WHEN** the user types "draft A" in thread M's composer, opens thread N, and returns to M
+- **THEN** M's composer holds "draft A" and N's composer was empty
+
+#### Scenario: Switching threads drops pending files
+- **WHEN** an image is pending in thread M's composer and the user opens thread N
+- **THEN** N's composer has no pending files, and returning to M shows its draft text without the image
+
+#### Scenario: Chat cleared while open
+- **WHEN** the panel for M is open and the chat is cleared
+- **THEN** the panel closes
+
+#### Scenario: Root deleted while open
+- **WHEN** the panel for M is open and M is deleted on another device
+- **THEN** the panel closes and the main stream no longer shows M
+
+#### Scenario: Close with Escape
+- **WHEN** focus is in the thread panel and no menu or dialog is open and the user presses Escape
+- **THEN** the panel closes
+
+#### Scenario: Narrow chat
+- **WHEN** the chat is narrower than the layout needs for both and the user opens a thread
+- **THEN** the panel covers the main stream, and closing it returns to the main stream at the same scroll position
+
+#### Scenario: A failed reply waits in its thread
+- **WHEN** a reply sent from M's panel is still sending when the user closes the panel, and its post then fails
+- **THEN** reopening M's panel shows the reply as not sent, with Retry and Discard
+
 ## ADDED Requirements
 
 ### Requirement: Messages send at once
@@ -134,16 +187,16 @@ Sending from a bot chat composer, by Enter or the send button, SHALL clear its t
 
 ### Requirement: A sent message shows once
 
-When a post is answered, its sending message SHALL be replaced by the stored message. The chat SHALL never show one message both as sending and as stored, including when the server announces the stored message before it answers the post.
+When a post is answered, its sending message SHALL be replaced by the stored message. The chat SHALL never show one message both as sending and as stored, including when the server announces the stored message before it answers the post. A user message a banner action posted SHALL never be taken for a sent message's stored copy.
 
 #### Scenario: Stored before it is answered
 
 - **WHEN** the server announces the stored "first" before it answers the post
-- **THEN** "first" shows once, and once more is never added when the answer arrives
+- **THEN** "first" shows once, and no second copy is added when the answer arrives
 
 ### Requirement: A message that fails to send stays in the log
 
-When a post fails, its message SHALL stay in place, marked as not sent, with the reason, **Retry** and **Discard**; a refusal that names sign-in SHALL also offer **Open Sign-in**. **Retry** SHALL post it again, behind messages already waiting, with the same idempotency key and any upload tokens already obtained. **Discard** SHALL remove it without sending it. A failed message SHALL NOT be put back in the composer or change what the user has typed since.
+A post that fails SHALL leave its message in place, marked as not sent, with the reason, **Retry** and **Discard**, even if a stored copy may have been seen; a refusal naming sign-in SHALL also offer **Open Sign-in**. **Retry** SHALL post it again behind messages already waiting, with the same idempotency key and upload tokens. **Discard** SHALL remove it unsent. A failed message SHALL NOT be put back in the composer.
 
 #### Scenario: Failed post
 
@@ -159,3 +212,44 @@ When a post fails, its message SHALL stay in place, marked as not sent, with the
 
 - **WHEN** the user chooses Discard on a failed message
 - **THEN** the message leaves the chat log and nothing more is posted
+
+#### Scenario: A failure does not hold up later messages
+- **WHEN** the user sends "first" and "second", and the post of "first" fails
+- **THEN** "second" is still posted, and "first" stays as not sent with Retry
+
+#### Scenario: Retry waits its turn
+- **WHEN** "second" is waiting behind a slow post and the user retries the failed "first"
+- **THEN** "first" is posted after "second"
+
+#### Scenario: Retry with files
+- **WHEN** a message with an image fails after the image was uploaded, and the user chooses Retry
+- **THEN** the post reuses the image's upload token and does not upload it again
+- **AND** if the server answers that the staged upload is no longer available, the message stays not sent, and the next Retry uploads the image again under a new idempotency key
+
+#### Scenario: A refusal that names sign-in
+- **WHEN** the post of a message is refused because the bot is not signed in
+- **THEN** the message shows as not sent with Open Sign-in beside Retry and Discard
+
+#### Scenario: Sending only files
+- **WHEN** the draft is empty, an image is pending, the server is slow, and the user presses Enter
+- **THEN** the composer has no pending files at once, and the message shows as sending with the image
+
+### Requirement: Accepted posts keep the composer's sign-in notice
+
+When a post is stored but its reply cannot start because the bot is not signed in, the composer it was sent from SHALL show the reason with **Open Sign-in**. The notice SHALL clear when that composer sends again. It SHALL NOT be shown as a failed message.
+
+#### Scenario: Message to a bot that is not signed in
+- **WHEN** the user sends "hello" to a bot that has no sign-in, and the server stores the message but cannot start its reply
+- **THEN** "hello" shows as sent, and the composer shows the reason with Open Sign-in
+
+### Requirement: Unsent messages follow the log
+
+When the chat is cleared, every message that is waiting or not sent SHALL be discarded, and one being posted SHALL be discarded once it is answered or fails. When a thread's root is deleted, the same SHALL happen to that thread's replies.
+
+#### Scenario: Clear chat with a failed message
+- **WHEN** "first" is not sent and the chat is cleared
+- **THEN** "first" is gone and nothing more is posted
+
+#### Scenario: Root deleted with a waiting reply
+- **WHEN** a reply to M is waiting behind a slow post and M is deleted
+- **THEN** the reply is discarded and never posted
