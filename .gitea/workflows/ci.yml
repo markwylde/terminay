@@ -789,6 +789,9 @@ jobs:
       - name: Pair Desktop's pairing code with the image
         shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
         run: |
+          # The smoke creates several networks; stale ones leaked by killed
+          # jobs can exhaust the daemon's address pools before it starts.
+          docker network prune --force --filter until=1h >/dev/null || true
           node scripts/container-image-smoke.mjs \
             --image "terminay-image-smoke:${GITHUB_SHA}" \
             --engine docker

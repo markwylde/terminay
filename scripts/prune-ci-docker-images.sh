@@ -56,3 +56,11 @@ timed_prune dangling-images docker image prune --force
 # cap matches the runner fleet's scheduled prune (gitea-runner-docker-prune).
 timed_prune build-cache docker builder prune --force --keep-storage 10GB
 timed_prune anonymous-volumes docker volume prune --force
+
+# Networks a job created but never removed, because its runner killed it at a
+# timeout or cancel, outlive it like its containers do. Docker carves each one
+# a subnet from a fixed pool, so enough of them make every later
+# "docker network create" fail with "all predefined address pools have been
+# fully subnetted". Prune only unused networks over an hour old, so a network
+# another job on this daemon has just created survives until it attaches.
+timed_prune stale-networks docker network prune --force --filter until=1h

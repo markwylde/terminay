@@ -259,11 +259,12 @@ test("CI image cleanup keeps the newest and the named E2E image and base, and ne
         `image rm ${baseRepository}:old2`,
       ],
     );
-    assert.deepEqual(calls.slice(-3), [
+      assert.deepEqual(calls.slice(-4), [
       "image prune --force",
       "builder prune --force --keep-storage 10GB",
       "volume prune --force",
-    ], "build cache is capped, not wiped, and anonymous volumes must not outlive the job");
+      "network prune --force --filter until=1h",
+    ], "build cache is capped, not wiped, and anonymous volumes and stale networks must not outlive the job");
   } finally {
     await rm(bin, { recursive: true, force: true });
   }
