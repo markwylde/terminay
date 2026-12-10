@@ -12,13 +12,13 @@
 
 ## 3. Coverage
 
-- [x] 3.1 Add a `LocalUiServer` unit test that needs no WebRTC runtime (skips only if the machine has no non-loopback IPv4 address). Bound to `0.0.0.0` with a non-loopback peer: enrolment is refused with 403 and the enrol callback is never called, including with `Origin: null`, `X-Forwarded-For: 127.0.0.1`, `Host: 127.0.0.1`, or a malformed body; the pairing token is refused as a stream and HTTP bearer; a device ticket is still accepted. From loopback: enrolment calls the callback and the pairing token opens a stream. Verified by bounded `node --test`.
+- [x] 3.1 Add a `LocalUiServer` unit test that needs no WebRTC runtime and no network interface. Each accepted socket is given the peer address the case names. LAN, IPv4-mapped LAN and unreadable peers are refused enrolment with 403 and the enrol callback is never called. That includes requests with `Origin: null`, `file://`, an allowed web origin, `X-Forwarded-For`/`X-Real-IP`/`Host` naming loopback, a malformed body or an oversized body. A listener without device authentication still answers 404. The pairing token is refused as a stream and HTTP bearer under the same headers, and accepted from loopback. Every loopback form enrols, and a device ticket is accepted from a LAN peer. One more case uses a real non-loopback interface where one exists. Verified by bounded `node --test`: it fails on unchanged code and passes with the fix.
 - [x] 3.2 Confirm `isLoopbackPeerAddress` forms (`127/8`, `::1`, `::ffff:127/8`, `undefined`) are covered by the existing relay tests, or add the missing ones. Verified by reading or running `direct-signaling-relay.test.mjs`.
 - [x] 3.3 Add the server-level test to `npm run test:real-webrtc`, so CI runs it with the staged runtime. Verified by `package.json` and the `real-webrtc` CI status.
 
 ## 4. Validate
 
-- [ ] 4.1 Build (`npx turbo run build --filter=@terminay/server...` and the server's postcompile), then run the server package's bounded test suite, lint and typecheck; all pass. Verified by command output.
+- [x] 4.1 Build (`npx turbo run build --filter=@terminay/server...` and the server's postcompile), then run the server package's bounded test suite, lint and typecheck; all pass. Verified by command output.
 - [x] 4.2 Run the new server-level test locally with the WebRTC runtime staged (`node --test --test-force-exit --test-timeout=120000 test/direct-enrollment-approval.test.mjs`); it passes. Verified by command output.
-- [ ] 4.3 `openspec validate loopback-only-pairing-authority --type change` passes, and `openspec validate --all` reports no failures beyond main's baseline (18 pre-existing). Verified by command output.
+- [x] 4.3 `openspec validate loopback-only-pairing-authority --type change` passes, and `openspec validate --all` reports no failures beyond main's baseline (18 pre-existing). Verified by command output.
 - [ ] 4.4 After the PR is opened, every Gitea commit status on its head is `success` or `skipped`. Verified with `~/work/terminay-bin/pr-wait-ci.sh`.

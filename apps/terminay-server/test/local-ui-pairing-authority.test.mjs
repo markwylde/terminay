@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
+import { Server } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import test from 'node:test';
 import { WebSocket } from 'ws';
@@ -7,49 +8,69 @@ import { createLocalUiServer } from '../dist/index.js';
 
 /**
  * Issue #1009: pairing authority on the authenticated listener is for this
- * machine only. Bound off loopback, the listener refuses HTTP enrolment and the
- * pairing token as a bearer to any peer whose kernel-reported address is not
- * loopback, whatever headers it sends. Device tickets still work from anywhere.
- * Runs against LocalUiServer alone, so it needs no WebRTC runtime.
+ * machine only. The listener refuses HTTP enrolment and the pairing token as a
+ * bearer to any peer whose kernel-reported address is not loopback, whatever
+ * headers it sends. Device tickets still work from anywhere. Runs against
+ * LocalUiServer alone, so it needs no WebRTC runtime.
+ *
+ * The test connects over loopback and gives each accepted socket the peer
+ * address a case names, so a "LAN" peer is exercised on any runner. One test at
+ * the end uses a real non-loopback interface where the machine has one.
  */
 
 const PAIRING_TOKEN = 'pairing-token-0123456789abcdef';
 const DEVICE_TICKET = 'device-ticket-0123456789abcdef';
+const ALLOWED_WEB_ORIGIN = 'https://app.example.test';
+const LAN_PEER = '192.168.1.66';
 
-function nonLoopbackAddress() {
-	for (const entries of Object.values(networkInterfaces()))
-		for (const entry of entries ?? [])
-			if (entry.family === 'IPv4' && !entry.internal) return entry.address;
-	return undefined;
+/** Peer address to present for sockets accepted on a port, by port. */
+const simulatedPeers = new Map();
+const originalEmit = Server.prototype.emit;
+Server.prototype.emit = function emit(event, socket, ...rest) {
+	if (event === 'connection' && simulatedPeers.has(socket?.localPort)) {
+		const address = simulatedPeers.get(socket.localPort);
+		Object.defineProperty(socket, 'remoteAddress', {
+			configurable: true,
+			get: () => address,
+		});
+	}
+	return originalEmit.call(this, event, socket, ...rest);
+};
+
+function asPeer(port, address) {
+	simulatedPeers.set(port, address);
 }
 
-const NETWORK_ADDRESS = nonLoopbackAddress();
-
-async function startListener(t) {
+async function startListener(t, { deviceAuthentication = true } = {}) {
 	const enrolments = [];
 	const server = createLocalUiServer({
 		serverId: 'pairing-authority-server',
 		serverVersion: '1.0.0',
-		host: '0.0.0.0',
+		host: '127.0.0.1',
 		port: 0,
 		authToken: PAIRING_TOKEN,
+		allowedWebOrigins: [ALLOWED_WEB_ORIGIN],
 		acceptCredential: (token) => token === DEVICE_TICKET,
-		deviceAuthentication: {
-			enroll: (input) => {
-				enrolments.push(input);
-				return {
-					deviceId: 'device-1',
-					deviceName: input.deviceName,
-					ticket: 'A'.repeat(43),
-				};
-			},
-			challenge: () => {
-				throw new Error('unused');
-			},
-			verify: () => {
-				throw new Error('unused');
-			},
-		},
+		...(deviceAuthentication
+			? {
+					deviceAuthentication: {
+						enroll: (input) => {
+							enrolments.push(input);
+							return {
+								deviceId: 'device-1',
+								deviceName: input.deviceName,
+								ticket: 'A'.repeat(43),
+							};
+						},
+						challenge: () => {
+							throw new Error('unused');
+						},
+						verify: () => {
+							throw new Error('unused');
+						},
+					},
+				}
+			: {}),
 		protocolCore: {
 			accept: (transport) => ({
 				state: 'new',
@@ -70,19 +91,23 @@ async function startListener(t) {
 		},
 	});
 	const address = await server.start();
-	t.after(() => server.stop());
+	t.after(async () => {
+		simulatedPeers.delete(address.port);
+		await server.stop();
+	});
 	return { port: address.port, enrolments };
 }
 
-function send(host, port, path, { method = 'GET', headers = {}, body } = {}) {
+function send(port, path, { method = 'GET', headers = {}, body, host } = {}) {
 	return new Promise((resolveResponse, reject) => {
 		const payload = body === undefined ? undefined : Buffer.from(body, 'utf8');
 		const req = request(
 			{
-				host,
+				host: host ?? '127.0.0.1',
 				port,
 				path,
 				method,
+				agent: false,
 				headers: {
 					...(payload === undefined
 						? {}
@@ -104,7 +129,12 @@ function send(host, port, path, { method = 'GET', headers = {}, body } = {}) {
 				);
 			},
 		);
-		req.once('error', reject);
+		// A refused peer may be answered before its body is sent.
+		req.once('error', (error) =>
+			error.code === 'EPIPE' || error.code === 'ECONNRESET'
+				? undefined
+				: reject(error),
+		);
 		req.end(payload);
 	});
 }
@@ -119,12 +149,16 @@ function enrolment() {
 	});
 }
 
-function openStream(host, port, credential) {
+function openStream(port, credential, { headers = {}, host } = {}) {
 	return new Promise((resolveOpen) => {
-		const socket = new WebSocket(`ws://${host}:${port}/protocol/stream`, [
-			'terminay.v1',
-			`terminay.auth.${Buffer.from(credential, 'utf8').toString('base64url')}`,
-		]);
+		const socket = new WebSocket(
+			`ws://${host ?? '127.0.0.1'}:${port}/protocol/stream`,
+			[
+				'terminay.v1',
+				`terminay.auth.${Buffer.from(credential, 'utf8').toString('base64url')}`,
+			],
+			{ headers },
+		);
 		socket.once('open', () => {
 			socket.close();
 			resolveOpen({ opened: true });
@@ -137,71 +171,153 @@ function openStream(host, port, credential) {
 	});
 }
 
-const skipWithoutNetwork =
-	NETWORK_ADDRESS === undefined
-		? 'this machine has no non-loopback IPv4 address to connect from'
-		: false;
+const SPOOFED_HEADERS = [
+	{},
+	{ origin: 'null' },
+	{ origin: 'file://' },
+	{ origin: ALLOWED_WEB_ORIGIN },
+	{ 'x-forwarded-for': '127.0.0.1' },
+	{ 'x-real-ip': '127.0.0.1' },
+];
 
-test('a network peer is refused HTTP enrolment whatever headers it sends', {
-	skip: skipWithoutNetwork,
-}, async (t) => {
+for (const peer of [LAN_PEER, '::ffff:192.168.1.66', '10.0.0.1', undefined]) {
+	test(`peer ${String(peer)} is refused HTTP enrolment whatever headers it sends`, async (t) => {
+		const { port, enrolments } = await startListener(t);
+		asPeer(port, peer);
+		for (const headers of [...SPOOFED_HEADERS, { host: `127.0.0.1:${port}` }]) {
+			const response = await send(port, '/api/devices/enroll', {
+				method: 'POST',
+				headers,
+				body: enrolment(),
+			});
+			assert.equal(response.status, 403, JSON.stringify(headers));
+			assert.doesNotMatch(response.text, /ticket/u);
+		}
+		assert.equal(
+			enrolments.length,
+			0,
+			'the enrolment authority is never asked',
+		);
+	});
+}
+
+test('a refused peer is answered before its body is read', async (t) => {
 	const { port, enrolments } = await startListener(t);
-	const variants = [
-		{},
-		{ origin: 'null' },
-		{ origin: 'file://' },
-		{ origin: `http://${NETWORK_ADDRESS}:${port}` },
-		{ 'x-forwarded-for': '127.0.0.1' },
-		{ host: `127.0.0.1:${port}` },
-	];
-	for (const headers of variants) {
-		const response = await send(NETWORK_ADDRESS, port, '/api/devices/enroll', {
-			method: 'POST',
-			headers,
-			body: enrolment(),
-		});
-		assert.equal(response.status, 403, JSON.stringify(headers));
-		assert.doesNotMatch(response.text, /ticket/u);
-	}
-	// Refused before the body is read: a malformed body is still 403, not 400.
-	const malformed = await send(NETWORK_ADDRESS, port, '/api/devices/enroll', {
+	asPeer(port, LAN_PEER);
+	const malformed = await send(port, '/api/devices/enroll', {
 		method: 'POST',
 		body: '{not json',
 	});
-	assert.equal(malformed.status, 403);
-	assert.equal(enrolments.length, 0, 'the enrolment authority is never asked');
+	assert.equal(malformed.status, 403, 'not 400');
+	const oversized = await send(port, '/api/devices/enroll', {
+		method: 'POST',
+		body: JSON.stringify({ pad: 'x'.repeat(256 * 1024) }),
+	});
+	assert.equal(oversized.status, 403, 'not 413');
+	assert.equal(enrolments.length, 0);
 });
 
-test('a loopback peer still enrols with pairing material', async (t) => {
-	const { port, enrolments } = await startListener(t);
-	const response = await send('127.0.0.1', port, '/api/devices/enroll', {
+test('a listener without device authentication still answers 404', async (t) => {
+	const { port } = await startListener(t, { deviceAuthentication: false });
+	asPeer(port, LAN_PEER);
+	const response = await send(port, '/api/devices/enroll', {
 		method: 'POST',
 		body: enrolment(),
 	});
-	assert.equal(response.status, 200, response.text);
-	assert.equal(JSON.parse(response.text).deviceId, 'device-1');
-	assert.equal(enrolments.length, 1);
+	assert.equal(response.status, 404);
 });
 
-test('the pairing token is a bearer only from loopback', {
-	skip: skipWithoutNetwork,
-}, async (t) => {
+for (const peer of ['127.0.0.1', '127.8.9.10', '::1', '::ffff:127.0.0.1']) {
+	test(`loopback peer ${peer} enrols with pairing material`, async (t) => {
+		const { port, enrolments } = await startListener(t);
+		asPeer(port, peer);
+		const response = await send(port, '/api/devices/enroll', {
+			method: 'POST',
+			body: enrolment(),
+		});
+		assert.equal(response.status, 200, response.text);
+		assert.equal(JSON.parse(response.text).deviceId, 'device-1');
+		assert.equal(enrolments.length, 1);
+	});
+}
+
+test('the pairing token is a bearer only from loopback, whatever headers say', async (t) => {
 	const { port } = await startListener(t);
-	const network = await openStream(NETWORK_ADDRESS, port, PAIRING_TOKEN);
-	assert.deepEqual(network, { opened: false, status: 401 });
-	const http = await send(NETWORK_ADDRESS, port, '/api/devices/session', {
+	asPeer(port, LAN_PEER);
+	for (const headers of SPOOFED_HEADERS) {
+		const stream = await openStream(port, PAIRING_TOKEN, { headers });
+		assert.deepEqual(
+			stream,
+			{ opened: false, status: 401 },
+			JSON.stringify(headers),
+		);
+		const http = await send(port, '/api/devices/session', {
+			headers: { ...headers, authorization: `Bearer ${PAIRING_TOKEN}` },
+		});
+		assert.equal(http.status, 401, JSON.stringify(headers));
+	}
+
+	asPeer(port, '127.0.0.1');
+	assert.equal((await openStream(port, PAIRING_TOKEN)).opened, true);
+	const http = await send(port, '/api/devices/session', {
 		headers: { authorization: `Bearer ${PAIRING_TOKEN}` },
 	});
-	assert.equal(http.status, 401);
-
-	const local = await openStream('127.0.0.1', port, PAIRING_TOKEN);
-	assert.equal(local.opened, true);
+	assert.notEqual(http.status, 401, 'a loopback HTTP bearer is accepted');
 });
 
-test('an approved device ticket is accepted from a network peer', {
-	skip: skipWithoutNetwork,
-}, async (t) => {
+test('an approved device ticket is accepted from a network peer', async (t) => {
 	const { port } = await startListener(t);
-	const network = await openStream(NETWORK_ADDRESS, port, DEVICE_TICKET);
-	assert.equal(network.opened, true);
+	asPeer(port, LAN_PEER);
+	assert.equal((await openStream(port, DEVICE_TICKET)).opened, true);
+	const http = await send(port, '/api/devices/session', {
+		headers: { authorization: `Bearer ${DEVICE_TICKET}` },
+	});
+	assert.notEqual(http.status, 401);
+});
+
+function nonLoopbackAddress() {
+	for (const entries of Object.values(networkInterfaces()))
+		for (const entry of entries ?? [])
+			if (entry.family === 'IPv4' && !entry.internal) return entry.address;
+	return undefined;
+}
+
+test('a real connection from a non-loopback interface is refused pairing authority', {
+	skip:
+		nonLoopbackAddress() === undefined
+			? 'this machine has no non-loopback IPv4 address to connect from'
+			: false,
+}, async (t) => {
+	const network = nonLoopbackAddress();
+	const enrolments = [];
+	const server = createLocalUiServer({
+		serverId: 'pairing-authority-server',
+		serverVersion: '1.0.0',
+		host: '0.0.0.0',
+		port: 0,
+		authToken: PAIRING_TOKEN,
+		deviceAuthentication: {
+			enroll: (input) => {
+				enrolments.push(input);
+				throw new Error('must not be reached');
+			},
+			challenge: () => {
+				throw new Error('unused');
+			},
+			verify: () => {
+				throw new Error('unused');
+			},
+		},
+	});
+	const { port } = await server.start();
+	t.after(() => server.stop());
+	const response = await send(port, '/api/devices/enroll', {
+		method: 'POST',
+		host: network,
+		body: enrolment(),
+	});
+	assert.equal(response.status, 403);
+	const stream = await openStream(port, PAIRING_TOKEN, { host: network });
+	assert.equal(stream.status, 401);
+	assert.equal(enrolments.length, 0);
 });

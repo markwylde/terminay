@@ -199,6 +199,7 @@ async function startDirectServer(t) {
 			`https://${address}:${port}`,
 		],
 		env: {
+			TERMINAY_WEBRTC_RUNTIME_ROOT: RUNTIME_ROOT,
 			TERMINAY_UI_RENDERER_DIRECTORY: rendererDirectory,
 			TERMINAY_AGENT_INTEGRATION: 'disabled',
 		},

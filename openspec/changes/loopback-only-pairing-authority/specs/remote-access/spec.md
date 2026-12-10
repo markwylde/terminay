@@ -29,10 +29,10 @@ The authenticated HTTP listener SHALL grant pairing authority only to a peer who
 - **WHEN** a peer connecting from a non-loopback address opens the protocol stream, or makes an authenticated HTTP request, with the pairing token as its credential
 - **THEN** the listener refuses it as unauthorized
 
-#### Scenario: Same-machine pairing authority still works
+#### Scenario: A same-machine peer holds pairing authority
 
 - **WHEN** a peer connecting from a loopback address posts a valid pairing secret to `/api/devices/enroll`, or opens the protocol stream with the pairing token while it is valid
-- **THEN** the device is enrolled with a one-use ticket that opens the protocol stream, or the stream opens, exactly as before
+- **THEN** the device is enrolled with a one-use ticket that opens the protocol stream, or the stream opens
 
 #### Scenario: Every loopback form counts as loopback
 
