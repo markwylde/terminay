@@ -64,6 +64,10 @@ export function useBotOutbox({
 		running = useRef(false),
 		// Each file's upload token, by the composer's key for the file.
 		tokens = useRef(new Map<string, string>()),
+		// The server and bot each message was sent to, fixed when it was sent.
+		targets = useRef(
+			new Map<string, { client: BotMessagesClient; botId: string }>(),
+		),
 		latest = useRef({ client, botId, highest, onAnswered });
 	latest.current = { client, botId, highest, onAnswered };
 	const apply = useCallback((change: (outbox: Outbox) => Outbox) => {
@@ -75,6 +79,7 @@ export function useBotOutbox({
 		for (const entry of before) {
 			if (kept.has(entry.key)) continue;
 			revoke(entry);
+			targets.current.delete(entry.key);
 			for (const file of entry.files) tokens.current.delete(file.key);
 		}
 		box.current = after;
@@ -87,7 +92,9 @@ export function useBotOutbox({
 			for (;;) {
 				const entry = outboxNext(box.current);
 				if (!entry) return;
-				const { client, botId, highest } = latest.current;
+				const { highest } = latest.current;
+				const target = targets.current.get(entry.key) ?? latest.current;
+				const { client, botId } = target;
 				apply((outbox) => outboxStart(outbox, entry.key, highest()));
 				try {
 					const uploads: string[] = [];
@@ -140,9 +147,14 @@ export function useBotOutbox({
 	}, []);
 	const send = useCallback(
 		(message: OutgoingMessage) => {
+			const key = crypto.randomUUID();
+			targets.current.set(key, {
+				client: latest.current.client,
+				botId: latest.current.botId,
+			});
 			apply((outbox) =>
 				outboxAdd(outbox, {
-					key: crypto.randomUUID(),
+					key,
 					text: message.text,
 					files: message.files,
 					sentAt: Date.now(),
@@ -173,5 +185,9 @@ export function useBotOutbox({
 		(threadId?: string) => apply((outbox) => outboxForget(outbox, threadId)),
 		[apply],
 	);
-	return { entries, send, retry, discard, seen, forget };
+	// A chat shows only what was sent to the bot it shows now.
+	const shown = entries.filter(
+		(entry) => targets.current.get(entry.key)?.botId === botId,
+	);
+	return { entries: shown, send, retry, discard, seen, forget };
 }
