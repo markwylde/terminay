@@ -148,6 +148,54 @@ function measure(page: Page) {
 		}
 		for (const element of all('.tds-find > .tds-slot'))
 			check(element, element.getBoundingClientRect().left, edge, 'search mark');
+		// The trailing edge is a ruler too (rule 3): a header's last action, a
+		// group's summary and a card's status end where the page's edge is.
+		const to = (element: Element) => {
+			const page = element.closest('.tds-launch-column, .tds-pane, .tds-page') as HTMLElement;
+			return page.getBoundingClientRect().left + page.clientWidth;
+		};
+		const trailing = (element: Element, right: number, what: string) => {
+			if ((element as HTMLElement).offsetParent === null) return;
+			const off = right - (to(element) - edge);
+			if (Math.abs(off) > 0.6)
+				found.push(
+					`${what} "${element.textContent?.trim().slice(0, 24)}" is ${off.toFixed(1)}px off the trailing edge`,
+				);
+		};
+		const contentRight = (element: Element) => {
+			const style = getComputedStyle(element);
+			return (
+				element.getBoundingClientRect().right -
+				parseFloat(style.paddingRight) -
+				parseFloat(style.borderRightWidth)
+			);
+		};
+		for (const element of all('.tds-hd-actions')) {
+			const last = element.lastElementChild;
+			if (!last) continue;
+			// A bare icon's visible edge is its glyph's ink, about 2 units inside
+			// its 24-unit box, give or take the icon's own shape; its button
+			// hangs past the edge.
+			const glyph = last.textContent?.trim() ? null : last.querySelector('svg');
+			if (glyph) {
+				const box = glyph.getBoundingClientRect();
+				const ink = box.right - box.width / 12;
+				if (Math.abs(ink - (to(last) - edge)) > 2)
+					found.push(`header icon "${last.getAttribute('aria-label') ?? ''}" is ${(ink - (to(last) - edge)).toFixed(1)}px off the trailing edge`);
+			} else trailing(last, last.getBoundingClientRect().right, 'header action');
+		}
+		// A group's summary, or the heading's end when it has none.
+		for (const element of all('.tds-group-head')) {
+			const summary = element.querySelector(':scope > .tds-group-summary');
+			if (summary) trailing(summary, summary.getBoundingClientRect().right, 'group summary');
+			else trailing(element, contentRight(element), 'group heading');
+		}
+		// A card that ends a row of the grid ends its words on the edge. With
+		// fewer cards than columns no card reaches the grid's end.
+		for (const grid of all('.tds-card-grid'))
+			for (const card of grid.children)
+				if (Math.abs(card.getBoundingClientRect().right - contentRight(grid)) < 1)
+					trailing(card, contentRight(card), 'card');
 		const sideways = [...frame.querySelectorAll('.tds-page-in, .tds-pane')]
 			.filter((element) => element.scrollWidth > element.clientWidth + 1)
 			.map((element) => `${element.className} scrolls sideways`);
@@ -246,6 +294,17 @@ test('a part moved by one pixel is caught', async ({ page }) => {
 		content: '.tds-sec { padding-left: 17px !important; }',
 	});
 	expect((await measure(page)).length).toBeGreaterThan(0);
+});
+
+test('a card or header moved one pixel off the trailing edge is caught', async ({ page }) => {
+	for (const style of [
+		'.tds-card-grid { padding-right: 9px !important; }',
+		'.tds-hd { padding-right: 25px !important; }',
+	]) {
+		await open(page, 'collection', 960);
+		await page.addStyleTag({ content: style });
+		expect(await measure(page), style).not.toEqual([]);
+	}
 });
 
 test('the pane decides layout and the pointer decides size', async ({
@@ -733,8 +792,9 @@ test('a card of settings is a band to both edges on a phone and a card with cont
 	await open(page, 'card', 960);
 	const wide = await box();
 	expect(wide).toMatchObject({ left: 8, helpInside: true, radius: '10px' });
-	// It takes the pane's width: no cap leaves the page bare beside it.
-	expect(wide.right).toBe(16);
+	// It takes the pane's width: no cap leaves the page bare beside it, and it
+	// hangs as far past the trailing edge as past the leading one.
+	expect(wide.right).toBe(8);
 	expect(wide.choiceEnd).toBeCloseTo(16, 0);
 });
 

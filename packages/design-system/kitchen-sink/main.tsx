@@ -124,6 +124,7 @@ function App() {
 									<>
 										<i className="ks-ruler" style={{ left: edge - 1 }} />
 										<i className="ks-ruler" data-label="" style={{ left: edge + 27 }} />
+										<i className="ks-ruler" style={{ left: state.width - edge }} />
 									</>
 								) : null}
 							</div>

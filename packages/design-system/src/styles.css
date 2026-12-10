@@ -2028,8 +2028,9 @@ textarea.tds-input {
 	.tds-form:has(> .tds-card) {
 		max-width: none;
 	}
+	/* It hangs 16px past both edges, so its words start and end on them. */
 	.tds-card {
-		margin-inline: 8px 16px;
+		margin-inline: 8px;
 		border: 1px solid var(--tds-line);
 		border-radius: var(--tds-radius-overlay);
 		--tds-g: 15px;
@@ -2440,11 +2441,12 @@ textarea.tds-input {
 	border-radius: 0;
 	padding-inline: var(--tds-g);
 }
-/* From 600px they sit where a card does, 8px in and 16px short, so their words meet the 24px edge. */
+/* From 600px they hang 16px past both edges (8px in from each side of the
+   pane), so their words start on the 24px edge and end on the trailing one. */
 @container tds-page (min-width: 600px) {
 	.tds-card-grid {
 		gap: 12px;
-		padding: 0 16px 0 8px;
+		padding: 0 8px;
 	}
 	.tds-card-grid[data-stack] {
 		gap: 8px;

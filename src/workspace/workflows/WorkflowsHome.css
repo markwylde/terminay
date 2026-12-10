@@ -302,16 +302,16 @@
 	border-radius: 0;
 }
 
-/* From 600px a tile's box lines up with the card of filters above it (8px in,
-   16px short), so its words start on the page's edge like every row's. */
+/* From 600px a tile's box hangs 16px past both edges (8px in from each side),
+   like the shared cards, so its words start and end on the page's edges. */
 .workflows-home:not(.workflows-home--compact) .workflows-home__scroller,
 .workflows-home:not(.workflows-home--compact) .workflows-home__rows {
-	padding-inline: 8px 16px;
+	padding-inline: 8px;
 }
 
 .workflows-home:not(.workflows-home--compact) .workflows-home__scroller > .workflows-home__group > .tds-group-head,
 .workflows-home:not(.workflows-home--compact) .workflows-home__rows > .workflows-home__group > .tds-group-head {
-	padding-left: 16px;
+	padding-inline: 16px;
 }
 
 .workflows-home:not(.workflows-home--compact) .workflows-home__column-head {

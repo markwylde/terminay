@@ -64,7 +64,7 @@
 @container tds-page (min-width: 600px) {
 	/* The tiles line up with the page's cards, and their text with its ruler. */
 	.home-overview__grid {
-		padding-inline: 8px 16px;
+		padding-inline: 8px;
 	}
 
 	.home-widget {
