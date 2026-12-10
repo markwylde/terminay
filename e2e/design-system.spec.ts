@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { expect, type Page, type TestInfo } from '@playwright/test';
+import { expect, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { build } from 'esbuild';
 import { test } from './support/isolated-test';
 import { expectBleedsIntoButton } from './support/joined-menu';
@@ -1003,6 +1003,65 @@ test('code in a card is as wide as the card, however wide the pane', async ({
 	expect(Math.abs(edges.code - edges.field)).toBeLessThanOrEqual(1);
 });
 
+/** Presses where a part is drawn, as a pointer does, whatever element takes the press there. */
+async function pressAt(page: Page, part: Locator, dx = 0) {
+	const box = await part.boundingBox();
+	if (!box) throw new Error('The part is not drawn');
+	await page.mouse.click(box.x + box.width / 2 + dx, box.y + box.height / 2);
+}
+
+/** The cursor shown over the middle of a part. */
+function cursorAt(page: Page, part: Locator) {
+	return part.evaluate((element) => {
+		const box = element.getBoundingClientRect();
+		const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+		return hit ? getComputedStyle(hit).cursor : '';
+	});
+}
+
+test('a switch row turns over once whether the switch, its words, its detail or the space between are pressed', async ({
+	page,
+}) => {
+	for (const [entry, width, touch] of [
+		['fields', 960, false],
+		['card', 960, false],
+		['card', 390, true],
+	] as const) {
+		const at = `${entry} at ${width}px`;
+		await open(page, entry, width, touch);
+		const root = page.locator(`[data-entry="${entry}"]`);
+		const copy = root.getByRole('switch', { name: 'Copy on select', exact: true });
+		const row = copy.locator('xpath=ancestor::div[contains(@class, "tds-row")][1]');
+		const knob = row.locator('.tds-switch');
+		await expect(copy, at).toBeChecked();
+		// The switch drawn at the end of the row (issue #1005).
+		await pressAt(page, knob);
+		await expect(copy, `${at}: the switch`).not.toBeChecked();
+		await pressAt(page, knob);
+		await expect(copy, `${at}: the switch again`).toBeChecked();
+		await copy.click();
+		await expect(copy, `${at}: its words`).not.toBeChecked();
+		// Just before the switch, between it and the words.
+		const knobBox = await knob.boundingBox();
+		if (!knobBox) throw new Error('The switch is not drawn');
+		await pressAt(page, knob, -(knobBox.width / 2 + 6));
+		await expect(copy, `${at}: the space before the switch`).toBeChecked();
+		const detail = row.locator('.tds-row-detail');
+		if (await detail.count()) {
+			await pressAt(page, detail);
+			await expect(copy, `${at}: its detail`).not.toBeChecked();
+		}
+	}
+	// One that cannot be used changes from nothing, and its switch does not look pressable.
+	await open(page, 'fields', 960);
+	const sync = page.locator('[data-entry="fields"]').getByRole('switch', { name: 'Sync', exact: true });
+	const syncKnob = sync.locator('xpath=ancestor::div[contains(@class, "tds-row")][1]').locator('.tds-switch');
+	await pressAt(page, syncKnob);
+	await pressAt(page, sync);
+	await expect(sync).not.toBeChecked();
+	expect(await cursorAt(page, syncKnob)).not.toBe('pointer');
+});
+
 test('a switch at the end of a row turns on without opening the row, and the headings of a list in a card line up with its columns', async ({
 	page,
 }) => {
@@ -1011,6 +1070,12 @@ test('a switch at the end of a row turns on without opening the row, and the hea
 	const tidy = entry.getByRole('switch', { name: 'Tidy branches enabled' });
 	await expect(tidy).not.toBeChecked();
 	await tidy.click();
+	await expect(tidy).toBeChecked();
+	await expect(entry.getByText('Opened: nothing')).toBeVisible();
+	// Pressed where the switch is drawn, as a pointer does.
+	await pressAt(page, tidy.locator('.tds-switch'));
+	await expect(tidy).not.toBeChecked();
+	await pressAt(page, tidy.locator('.tds-switch'));
 	await expect(tidy).toBeChecked();
 	await expect(entry.getByText('Opened: nothing')).toBeVisible();
 	// The keyboard reaches it and Space changes it.
