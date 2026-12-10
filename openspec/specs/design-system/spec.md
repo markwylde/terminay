@@ -152,7 +152,7 @@ The shared parts SHALL take their colours from tokens that have a light value an
 - **THEN** shared pages, rows and overlays have dark grounds and light text
 
 ### Requirement: Settings are grouped in cards
-The package SHALL offer a card that groups settings on one ground, with a line between each setting, so that no label or help text sits on the bare page. Under 600px the card SHALL be a band that reaches both edges of the pane, and the pane SHALL NOT keep a scrollbar's width free beside it. From 600px it SHALL be a bordered card with each label and its help at the start of the row and the switch, choice or field at the end; a multi-line text field SHALL take the card's width under its label.
+The package SHALL offer a card that groups settings on one ground, with a line between each setting, so that no label or help text sits on the bare page. Under 600px the card SHALL be a band that reaches both edges of the pane, and the pane SHALL NOT keep a scrollbar's width free beside it. From 600px it SHALL be a bordered card that hangs 16px past both edges, each label and its help at the start of its row and the control at the end; a multi-line text field SHALL take the card's width under its label.
 
 #### Scenario: A phone
 - **WHEN** a card of settings is shown in a 390px pane
@@ -160,7 +160,7 @@ The package SHALL offer a card that groups settings on one ground, with a line b
 
 #### Scenario: A wide pane
 - **WHEN** the same card is shown in a 960px pane
-- **THEN** it has a border and rounded corners, and each choice's box ends at the card's inner edge
+- **THEN** it has a border and rounded corners, its box is 8px in from both sides of the pane, and each choice's box ends at the card's inner edge, on the trailing edge
 
 ### Requirement: A card holds more than fields
 A card of settings SHALL also hold content that is not a field: a part with its own label and help, search as the first row of a list, and an empty state. Each SHALL sit on the card's ground with a line between it and its neighbours and start on the card's edge. While the pane that holds the card is narrower than 480px, each field's control SHALL sit under its label at the card's width, whatever the window's width.
@@ -367,3 +367,34 @@ The package SHALL offer a switch row: a setting's label, its optional detail and
 #### Scenario: A row that cannot be used
 - **WHEN** a user presses the switch drawn at the end of a switch row that cannot be used, or its label
 - **THEN** the setting does not change and the pointer over the switch is not a pressable one
+
+### Requirement: One trailing edge at every width
+The trailing edge SHALL be measured as the leading edge is: 16px in from the right of the page under 600px and 24px from 600px, from the launch column on a launch page, inside the page's scroller. A page header's last control (a bare icon by its glyph), a group's summary, and the content of a card that ends a full row of a card grid SHALL end on it. A card's box SHALL hang past it as far as past the leading edge.
+
+#### Scenario: Shared parts are measured on a wide page
+- **WHEN** every kitchen sink page is shown at 600px, 960px and 1440px
+- **THEN** every header's last control, every group's summary and the content of each card that ends a full row of a card grid end 24px from the page's right edge
+
+#### Scenario: Shared parts are measured on a phone
+- **WHEN** every kitchen sink page is shown at 320px, 390px and 599px
+- **THEN** every header's last control, every group's summary and every card's content end 16px from the page's right edge
+
+#### Scenario: A bare icon ends by its glyph
+- **WHEN** a page header ends with an icon button that has no text
+- **THEN** the icon's glyph ends on the trailing edge and its hit area reaches past it
+
+#### Scenario: A row with fewer cards than columns
+- **WHEN** a card grid at 1440px holds fewer cards than it has columns
+- **THEN** no card is expected to reach the trailing edge, and every card still starts its row on the leading edge
+
+#### Scenario: Sideways content and capped rows
+- **WHEN** a row of tiles scrolls sideways, or a list's rows stop at their capped width
+- **THEN** they are measured at the leading edge only
+
+#### Scenario: A card hangs evenly
+- **WHEN** a settings card or a card grid is shown at least 600px wide
+- **THEN** its box reaches 16px past the leading edge and 16px past the trailing edge
+
+#### Scenario: A part one pixel off is caught
+- **WHEN** the kitchen sink is shown at 960px with its card grid, a header or a settings card moved one pixel
+- **THEN** the trailing-edge measurement reports it
