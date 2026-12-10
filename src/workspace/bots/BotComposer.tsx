@@ -1,9 +1,9 @@
-/** A message composer: text, files by button, drop and paste, and an
- * idempotent send. Chat's main stream and each thread panel have their own.
+/** A message composer: text, files by button, drop and paste. Sending hands
+ * the message to the chat's outbox and clears at once; the composer never
+ * waits on a post. Chat's main stream and each thread panel have their own.
  * Empty and unfocused it folds to one line with no controls; focusing it
  * opens it. */
 
-import type { BotMessagesClient } from '@terminay/client-core';
 import { Button, formatSize, IconButton } from '@terminay/design-system';
 import {
 	BOT_MESSAGE_UPLOAD_LIMITS,
@@ -29,11 +29,9 @@ import { BotAvatar } from './BotAvatar';
 import {
 	acceptChatFiles,
 	BOT_CHAT_ANIMATION_BYTES,
-	type ChatSendAttempt,
 	chatFileKind,
 	chatImageAsks,
 	chatImageChoice,
-	chatSendAttempt,
 } from './botsModel';
 import { resizedImageName, resizeImage } from './imageResize';
 import {
@@ -44,8 +42,9 @@ import {
 	mentionPieces,
 	mentionQuery,
 } from './mentionPicker';
+import { needsSignIn } from './outboxModel';
+import type { OutgoingMessage } from './useBotOutbox';
 import { useFitTextarea } from './useFitTextarea';
-import { refusalText } from './useServerBots';
 
 interface PendingFile {
 	readonly key: string;
@@ -83,17 +82,15 @@ function PendingFileText({ item }: Readonly<{ item: PendingFile }>) {
 function LargeImageChoice({
 	item,
 	asks,
-	sending,
 	onResize,
 	onOriginal,
 }: Readonly<{
 	item: PendingFile;
 	asks: NonNullable<PendingFile['asks']>;
-	sending: boolean;
 	onResize: () => void;
 	onOriginal: () => void;
 }>) {
-	const busy = sending || asks.resizing === true;
+	const busy = asks.resizing === true;
 	const notes = asks.originalRefusal
 		? [asks.originalRefusal, ...asks.notes]
 		: asks.notes;
@@ -112,7 +109,6 @@ function LargeImageChoice({
 				<button
 					type="button"
 					className="bots-btn bots-btn--sm bots-btn--primary"
-					disabled={sending}
 					// Not `disabled` while resizing: that would drop the focus.
 					aria-disabled={asks.resizing || undefined}
 					data-terminay-bot-image-resize="true"
@@ -151,27 +147,22 @@ export type BotPostResult = Readonly<{
 }>;
 
 export function BotComposer({
-	client,
 	botId,
 	draft,
 	onDraftChange,
-	clearSentDraft,
 	threadId,
 	label,
 	placeholder,
 	inputRef,
 	actions,
-	onPosted,
+	onSend,
+	notice,
 	onSignIn,
 	mentionBots,
 }: Readonly<{
-	client: BotMessagesClient;
 	botId: string;
 	draft: string;
 	onDraftChange: (value: string) => void;
-	/** Clears the draft if it still reads `sent`, against the owner's current
-	 * state; for a composer that can unmount before its post completes. */
-	clearSentDraft?: (sent: string) => void;
 	/** Post replies into this thread; absent for the main stream. */
 	threadId?: string;
 	label: string;
@@ -180,16 +171,16 @@ export function BotComposer({
 	inputRef?: (element: HTMLTextAreaElement | null) => void;
 	/** Extra controls beside the attach button. */
 	actions?: ReactNode;
-	/** A post was accepted; `result.error` is a start failure, if any. */
-	onPosted: (result: BotPostResult) => void;
+	/** Takes the message; the composer has cleared by the time it returns. */
+	onSend: (message: OutgoingMessage) => void;
+	/** A notice about this composer's last accepted post, such as a missing
+	 * sign-in; Open Sign-in is offered beside one that names sign-in. */
+	notice?: string;
 	onSignIn: () => void;
 	/** The server's bots, for the `@` picker; absent until they load. */
 	mentionBots?: readonly BotProfile[];
 }>) {
-	const [sending, setSending] = useState(false),
-		[error, setError] = useState<string>();
-	// Files waiting to be sent. Each keeps the upload token it was given, so a
-	// retry of the same attempt does not upload or post it twice.
+	// Files waiting to be sent; they go with the message when it is sent.
 	const [pending, setPending] = useState<readonly PendingFile[]>([]),
 		[attachError, setAttachError] = useState<string>(),
 		[dragging, setDragging] = useState(false),
@@ -199,12 +190,8 @@ export function BotComposer({
 		form = useRef<HTMLFormElement>(null),
 		mounted = useRef(false),
 		pendingRef = useRef(pending),
-		attempt = useRef<ChatSendAttempt | undefined>(undefined),
-		tokens = useRef(new Map<string, string>()),
-		pasted = useRef(0),
-		draftRef = useRef(draft);
+		pasted = useRef(0);
 	pendingRef.current = pending;
-	draftRef.current = draft;
 	useEffect(() => {
 		mounted.current = true;
 		return () => {
@@ -326,7 +313,6 @@ export function BotComposer({
 			items.filter((item) => item.key !== key);
 		pendingRef.current = keep(pendingRef.current);
 		setPending(keep);
-		tokens.current.delete(key);
 		setAttachError(undefined);
 	};
 	/** Replaces one pending file; false once it has been removed. */
@@ -408,14 +394,6 @@ export function BotComposer({
 		}));
 		URL.revokeObjectURL(kept && item.url ? item.url : url);
 	};
-	const clearFiles = (sent: readonly PendingFile[]) => {
-		const keys = new Set(sent.map((item) => item.key));
-		for (const item of sent) {
-			if (item.url) URL.revokeObjectURL(item.url);
-			tokens.current.delete(item.key);
-		}
-		setPending((current) => current.filter((item) => !keys.has(item.key)));
-	};
 	const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
 		const files = [...event.clipboardData.files];
 		if (!files.length) return;
@@ -426,68 +404,28 @@ export function BotComposer({
 	};
 	const hasFiles = (event: DragEvent) =>
 		[...event.dataTransfer.types].includes('Files');
-	const send = async () => {
-		const images = pendingRef.current;
-		if (sending || (!draft.trim() && !images.length)) return;
-		if (images.some((image) => image.asks)) return;
-		// The thread is fixed when the send starts: a post already under way
-		// lands in its own thread even if the panel moves on.
-		const text = draft,
-			thread = threadId;
-		// The same text and images reuse the previous attempt's key, so a post
-		// whose response was lost is replayed, not duplicated.
-		const current = chatSendAttempt(
-			attempt.current,
-			JSON.stringify([text, images.map((image) => image.key), thread ?? null]),
-			() => crypto.randomUUID(),
-		);
-		attempt.current = current;
-		setSending(true);
-		setError(undefined);
+	const send = () => {
+		const files = pendingRef.current;
+		if (!draft.trim() && !files.length) return;
+		if (files.some((file) => file.asks)) return;
+		// The files and their thumbnails go with the message; the composer is
+		// empty before the post is even made, so nothing typed from here on can
+		// be sent with it.
+		pendingRef.current = [];
+		setPending([]);
 		setAttachError(undefined);
-		try {
-			const uploads: string[] = [];
-			for (const image of images) {
-				let token = tokens.current.get(image.key);
-				if (!token) {
-					const bytes = new Uint8Array(await image.file.arrayBuffer());
-					token = (await client.upload(botId, image.name, bytes)).token;
-					tokens.current.set(image.key, token);
-				}
-				uploads.push(token);
-			}
-			const result = await client.post(
-				botId,
-				text,
-				current.key,
-				uploads,
-				thread,
-			);
-			attempt.current = undefined;
-			if (clearSentDraft) clearSentDraft(text);
-			else if (mounted.current && draftRef.current === text) onDraftChange('');
-			onPosted(result);
-			if (!mounted.current) return;
-			clearFiles(images);
-			// A start failure shows as the message's warning with Retry and
-			// Dismiss; only a missing sign-in also needs the composer's link.
-			if (
-				result.error &&
-				(result.message.dispatch?.state !== 'failed' ||
-					/not signed in/.test(result.error))
-			)
-				setError(result.error);
-		} catch (cause) {
-			const message = refusalText(cause);
-			// Staged uploads expire or vanish on restart: upload again next time.
-			if (/no longer available/i.test(message)) {
-				for (const image of images) tokens.current.delete(image.key);
-				attempt.current = undefined;
-			}
-			if (mounted.current) setError(message);
-		} finally {
-			if (mounted.current) setSending(false);
-		}
+		onDraftChange('');
+		onSend({
+			text: draft,
+			files: files.map(({ key, file, name, kind, url }) => ({
+				key,
+				file,
+				name,
+				kind,
+				url,
+			})),
+			...(threadId ? { threadId } : {}),
+		});
 	};
 	const asking = pending.some((item) => item.asks);
 	// Nothing to show and nobody using it: one line, no controls.
@@ -495,9 +433,8 @@ export function BotComposer({
 		!focused &&
 		!draft &&
 		!pending.length &&
-		!error &&
+		!notice &&
 		!attachError &&
-		!sending &&
 		!dragging;
 	const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
 		if (picking && !event.nativeEvent.isComposing) {
@@ -549,14 +486,14 @@ export function BotComposer({
 	};
 	return (
 		<div className="bots-composer" data-terminay-bot-composer-thread={threadId}>
-			{error ? (
+			{notice ? (
 				<div
 					className="bots-note bots-note--error"
 					role="alert"
 					data-terminay-bot-chat-error="true"
 				>
-					<span>{error}</span>
-					{error.includes('sign') ? (
+					<span>{notice}</span>
+					{needsSignIn(notice) ? (
 						<Button
 							kind="quiet"
 							data-terminay-bot-open-signin="true"
@@ -653,7 +590,6 @@ export function BotComposer({
 									<LargeImageChoice
 										item={item}
 										asks={item.asks}
-										sending={sending}
 										onResize={() => void resizeFile(item)}
 										onOriginal={() => {
 											keepFocus(item.key);
@@ -666,7 +602,6 @@ export function BotComposer({
 									className="bots-composer__remove"
 									aria-label={`Remove ${item.name}`}
 									title={`Remove ${item.name}`}
-									disabled={sending}
 									onClick={() => removeFile(item.key)}
 								>
 									<X size={12} aria-hidden="true" />
@@ -792,21 +727,18 @@ export function BotComposer({
 							<IconButton
 								icon="attach"
 								label="Attach files"
-								aria-disabled={sending || undefined}
 								data-terminay-bot-attach="true"
-								onClick={() => {
-									if (!sending) picker.current?.click();
-								}}
+								onClick={() => picker.current?.click()}
 							/>
 							{actions}
 						</div>
 						<Button
 							type="submit"
 							kind="primary"
-							off={sending || asking || (!draft.trim() && !pending.length)}
+							off={asking || (!draft.trim() && !pending.length)}
 							data-terminay-bot-send="true"
 						>
-							{sending ? 'Posting…' : threadId ? 'Reply' : 'Send'}
+							{threadId ? 'Reply' : 'Send'}
 						</Button>
 					</div>
 				</div>

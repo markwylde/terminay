@@ -5048,21 +5048,21 @@ test('an empty composer folds to one line until focused, then stays at three lin
 	}
 });
 
-test('composer keeps a grown draft when posting fails', async () => {
+test('a refused post shows its message as not sent and leaves the composer empty', async () => {
 	const page = await open(TAB({ sendRefusal: 'Post refused for testing' }));
 	try {
 		const composer = page.locator('[data-terminay-bot-composer]');
 		await composer.fill(composerLines(6));
-		const height = await composerHeight(composer);
 		await composer.press('Enter');
-		await page.locator('[data-terminay-bot-chat-error]').waitFor();
+		const failed = page.locator(
+			'[data-terminay-bot-outgoing][data-state="failed"]',
+		);
+		await failed.waitFor();
 		assert.match(
-			await page.locator('[data-terminay-bot-chat-error]').textContent(),
+			await failed.locator('[data-terminay-bot-chat-error]').textContent(),
 			/Post refused for testing/,
 		);
-		assert.equal(await composer.inputValue(), composerLines(6));
-		assert.equal(await composerHeight(composer), height);
-		assert.ok(height > 5 * 19.5);
+		assert.equal(await composer.inputValue(), '');
 	} finally {
 		await page.close();
 	}
@@ -5123,7 +5123,6 @@ test('a pending post preserves text typed for the next message', async () => {
 		await page.locator('[data-terminay-bot-send]').click();
 		await composer.fill(composerLines(7));
 		const height = await composerHeight(composer);
-		await page.getByRole('button', { name: 'Send', exact: true }).waitFor();
 		assert.equal(await composer.inputValue(), composerLines(7));
 		await page.getByText('First message', { exact: true }).waitFor();
 		assert.equal(await composerHeight(composer), height);
@@ -5233,7 +5232,7 @@ test('Enter pressed again while a post is answered sends the new text next, in o
 });
 
 test('a message shows in the log as sending until its post is answered, then once as sent', async () => {
-	const page = await open(TAB({ holdPosts: 'stored' }));
+	const page = await open(TAB({ holdPosts: true }));
 	try {
 		const composer = page.locator('[data-terminay-bot-composer]');
 		await composer.fill('first');
@@ -5244,10 +5243,8 @@ test('a message shows in the log as sending until its post is answered, then onc
 			.getByText('first', { exact: true })
 			.waitFor({ timeout: 3000 });
 		assert.equal(await outgoing.getAttribute('data-state'), 'sending');
+		assert.match(await outgoing.textContent(), /Sending…/);
 		await shot(page, 'chat-message-sending');
-		// The server has stored it and says so before it answers: it shows once.
-		await page.waitForTimeout(300);
-		assert.equal(await shownTimes(page, 'first'), 1);
 		await releasePost(page);
 		await outgoing.waitFor({ state: 'detached' });
 		await page
@@ -5256,6 +5253,29 @@ test('a message shows in the log as sending until its post is answered, then onc
 			.waitFor();
 		assert.equal(await shownTimes(page, 'first'), 1);
 		await shot(page, 'chat-message-sent');
+	} finally {
+		await page.close();
+	}
+});
+
+test('a message the server stores before it answers shows once', async () => {
+	const page = await open(TAB({ holdPosts: 'stored' }));
+	try {
+		const composer = page.locator('[data-terminay-bot-composer]');
+		await composer.fill('first');
+		await composer.press('Enter');
+		await heldPosts(page, 1);
+		// The stored copy is announced while the post is still unanswered.
+		await page
+			.locator('.bots-msgs [data-terminay-bot-row]')
+			.getByText('first', { exact: true })
+			.waitFor({ timeout: 3000 });
+		await page.waitForTimeout(200);
+		assert.equal(await page.locator('[data-terminay-bot-outgoing]').count(), 0);
+		assert.equal(await shownTimes(page, 'first'), 1);
+		await releasePost(page);
+		await page.waitForTimeout(200);
+		assert.equal(await shownTimes(page, 'first'), 1);
 	} finally {
 		await page.close();
 	}
@@ -5348,6 +5368,181 @@ test('a thread reply typed while the last reply is answered is sent on its own',
 		await page.keyboard.press('Enter');
 		await postCount(page, 2);
 		assert.deepEqual(await postedTexts(page), ['one', 'two']);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a failed post does not hold up the message sent after it', async () => {
+	const page = await open(TAB({ holdPosts: true }));
+	try {
+		const composer = page.locator('[data-terminay-bot-composer]');
+		await composer.fill('first');
+		await composer.press('Enter');
+		await composer.fill('second');
+		await composer.press('Enter');
+		await heldPosts(page, 1);
+		await releasePost(page, 'The server could not be reached');
+		await heldPosts(page, 1);
+		await releasePost(page);
+		await page
+			.locator('.bots-msgs [data-terminay-bot-row]')
+			.getByText('second', { exact: true })
+			.waitFor({ timeout: 3000 });
+		const failed = page.locator(
+			'[data-terminay-bot-outgoing][data-state="failed"]',
+		);
+		assert.equal(await failed.count(), 1);
+		assert.match(await failed.textContent(), /first/);
+		assert.deepEqual(await postedTexts(page), ['first', 'second']);
+	} finally {
+		await page.close();
+	}
+});
+
+test('Retry waits behind a message already waiting', async () => {
+	const page = await open(TAB({ holdPosts: true }));
+	try {
+		const composer = page.locator('[data-terminay-bot-composer]');
+		await composer.fill('first');
+		await composer.press('Enter');
+		await heldPosts(page, 1);
+		await releasePost(page, 'Unreachable');
+		await page
+			.locator('[data-terminay-bot-outgoing][data-state="failed"]')
+			.waitFor({ timeout: 3000 });
+		await composer.fill('second');
+		await composer.press('Enter');
+		await heldPosts(page, 1);
+		await page.locator('[data-terminay-bot-outgoing-retry]').click();
+		await releasePost(page);
+		await heldPosts(page, 1);
+		await releasePost(page);
+		await postCount(page, 3);
+		assert.deepEqual(await postedTexts(page), ['first', 'second', 'first']);
+	} finally {
+		await page.close();
+	}
+});
+
+test('Retry of a message with an image reuses its upload', async () => {
+	const page = await open(TAB({ holdPosts: true }));
+	try {
+		await addImages(page, [
+			{ name: 'small.png', small: true, width: 40, height: 40 },
+		]);
+		await page
+			.locator('[data-terminay-bot-pending-images] img')
+			.waitFor({ timeout: 3000 });
+		const composer = page.locator('[data-terminay-bot-composer]');
+		await composer.press('Enter');
+		await heldPosts(page, 1);
+		// The files went with the message: the composer holds none.
+		assert.equal(
+			await page.locator('[data-terminay-bot-pending-images]').count(),
+			0,
+		);
+		const outgoing = page.locator('[data-terminay-bot-outgoing]');
+		await outgoing.locator('img[alt="small.png"]').waitFor();
+		await shot(page, 'chat-image-sending');
+		await releasePost(page, 'Unreachable');
+		await page
+			.locator('[data-terminay-bot-outgoing][data-state="failed"]')
+			.waitFor({ timeout: 3000 });
+		await page.locator('[data-terminay-bot-outgoing-retry]').click();
+		await heldPosts(page, 1);
+		await releasePost(page);
+		await outgoing.waitFor({ state: 'detached' });
+		assert.equal((await uploads(page)).length, 1);
+		const posts = (await calls(page, 'transport.command')).filter(
+			(c) => c.args[0] === 'bots.messages.post',
+		);
+		assert.equal(posts.length, 2);
+		assert.deepEqual(posts[0].args[1].uploads, posts[1].args[1].uploads);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a refused post that names sign-in offers Open Sign-in on the message', async () => {
+	const page = await open(
+		TAB({
+			sendRefusal:
+				'This bot is not signed in. Choose how it signs in under Configure › Agent › Sign-in.',
+		}),
+	);
+	try {
+		const composer = page.locator('[data-terminay-bot-composer]');
+		await composer.fill('hello');
+		await composer.press('Enter');
+		const failed = page.locator(
+			'[data-terminay-bot-outgoing][data-state="failed"]',
+		);
+		await failed.waitFor();
+		await failed.locator('[data-terminay-bot-open-signin]').click();
+		await page.locator('[data-terminay-bot-panel="agent"]').waitFor();
+	} finally {
+		await page.close();
+	}
+});
+
+test('a failed thread reply waits in its thread until the panel reopens', async () => {
+	const page = await open(
+		TAB({
+			holdPosts: true,
+			messages: { [BIRD]: [{ id: 'root', author: 'bot', text: 'Root' }] },
+		}),
+	);
+	try {
+		const rootText = page
+			.locator('.bots-msgs [data-terminay-bot-row="root"]')
+			.getByText('Root', { exact: true });
+		await rootText.click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'Reply in thread' }).click();
+		const reply = page.locator(
+			'[data-terminay-bot-composer-thread="root"] [data-terminay-bot-composer]',
+		);
+		await reply.fill('one');
+		await reply.press('Enter');
+		await heldPosts(page, 1);
+		await page.locator('[data-terminay-bot-thread-close]').click();
+		await releasePost(page, 'Unreachable');
+		// Not in the main stream.
+		await page.waitForTimeout(200);
+		assert.equal(
+			await page.locator('.bots-msgs [data-terminay-bot-outgoing]').count(),
+			0,
+		);
+		await rootText.click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'Reply in thread' }).click();
+		await page
+			.locator('.bots-thread [data-terminay-bot-outgoing][data-state="failed"]')
+			.getByText('one', { exact: true })
+			.waitFor({ timeout: 3000 });
+	} finally {
+		await page.close();
+	}
+});
+
+test('clearing the chat discards a message that was not sent', async () => {
+	const page = await open(TAB({ holdPosts: true }));
+	try {
+		const composer = page.locator('[data-terminay-bot-composer]');
+		await composer.fill('first');
+		await composer.press('Enter');
+		await heldPosts(page, 1);
+		await releasePost(page, 'Unreachable');
+		const outgoing = page.locator('[data-terminay-bot-outgoing]');
+		await page
+			.locator('[data-terminay-bot-outgoing][data-state="failed"]')
+			.waitFor({ timeout: 3000 });
+		await botMenu(page, 'clear');
+		await page
+			.getByRole('alertdialog', { name: 'Clear chat history?' })
+			.getByRole('button', { name: 'Clear chat' })
+			.click();
+		await outgoing.waitFor({ state: 'detached' });
+		assert.deepEqual(await postedTexts(page), ['first']);
 	} finally {
 		await page.close();
 	}

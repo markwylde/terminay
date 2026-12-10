@@ -27,6 +27,7 @@ import { BotComposer, type BotPostResult } from './BotComposer';
 import { BotContextRail } from './BotContextRail';
 import type { BotEnvironmentSubTab } from './BotEnvironmentPanel';
 import { BotHistoryEdge } from './BotHistoryEdge';
+import { BotOutgoing } from './BotOutgoing';
 import { BotPaneSeparator } from './BotPaneSeparator';
 import { BotStartFailures } from './BotStartFailures';
 import type { BotChatActions, BotConfigTab } from './BotTab';
@@ -44,6 +45,7 @@ import {
 import { bookmarkMarkLabel, bookmarkUndoScope } from './bookmarksModel';
 import type { BotActionReveal } from './botActions';
 import { listedBots } from './botsModel';
+import { highestSequence, outboxShown } from './outboxModel';
 import { appendQuote, quoteMessage } from './quoteMessage';
 import {
 	bannerOrigins,
@@ -63,6 +65,7 @@ import {
 	useDragSelectGuard,
 	useToolbarFollowsScroll,
 } from './transcriptChrome';
+import { type OutgoingMessage, useBotOutbox } from './useBotOutbox';
 import {
 	botPaneStyle,
 	useBotPaneRow,
@@ -171,6 +174,9 @@ export function BotChat({
 	);
 	const threadRef = useRef(thread);
 	threadRef.current = thread;
+	// Forgets unsent messages when the chat is cleared or a root deleted; set
+	// once the outbox exists, below.
+	const forgetSent = useRef<(threadId?: string) => void>(() => {});
 	const [menu, setMenu] = useState<{
 		id: string;
 		element: HTMLElement;
@@ -315,6 +321,7 @@ export function BotChat({
 						setFloor(undefined);
 						setThread(undefined);
 						setPanelSeen(undefined);
+						forgetSent.current();
 						initialized = false;
 						again = true;
 						break;
@@ -328,6 +335,7 @@ export function BotChat({
 						if (event.type === 'message.deleted') {
 							generation.current++;
 							if (event.subjectId === threadRef.current) setThread(undefined);
+							forgetSent.current(event.subjectId);
 							setMessages((current) => {
 								if (!current.has(event.subjectId)) return current;
 								const next = new Map(current);
@@ -637,6 +645,7 @@ export function BotChat({
 				setThread(undefined);
 				setThreadDrafts(new Map());
 				setPanelSeen(undefined);
+				forgetSent.current();
 			}),
 		);
 	};
@@ -701,16 +710,66 @@ export function BotChat({
 			return next;
 		});
 	}, []);
-	// A reply that completes after its panel closed clears only the draft it
-	// sent, never one typed since.
-	const clearSentThreadDraft = useCallback((root: string, sent: string) => {
-		setThreadDrafts((current) => {
-			if ((current.get(root) ?? '') !== sent) return current;
-			const next = new Map(current);
-			next.delete(root);
-			return next;
-		});
-	}, []);
+	// The highest sequence the chat knows, replies included: a sent message's
+	// stored copy is the first of the user's above it (see outboxModel).
+	const highest = useRef(0);
+	highest.current = highestSequence(
+		messages.values(),
+		Math.max(highest.current, panelSeen ?? 0),
+	);
+	// A notice about the last accepted post, for the composer it came from.
+	const [notice, setNotice] = useState<{ thread?: string; text: string }>();
+	// The thread panel shows a reply's stored copy as soon as it is answered.
+	const [postedReply, setPostedReply] = useState<BotMessage>();
+	const outbox = useBotOutbox({
+		client,
+		botId: bot.id,
+		highest: () => highest.current,
+		onAnswered: (result) => {
+			highest.current = Math.max(highest.current, result.message.sequence);
+			if (result.message.threadId) setPostedReply(result.message);
+			posted(result);
+			// A start failure shows as the message's warning with Retry and
+			// Dismiss; only a missing sign-in also needs the composer's link.
+			if (
+				result.error &&
+				(result.message.dispatch?.state !== 'failed' ||
+					/not signed in/.test(result.error))
+			)
+				setNotice({
+					...(result.message.threadId
+						? { thread: result.message.threadId }
+						: {}),
+					text: result.error,
+				});
+		},
+	});
+	forgetSent.current = outbox.forget;
+	const seenSent = outbox.seen;
+	useEffect(() => seenSent(messages.values()), [messages, seenSent]);
+	// The panel's replies also raise the sequence a new reply must be above.
+	const seenReplies = useCallback(
+		(replies: Iterable<BotMessage>) => {
+			const list = [...replies];
+			highest.current = highestSequence(list, highest.current);
+			seenSent(list);
+		},
+		[seenSent],
+	);
+	const sendMessage = (message: OutgoingMessage) => {
+		if (!message.threadId) pinned.current = true;
+		setNotice((current) =>
+			current?.thread === message.threadId ? undefined : current,
+		);
+		outbox.send(message);
+	};
+	const outgoing = outboxShown(outbox.entries, undefined);
+	// A message just sent comes into view at the end of the log.
+	useLayoutEffect(() => {
+		const viewport = scroller.current;
+		if (outgoing.length && viewport && pinned.current)
+			viewport.scrollTop = viewport.scrollHeight;
+	}, [outgoing.length]);
 	const openThread = useCallback((root: string) => setThread(root), []);
 	useDragSelectGuard(scroller);
 	useToolbarFollowsScroll(scroller);
@@ -1266,7 +1325,7 @@ export function BotChat({
 					{loading && messages.size === 0 ? (
 						<p className="bots-faint">Loading messages…</p>
 					) : null}
-					{!loading && messages.size === 0 ? (
+					{!loading && messages.size === 0 && !outgoing.length ? (
 						<div className="bots-emptychat" data-terminay-bot-chat="empty">
 							<b>Message {bot.name}</b>
 							<span>
@@ -1297,6 +1356,12 @@ export function BotChat({
 							if (message) openMenu(request, message, undefined);
 						}}
 					/>
+					<BotOutgoing
+						entries={outgoing}
+						onRetry={outbox.retry}
+						onDiscard={outbox.discard}
+						onSignIn={signIn}
+					/>
 					<BotStartFailures
 						failures={startFailures}
 						recovering={recovering}
@@ -1322,7 +1387,6 @@ export function BotChat({
 					</div>
 				) : null}
 				<BotComposer
-					client={client}
 					botId={bot.id}
 					mentionBots={otherBots}
 					draft={draft}
@@ -1330,7 +1394,8 @@ export function BotChat({
 					label={`Message ${bot.name}`}
 					placeholder={`Message ${bot.name} · Enter to send`}
 					inputRef={mainComposerRef}
-					onPosted={posted}
+					onSend={sendMessage}
+					notice={notice && !notice.thread ? notice.text : undefined}
 					onSignIn={signIn}
 				/>
 			</div>
@@ -1346,7 +1411,13 @@ export function BotChat({
 					initialRoot={messages.get(thread)}
 					draft={threadDrafts.get(thread) ?? ''}
 					onDraftChange={(value) => setThreadDraft(thread, value)}
-					clearSentDraft={(sent) => clearSentThreadDraft(thread, sent)}
+					outgoing={outboxShown(outbox.entries, thread)}
+					onSend={sendMessage}
+					onRetry={outbox.retry}
+					onDiscard={outbox.discard}
+					onSeen={seenReplies}
+					postedReply={postedReply}
+					notice={notice?.thread === thread ? notice.text : undefined}
 					inputRef={threadComposerRef}
 					escapeDisabled={!!menu || !!editing || !!bookmarking}
 					onClose={closeThread}
@@ -1359,7 +1430,6 @@ export function BotChat({
 					bookmarks={bookmarkLabels}
 					focusReply={replyFocus?.thread === thread ? replyFocus : undefined}
 					onReplyFocused={() => setReplyFocus(undefined)}
-					onPosted={posted}
 					onSignIn={signIn}
 				/>
 			) : !railVisible ? null : (

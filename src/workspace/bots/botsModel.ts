@@ -788,22 +788,6 @@ export function formatPlaybackTime(seconds: number | undefined): string {
 	return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
 }
 
-/** A send attempt's idempotency key. A retry of the same content reuses it, so
- * a post whose response was lost is replayed rather than duplicated. */
-export interface ChatSendAttempt {
-	readonly signature: string;
-	readonly key: string;
-}
-export function chatSendAttempt(
-	previous: ChatSendAttempt | undefined,
-	signature: string,
-	fresh: () => string,
-): ChatSendAttempt {
-	return previous?.signature === signature
-		? previous
-		: { signature, key: fresh() };
-}
-
 export type RecoveryNotice = Readonly<{
 	kind: 'not-created' | 'failed';
 	tone: 'warn' | 'error';

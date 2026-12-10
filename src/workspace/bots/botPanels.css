@@ -2009,6 +2009,62 @@
 	white-space: nowrap;
 }
 
+/* Your messages the server has not stored yet (bot-message-log: Messages
+ * send at once). They sit under the log as your rows do, faint while they
+ * send; one that failed says why, with Retry and Discard. */
+.bots-outgoing__state {
+	font-size: calc(11.5px * var(--content-zoom, 1));
+	color: var(--bots-faint);
+	white-space: nowrap;
+}
+.bots-msg[data-state="failed"] .bots-outgoing__state {
+	color: var(--bots-need);
+}
+.bots-msg[data-state="sending"] .bots-outgoing__content {
+	opacity: 0.6;
+}
+.bots-outgoing__images {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 4px;
+}
+.bots-outgoing__images img {
+	max-width: 160px;
+	max-height: 120px;
+	border-radius: var(--tds-radius);
+	object-fit: cover;
+}
+.bots-outgoing__file {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: var(--tds-size-small);
+}
+.bots-outgoing__size {
+	color: var(--bots-faint);
+}
+.bots-outgoing__failure {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 4px 12px;
+	margin-top: 4px;
+	font-size: var(--tds-size-small);
+}
+.bots-outgoing__reason {
+	flex: 1 1 180px;
+	min-width: 0;
+	color: var(--bots-need);
+	overflow-wrap: anywhere;
+}
+.bots-outgoing__actions {
+	display: flex;
+	gap: 8px;
+	flex-shrink: 0;
+}
+
 /* Where unread messages begin: a rule with a label on its right. */
 .bots-unread {
 	display: flex;

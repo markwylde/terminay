@@ -21,7 +21,6 @@ import {
 	chatImageAsks,
 	chatImageChoice,
 	chatImageMayAnimate,
-	chatSendAttempt,
 	engineNeedsAttention,
 	engineProblem,
 	filterCounts,
@@ -408,14 +407,6 @@ test('only raster images and known video and audio render; the rest are chips', 
 	assert.equal(formatSize(512), '512 B');
 	assert.equal(formatSize(1536), '1.5 KB');
 	assert.equal(formatSize(3 * 1024 * 1024), '3 MB');
-});
-
-test('a retry of the same content reuses its idempotency key', () => {
-	let n = 0;
-	const fresh = () => `key-${++n}`;
-	const first = chatSendAttempt(undefined, 'hello|a', fresh);
-	assert.equal(chatSendAttempt(first, 'hello|a', fresh).key, 'key-1');
-	assert.equal(chatSendAttempt(first, 'hello|a,b', fresh).key, 'key-2');
 });
 
 test('an environment that needs the user names the bot, the tone and the action', () => {
