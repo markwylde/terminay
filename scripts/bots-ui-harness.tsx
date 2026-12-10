@@ -79,6 +79,13 @@ type Scenario = {
 	/** Start outcomes for successive posts and retries: a reason fails that start, null starts it. */
 	starts?: (string | null)[];
 	postDelayMs?: number;
+	/**
+	 * Holds every post until `__releasePost` answers it. A held post is stored
+	 * when it is released, unless it is released with `fail`, which refuses
+	 * it. With 'stored', it is stored and announced at once, as the server
+	 * does before it starts the reply, and only its response waits.
+	 */
+	holdPosts?: boolean | 'stored';
 	imageDelayMs?: number;
 	attachmentMime?: string;
 	imageSize?: { width: number; height: number };
@@ -147,6 +154,10 @@ declare global {
 		 */
 		__holdSessions?: { state: string; refuse?: string };
 		__releaseSessions?: () => void;
+		/** Posts held by `holdPosts`, oldest first, each with its text. */
+		__heldPosts: { text: string; release: (fail?: string) => void }[];
+		/** Answers the oldest held post; with `fail`, refuses it. */
+		__releasePost: (fail?: string) => void;
 		/** Ask a bot's tab to show a session, as Needs you or a card does. */
 		__focusBot: typeof requestBotFocus;
 	}
@@ -254,6 +265,12 @@ for (const [botId, rows] of Object.entries(scenario.messages ?? {}))
 		),
 	);
 window.__older = { delayMs: 0, failures: 0 };
+window.__heldPosts = [];
+window.__releasePost = (fail) => {
+	const held = window.__heldPosts.shift();
+	if (!held) throw new Error('No post is held');
+	held.release(fail);
+};
 window.__deleteElsewhere = (botId, messageId) => {
 	messageRows.set(
 		botId,
@@ -493,40 +510,62 @@ const transport = {
 		}
 		if (op === 'bots.messages.post') {
 			if (scenario.sendRefusal) throw new Error(scenario.sendRefusal);
-			const message = {
-				id: crypto.randomUUID(),
-				botId: a.botId,
-				sequence: rows.length + 1,
-				revision: 1,
-				author: 'user',
-				executionId: null,
-				createdAt: Date.now(),
-				updatedAt: Date.now(),
-				text: a.text,
-				attachments: [],
-				...((payload as { threadId?: string }).threadId
-					? { threadId: (payload as { threadId: string }).threadId }
-					: {}),
-			};
-			const outcome = nextStart();
-			const executionId = outcome === null ? crypto.randomUUID() : null;
-			Object.assign(message, {
-				dispatch:
+			const storePost = () => {
+				const message = {
+					id: crypto.randomUUID(),
+					botId: a.botId,
+					sequence: (messageRows.get(a.botId) ?? []).length + 1,
+					revision: 1,
+					author: 'user',
+					executionId: null,
+					createdAt: Date.now(),
+					updatedAt: Date.now(),
+					text: a.text,
+					attachments: [],
+					...((payload as { threadId?: string }).threadId
+						? { threadId: (payload as { threadId: string }).threadId }
+						: {}),
+				};
+				const outcome = nextStart();
+				const executionId = outcome === null ? crypto.randomUUID() : null;
+				Object.assign(message, {
+					dispatch:
+						outcome === null
+							? { state: 'started', executionId }
+							: { state: 'failed', executionId: null, error: outcome },
+				});
+				messageRows.set(a.botId, [
+					...(messageRows.get(a.botId) ?? []),
+					message,
+				]);
+				emitMessage(a.botId, 'message.posted', message.id, 1);
+				const result =
 					outcome === null
-						? { state: 'started', executionId }
-						: { state: 'failed', executionId: null, error: outcome },
-			});
-			messageRows.set(a.botId, [...rows, message]);
-			emitMessage(a.botId, 'message.posted', message.id, 1);
-			const result =
-				outcome === null
-					? { message, sessionId: executionId }
-					: { message, error: outcome };
+						? { message, sessionId: executionId }
+						: { message, error: outcome };
+				return { result };
+			};
+			if (scenario.holdPosts) {
+				let answer!: (fail?: string) => void;
+				const answered = new Promise<string | undefined>((resolve) => {
+					answer = resolve;
+				});
+				window.__heldPosts.push({ text: a.text, release: answer });
+				// The server stores a post before it starts the reply, so a held
+				// post can already be in the log while its response waits.
+				const early = scenario.holdPosts === 'stored' ? storePost() : undefined;
+				return answered.then((fail) => {
+					if (fail && early) throw new Error('A stored post cannot be refused');
+					if (fail) throw new Error(fail);
+					return (early ?? storePost()).result;
+				});
+			}
+			const stored = storePost();
 			return scenario.postDelayMs
 				? new Promise((resolve) =>
-						setTimeout(() => resolve(result), scenario.postDelayMs),
+						setTimeout(() => resolve(stored.result), scenario.postDelayMs),
 					)
-				: result;
+				: stored.result;
 		}
 		if (op === 'bots.messages.retry' || op === 'bots.messages.dismiss') {
 			const p = payload as { attempt: number };

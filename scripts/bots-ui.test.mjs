@@ -5048,21 +5048,21 @@ test('an empty composer folds to one line until focused, then stays at three lin
 	}
 });
 
-test('composer keeps a grown draft when posting fails', async () => {
+test('a refused post shows its message as not sent and leaves the composer empty', async () => {
 	const page = await open(TAB({ sendRefusal: 'Post refused for testing' }));
 	try {
 		const composer = page.locator('[data-terminay-bot-composer]');
 		await composer.fill(composerLines(6));
-		const height = await composerHeight(composer);
 		await composer.press('Enter');
-		await page.locator('[data-terminay-bot-chat-error]').waitFor();
+		const failed = page.locator(
+			'[data-terminay-bot-outgoing][data-state="failed"]',
+		);
+		await failed.waitFor();
 		assert.match(
-			await page.locator('[data-terminay-bot-chat-error]').textContent(),
+			await failed.locator('[data-terminay-bot-chat-error]').textContent(),
 			/Post refused for testing/,
 		);
-		assert.equal(await composer.inputValue(), composerLines(6));
-		assert.equal(await composerHeight(composer), height);
-		assert.ok(height > 5 * 19.5);
+		assert.equal(await composer.inputValue(), '');
 	} finally {
 		await page.close();
 	}
@@ -5123,11 +5123,481 @@ test('a pending post preserves text typed for the next message', async () => {
 		await page.locator('[data-terminay-bot-send]').click();
 		await composer.fill(composerLines(7));
 		const height = await composerHeight(composer);
-		await page.getByRole('button', { name: 'Send', exact: true }).waitFor();
 		assert.equal(await composer.inputValue(), composerLines(7));
 		await page.getByText('First message', { exact: true }).waitFor();
 		assert.equal(await composerHeight(composer), height);
 		assert.ok(height > 6 * 19.5);
+	} finally {
+		await page.close();
+	}
+});
+
+/** The texts of every post the fake server was asked for, in order. */
+const postedTexts = async (page) =>
+	(await calls(page, 'transport.command'))
+		.filter((c) => c.args[0] === 'bots.messages.post')
+		.map((c) => c.args[1].text);
+/** Each held post's key, in order. */
+const postedKeys = async (page) =>
+	(await calls(page, 'transport.command'))
+		.filter((c) => c.args[0] === 'bots.messages.post')
+		.map((c) => c.args[1].key);
+const heldPosts = (page, count) =>
+	page.waitForFunction((n) => window.__heldPosts.length === n, count);
+const postCount = (page, count) =>
+	page.waitForFunction(
+		(n) =>
+			window.__calls.filter(
+				(c) =>
+					c.op === 'transport.command' && c.args[0] === 'bots.messages.post',
+			).length === n,
+		count,
+	);
+const releasePost = (page, fail) =>
+	page.evaluate((reason) => window.__releasePost(reason), fail);
+/** Waits briefly for the composer to read `text`; a test fails rather than
+ * hangs when it never does. */
+const composerReads = (page, text, timeout = 1500) =>
+	page.waitForFunction(
+		(want) =>
+			document.querySelector('[data-terminay-bot-composer]')?.value === want,
+		text,
+		{ timeout },
+	);
+/** Messages in the log whose text is exactly `text`, sent or still going. */
+const shownTimes = (page, text) =>
+	page.locator('.bots-msgs').getByText(text, { exact: true }).count();
+
+test('Enter clears the composer at once, before the post is answered', async () => {
+	const page = await open(TAB({ holdPosts: true }));
+	try {
+		const composer = page.locator('[data-terminay-bot-composer]');
+		await composer.click();
+		await page.keyboard.type('first');
+		await page.keyboard.press('Enter');
+		await heldPosts(page, 1);
+		await composerReads(page, '');
+	} finally {
+		await page.close();
+	}
+});
+
+test('text typed while a post is answered is sent on its own, never with the earlier message', async () => {
+	const page = await open(TAB({ holdPosts: true }));
+	try {
+		const composer = page.locator('[data-terminay-bot-composer]');
+		await composer.click();
+		await page.keyboard.type('first');
+		await page.keyboard.press('Enter');
+		await heldPosts(page, 1);
+		await page.keyboard.type('second');
+		await releasePost(page);
+		await page
+			.locator('.bots-msgs [data-terminay-bot-row]')
+			.getByText('first', { exact: true })
+			.waitFor();
+		await page.keyboard.press('Enter');
+		await postCount(page, 2);
+		assert.deepEqual(await postedTexts(page), ['first', 'second']);
+		assert.equal(await composer.inputValue(), '');
+	} finally {
+		await page.close();
+	}
+});
+
+test('Enter pressed again while a post is answered sends the new text next, in order', async () => {
+	const page = await open(TAB({ holdPosts: true }));
+	try {
+		const composer = page.locator('[data-terminay-bot-composer]');
+		await composer.click();
+		await page.keyboard.type('first');
+		await page.keyboard.press('Enter');
+		await heldPosts(page, 1);
+		await page.keyboard.type('second');
+		await page.keyboard.press('Enter');
+		await composerReads(page, '');
+		await releasePost(page);
+		await heldPosts(page, 1);
+		await releasePost(page);
+		await page
+			.locator('.bots-msgs [data-terminay-bot-row]')
+			.getByText('second', { exact: true })
+			.waitFor({ timeout: 3000 });
+		assert.deepEqual(await postedTexts(page), ['first', 'second']);
+		assert.equal(await shownTimes(page, 'first'), 1);
+		assert.equal(await shownTimes(page, 'second'), 1);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a message shows in the log as sending until its post is answered, then once as sent', async () => {
+	const page = await open(TAB({ holdPosts: true }));
+	try {
+		const composer = page.locator('[data-terminay-bot-composer]');
+		await composer.fill('first');
+		await composer.press('Enter');
+		await heldPosts(page, 1);
+		const outgoing = page.locator('[data-terminay-bot-outgoing]');
+		await outgoing
+			.getByText('first', { exact: true })
+			.waitFor({ timeout: 3000 });
+		assert.equal(await outgoing.getAttribute('data-state'), 'sending');
+		assert.match(await outgoing.textContent(), /Sending…/);
+		await shot(page, 'chat-message-sending');
+		await releasePost(page);
+		await outgoing.waitFor({ state: 'detached' });
+		await page
+			.locator('.bots-msgs [data-terminay-bot-row]')
+			.getByText('first', { exact: true })
+			.waitFor();
+		assert.equal(await shownTimes(page, 'first'), 1);
+		await shot(page, 'chat-message-sent');
+	} finally {
+		await page.close();
+	}
+});
+
+test('a message the server stores before it answers shows once', async () => {
+	const page = await open(TAB({ holdPosts: 'stored' }));
+	try {
+		const composer = page.locator('[data-terminay-bot-composer]');
+		await composer.fill('first');
+		await composer.press('Enter');
+		await heldPosts(page, 1);
+		// The stored copy is announced while the post is still unanswered.
+		await page
+			.locator('.bots-msgs [data-terminay-bot-row]')
+			.getByText('first', { exact: true })
+			.waitFor({ timeout: 3000 });
+		await page.waitForTimeout(200);
+		assert.equal(await page.locator('[data-terminay-bot-outgoing]').count(), 0);
+		assert.equal(await shownTimes(page, 'first'), 1);
+		await releasePost(page);
+		await page.waitForTimeout(200);
+		assert.equal(await shownTimes(page, 'first'), 1);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a post that fails shows the message as failed with Retry, which sends it again under the same key', async () => {
+	const page = await open(TAB({ holdPosts: true }));
+	try {
+		const composer = page.locator('[data-terminay-bot-composer]');
+		await composer.fill('first');
+		await composer.press('Enter');
+		await heldPosts(page, 1);
+		await page.keyboard.type('later');
+		await releasePost(page, 'The server could not be reached');
+		const outgoing = page.locator('[data-terminay-bot-outgoing]');
+		await page
+			.locator('[data-terminay-bot-outgoing][data-state="failed"]')
+			.waitFor({ timeout: 3000 });
+		assert.match(
+			await outgoing.textContent(),
+			/The server could not be reached/,
+		);
+		// What was typed since stays the user's; the failed text is not put back.
+		assert.equal(await composer.inputValue(), 'later');
+		await shot(page, 'chat-message-failed');
+		await outgoing.getByRole('button', { name: 'Retry' }).click();
+		await heldPosts(page, 1);
+		assert.equal(await outgoing.getAttribute('data-state'), 'sending');
+		await releasePost(page);
+		await outgoing.waitFor({ state: 'detached' });
+		await page
+			.locator('.bots-msgs [data-terminay-bot-row]')
+			.getByText('first', { exact: true })
+			.waitFor();
+		const keys = await postedKeys(page);
+		assert.equal(keys.length, 2);
+		assert.equal(keys[0], keys[1]);
+		assert.equal(await shownTimes(page, 'first'), 1);
+	} finally {
+		await page.close();
+	}
+});
+
+test('Discard takes a failed message away without sending it', async () => {
+	const page = await open(TAB({ holdPosts: true }));
+	try {
+		const composer = page.locator('[data-terminay-bot-composer]');
+		await composer.fill('first');
+		await composer.press('Enter');
+		await heldPosts(page, 1);
+		await releasePost(page, 'Post refused for testing');
+		const outgoing = page.locator('[data-terminay-bot-outgoing]');
+		await page
+			.locator('[data-terminay-bot-outgoing][data-state="failed"]')
+			.waitFor({ timeout: 3000 });
+		await outgoing.getByRole('button', { name: 'Discard' }).click();
+		await outgoing.waitFor({ state: 'detached' });
+		assert.deepEqual(await postedTexts(page), ['first']);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a thread reply typed while the last reply is answered is sent on its own', async () => {
+	const page = await open(
+		TAB({
+			holdPosts: true,
+			messages: { [BIRD]: [{ id: 'root', author: 'bot', text: 'Root' }] },
+		}),
+	);
+	try {
+		await page
+			.locator('.bots-msgs [data-terminay-bot-row="root"]')
+			.getByText('Root', { exact: true })
+			.click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'Reply in thread' }).click();
+		const reply = page.locator(
+			'[data-terminay-bot-composer-thread="root"] [data-terminay-bot-composer]',
+		);
+		await reply.click();
+		await page.keyboard.type('one');
+		await page.keyboard.press('Enter');
+		await heldPosts(page, 1);
+		await page.keyboard.type('two');
+		await releasePost(page);
+		await page
+			.locator('.bots-thread [data-terminay-bot-row]')
+			.getByText('one', { exact: true })
+			.waitFor({ timeout: 3000 });
+		await page.keyboard.press('Enter');
+		await postCount(page, 2);
+		assert.deepEqual(await postedTexts(page), ['one', 'two']);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a failed post does not hold up the message sent after it', async () => {
+	const page = await open(TAB({ holdPosts: true }));
+	try {
+		const composer = page.locator('[data-terminay-bot-composer]');
+		await composer.fill('first');
+		await composer.press('Enter');
+		await composer.fill('second');
+		await composer.press('Enter');
+		await heldPosts(page, 1);
+		await releasePost(page, 'The server could not be reached');
+		await heldPosts(page, 1);
+		await releasePost(page);
+		await page
+			.locator('.bots-msgs [data-terminay-bot-row]')
+			.getByText('second', { exact: true })
+			.waitFor({ timeout: 3000 });
+		const failed = page.locator(
+			'[data-terminay-bot-outgoing][data-state="failed"]',
+		);
+		assert.equal(await failed.count(), 1);
+		assert.match(await failed.textContent(), /first/);
+		assert.deepEqual(await postedTexts(page), ['first', 'second']);
+	} finally {
+		await page.close();
+	}
+});
+
+test('Retry waits behind a message already waiting', async () => {
+	const page = await open(TAB({ holdPosts: true }));
+	try {
+		const composer = page.locator('[data-terminay-bot-composer]');
+		await composer.fill('first');
+		await composer.press('Enter');
+		await heldPosts(page, 1);
+		await releasePost(page, 'Unreachable');
+		await page
+			.locator('[data-terminay-bot-outgoing][data-state="failed"]')
+			.waitFor({ timeout: 3000 });
+		await composer.fill('second');
+		await composer.press('Enter');
+		await heldPosts(page, 1);
+		await page.locator('[data-terminay-bot-outgoing-retry]').click();
+		await releasePost(page);
+		await heldPosts(page, 1);
+		await releasePost(page);
+		await postCount(page, 3);
+		assert.deepEqual(await postedTexts(page), ['first', 'second', 'first']);
+	} finally {
+		await page.close();
+	}
+});
+
+test('Retry of a message with an image reuses its upload', async () => {
+	const page = await open(TAB({ holdPosts: true }));
+	try {
+		await addImages(page, [
+			{ name: 'small.png', small: true, width: 40, height: 40 },
+		]);
+		await page
+			.locator('[data-terminay-bot-pending-images] img')
+			.waitFor({ timeout: 3000 });
+		const composer = page.locator('[data-terminay-bot-composer]');
+		await composer.press('Enter');
+		await heldPosts(page, 1);
+		// The files went with the message: the composer holds none.
+		assert.equal(
+			await page.locator('[data-terminay-bot-pending-images]').count(),
+			0,
+		);
+		const outgoing = page.locator('[data-terminay-bot-outgoing]');
+		await outgoing.locator('img[alt="small.png"]').waitFor();
+		await shot(page, 'chat-image-sending');
+		await releasePost(page, 'Unreachable');
+		await page
+			.locator('[data-terminay-bot-outgoing][data-state="failed"]')
+			.waitFor({ timeout: 3000 });
+		await page.locator('[data-terminay-bot-outgoing-retry]').click();
+		await heldPosts(page, 1);
+		await releasePost(page);
+		await outgoing.waitFor({ state: 'detached' });
+		assert.equal((await uploads(page)).length, 1);
+		const posts = (await calls(page, 'transport.command')).filter(
+			(c) => c.args[0] === 'bots.messages.post',
+		);
+		assert.equal(posts.length, 2);
+		assert.deepEqual(posts[0].args[1].uploads, posts[1].args[1].uploads);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a refused post that names sign-in offers Open Sign-in on the message', async () => {
+	const page = await open(
+		TAB({
+			sendRefusal:
+				'This bot is not signed in. Choose how it signs in under Configure › Agent › Sign-in.',
+		}),
+	);
+	try {
+		const composer = page.locator('[data-terminay-bot-composer]');
+		await composer.fill('hello');
+		await composer.press('Enter');
+		const failed = page.locator(
+			'[data-terminay-bot-outgoing][data-state="failed"]',
+		);
+		await failed.waitFor();
+		await failed.locator('[data-terminay-bot-open-signin]').click();
+		await page.locator('[data-terminay-bot-panel="agent"]').waitFor();
+	} finally {
+		await page.close();
+	}
+});
+
+test('a failed thread reply waits in its thread until the panel reopens', async () => {
+	const page = await open(
+		TAB({
+			holdPosts: true,
+			messages: { [BIRD]: [{ id: 'root', author: 'bot', text: 'Root' }] },
+		}),
+	);
+	try {
+		const rootText = page
+			.locator('.bots-msgs [data-terminay-bot-row="root"]')
+			.getByText('Root', { exact: true });
+		await rootText.click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'Reply in thread' }).click();
+		const reply = page.locator(
+			'[data-terminay-bot-composer-thread="root"] [data-terminay-bot-composer]',
+		);
+		await reply.fill('one');
+		await reply.press('Enter');
+		await heldPosts(page, 1);
+		await page.locator('[data-terminay-bot-thread-close]').click();
+		await releasePost(page, 'Unreachable');
+		// Not in the main stream.
+		await page.waitForTimeout(200);
+		assert.equal(
+			await page.locator('.bots-msgs [data-terminay-bot-outgoing]').count(),
+			0,
+		);
+		await rootText.click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'Reply in thread' }).click();
+		await page
+			.locator('.bots-thread [data-terminay-bot-outgoing][data-state="failed"]')
+			.getByText('one', { exact: true })
+			.waitFor({ timeout: 3000 });
+	} finally {
+		await page.close();
+	}
+});
+
+test('clearing the chat discards a message that was not sent', async () => {
+	const page = await open(TAB({ holdPosts: true }));
+	try {
+		const composer = page.locator('[data-terminay-bot-composer]');
+		await composer.fill('first');
+		await composer.press('Enter');
+		await heldPosts(page, 1);
+		await releasePost(page, 'Unreachable');
+		const outgoing = page.locator('[data-terminay-bot-outgoing]');
+		await page
+			.locator('[data-terminay-bot-outgoing][data-state="failed"]')
+			.waitFor({ timeout: 3000 });
+		await botMenu(page, 'clear');
+		await page
+			.getByRole('alertdialog', { name: 'Clear chat history?' })
+			.getByRole('button', { name: 'Clear chat' })
+			.click();
+		await outgoing.waitFor({ state: 'detached' });
+		assert.deepEqual(await postedTexts(page), ['first']);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a failed message is still there after Configure and back', async () => {
+	const page = await open(TAB({ holdPosts: true }));
+	try {
+		const composer = page.locator('[data-terminay-bot-composer]');
+		await composer.fill('keep me');
+		await composer.press('Enter');
+		await heldPosts(page, 1);
+		await releasePost(page, 'Unreachable');
+		const failed = page.locator(
+			'[data-terminay-bot-outgoing][data-state="failed"]',
+		);
+		await failed.waitFor({ timeout: 3000 });
+		await botMenu(page, 'settings');
+		await failed.waitFor({ state: 'detached' });
+		await botMenu(page, 'chat');
+		await failed.waitFor({ timeout: 3000 });
+		assert.match(await failed.innerText(), /keep me/);
+		await failed.locator('[data-terminay-bot-outgoing-retry]').click();
+		await heldPosts(page, 1);
+		await releasePost(page);
+		await failed.waitFor({ state: 'detached' });
+		// The first try and the retry, under one key.
+		assert.deepEqual(await postedTexts(page), ['keep me', 'keep me']);
+		const [first, again] = await postedKeys(page);
+		assert.equal(first, again);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a message sent right after Clear chat is kept', async () => {
+	const page = await open(TAB({ holdPosts: true }));
+	try {
+		await botMenu(page, 'clear');
+		await page
+			.getByRole('alertdialog', { name: 'Clear chat history?' })
+			.getByRole('button', { name: 'Clear chat' })
+			.click();
+		const composer = page.locator('[data-terminay-bot-composer]');
+		await composer.fill('after clear');
+		await composer.press('Enter');
+		await heldPosts(page, 1);
+		// The cleared event arrives while the new message is being sent.
+		await page.waitForTimeout(300);
+		const outgoing = page.locator('[data-terminay-bot-outgoing]');
+		assert.equal(await outgoing.count(), 1);
+		await releasePost(page, 'Unreachable');
+		await page
+			.locator('[data-terminay-bot-outgoing][data-state="failed"]')
+			.waitFor({ timeout: 3000 });
 	} finally {
 		await page.close();
 	}
@@ -7309,7 +7779,10 @@ function bookmarkChat() {
 		messages: {
 			[BIRD]: [
 				{ author: 'user', text: 'When do we ship?' },
-				{ author: 'bot', text: 'Deploy notes for Friday: tag, build, announce.' },
+				{
+					author: 'bot',
+					text: 'Deploy notes for Friday: tag, build, announce.',
+				},
 			],
 		},
 		bookmarks: [],
@@ -7335,12 +7808,21 @@ test('a message is bookmarked, renamed and removed from its menu, and marked whi
 		let menu = await messageMenu(page, 'm2');
 		assert.deepEqual(
 			await menu.locator('.context-menu__item').allTextContents(),
-			['Quote', 'Reply in thread', 'Bookmark…', 'Edit message', 'Delete message'],
+			[
+				'Quote',
+				'Reply in thread',
+				'Bookmark…',
+				'Edit message',
+				'Delete message',
+			],
 		);
 		await menu.getByText('Bookmark…').click();
 		const dialog = page.locator('[data-terminay-bot-bookmark-dialog="create"]');
 		await dialog.waitFor();
-		assert.equal(await dialog.getByRole('heading').textContent(), 'Bookmark message');
+		assert.equal(
+			await dialog.getByRole('heading').textContent(),
+			'Bookmark message',
+		);
 		const name = dialog.locator('[data-terminay-bot-bookmark-name]');
 		assert.equal(
 			await name.getAttribute('placeholder'),
@@ -7354,7 +7836,9 @@ test('a message is bookmarked, renamed and removed from its menu, and marked whi
 		// Too long a name is refused in the dialog, which stays open.
 		await name.fill('x'.repeat(81));
 		await name.press('Enter');
-		await dialog.getByText('Bookmark name is too long; use at most 80 characters').waitFor();
+		await dialog
+			.getByText('Bookmark name is too long; use at most 80 characters')
+			.waitFor();
 		await name.fill('  Friday   deploy ');
 		await name.press('Enter');
 		await dialog.waitFor({ state: 'detached' });
@@ -7362,7 +7846,10 @@ test('a message is bookmarked, renamed and removed from its menu, and marked whi
 			'.bots-msgs [data-terminay-bot-row="m2"] [data-terminay-bot-bookmark]',
 		);
 		await mark.waitFor();
-		assert.equal(await mark.getAttribute('aria-label'), 'Bookmarked: Friday deploy');
+		assert.equal(
+			await mark.getAttribute('aria-label'),
+			'Bookmarked: Friday deploy',
+		);
 		const saved = await page.evaluate(() => window.__bookmarks());
 		assert.equal(saved.length, 1);
 		assert.equal(saved[0].name, 'Friday deploy');
@@ -7399,7 +7886,9 @@ test('a message is bookmarked, renamed and removed from its menu, and marked whi
 		await page.waitForFunction(
 			() =>
 				document
-					.querySelector('.bots-msgs [data-terminay-bot-row="m2"] [data-terminay-bot-bookmark]')
+					.querySelector(
+						'.bots-msgs [data-terminay-bot-row="m2"] [data-terminay-bot-bookmark]',
+					)
 					?.getAttribute('aria-label') === 'Bookmarked',
 		);
 
@@ -7412,14 +7901,18 @@ test('a message is bookmarked, renamed and removed from its menu, and marked whi
 		assert.equal((await page.evaluate(() => window.__bookmarks())).length, 1);
 		// The other message offers Bookmark…, and a user's post can be bookmarked too.
 		menu = await messageMenu(page, 'm1');
-		assert.ok((await menu.locator('.context-menu__item').allTextContents()).includes('Bookmark…'));
+		assert.ok(
+			(await menu.locator('.context-menu__item').allTextContents()).includes(
+				'Bookmark…',
+			),
+		);
 		await page.keyboard.press('Escape');
 	} finally {
 		await page.close();
 	}
 });
 
-test('the Bookmarks place lists a bot\'s bookmarks, opens one in Chat and renames from its More menu', async () => {
+test("the Bookmarks place lists a bot's bookmarks, opens one in Chat and renames from its More menu", async () => {
 	const scenario = bookmarkChat();
 	scenario.bookmarks = [
 		{
@@ -7439,7 +7932,10 @@ test('the Bookmarks place lists a bot\'s bookmarks, opens one in Chat and rename
 		// The rail's Shortcuts carry Bookmarks with its count.
 		const rail = page.locator('[data-terminay-bot-rail-bookmarks]');
 		await rail.waitFor();
-		assert.equal(await rail.getAttribute('data-terminay-bot-rail-bookmarks'), '1');
+		assert.equal(
+			await rail.getAttribute('data-terminay-bot-rail-bookmarks'),
+			'1',
+		);
 		await rail.locator('.tds-row-press').click();
 		const panel = page.locator('[data-terminay-bot-panel="bookmarks"]');
 		await panel.waitFor();
@@ -7456,7 +7952,9 @@ test('the Bookmarks place lists a bot\'s bookmarks, opens one in Chat and rename
 		await row.getByText('Ship day').waitFor();
 		// A row opens its message in Chat, highlighted.
 		await row.locator('.tds-row-press').click();
-		await page.locator('.bots-msgs [data-terminay-message-key="m2"].bots-msg--focus').waitFor();
+		await page
+			.locator('.bots-msgs [data-terminay-message-key="m2"].bots-msg--focus')
+			.waitFor();
 	} finally {
 		await page.close();
 	}
@@ -7471,7 +7969,10 @@ test('a server that does not keep bookmarks offers no bookmark controls', async 
 		const items = await menu.locator('.context-menu__item').allTextContents();
 		assert.ok(!items.some((item) => /bookmark/i.test(item)));
 		await page.keyboard.press('Escape');
-		assert.equal(await page.locator('[data-terminay-bot-rail-bookmarks]').count(), 0);
+		assert.equal(
+			await page.locator('[data-terminay-bot-rail-bookmarks]').count(),
+			0,
+		);
 	} finally {
 		await page.close();
 	}
@@ -7519,7 +8020,9 @@ test('opening a reply bookmark opens its thread, loads older replies and highlig
 	);
 	try {
 		const place = async () => {
-			await page.locator('[data-terminay-bot-rail-bookmarks] .tds-row-press').click();
+			await page
+				.locator('[data-terminay-bot-rail-bookmarks] .tds-row-press')
+				.click();
 			await page.locator('[data-terminay-bot-panel="bookmarks"]').waitFor();
 		};
 		await place();
@@ -7534,7 +8037,9 @@ test('opening a reply bookmark opens its thread, loads older replies and highlig
 		// The reply's mark shows in the panel too.
 		assert.equal(
 			await panel
-				.locator('[data-terminay-bot-bookmark][aria-label="Bookmarked: First step"]')
+				.locator(
+					'[data-terminay-bot-bookmark][aria-label="Bookmarked: First step"]',
+				)
 				.count(),
 			1,
 		);

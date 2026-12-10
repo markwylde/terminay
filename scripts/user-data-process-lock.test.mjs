@@ -23,6 +23,9 @@ const lockModule = await import(pathToFileURL(output).href);
 const { acquireUserDataProcessLock } = lockModule;
 test.after(async () => rm(directory, { recursive: true, force: true }));
 
+// For a test about a holder rather than contention: refuse without waiting.
+const PROMPT = { contentionWaitMs: 0 };
+
 // The file a pid-recording lock left in a root: `{ pid, startedAt }`.
 const LEFTOVER_PID_LOCK = '.terminay-process.lock';
 
@@ -162,7 +165,17 @@ test('a live process keeps exclusive ownership of one user-data root', () => {
 	const root = join(directory, 'profile');
 	const first = acquireUserDataProcessLock(root);
 	assert.ok(first);
+	const started = performance.now();
 	assert.equal(acquireUserDataProcessLock(root), undefined);
+	assert.equal(
+		acquireUserDataProcessLock(join(root, '..', 'profile', '.')),
+		undefined,
+		'another spelling of the same root is the same root',
+	);
+	assert.ok(
+		performance.now() - started < 500,
+		'a root this process holds is refused without waiting',
+	);
 	first.release();
 	const second = acquireUserDataProcessLock(root);
 	assert.ok(second);
@@ -225,7 +238,7 @@ test('release frees the root, keeps the lock file and is harmless twice', async 
 	try {
 		held.release();
 		assert.equal(
-			acquireUserDataProcessLock(root),
+			acquireUserDataProcessLock(root, PROMPT),
 			undefined,
 			'a stale release frees nothing',
 		);
@@ -239,7 +252,7 @@ test('a second process on a held root is refused, and the root frees when the ho
 	await mkdir(root, { recursive: true });
 	const holder = await holdInChild(root);
 	try {
-		assert.equal(acquireUserDataProcessLock(root), undefined);
+		assert.equal(acquireUserDataProcessLock(root, PROMPT), undefined);
 	} finally {
 		await stopped(holder.child);
 	}
@@ -276,7 +289,7 @@ setInterval(() => {}, 60_000);
 				reject(new Error(`holder exited with ${code}`)),
 			);
 		});
-		assert.equal(acquireUserDataProcessLock(root), undefined);
+		assert.equal(acquireUserDataProcessLock(root, PROMPT), undefined);
 	} finally {
 		await stopped(child);
 	}
@@ -290,7 +303,7 @@ test('a paused holder still holds its root', {
 	try {
 		holder.child.kill('SIGSTOP');
 		await stoppedState(holder.child.pid);
-		assert.equal(acquireUserDataProcessLock(root), undefined);
+		assert.equal(acquireUserDataProcessLock(root, PROMPT), undefined);
 		holder.child.kill('SIGCONT');
 	} finally {
 		await stopped(holder.child);
@@ -305,6 +318,120 @@ test('a lock that cannot be taken for a reason other than being held is an error
 	assert.throws(() => acquireUserDataProcessLock(root), {
 		name: 'UserDataLockUnavailableError',
 	});
+});
+
+test("another starter's transient lock does not refuse a start", async () => {
+	// A racing starter holds SQLite's shared lock for a moment on its way to
+	// the exclusive one. That is contention, not a holder: a start must wait it
+	// out instead of being refused, or racing starters can refuse each other
+	// until none of them holds the root (#1089).
+	const root = join(directory, 'transient-shared');
+	acquireUserDataProcessLock(root).release();
+	const lockPath = join(root, lockModule.USER_DATA_PROCESS_LOCK_FILE);
+	// The reader takes the shared lock, and lets it go 300 ms after the parent
+	// says so, which is while the parent's start is waiting.
+	const script = `import { DatabaseSync } from 'node:sqlite';
+const database = new DatabaseSync(process.argv[1]);
+database.exec('BEGIN');
+database.prepare('SELECT count(*) FROM sqlite_master').get();
+process.stdin.once('data', () => {
+	setTimeout(() => database.exec('ROLLBACK'), 300);
+});
+process.stdout.write('shared\\n');
+setInterval(() => {}, 60_000);
+`;
+	const reader = spawn(
+		process.execPath,
+		['--input-type=module', '-e', script, lockPath],
+		{ stdio: ['pipe', 'pipe', 'inherit'] },
+	);
+	try {
+		await new Promise((resolve, reject) => {
+			reader.stdout.on('data', (chunk) => {
+				if (String(chunk).includes('shared')) resolve();
+			});
+			reader.once('exit', (code, signal) =>
+				reject(new Error(`reader exited with ${code ?? signal}`)),
+			);
+		});
+		const unwaited = acquireUserDataProcessLock(root, { contentionWaitMs: 0 });
+		unwaited?.release();
+		assert.equal(
+			unwaited,
+			undefined,
+			'without a wait, a transient shared lock refuses the start',
+		);
+		reader.stdin.write('release\n');
+		const started = performance.now();
+		const lock = acquireUserDataProcessLock(root);
+		const waited = performance.now() - started;
+		assert.ok(lock, 'a start waits out a transient lock and acquires');
+		lock.release();
+		assert.ok(waited >= 200, `the start waited for the lock (${waited} ms)`);
+	} finally {
+		await stopped(reader);
+	}
+});
+
+test('a held root is refused once the contention wait expires', async () => {
+	const root = join(directory, 'contention-wait');
+	const holder = await holdInChild(root);
+	try {
+		const started = performance.now();
+		assert.equal(
+			acquireUserDataProcessLock(root, { contentionWaitMs: 100 }),
+			undefined,
+		);
+		assert.ok(performance.now() - started >= 90, 'the attempt waited');
+	} finally {
+		await stopped(holder.child);
+	}
+});
+
+test('any contention wait is usable: whole, capped and non-negative', async () => {
+	const root = join(directory, 'contention-values');
+	const values = [
+		Number.NaN,
+		Number.POSITIVE_INFINITY,
+		Number.NEGATIVE_INFINITY,
+		-5,
+		-0,
+		-0.5,
+		0.5,
+		2 ** 40,
+	];
+	for (const contentionWaitMs of values) {
+		const lock = acquireUserDataProcessLock(root, { contentionWaitMs });
+		assert.ok(lock, `a free root is acquired with ${contentionWaitMs}`);
+		lock.release();
+	}
+	const holder = await holdInChild(root);
+	try {
+		for (const contentionWaitMs of [-5, -0, -0.5, 0.5]) {
+			const started = performance.now();
+			assert.equal(
+				acquireUserDataProcessLock(root, { contentionWaitMs }),
+				undefined,
+				`a held root is refused, not an error, with ${contentionWaitMs}`,
+			);
+			assert.ok(
+				performance.now() - started < 500,
+				`${contentionWaitMs} is a wait of at most 1 ms, not the default`,
+			);
+		}
+		const started = performance.now();
+		assert.equal(
+			acquireUserDataProcessLock(root, { contentionWaitMs: Number.NaN }),
+			undefined,
+			'a held root is refused, not an error, with NaN',
+		);
+		assert.ok(
+			performance.now() - started >= 900,
+			'a non-finite wait falls back to the default',
+		);
+	} finally {
+		await stopped(holder.child);
+	}
 });
 
 test('concurrent starters on a fresh root never both acquire it', async () => {
@@ -382,7 +509,7 @@ test('a refused start leaves the holder named in the owner record', async () => 
 		const owner = lockModule.readUserDataLockOwner(root);
 		assert.equal(owner.pid, holder.child.pid);
 		assert.match(owner.startedAt, /^\d{4}-\d{2}-\d{2}T/);
-		assert.equal(acquireUserDataProcessLock(root), undefined);
+		assert.equal(acquireUserDataProcessLock(root, PROMPT), undefined);
 		assert.equal(lockModule.readUserDataLockOwner(root).pid, holder.child.pid);
 	} finally {
 		await stopped(holder.child);

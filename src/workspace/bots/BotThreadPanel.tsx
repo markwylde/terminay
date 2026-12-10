@@ -16,10 +16,12 @@ import {
 	useRef,
 	useState,
 } from 'react';
-import { BotComposer, type BotPostResult } from './BotComposer';
+import { BotComposer } from './BotComposer';
 import { BotHistoryEdge } from './BotHistoryEdge';
+import { BotOutgoing } from './BotOutgoing';
 import { BotStartFailures } from './BotStartFailures';
 import { BotTranscript, type MessageMenuRequest } from './BotTranscript';
+import type { OutboxEntry } from './outboxModel';
 import {
 	bannerOrigins,
 	fullMessage,
@@ -34,6 +36,7 @@ import {
 	useDragSelectGuard,
 	useToolbarFollowsScroll,
 } from './transcriptChrome';
+import type { OutgoingMessage } from './useBotOutbox';
 import { useOlderHistory } from './useOlderHistory';
 import { refusalText } from './useServerBots';
 
@@ -45,7 +48,13 @@ export function BotThreadPanel({
 	initialRoot,
 	draft,
 	onDraftChange,
-	clearSentDraft,
+	outgoing,
+	onSend,
+	onRetry,
+	onDiscard,
+	onSeen,
+	postedReply,
+	notice,
 	inputRef,
 	escapeDisabled,
 	separator,
@@ -53,7 +62,6 @@ export function BotThreadPanel({
 	onRootGone,
 	onObserved,
 	onMessageMenu,
-	onPosted,
 	onSignIn,
 	bots,
 	menuOpenKey,
@@ -78,7 +86,17 @@ export function BotThreadPanel({
 	initialRoot: BotMessage | undefined;
 	draft: string;
 	onDraftChange: (value: string) => void;
-	clearSentDraft: (sent: string) => void;
+	/** This thread's sent replies the server has not stored yet. */
+	outgoing: readonly OutboxEntry[];
+	onSend: (message: OutgoingMessage) => void;
+	onRetry: (key: string) => void;
+	onDiscard: (key: string) => void;
+	/** The replies the panel shows, so a stored reply shows only once. */
+	onSeen: (messages: Iterable<BotMessage>, rootId: string) => void;
+	/** The latest answered reply, shown before its event arrives. */
+	postedReply?: BotMessage;
+	/** A notice about this thread's last accepted reply. */
+	notice?: string;
 	inputRef?: (element: HTMLTextAreaElement | null) => void;
 	escapeDisabled?: boolean;
 	/** The panel's resize separator, where it can be resized. */
@@ -89,7 +107,6 @@ export function BotThreadPanel({
 	/** The newest sequence the panel shows, so acknowledgement covers it. */
 	onObserved: (sequence: number) => void;
 	onMessageMenu: (request: MessageMenuRequest, message: BotMessage) => void;
-	onPosted: (result: BotPostResult) => void;
 	onSignIn: () => void;
 }>) {
 	const [root, setRoot] = useState(initialRoot);
@@ -101,6 +118,7 @@ export function BotThreadPanel({
 		[error, setError] = useState<string>(),
 		[recovering, setRecovering] = useState<string>();
 	const scroller = useRef<HTMLDivElement>(null),
+		outgoingRows = useRef<HTMLDivElement>(null),
 		sentinel = useRef<HTMLDivElement>(null),
 		panel = useRef<HTMLElement>(null),
 		separatorFocused = useRef(false),
@@ -285,7 +303,7 @@ export function BotThreadPanel({
 	useLayoutEffect(() => {
 		const viewport = scroller.current;
 		if (viewport && pinned.current) viewport.scrollTop = viewport.scrollHeight;
-	}, [items, rootItems, failures]);
+	}, [items, rootItems, failures, outgoing]);
 	// Resizing the panel rewraps its replies; a reader at the end stays there.
 	useEffect(() => {
 		const viewport = scroller.current;
@@ -295,6 +313,7 @@ export function BotThreadPanel({
 			if (pinned.current) viewport.scrollTop = viewport.scrollHeight;
 		});
 		observer.observe(viewport);
+		if (outgoingRows.current) observer.observe(outgoingRows.current);
 		return () => observer.disconnect();
 	}, []);
 	// Older replies arrive as the reader scrolls up; see useOlderHistory.
@@ -405,6 +424,16 @@ export function BotThreadPanel({
 		separatorFocused.current = false;
 		panel.current?.focus({ preventScroll: true });
 	});
+	useEffect(() => {
+		if (!loading) onSeen(replies.values(), rootId);
+	}, [replies, loading, onSeen, rootId]);
+	// Before paint, so an answered reply never blinks out between its sending
+	// row leaving and its stored copy arriving.
+	useLayoutEffect(() => {
+		if (postedReply?.threadId !== rootId) return;
+		pinned.current = true;
+		upsert(postedReply);
+	}, [postedReply, rootId, upsert]);
 	useDragSelectGuard(scroller);
 	useToolbarFollowsScroll(scroller);
 	const count = root?.thread?.replyCount ?? replies.size;
@@ -504,6 +533,13 @@ export function BotThreadPanel({
 					}}
 					menuOpenKey={menuOpenKey}
 				/>
+				<BotOutgoing
+					containerRef={outgoingRows}
+					entries={outgoing}
+					onRetry={onRetry}
+					onDiscard={onDiscard}
+					onSignIn={onSignIn}
+				/>
 				<BotStartFailures
 					failures={failures}
 					recovering={recovering}
@@ -517,21 +553,19 @@ export function BotThreadPanel({
 			</div>
 			<BotComposer
 				key={rootId}
-				client={client}
 				botId={bot.id}
 				mentionBots={bots}
 				threadId={rootId}
 				draft={draft}
 				onDraftChange={onDraftChange}
-				clearSentDraft={clearSentDraft}
 				label={`Reply in thread to ${bot.name}`}
 				placeholder="Reply in thread…"
 				inputRef={inputRef}
-				onPosted={(result) => {
+				onSend={(message) => {
 					pinned.current = true;
-					if (result.message.threadId === rootId) upsert(result.message);
-					onPosted(result);
+					onSend(message);
 				}}
+				notice={notice}
 				onSignIn={onSignIn}
 			/>
 			{/* Last, so Tab from the opened panel reaches its header first. */}
