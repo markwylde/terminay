@@ -25,4 +25,5 @@ None.
 
 - `packages/design-system/src/styles.css`: the `.tds-switch` drawing lets presses through; a switch row that cannot be used shows the default pointer.
 - Every `SwitchRow` in the app (Edit tab dialogs, Settings, bots, automations, workflows) and the standalone `Switch`, which already worked, through the shared stylesheet.
+- Kitchen sink: the unavailable `Sync` row in the Fields entry keeps real state, so a test can see it does not change.
 - Tests: `e2e/design-system.spec.ts` (kitchen sink) and `e2e/terminal.spec.ts` (the Edit terminal tab dialog from the issue).

@@ -1003,20 +1003,30 @@ test('code in a card is as wide as the card, however wide the pane', async ({
 	expect(Math.abs(edges.code - edges.field)).toBeLessThanOrEqual(1);
 });
 
-/** Presses where a part is drawn, as a pointer does, whatever element takes the press there. */
-async function pressAt(page: Page, part: Locator, dx = 0) {
+/** Brings a part into view and gives the point at its middle, moved `dx` across. */
+async function middleOf(part: Locator, dx = 0) {
+	await part.scrollIntoViewIfNeeded();
 	const box = await part.boundingBox();
 	if (!box) throw new Error('The part is not drawn');
-	await page.mouse.click(box.x + box.width / 2 + dx, box.y + box.height / 2);
+	return { x: box.x + box.width / 2 + dx, y: box.y + box.height / 2 };
 }
 
-/** The cursor shown over the middle of a part. */
-function cursorAt(page: Page, part: Locator) {
-	return part.evaluate((element) => {
-		const box = element.getBoundingClientRect();
-		const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-		return hit ? getComputedStyle(hit).cursor : '';
-	});
+/** Presses where a part is drawn, as a pointer does, whatever element takes the press there. */
+async function pressAt(page: Page, part: Locator, dx = 0) {
+	const { x, y } = await middleOf(part, dx);
+	await page.mouse.click(x, y);
+}
+
+/** The cursor over the middle of a part, and whether what is there belongs to its row. */
+async function cursorAt(part: Locator) {
+	const point = await middleOf(part);
+	return part.evaluate((element, { x, y }) => {
+		const hit = document.elementFromPoint(x, y);
+		return {
+			inRow: Boolean(hit && element.closest('.tds-row')?.contains(hit)),
+			cursor: hit ? getComputedStyle(hit).cursor : '',
+		};
+	}, point);
 }
 
 test('a switch row turns over once whether the switch, its words, its detail or the space between are pressed', async ({
@@ -1046,6 +1056,13 @@ test('a switch row turns over once whether the switch, its words, its detail or 
 		if (!knobBox) throw new Error('The switch is not drawn');
 		await pressAt(page, knob, -(knobBox.width / 2 + 6));
 		await expect(copy, `${at}: the space before the switch`).toBeChecked();
+		expect(await cursorAt(knob), `${at}: the switch looks pressable`).toEqual({ inRow: true, cursor: 'pointer' });
+		// The keyboard reaches it and Space changes it.
+		await copy.focus();
+		await page.keyboard.press('Space');
+		await expect(copy, `${at}: Space`).not.toBeChecked();
+		await page.keyboard.press('Space');
+		await expect(copy, `${at}: Space again`).toBeChecked();
 		const detail = row.locator('.tds-row-detail');
 		if (await detail.count()) {
 			await pressAt(page, detail);
@@ -1059,7 +1076,8 @@ test('a switch row turns over once whether the switch, its words, its detail or 
 	await pressAt(page, syncKnob);
 	await pressAt(page, sync);
 	await expect(sync).not.toBeChecked();
-	expect(await cursorAt(page, syncKnob)).not.toBe('pointer');
+	expect(await cursorAt(syncKnob)).toEqual({ inRow: true, cursor: 'default' });
+	expect(await cursorAt(sync)).toEqual({ inRow: true, cursor: 'default' });
 });
 
 test('a switch at the end of a row turns on without opening the row, and the headings of a list in a card line up with its columns', async ({

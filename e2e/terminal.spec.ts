@@ -268,6 +268,7 @@ test.describe('terminal behavior', () => {
 		await expect(activity).toBeChecked();
 		// Pressed where the switch is drawn, as a pointer does (issue #1005).
 		const press = async () => {
+			await knob.scrollIntoViewIfNeeded();
 			const box = await knob.boundingBox();
 			if (!box) throw new Error('The Track activity switch is not drawn');
 			await editWindow.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
