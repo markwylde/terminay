@@ -1,3 +1,4 @@
+import { BotMessagesClient } from '@terminay/client-core';
 import { BotBanner } from './BotBanner';
 import { BotRecovery } from './BotRecovery';
 /**
@@ -53,7 +54,6 @@ import { BotMemoriesPanel } from './BotMemoriesPanel';
 import { BotProfilePanel } from './BotProfilePanel';
 import { BotSessionsPanel, type SessionsTrigger } from './BotSessionsPanel';
 import { BotTriggersPanel } from './BotTriggersPanel';
-import { useBotBookmarkList } from './useBotBookmarks';
 import {
 	bookmarksByMessage,
 	bookmarkUndoScope,
@@ -69,6 +69,8 @@ import {
 } from './botsModel';
 import type { BotTabHost, BotTabTarget, BotTabView } from './botTabHost';
 import { setToolCallsShown, useToolCallsShown } from './toolCallsShown';
+import { useBotBookmarkList } from './useBotBookmarks';
+import { useBotOutbox } from './useBotOutbox';
 import type { BotPlaceInside } from './useBotPaneWidth';
 import { useBotRailVisible } from './useBotRailVisible';
 import type { ServerBots } from './useServerBots';
@@ -197,6 +199,13 @@ export function BotTab({
 	// What Sessions or Memories shows in place of its list under 600px.
 	const [listInside, setListInside] = useState<BotPlaceInside>();
 	const [draft, setDraft] = useState('');
+	// Messages sent from Chat that the server has not stored yet. The tab owns
+	// them, so one that failed is still there after Configure and back.
+	const outboxClient = useMemo(
+		() => new BotMessagesClient(server?.transport as never),
+		[server?.transport],
+	);
+	const outbox = useBotOutbox({ client: outboxClient, botId });
 	// Whether Chat shows its context rail, chosen once on the device; and
 	// whether a thread's panel is in the rail's place, which Chat reports.
 	const [railVisible, setRailVisible] = useBotRailVisible();
@@ -478,6 +487,7 @@ export function BotTab({
 										onActions={setChatActions}
 										draft={draft}
 										onDraftChange={setDraft}
+										outbox={outbox}
 										visible={host.isVisible}
 										railVisible={railVisible}
 										onThreadOpen={setThreadOpen}

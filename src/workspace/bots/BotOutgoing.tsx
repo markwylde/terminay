@@ -4,6 +4,7 @@
 
 import { Button, formatSize } from '@terminay/design-system';
 import { FileText, User } from 'lucide-react';
+import type { Ref } from 'react';
 import { needsSignIn, type OutboxEntry } from './outboxModel';
 
 export function BotOutgoing({
@@ -11,15 +12,21 @@ export function BotOutgoing({
 	onRetry,
 	onDiscard,
 	onSignIn,
+	containerRef,
 }: Readonly<{
+	/** The rows' container, always present so the log can follow its size. */
+	containerRef?: Ref<HTMLDivElement>;
 	entries: readonly OutboxEntry[];
 	onRetry: (key: string) => void;
 	onDiscard: (key: string) => void;
 	onSignIn: () => void;
 }>) {
-	if (!entries.length) return null;
 	return (
-		<div className="bots-tx bots-tx--chat bots-outgoing">
+		<div
+			ref={containerRef}
+			className="bots-tx bots-tx--chat bots-outgoing"
+			hidden={!entries.length}
+		>
 			{entries.map((entry) => {
 				const failed = entry.state === 'failed';
 				const images = entry.files.filter((file) => file.url),
@@ -59,7 +66,9 @@ export function BotOutgoing({
 										{files.map((file) => (
 											<li key={file.key} className="bots-outgoing__file">
 												<FileText size={16} aria-hidden="true" />
-												<span>{file.name}</span>
+												<span className="bots-outgoing__name" title={file.name}>
+													{file.name}
+												</span>
 												<span className="bots-outgoing__size">
 													{formatSize(file.file.size)}
 												</span>

@@ -92,7 +92,7 @@ export function BotThreadPanel({
 	onRetry: (key: string) => void;
 	onDiscard: (key: string) => void;
 	/** The replies the panel shows, so a stored reply shows only once. */
-	onSeen: (messages: Iterable<BotMessage>) => void;
+	onSeen: (messages: Iterable<BotMessage>, rootId: string) => void;
 	/** The latest answered reply, shown before its event arrives. */
 	postedReply?: BotMessage;
 	/** A notice about this thread's last accepted reply. */
@@ -118,6 +118,7 @@ export function BotThreadPanel({
 		[error, setError] = useState<string>(),
 		[recovering, setRecovering] = useState<string>();
 	const scroller = useRef<HTMLDivElement>(null),
+		outgoingRows = useRef<HTMLDivElement>(null),
 		sentinel = useRef<HTMLDivElement>(null),
 		panel = useRef<HTMLElement>(null),
 		separatorFocused = useRef(false),
@@ -302,7 +303,7 @@ export function BotThreadPanel({
 	useLayoutEffect(() => {
 		const viewport = scroller.current;
 		if (viewport && pinned.current) viewport.scrollTop = viewport.scrollHeight;
-	}, [items, rootItems, failures]);
+	}, [items, rootItems, failures, outgoing]);
 	// Resizing the panel rewraps its replies; a reader at the end stays there.
 	useEffect(() => {
 		const viewport = scroller.current;
@@ -312,6 +313,7 @@ export function BotThreadPanel({
 			if (pinned.current) viewport.scrollTop = viewport.scrollHeight;
 		});
 		observer.observe(viewport);
+		if (outgoingRows.current) observer.observe(outgoingRows.current);
 		return () => observer.disconnect();
 	}, []);
 	// Older replies arrive as the reader scrolls up; see useOlderHistory.
@@ -422,7 +424,9 @@ export function BotThreadPanel({
 		separatorFocused.current = false;
 		panel.current?.focus({ preventScroll: true });
 	});
-	useEffect(() => onSeen(replies.values()), [replies, onSeen]);
+	useEffect(() => {
+		if (!loading) onSeen(replies.values(), rootId);
+	}, [replies, loading, onSeen, rootId]);
 	// Before paint, so an answered reply never blinks out between its sending
 	// row leaving and its stored copy arriving.
 	useLayoutEffect(() => {
@@ -530,6 +534,7 @@ export function BotThreadPanel({
 					menuOpenKey={menuOpenKey}
 				/>
 				<BotOutgoing
+					containerRef={outgoingRows}
 					entries={outgoing}
 					onRetry={onRetry}
 					onDiscard={onDiscard}

@@ -154,7 +154,7 @@ test('clearing the chat forgets every message; one being posted leaves when answ
 		'third',
 	);
 	box = outboxStart(box, 'a', 1);
-	box = outboxForget(box);
+	box = outboxForget(box, undefined, 0);
 	assert.deepEqual(
 		box.map((e) => e.key),
 		['a'],
@@ -166,12 +166,12 @@ test('clearing the chat forgets every message; one being posted leaves when answ
 
 test('a deleted root forgets only its thread', () => {
 	let box = send(send([], 'a', 'top'), 'b', 'reply', 'root');
-	box = outboxForget(box, 'root');
+	box = outboxForget(box, 'root', 0);
 	assert.deepEqual(
 		box.map((e) => e.key),
 		['a'],
 	);
-	assert.equal(outboxForget(box, 'other'), box);
+	assert.equal(outboxForget(box, 'other', 0), box);
 });
 
 test('a place shows its own entries, in the order sent', () => {
@@ -205,4 +205,21 @@ test('a refusal names sign-in', () => {
 	assert.equal(needsSignIn('This bot is not signed in.'), true);
 	assert.equal(needsSignIn('Unreachable'), false);
 	assert.equal(needsSignIn(undefined), false);
+});
+
+test('a message sent after the clear is kept', () => {
+	let box = outboxAdd([], { key: 'old', text: 'old', files: [], sentAt: 10 });
+	box = outboxAdd(box, { key: 'new', text: 'new', files: [], sentAt: 30 });
+	box = outboxForget(box, undefined, 20);
+	assert.deepEqual(
+		box.map((e) => e.key),
+		['new'],
+	);
+	// A second report of the same clear changes nothing.
+	assert.equal(outboxForget(box, undefined, 20), box);
+});
+
+test('a post begun before its place loaded matches no stored copy', () => {
+	const box = outboxStart(send([], 'a', 'first'), 'a', undefined);
+	assert.equal(outboxSeen(box, [user('m40', 40)]), box);
 });

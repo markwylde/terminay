@@ -5548,6 +5548,61 @@ test('clearing the chat discards a message that was not sent', async () => {
 	}
 });
 
+test('a failed message is still there after Configure and back', async () => {
+	const page = await open(TAB({ holdPosts: true }));
+	try {
+		const composer = page.locator('[data-terminay-bot-composer]');
+		await composer.fill('keep me');
+		await composer.press('Enter');
+		await heldPosts(page, 1);
+		await releasePost(page, 'Unreachable');
+		const failed = page.locator(
+			'[data-terminay-bot-outgoing][data-state="failed"]',
+		);
+		await failed.waitFor({ timeout: 3000 });
+		await botMenu(page, 'settings');
+		await failed.waitFor({ state: 'detached' });
+		await botMenu(page, 'chat');
+		await failed.waitFor({ timeout: 3000 });
+		assert.match(await failed.innerText(), /keep me/);
+		await failed.locator('[data-terminay-bot-outgoing-retry]').click();
+		await heldPosts(page, 1);
+		await releasePost(page);
+		await failed.waitFor({ state: 'detached' });
+		// The first try and the retry, under one key.
+		assert.deepEqual(await postedTexts(page), ['keep me', 'keep me']);
+		const [first, again] = await postedKeys(page);
+		assert.equal(first, again);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a message sent right after Clear chat is kept', async () => {
+	const page = await open(TAB({ holdPosts: true }));
+	try {
+		await botMenu(page, 'clear');
+		await page
+			.getByRole('alertdialog', { name: 'Clear chat history?' })
+			.getByRole('button', { name: 'Clear chat' })
+			.click();
+		const composer = page.locator('[data-terminay-bot-composer]');
+		await composer.fill('after clear');
+		await composer.press('Enter');
+		await heldPosts(page, 1);
+		// The cleared event arrives while the new message is being sent.
+		await page.waitForTimeout(300);
+		const outgoing = page.locator('[data-terminay-bot-outgoing]');
+		assert.equal(await outgoing.count(), 1);
+		await releasePost(page, 'Unreachable');
+		await page
+			.locator('[data-terminay-bot-outgoing][data-state="failed"]')
+			.waitFor({ timeout: 3000 });
+	} finally {
+		await page.close();
+	}
+});
+
 const imageHistory = () => [
 	...Array.from({ length: 20 }, (_, i) => ({
 		kind: 'user',

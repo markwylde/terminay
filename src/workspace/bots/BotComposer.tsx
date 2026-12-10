@@ -481,7 +481,7 @@ export function BotComposer({
 			!event.nativeEvent.isComposing
 		) {
 			event.preventDefault();
-			void send();
+			send();
 		}
 	};
 	return (
@@ -535,7 +535,7 @@ export function BotComposer({
 				}}
 				onSubmit={(event) => {
 					event.preventDefault();
-					void send();
+					send();
 				}}
 				onDragOver={(event) => {
 					if (!hasFiles(event)) return;

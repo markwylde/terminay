@@ -45,7 +45,7 @@ import {
 import { bookmarkMarkLabel, bookmarkUndoScope } from './bookmarksModel';
 import type { BotActionReveal } from './botActions';
 import { listedBots } from './botsModel';
-import { highestSequence, outboxShown } from './outboxModel';
+import { highestSequence, needsSignIn, outboxShown } from './outboxModel';
 import { appendQuote, quoteMessage } from './quoteMessage';
 import {
 	bannerOrigins,
@@ -65,7 +65,11 @@ import {
 	useDragSelectGuard,
 	useToolbarFollowsScroll,
 } from './transcriptChrome';
-import { type OutgoingMessage, useBotOutbox } from './useBotOutbox';
+import type {
+	BotOutbox,
+	OutboxHandlers,
+	OutgoingMessage,
+} from './useBotOutbox';
 import {
 	botPaneStyle,
 	useBotPaneRow,
@@ -82,6 +86,7 @@ export function BotChat({
 	onOpenSession,
 	draft,
 	onDraftChange,
+	outbox,
 	onConfigure,
 	onOpenMemoryIndex,
 	focusMessageId,
@@ -107,6 +112,9 @@ export function BotChat({
 	onOpenSession: (id: string) => void;
 	draft: string;
 	onDraftChange: (value: string) => void;
+	/** Messages sent from this chat that the server has not stored yet; the
+	 * bot's tab owns it so it outlives Chat. */
+	outbox: BotOutbox;
 	onConfigure: (tab: BotConfigTab, sub?: BotEnvironmentSubTab) => void;
 	/** Open the Memories tab with the memory index selected. */
 	onOpenMemoryIndex?: () => void;
@@ -176,7 +184,12 @@ export function BotChat({
 	threadRef.current = thread;
 	// Forgets unsent messages when the chat is cleared or a root deleted; set
 	// once the outbox exists, below.
-	const forgetSent = useRef<(threadId?: string) => void>(() => {});
+	const forgetSent = useRef<
+		(threadId: string | undefined, at?: number) => void
+	>(() => {});
+	// When this view cleared the chat: its own cleared event forgets only
+	// what was sent before that, not what was sent since.
+	const clearedHere = useRef<number | undefined>(undefined);
 	const [menu, setMenu] = useState<{
 		id: string;
 		element: HTMLElement;
@@ -253,6 +266,7 @@ export function BotChat({
 	}>();
 	const confirm = useConfirm();
 	const scroller = useRef<HTMLDivElement>(null),
+		outgoingRows = useRef<HTMLDivElement>(null),
 		transcript = useRef<HTMLDivElement>(null),
 		divider = useRef<HTMLDivElement>(null),
 		sentinel = useRef<HTMLDivElement>(null),
@@ -321,7 +335,9 @@ export function BotChat({
 						setFloor(undefined);
 						setThread(undefined);
 						setPanelSeen(undefined);
-						forgetSent.current();
+						// This view's own clear forgets only what was sent before it.
+						forgetSent.current(undefined, clearedHere.current);
+						clearedHere.current = undefined;
 						initialized = false;
 						again = true;
 						break;
@@ -619,6 +635,7 @@ export function BotChat({
 		const observer = new ResizeObserver(follow);
 		observer.observe(content);
 		observer.observe(viewport);
+		if (outgoingRows.current) observer.observe(outgoingRows.current);
 		return () => observer.disconnect();
 	}, [visible]);
 	const act = async (work: () => Promise<unknown>) => {
@@ -640,12 +657,14 @@ export function BotChat({
 			verb: 'Clear chat',
 		});
 		if (!yes) return;
+		const at = Date.now();
+		clearedHere.current = at;
 		await act(() =>
 			client.clear(bot.id).then(() => {
 				setThread(undefined);
 				setThreadDrafts(new Map());
 				setPanelSeen(undefined);
-				forgetSent.current();
+				forgetSent.current(undefined, at);
 			}),
 		);
 	};
@@ -721,10 +740,20 @@ export function BotChat({
 	const [notice, setNotice] = useState<{ thread?: string; text: string }>();
 	// The thread panel shows a reply's stored copy as soon as it is answered.
 	const [postedReply, setPostedReply] = useState<BotMessage>();
-	const outbox = useBotOutbox({
-		client,
-		botId: bot.id,
-		highest: () => highest.current,
+	// Which threads' replies the panel has loaded, so a reply's stored copy is
+	// matched only above what is already there.
+	const loadedThreads = useRef(new Set<string>()),
+		loadingRef = useRef(loading);
+	loadingRef.current = loading;
+	const outboxHandlers: OutboxHandlers = {
+		highest: (threadId) =>
+			threadId === undefined
+				? loadingRef.current
+					? undefined
+					: highest.current
+				: loadedThreads.current.has(threadId) || messages.has(threadId)
+					? highest.current
+					: undefined,
 		onAnswered: (result) => {
 			highest.current = Math.max(highest.current, result.message.sequence);
 			if (result.message.threadId) setPostedReply(result.message);
@@ -734,7 +763,7 @@ export function BotChat({
 			if (
 				result.error &&
 				(result.message.dispatch?.state !== 'failed' ||
-					/not signed in/.test(result.error))
+					needsSignIn(result.error))
 			)
 				setNotice({
 					...(result.message.threadId
@@ -743,13 +772,30 @@ export function BotChat({
 					text: result.error,
 				});
 		},
-	});
-	forgetSent.current = outbox.forget;
+	};
+	const bindOutbox = outbox.bind;
+	useLayoutEffect(() => bindOutbox(outboxHandlers));
+	useEffect(() => () => bindOutbox(undefined), [bindOutbox]);
+	forgetSent.current = (threadId, at) => {
+		outbox.forget(threadId, at ?? Date.now());
+		// What the cleared place told the user goes with it.
+		setNotice((current) =>
+			threadId === undefined || current?.thread === threadId
+				? undefined
+				: current,
+		);
+		setPostedReply((current) =>
+			threadId === undefined || current?.threadId === threadId
+				? undefined
+				: current,
+		);
+	};
 	const seenSent = outbox.seen;
 	useEffect(() => seenSent(messages.values()), [messages, seenSent]);
 	// The panel's replies also raise the sequence a new reply must be above.
 	const seenReplies = useCallback(
-		(replies: Iterable<BotMessage>) => {
+		(replies: Iterable<BotMessage>, root: string) => {
+			loadedThreads.current.add(root);
 			const list = [...replies];
 			highest.current = highestSequence(list, highest.current);
 			seenSent(list);
@@ -1357,6 +1403,7 @@ export function BotChat({
 						}}
 					/>
 					<BotOutgoing
+						containerRef={outgoingRows}
 						entries={outgoing}
 						onRetry={outbox.retry}
 						onDiscard={outbox.discard}
@@ -1421,7 +1468,10 @@ export function BotChat({
 					inputRef={threadComposerRef}
 					escapeDisabled={!!menu || !!editing || !!bookmarking}
 					onClose={closeThread}
-					onRootGone={() => setThread(undefined)}
+					onRootGone={() => {
+						forgetSent.current(thread);
+						setThread(undefined);
+					}}
 					onObserved={observePanel}
 					onMessageMenu={(request, message) =>
 						openMenu(request, message, thread)

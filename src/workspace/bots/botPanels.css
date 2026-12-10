@@ -2039,10 +2039,23 @@
 	display: flex;
 	align-items: center;
 	gap: 8px;
+	min-width: 0;
+	max-width: 100%;
 	font-size: var(--tds-size-small);
+}
+.bots-outgoing__file > svg,
+.bots-outgoing__size {
+	flex-shrink: 0;
+}
+.bots-outgoing__name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 .bots-outgoing__size {
 	color: var(--bots-faint);
+	white-space: nowrap;
 }
 .bots-outgoing__failure {
 	display: flex;

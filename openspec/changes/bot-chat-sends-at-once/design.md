@@ -19,11 +19,11 @@ The post itself is already idempotent: the client sends a key, and the server re
 
 ## Decisions
 
-### An outbox owned by the chat, not the composer
+### An outbox owned by the bot's tab, not the composer
 
-`BotChat` owns one outbox for the bot's chat, shared by the main composer and the thread panel's composer. The composer validates (non-empty, no unanswered large image), builds an outgoing entry `{ key, text, files, threadId }` with a fresh idempotency key, hands it to the outbox, and clears its draft and pending files at once. Object URLs for file thumbnails move with the entry and are revoked when the entry leaves the outbox.
+The bot's tab (`BotTab`) owns one outbox for the bot's chat, so a failed message is still there after the user visits Configure (to fix sign-in, say) and comes back. `BotChat` binds its view of the log to it while shown, and it is shared by the main composer and the thread panel's composer. The composer validates (non-empty, no unanswered large image), builds an outgoing entry `{ key, text, files, threadId }` with a fresh idempotency key, hands it to the outbox, and clears its draft and pending files at once. Object URLs for file thumbnails move with the entry and are revoked when the entry leaves the outbox.
 
-Alternative: keep the send in the composer and just clear the draft before awaiting. That fixes the doubled text, but the message would disappear from view until answered, a failure would have nowhere to show except by restoring text into a box the user is typing in, and a thread composer that unmounts mid-send would lose its failure. Owning it in the chat keeps the state alive while panels open and close.
+Alternative: keep the send in the composer and just clear the draft before awaiting. That fixes the doubled text, but the message would disappear from view until answered, a failure would have nowhere to show except by restoring text into a box the user is typing in, and a thread composer that unmounts mid-send would lose its failure. Owning it above the chat keeps the state alive while panels open and close and while Configure is shown. Each entry is pinned to the server and bot it was sent to; an answer for another bot is never applied to the chat shown.
 
 ### One post at a time, in order
 
@@ -31,11 +31,11 @@ The outbox posts the oldest waiting entry, waits for its answer, then the next. 
 
 ### Pure model plus a small hook
 
-`outboxModel.ts` holds pure transitions (`add`, `next`, `start`, `succeed`, `fail`, `retry`, `discard`, and `shown`, which decides what the log shows) with `node --test` unit tests. `useBotOutbox.ts` runs the posting loop with refs, so a post that is already under way keeps going, and its result is applied only while the chat is mounted.
+`outboxModel.ts` holds pure transitions (`add`, `next`, `start`, `succeed`, `fail`, `retry`, `discard`, and `shown`, which decides what the log shows, and `forget`) with `node --test` unit tests. `useBotOutbox.ts` runs the posting loop with refs, so a post that is already under way keeps going, and its result is applied only while the chat is mounted.
 
 ### Showing a stored message once
 
-An entry is hidden as soon as its stored message is in view. The answer names the stored message's ID, and the entry is removed on answer. Before the answer, the server's `message.posted` event may already have added the stored message. Because the outbox posts one entry at a time, the entry being posted is matched to the first user-authored message in the same thread (or top level) whose sequence is above the highest sequence the chat had loaded when the post began. That message hides the entry until the answer removes it. A user message a banner action posted (it carries an `origin`) is never matched. The highest sequence counts each loaded root's latest reply sequence and the replies the thread panel has shown, so an existing reply is never taken for a new one.
+An entry is hidden as soon as its stored message is in view. The answer names the stored message's ID, and the entry is removed on answer. Before the answer, the server's `message.posted` event may already have added the stored message. Because the outbox posts one entry at a time, the entry being posted is matched to the first user-authored message in the same thread (or top level) whose sequence is above the highest sequence the chat had loaded when the post began. That message hides the entry until the answer removes it. A user message a banner action posted (it carries an `origin`) is never matched. The highest sequence counts each loaded root's latest reply sequence and the replies the thread panel has shown, so an existing reply is never taken for a new one. Until a place's history has loaded (the chat's first page, or a thread's replies) a post records no such sequence and matches nothing; its row stays until answered.
 
 A post that fails always shows as not sent, even if a stored copy was matched: the match is a heuristic, and dropping the entry on a wrong match would lose the message silently. If the post was in fact stored (its answer was lost), Retry under the same key returns the stored message and the entry leaves, so nothing is duplicated.
 
@@ -59,7 +59,8 @@ On `messages.cleared`, every entry is forgotten: waiting and failed ones leave a
 - [A reply fails after its thread panel closed] → It waits in that thread and shows when the panel reopens; the main stream does not mark the thread.
 
 - [A different client posts as the user in the same thread while an entry is sending] → That message can hide the entry early. The entry still leaves on its own answer, and a failure still shows it as not sent, so nothing is lost.
-- [Unsent entries are lost if the bot tab closes] → The current post keeps going after unmount. Entries not yet started are dropped with the tab, as unsent drafts are today.
+- [Unsent entries are lost if the bot tab closes] → The current post keeps going after the tab closes. Entries not yet started are dropped with the tab, as unsent drafts are today.
+- [A clear arrives while new messages are being sent] → A clear or root deletion forgets only messages sent before it, so a message sent right after **Clear chat** is kept. A forgotten message being uploaded is not posted, and an answer for one is not shown.
 - [Many queued messages behind a slow post] → Each shows as sending, so the wait is visible; nothing is lost.
 
 ## Migration Plan

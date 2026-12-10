@@ -89,15 +89,23 @@ function update(
 	return next;
 }
 
-/** Its post begins; `after` is the highest sequence the chat knows now. */
+/**
+ * Its post begins; `after` is the highest sequence the chat knows in its
+ * place, or undefined while that place's history has not loaded, in which
+ * case no stored copy is matched and the row stays until answered.
+ */
 export function outboxStart(
 	outbox: Outbox,
 	key: string,
-	after: number,
+	after: number | undefined,
 ): Outbox {
 	return update(outbox, key, (entry) => {
-		const { error: _, storedId: __, ...rest } = entry;
-		return { ...rest, state: 'sending', after };
+		const { error: _, storedId: __, after: ___, ...rest } = entry;
+		return {
+			...rest,
+			state: 'sending',
+			...(after === undefined ? {} : { after }),
+		};
 	});
 }
 
@@ -131,14 +139,23 @@ export function outboxFail(
 }
 
 /**
- * The chat was cleared (no `threadId`) or a root deleted: its messages that
- * wait or failed leave now, and one being posted leaves once answered.
+ * The chat was cleared (no `threadId`) or a root deleted, at `before`: its
+ * messages sent until then that wait or failed leave now, and one being
+ * posted leaves once answered. Messages sent after it are kept.
  */
-export function outboxForget(outbox: Outbox, threadId?: string): Outbox {
+export function outboxForget(
+	outbox: Outbox,
+	threadId: string | undefined,
+	before: number,
+): Outbox {
 	const next: OutboxEntry[] = [];
 	let changed = false;
 	for (const entry of outbox) {
-		if (threadId !== undefined && entry.threadId !== threadId) {
+		if (
+			(threadId !== undefined && entry.threadId !== threadId) ||
+			entry.sentAt > before ||
+			entry.forgotten
+		) {
 			next.push(entry);
 			continue;
 		}

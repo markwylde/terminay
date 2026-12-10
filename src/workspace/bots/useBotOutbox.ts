@@ -1,5 +1,7 @@
 /** Posts a bot chat's sent messages one at a time, in the order sent, and
- * keeps each in view until the server stores it (see outboxModel). */
+ * keeps each in view until the server stores it (see outboxModel). The bot's
+ * tab owns it, so a failed message is still there after Configure and back;
+ * the chat binds what it knows while it is shown. */
 
 import type { BotMessagesClient } from '@terminay/client-core';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -35,8 +37,23 @@ export type BotOutbox = Readonly<{
 	discard: (key: string) => void;
 	/** Messages the chat now shows, so a stored post shows only once. */
 	seen: (messages: Iterable<StoredMessage>) => void;
-	/** The chat was cleared (no thread) or a thread's root deleted. */
-	forget: (threadId?: string) => void;
+	/**
+	 * The chat was cleared (no thread) or a thread's root deleted, at
+	 * `before`: messages sent until then go; any sent later stay.
+	 */
+	forget: (threadId: string | undefined, before: number) => void;
+	/** The shown chat's view of the log; unbound while no chat is shown. */
+	bind: (handlers: OutboxHandlers | undefined) => void;
+}>;
+
+export type OutboxHandlers = Readonly<{
+	/**
+	 * The highest message sequence the chat knows in this place (top level,
+	 * or a thread), or undefined until that place's history has loaded.
+	 */
+	highest: (threadId: string | undefined) => number | undefined;
+	/** A post was answered; `result.error` is a start failure, if any. */
+	onAnswered: (result: BotPostResult) => void;
 }>;
 
 const revoke = (entry: OutboxEntry) => {
@@ -46,15 +63,9 @@ const revoke = (entry: OutboxEntry) => {
 export function useBotOutbox({
 	client,
 	botId,
-	highest,
-	onAnswered,
 }: Readonly<{
 	client: BotMessagesClient;
 	botId: string;
-	/** The highest message sequence the chat knows now. */
-	highest: () => number;
-	/** A post was answered; `result.error` is a start failure, if any. */
-	onAnswered: (result: BotPostResult) => void;
 }>): BotOutbox {
 	const [entries, setEntries] = useState<Outbox>([]);
 	// The loop reads and writes the outbox through this, so a post already
@@ -68,8 +79,9 @@ export function useBotOutbox({
 		targets = useRef(
 			new Map<string, { client: BotMessagesClient; botId: string }>(),
 		),
-		latest = useRef({ client, botId, highest, onAnswered });
-	latest.current = { client, botId, highest, onAnswered };
+		handlers = useRef<OutboxHandlers | undefined>(undefined),
+		latest = useRef({ client, botId });
+	latest.current = { client, botId };
 	const apply = useCallback((change: (outbox: Outbox) => Outbox) => {
 		const before = box.current,
 			after = change(before);
@@ -90,15 +102,26 @@ export function useBotOutbox({
 		running.current = true;
 		try {
 			for (;;) {
+				// A closed tab sends nothing more; what it was sending finishes.
+				if (!mounted.current) return;
 				const entry = outboxNext(box.current);
 				if (!entry) return;
-				const { highest } = latest.current;
 				const target = targets.current.get(entry.key) ?? latest.current;
 				const { client, botId } = target;
-				apply((outbox) => outboxStart(outbox, entry.key, highest()));
+				apply((outbox) =>
+					outboxStart(
+						outbox,
+						entry.key,
+						handlers.current?.highest(entry.threadId),
+					),
+				);
+				// Cleared or its root deleted while it waited for an upload.
+				const dropped = () =>
+					!box.current.some((e) => e.key === entry.key && !e.forgotten);
 				try {
 					const uploads: string[] = [];
 					for (const file of entry.files) {
+						if (dropped()) break;
 						let token = tokens.current.get(file.key);
 						if (!token) {
 							const bytes = new Uint8Array(await file.file.arrayBuffer());
@@ -106,6 +129,10 @@ export function useBotOutbox({
 							tokens.current.set(file.key, token);
 						}
 						uploads.push(token);
+					}
+					if (dropped()) {
+						apply((outbox) => outboxFail(outbox, entry.key, 'Cleared'));
+						continue;
 					}
 					const result = await client.post(
 						botId,
@@ -116,13 +143,21 @@ export function useBotOutbox({
 					);
 					// The stored message goes into view in the same render the
 					// sending row leaves, so the message never blinks out.
-					if (mounted.current) latest.current.onAnswered(result);
+					// Nor does one that was cleared away, or sent to another bot.
+					if (
+						mounted.current &&
+						!dropped() &&
+						botId === latest.current.botId &&
+						client === latest.current.client
+					)
+						handlers.current?.onAnswered(result);
 					apply((outbox) => outboxSucceed(outbox, entry.key));
 				} catch (cause) {
 					const message = refusalText(cause);
 					// Staged uploads expire or vanish on restart: upload them again
 					// next time, under a new key since the post's content changes.
-					const expired = /no longer available/i.test(message);
+					const expired =
+						entry.files.length > 0 && /no longer available/i.test(message);
 					if (expired)
 						for (const file of entry.files) tokens.current.delete(file.key);
 					apply((outbox) =>
@@ -143,6 +178,7 @@ export function useBotOutbox({
 		mounted.current = true;
 		return () => {
 			mounted.current = false;
+			for (const entry of box.current) revoke(entry);
 		};
 	}, []);
 	const send = useCallback(
@@ -182,12 +218,17 @@ export function useBotOutbox({
 		[apply],
 	);
 	const forget = useCallback(
-		(threadId?: string) => apply((outbox) => outboxForget(outbox, threadId)),
+		(threadId: string | undefined, before: number) =>
+			apply((outbox) => outboxForget(outbox, threadId, before)),
 		[apply],
 	);
+	const bind = useCallback((next: OutboxHandlers | undefined) => {
+		handlers.current = next;
+	}, []);
 	// A chat shows only what was sent to the bot it shows now.
-	const shown = entries.filter(
-		(entry) => targets.current.get(entry.key)?.botId === botId,
-	);
-	return { entries: shown, send, retry, discard, seen, forget };
+	const shown = entries.filter((entry) => {
+		const target = targets.current.get(entry.key);
+		return target?.botId === botId && target.client === client;
+	});
+	return { entries: shown, send, retry, discard, seen, forget, bind };
 }
