@@ -33,6 +33,12 @@ document the client can send to its language session.
 - **THEN** the client sends one further change with the newest text and
   revision when the in-flight one settles, not one per keystroke
 
+#### Scenario: Re-opening a document while a change is queued
+
+- **WHEN** a document is opened again while an older change for it is still
+  waiting to be sent
+- **THEN** the older change is dropped and never follows the new open
+
 #### Scenario: A small document
 
 - **WHEN** a user opens a 2 KB source file
@@ -60,6 +66,12 @@ UTF-8 (`validation`), and a body over the size limit (`resource`).
 - **WHEN** a document command body is not valid UTF-8
 - **THEN** the server rejects it with a `validation` error and the language
   session is not changed
+
+#### Scenario: A body that starts with a byte-order mark
+
+- **WHEN** a body-carried document starts with U+FEFF
+- **THEN** the language session receives the text with the mark kept, exactly
+  as it would from inline `text`
 
 #### Scenario: Body over the language document limit
 

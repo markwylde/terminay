@@ -10,9 +10,12 @@
 - [x] 2.4 `LanguageClient.openDocument` / `changeDocument` send text as a body only when the escaped inline payload exceeds 60 KiB, with the same fallback; verified by 1.1 plus 45 KB-inline, escape-heavy and fallback cases.
 - [x] 2.5 The language gateway coalesces change commands per document (one in flight, newest text wins); verified by a case in `scripts/file-viewer-language-gateway.test.mjs`.
 
+- [x] 2.6 Close the coalescing gaps (loop cleared in the same tick it ends; open, close and dispose drop a queued change); verified by two cases in `scripts/file-viewer-language-gateway.test.mjs` that fail on the previous code.
+
 ## 3. Server
 
 - [x] 3.1 `ServerLanguageAdapter` takes text from a non-empty body: size check before decode (`resource`), fatal UTF-8 (`validation`), payload `text` plus body rejected (`validation`), payload-only accepted; verified by new cases in `packages/server-core/test/language-adapter.test.mjs`.
+- [x] 3.5 A body-carried language document keeps a leading byte-order mark, and malformed change bodies are rejected like open bodies; verified by cases in `language-adapter.test.mjs`.
 - [x] 3.2 `ServerFileAdapter.editRequest` rejects payload `text` plus a non-empty body with a `validation` error; verified by a case in `packages/server-core/test/file-viewer-client-e2e.test.mjs`.
 - [x] 3.3 `file-viewer-client-e2e.test.mjs` saves a 70 KB multi-byte draft through `TerminayClient` → `ServerConnection` → disk, and a stale large edit conflicts; verified by running it.
 - [x] 3.4 A started standalone server test in `apps/terminay-server/test/` edits and saves a 70 KB file (ADR-0192); verified by running it.

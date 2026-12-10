@@ -73,7 +73,8 @@ Boundaries crossed:
    throw. Rejected: small documents work on such a transport today.
 4. **Server validation of a language body.** Check `body.byteLength` against
    `MAX_LANGUAGE_DOCUMENT_BYTES` first (`resource`), decode as fatal UTF-8
-   (`validation`), reject payload `text` together with a body (`validation`).
+   (`validation`) keeping a leading byte-order mark so body text equals inline
+   text, reject payload `text` together with a body (`validation`).
    Errors are protocol errors, not plain `TypeError`s, so the dispatcher does
    not report them as `internal`. *Alternative:* rebuild `{ ...payload, text }`
    and reuse `parseDocumentText`. Rejected: it decodes before the size check
@@ -90,7 +91,9 @@ Boundaries crossed:
 
 7. **Language changes coalesce per document.** While a change is in flight,
    later edits replace one another and only the newest text and revision is
-   sent when it settles. A large document therefore costs one request at a
+   sent when it settles. The loop clears itself in the same tick it ends, so an
+   edit made at that moment starts a new loop, and an open or close drops any
+   queued change. A large document therefore costs one request at a
    time, not one per keystroke, and cannot crowd terminal input out of the
    connection's request admission budget. *Alternative:* a time debounce.
    Rejected: it delays every edit, while coalescing adds no delay when the link
