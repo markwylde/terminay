@@ -25,6 +25,11 @@ export const MAX_LANGUAGE_DIAGNOSTICS_PER_FILE = 500;
 export const MAX_LANGUAGE_DEFINITION_LOCATIONS = 50;
 /** Largest document text a client may open or change in one request. */
 export const MAX_LANGUAGE_DOCUMENT_BYTES = 2 * 1024 * 1024;
+/** A document command whose JSON payload, with the text inline and escaped,
+ * encodes larger than this sends the text in the command frame body instead
+ * (ADR-0193). The rest of the 64 KiB header is left for the envelope. A payload
+ * that fits stays inline, which every server reads. */
+export const LANGUAGE_INLINE_PAYLOAD_BYTES = 60 * 1024;
 export const MAX_LANGUAGE_PATH_LENGTH = 4096;
 
 export interface LanguagePosition {
@@ -213,17 +218,33 @@ function parseDocumentText(value: unknown): string {
 	return value;
 }
 
-export function parseLanguageDocumentOpenRequest(value: unknown): LanguageDocumentOpenRequest {
+/** Reads document text from a non-empty command body, or from `text` when the
+ * body is empty. The body is size-checked before it is decoded. A request
+ * with text in both places is malformed. */
+function documentText(value: Record<string, unknown>, body: Uint8Array | undefined): string {
+	if (body === undefined || body.byteLength === 0) return parseDocumentText(value.text);
+	if (value.text !== undefined) throw new TypeError('language document text must not be in both payload and body');
+	if (body.byteLength > MAX_LANGUAGE_DOCUMENT_BYTES) throw new RangeError('language document exceeds the size limit');
+	try {
+		return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(body);
+	} catch {
+		throw new TypeError('language document body is not valid UTF-8');
+	}
+}
+
+/** `body` is the command frame body, which carries large document text. */
+export function parseLanguageDocumentOpenRequest(value: unknown, body?: Uint8Array): LanguageDocumentOpenRequest {
 	const ref = parseLanguageDocumentRef(value);
 	if (!isRecord(value) || typeof value.languageId !== 'string' || value.languageId.length === 0 || value.languageId.length > 64)
 		throw new TypeError('invalid language document open request');
-	return { ...ref, languageId: value.languageId, text: parseDocumentText(value.text) };
+	return { ...ref, languageId: value.languageId, text: documentText(value, body) };
 }
 
-export function parseLanguageDocumentChangeRequest(value: unknown): LanguageDocumentChangeRequest {
+/** `body` is the command frame body, which carries large document text. */
+export function parseLanguageDocumentChangeRequest(value: unknown, body?: Uint8Array): LanguageDocumentChangeRequest {
 	const ref = parseLanguageDocumentRef(value);
 	if (!isRecord(value)) throw new TypeError('invalid language document change request');
-	return { ...ref, text: parseDocumentText(value.text) };
+	return { ...ref, text: documentText(value, body) };
 }
 
 function parseFeatureSet(value: unknown): LanguageFeatureSet {

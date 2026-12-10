@@ -6,7 +6,7 @@ import {
   OrderedEventJournal,
   ServerLanguageAdapter,
 } from "../dist/index.js";
-import { LANGUAGE_OPERATIONS } from "@terminay/protocol";
+import { LANGUAGE_OPERATIONS, MAX_LANGUAGE_DOCUMENT_BYTES } from "@terminay/protocol";
 
 const FILES = new Set(["/project", "/project/main.ts", "/project/notes.md", "/project/lib"]);
 const storage = {
@@ -98,9 +98,9 @@ const query = (operation, payload) => ({
   body: new Uint8Array(),
   context: context(),
 });
-const command = (operation, payload) => ({
+const command = (operation, payload, body = new Uint8Array()) => ({
   envelope: { type: "command", commandId: "c1", operation, payload },
-  body: new Uint8Array(),
+  body,
   context: context(),
 });
 
@@ -222,4 +222,61 @@ test("language operations declare read and write scopes", () => {
   assert.equal(operations.policies[LANGUAGE_OPERATIONS.completion].scope, "read");
   assert.equal(operations.policies[LANGUAGE_OPERATIONS.capabilities].scope, "read");
   assert.equal(operations.policies[LANGUAGE_OPERATIONS.documentOpen].scope, "write");
+});
+
+// Issue #1024: document text over the frame-header limit travels in the body.
+const largeText = () => "const label = \"ünïcödé ✓\"; // padding padding\n".repeat(2000);
+const documentInvocations = (invocations) =>
+  invocations.filter((invocation) => invocation.method === "language.document.open" || invocation.method === "language.document.change");
+const open = (payload, body) =>
+  command(LANGUAGE_OPERATIONS.documentOpen, { projectId: "default", path: "main.ts", revision: 1, languageId: "typescript", ...payload }, body);
+
+test("document text in the command body reaches the language session", async () => {
+  const harnessed = harness();
+  const text = largeText();
+  assert.ok(Buffer.byteLength(text) > 64 * 1024);
+  await harnessed.operations.commands[LANGUAGE_OPERATIONS.documentOpen](open({}, new TextEncoder().encode(text)));
+  await harnessed.operations.commands[LANGUAGE_OPERATIONS.documentChange](
+    command(LANGUAGE_OPERATIONS.documentChange, { projectId: "default", path: "main.ts", revision: 2 }, new TextEncoder().encode(`${text}// more\n`)),
+  );
+  const sent = documentInvocations(harnessed.invocations);
+  assert.deepEqual(sent.map((invocation) => [invocation.method, invocation.input.revision]), [["language.document.open", 1], ["language.document.change", 2]]);
+  assert.equal(sent[0].input.text, text);
+  assert.equal(sent[1].input.text, `${text}// more\n`);
+});
+
+test("document text only in the payload still reaches the language session", async () => {
+  const harnessed = harness();
+  await harnessed.operations.commands[LANGUAGE_OPERATIONS.documentOpen](open({ text: "const a = 1;" }));
+  assert.equal(documentInvocations(harnessed.invocations)[0].input.text, "const a = 1;");
+});
+
+test("a malformed document body is a validation or resource error and never reaches the session", async () => {
+  const harnessed = harness();
+  const run = (payload, body) => harnessed.operations.commands[LANGUAGE_OPERATIONS.documentOpen](open(payload, body));
+  await assert.rejects(run({ text: "a" }, new TextEncoder().encode("b")), (error) => error.code === "validation");
+  await assert.rejects(run({ text: "" }, new TextEncoder().encode("b")), (error) => error.code === "validation");
+  await assert.rejects(run({}, Uint8Array.from([0xc3, 0x28])), (error) => error.code === "validation");
+  await assert.rejects(run({}, new Uint8Array(MAX_LANGUAGE_DOCUMENT_BYTES + 1)), (error) => error.code === "resource");
+  await assert.rejects(run({ text: 42 }), (error) => error.code === "validation");
+  assert.deepEqual(documentInvocations(harnessed.invocations), []);
+});
+
+test("a body-carried document keeps a leading byte-order mark, as inline text does", async () => {
+  const harnessed = harness();
+  const text = `﻿${largeText()}`;
+  await harnessed.operations.commands[LANGUAGE_OPERATIONS.documentOpen](open({}, new TextEncoder().encode(text)));
+  assert.equal(documentInvocations(harnessed.invocations)[0].input.text, text);
+});
+
+test("a malformed change body is rejected like a malformed open body", async () => {
+  const harnessed = harness();
+  const change = (payload, body) =>
+    harnessed.operations.commands[LANGUAGE_OPERATIONS.documentChange](
+      command(LANGUAGE_OPERATIONS.documentChange, { projectId: "default", path: "main.ts", revision: 2, ...payload }, body),
+    );
+  await assert.rejects(change({ text: "a" }, new TextEncoder().encode("b")), (error) => error.code === "validation");
+  await assert.rejects(change({}, Uint8Array.from([0xff])), (error) => error.code === "validation");
+  await assert.rejects(change({}, new Uint8Array(MAX_LANGUAGE_DOCUMENT_BYTES + 1)), (error) => error.code === "resource");
+  assert.deepEqual(documentInvocations(harnessed.invocations), []);
 });

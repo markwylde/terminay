@@ -14,6 +14,7 @@ import {
 	parseLanguageDocumentOpenRequest,
 	parseLanguageDocumentRef,
 	parseLanguagePositionRequest,
+	protocolError,
 	truncateLanguageResult,
 } from '@terminay/protocol';
 import { scopeAllows } from '../auth.js';
@@ -313,7 +314,9 @@ export class ServerLanguageAdapter {
 	}
 
 	private async documentOpen(request: CommandRequest): Promise<JsonValue> {
-		const parsed = parseLanguageDocumentOpenRequest(request.envelope.payload);
+		const parsed = parseDocumentRequest(() =>
+			parseLanguageDocumentOpenRequest(request.envelope.payload, request.body),
+		);
 		const projectId = await this.resolvePath(
 			request.context,
 			'write',
@@ -331,7 +334,9 @@ export class ServerLanguageAdapter {
 	}
 
 	private async documentChange(request: CommandRequest): Promise<JsonValue> {
-		const parsed = parseLanguageDocumentChangeRequest(request.envelope.payload);
+		const parsed = parseDocumentRequest(() =>
+			parseLanguageDocumentChangeRequest(request.envelope.payload, request.body),
+		);
 		const projectId = await this.resolvePath(
 			request.context,
 			'write',
@@ -464,4 +469,15 @@ function isRange(value: unknown): boolean {
 function claimsProject(value: unknown): string | undefined {
 	const claims = asRecord(value);
 	return typeof claims?.projectId === 'string' ? claims.projectId : undefined;
+}
+
+/** A malformed document command is the client's fault: answer `validation`,
+ * or `resource` for text over the size limit, never `internal`. */
+function parseDocumentRequest<T>(parse: () => T): T {
+	try {
+		return parse();
+	} catch (error) {
+		const message = error instanceof Error ? error.message : 'invalid language document request';
+		throw protocolError(error instanceof RangeError ? 'resource' : 'validation', message, { retryable: false });
+	}
 }

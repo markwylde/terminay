@@ -1,6 +1,6 @@
 import { MAX_FILE_CONTENT_RANGE_BYTES, type JsonValue } from "@terminay/protocol";
 import type { CommandOptions, QueryOptions } from "./types.js";
-import type { BinaryQueryTransport, QueryCommandTransport } from "./queryCommand.js";
+import type { BinaryCommandTransport, BinaryQueryTransport, QueryCommandTransport } from "./queryCommand.js";
 
 export const FILE_VIEWER_OPERATIONS = Object.freeze({
   capabilities: "files.preview-metadata",
@@ -481,9 +481,16 @@ export class FileViewerClient {
     return Object.freeze({ ...validateSessionRange(value), text: value.text, invalidEncoding: value.invalidEncoding });
   }
 
+  /** The draft travels in the command body, so the frame header limit never
+   * bounds the size of a file that can be saved (ADR-0193). */
   async editSession(sessionId: string, text: string, expectedDraftRevision?: number, options: CommandOptions = {}): Promise<JsonValue> {
-    const payload = { sessionId: boundedPath(sessionId, "session id"), text: boundedText(text, "draft text"), ...(expectedDraftRevision === undefined ? {} : { expectedDraftRevision: boundedUInt(expectedDraftRevision, "draft revision") }) };
-    return this.transport.command<JsonValue>(FILE_VIEWER_OPERATIONS.edit, payload, options);
+    const draft = boundedText(text, "draft text");
+    const payload = { sessionId: boundedPath(sessionId, "session id"), ...(expectedDraftRevision === undefined ? {} : { expectedDraftRevision: boundedUInt(expectedDraftRevision, "draft revision") }) };
+    const binary = this.transport as Partial<BinaryCommandTransport>;
+    if (typeof binary.commandWithBody === "function") {
+      return binary.commandWithBody<JsonValue>(FILE_VIEWER_OPERATIONS.edit, payload, new TextEncoder().encode(draft), options);
+    }
+    return this.transport.command<JsonValue>(FILE_VIEWER_OPERATIONS.edit, { ...payload, text: draft }, options);
   }
 
   async saveSession(sessionId: string, expectedDiskRevision?: number, expectedDraftRevision?: number, options: CommandOptions = {}): Promise<JsonValue> {
