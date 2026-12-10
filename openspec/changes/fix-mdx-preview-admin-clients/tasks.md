@@ -10,9 +10,11 @@
 - [x] 2.2 Extend 1.1 with rejections for a differing claim (read, write, admin) on compile, resource and dispose; an unclaimed `none`/`read`/`write` client; a claimed `none` client; a malformed claim; an unhosted project; and one admin client using another's runtime. Verify: the bounded `node --test` run passes, and the existing `mdx-runtime-protocol.test.mjs` still passes.
 
 - [x] 2.3 In `previewGuest.ts`/`PreviewController.ts`, inline the bundle text and have the guest mint its own blob URL, so a `file://` Desktop host can load it. Verify: `node --test --test-force-exit --test-timeout=120000 --experimental-strip-types src/components/mdx-preview/*.test.ts` passes, including a test that the bundle round-trips and cannot close the script element.
+- [x] 2.4 Treat non-object claims and admin connections confined by any other scoping claim as claimed to no project. Verify: the adapter tests cover session, capability, MCP, chat, bot and non-object claims.
+- [x] 2.5 Move compile-and-load into `loadLivePreview` so a failed resource or a client-side timeout revokes object URLs and disposes the runtime; escape every value inlined into the guest; run the `mdx-preview` unit tests in `npm run smoke`. Verify: the `src/components/mdx-preview/*.test.ts` run passes.
 
 ## 3. Verify
 
-- [x] 3.1 Run `npm run lint`, `npm run typecheck`, and the bounded server-core and terminay-server test suites. Verify: all pass.
+- [x] 3.1 Run `npm run lint`, `npm run typecheck:workspaces`, `npx tsc -p tsconfig.json --noEmit`, and the bounded server-core and terminay-server test suites. Verify: all pass.
 - [x] 3.2 Run `timeout 2400 npm run test:e2e -- e2e/mdx-browser-runtime.spec.ts`. Verify: it passes, and the attached `mdx-preview-rendered` screenshot shows the rendered heading.
 - [x] 3.3 Run `openspec validate fix-mdx-preview-admin-clients`. Verify: it passes. Also run `openspec validate --all` and verify this change is not among its failures; 18 changes already on `main` fail it.

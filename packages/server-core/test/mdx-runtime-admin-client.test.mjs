@@ -289,7 +289,7 @@ test('a claimed client without read scope is refused on its own project', async 
 
 test('a malformed project claim fails closed, even for admin scope', async () => {
 	const adapter = adapterFor('project-a');
-	for (const projectId of [null, 7, { id: 'project-a' }, ['project-a']]) {
+	for (const projectId of [null, 7, '', { id: 'project-a' }, ['project-a']]) {
 		await assert.rejects(
 			() =>
 				adapter.operations().queries[MDX_RUNTIME_OPERATIONS.compile](
@@ -344,4 +344,132 @@ test('one admin client cannot read or dispose another admin client runtime', asy
 			),
 		pathEscape,
 	);
+});
+
+test('an admin connection confined by another scoping claim never reaches a project', async () => {
+	const adapter = adapterFor('project-a');
+	const confined = [
+		{ sessionId: 'session-1' },
+		{ capability: 'terminal' },
+		{ capabilityId: 'cap-1' },
+		{ mcpPrincipal: 'terminal:1' },
+		{ chatId: 'chat-1' },
+		{ botExecutionId: 'bot-1' },
+		{ mcp: true },
+		'project-a',
+		['project-a'],
+		7,
+	];
+	for (const claims of confined) {
+		await assert.rejects(
+			() =>
+				adapter.operations().queries[MDX_RUNTIME_OPERATIONS.compile](
+					request(MDX_RUNTIME_OPERATIONS.compile, compilePayload, {
+						authScope: 'admin',
+						claims,
+					}),
+				),
+			pathEscape,
+			JSON.stringify(claims),
+		);
+	}
+	// A session claim alongside a matching project claim stays in that project.
+	const compiled = await adapter.operations().queries[MDX_RUNTIME_OPERATIONS.compile](
+		request(MDX_RUNTIME_OPERATIONS.compile, compilePayload, {
+			authScope: 'read',
+			claims: { projectId: 'project-a', sessionId: 'session-1' },
+		}),
+	);
+	assert.ok(compiled.body.byteLength > 10);
+});
+
+test('an admin connection with empty or null claims is unclaimed', async () => {
+	const adapter = adapterFor('project-a');
+	for (const claims of [{}, null]) {
+		const compiled = await adapter.operations().queries[MDX_RUNTIME_OPERATIONS.compile](
+			request(MDX_RUNTIME_OPERATIONS.compile, compilePayload, { claims }),
+		);
+		assert.ok(compiled.body.byteLength > 10, JSON.stringify(claims));
+	}
+});
+
+test('a payload project alone cannot read or dispose a runtime, and the runtime survives', async () => {
+	const adapter = adapterFor('project-a');
+	const operations = adapter.operations();
+	const compiled = await operations.queries[MDX_RUNTIME_OPERATIONS.compile](
+		request(MDX_RUNTIME_OPERATIONS.compile, compilePayload),
+	);
+	const runtimeId = compiled.result.runtimeId;
+	for (const authScope of ['none', 'read', 'write']) {
+		const unclaimed = { authScope };
+		await assert.rejects(
+			() =>
+				operations.queries[MDX_RUNTIME_OPERATIONS.resource](
+					request(
+						MDX_RUNTIME_OPERATIONS.resource,
+						{ projectId: 'project-a', runtimeId, resourceId: 'entry', offset: 0, length: 1 },
+						unclaimed,
+					),
+				),
+			pathEscape,
+			authScope,
+		);
+		assert.throws(
+			() =>
+				operations.commands[MDX_RUNTIME_OPERATIONS.dispose](
+					request(MDX_RUNTIME_OPERATIONS.dispose, { projectId: 'project-a', runtimeId }, unclaimed),
+				),
+			pathEscape,
+			authScope,
+		);
+	}
+	const still = await operations.queries[MDX_RUNTIME_OPERATIONS.resource](
+		request(MDX_RUNTIME_OPERATIONS.resource, {
+			projectId: 'project-a',
+			runtimeId,
+			resourceId: 'entry',
+			offset: 0,
+			length: 1,
+		}),
+	);
+	assert.equal(still.body.byteLength, 1);
+});
+
+test('an admin client cannot use its runtime under another project, and the runtime survives', async () => {
+	const adapter = adapterFor('project-a', 'project-b');
+	const operations = adapter.operations();
+	const compiled = await operations.queries[MDX_RUNTIME_OPERATIONS.compile](
+		request(MDX_RUNTIME_OPERATIONS.compile, compilePayload),
+	);
+	const runtimeId = compiled.result.runtimeId;
+	await assert.rejects(
+		() =>
+			operations.queries[MDX_RUNTIME_OPERATIONS.resource](
+				request(MDX_RUNTIME_OPERATIONS.resource, {
+					projectId: 'project-b',
+					runtimeId,
+					resourceId: 'entry',
+					offset: 0,
+					length: 1,
+				}),
+			),
+		pathEscape,
+	);
+	assert.throws(
+		() =>
+			operations.commands[MDX_RUNTIME_OPERATIONS.dispose](
+				request(MDX_RUNTIME_OPERATIONS.dispose, { projectId: 'project-b', runtimeId }),
+			),
+		pathEscape,
+	);
+	const still = await operations.queries[MDX_RUNTIME_OPERATIONS.resource](
+		request(MDX_RUNTIME_OPERATIONS.resource, {
+			projectId: 'project-a',
+			runtimeId,
+			resourceId: 'entry',
+			offset: 0,
+			length: 1,
+		}),
+	);
+	assert.equal(still.body.byteLength, 1);
 });

@@ -18,14 +18,14 @@ test('3.7 project assets stay opaque while http(s) stay ordinary URLs', () => {
 test('3.8 intercepts navigation and native forms while keeping fragments', () => {
 	assert.deepEqual(classifyPreviewNavigation('#intro'), { kind: 'fragment', hash: '#intro' });
 	assert.equal(classifyPreviewNavigation('javascript:alert(1)').kind, 'blocked');
-	const html = previewGuestDocument('runtime-1', 'blob:guest', { entries: {}, cookie: '' });
+	const html = previewGuestDocument('runtime-1', 'console.log(1);', { entries: {}, cookie: '' });
 	assert.match(html, /addEventListener\('submit'/u);
 	assert.match(html, /event.preventDefault/u);
 	assert.match(html, /href.startsWith\('#'\)/u);
 });
 
 test('3.9 blocks popups and routes documents versus external links', () => {
-	const html = previewGuestDocument('runtime-1', 'blob:guest', { entries: {}, cookie: '' });
+	const html = previewGuestDocument('runtime-1', 'console.log(1);', { entries: {}, cookie: '' });
 	assert.match(html, /window.open=function\(\)\{return null\}/u);
 	assert.match(html, /permissions.query=async\(\)=>\(\{state:'denied'/u);
 	assert.deepEqual(classifyPreviewNavigation('guide.mdx'), { kind: 'document', path: 'guide.mdx' });
@@ -37,7 +37,7 @@ test('3.9 blocks popups and routes documents versus external links', () => {
 });
 
 test('the guest mints its own blob URL from the inlined bundle and the bundle cannot close the script', () => {
-	const bundle = 'console.log("</script><script>parent.hacked=1</script><!--  ");';
+	const bundle = 'console.log("</script><script>parent.hacked=1</script><!-- \u2028 \u2029");';
 	const html = previewGuestDocument('runtime-1', bundle, { entries: {}, cookie: '' });
 	// A host-minted blob URL belongs to the host origin (blob:file: on Desktop),
 	// which the opaque sandbox cannot load; the guest creates its own instead.
@@ -45,7 +45,17 @@ test('the guest mints its own blob URL from the inlined bundle and the bundle ca
 	assert.doesNotMatch(html, /blob:file:/u);
 	assert.equal(html.split('</script>').length, 2, 'only the guest script element closes');
 	assert.doesNotMatch(html, /<!-- /u);
+	assert.doesNotMatch(html, /[\u2028\u2029]/u, 'line separators are escaped');
 	const literal = /new Blob\(\[("(?:[^"\\]|\\.)*")\]/u.exec(html)?.[1];
 	assert.ok(literal);
 	assert.equal(JSON.parse(literal), bundle);
+});
+
+test('stored preview values cannot close the guest script either', () => {
+	const html = previewGuestDocument('runtime-1', 'console.log(1);', {
+		entries: { note: '</script><script>parent.hacked=1</script>' },
+		cookie: 'a=</script>',
+	});
+	assert.equal(html.split('</script>').length, 2, 'only the guest script element closes');
+	assert.match(html, /window.open=function\(\)\{return null\}/u);
 });

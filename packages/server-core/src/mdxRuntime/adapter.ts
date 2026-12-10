@@ -217,13 +217,30 @@ function number(value: unknown, name: string): number {
 		throw new TypeError(`${name} is invalid`);
 	return value as number;
 }
-/** The claimed project, or undefined for an unclaimed connection. A claim
- * that carries a non-string project identity fails closed: it is returned as
- * a value that names no project, so it can never widen to admin reach. */
+/** Claims that confine a connection to less than the whole server. A
+ * connection carrying any of them is scoped, never an unclaimed admin. */
+const SCOPING_CLAIMS = [
+	'projectId',
+	'sessionId',
+	'capability',
+	'capabilityId',
+	'mcpPrincipal',
+	'chatId',
+	'botExecutionId',
+	'mcp',
+] as const;
+
+/** The claimed project; null for a scoped or malformed claim that names no
+ * project; undefined only for a connection with no scoping claim at all.
+ * Anything that is not plainly unclaimed fails closed, so a claim can never
+ * widen a connection to admin reach over every project. */
 function claimsProject(value: unknown): string | null | undefined {
-	if (typeof value !== 'object' || value === null || Array.isArray(value))
-		return undefined;
-	if (!Object.hasOwn(value, 'projectId')) return undefined;
-	const projectId = (value as Record<string, unknown>).projectId;
-	return typeof projectId === 'string' ? projectId : null;
+	if (value === undefined || value === null) return undefined;
+	if (typeof value !== 'object' || Array.isArray(value)) return null;
+	const claims = value as Record<string, unknown>;
+	if (claims.projectId !== undefined)
+		return typeof claims.projectId === 'string' ? claims.projectId : null;
+	return SCOPING_CLAIMS.some((key) => claims[key] !== undefined)
+		? null
+		: undefined;
 }

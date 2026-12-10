@@ -31,6 +31,9 @@ const files = {
 		'export function createRoot() { return { render() {} } }',
 };
 
+const forbidden = (error) =>
+	error?.code === 'forbidden' || error?.cause?.code === 'forbidden';
+
 test('the standalone server compiles, streams and disposes an MDX runtime for its paired client', {
 	timeout: 90000,
 }, async (t) => {
@@ -85,10 +88,12 @@ test('the standalone server compiles, streams and disposes an MDX runtime for it
 		await mdx.dispose('default', compiled.runtimeId);
 		await assert.rejects(
 			mdx.resource('default', compiled.runtimeId, 'entry', 0, 1),
+			forbidden,
 			'a disposed runtime is gone',
 		);
 		await assert.rejects(
 			mdx.compile('not-a-project', 'docs/page.mdx'),
+			forbidden,
 			'a project the server does not host is refused',
 		);
 	} finally {

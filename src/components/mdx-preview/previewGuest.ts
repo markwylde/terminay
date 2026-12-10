@@ -34,9 +34,10 @@ export function classifyPreviewNavigation(
 	return { kind: 'blocked' };
 }
 
-/** A JSON string literal that is safe inside an inline <script>: `<` is
- * escaped so the bundle can never close the element or open a comment. */
-function inlineScriptString(value: string): string {
+/** JSON that is safe inside an inline <script>: `<` is escaped so a value
+ * can never close the element or open a comment, and line separators are
+ * escaped for older script parsers. */
+function inlineScriptJson(value: unknown): string {
 	return JSON.stringify(value)
 		.replaceAll('<', '\\u003c')
 		.replaceAll('\u2028', '\\u2028')
@@ -52,9 +53,9 @@ export function previewGuestDocument(
 	bundleSource: string,
 	storage: PreviewStorageSnapshot,
 ): string {
-	const id = JSON.stringify(runtimeId);
-	const bundle = inlineScriptString(bundleSource);
-	const snapshot = JSON.stringify(storage);
+	const id = inlineScriptJson(runtimeId);
+	const bundle = inlineScriptJson(bundleSource);
+	const snapshot = inlineScriptJson(storage);
 	return `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; connect-src https: http:; img-src https: http: data: blob:; style-src 'unsafe-inline' https: http:; font-src https: http: data:; media-src https: http: blob:"><body><div id="root"></div><script>
 const id=${id};
 const send=(kind,value={})=>parent.postMessage({version:1,kind,runtimeId:id,...value},'*');
@@ -102,7 +103,8 @@ send('ready');
 const script=document.createElement('script');
 script.src=URL.createObjectURL(new Blob([${bundle}],{type:'text/javascript'}));
 script.type='text/javascript';
-script.onerror=()=>send('diagnostic',{message:'Preview bundle failed to load.'});
+script.onload=()=>URL.revokeObjectURL(script.src);
+script.onerror=()=>{URL.revokeObjectURL(script.src);send('diagnostic',{message:'Preview bundle failed to load.'});};
 document.body.append(script);
 new ResizeObserver(()=>send('resize',{height:document.documentElement.scrollHeight||0})).observe(document.documentElement);
 </script>`;

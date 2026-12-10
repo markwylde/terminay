@@ -2,7 +2,7 @@
 
 ### Requirement: Authenticated project scope for runtime operations
 
-Every runtime operation SHALL derive its project scope from the authenticated connection's scope and project claim; a project named in a request payload SHALL grant no authority on its own. A connection whose claims name a project SHALL reach only that project, with at least `read` scope. A connection without a claim SHALL reach a hosted project only with `admin` scope. A runtime id SHALL be usable only by the client and project that compiled it.
+Every runtime operation SHALL derive its project scope from the authenticated connection's scope and project claim; a project named in a request payload SHALL grant no authority on its own. A connection whose claims name a project SHALL reach only that project, with at least `read` scope. A connection without any scoping claim SHALL reach a hosted project only with `admin` scope. A runtime id SHALL be usable only by the client and project that compiled it.
 
 #### Scenario: Unclaimed admin client previews a document
 
@@ -31,7 +31,12 @@ Every runtime operation SHALL derive its project scope from the authenticated co
 
 #### Scenario: Malformed project claim
 
-- **WHEN** a connection's claims carry a project identity that is not a string, whatever its scope
+- **WHEN** a connection's claims carry a project identity that is not a non-empty string, or its claims are not an object, whatever its scope
+- **THEN** the request is rejected
+
+#### Scenario: Connection confined by another scoping claim
+
+- **WHEN** an `admin` connection whose claims confine it to a terminal session, MCP principal, chat or bot execution, but name no project, requests an operation
 - **THEN** the request is rejected
 
 #### Scenario: Project not hosted
