@@ -2158,10 +2158,13 @@ function createProtocolServer(
 				deviceName,
 				publicKeyPem,
 			}) => {
-				// Loopback HTTP enrollment is same-machine: the one-time fragment is
-				// the whole authority there, so no approval step applies. As on the
-				// approved transport path, enrollment answers with the device and a
-				// one-use ticket for its first connection.
+				// HTTP enrollment is same-machine only: LocalUiServer refuses this
+				// endpoint to any peer whose kernel-reported address is not loopback,
+				// whatever host the listener is bound to (issue #1009). There the
+				// one-time fragment is the whole authority, so no approval step
+				// applies; every other device pairs through the approved transport
+				// path. As there, enrollment answers with the device and a one-use
+				// ticket for its first connection.
 				if (!validPairingExpiry(pairingExpiresAt))
 					throw new Error('pairing authority is invalid');
 				const device = remote.enrollDevice({

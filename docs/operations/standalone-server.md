@@ -723,6 +723,17 @@ Browsers cannot accept that self-signed listener, so direct mode is for
 Terminay Desktop. Operators who want browser access keep a reverse proxy with
 a real certificate in front, as before.
 
+**Pairing over HTTP is for this machine only.** The authenticated listener
+answers `/api/devices/enroll`, and accepts the pairing token as a credential,
+only for a peer whose connection address is loopback. That holds whatever
+`--http-host` binds and whatever headers a request carries. A device on any
+other machine pairs through hosted or direct signalling and waits for you to
+approve its match code, so a captured QR grants nothing on its own. The same
+forwarding caveat applies here, and it matters more: a reverse proxy, `ssh -L`
+or port forwarder on the server's own machine makes remote peers look like
+loopback, and through it they could enrol without approval. Run a proxy for
+browser access on another machine, so the server still sees the real peer.
+
 Both modes advertise the same one-time pairing room and differ only in the
 origin a client reaches it through. A hosted link takes the form
 `<app-server>/?s=<session-id>&hostName=…#<secret>`; a direct

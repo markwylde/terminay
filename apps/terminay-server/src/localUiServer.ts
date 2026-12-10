@@ -33,6 +33,7 @@ import {
 	verifyUiBundle,
 } from '@terminay/server-core/ui-bundle';
 import { type WebSocket, WebSocketServer } from 'ws';
+import { isLoopbackPeerAddress } from './remote/directSignalingRelay.js';
 import { ServerWebSocketByteTransport } from './webSocketByteTransport.js';
 import { WEBSOCKET_PONG_LIMIT } from './webSocketPongLimit.js';
 
@@ -393,7 +394,10 @@ export class LocalUiServer {
 			const token = streamProtocolToken(
 				request.headers['sec-websocket-protocol'],
 			);
-			if (token === null || !(await this.matchesToken(token))) {
+			if (
+				token === null ||
+				!(await this.matchesToken(token, request.socket?.remoteAddress))
+			) {
 				rejectUpgrade(socket, 401, 'local UI authorization required');
 				return;
 			}
@@ -569,7 +573,10 @@ export class LocalUiServer {
 				return;
 			}
 			const token = bearerToken(request.headers.authorization);
-			if (token === null || !(await this.matchesToken(token))) {
+			if (
+				token === null ||
+				!(await this.matchesToken(token, request.socket?.remoteAddress))
+			) {
 				sendText(response, 401, 'local UI authorization required', {
 					'WWW-Authenticate': 'Bearer',
 				});
@@ -615,6 +622,18 @@ export class LocalUiServer {
 		const deviceAuthentication = this.options.deviceAuthentication;
 		if (deviceAuthentication === undefined) {
 			sendText(response, 404, 'device authentication is unavailable');
+			return;
+		}
+		// Pairing material is same-machine authority only (issue #1009). A peer
+		// on any other machine pairs through the approved transport path, where
+		// the host approves its match code. The kernel-reported address decides,
+		// never a header, and the body is not read, so a refused peer spends no
+		// pairing attempt.
+		if (
+			kind === 'enroll' &&
+			!isLoopbackPeerAddress(request.socket?.remoteAddress)
+		) {
+			sendText(response, 403, 'device enrollment needs host approval');
 			return;
 		}
 		const value = await readDeviceAuthenticationBody(request, response);
@@ -780,7 +799,12 @@ export class LocalUiServer {
 		else response.end();
 	}
 
-	private async matchesToken(token: string | null): Promise<boolean> {
+	/** The pairing token is accepted only from a loopback peer; device tickets
+	 * from any peer, because only an approved device is issued one. */
+	private async matchesToken(
+		token: string | null,
+		peerAddress: string | undefined,
+	): Promise<boolean> {
 		if (token === null) return false;
 		const digest = createHash('sha256').update(token, 'utf8').digest();
 		if (
@@ -788,6 +812,7 @@ export class LocalUiServer {
 			timingSafeEqual(digest, this.tokenDigest)
 		)
 			return (
+				isLoopbackPeerAddress(peerAddress) &&
 				(this.options.authTokenAvailable?.() ?? true) &&
 				(this.options.authTokenExpiresAt === undefined ||
 					this.options.authTokenExpiresAt > Date.now())
