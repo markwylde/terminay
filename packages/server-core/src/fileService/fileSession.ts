@@ -1,3 +1,4 @@
+import { createHmac, randomBytes } from 'node:crypto';
 import {
 	type ExpectedDiskState,
 	type ExternalDiskChange,
@@ -53,6 +54,15 @@ export class FileSession {
 	private savingValue = false;
 	/** A watch event arrived during a save and is rechecked once it settles. */
 	private refreshAfterSave = false;
+	/** Saves run one at a time: each checks the disk the previous one left. */
+	private saveTail: Promise<unknown> = Promise.resolve();
+	/** Moves whenever a save or a refresh starts, so a refresh whose stat was
+	 * overtaken by either applies nothing. */
+	private diskCheckGeneration = 0;
+	/** The session no longer knows its disk state (the file vanished or could
+	 * not be read). Until it reads it again, a save that declares no base is
+	 * refused rather than trusted. */
+	private diskStateLost = false;
 
 	constructor(
 		canonicalPath: string,
@@ -439,8 +449,16 @@ export class FileSession {
 		return { ok: true, value: this.snapshot() };
 	}
 
-	async save(
+	save(
 		options: SaveOptions | number = {},
+	): Promise<FileMutationResult<FileSessionState>> {
+		const run = this.saveTail.then(() => this.saveNow(options));
+		this.saveTail = run.catch(() => undefined);
+		return run;
+	}
+
+	private async saveNow(
+		options: SaveOptions | number,
 	): Promise<FileMutationResult<FileSessionState>> {
 		const checked = this.ensureOpen();
 		if (!checked.ok) return checked;
@@ -488,6 +506,7 @@ export class FileSession {
 		// event for this file is rechecked only once the save has recorded what
 		// it wrote.
 		this.savingValue = true;
+		this.diskCheckGeneration += 1;
 		try {
 			let fresh: FileMetadata;
 			try {
@@ -500,21 +519,44 @@ export class FileSession {
 					error: new FileServiceError(
 						'save_precondition',
 						'the file on disk could not be checked before saving',
-						undefined,
+						{ reason: 'disk_unchecked' },
 						{ cause: error },
 					),
 				};
 			}
+			// The session may have closed, or the pinned draft moved on, while
+			// stat was pending.
+			const reopened = this.ensureOpen();
+			if (!reopened.ok) return reopened;
+			const pinnedDraft = this.checkExpected(
+				normalized.expectedDraftRevision,
+				this.draftRevisionValue,
+				'draft revision save precondition failed',
+			);
+			if (pinnedDraft !== undefined)
+				return {
+					ok: false,
+					error: new FileServiceError(
+						'save_precondition',
+						pinnedDraft.error.message,
+						pinnedDraft.error.details,
+					),
+				};
 			if (expectedDisk !== undefined) {
-				if (!sameDiskState(fresh, expectedDisk))
+				if (
+					!sameDiskState(fresh, expectedDisk) ||
+					this.replacedUnder(fresh, expectedDisk)
+				)
 					return this.changedOnDisk(fresh);
 				// The client's draft is based on the disk as it is now: rebase onto it.
-				if (!this.matchesRecorded(fresh)) this.recordDiskState(fresh);
+				if (this.diskStateLost || !this.matchesRecorded(fresh))
+					this.recordDiskState(fresh);
 				this.conflictValue = false;
 				this.watchStateValue = 'watching';
 			} else {
 				if (this.conflictValue) return unresolvedConflict();
-				if (!this.matchesRecorded(fresh)) return this.changedOnDisk(fresh);
+				if (this.diskStateLost || !this.matchesRecorded(fresh))
+					return this.changedOnDisk(fresh);
 			}
 			return await this.write();
 		} finally {
@@ -538,24 +580,34 @@ export class FileSession {
 			this.refreshAfterSave = true;
 			return this.snapshot();
 		}
+		const generation = ++this.diskCheckGeneration;
 		let fresh: FileMetadata | undefined;
 		try {
 			fresh = await this.storage.stat(this.canonicalPath);
 		} catch {
 			fresh = undefined;
 		}
-		// The session may have closed, or a save begun, while stat was pending.
+		// The session may have closed while stat was pending. A save or a newer
+		// refresh that started meanwhile has read the disk since, so this older
+		// stat is dropped instead of recorded over theirs.
 		if (this.isClosed()) return this.snapshot();
-		if (this.savingValue) {
-			this.refreshAfterSave = true;
+		if (generation !== this.diskCheckGeneration) {
+			if (this.savingValue) this.refreshAfterSave = true;
 			return this.snapshot();
 		}
 		if (fresh === undefined) {
 			// Gone or unreadable: one external change, not one per event.
-			if (!this.hasRecordedDiskState()) return this.snapshot();
-			return this.observeDiskChange({});
+			if (this.diskStateLost || !this.hasRecordedDiskState())
+				return this.snapshot();
+			this.observeDiskChange({});
+			this.diskStateLost = true;
+			return this.snapshot();
 		}
-		if (this.hasRecordedDiskState() && this.matchesRecorded(fresh))
+		if (
+			!this.diskStateLost &&
+			this.hasRecordedDiskState() &&
+			this.matchesRecorded(fresh)
+		)
 			return this.snapshot();
 		return this.observeDiskChange({ metadata: fresh });
 	}
@@ -592,7 +644,10 @@ export class FileSession {
 			try {
 				this.setDiskMetadata(await this.storage.stat(this.canonicalPath));
 			} catch {
+				// Only the size is known, so the next save that declares no base
+				// fails closed instead of trusting a same-size rewrite.
 				this.sizeValue = bytes.byteLength;
+				this.diskStateLost = true;
 			}
 		}
 		this.conflictValue = false;
@@ -616,8 +671,24 @@ export class FileSession {
 			error: new FileServiceError(
 				'save_precondition',
 				'the file changed on disk since it was read; reload from disk or keep local edits',
+				{ reason: 'changed_on_disk' },
 			),
 		};
+	}
+
+	/** The declared base names the file this session recorded, but that file
+	 * was since replaced by another with the same size and mtime. */
+	private replacedUnder(
+		fresh: FileMetadata,
+		expected: ExpectedDiskState,
+	): boolean {
+		return (
+			this.diskIdentityValue !== undefined &&
+			fresh.identity !== undefined &&
+			fresh.identity !== this.diskIdentityValue &&
+			this.sizeValue === expected.size &&
+			this.diskMtimeMsValue === expected.mtimeMs
+		);
 	}
 
 	private recordDiskState(fresh: FileMetadata): void {
@@ -720,6 +791,7 @@ export class FileSession {
 
 	private setDiskMetadata(metadata: FileMetadata | undefined): void {
 		if (metadata === undefined) return;
+		this.diskStateLost = false;
 		if (!Number.isSafeInteger(metadata.size) || metadata.size < 0)
 			throw new TypeError('file metadata size is invalid');
 		if (
@@ -794,6 +866,7 @@ function unresolvedConflict(): FileMutationFailure {
 		error: new FileServiceError(
 			'save_precondition',
 			'file has an unresolved external conflict',
+			{ reason: 'changed_on_disk' },
 		),
 	};
 }
@@ -969,4 +1042,22 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
 		throw signal.reason instanceof Error
 			? signal.reason
 			: new DOMException('The operation was aborted', 'AbortError');
+}
+
+const identityKey = randomBytes(32);
+
+/**
+ * A host's file identity (device and inode) as an opaque token. It tells an
+ * atomic replacement apart from the file the session read, and it reaches
+ * clients in session metadata, so the host's device and inode numbers do not:
+ * the token is keyed per process and means nothing outside it.
+ */
+export function opaqueFileIdentity(
+	device: number | bigint,
+	inode: number | bigint,
+): string {
+	return createHmac('sha256', identityKey)
+		.update(`${device}:${inode}`)
+		.digest('base64url')
+		.slice(0, 22);
 }

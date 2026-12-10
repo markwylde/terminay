@@ -43,7 +43,22 @@ A full save SHALL carry the disk state its draft is based on. Before writing, th
 #### Scenario: Disk state cannot be read
 
 - **WHEN** a save cannot read the file's current disk state
-- **THEN** nothing is written and the draft is kept
+- **THEN** nothing is written, the draft is kept, and the panel reports the failure without showing the conflict banner
+
+#### Scenario: Overlapping saves
+
+- **WHEN** two saves of one file session overlap
+- **THEN** they run one after the other and neither is refused as an external change
+
+#### Scenario: Replacement with the same size and modification time
+
+- **WHEN** a host that supplies file identity reports that the file was replaced by another with the same size and modification time, and the save declares the replaced file's state as its base
+- **THEN** the save fails with `save_precondition` and nothing is written
+
+#### Scenario: Disk state lost
+
+- **WHEN** a session's watch found its file gone and the file then reappears with other content
+- **THEN** a save that declares no base fails with `save_precondition` and nothing is written
 
 #### Scenario: Edit during a save
 
@@ -78,7 +93,17 @@ A server watch event for an open file's path SHALL make the server's file sessio
 - **WHEN** the server observes the watch event that a session's own save caused
 - **THEN** the session's disk revision and conflict state are unchanged by that event
 
+#### Scenario: Stale restat overtaken by a save
+
+- **WHEN** a watch-driven restat resolves after a save that started later has recorded its own state
+- **THEN** the older restat changes nothing
+
+#### Scenario: File opened through another path
+
+- **WHEN** one file session was opened through two paths, such as a symlink and its target, and a watch event names either path
+- **THEN** that session reads its disk state again
+
 #### Scenario: Same path in another folder
 
 - **WHEN** the server observes a watch event for a path in one folder of a project
-- **THEN** a session open at the same relative path in another folder, or at the project root, is unchanged
+- **THEN** a session for a different file open at the same relative path in another folder, or at the project root, is unchanged

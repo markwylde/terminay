@@ -164,6 +164,10 @@ interface SessionRecord {
 	readonly canonicalPath: string;
 	readonly context: FileProjectContext;
 	readonly session: FileSession;
+	/** Every folder and relative path this session was opened under. One file
+	 * reached through a symlink or another folder shares the session, and a
+	 * watch event naming any of them reaches it. */
+	readonly openedAs: Set<string>;
 }
 
 /**
@@ -240,6 +244,7 @@ export class ServerFileAdapter {
 					existing,
 					existing.folderId === request.folderId ? context : undefined,
 				);
+				existing.openedAs.add(openedAsKey(request.folderId, relativePath));
 				return this.openResult(existing);
 			}
 			this.sessionsByPath.delete(pathKey);
@@ -278,6 +283,7 @@ export class ServerFileAdapter {
 			canonicalPath,
 			context,
 			session,
+			openedAs: new Set([openedAsKey(request.folderId, relativePath)]),
 		};
 		this.sessions.set(sessionId, record);
 		this.sessionsByPath.set(pathKey, sessionId);
@@ -381,26 +387,29 @@ export class ServerFileAdapter {
 
 	/**
 	 * Let the server's file watches drive open sessions. An event reaches only a
-	 * session of this server, project and folder whose relative path it names;
-	 * the session restats and applies a real difference as an external change.
+	 * session of this server and project that was opened under the folder and
+	 * relative path it names; the session restats and applies a real difference
+	 * as an external change.
 	 * Returns the unsubscribe the host calls on shutdown.
 	 */
 	observeWatchEvents(source: FileSessionWatchSource): () => void {
 		return source.observe((event) => {
 			if (event.serverId !== this.serverId) return;
 			if (event.kind === 'unavailable' || event.kind === 'resync') return;
-			const named = new Set([event.resource]);
+			const named = [openedAsKey(event.folderId, event.resource)];
 			// Desktop reports a directory watch's entry beside the directory.
 			if (event.relatedResource !== undefined && event.relatedResource !== '')
-				named.add(
-					event.resource === ''
-						? event.relatedResource
-						: `${event.resource}/${event.relatedResource}`,
+				named.push(
+					openedAsKey(
+						event.folderId,
+						event.resource === ''
+							? event.relatedResource
+							: `${event.resource}/${event.relatedResource}`,
+					),
 				);
 			for (const record of this.sessions.values()) {
 				if (record.projectId !== event.projectId) continue;
-				if (record.folderId !== event.folderId) continue;
-				if (!named.has(record.relativePath)) continue;
+				if (!named.some((key) => record.openedAs.has(key))) continue;
 				void record.session.refreshFromDisk().catch(() => undefined);
 			}
 		});
@@ -886,4 +895,11 @@ function optionalPositive(
 	name: string,
 ): number | undefined {
 	return value === undefined ? undefined : positive(value, name);
+}
+
+function openedAsKey(
+	folderId: string | undefined,
+	relativePath: string,
+): string {
+	return `${folderId ?? ''}\u0000${relativePath}`;
 }

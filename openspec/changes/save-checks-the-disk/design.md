@@ -57,19 +57,36 @@ client watches; the file panel watches its open file.
    *Alternative:* require `expectedDiskRevision` on `files.edit` — rejected, the
    client has no disk revision for a Text save before it opens the session.
 3. **Stat failure fails closed without a conflict.** A failed stat returns
-   `save_precondition` with the error as `cause` and leaves the session
-   unchanged, so `serializeSave` still names an `EACCES`/`EPERM` storage failure
+   `save_precondition` with `details.reason: 'disk_unchecked'` (a change on
+   disk carries `'changed_on_disk'`, so the client tells them apart) and the
+   error as `cause`, and leaves the session unchanged, so `serializeSave` still names an `EACCES`/`EPERM` storage failure
    (ADR-0150). A deleted file is already refused earlier by `assertCanonical`
    (`path_missing`). *Boundary:* ADR-0150 storage-failure classification and
    ADR-0020 per-operation canonical revalidation, both unchanged.
 4. **Post-save restat; a failed restat is not a failed save.** The bytes landed;
-   the session records size from the bytes and clears mtime/identity. A draft
-   applied during the save (draft revision moved) stays dirty.
+   the session records size from the bytes and clears mtime/identity, and marks
+   its disk state as lost. A session whose disk state is lost (a failed restat,
+   or a watch restat that found the file gone) refuses the next save that
+   declares no base, recording the fresh state as a conflict, rather than
+   trusting partial fields. A draft applied during the save (draft revision
+   moved) stays dirty.
+4a. **Saves are serialized; overtaken stats are dropped.** A session runs one
+   save at a time, each checking the disk the previous one left, and rechecks
+   after its stat that it is still open and that a pinned
+   `expectedDraftRevision` has not moved. Each save and refresh advances a disk
+   check generation; a refresh whose stat was overtaken by a save or a newer
+   refresh applies nothing, so an old stat never records over a newer one.
+4b. **Identity cannot be bypassed by a declared base.** When a declared base
+   equals the recorded size and mtime but the file's identity changed, the file
+   was replaced underneath with the same stamp, and the save is refused. Hosts
+   supply identity as an opaque per-process HMAC of device and inode
+   (`opaqueFileIdentity`), so session metadata never carries host inode numbers.
 5. **Watch events restat, not trust.** `ServerFileAdapter.observeWatchEvents(source)`
    subscribes to `observe` and returns the unsubscribe. An event matches a
-   session when `serverId`, `projectId` and `folderId` are equal and its
+   session when `serverId` and `projectId` are equal and its folder and
    `resource` — or `resource/relatedResource`, the Desktop directory-watch
-   shape — equals the session's relative path. The session restats and applies
+   shape — equal a folder and relative path the session was opened under (a
+   session shared by opens through a symlink or another folder records each). The session restats and applies
    only a real difference through `observeDiskChange`; a failed restat applies a
    metadata-less change once (not again while nothing is recorded). Events that
    arrive while a save is in flight are rechecked after it settles. Both hosts
@@ -81,13 +98,24 @@ client watches; the file panel watches its open file.
    throws a `FileSaveConflictError` for `save_precondition`; other failures
    throw a plain error. The panel passes its `FileInfo` size/mtime, treats the
    conflict error like the sparse path does (conflict banner), and Keep local
-   edits reloads `FileInfo` metadata from disk without touching the draft.
+   edits reloads `FileInfo` metadata from disk without touching the draft; if
+   it cannot, the conflict stays. A refused full save reloads its server
+   session (`files.reload`), because the panel resends the whole draft next
+   time and the shared session must not hold a refused one. In Document view
+   the banner also resolves the server session (`files.keep-local` or
+   `files.reload`) and the autosave controller, adopting the server revisions.
+   The panel updates its `FileInfo` ref as soon as a save returns, so a queued
+   autosave declares the state that save left, and a clean watch refresh or a
+   new load drops a kept-local base.
    *Boundary:* renderer stays on the protocol client; no preload or path access.
 
 ## Risks / Trade-offs
 
 - [External write between the fresh stat and the rename is still lost] →
   microsecond window versus the previous unbounded one.
+- [Server watches run only while a client watches the file] → a session with
+  no watching client learns of a rewrite at its next save, whose disk check
+  refuses it; watches only make the conflict show sooner.
 - [Coarse mtime and no stable inode on some network mounts] → size still
   compared; identity optional.
 - [Merge overlap with #1026/#1027 in FilePanel] → additions are local to the

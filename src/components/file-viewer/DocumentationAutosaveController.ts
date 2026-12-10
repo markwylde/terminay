@@ -91,9 +91,13 @@ export class DocumentationAutosaveController {
 	}
 
 	resolveConflict(kind: 'reload' | 'keep-local', next?: DocumentationAutosaveRevision): void {
-		if (kind === 'reload' && next) {
+		// The server's revisions moved with the change on disk; adopt them so the
+		// next save is not refused as stale.
+		if (next) {
 			this.draftRevision = next.draftRevision;
 			this.diskRevision = next.diskRevision;
+		}
+		if (kind === 'reload' && next) {
 			this.pendingText = undefined;
 			this.newestText = undefined;
 		}

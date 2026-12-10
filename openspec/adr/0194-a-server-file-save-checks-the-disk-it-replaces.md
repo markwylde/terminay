@@ -31,7 +31,7 @@ opens its server session at save time, after the rewrite.
    the server's file observations; an event for an open session's path, in the
    same server, project and folder, makes the session restat and apply a real
    difference as an external change.
-5. **Hosts supply file identity** as device plus inode in their storage stat.
+5. **Hosts supply file identity** from device plus inode in their storage stat, as an opaque per-process token so clients never see host inode numbers.
 
 Alternatives rejected:
 

@@ -171,6 +171,7 @@ test('connected FilePanel reads use canonical server paths and never preload fil
 
 test('a server gateway save declares its base and reports a refused save as a conflict', async () => {
 	const saves = [];
+	const reloads = [];
 	let saveResult = { ok: true, value: {} };
 	const gateway = createServerFileGateway({
 		client: {
@@ -184,6 +185,10 @@ test('a server gateway save declares its base and reports a refused save as a co
 				saves.push([sessionId, diskRevision, draftRevision, base]);
 				return saveResult;
 			},
+			async reloadSession(sessionId) {
+				reloads.push(sessionId);
+				return { ok: true, value: {} };
+			},
 			async getCapabilities(relativePath) {
 				return { relativePath, size: 4, mtimeMs: 7, previewKind: 'text', preferredMode: 'text', isBinary: false, isLargeFile: false, safePreview: true, canEditText: true, canEditHex: true, inspectedBytes: 4, inspectionTruncated: false };
 			},
@@ -195,6 +200,7 @@ test('a server gateway save declares its base and reports a refused save as a co
 	const base = { mtimeMs: 5, size: 3 };
 	await gateway.saveFile(file, { kind: 'text', text: 'next' }, base);
 	assert.deepEqual(saves, [['session:notes.txt', undefined, undefined, base]]);
+	assert.deepEqual(reloads, []);
 
 	saveResult = { ok: false, error: { code: 'save_precondition', message: 'the file changed on disk' } };
 	await assert.rejects(
@@ -206,6 +212,14 @@ test('a server gateway save declares its base and reports a refused save as a co
 		gateway.saveFile(file, { kind: 'text', text: 'next' }, base),
 		(error) => error.name === 'Error' && error.message === 'disk full',
 	);
+	// A disk the server could not check is reported, not shown as a change.
+	saveResult = { ok: false, error: { code: 'save_precondition', message: 'the file on disk could not be checked before saving', details: { reason: 'disk_unchecked' } } };
+	await assert.rejects(
+		gateway.saveFile(file, { kind: 'text', text: 'next' }, base),
+		(error) => error.name === 'Error' && /could not be checked/.test(error.message),
+	);
+	// Every refused save drops the refused draft from the shared server session.
+	assert.deepEqual(reloads, ['session:notes.txt', 'session:notes.txt', 'session:notes.txt']);
 });
 
 test('canonical Monaco handoff orders concurrent chunks and preserves split UTF-8 plus sparse overlays', async () => {

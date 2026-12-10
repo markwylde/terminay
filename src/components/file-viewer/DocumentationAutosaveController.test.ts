@@ -249,3 +249,41 @@ test('autosave uses the real file-session edit and save operations', async () =>
 	assert.equal(fileSession.dirty, false);
 	controller.dispose();
 });
+
+test('keeping local edits resumes autosave from the server revisions', async () => {
+	const timers = new FakeTimers();
+	const edits: Array<number | undefined> = [];
+	let refuse = true;
+	const states: DocumentationAutosaveState[] = [];
+	const controller = new DocumentationAutosaveController(
+		session(
+			async (_text, draft) => {
+				edits.push(draft);
+				return { draftRevision: (draft ?? 0) + 1, diskRevision: 1 };
+			},
+			async (draft, disk) => {
+				if (refuse) {
+					refuse = false;
+					throw new Error('the file changed on disk since it was read; reload from disk or keep local edits');
+				}
+				return { draftRevision: draft, diskRevision: disk + 1 };
+			},
+		),
+		(state) => states.push(state),
+		0,
+		1,
+		timers,
+	);
+	controller.changed('mine');
+	timers.tick(1000);
+	for (let index = 0; index < 4; index += 1) await Promise.resolve();
+	assert.equal(states.at(-1), 'conflict');
+	controller.changed('more');
+	// The server session holds draft revision 5 once the banner resolves it.
+	controller.resolveConflict('keep-local', { draftRevision: 5, diskRevision: 2 });
+	timers.tick(1000);
+	for (let index = 0; index < 6; index += 1) await Promise.resolve();
+	assert.equal(edits.at(-1), 5);
+	assert.equal(states.at(-1), 'saved');
+	controller.dispose();
+});

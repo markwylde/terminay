@@ -113,7 +113,13 @@ export function createServerFileGateway(options: Readonly<{
       if (payload.kind !== 'text') throw new Error('Server-backed binary saves are not available yet.')
       const session = await options.client.openFile(relative(path), options.projectId)
       throwIfRefused(await options.client.editSession(session.sessionId, payload.text))
-      throwIfRefused(await options.client.saveSession(session.sessionId, undefined, undefined, base))
+      const saved = await options.client.saveSession(session.sessionId, undefined, undefined, base)
+      if (isRefused(saved)) {
+        // The panel keeps the draft and sends it whole with the next save, so the
+        // shared server session drops it rather than holding a refused draft.
+        await options.client.reloadSession(session.sessionId).catch(() => undefined)
+      }
+      throwIfRefused(saved)
       return this.getFileInfo(path)
     },
     async unwatchFile(path) {
@@ -233,10 +239,15 @@ function base64ToBytes(value: string): Uint8Array { return Uint8Array.from(atob(
 
 /** A file mutation the server refused is a failed save, never a silent one. A
  * refusal because the file changed on disk is a conflict the panel shows. */
+function isRefused(result: unknown): boolean {
+  return typeof result === 'object' && result !== null && (result as { ok?: unknown }).ok === false
+}
+
 function throwIfRefused(result: unknown): void {
-  if (typeof result !== 'object' || result === null || (result as { ok?: unknown }).ok !== false) return
-  const error = (result as { error?: { code?: unknown; message?: unknown } }).error
+  if (!isRefused(result)) return
+  const error = (result as { error?: { code?: unknown; message?: unknown; details?: { reason?: unknown } } }).error
   const message = typeof error?.message === 'string' ? error.message : 'The server refused the save.'
-  if (error?.code === 'save_precondition') throw new FileSaveConflictError(message)
+  // A disk the server could not check is a failure to report, not a change.
+  if (error?.code === 'save_precondition' && error.details?.reason !== 'disk_unchecked') throw new FileSaveConflictError(message)
   throw new Error(message)
 }

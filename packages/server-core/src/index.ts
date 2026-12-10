@@ -137,6 +137,7 @@ export {
 	FileContentStreamService,
 	FileServiceError,
 	FileSession,
+	opaqueFileIdentity,
 	FileSessionRegistry,
 	FileWatchRegistry,
 	frontmatterTitle,

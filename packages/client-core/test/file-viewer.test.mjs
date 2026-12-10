@@ -118,10 +118,14 @@ test("FileViewerClient validates bounded session ranges and sends revisioned dra
   await client.saveSession("session-1", 1, 1);
   await client.saveSession("session-1", undefined, undefined, { size: 3, mtimeMs: 1700000000123.5 });
   await assert.rejects(client.saveSession("session-1", undefined, undefined, { size: -1, mtimeMs: 0 }), /expected disk state is invalid/);
+  await client.reloadSession("session-1");
+  await client.keepLocalSession("session-1");
   assert.deepEqual(commands, [
     { operation: "files.edit", payload: { sessionId: "session-1", text: "draft", expectedDraftRevision: 0 } },
     { operation: "files.save", payload: { sessionId: "session-1", expectedDiskRevision: 1, expectedDraftRevision: 1 } },
     { operation: "files.save", payload: { sessionId: "session-1", expectedDiskState: { size: 3, mtimeMs: 1700000000123.5 } } },
+    { operation: "files.reload", payload: { sessionId: "session-1", confirm: true } },
+    { operation: "files.keep-local", payload: { sessionId: "session-1" } },
   ]);
 });
 

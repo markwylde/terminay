@@ -91,7 +91,8 @@ test('the standalone server refuses a save over a file rewritten since the clien
 		await rewriteExternally(filePath, "an agent's rewrite\n");
 
 		const session = await server.files.openFile('notes.txt', 'default');
-		assert.match(session.metadata.diskIdentity ?? '', /^\d+:\d+$/);
+		// The host's file identity reaches the client only as an opaque token.
+		assert.match(session.metadata.diskIdentity ?? '', /^[A-Za-z0-9_-]{22}$/);
 		const edited = await server.files.editSession(
 			session.sessionId,
 			'client draft\n',

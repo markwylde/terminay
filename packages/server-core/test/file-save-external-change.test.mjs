@@ -188,20 +188,46 @@ test("keep local edits lets the next save write, and a second rewrite refuses it
 function controlledStorage(initial) {
   let bytes = encode(initial);
   let mtimeMs = 1000;
+  let inode = 1;
   let statError;
   let writeGate;
+  let statGate;
+  let writeError;
   return {
     get bytes() { return bytes; },
     set statError(value) { statError = value; },
     set writeGate(value) { writeGate = value; },
-    external(text) { bytes = encode(text); mtimeMs += 1; },
+    set writeError(value) { writeError = value; },
+    /** The next stat reads the disk now but resolves only when `gate` does. */
+    set statGate(value) { statGate = value; },
+    external(text) { bytes = encode(text); mtimeMs += 1; inode += 1; },
+    /** Replace the file with another of the same size and mtime. */
+    replaceSameStamp(text) { bytes = encode(text); inode += 1; },
     storage: {
-      async stat() { if (statError) throw statError; return { size: bytes.byteLength, mtimeMs }; },
+      async stat() {
+        if (statError) throw statError;
+        const value = { size: bytes.byteLength, mtimeMs, identity: `1:${inode}` };
+        const gate = statGate;
+        statGate = undefined;
+        if (gate) await gate;
+        return value;
+      },
       async readFile() { return bytes.slice(); },
-      async atomicWrite(_path, next) { if (writeGate) await writeGate; bytes = next.slice(); mtimeMs += 1; },
+      async atomicWrite(_path, next) {
+        if (writeGate) await writeGate;
+        if (writeError) throw writeError;
+        bytes = next.slice(); mtimeMs += 1; inode += 1;
+      },
     },
   };
 }
+
+const gate = () => {
+  let release;
+  const promise = new Promise((resolve) => { release = resolve; });
+  return { promise, release };
+};
+const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 test("a save whose disk check fails writes nothing, keeps the draft and invents no conflict", async () => {
   const disk = controlledStorage("one");
@@ -214,6 +240,8 @@ test("a save whose disk check fails writes nothing, keeps the draft and invents 
   assert.equal(failed.error.cause.code, "EACCES");
   // files.save names it as a storage permission failure (ADR-0150).
   assert.equal(storageFailure(failed.error)?.details.reason, "storage_permission");
+  // The client tells this refusal apart from a change on disk.
+  assert.equal(failed.error.details.reason, "disk_unchecked");
   assert.equal(new TextDecoder().decode(disk.bytes), "one");
   assert.equal(session.dirty, true);
   assert.equal(session.conflict, false);
@@ -332,6 +360,141 @@ test("server watch events reach only sessions of the same server, project, folde
 
     unsubscribe();
     assert.equal(unsubscribed, true);
+  } finally {
+    await rm(projectRoot, { recursive: true, force: true });
+  }
+});
+
+test("a refresh whose stat a save overtook records nothing over the save", async () => {
+  const disk = controlledStorage("one");
+  const session = await FileSession.open("/project/file.txt", disk.storage);
+  const stale = gate();
+  disk.statGate = stale.promise;
+  const refreshing = session.refreshFromDisk();
+  assert.equal(session.applyDraft(encode("two"), 0).ok, true);
+  assert.equal((await session.save()).ok, true);
+  const saved = session.diskRevision;
+  stale.release();
+  await refreshing;
+  assert.equal(session.diskRevision, saved, "the older stat was applied as an external change");
+  assert.equal(session.applyDraft(encode("three"), 1).ok, true);
+  assert.equal((await session.save()).ok, true, "the next save was refused over a stale record");
+});
+
+test("a newer refresh wins over an older one that resolves after it", async () => {
+  const disk = controlledStorage("one");
+  const session = await FileSession.open("/project/file.txt", disk.storage);
+  const older = gate();
+  disk.statGate = older.promise;
+  const first = session.refreshFromDisk();
+  disk.external("rewrite");
+  await session.refreshFromDisk();
+  const after = session.diskRevision;
+  older.release();
+  await first;
+  assert.equal(session.diskRevision, after);
+  assert.equal(session.applyDraft(encode("mine"), 0).ok, true);
+  assert.equal((await session.save()).ok, true);
+});
+
+test("overlapping saves run one after the other and neither is a false conflict", async () => {
+  const disk = controlledStorage("one");
+  const session = await FileSession.open("/project/file.txt", disk.storage);
+  assert.equal(session.applyDraft(encode("two"), 0).ok, true);
+  const write = gate();
+  disk.writeGate = write.promise;
+  const first = session.save();
+  await tick();
+  assert.equal(session.applyDraft(encode("three"), 1).ok, true);
+  const second = session.save();
+  await tick();
+  void session.refreshFromDisk();
+  write.release();
+  assert.equal((await first).ok, true);
+  disk.writeGate = undefined;
+  const result = await second;
+  assert.equal(result.ok, true, result.ok ? "" : result.error.message);
+  assert.equal(new TextDecoder().decode(disk.bytes), "three");
+  await tick();
+  assert.equal(session.conflict, false);
+  assert.equal(session.dirty, false);
+});
+
+test("a save refuses when the session closes or its pinned draft moves during the disk check", async () => {
+  const disk = controlledStorage("one");
+  const session = await FileSession.open("/project/file.txt", disk.storage);
+  assert.equal(session.applyDraft(encode("two"), 0).ok, true);
+  let check = gate();
+  disk.statGate = check.promise;
+  const pinned = session.save({ expectedDraftRevision: 1 });
+  await tick();
+  assert.equal(session.applyDraft(encode("three"), 1).ok, true);
+  check.release();
+  const moved = await pinned;
+  assert.equal(moved.ok, false);
+  assert.equal(moved.error.code, "save_precondition");
+  assert.equal(new TextDecoder().decode(disk.bytes), "one");
+
+  assert.equal((await session.reload({ confirm: true })).ok, true);
+  assert.equal(session.applyDraft(encode("four"), session.draftRevision).ok, true);
+  check = gate();
+  disk.statGate = check.promise;
+  const closing = session.save({ expectedDiskState: { size: 3, mtimeMs: 1000 } });
+  await tick();
+  assert.equal((await session.reload({ confirm: true })).ok, true);
+  assert.equal(session.close().ok, true);
+  check.release();
+  const closed = await closing;
+  assert.equal(closed.ok, false);
+  assert.equal(closed.error.code, "session_closed");
+  assert.equal(new TextDecoder().decode(disk.bytes), "one");
+});
+
+test("a session that lost its disk state refuses a save that declares no base", async () => {
+  const disk = controlledStorage("one");
+  const session = await FileSession.open("/project/file.txt", disk.storage);
+  disk.statError = new Error("ENOENT");
+  await session.refreshFromDisk();
+  disk.statError = undefined;
+  disk.external("recreated by another program");
+  assert.equal(session.applyDraft(encode("mine"), 0).ok, true);
+  const refused = await session.save();
+  assert.equal(refused.ok, false);
+  assert.equal(refused.error.details.reason, "changed_on_disk");
+  assert.equal(new TextDecoder().decode(disk.bytes), "recreated by another program");
+  assert.equal(session.keepLocal().ok, true);
+  assert.equal((await session.save()).ok, true);
+  assert.equal(new TextDecoder().decode(disk.bytes), "mine");
+});
+
+test("a declared base cannot save over a replacement with the same size and mtime", async () => {
+  const disk = controlledStorage("one");
+  const session = await FileSession.open("/project/file.txt", disk.storage);
+  assert.equal(session.applyDraft(encode("mine"), 0).ok, true);
+  disk.replaceSameStamp("two");
+  const refused = await session.save({ expectedDiskState: { size: 3, mtimeMs: 1000 } });
+  assert.equal(refused.ok, false);
+  assert.equal(refused.error.details.reason, "changed_on_disk");
+  assert.equal(new TextDecoder().decode(disk.bytes), "two");
+  assert.equal(session.conflict, true);
+});
+
+test("a watch event reaches a session through any path it was opened under", async () => {
+  const { adapter, filePath, projectRoot } = await project("one\n");
+  try {
+    const { symlink } = await import("node:fs/promises");
+    await symlink(filePath, path.join(projectRoot, "alias.txt"));
+    let listener;
+    adapter.observeWatchEvents({ observe(next) { listener = next; return () => {}; } });
+    const first = await adapter.open({ authorization: auth(), path: "alias.txt" });
+    const second = await adapter.open({ authorization: auth(), path: "notes.txt" });
+    assert.equal(second.sessionId, first.sessionId);
+    const sessionId = second.sessionId;
+    assert.equal((await adapter.edit({ authorization: auth("write"), sessionId, bytes: encode("mine\n"), expectedDraftRevision: 0 })).ok, true);
+    await rewriteExternally(filePath, "external\n");
+    listener({ serverId: "server-a", projectId: "project-a", resource: "notes.txt", kind: "changed" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal((await adapter.metadata({ authorization: auth(), sessionId })).conflict, true);
   } finally {
     await rm(projectRoot, { recursive: true, force: true });
   }

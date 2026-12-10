@@ -506,6 +506,16 @@ export class FileViewerClient {
     return this.transport.command<JsonValue>(FILE_VIEWER_OPERATIONS.save, payload, options);
   }
 
+  /** Discard the session's draft and read the disk again ("Reload from disk"). */
+  async reloadSession(sessionId: string, options: CommandOptions = {}): Promise<JsonValue> {
+    return this.transport.command<JsonValue>(FILE_VIEWER_OPERATIONS.reload, { sessionId: boundedPath(sessionId, "session id"), confirm: true }, options);
+  }
+
+  /** Rebase the session's draft onto the disk as it is now ("Keep local edits"). */
+  async keepLocalSession(sessionId: string, options: CommandOptions = {}): Promise<JsonValue> {
+    return this.transport.command<JsonValue>(FILE_VIEWER_OPERATIONS.keepLocal, { sessionId: boundedPath(sessionId, "session id") }, options);
+  }
+
   async getFolderMarkdownTasks(path: string, projectId?: string, taskOptions: FolderMarkdownTaskOptions = {}, options: QueryOptions = {}): Promise<FolderMarkdownTaskAggregation> {
     const payload = { path: boundedPath(path, "folder path"), options: validateFolderMarkdownTaskOptions(taskOptions), ...this.scope(projectId) };
     const binary = this.transport as Partial<BinaryQueryTransport>;

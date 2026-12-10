@@ -15,7 +15,7 @@
 ## 3. Watch events drive sessions
 
 - [x] 3.1 Add `ServerFileAdapter.observeWatchEvents(source)` matching serverId, projectId, folderId and `resource` or `resource/relatedResource`; returns an unsubscribe; verified by tests for dirty, clean, own-save echo, and other-folder isolation
-- [x] 3.2 Connect it in `apps/terminay-server/src/cli.ts` and `electron/serverTerminalAuthority.ts`, release it on shutdown, and add `<dev>:<ino>` identity to both hosts' storage stat; verified by typecheck and the standalone test in 5.1
+- [x] 3.2 Connect it in `apps/terminay-server/src/cli.ts` and `electron/serverTerminalAuthority.ts`, release it on shutdown, and add opaque device/inode identity to both hosts' storage stat; verified by typecheck and the standalone test in 6.1
 
 ## 4. Client declares its base and shows the conflict
 
@@ -23,8 +23,16 @@
 - [x] 4.2 `serverFileGateway.saveFile(path, payload, base?)` passes the base and throws `FileSaveConflictError` for `save_precondition`, a plain error for other refusals; verified by a gateway unit test
 - [x] 4.3 `FilePanel`: Text/HEX and Document saves pass `FileInfo` size/mtime as the base; a conflict error sets the conflict banner; Keep local edits refreshes `FileInfo` from disk; verified by existing FilePanel/autosave tests plus typecheck
 
-## 5. Verify
+## 5. Review follow-ups
 
-- [x] 5.1 Standalone server test (ADR-0192): `files.save` with a stale base after an external rewrite refuses and keeps the rewrite; verified by `apps/terminay-server` test run
-- [x] 5.2 Build with `npx turbo run build --filter=@terminay/server-core...`, then run server-core, client-core, terminay-server and renderer suites with bounded `node --test`/vitest, plus lint and typecheck; verified by zero failures
-- [x] 5.3 `openspec validate save-checks-the-disk --strict`; verified by a clean result (`--all` has unrelated pre-existing failures)
+- [x] 5.1a Serialize saves; recheck open/pinned draft after the stat; drop refresh stats overtaken by a save or newer refresh; verified by overlapping-save, closed/pinned, and stale-refresh tests
+- [x] 5.1b Fail closed after lost disk state; refuse a declared base over a same-stamp replacement; tag refusals with `details.reason`; verified by unit tests
+- [x] 5.1c Match watch events against every folder/path a session was opened under; verified by a symlink alias test
+- [x] 5.1d Hosts supply identity through `opaqueFileIdentity`; verified by the standalone test's token assertion
+- [x] 5.1e Client: `reloadSession`/`keepLocalSession`; gateway reloads a refused session and reports `disk_unchecked` as a plain error; Document banner resolves the server session and autosave controller; `fileInfoRef` updated on save; kept-local base dropped on clean refresh/load; verified by client-core, gateway, and autosave tests plus typecheck
+
+## 6. Verify
+
+- [x] 6.1 Standalone server test (ADR-0192): `files.save` with a stale base after an external rewrite refuses and keeps the rewrite; verified by `apps/terminay-server` test run
+- [x] 6.2 Build with `npx turbo run build --filter=@terminay/server-core...`, then run server-core, client-core, terminay-server and renderer suites with bounded `node --test`/vitest, plus lint and typecheck; verified by zero failures
+- [x] 6.3 `openspec validate save-checks-the-disk --strict`; verified by a clean result (`--all` has unrelated pre-existing failures)

@@ -87,6 +87,7 @@ import {
 	type SparseFileSaveRequest,
 	createTerminalPathGrantScopes,
 } from '../packages/server-core/src/fileService/index';
+import { opaqueFileIdentity } from '../packages/server-core/src/fileService/fileSession';
 import { TerminalPathGrantRegistry } from '../packages/server-core/src/terminalService/pathGrants';
 import {
 	type FileObservationHost,
@@ -2743,7 +2744,7 @@ function toPathStat(value: {
 		mtimeMs: value.mtimeMs,
 		mode: value.mode,
 		// Opaque to clients; lets a save tell an atomic replacement apart.
-		identity: `${value.dev}:${value.ino}`,
+		identity: opaqueFileIdentity(value.dev, value.ino),
 	};
 }
 

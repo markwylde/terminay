@@ -114,6 +114,7 @@ import {
 	WorkflowTemplateRepository,
 	WorktreeInsightService,
 	withdrawnAgentExtensionSwitches,
+	opaqueFileIdentity,
 } from '@terminay/server-core';
 import * as nodePty from 'node-pty';
 import {
@@ -2114,7 +2115,7 @@ function toPathStat(value: {
 		mtimeMs: value.mtimeMs,
 		mode: value.mode,
 		// Opaque to clients; lets a save tell an atomic replacement apart.
-		identity: `${value.dev}:${value.ino}`,
+		identity: opaqueFileIdentity(value.dev, value.ino),
 	};
 }
 

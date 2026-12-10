@@ -320,6 +320,13 @@ function CanonicalFilePanel(
 	const deferredDocumentationWatchEventRef = useRef<FileWatchEvent | null>(null);
 	// The Document view's autosave flush, set while the editor is mounted.
 	const documentFlushRef = useRef<(() => Promise<boolean>) | undefined>(undefined);
+	const documentResolveConflictRef = useRef<
+		| ((
+				kind: 'reload' | 'keep-local',
+				next?: { readonly draftRevision: number; readonly diskRevision: number },
+		  ) => void)
+		| undefined
+	>(undefined);
 	const documentationSessionRef = useRef<{ sessionId: string; diskRevision: number; draftRevision: number } | undefined>(undefined);
 
 	const sessionStore = useMemo(
@@ -686,6 +693,7 @@ function CanonicalFilePanel(
 			sparseOriginalBytesRef.current = new Map();
 			setSparseEdits(new Map());
 			setSparseLineDeltas(new Map());
+			fileInfoRef.current = nextInfo;
 			setFileInfo(nextInfo);
 			setIsDirty(false);
 			sessionStoreRef.current?.setDirty(false);
@@ -783,6 +791,7 @@ function CanonicalFilePanel(
 			size: nextInfo.size,
 		};
 		keptLocalBaseRef.current = null;
+		fileInfoRef.current = nextInfo;
 		setFileInfo(nextInfo);
 		setIsDirty(false);
 		sessionStoreRef.current?.setDirty(false);
@@ -814,7 +823,14 @@ function CanonicalFilePanel(
 			session.diskRevision = edited.diskRevision;
 			const saved = mutationState(await fileViewerClient.saveSession(session.sessionId, session.diskRevision, session.draftRevision, keptLocalBaseRef.current ?? fileSaveBase(currentInfo)));
 			if (saved.ok) keptLocalBaseRef.current = null;
-			if (!saved.ok) { conflictRef.current = true; setConflict(true); throw new Error(saved.message); }
+			if (!saved.ok) {
+				if (saved.changedOnDisk) {
+					conflictRef.current = true;
+					setConflict(true);
+					sessionStoreRef.current?.setConflict({ diskMtimeMs: currentInfo.mtimeMs ?? 0, kind: 'external-change' });
+				}
+				throw new Error(saved.message);
+			}
 			session.draftRevision = saved.draftRevision;
 			session.diskRevision = saved.diskRevision;
 			const nextInfo = await fileGateway.getFileInfo(currentInfo.path);
@@ -827,6 +843,8 @@ function CanonicalFilePanel(
 						size: nextInfo.size,
 					},
 				);
+			// The next save declares this as its base, possibly before React renders.
+			fileInfoRef.current = nextInfo;
 			setFileInfo(nextInfo);
 			sessionStoreRef.current?.setFile(nextInfo);
 			documentationSaveInFlightRef.current = false;
@@ -913,8 +931,14 @@ function CanonicalFilePanel(
 				);
 				if (saved.ok) keptLocalBaseRef.current = null;
 				if (!saved.ok) {
-					conflictRef.current = true;
-					setConflict(true);
+					if (saved.changedOnDisk) {
+						conflictRef.current = true;
+						setConflict(true);
+						sessionStoreRef.current?.setConflict({
+							diskMtimeMs: baseInfo?.mtimeMs ?? 0,
+							kind: 'external-change',
+						});
+					}
 					throw new Error(saved.message);
 				}
 				session.draftRevision = saved.draftRevision;
@@ -922,6 +946,9 @@ function CanonicalFilePanel(
 				const currentInfo = fileInfoRef.current;
 				if (currentInfo) {
 					const nextInfo = await fileGateway.getFileInfo(currentInfo.path);
+					// An autosave queued behind this one declares this as its base
+					// before React renders.
+					fileInfoRef.current = nextInfo;
 					setFileInfo(nextInfo);
 					sessionStoreRef.current?.setFile(nextInfo);
 				}
@@ -1025,6 +1052,7 @@ function CanonicalFilePanel(
 			}
 
 			setLoadError(null);
+			keptLocalBaseRef.current = null;
 			setFileInfo(info);
 			props.api.setTitle(info.name);
 			const capabilities = detectFileCapabilities(info);
@@ -1244,6 +1272,8 @@ function CanonicalFilePanel(
 					return;
 				}
 
+				// A clean panel now holds what it just read, so that is its base.
+				if (!isDirtyRef.current) keptLocalBaseRef.current = null;
 				setFileInfo(nextInfo);
 				sessionStoreRef.current?.setFile(nextInfo);
 
@@ -1509,18 +1539,47 @@ function CanonicalFilePanel(
 				<FileConflictBanner
 					onKeepLocal={async () => {
 						// Keep local edits rebases the draft onto the disk as it is now, so
-						// the next save writes it unless the file changes again.
+						// the next save writes it unless the file changes again. Without
+						// that disk state the conflict stays, rather than looping.
 						const current = await fileGateway
 							.getFileInfo(fileInfo.path)
 							.catch(() => undefined);
-						if (current !== undefined)
-							keptLocalBaseRef.current = fileSaveBase(current) ?? null;
+						if (current === undefined) return;
+						keptLocalBaseRef.current = fileSaveBase(current) ?? null;
+						const documentSession = documentationSessionRef.current;
+						if (documentSession !== undefined) {
+							const kept = mutationState(
+								await fileViewerClient.keepLocalSession(documentSession.sessionId),
+							);
+							if (kept.ok) {
+								documentSession.diskRevision = kept.diskRevision;
+								documentSession.draftRevision = kept.draftRevision;
+							}
+							documentResolveConflictRef.current?.(
+								'keep-local',
+								kept.ok ? kept : undefined,
+							);
+						}
 						conflictRef.current = false;
 						setConflict(false);
 						sessionStore?.setConflict({ kind: 'none' });
 					}}
 					onReload={async () => {
 						keptLocalBaseRef.current = null;
+						const documentSession = documentationSessionRef.current;
+						if (documentSession !== undefined) {
+							const reloaded = mutationState(
+								await fileViewerClient.reloadSession(documentSession.sessionId),
+							);
+							if (reloaded.ok) {
+								documentSession.diskRevision = reloaded.diskRevision;
+								documentSession.draftRevision = reloaded.draftRevision;
+							}
+							documentResolveConflictRef.current?.(
+								'reload',
+								reloaded.ok ? reloaded : undefined,
+							);
+						}
 						const nextInfo = await fileGateway.getFileInfo(fileInfo.path);
 						sparseEditsRef.current = new Map();
 						sparseLineDeltasRef.current = new Map();
@@ -1613,6 +1672,7 @@ function CanonicalFilePanel(
 					rootServices.mdxPreview,
 					fileGateway,
 					documentFlushRef,
+					documentResolveConflictRef,
 				) : null}
 				{isMdxPreview ? (
 					<LiveMdxPreview
@@ -1772,6 +1832,13 @@ function renderDocumentationSurface(
 	mdxRuntimeAllowed: boolean,
 	fileGateway: FileViewerGateway,
 	flushRef: MutableRefObject<(() => Promise<boolean>) | undefined>,
+	resolveConflictRef: MutableRefObject<
+		| ((
+				kind: 'reload' | 'keep-local',
+				next?: { readonly draftRevision: number; readonly diskRevision: number },
+		  ) => void)
+		| undefined
+	>,
 ) {
 	const reason = documentationDocumentReason({
 		path: fileInfo.name,
@@ -1801,6 +1868,7 @@ function renderDocumentationSurface(
 			// run: the runtime still reads from the project root.
 			runtimeClient={mdxRuntimeAllowed ? terminalClientContext.mdxRuntimeClient : undefined}
 			flushRef={flushRef}
+			resolveConflictRef={resolveConflictRef}
 			loadImage={async (src) => {
 				const path = resolveDocumentationImagePath(
 					src,
@@ -1818,10 +1886,19 @@ function renderDocumentationSurface(
 }
 
 
-function mutationState(value: unknown): { readonly ok: true; readonly diskRevision: number; readonly draftRevision: number } | { readonly ok: false; readonly message: string } {
+function mutationState(value: unknown): { readonly ok: true; readonly diskRevision: number; readonly draftRevision: number } | { readonly ok: false; readonly message: string; readonly changedOnDisk: boolean } {
 	if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('The file session returned an invalid save result.');
 	const result = value as Record<string, unknown>;
-	if (result.ok === false) { const error = result.error; return { ok: false, message: typeof error === 'object' && error !== null && typeof (error as Record<string, unknown>).message === 'string' ? (error as Record<string, string>).message : 'The document save was rejected.' }; }
+	if (result.ok === false) {
+		const error = (typeof result.error === 'object' && result.error !== null ? result.error : {}) as { code?: unknown; message?: unknown; details?: { reason?: unknown } };
+		return {
+			ok: false,
+			message: typeof error.message === 'string' ? error.message : 'The document save was rejected.',
+			// A refused precondition is the disk moving under the draft, unless the
+			// server could not check the disk at all.
+			changedOnDisk: error.code === 'save_precondition' && error.details?.reason !== 'disk_unchecked',
+		};
+	}
 	const state = result.value;
 	if (result.ok !== true || typeof state !== 'object' || state === null || !Number.isSafeInteger((state as Record<string, unknown>).diskRevision) || !Number.isSafeInteger((state as Record<string, unknown>).draftRevision)) throw new Error('The file session returned an invalid revision.');
 	return { ok: true, diskRevision: (state as Record<string, number>).diskRevision, draftRevision: (state as Record<string, number>).draftRevision };
