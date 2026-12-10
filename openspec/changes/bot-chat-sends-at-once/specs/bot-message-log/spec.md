@@ -196,7 +196,7 @@ When a post is answered, its sending message SHALL be replaced by the stored mes
 
 ### Requirement: A message that fails to send stays in the log
 
-A post that fails SHALL leave its message in place, marked as not sent, with the reason, **Retry** and **Discard**, even if a stored copy may have been seen; a refusal naming sign-in SHALL also offer **Open Sign-in**. **Retry** SHALL post it again behind messages already waiting, with the same idempotency key and upload tokens. **Discard** SHALL remove it unsent. A failed message SHALL NOT be put back in the composer.
+A post that fails SHALL leave its message in place, marked as not sent, with the reason, **Retry** and **Discard**, even if a stored copy may have been seen; a refusal naming sign-in SHALL also offer **Open Sign-in**. **Retry** SHALL post it again behind messages already waiting, with the same idempotency key and upload tokens. **Discard** SHALL remove it unsent. A failed message SHALL NOT be put back in the composer. It SHALL stay in the bot's chat while the bot's tab shows Configure and return with Chat.
 
 #### Scenario: Failed post
 
@@ -230,6 +230,10 @@ A post that fails SHALL leave its message in place, marked as not sent, with the
 - **WHEN** the post of a message is refused because the bot is not signed in
 - **THEN** the message shows as not sent with Open Sign-in beside Retry and Discard
 
+#### Scenario: Configure and back
+- **WHEN** "first" is not sent and the user opens Configure, then Chat
+- **THEN** "first" still shows as not sent with Retry and Discard
+
 #### Scenario: Sending only files
 - **WHEN** the draft is empty, an image is pending, the server is slow, and the user presses Enter
 - **THEN** the composer has no pending files at once, and the message shows as sending with the image
@@ -244,7 +248,7 @@ When a post is stored but its reply cannot start because the bot is not signed i
 
 ### Requirement: Unsent messages follow the log
 
-When the chat is cleared, every message that is waiting or not sent SHALL be discarded, and one being posted SHALL be discarded once it is answered or fails. When a thread's root is deleted, the same SHALL happen to that thread's replies.
+When the chat is cleared, every message that is waiting or not sent SHALL be discarded, and one being posted SHALL be discarded once it is answered or fails. When a thread's root is deleted, the same SHALL happen to that thread's replies. A message sent after the clear or deletion SHALL be kept.
 
 #### Scenario: Clear chat with a failed message
 - **WHEN** "first" is not sent and the chat is cleared
@@ -253,3 +257,7 @@ When the chat is cleared, every message that is waiting or not sent SHALL be dis
 #### Scenario: Root deleted with a waiting reply
 - **WHEN** a reply to M is waiting behind a slow post and M is deleted
 - **THEN** the reply is discarded and never posted
+
+#### Scenario: Sending right after a clear
+- **WHEN** the user clears the chat and at once sends "hi"
+- **THEN** "hi" shows as sending and is posted
