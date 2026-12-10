@@ -150,3 +150,80 @@ test("file explorer, folder tasks, and FileViewerClient use one TerminayClient s
     await rm(projectRoot, { recursive: true, force: true });
   }
 });
+
+async function startFileServer(projectRoot) {
+  const storage = createFilesystemStorage();
+  const resolver = new CanonicalProjectPathResolver(projectRoot, storage);
+  const fileAdapter = new ServerFileAdapter({
+    serverId: "file-e2e-server",
+    projects: { "project-a": { projectId: "project-a", resolver, storage } },
+  });
+  const composition = createServerCoreComposition({
+    allowUnresolvedTestSessions: true,
+    serverId: "file-e2e-server",
+    serverVersion: "test",
+    capabilities: ["files"],
+    ptyFactory: { spawn() { throw new Error("PTY is not part of this file test"); } },
+    authenticate: ({ hello }) => ({ clientId: hello.clientId, authScope: "write", claims: { projectId: "project-a" } }),
+    operations: fileAdapter.operations(),
+  });
+  const pair = createInMemoryTransportPair();
+  const connection = composition.core.accept(pair.server);
+  const serverTask = connection.start();
+  const client = new TerminayClient({ transport: pair.client, clientId: "file-e2e-client", capabilities: ["files"] });
+  await pair.open();
+  await client.connect();
+  return {
+    client,
+    viewer: new FileViewerClient(new TerminayClientFacade(client)),
+    async close() {
+      await client.close().catch(() => undefined);
+      await serverTask.catch(() => undefined);
+      await composition.shutdown();
+    },
+  };
+}
+
+// Issue #1024: a draft larger than the 64 KB frame-header limit must save.
+test("a draft larger than the frame header limit is edited and saved to disk", async () => {
+  const projectRoot = await mkdtemp(join(tmpdir(), "terminay-large-draft-"));
+  await writeFile(join(projectRoot, "big.ts"), "export {};\n");
+  const server = await startFileServer(projectRoot);
+  try {
+    const line = "export const label = \"ünïcödé ✓ 🚀\"; // padding to grow the file\n";
+    const draft = line.repeat(Math.ceil((70 * 1024) / Buffer.byteLength(line)));
+    assert.ok(Buffer.byteLength(draft) > 64 * 1024);
+    const session = await server.viewer.openFile("big.ts", "project-a");
+    const edited = await server.viewer.editSession(session.sessionId, draft, session.metadata.draftRevision);
+    assert.equal(edited.ok, true);
+    const saved = await server.viewer.saveSession(session.sessionId, edited.value.diskRevision, edited.value.draftRevision);
+    assert.equal(saved.ok, true);
+    assert.deepEqual(await readFile(join(projectRoot, "big.ts")), Buffer.from(draft, "utf8"));
+
+    // A stale large edit conflicts rather than overwriting the newer draft.
+    const stale = await server.viewer.editSession(session.sessionId, `${draft}// stale\n`, session.metadata.draftRevision);
+    assert.equal(stale.ok, false);
+    const kept = await server.viewer.readSessionText(session.sessionId, 0, 1024 * 1024);
+    assert.equal(kept.text, draft);
+  } finally {
+    await server.close();
+    await rm(projectRoot, { recursive: true, force: true });
+  }
+});
+
+test("an edit with draft text in both payload and body is rejected as invalid", async () => {
+  const projectRoot = await mkdtemp(join(tmpdir(), "terminay-ambiguous-draft-"));
+  await writeFile(join(projectRoot, "a.txt"), "original\n");
+  const server = await startFileServer(projectRoot);
+  try {
+    const session = await server.viewer.openFile("a.txt", "project-a");
+    await assert.rejects(
+      server.client.commandWithBody("files.edit", { sessionId: session.sessionId, text: "from payload" }, new TextEncoder().encode("from body")),
+      (error) => error.code === "validation",
+    );
+    assert.equal((await server.viewer.readSessionText(session.sessionId, 0, 64)).text, "original\n");
+  } finally {
+    await server.close();
+    await rm(projectRoot, { recursive: true, force: true });
+  }
+});

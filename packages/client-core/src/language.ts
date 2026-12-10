@@ -1,5 +1,6 @@
 import {
 	LANGUAGE_CAPABILITY,
+	LANGUAGE_INLINE_TEXT_BYTES,
 	LANGUAGE_OPERATIONS,
 	type LanguageCapabilitiesDto,
 	type LanguageCompletionResultDto,
@@ -17,7 +18,7 @@ import {
 	parseLanguageHoverResultDto,
 } from "@terminay/protocol";
 import type { QueryOptions } from "./types.js";
-import type { QueryCommandTransport } from "./queryCommand.js";
+import type { BinaryCommandTransport, QueryCommandTransport } from "./queryCommand.js";
 
 export { LANGUAGE_CAPABILITY, LANGUAGE_OPERATIONS };
 
@@ -39,11 +40,27 @@ export class LanguageClient {
 	}
 
 	async openDocument(request: LanguageDocumentOpenRequest): Promise<void> {
-		await this.transport.command(LANGUAGE_OPERATIONS.documentOpen, { ...request });
+		await this.sendDocument(LANGUAGE_OPERATIONS.documentOpen, request);
 	}
 
 	async changeDocument(request: LanguageDocumentChangeRequest): Promise<void> {
-		await this.transport.command(LANGUAGE_OPERATIONS.documentChange, { ...request });
+		await this.sendDocument(LANGUAGE_OPERATIONS.documentChange, request);
+	}
+
+	/** Large text travels in the command body so the frame header limit never
+	 * bounds a document (ADR-0193). Small text stays in `text`, which older
+	 * servers also read. */
+	private async sendDocument(operation: string, request: LanguageDocumentOpenRequest | LanguageDocumentChangeRequest): Promise<void> {
+		const { text, ...metadata } = request;
+		const binary = this.transport as Partial<BinaryCommandTransport>;
+		if (typeof binary.commandWithBody === "function") {
+			const bytes = new TextEncoder().encode(text);
+			if (bytes.byteLength > LANGUAGE_INLINE_TEXT_BYTES) {
+				await binary.commandWithBody(operation, { ...metadata }, bytes);
+				return;
+			}
+		}
+		await this.transport.command(operation, { ...metadata, text });
 	}
 
 	async closeDocument(ref: LanguageDocumentRef): Promise<void> {
