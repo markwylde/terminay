@@ -608,6 +608,41 @@ test('detached mode and buffer changes survive output beyond the raw ring', asyn
  assert.deepEqual(pty.children[0].writes, []);
 });
 
+test('large truecolor output while detached still yields a bounded presentation recovery (#1041)', async t => {
+ const { holder, pty } = await startHolder(t, { maxBufferBytes: 128 });
+ const record = { ...recordOf(holder), versions: [3] };
+ const first = await SessionHolderClient.connect(record);
+ await first.spawn(spawnRequest('image', { cols: 120, rows: 40 }));
+ await first.close(); await settle();
+ // 600 lines of 120-column truecolor half-blocks: line-bounded scrollback,
+ // but well over the 2 MiB serialized checkpoint limit.
+ for (let line = 0; line < 600; line += 10) {
+  let text = '';
+  for (let row = line; row < line + 10; row++) {
+   for (let col = 0; col < 120; col++)
+    text += `\x1b[38;2;${(row * 7 + col * 3) % 256};${(row * 5 + col * 11) % 256};${(row * 13 + col * 17) % 256};48;2;${col % 256};${row % 256};9m\u2580`;
+   text += '\x1b[0m\r\n';
+  }
+  pty.children[0].emitData(text);
+  await holder.sessions.get('image').presentationQueue;
+ }
+ pty.children[0].emitData('image-done$ ');
+ const second = await SessionHolderClient.connect(record); t.after(() => second.close());
+ const recovered = await second.attach('image', 0);
+ assert.equal(recovered.presentationError, undefined);
+ assert.ok(recovered.presentationRecovery);
+ assert.ok(recovered.presentationRecovery.state.byteLength <= 2 * 1024 * 1024);
+ const { TerminalPresentationCheckpointAuthority } = await import('../dist/terminalService/presentationCheckpoint.js');
+ const authority = new TerminalPresentationCheckpointAuthority();
+ const scope = { serverId: 'server', projectId: 'p1', sessionId: 'image' };
+ try {
+  authority.restoreSession(scope, recovered.presentationRecovery);
+  const view = await authority.readPresentation(scope, { maxBytes: 65536, maxRows: 1 });
+  assert.equal(view.rows[0].trimEnd(), 'image-done$');
+ } finally { authority.close(); }
+ assert.deepEqual(pty.children[0].writes, []);
+});
+
 test('parser exhaustion refuses presentation without ending the process or its live byte stream', async t => {
  const { holder, pty } = await startHolder(t, { maxBufferBytes: 128 });
  const record = { ...recordOf(holder), versions: [3] };

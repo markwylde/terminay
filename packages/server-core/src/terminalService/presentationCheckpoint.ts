@@ -180,6 +180,11 @@ interface TailRecord {
 	readonly byteLength: number;
 }
 
+interface OversizedCheckpoint {
+	readonly position: number;
+	readonly at: number;
+}
+
 interface MutableSession {
 	identity: TerminalIdentity;
 	readonly terminal: HeadlessTerminal;
@@ -204,6 +209,11 @@ interface MutableSession {
 	unavailable: boolean;
 	/** Whether new pins must wait for a later safe state after tail overflow. */
 	tailOverflowed: boolean;
+	/**
+	 * Where a checkpoint was last skipped because even the screen alone did not
+	 * fit its size limit. Retrying waits for more output or time.
+	 */
+	oversizedAt: OversizedCheckpoint | undefined;
 	lastCheckpointAt: number;
 	safeScanner: SafeBoundaryScanner;
 	queue: Promise<void>;
@@ -299,6 +309,7 @@ export class TerminalPresentationCheckpointAuthority {
 			pinnedBytes: 0,
 			unavailable: false,
 			tailOverflowed: false,
+			oversizedAt: undefined,
 			lastCheckpointAt: this.now(),
 			safeScanner: new SafeBoundaryScanner(),
 			queue: Promise.resolve(),
@@ -778,7 +789,23 @@ export class TerminalPresentationCheckpointAuthority {
 		return sequence;
 	}
 
+	/**
+	 * After a screen too large to serialize, wait for another checkpoint
+	 * interval of output or time before trying again. Resizes and fresh
+	 * attaches wait too, so neither can repeat the failed work on demand.
+	 */
+	private oversizedBackoff(session: MutableSession): boolean {
+		const oversized = session.oversizedAt;
+		return (
+			oversized !== undefined &&
+			session.processedPosition - oversized.position <
+				this.limits.checkpointIntervalBytes &&
+			this.now() - oversized.at < this.limits.checkpointIntervalMs
+		);
+	}
+
 	private shouldCheckpoint(session: MutableSession): boolean {
+		if (this.oversizedBackoff(session)) return false;
 		return (
 			session.tailOverflowed ||
 			session.tailBytes >= this.limits.checkpointIntervalBytes ||
@@ -788,15 +815,18 @@ export class TerminalPresentationCheckpointAuthority {
 
 	private snapshot(session: MutableSession, throughSequence: number): void {
 		if (!session.safeScanner.safe) return;
-		const state = new TextEncoder().encode(
-			session.serializer.serialize({ scrollback: this.limits.maxScrollback }) +
-				serializeCheckpointMouseModes(session.terminal),
-		);
-		if (state.byteLength > this.limits.maxSnapshotBytes)
-			throw error(
-				'checkpoint_limit',
-				'terminal checkpoint exceeds its serialized size limit',
-			);
+		if (this.oversizedBackoff(session)) return;
+		const state = this.serializeWithinLimit(session);
+		if (state === undefined) {
+			// Even the screen alone does not fit. Keep the previous checkpoint and
+			// tail; a later state that fits replaces it.
+			session.oversizedAt = Object.freeze({
+				position: session.processedPosition,
+				at: this.now(),
+			});
+			return;
+		}
+		session.oversizedAt = undefined;
 		session.checkpointState = state;
 		session.checkpointPosition = session.processedPosition;
 		session.checkpointDimensions = Object.freeze({ ...session.dimensions });
@@ -814,6 +844,46 @@ export class TerminalPresentationCheckpointAuthority {
 			session.tailBytes > this.limits.maxTailBytes ||
 			session.tail.length > this.limits.maxTailEvents;
 		session.lastCheckpointAt = this.now();
+	}
+
+	/**
+	 * Serialize the emulator within the snapshot limit. Scrollback is bounded by
+	 * lines, so colourful output can exceed the byte limit; give up the oldest
+	 * scrollback rather than the session. At most four serializations, each no
+	 * larger than the first, keep checkpoint work proportional; a retry after
+	 * a miss adds one screen-only probe.
+	 */
+	private serializeWithinLimit(
+		session: MutableSession,
+	): Uint8Array | undefined {
+		const limit = this.limits.maxSnapshotBytes;
+		const encode = (scrollback: number): Uint8Array =>
+			new TextEncoder().encode(
+				session.serializer.serialize({ scrollback }) +
+					serializeCheckpointMouseModes(session.terminal),
+			);
+		// After a miss, probe the screen alone first: a screen that still does not
+		// fit then costs one serialization, not four.
+		if (session.oversizedAt !== undefined && encode(0).byteLength > limit)
+			return undefined;
+		const retained = Math.min(
+			this.limits.maxScrollback,
+			session.terminal.buffer.normal.baseY,
+		);
+		let state = encode(retained);
+		if (state.byteLength <= limit) return state;
+		if (retained === 0) return undefined;
+		let scrollback = Math.min(
+			retained - 1,
+			Math.floor(((retained * limit) / state.byteLength) * 0.9),
+		);
+		for (let attempt = 0; attempt < 2 && scrollback > 0; attempt += 1) {
+			state = encode(scrollback);
+			if (state.byteLength <= limit) return state;
+			scrollback = Math.floor(scrollback / 2);
+		}
+		state = encode(0);
+		return state.byteLength <= limit ? state : undefined;
 	}
 
 	private requireSession(identity: TerminalIdentity): MutableSession {
