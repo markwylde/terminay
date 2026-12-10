@@ -263,8 +263,6 @@ test("a put overlapping rotate stays readable under the rotated key (#1042)", as
 	assert.deepEqual(await readAll(reopened, Object.keys(expected)), expected);
 });
 
-const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
 test("a put then a replace of the same secret apply in call order", async () => {
 	const storage = new HeldStorage();
 	const adapter = await HeadlessPassphraseVaultAdapter.open({ serverId: "server-a", storage });
@@ -345,7 +343,8 @@ test("a lock while a rewrap derives its key persists nothing and keeps the old s
 	await adapter.put({ id: "one", label: "", value: encodeText("one-secret") });
 	const before = storage.serialized;
 	const rewrap = adapter.rewrap({ secret: encodeText("new-secret-for-vault") });
-	await delay(1);
+	// One microtask: the queued task has started and is inside scrypt.
+	await Promise.resolve();
 	adapter.lock();
 	await assert.rejects(rewrap, /locked/);
 	assert.equal(storage.serialized, before);
@@ -378,7 +377,8 @@ test("a lock during an unlock wins", async () => {
 	await adapter.unlock({ secret: passphrase() });
 	adapter.lock();
 	const unlock = adapter.unlock({ secret: passphrase() });
-	await delay(1);
+	// One microtask: the queued task has started and is inside scrypt.
+	await Promise.resolve();
 	adapter.lock();
 	await assert.rejects(unlock, /locked/);
 	assert.equal(adapter.status(), "locked");
@@ -442,4 +442,104 @@ test("reads are not queued, and a put from inside withSecret completes", async (
 		"copy.token": "source-value",
 		"other.token": "other-value",
 	});
+});
+
+test("a lock right after an unlock is called wins, even before the unlock starts", async () => {
+	const storage = new HeldStorage();
+	const adapter = await HeadlessPassphraseVaultAdapter.open({ serverId: "server-a", storage });
+	await adapter.unlock({ secret: passphrase() });
+	adapter.lock();
+	const immediate = adapter.unlock({ secret: passphrase() });
+	adapter.lock();
+	await assert.rejects(immediate, /locked/);
+	assert.equal(adapter.status(), "locked");
+
+	await adapter.unlock({ secret: passphrase() });
+	storage.held = true;
+	const pending = adapter.put({ id: "first.token", label: "", value: encodeText("first-value") });
+	await storage.writeWaiting();
+	adapter.lock();
+	const waiting = adapter.unlock({ secret: passphrase() });
+	adapter.lock();
+	const results = await storage.releaseUntilSettled([pending, waiting]);
+	assert.equal(results[0].status, "fulfilled");
+	assert.equal(results[1].status, "rejected");
+	assert.match(results[1].reason.message, /locked/);
+	assert.equal(adapter.status(), "locked");
+});
+
+test("a lock during a first unlock's key derivation creates no vault", async () => {
+	const storage = new MemoryStorage();
+	const adapter = await HeadlessPassphraseVaultAdapter.open({ serverId: "server-a", storage });
+	const unlock = adapter.unlock({ secret: passphrase() });
+	await Promise.resolve();
+	adapter.lock();
+	await assert.rejects(unlock, /locked/);
+	assert.equal(adapter.initialized, false);
+	assert.equal(storage.serialized, undefined);
+	const other = encodeText("another-passphrase");
+	await adapter.unlock({ secret: other });
+	assert.equal(adapter.status(), "unlocked");
+});
+
+test("a lock during a first unlock's write keeps the vault it created, locked", async () => {
+	const storage = new HeldStorage();
+	const adapter = await HeadlessPassphraseVaultAdapter.open({ serverId: "server-a", storage });
+	storage.held = true;
+	const unlock = adapter.unlock({ secret: passphrase() });
+	await storage.writeWaiting();
+	adapter.lock();
+	const [result] = await storage.releaseUntilSettled([unlock]);
+	assert.equal(result.status, "rejected");
+	assert.match(result.reason.message, /locked/);
+	assert.equal(adapter.initialized, true);
+	assert.equal(adapter.status(), "locked");
+	storage.held = false;
+	await adapter.unlock({ secret: passphrase() });
+	assert.equal(adapter.status(), "unlocked");
+});
+
+test("a put then a remove of the same secret apply in call order, and a waiting remove fails once locked", async () => {
+	const storage = new HeldStorage();
+	const adapter = await HeadlessPassphraseVaultAdapter.open({ serverId: "server-a", storage });
+	await adapter.unlock({ secret: passphrase() });
+	await adapter.put({ id: "kept.token", label: "", value: encodeText("kept") });
+	storage.held = true;
+	const results = await storage.releaseUntilSettled([
+		adapter.put({ id: "gone.token", label: "", value: encodeText("gone") }),
+		adapter.remove("gone.token"),
+	]);
+	assert.deepEqual(results.map((result) => [result.status, result.value]), [
+		["fulfilled", results[0].value],
+		["fulfilled", true],
+	]);
+	assert.deepEqual(adapter.list().map((entry) => entry.id), ["kept.token"]);
+
+	const pending = adapter.put({ id: "other.token", label: "", value: encodeText("other") });
+	const waiting = adapter.remove("kept.token");
+	await storage.writeWaiting();
+	adapter.lock();
+	const locked = await storage.releaseUntilSettled([pending, waiting]);
+	assert.equal(locked[1].status, "rejected");
+	assert.match(locked[1].reason.message, /locked/);
+	const reopened = await HeadlessPassphraseVaultAdapter.open({ serverId: "server-a", storage });
+	storage.held = false;
+	await reopened.unlock({ secret: passphrase() });
+	assert.deepEqual(reopened.list().map((entry) => entry.id).sort(), ["kept.token", "other.token"]);
+});
+
+test("unlock and rewrap keep the secret bytes they were called with when the caller zeroes them", async () => {
+	const storage = new MemoryStorage();
+	const adapter = await HeadlessPassphraseVaultAdapter.open({ serverId: "server-a", storage });
+	const unlockBytes = passphrase();
+	const unlock = adapter.unlock({ secret: unlockBytes });
+	unlockBytes.fill(0);
+	await unlock;
+	const rewrapBytes = encodeText("new-secret-for-vault");
+	const rewrap = adapter.rewrap({ secret: rewrapBytes });
+	rewrapBytes.fill(0);
+	await rewrap;
+	const reopened = await HeadlessPassphraseVaultAdapter.open({ serverId: "server-a", storage });
+	await reopened.unlock({ secret: encodeText("new-secret-for-vault") });
+	assert.equal(reopened.status(), "unlocked");
 });
