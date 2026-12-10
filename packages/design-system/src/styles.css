@@ -907,9 +907,11 @@ textarea.tds-input {
 .tds-choice-field {
 	position: relative;
 }
+/* Only drawn: a press on it reaches the control it belongs to, the row's press or its own button. */
 .tds-switch {
 	flex: none;
 	position: relative;
+	pointer-events: none;
 	width: 36px;
 	height: 20px;
 	border-radius: 99px;
@@ -1874,7 +1876,7 @@ textarea.tds-input {
 	display: inline-block;
 	line-height: 1.2;
 }
-.tds-row-press:disabled {
+.tds-row-press:is(:disabled, [aria-disabled="true"]) {
 	cursor: default;
 }
 

@@ -258,6 +258,36 @@ test.describe('terminal behavior', () => {
 		await expectTerminalInputFocused(mainWindow);
 	});
 
+	test('pressing the Track activity switch itself, or its words, turns it over once', async ({
+		mainWindow,
+	}, testInfo) => {
+		const editWindow = await openTerminalEditWindow(mainWindow);
+		const activity = settingsSwitch(editWindow, 'Track activity');
+		const row = activity.locator('xpath=ancestor::div[contains(@class, "tds-row")][1]');
+		const knob = row.locator('.tds-switch');
+		await expect(activity).toBeChecked();
+		// Pressed where the switch is drawn, as a pointer does (issue #1005).
+		const press = async () => {
+			await knob.scrollIntoViewIfNeeded();
+			const box = await knob.boundingBox();
+			if (!box) throw new Error('The Track activity switch is not drawn');
+			await editWindow.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+		};
+
+		await press();
+		await expect(activity).not.toBeChecked();
+		await row.screenshot({ path: testInfo.outputPath('track-activity-switch-off.png') });
+		await editWindow.screenshot({ path: testInfo.outputPath('edit-terminal-tab-track-activity-off.png') });
+		await press();
+		await expect(activity).toBeChecked();
+		await row.screenshot({ path: testInfo.outputPath('track-activity-switch-on.png') });
+
+		// Its words still change it, exactly once.
+		await activity.click();
+		await expect(activity).not.toBeChecked();
+		await cancelEditWindow(editWindow);
+	});
+
 	test('keeps the terminal clear of the status bar', async ({ mainWindow }) => {
 		const root = visibleTerminalRoot(mainWindow);
 		const statusBar = mainWindow.locator('.workspace-status-bar');

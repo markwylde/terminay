@@ -718,11 +718,12 @@ test('the standalone server composes the folder wiring into its services', async
 		source,
 		/mdxRuntimeProjects\.delete\(projectId\);\n\t\t\tfolderScope\.releaseProject\(projectId\);/u,
 	);
-	// Exactly the four file adapters follow a folder.
-	assert.equal(source.match(/folderScope: folderScope\.resolve,/gu)?.length, 4);
+	// Exactly the five file adapters follow a folder.
+	assert.equal(source.match(/folderScope: folderScope\.resolve,/gu)?.length, 5);
 	for (const adapter of [
 		'ServerFileAdapter',
 		'ServerFileContentAdapter',
+		'ServerFileGitAdapter',
 		'ServerFileCatalogAdapter',
 		'ServerFileObservationAdapter',
 	])

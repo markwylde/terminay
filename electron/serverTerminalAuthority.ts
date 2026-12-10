@@ -22,11 +22,8 @@ import { tmpdir } from 'node:os';
 import {
 	basename,
 	dirname,
-	isAbsolute,
 	join,
-	relative,
 	resolve,
-	sep,
 } from 'node:path';
 import type { JsonValue } from '@terminay/protocol';
 import { decodeFrame } from '@terminay/protocol';
@@ -86,6 +83,8 @@ import {
 	ServerFileAdapter,
 	ServerFileCatalogAdapter,
 	ServerFileContentAdapter,
+	ServerFileGitAdapter,
+	type SparseFileSaveRequest,
 	createTerminalPathGrantScopes,
 } from '../packages/server-core/src/fileService/index';
 import { TerminalPathGrantRegistry } from '../packages/server-core/src/terminalService/pathGrants';
@@ -143,7 +142,6 @@ import {
 	type Unsubscribe,
 } from '../packages/server-core/src/terminalService/index';
 import type {
-	BinaryQueryHandlerResult,
 	CommandRequest,
 	ConnectionDeliveryDiagnostic,
 	QueryRequest,
@@ -165,7 +163,6 @@ import {
 import type {
 	AiTabMetadataGenerateRequest,
 	AiTabMetadataGenerateResult,
-	FileViewerSparseFileSaveRequest,
 	RemoteAccessStatus,
 } from '../src/types/terminay';
 import {
@@ -433,9 +430,7 @@ export interface ServerTerminalAuthorityOptions {
 	readonly parakeetRuntime?: ServerParakeetRuntime;
 	/** Privileged sparse writer. The authority verifies its project binding
 	 * before delegating the bounded atomic replacement implementation. */
-	readonly saveSparseFile?: (
-		request: FileViewerSparseFileSaveRequest,
-	) => Promise<unknown>;
+	readonly saveSparseFile?: (request: SparseFileSaveRequest) => Promise<unknown>;
 	readonly applicationFeatures?: {
 		/** Enables the `mcp-install.*` operations. The command is the exact
 		 * Terminay MCP server launch every install target writes. */
@@ -780,6 +775,16 @@ export class ServerTerminalAuthority {
 			projects: this.fileSessionProjects,
 			folderScope: folders.session.resolve,
 		});
+		const fileGitAdapter = new ServerFileGitAdapter({
+			projects: this.fileSessionProjects,
+			folderScope: folders.session.resolve,
+			git: this.git,
+			...(options.saveSparseFile === undefined
+				? {}
+				: { saveSparseFile: options.saveSparseFile }),
+			onDiffResult: (diagnostic) =>
+				writePortDiagnostic({ phase: 'file-diff-result', ...diagnostic }),
+		});
 		const eventJournal = new OrderedEventJournal();
 		this.eventJournal = eventJournal;
 		const remoteAccess = options.applicationFeatures?.remoteAccess;
@@ -829,6 +834,7 @@ export class ServerTerminalAuthority {
 		const mdxRuntimeOperations = mdxRuntimeAdapter.operations();
 		const fileContentOperations = fileContentAdapter.operations();
 		const fileSessionOperations = fileSessionAdapter.operations();
+		const fileGitOperations = fileGitAdapter.operations();
 		this.maxReplayBytes = options.maxReplayBytes ?? 1024 * 1024;
 		if (
 			!Number.isSafeInteger(this.maxReplayBytes) ||
@@ -1322,10 +1328,7 @@ export class ServerTerminalAuthority {
 					...documentationCatalogOperations.queries,
 					...mdxRuntimeOperations.queries,
 					...fileContentOperations.queries,
-					'file.get-git-diff': (request: QueryRequest) =>
-						this.getFileDiff(request),
-					'file.mutation-revision': (request: QueryRequest) =>
-						this.getFileMutationRevision(request),
+					...fileGitOperations.queries,
 				},
 				commands: {
 					...(mcpRouter === undefined
@@ -1384,12 +1387,7 @@ export class ServerTerminalAuthority {
 										}
 									}),
 							}),
-					...(options.saveSparseFile === undefined
-						? {}
-						: {
-								'file.save-sparse': (request: CommandRequest) =>
-									this.saveSparseFile(request),
-							}),
+					...fileGitOperations.commands,
 				},
 			},
 			...(options.terminalService === undefined
@@ -1574,82 +1572,6 @@ export class ServerTerminalAuthority {
 		return unavailableProjectIds;
 	}
 
-	private async getFileDiff(
-		request: QueryRequest,
-	): Promise<BinaryQueryHandlerResult> {
-		const payload = protocolPayload(request.envelope.payload);
-		const requestedPath = protocolString(payload.path, 'file path');
-		const projectId = protocolString(payload.projectId, 'project id');
-		const scope = await this.fileRequestScope(
-			projectId,
-			payload.folderId,
-			'file diff project is unavailable',
-		);
-		const canonicalPath = isAbsolute(requestedPath)
-			? await realpath(requestedPath)
-			: await scope.resolver.resolve(requestedPath, { requireFile: true });
-		// In a folder the file must lie in that folder's root; otherwise in the
-		// root of the project the request names. The named project decides, never
-		// whichever other open project happens to contain the path.
-		if (!isPathWithin(canonicalPath, scope.root))
-			throw new Error('file diff target is outside the connected project');
-		const relativePath = relative(scope.root, canonicalPath);
-		const result = await this.git.diff(
-			{
-				projectId,
-				path: relativePath,
-				...(scope.folder?.worktreeId === undefined
-					? {}
-					: { worktreeId: scope.folder.worktreeId }),
-			},
-			request.context.signal,
-		);
-		writePortDiagnostic({
-			phase: 'file-diff-result',
-			path: relativePath,
-			state: result.state,
-			bounded: result.bounded,
-			hunks: result.hunks.length,
-		});
-		const value = {
-			compareTarget: 'HEAD',
-			gitAvailable: result.state !== 'git-unavailable',
-			hasDiff: result.patch.trim().length > 0,
-			hunks: result.hunks,
-			isBinary: result.binary,
-			// A bounded diff is still evidence that Git discovered and tracked the
-			// target. Keep Diff available so the client can render its explicit
-			// too-large state instead of presenting the file as untracked.
-			isTracked: result.state === 'ready' || result.state === 'command-error',
-			path: canonicalPath,
-			relativePath,
-			repoRoot: scope.root,
-			tooLarge: result.bounded,
-		} as unknown as JsonValue;
-		return {
-			result: { encoding: 'json' },
-			body: new TextEncoder().encode(JSON.stringify(value)),
-		};
-	}
-
-	private async getFileMutationRevision(
-		request: QueryRequest,
-	): Promise<JsonValue> {
-		const payload = protocolPayload(request.envelope.payload);
-		const projectId = protocolString(payload.projectId, 'project id');
-		const path = protocolString(payload.path, 'file path');
-		const scope = await this.fileRequestScope(
-			projectId,
-			payload.folderId,
-			'file mutation project is unavailable',
-		);
-		const canonicalPath = await scope.resolver.resolve(path, {
-			requireFile: true,
-		});
-		const value = await stat(canonicalPath);
-		return { ino: value.ino, mtimeMs: value.mtimeMs, size: value.size };
-	}
-
 	private async listAiMetadataModels(
 		request: QueryRequest,
 	): Promise<JsonValue> {
@@ -1666,94 +1588,6 @@ export class ServerTerminalAuthority {
 		return {
 			models: models.map((model) => ({ id: model.id, label: model.label })),
 		};
-	}
-
-	private async saveSparseFile(request: CommandRequest): Promise<JsonValue> {
-		const save = this.options.saveSparseFile;
-		if (save === undefined)
-			throw new Error('sparse file saving is unavailable');
-		const payload = protocolPayload(request.envelope.payload);
-		const path = protocolString(payload.path, 'file path');
-		const projectRoot = protocolString(payload.projectRoot, 'project root');
-		const canonicalRoot = await realpath(projectRoot);
-		const canonicalPath = await realpath(path);
-		if (payload.folderId === undefined) {
-			// The client names the project's root; it must be an open project's
-			// canonical root, and the path must lie inside it.
-			if (
-				!this.isOpenProjectRoot(canonicalRoot) ||
-				!isPathWithin(canonicalPath, canonicalRoot)
-			)
-				throw new Error('sparse file target is outside the connected project');
-		} else {
-			// The root the client names is checked against the one the server
-			// resolves for the folder; it never decides where the save may land.
-			const folderId = protocolString(payload.folderId, 'folder id');
-			const folder = this.workspace.state.folders[folderId];
-			if (folder === undefined)
-				throw new Error('sparse file target is outside the connected project');
-			const scope = await this.fileRequestScope(
-				folder.projectId,
-				folderId,
-				'sparse file project is unavailable',
-			);
-			if (
-				scope.root !== canonicalRoot ||
-				!isPathWithin(canonicalPath, scope.root)
-			)
-				throw new Error('sparse file target is outside the connected project');
-		}
-		await save(payload as unknown as FileViewerSparseFileSaveRequest);
-		return null;
-	}
-
-	/**
-	 * The resolver and canonical root one file request runs in: the project's
-	 * own, or a folder's when the request names one. A folder's root is resolved
-	 * by the server for this request alone (ADR-0050).
-	 */
-	private async fileRequestScope(
-		projectId: string,
-		folderId: unknown,
-		unavailable: string,
-	): Promise<{
-		readonly resolver: CanonicalProjectPathResolver;
-		readonly root: string;
-		/** Present when the request named a folder. */
-		readonly folder?: { readonly worktreeId?: string };
-	}> {
-		if (folderId === undefined) {
-			const context = this.fileSessionProjects.get(projectId);
-			const root = this.fileProjectRoots.get(projectId);
-			if (context === undefined || root === undefined)
-				throw new Error(unavailable);
-			return { resolver: context.resolver, root };
-		}
-		const context = await this.folders.session.resolve(
-			projectId,
-			protocolString(folderId, 'folder id'),
-		);
-		const root = await context.resolver.root();
-		// Git addresses a worktree by its own id, found from the same listing
-		// the folder's root was confirmed against.
-		const listing = await this.git.worktrees(projectId);
-		const worktreeId = listing.worktrees.find(
-			(worktree) => worktree.path === root,
-		)?.id;
-		return {
-			resolver: context.resolver,
-			root,
-			folder: worktreeId === undefined ? {} : { worktreeId },
-		};
-	}
-
-	/** Whether a canonical root is one this server registered for an open
-	 * project. A sparse save names its root directly, so it is checked against
-	 * the open set rather than trusted. */
-	private isOpenProjectRoot(root: string): boolean {
-		for (const registered of this.fileProjectRoots.values())
-			if (registered === root) return true;
-		return false;
 	}
 
 	/** Register a workspace project's root with the server-owned catalog before
@@ -2564,16 +2398,6 @@ export class ServerTerminalAuthority {
 		});
 		if (!result.ok) throw new Error(result.conflict.message);
 	}
-}
-
-/** Whether a canonical path is the root itself or lies inside it. A root that
- * already ends with the separator — `/`, or `C:\` on Windows — is used as its
- * own prefix. Windows paths compare without case, as the filesystem does. */
-function isPathWithin(path: string, root: string): boolean {
-	const candidate = sep === '\\' ? path.toLowerCase() : path;
-	const base = sep === '\\' ? root.toLowerCase() : root;
-	const prefix = base.endsWith(sep) ? base : `${base}${sep}`;
-	return candidate === base || candidate.startsWith(prefix);
 }
 
 function isMissingProjectRootError(error: unknown): boolean {

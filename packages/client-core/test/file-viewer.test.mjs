@@ -487,7 +487,7 @@ test("a folder-scoped FileViewerClient names its folder for a diff, a revision a
   const folder = new FileViewerClient(linked.transport).forFolder("folder-wt");
   await folder.getGitDiff("a.txt", "project-a");
   assert.deepEqual(await folder.getMutationRevision("a.txt", "project-a"), { ino: 7, mtimeMs: 12.5, size: 4 });
-  await folder.saveSparseFile(sparseSave);
+  await folder.saveSparseFile(sparseSave, "project-a");
   assert.deepEqual(linked.calls.map(({ operation, payload }) => [operation, payload.folderId]), [
     ["file.get-git-diff", "folder-wt"],
     ["file.mutation-revision", "folder-wt"],
@@ -495,18 +495,18 @@ test("a folder-scoped FileViewerClient names its folder for a diff, a revision a
   ]);
   assert.deepEqual(linked.calls[0].payload, { path: "a.txt", projectId: "project-a", folderId: "folder-wt" });
   assert.deepEqual(linked.calls[1].payload, { path: "a.txt", projectId: "project-a", folderId: "folder-wt" });
-  // The path the caller sent is sent unchanged; the folder id rides beside it.
-  assert.deepEqual(linked.calls[2].payload, { ...sparseSave, folderId: "folder-wt" });
+  // The path the caller sent is sent unchanged; the project and folder ids ride beside it.
+  assert.deepEqual(linked.calls[2].payload, { ...sparseSave, projectId: "project-a", folderId: "folder-wt" });
 
   // Without a folder nothing about these three requests changes.
   const rooted = record();
   const project = new FileViewerClient(rooted.transport);
   await project.getGitDiff("a.txt", "project-a");
   await project.getMutationRevision("a.txt", "project-a");
-  await project.saveSparseFile(sparseSave);
+  await project.saveSparseFile(sparseSave, "project-a");
   assert.deepEqual(rooted.calls.map(({ payload }) => payload), [
     { path: "a.txt", projectId: "project-a" },
     { path: "a.txt", projectId: "project-a" },
-    sparseSave,
+    { ...sparseSave, projectId: "project-a" },
   ]);
 });

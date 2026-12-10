@@ -473,6 +473,7 @@ function FieldsDemo() {
 	const [shell, setShell] = useState('zsh');
 	const [model, setModel] = useState('Opus 5.5');
 	const [copy, setCopy] = useState(true);
+	const [sync, setSync] = useState(false);
 	return (
 		<Page header={<PageHeader title="Fields" />}>
 			<Form>
@@ -512,7 +513,7 @@ function FieldsDemo() {
 					onChange={nothing}
 					error="Still on. The server is offline, so it was not turned off."
 				/>
-				<SwitchRow label="Sync" checked={false} onChange={nothing} off="Sign in to use this." />
+				<SwitchRow label="Sync" checked={sync} onChange={setSync} off="Sign in to use this." />
 			</Form>
 		</Page>
 	);

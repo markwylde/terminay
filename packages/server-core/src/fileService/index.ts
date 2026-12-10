@@ -16,3 +16,5 @@ export * from './watchRegistry.js';
 export * from './folderScope.js';
 export * from './folderScopeCache.js';
 export * from './grantScope.js';
+export * from './gitAdapter.js';
+export * from './sparseSave.js';
