@@ -18,9 +18,9 @@ standalone server, so the request shape must not break what already worked.
 1. A command that sends a file's contents, an editor draft or a language
    document carries that text in the frame body whenever it could exceed the
    header limit. The JSON payload carries only identity and revision metadata.
-   Where older servers cannot read the body, the client keeps small text in
-   the payload and uses the body only above a threshold well under the header
-   limit.
+   Where older servers cannot read the body, the client keeps text in the
+   payload whenever its escaped JSON fits the header, and uses the body only
+   when it would not.
 2. The server bounds such a body with the operation's own limit before
    decoding it, decodes text bodies as fatal UTF-8 (a draft shared with binary
    editing stays raw bytes), and rejects a command that carries the text in

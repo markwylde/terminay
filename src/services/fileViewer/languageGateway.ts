@@ -77,6 +77,10 @@ type DocumentState = {
   revision: number
   isOpen: boolean
   pending: Map<LanguageRequestKind, PendingRequest>
+  /** The newest text not yet sent, while a change is in flight. */
+  queuedChange?: { readonly text: string; readonly revision: number }
+  /** The change loop in flight, so edits coalesce rather than queue. */
+  changing?: Promise<void>
 }
 
 type DiagnosticsRegistration = Readonly<{
@@ -188,17 +192,34 @@ export function createLanguageGateway(options: Readonly<{
         return null
       }
     },
-    async change(projectId, path, text) {
+    change(projectId, path, text) {
       const state = documentState(projectId, path)
-      if (disposed || !state.isOpen) return
+      if (disposed || !state.isOpen) return Promise.resolve()
       state.revision += 1
-      try {
-        await client.changeDocument({ path, projectId, revision: state.revision, text })
-      } catch {
-        // A refused change means the session is gone. Stop pushing text so the
-        // editor never retries an unavailable session in a tight loop.
-        state.isOpen = false
+      // Each change carries the whole document, so only the newest one matters.
+      // While one is in flight, later edits replace each other and the latest
+      // is sent when it settles: one request per document at a time, however
+      // fast the user types or however large the file.
+      state.queuedChange = { revision: state.revision, text }
+      if (state.changing !== undefined) return state.changing
+      const run = async (): Promise<void> => {
+        while (state.queuedChange !== undefined && state.isOpen && !disposed) {
+          const next = state.queuedChange
+          state.queuedChange = undefined
+          try {
+            await client.changeDocument({ path, projectId, revision: next.revision, text: next.text })
+          } catch {
+            // A refused change means the session is gone. Stop pushing text so
+            // the editor never retries an unavailable session in a tight loop.
+            state.isOpen = false
+          }
+        }
+        state.queuedChange = undefined
       }
+      state.changing = run().finally(() => {
+        state.changing = undefined
+      })
+      return state.changing
     },
     async close(projectId, path) {
       const key = documentKey(projectId, path)

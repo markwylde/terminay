@@ -18,10 +18,13 @@ server handler already reads a body.
   frame body and leaves `text` out of the payload. Text-mode save,
   documentation autosave and the server file gateway all edit through it.
   Every released server already reads a `files.edit` body.
-- `LanguageClient.openDocument` and `changeDocument` send document text over
-  32 KiB of UTF-8 in the command frame body; smaller text stays in the payload,
-  so a newer Desktop keeps working with an older standalone server
-  (ADR-0047) for every document that worked before.
+- `LanguageClient.openDocument` and `changeDocument` send document text in
+  the command frame body when its escaped JSON would not fit the header;
+  anything that fits stays in the payload, so a newer Desktop keeps working
+  with an older standalone server (ADR-0047) for every document that worked
+  before.
+- The language gateway coalesces change commands per document, so typing in
+  a large file sends one change at a time rather than one per keystroke.
 - The server's language adapter reads document text from a non-empty body:
   it checks the body against the 2 MiB language document limit before
   decoding, decodes it as fatal UTF-8, and answers a malformed or oversized
@@ -52,6 +55,7 @@ None.
 - `packages/client-core/src/fileViewer.ts` (`editSession`)
 - `packages/client-core/src/language.ts` (`openDocument`, `changeDocument`,
   `LanguageTransport`)
+- `src/services/fileViewer/languageGateway.ts` (change coalescing)
 - `packages/protocol/src/language.ts` (inline threshold constant; text parsing
   from a body)
 - `packages/server-core/src/languageService/adapter.ts` and

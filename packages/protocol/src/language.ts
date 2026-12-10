@@ -25,10 +25,11 @@ export const MAX_LANGUAGE_DIAGNOSTICS_PER_FILE = 500;
 export const MAX_LANGUAGE_DEFINITION_LOCATIONS = 50;
 /** Largest document text a client may open or change in one request. */
 export const MAX_LANGUAGE_DOCUMENT_BYTES = 2 * 1024 * 1024;
-/** Document text whose UTF-8 encoding is larger than this travels in the
- * command frame body rather than the JSON header (ADR-0193). Smaller text
- * stays in `text`, which every server reads. */
-export const LANGUAGE_INLINE_TEXT_BYTES = 32 * 1024;
+/** A document command whose JSON payload, with the text inline and escaped,
+ * encodes larger than this sends the text in the command frame body instead
+ * (ADR-0193). The rest of the 64 KiB header is left for the envelope. A payload
+ * that fits stays inline, which every server reads. */
+export const LANGUAGE_INLINE_PAYLOAD_BYTES = 60 * 1024;
 export const MAX_LANGUAGE_PATH_LENGTH = 4096;
 
 export interface LanguagePosition {

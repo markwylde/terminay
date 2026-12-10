@@ -166,3 +166,26 @@ test("a failed body-carried edit keeps the server's error code", async () => {
     (error) => error.code === "conflict" && error.message === "refused",
   );
 });
+
+test("a document that fits the header stays inline, so older servers keep reading it", async () => {
+  const { client, transport, facade } = await connected();
+  const text = "const a = 1; // plain ascii\n".repeat(Math.ceil((45 * 1024) / 28));
+  await new LanguageClient(facade).openDocument({ projectId: "default", path: "main.ts", revision: 1, languageId: "typescript", text });
+  const sent = lastCommand(transport, LANGUAGE_OPERATIONS.documentOpen);
+  assert.equal(sent.body.byteLength, 0);
+  assert.equal(sent.envelope.payload.text, text);
+  await client.close();
+});
+
+test("a document whose escaped JSON would overflow the header goes in the body", async () => {
+  const { client, transport, facade } = await connected();
+  // 30 KB of raw text that JSON-escapes to well over 64 KB.
+  const text = "\"\\\n\u001b".repeat(7 * 1024);
+  assert.ok(Buffer.byteLength(text) < 32 * 1024);
+  assert.ok(Buffer.byteLength(JSON.stringify(text)) > 64 * 1024);
+  await new LanguageClient(facade).changeDocument({ projectId: "default", path: "main.ts", revision: 2, text });
+  const sent = lastCommand(transport, LANGUAGE_OPERATIONS.documentChange);
+  assert.equal(new TextDecoder().decode(sent.body), text);
+  assert.equal(sent.envelope.payload.text, undefined);
+  await client.close();
+});

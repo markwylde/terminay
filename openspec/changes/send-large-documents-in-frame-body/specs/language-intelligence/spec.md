@@ -3,9 +3,9 @@
 ### Requirement: Large document text travels in the command body
 
 A client SHALL send a document's text for open and change in the command frame
-body, as UTF-8, when that encoding is larger than 32 KiB, with the project,
-path, revision and language in the JSON payload. Smaller text SHALL be sent as
-`text` in the payload. The frame header limit SHALL never bound the size of a
+body, as UTF-8, when the JSON payload with the text inline would encode larger
+than 60 KiB, with the project, path, revision and language in the JSON
+payload. Text whose payload fits SHALL be sent as `text` in the payload. The frame header limit SHALL never bound the size of a
 document the client can send to its language session.
 
 #### Scenario: Opening a document larger than the header limit
@@ -19,6 +19,19 @@ document the client can send to its language session.
 - **WHEN** a user edits a document larger than 64 KB
 - **THEN** each change command carries the full text in its body at the new
   revision
+
+#### Scenario: Text that is small but escapes large
+
+- **WHEN** a 30 KB document is mostly quotes, newlines and control characters,
+  so its escaped JSON is larger than 64 KB
+- **THEN** the command carries the text in its body
+
+#### Scenario: Rapid edits to a large document
+
+- **WHEN** a user types several characters while a change command for the
+  document is still in flight
+- **THEN** the client sends one further change with the newest text and
+  revision when the in-flight one settles, not one per keystroke
 
 #### Scenario: A small document
 

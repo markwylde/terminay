@@ -1,6 +1,7 @@
 import {
 	LANGUAGE_CAPABILITY,
-	LANGUAGE_INLINE_TEXT_BYTES,
+	LANGUAGE_INLINE_PAYLOAD_BYTES,
+	encodeCanonicalJson,
 	LANGUAGE_OPERATIONS,
 	type LanguageCapabilitiesDto,
 	type LanguageCompletionResultDto,
@@ -47,20 +48,18 @@ export class LanguageClient {
 		await this.sendDocument(LANGUAGE_OPERATIONS.documentChange, request);
 	}
 
-	/** Large text travels in the command body so the frame header limit never
-	 * bounds a document (ADR-0193). Small text stays in `text`, which older
-	 * servers also read. */
+	/** Text that would not fit the frame header travels in the command body
+	 * (ADR-0193). Everything that fits, measured as the escaped JSON the header
+	 * carries, stays in `text`, which older servers also read. */
 	private async sendDocument(operation: string, request: LanguageDocumentOpenRequest | LanguageDocumentChangeRequest): Promise<void> {
 		const { text, ...metadata } = request;
+		const inline = { ...metadata, text };
 		const binary = this.transport as Partial<BinaryCommandTransport>;
-		if (typeof binary.commandWithBody === "function") {
-			const bytes = new TextEncoder().encode(text);
-			if (bytes.byteLength > LANGUAGE_INLINE_TEXT_BYTES) {
-				await binary.commandWithBody(operation, { ...metadata }, bytes);
-				return;
-			}
+		if (typeof binary.commandWithBody === "function" && encodeCanonicalJson(inline).byteLength > LANGUAGE_INLINE_PAYLOAD_BYTES) {
+			await binary.commandWithBody(operation, { ...metadata }, new TextEncoder().encode(text));
+			return;
 		}
-		await this.transport.command(operation, { ...metadata, text });
+		await this.transport.command(operation, inline);
 	}
 
 	async closeDocument(ref: LanguageDocumentRef): Promise<void> {

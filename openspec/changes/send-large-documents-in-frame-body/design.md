@@ -49,7 +49,6 @@ Boundaries crossed:
   language features degrade quietly for them as the language spec requires.
 - `files.create` and `file.save-sparse`, which also carry base64 data in the
   header. They are separate paths and are left for a follow-up issue.
-- Throttling per-keystroke language change commands.
 
 ## Decisions
 
@@ -59,10 +58,13 @@ Boundaries crossed:
    every released server reads it. *Alternative:* raise `maxHeaderBytes`.
    Rejected: it only moves the cliff, and bulk text in a parsed JSON header is
    the wrong shape.
-2. **Language text in the body only above 32 KiB.** Text whose UTF-8 is over
-   `LANGUAGE_INLINE_TEXT_BYTES` (32 KiB) goes in the body; smaller text stays
-   in `text`. Small documents keep working against older servers, and large
-   ones, which never worked, now work against current servers.
+2. **Language text in the body only when it would not fit the header.** The
+   client encodes the payload with the text inline, as the header would carry
+   it (JSON-escaped), and uses the body only when that is over
+   `LANGUAGE_INLINE_PAYLOAD_BYTES` (60 KiB, leaving room for the envelope).
+   Every document that worked against an older server still goes inline, and
+   text that escapes large (quotes, newlines, control characters) never
+   overflows the header.
    *Alternatives:* always use the body (breaks all language features against
    older servers); a server capability in the hello (more plumbing for the
    same outcome, since the threshold already avoids the old failure).
@@ -86,11 +88,18 @@ Boundaries crossed:
    Rejected: existing body callers (dictation, bots) branch on `error.code`,
    and no renderer code tests for `ClientOperationError`.
 
+7. **Language changes coalesce per document.** While a change is in flight,
+   later edits replace one another and only the newest text and revision is
+   sent when it settles. A large document therefore costs one request at a
+   time, not one per keystroke, and cannot crowd terminal input out of the
+   connection's request admission budget. *Alternative:* a time debounce.
+   Rejected: it delays every edit, while coalescing adds no delay when the link
+   keeps up.
+
 ## Risks / Trade-offs
 
-- [Per-keystroke language change now sends up to 2 MiB per edit for large
-  documents] → the same text was already serialised for small ones; client
-  request admission bounds queued bytes. Throttling is a follow-up.
+- [A large document's full text is sent per change] → changes coalesce, so at
+  most one is in flight per document.
 - [`editSession` and the language client now reject with the client's error
   rather than `ClientOperationError`] → the message is the same and the
   protocol `code` is now readable; no caller tests `instanceof` on them.

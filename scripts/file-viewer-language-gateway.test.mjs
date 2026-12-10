@@ -276,3 +276,30 @@ test('a failed request leaves the editor with no error to surface', async () => 
   assert.equal(await gateway.definition('project-1', 'src/index.ts', { character: 0, line: 0 }), null)
   gateway.dispose()
 })
+
+test('changes made while one is in flight coalesce into one send of the newest text', async () => {
+  const transport = createFakeTransport()
+  const gate = deferred()
+  const baseCommand = transport.command
+  transport.command = async (operation, payload) => {
+    const result = await baseCommand(operation, payload)
+    if (operation === 'language.document.change' && payload.revision === 2) await gate.promise
+    return result
+  }
+  const gateway = createLanguageGateway({ timings: FAST_TIMINGS, transport })
+  await gateway.open('project-1', 'src/index.ts', 'typescript', 'v1')
+  const first = gateway.change('project-1', 'src/index.ts', 'v2')
+  const second = gateway.change('project-1', 'src/index.ts', 'v3')
+  const third = gateway.change('project-1', 'src/index.ts', 'v4')
+  assert.equal(gateway.revision('project-1', 'src/index.ts'), 4)
+  gate.resolve()
+  await Promise.all([first, second, third])
+  assert.deepEqual(
+    transport.commands.filter((entry) => entry.operation === 'language.document.change').map((entry) => [entry.payload.revision, entry.payload.text]),
+    [
+      [2, 'v2'],
+      [4, 'v4'],
+    ],
+  )
+  gateway.dispose()
+})

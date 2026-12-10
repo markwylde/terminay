@@ -4,10 +4,11 @@
 
 ## 2. Protocol and client
 
-- [x] 2.1 Add `LANGUAGE_INLINE_TEXT_BYTES` (32 KiB) to `packages/protocol/src/language.ts` and allow the open/change parsers to take text supplied from a body; verified by protocol build and the server tests in 3.1.
+- [x] 2.1 Add `LANGUAGE_INLINE_PAYLOAD_BYTES` (60 KiB of escaped JSON payload) to `packages/protocol/src/language.ts` and allow the open/change parsers to take text supplied from a body; verified by protocol build and the server tests in 3.1.
 - [x] 2.2 A failed body-carried edit keeps the server's protocol error `code` (the facade's `commandWithBody` is left unchanged, since dictation and bots branch on `code`); verified by a case in `packages/client-core/test/large-document-commands.test.mjs`.
 - [x] 2.3 `FileViewerClient.editSession` sends the draft as a UTF-8 body via `commandWithBody` with no payload `text`, falling back to payload `text` without `commandWithBody`; verified by 1.1 and a fallback case.
-- [x] 2.4 `LanguageClient.openDocument` / `changeDocument` send text over 32 KiB as a body and smaller text in the payload, with the same fallback; verified by 1.1 plus small-document and fallback cases.
+- [x] 2.4 `LanguageClient.openDocument` / `changeDocument` send text as a body only when the escaped inline payload exceeds 60 KiB, with the same fallback; verified by 1.1 plus 45 KB-inline, escape-heavy and fallback cases.
+- [x] 2.5 The language gateway coalesces change commands per document (one in flight, newest text wins); verified by a case in `scripts/file-viewer-language-gateway.test.mjs`.
 
 ## 3. Server
 
