@@ -17,8 +17,8 @@ import {
 
 // Issue #1026: a save that resolves after the user has typed more must not
 // put the editor back to the saved text, nor mark the newer text clean. The
-// save request is held in the renderer, so the typing provably lands while
-// the save is in flight.
+// save request is held on its way to the server, so the typing provably lands
+// while the save is in flight.
 
 test('text typed while a Text-view save is in flight is kept and stays unsaved', async ({
 	appHarness,
@@ -114,6 +114,10 @@ test('text typed while a Document autosave is in flight is kept', async ({
 	await expect
 		.poll(() => workspace.readText('AGENTS.md'))
 		.toContain('## Heading first\n');
+	// The newer text's autosave reached its save, which is held.
+	await expect
+		.poll(() => heldServerCommandCount(electronApp), { timeout: 10_000 })
+		.toBe(2);
 	await mainWindow.waitForTimeout(1_500);
 
 	await expect(editor).toContainText('Heading first second');
@@ -134,6 +138,47 @@ function conflictNotice(page: Parameters<typeof setProjectRoot>[0]) {
 		exact: true,
 	});
 }
+
+test('a content read overtaken by typing keeps the typing and offers the conflict choice', async ({
+	createWorkspace,
+	electronApp,
+	mainWindow,
+}) => {
+	const workspace = await createWorkspace({
+		name: 'file-viewer-overtaken-read',
+		seed: { files: { 'notes.txt': 'original text\n' } },
+	});
+	await setProjectRoot(mainWindow, workspace.rootDir);
+	await openFileExplorer(mainWindow);
+	await fileExplorerItem(mainWindow, 'notes.txt').dblclick();
+	await selectFileView(mainWindow, 'Text');
+	await expect.poll(() => activeMonacoText(mainWindow)).toBe('original text\n');
+	const panel = mainWindow.locator('.file-panel');
+	await expect(panel).toHaveAttribute('data-dirty', 'false');
+
+	// The clean file changes on disk; the panel's read of it is held.
+	await installHeldServerCommands(electronApp);
+	await holdNextServerCommand(electronApp, 'files.content-range');
+	await workspace.writeText('notes.txt', 'changed on disk\n');
+	await expect
+		.poll(() => heldServerCommandCount(electronApp), { timeout: 10_000 })
+		.toBe(1);
+
+	await mainWindow.locator('.monaco-editor').click();
+	await mainWindow.keyboard.press('Control+End');
+	await mainWindow.keyboard.type('typed during read');
+	await expect.poll(() => activeMonacoText(mainWindow)).toBe(
+		'original text\ntyped during read',
+	);
+
+	await releaseHeldServerCommands(electronApp);
+	await expect(conflictNotice(mainWindow)).toBeVisible();
+	expect(await activeMonacoText(mainWindow)).toBe(
+		'original text\ntyped during read',
+	);
+	await expect(panel).toHaveAttribute('data-dirty', 'true');
+	expect(await workspace.readText('notes.txt')).toBe('changed on disk\n');
+});
 
 async function activeMonacoText(
 	page: Parameters<typeof setProjectRoot>[0],

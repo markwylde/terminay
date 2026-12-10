@@ -732,10 +732,9 @@ function CanonicalFilePanel(
 			throw new Error('Fix invalid HEX byte values before saving.');
 		if (modeRef.current === 'text') {
 			const currentText = currentTextGetterRef.current?.();
-			if (currentText !== undefined) {
-				setDraftText(currentText);
-				draftBufferRef.current.setText(currentText);
-			}
+			// Only the draft: writing the panel's text prop here could put this
+			// text back into an editor the user is still typing in.
+			if (currentText !== undefined) draftBufferRef.current.setText(currentText);
 		}
 		const payload = draftBufferRef.current.getPayload();
 		const nextInfo = await fileGateway.saveFile(currentFileInfo.path, payload);
@@ -1420,8 +1419,9 @@ function CanonicalFilePanel(
 	const handleDocumentationChange = useCallback((text: string) => {
 		setDraftText(text);
 		draftBufferRef.current.setText(text);
-		setIsDirty(true);
-		sessionStoreRef.current?.setDirty(true);
+		const dirty = draftBufferRef.current.isDirty();
+		setIsDirty(dirty);
+		sessionStoreRef.current?.setDirty(dirty);
 	}, []);
 	useEffect(() => {
 		if (mode !== 'document' || isDirty || !isDocumentPath(filePath)) return;
