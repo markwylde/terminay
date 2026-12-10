@@ -1,3 +1,4 @@
+import { resetOomScore } from '../serviceCgroup/index.js';
 import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process';
 import {
 	DEFAULT_MAX_CONTEXT_BYTES,
@@ -573,6 +574,9 @@ function runCli(options: {
 				stdio: ['pipe', 'pipe', 'pipe'],
 				windowsHide: true,
 			}) as ChildProcessWithoutNullStreams;
+			// An agent CLI is workload, not the server: it does not keep the
+			// server's protection from the out-of-memory killer (ADR-0194).
+			resetOomScore(child.pid);
 		} catch {
 			reject(
 				new AiServiceError(

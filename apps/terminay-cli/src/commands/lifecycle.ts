@@ -61,11 +61,15 @@ export interface StatusReport {
 	readonly unitRepair?: 'requested' | 'needed';
 }
 
-/** The line `daemon status` prints when the server runs under a private /tmp. */
+/**
+ * The line `daemon status` prints when the server found its unit in need of
+ * repair: a private /tmp, or no isolation from its terminals. The server's
+ * journal says which.
+ */
 export function describeUnitRepair(state: 'requested' | 'needed'): string {
 	return state === 'requested'
-		? 'unit         repair requested from the upgrade helper (private /tmp)'
-		: 'unit         needs repair: run `terminay daemon upgrade` (private /tmp)';
+		? 'unit         repair requested from the upgrade helper'
+		: 'unit         needs repair: run `terminay daemon upgrade`';
 }
 
 export async function runStatus(

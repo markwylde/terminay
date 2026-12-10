@@ -30,6 +30,13 @@ import {
 	sessionIdFromOrigin,
 } from '@terminay/protocol';
 import {
+	detectServiceCgroup,
+	ownOomScore,
+	parseSessionsMemoryHigh,
+	prepareServiceCgroups,
+	SESSIONS_MEMORY_HIGH_ENV,
+	type SessionPlacement,
+	sessionPlacement,
 	AgentStatusService,
 	AiService,
 	APP_WINDOW_STORE_DIRECTORY_NAME,
@@ -255,6 +262,16 @@ else if (options.command === 'mcp') {
 	const standaloneLease =
 		options.command === 'start' ? new FileDataRootLease() : undefined;
 	if (standaloneLease !== undefined) {
+		// Checked on every platform, before anything is claimed: the value is
+		// the operator's mistake on the machine that has it (ADR-0194).
+		try {
+			parseSessionsMemoryHigh(process.env[SESSIONS_MEMORY_HIGH_ENV], 1);
+		} catch (error) {
+			process.stderr.write(
+				`Terminay server did not start: ${error instanceof Error ? error.message : String(error)}\n`,
+			);
+			process.exit(1);
+		}
 		try {
 			await standaloneLease.acquire(options.dataRoot);
 		} catch (error) {
@@ -852,6 +869,8 @@ async function createServerComposition(
 		mcpServer: () => Parameters<McpHost['bind']>[0];
 	}>
 > {
+	// Before any holder or shell is started, so each lands in its own group.
+	const terminalCgroups = prepareResourceIsolation();
 	const eventJournal = new OrderedEventJournal();
 	const remoteAccessOperations = createRemoteAccessOperations(remoteAccess);
 	const activity = new TerminalActivityService({ serverId: options.serverId });
@@ -1350,7 +1369,12 @@ async function createServerComposition(
 			: {
 					ptyFactory: createNodePtyFactory(
 						nodePty as unknown as NodePtyModuleLike,
-						{ resolveCwd: resolveTerminalProcessCwd },
+						{
+							resolveCwd: resolveTerminalProcessCwd,
+							...(terminalCgroups === undefined
+								? {}
+								: { sessionCgroups: terminalCgroups }),
+						},
 					),
 				}),
 		activity,
@@ -2649,6 +2673,64 @@ function resolveWebRtcRuntimeRoot(
 }
 
 /** Whether this server keeps its terminals in a session holder (ADR-0035). */
+/**
+ * Keep the server apart from what its terminals run (ADR-0194). Under a
+ * delegated control group this builds the layout; either way it returns
+ * where terminals the server spawns itself go, and says once when systemd
+ * started it without the layout. An invalid `TERMINAY_SESSIONS_MEMORY_HIGH` stops
+ * start-up wherever it runs, so the mistake is found on the machine that has
+ * it.
+ */
+/** Whether this process's parent is a systemd service manager. */
+function startedBySystemd(): boolean {
+	try {
+		const stat = readFileSync('/proc/self/stat', 'utf8');
+		const parent = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1];
+		return readFileSync(`/proc/${parent}/comm`, 'utf8').trim() === 'systemd';
+	} catch {
+		return false;
+	}
+}
+
+function prepareResourceIsolation(
+	env: NodeJS.ProcessEnv = process.env,
+): SessionPlacement | undefined {
+	const memoryHighValue = env[SESSIONS_MEMORY_HIGH_ENV];
+	parseSessionsMemoryHigh(memoryHighValue, 1);
+	if (process.platform !== 'linux') return undefined;
+	const log = (report: Record<string, unknown>) =>
+		process.stderr.write(
+			`[terminay-server] resource isolation ${JSON.stringify(report)}\n`,
+		);
+	const resetScore = (ownOomScore() ?? 0) < 0;
+	const detection = detectServiceCgroup();
+	if (!detection.active) {
+		// Said only when systemd started this process itself, where an operator
+		// expects isolation; a server started from a shell or a test (which
+		// inherit INVOCATION_ID from their own unit) has nothing to report.
+		if (startedBySystemd())
+			log({ active: false, reason: detection.reason, resetScore });
+		return resetScore ? sessionPlacement({ resetScore }) : undefined;
+	}
+	const prepared = prepareServiceCgroups(detection, { memoryHighValue });
+	log({
+		active: true,
+		group: detection.root,
+		controllers: prepared.controllers,
+		adopted: prepared.adopted.length,
+		...(prepared.unmovable.length === 0
+			? {}
+			: { unmovable: prepared.unmovable }),
+		workloadMemoryHigh: prepared.sessionsMemoryHigh,
+		resetScore,
+		...(prepared.failures.length === 0 ? {} : { failures: prepared.failures }),
+	});
+	return sessionPlacement({
+		sessionsGroup: prepared.layout.sessions,
+		resetScore,
+	});
+}
+
 /**
  * The service log is this server's own; reports name a holder by process id
  * and start time and carry no session id, path, or credential.

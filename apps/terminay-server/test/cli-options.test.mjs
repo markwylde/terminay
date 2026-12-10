@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { allowedWebOrigins, parseServerCliOptions } from "../dist/cliOptions.js";
+import { allowedWebOrigins, formatServerHelp, parseServerCliOptions } from "../dist/cliOptions.js";
 
 function parse(argv = [], env = {}) {
   return parseServerCliOptions(argv, env);
@@ -345,4 +345,8 @@ test("the build revision is read from the environment and validated", () => {
   assert.equal(parse().serverRevision, undefined);
   assert.equal(parse([], { TERMINAY_SERVER_REVISION: "9497f228b72d" }).serverRevision, "9497f228b72d");
   assert.throws(() => parse([], { TERMINAY_SERVER_REVISION: "not a revision" }), /TERMINAY_SERVER_REVISION/u);
+});
+
+test("the help names the workload memory throttle and its forms", () => {
+  assert.match(formatServerHelp(), /^ {2}TERMINAY_SESSIONS_MEMORY_HIGH .*70%.*12G.*max.*default 80%$/mu);
 });

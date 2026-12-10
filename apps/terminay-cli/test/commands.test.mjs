@@ -3083,6 +3083,79 @@ test('a source install with a faulty unit is repaired before it is told it needs
 	);
 });
 
+/** The unit as a release before ADR-0194 wrote it. */
+async function withoutIsolation(layout) {
+	const isolated = await readFile(layout.unitPath, 'utf8');
+	assert.match(isolated, /^OOMPolicy=continue$/mu);
+	await writeFile(
+		layout.unitPath,
+		isolated.replace(/^(OOM|Delegate|CPUWeight).*\n/gmu, ''),
+	);
+	return isolated;
+}
+
+test('an install already current gains the isolation directives, restarts once, and says so', async () => {
+	await withMachine(
+		{ releases: UNSAFE_THEN_SAFE },
+		async ({ health, fake, layout, installDependencies, write, lines }) => {
+			await runInstall(
+				'v4.1.1',
+				{ ...OPTIONS, scope: 'user', expose: 'hosted' },
+				installDependencies,
+			);
+			await pointHealthAtFixture(layout, health.port);
+			const isolated = await withoutIsolation(layout);
+			const before = fake.invocations().length;
+			const result = await runUpgrade(
+				undefined,
+				OPTIONS,
+				upgradeContext(layout, fake, write, await readInstallRecord(layout)),
+				upgradeDependenciesFor(installDependencies),
+			);
+			assert.equal(result.upToDate, true);
+			assert.equal(await readFile(layout.unitPath, 'utf8'), isolated);
+			const calls = fake.invocations().slice(before);
+			assert.equal(calls.filter((call) => call === RESTART).length, 1);
+			assert.ok(calls.indexOf(RELOAD) < calls.indexOf(RESTART));
+			assert.ok(lines.some((line) => /runs out of memory cannot stop the server/u.test(line)));
+			assert.ok(!lines.some((line) => /a working \/tmp|a private \/tmp/u.test(line)), 'the /tmp setting was already right');
+		},
+	);
+});
+
+test('an upgrade adds the isolation directives before it stops the unit, and a rollback keeps them', async () => {
+	await withMachine(
+		{ releases: UNSAFE_THEN_SAFE },
+		async ({ fake, layout, installDependencies, write }) => {
+			await runInstall(
+				'v4.1.0',
+				{ ...OPTIONS, scope: 'user', expose: 'hosted' },
+				installDependencies,
+			);
+			await pointHealthAtFixture(layout, 1);
+			const isolated = await withoutIsolation(layout);
+			const before = fake.invocations().length;
+			await assert.rejects(
+				runUpgrade(
+					undefined,
+					OPTIONS,
+					upgradeContext(layout, fake, write, await readInstallRecord(layout)),
+					upgradeDependenciesFor(installDependencies, {
+						readinessTimeoutMs: 200,
+					}),
+				),
+				/did not become ready/u,
+			);
+			assert.equal(await activeVersion(layout), '4.1.0');
+			// The older release runs unchanged under them.
+			assert.equal(await readFile(layout.unitPath, 'utf8'), isolated);
+			const calls = fake.invocations().slice(before);
+			const stop = calls.indexOf('systemctl --user stop terminay-server.service');
+			assert.ok(calls.indexOf(RELOAD) >= 0 && calls.indexOf(RELOAD) < stop);
+		},
+	);
+});
+
 test('a unit that already matches its release is not touched by an upgrade with nothing to do', async () => {
 	await withMachine(
 		{ releases: UNSAFE_THEN_SAFE },

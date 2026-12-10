@@ -130,7 +130,20 @@ test("on Linux, a sibling process under the same uid is checked through the real
   const sibling = spawn("sleep", ["30"], { stdio: "ignore" });
   t.after(() => sibling.kill("SIGKILL"));
   const facts = await checkHolderHealth(sibling.pid);
-  assert.deepEqual(facts, OK);
+  // Outside a delegated service group every holder is in place.
+  assert.deepEqual(facts, { ...OK, placement: "ok" });
+});
+
+test("a holder outside holders/ under a delegated server is unhealthy, and only that is held against it", async () => {
+  const { host } = procfs();
+  for (const [placement, healthy] of [["ok", true], ["outside", false], ["unknown", false]]) {
+    const facts = await checkHolderHealth(42, { ...host, placement: () => placement });
+    assert.deepEqual(facts, { ...OK, placement });
+    assert.equal(holderIsHealthy(facts), healthy, placement);
+    assert.equal(holderTmpUnusable(facts, OWN_OK), false, "placement never marks sessions");
+  }
+  const thrown = await checkHolderHealth(42, { ...host, placement: () => { throw new Error("no"); } });
+  assert.equal(thrown.placement, "unknown");
 });
 
 // ---------------------------------------------------------------------------
