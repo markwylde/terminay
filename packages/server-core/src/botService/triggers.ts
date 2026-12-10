@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { nextOccurrences } from '@terminay/cron';
 import {
 	BOT_STARTUP_RETRIES_DEFAULT,
+	type BotSessionRecord,
 	type BotSourceTest,
 	type BotTrigger,
 	type BotTriggerBlocker,
@@ -59,6 +60,7 @@ import {
 } from './store.js';
 import {
 	failureSettings,
+	firingReason,
 	storedTrigger,
 	triggerCondition,
 	triggerId,
@@ -1841,14 +1843,35 @@ export class BotTriggers {
 	private syncFirings(botId?: string): void {
 		if (this.syncing) return;
 		this.syncing = true;
+		// Firing bookkeeping never fails the execution, the session store or
+		// the queue that called it (#1049): a firing that cannot be updated is
+		// logged, left as it was, and synced again on its session's next change.
+		const failed = (bot: string, firing: string, error: unknown) =>
+			console.error(
+				`[terminay] bot trigger firing update failed: bot=${bot} firing=${firing}: ${error instanceof Error ? error.message : String(error)}`,
+			);
 		try {
-			for (const b of this.store.list().filter((b) => !botId || b.id === botId))
-				for (const f of this.store.firings(b.id)) {
+			let bots: readonly { id: string }[];
+			try {
+				bots = this.store.list().filter((b) => !botId || b.id === botId);
+			} catch (error) {
+				failed(botId ?? '*', '*', error);
+				return;
+			}
+			for (const b of bots) {
+				let firings: readonly BotTriggerFiring[];
+				let sessions: readonly BotSessionRecord[];
+				try {
+					firings = this.store.firings(b.id);
+					sessions = this.service.sessions.list(b.id);
+				} catch (error) {
+					failed(b.id, '*', error);
+					continue;
+				}
+				for (const f of firings) {
 					if (!f.sessionId || !['pending', 'running'].includes(f.outcome))
 						continue;
-					const s = this.service.sessions
-						.list(b.id)
-						.find((s) => s.id === f.sessionId);
+					const s = sessions.find((s) => s.id === f.sessionId);
 					if (!s) continue;
 					const outcome =
 						s.firing === 'skipped'
@@ -1860,9 +1883,15 @@ export class BotTriggers {
 									: s.state === 'completed'
 										? 'completed'
 										: 'failed';
-					if (f.outcome !== outcome || f.reason !== s.reason)
-						this.store.putFiring({ ...f, outcome, reason: s.reason });
+					try {
+						const reason = firingReason(s.reason) as string | null;
+						if (f.outcome !== outcome || f.reason !== reason)
+							this.store.putFiring({ ...f, outcome, reason });
+					} catch (error) {
+						failed(b.id, f.id, error);
+					}
 				}
+			}
 		} finally {
 			this.syncing = false;
 		}

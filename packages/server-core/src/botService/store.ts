@@ -27,6 +27,7 @@ import {
 } from '../durableFile.js';
 
 import {
+	firingReason,
 	storedFiring,
 	storedTrigger,
 	triggerSubstance,
@@ -566,7 +567,10 @@ export class BotStore extends EventEmitter {
 	}
 	putFiring(firing: BotTriggerFiring): void {
 		this.trigger(firing.botId, firing.triggerId);
-		const safe = storedFiring(firing);
+		const safe = storedFiring({
+			...firing,
+			reason: firingReason(firing.reason),
+		});
 		const own = [
 			...this.current.firings.filter(
 				(f) => f.botId === safe.botId && f.id !== safe.id,

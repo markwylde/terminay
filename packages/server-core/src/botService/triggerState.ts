@@ -9,6 +9,7 @@ import {
 } from '@terminay/protocol';
 import { previewSchedule } from '../scheduleEngine/scheduler.js';
 import { TRIGGER_EVENT_KINDS } from '../scheduleEngine/types.js';
+import { utf8Head } from './gate.js';
 import { failureCause } from './sessions.js';
 import { exact, isObservation, observationSource } from './sourceValidation.js';
 import { BotError, object, text } from './store.js';
@@ -222,6 +223,18 @@ export function triggerBlocker(value: unknown): BotTriggerBlocker {
 		notice: d.notice,
 	};
 }
+/** The most a firing's reason may hold, in UTF-8 bytes. */
+export const BOT_FIRING_REASON_BYTES = 1024;
+/**
+ * A reason as a firing records it: without NUL, cut to its first
+ * BOT_FIRING_REASON_BYTES on a character boundary, and null when nothing is
+ * left. Anything that is not a string is returned for validation to refuse.
+ */
+export function firingReason(value: unknown): unknown {
+	if (typeof value !== 'string') return value;
+	const bounded = utf8Head(value.replaceAll('\0', ''), BOT_FIRING_REASON_BYTES);
+	return bounded.trim() ? bounded : null;
+}
 export function storedFiring(value: unknown): BotTriggerFiring {
 	const d = object(value);
 	if (
@@ -240,7 +253,10 @@ export function storedFiring(value: unknown): BotTriggerFiring {
 		origin: d.origin as BotTriggerFiring['origin'],
 		outcome: d.outcome as BotTriggerFiring['outcome'],
 		sessionId: d.sessionId === null ? null : triggerId(d.sessionId),
-		reason: d.reason === null ? null : text(d.reason, 1024, 'firing reason'),
+		reason:
+			d.reason === null
+				? null
+				: text(d.reason, BOT_FIRING_REASON_BYTES, 'firing reason'),
 		...(d.cause === undefined || d.cause === null
 			? {}
 			: { cause: failureCause(d.cause) }),
