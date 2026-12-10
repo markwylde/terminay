@@ -1,5 +1,5 @@
 import { Banner, EmptyState, Placeholder } from '@terminay/design-system'
-import { useCallback, useMemo, useState } from 'react'
+import { type CSSProperties, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useResizeObserver } from '../../../hooks/useResizeObserver'
 import type { FileDiffLayout, GitFileDiff, GitFileDiffLine } from '../../../types/fileViewer'
 import { renderHighlightedCode } from '../codeHighlight'
@@ -10,6 +10,9 @@ import {
   getVirtualDiffRange,
   type SideBySideDiffRow,
   type UnifiedDiffRow,
+  diffRowColumns,
+  diffRowOffsets,
+  wrappedLineCount,
 } from './diffRows'
 
 type DiffViewerProps = {
@@ -23,8 +26,41 @@ type DiffViewerProps = {
   onRetry?: () => void
 }
 
-const DIFF_ROW_HEIGHT = 30
 const DIFF_ROW_OVERSCAN = 10
+/** One line of code. A row is this times its wrapped lines, plus its padding. */
+const DIFF_LINE_HEIGHT = 20
+const DIFF_ROW_PADDING_Y = 5
+const DIFF_HEADER_HEIGHT = DIFF_LINE_HEIGHT + DIFF_ROW_PADDING_Y * 2
+const DIFF_CODE_PADDING_X = 12
+/** Old and new line numbers, then the sign. */
+const UNIFIED_GUTTER = 88 + 28
+/** Line number, then the sign, on each side; each side also draws a 1px divider. */
+const SIDE_GUTTER = 52 + 24
+const SIDE_DIVIDER = 1
+const PROBE_TEXT = '0'.repeat(64)
+
+/** How many monospace cells fit in one row's code column. */
+function codeColumnsFor(layout: FileDiffLayout, viewportWidth: number, cellWidth: number): number {
+  if (viewportWidth <= 0 || cellWidth <= 0) return 0
+  const codeWidth =
+    layout === 'unified'
+      ? viewportWidth - UNIFIED_GUTTER - DIFF_CODE_PADDING_X * 2
+      : viewportWidth / 2 - SIDE_DIVIDER - SIDE_GUTTER - DIFF_CODE_PADDING_X * 2
+  return Math.max(1, Math.floor(codeWidth / cellWidth))
+}
+
+function estimatedRowHeight(columns: number[], codeColumns: number): number {
+  if (columns.length === 0) return DIFF_HEADER_HEIGHT
+  const lines = Math.max(...columns.map((count) => wrappedLineCount(count, codeColumns)))
+  return lines * DIFF_LINE_HEIGHT + DIFF_ROW_PADDING_Y * 2
+}
+
+const LAYOUT_STYLE = {
+  '--file-diff-line-height': `${DIFF_LINE_HEIGHT}px`,
+  '--file-diff-row-padding-y': `${DIFF_ROW_PADDING_Y}px`,
+  '--file-diff-code-padding-x': `${DIFF_CODE_PADDING_X}px`,
+  '--file-diff-header-height': `${DIFF_HEADER_HEIGHT}px`,
+} as CSSProperties
 
 function DiffLayoutToggle({
   layout,
@@ -122,19 +158,73 @@ export function DiffViewer({
 }: DiffViewerProps) {
   const [viewportElement, setViewportElement] = useState<HTMLDivElement | null>(null)
   const viewportRef = useCallback((element: HTMLDivElement | null) => setViewportElement(element), [])
-  const { height: viewportHeight } = useResizeObserver(viewportElement)
+  const { height: viewportHeight, width: viewportWidth } = useResizeObserver(viewportElement)
   const [scrollTop, setScrollTop] = useState(0)
+  const probeRef = useRef<HTMLElement | null>(null)
+  const contentRef = useRef<HTMLDivElement | null>(null)
+  const [cellWidth, setCellWidth] = useState(0)
+  /** Heights the browser drew taller than estimated, by row key, for these rows at this code width. */
+  const [measuredHeights, setMeasuredHeights] = useState<{
+    codeColumns: number
+    heights: Map<string, number>
+    rows: unknown
+  }>(() => ({ codeColumns: 0, heights: new Map(), rows: null }))
   const unifiedRows = useMemo(() => buildUnifiedDiffRows(diff?.hunks ?? []), [diff?.hunks])
   const sideBySideRows = useMemo(() => buildSideBySideDiffRows(diff?.hunks ?? []), [diff?.hunks])
-  const rows = layout === 'unified' ? unifiedRows : sideBySideRows
+  const rows: Array<UnifiedDiffRow | SideBySideDiffRow> = layout === 'unified' ? unifiedRows : sideBySideRows
+  const rowColumns = useMemo(() => rows.map(diffRowColumns), [rows])
+  const codeColumns = codeColumnsFor(layout, viewportWidth, cellWidth)
+  const corrections =
+    measuredHeights.codeColumns === codeColumns && measuredHeights.rows === rows ? measuredHeights.heights : null
+  const offsets = useMemo(
+    () =>
+      diffRowOffsets(
+        rows.map((row, index) =>
+          Math.max(estimatedRowHeight(rowColumns[index], codeColumns), corrections?.get(row.key) ?? 0),
+        ),
+      ),
+    [codeColumns, corrections, rowColumns, rows],
+  )
   const visibleRange = getVirtualDiffRange({
+    offsets,
     overscan: DIFF_ROW_OVERSCAN,
-    rowCount: rows.length,
-    rowHeight: DIFF_ROW_HEIGHT,
     scrollTop,
     viewportHeight,
   })
   const visibleRows = rows.slice(visibleRange.startIndex, visibleRange.endIndex)
+
+  // Measure one monospace cell as drawn, again whenever the width or font may have changed.
+  useLayoutEffect(() => {
+    const probe = probeRef.current
+    if (!probe || viewportWidth <= 0) return
+    const measure = () => {
+      const width = probe.getBoundingClientRect().width / PROBE_TEXT.length
+      if (width > 0) setCellWidth((current) => (Math.abs(current - width) < 0.001 ? current : width))
+    }
+    measure()
+    let cancelled = false
+    void probe.ownerDocument.fonts?.ready.then(() => {
+      if (!cancelled) measure()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [viewportWidth])
+
+  // A line the estimate got wrong (a wide glyph, a tab after a wrap) grows its row instead of overlapping the next.
+  useLayoutEffect(() => {
+    const content = contentRef.current
+    if (!content || codeColumns <= 0) return
+    let grown: Map<string, number> | null = null
+    for (const element of content.querySelectorAll<HTMLElement>('[data-row-key]')) {
+      const key = element.dataset.rowKey
+      const drawn = (element.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0
+      if (!key || drawn <= element.offsetHeight) continue
+      grown ??= new Map(corrections ?? [])
+      grown.set(key, drawn)
+    }
+    if (grown) setMeasuredHeights({ codeColumns, heights: grown, rows })
+  })
 
   if (isLoading) {
     return (
@@ -190,8 +280,11 @@ export function DiffViewer({
   }
 
   return (
-    <div className={`file-diff-viewer file-diff-viewer--${layout}`}>
+    <div className={`file-diff-viewer file-diff-viewer--${layout}`} style={LAYOUT_STYLE}>
       <DiffLayoutToggle layout={layout} onChangeLayout={onChangeLayout} />
+      <code ref={probeRef} className="file-diff-viewer__probe" aria-hidden="true">
+        {PROBE_TEXT}
+      </code>
       <div
         ref={viewportRef}
         className="file-viewer-virtual-surface file-diff-viewer__viewport"
@@ -199,14 +292,21 @@ export function DiffViewer({
         data-row-count={rows.length}
         onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
       >
-        <div className="file-viewer-virtual-surface__content" style={{ height: rows.length * DIFF_ROW_HEIGHT }}>
-          {visibleRows.map((row, index) => (
+        <div
+          ref={contentRef}
+          className="file-viewer-virtual-surface__content"
+          style={{ height: offsets[offsets.length - 1] }}
+        >
+          {visibleRows.map((row, index) => {
+            const rowIndex = visibleRange.startIndex + index
+            return (
             <div
               key={row.key}
+              data-row-key={row.key}
               className="file-viewer-virtual-surface__row file-diff-virtual-row"
               style={{
-                height: DIFF_ROW_HEIGHT,
-                transform: `translateY(${(visibleRange.startIndex + index) * DIFF_ROW_HEIGHT}px)`,
+                height: offsets[rowIndex + 1] - offsets[rowIndex],
+                transform: `translateY(${offsets[rowIndex]}px)`,
               }}
             >
               {layout === 'unified' ? (
@@ -215,7 +315,8 @@ export function DiffViewer({
                 <SideBySideVirtualRow filePath={filePath} row={row as SideBySideDiffRow} />
               )}
             </div>
-          ))}
+            )
+          })}
         </div>
       </div>
     </div>

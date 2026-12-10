@@ -107,6 +107,73 @@ test('file viewer supports markdown image pdf hex and diff modes', async ({ crea
   await expect.poll(() => mainWindow.locator('.file-viewer-virtual-surface__row').count()).toBeLessThan(100)
 })
 
+test('a diff with long lines keeps every row the width of the pane and wraps', async ({ createWorkspace, mainWindow }) => {
+  const longValue = Array.from({ length: 24 }, (_, index) => `--filter @scope/package-${index}`).join(' ')
+  const before = `{\n  "name": "demo",\n  "type": "module",\n  "dev": "${longValue} run dev",\n  "end": true\n}\n`
+  const after = before.replace('"module"', '"commonjs"').replace('run dev', 'run dev --watch')
+  const workspace = await createWorkspace({
+    name: 'file-viewer-long-diff',
+    seed: { files: { 'package.json': before } },
+  })
+  await execFileAsync('git', ['init'], { cwd: workspace.rootDir })
+  await execFileAsync('git', ['config', 'user.email', 'e2e@example.com'], { cwd: workspace.rootDir })
+  await execFileAsync('git', ['config', 'user.name', 'E2E'], { cwd: workspace.rootDir })
+  await execFileAsync('git', ['add', 'package.json'], { cwd: workspace.rootDir })
+  await execFileAsync('git', ['commit', '-m', 'initial'], { cwd: workspace.rootDir })
+  await workspace.writeText('package.json', after)
+
+  await setProjectRoot(mainWindow, workspace.rootDir)
+  await openFileExplorer(mainWindow)
+  await fileExplorerItem(mainWindow, 'package.json').dblclick()
+  await mainWindow.getByRole('tab', { name: 'Diff', exact: true }).click()
+  await expect(mainWindow.locator('.file-diff-viewer')).toContainText('"commonjs"')
+
+  const measureRows = () =>
+    mainWindow.locator('.file-diff-viewer__viewport').evaluate((viewport) => {
+      const wrappers = [...viewport.querySelectorAll<HTMLElement>('.file-diff-virtual-row')]
+        .map((wrapper) => ({ box: wrapper.getBoundingClientRect(), inner: wrapper.firstElementChild as HTMLElement }))
+        .sort((first, second) => first.box.top - second.box.top)
+      const viewportBox = viewport.getBoundingClientRect()
+      return {
+        scrollsSideways: viewport.scrollWidth > viewport.clientWidth,
+        clientWidth: viewport.clientWidth,
+        rows: wrappers.map(({ box, inner }) => ({
+          left: Math.round(box.left - viewportBox.left),
+          width: Math.round(box.width),
+          height: Math.round(box.height),
+          drawnHeight: inner.offsetHeight,
+          top: box.top,
+          bottom: box.bottom,
+          sideWidths: [...inner.querySelectorAll<HTMLElement>('.file-diff-side')].map((side) =>
+            Math.round(side.getBoundingClientRect().width),
+          ),
+        })),
+      }
+    })
+
+  const checkLayout = async (layout: string) => {
+    await mainWindow.getByRole('button', { name: /^Layout: / }).click()
+    await mainWindow.getByRole('menuitemradio', { name: layout, exact: true }).click()
+    await expect(mainWindow.getByRole('button', { name: `Layout: ${layout}` })).toBeVisible()
+    await expect.poll(async () => (await measureRows()).rows.some((row) => row.height > 30)).toBe(true)
+    const { clientWidth, rows, scrollsSideways } = await measureRows()
+    expect(scrollsSideways).toBe(false)
+    for (const [index, row] of rows.entries()) {
+      expect(row.left).toBe(0)
+      expect(row.width).toBe(clientWidth)
+      expect(row.drawnHeight).toBeLessThanOrEqual(row.height)
+      if (row.sideWidths.length === 2) {
+        expect(Math.abs(row.sideWidths[0] - row.sideWidths[1])).toBeLessThanOrEqual(1)
+      }
+      if (index > 0) expect(row.top).toBeGreaterThanOrEqual(rows[index - 1].bottom - 0.5)
+    }
+    await mainWindow.screenshot({ path: test.info().outputPath(`long-diff-${layout.replaceAll(' ', '-')}.png`) })
+  }
+
+  await checkLayout('Side by side')
+  await checkLayout('Unified')
+})
+
 test('a project-root-relative Markdown preview link opens the file and does not navigate the app', async ({ createWorkspace, mainWindow }) => {
   const workspace = await createWorkspace({
     name: 'file-viewer-markdown-links',
