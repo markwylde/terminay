@@ -66,6 +66,72 @@ test('preserves the original revision while converting text drafts to byte edits
   assert.equal(draft.isDirty(), false)
 })
 
+test('a save marks only what it wrote as saved and keeps text typed since', () => {
+  const draft = createFileDraftBuffer({ text: 'original\n' })
+  draft.setText('saved line\n')
+  const payload = draft.getPayload()
+
+  draft.setText('saved line\ntyped during save')
+  draft.markSaved(payload)
+
+  assert.equal(draft.getText(), 'saved line\ntyped during save')
+  assert.equal(draft.isDirty(), true)
+  draft.setText('saved line\n')
+  assert.equal(draft.isDirty(), false)
+})
+
+test('a save with nothing typed since leaves the draft clean', () => {
+  const draft = createFileDraftBuffer({ text: 'original\n' })
+  draft.setText('saved line\n')
+  draft.markSaved(draft.getPayload())
+
+  assert.equal(draft.getText(), 'saved line\n')
+  assert.equal(draft.isDirty(), false)
+})
+
+test('a byte save keeps byte edits made since', () => {
+  const draft = createFileDraftBuffer({ base64: Buffer.from('abc').toString('base64') })
+  draft.setByte(0, 'x'.charCodeAt(0))
+  const payload = draft.getPayload()
+  assert.equal(payload.kind, 'binary')
+
+  draft.setByte(1, 'y'.charCodeAt(0))
+  draft.markSaved(payload)
+
+  assert.equal(draft.getText(), 'xyc')
+  assert.equal(draft.isDirty(), true)
+  draft.setByte(1, 'b'.charCodeAt(0))
+  assert.equal(draft.isDirty(), false)
+})
+
+test('a text save against a byte draft compares the bytes', () => {
+  const draft = createFileDraftBuffer({ text: 'abc' })
+  const payload = draft.getPayload()
+  draft.setByte(2, 'z'.charCodeAt(0))
+  draft.markSaved(payload)
+
+  assert.equal(draft.isDirty(), true)
+  draft.setByte(2, 'c'.charCodeAt(0))
+  assert.equal(draft.isDirty(), false)
+})
+
+test('the draft revision counts changes, not rewrites of the same text', () => {
+  const draft = createFileDraftBuffer({ text: 'a' })
+  const start = draft.getRevision()
+
+  draft.setText('a')
+  assert.equal(draft.getRevision(), start)
+  draft.markSaved(draft.getPayload())
+  assert.equal(draft.getRevision(), start)
+
+  draft.setText('ab')
+  assert.equal(draft.getRevision(), start + 1)
+  draft.setByte(0, 'x'.charCodeAt(0))
+  assert.equal(draft.getRevision(), start + 2)
+  draft.replaceText('fresh')
+  assert.equal(draft.getRevision(), start + 3)
+})
+
 test('preserves byte edits while converting through text mode', () => {
   const original = Buffer.from('switch me\n', 'utf8')
   const draft = createFileDraftBuffer({ base64: original.toString('base64') })
