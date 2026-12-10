@@ -21,10 +21,15 @@
 //     the libuv handles keeping it alive — requested with SIGUSR2;
 //   - the processes inside any container the step attached to.
 //
-// Then it lets the step carry on to its end or to the job's timeout. It never
-// stops, kills, or fails anything: SIGUSR2 goes only to a `node` executable
-// whose environment carries the --report-on-signal this wrapper gave it, so
-// no process receives a signal it would die of. Without the two environment
+// Then it lets the step carry on until the job's timeout. SIGUSR2 goes only to
+// a `node` executable whose environment carries the --report-on-signal this
+// wrapper gave it, so no process receives a signal it would die of.
+//
+// At the timeout itself the wrapper kills every process the step started and
+// fails the step (exit 124). The runner does not reliably enforce
+// `timeout-minutes` (a hung unit-test job once ran for over two hours), so the
+// job's budget is enforced here: a hung step fails fast instead of holding a
+// runner and every pull request waiting on it. Without the two environment
 // variables there is no timer, and the wrapper is only a pass-through.
 import { execFile, spawn } from 'node:child_process';
 import {
@@ -376,6 +381,35 @@ export const defaultDependencies = {
 	},
 };
 
+/** The status a step killed at its job's timeout exits with, as timeout(1). */
+export const TIMEOUT_STATUS = 124;
+
+/**
+ * Kills every process the step started, deepest first, then the step's own
+ * command, with SIGKILL: a process blocked in a synchronous call never runs a
+ * SIGTERM handler. Returns the pids signalled. Never throws.
+ */
+export async function killStep({ rootPid, selfPid = process.pid, dependencies = defaultDependencies }) {
+	const deps = { ...defaultDependencies, ...dependencies };
+	const killed = [];
+	let tree = [];
+	try {
+		const ps = await deps.run('ps', ['-A', '-ww', '-o', 'pid=,ppid=,etime=,pcpu=,args=']);
+		if (ps.ok) tree = descendantsOf(parseProcessTable(ps.stdout), rootPid);
+	} catch {}
+	const pids = tree
+		.filter((row) => row.pid !== selfPid && row.pid !== rootPid)
+		.sort((a, b) => b.depth - a.depth)
+		.map((row) => row.pid);
+	for (const pid of [...pids, rootPid]) {
+		try {
+			deps.kill(pid, 'SIGKILL');
+			killed.push(pid);
+		} catch {}
+	}
+	return killed;
+}
+
 /** Prints what the step is still doing. Never throws. */
 export async function dumpDiagnostics({
 	rootPid,
@@ -392,7 +426,7 @@ export async function dumpDiagnostics({
 		say(
 			`This job times out in about ${formatElapsed(remaining)} (${new Date(deadlineMs).toISOString()}) and this step is still running.`,
 		);
-		say('What it is doing follows. Nothing is stopped; the step continues.');
+		say('What it is doing follows. At the timeout the step is killed and fails.');
 
 		const ps = await deps.run('ps', ['-A', '-ww', '-o', 'pid=,ppid=,etime=,pcpu=,args=']);
 		if (!ps.ok) say(`ps failed: ${ps.error?.message ?? ps.stderr}`);
@@ -472,7 +506,7 @@ export async function dumpDiagnostics({
 			for (const line of top.stdout.split('\n').filter(Boolean)) say(`  ${truncate(line)}`);
 		}
 		say('');
-		say('Diagnostics complete; the step continues until it ends or the job times out.');
+		say('Diagnostics complete; the step continues until it ends or the job times out, when it is killed.');
 		say('='.repeat(72));
 	} catch (error) {
 		say(`Diagnostics failed: ${error instanceof Error ? error.stack : String(error)}`);
@@ -519,13 +553,34 @@ async function main(argv) {
 			})
 		: undefined;
 
+	let timedOut = false;
+	const deadline = plan
+		? armWatchdog({
+				delayMs: Math.max(0, plan.deadlineMs - Date.now()),
+				onExpire: () => {
+					timedOut = true;
+					defaultDependencies.log(`[ci-watchdog] ${'='.repeat(72)}`);
+					defaultDependencies.log(
+						`[ci-watchdog] The job's ${process.env.TERMINAY_CI_JOB_TIMEOUT_MINUTES}-minute timeout was reached; killing this step and failing it.`,
+					);
+					void killStep({ rootPid: child.pid }).finally(() => {
+						// The child's exit ends this process; this is only the backstop.
+						setTimeout(() => process.exit(TIMEOUT_STATUS), 5000);
+					});
+				},
+			})
+		: undefined;
+
 	child.on('error', (error) => {
 		watchdog?.disarm();
+		deadline?.disarm();
 		process.stderr.write(`ci-watchdog: ${error.message}\n`);
 		process.exit(127);
 	});
 	child.on('exit', (code, signal) => {
 		watchdog?.disarm();
+		deadline?.disarm();
+		if (timedOut) process.exit(TIMEOUT_STATUS);
 		const status = exitStatus(code, signal, osConstants.signals);
 		if (!signal) process.exit(status);
 		// Die of the same signal, so the runner sees what it would have seen.
