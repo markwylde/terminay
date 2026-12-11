@@ -68,8 +68,8 @@ write there.
    `<root>/node_modules/typescript/lib/tsserver.js` must be a regular file with
    basename `tsserver.js` inside the project's real root; the `package.json` two
    directories above it must be a regular file inside the same root, at most
-   64 KiB, with a string `version` of at most 64 characters matching
-   `^\d+\.\d+\.\d+([-+][0-9A-Za-z.+-]*)?$`. The returned `tsserverPath` is the
+   64 KiB, with a string `version` of at most 64 characters that is strict
+   semver (no leading zeros, non-empty pre-release and build identifiers). The returned `tsserverPath` is the
    checked real path. Any failure falls back to bundled. *Boundary:* the project
    root (ADR-0020 canonical-root containment).
 
