@@ -2,17 +2,32 @@
 
 ### Requirement: A session's permission policy outlives its windows
 
-Each Electron session hosting a Terminay window SHALL hold one permission policy, installed before any window on it loads server-provided code. The policy SHALL decide each permission check and request by the requesting window: it SHALL allow only a trusted application window's audio-only capture, for dictation, and deny everything else. Opening, binding, or closing a window SHALL NOT remove or replace its session's policy.
+Each Electron session running server-provided code SHALL hold one permission policy, installed before that code loads and never removed or replaced. It SHALL decide each check and request by the requesting window and frame, allowing at most audio-only capture by a trusted application window's main frame, for dictation, and denying everything else. Opening, binding, rebinding, or closing a window SHALL NOT change its session's policy.
 
 #### Scenario: Closing a window leaves the shared session denying permissions
 
 - **WHEN** Settings and the main workspace window share a session, and Settings is closed
-- **THEN** the main window's camera, microphone, geolocation, notification, and clipboard-read checks and requests are still denied
+- **THEN** every camera, video, geolocation, notification, and clipboard-read check and request from the main window is still denied, and only its main frame's audio-only capture is allowed
 
 #### Scenario: Dictation keeps its audio allowance while a window is bound
 
-- **WHEN** the main window is bound to its server UI and dictation requests audio-only capture from it
+- **WHEN** the main window is bound to its server UI and its main frame requests audio-only capture for dictation
 - **THEN** the request is allowed, and the same request from another window on that session is denied
+
+#### Scenario: Only audio-only capture is allowed
+
+- **WHEN** the main frame of a trusted application window requests video, or audio and video together
+- **THEN** the check and the request are denied
+
+#### Scenario: A subframe cannot use the window's audio allowance
+
+- **WHEN** a subframe inside a trusted application window, such as an app view, requests audio-only capture
+- **THEN** the check and the request are denied
+
+#### Scenario: Switching a window's server keeps the policy
+
+- **WHEN** a bound window is bound again for another server, releasing its previous binding
+- **THEN** its session's policy is unchanged, and the window's main-frame audio capture is still allowed while everything else is denied
 
 #### Scenario: A window on an unsecured session is denied after it closes
 

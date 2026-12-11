@@ -8,12 +8,16 @@
 
 ## In-Force ADR Context Reviewed
 
-- openspec/adr/README.md - Reviewed for scope. No in-force ADR records how Electron session permission handlers are owned; the once-per-session rule lives in `electron/sessionSecurity.ts` and the "Remote code containment in Electron" requirement.
+- openspec/adr/0005-sandboxed-origin-bound-client-hosts.md - Server UI windows deny notification, geolocation, microphone and ambient clipboard-read permission. This change keeps that denial after a window closes, which the `null` reset broke, and refines the microphone denial to allow the main frame of a trusted application window to capture audio for dictation.
+- openspec/adr/0011-security-trust-boundary-model.md - Renderer code is untrusted at every privileged boundary. The policy is decided in the main process from the requesting window and frame, never from renderer-supplied `allow` attributes.
+- openspec/adr/0038-app-views-run-in-a-self-sandboxing-proxy.md - App views run in iframes inside workspace windows. The main-frame requirement keeps them from inheriting the window's dictation allowance.
+- openspec/adr/0047-a-window-is-one-server-running-the-host-bundle.md - Desktop runs its packaged bundle in every window, local or remote, so every primary window is bound and shares its profile's session.
+- openspec/adr/0162-a-server-ui-reads-the-clipboard-only-for-a-paste-the-host-saw.md - The paste gate. Cleared handlers let `navigator.clipboard.readText()` bypass it; a permanent deny keeps it the only clipboard read path.
 
 ## Repository-Level ADRs Created
 
-- None: no major durable architectural decisions were introduced by this change. It applies the existing once-per-session ownership in `secureSession` to permission handlers, which binding was overriding.
+- openspec/adr/0194-a-session-owns-its-permission-policy.md - A session's permission policy is installed once and never cleared, and decides per requesting window and frame. Refines ADR-0005's microphone denial for the dictation main frame.
 
 ## Notes
 
-A session's permission policy is owned by the session and decided per requesting window. A window's lifecycle never sets or clears it.
+ADR-0005 is not edited; ADR-0194 records the refinement.
