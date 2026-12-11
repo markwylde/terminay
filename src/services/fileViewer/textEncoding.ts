@@ -33,6 +33,12 @@ export function decodeFileText(bytes: Uint8Array): FileTextContent {
   } catch {
     throw new FileTextDecodeError()
   }
+  return splitByteOrderMark(decoded)
+}
+
+/** Separate one leading U+FEFF, decoded from a file's first bytes, from the
+ * text the editor shows. */
+export function splitByteOrderMark(decoded: string): FileTextContent {
   const byteOrderMark = decoded.startsWith(BYTE_ORDER_MARK)
   return { text: byteOrderMark ? decoded.slice(1) : decoded, byteOrderMark }
 }
@@ -43,8 +49,10 @@ export function withByteOrderMark(text: string, byteOrderMark: boolean | undefin
   return byteOrderMark === true ? BYTE_ORDER_MARK + text : text
 }
 
+/** Whether two contents encode to the same bytes. A text that itself starts
+ * with U+FEFF and no BOM writes the same bytes as the rest of it with one. */
 export function sameFileTextContent(left: FileTextContent, right: FileTextContent): boolean {
-  return left.text === right.text && left.byteOrderMark === right.byteOrderMark
+  return withByteOrderMark(left.text, left.byteOrderMark) === withByteOrderMark(right.text, right.byteOrderMark)
 }
 
 /** The disk state a panel found not to be valid UTF-8. */

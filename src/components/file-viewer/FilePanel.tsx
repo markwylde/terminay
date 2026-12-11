@@ -27,6 +27,7 @@ import {
 	presentFileInfo,
 	resolveFileViewerMode,
 	sameFileTextContent,
+	splitByteOrderMark,
 	undecodableTextRecord,
 	type UndecodableTextRecord,
 	withByteOrderMark,
@@ -363,6 +364,10 @@ function CanonicalFilePanel(
 	// HEX with its exact bytes, never edited or saved as replacement text.
 	const showUndecodableTextAsHex = useCallback((info: FileInfo) => {
 		undecodableTextRef.current = undecodableTextRecord(info);
+		// The text draft no longer stands for the file: nothing may be saved
+		// until the HEX view has read the file's bytes.
+		contentLoadedRef.current = false;
+		setContentLoaded(false);
 		const shown = asUndecodableTextInfo(info);
 		fileInfoRef.current = shown;
 		setFileInfo(shown);
@@ -1126,9 +1131,18 @@ function CanonicalFilePanel(
 				),
 			);
 		}
-		const projectedText = projectedDraft.text;
+		// The canonical decode keeps a BOM as U+FEFF; the editor's draft never
+		// holds it, and saves write it back (ADR-0199).
+		const original = splitByteOrderMark(originalText);
+		const projected = splitByteOrderMark(projectedDraft.text);
+		textByteOrderMarkRef.current = original.byteOrderMark && projected.byteOrderMark;
+		const projectedText = textByteOrderMarkRef.current
+			? projected.text
+			: projectedDraft.text;
 
-		draftBufferRef.current.replaceText(originalText);
+		draftBufferRef.current.replaceText(
+			textByteOrderMarkRef.current ? original.text : originalText,
+		);
 		draftBufferRef.current.setText(projectedText);
 		setDraftText(projectedText);
 		setIsDirty(projectedDraft.dirty);
@@ -1340,6 +1354,12 @@ function CanonicalFilePanel(
 					content = await fileGateway.readFileText(fileInfo.path);
 				} catch (error) {
 					if (!isMounted || !isFileTextDecodeError(error)) throw error;
+					// Edits made while the read was in flight win over the
+					// fallback, exactly as they do over a successful read.
+					if (draftBufferRef.current.getRevision() !== draftBeforeRead) {
+						dropOvertakenRead();
+						return;
+					}
 					showUndecodableTextAsHex(fileInfo);
 					return;
 				}

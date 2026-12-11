@@ -35,6 +35,7 @@ const {
 	decodeFileText,
 	presentFileInfo,
 	sameFileTextContent,
+	splitByteOrderMark,
 	undecodableTextRecord,
 	withByteOrderMark,
 } = require(path.join(bundleDirectory, 'textEncoding.js'));
@@ -284,4 +285,71 @@ test('the panel carries the draft BOM on every text save and falls back to HEX o
 	assert.equal((panel.match(/textByteOrderMarkRef\.current = content\.byteOrderMark/g) ?? []).length, 2);
 	// Server classifications pass through the HEX record wherever they are applied.
 	assert.equal((panel.match(/presentFileInfo\(/g) ?? []).length, 3, 'load, watch refresh, Reload from disk');
+});
+
+test('a draft that starts with U+FEFF in a file without a BOM passes the post-save check', async () => {
+	const file = `${PROJECT_ROOT}/pasted.txt`;
+	const server = inMemoryServer(ascii('old\n'));
+
+	const read = await server.gateway.readFileText(file);
+	const payload = { kind: 'text', text: '\uFEFFnew\n', byteOrderMark: read.byteOrderMark };
+	await server.gateway.saveFile(file, payload);
+
+	assert.equal(hex(server.disk), hex([0xef, 0xbb, 0xbf, ...ascii('new\n')]));
+	assert.equal(sameFileTextContent(await server.gateway.readFileText(file), payload), true);
+});
+
+test('a read cut inside a character by a concurrent write is retried, not declared undecodable', async () => {
+	const file = `${PROJECT_ROOT}/growing.log`;
+	const complete = [...ascii('caf'), 0xc3, 0xa9, ...ascii('\n')];
+	const server = inMemoryServer(complete.slice(0, 4)); // ends inside "é"
+	let reads = 0;
+	const readContentRange = server.client.readContentRange;
+	server.client.readContentRange = async (...args) => {
+		const result = await readContentRange(...args);
+		reads += 1;
+		// The writer finishes the character after the first read.
+		if (reads === 1) server.disk = Uint8Array.from(complete);
+		return result;
+	};
+	const getCapabilities = server.client.getCapabilities;
+	server.client.getCapabilities = async (...args) => ({
+		...(await getCapabilities(...args)),
+		mtimeMs: reads === 0 ? 1 : 2,
+	});
+
+	assert.deepEqual(await server.gateway.readFileText(file), { text: 'café\n', byteOrderMark: false });
+	assert.equal(reads, 2);
+});
+
+test('a steady file that is not valid UTF-8 is declared undecodable after one read', async () => {
+	const file = `${PROJECT_ROOT}/latin1.txt`;
+	const server = inMemoryServer([...ascii('caf'), 0xe9]);
+	let reads = 0;
+	const readContentRange = server.client.readContentRange;
+	server.client.readContentRange = async (...args) => {
+		reads += 1;
+		return readContentRange(...args);
+	};
+
+	await assert.rejects(server.gateway.readFileText(file), { name: 'FileTextDecodeError' });
+	assert.equal(reads, 1);
+});
+
+test('splitting a decoded BOM keeps a second U+FEFF as text', () => {
+	assert.deepEqual(splitByteOrderMark('\uFEFF\uFEFFx'), { text: '\uFEFFx', byteOrderMark: true });
+	assert.deepEqual(splitByteOrderMark('x'), { text: 'x', byteOrderMark: false });
+});
+
+test('the panel hands a BOM off to Monaco and lets edits made during a read win over the HEX fallback', async () => {
+	const panel = await readFile('src/components/file-viewer/FilePanel.tsx', 'utf8');
+	assert.match(panel, /const original = splitByteOrderMark\(originalText\);[\s\S]{0,200}textByteOrderMarkRef\.current = original\.byteOrderMark/);
+	const fallback = panel.indexOf('if (!isMounted || !isFileTextDecodeError(error)) throw error;');
+	assert.ok(fallback > 0);
+	const window = panel.slice(fallback, fallback + 600);
+	assert.ok(
+		window.indexOf('dropOvertakenRead()') < window.indexOf('showUndecodableTextAsHex(fileInfo)'),
+		'an overtaken read is reported before the HEX fallback',
+	);
+	assert.match(panel, /const showUndecodableTextAsHex = useCallback\([\s\S]{0,400}contentLoadedRef\.current = false;/);
 });
