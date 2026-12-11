@@ -68,6 +68,68 @@ const bytes = (value: string): number => Buffer.byteLength(value, 'utf8');
 const sha = (value: unknown): string =>
 	createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
+/**
+ * Redact every string in a JSON-shaped value: string values, object keys and
+ * array items. Walks with an explicit stack, so deep nesting cannot overflow
+ * the call stack before the data is checked. Numbers, booleans and null are
+ * kept as they are; the caller checks the result with `bannerData`.
+ */
+export function redactBannerJson(
+	value: unknown,
+	redact: (value: string) => string,
+): unknown {
+	const copy = (item: unknown): unknown => {
+		if (typeof item === 'string') return redact(item);
+		if (Array.isArray(item)) return new Array<unknown>(item.length);
+		// Any other object is walked as a plain one, whatever its prototype,
+		// so nothing reaches the store unredacted.
+		if (item !== null && typeof item === 'object') return {};
+		return item;
+	};
+	const root = copy(value);
+	const stack: Array<[unknown, unknown]> = [];
+	if (root !== value) stack.push([value, root]);
+	while (stack.length) {
+		const [from, to] = stack.pop() as [unknown, unknown];
+		if (typeof from === 'string') continue;
+		const entries: Array<[string | number, unknown]> = Array.isArray(from)
+			? from.map((item, index) => [index, item])
+			: Object.entries(from as Record<string, unknown>);
+		for (const [name, item] of entries) {
+			const next = copy(item);
+			if (typeof name === 'number') (to as unknown[])[name] = next;
+			// defineProperty, so a `__proto__` key stays a plain key.
+			else
+				Object.defineProperty(to, redact(name), {
+					value: next,
+					enumerable: true,
+					writable: true,
+					configurable: true,
+				});
+			if (next !== item && typeof item !== 'string') stack.push([item, next]);
+		}
+	}
+	return root;
+}
+
+/**
+ * Redact a banner's declared actions: each action's id, label and message.
+ * Anything malformed is kept as it is, so `bannerActions` refuses it.
+ */
+export function redactBannerActions(
+	value: unknown,
+	redact: (value: string) => string,
+): unknown {
+	if (!Array.isArray(value)) return value;
+	return value.map((item) => {
+		if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+		const out: Record<string, unknown> = { ...(item as Record<string, unknown>) };
+		for (const field of ['id', 'label', 'message'])
+			if (typeof out[field] === 'string') out[field] = redact(out[field] as string);
+		return out;
+	});
+}
+
 /** The summary: one line of at most 2 KiB. */
 export function bannerSummary(value: unknown): string {
 	if (typeof value !== 'string')
