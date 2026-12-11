@@ -9,6 +9,7 @@ import type {
   FileViewerGateway,
 } from '../../types/fileViewer'
 import { FileSaveConflictError, toGitFileDiff } from '../../types/fileViewer'
+import { decodeFileText, type FileTextContent, withByteOrderMark } from './textEncoding'
 
 const MAX_READ_BYTES = 128 * 1024 * 1024
 const RANGE_BYTES = 1024 * 1024
@@ -97,11 +98,11 @@ export function createServerFileGateway(options: Readonly<{
       return () => watchListeners.delete(listener)
     },
     readFileBytes: readBytes,
-    async readFileText(path: string): Promise<string> {
+    async readFileText(path: string): Promise<FileTextContent> {
       const info = await options.client.getCapabilities(relative(path), options.projectId)
       if (info.size > MAX_READ_BYTES) throw new RangeError('file is too large for an in-memory text read')
       const bytes = await readBytes(path, { offset: 0, length: info.size })
-      return new TextDecoder().decode(base64ToBytes(bytes.base64))
+      return decodeFileText(base64ToBytes(bytes.base64))
     },
     async readFileTextWindow(path: string, range: FileRangeRequest): Promise<FileTextWindow> {
       const bytes = await readBytes(path, range)
@@ -112,7 +113,7 @@ export function createServerFileGateway(options: Readonly<{
     async saveFile(path: string, payload: FileSavePayload, base?: FileSaveBase): Promise<FileInfo> {
       if (payload.kind !== 'text') throw new Error('Server-backed binary saves are not available yet.')
       const session = await options.client.openFile(relative(path), options.projectId)
-      throwIfRefused(await options.client.editSession(session.sessionId, payload.text))
+      throwIfRefused(await options.client.editSession(session.sessionId, withByteOrderMark(payload.text, payload.byteOrderMark)))
       const saved = await options.client.saveSession(session.sessionId, undefined, undefined, base)
       if (isRefused(saved)) {
         // The panel keeps the draft and sends it whole with the next save, so the

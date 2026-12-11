@@ -206,3 +206,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0196](./0196-a-session-owns-its-permission-policy.md) | A session owns its permission policy | accepted, supersedes ADR-0005 in part | 2026-12-11 |
 | [0197](./0197-an-mdx-preview-reaches-outside-only-on-a-gesture-made-in-it.md) | An MDX preview reaches outside Terminay only on a gesture made in it | accepted | 2026-12-11 |
 | [0198](./0198-a-projects-own-typescript-runs-only-after-an-opt-in.md) | A project's own TypeScript runs only after an opt-in outside the project | accepted, supersedes ADR-0019 in part | 2026-12-11 |
+| [0199](./0199-the-file-viewer-edits-only-strict-utf-8-and-keeps-a-bom-out-of-band.md) | The file viewer edits only strict UTF-8 and keeps a BOM out of band | accepted | 2026-12-11 |
