@@ -204,3 +204,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0194](./0194-the-server-owns-a-delegated-cgroup-and-terminals-run-below-it.md) | The server owns a delegated control group and its workload runs below it | accepted | 2026-12-10 |
 | [0195](./0195-a-server-file-save-checks-the-disk-it-replaces.md) | A server file save checks the disk it replaces | accepted | 2026-12-10 |
 | [0196](./0196-a-session-owns-its-permission-policy.md) | A session owns its permission policy | accepted, supersedes ADR-0005 in part | 2026-12-11 |
+| [0197](./0197-an-mdx-preview-reaches-outside-only-on-a-gesture-made-in-it.md) | An MDX preview reaches outside Terminay only on a gesture made in it | accepted | 2026-12-11 |
