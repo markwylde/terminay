@@ -110,6 +110,16 @@ export function discoverWorkspaces(root) {
   return workspaces;
 }
 
+// Drops `/* … */` blocks and whole-line `#` and `//` comments, so a test
+// named only in a comment of a workflow step or runner is not counted as run.
+export function stripComments(text) {
+  return text
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .split('\n')
+    .filter((line) => !/^\s*(?:#|\/\/)/.test(line))
+    .join('\n');
+}
+
 function globToRegExp(pattern) {
   const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*');
   return new RegExp(`^${escaped}$`);
@@ -153,7 +163,9 @@ export function findReachedScriptTests(root) {
     if (typeof command === 'string') scan(command, pkg, pkg.directory);
   };
 
-  function scan(text, pkg, fileDirectory) {
+  function scan(source, pkg, fileDirectory) {
+    // A test named only in a comment is not run.
+    const text = stripComments(source);
     for (const match of text.matchAll(/\bnpm[ \t]+(?:run(?:-script)?|test)\b((?:[ \t]+[^\s&|;'"`)]+)*)/g)) {
       const words = match[0].trim().split(/[ \t]+/).slice(1);
       const args = words[0] === 'test' ? ['test', ...words.slice(1)] : words.slice(1);

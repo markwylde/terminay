@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
 	DirectoryBuiltInExtensionArtifactSource,
-	validateMaterializedExtension,
+	hashMaterializedExtension,
 } from '../packages/server-core/dist/extensions/index.js';
 
 const expected = [
@@ -92,7 +92,7 @@ export async function verifyBuiltInExtensionArtifacts(root) {
 			// release tree changed after staging fails before it ships.
 			const staging = join(temporary, artifact.extensionId);
 			await source.materialize(artifact, staging);
-			const validated = await validateMaterializedExtension(staging, artifact);
+			const validated = await hashMaterializedExtension(staging);
 			if (
 				validated.inventoryHash !== artifact.inventoryHash ||
 				validated.lockHash !== artifact.lockHash

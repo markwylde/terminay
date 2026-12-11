@@ -45,10 +45,11 @@ test('the walk follows npm scripts, workspaces, turbo tasks, globs and runner fi
         'test:a': 'node --test scripts/a.test.mjs scripts/glob-*.test.mjs',
         'test:second': 'node --test scripts/sub/second.test.mjs',
         'test:unused': 'node --test scripts/unused.test.mjs',
+        'test:commented': 'echo # scripts/comment-only.test.mjs',
       },
     }),
     'packages/x/package.json': JSON.stringify({ name: 'x', scripts: { 'test:ci': 'node --test ../../scripts/from-workspace.test.mjs' } }),
-    '.gitea/workflows/ci.yml': 'on:\n  pull_request:\njobs:\n  a:\n    steps:\n      - run: |\n          npm run test:ci\n          npm run test:second\n          sh scripts/runner.sh\n          docker build --file Dockerfile.check .\n',
+    '.gitea/workflows/ci.yml': 'on:\n  pull_request:\njobs:\n  a:\n    steps:\n      - run: |\n          npm run test:ci\n          npm run test:second\n          # node --test scripts/comment-only.test.mjs\n          sh scripts/runner.sh\n          docker build --file Dockerfile.check .\n',
     '.gitea/workflows/release.yml': 'on:\n  push:\njobs:\n  a:\n    steps:\n      - run: node --test scripts/release-only.test.mjs\n',
     'scripts/runner.sh': 'node --test "$(dirname "$0")/nested.mjs"\nsh "$repo_dir/scripts/deeper.sh"\n',
     'scripts/deeper.sh': 'node --test scripts/from-deeper.test.mjs\n',
@@ -56,12 +57,13 @@ test('the walk follows npm scripts, workspaces, turbo tasks, globs and runner fi
     'scripts/sub/second.test.mjs': '',
     'scripts/from-deeper.test.mjs': '',
     'scripts/from-dockerfile.test.mjs': '',
-    'scripts/nested.mjs': "spawn('node', ['--test', 'scripts/from-runner.test.mjs']);\n",
+    'scripts/nested.mjs': "// scripts/comment-only.test.mjs fails when...\n/* scripts/comment-only.test.mjs */\nspawn('node', ['--test', 'scripts/from-runner.test.mjs']);\n",
     'scripts/a.test.mjs': '',
     'scripts/glob-1.test.mjs': '',
     'scripts/from-workspace.test.mjs': '',
     'scripts/from-runner.test.mjs': '',
     'scripts/unused.test.mjs': '',
+    'scripts/comment-only.test.mjs': '',
     'scripts/release-only.test.mjs': '',
   });
   t.after(() => rmSync(directory, { recursive: true, force: true }));
@@ -75,7 +77,7 @@ test('the walk follows npm scripts, workspaces, turbo tasks, globs and runner fi
     'scripts/sub/second.test.mjs',
   ]);
   const result = checkScriptTestReachability(directory);
-  assert.deepEqual(result.unreached, ['scripts/release-only.test.mjs', 'scripts/unused.test.mjs']);
+  assert.deepEqual(result.unreached, ['scripts/comment-only.test.mjs', 'scripts/release-only.test.mjs', 'scripts/unused.test.mjs']);
 });
 
 test('quarantine entries need a reason, an existing file, and a file CI does not already run', (t) => {

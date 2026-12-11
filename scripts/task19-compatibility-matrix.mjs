@@ -38,7 +38,7 @@ const featureRows = [
 		// by the MCP control and stdio suites that still exist.
 		spec: 'openspec/specs/mcp-server/spec.md',
 		evidence: [
-			'scripts/task9-mcp-control-environment.test.mjs',
+			'scripts/trusted-ipc-sender.test.mjs',
 			'packages/responsive-ui/test/ui.test.mjs',
 			'scripts/mcp-stdio.test.mjs',
 			'extensions/builtin-agents/test/mcp-install-providers.test.mjs',

@@ -134,6 +134,12 @@ test('native dialogs remain limited to reviewed close, picker, and diagnostics s
 	for (const options of saves) {
 		assert.match(options, /defaultPath: path\.basename\(action\.filename\),/u);
 	}
+	// Server UI windows save downloads through serverUiHost.ts; the renderer
+	// names the file there too, never the folder.
+	const host = await read('electron/serverUiHost.ts');
+	const hostSaves = [...host.matchAll(/dialog\.showSaveDialog\([\s\S]*?defaultPath: ([\s\S]*?),\n\t*properties:/gu)].map((match) => match[1]);
+	assert.ok(hostSaves.length > 0, 'the server UI host save dialog is scanned');
+	for (const defaultPath of hostSaves) assert.match(defaultPath, /path\.basename\(suggestedName\)/u);
 	// The one synchronous message box keeps Settings' unsaved-edit confirmation.
 	assert.equal(calls.filter((name) => name === 'showMessageBoxSync').length, 1);
 	assert.match(main, /will-prevent-unload[\s\S]{0,300}dialog\.showMessageBoxSync\(window,/u);
