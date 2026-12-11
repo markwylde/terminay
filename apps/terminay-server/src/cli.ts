@@ -1466,9 +1466,9 @@ async function createServerComposition(
 				);
 			},
 			stop: () => {
+				worktreeCapture.close();
 				// Ends the on-device Parakeet child, as the embedded host does.
 				parakeetProvider.stop();
-				worktreeCapture.close();
 			},
 		},
 		automations: { repository: automations, runLog: automationRuns },
