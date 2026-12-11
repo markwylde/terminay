@@ -86,6 +86,41 @@ socket.on('data', (chunk) => {
 socket.on('error', (error) => { console.error(error.message); process.exit(2); });
 `;
 
+/** Sends one terminal-management operation with the parameters in a file,
+ * naming its own terminal when the parameters say `terminal: "self"`, and
+ * reports the outcome. */
+const TERMINAL_SCRIPT = `
+import { readFileSync } from 'node:fs';
+import { connect } from 'node:net';
+const [op, tag, paramsFile] = process.argv.slice(2);
+const params = JSON.parse(readFileSync(paramsFile, 'utf8'));
+const socket = connect(process.env.TERMINAY_CONTROL_SOCKET);
+let buffer = '';
+let next = 0;
+const send = (operation, body) =>
+	socket.write(JSON.stringify({ id: 'mcp-' + ++next, token: process.env.TERMINAY_CONTROL_TOKEN, version: 1, op: operation, params: body }) + '\\n');
+socket.on('connect', () => {
+	if (params.terminal === 'self') send('list_terminals', {});
+	else send(op, params);
+});
+socket.on('data', (chunk) => {
+	buffer += chunk;
+	let end;
+	while ((end = buffer.indexOf('\\n')) >= 0) {
+		const response = JSON.parse(buffer.slice(0, end));
+		buffer = buffer.slice(end + 1);
+		if (response.id === 'mcp-1' && params.terminal === 'self') {
+			params.terminal = response.result.terminals.find((row) => row.self).terminal;
+			send(op, params);
+			continue;
+		}
+		console.log(['RESULT', op, tag, response.ok ? 'ok' : response.error.code].join(' '));
+		socket.end();
+	}
+});
+socket.on('error', (error) => { console.error(error.message); process.exit(2); });
+`;
+
 const PHONE = { x: 40, y: 40, width: 390, height: 740 } as const;
 
 const strip = (page: Page): Locator =>
@@ -341,6 +376,79 @@ test('the approval prompt sits at the bottom of the calling terminal pane, below
 	await strip(mainWindow).getByRole('button', { name: 'Decline' }).click();
 	await expect(rows(mainWindow)).toContainText(
 		'RESULT create_automation PhoneBottom permission_declined',
+	);
+});
+
+/** A detail row in the open prompt: its label and value side by side. */
+const detail = (page: Page, label: string): Locator =>
+	strip(page)
+		.locator('.terminal-mcp-approval-details > div')
+		.filter({ has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) })
+		.locator('dd');
+
+test('terminal-management prompts state the keys a write presses and where a terminal opens (#1017)', async ({
+	mainWindow,
+	appHarness,
+	userDataDir,
+}, testInfo) => {
+	test.setTimeout(120_000);
+	const script = path.join(userDataDir, 'mcp-terminal-details-e2e.mjs');
+	await writeFile(script, TERMINAL_SCRIPT);
+	const send = async (op: string, tag: string, params: object) => {
+		const file = path.join(userDataDir, `mcp-terminal-details-${tag}.json`);
+		await writeFile(file, JSON.stringify(params));
+		await submitTerminalCommand(
+			mainWindow,
+			`'${process.execPath}' '${script}' ${op} ${tag} '${file}'`,
+			activeTerminalPanel(mainWindow),
+		);
+	};
+
+	const settings = await appHarness.openSettingsWindow({
+		page: mainWindow,
+		sectionId: 'terminay-mcp',
+	});
+	await pickOption(settingsChoice(settings, 'Full terminal management'), 'ask');
+	await expect(settings.getByText('Saved', { exact: true })).toBeVisible();
+	await settings.close();
+	await mainWindow.bringToFront();
+
+	// A write that presses Enter says so, next to Submit No.
+	await send('write_terminal', 'keyed', {
+		terminal: 'self',
+		text: 'echo typed-by-agent',
+		keys: ['Enter'],
+	});
+	// Even collapsed, the prompt says the write presses Enter.
+	await expect(strip(mainWindow)).toContainText(', then press Enter');
+	await strip(mainWindow).getByRole('button', { name: 'Show details' }).click();
+	await expect(detail(mainWindow, 'Text')).toHaveText('echo typed-by-agent');
+	await expect(detail(mainWindow, 'Keys')).toHaveText('Enter');
+	await expect(detail(mainWindow, 'Submit')).toHaveText('No');
+	await mainWindow.screenshot({
+		path: testInfo.outputPath('write-terminal-prompt-keys.png'),
+	});
+	await strip(mainWindow).getByRole('button', { name: 'Decline' }).click();
+	await expect(rows(mainWindow)).toContainText(
+		'RESULT write_terminal keyed permission_declined',
+	);
+
+	// Opening a terminal names the shell profile and the project it opens in.
+	await send('open_terminal', 'opened', {
+		name: 'Builds',
+		shell_profile: 'zsh-login',
+	});
+	await expect(strip(mainWindow)).toContainText('wants to open a new terminal');
+	await strip(mainWindow).getByRole('button', { name: 'Show details' }).click();
+	await expect(detail(mainWindow, 'Name')).toHaveText('Builds');
+	await expect(detail(mainWindow, 'Shell profile')).toHaveText('zsh-login');
+	await expect(detail(mainWindow, 'Project')).not.toBeEmpty();
+	await mainWindow.screenshot({
+		path: testInfo.outputPath('open-terminal-prompt-profile-project.png'),
+	});
+	await strip(mainWindow).getByRole('button', { name: 'Decline' }).click();
+	await expect(rows(mainWindow)).toContainText(
+		'RESULT open_terminal opened permission_declined',
 	);
 });
 
