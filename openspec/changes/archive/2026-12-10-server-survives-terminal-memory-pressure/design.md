@@ -231,7 +231,7 @@ The incident's pressure came from local e2e runs and from test servers, so the r
 
 ## Evidence
 
-[`openspec/adr/evidence/server-resource-isolation-spikes.md`](../../adr/evidence/server-resource-isolation-spikes.md) records:
+[`openspec/adr/evidence/server-resource-isolation-spikes.md`](../../../adr/evidence/server-resource-isolation-spikes.md) records:
 - **Spike 1:** delegation, the files chowned to the service user, `DelegateSubgroup` placement, score inheritance with raising allowed and lowering below the floor denied, and a group OOM with the main process surviving.
 - **Spike 2:** a restart with leftover processes.
 - **Host proof (task 5.2):** the built server under the exact unit directives, an upgrade of a non-delegated unit with live holders, a memory hog in a terminal, and a user-scope unit.
