@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import {
+	BOT_BANNER_CONTENT_BYTES,
 	BOT_BANNER_GUIDE,
 	BOT_OPAQUE_ATTACHMENT_MIME,
 	type BotBackgroundWait,
@@ -10,6 +11,7 @@ import {
 	isBotAudioMime,
 	isBotVideoMime,
 } from '@terminay/protocol';
+import { bannerData, redactBannerActions, redactBannerJson } from './banner.js';
 import { executionAttachmentPath, readBotAttachment } from './images.js';
 
 /** A `banner_get` slice: leaves room in the 8 KiB response for the envelope. */
@@ -299,6 +301,24 @@ function withBackgroundWait<T extends object>(
 }
 export class BotExecutionRuntime {
 	private secrets = new Map<string, { botId: string; token: string }>();
+	/**
+	 * One redactor for a banner write. A sign-in that cannot be read refuses
+	 * the write, in a banner write's own words.
+	 */
+	private async bannerRedactor(
+		botId: string,
+	): Promise<{ redact(value: string): string; release(): void }> {
+		try {
+			return await this.service.openRedactor(botId);
+		} catch (error) {
+			if (error instanceof BotError && error.code === 'unavailable')
+				throw new BotError(
+					'unavailable',
+					'Unable to safely store the banner with the current sign-in',
+				);
+			throw error;
+		}
+	}
 	/** Hold a secret injected into an execution, so diagnostics redact it.
 	 * `key` lets one execution hold more than one (ADR-0100). */
 	bindSecret(id: string, token: string, key = id): () => void {
@@ -1277,59 +1297,88 @@ export class BotExecutionRuntime {
 			case 'banner_data':
 			case 'banner_clear':
 				result = await this.serialize(source.botId, async () => {
-					const key = text(a.key, 128, 'idempotency key');
 					// An execution stopped while this waited behind another write
-					// writes nothing.
+					// takes no lease and writes nothing.
 					this.current(id);
-					if (name === 'banner_clear')
-						return this.service.banners.clear(source.botId, a.revision, key);
-					if (name === 'banner_data')
-						return this.service.banners.data(
+					if (typeof a.key !== 'string')
+						throw new BotError('validation', 'invalid idempotency key');
+					// Every string the banner stores or answers with is redacted
+					// first, so no injected token reaches banner.json or a client.
+					const redactor = await this.bannerRedactor(source.botId);
+					try {
+						// Nor does one stopped while the sign-in was read.
+						this.current(id);
+						const redact = redactor.redact;
+						const key = text(redact(a.key), 128, 'idempotency key');
+						const summary =
+							typeof a.summary === 'string' ? redact(a.summary) : a.summary;
+						// Checked as JSON first, so what is walked is plain, bounded data.
+						const data = Object.hasOwn(a, 'data')
+							? {
+									data:
+										a.data === undefined
+											? undefined
+											: redactBannerJson(bannerData(a.data), redact),
+								}
+							: {};
+						if (name === 'banner_clear')
+							return this.service.banners.clear(source.botId, a.revision, key);
+						if (name === 'banner_data')
+							return this.service.banners.data(
+								source.botId,
+								{ ...data, ...(summary === undefined ? {} : { summary }) },
+								a.revision,
+								key,
+							);
+						const request = {
+							summary: summary as string,
+							...data,
+							...(a.actions === undefined
+								? {}
+								: { actions: redactBannerActions(a.actions, redact) }),
+							source: text(a.path, 4096, 'path'),
+						};
+						// A retry is answered before the file is read again.
+						const replayed = this.service.banners.replaySet(
 							source.botId,
-							{
-								...(Object.hasOwn(a, 'data') ? { data: a.data } : {}),
-								...(a.summary === undefined ? {} : { summary: a.summary }),
-							},
+							request,
 							a.revision,
 							key,
 						);
-					const request = {
-						summary: a.summary as string,
-						...(Object.hasOwn(a, 'data') ? { data: a.data } : {}),
-						...(a.actions === undefined ? {} : { actions: a.actions }),
-						source: text(a.path, 4096, 'path'),
-					};
-					// A retry is answered before the file is read again.
-					const replayed = this.service.banners.replaySet(
-						source.botId,
-						request,
-						a.revision,
-						key,
-					);
-					if (replayed) return replayed;
-					const file = await readBotAttachment(
-						await this.driver(),
-						this.serverId,
-						source.botId,
-						a.path,
-						'The banner page',
-						signal,
-					);
-					let content: string;
-					try {
-						content = new TextDecoder('utf-8', { fatal: true }).decode(
-							file.bytes,
+						if (replayed) return replayed;
+						const file = await readBotAttachment(
+							await this.driver(),
+							this.serverId,
+							source.botId,
+							a.path,
+							'The banner page',
+							signal,
 						);
-					} catch {
-						throw new BotError('validation', 'The banner page is not UTF-8 text');
+						// Checked before decoding, so an oversized file is refused
+						// whatever it holds and is never expanded by redaction.
+						if (file.bytes.length > BOT_BANNER_CONTENT_BYTES)
+							throw new BotError(
+								'validation',
+								`The page is over ${BOT_BANNER_CONTENT_BYTES} bytes`,
+							);
+						let content: string;
+						try {
+							content = new TextDecoder('utf-8', { fatal: true }).decode(
+								file.bytes,
+							);
+						} catch {
+							throw new BotError('validation', 'The banner page is not UTF-8 text');
+						}
+						this.current(id);
+						return this.service.banners.set(
+							source.botId,
+							{ ...request, content: redact(content) },
+							a.revision,
+							key,
+						);
+					} finally {
+						redactor.release();
 					}
-					this.current(id);
-					return this.service.banners.set(
-						source.botId,
-						{ ...request, content },
-						a.revision,
-						key,
-					);
 				});
 				break;
 			case 'sessions_list': {

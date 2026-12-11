@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -15,6 +15,7 @@ import {
 	BotExecutionRuntime,
 } from '../dist/botService/runtime.js';
 import { BotSessionStore } from '../dist/botService/sessions.js';
+import { BotError } from '../dist/botService/store.js';
 import {
 	BOT_BANNER_GUIDE,
 	BOT_BANNER_KIT_CLASSES,
@@ -26,6 +27,8 @@ import { runtime as botRuntime, until } from './fixtures/bot-test-runtime.mjs';
 const bot = 'abc123def456';
 const page = '<!doctype html><p>Next train 07:42</p>';
 const KiB = 1024;
+/** A token value Terminay injected into the bot, which nothing may store. */
+const SECRET = 'sk-live-0123456789abcdef';
 
 function stores(t) {
 	const root = mkdtempSync(join(tmpdir(), 'bot-banner-'));
@@ -237,8 +240,20 @@ function runtimeSetup(t) {
 		sessions,
 		now: () => Date.now(),
 		queue: { promote: () => true, active: () => [] },
-		redactMessage: async (_bot, text) => text,
+		redactMessage: async (_bot, text) => text.split(SECRET).join('[redacted]'),
+		// As BotService.openRedactor: execution secrets, then the bot's lease.
+		openRedactor: async (botId) => {
+			leases.acquired++;
+			await leases.before?.();
+			if (leases.refuse)
+				throw new BotError('unavailable', "Unable to safely read this bot's content with its current sign-in");
+			return {
+				redact: (text) => runtime.sanitizeSecrets(botId, text).split(leases.token).join('[redacted]'),
+				release: () => leases.released++,
+			};
+		},
 	};
+	const leases = { acquired: 0, released: 0, refuse: false, before: undefined, token: SECRET };
 	const runtime = new BotExecutionRuntime(service, async () => driver, 'server');
 	const create = () => {
 		const message = s.messages.post(bot, 'user', 'go', null, Math.random().toString());
@@ -258,7 +273,7 @@ function runtimeSetup(t) {
 		sessions.patch(record.id, { state: 'running' });
 		return sessions.get(record.id);
 	};
-	return { ...s, runtime, files, create, sessions };
+	return { ...s, runtime, files, create, sessions, leases };
 }
 
 test('the banner tools are offered', () => {
@@ -780,4 +795,190 @@ test('a banner action that names another bot hands nothing over to it', async (t
 		key: 'banner-mention',
 	});
 	assert.equal(s.messages.get(b.id, messageId).mentions, undefined);
+});
+
+test('banner_set and banner_data redact injected token values before storing the banner (#1018)', async (t) => {
+	const r = runtimeSetup(t);
+	const me = r.create();
+	const leaked = `<!doctype html><pre>FAKE_KEY=${SECRET}</pre>`;
+	r.files.set('/tmp/banner.html', Buffer.from(leaked));
+	const args = {
+		path: '/tmp/banner.html',
+		summary: `key ${SECRET}`,
+		revision: 0,
+		key: `set-${SECRET}`,
+		data: { env: { FAKE_KEY: SECRET }, list: [SECRET, 1], [SECRET]: true },
+		actions: [
+			{ id: 'rotate', label: `Rotate ${SECRET}`, message: `Rotate ${SECRET} now` },
+		],
+	};
+	const first = await r.runtime.call(me.id, 'banner_set', args);
+	assert.equal(first.revision, 1);
+	const stored = r.banners.get(bot).banner;
+	assert.equal(stored.content, '<!doctype html><pre>FAKE_KEY=[redacted]</pre>');
+	assert.equal(stored.summary, 'key [redacted]');
+	assert.deepEqual(stored.data, {
+		env: { FAKE_KEY: '[redacted]' },
+		list: ['[redacted]', 1],
+		'[redacted]': true,
+	});
+	assert.deepEqual(stored.actions, [
+		{ id: 'rotate', label: 'Rotate [redacted]', message: 'Rotate [redacted] now' },
+	]);
+	// A retry with the same arguments is still answered from its key.
+	r.files.delete('/tmp/banner.html');
+	assert.deepEqual(await r.runtime.call(me.id, 'banner_set', args), first);
+	await assert.rejects(
+		r.runtime.call(me.id, 'banner_set', { ...args, summary: 'other' }),
+		(e) => e.code === 'conflict',
+	);
+
+	await r.runtime.call(me.id, 'banner_data', {
+		data: { token: SECRET },
+		summary: `now ${SECRET}`,
+		revision: 1,
+		key: `data-${SECRET}`,
+	});
+	const changed = r.banners.get(bot).banner;
+	assert.deepEqual(changed.data, { token: '[redacted]' });
+	assert.equal(changed.summary, 'now [redacted]');
+	const overview = await r.runtime.call(me.id, 'banner_get', {});
+	assert.ok(!JSON.stringify(overview).includes(SECRET), 'banner_get shows no token');
+	const file = () => readFileSync(join(r.root, 'messages', bot, 'banner.json'), 'utf8');
+	assert.ok(!file().includes(SECRET), 'banner.json holds no token value');
+	for (const part of ['content', 'data', 'summary'])
+		assert.ok(
+			!JSON.stringify(await r.runtime.call(me.id, 'banner_get', { part })).includes(SECRET),
+			`banner_get ${part} shows no token`,
+		);
+	assert.ok(
+		!JSON.stringify(await r.runtime.call(me.id, 'banner_get', { actionId: 'rotate' })).includes(SECRET),
+		'banner_get of an action shows no token',
+	);
+	assert.deepEqual(
+		await r.runtime.call(me.id, 'banner_clear', { revision: 2, key: `clear-${SECRET}` }),
+		{ revision: 3, contentRevision: 1, cleared: true },
+	);
+	assert.ok(!file().includes(SECRET), 'a cleared banner keeps no token in its keys');
+	// Five writes (set, retry, refused retry, data, clear): one lease each, all released.
+	assert.equal(r.leases.acquired, 5);
+	assert.equal(r.leases.released, 5);
+});
+
+test('a banner page over the cap is refused before it is decoded or redacted', async (t) => {
+	const r = runtimeSetup(t);
+	const me = r.create();
+	r.files.set('/tmp/big.html', Buffer.alloc(256 * KiB + 1, 0xff));
+	await assert.rejects(
+		r.runtime.call(me.id, 'banner_set', { path: '/tmp/big.html', summary: 's', revision: 0, key: 'a' }),
+		(e) => e.code === 'validation' && /over \d+ bytes/.test(e.message),
+	);
+	assert.deepEqual(r.banners.get(bot), { banner: null, revision: 0 });
+});
+
+test('a stopped execution queued behind a banner write takes no lease', async (t) => {
+	const r = runtimeSetup(t);
+	const me = r.create();
+	r.runtime.revoke(me.id);
+	await assert.rejects(
+		r.runtime.call(me.id, 'banner_data', { summary: 'x', revision: 0, key: 'a' }),
+		(e) => e.code === 'forbidden',
+	);
+	assert.equal(r.leases.acquired, 0);
+});
+
+test('a banner action whose id is an injected token is refused without storing it', async (t) => {
+	const r = runtimeSetup(t);
+	const me = r.create();
+	r.leases.token = 'tok_0123456789';
+	r.files.set('/tmp/banner.html', Buffer.from(page));
+	await assert.rejects(
+		r.runtime.call(me.id, 'banner_set', {
+			path: '/tmp/banner.html',
+			summary: 's',
+			revision: 0,
+			key: 'a',
+			actions: [{ id: 'tok_0123456789', label: 'Go', message: 'go' }],
+		}),
+		(e) => e.code === 'validation' && !e.message.includes('tok_0123456789'),
+	);
+	assert.deepEqual(r.banners.get(bot), { banner: null, revision: 0 });
+	assert.equal(r.leases.acquired, 1);
+	assert.equal(r.leases.released, 1, 'a refused write releases its lease');
+});
+
+test('a secret bound to the execution is redacted from the banner', async (t) => {
+	const r = runtimeSetup(t);
+	const me = r.create();
+	const relay = 'relay-9f8e7d6c5b4a';
+	r.runtime.bindSecret(me.id, relay);
+	r.files.set('/tmp/banner.html', Buffer.from(`<p>${relay}</p>`));
+	await r.runtime.call(me.id, 'banner_set', {
+		path: '/tmp/banner.html',
+		summary: `relay ${relay}`,
+		revision: 0,
+		key: 'a',
+	});
+	const stored = r.banners.get(bot).banner;
+	assert.equal(stored.summary, 'relay [redacted]');
+	assert.equal(stored.content, '<p>[redacted]</p>');
+});
+
+test('banner writes are refused when the sign-in cannot be read to redact', async (t) => {
+	const r = runtimeSetup(t);
+	const me = r.create();
+	r.files.set('/tmp/banner.html', Buffer.from(page));
+	await r.runtime.call(me.id, 'banner_set', { path: '/tmp/banner.html', summary: 's', revision: 0, key: 'a' });
+	r.leases.refuse = true;
+	for (const [name, args] of [
+		['banner_set', { path: '/tmp/banner.html', summary: 't', revision: 1, key: 'b' }],
+		['banner_data', { summary: 't', revision: 1, key: 'c' }],
+		['banner_clear', { revision: 1, key: 'd' }],
+	])
+		await assert.rejects(
+			r.runtime.call(me.id, name, args),
+			(e) =>
+				e.code === 'unavailable' &&
+				e.message === 'Unable to safely store the banner with the current sign-in',
+			name,
+		);
+	const banner = r.banners.get(bot).banner;
+	assert.equal(banner.revision, 1);
+	assert.equal(banner.summary, 's');
+});
+
+test('an execution stopped while its banner write waits for redaction writes nothing', async (t) => {
+	const r = runtimeSetup(t);
+	const me = r.create();
+	r.files.set('/tmp/banner.html', Buffer.from(page));
+	await r.runtime.call(me.id, 'banner_set', { path: '/tmp/banner.html', summary: 's', revision: 0, key: 'a' });
+	let open;
+	const opened = new Promise((resolve) => {
+		r.leases.before = () => new Promise((go) => { open = go; resolve(); });
+	});
+	const write = r.runtime.call(me.id, 'banner_data', { summary: 'late', revision: 1, key: 'b' });
+	await opened;
+	r.runtime.revoke(me.id);
+	open();
+	await assert.rejects(write, (e) => e.code === 'forbidden');
+	assert.equal(r.banners.get(bot).banner.summary, 's');
+	assert.equal(r.leases.acquired, r.leases.released);
+});
+
+test('banner data is redacted without recursion, and a __proto__ key stays a key', async () => {
+	const { redactBannerJson } = await import('../dist/botService/banner.js');
+	const redact = (v) => v.split('k').join('[redacted]');
+	let deep = 'k';
+	for (let i = 0; i < 50_000; i++) deep = [deep];
+	let out = redactBannerJson(deep, redact);
+	for (let i = 0; i < 50_000; i++) out = out[0];
+	assert.equal(out, '[redacted]');
+	const parsed = JSON.parse('{"__proto__":{"k":1},"n":[true,null,2]}');
+	const copy = redactBannerJson(parsed, redact);
+	assert.equal(Object.getPrototypeOf(copy), Object.prototype);
+	assert.deepEqual(Object.keys(copy), ['__proto__', 'n']);
+	assert.deepEqual(JSON.parse(JSON.stringify(copy)), JSON.parse('{"__proto__":{"[redacted]":1},"n":[true,null,2]}'));
+	const bare = Object.create(null);
+	bare.value = 'k';
+	assert.deepEqual(redactBannerJson({ bare }, redact), { bare: { value: '[redacted]' } });
 });
