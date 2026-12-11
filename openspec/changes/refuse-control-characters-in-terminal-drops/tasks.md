@@ -13,5 +13,5 @@
 
 ## 4. Validation
 
-- [ ] 4.1 Build workspace dependencies (`npx turbo run build --filter=@terminay/protocol...`), then run `npm run lint`, `npx tsc --noEmit -p tsconfig.json`, bounded `node --test --test-force-exit --test-timeout=120000 --experimental-strip-types` over `scripts/terminal-drop-interaction.test.mjs`, `src/components/terminalDropInteraction.test.ts` and `scripts/spec-task-links.test.mjs`, and `openspec validate --all`; all pass.
-- [ ] 4.2 Run `npm run test:e2e` (Docker) for the terminal suite as validation; existing drop E2E still passes.
+- [x] 4.1 Build workspace dependencies (`npx turbo run build --filter=@terminay/protocol...`), then run `npm run lint`, `npx tsc --noEmit -p tsconfig.json`, bounded `node --test --test-force-exit --test-timeout=120000 --experimental-strip-types` over `scripts/terminal-drop-interaction.test.mjs`, `src/components/terminalDropInteraction.test.ts` and `scripts/spec-task-links.test.mjs`, and `openspec validate refuse-control-characters-in-terminal-drops --strict`; all pass (`openspec validate --all` also reports 18 failures in unrelated changes already on main).
+- [x] 4.2 Run `npm run test:e2e` (Docker) for the terminal suite as validation; existing drop E2E still passes.

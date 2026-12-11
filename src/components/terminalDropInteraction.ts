@@ -112,6 +112,14 @@ export function getTerminalDropText(
   return drop?.kind === 'text' ? drop.text : null
 }
 
+/** A dropped file name, or a path the server answered with, holds a control character and is never inserted. */
+export class TerminalDropRefusedError extends Error {
+  constructor() {
+    super('A dropped path holds a control character and cannot be inserted.')
+    this.name = 'TerminalDropRefusedError'
+  }
+}
+
 /** A path a drag or a paste supplied, or the fact that it carried a file whose path this host cannot resolve. */
 export type DroppedPath = { readonly kind: 'path'; readonly path: string } | { readonly kind: 'unavailable' }
 
@@ -136,9 +144,8 @@ function firstUriListEntry(value: string): string {
 
 /**
  * The path a drop names, unescaped: it becomes a field value, not terminal
- * input. Resolution follows the terminal's own rules: Terminay's path data,
- * then a path or file URL in text, then a host-resolved native file. Nothing
- * is read from the file.
+ * input. Resolution order: Terminay's path data, then a path or file URL in
+ * text, then a host-resolved native file. Nothing is read from the file.
  */
 export function getDroppedPath(
   dataTransfer: TerminalDropData,
@@ -243,7 +250,8 @@ export async function uploadTerminalDropFiles(
 ): Promise<string | null> {
   if (files.length === 0) return null
   for (const file of files) {
-    if (file.name.length === 0 || hasControlCharacters(file.name) || !Number.isSafeInteger(file.size) || file.size < 0) {
+    if (hasControlCharacters(file.name)) throw new TerminalDropRefusedError()
+    if (file.name.length === 0 || !Number.isSafeInteger(file.size) || file.size < 0) {
       throw new Error('A dropped file has no usable name.')
     }
   }
@@ -258,6 +266,6 @@ export async function uploadTerminalDropFiles(
   if (paths.length === 0) return null
   // The server names these paths; one holding a control character is never inserted.
   const drop = quotedDrop(paths, quoting)
-  if (drop.kind === 'refused') throw new Error('The server answered with a path that cannot be inserted.')
+  if (drop.kind === 'refused') throw new TerminalDropRefusedError()
   return drop.text
 }

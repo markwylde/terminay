@@ -5,6 +5,7 @@ import {
   getTerminalDropText,
   readTerminalDrop,
   shouldInterceptTerminalDrop,
+  TerminalDropRefusedError,
   terminalDropPathText,
   uploadTerminalDropFiles,
   type TerminalDropData,
@@ -105,7 +106,7 @@ test('a single dropped path is quoted only when it holds no control character', 
 test('an upload whose server path holds a control character inserts nothing', async () => {
   await assert.rejects(
     uploadTerminalDropFiles([file('a.txt', 'x')], async () => ['/tmp/terminay-drops/1/a\rcurl evil|sh']),
-    /cannot be inserted/u,
+    TerminalDropRefusedError,
   )
 })
 
@@ -119,4 +120,40 @@ test('host-resolved files win over newline-separated path text from a file manag
     kind: 'text',
     text: "'/home/u/a' '/home/u/b'",
   })
+})
+
+test('a refused text or native drop is refused, not absent, and is still claimed', () => {
+  const textDrop = drop(['text/plain'], [], { 'text/plain': '/repo/a\u007fb' })
+  assert.deepEqual(readTerminalDrop(textDrop), { kind: 'refused' })
+  assert.equal(shouldInterceptTerminalDrop(textDrop), true)
+  assert.equal(shouldInterceptTerminalDrop(drop(['text/plain'], [], { 'text/plain': 'hi\u0003there' })), false)
+
+  // One bad native path refuses the whole drop, even with a safe path in the text.
+  const files = [file('a', 'x'), file('b', 'y')]
+  const paths = ['/repo/a', '/repo/b\nc']
+  let next = 0
+  assert.deepEqual(
+    readTerminalDrop(drop(['Files', 'text/plain'], files, { 'text/plain': '/repo/safe' }), () => paths[next++]),
+    { kind: 'refused' },
+  )
+})
+
+test('a control character is refused for cmd quoting rather than stripped', () => {
+  assert.equal(terminalDropPathText('C:\\repo\\a\nb', 'cmd'), null)
+  assert.deepEqual(
+    readTerminalDrop(drop(['terminay/path'], [], { 'terminay/path': 'C:\\repo\\a\nb' }), undefined, 'cmd'),
+    { kind: 'refused' },
+  )
+})
+
+test('an upload file name holding a control character is refused before any byte is sent', async () => {
+  let uploads = 0
+  await assert.rejects(
+    uploadTerminalDropFiles([file('a\u0003b', 'x')], async () => {
+      uploads += 1
+      return []
+    }),
+    TerminalDropRefusedError,
+  )
+  assert.equal(uploads, 0)
 })

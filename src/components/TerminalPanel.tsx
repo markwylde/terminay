@@ -120,6 +120,7 @@ import {
 	escapeTerminalPathForShell,
 	readTerminalDrop,
 	shouldInterceptTerminalDrop,
+	TerminalDropRefusedError,
 	terminalDropPathText,
 	type TerminalDroppedFileSource,
 	type TerminalDroppedFileUploader,
@@ -991,7 +992,9 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 					console.error(`Terminal ${label} upload failed`, error);
 					writeFileUploadFailure(
 						label,
-						'the file could not be copied to the server',
+						error instanceof TerminalDropRefusedError
+							? REFUSED_DROP_REASON
+							: 'the file could not be copied to the server',
 					);
 				}
 				return null;

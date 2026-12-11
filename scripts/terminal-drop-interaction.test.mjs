@@ -149,6 +149,7 @@ test('every terminal drop is inserted as a bracketed paste, never as raw input',
     const start = panel.indexOf(`const ${name} = `)
     assert.notEqual(start, -1, `${name} not found`)
     const end = panel.indexOf('\n\t\t};\n', start)
+    assert.notEqual(end, -1, `${name} end not found`)
     return panel.slice(start, end)
   }
   for (const name of ['handleExplorerPathDrop', 'handleDrop']) {
@@ -163,4 +164,18 @@ test('a latched mobile modifier never applies to pasted or dropped text', () => 
     panel,
     /terminal\.onData\(\(data\) => \{[\s\S]{0,400}?if \(\s*!pastingClipboardText &&\s*hasTerminalMobileModifier\(modifiers\)/u,
   )
+})
+
+test('a refused terminal drop reports why and never falls through to an upload', () => {
+  const explorer = panel.slice(panel.indexOf('const handleExplorerPathDrop = '))
+  assert.match(
+    explorer,
+    /terminalDropPathText\([\s\S]{0,200}?if \(pathText === null\) \{\s*writeFileUploadFailure\('file drop', REFUSED_DROP_REASON\);\s*return;/u,
+  )
+  const drop = panel.slice(panel.indexOf('const handleDrop = '))
+  assert.match(
+    drop,
+    /if \(drop\?\.kind === 'refused'\) \{\s*writeFileUploadFailure\('file drop', REFUSED_DROP_REASON\);\s*return;\s*\}[\s\S]*?uploadFilesToTerminal\(/u,
+  )
+  assert.match(panel, /error instanceof TerminalDropRefusedError\s*\? REFUSED_DROP_REASON/u)
 })
