@@ -7,6 +7,8 @@
 - [x] 2.1 In `src/workspace/useWorkspaceViewController.ts`, make `applyViewRequest`'s `source` required. Refuse every op except `showHome` as `unavailable` when `source.serverId` is not `window.currentServerId()`, before any read or wait, and drop the per-op check in `openDesktop`. Verified: the reproduction tests and the existing `openDesktop` cross-server test pass.
 - [x] 2.2 Add tests for the other cases. A window whose every member but `currentServerId` throws shows that the refusal comes before any read. `currentServerId()` undefined refuses. `presentView` from another server is refused. `showHome` from another server, and `layout`/`arrange` from the shown server, are still served. Pass a source in the existing unsourced tests. Verified: they pass.
 
+- [x] 2.3 Carry the source check through the request: every wait, and the step after `closeTab`'s close and `openFile`'s open, refuses once the window no longer shows the server that asked. Verified: tests that switch the window's server mid-wait and mid-close are refused.
+
 ## 3. Check
 
 - [x] 3.1 Run `npm run lint`, `npx tsc --noEmit`, the bounded controller test run from 1.1, and `node --test --test-force-exit --test-timeout=120000 scripts/task16-app-feature-ownership.test.mjs`. Verified: all pass.

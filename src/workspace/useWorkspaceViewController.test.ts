@@ -409,3 +409,42 @@ test("the current server's layout request is served while the window shows Home"
 	const result = (await applyViewRequest(fake.window as any, { op: 'layout', params: {} } as any, { serverId: 'server-a' })) as { layout: { projectId: string } };
 	assert.equal(result.layout.projectId, 'proj');
 });
+
+test('a request waiting for its project is refused once the window switches to another server', async () => {
+	const fake = fakeWindow();
+	let server = 'server-a';
+	const window = { ...fake.window, currentServerId: () => server };
+	setTimeout(() => {
+		// The user switches this window to server B, which also has a project
+		// with this id.
+		server = 'server-b';
+		fake.held.add('late');
+	}, 40);
+	await assert.rejects(
+		// biome-ignore lint/suspicious/noExplicitAny: a structural test double.
+		applyViewRequest(window as any, focus as any, { serverId: 'server-a' }),
+		(error: { code?: string; message?: string }) => error.code === 'unavailable' && /another server/.test(error.message ?? ''),
+	);
+	assert.equal(fake.shown(), undefined);
+});
+
+test("a closed tab's layout is not described once the window has switched to another server", async () => {
+	const fake = desktopWindow();
+	let server = 'server-a';
+	const window = {
+		...fake.window,
+		currentServerId: () => server,
+		workspace: () => ({
+			viewApi: () => fake.api,
+			// The user is asked to confirm, and switches server meanwhile.
+			requestClosePanel: async () => {
+				server = 'server-b';
+			},
+		}),
+	};
+	await assert.rejects(
+		// biome-ignore lint/suspicious/noExplicitAny: a structural test double.
+		applyViewRequest(window as any, { op: 'closeTab', params: { tab: { sessionId: 'term' } } } as any, { serverId: 'server-a' }),
+		(error: { code?: string; message?: string }) => error.code === 'unavailable' && /another server/.test(error.message ?? ''),
+	);
+});

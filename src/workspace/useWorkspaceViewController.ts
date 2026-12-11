@@ -162,8 +162,13 @@ export async function applyViewRequest<Workspace extends WorkspaceViewWorkspace>
 			'unavailable',
 			"This window shows another server. Ask from a window showing the agent's server.",
 		);
+	// A request may wait for the window to render; if the window switches to
+	// another server meanwhile, every wait refuses rather than act on it.
+	const stillShown = OPS_FROM_ANY_SERVER.has(request.op)
+		? () => true
+		: () => window.currentServerId() === source.serverId;
 	try {
-		return await apply(window, request);
+		return await apply(window, request, stillShown);
 	} catch (error) {
 		if (error instanceof ViewRefusal) throw new WorkspaceViewRefusal(error.code, error.message);
 		throw error;
@@ -173,10 +178,16 @@ export async function applyViewRequest<Workspace extends WorkspaceViewWorkspace>
 async function apply<Workspace extends WorkspaceViewWorkspace>(
 	window: WorkspaceViewWindow<Workspace>,
 	request: WorkspaceViewRequest,
+	stillShown: () => boolean,
 ): Promise<JsonValue> {
 	const params = request.params;
 	const projectParam = typeof params.projectId === 'string' ? params.projectId : undefined;
-	const wait = boundedWait(Date.now() + OPERATION_WAIT_MS);
+	const wait = boundedWait(Date.now() + OPERATION_WAIT_MS, stillShown);
+	// After an await that is not a wait (a close the user may be asked to
+	// confirm, a file being opened), check again before describing anything.
+	const requireStillShown = () => {
+		if (!stillShown()) throw switchedServer();
+	};
 	switch (request.op) {
 		case 'layout': {
 			const projectId = projectParam ?? window.targetProjectId();
@@ -290,6 +301,7 @@ async function apply<Workspace extends WorkspaceViewWorkspace>(
 				throw new ViewRefusal('unavailable', 'That project is not open in this window.');
 			const path = typeof params.path === 'string' ? params.path : '';
 			const tab = await workspace.openFileTab(path);
+			requireStillShown();
 			if (tab === undefined)
 				throw new ViewRefusal('bad_request', "That path is not inside the project's folder.");
 			return { tab, layout: layoutOf(window, projectId, folderId) };
@@ -354,6 +366,7 @@ async function apply<Workspace extends WorkspaceViewWorkspace>(
 		case 'closeTab': {
 			const located = await locate(wait, window, projectParam, tabTarget(params.tab));
 			await located.workspace.requestClosePanel(located.panel.id);
+			requireStillShown();
 			return {
 				closed: located.api.getPanel(located.panel.id) === undefined,
 				layout: layoutOf(window, located.projectId, located.folderId),
@@ -388,12 +401,12 @@ async function locate<Workspace extends WorkspaceViewWorkspace>(
 			}
 		return undefined;
 	};
-	const found = find();
-	if (found !== undefined) return found;
 	try {
 		return await wait(find, 'No such tab is open in this window.', 'not_found');
 	} catch (error) {
-		if (projectId !== undefined) requireHeld(window, projectId);
+		// Only a tab that never turned up is explained by its project.
+		if (projectId !== undefined && error instanceof ViewRefusal && error.code === 'not_found')
+			requireHeld(window, projectId);
 		throw error;
 	}
 }
@@ -487,6 +500,12 @@ function position(value: JsonValue | undefined): ViewPosition {
 		: 'right';
 }
 
+const switchedServer = () =>
+	new ViewRefusal(
+		'unavailable',
+		"This window now shows another server. Ask from a window showing the agent's server.",
+	);
+
 /** Wait, briefly and boundedly, for this window to render what a request asked of it. */
 type ViewWait = <T>(
 	check: () => T | undefined,
@@ -494,8 +513,11 @@ type ViewWait = <T>(
 	code?: 'not_found' | 'unavailable',
 ) => Promise<T>;
 
-/** Waits of one operation: each is capped, and all share its deadline. */
-const boundedWait = (operationDeadline: number): ViewWait => <T,>(
+/**
+ * Waits of one operation: each is capped, all share its deadline, and each
+ * refuses once the window no longer shows the server that asked.
+ */
+const boundedWait = (operationDeadline: number, stillShown: () => boolean): ViewWait => <T,>(
 	check: () => T | undefined,
 	message: string,
 	code: 'not_found' | 'unavailable' = 'unavailable',
@@ -503,6 +525,10 @@ const boundedWait = (operationDeadline: number): ViewWait => <T,>(
 	return new Promise((resolve, reject) => {
 		const deadline = Math.min(Date.now() + RENDER_WAIT_MS, operationDeadline);
 		const attempt = () => {
+			if (!stillShown()) {
+				reject(switchedServer());
+				return;
+			}
 			let value: T | undefined;
 			try {
 				value = check();

@@ -2,7 +2,7 @@
 
 ### Requirement: A window applies view requests only from the server it shows
 
-A client window SHALL apply a view request only when it arrived on the connection to the server that window shows. It SHALL refuse a request from any other connection as `unavailable` at once, before it reads, waits for or changes anything, and the agent's tool SHALL fail with `renderer_unavailable`. A window that shows no server SHALL refuse every view request. Showing Home SHALL be served on any connection, because it names nothing in the shown server's workspace and returns nothing from it.
+A client window SHALL apply a view request only when it arrived on the connection to the server that window shows. It SHALL refuse a request from any other connection as `unavailable` at once, before it reads, waits for or changes anything, and the agent's tool SHALL fail with `renderer_unavailable`. A request that is waiting SHALL be refused once the window stops showing the server that asked. A window that shows no server SHALL refuse every view request. Showing Home SHALL be served on any connection, because it names nothing in the shown server's workspace and returns nothing from it.
 
 #### Scenario: Another server asks for the layout
 
@@ -18,6 +18,11 @@ A client window SHALL apply a view request only when it arrived on the connectio
 
 - **WHEN** an agent on attached server B calls `focus_tab` naming a project through a window showing server A
 - **THEN** the window refuses at once, without waiting for the project to arrive
+
+#### Scenario: The window switches server while a request waits
+
+- **WHEN** an agent on server A calls `focus_tab` naming a project still on its way, and the user switches the window to server B before it arrives
+- **THEN** the request is refused and nothing in server B's workspace is focused or described
 
 #### Scenario: Another server opens a workspace window
 
