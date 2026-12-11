@@ -2,9 +2,10 @@ import type { IncomingMessage } from 'node:http';
 import { get, type RequestOptions } from 'node:https';
 
 /**
- * The CLI talks to exactly one host family (github.com) over TLS and reads
- * bounded documents. `node:https` covers that without a client library, which
- * keeps the dependency an operator runs as root down to the QR renderer.
+ * The CLI talks to GitHub and the hosts GitHub redirects to (plus nodejs.org
+ * for a source build's runtime) over TLS and reads bounded documents.
+ * `node:https` covers that without a client library, which keeps the
+ * dependency an operator runs as root down to the QR renderer.
  */
 
 const USER_AGENT = 'terminay-cli';
@@ -21,13 +22,50 @@ export interface HttpResponse {
 	readonly body: string;
 }
 
-function headers(accept: string): Record<string, string> {
-	const value: Record<string, string> = { 'user-agent': USER_AGENT, accept };
-	// An authenticated request lifts the anonymous rate limit that an `npx`
-	// install on a busy network can otherwise hit.
+/** The only hosts `GITHUB_TOKEN` is meant for. */
+const GITHUB_TOKEN_HOSTS: ReadonlySet<string> = new Set([
+	'api.github.com',
+	'github.com',
+]);
+
+/** The only caller-supplied headers a request carries. */
+const FORWARDED_HEADERS: ReadonlySet<string> = new Set(['range']);
+
+/**
+ * The authorization value for a request, or undefined when it must go without.
+ *
+ * An authenticated request lifts the anonymous rate limit that an `npx`
+ * install on a busy network can otherwise hit, but the token is a GitHub
+ * credential: it goes only to GitHub's own hosts, and never on a hop reached by
+ * a redirect, whose target the answering server chose.
+ */
+export function githubTokenFor(
+	url: URL,
+	redirected: boolean,
+): string | undefined {
+	if (redirected) return undefined;
+	if (url.protocol !== 'https:') return undefined;
+	if (!GITHUB_TOKEN_HOSTS.has(url.hostname)) return undefined;
 	const token = process.env.GITHUB_TOKEN;
-	if (typeof token === 'string' && token.length > 0)
-		value.authorization = `Bearer ${token}`;
+	if (typeof token !== 'string' || token.length === 0) return undefined;
+	return `Bearer ${token}`;
+}
+
+function headers(
+	url: URL,
+	accept: string,
+	redirected: boolean,
+	extraHeaders: Readonly<Record<string, string>> | undefined,
+): Record<string, string> {
+	const value: Record<string, string> = { 'user-agent': USER_AGENT, accept };
+	// A caller may ask for a byte range and nothing else, so no credential of
+	// its own (authorization, cookie, …) can follow a redirect: the only
+	// authorization this client sends is the one `githubTokenFor` allows.
+	for (const [name, header] of Object.entries(extraHeaders ?? {}))
+		if (FORWARDED_HEADERS.has(name.toLowerCase()))
+			value[name.toLowerCase()] = header;
+	const authorization = githubTokenFor(url, redirected);
+	if (authorization !== undefined) value.authorization = authorization;
 	return value;
 }
 
@@ -37,14 +75,34 @@ export function openStream(
 	redirectsLeft: number = MAX_REDIRECTS,
 	extraHeaders?: Readonly<Record<string, string>>,
 ): Promise<IncomingMessage> {
+	return openHop(url, accept, redirectsLeft, extraHeaders, false);
+}
+
+function openHop(
+	url: string,
+	accept: string,
+	redirectsLeft: number,
+	extraHeaders: Readonly<Record<string, string>> | undefined,
+	redirected: boolean,
+): Promise<IncomingMessage> {
 	return new Promise((resolve, reject) => {
-		const parsed = new URL(url);
+		let parsed: URL;
+		try {
+			parsed = new URL(url);
+		} catch (error) {
+			reject(error);
+			return;
+		}
 		if (parsed.protocol !== 'https:') {
 			reject(new Error(`refusing a non-HTTPS download: ${url}`));
 			return;
 		}
+		// Credentials in a URL would become an `authorization: Basic` header,
+		// so they are dropped: no request carries authorization of its own.
+		parsed.username = '';
+		parsed.password = '';
 		const options: RequestOptions = {
-			headers: { ...headers(accept), ...extraHeaders },
+			headers: headers(parsed, accept, redirected, extraHeaders),
 		};
 		const request = get(parsed, options, (response) => {
 			const status = response.statusCode ?? 0;
@@ -61,15 +119,15 @@ export function openStream(
 					return;
 				}
 				// A redirect to a signed asset host must not carry the GitHub
-				// token onward, so the next hop is a fresh request.
-				resolve(
-					openStream(
-						new URL(location, parsed).toString(),
-						accept,
-						redirectsLeft - 1,
-						extraHeaders,
-					),
-				);
+				// token onward, so the next hop is marked as redirected.
+				let next: string;
+				try {
+					next = new URL(location, parsed).toString();
+				} catch (error) {
+					reject(error);
+					return;
+				}
+				resolve(openHop(next, accept, redirectsLeft - 1, extraHeaders, true));
 				return;
 			}
 			resolve(response);
