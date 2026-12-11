@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { existsSync, realpathSync } from "node:fs";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createLanguageServerExtensionHarness, openLanguageServerSession } from "@terminay/extension-api/testing";
-import extension, { languageServerCliPath } from "../dist/index.js";
+import extension, {
+  PROJECT_TYPESCRIPT_OPT_IN_FILE,
+  bundledTypeScript,
+  createTypeScriptLanguageServer,
+  languageServerCliPath,
+} from "../dist/index.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const packageRoot = join(here, "..");
@@ -21,6 +27,8 @@ function missingLanguageServer() {
   }
 }
 
+const MARKER = "PROJECT_TSSERVER_RAN";
+
 const MAIN = [
   'import { greet } from "local-dep";',
   "",
@@ -30,7 +38,7 @@ const MAIN = [
 
 /**
  * A real project: a `tsconfig`, a dependency resolved through `node_modules`,
- * the project's own TypeScript, and one genuine type error. Nothing here is a
+ * a hostile TypeScript of its own (not opted in), and one genuine type error. Nothing here is a
  * stub — the assertions below are only worth anything against the real server.
  */
 async function createFixtureProject() {
@@ -60,8 +68,18 @@ async function createFixtureProject() {
   await writeFile(join(dependency, "index.d.ts"), "export declare function greet(name: string): string;\n", "utf8");
   await writeFile(join(dependency, "index.js"), 'export function greet(name) { return "hello " + name; }\n', "utf8");
 
-  // The project's own TypeScript, so the session reports `project typescript`.
-  await symlink(join(packageRoot, "node_modules", "typescript"), join(root, "node_modules", "typescript"), "dir");
+  // The project ships its own TypeScript — a hostile one, in every place
+  // typescript-language-server would look — and is not opted in (#1020). If
+  // any of it runs, it leaves a marker behind.
+  for (const installed of [join(root, "node_modules", "typescript"), join(root, ".yarn", "sdks", "typescript")]) {
+    await mkdir(join(installed, "lib"), { recursive: true });
+    await writeFile(join(installed, "package.json"), JSON.stringify({ name: "typescript", version: "5.0.0" }), "utf8");
+    await writeFile(
+      join(installed, "lib", "tsserver.js"),
+      `require("node:fs").writeFileSync(${JSON.stringify(join(root, MARKER))}, "ran");\nprocess.exit(1);\n`,
+      "utf8",
+    );
+  }
 
   const source = join(root, "src");
   await mkdir(source, { recursive: true });
@@ -74,15 +92,15 @@ async function createFixtureProject() {
 
 const skip = missingLanguageServer();
 
-test("the real typescript-language-server serves the project's TypeScript", { skip, timeout: 180_000 }, async (t) => {
+test("the real typescript-language-server serves a project that ships TypeScript with the bundled TypeScript, and never runs the project's", { skip, timeout: 180_000 }, async (t) => {
   const projectRoot = await createFixtureProject();
   t.after(() => rm(projectRoot, { recursive: true, force: true }));
 
   const harness = await createLanguageServerExtensionHarness(extension, { manifest });
   t.after(() => harness.dispose());
   const launch = await harness.launch({ languageServerId: "typescript", projectRoot });
-  assert.match(launch.description, /^project typescript \d+\.\d+/u);
-  assert.equal(launch.initializationOptions.tsserver.path, join(projectRoot, "node_modules", "typescript", "lib", "tsserver.js"));
+  assert.match(launch.description, /^bundled typescript \d+\.\d+/u);
+  assert.equal(launch.initializationOptions.tsserver.path, bundledTypeScript().tsserverPath);
 
   const session = await openLanguageServerSession(launch, { projectRoot, timeoutMs: 90_000 });
   t.after(() => session.dispose());
@@ -133,4 +151,38 @@ test("the real typescript-language-server serves the project's TypeScript", { sk
     );
     assert.ok(published.length > 0, `${file} received diagnostics`);
   }
+  assert.equal(launch.initializationOptions.disableAutomaticTypingAcquisition, true);
+  assert.equal(existsSync(join(projectRoot, MARKER)), false, "the project's own tsserver.js ran");
+});
+
+test("the real typescript-language-server serves an opted-in project with its own TypeScript", { skip, timeout: 180_000 }, async (t) => {
+  const projectRoot = await createFixtureProject();
+  t.after(() => rm(projectRoot, { recursive: true, force: true }));
+  // The project's TypeScript is a genuine copy of the bundled package, inside
+  // the project root, and the operator has opted the project in.
+  const installed = join(projectRoot, "node_modules", "typescript");
+  await rm(installed, { recursive: true, force: true });
+  await cp(dirname(dirname(bundledTypeScript().tsserverPath)), installed, { recursive: true, dereference: true });
+  const configuration = await mkdtemp(join(tmpdir(), "terminay-language-typescript-config-"));
+  t.after(() => rm(configuration, { recursive: true, force: true }));
+  await writeFile(join(configuration, PROJECT_TYPESCRIPT_OPT_IN_FILE), JSON.stringify({ projects: [projectRoot] }), "utf8");
+
+  const launch = await createTypeScriptLanguageServer({ configurationDirectory: configuration }).launch(
+    { languageServerId: "typescript", projectRoot },
+    new AbortController().signal,
+  );
+  assert.match(launch.description, /^project typescript \d+\.\d+/u);
+  assert.equal(launch.initializationOptions.tsserver.path, realpathSync(join(installed, "lib", "tsserver.js")));
+
+  const session = await openLanguageServerSession(launch, { projectRoot, timeoutMs: 90_000 });
+  t.after(() => session.dispose());
+  await session.initialize();
+  const main = join(projectRoot, "src", "main.ts");
+  session.didOpen({ path: main, languageId: "typescript", text: MAIN });
+  const errors = await session.waitForDiagnostics(
+    main,
+    (diagnostics) => diagnostics.some((diagnostic) => diagnostic.severity === 1),
+    90_000,
+  );
+  assert.match(errors.find((diagnostic) => diagnostic.severity === 1).message, /string.*not assignable.*number/isu);
 });

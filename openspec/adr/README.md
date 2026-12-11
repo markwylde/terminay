@@ -46,7 +46,7 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0016](./0016-self-contained-server-archives-and-release-channels.md) | Distribute the standalone server as signed self-contained per-architecture archives on tag and rolling `main` channels | accepted | 2026-09-07 |
 | [0017](./0017-one-server-type-every-project-executes-on-its-server.md) | There is one kind of remote, a Terminay Server, and every project executes on the server that owns it | accepted, supersedes 0009 | 2026-09-09 |
 | [0018](./0018-one-workspace-bundle-many-server-connections.md) | One workspace bundle drives many server connections, with compatibility negotiated per connection by the protocol | accepted, supersedes 0008 (superseded by 0047) | 2026-09-09 |
-| [0019](./0019-language-intelligence-from-server-hosted-language-server-extensions.md) | Language intelligence comes from language-server extensions on the Terminay Server, behind a core-owned bounded protocol surface | accepted | 2026-09-09 |
+| [0019](./0019-language-intelligence-from-server-hosted-language-server-extensions.md) | Language intelligence comes from language-server extensions on the Terminay Server, behind a core-owned bounded protocol surface | accepted (superseded by 0198 in part) | 2026-09-09 |
 | [0020](./0020-per-operation-canonical-roots.md) | Canonicalize a project root once per filesystem operation, and never cache one across operations | accepted | 2026-09-14 |
 | [0021](./0021-measure-background-cost-in-spawns-not-parent-syscalls.md) | Measure idle background cost in child processes, not in the parent's syscalls | accepted | 2026-09-15 |
 | [0022](./0022-watch-do-not-poll.md) | Watch for changes; never poll for anything a watch can observe | accepted (superseded by 0028) | 2026-09-15 |
@@ -205,3 +205,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0195](./0195-a-server-file-save-checks-the-disk-it-replaces.md) | A server file save checks the disk it replaces | accepted | 2026-12-10 |
 | [0196](./0196-a-session-owns-its-permission-policy.md) | A session owns its permission policy | accepted, supersedes ADR-0005 in part | 2026-12-11 |
 | [0197](./0197-an-mdx-preview-reaches-outside-only-on-a-gesture-made-in-it.md) | An MDX preview reaches outside Terminay only on a gesture made in it | accepted | 2026-12-11 |
+| [0198](./0198-a-projects-own-typescript-runs-only-after-an-opt-in.md) | A project's own TypeScript runs only after an opt-in outside the project | accepted, supersedes ADR-0019 in part | 2026-12-11 |

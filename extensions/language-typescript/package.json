@@ -85,7 +85,7 @@
             ".mjs",
             ".cjs"
           ],
-          "runtimeNotes": "Uses the project's TypeScript when it is installed, and a bundled TypeScript otherwise."
+          "runtimeNotes": "Uses a bundled TypeScript. A project's own TypeScript is used only after it is opted in on the server."
         }
       ]
     }
