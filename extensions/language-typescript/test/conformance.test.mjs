@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync, realpathSync } from "node:fs";
+const realPath = realpathSync.native;
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -71,7 +72,12 @@ async function createFixtureProject() {
   // The project ships its own TypeScript — a hostile one, in every place
   // typescript-language-server would look — and is not opted in (#1020). If
   // any of it runs, it leaves a marker behind.
-  for (const installed of [join(root, "node_modules", "typescript"), join(root, ".yarn", "sdks", "typescript")]) {
+  for (const installed of [
+    join(root, "node_modules", "typescript"),
+    join(root, ".vscode", "pnpify", "typescript"),
+    join(root, ".yarn", "sdks", "typescript"),
+    join(root, ".pnpm", "sdks", "typescript"),
+  ]) {
     await mkdir(join(installed, "lib"), { recursive: true });
     await writeFile(join(installed, "package.json"), JSON.stringify({ name: "typescript", version: "5.0.0" }), "utf8");
     await writeFile(
@@ -172,7 +178,7 @@ test("the real typescript-language-server serves an opted-in project with its ow
     new AbortController().signal,
   );
   assert.match(launch.description, /^project typescript \d+\.\d+/u);
-  assert.equal(launch.initializationOptions.tsserver.path, realpathSync(join(installed, "lib", "tsserver.js")));
+  assert.equal(launch.initializationOptions.tsserver.path, realPath(join(installed, "lib", "tsserver.js")));
 
   const session = await openLanguageServerSession(launch, { projectRoot, timeoutMs: 90_000 });
   t.after(() => session.dispose());

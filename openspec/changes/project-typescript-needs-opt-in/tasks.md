@@ -9,6 +9,8 @@
 - [x] 2.3 `isProjectTypeScriptAllowed(configurationDirectory, root)` enforces the file rules in design decision 2 with `realpathSync.native`. Verified: unit tests for listed root, symlink alias, unlisted root, missing file, invalid JSON, wrong shape, one bad entry beside a good one, >256 entries, >64 KiB, relative entry, config directory inside the project, opt-in file linking into the project or outside the config directory.
 - [x] 2.4 `createTypeScriptLanguageServer({ configurationDirectory })` is registered by `activate` with `context.paths.configuration`; every launch sets `disableAutomaticTypingAcquisition: true`. Verified: unit test that activates with a real configuration directory holding an opt-in and launches through the registered runtime; launch assertions on the option.
 
+- [x] 2.5 `assertProjectOutsideExtension` refuses a launch whose real project root is or contains the extension's install; the opt-in file must have a single hard link (code review). Verified: unit tests for the package root and its parent, and for a hard-linked opt-in file.
+
 ## 3. Tests against the real server, docs, manifest
 
 - [x] 3.1 Conformance: the existing real-server test runs an un-opted project whose `node_modules/typescript` is a hostile copy (its `tsserver.js` writes a marker) and asserts bundled use, all features, and no marker; a second real-server test opts a project with a real TypeScript copy in and asserts `project typescript`. Verified: `npm test` in the extension passes with both.

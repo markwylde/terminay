@@ -28,7 +28,11 @@ const MAX_OPT_IN_BYTES = 64 * 1024;
 const MAX_OPT_IN_PROJECTS = 256;
 const MAX_PACKAGE_JSON_BYTES = 64 * 1024;
 const MAX_VERSION_LENGTH = 64;
-const VERSION = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]*)?$/u;
+const IDENTIFIERS = '[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*';
+const VERSION = new RegExp(
+	`^(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)(?:-${IDENTIFIERS})?(?:\\+${IDENTIFIERS})?$`,
+	'u',
+);
 
 /** The real, canonical path (canonical case on Windows and macOS), or nothing. */
 function realPath(path: string): string | undefined {
@@ -39,10 +43,17 @@ function realPath(path: string): string | undefined {
 	}
 }
 
-function regularFileSize(path: string): number | undefined {
+function regularFileSize(
+	path: string,
+	options: { singleLink?: boolean } = {},
+): number | undefined {
 	try {
 		const stats = statSync(path);
-		return stats.isFile() ? stats.size : undefined;
+		if (!stats.isFile()) return undefined;
+		// A hard link is another name for the same file, possibly one a project
+		// can write.
+		if (options.singleLink === true && stats.nlink !== 1) return undefined;
+		return stats.size;
 	} catch {
 		return undefined;
 	}
@@ -119,6 +130,26 @@ export function bundledTypeScript(): ResolvedTypeScript {
 }
 
 /**
+ * Refuses a project whose real root contains this extension's install. The
+ * bundled `tsserver` resolves `tsconfig` plugins from beside the bundled
+ * TypeScript, and Node's resolution walks up through every ancestor's
+ * `node_modules`, so in such a project it would reach the project's own
+ * packages and run them.
+ */
+export function assertProjectOutsideExtension(projectRoot: string): void {
+	if (!isAbsolute(projectRoot))
+		throw new Error('projectRoot must be an absolute path');
+	const root = realPath(projectRoot);
+	// tsserver resolves plugins from `<tsserver.js>/../../..`: the
+	// `node_modules` directory the bundled TypeScript is installed in.
+	const install = dirname(dirname(dirname(bundledTypeScript().tsserverPath)));
+	if (root !== undefined && (install === root || isInside(root, install)))
+		throw new Error(
+			'the project contains the TypeScript extension, so no language server is started for it',
+		);
+}
+
+/**
  * The TypeScript a project is served by: the bundled one, unless the project
  * was opted in to its own. Then the project's `node_modules/typescript`, when
  * its real `tsserver.js` and `package.json` pass the checks above and lie
@@ -189,7 +220,7 @@ export function isProjectTypeScriptAllowed(
 		isInside(root, file)
 	)
 		return false;
-	const size = regularFileSize(file);
+	const size = regularFileSize(file, { singleLink: true });
 	if (size === undefined || size > MAX_OPT_IN_BYTES) return false;
 	let parsed: unknown;
 	try {

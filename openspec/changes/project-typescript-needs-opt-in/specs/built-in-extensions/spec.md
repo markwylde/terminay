@@ -43,9 +43,10 @@ used. Opening a file SHALL never by itself run code from the project. The real
 A project SHALL be opted in to its own TypeScript only by an entry for its root
 in `project-typescript.json` in the TypeScript extension's configuration
 directory on the Terminay Server account. The file SHALL be a JSON object of at
-most 64 KiB whose `projects` array holds at most 256 absolute paths, each matching
-a project that resolves to the same real directory. Any other file SHALL opt in
-no project. It SHALL be read whenever a session starts.
+most 64 KiB, with one hard link, inside that directory, whose `projects` array
+holds at most 256 absolute paths, each matching a project that resolves to the
+same real directory. Any other file SHALL opt in no project. It SHALL be read
+whenever a session starts.
 
 #### Scenario: Listed project
 
@@ -57,7 +58,8 @@ no project. It SHALL be read whenever a session starts.
 
 - **WHEN** the configuration directory is inside the project, or
   `project-typescript.json` resolves to a file outside the configuration
-  directory, or a file inside the project lists the project's root
+  directory or has more than one hard link, or a file inside the project lists
+  the project's root
 - **THEN** the project is not opted in
 
 #### Scenario: Malformed opt-in file
@@ -108,12 +110,20 @@ The extension SHALL hand `typescript-language-server` only a `tsserver.js` path
 it has already checked to be valid, so the language server never falls back to
 searching the project for a TypeScript. If the bundled TypeScript is missing or
 invalid the launch SHALL fail instead. The extension SHALL disable automatic
-type acquisition, so opening a file never runs `npm` for the project.
+type acquisition, so opening a file never runs `npm` for the project, and SHALL
+start no language server for a project whose real root contains its install.
 
 #### Scenario: Bundled TypeScript is broken
 
 - **WHEN** the bundled `tsserver.js` or its `package.json` version is missing
 - **THEN** the launch fails and no TypeScript from the project is used
+
+#### Scenario: Project that contains the extension's install
+
+- **WHEN** a session is requested for a project whose real root is, or contains,
+  the TypeScript extension's installed package
+- **THEN** no language server starts for that project, because the bundled
+  `tsserver` would resolve `tsconfig` plugins from the project's `node_modules`
 
 #### Scenario: Opening a JavaScript file
 

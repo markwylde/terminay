@@ -30,7 +30,8 @@ no project can write, as `project-typescript.json`:
 { "projects": ["/absolute/path/to/project"] }
 ```
 
-The file must be at most 64 KiB, with at most 256 entries, each an absolute
+The file must be a single-link regular file of at most 64 KiB, with at most 256
+entries, each an absolute
 path; an entry matches the project root after symlinks are resolved. A missing
 or malformed file, or one with any invalid entry, opts in nothing. The file is
 read whenever a session starts: adding or removing an entry applies to the next
@@ -45,7 +46,10 @@ The extension only ever hands the language server a `tsserver.js` that passes
 the server's own validity test, because the server otherwise searches the
 project for a TypeScript by itself; a broken bundled TypeScript fails the launch
 instead. Automatic type acquisition is turned off, so opening a JavaScript file
-never runs `npm`.
+never runs `npm`. No language server starts for a project whose root contains
+this extension's install (a project opened at the home directory, say), because
+`tsserver` resolves `tsconfig` plugins by walking up from beside the bundled
+TypeScript through every ancestor's `node_modules`.
 
 Either way the session description says which TypeScript it used, as `project
 typescript 6.0.3` or `bundled typescript 6.0.3`.

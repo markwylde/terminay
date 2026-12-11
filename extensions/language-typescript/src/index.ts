@@ -5,6 +5,7 @@ import type {
 	LanguageServerProviderRuntime,
 } from '@terminay/extension-api';
 import {
+	assertProjectOutsideExtension,
 	isProjectTypeScriptAllowed,
 	languageServerCliPath,
 	resolveTypeScript,
@@ -14,6 +15,7 @@ export const EXTENSION_ID = 'com.terminay.language.typescript';
 export const LANGUAGE_SERVER_ID = 'typescript';
 
 export {
+	assertProjectOutsideExtension,
 	bundledTypeScript,
 	isProjectTypeScriptAllowed,
 	languageServerCliPath,
@@ -50,6 +52,7 @@ export function createTypeScriptLanguageServer(
 			signal: AbortSignal,
 		): Promise<LanguageServerLaunch> {
 			if (signal.aborted) throw new Error('language server launch was aborted');
+			assertProjectOutsideExtension(request.projectRoot);
 			const typescript = resolveTypeScript(request.projectRoot, {
 				allowProjectTypeScript: isProjectTypeScriptAllowed(
 					options.configurationDirectory,

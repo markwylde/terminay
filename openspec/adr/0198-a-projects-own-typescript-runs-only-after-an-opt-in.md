@@ -31,7 +31,8 @@ to read it is not a decision to execute the project.
    (`<server data root>/extensions/config/com.terminay.language.typescript/`).
    The file must be a JSON object of at most 64 KiB with a `projects` array of at
    most 256 absolute paths, and must resolve inside that directory, which must
-   not be inside the project. Anything else opts in nothing. It is read at each
+   not be inside the project, with a single hard link. Anything else opts in
+   nothing. It is read at each
    session start.
 3. **An opted-in TypeScript must be valid and inside the project**: the real path
    of `node_modules/typescript/lib/tsserver.js` is a regular file named
@@ -42,7 +43,11 @@ to read it is not a decision to execute the project.
    path that already passes `typescript-language-server`'s own validity test; if
    the bundled TypeScript fails it, the launch fails. Automatic type acquisition
    is disabled.
-5. The session description still reports which TypeScript was used.
+5. **No language server starts for a project that contains the extension's
+   install**, because the bundled `tsserver` resolves `tsconfig` plugins by
+   walking up from beside the bundled TypeScript through every ancestor
+   `node_modules`.
+6. The session description still reports which TypeScript was used.
 
 ## Rejected alternatives
 
@@ -65,6 +70,8 @@ to read it is not a decision to execute the project.
   automatically acquired `@types`.
 - Opting in is a server-side file edit; there is no in-app control yet. Revoking
   an entry affects the next session, not one already running.
+- A project opened at a directory that contains the server's data root (such as
+  the home directory) gets no TypeScript language features.
 - A project whose TypeScript is hoisted above its root, or reached through a
   symlink that leaves the root (some monorepo layouts), cannot use its own
   TypeScript even when opted in.

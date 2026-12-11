@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { realpathSync } from "node:fs";
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+const realPath = realpathSync.native;
+import { cp, link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -82,7 +83,7 @@ test("a project with its own TypeScript is served by the bundled TypeScript unle
 test("an opted-in project with its own TypeScript is served by that TypeScript", async (t) => {
   const root = await projectWithTypeScript("4.9.9");
   t.after(() => rm(root, { recursive: true, force: true }));
-  const tsserver = realpathSync(join(root, "node_modules", "typescript", "lib", "tsserver.js"));
+  const tsserver = realPath(join(root, "node_modules", "typescript", "lib", "tsserver.js"));
   const resolved = resolveTypeScript(root, { allowProjectTypeScript: true });
   assert.equal(resolved.source, "project");
   assert.equal(resolved.version, "4.9.9");
@@ -129,7 +130,7 @@ test("an opted-in project's TypeScript must stay inside the project root", async
 
   // package.json is missing, has no version, an invalid one, or an overlong one.
   const versions = [];
-  for (const packageJson of [null, {}, { version: "latest" }, { version: `1.0.0-${"x".repeat(80)}` }, "not json"]) {
+  for (const packageJson of [null, {}, { version: "latest" }, { version: "01.2.3" }, { version: "1.0.0-" }, { version: `1.0.0-${"x".repeat(80)}` }, "not json"]) {
     const root = await projectWithTypeScript("4.9.9");
     t.after(() => rm(root, { recursive: true, force: true }));
     const path = join(root, "node_modules", "typescript", "package.json");
@@ -144,7 +145,29 @@ test("an opted-in project's TypeScript must stay inside the project root", async
   await rm(join(linkedManifest, "node_modules", "typescript", "package.json"));
   await symlink(join(outside, "node_modules", "typescript", "package.json"), join(linkedManifest, "node_modules", "typescript", "package.json"));
 
-  for (const root of [linkedPackage, linkedFile, directory, renamed, linkedManifest, ...versions]) {
+  // A sibling whose name extends the root's is outside it: `<root>-outside`.
+  const prefixed = await projectWithTypeScript(null);
+  t.after(() => rm(prefixed, { recursive: true, force: true }));
+  const sibling = `${prefixed}-outside`;
+  t.after(() => rm(sibling, { recursive: true, force: true }));
+  await cp(join(outside, "node_modules"), join(sibling, "node_modules"), { recursive: true });
+  await mkdir(join(prefixed, "node_modules"), { recursive: true });
+  await symlink(join(sibling, "node_modules", "typescript"), join(prefixed, "node_modules", "typescript"), "dir");
+
+  // package.json over 64 KiB, or a directory.
+  const oversized = await projectWithTypeScript("4.9.9");
+  t.after(() => rm(oversized, { recursive: true, force: true }));
+  await writeFile(
+    join(oversized, "node_modules", "typescript", "package.json"),
+    JSON.stringify({ version: "4.9.9", padding: "x".repeat(70 * 1024) }),
+    "utf8",
+  );
+  const manifestDirectory = await projectWithTypeScript("4.9.9");
+  t.after(() => rm(manifestDirectory, { recursive: true, force: true }));
+  await rm(join(manifestDirectory, "node_modules", "typescript", "package.json"));
+  await mkdir(join(manifestDirectory, "node_modules", "typescript", "package.json"));
+
+  for (const root of [linkedPackage, linkedFile, directory, renamed, linkedManifest, prefixed, oversized, manifestDirectory, ...versions]) {
     assert.equal(resolveTypeScript(root, { allowProjectTypeScript: true }).source, "bundled", root);
     const launch = await launchWith(await configurationOptingIn(t, { projects: [root] }), root);
     assert.equal(launch.initializationOptions.tsserver.path, bundled.tsserverPath, root);
@@ -163,6 +186,12 @@ test("only a well-formed opt-in outside the project opts a project in", async (t
   const alias = join(other, "alias");
   await symlink(root, alias, "dir");
   assert.equal(isProjectTypeScriptAllowed(await configurationOptingIn(t, { projects: [alias] }), root), true);
+  // And a project opened through a symlink matches its canonical entry.
+  assert.equal(isProjectTypeScriptAllowed(await configurationOptingIn(t, { projects: [root] }), alias), true);
+  // An opt-in "file" that is a directory opts in nothing.
+  const directoryGrant = await configurationOptingIn(t, undefined);
+  await mkdir(join(directoryGrant, PROJECT_TYPESCRIPT_OPT_IN_FILE));
+  assert.equal(isProjectTypeScriptAllowed(directoryGrant, root), false);
 
   for (const value of [
     undefined,
@@ -199,6 +228,10 @@ test("only a well-formed opt-in outside the project opts a project in", async (t
   const linkingOut = await configurationOptingIn(t, undefined);
   await symlink(join(elsewhere, PROJECT_TYPESCRIPT_OPT_IN_FILE), join(linkingOut, PROJECT_TYPESCRIPT_OPT_IN_FILE));
   assert.equal(isProjectTypeScriptAllowed(linkingOut, root), false);
+  // A hard link to a file the project can write is refused too.
+  const hardLinked = await configurationOptingIn(t, undefined);
+  await link(join(inside, PROJECT_TYPESCRIPT_OPT_IN_FILE), join(hardLinked, PROJECT_TYPESCRIPT_OPT_IN_FILE));
+  assert.equal(isProjectTypeScriptAllowed(hardLinked, root), false);
   // 256 entries is the limit, not past it.
   assert.equal(
     isProjectTypeScriptAllowed(
@@ -229,6 +262,38 @@ test("activation reads the opt-in from the extension's own configuration directo
   assert.equal(notOptedIn.description, bundledTypeScript().description);
 });
 
+test("a project that contains the extension's install starts no language server", async (t) => {
+  // tsserver resolves tsconfig plugins from beside the bundled TypeScript and
+  // walks up through every ancestor's node_modules, so such a project could
+  // run its own packages.
+  const install = dirname(dirname(dirname(bundledTypeScript().tsserverPath)));
+  for (const projectRoot of [install, dirname(install), dirname(dirname(install))]) {
+    await assert.rejects(
+      typescriptLanguageServer.launch({ languageServerId: "typescript", projectRoot }, new AbortController().signal),
+      /contains the TypeScript extension/u,
+      projectRoot,
+    );
+  }
+  const elsewhere = await projectWithTypeScript(null);
+  t.after(() => rm(elsewhere, { recursive: true, force: true }));
+  await typescriptLanguageServer.launch({ languageServerId: "typescript", projectRoot: elsewhere }, new AbortController().signal);
+});
+
+test("the opt-in file is read again at every launch, so a revocation applies to the next session", async (t) => {
+  const root = await projectWithTypeScript("4.9.9");
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const configuration = await configurationOptingIn(t, { projects: [root] });
+  const runtime = createTypeScriptLanguageServer({ configurationDirectory: configuration });
+  const launch = () => runtime.launch({ languageServerId: "typescript", projectRoot: root }, new AbortController().signal);
+  assert.equal((await launch()).description, "project typescript 4.9.9");
+  await writeFile(join(configuration, PROJECT_TYPESCRIPT_OPT_IN_FILE), JSON.stringify({ projects: [] }), "utf8");
+  assert.equal((await launch()).description, bundledTypeScript().description);
+  await writeFile(join(configuration, PROJECT_TYPESCRIPT_OPT_IN_FILE), JSON.stringify({ projects: [root] }), "utf8");
+  assert.equal((await launch()).description, "project typescript 4.9.9");
+  await rm(join(configuration, PROJECT_TYPESCRIPT_OPT_IN_FILE));
+  assert.equal((await launch()).description, bundledTypeScript().description);
+});
+
 test("every launch turns automatic type acquisition off", async (t) => {
   const root = await projectWithTypeScript("4.9.9");
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -254,14 +319,23 @@ test("a broken bundled TypeScript fails the launch instead of letting the server
   await mkdir(join(copy, "node_modules", "@terminay"), { recursive: true });
   await symlink(extensionApi, join(copy, "node_modules", "@terminay", "extension-api"), "dir");
   const broken = await import(pathToFileURL(join(copy, "dist", "index.js")).href);
+  // A second copy whose bundled TypeScript has a version but no tsserver.js.
+  const missing = await mkdtemp(join(tmpdir(), "terminay-language-typescript-missing-"));
+  t.after(() => rm(missing, { recursive: true, force: true }));
+  await cp(copy, missing, { recursive: true, verbatimSymlinks: true });
+  await writeFile(join(missing, "node_modules", "typescript", "package.json"), JSON.stringify({ name: "typescript", version: "6.0.3" }), "utf8");
+  await rm(join(missing, "node_modules", "typescript", "lib", "tsserver.js"));
+  const noServer = await import(pathToFileURL(join(missing, "dist", "index.js")).href);
+  assert.throws(() => noServer.bundledTypeScript(), /bundled TypeScript is missing or invalid/u);
 
   const root = await projectWithTypeScript("4.9.9");
   t.after(() => rm(root, { recursive: true, force: true }));
   assert.throws(() => broken.bundledTypeScript(), /bundled TypeScript is missing or invalid/u);
-  await assert.rejects(
-    broken.typescriptLanguageServer.launch({ languageServerId: "typescript", projectRoot: root }, new AbortController().signal),
-    /bundled TypeScript is missing or invalid/u,
-  );
+  for (const variant of [broken, noServer])
+    await assert.rejects(
+      variant.typescriptLanguageServer.launch({ languageServerId: "typescript", projectRoot: root }, new AbortController().signal),
+      /bundled TypeScript is missing or invalid/u,
+    );
 });
 
 test("a project without TypeScript is served by the bundled TypeScript", async (t) => {
@@ -286,8 +360,12 @@ test("a project directory that is not TypeScript's own is never mistaken for it"
   const root = await projectWithTypeScript(null);
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, "node_modules", "typescript"), { recursive: true });
-  // A `typescript` directory with no tsserver is not a usable TypeScript.
-  assert.equal(resolveTypeScript(root).source, "bundled");
+  // Even opted in, a `typescript` directory with no tsserver is not a usable
+  // TypeScript, and neither is no TypeScript at all.
+  assert.equal(resolveTypeScript(root, { allowProjectTypeScript: true }).source, "bundled");
+  const empty = await projectWithTypeScript(null);
+  t.after(() => rm(empty, { recursive: true, force: true }));
+  assert.equal(resolveTypeScript(empty, { allowProjectTypeScript: true }).source, "bundled");
   assert.throws(() => resolveTypeScript("relative/path"), /absolute/u);
 });
 

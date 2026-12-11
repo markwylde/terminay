@@ -34,11 +34,11 @@ write there.
 **Non-Goals:**
 - An in-app trust control: it needs a host-owned grant on the launch request.
 - Sandboxing the language server process.
-- `tsconfig` `compilerOptions.plugins`: with the bundled TypeScript, `tsserver`
-  is not given `--allowLocalPluginLoads` and `typescript-language-server` is
-  given no plugin probe locations, so plugins resolve only from
-  `node_modules` beside the bundled TypeScript (the extension's own install),
-  never from the project. An opted-in project is trusted, plugins included.
+- `tsconfig` `compilerOptions.plugins` beyond decision 7: with the bundled
+  TypeScript, `tsserver` is not given `--allowLocalPluginLoads` and
+  `typescript-language-server` is given no plugin probe locations, so plugins
+  resolve from `node_modules` beside the bundled TypeScript and its ancestors.
+  An opted-in project is trusted, plugins included.
 
 ## Decisions
 
@@ -53,8 +53,8 @@ write there.
    `{ "projects": ["/abs/project/root", ...] }`. `isProjectTypeScriptAllowed`
    refuses unless: the configuration directory is absolute and its real path is
    neither the project root nor inside it; the file's real path is inside the
-   configuration directory and not inside the project; it is a regular file of
-   at most 64 KiB; it parses as an object whose `projects` is an array of at
+   configuration directory and not inside the project; it is a regular file with
+   a single hard link, of at most 64 KiB; it parses as an object whose `projects` is an array of at
    most 256 entries, every one an absolute path string (one bad entry voids the
    file). The project matches if any entry's real path equals the project's real
    path. Read at every launch, so an edit applies to the next session; a running
@@ -89,6 +89,14 @@ write there.
    `bundled typescript <v>`, with `<v>` bounded to 64 characters by decision 3.
    *Boundary:* extension → host launch validation (`maxLaunchDescriptionLength`).
 
+7. **No session for a project that contains the extension's install.** Node's
+   resolution of a plugin from beside the bundled TypeScript walks up every
+   ancestor `node_modules`; if the project's real root is, or contains, the
+   extension's installed `node_modules`, that walk reaches the project's
+   packages. `assertProjectOutsideExtension` makes such a launch fail (for
+   example a project opened at the home directory with the data root under
+   it). *Boundary:* project root vs. the extension's install.
+
 ## Risks / Trade-offs
 
 - [Projects pinned to another TypeScript version see bundled diagnostics; JS
@@ -99,6 +107,9 @@ write there.
   trusted project changing itself.
 - [Monorepos with hoisted TypeScript can't use it even when opted in] →
   accepted; noted in ADR-0198.
+- [A project opened at a directory that contains the server's data root gets no
+  TypeScript language features] → accepted; it is rare and the alternative runs
+  project code.
 - [A large opt-in list costs one `realpath` per entry per launch] → capped at
   256 entries.
 
