@@ -7,7 +7,7 @@ The fixture (`e2e/support/shared-web-shell-fixture.ts`) is a Vite dev server. It
 ## What Changes
 
 - `startSharedWebShellFixture` returns only once every page its caller names is ready: it requests each page and walks its module scripts and their static and dynamic imports through the server, as a browser would, so every module is compiled and held in memory before the first navigation.
-- The walk fails fast: a named page the server does not serve, a module the server fails to compile (HTTP 5xx), or a walk that exceeds its 120-second bound closes the server and fails the start.
+- The walk keeps eight requests in flight. It fails fast: a named page or entry script the server does not serve, a module the server fails to compile (HTTP 5xx), or a walk that exceeds its 120-second bound closes the server and fails the start. An outdated optimized dependency (Vite's 504 while it re-optimizes) is walked again, up to three times.
 - Callers name those pages (`pages`); the default is the shared web shell page. `port` moves into the same options object.
 - The starting hook or test reserves the walk's bound before the walk and keeps only the time it used afterwards, so a slow compile on a loaded runner neither fails the hook nor eats its own steps' budget. Navigation and action timeouts and retries are unchanged.
 - Each fixture reports the modules it has compiled (`compiledModules()`), so a test can prove a navigation compiled nothing.

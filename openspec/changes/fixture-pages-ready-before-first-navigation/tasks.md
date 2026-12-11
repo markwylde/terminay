@@ -10,6 +10,8 @@
 - [x] 2.4 Make the kept readiness spec a single `@heavy` test that, for each page, starts a fresh fixture, throttles the browser six times, and requires the first navigation to fit the navigation budget and add nothing to `compiledModules()`; drop the busy threads so it cannot starve other workers. Verified: it passes with the fix, and fails all three attempts on unchanged code plus the compile record (859 modules compiled during the first load).
 - [x] 2.5 Add `scripts/shared-web-shell-fixture-warm.test.mjs` to the `--experimental-strip-types` group of `npm run smoke`. Verified: `grep -c shared-web-shell-fixture-warm package.json` prints 1.
 
+- [x] 2.6 Fix review findings: keep eight requests in flight for the whole walk and abort the rest on the first failure; fail on a missing entry script; walk again on Vite's 504 up to three times; settle the hook timeout in `finally` and skip it for a fixture with no pages; match `type`/`src` only as whole attributes; bound a comment after `import(` to 200 characters (an unbounded one overflowed the stack on a 16 MB optimized Monaco chunk); make the readiness spec require a non-empty compile record, a mounted root and no page error. Verified: `scripts/shared-web-shell-fixture-warm.test.mjs` passes eleven tests, including eight in flight, sibling cancellation, missing entry, 504 retry and give-up, a large bundle, and an in-flight deadline; the E2E runs in 3.1 pass again.
+
 ## 3. Check
 
 - [x] 3.1 Run `timeout 2400 npm run test:e2e -- --repeat-each=5 e2e/shared-web-shell-fixture-readiness.spec.ts e2e/shared-workspace-route-surface.spec.ts e2e/shared-panel-contract-states.spec.ts e2e/shared-route-editor-surface.spec.ts`, then every other fixture spec once. Verified: every run passes.

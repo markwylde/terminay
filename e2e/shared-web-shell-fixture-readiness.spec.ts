@@ -18,6 +18,8 @@ test('a fresh fixture is ready before its first navigation', {
 	tag: '@heavy',
 }, async ({ page }) => {
 	test.setTimeout(120_000);
+	const pageErrors: Error[] = [];
+	page.on('pageerror', (error) => pageErrors.push(error));
 	const cdp = await page.context().newCDPSession(page);
 	await cdp.send('Emulation.setCPUThrottlingRate', {
 		rate: CI_LOAD_CPU_THROTTLE,
@@ -26,11 +28,15 @@ test('a fresh fixture is ready before its first navigation', {
 		const fixture = await startSharedWebShellFixture({ pages: [fixturePage] });
 		try {
 			const compiledBefore = fixture.compiledModules().length;
+			// The record is live: the readiness walk compiled the page here.
+			expect(compiledBefore).toBeGreaterThan(0);
 			const started = Date.now();
 			// The project's navigationTimeout applies to this first navigation.
 			await page.goto(`${fixture.origin}${fixturePage}`);
 			console.log(`First load of ${fixturePage}: ${Date.now() - started}ms`);
-			await expect(page.locator('body *').first()).toBeAttached();
+			// The page's application mounted into its root.
+			await expect(page.locator('[id$="-root"] > *').first()).toBeAttached();
+			expect(pageErrors).toEqual([]);
 			// Ready means the navigation compiled nothing: every module it
 			// loaded was already compiled and in memory.
 			expect(

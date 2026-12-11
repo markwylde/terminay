@@ -34,10 +34,15 @@ A browser-shell fixture server SHALL compile every module that each page named b
 - **WHEN** the fixture server answers a module of a named page with a server error
 - **THEN** the fixture server is closed and starting the fixture fails with an error naming that module
 
+#### Scenario: An outdated optimized dependency is walked again
+
+- **WHEN** the fixture server answers a module with an outdated-dependency error while it finishes optimizing a dependency
+- **THEN** the compile walks the named pages again and the fixture starts once every module is served
+
 #### Scenario: A misnamed page fails fast
 
-- **WHEN** a caller names a page the fixture server does not serve
-- **THEN** the fixture server is closed and starting the fixture fails with an error naming that page
+- **WHEN** a caller names a page, or a page names an entry script, that the fixture server does not serve
+- **THEN** the fixture server is closed and starting the fixture fails with an error naming that page or script
 
 #### Scenario: Global setup starts a fixture without pages
 

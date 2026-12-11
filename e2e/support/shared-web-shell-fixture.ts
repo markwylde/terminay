@@ -117,17 +117,20 @@ export async function startSharedWebShellFixture({
 		throw new Error('Unable to allocate the shared web shell fixture port.');
 	}
 	const origin = `http://127.0.0.1:${address.port}`;
-	const deadline = reserveReadinessTime();
-	const started = Date.now();
-	try {
-		await warmSharedWebShellPages(origin, pages, {
-			signal: AbortSignal.timeout(READINESS_BUDGET_MS),
-		});
-	} catch (error) {
-		await server.close();
-		throw error;
+	if (pages.length > 0) {
+		const deadline = reserveReadinessTime();
+		const started = Date.now();
+		try {
+			await warmSharedWebShellPages(origin, pages, {
+				signal: AbortSignal.timeout(READINESS_BUDGET_MS),
+			});
+		} catch (error) {
+			await server.close();
+			throw error;
+		} finally {
+			deadline.settle(Date.now() - started);
+		}
 	}
-	deadline.settle(Date.now() - started);
 	return {
 		close: () => server.close(),
 		compiledModules: () => [...compiled],
@@ -178,12 +181,28 @@ export async function prebundleSharedWebShellDependencies(): Promise<void> {
 /** The longest a fixture may spend compiling its pages before it fails. */
 const READINESS_BUDGET_MS = 120_000;
 const SCRIPT_TAG = /<script\b([^>]*)>/giu;
-const MODULE_TYPE = /\btype\s*=\s*["']?module["']?/iu;
-const SOURCE_ATTRIBUTE = /\bsrc\s*=\s*["']([^"']+)["']/iu;
+const MODULE_TYPE = /(?:^|\s)type\s*=\s*["']?module["']?/iu;
+const SOURCE_ATTRIBUTE = /(?:^|\s)src\s*=\s*["']([^"']+)["']/iu;
+// A leading `/* … */` (Vite's `@vite-ignore`) is bounded so that matching
+// stays linear on large bundles.
 const IMPORTED_URL =
-	/(?:\bfrom\s*|\bimport\s*(?:\(\s*(?:\/\*[^*]*\*\/\s*)?)?)["']([^"'\s]+)["']/gu;
+	/(?:\bfrom\s*|\bimport\s*(?:\(\s*(?:\/\*\*?[^*]{0,200}\*\/\s*)?)?)["']([^"'\s]+)["']/gu;
 const JAVASCRIPT = /\b(?:java|ecma)script\b/iu;
 const WARM_CONCURRENCY = 8;
+// Vite answers 504 for a module that imports a dependency it is still
+// optimizing. The optimizer then reloads that module's importers, so walking
+// again from the pages picks up the new dependency URLs.
+const OUTDATED_DEPENDENCY = 504;
+const WARM_ATTEMPTS = 3;
+const WARM_RETRY_DELAY_MS = 500;
+
+class WarmError extends Error {
+	readonly status: number;
+	constructor(message: string, status: number) {
+		super(message);
+		this.status = status;
+	}
+}
 
 /**
  * Compile every module the named pages load before any test navigates.
@@ -193,73 +212,142 @@ const WARM_CONCURRENCY = 8;
  * empty compile cache, so without this its first navigation compiles the
  * whole page graph inside the test's navigation budget, which a loaded CI
  * runner cannot meet. This walks the graph as the browser would, through the
- * same server pipeline, following static and dynamic imports, so the first
- * navigation only reads memory.
+ * same server pipeline, following static and dynamic imports, eight requests
+ * at a time, so the first navigation only reads memory.
  *
- * A named page that is not served, or a module the server fails to compile,
- * fails the walk. A URL the walk found only by matching text, which the
- * server does not have, is skipped: the browser never asks for it.
+ * A named page or an entry script that is not served, or a module the server
+ * fails to compile, fails the walk. A URL the walk found only by matching
+ * text, which the server does not have, is skipped: the browser never asks
+ * for it.
  */
 export async function warmSharedWebShellPages(
 	origin: string,
 	pages: readonly string[],
 	{ signal }: { signal?: AbortSignal } = {},
 ): Promise<{ modules: number }> {
+	for (let attempt = 1; ; attempt += 1) {
+		try {
+			return await walkPages(origin, pages, signal);
+		} catch (error) {
+			if (
+				!(error instanceof WarmError) ||
+				error.status !== OUTDATED_DEPENDENCY ||
+				attempt >= WARM_ATTEMPTS
+			) {
+				throw error;
+			}
+			await new Promise((resolve) => setTimeout(resolve, WARM_RETRY_DELAY_MS));
+			signal?.throwIfAborted();
+		}
+	}
+}
+
+async function walkPages(
+	origin: string,
+	pages: readonly string[],
+	signal: AbortSignal | undefined,
+): Promise<{ modules: number }> {
+	// The first failure cancels the requests still in flight.
+	const failed = new AbortController();
+	const requestSignal =
+		signal === undefined
+			? failed.signal
+			: AbortSignal.any([signal, failed.signal]);
 	const seen = new Set<string>();
+	const entries = new Set<string>();
 	const queue: string[] = [];
-	const enqueue = (specifier: string, base: string): void => {
+	const enqueue = (specifier: string, base: string): string | undefined => {
 		let url: URL;
 		try {
 			url = new URL(specifier, base);
 		} catch {
-			return;
+			return undefined;
 		}
-		if (url.origin !== origin) return;
+		if (url.origin !== origin) return undefined;
 		url.hash = '';
 		const key = url.pathname + url.search;
-		if (seen.has(key)) return;
-		seen.add(key);
-		queue.push(key);
+		if (!seen.has(key)) {
+			seen.add(key);
+			queue.push(key);
+		}
+		return key;
 	};
 	for (const page of pages) {
 		const response = await fetch(`${origin}${page}`, { signal });
 		if (!response.ok) {
-			throw new Error(
+			throw new WarmError(
 				`The browser-shell fixture cannot serve ${page}: HTTP ${response.status}.`,
+				response.status,
 			);
 		}
 		const html = await response.text();
 		for (const [, attributes] of html.matchAll(SCRIPT_TAG)) {
 			if (!MODULE_TYPE.test(attributes)) continue;
 			const source = SOURCE_ATTRIBUTE.exec(attributes)?.[1];
-			if (source !== undefined) enqueue(source, `${origin}${page}`);
+			if (source === undefined) continue;
+			const entry = enqueue(source, `${origin}${page}`);
+			if (entry !== undefined) entries.add(entry);
 		}
 	}
-	const worker = async (): Promise<void> => {
-		for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
-			const response = await fetch(`${origin}${next}`, { signal });
-			if (response.status >= 500) {
-				throw new Error(
-					`The browser-shell fixture failed to compile ${next}: HTTP ${response.status}: ${(await response.text()).slice(0, 500)}`,
+	const visit = async (url: string): Promise<void> => {
+		const response = await fetch(`${origin}${url}`, {
+			signal: requestSignal,
+		});
+		if (response.status >= 500) {
+			throw new WarmError(
+				`The browser-shell fixture failed to compile ${url}: HTTP ${response.status}: ${(await response.text()).slice(0, 500)}`,
+				response.status,
+			);
+		}
+		if (!response.ok) {
+			await response.arrayBuffer();
+			if (entries.has(url)) {
+				throw new WarmError(
+					`The browser-shell fixture cannot serve the entry script ${url}: HTTP ${response.status}.`,
+					response.status,
 				);
 			}
-			if (
-				!response.ok ||
-				!JAVASCRIPT.test(response.headers.get('content-type') ?? '')
-			) {
-				await response.arrayBuffer();
-				continue;
-			}
-			const source = await response.text();
-			for (const match of source.matchAll(IMPORTED_URL)) {
-				enqueue(match[1], `${origin}${next}`);
-			}
+			return;
+		}
+		if (!JAVASCRIPT.test(response.headers.get('content-type') ?? '')) {
+			await response.arrayBuffer();
+			return;
+		}
+		const source = await response.text();
+		for (const match of source.matchAll(IMPORTED_URL)) {
+			enqueue(match[1], `${origin}${url}`);
 		}
 	};
-	// The queue grows while it drains; keep draining until no worker adds more.
-	while (queue.length > 0) {
-		await Promise.all(Array.from({ length: WARM_CONCURRENCY }, worker));
-	}
+	await new Promise<void>((resolve, reject) => {
+		let active = 0;
+		let settled = false;
+		const pump = (): void => {
+			if (settled) return;
+			if (queue.length === 0 && active === 0) {
+				settled = true;
+				resolve();
+				return;
+			}
+			while (active < WARM_CONCURRENCY && queue.length > 0) {
+				const next = queue.shift() as string;
+				active += 1;
+				visit(next).then(
+					() => {
+						active -= 1;
+						pump();
+					},
+					(error: unknown) => {
+						active -= 1;
+						if (settled) return;
+						settled = true;
+						failed.abort();
+						reject(error);
+					},
+				);
+			}
+		};
+		pump();
+	});
 	return { modules: seen.size };
 }
 
