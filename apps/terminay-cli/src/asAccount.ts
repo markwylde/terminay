@@ -1,4 +1,6 @@
 import { execFile } from 'node:child_process';
+import { constants } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -33,10 +35,10 @@ export interface RunAsDependencies {
 	readonly isRoot?: boolean;
 	readonly exec?: ExecFileFunction;
 	readonly account?: (name: string) => Promise<AccountIdentity>;
-	/** Gives the data root, recursively, back to the account and its group. */
+	/** Gives root-owned server state files back to the account. */
 	readonly restoreOwnership?: (
 		dataRoot: string,
-		account: string,
+		identity: AccountIdentity,
 	) => Promise<void>;
 }
 
@@ -94,11 +96,58 @@ export async function accountIdentity(name: string): Promise<AccountIdentity> {
 	return Object.freeze({ uid, gid, home });
 }
 
-async function chownDataRoot(dataRoot: string, account: string): Promise<void> {
-	// -R without -L never follows a link out of the data root.
-	await execFileAsync('chown', ['-R', `${account}:${account}`, dataRoot], {
-		timeout: 60_000,
-	});
+/**
+ * The state files the server reads at startup or rewrites while rotating the
+ * identity. A root-run reset left these root's, mode 0600.
+ */
+export const SERVER_STATE_FILES = Object.freeze([
+	'remote-devices.v1.json',
+	'remote-host-key.v1.json',
+	'push-enrolments.v1.json',
+]);
+
+export class StateOwnershipError extends Error {}
+
+/**
+ * Gives each server state file that root owns back to the account.
+ *
+ * Root never walks the data root: the account writes there, and its terminals
+ * outlive a stop of the unit, so it can plant links. Each file is opened
+ * without following a link, and only a regular file with a single link that
+ * root owns is changed, through its own descriptor, so the inode checked is
+ * the inode changed. Anything else is refused rather than touched.
+ */
+export async function restoreStateOwnership(
+	dataRoot: string,
+	identity: AccountIdentity,
+	repairUid = 0,
+): Promise<void> {
+	for (const name of SERVER_STATE_FILES) {
+		const path = join(dataRoot, name);
+		let handle: Awaited<ReturnType<typeof open>>;
+		try {
+			handle = await open(
+				path,
+				constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+			);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+			throw new StateOwnershipError(
+				`Refusing to repair ${path}: ${(error as NodeJS.ErrnoException).code === 'ELOOP' ? 'it is a link' : (error as Error).message}.`,
+			);
+		}
+		try {
+			const stat = await handle.stat();
+			if (stat.uid !== repairUid) continue;
+			if (!stat.isFile() || stat.nlink !== 1)
+				throw new StateOwnershipError(
+					`Refusing to repair ${path}: it is not a regular file with a single link.`,
+				);
+			await handle.chown(identity.uid, identity.gid);
+		} finally {
+			await handle.close();
+		}
+	}
 }
 
 function processIsRoot(): boolean {
@@ -121,7 +170,7 @@ export async function prepareServerRun(
 	context: Pick<CommandContext, 'layout' | 'record'>,
 	dependencies: RunAsDependencies = {},
 ): Promise<{
-	/** Gives the data root back to the account when root runs this. */
+	/** Gives root-owned state files back to the account when root runs this. */
 	readonly restoreOwnership: () => Promise<void>;
 	readonly run: (args: readonly string[], timeout: number) => Promise<void>;
 }> {
@@ -137,9 +186,9 @@ export async function prepareServerRun(
 	return Object.freeze({
 		restoreOwnership: async () => {
 			if (identity === undefined) return;
-			await (dependencies.restoreOwnership ?? chownDataRoot)(
+			await (dependencies.restoreOwnership ?? restoreStateOwnership)(
 				record.dataRoot,
-				record.runAs,
+				identity,
 			);
 		},
 		run: async (args: readonly string[], timeout: number) => {

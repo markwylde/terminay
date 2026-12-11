@@ -158,10 +158,23 @@ export async function runResetIdentity(
 	// service running.
 	const server = await prepareServerRun(context, runAs);
 	await systemd.stop();
-	// The server reads the device record before it rotates, so a data root an
-	// earlier root-run reset left root-owned is given back to the account first.
-	await server.restoreOwnership();
-	await server.run(['reset-identity'], 120_000);
+	try {
+		// The server reads the device record before it rotates, so state an
+		// earlier root-run reset left root-owned is given back first.
+		await server.restoreOwnership();
+		await server.run(['reset-identity'], 120_000);
+	} catch (error) {
+		// The identity is unchanged or half-rotated either way; a running
+		// service with its old devices beats one left down. A start that also
+		// fails is reported with the original error.
+		const restarted = await systemd.start().then(
+			() => true,
+			() => false,
+		);
+		throw new UninstallError(
+			`Could not reset the identity: ${error instanceof Error ? error.message : String(error)}. ${restarted ? 'The service was started again.' : 'The service could not be started again; start it with `terminay daemon start`.'}`,
+		);
+	}
 	await systemd.start();
 	write(
 		'The host key is rotated and every device is revoked. Pair again with `terminay daemon qr-code`.',

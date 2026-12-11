@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import {
 	chmod,
+	link,
 	mkdir,
 	mkdtemp,
 	readFile,
 	rm,
+	stat,
+	symlink,
 	writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -12,7 +15,12 @@ import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import test from 'node:test';
 
-import { AccountLookupError, accountIdentity } from '../dist/asAccount.js';
+import {
+	AccountLookupError,
+	accountIdentity,
+	restoreStateOwnership,
+	StateOwnershipError,
+} from '../dist/asAccount.js';
 import { runResetIdentity } from '../dist/commands/uninstall.js';
 import { createFakeBin } from './fake-bin.mjs';
 
@@ -96,11 +104,11 @@ test('reset-identity run as root is spawned as the run-as account', async () => 
 					assert.equal(name, 'terminay');
 					return ACCOUNT;
 				},
-				restoreOwnership: async (dataRoot, account) => {
+				restoreOwnership: async (dataRoot, identity) => {
 					// After the stop, before the rotation reads the device record.
 					assert.deepEqual(calls, ['stop']);
 					assert.equal(launches.length, 0);
-					restored.push([dataRoot, account]);
+					restored.push([dataRoot, identity]);
 				},
 			});
 			assert.equal(
@@ -127,7 +135,7 @@ test('reset-identity run as root is spawned as the run-as account', async () => 
 			assert.equal(launch.options.env.XDG_RUNTIME_DIR, undefined);
 			assert.equal(launch.options.env.TERMINAY_EXPOSE, undefined);
 			assert.equal(launch.options.env.PATH, process.env.PATH);
-			assert.deepEqual(restored, [['/var/lib/terminay', 'terminay']]);
+			assert.deepEqual(restored, [['/var/lib/terminay', ACCOUNT]]);
 			assert.deepEqual(calls, ['stop', 'start']);
 		},
 	);
@@ -217,5 +225,60 @@ test('the account identity is its passwd uid and home and its own group', async 
 	} finally {
 		process.env.PATH = path;
 		await fake.close();
+	}
+});
+
+test('a failed rotation starts the service again and says so', async () => {
+	await withInstall(async ({ context, calls }) => {
+		await assert.rejects(
+			() =>
+				runResetIdentity(OPTIONS, context, pipe(), {
+					isRoot: true,
+					account: async () => ACCOUNT,
+					restoreOwnership: async () => {
+						throw new Error('Refusing to repair a link');
+					},
+					exec: async () => assert.fail('no rotation after a failed repair'),
+				}),
+			/Refusing to repair a link\. The service was started again\./u,
+		);
+		assert.deepEqual(calls, ['stop', 'start']);
+	});
+});
+
+test('only root-owned single-link state files are given back, never through a link', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'terminay-state-'));
+	const me = { uid: process.getuid(), gid: process.getgid(), home: root };
+	try {
+		const devices = join(root, 'remote-devices.v1.json');
+		await writeFile(devices, '[]', { mode: 0o600 });
+		// The test is not root, so "root" is this uid: the file is repaired
+		// through its descriptor and stays a plain file.
+		await restoreStateOwnership(root, me, me.uid);
+		assert.equal((await stat(devices)).uid, me.uid);
+		// A file someone else owns is left alone; a missing one is skipped.
+		await restoreStateOwnership(root, me, me.uid + 1);
+
+		const outside = join(root, 'outside');
+		await writeFile(outside, 'secret');
+		const hostKey = join(root, 'remote-host-key.v1.json');
+		await symlink(outside, hostKey);
+		await assert.rejects(
+			() => restoreStateOwnership(root, me, me.uid),
+			(error) =>
+				error instanceof StateOwnershipError &&
+				/is a link/u.test(error.message),
+		);
+		await rm(hostKey);
+
+		await link(outside, hostKey);
+		await assert.rejects(
+			() => restoreStateOwnership(root, me, me.uid),
+			(error) =>
+				error instanceof StateOwnershipError &&
+				/single link/u.test(error.message),
+		);
+	} finally {
+		await rm(root, { recursive: true, force: true });
 	}
 });
