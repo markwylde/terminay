@@ -2959,6 +2959,9 @@ test.describe('Home: Bots', () => {
 		await replies.click({ delay: 150 });
 		const panel = tab.locator('[data-terminay-bot-thread]');
 		await expect(panel).toBeVisible();
+		await expect(
+			tab.locator('[data-terminay-bot-composer-form]').first(),
+		).toHaveAttribute('data-folded', 'true');
 		await mainWindow.screenshot({
 			path: testInfo.outputPath('held-press-opens-thread.png'),
 			animations: 'disabled',

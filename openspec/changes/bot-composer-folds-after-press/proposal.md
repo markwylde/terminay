@@ -21,6 +21,7 @@ None.
 
 ## Impact
 
-- `src/workspace/bots/BotComposer.tsx` — the blur handler defers the fold until any pointer press under way has ended.
-- `scripts/bots-ui.test.mjs` — browser component tests press a reply bar and a thread reply with a held press while a composer is open, cancel a press, and Tab away.
-- `e2e/bots.spec.ts` — the @mention case opens its thread with a held press while the composer is still open from sending.
+- `src/workspace/bots/useAfterPress.ts` (new) — defers work until the press that started in the current task has ended.
+- `src/workspace/bots/BotComposer.tsx` — the blur handler folds through `useAfterPress`.
+- `scripts/bots-ui.test.mjs` — browser component tests press a reply bar and a thread reply with a held press while a composer is open, end a press by cancel, a buttonless move or the window's blur (not another pointer's release or an element's blur), and Tab away.
+- `e2e/bots.spec.ts` — the @mention case opens its thread with a held press while the composer is still open from sending, and checks the composer folds; a smoke check in the packaged app, since that short chat does not overflow.

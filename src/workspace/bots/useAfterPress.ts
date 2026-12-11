@@ -38,9 +38,17 @@ export function useAfterPress(): (then: () => void) => void {
 				if (starting.current === event.pointerId) starting.current = undefined;
 			});
 		};
+		// A press already over by the time a blur arrives has no click to wait for.
+		const up = (event: PointerEvent) => {
+			if (starting.current === event.pointerId) starting.current = undefined;
+		};
 		window.addEventListener('pointerdown', down, true);
+		window.addEventListener('pointerup', up, true);
+		window.addEventListener('pointercancel', up, true);
 		return () => {
 			window.removeEventListener('pointerdown', down, true);
+			window.removeEventListener('pointerup', up, true);
+			window.removeEventListener('pointercancel', up, true);
 			stop.current();
 			for (const timer of timerSet) clearTimeout(timer);
 			timerSet.clear();
@@ -49,12 +57,12 @@ export function useAfterPress(): (then: () => void) => void {
 	return useCallback(
 		(then: () => void) => {
 			const pointer = starting.current;
+			// One wait at a time: newer work replaces whatever an older press held.
+			stop.current();
 			if (pointer === undefined) {
 				later(then);
 				return;
 			}
-			// One press at a time: a newer one replaces whatever an older one held.
-			stop.current();
 			const ended = (event: Event) => {
 				if (event.type === 'blur') return event.target === window;
 				if (event.type === 'dragend') return true;
