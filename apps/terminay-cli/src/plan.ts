@@ -76,8 +76,7 @@ export async function resolveUpgradeTarget(
 ): Promise<ResolvedRef> {
 	assertChannelToFollow(ref, installed);
 	const target =
-		ref ??
-		(isRollingChannel(installed.channel) ? installed.channel : undefined);
+		ref ?? (isRollingChannel(installed.channel) ? installed.channel : undefined);
 	return resolveRef(target, {
 		architecture: source.architecture,
 		...(source.repository === undefined

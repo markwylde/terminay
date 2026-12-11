@@ -107,9 +107,7 @@ async function requestDirectoryPrepared(
 	);
 	if (directory === undefined) return false;
 	if (!directory.isDirectory())
-		throw new Error(
-			`Unsafe upgrade request directory: ${helper.requestDirectory}`,
-		);
+		throw new Error(`Unsafe upgrade request directory: ${helper.requestDirectory}`);
 	const [file, latest] = await Promise.all([
 		lstat(helper.requestFile).catch(() => undefined),
 		lstat(helper.latestRequestFile).catch(() => undefined),
@@ -118,10 +116,8 @@ async function requestDirectoryPrepared(
 		return false;
 	if (
 		(directory.mode & 0o777) !== 0o700 ||
-		!file.isFile() ||
-		file.nlink !== 1 ||
-		!latest.isFile() ||
-		latest.nlink !== 1 ||
+		!file.isFile() || file.nlink !== 1 ||
+		!latest.isFile() || latest.nlink !== 1 ||
 		(file.mode & 0o777) !== 0o600 ||
 		(latest.mode & 0o777) !== 0o600
 	)
@@ -180,9 +176,7 @@ export async function installUpgradeHelper(options: {
 		// Prepare only the two upgrade files in a private sibling directory.
 		// The run-as account controls the destination entries, including any
 		// old desktop trigger left there, so never open or chown them.
-		const staging = await mkdtemp(
-			join(dirname(helper.requestDirectory), '.upgrade-'),
-		);
+		const staging = await mkdtemp(join(dirname(helper.requestDirectory), '.upgrade-'));
 		try {
 			const requests = [helper.requestFile, helper.latestRequestFile].map(
 				(path) => ({ path, temporary: join(staging, basename(path)) }),
@@ -222,8 +216,7 @@ export async function installUpgradeHelper(options: {
 		helper.latestServiceUnitPath,
 		renderUpgradeServiceUnit(layout, 'install-latest'),
 	);
-	const wrote =
-		wrotePath || wroteService || wroteLatestPath || wroteLatestService;
+	const wrote = wrotePath || wroteService || wroteLatestPath || wroteLatestService;
 	if (wrote) await systemd.daemonReload();
 	await systemd.enableNowUnit(UPGRADE_PATH_UNIT_NAME);
 	await systemd.enableNowUnit(INSTALL_LATEST_PATH_UNIT_NAME);

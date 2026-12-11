@@ -47,11 +47,8 @@ function entry(path: string) {
 }
 
 function trustedDirectory(found: Stats | undefined): found is Stats {
-	return (
-		found?.isDirectory() === true &&
-		found.uid === process.getuid?.() &&
-		(found.mode & 0o022) === 0
-	);
+	return found?.isDirectory() === true &&
+		found.uid === process.getuid?.() && (found.mode & 0o022) === 0;
 }
 
 function singleLinkFile(found: Stats | undefined): found is Stats {
@@ -120,56 +117,40 @@ export async function installDesktopSetupHelper(options: {
 	const helper = layout.upgradeHelper;
 	if (helper === undefined) return false;
 
-	const { stdout } = await execFileAsync('id', ['-u', runAs], {
-		timeout: 30_000,
-	});
+	const { stdout } = await execFileAsync('id', ['-u', runAs], { timeout: 30_000 });
 	const uid = Number(stdout.trim());
 	if (!/^\d+$/u.test(stdout.trim()) || !Number.isSafeInteger(uid))
 		throw new Error(`Could not determine the UID of ${runAs}.`);
 
 	const directory = await entry(helper.desktopRequestDirectory);
 	if (directory !== undefined && !trustedDirectory(directory))
-		throw new Error(
-			`Unsafe desktop setup directory: ${helper.desktopRequestDirectory}`,
-		);
+		throw new Error(`Unsafe desktop setup directory: ${helper.desktopRequestDirectory}`);
 	const trigger = await entry(helper.desktopRequestFile);
-	const needsTrigger =
-		!singleLinkFile(trigger) ||
-		trigger.uid !== uid ||
-		(trigger.mode & 0o7777) !== 0o600;
+	const needsTrigger = !singleLinkFile(trigger) ||
+		trigger.uid !== uid || (trigger.mode & 0o7777) !== 0o600;
 	const needsDirectoryMode = ((directory?.mode ?? 0) & 0o7777) !== 0o755;
 	const changed = needsDirectoryMode || needsTrigger;
 	const pathUnit = renderDesktopSetupPathUnit(layout);
-	const previousPathUnit = await readFile(
-		helper.desktopPathUnitPath,
-		'utf8',
-	).catch(() => undefined);
-	if (
-		previousPathUnit !== undefined &&
-		(changed || previousPathUnit !== pathUnit)
-	) {
+	const previousPathUnit = await readFile(helper.desktopPathUnitPath, 'utf8')
+		.catch(() => undefined);
+	if (previousPathUnit !== undefined && (changed || previousPathUnit !== pathUnit)) {
 		const stopped = await systemd.stopUnit(DESKTOP_SETUP_PATH_UNIT_NAME);
-		if (
-			stopped.code !== 0 &&
-			(await systemd.isActive(DESKTOP_SETUP_PATH_UNIT_NAME))
-		)
-			throw new Error(
-				`Could not stop ${DESKTOP_SETUP_PATH_UNIT_NAME}: ${stopped.stderr.trim()}`,
-			);
+		if (stopped.code !== 0 && await systemd.isActive(DESKTOP_SETUP_PATH_UNIT_NAME))
+			throw new Error(`Could not stop ${DESKTOP_SETUP_PATH_UNIT_NAME}: ${stopped.stderr.trim()}`);
 	}
 	if (directory === undefined) {
 		await mkdir(dirname(helper.desktopRequestDirectory), { recursive: true });
 		await mkdir(helper.desktopRequestDirectory, { mode: 0o755 });
 	}
-	if (needsDirectoryMode) await chmod(helper.desktopRequestDirectory, 0o755);
+	if (needsDirectoryMode)
+		await chmod(helper.desktopRequestDirectory, 0o755);
 	if (needsTrigger) {
-		await replaceTrigger(
-			helper.desktopRequestDirectory,
-			helper.desktopRequestFile,
-			uid,
-		);
+		await replaceTrigger(helper.desktopRequestDirectory, helper.desktopRequestFile, uid);
 	}
-	const wrotePath = await writeIfChanged(helper.desktopPathUnitPath, pathUnit);
+	const wrotePath = await writeIfChanged(
+		helper.desktopPathUnitPath,
+		pathUnit,
+	);
 	const wroteService = await writeIfChanged(
 		helper.desktopServiceUnitPath,
 		renderDesktopSetupServiceUnit(layout),

@@ -744,7 +744,9 @@ async function recreate(
 	// From here something was attempted, so a refusal is on the record for the
 	// server that keeps running to report.
 	const refuse = async (reason: string): Promise<never> => {
-		await run.end('failed', { toLabel, reason }).catch(() => undefined);
+		await run
+			.end('failed', { toLabel, reason })
+			.catch(() => undefined);
 		throw new UpgradeError(reason);
 	};
 
