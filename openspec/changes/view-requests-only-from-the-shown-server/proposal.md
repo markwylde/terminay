@@ -6,7 +6,7 @@ An agent on one server can see and change another server's workspace. When a Ter
 
 - A window refuses a view request from any server other than the one it shows, before it reads, waits for or changes anything. The agent's tool fails with `renderer_unavailable`, and `open_workspace_window` creates its window but reports `presented: false` with the reason.
 - `focus_home` stays served from any server: it names nothing in the shown server's workspace and returns nothing from it.
-- A window that shows no server refuses every view request.
+- A window that shows no server refuses every view request but `focus_home`.
 - The per-tool server check for opening a server desktop becomes part of this single rule.
 
 ## Capabilities

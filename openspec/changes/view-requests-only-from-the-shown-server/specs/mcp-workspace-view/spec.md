@@ -36,7 +36,7 @@ A client window SHALL apply a view request only while it shows the server whose 
 
 #### Scenario: Window showing no server
 
-- **WHEN** a window has no server connection of its own and receives a view request
+- **WHEN** a window whose own server is not connected receives any view request but showing Home
 - **THEN** it refuses the request and changes nothing
 
 #### Scenario: The shown server's own request

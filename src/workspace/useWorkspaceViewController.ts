@@ -112,7 +112,7 @@ export function useWorkspaceViewController<Workspace extends WorkspaceViewWorksp
 ): void {
 	const handle = useCallback(
 		(request: WorkspaceViewRequest, source: WorkspaceViewSource) =>
-			applyViewRequest(windowRef.current, request, source),
+			applyViewRequest(withLiveServer(windowRef), request, source),
 		[windowRef],
 	);
 	const handleRef = useRef(handle);
@@ -149,6 +149,17 @@ export function useWorkspaceViewController<Workspace extends WorkspaceViewWorksp
  * window) opens one bound to the shown server.
  */
 const OPS_FROM_ANY_SERVER: ReadonlySet<WorkspaceViewRequest['op']> = new Set(['showHome']);
+
+/**
+ * The window as of this render, but asked which server it shows at each
+ * moment: a request that waits must see the window switch server, and one
+ * render's `currentServerId` keeps answering with the server of that render.
+ */
+export function withLiveServer<Workspace extends WorkspaceViewWorkspace>(
+	windowRef: MutableRefObject<WorkspaceViewWindow<Workspace>>,
+): WorkspaceViewWindow<Workspace> {
+	return { ...windowRef.current, currentServerId: () => windowRef.current.currentServerId() };
+}
 
 export async function applyViewRequest<Workspace extends WorkspaceViewWorkspace>(
 	window: WorkspaceViewWindow<Workspace>,

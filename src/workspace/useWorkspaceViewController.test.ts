@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyViewRequest } from './useWorkspaceViewController.ts';
+import { WORKSPACE_VIEW_REQUEST_OPS, WorkspaceViewRefusal } from '@terminay/client-core';
+import { applyViewRequest, withLiveServer } from './useWorkspaceViewController.ts';
 
 function fakeWindow(options: { activates?: boolean } = {}) {
 	const panel = { id: 'panel', params: { sessionId: 's' } };
@@ -291,6 +292,8 @@ function assertRefusedAsOtherServer(outcome: Awaited<ReturnType<typeof fromServe
 		outcome.refused !== undefined,
 		`${op} from server B was served against server A's workspace: ${JSON.stringify(outcome.served)}`,
 	);
+	// Only this class carries its code onto the wire, as renderer_unavailable.
+	assert.ok(outcome.refused instanceof WorkspaceViewRefusal, op);
 	assert.equal(outcome.refused.code, 'unavailable', op);
 	assert.match(outcome.refused.message ?? '', /another server/, op);
 }
@@ -325,7 +328,7 @@ test("an arrange request on another server's connection is refused and moves not
 });
 
 test("every op but showHome is refused on another server's connection", async () => {
-	for (const op of ['layout', 'focus', 'place', 'resize', 'arrange', 'showProject', 'selectFolder', 'openFile', 'openDesktop', 'closeTab', 'presentView']) {
+	for (const op of WORKSPACE_VIEW_REQUEST_OPS.filter((candidate) => candidate !== 'showHome')) {
 		const fake = desktopWindow();
 		const outcome = await fromServerB(fake.window, {
 			op,
@@ -384,8 +387,17 @@ test("another server's request is refused before the window reads or waits for a
 
 test('a window that shows no server refuses every view request but showHome', async () => {
 	const fake = desktopWindow();
-	const window = { ...fake.window, currentServerId: () => undefined };
-	for (const op of ['layout', 'arrange', 'closeTab']) {
+	let section: string | undefined;
+	const window = {
+		...fake.window,
+		currentServerId: () => undefined,
+		showHome: (s: string) => {
+			section = s;
+		},
+		shownHomeSection: () => section,
+	};
+	assert.deepEqual(await fromServerB(window, { op: 'showHome', params: {} }), { served: { section: 'home' } });
+	for (const op of WORKSPACE_VIEW_REQUEST_OPS.filter((candidate) => candidate !== 'showHome')) {
 		const outcome = await fromServerB(window, { op, params: { tabs: [{ sessionId: 'term' }, { sessionId: 'other' }], arrangement: 'tabs', tab: { sessionId: 'term' } } });
 		assertRefusedAsOtherServer(outcome, op);
 	}
@@ -447,4 +459,21 @@ test("a closed tab's layout is not described once the window has switched to ano
 		applyViewRequest(window as any, { op: 'closeTab', params: { tab: { sessionId: 'term' } } } as any, { serverId: 'server-a' }),
 		(error: { code?: string; message?: string }) => error.code === 'unavailable' && /another server/.test(error.message ?? ''),
 	);
+});
+
+test('the window a request is applied to reports the server it shows now, not when the request arrived', () => {
+	const ref = { current: { currentServerId: () => 'server-a' } };
+	// biome-ignore lint/suspicious/noExplicitAny: a structural test double.
+	const window = withLiveServer(ref as any);
+	// A later render, after the user switched this window to server B.
+	ref.current = { currentServerId: () => 'server-b' };
+	assert.equal(window.currentServerId(), 'server-b');
+});
+
+test("the current server's arrange request is served while the window shows Home", async () => {
+	const fake = desktopWindow();
+	fake.showHome();
+	// biome-ignore lint/suspicious/noExplicitAny: a structural test double.
+	await applyViewRequest(fake.window as any, { op: 'arrange', params: { tabs: [{ sessionId: 'term' }, { sessionId: 'other' }], arrangement: 'tabs' } } as any, { serverId: 'server-a' });
+	assert.equal(fake.moves.length, 1);
 });
