@@ -201,7 +201,7 @@ test('#1016 overlong, malformed and non-web URLs are dropped without a diagnosti
 		userActive: () => true,
 		now: () => now,
 	});
-	for (const url of [`https://example.com/${'a'.repeat(5000)}`, 'https://', 'http://[bad']) {
+	for (const url of [`https://example.com/${'a'.repeat(5000)}`, 'https://', 'http://[bad', 'file:///etc/passwd', 'javascript:alert(1)', 'data:text/html,x', 'terminay://open']) {
 		controller.handleMessage(openExternal(url), guest);
 		controller.handleMessage(download(url), guest);
 		now += 2_000;
@@ -241,6 +241,28 @@ test('#1016 with no gesture reader the controller refuses every link', () => {
 		onExternalUrl: (url) => opened.push(url),
 	});
 	controller.handleMessage(openExternal('https://example.com/'), guest);
+	controller.handleMessage(download('https://example.com/file'), guest);
+	assert.deepEqual(opened, []);
+});
+
+test('#1016 a download spends the gesture budget too, and URLs are forwarded normalised', () => {
+	const opened: string[] = [];
+	const downloads: string[] = [];
+	let now = 10_000;
+	const controller = linkController({ userActive: () => true, now: () => now, opened, downloads });
+	controller.handleMessage(download('HTTPS://Example.com'), guest);
+	controller.handleMessage(openExternal('https://example.com/next'), guest);
+	assert.deepEqual({ opened, downloads }, { opened: [], downloads: ['https://example.com/'] });
+	now += 1_001;
+	controller.handleMessage(openExternal('https://example.com/next'), guest);
+	assert.deepEqual(opened, ['https://example.com/next']);
+});
+
+test('#1016 a message whose frame is gone is ignored', () => {
+	const opened: string[] = [];
+	const downloads: string[] = [];
+	const controller = linkController({ userActive: () => true, now: () => 10_000, opened, downloads });
+	controller.handleMessage({ source: null, data: openExternal('https://example.com/').data }, null);
 	assert.deepEqual(opened, []);
 });
 

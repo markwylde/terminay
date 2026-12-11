@@ -43,12 +43,18 @@ export function previewGestureInFrame(input: {
 interface GestureTarget {
 	addEventListener(
 		type: string,
-		listener: (event: { readonly isTrusted: boolean }) => void,
+		listener: (event: {
+			readonly isTrusted: boolean;
+			readonly type?: string;
+		}) => void,
 		options: { readonly capture: true; readonly passive: true },
 	): void;
 	removeEventListener(
 		type: string,
-		listener: (event: { readonly isTrusted: boolean }) => void,
+		listener: (event: {
+			readonly isTrusted: boolean;
+			readonly type?: string;
+		}) => void,
 		options: { readonly capture: true },
 	): void;
 }
@@ -60,20 +66,47 @@ interface GestureTarget {
 export function watchHostInput(
 	target: GestureTarget,
 	now: () => number = () => performance.now(),
-): { readonly lastInputAt: () => number; readonly stop: () => void } {
+): {
+	readonly lastInputAt: () => number;
+	readonly lastKeyAt: () => number;
+	readonly stop: () => void;
+} {
 	// Watching starts with no history, so treat it as having just seen input:
 	// a request in the first moments after the preview mounts is refused.
 	let lastInputAt = now();
-	const listener = (event: { readonly isTrusted: boolean }) => {
-		if (event.isTrusted) lastInputAt = now();
+	let lastKeyAt = Number.NEGATIVE_INFINITY;
+	const listener = (event: { readonly isTrusted: boolean; readonly type?: string }) => {
+		if (!event.isTrusted) return;
+		lastInputAt = now();
+		if (event.type === 'keydown') lastKeyAt = lastInputAt;
 	};
 	for (const type of ACTIVATING_EVENTS)
 		target.addEventListener(type, listener, { capture: true, passive: true });
 	return {
 		lastInputAt: () => lastInputAt,
+		lastKeyAt: () => lastKeyAt,
 		stop: () => {
 			for (const type of ACTIVATING_EVENTS)
 				target.removeEventListener(type, listener, { capture: true });
 		},
 	};
+}
+
+/** How recently a workspace key press may have moved focus into the frame. */
+export const PREVIEW_KEY_FOCUS_MS = 1000;
+
+/**
+ * Whether focus entering the preview frame was the user's doing: a click with
+ * the pointer over the frame, or a recent key press in the workspace such as
+ * Tab. Otherwise the page took focus itself, and the workspace takes it back
+ * so that keys meant for it do not become a gesture in the preview.
+ */
+export function previewFocusWasInvited(input: {
+	readonly pointerOverFrame: boolean;
+	readonly now: number;
+	readonly lastHostKeyAt: number;
+}): boolean {
+	return (
+		input.pointerOverFrame || input.now - input.lastHostKeyAt <= PREVIEW_KEY_FOCUS_MS
+	);
 }

@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
 	ACTIVATING_EVENTS,
 	PREVIEW_GESTURE_WINDOW_MS,
+	previewFocusWasInvited,
 	previewGestureInFrame,
 	watchHostInput,
 } from './previewGesture.ts';
@@ -54,4 +55,30 @@ test('the watcher records trusted workspace input and stops cleanly', () => {
 	assert.equal(watch.lastInputAt(), 9_000);
 	watch.stop();
 	assert.equal(listeners.size, 0);
+});
+
+test('focus entering the frame is invited by a pointer over it or a recent workspace key', () => {
+	assert.equal(previewFocusWasInvited({ pointerOverFrame: true, now: 50_000, lastHostKeyAt: 0 }), true);
+	assert.equal(previewFocusWasInvited({ pointerOverFrame: false, now: 50_000, lastHostKeyAt: 49_500 }), true);
+	assert.equal(previewFocusWasInvited({ pointerOverFrame: false, now: 50_000, lastHostKeyAt: 40_000 }), false);
+});
+
+test('the watcher remembers the last workspace key separately', () => {
+	const listeners = new Map<string, (event: { isTrusted: boolean; type?: string }) => void>();
+	const target = {
+		addEventListener(type: string, listener: (event: { isTrusted: boolean; type?: string }) => void) {
+			listeners.set(type, listener);
+		},
+		removeEventListener() {},
+	};
+	let now = 100;
+	const watch = watchHostInput(target, () => now);
+	assert.equal(watch.lastKeyAt(), Number.NEGATIVE_INFINITY);
+	now = 200;
+	listeners.get('pointerdown')?.({ isTrusted: true, type: 'pointerdown' });
+	assert.equal(watch.lastKeyAt(), Number.NEGATIVE_INFINITY);
+	now = 300;
+	listeners.get('keydown')?.({ isTrusted: true, type: 'keydown' });
+	assert.equal(watch.lastKeyAt(), 300);
+	assert.equal(watch.lastInputAt(), 300);
 });

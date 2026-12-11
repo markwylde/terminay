@@ -82,6 +82,8 @@ export async function fetchPreviewDownload(
 	)
 		throw new Error('Preview downloads are limited to 16 MiB.');
 	const bytes = await readBounded(response, PREVIEW_DOWNLOAD_LIMITS.maxBytes);
+	if (bytes.byteLength === 0) throw new Error('The download was empty.');
+	if (signal?.aborted) throw new Error('The download was cancelled.');
 	return {
 		bytes,
 		filename:
@@ -124,10 +126,17 @@ async function readBounded(
 }
 
 function filenameFromDisposition(value: string | null): string | undefined {
-	const match = value?.match(/filename\*?=(?:UTF-8''|")?([^;"]+)/iu);
-	return match?.[1]
-		? decodeURIComponent(match[1].replace(/"/gu, ''))
-		: undefined;
+	if (value === null) return undefined;
+	const encoded = value.match(/filename\*=(?:UTF-8'[^']*')?([^;]+)/iu)?.[1];
+	if (encoded) {
+		try {
+			return decodeURIComponent(encoded.trim().replace(/"/gu, ''));
+		} catch {
+			// A malformed encoded name falls back to the plain one.
+		}
+	}
+	const plain = value.match(/filename="?([^;"]+)"?/iu)?.[1]?.trim();
+	return plain || undefined;
 }
 
 function filenameFromUrl(value: string): string {

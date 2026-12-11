@@ -12,10 +12,11 @@ The MDX guest asks the workspace, by `postMessage`, to open web links in the sys
 ## Decision
 
 1. **The workspace acts on an MDX preview's external-link or download request only when the user's latest gesture was in that preview**: the workspace document has live user activation, the preview's iframe has focus, and the workspace document itself has received no trusted activating input in the last 6 seconds (activation's 5-second life plus a margin, on a monotonic clock). Activation from a child frame reaches the workspace without its events, so this identifies a gesture in the frame.
-2. **The URL must be a credential-free `http:` or `https:` URL of at most 4096 characters**, checked by the same function the HTML preview's links use.
-3. **One gesture, one action**: after honouring a link or download, the workspace drops the preview's next one for 6 seconds, so a single click cannot be spent repeatedly while its activation lasts.
-4. **A download the workspace fetches on a preview's behalf is anonymous**: no cookies, no HTTP authentication, no referrer.
-5. Refused requests are dropped without a diagnostic.
+2. **Focus the page took by itself is taken back**: focus entering the frame without the pointer over it or a recent workspace key press is removed, so keys meant for the workspace cannot become a gesture in the preview.
+3. **The URL must be a credential-free `http:` or `https:` URL of at most 4096 characters**, checked by the same function the HTML preview's links use.
+4. **One gesture, one action**: after honouring a link or download, the workspace drops the preview's next one for 6 seconds, so a single click cannot be spent repeatedly while its activation lasts.
+5. **A download the workspace fetches on a preview's behalf is anonymous**: no cookies, no HTTP authentication, no referrer.
+6. Refused requests are dropped without a diagnostic.
 
 App views and bot banners keep their own checks (ADR-0038, ADR-0180); this decision does not change them.
 

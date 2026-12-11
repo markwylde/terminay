@@ -118,7 +118,7 @@ export class PreviewController {
 		event: { source: unknown; data: unknown },
 		source: unknown,
 	): void {
-		if (this.destroyed || event.source !== source) return;
+		if (this.destroyed || source == null || event.source !== source) return;
 		if (isPreviewStorageMutation(event.data, this.options.runtimeId)) {
 			this.options.storage.persist(this.options.storageKey, event.data);
 			return;
@@ -268,5 +268,3 @@ export class PreviewController {
 		(this.options.clearTimeout ?? ((timer) => window.clearTimeout(timer)))(id);
 	}
 }
-
-

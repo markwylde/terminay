@@ -15,6 +15,7 @@ import type { MdxPreviewMessage } from './previewMessages';
 import type { PreviewLinkState } from '../file-viewer/preview/htmlPreviewLinks';
 import {
 	PREVIEW_GESTURE_WINDOW_MS,
+	previewFocusWasInvited,
 	previewGestureInFrame,
 	watchHostInput,
 } from './previewGesture';
@@ -101,6 +102,36 @@ export function MdxPreview({
 		const listener = (event: MessageEvent<unknown>) => {
 			controller.handleMessage(event, element.contentWindow);
 		};
+		// The page may not take the keyboard itself: keys meant for the
+		// workspace would then count as a gesture in the preview (ADR-0197).
+		let pointerOverFrame = false;
+		const onPointerEnter = () => {
+			pointerOverFrame = true;
+		};
+		const onPointerLeave = () => {
+			pointerOverFrame = false;
+		};
+		// Focus moving into a frame shows in the workspace only as its own blur.
+		const onWindowBlur = () => {
+			if (document.activeElement !== element) return;
+			if (
+				!previewFocusWasInvited({
+					pointerOverFrame,
+					now: performance.now(),
+					lastHostKeyAt:
+						hostInput.current?.lastKeyAt() ?? Number.NEGATIVE_INFINITY,
+				})
+			)
+				element.blur();
+		};
+		element.addEventListener('pointerenter', onPointerEnter);
+		element.addEventListener('pointerleave', onPointerLeave);
+		window.addEventListener('blur', onWindowBlur);
+		controller.track(() => {
+			element.removeEventListener('pointerenter', onPointerEnter);
+			element.removeEventListener('pointerleave', onPointerLeave);
+			window.removeEventListener('blur', onWindowBlur);
+		});
 		window.addEventListener('message', listener);
 		controller.track(() => window.removeEventListener('message', listener));
 		void controller.attach(element);

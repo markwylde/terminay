@@ -102,3 +102,26 @@ test('#1016 a download without a length stops reading once it passes the limit',
 	assert.ok(pulled <= 18, `read ${pulled} MiB`);
 	assert.equal(cancelled, true);
 });
+
+test('#1016 download names, empty bodies and cancellation', async () => {
+	const named = (disposition: string) =>
+		(async () => new Response('x', { headers: { 'content-disposition': disposition } })) as typeof fetch;
+	const name = async (disposition: string) =>
+		(await fetchPreviewDownload('https://example.com/f/fallback.bin', undefined, undefined, named(disposition))).filename;
+	assert.equal(await name('attachment; filename="100%report.pdf"'), '100%report.pdf');
+	assert.equal(await name("attachment; filename*=UTF-8''caf%C3%A9.txt"), 'café.txt');
+	assert.equal(await name("attachment; filename*=UTF-8''bad%E0.txt; filename=\"plain.txt\""), 'plain.txt');
+	assert.equal(await name('inline'), 'fallback.bin');
+	assert.equal(
+		(await fetchPreviewDownload('https://example.com/f/x', 'chosen.txt', undefined, named('attachment; filename="other.txt"'))).filename,
+		'chosen.txt',
+	);
+	const empty = (async () => new Response('')) as typeof fetch;
+	await assert.rejects(fetchPreviewDownload('https://example.com/e', undefined, undefined, empty), /empty/u);
+	const controller = new AbortController();
+	const slow = (async () => {
+		controller.abort();
+		return new Response('x');
+	}) as typeof fetch;
+	await assert.rejects(fetchPreviewDownload('https://example.com/s', undefined, controller.signal, slow), /cancelled/u);
+});
