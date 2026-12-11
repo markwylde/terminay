@@ -13,6 +13,7 @@ import {
 	useState,
 } from 'react';
 import { openExternalUrl, savePreviewDownload } from '../../host/nativeActions';
+import { fetchPreviewDownload } from '../mdx-preview/previewDownload';
 import { MdxPreview } from '../mdx-preview/MdxPreview';
 import {
 	DocumentationAutosaveController,
@@ -494,39 +495,9 @@ async function downloadPreview(
 	requestedFilename?: string,
 	signal?: AbortSignal,
 ): Promise<void> {
-	const response = await fetch(url, { credentials: 'include', signal });
-	if (!response.ok)
-		throw new Error(`The download request failed (${response.status}).`);
-	const contentLength = Number(response.headers.get('content-length'));
-	if (Number.isFinite(contentLength) && contentLength > 16 * 1024 * 1024)
-		throw new Error('Preview downloads are limited to 16 MiB.');
-	const blob = await response.blob();
-	if (blob.size > 16 * 1024 * 1024)
-		throw new Error('Preview downloads are limited to 16 MiB.');
-	const filename =
-		requestedFilename ||
-		filenameFromDisposition(response.headers.get('content-disposition')) ||
-		filenameFromUrl(url);
-	await savePreviewDownload({
-		bytes: new Uint8Array(await blob.arrayBuffer()),
-		filename,
-		mimeType: blob.type || 'application/octet-stream',
-	});
-}
-
-function filenameFromDisposition(value: string | null): string | undefined {
-	const match = value?.match(/filename\*?=(?:UTF-8''|")?([^;"]+)/iu);
-	return match?.[1]
-		? decodeURIComponent(match[1].replace(/"/gu, ''))
-		: undefined;
-}
-function filenameFromUrl(value: string): string {
-	try {
-		const name = new URL(value).pathname.split('/').filter(Boolean).pop();
-		return name && name.length <= 128 ? name : 'download';
-	} catch {
-		return 'download';
-	}
+	await savePreviewDownload(
+		await fetchPreviewDownload(url, requestedFilename, signal),
+	);
 }
 
 async function readResource(

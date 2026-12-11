@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
 	assertPreviewDownloadSize,
 	completePreviewDownload,
+	fetchPreviewDownload,
 	sanitizePreviewFilename,
 } from './previewDownload.ts';
 
@@ -39,5 +40,41 @@ test('4.1 and 4.2 sanitize filenames, bound size, expose cancel, and write nothi
 			abort.signal,
 		),
 		'cancelled',
+	);
+});
+
+test('#1016 the host fetches a preview download anonymously', async () => {
+	const calls: Array<{ url: string; init: RequestInit | undefined }> = [];
+	const fetcher = (async (url: string, init?: RequestInit) => {
+		calls.push({ url, init });
+		return new Response(new Uint8Array([1, 2, 3]), {
+			headers: { 'content-type': 'application/pdf' },
+		});
+	}) as typeof fetch;
+	const download = await fetchPreviewDownload(
+		'https://example.com/files/report.pdf',
+		undefined,
+		undefined,
+		fetcher,
+	);
+	assert.equal(calls.length, 1);
+	assert.equal(calls[0]?.init?.credentials, 'omit');
+	assert.equal(calls[0]?.init?.referrerPolicy, 'no-referrer');
+	assert.equal(download.filename, 'report.pdf');
+	assert.equal(download.mimeType, 'application/pdf');
+	assert.deepEqual([...download.bytes], [1, 2, 3]);
+});
+
+test('#1016 a failed or oversized download fetch is refused', async () => {
+	const failing = (async () => new Response('no', { status: 403 })) as typeof fetch;
+	await assert.rejects(
+		fetchPreviewDownload('https://example.com/x', undefined, undefined, failing),
+		/failed \(403\)/u,
+	);
+	const huge = (async () =>
+		new Response('x', { headers: { 'content-length': String(17 * 1024 * 1024) } })) as typeof fetch;
+	await assert.rejects(
+		fetchPreviewDownload('https://example.com/x', undefined, undefined, huge),
+		/16 MiB/u,
 	);
 });

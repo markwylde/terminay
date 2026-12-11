@@ -1,6 +1,7 @@
 import type { MdxRuntimeClient } from '@terminay/client-core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { openExternalUrl, savePreviewDownload } from '../../host/nativeActions';
+import { fetchPreviewDownload } from './previewDownload';
 import { loadLivePreview } from './loadLivePreview';
 import { MdxPreview } from './MdxPreview';
 
@@ -72,10 +73,13 @@ export function LiveMdxPreview({
 		downloadAbortRef.current?.abort();
 		const controller = new AbortController();
 		downloadAbortRef.current = controller;
-		void downloadPreview(url, filename, controller.signal).finally(() => {
-			if (downloadAbortRef.current === controller)
-				downloadAbortRef.current = undefined;
-		});
+		void downloadPreview(url, filename, controller.signal)
+			// This preview has no status area; a failed download writes nothing.
+			.catch(() => undefined)
+			.finally(() => {
+				if (downloadAbortRef.current === controller)
+					downloadAbortRef.current = undefined;
+			});
 	}, []);
 	if (!compiled) {
 		return (
@@ -117,38 +121,7 @@ async function downloadPreview(
 	requestedFilename?: string,
 	signal?: AbortSignal,
 ): Promise<void> {
-	const response = await fetch(url, { credentials: 'include', signal });
-	if (!response.ok)
-		throw new Error(`The download request failed (${response.status}).`);
-	const contentLength = Number(response.headers.get('content-length'));
-	if (Number.isFinite(contentLength) && contentLength > 16 * 1024 * 1024)
-		throw new Error('Preview downloads are limited to 16 MiB.');
-	const blob = await response.blob();
-	if (blob.size > 16 * 1024 * 1024)
-		throw new Error('Preview downloads are limited to 16 MiB.');
-	const filename =
-		requestedFilename ||
-		filenameFromDisposition(response.headers.get('content-disposition')) ||
-		filenameFromUrl(url);
-	await savePreviewDownload({
-		bytes: new Uint8Array(await blob.arrayBuffer()),
-		filename,
-		mimeType: blob.type || 'application/octet-stream',
-	});
-}
-
-function filenameFromDisposition(value: string | null): string | undefined {
-	const match = value?.match(/filename\*?=(?:UTF-8''|")?([^;"]+)/iu);
-	return match?.[1]
-		? decodeURIComponent(match[1].replace(/"/gu, ''))
-		: undefined;
-}
-
-function filenameFromUrl(value: string): string {
-	try {
-		const name = new URL(value).pathname.split('/').filter(Boolean).pop();
-		return name && name.length <= 128 ? name : 'download';
-	} catch {
-		return 'download';
-	}
+	await savePreviewDownload(
+		await fetchPreviewDownload(url, requestedFilename, signal),
+	);
 }

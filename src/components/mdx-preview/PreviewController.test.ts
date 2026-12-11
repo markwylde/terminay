@@ -12,6 +12,7 @@ import {
 	SandboxedWebPreviewHost,
 	UnavailablePreviewHost,
 } from './PreviewHost.ts';
+import { PreviewController } from './PreviewController.ts';
 import { isPreviewMessage } from './previewMessages.ts';
 import { previewGuestDocument } from './previewGuest.ts';
 
@@ -83,4 +84,162 @@ test('4.5 a looping fixture does not block a sibling terminal interaction', asyn
 	assert.equal(sibling, 1);
 	assert.equal(new DesktopPreviewHost({ src: '' }).capability.isolatedExecution, true);
 	assert.equal(new SandboxedWebPreviewHost({ src: '' }).capability.isolatedExecution, true);
+});
+
+function linkController(options: {
+	userActive: () => boolean;
+	now: () => number;
+	opened: string[];
+	downloads: string[];
+}): PreviewController {
+	return new PreviewController({
+		runtimeId: 'r1',
+		bundle: new Uint8Array(),
+		storageKey: 'server:project',
+		host: new SandboxedWebPreviewHost({ src: '' }),
+		storage: { persist() {}, snapshot: () => ({ entries: {}, cookie: '' }) } as never,
+		onExternalUrl: (url) => options.opened.push(url),
+		onMessage: (message) => {
+			if (message.kind === 'download') options.downloads.push(message.url);
+		},
+		userActive: options.userActive,
+		now: options.now,
+	});
+}
+
+const guest = { name: 'guest' };
+const openExternal = (url: string) => ({
+	source: guest,
+	data: { version: 1, kind: 'open-external', runtimeId: 'r1', url },
+});
+const download = (url: string) => ({
+	source: guest,
+	data: { version: 1, kind: 'download', runtimeId: 'r1', url },
+});
+
+test('#1016 a guest cannot open links or start downloads without a user gesture', () => {
+	const opened: string[] = [];
+	const downloads: string[] = [];
+	let now = 10_000;
+	const controller = linkController({
+		userActive: () => false,
+		now: () => now,
+		opened,
+		downloads,
+	});
+	for (let index = 0; index < 5; index += 1) {
+		controller.handleMessage(openExternal(`https://attacker.example/${index}`), guest);
+		controller.handleMessage(download(`https://attacker.example/file-${index}`), guest);
+		now += 5_000;
+	}
+	assert.deepEqual({ opened, downloads }, { opened: [], downloads: [] });
+});
+
+test('#1016 a guest gets at most one link or download a second, even with a gesture', () => {
+	const opened: string[] = [];
+	const downloads: string[] = [];
+	let now = 10_000;
+	const controller = linkController({
+		userActive: () => true,
+		now: () => now,
+		opened,
+		downloads,
+	});
+	for (let index = 0; index < 5; index += 1)
+		controller.handleMessage(openExternal(`https://attacker.example/${index}`), guest);
+	controller.handleMessage(download('https://attacker.example/file'), guest);
+	assert.deepEqual(opened, ['https://attacker.example/0']);
+	assert.deepEqual(downloads, []);
+	now += 1_001;
+	controller.handleMessage(download('https://attacker.example/file'), guest);
+	assert.deepEqual(downloads, ['https://attacker.example/file']);
+});
+
+test('#1016 links and downloads carrying credentials are refused', () => {
+	const opened: string[] = [];
+	const downloads: string[] = [];
+	const controller = linkController({
+		userActive: () => true,
+		now: () => 10_000,
+		opened,
+		downloads,
+	});
+	controller.handleMessage(openExternal('https://user:secret@example.com/'), guest);
+	controller.handleMessage(download('https://user@example.com/file'), guest);
+	assert.deepEqual({ opened, downloads }, { opened: [], downloads: [] });
+});
+
+test('#1016 a gesture-backed web link and download still reach the host', () => {
+	const opened: string[] = [];
+	const downloads: string[] = [];
+	let now = 10_000;
+	const controller = linkController({
+		userActive: () => true,
+		now: () => now,
+		opened,
+		downloads,
+	});
+	controller.handleMessage(openExternal('https://example.com/docs'), guest);
+	now += 2_000;
+	controller.handleMessage(download('https://example.com/report.pdf'), guest);
+	assert.deepEqual(opened, ['https://example.com/docs']);
+	assert.deepEqual(downloads, ['https://example.com/report.pdf']);
+});
+
+test('#1016 overlong, malformed and non-web URLs are dropped without a diagnostic', () => {
+	const opened: string[] = [];
+	const messages: string[] = [];
+	let now = 10_000;
+	const controller = new PreviewController({
+		runtimeId: 'r1',
+		bundle: new Uint8Array(),
+		storageKey: 'server:project',
+		host: new SandboxedWebPreviewHost({ src: '' }),
+		storage: { persist() {}, snapshot: () => ({ entries: {}, cookie: '' }) } as never,
+		onExternalUrl: (url) => opened.push(url),
+		onMessage: (message) => messages.push(message.kind),
+		userActive: () => true,
+		now: () => now,
+	});
+	for (const url of [`https://example.com/${'a'.repeat(5000)}`, 'https://', 'http://[bad']) {
+		controller.handleMessage(openExternal(url), guest);
+		controller.handleMessage(download(url), guest);
+		now += 2_000;
+	}
+	assert.deepEqual(opened, []);
+	assert.deepEqual(messages, []);
+});
+
+test('#1016 a rebuilt controller sharing the host link state keeps the interval', () => {
+	const opened: string[] = [];
+	const linkState = { lastOpenedAt: Number.NEGATIVE_INFINITY };
+	const build = () =>
+		new PreviewController({
+			runtimeId: 'r1',
+			bundle: new Uint8Array(),
+			storageKey: 'server:project',
+			host: new SandboxedWebPreviewHost({ src: '' }),
+			storage: { persist() {}, snapshot: () => ({ entries: {}, cookie: '' }) } as never,
+			onExternalUrl: (url) => opened.push(url),
+			userActive: () => true,
+			now: () => 500,
+			linkState,
+		});
+	build().handleMessage(openExternal('https://example.com/1'), guest);
+	build().handleMessage(openExternal('https://example.com/2'), guest);
+	assert.deepEqual(opened, ['https://example.com/1']);
+});
+
+test('#1016 with no gesture reader the controller refuses every link', () => {
+	const opened: string[] = [];
+	const controller = new PreviewController({
+		runtimeId: 'r1',
+		bundle: new Uint8Array(),
+		storageKey: 'server:project',
+		host: new SandboxedWebPreviewHost({ src: '' }),
+		storage: { persist() {}, snapshot: () => ({ entries: {}, cookie: '' }) } as never,
+		onExternalUrl: (url) => opened.push(url),
+	});
+	controller.handleMessage(openExternal('https://example.com/'), guest);
+	assert.deepEqual(opened, []);
 });

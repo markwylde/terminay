@@ -50,3 +50,64 @@ export async function completePreviewDownload(
 	if (signal?.aborted) return 'cancelled';
 	return result;
 }
+
+export interface FetchedPreviewDownload {
+	readonly bytes: Uint8Array;
+	readonly filename: string;
+	readonly mimeType: string;
+}
+
+/**
+ * Fetches a download a preview asked for. The request runs in Terminay's own
+ * renderer, so it is anonymous: no cookies, HTTP authentication or referrer
+ * (ADR-0197).
+ */
+export async function fetchPreviewDownload(
+	url: string,
+	requestedFilename?: string,
+	signal?: AbortSignal,
+	fetcher: typeof fetch = fetch,
+): Promise<FetchedPreviewDownload> {
+	const response = await fetcher(url, {
+		credentials: 'omit',
+		referrerPolicy: 'no-referrer',
+		signal,
+	});
+	if (!response.ok)
+		throw new Error(`The download request failed (${response.status}).`);
+	const contentLength = Number(response.headers.get('content-length'));
+	if (
+		Number.isFinite(contentLength) &&
+		contentLength > PREVIEW_DOWNLOAD_LIMITS.maxBytes
+	)
+		throw new Error('Preview downloads are limited to 16 MiB.');
+	const blob = await response.blob();
+	if (blob.size > PREVIEW_DOWNLOAD_LIMITS.maxBytes)
+		throw new Error('Preview downloads are limited to 16 MiB.');
+	return {
+		bytes: new Uint8Array(await blob.arrayBuffer()),
+		filename:
+			requestedFilename ||
+			filenameFromDisposition(response.headers.get('content-disposition')) ||
+			filenameFromUrl(url),
+		mimeType: blob.type || 'application/octet-stream',
+	};
+}
+
+function filenameFromDisposition(value: string | null): string | undefined {
+	const match = value?.match(/filename\*?=(?:UTF-8''|")?([^;"]+)/iu);
+	return match?.[1]
+		? decodeURIComponent(match[1].replace(/"/gu, ''))
+		: undefined;
+}
+
+function filenameFromUrl(value: string): string {
+	try {
+		const name = new URL(value).pathname.split('/').filter(Boolean).pop();
+		return name && name.length <= PREVIEW_DOWNLOAD_LIMITS.maxFilename
+			? name
+			: 'download';
+	} catch {
+		return 'download';
+	}
+}

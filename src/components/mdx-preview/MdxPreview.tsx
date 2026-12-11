@@ -12,6 +12,8 @@ import {
 } from './PreviewController';
 import { PreviewStorageBroker } from './PreviewStorageBroker';
 import type { MdxPreviewMessage } from './previewMessages';
+import type { PreviewLinkState } from '../file-viewer/preview/htmlPreviewLinks';
+import { previewGestureInFrame, watchHostInput } from './previewGesture';
 import { previewAcceptsFilesystemPath } from './previewRuntime';
 
 export type { MdxPreviewMessage } from './previewMessages';
@@ -35,6 +37,24 @@ export function MdxPreview({
 	readonly onExternalUrl?: (url: string) => void;
 }) {
 	const frame = useRef<HTMLIFrameElement>(null);
+	// One link-and-download budget for this preview, kept when the controller
+	// is rebuilt (ADR-0197).
+	const linkState = useRef<PreviewLinkState>({
+		lastOpenedAt: Number.NEGATIVE_INFINITY,
+	});
+	// The workspace's own input, watched for the life of this preview so that
+	// a rebuilt controller keeps its history.
+	const hostInput = useRef<ReturnType<typeof watchHostInput> | undefined>(
+		undefined,
+	);
+	useEffect(() => {
+		const watch = watchHostInput(window);
+		hostInput.current = watch;
+		return () => {
+			watch.stop();
+			if (hostInput.current === watch) hostInput.current = undefined;
+		};
+	}, []);
 	useEffect(() => {
 		const element = frame.current;
 		if (element === null) return;
@@ -62,6 +82,14 @@ export function MdxPreview({
 			fetchResource,
 			onMessage,
 			onExternalUrl,
+			linkState: linkState.current,
+			userActive: () =>
+				previewGestureInFrame({
+					hostActive: navigator.userActivation?.isActive === true,
+					frameFocused: document.activeElement === element,
+					now: Date.now(),
+					lastHostInputAt: hostInput.current?.lastInputAt() ?? Date.now(),
+				}),
 		});
 		const listener = (event: MessageEvent<unknown>) => {
 			controller.handleMessage(event, element.contentWindow);
