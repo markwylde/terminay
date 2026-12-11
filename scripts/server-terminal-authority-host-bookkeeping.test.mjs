@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { MessageChannel } from 'node:worker_threads';
 import {
+	FileObservationClient,
 	FileViewerClient,
 	TerminayAiClient,
 	TerminayClient,
@@ -978,6 +979,156 @@ test('a newly created project can list its Explorer root immediately', async () 
 		channel.port2.close();
 		await authority.shutdown();
 		await rm(root, { recursive: true, force: true });
+	}
+});
+
+/** A project, opened over the embedded renderer port, whose tree holds
+ * `link` pointing at a directory outside its root (issue #1019). */
+async function openProjectWithEscapingLink(serverId) {
+	const base = await mkdtemp(join(tmpdir(), `terminay-${serverId}-`));
+	const root = join(base, 'project');
+	const outside = join(base, 'outside');
+	await mkdir(root);
+	await mkdir(join(outside, 'nested'), { recursive: true });
+	await writeFile(join(root, 'README.md'), '# Contained\n');
+	await writeFile(join(outside, 'secret.txt'), 'outside the project\n');
+	await writeFile(join(outside, 'nested', 'more.txt'), 'still outside\n');
+	await symlink(outside, join(root, 'link'), 'dir');
+	const authority = new ServerTerminalAuthority({
+		serverId,
+		terminalService: new TerminalService({
+			serverId,
+			ptyFactory: createPtyFactory(),
+		}),
+	});
+	const channel = new MessageChannel();
+	authority.acceptRendererPort(bindRendererChannel(channel).port);
+	const protocol = new TerminayClient({
+		clientId: `embedded-renderer-${serverId}`,
+		clientVersion: 'test',
+		capabilities: ['terminal', 'files', 'workspace'],
+		transport: new ServerPortTransport(
+			new ServerScopedMessagePort(channel.port2, serverId),
+		),
+	});
+	await authority.initializeWorkspace();
+	await protocol.connect();
+	const workspace = new WorkspaceClient(protocol);
+	const viewId = (await workspace.snapshot()).viewOrder[0];
+	const projectId = 'contained-project';
+	await workspace.createProject({ projectId, viewId, root });
+	return {
+		projectId,
+		root,
+		outside,
+		observation: new FileObservationClient(new TerminayClientFacade(protocol)),
+		close: async () => {
+			await protocol.close().catch(() => undefined);
+			channel.port1.close();
+			channel.port2.close();
+			await authority.shutdown();
+			await rm(base, { recursive: true, force: true });
+		},
+	};
+}
+
+/** The terminal folder-size event for a job, or `timeout`. */
+async function folderSizeOutcome(observation, handle, timeoutMs = 10_000) {
+	let unsubscribe;
+	let timer;
+	try {
+		return await new Promise((resolve, reject) => {
+			timer = setTimeout(() => resolve({ phase: 'timeout' }), timeoutMs);
+			observation
+				.subscribeFolderSize(handle, (event) => {
+					if (event.phase !== 'progress') resolve(event);
+				})
+				.then((stop) => {
+					unsubscribe = stop;
+				}, reject);
+		});
+	} finally {
+		clearTimeout(timer);
+		unsubscribe?.();
+	}
+}
+
+test('desktop folder size never walks through a symlink out of the project root (#1019)', async () => {
+	const project = await openProjectWithEscapingLink('folder-size-containment');
+	try {
+		const handle = await project.observation.startFolderSize(
+			project.projectId,
+			'link',
+		);
+		const outcome = await folderSizeOutcome(project.observation, handle);
+		assert.equal(
+			outcome.phase,
+			'failed',
+			`folder size through an escaping symlink must fail, but it ended ${JSON.stringify(outcome)}`,
+		);
+	} finally {
+		await project.close();
+	}
+});
+
+test('desktop file watch never observes a directory a symlink leads out of the project root (#1019)', async () => {
+	const project = await openProjectWithEscapingLink('file-watch-containment');
+	try {
+		const handle = await project.observation.startWatch(project.projectId, 'link');
+		await writeFile(join(project.outside, 'changed-outside.txt'), 'x');
+		const events = [];
+		for (let attempt = 0; attempt < 20; attempt += 1) {
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			events.push(...(await project.observation.readWatch(handle)).events);
+			if (events.some((event) => event.kind === 'unavailable')) break;
+		}
+		assert.deepEqual(
+			events
+				.map((event) => event.relatedResource)
+				.filter((name) => name === 'changed-outside.txt'),
+			[],
+			'a watch must not publish names of files changing outside the project',
+		);
+		assert.deepEqual(
+			events.map((event) => event.kind),
+			['unavailable'],
+			'a watch through an escaping symlink is reported unavailable',
+		);
+	} finally {
+		await project.close();
+	}
+});
+
+test('desktop folder size refuses a path through an escaping symlink and sizes contained targets (#1019)', async () => {
+	const project = await openProjectWithEscapingLink('folder-size-contained-targets');
+	try {
+		const outcome = async (resource) =>
+			folderSizeOutcome(
+				project.observation,
+				await project.observation.startFolderSize(project.projectId, resource),
+			);
+		assert.equal((await outcome('link/nested')).phase, 'failed');
+		await mkdir(join(project.root, 'docs'));
+		await writeFile(join(project.root, 'docs', 'guide.md'), '12345');
+		await symlink(join(project.root, 'docs'), join(project.root, 'docs-link'), 'dir');
+		const inside = await outcome('docs-link');
+		assert.deepEqual(
+			{ phase: inside.phase, bytes: inside.bytes, files: inside.files, directories: inside.directories },
+			{ phase: 'completed', bytes: 5, files: 1, directories: 1 },
+		);
+		const file = await outcome('README.md');
+		assert.deepEqual(
+			{ phase: file.phase, bytes: file.bytes, files: file.files, directories: file.directories },
+			{ phase: 'completed', bytes: 12, files: 1, directories: 0 },
+		);
+		const whole = await outcome('');
+		assert.deepEqual(
+			{ phase: whole.phase, files: whole.files, directories: whole.directories },
+			{ phase: 'completed', files: 2, directories: 2 },
+			'the root is sized without following link or docs-link',
+		);
+	} finally {
+		await project.close();
 	}
 });
 
