@@ -2951,9 +2951,18 @@ test.describe('Home: Bots', () => {
 			path: testInfo.outputPath('mention-host-channel.png'),
 			animations: 'disabled',
 		});
-		await replies.click();
+		// The composer is still open from sending; a press held as a hand holds
+		// it still opens the thread, though the composer folds (#1091).
+		await expect(
+			tab.locator('[data-terminay-bot-composer-form]').first(),
+		).toHaveAttribute('data-folded', 'false');
+		await replies.click({ delay: 150 });
 		const panel = tab.locator('[data-terminay-bot-thread]');
 		await expect(panel).toBeVisible();
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('held-press-opens-thread.png'),
+			animations: 'disabled',
+		});
 		const guest = panel.locator('[data-terminay-bot-guest]');
 		await expect(guest).toHaveCount(1);
 		await expect(guest).toContainText('Owl');
