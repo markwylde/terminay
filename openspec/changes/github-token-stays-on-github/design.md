@@ -47,9 +47,18 @@ CLI the only hosts `GITHUB_TOKEN` is meant for are GitHub's.
   the token even when it lands on `github.com`. The answering server chose the
   target, and the CLI only needs authentication on the first request. This is
   the issue's suggested fix.
-- **Caller headers cannot add authorization.** `openStream`'s `extraHeaders`
-  (used for `range`) are merged without any `authorization` key, whatever its
-  case, so the only source of the header is `githubTokenFor`.
+- **Caller headers cannot add a credential.** `openStream`'s `extraHeaders`
+  forward only `range`, the one header a caller needs, so neither
+  `authorization` nor any other credential header (`cookie`,
+  `proxy-authorization`) can follow a redirect. Alternative rejected: dropping
+  only `authorization`, which leaves every other credential header to follow.
+- **URL credentials are dropped.** Node turns a URL's `user:pass@` into an
+  `authorization: Basic` header; `openStream` clears the user name and password
+  of every hop, including a redirect target, so the only source of an
+  `authorization` header is `githubTokenFor`.
+- **A malformed `Location` rejects.** Parsing the redirect target happens in the
+  response callback, so a parse error is caught and rejects the request rather
+  than throwing out of the event.
 - **One predicate, tested two ways.** `githubTokenFor(url, redirected)` returns
   the header value or nothing and is exported for a table test. The redirect
   flag is tested end to end by resolving `github.com` and `api.github.com` to a

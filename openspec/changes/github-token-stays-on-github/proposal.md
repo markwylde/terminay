@@ -16,7 +16,8 @@ onward", but every hop rebuilt its headers with the token.
 - A request reached by following a redirect never carries the token, whatever
   its host.
 - Every other request, including the Node runtime download, carries no
-  authorization header, and a caller's extra headers cannot add one.
+  authorization header; a caller's extra headers and credentials written into a
+  URL cannot add one.
 
 ## Capabilities
 

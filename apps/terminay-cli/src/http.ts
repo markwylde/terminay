@@ -28,6 +28,9 @@ const GITHUB_TOKEN_HOSTS: ReadonlySet<string> = new Set([
 	'github.com',
 ]);
 
+/** The only caller-supplied headers a request carries. */
+const FORWARDED_HEADERS: ReadonlySet<string> = new Set(['range']);
+
 /**
  * The authorization value for a request, or undefined when it must go without.
  *
@@ -55,10 +58,12 @@ function headers(
 	extraHeaders: Readonly<Record<string, string>> | undefined,
 ): Record<string, string> {
 	const value: Record<string, string> = { 'user-agent': USER_AGENT, accept };
-	// A caller's headers (a byte range) never carry a credential: the only
+	// A caller may ask for a byte range and nothing else, so no credential of
+	// its own (authorization, cookie, …) can follow a redirect: the only
 	// authorization this client sends is the one `githubTokenFor` allows.
 	for (const [name, header] of Object.entries(extraHeaders ?? {}))
-		if (name.toLowerCase() !== 'authorization') value[name] = header;
+		if (FORWARDED_HEADERS.has(name.toLowerCase()))
+			value[name.toLowerCase()] = header;
 	const authorization = githubTokenFor(url, redirected);
 	if (authorization !== undefined) value.authorization = authorization;
 	return value;
@@ -81,11 +86,21 @@ function openHop(
 	redirected: boolean,
 ): Promise<IncomingMessage> {
 	return new Promise((resolve, reject) => {
-		const parsed = new URL(url);
+		let parsed: URL;
+		try {
+			parsed = new URL(url);
+		} catch (error) {
+			reject(error);
+			return;
+		}
 		if (parsed.protocol !== 'https:') {
 			reject(new Error(`refusing a non-HTTPS download: ${url}`));
 			return;
 		}
+		// Credentials in a URL would become an `authorization: Basic` header,
+		// so they are dropped: no request carries authorization of its own.
+		parsed.username = '';
+		parsed.password = '';
 		const options: RequestOptions = {
 			headers: headers(parsed, accept, redirected, extraHeaders),
 		};
@@ -105,15 +120,14 @@ function openHop(
 				}
 				// A redirect to a signed asset host must not carry the GitHub
 				// token onward, so the next hop is marked as redirected.
-				resolve(
-					openHop(
-						new URL(location, parsed).toString(),
-						accept,
-						redirectsLeft - 1,
-						extraHeaders,
-						true,
-					),
-				);
+				let next: string;
+				try {
+					next = new URL(location, parsed).toString();
+				} catch (error) {
+					reject(error);
+					return;
+				}
+				resolve(openHop(next, accept, redirectsLeft - 1, extraHeaders, true));
 				return;
 			}
 			resolve(response);

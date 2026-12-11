@@ -147,8 +147,10 @@ async function withGithubOnLoopback(run) {
 		const done = typeof options === 'function' ? options : callback;
 		const opts = typeof options === 'object' && options !== null ? options : {};
 		if (!local.has(hostname)) return original(hostname, options, callback);
-		if (opts.all) done(null, [{ address: '127.0.0.1', family: 4 }]);
-		else done(null, '127.0.0.1', 4);
+		process.nextTick(() => {
+			if (opts.all) done(null, [{ address: '127.0.0.1', family: 4 }]);
+			else done(null, '127.0.0.1', 4);
+		});
 	};
 	try {
 		await run();
@@ -226,4 +228,116 @@ test('a caller cannot add an authorization header to a non-GitHub request', asyn
 			await other.close();
 		}
 	});
+});
+
+test('github.com gets the token and the asset host it redirects to does not', async () => {
+	await withToken(() =>
+		withGithubOnLoopback(async () => {
+			const asset = await recordingFixture((_req, res) => {
+				res.writeHead(200, { 'content-length': 2 });
+				res.end('ok');
+			});
+			const assetUrl = asset.origin.replace('127.0.0.1', 'localhost');
+			const github = await recordingFixture((req, res) => {
+				if (req.url === '/release') {
+					// A relative redirect stays on github.com but is still a redirect.
+					res.writeHead(302, { location: '/download' });
+				} else {
+					res.writeHead(302, { location: `${assetUrl}/asset.tar.gz` });
+				}
+				res.end();
+			});
+			const port = new URL(github.origin).port;
+			try {
+				const response = await request(`https://github.com:${port}/release`);
+				assert.equal(response.status, 200);
+				assert.deepEqual(github.seen, [`Bearer ${TOKEN}`, undefined]);
+				assert.deepEqual(asset.seen, [undefined]);
+			} finally {
+				await github.close();
+				await asset.close();
+			}
+		}),
+	);
+});
+
+test('api.github.com gets the token on a first request', async () => {
+	await withToken(() =>
+		withGithubOnLoopback(async () => {
+			const api = await recordingFixture((_req, res) => {
+				res.writeHead(200, { 'content-length': 2 });
+				res.end('{}');
+			});
+			try {
+				const port = new URL(api.origin).port;
+				await request(`https://api.github.com:${port}/repos/x/y`);
+				assert.deepEqual(api.seen, [`Bearer ${TOKEN}`]);
+			} finally {
+				await api.close();
+			}
+		}),
+	);
+});
+
+test('credentials in a URL never become an authorization header', async () => {
+	await withToken(async () => {
+		const target = await recordingFixture((_req, res) => {
+			res.writeHead(200, { 'content-length': 2 });
+			res.end('ok');
+		});
+		const port = new URL(target.origin).port;
+		const origin = await recordingFixture((_req, res) => {
+			res.writeHead(302, {
+				location: `https://foo:bar@127.0.0.1:${port}/next`,
+			});
+			res.end();
+		});
+		try {
+			// A look-alike whose host is not github.com, and a redirect carrying
+			// its own userinfo.
+			const first = await openStream(`https://github.com@127.0.0.1:${port}/x`);
+			first.resume();
+			const followed = await openStream(`${origin.origin}/start`);
+			followed.resume();
+			assert.deepEqual(target.seen, [undefined, undefined]);
+			assert.deepEqual(origin.seen, [undefined]);
+		} finally {
+			await origin.close();
+			await target.close();
+		}
+	});
+});
+
+test('a malformed redirect location rejects instead of throwing', async () => {
+	const origin = await startHttpsFixture((_req, res) => {
+		res.writeHead(302, { location: 'https://[::1' });
+		res.end();
+	});
+	try {
+		await assert.rejects(() => request(`${origin.origin}/start`));
+	} finally {
+		await origin.close();
+	}
+});
+
+test('caller headers other than a byte range never reach the server', async () => {
+	const seen = [];
+	const fixture = await startHttpsFixture((req, res) => {
+		seen.push({
+			cookie: req.headers.cookie,
+			proxy: req.headers['proxy-authorization'],
+		});
+		res.writeHead(200, { 'content-length': 2 });
+		res.end('ok');
+	});
+	try {
+		const response = await openStream(`${fixture.origin}/x`, '*/*', undefined, {
+			cookie: 'session=1',
+			'proxy-authorization': 'Basic x',
+		});
+		response.resume();
+		assert.deepEqual(seen, [{ cookie: undefined, proxy: undefined }]);
+	} finally {
+		await fixture.close();
+	}
 });
