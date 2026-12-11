@@ -66,7 +66,10 @@ export type WorkspaceViewWindow<Workspace extends WorkspaceViewWorkspace> = {
 	readonly showHome: (section: HomeViewSection) => void;
 	/** Whether Home is in front, and which of its sections. */
 	readonly shownHomeSection: () => HomeSection | undefined;
-	/** The server this window shows, whose desktop its desktop tabs show. */
+	/**
+	 * The server this window shows: the only one whose view requests it
+	 * applies, and whose desktop its desktop tabs show.
+	 */
 	readonly currentServerId: () => string | undefined;
 	/**
 	 * Add a server desktop tab to a project's folder, as Open in tab does
@@ -139,13 +142,28 @@ export function useWorkspaceViewController<Workspace extends WorkspaceViewWorksp
 	}, [connections]);
 }
 
+/**
+ * Ops served on a connection to a server this window does not show. Showing
+ * Home names nothing in the shown server's workspace and returns nothing
+ * from it; every other op reads or changes that workspace, or (presenting a
+ * window) opens one bound to the shown server.
+ */
+const OPS_FROM_ANY_SERVER: ReadonlySet<WorkspaceViewRequest['op']> = new Set(['showHome']);
+
 export async function applyViewRequest<Workspace extends WorkspaceViewWorkspace>(
 	window: WorkspaceViewWindow<Workspace>,
 	request: WorkspaceViewRequest,
-	source?: WorkspaceViewSource,
+	source: WorkspaceViewSource,
 ): Promise<JsonValue> {
+	// This window's projects and panes are the shown server's alone: a request
+	// from any other server is refused before anything is read or waited for.
+	if (!OPS_FROM_ANY_SERVER.has(request.op) && window.currentServerId() !== source.serverId)
+		throw new WorkspaceViewRefusal(
+			'unavailable',
+			"This window shows another server. Ask from a window showing the agent's server.",
+		);
 	try {
-		return await apply(window, request, source);
+		return await apply(window, request);
 	} catch (error) {
 		if (error instanceof ViewRefusal) throw new WorkspaceViewRefusal(error.code, error.message);
 		throw error;
@@ -155,7 +173,6 @@ export async function applyViewRequest<Workspace extends WorkspaceViewWorkspace>
 async function apply<Workspace extends WorkspaceViewWorkspace>(
 	window: WorkspaceViewWindow<Workspace>,
 	request: WorkspaceViewRequest,
-	source: WorkspaceViewSource | undefined,
 ): Promise<JsonValue> {
 	const params = request.params;
 	const projectParam = typeof params.projectId === 'string' ? params.projectId : undefined;
@@ -278,14 +295,6 @@ async function apply<Workspace extends WorkspaceViewWorkspace>(
 			return { tab, layout: layoutOf(window, projectId, folderId) };
 		}
 		case 'openDesktop': {
-			// Desktop tabs show the desktop of the server this window shows; a
-			// request on another server's connection would open a tab that
-			// never appears.
-			if (source !== undefined && window.currentServerId() !== source.serverId)
-				throw new ViewRefusal(
-					'unavailable',
-					"This window shows another server. Open the desktop from a window showing the agent's server.",
-				);
 			// A tab named without a project is looked for in every project held,
 			// as place and focus do.
 			const beside =
