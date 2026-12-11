@@ -36,6 +36,12 @@ export type FileViewerMode = "preview" | "text" | "hex" | "diff";
 export type FileViewerPreviewKind = "markdown" | "image" | "pdf" | "html" | "text" | "hex" | "unsupported";
 
 /** Content-free, server-authorized capability metadata for one file. */
+/** A file's disk state as the client read it: the base a full save declares. */
+export interface FileViewerDiskState {
+  readonly size: number;
+  readonly mtimeMs: number;
+}
+
 export interface FileViewerCapabilities {
   readonly relativePath: string;
   readonly size: number;
@@ -493,9 +499,21 @@ export class FileViewerClient {
     return this.transport.command<JsonValue>(FILE_VIEWER_OPERATIONS.edit, { ...payload, text: draft }, options);
   }
 
-  async saveSession(sessionId: string, expectedDiskRevision?: number, expectedDraftRevision?: number, options: CommandOptions = {}): Promise<JsonValue> {
-    const payload = { sessionId: boundedPath(sessionId, "session id"), ...(expectedDiskRevision === undefined ? {} : { expectedDiskRevision: boundedUInt(expectedDiskRevision, "disk revision") }), ...(expectedDraftRevision === undefined ? {} : { expectedDraftRevision: boundedUInt(expectedDraftRevision, "draft revision") }) };
+  /** `expectedDiskState` is the disk state the draft is based on, as the client
+   * read it: the server refuses the save when the file no longer has it. */
+  async saveSession(sessionId: string, expectedDiskRevision?: number, expectedDraftRevision?: number, expectedDiskState?: FileViewerDiskState, options: CommandOptions = {}): Promise<JsonValue> {
+    const payload = { sessionId: boundedPath(sessionId, "session id"), ...(expectedDiskRevision === undefined ? {} : { expectedDiskRevision: boundedUInt(expectedDiskRevision, "disk revision") }), ...(expectedDraftRevision === undefined ? {} : { expectedDraftRevision: boundedUInt(expectedDraftRevision, "draft revision") }), ...(expectedDiskState === undefined ? {} : { expectedDiskState: validDiskState(expectedDiskState) }) };
     return this.transport.command<JsonValue>(FILE_VIEWER_OPERATIONS.save, payload, options);
+  }
+
+  /** Discard the session's draft and read the disk again ("Reload from disk"). */
+  async reloadSession(sessionId: string, options: CommandOptions = {}): Promise<JsonValue> {
+    return this.transport.command<JsonValue>(FILE_VIEWER_OPERATIONS.reload, { sessionId: boundedPath(sessionId, "session id"), confirm: true }, options);
+  }
+
+  /** Rebase the session's draft onto the disk as it is now ("Keep local edits"). */
+  async keepLocalSession(sessionId: string, options: CommandOptions = {}): Promise<JsonValue> {
+    return this.transport.command<JsonValue>(FILE_VIEWER_OPERATIONS.keepLocal, { sessionId: boundedPath(sessionId, "session id") }, options);
   }
 
   async getFolderMarkdownTasks(path: string, projectId?: string, taskOptions: FolderMarkdownTaskOptions = {}, options: QueryOptions = {}): Promise<FolderMarkdownTaskAggregation> {
@@ -902,3 +920,8 @@ function isRecord(value: unknown): value is Record<string, JsonValue> { return t
 function safeUInt(value: unknown): value is number { return typeof value === "number" && Number.isSafeInteger(value) && value >= 0; }
 function finiteNumber(value: unknown): value is number { return typeof value === "number" && Number.isFinite(value); }
 function throwIfAborted(signal: AbortSignal | undefined): void { if (signal?.aborted === true) throw signal.reason instanceof Error ? signal.reason : new DOMException("The operation was aborted", "AbortError"); }
+
+function validDiskState(value: FileViewerDiskState): { size: number; mtimeMs: number } {
+  if (!safeUInt(value.size) || !finiteNumber(value.mtimeMs) || value.mtimeMs < 0) throw new TypeError("expected disk state is invalid");
+  return { size: value.size, mtimeMs: value.mtimeMs };
+}

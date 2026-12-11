@@ -10,6 +10,7 @@ import {
 } from './folderScope.js';
 import { CanonicalProjectPathResolver } from './pathResolver.js';
 import type {
+	ExpectedDiskState,
 	FileMutationResult,
 	FileReadRange,
 	FileSessionMetadata,
@@ -114,6 +115,23 @@ export interface FileEditRequest extends FileSessionRequest {
 export interface FileSaveRequest extends FileSessionRequest {
 	readonly expectedDiskRevision?: number;
 	readonly expectedDraftRevision?: number;
+	/** The disk state the client's draft is based on. */
+	readonly expectedDiskState?: ExpectedDiskState;
+}
+
+/** A canonical file-watch event as the server's file observations report it. */
+export interface FileSessionWatchEvent {
+	readonly serverId: string;
+	readonly projectId: string;
+	readonly folderId?: string;
+	readonly resource: string;
+	readonly kind: string;
+	readonly relatedResource?: string;
+}
+
+/** The server's file observations, as `ServerFileObservationAdapter` offers them. */
+export interface FileSessionWatchSource {
+	observe(listener: (event: FileSessionWatchEvent) => void): () => void;
 }
 
 export interface FileReloadRequest extends FileSessionRequest {
@@ -146,6 +164,10 @@ interface SessionRecord {
 	readonly canonicalPath: string;
 	readonly context: FileProjectContext;
 	readonly session: FileSession;
+	/** Every folder and relative path this session was opened under. One file
+	 * reached through a symlink or another folder shares the session, and a
+	 * watch event naming any of them reaches it. */
+	readonly openedAs: Set<string>;
 }
 
 /**
@@ -222,6 +244,7 @@ export class ServerFileAdapter {
 					existing,
 					existing.folderId === request.folderId ? context : undefined,
 				);
+				existing.openedAs.add(openedAsKey(request.folderId, relativePath));
 				return this.openResult(existing);
 			}
 			this.sessionsByPath.delete(pathKey);
@@ -260,6 +283,7 @@ export class ServerFileAdapter {
 			canonicalPath,
 			context,
 			session,
+			openedAs: new Set([openedAsKey(request.folderId, relativePath)]),
 		};
 		this.sessions.set(sessionId, record);
 		this.sessionsByPath.set(pathKey, sessionId);
@@ -310,6 +334,9 @@ export class ServerFileAdapter {
 			record.session.save({
 				expectedDiskRevision: request.expectedDiskRevision,
 				expectedDraftRevision: request.expectedDraftRevision,
+				...(request.expectedDiskState === undefined
+					? {}
+					: { expectedDiskState: request.expectedDiskState }),
 			}),
 		);
 	}
@@ -356,6 +383,36 @@ export class ServerFileAdapter {
 		const closed = record.session.close();
 		if (closed.ok) this.remove(record);
 		return closed;
+	}
+
+	/**
+	 * Let the server's file watches drive open sessions. An event reaches only a
+	 * session of this server and project that was opened under the folder and
+	 * relative path it names; the session restats and applies a real difference
+	 * as an external change.
+	 * Returns the unsubscribe the host calls on shutdown.
+	 */
+	observeWatchEvents(source: FileSessionWatchSource): () => void {
+		return source.observe((event) => {
+			if (event.serverId !== this.serverId) return;
+			if (event.kind === 'unavailable' || event.kind === 'resync') return;
+			const named = [openedAsKey(event.folderId, event.resource)];
+			// Desktop reports a directory watch's entry beside the directory.
+			if (event.relatedResource !== undefined && event.relatedResource !== '')
+				named.push(
+					openedAsKey(
+						event.folderId,
+						event.resource === ''
+							? event.relatedResource
+							: `${event.resource}/${event.relatedResource}`,
+					),
+				);
+			for (const record of this.sessions.values()) {
+				if (record.projectId !== event.projectId) continue;
+				if (!named.some((key) => record.openedAs.has(key))) continue;
+				void record.session.refreshFromDisk().catch(() => undefined);
+			}
+		});
 	}
 
 	/** Client disconnects do not discard server-owned dirty drafts. */
@@ -639,6 +696,9 @@ export class ServerFileAdapter {
 				: {
 						expectedDraftRevision: optionalUInt(payload.expectedDraftRevision),
 					}),
+			...(payload.expectedDiskState === undefined
+				? {}
+				: { expectedDiskState: diskStateField(payload.expectedDiskState) }),
 		};
 	}
 	private reloadRequest(request: CommandRequest): FileReloadRequest {
@@ -718,6 +778,19 @@ function optionalUInt(value: unknown): number | undefined {
 	if (!Number.isSafeInteger(value) || (value as number) < 0)
 		throw invalidRequest('revision is invalid');
 	return value as number;
+}
+function diskStateField(value: unknown): ExpectedDiskState {
+	const state = objectPayload(value);
+	const { size, mtimeMs } = state;
+	if (
+		!Number.isSafeInteger(size) ||
+		(size as number) < 0 ||
+		typeof mtimeMs !== 'number' ||
+		!Number.isFinite(mtimeMs) ||
+		mtimeMs < 0
+	)
+		throw invalidRequest('expectedDiskState is invalid');
+	return { size: size as number, mtimeMs };
 }
 function uintField(value: Record<string, unknown>, key: string): number {
 	const candidate = value[key];
@@ -822,4 +895,11 @@ function optionalPositive(
 	name: string,
 ): number | undefined {
 	return value === undefined ? undefined : positive(value, name);
+}
+
+function openedAsKey(
+	folderId: string | undefined,
+	relativePath: string,
+): string {
+	return `${folderId ?? ''}\u0000${relativePath}`;
 }

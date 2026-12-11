@@ -119,9 +119,18 @@ export interface ExternalDiskChange {
 	readonly diskRevision?: number;
 }
 
+/** The disk state a client's draft is based on, as the client last read it. */
+export interface ExpectedDiskState {
+	readonly size: number;
+	readonly mtimeMs: number;
+}
+
 export interface SaveOptions {
 	readonly expectedDiskRevision?: number;
 	readonly expectedDraftRevision?: number;
+	/** When given, the file on disk must still have this state for the save to
+	 * write; a match also means the draft is based on the current disk. */
+	readonly expectedDiskState?: ExpectedDiskState;
 }
 
 export interface ReloadOptions {
@@ -155,6 +164,8 @@ export interface FileServiceErrorDetails {
 	readonly requested?: string;
 	readonly canonical?: string;
 	readonly max?: number;
+	/** Why a save was refused, when the code alone does not say. */
+	readonly reason?: 'disk_unchecked' | 'changed_on_disk';
 }
 
 export class FileServiceError extends Error {

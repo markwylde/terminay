@@ -58,6 +58,7 @@ test("file sessions preserve drafts, detect disk conflicts, and require revision
   assert.equal(draft.ok, true);
   assert.equal(session.state.dirty, true);
   assert.equal(session.applyDraft(new Uint8Array([120]), { expectedDraftRevision: 0 }).ok, false);
+  disk = new Uint8Array([111, 108, 100]);
   session.observeDiskChange({ diskRevision: 2, bytes: new Uint8Array([111, 108, 100]) });
   assert.equal(session.state.conflict, true);
   assert.equal((await session.save()).ok, false);

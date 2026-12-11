@@ -138,6 +138,20 @@ export type FileWatchEvent = {
   type: 'deleted' | 'error' | 'renamed' | 'updated'
 }
 
+/** The disk state a full save's draft is based on, as the panel read it. */
+export type FileSaveBase = {
+  mtimeMs: number
+  size: number
+}
+
+/** The server refused a save because the file changed on disk. */
+export class FileSaveConflictError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'FileSaveConflictError'
+  }
+}
+
 export type FileViewerGateway = {
   aggregateFolderMarkdownTasks: (
     path: string,
@@ -153,7 +167,9 @@ export type FileViewerGateway = {
   readFileBytes: (path: string, range: FileRangeRequest) => Promise<FileReadResponse>
   readFileText: (path: string) => Promise<string>
   readFileTextWindow: (path: string, range: FileRangeRequest) => Promise<FileTextWindow>
-  saveFile: (path: string, payload: FileSavePayload) => Promise<FileInfo>
+  /** `base` is the disk state the draft is based on; a file that no longer
+   * has it is refused with a FileSaveConflictError. */
+  saveFile: (path: string, payload: FileSavePayload, base?: FileSaveBase) => Promise<FileInfo>
   unwatchFile: (path: string) => Promise<void>
   watchFile: (path: string) => Promise<void>
 }

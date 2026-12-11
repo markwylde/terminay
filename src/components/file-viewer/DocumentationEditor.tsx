@@ -16,6 +16,7 @@ import { openExternalUrl, savePreviewDownload } from '../../host/nativeActions';
 import { MdxPreview } from '../mdx-preview/MdxPreview';
 import {
 	DocumentationAutosaveController,
+	type DocumentationAutosaveRevision,
 	type DocumentationAutosaveSession,
 } from './DocumentationAutosaveController';
 import { createDocumentationEditorChanges } from './documentationEditorChanges';
@@ -44,6 +45,15 @@ type DocumentationEditorProps = Readonly<{
 	loadImage?: (src: string) => Promise<Blob | undefined>;
 	/** Receives this editor's autosave flush while it is mounted. */
 	flushRef?: MutableRefObject<(() => Promise<boolean>) | undefined>;
+	/** Receives how the panel's conflict banner resolves this editor's autosave
+	 * conflict while it is mounted. */
+	resolveConflictRef?: MutableRefObject<
+		| ((
+				kind: 'reload' | 'keep-local',
+				next?: DocumentationAutosaveRevision,
+		  ) => void)
+		| undefined
+	>;
 }>;
 
 export function DocumentationEditor(props: DocumentationEditorProps) {
@@ -98,6 +108,7 @@ function DocumentationEditorSurface({
 	runtimeClient,
 	loadImage,
 	flushRef,
+	resolveConflictRef,
 }: DocumentationEditorProps) {
 	const [state, setState] = useState<
 		'idle' | 'dirty' | 'saving' | 'saved' | 'conflict' | 'failed'
@@ -193,6 +204,18 @@ function DocumentationEditorSurface({
 			if (flushRef.current === flushAutosave) flushRef.current = undefined;
 		};
 	}, [flushRef]);
+	useEffect(() => {
+		if (resolveConflictRef === undefined) return;
+		const resolve = (
+			kind: 'reload' | 'keep-local',
+			next?: DocumentationAutosaveRevision,
+		) => autosaveRef.current?.resolveConflict(kind, next);
+		resolveConflictRef.current = resolve;
+		return () => {
+			if (resolveConflictRef.current === resolve)
+				resolveConflictRef.current = undefined;
+		};
+	}, [resolveConflictRef]);
 	useEffect(
 		() => () => {
 			autosaveRef.current?.dispose();

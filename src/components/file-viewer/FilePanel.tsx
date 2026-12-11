@@ -33,13 +33,15 @@ import {
 	decodeSparseEdit,
 	mapProjectedOffset,
 } from '../../services/fileViewer/sparseProjection';
-import type {
-	FileInfo,
-	FileViewerEngine,
-	FileViewerGateway,
-	FileViewerMode,
-	FileWatchEvent,
-	GitFileDiff,
+import {
+	type FileInfo,
+	FileSaveConflictError,
+	type FileSaveBase,
+	type FileViewerEngine,
+	type FileViewerGateway,
+	type FileViewerMode,
+	type FileWatchEvent,
+	type GitFileDiff,
 } from '../../types/fileViewer';
 import type {
 	FileViewerDefaultMode,
@@ -324,6 +326,13 @@ function CanonicalFilePanel(
 	const deferredDocumentationWatchEventRef = useRef<FileWatchEvent | null>(null);
 	// The Document view's autosave flush, set while the editor is mounted.
 	const documentFlushRef = useRef<(() => Promise<boolean>) | undefined>(undefined);
+	const documentResolveConflictRef = useRef<
+		| ((
+				kind: 'reload' | 'keep-local',
+				next?: { readonly draftRevision: number; readonly diskRevision: number },
+		  ) => void)
+		| undefined
+	>(undefined);
 	const documentationSessionRef = useRef<{ sessionId: string; diskRevision: number; draftRevision: number } | undefined>(undefined);
 	// Whether the panel's content has been read from disk. Until it has, the
 	// draft buffer is empty rather than the file, so nothing may be saved.
@@ -348,6 +357,9 @@ function CanonicalFilePanel(
 		[engine, fileInfo, mode],
 	);
 	const fileInfoRef = useRef<FileInfo | null>(fileInfo);
+	// The disk state Keep local edits rebased the draft onto. Until the next
+	// save or reload, a save declares it instead of the state the panel loaded.
+	const keptLocalBaseRef = useRef<FileSaveBase | null>(null);
 	const engineRef = useRef<FileViewerEngine>(engine);
 	const isDirtyRef = useRef(isDirty);
 	const conflictRef = useRef(conflict);
@@ -698,6 +710,7 @@ function CanonicalFilePanel(
 			sparseOriginalBytesRef.current = new Map();
 			setSparseEdits(new Map());
 			setSparseLineDeltas(new Map());
+			fileInfoRef.current = nextInfo;
 			setFileInfo(nextInfo);
 			setIsDirty(false);
 			sessionStoreRef.current?.setDirty(false);
@@ -750,7 +763,26 @@ function CanonicalFilePanel(
 			if (currentText !== undefined) draftBufferRef.current.setText(currentText);
 		}
 		const payload = draftBufferRef.current.getPayload();
-		const nextInfo = await fileGateway.saveFile(currentFileInfo.path, payload);
+		let nextInfo: FileInfo;
+		try {
+			nextInfo = await fileGateway.saveFile(
+				currentFileInfo.path,
+				payload,
+				keptLocalBaseRef.current ?? fileSaveBase(currentFileInfo),
+			);
+		} catch (error) {
+			// The file changed on disk since the panel read it: keep the draft and
+			// let the user choose Reload from disk or Keep local edits.
+			if (error instanceof FileSaveConflictError) {
+				conflictRef.current = true;
+				setConflict(true);
+				sessionStoreRef.current?.setConflict({
+					diskMtimeMs: currentFileInfo.mtimeMs ?? 0,
+					kind: 'external-change',
+				});
+			}
+			throw error;
+		}
 		if (payload.kind === 'text') {
 			if ((await fileGateway.readFileText(nextInfo.path)) !== payload.text)
 				throw new Error(
@@ -787,6 +819,8 @@ function CanonicalFilePanel(
 			path: nextInfo.path,
 			size: nextInfo.size,
 		};
+		keptLocalBaseRef.current = null;
+		fileInfoRef.current = nextInfo;
 		// The panel can stay dirty after its own save now, so a late or
 		// repeated watch event for this write must still read as its own.
 		documentationAcknowledgedWatchRevisionsRef.current =
@@ -828,8 +862,16 @@ function CanonicalFilePanel(
 			if (!edited.ok) throw new Error(edited.message);
 			session.draftRevision = edited.draftRevision;
 			session.diskRevision = edited.diskRevision;
-			const saved = mutationState(await fileViewerClient.saveSession(session.sessionId, session.diskRevision, session.draftRevision));
-			if (!saved.ok) { conflictRef.current = true; setConflict(true); throw new Error(saved.message); }
+			const saved = mutationState(await fileViewerClient.saveSession(session.sessionId, session.diskRevision, session.draftRevision, keptLocalBaseRef.current ?? fileSaveBase(currentInfo)));
+			if (saved.ok) keptLocalBaseRef.current = null;
+			if (!saved.ok) {
+				if (saved.changedOnDisk) {
+					conflictRef.current = true;
+					setConflict(true);
+					sessionStoreRef.current?.setConflict({ diskMtimeMs: currentInfo.mtimeMs ?? 0, kind: 'external-change' });
+				}
+				throw new Error(saved.message);
+			}
 			session.draftRevision = saved.draftRevision;
 			session.diskRevision = saved.diskRevision;
 			draftBufferRef.current.markSaved({ kind: 'text', text });
@@ -843,6 +885,8 @@ function CanonicalFilePanel(
 						size: nextInfo.size,
 					},
 				);
+			// The next save declares this as its base, possibly before React renders.
+			fileInfoRef.current = nextInfo;
 			ownSaveFileInfoRef.current = nextInfo;
 			setFileInfo(nextInfo);
 			sessionStoreRef.current?.setFile(nextInfo);
@@ -926,16 +970,26 @@ function CanonicalFilePanel(
 				const session = documentationSessionRef.current;
 				if (session === undefined)
 					throw new Error('The document is no longer available.');
+				const baseInfo = fileInfoRef.current;
 				const saved = mutationState(
 					await fileViewerClient.saveSession(
 						session.sessionId,
 						expectedDiskRevision,
 						expectedDraftRevision,
+						keptLocalBaseRef.current ??
+							(baseInfo === null ? undefined : fileSaveBase(baseInfo)),
 					),
 				);
+				if (saved.ok) keptLocalBaseRef.current = null;
 				if (!saved.ok) {
-					conflictRef.current = true;
-					setConflict(true);
+					if (saved.changedOnDisk) {
+						conflictRef.current = true;
+						setConflict(true);
+						sessionStoreRef.current?.setConflict({
+							diskMtimeMs: baseInfo?.mtimeMs ?? 0,
+							kind: 'external-change',
+						});
+					}
 					throw new Error(saved.message);
 				}
 				session.draftRevision = saved.draftRevision;
@@ -946,6 +1000,9 @@ function CanonicalFilePanel(
 				const currentInfo = fileInfoRef.current;
 				if (currentInfo) {
 					const nextInfo = await fileGateway.getFileInfo(currentInfo.path);
+					// An autosave queued behind this one declares this as its base
+					// before React renders.
+					fileInfoRef.current = nextInfo;
 					documentationAcknowledgedWatchRevisionsRef.current =
 						retainDocumentationAcknowledgedRevision(
 							documentationAcknowledgedWatchRevisionsRef.current,
@@ -1078,6 +1135,7 @@ function CanonicalFilePanel(
 			}
 
 			setLoadError(null);
+			keptLocalBaseRef.current = null;
 			setFileInfo(info);
 			props.api.setTitle(info.name);
 			const capabilities = detectFileCapabilities(info);
@@ -1321,6 +1379,8 @@ function CanonicalFilePanel(
 					return;
 				}
 
+				// A clean panel now holds what it just read, so that is its base.
+				if (!isDirtyRef.current) keptLocalBaseRef.current = null;
 				setFileInfo(nextInfo);
 				sessionStoreRef.current?.setFile(nextInfo);
 
@@ -1586,12 +1646,49 @@ function CanonicalFilePanel(
 					<>
 			{conflict ? (
 				<FileConflictBanner
-					onKeepLocal={() => {
+					onKeepLocal={async () => {
+						// Keep local edits rebases the draft onto the disk as it is now, so
+						// the next save writes it unless the file changes again. Without
+						// that disk state the conflict stays, rather than looping.
+						const current = await fileGateway
+							.getFileInfo(fileInfo.path)
+							.catch(() => undefined);
+						if (current === undefined) return;
+						keptLocalBaseRef.current = fileSaveBase(current) ?? null;
+						const documentSession = documentationSessionRef.current;
+						if (documentSession !== undefined) {
+							const kept = mutationState(
+								await fileViewerClient.keepLocalSession(documentSession.sessionId),
+							);
+							if (kept.ok) {
+								documentSession.diskRevision = kept.diskRevision;
+								documentSession.draftRevision = kept.draftRevision;
+							}
+							documentResolveConflictRef.current?.(
+								'keep-local',
+								kept.ok ? kept : undefined,
+							);
+						}
 						conflictRef.current = false;
 						setConflict(false);
 						sessionStore?.setConflict({ kind: 'none' });
 					}}
 					onReload={async () => {
+						keptLocalBaseRef.current = null;
+						const documentSession = documentationSessionRef.current;
+						if (documentSession !== undefined) {
+							const reloaded = mutationState(
+								await fileViewerClient.reloadSession(documentSession.sessionId),
+							);
+							if (reloaded.ok) {
+								documentSession.diskRevision = reloaded.diskRevision;
+								documentSession.draftRevision = reloaded.draftRevision;
+							}
+							documentResolveConflictRef.current?.(
+								'reload',
+								reloaded.ok ? reloaded : undefined,
+							);
+						}
 						const nextInfo = await fileGateway.getFileInfo(fileInfo.path);
 						sparseEditsRef.current = new Map();
 						sparseLineDeltasRef.current = new Map();
@@ -1688,6 +1785,7 @@ function CanonicalFilePanel(
 					rootServices.mdxPreview,
 					fileGateway,
 					documentFlushRef,
+					documentResolveConflictRef,
 				) : null}
 				{isMdxPreview ? (
 					<LiveMdxPreview
@@ -1849,6 +1947,13 @@ function renderDocumentationSurface(
 	mdxRuntimeAllowed: boolean,
 	fileGateway: FileViewerGateway,
 	flushRef: MutableRefObject<(() => Promise<boolean>) | undefined>,
+	resolveConflictRef: MutableRefObject<
+		| ((
+				kind: 'reload' | 'keep-local',
+				next?: { readonly draftRevision: number; readonly diskRevision: number },
+		  ) => void)
+		| undefined
+	>,
 ) {
 	const reason = documentationDocumentReason({
 		path: fileInfo.name,
@@ -1881,6 +1986,7 @@ function renderDocumentationSurface(
 			// run: the runtime still reads from the project root.
 			runtimeClient={mdxRuntimeAllowed ? terminalClientContext.mdxRuntimeClient : undefined}
 			flushRef={flushRef}
+			resolveConflictRef={resolveConflictRef}
 			loadImage={async (src) => {
 				const path = resolveDocumentationImagePath(
 					src,
@@ -1898,11 +2004,27 @@ function renderDocumentationSurface(
 }
 
 
-function mutationState(value: unknown): { readonly ok: true; readonly diskRevision: number; readonly draftRevision: number } | { readonly ok: false; readonly message: string } {
+function mutationState(value: unknown): { readonly ok: true; readonly diskRevision: number; readonly draftRevision: number } | { readonly ok: false; readonly message: string; readonly changedOnDisk: boolean } {
 	if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('The file session returned an invalid save result.');
 	const result = value as Record<string, unknown>;
-	if (result.ok === false) { const error = result.error; return { ok: false, message: typeof error === 'object' && error !== null && typeof (error as Record<string, unknown>).message === 'string' ? (error as Record<string, string>).message : 'The document save was rejected.' }; }
+	if (result.ok === false) {
+		const error = (typeof result.error === 'object' && result.error !== null ? result.error : {}) as { code?: unknown; message?: unknown; details?: { reason?: unknown } };
+		return {
+			ok: false,
+			message: typeof error.message === 'string' ? error.message : 'The document save was rejected.',
+			// A refused precondition is the disk moving under the draft, unless the
+			// server could not check the disk at all.
+			changedOnDisk: error.code === 'save_precondition' && error.details?.reason !== 'disk_unchecked',
+		};
+	}
 	const state = result.value;
 	if (result.ok !== true || typeof state !== 'object' || state === null || !Number.isSafeInteger((state as Record<string, unknown>).diskRevision) || !Number.isSafeInteger((state as Record<string, unknown>).draftRevision)) throw new Error('The file session returned an invalid revision.');
 	return { ok: true, diskRevision: (state as Record<string, number>).diskRevision, draftRevision: (state as Record<string, number>).draftRevision };
+}
+
+/** The disk state a full save declares as its draft's base. */
+function fileSaveBase(info: FileInfo): FileSaveBase | undefined {
+	return info.mtimeMs === null
+		? undefined
+		: { mtimeMs: info.mtimeMs, size: info.size };
 }

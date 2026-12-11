@@ -1,4 +1,6 @@
+import { createHmac, randomBytes } from 'node:crypto';
 import {
+	type ExpectedDiskState,
 	type ExternalDiskChange,
 	type FileMetadata,
 	type FileMutationResult,
@@ -48,6 +50,19 @@ export class FileSession {
 	private dirtyValue = false;
 	private conflictValue = false;
 	private watchStateValue: FileWatchState = 'watching';
+	/** A save is between its disk check and recording what it wrote. */
+	private savingValue = false;
+	/** A watch event arrived during a save and is rechecked once it settles. */
+	private refreshAfterSave = false;
+	/** Saves run one at a time: each checks the disk the previous one left. */
+	private saveTail: Promise<unknown> = Promise.resolve();
+	/** Moves whenever a save or a refresh starts, so a refresh whose stat was
+	 * overtaken by either applies nothing. */
+	private diskCheckGeneration = 0;
+	/** The session no longer knows its disk state (the file vanished or could
+	 * not be read). Until it reads it again, a save that declares no base is
+	 * refused rather than trusted. */
+	private diskStateLost = false;
 
 	constructor(
 		canonicalPath: string,
@@ -434,8 +449,16 @@ export class FileSession {
 		return { ok: true, value: this.snapshot() };
 	}
 
-	async save(
+	save(
 		options: SaveOptions | number = {},
+	): Promise<FileMutationResult<FileSessionState>> {
+		const run = this.saveTail.then(() => this.saveNow(options));
+		this.saveTail = run.catch(() => undefined);
+		return run;
+	}
+
+	private async saveNow(
+		options: SaveOptions | number,
 	): Promise<FileMutationResult<FileSessionState>> {
 		const checked = this.ensureOpen();
 		if (!checked.ok) return checked;
@@ -474,14 +497,129 @@ export class FileSession {
 				ok: false,
 				error: new FileServiceError('not_dirty', 'file has no local edits'),
 			};
-		if (this.conflictValue)
+		const expectedDisk = validExpectedDiskState(normalized.expectedDiskState);
+		if (this.storage.stat === undefined) {
+			if (this.conflictValue) return unresolvedConflict();
+			return this.write();
+		}
+		// Every await below runs with the session marked as saving, so a watch
+		// event for this file is rechecked only once the save has recorded what
+		// it wrote.
+		this.savingValue = true;
+		this.diskCheckGeneration += 1;
+		try {
+			let fresh: FileMetadata;
+			try {
+				fresh = await this.storage.stat(this.canonicalPath);
+			} catch (error) {
+				// Fail closed without inventing a conflict. The cause stays attached,
+				// so a storage permission failure is still named (ADR-0150).
+				return {
+					ok: false,
+					error: new FileServiceError(
+						'save_precondition',
+						'the file on disk could not be checked before saving',
+						{ reason: 'disk_unchecked' },
+						{ cause: error },
+					),
+				};
+			}
+			// The session may have closed, or the pinned draft moved on, while
+			// stat was pending.
+			const reopened = this.ensureOpen();
+			if (!reopened.ok) return reopened;
+			const pinnedDraft = this.checkExpected(
+				normalized.expectedDraftRevision,
+				this.draftRevisionValue,
+				'draft revision save precondition failed',
+			);
+			if (pinnedDraft !== undefined)
+				return {
+					ok: false,
+					error: new FileServiceError(
+						'save_precondition',
+						pinnedDraft.error.message,
+						pinnedDraft.error.details,
+					),
+				};
+			if (expectedDisk !== undefined) {
+				if (
+					!sameDiskState(fresh, expectedDisk) ||
+					this.replacedUnder(fresh, expectedDisk)
+				)
+					return this.changedOnDisk(fresh);
+				// The client's draft is based on the disk as it is now: rebase onto it.
+				if (this.diskStateLost || !this.matchesRecorded(fresh))
+					this.recordDiskState(fresh);
+				this.conflictValue = false;
+				this.watchStateValue = 'watching';
+			} else {
+				if (this.conflictValue) return unresolvedConflict();
+				if (this.diskStateLost || !this.matchesRecorded(fresh))
+					return this.changedOnDisk(fresh);
+			}
+			return await this.write();
+		} finally {
+			this.savingValue = false;
+			if (this.refreshAfterSave) {
+				this.refreshAfterSave = false;
+				void this.refreshFromDisk().catch(() => undefined);
+			}
+		}
+	}
+
+	/**
+	 * Read the file's disk state again after a watch event and apply it as an
+	 * external change only when it differs from what the session last read or
+	 * wrote. The watch event of the session's own save therefore changes nothing.
+	 */
+	async refreshFromDisk(): Promise<FileSessionState> {
+		if (this.watchStateValue === 'closed' || this.storage.stat === undefined)
+			return this.snapshot();
+		if (this.savingValue) {
+			this.refreshAfterSave = true;
+			return this.snapshot();
+		}
+		const generation = ++this.diskCheckGeneration;
+		let fresh: FileMetadata | undefined;
+		try {
+			fresh = await this.storage.stat(this.canonicalPath);
+		} catch {
+			fresh = undefined;
+		}
+		// The session may have closed while stat was pending. A save or a newer
+		// refresh that started meanwhile has read the disk since, so this older
+		// stat is dropped instead of recorded over theirs.
+		if (this.isClosed()) return this.snapshot();
+		if (generation !== this.diskCheckGeneration) {
+			if (this.savingValue) this.refreshAfterSave = true;
+			return this.snapshot();
+		}
+		if (fresh === undefined) {
+			// Gone or unreadable: one external change, not one per event.
+			if (this.diskStateLost || !this.hasRecordedDiskState())
+				return this.snapshot();
+			this.observeDiskChange({});
+			this.diskStateLost = true;
+			return this.snapshot();
+		}
+		if (
+			!this.diskStateLost &&
+			this.hasRecordedDiskState() &&
+			this.matchesRecorded(fresh)
+		)
+			return this.snapshot();
+		return this.observeDiskChange({ metadata: fresh });
+	}
+
+	private async write(): Promise<FileMutationResult<FileSessionState>> {
+		// A reload or close during the disk check may have discarded the draft.
+		if (this.isClosed() || !this.dirtyValue || this.draftBytes === undefined)
 			return {
 				ok: false,
-				error: new FileServiceError(
-					'save_precondition',
-					'file has an unresolved external conflict',
-				),
+				error: new FileServiceError('not_dirty', 'file has no local edits'),
 			};
+		const savedDraftRevision = this.draftRevisionValue;
 		const bytes = copyBytes(this.draftBytes);
 		try {
 			await this.storage.atomicWrite(this.canonicalPath, bytes);
@@ -499,13 +637,94 @@ export class FileSession {
 		this.diskBytes = bytes;
 		this.sizeValue = bytes.byteLength;
 		this.clearHostMetadata();
-		this.draftBytes = undefined;
-		this.dirtyValue = false;
+		// Record what this save left on disk, so neither the next save nor this
+		// save's own watch event counts it as an external change. The bytes have
+		// landed: a failed restat keeps the size and drops the rest.
+		if (this.storage.stat !== undefined) {
+			try {
+				this.setDiskMetadata(await this.storage.stat(this.canonicalPath));
+			} catch {
+				// Only the size is known, so the next save that declares no base
+				// fails closed instead of trusting a same-size rewrite.
+				this.sizeValue = bytes.byteLength;
+				this.diskStateLost = true;
+			}
+		}
 		this.conflictValue = false;
-		this.baseDraftRevisionValue = this.draftRevisionValue;
+		this.baseDraftRevisionValue = savedDraftRevision;
 		this.draftBaseDiskRevisionValue = this.diskRevisionValue;
 		this.watchStateValue = 'watching';
+		if (this.draftRevisionValue === savedDraftRevision) {
+			this.draftBytes = undefined;
+			this.dirtyValue = false;
+		}
+		// Otherwise a newer draft arrived while this one was written; it stays dirty.
 		return { ok: true, value: this.snapshot() };
+	}
+
+	private changedOnDisk(
+		fresh: FileMetadata,
+	): FileMutationResult<FileSessionState> {
+		this.observeDiskChange({ metadata: fresh });
+		return {
+			ok: false,
+			error: new FileServiceError(
+				'save_precondition',
+				'the file changed on disk since it was read; reload from disk or keep local edits',
+				{ reason: 'changed_on_disk' },
+			),
+		};
+	}
+
+	/** The declared base names the file this session recorded, but that file
+	 * was since replaced by another with the same size and mtime. */
+	private replacedUnder(
+		fresh: FileMetadata,
+		expected: ExpectedDiskState,
+	): boolean {
+		return (
+			this.diskIdentityValue !== undefined &&
+			fresh.identity !== undefined &&
+			fresh.identity !== this.diskIdentityValue &&
+			this.sizeValue === expected.size &&
+			this.diskMtimeMsValue === expected.mtimeMs
+		);
+	}
+
+	private recordDiskState(fresh: FileMetadata): void {
+		this.diskRevisionValue += 1;
+		this.diskBytes = undefined;
+		this.clearHostMetadata();
+		this.setDiskMetadata(fresh);
+		this.draftBaseDiskRevisionValue = this.diskRevisionValue;
+	}
+
+	private isClosed(): boolean {
+		return this.watchStateValue === 'closed';
+	}
+
+	private hasRecordedDiskState(): boolean {
+		return this.sizeValue !== undefined;
+	}
+
+	/** True when `fresh` agrees with every field the session recorded. A session
+	 * that never learned its disk state has nothing to disagree with. */
+	private matchesRecorded(fresh: FileMetadata): boolean {
+		if (this.sizeValue !== undefined && fresh.size !== this.sizeValue)
+			return false;
+		if (
+			this.diskMtimeMsValue !== undefined &&
+			fresh.mtimeMs !== undefined &&
+			fresh.mtimeMs !== this.diskMtimeMsValue
+		)
+			return false;
+		if (
+			this.diskIdentityValue !== undefined &&
+			fresh.identity !== undefined &&
+			fresh.identity !== this.diskIdentityValue
+		)
+			return false;
+		return true;
 	}
 
 	setWatchState(state: Exclude<FileWatchState, 'closed'>): FileSessionState {
@@ -572,6 +791,7 @@ export class FileSession {
 
 	private setDiskMetadata(metadata: FileMetadata | undefined): void {
 		if (metadata === undefined) return;
+		this.diskStateLost = false;
 		if (!Number.isSafeInteger(metadata.size) || metadata.size < 0)
 			throw new TypeError('file metadata size is invalid');
 		if (
@@ -639,6 +859,41 @@ type FileMutationFailure = {
 	readonly ok: false;
 	readonly error: FileServiceError;
 };
+
+function unresolvedConflict(): FileMutationFailure {
+	return {
+		ok: false,
+		error: new FileServiceError(
+			'save_precondition',
+			'file has an unresolved external conflict',
+			{ reason: 'changed_on_disk' },
+		),
+	};
+}
+
+function validExpectedDiskState(
+	value: ExpectedDiskState | undefined,
+): ExpectedDiskState | undefined {
+	if (value === undefined) return undefined;
+	if (
+		!Number.isSafeInteger(value.size) ||
+		value.size < 0 ||
+		!Number.isFinite(value.mtimeMs) ||
+		value.mtimeMs < 0
+	)
+		throw new RangeError('expected disk state is invalid');
+	return { size: value.size, mtimeMs: value.mtimeMs };
+}
+
+function sameDiskState(
+	fresh: FileMetadata,
+	expected: ExpectedDiskState,
+): boolean {
+	return (
+		fresh.size === expected.size &&
+		(fresh.mtimeMs === undefined || fresh.mtimeMs === expected.mtimeMs)
+	);
+}
 type FileMutationFailureOrUndefined = FileMutationFailure | undefined;
 
 export interface FileSessionRegistryOptions {
@@ -787,4 +1042,22 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
 		throw signal.reason instanceof Error
 			? signal.reason
 			: new DOMException('The operation was aborted', 'AbortError');
+}
+
+const identityKey = randomBytes(32);
+
+/**
+ * A host's file identity (device and inode) as an opaque token. It tells an
+ * atomic replacement apart from the file the session read, and it reaches
+ * clients in session metadata, so the host's device and inode numbers do not:
+ * the token is keyed per process and means nothing outside it.
+ */
+export function opaqueFileIdentity(
+	device: number | bigint,
+	inode: number | bigint,
+): string {
+	return createHmac('sha256', identityKey)
+		.update(`${device}:${inode}`)
+		.digest('base64url')
+		.slice(0, 22);
 }

@@ -202,3 +202,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0192](./0192-every-server-host-composes-the-file-surface-from-server-core.md) | Every server host composes the file surface from server-core | accepted | 2026-12-10 |
 | [0193](./0193-document-text-in-a-command-travels-in-the-body.md) | File-sized text in a command travels in the body | accepted | 2026-12-10 |
 | [0194](./0194-the-server-owns-a-delegated-cgroup-and-terminals-run-below-it.md) | The server owns a delegated control group and its workload runs below it | accepted | 2026-12-10 |
+| [0195](./0195-a-server-file-save-checks-the-disk-it-replaces.md) | A server file save checks the disk it replaces | accepted | 2026-12-10 |
