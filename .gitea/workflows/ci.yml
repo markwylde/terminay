@@ -557,7 +557,7 @@ jobs:
         run: |
           node scripts/prepare-systemd-ci.mjs
 
-      - name: Restart under systemd (scenarios A, B, C)
+      - name: Restart under systemd (scenarios A, B, C, D)
         shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
         run: node scripts/standalone-systemd-restart.mjs --archive release/standalone/terminay-server-main-linux-x64.tar.gz
 
