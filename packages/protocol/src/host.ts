@@ -1302,7 +1302,10 @@ export function parseTerminayHostAction(value: unknown): TerminayHostAction {
 				['type', 'filename', 'mimeType', 'bytesBase64'],
 				'preview download action',
 			);
-			const filename = boundedText(action.filename, 'preview filename', 128);
+			// A file name only: never a folder, `.` or `..`.
+			const filename = fileSaveName(
+				boundedText(action.filename, 'preview filename', 128),
+			);
 			const mimeType = boundedText(action.mimeType, 'preview MIME type', 128);
 			if (
 				!/^[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*\/[A-Za-z0-9!#$&^_.+-]+$/u.test(

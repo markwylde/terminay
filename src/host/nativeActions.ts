@@ -347,7 +347,9 @@ function safeDownloadFilename(value: string): string {
 		.join('')
 		.trim()
 		.slice(0, 128);
-	return result.length > 0 ? result : 'download';
+	return result.length > 0 && result !== '.' && result !== '..'
+		? result
+		: 'download';
 }
 
 function base64(bytes: Uint8Array): string {

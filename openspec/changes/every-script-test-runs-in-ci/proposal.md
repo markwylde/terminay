@@ -19,7 +19,7 @@ None.
 
 ### Modified Capabilities
 
-- `pull-request-ci`: adds "Every script test runs in pull-request CI or is quarantined with a reason"; "Independent verification runs in separate jobs" counts the two script-test jobs among the jobs that between them run `npm run test:ci`.
+- `pull-request-ci`: adds "Every script test runs in pull-request CI or is quarantined", "Each quarantined script test has a reason" and "Script-test jobs are bounded and fail on any failure"; "Independent verification runs in separate jobs" counts the script-test jobs among the jobs that between them run `npm run test:ci`.
 
 ## Impact
 

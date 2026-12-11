@@ -1,5 +1,5 @@
 // Contract: openspec/specs/pull-request-ci/spec.md, "Every script test runs in
-// pull-request CI or is quarantined with a reason".
+// pull-request CI or is quarantined" and "Each quarantined script test has a reason".
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -105,8 +105,12 @@ test('workflow parsing reads pull_request triggers and block run commands', () =
   assert.equal(workflowRunsOnPullRequest('on: [push, pull_request]\n'), true);
   assert.equal(workflowRunsOnPullRequest('on:\n  push:\n  pull_request_target:\n'), false);
   assert.equal(workflowRunsOnPullRequest('on:\n  workflow_dispatch:\n'), false);
+  assert.equal(workflowRunsOnPullRequest('on: [push] # not pull_request\n'), false);
+  assert.equal(workflowRunsOnPullRequest('on:\n# triggers\n  push:\n  - pull_request # gated\n'), true);
   assert.deepEqual(extractRunCommands('    steps:\n      - name: x\n        run: |\n          a\n          b\n      - run: c\n'), [
     '          a\n          b',
     'c',
   ]);
+  // A sibling key after `- run: |` is not part of the command.
+  assert.deepEqual(extractRunCommands('      - run: |\n          a\n        env:\n          X: scripts/not-run.test.mjs\n'), ['          a']);
 });

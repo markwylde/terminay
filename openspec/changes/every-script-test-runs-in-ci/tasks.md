@@ -20,5 +20,5 @@
 
 ## 4. Check
 
-- [ ] 4.1 `npm run lint`, `openspec validate --all` and `openspec validate --all --archived`. Verified: exit 0 and no warning for this change.
+- [x] 4.1 `npm run lint`, `openspec validate --all` and `openspec validate --all --archived`. Verified: exit 0 and no warning for this change.
 - [ ] 4.2 Pull-request CI green. Verified: every commit status on the head SHA is success or skipped.

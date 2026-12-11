@@ -9,7 +9,7 @@
 // A file no pull-request workflow reaches must be listed, with a reason, in
 // scripts/script-test-quarantine.json.
 // Contract: openspec/specs/pull-request-ci/spec.md, "Every script test runs in
-// pull-request CI or is quarantined with a reason".
+// pull-request CI or is quarantined" and "Each quarantined script test has a reason".
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -54,10 +54,12 @@ export function workflowRunsOnPullRequest(text) {
   const lines = text.split('\n');
   const start = lines.findIndex((line) => /^on:/.test(line) || /^"on":/.test(line));
   if (start === -1) return false;
-  if (/pull_request(?!_)/.test(lines[start])) return true;
+  const code = (line) => line.replace(/\s+#.*$/, '');
+  if (/\bpull_request\b(?!_)/.test(code(lines[start]))) return true;
   for (const line of lines.slice(start + 1)) {
+    if (/^\s*#/.test(line)) continue;
     if (/^\S/.test(line)) break;
-    if (/^\s+(?:-\s*)?pull_request(?:\s*:|\s*$)/.test(line)) return true;
+    if (/^\s+(?:-\s*)?pull_request(?:\s*:|\s*$)/.test(code(line))) return true;
   }
   return false;
 }
@@ -67,18 +69,20 @@ export function extractRunCommands(text) {
   const commands = [];
   const lines = text.split('\n');
   for (let index = 0; index < lines.length; index += 1) {
-    const match = /^(\s*)(?:-\s+)?run:\s*(.*)$/.exec(lines[index]);
+    const match = /^(\s*(?:-\s+)?)run:\s*(.*)$/.exec(lines[index]);
     if (!match) continue;
     const value = match[2].trim();
     if (!/^[|>][-+]?$/.test(value)) {
       commands.push(value);
       continue;
     }
+    // Block lines sit deeper than the `run:` key itself, which for `- run:`
+    // is the column after the dash.
     const keyIndent = match[1].length;
     const body = [];
     for (index += 1; index < lines.length; index += 1) {
       const line = lines[index];
-      if (line.trim() !== '' && line.length - line.trimStart().length <= keyIndent) break;
+      if (line.trim() !== '' && line.length - line.trimStart().length < keyIndent + 1) break;
       body.push(line);
     }
     index -= 1;
@@ -112,9 +116,9 @@ export function discoverWorkspaces(root) {
 
 // Drops `/* … */` blocks and whole-line `#` and `//` comments, so a test
 // named only in a comment of a workflow step or runner is not counted as run.
-export function stripComments(text) {
-  return text
-    .replace(/\/\*[\s\S]*?\*\//g, '')
+export function stripComments(text, { javascript = false } = {}) {
+  // `/* … */` is a comment only in JavaScript; in a shell command it is a glob.
+  return (javascript ? text.replace(/\/\*[\s\S]*?\*\//g, '') : text)
     .split('\n')
     .filter((line) => !/^\s*(?:#|\/\/)/.test(line))
     .join('\n');
@@ -151,7 +155,7 @@ export function findReachedScriptTests(root) {
     }
     if (RUNNER_FILE.test(path) && !path.endsWith(TEST_SUFFIX) && isFile(candidate) && !visitedFiles.has(path)) {
       visitedFiles.add(path);
-      scan(readFileSync(candidate, 'utf8'), rootPackage, dirname(candidate));
+      scan(readFileSync(candidate, 'utf8'), rootPackage, dirname(candidate), /\.[cm]?js$/.test(path));
     }
   };
 
@@ -163,9 +167,9 @@ export function findReachedScriptTests(root) {
     if (typeof command === 'string') scan(command, pkg, pkg.directory);
   };
 
-  function scan(source, pkg, fileDirectory) {
+  function scan(source, pkg, fileDirectory, javascript = false) {
     // A test named only in a comment is not run.
-    const text = stripComments(source);
+    const text = stripComments(source, { javascript });
     for (const match of text.matchAll(/\bnpm[ \t]+(?:run(?:-script)?|test)\b((?:[ \t]+[^\s&|;'"`)]+)*)/g)) {
       const words = match[0].trim().split(/[ \t]+/).slice(1);
       const args = words[0] === 'test' ? ['test', ...words.slice(1)] : words.slice(1);

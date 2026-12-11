@@ -668,8 +668,9 @@ jobs:
         run: npm run test:workspaces
 
   # Every scripts/**/*.test.mjs that no other job runs is run here or in
-  # script-tests-built, unless scripts/script-test-quarantine.json holds it
-  # back with a reason; scripts/script-test-reachability.test.mjs enforces it.
+  # script-tests-built, script-tests-browser or script-tests-bots, unless
+  # scripts/script-test-quarantine.json holds it back with a reason;
+  # scripts/script-test-reachability.test.mjs enforces it.
   script-tests:
     name: Script tests
     needs: changes
