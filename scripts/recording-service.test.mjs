@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { once } from 'node:events'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -213,6 +213,144 @@ test('startup recovery preserves an incomplete cast created before its sidecar',
     assert.equal(metadata.recordingId, recordingId)
     assert.equal(metadata.recordingState, 'interrupted')
     assert.equal(metadata.endedAt !== null, true)
+  } finally {
+    await rm(home, { force: true, recursive: true })
+  }
+})
+
+test('startup and listing leave a JSON file with no sibling cast byte-for-byte unchanged (#1036)', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'terminay-recording-foreign-json-'))
+  const root = join(home, 'recordings')
+  const nested = join(root, 'project')
+  const packageJson = join(nested, 'package.json')
+  const original = '{\n  "name": "not-a-recording",\n  "recordingState": "recording"\n}\n'
+  try {
+    await mkdir(nested, { recursive: true })
+    await writeFile(packageJson, original)
+    const { service } = createHarness(home, root)
+    assert.equal(await readFile(packageJson, 'utf8'), original, 'startup rewrote a JSON file that has no sibling .cast')
+    const listed = await service.listRecordings()
+    assert.deepEqual(listed, [])
+    assert.equal(await readFile(packageJson, 'utf8'), original, 'listing rewrote a JSON file that has no sibling .cast')
+  } finally {
+    await rm(home, { force: true, recursive: true })
+  }
+})
+
+test('an older-format sidecar beside its cast is still upgraded and listed (#1036)', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'terminay-recording-older-sidecar-'))
+  const root = join(home, 'recordings')
+  const dateDirectory = join(root, '2026-01-02')
+  const castPath = join(dateDirectory, 'older-recording.cast')
+  const metadataPath = join(dateDirectory, 'older-recording.json')
+  try {
+    await mkdir(dateDirectory, { recursive: true })
+    await writeFile(castPath, `${JSON.stringify({ version: 2, width: 80, height: 24, timestamp: 1767312000 })}\n[0.1,"o","hi"]\n`)
+    await writeFile(metadataPath, JSON.stringify({ castPath, title: 'Older recording', recordingState: 'completed', startedAt: '2026-01-02T00:00:00.000Z' }))
+    const { service } = createHarness(home, root)
+    const listed = await service.listRecordings()
+    const item = listed.find((entry) => entry.title === 'Older recording')
+    assert.ok(item, 'the older-format recording is listed')
+    assert.equal(item.castAvailable, true)
+    const upgraded = JSON.parse(await readFile(metadataPath, 'utf8'))
+    assert.equal(upgraded.version, 2)
+    assert.equal(upgraded.relativeCastPath, join('2026-01-02', 'older-recording.cast'))
+    assert.equal(upgraded.castPath, undefined)
+  } finally {
+    await rm(home, { force: true, recursive: true })
+  }
+})
+
+test('a complete sidecar whose cast is missing is listed unavailable and recovered as interrupted (#1036)', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'terminay-recording-castless-sidecar-'))
+  const root = join(home, 'recordings')
+  const dateDirectory = join(root, '2026-01-03')
+  const recordingId = '00000000-0000-4000-8000-000000001036'
+  const metadataPath = join(dateDirectory, `${recordingId}.json`)
+  try {
+    await mkdir(dateDirectory, { recursive: true })
+    await writeFile(metadataPath, JSON.stringify({
+      version: 2,
+      recordingId,
+      relativeCastPath: join('2026-01-03', `${recordingId}.cast`),
+      recordingState: 'recording',
+      startedAt: '2026-01-03T00:00:00.000Z',
+      title: 'Crashed before its cast',
+    }))
+    const { service } = createHarness(home, root)
+    const [item] = await service.listRecordings()
+    assert.equal(item?.recordingId, recordingId)
+    assert.equal(item.castAvailable, false)
+    assert.equal(item.recordingState, 'interrupted')
+    const metadata = JSON.parse(await readFile(metadataPath, 'utf8'))
+    assert.equal(metadata.recordingState, 'interrupted')
+  } finally {
+    await rm(home, { force: true, recursive: true })
+  }
+})
+
+test('a server-format sidecar is listed but never rewritten, with or without its cast (#1036)', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'terminay-recording-server-sidecar-'))
+  const root = join(home, 'recordings')
+  const dateDirectory = join(root, '2026-01-04')
+  const castless = '00000000-0000-4000-8000-000000000301'
+  const withCast = '00000000-0000-4000-8000-000000000302'
+  const sidecar = (recordingId) => `${JSON.stringify({
+    version: 3,
+    recordingId,
+    serverId: 'server-a',
+    relativeCastPath: join('2026-01-04', `${recordingId}.cast`),
+    recordingState: 'recording',
+    startedAt: '2026-01-04T00:00:00.000Z',
+    title: `Server ${recordingId.slice(-3)}`,
+  }, null, 2)}\n`
+  try {
+    await mkdir(dateDirectory, { recursive: true })
+    await writeFile(join(dateDirectory, `${castless}.json`), sidecar(castless))
+    await writeFile(join(dateDirectory, `${withCast}.json`), sidecar(withCast))
+    await writeFile(join(dateDirectory, `${withCast}.cast`), `${JSON.stringify({ version: 2, width: 80, height: 24, timestamp: 1767484800 })}\n`)
+    const { service } = createHarness(home, root)
+    const listed = new Map((await service.listRecordings()).map((item) => [item.recordingId, item]))
+    assert.equal(listed.get(castless)?.castAvailable, false)
+    assert.equal(listed.get(castless)?.recordingState, 'interrupted')
+    assert.equal(listed.get(withCast)?.castAvailable, true)
+    assert.equal(await readFile(join(dateDirectory, `${castless}.json`), 'utf8'), sidecar(castless))
+    assert.equal(await readFile(join(dateDirectory, `${withCast}.json`), 'utf8'), sidecar(withCast))
+  } finally {
+    await rm(home, { force: true, recursive: true })
+  }
+})
+
+test('a cast-less JSON with an unusable cast path, or beside a directory named like a cast, is untouched (#1036)', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'terminay-recording-not-sidecars-'))
+  const root = join(home, 'recordings')
+  const files = new Map()
+  const id = (n) => `00000000-0000-4000-8000-00000000000${n}`
+  const candidates = [
+    ['empty.json', { version: 2, recordingId: id(1), relativeCastPath: '', recordingState: 'recording' }],
+    ['absolute.json', { version: 2, recordingId: id(2), relativeCastPath: '/etc/passwd.cast', recordingState: 'recording' }],
+    ['escaping.json', { version: 2, recordingId: id(3), relativeCastPath: '../outside.cast', recordingState: 'recording' }],
+    ['not-a-cast.json', { version: 2, recordingId: id(4), relativeCastPath: 'notes.txt', recordingState: 'recording' }],
+    ['folder.json', { name: 'beside a folder named folder.cast', recordingState: 'recording' }],
+    ['link.json', { name: 'beside a symlink named link.cast', recordingState: 'recording' }],
+    ['nul.json', { version: 2, recordingId: id(5), relativeCastPath: 'a\u0000b.cast', recordingState: 'recording' }],
+    ['bad-id.json', { version: 2, recordingId: '../escape', relativeCastPath: 'x.cast', recordingState: 'recording' }],
+    ['old-version.json', { version: 1, recordingId: id(6), relativeCastPath: 'y.cast', recordingState: 'recording' }],
+  ]
+  try {
+    await mkdir(join(root, 'folder.cast'), { recursive: true })
+    await writeFile(join(home, 'elsewhere.cast'), '')
+    await symlink(join(home, 'elsewhere.cast'), join(root, 'link.cast'))
+    for (const [name, value] of candidates) {
+      const text = `${JSON.stringify(value, null, 2)}\n`
+      files.set(join(root, name), text)
+      await writeFile(join(root, name), text)
+    }
+    const { service } = createHarness(home, root)
+    assert.deepEqual(await service.listRecordings(), [])
+    for (const [filePath, text] of files) {
+      assert.equal(await readFile(filePath, 'utf8'), text, `${filePath} was rewritten`)
+    }
   } finally {
     await rm(home, { force: true, recursive: true })
   }

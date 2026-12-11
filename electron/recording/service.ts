@@ -4,6 +4,7 @@ import {
   closeSync,
   createWriteStream,
   existsSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readSync,
@@ -170,6 +171,34 @@ function writeJsonAtomically(filePath: string, value: unknown): void {
   }
 }
 
+/** True when `<base>.cast` beside `<base>.json` is a regular file; a
+ * directory or symlink of that name does not make the .json a sidecar. */
+function hasSiblingCastFile(metadataPath: string): boolean {
+  const castPath = path.join(path.dirname(metadataPath), `${path.basename(metadataPath, '.json')}.cast`)
+  try {
+    return lstatSync(castPath).isFile()
+  } catch {
+    return false
+  }
+}
+
+/** Version 3 is the server's sidecar format, which a standalone server writes
+ * into the same default root. */
+const SERVER_SIDECAR_VERSION = 3
+
+/** A sidecar that identifies itself without its cast: version 2 (or the
+ * server's version 3), an opaque recording id, and a relative cast path that
+ * stays inside the root. */
+function isCompleteSidecar(parsed: Record<string, unknown>, root: string): boolean {
+  if (parsed.version !== 2 && parsed.version !== SERVER_SIDECAR_VERSION) return false
+  if (typeof parsed.recordingId !== 'string' || !RECORDING_ID_PATTERN.test(parsed.recordingId)) return false
+  const relative = parsed.relativeCastPath
+  if (typeof relative !== 'string' || relative === '' || relative.includes('\0') || path.isAbsolute(relative) || !relative.endsWith('.cast')) return false
+  const resolvedRoot = path.resolve(root)
+  const candidate = path.resolve(resolvedRoot, relative)
+  return candidate !== resolvedRoot && isWithin(resolvedRoot, candidate)
+}
+
 function isWithin(root: string, candidate: string): boolean {
   return candidate === root || candidate.startsWith(`${root}${path.sep}`)
 }
@@ -216,6 +245,9 @@ export class TerminalRecordingService {
   private readonly options: RecordingServiceOptions
   private readonly recordingPathsById = new Map<string, string>()
   private readonly recordingRoots = new Set<string>()
+  /** Sidecars the server wrote in a newer metadata version. They are listed,
+   * but this service never rewrites them: it would drop the newer fields. */
+  private readonly serverFormatSidecars = new WeakSet<PersistedRecordingMetadata>()
   /** The index could not be read this run: it is never rewritten from the
    * partial set, which would drop the roots it holds (ADR-0173). */
   private rootIndexUnread = false
@@ -665,7 +697,7 @@ export class TerminalRecordingService {
       const files = this.walkRecordingFilesSync(root)
       for (const metadataPath of files.filter((candidate) => candidate.endsWith('.json'))) {
         const metadata = this.parsePersistedMetadata(metadataPath, root)
-        if (metadata?.recordingState !== 'recording') continue
+        if (metadata?.recordingState !== 'recording' || this.serverFormatSidecars.has(metadata)) continue
         metadata.recordingState = 'interrupted'
         metadata.endedAt = endedAt
         metadata.durationMs = Math.max(0, Date.parse(endedAt) - Date.parse(metadata.startedAt))
@@ -696,11 +728,20 @@ export class TerminalRecordingService {
       return null
     }
     if (!parsed) return null
+    // A recording root may be any folder the user picked, so a .json under it
+    // is recording metadata only when its cast sits beside it or it is a
+    // complete sidecar on its own. Anything else is never parsed further or
+    // rewritten (#1036).
+    const castBeside = hasSiblingCastFile(metadataPath)
+    if (!castBeside && !isCompleteSidecar(parsed, root)) return null
+    const serverFormat = parsed.version === SERVER_SIDECAR_VERSION
     const legacyCastPath = typeof parsed.castPath === 'string' ? parsed.castPath : null
-    const needsMigration = parsed.version !== 2 || typeof parsed.recordingId !== 'string' || typeof parsed.relativeCastPath !== 'string'
+    const needsMigration = !serverFormat && (parsed.version !== 2 || typeof parsed.recordingId !== 'string' || typeof parsed.relativeCastPath !== 'string')
+    // A server-format sidecar is never rewritten, so a missing id must come
+    // from its file name to stay stable across listings, as the server does.
     const recordingId = typeof parsed.recordingId === 'string'
       ? parsed.recordingId
-      : randomUUID()
+      : serverFormat ? path.basename(metadataPath, '.json') : randomUUID()
     if (!RECORDING_ID_PATTERN.test(recordingId)) return null
     let relativeCastPath = typeof parsed.relativeCastPath === 'string'
       ? parsed.relativeCastPath
@@ -743,7 +784,14 @@ export class TerminalRecordingService {
       theme: normalizeRecordingTheme(parsed.theme),
       title: typeof parsed.title === 'string' ? parsed.title : 'Terminal Recording',
     }
-    if (needsMigration) {
+    if (serverFormat) {
+      this.serverFormatSidecars.add(metadata)
+      // As the server lists it: without its cast it can no longer be recording.
+      if (!castBeside && metadata.recordingState === 'recording') {
+        metadata.recordingState = 'interrupted'
+        metadata.endedAt ??= new Date().toISOString()
+      }
+    } else if (needsMigration) {
       try {
         writeJsonAtomically(metadataPath, metadata)
       } catch {
