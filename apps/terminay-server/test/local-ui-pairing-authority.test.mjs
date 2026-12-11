@@ -41,7 +41,10 @@ function asPeer(port, address) {
 	simulatedPeers.set(port, address);
 }
 
-async function startListener(t, { deviceAuthentication = true } = {}) {
+async function startListener(
+	t,
+	{ deviceAuthentication = true, authTokenAvailable } = {},
+) {
 	const enrolments = [];
 	const server = createLocalUiServer({
 		serverId: 'pairing-authority-server',
@@ -49,6 +52,7 @@ async function startListener(t, { deviceAuthentication = true } = {}) {
 		host: '127.0.0.1',
 		port: 0,
 		authToken: PAIRING_TOKEN,
+		...(authTokenAvailable === undefined ? {} : { authTokenAvailable }),
 		allowedWebOrigins: [ALLOWED_WEB_ORIGIN],
 		acceptCredential: (token) => token === DEVICE_TICKET,
 		...(deviceAuthentication
@@ -273,6 +277,52 @@ test('an approved device ticket is accepted from a network peer', async (t) => {
 		headers: { authorization: `Bearer ${DEVICE_TICKET}` },
 	});
 	assert.notEqual(http.status, 401);
+});
+
+/**
+ * Issue #1010: the pairing token is also bounded by its room's state. When the
+ * host reports the room is no longer live, or cannot say, the token is refused
+ * even from loopback; device tickets are not affected.
+ */
+for (const [label, authTokenAvailable] of [
+	['reports its room is not live', () => false],
+	[
+		'cannot read its room state',
+		() => {
+			throw new Error('pairing store unavailable');
+		},
+	],
+]) {
+	test(`the pairing token is refused from loopback when the host ${label}`, async (t) => {
+		const { port } = await startListener(t, { authTokenAvailable });
+		asPeer(port, '127.0.0.1');
+		assert.deepEqual(await openStream(port, PAIRING_TOKEN), {
+			opened: false,
+			status: 401,
+		});
+		const http = await send(port, '/api/devices/session', {
+			headers: { authorization: `Bearer ${PAIRING_TOKEN}` },
+		});
+		assert.equal(http.status, 401);
+		assert.equal((await openStream(port, DEVICE_TICKET)).opened, true);
+	});
+}
+
+test('the pairing token is accepted from loopback while the host reports its room is live', async (t) => {
+	let checks = 0;
+	const { port } = await startListener(t, {
+		authTokenAvailable: () => {
+			checks += 1;
+			return true;
+		},
+	});
+	asPeer(port, '127.0.0.1');
+	assert.equal((await openStream(port, PAIRING_TOKEN)).opened, true);
+	const http = await send(port, '/api/devices/session', {
+		headers: { authorization: `Bearer ${PAIRING_TOKEN}` },
+	});
+	assert.notEqual(http.status, 401);
+	assert.ok(checks >= 2, 'the room state is consulted on each request');
 });
 
 function nonLoopbackAddress() {

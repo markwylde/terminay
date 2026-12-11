@@ -466,8 +466,7 @@ else if (options.command === 'mcp') {
 					? undefined
 					: createProtocolServer(
 							options,
-							handoff.pairingToken,
-							handoff.expiresAt,
+							handoff,
 							composition,
 							remote,
 							credentials,
@@ -2118,8 +2117,7 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
 
 function createProtocolServer(
 	options: ServerCliOptions,
-	authToken: string,
-	handoffExpiresAt: number,
+	handoff: ServerPairingHandoff,
 	composition: ServerCoreComposition,
 	remote: ServerRemoteExposure,
 	credentials: ProtocolCredentials,
@@ -2142,8 +2140,13 @@ function createProtocolServer(
 			'local',
 		),
 		onTrafficSummary: createServerTrafficLogger(options.logSink, 'local'),
-		authToken,
-		authTokenExpiresAt: handoffExpiresAt,
+		// The startup pairing token is a bearer only while its one-time room is
+		// live: a consumed, rotated, locked, expired or dropped room retires it
+		// (issue #1010). Its expiry alone does not.
+		authToken: handoff.pairingToken,
+		authTokenExpiresAt: handoff.expiresAt,
+		authTokenAvailable: () =>
+			remote.pairing.metadata(handoff.pairingSessionId)?.state === 'active',
 		acceptCredential: credentials.accept,
 		protocolAuthenticatedClientForCredential: (credential, clientId) => ({
 			clientId: credentials.clientId(credential) ?? clientId,
