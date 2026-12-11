@@ -71,6 +71,41 @@ test('a standalone server terminal reaches Terminay MCP', {
 				`open_terminal added a terminal: ${JSON.stringify(after.content)}`,
 			);
 
+			// close_terminal removes the tab by default, with no client to ask
+			// and no prompt for the busy shell; the terminal leaves the list.
+			const removed = result(opened).terminal;
+			assert.equal(typeof removed, 'string', JSON.stringify(opened));
+			const closed = await client.callTool({
+				name: 'close_terminal',
+				arguments: { terminal: removed },
+			});
+			assert.notEqual(closed.isError, true, JSON.stringify(closed));
+			assert.equal(result(closed).closed, true);
+			assert.equal(result(closed).tab_kept, false);
+			// keep_tab: true ends a terminal but leaves its tab, so it is
+			// still listed, ended, for the user to review.
+			const kept = result(
+				await client.callTool({ name: 'open_terminal', arguments: {} }),
+			).terminal;
+			const keptClose = await client.callTool({
+				name: 'close_terminal',
+				arguments: { terminal: kept, keep_tab: true },
+			});
+			assert.notEqual(keptClose.isError, true, JSON.stringify(keptClose));
+			assert.equal(result(keptClose).tab_kept, true);
+			const listedAfterClose = JSON.stringify(
+				result(await client.callTool({ name: 'list_terminals', arguments: {} })),
+			);
+			assert.doesNotMatch(listedAfterClose, new RegExp(`"${removed}"`));
+			assert.match(listedAfterClose, new RegExp(`"${kept}"`));
+			// Closing the kept one again without keep_tab cleans its tab up.
+			const cleanup = await client.callTool({
+				name: 'close_terminal',
+				arguments: { terminal: kept },
+			});
+			assert.notEqual(cleanup.isError, true, JSON.stringify(cleanup));
+			assert.equal(result(cleanup).tab_kept, false);
+
 			// A view tool with no client showing the terminal says so.
 			const noView = await client.callTool({
 				name: 'focus_tab',
@@ -214,6 +249,12 @@ test('a standalone server whose control socket has nowhere to go stops with the 
 	// directory, was ever placed.
 	assert.doesNotMatch(stderr, /git command/i);
 });
+
+/** A tool result's JSON, after its "<tool> ok" line. */
+function result(called) {
+	const text = called.content?.[0]?.text ?? '';
+	return JSON.parse(text.slice(text.indexOf('\n') + 1));
+}
 
 function countSessions(result) {
 	return (JSON.stringify(result.content).match(/"status\\?":\\?"/g) ?? [])
