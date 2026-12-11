@@ -42,6 +42,9 @@ export class FakeWebContents extends EventEmitter {
 		this.session = session;
 	}
 	setWindowOpenHandler() {}
+	getURL() {
+		return 'http://127.0.0.1:4100/';
+	}
 }
 
 export class BrowserWindow extends EventEmitter {

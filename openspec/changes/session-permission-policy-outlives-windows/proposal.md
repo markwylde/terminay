@@ -7,7 +7,7 @@ Cause: `bindServerUiWindow` installs deny-all permission handlers on the window'
 ## What Changes
 
 - A session's permission policy is installed once, by its first owner, and is never reset to `null` or replaced. `bindServerUiWindow` no longer sets or clears permission handlers. It makes sure its session has a policy, installing deny-all only when nothing owns the session yet.
-- The policy decides each check and request by the requesting window and frame. The primary-window policy allows only audio-only media capture from the **main frame** of a trusted application window (dictation). Requiring the main frame is new: with binding's deny-all gone, an app-view iframe inside the main window that declares `microphone` would otherwise inherit the window's audio allowance.
+- The policy decides each check and request by the requesting window and frame. The primary-window policy allows only audio-only media capture from the **main frame** of a trusted application window (dictation). Requiring the main frame, and a requesting origin equal to the main frame's, is new: with binding's deny-all gone, an app-view iframe inside the main window that declares `microphone` would otherwise inherit the window's audio allowance.
 - The primary-window policy moves into `electron/sessionSecurity.ts` as `trustedAudioCapturePolicy`, so it is tested directly with Electron's check (`mediaType`) and request (`mediaTypes`) shapes.
 - `secureSessionPermissions` is split out of `secureSession`. Binding calls it so it never attaches a session-wide `will-download` listener to a session that `secureSession` did not secure; binding keeps its own per-window download denial.
 

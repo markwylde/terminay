@@ -35,13 +35,29 @@ export type SessionPermissionPolicy = (
 
 const denyAllPermissions: SessionPermissionPolicy = () => false;
 
+/** Scheme, host and port of a URL or serialized origin; null when it is
+ * opaque ("null") or unparseable. A file URL keeps its scheme, so a file main
+ * frame matches its own file origin and never an opaque sandboxed iframe. */
+function originKey(value: unknown): string | null {
+	if (typeof value !== 'string') return null;
+	try {
+		const url = new URL(value);
+		return `${url.protocol}//${url.host}`;
+	} catch {
+		return null;
+	}
+}
+
 /** Allow only audio-only media capture by the main frame of a trusted
  * application window (dictation). Electron reports a subframe's request with
- * its host window's WebContents, so `isMainFrame` keeps an app-view iframe
- * from inheriting the window's allowance. Checks carry `mediaType`; requests
- * carry `mediaTypes`. Anything missing or malformed is denied. */
+ * its host window's WebContents, and answers media checks as if the main
+ * frame asked, so the requesting origin must also be the main frame's: an
+ * app-view iframe cannot inherit the window's allowance. Checks carry
+ * `mediaType`; requests carry `mediaTypes`. Anything missing or malformed is
+ * denied. */
 export function trustedAudioCapturePolicy(
 	isTrustedWindow: (webContents: object) => boolean,
+	mainFrameUrl: (webContents: object) => string,
 ): SessionPermissionPolicy {
 	return (webContents, permission, details) => {
 		if (
@@ -56,8 +72,16 @@ export function trustedAudioCapturePolicy(
 			isMainFrame?: unknown;
 			mediaType?: unknown;
 			mediaTypes?: unknown;
+			requestingUrl?: unknown;
+			securityOrigin?: unknown;
 		};
 		if (media.isMainFrame !== true || !isTrustedWindow(webContents))
+			return false;
+		const requester = originKey(media.securityOrigin ?? media.requestingUrl);
+		if (
+			requester === null ||
+			requester !== originKey(mainFrameUrl(webContents))
+		)
 			return false;
 		if (media.mediaType !== undefined) return media.mediaType === 'audio';
 		return (

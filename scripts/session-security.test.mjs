@@ -91,22 +91,62 @@ test('secureSessionPermissions installs deny-all once and no download listener',
 
 test('trustedAudioCapturePolicy allows only a trusted main frame capturing audio alone', () => {
   const trusted = {}
-  const policy = trustedAudioCapturePolicy((webContents) => webContents === trusted)
-  const main = { isMainFrame: true }
+  const policy = trustedAudioCapturePolicy(
+    (webContents) => webContents === trusted,
+    () => 'http://127.0.0.1:4100/workspace?view=1',
+  )
+  const main = { isMainFrame: true, securityOrigin: 'http://127.0.0.1:4100' }
 
   assert.equal(policy(trusted, 'media', { ...main, mediaType: 'audio' }), true)
   assert.equal(policy(trusted, 'media', { ...main, mediaTypes: ['audio'] }), true)
+  assert.equal(
+    policy(trusted, 'media', {
+      isMainFrame: true,
+      requestingUrl: 'http://127.0.0.1:4100/',
+      mediaTypes: ['audio'],
+    }),
+    true,
+  )
 
   assert.equal(policy(trusted, 'media', { ...main, mediaType: 'video' }), false)
   assert.equal(policy(trusted, 'media', { ...main, mediaTypes: ['audio', 'video'] }), false)
   assert.equal(policy(trusted, 'media', { ...main, mediaTypes: [] }), false)
   assert.equal(policy(trusted, 'media', main), false)
-  assert.equal(policy(trusted, 'media', { isMainFrame: false, mediaType: 'audio' }), false)
-  assert.equal(policy(trusted, 'media', { mediaTypes: ['audio'] }), false)
+  assert.equal(policy(trusted, 'media', { ...main, isMainFrame: false, mediaType: 'audio' }), false)
+  assert.equal(policy(trusted, 'media', { securityOrigin: main.securityOrigin, mediaTypes: ['audio'] }), false)
   assert.equal(policy(trusted, 'media', null), false)
   assert.equal(policy(trusted, 'media', undefined), false)
   assert.equal(policy({}, 'media', { ...main, mediaType: 'audio' }), false)
   assert.equal(policy(null, 'media', { ...main, mediaType: 'audio' }), false)
   for (const permission of ['clipboard-read', 'geolocation', 'notifications'])
     assert.equal(policy(trusted, permission, { ...main, mediaType: 'audio' }), false)
+
+  // Electron answers a media check from a subframe as if the main frame asked
+  // (isMainFrame: true); the requesting origin still gives it away.
+  for (const securityOrigin of ['null', 'https://app-view.example', 'http://127.0.0.1:4101', undefined])
+    assert.equal(
+      policy(trusted, 'media', { isMainFrame: true, securityOrigin, mediaType: 'audio' }),
+      false,
+      `a check from ${securityOrigin} is denied`,
+    )
+  assert.equal(
+    policy(trusted, 'media', { isMainFrame: true, requestingUrl: 'about:srcdoc', mediaTypes: ['audio'] }),
+    false,
+  )
+})
+
+test('trustedAudioCapturePolicy matches a file main frame but not an opaque iframe', () => {
+  const trusted = {}
+  const policy = trustedAudioCapturePolicy(
+    () => true,
+    () => 'file:///Applications/Terminay.app/dist/index.html',
+  )
+  assert.equal(
+    policy(trusted, 'media', { isMainFrame: true, securityOrigin: 'file:///', mediaType: 'audio' }),
+    true,
+  )
+  assert.equal(
+    policy(trusted, 'media', { isMainFrame: true, securityOrigin: 'null', mediaType: 'audio' }),
+    false,
+  )
 })

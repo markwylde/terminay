@@ -6,7 +6,7 @@
 
 - [x] 2.1 In `electron/sessionSecurity.ts`, add `secureSessionPermissions(session, policy = deny-all)` that installs both handlers once per session, and have `secureSession` call it. Verified by `scripts/session-security.test.mjs`.
 - [x] 2.2 In `electron/serverUiHost.ts`, replace the deny-all handlers and the `permission-handlers` lifecycle resource with `secureSessionPermissions(targetSession)`. Verified by the reproduction test passing.
-- [x] 2.3 Move the primary-window policy into `sessionSecurity.ts` as `trustedAudioCapturePolicy(isTrustedWindow)`, requiring `details.isMainFrame === true` and audio-only `mediaType`/`mediaTypes`, denying malformed details; build `allowPrimaryWindowPermission` in `main.ts` from it. Verified by `scripts/session-security.test.mjs`.
+- [x] 2.3 Move the primary-window policy into `sessionSecurity.ts` as `trustedAudioCapturePolicy(isTrustedWindow)`, requiring `details.isMainFrame === true`, a requesting origin equal to the main frame's, and audio-only `mediaType`/`mediaTypes`, denying malformed details; build `allowPrimaryWindowPermission` in `main.ts` from it. Verified by `scripts/session-security.test.mjs`.
 
 ## 3. Tests
 

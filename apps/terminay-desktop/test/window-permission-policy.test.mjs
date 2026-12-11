@@ -79,14 +79,24 @@ function primaryWindowSession(electron) {
 		session,
 		trustedAudioCapturePolicy(
 			(webContents) => webContents === main.webContents,
+			(webContents) => webContents.getURL(),
 		),
 	);
 	return { session, main };
 }
 
 // Electron's shapes: a check carries `mediaType`, a request `mediaTypes`.
-const audioCheck = { isMainFrame: true, mediaType: 'audio' };
-const audioRequest = { isMainFrame: true, mediaTypes: ['audio'] };
+const origin = 'http://127.0.0.1:4100';
+const audioCheck = {
+	isMainFrame: true,
+	securityOrigin: origin,
+	mediaType: 'audio',
+};
+const audioRequest = {
+	isMainFrame: true,
+	securityOrigin: origin,
+	mediaTypes: ['audio'],
+};
 
 function denied(session, webContents, permission, check, request) {
 	return (
@@ -148,6 +158,15 @@ function assertOnlyMainFrameAudio(session, webContents) {
 			{ ...audioRequest, isMainFrame: false },
 		),
 		'a subframe cannot use the window audio allowance',
+	);
+	// Electron answers a subframe's media check as the main frame's.
+	assert.equal(
+		session.checkPermission(webContents, 'media', {
+			...audioCheck,
+			securityOrigin: 'null',
+		}),
+		false,
+		'an opaque app-view iframe check is denied',
 	);
 }
 

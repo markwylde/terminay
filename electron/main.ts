@@ -923,6 +923,8 @@ const allowPrimaryWindowPermission = trustedAudioCapturePolicy(
 		);
 		return window !== null && isTrustedDictationWindow(window);
 	},
+	(requestingWebContents) =>
+		(requestingWebContents as Electron.WebContents).getURL(),
 );
 
 /** Apply the process-wide, renderer-agnostic hardening shared by every native
