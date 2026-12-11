@@ -25,8 +25,13 @@ test('a fresh fixture is ready before its first navigation', {
 		rate: CI_LOAD_CPU_THROTTLE,
 	});
 	for (const fixturePage of PAGES) {
+		const timeoutBefore = test.info().timeout;
 		const fixture = await startSharedWebShellFixture({ pages: [fixturePage] });
 		try {
+			// The compile's time was given to this test, and only what it used.
+			const timeoutAfter = test.info().timeout;
+			expect(timeoutAfter).toBeGreaterThan(timeoutBefore);
+			expect(timeoutAfter).toBeLessThan(timeoutBefore + 120_000);
 			const compiledBefore = fixture.compiledModules().length;
 			// The record is live: the readiness walk compiled the page here.
 			expect(compiledBefore).toBeGreaterThan(0);
