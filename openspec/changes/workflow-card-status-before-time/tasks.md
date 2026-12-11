@@ -11,5 +11,5 @@
 
 ## 3. Checks
 
-- [x] 3.1 Lint, typecheck and UI rules pass; verified by `npm run lint`, `npm run typecheck` and `npm run check:ui`
+- [x] 3.1 Lint, typecheck and UI rules pass; verified by `npm run lint`, `npm run check:ui`, and `tsc` in the E2E image build (`build:app`)
 - [x] 3.2 Validate the change; verified by `openspec validate workflow-card-status-before-time` with no warning and `openspec validate --all` with no failure that main does not already have

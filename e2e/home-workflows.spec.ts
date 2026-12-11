@@ -301,11 +301,11 @@ test('Home shows every workflow as columns, filters, groups and remembers its vi
 		// Narrowed, with and without the project, the steps are cut and the time stays whole.
 		const narrow = (withProject: boolean) => {
 			const copy = element.cloneNode(true) as HTMLElement;
-			if (!withProject) copy.querySelector('.workflows-home__project')?.remove();
+			if (!withProject) copy.querySelector('.workflows-home__where-project')?.remove();
 			element.after(copy);
 			const steps = copy.querySelector('.workflow-strip-now') as HTMLElement;
 			const elapsed = copy.querySelector('.workflows-home__elapsed') as HTMLElement;
-			const project = copy.querySelector('.workflows-home__project');
+			const project = copy.querySelector('.workflows-home__where-project');
 			// Room for the project and the time, and 20px of the steps.
 			copy.style.width = `${(project === null ? 0 : box(project).width) + box(elapsed).width + 20}px`;
 			const result = {
@@ -317,6 +317,14 @@ test('Home shows every workflow as columns, filters, groups and remembers its vi
 		};
 		return {
 			text: time.textContent,
+			// The space before the separator is drawn, not collapsed away at the flex item's start.
+			leadingSpace: (() => {
+				const range = document.createRange();
+				const text = time.firstChild as Text;
+				range.setStart(text, 0);
+				range.setEnd(text, 1);
+				return range.getBoundingClientRect().width;
+			})(),
 			gap: box(time).left - box(status).right,
 			statusSize: style(status).fontSize,
 			timeSize: style(time).fontSize,
@@ -330,6 +338,7 @@ test('Home shows every workflow as columns, filters, groups and remembers its vi
 	});
 	expect(line, 'the time is its own span after the steps').toBeDefined();
 	expect(line?.text).toMatch(/^ · .+ elapsed$/);
+	expect(line?.leadingSpace).toBeGreaterThan(1);
 	expect(Math.abs(line?.gap ?? Number.NaN)).toBeLessThanOrEqual(1);
 	expect(line?.timeSize).toBe(line?.statusSize);
 	expect(line?.timeColor).toBe(line?.statusColor);

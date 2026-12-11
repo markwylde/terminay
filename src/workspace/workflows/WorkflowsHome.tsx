@@ -904,7 +904,7 @@ function WorkflowCard(props: {
 					(project ?? '')
 				) : (
 					<span className="workflows-home__where">
-						{project === undefined ? null : <span className="workflows-home__project">{project} · </span>}
+						{project === undefined ? null : <span className="workflows-home__where-project">{project} · </span>}
 						<WorkflowStripNow workflow={workflow} />
 						<span className="workflows-home__elapsed"> · {time}</span>
 					</span>
