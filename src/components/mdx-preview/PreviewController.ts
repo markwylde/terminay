@@ -55,6 +55,8 @@ export interface PreviewControllerOptions {
 	readonly userActive?: () => boolean;
 	/** Interval state for links and downloads, kept by the host across rebuilds. */
 	readonly linkState?: PreviewLinkState;
+	/** The least time between two honoured links or downloads; one second by default. */
+	readonly minLinkIntervalMs?: number;
 	readonly setTimeout?: (handler: () => void, ms: number) => number;
 	readonly clearTimeout?: (id: number) => void;
 	readonly createObjectURL?: (blob: Blob) => string;
@@ -170,8 +172,9 @@ export class PreviewController {
 	/** Links and downloads leave Terminay only on a gesture, one a second (ADR-0197). */
 	private externalUrl(raw: string): string | undefined {
 		return previewExternalUrl(raw, this.linkState, {
-			now: (this.options.now ?? Date.now)(),
+			now: (this.options.now ?? (() => performance.now()))(),
 			userActive: this.options.userActive?.() === true,
+			minIntervalMs: this.options.minLinkIntervalMs,
 		});
 	}
 	private async materialize(): Promise<Uint8Array> {

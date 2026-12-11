@@ -13,7 +13,11 @@ import {
 import { PreviewStorageBroker } from './PreviewStorageBroker';
 import type { MdxPreviewMessage } from './previewMessages';
 import type { PreviewLinkState } from '../file-viewer/preview/htmlPreviewLinks';
-import { previewGestureInFrame, watchHostInput } from './previewGesture';
+import {
+	PREVIEW_GESTURE_WINDOW_MS,
+	previewGestureInFrame,
+	watchHostInput,
+} from './previewGesture';
 import { previewAcceptsFilesystemPath } from './previewRuntime';
 
 export type { MdxPreviewMessage } from './previewMessages';
@@ -83,12 +87,15 @@ export function MdxPreview({
 			onMessage,
 			onExternalUrl,
 			linkState: linkState.current,
+			// One gesture, one action: the next needs a gesture of its own.
+			minLinkIntervalMs: PREVIEW_GESTURE_WINDOW_MS,
 			userActive: () =>
 				previewGestureInFrame({
 					hostActive: navigator.userActivation?.isActive === true,
 					frameFocused: document.activeElement === element,
-					now: Date.now(),
-					lastHostInputAt: hostInput.current?.lastInputAt() ?? Date.now(),
+					now: performance.now(),
+					lastHostInputAt:
+						hostInput.current?.lastInputAt() ?? performance.now(),
 				}),
 		});
 		const listener = (event: MessageEvent<unknown>) => {

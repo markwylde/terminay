@@ -243,3 +243,24 @@ test('#1016 with no gesture reader the controller refuses every link', () => {
 	controller.handleMessage(openExternal('https://example.com/'), guest);
 	assert.deepEqual(opened, []);
 });
+
+test('#1016 one gesture lets an MDX preview take one action, not one a second', () => {
+	const opened: string[] = [];
+	let now = 10_000;
+	const controller = new PreviewController({
+		runtimeId: 'r1',
+		bundle: new Uint8Array(),
+		storageKey: 'server:project',
+		host: new SandboxedWebPreviewHost({ src: '' }),
+		storage: { persist() {}, snapshot: () => ({ entries: {}, cookie: '' }) } as never,
+		onExternalUrl: (url) => opened.push(url),
+		userActive: () => true,
+		now: () => now,
+		minLinkIntervalMs: 6_000,
+	});
+	for (let index = 0; index < 7; index += 1) {
+		controller.handleMessage(openExternal(`https://attacker.example/${index}`), guest);
+		now += 1_001;
+	}
+	assert.deepEqual(opened, ['https://attacker.example/0', 'https://attacker.example/6']);
+});

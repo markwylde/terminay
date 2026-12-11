@@ -7,11 +7,16 @@
  * child frame activates the workspace too, but its events are delivered only
  * to the frame. So when the workspace is active, has seen none of its own
  * activating input for as long as activation lasts, and the preview frame has
- * focus, the gesture was made in that frame (ADR-0197).
+ * focus, the gesture was made in that frame (ADR-0197). Times are monotonic
+ * (`performance.now()`), as activation expiry is.
  */
 
-/** How long browsers keep transient activation after a gesture. */
-export const PREVIEW_GESTURE_WINDOW_MS = 5000;
+/**
+ * How long a gesture is treated as live: browsers keep transient activation
+ * for 5 seconds, plus a margin. One gesture authorises at most one action, so
+ * this is also the least time between two honoured requests.
+ */
+export const PREVIEW_GESTURE_WINDOW_MS = 6000;
 
 /** The events that give a document transient user activation. */
 export const ACTIVATING_EVENTS = Object.freeze([
@@ -54,7 +59,7 @@ interface GestureTarget {
  */
 export function watchHostInput(
 	target: GestureTarget,
-	now: () => number = Date.now,
+	now: () => number = () => performance.now(),
 ): { readonly lastInputAt: () => number; readonly stop: () => void } {
 	// Watching starts with no history, so treat it as having just seen input:
 	// a request in the first moments after the preview mounts is refused.

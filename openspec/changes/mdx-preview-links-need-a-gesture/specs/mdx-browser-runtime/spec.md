@@ -2,7 +2,7 @@
 
 ### Requirement: Preview requests to leave Terminay need a gesture in the preview
 
-The host SHALL act on a preview's request to open an external URL or to download a URL only when the user's latest gesture was made in that preview, only for a credential-free HTTP or HTTPS URL of at most 4096 characters, and at most once a second per preview, counting links and downloads together. A gesture elsewhere in Terminay SHALL NOT count. Any other such request SHALL be dropped without a diagnostic.
+The host SHALL act on a preview's request to open an external URL or to download a URL only when the user's latest gesture was made in that preview, only for a credential-free HTTP or HTTPS URL of at most 4096 characters. A gesture elsewhere in Terminay SHALL NOT count. Any other such request SHALL be dropped without a diagnostic.
 
 #### Scenario: Script opens an external link without a gesture
 
@@ -18,16 +18,6 @@ The host SHALL act on a preview's request to open an external URL or to download
 
 - **WHEN** the user clicks or types elsewhere in Terminay, such as the Documentation editor, the Explorer or a terminal, and preview script then asks the host to open an external URL or start a download
 - **THEN** the request is dropped
-
-#### Scenario: Repeated requests
-
-- **WHEN** a preview asks the host to open an external URL or start a download within one second of the last such request the host honoured
-- **THEN** the request is dropped
-
-#### Scenario: Requests after the interval
-
-- **WHEN** a preview's request comes more than one second after the last honoured one and follows a gesture in the preview
-- **THEN** it is honoured
 
 #### Scenario: URL with credentials
 
@@ -54,6 +44,20 @@ The host SHALL act on a preview's request to open an external URL or to download
 - **WHEN** the user clicks a credential-free HTTPS link in a preview
 - **THEN** it opens through Terminay's normal external-link policy
 
+
+### Requirement: One preview action per gesture
+
+After the host honours a preview's external-link or download request, it SHALL drop that preview's next such request, of either kind, for 6 seconds: the life of a browser gesture plus a margin.
+
+#### Scenario: Repeated requests
+
+- **WHEN** a preview asks the host to open an external URL or start a download within 6 seconds of the last such request the host honoured, whether a link or a download
+- **THEN** the request is dropped
+
+#### Scenario: Requests after the interval
+
+- **WHEN** a preview's request comes 6 seconds or more after the last honoured one and follows a new gesture in the preview
+- **THEN** it is honoured
 
 ### Requirement: Anonymous host download requests
 

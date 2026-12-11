@@ -75,7 +75,9 @@ export function LiveMdxPreview({
 		downloadAbortRef.current = controller;
 		void downloadPreview(url, filename, controller.signal)
 			// This preview has no status area; a failed download writes nothing.
-			.catch(() => undefined)
+			.catch((error: unknown) => {
+				console.warn('MDX preview download failed', error);
+			})
 			.finally(() => {
 				if (downloadAbortRef.current === controller)
 					downloadAbortRef.current = undefined;

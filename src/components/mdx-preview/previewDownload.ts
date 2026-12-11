@@ -81,17 +81,46 @@ export async function fetchPreviewDownload(
 		contentLength > PREVIEW_DOWNLOAD_LIMITS.maxBytes
 	)
 		throw new Error('Preview downloads are limited to 16 MiB.');
-	const blob = await response.blob();
-	if (blob.size > PREVIEW_DOWNLOAD_LIMITS.maxBytes)
-		throw new Error('Preview downloads are limited to 16 MiB.');
+	const bytes = await readBounded(response, PREVIEW_DOWNLOAD_LIMITS.maxBytes);
 	return {
-		bytes: new Uint8Array(await blob.arrayBuffer()),
+		bytes,
 		filename:
 			requestedFilename ||
 			filenameFromDisposition(response.headers.get('content-disposition')) ||
 			filenameFromUrl(url),
-		mimeType: blob.type || 'application/octet-stream',
+		mimeType:
+			response.headers.get('content-type')?.split(';')[0]?.trim() ||
+			'application/octet-stream',
 	};
+}
+
+/** Reads a body, stopping as soon as it passes the limit. */
+async function readBounded(
+	response: Response,
+	maxBytes: number,
+): Promise<Uint8Array> {
+	const tooLarge = () => new Error('Preview downloads are limited to 16 MiB.');
+	if (response.body === null) return new Uint8Array();
+	const reader = response.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let total = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		total += value.byteLength;
+		if (total > maxBytes) {
+			await reader.cancel().catch(() => undefined);
+			throw tooLarge();
+		}
+		chunks.push(value);
+	}
+	const bytes = new Uint8Array(total);
+	let offset = 0;
+	for (const chunk of chunks) {
+		bytes.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	return bytes;
 }
 
 function filenameFromDisposition(value: string | null): string | undefined {

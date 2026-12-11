@@ -17,6 +17,8 @@ export interface PreviewLinkState {
 export interface PreviewLinkContext {
 	readonly now: number;
 	readonly userActive: boolean;
+	/** The least time between two honoured requests; one second by default. */
+	readonly minIntervalMs?: number;
 }
 
 /** The URL to open for this message, or nothing when it is not to be opened. */
@@ -53,7 +55,11 @@ export function previewExternalUrl(
 	if (url.protocol !== 'https:' && url.protocol !== 'http:') return undefined;
 	if (url.username !== '' || url.password !== '') return undefined;
 	// One action at a time: a page cannot fill the screen with tabs.
-	if (context.now - state.lastOpenedAt < MIN_LINK_INTERVAL_MS) return undefined;
+	const interval = Math.max(
+		MIN_LINK_INTERVAL_MS,
+		context.minIntervalMs ?? MIN_LINK_INTERVAL_MS,
+	);
+	if (context.now - state.lastOpenedAt < interval) return undefined;
 	state.lastOpenedAt = context.now;
 	return url.toString();
 }

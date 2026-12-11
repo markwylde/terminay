@@ -17,7 +17,7 @@
 
 ## Repository-Level ADRs Created
 
-- openspec/adr/0197-an-mdx-preview-reaches-outside-only-on-a-gesture-made-in-it.md - an MDX preview's link and download requests need a gesture made in the preview, a credential-free web URL and one action a second, and the host's fetch is anonymous
+- openspec/adr/0197-an-mdx-preview-reaches-outside-only-on-a-gesture-made-in-it.md - an MDX preview's link and download requests need a gesture made in the preview, a credential-free web URL and one action per gesture, and the host's fetch is anonymous
 
 ## Notes
 

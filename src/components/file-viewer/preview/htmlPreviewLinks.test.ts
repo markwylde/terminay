@@ -57,3 +57,11 @@ test('previewExternalUrl applies the same checks to a bare URL', () => {
 	assert.equal(previewExternalUrl('https://example.com/y', state, { now: 10_999, userActive: true }), undefined);
 	assert.equal(previewExternalUrl('https://example.com/z', { lastOpenedAt: 0 }, { now: 10_000, userActive: false }), undefined);
 });
+
+test('a caller can ask for a longer interval but never a shorter one', () => {
+	const state = { lastOpenedAt: 0 };
+	assert.equal(previewExternalUrl('https://example.com/1', state, { ...using, minIntervalMs: 6_000 }), 'https://example.com/1');
+	assert.equal(previewExternalUrl('https://example.com/2', state, { now: 15_999, userActive: true, minIntervalMs: 6_000 }), undefined);
+	assert.equal(previewExternalUrl('https://example.com/3', state, { now: 16_000, userActive: true, minIntervalMs: 6_000 }), 'https://example.com/3');
+	assert.equal(previewExternalUrl('https://example.com/4', state, { now: 16_500, userActive: true, minIntervalMs: 0 }), undefined);
+});

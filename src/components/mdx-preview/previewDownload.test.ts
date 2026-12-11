@@ -78,3 +78,27 @@ test('#1016 a failed or oversized download fetch is refused', async () => {
 		/16 MiB/u,
 	);
 });
+
+test('#1016 a download without a length stops reading once it passes the limit', async () => {
+	let pulled = 0;
+	let cancelled = false;
+	const chunk = new Uint8Array(1024 * 1024);
+	const endless = (async () =>
+		new Response(
+			new ReadableStream<Uint8Array>({
+				pull(controller) {
+					pulled += 1;
+					controller.enqueue(chunk);
+				},
+				cancel() {
+					cancelled = true;
+				},
+			}),
+		)) as typeof fetch;
+	await assert.rejects(
+		fetchPreviewDownload('https://example.com/endless', undefined, undefined, endless),
+		/16 MiB/u,
+	);
+	assert.ok(pulled <= 18, `read ${pulled} MiB`);
+	assert.equal(cancelled, true);
+});

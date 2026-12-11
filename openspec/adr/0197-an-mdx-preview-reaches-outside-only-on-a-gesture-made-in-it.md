@@ -11,16 +11,18 @@ The MDX guest asks the workspace, by `postMessage`, to open web links in the sys
 
 ## Decision
 
-1. **The workspace acts on an MDX preview's external-link or download request only when the user's latest gesture was in that preview**: the workspace document has live user activation, the preview's iframe has focus, and the workspace document itself has received no trusted activating input in the last 5 seconds. Activation from a child frame reaches the workspace without its events, so this identifies a gesture in the frame.
-2. **The URL must be a credential-free `http:` or `https:` URL of at most 4096 characters, and at most one request a second per preview is honoured**, links and downloads counted together. This is the same function the HTML preview's links use.
-3. **A download the workspace fetches on a preview's behalf is anonymous**: no cookies, no HTTP authentication, no referrer.
-4. Refused requests are dropped without a diagnostic.
+1. **The workspace acts on an MDX preview's external-link or download request only when the user's latest gesture was in that preview**: the workspace document has live user activation, the preview's iframe has focus, and the workspace document itself has received no trusted activating input in the last 6 seconds (activation's 5-second life plus a margin, on a monotonic clock). Activation from a child frame reaches the workspace without its events, so this identifies a gesture in the frame.
+2. **The URL must be a credential-free `http:` or `https:` URL of at most 4096 characters**, checked by the same function the HTML preview's links use.
+3. **One gesture, one action**: after honouring a link or download, the workspace drops the preview's next one for 6 seconds, so a single click cannot be spent repeatedly while its activation lasts.
+4. **A download the workspace fetches on a preview's behalf is anonymous**: no cookies, no HTTP authentication, no referrer.
+5. Refused requests are dropped without a diagnostic.
 
 App views and bot banners keep their own checks (ADR-0038, ADR-0180); this decision does not change them.
 
 ## Consequences
 
-- A hostile document cannot open browser tabs or start downloads unless the person is interacting with it, and then only one a second.
-- A click on a preview link within 5 seconds of typing elsewhere in Terminay is refused and must be repeated.
+- A hostile document cannot open browser tabs or start downloads unless the person is interacting with it, and then only one per gesture.
+- A second link clicked within 6 seconds of the first is refused.
+- A click on a preview link within 6 seconds of typing elsewhere in Terminay is refused and must be repeated.
 - A download that requires the person's login to the remote site fails in the preview; they must download it in their browser.
 - Moving the MDX preview into the ADR-0038 proxy would let it use the proxy's in-frame check instead; that would be a new decision.
