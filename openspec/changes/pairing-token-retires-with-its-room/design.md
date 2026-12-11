@@ -29,6 +29,7 @@ Boundary crossed: the **remote-access pairing/approval boundary** (a pairing sec
 
 - [A same-machine client that relied on the startup token after pairing, for example to reconnect, is now refused] → That is the vulnerability. A paired device reconnects with its ticket; anything else needs a fresh link.
 - [A client that exposes a not-yet-exposed server rotates the startup room, retiring the startup token for new connections] → Intended: the old link is replaced. Already-open streams stay open. The embedded Desktop server does not use this listener or token.
+- [A party that can reach the pairing room can lock it with wrong secrets, which now also retires the startup token on the local listener] → Intended: a locked room means its secret is under attack, so the bearer fails closed with it. The cost is a local denial of that one bearer; the operator mints a fresh link, and device tickets are unaffected.
 - [The rotate test needs the staged WebRTC runtime and a non-loopback address, so it skips on some machines] → It runs in the `real-webrtc` CI lane; the `LocalUiServer` cases cover the listener's refusal unconditionally.
 
 ## Migration Plan
