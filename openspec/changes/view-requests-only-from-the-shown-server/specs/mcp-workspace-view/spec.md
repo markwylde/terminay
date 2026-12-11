@@ -2,7 +2,7 @@
 
 ### Requirement: A window applies view requests only from the server it shows
 
-A client window SHALL apply a view request only when it arrived on the connection to the server that window shows. It SHALL refuse a request from any other connection as `unavailable` at once, before it reads, waits for or changes anything, and the agent's tool SHALL fail with `renderer_unavailable`. A request that is waiting SHALL be refused once the window stops showing the server that asked. A window that shows no server SHALL refuse every view request. Showing Home SHALL be served on any connection, because it names nothing in the shown server's workspace and returns nothing from it.
+A client window SHALL apply a view request only while it shows the server whose connection sent it. It SHALL refuse any other request as `unavailable` before reading, waiting for or changing anything, and SHALL refuse a waiting request once the window stops showing that server; the agent's tool then fails with `renderer_unavailable`. Showing Home SHALL be served on any connection.
 
 #### Scenario: Another server asks for the layout
 
