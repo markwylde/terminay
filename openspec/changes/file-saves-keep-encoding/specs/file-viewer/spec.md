@@ -26,7 +26,7 @@ A whole-file text save SHALL change only the bytes that encode the characters th
 
 ### Requirement: The check after a text save covers the byte order mark
 
-After a whole-file text save, the panel SHALL read the file back with strict UTF-8 decoding and compare both the text and the presence of the byte order mark with what it saved. A mismatch SHALL fail the save and keep the draft dirty.
+After a save from Text, the panel SHALL read the file back with strict UTF-8 decoding and compare both the text and the presence of the byte order mark with what it saved. A mismatch SHALL fail the save and keep the draft dirty.
 
 #### Scenario: A save that changes the byte order mark fails its check
 

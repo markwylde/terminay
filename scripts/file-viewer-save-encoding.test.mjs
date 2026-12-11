@@ -353,3 +353,39 @@ test('the panel hands a BOM off to Monaco and lets edits made during a read win 
 	);
 	assert.match(panel, /const showUndecodableTextAsHex = useCallback\([\s\S]{0,400}contentLoadedRef\.current = false;/);
 });
+
+test('a server that drops the BOM on save fails the comparison the panel makes after a save', async () => {
+	const file = `${PROJECT_ROOT}/table.csv`;
+	const server = inMemoryServer([0xef, 0xbb, 0xbf, ...ascii('a\n')]);
+	const editSession = server.client.editSession;
+	server.client.editSession = (sessionId, text) => editSession(sessionId, text.replace(/^\uFEFF/, ''));
+
+	const read = await server.gateway.readFileText(file);
+	const payload = { kind: 'text', text: 'b\n', byteOrderMark: read.byteOrderMark };
+	await server.gateway.saveFile(file, payload);
+
+	assert.equal(sameFileTextContent(await server.gateway.readFileText(file), payload), false);
+});
+
+test('a read-only grant tab reads strictly and reports undecodable text', async () => {
+	const server = inMemoryServer([...ascii('a'.repeat(9000)), 0xe9]);
+	const gateway = createServerFileGateway({
+		client: { forGrant: () => server.client },
+		grantId: 'grant-a',
+		projectId: 'project-a',
+		projectRoot: '/outside',
+	});
+
+	await assert.rejects(gateway.readFileText('/outside/latin1.txt'), { name: 'FileTextDecodeError' });
+	await assert.rejects(gateway.saveFile('/outside/latin1.txt', { kind: 'text', text: 'x' }), /read-only/);
+});
+
+test('a file with no server capabilities and no known mtime is still shown as HEX, and not kept there', () => {
+	const bare = textFileInfo({ mtimeMs: null, viewerCapabilities: undefined });
+	const shown = asUndecodableTextInfo(bare);
+	assert.equal(shown.isBinary, true);
+	assert.equal(shown.viewerCapabilities.isBinary, true);
+	assert.equal(shown.viewerCapabilities.canEditText, false);
+	assert.equal(shown.viewerCapabilities.previewKind, 'hex');
+	assert.equal(presentFileInfo(bare, undecodableTextRecord(bare)).isBinary, false);
+});

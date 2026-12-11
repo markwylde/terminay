@@ -65,8 +65,11 @@ export function undecodableTextRecord(info: FileInfo): UndecodableTextRecord {
 /** The file as the panel presents it: still undecodable while its path, size
  * and mtime match the record, so a refresh cannot turn it back into text. */
 export function matchesUndecodableText(info: FileInfo, record: UndecodableTextRecord | null): boolean {
+  // Without a known mtime a same-size rewrite is invisible, so the record
+  // never outlives the read that made it.
   return (
     record !== null &&
+    record.mtimeMs !== null &&
     record.path === info.path &&
     record.size === info.size &&
     record.mtimeMs === info.mtimeMs
@@ -82,22 +85,27 @@ export function presentFileInfo(info: FileInfo, record: UndecodableTextRecord | 
 /** A file the server classified as text that is not valid UTF-8 is shown
  * like binary data: in HEX, with no text, preview or diff views. */
 export function asUndecodableTextInfo(info: FileInfo): FileInfo {
-  if (info.isBinary && info.viewerCapabilities?.isBinary !== false) return info
+  if (info.isBinary && info.viewerCapabilities?.isBinary === true) return info
+  const capabilities = info.viewerCapabilities
   return {
     ...info,
     isBinary: true,
-    ...(info.viewerCapabilities === undefined
-      ? {}
-      : {
-          viewerCapabilities: {
-            ...info.viewerCapabilities,
-            canDiff: false,
-            canEditText: false,
-            isBinary: true,
-            preferredMode: 'hex',
-            previewKind: 'hex',
-            safePreview: false,
-          },
-        }),
+    viewerCapabilities: {
+      relativePath: capabilities?.relativePath ?? info.name,
+      size: info.size,
+      ...(info.mtimeMs === null ? {} : { mtimeMs: info.mtimeMs }),
+      ...(info.mimeType === null ? {} : { mimeType: info.mimeType }),
+      isLargeFile: info.isLargeFile,
+      inspectedBytes: capabilities?.inspectedBytes ?? 0,
+      inspectionTruncated: capabilities?.inspectionTruncated ?? true,
+      ...capabilities,
+      canDiff: false,
+      canEditHex: capabilities?.canEditHex ?? true,
+      canEditText: false,
+      isBinary: true,
+      preferredMode: 'hex',
+      previewKind: 'hex',
+      safePreview: false,
+    },
   }
 }
