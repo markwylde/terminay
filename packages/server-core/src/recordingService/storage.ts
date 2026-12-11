@@ -117,6 +117,19 @@ function validDate(value: unknown, fallback: string): string {
 	return new Date(value).toISOString();
 }
 
+/** A sidecar that identifies itself without its cast: a metadata version,
+ * a recording id, and a relative cast path (`normalizeMetadata` then checks
+ * the id pattern and that the path is a `.cast` inside the root). */
+function isCompleteCastlessSidecar(value: Record<string, unknown>): boolean {
+	return (
+		(value.version === 2 || value.version === 3) &&
+		typeof value.recordingId === 'string' &&
+		typeof value.relativeCastPath === 'string' &&
+		value.relativeCastPath !== '' &&
+		!path.isAbsolute(value.relativeCastPath)
+	);
+}
+
 function normalizeMetadata(
 	value: Record<string, unknown>,
 	root: string,
@@ -521,7 +534,9 @@ export class NodeRecordingStorage implements RecordingStorage {
 						path.dirname(filePath),
 						`${path.basename(filePath, '.json')}.cast`,
 					);
-					if (!existsSync(castPath)) {
+					// Without its cast, a .json is a recording only when it is a
+					// complete sidecar; any other file under the root is not one (#1036).
+					if (!existsSync(castPath) && isCompleteCastlessSidecar(parsed)) {
 						const metadata = normalizeMetadata(
 							parsed,
 							root,

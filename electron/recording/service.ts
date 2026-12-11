@@ -4,6 +4,7 @@ import {
   closeSync,
   createWriteStream,
   existsSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readSync,
@@ -168,6 +169,29 @@ function writeJsonAtomically(filePath: string, value: unknown): void {
   } catch {
     // Windows does not implement POSIX permission bits.
   }
+}
+
+/** True when `<base>.cast` beside `<base>.json` is a regular file; a
+ * directory or symlink of that name does not make the .json a sidecar. */
+function hasSiblingCastFile(metadataPath: string): boolean {
+  const castPath = path.join(path.dirname(metadataPath), `${path.basename(metadataPath, '.json')}.cast`)
+  try {
+    return lstatSync(castPath).isFile()
+  } catch {
+    return false
+  }
+}
+
+/** A current sidecar that identifies itself without its cast: version 2, an
+ * opaque recording id, and a relative cast path that stays inside the root. */
+function isCompleteSidecar(parsed: Record<string, unknown>, root: string): boolean {
+  if (parsed.version !== 2) return false
+  if (typeof parsed.recordingId !== 'string' || !RECORDING_ID_PATTERN.test(parsed.recordingId)) return false
+  const relative = parsed.relativeCastPath
+  if (typeof relative !== 'string' || relative === '' || path.isAbsolute(relative) || !relative.endsWith('.cast')) return false
+  const resolvedRoot = path.resolve(root)
+  const candidate = path.resolve(resolvedRoot, relative)
+  return candidate !== resolvedRoot && isWithin(resolvedRoot, candidate)
 }
 
 function isWithin(root: string, candidate: string): boolean {
@@ -696,6 +720,11 @@ export class TerminalRecordingService {
       return null
     }
     if (!parsed) return null
+    // A recording root may be any folder the user picked, so a .json under it
+    // is recording metadata only when its cast sits beside it or it is a
+    // complete sidecar on its own. Anything else is never parsed further or
+    // rewritten (#1036).
+    if (!hasSiblingCastFile(metadataPath) && !isCompleteSidecar(parsed, root)) return null
     const legacyCastPath = typeof parsed.castPath === 'string' ? parsed.castPath : null
     const needsMigration = parsed.version !== 2 || typeof parsed.recordingId !== 'string' || typeof parsed.relativeCastPath !== 'string'
     const recordingId = typeof parsed.recordingId === 'string'

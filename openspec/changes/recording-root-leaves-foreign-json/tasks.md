@@ -1,0 +1,14 @@
+## 1. Reproduce
+
+- [x] 1.1 Add a unit test to `scripts/recording-service.test.mjs`: a temporary recording root holding `project/package.json` (with `recordingState: "recording"`) and no sibling `.cast` must be byte-for-byte unchanged after `new TerminalRecordingService` and after `listRecordings`, and must not be listed. Verified: on unchanged code `timeout 300 node --test --test-force-exit --test-timeout=120000 --test-name-pattern='#1036' scripts/recording-service.test.mjs` fails with "startup rewrote a JSON file that has no sibling .cast".
+
+## 2. Fix
+
+- [x] 2.1 In `electron/recording/service.ts`, make `parsePersistedMetadata` return `null`, before any write, for a `.json` whose sibling `.cast` is not a regular file (`lstat`) and that is not a complete version-2 sidecar (id-pattern `recordingId`, relative `relativeCastPath` ending in `.cast` inside the root). Verified: the 1.1 test passes with the command in 1.1.
+- [x] 2.2 In `scripts/recording-service.test.mjs`, add tests that: an older-format sidecar beside its cast is upgraded in place and listed; a complete cast-less sidecar in `recording` state is listed unavailable and marked `interrupted`; a cast-less `.json` with `version: 2` and an empty, absolute or escaping `relativeCastPath` is unchanged and not listed; a `.json` beside a directory named `<base>.cast` is unchanged and not listed. Verified: `timeout 300 node --test --test-force-exit --test-timeout=120000 --test-name-pattern='#1036' scripts/recording-service.test.mjs` passes.
+- [x] 2.3 In `packages/server-core/src/recordingService/storage.ts`, make the cast-less branch of `NodeRecordingStorage.list()` skip a `.json` that is not a complete sidecar (version 2 or 3, string `recordingId`, relative string `relativeCastPath`). Add a test to `packages/server-core/test/recording-legacy-root.test.mjs` that an imported root holding `package.json` lists only its real recording and leaves the file unchanged, and run it on unchanged code first. Verified: after `timeout 600 npx turbo run build --filter=@terminay/server-core...`, `timeout 300 node --test --test-force-exit --test-timeout=120000 packages/server-core/test/recording-legacy-root.test.mjs` fails before the fix and passes after.
+
+## 3. Check
+
+- [x] 3.1 Run `timeout 600 npm run test:recording-service` and `timeout 900 npm --workspace @terminay/server-core run test:ci`. Verified: all tests pass.
+- [x] 3.2 Run `timeout 600 npm run lint`, `timeout 900 npx tsc --noEmit -p tsconfig.json`, `timeout 600 npx turbo run typecheck --filter=@terminay/server-core`, `openspec validate recording-root-leaves-foreign-json` and `openspec validate --all`. Verified: lint, both type checks and the change validate exit 0 (root `tsc` after building `@terminay/web`); `--all` reports only pre-existing failures in `add-terminay-bots`.

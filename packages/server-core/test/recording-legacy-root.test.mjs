@@ -55,3 +55,40 @@ test("legacy recording roots are referenced metadata-only and survive an unavail
     assert.equal(index.roots.some((root) => root.endsWith("/legacy-volume")), true);
   } finally { await rm(home, { recursive: true, force: true }); }
 });
+
+test("an imported root lists only recordings, never an unrelated JSON file (#1036)", async () => {
+  const home = await mkdtemp(join(tmpdir(), "terminay-recording-foreign-json-"));
+  const currentRoot = join(home, "current");
+  const legacyRoot = join(home, "project-checkout");
+  const recordingId = "legacy-recording-02";
+  const legacyDate = join(legacyRoot, "2025-02-04");
+  const packageJson = join(legacyRoot, "package.json");
+  const packageText = `${JSON.stringify({ name: "not-a-recording", recordingState: "recording" }, null, 2)}\n`;
+  const castlessId = "castless-recording-03";
+  try {
+    await mkdir(legacyDate, { recursive: true });
+    await writeFile(packageJson, packageText);
+    await writeFile(join(legacyDate, `${recordingId}.cast`), `${JSON.stringify({ version: 3, term: { cols: 80, rows: 24 }, timestamp: 1_738_675_200 })}\n`);
+    await writeFile(join(legacyDate, `${recordingId}.json`), JSON.stringify({
+      version: 2,
+      recordingId,
+      recordingState: "completed",
+      startedAt: "2025-02-04T00:00:00.000Z",
+      relativeCastPath: `2025-02-04/${recordingId}.cast`,
+      title: "Real recording",
+    }));
+    await writeFile(join(legacyDate, `${castlessId}.json`), JSON.stringify({
+      version: 2,
+      recordingId: castlessId,
+      recordingState: "completed",
+      startedAt: "2025-02-04T00:00:00.000Z",
+      relativeCastPath: `2025-02-04/${castlessId}.cast`,
+      title: "Cast went missing",
+    }));
+    const service = new RecordingService({ homeDirectory: home, recordingRoot: currentRoot, serverId: "server-a" });
+    service.importLegacyRoot(legacyRoot);
+    const ids = service.listRecordings().map((entry) => entry.recordingId).sort();
+    assert.deepEqual(ids, [castlessId, recordingId].sort());
+    assert.equal(await readFile(packageJson, "utf8"), packageText);
+  } finally { await rm(home, { recursive: true, force: true }); }
+});
