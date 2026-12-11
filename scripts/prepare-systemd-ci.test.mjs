@@ -77,8 +77,8 @@ test('prune diagnostics retain every cleanup phase and report elapsed time', asy
 		await import('node:fs/promises').then(({ writeFile }) => writeFile(docker, '#!/bin/sh\nprintf "%s\\n" "$*" >> "$PRUNE_TEST_LOG"\nexit 0\n'));
 		await chmod(docker, 0o755);
 		const output = execFileSync('sh', [new URL('./prune-ci-docker-images.sh', import.meta.url).pathname], { encoding: 'utf8', timeout: 5000, env: { ...process.env, PATH: `${root}:${process.env.PATH}`, PRUNE_TEST_LOG: log } });
-		for (const phase of ['containers', 'e2e-images', 'dependency-images', 'dangling-images', 'build-cache', 'anonymous-volumes']) assert.match(output, new RegExp(`CI Docker cleanup ${phase}: \\d+s`, 'u'));
+		for (const phase of ['containers', 'e2e-images', 'dependency-images', 'dangling-images', 'build-cache', 'anonymous-volumes', 'stale-networks']) assert.match(output, new RegExp(`CI Docker cleanup ${phase}: \\d+s`, 'u'));
 		const calls = await readFile(log, 'utf8');
-		for (const call of ['container prune --force', 'image prune --force', 'builder prune --force --keep-storage 10GB', 'volume prune --force']) assert.ok(calls.includes(call), call);
+		for (const call of ['container prune --force', 'image prune --force', 'builder prune --force --keep-storage 10GB', 'volume prune --force', 'network prune --force --filter until=1h']) assert.ok(calls.includes(call), call);
 	} finally { await rm(root, { recursive: true, force: true }); }
 });

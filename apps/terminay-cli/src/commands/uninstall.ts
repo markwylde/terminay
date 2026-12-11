@@ -6,6 +6,7 @@ import {
 	removeBotAppArmorProfile,
 } from '../apparmor.js';
 import type { DaemonOptions } from '../args.js';
+import { prepareServerRun, type RunAsDependencies } from '../asAccount.js';
 import type { CommandContext } from '../context.js';
 import { removeUpgradeHelper } from '../helper.js';
 import { removeLauncher } from '../launcher.js';
@@ -131,8 +132,9 @@ export async function runResetIdentity(
 	options: DaemonOptions,
 	context: CommandContext,
 	streams: PromptStreams = defaultStreams(),
+	runAs: RunAsDependencies = {},
 ): Promise<boolean> {
-	const { record, systemd, write } = context;
+	const { systemd, write } = context;
 	if (!options.yes) {
 		if (!isInteractive(streams)) {
 			throw new UninstallError(
@@ -149,17 +151,34 @@ export async function runResetIdentity(
 		}
 	}
 
+	// The rotation rewrites the device record and host key in the data root,
+	// which the service reads as its run-as account: run as root, it would
+	// leave files the service cannot open, and the unit would loop on EACCES.
+	// The account is resolved before the stop, so a failed lookup leaves the
+	// service running.
+	const server = await prepareServerRun(context, runAs);
 	await systemd.stop();
-	const { execFile } = await import('node:child_process');
-	const { promisify } = await import('node:util');
-	await promisify(execFile)(
-		`${context.layout.currentLink}/bin/terminay-server`,
-		['reset-identity'],
-		{
-			timeout: 120_000,
-			env: { ...process.env, TERMINAY_DATA_ROOT: record.dataRoot },
-		},
-	);
+	try {
+		// The server reads the device record before it rotates, so state an
+		// earlier root-run reset left root-owned is given back first.
+		await server.restoreOwnership();
+	} catch (error) {
+		// Nothing has been rotated yet, so the service comes back as it was.
+		const restarted = await systemd.start().then(
+			() => true,
+			() => false,
+		);
+		throw new UninstallError(
+			`Could not prepare the identity reset: ${error instanceof Error ? error.message : String(error)}. ${restarted ? 'The service was started again, unchanged.' : 'The service could not be started again; start it with `terminay daemon start`.'}`,
+		);
+	}
+	// A failed rotation leaves the unit stopped: the reset may be revoking a
+	// compromised device, and starting would put it back online.
+	await server.run(['reset-identity'], 120_000).catch((error: unknown) => {
+		throw new UninstallError(
+			`The identity reset failed: ${error instanceof Error ? error.message : String(error)}. The service is left stopped so no revoked device reconnects; run the reset again, or start it with \`terminay daemon start\` to keep the old identity.`,
+		);
+	});
 	await systemd.start();
 	write(
 		'The host key is rotated and every device is revoked. Pair again with `terminay daemon qr-code`.',

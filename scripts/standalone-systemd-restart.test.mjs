@@ -34,7 +34,12 @@ test('the driver judges every terminal from its own shell output, through the re
 	assert.match(driver, /the request was written while the helper was still running/u);
 	// C repairs with the release host unreachable.
 	assert.match(driver, /127\.0\.0\.1 api\.github\.com/u);
-	assert.deepEqual([...SCENARIOS], ['A', 'B', 'C']);
+	// D runs reset-identity as root on a system install: the rotated files must
+	// be the run-as account's, and the unit must come up and stay up (#1071).
+	assert.match(driver, /await runResetIdentity\(options, await resolveContext/u);
+	assert.match(driver, /'remote-devices\.v1\.json', 'remote-host-key\.v1\.json'/u);
+	assert.match(driver, /the unit was not restarted after reset-identity/u);
+	assert.deepEqual([...SCENARIOS], ['A', 'B', 'C', 'D']);
 });
 
 test('CI runs it on every pull request against the archive this commit builds', async () => {
@@ -99,11 +104,11 @@ test('parallel scenarios build once and use distinct containers with safe argv',
 	assert.equal(prepared, 1);
 	assert.equal(closed, 1);
 	assert.ok(calls.every(call => call.args.includes('/tmp/prepared.tar.gz') && call.args.includes('/tmp/provenance.json')));
-	assert.equal(calls.length, 3);
-	assert.deepEqual(calls.map(call => call.args[4]), ['A', 'B', 'C']);
+	assert.equal(calls.length, 4);
+	assert.deepEqual(calls.map(call => call.args[4]), ['A', 'B', 'C', 'D']);
 	assert.ok(calls.every(call => call.args[2] === '/tmp/archive with spaces.tar.gz'));
-	assert.equal(new Set(calls.map(call => call.args.at(-1))).size, 3);
-	assert.equal(removed.length, 3);
+	assert.equal(new Set(calls.map(call => call.args.at(-1))).size, 4);
+	assert.equal(removed.length, 4);
 });
 
 test('a failed scenario stops siblings, removes every container and fails the run', async () => {
@@ -117,8 +122,8 @@ test('a failed scenario stops siblings, removes every container and fails the ru
 		return child;
 	}, stopChild: child => { stopped.push(child); queueMicrotask(() => child.emit('close', null, 'SIGKILL')); }, removeContainer: name => removed.push(name) }), /scenario A exited with 1/u);
 	assert.equal(cleaned, true);
-	assert.equal(stopped.length, 2);
-	assert.equal(removed.length, 3);
+	assert.equal(stopped.length, 3);
+	assert.equal(removed.length, 4);
 });
 
 test('shared source preparation preserves every payload byte and mode and binds original provenance', async () => {

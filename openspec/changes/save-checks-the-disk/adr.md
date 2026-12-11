@@ -18,7 +18,7 @@
 
 ## Repository-Level ADRs Created
 
-- openspec/adr/0194-a-server-file-save-checks-the-disk-it-replaces.md - full saves check the declared or recorded disk state and refuse on a difference; server watches drive open sessions
+- openspec/adr/0195-a-server-file-save-checks-the-disk-it-replaces.md - full saves check the declared or recorded disk state and refuse on a difference; server watches drive open sessions
 
 ## Notes
 

@@ -557,7 +557,7 @@ jobs:
         run: |
           node scripts/prepare-systemd-ci.mjs
 
-      - name: Restart under systemd (scenarios A, B, C)
+      - name: Restart under systemd (scenarios A, B, C, D)
         shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
         run: node scripts/standalone-systemd-restart.mjs --archive release/standalone/terminay-server-main-linux-x64.tar.gz
 
@@ -789,6 +789,9 @@ jobs:
       - name: Pair Desktop's pairing code with the image
         shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
         run: |
+          # The smoke creates several networks; stale ones leaked by killed
+          # jobs can exhaust the daemon's address pools before it starts.
+          docker network prune --force --filter until=1h >/dev/null || true
           node scripts/container-image-smoke.mjs \
             --image "terminay-image-smoke:${GITHUB_SHA}" \
             --engine docker
@@ -932,6 +935,9 @@ jobs:
           TERMINAY_E2E_IMAGE: ${{ needs.e2e-image.outputs.image }}
           TERMINAY_E2E_IMAGE_IS_PRELOADED: "1"
           TERMINAY_E2E_PLATFORM: linux/amd64
+          # The runner is dedicated to CI; the local-run limits stay off.
+          TERMINAY_E2E_MEMORY: "0"
+          TERMINAY_E2E_CPUS: "0"
           TERMINAY_E2E_ARTIFACT_DIR: ${{ github.workspace }}/.docker-cache/e2e/shard-${{ matrix.shard }}-of-18
         run: npm run test:e2e -- --shard=${{ matrix.shard }}/18
 

@@ -11,7 +11,7 @@ import { prepareSystemdSourceArchive, verifyPreparedSystemdSourceArchive } from 
  * output alone, that every terminal kept across the restart and every new one
  * can still use /tmp (ADR-0116).
  *
- *   node scripts/standalone-systemd-restart.mjs --archive <terminay-server-*.tar.gz> [--scenarios A,B,C]
+ *   node scripts/standalone-systemd-restart.mjs --archive <terminay-server-*.tar.gz> [--scenarios A,B,C,D]
  *
  * A: two restarts; the kept terminal and a new one can both mkdir /tmp.
  * B: a unit with PrivateTmp, as an older upgrader leaves it, with that
@@ -22,6 +22,10 @@ import { prepareSystemdSourceArchive, verifyPreparedSystemdSourceArchive } from 
  *    watch first, and the scenario must then fail.
  * C: an upgrade that cannot reach the release host repairs the unit,
  *    restarts once, and still reports the failure.
+ * D: `daemon reset-identity` run as root on a system install whose data root
+ *    an earlier root-run reset left with root-owned 0600 state: the rotated
+ *    files belong to the run-as account and its group, and the unit becomes
+ *    ready and stays up with no restart (#1071).
  *
  * It needs a Docker (or Podman) daemon that can run a privileged container
  * with systemd as PID 1, an archive built for that daemon's architecture, and
@@ -33,7 +37,7 @@ import { prepareSystemdSourceArchive, verifyPreparedSystemdSourceArchive } from 
 export const DEFAULT_IMAGE = process.env.TERMINAY_DOCKER_HUB_MIRROR
 	? `${process.env.TERMINAY_DOCKER_HUB_MIRROR}/debian:bookworm-slim`
 	: 'docker.io/library/debian:bookworm-slim';
-export const SCENARIOS = Object.freeze(['A', 'B', 'C']);
+export const SCENARIOS = Object.freeze(['A', 'B', 'C', 'D']);
 
 function argument(name, fallback) {
 	const index = process.argv.indexOf(name);
@@ -160,7 +164,7 @@ export function runSystemdRestart({ archive, scenarios = SCENARIOS, image = DEFA
 export async function runSystemdScenarios({ archive, scenarios = SCENARIOS, negative = false, buildImage = buildSystemdImage, prepareArchive = prepareSystemdSourceArchive, spawnChild = spawn, stopChild = (child) => {
 	try { if (process.platform === 'win32') child.kill('SIGKILL'); else process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ }
 }, removeContainer = (container) => spawnSync('docker', ['rm', '-f', container], { stdio: 'ignore', timeout: 30000 }) }) {
-	if (!scenarios.length || scenarios.some(scenario => !SCENARIOS.includes(scenario)) || new Set(scenarios).size !== scenarios.length) throw new Error('Scenarios must be a nonempty unique subset of A,B,C');
+	if (!scenarios.length || scenarios.some(scenario => !SCENARIOS.includes(scenario)) || new Set(scenarios).size !== scenarios.length) throw new Error(`Scenarios must be a nonempty unique subset of ${SCENARIOS.join(',')}`);
 	const image = buildImage();
 	let prepared;
 	let interrupted;
@@ -202,7 +206,7 @@ export async function runSystemdScenarios({ archive, scenarios = SCENARIOS, nega
 if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)) {
 	const archive = argument('--archive');
 	if (archive === undefined) {
-		process.stderr.write('Usage: standalone-systemd-restart.mjs --archive <archive> [--scenarios A,B,C]\n');
+		process.stderr.write('Usage: standalone-systemd-restart.mjs --archive <archive> [--scenarios A,B,C,D]\n');
 		process.exit(64);
 	}
 	const options = { archive, scenarios: argument('--scenarios', SCENARIOS.join(',')).split(','), negative: process.env.TERMINAY_SYSTEMD_NEGATIVE === '1' };

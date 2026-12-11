@@ -211,3 +211,4 @@ export * from './scheduleEngine/index.js';
 export * from './botService/index.js';
 export * from './serverDesktop/index.js';
 export { acceptsTerminalPathGrant, refuseTerminalPathGrants } from './pathGrantGuard.js';
+export * from './serviceCgroup/index.js';

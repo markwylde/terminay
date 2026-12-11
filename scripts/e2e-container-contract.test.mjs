@@ -58,6 +58,50 @@ test("local Electron E2E defaults to an isolated Linux container", async () => {
   assert.doesNotMatch(runner, /--volume[^\n]*repo_dir/u);
 });
 
+test("a local E2E container is bounded in memory and CPU and is the first out-of-memory choice", async (t) => {
+  const { mkdtemp, rm, writeFile, chmod } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { spawnSync } = await import("node:child_process");
+  const dir = await mkdtemp(join(tmpdir(), "terminay-e2e-limits-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const log = join(dir, "docker.log");
+  // Records every docker call and succeeds; nproc reports twelve CPUs.
+  await writeFile(join(dir, "docker"), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${log}"\nexit 0\n`);
+  await chmod(join(dir, "docker"), 0o755);
+  await writeFile(join(dir, "nproc"), "#!/bin/sh\necho 12\n");
+  await chmod(join(dir, "nproc"), 0o755);
+  const run = async (env) => {
+    const result = spawnSync("sh", [new URL("run-e2e-container.sh", import.meta.url).pathname], {
+      encoding: "utf8",
+      timeout: 30_000,
+      env: {
+        PATH: `${dir}:${process.env.PATH}`,
+        TERMINAY_E2E_PLATFORM: "linux/amd64",
+        TERMINAY_E2E_IMAGE_IS_PRELOADED: "1",
+        TERMINAY_E2E_ARTIFACT_DIR: join(dir, "artifacts"),
+        ...env,
+      },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const calls = (await readFile(log, "utf8")).split("\n");
+    return calls.filter((line) => line.startsWith("create ")).at(-1);
+  };
+  const defaults = await run({});
+  assert.match(defaults, /--memory 8g --memory-swap 8g --cpus 6 /u);
+  assert.match(defaults, /--oom-score-adj 500 /u);
+  const chosen = await run({ TERMINAY_E2E_MEMORY: "12g", TERMINAY_E2E_CPUS: "3" });
+  assert.match(chosen, /--memory 12g --memory-swap 12g --cpus 3 /u);
+  const lifted = await run({ TERMINAY_E2E_MEMORY: "0", TERMINAY_E2E_CPUS: "0" });
+  assert.doesNotMatch(lifted, /--memory|--cpus/u);
+  const ci = await run({ CI: "true" });
+  assert.doesNotMatch(ci, /--memory|--cpus/u);
+  assert.match(ci, /--oom-score-adj 500 /u);
+  const ciChosen = await run({ CI: "true", TERMINAY_E2E_MEMORY: "12g" });
+  assert.match(ciChosen, /--memory 12g --memory-swap 12g /u);
+  assert.doesNotMatch(ciChosen, /--cpus/u);
+});
+
 test("busy torn-off window E2E waits for a non-shell process the container can run", async () => {
   const [dockerfile, spec, main] = await Promise.all([
     text("Dockerfile.e2e-base"),
@@ -259,11 +303,12 @@ test("CI image cleanup keeps the newest and the named E2E image and base, and ne
         `image rm ${baseRepository}:old2`,
       ],
     );
-    assert.deepEqual(calls.slice(-3), [
+      assert.deepEqual(calls.slice(-4), [
       "image prune --force",
       "builder prune --force --keep-storage 10GB",
       "volume prune --force",
-    ], "build cache is capped, not wiped, and anonymous volumes must not outlive the job");
+      "network prune --force --filter until=1h",
+    ], "build cache is capped, not wiped, and anonymous volumes and stale networks must not outlive the job");
   } finally {
     await rm(bin, { recursive: true, force: true });
   }

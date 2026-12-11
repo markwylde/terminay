@@ -1,4 +1,5 @@
 import { closeSync, writeSync } from 'node:fs';
+import { placeHolder } from '../serviceCgroup/index.js';
 import type { NodePtyModuleLike } from '../terminalService/nodePty.js';
 import { SessionHolder } from './holder.js';
 import { isSessionHolderGeneration, type SessionHolderAddressing } from './paths.js';
@@ -48,6 +49,10 @@ export async function runSessionHolderProcess(
 	process.umask(0o077);
 	// The launch variables describe this holder, not the shells it starts.
 	for (const name of Object.values(SESSION_HOLDER_ENV)) delete process.env[name];
+	// Into holders/, beside the server, before any shell is started; shells
+	// then go below workload/sessions/ and drop the holder's protection from
+	// the out-of-memory killer (ADR-0194). Nothing to do elsewhere.
+	const sessionCgroups = placeHolder();
 	const holder = await SessionHolder.start({
 		dataRoot,
 		generation,
@@ -58,6 +63,7 @@ export async function runSessionHolderProcess(
 		requireMutualProof: process.platform === 'win32',
 		addressing,
 		onClosed: () => process.exit(0),
+		...(sessionCgroups === undefined ? {} : { sessionCgroups }),
 	});
 	// The record is in place: say so, and leave no shell this descriptor.
 	readinessClosed = true;

@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+
+import { spawnStandaloneServer } from '../apps/terminay-server/test/fixtures/standalone-server.mjs';
 
 // A session holder outlives the server that started it. This suite is not
 // about held terminals, so the servers it starts keep theirs in-process and
@@ -139,13 +141,14 @@ test('standalone CLI applies flag-over-environment precedence without exposing c
 	assert.equal(fromFlag.dataRootConfigured, true);
 });
 
-test('clean foreground startup emits bounded readiness and responds to SIGTERM', async () => {
+test('clean foreground startup emits bounded readiness and responds to SIGTERM', async (t) => {
 	const dataRoot = await mkdtemp(join(tmpdir(), 'terminay-server-smoke-'));
 	const logSink = join(dataRoot, 'server.jsonl');
-	const child = spawn(
-		process.execPath,
-		[
-			cli,
+	// The fixture leads the server's own process group and ends it, and removes
+	// the root, after the test and whenever this runner ends.
+	const { child } = spawnStandaloneServer(t, {
+		root: dataRoot,
+		args: [
 			'--server-id',
 			'clean-smoke',
 			'--data-root',
@@ -155,14 +158,9 @@ test('clean foreground startup emits bounded readiness and responds to SIGTERM',
 			'--endpoint',
 			'loopback',
 		],
-		{
-			env: {
-				...process.env,
-				TERMINAY_SERVER_VERSION: '1.2.3',
-			},
-			stdio: ['ignore', 'pipe', 'pipe'],
-		},
-	);
+		env: { TERMINAY_SERVER_VERSION: '1.2.3' },
+		passphrase: null,
+	});
 
 	let stdout = '';
 	let stderr = '';

@@ -32,7 +32,7 @@ let fixture: SharedWebShellFixture;
 test.describe.configure({ mode: 'default' });
 
 test.beforeAll(async () => {
-	fixture = await startSharedWebShellFixture();
+	fixture = await startSharedWebShellFixture({ pages: ['/remote.html', '/server.html'] });
 });
 
 test.afterAll(async () => {

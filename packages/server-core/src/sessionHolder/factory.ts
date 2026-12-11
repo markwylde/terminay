@@ -1192,6 +1192,7 @@ function spawnSessionId(options: PtySpawnOptions): string {
 function healthCause(facts: HolderHealthFacts): 'unhealthy' | 'health-unknown' {
 	const against =
 		facts.sameNamespace === 'no' ||
+		facts.placement === 'outside' ||
 		facts.tmp === 'missing' ||
 		facts.tmp === 'unwritable' ||
 		facts.tmpdir === 'missing' ||

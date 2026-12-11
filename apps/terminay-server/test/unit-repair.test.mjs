@@ -7,6 +7,9 @@ import test from 'node:test';
 import {
 	detectPrivateTmp,
 	helperBusy,
+	ownSystemUnit,
+	unitFilesOf,
+	unitLacksIsolation,
 	requestUnitRepairIfNeeded,
 	UPGRADE_HELPER_WAIT_MS,
 } from '../dist/unitRepair.js';
@@ -35,11 +38,21 @@ test('a /tmp bound from a systemd private directory is detected, and a host /tmp
 });
 
 /** A machine under a private /tmp, its helper scripted call by call. */
-async function harness(t, { helper = [false], requestFile = true } = {}) {
+async function harness(
+	t,
+	{
+		helper = [false],
+		requestFile = true,
+		mountinfoFile = 'private-tmp.txt',
+		cgroup = '0::/user.slice/user-1000.slice/session-1.scope\n',
+		show = 'OOMPolicy=continue\nDelegate=yes\n',
+	} = {},
+) {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-unit-repair-'));
 	t.after(() => rm(root, { recursive: true, force: true }));
 	const requestPath = join(root, 'upgrade-request');
-	const mountinfo = await fixture('private-tmp.txt');
+	const mountinfo = await fixture(mountinfoFile);
+	const shown = [];
 	let clock = 1_000_000;
 	const events = [];
 	const answers = [...helper];
@@ -48,6 +61,11 @@ async function harness(t, { helper = [false], requestFile = true } = {}) {
 		dataRoot: root,
 		requestFile: async () => (requestFile ? requestPath : undefined),
 		readMountinfo: async () => mountinfo,
+		readOwnCgroup: async () => cgroup,
+		showUnit: async (unit) => {
+			shown.push(unit);
+			return show;
+		},
 		readBootId: async () => 'boot-1\n',
 		helperActive: async () => {
 			const active = answers.length > 1 ? answers.shift() : answers[0];
@@ -66,7 +84,15 @@ async function harness(t, { helper = [false], requestFile = true } = {}) {
 			(text) => text,
 			() => undefined,
 		);
-	return { root, requestPath, dependencies, events, diagnostics, requested };
+	return {
+		root,
+		requestPath,
+		dependencies,
+		events,
+		diagnostics,
+		requested,
+		shown,
+	};
 }
 
 test('an idle helper is asked at once, with an owner-only request file', async (t) => {
@@ -168,4 +194,76 @@ test('a oneshot that is still running counts as busy, as systemctl reports it', 
 		assert.equal(helperBusy(state), true, state);
 	for (const state of ['inactive\n', 'failed', 'unknown', ''])
 		assert.equal(helperBusy(state), false, state);
+});
+
+const SYSTEM_UNIT_CGROUP = '0::/system.slice/terminay-server.service\n';
+
+test('the server finds its own system unit, and nothing else counts', () => {
+	assert.equal(ownSystemUnit(SYSTEM_UNIT_CGROUP), 'terminay-server.service');
+	assert.equal(
+		ownSystemUnit('0::/system.slice/terminay-server.service/server\n'),
+		'terminay-server.service',
+	);
+	for (const cgroup of [
+		'0::/\n',
+		'0::/user.slice/user-1000.slice/user@1000.service/app.slice/terminay-server.service\n',
+		'0::/system.slice/other.service\n',
+		'',
+	])
+		assert.equal(ownSystemUnit(cgroup), undefined, cgroup);
+});
+
+test('a unit that stops on an out-of-memory kill, or keeps its group, lacks isolation', () => {
+	assert.equal(unitLacksIsolation('OOMPolicy=stop\nDelegate=no\n'), true);
+	assert.equal(unitLacksIsolation('OOMPolicy=continue\nDelegate=no\n'), true);
+	assert.equal(unitLacksIsolation('OOMPolicy=stop\nDelegate=yes\n'), true);
+	assert.equal(unitLacksIsolation('OOMPolicy=continue\nDelegate=yes\n'), false);
+	// A setting the unit's own files name is the operator's choice.
+	assert.equal(unitLacksIsolation('OOMPolicy=stop\nDelegate=yes\n', '[Service]\nOOMPolicy=stop\n'), false);
+	assert.equal(unitLacksIsolation('OOMPolicy=continue\nDelegate=no\n', 'Delegate=no\n'), false);
+	assert.equal(unitLacksIsolation('OOMPolicy=stop\nDelegate=no\n', 'Delegate=no\n'), true, 'the policy is still unset');
+	assert.deepEqual(
+		unitFilesOf('OOMPolicy=stop\nFragmentPath=/etc/systemd/system/terminay-server.service\nDropInPaths=/etc/a.conf /etc/b.conf\n'),
+		['/etc/systemd/system/terminay-server.service', '/etc/a.conf', '/etc/b.conf'],
+	);
+	assert.deepEqual(unitFilesOf('FragmentPath=\nDropInPaths=\n'), []);
+	// An unreadable answer says nothing.
+	assert.equal(unitLacksIsolation(''), false);
+	assert.equal(unitLacksIsolation('OOMPolicy=stop\n'), false);
+});
+
+test('a system unit without isolation asks the helper, even with the host /tmp', async (t) => {
+	const h = await harness(t, {
+		mountinfoFile: 'shared-tmp.txt',
+		cgroup: SYSTEM_UNIT_CGROUP,
+		show: 'OOMPolicy=stop\nDelegate=no\n',
+	});
+	assert.equal(await requestUnitRepairIfNeeded(h.dependencies), 'requested');
+	assert.deepEqual(h.shown, ['terminay-server.service']);
+	assert.notEqual(await h.requested(), undefined);
+	assert.match(h.diagnostics.join('\n'), /killed for memory/u);
+	assert.doesNotMatch(h.diagnostics.join('\n'), /private \/tmp/u);
+	// Once per boot, as for /tmp.
+	assert.equal(await requestUnitRepairIfNeeded(h.dependencies), 'needed');
+});
+
+test('a system unit with isolation, or a server outside it, does nothing', async (t) => {
+	const isolated = await harness(t, {
+		mountinfoFile: 'shared-tmp.txt',
+		cgroup: SYSTEM_UNIT_CGROUP,
+	});
+	assert.equal(
+		await requestUnitRepairIfNeeded(isolated.dependencies),
+		'not-needed',
+	);
+	const userScope = await harness(t, {
+		mountinfoFile: 'shared-tmp.txt',
+		show: 'OOMPolicy=stop\nDelegate=no\n',
+	});
+	assert.equal(
+		await requestUnitRepairIfNeeded(userScope.dependencies),
+		'not-needed',
+	);
+	assert.deepEqual(userScope.shown, []);
+	assert.equal(await userScope.requested(), undefined);
 });
