@@ -122,6 +122,7 @@ export {
 	calculateFolderSize,
 	MAX_FOLDER_SIZE_DIRECTORIES,
 	resolveObservationTarget,
+	resolveWatchTarget,
 	createFileObservationEventProjector,
 	DEFAULT_IGNORED_DIRECTORIES,
 	DOCUMENTATION_CATALOG_LIMITS,

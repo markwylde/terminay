@@ -28,7 +28,7 @@ hosts drifted apart.
   canonical resolver. A target outside the root is never watched. The watch
   start is answered and reported `unavailable`, as for any watch the host
   cannot start (the existing adapter contract).
-- Refused desktop observations are reported to the operator log with the
+- A refused desktop watch start is reported to the operator log with the
   resolver's failure code (`path_escape`, `path_missing`), not `internal`.
 - The file-explorer spec states these rules for every server host.
 
@@ -46,16 +46,18 @@ None.
 
 ## Impact
 
-- New `packages/server-core/src/fileService/folderSize.ts`, exported from
-  `packages/server-core/src/index.ts`.
-- `apps/terminay-server/src/cli.ts`: standalone `calculateFolderSize` calls the
-  helper; its private cap constant goes.
+- New `packages/server-core/src/fileService/folderSize.ts`
+  (`calculateFolderSize`, `resolveWatchTarget`, `resolveObservationTarget`,
+  `MAX_FOLDER_SIZE_DIRECTORIES`), exported from `packages/server-core/src/index.ts`.
+- `apps/terminay-server/src/cli.ts`: standalone folder size and watch call the
+  helpers; its private cap constant goes.
 - `electron/serverTerminalAuthority.ts`: `fileObservationHostForRoot` takes a
   resolver lookup; project and linked-folder observation are wired to
   resolvers. `fileProjectRoots` stays (tests and bookkeeping use it).
 - `electron/serverFolders.ts` is unchanged: its `observationHost(root)` hook
   still receives the folder root; the authority builds the resolver from it.
 - Tests: `scripts/server-terminal-authority-host-bookkeeping.test.mjs`,
-  `scripts/server-terminal-authority-folders.test.mjs`, a new server-core test
-  for the helper.
+  `scripts/server-terminal-authority-folders.test.mjs`,
+  `packages/server-core/test/folder-size.test.mjs`, and
+  `apps/terminay-server/test/standalone-observation-containment.test.mjs`.
 - No protocol, client or UI change.

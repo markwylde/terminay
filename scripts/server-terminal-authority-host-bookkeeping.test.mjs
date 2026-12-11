@@ -994,12 +994,14 @@ async function openProjectWithEscapingLink(serverId) {
 	await writeFile(join(outside, 'secret.txt'), 'outside the project\n');
 	await writeFile(join(outside, 'nested', 'more.txt'), 'still outside\n');
 	await symlink(outside, join(root, 'link'), 'dir');
+	const failures = [];
 	const authority = new ServerTerminalAuthority({
 		serverId,
 		terminalService: new TerminalService({
 			serverId,
 			ptyFactory: createPtyFactory(),
 		}),
+		onFileOperationFailure: (failure) => failures.push(failure),
 	});
 	const channel = new MessageChannel();
 	authority.acceptRendererPort(bindRendererChannel(channel).port);
@@ -1021,6 +1023,7 @@ async function openProjectWithEscapingLink(serverId) {
 		projectId,
 		root,
 		outside,
+		failures,
 		observation: new FileObservationClient(new TerminayClientFacade(protocol)),
 		close: async () => {
 			await protocol.close().catch(() => undefined);
@@ -1036,6 +1039,7 @@ async function openProjectWithEscapingLink(serverId) {
 async function folderSizeOutcome(observation, handle, timeoutMs = 10_000) {
 	let unsubscribe;
 	let timer;
+	let settled = false;
 	try {
 		return await new Promise((resolve, reject) => {
 			timer = setTimeout(() => resolve({ phase: 'timeout' }), timeoutMs);
@@ -1044,10 +1048,14 @@ async function folderSizeOutcome(observation, handle, timeoutMs = 10_000) {
 					if (event.phase !== 'progress') resolve(event);
 				})
 				.then((stop) => {
-					unsubscribe = stop;
+					// A replayed terminal event can settle the outcome before the
+					// subscription resolves; end it either way.
+					if (settled) stop();
+					else unsubscribe = stop;
 				}, reject);
 		});
 	} finally {
+		settled = true;
 		clearTimeout(timer);
 		unsubscribe?.();
 	}
@@ -1074,25 +1082,37 @@ test('desktop folder size never walks through a symlink out of the project root 
 test('desktop file watch never observes a directory a symlink leads out of the project root (#1019)', async () => {
 	const project = await openProjectWithEscapingLink('file-watch-containment');
 	try {
-		const handle = await project.observation.startWatch(project.projectId, 'link');
-		await writeFile(join(project.outside, 'changed-outside.txt'), 'x');
-		const events = [];
-		for (let attempt = 0; attempt < 20; attempt += 1) {
-			await new Promise((resolve) => setTimeout(resolve, 50));
-			events.push(...(await project.observation.readWatch(handle)).events);
-			if (events.some((event) => event.kind === 'unavailable')) break;
+		for (const resource of ['link', 'link/nested']) {
+			const handle = await project.observation.startWatch(project.projectId, resource);
+			await writeFile(join(project.outside, 'changed-outside.txt'), resource);
+			await writeFile(join(project.outside, 'nested', 'changed-outside.txt'), resource);
+			const events = [];
+			for (let attempt = 0; attempt < 20; attempt += 1) {
+				await new Promise((resolve) => setTimeout(resolve, 50));
+				events.push(...(await project.observation.readWatch(handle)).events);
+				if (events.some((event) => event.kind === 'unavailable')) break;
+			}
+			assert.deepEqual(
+				events
+					.map((event) => event.relatedResource)
+					.filter((name) => name === 'changed-outside.txt'),
+				[],
+				`a watch on ${resource} must not publish names of files changing outside the project`,
+			);
+			assert.deepEqual(
+				events.map((event) => event.kind),
+				['unavailable'],
+				`a watch on ${resource} through an escaping symlink is reported unavailable`,
+			);
+			await project.observation.stopWatch(handle.subscriptionId);
 		}
 		assert.deepEqual(
-			events
-				.map((event) => event.relatedResource)
-				.filter((name) => name === 'changed-outside.txt'),
-			[],
-			'a watch must not publish names of files changing outside the project',
-		);
-		assert.deepEqual(
-			events.map((event) => event.kind),
-			['unavailable'],
-			'a watch through an escaping symlink is reported unavailable',
+			project.failures,
+			[
+				{ operation: 'files.watch.start', code: 'path_escape' },
+				{ operation: 'files.watch.start', code: 'path_escape' },
+			],
+			'a refused watch is reported with the resolver\'s code',
 		);
 	} finally {
 		await project.close();

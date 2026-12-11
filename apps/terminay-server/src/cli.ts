@@ -21,7 +21,7 @@ import {
 } from 'node:fs/promises';
 import { createConnection } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { JsonValue } from '@terminay/protocol';
 import {
@@ -79,7 +79,7 @@ import {
 	launchDetachedSessionHolder,
 	MacroRepository,
 	McpInstallRouter,
-	resolveObservationTarget,
+	resolveWatchTarget,
 	MdxRuntime,
 	type NodePtyModuleLike,
 	ServerDictationProvider,
@@ -2005,6 +2005,7 @@ function createStandaloneFileObservationHost(
 		{ readonly resolver: CanonicalProjectPathResolver }
 	>,
 	storage: {
+		readonly realpath: (path: string) => Promise<string>;
 		readonly lstat: (path: string) => Promise<{
 			readonly isDirectory: boolean;
 			readonly isFile: boolean;
@@ -2027,24 +2028,18 @@ function createStandaloneFileObservationHost(
 			throw new Error('file observation project is unavailable');
 		return value;
 	};
-	const resolveResource = (
-		projectId: string,
-		resource: string,
-	): Promise<string> =>
-		resolveObservationTarget(project(projectId).resolver, resource);
 	return {
 		async watch({ projectId, resource, signal, publish }) {
-			const canonical = await resolveResource(projectId, resource);
-			const canonicalStat = await storage.lstat(canonical);
-			throwIfAborted(signal);
-			const watchRoot = canonicalStat.isDirectory
-				? canonical
-				: dirname(canonical);
-			const watchedFileName = canonicalStat.isDirectory
-				? undefined
-				: basename(canonical);
+			const { directory, fileName: watchedFileName } = await resolveWatchTarget(
+				{
+					resolver: project(projectId).resolver,
+					storage,
+					resource,
+					signal,
+				},
+			);
 			const watcher = watchFileSystem(
-				watchRoot,
+				directory,
 				{ persistent: false },
 				(_event, fileName) => {
 					if (signal.aborted) return;

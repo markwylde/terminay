@@ -20,8 +20,6 @@ import {
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import {
-	basename,
-	dirname,
 	join,
 	resolve,
 } from 'node:path';
@@ -81,7 +79,7 @@ import {
 	type FileProjectContext,
 	FileServiceError,
 	type FileSessionStorage,
-	resolveObservationTarget,
+	resolveWatchTarget,
 	ServerDocumentationCatalogAdapter,
 	ServerFileAdapter,
 	ServerFileCatalogAdapter,
@@ -2608,40 +2606,37 @@ function fileObservationHostForRoot(
 	};
 	return {
 		watch: async ({ projectId, resource, signal, publish }) => {
-			let target: string;
-			let isDirectory: boolean;
+			let watcher: ReturnType<typeof watchFileSystem>;
 			try {
-				target = await resolveObservationTarget(
-					resolverFor(projectId, 'file observation'),
+				const { directory, fileName } = await resolveWatchTarget({
+					resolver: resolverFor(projectId, 'file observation'),
+					storage: nodeFileCatalogStorage,
 					resource,
+					signal,
+				});
+				watcher = watchFileSystem(
+					directory,
+					{ persistent: false },
+					(eventType, entryName) => {
+						if (
+							fileName !== undefined &&
+							entryName !== null &&
+							String(entryName) !== fileName
+						)
+							return;
+						publish({
+							resource,
+							kind: eventType === 'rename' ? 'renamed' : 'changed',
+							...(entryName === null
+								? {}
+								: { relatedResource: String(entryName) }),
+						});
+					},
 				);
-				isDirectory = (await lstat(target)).isDirectory();
-				signal.throwIfAborted();
 			} catch (error) {
 				if (!signal.aborted) lost('files.watch.start', error);
 				throw error;
 			}
-			const watchedDirectory = isDirectory ? target : dirname(target);
-			const watchedName = isDirectory ? null : basename(target);
-			const watcher = watchFileSystem(
-				watchedDirectory,
-				{ persistent: false },
-				(eventType, entryName) => {
-					if (
-						watchedName !== null &&
-						entryName !== null &&
-						String(entryName) !== watchedName
-					)
-						return;
-					publish({
-						resource,
-						kind: eventType === 'rename' ? 'renamed' : 'changed',
-						...(entryName === null
-							? {}
-							: { relatedResource: String(entryName) }),
-					});
-				},
-			);
 			let unavailablePublished = false;
 			const publishUnavailable = () => {
 				if (signal.aborted || unavailablePublished) return;

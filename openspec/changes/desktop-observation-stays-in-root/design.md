@@ -44,10 +44,11 @@ Boundaries crossed:
 ## Decisions
 
 1. **One server-core helper owns folder-size and target resolution.**
-   `fileService/folderSize.ts` exports `resolveObservationTarget(resolver,
-   resource)` (`root()` for `''`, else `resolve()`), `calculateFolderSize({
-   resolver, storage, resource, signal, progress, maxDirectories })`, and
-   `MAX_FOLDER_SIZE_DIRECTORIES = 50_000`. Both hosts call it.
+   `fileService/folderSize.ts` exports `resolveObservationTarget` (`root()` for
+   `''`, else `resolve()`), `resolveWatchTarget` (the contained directory to
+   hand `fs.watch`, plus the file name for a file target),
+   `calculateFolderSize`, and `MAX_FOLDER_SIZE_DIRECTORIES = 50_000`. Both
+   hosts call them; each canonicalizes the root once per request.
    *Alternative:* fix the desktop copy and export only the constant — keeps two
    walks that already drifted once (ADR-0192 rejects this).
 2. **The walk is iterative, non-following and cheap.** An explicit stack,
@@ -55,8 +56,15 @@ Boundaries crossed:
    A child the directory read reports as a symlink is skipped and a reported
    directory is pushed without a probe; only files are `lstat`ed, for their
    size, and an entry whose kind is not reported is `lstat`ed (ADR-0020 D4).
-   *Alternative:* `lstat` every child, as the standalone copy does — doubles
-   syscalls for directories with no safety gain.
+   Before listing a queued directory the walk realpaths it and lists it only
+   if it still canonicalizes to itself inside the root, so a directory swapped
+   for a symlink, or removed, mid-walk is skipped. The path separator is taken
+   from the canonical root alone, so a backslash in a POSIX name is an ordinary
+   character. The cap is checked only for a directory that will be listed, and
+   must be a positive safe integer. *Alternative:* `lstat` every child, as the standalone copy does —
+   doubles syscalls for directories and still misses a swap after the probe.
+   The window between the re-check and the read remains; closing it needs
+   `openat`/`O_NOFOLLOW`, which Node's directory APIs do not offer.
 3. **The cap counts directories listed, as shipped.** Renamed
    `MAX_FOLDER_SIZE_DIRECTORIES` to say what it counts; it is a helper parameter
    so a test can use a small cap. *Alternative:* count every entry — a project
@@ -68,15 +76,19 @@ Boundaries crossed:
    the folder root with `nodeFileCatalogStorage`, as `ServerFolders` does for
    catalog and content. *Alternative:* an inline realpath check in Electron —
    a third containment implementation.
-5. **Desktop watch arms only on a contained, current target.** It resolves via
-   `resolveObservationTarget`, `lstat`s the canonical path, checks the abort
-   signal before creating the watcher, and closes it if the signal is already
-   aborted. A failure rejects `watch()`, so the adapter reports `unavailable`.
+5. **A watch arms only on a contained, current target.** `resolveWatchTarget`
+   refuses a target that has become a symlink, refuses a watched directory
+   outside the root (so a root replaced by a file never falls back to its
+   parent), re-checks that the directory canonicalizes to itself, and checks
+   the abort signal first and last. A failure rejects `watch()`, so the adapter
+   reports `unavailable`.
    *Alternative:* reject the command — would change the shared adapter contract
    for both hosts and every client.
-6. **Failures report the resolver's code.** `lost()` maps a `FileServiceError`
-   code (`path_escape`, `path_missing`, …) and `ENOENT`, else `internal`, for
-   every failure in watch start, including resolution. *Alternative:* keep
+6. **Failures report the resolver's code.** On Desktop, `lost()` maps a
+   `FileServiceError` code (`path_escape`, `path_missing`, …) and `ENOENT`, else
+   `internal`, for every failure in watch start, including resolution and a
+   synchronous `fs.watch` throw. Folder-size failures reach the client as a
+   `failed` job. *Alternative:* keep
    `internal` — hides why an observation was refused.
 
 ## Risks / Trade-offs

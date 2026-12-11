@@ -340,6 +340,7 @@ test('a folder is revealed by id: General and a plain folder outside a repositor
 async function folderSizeOutcome(observation, handle, timeoutMs = 10_000) {
 	let unsubscribe;
 	let timer;
+	let settled = false;
 	try {
 		return await new Promise((resolve, reject) => {
 			timer = setTimeout(() => resolve({ phase: 'timeout' }), timeoutMs);
@@ -348,16 +349,20 @@ async function folderSizeOutcome(observation, handle, timeoutMs = 10_000) {
 					if (event.phase !== 'progress') resolve(event);
 				})
 				.then((stop) => {
-					unsubscribe = stop;
+					// A replayed terminal event can settle the outcome before the
+					// subscription resolves; end it either way.
+					if (settled) stop();
+					else unsubscribe = stop;
 				}, reject);
 		});
 	} finally {
+		settled = true;
 		clearTimeout(timer);
 		unsubscribe?.();
 	}
 }
 
-test('folder size in a linked folder never leaves that folder’s root (#1019)', async (t) => {
+test('folder size and watch in a linked folder never leave that folder’s root (#1019)', async (t) => {
 	const repo = await repository(t);
 	const worktree = await repo.addWorktree('escape');
 	const outside = await mkdtemp(join(tmpdir(), 'terminay-desktop-folders-outside-'));
@@ -379,6 +384,19 @@ test('folder size in a linked folder never leaves that folder’s root (#1019)',
 		);
 
 	assert.equal((await size('link')).phase, 'failed');
+	const watch = await observation.startWatch('repo', 'link');
+	await writeFile(join(outside, 'changed-outside.txt'), 'x');
+	const events = [];
+	for (let attempt = 0; attempt < 20; attempt += 1) {
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		events.push(...(await observation.readWatch(watch)).events);
+		if (events.some((event) => event.kind === 'unavailable')) break;
+	}
+	assert.deepEqual(
+		events.map((event) => event.kind),
+		['unavailable'],
+		'a watch on an escaping symlink in a linked folder observes nothing',
+	);
 	const inside = await size('inside.txt');
 	assert.deepEqual(
 		{ phase: inside.phase, bytes: inside.bytes, files: inside.files },

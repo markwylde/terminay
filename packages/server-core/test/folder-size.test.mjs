@@ -8,6 +8,7 @@ import {
   MAX_FOLDER_SIZE_DIRECTORIES,
   calculateFolderSize,
   resolveObservationTarget,
+  resolveWatchTarget,
 } from "../dist/index.js";
 
 const toStat = (value) => ({
@@ -91,6 +92,12 @@ test("a walk that would list more directories than the cap fails", async (t) => 
   assert.deepEqual(await size(resolver, "", { maxDirectories: 2 }), { bytes: 8, files: 2, directories: 2 });
 });
 
+test("a cap that is not a positive safe integer is refused", async (t) => {
+  const { resolver } = await fixture(t);
+  for (const maxDirectories of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, 1.5])
+    await assert.rejects(size(resolver, "", { maxDirectories }), RangeError, String(maxDirectories));
+});
+
 test("progress is reported once per directory listed", async (t) => {
   const { resolver } = await fixture(t);
   const progress = [];
@@ -98,9 +105,91 @@ test("progress is reported once per directory listed", async (t) => {
   assert.equal(progress.length, 2);
 });
 
-test("an aborted walk stops", async (t) => {
+test("an aborted walk stops, before or during the walk", async (t) => {
   const { resolver } = await fixture(t);
-  const controller = new AbortController();
-  controller.abort(new Error("cancelled"));
-  await assert.rejects(size(resolver, "", { signal: controller.signal }), /cancelled/);
+  const before = new AbortController();
+  before.abort(new Error("cancelled"));
+  await assert.rejects(size(resolver, "link-out", { signal: before.signal }), /cancelled/, "abort wins over resolution");
+  const during = new AbortController();
+  await assert.rejects(
+    size(resolver, "", { signal: during.signal, progress: () => during.abort(new Error("cancelled mid-walk")) }),
+    /cancelled mid-walk/,
+  );
+});
+
+test("a backslash is an ordinary filename character on POSIX", { skip: process.platform === "win32" }, async (t) => {
+  const { root, resolver } = await fixture(t);
+  await writeFile(join(root, "notes\\draft.txt"), "xy");
+  await mkdir(join(root, "dir\\sub"));
+  await writeFile(join(root, "dir\\sub", "c.txt"), "z");
+  assert.deepEqual(await size(resolver, ""), { bytes: 11, files: 4, directories: 3 });
+});
+
+test("a queued directory swapped for a symlink out of the root is not listed", async (t) => {
+  const { root, resolver } = await fixture(t);
+  const outside = await realpath(join(root, "link-out"));
+  const dir = join(await realpath(root), "dir");
+  let swapped = false;
+  const swapping = {
+    ...storage,
+    readDirectory: async (path) => {
+      const entries = await storage.readDirectory(path);
+      if (!swapped && path === await realpath(root)) {
+        swapped = true;
+        await rm(dir, { recursive: true });
+        await symlink(outside, dir, "dir");
+      }
+      return entries;
+    },
+  };
+  const result = await calculateFolderSize({
+    resolver,
+    storage: swapping,
+    resource: "",
+    signal: new AbortController().signal,
+    progress: () => undefined,
+  });
+  assert.equal(swapped, true);
+  assert.deepEqual(result, { bytes: 3, files: 1, directories: 1 }, "nothing under the swapped-in target is counted");
+});
+
+test("a queued directory removed before it is listed is skipped, not a failure", async (t) => {
+  const { root, resolver } = await fixture(t);
+  const canonical = await realpath(root);
+  const removing = {
+    ...storage,
+    readDirectory: async (path) => {
+      const entries = await storage.readDirectory(path);
+      if (path === canonical) await rm(join(canonical, "dir"), { recursive: true });
+      return entries;
+    },
+  };
+  assert.deepEqual(
+    await calculateFolderSize({ resolver, storage: removing, resource: "", signal: new AbortController().signal, progress: () => undefined }),
+    { bytes: 3, files: 1, directories: 1 },
+  );
+});
+
+const watchTarget = (resolver, resource, overrides = {}) =>
+  resolveWatchTarget({ resolver, storage: { ...storage, ...overrides }, resource, signal: new AbortController().signal });
+
+test("a watch target is a contained directory, or a contained file's directory and name", async (t) => {
+  const { root, resolver } = await fixture(t);
+  const canonical = await realpath(root);
+  assert.deepEqual(await watchTarget(resolver, ""), { directory: canonical });
+  assert.deepEqual(await watchTarget(resolver, "link-in"), { directory: join(canonical, "dir") });
+  assert.deepEqual(await watchTarget(resolver, "dir/b.txt"), { directory: join(canonical, "dir"), fileName: "b.txt" });
+  for (const resource of ["link-out", "link-out/deep"])
+    await assert.rejects(watchTarget(resolver, resource), { code: "path_escape" }, resource);
+});
+
+test("a watch target swapped for a symlink while the watch starts is refused", async (t) => {
+  const { resolver } = await fixture(t);
+  const asLink = async (path) => ({ ...(await storage.lstat(path)), isSymbolicLink: true, isDirectory: false });
+  await assert.rejects(watchTarget(resolver, "dir", { lstat: asLink }), { code: "path_escape" });
+  // A root replaced by a file must not fall back to watching its parent.
+  const asFile = async (path) => ({ ...(await storage.lstat(path)), isDirectory: false, isFile: true });
+  await assert.rejects(watchTarget(resolver, "", { lstat: asFile }), { code: "path_escape" });
+  // A watched directory that no longer canonicalizes to itself is refused.
+  await assert.rejects(watchTarget(resolver, "dir", { realpath: async (path) => `${await realpath(path)}-moved` }), { code: "path_escape" });
 });
