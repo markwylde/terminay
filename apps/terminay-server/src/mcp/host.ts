@@ -12,6 +12,7 @@
  * re-home hooks). `bind(server)` then attaches the composed server, restores
  * saved capabilities, binds settings and the gateway, and starts the endpoint.
  */
+import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type JsonValue, protocolError } from '@terminay/protocol';
@@ -291,6 +292,16 @@ export interface McpHost {
 }
 
 const MCP_CAPABILITY_PRUNE_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The approval prompt's words for `close_terminal`, which say whether the tab
+ * goes too, so Ask Permission binds what is shown.
+ */
+export function closeTerminalSummary(title: string, keepTab: boolean): string {
+	return keepTab
+		? `close ${title}, keeping its tab`
+		: `close ${title} and remove its tab`;
+}
 
 export function createMcpHost(options: McpHostOptions): McpHost {
 	const mcpCapabilities = new ControlCapabilityStore();
@@ -1192,13 +1203,22 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 					bracketed,
 				};
 			},
-			closeTerminal: async (params, context) => {
+			closeTerminal: async (params, context, signal) => {
 				const target = terminal(context, params.terminal);
+				if (signal.aborted)
+					throw new ControlEndpointError('cancelled', 'The request was cancelled.');
 				await requireMcpServer().kill(
 					target.id,
 					mcpAuthorization(target.projectId),
 				);
-				return { terminal: target.id, closed: true };
+				// Removing the tab finishes the same operation: it is not
+				// re-checked against the signal, because a terminal closing
+				// itself aborts its own request by ending.
+				const tabKept =
+					params.keepTab === true
+						? mcpPanelFor(target.id, target.projectId) !== undefined
+						: !closeMcpTerminalPanel(target.id, target.projectId);
+				return { terminal: target.id, closed: true, tab_kept: tabKept };
 			},
 			// Showing a terminal is the agent's client's to do (ADR-0070): the host
 			// only resolves it within scope.
@@ -1808,7 +1828,13 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 					],
 				};
 			case 'close_terminal':
-				return { summary: `close ${targetTitle()}`, details: [] };
+				// A malformed request is refused before anyone is asked about it.
+				if (params.keep_tab !== undefined && typeof params.keep_tab !== 'boolean')
+					throw new ControlEndpointError('bad_request', 'keep_tab must be a boolean');
+				return {
+					summary: closeTerminalSummary(targetTitle(), params.keep_tab === true),
+					details: [],
+				};
 			case 'focus_terminal':
 				return { summary: `switch to ${targetTitle()}`, details: [] };
 			case 'rename_terminal':
@@ -2250,6 +2276,36 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 				'The local Terminay server is unavailable.',
 			);
 		return boundServer;
+	}
+
+	/**
+	 * Remove an ended terminal's panel as a server host command (ADR-0059).
+	 * Each close is its own command, since a client chooses its request ids
+	 * and may repeat them; no expected revision, so it is never refused for a
+	 * stale one, and a repeated close finds the panel gone.
+	 * Returns whether the panel is gone; a panel already gone counts as removed.
+	 */
+	function closeMcpTerminalPanel(
+		sessionId: string,
+		projectId: string,
+	): true {
+		const panel = mcpPanelFor(sessionId, projectId);
+		if (panel === undefined) return true;
+		let applied: { readonly ok: boolean } | undefined;
+		try {
+			applied = requireMcpServer().composition.workspaceOperations?.applyHostCommand(
+				`mcp-close:${randomUUID()}`,
+				{ type: 'panel.close', panelId: panel.id },
+			);
+		} catch {
+			// A failed commit is reported as the tab not removed, below.
+		}
+		if (applied?.ok === true || mcpPanelFor(sessionId, projectId) === undefined)
+			return true;
+		throw new ControlEndpointError(
+			'internal',
+			'The terminal was ended, but its tab could not be removed.',
+		);
 	}
 
 	function mcpPanelFor(sessionId: string, projectId: string) {

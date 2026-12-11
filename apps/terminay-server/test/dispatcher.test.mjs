@@ -308,3 +308,27 @@ test('terminal dispatcher rejects malformed literal-search contracts before call
 	}
 	assert.deepEqual(searches, []);
 });
+
+test('close_terminal passes keep_tab to the adapter as keepTab and rejects a non-boolean before calling it', async () => {
+	const closes = [];
+	const dispatch = createTerminalControlAdapter({
+		adapter: {
+			closeTerminal(params) {
+				closes.push(params);
+				return { closed: true };
+			},
+		},
+	});
+	const close = (params) =>
+		dispatch({ id: 'close', version: 1, op: 'close_terminal', params }, context());
+	await close({ terminal: 'sibling' });
+	await close({ terminal: 'sibling', keep_tab: true });
+	await close({ terminal: 'sibling', keep_tab: false });
+	const bad = await close({ terminal: 'sibling', keep_tab: 'yes' });
+	assert.equal(bad.error.code, 'bad_request');
+	assert.deepEqual(closes, [
+		{ terminal: 'sibling' },
+		{ terminal: 'sibling', keepTab: true },
+		{ terminal: 'sibling', keepTab: false },
+	]);
+});

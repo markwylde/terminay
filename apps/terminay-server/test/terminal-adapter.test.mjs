@@ -207,7 +207,18 @@ test("server terminal adapter wires bounded PTY operations to implicit project s
     projectId: "project-a",
     status: "running",
   });
-  assert.deepEqual(await request("close", "close_terminal", { terminal: "sibling" }), { terminal: "sibling", closed: true });
+  // keep_tab must be a boolean; a bad one ends nothing.
+  assert.equal(
+    (await request("close-bad", "close_terminal", { terminal: "sibling", keep_tab: "yes" })).error.code,
+    "bad_request",
+  );
+  assert.deepEqual(pty.processes[1].kills, []);
+  // Without a workspace there is no tab to keep.
+  assert.deepEqual(await request("close", "close_terminal", { terminal: "sibling" }), {
+    terminal: "sibling",
+    closed: true,
+    tab_kept: false,
+  });
   assert.deepEqual(pty.processes[1].kills, [undefined]);
 
   const otherProject = await terminal.createSession({
@@ -643,6 +654,28 @@ test("server terminal adapter renames through the workspace and never writes the
   assert.equal(before.projects["project-a"].layout.kind, "stack");
   assert.equal(updated.projects["project-a"].layout.kind, "stack");
   for (const folder of Object.values(updated.folders)) assert.equal(folder.layout.kind, "stack");
+
+  // keep_tab: true ends the terminal and leaves its tab, for the user to review.
+  assert.deepEqual(
+    await request("workspace-close-keep", "close_terminal", { terminal: "split", keep_tab: true }),
+    { terminal: "split", closed: true, tab_kept: true },
+  );
+  assert.ok((await workspace.load()).panels["p:split"]);
+  // Closing it again without keep_tab cleans the kept tab up.
+  assert.deepEqual(
+    // A client may reuse its request ids; each close still applies.
+    await request("workspace-close", "close_terminal", { terminal: "split" }),
+    { terminal: "split", closed: true, tab_kept: false },
+  );
+  assert.equal((await workspace.load()).panels["p:split"], undefined);
+  // By default the tab goes with the terminal.
+  assert.deepEqual(
+    await request("workspace-close", "close_terminal", { terminal: "sibling" }),
+    { terminal: "sibling", closed: true, tab_kept: false },
+  );
+  const closed = await workspace.load();
+  assert.equal(closed.panels["panel-sibling"], undefined);
+  assert.ok(closed.panels["panel-caller"]);
 });
 
 test("server terminal adapter waits on canonical activity transitions with bounded timeout", async () => {
@@ -917,4 +950,96 @@ test("a write_terminal call cancelled between its text and Enter writes no Enter
   assert.equal(result.error.code, "cancelled");
   assert.deepEqual(pty.processes[1].writes.map((bytes) => new TextDecoder().decode(bytes)), ["merge it"]);
   await terminal.stop?.();
+});
+
+test("close_terminal's edge cases: no tab, out of scope, a failed end, and a tab the workspace will not remove", async () => {
+  const pty = createPtyFactory();
+  const ids = ["caller", "bare", "worker", "stuck", "pinned", "raced"];
+  const terminal = new TerminalService({
+    serverId: "server-a",
+    ptyFactory: pty,
+    generateSessionId: () => ids.shift(),
+  });
+  const open = (projectId) => terminal.createSession({ projectId, cols: 80, rows: 24 });
+  await open("project-a");
+  await open("project-a"); // "bare": a terminal with no tab
+  await open("project-b"); // "worker": outside the caller's project
+  const stuck = await open("project-a");
+  await open("project-a"); // "pinned": its tab cannot be removed
+  await open("project-a"); // "raced": a client closes its tab meanwhile
+  let persisted;
+  let refuseClose = false;
+  const workspace = new WorkspaceRepository(
+    {
+      async load() {
+        return persisted;
+      },
+      async commit(state) {
+        if (refuseClose && Object.keys(persisted?.panels ?? {}).length > Object.keys(state.panels).length)
+          throw new Error("disk full");
+        persisted = state;
+      },
+    },
+    "server-a",
+  );
+  const viewId = (await workspace.load()).viewOrder[0];
+  let n = 0;
+  const apply = (command) => workspace.apply({ commandId: `setup-${++n}`, command });
+  for (const projectId of ["project-a", "project-b"])
+    await apply({ type: "project.create", projectId, viewId, root: `/${projectId}`, name: projectId });
+  for (const [sessionId, projectId] of [["caller", "project-a"], ["bare", "project-a"], ["worker", "project-b"], ["stuck", "project-a"], ["pinned", "project-a"], ["raced", "project-a"]])
+    await apply({ type: "terminal.create", sessionId, projectId, createdAt: n });
+  for (const [sessionId, projectId] of [["worker", "project-b"], ["stuck", "project-a"], ["pinned", "project-a"], ["raced", "project-a"]])
+    await apply({
+      type: "panel.create",
+      panel: { id: `panel-${sessionId}`, projectId, type: "terminal", sessionId, createdAt: n },
+    });
+
+  const adapter = createServerTerminalControlAdapter({
+    terminal,
+    launchResolver: createLaunchResolver(),
+    workspace,
+  });
+  const dispatch = createTerminalControlAdapter({ adapter });
+  const request = (id, params) =>
+    dispatch({ id, version: 1, op: "close_terminal", params }, { ...context(), requestId: id });
+
+  // A terminal with no tab is ended, and no tab is kept, whatever was asked.
+  assert.deepEqual(await request("bare", { terminal: "bare", keep_tab: true }), {
+    terminal: "bare",
+    closed: true,
+    tab_kept: false,
+  });
+
+  // A terminal outside the caller's scope: nothing ends and nothing closes.
+  assert.equal((await request("worker", { terminal: "worker" })).error.code, "terminal_not_found");
+  assert.equal(terminal.getSession("worker").status, "running");
+  assert.ok((await workspace.load()).panels["panel-worker"]);
+
+  // A session that cannot be ended keeps its tab, and the call fails.
+  const stuckProcess = pty.processes[3];
+  stuckProcess.kill = () => {
+    throw new Error("kill refused");
+  };
+  assert.equal((await request("stuck", { terminal: "stuck" })).ok, false);
+  assert.ok((await workspace.load()).panels["panel-stuck"]);
+  assert.equal(stuck.sessionId, "stuck");
+
+  // A client closes the tab while the session is being ended: still a success.
+  pty.processes[5].kill = async () => {
+    await apply({ type: "panel.close", panelId: "panel-raced" });
+  };
+  assert.deepEqual(await request("raced", { terminal: "raced" }), {
+    terminal: "raced",
+    closed: true,
+    tab_kept: false,
+  });
+
+  // The session ends but the workspace will not remove the tab: the call
+  // says so.
+  refuseClose = true;
+  const pinned = await request("pinned", { terminal: "pinned" });
+  assert.equal(pinned.error.code, "internal");
+  assert.match(pinned.error.message, /ended, but its tab could not be removed/);
+  assert.ok((await workspace.load()).panels["panel-pinned"]);
 });

@@ -443,9 +443,20 @@ function registerTools(
 	);
 	server.registerTool(
 		'close_terminal',
-		{ description: 'Close a sibling terminal.', inputSchema: { terminal } },
-		async ({ terminal: target }, extra) =>
-			call('close_terminal', { terminal: target }, extra.signal),
+		{
+			description:
+				"End a terminal and remove its tab. Pass keep_tab: true to end it but leave its tab open, showing its last output, for the user to review. Returns tab_kept, whether a tab for it still shows. It never asks to confirm a busy terminal; to close a tab as the user would, use close_tab.",
+			inputSchema: { terminal, keep_tab: z.boolean().optional() },
+		},
+		async ({ terminal: target, keep_tab }, extra) =>
+			call(
+				'close_terminal',
+				{
+					terminal: target,
+					...(keep_tab === undefined ? {} : { keep_tab }),
+				},
+				extra.signal,
+			),
 	);
 	server.registerTool(
 		'focus_terminal',

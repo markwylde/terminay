@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
 	type ActivityEvent,
 	type ActivitySnapshot,
@@ -28,6 +29,7 @@ import {
 	type ControlRequestContext,
 } from './controlEndpoint.js';
 import type {
+	CloseTerminalParams,
 	OpenTerminalParams,
 	ReadTerminalParams,
 	RenameTerminalParams,
@@ -150,7 +152,8 @@ export function createServerTerminalControlAdapter(
 			writeTerminal(options, params, context, signal),
 		runCommand: (params, context, signal) =>
 			runCommand(options, params, context, signal),
-		closeTerminal: (params, context) => closeTerminal(options, params, context),
+		closeTerminal: (params, context, signal) =>
+			closeTerminal(options, params, context, signal),
 		// Showing a terminal is the agent's client's to do (ADR-0070): the host
 		// only resolves it within scope.
 		focusTerminal: (params, context) => ({
@@ -807,15 +810,53 @@ function separatedInputOptions(
 
 async function closeTerminal(
 	options: AdapterOptions,
-	params: TerminalParams,
+	params: CloseTerminalParams,
 	context: ControlRequestContext,
+	signal: AbortSignal,
 ): Promise<unknown> {
 	const session = targetSession(options, context, params.terminal);
+	throwIfAborted(signal);
 	await options.terminal.kill(
 		session,
 		authorization(session, options.terminal.serverId, 'write'),
 	);
-	return { terminal: session.sessionId, closed: true };
+	// Removing the tab finishes the same operation and is not re-checked
+	// against the signal: a terminal closing itself aborts its own request.
+	const workspace = options.workspace;
+	const panelOf = (state: WorkspaceState) =>
+		Object.values(state.panels).find(
+			(panel) =>
+				panel.type === 'terminal' &&
+				panel.sessionId === session.sessionId &&
+				panel.projectId === session.projectId,
+		);
+	if (workspace === undefined)
+		return { terminal: session.sessionId, closed: true, tab_kept: false };
+	const panel = panelOf(await workspace.load());
+	if (params.keepTab === true || panel === undefined)
+		return {
+			terminal: session.sessionId,
+			closed: true,
+			tab_kept: panel !== undefined,
+		};
+	// Its own command id, since a client may repeat request ids, and no
+	// expected revision, so it is never refused for a stale one.
+	const removed = await workspace
+		.apply({
+			commandId: `mcp-close:${randomUUID()}`,
+			command: { type: 'panel.close' as const, panelId: panel.id },
+		})
+		.then(
+			(result) => result.ok,
+			// A failed commit is reported as the tab not removed, below.
+			() => false,
+		);
+	if (!removed && panelOf(await workspace.load()) !== undefined)
+		throw new ControlEndpointError(
+			'internal',
+			'The terminal was ended, but its tab could not be removed.',
+		);
+	return { terminal: session.sessionId, closed: true, tab_kept: false };
 }
 
 function waitForIdle(

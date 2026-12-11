@@ -11,6 +11,7 @@ const {
   CONTROL_PERMISSION_GROUPS,
   CONTROL_PROTOCOL_VERSION,
   ControlCapabilityStore,
+  closeTerminalSummary,
   createControlEndpoint,
   createMcpPermissionGate,
   createServerControlDispatcher,
@@ -79,6 +80,11 @@ function manualClock() {
     },
   }
 }
+
+test("close_terminal's approval says whether the tab is removed or kept", () => {
+  assert.equal(closeTerminalSummary("Build", false), "close Build and remove its tab")
+  assert.equal(closeTerminalSummary("Build", true), "close Build, keeping its tab")
+})
 
 test("no MCP operation starts a project or browses server folders; only list_recent_folders reads recent folders", async () => {
   // ADR-0066: the root folder browser is reachable only with root-change
