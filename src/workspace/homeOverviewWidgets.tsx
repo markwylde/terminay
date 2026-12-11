@@ -58,6 +58,7 @@ import {
 	type HomeOverviewRunOutcome,
 } from './homeOverviewModel';
 import { notificationHeadline } from './notificationText';
+import { workflowPullRequest } from './workflows/workflowPullRequestModel';
 import { homeWorkflowLabel } from './workflows/workflowsHomeModel';
 
 /** What activating an automation widget asks the Automations section to show. */
@@ -509,6 +510,7 @@ export function WorkflowsWidget({ overview, actions, now }: HomeWidgetProps) {
 		<ul className="home-widget__list">
 			{items.map((workflow) => {
 				const line = workflowStepLine(workflow);
+				const pullRequest = workflowPullRequest(workflow.worktree)?.words;
 				return (
 					<li key={workflow.key}>
 						<Row
@@ -527,10 +529,21 @@ export function WorkflowsWidget({ overview, actions, now }: HomeWidgetProps) {
 							title={workflowTitle(workflow)}
 							detail={
 								line === undefined &&
+								pullRequest === undefined &&
 								workflow.steps.length === 0 ? undefined : (
 									<>
-										{line === undefined ? null : (
-											<span className="home-workflow__line">{line}</span>
+										{line === undefined && pullRequest === undefined ? null : (
+											<span className="home-workflow__line">
+												{line}
+												{pullRequest === undefined ? null : (
+													<span
+														className="home-workflow__pr"
+														data-terminay-home-workflow-pr=""
+													>
+														{line === undefined ? pullRequest : ` · ${pullRequest}`}
+													</span>
+												)}
+											</span>
 										)}
 										<StepBar workflow={workflow} />
 									</>

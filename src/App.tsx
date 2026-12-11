@@ -11327,6 +11327,7 @@ function App({
 					rows={workflowRows}
 					loading={workflowsLoading}
 					onOpen={(row) => activateDashboardRow(row.serverId, row.panel)}
+					onOpenPullRequest={(url) => void openExternalUrl(url)}
 				/>
 			) : section === 'home' ? (
 				<HomeOverview

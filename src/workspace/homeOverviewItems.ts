@@ -37,7 +37,10 @@ import {
 	tabSummary,
 	type WorkflowTabSummary,
 } from './workflows/workflowPanelModel.ts';
-import type { WorkspaceInventoryEntry } from './workspaceInventory.ts';
+import type {
+	WorkspaceInventoryEntry,
+	WorkspaceInventoryWorktreeFacts,
+} from './workspaceInventory.ts';
 
 export type HomeItemServer = Readonly<{
 	serverId: string;
@@ -113,6 +116,8 @@ export type HomeWorkflowItem = HomeItemServer &
 		finishedAt?: number;
 		/** The first failed step's end, for ordering Needs you. */
 		failedAt?: number;
+		/** The pull request and checks of the folder holding the terminal. */
+		worktree?: WorkspaceInventoryWorktreeFacts;
 	}>;
 
 // --- Pull requests ----------------------------------------------------------
@@ -334,6 +339,7 @@ export function buildWorkflowItems(
 		items.push(
 			Object.freeze({
 				...base,
+				...(entry.worktree === undefined ? {} : { worktree: entry.worktree }),
 				title: view.workflow.title,
 				steps: Object.freeze(steps.map((step) => step.status)),
 				rank,
