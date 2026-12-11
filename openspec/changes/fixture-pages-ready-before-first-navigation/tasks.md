@@ -12,6 +12,6 @@
 
 ## 3. Check
 
-- [ ] 3.1 Run `timeout 2400 npm run test:e2e -- --repeat-each=5 e2e/shared-web-shell-fixture-readiness.spec.ts e2e/shared-workspace-route-surface.spec.ts e2e/shared-panel-contract-states.spec.ts e2e/shared-route-editor-surface.spec.ts`, then every other fixture spec once. Verified: every run passes.
-- [ ] 3.2 Run `timeout 300 node --test --test-force-exit --test-timeout=120000 --experimental-strip-types scripts/prebundle-e2e-vite-deps.test.mjs scripts/e2e-container-contract.test.mjs scripts/e2e-shard-test-list.test.mjs scripts/e2e-real-shard-list.test.mjs`. Verified: all pass.
-- [ ] 3.3 Run `npm run lint`, `openspec validate fixture-pages-ready-before-first-navigation` and `openspec validate --all`. Verified: all exit 0.
+- [x] 3.1 Run `timeout 2400 npm run test:e2e -- --repeat-each=5 e2e/shared-web-shell-fixture-readiness.spec.ts e2e/shared-workspace-route-surface.spec.ts e2e/shared-panel-contract-states.spec.ts e2e/shared-route-editor-surface.spec.ts`, then every other fixture spec once. Verified: every run passes.
+- [x] 3.2 Run `timeout 300 node --test --test-force-exit --test-timeout=120000 --experimental-strip-types scripts/prebundle-e2e-vite-deps.test.mjs scripts/e2e-container-contract.test.mjs scripts/e2e-shard-test-list.test.mjs scripts/e2e-real-shard-list.test.mjs`. Verified: all pass.
+- [x] 3.3 Run `npm run lint`, `openspec validate fixture-pages-ready-before-first-navigation` and `openspec validate --all`. Verified: lint and the change validate exit 0; `--all` reports failures only in other, pre-existing changes.
