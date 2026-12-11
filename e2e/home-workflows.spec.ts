@@ -52,6 +52,8 @@ socket.on('error', (error) => {
 type Response = {
 	ok: boolean;
 	result?: {
+		closed?: boolean;
+		tab_kept?: boolean;
 		title_hint?: string;
 		workflow?: { id: string; title?: string; steps: { id: string; status: string }[] };
 	};
@@ -532,6 +534,50 @@ test('Home shows every workflow as columns, filters, groups and remembers its vi
 	await workflowsItem(mainWindow).click();
 	await expect(column(mainWindow, 'release')).toHaveCount(0, { timeout: READY_TIMEOUT_MS });
 	await expect(columns(mainWindow)).toHaveCount(1);
+});
+
+test('An agent closing a terminal removes its tab with no prompt, or keeps it ended when asked', async ({
+	mainWindow,
+	userDataDir,
+}) => {
+	test.setTimeout(180_000);
+	const tabOf = (session: string) =>
+		mainWindow.locator(`.project-workspace--active [data-folder-terminal-session="${session}"]`);
+	const b = await createTerminal(mainWindow);
+	const agent = await agentIn(mainWindow, userDataDir, terminalPanelForSession(mainWindow, b));
+
+	// A busy terminal, which closing its tab by hand would ask about.
+	const busy = await createTerminal(mainWindow);
+	await submitTerminalCommand(mainWindow, 'echo busy-$((40+2)); sleep 600', terminalPanelForSession(mainWindow, busy));
+	await expect(terminalPanelForSession(mainWindow, busy).locator('.xterm-rows')).toContainText('busy-42', {
+		timeout: READY_TIMEOUT_MS,
+	});
+	const closed = await agent('close_terminal', { terminal: busy });
+	expect(closed.result).toMatchObject({ closed: true, tab_kept: false });
+	await expect(tabOf(busy)).toHaveCount(0, { timeout: READY_TIMEOUT_MS });
+	await expect(terminalPanelForSession(mainWindow, busy)).toHaveCount(0);
+	await expect(mainWindow.getByRole('dialog')).toHaveCount(0);
+
+	// keep_tab: true leaves the tab, showing that the session has ended.
+	const audit = await createTerminal(mainWindow);
+	await submitTerminalCommand(mainWindow, 'echo audit-trail', terminalPanelForSession(mainWindow, audit));
+	await expect(terminalPanelForSession(mainWindow, audit).locator('.xterm-rows')).toContainText('audit-trail', {
+		timeout: READY_TIMEOUT_MS,
+	});
+	const kept = await agent('close_terminal', { terminal: audit, keep_tab: true });
+	expect(kept.result).toMatchObject({ closed: true, tab_kept: true });
+	const auditPanel = terminalPanelForSession(mainWindow, audit);
+	// A panel still on screen marks the end inline, under its last output.
+	await expect(auditPanel.locator('.xterm-rows')).toContainText('process exited', {
+		timeout: READY_TIMEOUT_MS,
+	});
+	await expect(auditPanel.locator('.xterm-rows')).toContainText('audit-trail');
+	await expect(tabOf(audit)).toHaveCount(1);
+
+	// Closing it again cleans the kept tab up.
+	const cleaned = await agent('close_terminal', { terminal: audit });
+	expect(cleaned.result).toMatchObject({ closed: true, tab_kept: false });
+	await expect(tabOf(audit)).toHaveCount(0, { timeout: READY_TIMEOUT_MS });
 });
 
 const PHONE = { width: 390, height: 740 } as const;

@@ -593,6 +593,10 @@ export interface SearchTerminalParams {
 export interface TerminalParams {
 	readonly terminal: TerminalRef;
 }
+/** `close_terminal`: ends the terminal and, unless `keepTab`, removes its tab. */
+export interface CloseTerminalParams extends TerminalParams {
+	readonly keepTab?: boolean;
+}
 export interface OpenTerminalParams {
 	readonly name?: string;
 	readonly cwd?: string;
@@ -709,7 +713,7 @@ export interface TerminalControlAdapter {
 		signal: AbortSignal,
 	) => unknown | Promise<unknown>;
 	readonly closeTerminal: (
-		params: TerminalParams,
+		params: CloseTerminalParams,
 		context: ControlRequestContext,
 		signal: AbortSignal,
 	) => unknown | Promise<unknown>;
@@ -1479,7 +1483,7 @@ export function createTerminalControlAdapter(
 			}),
 		closeTerminal: (params, context, signal) =>
 			invoke(signal, () => {
-				const parsed = parseTerminalOnly(params);
+				const parsed = parseCloseTerminal(params);
 				return isControlFailure(parsed)
 					? parsed
 					: options.adapter.closeTerminal(parsed, context, signal);
@@ -2247,6 +2251,16 @@ function parseTerminalOnly(
 		return badRequest('terminal parameters must be an object');
 	const terminal = boundedString(value.terminal, 'terminal', 256);
 	return typeof terminal === 'string' ? { terminal } : terminal;
+}
+
+function parseCloseTerminal(
+	value: Record<string, unknown>,
+): ParseResult<CloseTerminalParams> {
+	const terminal = parseTerminalOnly(value);
+	if (isControlFailure(terminal)) return terminal;
+	const keepTab = optionalBoolean(value.keep_tab, 'keep_tab');
+	if (isControlFailure(keepTab)) return keepTab;
+	return keepTab === undefined ? terminal : { ...terminal, keepTab };
 }
 
 function parseTerminalRead(

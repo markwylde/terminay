@@ -118,6 +118,7 @@ test('server-owned MCP stdio entry registers tools and uses the local control so
 	const receivedOperations = [];
 	const receivedReadParams = [];
 	const receivedSearchParams = [];
+	const receivedCloseParams = [];
 	const control = createServer((socket) => {
 		const decoder = new ControlFrameDecoder();
 		socket.on('data', (chunk) => {
@@ -126,6 +127,8 @@ test('server-owned MCP stdio entry registers tools and uses the local control so
 				if (request.op === 'read_terminal') receivedReadParams.push(request.params);
 				if (request.op === 'search_terminal')
 					receivedSearchParams.push(request.params);
+				if (request.op === 'close_terminal')
+					receivedCloseParams.push(request.params);
 				assert.equal(request.token, 'test-token');
 				if (
 					request.op === 'read_terminal' &&
@@ -261,6 +264,11 @@ test('server-owned MCP stdio entry registers tools and uses the local control so
 			(tool) => tool.name === 'write_terminal',
 		)?.inputSchema;
 		assert.equal(writeSchema?.properties?.text?.maxLength, 65536);
+		const closeTool = tools.tools.find((tool) => tool.name === 'close_terminal');
+		assert.equal(closeTool?.inputSchema?.properties?.keep_tab?.type, 'boolean');
+		assert.ok(!(closeTool?.inputSchema?.required ?? []).includes('keep_tab'));
+		assert.match(closeTool?.description ?? '', /remove its tab/i);
+		assert.match(closeTool?.description ?? '', /keep_tab: true/);
 		const result = await client.callTool({
 			name: 'list_terminals',
 			arguments: {},
@@ -347,6 +355,17 @@ test('server-owned MCP stdio entry registers tools and uses the local control so
 			max_matches: 100,
 			max_bytes: 65536,
 		});
+		for (const args of [
+			{ terminal: 'sibling' },
+			{ terminal: 'sibling', keep_tab: true },
+		]) {
+			const closed = await client.callTool({ name: 'close_terminal', arguments: args });
+			assert.notEqual(closed.isError, true, JSON.stringify(closed));
+		}
+		assert.deepEqual(receivedCloseParams, [
+			{ terminal: 'sibling' },
+			{ terminal: 'sibling', keep_tab: true },
+		]);
 		const maxBoundRead = await client.callTool({
 			name: 'read_terminal',
 			arguments: {
