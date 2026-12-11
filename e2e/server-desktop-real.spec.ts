@@ -111,7 +111,7 @@ test('two browsers see a real server desktop and can transfer control', async ({
 }) => {
 	// Setup downloads two browsers with the desktop: several hundred megabytes.
 	test.setTimeout(660_000);
-	const fixture = await startSharedWebShellFixture(fixturePort);
+	const fixture = await startSharedWebShellFixture({ port: fixturePort, pages: ['/e2e/fixtures/server-desktop-real.html'] });
 	const controller = await browser.newContext({
 		viewport: { width: 1280, height: 800 },
 	});
@@ -174,7 +174,7 @@ test('two browsers see a real server desktop and can transfer control', async ({
 test('a recreated server container needs desktop setup again', async ({
 	page,
 }) => {
-	const fixture = await startSharedWebShellFixture(fixturePort);
+	const fixture = await startSharedWebShellFixture({ port: fixturePort, pages: ['/e2e/fixtures/server-desktop-real.html'] });
 	try {
 		await openDesktop(page, fixture.origin);
 		await expect(

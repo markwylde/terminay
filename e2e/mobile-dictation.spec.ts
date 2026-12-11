@@ -7,7 +7,7 @@ let fixture: SharedWebShellFixture
 // when other independent files share the container's worker pool.
 test.describe.configure({ mode: 'default' });
 
-test.beforeAll(async () => { fixture = await startSharedWebShellFixture() })
+test.beforeAll(async () => { fixture = await startSharedWebShellFixture({ pages: ['/e2e/fixtures/mobile-dictation.html'] }) })
 test.afterAll(async () => { await fixture.close() })
 
 test('touch-mobile dictation renders state, provider error, cancel, and submit through named clients', async ({ browser }) => {

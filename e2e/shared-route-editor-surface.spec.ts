@@ -7,7 +7,7 @@ let fixture: SharedWebShellFixture
 // when other independent files share the container's worker pool.
 test.describe.configure({ mode: 'default' });
 
-test.beforeAll(async () => { fixture = await startSharedWebShellFixture() })
+test.beforeAll(async () => { fixture = await startSharedWebShellFixture({ pages: ['/e2e/fixtures/shared-route-editor-surface.html'] }) })
 test.afterAll(async () => { await fixture.close() })
 
 for (const viewport of [{ name: 'wide', width: 1280, height: 900, layout: 'wide' }, { name: 'medium', width: 900, height: 900, layout: 'medium' }, { name: 'narrow', width: 390, height: 820, layout: 'narrow' }] as const) {
