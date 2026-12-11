@@ -20,8 +20,6 @@ import {
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import {
-	basename,
-	dirname,
 	join,
 	resolve,
 } from 'node:path';
@@ -69,6 +67,7 @@ import {
 import type { McpServerCommand } from '@terminay/extension-api';
 import {
 	CanonicalProjectPathResolver,
+	calculateFolderSize,
 	DocumentationCatalog,
 	type DocumentationProjectContext,
 	FileCatalog,
@@ -78,7 +77,9 @@ import {
 	type FileContentProjectContext,
 	FileContentStreamService,
 	type FileProjectContext,
+	FileServiceError,
 	type FileSessionStorage,
+	resolveWatchTarget,
 	ServerDocumentationCatalogAdapter,
 	ServerFileAdapter,
 	ServerFileCatalogAdapter,
@@ -616,7 +617,7 @@ export class ServerTerminalAuthority {
 				git.announceWorktreeChange(projectId, worktreeId),
 		});
 		const projectFileObservationHost = fileObservationHostForRoot(
-			(projectId) => this.fileProjectRoots.get(projectId),
+			(projectId) => this.fileSessionProjects.get(projectId)?.resolver,
 			(failure) => options.onFileOperationFailure?.(failure),
 		);
 		// Which terminal created a worktree: Git in each terminal reports its own
@@ -672,7 +673,7 @@ export class ServerTerminalAuthority {
 			storage: nodeFileCatalogStorage,
 			observationHost: (root) =>
 				fileObservationHostForRoot(
-					() => root,
+					() => new CanonicalProjectPathResolver(root, nodeFileCatalogStorage),
 					(failure) => options.onFileOperationFailure?.(failure),
 				),
 			projects: {
@@ -2585,55 +2586,57 @@ function protocolString(value: unknown, label: string): string {
 
 /**
  * Watches and sizes paths under one root. A project and a linked folder differ
- * only in which root that is, so both are observed through this.
+ * only in which root that is, so both are observed through this. Every target
+ * is resolved through that root's canonical resolver first, so a symlink out
+ * of the root is never read, sized, or watched (issue #1019).
  */
 function fileObservationHostForRoot(
-	rootOf: (projectId: string) => string | undefined,
+	resolverOf: (projectId: string) => CanonicalProjectPathResolver | undefined,
 	/** Told when a watch could not start or stopped observing, so a directory
 	 * nobody is watching is on record rather than a silent gap. */
 	onWatchLost?: (failure: ServerFileOperationFailure) => void,
 ): FileObservationHost {
 	const lost = (operation: string, error?: unknown) =>
-		onWatchLost?.({
-			operation,
-			code:
-				(error as { code?: unknown } | undefined)?.code === 'ENOENT'
-					? 'path_missing'
-					: 'internal',
-		});
+		onWatchLost?.({ operation, code: observationFailureCode(error) });
+	const resolverFor = (projectId: string, operation: string) => {
+		const resolver = resolverOf(projectId);
+		if (resolver === undefined)
+			throw new Error(`${operation} project is unavailable`);
+		return resolver;
+	};
 	return {
 		watch: async ({ projectId, resource, signal, publish }) => {
-			const root = rootOf(projectId);
-			if (root === undefined)
-				throw new Error('file observation project is unavailable');
-			const target = resolve(root, resource);
-			const targetStats = await stat(target).catch((error: unknown) => {
-				lost('files.watch.start', error);
+			let watcher: ReturnType<typeof watchFileSystem>;
+			try {
+				const { directory, fileName } = await resolveWatchTarget({
+					resolver: resolverFor(projectId, 'file observation'),
+					storage: nodeFileCatalogStorage,
+					resource,
+					signal,
+				});
+				watcher = watchFileSystem(
+					directory,
+					{ persistent: false },
+					(eventType, entryName) => {
+						if (
+							fileName !== undefined &&
+							entryName !== null &&
+							String(entryName) !== fileName
+						)
+							return;
+						publish({
+							resource,
+							kind: eventType === 'rename' ? 'renamed' : 'changed',
+							...(entryName === null
+								? {}
+								: { relatedResource: String(entryName) }),
+						});
+					},
+				);
+			} catch (error) {
+				if (!signal.aborted) lost('files.watch.start', error);
 				throw error;
-			});
-			const watchedDirectory = targetStats.isDirectory()
-				? target
-				: dirname(target);
-			const watchedName = targetStats.isDirectory() ? null : basename(target);
-			const watcher = watchFileSystem(
-				watchedDirectory,
-				{ persistent: false },
-				(eventType, entryName) => {
-					if (
-						watchedName !== null &&
-						entryName !== null &&
-						String(entryName) !== watchedName
-					)
-						return;
-					publish({
-						resource,
-						kind: eventType === 'rename' ? 'renamed' : 'changed',
-						...(entryName === null
-							? {}
-							: { relatedResource: String(entryName) }),
-					});
-				},
-			);
+			}
 			let unavailablePublished = false;
 			const publishUnavailable = () => {
 				if (signal.aborted || unavailablePublished) return;
@@ -2647,33 +2650,26 @@ function fileObservationHostForRoot(
 				once: true,
 			});
 		},
-		calculateFolderSize: async ({ projectId, resource, signal, progress }) => {
-			const root = rootOf(projectId);
-			if (root === undefined)
-				throw new Error('folder-size project is unavailable');
-			let bytes = 0;
-			let files = 0;
-			let directories = 0;
-			const visit = async (directory: string): Promise<void> => {
-				if (signal.aborted) throw signal.reason;
-				directories += 1;
-				for (const entry of await readdir(directory, {
-					withFileTypes: true,
-				})) {
-					if (signal.aborted) throw signal.reason;
-					const path = resolve(directory, entry.name);
-					if (entry.isDirectory()) await visit(path);
-					else if (entry.isFile()) {
-						files += 1;
-						bytes += (await stat(path)).size;
-					}
-					progress({ bytes, files, directories });
-				}
-			};
-			await visit(resolve(root, resource));
-			return { bytes, files, directories };
-		},
+		calculateFolderSize: ({ projectId, resource, signal, progress }) =>
+			calculateFolderSize({
+				resolver: resolverFor(projectId, 'folder-size'),
+				storage: nodeFileCatalogStorage,
+				resource,
+				signal,
+				progress,
+			}),
 	};
+}
+
+/** The resolver's own refusal code, so an operator can tell an escape from a
+ * missing path; anything unrecognised is `internal`. */
+function observationFailureCode(
+	error: unknown,
+): ServerFileOperationFailure['code'] {
+	if (error instanceof FileServiceError) return error.code;
+	return (error as { code?: unknown } | undefined)?.code === 'ENOENT'
+		? 'path_missing'
+		: 'internal';
 }
 
 const nodeFileCatalogStorage: FileCatalogStorage & FileSessionStorage = {

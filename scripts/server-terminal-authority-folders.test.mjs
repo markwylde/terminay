@@ -6,6 +6,7 @@ import {
 	readFile,
 	realpath,
 	rm,
+	symlink,
 	writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -14,6 +15,7 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 import { MessageChannel } from 'node:worker_threads';
 import {
+	FileObservationClient,
 	TerminayClient,
 	TerminayClientFacade,
 	WorkspaceClient,
@@ -332,6 +334,74 @@ test('a folder is revealed by id: General and a plain folder outside a repositor
 	await assert.rejects(reveal('notes', linked.id));
 	await assert.rejects(reveal('repo', 'no-such-folder'));
 	assert.equal(revealed.length, 4);
+});
+
+/** The terminal folder-size event for a job, or `timeout`. */
+async function folderSizeOutcome(observation, handle, timeoutMs = 10_000) {
+	let unsubscribe;
+	let timer;
+	let settled = false;
+	try {
+		return await new Promise((resolve, reject) => {
+			timer = setTimeout(() => resolve({ phase: 'timeout' }), timeoutMs);
+			observation
+				.subscribeFolderSize(handle, (event) => {
+					if (event.phase !== 'progress') resolve(event);
+				})
+				.then((stop) => {
+					// A replayed terminal event can settle the outcome before the
+					// subscription resolves; end it either way.
+					if (settled) stop();
+					else unsubscribe = stop;
+				}, reject);
+		});
+	} finally {
+		settled = true;
+		clearTimeout(timer);
+		unsubscribe?.();
+	}
+}
+
+test('folder size and watch in a linked folder never leave that folder’s root (#1019)', async (t) => {
+	const repo = await repository(t);
+	const worktree = await repo.addWorktree('escape');
+	const outside = await mkdtemp(join(tmpdir(), 'terminay-desktop-folders-outside-'));
+	t.after(() => rm(outside, { recursive: true, force: true }));
+	await writeFile(join(outside, 'secret.txt'), 'outside the folder\n');
+	await symlink(outside, join(worktree, 'link'), 'dir');
+	await writeFile(join(worktree, 'inside.txt'), '1234');
+	const { authority, facade, createProject } = await embeddedServer(
+		t,
+		'folders-observation-containment',
+	);
+	await createProject('repo', repo.root);
+	const folder = await folderFor(authority, 'repo', worktree);
+	const observation = new FileObservationClient(facade).forFolder(folder.id);
+	const size = async (resource) =>
+		folderSizeOutcome(
+			observation,
+			await observation.startFolderSize('repo', resource),
+		);
+
+	assert.equal((await size('link')).phase, 'failed');
+	const watch = await observation.startWatch('repo', 'link');
+	await writeFile(join(outside, 'changed-outside.txt'), 'x');
+	const events = [];
+	for (let attempt = 0; attempt < 20; attempt += 1) {
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		events.push(...(await observation.readWatch(watch)).events);
+		if (events.some((event) => event.kind === 'unavailable')) break;
+	}
+	assert.deepEqual(
+		events.map((event) => event.kind),
+		['unavailable'],
+		'a watch on an escaping symlink in a linked folder observes nothing',
+	);
+	const inside = await size('inside.txt');
+	assert.deepEqual(
+		{ phase: inside.phase, bytes: inside.bytes, files: inside.files },
+		{ phase: 'completed', bytes: 4, files: 1 },
+	);
 });
 
 test('file operations naming a folder run in that folder’s worktree', async (t) => {

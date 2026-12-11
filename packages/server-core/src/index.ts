@@ -69,6 +69,7 @@ export type {
 	FileObservationAdapterOptions,
 	FileObservationFolderContext,
 	FileObservationHost,
+	FolderSizeCounters,
 	FileOpenRequest,
 	FileOpenResult,
 	FileOperationHandlers,
@@ -118,6 +119,10 @@ export type {
 export {
 	aggregateMarkdownTasks,
 	CanonicalProjectPathResolver,
+	calculateFolderSize,
+	MAX_FOLDER_SIZE_DIRECTORIES,
+	resolveObservationTarget,
+	resolveWatchTarget,
 	createFileObservationEventProjector,
 	DEFAULT_IGNORED_DIRECTORIES,
 	DOCUMENTATION_CATALOG_LIMITS,

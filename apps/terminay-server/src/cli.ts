@@ -21,7 +21,7 @@ import {
 } from 'node:fs/promises';
 import { createConnection } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { JsonValue } from '@terminay/protocol';
 import {
@@ -52,6 +52,7 @@ import {
 	createBotServerService,
 	createFilePushEnrolmentPersistence,
 	createJsonFileBackend,
+	calculateFolderSize,
 	createNodePtyFactory,
 	createNodeShellDiscoveryHost,
 	createProductionExtensionManagement,
@@ -78,6 +79,7 @@ import {
 	launchDetachedSessionHolder,
 	MacroRepository,
 	McpInstallRouter,
+	resolveWatchTarget,
 	MdxRuntime,
 	type NodePtyModuleLike,
 	ServerDictationProvider,
@@ -237,7 +239,6 @@ declare const process: {
 };
 
 type StandaloneRuntime = ReturnType<typeof createStandaloneServer>;
-const MAX_STANDALONE_FOLDER_SIZE_ENTRIES = 50_000;
 
 await assertStandaloneReleaseIntegrity();
 
@@ -2004,6 +2005,7 @@ function createStandaloneFileObservationHost(
 		{ readonly resolver: CanonicalProjectPathResolver }
 	>,
 	storage: {
+		readonly realpath: (path: string) => Promise<string>;
 		readonly lstat: (path: string) => Promise<{
 			readonly isDirectory: boolean;
 			readonly isFile: boolean;
@@ -2026,26 +2028,18 @@ function createStandaloneFileObservationHost(
 			throw new Error('file observation project is unavailable');
 		return value;
 	};
-	const resolveResource = (
-		projectId: string,
-		resource: string,
-	): Promise<string> =>
-		resource === ''
-			? project(projectId).resolver.root()
-			: project(projectId).resolver.resolve(resource);
 	return {
 		async watch({ projectId, resource, signal, publish }) {
-			const canonical = await resolveResource(projectId, resource);
-			const canonicalStat = await storage.lstat(canonical);
-			throwIfAborted(signal);
-			const watchRoot = canonicalStat.isDirectory
-				? canonical
-				: dirname(canonical);
-			const watchedFileName = canonicalStat.isDirectory
-				? undefined
-				: basename(canonical);
+			const { directory, fileName: watchedFileName } = await resolveWatchTarget(
+				{
+					resolver: project(projectId).resolver,
+					storage,
+					resource,
+					signal,
+				},
+			);
 			const watcher = watchFileSystem(
-				watchRoot,
+				directory,
 				{ persistent: false },
 				(_event, fileName) => {
 					if (signal.aborted) return;
@@ -2072,44 +2066,14 @@ function createStandaloneFileObservationHost(
 				signal.removeEventListener('abort', close);
 			});
 		},
-		async calculateFolderSize({ projectId, resource, signal, progress }) {
-			const root = await resolveResource(projectId, resource);
-			const rootStat = await storage.lstat(root);
-			if (rootStat.isFile) {
-				const result = { bytes: rootStat.size, files: 1, directories: 0 };
-				progress(result);
-				return result;
-			}
-			if (!rootStat.isDirectory)
-				throw new Error('folder-size target is not a directory');
-			const stack = [root];
-			let bytes = 0;
-			let files = 0;
-			let directories = 0;
-			let visited = 0;
-			while (stack.length > 0) {
-				throwIfAborted(signal);
-				if (++visited > MAX_STANDALONE_FOLDER_SIZE_ENTRIES) {
-					throw new Error('folder-size entry limit reached');
-				}
-				const current = stack.pop()!;
-				const entries = await storage.readDirectory(current, signal);
-				directories += 1;
-				for (const entry of entries) {
-					throwIfAborted(signal);
-					const child = join(current, entry.name);
-					const childStat = await storage.lstat(child);
-					if (childStat.isSymbolicLink) continue;
-					if (childStat.isDirectory) stack.push(child);
-					else if (childStat.isFile) {
-						files += 1;
-						bytes += childStat.size;
-					}
-				}
-				progress({ bytes, files, directories });
-			}
-			return { bytes, files, directories };
-		},
+		calculateFolderSize: ({ projectId, resource, signal, progress }) =>
+			calculateFolderSize({
+				resolver: project(projectId).resolver,
+				storage,
+				resource,
+				signal,
+				progress,
+			}),
 	};
 }
 

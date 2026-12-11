@@ -6,6 +6,7 @@ export * from './contentStream.js';
 export * from './documentationCatalog.js';
 export * from './documentationCatalogAdapter.js';
 export * from './fileSession.js';
+export * from './folderSize.js';
 export * from './ignore.js';
 export * from './observationAdapter.js';
 export * from './pathResolver.js';
