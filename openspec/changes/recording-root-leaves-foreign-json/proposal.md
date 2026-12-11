@@ -8,6 +8,7 @@ The overwrite is in `electron/recording/service.ts`. Startup recovery (`recoverI
 
 - A `.json` file under a recording root is treated as recording metadata only when it is a sidecar: a regular-file cast with the same base name sits beside it (`<id>.json` next to `<id>.cast`), or it is a complete sidecar on its own (a recording-metadata version, an opaque `recordingId`, and a `relativeCastPath` that is relative, ends in `.cast` and stays inside the root). A complete sidecar whose cast is missing stays listed as unavailable, and Desktop startup recovery still marks one left `recording` as `interrupted`.
 - Desktop: an older-format sidecar is upgraded in place only when its sibling cast exists. Any other `.json` is not parsed as metadata, listed, upgraded or marked interrupted.
+- Desktop lists a server-format (version 3) sidecar found in a shared root but never rewrites it.
 - Server: `NodeRecordingStorage.list()` lists a cast-less `.json` only when it is a complete sidecar.
 - Tests: `scripts/recording-service.test.mjs` (in `npm run smoke` through `test:recording-service`) and `packages/server-core/test/recording-legacy-root.test.mjs` prove an unrelated `package.json` is byte-for-byte unchanged and not listed, and that older-format sidecars beside their cast and complete cast-less sidecars keep working.
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { once } from 'node:events'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -289,6 +289,38 @@ test('a complete sidecar whose cast is missing is listed unavailable and recover
   }
 })
 
+test('a server-format sidecar is listed but never rewritten, with or without its cast (#1036)', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'terminay-recording-server-sidecar-'))
+  const root = join(home, 'recordings')
+  const dateDirectory = join(root, '2026-01-04')
+  const castless = '00000000-0000-4000-8000-000000000301'
+  const withCast = '00000000-0000-4000-8000-000000000302'
+  const sidecar = (recordingId) => `${JSON.stringify({
+    version: 3,
+    recordingId,
+    serverId: 'server-a',
+    relativeCastPath: join('2026-01-04', `${recordingId}.cast`),
+    recordingState: 'recording',
+    startedAt: '2026-01-04T00:00:00.000Z',
+    title: `Server ${recordingId.slice(-3)}`,
+  }, null, 2)}\n`
+  try {
+    await mkdir(dateDirectory, { recursive: true })
+    await writeFile(join(dateDirectory, `${castless}.json`), sidecar(castless))
+    await writeFile(join(dateDirectory, `${withCast}.json`), sidecar(withCast))
+    await writeFile(join(dateDirectory, `${withCast}.cast`), `${JSON.stringify({ version: 2, width: 80, height: 24, timestamp: 1767484800 })}\n`)
+    const { service } = createHarness(home, root)
+    const listed = new Map((await service.listRecordings()).map((item) => [item.recordingId, item]))
+    assert.equal(listed.get(castless)?.castAvailable, false)
+    assert.equal(listed.get(castless)?.recordingState, 'interrupted')
+    assert.equal(listed.get(withCast)?.castAvailable, true)
+    assert.equal(await readFile(join(dateDirectory, `${castless}.json`), 'utf8'), sidecar(castless))
+    assert.equal(await readFile(join(dateDirectory, `${withCast}.json`), 'utf8'), sidecar(withCast))
+  } finally {
+    await rm(home, { force: true, recursive: true })
+  }
+})
+
 test('a cast-less JSON with an unusable cast path, or beside a directory named like a cast, is untouched (#1036)', async () => {
   const home = await mkdtemp(join(tmpdir(), 'terminay-recording-not-sidecars-'))
   const root = join(home, 'recordings')
@@ -300,9 +332,15 @@ test('a cast-less JSON with an unusable cast path, or beside a directory named l
     ['escaping.json', { version: 2, recordingId: id(3), relativeCastPath: '../outside.cast', recordingState: 'recording' }],
     ['not-a-cast.json', { version: 2, recordingId: id(4), relativeCastPath: 'notes.txt', recordingState: 'recording' }],
     ['folder.json', { name: 'beside a folder named folder.cast', recordingState: 'recording' }],
+    ['link.json', { name: 'beside a symlink named link.cast', recordingState: 'recording' }],
+    ['nul.json', { version: 2, recordingId: id(5), relativeCastPath: 'a\u0000b.cast', recordingState: 'recording' }],
+    ['bad-id.json', { version: 2, recordingId: '../escape', relativeCastPath: 'x.cast', recordingState: 'recording' }],
+    ['old-version.json', { version: 1, recordingId: id(6), relativeCastPath: 'y.cast', recordingState: 'recording' }],
   ]
   try {
     await mkdir(join(root, 'folder.cast'), { recursive: true })
+    await writeFile(join(home, 'elsewhere.cast'), '')
+    await symlink(join(home, 'elsewhere.cast'), join(root, 'link.cast'))
     for (const [name, value] of candidates) {
       const text = `${JSON.stringify(value, null, 2)}\n`
       files.set(join(root, name), text)

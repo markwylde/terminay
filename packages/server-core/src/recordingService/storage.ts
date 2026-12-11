@@ -4,6 +4,7 @@ import {
 	closeSync,
 	existsSync,
 	fsyncSync,
+	lstatSync,
 	mkdirSync,
 	openSync,
 	readdirSync,
@@ -118,16 +119,38 @@ function validDate(value: unknown, fallback: string): string {
 }
 
 /** A sidecar that identifies itself without its cast: a metadata version,
- * a recording id, and a relative cast path (`normalizeMetadata` then checks
- * the id pattern and that the path is a `.cast` inside the root). */
-function isCompleteCastlessSidecar(value: Record<string, unknown>): boolean {
-	return (
-		(value.version === 2 || value.version === 3) &&
-		typeof value.recordingId === 'string' &&
-		typeof value.relativeCastPath === 'string' &&
-		value.relativeCastPath !== '' &&
-		!path.isAbsolute(value.relativeCastPath)
-	);
+ * an opaque recording id, and a relative `.cast` path inside the root. */
+function isCompleteCastlessSidecar(
+	value: Record<string, unknown>,
+	root: string,
+): boolean {
+	if (value.version !== 2 && value.version !== 3) return false;
+	if (
+		typeof value.recordingId !== 'string' ||
+		!RECORDING_ID_PATTERN.test(value.recordingId)
+	)
+		return false;
+	const relative = value.relativeCastPath;
+	if (
+		typeof relative !== 'string' ||
+		relative === '' ||
+		relative.includes('\0') ||
+		path.isAbsolute(relative) ||
+		!relative.endsWith('.cast')
+	)
+		return false;
+	const resolvedRoot = path.resolve(root);
+	const candidate = path.resolve(resolvedRoot, relative);
+	return candidate !== resolvedRoot && isWithin(resolvedRoot, candidate);
+}
+
+/** A directory or symlink named `<id>.cast` is not a recording's cast. */
+function isRegularFile(filePath: string): boolean {
+	try {
+		return lstatSync(filePath).isFile();
+	} catch {
+		return false;
+	}
 }
 
 function normalizeMetadata(
@@ -536,7 +559,10 @@ export class NodeRecordingStorage implements RecordingStorage {
 					);
 					// Without its cast, a .json is a recording only when it is a
 					// complete sidecar; any other file under the root is not one (#1036).
-					if (!existsSync(castPath) && isCompleteCastlessSidecar(parsed)) {
+					if (
+						!isRegularFile(castPath) &&
+						isCompleteCastlessSidecar(parsed, root)
+					) {
 						const metadata = normalizeMetadata(
 							parsed,
 							root,
