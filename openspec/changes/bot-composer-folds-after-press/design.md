@@ -14,8 +14,8 @@
    - `preventDefault` on `pointerdown` outside the composer to keep focus: breaks focusing other inputs and text selection.
    - Reserving the open height while folded: wastes space the fold exists to give back.
    - Folding without layout shift (overlaying the transcript): a larger visual change than the issue asks for.
-2. **Track presses with capture-phase listeners on the composer's window.** While a composer is mounted it tracks the set of pressed `pointerId`s: added on `pointerdown`, removed on that pointer's `pointerup` or `pointercancel`, and cleared on the window's own `blur`, `dragend` or `contextmenu`, or a `pointermove` with no buttons held. These run before any element handler or the focus change. Element `blur` events also reach a capturing window listener, so only a `blur` whose target is the window ends a press. A set, not a flag, keeps a second finger lifting from ending the first finger's press. After the press ends, the fold still waits one task, so the `click` from that same release is dispatched first.
-3. **A lost release does not strand the box open.** Cancellation, the window losing focus, a native drag ending, a context menu, or the next pointer movement with nothing pressed all end the press. A deferred fold is cancelled when the composer unmounts.
+2. **Defer only for the press that caused the blur.** A capture-phase `pointerdown` listener on the window notes the pointer whose press began in the current task, and forgets it in the next. Blur from a press happens in that same task, so a fold requested then waits for that one pointer; a fold requested any other way (Tab, a script moving focus) runs in the next task as before, whatever else is held. No set of held pointers is kept, so a release that went missing earlier cannot hold back a later fold, and a second button or finger pressed meanwhile neither ends nor extends the wait. After the press ends, the fold still waits one task, so the `click` from that same release is dispatched first.
+3. **A lost release does not strand the box open.** The press ends on that pointer's `pointerup` or `pointercancel`, a `pointermove` of it with no buttons held (a release over a frame), the window's own `blur` (capture also sees element blurs, which are ignored), or `dragend`; failing all of those, after five seconds. A deferred fold is cancelled when the composer unmounts, and a newer press replaces an older one's wait.
 4. **Presses inside frames are out of reach.** A press inside a frame (such as the bot banner) never reaches the parent window, so the composer folds at once as before; the banner sits above the chat, so that fold moves nothing under such a press.
 
 ## Boundaries
@@ -25,4 +25,4 @@ Renderer-only, inside the bot chat composer. No preload, IPC, server, or project
 ## Risks / Trade-offs
 
 - [The composer stays open slightly longer after a press] → only until the release, which is when the user expects the result of the press anyway.
-- [A release the window never sees, such as one over a frame] → the press ends on the next pointer movement with nothing pressed, or any of the other ends in decision 3.
+- [A release the window never sees, such as one over a frame] → the press ends on the next pointer movement with nothing pressed, any other end in decision 3, or the five-second cap.

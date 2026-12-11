@@ -4,8 +4,8 @@
 
 ## 2. Fix
 
-- [x] 2.1 `BotComposer`: track pressed pointers with capture-phase listeners on the composer's window and run the blur fold after any press under way has ended, then one more task — verified by the test in 1.1 passing
-- [x] 2.2 End a press on `pointerup`/`pointercancel` of that pointer, the window's own `blur`, `dragend`, `contextmenu`, or a `pointermove` with no buttons; cancel a pending fold on unmount — verified by the tests in 2.3
+- [x] 2.1 `useAfterPress` (used by `BotComposer`'s blur): note the pointer whose press began in the current task, and defer the fold only for that pointer's press, then one more task — verified by the test in 1.1 passing
+- [x] 2.2 End the press on that pointer's `pointerup`/`pointercancel` or buttonless `pointermove`, the window's own `blur`, `dragend`, or a five-second cap; cancel a pending fold on unmount — verified by the tests in 2.3
 - [x] 2.3 Tests in the same file: a held press on the last reply above a thread's open reply box does not move it and the box folds after release; a cancelled press folds the box; Tab out of an open box folds it at once — verified by `timeout 400 node --test --test-force-exit --test-timeout=120000 --test-name-pattern="pressing a reply bar|cancelled press|Tab out" scripts/bots-ui.test.mjs`
 - [x] 2.4 `e2e/bots.spec.ts`: the @mention case opens its thread with a 150 ms held click while the composer is open — verified by 3.3
 

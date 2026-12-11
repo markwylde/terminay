@@ -1,88 +1,92 @@
-/** Defers work until a pointer press under way has ended (#1091).
+/** Defers work until the pointer press that caused it has ended (#1091).
  *
  * A press outside a focused control blurs it on the way down. Anything that
  * blur changes in the layout then lands while the pointer is still down, and
  * the release can end up over something else, so the click goes to neither.
- * Work run through `afterPress` waits for the press to end, and the click it
- * makes, before it runs. */
+ * Work run through `afterPress` from inside such a blur waits for that press
+ * to end, and the click it makes, before it runs. Work started any other way,
+ * such as by Tab, runs in the next task as before. */
 
 import { useCallback, useEffect, useRef } from 'react';
 
-type Press = {
-	/** Pointers pressed in the window now. */
-	readonly pointers: Set<number>;
-	/** Work waiting for them all to come up. */
-	readonly waiting: Set<() => void>;
-};
+/** The longest a press may hold work back, should its end never arrive. */
+const MAX_PRESS_MS = 5_000;
 
-/** Returns `afterPress(then)`: runs `then` in a later task, after any pointer
- * press in the window has ended, so that press's click is dispatched first.
- * Work still waiting when the component unmounts is dropped. */
+/** Returns `afterPress(then)`: runs `then` in a later task, after the pointer
+ * press that began in this same task (if any) has ended, so that press's
+ * click is dispatched first. Work still waiting when the component unmounts
+ * is dropped. */
 export function useAfterPress(): (then: () => void) => void {
-	const press = useRef<Press>({ pointers: new Set(), waiting: new Set() });
+	/** The pointer whose press began in the current task: blur from a press
+	 * happens in its `pointerdown`'s task, after the event is dispatched. */
+	const starting = useRef<number | undefined>(undefined);
+	const stop = useRef<() => void>(() => {});
 	const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
-	const later = useCallback((then: () => void) => {
+	const later = useCallback((then: () => void, ms = 0) => {
 		const timer = setTimeout(() => {
 			timers.current.delete(timer);
 			then();
-		});
+		}, ms);
 		timers.current.add(timer);
+		return timer;
 	}, []);
 	useEffect(() => {
-		const { pointers, waiting } = press.current;
 		const timerSet = timers.current;
-		const settle = () => {
-			if (pointers.size) return;
-			const due = [...waiting];
-			waiting.clear();
-			for (const then of due) later(then);
+		const down = (event: PointerEvent) => {
+			starting.current = event.pointerId;
+			later(() => {
+				if (starting.current === event.pointerId) starting.current = undefined;
+			});
 		};
-		const end = () => {
-			pointers.clear();
-			settle();
-		};
-		const down = (event: PointerEvent) => pointers.add(event.pointerId);
-		const up = (event: PointerEvent) => {
-			pointers.delete(event.pointerId);
-			settle();
-		};
-		// A release the window never sees (over a frame, say) ends at the next
-		// movement with nothing held.
-		const move = (event: PointerEvent) => {
-			if (event.buttons === 0 && pointers.has(event.pointerId)) {
-				pointers.delete(event.pointerId);
-				settle();
-			}
-		};
-		// Capture sees every element's blur; only the window's own ends a press.
-		const blur = (event: FocusEvent) => {
-			if (event.target === window) end();
-		};
-		const listeners = [
-			['pointerdown', down],
-			['pointerup', up],
-			['pointercancel', up],
-			['pointermove', move],
-			['blur', blur],
-			['dragend', end],
-			['contextmenu', end],
-		] as const;
-		for (const [type, listener] of listeners)
-			window.addEventListener(type, listener as EventListener, true);
+		window.addEventListener('pointerdown', down, true);
 		return () => {
-			for (const [type, listener] of listeners)
-				window.removeEventListener(type, listener as EventListener, true);
-			waiting.clear();
-			pointers.clear();
+			window.removeEventListener('pointerdown', down, true);
+			stop.current();
 			for (const timer of timerSet) clearTimeout(timer);
 			timerSet.clear();
 		};
 	}, [later]);
 	return useCallback(
 		(then: () => void) => {
-			const { pointers, waiting } = press.current;
-			if (pointers.size) waiting.add(then);
-			else later(then);
+			const pointer = starting.current;
+			if (pointer === undefined) {
+				later(then);
+				return;
+			}
+			// One press at a time: a newer one replaces whatever an older one held.
+			stop.current();
+			const ended = (event: Event) => {
+				if (event.type === 'blur') return event.target === window;
+				if (event.type === 'dragend') return true;
+				const press = event as PointerEvent;
+				if (press.pointerId !== pointer) return false;
+				// A release the window never sees (over a frame, say) shows as the
+				// next movement with nothing held.
+				return press.type !== 'pointermove' || press.buttons === 0;
+			};
+			const types = [
+				'pointerup',
+				'pointercancel',
+				'pointermove',
+				'blur',
+				'dragend',
+			] as const;
+			const finish = () => {
+				stop.current();
+				later(then);
+			};
+			const listener = (event: Event) => {
+				if (ended(event)) finish();
+			};
+			for (const type of types) window.addEventListener(type, listener, true);
+			const cap = later(finish, MAX_PRESS_MS);
+			stop.current = () => {
+				for (const type of types)
+					window.removeEventListener(type, listener, true);
+				clearTimeout(cap);
+				timers.current.delete(cap);
+				stop.current = () => {};
+			};
 		},
 		[later],
 	);
