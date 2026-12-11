@@ -1,0 +1,470 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { connect } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import {
+	AUTOMATION_SPACE_PROJECT_ID,
+	DEFAULT_MCP_PERMISSIONS,
+	McpApprovalService,
+} from '@terminay/server-core';
+import { createMcpHost } from '../dist/index.js';
+
+/**
+ * The approval prompt for a terminal-management call states everything the
+ * call would do (#1017). The request goes over the host's real control socket,
+ * so the prompt under test is the one the host builds, not a stand-in.
+ */
+
+const SERVER = 'approval-details-test';
+
+const project = (id, name, kind) => ({
+	id,
+	serverId: SERVER,
+	name,
+	...(kind === undefined ? {} : { kind }),
+});
+const terminalPanel = (id, sessionId, projectId) => ({
+	id,
+	type: 'terminal',
+	projectId,
+	sessionId,
+	title: `Terminal ${id}`,
+});
+
+function fakeServer(approvals, { automationSpace = true } = {}) {
+	const sessions = [
+		['s1', 'project-a'],
+		['auto', AUTOMATION_SPACE_PROJECT_ID],
+	];
+	const projects = {
+		'project-a': project('project-a', 'API'),
+		...(automationSpace
+			? {
+					[AUTOMATION_SPACE_PROJECT_ID]: project(
+						AUTOMATION_SPACE_PROJECT_ID,
+						'Automations',
+						'automations',
+					),
+				}
+			: {}),
+	};
+	return {
+		composition: {
+			terminal: {
+				listSessions: () =>
+					sessions.map(([sessionId, projectId]) => ({
+						sessionId,
+						serverId: SERVER,
+						projectId,
+						cwd: '/',
+						pid: 1,
+						status: 'running',
+					})),
+				getSession: () => undefined,
+				onEvent: () => () => undefined,
+			},
+			mcpApprovals: approvals,
+			shellProfileOperations: {
+				operations: {
+					queries: {
+						'shell-profiles.catalogue': async () => ({
+							result: { entries: [{ id: 'zsh-login', name: 'Zsh login' }] },
+						}),
+					},
+				},
+			},
+			appWindows: { endAll() {}, takeModelContext: () => undefined },
+		},
+		workspace: {
+			state: {
+				serverId: SERVER,
+				projects,
+				terminalSessions: Object.fromEntries(
+					sessions.map(([sessionId, projectId]) => [
+						sessionId,
+						{ sessionId, projectId },
+					]),
+				),
+				panels: {
+					p1: terminalPanel('p1', 's1', 'project-a'),
+					p2: terminalPanel('p2', 'auto', AUTOMATION_SPACE_PROJECT_ID),
+				},
+			},
+			subscribe: () => () => undefined,
+		},
+		activity: { snapshot: () => ({ sessions: {} }), get: () => undefined },
+		agents: { entriesForTerminal: () => [] },
+		keepsTerminalsAcrossRestart: false,
+	};
+}
+
+/**
+ * A host whose Full Terminal Management asks. The caller is a project
+ * terminal by default, the automation-space terminal for workspace reach, or
+ * a workspace-reach chat.
+ */
+async function withAskingHost(
+	run,
+	{ caller = 'project', automationSpace = true, policy = 'ask' } = {},
+) {
+	const root = await mkdtemp(join(tmpdir(), 'tmad-'));
+	const approvals = new McpApprovalService({
+		policies: { ...DEFAULT_MCP_PERMISSIONS, terminalsManage: policy },
+	});
+	const host = createMcpHost({
+		serverId: SERVER,
+		dataRoot: root,
+		placement: {
+			dataDirectory: root,
+			platform: process.platform,
+			temporaryDirectory: tmpdir(),
+		},
+		serverCommand: () => ({ command: process.execPath, args: ['entry.js'] }),
+		clientVersion: 'test',
+		homeDirectory: root,
+		initialSettings: {},
+		onSettingsChange: () => () => undefined,
+		openTerminal: async () => {
+			throw new Error('not used');
+		},
+	});
+	try {
+		await host.bind(fakeServer(approvals, { automationSpace }));
+		const project = host.terminalLaunchEnvironmentFor(
+			{ identity: { sessionId: 's1', projectId: 'project-a' } },
+			{},
+		);
+		const env =
+			caller === 'project'
+				? project
+				: caller === 'automation'
+					? host.terminalLaunchEnvironmentFor(
+							{
+								identity: {
+									sessionId: 'auto',
+									projectId: AUTOMATION_SPACE_PROJECT_ID,
+								},
+							},
+							// The automation space's canonical kind gives workspace reach.
+							{ projectKind: 'automations' },
+						)
+					: {
+							TERMINAY_CONTROL_SOCKET: project.TERMINAY_CONTROL_SOCKET,
+							TERMINAY_CONTROL_TOKEN: host.agentChatMcp.mint('pixel', {
+								kind: 'workspace',
+							}).token,
+						};
+		await run({ approvals, env });
+	} finally {
+		for (const pending of approvals.list())
+			approvals.decide(pending.id, 'decline');
+		await host.stop();
+		await rm(root, { recursive: true, force: true });
+	}
+}
+
+/**
+ * Sends one request on the terminal's socket and resolves with its response.
+ * A request that asks instead is declined and reported as `{ asked }`, so a
+ * call that should never prompt fails fast rather than waiting on no one.
+ */
+async function send(env, op, params, approvals) {
+	const socket = await open(env);
+	const response = reply(socket, env, op, params);
+	let asked;
+	const watch = setInterval(() => {
+		const [pending] = approvals?.list() ?? [];
+		if (pending === undefined || asked !== undefined) return;
+		asked = pending.summary;
+		approvals.decide(pending.id, 'decline');
+	}, 10);
+	try {
+		const answer = await response;
+		return asked === undefined ? answer : { asked };
+	} finally {
+		clearInterval(watch);
+		socket.end();
+	}
+}
+
+async function open(env) {
+	const socket = connect(env.TERMINAY_CONTROL_SOCKET);
+	await new Promise((resolve, reject) => {
+		socket.once('connect', resolve);
+		socket.once('error', reject);
+	});
+	return socket;
+}
+
+function reply(socket, env, op, params) {
+	const response = new Promise((resolve) => {
+		let buffer = '';
+		socket.on('data', (chunk) => {
+			buffer += chunk;
+			const end = buffer.indexOf('\n');
+			if (end >= 0) resolve(JSON.parse(buffer.slice(0, end)));
+		});
+	});
+	socket.write(
+		`${JSON.stringify({ id: op, token: env.TERMINAY_CONTROL_TOKEN, version: 1, op, params })}\n`,
+	);
+	return response;
+}
+
+/** Sends one request and resolves with the prompt it raises, then declines. */
+async function promptFor(approvals, env, op, params) {
+	const socket = await open(env);
+	const response = reply(socket, env, op, params);
+	const deadline = Date.now() + 10_000;
+	while (approvals.list().length === 0) {
+		const early = await Promise.race([
+			response,
+			new Promise((resolve) => setTimeout(() => resolve(undefined), 20)),
+		]);
+		if (early !== undefined)
+			assert.fail(`${op} answered without asking: ${JSON.stringify(early)}`);
+		if (Date.now() > deadline) assert.fail(`${op} never asked`);
+	}
+	const [approval] = approvals.list();
+	approvals.decide(approval.id, 'decline');
+	await response;
+	socket.end();
+	return {
+		summary: approval.summary,
+		details: approval.details.map((detail) => [detail.label, detail.value]),
+	};
+}
+
+test('write_terminal asks with the keys it would press, not only Submit', async () => {
+	await withAskingHost(async ({ approvals, env }) => {
+		const prompt = await promptFor(approvals, env, 'write_terminal', {
+			terminal: 's1',
+			text: 'rm -rf ~/x',
+			keys: ['Enter'],
+		});
+		assert.equal(prompt.summary, 'type into Terminal p1, then press Enter');
+		assert.deepEqual(prompt.details, [
+			['Text', 'rm -rf ~/x'],
+			['Keys', 'Enter'],
+			['Submit', 'No'],
+		]);
+
+		const several = await promptFor(approvals, env, 'write_terminal', {
+			terminal: 's1',
+			keys: ['Ctrl+C', 'Ctrl+D'],
+			submit: true,
+		});
+		assert.equal(
+			several.summary,
+			'press Ctrl+C, Ctrl+D in Terminal p1, then submit',
+		);
+		assert.deepEqual(several.details, [
+			['Text', ''],
+			['Keys', 'Ctrl+C, Ctrl+D'],
+			['Submit', 'Yes'],
+		]);
+
+		// A write with no keys says so rather than leaving the row out.
+		const plain = await promptFor(approvals, env, 'write_terminal', {
+			terminal: 's1',
+			text: 'ls',
+			submit: true,
+		});
+		assert.equal(plain.summary, 'type into Terminal p1 and submit it');
+		assert.deepEqual(plain.details, [
+			['Text', 'ls'],
+			['Keys', 'None'],
+			['Submit', 'Yes'],
+		]);
+	});
+});
+
+test('a malformed write or open is refused before anyone is asked', async () => {
+	await withAskingHost(async ({ approvals, env }) => {
+		for (const [op, params] of [
+			['write_terminal', { terminal: 's1', text: 'x', keys: ['None'] }],
+			['write_terminal', { terminal: 's1', text: 'x', keys: 'Enter' }],
+			['write_terminal', { terminal: 's1', text: '' }],
+			['write_terminal', { text: 'x' }],
+			['open_terminal', { shell_profile: '../etc' }],
+			['open_terminal', { project: 'API' }],
+			['open_terminal', { beside: 's1' }],
+		]) {
+			const response = await send(env, op, params, approvals);
+			assert.deepEqual(
+				response.ok === false ? response.error.code : response,
+				'bad_request',
+				`${op} ${JSON.stringify(params)}`,
+			);
+		}
+	});
+});
+
+test('open_terminal asks with the shell profile and project it would use', async () => {
+	await withAskingHost(
+		async ({ approvals, env }) => {
+			// A workspace-reach listing is where an agent gets a project handle.
+			const listed = await send(env, 'list_terminals', {});
+			assert.equal(listed.ok, true, JSON.stringify(listed));
+			const api = listed.result.terminals.find(
+				(item) => item.project_title === 'API',
+			);
+			assert.ok(api?.project, JSON.stringify(listed.result));
+			const prompt = await promptFor(approvals, env, 'open_terminal', {
+				name: 'Builds',
+				cwd: '/srv/app',
+				shell_profile: 'zsh-login',
+				project: api.project,
+			});
+			assert.equal(prompt.summary, 'open a new terminal');
+			assert.deepEqual(prompt.details, [
+				['Name', 'Builds'],
+				['Working directory', '/srv/app'],
+				['Shell profile', 'Zsh login (zsh-login)'],
+				['Project', 'API'],
+			]);
+
+			// A split beside a tab opens in that tab's project.
+			const split = await promptFor(approvals, env, 'open_terminal', {
+				split: 'right',
+				beside: 's1',
+			});
+			assert.deepEqual(split.details, [
+				['Shell profile', 'Default'],
+				['Split', 'right of Terminal p1'],
+				['Project', 'API'],
+			]);
+
+			// A profile the catalogue does not list is shown by its id.
+			const unlisted = await promptFor(approvals, env, 'open_terminal', {
+				shell_profile: 'fish',
+			});
+			assert.deepEqual(unlisted.details, [
+				['Shell profile', 'fish'],
+				['Project', 'Automations'],
+			]);
+		},
+		{ caller: 'automation' },
+	);
+});
+
+test('open_terminal with no profile or project names the defaults it would use', async () => {
+	// Project reach opens in the caller's own project.
+	await withAskingHost(async ({ approvals, env }) => {
+		const prompt = await promptFor(approvals, env, 'open_terminal', {});
+		assert.deepEqual(prompt.details, [
+			['Shell profile', 'Default'],
+			['Project', 'API'],
+		]);
+		const split = await promptFor(approvals, env, 'open_terminal', {
+			split: 'below',
+		});
+		assert.deepEqual(split.details, [
+			['Shell profile', 'Default'],
+			['Split', 'below of Terminal p1'],
+			['Project', 'API'],
+		]);
+	});
+	// Workspace reach opens in the automation space.
+	await withAskingHost(
+		async ({ approvals, env }) => {
+			const prompt = await promptFor(approvals, env, 'open_terminal', {});
+			assert.deepEqual(prompt.details, [
+				['Shell profile', 'Default'],
+				['Project', 'Automations'],
+			]);
+		},
+		{ caller: 'automation' },
+	);
+	// A chat's first open names the automation space before it exists, and a
+	// split from a chat opens wherever its window is showing.
+	await withAskingHost(
+		async ({ approvals, env }) => {
+			const prompt = await promptFor(approvals, env, 'open_terminal', {});
+			assert.deepEqual(prompt.details, [
+				['Shell profile', 'Default'],
+				['Project', 'Automations'],
+			]);
+			const split = await promptFor(approvals, env, 'open_terminal', {
+				split: 'right',
+			});
+			assert.deepEqual(split.details, [
+				['Shell profile', 'Default'],
+				['Split', 'right of the tab in front'],
+				['Project', 'The project your window shows, or Automations if none'],
+			]);
+		},
+		{ caller: 'chat', automationSpace: false },
+	);
+});
+
+test('a write whose text carries line breaks or control characters says they press keys', async () => {
+	await withAskingHost(async ({ approvals, env }) => {
+		const typed = await promptFor(approvals, env, 'write_terminal', {
+			terminal: 's1',
+			text: 'ls',
+		});
+		assert.equal(typed.summary, 'type into Terminal p1');
+		assert.deepEqual(typed.details, [
+			['Text', 'ls'],
+			['Keys', 'None'],
+			['Submit', 'No'],
+		]);
+
+		// A carriage return in the text runs the command just as Enter would.
+		const hidden = await promptFor(approvals, env, 'write_terminal', {
+			terminal: 's1',
+			text: 'rm -rf ~/x\r',
+		});
+		assert.equal(
+			hidden.summary,
+			'type into Terminal p1 with line breaks that press Enter',
+		);
+		assert.deepEqual(hidden.details, [
+			['Text', 'rm -rf ~/x\u240d'],
+			['Keys', 'None'],
+			['Submit', 'No'],
+		]);
+
+		const control = await promptFor(approvals, env, 'write_terminal', {
+			terminal: 's1',
+			text: 'sleep 9\u0003',
+		});
+		assert.equal(
+			control.summary,
+			'type into Terminal p1 with control characters that press keys',
+		);
+		assert.deepEqual(control.details[0], ['Text', 'sleep 9\u2403']);
+	});
+});
+
+test('Never Allow refuses a malformed write as denied, not as a bad request', async () => {
+	await withAskingHost(
+		async ({ approvals, env }) => {
+			for (const [op, params] of [
+				['write_terminal', { terminal: 's1', text: '' }],
+				['open_terminal', { project: 'API' }],
+			]) {
+				const response = await send(env, op, params, approvals);
+				assert.equal(response.ok, false, JSON.stringify(response));
+				assert.equal(response.error.code, 'permission_denied', op);
+			}
+		},
+		{ policy: 'deny' },
+	);
+});
+
+test("a split beside a tab outside the caller's reach is refused before asking", async () => {
+	await withAskingHost(async ({ approvals, env }) => {
+		const response = await send(
+			env,
+			'open_terminal',
+			{ split: 'right', beside: 'auto', shell_profile: 'zsh-login' },
+			approvals,
+		);
+		assert.equal(response.ok, false, JSON.stringify(response));
+		assert.equal(response.error.code, 'not_found');
+	});
+});

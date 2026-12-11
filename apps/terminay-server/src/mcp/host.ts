@@ -17,6 +17,7 @@ import { dirname, join } from 'node:path';
 import { type JsonValue, protocolError } from '@terminay/protocol';
 import {
 	type AgentStatusService,
+	AUTOMATION_SPACE_NAME,
 	AUTOMATION_SPACE_PROJECT_ID,
 	type AutomationSubject,
 	commandPasteInput,
@@ -29,6 +30,7 @@ import {
 	nodeTerminalLaunchPathAuthority,
 	RootFolderBrowser,
 	SETTINGS_OPERATIONS,
+	SHELL_PROFILE_OPERATIONS,
 	type ServerCoreComposition,
 	SUBMIT_INPUT,
 	TERMINAL_KEYS,
@@ -1689,6 +1691,206 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 		}
 	}
 
+	/**
+	 * A terminal write's prompt, in the order its input is written: the text,
+	 * each named key, then the submit. The summary names the keys and the
+	 * submit too, since the details start collapsed (#1017). The dispatcher has
+	 * already validated these parameters.
+	 */
+	function describeTerminalWrite(
+		params: Readonly<Record<string, unknown>>,
+		target: string,
+	): Pick<McpApprovalDescription, 'summary' | 'details'> {
+		const body = typeof params.text === 'string' ? params.text : '';
+		const keys = Array.isArray(params.keys)
+			? params.keys.filter((key): key is string => typeof key === 'string')
+			: [];
+		const submit = params.submit === true;
+		const pressed = keys.join(', ');
+		// Text is written exactly, so a line break in it presses Enter and
+		// another control character presses its key. Say so, and show them.
+		const breaks = /[\r\n]/.test(body);
+		const controls = [...body].some(
+			(character) => character !== '\r' && isShownControl(character),
+		);
+		const within = breaks
+			? ' with line breaks that press Enter'
+			: controls
+				? ' with control characters that press keys'
+				: '';
+		const summary =
+			body !== ''
+				? `type into ${target}${within}${keys.length > 0 ? `, then press ${pressed}` : ''}${submit ? ' and submit it' : ''}`
+				: keys.length > 0
+					? `press ${pressed} in ${target}${submit ? ', then submit' : ''}`
+					: `submit the input in ${target}`;
+		return {
+			summary,
+			details: [
+				{ label: 'Text', value: visibleControls(body), code: true },
+				{ label: 'Keys', value: keys.length > 0 ? pressed : 'None' },
+				{ label: 'Submit', value: submit ? 'Yes' : 'No' },
+			],
+		};
+	}
+
+	/** Text as it would act: a carriage return and each other control
+	 * character except a line feed or tab shown by its control picture. */
+	function visibleControls(text: string): string {
+		return [...text]
+			.map((character) =>
+				!isShownControl(character)
+					? character
+					: character === '\u007f'
+						? '\u2421'
+						: String.fromCharCode(0x2400 + character.charCodeAt(0)),
+			)
+			.join('');
+	}
+
+	/** A C0 control or DEL, other than the line feed and tab a reader sees. */
+	function isShownControl(character: string): boolean {
+		const code = character.charCodeAt(0);
+		return (code < 0x20 && code !== 0x0a && code !== 0x09) || code === 0x7f;
+	}
+
+	/**
+	 * An open-terminal prompt: what it is called, where it starts, which shell
+	 * profile it runs, where a split places it, and the project it opens in as
+	 * the dispatcher and `resolveOpenTerminalProject` would resolve it. Names
+	 * are looked up only within the caller's reach.
+	 */
+	async function describeOpenTerminal(
+		params: Readonly<Record<string, unknown>>,
+		context: ControlRequestContext,
+	): Promise<Pick<McpApprovalDescription, 'summary' | 'details'>> {
+		const state = requireMcpServer().workspace.state;
+		const workspaceReach = reachOf(context) === 'workspace';
+		const split = typeof params.split === 'string' ? params.split : undefined;
+		const named = typeof params.project === 'string' ? params.project : undefined;
+		// The tab a split opens beside, refused first as the dispatcher's anchor
+		// refuses it: a tab the server knows outside the caller's reach. A tab
+		// only a client knows is passed through by name.
+		const besideRef =
+			typeof params.beside === 'string' ? params.beside : undefined;
+		const besideTab =
+			besideRef === undefined
+				? undefined
+				: (state.terminalSessions?.[besideRef] ?? state.panels?.[besideRef]);
+		if (besideTab !== undefined && !mcpReaches(context, besideTab.projectId))
+			throw new ControlEndpointError('not_found', 'That tab was not found.');
+		// As the anchor decides: a caller with a terminal session splits beside
+		// itself; a chat or bot splits beside whatever its client shows.
+		const callerSession = state.terminalSessions?.[context.terminalSessionId];
+		const anchorProject =
+			besideRef !== undefined ? besideTab?.projectId : callerSession?.projectId;
+		const besideTitle =
+			besideRef !== undefined
+				? besideTab === undefined
+					? besideRef
+					: (mcpTerminalTitle(
+							'sessionId' in besideTab && typeof besideTab.sessionId === 'string'
+								? besideTab.sessionId
+								: besideRef,
+							besideTab.projectId,
+						) ??
+						state.panels?.[besideRef]?.title ??
+						besideRef)
+				: callerSession !== undefined
+					? (mcpTerminalTitle(context.terminalSessionId, callerSession.projectId) ??
+						'this terminal')
+					: 'the tab in front';
+		// Where it opens: a named project; with project reach, the caller's; for
+		// a workspace-reach split, the anchor's project, or the client's front
+		// project when only the client knows it; otherwise the automation space.
+		const clientDecides =
+			workspaceReach &&
+			named === undefined &&
+			split !== undefined &&
+			besideRef === undefined &&
+			callerSession === undefined;
+		let projectName: string;
+		if (clientDecides) {
+			// Where no reachable project is in front, it opens in the space.
+			projectName = `The project your window shows, or ${
+				Object.values(state.projects).find(isAutomationSpace)?.name ??
+				AUTOMATION_SPACE_NAME
+			} if none`;
+		} else {
+			const anchored =
+				workspaceReach &&
+				named === undefined &&
+				split !== undefined &&
+				anchorProject !== undefined
+					? mcpProjectHandles.handleFor(anchorProject)
+					: undefined;
+			// Raises the refusal the handler would: a handle outside reach, a
+			// handle from project reach, or the automation space at its cap.
+			const projectId = resolveOpenTerminalProject({
+				context,
+				codec: mcpProjectHandles,
+				state,
+				project: named ?? anchored,
+				liveTerminals: (id) =>
+					requireMcpServer()
+						.list()
+						.filter(
+							(entry) => entry.projectId === id && entry.status === 'running',
+						).length,
+			});
+			// A chat's first open creates the automation space only once allowed.
+			projectName =
+				state.projects[projectId]?.name ??
+				(workspaceReach && named === undefined
+					? AUTOMATION_SPACE_NAME
+					: projectId);
+		}
+		const profile =
+			typeof params.shell_profile === 'string' ? params.shell_profile : undefined;
+		return {
+			summary: 'open a new terminal',
+			details: [
+				...(typeof params.name === 'string'
+					? [{ label: 'Name', value: params.name }]
+					: []),
+				...(typeof params.cwd === 'string'
+					? [{ label: 'Working directory', value: params.cwd, code: true }]
+					: []),
+				{
+					label: 'Shell profile',
+					value:
+						profile === undefined
+							? 'Default'
+							: await shellProfileName(profile, context.signal),
+				},
+				...(split === undefined
+					? []
+					: [{ label: 'Split', value: `${split} of ${besideTitle}` }]),
+				{ label: 'Project', value: projectName },
+			],
+		};
+	}
+
+	/** A shell profile by its name and id, or by its id when it cannot be read. */
+	async function shellProfileName(
+		id: string,
+		signal: AbortSignal,
+	): Promise<string> {
+		try {
+			const catalogue = (await runMcpRegistryQuery(
+				requireMcpComposition('shellProfileOperations').operations,
+				SHELL_PROFILE_OPERATIONS.catalogue,
+				{},
+				signal,
+			)) as { entries?: readonly { id?: unknown; name?: unknown }[] };
+			const found = catalogue.entries?.find((entry) => entry.id === id);
+			const name = typeof found?.name === 'string' ? found.name.trim() : '';
+			return name === '' ? id : `${name} (${id})`;
+		} catch {
+			return id;
+		}
+	}
+
 	/** Plain words and full details for one MCP request's approval prompt. */
 	async function describeMcpOperation(
 		op: ControlOperation,
@@ -1788,25 +1990,9 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 					],
 				};
 			case 'write_terminal':
-				return {
-					summary: `type into ${targetTitle()}`,
-					details: [
-						{ label: 'Text', value: text(params.text), code: true },
-						{ label: 'Submit', value: params.submit === true ? 'Yes' : 'No' },
-					],
-				};
+				return describeTerminalWrite(params, targetTitle());
 			case 'open_terminal':
-				return {
-					summary: 'open a new terminal',
-					details: [
-						...(typeof params.name === 'string'
-							? [{ label: 'Name', value: params.name }]
-							: []),
-						...(typeof params.cwd === 'string'
-							? [{ label: 'Working directory', value: params.cwd }]
-							: []),
-					],
-				};
+				return describeOpenTerminal(params, context);
 			case 'close_terminal':
 				return { summary: `close ${targetTitle()}`, details: [] };
 			case 'focus_terminal':

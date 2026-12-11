@@ -72,6 +72,9 @@ export function createMcpPermissionGate(
 					: undefined;
 			let description: McpApprovalDescription | undefined;
 			if (policy === 'ask') {
+				// Nobody is asked to allow a request its handler would refuse.
+				const invalid = request.validate?.();
+				if (invalid !== undefined) return invalid;
 				const described = await options.describe(request);
 				if ('ok' in described) return described;
 				description = described;

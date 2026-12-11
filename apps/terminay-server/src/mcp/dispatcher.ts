@@ -252,6 +252,17 @@ export interface ServerControlHandlers {
 	 * operation is available.
 	 */
 	readonly operationAvailable?: (op: ControlOperation) => boolean;
+	/**
+	 * Refuse a malformed request before anyone is asked to allow it, so an
+	 * approval prompt only ever describes parameters that were validated. The
+	 * permission gate calls it only when it would ask: Never Allow still
+	 * refuses with `permission_denied`, and Always Allow leaves the handler's
+	 * own parse to refuse.
+	 */
+	readonly validateBeforeAsking?: (
+		op: ControlOperation,
+		params: Record<string, unknown>,
+	) => ControlFailure | undefined;
 	readonly closeTab?: (
 		params: Record<string, unknown>,
 		context: ControlRequestContext,
@@ -445,6 +456,8 @@ export interface ControlPermissionGate {
 		readonly group: McpPermissionGroup;
 		readonly params: Readonly<Record<string, unknown>>;
 		readonly context: ControlRequestContext;
+		/** Refuses a malformed request; the gate calls it only before asking. */
+		readonly validate?: () => ControlFailure | undefined;
 	}): Promise<ControlFailure | undefined> | ControlFailure | undefined;
 }
 
@@ -1050,11 +1063,15 @@ export function createServerControlDispatcher(
 		const retained = deepFreeze(structuredClone(params));
 		const group = CONTROL_PERMISSION_GROUPS[request.op];
 		if (group !== undefined && options.permissions !== undefined) {
+			const validate = options.handlers.validateBeforeAsking;
 			const refusal = await options.permissions.authorize({
 				op: request.op,
 				group,
 				params: retained,
 				context,
+				...(validate === undefined
+					? {}
+					: { validate: () => validate(request.op, retained) }),
 			});
 			if (refusal !== undefined) return refusal;
 			if (context.signal.aborted) return cancelledResult();
@@ -1314,6 +1331,19 @@ export function createTerminalControlAdapter(
 	};
 	const handlers: ServerControlHandlers = {
 		operationAvailable: (op) => op !== 'open_desktop' || desktopOffered(),
+		// A terminal write or open is described in full in its approval, so it
+		// is parsed before anyone is asked.
+		validateBeforeAsking: (op, params) => {
+			const parsed =
+				op === 'write_terminal'
+					? parseWriteTerminal(params, maxTextBytes)
+					: op === 'open_terminal'
+						? parseOpenTerminal(params)
+						: undefined;
+			return parsed !== undefined && isControlFailure(parsed)
+				? parsed
+				: undefined;
+		},
 		...(options.adapter.getMcpCapabilities === undefined
 			? {}
 			: {
