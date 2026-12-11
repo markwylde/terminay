@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { deriveUiBundleId } from "@terminay/server-core";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -451,6 +451,26 @@ test("a held data root tells the operator that a server is running on it", () =>
   assert.doesNotMatch(unrecorded, /ps -p/);
 });
 
+/**
+ * Lease holders still running. Each leads its own process group, which is
+ * killed when this process exits or is signalled, so a test abandoned before
+ * its `finally` cannot leave one running.
+ */
+const leaseHolders = new Set();
+function endLeaseHolders() {
+  for (const holder of leaseHolders) {
+    try { process.kill(-holder.pid, "SIGKILL"); } catch { /* the group is already empty */ }
+  }
+  leaseHolders.clear();
+}
+process.once("exit", endLeaseHolders);
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.once(signal, () => {
+    endLeaseHolders();
+    process.kill(process.pid, signal);
+  });
+}
+
 /** A separate process that takes the data root and holds it until it is killed. */
 async function holdDataRoot(root) {
   const holder = spawn(
@@ -464,8 +484,15 @@ async function holdDataRoot(root) {
        setInterval(() => undefined, 1 << 30);`,
       root,
     ],
-    { stdio: ["ignore", "pipe", "inherit"] },
+    { detached: true, stdio: ["ignore", "pipe", "inherit"] },
   );
+  if (holder.pid !== undefined) {
+    leaseHolders.add(holder);
+    holder.once("exit", () => {
+      // The holder is gone: its group may already be reused, so never signal it.
+      leaseHolders.delete(holder);
+    });
+  }
   await once(holder.stdout, "data");
   return holder;
 }
@@ -532,6 +559,22 @@ test("a corrupt workspace with no good copy stops the server, naming the store a
     assert.equal(result.stderr.includes(root), false);
     // Nothing on disk changed: the operator decides.
     assert.deepEqual(await readFile(join(root, "workspace.v3.json")), zeros);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("an invalid workload memory throttle stops the server before it claims anything", async () => {
+  const root = await mkdtemp(join(tmpdir(), "terminay-memory-high-"));
+  try {
+    const result = spawnSync(
+      process.execPath,
+      [fileURLToPath(new URL("../dist/cli.js", import.meta.url)), "start", "--data-root", root, "--project-root", root],
+      { encoding: "utf8", timeout: 20_000, env: { ...process.env, TERMINAY_SESSIONS_MEMORY_HIGH: "lots" } },
+    );
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /^Terminay server did not start: TERMINAY_SESSIONS_MEMORY_HIGH="lots" is not valid: use a percentage of memory such as 70%, a size such as 8G \(K, M, G or T\), or max\n$/);
+    assert.deepEqual(await readdir(root), [], "nothing was claimed or written");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

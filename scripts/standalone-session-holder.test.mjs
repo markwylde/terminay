@@ -124,15 +124,74 @@ function endSessions(dataRoot) {
 	});
 }
 
+/**
+ * What these tests started and must not leave running: each server's process
+ * group, and the data roots whose session holders they started. The shared
+ * fixture cannot start these servers: it ends a server's group as soon as the
+ * server exits, and one test here needs the server's other children to exit on
+ * their own after it is killed. So each server leads a group of its own, and
+ * whatever is still running is ended after each test and, whatever happens,
+ * when this process exits or is signalled.
+ */
+const serverGroups = new Set();
+const holderRoots = new Set();
+
+function endHolders(dataRoot) {
+	let records = [];
+	try {
+		records = readHolderRecords(dataRoot);
+	} catch {
+		/* no records left to read */
+	}
+	for (const record of records) {
+		try { process.kill(record.pid, 'SIGKILL'); } catch { /* already gone */ }
+	}
+}
+
+function endServerGroups() {
+	for (const pid of serverGroups) {
+		try { process.kill(-pid, 'SIGKILL'); } catch { /* the group is already empty */ }
+	}
+	serverGroups.clear();
+}
+
+/** End every server group and holder still running, and remove the root. */
+function endEverything(dataRoot) {
+	endServerGroups();
+	// A server desktop, where the host starts one, is ended the way an
+	// uninstall ends it; it would otherwise outlive the test.
+	endSessions(dataRoot);
+	endHolders(dataRoot);
+	holderRoots.delete(dataRoot);
+	rmSync(dataRoot, { recursive: true, force: true });
+}
+
+process.once('exit', () => {
+	endServerGroups();
+	for (const dataRoot of holderRoots) endHolders(dataRoot);
+});
+for (const signal of ['SIGINT', 'SIGTERM']) {
+	process.once(signal, () => {
+		endServerGroups();
+		for (const dataRoot of holderRoots) endHolders(dataRoot);
+		process.kill(process.pid, signal);
+	});
+}
+
 async function startServer(dataRoot) {
+	holderRoots.add(dataRoot);
 	const child = spawn(
 		process.execPath,
 		[cli, '--server-id', 'holder-smoke', '--data-root', dataRoot, '--endpoint', 'loopback'],
 		{
+			// Its own process group, so it and anything it leaves in it can be
+			// ended together.
+			detached: true,
 			env: { ...process.env, TERMINAY_SESSION_HOLDER: '1', TERMINAY_SERVER_VERSION: '1.2.3' },
 			stdio: ['ignore', 'pipe', 'pipe'],
 		},
 	);
+	if (child.pid !== undefined) serverGroups.add(child.pid);
 	let stdout = '';
 	let stderr = '';
 	child.stdout.setEncoding('utf8').on('data', (chunk) => { stdout += chunk; });
@@ -181,13 +240,7 @@ test('a standalone server restarts onto the terminal it already had', { skip }, 
 	let server;
 	t.after(async () => {
 		server?.child.kill('SIGKILL');
-		// A server desktop, where the host starts one, is ended the way an
-		// uninstall ends it; it would otherwise outlive the test.
-		endSessions(dataRoot);
-		for (const record of readHolderRecords(dataRoot)) {
-			try { process.kill(record.pid, 'SIGKILL'); } catch { /* already gone */ }
-		}
-		rmSync(dataRoot, { recursive: true, force: true });
+		endEverything(dataRoot);
 	});
 
 	// First start: a new data root is seeded with one terminal, held outside
@@ -280,13 +333,7 @@ test('end-sessions refuses to take terminals away from a running server', { skip
 	let server;
 	t.after(async () => {
 		server?.child.kill('SIGKILL');
-		// A server desktop, where the host starts one, is ended the way an
-		// uninstall ends it; it would otherwise outlive the test.
-		endSessions(dataRoot);
-		for (const record of readHolderRecords(dataRoot)) {
-			try { process.kill(record.pid, 'SIGKILL'); } catch { /* already gone */ }
-		}
-		rmSync(dataRoot, { recursive: true, force: true });
+		endEverything(dataRoot);
 	});
 	server = await startServer(dataRoot);
 	const [holder] = readHolderRecords(dataRoot);
@@ -319,13 +366,7 @@ test('a killed server leaves nothing behind but the session holder and its shell
 	let server;
 	t.after(async () => {
 		server?.child.kill('SIGKILL');
-		// A server desktop, where the host starts one, is ended the way an
-		// uninstall ends it; it would otherwise outlive the test.
-		endSessions(dataRoot);
-		for (const record of readHolderRecords(dataRoot)) {
-			try { process.kill(record.pid, 'SIGKILL'); } catch { /* already gone */ }
-		}
-		rmSync(dataRoot, { recursive: true, force: true });
+		endEverything(dataRoot);
 	});
 	server = await startServer(dataRoot);
 	const [holder] = readHolderRecords(dataRoot);

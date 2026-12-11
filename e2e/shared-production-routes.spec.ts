@@ -11,7 +11,7 @@ let fixture: SharedWebShellFixture;
 test.describe.configure({ mode: 'default' });
 
 test.beforeAll(async () => {
-	fixture = await startSharedWebShellFixture();
+	fixture = await startSharedWebShellFixture({ pages: ['/e2e/fixtures/shared-production-routes.html'] });
 });
 test.afterAll(async () => {
 	await fixture.close();

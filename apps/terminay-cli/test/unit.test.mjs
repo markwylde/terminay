@@ -12,7 +12,10 @@ import {
 	renderUpgradeServiceUnit,
 	unitForRelease,
 	unitMatchesRelease,
+	unitSafetyMessages,
+	withServerIsolation,
 	withUnitKillMode,
+	withUnitSafety,
 } from '../dist/unit.js';
 
 const configuration = {
@@ -54,6 +57,11 @@ Restart=on-failure
 RestartSec=5s
 KillSignal=SIGTERM
 KillMode=process
+OOMPolicy=continue
+OOMScoreAdjust=-500
+Delegate=cpu memory pids
+DelegateSubgroup=server
+CPUWeight=1000
 TimeoutStopSec=15s
 NoNewPrivileges=true
 StandardOutput=journal
@@ -86,7 +94,9 @@ test('an older unit gains the kill mode once, and a kill mode already chosen sta
 		layout: installLayout('system'),
 		runAs: 'terminay',
 		workingDirectory: '/var/lib/terminay',
-	}).replace('KillMode=process\n', '');
+	})
+		.replace('KillMode=process\n', '')
+		.replace(/^(OOM|Delegate|CPUWeight).*\n/gmu, '');
 	assert.doesNotMatch(older, /^KillMode=/mu);
 
 	const repaired = withUnitKillMode(older);
@@ -111,6 +121,78 @@ test('an older unit gains the kill mode once, and a kill mode already chosen sta
 		withUnitKillMode('[Service]\nExecStart=/bin/true\n'),
 		'[Service]\nExecStart=/bin/true\n',
 	);
+});
+
+const ISOLATION_SYSTEM = [
+	'OOMPolicy=continue',
+	'OOMScoreAdjust=-500',
+	'Delegate=cpu memory pids',
+	'DelegateSubgroup=server',
+	'CPUWeight=1000',
+];
+
+function olderUnit(scope = 'system') {
+	return renderUnit({
+		sharedTmpSafe: true,
+		layout: scope === 'system' ? installLayout('system') : installLayout('user', '/home/ada'),
+		runAs: scope === 'system' ? 'terminay' : 'ada',
+		workingDirectory: '/var/lib/terminay',
+	}).replace(/^(OOM|Delegate|CPUWeight).*\n/gmu, '');
+}
+
+test('a unit keeps the server apart from its terminals, and a user unit does not lower its score', () => {
+	const system = renderUnit({
+		sharedTmpSafe: true,
+		layout: installLayout('system'),
+		runAs: 'terminay',
+		workingDirectory: '/var/lib/terminay',
+	});
+	assert.match(system, new RegExp(`^KillMode=process\n${ISOLATION_SYSTEM.join('\n')}$`, 'mu'));
+	const user = renderUnit({
+		sharedTmpSafe: true,
+		layout: installLayout('user', '/home/ada'),
+		runAs: 'ada',
+		workingDirectory: '/home/ada',
+	});
+	assert.doesNotMatch(user, /^OOMScoreAdjust=/mu, "a user's manager cannot lower it");
+	for (const line of ISOLATION_SYSTEM.filter((entry) => !entry.startsWith('OOMScoreAdjust')))
+		assert.equal(user.split('\n').filter((entry) => entry === line).length, 1, line);
+});
+
+test('an older unit gains each missing isolation directive once, and an operator value stands', () => {
+	const older = olderUnit();
+	assert.doesNotMatch(older, /^OOMPolicy=/mu);
+	const repaired = withServerIsolation(older, 'system');
+	assert.match(repaired, new RegExp(`^KillMode=process\n${ISOLATION_SYSTEM.join('\n')}\nTimeoutStopSec=15s$`, 'mu'));
+	assert.equal(withServerIsolation(repaired, 'system'), repaired, 'repairing twice changes nothing');
+
+	const chosen = older.replace('KillMode=process', 'KillMode=process\nOOMPolicy=stop\nCPUWeight=200');
+	const kept = withServerIsolation(chosen, 'system');
+	assert.match(kept, /^OOMPolicy=stop$/mu);
+	assert.match(kept, /^CPUWeight=200$/mu);
+	assert.equal(kept.match(/^OOMPolicy=/gmu).length, 1);
+	assert.equal(kept.match(/^CPUWeight=/gmu).length, 1);
+	assert.match(kept, /^Delegate=cpu memory pids$/mu);
+
+	assert.doesNotMatch(withServerIsolation(olderUnit('user'), 'user'), /^OOMScoreAdjust=/mu);
+	// Delegation turned off by the operator gets no subgroup to contradict it.
+	const undelegated = withServerIsolation(older.replace('KillMode=process', 'KillMode=process\nDelegate=no'), 'system');
+	assert.doesNotMatch(undelegated, /^DelegateSubgroup=/mu);
+	assert.match(undelegated, /^OOMPolicy=continue$/mu);
+	// No kill mode to anchor on: nothing is guessed.
+	assert.equal(withServerIsolation('[Service]\nExecStart=/bin/true\n', 'system'), '[Service]\nExecStart=/bin/true\n');
+});
+
+test('the unit safety repair adds the kill mode first, then the isolation, and says what it did', () => {
+	const oldest = olderUnit().replace('KillMode=process\n', '');
+	const repair = withUnitSafety(oldest, 'system');
+	assert.deepEqual([repair.killMode, repair.isolation], [true, true]);
+	assert.match(repair.unit, new RegExp(`^KillSignal=SIGTERM\nKillMode=process\n${ISOLATION_SYSTEM.join('\n')}$`, 'mu'));
+	assert.equal(unitSafetyMessages(repair).length, 2);
+	const current = withUnitSafety(repair.unit, 'system');
+	assert.deepEqual(current, { unit: repair.unit, killMode: false, isolation: false });
+	assert.deepEqual(unitSafetyMessages(current), []);
+	assert.match(unitSafetyMessages(withUnitSafety(olderUnit(), 'system')).join('\n'), /out of memory/u);
 });
 
 test('the user unit runs as its owner and never sets User=', () => {
@@ -436,7 +518,7 @@ test('a unit is changed only when its PrivateTmp does not match the release', ()
 	assert.equal(unitForRelease(spelled, true), shared);
 });
 
-test('the runbook unit agrees with the generated one about /tmp and the kill mode', async () => {
+test('the runbook unit agrees with the generated one about /tmp, the kill mode and isolation', async () => {
 	const runbook = await readFile(
 		resolve(
 			new URL('../../..', import.meta.url).pathname,
@@ -448,4 +530,6 @@ test('the runbook unit agrees with the generated one about /tmp and the kill mod
 	assert.ok(listing, 'the runbook shows a unit');
 	assert.match(listing, /^KillMode=process$/mu);
 	assert.doesNotMatch(listing, /^PrivateTmp=/mu);
+	for (const line of ISOLATION_SYSTEM)
+		assert.match(listing, new RegExp(`^${line}$`, 'mu'), line);
 });

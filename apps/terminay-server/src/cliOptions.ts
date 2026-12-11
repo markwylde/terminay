@@ -346,6 +346,9 @@ export function formatServerHelp(): string {
 		'  --status           print redacted runtime configuration',
 		'  --version          print the server version',
 		'  mcp                run the headless MCP stdio adapter (requires inherited control environment)',
+		'',
+		'Environment:',
+		'  TERMINAY_SESSIONS_MEMORY_HIGH  Linux, under a delegated systemd unit: memory.high for terminals and other workload, as a percentage of available memory (70%), a size (12G), or max; default 80%',
 	].join('\n')}\n`;
 }
 

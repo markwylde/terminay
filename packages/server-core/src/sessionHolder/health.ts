@@ -1,5 +1,6 @@
 import { mkdtemp, readFile, readlink, rmdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { holderPlacement } from '../serviceCgroup/index.js';
 
 /**
  * Whether a session holder's environment can still serve new terminals
@@ -13,6 +14,12 @@ import { join } from 'node:path';
  * extra process while a broken one costs every new terminal.
  */
 
+/**
+ * Where a holder is in the server's control groups (ADR-0194): a server with a
+ * delegated group gives new sessions only to holders in `holders/`.
+ */
+export type HolderPlacement = 'ok' | 'outside' | 'unknown';
+
 /** One temporary directory, as seen by the process that would use it. */
 export type TemporaryPathHealth = 'ok' | 'missing' | 'unwritable' | 'unknown';
 
@@ -23,6 +30,11 @@ export interface HolderHealthFacts {
 	readonly tmp: TemporaryPathHealth;
 	/** The holder's `TMPDIR`, or `/tmp` again when it has none. */
 	readonly tmpdir: TemporaryPathHealth;
+	/**
+	 * Whether the holder is in `holders/` when this server has a delegated
+	 * control group (ADR-0194). Absent where nothing checks it.
+	 */
+	readonly placement?: HolderPlacement;
 }
 
 /** This server's own view of the same two paths. */
@@ -38,6 +50,8 @@ export interface HealthProbeHost {
 	/** Whether a directory exists and a file can be made in it. */
 	readonly probeDirectory: (path: string) => Promise<TemporaryPathHealth>;
 	readonly env: Readonly<Record<string, string | undefined>>;
+	/** Where the holder is in the server's control groups, when checked. */
+	readonly placement?: (pid: number) => HolderPlacement;
 }
 
 function errorCode(error: unknown): string | undefined {
@@ -80,6 +94,7 @@ export const nodeHealthProbeHost: HealthProbeHost = {
 	readFile: (path) => readFile(path),
 	probeDirectory: probeTemporaryDirectory,
 	env: process.env,
+	placement: (pid) => holderPlacement(pid),
 };
 
 function temporaryDirectoryOf(value: string | undefined): string {
@@ -126,7 +141,18 @@ export async function checkHolderHealth(
 	} catch {
 		tmpdir = 'unknown';
 	}
-	return Object.freeze({ sameNamespace, tmp, tmpdir });
+	let placement: HolderPlacement | undefined;
+	try {
+		placement = host.placement?.(pid);
+	} catch {
+		placement = 'unknown';
+	}
+	return Object.freeze({
+		sameNamespace,
+		tmp,
+		tmpdir,
+		...(placement === undefined ? {} : { placement }),
+	});
 }
 
 /** This server's own `/tmp` and `TMPDIR`. Never throws. */
@@ -149,7 +175,10 @@ export async function checkOwnHealth(
 /** Only a holder whose every fact is good may take new sessions. */
 export function holderIsHealthy(facts: HolderHealthFacts): boolean {
 	return (
-		facts.sameNamespace === 'yes' && facts.tmp === 'ok' && facts.tmpdir === 'ok'
+		facts.sameNamespace === 'yes' &&
+		facts.tmp === 'ok' &&
+		facts.tmpdir === 'ok' &&
+		(facts.placement === undefined || facts.placement === 'ok')
 	);
 }
 

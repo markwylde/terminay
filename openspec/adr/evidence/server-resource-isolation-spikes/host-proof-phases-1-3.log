@@ -1,0 +1,77 @@
+
+### systemd systemd 257 (257.13-1~deb13u1)
+
+### Phase 1: a unit as an older release wrote it
+1782271 /system.slice/terminay-oom-proof.service unreachable(session holder refused the connection: busy)
+holder 1782271 cgroup=/system.slice/terminay-oom-proof.service score=0
+shell   cgroup=gone score=gone
+OOMPolicy=stop
+Delegate=no
+
+### Phase 2: the unit repaired with the isolation directives and restarted
+OOMPolicy=continue
+Delegate=yes
+DelegateSubgroup=server
+CPUWeight=1000
+ActiveState=active
+No journal files were opened due to insufficient permissions.
+server 1782632 cgroup=/system.slice/terminay-oom-proof.service/server score=-500
+old holder 1782271 alive=yes cgroup=/system.slice/terminay-oom-proof.service/adopted
+old shell   alive=yes cgroup=gone
+subtree_control: cpu memory pids
+server/cpu.weight=1000
+holders/cpu.weight=1000
+workload/cpu.weight=100
+workload/memory.high=1717985280 (2G*80%=1717986918)
+adopted
+cpuset.cpus
+cpuset.cpus.effective
+cpuset.cpus.exclusive
+cpuset.cpus.exclusive.effective
+cpuset.cpus.partition
+cpuset.mems
+cpuset.mems.effective
+holders
+server
+workload
+
+### Phase 3: a fresh data root under the isolated unit
+1784032 /system.slice/terminay-oom-proof.service/holders unreachable(session holder refused the connection: busy)
+server 1783744 cgroup=/system.slice/terminay-oom-proof.service/server score=-500
+holder 1784032 cgroup=/system.slice/terminay-oom-proof.service/holders score=-500
+shell   cgroup=gone score=gone exe=
+adopted/ from phase 2 still holds: 1782028 1782040 1782104 1782118 1782119 1782134 1782135 1782136 1782137 1782139 1782145 1782155 1782162 1782178 1782231 1782271 1782312 
+
+### Phase 4: a memory hog in a terminal, throttled by memory.high
+file:///var/lib/terminay/Documents/Projects/terminay/.claude/worktrees/server-oom-isolation/packages/server-core/dist/sessionHolder/client.js:126
+                        fail(new SessionHolderRefusedError(message.reason, message.versions));
+                             ^
+
+SessionHolderRefusedError: session holder refused the connection: busy
+    at Socket.<anonymous> (file:///var/lib/terminay/Documents/Projects/terminay/.claude/worktrees/server-oom-isolation/packages/server-core/dist/sessionHolder/client.js:126:30)
+    at Socket.emit (node:events:509:28)
+    at addChunk (node:internal/streams/readable:563:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:514:3)
+    at Readable.push (node:internal/streams/readable:394:5)
+    at Pipe.onStreamRead (node:internal/stream_base_commons:189:23) {
+  reason: 'busy',
+  versions: undefined
+}
+
+Node.js v24.15.0
+hog  cgroup=gone score=gone
+hog alive=yes
+workload memory.current=128937984 high=1717985280
+high 0
+oom 0
+oom_kill 0
+server active=active main=1783744
+
+### Phase 5: throttle lifted, the unit's MemoryMax=2G is reached
+hog alive=yes
+oom 0
+oom_kill 0
+server active=active main=1783744 (was 1783744)
+holder 1784032 alive=yes; shell  alive=yes
+No journal files were opened due to insufficient permissions.
+1784032 /system.slice/terminay-oom-proof.service/holders unreachable(session holder refused the connection: busy)

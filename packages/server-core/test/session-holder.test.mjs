@@ -702,3 +702,68 @@ test("a holder that outlived its server starts a new terminal with the display e
   assert.deepEqual(pty.children[0].options.env, { A: "1" });
   assert.deepEqual(pty.children[1].options.env, env);
 });
+
+test("with delegated session groups, the shell starts through the wrapper and its group is released on exit", async (t) => {
+  const calls = [];
+  const sessionCgroups = {
+    spawnCommand(sessionId, file, args) {
+      calls.push(["spawn", sessionId]);
+      return { file: "/bin/sh", args: ["-c", "wrapper", "terminay-session", `/cg/sessions/${sessionId}`, file, ...args] };
+    },
+    release(sessionId) { calls.push(["release", sessionId]); },
+    sweep(live) { calls.push(["sweep", [...live]]); },
+  };
+  const { holder, pty } = await startHolder(t, { sessionCgroups });
+  assert.deepEqual(calls, [["sweep", []]], "groups left by gone holders are swept at start");
+  const client = await SessionHolderClient.connect(recordOf(holder));
+  const { record, stream } = await client.spawn(spawnRequest("s1"));
+  const child = pty.children[0];
+  assert.equal(record.pid, child.pid);
+  assert.deepEqual([child.file, child.args], ["/bin/sh", ["-c", "wrapper", "terminay-session", "/cg/sessions/s1", "/bin/zsh", "-l"]]);
+  // The session still reports the shell it was asked for.
+  const [listed] = await client.list();
+  assert.equal(listed.shellPath, "/bin/zsh");
+  const seen = collect(stream);
+  child.emitExit({ exitCode: 0 });
+  await until(() => seen.exits.length === 1);
+  assert.deepEqual(calls.slice(1), [["spawn", "s1"], ["release", "s1"]]);
+  await client.close();
+});
+
+test("a session's group is released however it ends, and the wrapper is never reported as foreground", async (t) => {
+  const released = [];
+  const sessionCgroups = {
+    spawnCommand(sessionId, file, args) {
+      return { file: "/bin/sh", args: ["-c", "wrapper", "terminay-session", `/cg/sessions/${sessionId}`, file, ...args] };
+    },
+    release(sessionId) { released.push(sessionId); },
+    sweep() {},
+  };
+  const { holder, pty } = await startHolder(t, { sessionCgroups });
+  const client = await SessionHolderClient.connect(recordOf(holder));
+  await client.spawn(spawnRequest("ended"));
+  await client.spawn(spawnRequest("all-1"));
+  await client.spawn(spawnRequest("all-2"));
+  // node-pty falls back to the file it spawned when the TTY names nothing.
+  // No such process, so its foreground group is unknown and the shell assumed.
+  pty.children[0].pid = 2 ** 30;
+  pty.children[0].process = "/bin/sh";
+  assert.equal(await client.foreground("ended"), "/bin/zsh");
+  pty.children[0].process = "vim";
+  assert.equal(await client.foreground("ended"), "vim");
+
+  await client.end("ended");
+  await until(() => released.includes("ended"));
+  await client.endAll();
+  await until(() => released.length === 3);
+  assert.deepEqual([...released].sort(), ["all-1", "all-2", "ended"]);
+  await client.close();
+});
+
+test("without session groups, the shell is spawned directly", async (t) => {
+  const { holder, pty } = await startHolder(t);
+  const client = await SessionHolderClient.connect(recordOf(holder));
+  await client.spawn(spawnRequest("s1"));
+  assert.deepEqual([pty.children[0].file, pty.children[0].args], ["/bin/zsh", ["-l"]]);
+  await client.close();
+});

@@ -43,7 +43,8 @@ import {
 	unitForRelease,
 	unitMatchesRelease,
 	withEnvironmentValue,
-	withUnitKillMode,
+	unitSafetyMessages,
+	withUnitSafety,
 } from '../unit.js';
 import { describeFailures, serverFailed, verifyUsable } from '../usable.js';
 import { verifyArchive } from '../verify.js';
@@ -190,15 +191,18 @@ async function repairUnitInPlace(
 	dependencies: UpgradeDependencies,
 ): Promise<void> {
 	const { layout, record, systemd, write } = context;
-	await writeFile(layout.unitPath, unitForRelease(unit, sharedTmpSafe), {
+	const safety = withUnitSafety(unit, layout.scope);
+	await writeFile(layout.unitPath, unitForRelease(safety.unit, sharedTmpSafe), {
 		mode: 0o644,
 	});
 	await systemd.daemonReload();
-	write(
-		sharedTmpSafe
-			? 'Updated the service unit so terminals keep a working /tmp across restarts.'
-			: 'Updated the service unit to give this release a private /tmp.',
-	);
+	for (const message of unitSafetyMessages(safety)) write(message);
+	if (!unitMatchesRelease(safety.unit, sharedTmpSafe))
+		write(
+			sharedTmpSafe
+				? 'Updated the service unit so terminals keep a working /tmp across restarts.'
+				: 'Updated the service unit to give this release a private /tmp.',
+		);
 	await systemd.restart();
 	// Not an upgrade, so no upgrade outcome is written: the server sees the
 	// repair for itself, by starting with the host's /tmp.
@@ -220,7 +224,12 @@ export async function runUpgrade(
 	// repaired even when there is nothing to upgrade to.
 	const unit = await readFile(context.layout.unitPath, 'utf8').catch(() => '');
 	const activeSafe = await activeReleaseSharesTmp(context.layout);
-	const repair = unit !== '' && !unitMatchesRelease(unit, activeSafe);
+	// So is one without the kill mode or the isolation directives (ADR-0194):
+	// the server asks for exactly this when an older CLI upgraded it.
+	const repair =
+		unit !== '' &&
+		(!unitMatchesRelease(unit, activeSafe) ||
+			withUnitSafety(unit, context.layout.scope).unit !== unit);
 	const progress = { switched: false };
 	const { record } = context;
 	const run = await UpgradeRun.begin({
@@ -461,14 +470,15 @@ async function upgradeRelease(
 	// A unit written before terminal sessions outlived the server stops its
 	// whole control group, which would end every shell on this very upgrade.
 	// It is repaired before the stop, so the stop already honours it.
+	// Nor may one terminal running out of memory stop the server (ADR-0194).
+	// Rollback keeps both: an older release runs unchanged under them.
 	const unitBefore = await readFile(layout.unitPath, 'utf8').catch(() => '');
-	const unitAfter = withUnitKillMode(unitBefore);
+	const safety = withUnitSafety(unitBefore, layout.scope);
+	const unitAfter = safety.unit;
 	if (unitAfter !== unitBefore) {
 		await writeFile(layout.unitPath, unitAfter, { mode: 0o644 });
 		await systemd.daemonReload();
-		write(
-			'Updated the service unit so terminals keep running across restarts.',
-		);
+		for (const message of unitSafetyMessages(safety)) write(message);
 	}
 	progress.switched = true;
 	await systemd.stop();

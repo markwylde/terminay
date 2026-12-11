@@ -1,0 +1,58 @@
++ cat /proc/self/cgroup
+0::/system.slice/terminay-oom-spike.service/server
+++ cut -d: -f3 /proc/self/cgroup
++ CG=/sys/fs/cgroup/system.slice/terminay-oom-spike.service/server
+++ dirname /sys/fs/cgroup/system.slice/terminay-oom-spike.service/server
++ ROOT=/sys/fs/cgroup/system.slice/terminay-oom-spike.service
++ ls -l /sys/fs/cgroup/system.slice/terminay-oom-spike.service
++ grep -E 'cgroup.procs|cgroup.subtree_control|cgroup.threads|memory.max|memory.oom.group'
+-rw-r--r-- 1 terminay terminay 0 Dec 10 21:44 cgroup.procs
+-rw-r--r-- 1 terminay terminay 0 Dec 10 21:44 cgroup.subtree_control
+-rw-r--r-- 1 terminay terminay 0 Dec 10 21:44 cgroup.threads
+-rw-r--r-- 1 root     root     0 Dec 10 21:44 memory.max
+-rw-r--r-- 1 terminay terminay 0 Dec 10 21:44 memory.oom.group
++ cat /proc/self/oom_score_adj
+-500
++ nice
+-5
++ cat /sys/fs/cgroup/system.slice/terminay-oom-spike.service/cgroup.controllers /sys/fs/cgroup/system.slice/terminay-oom-spike.service/cgroup.subtree_control
+cpuset cpu io memory hugetlb pids rdma misc
++ echo '+cpu +memory +pids'
++ echo SUBTREE_OK
+SUBTREE_OK
++ mkdir -p /sys/fs/cgroup/system.slice/terminay-oom-spike.service/sessions
++ echo '+cpu +memory +pids'
++ echo SESS_SUBTREE_OK
+SESS_SUBTREE_OK
++ echo 50
++ echo WEIGHT_OK
+WEIGHT_OK
++ echo 1000
++ echo SERVER_WEIGHT_OK
+SERVER_WEIGHT_OK
++ mkdir -p /sys/fs/cgroup/system.slice/terminay-oom-spike.service/sessions/s1
++ echo 1
++ echo OOMGROUP_OK
+OOMGROUP_OK
++ echo 64M
++ echo MAX_OK
+MAX_OK
++ bash -c 'echo $$ > /sys/fs/cgroup/system.slice/terminay-oom-spike.service/sessions/s1/cgroup.procs && echo MOVED; cat /proc/self/cgroup; echo 0 > /proc/self/oom_score_adj && cat /proc/self/oom_score_adj; renice -n 0 -p $$; echo -600 > /proc/self/oom_score_adj || echo LOWER_DENIED; exec python3 -c "x=bytearray(512*1024*1024); print(\"ALLOC_SURVIVED\")"'
+MOVED
+0::/system.slice/terminay-oom-spike.service/sessions/s1
+0
+1135096 (process ID) old priority -5, new priority 0
+bash: line 1: echo: write error: Permission denied
+LOWER_DENIED
+/tmp/claude-999/s/137452328913/scratchpad/spike/main.sh: line 18: 1135096 Killed                  bash -c 'echo $$ > '"$ROOT"'/sessions/s1/cgroup.procs && echo MOVED; cat /proc/self/cgroup; echo 0 > /proc/self/oom_score_adj && cat /proc/self/oom_score_adj; renice -n 0 -p $$; echo -600 > /proc/self/oom_score_adj || echo LOWER_DENIED; exec python3 -c "x=bytearray(512*1024*1024); print(\"ALLOC_SURVIVED\")"'
++ echo 'hog exit=137'
+hog exit=137
++ cat /sys/fs/cgroup/system.slice/terminay-oom-spike.service/sessions/s1/memory.events
+low 0
+high 0
+max 21
+oom 1
+oom_kill 2
+oom_group_kill 1
++ echo SERVER_STILL_ALIVE
+SERVER_STILL_ALIVE

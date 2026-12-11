@@ -21,6 +21,15 @@ import {
 import { ForgeSourceChild } from './forgeSourceChild.js';
 import { TerminalLauncherChild } from './terminalLauncherChild.js';
 import { WorktreeInsightChild } from './worktreeInsightChild.js';
+import { joinWorkloadGroup, resetOwnOomScore } from '../serviceCgroup/index.js';
+
+// Extensions, and the language servers and agent programs they start, are
+// workload: before loading any of them this process leaves the server's
+// control group for workload/extensions and gives up the server's protection
+// from the out-of-memory killer, so everything it starts inherits both
+// (ADR-0194). Each does nothing on a host without it.
+joinWorkloadGroup('extensions');
+resetOwnOomScore();
 
 const MAX_MESSAGE_BYTES = 256 * 1024;
 /** How long a dying child waits for its fatal report to reach the host. */

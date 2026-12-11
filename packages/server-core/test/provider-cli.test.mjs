@@ -604,3 +604,33 @@ test('a cancellation after the CLI exited does not replace its result', async (t
 	assert.equal(outcome.error, undefined, `unexpected error: ${outcome.error}`);
 	assert.match(outcome.value, /Finished title/);
 });
+
+test('a provider CLI does not keep the server\'s out-of-memory protection', async (t) => {
+	if (process.platform !== 'linux') return t.skip('Linux only');
+	const { readFileSync, writeFileSync } = await import('node:fs');
+	// Stand in for a protected server: a score children would inherit. Raising
+	// it needs no privilege, and lowering back to where it started is allowed.
+	const before = readFileSync('/proc/self/oom_score_adj', 'utf8').trim();
+	// A runner its supervisor started above 0 cannot go back to 0.
+	if (Number(before) > 0) return t.skip("this runner's score cannot be lowered to 0");
+	writeFileSync('/proc/self/oom_score_adj', '100');
+	t.after(() => writeFileSync('/proc/self/oom_score_adj', before));
+	const adapters = createServerAiProviderAdapters({
+		cwd: process.cwd(),
+		environment: {},
+		commands: {
+			codex: command(
+				"setTimeout(() => process.stdout.write('score ' + require('fs').readFileSync('/proc/self/oom_score_adj', 'utf8').trim()), 300)",
+			),
+		},
+	});
+	const seen = await adapters.codex.generate({
+		provider: 'codex',
+		model: 'fast',
+		target: 'title',
+		context: context(),
+		signal: new AbortController().signal,
+		maxOutputBytes: 1024,
+	});
+	assert.equal(seen, 'score 0');
+});

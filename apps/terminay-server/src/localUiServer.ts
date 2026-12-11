@@ -799,6 +799,18 @@ export class LocalUiServer {
 		else response.end();
 	}
 
+	/** A room-state check that cannot answer, or answers anything but `true`,
+	 * refuses the pairing token. */
+	private authTokenAvailable(): boolean {
+		const check = this.options.authTokenAvailable;
+		if (check === undefined) return true;
+		try {
+			return check() === true;
+		} catch {
+			return false;
+		}
+	}
+
 	/** The pairing token is accepted only from a loopback peer; device tickets
 	 * from any peer, because only an approved device is issued one. */
 	private async matchesToken(
@@ -813,7 +825,7 @@ export class LocalUiServer {
 		)
 			return (
 				isLoopbackPeerAddress(peerAddress) &&
-				(this.options.authTokenAvailable?.() ?? true) &&
+				this.authTokenAvailable() &&
 				(this.options.authTokenExpiresAt === undefined ||
 					this.options.authTokenExpiresAt > Date.now())
 			);

@@ -48,6 +48,37 @@ test("node-pty retains output and exit emitted before TerminalService attaches",
   assert.deepEqual(exits, [{ exitCode: 7, signal: 9 }]);
 });
 
+test("node-pty starts a shell through its session placement, never reports the wrapper as foreground, and releases its group on exit", () => {
+  const scheduler = createScheduler();
+  const child = createChild();
+  // No such process: its foreground group is unknown, so the shell is assumed.
+  child.pid = 2 ** 30;
+  const spawned = [];
+  const calls = [];
+  const sessionCgroups = {
+    spawnCommand(sessionId, file, args) {
+      calls.push(["spawn", sessionId]);
+      return { file: "/bin/sh", args: ["-c", "wrapper", "terminay-session", `/cg/${sessionId}`, file, ...args] };
+    },
+    release(sessionId) { calls.push(["release", sessionId]); },
+    sweep() {},
+  };
+  const factory = createNodePtyFactory(
+    { spawn: (file, args) => { spawned.push([file, args]); return child; } },
+    { foregroundPolling: scheduler, sessionCgroups },
+  );
+  const process = factory.spawn({ sessionId: "s-1", shellPath: "/bin/zsh", shell: "/bin/zsh", args: ["-l"], cwd: "/tmp", cols: 80, rows: 24 });
+  assert.deepEqual(spawned, [["/bin/sh", ["-c", "wrapper", "terminay-session", "/cg/s-1", "/bin/zsh", "-l"]]]);
+  const events = [];
+  process.onForegroundProcess((event) => events.push(event));
+  // node-pty's fallback when the TTY names nothing is the file it spawned.
+  child.process = "/bin/sh";
+  scheduler.tick();
+  assert.equal(events.at(-1).shellForeground, true);
+  child.exit({ exitCode: 0 });
+  assert.deepEqual(calls, [["spawn", "s-1"], ["release", "s-1"]]);
+});
+
 test("node-pty foreground observer deduplicates process changes and identifies the shell", () => {
   const scheduler = createScheduler();
   const child = createChild();

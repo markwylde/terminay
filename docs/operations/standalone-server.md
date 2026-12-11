@@ -40,6 +40,7 @@ option uses the documented default:
 | First port of a pinned ICE range | `--ice-port PORT` | `TERMINAY_ICE_PORT` | *(unpinned)* |
 | Length of the pinned ICE range | `--ice-port-span N` | `TERMINAY_ICE_PORT_SPAN` | `4` |
 | Source revision reported by the build | *(none)* | `TERMINAY_SERVER_REVISION` | *(unset)* |
+| Memory throttle for terminals and other workload (Linux, delegated unit) | *(none)* | `TERMINAY_SESSIONS_MEMORY_HIGH` | `80%` |
 
 The data root is the server's authority boundary. Keep it on a local disk
 with owner-only permissions, back it up as one unit, and do not put it below a
@@ -881,6 +882,11 @@ Restart=on-failure
 RestartSec=5s
 KillSignal=SIGTERM
 KillMode=process
+OOMPolicy=continue
+OOMScoreAdjust=-500
+Delegate=cpu memory pids
+DelegateSubgroup=server
+CPUWeight=1000
 TimeoutStopSec=15s
 StandardOutput=journal
 StandardError=journal
@@ -996,6 +1002,67 @@ non-zero if a running server still owns them. `terminay daemon uninstall` runs
 it for you. If the server binary is gone, `kill <pid>` (SIGTERM) on the pid in
 `session-holder/<generation>.json` does the same: the holder saves each
 session's last output, ends its shells, and exits.
+
+## Memory and CPU pressure
+
+On Linux the server keeps itself apart from what its terminals run, so one
+runaway test suite cannot take every terminal down with it.
+
+- `OOMPolicy=continue`: when the kernel kills a process a terminal started, the
+  kill is logged and the service keeps running. Without it, systemd stops the
+  whole unit.
+- `OOMScoreAdjust=-500` (system units): the server and its session holders are
+  among the last processes chosen when memory runs out. Shells, the extension
+  host, the server desktop and agent command-line programs run at the ordinary
+  score of 0, so they are chosen first.
+- `Delegate=cpu memory pids` with `DelegateSubgroup=server`: the server owns its
+  control group and lays it out at start:
+
+  | Group | Holds | CPU weight |
+  | --- | --- | --- |
+  | `server/` | the server | 1000 |
+  | `holders/` | session holders | 1000 |
+  | `workload/sessions/<id>/` | one terminal's processes | below `workload/` |
+  | `workload/extensions/` | extension hosts | below `workload/` |
+  | `workload/desktop/` | the server desktop | below `workload/` |
+  | `workload/` | all of the above | 100, with `memory.high` |
+  | `adopted/` | processes found in the top-level group at start, until they exit | — |
+
+  `memory.high` makes the kernel throttle and reclaim the workload before the
+  host runs out of memory; it never kills. `TERMINAY_SESSIONS_MEMORY_HIGH` sets
+  it as a percentage of memory available to the service (`70%`), a size in
+  powers of 1024 (`12G`), or `max` for none. The default is `80%` of the smaller
+  of the host's memory and any `MemoryMax=` above the server.
+- `CPUWeight=1000`: under contention the unit gets a larger share than an
+  ordinary service or container. Inside it, the server and holders outweigh
+  the workload ten to one; the workload still uses every CPU they leave idle.
+
+`terminay daemon install` writes these directives and `terminay daemon upgrade`
+adds any that are missing, keeping values you set. A server whose unit lacks
+`OOMPolicy=continue` or delegation asks the upgrade helper to repair it, once
+per boot. On systemd before 254, which ignores `DelegateSubgroup=`, and in a
+container, the server runs without the layout and logs why; the policy and the
+scores still apply.
+
+Check the layout:
+
+```sh
+systemd-cgls -u terminay-server.service
+journalctl -u terminay-server.service | grep 'resource isolation'
+G=/sys/fs/cgroup/system.slice/terminay-server.service
+cat $G/server/cpu.weight $G/workload/cpu.weight $G/workload/memory.high
+cat /proc/$(systemctl show -p MainPID --value terminay-server.service)/oom_score_adj
+```
+
+The host matters too:
+
+- **Swap or zram.** With no swap, anonymous memory cannot be reclaimed and the
+  kernel reaches the out-of-memory killer sooner. A modest zram device gives
+  `memory.high` room to work.
+- **systemd-oomd.** Do not set `ManagedOOMMemoryPressure=kill` on this unit or
+  its slice: it would kill whole terminal groups under pressure.
+- **Containers.** Docker and Podman containers a terminal starts run under
+  their own daemon, outside this unit. Give heavy ones `--memory` and `--cpus`.
 
 ## Terminay MCP
 
