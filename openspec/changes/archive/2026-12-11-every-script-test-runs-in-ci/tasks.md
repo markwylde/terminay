@@ -21,4 +21,4 @@
 ## 4. Check
 
 - [x] 4.1 `npm run lint`, `openspec validate --all` and `openspec validate --all --archived`. Verified: exit 0 and no warning for this change.
-- [ ] 4.2 Pull-request CI green. Verified: every commit status on the head SHA is success or skipped.
+- [x] 4.2 Pull-request CI green. Verified: all 39 commit statuses on PR #1118 head 1fdd65e2 are success.
