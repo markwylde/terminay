@@ -18,4 +18,4 @@
 - [x] 3.3 Update manifest `runtimeNotes` and `README.md` (default, opt-in file location and shape, next-session effect, type acquisition off). Verified: manifest test passes; README reviewed.
 - [x] 3.4 Typecheck, lint and package checks: `npm run typecheck` in the extension, `npx biome lint`, and `node --test --test-force-exit --test-timeout=120000 scripts/release-artifact-build-contract.test.mjs`; `scripts/packaged-built-in-extension-runtime.test.mjs` needs packaged Electron resources and runs in CI. Verified: local runs pass; packaged test via PR statuses.
 - [x] 3.5 `openspec validate project-typescript-needs-opt-in` and `openspec validate --specs` pass (the `--all` failures belong to other unarchived changes). Verified: command output.
-- [ ] 3.6 Language E2E (`e2e/file-viewer-language.spec.ts`) passes in CI's sharded Docker E2E. Verified: PR statuses.
+- [x] 3.6 Language E2E (`e2e/file-viewer-language.spec.ts`) passes in CI's sharded Docker E2E. Verified: PR statuses.
