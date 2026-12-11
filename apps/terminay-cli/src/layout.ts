@@ -106,7 +106,9 @@ export function installLayout(
 		const units = join(systemRoot, 'etc/systemd/system');
 		const requestDirectory = join(systemRoot, 'var/lib/terminay-upgrade');
 		const desktopRequestDirectory = join(
-			systemRoot, 'var/lib', DESKTOP_SETUP_REQUEST_DIRECTORY,
+			systemRoot,
+			'var/lib',
+			DESKTOP_SETUP_REQUEST_DIRECTORY,
 		);
 		return Object.freeze({
 			scope,
@@ -129,7 +131,10 @@ export function installLayout(
 				desktopPathUnitPath: join(units, DESKTOP_SETUP_PATH_UNIT_NAME),
 				desktopServiceUnitPath: join(units, DESKTOP_SETUP_SERVICE_UNIT_NAME),
 				desktopRequestDirectory,
-				desktopRequestFile: join(desktopRequestDirectory, DESKTOP_SETUP_REQUEST_FILE),
+				desktopRequestFile: join(
+					desktopRequestDirectory,
+					DESKTOP_SETUP_REQUEST_FILE,
+				),
 			}),
 		});
 	}

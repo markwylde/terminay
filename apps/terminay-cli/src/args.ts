@@ -216,8 +216,7 @@ function ipv6Groups(host: string): number[] | null {
 	const tail = host.slice(lastColon + 1);
 	if (tail.includes('.')) {
 		const octets = tail.split('.').map(Number);
-		if (octets.length !== 4 || octets.some((octet) => octet > 255))
-			return null;
+		if (octets.length !== 4 || octets.some((octet) => octet > 255)) return null;
 		const top = ((octets[0] as number) << 8) | (octets[1] as number);
 		const bottom = ((octets[2] as number) << 8) | (octets[3] as number);
 		value = `${host.slice(0, lastColon)}:${top.toString(16)}:${bottom.toString(16)}`;
@@ -301,7 +300,10 @@ function parseAdvertiseAddress(raw: string): string {
 	// A dotted quad whose octets are out of range is a typo, not an address. The
 	// plain branch keeps this check so every IPv4 literal accepted before is
 	// still accepted, including one with leading zeros that `isIP` rejects.
-	if (bracketed === null && host.split('.').some((octet) => Number(octet) > 255)) {
+	if (
+		bracketed === null &&
+		host.split('.').some((octet) => Number(octet) > 255)
+	) {
 		fail(`--advertise-address is not a valid IPv4 address: ${host}`);
 	}
 	// Refused rather than warned about: the address is written here and the

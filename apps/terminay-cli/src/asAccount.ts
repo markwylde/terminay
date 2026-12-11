@@ -67,10 +67,11 @@ async function lookUp(database: string, name: string): Promise<string[]> {
 	return fields;
 }
 
+/** A uid or gid as the kernel takes it: 0 to 2^32 - 2 ((uid_t)-1 is "no change"). */
 function id(field: string | undefined): number | undefined {
-	return field !== undefined && /^\d{1,10}$/u.test(field)
-		? Number(field)
-		: undefined;
+	if (field === undefined || !/^\d{1,10}$/u.test(field)) return undefined;
+	const value = Number(field);
+	return value <= 0xfffffffe ? value : undefined;
 }
 
 /**
@@ -88,10 +89,10 @@ export async function accountIdentity(name: string): Promise<AccountIdentity> {
 		throw new AccountLookupError(
 			`The account ${name}, which the service runs as, has an incomplete entry.`,
 		);
-	// A non-root name that maps to uid 0 would make the drop a no-op.
-	if (uid === 0 && name !== 'root')
+	// A non-root name that maps to uid or gid 0 would keep root's privileges.
+	if ((uid === 0 || gid === 0) && name !== 'root')
 		throw new AccountLookupError(
-			`The account ${name}, which the service runs as, has uid 0.`,
+			`The account ${name}, which the service runs as, maps to root.`,
 		);
 	return Object.freeze({ uid, gid, home });
 }
@@ -104,6 +105,8 @@ export const SERVER_STATE_FILES = Object.freeze([
 	'remote-devices.v1.json',
 	'remote-host-key.v1.json',
 	'push-enrolments.v1.json',
+	// The device record's fixed temporary name, left by a crash mid-write.
+	'remote-devices.v1.json.tmp',
 ]);
 
 export class StateOwnershipError extends Error {}

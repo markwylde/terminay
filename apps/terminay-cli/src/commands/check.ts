@@ -288,7 +288,12 @@ async function describeContainer(
 		installLatestUnavailable: unavailable,
 		...(image === undefined
 			? {}
-			: { floor: Object.freeze({ channel: image.channel, version: image.version }) }),
+			: {
+					floor: Object.freeze({
+						channel: image.channel,
+						version: image.version,
+					}),
+				}),
 	});
 }
 
@@ -467,18 +472,21 @@ export async function runUpgradeCheck(
 		);
 	}
 
-	const { available, latest, checkError } = await findAvailable(described.installed, {
-		architecture: dependencies.architecture ?? described.architecture,
-		...(dependencies.repository === undefined
-			? {}
-			: { repository: dependencies.repository }),
-		...(dependencies.apiBase === undefined
-			? {}
-			: { apiBase: dependencies.apiBase }),
-		...(dependencies.webBase === undefined
-			? {}
-			: { webBase: dependencies.webBase }),
-	});
+	const { available, latest, checkError } = await findAvailable(
+		described.installed,
+		{
+			architecture: dependencies.architecture ?? described.architecture,
+			...(dependencies.repository === undefined
+				? {}
+				: { repository: dependencies.repository }),
+			...(dependencies.apiBase === undefined
+				? {}
+				: { apiBase: dependencies.apiBase }),
+			...(dependencies.webBase === undefined
+				? {}
+				: { webBase: dependencies.webBase }),
+		},
+	);
 	const last = await readUpgradeOutcome(described.resultPath);
 	const modes = await upgradeModes(
 		described.environment,

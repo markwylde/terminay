@@ -162,19 +162,23 @@ export async function runResetIdentity(
 		// The server reads the device record before it rotates, so state an
 		// earlier root-run reset left root-owned is given back first.
 		await server.restoreOwnership();
-		await server.run(['reset-identity'], 120_000);
 	} catch (error) {
-		// The identity is unchanged or half-rotated either way; a running
-		// service with its old devices beats one left down. A start that also
-		// fails is reported with the original error.
+		// Nothing has been rotated yet, so the service comes back as it was.
 		const restarted = await systemd.start().then(
 			() => true,
 			() => false,
 		);
 		throw new UninstallError(
-			`Could not reset the identity: ${error instanceof Error ? error.message : String(error)}. ${restarted ? 'The service was started again.' : 'The service could not be started again; start it with `terminay daemon start`.'}`,
+			`Could not prepare the identity reset: ${error instanceof Error ? error.message : String(error)}. ${restarted ? 'The service was started again, unchanged.' : 'The service could not be started again; start it with `terminay daemon start`.'}`,
 		);
 	}
+	// A failed rotation leaves the unit stopped: the reset may be revoking a
+	// compromised device, and starting would put it back online.
+	await server.run(['reset-identity'], 120_000).catch((error: unknown) => {
+		throw new UninstallError(
+			`The identity reset failed: ${error instanceof Error ? error.message : String(error)}. The service is left stopped so no revoked device reconnects; run the reset again, or start it with \`terminay daemon start\` to keep the old identity.`,
+		);
+	});
 	await systemd.start();
 	write(
 		'The host key is rotated and every device is revoked. Pair again with `terminay daemon qr-code`.',

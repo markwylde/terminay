@@ -466,9 +466,20 @@ async function scenarioD() {
 		sh('chown', ['root:root', path]);
 		sh('chmod', ['0600', path]);
 	}
-	// As `sudo terminay daemon reset-identity --yes`: this driver is root.
+	const keyBefore = readFileSync(`${record.dataRoot}/${files[1]}`, 'utf8');
+	// As `sudo terminay daemon reset-identity --yes` typed in root's own home,
+	// a directory the run-as account cannot enter.
 	assert.equal(process.getuid(), 0);
-	await runResetIdentity(options, await resolveContext({ options, write }), streams);
+	const cwd = process.cwd();
+	process.chdir('/root');
+	try {
+		await runResetIdentity(options, await resolveContext({ options, write }), streams);
+	} finally {
+		process.chdir(cwd);
+	}
+	const keyAfter = readFileSync(`${record.dataRoot}/${files[1]}`, 'utf8');
+	assert.notEqual(keyAfter, keyBefore, 'the host key was rotated');
+	assert.ok(Object.keys(JSON.parse(keyAfter)).length > 0, 'the rotated host key file holds a key');
 	const uid = uidOf(RUN_AS);
 	const gid = Number(sh('getent', ['group', RUN_AS]).split(':')[2]);
 	const owners = files.map((name) => {

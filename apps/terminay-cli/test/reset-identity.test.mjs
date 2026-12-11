@@ -27,7 +27,7 @@ import { createFakeBin } from './fake-bin.mjs';
 // #1071: on a system install `daemon reset-identity` runs as root, but the
 // files the server rewrites live in the run-as account's data root and the
 // service reads them as that account. The sub-command must be spawned as
-// record.runAs, with the same drop the pairing commands make (sendAsUser),
+// record.runAs, as the pairing commands reach the server as that account,
 // or it leaves root:root 0600 files the service cannot load.
 
 const OPTIONS = { allowDowngrade: false, purge: false, yes: true, wait: true };
@@ -54,6 +54,10 @@ async function withInstall(run) {
 	};
 	process.env.XDG_RUNTIME_DIR = '/run/user/0';
 	process.env.TERMINAY_EXPOSE = 'direct';
+	saved.LANG = process.env.LANG;
+	saved.NODE_OPTIONS = process.env.NODE_OPTIONS;
+	process.env.LANG = 'en_GB.UTF-8';
+	process.env.NODE_OPTIONS = '--require /root/hook.js';
 	const root = await mkdtemp(join(tmpdir(), 'terminay-reset-'));
 	const currentLink = join(root, 'current');
 	const ranDirectly = join(root, 'ran-directly');
@@ -135,6 +139,8 @@ test('reset-identity run as root is spawned as the run-as account', async () => 
 			assert.equal(launch.options.env.XDG_RUNTIME_DIR, undefined);
 			assert.equal(launch.options.env.TERMINAY_EXPOSE, undefined);
 			assert.equal(launch.options.env.PATH, process.env.PATH);
+			assert.equal(launch.options.env.LANG, 'en_GB.UTF-8');
+			assert.equal(launch.options.env.NODE_OPTIONS, undefined);
 			assert.deepEqual(restored, [['/var/lib/terminay', ACCOUNT]]);
 			assert.deepEqual(calls, ['stop', 'start']);
 		},
@@ -209,13 +215,31 @@ test('the account identity is its passwd uid and home and its own group', async 
 				'  passwd:rooted) echo "rooted:x:0:0::/root:/bin/sh";;',
 				'  group:rooted) echo "rooted:x:0:";;',
 				'  passwd:nogroup) echo "nogroup:x:1504:100::/home/nogroup:/bin/sh";;',
+				'  passwd:rootgroup) echo "rootgroup:x:1505:0::/home/rootgroup:/bin/sh";;',
+				'  group:rootgroup) echo "rootgroup:x:0:";;',
+				'  passwd:huge) echo "huge:x:4294967295:100::/home/huge:/bin/sh";;',
+				'  group:huge) echo "huge:x:1506:";;',
+				'  passwd:relative) echo "relative:x:1507:100::home/relative:/bin/sh";;',
+				'  group:relative) echo "relative:x:1507:";;',
+				'  passwd:other) echo "someone:x:1508:100::/home/other:/bin/sh";;',
+				'  group:other) echo "other:x:1508:";;',
 				'  *) exit 2;;',
 				'esac',
 			].join('\n'),
 		);
 		// The gid is the group named after the account, as the unit's Group=.
 		assert.deepEqual({ ...(await accountIdentity('terminay')) }, ACCOUNT);
-		for (const name of ['partial', 'negative', 'rooted', 'nogroup', 'missing'])
+		for (const name of [
+			'partial',
+			'negative',
+			'rooted',
+			'nogroup',
+			'rootgroup',
+			'huge',
+			'relative',
+			'other',
+			'missing',
+		])
 			await assert.rejects(
 				() => accountIdentity(name),
 				(error) =>
@@ -228,7 +252,7 @@ test('the account identity is its passwd uid and home and its own group', async 
 	}
 });
 
-test('a failed rotation starts the service again and says so', async () => {
+test('a failed repair starts the service again and says so', async () => {
 	await withInstall(async ({ context, calls }) => {
 		await assert.rejects(
 			() =>
@@ -240,7 +264,7 @@ test('a failed rotation starts the service again and says so', async () => {
 					},
 					exec: async () => assert.fail('no rotation after a failed repair'),
 				}),
-			/Refusing to repair a link\. The service was started again\./u,
+			/Refusing to repair a link\. The service was started again, unchanged\./u,
 		);
 		assert.deepEqual(calls, ['stop', 'start']);
 	});
@@ -278,7 +302,55 @@ test('only root-owned single-link state files are given back, never through a li
 				error instanceof StateOwnershipError &&
 				/single link/u.test(error.message),
 		);
+		await rm(hostKey);
+
+		await mkdir(join(root, 'push-enrolments.v1.json'));
+		await assert.rejects(
+			() => restoreStateOwnership(root, me, me.uid),
+			(error) =>
+				error instanceof StateOwnershipError &&
+				/regular file/u.test(error.message),
+		);
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}
+});
+
+test('a failed rotation leaves the service stopped so no revoked device reconnects', async () => {
+	await withInstall(async ({ context, calls }) => {
+		await assert.rejects(
+			() =>
+				runResetIdentity(OPTIONS, context, pipe(), {
+					isRoot: true,
+					account: async () => ACCOUNT,
+					restoreOwnership: async () => undefined,
+					exec: async () => {
+						throw new Error('Command failed: terminay-server reset-identity');
+					},
+				}),
+			/The identity reset failed: .*The service is left stopped/u,
+		);
+		assert.deepEqual(calls, ['stop']);
+	});
+});
+
+test('a failed repair whose restart also fails says to start the service', async () => {
+	await withInstall(async ({ context, calls }) => {
+		context.systemd.start = async () => {
+			calls.push('start');
+			throw new Error('start refused');
+		};
+		await assert.rejects(
+			() =>
+				runResetIdentity(OPTIONS, context, pipe(), {
+					isRoot: true,
+					account: async () => ACCOUNT,
+					restoreOwnership: async () => {
+						throw new Error('Refusing to repair a link');
+					},
+				}),
+			/could not be started again; start it with `terminay daemon start`/u,
+		);
+		assert.deepEqual(calls, ['stop', 'start']);
+	});
 });

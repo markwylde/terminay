@@ -21,7 +21,7 @@
 
 ### Requirement: Identity reset repairs root-owned server state
 
-With the unit stopped and before the rotation, `daemon reset-identity` run as root SHALL give each server state file in the data root that root owns back to the run-as account and its group, without following links and without changing any other file. When anything fails after the unit is stopped, the CLI SHALL start the unit again and report the failure.
+With the unit stopped and before the rotation, `daemon reset-identity` run as root SHALL give each server state file in the data root that root owns back to the run-as account and its group, without following links and without changing any other file. When that repair fails, the CLI SHALL start the unit again and report the failure. When the rotation itself fails, the CLI SHALL leave the unit stopped and say so, so no revoked device reconnects.
 
 #### Scenario: Data root an earlier reset left root-owned
 
@@ -32,3 +32,8 @@ With the unit stopped and before the rotation, `daemon reset-identity` run as ro
 
 - **WHEN** the run-as account has replaced a state file in the data root with a link to a file elsewhere, and `sudo terminay daemon reset-identity --yes` runs
 - **THEN** the linked file's ownership is unchanged, the command fails naming the file, and the unit is started again
+
+#### Scenario: Rotation fails
+
+- **WHEN** `sudo terminay daemon reset-identity --yes` runs and the server's rotation exits with an error
+- **THEN** the command fails saying the service is left stopped, and the unit is not started
