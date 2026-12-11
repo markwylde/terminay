@@ -22,7 +22,7 @@ Boundary crossed: the **remote-access pairing/approval boundary** (a pairing sec
 
 - **Ask the pairing store, by room id.** `authTokenAvailable` is `() => remote.pairing.metadata(roomId)?.state === 'active'`, where `roomId` is the startup handoff's `pairingSessionId`. `metadata` has no side effect beyond expiring stale rooms and spends no pairing attempt, unlike `assertAvailable`, which counts a failed attempt on a secret mismatch. A room the store has dropped (`undefined`) and every non-`active` state, including ones added later, are unavailable.
 - **Bind to the startup handoff only.** That is the room whose token the listener holds.
-- **A throwing hook fails closed.** `matchesToken` catches an exception from `authTokenAvailable` and treats it as unavailable, so the listener answers 401, not 500.
+- **A hook that cannot answer fails closed.** `matchesToken` treats an exception from `authTokenAvailable`, or any answer but `true`, as unavailable, so the listener answers 401, not 500. Only an omitted hook keeps the default.
 - **Keep `LocalUiServer`'s `?? true` default.** Rejected alternative: fail closed when the hook is absent, or require it whenever `authTokenExpiresAt` is set. Either is a wider `LocalUiServer` contract change than this fix needs; the one production caller now passes the hook, and the option's doc comment already says a pairing token needs it.
 
 ## Risks / Trade-offs

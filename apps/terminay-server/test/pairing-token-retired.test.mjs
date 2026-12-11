@@ -186,6 +186,60 @@ test('a consumed pairing token no longer authenticates the local listener', {
 	assert.equal(await streamResult(origin, ticket), 'open');
 });
 
+test('a locked pairing token no longer authenticates the local listener', {
+	timeout: 60_000,
+}, async (t) => {
+	const root = await mkdtemp(join(tmpdir(), 'terminay-pairing-locked-'));
+	removeRootAfter(t, root);
+	await withoutServerDesktop(join(root, 'data'));
+	const { ready } = await startStandaloneServer(t, {
+		root,
+		args: standaloneStartArgs({ serverId: 'pairing-locked', root }),
+	});
+	assert.equal(ready.ready, true);
+	const origin = ready.protocolEndpoint;
+	const fragment = new URLSearchParams(
+		new URL(ready.pairing.pairingUrl).hash.slice(1),
+	);
+	const pairingToken = fragment.get('pairingToken');
+	assert.ok(pairingToken);
+	assert.notEqual(await bearerStatus(origin, pairingToken), 401);
+
+	// Wrong secrets against the startup room until the store locks it.
+	const attempt = (secret) =>
+		send(origin, '/api/devices/enroll', {
+			method: 'POST',
+			body: {
+				pairingSessionId: fragment.get('pairingSessionId'),
+				pairingToken: secret,
+				pairingExpiresAt: fragment.get('pairingExpiresAt'),
+				deviceName: 'Guessing device',
+				publicKeyPem: devicePublicKey(),
+			},
+		});
+	for (
+		let tries = 0;
+		tries < 20 && (await bearerStatus(origin, pairingToken)) !== 401;
+		tries += 1
+	) {
+		const wrong = await attempt(`wrong-${tries}-${'x'.repeat(32)}`);
+		assert.notEqual(wrong.status, 200, wrong.text);
+	}
+
+	assert.equal(
+		await bearerStatus(origin, pairingToken),
+		401,
+		'a locked pairing token is not an HTTP bearer',
+	);
+	assert.equal(
+		await streamResult(origin, pairingToken),
+		401,
+		'nor a protocol-stream bearer',
+	);
+	// The room really is locked: even its own secret no longer enrols.
+	assert.notEqual((await attempt(pairingToken)).status, 200);
+});
+
 test('a rotated pairing token no longer authenticates the local listener', {
 	skip: !runtimeStaged
 		? `selected WebRTC runtime is not staged at ${RUNTIME_ROOT}`

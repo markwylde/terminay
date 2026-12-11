@@ -799,10 +799,13 @@ export class LocalUiServer {
 		else response.end();
 	}
 
-	/** A room-state check that cannot answer refuses the pairing token. */
+	/** A room-state check that cannot answer, or answers anything but `true`,
+	 * refuses the pairing token. */
 	private authTokenAvailable(): boolean {
+		const check = this.options.authTokenAvailable;
+		if (check === undefined) return true;
 		try {
-			return this.options.authTokenAvailable?.() ?? true;
+			return check() === true;
 		} catch {
 			return false;
 		}
