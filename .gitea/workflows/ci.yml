@@ -668,7 +668,7 @@ jobs:
         run: npm run test:workspaces
 
   # Every scripts/**/*.test.mjs that no other job runs is run here or in
-  # script-tests-built, script-tests-browser or script-tests-bots, unless
+  # script-tests-built, script-tests-browser or script-tests-bots-1/2, unless
   # scripts/script-test-quarantine.json holds it back with a reason;
   # scripts/script-test-reachability.test.mjs enforces it.
   script-tests:
@@ -824,8 +824,8 @@ jobs:
           BASE_TAG: ${{ needs.e2e-image.outputs.base-image }}
         run: sh scripts/prune-ci-docker-images.sh "$IMAGE_TAG" "$BASE_TAG"
 
-  script-tests-bots:
-    name: Bot UI script tests
+  script-tests-bots-1:
+    name: Bot UI script tests (1/2)
     needs: [changes, e2e-image]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -876,7 +876,68 @@ jobs:
         shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
         env:
           IMAGE_TAG: ${{ needs.e2e-image.outputs.image }}
-        run: docker run --rm --init --shm-size 2g --tmpfs /tmp:rw,exec,size=2g,mode=1777 --entrypoint sh "$IMAGE_TAG" -c 'npm run test:bots-ui'
+        run: docker run --rm --init --shm-size 2g --tmpfs /tmp:rw,exec,size=2g,mode=1777 --entrypoint sh "$IMAGE_TAG" -c 'npm run test:bots-ui:1'
+
+      - name: Free this job's Docker images
+        if: ${{ always() }}
+        env:
+          IMAGE_TAG: ${{ needs.e2e-image.outputs.image }}
+          BASE_TAG: ${{ needs.e2e-image.outputs.base-image }}
+        run: sh scripts/prune-ci-docker-images.sh "$IMAGE_TAG" "$BASE_TAG"
+
+  script-tests-bots-2:
+    name: Bot UI script tests (2/2)
+    needs: [changes, e2e-image]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    # A hard five-minute limit: scripts/ci-watchdog.mjs kills and fails the
+    # job at five, and every test file has its own two-minute timeout.
+    timeout-minutes: 5
+    env:
+      TERMINAY_CI_JOB_TIMEOUT_MINUTES: 5
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+      - name: Arm the timeout watchdog
+        run: echo "TERMINAY_CI_JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Check out code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Require amd64 Docker host
+        shell: bash
+        run: |
+          case "$(uname -m)" in
+            x86_64|amd64) ;;
+            *)
+              echo "The shared Linux E2E image requires an amd64 runner." >&2
+              exit 1
+              ;;
+          esac
+
+      - name: Authenticate internal container registry
+        env:
+          REGISTRY_TOKEN: ${{ secrets.TERMINAY_E2E_REGISTRY_TOKEN }}
+        run: printf '%s' "$REGISTRY_TOKEN" | docker login git.i.wylde.net --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Pull and verify content-addressed E2E image
+        shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
+        env:
+          IMAGE_TAG: ${{ needs.e2e-image.outputs.image }}
+          IMAGE_KEY: ${{ needs.e2e-image.outputs.image-key }}
+        run: |
+          docker pull "$IMAGE_TAG"
+          test "$(docker image inspect --format '{{ index .Config.Labels "net.wylde.terminay.e2e-cache-key" }}' "$IMAGE_TAG")" = "$IMAGE_KEY"
+
+      - name: Run the script tests in the E2E image
+        shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
+        env:
+          IMAGE_TAG: ${{ needs.e2e-image.outputs.image }}
+        run: docker run --rm --init --shm-size 2g --tmpfs /tmp:rw,exec,size=2g,mode=1777 --entrypoint sh "$IMAGE_TAG" -c 'npm run test:bots-ui:2'
 
       - name: Free this job's Docker images
         if: ${{ always() }}

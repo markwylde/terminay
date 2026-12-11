@@ -165,6 +165,30 @@ export async function runtime(root, options = {}) {
 	const spawnedEnvironments = [];
 	let releases = 0;
 	const activity = [];
+	/** Resolves once no live (non-zombie) process is left in group `pgid`.
+	 * Linux reads /proc; elsewhere a signalled group is taken as gone. */
+	const groupGone = async (pgid) => {
+		if (process.platform !== 'linux') return;
+		const deadline = Date.now() + 5_000;
+		for (;;) {
+			const live = readdirSync('/proc')
+				.filter((entry) => /^\d+$/.test(entry))
+				.some((entry) => {
+					try {
+						const stat = readFileSync(`/proc/${entry}/stat`, 'utf8');
+						// Fields after the parenthesised name: state, ppid, pgrp.
+						const [state, , pgrp] = stat
+							.slice(stat.lastIndexOf(')') + 2)
+							.split(' ');
+						return Number(pgrp) === pgid && state !== 'Z' && state !== 'X';
+					} catch {
+						return false;
+					}
+				});
+			if (!live || Date.now() >= deadline) return;
+			await new Promise((resolve) => setTimeout(resolve, 10));
+		}
+	};
 	const kill = async (sid) => {
 		const names = sid ? [sid] : readdirSync(records);
 		for (const name of names) {
@@ -190,6 +214,9 @@ export async function runtime(root, options = {}) {
 						throw error;
 				}
 			if (exited) await exited;
+			// The real helper confirms the group is gone, not just its leader:
+			// a member signalled with SIGKILL can still be exiting.
+			if (Number.isInteger(pid) && pid > 1) await groupGone(pid);
 			// A concurrent kill of the same record may already have removed it.
 			rmSync(join(records, name), { force: true });
 			children.delete(name);

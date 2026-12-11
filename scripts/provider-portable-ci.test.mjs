@@ -40,7 +40,7 @@ test("Gitea is the only provider that runs verification CI", async () => {
   }
   assert.deepEqual(
     [...giteaCi.slice(giteaCi.indexOf("jobs:\n")).matchAll(/^ {2}([a-z][a-z0-9-]+):$/gmu)].map((match) => match[1]),
-    ["changes", "spec-checks", "e2e-image", "linux-artifacts", "packaged-macos-smoke", "packaged-linux-built-in-lifecycle", "linux-glibc-floor", "standalone-systemd-restart", "build-and-test", "workspace-tests", "script-tests", "script-tests-built", "script-tests-browser", "script-tests-bots", "real-webrtc", "container-image-smoke", "bot-mcp-runtime", "mcp-cli-compatibility", "e2e-test", "ui-review"],
+    ["changes", "spec-checks", "e2e-image", "linux-artifacts", "packaged-macos-smoke", "packaged-linux-built-in-lifecycle", "linux-glibc-floor", "standalone-systemd-restart", "build-and-test", "workspace-tests", "script-tests", "script-tests-built", "script-tests-browser", "script-tests-bots-1", "script-tests-bots-2", "real-webrtc", "container-image-smoke", "bot-mcp-runtime", "mcp-cli-compatibility", "e2e-test", "ui-review"],
   );
   // The official image is built and paired with on every pull request, by the
   // same client code Desktop ships, before a release can publish it.
@@ -128,14 +128,14 @@ test("Gitea CI retains its shared-image fan-out and declared runner bounds", () 
   // Browser script tests run in the E2E image, which already holds Chromium
   // and the built application.
   // Electron tests need a display; xvfb-run supplies one and adds no command.
-  const inImage = (name) => /^ {8}run: docker run --rm [^\n]*"\$IMAGE_TAG" -c '(?:xvfb-run --auto-servernum )?(npm run [a-z:-]+)'$/mu.exec(job(giteaCi, name))?.[1] ?? "";
+  const inImage = (name) => /^ {8}run: docker run --rm [^\n]*"\$IMAGE_TAG" -c '(?:xvfb-run --auto-servernum )?(npm run [a-z0-9:-]+)'$/mu.exec(job(giteaCi, name))?.[1] ?? "";
   assert.deepEqual(
-    parts(`${gate} && ${workspaces} && ${scriptTests} && ${builtScriptTests} && ${inImage("script-tests-browser")} && ${inImage("script-tests-bots")}`),
+    parts(`${gate} && ${workspaces} && ${scriptTests} && ${builtScriptTests} && ${inImage("script-tests-browser")} && ${inImage("script-tests-bots-1")} && ${inImage("script-tests-bots-2")}`),
     parts(JSON.parse(packageJson).scripts["test:ci"]),
     "the unit jobs must cover npm run test:ci between them",
   );
   // The script-test jobs have a hard five-minute limit.
-  for (const name of ["script-tests", "script-tests-built", "script-tests-browser", "script-tests-bots"]) {
+  for (const name of ["script-tests", "script-tests-built", "script-tests-browser", "script-tests-bots-1", "script-tests-bots-2"]) {
     assert.match(job(giteaCi, name), /^ {4}timeout-minutes: 5$/mu);
     assert.match(job(giteaCi, name), /TERMINAY_CI_JOB_TIMEOUT_MINUTES: 5/u);
     assert.doesNotMatch(job(giteaCi, name), /continue-on-error/u);
@@ -150,8 +150,8 @@ test("Gitea CI retains its shared-image fan-out and declared runner bounds", () 
   );
   assert.equal((giteaCi.match(/npm_config_cache: \/var\/cache\/terminay-npm/gu) ?? []).length, 9);
   assert.match(job(giteaCi, "e2e-test"), /^ {4}needs: \[changes, e2e-image\]$/mu);
-  assert.equal((giteaCi.match(/name: Require amd64 Docker host/g) ?? []).length, 4);
-  assert.equal((giteaCi.match(/x86_64\|amd64/g) ?? []).length, 4);
+  assert.equal((giteaCi.match(/name: Require amd64 Docker host/g) ?? []).length, 5);
+  assert.equal((giteaCi.match(/x86_64\|amd64/g) ?? []).length, 5);
   assert.match(job(giteaCi, "e2e-test"), /shard: \[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18\]/u);
   assert.match(job(giteaCi, "e2e-test"), /name: E2E \(\$\{\{ matrix\.shard \}\}\/18\)/u);
   assert.match(giteaCi, /group: terminay-ci-\$\{\{ github\.ref \}\}/u);

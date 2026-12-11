@@ -15,7 +15,7 @@
 ## 3. Wire them in
 
 - [x] 3.1 Add `test:scripts`, `test:scripts:built` and `test:scripts:browser` to `package.json` with explicit file lists, and run them and `test:bots-ui` from `test:ci`. Verified: each exits 0 locally (6 s, 26 s, 9 s, 178 s); every `test:scripts` file passed in a copy of the worktree with no build output, so it needs no build.
-- [x] 3.2 Add `script-tests` and `script-tests-built` jobs (unit gate scaffolding) and `script-tests-browser` and `script-tests-bots` jobs (run in the E2E image, which holds Chromium and the built application) to `.gitea/workflows/ci.yml`, each with `timeout-minutes: 5`. Verified: `provider-portable-ci.test.mjs`, `e2e-container-contract.test.mjs`, `ci-docs-only-gate.test.mjs` and `task20-ci-security.test.mjs` pass.
+- [x] 3.2 Add `script-tests` and `script-tests-built` jobs (unit gate scaffolding) and `script-tests-browser`, `script-tests-bots-1` and `script-tests-bots-2` jobs (run in the E2E image, which holds Chromium and the built application) to `.gitea/workflows/ci.yml`, each with `timeout-minutes: 5`. Verified: `provider-portable-ci.test.mjs`, `e2e-container-contract.test.mjs`, `ci-docs-only-gate.test.mjs` and `task20-ci-security.test.mjs` pass.
 - [x] 3.3 Write `scripts/script-test-quarantine.json`. Verified: the reachability contract test passes.
 
 ## 4. Check
