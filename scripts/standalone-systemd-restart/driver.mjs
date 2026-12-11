@@ -21,7 +21,7 @@ import {
 import { createInterface } from 'node:readline';
 
 import { runInstall } from '/cli/dist/commands/install.js';
-import { runUninstall } from '/cli/dist/commands/uninstall.js';
+import { runResetIdentity, runUninstall } from '/cli/dist/commands/uninstall.js';
 import { resolveContext } from '/cli/dist/context.js';
 import { installLayout } from '/cli/dist/layout.js';
 
@@ -60,7 +60,7 @@ function preparedSourceArchive(archive) {
 	return archive;
 }
 const ARCHIVE = process.env.TERMINAY_SYSTEMD_PREPARED_SHA256 ? preparedSourceArchive(BUILT_ARCHIVE) : asSourceArchive(BUILT_ARCHIVE);
-const SCENARIOS = (process.argv[3] ?? 'A,B,C').split(',');
+const SCENARIOS = (process.argv[3] ?? 'A,B,C,D').split(',');
 // The negative control: the same scenario with the helper's watch stopped, so
 // nothing can act on the server's request. It must fail.
 const NEGATIVE = process.env.TERMINAY_SYSTEMD_NEGATIVE === '1';
@@ -450,12 +450,55 @@ async function scenarioC() {
 	write('  repaired and restarted once');
 }
 
+async function scenarioD() {
+	write('--- D: reset-identity on a system install leaves state the service can read ---');
+	await freshInstall();
+	const record = JSON.parse(readFileSync(layout.recordPath, 'utf8'));
+	assert.equal(record.runAs, RUN_AS);
+	const restarts = () => Number(systemctl('show', UNIT, '-p', 'NRestarts', '--value'));
+	const before = restarts();
+	const files = ['remote-devices.v1.json', 'remote-host-key.v1.json'];
+	// The state an earlier reset run as root left behind: root's, mode 0600.
+	// The service cannot read it, and the reset must still recover from it.
+	for (const name of files) {
+		const path = `${record.dataRoot}/${name}`;
+		if (!existsSync(path)) writeFileSync(path, name === files[0] ? '[]' : '{}');
+		sh('chown', ['root:root', path]);
+		sh('chmod', ['0600', path]);
+	}
+	// As `sudo terminay daemon reset-identity --yes`: this driver is root.
+	assert.equal(process.getuid(), 0);
+	await runResetIdentity(options, await resolveContext({ options, write }), streams);
+	const uid = uidOf(RUN_AS);
+	const gid = Number(sh('getent', ['group', RUN_AS]).split(':')[2]);
+	const owners = files.map((name) => {
+		const { uid: owner, gid: group, mode } = statSync(`${record.dataRoot}/${name}`);
+		write(`  ${name}: uid ${owner}, gid ${group}, mode ${(mode & 0o777).toString(8)}`);
+		return { name, owner, group };
+	});
+	// The service itself is the judge: it reads these files as the account.
+	await ready();
+	for (const { name, owner, group } of owners) {
+		assert.equal(owner, uid, `${name} is owned by ${RUN_AS}, not uid ${owner}`);
+		assert.equal(group, gid, `${name} belongs to group ${RUN_AS}, not gid ${group}`);
+	}
+	// Ready once is not enough: a unit that cannot read its state exits and is
+	// restarted. It must stay up on the same process with no restarts.
+	const pid = mainPid();
+	await sleep(5_000);
+	assert.equal(systemctl('is-active', UNIT), 'active');
+	assert.equal(mainPid(), pid, 'the server stayed up after reset-identity');
+	assert.equal(restarts(), before, 'the unit was not restarted after reset-identity');
+	write('  identity reset; the service reads its state as the run-as account');
+}
+
 sh('id', [RUN_AS], { allowFailure: true }) ||
 	sh('useradd', ['--system', '--create-home', '--shell', '/bin/bash', RUN_AS]);
 for (const scenario of SCENARIOS) {
 	if (scenario === 'A') await scenarioA();
 	else if (scenario === 'B') await scenarioB();
 	else if (scenario === 'C') await scenarioC();
+	else if (scenario === 'D') await scenarioD();
 	else throw new Error(`unknown scenario ${scenario}`);
 }
 write('SYSTEMD RESTART OK');
