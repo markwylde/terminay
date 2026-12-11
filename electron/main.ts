@@ -918,10 +918,12 @@ function isTrustedDictationWindow(window: BrowserWindow): boolean {
 
 const allowPrimaryWindowPermission = trustedAudioCapturePolicy(
 	(requestingWebContents) => {
-		const window = BrowserWindow.fromWebContents(
-			requestingWebContents as Electron.WebContents,
+		const contents = requestingWebContents as Electron.WebContents;
+		if (contents.isDestroyed()) return false;
+		const window = BrowserWindow.fromWebContents(contents);
+		return (
+			window !== null && !window.isDestroyed() && isTrustedDictationWindow(window)
 		);
-		return window !== null && isTrustedDictationWindow(window);
 	},
 	(requestingWebContents) =>
 		(requestingWebContents as Electron.WebContents).getURL(),

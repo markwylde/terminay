@@ -150,3 +150,39 @@ test('trustedAudioCapturePolicy matches a file main frame but not an opaque ifra
     false,
   )
 })
+
+test('trustedAudioCapturePolicy never matches an origin-less scheme or ambiguous details', () => {
+  const trusted = {}
+  for (const url of ['data:text/html,loading', 'about:blank', 'blob:http://127.0.0.1:4100/x'])
+    assert.equal(
+      trustedAudioCapturePolicy(() => true, () => url)(trusted, 'media', {
+        isMainFrame: true,
+        requestingUrl: url,
+        mediaTypes: ['audio'],
+      }),
+      false,
+      `${url} main frame is never trusted`,
+    )
+  const policy = trustedAudioCapturePolicy(() => true, () => 'http://127.0.0.1:4100/')
+  const main = { isMainFrame: true, securityOrigin: 'http://127.0.0.1:4100' }
+  assert.equal(policy(trusted, 'media', { ...main, mediaType: 'unknown' }), false)
+  assert.equal(policy(trusted, 'media', { ...main, mediaType: 'audio', mediaTypes: ['audio', 'video'] }), false)
+  assert.equal(
+    trustedAudioCapturePolicy(() => true, () => 'file://server/share/index.html')(trusted, 'media', {
+      isMainFrame: true,
+      securityOrigin: 'file://server',
+      mediaType: 'audio',
+    }),
+    false,
+    'a file URL on a remote host is not a local file origin',
+  )
+})
+
+test('a policy that throws denies and still answers the request', () => {
+  const session = recordingSession()
+  secureSessionPermissions(session, () => {
+    throw new Error('Object has been destroyed')
+  })
+  assert.equal(session.check({}, 'media', '', {}), false)
+  assert.equal(requested(session, {}, 'media', {}), false)
+})

@@ -16,8 +16,8 @@
 
 ## Repository-Level ADRs Created
 
-- openspec/adr/0194-a-session-owns-its-permission-policy.md - A session's permission policy is installed once and never cleared, and decides per requesting window and frame. Refines ADR-0005's microphone denial for the dictation main frame.
+- openspec/adr/0196-a-session-owns-its-permission-policy.md - A session's permission policy is installed once and never cleared, and decides per requesting window and frame. Refines ADR-0005's microphone denial for the dictation main frame.
 
 ## Notes
 
-ADR-0005 is not edited; ADR-0194 records the refinement.
+ADR-0005 is not edited; ADR-0196 records the refinement.

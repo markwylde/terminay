@@ -1,7 +1,8 @@
-# ADR-0194: A session owns its permission policy
+# ADR-0196: A session owns its permission policy
 
-Status: accepted
+Status: accepted, supersedes ADR-0005 in part
 Date: 2026-12-11
+Supersedes: ADR-0005-sandboxed-origin-bound-client-hosts (only its denial of microphone permission, for the main frame of a trusted Desktop application window capturing audio for dictation)
 
 ## Context
 
@@ -28,6 +29,12 @@ requires Desktop to capture audio through the platform.
 
 This refines ADR-0005's microphone denial for the dictation main frame. Every
 other denial in ADR-0005 stands.
+
+Rejected: counting a session's bindings and restoring the previous handler on
+the last release. Electron offers no getter for the current handler, and any
+count error reopens the grant-everything default. Rejected: deciding by
+`isMainFrame` alone. Electron answers a subframe's media check as if the main
+frame asked, so the requesting origin must match the main frame's too.
 
 ## Consequences
 

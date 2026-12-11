@@ -35,17 +35,21 @@ export type SessionPermissionPolicy = (
 
 const denyAllPermissions: SessionPermissionPolicy = () => false;
 
-/** Scheme, host and port of a URL or serialized origin; null when it is
- * opaque ("null") or unparseable. A file URL keeps its scheme, so a file main
- * frame matches its own file origin and never an opaque sandboxed iframe. */
+/** The origin of an http(s) or local file URL or serialized origin, or null.
+ * Opaque origins ("null"), and schemes without a real origin such as data:,
+ * about:, blob: and javascript:, are null, so they never match anything. A
+ * local file main frame matches its own file origin, never an opaque iframe. */
 function originKey(value: unknown): string | null {
 	if (typeof value !== 'string') return null;
+	let url: URL;
 	try {
-		const url = new URL(value);
-		return `${url.protocol}//${url.host}`;
+		url = new URL(value);
 	} catch {
 		return null;
 	}
+	if (url.protocol === 'file:') return url.host === '' ? 'file://' : null;
+	if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+	return url.origin;
 }
 
 /** Allow only audio-only media capture by the main frame of a trusted
@@ -83,7 +87,8 @@ export function trustedAudioCapturePolicy(
 			requester !== originKey(mainFrameUrl(webContents))
 		)
 			return false;
-		if (media.mediaType !== undefined) return media.mediaType === 'audio';
+		if (media.mediaType !== undefined)
+			return media.mediaType === 'audio' && media.mediaTypes === undefined;
 		return (
 			Array.isArray(media.mediaTypes) &&
 			media.mediaTypes.length > 0 &&
@@ -106,13 +111,26 @@ export function secureSessionPermissions(
 ): void {
 	const identity = session as object;
 	if (permissionSecuredSessions.has(identity)) return;
+	// A policy that throws (for example on a WebContents destroyed mid-check)
+	// denies, and a request is always answered.
+	const decide: SessionPermissionPolicy = (
+		webContents,
+		permission,
+		details,
+	) => {
+		try {
+			return allowPermission(webContents, permission, details) === true;
+		} catch {
+			return false;
+		}
+	};
 	session.setPermissionCheckHandler(
 		(webContents, permission, _requestingOrigin, details) =>
-			allowPermission(webContents, permission, details),
+			decide(webContents, permission, details),
 	);
 	session.setPermissionRequestHandler(
 		(webContents, permission, callback, details) =>
-			callback(allowPermission(webContents, permission, details)),
+			callback(decide(webContents, permission, details)),
 	);
 	permissionSecuredSessions.add(identity);
 }

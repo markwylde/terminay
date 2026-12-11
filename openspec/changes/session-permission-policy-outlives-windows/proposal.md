@@ -27,5 +27,5 @@ None.
 - `electron/serverUiHost.ts`: `bindServerUiWindow` calls `secureSessionPermissions(targetSession)` and drops the `permission-handlers` lifecycle resource that cleared it.
 - `electron/main.ts`: `allowPrimaryWindowPermission` is built from `trustedAudioCapturePolicy`.
 - Tests: new `apps/terminay-desktop/test/window-permission-policy.test.mjs` with its fake Electron fixture `apps/terminay-desktop/test/fixtures/fake-electron/index.mjs`; updated source assertions in `apps/terminay-desktop/test/document-lifecycle.test.mjs`, `scripts/security-privilege-boundary.test.mjs` and `scripts/task20-desktop-security-audit.test.mjs`; `scripts/session-security.test.mjs` extended and added to `npm run test:security-boundaries`.
-- `openspec/adr/0194-a-session-owns-its-permission-policy.md`: new ADR; refines ADR-0005's microphone denial for the dictation main frame.
+- `openspec/adr/0196-a-session-owns-its-permission-policy.md`: new ADR; refines ADR-0005's microphone denial for the dictation main frame.
 - Unchanged: Settings' microphone picker stays denied, as it already is today while Settings is bound. No protocol, UI or persisted-data changes.

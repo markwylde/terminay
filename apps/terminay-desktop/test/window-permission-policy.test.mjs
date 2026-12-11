@@ -14,27 +14,30 @@ const fakeElectron = path.join(here, 'fixtures/fake-electron/index.mjs');
 
 async function loadHost() {
 	const outdir = await mkdtemp(path.join(tmpdir(), 'terminay-permission-'));
-	const outfile = path.join(outdir, 'host.mjs');
-	await build({
-		stdin: {
-			contents: [
-				"export { bindServerUiWindow } from './electron/serverUiHost.ts';",
-				"export { secureSession, trustedAudioCapturePolicy } from './electron/sessionSecurity.ts';",
-			].join('\n'),
-			resolveDir: repoRoot,
-			loader: 'ts',
-		},
-		bundle: true,
-		format: 'esm',
-		platform: 'node',
-		outfile,
-		alias: { electron: fakeElectron },
-		logLevel: 'silent',
-	});
-	const host = await import(pathToFileURL(outfile).href);
-	const electron = await import(pathToFileURL(fakeElectron).href);
-	await rm(outdir, { recursive: true, force: true });
-	return { ...host, electron };
+	try {
+		const outfile = path.join(outdir, 'host.mjs');
+		await build({
+			stdin: {
+				contents: [
+					"export { bindServerUiWindow } from './electron/serverUiHost.ts';",
+					"export { secureSession, trustedAudioCapturePolicy } from './electron/sessionSecurity.ts';",
+				].join('\n'),
+				resolveDir: repoRoot,
+				loader: 'ts',
+			},
+			bundle: true,
+			format: 'esm',
+			platform: 'node',
+			outfile,
+			alias: { electron: fakeElectron },
+			logLevel: 'silent',
+		});
+		const host = await import(pathToFileURL(outfile).href);
+		const electron = await import(pathToFileURL(fakeElectron).href);
+		return { ...host, electron };
+	} finally {
+		await rm(outdir, { recursive: true, force: true });
+	}
 }
 
 const {
@@ -136,14 +139,14 @@ function assertOnlyMainFrameAudio(session, webContents) {
 			session,
 			webContents,
 			'media',
-			{ isMainFrame: true, mediaType: 'video' },
-			{ isMainFrame: true, mediaTypes: ['video'] },
+			{ ...audioCheck, mediaType: 'video' },
+			{ ...audioRequest, mediaTypes: ['video'] },
 		),
 		'video is denied',
 	);
 	assert.equal(
 		session.requestPermission(webContents, 'media', {
-			isMainFrame: true,
+			...audioRequest,
 			mediaTypes: ['audio', 'video'],
 		}),
 		false,

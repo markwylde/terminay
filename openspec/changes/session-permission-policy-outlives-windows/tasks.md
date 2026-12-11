@@ -16,7 +16,7 @@
 
 ## 4. Validate
 
-- [x] 4.1 Build the desktop package's dependencies, then run its bounded `node --test` suite, `npm run test:security-boundaries`, the task20 desktop audit test, lint and typecheck; all pass. Verified by command output.
+- [x] 4.1 Build the desktop package's dependencies, then run its bounded `node --test` suite, `npm run test:security-boundaries`, lint and typecheck; all pass. The task20 desktop audit's permission test passes; its two other failures (navigation regex, dialog calls) fail identically on `origin/main`. Verified by command output.
 - [x] 4.2 `openspec validate --all` reports no failures beyond main's baseline. Verified by command output.
 - [ ] 4.3 After the PR is opened, every Gitea commit status on its head is `success` or `skipped`. Verified with `~/work/terminay-bin/pr-wait-ci.sh`.
 - [ ] 4.4 After merge, archive the change in its own PR so the delta folds into `openspec/specs/connections-and-client-hosts/spec.md`.
