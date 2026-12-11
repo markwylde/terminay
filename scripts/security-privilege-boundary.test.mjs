@@ -237,8 +237,9 @@ test("server UI host keeps privileged navigation and browser permissions denied"
   );
   assert.match(host, /\.on\('will-redirect', restrictRedirect\)/);
   assert.match(host, /item\.cancel\(\)/);
-  assert.match(host, /setPermissionCheckHandler\(\(\) => false\)/);
-  assert.match(host, /callback\(false\)/);
+  // The Session owns its permission policy; binding never sets or clears it.
+  assert.match(host, /secureSessionPermissions\(targetSession\)/);
+  assert.doesNotMatch(host, /setPermission(Check|Request)Handler/);
 });
 
 test("Import & export bundles reach disk only through the Desktop save dialog", async () => {

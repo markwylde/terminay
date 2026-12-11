@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { secureSession } from '../electron/sessionSecurity.ts'
+import {
+  secureSession,
+  secureSessionPermissions,
+  trustedAudioCapturePolicy,
+} from '../electron/sessionSecurity.ts'
 
 test('shared session security is installed once and remains deny-by-default', () => {
   const listeners = []
@@ -49,4 +53,60 @@ test('shared session security is installed once and remains deny-by-default', ()
   )
   assert.equal(prevented, true)
   assert.equal(cancelled, true)
+})
+
+function recordingSession() {
+  const session = {
+    check: null,
+    request: null,
+    downloads: 0,
+    setPermissionCheckHandler(handler) { session.check = handler },
+    setPermissionRequestHandler(handler) { session.request = handler },
+    on() { session.downloads += 1 },
+  }
+  return session
+}
+
+function requested(session, webContents, permission, details) {
+  let allowed
+  session.request(webContents, permission, (value) => { allowed = value }, details)
+  return allowed
+}
+
+test('secureSessionPermissions installs deny-all once and no download listener', () => {
+  const session = recordingSession()
+  secureSessionPermissions(session)
+  assert.equal(session.downloads, 0)
+  const installed = session.check
+  assert.equal(installed({}, 'clipboard-read', '', {}), false)
+  assert.equal(requested(session, {}, 'media', { isMainFrame: true, mediaTypes: ['audio'] }), false)
+
+  // The first owner wins: a later, looser policy never replaces it, while
+  // secureSession still adds its download guard.
+  secureSession(session, () => true)
+  assert.equal(session.check, installed)
+  assert.equal(requested(session, {}, 'geolocation', {}), false)
+  assert.equal(session.downloads, 1)
+})
+
+test('trustedAudioCapturePolicy allows only a trusted main frame capturing audio alone', () => {
+  const trusted = {}
+  const policy = trustedAudioCapturePolicy((webContents) => webContents === trusted)
+  const main = { isMainFrame: true }
+
+  assert.equal(policy(trusted, 'media', { ...main, mediaType: 'audio' }), true)
+  assert.equal(policy(trusted, 'media', { ...main, mediaTypes: ['audio'] }), true)
+
+  assert.equal(policy(trusted, 'media', { ...main, mediaType: 'video' }), false)
+  assert.equal(policy(trusted, 'media', { ...main, mediaTypes: ['audio', 'video'] }), false)
+  assert.equal(policy(trusted, 'media', { ...main, mediaTypes: [] }), false)
+  assert.equal(policy(trusted, 'media', main), false)
+  assert.equal(policy(trusted, 'media', { isMainFrame: false, mediaType: 'audio' }), false)
+  assert.equal(policy(trusted, 'media', { mediaTypes: ['audio'] }), false)
+  assert.equal(policy(trusted, 'media', null), false)
+  assert.equal(policy(trusted, 'media', undefined), false)
+  assert.equal(policy({}, 'media', { ...main, mediaType: 'audio' }), false)
+  assert.equal(policy(null, 'media', { ...main, mediaType: 'audio' }), false)
+  for (const permission of ['clipboard-read', 'geolocation', 'notifications'])
+    assert.equal(policy(trusted, permission, { ...main, mediaType: 'audio' }), false)
 })

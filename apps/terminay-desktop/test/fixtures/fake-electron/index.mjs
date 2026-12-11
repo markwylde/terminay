@@ -51,7 +51,9 @@ export class BrowserWindow extends EventEmitter {
 	}
 	constructor(options = {}) {
 		super();
-		this.webContents = new FakeWebContents(options.session ?? new FakeSession());
+		this.webContents = new FakeWebContents(
+			options.session ?? new FakeSession(),
+		);
 		BrowserWindow.#byContents.set(this.webContents, this);
 		this.destroyed = false;
 	}
