@@ -157,8 +157,9 @@ test('Electron destruction callbacks use captured ids and sessions', async () =>
 	assert.match(host, /const webContentsId = targetWebContents\.id/u);
 	assert.match(host, /const targetSession = targetWebContents\.session/u);
 	assert.match(host, /let targetWebContentsDestroyed = false/u);
-	assert.match(host, /setPermissionCheckHandler\(null\)/u);
-	assert.match(host, /setPermissionRequestHandler\(null\)/u);
+	// The Session owns its permission policy; a binding never clears it (#1012).
+	assert.doesNotMatch(host, /setPermission(Check|Request)Handler/u);
+	assert.match(host, /secureSessionPermissions\(targetSession\)/u);
 	assert.match(
 		host,
 		/targetWebContents\.once\('destroyed', \(\) => \{\s*targetWebContentsDestroyed = true;[\s\S]{0,100}lifecycle\.release\('window-close'\)/u,

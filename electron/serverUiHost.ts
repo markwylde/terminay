@@ -32,6 +32,7 @@ import {
 	type DesktopDocumentReleaseReason,
 } from '../apps/terminay-desktop/src/main/documentLifecycle';
 import { ClipboardReadGate } from './clipboardReadGesture';
+import { secureSessionPermissions } from './sessionSecurity';
 import { HostFileSaves } from './hostFileSaves';
 import { isAllowedWhatsNewSubframe } from './whatsNewFrame';
 import type { TerminalClipboardForUpload } from './terminalClipboardUpload';
@@ -568,14 +569,11 @@ export function bindServerUiWindow(
 	lifecycle.add('download-listener', () => {
 		targetSession.off('will-download', denyDownload);
 	});
-	targetSession.setPermissionCheckHandler(() => false);
-	targetSession.setPermissionRequestHandler(
-		(_webContents, _permission, callback) => callback(false),
-	);
-	lifecycle.add('permission-handlers', () => {
-		targetSession.setPermissionCheckHandler(null);
-		targetSession.setPermissionRequestHandler(null);
-	});
+	// The Session owns its permission policy, not this binding: other windows
+	// share it, and Electron grants everything once its handlers are cleared.
+	// A primary window has already installed its per-window policy (which
+	// keeps dictation's audio allowance); otherwise this installs deny-all.
+	secureSessionPermissions(targetSession);
 
 	// Capture every Electron-owned object above. A destroyed callback must never
 	// reach back through WebContents to obtain its id, Session, or listener API.

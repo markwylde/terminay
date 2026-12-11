@@ -544,7 +544,18 @@ test('FilePanel preserves an explicit large-file engine choice and does not thro
 		panel,
 		/if \(conflictRef\.current\)\s*throw new Error\(\s*'Choose Reload from disk or Keep local edits before saving\.'/u,
 	);
-	assert.match(panel, /onKeepLocal=\{\(\) => \{\s*conflictRef\.current = false;/u);
+	// Keep local edits rebases the draft onto the disk first (it may await),
+	// then clears the conflict latch so the next save is allowed.
+	const keepLocal = panel.slice(
+		panel.indexOf('onKeepLocal={'),
+		panel.indexOf('onReload={', panel.indexOf('onKeepLocal={')),
+	);
+	assert.match(keepLocal, /^onKeepLocal=\{(?:async )?\(\) => \{/u);
+	assert.match(
+		keepLocal,
+		/keptLocalBaseRef\.current = fileSaveBase\(current\)[\s\S]*?conflictRef\.current = false;\s*setConflict\(false\);/u,
+		'Keep local edits must rebase onto the disk and then clear the conflict latch',
+	);
 	// Watch classification lives in resolveFileWatchDisposition: an
 	// acknowledged own-save revision is matched before dirtiness is consulted.
 	const disposition = await readFile(
