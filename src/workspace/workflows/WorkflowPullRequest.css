@@ -1,0 +1,57 @@
+/* A workflow's pull request on Home (#1093): the link, then its checks. The
+   state is said in words, so only the checks take a colour, from the status
+   tokens. */
+.workflow-pr {
+	position: relative;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 8px;
+	min-width: 0;
+	font-size: var(--tds-size-small);
+}
+
+/* The link keeps the system's hit height (32px with a mouse, 44px with
+   touch); only its inline padding goes, so its text lines up with the lines
+   above it. */
+.workflow-pr .tds-button.workflow-pr__link {
+	padding-inline: 0;
+	color: var(--tds-link);
+	font-family: var(--tds-mono);
+	font-size: var(--tds-size-small);
+	font-variant-numeric: tabular-nums;
+}
+
+.workflow-pr__state {
+	color: var(--tds-second);
+}
+
+.workflow-pr__checks {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	font-family: var(--tds-mono);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.workflow-pr__checks > svg {
+	flex: none;
+}
+
+.workflow-pr__checks--failed {
+	color: var(--tds-failed);
+}
+
+.workflow-pr__checks--pending {
+	color: var(--tds-working);
+}
+
+.workflow-pr__checks--passed {
+	color: var(--tds-done);
+}
+
+/* On a phone's workflow page it sits between the terminal and Open terminal. */
+.cdetail__pr {
+	margin: 0 0 12px;
+}

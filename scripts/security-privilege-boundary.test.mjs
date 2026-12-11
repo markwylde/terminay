@@ -237,8 +237,13 @@ test("server UI host keeps privileged navigation and browser permissions denied"
   );
   assert.match(host, /\.on\('will-redirect', restrictRedirect\)/);
   assert.match(host, /item\.cancel\(\)/);
-  assert.match(host, /setPermissionCheckHandler\(\(\) => false\)/);
-  assert.match(host, /callback\(false\)/);
+  // The Session owns its permission policy; binding never sets or clears it.
+  assert.match(host, /secureSessionPermissions\(targetSession\)/);
+  assert.doesNotMatch(host, /setPermission(Check|Request)Handler/);
+  const desktopMain = await readFile(new URL("../electron/main.ts", import.meta.url), "utf8");
+  assert.match(desktopMain, /const allowPrimaryWindowPermission = trustedAudioCapturePolicy\(/);
+  assert.match(desktopMain, /secureSession\(contents\.session, allowPrimaryWindowPermission\)/);
+  assert.doesNotMatch(desktopMain, /setPermission(Check|Request)Handler/);
 });
 
 test("Import & export bundles reach disk only through the Desktop save dialog", async () => {

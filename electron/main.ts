@@ -314,7 +314,7 @@ import {
 	grantServerUiClipboardRead,
 	releaseServerUiWindowBinding,
 } from './serverUiHost';
-import { secureSession } from './sessionSecurity';
+import { secureSession, trustedAudioCapturePolicy } from './sessionSecurity';
 import {
 	desktopStartupLoadingDocument,
 	STARTUP_SWITCH_TO_LOCAL_FRAGMENT,
@@ -916,40 +916,18 @@ function isTrustedDictationWindow(window: BrowserWindow): boolean {
 	return appWindows.has(window);
 }
 
-function allowPrimaryWindowPermission(
-	requestingWebContents: unknown,
-	permission: unknown,
-	details: unknown,
-): boolean {
-	if (
-		permission !== 'media' ||
-		requestingWebContents === null ||
-		typeof requestingWebContents !== 'object'
-	) {
-		return false;
-	}
-
-	const window = BrowserWindow.fromWebContents(
-		requestingWebContents as Electron.WebContents,
-	);
-	if (window === null || !isTrustedDictationWindow(window)) {
-		return false;
-	}
-
-	const mediaDetails = details as {
-		mediaType?: unknown;
-		mediaTypes?: unknown;
-	};
-	if (mediaDetails.mediaType !== undefined) {
-		return mediaDetails.mediaType === 'audio';
-	}
-
-	return (
-		Array.isArray(mediaDetails.mediaTypes) &&
-		mediaDetails.mediaTypes.length > 0 &&
-		mediaDetails.mediaTypes.every((mediaType) => mediaType === 'audio')
-	);
-}
+const allowPrimaryWindowPermission = trustedAudioCapturePolicy(
+	(requestingWebContents) => {
+		const contents = requestingWebContents as Electron.WebContents;
+		if (contents.isDestroyed()) return false;
+		const window = BrowserWindow.fromWebContents(contents);
+		return (
+			window !== null && !window.isDestroyed() && isTrustedDictationWindow(window)
+		);
+	},
+	(requestingWebContents) =>
+		(requestingWebContents as Electron.WebContents).getURL(),
+);
 
 /** Apply the process-wide, renderer-agnostic hardening shared by every native
  * shell. The exact navigation allowlist belongs to the current server-UI

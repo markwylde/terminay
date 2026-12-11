@@ -123,6 +123,8 @@ export type WorkspaceInventoryWorktreeFacts = {
 	pullRequest?: {
 		number: number;
 		title: string;
+		/** Credential-free HTTPS, validated by the server and on receipt. */
+		url: string;
 		state: WorktreePullRequestState;
 		mergeable?: boolean;
 	};
@@ -149,6 +151,7 @@ export function worktreeFactsFromProperties(
 					pullRequest: {
 						number: pullRequest.number,
 						title: pullRequest.title,
+						url: pullRequest.url,
 						state: pullRequest.state,
 						...(pullRequest.mergeable === undefined
 							? {}

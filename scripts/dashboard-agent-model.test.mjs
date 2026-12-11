@@ -682,7 +682,7 @@ test('every panel of a folder carries its worktree pull request and checks', () 
 	assert.deepEqual(agentItem.panel.worktree, worktree);
 });
 
-test('worktree facts keep the counts and drop the check items', () => {
+test('worktree facts keep the counts and the pull request link, and drop the check items', () => {
 	assert.equal(worktreeFactsFromProperties(undefined), undefined);
 	assert.equal(worktreeFactsFromProperties({}), undefined);
 	assert.deepEqual(
@@ -691,7 +691,7 @@ test('worktree facts keep the counts and drop the check items', () => {
 			checks: { failed: 1, passed: 2, pending: 0, skipped: 0, total: 3, url: 'u', items: [{ name: 'a', state: 'failed' }] },
 		}),
 		{
-			pullRequest: { number: 7, title: 'T', state: 'merged', mergeable: false },
+			pullRequest: { number: 7, title: 'T', url: 'https://x/7', state: 'merged', mergeable: false },
 			checks: { failed: 1, passed: 2, pending: 0, skipped: 0, total: 3 },
 		},
 	);

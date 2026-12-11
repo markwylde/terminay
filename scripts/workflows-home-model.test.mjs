@@ -393,3 +393,28 @@ test('the text filter matches titles, the name sort follows labels, and grouping
 		[['Flow', 2], ['Other', 1]],
 	);
 });
+
+test("rows carry the folder's pull request through the dashboard's panel row (#1093)", () => {
+	const facts = {
+		pullRequest: { number: 285, title: 'Lockout', url: 'https://forge.test/a/b/pulls/285', state: 'open' },
+		checks: { failed: 1, passed: 3, pending: 0, skipped: 0, total: 4 },
+	};
+	const withPr = { ...terminal('a1'), folderId: 'f1', worktree: facts };
+	const rows = buildWorkflowRows(
+		[source('s1', [['a', 'Alpha', [withPr, { ...terminal('a2'), folderId: 'f1', worktree: facts }, terminal('a3')]]])],
+		new Map([
+			[
+				's1',
+				server(
+					attached('session-a1', 'One', [step('1', 'running')]),
+					attached('session-a2', 'Two', [step('1', 'running')]),
+					attached('session-a3', 'Three', [step('1', 'running')]),
+				),
+			],
+		]),
+	);
+	const byTerminal = new Map(rows.map((row) => [row.terminalTitle, row.panel.worktree]));
+	assert.deepEqual(byTerminal.get('a1'), facts);
+	assert.deepEqual(byTerminal.get('a2'), facts);
+	assert.equal(byTerminal.get('a3'), undefined);
+});
