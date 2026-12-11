@@ -1,6 +1,7 @@
 const { app, safeStorage } = require('electron');
 
-const profilePath = process.argv[2];
+// Chromium switches such as --no-sandbox are not positional arguments.
+const profilePath = process.argv.filter((arg) => !arg.startsWith('--'))[2];
 app.setPath('userData', profilePath);
 
 app

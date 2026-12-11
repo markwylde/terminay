@@ -43,7 +43,9 @@ async function runFixture(casePath, action, failureBoundary = null, environment 
   return new Promise((resolve, reject) => {
     const child = spawn(
       electronPath,
-      [fixturePath, casePath, action, ...(failureBoundary ? [failureBoundary] : [])],
+      // CI runs this in a container where Chromium's SUID sandbox helper is
+      // not set up; the fixture loads no web content.
+      ['--no-sandbox', fixturePath, casePath, action, ...(failureBoundary ? [failureBoundary] : [])],
       {
         env: {
           ...process.env,
