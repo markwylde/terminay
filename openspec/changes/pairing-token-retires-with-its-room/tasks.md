@@ -16,7 +16,7 @@
 
 ## 4. Validate
 
-- [ ] 4.1 `npx turbo run build --filter=@terminay/server...`, the server's postcompile, then the server package's tests (`node --test --test-force-exit --test-timeout=120000 test/*.test.mjs`), lint and typecheck; all pass. Verified by command output.
-- [ ] 4.2 `openspec validate pairing-token-retires-with-its-room --type change` passes, and `openspec validate --all` reports no failures beyond main's pre-existing baseline. Verified by command output.
+- [x] 4.1 `npx turbo run build --filter=@terminay/server...`, the server's postcompile, then the server package's tests (`node --test --test-force-exit --test-timeout=120000 test/*.test.mjs`), lint and typecheck; all pass. Verified by command output.
+- [x] 4.2 `openspec validate pairing-token-retires-with-its-room --type change` passes, and `openspec validate --all` reports no failures beyond main's pre-existing baseline. Verified by command output.
 - [ ] 4.3 After the PR is opened on Gitea, every commit status on its head is `success` or `skipped`, read back through the Gitea API (`tea`). Verified by the final status list.
 - [ ] 4.4 Once the PR is merged, archive this change in its own follow-up PR so its delta folds into `openspec/specs/remote-access/spec.md`. Verified by the archive PR.
