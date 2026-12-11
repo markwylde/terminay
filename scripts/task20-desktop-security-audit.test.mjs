@@ -37,9 +37,9 @@ test('canonical server UI windows are isolated and deny ambient browser authorit
 		/webviewTag:\s*false/u,
 		/setWindowOpenHandler\(\(\) => \(\{ action: 'deny' \}\)\)/u,
 		/will-attach-webview/u,
-		/setPermissionCheckHandler\(\(\) => false\)/u,
-		/callback\(false\)/u,
+		/secureSessionPermissions\(targetSession\)/u,
 	]) assert.match(host, policy);
+	assert.doesNotMatch(host, /setPermission(Check|Request)Handler/u);
 	assert.match(host, /denyDownloadForWindow/u);
 	assert.match(host, /item\.cancel\(\)/u);
 	assert.match(host, /targetSession\.off\('will-download', denyDownload\)/u);
