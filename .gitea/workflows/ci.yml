@@ -815,7 +815,7 @@ jobs:
         shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
         env:
           IMAGE_TAG: ${{ needs.e2e-image.outputs.image }}
-        run: docker run --rm --init --shm-size 2g --tmpfs /tmp:rw,exec,size=2g,mode=1777 --entrypoint sh "$IMAGE_TAG" -c 'npm run test:scripts:browser'
+        run: docker run --rm --init --shm-size 2g --tmpfs /tmp:rw,exec,size=2g,mode=1777 --entrypoint sh "$IMAGE_TAG" -c 'xvfb-run --auto-servernum npm run test:scripts:browser'
 
       - name: Free this job's Docker images
         if: ${{ always() }}

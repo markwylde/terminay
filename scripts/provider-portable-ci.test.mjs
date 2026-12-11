@@ -127,7 +127,8 @@ test("Gitea CI retains its shared-image fan-out and declared runner bounds", () 
   const builtScriptTests = /^ {8}run: (npm run test:scripts:built)$/mu.exec(job(giteaCi, "script-tests-built"))?.[1] ?? "";
   // Browser script tests run in the E2E image, which already holds Chromium
   // and the built application.
-  const inImage = (name) => /^ {8}run: docker run --rm [^\n]*"\$IMAGE_TAG" -c '(npm run [a-z:-]+)'$/mu.exec(job(giteaCi, name))?.[1] ?? "";
+  // Electron tests need a display; xvfb-run supplies one and adds no command.
+  const inImage = (name) => /^ {8}run: docker run --rm [^\n]*"\$IMAGE_TAG" -c '(?:xvfb-run --auto-servernum )?(npm run [a-z:-]+)'$/mu.exec(job(giteaCi, name))?.[1] ?? "";
   assert.deepEqual(
     parts(`${gate} && ${workspaces} && ${scriptTests} && ${builtScriptTests} && ${inImage("script-tests-browser")} && ${inImage("script-tests-bots")}`),
     parts(JSON.parse(packageJson).scripts["test:ci"]),
