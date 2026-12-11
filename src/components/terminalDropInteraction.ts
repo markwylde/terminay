@@ -47,19 +47,43 @@ function isPortableTerminalPath(value: string): boolean {
   return value.startsWith('/') || value.startsWith('~/') || value.includes('\\')
 }
 
-export function getTerminalDropText(
+/**
+ * What a terminal drop would insert: its shell-quoted text, or `refused` when
+ * a path it names holds a C0 or DEL control character. A control byte acts on
+ * the shell's line editor before quoting is read (Ctrl-C aborts the line, CR
+ * submits it), so such a path is never inserted (#1015). The first source the
+ * drop carries decides it; a refused source does not fall back to another.
+ */
+export type TerminalDrop = { readonly kind: 'text'; readonly text: string } | { readonly kind: 'refused' }
+
+/** `path` quoted for the terminal's shell, or null when it holds a control character. */
+export function terminalDropPathText(path: string, quoting: TerminalPathQuoting = 'posix'): string | null {
+  return hasControlCharacters(path) ? null : escapeTerminalPathForShell(path, quoting)
+}
+
+function quotedDrop(paths: readonly string[], quoting: TerminalPathQuoting): TerminalDrop {
+  const quoted: string[] = []
+  for (const path of paths) {
+    const text = terminalDropPathText(path, quoting)
+    if (text === null) return { kind: 'refused' }
+    quoted.push(text)
+  }
+  return { kind: 'text', text: quoted.join(' ') }
+}
+
+export function readTerminalDrop(
   dataTransfer: TerminalDropData,
   resolveDesktopFilePath?: TerminalDroppedFilePathResolver,
   quoting: TerminalPathQuoting = 'posix',
-): string | null {
+): TerminalDrop | null {
   const customPath = dataTransfer.getData('terminay/path')
   if (customPath) {
-    return escapeTerminalPathForShell(customPath, quoting)
+    return quotedDrop([customPath], quoting)
   }
 
-  const textData = dataTransfer.getData('text/plain')
+  const textData = dataTransfer.getData('text/plain').trim()
   if (textData && isPortableTerminalPath(textData)) {
-    return escapeTerminalPathForShell(textData, quoting)
+    return quotedDrop([textData], quoting)
   }
 
   if (!resolveDesktopFilePath || dataTransfer.files.length === 0) {
@@ -70,7 +94,17 @@ export function getTerminalDropText(
     .map(resolveDesktopFilePath)
     .filter((path): path is string => typeof path === 'string' && path.length > 0)
 
-  return paths.length > 0 ? paths.map(path => escapeTerminalPathForShell(path, quoting)).join(' ') : null
+  return paths.length > 0 ? quotedDrop(paths, quoting) : null
+}
+
+/** The shell-quoted text a terminal drop inserts; null for no path or a refused one. */
+export function getTerminalDropText(
+  dataTransfer: TerminalDropData,
+  resolveDesktopFilePath?: TerminalDroppedFilePathResolver,
+  quoting: TerminalPathQuoting = 'posix',
+): string | null {
+  const drop = readTerminalDrop(dataTransfer, resolveDesktopFilePath, quoting)
+  return drop?.kind === 'text' ? drop.text : null
 }
 
 /** A path a drag or a paste supplied, or the fact that it carried a file whose path this host cannot resolve. */
@@ -160,7 +194,8 @@ export function shouldInterceptTerminalDrop(
     return true
   }
 
-  return getTerminalDropText(dataTransfer, resolveDesktopFilePath) !== null
+  // A refused path drop is claimed too, so the browser never opens it.
+  return readTerminalDrop(dataTransfer, resolveDesktopFilePath) !== null
 }
 
 /** The item list a drop event carries, as far as telling folders apart needs. */
@@ -194,6 +229,7 @@ export function droppedFileSources(
 /**
  * Copy dropped files to the terminal's server and return the shell-escaped
  * server paths, space-separated, ready to insert. Files are read part by part.
+ * Throws when a file name or a returned path holds a control character.
  */
 export async function uploadTerminalDropFiles(
   files: readonly TerminalDroppedFileSource[],
@@ -214,5 +250,9 @@ export async function uploadTerminalDropFiles(
       return new Uint8Array(await file.slice(offset, offset + length).arrayBuffer())
     },
   )
-  return paths.length > 0 ? paths.map(path => escapeTerminalPathForShell(path, quoting)).join(' ') : null
+  if (paths.length === 0) return null
+  // The server names these paths; one holding a control character is never inserted.
+  const drop = quotedDrop(paths, quoting)
+  if (drop.kind === 'refused') throw new Error('The server answered with a path that cannot be inserted.')
+  return drop.text
 }

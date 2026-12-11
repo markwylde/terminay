@@ -118,8 +118,9 @@ import { createTerminalOsc52Handler } from './terminalOsc52';
 import {
 	droppedFileSources,
 	escapeTerminalPathForShell,
-	getTerminalDropText,
+	readTerminalDrop,
 	shouldInterceptTerminalDrop,
+	terminalDropPathText,
 	type TerminalDroppedFileSource,
 	type TerminalDroppedFileUploader,
 	type TerminalDropItems,
@@ -369,6 +370,9 @@ const OPEN_TERMINAL_SWITCHER_EVENT = 'terminay-open-terminal-switcher';
 const DROP_FILE_EXPLORER_PATH_EVENT = 'terminay-drop-file-explorer-path';
 const CLEAR_TERMINAL_EVENT = 'terminay-clear-terminal';
 const COPY_TERMINAL_EVENT = 'terminay-copy-terminal';
+/** A dropped path holding a control character is never inserted (#1015). */
+const REFUSED_DROP_REASON =
+	'the path contains control characters and was not inserted';
 export const TERMINAL_PANEL_INPUT_EVENT = 'terminay-terminal-panel-input';
 export const TERMINAL_PANEL_OUTPUT_EVENT = 'terminay-terminal-panel-output';
 export const TERMINAL_PANEL_EXIT_EVENT = 'terminay-terminal-panel-exit';
@@ -3098,9 +3102,16 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 				return;
 			}
 
-			writePanelInput(
-				`${escapeTerminalPathForShell(customEvent.detail.path, pathQuotingRef.current)} `,
+			const pathText = terminalDropPathText(
+				customEvent.detail.path,
+				pathQuotingRef.current,
 			);
+			if (pathText === null) {
+				writeFileUploadFailure('file drop', REFUSED_DROP_REASON);
+				return;
+			}
+			// A paste, not raw input: bracketed when the program asked for it.
+			pasteTerminalText(`${pathText} `);
 			terminal.focus();
 			announceTerminalFocus();
 		};
@@ -3174,11 +3185,16 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 				route.resolveNativePath !== undefined ||
 				dataTransfer.types.includes('terminay/path')
 			) {
-				droppedText = getTerminalDropText(
+				const drop = readTerminalDrop(
 					dataTransfer,
 					route.resolveNativePath,
 					pathQuotingRef.current,
 				);
+				if (drop?.kind === 'refused') {
+					writeFileUploadFailure('file drop', REFUSED_DROP_REASON);
+					return;
+				}
+				droppedText = drop?.text ?? null;
 			}
 			if (!droppedText && dataTransfer.files.length > 0) {
 				// Read before the first await: the browser empties the drop's items
@@ -3198,7 +3214,8 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 			}
 			if (!droppedText) return;
 
-			writePanelInput(`${droppedText} `);
+			// A paste, not raw input: bracketed when the program asked for it.
+			pasteTerminalText(`${droppedText} `);
 			terminal.focus();
 			announceTerminalFocus();
 		};
