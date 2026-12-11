@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { previewLinkToOpen } from './htmlPreviewLinks.ts';
+import { previewExternalUrl, previewLinkToOpen } from './htmlPreviewLinks.ts';
 
 const request = (url: unknown) => ({ jsonrpc: '2.0', id: 'x', method: 'ui/open-link', params: { url } });
 const using = { now: 10_000, userActive: true };
@@ -47,4 +47,21 @@ test('a page cannot open one link after another', () => {
 	assert.equal(previewLinkToOpen(request('https://example.com/1'), state, using), 'https://example.com/1');
 	assert.equal(previewLinkToOpen(request('https://example.com/2'), state, { now: 10_500, userActive: true }), undefined);
 	assert.equal(previewLinkToOpen(request('https://example.com/3'), state, { now: 11_001, userActive: true }), 'https://example.com/3');
+});
+
+test('previewExternalUrl applies the same checks to a bare URL', () => {
+	const state = { lastOpenedAt: 0 };
+	assert.equal(previewExternalUrl('https://example.com/x', state, using), 'https://example.com/x');
+	for (const url of ['https://u:p@example.com/', 'file:///etc/passwd', 'http://[bad', `https://example.com/${'a'.repeat(5000)}`, 7])
+		assert.equal(previewExternalUrl(url, { lastOpenedAt: 0 }, using), undefined);
+	assert.equal(previewExternalUrl('https://example.com/y', state, { now: 10_999, userActive: true }), undefined);
+	assert.equal(previewExternalUrl('https://example.com/z', { lastOpenedAt: 0 }, { now: 10_000, userActive: false }), undefined);
+});
+
+test('a caller can ask for a longer interval but never a shorter one', () => {
+	const state = { lastOpenedAt: 0 };
+	assert.equal(previewExternalUrl('https://example.com/1', state, { ...using, minIntervalMs: 6_000 }), 'https://example.com/1');
+	assert.equal(previewExternalUrl('https://example.com/2', state, { now: 15_999, userActive: true, minIntervalMs: 6_000 }), undefined);
+	assert.equal(previewExternalUrl('https://example.com/3', state, { now: 16_000, userActive: true, minIntervalMs: 6_000 }), 'https://example.com/3');
+	assert.equal(previewExternalUrl('https://example.com/4', state, { now: 16_500, userActive: true, minIntervalMs: 0 }), undefined);
 });

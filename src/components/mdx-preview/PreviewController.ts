@@ -1,18 +1,22 @@
+import {
+	type PreviewLinkState,
+	previewExternalUrl,
+} from '../file-viewer/preview/htmlPreviewLinks.ts';
 import type { PreviewHost } from './PreviewHost';
 import {
 	isPreviewExternalUrl,
 	isPreviewMessage,
 	isPreviewStorageMutation,
 	type MdxPreviewMessage,
-} from './previewMessages';
-import { previewGuestDocument } from './previewGuest';
+} from './previewMessages.ts';
+import { previewGuestDocument } from './previewGuest.ts';
 import type { PreviewStorageBroker } from './PreviewStorageBroker';
 import {
 	PREVIEW_RUNTIME_LIMITS,
 	nextPreviewRestart,
-} from './previewRuntime';
+} from './previewRuntime.ts';
 
-export { PREVIEW_RUNTIME_LIMITS } from './previewRuntime';
+export { PREVIEW_RUNTIME_LIMITS } from './previewRuntime.ts';
 
 export type PreviewRuntimeState =
 	| 'loading'
@@ -47,6 +51,12 @@ export interface PreviewControllerOptions {
 	readonly onMessage?: (message: MdxPreviewMessage) => void;
 	readonly onExternalUrl?: (url: string) => void;
 	readonly now?: () => number;
+	/** Whether the user's latest gesture was made in this preview; none by default. */
+	readonly userActive?: () => boolean;
+	/** Interval state for links and downloads, kept by the host across rebuilds. */
+	readonly linkState?: PreviewLinkState;
+	/** The least time between two honoured links or downloads; one second by default. */
+	readonly minLinkIntervalMs?: number;
 	readonly setTimeout?: (handler: () => void, ms: number) => number;
 	readonly clearTimeout?: (id: number) => void;
 	readonly createObjectURL?: (blob: Blob) => string;
@@ -60,10 +70,12 @@ export class PreviewController {
 	private timer: number | undefined;
 	private abort: AbortController = new AbortController();
 	private restarts = 0;
+	private readonly linkState: PreviewLinkState;
 	private destroyed = false;
 	private readonly options: PreviewControllerOptions;
 	constructor(options: PreviewControllerOptions) {
 		this.options = options;
+		this.linkState = options.linkState ?? { lastOpenedAt: Number.NEGATIVE_INFINITY };
 		if (!options.host.capability.available) this.state = 'unavailable';
 	}
 	get leaks(): {
@@ -106,16 +118,22 @@ export class PreviewController {
 		event: { source: unknown; data: unknown },
 		source: unknown,
 	): void {
-		if (this.destroyed || event.source !== source) return;
+		if (this.destroyed || source == null || event.source !== source) return;
 		if (isPreviewStorageMutation(event.data, this.options.runtimeId)) {
 			this.options.storage.persist(this.options.storageKey, event.data);
 			return;
 		}
 		if (isPreviewExternalUrl(event.data, this.options.runtimeId)) {
-			this.options.onExternalUrl?.(event.data.url);
+			const url = this.externalUrl(event.data.url);
+			if (url !== undefined) this.options.onExternalUrl?.(url);
 			return;
 		}
 		if (!isPreviewMessage(event.data, this.options.runtimeId)) return;
+		if (event.data.kind === 'download') {
+			const url = this.externalUrl(event.data.url);
+			if (url !== undefined) this.options.onMessage?.({ ...event.data, url });
+			return;
+		}
 		if (event.data.kind === 'ready') {
 			this.state = 'ready';
 			this.clearTimer();
@@ -150,6 +168,14 @@ export class PreviewController {
 		this.state = 'closed';
 		this.destroyRuntime();
 		this.options.host.destroy();
+	}
+	/** Links and downloads leave Terminay only on a gesture, one a second (ADR-0197). */
+	private externalUrl(raw: string): string | undefined {
+		return previewExternalUrl(raw, this.linkState, {
+			now: (this.options.now ?? (() => performance.now()))(),
+			userActive: this.options.userActive?.() === true,
+			minIntervalMs: this.options.minLinkIntervalMs,
+		});
 	}
 	private async materialize(): Promise<Uint8Array> {
 		const copied = new Uint8Array(this.options.bundle.byteLength);
@@ -242,4 +268,3 @@ export class PreviewController {
 		(this.options.clearTimeout ?? ((timer) => window.clearTimeout(timer)))(id);
 	}
 }
-
