@@ -50,6 +50,11 @@ test('draft, merged and closed say their state', () => {
 	}
 });
 
+test('skipped checks are counted in the label beside the rest', () => {
+	const view = workflowPullRequest({ pullRequest: pr('open'), checks: checks(1, 5, 0, 2) });
+	assert.equal(view?.checks?.label, 'Checks: 1 failed, 5 passed, 0 pending, 2 skipped');
+});
+
 test('a merge conflict is in the tooltip', () => {
 	const view = workflowPullRequest({ pullRequest: pr('open', { mergeable: false }) });
 	assert.equal(view?.tooltip, '#285 Login lockout\nopen\nHas merge conflicts');

@@ -264,20 +264,34 @@ test("Home shows a workflow's pull request and checks, links to it, and follows 
 		await link().focus();
 		await mainWindow.keyboard.press('Enter');
 		await expect.poll(() => openedExternalLinks(electronApp)).toEqual([URL_285, URL_285]);
+		await link().focus();
+		await mainWindow.keyboard.press('Space');
+		await expect.poll(() => openedExternalLinks(electronApp)).toHaveLength(3);
 		await expect(activeHome(mainWindow)).toHaveAttribute('data-terminay-home-view', 'workflows');
 	});
 
 	await test.step('a Stack card links to it; a List row says it in its own column', async () => {
 		await pickView(mainWindow, 'stack');
 		const card = frontHomeTab(mainWindow).locator('[data-workflows-home-card="lockout"]');
-		await card.locator('[data-workflow-pull-request-open="285"]').click();
-		await expect.poll(() => openedExternalLinks(electronApp)).toHaveLength(3);
+		const cardLink = card.locator('[data-workflow-pull-request-open="285"]');
+		await cardLink.click();
+		await expect.poll(() => openedExternalLinks(electronApp)).toHaveLength(4);
+		await cardLink.focus();
+		await mainWindow.keyboard.press('Enter');
+		await expect.poll(() => openedExternalLinks(electronApp)).toHaveLength(5);
 		await expect(activeHome(mainWindow)).toHaveAttribute('data-terminay-home-view', 'workflows');
+		// Beside the project swatch it starts under the name, as the strip does.
+		const [name, pr] = await Promise.all([
+			card.locator('.tds-coll-card-text').boundingBox(),
+			cardLink.boundingBox(),
+		]);
+		expect(Math.abs((pr?.x ?? 0) - (name?.x ?? 0))).toBeLessThanOrEqual(1);
 		await shotBothSchemes(mainWindow, card, testInfo, '03-stack-card');
 
 		await pickView(mainWindow, 'list');
 		const row = frontHomeTab(mainWindow).locator('[data-workflows-home-list-row="lockout"]');
-		await expect(row).toContainText('PR #285 · 2 failed');
+		await expect(row.locator('.tds-row-detail')).toBeVisible();
+		await expect(row.locator('.tds-row-detail')).toContainText('PR #285 · 2 failed');
 		await shotBothSchemes(mainWindow, row, testInfo, '04-list-row');
 		await pickView(mainWindow, 'columns');
 	});
@@ -311,7 +325,7 @@ test("Home shows a workflow's pull request and checks, links to it, and follows 
 			await expect(detail.locator('[data-workflow-pull-request-open="285"]')).toBeVisible();
 			await shotBothSchemes(mainWindow, mainWindow, testInfo, '07-phone-workflow-page');
 			await detail.locator('[data-workflow-pull-request-open="285"]').click();
-			await expect.poll(() => openedExternalLinks(electronApp)).toHaveLength(4);
+			await expect.poll(() => openedExternalLinks(electronApp)).toHaveLength(6);
 			await detail.locator('[data-workflows-home-back]').click();
 		} finally {
 			await nativeWindow.evaluate((window, next) => window.setBounds(next), desktop);

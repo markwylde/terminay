@@ -27,7 +27,7 @@ Home's workflow views are read-only (ADR-0097) and share the collection frame an
 4. **Placement per view.**
    - Column: a line after the progress line, never directly under the heading, so the heading's enlarged `::after` hit area cannot overlap the link; the heading keeps the header's full width (#839).
    - Stack card: inside the card's body (`children`, raised above the card's press overlay), before the strip, so the trailing-edge invariant of the header is untouched.
-   - List: a new "Pull request" column in `ColumnHeads` and `LIST_GRID`, since a List row's detail line is hidden from 560px.
+   - List: the words in the row's detail line, after the current step. Home's List shows that line and not its columns, since no `tds-pane` container holds it; a new column would stay hidden and widen the grid.
    - Widget row: the words appended to the detail line after the current step, and shown alone when there is no current step.
    - Phone list row: the words in the row's `meta` context line; phone workflow page: the link after the name and terminal lines.
 5. **Colours from tokens.** Checks use `--tds-failed`, `--tds-working`, and `--tds-done`; the state is said in words (`merged`, `closed`, `draft`), so no new purple token is needed and `npm run check:ui` does not rise.

@@ -493,11 +493,11 @@ test('Stack: grouped by project, each group is headed and its cards drop the pro
 test('List: one row per workflow under its headings, the title opening the terminal', () => {
 	const html = render({ initialView: view({ view: 'list' }) });
 	assert.match(html, /data-workflows-home-layout="list"/);
-	assert.match(html, /<span>Workflow<\/span><span class="tds-col">Status<\/span><span class="tds-col" data-number="">Progress<\/span><span class="tds-col">Current step<\/span><span class="tds-col">Pull request<\/span><span class="tds-col" data-number="">Elapsed<\/span>/);
+	assert.match(html, /<span>Workflow<\/span><span class="tds-col">Status<\/span><span class="tds-col" data-number="">Progress<\/span><span class="tds-col">Current step<\/span><span class="tds-col" data-number="">Elapsed<\/span>/);
 	assert.equal(count(html, 'data-workflows-home-list-row='), 3);
 	const row = html.slice(html.indexOf('data-workflows-home-list-row="claude · pairing"'));
 	assert.match(row, /aria-label="claude · pairing, open terminal" data-workflows-home-open="claude · pairing">claude · pairing<\/button>/);
-	assert.match(row, /<span>Working<\/span><\/span><\/span><span class="tds-col tds-cut" data-number="">3\/7<\/span><span class="tds-col tds-cut">Step 4<\/span><span class="tds-col tds-cut">—<\/span><span class="tds-col tds-cut" data-number="">20m<\/span>/);
+	assert.match(row, /<span>Working<\/span><\/span><\/span><span class="tds-col tds-cut" data-number="">3\/7<\/span><span class="tds-col tds-cut">Step 4<\/span><span class="tds-col tds-cut" data-number="">20m<\/span>/);
 	// Filters, Show finished and sort hold in List as in every view.
 	const filtered = render({ initialView: view({ view: 'list', showFinished: false }) });
 	assert.equal(count(filtered, 'data-workflows-home-list-row='), 2);
@@ -581,14 +581,35 @@ test('an unrestorable column shows no pull request', () => {
 	assert.doesNotMatch(render({ rows: broken, initialView: view({ view: 'list' }) }), /PR #/);
 });
 
-test('a Stack card shows the link in its body; List has a Pull request column', () => {
+test('an unrestorable workflow shows no pull request on a phone', async () => {
+	const { WorkflowsCompactPage } = await bundle(
+		undefined,
+		'compact.cjs',
+		"export { WorkflowsCompactPage } from './src/workspace/workflows/WorkflowsCompactPage.tsx';",
+	);
+	const broken = rowsFor(
+		[['a', 'Alpha', [{ ...terminal('a1'), folderId: 'f1', worktree: PR_FACTS }]]],
+		[{ sessionId: 'session-a1', state: 'unrestorable' }],
+	);
+	for (const detailKey of [undefined, 's:session-a1']) {
+		const html = renderToStaticMarkup(
+			React.createElement(WorkflowsCompactPage, {
+				rows: broken, loading: false, view: view(), onChange: () => {}, tab: 'all', onTab: () => {},
+				detailKey, onDetail: () => {}, now: NOW, onOpen: () => {},
+			}),
+		);
+		assert.doesNotMatch(html, /PR #|data-workflow-pull-request/);
+	}
+});
+
+test("a Stack card shows the link in its body; a List row says it in its line", () => {
 	const stack = render({ rows: prRows, initialView: view({ view: 'stack' }) });
 	assert.match(stack, /class="tds-coll-card-body"><span class="workflow-pr" data-workflow-pull-request="285">/);
 	assert.equal(count(stack, 'data-workflow-pull-request-open='), 2);
 	const list = render({ rows: prRows, initialView: view({ view: 'list' }) });
-	assert.match(list, />Pull request</);
-	assert.match(list, />PR #285 · 2 failed</);
-	assert.match(list, />PR #301 merged · 4 passed</);
+	assert.doesNotMatch(list, />Pull request</, 'no column of its own');
+	assert.match(list, /class="tds-row-detail">Working · 3 of 7 done · Step 4 · PR #285 · 2 failed</);
+	assert.match(list, /class="tds-row-detail">Failed · 1 of 3 done · Step 2 · PR #301 merged · 4 passed</);
 	assert.doesNotMatch(list, /data-workflow-pull-request-open/, 'a List row is one control');
 });
 

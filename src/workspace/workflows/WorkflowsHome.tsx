@@ -952,9 +952,9 @@ function WorkflowCard(props: {
 }
 
 /** The List view's columns, after the workflow's name. */
-const LIST_GRID = 'minmax(0, 120px) minmax(0, 80px) minmax(0, 220px) minmax(0, 160px) minmax(0, 80px)';
+const LIST_GRID = 'minmax(0, 120px) minmax(0, 80px) minmax(0, 220px) minmax(0, 80px)';
 
-/** List: one row per workflow under Workflow, Status, Progress, Current step, Pull request and Elapsed. */
+/** List: one row per workflow under Workflow, Status, Progress, Current step and Elapsed. */
 function WorkflowList(props: {
 	readonly rows: readonly WorkflowsHomeRow[];
 	readonly view: WorkflowsHomeView;
@@ -971,7 +971,6 @@ function WorkflowList(props: {
 						{ label: 'Status' },
 						{ label: 'Progress', number: true },
 						{ label: 'Current step' },
-						{ label: 'Pull request' },
 						{ label: 'Elapsed', number: true },
 					]}
 					grid={LIST_GRID}
@@ -1019,7 +1018,6 @@ function WorkflowList(props: {
 								{ value: <Status status={status} /> },
 								{ value: progress, number: true },
 								{ value: current },
-								{ value: pullRequest ?? '—' },
 								{ value: since, number: true },
 							]}
 						/>

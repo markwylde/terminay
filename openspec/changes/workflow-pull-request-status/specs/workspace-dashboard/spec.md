@@ -75,7 +75,7 @@ A column, a Stack card, and the narrow workflow page SHALL show a workflow's pul
 #### Scenario: Pull request in a List row
 
 - **WHEN** the Workflows section is in List view and a workflow's folder has merged pull request #301
-- **THEN** the row's Pull request column says `PR #301 merged`, and activating the row opens the terminal
+- **THEN** the row's line says `PR #301 merged`, and activating the row opens the terminal
 
 #### Scenario: Pull request on a phone
 

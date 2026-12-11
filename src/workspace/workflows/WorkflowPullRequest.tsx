@@ -61,7 +61,7 @@ export function WorkflowPullRequest(
 				>
 					<Mark size={12} aria-hidden="true" />
 					<span aria-hidden="true">{`${checks.count} ${checks.word}`}</span>
-					<span className="workflow-visually-hidden">{checks.label}</span>
+					<span className="tds-sr">{checks.label}</span>
 				</span>
 			)}
 		</span>

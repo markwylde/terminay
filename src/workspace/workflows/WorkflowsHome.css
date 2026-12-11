@@ -422,6 +422,7 @@
 }
 
 /* Beside a project swatch the strip starts under the name, 28px in, as a label beside a mark does. */
-.workflows-home__card:has(> .tds-coll-card-top > .tds-slot) .workflows-home__strip {
+.workflows-home__card:has(> .tds-coll-card-top > .tds-slot) .workflows-home__strip,
+.workflows-home__card:has(> .tds-coll-card-top > .tds-slot) .workflow-pr {
 	padding-left: 28px;
 }
