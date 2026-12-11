@@ -1,0 +1,44 @@
+import { expect } from '@playwright/test';
+import { test } from './support/isolated-test';
+import { startSharedWebShellFixture } from './support/shared-web-shell-fixture';
+
+// A loaded CI runner gives the browser a fraction of a core. Six-times CPU
+// throttling reproduces that for this page alone, without starving the
+// other workers that share the runner.
+const CI_LOAD_CPU_THROTTLE = 6;
+
+// The pages whose first navigation timed out on CI (issue #1116).
+const PAGES = [
+	'/e2e/fixtures/shared-workspace-route-surface.html',
+	'/e2e/fixtures/shared-panel-contract-states.html',
+	'/e2e/fixtures/shared-route-editor-surface.html',
+] as const;
+
+test('a fresh fixture is ready before its first navigation', {
+	tag: '@heavy',
+}, async ({ page }) => {
+	test.setTimeout(120_000);
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send('Emulation.setCPUThrottlingRate', {
+		rate: CI_LOAD_CPU_THROTTLE,
+	});
+	for (const fixturePage of PAGES) {
+		const fixture = await startSharedWebShellFixture({ pages: [fixturePage] });
+		try {
+			const compiledBefore = fixture.compiledModules().length;
+			const started = Date.now();
+			// The project's navigationTimeout applies to this first navigation.
+			await page.goto(`${fixture.origin}${fixturePage}`);
+			console.log(`First load of ${fixturePage}: ${Date.now() - started}ms`);
+			await expect(page.locator('body *').first()).toBeAttached();
+			// Ready means the navigation compiled nothing: every module it
+			// loaded was already compiled and in memory.
+			expect(
+				fixture.compiledModules().slice(compiledBefore),
+				`modules compiled during the first load of ${fixturePage}`,
+			).toEqual([]);
+		} finally {
+			await fixture.close();
+		}
+	}
+});
