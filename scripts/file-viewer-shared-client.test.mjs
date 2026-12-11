@@ -157,7 +157,7 @@ test('connected FilePanel reads use canonical server paths and never preload fil
 	removeWatchListener();
 	assert.equal(info.path, '/workspace/project-a/docs/readme.txt');
 	assert.equal(info.name, 'readme.txt');
-	assert.equal(text, 'hello');
+	assert.deepEqual(text, { text: 'hello', byteOrderMark: false });
 	assert.deepEqual(calls, [
 		['capabilities', 'docs/readme.txt', 'project-a'],
 		['capabilities', 'docs/readme.txt', 'project-a'],

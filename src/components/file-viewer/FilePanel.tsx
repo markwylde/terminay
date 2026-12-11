@@ -16,12 +16,21 @@ import {
 	canLoadWholeFileContent,
 	createFileDraftBuffer,
 	createFileSessionStore,
+	asUndecodableTextInfo,
 	createServerFileGateway,
 	detectFileCapabilities,
 	detectPreviewKind,
 	LARGE_FILE_THRESHOLD_BYTES,
 	resolveFileViewerEngine,
+	isFileTextDecodeError,
+	matchesUndecodableText,
+	presentFileInfo,
 	resolveFileViewerMode,
+	sameFileTextContent,
+	splitByteOrderMark,
+	undecodableTextRecord,
+	type UndecodableTextRecord,
+	withByteOrderMark,
 } from '../../services/fileViewer';
 import type { LanguageGateway } from '../../services/fileViewer/languageGateway';
 import { toProjectRelativePath } from '../../services/fileViewer/serverFileGateway';
@@ -338,12 +347,31 @@ function CanonicalFilePanel(
 	// draft buffer is empty rather than the file, so nothing may be saved.
 	const [contentLoaded, setContentLoaded] = useState(false);
 	const contentLoadedRef = useRef(false);
+	// Whether the file the draft was read from began with a UTF-8 BOM. The BOM
+	// is not part of the draft text; every text save writes it back (ADR-0199).
+	const textByteOrderMarkRef = useRef(false);
+	// The disk state found not to be valid UTF-8. While the file still has it,
+	// the panel shows it in HEX whatever the server's 8 KiB sniff says.
+	const undecodableTextRef = useRef<UndecodableTextRecord | null>(null);
 	// Bumped when the draft is replaced from disk, so the Document editor and
 	// its autosave start over instead of keeping the edits that were discarded.
 	const [documentEditorGeneration, setDocumentEditorGeneration] = useState(0);
 	const markContentLoaded = useCallback(() => {
 		contentLoadedRef.current = true;
 		setContentLoaded(true);
+	}, []);
+	// Text the server classified as such that is not valid UTF-8 is shown in
+	// HEX with its exact bytes, never edited or saved as replacement text.
+	const showUndecodableTextAsHex = useCallback((info: FileInfo) => {
+		undecodableTextRef.current = undecodableTextRecord(info);
+		// The text draft no longer stands for the file: nothing may be saved
+		// until the HEX view has read the file's bytes.
+		contentLoadedRef.current = false;
+		setContentLoaded(false);
+		const shown = asUndecodableTextInfo(info);
+		fileInfoRef.current = shown;
+		setFileInfo(shown);
+		setMode('hex');
 	}, []);
 
 	const sessionStore = useMemo(
@@ -762,7 +790,11 @@ function CanonicalFilePanel(
 			// text back into an editor the user is still typing in.
 			if (currentText !== undefined) draftBufferRef.current.setText(currentText);
 		}
-		const payload = draftBufferRef.current.getPayload();
+		const draftPayload = draftBufferRef.current.getPayload();
+		const payload =
+			draftPayload.kind === 'text'
+				? { ...draftPayload, byteOrderMark: textByteOrderMarkRef.current }
+				: draftPayload;
 		let nextInfo: FileInfo;
 		try {
 			nextInfo = await fileGateway.saveFile(
@@ -784,7 +816,12 @@ function CanonicalFilePanel(
 			throw error;
 		}
 		if (payload.kind === 'text') {
-			if ((await fileGateway.readFileText(nextInfo.path)) !== payload.text)
+			if (
+				!sameFileTextContent(await fileGateway.readFileText(nextInfo.path), {
+					byteOrderMark: payload.byteOrderMark ?? false,
+					text: payload.text,
+				})
+			)
 				throw new Error(
 					'Save failed: disk contents did not match the editor contents.',
 				);
@@ -858,7 +895,7 @@ function CanonicalFilePanel(
 				documentationSessionRef.current = session;
 			}
 			const text = draftBufferRef.current.getText();
-			const edited = mutationState(await fileViewerClient.editSession(session.sessionId, text, session.draftRevision));
+			const edited = mutationState(await fileViewerClient.editSession(session.sessionId, withByteOrderMark(text, textByteOrderMarkRef.current), session.draftRevision));
 			if (!edited.ok) throw new Error(edited.message);
 			session.draftRevision = edited.draftRevision;
 			session.diskRevision = edited.diskRevision;
@@ -957,7 +994,7 @@ function CanonicalFilePanel(
 				const edited = mutationState(
 					await fileViewerClient.editSession(
 						session.sessionId,
-						text,
+						withByteOrderMark(text, textByteOrderMarkRef.current),
 						expectedDraftRevision,
 					),
 				);
@@ -1094,9 +1131,18 @@ function CanonicalFilePanel(
 				),
 			);
 		}
-		const projectedText = projectedDraft.text;
+		// The canonical decode keeps a BOM as U+FEFF; the editor's draft never
+		// holds it, and saves write it back (ADR-0199).
+		const original = splitByteOrderMark(originalText);
+		const projected = splitByteOrderMark(projectedDraft.text);
+		textByteOrderMarkRef.current = original.byteOrderMark && projected.byteOrderMark;
+		const projectedText = textByteOrderMarkRef.current
+			? projected.text
+			: projectedDraft.text;
 
-		draftBufferRef.current.replaceText(originalText);
+		draftBufferRef.current.replaceText(
+			textByteOrderMarkRef.current ? original.text : originalText,
+		);
 		draftBufferRef.current.setText(projectedText);
 		setDraftText(projectedText);
 		setIsDirty(projectedDraft.dirty);
@@ -1136,6 +1182,7 @@ function CanonicalFilePanel(
 
 			setLoadError(null);
 			keptLocalBaseRef.current = null;
+			info = presentFileInfo(info, undecodableTextRef.current);
 			setFileInfo(info);
 			props.api.setTitle(info.name);
 			const capabilities = detectFileCapabilities(info);
@@ -1167,7 +1214,13 @@ function CanonicalFilePanel(
 					),
 				);
 				hasAppliedDefaultModeRef.current = true;
-				setMode(defaultMode);
+				// The content read may have found the file is not UTF-8 while
+				// settings loaded; HEX then stands.
+				setMode(
+					matchesUndecodableText(info, undecodableTextRef.current)
+						? 'hex'
+						: defaultMode,
+				);
 			}
 			if (previewObjectUrlRef.current) {
 				URL.revokeObjectURL(previewObjectUrlRef.current);
@@ -1296,15 +1349,29 @@ function CanonicalFilePanel(
 				}
 
 				const draftBeforeRead = draftBufferRef.current.getRevision();
-				const text = await fileGateway.readFileText(fileInfo.path);
+				let content: Awaited<ReturnType<typeof fileGateway.readFileText>>;
+				try {
+					content = await fileGateway.readFileText(fileInfo.path);
+				} catch (error) {
+					if (!isMounted || !isFileTextDecodeError(error)) throw error;
+					// Edits made while the read was in flight win over the
+					// fallback, exactly as they do over a successful read.
+					if (draftBufferRef.current.getRevision() !== draftBeforeRead) {
+						dropOvertakenRead();
+						return;
+					}
+					showUndecodableTextAsHex(fileInfo);
+					return;
+				}
 				if (!isMounted) return;
 				// A draft edited while the read was in flight is newer than it.
 				if (draftBufferRef.current.getRevision() !== draftBeforeRead) {
 					dropOvertakenRead();
 					return;
 				}
-				setDraftText(text);
-				draftBufferRef.current.replaceText(text);
+				textByteOrderMarkRef.current = content.byteOrderMark;
+				setDraftText(content.text);
+				draftBufferRef.current.replaceText(content.text);
 				markContentLoaded();
 			} else {
 				if (fileInfo.size <= LARGE_FILE_THRESHOLD_BYTES) {
@@ -1338,7 +1405,7 @@ function CanonicalFilePanel(
 		return () => {
 			isMounted = false;
 		};
-	}, [engine, fileGateway, fileInfo, markContentLoaded, readOnly, showEngineChoice]);
+	}, [engine, fileGateway, fileInfo, markContentLoaded, readOnly, showEngineChoice, showUndecodableTextAsHex]);
 
 	useEffect(() => {
 		if (
@@ -1370,7 +1437,10 @@ function CanonicalFilePanel(
 			const requestVersion = ++refreshVersion;
 
 			void (async () => {
-				const nextInfo = await fileGateway.getFileInfo(watchedPath);
+				const nextInfo = presentFileInfo(
+					await fileGateway.getFileInfo(watchedPath),
+					undecodableTextRef.current,
+				);
 				if (
 					disposed ||
 					requestVersion !== refreshVersion ||
@@ -1695,9 +1765,20 @@ function CanonicalFilePanel(
 						sparseOriginalBytesRef.current = new Map();
 						setSparseEdits(new Map());
 						setSparseLineDeltas(new Map());
-						setFileInfo(nextInfo);
-						if (!nextInfo.isBinary) {
-							setDraftText(await fileGateway.readFileText(nextInfo.path));
+						const shownInfo = presentFileInfo(
+							nextInfo,
+							undecodableTextRef.current,
+						);
+						setFileInfo(shownInfo);
+						if (!shownInfo.isBinary) {
+							try {
+								const content = await fileGateway.readFileText(nextInfo.path);
+								textByteOrderMarkRef.current = content.byteOrderMark;
+								setDraftText(content.text);
+							} catch (error) {
+								if (!isFileTextDecodeError(error)) throw error;
+								showUndecodableTextAsHex(nextInfo);
+							}
 						}
 						isDirtyRef.current = false;
 						setIsDirty(false);

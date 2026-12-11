@@ -1,3 +1,4 @@
+import type { FileTextContent } from '../services/fileViewer/textEncoding'
 import type {
   FileViewerCapabilities,
   FolderMarkdownTaskAggregation,
@@ -51,6 +52,9 @@ export type FileSavePayload =
   | {
       kind: 'text'
       text: string
+      /** The file the draft was read from began with a UTF-8 BOM; the save
+       * writes it back before the text (ADR-0199). */
+      byteOrderMark?: boolean
     }
   | {
       kind: 'binary'
@@ -165,7 +169,9 @@ export type FileViewerGateway = {
   getPreviewSource: (path: string) => Promise<FileViewerPreviewSource>
   onFileWatchEvent: (listener: (event: FileWatchEvent) => void) => () => void
   readFileBytes: (path: string, range: FileRangeRequest) => Promise<FileReadResponse>
-  readFileText: (path: string) => Promise<string>
+  /** Strict UTF-8: rejects with a FileTextDecodeError when the file is not
+   * valid UTF-8, and reports a leading BOM instead of returning it as text. */
+  readFileText: (path: string) => Promise<FileTextContent>
   readFileTextWindow: (path: string, range: FileRangeRequest) => Promise<FileTextWindow>
   /** `base` is the disk state the draft is based on; a file that no longer
    * has it is refused with a FileSaveConflictError. */

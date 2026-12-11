@@ -9,10 +9,12 @@ import type {
   FileViewerGateway,
 } from '../../types/fileViewer'
 import { FileSaveConflictError, toGitFileDiff } from '../../types/fileViewer'
+import { decodeFileText, type FileTextContent, withByteOrderMark } from './textEncoding'
 
 const MAX_READ_BYTES = 128 * 1024 * 1024
 const RANGE_BYTES = 1024 * 1024
 const FOLDER_TASK_QUERY_DEADLINE_MS = 8000
+const TEXT_READ_ATTEMPTS = 3
 
 /**
  * Selected-server projection for FilePanel. Presentation paths are converted
@@ -97,11 +99,23 @@ export function createServerFileGateway(options: Readonly<{
       return () => watchListeners.delete(listener)
     },
     readFileBytes: readBytes,
-    async readFileText(path: string): Promise<string> {
-      const info = await options.client.getCapabilities(relative(path), options.projectId)
-      if (info.size > MAX_READ_BYTES) throw new RangeError('file is too large for an in-memory text read')
-      const bytes = await readBytes(path, { offset: 0, length: info.size })
-      return new TextDecoder().decode(base64ToBytes(bytes.base64))
+    async readFileText(path: string): Promise<FileTextContent> {
+      // Ranged reads are not one snapshot: a file being written can be cut
+      // inside a character. Only bytes read from a file that kept its size and
+      // mtime throughout may be declared undecodable.
+      for (let attempt = 1; ; attempt += 1) {
+        const before = await options.client.getCapabilities(relative(path), options.projectId)
+        if (before.size > MAX_READ_BYTES) throw new RangeError('file is too large for an in-memory text read')
+        const bytes = await readBytes(path, { offset: 0, length: before.size })
+        try {
+          return decodeFileText(base64ToBytes(bytes.base64))
+        } catch (error) {
+          if (attempt >= TEXT_READ_ATTEMPTS) throw error
+          const after = await options.client.getCapabilities(relative(path), options.projectId)
+          const steady = bytes.byteLength === before.size && after.size === before.size && after.mtimeMs === before.mtimeMs
+          if (steady) throw error
+        }
+      }
     },
     async readFileTextWindow(path: string, range: FileRangeRequest): Promise<FileTextWindow> {
       const bytes = await readBytes(path, range)
@@ -112,7 +126,7 @@ export function createServerFileGateway(options: Readonly<{
     async saveFile(path: string, payload: FileSavePayload, base?: FileSaveBase): Promise<FileInfo> {
       if (payload.kind !== 'text') throw new Error('Server-backed binary saves are not available yet.')
       const session = await options.client.openFile(relative(path), options.projectId)
-      throwIfRefused(await options.client.editSession(session.sessionId, payload.text))
+      throwIfRefused(await options.client.editSession(session.sessionId, withByteOrderMark(payload.text, payload.byteOrderMark)))
       const saved = await options.client.saveSession(session.sessionId, undefined, undefined, base)
       if (isRefused(saved)) {
         // The panel keeps the draft and sends it whole with the next save, so the
