@@ -633,9 +633,16 @@ test('embedded Desktop composes canonical file observations with the shared jour
 	assert.match(authority, /fileObservations,/u);
 	assert.match(authority, /eventJournal,/u);
 	assert.match(authority, /watchFileSystem\(/u);
+	// A watch target is resolved inside the root by the shared server-core
+	// helper; a file target watches its contained parent directory (#1019).
+	assert.match(authority, /resolveWatchTarget\(\{/u);
+	const helper = await readFile(
+		'packages/server-core/src/fileService/folderSize.ts',
+		'utf8',
+	);
 	assert.match(
-		authority,
-		/targetStats\.isDirectory\(\)\s*\?\s*target\s*:\s*dirname\(target\)/u,
+		helper,
+		/isDirectory\s*\?\s*target\s*:\s*parentOf\(target,\s*separator\)/u,
 	);
 	assert.match(authority, /signal\.addEventListener\('abort'/u);
 });
