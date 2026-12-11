@@ -9,7 +9,7 @@
  */
 
 import { formatAgo } from '@terminay/design-system';
-import { ChevronLeft, SquareTerminal } from 'lucide-react';
+import { ChevronLeft, GitPullRequest, SquareTerminal } from 'lucide-react';
 import { type ReactElement, useEffect, useLayoutEffect, useRef } from 'react';
 import { CompactSectionPage } from '../compact/CompactSectionPage';
 import {
@@ -30,6 +30,8 @@ import {
 	countTabs,
 	rowsForTab,
 } from '../compact/compactSectionModel';
+import { WorkflowPullRequest } from './WorkflowPullRequest';
+import { workflowPullRequest } from './workflowPullRequestModel';
 import { WorkflowStepMarker } from './workflowIcons';
 import { elapsed, statusLabel, stepTime } from './workflowPanelModel';
 import {
@@ -141,6 +143,10 @@ function RowContext(props: {
 	readonly age: string | undefined;
 }): ReactElement {
 	const { row, showProject, terminalTitle, age } = props;
+	const pullRequest =
+		row.view.state === 'attached'
+			? workflowPullRequest(row.panel.worktree)?.words
+			: undefined;
 	return (
 		<span className="crow__context">
 			{showProject ? (
@@ -157,6 +163,12 @@ function RowContext(props: {
 				<span className="crow__context-part" data-workflow-context="terminal">
 					<SquareTerminal size={13} aria-hidden="true" />
 					<span className="crow__context-text">{terminalTitle}</span>
+				</span>
+			)}
+			{pullRequest === undefined ? null : (
+				<span className="crow__context-part" data-workflow-context="pull-request">
+					<GitPullRequest size={13} aria-hidden="true" />
+					<span className="crow__context-text">{pullRequest}</span>
 				</span>
 			)}
 			{age === undefined ? null : (
@@ -476,6 +488,8 @@ function WorkflowDetail(props: {
 	const workflow =
 		row.view.state === 'attached' ? row.view.workflow : undefined;
 	const since = workflow === undefined ? undefined : elapsed(workflow, now);
+	const pullRequest =
+		workflow === undefined ? undefined : workflowPullRequest(row.panel.worktree);
 	return (
 		<div
 			className="cpage cdetail"
@@ -539,6 +553,11 @@ function WorkflowDetail(props: {
 								? `${row.done} of ${row.total} done · finished`
 								: `${row.done} of ${row.total} done${since === undefined ? '' : ` · ${since} elapsed`}`}
 						</span>
+					</div>
+				)}
+				{pullRequest === undefined ? null : (
+					<div className="cdetail__pr">
+						<WorkflowPullRequest pullRequest={pullRequest} />
 					</div>
 				)}
 				<button

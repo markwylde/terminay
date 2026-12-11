@@ -526,3 +526,137 @@ test('narrow, the section shows Columns under the same header whatever view it r
 		assert.match(html, /data-workflows-home-count="true">3</);
 	}
 });
+
+// workflow-pull-request-status (#1093): the folder's pull request beside each workflow.
+
+const PR_FACTS = {
+	pullRequest: { number: 285, title: 'Login <lockout>', url: 'https://forge.test/acme/app/pulls/285', state: 'open' },
+	checks: { failed: 2, passed: 12, pending: 2, skipped: 0, total: 16 },
+};
+const MERGED_FACTS = {
+	pullRequest: { number: 301, title: 'Release', url: 'https://forge.test/acme/app/pulls/301', state: 'merged', mergeable: false },
+	checks: { failed: 0, passed: 4, pending: 0, skipped: 0, total: 4 },
+};
+const prRows = rowsFor(
+	[
+		[
+			'a',
+			'Alpha',
+			[
+				{ ...terminal('a1', 'claude · pairing'), folderId: 'f1', worktree: PR_FACTS },
+				{ ...terminal('a2', 'release'), folderId: 'f2', worktree: MERGED_FACTS },
+			],
+		],
+		['b', 'Beta', [{ ...terminal('b1', 'deps'), folderId: 'f3' }]],
+	],
+	[running, failing, finished],
+);
+
+test('a column shows its pull request link and checks after the progress line, and none without one', () => {
+	const html = render({ rows: prRows });
+	const pairing = html.slice(html.indexOf('data-workflows-home-column="claude · pairing"'));
+	const column = pairing.slice(0, pairing.indexOf('</article>'));
+	assert.ok(column.indexOf('workflow-progress') < column.indexOf('data-workflow-pull-request="285"'), 'after the progress line');
+	assert.match(column, /aria-label="Pull request #285, open: Login &lt;lockout&gt;. Open in browser"/);
+	assert.match(column, /title="#285 Login &lt;lockout&gt;\nopen"/);
+	assert.match(column, /data-workflow-pull-request-open="285"[^>]*>.*?PR #285<\/button>/);
+	assert.match(column, /workflow-pr__checks--failed" title="Checks: 2 failed, 12 passed, 2 pending" data-workflow-pull-request-checks="failed">/);
+	assert.match(column, /2 failed/);
+	assert.doesNotMatch(column, /Show checks/);
+	const release = html.slice(html.indexOf('data-workflows-home-column="release"'));
+	assert.match(release.slice(0, release.indexOf('</article>')), /PR #301<span class="workflow-pr__state">merged<\/span>/);
+	assert.match(release, /Has merge conflicts/);
+	const deps = html.slice(html.indexOf('data-workflows-home-column="deps"'));
+	assert.doesNotMatch(deps.slice(0, deps.indexOf('</article>')), /data-workflow-pull-request/);
+	assert.equal(count(html, 'data-workflow-pull-request='), 2);
+});
+
+test('an unrestorable column shows no pull request', () => {
+	const broken = rowsFor(
+		[['a', 'Alpha', [{ ...terminal('a1'), folderId: 'f1', worktree: PR_FACTS }]]],
+		[{ sessionId: 'session-a1', state: 'unrestorable' }],
+	);
+	assert.doesNotMatch(render({ rows: broken }), /data-workflow-pull-request/);
+	assert.doesNotMatch(render({ rows: broken, initialView: view({ view: 'stack' }) }), /data-workflow-pull-request/);
+	assert.doesNotMatch(render({ rows: broken, initialView: view({ view: 'list' }) }), /PR #/);
+});
+
+test('an unrestorable workflow shows no pull request on a phone', async () => {
+	const { WorkflowsCompactPage } = await bundle(
+		undefined,
+		'compact.cjs',
+		"export { WorkflowsCompactPage } from './src/workspace/workflows/WorkflowsCompactPage.tsx';",
+	);
+	const broken = rowsFor(
+		[['a', 'Alpha', [{ ...terminal('a1'), folderId: 'f1', worktree: PR_FACTS }]]],
+		[{ sessionId: 'session-a1', state: 'unrestorable' }],
+	);
+	for (const detailKey of [undefined, 's:session-a1']) {
+		const html = renderToStaticMarkup(
+			React.createElement(WorkflowsCompactPage, {
+				rows: broken, loading: false, view: view(), onChange: () => {}, tab: 'all', onTab: () => {},
+				detailKey, onDetail: () => {}, now: NOW, onOpen: () => {},
+			}),
+		);
+		assert.doesNotMatch(html, /PR #|data-workflow-pull-request/);
+	}
+});
+
+test("a Stack card shows the link in its body; a List row says it in its line", () => {
+	const stack = render({ rows: prRows, initialView: view({ view: 'stack' }) });
+	assert.match(stack, /class="tds-coll-card-body"><span class="workflow-pr" data-workflow-pull-request="285">/);
+	assert.equal(count(stack, 'data-workflow-pull-request-open='), 2);
+	const list = render({ rows: prRows, initialView: view({ view: 'list' }) });
+	assert.doesNotMatch(list, />Pull request</, 'no column of its own');
+	assert.match(list, /class="tds-row-detail">Working · 3 of 7 done · Step 4 · PR #285 · 2 failed</);
+	assert.match(list, /class="tds-row-detail">Failed · 1 of 3 done · Step 2 · PR #301 merged · 4 passed</);
+	assert.doesNotMatch(list, /data-workflow-pull-request-open/, 'a List row is one control');
+});
+
+test('on a phone the row says the pull request and the workflow page links to it', async () => {
+	const { WorkflowsCompactPage } = await bundle(
+		undefined,
+		'compact.cjs',
+		"export { WorkflowsCompactPage } from './src/workspace/workflows/WorkflowsCompactPage.tsx'; export { DesignRoot } from '@terminay/design-system';",
+	);
+	const page = (detailKey) =>
+		renderToStaticMarkup(
+			React.createElement(WorkflowsCompactPage, {
+				rows: prRows, loading: false, view: view(), onChange: () => {}, tab: 'all', onTab: () => {},
+				detailKey, onDetail: () => {}, now: NOW, onOpen: () => {},
+			}),
+		);
+	const list = page(undefined);
+	assert.match(list, /data-workflow-context="pull-request">.*?<span class="crow__context-text">PR #285 · 2 failed<\/span>/);
+	assert.doesNotMatch(list, /data-workflow-pull-request-open/);
+	const detail = page('s:session-a1');
+	assert.match(detail, /class="cdetail__pr"><span class="workflow-pr" data-workflow-pull-request="285">/);
+	assert.ok(detail.indexOf('cdetail__pr') < detail.indexOf('cdetail__open'), 'before Open terminal');
+});
+
+test('the Workflows widget says the pull request after the step, and alone without one', async () => {
+	const { WorkflowsWidget } = await bundle('src/workspace/homeOverviewWidgets.tsx', 'widgets.cjs');
+	const item = (overrides = {}) => ({
+		key: 's:session-a1', panelId: 'a1', sessionId: 'session-a1',
+		serverId: 's', projectId: 'a', projectTitle: 'quackui', terminalTitle: 'issue-35', title: '#35 Login',
+		rank: 'running', steps: ['done', 'running'],
+		summary: { total: 2, done: 1, tone: 'running' },
+		current: { title: 'Implement', status: 'running' },
+		worktree: PR_FACTS,
+		...overrides,
+	});
+	const line = (overrides) =>
+		renderToStaticMarkup(React.createElement(WorkflowsWidget, {
+			overview: { workflows: { items: [item(overrides)] } }, actions: {}, now: NOW,
+		}))
+			.match(/class="home-workflow__line">(.*?)<\/span><\/span>/)?.[1]
+			.replace(/<!-- -->/g, '')
+			.replace(/<[^>]+>/g, '');
+	assert.equal(line({}), 'Implement · PR #285 · 2 failed');
+	assert.equal(line({ rank: 'idle', current: undefined, steps: [] }), 'PR #285 · 2 failed');
+	assert.equal(line({ worktree: MERGED_FACTS }), 'Implement · PR #301 merged · 4 passed');
+	const none = renderToStaticMarkup(React.createElement(WorkflowsWidget, {
+		overview: { workflows: { items: [item({ worktree: undefined })] } }, actions: {}, now: NOW,
+	}));
+	assert.doesNotMatch(none, /data-terminay-home-workflow-pr|PR #/);
+});

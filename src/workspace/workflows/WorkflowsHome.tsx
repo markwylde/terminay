@@ -75,8 +75,12 @@ import {
 	type WorkflowsHomeViewMode,
 	writeWorkflowsHomeView,
 } from './workflowsHomeView';
+import { OpenPullRequestContext, WorkflowPullRequest } from './WorkflowPullRequest.tsx';
+import { workflowPullRequest } from './workflowPullRequestModel.ts';
 import './WorkflowPanel.css';
 import './WorkflowsHome.css';
+
+const ignoreUrl = (_url: string) => {};
 
 export type WorkflowsHomeProps = Readonly<{
 	rows: readonly WorkflowsHomeRow[];
@@ -84,6 +88,8 @@ export type WorkflowsHomeProps = Readonly<{
 	loading: boolean;
 	/** Open the row's terminal, as its dashboard row would. */
 	onOpen: (row: WorkflowsHomeRow) => void;
+	/** Open a pull request's URL through the guarded external-link path. */
+	onOpenPullRequest?: (url: string) => void;
 	/** For tests: the view to start from instead of the remembered one. */
 	initialView?: WorkflowsHomeView;
 	/** For tests: a fixed time. */
@@ -187,6 +193,7 @@ function useLiveTitles(rows: readonly WorkflowsHomeRow[]): readonly WorkflowsHom
 }
 
 export function WorkflowsHome(props: WorkflowsHomeProps): ReactElement {
+	const openPullRequest = props.onOpenPullRequest ?? ignoreUrl;
 	const [view, setView] = useState<WorkflowsHomeView>(
 		() => props.initialView ?? readWorkflowsHomeView(),
 	);
@@ -239,6 +246,7 @@ export function WorkflowsHome(props: WorkflowsHomeProps): ReactElement {
 		});
 	if (compactHome)
 		return (
+			<OpenPullRequestContext value={openPullRequest}>
 			<div className="home-section workflows-home cpage-section" data-terminay-home-workflows>
 				<WorkflowsCompactPage
 					rows={rows}
@@ -253,6 +261,7 @@ export function WorkflowsHome(props: WorkflowsHomeProps): ReactElement {
 					onOpen={props.onOpen}
 				/>
 			</div>
+			</OpenPullRequestContext>
 		);
 
 	const changed = !isDefaultWorkflowsHomeView(view);
@@ -365,6 +374,7 @@ export function WorkflowsHome(props: WorkflowsHomeProps): ReactElement {
 
 	const hasRows = props.rows.length > 0;
 	return (
+		<OpenPullRequestContext value={openPullRequest}>
 		<Dark>
 			<div
 				ref={root}
@@ -452,6 +462,7 @@ export function WorkflowsHome(props: WorkflowsHomeProps): ReactElement {
 				</Page>
 			</div>
 		</Dark>
+		</OpenPullRequestContext>
 	);
 }
 
@@ -867,6 +878,7 @@ function WorkflowCard(props: {
 	const workflow = row.view.state === 'attached' ? row.view.workflow : undefined;
 	const since = elapsedWords(row, now);
 	const mapId = `workflows-home-map-${useId()}`;
+	const pullRequest = workflow === undefined ? undefined : workflowPullRequest(row.panel.worktree);
 	const which = [row.name === label ? undefined : row.name, row.terminalTitle === label ? undefined : row.terminalTitle]
 		.filter((part) => part !== undefined)
 		.join(' · ');
@@ -922,6 +934,7 @@ function WorkflowCard(props: {
 			pressData={{ 'data-workflows-home-open': row.terminalTitle }}
 			data={{ 'data-workflows-home-card': row.terminalTitle, 'data-tone': row.tone }}
 		>
+			{pullRequest === undefined ? null : <WorkflowPullRequest pullRequest={pullRequest} />}
 			<div className="workflow-strip workflows-home__strip" data-workflows-home-strip>
 				<WorkflowStripSummary view={row.view} words={false} />
 			</div>
@@ -970,6 +983,7 @@ function WorkflowList(props: {
 					const since = elapsedWords(row, now) ?? '—';
 					const context = workflowRowContext(row, view.group);
 					const status = workflowStatus(row);
+					const pullRequest = attached ? workflowPullRequest(row.panel.worktree)?.words : undefined;
 					return (
 						<Row
 							key={row.key}
@@ -991,6 +1005,7 @@ function WorkflowList(props: {
 								statusWord(status),
 								attached ? `${row.done} of ${row.total} done` : undefined,
 								current,
+								pullRequest,
 								context.terminalTitle,
 							]
 								.filter((part) => part !== undefined)
@@ -1046,6 +1061,8 @@ function WorkflowColumn(props: {
 		[workflow],
 	);
 	const since = workflow === undefined ? undefined : elapsed(workflow, now);
+	// An unrestorable column's heading stays its only control.
+	const pullRequest = workflow === undefined ? undefined : workflowPullRequest(row.panel.worktree);
 	const progress =
 		workflow === undefined
 			? undefined
@@ -1091,6 +1108,7 @@ function WorkflowColumn(props: {
 						<span className="workflows-home__terminal">{context.terminalTitle}</span>
 					)}
 					{progress === undefined ? null : <span className="workflow-progress">{progress}</span>}
+					{pullRequest === undefined ? null : <WorkflowPullRequest pullRequest={pullRequest} />}
 					{row.tone === 'alert' ? (
 						// Said in words too: the red edge alone would be colour only.
 						<span className="workflows-home__needs" aria-hidden="true">

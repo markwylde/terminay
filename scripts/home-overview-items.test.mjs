@@ -502,3 +502,41 @@ test('a workflow item carries its title, and an unrestorable one has none', () =
 		['#35 Login lockout', '', undefined],
 	);
 });
+
+test("a workflow item carries its folder's pull request, shared by every workflow in the folder", () => {
+	const facts = {
+		pullRequest: { number: 285, title: 'Lockout', url: 'https://forge.test/a/b/pulls/285', state: 'open' },
+		checks: { failed: 2, passed: 12, pending: 2, skipped: 0, total: 16 },
+	};
+	const overview = buildHomeOverview({
+		sources: [
+			source({
+				projects: [project('p-a')],
+				inventoryByProject: {
+					'p-a': [
+						panel('p-a', 'a1', { sessionId: 's1', folderId: 'f1', worktree: facts }),
+						panel('p-a', 'a2', { sessionId: 's2', folderId: 'f1', worktree: facts }),
+						panel('p-a', 'b1', { sessionId: 's3', folderId: 'f2' }),
+						panel('p-a', 'c1', { sessionId: 's4', folderId: 'f1', worktree: facts }),
+					],
+				},
+			}),
+		],
+		workflowsByServer: new Map([
+			[
+				'server-a',
+				[
+					workflow('s1', [step('a', 'running')]),
+					workflow('s2', [step('a', 'done')]),
+					workflow('s3', [step('a', 'running')]),
+					{ sessionId: 's4', state: 'unrestorable' },
+				],
+			],
+		]),
+	});
+	const bySession = new Map(overview.workflows.items.map((item) => [item.sessionId, item.worktree]));
+	assert.deepEqual(bySession.get('s1'), facts);
+	assert.deepEqual(bySession.get('s2'), facts);
+	assert.equal(bySession.get('s3'), undefined, 'a folder without facts gives none');
+	assert.equal(bySession.get('s4'), undefined, 'an unrestorable workflow shows none');
+});
