@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const [app, terminalActivityOverview] = await Promise.all([
+const [app, terminalActivityOverview, workspaceInventory] = await Promise.all([
 	readFile('src/App.tsx', 'utf8'),
 	readFile('src/workspace/TerminalActivityOverview.tsx', 'utf8'),
+	readFile('src/workspace/workspaceInventory.ts', 'utf8'),
 ]);
 
 test('connected Desktop agent UI projects the canonical server snapshot into terminal panels', () => {
@@ -27,9 +28,10 @@ test('connected Desktop agent UI projects the canonical server snapshot into ter
 });
 
 test('header activity derives agent entries from the canonical panel projection', () => {
+	// The header activity inventory moved out of App.tsx into workspaceInventory.
 	assert.match(
-		app,
-		/const agentState = panel\.params\?\.agentState;[\s\S]*?settings\.agentIntegration\.enabled && sessionId && agentState[\s\S]*?isAgentStatus: true,/s,
+		workspaceInventory,
+		/const agentState = params\?\.agentState;[\s\S]*?if \(agentIntegrationEnabled && sessionId && agentState\) \{[\s\S]*?isAgentStatus: true,[\s\S]*?status: agentState,/s,
 	);
 	assert.match(
 		terminalActivityOverview,

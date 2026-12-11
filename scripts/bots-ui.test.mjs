@@ -2353,7 +2353,7 @@ test('Memories shows no index row when the bot has no index yet', async () => {
 	}
 });
 
-test('a Remembered row shows the memory icon and Open memories, which selects the index', async () => {
+test('a Remembered row shows the memory icon and opens the memory index', async () => {
 	const line = '- When asked to watch a pull request: create a bot trigger.';
 	const page = await open(
 		TAB({
@@ -2389,7 +2389,8 @@ test('a Remembered row shows the memory icon and Open memories, which selects th
 			true,
 		);
 		await shot(page, 'remembered-row');
-		await row.getByRole('button', { name: 'Open memories' }).click();
+		// The row itself is the control that reveals what it touched.
+		await row.locator('button.bots-action__open').click();
 		await page
 			.locator(
 				'[data-terminay-bot-config-tab="memories"][aria-selected="true"]',
@@ -2431,6 +2432,12 @@ test('Triggers shows plain words, missed firings, upcoming, and Run now on a dis
 					const button = panel
 						.querySelector('[data-terminay-bot-trigger-new]')
 						.getBoundingClientRect();
+					// The heading's first letter, not its box (rule 3).
+					const range = document.createRange();
+					range.selectNodeContents(
+						panel.querySelector('.bots-trig__head .tds-sec'),
+					);
+					const heading = range.getBoundingClientRect();
 					const bounds = panel.getBoundingClientRect();
 					return {
 						window: document.documentElement.clientWidth,
@@ -2438,8 +2445,12 @@ test('Triggers shows plain words, missed firings, upcoming, and Run now on a dis
 						// The card's gutters and its two lines.
 						gutters: bounds.width - list.width,
 						left: list.left - bounds.left,
-						buttonRight: button.right,
-						right: list.right,
+						// The page's leading and trailing rulers (rule 3).
+						leadingRuler: heading.left - bounds.left,
+						trailingRuler: bounds.right - button.right,
+						// How far the card's box hangs past each ruler.
+						leadingHang: heading.left - list.left,
+						trailingHang: list.right - button.right,
 						overflow: panel.scrollWidth > panel.clientWidth,
 					};
 				});
@@ -2448,9 +2459,16 @@ test('Triggers shows plain words, missed firings, upcoming, and Run now on a dis
 				layout.left > 0 && layout.left <= 17 && layout.gutters <= 34,
 				`Triggers fills a ${width}px panel`,
 			);
+			// New trigger ends on the trailing ruler, as far in as the heading
+			// starts, and the card hangs past both rulers by the same amount.
 			assert.ok(
-				Math.abs(layout.buttonRight - layout.right) < 2,
-				'New trigger aligns with the list right edge',
+				Math.abs(layout.trailingRuler - layout.leadingRuler) < 2,
+				`New trigger ends on the trailing ruler ${JSON.stringify(layout)}`,
+			);
+			assert.ok(
+				layout.trailingHang > 0 &&
+					Math.abs(layout.trailingHang - layout.leadingHang) < 2,
+				`the list hangs equally past both rulers ${JSON.stringify(layout)}`,
 			);
 			assert.equal(layout.overflow, false);
 		}
@@ -7711,7 +7729,7 @@ test('a message shows the ring only for keyboard focus, and the user row is tint
 	}
 });
 
-test('the bot menu clears every unread, stops every session, and offers Clear chat only in Chat', async () => {
+test('the bot menu clears every unread, stops every session, and offers Clear chat and tool calls only in Chat', async () => {
 	// This device left Chat after the first message; three have come since.
 	const page = await open(
 		TAB({ messages: { [BIRD]: HISTORY(4) }, botReads: { [BIRD]: 1 } }),
@@ -7727,6 +7745,7 @@ test('the bot menu clears every unread, stops every session, and offers Clear ch
 		assert.deepEqual(labels, [
 			'settings',
 			'unreads',
+			'tool-calls',
 			'stop',
 			'availability',
 			'clear',

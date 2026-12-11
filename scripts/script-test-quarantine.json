@@ -1,0 +1,8 @@
+{
+  "scripts/headless-webrtc-node-datachannel.test.mjs": "Spike for the node-datachannel runtime ADR-0006 rejected: installs node-datachannel and its prebuilt binary from the public npm registry, which a pull-request job must not depend on. Run by hand with npm run test:spike-headless-webrtc-node-datachannel.",
+  "scripts/production-headless-webrtc-secure-werift.test.mjs": "Spike proof that needs the public network (npm audit, npx --package=node@24.15.0) and the Electron binary in a Linux container. Run by hand with npm run test:spike-production-headless-webrtc-secure-werift or scripts/run-production-headless-webrtc-linux-container.sh.",
+  "scripts/pty-packaged-linux.test.mjs": "Needs a packaged Linux x64 AppImage, Electron and xvfb-run. Run by hand with npm run test:pty-packaged-linux, which builds the AppImage first.",
+  "scripts/pty-packaged-macos.test.mjs": "Needs a packaged macOS arm64 application; it skips everywhere else. Run on a Mac with npm run test:pty-packaged-macos, which packages the app first.",
+  "scripts/task20-secure-werift-multi-peer-load.test.mjs": "A load benchmark, not a gate: the provider-portable CI contract forbids it in gating jobs. Run weekly by .gitea/workflows/benchmarks.yml through npm run benchmark:webrtc-multi-peer-load.",
+  "scripts/production-webrtc-turn-routes.test.mjs": "Starts a coturn container from Docker Hub and drives real TURN routes on fixed loopback ports; it needs a Docker daemon with free host ports and outlasts a five-minute job. Run by hand on a Docker host."
+}

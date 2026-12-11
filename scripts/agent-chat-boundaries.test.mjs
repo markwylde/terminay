@@ -40,15 +40,22 @@ async function occurrences(pattern, directories) {
 const SOURCES = ['apps', 'electron', 'packages', 'extensions', 'src'];
 
 test('a chat capability is minted only by the host that serves MCP, for the agent chat service', async () => {
-	// Defined once in the capability store, called once where the desktop hands
-	// the agent chat service its MCP bridge, and nowhere else (ADR-0068).
+	// Defined once in the capability store, called once where the server's MCP
+	// host hands the agent chat service its MCP bridge, and nowhere else
+	// (ADR-0068). Every server hosts MCP, so the bridge lives in the server's
+	// MCP host; Desktop and the standalone CLI only pass it through.
 	assert.deepEqual(await occurrences(/\bmintChat\(/gu, SOURCES), [
 		['apps/terminay-server/src/mcp/controlEndpoint.ts', 1],
-		['electron/main.ts', 1],
+		['apps/terminay-server/src/mcp/host.ts', 1],
 	]);
 	assert.deepEqual(
 		(await occurrences(/\bagentChatMcp\b/gu, SOURCES)).map(([file]) => file),
-		['electron/main.ts', 'electron/serverTerminalAuthority.ts'],
+		[
+			'apps/terminay-server/src/cli.ts',
+			'apps/terminay-server/src/mcp/host.ts',
+			'electron/main.ts',
+			'electron/serverTerminalAuthority.ts',
+		],
 	);
 });
 

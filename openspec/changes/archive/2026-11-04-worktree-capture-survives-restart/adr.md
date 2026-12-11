@@ -11,4 +11,4 @@ ADR review is complete for this change.
 
 ## New ADRs
 
-- [ADR-0069](../../adr/0069-git-command-reports-reach-the-server-across-restarts.md): Git command reports reach the server across restarts. The socket has a fixed address placed by ADR-0054. Each session's token is derived from its id with a key private to the data directory. Only one run listens at a time, and a stale socket is replaced. ADR-0052's other decisions are carried forward unchanged. Supersedes ADR-0052.
+- [ADR-0069](../../../adr/0069-git-command-reports-reach-the-server-across-restarts.md): Git command reports reach the server across restarts. The socket has a fixed address placed by ADR-0054. Each session's token is derived from its id with a key private to the data directory. Only one run listens at a time, and a stale socket is replaced. ADR-0052's other decisions are carried forward unchanged. Supersedes ADR-0052.

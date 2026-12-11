@@ -30,7 +30,7 @@ The binding ones here:
 ## New durable decision recorded
 
 - [ADR-0021: Measure idle background cost in child processes, not in the
-  parent's syscalls](../../adr/0021-measure-background-cost-in-spawns-not-parent-syscalls.md)
+  parent's syscalls](../../../adr/0021-measure-background-cost-in-spawns-not-parent-syscalls.md)
 
 It meets the bar. ADR-0020's budget was asserted against a `fs_usage` trace of
 one PID, and that instrument is satisfied by moving work into a child — which is
@@ -40,7 +40,7 @@ is a design error; "off" means cancelled), constrains every future change in
 this area. It supersedes nothing.
 
 Supporting measurements:
-[idle subprocess spawn cost](../../adr/evidence/idle-subprocess-spawn-cost.md).
+[idle subprocess spawn cost](../../../adr/evidence/idle-subprocess-spawn-cost.md).
 
 ## Decisions deliberately not recorded as ADRs
 

@@ -12,12 +12,17 @@ test('Desktop transport recovery and terminal Retry connection share one replace
 	// asking its host for a fresh byte endpoint.
 	assert.match(
 		registry,
-		/retry: \(\) => this\.start\(true\)/u,
+		/retry: \(\) => this\.retry\(\)/u,
 		'every connection must expose one guarded retry',
 	);
 	assert.match(
 		registry,
-		/start\(replaceEndpoint = false\)[\s\S]*replaceDesktopEndpoint: replaceEndpoint/u,
+		/private retry\(\): void \{[\s\S]*?this\.start\(true, true\);\s*\}/u,
+		'the guarded retry must ask for a replacement endpoint',
+	);
+	assert.match(
+		registry,
+		/start\(replaceEndpoint = false, manual = false\)[\s\S]*?replaceDesktopEndpoint: replaceEndpoint/u,
 		'Desktop recovery must replace the failed byte endpoint',
 	);
 	assert.match(

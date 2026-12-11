@@ -10,6 +10,15 @@ import test from 'node:test';
 // nothing is left running when it finishes.
 process.env.TERMINAY_SESSION_HOLDER ??= '0';
 
+// The CLI reads its whole configuration from TERMINAY_* variables. A runner
+// that is itself hosted by a Terminay server inherits that server's identity,
+// ports and version, so every child starts from a scrubbed environment and
+// each test adds only the variables it is about.
+for (const name of Object.keys(process.env)) {
+	if (name.startsWith('TERMINAY_') && name !== 'TERMINAY_SESSION_HOLDER')
+		delete process.env[name];
+}
+
 const cli = 'apps/terminay-server/dist/cli.js';
 const run = (...args) =>
 	execFileSync(process.execPath, [cli, ...args], { encoding: 'utf8' }).trim();
@@ -81,7 +90,7 @@ test('the pairing command fails with a clear message when no server owns the dat
 test('the pairing command asks the running server rather than minting a room of its own', async () => {
 	const source = await readFile('apps/terminay-server/src/cli.ts', 'utf8');
 	const pairingCommand = source.slice(source.indexOf('async function runPairingCommand'));
-	assert.match(pairingCommand, /sendApprovalSocketRequest\(approvalSocketPath\(options\.dataRoot\), \{\s*op: 'pairing',/u);
+	assert.match(pairingCommand, /sendApprovalSocketRequest\(\s*approvalSocketPath\(options\.dataRoot\),\s*\{\s*op: 'pairing',/u);
 	// The old command constructed a throwaway exposure and printed a token the
 	// running server never registered. Nothing may bring that path back.
 	assert.doesNotMatch(
@@ -238,7 +247,14 @@ test('clean foreground startup emits bounded readiness and responds to SIGTERM',
 			ready.pairing.expiresInSeconds > 0 &&
 				ready.pairing.expiresInSeconds <= 300,
 		);
-		assert.equal(stderr, '');
+		// Startup is otherwise silent on stderr. The only lines allowed are the
+		// Git service's own observation reports (fdba1d73b), which name
+		// repositories by process-local id and must carry no path.
+		for (const line of stderr.split('\n').filter(Boolean)) {
+			assert.match(line, /^\[terminay-server\] git observation \{.*\}$/u);
+			assert.equal(line.includes(dataRoot), false);
+			assert.equal(line.includes(process.cwd()), false);
+		}
 	} finally {
 		child.kill('SIGTERM');
 		await new Promise((resolve) => {
@@ -250,6 +266,11 @@ test('clean foreground startup emits bounded readiness and responds to SIGTERM',
 				clearTimeout(timer);
 				resolve();
 			});
+		});
+		// The server desktop outlives its server by design, where the host
+		// starts one; end it the way an uninstall does.
+		spawnSync(process.execPath, [cli, 'end-sessions', '--data-root', dataRoot], {
+			encoding: 'utf8',
 		});
 		await rm(dataRoot, { recursive: true, force: true });
 	}

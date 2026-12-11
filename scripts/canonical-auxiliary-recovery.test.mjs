@@ -5,19 +5,21 @@ import test from 'node:test';
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('Desktop presents canonical auxiliary routes through verified native windows', async () => {
-	const [main, workspace] = await Promise.all([
+	const [main, workspace, allowList] = await Promise.all([
 		read('electron/main.ts'),
 		read('src/web/ConnectedWebRendererWorkspace.tsx'),
+		read('electron/auxiliaryRouteAllowList.ts'),
 	]);
 	for (const route of [
 		'settings',
 		'macros',
 		'recordings',
-		'remote-control',
+		'performance-log',
 	]) {
 		assert.match(workspace, new RegExp(`['"]${route}['"]`));
 	}
-	assert.match(main, /const AUXILIARY_TITLES/u);
+	assert.match(allowList, /export const AUXILIARY_TITLES/u);
+	assert.match(main, /import \{ canonicalAuxiliaryRequest \} from '\.\/auxiliaryRouteAllowList'/u);
 	assert.match(workspace, /disposition:\s*'native-window'/u);
 	assert.match(workspace, /window\.terminayHost\.requestAction/u);
 	assert.match(main, /presentCanonicalAuxiliaryRoute/u);
@@ -41,7 +43,8 @@ test('canonical launch failures retain a bounded retry surface', async () => {
 	assert.match(main, /showCanonicalLaunchRecovery/u);
 	assert.match(main, /canonical-launch-recovery/u);
 	assert.match(main, /launchWithRecovery/u);
-	assert.match(recovery, /slice\(0, 320\)/u);
+	assert.match(recovery, /DEFAULT_MESSAGE_LIMIT = 320/u);
+	assert.match(recovery, /\.slice\(0, limit\)/u);
 	assert.match(diagnostics, /renderer\.bootstrap\.failed/u);
 	assert.doesNotMatch(
 		main,
@@ -60,9 +63,9 @@ test('bootstrap and recovery-document races stay contained in the main process',
 	assert.match(main, /recoverFailedDesktopBootstrap/u);
 	assert.match(
 		main,
-		/void app\s*\.whenReady\(\)[\s\S]*?\.catch\(\(error\) => recoverFailedDesktopBootstrap\(error\)\)/u,
+		/void app\s*\.whenReady\(\)\s*\.then\(completeDesktopStartup\)\s*\.catch\(\(error\) => \{[\s\S]*?return recoverFailedDesktopBootstrap\(error\);/u,
 	);
-	assert.match(main, /app\.relaunch\(\);[\s\S]*?app\.exit\(0\)/u);
+	assert.match(main, /app\.relaunch\(\{[\s\S]*?\}\);\s*app\.exit\(0\)/u);
 	assert.match(recovery, /await options\.onDiagnostic\(message\)/u);
 	assert.match(recovery, /full or unavailable diagnostics volume/u);
 	assert.match(

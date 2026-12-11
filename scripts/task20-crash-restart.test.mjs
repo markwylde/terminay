@@ -81,7 +81,7 @@ test('standalone server crash loops release the listener and recover the same da
         '--endpoint', 'disabled',
         '--health-port', '0',
       ], {
-        env: { ...process.env },
+        env: isolatedServerEnvironment(),
         stdio: ['ignore', 'pipe', 'pipe'],
       })
       children.push(child)
@@ -108,6 +108,17 @@ test('standalone server crash loops release the listener and recover the same da
     await rm(dataRoot, { recursive: true, force: true })
   }
 })
+
+// A runner may itself host a Terminay server whose TERMINAY_* settings
+// (exposure, ports, data root, control socket) would otherwise configure the
+// server under test. Only the flags above configure it.
+function isolatedServerEnvironment() {
+  const environment = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !name.startsWith('TERMINAY_')),
+  )
+  environment.TERMINAY_SESSION_HOLDER = process.env.TERMINAY_SESSION_HOLDER ?? '0'
+  return environment
+}
 
 function readReadiness(child) {
   return new Promise((resolve, reject) => {

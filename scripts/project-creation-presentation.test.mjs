@@ -36,7 +36,10 @@ test('project creation stays in a background pending tab until its terminal is r
 	);
 	assert.match(app, /createInitialTerminalForProject/u);
 	assert.match(app, /desiredProjectId === initialActiveProjectId/u);
-	assert.match(app, /setActiveProjectId\(projectId\)/u);
+	assert.match(
+		app,
+		/desiredProjectId === initialActiveProjectId\) \{[^}]*activateProject\(projectId\)/u,
+	);
 	assert.match(app, /else if \(desiredProjectId !== null\)/u);
 	assert.match(projectCollection, /heldActiveProjectId/u);
 });
@@ -48,7 +51,7 @@ test('pending project tabs use a spinner and failures activate their error surfa
 	assert.match(projectTabs, /Creating project/u);
 	assert.match(styles, /@keyframes project-tab-creation-spin/u);
 	assert.match(app, /creationStatus: 'failed'/u);
-	assert.match(app, /displayedActiveProjectId = isPendingProjectFailure/u);
+	assert.match(app, /displayedActiveProjectId =\s*isPendingProjectFailure/u);
 	assert.match(app, /Project creation failed\./u);
 	assert.match(app, /hydrating:/u);
 	assert.match(controller, /explorerMayLoad\(project\)/u);

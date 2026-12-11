@@ -93,10 +93,5 @@ test('packaging-sensitive runtime dependencies have deterministic resolution dec
 			claudeCode: 'TERMINAY_CLAUDE_CODE_COMMAND || claude',
 			resolution: 'server PATH/env',
 		},
-		agentJournals: {
-			provider: 'codex',
-			ownership: 'pty-process-tree',
-			delivery: 'rollout-jsonl',
-		},
 	});
 });

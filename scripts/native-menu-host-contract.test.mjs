@@ -93,7 +93,7 @@ test('auxiliary routes remain inside the capability-governed workspace shell', a
 
 	assert.ok(shellStart >= 0);
 	assert.match(shell, /hasNativeMenus \? null : \(/);
-	assert.match(shell, /ConnectedBrowserAuxiliaryDialog/);
+	assert.match(shell, /<ConnectedBrowserAuxiliaryWindow\b/);
 	assert.doesNotMatch(shell, /connected-web-connection-backdrop/);
 	assert.doesNotMatch(shell, /browser-host-titlebar/);
 });

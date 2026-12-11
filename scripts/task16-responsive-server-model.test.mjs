@@ -4,15 +4,20 @@ import test from 'node:test';
 import { createHostCapabilityProvider } from '../packages/client-core/dist/index.js';
 import { createResponsiveWorkspaceShellModel } from '../packages/responsive-ui/dist/index.js';
 
-const [app, webMount, sharedMount] = await Promise.all([
+const [app, featureAuthority, webMount, sharedMount] = await Promise.all([
 	readFile('src/App.tsx', 'utf8'),
+	readFile('src/shared/featureQueryAuthority.ts', 'utf8'),
 	readFile('src/web/ConnectedWebRendererWorkspace.tsx', 'utf8'),
 	readFile('src/shared/ConnectedRendererWorkspace.tsx', 'utf8'),
 ]);
 
 test('responsive server workspace renders Git from the connected server client', () => {
 	assert.match(app, /<ChangesPane/u);
-	assert.match(app, /terminalClientContext\?\.gitClient/u);
+	// Git comes from the connected client through the project's feature
+	// authority (d303c97ba), never from a local host.
+	assert.match(app, /resolveProjectFeatureAuthority\(terminalClientContext, project\.id\)/u);
+	assert.match(app, /gitClient: rootScopedAuthority\?\.gitClient/u);
+	assert.match(featureAuthority, /gitClient: context\.gitClient!/u);
 	assert.match(webMount, /<ConnectedRendererWorkspace/u);
 	assert.match(sharedMount, /<App/u);
 });

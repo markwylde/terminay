@@ -22,6 +22,16 @@ const { resolveDesktopWebRtcRuntimeRoot } = await import(
 );
 test.after(async () => rm(directory, { force: true, recursive: true }));
 
+// The resolver falls back to the process environment; a runner that exports
+// the variable (a machine with a standalone install does) must not leak into
+// the explicit environments below.
+const inheritedRuntimeRoot = process.env.TERMINAY_WEBRTC_RUNTIME_ROOT;
+delete process.env.TERMINAY_WEBRTC_RUNTIME_ROOT;
+test.after(() => {
+	if (inheritedRuntimeRoot !== undefined)
+		process.env.TERMINAY_WEBRTC_RUNTIME_ROOT = inheritedRuntimeRoot;
+});
+
 test('packaged Desktop resolves only its immutable extraResources runtime', () => {
 	assert.equal(
 		resolveDesktopWebRtcRuntimeRoot({

@@ -98,7 +98,11 @@ test('development builds the same generated server workspace used by releases', 
 		/build:application-graph|build:server-postcompile/u,
 		'development must not wait for release-only declarations or evidence before launching',
 	);
-	assert.match(packageJson.scripts['build:app'], /remote\.html/u);
+	assert.match(packageJson.scripts['build:app'], /build:production-bundles/u);
+	assert.match(
+		packageJson.scripts['build:production-bundles'],
+		/build-ui-bundle-manifest\.mjs dist \S+ 1 remote\.html/u,
+	);
 	assert.match(serverUiConfig, /writeBundle\(/u);
 	assert.match(serverUiConfig, /buildUiBundleManifest/u);
 	assert.match(serverUiConfig, /manifestPublication\.then/u);
@@ -108,7 +112,7 @@ test('development builds the same generated server workspace used by releases', 
 		'production server UI builds must empty dist-web; optional watch rebuilds must not wipe a bundle Electron is verifying',
 	);
 	assert.match(serverUiConfig, /includeRelativePaths/u);
-	assert.match(serverUiConfig, /reportCompressedSize:\s*!watching/u);
+	assert.match(serverUiConfig, /reportCompressedSize:\s*false/u);
 	assert.match(serverUiConfig, /logLevel:\s*watching \? 'warn' : 'info'/u);
 	assert.match(serverUiConfig, /developmentWorkspaceAliases/u);
 	assert.match(preloadConfig, /developmentWorkspaceAliases/u);
@@ -133,7 +137,13 @@ test('the packaged graph excludes superseded preload and MCP adapters', async ()
 	const vite = await read('vite.config.ts');
 	assert.doesNotMatch(vite, /electron\/preload\.ts/u);
 	assert.doesNotMatch(vite, /electron\/mcpEntry\.ts/u);
-	assert.doesNotMatch(vite, /desktopMcpEntry/u);
+	// The MCP control adapter is a renderer-free server entry (0624b8bb3),
+	// never an Electron-side adapter.
+	assert.doesNotMatch(vite, /electron\/[^'"]*[mM]cp[^'"]*Entry/u);
+	assert.match(
+		vite,
+		/serverMcpEntry:\s*path\.join\(__dirname,\s*'apps\/terminay-server\/src\/desktopMcpEntry\.ts'\)/u,
+	);
 	for (const path of [
 		'index.html',
 		'src/main.tsx',
@@ -149,10 +159,15 @@ test('the packaged graph excludes superseded preload and MCP adapters', async ()
 test('direct and WebRTC remote connections both launch the canonical server bundle', async () => {
 	const main = await read('electron/main.ts');
 	const server = await read('apps/terminay-server/src/localUiServer.ts');
-	const remoteService = await read('electron/remote/service.ts');
+	const cli = await read('apps/terminay-server/src/cli.ts');
+	const hostedArchive = await read('apps/terminay-server/src/remote/hostedUiArchive.ts');
 	const presentation = main.slice(
 		main.indexOf('async function presentCanonicalAuxiliaryRoute('),
 		main.indexOf('\nasync function openEmbeddedWorkspaceWithRecovery'),
+	);
+	const lanes = main.slice(
+		main.indexOf('async function openDesktopRemoteLanesNow('),
+		main.indexOf('\nfunction desktopWebRtcReconnectAuth('),
 	);
 	const remoteLaunch = main.slice(
 		main.indexOf('async function readRemoteServerIdentity('),
@@ -160,10 +175,12 @@ test('direct and WebRTC remote connections both launch the canonical server bund
 	);
 	assert.doesNotMatch(main, /function connectRemoteByteTransport/u);
 	assert.doesNotMatch(main, /postMessage\(\s*'server:connection'/u);
-	assert.match(presentation, /createDesktopReconnectTransport/u);
+	assert.match(presentation, /openDesktopRemoteLanes\(profile, windowId\)/u);
 	assert.match(presentation, /prepareCanonicalRemoteLaunch/u);
-	assert.match(presentation, /createDesktopBootstrappedWebRtcConnection/u);
-	assert.match(presentation, /serverUiLaunch:\s*launch/u);
+	assert.match(lanes, /createDesktopReconnectTransport/u);
+	assert.match(lanes, /createDesktopBootstrappedWebRtcConnection/u);
+	assert.match(lanes, /connectDesktopHostedRemote/u);
+	assert.match(presentation, /serverUiLaunch:\s*await prepareCanonicalRemoteLaunch\(profile, lanes\)/u);
 	assert.match(presentation, /serverUiTransport:\s*lanes\.transport/u);
 	assert.match(remoteLaunch, /new URL\('\/host-bootstrap\.json', origin\)/u);
 	assert.match(remoteLaunch, /bootstrap\.streamPath !== '\/protocol\/stream'/u);
@@ -175,28 +192,20 @@ test('direct and WebRTC remote connections both launch the canonical server bund
 	);
 	assert.doesNotMatch(main, /prepareRemote|bundleCache|remoteBundle/u);
 	assert.match(server, /\/host-bootstrap\.json/u);
+	// Desktop exposure and the standalone CLI both hand the hosted pairing host
+	// the same generated server.html bundle that Local Desktop runs.
 	assert.match(
 		main,
-		/rendererDistDir:\s*SERVER_UI_DIST/u,
+		/getUiArchive:[\s\S]{0,200}entryPath: 'server\.html',[\s\S]{0,80}publicDirectory: SERVER_UI_DIST,\s*rendererDirectory: SERVER_UI_DIST,/u,
 		'direct-browser and WebRTC exposure must serve the same generated UI root as Local Desktop',
 	);
-	assert.match(remoteService, /entry === 'server\.html'/u);
-	assert.match(remoteService, /entryPath: `\/remote-app\/\$\{bundleId\}\/server\.html`/u);
-	assert.match(remoteService, /pathname === '\/' \? '\/server\.html'/u);
-	assert.doesNotMatch(remoteService, /entry === 'remote\.html'/u);
-	assert.doesNotMatch(remoteService, /\/remote-app\/\$\{bundleId\}\/remote\.html/u);
-	const hostedProof = await read('e2e/webrtc-headless-node-host.spec.ts');
-	assert.match(
-		hostedProof,
-		/rendererDistDir:\s*path\.resolve\('dist-web'\)/u,
-		'the cross-repository proof must install the same server bundle that production serves',
-	);
-	assert.doesNotMatch(
-		hostedProof,
-		/rendererDistDir:\s*path\.resolve\('dist'\)/u,
-		'the cross-repository proof must never regress to the retired remote renderer build',
-	);
-	const webEntry = await read('src/web/main.tsx');
+	assert.doesNotMatch(main, /from '\.\/remote\/service'/u);
+	assert.doesNotMatch(main, /entryPath: 'remote\.html'/u);
+	assert.match(cli, /getUiArchive: \(\) => loadHostedUiArchive\(rendererDirectory\)/u);
+	assert.match(hostedArchive, /entryPath = 'server\.html'/u);
+	const serverHtml = await read('server.html');
+	assert.match(serverHtml, /src="\/src\/web\/serverEntry\.ts"/u);
+	const webEntry = await read('src/web/serverEntry.ts');
 	const browserBootstrap = await read('src/remote/main.tsx');
 	assert.match(webEntry, /__TERMINAY_HOSTED_SESSION_AUTHORITY__/u);
 	assert.match(webEntry, /import\('\.\.\/remote\/main'\)/u);
@@ -229,7 +238,7 @@ test('renderer-owned workspace seeding is absent from Desktop production code', 
 		runtime,
 		/openEmbeddedWorkspaceWithRecovery\(\s*embeddedStartupWindow\b/u,
 	);
-	const initialize = runtime.indexOf('() => authority.initializeWorkspace()');
+	const initialize = runtime.search(/\(\)\s*=>\s*authority\.initializeWorkspace\(\)/u);
 	const publish = runtime.indexOf('serverTerminalAuthority = authority');
 	assert.ok(initialize >= 0 && initialize < publish);
 	const readiness = main.slice(

@@ -20,7 +20,7 @@ than amending it, so ADR-0011 is not revisited and nothing supersedes it.
 ## New durable decision recorded
 
 - [ADR-0020: Canonicalize a project root once per filesystem operation, and never
-  cache one across operations](../../adr/0020-per-operation-canonical-roots.md)
+  cache one across operations](../../../adr/0020-per-operation-canonical-roots.md)
 
 It meets the bar: it commits the repository to a rule that constrains future
 work beyond this change — shorten path resolution *inside* an operation, never
@@ -29,7 +29,7 @@ approach is rejected, which is exactly the mistake a future change would
 otherwise repeat. It supersedes nothing.
 
 Supporting measurements:
-[idle filesystem path-lookup cost](../../adr/evidence/idle-filesystem-path-lookup-cost.md).
+[idle filesystem path-lookup cost](../../../adr/evidence/idle-filesystem-path-lookup-cost.md).
 
 ## Decisions deliberately not recorded as ADRs
 

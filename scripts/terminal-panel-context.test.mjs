@@ -21,7 +21,7 @@ test('TerminalPanel resolves the shared connection client before compatibility A
 	assert.match(panel, /type TerminalPanelConnectionContext = Pick</)
 	assert.match(panel, /'client'\s*\n\s*\| 'serverId'\s*\n\s*\| 'projectId'\s*\n\s*\| 'clientId'/)
 	assert.match(panel, /const terminalPanelConnectionContext\s*=\s*useMemo<TerminalPanelConnectionContext \| null>/)
-	assert.match(panel, /browserFileDropContextRef\.current/)
+	assert.match(panel, /fileDropRouteRef\.current = \{/)
 	assert.match(panel, /retryServerAttachmentRef\.current\(\)/)
 	assert.match(panel, /Retry connection/)
 })
@@ -85,8 +85,8 @@ test('mounted terminal keeps one client facade while replacement calls use the n
       external: ['react', 'react-dom', '@terminay/client-core'], format: 'esm', loader: { '.css': 'empty' },
       outdir: outputDirectory, platform: 'node',
       plugins: [{ name: 'stubs', setup(api) {
-        api.onResolve({ filter: /^@xterm\/|^lucide-react$/ }, (args) => ({ path: args.path, namespace: 'stub' }))
-        api.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export class Terminal {}; export class FitAddon {}; export class SearchAddon {}; export class Unicode11Addon {}; export class WebglAddon {}; export class WebLinksAddon {}; export const AlertTriangle=0, KeyboardOff=0, Lock=0, Mic=0, RotateCcw=0, Square=0, X=0;', loader: 'js' }))
+        api.onResolve({ filter: /^@xterm\// }, (args) => ({ path: args.path, namespace: 'stub' }))
+        api.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export class Terminal {}; export class FitAddon {}; export class SearchAddon {}; export class Unicode11Addon {}; export class WebglAddon {}; export class WebLinksAddon {};', loader: 'js' }))
       } }],
     })
     const module = await import(pathToFileURL(join(outputDirectory, 'TerminalPanel.js')).href)
@@ -109,7 +109,7 @@ test('a replacement hydration generation rebinds even when logical client identi
 })
 
 test('workspace metadata and drop-upload changes do not rebuild a mounted terminal attachment', () => {
-  const containerAssign = panel.indexOf('const container = containerRef.current')
+  const containerAssign = panel.indexOf('const container = containerRef.current;\n\t\tconst root = xtermRootRef.current;')
   const lifecycleStart = panel.lastIndexOf('useEffect(() => {', containerAssign)
   const lifecycleEnd = panel.indexOf('if (terminalClientContext?.client === undefined)', containerAssign)
   assert.notEqual(lifecycleStart, -1)
@@ -121,11 +121,12 @@ test('workspace metadata and drop-upload changes do not rebuild a mounted termin
   assert.notEqual(depEnd, -1)
   const dependencies = lifecycle.slice(depStart, depEnd + 3)
 
-  assert.match(lifecycle, /const canUploadBrowserFiles = \(\) =>/)
-  assert.match(lifecycle, /const browserDropContext = browserFileDropContextRef\.current/)
+  // File-drop routing is read through a ref at drop time (ADR-0113), so a
+  // change to it never rebuilds the attachment.
+  assert.match(lifecycle, /const route = fileDropRouteRef\.current/)
   assert.match(lifecycle, /renderedPositionRef\.current = nextPosition/)
-  assert.match(lifecycle, /fromPosition: renderedPositionRef\.current \?\? 0/)
-  assert.match(lifecycle, /freshPresentation: false/)
+  assert.match(lifecycle, /fromPosition: refused \? 0 : \(renderedPositionRef\.current \?\? 0\)/)
+  assert.match(lifecycle, /\.\.\.\(freshPresentation \? \{ freshPresentation: true \} : \{\}\)/)
   assert.match(lifecycle, /freshPresentation: true/)
   assert.doesNotMatch(dependencies, /\b(terminalClientContext|projectRoot|fileViewerClient|settings)\b/)
   assert.match(dependencies, /resolvedTerminalClient/)
@@ -150,7 +151,6 @@ test('context resolution uses the supplied shared terminal client for a real att
       '@xterm/addon-unicode11': 'export class Unicode11Addon {}',
       '@xterm/addon-webgl': 'export class WebglAddon {}',
       '@xterm/addon-web-links': 'export class WebLinksAddon {}',
-      'lucide-react': 'export const AlertTriangle=0, KeyboardOff=0, Lock=0, Mic=0, RotateCcw=0, Square=0, X=0;',
     }
 
     await build({
@@ -166,7 +166,6 @@ test('context resolution uses the supplied shared terminal client for a real att
         name: 'terminal-panel-test-stubs',
         setup(api) {
           api.onResolve({ filter: /^@xterm\// }, (args) => ({ path: args.path, namespace: 'test-stub' }))
-          api.onResolve({ filter: /^lucide-react$/ }, (args) => ({ path: args.path, namespace: 'test-stub' }))
           api.onLoad({ filter: /.*/, namespace: 'test-stub' }, (args) => ({ contents: stubExports[args.path] ?? '', loader: 'js' }))
         },
       }],

@@ -37,6 +37,7 @@ const target = {
 const disclosure = {
 	serverLabel: 'Local Desktop',
 	provider: 'openai',
+	audioDestination: 'openai',
 	credentialStatus: 'configured',
 	confirmed: true,
 }

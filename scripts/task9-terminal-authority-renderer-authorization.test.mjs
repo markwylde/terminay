@@ -51,9 +51,9 @@ test('embedded renderer MessagePort receives explicit management permissions', (
 		/acceptRendererPort\([\s\S]*?\n\t\}\n\n\tasync create/u,
 	)?.[0];
 	assert.ok(accept, 'renderer port authority exists');
+	// Project environments, and their permissions, were removed (38f276a38).
+	assert.doesNotMatch(accept, /environments:/u);
 	for (const permission of [
-		'environments:read',
-		'environments:manage',
 		'workspace:write',
 		'extensions:read',
 		'extensions:manage',

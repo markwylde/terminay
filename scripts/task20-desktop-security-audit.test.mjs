@@ -50,9 +50,35 @@ test('navigation is confined to the verified origin or extracted bundle root', a
 	assert.match(host, /url\.origin === expectedOrigin/u);
 	assert.match(host, /path\.relative\(allowedFileRoot, candidate\)/u);
 	assert.match(host, /!path\.isAbsolute\(relative\)/u);
+	// Each navigation event is bound to a named handler, and that handler must
+	// cancel any target isAllowedNavigation refuses.
+	const handlerBody = (name) => {
+		const start = host.indexOf(`const ${name} = (`);
+		assert.notEqual(start, -1, `${name} must be declared`);
+		const end = host.indexOf('\n\t};\n', start);
+		assert.notEqual(end, -1, `${name} must have a body`);
+		return host.slice(start, end);
+	};
 	for (const event of ['will-frame-navigate', 'will-navigate', 'will-redirect']) {
-		assert.match(host, new RegExp(`${event}[\\s\\S]{0,500}isAllowedNavigation`, 'u'));
+		const binding = host.match(new RegExp(`targetWebContents\\.on\\('${event}', (\\w+)\\)`, 'u'));
+		assert.ok(binding, `${event} must be handled`);
+		assert.match(host, new RegExp(`targetWebContents\\.off\\('${event}', ${binding[1]}\\)`, 'u'),
+			`${event} handler must be released with its binding`);
+		const body = handlerBody(binding[1]);
+		assert.match(body,
+			/if \(!isAllowedNavigation\([^)]*, expectedOrigin, allowedFileRoot\)\) \{\s*event\.preventDefault\(\);/u,
+			`${event} must cancel navigation outside the verified origin or bundle root`);
+		// The only other exit is the What's New subframe, which is never a main frame.
+		const exits = [...body.matchAll(/^\s*if \(([^\n]*)\) return;/gmu)].map((match) => match[1]);
+		for (const exit of exits) {
+			assert.match(exit, /^isAllowedWhatsNewSubframe\([^,]+, event\.isMainFrame\)$/u,
+				`${event} may skip the origin check only for the What's New subframe`);
+		}
 	}
+	const whatsNew = await read('electron/whatsNewFrame.ts');
+	assert.match(whatsNew, /if \(isMainFrame\) return false;/u);
+	assert.match(whatsNew, /const WHATS_NEW_EMBED_ORIGIN = 'https:\/\/terminay\.com';/u);
+	assert.match(whatsNew, /parsed\.origin === WHATS_NEW_EMBED_ORIGIN/u);
 });
 
 test('selected server sessions use opaque host-generated partitions', async () => {
@@ -96,8 +122,21 @@ test('native dialogs remain limited to reviewed close, picker, and diagnostics s
 	]);
 	const calls = [...main.matchAll(/dialog\.(show[A-Za-z]+)\(/gu)].map((match) => match[1]);
 	assert.ok(calls.length > 0);
-	assert.ok(calls.every((name) => name === 'showMessageBox' || name === 'showOpenDialog'));
-	assert.match(main, /showOpenDialog\(window, \{ properties: action\.multiple/u);
+	const reviewed = new Set(['showMessageBox', 'showMessageBoxSync', 'showOpenDialog', 'showSaveDialog']);
+	assert.deepEqual(calls.filter((name) => !reviewed.has(name)), [], 'every native dialog kind must be reviewed');
+	assert.match(main, /showOpenDialog\(window, \{\s*properties: action\.multiple/u);
+	// Save dialogs are limited to the reviewed host save actions. The renderer
+	// suggests a file name, never a folder; the user picks the destination.
+	const saves = [...main.matchAll(/dialog\.showSaveDialog\(window, \{([\s\S]*?)\n\t\}\);/gu)].map((match) => match[1]);
+	assert.equal(saves.length, calls.filter((name) => name === 'showSaveDialog').length,
+		'every save dialog must be attached to its window and scanned');
+	assert.equal(saves.length, 2, 'only preview download and bundle export open a save dialog from main');
+	for (const options of saves) {
+		assert.match(options, /defaultPath: path\.basename\(action\.filename\),/u);
+	}
+	// The one synchronous message box keeps Settings' unsaved-edit confirmation.
+	assert.equal(calls.filter((name) => name === 'showMessageBoxSync').length, 1);
+	assert.match(main, /will-prevent-unload[\s\S]{0,300}dialog\.showMessageBoxSync\(window,/u);
 	assert.match(main, /showMessageBox/u);
 	assert.match(diagnostics, /dialog\.showMessageBox\(/u);
 	assert.doesNotMatch(main, /desktop:project-edit-host:open/u);

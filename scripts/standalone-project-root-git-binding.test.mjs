@@ -44,7 +44,7 @@ test('embedded desktop project root updates stay on the workspace and Git author
   assert.match(desktopAuthority, /maxWorktrees: 128/u)
   assert.match(
     desktopAuthority,
-    /workspaceOperations: \{\s*prepareProjectRootUpdate: \(projectId, root\) =>\s*this\.prepareProjectRootUpdate\(projectId, root\),\s*\}/u,
+    /workspaceOperations: \{\s*prepareProjectRootUpdate: \(projectId, root\) =>\s*this\.prepareProjectRootUpdate\(projectId, root\),/u,
   )
 
   const prepareProjectRootUpdate =

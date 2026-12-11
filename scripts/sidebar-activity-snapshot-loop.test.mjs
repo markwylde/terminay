@@ -28,7 +28,7 @@ test('sidebar state cannot retrigger the connected activity snapshot effect', ()
     /useEffect\(\(\) => \{\n\t\t\tif \(serverActivityClient === undefined\) \{[\s\S]*?void serverActivityClient\.refresh\(\)\.catch\(\(\) => undefined\);[\s\S]*?\}, \[[\s\S]*?\]\);/u,
   )?.[0] ?? ''
   assert.ok(activityEffect.length > 0, 'expected the connected activity refresh effect')
-  assert.match(activityEffect, /\[\s*applyTerminalActivityEvaluation,\s*getPanelForSession,\s*project\.id,\s*serverActivityClient,\s*\]/u)
+  assert.match(activityEffect, /\[\s*applyTerminalActivityEvaluation,\s*getPanelForSession,\s*isActive,\s*project\.id,\s*serverActivityClient,\s*\]/u)
   assert.doesNotMatch(
     activityEffect,
     /sidebar|Explorer|isSidebar|navigation|workspaceSplit|resize|width/u,

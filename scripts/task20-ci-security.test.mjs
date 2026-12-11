@@ -42,14 +42,40 @@ const additionalReviewedPins = new Map([
   ["actions/download-artifact", new Set(["9bc31d5ccc31df68ecc42ccf4149144866c47d8a"])],
 ]);
 
+function usesLines(contents) {
+  return [...contents.matchAll(/^\s*(?:-\s*)?uses:\s+(\S+)(?:\s+#.*)?$/gmu)].map((match) => match[1]);
+}
+
+// A job-level `uses: ./.github/workflows/x.yml` calls a reusable workflow
+// from this same commit: it runs no third-party code, and the workflow it calls
+// is itself scanned below.
+function isLocalReusableWorkflow(reference) {
+  return /^\.\/\.(?:github|gitea)\/workflows\/[\w.-]+\.ya?ml$/u.test(reference);
+}
+
 function actionReferences(contents) {
-  return [...contents.matchAll(/^\s*(?:-\s*)?uses:\s+([^@\s]+)@([^\s#]+)(?:\s+#.*)?$/gmu)];
+  return usesLines(contents)
+    .filter((reference) => !isLocalReusableWorkflow(reference))
+    .map((reference) => {
+      const at = reference.lastIndexOf("@");
+      return at < 0 ? [reference, reference, ""] : [reference, reference.slice(0, at), reference.slice(at + 1)];
+    });
+}
+
+// A workflow with no step of its own must consist only of calls to local
+// reusable workflows; any other shape has to be scanned for steps.
+function onlyCallsLocalReusableWorkflows(contents) {
+  const references = usesLines(contents);
+  return references.length > 0
+    && references.every(isLocalReusableWorkflow)
+    && !/^\s+steps:\s*$/mu.test(contents);
 }
 
 test("all workflow actions use reviewed immutable commit pins", () => {
   for (const [name, contents] of providerWorkflows) {
     const references = actionReferences(contents);
-    assert.ok(references.length > 0, `${name} must be scanned for action pins`);
+    assert.ok(references.length > 0 || onlyCallsLocalReusableWorkflows(contents),
+      `${name} must be scanned for action pins`);
     for (const [, action, revision] of references) {
       assert.match(revision, /^[0-9a-f]{40}$/u, `${name}: ${action} must use a full commit SHA`);
       assert.ok(
@@ -67,7 +93,8 @@ test("checkouts never persist GitHub credentials into a runner worktree", () => 
       .map((line, index) => ({ line, index }))
       .filter(({ line }) => /uses:\s+actions\/checkout@/u.test(line));
 
-    assert.ok(checkoutLines.length > 0, `${name} must be scanned for checkout steps`);
+    assert.ok(checkoutLines.length > 0 || onlyCallsLocalReusableWorkflows(contents),
+      `${name} must be scanned for checkout steps`);
 
     for (const { index } of checkoutLines) {
       const stepLines = [];
@@ -149,15 +176,46 @@ test("spec-progress push uses a step-scoped token instead of checkout credential
   assert.doesNotMatch(workflow, /^\s+git push origin HEAD:main$/mu);
 });
 
-test("ordinary Gitea CI retains a read-only token except for the E2E image registry push", () => {
+// Every write scope a pull-request CI job may hold, by job. Anything else
+// stays on the workflow's read-only token.
+const reviewedGiteaCiWrites = new Map([
+  // Pushes the content-addressed E2E image the shards pull.
+  ["e2e-image", ["packages"]],
+  // Pushes the bot image build cache (1dafe8920, docs/operations/ci-performance.md).
+  ["bot-mcp-runtime", ["packages"]],
+  // Posts the UI review as one pull-request comment (ADR-0157, ADR-0174).
+  ["ui-review", ["pull-requests", "issues"]],
+]);
+
+test("ordinary Gitea CI retains a read-only token except for reviewed per-job escalations", () => {
   const giteaCi = giteaWorkflows.get("ci.yml");
   assert.ok(giteaCi, ".gitea/workflows/ci.yml must exist");
   assert.match(giteaCi, /^permissions:\n {2}contents: read$/mu);
-  const writes = [...giteaCi.matchAll(/^ {6}([a-z-]+): write$/gmu)].map((match) => match[1]);
-  assert.deepEqual(writes, ["packages"], "only the E2E image job may escalate, and only to push its image");
-  const imageJob = giteaCi.slice(giteaCi.indexOf("  e2e-image:\n"), giteaCi.indexOf("  e2e-test:\n"));
-  assert.match(imageJob, /^ {4}permissions:\n {6}contents: read\n {6}packages: write$/mu);
-  assert.doesNotMatch(giteaCi.replace(imageJob, ""), /: write$/mu);
+  const jobsStart = giteaCi.indexOf("\njobs:\n");
+  assert.notEqual(jobsStart, -1, "Gitea CI must declare jobs");
+  assert.doesNotMatch(giteaCi.slice(0, jobsStart), /: write\s*$/mu, "the workflow-level token must stay read-only");
+  const jobsSection = giteaCi.slice(jobsStart + "\njobs:\n".length);
+  const jobs = new Map([...jobsSection.matchAll(/^ {2}([a-z][\w-]*):\n([\s\S]*?)(?=^ {2}[a-z][\w-]*:\n|(?![\s\S]))/gmu)]
+    .map(([, name, body]) => [name, body]));
+  assert.ok(jobs.size > 0, "Gitea CI jobs must be scanned");
+  for (const job of reviewedGiteaCiWrites.keys()) {
+    assert.ok(jobs.has(job), `reviewed escalation names a job that no longer exists: ${job}`);
+  }
+  for (const [name, body] of jobs) {
+    const permissions = body.match(/^ {4}permissions:\n((?: {6}.*\n?)*)/mu);
+    const writes = permissions
+      ? [...permissions[1].matchAll(/^ {6}([a-z-]+):\s*write\s*$/gmu)].map((match) => match[1])
+      : [];
+    assert.deepEqual(writes, reviewedGiteaCiWrites.get(name) ?? [],
+      `${name} may hold only its reviewed write scopes`);
+    if (permissions) {
+      assert.match(permissions[1], /^ {6}contents: read\s*$/mu, `${name} must keep a read-only contents token`);
+    }
+    // No write scope may appear anywhere else in the job, such as a step.
+    const outside = permissions ? body.replace(permissions[0], "") : body;
+    assert.doesNotMatch(outside, /^\s+[a-z-]+:\s*write\s*$/mu, `${name} must not grant write elsewhere`);
+    assert.doesNotMatch(body, /permissions:\s*write-all/u, `${name} must not grant write-all`);
+  }
 });
 
 test("release write permission is isolated to jobs that mutate release state", () => {

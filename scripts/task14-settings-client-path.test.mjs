@@ -10,31 +10,34 @@ const macrosWindow = await readFile('src/components/macros/useMacroEditor.ts', '
 const task14 = await readFile('openspec/changes/archive/2026-07-27-server-settings-secrets-and-macros/tasks.md', 'utf8')
 
 test('production settings editor persists through the shared SettingsClient', () => {
-  assert.match(settingsHook, /return \{ settings, isLoading, setSettings, settingsClient \}/)
+  assert.match(settingsHook, /return \{ \.\.\.state, settingsClient \}/)
   assert.match(settingsWindow, /settingsClient\.update<TerminalSettings>/)
+  assert.match(settingsWindow, /settingsClient\.updatePlace<TerminalSettings>/)
   assert.match(settingsWindow, /settingsClient\.reset<TerminalSettings>/)
-  assert.doesNotMatch(settingsWindow, /window\.terminay\.updateTerminalSettings/)
-  assert.doesNotMatch(settingsWindow, /window\.terminay\.resetTerminalSettings/)
+  assert.match(settingsWindow, /settingsClient\.resetPlace<TerminalSettings>/)
+  assert.doesNotMatch(settingsWindow, /window\.terminay\.(?:update|reset)TerminalSettings/)
   assert.match(task14, /\[x\] 4\.5 Route the production settings editor's persisted updates and reset/)
 })
 
-test('workspace sidebar uses SettingsClient while Desktop pairing remains compatibility-host owned', () => {
-  assert.match(app, /settingsClient\.update<TerminalSettings>/)
-  assert.doesNotMatch(app, /settingsClient\.get<TerminalSettings>/)
+test('workspace persists settings through SettingsClient and never writes pairing state with them', () => {
+  assert.match(app, /settingsClient\.update<[^>]+>\(/)
   assert.doesNotMatch(
     app,
-    /settingsClient\.update<TerminalSettings>\([\s\S]{0,500}?remoteAccess/u,
+    /settingsClient\.update<[^>]+>\([\s\S]{0,500}?remoteAccess/u,
   )
-  assert.match(remoteAccessController, /settingsClient\.get<TerminalSettings>\(\)/)
-  assert.match(remoteAccessController, /settingsClient\.update<TerminalSettings>\(/)
-  assert.doesNotMatch(remoteAccessController, /terminayTerminalSettingsCompatibilityHost/)
   assert.doesNotMatch(app, /window\.terminay\.(?:get|update)TerminalSettings/)
+  assert.doesNotMatch(remoteAccessController, /terminayTerminalSettingsCompatibilityHost/)
+  assert.doesNotMatch(remoteAccessController, /settingsClient\.update/)
 })
 
-test('secret values remain behind privileged preload APIs', () => {
-  assert.match(settingsWindow, /dictationHost\.saveKey/)
-  assert.match(settingsWindow, /dictationHost\.clearKey/)
+test('dictation secrets travel only through the server credential operations', () => {
+  assert.match(settingsWindow, /serverAiClient\.setDictationCredential\(\s*dictationOpenAiKeyDraft/)
+  assert.match(settingsWindow, /serverAiClient\.clearDictationCredential\(/)
   assert.doesNotMatch(settingsWindow, /window\.terminay\.(?:saveDictationOpenAiKey|clearDictationOpenAiKey)/)
+  assert.doesNotMatch(
+    settingsWindow,
+    /settingsClient\.\w+(?:<[^>]+>)?\([^;]*dictationOpenAiKeyDraft/u,
+  )
   assert.doesNotMatch(macrosWindow, /useLegacyMacroSettingsCapability/)
 })
 

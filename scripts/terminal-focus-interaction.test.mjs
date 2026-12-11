@@ -145,16 +145,24 @@ test('touch tap bridges iOS focus without taking over xterm gestures', () => {
 		assert.doesNotMatch(body, /stopPropagation/u);
 	}
 
+	// A tap focuses through activateTouchTap, which first offers the link menu
+	// and forwards the tap to a mouse-reporting TUI (66d3cfe29).
+	const activateTapBody = handlerBody('activateTouchTap');
+	assert.match(activateTapBody, /focusTerminalFromTouch\(\)/u);
+	assert.doesNotMatch(
+		activateTapBody,
+		/setTimeout|queueMicrotask|requestAnimationFrame|Promise|preventDefault|stopPropagation/u,
+	);
 	const pointerUpBody = handlerBody('handleTouchPointerUp');
 	assert.match(pointerUpBody, /tapSession\.pointerUp\(event\)/u);
-	assert.match(pointerUpBody, /focusTerminalFromTouch\(\)/u);
+	assert.match(pointerUpBody, /activateTouchTap\(event\)/u);
 	assert.doesNotMatch(
 		pointerUpBody,
 		/setTimeout|queueMicrotask|requestAnimationFrame|Promise/u,
 	);
 	const touchEndBody = handlerBody('handleTouchEnd');
 	assert.match(touchEndBody, /tapSession\.pointerUp\(point\)/u);
-	assert.match(touchEndBody, /focusTerminalFromTouch\(\)/u);
+	assert.match(touchEndBody, /activateTouchTap\(point\)/u);
 	assert.doesNotMatch(
 		touchEndBody,
 		/setTimeout|queueMicrotask|requestAnimationFrame|Promise/u,
@@ -162,27 +170,27 @@ test('touch tap bridges iOS focus without taking over xterm gestures', () => {
 
 	assert.doesNotMatch(
 		handlerBody('handleTouchPointerDown'),
-		/focusTerminalFromTouch/u,
+		/focusTerminalFromTouch|activateTouchTap/u,
 	);
 	assert.doesNotMatch(
 		handlerBody('handleTouchPointerMove'),
-		/focusTerminalFromTouch/u,
+		/focusTerminalFromTouch|activateTouchTap/u,
 	);
 	assert.doesNotMatch(
 		handlerBody('handleTouchPointerCancel'),
-		/focusTerminalFromTouch/u,
+		/focusTerminalFromTouch|activateTouchTap/u,
 	);
 	assert.doesNotMatch(
 		handlerBody('handleTouchStart'),
-		/focusTerminalFromTouch/u,
+		/focusTerminalFromTouch|activateTouchTap/u,
 	);
 	assert.doesNotMatch(
 		handlerBody('handleTouchMove'),
-		/focusTerminalFromTouch/u,
+		/focusTerminalFromTouch|activateTouchTap/u,
 	);
 	assert.doesNotMatch(
 		handlerBody('handleTouchCancel'),
-		/focusTerminalFromTouch/u,
+		/focusTerminalFromTouch|activateTouchTap/u,
 	);
 	assert.match(
 		handlerBody('handleTouchStart'),

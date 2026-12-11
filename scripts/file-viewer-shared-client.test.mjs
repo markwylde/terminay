@@ -59,7 +59,7 @@ test('workspace directory listing uses the shared FileViewerClient boundary', as
 	assert.doesNotMatch(controller, /window\.terminay\.listDirectory/);
 	assert.match(
 		controller,
-		/fileViewerClient\.renameEntry\(\s*clientPath\(oldPath\),\s*clientPath\(`\$\{parent\}\$\{next\}`\),\s*clientProjectId,/,
+		/fileViewerClient\.renameEntry\(\s*clientPath\(oldPath\),\s*clientPath\(nextPath\),\s*clientProjectId,/,
 	);
 	assert.match(
 		controller,
@@ -67,7 +67,7 @@ test('workspace directory listing uses the shared FileViewerClient boundary', as
 	);
 	assert.match(
 		controller,
-		/fileViewerClient\.createDirectory\(\s*clientPath\(joinPath\(dirPath, name\)\),\s*clientProjectId,/,
+		/fileViewerClient\.createDirectory\(\s*clientPath\(path\),\s*clientProjectId,/,
 	);
 	assert.match(
 		controller,
@@ -401,7 +401,7 @@ test('Monaco uses the bundled runtime under the renderer content-security policy
 	assert.match(viewer, /from '\.\.\/monacoRuntime'/u);
 	assert.doesNotMatch(viewer, /from 'monaco-editor'/u);
 	assert.match(runtime, /import \{ loader \} from '@monaco-editor\/react'/u);
-	assert.match(runtime, /from 'monaco-editor\/esm\/vs\/editor\/editor\.api\.js'/u);
+	assert.match(runtime, /from 'monaco-editor\/editor\/editor\.api\.js'/u);
 	assert.match(runtime, /loader\.config\(\{ monaco \}\)/u);
 	assert.match(runtime, /Object\.assign\(window, \{ monaco \}\)/u);
 });
@@ -489,13 +489,24 @@ test('FilePanel preserves an explicit large-file engine choice and does not thro
 	);
 	assert.match(
 		panel,
-		/if \(conflictRef\.current\) \{\s*throw new Error\(\s*'Choose Reload from disk or Keep local edits before saving\.'/u,
+		/if \(conflictRef\.current\)\s*throw new Error\(\s*'Choose Reload from disk or Keep local edits before saving\.'/u,
 	);
 	assert.match(panel, /onKeepLocal=\{\(\) => \{\s*conflictRef\.current = false;/u);
+	// Watch classification lives in resolveFileWatchDisposition: an
+	// acknowledged own-save revision is matched before dirtiness is consulted.
+	const disposition = await readFile(
+		'src/components/file-viewer/fileWatchDisposition.ts',
+		'utf8',
+	);
+	assert.match(
+		panel,
+		/resolveFileWatchDisposition\(\{\s*acknowledgedRevision: acknowledgedWatchRevisionRef\.current,[\s\S]*?isDirty: isDirtyRef\.current,\s*\}\);\s*if \(disposition === 'acknowledged-write'\) \{\s*acknowledgedWatchRevisionRef\.current = null;\s*return;/u,
+		'an acknowledged own-save watch revision must be consumed before conflict classification',
+	);
 	assert.ok(
-		panel.indexOf(
-			'const acknowledged = acknowledgedWatchRevisionRef.current;',
-		) < panel.indexOf('if (isDirtyRef.current)'),
+		disposition.indexOf("return 'acknowledged-write';") > 0 &&
+			disposition.indexOf("return 'acknowledged-write';") <
+				disposition.indexOf('options.isDirty'),
 		'an acknowledged own-save watch revision must be consumed before conflict classification',
 	);
 	assert.match(
@@ -516,7 +527,7 @@ test('active file save dispatch uses the registered live panel handler', async (
 	]);
 	assert.match(
 		panel,
-		/useFilePanelSaveRegistration\(\s*props\.api\.id,\s*mode === 'document' \? saveDocumentationDraft : saveCurrentFile,/u,
+		/useFilePanelSaveRegistration\(\s*props\.api\.id,\s*readOnly\s*\?\s*saveNothing\s*:\s*mode === 'document'\s*\?\s*saveDocumentationEdits\s*:\s*saveCurrentFile,/u,
 	);
 	assert.match(app, /filePanelSaveHandlersRef\.current\.get\(activePanel\.id\)\?\.save/u);
 	assert.match(app, /await registeredSave\(\)/u);

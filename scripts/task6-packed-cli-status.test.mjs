@@ -64,25 +64,24 @@ test('the extracted standalone artifact executes its redacted status command wit
 		await run('tar', ['-xzf', join(packed, pack[0].filename), '-C', extracted]);
 
 		const packageRoot = join(extracted, 'package');
+		const packageJson = JSON.parse(
+			await readFile(join(packageRoot, 'package.json'), 'utf8'),
+		);
+		// Stage exactly the dependency closure the standalone artifact build
+		// stages: every production dependency the packed manifest declares.
 		await stageProductionDependencyClosure({
 			destinationModules: join(packageRoot, 'node_modules'),
 			runtimeModules: join(repositoryPath, 'node_modules'),
 			workspacePackages: {
 				'@terminay/server-core': join(repositoryPath, 'packages/server-core'),
 				'@terminay/protocol': join(repositoryPath, 'packages/protocol'),
+				'@terminay/remote-desktop': join(
+					repositoryPath,
+					'packages/remote-desktop',
+				),
 			},
-			rootPackages: [
-				'@terminay/server-core',
-				'@terminay/protocol',
-				'@modelcontextprotocol/sdk',
-				'node-pty',
-				'ws',
-				'zod',
-			],
+			rootPackages: Object.keys(packageJson.dependencies ?? {}),
 		});
-		const packageJson = JSON.parse(
-			await readFile(join(packageRoot, 'package.json'), 'utf8'),
-		);
 		const privateEnvironmentRoot = join(root, 'environment-data-root');
 		const privateFlagRoot = join(root, 'flag-data-root');
 		const privateLog = join(root, 'private-log.jsonl');

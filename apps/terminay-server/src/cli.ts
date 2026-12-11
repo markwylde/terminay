@@ -1466,6 +1466,8 @@ async function createServerComposition(
 				);
 			},
 			stop: () => {
+				// Ends the on-device Parakeet child, as the embedded host does.
+				parakeetProvider.stop();
 				worktreeCapture.close();
 			},
 		},
@@ -2365,9 +2367,9 @@ async function runEndSessionsCommand(options: ServerCliOptions): Promise<void> {
 	});
 	const held = await holders.start();
 	await holders.endAll();
-	const remaining = readHolderRecords(options.dataRoot).filter((record) =>
-		holderProcessIsAlive(record.pid),
-	);
+	// A holder closes its socket before its process exits, so give it a moment
+	// to be gone before calling it still attached.
+	const remaining = await holdersStillAliveAfter(options.dataRoot, 5_000);
 	// The server desktop outlives its server the same way, and is ended the
 	// same way: through its holder's handshake, never by signalling a process.
 	const desktop = await endStandaloneServerDesktop({
@@ -2387,6 +2389,20 @@ async function runEndSessionsCommand(options: ServerCliOptions): Promise<void> {
 			'a session holder is still attached to a running server; stop the server first\n',
 		);
 		process.exitCode = 1;
+	}
+}
+
+async function holdersStillAliveAfter(
+	dataRoot: string,
+	limitMs: number,
+): Promise<ReturnType<typeof readHolderRecords>> {
+	const deadline = Date.now() + limitMs;
+	for (;;) {
+		const alive = readHolderRecords(dataRoot).filter((record) =>
+			holderProcessIsAlive(record.pid),
+		);
+		if (alive.length === 0 || Date.now() >= deadline) return alive;
+		await new Promise((resolve) => setTimeout(resolve, 50));
 	}
 }
 

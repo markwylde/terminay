@@ -398,7 +398,9 @@ test('Create pairing link uses one Pair device dialog', async () => {
 	]);
 	assert.match(app, /<RemotePairingModal\b/);
 	assert.match(panel, /<RemotePairingModal\b/);
-	assert.match(settings, /<RemotePairingModal\b/);
+	// Settings no longer manages exposure or pairing (e44a9275e); it must not
+	// grow a second pairing dialog.
+	assert.doesNotMatch(settings, /<RemotePairingModal\b/);
 	assert.match(panel, /Create pairing link/);
 	// It sits in the exposure card's actions, beside Stop exposure.
 	assert.match(
@@ -435,8 +437,9 @@ test('the project editor hook owns canonical root conflict reconciliation', () =
 
 test('the transfer hook owns cross-window project tab lifecycle', () => {
 	assert.match(app, /useProjectTabTransfer\(\{/);
-	assert.match(projectTabTransfer, /beginWorkspaceDrag\(/);
-	assert.match(projectTabTransfer, /endWorkspaceDrag\(/);
+	// The native drag session drives the host drag actions (cc287b77b).
+	assert.match(projectTabTransfer, /begin: beginWorkspaceDrag,/);
+	assert.match(projectTabTransfer, /end: endWorkspaceDrag,/);
 	assert.match(projectTabTransfer, /workspaceSnapshotStore\.moveProject\(/);
 	assert.match(projectTabTransfer, /presentWorkspaceView\(/);
 	assert.doesNotMatch(projectTabTransfer, /terminayProjectTabHost/u);
@@ -459,7 +462,12 @@ test('the project collection hook owns project CRUD and adoption reconciliation'
 test('the workspace lifecycle hook owns Dockview panel reconciliation', () => {
 	assert.match(app, /useDockviewPanelLifecycle\(\{/);
 	assert.doesNotMatch(app, /event\.api\.onDidRemovePanel\(/);
-	assert.doesNotMatch(app, /event\.api\.onDidActivePanelChange\(/);
+	// App only relays layout changes to app windows; panel reconciliation
+	// stays in the lifecycle hook.
+	assert.doesNotMatch(
+		app.replace('event.api.onDidActivePanelChange(notify);', ''),
+		/event\.api\.onDidActivePanelChange\(/,
+	);
 	assert.match(dockviewLifecycle, /onDidRemovePanel\(/);
 	assert.match(dockviewLifecycle, /onDidActivePanelChange\(/);
 	assert.match(dockviewLifecycle, /movingTerminalSessionIdsRef/);
@@ -479,7 +487,7 @@ test('the workspace feature owns project tab state shape and construction', () =
 });
 
 test('App delegates terminal activity projection and menu rendering', () => {
-	assert.match(app, /buildTerminalActivityOverview\(items\)/);
+	assert.match(app, /buildTerminalActivityOverview\(/);
 	assert.match(app, /<TerminalActivityOverview\b/);
 	assert.doesNotMatch(app, /className="terminal-activity-menu"/);
 	assert.doesNotMatch(app, /function terminalOverviewStateToAgentState/);

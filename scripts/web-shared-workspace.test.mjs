@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { access, readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const [webEntry, webMount, sharedMount, app, splitLayout, splitStyle] =
+const [webEntry, webMount, sharedMount, app, splitLayout, splitStyle, commandBar] =
 	await Promise.all([
 		readFile('src/web/main.tsx', 'utf8'),
 		readFile('src/web/ConnectedWebRendererWorkspace.tsx', 'utf8'),
@@ -10,6 +10,7 @@ const [webEntry, webMount, sharedMount, app, splitLayout, splitStyle] =
 		readFile('src/App.tsx', 'utf8'),
 		readFile('src/shared/WorkspaceSplitLayout.tsx', 'utf8'),
 		readFile('src/shared/WorkspaceSplitLayout.css', 'utf8'),
+		readFile('src/workspace/CommandBar.tsx', 'utf8'),
 	]);
 
 test('web production mounts the canonical connected renderer and App tree', () => {
@@ -45,7 +46,7 @@ test('connected web host uses selected-server settings and preserves the disconn
 });
 
 test('browser and Desktop share the host-neutral production workspace split layout', () => {
-	assert.match(app, /import\s+\{\s*WorkspaceSplitLayout\s*\}/u);
+	assert.match(app, /import\s+\{\s*WorkspaceSplitLayout,?\s*\}\s*from '\.\/shared\/WorkspaceSplitLayout'/u);
 	assert.match(app, /<WorkspaceSplitLayout/u);
 	// One device-remembered width shared by every project, never the project's.
 	assert.match(app, /navigationWidth=\{sidebarWidth\}/u);
@@ -113,11 +114,15 @@ test('browser and Desktop share the host-neutral production workspace split layo
 });
 
 test('command launcher scroll stays bounded and non-animated', () => {
-	assert.match(app, /macroLauncherListRef/u);
-	assert.match(app, /list\.scrollTop\s*=/u);
-	assert.match(app, /activeItem\.getBoundingClientRect\(\)/u);
-	assert.doesNotMatch(app, /activeItem\.scrollIntoView/u);
-	assert.doesNotMatch(app, /behavior:\s*['"]smooth['"]/u);
+	// The launcher scrolls through the shared command bar navigation hook.
+	assert.match(app, /useCommandBarNavigation\(\{[\s\S]*?listRef: macroLauncherListRef,/u);
+	assert.match(commandBar, /export function useCommandBarNavigation\(/u);
+	assert.match(commandBar, /list\.scrollTop\s*=/u);
+	assert.match(commandBar, /activeItem\.getBoundingClientRect\(\)/u);
+	for (const source of [app, commandBar]) {
+		assert.doesNotMatch(source, /activeItem\.scrollIntoView/u);
+		assert.doesNotMatch(source, /behavior:\s*['"]smooth['"]/u);
+	}
 	assert.doesNotMatch(
 		app,
 		/matchMedia\(['"]\\(prefers-reduced-motion: reduce\\)['"]\)/u,
