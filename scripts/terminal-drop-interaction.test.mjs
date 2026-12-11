@@ -17,7 +17,7 @@ await build({
   target: 'node24',
 })
 
-const { escapeTerminalPathForShell, getDroppedPath, getPastedPath, getTerminalDropText, pathFromFileUrl, shouldInterceptTerminalDrop, uploadBrowserTerminalDrop } = await import(outputPath)
+const { escapeTerminalPathForShell, getDroppedPath, getPastedPath, getTerminalDropText, pathFromFileUrl, shouldInterceptTerminalDrop } = await import(outputPath)
 
 function drop({ types = [], files = [], values = {} } = {}) {
   return {
@@ -40,12 +40,15 @@ test('portable path drops stay available to a server-backed panel without Deskto
   assert.equal(escapeTerminalPathForShell('~/project'), "'~/project'")
 })
 
+// ADR-0113: an OS file drop is always claimed and, without a native resolver,
+// is copied to the terminal's own server (covered by
+// src/components/terminalDropInteraction.test.ts). It never yields a client path.
 test('raw file drops never recover a host-local filesystem path', () => {
   let resolverCalls = 0
   const dataTransfer = drop({ types: ['Files'], files: [{ name: 'private.txt' }] })
 
   assert.equal(getTerminalDropText(dataTransfer), null)
-  assert.equal(shouldInterceptTerminalDrop(dataTransfer), false)
+  assert.equal(shouldInterceptTerminalDrop(dataTransfer), true)
   assert.equal(resolverCalls, 0)
 
   const resolver = () => {
@@ -53,31 +56,7 @@ test('raw file drops never recover a host-local filesystem path', () => {
     return '/Users/mark/private.txt'
   }
   assert.equal(getTerminalDropText(dataTransfer, resolver), "'/Users/mark/private.txt'")
-  assert.equal(shouldInterceptTerminalDrop(dataTransfer, resolver), true)
   assert.equal(resolverCalls, 1)
-})
-
-test('web raw file drops upload bounded bytes and insert server paths', async () => {
-  const uploads = []
-  const file = { name: "Mark's notes.txt", size: 3, async arrayBuffer() { return Uint8Array.from([1, 2, 3]).buffer } }
-  const text = await uploadBrowserTerminalDrop([file], '/srv/project', async (path, bytes) => uploads.push({ path, bytes: Array.from(bytes) }))
-  assert.equal(text, "'/srv/project/Mark'\\''s notes.txt'")
-  assert.deepEqual(uploads, [{ path: "Mark's notes.txt", bytes: [1, 2, 3] }])
-  assert.equal(shouldInterceptTerminalDrop(drop({ types: ['Files'], files: [file] }), undefined, true), true)
-})
-
-test('web file drops reject oversized files and unsafe names before upload', async () => {
-  let uploads = 0
-  const upload = async () => { uploads += 1 }
-  await assert.rejects(
-    uploadBrowserTerminalDrop([{ name: 'large.bin', size: 4 * 1024 * 1024 + 1, arrayBuffer: async () => new ArrayBuffer(0) }], '/srv/project', upload),
-    /maximum 4 MB/u,
-  )
-  await assert.rejects(
-    uploadBrowserTerminalDrop([{ name: '../escape', size: 0, arrayBuffer: async () => new ArrayBuffer(0) }], '/srv/project', upload),
-    /maximum 4 MB/u,
-  )
-  assert.equal(uploads, 0)
 })
 
 test.after(async () => {
@@ -87,12 +66,18 @@ test.after(async () => {
 const panel = await readFile('src/components/TerminalPanel.tsx', 'utf8')
 
 test('TerminalPanel uploads file drops through the selected-server client', () => {
-  assert.match(panel, /const resolveDesktopDroppedFilePath = undefined/u)
   assert.doesNotMatch(panel, /terminayFileExplorerHost/u)
   assert.doesNotMatch(panel, /window\.terminay\.getPathForFile/u)
-  assert.match(panel, /getTerminalDropText\(event\.dataTransfer, resolveDesktopDroppedFilePath\)/u)
-  assert.match(panel, /uploadBrowserTerminalDrop/u)
+  // A native path is resolved only for a terminal on this machine's own server.
+  assert.match(
+    panel,
+    /resolveNativePath:\s*window\.terminayHost\?\.resolveDroppedFilePath !== undefined &&\s*terminalServerIsLocal\s*\? resolveDesktopDroppedFilePath\s*: undefined,/u,
+  )
+  // Every other File drop is streamed to the terminal's own server.
+  assert.match(panel, /upload:[\s\S]{0,200}?terminalClientContext\.client\.uploadDroppedFiles\(/u)
+  assert.match(panel, /await uploadTerminalDropFiles\(\s*files,\s*upload,/u)
   assert.match(panel, /const handleDrop = async[\s\S]*shouldInterceptTerminalDrop[\s\S]*event\.preventDefault\(\)/u)
+  assert.match(panel, /getTerminalDropText\(\s*dataTransfer,\s*route\.resolveNativePath,/u)
 })
 
 test('a file URL becomes its path', () => {

@@ -25,7 +25,7 @@ test('canonical production graph contains no auxiliary compatibility globals', a
   ]) await assert.rejects(access(path), { code: 'ENOENT' })
 })
 
-test('recording and tab-edit requests always use the canonical presenter', async () => {
+test('settings, performance-log and tab-edit requests always use the canonical presenter', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'terminay-auxiliary-route-'))
   const output = join(directory, 'auxiliary.mjs')
   try {
@@ -36,10 +36,11 @@ test('recording and tab-edit requests always use the canonical presenter', async
       requests.push(request)
       return request.kind === 'edit-tab' ? { title: 'Updated' } : undefined
     } })
-    await controller.openRecordings()
+    await controller.openSettings('remote-access')
+    await controller.openPerformanceLog()
     assert.deepEqual(await controller.editProjectTab({ kind: 'project', projectId: 'p1', draft: { title: 'Project' } }), { title: 'Updated' })
     assert.deepEqual(await controller.editTerminalTab({ kind: 'terminal', projectId: 'p1', sessionId: 's1', draft: { title: 'Terminal' } }), { title: 'Updated' })
-    assert.deepEqual(requests.map(({ kind }) => kind), ['recordings', 'edit-tab', 'edit-tab'])
+    assert.deepEqual(requests.map(({ kind }) => kind), ['settings', 'performance-log', 'edit-tab', 'edit-tab'])
   } finally {
     await rm(directory, { recursive: true, force: true })
   }

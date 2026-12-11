@@ -10,15 +10,27 @@ const renderer = await readFile(new URL('../src/workspace/useDictationController
 test('standalone composition owns runtime, provider, status/install, and cleanup', () => {
 	assert.match(standalone, /new ParakeetRuntime\(/u);
 	assert.match(standalone, /new ServerParakeetDictationProvider\(/u);
-	assert.match(standalone, /dictationProvider: parakeetProvider/u);
+	assert.match(
+		standalone,
+		/const dictationProvider = new ServerDictationProvider\(parakeetProvider\)/u,
+	);
+	assert.match(standalone, /\bdictationProvider,/u);
 	assert.match(standalone, /dictationRuntime: parakeetProvider/u);
-	assert.match(standalone, /parakeetProvider\.stop\(\)/u);
+	assert.match(
+		standalone,
+		/serviceLifecycle: \{[\s\S]*?stop: \(\) => \{[^}]*parakeetProvider\.stop\(\)/u,
+	);
 });
 
 test('embedded composition receives the server runtime and exposes only framed operations', () => {
 	assert.match(desktop, /parakeetRuntime,/u);
-	assert.match(embedded, /dictationProvider: parakeetProvider/u);
+	assert.match(
+		embedded,
+		/const dictationProvider = new ServerDictationProvider\(parakeetProvider\)/u,
+	);
+	assert.match(embedded, /\bdictationProvider,/u);
 	assert.match(embedded, /dictationRuntime: parakeetProvider/u);
+	assert.match(embedded, /parakeetProvider\?\.stop\(\)/u);
 	assert.match(embedded, /AI_SERVER_OPERATIONS\.runtimeStatus/u);
 	assert.match(embedded, /AI_SERVER_OPERATIONS\.installRuntime/u);
 	assert.doesNotMatch(renderer, /ParakeetRuntime|ServerParakeetDictationProvider/u);

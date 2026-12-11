@@ -46,7 +46,10 @@ test('release verification fails closed for an absent inventory and a stale depe
     await assert.rejects(verifyBuiltInExtensionArtifacts(staged), /inventory|ENOENT/u);
 
     await stageBuiltInExtensions({ outputDirectory: staged, skipChecks: true });
-    await writeFile(join(staged, first.directory, 'node_modules', first.packageName, 'package.json'), '{"stale":true}\n');
+    // Same package identity, different bytes: only the inventory digest can catch it.
+    const packageJsonPath = join(staged, first.directory, 'node_modules', first.packageName, 'package.json');
+    const packageJson = JSON.parse(await readFile(packageJsonPath, 'utf8'));
+    await writeFile(packageJsonPath, `${JSON.stringify({ ...packageJson, stale: true })}\n`);
     await assert.rejects(verifyBuiltInExtensionArtifacts(staged), /differs from release inventory/u);
   } finally { await rm(root, { recursive: true, force: true }); }
 });

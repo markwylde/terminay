@@ -10,7 +10,9 @@ const OPERATIONAL_ONLY_PATTERNS = Object.freeze([
 ])
 
 export function classifyUncheckedItem(text) {
-  const pattern = OPERATIONAL_ONLY_PATTERNS.find((candidate) => candidate.test(text))
+  // Inline code names a flag or file, not an operational step to perform.
+  const prose = text.replace(/`[^`]*`/gu, '')
+  const pattern = OPERATIONAL_ONLY_PATTERNS.find((candidate) => candidate.test(prose))
   return pattern === undefined
     ? Object.freeze({ operationalOnly: false })
     : Object.freeze({ operationalOnly: true, pattern: pattern.source })
@@ -23,9 +25,18 @@ export async function auditActiveTaskClassifications(root = process.cwd()) {
     .map((entry) => `${entry.name}/tasks.md`)
     .sort()
   const violations = []
+  const readTaskFiles = []
 
   for (const file of taskFiles) {
-    const text = await readFile(join(changesDirectory, file), 'utf8')
+    let text
+    try {
+      text = await readFile(join(changesDirectory, file), 'utf8')
+    } catch (error) {
+      // A change still at its proposal has no checklist yet.
+      if (error?.code === 'ENOENT') continue
+      throw error
+    }
+    readTaskFiles.push(file)
     const lines = text.split(/\r?\n/u)
     for (let index = 0; index < lines.length; index += 1) {
       const match = /^\s*-\s+\[\s\]\s+(.+)$/u.exec(lines[index])
@@ -43,7 +54,7 @@ export async function auditActiveTaskClassifications(root = process.cwd()) {
   }
 
   return Object.freeze({
-    taskFiles: Object.freeze(taskFiles.map((file) => `openspec/changes/${file}`)),
+    taskFiles: Object.freeze(readTaskFiles.map((file) => `openspec/changes/${file}`)),
     violations: Object.freeze(violations),
   })
 }

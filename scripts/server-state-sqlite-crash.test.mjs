@@ -597,6 +597,11 @@ if (process.argv[2] === '--child') {
       context.skip('POSIX permission enforcement is covered on supported macOS/Linux hosts')
       return
     }
+    if (process.getuid?.() === 0) {
+      // Root ignores file modes, so there is no permission boundary to test.
+      context.skip('file permissions do not bind root')
+      return
+    }
     const directory = await mkdtemp(join(tmpdir(), 'terminay-sqlite-permissions-'))
     const databasePath = join(directory, 'server-state.sqlite')
     try {

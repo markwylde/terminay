@@ -298,6 +298,12 @@ test('application handshake stops promptly when its recovery attempt is supersed
   }
 })
 
+async function settle(done) {
+  for (let turn = 0; turn < 100 && !done(); turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+}
+
 test('canonical renderer setup closes a client whose subscription never settles', async () => {
   let closed = 0
   const client = {
@@ -309,7 +315,7 @@ test('canonical renderer setup closes a client whose subscription never settles'
   await assert.rejects(
     createConnectedServerClientContext(
       client,
-      { clientId: 'client', serverId: 'desktop-local' },
+      { capabilities: [], clientId: 'client', serverId: 'desktop-local' },
       { setupTimeoutMs: 10 },
     ),
     /activity subscription timed out after 10ms/u,
@@ -383,6 +389,10 @@ test('connected renderer disposal is promise-idempotent', async () => {
   const first = context.dispose()
   const second = context.dispose()
   assert.equal(first, second)
+  // Disposal releases feature clients before closing the transport; let it
+  // reach the (held) close, then prove a repeat call did not close again.
+  await settle(() => closeCalls > 0)
+  assert.equal(context.dispose(), first)
   assert.equal(closeCalls, 1)
   releaseClose()
   await first
@@ -417,6 +427,7 @@ test('unexpected transport closure requests recovery before disposal settles', a
     current: { state: 'stale', error: new Error('reader ended') },
 	})
 	const concurrentDispose = context.dispose()
+	await settle(() => events.includes('dispose-started'))
 	assert.deepEqual(events, [
 		'recovery-requested',
 		'listener-removed',
@@ -449,7 +460,7 @@ test('application handshake context is promoted without reconnecting its live tr
         applicationClient,
         clientId: 'client',
         dispose: () => applicationClient.close(),
-        serverHello: { clientId: 'client', serverId: 'desktop-local' },
+        serverHello: { capabilities: [], clientId: 'client', serverId: 'desktop-local' },
         serverId: 'desktop-local',
       },
       { setupTimeoutMs: 10 },
@@ -565,7 +576,7 @@ for (const [phase, stall] of setupPhaseCases) {
     await assert.rejects(
       createConnectedServerClientContext(
         client,
-        { clientId: 'client', serverId: 'desktop-local' },
+        { capabilities: [], clientId: 'client', serverId: 'desktop-local' },
         { setupTimeoutMs: 10 },
       ),
       new RegExp(`${phase} timed out after 10ms`, 'u'),
@@ -596,7 +607,7 @@ test('the production renderer connector attaches through the server-owned compos
     capabilities: ['terminal'],
     activity,
     agents,
-    workspace,
+    workspace: workspace.workspace,
     ptyFactory: {
       spawn(options) {
         const dataListeners = new Set()

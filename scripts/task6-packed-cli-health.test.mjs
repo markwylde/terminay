@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -65,6 +66,11 @@ test('the extracted standalone CLI serves its opt-in health/readiness contract a
 		await run('tar', ['-xzf', join(packed, pack[0].filename), '-C', extracted]);
 
 		const packageRoot = join(extracted, 'package');
+		const packageJson = JSON.parse(
+			await readFile(join(packageRoot, 'package.json'), 'utf8'),
+		);
+		// Stage exactly what the packed manifest declares, as the standalone
+		// artifact build does, so a new runtime dependency cannot drift past it.
 		await stageProductionDependencyClosure({
 			destinationModules: join(packageRoot, 'node_modules'),
 			runtimeModules: join(repositoryPath, 'node_modules'),
@@ -72,18 +78,8 @@ test('the extracted standalone CLI serves its opt-in health/readiness contract a
 				'@terminay/server-core': join(repositoryPath, 'packages/server-core'),
 				'@terminay/protocol': join(repositoryPath, 'packages/protocol'),
 			},
-			rootPackages: [
-				'@terminay/server-core',
-				'@terminay/protocol',
-				'@modelcontextprotocol/sdk',
-				'node-pty',
-				'ws',
-				'zod',
-			],
+			rootPackages: Object.keys(packageJson.dependencies ?? {}),
 		});
-		const packageJson = JSON.parse(
-			await readFile(join(packageRoot, 'package.json'), 'utf8'),
-		);
 		const dataRoot = join(root, 'data');
 		server = spawn(
 			process.execPath,
@@ -107,8 +103,7 @@ test('the extracted standalone CLI serves its opt-in health/readiness contract a
 			{
 				cwd: packageRoot,
 				env: {
-					...process.env,
-					HOME: join(root, 'home'),
+					...isolatedEnvironment(root),
 					TERMINAY_SERVER_VERSION: packageJson.version,
 				},
 				stdio: ['ignore', 'pipe', 'pipe'],
@@ -148,9 +143,32 @@ test('the extracted standalone CLI serves its opt-in health/readiness contract a
 		server = undefined;
 	} finally {
 		if (server !== undefined) await stop(server);
-		await rm(root, { recursive: true, force: true });
+		// The server desktop outlives its server by design; end it the way an
+		// uninstall does before removing the data root it lives in.
+		const cli = join(root, 'extracted', 'package', 'dist', 'cli.js');
+		if (existsSync(cli))
+			spawnSync(
+				process.execPath,
+				[cli, 'end-sessions', '--data-root', join(root, 'data')],
+				{ encoding: 'utf8', env: isolatedEnvironment(root), timeout: 30_000 },
+			);
+		await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 	}
 });
+
+/** A runner may itself host a Terminay server; its TERMINAY_* settings must
+ * not configure the server under test. */
+function isolatedEnvironment(root) {
+	return {
+		...Object.fromEntries(
+			Object.entries(process.env).filter(
+				([name]) => !name.startsWith('TERMINAY_'),
+			),
+		),
+		TERMINAY_SESSION_HOLDER: '0',
+		HOME: join(root, 'home'),
+	};
+}
 
 function readReadiness(child) {
 	return new Promise((resolve, reject) => {

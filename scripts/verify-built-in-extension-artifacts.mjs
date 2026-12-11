@@ -4,7 +4,10 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DirectoryBuiltInExtensionArtifactSource } from '../packages/server-core/dist/extensions/index.js';
+import {
+	DirectoryBuiltInExtensionArtifactSource,
+	hashMaterializedExtension,
+} from '../packages/server-core/dist/extensions/index.js';
 
 const expected = [
 	'com.terminay.builtin-agents',
@@ -83,8 +86,21 @@ export async function verifyBuiltInExtensionArtifacts(root) {
 	}
 	const temporary = await mkdtemp(join(tmpdir(), 'terminay-built-in-verify-'));
 	try {
-		for (const artifact of artifacts)
-			await source.materialize(artifact, join(temporary, artifact.extensionId));
+		for (const artifact of artifacts) {
+			// Materializing copies the tree without hashing it; the installer
+			// hashes what it stages. Hash the staged copy here the same way, so a
+			// release tree changed after staging fails before it ships.
+			const staging = join(temporary, artifact.extensionId);
+			await source.materialize(artifact, staging);
+			const validated = await hashMaterializedExtension(staging);
+			if (
+				validated.inventoryHash !== artifact.inventoryHash ||
+				validated.lockHash !== artifact.lockHash
+			)
+				throw new Error(
+					`${artifact.extensionId}: built-in extension artifact digest differs from release inventory`,
+				);
+		}
 	} finally {
 		await rm(temporary, { recursive: true, force: true });
 	}

@@ -112,7 +112,10 @@ async function harness(run) {
 test('the explorer loads its root once', async () => {
 	await harness(async ({ settled }) => {
 		const loaded = await settled();
-		assert.equal(loaded.freshGitList, 1, 'Git is measured once for the root');
+		// Mounting reads the server's watched Git cache once; only a root
+		// change or an explicit refresh forces a fresh measure (ADR-0141).
+		assert.equal(loaded.gitList, 1, 'Git is listed once for the root');
+		assert.equal(loaded.freshGitList, 0, 'mounting does not force a fresh Git measure');
 		assert.equal(loaded.subscribeStatusChanges, 1);
 		assert.equal(loaded.startWatch, 1, 'the root directory is watched');
 		assert.ok(loaded.listFolder >= 1);

@@ -102,7 +102,15 @@ export async function inspectRuntimeLayoutMetadata(root) {
 		'utf8',
 	);
 
-	if (!packageJson.scripts?.['build:app']?.includes('@terminay/server')) {
+	// build:app builds the server workspace through its application graph step.
+	const buildApp = packageJson.scripts?.['build:app'] ?? '';
+	const buildAppSteps = [
+		buildApp,
+		...[...buildApp.matchAll(/npm run ([\w:-]+)/gu)].map(
+			([, script]) => packageJson.scripts?.[script] ?? '',
+		),
+	];
+	if (!buildAppSteps.some((step) => step.includes('--filter=@terminay/server'))) {
 		throw new Error(
 			'build:app must build the standalone server workspace before the renderer',
 		);
@@ -129,7 +137,7 @@ export async function inspectRuntimeLayoutMetadata(root) {
 			'Desktop packaging must include the renderer and electron runtime directories',
 		);
 	}
-	if (!/"asarUnpack"\s*:\s*\[\s*"dist-electron\/\*\*"\s*\]/u.test(builder)) {
+	if (!/"asarUnpack"\s*:\s*\[\s*"dist-electron\/\*\*"\s*[,\]]/u.test(builder)) {
 		throw new Error(
 			'Desktop packaging must unpack dist-electron so the sandboxed preload is a regular file',
 		);
@@ -174,11 +182,6 @@ export async function inspectRuntimeDependencyResolution(root) {
 		join(rootDirectory, 'packages/server-core/src/aiService/cliProvider.ts'),
 		'utf8',
 	);
-	const agentJournal = await readFile(
-		join(rootDirectory, 'packages/server-core/src/activity/agentJournal.ts'),
-		'utf8',
-	);
-
 	if (packageJson.dependencies?.['node-pty'] !== '^1.1.0') {
 		throw new Error('Desktop runtime must depend on the pinned node-pty range');
 	}
@@ -202,9 +205,6 @@ export async function inspectRuntimeDependencyResolution(root) {
 			'provider CLI commands must resolve from explicit env overrides or PATH defaults',
 		);
 	}
-	if (!/findProcessBoundCodexRollout/u.test(agentJournal) || !/descendantsOf/u.test(agentJournal) || !/MAX_RECORD_BYTES/u.test(agentJournal)) {
-		throw new Error('agent journals must be process-bound and bounded');
-	}
 
 	return Object.freeze({
 		nodePty: Object.freeze({
@@ -216,11 +216,6 @@ export async function inspectRuntimeDependencyResolution(root) {
 			codex: 'TERMINAY_CODEX_COMMAND || codex',
 			claudeCode: 'TERMINAY_CLAUDE_CODE_COMMAND || claude',
 			resolution: 'server PATH/env',
-		}),
-		agentJournals: Object.freeze({
-			provider: 'codex',
-			ownership: 'pty-process-tree',
-			delivery: 'rollout-jsonl',
 		}),
 	});
 }

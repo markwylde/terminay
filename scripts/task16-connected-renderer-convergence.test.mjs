@@ -15,7 +15,10 @@ test('default project colors derive from stable server and project identity', as
 	assert.match(collection, /createProjectTab\([\s\S]*projectColorScope/);
 	assert.match(
 		model,
-		/getDeterministicProjectTabColor\(`\$\{colorScope\}:\$\{id\}`/,
+		// The first colour may be random (9602de883, workspace-and-project-tabs
+		// "Visually distinct default project colours"); later picks stay keyed
+		// to the server-scoped project identity.
+		/getProjectTabColor\(`\$\{colorScope\}:\$\{id\}`/,
 	);
 	assert.doesNotMatch(model, /Math\.random/);
 });

@@ -1211,8 +1211,9 @@ async function savePreviewDownload(
 		{ type: 'preview.download' }
 	>,
 ): Promise<{ canceled: boolean }> {
+	// The renderer names the file; it never picks the folder.
 	const result = await dialog.showSaveDialog(window, {
-		defaultPath: action.filename,
+		defaultPath: path.basename(action.filename),
 		title: 'Save preview download',
 	});
 	if (result.canceled || result.filePath === undefined)

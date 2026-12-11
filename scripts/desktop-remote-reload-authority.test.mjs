@@ -43,15 +43,23 @@ test('normal workspace windows always load the canonical selected-server bundle'
 });
 
 test('reload reconnect uses the remembered OS-protected credential path', () => {
-	assert.match(presentation, /createDesktopReconnectTransport/u);
-	assert.match(presentation, /createDesktopDeviceCredentialStore\(\)/u);
-	assert.match(presentation, /prepareCanonicalRemoteLaunch/u);
-	assert.match(presentation, /createDesktopBootstrappedWebRtcConnection/u);
-	assert.match(presentation, /serverUiLaunch:\s*launch/u);
-	assert.match(presentation, /serverUiTransport:\s*lanes\.transport/u);
-	assert.doesNotMatch(presentation, /connectRemoteByteTransport/u);
-	assert.doesNotMatch(
-		presentation,
-		/postLocalServerConnection|ensureLocalWorkspaceSeed/u,
+	// The presentation opens its lane through the shared remote-lane opener,
+	// which reconnects with the remembered device credential.
+	const lanes = main.slice(
+		main.indexOf('async function openDesktopRemoteLanesNow('),
+		main.indexOf('\nfunction desktopWebRtcReconnectAuth('),
 	);
+	assert.match(presentation, /openDesktopRemoteLanes\(profile, windowId\)/u);
+	assert.match(presentation, /prepareCanonicalRemoteLaunch/u);
+	assert.match(presentation, /serverUiLaunch:\s*await prepareCanonicalRemoteLaunch\(profile, lanes\)/u);
+	assert.match(presentation, /serverUiTransport:\s*lanes\.transport/u);
+	assert.match(lanes, /createDesktopReconnectTransport\(\{[\s\S]*?store: createDesktopDeviceCredentialStore\(\)/u);
+	assert.match(lanes, /createDesktopBootstrappedWebRtcConnection/u);
+	for (const source of [presentation, lanes]) {
+		assert.doesNotMatch(source, /connectRemoteByteTransport/u);
+		assert.doesNotMatch(
+			source,
+			/postLocalServerConnection|ensureLocalWorkspaceSeed/u,
+		);
+	}
 });

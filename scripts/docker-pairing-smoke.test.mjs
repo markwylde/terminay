@@ -8,6 +8,9 @@ import {
 	redactPairingUrl,
 } from './docker-pairing-smoke.mjs'
 
+// The client parser rejects an expired pairing, so the fixture expires in the future.
+const PAIRING_EXPIRES_AT = new Date(Date.now() + 60 * 60 * 1000).toISOString()
+
 const HANDOFF = {
 	ready: true,
 	serverId: 'docker-pairing-smoke',
@@ -18,8 +21,8 @@ const HANDOFF = {
 	healthEndpoint: 'http://127.0.0.1:8080',
 	pairing: {
 		pairingSessionId: 'pair-fixed-room',
-		pairingExpiresAt: '2026-07-27T19:00:00.000Z',
-		pairingUrl: 'https://docker-pairing-smoke.example.test/#pairingExpiresAt=2026-07-27T19%3A00%3A00.000Z&pairingSessionId=pair-fixed-room&pairingToken=fixed-token',
+		pairingExpiresAt: PAIRING_EXPIRES_AT,
+		pairingUrl: `https://docker-pairing-smoke.example.test/#pairingExpiresAt=${encodeURIComponent(PAIRING_EXPIRES_AT)}&pairingSessionId=pair-fixed-room&pairingToken=fixed-token`,
 		expiresInSeconds: 300,
 		requiresApproval: true,
 	},
@@ -58,13 +61,13 @@ test('a direct exposure handoff keeps the /v1/ grammar and its secret in the fra
 			{
 				mode: 'hosted',
 				pairingUrl: `https://app.terminay.com/?s=524b6f409e8845828f48715171ed1400&hostName=box#${secret}`,
-				pairingExpiresAt: '2026-07-27T19:00:00.000Z',
+				pairingExpiresAt: PAIRING_EXPIRES_AT,
 				serverId: 'docker-pairing-smoke',
 			},
 			{
 				mode: 'direct',
 				pairingUrl: `https://box.example.test:8443/v1/?hostName=box#${secret}`,
-				pairingExpiresAt: '2026-07-27T19:00:00.000Z',
+				pairingExpiresAt: PAIRING_EXPIRES_AT,
 				serverId: 'docker-pairing-smoke',
 			},
 		],

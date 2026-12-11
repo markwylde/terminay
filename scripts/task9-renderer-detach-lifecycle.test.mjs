@@ -13,7 +13,7 @@ test('Task 9 destroys renderer consumers without making renderer lifetime PTY li
   )
   assert.match(
     source,
-    /app\.on\('web-contents-created',[\s\S]*?contents\.once\('destroyed',[\s\S]*?detachSessionsForWebContents\(contents\.id\)/u,
+    /app\.on\('web-contents-created', \(_event, contents\) => \{\s*const webContentsId = contents\.id;[\s\S]*?contents\.once\('destroyed', \(\) => \{[\s\S]*?detachSessionsForWebContents\(webContentsId\);/u,
   )
   const detachStart = source.indexOf('function detachSessionsForWebContents(webContentsId: number): void {')
   const detachEnd = source.indexOf('\n\nlet isQuitting', detachStart)

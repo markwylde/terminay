@@ -17,6 +17,13 @@ import {
  */
 
 const cli = 'apps/terminay-server/dist/cli.js';
+
+// The CLI reads its whole configuration from TERMINAY_* variables. A runner
+// that is itself hosted by a Terminay server would hand its servers that
+// server's identity, ports and exposure, so the children start without them.
+for (const name of Object.keys(process.env)) {
+	if (name.startsWith('TERMINAY_')) delete process.env[name];
+}
 const skip =
 	process.platform === 'win32'
 		? 'the session holder is not supported on Windows'
@@ -52,7 +59,19 @@ function exitOf(pid) {
 			: ['waitpid', [String(pid)]];
 	return new Promise((resolve, reject) => {
 		const waiter = spawn(command, args, { stdio: 'ignore' });
-		waiter.once('error', reject);
+		waiter.once('error', (error) => {
+			// util-linux ships `waitpid` only from 2.38, and some images leave it
+			// out. Without it, the process state is polled instead.
+			if (error.code !== 'ENOENT') {
+				reject(error);
+				return;
+			}
+			const poll = setInterval(() => {
+				if (isAlive(pid)) return;
+				clearInterval(poll);
+				resolve();
+			}, 50);
+		});
 		waiter.once('exit', () => resolve());
 	});
 }
@@ -73,6 +92,27 @@ function childrenOf(pid) {
 function descendantsOf(pid) {
 	const found = [];
 	for (const child of childrenOf(pid)) found.push(child, ...descendantsOf(child));
+	return found;
+}
+
+/**
+ * The server desktop's holder and everything under it. Like the session
+ * holder, it is meant to outlive its server (ee08dde1a), and only a Debian
+ * host with the desktop's programs installed starts one. It is known by the
+ * environment it is launched with; a host without `/proc` never has one.
+ */
+function desktopHolderTreeOf(pids) {
+	const found = [];
+	for (const pid of pids) {
+		let environment;
+		try {
+			environment = readFileSync(`/proc/${pid}/environ`, 'latin1');
+		} catch {
+			continue;
+		}
+		if (environment.split('\0').some((entry) => entry.startsWith('TERMINAY_DESKTOP_HOLDER_DIRECTORY=')))
+			found.push(pid, ...descendantsOf(pid));
+	}
 	return found;
 }
 
@@ -118,6 +158,9 @@ function endServerGroups() {
 /** End every server group and holder still running, and remove the root. */
 function endEverything(dataRoot) {
 	endServerGroups();
+	// A server desktop, where the host starts one, is ended the way an
+	// uninstall ends it; it would otherwise outlive the test.
+	endSessions(dataRoot);
 	endHolders(dataRoot);
 	holderRoots.delete(dataRoot);
 	rmSync(dataRoot, { recursive: true, force: true });
@@ -270,7 +313,10 @@ test('a standalone server restarts onto the terminal it already had', { skip }, 
 	// What `daemon uninstall` runs once the service is stopped.
 	const ended = endSessions(dataRoot);
 	assert.equal(ended.status, 0, ended.stderr);
-	assert.deepEqual(JSON.parse(ended.stdout), { holders: 1, sessions: 1, remaining: 0 });
+	// A host that can give the server a desktop (ee08dde1a) has one to end too.
+	const endedReport = JSON.parse(ended.stdout);
+	assert.ok(['none', 'ended'].includes(endedReport.desktop), endedReport.desktop);
+	assert.deepEqual({ ...endedReport, desktop: undefined }, { holders: 1, sessions: 1, remaining: 0, desktop: undefined });
 	await Promise.all([exitOf(holder.pid), exitOf(shellPid)]);
 	assert.equal(isAlive(holder.pid), false);
 	assert.equal(isAlive(shellPid), false);
@@ -279,7 +325,7 @@ test('a standalone server restarts onto the terminal it already had', { skip }, 
 	// With nothing held, it is a no-op rather than an error.
 	const again = endSessions(dataRoot);
 	assert.equal(again.status, 0, again.stderr);
-	assert.deepEqual(JSON.parse(again.stdout), { holders: 0, sessions: 0, remaining: 0 });
+	assert.deepEqual(JSON.parse(again.stdout), { holders: 0, sessions: 0, remaining: 0, desktop: 'none' });
 });
 
 test('end-sessions refuses to take terminals away from a running server', { skip }, async (t) => {
@@ -329,7 +375,9 @@ test('a killed server leaves nothing behind but the session holder and its shell
 	// in the list.
 
 	const kept = new Set([holder.pid, ...descendantsOf(holder.pid)]);
-	const others = descendantsOf(server.child.pid).filter((pid) => !kept.has(pid));
+	const serverTree = descendantsOf(server.child.pid);
+	for (const pid of desktopHolderTreeOf(serverTree)) kept.add(pid);
+	const others = serverTree.filter((pid) => !kept.has(pid));
 
 	server.child.kill('SIGKILL');
 	await new Promise((resolve) => server.child.once('close', resolve));

@@ -16,7 +16,7 @@ test('renderer settings and transport have no preload compatibility fallback', a
   assert.doesNotMatch(combined, /LegacyServerFrameCapability|PreloadServerMessagePort|preloadFrameCapability/u)
   assert.doesNotMatch(combined, /terminayServerConnectionHost|terminayTerminalSettingsCompatibilityHost/u)
   assert.match(client, /port: MessagePort/u)
-  assert.match(runtimeSpec, /SHALL accept only that selected-server byte endpoint/u)
+  assert.match(runtimeSpec, /SHALL reach a server only through that server's own byte endpoint/u)
   assert.match(settingsSpec, /No terminal-settings preload global or snapshot adapter SHALL exist/u)
 
   for (const path of [

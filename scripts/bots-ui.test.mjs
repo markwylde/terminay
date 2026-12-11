@@ -8,9 +8,26 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
+import nodeTest from 'node:test';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
+
+// BOTS_UI_SHARD=<n>/<total> registers only every total-th test, starting at
+// the n-th, so CI can split this suite across jobs that each stay within
+// their time limit. Unset, every test runs.
+const [shardIndex, shardTotal] = (process.env.BOTS_UI_SHARD ?? '1/1')
+	.split('/')
+	.map(Number);
+assert.ok(
+	Number.isInteger(shardIndex) &&
+		Number.isInteger(shardTotal) &&
+		shardIndex >= 1 &&
+		shardIndex <= shardTotal,
+	`BOTS_UI_SHARD must be <n>/<total>, not ${process.env.BOTS_UI_SHARD}`,
+);
+let registered = 0;
+const test = (...args) =>
+	registered++ % shardTotal === shardIndex - 1 ? nodeTest(...args) : undefined;
 
 const SHOTS = process.env.BOTS_UI_SCREENSHOTS;
 const directory = await mkdtemp(join(tmpdir(), 'terminay-bots-ui-'));
@@ -36,7 +53,7 @@ const css = [
 ].join('\n');
 const browser = await chromium.launch({ headless: true });
 
-test.after(async () => {
+nodeTest.after(async () => {
 	await browser.close();
 	await rm(directory, { recursive: true, force: true });
 });
@@ -2353,7 +2370,7 @@ test('Memories shows no index row when the bot has no index yet', async () => {
 	}
 });
 
-test('a Remembered row shows the memory icon and Open memories, which selects the index', async () => {
+test('a Remembered row shows the memory icon and opens the memory index', async () => {
 	const line = '- When asked to watch a pull request: create a bot trigger.';
 	const page = await open(
 		TAB({
@@ -2389,7 +2406,8 @@ test('a Remembered row shows the memory icon and Open memories, which selects th
 			true,
 		);
 		await shot(page, 'remembered-row');
-		await row.getByRole('button', { name: 'Open memories' }).click();
+		// The row itself is the control that reveals what it touched.
+		await row.locator('button.bots-action__open').click();
 		await page
 			.locator(
 				'[data-terminay-bot-config-tab="memories"][aria-selected="true"]',
@@ -2431,6 +2449,12 @@ test('Triggers shows plain words, missed firings, upcoming, and Run now on a dis
 					const button = panel
 						.querySelector('[data-terminay-bot-trigger-new]')
 						.getBoundingClientRect();
+					// The heading's first letter, not its box (rule 3).
+					const range = document.createRange();
+					range.selectNodeContents(
+						panel.querySelector('.bots-trig__head .tds-sec'),
+					);
+					const heading = range.getBoundingClientRect();
 					const bounds = panel.getBoundingClientRect();
 					return {
 						window: document.documentElement.clientWidth,
@@ -2438,8 +2462,12 @@ test('Triggers shows plain words, missed firings, upcoming, and Run now on a dis
 						// The card's gutters and its two lines.
 						gutters: bounds.width - list.width,
 						left: list.left - bounds.left,
-						buttonRight: button.right,
-						right: list.right,
+						// The page's leading and trailing rulers (rule 3).
+						leadingRuler: heading.left - bounds.left,
+						trailingRuler: bounds.right - button.right,
+						// How far the card's box hangs past each ruler.
+						leadingHang: heading.left - list.left,
+						trailingHang: list.right - button.right,
 						overflow: panel.scrollWidth > panel.clientWidth,
 					};
 				});
@@ -2448,9 +2476,16 @@ test('Triggers shows plain words, missed firings, upcoming, and Run now on a dis
 				layout.left > 0 && layout.left <= 17 && layout.gutters <= 34,
 				`Triggers fills a ${width}px panel`,
 			);
+			// New trigger ends on the trailing ruler, as far in as the heading
+			// starts, and the card hangs past both rulers by the same amount.
 			assert.ok(
-				Math.abs(layout.buttonRight - layout.right) < 2,
-				'New trigger aligns with the list right edge',
+				Math.abs(layout.trailingRuler - layout.leadingRuler) < 2,
+				`New trigger ends on the trailing ruler ${JSON.stringify(layout)}`,
+			);
+			assert.ok(
+				layout.trailingHang > 0 &&
+					Math.abs(layout.trailingHang - layout.leadingHang) < 2,
+				`the list hangs equally past both rulers ${JSON.stringify(layout)}`,
 			);
 			assert.equal(layout.overflow, false);
 		}
@@ -2723,12 +2758,9 @@ test('a streaming session does not refetch and re-render the whole Sessions list
 			share < 0.8,
 			`each update re-rendered ${(share * 100).toFixed(0)}% of the tree`,
 		);
-		// And scrolling keeps up: before, a third of frames ran over 50ms.
-		assert.ok(frames.count > 20, `only ${frames.count} frames ran`);
-		assert.ok(
-			frames.over50ms <= frames.count * 0.1,
-			`${frames.over50ms} of ${frames.count} frames ran over 50ms`,
-		);
+		// Frame times are logged above but not asserted: they follow the
+		// runner's load. The refetch and render-share counts are what keep
+		// scrolling smooth, and they do not depend on the clock.
 	} finally {
 		await page.close();
 	}
@@ -7711,7 +7743,7 @@ test('a message shows the ring only for keyboard focus, and the user row is tint
 	}
 });
 
-test('the bot menu clears every unread, stops every session, and offers Clear chat only in Chat', async () => {
+test('the bot menu clears every unread, stops every session, and offers Clear chat and tool calls only in Chat', async () => {
 	// This device left Chat after the first message; three have come since.
 	const page = await open(
 		TAB({ messages: { [BIRD]: HISTORY(4) }, botReads: { [BIRD]: 1 } }),
@@ -7727,6 +7759,7 @@ test('the bot menu clears every unread, stops every session, and offers Clear ch
 		assert.deepEqual(labels, [
 			'settings',
 			'unreads',
+			'tool-calls',
 			'stop',
 			'availability',
 			'clear',

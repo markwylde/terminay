@@ -57,7 +57,22 @@ function exitOf(pid) {
 			: ['waitpid', [String(pid)]];
 	return new Promise((resolve, reject) => {
 		const waiter = spawn(command, args, { stdio: 'ignore' });
-		waiter.once('error', reject);
+		waiter.once('error', (error) => {
+			// util-linux ships `waitpid` only from 2.38, and some images leave it
+			// out. Without it, the process state is polled instead.
+			if (error.code !== 'ENOENT') {
+				reject(error);
+				return;
+			}
+			const poll = setInterval(() => {
+				try {
+					process.kill(pid, 0);
+				} catch {
+					clearInterval(poll);
+					resolve();
+				}
+			}, 50);
+		});
 		waiter.once('exit', () => resolve());
 	});
 }
@@ -85,7 +100,10 @@ function server(dataRoot) {
 		limitMs: 60_000,
 		launch: ({ env }) =>
 			launchDetachedSessionHolder(electronBinary, [entry], {
-				...process.env,
+				// A runner's own TERMINAY_* settings never reach the holder.
+				...Object.fromEntries(
+					Object.entries(process.env).filter(([name]) => !name.startsWith('TERMINAY_')),
+				),
 				ELECTRON_RUN_AS_NODE: '1',
 				...env,
 			}),

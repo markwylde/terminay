@@ -4,9 +4,11 @@ const { join } = require('node:path')
 const { DatabaseSync } = require('node:sqlite')
 const { app, safeStorage } = require('electron')
 
-const casePath = process.argv[2]
-const action = process.argv[3]
-const failureBoundary = process.argv[4] || null
+// Chromium switches such as --no-sandbox are not positional arguments.
+const args = process.argv.filter((arg) => !arg.startsWith('--'))
+const casePath = args[2]
+const action = args[3]
+const failureBoundary = args[4] || null
 const sentinel = 'terminay-safe-storage-import-sentinel'
 const source = 'electron-safe-storage'
 

@@ -12,9 +12,12 @@ test('sidebar panel stack previews locally, overlays following titles, and commi
 	const css = await readFile('src/components/sidebar/sidebar.css', 'utf8');
 	await build({
 		stdin: {
-			contents: `import React from 'react'; import {createRoot} from 'react-dom/client'; import {SidebarPanelStack} from './src/components/sidebar/SidebarPanelStack.tsx';
-			const items=['explorer','agents','git'].map((id,index)=>({id,title:id,collapsed:false,height:[180,140,100][index],onToggleCollapsed(){window.toggles.push(id)},children:<div style={{height:600}}>${'x'}</div>}));
-			window.commits=[]; window.toggles=[]; createRoot(document.getElementById('root')).render(<SidebarPanelStack items={items} onReorder={()=>{}} onHeightsCommit={(heights)=>window.commits.push(heights)}/>);`,
+			// A controlled parent, as in the app: it installs committed heights.
+			// The stack keeps the committed preview until its items match them.
+			contents: `import React, {useState} from 'react'; import {createRoot} from 'react-dom/client'; import {SidebarPanelStack} from './src/components/sidebar/SidebarPanelStack.tsx';
+			const initial=['explorer','agents','git'].map((id,index)=>({id,title:id,collapsed:false,height:[180,140,100][index],onToggleCollapsed(){window.toggles.push(id)},children:<div style={{height:600}}>${'x'}</div>}));
+			function Harness(){const [items,setItems]=useState(initial);return <SidebarPanelStack items={items} onReorder={()=>{}} onHeightsCommit={(heights)=>{window.commits.push(heights);setItems((current)=>current.map((item)=>heights[item.id]===undefined?item:{...item,height:heights[item.id]}));}}/>;}
+			window.commits=[]; window.toggles=[]; createRoot(document.getElementById('root')).render(<Harness/>);`,
 			loader: 'tsx',
 			resolveDir: process.cwd(),
 		},
@@ -108,7 +111,7 @@ test('sidebar panel stack previews locally, overlays following titles, and commi
 		assert.equal(geometry.handleStyle.outlineWidth, '0px');
 		assert.equal(geometry.railStyle.backgroundColor, 'rgba(0, 0, 0, 0)');
 		assert.equal(geometry.railStyle.boxShadow, 'none');
-		assert.equal(geometry.railStyle.height, '1px');
+		assert.equal(geometry.railStyle.height, '4px');
 		assert.ok(geometry.scrollHeight <= geometry.clientHeight + 1);
 		assert.equal(
 			geometry.titlePointIsCollapse,
@@ -123,7 +126,7 @@ test('sidebar panel stack previews locally, overlays following titles, and commi
 		await page.waitForFunction(
 			(element) =>
 				getComputedStyle(element, '::before').backgroundColor ===
-				'rgb(87, 183, 255)',
+				'rgb(255, 255, 255)',
 			await handle.elementHandle(),
 		);
 		const hoveredRail = await handle.evaluate((element) => {
@@ -133,14 +136,14 @@ test('sidebar panel stack previews locally, overlays following titles, and commi
 				boxShadow: rail.boxShadow,
 			};
 		});
-		assert.equal(hoveredRail.backgroundColor, 'rgb(87, 183, 255)');
+		assert.equal(hoveredRail.backgroundColor, 'rgb(255, 255, 255)');
 		assert.equal(hoveredRail.boxShadow, 'none');
 		await page.mouse.move(geometry.stack.x + 2, geometry.stack.bottom - 2);
 		await handle.focus();
 		await page.waitForFunction(
 			(element) =>
 				getComputedStyle(element, '::before').backgroundColor ===
-				'rgb(87, 183, 255)',
+				'rgb(255, 255, 255)',
 			await handle.elementHandle(),
 		);
 		const focusedHandle = await handle.evaluate((element) => ({
@@ -154,7 +157,7 @@ test('sidebar panel stack previews locally, overlays following titles, and commi
 		assert.equal(focusedHandle.focusVisible, true);
 		assert.equal(focusedHandle.outlineStyle, 'none');
 		assert.equal(focusedHandle.outlineWidth, '0px');
-		assert.equal(focusedHandle.railBackgroundColor, 'rgb(87, 183, 255)');
+		assert.equal(focusedHandle.railBackgroundColor, 'rgb(255, 255, 255)');
 		assert.equal(focusedHandle.railBoxShadow, 'none');
 		await page.mouse.click(
 			geometry.title.x + geometry.title.width / 2,
@@ -179,7 +182,9 @@ test('sidebar panel stack previews locally, overlays following titles, and commi
 		}));
 		assert.ok(aria.min && aria.max && aria.now);
 
-		await page.setViewportSize({ width: 320, height: 80 });
+		// Shorter than the three pane titles stacked (26px each today).
+		const tooShortHeight = 40;
+		await page.setViewportSize({ width: 320, height: tooShortHeight });
 		await page.waitForSelector('[data-sidebar-minimum-height-notice]');
 		const unsupported = await page.evaluate(() => {
 			const stack = document.querySelector('[data-sidebar-panel-stack]');
@@ -195,7 +200,7 @@ test('sidebar panel stack previews locally, overlays following titles, and commi
 			};
 		});
 		assert.equal(unsupported.feasible, 'false');
-		assert.ok(Number(unsupported.requiredHeight) > 80);
+		assert.ok(Number(unsupported.requiredHeight) > tooShortHeight);
 		assert.match(unsupported.noticeText ?? '', /Increase the window height/u);
 		assert.ok(unsupported.scrollHeight <= unsupported.clientHeight + 1);
 	} finally {

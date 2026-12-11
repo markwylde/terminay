@@ -38,7 +38,12 @@ test('App-originated terminal commands reach the exact shared-client attachment 
 	assert.match(terminalPanel, /detail\?\.sessionId !== sessionId/u);
 	assert.match(terminalPanel, /writePanelInput\(detail\.data\)/u);
 	assert.match(terminalPanel, /serverInputQueue\?\.enqueue\(data\)/u);
-	assert.match(inputQueue, /await attachment\.write\(item\.data\)/u);
+	// Large pastes stream as chunks of the queued item (6219647c7), so the
+	// queue writes the chunk taken from the item rather than the whole item.
+	assert.match(
+		inputQueue,
+		/const chunk = isQueuedPaste\(item\)[\s\S]*?\{ data: item\.data,[\s\S]*?await attachment\.write\(chunk\.data\)/u,
+	);
 	assert.match(terminalPanel, /void panelAttachment\.resize\(next\)/u);
 });
 

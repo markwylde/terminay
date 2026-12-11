@@ -26,7 +26,8 @@ test('AI metadata and dictation use selected-server clients without legacy globa
 		/serverAiClient\?\.dictationCredentialStatus\(\{ provider: 'openai' \}\)/u,
 	);
 	assert.match(settings, /serverAiClient\s*\?\.dictationRuntimeStatus\(\)/u);
-	assert.match(settings, /serverAiClient\.installDictationRuntime\(\)/u);
+	// The install keeps the selected server's client for its polls (4d3d3415d).
+	assert.match(settings, /const client = serverAiClient;[\s\S]{0,1500}client\.installDictationRuntime\(\)/u);
 	assert.match(controller, /aiClient\.transcribe\(/u);
 	assert.match(controller, /new DictationCaptureClient/u);
 	assert.match(connectedWorkspace, /new TerminayAiClient/u);

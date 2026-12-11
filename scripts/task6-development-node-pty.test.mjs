@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -34,8 +34,7 @@ test("compiled development CLI resolves its declared node-pty outside a hostile 
     ], {
       cwd: hostileCwd,
       env: {
-        ...process.env,
-        HOME: join(root, "home"),
+        ...serverEnvironment(root),
         NODE_PATH: join(hostileCwd, "node_modules"),
         TERMINAY_SERVER_VERSION: "development-node-pty",
       },
@@ -56,10 +55,12 @@ test("compiled development CLI resolves its declared node-pty outside a hostile 
       clientVersion: "1.0.0",
     });
     try {
-      await client.connect();
+      // The server names the client from the credential it authenticated,
+      // not from the id the client asked for.
+      const { clientId } = await client.connect();
       const identity = { serverId: "development-node-pty", projectId: "default", sessionId: "default" };
       const attached = await client.command("terminal.attach", {
-        clientId: "development-node-pty-client",
+        clientId,
         identity,
         fromPosition: 0,
       });
@@ -73,13 +74,15 @@ test("compiled development CLI resolves its declared node-pty outside a hostile 
       const marker = new Promise((resolve) => { printed = resolve; });
       const removeOutputListener = subscription.onEvent((event) => {
         if (event.payload?.type !== "output" || event.payload?.attachmentId !== attached.result.attachmentId) return;
-        output.push(Buffer.from(event.payload.bytes, "base64").toString("utf8"));
+        // Output travels as a binary body unless the client did not ask for it.
+        const bytes = event.body ?? Buffer.from(event.payload.bytes, "base64");
+        output.push(Buffer.from(bytes).toString("utf8"));
         if (output.join("").includes("DEVELOPMENT_NODE_PTY_OK")) printed();
       });
       const command = Buffer.from("printf 'DEVELOPMENT_NODE_PTY_OK\\n'\n", "utf8").toString("base64");
       try {
         const input = await client.command("terminal.input", {
-          clientId: "development-node-pty-client",
+          clientId,
           identity,
           attachmentId: attached.result.attachmentId,
           dataBase64: command,
@@ -102,9 +105,27 @@ test("compiled development CLI resolves its declared node-pty outside a hostile 
   } finally {
     // Only a failure leaves the child running; end it outright.
     if (child !== undefined) await stop(child, "SIGKILL");
-    await rm(root, { recursive: true, force: true });
+    // The server desktop outlives its server by design; end it the way an
+    // uninstall does, so no X server is left holding the data root.
+    spawnSync(process.execPath, [cli, "end-sessions", "--data-root", join(root, "data")], {
+      encoding: "utf8",
+      env: serverEnvironment(root),
+      timeout: 30_000,
+    });
+    // The desktop may still be letting go of its files as it ends.
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
+
+/** A runner may itself host a Terminay server; its TERMINAY_* settings
+ * (exposure, ports, data root, control socket) must not configure this one. */
+function serverEnvironment(root) {
+  return {
+    ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("TERMINAY_"))),
+    TERMINAY_SESSION_HOLDER: "0",
+    HOME: join(root, "home"),
+  };
+}
 
 function readReadiness(child) {
   return new Promise((resolve, reject) => {

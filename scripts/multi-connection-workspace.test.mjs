@@ -133,7 +133,7 @@ test('the workspace binds every surface to the active tab server', async () => {
 	// One substitution: the whole tree below follows the tab in front.
 	assert.match(
 		app,
-		/if \(activeConnection\?\.context === undefined\) return primaryClientContext;[\s\S]*connectionLabel: activeConnection\.label/u,
+		/if \(activeConnection\?\.context === undefined\)\s*return primaryClientContext === undefined[\s\S]*?withParking\(primaryClientContext\);[\s\S]*?connectionLabel: activeConnection\.label/u,
 	)
 	// The strip is a composition across attached connections, not one list.
 	assert.match(app, /useConnectionProjectTabs\(/u)
@@ -190,9 +190,9 @@ test('a connection row is named by its server label alone', async () => {
 	// so it sits flush with the rest of the menu: label on the left, status on
 	// the right, never a chip with loose text beside it.
 	assert.match(control, /role="menuitemradio"/u)
-	assert.match(control, /aria-checked=\{isCurrent\}/u)
-	assert.match(control, /aria-label=\{connection\.label\}/u)
-	assert.match(control, /className=\{`remote-access-menu__item\$\{isCurrent \? ' remote-access-menu__item--current' : ''\}`\}/u)
+	assert.match(control, /aria-checked=\{row\.isCurrent\}/u)
+	assert.match(control, /aria-label=\{row\.label\}/u)
+	assert.match(control, /className=\{`remote-access-menu__item\$\{row\.isCurrent \? ' remote-access-menu__item--current' : ''\}`\}/u)
 	assert.match(control, /remote-access-menu__meta[\s\S]{0,120}?aria-hidden="true"/u)
 	assert.doesNotMatch(control, /remote-access-menu__connection--button/u)
 })
@@ -245,12 +245,17 @@ test('replacing a connection context re-subscribes the tab and agent hooks', () 
 
 test('the connection menu wires its rows to the active-server setter', async () => {
 	const menu = await read('src/workspace/RemoteAccessConnectionMenu.tsx')
-	// Without `onSelect` every row in the list is a no-op and there is no way
-	// to switch server from the menu at all.
-	assert.match(menu, /onSelect=\{\(serverId\) =>/u)
-	assert.match(menu, /setActiveServerId\(serverId\)/u)
-	assert.match(menu, /props\.onSelectServer\(serverId\)/u)
-	// The workspace hands it the same path a cross-server tab activation takes.
+	// A window shows one server (af3763ef6): without `onSwitch` every row in
+	// the list is a no-op and there is no way to switch server from the menu.
+	assert.match(
+		menu,
+		/onSwitch: \(profileId: string\) =>\s*act\(profileId, selectServer\)/u,
+	)
+	assert.match(menu, /void action\(profileId\)/u)
+	const control = await read('src/workspace/ConnectionsControl.tsx')
+	assert.match(control, /if \(!row\.isCurrent\) onSwitch\(row\.profileId\)/u)
+	// The workspace's own server binding is the path a cross-server tab
+	// activation takes.
 	const app = await read('src/App.tsx')
 	assert.match(app, /onSelectServer=\{goToServer\}/u)
 	assert.match(app, /const goToServer = \(serverId: string\) => \{/u)

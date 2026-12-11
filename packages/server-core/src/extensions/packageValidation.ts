@@ -69,6 +69,21 @@ export async function validateMaterializedExtension(
 	});
 }
 
+/** The lock and inventory digests of a materialized tree, computed exactly as
+ * `validateMaterializedExtension` does but without checking that the
+ * extension supports the machine doing the hashing: a release built on one
+ * platform verifies extensions meant for others. */
+export async function hashMaterializedExtension(
+	stagingRoot: string,
+): Promise<Readonly<{ lockHash: string; inventoryHash: string }>> {
+	const lockBytes = await readFile(join(stagingRoot, 'package-lock.json'));
+	const inventory = await inventoryTree(stagingRoot);
+	return Object.freeze({
+		lockHash: sha256(lockBytes),
+		inventoryHash: sha256(JSON.stringify(inventory)),
+	});
+}
+
 /** Validate the complete resolved closure before npm is allowed to materialize
  * any package content or invoke package tooling. */
 export function validateNpmLockfile(

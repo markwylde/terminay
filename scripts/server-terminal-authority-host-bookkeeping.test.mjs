@@ -50,17 +50,26 @@ test('Electron detaches authority consumers when a renderer is destroyed', async
 	);
 });
 
-test('Electron revokes a terminal MCP capability when the terminal changes project', async () => {
+test('Electron hands a moved terminal to the MCP host, which never widens its capability', async () => {
 	const main = await readFile(
 		new URL('../electron/main.ts', import.meta.url),
 		'utf8',
 	);
+	const host = await readFile(
+		new URL('../apps/terminay-server/src/mcp/host.ts', import.meta.url),
+		'utf8',
+	);
 
-	// The token lives in the running shell and cannot be replaced, so a move
-	// ends it rather than re-scoping it to the new project.
+	// The token lives in the running shell and cannot be replaced, so the
+	// capability follows its terminal to the new project (ADR-0074). Entering
+	// the automation space would widen it to workspace reach, so that revokes.
 	assert.match(
 		main,
-		/onTerminalRehomed: \(move\) => \{\s*mcpCapabilities\.revokeSession\(move\.sessionId\);\s*\}/u,
+		/onTerminalRehomed: \(move\) => host\.onTerminalRehomed\(move\)/u,
+	);
+	assert.match(
+		host,
+		/onTerminalRehomed: \(move\) => \{\s*if \(move\.targetProjectId === AUTOMATION_SPACE_PROJECT_ID\)\s*mcpCapabilities\.revokeSession\(move\.sessionId\);\s*else mcpCapabilities\.followTerminal\(move\.sessionId, move\.targetProjectId\);\s*\}/u,
 	);
 	assert.doesNotMatch(main, /mcpCapabilities\.moveTerminal\(/u);
 });

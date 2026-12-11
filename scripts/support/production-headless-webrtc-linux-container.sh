@@ -32,7 +32,8 @@ fi
 env -u DISPLAY -u WAYLAND_DISPLAY node scripts/support/webrtc-linux-proof-preflight.mjs
 case "$TERMINAY_PROOF_RUNTIME" in
   node-datachannel)
-    env -u DISPLAY -u WAYLAND_DISPLAY npm run test:spike-production-headless-webrtc
+    echo "The node-datachannel runtime was rejected (ADR-0006) and its proof removed; use secure-werift." >&2
+    exit 64
     ;;
   secure-werift)
     env -u DISPLAY -u WAYLAND_DISPLAY \

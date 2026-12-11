@@ -460,6 +460,18 @@ test('preview downloads are bounded opaque host payloads', () => {
 			() => parseTerminayHostAction(action),
 			/preview (MIME type|download payload) is invalid/u,
 		);
+	// The renderer names the file, never the folder it is saved in.
+	for (const filename of ['..', '.', '../.ssh/authorized_keys', 'a\\b'])
+		assert.throws(
+			() =>
+				parseTerminayHostAction({
+					type: 'preview.download',
+					filename,
+					mimeType: 'text/plain',
+					bytesBase64: 'AA==',
+				}),
+			/file save name is invalid/u,
+		);
 });
 
 test('Import & export bundle saves are bounded and name no path', () => {

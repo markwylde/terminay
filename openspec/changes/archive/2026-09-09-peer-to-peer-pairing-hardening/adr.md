@@ -14,7 +14,7 @@ ADR-0001, 0002, 0004, and 0010 are in force but do not constrain this change.
 
 ## Decisions recorded
 
-- [ADR-0013 — Pair with device-bound host approval, and exchange credentials only on transport-authenticated data channels](../../adr/0013-device-bound-host-approval-and-channel-only-credentials.md).
+- [ADR-0013 — Pair with device-bound host approval, and exchange credentials only on transport-authenticated data channels](../../../adr/0013-device-bound-host-approval-and-channel-only-credentials.md).
   It narrows ADR-0011's "PIN/approval" to host approval of a device-bound match
   code, forbids hosted HTTPS origins as credential paths on every client host,
   requires authentication before a live peer is displaced, and places the host

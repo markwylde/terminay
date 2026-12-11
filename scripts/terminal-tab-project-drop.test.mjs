@@ -117,7 +117,7 @@ test('a drop on a folder moves through the one folder move path', () => {
 
 test('a panel that has changed folder is let go, never closed', () => {
 	const reconcile = between(app, 'const reconcileServerPanels = useCallback(', 'const filteredMacros')
-	const folderBranch = between(reconcile, 'canonical.folderId !== projectedFolderId', 'if (canonical.title')
+	const folderBranch = between(reconcile, 'canonical.folderId !== projectedFolderId', 'const displayed =')
 	// The moving flag is what keeps the removal from closing the terminal.
 	assert.match(folderBranch, /movingTerminalSessionIdsRef\.current\.add\(sessionId\);\s*api\.removePanel\(panel\);/)
 	// It is kept until the folder it now belongs to can show it.

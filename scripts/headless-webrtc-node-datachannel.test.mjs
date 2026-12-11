@@ -83,6 +83,9 @@ test('node-datachannel installs in isolation and exits after bounded headless tr
 					name: 'terminay-node-datachannel-spike',
 					private: true,
 					type: 'module',
+					// npm 12 blocks dependency install scripts unless allowed; the
+					// spike needs node-datachannel's prebuild download to run.
+					allowScripts: { [`node-datachannel@${PACKAGE_VERSION}`]: true },
 				},
 				null,
 				2,

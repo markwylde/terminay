@@ -722,7 +722,9 @@ test('real Electron safeStorage executes the embedded protector contract', async
 	try {
 		const result = await runChild(
 			electronPath,
-			[electronFixture, profilePath],
+			// CI runs this in a container where Chromium's SUID sandbox helper
+			// is not set up; the fixture loads no web content.
+			['--no-sandbox', electronFixture, profilePath],
 			{
 				env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: 'true' },
 				stdio: ['ignore', 'pipe', 'pipe'],

@@ -58,9 +58,21 @@ test('archive probe rejects symlink members before extraction', async () => {
 })
 
 test('archive probe refuses execution outside matching native Linux', async () => {
+  // Every runner is "outside" one of these: off Linux the platform guard
+  // refuses, and on Linux the target built for the other CPU is refused
+  // before the archive is opened.
+  if (process.platform !== 'linux') {
+    await assert.rejects(
+      () => probeStandaloneServerArchive({ archivePath: '/not-used.tar.gz', target: 'linux-x64' }),
+      /native Linux/u,
+    )
+    return
+  }
+  const foreignTarget = process.arch === 'arm64' ? 'linux-x64' : 'linux-arm64'
+  const foreignArchitecture = foreignTarget === 'linux-x64' ? 'x64' : 'arm64'
   await assert.rejects(
-    () => probeStandaloneServerArchive({ archivePath: '/not-used.tar.gz', target: 'linux-x64' }),
-    /native Linux/u,
+    () => probeStandaloneServerArchive({ archivePath: '/not-used.tar.gz', target: foreignTarget }),
+    new RegExp(`${foreignTarget} archive requires native ${foreignArchitecture}; this runner is ${process.arch}\\.`, 'u'),
   )
 })
 

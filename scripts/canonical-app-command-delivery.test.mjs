@@ -12,7 +12,14 @@ function body(name) {
 }
 
 test('native menu actions use the canonical closed host event', () => {
-	const source = body('sendCommandToFocusedWindow');
+	// The focused-window path hands the command to the one per-window sender,
+	// unless the command closes an auxiliary window outright.
+	const focused = body('sendCommandToFocusedWindow');
+	assert.match(focused, /\bsendCommandToWindow\(targetWindow, command\)/u);
+	assert.doesNotMatch(focused, /webContents\.send\(/u);
+	assert.doesNotMatch(focused, /'app:command'/u);
+
+	const source = body('sendCommandToWindow');
 	assert.match(source, /'server-ui-host:event'/u);
 	assert.match(source, /type:\s*'menu\.command'/u);
 	assert.doesNotMatch(source, /'app:command'/u);

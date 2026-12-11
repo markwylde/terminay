@@ -21,15 +21,16 @@ test('auxiliary route controller keeps settings in the canonical presenter', asy
 
 	assert.match(controller, /export type AuxiliaryRouteController/u);
 	assert.match(controller, /openSettings/u);
-	assert.match(controller, /openMacros/u);
-	assert.match(controller, /openRecordings/u);
+	// Macros and Recordings are Settings categories reached through
+	// openSettings (e44a9275e), not routes of their own.
+	assert.doesNotMatch(controller, /openMacros|openRecordings/u);
 	assert.match(controller, /editProjectTab/u);
 	assert.match(controller, /editTerminalTab/u);
 	assert.doesNotMatch(controller, /terminaySettingsWindowHost/u);
 	assert.doesNotMatch(controller, /window\.|terminay(?:Recordings|ProjectEdit|TerminalEdit)Host/u);
 
 	assert.match(app, /createAuxiliaryRouteController\(\)/u);
-	assert.match(app, /auxiliaryRoutes\.openRecordings\(\)/u);
+	assert.match(app, /auxiliaryRoutes\.openSettings\('macros'\)/u);
 	assert.match(app, /auxiliaryRoutes\.openSettings\('git-push-agent'\)/u);
 	assert.match(app, /auxiliaryRouteController\.openSettings\('extensions'\)/u);
 	assert.match(app, /auxiliaryRoutes\.editTerminalTab\(/u);

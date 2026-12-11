@@ -347,7 +347,11 @@ function createFileSaves(window: BrowserWindow): HostFileSaves {
 	return new HostFileSaves({
 		showSaveDialog: (suggestedName) =>
 			dialog.showSaveDialog(window, {
-				defaultPath: path.join(app.getPath('downloads'), suggestedName),
+				// The renderer names the file, never the folder it is saved in.
+				defaultPath: path.join(
+					app.getPath('downloads'),
+					path.basename(suggestedName),
+				),
 				properties: ['showOverwriteConfirmation', 'createDirectory'],
 			}),
 	});

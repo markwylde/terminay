@@ -123,7 +123,9 @@ export async function runBoundedLoadProbe({ TerminalService, TerminalServiceAdap
     }
 
     for (let resizeIndex = 0; resizeIndex < profile.resizesPerSession; resizeIndex += 1) {
-      await session.resize({ cols: 120 + resizeIndex, rows: 40 + resizeIndex }, {
+      // Every resize differs from the session's current size: the service
+      // drops a same-size resize before it reaches the PTY (009b04e05).
+      await session.resize({ cols: 121 + resizeIndex, rows: 41 + resizeIndex }, {
         ...identity,
         clientId: `writer-${sessionIndex}-${resizeIndex % profile.clientsPerSession}`,
         scope: 'write',

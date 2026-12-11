@@ -355,13 +355,16 @@ test('an explicit empty server repository stays empty until an explicit user com
 })
 
 test('connected App plus paths do not synthesize project or terminal presentation', async () => {
-  const [collection, creation, app] = await Promise.all([
+  const [collection, createRequest, creation, app] = await Promise.all([
     readFile('src/workspace/useProjectCollection.ts', 'utf8'),
+    readFile('src/workspace/projectCreationRequest.ts', 'utf8'),
     readFile('src/workspace/useTerminalCreationController.ts', 'utf8'),
     readFile('src/App.tsx', 'utf8'),
   ])
   assert.match(collection, /workspaceSnapshotStore\s*\n\s*\.createProject/u)
-  assert.match(collection, /root: serverRoot/u)
+  // A new project names no root; its server decides where it starts (ADR-0066).
+  assert.match(collection, /\.createProject\(\s*(?:\/\/[^\n]*\n\s*)*newProjectCreateRequest\(/u)
+  assert.doesNotMatch(createRequest, /\broot\b\s*:/u)
   assert.match(creation, /terminalPanelClientContext\.client\.create|createSession/u)
   assert.match(creation, /panelId: presented\.panelId/u)
   assert.doesNotMatch(creation, /panelId: `pending:\$\{sessionId\}`/u)
@@ -371,9 +374,9 @@ test('connected App plus paths do not synthesize project or terminal presentatio
   assert.match(app, /terminalPanelClientContext\.client\.create\(request\)/u)
   const openTerminalAt = app.slice(
     app.indexOf('const handleOpenTerminalAt = useCallback'),
-    app.indexOf('const handleOpenTerminalAtWorktree', app.indexOf('const handleOpenTerminalAt = useCallback')),
+    app.indexOf('Failed to open terminal', app.indexOf('const handleOpenTerminalAt = useCallback')),
   )
-  assert.match(openTerminalAt, /terminalPanelClientContext\.client\.create\(\{\s*cwd,\s*projectId: project\.id,\s*\}\)/u)
+  assert.match(openTerminalAt, /terminalPanelClientContext\.client\.create\(\{\s*cwd,\s*projectId: project\.id,/u)
   assert.match(openTerminalAt, /workspaceSnapshotStore\?\.waitForSnapshot\(/u)
   assert.match(openTerminalAt, /getPanelForSession\(sessionId\)/u)
   assert.doesNotMatch(openTerminalAt, /api\.addPanel<TerminalPanelParams>/u)
@@ -381,5 +384,5 @@ test('connected App plus paths do not synthesize project or terminal presentatio
   assert.doesNotMatch(app, /app\.workspace\.seed\./u)
   assert.doesNotMatch(app, /setTimeout\(\(\) => resolve\(addTerminal\(\{\}\)\)/u)
   assert.match(app, /for \(const session of Object\.values\(snapshot\.terminalSessions\)\)/u)
-  assert.match(app, /workspace\.acceptServerTerminal\(\s*panel\.id,\s*session\.id,\s*panel\.title,\s*panel\.cwd,\s*\)/u)
+  assert.match(app, /workspace\.acceptServerTerminal\(\s*panel\.id,\s*session\.id,\s*panel\.title,\s*panel\.cwd,\s*session\.status,\s*\)/u)
 })

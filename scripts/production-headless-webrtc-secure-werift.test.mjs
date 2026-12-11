@@ -22,8 +22,10 @@ import {
   WERIFT_CANDIDATE_VERSION,
   WERIFT_GIT_HEAD,
   WERIFT_TARBALL_SHA512,
+  WERIFT_ICE_CONSENT_RECOVERY_PATCH_SHA256,
   WERIFT_TURN_REFRESH_PATCH_SHA256,
   WERIFT_VERSION,
+  WERIFT_ZERO_WINDOW_PROBE_PATCH_SHA256,
 } from './build-secure-werift-candidate.mjs'
 
 function assertRequestedRuntimeTarget() {
@@ -135,10 +137,13 @@ async function proveElectronMainAndChildImport(buildRoot) {
     mainProbe,
     "const { app } = require('electron');\n"
       + "const { spawn } = require('node:child_process');\n"
+      // Chromium switches such as --no-sandbox stay in process.argv, so take
+      // the probe operands from the end rather than from fixed positions.
+      + "const [candidateUrl, childProbe] = process.argv.slice(-2);\n"
       + "(async () => {\n"
-      + "  const runtime = await import(process.argv[2]);\n"
+      + "  const runtime = await import(candidateUrl);\n"
       + "  if (typeof runtime.RTCPeerConnection !== 'function') throw new Error('main import failed');\n"
-      + "  const child = spawn(process.execPath, [process.argv[3], process.argv[2]], {\n"
+      + "  const child = spawn(process.execPath, [childProbe, candidateUrl], {\n"
       + "    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },\n"
       + "    stdio: ['ignore', 'pipe', 'pipe'],\n"
       + "  });\n"
@@ -241,6 +246,14 @@ test('a minimized Werift candidate is deterministic, auditable, and importable',
       path: 'scripts/patches/werift-0.24.1-abort-turn-refresh.patch',
       purpose: 'Abort the pending TURN allocation refresh timer during peer close.',
       sha256: WERIFT_TURN_REFRESH_PATCH_SHA256,
+    }, {
+      path: 'scripts/patches/werift-0.24.1-sctp-zero-window-probe.patch',
+      purpose: 'Probe a zero receive window and serialize data-channel flush so outbound delivery cannot deadlock.',
+      sha256: WERIFT_ZERO_WINDOW_PROBE_PATCH_SHA256,
+    }, {
+      path: 'scripts/patches/werift-0.24.1-ice-consent-recovery.patch',
+      purpose: 'Retransmit ICE consent checks and keep checking after a miss so a slow path stays connected and a recovered one is reported connected again.',
+      sha256: WERIFT_ICE_CONSENT_RECOVERY_PATCH_SHA256,
     }])
     assert.deepEqual(stagedSelection.package, {
       name: stagedPackage.name,

@@ -5,6 +5,15 @@ import test from 'node:test';
 
 const SPEC_DIRECTORIES = ['openspec/changes', 'openspec/specs'];
 const MARKDOWN_LINK = /!?\[[^\]]*\]\(([^)]+)\)/gu;
+const FENCED_CODE = /^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gmu;
+const INLINE_CODE = /(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/gu;
+
+// Example Markdown quoted in code is text, not a link. Blank it out while
+// keeping line breaks and offsets, so reported line numbers stay accurate.
+function withoutCode(markdown) {
+	const blank = (code) => code.replace(/[^\n]/gu, ' ');
+	return markdown.replace(FENCED_CODE, blank).replace(INLINE_CODE, blank);
+}
 
 async function markdownFiles(directory) {
 	const entries = await readdir(directory, { withFileTypes: true });
@@ -23,7 +32,7 @@ test('OpenSpec change and capability documents contain no broken relative links'
 	const broken = [];
 	for (const directory of SPEC_DIRECTORIES) {
 		for (const file of await markdownFiles(directory)) {
-			const markdown = await readFile(file, 'utf8');
+			const markdown = withoutCode(await readFile(file, 'utf8'));
 			for (const match of markdown.matchAll(MARKDOWN_LINK)) {
 				const rawTarget = match[1].trim();
 				if (
