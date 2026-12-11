@@ -31,6 +31,11 @@ A drop onto a terminal SHALL be refused when the path or text it would insert co
 - **WHEN** files dropped onto a remote terminal are uploaded and the server answers with a path holding a control character
 - **THEN** nothing is inserted and a failure message is shown
 
+#### Scenario: A multi-file drag that also carries its paths as text
+
+- **WHEN** a file manager drags two files onto a Desktop terminal on the Local server and the drag also carries their paths as newline-separated text
+- **THEN** both quoted native paths are pasted, separated by a space, and the drop is not refused
+
 #### Scenario: Dropped text holding DEL
 
 - **WHEN** plain text `/repo/a<U+007F>b` is dropped onto a terminal
@@ -54,3 +59,8 @@ An accepted drop onto a terminal SHALL be inserted through the terminal's paste 
 
 - **WHEN** a file path without control characters is dropped onto a terminal whose program has not enabled bracketed paste
 - **THEN** the program receives the quoted path followed by a space, with no bracketed-paste markers
+
+#### Scenario: A drop while a mobile modifier is latched
+
+- **WHEN** a phone user has latched Alt on the accessory row and drops a file path onto the terminal
+- **THEN** the path is pasted without an ESC in front of it

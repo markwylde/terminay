@@ -2772,7 +2772,10 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 
 		const dataDisposer = terminal.onData((data) => {
 			const modifiers = mobileTerminalModifiersRef.current;
+			// A latched mobile modifier applies to a key, never to pasted or
+			// dropped text: Alt would put ESC in front of it.
 			if (
+				!pastingClipboardText &&
 				hasTerminalMobileModifier(modifiers) &&
 				isTerminalMobileModifierTarget(data)
 			) {

@@ -22,7 +22,7 @@ Boundaries: the PTY input stream of a terminal session, between file names, whic
 ## Decisions
 
 1. **Refuse, don't strip.** Removing the control characters would insert a path that names a different file, or none. Refusing matches `getDroppedPath` and the upload path, and the failure line tells the user why. Escaping them (for example with `$'…'`) was rejected because each of the four shells needs a different form, and cmd has none.
-2. **A tri-state resolver.** `readTerminalDrop` returns `{ kind: 'text' }`, `{ kind: 'refused' }` or `null`. `getTerminalDropText` keeps its `string | null` shape for callers that only need the text. `shouldInterceptTerminalDrop` treats a refused drop as claimed, so the browser never opens it. The first matching source decides the drop: a refused `terminay/path` does not fall back to `text/plain`, and a refused native drop does not fall back to an upload.
+2. **A tri-state resolver.** `readTerminalDrop` returns `{ kind: 'text' }`, `{ kind: 'refused' }` or `null`. `getTerminalDropText` keeps its `string | null` shape for callers that only need the text. `shouldInterceptTerminalDrop` treats a refused drop as claimed, so the browser never opens it. Sources are read in order: Terminay path data, host-resolved files, then a path in the text. The first one present decides the drop: a refused `terminay/path` does not fall back to `text/plain`, and a refused native drop does not fall back to an upload.
 3. **One check for every inserted drop path.** `terminalDropPathText(path, quoting)` returns the quoted path, or `null` when the path holds a control character. The Explorer drag and the upload result both use it. The upload already refuses control characters in file names; checking the paths the server returns as well means a misbehaving server cannot inject them.
 4. **Paste, not raw input.** `handleDrop` and `handleExplorerPathDrop` call `pasteTerminalText(text + ' ')`. Both are in the same effect scope as `pasteTerminalText`, so no new plumbing is needed.
 5. **Trim dropped text**, as `getDroppedPath` does, so a dragged line with a trailing newline is still a path rather than a refused drop.
@@ -31,7 +31,8 @@ Boundaries: the PTY input stream of a terminal session, between file names, whic
 
 - [A real file name with a control character can no longer be dropped] → The failure line explains why. The user can still type or tab-complete the name. Such names are almost always hostile or accidental.
 - [Trimming drops leading or trailing spaces from a dragged text path] → A text drop only counts as a path when it starts with `/`, `~/` or contains `\`. A path whose name ends in a space is rare, and native and Terminay path drops are not trimmed.
-- [Text drops are read before native files, so an OS drag that also carries newline-separated paths as text is refused rather than inserted] → That text would have inserted one quoted string containing a line break before, which never named the files; Finder and Explorer file drags carry the files without such text.
+- [A file manager may offer a multi-file drag's paths as newline-separated text as well] → Host-resolved files are read before the text, so such a drag inserts each file's path rather than being refused for the line breaks.
+- [A latched mobile modifier (Alt) would prefix the pasted drop with ESC] → `onData` applies mobile modifiers only to keys, never while a paste is being delivered.
 - [Source-shape regression test] → The repository already guards `TerminalPanel` wiring with source assertions. Behaviour is covered by unit tests of the resolver.
 
 ## Migration Plan

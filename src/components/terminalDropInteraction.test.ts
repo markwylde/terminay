@@ -108,3 +108,15 @@ test('an upload whose server path holds a control character inserts nothing', as
     /cannot be inserted/u,
   )
 })
+
+test('host-resolved files win over newline-separated path text from a file manager', () => {
+  const dataTransfer = drop(['Files', 'text/plain'], [file('a', 'x'), file('b', 'y')], {
+    'text/plain': '/home/u/a\n/home/u/b',
+  })
+  const names = ['/home/u/a', '/home/u/b']
+  let next = 0
+  assert.deepEqual(readTerminalDrop(dataTransfer, () => names[next++]), {
+    kind: 'text',
+    text: "'/home/u/a' '/home/u/b'",
+  })
+})

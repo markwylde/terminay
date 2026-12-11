@@ -51,8 +51,9 @@ function isPortableTerminalPath(value: string): boolean {
  * What a terminal drop would insert: its shell-quoted text, or `refused` when
  * a path it names holds a C0 or DEL control character. A control byte acts on
  * the shell's line editor before quoting is read (Ctrl-C aborts the line, CR
- * submits it), so such a path is never inserted (#1015). The first source the
- * drop carries decides it; a refused source does not fall back to another.
+ * submits it), so such a path is never inserted (#1015). Sources are read in
+ * order: Terminay path data, host-resolved files, then a path in the text. The
+ * first one present decides; a refused source does not fall back to another.
  */
 export type TerminalDrop = { readonly kind: 'text'; readonly text: string } | { readonly kind: 'refused' }
 
@@ -81,20 +82,24 @@ export function readTerminalDrop(
     return quotedDrop([customPath], quoting)
   }
 
+  // Host-resolved files come before the drag's text: a file manager may also
+  // offer their paths as newline-separated text, which is never one path.
+  const paths =
+    resolveDesktopFilePath === undefined
+      ? []
+      : Array.from(dataTransfer.files)
+          .map(resolveDesktopFilePath)
+          .filter((path): path is string => typeof path === 'string' && path.length > 0)
+  if (paths.length > 0) {
+    return quotedDrop(paths, quoting)
+  }
+
   const textData = dataTransfer.getData('text/plain').trim()
   if (textData && isPortableTerminalPath(textData)) {
     return quotedDrop([textData], quoting)
   }
 
-  if (!resolveDesktopFilePath || dataTransfer.files.length === 0) {
-    return null
-  }
-
-  const paths = Array.from(dataTransfer.files)
-    .map(resolveDesktopFilePath)
-    .filter((path): path is string => typeof path === 'string' && path.length > 0)
-
-  return paths.length > 0 ? quotedDrop(paths, quoting) : null
+  return null
 }
 
 /** The shell-quoted text a terminal drop inserts; null for no path or a refused one. */

@@ -157,3 +157,10 @@ test('every terminal drop is inserted as a bracketed paste, never as raw input',
     assert.match(body, /pasteTerminalText\(/u, `${name} does not paste through terminal.paste`)
   }
 })
+
+test('a latched mobile modifier never applies to pasted or dropped text', () => {
+  assert.match(
+    panel,
+    /terminal\.onData\(\(data\) => \{[\s\S]{0,400}?if \(\s*!pastingClipboardText &&\s*hasTerminalMobileModifier\(modifiers\)/u,
+  )
+})
