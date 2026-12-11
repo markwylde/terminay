@@ -2,7 +2,6 @@
 // HTTP listener: the production Desktop enrollment and reconnect code runs
 // against the compiled server CLI, with no stubbed response on either side.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -11,6 +10,8 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { TerminayClient } from '@terminay/client-core';
+
+import { spawnStandaloneServer } from '../apps/terminay-server/test/fixtures/standalone-server.mjs';
 
 // A session holder outlives the server that started it. This suite is not
 // about held terminals, so the servers it starts keep theirs in-process and
@@ -54,11 +55,12 @@ test.after(async () => {
 	await rm(directory, { force: true, recursive: true });
 });
 
-async function startStandaloneServer(root) {
-	const child = spawn(
-		process.execPath,
-		[
-			join(repositoryRoot, 'apps/terminay-server/dist/cli.js'),
+async function startStandaloneServer(t, root) {
+	// The fixture leads the server's own process group and ends it, and removes
+	// the root, after the test and whenever this runner ends.
+	const { child } = spawnStandaloneServer(t, {
+		root,
+		args: [
 			'--server-id',
 			'build-box',
 			'--data-root',
@@ -70,11 +72,9 @@ async function startStandaloneServer(root) {
 			'--http-port',
 			'0',
 		],
-		{
-			env: { ...process.env, TERMINAY_SERVER_VERSION: '0.0.0' },
-			stdio: ['ignore', 'pipe', 'pipe'],
-		},
-	);
+		env: { TERMINAY_SERVER_VERSION: '0.0.0' },
+		passphrase: null,
+	});
 	let stdout = '';
 	let stderr = '';
 	child.stderr.on('data', (chunk) => {
@@ -128,9 +128,9 @@ async function post(origin, pathname, body) {
 	return response.status;
 }
 
-test('Desktop enrolls, authenticates, and connects to a standalone server over loopback HTTP', async () => {
+test('Desktop enrolls, authenticates, and connects to a standalone server over loopback HTTP', async (t) => {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-loopback-server-'));
-	const server = await startStandaloneServer(root);
+	const server = await startStandaloneServer(t, root);
 	let client;
 	try {
 		const pairingUrl = server.ready.pairing.pairingUrl;

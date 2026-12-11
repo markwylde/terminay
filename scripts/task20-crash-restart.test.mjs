@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { spawn } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createDesktopLocalServerSupervisor } from '../apps/terminay-desktop/dist/main/index.js'
+import { spawnStandaloneServer } from '../apps/terminay-server/test/fixtures/standalone-server.mjs'
 
 // A session holder outlives the server that started it. This suite is not
 // about held terminals, so the servers it starts keep theirs in-process and
@@ -68,21 +68,23 @@ test('local crash loops require explicit serialized recovery and never overlap a
   }
 })
 
-test('standalone server crash loops release the listener and recover the same data root', async () => {
+test('standalone server crash loops release the listener and recover the same data root', async (t) => {
   const dataRoot = await mkdtemp(join(tmpdir(), 'terminay-task20-crash-loop-'))
   const children = []
 
   try {
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      const child = spawn(process.execPath, [
-        'apps/terminay-server/dist/cli.js',
-        '--server-id', 'task20-crash-loop',
-        '--data-root', dataRoot,
-        '--endpoint', 'disabled',
-        '--health-port', '0',
-      ], {
-        env: { ...process.env },
-        stdio: ['ignore', 'pipe', 'pipe'],
+      // The fixture leads each server's own process group and ends it, and
+      // removes the root, after the test and whenever this runner ends.
+      const { child } = spawnStandaloneServer(t, {
+        root: dataRoot,
+        args: [
+          '--server-id', 'task20-crash-loop',
+          '--data-root', dataRoot,
+          '--endpoint', 'disabled',
+          '--health-port', '0',
+        ],
+        passphrase: null,
       })
       children.push(child)
 

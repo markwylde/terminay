@@ -2,6 +2,11 @@ import {
 	createRampSchedule,
 	type RampScheduleOptions,
 } from '../activity/rampSchedule.js';
+import { randomUUID } from 'node:crypto';
+import {
+	reportShellAsForeground,
+	type SessionPlacement,
+} from '../serviceCgroup/index.js';
 import type {
 	PtyDataListener,
 	PtyExitListener,
@@ -55,6 +60,11 @@ export interface NodePtyFactoryOptions {
 		pid: number,
 		signal?: AbortSignal,
 	) => Promise<string | null>;
+	/**
+	 * Where each terminal's process tree runs, when the server's control group
+	 * is delegated (ADR-0194). Absent, shells are spawned directly.
+	 */
+	readonly sessionCgroups?: SessionPlacement;
 }
 
 /**
@@ -122,15 +132,33 @@ export function createNodePtyFactory(
 	);
 	return {
 		spawn(options: PtySpawnOptions): NodePtyProcess {
-			const child = module.spawn(options.shellPath, [...options.args], {
-				name: options.name,
-				cols: options.cols,
-				rows: options.rows,
-				cwd: options.cwd,
-				...(options.env === undefined
-					? {}
-					: { env: cleanEnvironment(options.env) }),
-			});
+			const cgroupName = options.sessionId ?? randomUUID();
+			const command = factoryOptions.sessionCgroups?.spawnCommand(
+				cgroupName,
+				options.shellPath,
+				options.args,
+				options.env === undefined ? process.env.PATH : options.env.PATH,
+			) ?? { file: options.shellPath, args: options.args };
+			let spawned: ReturnType<typeof module.spawn>;
+			try {
+				spawned = module.spawn(command.file, [...command.args], {
+					name: options.name,
+					cols: options.cols,
+					rows: options.rows,
+					cwd: options.cwd,
+					...(options.env === undefined
+						? {}
+						: { env: cleanEnvironment(options.env) }),
+				});
+			} catch (error) {
+				factoryOptions.sessionCgroups?.release(cgroupName);
+				throw error;
+			}
+			const child = reportShellAsForeground(
+				spawned,
+				command.file,
+				options.shellPath,
+			);
 			const foreground = createForegroundObserver(
 				child,
 				shellName(options.shellPath),
@@ -160,6 +188,7 @@ export function createNodePtyFactory(
 			});
 			const childExit = child.onExit((event) => {
 				foreground.dispose();
+				factoryOptions.sessionCgroups?.release(cgroupName);
 				if (exitListeners.size === 0) {
 					pendingExit = event;
 					return;

@@ -10,6 +10,10 @@ import type {
 	NodePtyModuleLike,
 	NodePtyProcessLike,
 } from '../terminalService/nodePty.js';
+import {
+	reportShellAsForeground,
+	type SessionPlacement,
+} from '../serviceCgroup/index.js';
 import { writeHolderCloseRecord } from './closeRecord.js';
 import {
 	isHolderSessionId,
@@ -96,6 +100,11 @@ export interface SessionHolderOptions {
 	/** Called once the holder has released everything. Defaults to nothing, so
 	 * an in-process holder under test does not end the test process. */
 	readonly onClosed?: (reason: SessionHolderCloseReason) => void;
+	/**
+	 * Where each terminal's process tree runs, when the server's control group
+	 * is delegated (ADR-0194). Absent, shells are spawned directly.
+	 */
+	readonly sessionCgroups?: SessionPlacement;
 }
 
 export type SessionHolderCloseReason =
@@ -197,6 +206,7 @@ export class SessionHolder {
 	private flowPaused = false;
 	private closing: Promise<void> | undefined;
 	private exitWaiters: Array<() => void> = [];
+	private readonly sessionCgroups: SessionPlacement | undefined;
 
 	private constructor(options: SessionHolderOptions, server: Server) {
 		this.dataRoot = options.dataRoot;
@@ -214,6 +224,7 @@ export class SessionHolder {
 		this.timers = options.timers ?? defaultTimers;
 		this.startedAt = this.now();
 		this.onClosed = options.onClosed;
+		this.sessionCgroups = options.sessionCgroups;
 		this.addressing = options.addressing ?? { platform: process.platform };
 		this.socketPath = sessionHolderAddress({
 			...this.addressing,
@@ -256,6 +267,8 @@ export class SessionHolder {
 			});
 		});
 		if (!windows) chmodSync(holder.socketPath, 0o600);
+		// Groups left by terminals whose holder has gone: this one holds none yet.
+		holder.sessionCgroups?.sweep(new Set());
 		holder.writeRecord();
 		// A holder nobody ever attaches to must not wait forever.
 		holder.limitTimer = holder.timers.setTimeout(
@@ -695,13 +708,38 @@ export class SessionHolder {
 			throw new Error('session already exists');
 		assertDimension(request.cols, 'cols');
 		assertDimension(request.rows, 'rows');
-		const child = this.nodePty.spawn(request.shellPath, [...request.args], {
-			...(request.name === undefined ? {} : { name: request.name }),
-			cols: request.cols,
-			rows: request.rows,
-			cwd: request.cwd,
-			...(request.env === undefined ? {} : { env: request.env }),
-		});
+		const command = this.sessionCgroups?.spawnCommand(
+			request.sessionId,
+			request.shellPath,
+			request.args,
+			request.env === undefined ? process.env.PATH : request.env.PATH,
+		) ?? { file: request.shellPath, args: request.args };
+		let spawned: ReturnType<NodePtyModuleLike['spawn']>;
+		try {
+			spawned = this.nodePty.spawn(command.file, [...command.args], {
+				...(request.name === undefined ? {} : { name: request.name }),
+				cols: request.cols,
+				rows: request.rows,
+				cwd: request.cwd,
+				...(request.env === undefined ? {} : { env: request.env }),
+			});
+		} catch (error) {
+			// No shell, so the group made for it goes now.
+			this.sessionCgroups?.release(request.sessionId);
+			throw error;
+		}
+		const child = reportShellAsForeground(
+			spawned,
+			command.file,
+			request.shellPath,
+		);
+		// However the session ends (exit, terminate, close), its group goes
+		// once the shell has: a listener of its own that nothing disposes.
+		if (this.sessionCgroups !== undefined) {
+			const placement = this.sessionCgroups;
+			const sessionId = request.sessionId;
+			child.onExit(() => placement.release(sessionId));
+		}
 		const session: HeldSession = {
 			presentationQueue: Promise.resolve(),
 			presentationBytes: 0,

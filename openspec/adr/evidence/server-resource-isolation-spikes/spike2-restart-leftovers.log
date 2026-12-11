@@ -1,0 +1,8 @@
+run1 cg=0::/system.slice/terminay-restart-spike.service/server
+run1 SUBTREE_OK
+run1 sleeper=1139333
+run2 cg=0::/system.slice/terminay-restart-spike.service/server
+run2 subtree=cpu memory pids
+run2 s2 procs=1139333 
+run2 server procs=1139631 1139647 1139648 1139649 
+run2 CGROUP_KILL_OK

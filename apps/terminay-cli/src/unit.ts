@@ -4,6 +4,7 @@ import {
 	type InstallLayout,
 	UPGRADE_SERVICE_UNIT_NAME,
 } from './layout.js';
+import type { InstallScope } from './args.js';
 import { DESKTOP_SETUP_HELPER_ENVIRONMENT } from './desktop.js';
 
 /**
@@ -217,6 +218,88 @@ export function withUnitKillMode(unit: string): string {
 	);
 }
 
+/**
+ * Keep the server apart from the work its terminals do (ADR-0194).
+ *
+ * - `OOMPolicy=continue`: the kernel ending a process a terminal started is
+ *   logged, and the service keeps running. The default stops the whole unit.
+ * - `OOMScoreAdjust=-500` (system scope only): the server and its session
+ *   holders are chosen after ordinary processes; terminals reset theirs to 0.
+ *   A user's service manager cannot lower it, and the unit would not start.
+ * - `Delegate=` with `DelegateSubgroup=server`: the server owns its control
+ *   group and puts holders and each terminal in their own groups below it.
+ * - `CPUWeight=1000`: the unit is not starved by containers under contention;
+ *   inside it, the server and holders outweigh terminals.
+ */
+export function unitIsolationLines(scope: InstallScope): readonly string[] {
+	return [
+		'OOMPolicy=continue',
+		...(scope === 'system' ? ['OOMScoreAdjust=-500'] : []),
+		'Delegate=cpu memory pids',
+		'DelegateSubgroup=server',
+		'CPUWeight=1000',
+	];
+}
+
+/**
+ * Add each isolation directive a unit lacks, after its kill mode. A directive
+ * the unit already names keeps its value, so an operator's choice stands.
+ * Returns the unit unchanged when nothing is missing, or when it has no kill
+ * mode line to anchor on (repair that first).
+ */
+export function withServerIsolation(unit: string, scope: InstallScope): string {
+	const anchor = /^KillMode=.*$/mu.exec(unit);
+	if (anchor === null) return unit;
+	// An operator who turned delegation off gets no subgroup to go with it.
+	const delegationOff = /^Delegate=(no|false|0|off)\s*$/imu.test(unit);
+	const missing = unitIsolationLines(scope).filter((line) => {
+		const key = line.slice(0, line.indexOf('=') + 1);
+		if (key === 'DelegateSubgroup=' && delegationOff) return false;
+		return !new RegExp(`^${key}`, 'mu').test(unit);
+	});
+	if (missing.length === 0) return unit;
+	const at = anchor.index + anchor[0].length;
+	return `${unit.slice(0, at)}\n${missing.join('\n')}${unit.slice(at)}`;
+}
+
+/** What {@link withUnitSafety} changed, for the operator's message. */
+export interface UnitSafetyRepair {
+	readonly unit: string;
+	readonly killMode: boolean;
+	readonly isolation: boolean;
+}
+
+/**
+ * The kill mode, then the isolation directives, each added only when
+ * missing. Both are repaired before a stop, so the stop already honours them.
+ */
+export function withUnitSafety(
+	unit: string,
+	scope: InstallScope,
+): UnitSafetyRepair {
+	const killed = withUnitKillMode(unit);
+	const isolated = withServerIsolation(killed, scope);
+	return {
+		unit: isolated,
+		killMode: killed !== unit,
+		isolation: isolated !== killed,
+	};
+}
+
+/** The operator's line for a {@link withUnitSafety} repair, if any. */
+export function unitSafetyMessages(repair: UnitSafetyRepair): string[] {
+	return [
+		...(repair.killMode
+			? ['Updated the service unit so terminals keep running across restarts.']
+			: []),
+		...(repair.isolation
+			? [
+					'Updated the service unit so a terminal that runs out of memory cannot stop the server.',
+				]
+			: []),
+	];
+}
+
 export function renderUnit(configuration: UnitConfiguration): string {
 	const { layout } = configuration;
 	// System scope names the account explicitly; a user unit already runs as
@@ -240,6 +323,7 @@ Restart=on-failure
 RestartSec=5s
 KillSignal=SIGTERM
 ${UNIT_KILL_MODE_LINE}
+${unitIsolationLines(layout.scope).join('\n')}
 TimeoutStopSec=15s
 NoNewPrivileges=true
 ${configuration.sharedTmpSafe ? '' : `${UNIT_PRIVATE_TMP_LINE}\n`}StandardOutput=journal
