@@ -22,4 +22,4 @@
 ## 4. Checks and specs
 
 - [x] 4.1 `npm run lint`, `npx tsc --noEmit`, `npm run test:workflow-ui`, and the workspace model tests, all bounded; verified by their exit status
-- [ ] 4.2 Sync the delta into `openspec/specs/workspace-dashboard/spec.md`; verified by `openspec validate workflow-pull-request-status` and `openspec validate workspace-dashboard --type spec`, with `openspec validate --all` failing on no change that main does not already fail on
+- [x] 4.2 Sync the delta into `openspec/specs/workspace-dashboard/spec.md`; verified by `openspec validate workflow-pull-request-status` and `openspec validate workspace-dashboard --type spec`, with `openspec validate --all` failing on no change that main does not already fail on
