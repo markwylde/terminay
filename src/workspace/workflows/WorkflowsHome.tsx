@@ -882,12 +882,9 @@ function WorkflowCard(props: {
 	const which = [row.name === label ? undefined : row.name, row.terminalTitle === label ? undefined : row.terminalTitle]
 		.filter((part) => part !== undefined)
 		.join(' · ');
-	const where = [
-		view.group === 'project' ? undefined : row.projectTitle,
-		workflow === undefined ? undefined : row.tone === 'done' ? `finished in ${since ?? '0s'}` : since === undefined ? 'not started' : `${since} elapsed`,
-	]
-		.filter((part) => part !== undefined)
-		.join(' · ');
+	const project = view.group === 'project' ? undefined : row.projectTitle;
+	const time =
+		workflow === undefined ? undefined : row.tone === 'done' ? `finished in ${since ?? '0s'}` : since === undefined ? 'not started' : `${since} elapsed`;
 	return (
 		<CollectionCard
 			className="workflows-home__card"
@@ -904,11 +901,12 @@ function WorkflowCard(props: {
 			detail={[
 				which,
 				workflow === undefined ? (
-					where
+					(project ?? '')
 				) : (
 					<span className="workflows-home__where">
-						{where === '' ? null : <span>{where} · </span>}
+						{project === undefined ? null : <span className="workflows-home__project">{project} · </span>}
 						<WorkflowStripNow workflow={workflow} />
+						<span className="workflows-home__elapsed"> · {time}</span>
 					</span>
 				),
 			].filter((line) => line !== '')}

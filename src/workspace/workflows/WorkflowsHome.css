@@ -406,18 +406,22 @@
 	gap: 8px;
 }
 
-/* Elapsed, then the current steps, on one line under the name. */
+/* The project, the current steps, then the time, on one line under the name.
+   The time follows the steps' last word; the steps take the ellipsis first. */
 .workflows-home__where {
 	display: flex;
+	align-items: baseline;
 	min-width: 0;
 }
 
-.workflows-home__where > span:first-child {
+.workflows-home__project,
+.workflows-home__elapsed {
 	flex: none;
 	white-space: pre;
 }
 
 .workflows-home__where .workflow-strip-now {
+	flex: 0 1 auto;
 	font-size: inherit;
 }
 

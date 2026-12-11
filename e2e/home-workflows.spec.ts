@@ -281,6 +281,62 @@ test('Home shows every workflow as columns, filters, groups and remembers its vi
 	await expect(section(mainWindow).locator('[data-workflows-home-bar]')).toHaveCount(0);
 	await expect(cards.filter({ hasText: 'claude · home' }).locator('.workflow-strip-count')).toHaveText('3/7');
 	await shot(mainWindow, testInfo, '00-stack');
+	// The line under the title says the current steps first and the time last (#1094),
+	// the time right after the steps, in the line's type and on the same baseline.
+	const where = cards.filter({ hasText: 'claude · home' }).locator('.workflows-home__where');
+	await expect(where).toHaveText(/ · Implement · .+ elapsed$/);
+	const line = await where.evaluate((element) => {
+		const status = element.querySelector('.workflow-strip-now');
+		const time = element.querySelector('.workflows-home__elapsed');
+		if (status === null || time === null) return undefined;
+		const box = (node: Element) => node.getBoundingClientRect();
+		const style = (node: Element) => getComputedStyle(node);
+		// The baseline of each piece of text, from its glyphs' boxes rather than the flex items'.
+		const textBottom = (node: Element) => {
+			const range = document.createRange();
+			range.selectNodeContents(node);
+			const rects = [...range.getClientRects()];
+			return Math.max(...rects.map((rect) => rect.bottom));
+		};
+		// Narrowed, with and without the project, the steps are cut and the time stays whole.
+		const narrow = (withProject: boolean) => {
+			const copy = element.cloneNode(true) as HTMLElement;
+			if (!withProject) copy.querySelector('.workflows-home__project')?.remove();
+			element.after(copy);
+			const steps = copy.querySelector('.workflow-strip-now') as HTMLElement;
+			const elapsed = copy.querySelector('.workflows-home__elapsed') as HTMLElement;
+			const project = copy.querySelector('.workflows-home__project');
+			// Room for the project and the time, and 20px of the steps.
+			copy.style.width = `${(project === null ? 0 : box(project).width) + box(elapsed).width + 20}px`;
+			const result = {
+				stepsCut: steps.scrollWidth > steps.clientWidth,
+				timeWhole: elapsed.scrollWidth <= elapsed.clientWidth + 1 && box(elapsed).right <= box(copy).right + 1,
+			};
+			copy.remove();
+			return result;
+		};
+		return {
+			text: time.textContent,
+			gap: box(time).left - box(status).right,
+			statusSize: style(status).fontSize,
+			timeSize: style(time).fontSize,
+			statusColor: style(status).color,
+			timeColor: style(time).color,
+			baseline: Math.abs(textBottom(time) - textBottom(status)),
+			trailing: box(element).right - box(time).right,
+			withProject: narrow(true),
+			withoutProject: narrow(false),
+		};
+	});
+	expect(line, 'the time is its own span after the steps').toBeDefined();
+	expect(line?.text).toMatch(/^ · .+ elapsed$/);
+	expect(Math.abs(line?.gap ?? Number.NaN)).toBeLessThanOrEqual(1);
+	expect(line?.timeSize).toBe(line?.statusSize);
+	expect(line?.timeColor).toBe(line?.statusColor);
+	expect(line?.baseline).toBeLessThanOrEqual(1);
+	expect(line?.trailing).toBeGreaterThan(100);
+	expect(line?.withProject).toEqual({ stepsCut: true, timeWhole: true });
+	expect(line?.withoutProject).toEqual({ stepsCut: true, timeWhole: true });
 
 	// Three columns across two projects, each naming its terminal.
 	await pickView(mainWindow, 'columns');
