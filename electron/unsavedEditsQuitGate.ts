@@ -33,13 +33,13 @@ interface PendingClose {
 export interface UnsavedEditsQuitGate {
 	/**
 	 * Call as a window starts asking about its unsaved edits, before the
-	 * question is shown: the bound waits for the answer.
+	 * question is shown, whether or not a quit is under way: a quit that
+	 * arrives while it is open waits for the answer.
 	 */
 	recordUnloadQuestion(window: QuitGateWindow): void;
 	/**
-	 * Records the answer: `true` lets the window close (Discard Changes),
-	 * `false` keeps it open (Keep Editing). Answers for a window the gate is not
-	 * closing are ignored.
+	 * Records the answer: `true` lets the window unload (Discard Changes),
+	 * `false` keeps it (Keep Editing). Call it even when asking failed.
 	 */
 	recordUnloadAnswer(window: QuitGateWindow, allowed: boolean): void;
 	/**
@@ -61,21 +61,26 @@ export function createUnsavedEditsQuitGate(options?: {
 	const timeoutMs = options?.windowTimeoutMs ?? QUIT_GATE_WINDOW_TIMEOUT_MS;
 	const timers = options?.timers ?? systemTimers;
 	const pending = new Map<QuitGateWindow, PendingClose>();
+	/** Windows showing their unsaved-edits question right now. */
+	const asking = new Set<QuitGateWindow>();
 
 	const closeOne = (window: QuitGateWindow): Promise<boolean> =>
-		new Promise<boolean>((resolve) => {
+		new Promise<boolean>((resolve, reject) => {
 			if (window.isDestroyed()) {
 				resolve(true);
 				return;
 			}
 			let timer: unknown;
 			let settled = false;
-			const settle = (closed: boolean): void => {
-				if (settled) return;
+			const finish = (): void => {
 				settled = true;
 				pending.delete(window);
 				timers.clearTimeout(timer);
 				window.removeListener('closed', onClosed);
+			};
+			const settle = (closed: boolean): void => {
+				if (settled) return;
+				finish();
 				resolve(closed);
 			};
 			const onClosed = (): void => settle(true);
@@ -89,25 +94,49 @@ export function createUnsavedEditsQuitGate(options?: {
 					settle(true);
 				}, timeoutMs);
 			};
+			const close = (): void => {
+				arm();
+				try {
+					window.close();
+				} catch (error) {
+					if (settled) return;
+					finish();
+					reject(error);
+					return;
+				}
+				if (window.isDestroyed()) settle(true);
+			};
+			// A question already open, from a close or reload before the quit,
+			// decides this window too; the quit asks nothing more until then.
+			let waitingOnEarlierQuestion = asking.has(window);
 			window.once('closed', onClosed);
 			pending.set(window, {
 				question: () => timers.clearTimeout(timer),
 				answer: (allowed) => {
-					if (allowed) arm();
-					else settle(false);
+					if (!allowed) {
+						settle(false);
+						return;
+					}
+					if (waitingOnEarlierQuestion) {
+						// That question may have been for a reload, which leaves
+						// the window open: close it now.
+						waitingOnEarlierQuestion = false;
+						if (!window.isDestroyed()) close();
+						return;
+					}
+					arm();
 				},
 			});
-			arm();
-			window.close();
-			// Some windows close synchronously without emitting to a late listener.
-			if (window.isDestroyed()) settle(true);
+			if (!waitingOnEarlierQuestion) close();
 		});
 
 	return {
 		recordUnloadQuestion(window) {
+			asking.add(window);
 			pending.get(window)?.question();
 		},
 		recordUnloadAnswer(window, allowed) {
+			asking.delete(window);
 			pending.get(window)?.answer(allowed);
 		},
 		async closeAll(windows) {

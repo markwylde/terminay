@@ -1067,6 +1067,7 @@ test('Keep Editing on quit cancels the quit before anything shuts down (#1037)',
   // The quit was forgotten: a later one asks again and, with the edits
   // discarded, quits.
   await macros.getByLabel('Macro name').fill('Discarded At Quit')
+  await expect(macros.getByRole('button', { name: 'Discard', exact: true })).toBeEnabled()
   await electronApp.evaluate(({ dialog }) => {
     const record = globalThis as unknown as { __quitLeavePrompts?: string[] }
     dialog.showMessageBoxSync = ((...args: unknown[]) => {
@@ -1080,7 +1081,12 @@ test('Keep Editing on quit cancels the quit before anything shuts down (#1037)',
       return 0
     }) as typeof dialog.showMessageBoxSync
   })
+  let stderr = ''
+  electronApp.process().stderr?.on('data', (chunk: Buffer) => {
+    stderr += chunk.toString()
+  })
   const exited = new Promise<number | null>((resolve) => electronApp.process().once('exit', (code) => resolve(code)))
   await electronApp.evaluate(({ app }) => app.quit())
   expect(await exited).toBe(0)
+  expect(stderr).toContain('[quit-leave-prompt] Discard unsaved macro changes?')
 })

@@ -3445,6 +3445,20 @@ let endTerminalsOnQuit = false;
 let unsavedEditsQuitState: 'idle' | 'closing' | 'passed' = 'idle';
 const unsavedEditsQuitGate = createUnsavedEditsQuitGate();
 
+/**
+ * Closes every auxiliary window, including any opened while earlier ones were
+ * closing. False when the person keeps one open.
+ */
+async function closeAuxiliaryWindowsForQuit(): Promise<boolean> {
+	for (;;) {
+		const open = BrowserWindow.getAllWindows().filter(
+			(window) => auxiliaryWindows.has(window) && !window.isDestroyed(),
+		);
+		if (open.length === 0) return true;
+		if (!(await unsavedEditsQuitGate.closeAll(open))) return false;
+	}
+}
+
 /** Keep Editing during a quit: forget the quit as though it was never asked. */
 function cancelAcceptedQuit(): void {
 	isQuitConfirmed = false;
@@ -4246,17 +4260,23 @@ function createWindow(options?: {
 		// here, since a native window cannot draw the in-page confirmation.
 		window.webContents.on('will-prevent-unload', (event) => {
 			unsavedEditsQuitGate.recordUnloadQuestion(window);
-			const choice = dialog.showMessageBoxSync(window, {
-				type: 'question',
-				buttons: ['Discard Changes', 'Keep Editing'],
-				defaultId: 1,
-				cancelId: 1,
-				message: 'Discard unsaved macro changes?',
-				detail: 'Your edits to macros have not been saved.',
-			});
-			// Preventing the event lets the unload go ahead.
-			if (choice === 0) event.preventDefault();
-			unsavedEditsQuitGate.recordUnloadAnswer(window, choice === 0);
+			let discard = false;
+			try {
+				const choice = dialog.showMessageBoxSync(window, {
+					type: 'question',
+					buttons: ['Discard Changes', 'Keep Editing'],
+					defaultId: 1,
+					cancelId: 1,
+					message: 'Discard unsaved macro changes?',
+					detail: 'Your edits to macros have not been saved.',
+				});
+				discard = choice === 0;
+				// Preventing the event lets the unload go ahead.
+				if (discard) event.preventDefault();
+			} finally {
+				// A question that could not be asked keeps the edits.
+				unsavedEditsQuitGate.recordUnloadAnswer(window, discard);
+			}
 		});
 	}
 	if (!isAuxiliary)
@@ -6311,12 +6331,7 @@ app.on('before-quit', (event) => {
 		event.preventDefault();
 		if (unsavedEditsQuitState === 'closing') return;
 		unsavedEditsQuitState = 'closing';
-		void unsavedEditsQuitGate
-			.closeAll(
-				BrowserWindow.getAllWindows().filter(
-					(window) => auxiliaryWindows.has(window) && !window.isDestroyed(),
-				),
-			)
+		void closeAuxiliaryWindowsForQuit()
 			.catch((error) => {
 				console.error('[app] closing auxiliary windows for quit failed', error);
 				return false;

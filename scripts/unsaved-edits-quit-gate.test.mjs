@@ -142,12 +142,61 @@ test('with no auxiliary windows the quit goes straight on', async () => {
   assert.equal(await createUnsavedEditsQuitGate().closeAll([]), true)
 })
 
-test('a second pass after Keep Editing asks again and can finish', async () => {
+test('a second pass after Keep Editing asks the same window again and can finish', async () => {
   const gate = createUnsavedEditsQuitGate()
-  const settings = fakeWindow(gate, 'keep')
+  let answer = false
+  const settings = fakeWindow(gate, 'hang')
+  settings.close = () => {
+    settings.closeCalls += 1
+    queueMicrotask(() => {
+      gate.recordUnloadQuestion(settings)
+      gate.recordUnloadAnswer(settings, answer)
+      if (answer) queueMicrotask(settings.finishClosing)
+    })
+  }
   assert.equal(await gate.closeAll([settings]), false)
-  const again = fakeWindow(gate, 'discard')
-  assert.equal(await gate.closeAll([again]), true)
+  answer = true
+  assert.equal(await gate.closeAll([settings]), true)
+  assert.equal(settings.closeCalls, 2)
+  assert.equal(settings.destroyCalls, 0)
+})
+
+test('a question already open when the quit arrives decides it, however long it takes', async () => {
+  const timers = manualTimers()
+  const gate = createUnsavedEditsQuitGate({ timers })
+  const settings = fakeWindow(gate, 'hang')
+  // Settings asks after Cmd+W, then the person quits while the question is open.
+  gate.recordUnloadQuestion(settings)
+  const result = gate.closeAll([settings])
+  assert.equal(settings.closeCalls, 0, 'the quit does not ask a second time')
+  assert.equal(timers.pending.size, 0, 'no bound runs while the question is open')
+  gate.recordUnloadAnswer(settings, false)
+  assert.equal(await result, false)
+  assert.equal(settings.destroyCalls, 0)
+})
+
+test('Discard Changes on an earlier question for a reload still closes the window', async () => {
+  const timers = manualTimers()
+  const gate = createUnsavedEditsQuitGate({ timers })
+  const settings = fakeWindow(gate)
+  gate.recordUnloadQuestion(settings)
+  const result = gate.closeAll([settings])
+  // The reload goes ahead and the window stays open, so the quit closes it.
+  gate.recordUnloadAnswer(settings, true)
+  assert.equal(settings.closeCalls, 1)
+  assert.equal(await result, true)
+  assert.equal(settings.destroyCalls, 0)
+})
+
+test('a close that throws leaves nothing behind to destroy the window later', async () => {
+  const timers = manualTimers()
+  const gate = createUnsavedEditsQuitGate({ timers })
+  const broken = fakeWindow(gate)
+  broken.close = () => { throw new Error('close failed') }
+  await assert.rejects(gate.closeAll([broken]), /close failed/u)
+  assert.equal(timers.pending.size, 0)
+  timers.fireAll()
+  assert.equal(broken.destroyCalls, 0)
 })
 
 test('an answer for a window the gate is not closing is ignored', async () => {
