@@ -112,6 +112,7 @@ test('setup shared across a spec is recognised from its source', () => {
 	assert.equal(sharesSetup("test.describe.configure({ mode: 'parallel' })"), false);
 });
 
+// @covers pull-request-ci: Balanced E2E shards
 test('the real suite splits so every shard has work and whole specs stay whole', async () => {
 	// Titles are read from source, so this needs no Playwright and no build.
 	const directory = new URL('../e2e/', import.meta.url);
@@ -147,6 +148,7 @@ test('duration estimates use successful measurements and conservative fallback w
 	]);
 });
 
+// @covers pull-request-ci: Balanced E2E shards
 test('longest-first measured assignment avoids a slow unit arriving after all shards fill', () => {
 	const listing = report({ 'a.spec.ts': ['short a', 'short b', 'short c', 'long'] });
 	const durations = Object.fromEntries(listedTests(listing).map((test, index) => [timingKey(test), [10, 10, 10, 30][index]]));
@@ -290,4 +292,21 @@ test('multiple native units stay together and shared file units never split', ()
 	assert.deepEqual(shards[1], [shared]);
 	assert.deepEqual(shards[1][0].tests, [{ weight: 10 }, { weight: 10 }]);
 	assert.deepEqual(dealToWorkerShards([a, shared, b], 1), [[a, b, shared]]);
+});
+
+
+test('a snapshot is refreshed from the E2E_TIMING lines of shard logs, passed runs only', async () => {
+	const { durationSnapshotFromTimingLines } = await import('./update-e2e-duration-snapshot.mjs');
+	const key = JSON.stringify(['bots.spec.ts', 'Home: Bots', 'picks']);
+	const line = (ms, status) => `2026-12-12T00:00:00Z E2E_TIMING ${JSON.stringify({ key, ms, status })}`;
+	const snapshot = durationSnapshotFromTimingLines(
+		[
+			{ name: 'a.log', content: [line(1000, 'passed'), line(9000, 'failed'), 'noise'].join('\n') },
+			{ name: 'b.log', content: [line(3000, 'passed'), line(2000, 'passed')].join('\n') },
+		],
+		'https://example.test/runs/1',
+	);
+	assert.deepEqual(snapshot.durations, { [key]: 2000 });
+	assert.equal(snapshot.version, 1);
+	assert.throws(() => durationSnapshotFromTimingLines([{ name: 'c.log', content: line(5, 'failed') }], 'x'), /no E2E_TIMING lines/u);
 });

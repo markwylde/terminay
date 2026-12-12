@@ -45,6 +45,7 @@ test("collects one row per test with summed attempt durations", () => {
 	assert.equal(scrolls.status, "passed");
 });
 
+// @covers pull-request-ci: Per-test timing in CI logs
 test("formats the slowest tests first with totals", () => {
 	const text = formatSlowestTests(collectTestTimings(report), 2);
 	const lines = text.split("\n");
@@ -75,4 +76,28 @@ test("lists each test that failed in any repetition once, with its failed count"
 		"Failed tests (1):\n  2 of 3 runs failed  bots.spec.ts:9 › Bots › picks",
 	);
 	assert.equal(formatFailedTests([other, row("skipped")]), "");
+});
+
+test("prints one timing line per single-attempt test, keyed as the shard planner keys it", async () => {
+	const { collectTestTimings, formatTimingLines } = await import("./summarize-e2e-timings.mjs");
+	const report = {
+		suites: [
+			{
+				title: "bots.spec.ts",
+				specs: [],
+				suites: [
+					{
+						title: "Home: Bots",
+						specs: [{ title: "picks", file: "bots.spec.ts", line: 9, tests: [{ results: [{ duration: 1234.4, status: "passed" }] }] }],
+					},
+				],
+			},
+		],
+	};
+	const rows = collectTestTimings(report);
+	assert.equal(rows[0].key, JSON.stringify(["bots.spec.ts", "Home: Bots", "picks"]));
+	assert.equal(
+		formatTimingLines(rows),
+		`E2E_TIMING ${JSON.stringify({ key: rows[0].key, ms: 1234, status: "passed" })}`,
+	);
 });

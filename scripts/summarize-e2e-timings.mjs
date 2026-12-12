@@ -6,13 +6,16 @@ import { readFile } from "node:fs/promises";
 /** Flatten a Playwright JSON report into one row per test attempt set. */
 export function collectTestTimings(report) {
 	const rows = [];
-	const visit = (suite, titles) => {
+	// `keyTitles` leaves out the file's own suite, as the shard planner's
+	// timing key does.
+	const visit = (suite, titles, keyTitles) => {
 		const path = suite.title ? [...titles, suite.title] : titles;
 		for (const spec of suite.specs ?? []) {
 			for (const test of spec.tests ?? []) {
 				const results = test.results ?? [];
 				const duration = results.reduce((total, result) => total + (result.duration ?? 0), 0);
 				rows.push({
+					key: JSON.stringify([spec.file, ...keyTitles, spec.title]),
 					title: [...path, spec.title].filter(Boolean).join(" › "),
 					file: spec.file,
 					line: spec.line,
@@ -22,9 +25,9 @@ export function collectTestTimings(report) {
 				});
 			}
 		}
-		for (const child of suite.suites ?? []) visit(child, path);
+		for (const child of suite.suites ?? []) visit(child, path, [...keyTitles, child.title]);
 	};
-	for (const suite of report.suites ?? []) visit(suite, []);
+	for (const suite of report.suites ?? []) visit(suite, [], []);
 	return rows;
 }
 
@@ -39,6 +42,17 @@ export function formatSlowestTests(rows, limit = 15) {
 		lines.push(`  ${(row.duration / 1000).toFixed(1).padStart(6)}s  ${row.title}${retried}`);
 	}
 	return lines.join("\n");
+}
+
+/**
+ * One machine-readable line per test run, which the duration snapshot is
+ * refreshed from (scripts/update-e2e-duration-snapshot.mjs --timing-lines).
+ */
+export function formatTimingLines(rows) {
+	return rows
+		.filter((row) => row.attempts === 1)
+		.map((row) => `E2E_TIMING ${JSON.stringify({ key: row.key, ms: Math.round(row.duration), status: row.status })}`)
+		.join("\n");
 }
 
 /**
@@ -68,6 +82,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 		const report = JSON.parse(await readFile(file, "utf8"));
 		const rows = collectTestTimings(report);
 		process.stdout.write(`${formatSlowestTests(rows)}\n`);
+		const lines = formatTimingLines(rows);
+		if (lines) process.stdout.write(`${lines}\n`);
 		const failed = formatFailedTests(rows);
 		if (failed) process.stdout.write(`${failed}\n`);
 	} catch (error) {
