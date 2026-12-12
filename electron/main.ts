@@ -258,6 +258,7 @@ import { TerminalResourceSampler } from './diagnostics/terminalResources';
 import { normalizeExternalUrl } from './externalUrl';
 import { FileBufferService } from './fileViewer/fileBufferService';
 import { abandonDesktopShutdown, runDesktopShutdown } from './desktopShutdown';
+import { createUnsavedEditsQuitGate } from './unsavedEditsQuitGate';
 import {
 	createGracefulQuitHandler,
 	GracefulQuitDeadlineError,
@@ -3440,6 +3441,16 @@ let isQuitConfirmed = false;
 let quitConfirmationPending = false;
 /** The user chose to end their terminals rather than keep them running. */
 let endTerminalsOnQuit = false;
+/** Where an accepted quit is in closing auxiliary windows before shutdown. */
+let unsavedEditsQuitState: 'idle' | 'closing' | 'passed' = 'idle';
+const unsavedEditsQuitGate = createUnsavedEditsQuitGate();
+
+/** Keep Editing during a quit: forget the quit as though it was never asked. */
+function cancelAcceptedQuit(): void {
+	isQuitConfirmed = false;
+	endTerminalsOnQuit = false;
+	appUpdater?.cancelRestartToUpdate();
+}
 
 function getFirstAppWindow(): BrowserWindow | null {
 	for (const window of appWindows) {
@@ -4234,6 +4245,7 @@ function createWindow(options?: {
 		// Settings refuses to unload while it holds unsaved macro edits. Ask
 		// here, since a native window cannot draw the in-page confirmation.
 		window.webContents.on('will-prevent-unload', (event) => {
+			unsavedEditsQuitGate.recordUnloadQuestion(window);
 			const choice = dialog.showMessageBoxSync(window, {
 				type: 'question',
 				buttons: ['Discard Changes', 'Keep Editing'],
@@ -4244,6 +4256,7 @@ function createWindow(options?: {
 			});
 			// Preventing the event lets the unload go ahead.
 			if (choice === 0) event.preventDefault();
+			unsavedEditsQuitGate.recordUnloadAnswer(window, choice === 0);
 		});
 	}
 	if (!isAuxiliary)
@@ -4262,7 +4275,6 @@ function createWindow(options?: {
 				// them, so it must not arrive already confirmed.
 				if (serverTerminalAuthority?.keepsTerminalsAcrossRestart !== true) {
 					isQuitConfirmed = true;
-					isQuitting = true;
 				}
 				app.quit();
 			},
@@ -6284,7 +6296,6 @@ app.on('before-quit', (event) => {
 					return;
 				}
 				isQuitConfirmed = true;
-				isQuitting = true;
 				app.quit();
 			})
 			.catch((error) => console.error('[app] quit confirmation failed', error))
@@ -6294,6 +6305,33 @@ app.on('before-quit', (event) => {
 		return;
 	}
 	isQuitConfirmed = true;
+	// Settings asks about unsaved edits while everything still runs, and
+	// Keep Editing cancels the quit before anything has shut down.
+	if (unsavedEditsQuitState !== 'passed') {
+		event.preventDefault();
+		if (unsavedEditsQuitState === 'closing') return;
+		unsavedEditsQuitState = 'closing';
+		void unsavedEditsQuitGate
+			.closeAll(
+				BrowserWindow.getAllWindows().filter(
+					(window) => auxiliaryWindows.has(window) && !window.isDestroyed(),
+				),
+			)
+			.catch((error) => {
+				console.error('[app] closing auxiliary windows for quit failed', error);
+				return false;
+			})
+			.then((closed) => {
+				if (!closed) {
+					unsavedEditsQuitState = 'idle';
+					cancelAcceptedQuit();
+					return;
+				}
+				unsavedEditsQuitState = 'passed';
+				app.quit();
+			});
+		return;
+	}
 	isQuitting = true;
 	parakeetRuntime.stop();
 	handleBeforeQuit(event);

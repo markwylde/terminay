@@ -24,6 +24,27 @@ test('Electron before-quit delegates authority teardown through the graceful gat
   assert.match(quitHandler, /onDeadline: \(\) =>\s*abandonDesktopShutdown\(\{ endTerminals: endTerminalsOnQuit, mcpHost \}\)/u)
 })
 
+test('a quit closes auxiliary windows before it marks Desktop quitting or shuts down (#1037)', async () => {
+  const main = await readFile(new URL('../electron/main.ts', import.meta.url), 'utf8')
+  const beforeQuit = main.slice(main.indexOf("app.on('before-quit'"), main.indexOf("app.on('window-all-closed'"))
+  const gate = beforeQuit.indexOf('unsavedEditsQuitGate')
+  assert.ok(gate > 0, 'before-quit runs the unsaved-edits gate')
+  assert.ok(gate < beforeQuit.indexOf('isQuitting = true'), 'Desktop is marked quitting only after the gate')
+  assert.ok(gate < beforeQuit.indexOf('parakeetRuntime.stop()'), 'dictation stops only after the gate')
+  assert.ok(gate < beforeQuit.indexOf('handleBeforeQuit(event)'), 'shutdown begins only after the gate')
+  assert.equal(beforeQuit.match(/isQuitting = true/gu)?.length, 1, 'the running-terminals answer does not mark Desktop quitting')
+  assert.match(beforeQuit, /if \(!closed\) \{[\s\S]*cancelAcceptedQuit\(\)/u)
+  const requestQuit = main.slice(main.indexOf('requestQuit: () => {'), main.indexOf('requestClose:'))
+  assert.doesNotMatch(requestQuit, /isQuitting = true/u)
+  const cancel = main.slice(main.indexOf('function cancelAcceptedQuit'), main.indexOf('function cancelAcceptedQuit') + 300)
+  assert.match(cancel, /isQuitConfirmed = false/u)
+  assert.match(cancel, /endTerminalsOnQuit = false/u)
+  assert.match(cancel, /cancelRestartToUpdate\(\)/u)
+  const unload = main.slice(main.indexOf("'will-prevent-unload'"), main.indexOf("'will-prevent-unload'") + 800)
+  assert.ok(unload.indexOf('recordUnloadQuestion(window)') < unload.indexOf('showMessageBoxSync'), 'the bound pauses before the question is shown')
+  assert.match(unload, /recordUnloadAnswer\(window, choice === 0\)/u)
+})
+
 test('graceful shutdown is held for at most 15 seconds by default (#740)', () => {
   assert.equal(GRACEFUL_QUIT_DEADLINE_MS, 15_000)
 })
