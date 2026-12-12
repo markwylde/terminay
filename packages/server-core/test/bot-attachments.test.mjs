@@ -588,3 +588,16 @@ test('audio reaches an execution as a file with an opaque snapshot', async (t) =
 	assert.match(briefing, /terminay-attachments\/[a-z0-9]{24}\/1\.mp3/);
 	assert.match(briefing, /terminay-attachments\/[a-z0-9]{24}\/2\.dat/);
 });
+
+test('deleting a message keeps a blob a staged upload still holds', (t) => {
+	const dir = workspace(t);
+	const store = new BotMessageStore(join(dir, 'messages'));
+	const { token: first } = store.stage(bot, 'shot.png', png);
+	const message = store.post(bot, 'user', '', null, 'm1', [], [first]);
+	// The same bytes staged again share the content-hashed blob.
+	const { token: again } = store.stage(bot, 'shot-again.png', png);
+	store.edit(bot, message.id, message.revision, null);
+	const reposted = store.post(bot, 'user', '', null, 'm2', [], [again]);
+	const [attachment] = reposted.attachments;
+	assert.deepEqual(store.attachment(bot, attachment.id).bytes, png);
+});
