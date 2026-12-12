@@ -70,6 +70,7 @@ const a = (files, extra = {}) => ({ directory: 'a', name: '@fixture/a', files, .
 const b = (extra = {}) => ({ directory: 'b', name: '@fixture/b', ...extra });
 const c = (extra = {}) => ({ directory: 'c', name: '@fixture/c', ...extra });
 
+// @covers pull-request-ci: Workspace tests wait for the builds they import
 test('a test importing a package its task does not wait for fails and names everything', async () => {
   const violations = await check(
     [a({ 'test/recordings.test.mjs': "import assert from 'node:assert';\nimport { x } from '@fixture/b';\n" }), b()],
@@ -410,6 +411,7 @@ test('the dry run never gets remote-cache settings', () => {
   assert.deepEqual(env, { PATH: '/bin', TURBO_TELEMETRY_DISABLED: '1', TURBO_CACHE: 'local:rw' });
 });
 
+// @covers pull-request-ci: Workspace tests check their build order first
 test('an unreadable turbo dry run fails instead of passing', () => {
   assert.throws(() => parseTurboDryRun('turbo: something went wrong'), /no JSON/);
   assert.throws(() => parseTurboDryRun('{"tasks": []}'), /no tasks/);
@@ -420,6 +422,7 @@ test('an unreadable turbo dry run fails instead of passing', () => {
   );
 });
 
+// @covers pull-request-ci: Workspace tests wait for the builds they import
 test('every workspace test task in this repository waits for the builds its tests import', () => {
   const output = execFileSync(process.execPath, [join(repositoryRoot, 'scripts', 'check-test-build-order.mjs')], {
     cwd: repositoryRoot,

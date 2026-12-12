@@ -133,6 +133,7 @@ async function openOnPhone(
 	await expect(page.locator('[data-compact-chrome="true"]')).toBeVisible({ timeout: READY });
 }
 
+// @covers recording: Deleting a recording offers Undo
 test('compact section pages: seeded Tabs, Workflows, Automations, and Recordings on a phone', async ({
 	appHarness,
 	mainWindow,

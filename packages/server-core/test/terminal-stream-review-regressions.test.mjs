@@ -122,6 +122,7 @@ test('holder retention does not revisit the retained replay on each small append
 	}
 });
 
+// @covers server-runtime-and-protocol: Holder retention configuration is valid before resource creation
 test('invalid holder buffer bounds fail before filesystem or PTY side effects', async () => {
  const home = await mkdtemp(join(tmpdir(), 'terminay-holder-invalid-'));
  let spawns = 0;

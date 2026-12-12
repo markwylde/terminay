@@ -81,6 +81,7 @@ test('a reply with nothing in it yet is left to the typing dots', () => {
 	);
 });
 
+// @covers pixel-pet: Pixel shows the shared conversation
 test('a pending approval offers the three choices, a decided one records the outcome', () => {
 	const pending = pixelMessages(
 		chat([
@@ -130,6 +131,7 @@ test('attention follows pending approvals', () => {
 	assert.match(pixelDockLabel('attention'), /needs your answer/);
 });
 
+// @covers pixel-pet: Pixel settings and onboarding
 test('onboarding offers only the agents this server can run', () => {
 	const providers = [
 		{ id: 'c', displayName: 'Claude Code', available: true },

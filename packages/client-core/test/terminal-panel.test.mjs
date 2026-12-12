@@ -64,6 +64,7 @@ function transport() {
   };
 }
 
+// @covers terminal-workspace: Terminal journal routing
 test("terminal panel ignores journal payloads that do not claim its exact attachment", async () => {
   const source = transport();
   const panel = await new TerminayTerminalPanelClient(new TerminayTerminalClient(source)).attach({ ...identity, clientId: "panel-client" });
@@ -75,6 +76,7 @@ test("terminal panel ignores journal payloads that do not claim its exact attach
   await panel.detach();
 });
 
+// @covers terminal-workspace: Transport-neutral panel client
 test("terminal panel adapter preserves raw bytes and routes input, resize, kill, ack, and detach", async () => {
   const source = transport();
   const client = new TerminayTerminalClient(source);
@@ -116,6 +118,7 @@ test("terminal panel adapter preserves raw bytes and routes input, resize, kill,
   assert.equal(panel.closed, true);
 });
 
+// @covers terminal-workspace: Binary live output framing
 test("terminal panel consumes a live output frame body without base64 bytes", async () => {
   const source = transport();
   const panel = await new TerminayTerminalPanelClient(new TerminayTerminalClient(source)).attach({ ...identity, clientId: "panel-client" });

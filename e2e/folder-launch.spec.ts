@@ -6,6 +6,8 @@ import { openSettingsWindow, prepareWindow } from './support/app';
 import { activeTerminalCwd } from './support/project-start';
 import { chooseOption, settingsChoice } from './support/settings';
 
+// @covers macos-terminal-integration: Launch delivery across application lifecycle
+// @covers macos-terminal-integration: Launch lifecycle invariants
 test('native and argv folder launches show fresh terminals at the exact local cwd', async ({
 	tempDir,
 	userDataDir,

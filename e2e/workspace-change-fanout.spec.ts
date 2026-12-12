@@ -65,6 +65,7 @@ async function countDiagnostics(
 	}, kind);
 }
 
+// @covers server-owned-workspace-state: Terminal output does not commit workspace state
 test('an animating title publishes no workspace change, loads no explorer, and measures no Git', async ({
 	mainWindow,
 }) => {

@@ -82,6 +82,7 @@ function createHarness({ failCreate = false, failLoad = false } = {}) {
 	};
 }
 
+// @covers terminal-workspace: Renderer selection for xterm surfaces
 test('automated driver sessions keep the DOM renderer', () => {
 	assert.equal(liveTerminalWebglRendererEnabled(), true);
 	assert.equal(
@@ -105,6 +106,7 @@ test('automated driver sessions keep the DOM renderer', () => {
 	assert.deepEqual(skipped.events, []);
 });
 
+// @covers terminal-workspace: Renderer selection for xterm surfaces
 test('WebGL attach loads the addon and falls back when construction or load fails', () => {
 	const attached = createHarness();
 	const result = attachTerminalWebglRenderer(

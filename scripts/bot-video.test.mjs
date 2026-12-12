@@ -76,6 +76,7 @@ async function open(t) {
 const requests = (page, count) =>
 	page.waitForFunction((n) => window.__video.requests.length === n, count);
 
+// @covers bot-message-log: Video attachments load on demand
 test('video waits for the viewport, releases and reloads, and discards a late unmounted response', async (t) => {
 	const page = await open(t);
 	await page.evaluate(() => window.__video.intersect(false));

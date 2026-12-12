@@ -139,6 +139,7 @@ function observe(attachment, sink) {
     : new Promise((resolve) => waiters.add({ text, resolve }));
 }
 
+// @covers terminal-stream-congestion-and-recovery: Fresh presentation and multi-device outcomes
 test("a read-only observer keeps streaming while another device holds the lease", async () => {
   const h = await harness();
   try {

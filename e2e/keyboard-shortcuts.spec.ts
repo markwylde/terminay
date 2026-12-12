@@ -99,6 +99,7 @@ test.describe('keyboard shortcut utilities', () => {
     ).toBeNull()
   })
 
+  // @covers dictation: Dictation availability and invocation
   test('finds the default dictation shortcut', () => {
     expect(
       findCommandForKeyboardEvent(

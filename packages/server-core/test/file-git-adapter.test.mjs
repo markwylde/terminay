@@ -98,6 +98,7 @@ function request(operation, payload, { scope = 'admin', claims } = {}) {
 
 const diffJson = (answer) => JSON.parse(new TextDecoder().decode(answer.body));
 
+// @covers file-viewer: Server-generated diff contract
 test('the diff answers for a file in the named project', async (t) => {
 	const { queries, diffs } = await fixture(t);
 	const answer = await queries[FILE_GIT_OPERATIONS.gitDiff](
@@ -111,6 +112,7 @@ test('the diff answers for a file in the named project', async (t) => {
 	assert.deepEqual(diffs, [{ projectId: 'project-a', path: 'file.txt' }]);
 });
 
+// @covers file-viewer: File Git operations honour the connection's authorization
 test('a claim for another project, or no claim without admin, is refused', async (t) => {
 	const { queries } = await fixture(t);
 	const diff = queries[FILE_GIT_OPERATIONS.gitDiff];
@@ -169,6 +171,7 @@ test('a path outside the named project, or a directory, is not diffed', async (t
 	);
 });
 
+// @covers file-viewer: File Git operations honour the connection's authorization
 test('a sparse save names its project, needs write scope, and lands only in that project', async (t) => {
 	const { queries, commands, roots } = await fixture(t);
 	const save = commands[FILE_GIT_OPERATIONS.saveSparse];

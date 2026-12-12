@@ -6,6 +6,7 @@ import {
 	fitAuxiliaryWindowBounds,
 } from '../electron/auxiliaryWindowPlacement.ts';
 
+// @covers settings-shortcuts-and-desktop-integration: Auxiliary windows fit their display and close by shortcut
 test('a large display keeps the preferred size, centred in its work area', () => {
 	const bounds = fitAuxiliaryWindowBounds(AUXILIARY_WINDOW_PREFERRED_SIZE, {
 		x: 0,
@@ -16,6 +17,7 @@ test('a large display keeps the preferred size, centred in its work area', () =>
 	assert.deepEqual(bounds, { x: 370, y: 143, width: 1180, height: 820 });
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Auxiliary windows fit their display and close by shortcut
 test('a small display shrinks the window so its title bar stays on screen', () => {
 	const workArea = { x: 0, y: 25, width: 1024, height: 743 };
 	const bounds = fitAuxiliaryWindowBounds(

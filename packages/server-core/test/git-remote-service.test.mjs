@@ -69,6 +69,7 @@ test("GitProviderService never accepts a client-selected cwd or raw provider com
   await assert.rejects(() => service.execute({ kind: "push", target: "--receive-pack=evil", summary: "Push", mutatesRevision: false }, { projectId: "project-a", repositoryId: "repo-a", worktreeId: "worktree-a", branch: "main", head: "abc", entries: [], patch: "", bounded: false }), (error) => error instanceof GitServiceError && error.code === "worktree-not-found");
 });
 
+// @covers git-worktrees-and-quick-push: Git execution safety and server boundary
 test("GitProviderService scopes provider credentials to the server callback and never returns them", async () => {
   const { GitProviderService } = await import("../dist/gitService/index.js");
   const context = { projectId: "project-a", repositoryId: "repo-a", worktreeId: "worktree-a", branch: "main", head: "abc", entries: [], patch: "", bounded: false };

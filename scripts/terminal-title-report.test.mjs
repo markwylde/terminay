@@ -27,6 +27,7 @@ test('no terminal emulator is granted xterm window options', async () => {
   }
 })
 
+// @covers program-set-tab-titles: Program titles are untrusted display text
 test('a title query after a title sequence is answered with nothing', async () => {
   const terminal = new Terminal({ cols: 80, rows: 24, allowProposedApi: true })
   const replies = []

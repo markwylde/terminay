@@ -32,6 +32,7 @@ test("bundle responses must prove same-origin final URL and remain bounded", asy
   await assert.rejects(policy.loadSelectedBundle(async () => ({ status: 200, bytes: new Uint8Array() })), /response URL/);
 });
 
+// @covers connections-and-client-hosts: Remote code containment in Electron
 test("navigation is scoped to the selected connection and rejects unsafe URL state", () => {
   const policy = new DesktopHostShellPolicy();
   policy.selectConnection(local);
@@ -42,6 +43,7 @@ test("navigation is scoped to the selected connection and rejects unsafe URL sta
   assert.equal(policy.evaluate({ event: "navigation", connectionId: local.connectionId, url: "file:///tmp/evil.html" }).action, "deny");
 });
 
+// @covers connections-and-client-hosts: Remote code containment in Electron
 test("new windows, downloads, permissions, and protocols are denied by default", () => {
   const policy = new DesktopHostShellPolicy();
   policy.selectConnection(local);

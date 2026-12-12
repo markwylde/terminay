@@ -12,6 +12,7 @@ test("terminal lifecycle registers the exact spawned session with the generic ag
   await terminal.shutdown(); await agents.stop();
 });
 
+// @covers terminal-activity-signals: Signal sources for every session
 test("foreground PTY lifecycle reaches the exact canonical activity session", async () => {
   const activity = new TerminalActivityService({ serverId: "server-1" });
   let foregroundListener;

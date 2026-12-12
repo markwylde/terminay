@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { shouldAutoExpandDocumentationPane } from './documentationAutoExpand.ts';
 
+// @covers documentation-sidebar-and-editor: Documentation pane auto-expands on first visit
 test('the first visit in a session expands a collapsed pane', () => {
 	const visited = new Set<string>();
 	assert.equal(
@@ -10,6 +11,7 @@ test('the first visit in a session expands a collapsed pane', () => {
 	);
 });
 
+// @covers documentation-sidebar-and-editor: Documentation pane auto-expands on first visit
 test('a visit after a manual collapse in the same session leaves it collapsed', () => {
 	const visited = new Set<string>();
 	shouldAutoExpandDocumentationPane('project-a', true, visited);

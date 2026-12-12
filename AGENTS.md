@@ -44,6 +44,12 @@ whose schema is vendored at `openspec/schemas/spec-driven-with-adr/`.
   Never write legacy, deprecated, transitional, migration, or cleanup framing into
   `openspec/specs/` — that belongs in a change.
 - Never edit an accepted ADR. Record a new one that supersedes it.
+- Every requirement names the tests that verify it with a
+  `// @covers <capability>: <Requirement title>` comment above the test.
+  `node scripts/spec-coverage.mjs` checks this in CI. It fails on an untested
+  requirement that is not in `openspec/coverage-gaps.json`, on a listed one
+  that now has a test, and on a tag naming no requirement. Renaming a
+  requirement means renaming its tags. `--uncovered <capability>` lists the gaps.
 - Validate with `openspec validate --all` (add `--archived` to cover the archive,
   which `--all` does not walk).
 

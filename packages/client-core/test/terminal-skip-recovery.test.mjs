@@ -16,6 +16,7 @@ const skip = (reason) => ({ ...identity, type: "skip", fromPosition: 10, toPosit
  * indistinguishable from a dead terminal.
  */
 
+// @covers terminal-stream-congestion-and-recovery: Attach-time gaps do not re-arm hydration
 test("a gap established during hydration is not a recovery trigger", () => {
   assert.equal(isRecoverableSkip(skip("hydration")), false);
 });

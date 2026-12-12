@@ -8,6 +8,7 @@ import test from 'node:test';
 
 const root = resolve(new URL('..', import.meta.url).pathname);
 
+// @covers server-runtime-and-protocol: Release artifact build graph
 test('narrow release builds materialize their workspace dependencies through Turbo', async () => {
 	const turbo = JSON.parse(await readFile(resolve(root, 'turbo.json'), 'utf8'));
 	const rootPackage = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
@@ -84,6 +85,7 @@ test('release pack consumers accept npm 12 single-object metadata', async () => 
 	);
 });
 
+// @covers server-runtime-and-protocol: Release packaging validation
 test('tagged releases publish signed self-contained archives per architecture and no npm pack tarball', async () => {
 	const workflow = await readFile(
 		resolve(root, '.github/workflows/trigger-release.yml'),
@@ -267,6 +269,7 @@ test('production bundle caching contains the complete JS graph and leaves native
 	assert.equal(manifest.scripts['build:production-bundles'], 'node scripts/run-together.mjs "npm run build:server-ui:bundle" "tsc" "vite build && vite build --config vite.server-preload.config.ts && node scripts/build-ui-bundle-manifest.mjs dist $npm_package_version 1 remote.html"');
 });
 
+// @covers server-runtime-and-protocol: Build cache and task graph
 test('production cache keys restore clean JS outputs and invalidate changed inputs and flags', { timeout: 90_000 }, async (t) => {
 	const directory = await mkdtemp(resolve(tmpdir(), 'terminay-production-cache-'));
 	t.after(() => rm(directory, { recursive: true, force: true }));

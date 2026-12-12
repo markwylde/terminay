@@ -44,6 +44,7 @@ function scriptedTransport() {
   };
 }
 
+// @covers git-worktrees-and-quick-push: Quick Push runs through the server Git client
 test("TerminayClient carries Git worktree and reviewed Quick Push operations over framed transport", async () => {
   const transport = scriptedTransport();
   const client = new TerminayClient({ transport, clientId: "client-a", capabilities: ["clipboard", "native.windows"] });

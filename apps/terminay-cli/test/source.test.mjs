@@ -32,6 +32,7 @@ async function withTools(present, run) {
 	}
 }
 
+// @covers daemon-cli: Source build fallback
 test('a missing build tool is named before anything is downloaded', async () => {
 	await withTools({ git: '', make: '' }, async (fake, env) => {
 		await assert.rejects(
@@ -88,6 +89,7 @@ test('a source build fails before downloading when the toolchain is incomplete',
 	});
 });
 
+// @covers daemon-cli: Source build fallback
 test('a source build clones the ref, builds, and yields an installable archive', async () => {
 	const workspace = await mkdtemp(join(tmpdir(), 'terminay-source-'));
 	const destination = await mkdtemp(join(tmpdir(), 'terminay-source-out-'));

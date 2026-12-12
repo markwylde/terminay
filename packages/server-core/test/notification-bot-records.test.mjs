@@ -44,6 +44,7 @@ function managed() {
 
 const posts = (count, body = "Build is green", throughSequence = count, raisedAt = 2_000) => ({ count, body, throughSequence, raisedAt });
 
+// @covers bot-message-log: Bot notification settle
 test("a bot's notification is published after the settle period with its bot identity", () => {
   const { clock, manager, events } = managed();
   manager.setBot("bot-a", posts(1));
@@ -58,6 +59,7 @@ test("a bot's notification is published after the settle period with its bot ide
   });
 });
 
+// @covers bot-message-log: Bot notification settle
 test("a bot's notification withdrawn while pending is never published", () => {
   const { clock, manager, events } = managed();
   manager.setBot("bot-a", posts(1));
@@ -101,6 +103,7 @@ test("removing a published bot notification carries its owner on the removal", (
   assert.equal(removal.notification, undefined);
 });
 
+// @covers bot-message-log: Bot notification content
 test("a bot's excerpt is bounded plain text", () => {
   const { clock, manager } = managed();
   manager.setBot("bot-a", posts(1, `\u001b[31mred\u001b[0m ${"x".repeat(400)}`));

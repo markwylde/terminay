@@ -43,6 +43,8 @@ function call(socketPath, path, { method = 'POST', body = '', headers = {}, chun
 	});
 }
 
+// @covers bot-engine-proxy: Creation is attributed at the API boundary
+// @covers bot-environment: Shared engine proxy
 test('proxy attributes Docker and native Podman creation, preserves Compose labels and separates bots', async t => {
 	const r = await setup(t);
 	const second = join(r.directory, 'second.sock'); await r.createProxy(other, second);
@@ -68,6 +70,7 @@ test('proxy attributes Docker and native Podman creation, preserves Compose labe
 	assert.equal((await stat(r.socketPath)).mode & 0o777, 0o660);
 });
 
+// @covers bot-engine-proxy: Shared engine control remains unrestricted
 test('proxy passes other-container control, lists, credentials and binary uploads through without relabelling', async t => {
 	const r = await setup(t, (_request, response, body) => { response.writeHead(202, { 'content-type': 'application/octet-stream' }); response.end(body); });
 	const bytes = Buffer.from([0, 255, 1, 128, 9]);
@@ -79,6 +82,7 @@ test('proxy passes other-container control, lists, credentials and binary upload
 	}
 });
 
+// @covers bot-engine-proxy: Bounded transparent HTTP transport
 test('invalid, compressed and oversized creation requests never reach the engine', async t => {
 	const r = await setup(t);
 	for (const body of ['{', 'null', '[]', '{"Labels":[]}', '{"Labels":{"bad":1}}'])
@@ -125,6 +129,7 @@ test('interactive exec preserves HTTP upgrade bytes and output after stdin half-
 	assert.deepEqual(Buffer.concat(chunks), Buffer.from([0, 1, 2, 3, 255, 0, 128]));
 });
 
+// @covers bot-engine-proxy: Bounded transparent HTTP transport
 test('wait and quiet stream response headers reach the client before the engine sends a body', { timeout: 10000 }, async t => {
 	// The Docker CLI blocks on /wait headers before it sends /start, so buffered headers deadlock `docker run`.
 	const finish = [];
@@ -139,6 +144,7 @@ test('wait and quiet stream response headers reach the client before the engine 
 	}
 });
 
+// @covers bot-engine-proxy: Bounded transparent HTTP transport
 test('engine failure after flushed headers truncates the response without a second status', { timeout: 10000 }, async t => {
 	const r = await setup(t, (_request, response) => { response.writeHead(200, { 'content-type': 'application/json' }); response.write('{"partial"'); setTimeout(() => response.socket.destroy(), 20); });
 	const request = http.request({ socketPath: r.socketPath, path: '/v1.45/containers/x/logs?follow=1', method: 'GET', agent: false }); request.end();

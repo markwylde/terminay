@@ -70,6 +70,7 @@ test('an empty block yields no step', () => {
   assert.deepEqual(kinds(blocksToSteps(blocks)), ['key', 'wait_time'])
 })
 
+// @covers macros: Macro script editor
 test('document order is run order', () => {
   let edit = insertText(stepsToBlocks([]), { blockIndex: 0, offset: 0 }, 'first')
   edit = insertToken(edit.blocks, edit.caret, createMacroStep('key', 'k'))

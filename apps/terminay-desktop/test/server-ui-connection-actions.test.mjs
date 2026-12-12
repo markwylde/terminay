@@ -7,6 +7,7 @@ import {
   createRemoteProfile,
 } from "../dist/main/index.js";
 
+// @covers connections-and-client-hosts: Connections route contract for a window's connections
 test("server UI actions persist profiles and preserve exact multi-window selection", async () => {
   const persistedProfiles = [];
   const persistedWindows = [];

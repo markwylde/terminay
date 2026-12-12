@@ -52,6 +52,7 @@ async function build(
 
 const cssUrl = (css: string): string => `data:text/css;charset=utf-8,${encodeURIComponent(css)}`;
 
+// @covers file-viewer: HTML preview resources stay within the project
 test('a reference resolves against the file folder, the project root, or not at all', () => {
 	assert.deepEqual(resolveReference('style.css', 'site'), { kind: 'project', path: 'site/style.css', fragment: '' });
 	assert.deepEqual(resolveReference('./img/a%20b.png?v=2#x', 'site'), { kind: 'project', path: 'site/img/a b.png', fragment: '#x' });
@@ -152,6 +153,7 @@ test('the policy and link handling come before anything the page wrote', async (
 	assert.equal(built.body, '<title>t</title><p>hi</p>');
 });
 
+// @covers file-viewer: HTML preview resources stay within the project
 test('external references are left for the policy to refuse, and reported', async () => {
 	const html =
 		'<link rel="stylesheet" href="https://cdn.example.com/x.css">' +
@@ -255,6 +257,7 @@ test('each bound stops further resources and says so', async () => {
 	assert.equal(within.incomplete, false);
 });
 
+// @covers file-viewer: HTML preview renders in a sandboxed webview
 test('what would re-root the page, narrow its policy, or navigate it is removed', async () => {
 	const built = await build(
 		'<head><base href="https://example.com/"><META HTTP-EQUIV="Refresh" content="0;url=https://example.com">' +

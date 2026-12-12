@@ -84,6 +84,7 @@ function harnessRows(markup) {
 		.map((row) => row.split('</div></div>')[0]);
 }
 
+// @covers extension-platform: Harness switches for session sources
 test('a session source extension card shows one switch per declared harness, on by default', () => {
 	const markup = render({ onHarnessSwitchChange: () => {} });
 	for (const harness of [
@@ -106,6 +107,7 @@ test('a session source extension card shows one switch per declared harness, on 
 	assert.equal(markup.match(/>Report [^<]+ sessions\.</g)?.length, 6);
 });
 
+// @covers built-in-extensions: Disabling an agent extension is scoped to that extension
 test('a switched-off harness renders off and the others stay on', () => {
 	const markup = render({
 		harnessSwitches: { [`${SOURCE}/grok`]: false },

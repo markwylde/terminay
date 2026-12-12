@@ -45,6 +45,7 @@ test('an empty folder is deleted at once with no question', async () => {
 	assert.deepEqual(empty.log, ['remove']);
 });
 
+// @covers project-folders: Deleting a folder that still holds panels
 test('Move to General moves every panel, then deletes', async () => {
 	const two = folder(['a', 'b'], { answer: 'move' });
 	assert.equal(await deleteFolderAndItsPanels(two.steps), 'removed');
@@ -125,6 +126,7 @@ test('a refused move stops the flow with nothing deleted', async () => {
 	assert.deepEqual(two.held, ['a', 'b']);
 });
 
+// @covers project-folders: Deleting a folder that still holds panels
 test('a panel that arrives after the question is not closed on the earlier answer', async () => {
 	const one = folder(['a'], { answer: 'close' });
 	const close = one.steps.closePanel;

@@ -14,6 +14,7 @@ function client(handlers) {
 	});
 }
 
+// @covers mdx-browser-runtime: MDX runtime protocol operations
 test('MdxRuntimeClient validates opaque resource metadata and contiguous ranges', async () => {
 	const runtime = client({
 		async queryWithBody(operation, payload) {

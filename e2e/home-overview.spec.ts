@@ -98,6 +98,7 @@ test.describe('Home overview', () => {
 		});
 	});
 
+	// @covers workspace-dashboard: Customising the Home overview
 	test('edit mode hides, adds back, reorders, resizes, and resets, and the layout survives a reload', async ({
 		mainWindow,
 	}, testInfo) => {

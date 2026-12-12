@@ -17,6 +17,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+// @covers design-system: Sizes and times are written one way
 test('sizes use 1,024-byte units, with one decimal below ten', () => {
 	assert.deepEqual(
 		[0, 512, 1023, 1024, 1434, 10 * 1024, 39_845_888, 1024 ** 3 * 2.5, 9.96 * 1024].map(formatSize),
@@ -26,6 +27,7 @@ test('sizes use 1,024-byte units, with one decimal below ten', () => {
 	assert.equal(formatSize(Number.NaN), '');
 });
 
+// @covers design-system: Sizes and times are written one way
 test('ages are now, minutes, hours, days, then a date', () => {
 	const ago = (age) => formatAgo(now - age, utc);
 	assert.deepEqual(

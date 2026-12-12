@@ -20,6 +20,7 @@ import {
 // save request is held on its way to the server, so the typing provably lands
 // while the save is in flight.
 
+// @covers file-viewer: Edits made while a save is in flight are kept
 test('text typed while a Text-view save is in flight is kept and stays unsaved', async ({
 	appHarness,
 	createWorkspace,
@@ -81,6 +82,7 @@ test('text typed while a Text-view save is in flight is kept and stays unsaved',
 	);
 });
 
+// @covers documentation-sidebar-and-editor: Save serialization
 test('text typed while a Document autosave is in flight is kept', async ({
 	createWorkspace,
 	electronApp,

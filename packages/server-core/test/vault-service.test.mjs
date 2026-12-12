@@ -70,6 +70,9 @@ function createAdapter() {
   };
 }
 
+// @covers server-owned-workspace-state: Server secret vault
+// @covers settings-shortcuts-and-desktop-integration: Secret storage and vault disclosure
+// @covers settings-shortcuts-and-desktop-integration: Vault operation boundaries
 test("vault commands expose metadata only and revisioned mutations", async () => {
   const adapter = createAdapter();
   const service = new ServerVaultService(adapter);
@@ -121,6 +124,7 @@ test("locked and unavailable states do not leak adapter errors or secret values"
   assert.equal(JSON.stringify(unavailable).includes("vault-plaintext-sentinel"), false);
 });
 
+// @covers server-runtime-and-protocol: Settings repository and vault as server-owned services
 test("withSecret scopes bytes to server callback and clears the scoped copy", async () => {
   const adapter = createAdapter();
   const service = new ServerVaultService(adapter);

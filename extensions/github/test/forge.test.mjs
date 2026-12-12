@@ -144,6 +144,7 @@ test('the manifest declares the forge source with owners reach and its permissio
 	assert.deepEqual(manifest.contributes.forgeSources.map((source) => [source.id, source.allReach]), [['com.terminay.github/forge', 'owners']]);
 });
 
+// @covers built-in-extensions: GitHub forge queries
 test('the search string per scope uses fixed qualifiers', () => {
 	const pr = (scope, extra = {}) => searchString({ kind: 'pullRequest', scope, state: 'open', ...extra }, viewer);
 	assert.equal(pr('reviewRequested'), 'is:pr archived:false is:open review-requested:@me sort:updated-desc');
@@ -161,12 +162,14 @@ test('the search string per scope uses fixed qualifiers', () => {
 	);
 });
 
+// @covers built-in-extensions: GitHub forge queries
 test('text that looks like a qualifier stays one quoted phrase', () => {
 	const q = searchString({ kind: 'issue', scope: 'assigned', state: 'open', text: 'repo:evil/x "is:closed" \\ crash' }, viewer);
 	assert.equal(q, 'is:issue archived:false is:open assignee:@me "repo:evil/x is:closed crash" sort:updated-desc');
 	assert.equal(q.match(/repo:/gu).length, 1);
 });
 
+// @covers built-in-extensions: Forge extensions discover every account
 test('keychain-only hosts run gh at most once across accounts and queries', async () => {
 	const { store, runs } = cli({ hosts: 'github.com:\n    user: me\n    git_protocol: ssh\n', gh: async () => 'keychain-token' });
 	const { fetch, calls } = graphqlFetch((body) =>
@@ -274,6 +277,7 @@ test('detail asks GitHub a query it accepts, keeping the comment count and recen
 	assert.deepEqual(detail.comments, [{ author: 'r', createdAt: '2026-11-03T00:00:00Z', body: 'looks good' }]);
 });
 
+// @covers built-in-extensions: Forge extensions claim their own remotes
 test('claim recognises GitHub remotes only', async () => {
 	const { store } = cli();
 	const source = createGitHubForgeSource({ fetch: async () => { throw new Error('unused'); }, probe: { isGitHub: async (origin) => origin === GH }, cli: store, credentials: credentials() });
@@ -281,6 +285,7 @@ test('claim recognises GitHub remotes only', async () => {
 	assert.equal(await source.claim({ name: 'other', url: 'git@git.example.net:acme/app.git' }, signal), null);
 });
 
+// @covers built-in-extensions: Forge extensions discover every account
 test('the GH_HOST enterprise account is reported with its environment token, and no other host gets it (#754)', async () => {
 	const { store } = cli({ env: { GH_ENTERPRISE_TOKEN: 'ghe-env', GH_HOST: 'ghe.internal' } });
 	const { fetch, calls } = graphqlFetch(() => viewerAnswer);

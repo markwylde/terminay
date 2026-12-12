@@ -353,6 +353,7 @@ async function addLinked(fixture, name = "linked") {
 
 const measuredReports = (log) => log.reports.filter((report) => report.kind === "measurement.completed");
 
+// @covers git-worktrees-and-quick-push: Status-change events follow every listed value
 test("the listed-summary fingerprint changes with every field and only then", async () => {
   const { listedSummaryFingerprint } = await import("../dist/gitService/index.js");
   const base = {
@@ -404,6 +405,7 @@ test("the listed-summary fingerprint changes with every field and only then", as
     assert.notEqual(listedSummaryFingerprint({ ...base, [field]: value }), fingerprint, `${field} is compared`);
 });
 
+// @covers git-worktrees-and-quick-push: Status-change events follow every listed value
 test("re-measuring an unchanged worktree publishes nothing, however status and listings interleave", async (t) => {
   const context = await observedService(t);
   await addLinked(context.fixture);
@@ -444,6 +446,7 @@ test("a working tree whose root is gone when its watch arms leaves the repositor
   assert.equal(report.cached, true, "the observation is still trusted");
 });
 
+// @covers git-worktrees-and-quick-push: Listings are cached only under ready watches
 test("a listing waits for its watches to be ready, and is measured once and cached", async (t) => {
   const context = await observedService(t, { holdReady: true });
   await context.service.bindProject("project-a", context.fixture.main);
@@ -470,6 +473,7 @@ test("a listing waits for its watches to be ready, and is measured once and cach
   assert.equal(measured[0].cached, true);
 });
 
+// @covers git-worktrees-and-quick-push: Listings are cached only under ready watches
 test("a watch that fails after it was ready drops the cache, and the next listing is measured", async (t) => {
   const context = await observedService(t);
   await context.service.bindProject("project-a", context.fixture.main);

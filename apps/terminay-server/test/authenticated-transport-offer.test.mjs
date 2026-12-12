@@ -12,6 +12,7 @@ const fingerprint = Buffer.alloc(32, 0x77).toString('hex').match(/../g).join(':'
 const sdp = `v=0\r\na=fingerprint:sha-256 ${fingerprint}\r\n`;
 const clientNonce = Buffer.alloc(32, 0x66).toString('base64url');
 
+// @covers server-runtime-and-protocol: Relay carries signaling only, with transcript authentication
 test('host signs the exact pairing offer and authenticates it from the fragment', async () => {
 	const hostKey = createHostedHostKey();
 	const pairingSecret = Buffer.alloc(32, 0x55).toString('base64url');

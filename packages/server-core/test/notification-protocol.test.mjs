@@ -154,6 +154,7 @@ test("a client that connects during a settle period sees nothing, then receives 
   assert.deepEqual(listed(desktop).map((record) => [record.kind, record.sessionId, record.projectId]), [["attention", "session-a", "project-a"]]);
 });
 
+// @covers agent-status-and-sidebar: Dismissing notifications
 test("a dismissal reaches a second client, and an activity dismissal acknowledges the terminal", async (t) => {
   const { clock, activity, connect, until } = await served(t);
   const desktop = await connect("desktop");

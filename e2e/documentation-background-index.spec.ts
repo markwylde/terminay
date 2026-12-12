@@ -14,6 +14,7 @@ function seededDirectories(count: number): string[] {
 	return Array.from({ length: count }, (_, index) => `docs/section-${index}`);
 }
 
+// @covers documentation-sidebar-and-editor: Background catalog indexing owned by the project
 test('Documentation expands itself on the first visit and indexes in the background', async ({
 	createWorkspace,
 	mainWindow,
@@ -66,6 +67,7 @@ test('Documentation expands itself on the first visit and indexes in the backgro
 	await expect(pane).toHaveClass(/sidebar-pane--collapsed/);
 });
 
+// @covers documentation-sidebar-and-editor: Indexing progress and cancellation in the pane header
 test('A documentation index can be stopped from the pane header', async ({
 	createWorkspace,
 	mainWindow,

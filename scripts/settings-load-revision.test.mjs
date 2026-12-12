@@ -219,6 +219,7 @@ function mountMacroHook(clientRef) {
 	return { harness, state };
 }
 
+// @covers macros: The selected server's macro library keeps the newest revision
 test('a macro change event is not overwritten by the initial library load', async () => {
 	const a = macroClient();
 	const { harness, state } = mountMacroHook({ current: a.client });
@@ -237,6 +238,7 @@ test('a macro change event is not overwritten by the initial library load', asyn
 	);
 });
 
+// @covers macros: The selected server's macro library keeps the newest revision
 test('a different macro client starts a fresh revision series', async () => {
 	const a = macroClient();
 	const b = macroClient();
@@ -261,6 +263,7 @@ test('a different macro client starts a fresh revision series', async () => {
 	);
 });
 
+// @covers macros: The selected server's macro library keeps the newest revision
 test('a failed macro read does not replace a newer change with an error', async () => {
 	const a = macroClient();
 	const { harness, state } = mountMacroHook({ current: a.client });
@@ -303,6 +306,7 @@ function terminalClient({ get, update, reset } = {}) {
 	};
 }
 
+// @covers settings-shortcuts-and-desktop-integration: A settings state older than the newest seen is ignored
 test('a terminal-settings change event is not overwritten by the initial read', async () => {
 	const read = deferred();
 	const { client, emit } = terminalClient({ get: () => read.promise });
@@ -362,6 +366,7 @@ test('an update older than a newer change is ignored', async () => {
 	assert.equal(updated.scrollback, 5000, 'the older update result must not roll state back');
 });
 
+// @covers settings-shortcuts-and-desktop-integration: A settings state older than the newest seen is ignored
 test('a reset older than a newer change is ignored', async () => {
 	const { client, emit } = terminalClient({
 		reset: () => Promise.resolve({ revision: 4, settings: {} }),
@@ -376,6 +381,7 @@ test('a reset older than a newer change is ignored', async () => {
 	assert.equal(reset.scrollback, 5000, 'the older reset result must not roll state back');
 });
 
+// @covers settings-shortcuts-and-desktop-integration: A settings state older than the newest seen is ignored
 test('a failed terminal-settings read does not replace a newer change with an error', async () => {
 	const { client, emit } = terminalClient({
 		get: () => Promise.reject(new Error('server offline')),

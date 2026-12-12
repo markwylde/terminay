@@ -29,6 +29,7 @@ test('the manifest contributes one worktree insight source under worktree-observ
 	);
 });
 
+// @covers built-in-extensions: Gitea extension detects Gitea repositories
 test('remote URLs resolve to an HTTPS origin and owner/repo', () => {
 	const cases = [
 		[
@@ -154,6 +155,7 @@ test('a missing tea config yields no tokens', async () => {
 	assert.equal(await store.token('https://git.example.net'), undefined);
 });
 
+// @covers built-in-extensions: Gitea extension detects Gitea repositories
 test('the probe treats a version answer as Gitea and caches the verdict', async () => {
 	let calls = 0;
 	const probe = createGiteaProbe({
@@ -210,6 +212,7 @@ const worktree = (branch, upstream = branch) => ({
 	head: '0'.repeat(40),
 });
 
+// @covers built-in-extensions: Gitea pull request and checks mapping
 test('a pull request matches the local branch, with upstream fallback in the same repository', () => {
 	const pulls = [
 		{ number: 1, head: { ref: 'feat/a', repo: { full_name: 'fork/repo' } } },
@@ -345,6 +348,7 @@ test('Gitea Actions status paths resolve against the origin', () => {
 	assert.equal(checks.items[1].url, undefined);
 });
 
+// @covers built-in-extensions: Gitea pull request and checks mapping
 test('local branch PR wins over its base upstream regardless of listing order', () => {
 	const local = {
 		number: 523,
@@ -362,6 +366,7 @@ test('local branch PR wins over its base upstream regardless of listing order', 
 	}
 });
 
+// @covers built-in-extensions: Gitea pull request and checks mapping
 test('local merged label match wins over an upstream open PR', () => {
 	const upstream = { number: 10, head: { ref: 'main' } };
 	const local = {

@@ -209,6 +209,7 @@ test('a window a terminal opened is still there after the workspace reloads', as
 	await quitChoosing(electronApp, 'end');
 });
 
+// @covers terminal-app-windows: Windows outlive a server restart with their terminal
 test('the windows a terminal opened come back with that terminal after a relaunch, and its agent can still close them', async ({
 	electronApp,
 	mainWindow,

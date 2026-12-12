@@ -86,6 +86,7 @@ test('4.2 only pinned npm and Debian lists reach generated Dockerfile', () => {
 	);
 });
 
+// @covers bot-environment: The bot image is built locally
 test('4.2 fingerprint covers shipped scripts, sorted manifests, uid and new agents', async (t) => {
 	const directory = await mkdtemp(path.join(tmpdir(), 'bot-image-test-'));
 	t.after(() => rm(directory, { force: true, recursive: true }));
@@ -198,6 +199,8 @@ test('copied directories include empty entries and refuse linked parent paths', 
 	await assert.rejects(plan(), /links/);
 });
 
+// @covers bot-desktop: Public installations build a self-contained runtime locally
+// @covers bot-environment: The bot image is built locally
 test('4.2 failed image build preserves published tag and success publishes only after build', async () => {
 	const plan = await planBotImage(source, [agent], 1000, 1000);
 	const calls = [];

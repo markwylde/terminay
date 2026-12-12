@@ -12,6 +12,7 @@ const field = terminalSettingsSections
 	.flatMap((section) => section.fields)
 	.find((candidate) => candidate.key === 'moveTerminalsIntoNewWorktreeFolders');
 
+// @covers project-folders: The capture setting
 test('moving terminals into new worktree folders is a toggle that is on by default', () => {
 	assert.ok(field, 'the setting has no control');
 	assert.equal(field.input, 'boolean');
@@ -32,6 +33,7 @@ test('moving terminals into new worktree folders is a toggle that is on by defau
 	);
 });
 
+// @covers project-folders: The capture setting
 test('a chosen value is kept and anything else falls back to on', () => {
 	for (const value of [true, false])
 		assert.equal(

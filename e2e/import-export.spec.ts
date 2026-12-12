@@ -125,6 +125,13 @@ async function openCategory(page: Page, label: string) {
 	await page.locator('[data-settings-category]', { hasText: label }).first().click();
 }
 
+// @covers server-import-export: Apply reports a result for each item and target
+// @covers server-import-export: Bundle file export
+// @covers server-import-export: Bundle file import
+// @covers server-import-export: Import & Export is a Desktop Settings category
+// @covers server-import-export: Review always answers
+// @covers server-import-export: Secrets and literal content
+// @covers server-import-export: Sync matrix of items across attached servers
 test('Import & export copies items between attached servers and through a bundle file', async ({
 	appHarness,
 	electronApp,

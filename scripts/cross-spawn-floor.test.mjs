@@ -28,6 +28,7 @@ function belowFloor(version) {
   return match[4] !== undefined
 }
 
+// @covers mcp-app-gateway: A local server's arguments reach it as literal text
 test('every cross-spawn in the lockfile is 7.1.0 or later', async () => {
   const lock = JSON.parse(await readFile(LOCKFILE, 'utf8'))
   const entries = Object.entries(lock.packages).filter(([key, entry]) => isCrossSpawnEntry(key, entry))

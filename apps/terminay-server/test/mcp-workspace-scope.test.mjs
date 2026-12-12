@@ -35,6 +35,7 @@ function tokens() {
 
 // --- 8.1 capability reach ---------------------------------------------------
 
+// @covers mcp-server: Workspace scope for automation terminals
 test('project terminals never receive workspace reach', () => {
 	const store = new ControlCapabilityStore({ tokenFactory: tokens() });
 	const lease = store.mint('caller', 'project-a');
@@ -63,6 +64,7 @@ test('project terminals never receive workspace reach', () => {
 	);
 });
 
+// @covers mcp-server: Workspace scope for automation terminals
 test('automation-space terminals receive workspace reach bound to the minting terminal', () => {
 	const store = new ControlCapabilityStore({ tokenFactory: tokens() });
 	const lease = store.mint('auto-1', SPACE, 'write', AUTOMATION_PLACEMENT);
@@ -77,6 +79,7 @@ test('automation-space terminals receive workspace reach bound to the minting te
 	assert.equal(store.resolve(lease.token), null);
 });
 
+// @covers mcp-server: Capability token scope and lifecycle
 test('leaving the automation space narrows the same token to project reach, and a move never widens it', () => {
 	const store = new ControlCapabilityStore({ tokenFactory: tokens() });
 	const lease = store.mint('t', SPACE, 'write', AUTOMATION_PLACEMENT);
@@ -424,6 +427,7 @@ test("workspace reach lists every project's terminals with opaque handles and ti
 	);
 });
 
+// @covers mcp-server: Project-scoped MCP terminal control
 test("workspace reach addresses any project's terminal on the same server; project reach does not", async () => {
 	const { call, pty, repository, workspaceContext, projectContext } =
 		await fixture();
@@ -503,6 +507,7 @@ test('a terminal the server remembers after its project closed is neither listed
 	assert.equal(refused.error.code, 'terminal_not_found');
 });
 
+// @covers mcp-server: One MCP socket per server and no cross-server addressing
 test('workspace reach never crosses servers', async () => {
 	const { call, workspaceContext, repository } = await fixture();
 	const other = new TerminalService({

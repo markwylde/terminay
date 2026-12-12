@@ -197,6 +197,7 @@ test('the ticklist is a status region that says each step and its state in words
 	assert.doesNotMatch(markup, /<button/);
 });
 
+// @covers connections-and-client-hosts: Server upgrade card header
 test('the ticklist title is one heading with its full text as a tooltip, the versions beneath it', () => {
 	const label = 'Pop Terminay on the build cluster in the basement rack';
 	const markup = renderToStaticMarkup(
@@ -637,6 +638,7 @@ test('at phone width the drawer Servers panel lists the same server updates', as
 	assert.equal(typeof CompactSwitcher, 'function');
 });
 
+// @covers connections-and-client-hosts: Check for updates on each attached server
 test('a server with an upgrader offers a check even with nothing on offer', () => {
 	const quiet = rows([
 		row({ available: undefined, action: 'none', checkable: true }),

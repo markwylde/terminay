@@ -111,6 +111,8 @@ const session = (overrides = {}) => ({
 	...overrides,
 });
 
+// @covers agent-status-and-sidebar: Terminal binding by process ancestry
+// @covers extension-platform: Node APIs and the terminal-evidence boundary
 test('a session inside a Terminay terminal binds to it by process ancestry', async () => {
 	const { terminal, publish, root } = await fixture({
 		parents: { 500: 400, 400: 300, 300: 1 },
@@ -128,6 +130,7 @@ test('a session inside a Terminay terminal binds to it by process ancestry', asy
 	assert.deepEqual(entry.projectIds, ['project-1']);
 });
 
+// @covers agent-status-and-sidebar: Concurrent agent terminals
 test('two terminals in one directory each own the session their process tree holds', async () => {
 	const { terminal, publish, root } = await fixture({
 		parents: { 501: 301, 502: 302 },
@@ -192,6 +195,8 @@ test("sub-agents sharing their parent's pid stay bound to its terminal", async (
 	assert.equal(root('sub-agent').terminalSessionId, 'terminal-1');
 });
 
+// @covers agent-status-and-sidebar: External sessions
+// @covers agent-status-and-sidebar: Machine-wide session sources
 test('a session no terminal owns is external: inert, never unread, still in its project', async () => {
 	const { publish, root, agents } = await fixture({ parents: { 900: 1 } });
 	await publish({
@@ -216,6 +221,7 @@ test('a session no terminal owns is external: inert, never unread, still in its 
 	);
 });
 
+// @covers agent-status-and-sidebar: Project scoping by directory and repository worktrees
 test('project scope: subdirectory, linked worktree outside the root, unrelated directory', async () => {
 	const { publish, root } = await fixture({
 		parents: {},
@@ -270,6 +276,7 @@ test('a project outside any repository owns only its own tree', async () => {
 	assert.deepEqual(root('out').projectIds, []);
 });
 
+// @covers agent-status-and-sidebar: Terminal binding by process ancestry
 test("a bound session that leaves its project directory stays in its terminal's project", async () => {
 	const { terminal, publish, root } = await fixture({ parents: { 500: 300 } });
 	terminal('terminal-1', 'project-1', 300);
@@ -278,6 +285,7 @@ test("a bound session that leaves its project directory stays in its terminal's 
 	assert.deepEqual(root('session-1').projectIds, ['project-1']);
 });
 
+// @covers agent-status-and-sidebar: Session snapshot mapping to canonical state
 test('a turn completing while unacknowledged is done and unread; startup idle is idle', async () => {
 	const clock = { now: 1_000 };
 	const { terminal, publish, root } = await fixture({
@@ -327,6 +335,7 @@ test('running to idle without an end time is still a completion', async () => {
 	assert.equal(root('session-1').state, 'done');
 });
 
+// @covers agent-status-and-sidebar: Acknowledgement independent of state
 test('acknowledging a done root returns it to idle; only a later turn makes it done again', async () => {
 	const clock = { now: 1_000 };
 	const { terminal, publish, root, agents } = await fixture({
@@ -398,6 +407,7 @@ test('acknowledging the terminal returns its done root to idle', async () => {
 	assert.equal(root('session-1').state, 'idle');
 });
 
+// @covers agent-status-and-sidebar: Canonical agent states
 test('waiting, blocked, failed, and interrupted map to the canonical model', async () => {
 	const clock = { now: 1_000 };
 	const { publish, root } = await fixture({ clock });
@@ -443,6 +453,7 @@ test('waiting, blocked, failed, and interrupted map to the canonical model', asy
 	assert.equal(root('i').completionOutcome, 'cancelled');
 });
 
+// @covers agent-status-and-sidebar: Metadata-only updates preserve lifecycle state
 test('metadata-only changes keep state, acknowledgement, and the root', async () => {
 	const { terminal, publish, root, entries } = await fixture({
 		parents: { 500: 300 },
@@ -473,6 +484,7 @@ test('a snapshot without status leaves the state unchanged', async () => {
 	assert.equal(root('session-1').state, 'waiting');
 });
 
+// @covers agent-status-and-sidebar: Roots and children
 test('subagents nest under their root and change only themselves', async () => {
 	const { publish, root, entries } = await fixture();
 	await publish({
@@ -532,6 +544,7 @@ test('subagents nest under their root and change only themselves', async () => {
 	assert.equal(children().length, 0);
 });
 
+// @covers agent-status-and-sidebar: Session snapshot mapping to canonical state
 test('a session the source removes retires its entry and children', async () => {
 	const { publish, entries } = await fixture();
 	await publish({
@@ -548,6 +561,7 @@ test('a session the source removes retires its entry and children', async () => 
 	);
 });
 
+// @covers agent-status-and-sidebar: Bounded lifecycle publication flow control
 test('an invalid snapshot rejects the whole batch without touching the store', async () => {
 	const { publish, agents } = await fixture();
 	await publish({ reset: [session()] });
@@ -633,6 +647,7 @@ test('ancestry is read once per session, not on every snapshot', async () => {
 	assert.equal(reads.length, readsAfterFirst);
 });
 
+// @covers agent-status-and-sidebar: Bounded lifecycle publication flow control
 test('an overflowing source is told to resend without a store call', async () => {
 	const { bridge, agents } = await fixture({
 		bridgeOptions: { maximumQueuedPublications: 1 },
@@ -657,6 +672,7 @@ test('an overflowing source is told to resend without a store call', async () =>
 	assert.equal(agents.getSnapshot().revision, revision + 1);
 });
 
+// @covers agent-status-and-sidebar: Bounded lifecycle publication flow control
 test('a publication after the source is retired reaches no store', async () => {
 	const { bridge, agents, publish } = await fixture();
 	await publish({ reset: [session()] });

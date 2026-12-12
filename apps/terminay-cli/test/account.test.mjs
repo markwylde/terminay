@@ -42,6 +42,7 @@ function pipe() {
 	return { streams: { input, output: new PassThrough() } };
 }
 
+// @covers daemon-cli: Install scope selection
 test('a terminal is asked for the scope, with system preselected', async () => {
 	const { streams, written } = terminal('');
 	assert.equal(await selectScope({ streams }), 'system');
@@ -83,6 +84,7 @@ test('without a terminal the scope must be given as a flag', async () => {
 	);
 });
 
+// @covers daemon-cli: Install scope selection
 test('a system install by a non-root user is refused and told how to re-run', () => {
 	assert.doesNotThrow(() =>
 		assertRootForSystemScope('terminay daemon install', 0),
@@ -95,6 +97,7 @@ test('a system install by a non-root user is refused and told how to re-run', ()
 	);
 });
 
+// @covers daemon-cli: Run-as account for system scope
 test('the dedicated account is preselected and created when it is absent', async () => {
 	const fake = await createFakeBin();
 	// `id -u terminay` fails, so the account does not exist yet.
@@ -167,6 +170,7 @@ test('--run-as names an existing login user and takes its home as the project ro
 	}
 });
 
+// @covers daemon-cli: Run-as account for system scope
 test('--run-as naming an account that does not exist fails before anything is written', async () => {
 	const fake = await createFakeBin();
 	fake.install('id', 'exit 1');

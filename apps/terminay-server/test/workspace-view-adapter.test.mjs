@@ -149,6 +149,7 @@ async function rejects(promise, code) {
 	await assert.rejects(promise, (error) => error.code === code);
 }
 
+// @covers mcp-workspace-view: Layout description
 test('get_layout asks the agent\'s client about the caller\'s own project and describes it with terminal handles', async () => {
 	const { view, requests, general } = await fixture();
 	const layout = await view.getLayout({}, context(), new AbortController().signal);
@@ -174,6 +175,7 @@ test('a project-scope caller cannot name a project, and a reply about another pr
 	await rejects(view.getLayout({}, context(), new AbortController().signal), 'internal');
 });
 
+// @covers mcp-workspace-view: Scope is checked on the server, before and after
 test('a terminal outside the caller\'s project is dropped from what the client reports', async () => {
 	const { view, setAnswer } = await fixture();
 	setAnswer(() => ({ ok: true, result: { layout: layoutFor('project-a', ['caller', 'other']) } }));
@@ -196,6 +198,7 @@ test('a workspace-scope caller sees project handles, every ordinary project, and
 	assert.equal(beta.root.children[0].tabs[0].terminal, 'other');
 });
 
+// @covers mcp-workspace-view: Scope is checked on the server, before and after
 test('a tab outside scope is not found and no client is asked', async () => {
 	const { view, requests } = await fixture();
 	await rejects(view.focusTab({ tab: 'other' }, context(), new AbortController().signal), 'not_found');
@@ -244,6 +247,7 @@ test('a client refusal keeps its meaning', async () => {
 	await rejects(view.focusTab({ tab: 'sibling' }, context(), new AbortController().signal), 'internal');
 });
 
+// @covers mcp-workspace-view: View tools
 test('focus, move, resize, and arrange send exactly what the client needs and return its layout', async () => {
 	const { view, requests } = await fixture();
 	const signal = new AbortController().signal;
@@ -295,6 +299,7 @@ test('focus_project shows a project, or the automation space through Home, and o
 	await rejects(view.focusProject({ project: projectHandles.handleFor('project-b') }, context(), signal), 'bad_request');
 });
 
+// @covers mcp-workspace-view: Folder tools
 test('folders: create, rename, move a terminal into one, and show it; never another project\'s', async () => {
 	const { view, requests, repository, general } = await fixture();
 	const signal = new AbortController().signal;
@@ -314,6 +319,8 @@ test('folders: create, rename, move a terminal into one, and show it; never anot
 	await rejects(view.createFolder({ name: 'Elsewhere' }, context(), signal).then(() => view.createFolder({ name: 'Elsewhere' }, context(), signal)), 'bad_request');
 });
 
+// @covers mcp-server: MCP security and privacy boundaries
+// @covers mcp-workspace-view: View tools
 test('open_file sends the path and returns the tab, never content', async () => {
 	const { view, requests, setAnswer } = await fixture();
 	setAnswer((request) => ({ ok: true, result: { tab: 'file-1', content: 'SECRET', layout: layoutFor(request.params.projectId) } }));
@@ -373,6 +380,7 @@ function dispatcher(fx, host) {
 	return (op, params, ctx = context()) => dispatch({ id: 'r', version: 1, op, params }, ctx);
 }
 
+// @covers mcp-server: Project-implicit tool surface
 test('split_terminal opens exactly one terminal and places it beside its target on the agent\'s client', async () => {
 	const fx = await fixture();
 	const host = hostFor(fx);
@@ -423,6 +431,7 @@ test('a terminal that cannot be placed is still opened, and the result says why'
 	assert.match(result.reason, /not open in this window/);
 });
 
+// @covers mcp-server: Project-implicit tool surface
 test('open_terminal asks nothing of the client unless told to place or focus', async () => {
 	const fx = await fixture();
 	const host = hostFor(fx);
@@ -487,6 +496,7 @@ test('focus_terminal shows the terminal on the agent\'s client and nowhere else'
 	assert.equal(fx.requests[0].op, 'focus');
 });
 
+// @covers mcp-server: Capability reporting
 test('capabilities report the view tools available exactly when a view is bound', async () => {
 	const fx = await fixture();
 	const host = hostFor(fx);

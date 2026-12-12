@@ -279,6 +279,7 @@ test("agent subscription tears down when its post-subscribe snapshot cannot be r
   assert.deepEqual(requests, ["subscribe", "unsubscribe"]);
 });
 
+// @covers agent-status-and-sidebar: Process-scoped live projection
 test("agent client ignores snapshots from a different live process until an explicit reload", () => {
   const client = new AgentStatusClient(["session-a"]);
   assert.equal(client.applySnapshot({

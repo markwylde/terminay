@@ -49,6 +49,7 @@ async function gone(pid, ms = 5_000) {
 
 const tempRoot = () => mkdtemp(join(tmpdir(), 'terminay-helper-'));
 
+// @covers pull-request-ci: Standalone-server tests leave nothing running
 test('a server inherits no TERMINAY_* setting and keeps no terminals by default', async (t) => {
 	const root = await tempRoot();
 	const saved = {

@@ -136,6 +136,7 @@ test("a declined or forbidden message uploads nothing and leaves the window able
   assert.equal(typed.length, 1);
 });
 
+// @covers terminal-app-windows: Attachments are streamed and have no size limit
 test("parts must arrive in order and within the declared size, or the whole message is dropped", async () => {
   for (const attempt of [
     async ({ part, uploadId }) => part(uploadId, 0, 5, bytes(5)),
@@ -229,6 +230,7 @@ test("a file that cannot be written drops the message and what was already writt
   assert.deepEqual(typed, []);
 });
 
+// @covers terminal-app-windows: Attached files outlive their terminal session
 test("delivered attachments outlive their window and their terminal session", async () => {
   const { directory, begin, part, finish, windows, window } = await setup();
   const { uploadId } = await begin({ text: "hi", attachments: [{ name: "kept.txt", size: 2 }] });
@@ -241,6 +243,7 @@ test("delivered attachments outlive their window and their terminal session", as
   assert.equal((await listed(directory)).length, 1);
 });
 
+// @covers terminal-app-windows: Attachments are streamed and have no size limit
 test("a large file arrives whole without any part exceeding the bound", async () => {
   const { directory, begin, part, finish } = await setup();
   const size = PART * 20 + 123;
@@ -255,6 +258,7 @@ test("a large file arrives whole without any part exceeding the bound", async ()
   assert.equal(written[size - 1], 20);
 });
 
+// @covers terminal-app-windows: Attachments are a negotiated capability
 test("without attachments configured a message with files is unavailable and a plain message still works", async () => {
   const typed = [];
   const windows = new AppWindowService({ isPresentationHolder: () => true, deliverMessage: async (_window, text) => { typed.push(text); } });

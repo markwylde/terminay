@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { WorkspaceRepository } from "../dist/index.js";
 
+// @covers server-runtime-and-protocol: Canonical state durability
 test("workspace repository migrates, backs up before commit, and keeps revision conflicts explicit", async () => {
   let persisted;
   const calls = [];

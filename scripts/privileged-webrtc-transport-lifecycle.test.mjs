@@ -77,6 +77,7 @@ test('privileged WebRTC backpressure wait observes abort', async () => {
 	await transport.close();
 });
 
+// @covers remote-access: Live stream integrity after hydration
 test('privileged peer closes when its application protocol reader resolves', async () => {
 	const events = [];
 	await superviseApplicationConnection({

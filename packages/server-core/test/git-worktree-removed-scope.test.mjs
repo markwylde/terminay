@@ -32,6 +32,7 @@ async function repositoryWithTwoWorktrees() {
 	return { root, main, second, run };
 }
 
+// @covers git-worktrees-and-quick-push: Listing scoped to a departed worktree
 test('a listing scoped to a worktree removed through the service still lists the project', async (t) => {
 	const { GitService } = await import('../dist/gitService/index.js');
 	const fixture = await repositoryWithTwoWorktrees();
@@ -63,6 +64,7 @@ test('a listing scoped to a worktree removed through the service still lists the
 	);
 });
 
+// @covers git-worktrees-and-quick-push: Listing scoped to a departed worktree
 test('a listing scoped to a worktree removed outside the service still lists the project', async (t) => {
 	const { GitService } = await import('../dist/gitService/index.js');
 	const fixture = await repositoryWithTwoWorktrees();

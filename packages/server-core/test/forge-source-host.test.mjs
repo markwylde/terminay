@@ -60,6 +60,7 @@ const answering = `
 
 const query = { kind: "pullRequest", scope: "all", state: "open", origin: ORIGIN, pageSize: 50, repositories: [{ owner: "acme", name: "app" }] };
 
+// @covers forge-sources: Forge source contribution and registration
 test("a declared forge source registers and answers each call, validated", async (t) => {
   const host = new ExtensionHost("example.forge", { broker: { async request() {} } });
   t.after(() => host.stop());
@@ -79,6 +80,7 @@ test("a declared forge source registers and answers each call, validated", async
   assert.equal(detail.summary.reference.number, 88);
 });
 
+// @covers forge-sources: Forge source answers are checked against the question
 test("a detail for another item is refused", async (t) => {
   const host = new ExtensionHost("example.forge", { broker: { async request() {} } });
   t.after(() => host.stop());
@@ -88,6 +90,7 @@ test("a detail for another item is refused", async (t) => {
   await assert.rejects(host.forgeSourceDetail(SOURCE_ID, PULL.reference), /different item/);
 });
 
+// @covers forge-sources: Forge source answers are checked against the question
 test("a claim for another host is refused", async (t) => {
   const host = new ExtensionHost("example.forge", { broker: { async request() {} } });
   t.after(() => host.stop());
@@ -110,6 +113,8 @@ test("a query that never answers times out", async (t) => {
   assert.ok(Date.now() - started < 5_000);
 });
 
+// @covers extension-platform: Forge source permission
+// @covers forge-sources: Forge source contribution and registration
 test("a source registered without forge-source is refused", async () => {
   const host = new ExtensionHost("example.forge", { broker: { async request() {} } });
   await assert.rejects(host.start(await fixture(answering, { permissions: [] })), /invalid forge source registrations/);
@@ -176,6 +181,7 @@ const imaging = (image) => `${answering}
 const ISSUE = { kind: "issue", origin: ORIGIN, owner: "acme", name: "app", number: 877 };
 const ATTACHMENT = `${ORIGIN}/acme/app/attachments/943b`;
 
+// @covers forge-sources: Forge image answers are bounded
 test("an image larger than one extension message crosses in pieces and arrives whole", async (t) => {
   const host = new ExtensionHost("example.forge", { broker: { async request() {} } });
   t.after(() => host.stop());
@@ -197,6 +203,7 @@ test("an image larger than one extension message crosses in pieces and arrives w
   assert.equal(image.bytes[image.bytes.length - 1], (image.bytes.length - 1) % 251);
 });
 
+// @covers forge-sources: Forge image answers are bounded
 test("an SVG, a mismatched signature, or an off-origin URL is refused", async (t) => {
   const host = new ExtensionHost("example.forge", { broker: { async request() {} } });
   t.after(() => host.stop());

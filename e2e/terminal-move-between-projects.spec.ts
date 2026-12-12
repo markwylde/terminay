@@ -146,6 +146,8 @@ test.describe('moving a terminal between projects', () => {
 		);
 	});
 
+	// @covers server-owned-workspace-state: A client relocates a terminal whose canonical project changed
+	// @covers workspace-and-project-tabs: Moving a terminal to another project is committed by the server
 	test('a moved terminal stays only in its new project while projects are switched', async ({
 		electronApp,
 		mainWindow,
@@ -197,6 +199,8 @@ test.describe('moving a terminal between projects', () => {
 		await expect(mainWindow.locator('.error-banner')).toHaveCount(0);
 	});
 
+	// @covers terminal-workspace: Terminal identity survives moves and window adoption
+	// @covers workspace-and-project-tabs: Session continuity across moves
 	test('a terminal moved to another project and back is presented once and keeps running', async ({
 		mainWindow,
 	}) => {

@@ -25,6 +25,8 @@ function noPath(error: unknown, dir: string): boolean {
 	return error instanceof Error && !error.message.includes(dir) && !error.message.includes('/');
 }
 
+// @covers bot-environment: Files downloads
+// @covers connections-and-client-hosts: Host-mediated file saves
 test('a save lands whole at the chosen destination, and only on commit', async (t) => {
 	const dir = await tempDir(t);
 	const destination = path.join(dir, 'notes.txt');
@@ -63,6 +65,8 @@ test('an empty file is saved with no writes', async (t) => {
 	assert.equal(await readFile(destination, 'utf8'), '');
 });
 
+// @covers bot-environment: Files downloads
+// @covers connections-and-client-hosts: Host-mediated file saves
 test('a cancelled dialog writes nothing', async (t) => {
 	const dir = await tempDir(t);
 	const saves = new HostFileSaves({ showSaveDialog: async () => ({ canceled: true }) });
@@ -85,6 +89,7 @@ test('an abandoned save leaves nothing and an existing file untouched', async (t
 	await assert.rejects(saves.close(opened.token, true), { message: HOST_FILE_SAVE_ENDED });
 });
 
+// @covers connections-and-client-hosts: Host-mediated file saves
 test('a confirmed replacement holds the new bytes', async (t) => {
 	const dir = await tempDir(t);
 	const destination = path.join(dir, 'keep.txt');
@@ -97,6 +102,8 @@ test('a confirmed replacement holds the new bytes', async (t) => {
 	assert.equal(await readFile(destination, 'utf8'), 'new');
 });
 
+// @covers bot-environment: Files downloads
+// @covers connections-and-client-hosts: Host-mediated file saves
 test('write and move failures end the save, name no path, and keep the original', async (t) => {
 	const dir = await tempDir(t);
 	const destination = path.join(dir, 'keep.txt');
@@ -156,6 +163,7 @@ test('a missing destination directory fails without a path', async (t) => {
 	assert.equal(saves.openCount, 0);
 });
 
+// @covers connections-and-client-hosts: Host-mediated file saves
 test('unknown tokens, oversized chunks and overlapping writes are refused', async (t) => {
 	const dir = await tempDir(t);
 	const saves = new HostFileSaves({ showSaveDialog: pick(path.join(dir, 'a.bin')) });
@@ -173,6 +181,7 @@ test('unknown tokens, oversized chunks and overlapping writes are refused', asyn
 	assert.equal((await readFile(path.join(dir, 'a.bin'))).byteLength, HOST_FILE_SAVE_CHUNK_MAX_BYTES);
 });
 
+// @covers connections-and-client-hosts: Host save lifetime and limits
 test('a token from another registry is refused', async (t) => {
 	const dir = await tempDir(t);
 	const mine = new HostFileSaves({ showSaveDialog: pick(path.join(dir, 'a.txt')) });
@@ -186,6 +195,7 @@ test('a token from another registry is refused', async (t) => {
 	assert.equal(await readFile(path.join(dir, 'a.txt'), 'utf8'), 'ok');
 });
 
+// @covers connections-and-client-hosts: Host save lifetime and limits
 test('at most four saves are open, counting a dialog still showing', async (t) => {
 	const dir = await tempDir(t);
 	let release: (() => void) | undefined;
@@ -229,6 +239,7 @@ test('an idle save expires and leaves nothing', async (t) => {
 	assert.deepEqual(await readdir(dir), []);
 });
 
+// @covers connections-and-client-hosts: Host save lifetime and limits
 test('disposing ends open saves and discards a dialog that resolves later', async (t) => {
 	const dir = await tempDir(t);
 	let release: (() => void) | undefined;

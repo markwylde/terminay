@@ -100,6 +100,7 @@ function inMemoryServer(initial) {
 const ascii = (text) => [...new TextEncoder().encode(text)];
 const hex = (bytes) => Buffer.from(bytes).toString('hex');
 
+// @covers file-viewer: Text saves keep the file's encoding bytes
 test('saving a BOM-prefixed file keeps its BOM', async () => {
 	const file = `${PROJECT_ROOT}/table.csv`;
 	const original = [0xef, 0xbb, 0xbf, ...ascii('name,count\nalpha,1\n')];
@@ -127,6 +128,7 @@ test('saving a BOM-prefixed file keeps its BOM', async () => {
 	);
 });
 
+// @covers file-viewer: Text saves keep the file's encoding bytes
 test('a file with an invalid UTF-8 byte past 8 KiB is never rewritten with U+FFFD', async () => {
 	const file = `${PROJECT_ROOT}/latin1.txt`;
 	// Mostly ASCII; the first non-ASCII byte is Latin-1 "é" (0xE9) past 8 KiB.
@@ -194,6 +196,7 @@ test('clearing a BOM-prefixed file leaves only the BOM', async () => {
 	assert.equal(hex(server.disk), 'efbbbf');
 });
 
+// @covers file-viewer: The check after a text save covers the byte order mark
 test('the post-save comparison catches a dropped or added BOM', () => {
 	const saved = { text: 'a', byteOrderMark: true };
 	assert.equal(sameFileTextContent({ text: 'a', byteOrderMark: true }, saved), true);
@@ -204,6 +207,7 @@ test('the post-save comparison catches a dropped or added BOM', () => {
 	assert.equal(withByteOrderMark('a', undefined), 'a');
 });
 
+// @covers file-viewer: Text that is not valid UTF-8 opens in HEX
 test('strict decoding refuses malformed UTF-8 and truncated sequences', () => {
 	assert.throws(() => decodeFileText(Uint8Array.of(0x61, 0xe9, 0x62)), { name: 'FileTextDecodeError' });
 	assert.throws(() => decodeFileText(Uint8Array.of(0xc3)), { name: 'FileTextDecodeError' });
@@ -245,6 +249,7 @@ function textFileInfo(overrides = {}) {
 	};
 }
 
+// @covers file-viewer: Text that is not valid UTF-8 opens in HEX
 test('an undecodable text file is presented as HEX-only binary data', () => {
 	const shown = asUndecodableTextInfo(textFileInfo());
 	assert.equal(shown.isBinary, true);
@@ -354,6 +359,7 @@ test('the panel hands a BOM off to Monaco and lets edits made during a read win 
 	assert.match(panel, /const showUndecodableTextAsHex = useCallback\([\s\S]{0,400}contentLoadedRef\.current = false;/);
 });
 
+// @covers file-viewer: The check after a text save covers the byte order mark
 test('a server that drops the BOM on save fails the comparison the panel makes after a save', async () => {
 	const file = `${PROJECT_ROOT}/table.csv`;
 	const server = inMemoryServer([0xef, 0xbb, 0xbf, ...ascii('a\n')]);

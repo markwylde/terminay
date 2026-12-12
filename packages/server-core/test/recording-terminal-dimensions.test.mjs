@@ -45,6 +45,8 @@ function createPtyFactory() {
   };
 }
 
+// @covers recording: Capture lifecycle boundaries
+// @covers recording: Recorded dimensions match the terminal
 test("a recording carries the terminal's live size and every protocol resize", async () => {
   const home = await mkdtemp(join(tmpdir(), "terminay-recording-size-"));
   const workspace = new WorkspaceStore(createInitialWorkspace(SERVER));

@@ -110,3 +110,14 @@ test('only a comment line declares: a string that contains a tag does not', (t) 
 	const { status, text } = run(root);
 	assert.equal(status, 0, text);
 });
+
+test('a capability may not list more gaps than the base did', async () => {
+	const { growthErrors } = await import('./spec-coverage.mjs');
+	const base = { alpha: ['One', 'Two'] };
+	assert.deepEqual(growthErrors({ alpha: ['One'] }, base), []);
+	// A rename keeps the count.
+	assert.deepEqual(growthErrors({ alpha: ['One', 'Second'] }, base), []);
+	const [grown] = growthErrors({ alpha: ['One', 'Two', 'Three'] }, base);
+	assert.match(grown, /"alpha", more than the base's 2: give "Three" a test instead/u);
+	assert.match(growthErrors({ beta: ['New'] }, base)[0], /"beta", more than the base's 0/u);
+});

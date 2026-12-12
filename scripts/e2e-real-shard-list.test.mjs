@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { assertExactlyOnce, nativePlaywrightAPI } from './support/verify-native-e2e-shard-lists.mjs';
 
+// @covers pull-request-ci: Balanced E2E shards
 test('actual Playwright identities are covered once and accepted by its test-list selector', { timeout: 115_000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'terminay-shard-selection-'));
   try {

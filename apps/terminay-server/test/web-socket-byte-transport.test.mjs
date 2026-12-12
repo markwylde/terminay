@@ -4,6 +4,7 @@ import test from 'node:test';
 import { WebSocket } from 'ws';
 import { ServerWebSocketByteTransport } from '../dist/webSocketByteTransport.js';
 
+// @covers server-runtime-and-protocol: Bounded inbound queue on the server WebSocket transport
 test('server WebSocket transport fails closed when its inbound queue exceeds its limit', async () => {
 	const socket = new FakeSocket();
 	const transport = new ServerWebSocketByteTransport(socket, 1024, 4096);
@@ -33,6 +34,7 @@ test('server WebSocket transport fails closed when its inbound queue exceeds its
 	assert.equal(socket.closed, true, 'the failure closes the underlying socket');
 });
 
+// @covers server-runtime-and-protocol: Bounded inbound queue on the server WebSocket transport
 test('server WebSocket transport retains a frame that exactly fills the queue', async () => {
 	const socket = new FakeSocket();
 	const transport = new ServerWebSocketByteTransport(socket, 1024, 4096);
@@ -91,6 +93,7 @@ test('server WebSocket transport discards a frame that arrives after it failed',
 	assert.equal(transport.bufferedBytes, 0);
 });
 
+// @covers server-runtime-and-protocol: Bounded inbound queue on the server WebSocket transport
 test('server WebSocket transport hands a frame to a waiting consumer without queuing', async () => {
 	const socket = new FakeSocket();
 	const transport = new ServerWebSocketByteTransport(socket, 1024, 4096);

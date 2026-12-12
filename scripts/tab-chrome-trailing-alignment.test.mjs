@@ -21,6 +21,7 @@ test('the compact title block yields its project before its folder', async () =>
 	assert.match(rule(css, '.compact-title__folder'), /flex: 0 1 auto;/);
 });
 
+// @covers workspace-and-project-tabs: Panel tab close control placement
 test('a panel tab closes at the same inset its title opens at', async () => {
 	const css = await read('src/App.css');
 	// 4px of container inset plus the close button's own 5px around the glyph

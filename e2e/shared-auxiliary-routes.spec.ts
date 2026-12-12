@@ -14,6 +14,7 @@ for (const viewport of [
   { name: 'wide', width: 1280, height: 900 },
   { name: 'narrow', width: 390, height: 844 },
 ]) {
+  // @covers connections-and-client-hosts: Shared management routes across hosts
   test(`all shared auxiliary route bodies render at ${viewport.name} width`, async ({ page }) => {
     await page.setViewportSize(viewport)
     await page.goto(`${fixture.origin}/e2e/fixtures/shared-auxiliary-routes.html`)

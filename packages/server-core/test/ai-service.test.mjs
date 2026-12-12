@@ -49,6 +49,7 @@ function createCredentialVault() {
   return new ServerVaultService(adapter)
 }
 
+// @covers ai-tab-metadata: Bounded generation context
 test('AI metadata uses exact server replay context and applies one revision', async () => {
   const authority = createTarget({ title: 'Terminal', note: '' })
   const replay = new TerminalReplayRegistry({ maxBytes: 64, maxChars: 64 })
@@ -86,6 +87,7 @@ test('AI metadata uses exact server replay context and applies one revision', as
   assert.equal(authority.getTarget(target).title, 'Build Warnings')
 })
 
+// @covers ai-tab-metadata: Revision-checked application
 test('AI metadata rejects stale revision and exited target without mutation', async () => {
   const authority = createTarget({ title: 'Original' })
   const replay = new TerminalReplayRegistry()
@@ -133,6 +135,7 @@ test('AI metadata rejects stale revision and exited target without mutation', as
   await assert.rejects(exitPending, (error) => error instanceof AiServiceError && error.code === 'target_exited')
 })
 
+// @covers ai-tab-metadata: Failure behaviour
 test('AI cancellation aborts provider work and exposes no provider output', async () => {
   const authority = createTarget()
   const replay = new TerminalReplayRegistry()
@@ -168,6 +171,7 @@ test('AI cancellation aborts provider work and exposes no provider output', asyn
   assert.equal(logs.some((event) => 'text' in event || 'output' in event), false)
 })
 
+// @covers ai-tab-metadata: Bounded generation context
 test('AI matrix bounds context/output, times out providers, and fences authorization changes', async () => {
   const authority = createTarget({ title: '', note: '', authorizedClients: ['client-a'] })
   const replay = new TerminalReplayRegistry({ maxBytes: 128, maxChars: 128 })
@@ -235,6 +239,7 @@ test('AI matrix bounds context/output, times out providers, and fences authoriza
   assert.equal(authority.getTarget(target).title, 'bounded title')
 })
 
+// @covers dictation: Server transcription responsibilities
 test('dictation validates bounded audio and writes only to original live target', async () => {
   const inserted = []
   const authority = createTarget({
@@ -276,6 +281,7 @@ test('dictation validates bounded audio and writes only to original live target'
   )
 })
 
+// @covers dictation: Immutable insertion target
 test('dictation cancellation and target exit prevent insertion', async () => {
   const inserted = []
   const authority = createTarget({ writeInput: (input) => inserted.push(input) })

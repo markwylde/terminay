@@ -350,6 +350,7 @@ test('an agent saves a workflow template over MCP, Settings lists it, and the ag
 	}
 });
 
+// @covers terminal-workflows: Skipping a step from the panel
 test('an agent skips a step with a reason, and the user skips and restores a step from the panel', async ({
 	mainWindow,
 	userDataDir,

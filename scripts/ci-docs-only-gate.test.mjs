@@ -47,6 +47,7 @@ test("a first changes job decides whether the change touches code", () => {
   assert.match(changes, /github\.event\.before/u);
 });
 
+// @covers pull-request-ci: Specification checks run on every change
 test("the specification checks run on every change", () => {
   const specChecks = jobs(ci).get("spec-checks");
   assert.ok(specChecks, "CI must declare a spec-checks job");
@@ -67,6 +68,8 @@ test("every job id is seen, whatever its spelling", () => {
   assert.deepEqual([...jobs(ci).keys()], declared);
 });
 
+// @covers pull-request-ci: Docs-only changes skip the heavy jobs
+// @covers pull-request-ci: The docs-only gate is guarded by a contract test
 test("every other job is skipped on a docs-only change, not missing", () => {
   const ungated = [];
   for (const [name, body] of jobs(ci)) {
@@ -76,6 +79,7 @@ test("every other job is skipped on a docs-only change, not missing", () => {
   assert.deepEqual(ungated, [], `these jobs would run on a docs-only change: ${ungated.join(", ")}`);
 });
 
+// @covers pull-request-ci: Docs-only changes skip the heavy jobs
 test("the pull-request trigger never filters by path", () => {
   const triggers = ci.slice(0, ci.indexOf("\npermissions:"));
   const pullRequest = triggers.match(/^ {2}pull_request:\n((?: {4}.*\n)*)/mu);
@@ -84,6 +88,7 @@ test("the pull-request trigger never filters by path", () => {
     "a path-filtered pull request posts no statuses and can never be ready");
 });
 
+// @covers pull-request-ci: The docs-only gate is guarded by a contract test
 test("the docs-only allow-list covers only prose, YAML and images", async () => {
   const { isDocsOnlyPath } = await import("./ci-change-scope.mjs");
   for (const path of [

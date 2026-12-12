@@ -58,6 +58,7 @@ async function setup(initial = { enabled: true, provider: CLAUDE }) {
   return { pixel, chats, approvals, opened, closed, revoked, events, prompting, set: (next) => { settings = next; return pixel.apply(next); } };
 }
 
+// @covers pixel-pet: Pixel settings and onboarding
 test("Pixel's settings are server settings, off by default with no agent", () => {
   assert.equal(SETTING_AUTHORITY.pixel, "server");
   assert.deepEqual(DEFAULT_SERVER_SETTINGS.pixel, { enabled: false, provider: "unset" });
@@ -72,6 +73,7 @@ test("opening Pixel is refused while off or with no agent chosen", async () => {
   assert.throws(() => unset.pixel.open(), (error) => error.code === "provider_unset");
 });
 
+// @covers pixel-pet: The Pixel chat
 test("the Pixel chat is one workspace chat with Pixel's instruction", async () => {
   const { pixel, chats, opened, prompting } = await setup();
   const chat = pixel.open();
@@ -94,6 +96,7 @@ test("the Pixel chat is one workspace chat with Pixel's instruction", async () =
   assert.equal(pixel.state().chatId, chat.id);
 });
 
+// @covers pixel-pet: The Pixel chat
 test("changing Pixel's agent closes its chat; the next one uses the new agent", async () => {
   const { pixel, closed, set } = await setup();
   const chat = pixel.open();
@@ -105,6 +108,7 @@ test("changing Pixel's agent closes its chat; the next one uses the new agent", 
   assert.deepEqual(closed, []); // no session had started
 });
 
+// @covers pixel-pet: Pixel can be turned off completely
 test("turning Pixel off mid-reply with an approval pending ends everything and runs nothing", async () => {
   const { pixel, chats, approvals, closed, revoked, events, prompting, set } = await setup();
   const chat = pixel.open();
@@ -134,6 +138,7 @@ test("Pixel operations need terminal-create authority", async () => {
   assert.equal(state.enabled, true);
 });
 
+// @covers pixel-pet: Pixel can be turned off completely
 test("Pixel stays off across a restart", async () => {
   // A fresh service reads the stored setting; nothing is created while off.
   const { pixel, chats } = await setup({ enabled: false, provider: CLAUDE });

@@ -74,6 +74,7 @@ describe('project feature authority', () => {
 		);
 	});
 
+	// @covers file-explorer-and-folder-tabs: Root reconciliation uses the hydrated server root
 	it('uses the hydrated server root while the rendered project root is stale', () => {
 		const availability = resolveProjectFeatureAuthority(
 			context({ 'project-1': project }),

@@ -36,6 +36,7 @@ async function replay(snapshot) {
 	return terminal;
 }
 
+// @covers terminal-workspace: Held terminal presentation survives recovery
 test('a recovery seed preserves modes and a fragmented UTF-8/CSI tail with ordered resizes', async () => {
 	const original = new TerminalPresentationCheckpointAuthority();
 	const restored = new TerminalPresentationCheckpointAuthority();

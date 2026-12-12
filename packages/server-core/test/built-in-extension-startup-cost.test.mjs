@@ -110,6 +110,7 @@ class BuiltIns {
 const quiet = (id) =>
 	`export function activate(context) { context.agents.registerSessionSource("${id}/cli", { start() {} }); return { methods: {} }; }\n`;
 
+// @covers built-in-extensions: First-run materialization
 test('a start whose built-in slot is already selected does not copy the release tree again', async () => {
 	const dataRoot = await mkdtemp(join(tmpdir(), 'terminay-built-in-warm-'));
 	const fixture = artifact(
@@ -195,6 +196,7 @@ test('a start whose built-in slot is already selected does not copy the release 
 	}
 });
 
+// @covers built-in-extensions: Failed built-in isolation and presentation
 test('enabled built-ins start together, and one that fails holds up none of the others', async () => {
 	const dataRoot = await mkdtemp(join(tmpdir(), 'terminay-built-in-together-'));
 	const marker = join(dataRoot, 'late-started');
@@ -249,6 +251,7 @@ test('enabled built-ins start together, and one that fails holds up none of the 
 	}
 });
 
+// @covers extension-platform: Startup validation and lazy activation
 test("a release inventory whose tree hash is not its file list's is refused", async () => {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-built-in-inventory-'));
 	const fixture = artifact(

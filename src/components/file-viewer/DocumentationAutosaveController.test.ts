@@ -46,6 +46,7 @@ function session(
 	return { edit, save };
 }
 
+// @covers documentation-sidebar-and-editor: Documentation autosave debounce
 test('autosave stores the newest text, ignores initial normalization, and debounce-resets', async () => {
 	const timers = new FakeTimers();
 	const edits: string[] = [];
@@ -72,6 +73,7 @@ test('autosave stores the newest text, ignores initial normalization, and deboun
 	controller.dispose();
 });
 
+// @covers documentation-sidebar-and-editor: Documentation autosave debounce
 test('autosave calls edit then save with the returned draft and current disk revision', async () => {
 	const calls: string[] = [];
 	const controller = new DocumentationAutosaveController(
@@ -97,6 +99,7 @@ test('autosave calls edit then save with the returned draft and current disk rev
 	controller.dispose();
 });
 
+// @covers documentation-sidebar-and-editor: Save serialization
 test('one pipeline runs at a time and a newer pending text saves immediately after', async () => {
 	const timers = new FakeTimers();
 	let release!: () => void;
@@ -125,6 +128,7 @@ test('one pipeline runs at a time and a newer pending text saves immediately aft
 	controller.dispose();
 });
 
+// @covers documentation-sidebar-and-editor: Save serialization
 test('an older completion never marks a newer draft saved', async () => {
 	const states: DocumentationAutosaveState[] = [];
 	let finishFirst!: (value: { draftRevision: number; diskRevision: number }) => void;
@@ -250,6 +254,7 @@ test('autosave uses the real file-session edit and save operations', async () =>
 	controller.dispose();
 });
 
+// @covers documentation-sidebar-and-editor: Flush on blur, presentation change, and close
 test('flush waits for an edit made while an earlier save was in flight', async () => {
 	const timers = new FakeTimers();
 	const events: string[] = [];
@@ -280,6 +285,7 @@ test('flush waits for an edit made while an earlier save was in flight', async (
 	controller.dispose();
 });
 
+// @covers documentation-sidebar-and-editor: Flush on blur, presentation change, and close
 test('flush reports failure when the edit queued behind an in-flight save fails', async () => {
 	const timers = new FakeTimers();
 	const gates: (() => void)[] = [];

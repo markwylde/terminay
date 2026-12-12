@@ -38,6 +38,7 @@ function sourceExtension(body, { id = sourceId } = {}) {
   });
 }
 
+// @covers extension-platform: Author SDK entry shape
 test("default-exported activate(context) runs and a global Terminay singleton fails to compile", async () => {
   let activated = false;
   const harness = await createAgentExtensionHarness(defineExtension({
@@ -60,6 +61,7 @@ test("default-exported activate(context) runs and a global Terminay singleton fa
   assert.match(denied, /@ts-expect-error There is no global Terminay singleton/);
 });
 
+// @covers extension-platform: Registration is bound to declared contributions
 test("registration accepts declared ids and refuses undeclared or duplicate ids", async () => {
   const harness = await createAgentExtensionHarness(sourceExtension(() => {}), { manifest });
   assert.deepEqual(harness.registeredSourceIds(), [sourceId]);
@@ -81,6 +83,7 @@ test("registration accepts declared ids and refuses undeclared or duplicate ids"
   );
 });
 
+// @covers extension-platform: Disposable registrations and host-driven cleanup
 test("disposal aborts a running source's signal and ignores later publications", async () => {
   let captured;
   const harness = await createAgentExtensionHarness(sourceExtension((start) => { captured = start; }), { manifest });
@@ -93,6 +96,7 @@ test("disposal aborts a running source's signal and ignores later publications",
   assert.deepEqual(harness.publications().map((publication) => publication.kind), ["reset"]);
 });
 
+// @covers extension-platform: Cancellation and disposal on every long-running API
 test("a stopped source receives an aborted signal, as switching agent status off does", async () => {
   let captured;
   const harness = await createAgentExtensionHarness(sourceExtension((start) => { captured = start; }), { manifest });
@@ -120,6 +124,7 @@ test("the source receives enabled-harness changes and switched-off sessions leav
   await harness.dispose();
 });
 
+// @covers extension-platform: Public conformance test harness
 test("a non-conforming source fails bounds, harness, publication, and privacy checks", async () => {
   let captured;
   const harness = await createAgentExtensionHarness(sourceExtension((start) => { captured = start; }), { manifest });
@@ -137,6 +142,7 @@ test("a non-conforming source fails bounds, harness, publication, and privacy ch
   await harness.dispose();
 });
 
+// @covers extension-platform: Public extension API capabilities for agent extensions
 test("MCP install target results and commands are validated", async () => {
   const harness = await createAgentExtensionHarness(defineExtension({
     activate(context) {
@@ -158,6 +164,8 @@ test("MCP install target results and commands are validated", async () => {
   await harness.dispose();
 });
 
+// @covers extension-platform: Host-owned behaviours excluded from extension authorship
+// @covers extension-platform: Public extension API exclusions
 test("the public API exposes no host-owned behaviour", async () => {
   const api = await import("../dist/index.js");
   const names = Object.keys(api);
@@ -173,6 +181,7 @@ test("the public API exposes no host-owned behaviour", async () => {
   assert.equal(typeof api.defineMcpInstallTarget, "function");
 });
 
+// @covers extension-platform: Author SDK and import boundary
 test("the example package imports only the public SDK", async () => {
   const source = [
     await readFile(join(exampleRoot, "extension.js"), "utf8"),
@@ -228,6 +237,7 @@ test("readiness replaces the last report, is bounded to declared harnesses, and 
   await harness.dispose();
 });
 
+// @covers extension-platform: Terminal program status for session sources
 test("terminal program status reaches subscribers until they dispose or the source stops", async () => {
   let subscribe;
   const harness = await createAgentExtensionHarness(sourceExtension((context) => { subscribe = context.onTerminalProgramStatus; }), { manifest });
@@ -250,6 +260,7 @@ test("terminal program status reaches subscribers until they dispose or the sour
   await harness.dispose();
 });
 
+// @covers extension-platform: Terminal program status replay
 test("the harness replays terminal program status to a late subscription by the host's rules", async () => {
   let subscribe;
   const harness = await createAgentExtensionHarness(sourceExtension((context) => { subscribe = context.onTerminalProgramStatus; }), { manifest });

@@ -13,6 +13,7 @@ import {
 
 const ID = 'abc12345def67890abc12345def67890';
 
+// @covers remote-access: Configured hosted endpoints
 test('production defaults', () => {
 	assert.deepEqual({ ...PRODUCTION_HOSTED_ENDPOINTS }, {
 		appServer: 'https://app.terminay.com',
@@ -36,6 +37,7 @@ test('production defaults', () => {
 	);
 });
 
+// @covers remote-access: Configured hosted endpoints
 test('preview endpoints round-trip a session id through one wildcard label', () => {
 	const preview = parseHostedEndpoints({
 		appServer: 'https://app-pr123.dev.terminay.com',
@@ -62,6 +64,7 @@ test('preview endpoints round-trip a session id through one wildcard label', () 
 	);
 });
 
+// @covers remote-access: Hosted endpoints preserve session isolation
 test('distinct session ids produce distinct origins', () => {
 	const other = 'fff12345def67890abc12345def67890';
 	assert.notEqual(
@@ -97,6 +100,7 @@ function rejects(input, field, pattern) {
 	);
 }
 
+// @covers remote-access: Hosted endpoints preserve session isolation
 test('every isolation rule is enforced', () => {
 	const app = 'https://app.terminay.com';
 	// Placeholder count and position.

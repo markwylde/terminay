@@ -111,6 +111,7 @@ test('the remembered order interleaves servers and survives a missing tab', () =
 	)
 })
 
+// @covers workspace-and-project-tabs: Tabs of an unavailable or incompatible server stay in the strip
 test('an unusable server keeps its tabs, greyed and inert', () => {
 	const composed = composeProjectTabs([
 		source('a', 'A', [project('a', 'one')]),

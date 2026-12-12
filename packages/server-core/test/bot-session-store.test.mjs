@@ -43,6 +43,7 @@ test('a stored session holding the old turn limit still loads, without it', (t) 
 	assert.equal(loaded.id, s.id);
 	assert.equal('maxTurnMs' in loaded.snapshot, false);
 });
+// @covers terminay-bots: Session storage bounds and redaction
 test('5.5 uncounted segment from a crash is preserved; only committed updates recover', (t) => {
 	const { root, store } = setup(t);
 	const s = store.create(botId, { kind: 'chat' }, snapshot);
@@ -64,6 +65,7 @@ test('5.5 uncounted segment from a crash is preserved; only committed updates re
 		),
 	);
 });
+// @covers terminay-bots: Session storage bounds and redaction
 test('5.5 damping deadline, 256 updates, permission/status and turn boundaries commit without repeating timers', (t) => {
 	const { root, clock, store } = setup(t);
 	const s = store.create(botId, { kind: 'chat' }, snapshot);
@@ -173,6 +175,7 @@ test('opaque trigger attachment metadata survives session persistence', (t) => {
 	);
 });
 
+// @covers terminay-bots: Session transcript entries record when they happened
 test('every stored object update carries the server admission time, overriding the agent', (t) => {
 	let time = 1_764_000_000_000;
 	const { root, store } = setup(t, () => time);
@@ -348,6 +351,7 @@ function seedRecords(root, template, specs) {
 }
 const DAY = 24 * 60 * 60_000;
 const rememberOrigin = { kind: 'remember', messageId: 'a'.repeat(24) };
+// @covers terminay-bots: Session storage bounds and redaction
 test('remember sessions are retained under their own bound and never crowd out chat sessions', (t) => {
 	const { root, store: seeder } = setup(t);
 	const seed = seeder.create(botId, { kind: 'chat' }, snapshot);

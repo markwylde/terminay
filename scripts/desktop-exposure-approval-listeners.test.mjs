@@ -134,6 +134,7 @@ function requestApproval(exposure) {
 	});
 }
 
+// @covers remote-access: Host notifications survive an exposure replacement that cannot start
 test('a failed rotate keeps raising approval notifications on the live exposure', async () => {
 	const hosted = installHostedPairingHost();
 	const notifications = [];
@@ -196,6 +197,7 @@ test('a successful rotate moves approval notifications to the replacement', asyn
 	await desktop.shutdown();
 });
 
+// @covers remote-access: Host notifications survive an exposure replacement that cannot start
 test('a failed identity reset keeps raising approval notifications on the live exposure', async () => {
 	const hosted = installHostedPairingHost();
 	const notifications = [];

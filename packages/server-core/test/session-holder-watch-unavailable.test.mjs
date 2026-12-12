@@ -103,6 +103,7 @@ function writeRecord(dataRoot, generation) {
 }
 
 for (const code of ["EMFILE", "ENOSPC"]) {
+  // @covers server-runtime-and-protocol: A session holder launch does not depend on watching the holder directory
   test(`a real holder starts when fs.watch throws ${code}, on its readiness descriptor alone`, async (t) => {
     const dataRoot = dataRootFor(t);
     refuseWatch(t, code);
@@ -172,6 +173,7 @@ test("a holder whose descriptor closes before its record can be read is still fo
   assert.equal(record.generation, generation);
 });
 
+// @covers server-runtime-and-protocol: A session holder launch does not depend on watching the holder directory
 test("a holder that exits is still reported when fs.watch throws", async (t) => {
   const dataRoot = dataRootFor(t);
   refuseWatch(t, "EMFILE");
@@ -182,6 +184,7 @@ test("a holder that exits is still reported when fs.watch throws", async (t) => 
   await assert.rejects(launching, { message: "session holder exited before it was ready (exit code 3)" });
 });
 
+// @covers server-runtime-and-protocol: A session holder launch does not depend on watching the holder directory
 test("a launch abandoned while fs.watch throws fails with the caller's reason and ends its holder", async (t) => {
   const dataRoot = dataRootFor(t);
   refuseWatch(t, "ENOSPC");

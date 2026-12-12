@@ -61,6 +61,7 @@ function fakeTimers() {
   };
 }
 
+// @covers program-set-tab-titles: Programs set the title with xterm title sequences
 test("OSC 0 and OSC 2 are title signals; OSC 1 is not", () => {
   assert.deepEqual(parseTerminalSignals("\x1b]2;build watcher\x07"), [{ kind: "title", title: "build watcher" }]);
   assert.deepEqual(parseTerminalSignals("\x1b]0;deploy\x1b\\"), [{ kind: "title", title: "deploy" }]);
@@ -70,6 +71,7 @@ test("OSC 0 and OSC 2 are title signals; OSC 1 is not", () => {
   assert.deepEqual(parseTerminalSignals("\x1b]1;name\x07"), []);
 });
 
+// @covers program-set-tab-titles: Programs set the title with xterm title sequences
 test("a title sequence split across chunks is one signal, and an oversized one is none", () => {
   const parser = createTerminalSignalParser();
   assert.deepEqual(parser.push("\x1b]2;build"), []);
@@ -79,6 +81,7 @@ test("a title sequence split across chunks is one signal, and an oversized one i
   assert.deepEqual(bounded.push("\x1b]2;ok\x07"), [{ kind: "title", title: "ok" }]);
 });
 
+// @covers program-set-tab-titles: Program titles are untrusted display text
 test("a program title is reduced to bounded display text", () => {
   assert.equal(sanitiseProgramTitle("build watcher"), "build watcher");
   assert.equal(sanitiseProgramTitle("a\rb\x1bc"), "a bc");
@@ -120,6 +123,7 @@ function live(enabled = { value: true }) {
   return { store, panelId, timers, service, activity, identity, unbind, published, write, enabled, untouched, writes: () => writes };
 }
 
+// @covers program-set-tab-titles: Displayed title resolution
 test("a terminal shows its named title, else its program title, else its default name", () => {
   const { store, panelId, service, write, timers, published } = live();
   assert.equal(service.displayedTitle(panelId), "Terminal 1");
@@ -155,6 +159,7 @@ test("a terminal shows its named title, else its program title, else its default
   validateWorkspace(store.state);
 });
 
+// @covers program-set-tab-titles: A named title outranks the program
 test("clearing a name with no program title returns the default name", () => {
   const { store, panelId, service } = live();
   apply(store, { type: "panel.update", panelId, patch: { title: "api" } });
@@ -216,6 +221,7 @@ test("title sources are server-assigned, and no command sets a program title", (
   assert.equal(revision(), 2);
 });
 
+// @covers program-set-tab-titles: Program title is a live server fact
 test("a program title changes nothing in the workspace: no commit, no revision, no write", () => {
   const { store, panelId, service, write, timers, untouched } = live();
   const metadata = store.state.panels[panelId].metadataRevision ?? 0;
@@ -240,6 +246,7 @@ test("a file panel displays no live title", () => {
   assert.equal("defaultTitle" in store.state.panels["panel-file"], false);
 });
 
+// @covers program-set-tab-titles: Program title is a live server fact
 test("the title travels with a terminal moved to another project, and its old project is told it left", () => {
   const { store, panelId, service, write, published } = live();
   write("\x1b]2;claude\x07");
@@ -322,6 +329,7 @@ test("the store lets go of command outcomes older than its history", () => {
   assert.equal(create("a").ok, false);
 });
 
+// @covers program-set-tab-titles: Title publication is coalesced
 test("a burst of titles commits the first and one trailing latest", () => {
   const timers = fakeTimers();
   const commits = [];
@@ -351,6 +359,7 @@ test("a burst of titles commits the first and one trailing latest", () => {
   assert.equal(timers.live(), 0);
 });
 
+// @covers program-set-tab-titles: Title publication is coalesced
 test("a program's title sequence becomes its terminal's displayed title, at most twice a window", () => {
   const { store, panelId, timers, service, published, write, untouched } = live();
   const events = write("\x1b]2;build\x1b[31m watcher‮\x07");
@@ -611,6 +620,7 @@ test("composed server: output names the tab for every client, a client cannot, a
   });
 });
 
+// @covers program-set-tab-titles: Displayed title resolution
 test("composed server: a project-scoped connection learns only its own project's titles", async () => {
   await composed(async ({ store, ptyFactory, connect }) => {
     const owner = await connect("owner");

@@ -172,6 +172,7 @@ function assertMetadataOnly(reports, dataRoot, sessionIds) {
   }
 }
 
+// @covers local-desktop-diagnostics: Session holder lifecycle is recorded
 test("a launch, a detach, and a same-build reattach are each reported", async (t) => {
   const dataRoot = dataRootFor(t);
   const first = server(dataRoot);
@@ -306,6 +307,7 @@ test("a launch that fails is reported with its error, and an observer that throw
   assert.equal(hostile.service.getSession("s3").status, "running");
 });
 
+// @covers local-desktop-diagnostics: Session holder records stay bounded
 test("a holder signalled while attached says so, once, and its sessions are counted not listed", async (t) => {
   const dataRoot = dataRootFor(t);
   const first = server(dataRoot);
@@ -360,6 +362,7 @@ test("a connection lost without a word is an unrequested, unannounced close", as
   assert.deepEqual(first.of("session-ended"), []);
 });
 
+// @covers local-desktop-diagnostics: A holder close with no server attached is recorded by the next server
 test("a holder that closes with nobody attached is reported late by the next server, once", async (t) => {
   const dataRoot = dataRootFor(t);
   const first = server(dataRoot);
@@ -390,6 +393,7 @@ test("a holder that closes with nobody attached is reported late by the next ser
   assert.deepEqual(third.of("closed"), []);
 });
 
+// @covers local-desktop-diagnostics: A holder close with no server attached is recorded by the next server
 test("unheard closes are bounded, and the oldest are the ones dropped", async (t) => {
   const dataRoot = dataRootFor(t);
   mkdirSync(sessionHolderDirectory(dataRoot), { recursive: true, mode: 0o700 });
@@ -406,6 +410,7 @@ test("unheard closes are bounded, and the oldest are the ones dropped", async (t
   assert.deepEqual(readHolderCloseRecords(dataRoot), []);
 });
 
+// @covers local-desktop-diagnostics: Held session ends are recorded
 test("a session ending is reported with who asked for it", async (t) => {
   const dataRoot = dataRootFor(t);
   const first = server(dataRoot);
@@ -456,6 +461,7 @@ test("a session the server ends is no longer running in its terminal service", a
   assert.notEqual(first.service.getSession("closed").status, "running");
 });
 
+// @covers local-desktop-diagnostics: Held session ends are recorded
 test("a session that ended with nobody watching is reported when it is adopted", async (t) => {
   const dataRoot = dataRootFor(t);
   const first = server(dataRoot);

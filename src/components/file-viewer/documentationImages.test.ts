@@ -7,6 +7,7 @@ import {
 
 const doc = 'docs/guide/README.md';
 
+// @covers documentation-sidebar-and-editor: Project images and assets
 test('relative image sources resolve against the document folder', () => {
 	assert.equal(resolveDocumentationImagePath('a.svg', doc), 'docs/guide/a.svg');
 	assert.equal(

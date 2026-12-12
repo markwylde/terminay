@@ -50,12 +50,14 @@ test("a launcher may name a harness its package declares", () => {
   assert.equal(validateExtensionManifest(harnessManifest).ok, true);
 });
 
+// @covers extension-platform: Agent launch permission
 test("terminal launchers require agent-launch", () => {
   const result = validateExtensionManifest({ ...launcherManifest, permissions: [] });
   assert.equal(result.ok, false);
   assert.ok(result.issues.some((issue) => issue.code === "missing_permission" && /agent-launch/.test(issue.message)));
 });
 
+// @covers extension-platform: Content and styling limits for contributions
 test("a launcher icon must come from the allowlist", () => {
   const result = validateExtensionManifest({
     ...launcherManifest,
@@ -127,6 +129,7 @@ test("a declared launcher registers and resolves through the harness", async () 
   await harness.dispose();
 });
 
+// @covers extension-platform: Terminal launcher contribution and registration
 test("registering an undeclared launcher is refused", async () => {
   await assert.rejects(
     createAgentExtensionHarness(

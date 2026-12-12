@@ -206,6 +206,8 @@ test("replacing an unfinished workflow needs its id, and a stale id is refused w
   }
 });
 
+// @covers terminal-workflows: Resuming a workflow
+// @covers terminal-workflows: Terminay never runs a workflow step
 test("resume types the resume text and changes no step", async () => {
   const server = await composed();
   try {
@@ -285,6 +287,7 @@ test("a terminal that moves to another project while its launch reads the templa
   }
 });
 
+// @covers terminal-workflows: Workflow lifetime follows its session
 test("a workflow stays on a project move, ends with its terminal, and the user can remove it", async () => {
   const directory = mkdtempSync(join(tmpdir(), "terminay-workflow-composition-"));
   const server = await composed({ directory });
@@ -308,6 +311,7 @@ test("a workflow stays on a project move, ends with its terminal, and the user c
   }
 });
 
+// @covers terminal-workflows: Server-owned revisioned template state
 test("template commands are revisioned and announce only the revision", async () => {
   const server = await composed();
   try {
@@ -336,6 +340,7 @@ test("template commands are revisioned and announce only the revision", async ()
 
 // skip-workflow-steps
 
+// @covers terminal-workflows: Panel step actions use the server's step update
 test("a client skips and restores a step through update-step, and a stale expected status is refused", async () => {
   const server = await composed();
   try {
@@ -386,6 +391,7 @@ test("a step update naming a terminal outside the caller's reach, or another ser
 
 // workflow titles
 
+// @covers terminal-workflows: A workflow's title names its task
 test("a title is given on create or set later, a replacement starts without one, and the template never has one", async () => {
   const server = await composed();
   try {

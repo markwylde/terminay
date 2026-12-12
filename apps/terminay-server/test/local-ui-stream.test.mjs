@@ -3,6 +3,7 @@ import test from 'node:test';
 import { WebSocket } from 'ws';
 import { createLocalUiServer } from '../dist/index.js';
 
+// @covers server-runtime-and-protocol: Application traffic uses the framed connection protocol
 test('local UI stream authenticates upgrade and delegates to protocol core', async () => {
 	const token = 'local-stream-token-123456';
 	let accepted = 0;
@@ -71,6 +72,7 @@ test('local UI stream authenticates upgrade and delegates to protocol core', asy
 	}
 });
 
+// @covers server-runtime-and-protocol: Direct pairing URLs explain their Desktop destination
 test('direct pairing browser navigation gets a Desktop instruction page', async () => {
 	const server = createLocalUiServer({
 		serverId: 'direct-server',

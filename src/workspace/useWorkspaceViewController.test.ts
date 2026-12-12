@@ -44,6 +44,7 @@ const focus = {
 	params: { projectId: 'late', tab: { sessionId: 's' } },
 };
 
+// @covers mcp-workspace-view: A view request waits for a project on its way to the window
 test('a focus request waits for a project still on its way to the window', async () => {
 	const fake = fakeWindow();
 	setTimeout(() => fake.held.add('late'), 40);
@@ -52,6 +53,7 @@ test('a focus request waits for a project still on its way to the window', async
 	assert.equal(fake.shown(), 'late');
 });
 
+// @covers mcp-workspace-view: A view request waits for a project on its way to the window
 test('a project that never arrives is refused and the view does not move', async (t) => {
 	t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
 	const fake = fakeWindow();
@@ -69,6 +71,7 @@ test('a project that never arrives is refused and the view does not move', async
 	assert.equal(fake.shown(), undefined);
 });
 
+// @covers mcp-workspace-view: A view request waits for a project on its way to the window
 test('every wait of one operation shares the 9-second deadline', async (t) => {
 	t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
 	const fake = fakeWindow({ activates: false });
@@ -298,6 +301,7 @@ function assertRefusedAsOtherServer(outcome: Awaited<ReturnType<typeof fromServe
 	assert.match(outcome.refused.message ?? '', /another server/, op);
 }
 
+// @covers mcp-workspace-view: A window applies view requests only from the server it shows
 test("a layout request on another server's connection is refused and describes nothing", async () => {
 	const fake = desktopWindow();
 	assertRefusedAsOtherServer(await fromServerB(fake.window, { op: 'layout', params: {} }), 'layout');
@@ -422,6 +426,7 @@ test("the current server's layout request is served while the window shows Home"
 	assert.equal(result.layout.projectId, 'proj');
 });
 
+// @covers mcp-workspace-view: A window applies view requests only from the server it shows
 test('a request waiting for its project is refused once the window switches to another server', async () => {
 	const fake = fakeWindow();
 	let server = 'server-a';

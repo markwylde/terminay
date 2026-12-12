@@ -59,6 +59,7 @@ async function mcp(
 	return response;
 }
 
+// @covers workspace-dashboard: Workflows ends on its header's trailing edge
 test('Workflows ends every trailing mark on one edge, and cards end on it (#1006)', async ({
 	mainWindow,
 	userDataDir,

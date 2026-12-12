@@ -24,6 +24,7 @@ const png = (size = 16) => {
 	return bytes;
 };
 
+// @covers forge-sources: Forge item images
 test("an image request must be credential-free HTTPS on the item's origin", () => {
 	assert.equal(
 		validateForgeImageRequest(
@@ -51,6 +52,7 @@ test("an image request must be credential-free HTTPS on the item's origin", () =
 	assert.equal(validateForgeImageRequest(reference, 42).ok, false);
 });
 
+// @covers forge-sources: Forge image answers are bounded
 test('an image answer must be a bounded raster image whose bytes match its type', () => {
 	assert.equal(
 		validateForgeImage({ mediaType: 'image/png', bytes: png() }).ok,

@@ -7,6 +7,7 @@ function tracker() {
 	return { calls, badge: createAppBadgeTracker((count) => calls.push(count)) };
 }
 
+// @covers settings-shortcuts-and-desktop-integration: Application icon notification badge
 test('one window sets and clears the badge', () => {
 	const { badge, calls } = tracker();
 	badge.set(1, 3);
@@ -16,6 +17,7 @@ test('one window sets and clears the badge', () => {
 	assert.equal(badge.total(), 0);
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Application icon notification badge
 test('windows sum, and a closed window takes its count with it', () => {
 	const { badge, calls } = tracker();
 	badge.set(1, 2);

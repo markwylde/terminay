@@ -35,6 +35,7 @@ function memoryPathAdapter() {
   };
 }
 
+// @covers file-viewer: Path validation against project scope
 test("canonical project resolver rejects traversal and symlink escapes", async () => {
   const resolver = new CanonicalProjectPathResolver("/project", memoryPathAdapter());
   assert.equal(await resolver.resolve("src/main.ts", { requireFile: true }), "/project/src/main.ts");
@@ -43,6 +44,8 @@ test("canonical project resolver rejects traversal and symlink escapes", async (
   assert.equal(await resolver.resolve("new.txt", { allowMissing: true }), "/project/new.txt");
 });
 
+// @covers file-viewer: Authoritative draft revisions
+// @covers file-viewer: Shared draft session
 test("file sessions preserve drafts, detect disk conflicts, and require revisions", async () => {
   let disk = new Uint8Array([104, 101, 108, 108, 111]);
   const writes = [];

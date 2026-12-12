@@ -32,6 +32,7 @@ test("shutdown returns at the configured deadline when a service hangs", async (
   assert.equal(runtime.health().phase, "stopped");
 });
 
+// @covers server-runtime-and-protocol: Settings repository and vault as server-owned services
 test("runtime composes settings and vault metadata without creating a secret transport path", async () => {
   let state = "locked";
   const references = new Map();

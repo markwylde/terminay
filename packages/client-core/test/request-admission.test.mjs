@@ -4,6 +4,7 @@ import { RequestAdmission } from '../dist/requestAdmission.js';
 import { RequestNotSentError } from '../dist/index.js';
 
 for (const reason of ['custom', null, 123, new Error('custom')]) {
+ // @covers server-runtime-and-protocol: Client feature bursts remain bounded before transmission
  test(`admission normalizes cancellation consistently: ${String(reason)}`, async () => {
   const admission = new RequestAdmission(() => 1);
   const release = admission.acquire(1);

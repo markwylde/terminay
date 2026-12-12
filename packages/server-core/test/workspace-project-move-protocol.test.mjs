@@ -70,6 +70,8 @@ test("protocol terminal creation registers its project and session with the work
   }
 });
 
+// @covers server-owned-workspace-state: Canonical model ownership and client role
+// @covers server-owned-workspace-state: Cross-client convergence for panel changes
 test("a terminal panel created by one client converges to a second client with identical panel and session ids", async () => {
   const workspace = new WorkspaceStore(createInitialWorkspace("two-client-workspace-server"));
   const composition = createServerCoreComposition({
@@ -256,6 +258,8 @@ test("project.root.update atomically commits canonical catalog binding and works
   }
 });
 
+// @covers server-owned-workspace-state: Identity-based authority for requests
+// @covers workspace-and-project-tabs: Authorization derives from server identities
 test("project-scoped workspace queries never disclose sibling project or terminal identities", async () => {
   const workspace = new WorkspaceStore(createInitialWorkspace("scope-server"));
   const viewId = workspace.state.viewOrder[0];

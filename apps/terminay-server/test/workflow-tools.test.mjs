@@ -153,6 +153,7 @@ test("the parsers bound every field and keep the service's limits", () => {
 
 // 4.2 adapter, and 4.1 codes reaching the agent with their ids
 
+// @covers terminal-workflows: Workflow MCP tools
 test("the tools default to the calling terminal and drive a workflow through its steps", async () => {
   const { call } = service();
   failure(await call("get_workflow"), "no_workflow");
@@ -200,6 +201,7 @@ test("no_workflow reaches the agent unchanged", async () => {
   failure(await call("update_workflow_step", { step_id: "step-1", status: "done" }), "no_workflow");
 });
 
+// @covers terminal-workflows: Workflow tools for chats
 test("a chat must name a terminal; naming one within reach works", async () => {
   const { call } = service();
   const chat = context({ terminalSessionId: "chat:c1", projectId: "project-a", chat: { chatId: "c1" } });
@@ -218,6 +220,7 @@ test("get_workflow is Read terminals; create and update are Full terminal manage
   assert.equal(CONTROL_PERMISSION_GROUPS.update_workflow_step, "terminalsManage");
 });
 
+// @covers terminal-workflows: Workflow tools for chats
 test("a project chat is offered the workflow tools, which need no calling terminal", async () => {
   const tools = ["get_workflow", "create_workflow", "update_workflow_step", "show_window"];
   const report = (workflows) =>
@@ -301,6 +304,7 @@ test("a 56 KiB workflow of prose or of escapes travels in full, and 56 KiB + 1 b
   });
 });
 
+// @covers terminal-workflows: Workflow errors reach the agent intact
 test("a workflow refusal reaches the agent through stdio with its code and id", async () => {
   await withStdio(async (client) => {
     const none = await client.callTool({ name: "get_workflow", arguments: {} });
@@ -342,6 +346,7 @@ test("the template parsers bound their fields and keep template_id apart from in
   assert.equal(parseCreateWorkflow({ template_id: "tpl-1", name: "Flow" }).ok, false);
 });
 
+// @covers terminal-workflows: Workflow template MCP tools
 test("an agent creates, reads, updates, lists, and deletes a template, which never touches a terminal", async () => {
   const { call, templates, typed, store } = service();
   const created = await call("create_workflow_template", {
@@ -389,6 +394,7 @@ test("an agent creates, reads, updates, lists, and deletes a template, which nev
   assert.deepEqual((await templates.load()).categories, ["Quality"]);
 });
 
+// @covers terminal-workflows: Workflow template MCP tools
 test("an unknown template id is template_not_found and creates nothing", async () => {
   const { call, templates } = service();
   for (const [op, params] of [
@@ -409,6 +415,7 @@ test("an invalid template is bad_request and nothing is saved", async () => {
   assert.deepEqual((await templates.load()).templates, []);
 });
 
+// @covers terminal-workflows: Template changes over MCP share the Settings path
 test("an update retries over a concurrent edit and keeps both", async () => {
   let interfere;
   const { call, templates } = service({ beforeCommand: async () => { await interfere?.(); } });
@@ -438,6 +445,7 @@ test("an update of a template deleted meanwhile does not re-create it", async ()
   assert.deepEqual((await templates.load()).templates, []);
 });
 
+// @covers terminal-workflows: Templates and workflows are distinct on the MCP surface
 test("create_workflow copies a template into the terminal and types nothing", async () => {
   const { call, typed, templates } = service();
   const template = (await call("create_workflow_template", { name: "Review", opening_prompt: "Go.", steps: templateSteps })).template;
@@ -603,6 +611,7 @@ test("a title is parsed as one bounded line, and set_workflow_title needs the wo
   assert.equal(CONTROL_PERMISSION_GROUPS.set_workflow_title, "terminalsManage");
 });
 
+// @covers terminal-workflows: Agents are asked to title a workflow
 test("every result asks for a title while an unfinished workflow has none, in fixed words", async () => {
   const { call } = service();
   const created = await call("create_workflow", { name: "Flow <x>", steps });

@@ -164,6 +164,7 @@ test('rejects paths, symlinked payloads, mismatched legacy fields, and missing n
   await rejects(verifyUpdateMetadata({ metadataPath, assetsDir: dir, expectedFiles: ['terminay-desktop-main-mac.zip'] }), /must be a regular file/u)
 })
 
+// @covers settings-shortcuts-and-desktop-integration: Updates declare the oldest system they run on
 test('macOS metadata declares its Darwin floor, and the verifier requires it when asked', async (t) => {
   const { dir, metadataPath } = await fixture(t)
   const text = await readFile(metadataPath, 'utf8')
@@ -274,6 +275,7 @@ test('the version script fails when the published build of its track is ahead', 
   await assert.rejects(execFileAsync(process.execPath, [script, '--track', 'beta', '--notes-out', join(dir, 'beta.md')], { cwd: dir }), /Invalid track/u)
 })
 
+// @covers server-runtime-and-protocol: Prerelease jobs retain the version plan through retries
 test('desktop retries retain the planned release base when stable tags change', async (t) => {
   const script = resolve('scripts/prerelease-version.mjs')
   for (const initialTag of ['v6.9.0', null]) {
@@ -302,6 +304,7 @@ test('desktop retries retain the planned release base when stable tags change', 
   }
 })
 
+// @covers server-runtime-and-protocol: Prerelease jobs retain the version plan through retries
 test('desktop jobs receive the original release base and keep the planned version check', async () => {
   const workflow = await readFile(resolve('.github/workflows/main-prerelease.yml'), 'utf8')
   assert.match(workflow, /base_tag: \$\{\{ steps\.version\.outputs\.base_tag \}\}/u)
@@ -338,6 +341,7 @@ test("the Windows update probe's next version is one commit later on a prereleas
     assert.throws(() => nextUpdateProbeVersion(version), /Not a stable, nightly or canary version/u)
 })
 
+// @covers server-runtime-and-protocol: Windows update-test packaging preserves build diagnostics
 test('Windows update-test packaging reports failures and prints only the version on success', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'terminay-update-probe-build-'))
   t.after(() => rm(dir, { recursive: true, force: true }))

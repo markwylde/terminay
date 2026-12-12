@@ -232,6 +232,7 @@ function harness({
 	};
 }
 
+// @covers built-in-extensions: GitHub status refresh is bounded
 test('one refresh is one GraphQL request for every branched worktree', async () => {
 	const h = harness({
 		contexts: [
@@ -330,6 +331,7 @@ test('unchanged properties are not published again', async () => {
 	assert.equal(h.published.length, count);
 });
 
+// @covers built-in-extensions: GitHub status refresh is bounded
 test('an inactive project refreshes every 45 s and an active one every 10 s', async () => {
 	const h = harness();
 	await flush();
@@ -357,6 +359,7 @@ test('a context change refreshes at once', async () => {
 	assert.equal(h.github.calls.length, 2);
 });
 
+// @covers built-in-extensions: GitHub status refresh is bounded
 test('a cancelled context schedules nothing more', async () => {
 	const h = harness();
 	await flush();
@@ -455,6 +458,7 @@ test('a server without per-state totals is asked again without them', async () =
 	assert.equal(github.calls.length, 3, 'the leaner query is remembered');
 });
 
+// @covers built-in-extensions: GitHub extension detects GitHub repositories
 test('a non-GitHub repository publishes and requests nothing', async () => {
 	const h = harness({ isGitHub: false });
 	await flush();
@@ -463,6 +467,7 @@ test('a non-GitHub repository publishes and requests nothing', async () => {
 	assert.deepEqual(h.clock.pending(), []);
 });
 
+// @covers built-in-extensions: GitHub credentials come from the environment, gh, or sign-in
 test('no credential requests GitHub sign-in once and waits', async () => {
 	const h = harness({ cliToken: null });
 	await flush();

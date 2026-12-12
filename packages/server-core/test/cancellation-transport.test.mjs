@@ -59,6 +59,7 @@ async function closeConnection(connection) {
 	await connection.serverTask.catch(() => undefined);
 }
 
+// @covers server-runtime-and-protocol: Query cancellation reaches the server
 test("cancel aborts only the matching in-flight query and returns a bounded result", async () => {
 	const signals = startedSignals();
 	const aborted = new Map();

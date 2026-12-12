@@ -53,6 +53,7 @@ test('terminal switcher leaves repeated and extended-modifier chords alone', () 
   assert.equal(getTerminalSwitcherDirection(shortcut({ key: 'Escape' })), null)
 })
 
+// @covers workspace-and-project-tabs: Keyboard terminal switcher chord
 test('Desktop on Windows and Linux switches with Ctrl+Tab; macOS and browsers with Alt+Tab', () => {
   assert.equal(terminalSwitcherModifier({ isDesktop: true, platform: 'Win32' }), 'ctrl')
   assert.equal(terminalSwitcherModifier({ isDesktop: true, platform: 'Linux x86_64' }), 'ctrl')

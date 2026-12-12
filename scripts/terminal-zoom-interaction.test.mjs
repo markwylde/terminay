@@ -23,6 +23,7 @@ test.after(async () => {
   await rm(outputDirectory, { recursive: true, force: true })
 })
 
+// @covers terminal-workspace: Terminal zoom scope
 test('terminal zoom applies finite positive and negative presentation deltas', () => {
   assert.equal(resolveTerminalZoomedFontSize(13, 2), 15)
   assert.equal(resolveTerminalZoomedFontSize(13, -2), 11)

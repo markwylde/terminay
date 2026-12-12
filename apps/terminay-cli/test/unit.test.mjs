@@ -31,6 +31,7 @@ const configuration = {
 	uiBundle: '/opt/terminay/current/ui',
 };
 
+// @covers daemon-cli: Service unit and configuration
 test('the system unit is the runbook unit, hardened, and started from current', () => {
 	const unit = renderUnit({
 		sharedTmpSafe: true,
@@ -140,6 +141,8 @@ function olderUnit(scope = 'system') {
 	}).replace(/^(OOM|Delegate|CPUWeight).*\n/gmu, '');
 }
 
+// @covers daemon-cli: Service unit isolates the server from its terminals
+// @covers server-resource-isolation: Terminal processes killed for memory leave the server running
 test('a unit keeps the server apart from its terminals, and a user unit does not lower its score', () => {
 	const system = renderUnit({
 		sharedTmpSafe: true,
@@ -159,6 +162,7 @@ test('a unit keeps the server apart from its terminals, and a user unit does not
 		assert.equal(user.split('\n').filter((entry) => entry === line).length, 1, line);
 });
 
+// @covers daemon-cli: Upgrade adds missing isolation directives and keeps an operator's own
 test('an older unit gains each missing isolation directive once, and an operator value stands', () => {
 	const older = olderUnit();
 	assert.doesNotMatch(older, /^OOMPolicy=/mu);
@@ -268,6 +272,7 @@ test('a direct origin is omitted rather than left empty when it is not set', () 
 	assert.doesNotMatch(environment, /TERMINAY_DIRECT_ORIGIN/u);
 });
 
+// @covers daemon-cli: Service unit and configuration
 test('no secret is ever written to the environment file or the unit', () => {
 	const environment = renderEnvironmentFile(configuration);
 	const unit = renderUnit({
@@ -320,6 +325,7 @@ test('comments and blank lines are ignored when parsing', () => {
 	assert.deepEqual({ ...values }, { A: '1', B: 'two words' });
 });
 
+// @covers daemon-cli: The service environment names the renderer directory the server reads
 test('the environment names both UI variables with one value', () => {
 	const values = parseEnvironmentFile(renderEnvironmentFile(configuration));
 	// Two settings that share a value: the local HTTP UI reads one, the archive

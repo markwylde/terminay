@@ -100,6 +100,7 @@ function untrackedColumn(markup) {
 	return markup.slice(start, end);
 }
 
+// @covers workspace-dashboard: Untracked column
 test('the Untracked column starts collapsed and still names its count', () => {
 	const markup = render({});
 	const column = untrackedColumn(markup);
@@ -175,6 +176,7 @@ test('the note names what needs the reader as a link', () => {
 	assert.match(markup, /class="tds-hd-alert"[^>]*data-terminay-dashboard-alert="attention"[^>]*>1 needs you</);
 });
 
+// @covers workspace-dashboard: Board grouping by project
 test('Display groups by project on the Board only', () => {
 	const board = renderToStaticMarkup(
 		React.createElement(

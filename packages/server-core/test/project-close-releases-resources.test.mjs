@@ -96,6 +96,7 @@ async function composedServer(t, { released = [] } = {}) {
   return { fixture, workspace, runner, watcher, timers, git, adapter, pty, client };
 }
 
+// @covers server-owned-workspace-state: Closing a project releases its server-held resources
 test("closing a project kills its terminals and stops all Git for it", async (t) => {
   const server = await composedServer(t);
   for (let index = 0; index < TERMINALS; index += 1)
@@ -124,6 +125,7 @@ test("closing a project kills its terminals and stops all Git for it", async (t)
   assert.deepEqual(server.timers.pending(), [], "Git is left armed for a closed project");
 });
 
+// @covers server-owned-workspace-state: Closing a project releases its server-held resources
 test("closing a project with no terminals still releases its resources", async (t) => {
   const released = [];
   const server = await composedServer(t, { released });
@@ -150,6 +152,7 @@ test("a Git request for a closed project is refused and binds nothing", async (t
   assert.deepEqual(server.runner.calls, []);
 });
 
+// @covers server-owned-workspace-state: Closing a project releases its server-held resources
 test("moving a project to another view releases nothing", async (t) => {
   const released = [];
   const server = await composedServer(t, { released });

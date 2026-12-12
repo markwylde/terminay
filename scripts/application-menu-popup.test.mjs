@@ -17,6 +17,7 @@ function key(type, keyName, modifiers = {}) {
 	};
 }
 
+// @covers settings-shortcuts-and-desktop-integration: Windows title-bar menu button
 test('Alt pressed and released alone opens the menu', () => {
 	const bareAlt = createBareAltTracker();
 	assert.equal(bareAlt(key('keyDown', 'Alt')), false);
@@ -31,6 +32,7 @@ test('holding Alt repeats its keyDown and still opens the menu once', () => {
 	assert.equal(bareAlt(key('keyUp', 'Alt')), false);
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Windows title-bar menu button
 test('an Alt chord, such as Alt+B for a shell, is not a menu request', () => {
 	const bareAlt = createBareAltTracker();
 	bareAlt(key('keyDown', 'Alt'));
@@ -51,6 +53,7 @@ test('Alt held then Escape, or with another modifier, opens nothing', () => {
 	assert.equal(withControl(key('keyUp', 'Alt', { control: true })), false);
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Windows title-bar menu button
 test('only a Windows project window opens the menu as a dropdown', () => {
 	assert.equal(opensApplicationMenuPopup('win32', true), true);
 	assert.equal(opensApplicationMenuPopup('win32', false), false);

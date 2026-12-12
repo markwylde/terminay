@@ -14,6 +14,7 @@ const directive = (policy: string, name: string): string | undefined =>
 		.map((part) => part.trim())
 		.find((part) => part.startsWith(`${name} `));
 
+// @covers terminal-app-windows: View network policy by source
 test('an agent-authored view may load from and connect to any https origin', () => {
 	const policy = viewContentSecurityPolicy({ kind: 'agent' });
 	assert.equal(directive(policy, 'default-src'), "default-src 'none'");
@@ -28,6 +29,7 @@ test('an agent-authored view may load from and connect to any https origin', () 
 	);
 });
 
+// @covers terminal-app-windows: View network policy by source
 test('an MCP App with declared domains gets exactly those origins', () => {
 	const policy = viewContentSecurityPolicy(
 		{ kind: 'mcp-app' },
@@ -97,6 +99,7 @@ test('an existing doctype stays first so the view is not in quirks mode', () => 
 	assert.equal(built.html.match(/<!doctype/giu)?.length, 1);
 });
 
+// @covers terminal-app-windows: Agent-authored views need no protocol code
 test('an agent-authored view gets the bootstrap before its own content', () => {
 	const built = buildViewDocument({ html: '<h1>Hello world</h1>', source: { kind: 'agent' } });
 	const bootstrap = built.html.indexOf("'terminay'");

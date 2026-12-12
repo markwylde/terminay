@@ -54,6 +54,7 @@ test('file viewer keeps reloading after repeated atomic saves', async ({ createW
   await expect(mainWindow.locator('.file-preview-markdown')).toContainText('version 3')
 })
 
+// @covers file-viewer: Conflict resolution actions
 test('dirty file edits stay local until saved even after an external write', async ({ appHarness, createWorkspace, mainWindow }) => {
   const workspace = await createWorkspace({
     name: 'file-conflict',
@@ -101,6 +102,7 @@ test('dirty file edits stay local until saved even after an external write', asy
   await expect.poll(() => workspace.readText('conflict.txt')).toBe('local draft\n')
 })
 
+// @covers file-viewer: Performant text engine behaviour
 test('large text files use bounded ranged editing in performant mode', async ({
   createWorkspace,
   mainWindow,

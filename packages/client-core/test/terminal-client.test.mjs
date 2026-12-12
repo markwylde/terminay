@@ -211,6 +211,7 @@ test('a remounted blank emulator forces position-zero recovery despite a reconne
 	await fresh.detach();
 });
 
+// @covers terminal-workspace: Subscription established before attach
 test('subscription is live before attach so output emitted during the command handoff is retained', async () => {
 	const listeners = new Set();
 	const transport = {
@@ -260,6 +261,7 @@ test('subscription is live before attach so output emitted during the command ha
 	await attachment.detach();
 });
 
+// @covers terminal-workspace: Client terminal command surface
 test('TerminayTerminalClient creates a server-owned terminal session', async () => {
 	const transport = fakeTransport();
 	transport.command = async (operation, payload) => {
@@ -388,6 +390,7 @@ test('TerminayTerminalClient reads live cwd without mutating spawn metadata', as
 	]);
 });
 
+// @covers terminal-workspace: Client terminal command surface
 test('TerminayTerminalClient ignores live terminal events that cross the identity boundary', async () => {
 	const transport = fakeTransport();
 	const client = new TerminayTerminalClient(transport);

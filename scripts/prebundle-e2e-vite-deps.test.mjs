@@ -17,6 +17,7 @@ async function optimizer(root) {
   return directory;
 }
 
+// @covers pull-request-ci: Warm browser-fixture dependency cache
 test('a restored committed optimizer is validated and absolute roots separate cache identities', async () => {
   const root = await mkdtemp(join(tmpdir(), 'terminay-vite-cache-test-'));
   try {

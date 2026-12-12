@@ -104,6 +104,7 @@ test("git config parsing yields remotes and branch upstreams", () => {
   assert.deepEqual([...remoteHosts([{ url: "git@git.example.net:o/r.git" }, { url: "https://Other.Example/o/r" }])], ["git.example.net", "other.example"]);
 });
 
+// @covers extension-platform: Host-issued repository context
 test("a project's first listing issues a context to running sources, and only real changes re-issue it", async () => {
   const { insights, hosts } = service();
   // Reconciling is serialised: this settles after the one attaching started.
@@ -171,6 +172,7 @@ test("closed projects are cancelled on the next listing", async () => {
   assert.equal(insights.signInFor("p1"), undefined);
 });
 
+// @covers extension-platform: Sign-in requests and per-origin credentials
 test("a sign-in request prompts every project on that host once, and Yes stores the token in the vault", async () => {
   const { insights, hosts, vault } = service();
   await insights.observeListing(listing("p1"));

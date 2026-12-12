@@ -25,6 +25,7 @@ async function harnessIn(t) {
 	return { harness, home };
 }
 
+// @covers builtin-agents-extension: Built-in MCP install targets
 test('each target installs, detects, and removes exactly the host-supplied command', async (t) => {
 	const { harness, home } = await harnessIn(t);
 	const paths = {
@@ -66,6 +67,7 @@ test('each target installs, detects, and removes exactly the host-supplied comma
 	}
 });
 
+// @covers mcp-server: Terminay-owned registration entry
 test('the Claude Code target writes the host command and nothing else', async (t) => {
 	const { harness, home } = await harnessIn(t);
 	await harness.mcpInstall(target('claude-code'));
@@ -73,6 +75,7 @@ test('the Claude Code target writes the host command and nothing else', async (t
 	assert.deepEqual(config.mcpServers.terminay, fixtureMcpServerCommand);
 });
 
+// @covers builtin-agents-extension: Built-in MCP install targets
 test('targets work while every harness is switched off', async (t) => {
 	const { harness } = await harnessIn(t);
 	await harness.start(undefined, { enabledHarnesses: [] });

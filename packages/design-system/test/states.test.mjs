@@ -13,6 +13,7 @@ test('the lost strip says since when and that it is reconnecting', () => {
 	assert.doesNotMatch(markup, /<button/u, 'no action is drawn when none helps');
 });
 
+// @covers design-system: The lost strip can add a detail, and a clock time is written one way
 test('the lost strip adds why the last try failed, and offers Try now', () => {
 	const markup = renderToStaticMarkup(
 		createElement(LostStrip, { since: '12:04', detail: 'The server did not answer.', onRetry: () => {} }),

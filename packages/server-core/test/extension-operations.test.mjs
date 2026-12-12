@@ -27,6 +27,7 @@ test("fixed extension operations expose bounded catalogue and preview DTOs", asy
   assert.equal(preview.exactVersion, "1.2.3"); assert.equal(preview.extensionId, "dev.example.fixture"); assert.deepEqual(preview.permissions, ["network"]); assert.equal(preview.trustedCodeWarning, "trusted code");
 });
 
+// @covers extension-platform: Uploaded package labelling
 test("package-file preview is binary, permission-bound, and visibly unverified", async () => {
   const handlers = createExtensionOperationHandlers({ installer: installer(), authorityLabel: "Remote Terminay" });
   await assert.rejects(handlers.commands["extensions.preview-package-file"](command("extensions.preview-package-file", { filename: "fixture.tgz" }, 0, [])), (error) => error.code === "forbidden");
@@ -35,6 +36,7 @@ test("package-file preview is binary, permission-bound, and visibly unverified",
   assert.equal(result.result.source, "uploaded"); assert.equal(result.result.filename, "fixture.tgz"); assert.equal(result.result.official, false);
 });
 
+// @covers extension-platform: Transport-bound server permissions
 test("extension operations enforce transport permissions and optimistic revisions", async () => {
   const events = []; const audits = []; const fixture = installer();
   const handlers = createExtensionOperationHandlers({ installer: fixture, authorityLabel: "This server", onChanged: (event) => events.push(event), audit: (event) => audits.push(event) });
@@ -46,6 +48,7 @@ test("extension operations enforce transport permissions and optimistic revision
   assert.deepEqual(replay, result); assert.deepEqual(events, [{ revision: 1 }]); assert.equal(audits.length, 1); assert.equal(audits[0].clientId, "client");
 });
 
+// @covers extension-platform: Merged catalogue and installed records
 test("Settings receives one merged built-in override entry and reflects disablement and reversion", async () => {
   const extensionId = "com.terminay.builtin-agents";
   const manifest = { displayName: "Codex", id: extensionId };
@@ -72,6 +75,7 @@ test("Settings receives one merged built-in override entry and reflects disablem
   assert.equal(after.extensions[0].activeVersion, "1.0.0"); assert.equal(after.extensions[0].origin, "built-in"); assert.equal(after.extensions[0].override, false);
 });
 
+// @covers extension-platform: Activation is required for successful installation
 test("enabled records without a running host are pending, and a failed hot activation is explicit", async () => {
   const extensionId = "dev.example.reconciled";
   const manifest = { displayName: "Reconciled", id: extensionId };

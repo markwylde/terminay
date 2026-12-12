@@ -15,6 +15,7 @@ const ATTACHMENT = 'https://git.example.net/acme/app/attachments/943b';
 const render = (text: string, images?: Map<string, string | null>) =>
 	renderForgeMarkdown(text, repository, images);
 
+// @covers pull-requests-and-issues: Item body and comments are Markdown
 test('Markdown renders as headings, emphasis, lists, code, and tables', () => {
 	const html = render(
 		'## Steps\n\n**Issues** and ~~old~~\n\n- one\n- `two`\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n```\ncode\n```',
@@ -37,6 +38,7 @@ test('a script, a style, and other tags never reach the markup; their text does'
 	assert.match(html, /ok inline/u);
 });
 
+// @covers pull-requests-and-issues: Item body and comments are Markdown
 test('an HTML comment is hidden', () => {
 	const html = render(
 		'<!-- Describe the bug -->\nThe bug.\n\nInline <!-- note --> end',
@@ -45,6 +47,7 @@ test('an HTML comment is hidden', () => {
 	assert.match(html, /The bug\./u);
 });
 
+// @covers pull-requests-and-issues: Links in an item body
 test('a javascript: or http: link is text, a relative link resolves against the repository', () => {
 	const html = render(
 		'[click](javascript:alert(1)) [plain](http://plain.example/) [log.zip](attachments/7c1) https://example.com/x',
@@ -61,6 +64,7 @@ test('a javascript: or http: link is text, a relative link resolves against the 
 	);
 });
 
+// @covers pull-requests-and-issues: Image size from the tag
 test('a Gitea attachment tag shows the loaded image at its whole-number size, or says why not', () => {
 	const tag =
 		'<img width="1648" height="100%;x" alt="shot.png" src="attachments/943b">';
@@ -88,6 +92,7 @@ test('a Gitea attachment tag shows the loaded image at its whole-number size, or
 	);
 });
 
+// @covers pull-requests-and-issues: Item body and comments are Markdown
 test('a tag wrapped around an image keeps only the image, and Markdown after an image line still renders', () => {
 	const body =
 		'<p align="center"><img src="attachments/9f" alt="logo"></p>\n**Expected**';
@@ -100,6 +105,7 @@ test('a tag wrapped around an image keeps only the image, and Markdown after an 
 	]);
 });
 
+// @covers pull-requests-and-issues: Images in an item body
 test('an image on another origin is a link and is never loaded', () => {
 	const body =
 		'![chart](https://images.example.org/c.png) ![local](/acme/app/attachments/c0)';
@@ -142,6 +148,7 @@ test('tags written as code inside an HTML block stay code and load nothing', () 
 	assert.match(html, /Repro/u);
 });
 
+// @covers pull-requests-and-issues: Images in an item body
 test('an image that could not be loaded links to where it lives', () => {
 	const html = render('![CI](/acme/app/actions/badge.svg)', new Map([[canonicalForgeUrl('https://git.example.net/acme/app/actions/badge.svg'), null]]));
 	assert.match(html, /<a href="https:\/\/git.example.net\/acme\/app\/actions\/badge.svg" class="forge-md__image-note"[^>]*>Image unavailable: CI<\/a>/u);

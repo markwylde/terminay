@@ -40,6 +40,7 @@ test('canonical workspace remains outside privileged diagnostics and Electron AP
 	);
 });
 
+// @covers local-desktop-diagnostics: Diagnostic ownership stays in Desktop main
 test('renderer diagnostics stay local and legacy privileged bridges remain absent', async () => {
 	const [main, declarations, diagnostics] = await Promise.all([
 		readFile('electron/main.ts', 'utf8'),

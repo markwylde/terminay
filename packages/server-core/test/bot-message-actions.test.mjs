@@ -30,6 +30,7 @@ const typed = (extra = {}) => ({
 	...extra,
 });
 
+// @covers bot-message-log: Terminay actions in the message log
 test('an action is a bot row with activity and survives reload', (t) => {
 	const { root, store } = setup(t);
 	const row = store.recordActivity(bot, exec, typed());
@@ -49,6 +50,7 @@ test('an action is a bot row with activity and survives reload', (t) => {
 	);
 });
 
+// @covers bot-message-log: Folding repeated actions
 test('identical consecutive actions fold in place; anything different does not', (t) => {
 	const { store } = setup(t);
 	const first = store.recordActivity(bot, exec, typed());
@@ -113,6 +115,7 @@ test('actions cannot be edited or deleted, and clear removes them', (t) => {
 	assert.equal(store.count(bot), 0);
 });
 
+// @covers bot-message-log: Action entries are not posts
 test('actions never become unacknowledged posts', (t) => {
 	const { store } = setup(t);
 	store.recordActivity(bot, exec, typed());
@@ -176,6 +179,7 @@ test('text and reason are cut on UTF-8 boundaries', (t) => {
 	);
 });
 
+// @covers bot-message-log: Action entry storage
 test('the oldest actions go past the cap, never a message, and posting stays allowed', (t) => {
 	const { root, store } = setup(t);
 	store.post(bot, 'user', 'Keep me', null, 'keep');
@@ -217,6 +221,7 @@ test('stored activity on a user row is refused at load', (t) => {
 	assert.ok(loaded.list(bot).items.every((m) => m.activity === undefined));
 });
 
+// @covers bot-message-log: Action entry content
 test('wording: past tense when done, "Couldn\'t" when failed, quoting only what was asked', () => {
 	assert.equal(
 		describeBotAction('create_project', { name: 'api' }, 'done'),

@@ -64,6 +64,7 @@ async function setup() {
   return { activity, clock, composition, notifications, published, setTracked };
 }
 
+// @covers terminal-activity-signals: Untracked terminals
 test("an untracked terminal's bell publishes nothing for the header, the badge, or push", async (t) => {
   const { activity, clock, composition, published, setTracked } = await setup();
   t.after(() => composition.shutdown());
@@ -73,6 +74,7 @@ test("an untracked terminal's bell publishes nothing for the header, the badge, 
   assert.deepEqual(published(), []);
 });
 
+// @covers terminal-activity-signals: Untracked terminals
 test("untracking a terminal withdraws its notification, and re-tracking does not replay it", async (t) => {
   const { activity, clock, composition, notifications, published, setTracked } = await setup();
   t.after(() => composition.shutdown());

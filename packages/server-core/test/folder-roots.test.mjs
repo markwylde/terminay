@@ -44,6 +44,7 @@ async function fixture(run) {
 }
 const refuses = (promise, code) => assert.rejects(promise, (error) => error instanceof FolderRootError && error.code === code);
 
+// @covers project-folders: A folder has a root chosen by the server
 test("a linked folder resolves to its registered worktree, and other folders to the project root", async () => {
   await fixture(async ({ resolver, paths, linked, plain, general }) => {
     assert.deepEqual(await resolver.resolve("project-a", linked), { projectId: "project-a", folderId: linked, root: paths.worktree, worktree: true });
@@ -52,6 +53,7 @@ test("a linked folder resolves to its registered worktree, and other folders to 
   });
 });
 
+// @covers project-folders: A folder has a root chosen by the server
 test("a folder of another project, or one that does not exist, is refused before the listing is read", async () => {
   await fixture(async ({ resolver, listing, linked, general }) => {
     await refuses(resolver.resolve("project-b", linked), "folder_outside_project");

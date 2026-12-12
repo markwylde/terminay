@@ -25,6 +25,7 @@ function backend({ available = true, stored = new Map(), fail = false } = {}) {
   };
 }
 
+// @covers connections-and-client-hosts: Desktop connection persistence
 test("secure credential store round-trips through the OS backend and deletes by profile identity", async () => {
   const native = backend();
   const store = new SecureCredentialStore(native);

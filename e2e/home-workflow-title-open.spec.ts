@@ -51,6 +51,7 @@ async function mcp(page: Page, userDataDir: string, panel: Locator, op: string, 
 	expect(response.ok, JSON.stringify(response)).toBe(true);
 }
 
+// @covers workspace-dashboard: Opening a workflow's terminal
 test('A workflow column has no Open button: its full-width heading opens the terminal by mouse and keyboard', async ({
 	mainWindow,
 	userDataDir,

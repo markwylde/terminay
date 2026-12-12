@@ -198,6 +198,7 @@ test('a setting added to SETTING_AUTHORITY later is unreachable until the allow-
 	}
 });
 
+// @covers mcp-app-control: Settings tools
 test('get_settings returns the reachable settings and never a credential or secret reference', async () => {
 	const f = await fixture();
 	const result = await f.call('get_settings');
@@ -241,6 +242,7 @@ test('update_settings changes scrollback through settings.update, as the MCP pri
 	assert.ok(f.principals.every((principal) => principal === 'system:mcp'));
 });
 
+// @covers mcp-app-control: Settings tools
 test('update_settings refuses the MCP policy and the Enable switch, naming them', async () => {
 	const f = await fixture();
 	for (const path of [
@@ -266,6 +268,7 @@ test('update_settings refuses the MCP policy and the Enable switch, naming them'
 	assert.equal(f.settings.revision, 3);
 });
 
+// @covers mcp-app-control: Settings tools
 test('a batch with one bad setting is refused whole, naming it, and scrollback is unchanged', async () => {
 	const f = await fixture();
 	const outcome = await f.call('update_settings', {
@@ -369,6 +372,7 @@ test("update_settings' approval shows each setting's current and requested value
 	);
 });
 
+// @covers mcp-app-control: Shell profile tools
 test('save_shell_profile adds a profile as the Settings > Shell editor does', async () => {
 	const f = await fixture();
 	const saved = await f.call('save_shell_profile', {
@@ -421,6 +425,7 @@ test('save_shell_profile adds a profile as the Settings > Shell editor does', as
 	);
 });
 
+// @covers mcp-app-control: Shell profile tools
 test('save_shell_profile refuses a profile outside the bounds and saves nothing', async () => {
 	const f = await fixture();
 	const before = f.settings.revision;

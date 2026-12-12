@@ -49,6 +49,7 @@ test('standalone exposure hosts serialize the full refresh through relay registr
 	assert.match(host, /await registerPairing\(currentHandoff\)/u);
 });
 
+// @covers remote-access: One live connection per device
 test('one device holds one live peer, and a rejoin retires the peer it replaces', async () => {
 	const order = [];
 	const registry = new HostedLivePeerRegistry();
@@ -110,6 +111,7 @@ test('closing the host releases every live peer exactly once', async () => {
 	assert.equal(closed.length, 3, 'a second close is a no-op');
 });
 
+// @covers remote-access: Explicit generation liveness signals
 test('a required lane hangs up only after it has actually opened', () => {
 	assert.deepEqual([...REQUIRED_LANES].sort(), [
 		'application',
@@ -346,6 +348,7 @@ test('a window id is a bounded identifier or it is refused', () => {
 		assert.equal(readWindowId(invalid), null);
 });
 
+// @covers remote-access: Recovery scope and revocation
 test('revoking a device tells every pairing host, and a failing one cannot mask it', async () => {
 	const { createServerRemoteExposure } = await import(
 		'../dist/remote/serverExposure.js'

@@ -113,6 +113,7 @@ test('Desktop mapper keeps stream events payload-free and namespaced', () => {
 	assert.equal('stallIgnored' in mapped.fields, false);
 });
 
+// @covers remote-access: Desktop and server expose transport-path diagnostics
 test('Desktop candidate-pair diagnostics keep route classes and omit addresses and ports', () => {
 	const mapped = hostedPairingDiagnosticEvent({
 		type: 'candidate-pair',
@@ -193,6 +194,8 @@ test('standalone logger writes JSON lines to stderr without pairing URLs', async
 	}
 });
 
+// @covers remote-access: Metadata-only diagnostics
+// @covers server-runtime-and-protocol: Standalone configuration and diagnostics
 test('server connection logger records why each connection ended, by route, and nothing else', async () => {
 	const lines = [];
 	const original = process.stderr.write;
@@ -278,6 +281,7 @@ test('server traffic logger records bytes per kind with totals and nothing else'
 	}
 });
 
+// @covers remote-access: Desktop and server expose transport-path diagnostics
 test('standalone candidate-pair logs preserve route classes and omit addresses and ports', async () => {
 	const stats = new Map([
 		['transport', { type: 'transport', selectedCandidatePairId: 'pair' }],

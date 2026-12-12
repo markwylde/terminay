@@ -34,6 +34,7 @@ test('standalone pairing handoff uses the remote client bootstrap contract', () 
 	return exposure.shutdown();
 });
 
+// @covers remote-access: Pairing credential security invariants
 test('hosted compact pairing URL keeps the QR secret in the fragment', async () => {
 	const { deriveHostedPairingSecrets } = await import('../dist/remote/hostedPairingSecrets.js');
 	const exposure = createServerRemoteExposure({
@@ -63,6 +64,7 @@ test('hosted compact pairing URL keeps the QR secret in the fragment', async () 
 	return exposure.shutdown();
 });
 
+// @covers remote-access: Pairing room lifecycle and QR rotation
 test('hosted pairing rotation keeps exposure and reconnect availability longer than the QR', async () => {
 	const { deriveHostedPairingSecrets } = await import('../dist/remote/hostedPairingSecrets.js');
 	const now = Date.now();
@@ -100,6 +102,7 @@ test('hosted session ids come from the stable session hostname', async () => {
 	assert.throws(() => hostedSessionId('https://app.terminay.com'), /invalid/);
 });
 
+// @covers server-runtime-and-protocol: Standalone server operation
 test('the compiled pairing CLI mints nothing of its own and fails when no server owns the data root', async (t) => {
 	// A room only exists once the running server has registered it with a
 	// relay, so a command that minted one in its own process printed a URL
@@ -148,6 +151,7 @@ test('compiled standalone CLI refuses a leftover pairing PIN variable without re
 	assert.doesNotMatch(stderr(), /736941/u);
 });
 
+// @covers server-runtime-and-protocol: Standalone server operation
 test('standalone CLI emits a pairing handoff and remains foreground until terminated', async (t) => {
 	// A data root is leased exclusively and is deliberately never auto-stolen,
 	// so a shared fixed path leaves a lock behind whenever a run is killed and

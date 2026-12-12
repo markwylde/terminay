@@ -145,6 +145,7 @@ test('the framed schema lists sanitized profiles and nothing else', async (t) =>
 	assert.equal(JSON.stringify(posted[0].message).includes('http'), false);
 });
 
+// @covers connections-and-client-hosts: Manager is not part of the credential path
 test('attach transfers a byte port and never a credential', async (t) => {
 	const { posted, send, opened } = harness(t);
 	await send({ v: 1, type: 'connections.attach', requestId: 'r2', profileId: 'profile-a' });
@@ -168,6 +169,7 @@ test('attach transfers a byte port and never a credential', async (t) => {
 	assert.deepEqual([...(await fromServer)], [9, 8]);
 });
 
+// @covers connections-and-client-hosts: Web connection host scope
 test('attach refuses an unknown profile and a duplicate attachment', async (t) => {
 	const { posted, send } = harness(t);
 	await send({ v: 1, type: 'connections.attach', requestId: 'r3', profileId: 'profile-z' });
@@ -187,6 +189,7 @@ test('detach closes the manager transport and answers the frame', async (t) => {
 	assert.deepEqual(posted[1].message.result, { kind: 'detached', profileId: 'profile-a' });
 });
 
+// @covers remote-access: Closed framed-host message schema
 test('the manager ignores foreign origins, foreign frames, and unknown message types', async (t) => {
 	const { posted, dispatch, send } = harness(t);
 	dispatch({ v: 1, type: 'connections.list', requestId: 'r8' }, 'https://evil.example.test');
@@ -247,6 +250,7 @@ test('composition read and write travel over the framed schema', async (t) => {
 	assert.deepEqual(posted[1].message.result, { kind: 'composition', composition });
 });
 
+// @covers remote-access: Closed framed-host message schema
 test('both halves of the schema validate the same closed message names', () => {
 	for (const type of ['connections.list', 'connections.composition.read'])
 		assert.equal(parseFramedConnectionRequest({ v: 1, type, requestId: 'r' }).type, type);
@@ -330,6 +334,7 @@ test('a failed attached transport is closed and the manager is told', async (t) 
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// @covers connections-and-client-hosts: Web connection host scope
 test('an attach with an invalid server id closes the opened transport and answers the frame', async (t) => {
 	// A server id that fails the identifier grammar must not leave the
 	// transport the delegate already opened with nothing holding it, must

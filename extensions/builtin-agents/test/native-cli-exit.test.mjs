@@ -52,6 +52,7 @@ test('a clean exit after settling passes', async () => {
 	assert.equal(nativeCliExitFailure(result, 'fake'), null);
 });
 
+// @covers builtin-agents-extension: Native bot drivers have executable compatibility evidence
 test('a settled turn whose process hangs is accepted', async () => {
 	const child = fakeCli(
 		"process.stdout.write('turn.completed\\n'); setInterval(() => {}, 1000);",
@@ -70,6 +71,7 @@ test('a settled turn whose process hangs is accepted', async () => {
 	assert.equal(nativeCliExitFailure(result, 'fake'), null);
 });
 
+// @covers builtin-agents-extension: Native bot drivers have executable compatibility evidence
 test('a turn that never completes fails with a named timeout', async () => {
 	const child = fakeCli('setInterval(() => {}, 1000);');
 	const exit = waitForNativeCliExit(child, { timeoutMs: 100, label: 'fake' });
@@ -98,6 +100,7 @@ test('a self-exit with a non-zero status after settling fails', async () => {
 	assert.match(nativeCliExitFailure(result, 'fake'), /exited with code 3/);
 });
 
+// @covers builtin-agents-extension: Native bot drivers have executable compatibility evidence
 test('a rejection check that is killed fails and names the timeout', async () => {
 	// Mirrors the authentication-rejection path: the terminal marker is written
 	// but never settled, so a process that hangs is killed and must fail.

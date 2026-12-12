@@ -157,6 +157,7 @@ function openCommandBar() {
 	};
 }
 
+// @covers settings-shortcuts-and-desktop-integration: Command Bar keyboard handling respects IME composition
 test('Enter during IME composition runs no command and leaves its default action alone', () => {
 	const bar = openCommandBar();
 	try {
@@ -172,6 +173,7 @@ test('Enter during IME composition runs no command and leaves its default action
 	}
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Command Bar keyboard handling respects IME composition
 test('Escape during IME composition keeps the bar open and does not reach layers behind it', () => {
 	const bar = openCommandBar();
 	try {
@@ -185,6 +187,7 @@ test('Escape during IME composition keeps the bar open and does not reach layers
 	}
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Command Bar keyboard handling respects IME composition
 test('arrow keys during composition do not move the highlight', () => {
 	const bar = openCommandBar();
 	try {

@@ -31,11 +31,13 @@ test("the API version is 3.10.0", () => {
   assert.equal(EXTENSION_API_VERSION, "3.10.0");
 });
 
+// @covers forge-sources: Provider-neutral forge item model
 test("a valid pull request and issue are accepted", () => {
   assert.equal(validateForgeSummary(validForgePullRequestFixture).ok, true);
   assert.equal(validateForgeSummary(validForgeIssueFixture).ok, true);
 });
 
+// @covers forge-sources: Provider-neutral forge item model
 test("a canonical URL on another origin is refused", () => {
   const item = clone(validForgePullRequestFixture);
   item.url = "https://evil.example/acme/app/pulls/88";
@@ -54,6 +56,7 @@ test("a check URL that is not HTTPS is refused", () => {
   assert.equal(validateForgeSummary(item).ok, false);
 });
 
+// @covers forge-sources: Provider-neutral forge item model
 test("a merged issue is refused", () => {
   const item = clone(validForgeIssueFixture);
   item.state = "merged";
@@ -72,6 +75,7 @@ test("credentials in a URL are refused", () => {
   assert.equal(validateForgeSummary(item).ok, false);
 });
 
+// @covers forge-sources: Forge source answers are checked against the question
 test("a page drops invalid and out-of-scope items and keeps the rest", () => {
   const foreign = clone(validForgePullRequestFixture);
   foreign.reference.name = "secret";
@@ -151,6 +155,7 @@ test("a forge-source-only package passes manifest validation", () => {
   assert.equal(validateExtensionManifest(validForgeManifestFixture).ok, true);
 });
 
+// @covers extension-platform: Forge source permission
 test("a forge source without the permission is refused", () => {
   const manifest = { ...validForgeManifestFixture, permissions: ["network"] };
   const result = validateExtensionManifest(manifest);
@@ -158,6 +163,7 @@ test("a forge source without the permission is refused", () => {
   assert.ok(result.issues.some((issue) => issue.code === "missing_permission"));
 });
 
+// @covers forge-sources: Forge source contribution and registration
 test("a forge source with an unknown allReach or kind is refused", () => {
   const source = validForgeManifestFixture.contributes.forgeSources[0];
   for (const changed of [{ ...source, allReach: "everything" }, { ...source, kinds: ["mergeRequest"] }]) {

@@ -190,6 +190,7 @@ test('coalesces a Codex-style redraw storm from a window drag', async ({
 		.toBe(false);
 });
 
+// @covers terminal-workspace: Layout changes preserve terminal presentation
 test('keeps a high-output local terminal interactive through sidebar, root, resize, and settings updates', async ({
 	appHarness,
 	createWorkspace,
@@ -297,6 +298,7 @@ test('keeps a high-output local terminal interactive through sidebar, root, resi
 	).toHaveCount(0);
 });
 
+// @covers terminal-workspace: Renderer reload restores interactive control
 test('Force reload resumes a live terminal for typing without a stalled presentation', async ({
 	electronApp,
 	mainWindow,

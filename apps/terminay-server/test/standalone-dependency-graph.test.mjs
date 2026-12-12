@@ -122,6 +122,7 @@ async function standaloneRuntimeGraph(entrypoints) {
 	return [...visited].sort();
 }
 
+// @covers server-runtime-and-protocol: Single server runtime in two deployment modes
 test('standalone runtime dependency graph has no Electron imports', async () => {
 	const modules = await standaloneRuntimeGraph(standaloneEntrypoints);
 	assert.ok(modules.length > 0, 'expected built standalone runtime modules');

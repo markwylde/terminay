@@ -108,6 +108,7 @@ test('the resolver continues, resends, or fails from the resynchronised state', 
 	);
 });
 
+// @covers server-runtime-and-protocol: Structured protocol errors and resync rules
 test('the message shown when recovery gives up names no command or session', () => {
 	assert.doesNotMatch(PROJECT_CREATION_UNCONFIRMED_MESSAGE, /session-|cmd-|command outcome/u);
 });
@@ -119,6 +120,7 @@ test('an uninterrupted creation sends each step once', async () => {
 	assert.equal(server.projects.get('p1')?.terminalSessionId, sessionId);
 });
 
+// @covers server-runtime-and-protocol: Structured protocol errors and resync rules
 test('a creation lost before the server applied it is sent again, yielding one project', async () => {
 	const server = createServer();
 	server.interrupt('before-commit');
@@ -127,6 +129,7 @@ test('a creation lost before the server applied it is sent again, yielding one p
 	assert.equal(server.projects.size, 1);
 });
 
+// @covers server-runtime-and-protocol: Structured protocol errors and resync rules
 test('a creation lost after the server applied it is not sent again', async () => {
 	const server = createServer();
 	server.interrupt('after-commit');

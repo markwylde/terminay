@@ -113,6 +113,7 @@ const REPORTS = [
 	],
 ];
 
+// @covers local-desktop-diagnostics: Session holder lifecycle is recorded
 test('every session-holder report becomes one parseable, named diagnostic line', () => {
 	const event = createSessionHolderDiagnostics();
 	const kinds = new Set();
@@ -146,6 +147,7 @@ test('every session-holder report becomes one parseable, named diagnostic line',
 	);
 });
 
+// @covers local-desktop-diagnostics: Session holder records identify by diagnostic id and process facts only
 test('a holder keeps one diagnostic id within a launch, beside its process id and start time', () => {
 	const event = createSessionHolderDiagnostics();
 	const fields = REPORTS.map(([report]) => event(report).fields);
@@ -160,6 +162,7 @@ test('a holder keeps one diagnostic id within a launch, beside its process id an
 	assert.equal(createSessionHolderDiagnostics()({ kind: 'record-removed', holder: other }).fields.holder, 'h1');
 });
 
+// @covers local-desktop-diagnostics: Session holder records identify by diagnostic id and process facts only
 test('a session is named by a process-local id, and no record field can carry an authority-bearing one', () => {
 	const event = createSessionHolderDiagnostics();
 	const ended = event(REPORTS.at(-1)[0]).fields;

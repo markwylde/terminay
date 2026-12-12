@@ -13,6 +13,8 @@ import {
 } from '../dist/botService/index.js';
 import { memoryHelper } from './fixtures/bot-test-runtime.mjs';
 
+// @covers terminay-bots: Bot instructions describe desktop application launch
+// @covers terminay-bots: Memories
 test('5.7 helper CRUD/watch/pins work while stopped; pinned context is newest first, bounded and writes no instruction file', async (t) => {
 	const root = mkdtempSync(join(tmpdir(), 'bots-memory-'));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -68,6 +70,7 @@ function setup(t) {
 }
 const index = (helper) => helper.files.get('MEMORY.md')?.text;
 
+// @covers terminay-bots: Memory index
 test('a bot with 35 memories and no index gets 35 lines, one per file', async (t) => {
 	const { bot, helper, memories } = setup(t);
 	for (let i = 0; i < 35; i++)
@@ -106,6 +109,7 @@ test('reconciliation appends the missing line in the frontmatter form and keeps 
 	assert.deepEqual(helper.writes, []);
 });
 
+// @covers terminay-bots: Memory index
 test('a longer name does not hide a memory, and user-edited lines are kept', async (t) => {
 	const { bot, helper, memories } = setup(t);
 	helper.files.set('release-notes.md', { text: '# Release notes', at: 1 });
@@ -325,6 +329,7 @@ test('the index is over the load limit past 200 lines or 25 KB', async (t) => {
 	assert.equal(bounded, `${'a'.repeat(20000)}\n`);
 });
 
+// @covers terminay-bots: What a session is told about its memories
 test('the environment note says the index is already loaded and where durable notes go', () => {
 	const last = BOT_ENVIRONMENT_NOTE.trimEnd().split('\n').at(-1);
 	assert.equal(
@@ -386,6 +391,7 @@ function oversizedIndex() {
 	);
 }
 
+// @covers terminay-bots: Memory index
 test('an index over 1 MiB still loads its first 200 lines, lists, and is never rewritten', async (t) => {
 	const { bot, helper, memories } = setup(t);
 	const text = oversizedIndex();
@@ -434,12 +440,14 @@ test('an index over 1 MiB still loads its first 200 lines, lists, and is never r
 	assert.equal(helper.references, 0);
 });
 
+// @covers bot-environment: Root in the bot's own container
 test('the environment note tells the agent it has passwordless sudo in its own container', () => {
 	const first = BOT_ENVIRONMENT_NOTE.split('\n')[0];
 	assert.match(first, /passwordless sudo/);
 	assert.match(first, /sudo apt-get install/);
 });
 
+// @covers terminay-bots: Creating a memory never replaces another
 test('a create-only write refuses an existing memory or index and leaves it unchanged; a new one is created and indexed (#1062)', async (t) => {
 	const { bot, helper, memories } = setup(t);
 	helper.files.set('MEMORY.md', { text: '- [Deploy notes](deploy-notes.md)\n', at: 1 });

@@ -103,6 +103,8 @@ async function setFromAnotherWindow(page: Page, key: string, value: string): Pro
 	);
 }
 
+// @covers terminal-workflows: Workflow panel width
+// @covers terminal-workflows: Workflow panel width from the keyboard
 test('the expanded workflow panel resizes by drag and keyboard, never covers its terminal, and keeps its width', async ({
 	electronApp,
 	mainWindow,
@@ -201,6 +203,7 @@ test('the expanded workflow panel resizes by drag and keyboard, never covers its
 	await expect.poll(() => panelWidth(mainWindow, caller), { timeout: READY_TIMEOUT_MS }).toBe(420);
 });
 
+// @covers terminal-workflows: A resize starts from the drawn width
 test('split panes share one chosen width, each drawing it narrower as its own space requires', async ({
 	electronApp,
 	mainWindow,

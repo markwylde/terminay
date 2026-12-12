@@ -310,6 +310,7 @@ test('closing a connection closes that device on every mode and keeps it trusted
 	assert.equal(status.pairedDeviceCount, 1);
 });
 
+// @covers remote-access: Server identity reset
 test('reset while exposed revokes every device and re-registers under the new key', async () => {
 	const { controller, remote, hosts, keyRotations, persisted } = fixture({
 		configuredModes: ['hosted'],

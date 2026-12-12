@@ -24,6 +24,7 @@ function memoryStorage(initial: Record<string, string> = {}) {
 	};
 }
 
+// @covers in-page-windows: Management window geometry is remembered per browser
 test('geometry round-trips per window', () => {
 	withStorage(memoryStorage(), () => {
 		writeRememberedGeometry('settings', { x: 10.4, y: 20, width: 900, height: 600, maximized: false });

@@ -23,6 +23,7 @@ async function reserveLoopbackPort() {
   return address.port;
 }
 
+// @covers connections-and-client-hosts: Desktop bundle commitment from the packaged artifact
 test("extracted Desktop refuses a tampered staged shared-server UI asset before it listens", async () => {
   const root = await mkdtemp(join(tmpdir(), "terminay-desktop-ui-artifact-integrity-"));
   try {

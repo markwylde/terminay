@@ -160,6 +160,7 @@ test("a window that ends is removed; releasing keeps every record, ending remove
   assert.deepEqual(await files(directory), []);
 });
 
+// @covers terminal-app-windows: Windows outlive a server restart with their terminal
 test("a restart restores the windows of running sessions by the same id and discards the rest", async () => {
   const directory = await temporaryDirectory();
   const before = service(directory).windows;

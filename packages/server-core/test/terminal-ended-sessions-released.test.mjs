@@ -126,6 +126,7 @@ const create = (service, projectId, sessionId) =>
 		rows: 24,
 	});
 
+// @covers server-runtime-and-protocol: Ended terminals do not count toward the session limit
 test('a terminal opens after 256 others have opened and ended (#730)', async () => {
 	const ptyFactory = createPtyFactory();
 	const service = new TerminalService({ serverId: SERVER, ptyFactory });
@@ -142,6 +143,7 @@ test('a terminal opens after 256 others have opened and ended (#730)', async () 
 	}
 });
 
+// @covers server-runtime-and-protocol: Ended terminals do not count toward the session limit
 test('the session limit counts running terminals only', async () => {
 	const ptyFactory = createPtyFactory();
 	const service = new TerminalService({
@@ -165,6 +167,7 @@ test('the session limit counts running terminals only', async () => {
 	}
 });
 
+// @covers server-runtime-and-protocol: A terminal is let go when its panel closes
 test('an ended terminal is let go once its panel is closed', async () => {
 	const workspace = new WorkspaceStore(createInitialWorkspace(SERVER));
 	const viewId = workspace.state.viewOrder[0];
@@ -224,6 +227,7 @@ test('an ended terminal is let go once its panel is closed', async () => {
 	}
 });
 
+// @covers server-runtime-and-protocol: A terminal is let go when its panel closes
 test('a running terminal whose panel is closed is let go when it ends', async () => {
 	const workspace = new WorkspaceStore(createInitialWorkspace(SERVER));
 	const viewId = workspace.state.viewOrder[0];
@@ -316,6 +320,7 @@ test('terminals keep opening once the activity service has seen its limit of the
 	}
 });
 
+// @covers server-runtime-and-protocol: A terminal is let go when its panel closes
 test('a running terminal given a panel again before it ends is kept', async () => {
 	const workspace = workspaceWithProject();
 	const { composition, ptyFactory } = composeWith(workspace);
@@ -409,6 +414,7 @@ test('a released terminal can no longer be read, and its subscribers are closed'
 	}
 });
 
+// @covers server-runtime-and-protocol: Ended terminals are bounded
 test('the server keeps at most its session limit of ended terminals, oldest let go first', async () => {
 	const ptyFactory = createPtyFactory();
 	let now = 1_000;

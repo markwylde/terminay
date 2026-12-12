@@ -139,6 +139,7 @@ function requirementEntries(text) {
 		.filter(Boolean);
 }
 
+// @covers dictation: Parakeet hash-locked engine installation
 test('Parakeet setup installs the engine and every transitive dependency from a hash-locked requirements file', async (t) => {
 	const fixture = await makeFixture(t);
 	const { calls, runtime } = makeRuntime(fixture);
@@ -219,6 +220,7 @@ test('Parakeet setup installs wheels only, ignores ambient uv config, and keeps 
 	assert.equal((await runtime.getStatus()).state, 'ready');
 });
 
+// @covers dictation: Parakeet installation is bound to the shipped lock
 test('an environment installed from a different lock is not installed and never starts the worker', async (t) => {
 	for (const staleMarker of [
 		`parakeet-mlx-${PARAKEET_MLX_VERSION}.installed`,

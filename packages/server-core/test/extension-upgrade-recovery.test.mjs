@@ -28,6 +28,7 @@ async function install(installer, version) {
   return installer.confirm(preview.previewDigest);
 }
 
+// @covers extension-platform: Extension data migration safety
 test("server upgrade snapshots and migrates extension data before changing the active slot", async () => {
   const dataRoot = await mkdtemp(join(tmpdir(), "terminay-extension-upgrade-"));
   const migrations = [];
@@ -46,6 +47,7 @@ test("server upgrade snapshots and migrates extension data before changing the a
   } finally { await rm(dataRoot, { recursive: true, force: true }); }
 });
 
+// @covers extension-platform: Materialization and activation failure leaves the prior state
 test("failed migration restores data and old code, while restart retains the unavailable project provider record", async () => {
   const dataRoot = await mkdtemp(join(tmpdir(), "terminay-extension-upgrade-fail-"));
   const npm = new UpgradeNpm();
@@ -73,6 +75,7 @@ test("failed migration restores data and old code, while restart retains the una
   } finally { await rm(dataRoot, { recursive: true, force: true }); }
 });
 
+// @covers extension-platform: Rollback slots
 test("a rollback probe failure cannot move the active pointer", async () => {
   const dataRoot = await mkdtemp(join(tmpdir(), "terminay-extension-rollback-"));
   const npm = new UpgradeNpm();

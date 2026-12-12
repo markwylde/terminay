@@ -10,6 +10,7 @@ import {
 	ServerParakeetDictationProvider,
 } from '../dist/index.js';
 
+// @covers dictation: Parakeet pinning and safe status disclosure
 test('server-owned runtime reports bounded unsupported status without spawning', async () => {
 	const root = await mkdtemp(path.join(os.tmpdir(), 'terminay-runtime-test-'));
 	try {

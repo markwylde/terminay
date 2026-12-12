@@ -93,6 +93,7 @@ test('server control dispatcher invokes operations directly with implicit projec
 	assert.equal('token' in calls[0].received, false);
 });
 
+// @covers mcp-server: Explicit operation dispatch
 test('server control dispatcher enforces scope, bounded params, and unsupported handlers', async () => {
 	const dispatch = createServerControlDispatcher({
 		maxParamsBytes: 16,
@@ -150,6 +151,7 @@ test('server control dispatcher enforces scope, bounded params, and unsupported 
 	assert.equal(unserializable.error.code, 'bad_request');
 });
 
+// @covers mcp-server: Output response budgets
 test('terminal dispatcher gives every read an explicit default text format and byte bound', async () => {
 	const { dispatch, reads } = createReadDispatcher();
 	assert.deepEqual(await read(dispatch, { terminal: 'sibling' }), {
@@ -247,6 +249,7 @@ test('terminal dispatcher invokes the optional global capability adapter method 
 	assert.equal('token' in calls[0].received, false);
 });
 
+// @covers mcp-server: Presentation search input
 test('terminal dispatcher applies bounded literal-search defaults and maps snake-case wire parameters', async () => {
 	const { dispatch, searches } = createSearchDispatcher();
 	assert.deepEqual(
@@ -309,6 +312,7 @@ test('terminal dispatcher rejects malformed literal-search contracts before call
 	assert.deepEqual(searches, []);
 });
 
+// @covers mcp-server: Closing a terminal
 test('close_terminal passes keep_tab to the adapter as keepTab and rejects a non-boolean before calling it', async () => {
 	const closes = [];
 	const dispatch = createTerminalControlAdapter({

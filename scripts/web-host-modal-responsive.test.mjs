@@ -4,6 +4,7 @@ import test from 'node:test'
 
 const css = await readFile(new URL('../src/web/index.css', import.meta.url), 'utf8')
 
+// @covers connections-and-client-hosts: Browser enrollment prompt behaviour
 test('browser connection dialog stays within the visual viewport and device safe areas', () => {
   assert.match(css, /\.browser-host-shell[\s\S]*?min-height:\s*100dvh;/u)
   assert.match(css, /\.connect-modal-backdrop\s*\{[\s\S]*?position:\s*fixed;/u)

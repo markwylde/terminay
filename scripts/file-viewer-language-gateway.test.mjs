@@ -170,6 +170,7 @@ test('a burst of completions debounces into one query at the current revision', 
   gateway.dispose()
 })
 
+// @covers language-intelligence: Diagnostics are pushed and other features are pulled
 test('a superseded in-flight query is aborted and its result is not delivered', async () => {
   const transport = createFakeTransport()
   const first = deferred()
@@ -196,6 +197,7 @@ test('a superseded in-flight query is aborted and its result is not delivered', 
   gateway.dispose()
 })
 
+// @covers language-intelligence: Document text comes from the editor, project state from disk
 test('a result computed against an older revision is dropped', async () => {
   const transport = createFakeTransport()
   const pending = deferred()
@@ -219,6 +221,7 @@ test('a result computed against an older revision is dropped', async () => {
   gateway.dispose()
 })
 
+// @covers file-viewer: Text mode consumes server language features
 test('diagnostics are filtered to the subscribed project and path', async () => {
   const transport = createFakeTransport()
   const gateway = createLanguageGateway({ timings: FAST_TIMINGS, transport })
@@ -266,6 +269,7 @@ test('diagnostics are filtered to the subscribed project and path', async () => 
   gateway.dispose()
 })
 
+// @covers language-intelligence: Session failure degrades quietly
 test('a failed request leaves the editor with no error to surface', async () => {
   const transport = createFakeTransport()
   transport.setResponder(() => {
@@ -277,6 +281,7 @@ test('a failed request leaves the editor with no error to surface', async () => 
   gateway.dispose()
 })
 
+// @covers language-intelligence: Large document text travels in the command body
 test('changes made while one is in flight coalesce into one send of the newest text', async () => {
   const transport = createFakeTransport()
   const gate = deferred()
@@ -335,6 +340,7 @@ test('a change made just as the change loop finishes is still sent', async () =>
   }
 })
 
+// @covers language-intelligence: Large document text travels in the command body
 test('re-opening a document drops an older queued change', async () => {
   const transport = createFakeTransport()
   const gate = deferred()

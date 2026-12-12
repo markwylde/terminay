@@ -121,6 +121,7 @@ async function harness(presentationSettleTimer) {
  * the whole time, which is exactly what makes this look like a dead terminal
  * rather than a loop: bytes keep arriving and nothing is ever painted.
  */
+// @covers terminal-stream-congestion-and-recovery: Attach-time gaps do not re-arm hydration
 test("hydrating a stale checkpoint does not re-trigger its own recovery", async () => {
   const h = await harness();
   try {

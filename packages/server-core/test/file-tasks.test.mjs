@@ -35,6 +35,7 @@ function memoryCatalog() {
   return new FileCatalog(resolver, storage, { maxEntries: 32, maxDepth: 8 });
 }
 
+// @covers file-explorer-and-folder-tabs: Bounded recursive Markdown task aggregation
 test("recursive Markdown task aggregation is canonical, grouped, and ignores configured directories", async () => {
   const catalog = memoryCatalog();
   const result = await catalog.aggregateMarkdownTasks(".", { ignoredDirectories: ["vendor"] });
@@ -50,6 +51,7 @@ test("recursive Markdown task aggregation is canonical, grouped, and ignores con
   assert.equal(result.tree.directories[0].directories[0].stats.total, 1);
 });
 
+// @covers file-explorer-and-folder-tabs: Bounded recursive Markdown task aggregation
 test("task aggregation bounds bytes/depth and honours cancellation", async () => {
   const catalog = memoryCatalog();
   const bounded = await catalog.aggregateMarkdownTasks(".", { maxFileBytes: 4, maxBytes: 4 });

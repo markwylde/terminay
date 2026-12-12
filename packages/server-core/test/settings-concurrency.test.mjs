@@ -18,6 +18,7 @@ function slowBackend() {
   return backend;
 }
 
+// @covers server-owned-workspace-state: Server setting updates are applied in turn
 test("concurrent settings updates are applied in turn, so none is lost", async () => {
   const backend = slowBackend();
   const repository = new ServerSettingsRepository(backend);
@@ -40,6 +41,7 @@ test("concurrent settings updates are applied in turn, so none is lost", async (
   }
 });
 
+// @covers server-owned-workspace-state: Server setting updates are applied in turn
 test("two clients racing on the same revision get one success and one conflict", async () => {
   const backend = slowBackend();
   const repository = new ServerSettingsRepository(backend);
@@ -56,6 +58,7 @@ test("two clients racing on the same revision get one success and one conflict",
   assert.equal(repository.state.settings.shell.program, "/bin/fish");
 });
 
+// @covers server-owned-workspace-state: Server setting updates are applied in turn
 test("a failed commit does not block the settings updates queued behind it", async () => {
   const backend = slowBackend();
   const repository = new ServerSettingsRepository(backend);
@@ -84,6 +87,7 @@ test("a failed commit does not block the settings updates queued behind it", asy
   assert.equal(repository.state.settings.shell.extraArgs, "--login");
 });
 
+// @covers server-owned-workspace-state: A retried server setting update is applied once
 test("a command retried while the original is queued is applied once", async () => {
   const backend = slowBackend();
   const repository = new ServerSettingsRepository(backend);
@@ -112,6 +116,7 @@ function legacyBackend() {
   return backend;
 }
 
+// @covers server-owned-workspace-state: Server settings are loaded once
 test("settings first needed by several requests at once are loaded and migrated once", async () => {
   const backend = legacyBackend();
   const repository = new ServerSettingsRepository(backend);
@@ -132,6 +137,7 @@ test("settings first needed by several requests at once are loaded and migrated 
   assert.equal(repository.state.settings.shell.extraArgs, "--login");
 });
 
+// @covers server-owned-workspace-state: Server settings are loaded once
 test("a failed migration commit leaves settings unloaded so the next load retries", async () => {
   const backend = legacyBackend();
   const commit = backend.commit;

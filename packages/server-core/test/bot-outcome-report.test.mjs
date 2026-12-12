@@ -131,6 +131,7 @@ test('outcome_report is listed with a bounded schema', () => {
 	assert.equal(tool.inputSchema.additionalProperties, false);
 });
 
+// @covers bot-execution-resilience: A bot reports the outcome it judged
 test('outside-control is stored redacted on the execution and posts nothing', async (t) => {
 	const r = setup(t);
 	const me = r.fromTrigger();
@@ -187,6 +188,7 @@ test('needs-human on a trigger records one blocker and one post; a repeat update
 	assert.equal(r.state.triggers[0].blocker.reason, 'Still refused');
 });
 
+// @covers bot-execution-resilience: Needing a human is reported once per block
 test('two executions reporting needs-human together give one blocker and one post', async (t) => {
 	const r = setup(t);
 	const a = r.fromTrigger(),
@@ -248,6 +250,7 @@ test('needs-human needs an action, bounded reasons, and a revision when it chang
 	);
 });
 
+// @covers bot-execution-resilience: A bot reports the outcome it judged
 test('a stale revision is refused and the blocker stays; the current one clears it', async (t) => {
 	const r = setup(t);
 	r.state.triggers[0].blocker = {
@@ -322,6 +325,7 @@ test('a trigger changed while the report is being redacted refuses it whole', as
 	assert.equal(r.posts().length, 0);
 });
 
+// @covers bot-execution-resilience: A bot reports the outcome it judged
 test('another bot’s trigger is not found and changes nothing', async (t) => {
 	const r = setup(t);
 	const chat = r.create();
@@ -338,6 +342,7 @@ test('another bot’s trigger is not found and changes nothing', async (t) => {
 	assert.equal(r.sessions.get(chat.id).outcome ?? null, null);
 });
 
+// @covers bot-execution-resilience: Needing a human is reported once per block
 test('a chat execution that needs a human posts once and records no blocker', async (t) => {
 	const r = setup(t);
 	const chat = r.create();
@@ -363,6 +368,7 @@ test('a chat execution that needs a human posts once and records no blocker', as
 	assert.equal(r.sessions.get(chat.id).outcome.reason, 'Still no access');
 });
 
+// @covers bot-message-log: Outcome reporting tool
 test('an ended execution cannot report', async (t) => {
 	const r = setup(t);
 	const me = r.fromTrigger();

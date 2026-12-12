@@ -96,6 +96,7 @@ function session(module, { enabled = true, holdMs = 1000 } = {}) {
 
 const point = (clientX, clientY, pointerId = 1) => ({ clientX, clientY, pointerId })
 
+// @covers terminal-workspace: Touch text selection by hold
 test('a drag is left to xterm: no hold ever fires once the finger travels', async () => {
   const { touchSelection } = await loadModules()
   const { clock, events, instance } = session(touchSelection)
@@ -121,6 +122,7 @@ test('a tap is left alone: releasing before the hold selects nothing', async () 
   assert.equal(instance.isSelecting(), false)
 })
 
+// @covers terminal-workspace: Touch text selection by hold
 test('a stationary hold selects, and the drag after it extends the selection', async () => {
   const { touchSelection } = await loadModules()
   const { clock, events, instance } = session(touchSelection)
@@ -336,6 +338,7 @@ test('the copy pill stays inside the panel, and below the finger when the top is
   assert.ok(nearTop.y > 10, 'flipped below the finger rather than off the top')
 })
 
+// @covers terminal-workspace: Terminal link and input safety
 test('a plain click never opens a link, so a tap can only offer the link menu', async () => {
   const { linkInteraction } = await loadModules()
   const opened = []

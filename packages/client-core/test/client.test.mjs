@@ -87,6 +87,7 @@ function createTransport() {
   };
 }
 
+// @covers server-runtime-and-protocol: Stale-state handling on transport loss
 test("disconnect marks confirmed state stale and a fresh client resumes subscriptions from its watermark", async () => {
 	const first = await connectedClient();
 	first.transport.push({
@@ -507,6 +508,7 @@ async function subscribed(client, transport, subscriptionId) {
  * broken transport: the client went stale, every pending request was rejected
  * and every subscription was dropped.
  */
+// @covers server-runtime-and-protocol: A failing client listener stays local to that listener
 test("a throwing event listener does not disconnect the client", async () => {
   const reported = [];
   const transport = createTransport();
@@ -551,6 +553,7 @@ test("a throwing event listener does not disconnect the client", async () => {
   await client.close();
 });
 
+// @covers server-runtime-and-protocol: A failing client listener stays local to that listener
 test("throwing resync and state-change listeners do not disconnect the client", async () => {
   const reported = [];
   const transport = createTransport();
@@ -671,6 +674,7 @@ test("a state listener that throws on stale after a transport failure leaves the
   }
 });
 
+// @covers server-runtime-and-protocol: A failing client listener stays local to that listener
 test("a malformed frame still disconnects the client", async () => {
   const { client, transport, connecting } = await helloClient({ onListenerError: () => {} });
   await connecting;

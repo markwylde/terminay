@@ -26,6 +26,7 @@ test('canonical server UI host binds validated context and sender provenance', a
 	assert.doesNotMatch(host, /DesktopHostBridgeRouter|validateDesktopHostAction/u);
 });
 
+// @covers connections-and-client-hosts: Remote code containment in Electron
 test('canonical server UI windows are isolated and deny ambient browser authority', async () => {
 	const host = await read('electron/serverUiHost.ts');
 	for (const policy of [
@@ -104,6 +105,7 @@ test('host protocol is exact, versioned, bounded, and rejects unknown fields', a
 	assert.match(protocol, /requiredTerminayHostCapability/u);
 });
 
+// @covers connections-and-client-hosts: Bounded host bridge surface
 test('narrow preload exposes only context, semantic actions, events, and bytes', async () => {
 	const preload = await read('electron/serverUiPreload.ts');
 	assert.match(preload, /contextBridge\.exposeInMainWorld\('terminayHost'/u);

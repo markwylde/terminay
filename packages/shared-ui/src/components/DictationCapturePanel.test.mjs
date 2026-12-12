@@ -15,6 +15,7 @@ function panel(overrides = {}) {
   })
 }
 
+// @covers dictation: Recorder overlay and accessibility
 test('dictation capture has one accessible wide and narrow overlay contract with an immutable target', () => {
   const wide = panel()
   const narrow = panel({ layout: 'narrow' })
@@ -31,6 +32,7 @@ test('dictation capture has one accessible wide and narrow overlay contract with
   assert.deepEqual({ ...narrow, layout: 'wide' }, wide)
 })
 
+// @covers dictation: Recording flow
 test('dictation capture models the full recorder lifecycle without exposing audio or provider data', () => {
   for (const status of ['requesting-permission', 'recording', 'transcribing', 'inserting', 'complete', 'cancelled']) {
     const state = panel({ status })
@@ -43,6 +45,7 @@ test('dictation capture models the full recorder lifecycle without exposing audi
   assert.deepEqual(panel({ status: 'cancelled' }).actions, [])
 })
 
+// @covers dictation: Error handling
 test('dictation capture exposes sanitized recoverable failures as a new capture, never an audio retry', () => {
   const failed = panel({ status: 'error', errorCode: 'provider-failed' })
   assert.equal(failed.errorMessage, 'The transcription provider could not complete dictation.')

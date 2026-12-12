@@ -31,6 +31,7 @@ test("npm materialization validates the generated lock before any package is ins
   assert.deepEqual(calls, ["lock"]);
 }));
 
+// @covers extension-platform: Install from npm
 test("a safe closure locks the exact version, then installs that lock unchanged", () => withRoot(async (root) => {
   const requests = []; const environments = [];
   const client = new NpmRegistryClient({ workRoot: join(root, "work"), installerVersion: "test", runner: async (request, options) => {
@@ -66,6 +67,7 @@ test("the libraries receive one fixed public-registry, scriptless option set", (
   assert.ok(Object.isFrozen(options));
 });
 
+// @covers extension-platform: Self-contained sterile npm installer
 test("the worker sees none of the server's npm configuration, proxies, or credentials", () => withRoot(async (root) => {
   const echo = join(root, "echo.mjs");
   await writeFile(echo, "process.stdout.write(JSON.stringify({ ok: true, manifest: { name: 'safe-extension', version: '1.0.0', dist: { integrity: 'sha512-x' }, terminay: { env: process.env } } }));\n");
@@ -101,6 +103,7 @@ async function uploadedFixture(root, dependencies, extra = {}) {
 }
 
 for (const [kind, dependency, code] of [["git", "git+https://example.invalid/repo.git", "EALLOWGIT"], ["remote tarball", "https://example.invalid/x.tgz", "EALLOWREMOTE"], ["file", "file:../elsewhere.tgz", "EALLOWFILE"]]) {
+  // @covers extension-platform: Dependency resolution for uploaded packages
   test(`the real worker refuses a ${kind} dependency below an uploaded archive without fetching it`, () => withRoot(async (root) => {
     const upload = await uploadedFixture(root, { nested: dependency });
     const client = new NpmRegistryClient({ workRoot: join(root, "work"), installerVersion: "test", workerEntrypoint: worker });
@@ -158,6 +161,8 @@ async function treeOf(directory) {
 
 const manifest = JSON.stringify({ name: "uploaded-fixture", version: "1.0.0" });
 
+// @covers extension-platform: Archive inspection fails closed
+// @covers extension-platform: Installer extraction stays inside the package directory
 test("the real worker extracts no hostile archive entry outside the package directory", () => withRoot(async (root) => {
   const secret = join(root, "secret.txt"); await writeFile(secret, "secret");
   const upload = await archiveUpload(root, tarArchive([
@@ -204,6 +209,7 @@ async function realWorker(request, { cwd, env }) {
   }
 }
 
+// @covers extension-platform: Installer verifies each tarball's integrity
 test("the real worker's install fails when the tarball's bytes do not match the locked integrity", () => withRoot(async (root) => {
   // Bytes after the end-of-archive marker, more than one read's worth: tar
   // stops before them, so the integrity check runs only if the rest of the

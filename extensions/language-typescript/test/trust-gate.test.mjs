@@ -8,6 +8,7 @@ import { bundledTypeScript, typescriptLanguageServer } from "../dist/index.js";
 // Issue #1020: a cloned repository that ships its own
 // node_modules/typescript/lib/tsserver.js must not have that file run just
 // because one of its .ts files was opened.
+// @covers built-in-extensions: TypeScript language extension serves the bundled TypeScript by default
 test("opening a .ts file in an untrusted project never launches the project's tsserver.js", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "terminay-ts-trust-"));
   t.after(() => rm(root, { recursive: true, force: true }));

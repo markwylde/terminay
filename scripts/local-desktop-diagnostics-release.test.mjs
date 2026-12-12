@@ -49,6 +49,7 @@ function combined(sources) {
 		.join('');
 }
 
+// @covers local-desktop-diagnostics: Native crash dump collection
 test('Desktop native crash collection is explicitly local-only', () => {
 	const source = combined(productionSources);
 	assert.match(
@@ -63,6 +64,7 @@ test('Desktop native crash collection is explicitly local-only', () => {
 	);
 });
 
+// @covers local-desktop-diagnostics: Diagnostics non-goals
 test('Desktop diagnostics introduce no logging dependency, endpoint, or network transport', async () => {
 	const diagnostics = combined(diagnosticSources);
 	const packageManifest = await readFile(resolve('package.json'), 'utf8');

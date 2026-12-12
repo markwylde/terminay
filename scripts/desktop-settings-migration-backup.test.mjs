@@ -50,6 +50,7 @@ const schemaTwo = {
 	secretReferences: {},
 };
 
+// @covers server-owned-workspace-state: Every settings migration keeps its own backup
 test('Desktop writes the same backups as the shared writer the standalone server uses', async () => {
 	const desktop = join(directory, 'desktop');
 	const standalone = join(directory, 'standalone');

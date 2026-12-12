@@ -112,6 +112,7 @@ test('headless MCP rejects non-local sockets and malformed inherited capabilitie
 	);
 });
 
+// @covers mcp-server: Stdio adapter lifecycle
 test('server-owned MCP stdio entry registers tools and uses the local control socket', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-server-mcp-'));
 	const socketPath = join(root, 'control.sock');
@@ -570,6 +571,7 @@ test('headless MCP recovers after a malformed local control response closes its 
 	}
 });
 
+// @covers mcp-server: Bounded local control protocol
 test('cancelling an MCP tool call closes its control connection so a pending approval is withdrawn', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-server-mcp-cancel-'));
 	const socketPath = join(root, 'control.sock');

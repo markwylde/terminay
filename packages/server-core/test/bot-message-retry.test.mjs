@@ -125,6 +125,7 @@ test('concurrent retries of one attempt accept exactly one, whether the start su
 	}
 });
 
+// @covers bot-message-log: Retry and Dismiss are guarded
 test('a late retry naming an earlier attempt, or a stale revision, is refused', async (t) => {
 	const r = await setup(t);
 	const failed = await failedMessage(r);
@@ -150,6 +151,7 @@ test('a late retry naming an earlier attempt, or a stale revision, is refused', 
 	assert.equal(current.dispatch.dismissed, undefined);
 });
 
+// @covers bot-message-log: Retry and Dismiss are guarded
 test('retry and dismiss refuse started, pending, dismissed and bot messages', async (t) => {
 	const r = await setup(t);
 	const started = await r.service.postUserMessage(r.bot.id, 'normal', 'ok');
@@ -277,6 +279,7 @@ test('restart reconciles a pending retry without starting more work', async (t) 
 	}
 });
 
+// @covers bot-message-log: Executions from a thread reply
 test('a user reply in a thread starts a fresh execution linked to the reply', async (t) => {
 	const r = await setup(t);
 	const root = await r.service.postUserMessage(r.bot.id, 'Root task', 'root');

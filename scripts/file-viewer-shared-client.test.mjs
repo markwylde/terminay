@@ -222,6 +222,7 @@ test('a server gateway save declares its base and reports a refused save as a co
 	assert.deepEqual(reloads, ['session:notes.txt', 'session:notes.txt', 'session:notes.txt']);
 });
 
+// @covers file-viewer: Encoding handling in ranged text
 test('canonical Monaco handoff orders concurrent chunks and preserves split UTF-8 plus sparse overlays', async () => {
 	const boundary = 2 * 1024 * 1024;
 	const source = new Uint8Array(boundary + 32).fill('a'.charCodeAt(0));
@@ -335,6 +336,7 @@ test('canonical Monaco handoff cancels every in-flight range worker', async () =
 	);
 });
 
+// @covers file-viewer: Path validation against project scope
 test('connected FilePanel path conversion rejects paths outside the selected project', () => {
 	assert.equal(
 		toProjectRelativePath(
@@ -361,6 +363,7 @@ test('connected FilePanel path conversion rejects paths outside the selected pro
 	);
 });
 
+// @covers file-viewer: Published capability detection
 test('server-denied viewer modes are unavailable and resolve to the bounded fallback', () => {
 	const capabilities = detectFileCapabilities({
 		birthtimeMs: null,
@@ -400,6 +403,7 @@ test('server-denied viewer modes are unavailable and resolve to the bounded fall
 	assert.equal(resolveFileViewerMode(capabilities, 'preview'), 'hex');
 });
 
+// @covers file-viewer: Text mode engines
 test('large text chooser offers Monaco only inside the bounded rich-editor budget', () => {
 	const largeText = (size) => ({
 		birthtimeMs: null,

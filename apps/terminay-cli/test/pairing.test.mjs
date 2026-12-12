@@ -20,6 +20,7 @@ import { explainPrivilegeLaunchError, sendAsUser } from '../dist/socket.js';
 
 const execFileAsync = promisify(execFile);
 
+// @covers daemon-cli: Container foreground operation is documented
 test('privilege-launch errors name missing sudo and an unreachable Node.js, and nothing else', () => {
 	assert.match(
 		explainPrivilegeLaunchError({ code: 'ENOENT' }),
@@ -44,6 +45,7 @@ test('privilege-launch errors name missing sudo and an unreachable Node.js, and 
 	assert.equal(explainPrivilegeLaunchError({ code: 'ETIMEDOUT' }), undefined);
 });
 
+// @covers daemon-cli: Container foreground operation is documented
 test('the privilege-dropped client is self-contained, so the service account needs no access to the CLI install', async (t) => {
 	const directory = await mkdtemp(join(tmpdir(), 'terminay-cli-socket-'));
 	t.after(() => rm(directory, { recursive: true, force: true }));
@@ -240,6 +242,7 @@ test('--no-wait prints every URL with its expiry and exits', async () => {
 	);
 });
 
+// @covers daemon-cli: Pairing from the terminal
 test('--mode selects which URL the code renders', async () => {
 	const lines = [];
 	await runPairing(
@@ -312,6 +315,7 @@ test('--mode direct labels the QR as a Terminay Desktop link', async () => {
 	assert.match(lines.join('\n'), /direct URL in Terminay Desktop/u);
 });
 
+// @covers daemon-cli: Pairing from the terminal
 test('a device that scans is shown with its match code and approved on confirmation', async () => {
 	const lines = [];
 	const sent = [];
@@ -400,6 +404,7 @@ test('declining sends a denial rather than silently doing nothing', async () => 
 	assert.deepEqual(sent.at(-1), { op: 'deny', approvalId: 'ap_2' });
 });
 
+// @covers daemon-cli: Pairing from the terminal
 test('a room close to expiry is replaced and the code redrawn', async () => {
 	const lines = [];
 	const sent = [];
@@ -475,6 +480,7 @@ test('a server with no exposure says so instead of showing a URL nothing routes'
 	);
 });
 
+// @covers daemon-cli: Pairing from the terminal
 test('a stopped server fails with the suggestion to start it', async () => {
 	const lines = [];
 	await assert.rejects(

@@ -122,6 +122,8 @@ test('host menu events are closed and bound to their negotiated context', () => 
 	}
 });
 
+// @covers server-runtime-and-protocol: Bundle manifest declarations govern launch
+// @covers server-runtime-and-protocol: Independent host contract validation
 test('host compatibility separates required failures from optional degradation', () => {
 	const compatible = evaluateTerminayHostCompatibility(requirements, {
 		bootstrapVersion: 1,
@@ -985,6 +987,7 @@ test('host compatibility rejects ambiguous and unknown capability requirements',
 	);
 });
 
+// @covers server-runtime-and-protocol: Desktop byte endpoint binds server identity
 test('opaque host byte packets bind immutable bytes to one exact server', () => {
 	const source = new Uint8Array([1, 2, 3]);
 	const packet = createTerminayHostBytePacket('server-a', source);
@@ -1007,6 +1010,7 @@ test('opaque host byte packets bind immutable bytes to one exact server', () => 
 	);
 });
 
+// @covers server-runtime-and-protocol: Host supplies transport and presentation bridge only
 test('opaque byte packets preserve unknown future application operations unchanged', () => {
 	const futureFrame = new TextEncoder().encode(
 		JSON.stringify({

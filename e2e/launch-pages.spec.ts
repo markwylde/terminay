@@ -86,6 +86,9 @@ const drawnAs = (locator: Locator) =>
 		ground: getComputedStyle(node.closest('.tds-card') ?? node).backgroundColor,
 	}));
 
+// @covers design-system: A launch page centres one column
+// @covers design-system: A launch page's starts are rows
+// @covers project-start-chooser: The start chooser is a launch page
 test('the start chooser, an empty Home and an empty folder are one centred launch column with the same actions', async ({
 	createWorkspace,
 	electronApp,
@@ -217,6 +220,7 @@ test('the start chooser, an empty Home and an empty folder are one centred launc
 		.toEqual(start);
 });
 
+// @covers design-system: A launch page centres one column
 test('on a phone the start chooser is one column on the 16px edge and does not scroll sideways', async ({
 	electronApp,
 	mainWindow,

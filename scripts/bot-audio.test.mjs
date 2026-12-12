@@ -133,6 +133,7 @@ const audio = (page, name = 'song.wav') =>
 const paused = (page, name = 'song.wav') =>
 	audio(page, name).evaluate((el) => el.paused);
 
+// @covers bot-message-log: Audio attachments load on demand
 test('audio waits for the viewport, releases and reloads, and discards a late unmounted response', async (t) => {
 	const page = await open(t);
 	assert.equal(await time(page), '0:00 / --:--');
@@ -216,6 +217,7 @@ for (const failure of ['non-audio', 'video', 'load', 'decode']) {
 	});
 }
 
+// @covers bot-message-log: Audio player is keyboard operable
 test('the controls play, pause, seek and show time, from the keyboard', async (t) => {
 	const page = await open(t);
 	await loaded(page);
@@ -260,6 +262,7 @@ test('the controls play, pause, seek and show time, from the keyboard', async (t
 	assert.equal(await audio(page).evaluate((el) => el.muted), false);
 });
 
+// @covers bot-message-log: Audio player behaviour
 test('a clip that ends returns to play at 0:00', async (t) => {
 	const page = await open(t);
 	await loaded(page);
@@ -277,6 +280,7 @@ test('a clip that ends returns to play at 0:00', async (t) => {
 	);
 });
 
+// @covers bot-message-log: Audio player behaviour
 test('a refused play leaves the player paused and usable', async (t) => {
 	const page = await open(t);
 	await loaded(page);
@@ -297,6 +301,7 @@ test('a refused play leaves the player paused and usable', async (t) => {
 	await page.getByRole('button', { name: 'Pause song.wav' }).waitFor();
 });
 
+// @covers bot-message-log: Audio plays one clip at a time and only while shown
 test('only one clip plays in the window, across separate Chats', async (t) => {
 	const page = await open(t, [[song('a', 'one.wav')], [song('b', 'two.wav')]]);
 	await loaded(page, 0, 0, 'one.wav');
@@ -340,6 +345,7 @@ test('a playing clip keeps playing when scrolled away, and pauses once hidden', 
 	await page.getByRole('button', { name: 'Play song.wav' }).waitFor();
 });
 
+// @covers bot-message-log: Audio plays one clip at a time and only while shown
 test('a clip near the viewport pauses when its Chat is hidden', async (t) => {
 	const page = await open(t);
 	await loaded(page);

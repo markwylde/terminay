@@ -21,6 +21,7 @@ const context = (scope = 'write') => ({
 	signal: new AbortController().signal,
 });
 
+// @covers git-worktrees-and-quick-push: Worktree reveal runs on the server host
 test('Git protocol adapter offers reveal only to clients at the server host', async () => {
 	const { GitService, ServerGitAdapter } = await import(
 		'../dist/gitService/index.js'
@@ -181,6 +182,7 @@ test('Git protocol adapter reveals a folder by id, in a project with no reposito
 	}
 });
 
+// @covers git-worktrees-and-quick-push: Git protocol adapter operations
 test('Git protocol adapter lists canonical worktrees and delegates opaque worktree actions', async () => {
 	const { GitService, ServerGitAdapter, GIT_OPERATIONS, GitServiceError } =
 		await import('../dist/gitService/index.js');

@@ -26,6 +26,7 @@ const linked = {
 	canReveal: true,
 };
 
+// @covers project-folders: Folder context menu
 test('a linked folder offers the worktree actions, Rename worktree, and Delete worktree, and no Rename folder', () => {
 	assert.deepEqual(labels(linked), [
 		'Commit & push with AI…',
@@ -61,6 +62,7 @@ test('General in a Git project offers the Git and directory actions for the root
 	]);
 });
 
+// @covers project-folders: Folder context menu
 test('a plain folder offers rename, delete, and the directory actions, and nothing Git-shaped', () => {
 	// Even in a Git project, and even if it were handed a worktree.
 	const plain = {

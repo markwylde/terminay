@@ -38,6 +38,7 @@ function createScheduler() {
   };
 }
 
+// @covers terminal-activity-signals: Session-owned bounded foreground observation
 test("slow foreground observation cannot delay a snapshot or an unrelated terminal close", async (t) => {
   // Observation deadlines run on the test's clock, which moves only when the
   // test ticks it; nothing here waits on real time.

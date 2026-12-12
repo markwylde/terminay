@@ -22,6 +22,7 @@ function createClock(start = 0) {
 	};
 }
 
+// @covers local-desktop-diagnostics: Startup phase timeline
 test('phases record ordered offsets and durations', () => {
 	const clock = createClock(500);
 	const timeline = new StartupTimeline({ now: clock.now });
@@ -60,6 +61,7 @@ test('a phase left open reports as running with no duration', () => {
 	assert.equal(timeline.currentLabel(), startupPhaseLabel('server-compose'));
 });
 
+// @covers local-desktop-diagnostics: Startup phase timeline
 test('failure closes every running phase and preserves earlier durations', () => {
 	const clock = createClock();
 	const timeline = new StartupTimeline({ now: clock.now });

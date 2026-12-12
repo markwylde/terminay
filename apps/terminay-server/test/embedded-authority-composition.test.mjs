@@ -33,6 +33,8 @@ test("the server application exports the embedded Desktop authority boundary", a
   await authority.shutdown();
 });
 
+// @covers server-runtime-and-protocol: Embedded local server composition and isolation
+// @covers server-runtime-and-protocol: Single server runtime in two deployment modes
 test("the embedded authority source is Electron-free", async () => {
   const source = await readFile(new URL("../src/embeddedAuthority.ts", import.meta.url), "utf8");
   assert.doesNotMatch(source, /(?:from|import\()\s*["']electron(?:["']|\/)/u);

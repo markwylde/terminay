@@ -65,6 +65,7 @@ function commandsAgainst(calls, path) {
 	return calls.filter((call) => call.cwd === path).length;
 }
 
+// @covers git-worktrees-and-quick-push: Status refreshes are scoped to the worktree that changed
 test('a listing scoped to one worktree runs no Git command against the others', async (t) => {
 	const module = await import('../dist/gitService/index.js');
 	const { GitService } = module;
@@ -146,6 +147,7 @@ test('a scoped listing still measures a worktree it has never seen', async (t) =
 	);
 });
 
+// @covers git-worktrees-and-quick-push: Status refreshes are scoped to the worktree that changed
 test('an unattributed listing measures every worktree', async (t) => {
 	const module = await import('../dist/gitService/index.js');
 	const { GitService } = module;

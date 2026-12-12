@@ -71,6 +71,8 @@ async function expectChooserShown(
 	await expect(chooser.locator('.file-explorer-sidebar')).toHaveCount(0);
 }
 
+// @covers file-explorer-and-folder-tabs: Sidebar panes of a project with no root folder
+// @covers project-start-chooser: Home directory start
 test('a project created beside a rooted one waits for its start, and Home starts it with no root folder', async ({
 	createWorkspace,
 	mainWindow,
@@ -151,6 +153,7 @@ test('a project created beside a rooted one waits for its start, and Home starts
 	).toHaveCount(0);
 });
 
+// @covers project-start-chooser: Projects awaiting a start choice
 test('closing the tab in front while a project awaits its start closes the project', async ({
 	appHarness,
 	mainWindow,
@@ -192,6 +195,9 @@ test('the active project tab joins the panel tab strip only once the project has
 	await expect.poll(() => activeProjectTabOverhang(mainWindow)).toBe('-2px');
 });
 
+// @covers project-start-chooser: Open a folder
+// @covers project-start-chooser: Recent project folders are kept until forgotten
+// @covers workspace-and-project-tabs: Project root selection sources
 test('a folder opened through the browser becomes a recent folder that a later project opens and can forget', async ({
 	createWorkspace,
 	mainWindow,
@@ -342,6 +348,8 @@ test('a folder opened through the browser becomes a recent folder that a later p
 	).toHaveCount(0);
 });
 
+// @covers project-start-chooser: Folder browser keyboard completion
+// @covers project-start-chooser: Open a folder
 test('the folder browser keeps one height between folders and completes a typed path', async ({
 	createWorkspace,
 	mainWindow,
@@ -428,6 +436,7 @@ test('the folder browser keeps one height between folders and completes a typed 
 	await expect(startChooserFor(mainWindow, projectId)).toBeVisible();
 });
 
+// @covers project-start-chooser: Projects awaiting a start choice
 test('a project still awaiting its start after a restart shows its chooser again and launches no terminal', async ({
 	tempDir,
 	userDataDir,
@@ -543,6 +552,8 @@ test('at phone width the chooser and the folder browser fit without horizontal o
 	await expect(chooser).toBeVisible();
 });
 
+// @covers project-start-chooser: Start chooser presentation
+// @covers project-start-chooser: The chooser searches every recent folder
 test('with many recent folders the search box takes focus, and type, ↓ ↓, Enter opens the second match', async ({
 	createWorkspace,
 	mainWindow,

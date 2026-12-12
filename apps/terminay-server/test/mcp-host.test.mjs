@@ -113,6 +113,7 @@ async function withHost(run, { initialSettings, dataRoot, capabilityDigests } = 
 const launch = (host, sessionId, projectId = 'project-a') =>
 	host.terminalLaunchEnvironmentFor({ identity: { sessionId, projectId } }, {});
 
+// @covers mcp-server: Terminal capability issuance
 test('a launched terminal gets the socket and a capability that its exit revokes', async () => {
 	await withHost(async ({ host }) => {
 		const fake = fakeServer();
@@ -144,6 +145,7 @@ test('a server started with Terminay MCP off mints nothing until it is turned on
 	);
 });
 
+// @covers mcp-server: MCP enablement switch
 test('turning Terminay MCP off revokes capabilities, cancels pending approvals, and ends windows', async () => {
 	await withHost(async ({ host, settings }) => {
 		const fake = fakeServer();

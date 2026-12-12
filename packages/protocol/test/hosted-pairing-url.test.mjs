@@ -8,6 +8,7 @@ import {
 	parseHostedPairingUrl,
 } from '../dist/index.js';
 
+// @covers remote-access: Remote access model and vocabulary
 test('hosted pairing URLs are advertised on the manager origin', () => {
 	const href = formatHostedPairingUrl({
 		fragment: 'secret-token-that-must-not-be-stored-12',
@@ -24,6 +25,7 @@ test('hosted pairing URLs are advertised on the manager origin', () => {
 	assert.equal(url.searchParams.has('pairingToken'), false);
 });
 
+// @covers remote-access: Opening a hosted pairing link
 test('opening a manager pairing URL reconstructs the session enrollment href', () => {
 	const parsed = parseHostedPairingUrl(
 		'https://app.terminay.com/?s=abc12345def67890abc12345def67890&hostName=Studio-Mac#secret-token-that-must-not-be-stored-12',
@@ -216,6 +218,7 @@ test('an origin classifies the same way for pairing and for reconnect', () => {
 	}
 });
 
+// @covers remote-access: Pairing credential security invariants
 test('pairing secrets are rejected in the query', () => {
 	assert.throws(
 		() =>

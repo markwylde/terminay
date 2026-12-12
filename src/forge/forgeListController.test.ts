@@ -137,6 +137,7 @@ test('Load more appends the next page', async () => {
 	assert.equal(controller.current.nextCursor, undefined);
 });
 
+// @covers pull-requests-and-issues: A failed refresh keeps the loaded pull requests and issues
 test('a refresh that fails keeps the loaded items and says when they are from', async () => {
 	let clock = 1_000;
 	const { controller, calls, states } = harness(() => clock);
@@ -174,6 +175,7 @@ test('a refresh that fails keeps the loaded items and says when they are from', 
 	assert.equal(fresh?.fetchedAt, 15_000);
 });
 
+// @covers pull-requests-and-issues: A failed refresh keeps the loaded pull requests and issues
 test('a source that fails on refresh keeps the items it answered before', async () => {
 	let clock = 1_000;
 	const { controller, calls, states } = harness(() => clock);
@@ -199,6 +201,7 @@ test('a source that fails on refresh keeps the items it answered before', async 
 	assert.equal(states.at(-1)?.staleSince, undefined);
 });
 
+// @covers pull-requests-and-issues: A failed refresh keeps the loaded pull requests and issues
 test('a failed first load, or a failure after a new query, has nothing to keep', async () => {
 	const { controller, calls, states } = harness(() => 5);
 	controller.setRequest({ scope: 'reviewRequested' });

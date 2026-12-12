@@ -125,6 +125,7 @@ test('a window message asks naming the window, with the full text one tap away',
 		assert.match(markup, new RegExp(`>${label}</button>`));
 });
 
+// @covers mcp-permissions: Window message approvals name attachments
 test('a window message with files names each file and its size in its details', () => {
 	const details = [
 		{ label: 'Message', value: 'Here is the error', code: true },

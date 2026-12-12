@@ -83,6 +83,7 @@ function compilerFixture(extra = {}, options = {}) {
 	};
 }
 
+// @covers mdx-browser-runtime: Terminay-controlled compiler
 test('1.1 compiler uses esbuild and MDX without loading project build configuration', async () => {
 	const { compiler, reads } = compilerFixture();
 	await compiler.compile('docs/page.mdx');
@@ -101,6 +102,8 @@ test('1.2 compiler accepts an entry path through a fake resolver and storage', a
 	assert.ok(result.code.byteLength > 100);
 });
 
+// @covers mdx-browser-runtime: Compilation scope
+// @covers mdx-browser-runtime: Package resolution limits
 test('1.3 resolves relative mdx md tsx ts jsx js json css and package imports', async () => {
 	const result = await compilerFixture().compiler.compile('docs/page.mdx');
 	const decoded = new TextDecoder().decode(result.code);
@@ -116,6 +119,7 @@ test('1.3 resolves relative mdx md tsx ts jsx js json css and package imports', 
 	assert.deepEqual(result.resources.map((resource) => resource.mimeType), ['image/png']);
 });
 
+// @covers mdx-browser-runtime: Package resolution limits
 test('1.4 rejects Node built-ins', async () => {
 	await assert.rejects(
 		() => compilerFixture({ '/project/docs/bad.mdx': "import fs from 'fs'\n\n# x" }).compiler.compile('docs/bad.mdx'),
@@ -141,6 +145,7 @@ test('1.4 rejects absolute paths', async () => {
 	);
 });
 
+// @covers mdx-browser-runtime: Relative import containment
 test('1.4 rejects escaped symlinks', async () => {
 	await assert.rejects(
 		() => compilerFixture(
@@ -154,6 +159,7 @@ test('1.4 rejects escaped symlinks', async () => {
 	);
 });
 
+// @covers mdx-browser-runtime: Relative import containment
 test('1.4 rejects dependencies outside the canonical project root', async () => {
 	await assert.rejects(
 		() => compilerFixture({ '/project/docs/bad.mdx': "import Secret from '../../../outside'\n\n# x" }).compiler.compile('docs/bad.mdx'),
@@ -175,6 +181,7 @@ test('1.4 rejects missing files', async () => {
 	);
 });
 
+// @covers mdx-browser-runtime: Compilation bounds and diagnostics
 test('1.5 enforces source byte and dependency bounds and checks cancellation around reads', async () => {
 	const huge = `#\n${'x'.repeat(MDX_COMPILER_LIMITS.maxSourceBytes + 8)}`;
 	await assert.rejects(

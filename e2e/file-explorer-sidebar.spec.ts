@@ -74,6 +74,7 @@ test('file explorer can browse folders and open files', async ({ createWorkspace
   await expect(mainWindow.getByLabel('Close file tab')).toHaveCount(1)
 })
 
+// @covers file-explorer-and-folder-tabs: Explorer entry actions and project root selection
 test('file explorer opens dragged files on the dock tab bar', async ({ createWorkspace, mainWindow }) => {
   const workspace = await createWorkspace({
     name: 'sidebar-drag-tabbar',
@@ -160,6 +161,7 @@ test('file explorer opens dragged folders on the dock tab bar', async ({ createW
   await expect(mainWindow.locator('.folder-viewer__tree-file').filter({ hasText: 'inside.txt' })).toBeVisible()
 })
 
+// @covers file-explorer-and-folder-tabs: Watch-driven refresh of tree and Git decoration
 test('file explorer refreshes after external filesystem changes', async ({ createWorkspace, mainWindow }) => {
   const workspace = await createWorkspace({
     name: 'sidebar-external-refresh',
@@ -186,6 +188,7 @@ test('file explorer refreshes after external filesystem changes', async ({ creat
   await expect(fileExplorerItem(mainWindow, 'old.txt')).toHaveCount(0)
 })
 
+// @covers file-explorer-and-folder-tabs: The name dialog says when the name is missing
 test('file explorer context menu supports create rename delete and path actions', async ({
   appHarness,
   createWorkspace,
@@ -283,6 +286,7 @@ test('file explorer colors git new and modified files like VS Code', async ({ cr
   await expect(docsFolder.locator('.file-explorer-tree-name')).toHaveCSS('color', 'rgb(226, 192, 141)')
 })
 
+// @covers git-worktrees-and-quick-push: Repository and change presentation
 test('Changes pane lists grouped working tree changes and opens a diff', async ({
   createWorkspace,
   mainWindow,
@@ -725,6 +729,7 @@ test('deletes a locked agent worktree whose folder was already removed', async (
   expect(stdout).not.toContain('agent-session')
 })
 
+// @covers git-worktrees-and-quick-push: Bulk deletion of clean worktrees
 test('the Folders menu deletes every clean worktree and leaves changed ones alone', async ({
   appHarness,
   createWorkspace,
@@ -807,6 +812,7 @@ test('the Folders menu deletes every clean worktree and leaves changed ones alon
   expect(branches).toContain('sweep-clean-two')
 })
 
+// @covers git-worktrees-and-quick-push: Git tree filesystem interactions
 test('Changes pane renders a nested tree, and the folder menu offers a push menu', async ({
   createWorkspace,
   mainWindow,
@@ -898,6 +904,7 @@ test('Changes pane renders a nested tree, and the folder menu offers a push menu
   await expect(pushMenu).toHaveCount(0)
 })
 
+// @covers file-explorer-and-folder-tabs: Project-owned sidebar presentation state
 test('sidebar state persists independently for each project after renderer reload', async ({
   createWorkspace,
   mainWindow,
@@ -944,6 +951,7 @@ test('sidebar state persists independently for each project after renderer reloa
   await expect(activeChangesPane()).toHaveClass(/sidebar-pane--collapsed/)
 })
 
+// @covers file-explorer-and-folder-tabs: Panes keep their rows and use shared states
 test('Changes pane reports when the folder is not in a git repository', async ({
   createWorkspace,
   mainWindow,
@@ -969,6 +977,7 @@ test('Changes pane reports when the folder is not in a git repository', async ({
   await expect(folderRow(mainWindow, 'General').locator('.folders-tree__branch, .folders-tree__facts')).toHaveCount(0)
 })
 
+// @covers file-explorer-and-folder-tabs: Explorer entry actions and project root selection
 test('Files, Changes, and the Folders tree refresh after setting project root from terminal cwd', async ({
   appHarness,
   createWorkspace,
@@ -1106,6 +1115,7 @@ test('Changes pane refreshes after keyboard sidebar open and keyboard root updat
   await expect(folderRow(mainWindow, 'General').locator('.folders-tree__branch')).toHaveText(branch)
 })
 
+// @covers file-explorer-and-folder-tabs: Watch-driven refresh of tree and Git decoration
 test('file explorer refreshes git colors after external changes', async ({ createWorkspace, mainWindow }) => {
   const workspace = await createWorkspace({
     name: 'sidebar-git-status-refresh',

@@ -201,6 +201,7 @@ async function harness(run) {
 	}
 }
 
+// @covers file-explorer-and-folder-tabs: Directory listings belong to the tree load that requested them
 test('a directory listing that resolves after a refresh is not grafted into the new tree', async () => {
 	await harness(async ({ bodyText, resolveList, waitForListing, waitForText, clickSummary, clickRefresh, settle }) => {
 		await waitForListing('.', 1);
@@ -249,6 +250,7 @@ test('a directory listing that fails after a refresh surfaces no stale error', a
 	});
 });
 
+// @covers file-explorer-and-folder-tabs: Directory listings belong to the tree load that requested them
 test('a directory listing that resolves after navigating into another folder is not grafted', async () => {
 	await harness(async ({ bodyText, resolveList, navigateTo, waitForListing, waitForText, clickSummary, settle }) => {
 		await waitForListing('.', 1);
@@ -279,6 +281,7 @@ test('a directory listing that resolves after navigating into another folder is 
 	});
 });
 
+// @covers file-explorer-and-folder-tabs: Directory listings belong to the tree load that requested them
 test('re-expanding a folder keeps the children it already loaded', async () => {
 	await harness(async ({ bodyText, listCalls, resolveList, resolveListIfPending, waitFor, waitForListing, waitForText, clickSummary, settle }) => {
 		await waitForListing('.', 1);

@@ -18,6 +18,7 @@ async function executable(path) {
 	return path;
 }
 
+// @covers builtin-agents-extension: Locating the agent CLIs
 test('an absolute override wins, and a relative one finds nothing', async (t) => {
 	const root = await home(t);
 	const claude = await executable(join(root, 'custom', 'claude'));
@@ -61,6 +62,7 @@ test('PATH is searched before the login shell, which is read once', async (t) =>
 	assert.equal(reads, 1);
 });
 
+// @covers builtin-agents-extension: Locating the agent CLIs
 test('a Dock-launched PATH still finds per-user installs', async (t) => {
 	const root = await home(t);
 	const claude = await executable(join(root, '.local', 'bin', 'claude'));
@@ -103,6 +105,7 @@ test('an agent installed after a miss is found without restarting', async (t) =>
 	assert.equal(await locator.locate('claude'), claude);
 });
 
+// @covers builtin-agents-extension: The opencode check writes nothing of the user's
 test("opencode is found in its installer's directory, with no override variable (ADR-0183)", async (t) => {
 	const root = await home(t);
 	const opencode = await executable(join(root, '.opencode', 'bin', 'opencode'));

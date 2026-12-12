@@ -124,6 +124,7 @@ test("shell profile protocol enforces read/write authorization and redacts envir
   assert.equal(JSON.stringify(broad.envelope).includes("do-not-leak-release-marker"), false);
 });
 
+// @covers shell-profiles-and-terminal-launch: Privileged profile configuration authority
 test("every shell profile mutation is write-authorized before payload handling", async () => {
   const { dispatcher, settings } = await fixture();
   for (const [index, operation] of [
@@ -143,6 +144,7 @@ test("every shell profile mutation is write-authorized before payload handling",
   assert.equal(settings.revision, 0);
 });
 
+// @covers shell-profiles-and-terminal-launch: Profiles contain no secrets or executable script
 test("validation failures never echo environment values", async () => {
   const { dispatcher } = await fixture();
   const marker = "release-error-secret-marker";

@@ -8,6 +8,8 @@ import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 
+// @covers git-worktrees-and-quick-push: Quick Push coordinator identity binding
+// @covers git-worktrees-and-quick-push: Quick Push reviewed flow
 test("Quick Push produces bounded review data and consumes exact approval once", async () => {
   const { GitService, GitQuickPushService, GitServiceError } = await import("../dist/gitService/index.js");
   const root = await mkdtemp(join(tmpdir(), "terminay-server-quick-push-"));
@@ -49,6 +51,7 @@ test("Quick Push produces bounded review data and consumes exact approval once",
   }
 });
 
+// @covers git-worktrees-and-quick-push: Per-action revalidation and bounded provider execution
 test("Quick Push bounds provider planning and aborts the server-side planner", async () => {
   const { GitService, GitQuickPushService, GitServiceError } = await import("../dist/gitService/index.js");
   const root = await mkdtemp(join(tmpdir(), "terminay-server-quick-push-planner-timeout-"));
@@ -75,6 +78,7 @@ test("Quick Push bounds provider planning and aborts the server-side planner", a
   }
 });
 
+// @covers git-worktrees-and-quick-push: Per-action revalidation and bounded provider execution
 test("Quick Push returns cancellation for an aborted server-side action", async () => {
   const { GitService, GitQuickPushService } = await import("../dist/gitService/index.js");
   const root = await mkdtemp(join(tmpdir(), "terminay-server-quick-push-cancel-"));
@@ -109,6 +113,7 @@ test("Quick Push returns cancellation for an aborted server-side action", async 
   }
 });
 
+// @covers git-worktrees-and-quick-push: Quick Push coordinator identity binding
 test("Quick Push rejects stale repository state before invoking the executor", async () => {
   const { GitService, GitQuickPushService, GitServiceError } = await import("../dist/gitService/index.js");
   const root = await mkdtemp(join(tmpdir(), "terminay-server-quick-push-stale-"));
@@ -134,6 +139,7 @@ test("Quick Push rejects stale repository state before invoking the executor", a
   }
 });
 
+// @covers git-worktrees-and-quick-push: Per-action revalidation and bounded provider execution
 test("Quick Push stops with a deterministic partial result when state changes between actions", async () => {
   const { GitService, GitQuickPushService } = await import("../dist/gitService/index.js");
   const root = await mkdtemp(join(tmpdir(), "terminay-server-quick-push-midflow-"));

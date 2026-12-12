@@ -228,6 +228,8 @@ function replayOf(terminal, sessionId) {
   return { output, exits };
 }
 
+// @covers server-runtime-and-protocol: Server-owned session lifetime
+// @covers terminal-workspace: Exit and interruption metadata
 test("a restart sorts every persisted session into running, exited, or interrupted", async () => {
   const workspace = reloaded(seededWorkspace(["live", "tail-exit", "lost"]));
   assert.deepEqual(

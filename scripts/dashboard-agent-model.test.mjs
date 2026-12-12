@@ -82,6 +82,7 @@ function subagent(overrides = {}) {
 	};
 }
 
+// @covers workspace-dashboard: Dashboard agent detail
 test('an agent joins the panel of the terminal it was started in', () => {
 	const groups = buildDashboardGroups(
 		projects,
@@ -119,6 +120,7 @@ test('a generic terminal title never becomes the agent name, but a chosen one do
 	assert.equal(generic[0].panels[0].agents[0].name, 'Isolate tenants');
 });
 
+// @covers workspace-dashboard: Dashboard agent detail
 test('subagents nest under their root and are counted, never listed at top level', () => {
 	const groups = buildDashboardGroups(
 		projects,
@@ -241,6 +243,7 @@ test('a panel and the agent inside it are counted once, not twice', () => {
 	});
 });
 
+// @covers workspace-dashboard: Dashboard summary and filter
 test('the summary adds up the roll-ups, idle included', () => {
 	const groups = buildDashboardGroups(
 		projects,
@@ -313,6 +316,7 @@ test('the board takes one card per agent and one per agent-free panel', () => {
 	assert.equal(columns.attention[0].project.title, 'Terminay');
 });
 
+// @covers workspace-dashboard: Dashboard view modes
 test('board columns read in lifecycle order', () => {
 	assert.deepEqual(DASHBOARD_BOARD_COLUMNS, [
 		'idle',
@@ -323,6 +327,7 @@ test('board columns read in lifecycle order', () => {
 	]);
 });
 
+// @covers workspace-dashboard: Dashboard agent detail
 test('a board card names the server that owns it when more than one is attached', () => {
 	const scoped = buildCrossServerDashboardGroups([
 		{
@@ -408,6 +413,7 @@ test('empty filter text is no filter at all', () => {
 	assert.equal(filterDashboardGroups(scoped, '   '), scoped);
 });
 
+// @covers workspace-dashboard: Dashboard summary and filter
 test('the filter matches a project, a panel title, an agent name, a model, or a prompt', () => {
 	const scoped = filterFixture();
 	const names = (text) =>
@@ -516,6 +522,7 @@ test('projects narrow by their key, and combine with statuses', () => {
 	);
 });
 
+// @covers workspace-dashboard: Row activation
 test('activating an agent resolves to the panel it runs in', () => {
 	const inventory = { 'p-a': [panel({ sessionId: 's1' })] };
 	const groups = buildDashboardGroups(projects, inventory, {
@@ -548,6 +555,7 @@ test('activating an agent whose panel has gone falls back to its project', () =>
 	);
 });
 
+// @covers workspace-dashboard: Dashboard view modes
 test('only the three view modes are view modes', () => {
 	assert.equal(isDashboardViewMode('list'), true);
 	assert.equal(isDashboardViewMode('board'), true);
@@ -556,6 +564,7 @@ test('only the three view modes are view modes', () => {
 	assert.equal(isDashboardViewMode(undefined), false);
 });
 
+// @covers workspace-dashboard: Board grouping by project
 test('the grouped board bands the same cards by project, in project order', () => {
 	const scoped = buildCrossServerDashboardGroups([
 		{
@@ -601,6 +610,7 @@ test('the grouped board bands the same cards by project, in project order', () =
 	assert.deepEqual([...grouped].sort(), [...ungrouped].sort());
 });
 
+// @covers workspace-dashboard: Untracked column
 test('an untracked terminal and its agent go only in the Untracked column', () => {
 	const untrackedSessions = new Set(['s1', 's9']);
 	const scoped = buildCrossServerDashboardGroups([
@@ -662,6 +672,7 @@ test('an untracked terminal and its agent go only in the Untracked column', () =
 	);
 });
 
+// @covers workspace-dashboard: Dashboard shows a panel's pull request and checks
 test('every panel of a folder carries its worktree pull request and checks', () => {
 	const worktree = {
 		pullRequest: { number: 99, title: 'Delete', state: 'open' },

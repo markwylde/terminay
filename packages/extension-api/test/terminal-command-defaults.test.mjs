@@ -60,6 +60,7 @@ test('a command default may name a harness its package declares', () => {
 	assert.equal(validateExtensionManifest(harnessManifest).ok, true);
 });
 
+// @covers extension-platform: Terminal command defaults permission
 test('terminal command defaults require terminal-command-defaults', () => {
 	const result = validateExtensionManifest({
 		...defaultsManifest,
@@ -226,6 +227,7 @@ test('a resolution reports flags or a bounded reason and nothing else', () => {
 	);
 });
 
+// @covers extension-platform: A command default may leave its flags out before named first arguments
 test('a resolution may name first arguments its flags skip (ADR-0183)', () => {
 	assert.deepEqual(
 		validateTerminalCommandDefaultResolution({
@@ -288,6 +290,7 @@ test('a resolution may name first arguments its flags skip (ADR-0183)', () => {
 	assert.equal(isTerminalCommandDefaultException(['upgrade'], 'upgrade=1'), false);
 });
 
+// @covers extension-platform: Terminal command default contribution and registration
 test('a declared command default registers and resolves through the harness', async () => {
 	const harness = await createAgentExtensionHarness(
 		defineExtension({
@@ -314,6 +317,7 @@ test('a declared command default registers and resolves through the harness', as
 	await harness.dispose();
 });
 
+// @covers extension-platform: Terminal command default contribution and registration
 test('registering an undeclared command default is refused', async () => {
 	await assert.rejects(
 		createAgentExtensionHarness(

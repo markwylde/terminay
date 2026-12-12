@@ -11,6 +11,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
+// @covers server-runtime-and-protocol: Embedded server transport and bootstrap credential
 test("embedded bootstrap claims one data root, chooses a private endpoint, and publishes a short-lived credential", async () => {
   const calls = [];
   let claimCount = 0;
@@ -146,6 +147,7 @@ test("embedded bootstrap releases the lease when startup fails", async () => {
   assert.equal(released, 1);
 });
 
+// @covers server-runtime-and-protocol: Embedded server transport and bootstrap credential
 test("embedded Local stays loopback-only and unexposed until an explicit exposure action", async () => {
   const exposure = createServerRemoteExposure({
     serverId: "embedded-local",
@@ -312,6 +314,7 @@ test("embedded bootstrap rejects a non-loopback origin before claiming it", asyn
   assert.equal(bootstrap.phase, "failed");
 });
 
+// @covers server-runtime-and-protocol: A data root is held by one running standalone server
 test("file data-root lease prevents a second authority and frees the root on release", async () => {
   const root = await mkdtemp(join(tmpdir(), "terminay-data-root-"));
   const lockPath = join(root, ".terminay-server.lock.sqlite");
@@ -349,6 +352,7 @@ test("file data-root lease prevents a second authority and frees the root on rel
   }
 });
 
+// @covers server-runtime-and-protocol: A data root is held by one running standalone server
 test("a data root that cannot be locked is refused rather than used unlocked", async () => {
   const root = await mkdtemp(join(tmpdir(), "terminay-unlockable-root-"));
   const lease = new FileDataRootLease();
@@ -420,6 +424,7 @@ async function reserveLoopbackPort() {
   return port;
 }
 
+// @covers server-runtime-and-protocol: A held data root is explained to the operator
 test("a held data root tells the operator that a server is running on it", () => {
   const error = new DataRootInUseError(
     "/var/lib/terminay",
@@ -497,6 +502,7 @@ async function holdDataRoot(root) {
   return holder;
 }
 
+// @covers server-runtime-and-protocol: A held data root is explained to the operator
 test("the server exits on a held data root with the remedy and no stack trace", async () => {
   const root = await mkdtemp(join(tmpdir(), "terminay-held-root-"));
   const holder = await holdDataRoot(root);
@@ -523,6 +529,7 @@ test("the server exits on a held data root with the remedy and no stack trace", 
   }
 });
 
+// @covers server-runtime-and-protocol: A data root is held by one running standalone server
 test("a killed holder frees its data root with nothing to clear", async () => {
   const root = await mkdtemp(join(tmpdir(), "terminay-killed-root-"));
   const holder = await holdDataRoot(root);

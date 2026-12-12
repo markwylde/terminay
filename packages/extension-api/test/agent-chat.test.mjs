@@ -30,6 +30,7 @@ test("a chat-provider-only package passes contribution validation", () => {
   assert.equal(validateExtensionManifest(chatManifest).ok, true);
 });
 
+// @covers extension-platform: Agent chat permission
 test("chat providers require agent-chat", () => {
   const result = validateExtensionManifest({ ...chatManifest, permissions: [] });
   assert.equal(result.ok, false);
@@ -125,6 +126,7 @@ test("the harness drives a chat provider through a session", async () => {
   assert.equal(chat.events().at(-1).type, "exit");
 });
 
+// @covers extension-platform: Chat provider contribution and registration
 test("undeclared and duplicate chat providers are refused", async () => {
   const extension = defineExtension({
     activate(context) {

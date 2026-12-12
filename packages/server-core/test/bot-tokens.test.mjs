@@ -34,6 +34,8 @@ function vault() {
 		},
 	};
 }
+// @covers bot-environment: A token is copied only from a bot that has it saved
+// @covers bot-environment: Tokens are kept in the vault and injected without arguments
 test('4.6 bot-owned vault entries, explicit copying, ACP method hook and last-lease memory release', async () => {
 	const v = vault(),
 		service = new BotTokenService(v);
@@ -71,6 +73,7 @@ test('4.6 bot-owned vault entries, explicit copying, ACP method hook and last-le
 	);
 	copy.release();
 });
+// @covers bot-environment: Tokens are kept in the vault and injected without arguments
 test('4.6 socket exec snapshots credentials into the body before the lease environment is cleared', async () => {
 	const service = new BotTokenService(vault());
 	await service.save(id, 'CODEX_API_KEY', Buffer.from('fake-secret'));

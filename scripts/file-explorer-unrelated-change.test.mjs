@@ -122,6 +122,7 @@ test('the explorer loads its root once', async () => {
 	});
 });
 
+// @covers file-explorer-and-folder-tabs: The explorer is undisturbed by unrelated workspace changes
 test('new callbacks and an unrelated change to the same project disturb nothing', async () => {
 	await harness(async ({ settled, rerender }) => {
 		const loaded = await settled();
@@ -134,6 +135,7 @@ test('new callbacks and an unrelated change to the same project disturb nothing'
 	});
 });
 
+// @covers file-explorer-and-folder-tabs: The explorer is undisturbed by unrelated workspace changes
 test('a new root is listed, watched, subscribed, and measured again', async () => {
 	await harness(async ({ settled, rerender }) => {
 		const loaded = await settled();

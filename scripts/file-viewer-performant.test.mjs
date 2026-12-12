@@ -80,6 +80,7 @@ function encodeBase64(text) {
   return Buffer.from(text, 'utf8').toString('base64')
 }
 
+// @covers file-viewer: Performant text engine behaviour
 test('projects length-changing sparse edits for ranged views and logical byte offsets', async () => {
   const original = Buffer.from('abc\ndef', 'utf8')
   const edits = [{ dataBase64: encodeBase64('XYZ\nQ'), end: 3, start: 1 }]
@@ -329,6 +330,7 @@ test('rejects paths outside the canonical project and invalid edit ordering with
   }
 })
 
+// @covers file-viewer: Atomic save on disk
 test('saves a file whose name leaves no room for a name-derived temporary file', async () => {
   const { projectRoot, service } = await createProject()
   const fileName = `${'a'.repeat(216)}.txt`

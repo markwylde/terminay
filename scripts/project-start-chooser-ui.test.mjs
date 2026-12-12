@@ -82,6 +82,7 @@ function chooserItems(markup) {
 	].map(([tag]) => tag);
 }
 
+// @covers project-start-chooser: Start chooser presentation
 test('the chooser offers Open a folder, Home directory, and the server recent folders', () => {
 	const markup = chooser();
 	assert.match(markup, /data-terminay-start-chooser="true"/u);
@@ -185,6 +186,7 @@ const manyRecent = (count) =>
 		available: true,
 	}));
 
+// @covers project-start-chooser: The chooser collapses recent folders to five
 test('many recent folders show five, a search box above, and Show more below', () => {
 	const markup = chooser({ recent: manyRecent(12) });
 	assert.equal(
@@ -258,6 +260,7 @@ test('the chooser names its server only when more than one connection is attache
 	);
 });
 
+// @covers project-start-chooser: The start chooser is a launch page
 test('a refused choice is shown inline, and the starts wait while one is being made', () => {
 	const refused = chooser({
 		error: 'That folder does not exist on the server.',
@@ -514,6 +517,7 @@ test('the browser is drawn in the one in-page window frame and starts at home', 
 	);
 });
 
+// @covers file-explorer-and-folder-tabs: Sidebar panes of a project with no root folder
 test('each no-root pane says so and offers to open a folder', () => {
 	for (const pane of ['explorer', 'git', 'documentation']) {
 		const markup = renderToStaticMarkup(

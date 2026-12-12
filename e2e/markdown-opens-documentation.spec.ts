@@ -40,6 +40,7 @@ test('Explorer opens Markdown and MDX on the Document view and other files in Te
   await expect(mainWindow.getByLabel('Close file tab')).toHaveCount(3)
 })
 
+// @covers documentation-sidebar-and-editor: Autosave scope and failure retry
 test('leaving Document saves its edits, and reopening keeps the chosen view', async ({
   createWorkspace,
   mainWindow,

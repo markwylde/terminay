@@ -27,6 +27,7 @@ function entry(overrides) {
 	};
 }
 
+// @covers workspace-dashboard: Dashboard row model
 test('projects come in order, each followed by its panels in panel order', () => {
 	const rows = buildDashboardRows(projects, {
 		'p-a': [
@@ -58,6 +59,7 @@ test('projects come in order, each followed by its panels in panel order', () =>
 	);
 });
 
+// @covers workspace-dashboard: Dashboard row model
 test('a project with no panels still gets its header row', () => {
 	const rows = buildDashboardRows(projects, { 'p-a': [] });
 
@@ -69,6 +71,7 @@ test('a project with no panels still gets its header row', () => {
 	assert.equal(rows[0].counts.panels, 0);
 });
 
+// @covers workspace-dashboard: Dashboard row model
 test('a quiet workspace still lists every project and panel', () => {
 	const rows = buildDashboardRows(projects, {
 		'p-a': [entry({ sessionId: 's1' })],
@@ -117,6 +120,7 @@ test('the project header rolls up its panels', () => {
 	});
 });
 
+// @covers workspace-dashboard: Dashboard status vocabulary
 test('raw-output states are shown in the canonical vocabulary', () => {
 	assert.equal(dashboardStatusFor('idle'), 'idle');
 	assert.equal(dashboardStatusFor('recent'), 'working');
@@ -126,6 +130,7 @@ test('raw-output states are shown in the canonical vocabulary', () => {
 	assert.equal(dashboardStatusFor('working'), 'working');
 });
 
+// @covers workspace-dashboard: Dashboard status vocabulary
 test('an agent-owned terminal shows its agent state, not a raw-output state', () => {
 	const rows = buildDashboardRows(projects, {
 		'p-a': [
@@ -180,6 +185,7 @@ test('activating a panel row resolves to its project and session', () => {
 	});
 });
 
+// @covers workspace-dashboard: Row activation
 test('a row whose panel has gone is stale', () => {
 	const inventory = { 'p-a': [entry({ sessionId: 's1' })] };
 	const rows = buildDashboardRows(projects, inventory);

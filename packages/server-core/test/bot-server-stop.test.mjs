@@ -97,6 +97,7 @@ const idle = (r) =>
 		() => r.service.queue.active(r.bot.id).length === 0,
 	);
 
+// @covers terminay-bots: Sessions survive a server restart as records
 test('an orderly shutdown records a running execution as interrupted, ends its process and tells the user once', async (t) => {
 	const r = await setup(t);
 	const id = await hold(r);
@@ -346,6 +347,7 @@ test('a cleanup failure that blocks the bot at shutdown is recorded as failed', 
 	assert.match(failed.reason, /consecutive cleanup failures/);
 });
 
+// @covers bot-failure-follow-up: The user is told when the server stopped during an execution
 test('each interrupted chat and trigger execution of a bot gets its own notice, and none is resumed', async (t) => {
 	const r = await setup(t);
 	const ids = [await hold(r), await hold(r, TRIGGER)];
@@ -399,6 +401,7 @@ test('an interrupted record without the reason gets no notice', async (t) => {
 	assert.equal(notices(r, r.bot.id, id).length, 0);
 });
 
+// @covers bot-failure-follow-up: The user is told when the server stopped during an execution
 test('a lost notice is posted at the next reconciliation, and not after the chat is cleared', async (t) => {
 	t.mock.method(console, 'error', () => {});
 	const r = await setup(t);
@@ -460,6 +463,7 @@ for (const how of ['shutdown', 'crash'])
 
 for (const how of ['shutdown', 'crash'])
 	for (const open of [true, false])
+		// @covers bot-failure-follow-up: The user is told when the server stopped during an execution
 		test(`an interruption wakes nothing and leaves ${open ? 'an open' : 'no'} failure episode (${how})`, async (t) => {
 			const r = await setup(t, {}, { investigateFailures: true });
 			const followUps = r.service.failureFollowUps;

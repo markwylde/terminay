@@ -9,6 +9,8 @@ function storeWithProject() {
   return store;
 }
 
+// @covers shell-profiles-and-terminal-launch: Ownership of profile and launch persistence
+// @covers workspace-and-project-tabs: Project shell-profile default
 test("project shell profile defaults are stable revisioned workspace state", () => {
   const store = storeWithProject();
   const set = store.apply({ commandId: "set", expectedRevision: 1, command: { type: "project.shellProfile.set", projectId: "project", profileId: "profile:zsh" } });

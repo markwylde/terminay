@@ -110,6 +110,7 @@ async function withGitHub(options, run) {
 	}
 }
 
+// @covers daemon-cli: Version reference resolution
 test('no reference resolves the newest tagged release', async () => {
 	await withGitHub({}, async (options) => {
 		const resolved = await resolveRef(undefined, options);
@@ -134,6 +135,7 @@ test('an explicit tag resolves that release', async () => {
 	});
 });
 
+// @covers daemon-cli: Version reference resolution
 test('main resolves the rolling prerelease, which is not tagged for the branch', async () => {
 	await withGitHub({}, async (options) => {
 		const resolved = await resolveRef('main', options);
@@ -179,6 +181,7 @@ test('the host architecture selects the archive', async () => {
 	);
 });
 
+// @covers daemon-cli: Version reference resolution
 test('a release without an archive for this architecture fails and names both', async () => {
 	await withGitHub({ architecture: 'arm64' }, async (options) => {
 		await assert.rejects(

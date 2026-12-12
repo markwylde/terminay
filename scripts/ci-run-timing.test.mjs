@@ -5,6 +5,7 @@ const at = seconds => new Date(Date.UTC(2026, 10, 14) + seconds * 1000).toISOStr
 function fixture() {
   return { run: { id: 1, head_sha: 'abc', created_at: at(0), completed_at: at(250), status: 'completed', conclusion: 'success' }, requiredStatuses: ['CI / build', 'CI / shard'], dependencies: { build: [], shard: ['build'] }, jobs: [{ name: 'build', status: 'completed', conclusion: 'success', started_at: at(10), completed_at: at(100) }, { name: 'shard', status: 'completed', conclusion: 'success', started_at: at(120), completed_at: at(240) }], statuses: [{ context: 'CI / build', state: 'success', sha: 'abc', updated_at: at(105) }, { context: 'CI / shard', state: 'success', sha: 'abc', updated_at: at(245) }] };
 }
+// @covers pull-request-ci: Critical-path timing evidence
 test('includes admission, dependency wait, reporting and teardown in readiness', () => {
   const report = reportTiming(fixture());
   assert.equal(report.creationToGreenSeconds, 250);
@@ -28,6 +29,7 @@ test('legitimate skipped jobs and statuses count toward readiness', () => {
   const input = fixture(); input.jobs[1].conclusion = 'skipped'; input.statuses[1].state = 'skipped';
   assert.equal(reportTiming(input).ready, true);
 });
+// @covers pull-request-ci: Critical-path timing evidence
 test('rerun never resets original creation or fabricates queue duration', () => {
   const input = fixture(); input.run.run_attempt = 2; input.jobs.forEach(job => { job.run_attempt = 2; job.created_at = at(200); });
   let report = reportTiming(input);
@@ -91,6 +93,7 @@ test('fetch handles Gitea status fields and server-clamped pages', async () => {
 });
 
 
+// @covers pull-request-ci: Five-minute run budget
 test('execution budget follows the longest chain, not wall clock or summed parallel work', () => {
   const input = fixture();
   input.run.completed_at = at(1100);
@@ -108,6 +111,7 @@ test('execution budget follows the longest chain, not wall clock or summed paral
   assert.equal(report.meetsBudget, true);
 });
 
+// @covers pull-request-ci: Five-minute run budget
 test('exactly 300 execution seconds misses the target even with otherwise green checks', () => {
   const input = fixture(); input.jobs[1].completed_at = at(330); input.run.completed_at = at(340);
   const report = reportTiming(input);

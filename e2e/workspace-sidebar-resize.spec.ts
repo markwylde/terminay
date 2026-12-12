@@ -94,6 +94,7 @@ test('a released sidebar drag commits its width while a terminal writes output',
 	expect(await navigationWidth(page)).toBeCloseTo(start + 120, 0)
 })
 
+// @covers project-sidebar-layout: Pointer gesture handling
 test('a sidebar drag that loses pointer capture keeps tracking the pointer and commits on release', async ({ page }) => {
 	await openFixture(page)
 	const start = await navigationWidth(page)
@@ -125,6 +126,7 @@ test('a released sidebar drag commits its width when a terminal takes focus mid-
 	expect(await navigationWidth(page)).toBeCloseTo(start + 120, 0)
 })
 
+// @covers project-sidebar-layout: Pointer gesture handling
 test('pointercancel abandons a sidebar drag and restores the pre-drag width', async ({ page }) => {
 	await openFixture(page)
 	const start = await navigationWidth(page)

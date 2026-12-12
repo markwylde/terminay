@@ -48,6 +48,7 @@ test('two reviews of one proposal are a bracket of two tracks, with no after tex
 	assert.equal(railWidth(analysis.tree), 36);
 });
 
+// @covers terminal-workflows: Dependencies the outline cannot show
 test('a dependency the brackets cannot show is named, and only that one', () => {
 	const analysis = analyzeStages(propose);
 	assert.deepEqual(analysis.tree, [
@@ -106,6 +107,7 @@ test('a connected graph with no cut falls back to rank layers, and its implied c
 	assert.deepEqual(unimpliedDependencies(analysis, 'l0'), ['r0', 'r1']);
 });
 
+// @covers terminal-workflows: Tracing a step's dependencies
 test('tracing finds every step upstream and downstream', () => {
 	const { upstream, downstream } = traceDependencies(propose, 'amend');
 	assert.deepEqual([...upstream].sort(), ['codex', 'propose', 'specs']);
@@ -142,6 +144,7 @@ test('the metro map puts each step one column right of its furthest dependency',
 
 const st = (id, status, ...after) => ({ id, title: id, status, after });
 
+// @covers terminal-workflows: Current steps named in words
 test('several running steps are named first with how many more', () => {
 	const steps = [st('Plan', 'done'), st('Server', 'running', 'Plan'), st('UI', 'running', 'Plan'), st('Docs', 'running', 'Plan')];
 	assert.equal(currentStepLabel(steps), 'Server + 2 more');
@@ -154,6 +157,7 @@ test('a step needing input is named first', () => {
 	assert.equal(currentStepLabel(steps), 'Docs needs you + 2 more');
 });
 
+// @covers terminal-workflows: Current steps named in words
 test('with nothing active the first failed step, else the first ready step, is current', () => {
 	assert.equal(currentStepLabel([st('A', 'done'), st('B', 'failed', 'A'), st('C', 'not_started')]), 'B');
 	// C waits on B, which is not settled; D waits on nothing and is ready.

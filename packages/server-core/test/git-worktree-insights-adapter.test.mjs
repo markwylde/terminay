@@ -61,6 +61,7 @@ async function repository() {
 	return root;
 }
 
+// @covers worktree-properties: Worktree properties are project-scoped
 test('worktree listings carry published properties and sign-in prompts to their project only', async () => {
 	const { GitService, ServerGitAdapter, GIT_OPERATIONS, WorktreeInsightService } =
 		await import('../dist/index.js');

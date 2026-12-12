@@ -17,6 +17,8 @@ async function sourceFiles(directory) {
   return files;
 }
 
+// @covers built-in-extensions: Public API boundary for built-in extensions
+// @covers extension-platform: Author SDK and import boundary
 test("extension implementations use public SDK imports, never private Terminay modules", async () => {
   const roots = [join(root, "extensions"), join(root, "packages/extension-api/fixtures/session-source")];
   const violations = [];

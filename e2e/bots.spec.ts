@@ -342,6 +342,9 @@ async function openBotChat(page: Page, name: string): Promise<Locator> {
 }
 
 test.describe('Home: Bots', () => {
+	// @covers bot-image-build-progress: Build details show an accessible step timeline
+	// @covers bot-image-build-progress: Build details survive navigation and connection loss
+	// @covers bot-image-build-progress: Image build status uses a compact actionable banner
 	test('image build opens a compact banner and a live step timeline with failure and retry', async ({
 		mainWindow,
 		tempDir,
@@ -582,6 +585,7 @@ test.describe('Home: Bots', () => {
 		await settings.close();
 	});
 
+	// @covers bot-environment: Build progress notice
 	test('a ready notice that was seen and left stays retired without any browser storage', async ({
 		mainWindow,
 	}) => {
@@ -609,6 +613,7 @@ test.describe('Home: Bots', () => {
 		await expect(ready).toHaveCount(0);
 	});
 
+	// @covers bot-environment: Build progress notice
 	test('dismissing the ready notice in one window removes it from another', async ({
 		electronApp,
 		mainWindow,
@@ -692,6 +697,7 @@ test.describe('Home: Bots', () => {
 		});
 	});
 
+	// @covers settings-shortcuts-and-desktop-integration: Command Bar contents
 	test('a bot is a Command Bar place, on or turned off, and opens its chat tab (#963)', async ({
 		mainWindow,
 	}, testInfo) => {
@@ -769,6 +775,8 @@ test.describe('Home: Bots', () => {
 		});
 	});
 
+	// @covers bot-bookmarks: Bookmarked messages are marked
+	// @covers settings-shortcuts-and-desktop-integration: Command Bar finds bookmarks
 	test('a message is bookmarked with a name, marked, listed in its bot’s Bookmarks, found in the Command Bar and on Home, and kept across a reload (#999)', async ({
 		electronApp,
 		mainWindow,
@@ -891,6 +899,8 @@ test.describe('Home: Bots', () => {
 		).toHaveAttribute('aria-label', 'Bookmarked: Release plan');
 	});
 
+	// @covers settings-shortcuts-and-desktop-integration: Opening a message result reveals it
+	// @covers settings-shortcuts-and-desktop-integration: The Command Bar finds bot messages
 	test('the Command Bar finds bot messages, top-level and in threads, and opens them (#998)', async ({
 		mainWindow,
 		tempDir,
@@ -993,6 +1003,8 @@ test.describe('Home: Bots', () => {
 		await openReply();
 	});
 
+	// @covers bot-environment: A container engine is required and detected
+	// @covers terminay-bots: Creating bots
 	test('a bot is created while Docker is down, and chats once Docker is up', async ({
 		mainWindow,
 		tempDir,
@@ -1042,6 +1054,8 @@ test.describe('Home: Bots', () => {
 		expect(await mainWindow.content()).not.toContain(TOKEN);
 	});
 
+	// @covers terminal-workspace: Content zoom leaves chrome alone
+	// @covers terminay-bots: Bot chat follows content zoom
 	test('View zoom scales bot chat text and the composer, but not the chrome around them', async ({
 		electronApp,
 		mainWindow,
@@ -1152,6 +1166,7 @@ test.describe('Home: Bots', () => {
 		await expect.poll(fontSize(composer)).toBe(base.composer);
 	});
 
+	// @covers terminay-bots: Bot transcripts fill their pane
 	test('a bot chat transcript fills a wide pane instead of stopping at a reading width', async ({
 		electronApp,
 		mainWindow,
@@ -1289,6 +1304,7 @@ test.describe('Home: Bots', () => {
 		);
 	});
 
+	// @covers bot-environment: A container engine is required and detected
 	test('a bot explains an engine outage in place and can still be deleted with its home', async ({
 		mainWindow,
 		tempDir,
@@ -1472,6 +1488,7 @@ test.describe('Home: Bots', () => {
 		});
 	});
 
+	// @covers bot-environment: The bot image is built locally
 	test('first chat builds a missing image and creates its environment without a dashboard build', async ({
 		mainWindow,
 		tempDir,
@@ -1500,6 +1517,8 @@ test.describe('Home: Bots', () => {
 		).toBe(true);
 	});
 
+	// @covers workspace-dashboard: Dragging bots in the Home sidebar
+	// @covers workspace-dashboard: Moving bots in the Home sidebar with the keyboard
 	test('bots reorder in the Home sidebar by drag and Alt+Arrow, and the order is kept', async ({
 		mainWindow,
 	}, testInfo) => {
@@ -1636,6 +1655,10 @@ test.describe('Home: Bots', () => {
 		await expect.poll(cards).toEqual([ids.Cal, ids.Bea, ids.Ada]);
 	});
 
+	// @covers terminay-bots: Bots rail in a narrow window
+	// @covers terminay-bots: Bots rail width from the keyboard
+	// @covers terminay-bots: Bots rail width is remembered on the device
+	// @covers terminay-bots: Resizable Bots rail
 	test('a bot tab’s context rail resizes by drag and keyboard, keeps its width across tabs, and has no separator in a narrow window', async ({
 		electronApp,
 		mainWindow,
@@ -1792,6 +1815,9 @@ test.describe('Home: Bots', () => {
 		);
 	});
 
+	// @covers terminay-bots: Bot side pane width from the keyboard
+	// @covers terminay-bots: Bot side pane widths are remembered on the device
+	// @covers terminay-bots: Resizable bot side panes
 	test('a bot tab’s side panes resize: thread panel, Sessions and Memories lists, Files preview', async ({
 		electronApp,
 		mainWindow,
@@ -2165,6 +2191,10 @@ test.describe('Home: Bots', () => {
 		);
 	});
 
+	// @covers terminay-bots: Bot tab sidebar choice is remembered on the device
+	// @covers terminay-bots: Bot tab sidebar toggle
+	// @covers terminay-bots: Bot tab sidebar toggle and threads
+	// @covers terminay-bots: Hiding a bot tab's context rail
 	test('a bot tab’s sidebar toggle hides the context rail, is shared by every bot, gives way to a thread, and survives a relaunch', async ({
 		electronApp,
 		mainWindow,
@@ -2599,6 +2629,8 @@ test.describe('Home: Bots', () => {
 		await expect(investigation).toHaveCount(1);
 	});
 
+	// @covers bot-environment: Sign-in shows only the chosen way
+	// @covers terminay-bots: Profile and Agent tabs divide a bot's settings
 	test('Sign-in shows only the chosen way, and agent settings live on the Agent tab, not Profile', async ({
 		mainWindow,
 	}, testInfo) => {
@@ -2976,6 +3008,8 @@ test.describe('Home: Bots', () => {
 		});
 	});
 
+	// @covers bot-message-log: Action links
+	// @covers bot-message-log: Action rows in Chat
 	test("a bot's Terminay actions show as compact rows in Chat, fold repeats, explain failures, and link to what they touched", async ({
 		mainWindow,
 		tempDir,
@@ -3077,6 +3111,7 @@ test.describe('Home: Bots', () => {
 		});
 	});
 
+	// @covers terminay-bots: Remembering rules
 	test('Remember rules records a standing rule as a Remembered row, keeps it in the memory index, and lists its sessions only under Remember', async ({
 		mainWindow,
 		tempDir,
@@ -3240,6 +3275,7 @@ test.describe('Home: Bots', () => {
 		});
 	});
 
+	// @covers terminay-bots: Deleting a memory offers Undo
 	test('deleting a memory offers Undo, and its file goes only when the toast has gone', async ({
 		mainWindow,
 		tempDir,
@@ -3297,6 +3333,7 @@ test.describe('Home: Bots', () => {
 		await expect(panel.getByText('No memories match.')).toBeVisible();
 	});
 
+	// @covers terminay-bots: A taken memory name is reported on the Title field
 	test('creating a memory whose title matches an existing one refuses and keeps the existing memory', async ({
 		mainWindow,
 		tempDir,
@@ -3392,6 +3429,7 @@ test.describe('Home: Bots', () => {
 			.toEqual([]);
 	});
 
+	// @covers bot-environment: Files
 	test('Files row actions live in the app context menu, by button, right-click and keyboard', async ({
 		electronApp,
 		mainWindow,
@@ -3694,6 +3732,7 @@ test.describe('Home: Bots', () => {
 		await expect(row('hello')).toHaveCount(0);
 	});
 
+	// @covers bot-environment: Containers follow the current image
 	test('an out-of-date container offers Update now even with Files open, and updates itself before the next run', async ({
 		mainWindow,
 		tempDir,
@@ -3802,6 +3841,7 @@ test.describe('Home: Bots', () => {
 		await expect(outdated).toHaveCount(0, { timeout: 30_000 });
 	});
 
+	// @covers bot-environment: Machine not running
 	test('Shell and Desktop keep an unstarted machine idle and Start machine is explicit', async ({
 		mainWindow,
 		tempDir,
@@ -3864,6 +3904,7 @@ test.describe('Home: Bots', () => {
 		).toBeVisible();
 	});
 
+	// @covers terminay-bots: Deleting bots
 	test('deleting a bot can keep its home', async ({
 		appHarness,
 		mainWindow,
@@ -3911,6 +3952,7 @@ test.describe('Home: Bots', () => {
 		).toHaveCount(0);
 		expect(existsSync(home)).toBe(true);
 	});
+	// @covers terminay-bots: Chatting with a bot
 	test('Run now and later messages use separate executions with one shared log', async ({
 		mainWindow,
 		tempDir,
@@ -4020,6 +4062,7 @@ test.describe('Home: Bots', () => {
 		});
 	});
 
+	// @covers bot-message-log: Communication UI
 	test('chat times every message, marks unread replies until left, and lists a repeating trigger once', async ({
 		mainWindow,
 		tempDir,
@@ -4112,6 +4155,7 @@ test.describe('Home: Bots', () => {
 		});
 	});
 
+	// @covers terminay-bots: Session transcript shows entry times
 	test('a session transcript shows when its prompt, replies and tool calls happened', async ({
 		mainWindow,
 		tempDir,
@@ -4273,6 +4317,9 @@ test.describe('Home: Bots', () => {
 		await shot('thread-read-reply-bar');
 	});
 
+	// @covers bot-message-log: Opening a thread leaves the reply composer unfocused
+	// @covers bot-message-log: Reply in thread
+	// @covers bot-message-log: Thread panel
 	test('any message can grow a thread: reply action, reply bar, panel, drafts and deletion', async ({
 		appHarness,
 		mainWindow,
@@ -4546,6 +4593,7 @@ test.describe('Home: Bots', () => {
 		]);
 	});
 
+	// @covers bot-message-log: Quote in the message menu
 	test('Quote puts any message into the composer as a blockquote, by pointer and keyboard', async ({
 		mainWindow,
 		tempDir,
@@ -4742,6 +4790,7 @@ test.describe('Home: Bots', () => {
 		await shot('bot-message-quote-sent');
 	});
 
+	// @covers terminay-bots: Bot tab header
 	test('a narrow bot tab keeps its header to the avatar, name, status and the bot menu', async ({
 		mainWindow,
 		tempDir,
@@ -4881,6 +4930,7 @@ test.describe('Home: Bots', () => {
 		await expect(gate).toHaveValue('');
 	});
 
+	// @covers bot-triggers: Trigger status pill agrees with the switches
 	test('a trigger status says Disabled only when the trigger or its bot is off', async ({
 		mainWindow,
 		tempDir,
@@ -5031,6 +5081,7 @@ test.describe('Home: Bots', () => {
 		await mainWindow.setViewportSize({ width: 1280, height: 850 });
 	});
 
+	// @covers bot-triggers: Needs you is shown on the trigger
 	test('a trigger the bot reports as needing a human pauses as Needs you, posts once, and Resume clears it', async ({
 		mainWindow,
 		tempDir,
@@ -5129,6 +5180,10 @@ test.describe('Home: Bots', () => {
 		});
 	});
 
+	// @covers bot-message-log: What acknowledges bot posts
+	// @covers workspace-dashboard: Unread bot counts clear on acknowledgement
+	// @covers workspace-dashboard: Unread bot posts are counted in the Home sidebar
+	// @covers workspace-dashboard: Unread bot posts are counted on the Home control
 	test('a bot post raises a notification until the user acts on its Chat, and the row opens that Chat', async ({
 		mainWindow,
 		tempDir,
@@ -5285,6 +5340,7 @@ test.describe('Home: Bots', () => {
 		});
 	});
 
+	// @covers bot-triggers: Trigger table and editor sheet
 	test('a trigger opens its own sessions, and the filter clears from the chip, the tab and a session request', async ({
 		mainWindow,
 		tempDir,
@@ -5402,6 +5458,7 @@ test.describe('Home: Bots', () => {
 		).toContainText('Alpha check');
 	});
 
+	// @covers terminay-bots: Active recent sessions marked as live
 	test('a new message completes while an older execution is held, and the held session stays pinned at the top', async ({
 		mainWindow,
 		tempDir,
@@ -5883,6 +5940,7 @@ test.describe('Home: Bots', () => {
 		await shot('chat-image-sent');
 	});
 
+	// @covers bot-message-log: Large images ask before they are sent
 	test('a large image is resized to fit or sent as it is', async ({
 		mainWindow,
 		tempDir,
@@ -5965,6 +6023,8 @@ test.describe('Home: Bots', () => {
 		await shot('large-image-sent');
 	});
 
+	// @covers bot-message-log: Every inline transcript image shares the bound
+	// @covers bot-message-log: Inline transcript images are bounded by their transcript
 	test('inline images are bounded by 40% of their transcript and keep their aspect ratio', async ({
 		mainWindow,
 		tempDir,
@@ -6308,6 +6368,7 @@ test.describe('Home: Bots', () => {
 		expect((await readFile(target)).equals(zip)).toBe(true);
 	});
 
+	// @covers bot-message-log: Inline video attachments
 	test('videos play inline in bot, user and thread messages, with their download kept', async ({
 		electronApp,
 		mainWindow,
@@ -6554,6 +6615,7 @@ test.describe('Home: Bots', () => {
 		});
 	});
 
+	// @covers bot-message-log: Inline audio attachments
 	test('audio plays in a mini player in bot and user messages, with its download', async ({
 		electronApp,
 		mainWindow,
@@ -6800,6 +6862,7 @@ test.describe('Home: Bots', () => {
 		}
 	});
 
+	// @covers bot-environment: Device sign-in runs in the bot's own container
 	test('a Codex bot signs in with ChatGPT in its own container, and signs out', async ({
 		mainWindow,
 		tempDir,
@@ -6862,6 +6925,9 @@ test.describe('Home: Bots', () => {
 		);
 	});
 
+	// @covers bot-environment: Device sign-in runs in the bot's own container
+	// @covers claude-bot-sign-in: Explicit Claude credential selection and sign-out
+	// @covers claude-bot-sign-in: Guided Claude subscription sign-in
 	test('a Claude bot signs in with Claude in its own container, and signs out', async ({
 		mainWindow,
 		tempDir,
@@ -6932,6 +6998,7 @@ test.describe('Home: Bots', () => {
 		);
 	});
 
+	// @covers bot-environment: Bot sign-in choice
 	test('a bot that is not signed in refuses a message and links to Sign-in', async ({
 		mainWindow,
 		tempDir,

@@ -73,6 +73,7 @@ async function resize(
 }
 
 test.describe('Home sidebar', () => {
+	// @covers workspace-dashboard: Home sidebar sections
 	test('first visit shows the sidebar open on the Home overview', async ({
 		mainWindow,
 	}) => {
@@ -176,6 +177,7 @@ test.describe('Home sidebar', () => {
 		await expect(homeTabChips(mainWindow)).toHaveCount(4);
 	});
 
+	// @covers workspace-dashboard: Home sidebar visibility
 	test('hidden visibility is remembered across leaving Home and a reload', async ({
 		mainWindow,
 	}) => {
@@ -205,6 +207,7 @@ test.describe('Home sidebar', () => {
 		await expect(homeSidebar(mainWindow)).toBeVisible();
 	});
 
+	// @covers workspace-dashboard: Home sidebar visibility
 	test('toggling on Home never changes a project sidebar, and the reverse', async ({
 		mainWindow,
 	}) => {
@@ -235,6 +238,7 @@ test.describe('Home sidebar', () => {
 		await expect(projectSidebar(mainWindow, projectId)).toBeVisible();
 	});
 
+	// @covers workspace-dashboard: Home sidebar sections
 	test('the tabs open in Home, and the one in front, are remembered', async ({
 		mainWindow,
 	}) => {
@@ -259,6 +263,7 @@ test.describe('Home sidebar', () => {
 		await expect(homeTabChips(mainWindow)).toHaveText(['Home', 'Automations']);
 	});
 
+	// @covers workspace-dashboard: Home with no tabs open
 	test('closing every tab leaves an empty Home that offers the sections', async ({
 		mainWindow,
 	}) => {
@@ -289,6 +294,7 @@ test.describe('Home sidebar', () => {
 		await expect(homeTabChips(mainWindow)).toHaveText(['Automations']);
 	});
 
+	// @covers workspace-dashboard: Tabs section is the workspace dashboard
 	test('Tabs shows the dashboard and a panel row still activates its project', async ({
 		mainWindow,
 	}) => {
@@ -328,6 +334,7 @@ test.describe('Home sidebar', () => {
 		).toHaveCount(1);
 	});
 
+	// @covers workspace-dashboard: Home sidebar visibility
 	test('the narrow-layout drawer dismisses via Escape', async ({
 		electronApp,
 		mainWindow,
@@ -360,6 +367,7 @@ test.describe('Home sidebar', () => {
 			mainWindow.locator('[data-terminay-home-overview]'),
 		).toBeVisible();
 	});
+	// @covers workspace-dashboard: Home control presentation
 	test('Home opens into a tab strip, and the Command bar goes to any tab or section', async ({
 		mainWindow,
 	}) => {

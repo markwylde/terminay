@@ -57,6 +57,7 @@ const setup = (t, options = {}) => {
 	};
 };
 
+// @covers bot-environment: Root in the bot's own container
 test('4.3 lazy creation, defaults, bootstrap stdin and config restoration before sessions', async (t) => {
 	const { service, driver } = setup(t);
 	assert.equal(driver.calls.length, 0);
@@ -127,6 +128,7 @@ test('4.3 lazy creation, defaults, bootstrap stdin and config restoration before
 	assert.equal(JSON.parse(configs[1][3].input)[0].content, 'fixed');
 });
 
+// @covers bot-environment: Each bot has its own container, home, and network
 test('4.3 stop/restart/recreate retain home, helpers close before removal, deletion can retain or remove home', async (t) => {
 	const { service, driver } = setup(t);
 	await service.start(botId);
@@ -185,6 +187,7 @@ test('4.3 stale stopped containers recreate; running containers keep image until
 	assert.equal(service.state(botId), 'failed');
 });
 
+// @covers bot-environment: Container lifecycle
 test('4.3 adoption refuses another server and reconciliation follows external removal/events', async (t) => {
 	const { service, driver } = setup(t);
 	await service.start(botId);
@@ -218,6 +221,7 @@ test('4.3 adoption refuses another server and reconciliation follows external re
 	assert.equal(service.state(botId), 'failed');
 });
 
+// @covers bot-container-engine: Socket sharing uses the daemon-side path
 test('4.7 default proxy uses the private engine-side socket and gid for Docker/rootful/rootless Podman', async (t) => {
 	for (const options of [
 		{ kind: 'docker', socket: '/var/run/docker.sock' },
@@ -248,6 +252,7 @@ test('4.7 default proxy uses the private engine-side socket and gid for Docker/r
 		});
 });
 
+// @covers bot-environment: Container lifecycle
 test('4.8 idle deadlines arm once, cancel on each activity, honour never and never repeat', () => {
 	const clock = fakeClock();
 	let stopped = 0;
@@ -300,6 +305,7 @@ test('4.8 idle deadlines arm once, cancel on each activity, honour never and nev
 	assert.equal(clock.timers.size, 0);
 });
 
+// @covers bot-environment: Environment overview
 test('Overview without usage reads state only, with no helper, stats, or log', async (t) => {
 	const { service, driver } = setup(t);
 	await service.start(botId);
@@ -317,6 +323,7 @@ test('Overview without usage reads state only, with no helper, stats, or log', a
 	assert.equal(overview.log, '');
 });
 
+// @covers bot-environment: Environment overview
 test('4.12 Overview reads figures on demand and Refresh rereads without creating timers, logs are bounded and redacted across chunks', async (t) => {
 	const { service, driver, clock } = setup(t);
 	await service.start(botId);
@@ -343,6 +350,7 @@ test('4.12 Overview reads figures on demand and Refresh rereads without creating
 	assert.equal(log.finish(), '[redacted][redacted]');
 });
 
+// @covers bot-environment: Containers
 test('4.13 workload list and actions exclude bot, helpers, probes and other bots', async (t) => {
 	const { service, driver } = setup(t);
 	await service.start(botId);
@@ -508,6 +516,7 @@ test('4.7 discovers socket gid inside the engine namespace using a bounded local
 	assert.equal(create[create.indexOf('--group-add') + 1], '999');
 });
 
+// @covers bot-engine-recovery: Environment observation has bounded effects
 test('unchanged reconciliation publishes nothing and does not postpone idle stop', async (t) => {
 	const { service, driver, clock } = setup(t);
 	await service.start(botId);
@@ -522,6 +531,7 @@ test('unchanged reconciliation publishes nothing and does not postpone idle stop
 	assert.equal(driver.calls.filter((c) => c[0] === 'run').length, 0);
 });
 
+// @covers bot-engine-recovery: Environment observation has bounded effects
 test('two-bot overview helpers and workloads cannot invalidate summaries or grow reconciliation work', async (t) => {
 	const { service, driver } = setup(t);
 	const other = 'fed654cba321';
@@ -598,6 +608,7 @@ test('two-bot overview helpers and workloads cannot invalidate summaries or grow
 	assert.ok(driver.calls.slice(before).every((c) => c[2] === name));
 });
 
+// @covers bot-engine-recovery: Environment observation has bounded effects
 test('cheap state query validates bot authority without engine or measurement work', async (t) => {
 	const { service, driver } = setup(t);
 	const registry = createBotEnvironmentOperations(service);
@@ -669,6 +680,7 @@ test('disposing an event follower and closing environments cancels pending repai
 	assert.equal(clock.timers.size, 0);
 });
 
+// @covers bot-environment: Container lifecycle
 test('a bot name held by storage a removed container left behind is cleared by its own id, once, and creation retried', async (t) => {
 	const { service, driver } = setup(t);
 	const run = driver.run;
@@ -788,6 +800,7 @@ const creates = (driver) =>
 	driver.calls.filter((a) => a[0] === 'container' && a[1] === 'create').length;
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
+// @covers bot-environment: Containers follow the current image
 test('an out-of-date running container updates itself before a run only while idle', async (t) => {
 	const { service, driver, fingerprint } = setup(t);
 	await service.start(botId);
@@ -898,6 +911,7 @@ test('a clean rebuild with the same fingerprint updates an idle bot; an unknown 
 	assert.equal((await service.overview(botId)).current, true);
 });
 
+// @covers bot-environment: Containers follow the current image
 test('a failed build during an idle update keeps the running container and the run', async (t) => {
 	const { service, driver, hooks, fingerprint } = setup(t);
 	await service.start(botId);
@@ -1125,6 +1139,7 @@ test('a slow home measurement does not delay stats or log reads', async (t) => {
 	}
 });
 
+// @covers bot-environment: Native memory location
 test('preparing a session links the declared native memory folder, after config, and reports the status', async (t) => {
 	const { service, driver } = setup(t);
 	const NATIVE = '.claude/projects/-home-bot/memory';
@@ -1220,6 +1235,7 @@ test('an older image whose terminay-init predates --memory-link is not linked an
 	);
 });
 
+// @covers bot-environment: Native memory location
 test('an agent with no native memory folder (Codex) gets no link step', async (t) => {
 	const { service, driver } = setup(t);
 	service.register({

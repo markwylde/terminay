@@ -23,6 +23,7 @@ test('an empty layout is the default layout', () => {
 	assert.equal(resolved.find((item) => item.id === 'workflows')?.size, 'wide');
 });
 
+// @covers workspace-dashboard: Home overview layout resolution
 test('a widget the stored layout does not name is appended at its defaults', () => {
 	const stored = {
 		widgets: [
@@ -36,6 +37,7 @@ test('a widget the stored layout does not name is appended at its defaults', () 
 	assert.equal(shown.indexOf('workflows') > 1, true);
 });
 
+// @covers workspace-dashboard: Home overview layout resolution
 test('an unknown widget is kept through edits and never shown', () => {
 	const stored = {
 		widgets: [
@@ -60,6 +62,7 @@ test('an unknown widget is kept through edits and never shown', () => {
 	);
 });
 
+// @covers workspace-dashboard: Home overview layout resolution
 test('an unsupported size shows the widget at its default size', () => {
 	const stored = {
 		widgets: [{ id: 'quick-actions', size: 'tall' as const, hidden: false }],
@@ -101,6 +104,7 @@ test('a drop puts the widget before its target', () => {
 	assert.equal(ids(resolveLayout(last)).at(-1), 'quick-actions');
 });
 
+// @covers workspace-dashboard: Customising the Home overview
 test('hiding and adding back', () => {
 	const hidden = setWidgetHidden(EMPTY, 'bots', true);
 	assert.equal(ids(visibleWidgets(hidden)).includes('bots'), false);
@@ -109,6 +113,7 @@ test('hiding and adding back', () => {
 	assert.equal(ids(visibleWidgets(shown)).at(-1), 'connections');
 });
 
+// @covers workspace-dashboard: Customising the Home overview
 test('reset restores every default', () => {
 	let layout = setWidgetHidden(EMPTY, 'bots', true);
 	layout = setWidgetSize(layout, 'agents', 'tall');
@@ -126,6 +131,7 @@ function deferred<T>() {
 	return { promise, resolve, reject };
 }
 
+// @covers workspace-dashboard: Home overview layout save failure
 test('saves run in order and the last edit wins', async () => {
 	const saved: string[] = [];
 	const gates: ReturnType<typeof deferred<undefined>>[] = [];
@@ -156,6 +162,7 @@ test('saves run in order and the last edit wins', async () => {
 	assert.equal(queue.snapshot().failed, false);
 });
 
+// @covers workspace-dashboard: Home overview layout save failure
 test('a failed save drops unconfirmed edits and reports the failure', async () => {
 	const queue = new HomeLayoutSaveQueue(() => Promise.reject(new Error('no')));
 	const server = { widgets: [] };
@@ -171,6 +178,7 @@ test('a failed save drops unconfirmed edits and reports the failure', async () =
 	assert.equal(queue.snapshot().failed, false);
 });
 
+// @covers workspace-dashboard: Bookmarks widget
 test('the Bookmarks widget is shown by default, small, after Bot sessions', () => {
 	const resolved = resolveLayout(EMPTY);
 	const order = ids(resolved);

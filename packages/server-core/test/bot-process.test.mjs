@@ -134,6 +134,7 @@ test('5.3 real engine: killing a supervised agent also removes its lingering too
 		'False',
 	);
 });
+// @covers bot-cli-runtime: Native execution termination confirms process cleanup
 test('5.3 credential lease is released exactly once and only after supervisor confirmation', async (t) => {
 	const { BotAgentProcess } = await import('../dist/botService/index.js');
 	const { agent, credential, until } = await import(

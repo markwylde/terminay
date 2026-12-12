@@ -60,6 +60,7 @@ async function withEndpoint(options, run) {
   }
 }
 
+// @covers mcp-server: Explicit operation dispatch
 test("server operation dispatch is explicit and normalizes handler outcomes", async () => {
   const dispatch = createControlOperationDispatcher({
     get_mcp_capabilities: (_request, context) => ({ tools: [{ name: "wait_for_command", available: context.projectId === "project-a" }] }),
@@ -118,6 +119,7 @@ test("server operation dispatch is explicit and normalizes handler outcomes", as
   })
 })
 
+// @covers mcp-server: Project-scoped MCP terminal control
 test("headless endpoint resolves an implicit project scope without renderer or PID forwarding", async () => {
   await withEndpoint({}, async ({ capabilities }) => {
     const lease = capabilities.mint("caller", "project-a")
@@ -154,6 +156,7 @@ test("headless endpoint resolves an implicit project scope without renderer or P
   })
 })
 
+// @covers mcp-server: Local-only control endpoint
 test("invalid, copied, and forged credentials are rejected before dispatch", async () => {
   let dispatches = 0
   await withEndpoint({ dispatch: () => { dispatches += 1; return {} } }, async ({ socketPath, capabilities }) => {
@@ -191,6 +194,7 @@ test("invalid, copied, and forged credentials are rejected before dispatch", asy
   })
 })
 
+// @covers mcp-server: Capability token scope and lifecycle
 test("moving a calling terminal keeps its token, now scoped to the new project, and exit revokes it", () => {
   const capabilities = new ControlCapabilityStore({ tokenFactory: () => "move-token-1" })
   const lease = capabilities.mint("caller", "project-a")
@@ -237,6 +241,7 @@ test("a terminal moving project ends requests in flight under its old scope and 
   })
 })
 
+// @covers mcp-server: MCP enablement switch
 test("server MCP setting disables and revokes capabilities immediately", async () => {
   let persisted
   const settings = new ServerSettingsRepository({
@@ -262,6 +267,7 @@ test("server MCP setting disables and revokes capabilities immediately", async (
   }
 })
 
+// @covers mcp-server: Bounded local control protocol
 test("malformed and oversized partial frames never reach dispatch", async () => {
   let dispatches = 0
   await withEndpoint({ maxFrameBytes: 128, dispatch: () => { dispatches += 1; return {} } }, async ({ socketPath }) => {
@@ -273,6 +279,7 @@ test("malformed and oversized partial frames never reach dispatch", async () => 
   })
 })
 
+// @covers mcp-server: Bounded local control protocol
 test("per-connection concurrency and deadlines are bounded", async () => {
   let release
   const clock = manualClock()
@@ -298,6 +305,7 @@ test("per-connection concurrency and deadlines are bounded", async () => {
   })
 })
 
+// @covers mcp-server: Wait tool semantics
 test("revoking a capability aborts an active operation and rejects later requests", async () => {
   let dispatched
   const active = new Promise((resolve) => { dispatched = resolve })

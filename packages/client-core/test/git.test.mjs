@@ -31,6 +31,7 @@ const status = (revision, projectId = "project-a", patch = {}) => ({
   ...patch,
 });
 
+// @covers git-worktrees-and-quick-push: Git progress and status-change events
 test("Git status client applies contiguous progress/status revisions and requests resync on gaps", () => {
   const store = new GitStatusEventStore({ projectId: "project-a" });
   const seen = [];

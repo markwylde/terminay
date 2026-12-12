@@ -34,6 +34,7 @@ function createPtyFactory() {
 
 const identity = { serverId: "server-consumers", projectId: "project-a", sessionId: "session-a" };
 
+// @covers terminal-workspace: Server-owned terminal sessions
 test("detachable consumers can reload independently while the server-owned PTY survives", async () => {
   const pty = createPtyFactory();
   const service = new TerminalService({ serverId: identity.serverId, ptyFactory: pty, generateSessionId: () => identity.sessionId });
@@ -63,6 +64,7 @@ test("detachable consumers can reload independently while the server-owned PTY s
   await service.shutdown();
 });
 
+// @covers terminal-workspace: Transport-neutral attach and detach boundary
 test("replacing and detaching one consumer never detaches another consumer or kills the PTY", async () => {
   const pty = createPtyFactory();
   const service = new TerminalService({ serverId: identity.serverId, ptyFactory: pty, generateSessionId: () => identity.sessionId });

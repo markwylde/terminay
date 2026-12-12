@@ -7,6 +7,7 @@ import { build } from 'esbuild';
 
 const { shouldAcknowledgeInteractedActivity } = await importAcknowledgement();
 
+// @covers terminal-activity-signals: Fallback acknowledgement
 test('project activation without interaction does not acknowledge finished work', () => {
 	assert.equal(
 		shouldAcknowledgeInteractedActivity({

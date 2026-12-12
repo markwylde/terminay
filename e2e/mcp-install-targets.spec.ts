@@ -16,6 +16,7 @@ async function openMcpInstallModal(appHarness: { openMacroLauncher(page: Page): 
   return dialog
 }
 
+// @covers mcp-server: Registration management surface
 test('lists the built-in agents extension install targets and explains when it is disabled', async ({ appHarness, mainWindow }, testInfo) => {
   let dialog = await openMcpInstallModal(appHarness, mainWindow)
   const rows = dialog.locator('[data-mcp-install-target]')

@@ -31,6 +31,7 @@ function changeViews(
 	}
 }
 
+// @covers documentation-sidebar-and-editor: Changing views is not an edit and never swallows one
 test('an edit made straight after a change of views is saved', () => {
 	const changes = createDocumentationEditorChanges(opened, sameDocument);
 	assert.deepEqual(changeViews(changes, [respelled]), [undefined]);
@@ -42,6 +43,7 @@ test('an edit made straight after a change of views is saved', () => {
 	);
 });
 
+// @covers documentation-sidebar-and-editor: Changing views is not an edit and never swallows one
 test('a change of views that only respells the document is not an edit', () => {
 	const changes = createDocumentationEditorChanges(opened, sameDocument);
 	assert.deepEqual(changeViews(changes, [respelled]), [undefined]);

@@ -68,6 +68,7 @@ async function clearContentReadFault(electronApp: ElectronApplication): Promise<
 }
 
 for (const fault of ['fail', 'hold'] as const) {
+	// @covers documentation-sidebar-and-editor: Document view saves only loaded content
 	test(`closing a Document whose content read ${fault === 'fail' ? 'failed' : 'has not finished'} leaves the file on disk as it was`, async ({
 		createWorkspace,
 		electronApp,
@@ -106,6 +107,7 @@ for (const fault of ['fail', 'hold'] as const) {
 	});
 }
 
+// @covers documentation-sidebar-and-editor: Reading a document never rewrites it
 test('closing an untouched Document does not rewrite it', async ({
 	createWorkspace,
 	mainWindow,
@@ -136,6 +138,7 @@ test('closing an untouched Document does not rewrite it', async ({
 	expect(await workspace.readText('README.md')).toBe(document);
 });
 
+// @covers documentation-sidebar-and-editor: Document view saves only loaded content
 test('a Document whose content read failed says so and loads on Retry', async ({
 	createWorkspace,
 	electronApp,

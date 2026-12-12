@@ -74,6 +74,7 @@ test("a connection claiming another client's id cannot attach for it", () => {
   assert.equal(view.connectionFor({ clientId: "client-a", connectionId: "conn-a" }), undefined);
 });
 
+// @covers mcp-workspace-view: View request relay
 test("a reply from any other connection is refused and leaves the request pending", async () => {
   const { view, events, attach, respond } = relay();
   attach("conn-a", "client-a");
@@ -102,6 +103,7 @@ test("a reason that is not a short code is reported as failed", async () => {
   await assert.rejects(pending, (error) => error.reason === "failed" && error.message.length <= 512);
 });
 
+// @covers mcp-workspace-view: View request relay
 test("a reply larger than the bound fails the request", async () => {
   const { view, events, attach, respond } = relay();
   attach("conn-a", "client-a");
@@ -126,6 +128,7 @@ test("cancelling the caller cancels the request", async () => {
   await assert.rejects(pending, (error) => error.code === "cancelled");
 });
 
+// @covers mcp-workspace-view: View request relay
 test("closing the connection fails its pending requests and detaches it", async () => {
   const { view, attach } = relay();
   attach("conn-a", "client-a");

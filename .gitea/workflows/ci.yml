@@ -87,6 +87,8 @@ jobs:
       - name: Check out code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
+          # The coverage check compares the gap list with the pull request's base.
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Set up Node.js
@@ -126,7 +128,14 @@ jobs:
 
       - name: Check every requirement names its tests or is a listed gap
         shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
-        run: node scripts/spec-coverage.mjs
+        env:
+          CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "$CI_BASE_SHA" ] && git show "$CI_BASE_SHA:openspec/coverage-gaps.json" > "$RUNNER_TEMP/base-coverage-gaps.json" 2>/dev/null; then
+            node scripts/spec-coverage.mjs --base "$RUNNER_TEMP/base-coverage-gaps.json"
+          else
+            node scripts/spec-coverage.mjs
+          fi
 
   e2e-image:
     name: Build E2E image

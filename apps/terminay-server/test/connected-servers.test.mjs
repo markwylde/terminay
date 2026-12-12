@@ -67,6 +67,8 @@ test("nothing is started until a terminal first needs an entry's tools", async (
   }
 })
 
+// @covers mcp-app-gateway: Gateway boundaries
+// @covers mcp-app-gateway: Terminay connects as a UI-capable client
 test("a local server starts once per project, in the project root, without Terminay's control variables", async () => {
   const { gateway, projects, starts } = await setup()
   try {
@@ -93,6 +95,7 @@ test("a local server starts once per project, in the project root, without Termi
   }
 })
 
+// @covers mcp-app-gateway: Terminay connects as a UI-capable client
 test("Terminay advertises the MCP Apps extension to the server", async () => {
   const { gateway } = await setup()
   try {
@@ -104,6 +107,7 @@ test("Terminay advertises the MCP Apps extension to the server", async () => {
   }
 })
 
+// @covers mcp-app-gateway: Upstream tools are offered through the Terminay MCP server
 test("a call is forwarded with its arguments and the server's result is returned", async () => {
   const { gateway } = await setup()
   try {
@@ -139,6 +143,7 @@ test("a tool's declared UI is found and its resource read with its metadata", as
   }
 })
 
+// @covers mcp-app-gateway: A view reaches only its own server
 test("a view reaches only app-visible tools of its own server", async () => {
   const { gateway } = await setup({
     entries: (entry) => [entry(), entry({ name: "other" })],
@@ -158,6 +163,7 @@ test("a view reaches only app-visible tools of its own server", async () => {
   }
 })
 
+// @covers mcp-app-gateway: Connection status and failure
 test("a server that cannot start contributes no tools, reports why, and does not block the others", async () => {
   const { gateway } = await setup({
     entries: (entry) => [
@@ -181,6 +187,7 @@ test("a server that cannot start contributes no tools, reports why, and does not
   }
 })
 
+// @covers mcp-app-gateway: Terminay connects as a UI-capable client
 test("disabling, changing, or removing an entry closes its connections and stops offering its tools", async () => {
   const { gateway, entry, starts } = await setup()
   try {
@@ -218,6 +225,7 @@ test("an unchanged entry keeps its connection when the list is saved again", asy
   }
 })
 
+// @covers mcp-app-gateway: Connection status and failure
 test("listeners hear when the offered tools may have changed, and a lost connection is re-made on demand, not in a loop", async () => {
   let clock = 5_000_000
   const { gateway, starts } = await setup({ now: () => clock })
@@ -300,6 +308,7 @@ async function failingCommand() {
   return { script, starts }
 }
 
+// @covers mcp-app-gateway: A server that fails is not restarted in a loop
 test("a server that keeps failing is not restarted by every listing, and does not announce a change each time", async () => {
   const failing = await failingCommand()
   let clock = 1_000_000

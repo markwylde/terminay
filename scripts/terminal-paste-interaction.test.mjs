@@ -95,6 +95,7 @@ test('terminal paste recovers from clipboard and xterm failures so the next past
   assert.equal(focusCalls, 1)
 })
 
+// @covers settings-shortcuts-and-desktop-integration: macOS smart paste in the terminal
 test('handles macOS Cmd+V through the Desktop smart clipboard bridge', () => {
   assert.equal(
     shouldHandleTerminalPasteShortcut(
@@ -106,6 +107,7 @@ test('handles macOS Cmd+V through the Desktop smart clipboard bridge', () => {
   )
 })
 
+// @covers settings-shortcuts-and-desktop-integration: macOS smart paste in the terminal
 test('leaves macOS Cmd+V to the browser when the Desktop bridge is unavailable', () => {
   assert.equal(
     shouldHandleTerminalPasteShortcut(
@@ -128,6 +130,7 @@ test('continues to handle the terminal-specific Ctrl+Shift+V shortcut in the ren
   )
 })
 
+// @covers terminal-workspace: Desktop clipboard preference order
 test('prefers non-empty text over a clipboard image', () => {
   assert.deepEqual(
     preferTerminalClipboardContents('ls', { bytes: PNG, mimeType: 'image/png' }),
@@ -223,6 +226,7 @@ test('paste event with text is not claimed as an image paste', () => {
   assert.equal(shouldClaimBrowserImagePaste(event, false), false)
 })
 
+// @covers settings-shortcuts-and-desktop-integration: macOS smart paste in the terminal
 test('materialises an image clipboard into an escaped server path', async () => {
   const pasted = []
   const uploads = []

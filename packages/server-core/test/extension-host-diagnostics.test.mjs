@@ -44,6 +44,8 @@ function collector() {
   };
 }
 
+// @covers extension-platform: A child reports its fatal error before exiting
+// @covers local-desktop-diagnostics: Extension failures record the error verbatim
 test("a child that throws asynchronously reports its error name, message, and stack", async () => {
   const descriptor = await fixture("example.throws", `
     export function activate() {
@@ -73,6 +75,7 @@ test("a child that throws asynchronously reports its error name, message, and st
   await host.stop();
 });
 
+// @covers extension-platform: A child reports its fatal error before exiting
 test("an unhandled rejection is reported with its own exit code", async () => {
   const descriptor = await fixture("example.rejects", `
     export function activate() {
@@ -93,6 +96,8 @@ test("an unhandled rejection is reported with its own exit code", async () => {
   await host.stop();
 });
 
+// @covers extension-platform: The reported exit status is the one the system gave
+// @covers local-desktop-diagnostics: Extension host lifecycle is recorded
 test("a child killed without reporting still records the observed exit status", async () => {
   const descriptor = await fixture("example.killed", `
     export function activate() {
@@ -114,6 +119,7 @@ test("a child killed without reporting still records the observed exit status", 
   await host.stop();
 });
 
+// @covers local-desktop-diagnostics: Extension host lifecycle is recorded
 test("every host transition is recorded once, with quarantine and its clearing", async () => {
   const descriptor = await fixture("example.lifecycle", `
     export function activate() {
@@ -173,6 +179,7 @@ test("a deliberate stop is recorded as deliberate", async () => {
   assert.equal(diagnostics.first("child-exited"), undefined);
 });
 
+// @covers extension-platform: One child death counts once
 test("one death counts once however many paths discover it", async () => {
   // A child that dies during activation is discovered by its exit event and
   // again by the activation that was waiting on it. Both are the same death.
@@ -230,6 +237,7 @@ test("repeated deaths still reach quarantine", async () => {
   assert.equal(host.status().consecutiveCrashes, 2, "each death counts once, and two is the threshold");
 });
 
+// @covers extension-platform: The reported exit status is the one the system gave
 test("the exit status the system reported survives host teardown", async () => {
   // The host's own kill must not overwrite an exit it already observed: that
   // status is the only evidence of how the child actually ended.

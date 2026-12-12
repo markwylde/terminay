@@ -82,6 +82,7 @@ test('server agent IPC adapter acknowledges only the scoped active entry and ter
   }
 })
 
+// @covers agent-status-and-sidebar: Immutable scope fencing for agent operations
 test('server agent IPC adapter rejects exited, unknown, and cross-terminal acknowledgements', async () => {
   const fixture = await createFixture()
   try {

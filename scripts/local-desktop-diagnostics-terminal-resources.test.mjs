@@ -59,6 +59,7 @@ function createClock() {
 	return { now: () => now, advance: (ms) => (now += ms) };
 }
 
+// @covers local-desktop-diagnostics: Per-terminal resource sampling for local sessions
 test('a local session sums its whole process tree and excludes strangers', async () => {
 	const sampler = new TerminalResourceSampler({
 		reader: createReader(),
@@ -132,6 +133,7 @@ test('a non-running session is reported as such, not as zero usage', async () =>
 	});
 });
 
+// @covers local-desktop-diagnostics: Per-terminal resource sampling for local sessions
 test('an unreadable table reports unreadable, never a stale value', async () => {
 	const clock = createClock();
 	let fail = false;

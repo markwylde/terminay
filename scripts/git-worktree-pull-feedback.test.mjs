@@ -97,6 +97,7 @@ function renderChanges(worktree, props = {}) {
 	);
 }
 
+// @covers git-worktrees-and-quick-push: Worktree pull feedback
 test('a pull the server did not apply is reported with its message', () => {
 	assert.doesNotThrow(() =>
 		assertWorktreePulled({ applied: true, state: 'pulled' }),
@@ -120,6 +121,7 @@ test('a pull the server did not apply is reported with its message', () => {
 	assert.throws(() => assertWorktreePulled(null), /did not pull/);
 });
 
+// @covers git-worktrees-and-quick-push: Worktree pull feedback
 test('a worktree being pulled shows that its pull is running', () => {
 	const worktree = makeWorktree();
 	const idle = renderChanges(worktree);
@@ -132,6 +134,7 @@ test('a worktree being pulled shows that its pull is running', () => {
 	assert.match(pulling, /aria-busy="true"/);
 });
 
+// @covers git-worktrees-and-quick-push: Worktree pull feedback
 test('a worktree that is already pulling cannot start a second pull', () => {
 	const input = {
 		kind: 'general',
@@ -152,6 +155,7 @@ test('a worktree that is already pulling cannot start a second pull', () => {
 	assert.equal(pulling.disabled, true);
 });
 
+// @covers git-worktrees-and-quick-push: Worktree reveal runs on the server host
 test('Reveal in OS is offered only when the server can reveal for this client', () => {
 	const input = {
 		kind: 'general',

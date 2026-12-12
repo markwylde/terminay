@@ -25,6 +25,7 @@ async function makePackage(overrides = {}) {
   return directory;
 }
 
+// @covers built-in-extensions: Release artifact inventory
 test("release verifier emits reproducible inventory, SPDX, licenses, and compatibility evidence", async () => {
   const directory = await makePackage();
   const output = join(directory, "evidence-outside-pack");

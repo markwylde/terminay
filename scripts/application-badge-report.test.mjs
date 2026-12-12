@@ -46,6 +46,7 @@ test('Desktop receives only this window count', async () => {
 	]);
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Application icon notification badge
 test('the reported count stays inside the host bound', async () => {
 	const requests = installHost();
 	await setApplicationBadgeCount(-2);

@@ -35,6 +35,7 @@ const PROGRESSED_PLAN = [
   '',
 ].join('\n')
 
+// @covers file-explorer-and-folder-tabs: Markdown task surfaces
 test('markdown files expose a Tasks tab with grouped stats and diff progress', async ({ createWorkspace, mainWindow }) => {
   const workspace = await createWorkspace({
     name: 'file-viewer-tasks',

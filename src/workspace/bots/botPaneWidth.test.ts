@@ -9,6 +9,7 @@ import {
 	drawnBotPaneWidth,
 } from './botPaneWidth.ts';
 
+// @covers terminay-bots: Bots rail width bounds
 test('the rail is bounded by its own limits in an unmeasured row', () => {
 	assert.deepEqual(botPaneWidthBounds('botsRail', undefined), {
 		min: 240,
@@ -20,6 +21,7 @@ test('the rail is bounded by its own limits in an unmeasured row', () => {
 	assert.equal(drawnBotPaneWidth('botsRail', 400.4, undefined), 400);
 });
 
+// @covers terminay-bots: Bots rail width bounds
 test('the column beside the rail keeps 420 pixels while there is room', () => {
 	assert.deepEqual(botPaneWidthBounds('botsRail', 900), { min: 240, max: 480 });
 	assert.equal(drawnBotPaneWidth('botsRail', 560, 900), 480);
@@ -33,6 +35,7 @@ test('a row with no room for more than the minimum draws the minimum', () => {
 	assert.equal(drawnBotPaneWidth('botFilesPreview', 360, 600), 260);
 });
 
+// @covers terminay-bots: Bot side pane width bounds
 test('every pane stops at its own bounds', () => {
 	const bounds: Record<BotPane, [number, number]> = {
 		botsRail: [240, 560],
@@ -48,6 +51,7 @@ test('every pane stops at its own bounds', () => {
 	}
 });
 
+// @covers terminay-bots: Bot side pane width bounds
 test('the chat beside a wide thread panel keeps its room, and the choice returns', () => {
 	assert.equal(drawnBotPaneWidth('botThread', 720, 1_000), 580);
 	assert.equal(drawnBotPaneWidth('botThread', 720, 1_400), 720);
@@ -59,6 +63,7 @@ test('the Files preview leaves room for the gap beside it', () => {
 	assert.equal(drawnBotPaneWidth('botFilesPreview', 720, 1_000), 568);
 });
 
+// @covers terminay-bots: Bots rail in a narrow window
 test('the rail and the lists offer a separator on a wide page with room', () => {
 	for (const pane of ['botsRail', 'botList'] as const) {
 		assert.equal(botPaneResizable(pane, undefined, undefined), true);
@@ -80,6 +85,7 @@ test('the Files preview offers a separator on a wide page with room', () => {
 	assert.equal(botPaneResizable('botFilesPreview', 1_200, 599), false);
 });
 
+// @covers terminay-bots: Bot side panes without room to resize
 test('the thread panel offers a separator only where it sits beside the chat', () => {
 	assert.equal(botPaneResizable('botThread', undefined, undefined), true);
 	assert.equal(botPaneResizable('botThread', 721, 1_200), true);

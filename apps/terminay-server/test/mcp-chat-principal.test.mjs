@@ -37,6 +37,7 @@ function approvalRequested(approvals) {
   });
 }
 
+// @covers mcp-server: Capability token scope and lifecycle
 test("a workspace chat capability resolves to the chat with workspace reach and no terminal", () => {
   const store = new ControlCapabilityStore();
   const lease = store.mintChat("c1", { kind: "workspace" });
@@ -50,6 +51,7 @@ test("a workspace chat capability resolves to the chat with workspace reach and 
   });
 });
 
+// @covers mcp-server: Chat capability
 test("a project chat capability reaches only its project", () => {
   const store = new ControlCapabilityStore();
   const lease = store.mintChat("c2", { kind: "project", projectId: "project-a" });
@@ -84,11 +86,13 @@ test("chat capabilities are never pruned as dead terminals, never saved, and nev
   assert.equal(restored, 0);
 });
 
+// @covers mcp-server: Chat capability
 test("no terminal can be minted under the reserved chat key", () => {
   const store = new ControlCapabilityStore();
   assert.throws(() => store.mint("chat:c1", "project-a"), /invalid terminal session id/);
 });
 
+// @covers mcp-server: Chat capability
 test("disabling MCP revokes chat capabilities and refuses new ones", () => {
   const store = new ControlCapabilityStore();
   const lease = store.mintChat("c1", { kind: "workspace" });
@@ -97,6 +101,7 @@ test("disabling MCP revokes chat capabilities and refuses new ones", () => {
   assert.throws(() => store.mintChat("c1", { kind: "workspace" }), /disabled/);
 });
 
+// @covers mcp-server: Capability reporting
 test("tools that need a calling terminal are unsupported for a chat and reported unavailable", async () => {
   const shown = [];
   const dispatch = createServerControlDispatcher({

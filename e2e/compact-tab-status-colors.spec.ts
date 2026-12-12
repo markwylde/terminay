@@ -66,6 +66,7 @@ const colourOf = (
 		property,
 	);
 
+// @covers workspace-dashboard: Tabs status on a compact workspace matches the wide workspace
 test('a phone draws Tabs status in the wide workspace colours', async ({
 	appHarness,
 	electronApp,

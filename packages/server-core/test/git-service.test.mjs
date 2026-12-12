@@ -42,6 +42,7 @@ test("GitService binds canonical project/repository/worktree identities and repo
   }
 });
 
+// @covers git-worktrees-and-quick-push: Identity-bound read-only Git queries
 test("GitService returns normalized bounded diffs and rejects path escapes", async () => {
   const { GitService, GitServiceError } = await import("../dist/gitService/index.js");
   const root = await mkdtemp(join(tmpdir(), "terminay-server-git-diff-"));
@@ -90,6 +91,7 @@ test("GitService keeps read-only worktree listing project-bound", async () => {
   }
 });
 
+// @covers git-worktrees-and-quick-push: Effective worktree cleanliness
 test("GitService reports effective worktree changes against the default branch", async () => {
   const { GitService } = await import("../dist/gitService/index.js");
   const root = await mkdtemp(join(tmpdir(), "terminay-server-git-worktree-delta-"));
@@ -135,6 +137,7 @@ test("GitService reports effective worktree changes against the default branch",
   }
 });
 
+// @covers git-worktrees-and-quick-push: Unpushed worktree work
 test("GitService reports a worktree's unpushed work apart from what the default branch lacks", async () => {
   const { GitService } = await import("../dist/gitService/index.js");
   const root = await mkdtemp(join(tmpdir(), "terminay-server-git-worktree-unpushed-"));
@@ -224,6 +227,7 @@ test("GitService reports a worktree's unpushed work apart from what the default 
   }
 });
 
+// @covers git-worktrees-and-quick-push: Git progress and status-change events
 test("GitService publishes bounded progress and status revisions to subscribers", async () => {
   const { GitService } = await import("../dist/gitService/index.js");
   const root = await mkdtemp(join(tmpdir(), "terminay-server-git-events-"));
@@ -272,6 +276,7 @@ test("GitService publishes bounded progress and status revisions to subscribers"
   }
 });
 
+// @covers git-worktrees-and-quick-push: Server-owned worktree removal
 test("GitService removes confirmed dirty or unmerged non-main worktrees", async () => {
   const { GitService, GitServiceError } = await import("../dist/gitService/index.js");
   const root = await mkdtemp(join(tmpdir(), "terminay-server-git-remove-"));
@@ -351,6 +356,7 @@ test("GitService removes confirmed dirty or unmerged non-main worktrees", async 
   }
 });
 
+// @covers git-worktrees-and-quick-push: Server-owned worktree removal
 test("GitService removes a stale worktree registration after its directory disappears", async () => {
   const { GitService } = await import("../dist/gitService/index.js");
   const root = await mkdtemp(join(tmpdir(), "terminay-server-git-remove-stale-"));
@@ -488,6 +494,7 @@ test("GitService removes a locked linked worktree including dirty files", async 
   }
 });
 
+// @covers git-worktrees-and-quick-push: Destructive removal confirmation and serialization
 test("GitService serializes concurrent worktree removals for one repository", async () => {
   const { GitService } = await import("../dist/gitService/index.js");
   const root = await mkdtemp(join(tmpdir(), "terminay-server-git-remove-concurrent-"));
@@ -523,6 +530,8 @@ test("GitService serializes concurrent worktree removals for one repository", as
   }
 });
 
+// @covers git-worktrees-and-quick-push: A lock does not exempt a clean worktree from removal
+// @covers git-worktrees-and-quick-push: Server-owned clean-only worktree removal
 test("GitService clean-only removal deletes only worktrees that are still clean", async () => {
   const { GitService, GitServiceError } = await import("../dist/gitService/index.js");
   const root = await mkdtemp(join(tmpdir(), "terminay-server-git-remove-clean-"));

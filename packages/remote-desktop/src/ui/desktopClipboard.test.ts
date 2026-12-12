@@ -296,6 +296,7 @@ test('macOS Cmd+V with left Cmd held sends Ctrl+V without Alt', () => {
 	);
 });
 
+// @covers bot-environment: Desktop
 test('a paste with no text, or too large, sends nothing to the bot', () => {
 	const { layer, rfb, tooLarge } = setup();
 	layer.dispatchEvent(pasteEvent(''));

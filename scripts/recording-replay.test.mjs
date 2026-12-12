@@ -67,6 +67,7 @@ function createChunkReader(recordingId, content, requests = []) {
   }
 }
 
+// @covers recording: Read-only replay
 test('builds bounded terminal-state checkpoints and seeks from the nearest checkpoint', async () => {
   const recordingId = 'checkpoint-replay'
   const events = []
@@ -109,6 +110,7 @@ test('builds bounded terminal-state checkpoints and seeks from the nearest check
   }
 })
 
+// @covers recording: Read-only replay
 test('skips malformed records and preserves a playable prefix before a truncated tail', async () => {
   const recordingId = 'truncated-replay'
   const cast = makeCast(

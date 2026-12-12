@@ -105,6 +105,7 @@ test('show_window tells the agent how to build a window and hear back from it', 
 	);
 });
 
+// @covers mcp-server: App window tools
 test('show_window carries a large document and returns the handle; an oversized one never leaves the adapter', async () => {
 	await withAdapter(
 		(request) =>
@@ -128,6 +129,7 @@ test('show_window carries a large document and returns the handle; an oversized 
 	);
 });
 
+// @covers mcp-server: show_window loads a document from a file and carries data
 test('show_window reads html_file in the adapter and sends the document, never the path', async () => {
 	await withAdapter(
 		(request) =>
@@ -152,6 +154,7 @@ test('show_window reads html_file in the adapter and sends the document, never t
 	);
 });
 
+// @covers mcp-server: show_window loads a document from a file and carries data
 test('show_window refuses a document it cannot read as one, before anything reaches the server', async () => {
 	await withAdapter(
 		(request) => (request.op === 'show_window' ? ok({ window: 'win_1', title: 'x', state: 'open' }) : ok({ tools: [] })),

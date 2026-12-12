@@ -52,6 +52,7 @@ const entry = (overrides = {}) => ({
 	...overrides,
 });
 
+// @covers agent-status-and-sidebar: Row activation
 test('sidebar activation focuses the snapshot terminal and acknowledges the exact unread entry', () => {
 	const calls = [];
 	const selected = entry();

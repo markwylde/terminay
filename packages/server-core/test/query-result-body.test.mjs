@@ -42,6 +42,7 @@ async function open(t, capabilities, limits) {
   return { connection, query };
 }
 
+// @covers server-runtime-and-protocol: Large JSON query results travel in the frame body
 test("an opted-in client receives a result too large for the header in the body", async (t) => {
   const { query } = await open(t, [QUERY_RESULT_BODY_CAPABILITY]);
   const frame = await query("review.big", { count: 2500 });
@@ -53,6 +54,7 @@ test("an opted-in client receives a result too large for the header in the body"
   assert.deepEqual(decodeCanonicalJson(frame.body), bigResult(2500));
 });
 
+// @covers server-runtime-and-protocol: Large JSON query results travel in the frame body
 test("a result that fits the header stays in the header for an opted-in client", async (t) => {
   const { query } = await open(t, [QUERY_RESULT_BODY_CAPABILITY]);
   const frame = await query("review.small");
@@ -61,6 +63,7 @@ test("a result that fits the header stays in the header for an opted-in client",
   assert.equal(frame.body.byteLength, 0);
 });
 
+// @covers server-runtime-and-protocol: Large JSON query results travel in the frame body
 test("a client that did not opt in gets a resource error and keeps its connection", async (t) => {
   const { connection, query } = await open(t, []);
   const frame = await query("review.big", { count: 2500 });
@@ -71,6 +74,7 @@ test("a client that did not opt in gets a resource error and keeps its connectio
   assert.deepEqual((await query("review.small")).envelope.result, { ok: true });
 });
 
+// @covers server-runtime-and-protocol: Body-carried query results are bounded by the frame limits
 test("a result over the body limit fails as a resource error and the connection stays open", async (t) => {
   const limits = { ...DEFAULT_PROTOCOL_LIMITS, maxBodyBytes: 256 * 1024 };
   const { connection, query } = await open(t, [QUERY_RESULT_BODY_CAPABILITY], limits);
@@ -103,6 +107,7 @@ test("TerminayClient receives a large result from the server end to end", async 
   assert.deepEqual(result.result, bigResult(2500));
 });
 
+// @covers server-runtime-and-protocol: Body-carried query results are bounded by the frame limits
 test("a result that fits the body but not the frame fails as a resource error", async (t) => {
   const limits = { ...DEFAULT_PROTOCOL_LIMITS, maxFrameBytes: 256 * 1024 };
   const { connection, query } = await open(t, [QUERY_RESULT_BODY_CAPABILITY], limits);

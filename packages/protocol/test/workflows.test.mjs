@@ -8,6 +8,7 @@ import {
 	WORKFLOW_RESUME_INSTRUCTION,
 } from '../dist/index.js';
 
+// @covers terminal-workflows: Launch text
 test('the typed goal is the composed goal on one line', () => {
 	const opening = 'First paragraph.\n\nSecond paragraph.';
 	assert.equal(

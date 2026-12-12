@@ -40,6 +40,7 @@ function assertTitleSafe(
 	}
 }
 
+// @covers project-sidebar-layout: Space distribution among expanded panes
 test('normalizes the whole stack, including the final pane, to the available height', () => {
 	const layout = normalizeSidebarPanelLayout(panes([120, 80, 40]), 300);
 	assert.equal(layout.feasible, true);
@@ -60,6 +61,7 @@ test('normalizes the whole stack, including the final pane, to the available hei
 	assertTitleSafe(layout);
 });
 
+// @covers project-sidebar-layout: Collapsed pane height and title minimum
 test('uses collapsed title rows as exact hard minima and shares all remaining body pixels', () => {
 	const layout = normalizeSidebarPanelLayout(
 		panes([100, 100, 100], [{}, { collapsed: true }, {}]),
@@ -89,6 +91,7 @@ test('leaves trailing slack when every pane is collapsed instead of growing a ti
 	assertTitleSafe(layout);
 });
 
+// @covers project-sidebar-layout: Minimum host height for the sidebar
 test('reports an unsupported title budget explicitly instead of manufacturing a clipped allocation', () => {
 	const layout = normalizeSidebarPanelLayout(panes([50, 50, 50]), 40);
 	assert.equal(layout.feasible, false);
@@ -101,6 +104,7 @@ test('reports an unsupported title budget explicitly instead of manufacturing a 
 	assertTitleSafe(layout);
 });
 
+// @covers project-sidebar-layout: Deterministic normalization across layout events
 test('keeps fractional measurements finite and normalizes idempotently without pixel drift', () => {
 	const input = panes(
 		[151.2, 99.8, 75.1],
@@ -122,6 +126,7 @@ test('keeps fractional measurements finite and normalizes idempotently without p
 	}
 });
 
+// @covers project-sidebar-layout: Independent size preferences per pane
 test('preserves id-owned preferences through reorder, registration changes, and shrink/regrow', () => {
 	const source = panes([300, 200, 100]);
 	const baseline = normalizeSidebarPanelLayout(source, 600);
@@ -161,6 +166,7 @@ test('preserves id-owned preferences through reorder, registration changes, and 
 	);
 });
 
+// @covers project-sidebar-layout: Continuous clamped drag preview
 test('places every separator at the following title and clamps each drag through all eligible panes', () => {
 	const initial = normalizeSidebarPanelLayout(panes([80, 80, 80]), 180);
 	const firstSeparator = initial.separators[0]!;
@@ -187,6 +193,7 @@ test('places every separator at the following title and clamps each drag through
 	assertTitleSafe(up.layout);
 });
 
+// @covers project-sidebar-layout: Exhausted movement feedback
 test('communicates exhausted separator directions and leaves impossible or inert drags unchanged', () => {
 	const layout = normalizeSidebarPanelLayout(
 		panes([80, 80, 80], [{ collapsed: true }, {}, { collapsed: true }]),
@@ -216,6 +223,7 @@ test('keeps a directional limit enabled when expanded panes exist on both sides'
 	);
 });
 
+// @covers project-sidebar-layout: Preview and commit boundary for resizing
 test('commits the complete expanded preference vector so pointer-up round-trips exactly', () => {
 	const ids = ['explorer', 'agents', 'git', 'documentation'];
 	const preferences = [320, 200, 240, 220];
@@ -282,6 +290,7 @@ test('commits the complete expanded preference vector so pointer-up round-trips 
 	assert.deepEqual(noMovement, {});
 });
 
+// @covers project-sidebar-layout: Independent size preferences per pane
 test('rejects duplicate identity rather than transferring one pane preference to another', () => {
 	assert.throws(
 		() =>

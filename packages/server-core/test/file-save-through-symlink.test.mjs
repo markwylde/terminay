@@ -71,6 +71,7 @@ async function stowProject() {
   return { adapter, linkPath, projectRoot, targetPath };
 }
 
+// @covers file-viewer: Saving through a symbolic link keeps the link
 test("saving a file opened through a symlink writes the target and keeps the link", async () => {
   const { adapter, linkPath, projectRoot, targetPath } = await stowProject();
   try {
@@ -87,6 +88,7 @@ test("saving a file opened through a symlink writes the target and keeps the lin
   }
 });
 
+// @covers file-viewer: Saving through a symbolic link keeps the link
 test("a dangling symlink and a symlink out of the project are refused and left in place", async () => {
   const { adapter, projectRoot } = await stowProject();
   const outside = await mkdtemp(path.join(os.tmpdir(), "terminay-symlink-outside-"));

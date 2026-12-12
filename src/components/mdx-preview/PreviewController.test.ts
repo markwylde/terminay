@@ -25,6 +25,8 @@ test('3.2 preview interface accepts compiled bytes and resource callbacks, not f
 	assert.equal(previewAcceptsFilesystemPath({ filePath: 'docs/page.mdx' }), true);
 });
 
+// @covers documentation-sidebar-and-editor: Preview isolation
+// @covers mdx-browser-runtime: Sandboxed execution context
 test('3.3 sandboxed runtime has scripts and no parent authority in the guest document', () => {
 	const html = previewGuestDocument('runtime-1', 'console.log(1);', {
 		entries: {},
@@ -36,12 +38,15 @@ test('3.3 sandboxed runtime has scripts and no parent authority in the guest doc
 	assert.match(html, /window.open=function\(\)\{return null\}/u);
 });
 
+// @covers mdx-browser-runtime: Narrow host message contract
 test('3.6 closed union rejects the wrong runtime and unknown kinds', () => {
 	assert.equal(isPreviewMessage({ version: 1, kind: 'ready', runtimeId: 'r1' }, 'r1'), true);
 	assert.equal(isPreviewMessage({ version: 1, kind: 'ready', runtimeId: 'other' }, 'r1'), false);
 	assert.equal(isPreviewMessage({ version: 1, kind: 'eval', runtimeId: 'r1' }, 'r1'), false);
 });
 
+// @covers mdx-browser-runtime: Preview failure behaviour
+// @covers mdx-browser-runtime: Runtime lifecycle and teardown
 test('4.3 crash destroys the old runtime before restart and caps automatic retries', () => {
 	const lease = new PreviewResourceLease();
 	const revoked: string[] = [];
@@ -52,6 +57,7 @@ test('4.3 crash destroys the old runtime before restart and caps automatic retri
 	assert.equal(nextPreviewRestart(PREVIEW_RUNTIME_LIMITS.maxAutomaticRestarts), 'repeated-restart');
 });
 
+// @covers mdx-browser-runtime: Runtime lifecycle and teardown
 test('4.4 dispose cancels work and releases object URLs listeners and timers', () => {
 	const lease = new PreviewResourceLease();
 	let cleaned = 0;
@@ -117,6 +123,7 @@ const download = (url: string) => ({
 	data: { version: 1, kind: 'download', runtimeId: 'r1', url },
 });
 
+// @covers mdx-browser-runtime: Preview requests to leave Terminay need a gesture in the preview
 test('#1016 a guest cannot open links or start downloads without a user gesture', () => {
 	const opened: string[] = [];
 	const downloads: string[] = [];
@@ -135,6 +142,7 @@ test('#1016 a guest cannot open links or start downloads without a user gesture'
 	assert.deepEqual({ opened, downloads }, { opened: [], downloads: [] });
 });
 
+// @covers mdx-browser-runtime: One preview action per gesture
 test('#1016 a guest gets at most one link or download a second, even with a gesture', () => {
 	const opened: string[] = [];
 	const downloads: string[] = [];
@@ -155,6 +163,7 @@ test('#1016 a guest gets at most one link or download a second, even with a gest
 	assert.deepEqual(downloads, ['https://attacker.example/file']);
 });
 
+// @covers mdx-browser-runtime: Preview requests to leave Terminay need a gesture in the preview
 test('#1016 links and downloads carrying credentials are refused', () => {
 	const opened: string[] = [];
 	const downloads: string[] = [];
@@ -230,6 +239,7 @@ test('#1016 a rebuilt controller sharing the host link state keeps the interval'
 	assert.deepEqual(opened, ['https://example.com/1']);
 });
 
+// @covers mdx-browser-runtime: Preview requests to leave Terminay need a gesture in the preview
 test('#1016 with no gesture reader the controller refuses every link', () => {
 	const opened: string[] = [];
 	const controller = new PreviewController({
@@ -266,6 +276,7 @@ test('#1016 a message whose frame is gone is ignored', () => {
 	assert.deepEqual(opened, []);
 });
 
+// @covers mdx-browser-runtime: One preview action per gesture
 test('#1016 one gesture lets an MDX preview take one action, not one a second', () => {
 	const opened: string[] = [];
 	let now = 10_000;

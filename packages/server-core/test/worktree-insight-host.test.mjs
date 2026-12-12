@@ -100,6 +100,7 @@ test("a started insight source receives contexts, resolves credentials, and publ
   assert.deepEqual(worktrees.calls.stopped, [SOURCE_ID]);
 });
 
+// @covers extension-platform: Worktree observation permission
 test("an insight source registered without worktree-observation is refused", async () => {
   const host = new ExtensionHost("example.forge", { broker: { async request() {} }, worktrees: recordingBroker() });
   await assert.rejects(host.start(await fixture(EXTENSION, ["network"])), /invalid worktree insight source registrations/);

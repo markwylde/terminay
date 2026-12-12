@@ -53,6 +53,7 @@ function setup(t) {
 // The store holds no trigger list, so these sessions stand for retained history
 // whose triggers may since have been deleted or renamed: matching is by the id
 // each session origin recorded. Triggers A and B share a name.
+// @covers terminay-bots: Sessions
 test('the trigger filter lists a trigger’s firings and Run now sessions, newest first', (t) => {
 	const { sessions, ids } = setup(t);
 	assert.deepEqual(

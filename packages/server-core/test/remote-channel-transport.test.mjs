@@ -189,6 +189,7 @@ test("headless channel observes abort while waiting for backpressure", async () 
 	await transport.close();
 });
 
+// @covers remote-access: Refused sends fail narrowly
 test("a rejected native send fails only its sender while the channel stays usable", async () => {
 	const channel = new FakeChannel();
 	channel.open();
@@ -211,6 +212,7 @@ test("a rejected native send fails only its sender while the channel stays usabl
 	assert.equal(transport.state, "closed");
 });
 
+// @covers remote-access: Data channel chunking and fragmentation
 test("frames above the channel message limit travel as fragments and reassemble exactly", async () => {
 	const channels = channelPair();
 	const sender = new HeadlessChannelTransport(channels.left, { maxMessageBytes: 2048 });
@@ -380,6 +382,7 @@ test("a query result larger than the channel message limit still answers the cli
 	await serverTask;
 });
 
+// @covers remote-access: Refused sends fail narrowly
 test("a response the channel refuses fails that query alone and leaves the session serving", async () => {
 	const channels = channelPair();
 	const clientTransport = new HeadlessChannelTransport(channels.left);

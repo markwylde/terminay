@@ -6,6 +6,7 @@ import {
 	WorkspaceStore,
 } from '../dist/index.js';
 
+// @covers workspace-and-project-tabs: Documentation presentation within a file panel
 test('file panel presentation round-trips across canonicalize, move, and reconnect snapshots', () => {
 	const store = new WorkspaceStore(createInitialWorkspace('server-a'));
 	const viewId = store.state.viewOrder[0];

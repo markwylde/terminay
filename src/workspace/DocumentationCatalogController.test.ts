@@ -51,6 +51,7 @@ function fakeClient(
 	} as DocumentationClient & { readonly calls: unknown[] };
 }
 
+// @covers documentation-sidebar-and-editor: Coalesced catalog refresh from root observation
 test('ordinary watch events coalesce one refresh and keep the last good tree', async () => {
 	const timers: Array<{ id: number; callback: () => void }> = [];
 	let nextId = 1;
@@ -86,6 +87,7 @@ test('ordinary watch events coalesce one refresh and keep the last good tree', a
 	controller.dispose();
 });
 
+// @covers documentation-sidebar-and-editor: Coalesced catalog refresh from root observation
 test('overflow or resync fetches a fresh catalog without knownRevision', async () => {
 	const client = fakeClient([
 		catalog([document('README.md')], { revision: 'r1' }),
@@ -111,6 +113,7 @@ test('overflow or resync fetches a fresh catalog without knownRevision', async (
 	controller.dispose();
 });
 
+// @covers documentation-sidebar-and-editor: Coalesced catalog refresh from root observation
 test('stale catalog responses are rejected', async () => {
 	let resolveSlow: ((value: DocumentationCatalog) => void) | undefined;
 	let calls = 0;
@@ -180,6 +183,7 @@ test('dispose cancels timers and watch subscriptions', async () => {
 	assert.deepEqual(stopped, ['unsubscribe', 'watch-1']);
 });
 
+// @covers documentation-sidebar-and-editor: Distinguishable failure states
 test('refresh failure keeps the last good tree and recovers', async () => {
 	const client = fakeClient([
 		catalog([document('README.md')]),
@@ -228,6 +232,7 @@ test('expansion and selection survive a catalog refresh', async () => {
 	controller.dispose();
 });
 
+// @covers documentation-sidebar-and-editor: Indexing progress and cancellation in the pane header
 test('stopping an in-flight build keeps the last good tree and drops the late response', async () => {
 	let resolveSlow: ((value: DocumentationCatalog) => void) | undefined;
 	let calls = 0;

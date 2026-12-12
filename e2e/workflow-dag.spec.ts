@@ -141,6 +141,7 @@ async function resizeWindow(electronApp: ElectronApplication, width: number, hei
 	);
 }
 
+// @covers terminal-workflows: The vertical panel arranges steps from their dependencies
 test('steps that run alongside each other are a bracket, the rail a capsule, and tracing lights what a step waits on', async ({
 	mainWindow,
 	userDataDir,
@@ -240,6 +241,7 @@ test('a dependency the brackets cannot show reads "after", and a nested bracket 
 	}
 });
 
+// @covers terminal-workflows: Workflow options menu
 test('the options menu switches to the horizontal drawer, whose map, strip and stations work, and removes the workflow', async ({
 	mainWindow,
 	userDataDir,
@@ -375,6 +377,7 @@ test('the options menu switches to the horizontal drawer, whose map, strip and s
 	}
 });
 
+// @covers terminal-workflows: Narrow panes keep the terminal usable in the horizontal layout
 test('in a short pane the drawer keeps its strip, and its overlay closes the menu before itself on Escape', async ({
 	electronApp,
 	mainWindow,

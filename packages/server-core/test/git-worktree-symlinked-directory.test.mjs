@@ -14,6 +14,7 @@ const execFileAsync = promisify(execFile);
  * directories only, so Git reports that link as an ordinary untracked path and
  * the sidebar has no way to tell a folder from a file without help.
  */
+// @covers git-worktrees-and-quick-push: Changed paths carry their directory state
 test("a worktree's symlinked directory is reported as a directory, not a file", async () => {
   const { GitService } = await import("../dist/gitService/index.js");
   const root = await mkdtemp(join(tmpdir(), "terminay-worktree-symlink-"));

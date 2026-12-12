@@ -99,6 +99,7 @@ function intent(overrides = {}) {
   return { identity: { serverId: "server-a", projectId: "project-a", sessionId: "session-a" }, cols: 80, rows: 24, ...overrides };
 }
 
+// @covers shell-profiles-and-terminal-launch: Profile resolution order for terminal creation
 test("launch resolver selects explicit, project, server, then System profile and snapshots revisions", async () => {
   const entries = [profile("system"), profile("server"), profile("project"), profile("explicit")];
   const state = workspace({ project: { defaultShellProfileId: "project" } });
@@ -110,6 +111,10 @@ test("launch resolver selects explicit, project, server, then System profile and
   assert.deepEqual({ workspaceRevision: explicit.workspaceRevision, settingsRevision: explicit.settingsRevision, createdAt: explicit.createdAt }, { workspaceRevision: 7, settingsRevision: 11, createdAt: 123 });
 });
 
+// @covers shell-profiles-and-terminal-launch: Environment overlay semantics and protected variables
+// @covers shell-profiles-and-terminal-launch: Server-supplied terminal capability variables
+// @covers shell-profiles-and-terminal-launch: Startup modes and argument handling
+// @covers terminal-workspace: Protected emulator environment
 test("launch resolver preserves argv boundaries, translates login mode, and layers profile environment", async () => {
   const selected = profile("zsh", {
     target: { kind: "executable", executable: "/bin/zsh" },
@@ -138,6 +143,7 @@ test("host per-session environment overrides profile values without entering pro
   assert.equal("REMOVE" in launch.env, false);
 });
 
+// @covers shell-profiles-and-terminal-launch: System default platform policy
 test("host policy launches only the reserved System default as a login shell", async () => {
   const system = profile("system", {
     target: { kind: "system" },
@@ -181,6 +187,8 @@ test("launch resolver supports login and non-login startup modes for POSIX sh im
   assert.deepEqual(nonLogin.args, ["-i"]);
 });
 
+// @covers shell-profiles-and-terminal-launch: Environment overlay semantics and protected variables
+// @covers terminal-workspace: Protected emulator environment
 test("Windows environment layering is case-insensitive and protected aliases are rejected", async () => {
   const selected = profile("windows", { environment: { base: "profile" } });
   const launch = await resolver({
@@ -201,6 +209,8 @@ test("Windows environment layering is case-insensitive and protected aliases are
   );
 });
 
+// @covers shell-profiles-and-terminal-launch: Server-supplied terminal capability variables
+// @covers shell-profiles-and-terminal-launch: WSL profile constraints
 test("WSL launch keeps distribution structured, requires an explicit shell for args, and generates WSLENV", async () => {
   const wsl = profile("wsl-zsh", {
     target: { kind: "wsl", distribution: "Ubuntu Dev", shellPath: "/bin/zsh" },
@@ -226,6 +236,9 @@ test("WSL launch keeps distribution structured, requires an explicit shell for a
   );
 });
 
+// @covers shell-profiles-and-terminal-launch: New terminals start in policy
+// @covers shell-profiles-and-terminal-launch: Server-side authority over client-supplied launch inputs
+// @covers shell-profiles-and-terminal-launch: Working-directory resolution order
 test("current cwd uses same-project observed cwd, stale cwd falls back, and cross-project panel intent is forbidden", async () => {
   const terminalPanel = { id: "panel-a", projectId: "project-a", type: "terminal", sessionId: "old-session", cwd: "/stale", createdAt: 1 };
   const otherPanel = { ...terminalPanel, id: "panel-b", projectId: "project-b" };
@@ -238,6 +251,7 @@ test("current cwd uses same-project observed cwd, stale cwd falls back, and cros
   );
 });
 
+// @covers shell-profiles-and-terminal-launch: Safe implicit working directories
 test("explicit and project roots remain valid while observed or home roots are never implicit fallbacks", async () => {
   assert.equal((await resolver().resolve(intent({ explicitCwd: "/" }))).cwd, "/");
   assert.equal((await resolver({ state: workspace({ project: { root: "/" } }) }).resolve(intent())).cwd, "/");
@@ -250,6 +264,7 @@ test("explicit and project roots remain valid while observed or home roots are n
   await assert.rejects(unsafeHome.resolve(intent()), (error) => error instanceof TerminalServiceError && error.code === "unsafe_cwd");
 });
 
+// @covers shell-profiles-and-terminal-launch: Project root provenance
 test("unverified legacy filesystem roots fail until the project root is explicitly confirmed", async () => {
   await assert.rejects(
     resolver({ state: workspace({ project: { root: "/", rootOrigin: "legacy-unverified" } }) }).resolve(intent()),
@@ -257,11 +272,13 @@ test("unverified legacy filesystem roots fail until the project root is explicit
   );
 });
 
+// @covers shell-profiles-and-terminal-launch: Working-directory resolution order
 test("missing explicit cwd and missing project root have distinct bounded failures", async () => {
   await assert.rejects(resolver().resolve(intent({ explicitCwd: "/missing" })), (error) => error instanceof TerminalServiceError && error.code === "invalid_cwd");
   await assert.rejects(resolver({ state: workspace({ project: { root: "/missing" } }) }).resolve(intent()), (error) => error instanceof TerminalServiceError && error.code === "missing_project_root");
 });
 
+// @covers shell-profiles-and-terminal-launch: Launch failure behaviour
 test("resolved spawn failure leaves no session and exposes no provider output", async () => {
   const service = new TerminalService({ serverId: "server-a", ptyFactory: { spawn() { throw new Error("provider secret output"); } } });
   const launch = await resolver().resolve(intent());

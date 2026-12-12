@@ -341,6 +341,7 @@ function requiredArtifactRoot(name) {
   return root
 }
 
+// @covers built-in-extensions: Packaged runtime activation of built-in agent extensions
 test('selected packaged resources pass the complete offline built-in lifecycle', async () => {
   const inventories = []
   if (target === 'both' || target === 'electron') {
@@ -354,6 +355,7 @@ test('selected packaged resources pass the complete offline built-in lifecycle',
   }
 })
 
+// @covers built-in-extensions: Packaged runtime activation of built-in agent extensions
 test('selected packaged resources activate staged extensions and report sessions through real extension children', async () => {
   if (target === 'both' || target === 'electron') {
     await exercisePackagedHostRuntime('electron', requiredArtifactRoot('TERMINAY_ELECTRON_BUILT_INS'))

@@ -36,6 +36,7 @@ const context = Object.freeze({
 	capabilities: {},
 });
 
+// @covers connections-and-client-hosts: Desktop keeps application traffic opaque
 test('Desktop bootstrap carries bounded bidirectional bytes for the exact host context', async () => {
 	const listeners = new Set();
 	const sent = [];

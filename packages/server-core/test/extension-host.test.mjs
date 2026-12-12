@@ -48,6 +48,7 @@ async function fixture(extensionId, source) {
   };
 }
 
+// @covers extension-platform: Electron-hosted extension child launch
 test("the extension child inherits host PATH and HOME without installer-style NODE_OPTIONS", () => {
   const env = extensionChildEnvironment({
     PATH: "/opt/custom/bin",
@@ -128,6 +129,7 @@ test("cancellation and deadlines are bounded and do not block the server", async
   await host.stop();
 });
 
+// @covers server-runtime-and-protocol: Extension runtime hosting
 test("a crashing extension is isolated from another running provider", async () => {
   const healthy = await fixture("example.healthy", `export function activate() { return { methods: { ping() { return "pong"; } } }; }`);
   const crashing = await fixture("example.crashing", `export function activate() { return { methods: { crash() { process.exit(23); } } }; }`);
@@ -372,6 +374,7 @@ test("MCP install targets are invoked with the host command and their results va
   await assert.rejects(manager.invokeMcpTarget("example.sources/client", "status", { command: 7 }), /invalid/);
 });
 
+// @covers extension-platform: Entrypoint resolution at import time
 test("launch validation rejects escaping entrypoints before import", async () => {
   const descriptor = await fixture("example.escape", "export function activate() {}");
   await assert.rejects(validateExtensionLaunchDescriptor({ ...descriptor, entrypoint: "../outside.js" }), /entrypoint/);
@@ -428,6 +431,7 @@ test("repeated activation failures quarantine only that extension", async () => 
   assert.equal(host.status().state, "stopped");
 });
 
+// @covers extension-platform: Independent version axes and exact API compatibility
 test("compatibility axes and extension dependencies fail before entrypoint import", () => {
   const base = {
     manifestVersion: 1, id: "example.compat", displayName: "Compatibility", api: "^3.0.0",
@@ -474,6 +478,7 @@ test("oversized and late child results are rejected or ignored without poisoning
   await lateHost.stop();
 });
 
+// @covers extension-platform: Registration is bound to declared contributions
 test("registration fails closed when a child registers a source its manifest did not declare", async () => {
   const descriptor = sourceDescriptor(await fixture("example.sources", `export function activate(context) {
     context.agents.registerSessionSource("example.sources/other", { start() {} });
@@ -483,6 +488,7 @@ test("registration fails closed when a child registers a source its manifest did
   assert.deepEqual(host.status().agentSessionSources, []);
 });
 
+// @covers extension-platform: Agent observation permission
 test("a source registered without agent-observation is refused", async () => {
   const descriptor = sourceDescriptor(await fixture("example.sources", SOURCE_EXTENSION));
   descriptor.permissions = ["mcp-registration"];

@@ -118,6 +118,7 @@ async function fixture(t, { automatic = true, restart = false } = {}) {
   return { workspace, captured, linked, reconciled, addWorktree, general: () => workspace.state.projects["project-a"].folderIds[0] };
 }
 
+// @covers project-folders: A terminal that creates a worktree moves into its folder
 test("a terminal that adds a worktree is moved into the folder that appears for it", async (t) => {
   const { workspace, captured, linked, reconciled, addWorktree, general } = await fixture(t);
   await addWorktree("session-a", "feature");
@@ -133,6 +134,7 @@ test("a terminal that adds a worktree is moved into the folder that appears for 
   assert.deepEqual(captured, [{ projectId: "project-a", folderId: folder.id, panelId: "panel-a", fromFolderId: general() }]);
 });
 
+// @covers project-folders: Worktree capture holds across a server restart
 test("a terminal kept across a server restart is still moved into the folder of a worktree it adds", async (t) => {
   const { workspace, linked, reconciled, addWorktree, general } = await fixture(t, { restart: true });
   await addWorktree("session-a", "feature");
@@ -142,6 +144,7 @@ test("a terminal kept across a server restart is still moved into the folder of 
   assert.equal(workspace.state.panels["panel-b"].folderId, general());
 });
 
+// @covers project-folders: Offering the move instead of making it
 test("with the setting off the folder appears with an offer and the terminal stays put", async (t) => {
   const { workspace, captured, linked, reconciled, addWorktree, general } = await fixture(t, { automatic: false });
   await addWorktree("session-b", "feature");

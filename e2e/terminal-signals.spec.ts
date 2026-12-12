@@ -211,6 +211,8 @@ test.describe('terminal activity signals', () => {
     await expect(projectBadge).toHaveCount(0)
   })
 
+  // @covers terminal-activity-signals: Fallback acknowledgement
+  // @covers workspace-and-project-tabs: Project activity dot follows viewed terminals
   test('focusing a finished terminal dismisses the tab and project indicators', async ({
     electronApp,
     mainWindow,
@@ -240,6 +242,7 @@ test.describe('terminal activity signals', () => {
     await expect(mainWindow.locator('.notifications-count')).toHaveCount(0)
   })
 
+  // @covers terminal-activity-signals: Fallback activity display language
   test('a focused terminal that finishes does not keep the finished indicator', async ({
     electronApp,
     mainWindow,
@@ -426,6 +429,8 @@ test.describe('terminal activity signals', () => {
     await expect(menu.getByRole('button', { name: 'Clear all' })).toHaveCount(0)
   })
 
+  // @covers agent-status-and-sidebar: Dismissing notifications
+  // @covers terminal-activity-signals: Fallback acknowledgement
   test('dismissing a notification acknowledges the terminal without selecting it', async ({
     electronApp,
     mainWindow,
@@ -464,6 +469,7 @@ test.describe('terminal activity signals', () => {
     await expect(menu).toContainText('No notifications')
   })
 
+  // @covers agent-status-and-sidebar: Dismissing notifications
   test('Clear all dismisses every notification', async ({
     electronApp,
     mainWindow,

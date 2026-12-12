@@ -88,6 +88,7 @@ function createLaunchResolver(options = {}) {
   };
 }
 
+// @covers mcp-server: Project-scoped MCP terminal control
 test("server terminal adapter wires bounded PTY operations to implicit project scope", async () => {
   const pty = createPtyFactory();
   const ids = ["caller", "sibling", "split", "opened"];
@@ -233,6 +234,7 @@ test("server terminal adapter wires bounded PTY operations to implicit project s
   assert.equal(denied.error.code, "terminal_not_found");
 });
 
+// @covers mcp-server: Raw response payload and fields
 test("server terminal adapter returns lossless Base64 raw pages and truthful retention metadata", async () => {
   const pty = createPtyFactory();
   const terminal = new TerminalService({
@@ -279,6 +281,7 @@ test("server terminal adapter returns lossless Base64 raw pages and truthful ret
   );
 });
 
+// @covers mcp-server: Raw output range reads
 test("server terminal adapter distinguishes raw history loss from tail pagination", async () => {
   const pty = createPtyFactory();
   const terminal = new TerminalService({
@@ -310,6 +313,7 @@ test("server terminal adapter distinguishes raw history loss from tail paginatio
   );
 });
 
+// @covers mcp-server: Current presentation snapshot reads
 test("server terminal adapter serves current emulated text and ANSI snapshots", async () => {
   const pty = createPtyFactory();
   const terminal = new TerminalService({
@@ -344,6 +348,7 @@ test("server terminal adapter serves current emulated text and ANSI snapshots", 
   assert.equal(ansi.output_position, text.output_position);
 });
 
+// @covers mcp-server: Capability reporting
 test("server terminal adapter reports adapter-global availability before optional waits", async () => {
   const pty = createPtyFactory();
   const terminal = new TerminalService({
@@ -367,6 +372,7 @@ test("server terminal adapter reports adapter-global availability before optiona
   assert.equal(available.wait_for_attention, false);
 });
 
+// @covers mcp-server: Presentation search results
 test("server terminal adapter searches literal presentation rows with bounded ordered context", async () => {
   const pty = createPtyFactory();
   const terminal = new TerminalService({
@@ -533,6 +539,7 @@ test("open_terminal spawn failure leaves no terminal session or durable panel", 
   assert.doesNotMatch(JSON.stringify(result), /sensitive provider failure/u);
 });
 
+// @covers mcp-server: Terminal names over MCP
 test("server terminal adapter renames through the workspace and never writes the server's split layout or active panel", async () => {
   const pty = createPtyFactory();
   const ids = ["caller", "sibling", "split"];
@@ -678,6 +685,7 @@ test("server terminal adapter renames through the workspace and never writes the
   assert.ok(closed.panels["panel-caller"]);
 });
 
+// @covers mcp-server: Wait tool semantics
 test("server terminal adapter waits on canonical activity transitions with bounded timeout", async () => {
   const pty = createPtyFactory();
   const terminal = new TerminalService({
@@ -826,6 +834,8 @@ test("server terminal adapter waits on canonical activity transitions with bound
   });
 });
 
+// @covers mcp-server: Project-implicit tool surface
+// @covers mcp-server: run_command response contract
 test("run_command frames with bracketed paste only when the program enabled it", async () => {
   const pty = createPtyFactory();
   const ids = ["caller", "shell"];
@@ -952,6 +962,7 @@ test("a write_terminal call cancelled between its text and Enter writes no Enter
   await terminal.stop?.();
 });
 
+// @covers mcp-server: Closing a terminal
 test("close_terminal's edge cases: no tab, out of scope, a failed end, and a tab the workspace will not remove", async () => {
   const pty = createPtyFactory();
   const ids = ["caller", "bare", "worker", "stuck", "pinned", "raced"];

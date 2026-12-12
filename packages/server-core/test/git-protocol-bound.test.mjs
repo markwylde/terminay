@@ -43,6 +43,7 @@ function hugeWorktreeList() {
   };
 }
 
+// @covers git-worktrees-and-quick-push: Bounded Git query results
 test("bound Git query results fit inside protocol header limits", async () => {
   const { boundGitQueryResult, gitQueryResultFits } = await import("../dist/gitService/index.js");
   const unbounded = hugeWorktreeList();

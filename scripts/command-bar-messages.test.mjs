@@ -64,6 +64,7 @@ const server = (serverId, label = serverId) => ({
 })
 const noActions = { open() {}, more() {}, retry() {} }
 
+// @covers settings-shortcuts-and-desktop-integration: A message result says where it is
 test('a result names who wrote it and in which chat, when, and whether it is a reply', () => {
   const opened = []
   const items = commandBarMessageItems(
@@ -92,6 +93,7 @@ test('a result names who wrote it and in which chat, when, and whether it is a r
   assert.deepEqual(opened, [{ serverId: 'local', botId: ada, messageId: 'd'.repeat(24) }])
 })
 
+// @covers settings-shortcuts-and-desktop-integration: A message result says where it is
 test('another bot is named with the chat it posted in', () => {
   const names = new Map([
     [ada, 'Ada'],
@@ -102,6 +104,7 @@ test('another bot is named with the chat it posted in', () => {
   assert.equal(messageAuthorLabel({ botId: ada, author: 'user' }, names), 'You in Ada')
 })
 
+// @covers settings-shortcuts-and-desktop-integration: More messages and failed searches
 test('more pages and failed servers get their own rows, and servers are named when there are two', () => {
   const asked = []
   const items = commandBarMessageItems(
@@ -144,6 +147,7 @@ test('the match is drawn as a highlight', () => {
   assert.equal(renderToStaticMarkup(highlightedSnippet(result({ matchLength: 0 }))), 'please roll back staging')
 })
 
+// @covers settings-shortcuts-and-desktop-integration: The Command Bar finds bot messages
 test('Messages sit after every place group', () => {
   const item = (id, group) => ({ id, group, title: id, description: '', searchText: '', icon: null, onSelect() {} })
   const groups = groupCommandBarItems([
@@ -169,6 +173,7 @@ test('a refused cursor is recognised through the client facade, and only that', 
   assert.equal(refusedCursor(undefined), false)
 })
 
+// @covers settings-shortcuts-and-desktop-integration: The Command Bar finds bot messages
 test('only two to 256 bytes of trimmed text are searched', () => {
   assert.equal(searchableMessageText(' a '), undefined)
   assert.equal(searchableMessageText('  '), undefined)

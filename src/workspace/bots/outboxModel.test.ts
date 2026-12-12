@@ -91,6 +91,7 @@ test('Discard removes only a failed message', () => {
 	);
 });
 
+// @covers bot-message-log: A sent message shows once
 test('a stored message seen before the answer hides its sending row', () => {
 	let box = outboxStart(send([], 'a', 'first'), 'a', 5);
 	// Older user messages, bot messages and other places do not match.
@@ -164,6 +165,7 @@ test('clearing the chat forgets every message; one being posted leaves when answ
 	assert.deepEqual(outboxFail(box, 'a', 'Gone'), []);
 });
 
+// @covers bot-message-log: Unsent messages follow the log
 test('a deleted root forgets only its thread', () => {
 	let box = send(send([], 'a', 'top'), 'b', 'reply', 'root');
 	box = outboxForget(box, 'root', 0);

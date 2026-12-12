@@ -306,6 +306,8 @@ test('locally emulated touch-mobile Chromium drives a terminal session lifecycle
 	await context.close();
 });
 
+// @covers git-worktrees-and-quick-push: Quick Push reviewed flow
+// @covers git-worktrees-and-quick-push: Shared Git route presentation
 test('locally emulated touch-mobile Chromium completes the browser Git workflow', async ({
 	browser,
 }) => {

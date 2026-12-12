@@ -305,6 +305,7 @@ async function opencode(home, body) {
 	return path;
 }
 
+// @covers builtin-agents-extension: OpenCode runs with a private server in Terminay terminals
 test('an opencode whose help lists --standalone gets it, except before its subcommands (ADR-0183)', async (t) => {
 	const home = await root(t);
 	await opencode(home, printing(OPENCODE_HELP));
@@ -385,6 +386,7 @@ test('an opencode whose help is coloured is still read', async (t) => {
 	assert.equal(result.exceptFirstArguments.at(-1), '--server');
 });
 
+// @covers builtin-agents-extension: OpenCode runs with a private server in Terminay terminals
 test('an opencode without --standalone, or a failed check, does not apply', async (t) => {
 	const home = await root(t);
 	// A longer flag that starts the same way is not --standalone.
@@ -405,6 +407,7 @@ test('an opencode without --standalone, or a failed check, does not apply', asyn
 	assert.equal(failed.reason, 'unavailable');
 });
 
+// @covers builtin-agents-extension: OpenCode runs with a private server in Terminay terminals
 test('no opencode installed means the opencode default does not apply', async (t) => {
 	const harness = await harnessWith(t, await root(t));
 	const result = await harness.resolveCommandDefault(OPENCODE_COMMAND_DEFAULT_ID);
@@ -412,6 +415,7 @@ test('no opencode installed means the opencode default does not apply', async (t
 	assert.equal(result.reason, 'not_installed');
 });
 
+// @covers builtin-agents-extension: The opencode check writes nothing of the user's
 test('the opencode probe runs --help with a throwaway home and removes it', async (t) => {
 	const home = await root(t);
 	const record = join(home, 'record');
@@ -439,6 +443,7 @@ test('the opencode probe runs --help with a throwaway home and removes it', asyn
 	await assert.rejects(readFile(join(probeHome, 'config', 'opencode', 'written')));
 });
 
+// @covers builtin-agents-extension: The opencode check writes nothing of the user's
 test('a replaced opencode is checked again', async (t) => {
 	const home = await root(t);
 	const path = await opencode(home, printing('FLAGS\n'));

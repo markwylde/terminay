@@ -85,6 +85,7 @@ const REPORTS = [
 	],
 ];
 
+// @covers local-desktop-diagnostics: Git observation lifecycle is recorded
 test('every Git observation report becomes one parseable, named diagnostic line', () => {
 	for (const [report, severity] of REPORTS) {
 		const input = gitObservationDiagnosticEvent(report);

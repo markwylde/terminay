@@ -154,6 +154,7 @@ function terminalDispatch(f) {
 
 // --- 4.1 update_terminal and open_terminal's shell profile ---
 
+// @covers mcp-server: Terminal metadata and project moves
 test('update_terminal applies icon, colour, note and activity tracking as the tab editor does', async () => {
 	const f = workspaceFixture();
 	const dispatch = terminalDispatch(f);
@@ -232,6 +233,7 @@ function createPtyFactory() {
 	};
 }
 
+// @covers mcp-server: Project-implicit tool surface
 test('open_terminal with an unknown shell profile fails and creates no terminal; a known one launches with it', async () => {
 	// The refused open allocates an identity too, and never uses it.
 	const ids = ['caller', 'refused', 'opened'];
@@ -310,6 +312,7 @@ test('open_terminal with an unknown shell profile fails and creates no terminal;
 
 // --- 4.2 move_terminal_to_project ---
 
+// @covers mcp-server: Terminal metadata and project moves
 test('move_terminal_to_project re-homes a running terminal through the server move, keeping its PTY', async () => {
 	const f = workspaceFixture();
 	const dispatch = terminalDispatch(f);
@@ -351,6 +354,7 @@ test('move_terminal_to_project re-homes a running terminal through the server mo
 	);
 });
 
+// @covers mcp-server: Terminal metadata and project moves
 test('move_terminal_to_project is refused for project reach and for the automation space', async () => {
 	const f = workspaceFixture();
 	const policies = Object.fromEntries(
@@ -447,6 +451,7 @@ function viewFixture({ withClient = true } = {}) {
 	return { ...f, requests, call, folders, folder };
 }
 
+// @covers mcp-workspace-view: Folder housekeeping tools
 test('delete_folder removes an empty plain folder, and refuses General, a non-empty folder, and a worktree folder', async () => {
 	const f = viewFixture();
 	f.host({ type: 'folder.create', projectId: 'project-a', name: 'Scratch' });
@@ -492,6 +497,7 @@ test('delete_folder removes an empty plain folder, and refuses General, a non-em
 	assert.equal(other.error.code, 'not_found');
 });
 
+// @covers mcp-workspace-view: Folder housekeeping tools
 test("reorder_folders sets one project's order, and refuses a list with another project's folder", async () => {
 	const f = viewFixture();
 	f.host({ type: 'folder.create', projectId: 'project-a', name: 'One' });
@@ -519,6 +525,7 @@ test("reorder_folders sets one project's order, and refuses a list with another 
 	assert.deepEqual(f.folders('project-a'), order);
 });
 
+// @covers mcp-workspace-view: Home tools
 test("focus_home and focus_project for the automation space show Home on the agent's client", async () => {
 	const f = viewFixture();
 	assert.deepEqual(
@@ -668,6 +675,7 @@ async function automationFixture() {
 	return { runLog, audit, call, operations };
 }
 
+// @covers mcp-server: Automation management tools
 test('prune_automation_runs keeps a run in progress, and the audit names the MCP principal', async () => {
 	const f = await automationFixture();
 	assert.deepEqual(
@@ -785,6 +793,7 @@ async function notificationFixture() {
 	return { manager, acknowledged, call };
 }
 
+// @covers mcp-server: Notification tools
 test('list_notifications lists only notifications of terminals the caller reaches', async () => {
 	const f = await notificationFixture();
 	const own = await f.call('list_notifications', {}, context());
@@ -803,6 +812,7 @@ test('list_notifications lists only notifications of terminals the caller reache
 	]);
 });
 
+// @covers mcp-server: Notification tools
 test("a project caller cannot dismiss another project's notification; dismissing an activity one acknowledges its terminal", async () => {
 	const f = await notificationFixture();
 	const all = await f.call(
@@ -964,6 +974,7 @@ async function macroFixture() {
 	return { registry, writes, call };
 }
 
+// @covers mcp-app-control: Macro tools
 test('run_macro validates fields as the launch form does and runs in a terminal the caller reaches', async () => {
 	const f = await macroFixture();
 	const listed = await f.call('list_macros', {});
@@ -1018,6 +1029,7 @@ test('run_macro validates fields as the launch form does and runs in a terminal 
 	]);
 });
 
+// @covers mcp-app-control: Macro tools
 test("an MCP macro run has no launching client: it survives the caller's capability ending, and cancel_macro needs reach", async () => {
 	const f = await macroFixture();
 	const run = await f.call('run_macro', {

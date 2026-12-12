@@ -85,6 +85,7 @@ test('a refused Terminay path does not fall back to the drop text', () => {
   assert.equal(getTerminalDropText(dataTransfer), null)
 })
 
+// @covers terminal-workspace: Terminal drops arrive as a paste
 test('dropped text is trimmed before it is read as a path', () => {
   assert.deepEqual(readTerminalDrop(drop(['text/plain'], [], { 'text/plain': '/repo/notes.md\n' })), {
     kind: 'text',
@@ -122,6 +123,7 @@ test('host-resolved files win over newline-separated path text from a file manag
   })
 })
 
+// @covers terminal-workspace: Terminal drops carry no control characters
 test('a refused text or native drop is refused, not absent, and is still claimed', () => {
   const textDrop = drop(['text/plain'], [], { 'text/plain': '/repo/a\u007fb' })
   assert.deepEqual(readTerminalDrop(textDrop), { kind: 'refused' })

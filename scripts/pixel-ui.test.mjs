@@ -85,6 +85,7 @@ test('with the status bar hidden, Pixel docks in the corner as a labelled button
 	assert.doesNotMatch(markup, /pixel-dock__badge/);
 });
 
+// @covers pixel-pet: Dock reflects Pixel's state
 test('the dock says when Pixel is working and when it needs an answer', () => {
 	const working = render({
 		server: server({

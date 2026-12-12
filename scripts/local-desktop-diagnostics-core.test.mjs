@@ -42,6 +42,7 @@ function input(overrides = {}) {
 	};
 }
 
+// @covers local-desktop-diagnostics: Diagnostics folder and artifact set
 test('performance traces are recognized managed artifacts and unknown names stay user-owned', () => {
 	assert.deepEqual(
 		recognizeManagedArtifactName(
@@ -67,6 +68,7 @@ test('performance traces are recognized managed artifacts and unknown names stay
 	);
 });
 
+// @covers local-desktop-diagnostics: Application log record format
 test('schema normalization is stable, bounded, cycle-safe, and cannot forge JSONL records', () => {
 	const cyclic = { z: 'last', a: 'first\nforged\u0000line' };
 	cyclic.self = cyclic;
@@ -112,6 +114,7 @@ test('normalization tolerates hostile accessors, symbols, bigint, invalid dates,
 	assert.match(event.fields.error.message, /safe failure/);
 });
 
+// @covers local-desktop-diagnostics: Untrusted text sanitization and correlation ids
 test('common credentials, authority URLs, and private keys are redacted', () => {
 	const canaries = [
 		'Authorization: Bearer auth-canary-123',
@@ -140,6 +143,7 @@ test('common credentials, authority URLs, and private keys are redacted', () => 
 	assert.match(sanitized, /<redacted>|<url:redacted>/);
 });
 
+// @covers local-desktop-diagnostics: Extension failures record the error verbatim
 test('an extension failure record keeps its stack and still encodes as one line', () => {
 	const stack = [
 		'TypeError: journal directory vanished',
@@ -168,6 +172,7 @@ test('an extension failure record keeps its stack and still encodes as one line'
 	assert.equal(parsed.fields.errorStack, stack, 'the stack is recorded exactly as it was reported');
 });
 
+// @covers local-desktop-diagnostics: Untrusted text sanitization and correlation ids
 test('a stack keeps the paths that say which code threw', () => {
 	// A stack whose file names are gone cannot be read back to the code that
 	// threw, which is the whole reason the stack is recorded.
@@ -182,6 +187,7 @@ test('a stack keeps the paths that say which code threw', () => {
 	assert.equal(sanitized.includes('journal directory vanished'), true);
 });
 
+// @covers local-desktop-diagnostics: Untrusted text sanitization and correlation ids
 test('a stack keeps module file URLs and still reduces other URLs', () => {
 	// An ES module names itself in a stack by file URL. A packaged main-process
 	// crash whose every frame read `<url:redacted>` could not be traced.
@@ -217,6 +223,7 @@ test('secret-shaped fields are recursively redacted even when values have no lab
 	assert.equal(event.fields.nested.reconnect_grant, '<redacted>');
 });
 
+// @covers local-desktop-diagnostics: Event and burst bounds
 test('source limiting accounts for text and lifecycle independently and emits one bounded summary', () => {
 	let now = 1_000;
 	const limiter = new DiagnosticSourceRateLimiter({
@@ -246,6 +253,8 @@ test('source limiting accounts for text and lifecycle independently and emits on
 	assert.equal(limiter.admit('renderer-1', 10).allowed, true);
 });
 
+// @covers local-desktop-diagnostics: Diagnostic artifacts are sensitive local data
+// @covers local-desktop-diagnostics: Rotation and retention
 test('segmented writer produces private, independently parseable complete lines and rotates by size and age', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-diagnostics-writer-'));
 	let now = 1_800_000_000_000;
@@ -287,6 +296,8 @@ test('segmented writer produces private, independently parseable complete lines 
 	}
 });
 
+// @covers local-desktop-diagnostics: Bounded local diagnostic history
+// @covers local-desktop-diagnostics: Rotation and retention
 test('retention removes only recognized old or over-budget artifacts and never follows symlinks', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-diagnostics-retention-'));
 	const outside = await mkdtemp(
@@ -381,6 +392,7 @@ test('the combined budget safely recognizes actual Crashpad UUID dumps only in i
 	}
 });
 
+// @covers local-desktop-diagnostics: Safe cleanup
 test('cleanup preserves the active segment and unfamiliar managed-looking names', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-diagnostics-active-'));
 	const now = 1_800_000_000_000;
@@ -410,6 +422,7 @@ test('cleanup preserves the active segment and unfamiliar managed-looking names'
 	}
 });
 
+// @covers local-desktop-diagnostics: Diagnostics folder and artifact set
 test('launch marker detects interruption, records clean exit, and remains private', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-diagnostics-marker-'));
 	try {
@@ -459,6 +472,7 @@ test('launch marker refuses to replace a symlink', async () => {
 	}
 });
 
+// @covers local-desktop-diagnostics: Safe cleanup
 test('degraded writes do not reject callers and warnings are cadence-bounded and sanitized', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-diagnostics-degraded-'));
 	let now = 1_000;

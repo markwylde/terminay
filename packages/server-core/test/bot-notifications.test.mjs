@@ -38,6 +38,7 @@ test("a fresh bot starts with nothing to acknowledge", (t) => {
   assert.equal(store.unacknowledged(bot), undefined);
 });
 
+// @covers bot-message-log: Bot posts raise a notification
 test("one bot post raises one notification; three posts still one, covering three", (t) => {
   const { store, clock } = setup(t);
   const { held } = fed(store);
@@ -49,6 +50,7 @@ test("one bot post raises one notification; three posts still one, covering thre
   assert.deepEqual(held.get(bot), { count: 3, body: "Third line", raisedAt: 2_000, throughSequence: third.sequence });
 });
 
+// @covers bot-message-log: Bot posts raise a notification
 test("a user post raises nothing and acknowledges what came before it", (t) => {
   const { store } = setup(t);
   const { held } = fed(store);
@@ -59,6 +61,7 @@ test("a user post raises nothing and acknowledges what came before it", (t) => {
   assert.equal(store.unacknowledged(bot), undefined);
 });
 
+// @covers bot-message-log: Acknowledging bot posts
 test("acknowledgement is monotonic, clamped, and writes nothing when it does not advance", (t) => {
   const { store } = setup(t);
   const a = say(store, "bot", "one");
@@ -76,6 +79,7 @@ test("acknowledgement is monotonic, clamped, and writes nothing when it does not
   assert.ok(b.sequence <= store.sequence(bot));
 });
 
+// @covers bot-message-log: Acknowledging bot posts
 test("an acknowledgement racing a newer post leaves the newer post's notification", (t) => {
   const { store } = setup(t);
   const { held } = fed(store);
@@ -98,6 +102,7 @@ test("editing the latest post updates the excerpt; deleting it falls back; delet
   assert.equal(held.has(bot), false);
 });
 
+// @covers bot-message-log: Removing bot notifications
 test("clearing removes the notification and a later post raises a new one", (t) => {
   const { store } = setup(t);
   const { held } = fed(store);
@@ -108,6 +113,7 @@ test("clearing removes the notification and a later post raises a new one", (t) 
   assert.deepEqual([held.get(bot).count, held.get(bot).body], [1, "after"]);
 });
 
+// @covers bot-message-log: Bot notification content
 test("a post with images and no text says it sent an image", (t) => {
   const { store } = setup(t);
   const { held } = fed(store);
@@ -144,6 +150,7 @@ test("a post of only audio says it sent an audio file", (t) => {
   assert.equal(held.get(bot).body, BOT_FILE_ONLY_EXCERPT);
 });
 
+// @covers bot-message-log: Removing bot notifications
 test("deleting a bot removes its notification and leaves other bots alone", (t) => {
   const { store } = setup(t);
   const { held } = fed(store, [bot, other]);
@@ -154,6 +161,7 @@ test("deleting a bot removes its notification and leaves other bots alone", (t) 
   assert.equal(held.get(other).body, "theirs");
 });
 
+// @covers bot-message-log: Bot acknowledgement survives restart
 test("a restart restores an unacknowledged notification and not an acknowledged one", (t) => {
   const { root, store } = setup(t);
   say(store, "bot", "waiting");

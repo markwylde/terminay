@@ -25,6 +25,7 @@ test('transcriptTime accepts only integers a Date can represent', () => {
 		assert.equal(transcriptTime(bad), undefined, String(bad));
 });
 
+// @covers terminay-bots: Session transcript entries record when they happened
 test('each entry kind takes the admission time of the update that starts it', () => {
 	const items = foldTranscript([
 		{ kind: 'user', text: 'go', receivedAt: T },

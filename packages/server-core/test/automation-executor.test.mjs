@@ -239,6 +239,8 @@ async function subjectTerminal(h, sessionId) {
   return { kind: "terminal", serverId: SERVER, projectId: "project-a", sessionId, sessionCreatedAt: snapshot.createdAt };
 }
 
+// @covers automations: Event subject and context
+// @covers automations: Run command action
 test("run command: real echo / exit 3 in the automation space with bounded context, tail, and close", { skip: !posix }, async (t) => {
   const h = await harness(t);
   const automation = definition({
@@ -350,6 +352,7 @@ test("terminals a run opens through MCP are recorded on the run, transitively, a
   assert.equal(h.runLog.list().find((run) => run.runId === entry.runId).status, "finished");
 });
 
+// @covers automations: Run command action
 test("run command: the max-duration timer closes the terminal and logs timed out; stop logs stopped", { skip: !posix }, async (t) => {
   const timers = manualTimers();
   const h = await harness(t, { setTimer: timers.setTimer, clearTimer: timers.clearTimer });
@@ -385,6 +388,7 @@ test("run command: the 50-terminal cap skips with automationSpaceFull", { skip: 
   assert.equal(h.terminal.listSessions().length, 0, "no terminal was spawned");
 });
 
+// @covers automations: Optional session recording for runs
 test("recording starts before the command writes output and a failure never fails the run", { skip: !posix }, async (t) => {
   const starts = [];
   let fail = false;
@@ -410,6 +414,7 @@ test("recording starts before the command writes output and a failure never fail
   assert.equal(failed.recordingId, undefined);
 });
 
+// @covers automations: Subject terminal actions
 test("write text renders the Eta subset over event context, submits, and the loop guard suppresses the same terminal only", { skip: !posix }, async (t) => {
   let now = 1_000_000;
   const h = await harness(t, { now: () => now });
@@ -447,6 +452,7 @@ test("write text renders the Eta subset over event context, submits, and the loo
   assert.equal((await h.executor.start({ ...request, firedAt: now })).outcome, "succeeded", "fires again after the cooldown");
 });
 
+// @covers automations: Loop guard
 test("the loop guard holds for two events for one subject that arrive together", { skip: !posix }, async (t) => {
   const h = await harness(t);
   const subject = await subjectTerminal(h, "agent-burst");
@@ -464,6 +470,7 @@ test("the loop guard holds for two events for one subject that arrive together",
   assert.equal(h.runLog.get(first.runId).suppressedEvents, 1);
 });
 
+// @covers automations: Subject terminal actions
 test("subject actions skip with subjectGone for a closed or replaced subject and write nothing anywhere", { skip: !posix }, async (t) => {
   const h = await harness(t);
   const subject = await subjectTerminal(h, "agent-3");
@@ -530,6 +537,7 @@ test("the server-wide limit of 8 runs skips over-limit runs; scheduled runs neve
   for (const entry of started) await finished(h.runLog, entry.runId);
 });
 
+// @covers automations: Loop guard
 test("a burst of triggers fired together never starts more runs than the server-wide limit (#743)", { skip: !posix }, async (t) => {
   const h = await harness(t);
   // Ten terminals go idle at once: every trigger is dispatched without awaiting the one before.
@@ -669,6 +677,7 @@ test("the audit trail records definition changes with the editing actor", async 
   registry.dispose();
 });
 
+// @covers automations: Prompt agent action
 test("prompt agent: the prompt reaches the command verbatim as PROMPT and is never parsed as shell", { skip: !posix }, async (t) => {
   const h = await harness(t);
   const prompt = "line one\nit's \"quoted\" `tick` $(echo injected) $HOME *";

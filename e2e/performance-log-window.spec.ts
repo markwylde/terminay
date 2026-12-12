@@ -4,6 +4,7 @@ import { afterRendererTasks } from './support/renderer-clock';
 
 const ROUTE = '/?auxiliary=performance-log';
 
+// @covers local-desktop-diagnostics: Performance Log window
 test('opens the Performance log window and shows the startup breakdown', async ({
 	electronApp,
 	mainWindow,

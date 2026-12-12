@@ -16,6 +16,7 @@ const session = (attention = false) => ({
   updatedAt: 1,
 });
 
+// @covers terminal-activity-signals: Client projection of activity
 test("activity client converges on the authoritative snapshot after a live replay gap", async () => {
   const requests = [];
   let listener;
@@ -131,6 +132,7 @@ test("activity client can acknowledge the currently visible session without a st
   });
 });
 
+// @covers terminal-activity-signals: Client projection of activity
 test("activity client reload replaces a restarted-server snapshot without inferring activity", async () => {
   let snapshot = { revision: 7, cursor: "7", sessions: { "session-a": session(true) } };
   const client = new ActivityClient({

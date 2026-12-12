@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { ensureNodePtyHelperMode } from './ensure-node-pty-helper-mode.mjs';
 
+// @covers server-runtime-and-protocol: Terminal runtime CI and dependency normalization
 test('clean install makes only regular node-pty spawn helpers executable', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-node-pty-mode-'));
 	try {

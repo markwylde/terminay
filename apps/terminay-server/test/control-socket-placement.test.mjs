@@ -49,6 +49,7 @@ async function scratch(run) {
 
 const mode = async (path) => (await lstat(path)).mode & 0o777;
 
+// @covers mcp-server: Control endpoint socket placement
 test('a socket that fits stays in the data directory', () => {
 	assert.deepEqual(resolve({ dataDirectory: SHORT }), {
 		location: 'data-directory',
@@ -56,6 +57,7 @@ test('a socket that fits stays in the data directory', () => {
 	});
 });
 
+// @covers mcp-server: Control endpoint socket placement
 test('a socket that does not fit goes in a runtime directory named for the data directory', () => {
 	const placement = resolve({ dataDirectory: LONG });
 	assert.equal(placement.location, 'runtime-directory');
@@ -89,6 +91,7 @@ test('the boundary is the limit itself: one byte over moves the socket', () => {
 	);
 });
 
+// @covers mcp-server: Control endpoint socket placement
 test('one data directory always has one address, and two have two', () => {
 	const first = resolve({ dataDirectory: LONG });
 	assert.deepEqual(resolve({ dataDirectory: LONG }), first);
@@ -171,6 +174,7 @@ test('the Windows pipe is named for the user and the data directory', () => {
 	assert.throws(() => pipe({ userSid: undefined }), /user SID/);
 });
 
+// @covers mcp-server: Local-only control endpoint
 test('an absent runtime directory is created closed to everyone else', async () => {
 	await scratch(async (root) => {
 		const directory = join(root, 'terminay-abc');
@@ -253,6 +257,7 @@ test('placing the socket prepares the runtime directory, and a refused one is th
 	});
 });
 
+// @covers mcp-server: Reporting a control endpoint that cannot be placed
 test('the message says what is wrong, the numbers, the remedy, and the paths, and no token', () => {
 	const tooDeep = describeControlSocketPlacementFailure({
 		dataDirectory: LONG,

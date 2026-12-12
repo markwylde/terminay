@@ -29,6 +29,7 @@ const mark = (over: Partial<BotBookmark>): BotBookmark => ({
 	...over,
 });
 
+// @covers bot-bookmarks: Bookmark excerpts and titles
 test('a bookmark is titled by its name, or its excerpt when unnamed', () => {
 	assert.equal(bookmarkTitle(mark({})), 'Build failed on arm64');
 	assert.equal(bookmarkTitle(mark({ name: 'Cache bug' })), 'Cache bug');
@@ -44,6 +45,7 @@ test('a bookmark is titled by its name, or its excerpt when unnamed', () => {
 	);
 });
 
+// @covers bot-bookmarks: Clients offer bookmarks only where the server keeps them
 test('only a connection advertising the capability offers bookmarks', () => {
 	assert.equal(supportsBookmarks(['bots.v1', 'bots.bookmarks.v1']), true);
 	assert.equal(supportsBookmarks(['bots.v1']), false);

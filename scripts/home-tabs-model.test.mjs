@@ -148,6 +148,7 @@ test('a remembered title is kept, and nothing else stored beside a tab is', () =
 	assert.equal(sanitized.panels['run:s:a:r'].title, 'Run');
 });
 
+// @covers workspace-dashboard: Home tab arrangement is per-device and remembered
 test('nothing restorable is no arrangement', () => {
 	for (const stored of [
 		null,

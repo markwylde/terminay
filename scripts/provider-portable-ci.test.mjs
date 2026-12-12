@@ -113,6 +113,9 @@ test("Gitea is the only provider that runs verification CI", async () => {
   assert.match(decision, /use-mock-keychain/u);
 });
 
+// @covers pull-request-ci: Independent verification runs in separate jobs
+// @covers pull-request-ci: Script-test jobs are bounded and fail on any failure
+// @covers pull-request-ci: npm download cache stays on the runner
 test("Gitea CI retains its shared-image fan-out and declared runner bounds", () => {
   assert.match(JSON.parse(packageJson).scripts["test:ci"], /test:release-evidence/u);
   assert.match(triggerRelease, /npm run test:release-evidence/u);
@@ -310,6 +313,7 @@ test('all nine Linux dependency installs retain scripts and share only verified 
   for (const name of ['build-and-test', 'workspace-tests', 'script-tests', 'script-tests-built']) assert.match(job(giteaCi, name), /--tmpfs \/test-tmp:rw,exec,size=2g,mode=1777/u);
 });
 
+// @covers pull-request-ci: Transient registry failures do not fail dependency installation
 test('Linux installer pins npm only when needed, bounds each command, preserves lifecycle and propagates failure', async () => {
   const { mkdtemp, writeFile, chmod, readFile: readText, rm } = await import('node:fs/promises');
   const { join } = await import('node:path');
@@ -364,6 +368,7 @@ test('node-gyp header reuse requires exact runtime major, minor and patch versio
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
+// @covers pull-request-ci: A cold bot image build fits its limits
 test('macOS installs have bounded commands and the same registry retry policy', async () => {
   const body = job(giteaCi, 'packaged-macos-smoke');
   assert.match(body, /node scripts\/run-ci-command\.mjs 120000 npm install/u);
@@ -389,6 +394,7 @@ test('portable CI deadline propagates failure and terminates a stalled command',
   }
 });
 
+// @covers pull-request-ci: Reusable revision-matched verification artifacts
 test('Linux floor and systemd gates consume parallel producers directly and verify revision-matched transfers', () => {
   const archive = job(giteaCi, 'linux-artifacts');
   const appimage = job(giteaCi, 'linux-appimage');

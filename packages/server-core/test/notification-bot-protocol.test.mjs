@@ -77,6 +77,7 @@ test("only a client with bot authority receives a bot record in a snapshot", () 
   assert.deepEqual(owners(CLIENTS.capability), ["terminal"]);
 });
 
+// @covers bot-message-log: Bot notifications stay behind bot authority
 test("a delta withholds bot publications, changes and removals from a client without bot authority", () => {
   const { clock, manager, query } = harness();
   manager.setBot("bot-a", posts(1, 3));
@@ -124,6 +125,7 @@ test("a dismissal naming both a terminal and a bot, or neither, is refused", () 
   assert.throws(() => command(OP.dismiss, CLIENTS.desktop, { id: "n-1" }), (e) => /exactly one/.test(e.message));
 });
 
+// @covers bot-message-log: Bot notifications stay behind bot authority
 test("dismissing a bot notification requires bot authority", () => {
   const { clock, manager, acknowledged, command } = harness();
   manager.setBot("bot-a", posts(1, 3));

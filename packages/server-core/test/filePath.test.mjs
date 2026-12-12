@@ -28,6 +28,7 @@ function fakePaths() {
   return adapter;
 }
 
+// @covers server-runtime-and-protocol: Untrusted client input and path validation
 test("canonical resolver rejects traversal and symlink escape at the final boundary", async () => {
   const resolver = new CanonicalProjectPathResolver("/project", fakePaths());
   assert.equal(await resolver.resolve("Case.TXT", { requireFile: true }), "/project-real/case.txt");

@@ -31,6 +31,7 @@ function fakeClock(start = 0) {
   };
 }
 
+// @covers terminal-activity-signals: Error and recovery behaviour
 test("server-owned deadlines publish raw/progress idle transitions and clean up timers", () => {
   const clock = fakeClock(100);
   const service = new TerminalActivityService({
@@ -72,6 +73,7 @@ test("server-owned deadlines publish raw/progress idle transitions and clean up 
   assert.equal(clock.size, 0);
 });
 
+// @covers terminal-activity-signals: Server-side parsing pipeline
 test("activity service parses PTY output before raw fallback and replays one ordered stream", () => {
   let now = 100;
   const service = new TerminalActivityService({ serverId: "server-a", now: () => now, reducer: { maxEvents: 16 } });
@@ -231,6 +233,8 @@ test("activity service rejects cross-server/project and stale session writes", (
   assert.throws(() => service.ingestPtyOutput(identity(), "late"), (error) => error instanceof TerminalActivityServiceError && error.code === "session_exited");
 });
 
+// @covers terminal-activity-signals: Authority and fallback order
+// @covers terminal-activity-signals: Rendering alongside authoritative state
 test("provider activity remains authoritative over later PTY fallback evidence", () => {
   const service = new TerminalActivityService({ serverId: "server-a" });
   service.register(identity());

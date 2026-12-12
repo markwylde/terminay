@@ -41,6 +41,7 @@ async function waitForConnected(page: Page): Promise<void> {
 		.toBe('connected');
 }
 
+// @covers terminal-stream-congestion-and-recovery: Post-reconnect restoration
 test('three reconnect cycles each hydrate and then stream live output', async ({
 	mainWindow,
 }) => {
@@ -92,6 +93,7 @@ test('three reconnect cycles each hydrate and then stream live output', async ({
 	}
 });
 
+// @covers remote-access: Live stream integrity after hydration
 test('a reconnect keeps streaming while a terminal is producing output', async ({
 	mainWindow,
 }) => {

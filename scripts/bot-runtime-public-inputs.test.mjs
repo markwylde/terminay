@@ -3,6 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 const root = new URL('../docker/terminay-bot/', import.meta.url);
+// @covers bot-desktop: Public installations build a self-contained runtime locally
 test('bot image runtime inputs have no private registry or Atlas import dependency', async () => {
 	const files = [
 		'Dockerfile',

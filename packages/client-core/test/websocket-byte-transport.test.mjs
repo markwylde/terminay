@@ -112,6 +112,7 @@ test("WebSocketByteTransport aborts a backpressure wait without failing", async 
   await transport.close();
 });
 
+// @covers server-runtime-and-protocol: Ordered client WebSocket transport sends
 test("WebSocketByteTransport writes concurrent sends in call order under backpressure", async () => {
   const socket = new OrderingWebSocket();
   const transport = openedTransport(socket);
@@ -133,6 +134,7 @@ test("WebSocketByteTransport writes concurrent sends in call order under backpre
   await transport.close();
 });
 
+// @covers server-runtime-and-protocol: Ordered client WebSocket transport sends
 test("WebSocketByteTransport keeps call order when a queued send is aborted", async () => {
   const socket = new OrderingWebSocket();
   const transport = openedTransport(socket);
@@ -173,6 +175,7 @@ test("WebSocketByteTransport aborts a send waiting for backpressure without fail
   await transport.close();
 });
 
+// @covers server-runtime-and-protocol: Ordered client WebSocket transport sends
 test("WebSocketByteTransport aborts a send handed to the socket without failing", async () => {
   const socket = new OrderingWebSocket();
   socket.deferSend = true;

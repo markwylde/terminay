@@ -75,6 +75,7 @@ test("a file opened in a folder is the folder root's file, and its session stays
   assert.equal(await text(adapter, inProject.sessionId), "project text");
 });
 
+// @covers file-viewer: Environment-scoped file identity
 test("the same relative path opened in two folders is two sessions", async () => {
   const roots = { "folder:a": root("/worktree-a", "a text"), "folder:b": root("/worktree-b", "b text") };
   const adapter = new ServerFileAdapter({
@@ -93,6 +94,7 @@ test("the same relative path opened in two folders is two sessions", async () =>
   assert.equal(await text(adapter, main.sessionId), "project text");
 });
 
+// @covers file-viewer: File adapter identity binding
 test("a folder session fails closed once its folder no longer resolves to the root it was opened in", async () => {
   const main = project();
   const linked = worktree();

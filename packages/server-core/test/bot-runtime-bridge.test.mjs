@@ -16,6 +16,7 @@ const relay = fileURLToPath(
 const adapter = fileURLToPath(
 	new URL('../../../docker/terminay-bot/bin/terminay-bot-mcp', import.meta.url),
 );
+// @covers bot-message-log: Scoped runtime MCP
 test('private MCP relay serves only scoped tools, preserves framing, redacts token and cleans up', {
 	timeout: 15000,
 }, async (t) => {

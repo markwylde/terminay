@@ -84,6 +84,7 @@ test('a command default may report environment, bounded and upper-case (ADR-0124
 	await assert.rejects(empty.resolveTerminalCommandDefault(DEFAULT_ID));
 });
 
+// @covers extension-platform: A command default may leave its flags out before named first arguments
 test('a command default may name first arguments to leave its flags out before (ADR-0183)', async (t) => {
 	const value = host(t);
 	await value.start(
@@ -139,6 +140,7 @@ test('an unregistered command default is unavailable', async (t) => {
 	);
 });
 
+// @covers extension-platform: Terminal command defaults permission
 test('a command default registered without terminal-command-defaults is refused', async () => {
 	const value = new ExtensionHost('example.defaults', {
 		broker: { async request() {} },

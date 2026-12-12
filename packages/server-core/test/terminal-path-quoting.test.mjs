@@ -57,6 +57,7 @@ const resolvedLaunch = (service, sessionId, shellPath, args = []) => ({
   rows: 24,
 });
 
+// @covers terminal-workspace: A terminal reports its path quoting
 test("a spawned session records the path quoting of the shell it runs", async () => {
   const service = new TerminalService({ serverId: "server-a", ptyFactory: ptyFactory() });
   const cases = [

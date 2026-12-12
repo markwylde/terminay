@@ -12,6 +12,8 @@ const {
 	writeDiagnosticsPreferences,
 } = await importBundled('../electron/diagnostics/preferences.ts');
 
+// @covers local-desktop-diagnostics: Opt-in performance logging control
+// @covers settings-shortcuts-and-desktop-integration: Desktop diagnostics category
 test('diagnostics preferences default to performance logging Off', async () => {
 	const directory = await mkdtemp(
 		join(tmpdir(), 'terminay-diagnostics-preferences-missing-'),

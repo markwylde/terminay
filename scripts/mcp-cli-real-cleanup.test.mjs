@@ -70,6 +70,7 @@ async function forceRemove(directory) {
   await rm(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
 }
 
+// @covers mcp-server: Provider compatibility results come from their assertions
 test('cleanup removes the work directory while an orphaned agy child keeps writing in the probe home', {
   skip: !hasProcessTable && 'needs /proc to find the late writer',
 }, async () => {
@@ -113,6 +114,7 @@ test('cleanup leaves processes in a sibling directory that shares the path prefi
   }
 })
 
+// @covers mcp-server: Provider compatibility results come from their assertions
 test('cleanup that cannot remove the directory warns with the directory and error instead of throwing', async () => {
   const workDirectory = await scratch()
   const warnings = []
@@ -233,6 +235,7 @@ test('cleanup skips a process it cannot inspect or signal and still removes the 
   }
 })
 
+// @covers mcp-server: Provider compatibility results come from their assertions
 test('an assertion failure still fails the run when cleanup cannot finish', async () => {
   const workDirectory = await scratch()
   const run = async () => {

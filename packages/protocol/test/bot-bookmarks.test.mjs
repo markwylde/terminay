@@ -13,6 +13,7 @@ test('a bookmark name collapses whitespace and is trimmed', () => {
 	assert.equal(normalizeBotBookmarkName(''), '');
 });
 
+// @covers bot-bookmarks: Bookmark names
 test('a bookmark name is at most 80 code points', () => {
 	assert.equal(normalizeBotBookmarkName('a'.repeat(80)), 'a'.repeat(80));
 	assert.equal(normalizeBotBookmarkName('a'.repeat(81)), undefined);

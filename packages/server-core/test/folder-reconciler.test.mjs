@@ -43,6 +43,7 @@ function fixture({ root = "/repo" } = {}) {
   return { workspace, reconciler, git, appeared, errors, host, folders, linked, general: () => folders().find((folder) => folder.kind === "general") };
 }
 
+// @covers project-folders: Every worktree has a folder
 test("every worktree but the project root's checkout gets one linked folder, named after its directory", async () => {
   const { reconciler, git, linked, general, appeared } = fixture();
   git.worktrees = [MAIN, row("/repo/.worktrees/feature"), row("/elsewhere/docs-refresh")];
@@ -72,6 +73,7 @@ test("a worktree that turns up later is announced once, with its folder", async 
   assert.equal(appeared.length, 1);
 });
 
+// @covers project-folders: Every worktree has a folder
 test("a worktree that disappears has its terminals moved to General, in order and unharmed, and its folder removed", async () => {
   const { workspace, reconciler, git, host, linked, general } = fixture();
   git.worktrees = [MAIN, row("/repo/.worktrees/feature")];

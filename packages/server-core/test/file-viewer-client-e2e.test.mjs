@@ -63,6 +63,7 @@ function mergeOperationRecords(...records) {
   }), { queries: {}, commands: {} });
 }
 
+// @covers file-viewer: Server-owned file authority
 test("file explorer, folder tasks, and FileViewerClient use one TerminayClient server path", async () => {
   const projectRoot = await mkdtemp(join(tmpdir(), "terminay-file-viewer-e2e-"));
   const docsRoot = join(projectRoot, "docs");
@@ -185,6 +186,7 @@ async function startFileServer(projectRoot) {
 }
 
 // Issue #1024: a draft larger than the 64 KB frame-header limit must save.
+// @covers file-viewer: A draft edit carries its text in the command body
 test("a draft larger than the frame header limit is edited and saved to disk", async () => {
   const projectRoot = await mkdtemp(join(tmpdir(), "terminay-large-draft-"));
   await writeFile(join(projectRoot, "big.ts"), "export {};\n");
@@ -211,6 +213,8 @@ test("a draft larger than the frame header limit is edited and saved to disk", a
   }
 });
 
+// @covers file-viewer: A draft edit names its text once
+// @covers server-runtime-and-protocol: File-sized text in a command travels in the frame body
 test("an edit with draft text in both payload and body is rejected as invalid", async () => {
   const projectRoot = await mkdtemp(join(tmpdir(), "terminay-ambiguous-draft-"));
   await writeFile(join(projectRoot, "a.txt"), "original\n");
@@ -232,6 +236,7 @@ test("an edit with draft text in both payload and body is rejected as invalid", 
   }
 });
 
+// @covers file-viewer: A draft edit carries its text in the command body
 test("clearing a file sends an empty draft and saves zero bytes", async () => {
   const projectRoot = await mkdtemp(join(tmpdir(), "terminay-clear-draft-"));
   await writeFile(join(projectRoot, "a.txt"), "something\n");

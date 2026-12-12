@@ -115,6 +115,7 @@ test("terminal operation registry binds the client contract to one server-owned 
   assert.equal(service.getSession(identity).status, "running");
 });
 
+// @covers terminal-stream-congestion-and-recovery: Server continues consuming PTY output
 test("congestion suppression stops publishing raw output without stopping the PTY", async () => {
   const pty = createPtyFactory();
   const service = new TerminalService({
@@ -241,6 +242,7 @@ test("high terminal output stays live without evicting retained workspace events
   await service.shutdown();
 });
 
+// @covers terminal-workspace: Initial presentation ownership
 test("a newly created terminal reserves initial presentation for its authenticated creator", async () => {
   const pty = createPtyFactory();
   const service = new TerminalService({
@@ -298,6 +300,7 @@ test("a newly created terminal reserves initial presentation for its authenticat
   assert.equal(browserPresentation.payload.holder.clientId, "desktop");
 });
 
+// @covers terminal-stream-congestion-and-recovery: Invalid congestion strategies
 test("terminal attach refuses an arbitrary replay suffix when the complete presentation exceeds the budget", async () => {
   const pty = createPtyFactory();
   const service = new TerminalService({ serverId: "server-replay-budget", ptyFactory: pty, generateSessionId: () => "session-replay-budget", maxReplayBytes: 128 });
@@ -334,6 +337,8 @@ test("terminal attach refuses an arbitrary replay suffix when the complete prese
   }
 });
 
+// @covers terminal-workspace: Interactive presentation lease
+// @covers terminal-workspace: Non-interactive sources do not own presentation
 test("only the explicit presentation holder can forward emulator replies", async () => {
   const pty = createPtyFactory();
   const service = new TerminalService({ serverId: "server-emulators", ptyFactory: pty, generateSessionId: () => "session-emulators" });
@@ -364,6 +369,8 @@ test("only the explicit presentation holder can forward emulator replies", async
   await service.shutdown();
 });
 
+// @covers terminal-stream-congestion-and-recovery: Input and lease handling during recovery
+// @covers terminal-workspace: Takeover survives congestion recovery
 test("same-client congestion resume transfers presentation ownership without leaving the lease unowned", async () => {
   const pty = createPtyFactory();
   const service = new TerminalService({ serverId: "server-resync-lease", ptyFactory: pty, generateSessionId: () => "session-resync-lease" });
@@ -405,6 +412,7 @@ test("same-client congestion resume transfers presentation ownership without lea
   await service.shutdown();
 });
 
+// @covers terminal-workspace: Canonical PTY grid owned by the holder
 test("the presentation holder publishes canonical dimensions to every exact attachment", async () => {
   const pty = createPtyFactory();
   const service = new TerminalService({ serverId: "server-dimensions", ptyFactory: pty, generateSessionId: () => "session-dimensions" });
@@ -486,6 +494,7 @@ test("fresh presentation replay preserves complete hostile control sequences at 
   await service.shutdown();
 });
 
+// @covers terminal-workspace: Bounded command-result replay
 test("framed terminal attach keeps an overstated fragmented replay inside the protocol header limit", async () => {
   const pty = createPtyFactory();
   const service = new TerminalService({
@@ -581,6 +590,7 @@ test("protocol client close releases its resize lease without terminating the se
   }
 });
 
+// @covers terminal-workspace: Viewport dimension lease
 test("terminal detach releases its resize lease for the next authenticated client", async () => {
   const pty = createPtyFactory();
   const service = new TerminalService({ serverId: "server-resize-detach", ptyFactory: pty, generateSessionId: () => "session-resize-detach" });

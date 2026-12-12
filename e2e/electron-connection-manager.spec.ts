@@ -155,6 +155,7 @@ test('Create pairing link opens the pairing dialog over Settings, and Escape clo
 	await exposure.getByRole('button', { name: 'Stop exposure' }).click();
 });
 
+// @covers connections-and-client-hosts: Connection menu contents
 test('the header connection menu lists Local and omits Switch connections', async ({
 	mainWindow,
 }) => {

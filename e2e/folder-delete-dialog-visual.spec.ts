@@ -56,6 +56,7 @@ async function left(locator: Locator): Promise<number> {
 	return Math.round(box.x);
 }
 
+// @covers project-folders: Folder questions and the empty folder use shared parts
 test('the worktree delete question at phone and desktop widths', async ({
 	appHarness,
 	createWorkspace,

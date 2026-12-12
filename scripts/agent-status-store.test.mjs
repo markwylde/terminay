@@ -80,6 +80,7 @@ test('root lifecycle is provider-neutral and same-state updates preserve stateSt
 	assert.deepEqual(root.activeTools, []);
 });
 
+// @covers agent-status-and-sidebar: Host-supplied ordering and timestamps
 test('out-of-order sequence or timestamp is rejected without publishing', () => {
 	const store = new AgentStatusStore();
 	let notifications = 0;
@@ -164,6 +165,7 @@ test('wait lifecycle distinguishes waiting and blocked and remains unread until 
 	assert.equal(root.waitingReason, undefined);
 });
 
+// @covers agent-status-and-sidebar: Roots and children
 test('in-process subagents retain their activation terminal and parent identity', () => {
 	const store = new AgentStatusStore();
 	store.dispatch(event('session.started', 1, 100));

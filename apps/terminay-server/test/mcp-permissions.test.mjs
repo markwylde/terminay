@@ -81,11 +81,13 @@ function manualClock() {
   }
 }
 
+// @covers mcp-server: Closing a terminal
 test("close_terminal's approval says whether the tab is removed or kept", () => {
   assert.equal(closeTerminalSummary("Build", false), "close Build and remove its tab")
   assert.equal(closeTerminalSummary("Build", true), "close Build, keeping its tab")
 })
 
+// @covers mcp-server: MCP security and privacy boundaries
 test("no MCP operation starts a project or browses server folders; only list_recent_folders reads recent folders", async () => {
   // ADR-0066: the root folder browser is reachable only with root-change
   // authority on a client connection, never through an MCP capability token.
@@ -101,6 +103,7 @@ test("no MCP operation starts a project or browses server folders; only list_rec
   assert.equal(CONTROL_PERMISSION_GROUPS.list_recent_folders, "projectsWindows")
 })
 
+// @covers mcp-permissions: MCP permission groups
 test("every operation but capability discovery has exactly one fixed permission group", () => {
   assert.deepEqual(Object.keys(CONTROL_PERMISSION_GROUPS).sort(), [...CONTROL_OPERATIONS].sort())
   assert.equal(CONTROL_PERMISSION_GROUPS.get_mcp_capabilities, undefined)
@@ -165,6 +168,8 @@ function gated(policies, handler = (params) => ({ ran: params })) {
 
 const op = (name, params = {}) => ({ id: `${name}-1`, version: CONTROL_PROTOCOL_VERSION, op: name, params })
 
+// @covers automations: Automation authority
+// @covers mcp-permissions: Server-side permission enforcement
 test("Always allow runs without a prompt and Never allow refuses with no side effect", async () => {
   const { dispatch, calls, describeCalls, approvals } = gated({ automationsRead: "deny" })
   assert.deepEqual(await dispatch(op("run_command", { terminal: "t", command: "ls" }), context()), { ran: { terminal: "t", command: "ls" } })
@@ -187,6 +192,8 @@ test("an invalid request is refused before anyone is asked to approve it", async
   assert.equal(calls.length, 0)
 })
 
+// @covers automations: Automation authority
+// @covers mcp-permissions: Approval binds the exact request
 test("the approved request is exactly the one shown, whatever the caller does afterwards", async () => {
   const { dispatch, calls, approvals } = gated({})
   const params = { name: "Digest", action: { kind: "runCommand", command: "mail-digest" }, claimedApproval: true }
@@ -287,6 +294,7 @@ test("closing the caller's connection withdraws its approval", async () => {
   })
 })
 
+// @covers mcp-permissions: Session grants
 test("revoking the terminal's capability ends its approvals and session grants", async () => {
   const { dispatch, approvals } = gated({})
   await withEndpoint({ dispatch }, async ({ socketPath, capabilities }) => {

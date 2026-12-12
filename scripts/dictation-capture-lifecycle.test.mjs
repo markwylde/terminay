@@ -252,6 +252,7 @@ test('a second start while the microphone is opening does not leak a stream', as
 	);
 });
 
+// @covers dictation: Error handling
 test('a start after microphone permission is denied asks for the microphone again', async (t) => {
 	const microphone = installMicrophone(t, { deny: true });
 	const errors = [];

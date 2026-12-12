@@ -35,6 +35,7 @@ const snapshot = {
 	terminalSessions: {},
 } as never;
 
+// @covers workspace-dashboard: Terminals outside the window's projects
 test('every terminal this window does not show is listed, the automation space last', () => {
 	const found = elsewhereTerminals(snapshot, new Set(['here']));
 	assert.deepEqual(found.projects.map((project) => project.title), ['Beta · not in this window', 'Automations']);
@@ -92,6 +93,7 @@ test('terminals elsewhere are added to the current server alone', () => {
 	assert.equal(workspaceSurfaceSources(own, 'srv', undefined).everywhere, own);
 });
 
+// @covers workspace-dashboard: Terminals outside the window's projects
 test('a terminal elsewhere is found by its row or its agent until it goes', () => {
 	const elsewhere = elsewhereTerminals(snapshot, new Set(['here']));
 	const agent = (activationTerminalSessionId: string | null, external = false) => ({ activationTerminalSessionId, external });

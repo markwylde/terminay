@@ -145,6 +145,7 @@ test("a schema 6 workspace loads with identical projects and no recent folders",
 
 // --- 3.1 project.create ------------------------------------------------------
 
+// @covers project-start-chooser: Projects awaiting a start choice
 test("a client that negotiated the start choice creates a rootless project awaiting it", async () => {
   const { workspace, create, prepared } = harness({ prepare: true });
   await create("project-a");
@@ -195,6 +196,7 @@ test("a connection without the start choice is shown an awaiting project as one 
 
 // --- 3.2 project.start -------------------------------------------------------
 
+// @covers project-start-chooser: Home directory start
 test("choosing home starts the project with no root folder and records nothing", async () => {
   const { workspace, create, start } = harness();
   await create("project-a");
@@ -207,6 +209,7 @@ test("choosing home starts the project with no root folder and records nothing",
   assert.deepEqual(workspace.state.recentProjectFolders, []);
 });
 
+// @covers project-start-chooser: A start choice is one server command
 test("choosing a folder makes its canonical path the explicit root", async () => {
   const { home, cleanup } = await folders();
   try {
@@ -242,6 +245,7 @@ test("choosing a folder names a project still holding its default name after the
   }
 });
 
+// @covers project-start-chooser: Open a folder
 test("choosing a folder keeps a name the person gave the project", async () => {
   const { home, cleanup } = await folders();
   try {
@@ -264,6 +268,7 @@ test("choosing home keeps the project's default name", async () => {
   assert.equal(workspace.state.projects["project-a"].name, name);
 });
 
+// @covers project-start-chooser: A start choice is one server command
 test("the first choice wins and a later one is refused with start_conflict", async () => {
   const { home, cleanup } = await folders();
   try {
@@ -287,6 +292,7 @@ test("the first choice wins and a later one is refused with start_conflict", asy
   }
 });
 
+// @covers project-start-chooser: A start choice is one server command
 test("a missing folder or a file leaves the project awaiting its choice", async () => {
   const { home, cleanup } = await folders();
   try {
@@ -317,6 +323,7 @@ test("a project-claimed connection can start only its own project", async () => 
 
 // --- 3.3 recent folders ------------------------------------------------------
 
+// @covers project-start-chooser: Recent project folders are kept until forgotten
 test("recent folders are most recent first, unique, unbounded, and forgettable", async () => {
   const { workspace, registry, viewId, command } = harness();
   registry.applyHostCommand("p", { type: "project.create", projectId: "project-a", viewId, root: "/srv/start" });
@@ -471,6 +478,7 @@ test("a project-claimed connection is never shown the server's recent folders", 
 
 // --- 3.8 recent.list availability ---------------------------------------------
 
+// @covers project-start-chooser: Recent project folders are kept until forgotten
 test("recent.list marks a folder that is gone as unavailable, with one stat each", async () => {
   const { home, cleanup } = await folders();
   try {
@@ -497,6 +505,7 @@ test("recent.list marks a folder that is gone as unavailable, with one stat each
 
 // --- 3.6 fs.browse-root-folders -------------------------------------------------
 
+// @covers project-start-chooser: Root folder browsing scope
 test("browsing lists directory names only, from home by default", async () => {
   const { home, cleanup } = await folders();
   try {
@@ -518,6 +527,7 @@ test("browsing lists directory names only, from home by default", async () => {
   }
 });
 
+// @covers project-start-chooser: Root folder browsing scope
 test("browsing a very large folder returns the bound and a truncation marker", async () => {
   const { home, cleanup } = await folders();
   try {
@@ -530,6 +540,7 @@ test("browsing a very large folder returns the bound and a truncation marker", a
   }
 });
 
+// @covers project-start-chooser: Root folder browsing scope
 test("browsing a missing, non-directory, or unreadable folder is a typed error", async () => {
   const { home, cleanup } = await folders();
   try {
@@ -554,6 +565,7 @@ test("browsing a missing, non-directory, or unreadable folder is a typed error",
   }
 });
 
+// @covers project-start-chooser: Root folder browsing scope
 test("a device without root-change authority is refused before any filesystem access", async () => {
   const touched = [];
   const storage = {
@@ -648,6 +660,8 @@ function composed(cwdPolicy) {
   return { workspace, pty, composition, run };
 }
 
+// @covers project-start-chooser: Home directory start
+// @covers workspace-and-project-tabs: Initial terminal in every project
 test("the first terminal of a home start launches in the verified home, and so does the next", async () => {
   for (const cwdPolicy of ["project", "current"]) {
     const { workspace, pty, composition, run } = composed(cwdPolicy);

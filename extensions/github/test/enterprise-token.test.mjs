@@ -91,6 +91,7 @@ async function openRepositoryOn(remoteUrl, env, text = HOSTS_YML) {
 	return requests;
 }
 
+// @covers built-in-extensions: GitHub enterprise environment tokens go only to configured hosts
 test('GH_ENTERPRISE_TOKEN is not sent to a host that only claims to be GitHub Enterprise (#754)', async () => {
 	const requests = await openRepositoryOn(
 		'https://evil.example/owner/repo.git',
@@ -107,6 +108,7 @@ test('GH_ENTERPRISE_TOKEN is not sent to a host that only claims to be GitHub En
 	);
 });
 
+// @covers built-in-extensions: GitHub enterprise environment tokens go only to configured hosts
 test('the enterprise environment token is offered only to GH_HOST and hosts gh lists', async () => {
 	const env = { GH_ENTERPRISE_TOKEN: 'ghe_secret' };
 	assert.equal(await store(env).token('https://evil.example'), undefined);
@@ -132,6 +134,7 @@ test('the enterprise environment token is offered only to GH_HOST and hosts gh l
 	);
 });
 
+// @covers built-in-extensions: GitHub enterprise environment tokens go only to configured hosts
 test('the enterprise token is not offered to a configured host on another port', async () => {
 	const env = { GH_ENTERPRISE_TOKEN: 'ghe_secret', GH_HOST: 'ghe.internal' };
 	assert.equal(

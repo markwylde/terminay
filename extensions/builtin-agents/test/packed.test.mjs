@@ -69,6 +69,8 @@ async function packAndExtract(t) {
 	return { listing, extracted, temporary };
 }
 
+// @covers built-in-extensions: Package identity and repository participation
+// @covers builtin-agents-extension: Detection is delegated to all-your-agents
 test('the packed tarball ships compiled code only and a valid manifest', async (t) => {
 	const { listing, extracted } = await packAndExtract(t);
 	assert.match(listing, /^package\/dist\/index\.js$/mu);

@@ -40,6 +40,7 @@ test("ordinary stdin and oversized descriptor input are rejected and closed", ()
   assert.equal(closed, 1);
 });
 
+// @covers server-owned-workspace-state: Headless vault envelope and unlock
 test("CLI accepts only an explicit inherited descriptor and ignores environment secret channels", () => {
   assert.equal(parseServerCliOptions([], { TERMINAY_VAULT_PASSPHRASE: "must-not-be-read" }).vaultUnlockFd, undefined);
   assert.equal(parseServerCliOptions(["--vault-unlock-fd", "9"], {}).vaultUnlockFd, 9);

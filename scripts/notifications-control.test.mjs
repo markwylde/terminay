@@ -98,6 +98,7 @@ test('notifications are attention then finished; working is left out', () => {
 	assert.equal(overview.notificationCount, 4);
 });
 
+// @covers agent-status-and-sidebar: Header Notifications control
 test('the control is present with no badge when nothing is listed', () => {
 	const closed = control([], false);
 	assert.match(closed, /class="terminal-activity-button"/);
@@ -120,6 +121,7 @@ test('working terminals are neither counted nor listed', () => {
 	assert.doesNotMatch(markup, /Clear all/);
 });
 
+// @covers agent-status-and-sidebar: Header Notifications control
 test('one red number counts attention plus finished', () => {
 	const markup = control([
 		item('a', 'attention'),
@@ -168,6 +170,7 @@ test('a sent notification row shows its title and body and still names its termi
 	assert.match(sent, /class="notifications-count" data-digits="1"[^>]*>3</);
 });
 
+// @covers agent-status-and-sidebar: Header Notifications control
 test('the count keeps one circle size and caps at 99+', () => {
 	const many = (count) =>
 		Array.from({ length: count }, (_, index) => item(`t${index}`, 'unviewed'));
@@ -233,6 +236,7 @@ test('dismiss controls report the row they belong to', async () => {
 	assert.match(source, /onClick=\{onDismissAll\}/);
 });
 
+// @covers workspace-and-project-tabs: Project tab activity dot
 test('the project dot is the terminal tab indicator, with no number', () => {
 	const working = dot({ count: 2, state: 'recent' });
 	assert.match(working, /agent-status-indicator--working/);

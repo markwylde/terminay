@@ -63,6 +63,7 @@ test('distinguishes standalone protocol URLs from Remote access device pairing U
 	assert.equal(policy.isRemoteAccessPairingUrl(policy.normalizeRemoteConnectionUrl(standalone)), false);
 });
 
+// @covers connections-and-client-hosts: Desktop add-connection parity
 test('accepts hosted manager pairing URLs without treating app.terminay.com as the server', () => {
 	const sessionId = 'abc12345def67890abc12345def67890';
 	const secret = `${'A'.repeat(43)}`;

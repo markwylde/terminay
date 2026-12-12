@@ -58,6 +58,7 @@ test('a terminal that already looks as the workspace says is handed nothing', ()
 	);
 });
 
+// @covers terminal-workspace: Terminal panel parameters change only when their values do
 test('a terminal is handed only the appearance that differs', () => {
 	const held = { emoji: '🧪', color: '#fff', inheritsProjectColor: false };
 	assert.deepEqual(

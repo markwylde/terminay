@@ -34,6 +34,7 @@ async function phoneWithNotification(
 }
 
 test.describe('notifications at phone width', () => {
+  // @covers agent-status-and-sidebar: Notifications list
   test('the bell counts notifications and its sheet lists and clears them', async ({
     electronApp,
     mainWindow,

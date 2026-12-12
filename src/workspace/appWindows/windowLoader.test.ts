@@ -26,6 +26,7 @@ test('before a server has ever answered, a failure shows no windows and says not
 	assert.deepEqual(published, [[[], false]]);
 });
 
+// @covers terminal-app-windows: A failed read does not end running views
 test('a failed fetch after a good one leaves the windows as they were', async () => {
 	const { loader, published, answers } = setup();
 	answers(async () => ['a', 'b']);

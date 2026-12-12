@@ -210,6 +210,8 @@ async function shot(page: Page, testInfo: TestInfo, name: string): Promise<void>
 
 const OPENSPEC = ['Propose', 'Review', 'Amend', 'Implement', 'Verify', 'Open PR', 'CI green'];
 
+// @covers workspace-dashboard: Show workflows command
+// @covers workspace-dashboard: Workflows section updates live
 test('Home shows every workflow as columns, filters, groups and remembers its view, and counts what needs you', async ({
 	electronApp,
 	mainWindow,
@@ -663,6 +665,10 @@ async function showWorkflows(page: Page): Promise<void> {
 	await expect(section(page)).toBeVisible({ timeout: READY_TIMEOUT_MS });
 }
 
+// @covers workspace-dashboard: A narrow Workflows section
+// @covers workspace-dashboard: Narrow width leaves the stored view alone
+// @covers workspace-dashboard: The View options control
+// @covers workspace-dashboard: Workflows toolbar on a narrow width
 test('On a phone, Workflows is a compact section page with tabs, a View options sheet, and a detail page, and keeps the stored view', async ({
 	mainWindow,
 	electronApp,

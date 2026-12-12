@@ -65,6 +65,7 @@ test('a multi-megabyte UI archive is sent as 64 KiB chunks with a window of four
 	);
 });
 
+// @covers server-runtime-and-protocol: Bundle snapshot integrity and transfer
 test('a native max-message-size throw becomes asset:bundle-error and does not reject unhandled', async () => {
 	const rejections = [];
 	const onRejection = (error) => {

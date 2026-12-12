@@ -263,6 +263,7 @@ function cell(rows: ReturnType<typeof buildMatrix>, key: string, column: string)
 
 // ---------------------------------------------------------------------------
 
+// @covers server-import-export: Items are matched by name and compared by portable content
 test('keys fold name case; fingerprints keep content case and ignore ids and key order', () => {
 	assert.equal(itemKey('macro', '  Deploy '), itemKey('macro', 'deploy'));
 	const a: PortableItem = { kind: 'macro', name: 'x', content: { b: 1, a: 'make Build' } };
@@ -273,6 +274,7 @@ test('keys fold name case; fingerprints keep content case and ignore ids and key
 	assert.equal(nextFreeName('macro', 'Count', new Set([itemKey('macro', 'Count (2)')])), 'Count (3)');
 });
 
+// @covers server-import-export: Sync matrix of items across attached servers
 test('matrix: present on two of three, same name different content, different ids', async () => {
 	const local = fakeServer({
 		macros: [macro('m1', 'Deploy staging')],
@@ -290,6 +292,7 @@ test('matrix: present on two of three, same name different content, different id
 	assert.equal(cell(rows, 'workflowTemplate:count', 'vms'), 'differs');
 });
 
+// @covers server-import-export: Duplicate names on one server
 test('matrix: content case differs, automation enabled state ignored, duplicates, column states', async () => {
 	const local = fakeServer({
 		macros: [macro('m1', 'deploy', 'make Build'), macro('c', 'Clean worktrees'), macro('b1', 'Build'), macro('b2', 'build')],
@@ -309,6 +312,7 @@ test('matrix: content case differs, automation enabled state ignored, duplicates
 	assert.equal(cell(rows, 'macro:deploy', 'off'), 'notReady');
 });
 
+// @covers server-import-export: Column states for unavailable, unsupported, and denied data
 test('matrix: unsupported and denied kinds', async () => {
 	const local = fakeServer({ templates: [template('t1', 'Count', ['a'])] });
 	const old = fakeServer();
@@ -333,6 +337,9 @@ test('matrix: unsupported and denied kinds', async () => {
 	assert.equal(cell(rows, 'workflowTemplate:count', 'old'), 'unsupported');
 });
 
+// @covers server-import-export: Choosing source, targets, and rows
+// @covers server-import-export: Filtering the matrix
+// @covers server-import-export: Review is invalidated when connections change
 test('filters, default source, selection retention, review validity', async () => {
 	const local = fakeServer({ macros: [macro('m1', 'Tail logs'), macro('m2', 'Deploy')] });
 	const vms = fakeServer({ macros: [macro('x', 'Tail logs')] });
@@ -348,6 +355,8 @@ test('filters, default source, selection retention, review validity', async () =
 	assert.equal(reviewStillValid([cols[0], { ...cols[1], ready: false }], 'local', ['vms']), false);
 });
 
+// @covers server-import-export: Clash choices by kind
+// @covers server-import-export: Review resolves every clash explicitly
 test('review: clashes need a choice; settings offer only Replace and Skip; up to date writes nothing', async () => {
 	const local = fakeServer({
 		macros: [macro('m1', 'Deploy', 'v2'), macro('m2', 'Same')],
@@ -377,6 +386,7 @@ test('review: clashes need a choice; settings offer only Replace and Skip; up to
 	assert.ok(vms.state.writes > writesBefore);
 });
 
+// @covers server-import-export: Portable settings categories
 test('settings category Replace writes only that category and converges to same', async () => {
 	const keys = settingsCategoryKeys('theme');
 	assert.ok(keys.length > 0);
@@ -408,6 +418,8 @@ test('settings category Replace writes only that category and converges to same'
 	assert.ok(portable.items.every((item) => (PORTABLE_SETTINGS_CATEGORIES as readonly string[]).includes(item.name)));
 });
 
+// @covers server-import-export: Clash choices by kind
+// @covers server-import-export: Copies are written through each target's own operations
 test('macros: add with a new category, Keep both naming, conflict is changed since review', async () => {
 	const local = fakeServer({ macros: [macro('m1', 'Count', 'new', 'Deploy')], categories: ['Deploy'] });
 	const vms = fakeServer({ macros: [macro('x1', 'Count', 'old'), macro('x2', 'Count (2)', 'z')] });
@@ -427,6 +439,7 @@ test('macros: add with a new category, Keep both naming, conflict is changed sin
 	assert.equal(stale[0].outcome, 'changedSinceReview');
 });
 
+// @covers server-import-export: Item kinds carry only portable content
 test('templates: step ids omitted; shell profiles: custom only, validation warning', async () => {
 	const local = fakeServer({
 		templates: [template('t1', 'Count', ['a', 'b'])],
@@ -444,6 +457,8 @@ test('templates: step ids omitted; shell profiles: custom only, validation warni
 	assert.match(warnings.join(' '), /Unavailable/);
 });
 
+// @covers server-import-export: Automations arrive disabled with named references
+// @covers server-import-export: Dependencies are resolved to reviewed items
 test('automations: disabled, dependency added, Keep both binding, failed dependency blocks', async () => {
 	const local = fakeServer({ macros: [macro('c', 'Clean worktrees', 'v2')], automations: [automationRunning('a1', 'c', true)] });
 	const empty = fakeServer();
@@ -478,6 +493,8 @@ test('automations: disabled, dependency added, Keep both binding, failed depende
 	assert.equal(failing.state.automations.length, 0);
 });
 
+// @covers server-import-export: Apply reports a result for each item and target
+// @covers server-import-export: Copies are written through each target's own operations
 test('independent items continue after a failure', async () => {
 	const local = fakeServer({ macros: [macro('a', 'Alpha'), macro('b', 'Beta')] });
 	const vms = fakeServer();
@@ -490,6 +507,7 @@ test('independent items continue after a failure', async () => {
 	assert.match(results[0].message ?? '', /macro refused/);
 });
 
+// @covers server-import-export: Duplicate names on one server
 test('duplicate target needs a Replace pick', async () => {
 	const local = fakeServer({ macros: [macro('m', 'Build', 'new')] });
 	const vms = fakeServer({ macros: [macro('d1', 'Build', 'a'), macro('d2', 'build', 'b')] });
@@ -504,6 +522,8 @@ test('duplicate target needs a Replace pick', async () => {
 	assert.equal((vms.state.macros.find((m) => m.id === 'd2')!.steps[0] as { content: string }).content, 'new');
 });
 
+// @covers server-import-export: Bundle file export
+// @covers server-import-export: Bundle file import
 test('bundle: round trip, automation-only export includes its macro, refusals', async () => {
 	const local = fakeServer({ macros: [macro('c', 'Clean worktrees'), macro('x', 'Other')], automations: [automationRunning('a1', 'c')] });
 	const snapshot = await readColumn(local.clients);

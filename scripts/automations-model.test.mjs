@@ -198,6 +198,7 @@ test('subject actions are offered only for terminal-subject events', () => {
 	);
 });
 
+// @covers automations: Run outcomes use the shared status words
 test('run outcomes read as words with a tone', () => {
 	assert.deepEqual(describeRunOutcome({ status: 'running' }), {
 		label: 'Working',

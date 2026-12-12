@@ -29,6 +29,7 @@ test('file viewer states use one accessible wide and narrow shared contract', ()
   assert.deepEqual({ ...narrow, layout: 'wide' }, wide)
 })
 
+// @covers file-viewer: Recoverable filesystem states
 test('file viewer states distinguish loading, retryable, inaccessible, and deleted files', () => {
   const loading = createFileViewerPanel({ fileId: 'file:one', label: 'one.ts', status: 'loading', layout: 'narrow' })
   const failed = createFileViewerPanel({ fileId: 'file:one', label: 'one.ts', status: 'failed', layout: 'wide' })

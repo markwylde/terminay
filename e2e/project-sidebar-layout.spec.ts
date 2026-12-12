@@ -107,6 +107,7 @@ async function resetCommandRecords(page: Page): Promise<void> {
 
 const EXPLORER_GROUP_IDS = ['explorer', 'git'] as const;
 
+// @covers project-sidebar-layout: Sidebar group tab bar
 test('sidebar groups switch Explorer and Documentation stacks, and Agents is in the left column', async ({
 	mainWindow,
 }) => {
@@ -148,6 +149,8 @@ test('sidebar groups switch Explorer and Documentation stacks, and Agents is in 
 	await expect(tablist.getByRole('tab', { name: 'Agents' })).toHaveCount(0);
 });
 
+// @covers project-sidebar-layout: Device-scoped visibility and group preferences
+// @covers workspace-and-project-tabs: Independent multi-project state and sidebar restoration
 test('sidebar visibility stays local to this device and project', async ({
 	mainWindow,
 }) => {
@@ -423,6 +426,7 @@ async function dragAndTraceRelease(
 	return trace;
 }
 
+// @covers project-sidebar-layout: Snapshot reconciliation and validation
 test('real pointer releases preserve every repeated sidebar resize through React and canonical reconciliation', async ({
 	mainWindow,
 }) => {
@@ -520,6 +524,7 @@ async function sampleAfterRelease(
  * boundary moves upward and the button is released in under 600ms. The full
  * trace remains in the assertion output when the boundary later springs back.
  */
+// @covers project-sidebar-layout: Snapshot reconciliation and validation
 test('fast real release of the Files/Git boundary does not spring back', async ({
 	electronApp,
 	mainWindow,
@@ -695,6 +700,8 @@ test('twenty immediate real releases of the Files/Git boundary never spring back
 	).toEqual([]);
 });
 
+// @covers project-sidebar-layout: Pane titles always visible
+// @covers workspace-and-project-tabs: Sidebar resizing and pane layout
 test('project sidebar keeps titles visible while previewing and committing VS Code-style vertical resizing', async ({
 	mainWindow,
 }) => {
@@ -791,6 +798,7 @@ test('project sidebar keeps titles visible while previewing and committing VS Co
 	await expect(stack).toHaveCSS('overflow-y', 'hidden');
 });
 
+// @covers project-sidebar-layout: Preview and commit boundary for resizing
 test('sidebar resize cancellation and width previews do not flood workspace commands', async ({
 	mainWindow,
 }) => {
@@ -860,6 +868,8 @@ test('sidebar resize cancellation and width previews do not flood workspace comm
 	).toHaveLength(0);
 });
 
+// @covers project-sidebar-layout: Keyboard resizing
+// @covers project-sidebar-layout: Tab list and separator semantics
 test('every vertical boundary supports repeated bidirectional and keyboard resizing through collapse and reorder', async ({
 	mainWindow,
 }) => {
@@ -933,6 +943,7 @@ test('every vertical boundary supports repeated bidirectional and keyboard resiz
 	}
 });
 
+// @covers project-sidebar-layout: Sidebar stack occupies available height without outer scrolling
 test('sidebar never becomes the vertical scroller at supported window heights', async ({
 	createWorkspace,
 	electronApp,
@@ -999,6 +1010,7 @@ test('sidebar never becomes the vertical scroller at supported window heights', 
 	).toBe(0);
 });
 
+// @covers project-sidebar-layout: Minimum host height for the sidebar
 test('normal project windows enforce the title-safe minimum height', async ({
 	electronApp,
 	mainWindow,
@@ -1032,6 +1044,9 @@ test('normal project windows enforce the title-safe minimum height', async ({
 	}
 });
 
+// @covers file-explorer-and-folder-tabs: Project-owned sidebar presentation state
+// @covers project-sidebar-layout: Cross-client layout restoration
+// @covers project-sidebar-layout: Project-scoped layout persistence
 test('committed pane sizes remain project-local through project switching and renderer reload', async ({
 	mainWindow,
 }) => {
@@ -1122,6 +1137,7 @@ test('committed pane sizes remain project-local through project switching and re
 		.toBeCloseTo(firstHeight, 0);
 });
 
+// @covers project-sidebar-layout: Narrow-layout navigation drawer
 test('narrow mobile viewport opens navigation as a full-height drawer', async ({
 	mainWindow,
 }) => {
@@ -1152,6 +1168,7 @@ test('narrow mobile viewport opens navigation as a full-height drawer', async ({
 	expect(geometry.navigationTop).toBe(geometry.layoutTop);
 });
 
+// @covers project-sidebar-layout: Narrow-layout navigation drawer
 test('dismissing the narrow drawer restores a full-height terminal', async ({
 	mainWindow,
 }) => {
@@ -1198,6 +1215,9 @@ async function pageMouseDragPreview(
 	await page.mouse.move(x + deltaX, y);
 }
 
+// @covers agent-status-and-sidebar: Agents pane presentation
+// @covers project-sidebar-layout: Left column chrome band
+// @covers project-sidebar-layout: Left column tabs
 test('the left column switches between Tabs and Agents from icon tabs in its band', async ({
 	appHarness,
 	mainWindow,

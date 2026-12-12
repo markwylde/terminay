@@ -28,6 +28,7 @@ const electronUpdaterSemver = require(
 	require.resolve('semver', { paths: [require.resolve('electron-updater')] }),
 );
 
+// @covers settings-shortcuts-and-desktop-integration: Update channel setting
 test('update channel is a device setting defaulting to stable', () => {
 	assert.equal(defaultTerminalSettings.updateChannel, 'stable');
 	for (const channel of ['stable', 'nightly', 'canary'])
@@ -244,6 +245,7 @@ test('only packaged macOS builds and writable AppImages install in place', () =>
 	);
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Release notes for an available update
 test('stable notes list every skipped release, newest first, excluding drafts and prereleases', async () => {
 	const notes = await fetchStableReleaseNotes(async () => jsonResponse(releases), '1.2.0', '1.4.0');
 	assert.deepEqual(
@@ -257,6 +259,7 @@ test('stable notes list every skipped release, newest first, excluding drafts an
 	await assert.rejects(fetchStableReleaseNotes(async () => jsonResponse({}, 403), '1.2.0', '1.4.0'), /403/u);
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Release notes for an available update
 test('prerelease notes come from the channel metadata and link the track release', () => {
 	assert.deepEqual(releaseNotesFromUpdateInfo({ releaseNotes: '- feat: a' }, '1.3.0-main.4.nightly', 'nightly'), [
 		{
@@ -282,6 +285,7 @@ test("What's new names a prerelease build's track, and a stable release's none",
 		assert.equal(releaseTrackLabel(version), null, String(version));
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Update availability checks
 test('an installable build surfaces an update only once it is downloaded', async () => {
 	const h = harness();
 	let midDownload;
@@ -386,6 +390,7 @@ test('a failed download falls back to linking the release page', async () => {
 	assert.equal(h.appUpdater.requestRestartToUpdate(), false);
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Update availability checks
 test('a failed check shows nothing and retries later', async () => {
 	const h = harness();
 	h.updater.onCheck = async () => {
@@ -400,6 +405,7 @@ test('a failed check shows nothing and retries later', async () => {
 	assert.equal(h.updater.checks, 2);
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Update availability checks
 test('renderer polling does not hit the network more than hourly', async () => {
 	const h = harness();
 	await h.appUpdater.check();
@@ -414,6 +420,7 @@ test('renderer polling does not hit the network more than hourly', async () => {
 	assert.equal(h.updater.checks, 3);
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Manual update check
 test('a manual check reaches the network inside the hourly pacing', async () => {
 	const h = harness();
 	await h.appUpdater.check();
@@ -425,6 +432,7 @@ test('a manual check reaches the network inside the hourly pacing', async () => 
 	assert.equal(describeManualCheck(status).message, 'Terminay is up to date.');
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Manual update check
 test('a manual check reports what it found', () => {
 	const base = {
 		checkedAt: null,
@@ -468,6 +476,7 @@ test('a manual check reports what it found', () => {
 	);
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Update availability checks
 test('a build that cannot install in place only notifies and links', async () => {
 	const h = harness({
 		isPackaged: true,
@@ -578,6 +587,7 @@ function trackHarness({ channel = 'nightly', nightly = null, canary = null, stab
 	return h;
 }
 
+// @covers settings-shortcuts-and-desktop-integration: Beta channel follows stable releases
 test('nightly offers a stable release that is newer than the latest nightly', async () => {
 	const h = trackHarness({
 		currentVersion: '5.8.0-main.3290.nightly',
@@ -614,6 +624,7 @@ test('canary keeps its rolling prerelease when it is newer than stable', async (
 	assert.equal(releaseTrackLabel(status.latestVersion), 'Canary build');
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Beta channel follows stable releases
 test('nightly resumes after a stable release without leaving the channel', async () => {
 	const h = trackHarness({
 		currentVersion: '5.8.0',
@@ -855,6 +866,7 @@ test('an installed beta build is offered the first nightly on its legacy feed, a
 	assert.equal(h.fetches.includes(LEGACY_BETA_METADATA_URL), false);
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Verified in-place update installation
 test('restart to update installs and relaunches only at the final quit', async () => {
 	const h = harness();
 	h.updater.onCheck = downloadsVersion('1.4.0');

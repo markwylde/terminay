@@ -85,6 +85,7 @@ async function activeProjectId(page: Page): Promise<string> {
 }
 
 test.describe('workspace dashboard', () => {
+	// @covers workspace-and-project-tabs: Home control placement
 	test('the Home control sits between the sidebar toggle and the first project tab', async ({
 		mainWindow,
 	}) => {
@@ -109,6 +110,8 @@ test.describe('workspace dashboard', () => {
 		expect(tabsIndex).toBeGreaterThan(homeIndex);
 	});
 
+	// @covers workspace-dashboard: Home is a selectable view, not a project
+	// @covers workspace-dashboard: Workspace panel inventory
 	test('selecting Home shows every project and tab while terminals keep running', async ({
 		createWorkspace,
 		mainWindow,
@@ -171,6 +174,7 @@ test.describe('workspace dashboard', () => {
 		expect(restoredSessionId).toBe(firstSessionId);
 	});
 
+	// @covers workspace-dashboard: Rows are single unwrapped lines
 	test('rows stay one line and truncate rather than wrapping, wide and on a phone', async ({
 		electronApp,
 		mainWindow,
@@ -234,6 +238,7 @@ test.describe('workspace dashboard', () => {
 		expect(restored).toEqual(heights);
 	});
 
+	// @covers workspace-dashboard: Row activation
 	test('activating a row lands on that project and panel', async ({
 		mainWindow,
 	}) => {
@@ -263,6 +268,7 @@ test.describe('workspace dashboard', () => {
 		expect(panelId).not.toBeNull();
 	});
 
+	// @covers workspace-dashboard: Workspace panel inventory
 	test('a rename republishes the inventory the dashboard reads', async ({
 		mainWindow,
 	}) => {
@@ -282,6 +288,7 @@ test.describe('workspace dashboard', () => {
 		);
 	});
 
+	// @covers workspace-dashboard: Dashboard reflects the workspace live
 	test('closing a project updates the dashboard in place', async ({
 		mainWindow,
 	}) => {
@@ -308,6 +315,8 @@ test.describe('workspace dashboard', () => {
 		);
 	});
 
+	// @covers settings-shortcuts-and-desktop-integration: Show Dashboard command
+	// @covers workspace-dashboard: Home selection is per-device and remembered
 	test('the Show dashboard command works and Home survives a reload', async ({
 		mainWindow,
 	}) => {
@@ -328,6 +337,7 @@ test.describe('workspace dashboard', () => {
 		);
 	});
 
+	// @covers workspace-and-project-tabs: Home control placement
 	test('dragging a project tab never displaces the Home control', async ({
 		electronApp,
 		mainWindow,
@@ -395,6 +405,7 @@ test.describe('workspace dashboard', () => {
 		}).toPass({ timeout: 10_000 });
 	});
 
+	// @covers workspace-dashboard: Dashboard view modes
 	test('the dashboard switches between its three views and remembers the choice', async ({
 		electronApp,
 		mainWindow,
@@ -454,6 +465,7 @@ test.describe('workspace dashboard', () => {
 		await chooseView(mainWindow, 'list');
 	});
 
+	// @covers workspace-dashboard: Board grouping by project
 	test('the Board groups by project, keeps every card, and remembers it', async ({
 		mainWindow,
 	}) => {
@@ -546,6 +558,7 @@ test.describe('workspace dashboard', () => {
 		await showDashboard(mainWindow);
 	});
 
+	// @covers workspace-dashboard: Dashboard summary and filter
 	test('a filter that matches nothing says so rather than looking like an empty workspace', async ({
 		mainWindow,
 	}) => {
@@ -604,6 +617,7 @@ test.describe('workspace dashboard', () => {
 		).toHaveCount(0);
 	});
 
+	// @covers workspace-dashboard: Untracked column
 	test('an untracked tab reads idle everywhere and sits in a collapsed Untracked column', {
 		tag: HELD_SERVER_CLOCK,
 	}, async ({ electronApp, mainWindow, userDataDir }) => {

@@ -450,6 +450,7 @@ test('a client of a server without the capability receives no status', async (t)
 	);
 });
 
+// @covers server-upgrade: A paired device may ask for a release check now
 test('a paired device asks the server to check now and every device hears what it found', async (t) => {
 	const upgrader = fakeUpgrader(report({ available: null }));
 	const { connect, start } = await served(t, { upgrader });
@@ -473,6 +474,7 @@ test('a paired device asks the server to check now and every device hears what i
 	assert.equal(upgrader.checks, before);
 });
 
+// @covers server-upgrade: A paired device may ask for a release check now
 test('only an administrative connection may ask the server to check now', async (t) => {
 	const upgrader = fakeUpgrader(report());
 	const { connect, start } = await served(t, {

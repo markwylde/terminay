@@ -47,6 +47,7 @@ test("legacy argument parsing preserves quote boundaries without evaluating inpu
   assert.equal(parseLegacyShellArguments('-c "echo hello"').requiresReview, true);
 });
 
+// @covers shell-profiles-and-terminal-launch: Legacy shell settings migration
 test("legacy shell migration is deterministic, versioned, and idempotent", () => {
   const migrated = migrateServerSettings({ shell: { program: "/bin/zsh", startupMode: "login", extraArgs: '--flag "two words"' } });
   assert.equal(migrated.schemaVersion, SETTINGS_SCHEMA_VERSION);

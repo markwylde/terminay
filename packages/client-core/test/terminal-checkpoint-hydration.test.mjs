@@ -90,6 +90,7 @@ function hydrationTransport({
 	};
 }
 
+// @covers terminal-workspace: Replay cap is not a lifetime limit
 test('fresh checkpoint hydration keeps a >1 MiB snapshot out of attach headers and drains subscribed tail exactly once', async () => {
 	const checkpointBytes = new Uint8Array(1_100_000).fill(0x78);
 	const preSubscriptionTail = new TextEncoder().encode(
@@ -193,6 +194,7 @@ test('fresh checkpoint hydration keeps a >1 MiB snapshot out of attach headers a
 	await attachment.detach();
 });
 
+// @covers terminal-stream-congestion-and-recovery: Contiguous checkpoint-to-live transition
 test('fresh hydration restores a parser-safe snapshot then replays its binary parser tail before subscribed live output', async () => {
 	const snapshot = new Uint8Array([0x1b, 0x5b, 0x48]);
 	const parserTail = new TextEncoder().encode('\u001b]8;;https://example.test\u0007');
@@ -240,6 +242,7 @@ test('fresh hydration restores a parser-safe snapshot then replays its binary pa
 	await attachment.detach();
 });
 
+// @covers terminal-stream-congestion-and-recovery: Contiguous checkpoint-to-live transition
 test('checkpoint hydration fails closed and detaches when the subscribed handoff queue exceeds its byte ceiling', async () => {
 	const checkpoint = metadata({ stateByteLength: 1, byteLength: 1 });
 	const overflow = new Uint8Array(MAX_TERMINAL_HYDRATION_QUEUE_BYTES + 1);
@@ -277,6 +280,7 @@ test('checkpoint hydration fails closed and detaches when the subscribed handoff
 	);
 });
 
+// @covers terminal-workspace: Checkpoint hydration authorization
 test('checkpoint hydration rejects a binary response whose exact project/session identity differs from its pin', async () => {
 	const checkpoint = metadata({ stateByteLength: 1, byteLength: 1 });
 	const transport = hydrationTransport({

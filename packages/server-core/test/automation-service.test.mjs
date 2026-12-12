@@ -109,6 +109,7 @@ test("revision conflicts and idempotent command replays follow the macro envelop
   await assert.rejects(() => repository.setEnabled("hourly", true), (error) => error.code === "automation_not_found");
 });
 
+// @covers automations: Automation definition
 test("subject actions are refused for schedule, project, and device triggers with a named reason", async () => {
   const repository = new AutomationRepository(memoryBackend());
   const actions = [
@@ -136,6 +137,7 @@ test("subject actions are refused for schedule, project, and device triggers wit
   assert.equal(repository.revision, 12);
 });
 
+// @covers automations: Automation definition
 test("definitions are validated: cron, events, bounds, cooldown floor, and macro fields", async () => {
   const repository = new AutomationRepository(memoryBackend(), {
     resolveMacro: async (macroId) =>
@@ -212,6 +214,7 @@ test("persisted definitions that cannot be served are dropped and the rest resto
   assert.equal(backend.persisted.automations.length, 1);
 });
 
+// @covers automations: Run log
 test("the run log keeps 100 runs per automation, oldest dropped first", async () => {
   const log = new AutomationRunLog(memoryBackend());
   await log.load();
@@ -259,6 +262,7 @@ test("the run log bounds output tails, counts suppressed events, and tracks miss
   assert.deepEqual(changes.map((change) => change.type), ["run", "run", "run", "missed", "missed", "missed", "missed", "missed"]);
 });
 
+// @covers automations: Automations are server-owned and workspace-wide
 test("file backends restore definitions, enabled state, and the run log after a restart", async () => {
   const dataRoot = await mkdtemp(join(tmpdir(), "terminay-automations-"));
   try {
@@ -362,6 +366,7 @@ test("keepHistoryDays is optional and bounded to 1..3650 days", async () => {
     );
 });
 
+// @covers automations: Deleting and pruning runs
 test("remove deletes one finished run durably and refuses a running or missing run", async () => {
   const backend = memoryBackend();
   const log = new AutomationRunLog(backend);
@@ -383,6 +388,8 @@ test("remove deletes one finished run durably and refuses a running or missing r
   assert.deepEqual(reloaded.list("a").map((entry) => entry.runId), ["run-a-3", "run-a-2"]);
 });
 
+// @covers automations: Deleting and pruning runs
+// @covers automations: Remembered prune choice
 test("prune removes finished runs older than the cutoff, keeps running ones, and remembers the choice", async () => {
   const now = 100 * DAY;
   const backend = memoryBackend();
@@ -436,6 +443,7 @@ test("a run log without prune choices loads, and malformed choices are dropped",
   assert.equal(legacy.pruneChoice("a"), undefined);
 });
 
+// @covers automations: Run history retention
 test("retention hides expired runs at once and purges them from storage without a timer", async (t) => {
   const timers = t.mock.timers;
   timers.enable({ apis: ["setTimeout", "setInterval"] });

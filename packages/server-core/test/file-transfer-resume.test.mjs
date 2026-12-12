@@ -44,6 +44,7 @@ function resumableContent() {
 
 function decode(range) { return new TextDecoder().decode(range.bytes); }
 
+// @covers file-viewer: Resumable ranged transfer
 test("bounded file content resumes from the last acknowledged offset after cancellation", async () => {
   const fixture = resumableContent();
   const first = await fixture.service.readRange("large.txt", 0, 4);

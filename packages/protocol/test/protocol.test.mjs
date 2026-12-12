@@ -62,6 +62,7 @@ test("closed envelope validation rejects extra fields and inconsistent result st
   assert.throws(() => validateEnvelope({ ...command, deadlineMs: 0 }), /deadline/);
 });
 
+// @covers server-runtime-and-protocol: Versioned application protocol
 test("version negotiation fails closed and command completion is idempotent", () => {
   assert.equal(negotiateVersion(1, 2), 1);
   assert.throws(() => negotiateVersion(0, 0), /incompatible/);

@@ -44,6 +44,7 @@ test('MCP permissions default to frictionless terminals and asking before managi
 	});
 });
 
+// @covers mcp-permissions: MCP permission policy settings
 test('Settings > AI > Terminay MCP lists the eleven permission groups and Window messages with three choices each', () => {
 	const section = terminalSettingsSections.find((candidate) => candidate.id === 'terminay-mcp');
 	assert.ok(section);
@@ -67,6 +68,7 @@ test('Settings > AI > Terminay MCP lists the eleven permission groups and Window
 	]);
 });
 
+// @covers mcp-permissions: MCP permission policy settings
 test('the eleven groups default to Always allow except the three that change automations, settings, and workflow templates', () => {
 	const section = terminalSettingsSections.find((candidate) => candidate.id === 'terminay-mcp');
 	assert.ok(section);

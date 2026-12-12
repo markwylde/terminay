@@ -175,6 +175,8 @@ async function harness(options = {}) {
   };
 }
 
+// @covers terminal-stream-congestion-and-recovery: Lane overflow handling
+// @covers terminal-stream-congestion-and-recovery: Repeated congestion and skip outcomes
 test("a congested terminal streams again once the client re-attaches", async () => {
   const h = await harness();
   try {
@@ -261,6 +263,7 @@ test("a congested terminal streams again once the client re-attaches", async () 
  * to hydrate again - the terminal would chase the head forever and never paint
  * another byte. It must converge instead.
  */
+// @covers terminal-stream-congestion-and-recovery: Recovery never waits for PTY silence
 test("a terminal that never stops producing still converges after congestion", async () => {
   const h = await harness();
   const { changed, when } = h.progress;
@@ -352,6 +355,7 @@ test("a terminal that never stops producing still converges after congestion", a
  * test moves. Pins are capped well below the default so a leak fails this
  * test.
  */
+// @covers terminal-stream-congestion-and-recovery: Repeated congestion and skip outcomes
 test("permanent overload on a slow link recovers at the retry cadence without exhausting pins", async () => {
   const RETRY_DELAY_MS = 100;
   const MAX_PINS = 3;

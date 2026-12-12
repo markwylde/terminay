@@ -3,6 +3,7 @@ import { stat } from 'node:fs/promises';
 import test from 'node:test';
 import { AiServiceError, SERVER_PARAKEET_MODEL, ServerParakeetDictationProvider } from '../dist/index.js';
 
+// @covers dictation: Parakeet on-device execution
 test('selected-server Parakeet provider owns and removes its bounded input file', async () => {
 	let inputPath;
 	const provider = new ServerParakeetDictationProvider({

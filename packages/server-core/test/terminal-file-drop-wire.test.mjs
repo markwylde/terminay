@@ -99,6 +99,7 @@ function reader(contents) {
 		contents[file].subarray(offset, offset + length);
 }
 
+// @covers terminal-workspace: File drop behaviour
 test('dropped files stream into one server-owned folder and keep their names', async () => {
 	await withConnectedTerminalClient(async ({ terminals, identity, directory }) => {
 		// Larger than one 1 MiB part, so the file arrives in several.

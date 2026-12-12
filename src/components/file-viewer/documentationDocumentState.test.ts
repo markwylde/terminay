@@ -7,6 +7,7 @@ import {
 
 const LARGE_FILE_THRESHOLD_BYTES = 100 * 1024 * 1024;
 
+// @covers documentation-sidebar-and-editor: Distinguishable failure states
 test('documentation document states are distinguishable', () => {
 	assert.equal(documentationDocumentReason({ path: 'README.md', size: 12 }), 'ready');
 	assert.equal(

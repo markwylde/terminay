@@ -76,6 +76,8 @@ test('a responsive connection keeps beating and is never reported lost', async (
 	heartbeat.stop();
 });
 
+// @covers remote-access: Heartbeat liveness
+// @covers terminal-stream-congestion-and-recovery: Liveness detection by heartbeat
 test('two consecutive missed probes retire the generation exactly once', async () => {
 	const clock = createClock();
 	const lost = [];
@@ -261,6 +263,7 @@ test('a transport that died during a freeze is retired by the probes that follow
  * the only thing that can notice is a probe. With the steady-state deadline
  * and miss limit, that took two full intervals after the user came back.
  */
+// @covers remote-access: Framed PWA resume
 test('a transport that died while hidden is retired by one fast resume probe', async () => {
 	const clock = createClock();
 	const lost = [];

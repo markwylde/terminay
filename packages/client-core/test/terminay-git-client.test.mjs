@@ -60,6 +60,7 @@ test("TerminayGitClient asks for a measured listing only when fresh is true", as
   assert.equal(fake.calls.length, 3);
 });
 
+// @covers git-worktrees-and-quick-push: Server-owned clean-only worktree removal
 test("TerminayGitClient sends clean-only removal as its own operation and requires the reviewed HEAD", async () => {
   const fake = transport();
   const client = new TerminayGitClient(fake, { capabilities: {} });

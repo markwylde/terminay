@@ -32,6 +32,7 @@ test('a switched-on trigger on a disabled bot shows a neutral Disabled', () => {
 	});
 });
 
+// @covers bot-triggers: Trigger status pill agrees with the switches
 test('an active trigger never shows Disabled, even if health says so', () => {
 	assert.deepEqual(statusOf(withHealth('disabled'), true), {
 		label: 'Waiting',
@@ -68,6 +69,7 @@ test('other states keep their labels and tones', () => {
 
 const NOW = new Date(2026, 10, 2, 8, 0).getTime();
 
+// @covers bot-triggers: Schedule triggers
 test('a weekday cron is described in plain words', () => {
 	const text = describeCondition({ kind: 'cron', cron: '0 9 * * 1-5' });
 	assert.match(text, /weekday/i);
@@ -171,6 +173,7 @@ test('the last firing per trigger is the newest', () => {
 	assert.equal(latest.get('b')?.outcome, 'skipped');
 });
 
+// @covers bot-triggers: Triggers tab
 test('upcoming shows each trigger once at its next firing, marking repeats', () => {
 	const minute = (n: number) => NOW + n * 60_000;
 	const list = distinctUpcoming([

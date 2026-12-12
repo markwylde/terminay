@@ -38,6 +38,7 @@ async function readEvents(directory) {
 	return events;
 }
 
+// @covers local-desktop-diagnostics: Native crash dump collection
 test('Desktop diagnostics initializes local Crashpad, captures output, and marks a clean launch', async () => {
 	const directory = await mkdtemp(join(tmpdir(), 'terminay-diagnostics-service-'));
 	const paths = new Map([['logs', directory]]);
@@ -83,6 +84,7 @@ test('Desktop diagnostics initializes local Crashpad, captures output, and marks
 	}
 });
 
+// @covers local-desktop-diagnostics: Performance logging cannot degrade the product
 test('fatal observation records synchronously and cannot turn failure into continued execution', async () => {
 	const directory = await mkdtemp(join(tmpdir(), 'terminay-diagnostics-fatal-'));
 	const paths = new Map([['logs', directory]]);
@@ -165,6 +167,7 @@ test('an unusable diagnostics directory degrades without preventing application 
 	}
 });
 
+// @covers local-desktop-diagnostics: White-screen evidence
 test('URL classification never returns path, credentials, host, query, or fragment', () => {
 	for (const [value, expected] of [
 		['file:///Users/person/private/index.html?secret=yes#token', 'file-app'],
@@ -176,6 +179,7 @@ test('URL classification never returns path, credentials, host, query, or fragme
 	}
 });
 
+// @covers local-desktop-diagnostics: Always-on lifecycle and failure coverage
 test('WebContents events are registered once and classify load, crash, hang, and stack outcomes', async () => {
 	const records = [];
 	let now = 1_000;
@@ -249,6 +253,7 @@ test('WebContents events are registered once and classify load, crash, hang, and
 	assert.equal(JSON.stringify(preload.input).includes('/Users/private/'), false);
 });
 
+// @covers local-desktop-diagnostics: White-screen evidence
 test('renderer bootstrap source locations are reduced to module names', () => {
 	assert.equal(
 		reduceRendererSourceLocations("ENOENT: no such file or directory, open '/home/someone/secret-project/preload.cjs'"),

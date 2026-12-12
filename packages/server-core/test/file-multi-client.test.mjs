@@ -20,6 +20,8 @@ function memoryFile(initial = "base") {
   };
 }
 
+// @covers file-viewer: Multi-client file coordination
+// @covers file-viewer: Shared draft session
 test("two clients share one canonical draft, observe conflicts, and save only after explicit keep-local", async () => {
   const disk = memoryFile();
   const sessions = new FileSessionRegistry();
@@ -60,6 +62,7 @@ test("two clients share one canonical draft, observe conflicts, and save only af
   assert.equal(first.metadata().dirty, false);
 });
 
+// @covers file-viewer: Multi-client file coordination
 test("client disconnect retains a dirty draft and reconnect requests bounded watch resync", async () => {
   const disk = memoryFile("draft");
   const sessions = new FileSessionRegistry();

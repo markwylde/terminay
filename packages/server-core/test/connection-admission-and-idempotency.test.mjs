@@ -50,6 +50,7 @@ async function connected(t, options = {}, clientOptions = {}) {
 	return { client, connection, pair, serverTask };
 }
 
+// @covers server-runtime-and-protocol: Connection-scoped concurrent command idempotency
 test('concurrent duplicate commands execute once and each response retains its own correlation', async () => {
 	const gate = deferred();
 	let calls = 0;
@@ -222,6 +223,7 @@ test('replayed and conflicting terminal acknowledgements cannot reapply delivery
 	]);
 });
 
+// @covers server-runtime-and-protocol: Bounded feature admission preserves connection control
 test('saturation keeps heartbeat and active/queued cancellation responsive with FIFO feature order', async (t) => {
 	const gate = deferred();
 	let started = 0;
@@ -451,6 +453,7 @@ test('transport end releases a saturated connection and its queued feature frame
 });
 
 for (const ceiling of ['frames', 'bytes']) {
+	// @covers server-runtime-and-protocol: Bounded feature admission preserves connection control
 	test(`pending feature ${ceiling} ceiling closes the connection and releases all pending work`, async (t) => {
 		const gate = deferred();
 		let started = 0;
@@ -494,6 +497,7 @@ for (const ceiling of ['frames', 'bytes']) {
 	});
 }
 
+// @covers server-runtime-and-protocol: Client feature bursts remain bounded before transmission
 test('a desktop burst larger than the server FIFO waits locally without disconnecting', async (t) => {
 	const gate = deferred();
 	let started = 0;
@@ -544,6 +548,7 @@ test('a desktop burst larger than the server FIFO waits locally without disconne
 	}
 });
 
+// @covers server-runtime-and-protocol: Client feature bursts remain bounded before transmission
 test('closing a connection rejects a locally queued command as definitively unsent', async (t) => {
 	const gate = deferred();
 	let started = 0;

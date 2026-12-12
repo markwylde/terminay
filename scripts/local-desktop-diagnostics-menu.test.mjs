@@ -102,6 +102,7 @@ test('reveal opens exactly the canonical diagnostics directory', async () => {
 	}
 });
 
+// @covers local-desktop-diagnostics: Access and lifecycle controls
 test('clear is cancel-safe and records the clear only after managed artifacts are cleared', async () => {
 	const loaded = await loadMenuModule();
 	try {
@@ -244,6 +245,7 @@ test('no Help item toggles performance logging any more', async () => {
 	}
 });
 
+// @covers local-desktop-diagnostics: Access and lifecycle controls
 test('Performance log is unavailable with no window while reveal and clear work', async () => {
 	const loaded = await loadMenuModule();
 	try {

@@ -106,6 +106,7 @@ test('the layout puts every version under versions/ with current as the only poi
 	);
 });
 
+// @covers daemon-cli: Install layout
 test('a fresh install lands under versions/<version> and current points at it', async () => {
 	await withPrefix(async (layout, home) => {
 		const fixture = await buildArchiveFixture({ directory: home });

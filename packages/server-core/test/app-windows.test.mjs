@@ -55,6 +55,7 @@ async function rejectsWith(promise, code) {
   await assert.rejects(promise, (error) => { assert.equal(error.code, code); return true; });
 }
 
+// @covers terminal-app-windows: One open window per terminal
 test("a new window starts open, minimises the session's others, and is listed oldest first", () => {
   let now = 1000;
   const { windows, events } = service({ now: () => now++ });
@@ -93,6 +94,7 @@ test("documents and titles are bounded by source", () => {
   assert.equal(windows.list().length, 1);
 });
 
+// @covers terminal-app-windows: Windows belong to one terminal session
 test("a window is addressable only through the session that owns it", () => {
   const { windows } = service();
   const mine = windows.open(agentWindow());
@@ -118,6 +120,7 @@ test("replace updates an agent window in place and restores it; an MCP App windo
   assert.throws(() => windows.replace("session-1", app.id, { title: "x", html: "<p>x</p>" }), (error) => error.code === "window_invalid");
 });
 
+// @covers terminal-app-windows: Window data
 test("a window keeps the data it was shown with; replacing the content replaces or clears it, and it is bounded", async () => {
   const { windows } = service();
   const { queries } = windows.operations();
@@ -141,6 +144,7 @@ test("a window keeps the data it was shown with; replacing the content replaces 
   windows.open(agentWindow({ data: "d".repeat(MAX_APP_WINDOW_DATA_BYTES - 2) }));
 });
 
+// @covers terminal-app-windows: Windows belong to one terminal session
 test("a session's windows end with it and leave other sessions alone", () => {
   const { windows } = service();
   windows.open(agentWindow());
@@ -227,6 +231,7 @@ test("a refused message leaves the window open", async () => {
   assert.equal(windows.list("session-1")[0].state, "open");
 });
 
+// @covers terminal-app-windows: Model context from a window
 test("model context is delivered once, the latest update wins, and it stays with its terminal", async () => {
   const { windows } = service();
   const window = windows.open(agentWindow({ title: "Picker" }));
@@ -306,6 +311,7 @@ test("a response over the limit is refused, not truncated", async () => {
   await rejectsWith(commands[APP_WINDOW_OPERATIONS.viewRequest](command({ windowId: app.id, method: "tools/call" }, undefined, {})), "validation");
 });
 
+// @covers terminal-app-windows: Windows are visible only within a client's boundary
 test("a client bound to another project or terminal neither sees nor touches a window", async () => {
   const { windows } = service();
   const mine = windows.open(agentWindow());
@@ -328,6 +334,7 @@ test("a client bound to another project or terminal neither sees nor touches a w
   await queries[APP_WINDOW_OPERATIONS.content](command({ windowId: mine.id }, "client-desktop", undefined, { projectId: "project-1", sessionId: "session-1" }));
 });
 
+// @covers terminal-app-windows: A window message is text
 test("a window message is text: anything that would be a keystroke is refused", async () => {
   const { windows, delivered } = service();
   const window = windows.open(agentWindow());

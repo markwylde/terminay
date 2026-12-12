@@ -12,6 +12,7 @@ class MemoryStorage {
 	get length(): number { return this.values.size; }
 }
 
+// @covers mdx-browser-runtime: Per-project preview storage partition
 test('preview storage is scoped by canonical project key and validates mutations', () => {
 	const store = new MemoryStorage();
 	const broker = new PreviewStorageBroker(store as unknown as Storage);

@@ -22,6 +22,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const packageRoot = resolve(here, '../fixtures/session-source');
 const sdkRoot = resolve(here, '..');
 
+// @covers agent-status-and-sidebar: Provider ids are extension contributions
+// @covers extension-platform: Public agent-extension harness and third-party author example
 test('independent third-party session source validates, packs, activates, and publishes', async (t) => {
 	const manifest = JSON.parse(
 		await readFile(join(packageRoot, 'package.json'), 'utf8'),

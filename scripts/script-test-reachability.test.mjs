@@ -15,6 +15,7 @@ import {
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
+// @covers pull-request-ci: Every script test runs in pull-request CI or is quarantined
 test('every scripts/**/*.test.mjs is run by a pull-request workflow or quarantined with a reason', () => {
   const result = checkScriptTestReachability(root);
   assert.deepEqual(
@@ -80,6 +81,7 @@ test('the walk follows npm scripts, workspaces, turbo tasks, globs and runner fi
   assert.deepEqual(result.unreached, ['scripts/comment-only.test.mjs', 'scripts/release-only.test.mjs', 'scripts/unused.test.mjs']);
 });
 
+// @covers pull-request-ci: Each quarantined script test has a reason
 test('quarantine entries need a reason, an existing file, and a file CI does not already run', (t) => {
   const directory = fixture({
     'package.json': JSON.stringify({ scripts: {} }),

@@ -122,6 +122,7 @@ const compilePayload = { projectId: 'project-a', path: 'docs/page.mdx' };
 const pathEscape = (error) =>
 	error instanceof FileServiceError && error.code === 'path_escape';
 
+// @covers mdx-browser-runtime: Authenticated project scope for runtime operations
 test('an unclaimed admin client compiles, reads and disposes an MDX runtime', async () => {
 	const adapter = adapterFor('project-a');
 	// Straight to the adapter first, so a refusal surfaces as the adapter's own
@@ -185,6 +186,7 @@ test('a claimed client reaches its own project', async () => {
 	}
 });
 
+// @covers mdx-browser-runtime: Authenticated project scope for runtime operations
 test('a claim naming another project is refused, even for admin scope', async () => {
 	const adapter = adapterFor('project-a', 'project-b');
 	const dispatcher = createOperationDispatcher(adapter.operations());
@@ -393,6 +395,7 @@ test('an admin connection with empty or null claims is unclaimed', async () => {
 	}
 });
 
+// @covers mdx-browser-runtime: Authenticated project scope for runtime operations
 test('a payload project alone cannot read or dispose a runtime, and the runtime survives', async () => {
 	const adapter = adapterFor('project-a');
 	const operations = adapter.operations();

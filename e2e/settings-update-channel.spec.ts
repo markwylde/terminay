@@ -24,6 +24,7 @@ async function checkForUpdate(page: Page): Promise<UpdateStatus> {
 	});
 }
 
+// @covers settings-shortcuts-and-desktop-integration: Update channel setting
 test('selecting each update channel starts a check on that channel', async ({
 	appHarness,
 	mainWindow,

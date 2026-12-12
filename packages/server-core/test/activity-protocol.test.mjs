@@ -13,6 +13,7 @@ const context = Object.freeze({ connectionId: "connection-a", clientId: "client-
 const query = (operation, payload) => ({ envelope: { operation, payload }, body: new Uint8Array(), context });
 const command = (operation, payload, claims) => ({ envelope: { operation, commandId: "command-a", correlationId: "correlation-a", payload }, body: new Uint8Array(), context: claims === undefined ? context : { ...context, claims } });
 
+// @covers terminal-activity-signals: Activity protocol surface
 test("activity protocol publishes canonical snapshots, deltas, and ordered activity events", async () => {
   const service = new TerminalActivityService({ serverId: identity.serverId });
   const journal = new OrderedEventJournal();
@@ -29,6 +30,7 @@ test("activity protocol publishes canonical snapshots, deltas, and ordered activ
   registry.close();
 });
 
+// @covers terminal-activity-signals: Activity protocol surface
 test("activity acknowledgement is bound to the exact server project and session", () => {
   const service = new TerminalActivityService({ serverId: identity.serverId });
   const registry = createActivityOperationRegistry({ service, eventJournal: new OrderedEventJournal() });
@@ -144,6 +146,7 @@ test("project claims receive only their activity snapshot, replay, and live even
   }
 });
 
+// @covers terminal-activity-signals: Session-owned bounded foreground observation
 test("activity snapshot returns committed state without waiting for host observation", async () => {
   const service = new TerminalActivityService({ serverId: identity.serverId });
   let observeCalls = 0;
@@ -166,6 +169,7 @@ test("activity snapshot returns committed state without waiting for host observa
   registry.close();
 });
 
+// @covers terminal-activity-signals: Destructive close protection
 test("activity close preflight observes only the addressed session and reports limited state", async () => {
   const service = new TerminalActivityService({ serverId: identity.serverId });
   const observed = [];
@@ -199,6 +203,7 @@ test("activity close preflight observes only the addressed session and reports l
   }
 });
 
+// @covers terminal-activity-signals: Foreground observation availability states
 test("activity close preflight reports limited state when observation throws", async () => {
   const service = new TerminalActivityService({ serverId: identity.serverId });
   const registry = createActivityOperationRegistry({

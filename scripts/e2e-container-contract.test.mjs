@@ -266,6 +266,7 @@ test("every CI job that builds or pulls images frees them when it ends", async (
   assert.match(lastStep(job(ci, "e2e-test")), /IMAGE_TAG: \$\{\{ needs\.e2e-image\.outputs\.image \}\}/u);
 });
 
+// @covers pull-request-ci: Runner image cleanup keeps the current base
 test("CI image cleanup keeps the newest and the named E2E image and base, and never fails the job", async () => {
   const { mkdtemp, writeFile, chmod, rm } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
@@ -328,6 +329,7 @@ async function filesUnder(directory) {
     .sort();
 }
 
+// @covers pull-request-ci: Layered E2E test environment
 test("the base image key covers every file the base Dockerfile copies", async () => {
   const { e2eBaseImageInputs } = await import("./e2e-base-image-key.mjs");
   const dockerfile = await text("Dockerfile.e2e-base");
@@ -350,6 +352,7 @@ test("the base image key covers every file the base Dockerfile copies", async ()
   assert.match(dockerfile, /^LABEL net\.wylde\.ci\.retain=true$/mu);
 });
 
+// @covers pull-request-ci: Layered E2E test environment
 test("the base image key ignores npm scripts an install never runs", async () => {
   const { e2eBaseImageInputContent } = await import("./e2e-base-image-key.mjs");
   const manifest = (fields) => Buffer.from(JSON.stringify({ name: "x", dependencies: { a: "1.0.0" }, ...fields }));
@@ -368,6 +371,7 @@ test("the base image key ignores npm scripts an install never runs", async () =>
   assert.equal(e2eBaseImageInputContent("package-lock.json", lockfile), lockfile);
 });
 
+// @covers pull-request-ci: Warm browser-fixture dependency cache
 test("the per-commit image ships a committed browser-fixture dependency cache", async () => {
   const dockerfile = await text("Dockerfile.e2e");
   // build:app is the application graph, the production bundles and the
@@ -382,6 +386,7 @@ test("the per-commit image ships a committed browser-fixture dependency cache", 
   assert.match(script, /prebundleSharedWebShellDependencies/u);
 });
 
+// @covers pull-request-ci: Per-test timing in CI logs
 test("E2E shards split by test and report per-test timings without changing the result", async () => {
   const [config, entrypoint, sandbox] = await Promise.all([
     text("playwright.config.ts"),
@@ -417,6 +422,7 @@ test("E2E runs once with no retries and keeps the failure's trace, screenshot an
   assert.match(config, /\['list'\]/u);
 });
 
+// @covers pull-request-ci: Layered E2E test environment
 test("adding, changing or removing a dependency patch moves the base image key", async (t) => {
   const { mkdtemp, mkdir, writeFile, rm, copyFile } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");

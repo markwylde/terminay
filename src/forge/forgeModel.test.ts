@@ -53,6 +53,8 @@ function entry(number: number, updatedAt: string, extra: Record<string, unknown>
 	};
 }
 
+// @covers pull-requests-and-issues: Home Issues section
+// @covers pull-requests-and-issues: Home Pull Requests section
 test('a first visit selects Needs my review, open, grouped by repository', () => {
 	assert.deepEqual(readPreferences('pullRequest', null), { scope: 'reviewRequested', state: 'open', group: 'repo', account: null, view: 'list' });
 	assert.deepEqual(readPreferences('issue', 'not json'), { scope: 'assigned', state: 'open', group: 'repo', account: null, view: 'list' });
@@ -187,6 +189,7 @@ test('an empty list says why', () => {
 	assert.equal(emptyReason(3, 1, []), undefined);
 });
 
+// @covers pull-requests-and-issues: Project Git tab
 test('the project tab lists this worktree first and at most five merged', () => {
 	const mine = { ...entry(535, '2026-11-01T00:00:00Z'), worktrees: [{ projectId: 'p', worktreeId: 'w', branch: 'b' }] };
 	const merged = Array.from({ length: 7 }, (_, index) => entry(100 + index, `2026-10-0${index + 1}T00:00:00Z`, { state: 'merged' }));
@@ -320,6 +323,7 @@ test('an item tab reads only a well-formed target from its parameters', () => {
 	);
 });
 
+// @covers pull-requests-and-issues: Home detail preview width bounds
 test('the Home preview is drawn within its bounds and leaves the list its room', () => {
 	assert.equal(drawnForgeDetailWidth(380, undefined), 380);
 	assert.equal(drawnForgeDetailWidth(380, 1_400), 380);
@@ -338,6 +342,7 @@ test('the Home preview is drawn within its bounds and leaves the list its room',
 	assert.equal(drawnForgeDetailWidth(2_000, 1_400), 720);
 });
 
+// @covers pull-requests-and-issues: Home detail preview stacks in a narrow area
 test('the Home preview stacks under the list when the area is too narrow for both', () => {
 	assert.equal(forgeDetailLayout(undefined), 'side');
 	assert.equal(forgeDetailLayout(600), 'side');

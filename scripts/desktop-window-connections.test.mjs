@@ -107,6 +107,7 @@ test('one window attaches two profiles and gets two endpoints with distinct serv
 	);
 });
 
+// @covers connections-and-client-hosts: Disconnect semantics
 test('attach never rebinds the window primary and detach closes only its own lane', async () => {
 	const { DesktopWindowConnections } = await loadModule(
 		'electron/desktopWindowConnections.ts',
@@ -148,6 +149,7 @@ test('re-attaching an open profile reuses its connection id', async () => {
 	assert.equal(opened.length, 1);
 });
 
+// @covers connections-and-client-hosts: Connection failure behaviour
 test('a lost lane is reported offline and keeps the profile in the window', async () => {
 	const { DesktopWindowConnections } = await loadModule(
 		'electron/desktopWindowConnections.ts',

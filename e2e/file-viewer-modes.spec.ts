@@ -5,6 +5,8 @@ import { fileExplorerItem, openFileExplorer, selectFileView, setProjectRoot, lea
 
 const execFileAsync = promisify(execFile)
 
+// @covers file-viewer: Preview mode content types
+// @covers file-viewer: View modes
 test('file viewer supports markdown image pdf hex and diff modes', async ({ createWorkspace, mainWindow }) => {
   const workspace = await createWorkspace({
     name: 'file-viewer-modes',
@@ -203,6 +205,7 @@ test('a project-root-relative Markdown preview link opens the file and does not 
   expect(mainWindow.url()).toBe(urlBeforeNavigation)
 })
 
+// @covers file-viewer: Text mode engines
 test('text mode colorizes syntax on open without needing a scroll', async ({ createWorkspace, mainWindow }) => {
   const workspace = await createWorkspace({
     name: 'file-viewer-text-colorize',

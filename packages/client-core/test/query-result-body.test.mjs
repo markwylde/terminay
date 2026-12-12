@@ -93,6 +93,7 @@ test("a result carried in the body is returned exactly as a header result", asyn
   await client.close();
 });
 
+// @covers server-runtime-and-protocol: Body-carried query results are validated on both ends
 test("a body that is not UTF-8 fails the query as an invalid response", async () => {
   const { client, transport } = await connected();
   const body = new Uint8Array([0x7b, 0xff, 0xfe, 0x7d]);
@@ -111,6 +112,7 @@ test("a body that is not JSON fails the query as an invalid response", async () 
   await client.close();
 });
 
+// @covers server-runtime-and-protocol: Body-carried query results are validated on both ends
 test("a JSON query with a body but no marker is still rejected", async () => {
   const { client, transport } = await connected();
   const body = encodeCanonicalJson({ ok: true });

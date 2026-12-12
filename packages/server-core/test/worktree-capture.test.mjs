@@ -358,6 +358,7 @@ test("a session's token is the same on every run with one key, differs between k
   assert.notEqual(a("session-a"), gitTraceTokenFor(Buffer.alloc(32, 2))("session-a"));
 });
 
+// @covers project-folders: Worktree capture holds across a server restart
 test("a later run recognises an adopted session's token, and never a released one", async (t) => {
   const key = Buffer.alloc(32, 7);
   const earlier = new GitCommandStream({ socketPath: socketPath(), onWorktreeAdd: () => {}, tokenFor: gitTraceTokenFor(key) });

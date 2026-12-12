@@ -38,6 +38,7 @@ test('the recorded counts are the present counts', () => {
 	assert.deepEqual(Object.keys(recorded), CHECKS.map((check) => check.id));
 });
 
+// @covers ui-adherence-check: What the rules forbid is counted and may not grow
 test('a count may fall but never rise, and a fall must be recorded', () => {
 	const totals = Object.fromEntries(CHECKS.map((check) => [check.id, 5]));
 	assert.deepEqual(compare(totals, totals), []);
@@ -46,6 +47,7 @@ test('a count may fall but never rise, and a fall must be recorded', () => {
 	assert.match(compare({}, totals)[0], /has no recorded count/);
 });
 
+// @covers ui-adherence-check: What the rules forbid is counted and may not grow
 test('each forbidden thing is counted, and comments and tests are not', (t) => {
 	const { directory, write } = repository(t);
 	write('src/b.tsx', "// a <select> in a comment\nexport const B = () => <select><option /></select>;\nif (window.confirm('x')) {}\nif (confirm('Delete?')) {}\nawait guard.confirm();\nprops.onConfirm('x');\n");
@@ -65,6 +67,7 @@ test('only UI source is reviewed', () => {
 	);
 });
 
+// @covers ui-adherence-check: Every pull request is checked against the UI rules
 test('a change with no UI files is not reviewed and asks nobody', async (t) => {
 	const { directory, git, write, base } = repository(t);
 	write('README.md', 'changed\n');
@@ -74,6 +77,8 @@ test('a change with no UI files is not reviewed and asks nobody', async (t) => {
 	assert.match(report(outcome), /No UI files changed\./);
 });
 
+// @covers ui-adherence-check: The author can accept a finding in the open
+// @covers ui-adherence-check: The review judges only what the pull request changes
 test('the reviewer is given the rules and the change, and its findings are settled', async (t) => {
 	const { directory, git, write, base } = repository(t);
 	write('src/a.tsx', 'export const a = <select />;\n');
@@ -113,6 +118,7 @@ test('the reviewer is given the rules and the change, and its findings are settl
 	assert.match(report(outcome, 'the select is a test fixture'), /\*\*Accepted by the author:\*\* the select is a test fixture/);
 });
 
+// @covers ui-adherence-check: A review that cannot run does not block
 test('a review that cannot run says so and does not fail', async (t) => {
 	const { directory, git, write, base } = repository(t);
 	write('src/a.css', '.a { color: red; }\n');
@@ -134,6 +140,7 @@ test('a review that cannot run says so and does not fail', async (t) => {
 	assert.match(report(broken), /\*\*Not reviewed\.\*\* the reviewer gave no answer \(exit 1\)/);
 });
 
+// @covers ui-adherence-check: The review token stays with the reviewer
 test('the reviewer runs read-only, with only the token from this process', (t) => {
 	const { directory } = repository(t);
 	const fake = join(directory, 'fake-claude');
@@ -170,6 +177,7 @@ test('an answer that is an error or has no shape is refused', (t) => {
 	assert.throws(() => ask(directory, 'x', { bin: fake, token: 't' }), /gave no answer \(exit 3\): not json/);
 });
 
+// @covers ui-adherence-check: The report is one comment on the pull request
 test('what the reviewer writes cannot break out of the report', () => {
 	const text = report({
 		state: 'reviewed',
@@ -182,6 +190,7 @@ test('what the reviewer writes cannot break out of the report', () => {
 	assert.equal(text.split('\n').filter((line) => line.startsWith('| Must fix')).length, 1);
 });
 
+// @covers ui-adherence-check: The report is one comment on the pull request
 test('the report replaces the one from an earlier push', async () => {
 	const calls = [];
 	const fetcher = (comments) => async (url, options = {}) => {
@@ -207,6 +216,7 @@ test('a long change is cut and the reviewer is told to read the files', (t) => {
 	assert.match(buildPrompt({ rules: readRules(directory), ...change }), /Too long to show whole\. Read the changed files/);
 });
 
+// @covers ui-adherence-check: Every pull request is checked against the UI rules
 test('the counts run alone and hold no token', () => {
 	const workflow = readFileSync(new URL('../../.gitea/workflows/ui-adherence.yml', import.meta.url), 'utf8');
 	assert.match(workflow, /^name: Check UI Adherence$/m);
@@ -217,6 +227,7 @@ test('the counts run alone and hold no token', () => {
 	assert.match(workflow, /persist-credentials: false/);
 });
 
+// @covers ui-adherence-check: The review token stays with the reviewer
 test('the review token reaches one step, and from it the reviewer container alone', () => {
 	const ci = readFileSync(new URL('../../.gitea/workflows/ci.yml', import.meta.url), 'utf8');
 	const job = ci.slice(ci.indexOf('\n  ui-review:\n'));

@@ -86,6 +86,7 @@ const touch = (workspace, name) => {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, GRACE_MS * 4));
 
+// @covers terminal-workspace: A running terminal always has a panel
 test("a closed tab whose shell is still running comes back in General", async () => {
   const { workspace, client, composition, close } = await setup();
   try {
@@ -108,6 +109,8 @@ test("a closed tab whose shell is still running comes back in General", async ()
   }
 });
 
+// @covers server-owned-workspace-state: Every running terminal has a place
+// @covers terminal-workspace: A running terminal always has a panel
 test("a terminal spawned without a panel is given one in General, wherever General sits", async () => {
   const { workspace, composition, close } = await setup();
   try {
@@ -144,6 +147,7 @@ test("a terminal that gets its panel within the grace is not given a second one"
   }
 });
 
+// @covers terminal-workspace: A running terminal always has a panel
 test("a terminal that exits during the grace is not given a panel", async () => {
   const { workspace, composition, ptyFactory, close } = await setup();
   try {
@@ -158,6 +162,7 @@ test("a terminal that exits during the grace is not given a panel", async () => 
   }
 });
 
+// @covers server-owned-workspace-state: Every running terminal has a place
 test("a running terminal whose project is gone is ended, not shown", async () => {
   const { workspace, composition, ptyFactory, close } = await setup();
   try {

@@ -71,6 +71,7 @@ const { DesktopDeviceCredentialStore } = await import(
 );
 test.after(async () => rm(directory, { force: true, recursive: true }));
 
+// @covers remote-access: Distinct visible failure states
 test('stale pairing-room close reasons give fresh-link recovery guidance', () => {
 	for (const reason of [
 		'unknown-room',
@@ -103,6 +104,7 @@ test('a first ICE connection is not a recovery; only a degraded path can recover
 	assert.deepEqual(reported, ['degraded', 'recovered', 'degraded']);
 });
 
+// @covers remote-access: Desktop observes transport loss after connection establishment
 test('a path that stays disconnected is given up once; one that recovers in time is kept', (t) => {
 	// The stall limit is the test's clock.
 	t.mock.timers.enable({ apis: ['setTimeout'] });

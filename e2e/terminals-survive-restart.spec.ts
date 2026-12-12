@@ -103,6 +103,7 @@ async function typeLine(page: Page, sessionId: string, line: string) {
 	await page.keyboard.press('Enter');
 }
 
+// @covers server-runtime-and-protocol: Server-owned session lifetime
 test('quitting and relaunching brings back the same terminal, its output, and its running process', async ({
 	electronApp,
 	mainWindow,
@@ -388,6 +389,7 @@ test('a terminal that ended while Terminay was closed comes back with its last o
 // process must preserve capture, rather than turn subsequent wheel gestures
 // into ordinary terminal scrollback while the TUI keeps drawing.
 for (const frames of [1, 80]) {
+	// @covers terminal-workspace: Held terminal presentation survives recovery
 	test(`TUI retains mouse capture after held-session recovery (${frames === 1 ? 'startup retained' : 'startup evicted'})`, async ({
 		electronApp,
 		mainWindow,

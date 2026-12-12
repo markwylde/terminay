@@ -10,6 +10,7 @@ import {
 
 const id = 'abc123def456';
 
+// @covers bot-environment: Machine not running
 test('a desktop on a stopped machine is refused as not started, without touching the engine', async () => {
 	const activity = [];
 	const service = new BotDesktopService({
@@ -53,6 +54,8 @@ const clipboard = Buffer.concat([
 	word(5),
 	Buffer.from('hello'),
 ]);
+// @covers bot-desktop: Desktop services retain Terminay access boundaries
+// @covers bot-environment: Desktop
 test('4.11 allowlist reassembles fragmented messages and discards forged view-only input', () => {
 	const input = Buffer.concat([
 		setPixel,
@@ -79,6 +82,7 @@ test('4.11 allowlist reassembles fragmented messages and discards forged view-on
 	for (const b of input) out.push(bytewise.push(Buffer.from([b])));
 	assert.deepEqual(Buffer.concat(out), input.subarray(0, 38));
 });
+// @covers bot-environment: Desktop
 test('4.11 unknown message types, encoding count, clipboard size, pixel bounds and 4 MiB cap fail closed', () => {
 	for (const input of [
 		Buffer.from([255]),

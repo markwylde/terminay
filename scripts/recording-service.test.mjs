@@ -77,6 +77,7 @@ function assertPathFree(value) {
   assert.doesNotMatch(serialized, /\/(?:Users|home|tmp|private)\//)
 }
 
+// @covers recording: Capture lifecycle boundaries
 test('the shared input boundary records and writes each authorized payload exactly once', () => {
   const recorded = []
   const written = []
@@ -90,6 +91,8 @@ test('the shared input boundary records and writes each authorized payload exact
   assert.deepEqual(written, ['payload'])
 })
 
+// @covers recording: Recording file format
+// @covers recording: Recording storage layout
 test('public DTOs are opaque-id-only while persisted files are private and completed atomically', async () => {
   const home = await mkdtemp(join(tmpdir(), 'terminay-recording-contract-'))
   const root = join(home, 'recordings')
@@ -143,6 +146,7 @@ test('public DTOs are opaque-id-only while persisted files are private and compl
   }
 })
 
+// @covers recording: Input recording consent
 test('the live input toggle affects only later events', async () => {
   const home = await mkdtemp(join(tmpdir(), 'terminay-recording-toggle-'))
   const root = join(home, 'recordings')
@@ -169,6 +173,7 @@ test('the live input toggle affects only later events', async () => {
   }
 })
 
+// @covers recording: Storage safety and recovery
 test('startup recovery marks orphaned recordings interrupted and retains old configured roots', async () => {
   const home = await mkdtemp(join(tmpdir(), 'terminay-recording-recovery-'))
   const firstRoot = join(home, 'first')
@@ -195,6 +200,7 @@ test('startup recovery marks orphaned recordings interrupted and retains old con
   }
 })
 
+// @covers recording: Storage safety and recovery
 test('startup recovery preserves an incomplete cast created before its sidecar', async () => {
   const home = await mkdtemp(join(tmpdir(), 'terminay-recording-orphan-cast-'))
   const root = join(home, 'recordings')
@@ -218,6 +224,7 @@ test('startup recovery preserves an incomplete cast created before its sidecar',
   }
 })
 
+// @covers recording: Recording roots touch only recording files
 test('startup and listing leave a JSON file with no sibling cast byte-for-byte unchanged (#1036)', async () => {
   const home = await mkdtemp(join(tmpdir(), 'terminay-recording-foreign-json-'))
   const root = join(home, 'recordings')
@@ -261,6 +268,7 @@ test('an older-format sidecar beside its cast is still upgraded and listed (#103
   }
 })
 
+// @covers recording: Timeline resilience to bad data
 test('a complete sidecar whose cast is missing is listed unavailable and recovered as interrupted (#1036)', async () => {
   const home = await mkdtemp(join(tmpdir(), 'terminay-recording-castless-sidecar-'))
   const root = join(home, 'recordings')
@@ -321,6 +329,7 @@ test('a server-format sidecar is listed but never rewritten, with or without its
   }
 })
 
+// @covers recording: Recording roots touch only recording files
 test('a cast-less JSON with an unusable cast path, or beside a directory named like a cast, is untouched (#1036)', async () => {
   const home = await mkdtemp(join(tmpdir(), 'terminay-recording-not-sidecars-'))
   const root = join(home, 'recordings')
@@ -356,6 +365,7 @@ test('a cast-less JSON with an unusable cast path, or beside a directory named l
   }
 })
 
+// @covers recording: Changing the recording root
 test('persisting a new root retains historical roots that are temporarily unavailable', async () => {
   const home = await mkdtemp(join(tmpdir(), 'terminay-recording-unavailable-root-'))
   const firstRoot = join(home, 'first')
@@ -386,6 +396,8 @@ test('persisting a new root retains historical roots that are temporarily unavai
   }
 })
 
+// @covers recording: Recording deletion
+// @covers recording: Storage safety and recovery
 test('active recordings cannot be deleted by id and unknown ids do not authorize paths', async () => {
   const home = await mkdtemp(join(tmpdir(), 'terminay-recording-delete-'))
   const root = join(home, 'recordings')
@@ -423,6 +435,7 @@ test('metadata write failure reports a deterministic path-free failed state', as
   }
 })
 
+// @covers recording: Recording failure does not affect the PTY
 test('a disk-full cast stream error removes the active writer and persists failed lifecycle metadata', async () => {
   const home = await mkdtemp(join(tmpdir(), 'terminay-recording-stream-fault-'))
   const root = join(home, 'recordings')
@@ -465,6 +478,7 @@ async function importBundled(relativePath) {
 }
 
 
+// @covers recording: Recording output preserves UTF-8 stream boundaries
 test('byte output keeps UTF-8 decoder state only within the active desktop recording', async () => {
   const home = await mkdtemp(join(tmpdir(), 'terminay-desktop-recording-utf8-'));
   const root = join(home, 'casts'); const { service } = createHarness(home, root);
@@ -494,6 +508,7 @@ test('byte output keeps UTF-8 decoder state only within the active desktop recor
   } finally { await rm(home, { recursive: true, force: true }); }
 });
 
+// @covers recording: Finalization and interruption
 test('quitting finalizes an active recording as interrupted and flushes its last chunk (#771)', async () => {
   const home = await mkdtemp(join(tmpdir(), 'terminay-recording-quit-'));
   const root = join(home, 'recordings');
@@ -531,6 +546,7 @@ test('quitting finalizes an active recording as interrupted and flushes its last
   }
 });
 
+// @covers recording: Finalization and interruption
 test('one recording that will not finalize does not leave the others active (#771)', async () => {
   const home = await mkdtemp(join(tmpdir(), 'terminay-recording-quit-failure-'));
   const root = join(home, 'recordings');
@@ -568,6 +584,7 @@ test('a terminal exit maps to its recording state (#771)', () => {
   assert.equal(recordingLifecycleForExitReason('interrupted'), 'interrupted');
 });
 
+// @covers recording: Finalization and interruption
 test('a terminal that exits cleanly during quit keeps its completed recording (#771)', async () => {
   const home = await mkdtemp(join(tmpdir(), 'terminay-recording-quit-completed-'));
   const root = join(home, 'recordings');

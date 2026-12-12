@@ -47,6 +47,7 @@ test('tabs that fit stay visible and do not overflow', () => {
 	})
 })
 
+// @covers workspace-and-project-tabs: Project overflow switcher
 test('overflow hides from the end and keeps the active tab', () => {
 	const result = fitProjectTabOverflow({
 		activeId: 'a',
@@ -82,6 +83,7 @@ test('an active tab at the end stays visible while earlier tabs overflow', () =>
 	assert.equal(result.hiddenIds.includes('d'), false)
 })
 
+// @covers workspace-and-project-tabs: Wide overflowing bar presentation
 test('overflow peeks the next tab under the switcher instead of leaving a hole', () => {
 	const result = fitProjectTabOverflow({
 		activeId: 'a',

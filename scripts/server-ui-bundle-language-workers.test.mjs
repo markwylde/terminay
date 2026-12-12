@@ -20,6 +20,7 @@ test('a bundle with only the base editor worker passes', () => {
 	assert.doesNotThrow(() => assertNoClientLanguageWorkers(clean));
 });
 
+// @covers file-viewer: The workspace bundle carries no client language workers
 test('a bundle carrying a language worker or mode fails and names the file', () => {
 	const offending = [
 		...clean,

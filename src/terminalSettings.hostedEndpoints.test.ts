@@ -68,6 +68,7 @@ test('a half-edited value is kept as typed and reported beside its field', () =>
 	);
 });
 
+// @covers remote-access: Desktop presents the hosted endpoints
 test('Settings › Remote access shows App server and Session server, validated', () => {
 	const fields = terminalSettingsSections.flatMap((section) => section.fields);
 	const keys = fields.map((field) => field.key);

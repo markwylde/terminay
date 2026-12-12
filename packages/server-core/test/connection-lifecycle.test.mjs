@@ -82,6 +82,7 @@ test("a client cursor from before a server restart resyncs instead of returning 
   await task;
 });
 
+// @covers server-runtime-and-protocol: Ordered event replay and resync
 test("journal replay from a revision ahead of the journal resyncs at its current revision", async () => {
   const journal = new OrderedEventJournal();
   journal.append("terminal", { value: 1 });
@@ -105,6 +106,7 @@ test("a snapshot below a behind client's revision is rejected", async () => {
   await assert.rejects(Promise.resolve(journal.replay(1)), /snapshot revision is invalid/);
 });
 
+// @covers server-runtime-and-protocol: Ordered event replay and resync
 test("an ahead client resyncs at the snapshot's revision when a provider is present", async () => {
   const journal = new OrderedEventJournal({
     maxEvents: 1,
@@ -143,6 +145,7 @@ test("a client behind the retained window keeps its own revision as the resync w
   await subscription.task;
 });
 
+// @covers server-runtime-and-protocol: Ordered event replay and resync
 test("a live event after an ahead resync reaches the client", async () => {
   const journal = new OrderedEventJournal();
   const core = createServerCore({
@@ -165,6 +168,7 @@ test("a live event after an ahead resync reaches the client", async () => {
   await subscription.task;
 });
 
+// @covers server-runtime-and-protocol: Connection-scoped failure containment
 test("a failed live event send closes the connection without an unhandled rejection", async () => {
   const journal = new OrderedEventJournal();
   const pair = createInMemoryTransportPair();

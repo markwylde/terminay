@@ -49,12 +49,17 @@ A test file SHALL declare each main-specification requirement it verifies with a
 
 ### Requirement: The coverage gap list only shrinks
 
-The checker SHALL fail, naming the entry, when `openspec/coverage-gaps.json` lists a requirement that a test declares, or a requirement or capability that does not exist. It SHALL print the number of covered and uncovered requirements per capability.
+The checker SHALL fail, naming the entry, when `openspec/coverage-gaps.json` lists a requirement that a test declares, or a requirement or capability that does not exist. On a pull request it SHALL also fail when a capability lists more gaps than the base branch's list does. It SHALL print the number of covered and uncovered requirements per capability.
 
 #### Scenario: A gap gets a test
 
 - **WHEN** a test is added that declares a requirement the gap list still lists
 - **THEN** the checker fails until the entry is removed
+
+#### Scenario: A new requirement is listed instead of tested
+
+- **WHEN** a pull request adds a requirement and lists it in the gap list rather than adding a test
+- **THEN** the checker fails, naming the capability and the requirement
 
 #### Scenario: A removed requirement stays listed
 

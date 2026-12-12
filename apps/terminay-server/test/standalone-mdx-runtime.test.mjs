@@ -34,6 +34,7 @@ const files = {
 const forbidden = (error) =>
 	error?.code === 'forbidden' || error?.cause?.code === 'forbidden';
 
+// @covers mdx-browser-runtime: Server-side ownership and remote clients
 test('the standalone server compiles, streams and disposes an MDX runtime for its paired client', {
 	timeout: 90000,
 }, async (t) => {

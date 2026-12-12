@@ -12,6 +12,7 @@ import {
 	OutboundDeliveryPump,
 } from '../dist/index.js';
 
+// @covers server-runtime-and-protocol: Ordered outbound pump and fail-closed admission
 test('outbound delivery serializes concurrent sends and completes in FIFO order', async () => {
 	const transport = new ControlledTransport();
 	await transport.open();
@@ -47,6 +48,7 @@ test('outbound delivery serializes concurrent sends and completes in FIFO order'
 	assert.deepEqual(failures, []);
 });
 
+// @covers server-runtime-and-protocol: Ordered outbound pump and fail-closed admission
 test('outbound delivery fails atomically with one typed reason', async () => {
 	const transport = new ControlledTransport();
 	await transport.open();
@@ -125,6 +127,7 @@ test('a refused terminal frame stays terminal for the connection', async () => {
 	await assert.rejects(pump.send(new Uint8Array([9])), (error) => error === failures[0]);
 });
 
+// @covers terminal-stream-congestion-and-recovery: Bounded projection delivery for subscriptions
 test('latest-value state coalesces under backpressure without consuming control capacity', async () => {
 	const transport = new ControlledTransport();
 	await transport.open();
@@ -147,6 +150,7 @@ test('latest-value state coalesces under backpressure without consuming control 
 	assert.deepEqual(failures, []);
 });
 
+// @covers terminal-stream-congestion-and-recovery: Bounded projection delivery for subscriptions
 test('state capacity pressure collapses one subscription to resync without closing the connection', async () => {
 	const transport = new ControlledTransport();
 	await transport.open();
@@ -168,6 +172,8 @@ test('state capacity pressure collapses one subscription to resync without closi
 	assert.deepEqual(failures, []);
 });
 
+// @covers server-runtime-and-protocol: Separated terminal presentation lanes
+// @covers terminal-stream-congestion-and-recovery: Reserved control capacity
 test('terminal congestion supersedes only its lane and preserves control delivery', async () => {
 	const transport = new ControlledTransport();
 	await transport.open();
@@ -227,6 +233,7 @@ test('terminal congestion supersedes only its lane and preserves control deliver
 	assert.deepEqual(failures, []);
 });
 
+// @covers terminal-stream-congestion-and-recovery: Reserved control capacity
 test('many congested terminal lanes cannot consume reserved control capacity', async () => {
 	const transport = new ControlledTransport();
 	await transport.open();
@@ -402,6 +409,7 @@ test('sustained terminal output remains live while rendered acknowledgements adv
 	assert.equal(transport.sent.at(-1)?.[0], 99);
 });
 
+// @covers terminal-stream-congestion-and-recovery: Lane overflow handling
 test('a stalled renderer stays bounded while another terminal and workspace control remain responsive', async () => {
 	const transport = new ControlledTransport();
 	await transport.open();
@@ -458,6 +466,7 @@ test('a stalled renderer stays bounded while another terminal and workspace cont
 	assert.deepEqual(failures, []);
 });
 
+// @covers server-runtime-and-protocol: Connection-scoped failure containment
 test('live event send rejection closes one server connection without an unhandled rejection', async () => {
 	const journal = listenedJournal(() => transport.changed());
 	const transport = new ControlledTransport(
@@ -549,6 +558,8 @@ test('live event send rejection closes one server connection without an unhandle
 	}
 });
 
+// @covers server-runtime-and-protocol: Separated terminal presentation lanes
+// @covers terminal-stream-congestion-and-recovery: Burst and sustained-output outcomes
 test('a 200 MiB terminal producer resynchronizes its attachment without closing the shared application connection', async () => {
 	const journal = listenedJournal(() => transport.changed());
 	const transport = new ControlledTransport();
@@ -677,6 +688,7 @@ test('a 200 MiB terminal producer resynchronizes its attachment without closing 
 	}
 });
 
+// @covers terminal-stream-congestion-and-recovery: Single lane dedupe and ordering enforcement
 test('overlapping event subscriptions admit each live terminal byte range once without advancing the journal', async () => {
 	const journal = listenedJournal(() => transport.changed());
 	const transport = new ControlledTransport();
@@ -928,6 +940,7 @@ test('a legacy terminal subscriber receives a base64 fallback for a raw live bod
 	}
 });
 
+// @covers terminal-stream-congestion-and-recovery: Explicit attachment closure and suppression exit
 test('a congested terminal lane resumes when its attachment is replaced', async () => {
 	const transport = new ControlledTransport();
 	await transport.open();

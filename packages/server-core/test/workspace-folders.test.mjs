@@ -50,6 +50,7 @@ function created(workspace, applied) {
   return applied.event.changedIds.find((id) => workspace.state.folders[id] !== undefined);
 }
 
+// @covers project-folders: The General folder
 test("a new project has one General folder and new panels land in it", () => {
   const { workspace } = fixture();
   const project = workspace.state.projects["project-a"];
@@ -65,6 +66,8 @@ test("a new project has one General folder and new panels land in it", () => {
   assert.notEqual(general(workspace, "project-b"), folder.id);
 });
 
+// @covers project-folders: The General folder
+// @covers server-owned-workspace-state: Folder changes are named workspace commands
 test("General cannot be renamed or deleted", () => {
   const { workspace, registry } = fixture();
   const generalId = general(workspace, "project-a");
@@ -72,6 +75,7 @@ test("General cannot be renamed or deleted", () => {
   refused(registry, { type: "folder.delete", folderId: generalId }, /General folder cannot be deleted/);
 });
 
+// @covers project-folders: The General folder
 test("General is found by its kind wherever it is in the order, and takes any place in it", () => {
   const { workspace, registry } = fixture();
   const generalId = workspace.state.projects["project-a"].folderIds[0];
@@ -93,6 +97,7 @@ test("General is found by its kind wherever it is in the order, and takes any pl
   assert.deepEqual(workspace.state.folders[notes].panelIds, []);
 });
 
+// @covers server-owned-workspace-state: Folder changes are named workspace commands
 test("a reorder that is not exactly the project's folders is refused", () => {
   const { workspace, registry } = fixture();
   const generalId = general(workspace, "project-a");
@@ -105,6 +110,7 @@ test("a reorder that is not exactly the project's folders is refused", () => {
   refused(registry, { type: "folder.reorder", projectId: "project-a", folderIds: [servers, generalId, foreign] }, boundary);
 });
 
+// @covers project-folders: Plain folders
 test("a plain folder can be created, renamed, reordered, and deleted once empty", () => {
   const { workspace, registry } = fixture();
   const servers = created(workspace, host(registry, { type: "folder.create", projectId: "project-a", name: "Servers" }));
@@ -124,6 +130,7 @@ test("a plain folder can be created, renamed, reordered, and deleted once empty"
   assert.deepEqual(workspace.state.projects["project-a"].folderIds, [general(workspace, "project-a"), notes]);
 });
 
+// @covers project-folders: Folders within a project
 test("moving a panel between folders keeps the source layout and never re-homes the terminal", () => {
   const { workspace, registry, rehomed } = fixture();
   const generalId = general(workspace, "project-a");
@@ -192,6 +199,8 @@ test("split, reorder, activate, and close act on the panel's own folder only", (
   assert.deepEqual(workspace.state.projects["project-a"].folderIds, [generalId, side]);
 });
 
+// @covers project-folders: Every worktree has a folder
+// @covers server-owned-workspace-state: Folder changes are named workspace commands
 test("only the server links a folder, and a client cannot delete a linked folder", async () => {
   const { workspace, registry } = fixture();
   const linked = created(workspace, host(registry, { type: "folder.create", projectId: "project-a", name: "feature", worktree: LINK, createdByPanelId: "panel-a" }));
@@ -214,6 +223,7 @@ test("only the server links a folder, and a client cannot delete a linked folder
   assert.equal(workspace.state.folders[linked], undefined);
 });
 
+// @covers project-folders: Offering the move instead of making it
 test("a capture offer is accepted, declined, and forgotten when its panel leaves", async () => {
   const { workspace, registry, rehomed } = fixture();
   const linked = created(workspace, host(registry, { type: "folder.create", projectId: "project-a", name: "feature", worktree: LINK, createdByPanelId: "panel-a" }));
@@ -239,6 +249,7 @@ test("a capture offer is accepted, declined, and forgotten when its panel leaves
   assert.equal(workspace.state.folders[linked].createdByPanelId, undefined);
 });
 
+// @covers project-folders: Folders within a project
 test("a state that breaks a folder invariant is rejected", () => {
   const { workspace, registry } = fixture();
   const side = created(workspace, host(registry, { type: "folder.create", projectId: "project-a", name: "Side" }));

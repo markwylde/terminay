@@ -5,6 +5,7 @@ import { isDirectoryEntry } from '../src/workspace/fileExplorerEntries.ts'
 import { folderChanges } from '../src/workspace/folderWorktree.ts'
 import { loadServerGitWorkspace } from '../src/services/git/serverGitWorkspaceAdapter.ts'
 
+// @covers git-worktrees-and-quick-push: Changed paths carry their directory state
 test('a worktree directory change reaches the sidebar as a directory', async () => {
   const projection = await loadServerGitWorkspace(
     gitClientWithWorktreeEntries([

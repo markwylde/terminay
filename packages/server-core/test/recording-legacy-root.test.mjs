@@ -56,6 +56,7 @@ test("legacy recording roots are referenced metadata-only and survive an unavail
   } finally { await rm(home, { recursive: true, force: true }); }
 });
 
+// @covers recording: Recording roots touch only recording files
 test("an imported root lists only recordings, never an unrelated JSON file (#1036)", async () => {
   const home = await mkdtemp(join(tmpdir(), "terminay-recording-foreign-json-"));
   const currentRoot = join(home, "current");

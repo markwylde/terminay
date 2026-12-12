@@ -57,6 +57,7 @@ function seed(file, content) {
   return content;
 }
 
+// @covers server-runtime-and-protocol: A failed read is not corrupt state
 test("push enrolments that cannot be read fail the store instead of opening empty", async () => {
   const directory = root();
   const file = join(directory, "push-enrolments.v1.json");

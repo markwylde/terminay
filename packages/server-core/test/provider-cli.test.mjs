@@ -52,6 +52,7 @@ test('provider environment is bounded and adds PATH entries without exposing a m
 	);
 });
 
+// @covers ai-tab-metadata: Provider-specific discovery and generation paths
 test('server-owned adapters discover models and keep credentials inside provider environment', async () => {
 	const adapters = createServerAiProviderAdapters({
 		cwd: process.cwd(),
@@ -106,6 +107,7 @@ test('server-owned adapters discover models and keep credentials inside provider
 	assert.match(generated, /Current title: Terminal/);
 });
 
+// @covers ai-tab-metadata: Bounded provider process execution
 test('provider adapter passes a vault credential only to the child environment', async () => {
 	const adapters = createServerAiProviderAdapters({
 		cwd: process.cwd(),
@@ -133,6 +135,7 @@ test('provider adapter passes a vault credential only to the child environment',
 	assert.equal(JSON.stringify(adapters).includes('server-secret'), false);
 });
 
+// @covers ai-tab-metadata: Provider adapter interface
 test('Codex and Claude adapters keep provider-specific model and stream handling server-side', async () => {
 	const adapters = createServerAiProviderAdapters({
 		cwd: process.cwd(),
@@ -207,6 +210,7 @@ test('Codex and Claude adapters keep provider-specific model and stream handling
 	);
 });
 
+// @covers ai-tab-metadata: Bounded provider process execution
 test('provider timeout and oversized output remain typed server errors', async () => {
 	const timeoutAdapters = createServerAiProviderAdapters({
 		cwd: process.cwd(),
@@ -250,6 +254,7 @@ test('provider timeout and oversized output remain typed server errors', async (
 	);
 });
 
+// @covers ai-tab-metadata: Provider output decoding
 test('a multibyte character split across output chunks is decoded intact', async () => {
 	// 😀 is F0 9F 98 80. The CLI writes its first two bytes, waits, then the
 	// last two, so the server reads two separate stdout chunks. Decoding each
@@ -292,6 +297,7 @@ test('a multibyte character split across stderr chunks is decoded intact', async
 	});
 });
 
+// @covers ai-tab-metadata: Provider output decoding
 test('a multibyte character split across three or more chunks is decoded intact', async () => {
 	// One byte per chunk: no read boundary lines up with the character.
 	const adapters = createServerAiProviderAdapters({
@@ -310,6 +316,7 @@ test('a multibyte character split across three or more chunks is decoded intact'
 	assert.equal(value, '😀');
 });
 
+// @covers ai-tab-metadata: Bounded provider process execution
 test('provider cancellation terminates the child and remains typed', async () => {
 	const adapters = createServerAiProviderAdapters({
 		cwd: process.cwd(),
@@ -430,6 +437,7 @@ function isAiError(code) {
 // drain grace is 500 ms; 1500 ms leaves room for a loaded runner.
 const SETTLE_BOUND_MS = 1500;
 
+// @covers ai-tab-metadata: Provider requests settle once the CLI has exited
 test('a timed-out request settles even when a helper still holds the CLI pipes', async (t) => {
 	const dir = await helperDir(t);
 	// Long enough for the CLI to start its helper on a loaded runner.
@@ -462,6 +470,7 @@ test('a timed-out request settles even when a helper still holds the CLI pipes',
 	);
 });
 
+// @covers ai-tab-metadata: Provider requests settle once the CLI has exited
 test('a cancelled request settles even when a helper still holds the CLI pipes', async (t) => {
 	const dir = await helperDir(t);
 	const { join } = await import('node:path');
@@ -488,6 +497,7 @@ test('a cancelled request settles even when a helper still holds the CLI pipes',
 	);
 });
 
+// @covers ai-tab-metadata: Provider requests settle once the CLI has exited
 test('oversized output from a CLI with a pipe-holding helper settles as oversized', async (t) => {
 	const dir = await helperDir(t);
 	const adapters = createServerAiProviderAdapters({

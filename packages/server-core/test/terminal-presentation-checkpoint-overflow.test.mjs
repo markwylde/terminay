@@ -70,6 +70,7 @@ async function prepareAndRead(value, clientId) {
   return checkpoint;
 }
 
+// @covers terminal-stream-congestion-and-recovery: Checkpoint size is bounded without losing the terminal
 test("an oversized serialized state never makes a terminal's presentation permanently unavailable (#1041)", async () => {
   const value = new TerminalPresentationCheckpointAuthority({
     generateCheckpointId: (() => { let id = 0; return () => `checkpoint-${++id}`; })(),
@@ -279,6 +280,7 @@ test("tail overflow behind a too-large screen is temporary and reads keep workin
   value.close();
 });
 
+// @covers terminal-stream-congestion-and-recovery: Checkpoint size is bounded without losing the terminal
 test("a trimmed checkpoint keeps the alternate screen, mouse modes, and newest normal scrollback", async () => {
   const value = new TerminalPresentationCheckpointAuthority({
     generateCheckpointId: (() => { let id = 0; return () => `checkpoint-${++id}`; })(),

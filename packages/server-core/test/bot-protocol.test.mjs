@@ -76,6 +76,7 @@ function compose(service) {
 		allowUnresolvedTestSessions: true,
 	});
 }
+// @covers terminay-bots: Bot authority
 test('5.8 every operation rechecks authority, including reads, capability-bound requests and aborted requests', async (t) => {
 	const r = await setup(t);
 	const registry = createBotOperations(r.service);
@@ -307,6 +308,7 @@ test('5.8 binary pages carry a near-cap transcript and runner output through the
 	assert.equal((await facade.memory(r.bot.id, 'large.md')).length, 256 * 1024);
 });
 
+// @covers terminay-bots: Creating a memory never replaces another
 test('a create-only memory write answers conflict over an existing memory, validates its flag, and saves in place without it (#1062)', async (t) => {
 	const r = await setup(t);
 	const composition = compose(r.service);

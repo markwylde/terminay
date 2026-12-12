@@ -30,6 +30,7 @@ function worktree(overrides = {}) {
   }
 }
 
+// @covers git-worktrees-and-quick-push: Effective worktree cleanliness
 test('a worktree reads clean only without committed, working-tree, or line changes', () => {
   assert.equal(isWorktreeShownClean(worktree()), true)
   assert.equal(isWorktreeShownClean(worktree({ lineAdditions: null, lineDeletions: null })), true)
@@ -39,6 +40,7 @@ test('a worktree reads clean only without committed, working-tree, or line chang
   assert.equal(isWorktreeShownClean(worktree({ lineDeletions: 1 })), false)
 })
 
+// @covers git-worktrees-and-quick-push: Bulk deletion of clean worktrees
 test('the bulk delete nominates clean linked worktrees and nothing protected or busy', () => {
   assert.equal(isBulkDeletableWorktree(worktree()), true)
   for (const protectedBy of [
@@ -58,6 +60,7 @@ test('the bulk delete nominates clean linked worktrees and nothing protected or 
   assert.equal(isBulkDeletableWorktree(worktree(), new Set(['/workspace/other'])), true)
 })
 
+// @covers git-worktrees-and-quick-push: A lock does not exempt a clean worktree from removal
 test('a lock does not keep a clean worktree out of the bulk delete, and is named', () => {
   assert.equal(isBulkDeletableWorktree(worktree({ isLocked: true })), true)
   assert.equal(isBulkDeletableWorktree(worktree({ isLocked: true, entries: [{ path: '/workspace/repo-feature/a' }] })), false)
@@ -80,6 +83,7 @@ test('the confirmation counts and names every target, truncating a long list', (
   assert.doesNotMatch(many.body, /wt-20/)
 })
 
+// @covers git-worktrees-and-quick-push: Bulk deletion progress and outcome
 test('the outcome is silent on full success and names each skipped worktree with its reason', () => {
   assert.equal(cleanWorktreeSweepOutcome(4, []), null)
   const outcome = cleanWorktreeSweepOutcome(2, [{ name: 'late', reason: 'worktree is no longer clean' }])

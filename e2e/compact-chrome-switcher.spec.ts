@@ -285,6 +285,7 @@ test.describe('compact chrome', () => {
 		).toHaveAttribute('aria-current', 'page');
 	});
 
+	// @covers settings-shortcuts-and-desktop-integration: Open Command Bar command reach
 	test('the command bar opens from the row, with no key to press', async ({
 		electronApp,
 		mainWindow,
@@ -334,6 +335,7 @@ test.describe('compact chrome', () => {
 		await expect(commandBar).toHaveCount(0);
 	});
 
+	// @covers workspace-and-project-tabs: Compact switcher terminal row menu
 	test('long-pressing a terminal row opens its menu, and Rename opens the editor', async ({
 		electronApp,
 		mainWindow,
@@ -447,6 +449,7 @@ test.describe('compact chrome', () => {
 		await expect(breadcrumb).toBeFocused();
 	});
 
+	// @covers workspace-and-project-tabs: Unified compact switcher
 	test('activates a terminal that belongs to a background project', async ({
 		electronApp,
 		mainWindow,
@@ -523,6 +526,7 @@ test.describe('compact chrome', () => {
 		await expect(preview).not.toBeEmpty();
 	});
 
+	// @covers workspace-and-project-tabs: Compact switcher filtering
 	test('filters to a terminal and reports when nothing matches', async ({
 		electronApp,
 		mainWindow,
@@ -591,6 +595,7 @@ test.describe('compact chrome', () => {
 		expect(Math.round(after.width)).toBe(Math.round(before.width));
 	});
 
+	// @covers workspace-and-project-tabs: Compact switcher edit mode
 	test('edit mode closes a terminal and keeps the drawer open', async ({
 		appHarness,
 		electronApp,
@@ -682,6 +687,7 @@ test.describe('compact chrome', () => {
 		await expect(drawer).toBeVisible();
 	});
 
+	// @covers workspace-and-project-tabs: Compact switcher terminal creation shows the created terminal
 	test('the split control creates in the target folder and shows the new terminal', async ({
 		electronApp,
 		mainWindow,
@@ -719,6 +725,7 @@ test.describe('compact chrome', () => {
 		await expect(rows.last()).toHaveAttribute('aria-current', 'true');
 	});
 
+	// @covers workspace-and-project-tabs: Compact switcher launcher dropup
 	test('the dropup offers the launchers and the folder to open in', async ({
 		electronApp,
 		mainWindow,
@@ -786,6 +793,7 @@ test.describe('compact chrome', () => {
 			.toBe(true);
 	});
 
+	// @covers workspace-and-project-tabs: Compact switcher create bar
 	test('with Home presented New project is the wide create control', async ({
 		electronApp,
 		mainWindow,
@@ -967,6 +975,7 @@ test.describe('compact chrome', () => {
 			.toBe(await fromRows());
 	});
 
+	// @covers workspace-and-project-tabs: Compact switcher Tabs and Agents tabs
 	test('the drawer offers Tabs and Agents for the project in front', async ({
 		appHarness,
 		electronApp,

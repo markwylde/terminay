@@ -64,6 +64,7 @@ test("retained output reads exact byte pages and cursor metadata", async () => {
   await service.shutdown();
 });
 
+// @covers terminal-workspace: Bounded output framing and replay window
 test("retained output reports ring history loss without rejecting a resyncing cursor", async () => {
   const { pty, service, handle, authorization } = await fixture({ serviceOptions: { maxReplayBytes: 8 } });
   pty.processes[0].emit("first");

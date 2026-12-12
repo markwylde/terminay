@@ -196,6 +196,11 @@ async function seedRepository(rootDir: string): Promise<string> {
 	return app;
 }
 
+// @covers pull-requests-and-issues: Home Issues section
+// @covers pull-requests-and-issues: Home detail preview stacks in a narrow area
+// @covers pull-requests-and-issues: Home detail preview width from the keyboard
+// @covers pull-requests-and-issues: Home detail preview width is remembered on the device
+// @covers pull-requests-and-issues: Resizable Home detail preview
 test('forge pull requests and issues: Home sections, worktree actions, project tabs, and Settings', async ({
 	appHarness,
 	createWorkspace,

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
+// @covers git-worktrees-and-quick-push: Git protocol adapter operations
 test("Git clean-only removal adapter is a distinct write operation bound to the reviewed HEAD", async () => {
   const { ServerGitAdapter, GIT_OPERATIONS } = await import("../dist/gitService/index.js");
   const calls = [];

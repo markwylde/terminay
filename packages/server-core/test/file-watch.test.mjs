@@ -29,6 +29,7 @@ test("a project-root watch receives descendant changes without widening project 
   assert.equal((await registry.read(outside.subscriptionId)).events.length, 0);
 });
 
+// @covers file-explorer-and-folder-tabs: Server-owned watch delivery
 test("watch events deduplicate and deliver bounded batches", async () => {
   const registry = new FileWatchRegistry({ serverId: "server-a", maxQueueEvents: 4, maxBatchEvents: 2 });
   const subscription = registry.subscribe({ clientId: "client-a", projectId: "project-a", resource: "src" });
@@ -46,6 +47,7 @@ test("watch events deduplicate and deliver bounded batches", async () => {
   assert.equal(registry.pending(subscription.subscriptionId), 1);
 });
 
+// @covers file-viewer: Bounded watch history
 test("reconnect can replay bounded history and requests resync when history is gone", async () => {
   const registry = new FileWatchRegistry({ serverId: "server-a", maxQueueEvents: 2, maxBatchEvents: 2 });
   registry.publish({ projectId: "project-a", resource: "src/a.ts", kind: "changed", revision: 1 });
@@ -59,6 +61,8 @@ test("reconnect can replay bounded history and requests resync when history is g
   assert.equal(resync.resyncRequired, true);
 });
 
+// @covers file-explorer-and-folder-tabs: Server-owned watch delivery
+// @covers file-viewer: Bounded watch history
 test("queue overflow collapses to a resync event and abort cancels reads/subscriptions", async () => {
   const registry = new FileWatchRegistry({ serverId: "server-a", maxQueueEvents: 2, maxBatchEvents: 2 });
   const controller = new AbortController();

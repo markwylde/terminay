@@ -159,6 +159,7 @@ test("edit, disable, enable, and remove re-arm the single timer", async () => {
   scheduler.stop();
 });
 
+// @covers automations: Schedule trigger
 test("a schedule never overlaps its previous run: the occurrence is logged as skipped", async () => {
   const { time, runLog, controller, scheduler } = await setup({ automations: [hourly()] });
   await time.advance(30 * MINUTE); // 10:00 starts run-1, which keeps running
@@ -174,6 +175,7 @@ test("a schedule never overlaps its previous run: the occurrence is logged as sk
   scheduler.stop();
 });
 
+// @covers automations: Missed schedules are skipped and reported
 test("a 3-hour outage counts three missed occurrences at start and runs none", async () => {
   const persisted = {
     schemaVersion: 1,

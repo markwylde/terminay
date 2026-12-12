@@ -158,6 +158,7 @@ test('a file that is not ELF has no version needs', async () => {
 	});
 });
 
+// @covers server-runtime-and-protocol: Linux artifacts are checked against the glibc floor before publication
 test('only GLIBC, GLIBCXX, and CXXABI versions above the floor are reported', () => {
 	assert.deepEqual(
 		versionsAboveFloor([
@@ -176,6 +177,7 @@ test('only GLIBC, GLIBCXX, and CXXABI versions above the floor are reported', ()
 	);
 });
 
+// @covers server-runtime-and-protocol: Linux artifacts are checked against the glibc floor before publication
 test('the check fails on the target machine and skips other machines and symlinks', async () => {
 	await withDirectory(async (root) => {
 		const release = join(root, 'node_modules', 'node-pty', 'build', 'Release');
@@ -220,6 +222,8 @@ test('the check fails on the target machine and skips other machines and symlink
 	});
 });
 
+// @covers server-runtime-and-protocol: Linux artifacts are built at the glibc floor
+// @covers server-runtime-and-protocol: Supported runtime matrix
 test('the floor is glibc 2.31 with GCC 10 libstdc++, built and probed in digest-pinned bullseye images', () => {
 	assert.deepEqual(LINUX_GLIBC_FLOOR, {
 		GLIBC: '2.31',
@@ -257,6 +261,8 @@ test('the floor image installs dependencies from the same manifests as the E2E b
 	assert.deepEqual(manifests(floor), manifests(e2e));
 });
 
+// @covers server-runtime-and-protocol: Linux artifacts are built at the glibc floor
+// @covers server-runtime-and-protocol: Linux artifacts start terminals on a clean floor host before merge and publication
 test('every Linux lane builds in the floor image and is checked and probed before it publishes', async () => {
 	const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 	const workflows = {

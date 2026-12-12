@@ -13,6 +13,7 @@ import {
 	validIgnorePattern,
 } from '../dist/index.js';
 
+// @covers documentation-sidebar-and-editor: Ignore rules and symlink containment
 test('default ignore rules cover VCS, hidden tooling, dependencies, and generated output', () => {
 	assert.deepEqual([...DEFAULT_IGNORED_DIRECTORIES], [
 		'.git',

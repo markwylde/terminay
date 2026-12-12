@@ -26,6 +26,7 @@ test('a move follows the pointer', () => {
 	assert.deepEqual(rectAfterMove(start, 200, 0, viewport), { ...start, x: 400 });
 });
 
+// @covers in-page-windows: Windows are moved by their title bar
 test('a moved window keeps its whole title bar height and 160px of its width inside', () => {
 	const start = { x: 200, y: 50, width: 800, height: 600 };
 	assert.equal(rectAfterMove(start, 0, -5000, viewport).y, 0);
@@ -40,6 +41,7 @@ test('a resize keeps the opposite edge where it is', () => {
 	assert.deepEqual(rectAfterViewportResize(start, { x: -1, y: -1 }, -60, -40, viewport), { x: 140, y: 60, width: 860, height: 640 });
 });
 
+// @covers in-page-windows: Management windows are resized from edges and corners
 test('a resize stops at 480 by 320', () => {
 	const start = { x: 200, y: 100, width: 800, height: 600 };
 	assert.deepEqual(rectAfterViewportResize(start, { x: 1, y: 1 }, -5000, -5000, viewport), { x: 200, y: 100, width: 480, height: 320 });

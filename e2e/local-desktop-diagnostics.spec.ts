@@ -83,6 +83,8 @@ async function closeIfRunning(
 }
 
 test.describe('local Desktop diagnostics', () => {
+	// @covers local-desktop-diagnostics: Bounded local diagnostic history
+	// @covers local-desktop-diagnostics: Content exclusions
 	test('packaged-style launch is readable, private, cleanly correlated, and excludes privacy canaries', async () => {
 		test.slow();
 		const launch = await createLaunchDirectory();
@@ -166,6 +168,7 @@ test.describe('local Desktop diagnostics', () => {
 		}
 	});
 
+	// @covers local-desktop-diagnostics: Launch identification and environment record
 	test('an interrupted launch is identified by the next launch and a clean restart replaces the marker', async () => {
 		const launch = await createLaunchDirectory();
 		let first: ElectronApplication | undefined;
@@ -218,6 +221,7 @@ test.describe('local Desktop diagnostics', () => {
 		}
 	});
 
+	// @covers local-desktop-diagnostics: White-screen evidence
 	test('records real preload/load failures and renderer-exit classification in readable JSONL', async () => {
 		const launch = await createLaunchDirectory();
 		let app: ElectronApplication | undefined;
@@ -339,6 +343,7 @@ test.describe('local Desktop diagnostics', () => {
 		}
 	});
 
+	// @covers local-desktop-diagnostics: Always-on lifecycle and failure coverage
 	test('classifies synthetic OOM and Electron child failures through the main-owned event seams', async () => {
 		const launch = await createLaunchDirectory();
 		let app: ElectronApplication | undefined;
@@ -408,6 +413,7 @@ test.describe('local Desktop diagnostics', () => {
 		}
 	});
 
+	// @covers local-desktop-diagnostics: Hang evidence
 	test('records one renderer hang episode, bounded stack outcome, and recovery duration', async () => {
 		const launch = await createLaunchDirectory();
 		let app: ElectronApplication | undefined;
@@ -487,6 +493,7 @@ test.describe('local Desktop diagnostics', () => {
 		}
 	});
 
+	// @covers local-desktop-diagnostics: Access and lifecycle controls
 	test('Help reveal and confirmed clear stay main-owned after a workspace renderer failure', async () => {
 		const launch = await createLaunchDirectory();
 		let app: ElectronApplication | undefined;

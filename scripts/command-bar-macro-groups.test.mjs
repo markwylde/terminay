@@ -45,6 +45,7 @@ function macroItems() {
 
 const shape = (groups) => groups.map((group) => [group.group, group.items.map(({ item }) => item.id)])
 
+// @covers macros: Command Bar groups macros by category
 test('macro groups follow category order', () => {
   const items = [commandItem('new-terminal', 'Terminal'), commandItem('show-dashboard', 'Workspace'), ...macroItems()]
   assert.deepEqual(shape(groupCommandBarItems(items)), [
@@ -77,6 +78,7 @@ test('a category named like a built-in group does not merge with it', () => {
   assert.equal(clashing.length, 1)
 })
 
+// @covers macros: Command Bar groups macros by category
 test('a category with no match is not shown', () => {
   const items = [commandItem('new-terminal', 'Terminal', 'New terminal'), ...macroItems()]
   assert.deepEqual(shape(groupCommandBarItems(filterCommandBarItems(items, 'release'))), [['Release', ['tag', 'notes']]])

@@ -94,6 +94,7 @@ function powershellArguments(line: string): string[] {
 	return args
 }
 
+// @covers terminal-workspace: Inserted paths are quoted for the terminal's shell
 test('a pasted Windows path with spaces stays one cmd.exe argument', () => {
 	const path = 'C:\\Users\\Sam Lee\\My Documents\\notes.txt'
 	assert.deepEqual(cmdArguments(escapeTerminalPathForShell(path, 'cmd')), [path])
@@ -119,6 +120,7 @@ test('a curly apostrophe stays inside one PowerShell argument', () => {
 	assert.deepEqual(powershellArguments(escapeTerminalPathForShell(path, 'powershell')), [path])
 })
 
+// @covers terminal-workspace: Inserted paths are quoted for the terminal's shell
 test('several dropped paths are each quoted for the terminal and separated by one space', () => {
 	const paths = ['C:\\a b\\one.txt', 'C:\\c d\\two.txt']
 	const text = getTerminalDropText(

@@ -62,6 +62,8 @@ async function quietOutput(clock: Clock, sessionId: string): Promise<string> {
 	return last ?? '';
 }
 
+// @covers terminal-activity-signals: Focus and same-size resizes are not activity
+// @covers terminal-workspace: Terminals off screen do not resize their PTY
 test('an idle shell in a background project stays idle through resizes and the switcher', {
 	tag: HELD_SERVER_CLOCK,
 }, async ({ electronApp, mainWindow }) => {

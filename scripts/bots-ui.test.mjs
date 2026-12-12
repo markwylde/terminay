@@ -276,6 +276,8 @@ const cardIds = (page) =>
 		.locator('[data-terminay-bot-card]')
 		.evaluateAll((cards) => cards.map((c) => c.dataset.terminayBotCard));
 
+// @covers terminay-bots: Bots section
+// @covers terminay-bots: The Bots section shows a card for each bot
 test('the dashboard shows each bot as a card, and filters them', async () => {
 	const page = await open(FLEET);
 	try {
@@ -518,6 +520,7 @@ test('the Bots view is remembered, and an unknown one opens Grid', async () => {
 	}
 });
 
+// @covers terminay-bots: Bots section
 test('cards update live, and a waiting bot’s status opens the session in its bot settings tab', async () => {
 	const page = await open(FLEET);
 	try {
@@ -697,6 +700,8 @@ for (const [reason, text] of [
 	});
 }
 
+// @covers terminay-bots: A bots form's button always answers
+// @covers terminay-bots: Creating bots
 test('New bot creates a bot with a name and an agent, then opens Configure', async () => {
 	const page = await open(FLEET);
 	try {
@@ -784,6 +789,7 @@ const TAB = (patch = {}) => ({
 	...patch,
 });
 
+// @covers bot-message-log: Communication UI
 test('shared chat shows communication without provider traces; sessions open separate diagnostics', async () => {
 	const page = await open(TAB());
 	try {
@@ -821,6 +827,7 @@ async function botMenu(page, item) {
 	await page.locator(`[data-terminay-bot-menu-item="${item}"]`).click();
 }
 
+// @covers terminay-bots: Bot tabs
 test('the tab keeps its mode, configure tab, and unsent text', async () => {
 	const page = await open(TAB());
 	try {
@@ -1103,6 +1110,7 @@ async function sendChat(page, text) {
 const startFailures = (page) =>
 	page.locator('[data-terminay-bot-start-failure]');
 
+// @covers bot-message-log: Start-failure warning in Chat
 test('a start failure warning hides once a later message starts', async () => {
 	const page = await open(failedChat([START_FAILED, null]));
 	try {
@@ -1117,6 +1125,7 @@ test('a start failure warning hides once a later message starts', async () => {
 	}
 });
 
+// @covers bot-message-log: Start-failure warning in Chat
 test('each unresolved start failure shows its own warning until deleted', async () => {
 	const page = await open(failedChat([START_FAILED, START_FAILED]));
 	try {
@@ -1141,6 +1150,7 @@ test('each unresolved start failure shows its own warning until deleted', async 
 	}
 });
 
+// @covers bot-message-log: Dismissing a start failure
 test('Dismiss hides a start failure through the server', async () => {
 	const page = await open(failedChat([START_FAILED]));
 	try {
@@ -1159,6 +1169,7 @@ test('Dismiss hides a start failure through the server', async () => {
 	}
 });
 
+// @covers bot-message-log: Retrying a start failure
 test('Retry hides the warning when the execution starts', async () => {
 	const page = await open(failedChat([START_FAILED, null]));
 	try {
@@ -1182,6 +1193,7 @@ test('Retry hides the warning when the execution starts', async () => {
 	}
 });
 
+// @covers bot-message-log: Retrying a start failure
 test('Retry keeps the warning with the new reason when it fails again', async () => {
 	const page = await open(
 		failedChat([START_FAILED, 'This bot is not signed in.']),
@@ -1209,6 +1221,7 @@ test('Retry keeps the warning with the new reason when it fails again', async ()
 	}
 });
 
+// @covers bot-message-log: Dismissing a start failure
 test('a dismissal from another client hides the warning', async () => {
 	const page = await open(failedChat([START_FAILED]));
 	try {
@@ -1243,6 +1256,7 @@ const CODEX_SIGN_IN = (signedIn) => ({
 	],
 });
 
+// @covers terminay-bots: Profile and Agent tabs divide a bot's settings
 test('the Agent tab saves only its own setting, and Profile saves no agent setting', async () => {
 	const page = await agentTab({});
 	try {
@@ -1677,6 +1691,7 @@ test('an out-of-date image alone shows no engine card or update notice above Cha
 	}
 });
 
+// @covers terminay-bots: A bot's limits save on their own
 test('Environment › Overview settings: default proxy, limits and idle stop save, pending changes offer Recreate', async () => {
 	const page = await environment('overview', { limitsChangePending: true });
 	try {
@@ -2194,6 +2209,7 @@ async function configure(tab, patch = {}) {
 	return page;
 }
 
+// @covers terminay-bots: Memories
 test('Memories lists, pins and edits memories', async () => {
 	const page = await configure('memories');
 	try {
@@ -2297,6 +2313,7 @@ test('Memories lists, pins and edits memories', async () => {
 	}
 });
 
+// @covers terminay-bots: Memories
 test('Memories shows the index above the memories, with Edit only, its size, and no warning under the limit', async () => {
 	const page = await configure('memories', {
 		memoryIndex: { modifiedAt: NOW, lines: 42, bytes: 3_200, overLimit: false },
@@ -2428,6 +2445,7 @@ test('Memories shows no index row when the bot has no index yet', async () => {
 	}
 });
 
+// @covers bot-message-log: Remembered entries
 test('a Remembered row shows the memory icon and opens the memory index', async () => {
 	const line = '- When asked to watch a pull request: create a bot trigger.';
 	const page = await open(
@@ -2491,6 +2509,7 @@ test('a Remembered row shows the memory icon and opens the memory index', async 
 	}
 });
 
+// @covers bot-triggers: Triggers tab
 test('Triggers shows plain words, missed firings, upcoming, and Run now on a disabled trigger', async () => {
 	const page = await configure('triggers');
 	try {
@@ -2648,6 +2667,7 @@ const listedIds = (page) =>
 			rows.map((r) => r.getAttribute('data-terminay-bot-session-row')),
 		);
 
+// @covers terminay-bots: Sessions
 test('Sessions lists active sessions above ended ones, each newest first', async () => {
 	const fired = (name) => ({
 		kind: 'trigger',
@@ -2709,6 +2729,7 @@ test('Sessions lists active sessions above ended ones, each newest first', async
 	}
 });
 
+// @covers terminay-bots: Sessions list keeps up with streaming sessions
 test('a streaming session does not refetch and re-render the whole Sessions list on each update', async () => {
 	const ended = Array.from({ length: 200 }, (_, i) =>
 		session(`d${i}`, BIRD, {
@@ -2824,6 +2845,7 @@ test('a streaming session does not refetch and re-render the whole Sessions list
 	}
 });
 
+// @covers terminay-bots: Sessions list keeps up with streaming sessions
 test('a filter changed while a session streams is answered at once, and an older read never replaces it', async () => {
 	const rows = [
 		session('live', BIRD, { state: 'running', startedAt: NOW - 30_000 }),
@@ -2874,6 +2896,7 @@ test('a filter changed while a session streams is answered at once, and an older
 	}
 });
 
+// @covers terminay-bots: Sessions list keeps up with streaming sessions
 test('a slow read is never overlapped by live reads, and the list catches up once it answers', async () => {
 	const rows = [
 		session('live', BIRD, { state: 'running', startedAt: NOW - 30_000 }),
@@ -3089,6 +3112,7 @@ const REMEMBER_SESSIONS = {
 	},
 };
 
+// @covers terminay-bots: Sessions
 test('Sessions hides remember sessions until the Remember origin filter is set', async () => {
 	const page = await configure('sessions', REMEMBER_SESSIONS);
 	try {
@@ -3274,6 +3298,7 @@ test('opening a remember session by request shows it without the Remember filter
 	}
 });
 
+// @covers terminay-bots: Session transcript shows entry times
 test('Sessions shows when each transcript entry happened, with the full time on hover', async () => {
 	const day = new Date(NOW);
 	const at = (h, m, sec) =>
@@ -3617,6 +3642,7 @@ test('Remember rules is unavailable for a Codex bot, with the reason', async () 
 	}
 });
 
+// @covers terminay-bots: Deleting bots
 test('deleting a bot asks first, names what is kept, and keeps or deletes its home as chosen', async () => {
 	const page = await configure('profile', {
 		containers: [{ id: 'c1', name: 'side', image: 'x', state: 'running' }],
@@ -3674,6 +3700,7 @@ async function waitForSaves(page, count, timeout = 3_000) {
 }
 
 // Issue #891: Profile saves each setting as it changes, with no Save.
+// @covers terminay-bots: A bot's settings save as they change
 test('Profile saves a switched behaviour at once and an edited name on leaving its field, with no Save', async () => {
 	const page = await configure('profile');
 	try {
@@ -3715,6 +3742,7 @@ test('Profile saves a switched behaviour at once and an edited name on leaving i
 	}
 });
 
+// @covers terminay-bots: A bot's settings save as they change
 test('Profile saves typed text a second after the last key', async () => {
 	const page = await configure('profile');
 	try {
@@ -3730,6 +3758,7 @@ test('Profile saves typed text a second after the last key', async () => {
 	}
 });
 
+// @covers terminay-bots: A bot setting that fails to save keeps the user's work
 test('a refused Profile switch shows its saved value again, with why at the switch', async () => {
 	const page = await configure('profile', {
 		saveRefusal: 'The server is read-only.',
@@ -3746,6 +3775,7 @@ test('a refused Profile switch shows its saved value again, with why at the swit
 	}
 });
 
+// @covers terminay-bots: A bot setting that fails to save keeps the user's work
 test('refused typed text stays, marked not saved, and Try again saves it again', async () => {
 	const page = await configure('profile', {
 		saveRefusal: 'The server is read-only.',
@@ -3791,6 +3821,7 @@ test('Instructions save only when their field is left', async () => {
 	}
 });
 
+// @covers terminay-bots: A bot's settings save as they change
 test('leaving Profile straight after typing saves the text', async () => {
 	const page = await configure('profile');
 	try {
@@ -3849,6 +3880,7 @@ test('a name another bot has stays, marked not saved, with the server’s reason
 	}
 });
 
+// @covers terminay-bots: A wrong bot setting saves nothing
 test('a description over 200 characters saves nothing and says why', async () => {
 	const page = await configure('profile');
 	try {
@@ -3881,6 +3913,7 @@ test('Profile says its settings apply to sessions that start after them', async 
 	}
 });
 
+// @covers terminay-bots: Each bot setting saves on its own
 test('an Agent tab save and a Profile save made together both land, one at a time', async () => {
 	const page = await agentTab({ saveDelayMs: 400 });
 	try {
@@ -3939,6 +3972,7 @@ test('refused text is still there, marked not saved, after leaving Profile and c
 	}
 });
 
+// @covers terminay-bots: A wrong bot setting saves nothing
 test('an empty name saves nothing and says why on its field', async () => {
 	const page = await configure('profile');
 	try {
@@ -4417,6 +4451,7 @@ test('changed engine at the same long socket address keeps its recovery action v
 	}
 });
 
+// @covers bot-container-engine: Chat messages can be revised and cleared
 test('right-click edits user messages, deletes assistant messages, and clear chat confirms or cancels', async () => {
 	const page = await open(
 		TAB({
@@ -4513,6 +4548,7 @@ test('right-click edits user messages, deletes assistant messages, and clear cha
 	}
 });
 
+// @covers bot-container-engine: Unreported tool outcomes remain explicit
 test('completed turns keep unreported tool outcomes neutral instead of spinning or claiming success', async () => {
 	for (const state of ['running', 'completed', 'stopped', 'failed']) {
 		const page = await open(
@@ -4549,6 +4585,7 @@ test('completed turns keep unreported tool outcomes neutral instead of spinning 
 	}
 });
 
+// @covers bot-container-engine: Container image previews in chat
 test('chat renders container screenshots inline and blocks remote images and host paths', async () => {
 	const page = await open(
 		TAB({
@@ -4917,6 +4954,7 @@ test('an older root with a newer reply stays new and is not acknowledged by scro
 	}
 });
 
+// @covers bot-message-log: Reply bar shows each replier
 test("a reply bar shows the avatar of each bot that replied, not the channel bot's", async () => {
 	// Bird's channel; Owl and Finch answer mentions in its threads (ADR-0177).
 	const at = NOW - 3_600_000;
@@ -4984,6 +5022,7 @@ test("a reply bar shows the avatar of each bot that replied, not the channel bot
 	}
 });
 
+// @covers bot-message-log: Thread panel
 test('a thread loads older replies by scrolling, keeps the reply being read, and follows at the bottom', async () => {
 	const rows = [
 		{
@@ -5078,6 +5117,7 @@ const composerHeight = (composer) =>
 	composer.evaluate((el) => el.getBoundingClientRect().height);
 
 // These are browser component tests, not the Electron E2E suite.
+// @covers terminay-bots: Bot chat composers fold until focused
 test('an empty composer folds to one line until focused, then stays at three lines with a wrapped placeholder and a tiny viewport', async () => {
 	const page = await open(TAB({ bots: [bot(BIRD, 'W'.repeat(40))] }));
 	try {
@@ -5141,6 +5181,7 @@ test('an empty composer folds to one line until focused, then stays at three lin
 // #1091: pressing a control in Chat while the composer is open blurs it, and
 // the composer folds. The fold must wait for the press to end, or the
 // transcript moves under the pointer and the click lands somewhere else.
+// @covers terminay-bots: A press beside an open bot chat composer clicks what it started on
 test('pressing a reply bar while the composer is open opens the thread, though the composer folds', async () => {
 	const rows = HISTORY(30, (i) =>
 		i === 29
@@ -5238,6 +5279,7 @@ test('pressing a reply bar while the composer is open opens the thread, though t
 	}
 });
 
+// @covers terminay-bots: A press beside an open bot chat composer clicks what it started on
 test('a press ends on release, cancel, a buttonless move or the window blur, and Tab folds at once', async () => {
 	const page = await open(TAB({ messages: { [BIRD]: HISTORY(30) } }));
 	const folded = () =>
@@ -5453,6 +5495,7 @@ const composerReads = (page, text, timeout = 1500) =>
 const shownTimes = (page, text) =>
 	page.locator('.bots-msgs').getByText(text, { exact: true }).count();
 
+// @covers bot-message-log: Messages send at once
 test('Enter clears the composer at once, before the post is answered', async () => {
 	const page = await open(TAB({ holdPosts: true }));
 	try {
@@ -5543,6 +5586,7 @@ test('a message shows in the log as sending until its post is answered, then onc
 	}
 });
 
+// @covers bot-message-log: A sent message shows once
 test('a message the server stores before it answers shows once', async () => {
 	const page = await open(TAB({ holdPosts: 'stored' }));
 	try {
@@ -5566,6 +5610,7 @@ test('a message the server stores before it answers shows once', async () => {
 	}
 });
 
+// @covers bot-message-log: A message that fails to send stays in the log
 test('a post that fails shows the message as failed with Retry, which sends it again under the same key', async () => {
 	const page = await open(TAB({ holdPosts: true }));
 	try {
@@ -5604,6 +5649,7 @@ test('a post that fails shows the message as failed with Retry, which sends it a
 	}
 });
 
+// @covers bot-message-log: A message that fails to send stays in the log
 test('Discard takes a failed message away without sending it', async () => {
 	const page = await open(TAB({ holdPosts: true }));
 	try {
@@ -5809,6 +5855,7 @@ test('a failed thread reply waits in its thread until the panel reopens', async 
 	}
 });
 
+// @covers bot-message-log: Unsent messages follow the log
 test('clearing the chat discards a message that was not sent', async () => {
 	const page = await open(TAB({ holdPosts: true }));
 	try {
@@ -5997,6 +6044,7 @@ test('layout scroll events before a delayed screenshot do not disable bottom fol
 });
 
 for (const reason of ['not-running', 'engine-changed'])
+	// @covers bot-engine-recovery: Individual bot views expose recovery
 	test(`individual bot shows actionable ${reason} recovery across Chat and Configure`, async () => {
 		const engine = {
 			engine: 'podman',
@@ -6067,6 +6115,7 @@ test('bot summary refresh source uses the cheap state API and no overview measur
 	assert.ok(!source.includes('environment.overview('));
 });
 
+// @covers bot-triggers: Trigger table and editor sheet
 test('generic source editor groups fields, preserves a narrow draft, and tests without starting AI', async () => {
 	const page = await configure('triggers');
 	try {
@@ -6425,6 +6474,7 @@ test('a narrow Triggers page shows quiet closed cards that open one at a time', 
 	}
 });
 
+// @covers bot-triggers: Needs you is shown on the trigger
 test('a trigger waiting for the user shows Needs you with the action and Resume, also when disabled', async () => {
 	const page = await configure('triggers', {
 		extraTriggers: [
@@ -6486,6 +6536,7 @@ test('a trigger waiting for the user shows Needs you with the action and Resume,
 	}
 });
 
+// @covers bot-triggers: Trigger failure settings
 test('the trigger editor offers Startup retries and When the bot needs you, with defaults', async () => {
 	const page = await configure('triggers');
 	try {
@@ -6720,6 +6771,7 @@ test('bot Markdown cannot render an opaque durable attachment as an image', asyn
 	}
 });
 
+// @covers workspace-dashboard: Home sidebar bot avatars are 36 pixels square
 test('bots default to Chara Critter avatars, Profile switches between Critter and Character, and sidebar avatars are 36px', async () => {
 	// 1. Sidebar roster: 36x36 Chara Critter avatars by default, with clear row height.
 	const sidebarPage = await open(
@@ -7048,6 +7100,7 @@ const uploads = (page) =>
 const MIB = 1024 * 1024;
 const choiceOf = (page) => page.locator('[data-terminay-bot-pending-asks]');
 
+// @covers bot-message-log: A large image can be resized or sent as it is
 test('a large image is resized to fit, keeping shape and transparency', async () => {
 	const page = await open(TAB());
 	try {
@@ -7116,6 +7169,7 @@ test('a resized JPEG stays a JPEG', async () => {
 	}
 });
 
+// @covers bot-message-log: A large image can be resized or sent as it is
 test('a large original is sent as it is, and each image is answered alone', async () => {
 	const page = await open(TAB());
 	try {
@@ -7292,6 +7346,7 @@ test('a large image added during a send stays unanswered', async () => {
 	}
 });
 
+// @covers bot-message-log: Attachments are read one at a time
 test('the images of a message are read one at a time', async () => {
 	const page = await open(
 		TAB({
@@ -7851,6 +7906,7 @@ test('keyboard focus on a message shows its toolbar, which Tab reaches next', as
 	}
 });
 
+// @covers bot-message-log: Quote in the message menu
 test('a thread reply offers Quote and More, Quote takes the selection, and a reply with no text offers no Quote', async () => {
 	const page = await open(
 		TAB({
@@ -7996,6 +8052,8 @@ test('a message shows the ring only for keyboard focus, and the user row is tint
 	}
 });
 
+// @covers terminay-bots: Bot menu
+// @covers terminay-bots: Clearing all unreads
 test('the bot menu clears every unread, stops every session, and offers Clear chat and tool calls only in Chat', async () => {
 	// This device left Chat after the first message; three have come since.
 	const page = await open(
@@ -8088,6 +8146,7 @@ async function messageMenu(page, id) {
 	return menu;
 }
 
+// @covers bot-bookmarks: Bookmarking from the message menu
 test('a message is bookmarked, renamed and removed from its menu, and marked while bookmarked', async () => {
 	const page = await open(bookmarkChat());
 	try {
@@ -8198,6 +8257,7 @@ test('a message is bookmarked, renamed and removed from its menu, and marked whi
 	}
 });
 
+// @covers bot-bookmarks: A bot's Bookmarks list
 test("the Bookmarks place lists a bot's bookmarks, opens one in Chat and renames from its More menu", async () => {
 	const scenario = bookmarkChat();
 	scenario.bookmarks = [
@@ -8246,6 +8306,7 @@ test("the Bookmarks place lists a bot's bookmarks, opens one in Chat and renames
 	}
 });
 
+// @covers bot-bookmarks: Clients offer bookmarks only where the server keeps them
 test('a server that does not keep bookmarks offers no bookmark controls', async () => {
 	const scenario = bookmarkChat();
 	delete scenario.bookmarks;
@@ -8264,6 +8325,7 @@ test('a server that does not keep bookmarks offers no bookmark controls', async 
 	}
 });
 
+// @covers bot-bookmarks: Opening a bookmark
 test('opening a reply bookmark opens its thread, loads older replies and highlights it; a thread bookmark opens its thread; a gone message says so', async () => {
 	// m1 is a root with 40 replies (m2–m41): the panel's first page holds the
 	// last 25, so m2 needs older pages.

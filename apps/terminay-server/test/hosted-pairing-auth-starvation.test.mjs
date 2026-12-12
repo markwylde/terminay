@@ -263,6 +263,7 @@ async function approvedTicket(context, clientNonce, beforeApproval) {
 	return { api, control, ticket: approved.ticket };
 }
 
+// @covers remote-access: Application authentication is answered independently of handshake signaling
 test('application authentication is answered while an ICE candidate never settles', async (t) => {
 	const context = await startHost(t);
 	const clientNonce = Buffer.alloc(32, 0x55).toString('base64url');

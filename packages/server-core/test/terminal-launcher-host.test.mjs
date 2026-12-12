@@ -31,6 +31,7 @@ async function fixture(resolveBody, permissions = ["agent-launch"]) {
   };
 }
 
+// @covers extension-platform: Terminal launcher contribution and registration
 test("a launcher registers and reports its absolute executable, and nothing more", async (t) => {
   const host = new ExtensionHost("example.launch", { broker: { async request() {} } });
   t.after(() => host.stop());
@@ -72,6 +73,7 @@ test("an unregistered launcher is unavailable", async (t) => {
   await assert.rejects(host.resolveTerminalLauncher("example.launch/other"), /unavailable/);
 });
 
+// @covers extension-platform: Agent launch permission
 test("a launcher registered without agent-launch is refused", async () => {
   const host = new ExtensionHost("example.launch", { broker: { async request() {} } });
   await assert.rejects(

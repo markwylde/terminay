@@ -102,6 +102,7 @@ async function fixtures(t) {
 	return directory;
 }
 
+// @covers forge-release-distribution: Independent canonical-forge desktop releases
 test('independent two-platform release verifies remote bytes and publishes; identical retries do not upload again', async (t) => {
 	const { client, state } = harness();
 	const directory = await fixtures(t);
@@ -124,6 +125,7 @@ test('independent two-platform release verifies remote bytes and publishes; iden
 	await assert.rejects(client.upload('linux', directory), /immutable/);
 });
 
+// @covers forge-release-distribution: Independent canonical-forge desktop releases
 test('conflicting source tags and foreign drafts are rejected without writes', async () => {
 	const { client, state } = harness();
 	state.tag = 'b'.repeat(40);
@@ -135,6 +137,7 @@ test('conflicting source tags and foreign drafts are rejected without writes', a
 	assert.equal(state.writes, 0);
 });
 
+// @covers forge-release-distribution: Generated release notes
 test('missing, blank or oversized release notes cannot publish or mutate a draft', async () => {
 	const { client, state } = harness();
 	await client.prepare();
@@ -159,6 +162,7 @@ test('publication consumes the exact notes saved before builds and refuses draft
 	assert.ok(state.release.body.includes(notes.trim()));
 });
 
+// @covers forge-release-distribution: Generated release notes
 test('the actual preflight fails on HTTP 401 and saves Markdown only on provider success', async (t) => {
 	const directory = await mkdtemp(join(tmpdir(), 'forge-ai-preflight-'));
 	t.after(() => rm(directory, { recursive: true, force: true }));
@@ -244,6 +248,7 @@ test('desktop fallback describes shipped downloads while preserving the GitHub d
 	);
 });
 
+// @covers forge-release-distribution: Automatic version selection and repeat dispatches
 test('automatic preparation resumes drafts and skips only matching published releases', async () => {
 	const { client, state } = harness();
 	assert.equal(await client.prepareAutomatic(), true);
@@ -260,6 +265,7 @@ test('automatic preparation resumes drafts and skips only matching published rel
 	await assert.rejects(client.prepareAutomatic(), /workflow-owned/);
 });
 
+// @covers forge-release-distribution: Automatic version selection and repeat dispatches
 test('automatic versions use GitHub commit rules and reuse tags at the selected commit', async (t) => {
 	const directory = await mkdtemp(join(tmpdir(), 'forge-version-'));
 	t.after(() => rm(directory, { recursive: true, force: true }));
@@ -310,6 +316,7 @@ test('automatic versions use GitHub commit rules and reuse tags at the selected 
 	);
 });
 
+// @covers forge-release-distribution: Verified complete publication
 test('corrupted remote bytes and unexpected assets keep release draft', async (t) => {
 	const { client, state } = harness();
 	const directory = await fixtures(t);
@@ -391,6 +398,8 @@ test('asset redirects stay on the authenticated forge and API errors fail closed
 	await assert.rejects(client.prepare(), /403/);
 });
 
+// @covers forge-release-distribution: Independent GitHub release behaviour
+// @covers forge-release-distribution: Verified complete publication
 test('forge workflow retains platform verification and no Windows build or GitHub release transport', async () => {
 	const forge = await readFile(
 		new URL('../.gitea/workflows/trigger-release.yml', import.meta.url),

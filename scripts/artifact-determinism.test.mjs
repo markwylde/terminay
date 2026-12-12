@@ -26,6 +26,7 @@ test('artifact inventory is sorted, hashed, and rejects symbolic links', async (
   }
 })
 
+// @covers server-runtime-and-protocol: Release packaging validation
 test('the standalone builder gates architecture on the shipped ELF bytes, not on the runner', async (t) => {
   // The builder refuses every non-Linux host before it reaches either gate, so
   // the two are only distinguishable on a release-shaped runner.

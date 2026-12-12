@@ -47,6 +47,7 @@ test("content stream classifies canonical files and serves bounded text, HEX, an
   assert.equal((await service.capabilities("document.pdf")).kind, "pdf");
 });
 
+// @covers file-viewer: Bounded content surface
 test("content stream rejects oversized ranges, unsafe paths, and unsupported previews", async () => {
   const { service } = memoryContent();
   await assert.rejects(() => service.readRange("README.md", 0, 5), (error) => error instanceof FileContentError && error.code === "range_too_large");
@@ -56,6 +57,7 @@ test("content stream rejects oversized ranges, unsafe paths, and unsupported pre
   await assert.rejects(() => service.readPreview("huge.png"), (error) => error instanceof FileContentError && error.code === "preview_too_large");
 });
 
+// @covers file-viewer: Per-mode resource limits
 test("default content range cap fits the framed 2 MiB response budget", async () => {
   const cap = 2 * 1024 * 1024;
   const storage = {
@@ -74,6 +76,7 @@ test("default content range cap fits the framed 2 MiB response budget", async ()
   );
 });
 
+// @covers file-viewer: Bounded content surface
 test("content stream enforces concurrent read and cancellation limits", async () => {
   const options = { waitForRead: true };
   const { service } = memoryContent(options);

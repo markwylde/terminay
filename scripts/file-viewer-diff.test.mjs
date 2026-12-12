@@ -51,6 +51,7 @@ const hunk = {
   ],
 }
 
+// @covers file-viewer: Diff mode
 test('builds different unified and side-by-side row models', () => {
   const unified = buildUnifiedDiffRows([hunk])
   const sideBySide = buildSideBySideDiffRows([hunk])
@@ -66,6 +67,7 @@ test('builds different unified and side-by-side row models', () => {
   assert.equal(sideBySide[4].right.value, 'new three')
 })
 
+// @covers file-viewer: Per-mode resource limits
 test('virtual range stays bounded and follows scrolling', () => {
   const offsets = diffRowOffsets(new Array(100_000).fill(30))
   const first = getVirtualDiffRange({ offsets, overscan: 10, scrollTop: 0, viewportHeight: 600 })

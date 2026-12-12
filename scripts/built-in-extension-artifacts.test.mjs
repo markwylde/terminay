@@ -7,6 +7,9 @@ import { stageBuiltInExtensions } from './stage-built-in-extensions.mjs';
 import { copyBuiltInExtensionArtifacts } from './copy-built-in-extension-artifacts.mjs';
 import { verifyBuiltInExtensionArtifacts } from './verify-built-in-extension-artifacts.mjs';
 
+// @covers built-in-extensions: Identical artifacts across distributions
+// @covers built-in-extensions: Release artifact inventory
+// @covers extension-platform: Official catalogue and release-bundled artifacts
 test('both built-ins stage as verified offline trees and Electron/standalone copies remain byte-identical', async () => {
   const root = await mkdtemp(join(tmpdir(), 'terminay-built-in-artifacts-'));
   try {
@@ -25,6 +28,7 @@ test('both built-ins stage as verified offline trees and Electron/standalone cop
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
+// @covers built-in-extensions: Identical artifacts across distributions
 test('inventory verification rejects a release artifact tree changed after staging', async () => {
   const root = await mkdtemp(join(tmpdir(), 'terminay-built-in-tamper-'));
   try {
@@ -36,6 +40,7 @@ test('inventory verification rejects a release artifact tree changed after stagi
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
+// @covers built-in-extensions: Identical artifacts across distributions
 test('release verification fails closed for an absent inventory and a stale dependency tree', async () => {
   const root = await mkdtemp(join(tmpdir(), 'terminay-built-in-missing-'));
   try {

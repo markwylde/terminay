@@ -165,6 +165,9 @@ async function fenced(server, ...lists) {
   await Promise.all(lists.map((list) => list.fenced(fence)));
 }
 
+// @covers mcp-permissions: Every server enforces the permission policy
+// @covers mcp-workspace-view: Every server offers workspace view
+// @covers terminal-app-windows: App windows capability and host parity
 test("every server composes app windows, approvals and workspace view, and advertises them (ADR-0108)", async () => {
   // No app-window configuration at all: the service is still composed.
   const server = await composed({ appWindows: null });
@@ -186,6 +189,7 @@ test("every server composes app windows, approvals and workspace view, and adver
   }
 });
 
+// @covers terminal-app-windows: Window messages are typed into the owning terminal
 test("a window message from the controlling client is typed into the owning terminal and submitted once", async () => {
   const server = await composed();
   const admitted = [];
@@ -225,6 +229,7 @@ test("a window message is submitted once even without bracketed paste, and can n
   }
 });
 
+// @covers terminal-app-windows: Windows are visible only within a client's boundary
 test("a client bound to another project cannot list, read, close, or watch a terminal's windows", async () => {
   const server = await composed();
   try {
@@ -257,6 +262,7 @@ test("a client bound to another project cannot list, read, close, or watch a ter
   }
 });
 
+// @covers terminal-app-windows: Window messages are typed into the owning terminal
 test("a window message uses bracketed paste when the terminal has enabled it", async () => {
   const server = await composed();
   try {
@@ -300,6 +306,7 @@ test("with no client attached nobody holds control, so a message is refused", as
   }
 });
 
+// @covers mcp-permissions: Window Messages policy
 test("Never allow for Window messages refuses the view and writes nothing", async () => {
   const server = await composed({ permissions: { windowMessages: "deny" } });
   try {
@@ -313,6 +320,7 @@ test("Never allow for Window messages refuses the view and writes nothing", asyn
   }
 });
 
+// @covers mcp-permissions: Window Messages policy
 test("Ask permission for Window messages prompts with the window and the full text, and types only once allowed", async () => {
   const server = await composed({
     permissions: { windowMessages: "ask" },
@@ -431,6 +439,7 @@ async function mirrored() {
   return { server, desktop: desktop.client, phone: phone.client, attachedPhone, window, wanted, data, session, publish };
 }
 
+// @covers terminal-app-windows: View mirror capability
 test("the server advertises the view mirror with app windows", async () => {
   const server = await composed();
   try {
@@ -440,6 +449,7 @@ test("the server advertises the view mirror with app windows", async () => {
   }
 });
 
+// @covers terminal-app-windows: The server relays a recording and does not keep it
 test("a recording from the controlling client reaches the clients watching that terminal, and only them", async () => {
   const { server, desktop, phone, window, wanted, data, session, publish } = await mirrored();
   try {
@@ -503,6 +513,7 @@ test("only the controlling client may publish a recording, before and after cont
   }
 });
 
+// @covers terminal-app-windows: The server relays a recording and does not keep it
 test("a recording is bounded, and the server keeps none of it", async () => {
   const { server, desktop, phone, data, session, publish } = await mirrored();
   try {
@@ -552,6 +563,7 @@ test("a recording is bounded, and the server keeps none of it", async () => {
   }
 });
 
+// @covers terminal-app-windows: A mirror recovers by a fresh snapshot
 test("snapshot requests from several watchers are one request, and a repeated one always gets through", async () => {
   const { server, desktop, phone, wanted, session, publish } = await mirrored();
   try {
@@ -643,6 +655,7 @@ test("a window cannot press Enter on its own: white space is not a message, and 
   }
 });
 
+// @covers terminal-app-windows: The controlling client is a connection, not a name
 test("a second connection that only names the controlling client is not the controller", async () => {
   const server = await composed();
   try {
@@ -759,6 +772,7 @@ test("the server advertises attachments with app windows, and a photo sent with 
   });
 });
 
+// @covers terminal-app-windows: A window message carries attachments
 test("with bracketed paste the message and its attachment lines are one paste", async () => {
   await withAttachments({}, async ({ server, attachmentDirectory, files }) => {
     const { client } = await server.connect("desktop");
@@ -777,6 +791,7 @@ test("with bracketed paste the message and its attachment lines are one paste", 
   });
 });
 
+// @covers mcp-permissions: Window message approvals name attachments
 test("Never allow and a declined prompt upload nothing; an allowed prompt names each file and its size", async () => {
   await withAttachments({ permissions: { windowMessages: "deny" } }, async ({ server, files }) => {
     const { client } = await server.connect("desktop");

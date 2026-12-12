@@ -122,6 +122,7 @@ function dot(bot, activity) {
 	return /<i style="background:([^"]+)"/.exec(html(bot, activity))?.[1];
 }
 
+// @covers terminay-bots: Disabled bots have greyscale avatars
 test('a disabled bot is grey and sleeping, whatever its machine or sessions do', () => {
 	for (const activity of [
 		'stopped',
@@ -160,6 +161,7 @@ test('an enabled idle bot with its machine on is coloured and idle', () => {
 	});
 });
 
+// @covers terminay-bots: Critter avatars animate activity
 test('an active bot is coloured and animates its activity', () => {
 	assert.deepEqual(look({ enabled: true }, 'working'), {
 		grey: false,
@@ -175,6 +177,7 @@ test('an active bot is coloured and animates its activity', () => {
 	});
 });
 
+// @covers terminay-bots: Disabled bots have greyscale avatars
 test('a Character tile is grey only while its bot is disabled', () => {
 	assert.equal(tile({ enabled: true }, 'stopped'), '#7cc4f5');
 	assert.equal(tile({}, 'stopped'), '#7cc4f5');
@@ -209,6 +212,7 @@ test('a disabled bot shown without an activity stays in colour and still', () =>
 	assert.equal(tile({ enabled: false }, undefined), '#7cc4f5');
 });
 
+// @covers terminay-bots: Critter avatars animate activity
 test('with animation off every Critter is still, and a disabled one stays grey', (t) => {
 	globalThis.animate = false;
 	t.after(() => {

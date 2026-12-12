@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { processEnded } from './fixtures/process-ended.mjs';
 
+// @covers terminay-bots: Sessions survive a server restart as records
 test('5.6 kill the server mid-turn, restart: kill-all, interrupted approvals, not-sent messages, skipped firings, helper cleanup and idle arming', {
 	timeout: 15000,
 }, async (t) => {

@@ -58,6 +58,7 @@ function manager(extensions, overrides = {}) {
   });
 }
 
+// @covers language-intelligence: Language sessions are per project and language, shared and idle-reaped
 test("one session serves every client of a project and language", async () => {
   const extensions = bridge();
   const sessions = manager(extensions);
@@ -79,6 +80,7 @@ test("one session serves every client of a project and language", async () => {
   await sessions.shutdown();
 });
 
+// @covers language-intelligence: Language sessions are per project and language, shared and idle-reaped
 test("an idle session with nothing open is reaped", async () => {
   const extensions = bridge();
   let now = 1_000;
@@ -106,6 +108,7 @@ test("an idle session with nothing open is reaped", async () => {
   await sessions.shutdown();
 });
 
+// @covers language-intelligence: Language sessions are per project and language, shared and idle-reaped
 test("a request beyond the session cap returns a typed unavailable outcome", async () => {
   const extensions = bridge();
   const sessions = manager(extensions, { maxSessions: 1 });
@@ -119,6 +122,7 @@ test("a request beyond the session cap returns a typed unavailable outcome", asy
   await sessions.shutdown();
 });
 
+// @covers language-intelligence: Session failure degrades quietly
 test("a session that cannot start is unavailable rather than retried on every keystroke", async () => {
   const extensions = bridge({ fail: (invocation) => invocation.method === "language.session.start" });
   const sessions = manager(extensions, { failureCooldownMs: 60_000 });

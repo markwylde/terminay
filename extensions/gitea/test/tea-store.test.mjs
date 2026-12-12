@@ -74,6 +74,7 @@ test('a tea config created after start is read on the next lookup', async () => 
 	assert.equal(file.state.reads, reads, 'a watched, successful read is kept');
 });
 
+// @covers built-in-extensions: Gitea credentials come from tea or sign-in
 test('a deleted, re-created, edited and renamed-over tea config is followed', async () => {
 	const file = fakeTeaFile(login('first'));
 	const store = storeFor(file);
@@ -139,6 +140,7 @@ test('a change during a read is not lost', async () => {
 	assert.equal(await store.token(ORIGIN), 'during');
 });
 
+// @covers built-in-extensions: Gitea credentials come from tea or sign-in
 test('a rejected tea token stays unused until the file changes', async () => {
 	const file = fakeTeaFile(login('A'));
 	const store = storeFor(file);

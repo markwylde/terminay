@@ -177,6 +177,7 @@ test("Never allow for App windows refuses show_window", async () => {
   assert.equal(windows.list().length, 0)
 })
 
+// @covers mcp-app-gateway: A tool with a UI opens a window in the calling terminal
 test("a connected tool with a UI opens a window, gives the view its input and result, and tells the agent", async () => {
   const { windows, gateway, call } = setup()
   const result = await call("call_connected_tool", { name: "diagrams__draw", arguments: { shape: "circle" } })
@@ -202,6 +203,7 @@ test("a connected tool without a UI returns its result unchanged and opens nothi
   assert.equal(windows.list().length, 0)
 })
 
+// @covers mcp-app-gateway: A tool with a UI opens a window in the calling terminal
 test("with App windows denied the tool still runs and no window opens", async () => {
   const { windows, gateway, call } = setup({ policies: { appWindows: "deny" } })
   const result = await call("call_connected_tool", { name: "diagrams__draw", arguments: {} })
@@ -217,6 +219,7 @@ test("with Connected server tools denied the tool does not run", async () => {
   assert.equal(windows.list().length, 0)
 })
 
+// @covers mcp-app-gateway: A tool with a UI opens a window in the calling terminal
 test("a wrong content type or an oversized resource opens no window and the tool still runs", async () => {
   for (const resource of [
     { html: "<p>x</p>", mimeType: "text/html" },
@@ -243,6 +246,7 @@ test("a failing tool tells its view it was cancelled and the agent gets the erro
   assert.equal(JSON.parse(new TextDecoder().decode(content.body)).toolCancelled, "upstream exploded")
 })
 
+// @covers mcp-app-gateway: Upstream tools are offered through the Terminay MCP server
 test("a result over 1 MiB is replaced by a bounded error naming the tool", async () => {
   const gateway = fakeGateway({ callTool: async () => ({ content: [{ type: "text", text: "x".repeat(MAX_CONNECTED_TOOL_RESULT_BYTES) }] }) })
   const { call } = setup({ gateway })
@@ -273,6 +277,7 @@ test("connected tools are listed for the calling project; with no gateway there 
   assert.equal((await bare.call("call_connected_tool", { name: "Not A Tool", arguments: {} })).error.code, "bad_request")
 })
 
+// @covers terminal-app-windows: Model context from a window
 test("model context a view left rides once on the next result from its terminal", async () => {
   const { windows, call } = setup()
   const shown = await call("show_window", { title: "Picker", html: "<p>x</p>" })

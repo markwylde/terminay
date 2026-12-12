@@ -106,6 +106,7 @@ async function drag(page: Page, from: { x: number; y: number }, deltaX: number, 
 /** A point on the title bar that is not on a control. */
 const titleBar = (box: Box) => ({ x: box.x + 100, y: box.y + 18 });
 
+// @covers in-page-windows: One frame for every in-page window
 test('a management window has one title bar with maximise and close', async ({ page }) => {
 	await openHarness(page);
 	const frame = await openWindow(page, 'settings');
@@ -119,6 +120,7 @@ test('a management window has one title bar with maximise and close', async ({ p
 	expect(await boxOf(frame)).toEqual({ x: 250, y: 150, width: 900, height: 600 });
 });
 
+// @covers in-page-windows: Windows are moved by their title bar
 test('a window is moved by its title bar and its title bar stays reachable', async ({ page }) => {
 	await openHarness(page);
 	const frame = await openWindow(page, 'settings');
@@ -137,6 +139,7 @@ test('a window is moved by its title bar and its title bar stays reachable', asy
 	expect(await boxOf(frame)).toEqual(beforePress);
 });
 
+// @covers in-page-windows: Windows are moved by their title bar
 test('pressing close on the title bar closes the window without moving it', async ({ page }) => {
 	await openHarness(page);
 	const frame = await openWindow(page, 'settings');
@@ -144,6 +147,7 @@ test('pressing close on the title bar closes the window without moving it', asyn
 	await expect(frame).toHaveCount(0);
 });
 
+// @covers in-page-windows: Management windows are resized from edges and corners
 test('a management window is resized from edges and corners down to its minimum', async ({ page }) => {
 	await openHarness(page);
 	const frame = await openWindow(page, 'settings');
@@ -164,6 +168,7 @@ test('a management window is resized from edges and corners down to its minimum'
 	await expect(frame.locator('[data-in-page-window-resize="nw"]')).toHaveCSS('cursor', 'nwse-resize');
 });
 
+// @covers in-page-windows: In-page windows are modal
 test('a resize that ends outside the window leaves it open', async ({ page }) => {
 	await openHarness(page);
 	const frame = await openWindow(page, 'settings');
@@ -173,6 +178,7 @@ test('a resize that ends outside the window leaves it open', async ({ page }) =>
 	expect((await boxOf(frame)).width).toBe(start.width + 120);
 });
 
+// @covers in-page-windows: Management windows maximise and restore
 test('maximise fills the viewport and restore returns the earlier rectangle', async ({ page }) => {
 	await openHarness(page);
 	const frame = await openWindow(page, 'settings');
@@ -213,6 +219,7 @@ test('a content-sized window has no maximise or resize and reopens centred', asy
 	expect(await boxOf(await openWindow(page, 'about'))).toEqual(centred);
 });
 
+// @covers in-page-windows: In-page windows are modal
 test('a dialog keeps the keyboard, closes on Escape, and returns focus', async ({ page }) => {
 	await openHarness(page);
 	const frame = await openWindow(page, 'about');
@@ -317,6 +324,7 @@ test('a window that focuses its own field keeps that focus', async ({ page }) =>
 	await expect(frame.getByRole('textbox', { name: 'Name' })).toBeFocused();
 });
 
+// @covers in-page-windows: In-page windows are modal
 test('pressing the backdrop closes a dialog', async ({ page }) => {
 	await openHarness(page);
 	const frame = await openWindow(page, 'about');
@@ -324,6 +332,7 @@ test('pressing the backdrop closes a dialog', async ({ page }) => {
 	await expect(frame).toHaveCount(0);
 });
 
+// @covers in-page-windows: In-page windows are modal
 test('a dialog opened from a window stacks above it and one Escape closes one', async ({ page }) => {
 	await openHarness(page);
 	const settings = await openWindow(page, 'settings');
@@ -355,6 +364,7 @@ test('a control popup inside a window opens above the frame', async ({ page }) =
 	await expect(theme).toHaveValue('light');
 });
 
+// @covers in-page-windows: Management window geometry is remembered per browser
 test('geometry is remembered per window across a reload and refitted to the viewport', async ({ page }) => {
 	await openHarness(page);
 	let frame = await openWindow(page, 'settings');
@@ -388,6 +398,7 @@ test('geometry is remembered per window across a reload and refitted to the view
 	expect(fitted.y + fitted.height).toBeLessThanOrEqual(500);
 });
 
+// @covers in-page-windows: Management window geometry is remembered per browser
 test('a window opens at its default and works when storage is unavailable', async ({ page }) => {
 	await page.addInitScript(() => {
 		Object.defineProperty(window, 'localStorage', {
@@ -406,6 +417,7 @@ test('a window opens at its default and works when storage is unavailable', asyn
 	await expect(frame).toHaveCount(0);
 });
 
+// @covers in-page-windows: Windows follow the viewport
 test('a window follows a shrinking viewport and returns when it widens', async ({ page }) => {
 	await openHarness(page);
 	const frame = await openWindow(page, 'settings');
@@ -422,6 +434,7 @@ test('a window follows a shrinking viewport and returns when it widens', async (
 	await expect.poll(() => boxOf(frame)).toEqual(placed);
 });
 
+// @covers in-page-windows: Windows follow the viewport
 test('at the compact breakpoint a window fills the viewport and cannot be moved or resized', async ({ page }) => {
 	await openHarness(page);
 	const frame = await openWindow(page, 'settings');
@@ -491,6 +504,7 @@ test('a phone shows why Settings has no categories rather than an empty list', a
 	await expect(frame.locator('.tds-hd-title:visible')).toHaveText('Connecting');
 });
 
+// @covers in-page-windows: Windows follow the viewport
 test('tall content in a short viewport scrolls under a fixed title bar', async ({ page }) => {
 	await openHarness(page, { width: 1400, height: 500 });
 	const frame = await openWindow(page, 'edit-tab');

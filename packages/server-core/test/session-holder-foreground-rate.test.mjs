@@ -89,6 +89,7 @@ function dataRootFor(t) {
   return dataRoot;
 }
 
+// @covers terminal-activity-signals: Session-owned bounded foreground observation
 test("a held terminal that repaints continuously is sampled at a bounded rate", async (t) => {
   const dataRoot = dataRootFor(t);
   let samples = 0;

@@ -150,6 +150,7 @@ test("automations.get names the zone the server evaluates schedules in", async (
   }
 });
 
+// @covers automations: Automation authority
 test("a client without terminal-create authority is refused every automation operation", async () => {
   const fixture = await setup();
   try {
@@ -324,6 +325,7 @@ test("a prompt-agent automation reaches the client whole and runs by hand withou
   }
 });
 
+// @covers automations: Remembered prune choice
 test("runs can be deleted and pruned, the prune choice is shared, and removals publish ids only", async () => {
   const fixture = await setup();
   const day = 86_400_000;
@@ -372,6 +374,7 @@ test("runs can be deleted and pruned, the prune choice is shared, and removals p
   }
 });
 
+// @covers automations: Run history retention
 test("a shortened keep-history period removes old runs when the automation is saved", async () => {
   const fixture = await setup();
   const day = 86_400_000;

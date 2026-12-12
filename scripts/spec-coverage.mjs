@@ -119,6 +119,26 @@ export function checkCoverage({ requirements, declarations, gaps }) {
 	return { errors, summary };
 }
 
+/**
+ * Errors for a gap list that grew against `base`, the list on the branch a
+ * pull request merges into. A capability may not list more gaps than it did:
+ * a renamed requirement keeps its count, a new one brings its own test.
+ */
+export function growthErrors(gaps, base) {
+	const errors = [];
+	for (const [capability, listed] of Object.entries(gaps)) {
+		if (!Array.isArray(listed)) continue;
+		const before = Array.isArray(base?.[capability]) ? base[capability] : [];
+		if (listed.length > before.length) {
+			const added = listed.filter((title) => !before.includes(title));
+			errors.push(
+				`coverage-gaps.json lists ${listed.length} gaps for "${capability}", more than the base's ${before.length}: give ${added.map((title) => `"${title}"`).join(', ')} a test instead`,
+			);
+		}
+	}
+	return errors;
+}
+
 /** The gap list that matches the current declarations. */
 export function gapsFor(summary) {
 	const gaps = {};
@@ -131,6 +151,13 @@ export function main(args, root = process.cwd(), out = process.stdout) {
 	const declarations = readDeclarations(root);
 	const gaps = readGaps(root);
 	const { errors, summary } = checkCoverage({ requirements, declarations, gaps });
+	if (args[0] === '--base') {
+		if (!args[1]) {
+			out.write('usage: spec-coverage.mjs --base BASE_GAPS_JSON\n');
+			return 1;
+		}
+		errors.push(...growthErrors(gaps, JSON.parse(readFileSync(args[1], 'utf8'))));
+	}
 	if (args[0] === '--write-gaps') {
 		writeFileSync(join(root, 'openspec', 'coverage-gaps.json'), `${JSON.stringify(gapsFor(summary), null, '\t')}\n`);
 		const rest = errors.filter((error) => error.includes('@covers'));

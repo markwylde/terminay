@@ -56,6 +56,7 @@ function createPtyFactory() {
   };
 }
 
+// @covers terminal-workspace: Canonical shell and working-directory resolution
 test("TerminalService resolves the host default shell for every implicit session", async () => {
   const pty = createPtyFactory();
   let configuredShell = { shellPath: "/bin/zsh", args: ["-l"] };
@@ -81,6 +82,7 @@ test("TerminalService resolves the host default shell for every implicit session
   await service.shutdown();
 });
 
+// @covers terminal-workspace: Current-directory and foreground-process observation
 test("TerminalService observes live cwd without mutating immutable spawn cwd", async () => {
   const pty = createPtyFactory();
   const service = new TerminalService({ serverId: "server-a", ptyFactory: pty });
@@ -116,6 +118,8 @@ test("TerminalService aborts a cwd observer when its bounded deadline expires", 
   assert.equal(aborted, true);
 });
 
+// @covers terminal-stream-congestion-and-recovery: Close is not delayed by unrelated terminals
+// @covers terminal-stream-congestion-and-recovery: Session-owned host observation under load
 test("TerminalService close observation is session-scoped, bounded, and capability-limited", async (t) => {
   // Observation deadlines run on the test's clock. Each is armed as its
   // observation starts, before the call returns its promise.
@@ -213,6 +217,7 @@ function outputText(events) {
     .map((event) => new TextDecoder().decode(event.bytes));
 }
 
+// @covers terminal-workspace: Terminal authorization identity
 test("TerminalService owns PTY lifecycle and enforces exact server/project/session authorization", async () => {
   const pty = createPtyFactory();
   const service = new TerminalService({
@@ -438,6 +443,7 @@ test("TerminalService incrementally drains one multi-megabyte PTY callback into 
   }
 });
 
+// @covers terminal-workspace: Exit and interruption metadata
 test("TerminalService kill finalizes a session exactly once when the PTY reports duplicate exits", async () => {
   const pty = createPtyFactory();
   const lifecycleExits = [];
@@ -480,6 +486,7 @@ test("TerminalService kill finalizes a session exactly once when the PTY reports
   assert.deepEqual(process.kills, [undefined]);
 });
 
+// @covers terminal-workspace: Server-owned terminal sessions
 test("server PTY adapter has no window owner and detach/resume reuses one process", async () => {
   const dataListeners = new Set();
   const exitListeners = new Set();
@@ -579,6 +586,7 @@ test("TerminalService merges host defaults, caller values, and server lifecycle 
   });
 });
 
+// @covers terminal-workspace: Bounded output framing and replay window
 test("TerminalService splits output into bounded chunks, retains bounded replay, and closes slow pull subscribers", async () => {
   const pty = createPtyFactory();
   const service = new TerminalService({
@@ -618,6 +626,7 @@ test("TerminalService splits output into bounded chunks, retains bounded replay,
   assert.deepEqual(slow.drain().map((event) => event.type), ["skip"]);
 });
 
+// @covers terminal-workspace: Exit and interruption metadata
 test("interrupt publishes one terminal event and shutdown marks remaining sessions interrupted", async () => {
   const pty = createPtyFactory();
   let now = 500;

@@ -35,6 +35,7 @@ test('the injected scripts cannot close the script element they are placed in', 
 	}
 });
 
+// @covers terminal-app-windows: A mirror is isolated as a view is
 test('a mirror allows one script by nonce and loads what its view may load', () => {
 	const agent = mirrorContentSecurityPolicy({ kind: 'agent' }, undefined, NONCE);
 	assert.ok(agent.includes(`script-src 'nonce-${NONCE}'`));
@@ -245,6 +246,7 @@ function recorder() {
 	return { seen, recorder: { start: () => seen.push('start'), stop: () => seen.push('stop') } };
 }
 
+// @covers terminal-app-windows: The controlling client records only while someone is watching
 test('a view records only while the server says someone is watching', async () => {
 	const idle = hub(false);
 	const first = recorder();
@@ -384,6 +386,7 @@ test('a snapshot may say it comes in parts; nothing else may', () => {
 		assert.equal(parseMirrorBatch(bad), undefined);
 });
 
+// @covers terminal-app-windows: A view of any size is mirrored
 test('a snapshot in parts is applied once, whole, and changes wait for it', async () => {
 	const { hub: instance, data, named } = hub();
 	const { sink: target, seen } = sink();

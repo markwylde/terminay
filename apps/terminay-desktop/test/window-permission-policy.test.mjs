@@ -173,6 +173,7 @@ function assertOnlyMainFrameAudio(session, webContents) {
 	);
 }
 
+// @covers connections-and-client-hosts: A session's permission policy outlives its windows
 test('closing a window on a shared session leaves every permission denied', () => {
 	const { session, main } = primaryWindowSession(electron);
 	bind(main);
@@ -183,6 +184,7 @@ test('closing a window on a shared session leaves every permission denied', () =
 	assertOnlyMainFrameAudio(session, main.webContents);
 });
 
+// @covers connections-and-client-hosts: A session's permission policy outlives its windows
 test('a bound window keeps the dictation audio allowance its session owns', () => {
 	const { session, main } = primaryWindowSession(electron);
 	bind(main);
