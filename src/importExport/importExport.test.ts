@@ -659,7 +659,28 @@ test('built-in shell profiles: System default, case folding, duplicates, custom 
 	const unavailable = fakeServer({ builtInProfiles: [{ ...builtInOn('profile:system-4', 'System default', 'system'), availability: { available: false, reason: 'No usable system shell was found.' } }] });
 	const automation = (await readColumn(local.clients)).automation;
 	const warnings = await reviewWarnings(unavailable.clients, automation.state === 'ok' ? automation.items[0].portable : assert.fail('no automation'));
-	assert.match(warnings.join(' '), /"System default" is unavailable on this server: No usable system shell was found/);
+	assert.match(warnings.join(' '), /"System default" is unavailable on this server: No usable system shell was found\.$/);
+
+	// Names fold surrounding space too, and a blocked automation writes nothing.
+	const spaced = fakeServer({ builtInProfiles: [builtInOn('profile:system-5', '  System default ', 'system')] });
+	assert.equal((await plan(spaced)).targets[0].nodes[0].status, 'add');
+	const lacking = fakeServer();
+	built = await plan(lacking);
+	const outcomes = await applyPlan(built, new Map(), new Map(), () => lacking.clients);
+	assert.deepEqual(outcomes.map((r) => r.outcome), ['blockedByDependency']);
+	assert.equal(lacking.state.writes, 0);
+
+	// When a custom profile cannot be read, an automation in a custom profile is
+	// dangling (never exported without its profile), while one in a built-in is not.
+	const source = fakeServer({
+		builtInProfiles: [builtInOn('profile:system-6', 'System default', 'system')],
+		profiles: [{ id: 'profile:fish', name: 'Fish', target: { kind: 'system' }, args: [], startupMode: 'default', environment: {} }],
+		automations: [automationInShell('a3', 'profile:fish'), { ...automationInShell('a4', 'profile:system-6'), name: 'In system' }],
+	});
+	const broken = await readColumn({ ...source.clients, shellProfiles: { ...source.clients.shellProfiles!, detail: async () => { throw new Error('corrupt'); } } });
+	const byName = new Map((broken.automation.state === 'ok' ? broken.automation.items : []).map((item) => [item.portable.name, item]));
+	assert.equal(byName.get('Morning standup')?.dangling, true);
+	assert.equal(byName.get('In system')?.dangling, false);
 
 	// A custom profile reference still has to travel in the bundle.
 	const custom = fakeServer({

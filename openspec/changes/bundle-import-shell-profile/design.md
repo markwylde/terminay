@@ -34,8 +34,9 @@ opaque step, trigger, or field-value payloads.
    as items — rejected, their target is machine-specific and the spec keeps them
    out of the matrix. A distinct kind keeps the two lookups apart, so a custom
    profile and a built-in one with the same name never bind to each other.
-2. **Target binding by name, never a dependency.** The shell profile column
-   snapshot also lists the server's built-in profiles (id and name only). Review
+2. **Target binding by name, never a dependency.** A column snapshot also lists
+   the server's built-in profiles (id and name only) in
+   `builtInShellProfiles`. Review
    binds a built-in reference to the single built-in profile with that folded
    name. None, several, or an unreadable shell-profile column blocks the
    automation in review with a reason naming the profile. Apply maps it to

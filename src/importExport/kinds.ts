@@ -389,10 +389,13 @@ export async function readColumn(clients: ImportExportClients): Promise<ColumnSn
 	if (macros.ok) for (const macro of macros.value.macros) macroNames.set(macro.id, macro.title);
 	const profileNames = new Map<string, string>();
 	const builtInProfileNames = new Map<string, string>();
+	// A custom profile is named only when its item could be read, so an
+	// automation in it is never exported without the profile it needs.
 	if (catalogue.ok)
 		for (const entry of catalogue.value.entries) {
-			if (entry.kind === 'custom') profileNames.set(entry.id, entry.name);
-			else if (isBuiltInEntry(entry)) builtInProfileNames.set(entry.id, entry.name);
+			if (entry.kind === 'custom') {
+				if (profiles.ok) profileNames.set(entry.id, entry.name);
+			} else if (isBuiltInEntry(entry)) builtInProfileNames.set(entry.id, entry.name);
 		}
 
 	const snapshot: ColumnSnapshot = {
@@ -509,8 +512,10 @@ function rejectStructuralIds(kind: unknown, content: Record<string, unknown>, la
 	rejectIds(content, label);
 	switch (kind) {
 		case 'macro':
-		case 'workflowTemplate':
 			rejectIdsInEach(content.fields, label);
+			rejectIdsInEach(content.steps, label);
+			break;
+		case 'workflowTemplate':
 			rejectIdsInEach(content.steps, label);
 			break;
 		case 'shellProfile':
@@ -877,10 +882,10 @@ export async function reviewWarnings(
 						referenceKey({ kind: 'builtInShellProfile', name: entry.name }) === key,
 				);
 				const availability = matches.length === 1 ? matches[0].availability : undefined;
-				if (availability && !availability.available)
-					warnings.push(
-						`The shell profile "${name}" is unavailable on this server: ${availability.reason ?? 'its shell was not found'}.`,
-					);
+				if (availability && !availability.available) {
+					const reason = availability.reason?.trim().replace(/\.+$/u, '') || 'its shell was not found';
+					warnings.push(`The shell profile "${name}" is unavailable on this server: ${reason}.`);
+				}
 			} catch {
 				warnings.push('This server could not check the shell profile.');
 			}
