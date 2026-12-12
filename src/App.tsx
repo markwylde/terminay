@@ -532,6 +532,7 @@ import type {
 	AutomationsSectionServer,
 } from './workspace/automations/AutomationPanels';
 import {
+	automationsOnShow,
 	describeTrigger as describeAutomationTrigger,
 	nextRunAt as nextAutomationRunAt,
 	overviewOutcome as automationOverviewOutcome,
@@ -9173,8 +9174,35 @@ function App({
 			}),
 		[connections, primary, primaryClientContext],
 	);
-	const serverAutomations = useServerAutomations(automationEntries);
-	const serverBots = useServerBots(automationEntries);
+	// The automation and bot projections also keep an attached server whose
+	// connection has dropped, without a client, so what they read stays on
+	// show and tabs keep their unsaved state until it reconnects (#1063).
+	const projectionEntries = useMemo<readonly AutomationConnectionEntry[]>(
+		() =>
+			connections.flatMap((connection) => {
+				const context =
+					connection === primary && primaryClientContext !== undefined
+						? primaryClientContext
+						: connection.context;
+				const serverId = connection.serverId ?? context?.serverId;
+				if (serverId === undefined) return [];
+				return [
+					{
+						serverId,
+						label: connection.label,
+						...(context?.applicationClient === undefined
+							? {}
+							: { applicationClient: context.applicationClient }),
+						...(context?.serverCapabilities === undefined
+							? {}
+							: { capabilities: context.serverCapabilities }),
+					},
+				];
+			}),
+		[connections, primary, primaryClientContext],
+	);
+	const serverAutomations = useServerAutomations(projectionEntries);
+	const serverBots = useServerBots(projectionEntries);
 	// Each server's bot bookmarks, for the Command Bar, the Home widget and
 	// each bot's tab (bot-bookmarks).
 	const readBookmarks = useBotBookmarks(serverBots);
@@ -9754,7 +9782,7 @@ function App({
 				return {
 					serverId: server.serverId,
 					serverLabel: server.label,
-					available: server.status === 'ready',
+					available: automationsOnShow(server),
 					automations: server.automations.map((automation) => {
 						const next = nextAutomationRunAt(
 							automation,

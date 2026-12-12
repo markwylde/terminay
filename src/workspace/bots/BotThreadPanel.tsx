@@ -127,7 +127,11 @@ export function BotThreadPanel({
 		followedWidth = useRef<number>(undefined),
 		pinned = useRef(true),
 		// Bumped whenever the panel starts over; late responses are dropped.
-		generation = useRef(0);
+		generation = useRef(0),
+		// The events cursor read so far. A new client for this thread (a
+		// reconnect) catches up from it, keeping the replies, older pages and
+		// scroll on show, rather than starting over (#1063).
+		resumeFrom = useRef<string | undefined>(undefined);
 	const gone = useRef(onRootGone);
 	gone.current = onRootGone;
 	const upsert = useCallback((message: BotMessage) => {
@@ -141,14 +145,16 @@ export function BotThreadPanel({
 		let live = true,
 			busy = false,
 			again = false,
-			cursor: string | undefined;
+			cursor: string | undefined = resumeFrom.current;
 		const view = ++generation.current;
 		const current = () => live && view === generation.current;
-		setReplies(new Map());
-		setOlder(null);
-		setLoading(true);
 		setError(undefined);
-		pinned.current = true;
+		if (cursor === undefined) {
+			setReplies(new Map());
+			setOlder(null);
+			setLoading(true);
+			pinned.current = true;
+		}
 		const refreshRoot = async () => {
 			try {
 				const message = await fullMessage(client, bot.id, rootId);
@@ -176,6 +182,7 @@ export function BotThreadPanel({
 			setReplies(new Map(details.map((m) => [m.id, m])));
 			setOlder(page.nextCursor);
 			cursor = page.eventsCursor;
+			resumeFrom.current = cursor;
 		};
 		const read = async () => {
 			if (busy) {
@@ -196,6 +203,7 @@ export function BotThreadPanel({
 					if (page.gap) {
 						// Start over from the first page.
 						cursor = undefined;
+						resumeFrom.current = undefined;
 						again = true;
 						break;
 					}
@@ -236,6 +244,7 @@ export function BotThreadPanel({
 						}
 					}
 					cursor = page.nextCursor;
+					if (current()) resumeFrom.current = cursor;
 					more = page.hasMore;
 				}
 				if (current()) setLoading(false);

@@ -757,3 +757,106 @@ missed.describe('Missed-run notice', () => {
 		).toHaveCount(1);
 	});
 });
+
+test.describe('Automations across a reconnect', () => {
+	// A recovered connection rebuilds its bounded application bootstrap
+	// (handshake plus workspace subscriptions), which permits 15 seconds.
+	const RECOVERY_TIMEOUT_MS = 20_000;
+
+	test('a reconnect keeps an unsaved new automation and an open Run tab', async ({
+		mainWindow,
+	}, testInfo) => {
+		test.setTimeout(120_000);
+		await openAutomations(mainWindow);
+		await createCommandAutomation(mainWindow, {
+			name: 'Echo before reconnect',
+			command: 'echo automation-e2e-reconnect',
+		});
+		await front(mainWindow)
+			.locator('[data-terminay-automation-run-now]')
+			.click();
+		const detail = front(mainWindow).locator(
+			'[data-terminay-automation-run-detail]',
+		);
+		await expect(
+			detail.locator('[data-terminay-automation-outcome]'),
+		).toHaveAttribute('data-terminay-automation-outcome', 'succeeded', {
+			timeout: 20_000,
+		});
+		const runId = await detail.getAttribute(
+			'data-terminay-automation-run-detail',
+		);
+		if (runId === null) throw new Error('Run detail has no run id');
+		const runChip = mainWindow.locator(
+			`[data-terminay-home-tab^="run:"][data-terminay-home-tab$=":${runId}"]`,
+		);
+		await expect(runChip).toHaveCount(1);
+
+		// A new automation, typed but not saved.
+		await sectionTab(mainWindow, 'automations').click();
+		await front(mainWindow)
+			.locator('[data-terminay-automation-new]')
+			.first()
+			.click();
+		await field(mainWindow, 'name').fill('Nightly backup');
+		await field(mainWindow, 'command').fill('echo backup');
+		await testInfo.attach('draft before reconnect', {
+			body: await mainWindow.screenshot(),
+			contentType: 'image/png',
+		});
+
+		const failure = await mainWindow.evaluate(async () => {
+			if (!window.terminayLocalConnectionFaultTest)
+				throw new Error('Local connection fault test seam is unavailable');
+			return window.terminayLocalConnectionFaultTest.failActiveConnection();
+		});
+		expect(failure.connectionId).toMatch(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/u);
+		await expect
+			.poll(
+				() =>
+					mainWindow.evaluate(
+						() =>
+							(window as Window & { __terminayServerClientState?: string })
+								.__terminayServerClientState,
+					),
+				{ timeout: RECOVERY_TIMEOUT_MS },
+			)
+			.toBe('connected');
+
+		// The draft is still being edited, never swapped for a loading page.
+		await expect(editor(mainWindow)).toBeVisible();
+		await expect(field(mainWindow, 'name')).toHaveValue('Nightly backup');
+		await expect(field(mainWindow, 'command')).toHaveValue('echo backup');
+		// Let the new connection's reads land before looking again.
+		await expect(
+			mainWindow.locator('[data-terminay-automations-unsupported]'),
+		).toHaveCount(0);
+		await mainWindow.waitForTimeout(1_000);
+		await expect(field(mainWindow, 'name')).toHaveValue('Nightly backup');
+		await testInfo.attach('draft after reconnect', {
+			body: await mainWindow.screenshot(),
+			contentType: 'image/png',
+		});
+
+		// The Run tab did not close itself while the runs were re-read.
+		await expect(runChip).toHaveCount(1);
+		await runChip.click();
+		await expect(
+			front(mainWindow).locator(
+				`[data-terminay-automation-run-detail="${runId}"]`,
+			),
+		).toBeVisible();
+		await testInfo.attach('run tab after reconnect', {
+			body: await mainWindow.screenshot(),
+			contentType: 'image/png',
+		});
+
+		// The kept draft saves over the new connection.
+		await mainWindow.locator('[data-terminay-home-tab^="automation-new:"]').click();
+		await expect(field(mainWindow, 'name')).toHaveValue('Nightly backup');
+		await front(mainWindow).locator('[data-terminay-automation-save]').click();
+		await expect(
+			front(mainWindow).locator('[data-terminay-automation-detail]'),
+		).toContainText('Nightly backup');
+	});
+});

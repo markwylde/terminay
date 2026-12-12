@@ -23,7 +23,11 @@ import type {
 	BotSessionSummary,
 	BotUpcomingFiring,
 } from '@terminay/protocol';
-import { useEffect, useRef, useState } from 'react';
+import {
+	type ProjectionController,
+	type PublishProjection,
+	useServerProjections,
+} from '../useServerProjections';
 import { supportsBookmarks } from './bookmarksModel';
 import {
 	type BotEnvironmentSummary,
@@ -244,15 +248,11 @@ function parseAgents(value: unknown): BotAgentOption[] {
 	return agents;
 }
 
-type Controller = Readonly<{
-	applicationClient: TerminayClient;
-	dispose: () => void;
-}>;
-
 function startController(
 	entry: BotConnectionEntry & { applicationClient: TerminayClient },
-	publish: (serverId: string, next: ServerBots | undefined) => void,
-): Controller {
+	publish: PublishProjection<ServerBots>,
+	previous: ServerBots | undefined,
+): ProjectionController {
 	const transport = new TerminayClientFacade(entry.applicationClient);
 	const client = new BotsClient(transport as never);
 	const environment = new BotEnvironmentClient(transport);
@@ -268,7 +268,12 @@ function startController(
 	let orderChangedMeanwhile = false;
 	// The last order the server confirmed, shown again when a refused
 	// reorder cannot re-read the list.
-	let confirmedOrder: readonly string[] = [];
+	// A restart takes the order it carries over only when no reorder was on
+	// its way, so an unconfirmed order is never taken for the server's.
+	let confirmedOrder: readonly string[] =
+		previous === undefined || previous.orderSaving === true
+			? []
+			: previous.bots.map((bot) => bot.id);
 	const loadBot = async (botId: string) => {
 		const now = Date.now();
 		const [profile, sessions, overview, upcoming] = await Promise.allSettled([
@@ -339,11 +344,25 @@ function startController(
 					: current.agents,
 			]);
 			if (reordering === 0) confirmedOrder = bots.map((bot) => bot.id);
+			// What is held for bots this list no longer names goes, including
+			// what a restart carried over from an earlier connection.
+			const listed = new Set(bots.map((bot) => bot.id));
+			const keep = <V>(map: ReadonlyMap<string, V>) =>
+				[...map.keys()].every((botId) => listed.has(botId))
+					? map
+					: new Map([...map].filter(([botId]) => listed.has(botId)));
 			set({
 				revision,
 				// A reorder sent meanwhile is newer than this list; its own event
 				// re-reads the order once it settles.
-				...(reordering > 0 ? {} : { bots }),
+				...(reordering > 0
+					? {}
+					: {
+							bots,
+							sessions: keep(current.sessions),
+							environments: keep(current.environments),
+							upcoming: keep(current.upcoming),
+						}),
 				agents,
 				status: 'ready',
 				error: undefined,
@@ -456,12 +475,17 @@ function startController(
 		environment,
 		transport,
 		status: 'loading',
-		revision: 0,
-		bots: Object.freeze([]),
-		sessions: new Map(),
-		environments: new Map(),
-		upcoming: new Map(),
-		agents: Object.freeze([]),
+		// A restart after a reconnect starts from what was read before, so bot
+		// tabs keep their place until the new connection answers.
+		revision: previous?.revision ?? 0,
+		bots: previous?.bots ?? Object.freeze([]),
+		sessions: previous?.sessions ?? new Map(),
+		environments: previous?.environments ?? new Map(),
+		upcoming: previous?.upcoming ?? new Map(),
+		agents: previous?.agents ?? Object.freeze([]),
+		...(previous?.loadedAt === undefined
+			? {}
+			: { loadedAt: previous.loadedAt }),
 		reportWarning: (warning) => set({ warning }),
 		refresh: () => void loadAll(),
 		refreshBot: (botId: string) => void loadBot(botId),
@@ -547,50 +571,7 @@ function startController(
 export function useServerBots(
 	entries: readonly BotConnectionEntry[],
 ): ReadonlyMap<string, ServerBots> {
-	const [byServer, setByServer] = useState<ReadonlyMap<string, ServerBots>>(
-		() => new Map(),
-	);
-	const controllers = useRef(new Map<string, Controller>());
-
-	useEffect(() => {
-		const publish = (serverId: string, next: ServerBots | undefined) =>
-			setByServer((previous) => {
-				const map = new Map(previous);
-				if (next === undefined) map.delete(serverId);
-				else map.set(serverId, next);
-				return map;
-			});
-		const wanted = new Set<string>();
-		for (const entry of entries) {
-			const { applicationClient } = entry;
-			if (applicationClient === undefined || !supportsBots(entry.capabilities))
-				continue;
-			wanted.add(entry.serverId);
-			const existing = controllers.current.get(entry.serverId);
-			if (existing?.applicationClient === applicationClient) continue;
-			existing?.dispose();
-			controllers.current.set(
-				entry.serverId,
-				startController({ ...entry, applicationClient }, publish),
-			);
-		}
-		for (const [serverId, controller] of controllers.current) {
-			if (wanted.has(serverId)) continue;
-			controller.dispose();
-			controllers.current.delete(serverId);
-			publish(serverId, undefined);
-		}
-	}, [entries]);
-
-	useEffect(() => {
-		const owned = controllers.current;
-		return () => {
-			for (const controller of owned.values()) controller.dispose();
-			owned.clear();
-		};
-	}, []);
-
-	return byServer;
+	return useServerProjections(entries, supportsBots, startController);
 }
 
 export { botEntries } from './botsModel';
