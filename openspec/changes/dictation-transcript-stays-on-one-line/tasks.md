@@ -4,11 +4,11 @@
 
 ## 2. Fix
 
-- [x] 2.1 In `normalizeTranscript` (`packages/server-core/src/aiService/dictation.ts`), map `[\r\v\f\u0085  ]` to `\n` before `stripTerminalControls`, trim before and after removing fences and labels, then replace each `[ \t\n]+` run holding a tab or line feed with one space in a single linear pass. Verified by the 1.1 command passing after rebuilding.
+- [x] 2.1 In `normalizeTranscript` (`packages/server-core/src/aiService/dictation.ts`), map `[\r\v\f\u0085\u2028\u2029]` to `\n` before `stripTerminalControls`, trim before and after removing fences and labels, then replace each `[ \t\n]+` run holding a tab or line feed with one space in a single linear pass. Verified by the 1.1 command passing after rebuilding.
 
 ## 3. Scenario coverage
 
-- [x] 3.1 Extend the dictation tests to cover the remaining delta scenarios: `result.text` without the appended newline; leading and trailing breaks with append-newline off (`"\t\nhello\r\n"` → `"hello"`); a standalone tab and spaces around a break (`"foo\tbar  \n  baz"` → `"foo bar baz"`); `\v`, `\f`, `\u0085`, ` `, ` ` as separators; a whitespace-only reply rejected with `empty_output` and no write for both append-newline settings; a fenced reply starting with a line break; and two plain spaces kept. Verified by the 1.1 command (with a pattern matching the new tests) passing.
+- [x] 3.1 Extend the dictation tests to cover the remaining delta scenarios: `result.text` without the appended newline; leading and trailing breaks with append-newline off (`"\t\nhello\r\n"` → `"hello"`); a standalone tab and spaces around a break (`"foo\tbar  \n  baz"` → `"foo bar baz"`); `\v`, `\f`, `\u0085`, `\u2028`, `\u2029` as separators; a whitespace-only reply rejected with `empty_output` and no write for both append-newline settings; a fenced reply starting with a line break; and two plain spaces kept. Verified by the 1.1 command (with a pattern matching the new tests) passing.
 
 ## 4. Validation
 

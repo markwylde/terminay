@@ -317,7 +317,7 @@ test("dictation transcripts stay on one line for every line break, tab and wrapp
 		["returned transcript has no appended newline", "\n first\rsecond \n", true, "first second", "first second\n"],
 		["leading and trailing breaks", "\t\nhello\r\n", false, "hello", "hello"],
 		["standalone tab and spaces around a break", "foo\tbar  \n  baz", false, "foo bar baz", "foo bar baz"],
-		["vertical tab, form feed and Unicode line breaks", "a\vb\fc\u0085d e f", false, "a b c d e f", "a b c d e f"],
+		["vertical tab, form feed and Unicode line breaks", "a\vb\fc\u0085d\u2028e\u2029f", false, "a b c d e f", "a b c d e f"],
 		["fenced reply starting with a line break", "\n```text\necho one\necho two\n```\n", false, "echo one echo two", "echo one echo two"],
 		["label after a line break", "\r\nTranscript: one\r\ntwo", false, "one two", "one two"],
 		["terminal controls between breaks", "one\n\u001b[31m\ntwo", false, "one two", "one two"],
@@ -330,13 +330,15 @@ test("dictation transcripts stay on one line for every line break, tab and wrapp
 			assert.equal(inserted.at(-1), written);
 		});
 	}
-	await t.test("only line breaks and tabs are an empty transcript", async () => {
+	await t.test("only line breaks, tabs or an empty wrapper are an empty transcript", async () => {
 		const before = inserted.length;
-		for (const appendNewline of [false, true]) {
-			await assert.rejects(
-				dictate("\r\n\t \n \v", appendNewline),
-				(error) => error instanceof AiServiceError && error.code === "empty_output",
-			);
+		for (const text of ["\r\n\t \n\u2028\v", "\u0085\f\u2029 \u0085", "\n```text\n\n```\n", "\nTranscript:\n"]) {
+			for (const appendNewline of [false, true]) {
+				await assert.rejects(
+					dictate(text, appendNewline),
+					(error) => error instanceof AiServiceError && error.code === "empty_output",
+				);
+			}
 		}
 		assert.equal(inserted.length, before);
 	});

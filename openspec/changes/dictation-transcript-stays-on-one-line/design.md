@@ -20,7 +20,7 @@ In-force ADRs: ADR-0011 (security trust-boundary model) treats provider output a
 
 **Collapse in `normalizeTranscript`, on the server.** The boundary is the server's PTY input path (ADR-0011): the transcript is untrusted provider output written as keystrokes into a terminal session. Normalizing on the server, before revalidation and write, covers every client and provider. Normalizing in the client would trust the client to protect the terminal.
 
-**Map every line break to `\n` before stripping controls.** `stripTerminalControls` deletes `\r`, `\v` and `\f`, which would glue words together, and passes `\u0085`, ` ` and ` ` through, which Unicode-aware programs inside the terminal may treat as line breaks. Normalization first replaces `[\r\v\f\u0085  ]` with `\n`, then strips controls.
+**Map every line break to `\n` before stripping controls.** `stripTerminalControls` deletes `\r`, `\v` and `\f`, which would glue words together, and passes `\u0085`, `\u2028` and `\u2029` through, which Unicode-aware programs inside the terminal may treat as line breaks. Normalization first replaces `[\r\v\f\u0085\u2028\u2029]` with `\n`, then strips controls.
 
 **Trim before and after removing wrappers.** The fence and label patterns are anchored to the start, so a reply starting with a line break would keep its opening fence while losing the closing one. Trimming first lets both match; trimming again removes whitespace the wrapper left.
 
