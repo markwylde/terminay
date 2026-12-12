@@ -43,7 +43,7 @@ async function setup(t) {
 	const running = (id) =>
 		until(r.service, 'changed', () => record(id).state === 'running');
 	const mentionRuns = (botId) =>
-		r.sessions.list(botId).filter((s) => s.origin.kind === 'mention');
+		[...r.sessions.each(botId)].filter((s) => s.origin.kind === 'mention');
 	/** Every briefing the fake agents received, parsed. */
 	const briefings = () =>
 		existsSync(input)
@@ -259,7 +259,7 @@ test('a mention grants reading and replying in that one thread only', async (t) 
 		.items.find((m) => m.author === 'bot');
 	assert.equal(stored.authorBotId, s.guest.id);
 	assert.equal(
-		s.sessions.list(s.host.id).length,
+		[...s.sessions.each(s.host.id)].length,
 		2,
 		"a guest post starts nothing in the host's channel",
 	);

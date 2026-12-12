@@ -4,7 +4,7 @@ import {
 	type BotRememberMarker,
 	type BotSessionRecord,
 } from '@terminay/protocol';
-import { boundedMemoryIndex, type BotMemories } from './memories.js';
+import { type BotMemories, boundedMemoryIndex } from './memories.js';
 import type { BotMessageStore } from './messages.js';
 import type { BotSessionStore } from './sessions.js';
 
@@ -264,7 +264,11 @@ export class BotRemember {
 		for (const botId of botIds) {
 			let records: BotSessionRecord[];
 			try {
-				records = this.host.sessions.list(botId, { origin: 'remember' });
+				// An unfinished recording keeps its session unfinished, so it is
+				// held in memory.
+				records = this.host.sessions
+					.unfinished(botId)
+					.filter((r) => r.origin.kind === 'remember');
 			} catch {
 				continue;
 			}

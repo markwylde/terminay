@@ -2631,6 +2631,80 @@ test('Sessions filters and reads diagnostics without conversation continuation',
 	}
 });
 
+test('A long Sessions list loads older pages as it scrolls, without repeating a row', async () => {
+	const many = Array.from({ length: 120 }, (_, n) =>
+		session(`p${String(n).padStart(23, '0')}`, BIRD, {
+			startedAt: NOW - 1_000_000 - n * 1_000,
+		}),
+	);
+	const live = session('live', BIRD, { state: 'running', startedAt: NOW - 1e9 });
+	const page = await configure('sessions', {
+		sessionPages: true,
+		sessions: { [BIRD]: [...many, live] },
+	});
+	try {
+		const rows = page.locator('[data-terminay-bot-session-row]');
+		await page.locator('[data-terminay-bot-session-row="live"]').waitFor();
+		// The active session leads; the first page is one page, not the history.
+		assert.equal(
+			await rows.first().getAttribute('data-terminay-bot-session-row'),
+			'live',
+		);
+		assert.equal(await rows.count(), 50);
+		for (const expected of [100, 121]) {
+			await page.locator('[data-terminay-bot-sessions-more]').scrollIntoViewIfNeeded();
+			await page.waitForFunction(
+				(n) =>
+					document.querySelectorAll('[data-terminay-bot-session-row]').length >=
+					n,
+				expected,
+			);
+		}
+		const ids = await rows.evaluateAll((els) =>
+			els.map((el) => el.getAttribute('data-terminay-bot-session-row')),
+		);
+		assert.equal(ids.length, 121);
+		assert.equal(new Set(ids).size, 121);
+		assert.deepEqual(ids.slice(1), many.map((s) => s.id));
+		// Every row is loaded: nothing more to ask for.
+		assert.equal(await page.locator('[data-terminay-bot-sessions-more]').count(), 0);
+		const reads = await page.evaluate(() =>
+			window.__calls.filter((c) => c.op === 'sessionPage'),
+		);
+		assert.ok(reads.every((c) => c.args[1]?.hideRemember === true));
+		assert.ok(reads.some((c) => c.args[2]?.cursor === '50'));
+		assert.equal(
+			await page.evaluate(() =>
+				window.__calls.some((c) => c.op === 'sessions'),
+			),
+			false,
+		);
+		// A live change re-reads every loaded row, so none is dropped, and the
+		// session that ended moves to its newest-first place: here, last.
+		await page.evaluate(
+			({ bot, rows }) => window.__harness.setSessions(bot, rows),
+			{
+				bot: BIRD,
+				rows: [...many, { ...live, state: 'completed', open: false }],
+			},
+		);
+		await page.waitForFunction(() =>
+			window.__calls.some(
+				(c) => c.op === 'sessionPage' && c.args[2]?.limit === 121,
+			),
+		);
+		await page.waitForFunction(
+			() =>
+				document
+					.querySelectorAll('[data-terminay-bot-session-row]')
+					[120]?.getAttribute('data-terminay-bot-session-row') === 'live',
+		);
+		assert.equal(await rows.count(), 121);
+	} finally {
+		await page.close();
+	}
+});
+
 const PHONE = { width: 390, height: 844 };
 
 /** A bot's Sessions tab on a phone, where the list fills the page. */

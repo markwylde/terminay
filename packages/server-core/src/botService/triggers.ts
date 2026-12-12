@@ -128,6 +128,15 @@ export class BotTriggers {
 	private timeZone?: string;
 	/** Delay before an interrupted polled check is retried once. */
 	sourceRetryDelayMs = 5000;
+	/** One of the bot's sessions by id, without listing any. */
+	private sessionOf(
+		botId: string,
+		id: string | null | undefined,
+	): BotSessionRecord | undefined {
+		if (!id) return undefined;
+		const s = this.service.sessions.find(id);
+		return s?.botId === botId ? s : undefined;
+	}
 	constructor(
 		private service: BotService,
 		private store: BotStore,
@@ -853,17 +862,13 @@ export class BotTriggers {
 							.find((i) => i.sessionId === event.sessionId);
 						if (queued)
 							this.service.queue.cancel(botId, queued.id, WAITING_FOR_YOU);
-						const session = this.service.sessions
-							.list(botId)
-							.find((s) => s.id === event.sessionId);
+						const session = this.sessionOf(botId, event.sessionId);
 						if (!session || queued || session.state === 'queued') {
 							this.skipEvent(botId, trigger, event, WAITING_FOR_YOU, session);
 							continue;
 						}
 					}
-					const existing = this.service.sessions
-						.list(botId)
-						.find((s) => s.id === event.sessionId);
+					const existing = this.sessionOf(botId, event.sessionId);
 					if (
 						existing &&
 						(existing.state !== 'queued' ||
@@ -902,7 +907,7 @@ export class BotTriggers {
 						const prior =
 							waitingOn ??
 							this.service.sessions
-								.list(botId)
+								.active(botId)
 								.find(
 									(s) =>
 										s.id !== event.sessionId &&
@@ -1298,9 +1303,7 @@ export class BotTriggers {
 		for (const e of this.observations
 			.pending(botId)
 			.filter((e) => e.triggerId === id && e.origin === 'trigger')) {
-			const session = this.service.sessions
-				.list(botId)
-				.find((s) => s.id === e.sessionId);
+			const session = this.sessionOf(botId, e.sessionId);
 			if (session && session.state !== 'stopped' && session.state !== 'queued')
 				continue;
 			this.store.putFiring({
@@ -1878,22 +1881,21 @@ export class BotTriggers {
 			}
 			for (const b of bots) {
 				let firings: readonly BotTriggerFiring[];
-				let sessions: readonly BotSessionRecord[];
 				try {
 					firings = this.store
 						.firings(b.id)
 						.filter(
 							(f) => f.sessionId && ['pending', 'running'].includes(f.outcome),
 						);
-					// Listing sessions clones them; only do it when a firing follows one.
-					sessions = firings.length ? this.service.sessions.list(b.id) : [];
 				} catch (error) {
 					failed(b.id, '*', error);
 					continue;
 				}
 				for (const f of firings) {
-					const s = sessions.find((s) => s.id === f.sessionId);
-					if (!s) continue;
+					const s = f.sessionId
+						? this.service.sessions.find(f.sessionId)
+						: undefined;
+					if (!s || s.botId !== b.id) continue;
 					const outcome =
 						s.firing === 'skipped'
 							? 'skipped'

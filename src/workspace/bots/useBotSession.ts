@@ -7,11 +7,11 @@
  * more read after it.
  */
 
-import type { BotSession, BotSessionRecord } from '@terminay/protocol';
+import type { BotSession, BotSessionSummary } from '@terminay/protocol';
 import { useEffect, useRef, useState } from 'react';
 import { refusalText, type ServerBots } from './useServerBots';
 
-export function sessionRevisionKey(record: BotSessionRecord): string {
+export function sessionRevisionKey(record: BotSessionSummary): string {
 	return [
 		record.transcriptBytes,
 		record.segments,
@@ -25,7 +25,7 @@ export function sessionRevisionKey(record: BotSessionRecord): string {
 export function useBotSession(
 	server: ServerBots,
 	botId: string,
-	record: BotSessionRecord | undefined,
+	record: BotSessionSummary | undefined,
 ): Readonly<{ session: BotSession | undefined; error: string | undefined }> {
 	const [session, setSession] = useState<BotSession>();
 	const [error, setError] = useState<string>();

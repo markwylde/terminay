@@ -9,7 +9,7 @@ import {
 	STATUSES,
 	StatusDot,
 } from '@terminay/design-system';
-import type { BotProfile, BotSessionRecord } from '@terminay/protocol';
+import type { BotProfile, BotSessionSummary } from '@terminay/protocol';
 import {
 	Bookmark,
 	Brain,
@@ -51,7 +51,7 @@ export function BotContextRail({
 	bookmarks?: number;
 	server: ServerBots;
 	bot: BotProfile;
-	sessions: readonly BotSessionRecord[];
+	sessions: readonly BotSessionSummary[];
 	environment: string;
 	visible: boolean;
 	onConfigure: (tab: BotConfigTab, sub?: BotEnvironmentSubTab) => void;

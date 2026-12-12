@@ -15,8 +15,8 @@ import type {
 } from '@terminay/client-core';
 import type {
 	BotProfile,
-	BotSessionRecord,
 	BotSessionState,
+	BotSessionSummary,
 } from '@terminay/protocol';
 import type {
 	BotActivity,
@@ -397,7 +397,7 @@ export function needsYouWorkflows(workflows: readonly HomeWorkflowItem[]): {
 	return { needsInput, failed };
 }
 
-function waitsOnUser(session: BotSessionRecord): boolean {
+function waitsOnUser(session: BotSessionSummary): boolean {
 	return session.state === 'needs-you' || session.permission !== null;
 }
 

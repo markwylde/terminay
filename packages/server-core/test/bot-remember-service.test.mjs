@@ -95,7 +95,7 @@ async function setup(
 }
 const service = (r) => r.state.service;
 const rememberSessions = (r) =>
-	r.state.sessions.list(r.bot.id, { origin: 'remember' });
+	[...r.state.sessions.each(r.bot.id, { origin: 'remember' })];
 /** Every execution, remember included, has finished and recorded. */
 async function quiet(r) {
 	const s = service(r);

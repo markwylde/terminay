@@ -224,11 +224,11 @@ test('restart marks accepted but undispatched messages failed without replaying 
 		null,
 		'pending-crash',
 	);
-	const count = r.sessions.list(r.bot.id).length;
+	const count = [...r.sessions.each(r.bot.id)].length;
 	await r.service.reconcile();
 	const restored = r.service.messages.get(r.bot.id, pending.id);
 	assert.equal(restored.dispatch.state, 'failed');
-	assert.equal(r.sessions.list(r.bot.id).length, count);
+	assert.equal([...r.sessions.each(r.bot.id)].length, count);
 	const retry = await r.service.postUserMessage(
 		r.bot.id,
 		'Pending action',
@@ -595,7 +595,7 @@ test('stopped background work is failed, not completed, and posts one notice', a
 	assert.match(record.reason, /stopped its background work/);
 	assert.equal(notices(r, sent.sessionId).length, 1);
 	assert.equal(
-		r.sessions.list(r.bot.id).some((s) => s.origin.kind === 'failure'),
+		[...r.sessions.each(r.bot.id)].some((s) => s.origin.kind === 'failure'),
 		false,
 	);
 });
@@ -603,7 +603,7 @@ test('stopped background work wakes failure follow-up and still posts its notice
 	const r = await setup(t);
 	const sent = await r.service.send(r.bot.id, 'background-stopped');
 	await until(r.service, 'changed', () =>
-		r.sessions.list(r.bot.id).some((s) => s.origin.kind === 'failure'),
+		[...r.sessions.each(r.bot.id)].some((s) => s.origin.kind === 'failure'),
 	);
 	assert.equal(r.sessions.get(sent.sessionId).state, 'failed');
 	assert.equal(notices(r, sent.sessionId).length, 1);
@@ -623,7 +623,7 @@ test('a check-in runs beside a held session and names it', async (t) => {
 	);
 	r.service.checkIns.fire(watched.id, watched.dispatchedAt + 15 * 60_000);
 	const find = () =>
-		r.sessions.list(r.bot.id).find((s) => s.origin.kind === 'check-in');
+		[...r.sessions.each(r.bot.id)].find((s) => s.origin.kind === 'check-in');
 	await until(r.service, 'changed', () =>
 		find() ? r.sessions.get(find().id).updates.length > 0 : false,
 	);
@@ -719,7 +719,7 @@ test('the notice is posted for failure and check-in origins, which start no foll
 		assert.equal(notices(r, sent.sessionId).length, 1);
 	}
 	assert.equal(
-		r.sessions.list(r.bot.id).filter((s) => s.origin.kind === 'failure').length,
+		[...r.sessions.each(r.bot.id)].filter((s) => s.origin.kind === 'failure').length,
 		1,
 	);
 });

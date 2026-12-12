@@ -26,6 +26,12 @@ export const snapshot = {
 	context: '',
 };
 const unstamped = ({ receivedAt: _, ...rest }) => rest;
+/** Sessions written straight to disk, as an earlier server version left
+ * them: the next store builds its index from the directories. */
+function forgetIndex(root) {
+	for (const suffix of ['', '-wal', '-shm'])
+		rmSync(join(root, `index.sqlite${suffix}`), { force: true });
+}
 function setup(t, now) {
 	const root = mkdtempSync(join(tmpdir(), 'bots-sessions-'));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -127,19 +133,20 @@ test('5.5 retention keeps newest 200 or all from last 30 days, whichever is more
 		ids.push(id);
 	}
 	now = 202;
+	forgetIndex(root);
 	const store = new BotSessionStore(root, undefined, () => now);
-	assert.equal(store.list(botId).length, 202, 'recent sessions exceed the 200-session floor');
+	assert.equal([...store.each(botId)].length, 202, 'recent sessions exceed the 200-session floor');
 	store.retain(botId);
-	assert.equal(store.list(botId).length, 202, 'all sessions from the last 30 days survive');
+	assert.equal([...store.each(botId)].length, 202, 'all sessions from the last 30 days survive');
 	now = 31 * 24 * 60 * 60_000;
 	const fresh = store.create(botId, { kind: 'chat' }, snapshot);
 	store.patch(fresh.id, { open: false, state: 'completed' });
 	store.retain(botId);
-	assert.equal(store.list(botId).length, 200);
+	assert.equal([...store.each(botId)].length, 200);
 	for (const id of ids.slice(0, 3)) assert.throws(() => store.get(id));
-	assert.deepEqual(new Set(store.list(botId).map((record) => record.id)), new Set([...ids.slice(3), fresh.id]));
+	assert.deepEqual(new Set([...store.each(botId)].map((record) => record.id)), new Set([...ids.slice(3), fresh.id]));
 	assert.ok(store.get(fresh.id));
-	assert.equal(new BotSessionStore(root).list(botId).length, 200);
+	assert.equal([...new BotSessionStore(root).each(botId)].length, 200);
 });
 
 test('opaque trigger attachment metadata survives session persistence', (t) => {
@@ -239,9 +246,17 @@ test('transcript search ignores the top-level admission time only', (t) => {
 		toolCallId: 't1',
 		rawInput: { receivedAt: 'nested-987654' },
 	});
-	assert.deepEqual(store.list(botId, { search: '123456' }), []);
-	assert.equal(store.list(botId, { search: 'deploy the' }).length, 1);
-	assert.equal(store.list(botId, { search: 'nested-987654' }).length, 1);
+	const found = (search) => store.page(botId, { search }, 50).sessions;
+	// Active: searched in memory, uncommitted updates included.
+	assert.deepEqual(found('123456'), []);
+	assert.equal(found('deploy the').length, 1);
+	assert.equal(found('nested-987654').length, 1);
+	// Ended: searched through the index.
+	store.patch(s.id, { state: 'completed', endedAt: 1_764_000_123_456 });
+	assert.deepEqual(found('123456'), []);
+	assert.equal(found('deploy the').length, 1);
+	assert.equal(found('DEPLOY THE').length, 1);
+	assert.equal(found('nested-987654').length, 1);
 });
 
 test('a remember origin and its recording marker load; malformed ones are refused', () => {
@@ -344,6 +359,7 @@ function seedRecords(root, template, specs) {
 		);
 		ids.push(id);
 	}
+	forgetIndex(root);
 	return ids;
 }
 const DAY = 24 * 60 * 60_000;
@@ -371,7 +387,7 @@ test('remember sessions are retained under their own bound and never crowd out c
 	);
 	const store = new BotSessionStore(root, undefined, () => now);
 	store.retain(botId);
-	const kept = new Set(store.list(botId).map((r) => r.id));
+	const kept = new Set([...store.each(botId)].map((r) => r.id));
 	assert.equal(kept.size, 600);
 	assert.ok(recent.every((id) => kept.has(id)), 'the 300 recent chat sessions are kept');
 	assert.ok(old.every((id) => !kept.has(id)), 'the 200 old chat sessions are removed');
@@ -390,7 +406,7 @@ test('when every remember session is older than 7 days the newest 50 are kept', 
 	);
 	const store = new BotSessionStore(root, undefined, () => now);
 	store.retain(botId);
-	const kept = new Set(store.list(botId).map((r) => r.id));
+	const kept = new Set([...store.each(botId)].map((r) => r.id));
 	assert.equal(kept.size, 50);
 	assert.ok(ids.slice(0, 10).every((id) => !kept.has(id)), 'the 10 oldest are removed');
 	assert.ok(ids.slice(10).every((id) => kept.has(id)));

@@ -29,6 +29,7 @@ export * from './queue.js';
 export * from './remember.js';
 export * from './rfb.js';
 export * from './service.js';
+export * from './sessionIndex.js';
 export * from './sessions.js';
 export * from './shell.js';
 export * from './signIn.js';

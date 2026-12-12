@@ -20,7 +20,7 @@ import {
 import type {
 	BotAgent,
 	BotProfile,
-	BotSessionRecord,
+	BotSessionSummary,
 	BotUpcomingFiring,
 } from '@terminay/protocol';
 import { useEffect, useRef, useState } from 'react';
@@ -30,6 +30,7 @@ import {
 	botAgentRemember,
 	retainRecentSessions,
 } from './botsModel';
+import { readRecentSessions, supportsSessionPages } from './sessionPages';
 
 export type BotConnectionEntry = Readonly<{
 	serverId: string;
@@ -85,6 +86,9 @@ export type ServerBots = Readonly<{
 	/** Whether the server keeps bookmarks of bot messages
 	 * (`bots.bookmarks.v1`). Without it, no bookmark controls are offered. */
 	bookmarksSupported?: boolean;
+	/** Whether the server pages a bot's sessions (`bots.sessions.page.v1`).
+	 * Without it, a list is read whole, as one page. */
+	sessionPagesSupported?: boolean;
 	/**
 	 * Show the bots in this order at once and save it on the server. Rejects
 	 * when the server refuses, after the server's order is shown again.
@@ -106,7 +110,7 @@ export type ServerBots = Readonly<{
 	revision: number;
 	bots: readonly BotProfile[];
 	/** Newest first, per bot id. */
-	sessions: ReadonlyMap<string, readonly BotSessionRecord[]>;
+	sessions: ReadonlyMap<string, readonly BotSessionSummary[]>;
 	environments: ReadonlyMap<string, BotEnvironmentSummary>;
 	/** The next few trigger firings per bot id, soonest first. */
 	upcoming: ReadonlyMap<string, readonly BotUpcomingFiring[]>;
@@ -269,7 +273,12 @@ function startController(
 		const now = Date.now();
 		const [profile, sessions, overview, upcoming] = await Promise.allSettled([
 			client.get(botId),
-			client.sessions(botId),
+			readRecentSessions(
+				client,
+				supportsSessionPages(entry.capabilities),
+				botId,
+				RECENT_SESSIONS,
+			),
 			environment.state(botId),
 			client.upcomingTriggers(botId, now, now + UPCOMING_WINDOW_MS, {
 				limit: UPCOMING_COUNT,
@@ -440,6 +449,7 @@ function startController(
 		messageSearchSupported:
 			entry.capabilities?.includes('bots.messages.search.v1') === true,
 		bookmarksSupported: supportsBookmarks(entry.capabilities),
+		sessionPagesSupported: supportsSessionPages(entry.capabilities),
 		reorder,
 		label: entry.label,
 		client,
