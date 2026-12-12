@@ -69,7 +69,6 @@ test('terminal hydration stays in tab chrome and leaves a blank xterm surface', 
 	assert.doesNotMatch(terminalPanel, /terminal-panel-loading__logo/u);
 });
 
-// @covers terminal-workspace: Hydration presentation for an inactive tab
 test('a hydrating terminal shows a tab loader and an undecorated empty body', async (t) => {
 	const directory = await mkdtemp(join(process.cwd(), '.terminal-hydration-presentation-'));
 	t.after(() => rm(directory, { recursive: true, force: true }));
