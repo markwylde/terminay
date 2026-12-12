@@ -167,7 +167,7 @@ test('two browsers see a real server desktop and can transfer control', async ({
 		).toBeEnabled();
 	} finally {
 		await Promise.all([controller.close(), viewer.close()]);
-		await fixture.close();
+		await fixture?.close();
 	}
 });
 
@@ -184,6 +184,6 @@ test('a recreated server container needs desktop setup again', async ({
 			}),
 		).toBeVisible();
 	} finally {
-		await fixture.close();
+		await fixture?.close();
 	}
 });

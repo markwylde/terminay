@@ -20,7 +20,7 @@ test.beforeAll(async () => {
 	fixture = await startSharedWebShellFixture({ pages: ['/e2e/fixtures/settings-dictation-install.html'] });
 });
 test.afterAll(async () => {
-	await fixture.close();
+	await fixture?.close();
 });
 
 type Harness = {

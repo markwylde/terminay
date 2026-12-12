@@ -14,7 +14,7 @@ test.beforeAll(async () => {
 	fixture = await startSharedWebShellFixture({ pages: ['/e2e/fixtures/shared-production-routes.html'] });
 });
 test.afterAll(async () => {
-	await fixture.close();
+	await fixture?.close();
 });
 
 test('locally emulated touch-mobile Chromium saves and resets terminal settings', async ({

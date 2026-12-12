@@ -17,7 +17,7 @@ test.beforeAll(async () => {
 	fixture = await startSharedWebShellFixture({ pages: ['/e2e/fixtures/server-desktop.html'] });
 });
 test.afterAll(async () => {
-	await fixture.close();
+	await fixture?.close();
 });
 
 test('in a browser client Show desktop toggles its dropdown, and it reopens on setup in progress', async ({

@@ -50,7 +50,7 @@ test('a fresh fixture is ready before its first navigation', {
 				`modules compiled during the first load of ${fixturePage}`,
 			).toEqual([]);
 		} finally {
-			await fixture.close();
+			await fixture?.close();
 		}
 	}
 });

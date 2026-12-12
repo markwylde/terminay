@@ -508,7 +508,13 @@ else if (options.command === 'mcp') {
 					? undefined
 					: createServerHealthServer({
 							port: options.healthPort,
-							health: () => runtime!.health(),
+							// Ready, here as in the startup line, only once every
+							// exposed mode is registered: a probe that passes can
+							// ask for the pairing URL at once.
+							health: () => {
+								const health = runtime!.health();
+								return { ...health, ready: health.ready && protocolReady };
+							},
 							...(options.healthHost === undefined
 								? {}
 								: { host: options.healthHost }),
