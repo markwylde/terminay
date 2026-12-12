@@ -48,6 +48,12 @@ test('bots facade validates fetched records and sends profiles and memory edits 
 	await client.writeMemory(profile.id, 'note.md', 'x'.repeat(100000));
 	assert.equal(calls[1][0], op.writeMemory);
 	assert.equal(calls[1][2].byteLength, 100000);
+	assert.deepEqual(calls[1][1], { botId: profile.id, path: 'note.md' });
+	// A create says so in the command data; its command options pass through.
+	const signal = new AbortController().signal;
+	await client.writeMemory(profile.id, 'new.md', '# New', { create: true, signal });
+	assert.deepEqual(calls[2][1], { botId: profile.id, path: 'new.md', create: true });
+	assert.deepEqual(calls[2][3], { signal });
 });
 test('bots facade rejects malformed page metadata and content-bearing invalidations', async () => {
 	const wire = transport(profile);

@@ -439,3 +439,90 @@ test('the environment note tells the agent it has passwordless sudo in its own c
 	assert.match(first, /passwordless sudo/);
 	assert.match(first, /sudo apt-get install/);
 });
+
+test('a create-only write refuses an existing memory or index and leaves it unchanged; a new one is created and indexed (#1062)', async (t) => {
+	const { bot, helper, memories } = setup(t);
+	helper.files.set('MEMORY.md', { text: '- [Deploy notes](deploy-notes.md)\n', at: 1 });
+	helper.files.set('deploy-notes.md', { text: '# Deploy notes\n\nDeploy on Fridays.\n', at: 2 });
+	let changed = 0;
+	const close = await memories.watch(bot.id, () => changed++);
+	t.after(close);
+	await assert.rejects(
+		memories.write(bot.id, 'deploy-notes.md', '# Deploy notes\n\nNever deploy.\n', { create: true }),
+		(error) =>
+			error.code === 'conflict' &&
+			error.reason === 'memory-exists' &&
+			/A memory named deploy-notes\.md already exists/.test(error.message),
+	);
+	assert.equal(
+		helper.files.get('deploy-notes.md').text,
+		'# Deploy notes\n\nDeploy on Fridays.\n',
+	);
+	await assert.rejects(
+		memories.write(bot.id, 'MEMORY.md', '', { create: true }),
+		(error) => error.code === 'conflict',
+	);
+	assert.equal(index(helper), '- [Deploy notes](deploy-notes.md)\n');
+	assert.equal(changed, 0);
+	assert.deepEqual(helper.writes, []);
+	// Any text up to 1 MiB, with no final line break and past the helper's
+	// 64 KiB exclusive-create limit, is created whole and indexed.
+	const big = `# Deploy checklist\n\n${'x'.repeat(100 * 1024)}`;
+	await memories.write(bot.id, 'deploy-checklist.md', big, { create: true });
+	assert.equal(helper.files.get('deploy-checklist.md').text, big);
+	assert.equal(
+		index(helper),
+		'- [Deploy notes](deploy-notes.md)\n- [Deploy checklist](deploy-checklist.md)\n',
+	);
+	assert.deepEqual(helper.writes, ['memories/deploy-checklist.md']);
+	// Without the flag, saving an existing memory writes it in place.
+	await memories.write(bot.id, 'deploy-notes.md', '# Deploy notes\n\nTuesdays.\n');
+	assert.equal(helper.files.get('deploy-notes.md').text, '# Deploy notes\n\nTuesdays.\n');
+});
+
+test('a create whose text cannot be written removes the name it claimed (#1062)', async (t) => {
+	const { bot, helper, memories } = setup(t);
+	const acquire = helper.acquire.bind(helper);
+	helper.acquire = async (id) => ({
+		...(await acquire(id)),
+		writeText: async () => {
+			throw new Error('disk full');
+		},
+	});
+	await assert.rejects(
+		memories.write(bot.id, 'fresh.md', '# Fresh', { create: true }),
+		/disk full/,
+	);
+	assert.ok(!helper.files.has('fresh.md'));
+	assert.equal(index(helper), undefined);
+});
+
+test('reconciliation never indexes a created memory before its text is written (#1062)', async (t) => {
+	const { bot, helper, memories } = setup(t);
+	const acquire = helper.acquire.bind(helper);
+	let reconciling;
+	helper.acquire = async (id) => {
+		const files = await acquire(id);
+		return {
+			...files,
+			async createText(path, text) {
+				const created = await files.createText(path, text);
+				// An execution's preparation reconciles while the claim is empty.
+				if (path === 'memories/c.md') reconciling = memories.reconcileIndex(bot.id);
+				return created;
+			},
+			async writeText(path, contents) {
+				await new Promise((resolve) => setTimeout(resolve, 20));
+				return files.writeText(path, contents);
+			},
+		};
+	};
+	await memories.write(
+		bot.id,
+		'c.md',
+		'---\nname: Cee\ndescription: the third\n---\n',
+		{ create: true },
+	);
+	await reconciling;
+	assert.equal(index(helper), '- [Cee](c.md): the third\n');
+});

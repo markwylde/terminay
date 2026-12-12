@@ -381,6 +381,11 @@ export interface BotMemory {
 }
 /** The memory index file in a bot's memories directory. */
 export const BOT_MEMORY_INDEX = 'MEMORY.md';
+/**
+ * `details.reason` of the `conflict` that refuses a memory create because a
+ * file of that name exists in the bot's `memories` directory.
+ */
+export const BOT_MEMORY_EXISTS = 'memory-exists';
 /** How much of the index reaches a session: Claude Code's native load limit. */
 export const BOT_MEMORY_INDEX_LIMITS = Object.freeze({
 	lines: 200,

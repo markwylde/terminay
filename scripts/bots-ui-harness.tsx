@@ -828,7 +828,20 @@ const client = {
 			? '- [Deploy notes](deploy-notes.md): how we deploy\n- When deploying: use canaries.\n'
 			: '# Deploy notes\n\nUse blue/green.',
 	),
-	writeMemory: record('writeMemory'),
+	// A file the tab has not listed is refused as the server's exclusive create
+	// would; another conflict (the engine busy) is not about the name.
+	writeMemory: record('writeMemory', (_botId, path) => {
+		if (path === 'written-meanwhile.md')
+			throw Object.assign(new Error('A memory named written-meanwhile.md already exists'), {
+				code: 'conflict',
+				details: { reason: 'memory-exists' },
+			});
+		if (path === 'engine-busy.md')
+			throw Object.assign(new Error('The container engine is busy with this bot.'), {
+				code: 'conflict',
+				details: { reason: 'conflict' },
+			});
+	}),
 	pinMemory: record('pinMemory'),
 	deleteMemory: record('deleteMemory'),
 	watchMemories: record('watchMemories', () => async () => {}),

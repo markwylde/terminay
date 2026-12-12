@@ -688,15 +688,19 @@ export class BotsClient {
 		if (typeof r !== 'string') throw new TypeError('invalid memory');
 		return r;
 	}
+	/**
+	 * Writes a memory. With `create`, the server refuses with `conflict` when
+	 * a file of that name exists, and changes nothing.
+	 */
 	async writeMemory(
 		botId: string,
 		path: string,
 		contents: string,
-		options: CommandOptions = {},
+		{ create, ...options }: CommandOptions & { readonly create?: boolean } = {},
 	): Promise<void> {
 		await this.transport.commandWithBody(
 			op.writeMemory,
-			{ botId, path },
+			create === true ? { botId, path, create } : { botId, path },
 			new TextEncoder().encode(contents),
 			options,
 		);

@@ -35,8 +35,11 @@ import {
 
 export class BotError extends Error {
 	readonly code: string;
-	constructor(code: string, message: string) {
+	/** A finer reason than `code` for a client to act on, sent as `details.reason`. */
+	readonly reason?: string;
+	constructor(code: string, message: string, reason?: string) {
 		super(message);
+		if (reason !== undefined) this.reason = reason;
 		this.code =
 			code === 'busy' ? 'resource' : code === 'timeout' ? 'deadline' : code;
 	}
