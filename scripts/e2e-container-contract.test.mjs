@@ -208,7 +208,9 @@ test("trusted Gitea builds use the signed internal Turborepo cache without bakin
   assert.match(dockerfile, /^# syntax=docker\/dockerfile:1\.7$/mu);
   assert.match(dockerfile, /--mount=type=secret,id=turbo_token,required=false/u);
   assert.match(dockerfile, /--mount=type=secret,id=turbo_signature_key,required=false/u);
-  assert.match(dockerfile, /npm run build:app/u);
+  assert.match(dockerfile, /npm run build:application-graph/u);
+  assert.match(dockerfile, /--alongside=build:production-bundles/u);
+  assert.match(dockerfile, /npm run build:server-postcompile/u);
 });
 
 /**
@@ -368,9 +370,14 @@ test("the base image key ignores npm scripts an install never runs", async () =>
 
 test("the per-commit image ships a committed browser-fixture dependency cache", async () => {
   const dockerfile = await text("Dockerfile.e2e");
-  const buildAt = dockerfile.indexOf("npm run build:app");
-  const prebundleAt = dockerfile.indexOf("node --experimental-strip-types scripts/prebundle-e2e-vite-deps.mjs --cached");
-  assert.ok(buildAt !== -1 && prebundleAt > buildAt, "the Vite dependency cache is built after the application");
+  // build:app is the application graph, the production bundles and the
+  // post-compile; the image runs the optimizer in the bundles' Turbo run.
+  const graphAt = dockerfile.indexOf("npm run build:application-graph");
+  const prebundleAt = dockerfile.indexOf("node --experimental-strip-types scripts/prebundle-e2e-vite-deps.mjs --cached --alongside=build:production-bundles");
+  const postcompileAt = dockerfile.indexOf("npm run build:server-postcompile");
+  assert.ok(graphAt !== -1 && prebundleAt > graphAt && postcompileAt > prebundleAt, "the optimizer runs beside the production bundles, after the workspaces it imports");
+  const manifest = JSON.parse(await text("package.json"));
+  assert.equal(manifest.scripts["build:app"], "npm run build:application-graph && turbo run build:production-bundles && npm run build:server-postcompile");
   const script = await text("scripts/prebundle-e2e-vite-deps.mjs");
   assert.match(script, /prebundleSharedWebShellDependencies/u);
 });
@@ -390,9 +397,10 @@ test("E2E shards split by test and report per-test timings without changing the 
   assert.match(runner, /spawn\('xvfb-run', \['--auto-servernum', 'npx', 'playwright', 'test', \.\.\.args\]/u);
   assert.match(runner, /--test-list=/u);
   assert.match(runner, /e2e-duration-snapshot\.json/u);
-  const image = await text("Dockerfile.e2e");
-  const realListingCheck = image.indexOf("node --test --test-force-exit --test-timeout=120000 scripts/e2e-real-shard-list.test.mjs");
-  assert.ok(realListingCheck > image.indexOf("npm run build:app"), "actual shard selection is checked after its workspace imports are built");
+  // Actual shard selection is checked in the E2E image, whose workspace
+  // imports are built, by the browser script-test job.
+  const scripts = JSON.parse(await text("package.json")).scripts;
+  assert.match(scripts["test:scripts:browser"], /scripts\/e2e-real-shard-list\.test\.mjs/u);
   // A deal that cannot be computed falls back to Playwright's own sharding.
   assert.match(runner, /Playwright will shard it instead/u);
   assert.match(entrypoint, /node scripts\/summarize-e2e-timings\.mjs test-results\/e2e-timings\.json \|\| true/u);

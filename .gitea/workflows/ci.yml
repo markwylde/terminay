@@ -125,6 +125,7 @@ jobs:
             scripts/spec-coverage.test.mjs
 
       - name: Check every requirement names its tests or is a listed gap
+        shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
         run: node scripts/spec-coverage.mjs
 
   e2e-image:

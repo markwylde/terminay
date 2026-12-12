@@ -255,7 +255,23 @@
     },
     "//#prebundle:e2e-vite": {
       "dependsOn": [
-        "//#build:production-bundles"
+        "@terminay/client-core#build",
+        "@terminay/cron#build",
+        "@terminay/desktop#build",
+        "@terminay/extension-api#build",
+        "@terminay/protocol#build",
+        "@terminay/protocol-conformance#build",
+        "@terminay/remote-desktop#build",
+        "@terminay/design-system#build",
+        "@terminay/responsive-ui#build",
+        "@terminay/server#build",
+        "@terminay/server-core#build",
+        "@terminay/ui-bundle#build",
+        "@terminay/web#build",
+        "terminay-builtin-agents#compile",
+        "terminay-language-typescript#compile",
+        "terminay-gitea#compile",
+        "terminay-github#compile"
       ],
       "inputs": [
         "scripts/prebundle-e2e-vite-deps.mjs",
