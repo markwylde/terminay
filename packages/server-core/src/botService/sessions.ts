@@ -545,15 +545,17 @@ export class BotSessionStore extends EventEmitter {
 			if (record) found.push({ id: record.id, startedAt: record.startedAt });
 		}
 		found.sort((a, b) => a.startedAt - b.startedAt || (a.id < b.id ? -1 : 1));
-		console.info(
-			`[terminay] indexing ${found.length} bot sessions in ${this.root}`,
-		);
+		// stderr: stdout carries the standalone server's readiness line.
+		if (found.length > 0)
+			console.error(
+				`[terminay] indexing ${found.length} bot sessions in ${this.root}`,
+			);
 		for (const { id } of found) {
 			const files = this.readFiles(id);
 			if (files) this.index.reindex(files.record, files.segments, true);
 		}
 		this.index.markBuilt();
-		console.info('[terminay] bot session index built');
+		if (found.length > 0) console.error('[terminay] bot session index built');
 	}
 	private readRecord(id: string): BotSessionRecord | undefined {
 		const record = loadCanonicalStateSync(
