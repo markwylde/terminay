@@ -923,17 +923,33 @@ export class BotMessageStore extends EventEmitter {
 			if (root) this.change(next, 'message.thread', root.id, root.revision);
 		}
 		this.save(botId, next);
-		if (body === null)
-			for (const asset of [previous, ...gone].flatMap((r) => r.attachments))
-				if (
-					!this.latest(next).some((row) =>
-						row.attachments.some((a) => a.id === asset.id),
-					)
-				)
-					rmSync(join(this.directory(botId), 'attachments', asset.id), {
-						force: true,
-					});
+		if (body === null) this.release(botId, [previous, ...gone]);
 		return body === null ? null : this.get(botId, messageId);
+	}
+	/**
+	 * Remove the deleted rows' files that nothing still holds. Identical bytes
+	 * share one file, so a remaining row or a valid staged upload keeps it.
+	 * Staging is read, not swept: expired entries stay for the next prune.
+	 */
+	private release(botId: string, deleted: readonly Row[]): void {
+		const released = new Set(
+			deleted.flatMap((r) => r.attachments).map((a) => a.id),
+		);
+		if (!released.size) return;
+		const now = this.now();
+		const used = new Set([
+			...this.latest(this.state(botId))
+				.flatMap((r) => r.attachments)
+				.map((a) => a.id),
+			...[...(this.staging.get(botId)?.values() ?? [])]
+				.filter((s) => s.expiresAt > now)
+				.map((s) => s.asset.id),
+		]);
+		for (const id of released)
+			if (!used.has(id))
+				rmSync(join(this.directory(botId), 'attachments', id), {
+					force: true,
+				});
 	}
 	setDispatch(
 		botId: string,

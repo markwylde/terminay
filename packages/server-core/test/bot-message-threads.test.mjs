@@ -252,3 +252,15 @@ test('a recorded Terminay action is never a thread root and stays out of threads
 	);
 	assert.equal(store.get(bot, root.id).thread.replyCount, 1);
 });
+
+test('deleting a root keeps a reply attachment that is staged again', (t) => {
+	const { store } = setup(t);
+	const bytes = Buffer.from('89504e470d0a1a0a02', 'hex');
+	const m = store.post(bot, 'user', 'M', null, 'm');
+	const { token: first } = store.stage(bot, 'r.png', bytes);
+	store.post(bot, 'user', 'R', null, 'r', [], [first], m.id);
+	const { token: again } = store.stage(bot, 'r-again.png', bytes);
+	store.edit(bot, m.id, 1, null);
+	const reposted = store.post(bot, 'user', '', null, 'again', [], [again]);
+	assert.deepEqual(store.attachment(bot, reposted.attachments[0].id).bytes, bytes);
+});

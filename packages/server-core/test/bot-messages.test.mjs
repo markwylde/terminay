@@ -230,3 +230,24 @@ test('hasPost sees an execution\'s own posts, deleted ones too, and not its acti
 	store.edit(bot, post.id, 1, null);
 	assert.equal(store.hasPost(bot, exec), true, 'a deleted post still counts');
 });
+test('an expired re-stage does not hold a deleted message attachment',t=>{
+ const {root,clock,store}=clocked(t);const first=store.stage(bot,'a.png',png(5));const m=store.post(bot,'user','',null,'m',[],[first.token]);const again=store.stage(bot,'a2.png',png(5));
+ clock.now+=15*60*1000+1;store.edit(bot,m.id,1,null);
+ assert.deepEqual(readdirSync(join(root,bot,'attachments')),[],'the file is removed');
+ assert.throws(()=>store.post(bot,'user','',null,'late',[],[again.token]),/no longer available/);
+});
+test('deleting a message leaves unrelated expired staging for the next post to discard',t=>{
+ const {root,clock,store}=clocked(t);const kept=store.stage(bot,'k.png',png(6));const m=store.post(bot,'user','',null,'m',[],[kept.token]);store.stage(bot,'stale.png',png(8));
+ clock.now+=15*60*1000+1;store.edit(bot,m.id,1,null);
+ assert.equal(readdirSync(join(root,bot,'attachments')).length,1,'delete leaves the expired staged file');
+ store.post(bot,'user','text only',null,'tick');
+ assert.deepEqual(readdirSync(join(root,bot,'attachments')),[],'the next post discards it');
+});
+test('one delete keeps a re-staged file and removes an unreferenced one',t=>{
+ const {root,store}=clocked(t);const zip=Buffer.from('504b0304zip-bytes','latin1');
+ const a=store.stage(bot,'logs.zip',zip),b=store.stage(bot,'gone.png',png(4));const m=store.post(bot,'user','',null,'m',[],[a.token,b.token]);
+ const [kept,gone]=m.attachments;assert.equal(kept.mime,'application/octet-stream');const again=store.stage(bot,'logs-again.zip',zip);
+ store.edit(bot,m.id,1,null);
+ assert.deepEqual(readdirSync(join(root,bot,'attachments')),[kept.id],`${gone.id} is removed`);
+ const reposted=store.post(bot,'user','',null,'again',[],[again.token]);assert.deepEqual(Buffer.from(store.attachment(bot,reposted.attachments[0].id).bytes),zip);
+});
