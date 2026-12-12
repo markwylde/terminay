@@ -54,6 +54,9 @@ timed_prune dangling-images docker image prune --force
 # image download hundreds of megabytes of apt packages in one layer; wiping the
 # cache after every job made each run fetch them again over the internet. The
 # cap matches the runner fleet's scheduled prune (gitea-runner-docker-prune).
+# What the daemon holds before the build cache is trimmed: when a cold image
+# build costs minutes, this says whether the cache cap evicted its layers.
+docker system df 2>/dev/null | sed 's/^/CI Docker usage: /' || true
 timed_prune build-cache docker builder prune --force --keep-storage 10GB
 timed_prune anonymous-volumes docker volume prune --force
 
