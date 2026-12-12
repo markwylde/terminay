@@ -41,11 +41,35 @@ export function formatSlowestTests(rows, limit = 15) {
 	return lines.join("\n");
 }
 
+/**
+ * Lists every test that failed in any attempt or repetition, with how many of
+ * its runs failed, so a repeated run names each flaky test once.
+ */
+export function formatFailedTests(rows) {
+	const runs = new Map();
+	for (const row of rows) {
+		const key = `${row.file}:${row.line} › ${row.title}`;
+		const entry = runs.get(key) ?? { runs: 0, failed: 0 };
+		entry.runs += 1;
+		if (row.status !== "passed" && row.status !== "skipped") entry.failed += 1;
+		runs.set(key, entry);
+	}
+	const failed = [...runs].filter(([, entry]) => entry.failed > 0);
+	if (failed.length === 0) return "";
+	return [
+		`Failed tests (${failed.length}):`,
+		...failed.map(([title, entry]) => `  ${entry.failed} of ${entry.runs} runs failed  ${title}`),
+	].join("\n");
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
 	const file = process.argv[2] ?? "test-results/e2e-timings.json";
 	try {
 		const report = JSON.parse(await readFile(file, "utf8"));
-		process.stdout.write(`${formatSlowestTests(collectTestTimings(report))}\n`);
+		const rows = collectTestTimings(report);
+		process.stdout.write(`${formatSlowestTests(rows)}\n`);
+		const failed = formatFailedTests(rows);
+		if (failed) process.stdout.write(`${failed}\n`);
 	} catch (error) {
 		process.stdout.write(`No E2E timing report at ${file}: ${error.message}\n`);
 	}

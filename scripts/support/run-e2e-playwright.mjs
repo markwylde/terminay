@@ -20,11 +20,14 @@ const shardAt = args.findIndex((arg) => /^--shard=\d+\/\d+$/u.test(arg));
 if (shardAt !== -1) {
 	const [current, total] = args[shardAt].slice('--shard='.length).split('/').map(Number);
 	const others = args.filter((_, index) => index !== shardAt);
+	// Repetition applies to the run, not to the deal: every repeat of a test
+	// stays in its test's shard.
+	const listed = others.filter((arg) => !/^--repeat-each=\d+$/u.test(arg));
 	try {
 		if (current < 1 || current > total) throw new Error(`no shard ${current} of ${total}`);
 		const listing = spawnSync(
 			'npx',
-			['playwright', 'test', '--list', '--reporter=json', ...others],
+			['playwright', 'test', '--list', '--reporter=json', ...listed],
 			{ encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 120_000 },
 		);
 		if (listing.status !== 0)

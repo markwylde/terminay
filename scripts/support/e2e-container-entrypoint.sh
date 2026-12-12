@@ -10,4 +10,15 @@ set -e
 
 node scripts/summarize-e2e-timings.mjs test-results/e2e-timings.json || true
 
+# CI cannot hand its uploaded artifacts back, so a failure's page snapshot
+# goes into the log, where it can be read.
+if [ "$status" -ne 0 ] && [ -d test-results ]; then
+  find test-results -name error-context.md | head -n 20 | while IFS= read -r context; do
+    echo "::group::$context"
+    head -c 16000 "$context" || true
+    echo
+    echo "::endgroup::"
+  done || true
+fi
+
 exit "$status"

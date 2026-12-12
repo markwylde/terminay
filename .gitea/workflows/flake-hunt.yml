@@ -1,0 +1,194 @@
+name: Flake hunt
+
+# Runs the whole E2E suite several times without retries, sharded like
+# pull-request CI, and fails when any repetition of any test fails. Each
+# shard's log lists its failed tests with how many repetitions failed, and
+# the page snapshot of each failure. Dispatch it on a branch, optionally with
+# a grep, to prove a fix holds.
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      repeat_each:
+        description: Repetitions of every test
+        default: "3"
+      grep:
+        description: Only tests whose title matches this pattern (empty for all)
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  TERMINAY_DOCKER_HUB_MIRROR: git.i.wylde.net/docker
+
+concurrency:
+  group: terminay-flake-hunt-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e-image:
+    name: Build E2E image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.image.outputs.tag }}
+      image-key: ${{ steps.image.outputs.key }}
+      base-image: ${{ steps.image.outputs.base-tag }}
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Require amd64 Docker host
+        shell: bash
+        run: |
+          case "$(uname -m)" in
+            x86_64|amd64) ;;
+            *)
+              echo "The shared Linux E2E image requires an amd64 runner." >&2
+              exit 1
+              ;;
+          esac
+
+      - name: Resolve E2E image reference
+        id: image
+        shell: bash
+        run: |
+          IMAGE_KEY="$(node scripts/e2e-image-cache-key.mjs)"
+          echo "key=$IMAGE_KEY" >> "$GITHUB_OUTPUT"
+          echo "tag=git.i.wylde.net/markwylde/terminay-e2e:$IMAGE_KEY" >> "$GITHUB_OUTPUT"
+          BASE_KEY="$(node scripts/e2e-base-image-key.mjs)"
+          echo "base-tag=git.i.wylde.net/markwylde/terminay-e2e-base:$BASE_KEY" >> "$GITHUB_OUTPUT"
+
+      - name: Authenticate internal container registry
+        env:
+          REGISTRY_TOKEN: ${{ secrets.TERMINAY_E2E_REGISTRY_TOKEN }}
+        run: printf '%s' "$REGISTRY_TOKEN" | docker login git.i.wylde.net --username "$GITHUB_ACTOR" --password-stdin
+
+      # The dependency base is keyed by exactly its inputs, so it is rebuilt
+      # only when dependencies change and its layers stay identical, and
+      # cached on runners, across commits.
+      - name: Build or restore the dependency base image
+        env:
+          IMAGE_TAG: ${{ steps.image.outputs.tag }}
+          BASE_TAG: ${{ steps.image.outputs.base-tag }}
+        run: |
+          if docker manifest inspect "$IMAGE_TAG" >/dev/null; then
+            echo "The E2E image already exists; its base is not needed."
+            exit 0
+          fi
+          if docker manifest inspect "$BASE_TAG" >/dev/null; then
+            docker pull "$BASE_TAG"
+            echo "Restored $BASE_TAG from the internal registry."
+            exit 0
+          fi
+          # shellcheck disable=SC2046 # one docker build argument per line
+          DOCKER_BUILDKIT=1 docker build \
+            --pull \
+            --platform linux/amd64 \
+            $(sh scripts/docker-hub-build-args.sh) \
+            --file Dockerfile.e2e-base \
+            --tag "$BASE_TAG" \
+            .
+          docker push "$BASE_TAG"
+
+      - name: Build or restore the content-addressed E2E image
+        env:
+          IMAGE_TAG: ${{ steps.image.outputs.tag }}
+          IMAGE_KEY: ${{ steps.image.outputs.key }}
+          BASE_TAG: ${{ steps.image.outputs.base-tag }}
+          TURBO_TEAM: wylde
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
+        run: |
+          if docker manifest inspect "$IMAGE_TAG" >/dev/null; then
+            echo "Restored $IMAGE_TAG from the internal registry."
+            exit 0
+          fi
+          DOCKER_BUILDKIT=1 docker build \
+            --platform linux/amd64 \
+            --file Dockerfile.e2e \
+            --build-arg E2E_BASE_IMAGE="$BASE_TAG" \
+            --build-arg TURBO_TEAM="$TURBO_TEAM" \
+            --secret id=turbo_token,env=TURBO_TOKEN \
+            --secret id=turbo_signature_key,env=TURBO_REMOTE_CACHE_SIGNATURE_KEY \
+            --label "net.wylde.terminay.e2e-cache-key=$IMAGE_KEY" \
+            --tag "$IMAGE_TAG" \
+            .
+          docker push "$IMAGE_TAG"
+
+      - name: Free this job's Docker images
+        if: ${{ always() }}
+        env:
+          IMAGE_TAG: ${{ steps.image.outputs.tag }}
+          BASE_TAG: ${{ steps.image.outputs.base-tag }}
+        run: sh scripts/prune-ci-docker-images.sh "$IMAGE_TAG" "$BASE_TAG"
+
+
+  hunt:
+    name: Flake hunt (${{ matrix.shard }}/18)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TERMINAY_CI_JOB_TIMEOUT_MINUTES: 45
+    needs: e2e-image
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+
+    steps:
+      - name: Arm the timeout watchdog
+        run: echo "TERMINAY_CI_JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Check out code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Authenticate internal container registry
+        env:
+          REGISTRY_TOKEN: ${{ secrets.TERMINAY_E2E_REGISTRY_TOKEN }}
+        run: printf '%s' "$REGISTRY_TOKEN" | docker login git.i.wylde.net --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Pull and verify content-addressed E2E image
+        shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
+        env:
+          IMAGE_TAG: ${{ needs.e2e-image.outputs.image }}
+          IMAGE_KEY: ${{ needs.e2e-image.outputs.image-key }}
+        run: |
+          docker pull "$IMAGE_TAG"
+          test "$(docker image inspect --format '{{ index .Config.Labels "net.wylde.terminay.e2e-cache-key" }}' "$IMAGE_TAG")" = "$IMAGE_KEY"
+
+      - name: Run the shard repeatedly with no retries
+        shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
+        env:
+          TERMINAY_E2E_IMAGE: ${{ needs.e2e-image.outputs.image }}
+          TERMINAY_E2E_IMAGE_IS_PRELOADED: "1"
+          TERMINAY_E2E_PLATFORM: linux/amd64
+          TERMINAY_E2E_MEMORY: "0"
+          TERMINAY_E2E_CPUS: "0"
+          TERMINAY_E2E_REPEAT_EACH: ${{ inputs.repeat_each || '3' }}
+          HUNT_GREP: ${{ inputs.grep }}
+          TERMINAY_E2E_ARTIFACT_DIR: ${{ github.workspace }}/.docker-cache/e2e/hunt-${{ matrix.shard }}-of-18
+        run: |
+          set -- --shard=${{ matrix.shard }}/18 --repeat-each="$TERMINAY_E2E_REPEAT_EACH" --retries=0 --pass-with-no-tests
+          if [ -n "$HUNT_GREP" ]; then set -- "$@" --grep "$HUNT_GREP"; fi
+          npm run test:e2e -- "$@"
+
+      - name: Free this job's Docker images
+        if: ${{ always() }}
+        env:
+          IMAGE_TAG: ${{ needs.e2e-image.outputs.image }}
+          BASE_TAG: ${{ needs.e2e-image.outputs.base-image }}
+        run: sh scripts/prune-ci-docker-images.sh "$IMAGE_TAG" "$BASE_TAG"
