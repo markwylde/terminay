@@ -117,7 +117,11 @@ async function pick(
 			state.__pickLog = log;
 		})
 		.catch(() => undefined);
-	await box.click();
+	// Opened from the keyboard: a pointer press can land as the panel shifts
+	// under it (focus moves to the box on press, the click lands elsewhere),
+	// and these callers choose a value rather than test the pointer.
+	await box.focus();
+	await box.press('ArrowDown');
 	const list = scope.page().getByRole('listbox', { name: label, exact: true });
 	try {
 		await expect(list).toBeVisible({ timeout: 5_000 });
@@ -149,7 +153,7 @@ async function pick(
 			}, label)
 			.catch((error: unknown) => String(error));
 		throw new Error(
-			`the "${label}" options did not open after a click: ${JSON.stringify(state)}`,
+			`the "${label}" options did not open from the keyboard: ${JSON.stringify(state)}`,
 			{ cause },
 		);
 	}
@@ -6152,7 +6156,10 @@ test.describe('Home: Bots', () => {
 		const measure = (image: Locator, area: string) =>
 			image.evaluate((el, selector) => {
 				const img = el as HTMLImageElement;
-				const box = img.closest(selector) as HTMLElement;
+				const box = img.closest(selector) as HTMLElement | null;
+				// An image the panel replaced between finding and measuring it is
+				// no longer in the page; measure the next one found.
+				if (box === null || img.parentElement === null) return null;
 				const style = getComputedStyle(box);
 				const content =
 					box.clientHeight -
@@ -6179,10 +6186,14 @@ test.describe('Home: Bots', () => {
 			}, area);
 		const expectBounded = async (image: Locator, area: string) => {
 			await expect(image).toBeVisible({ timeout: 30_000 });
+			let found: Awaited<ReturnType<typeof measure>> = null;
 			await expect
-				.poll(async () => (await measure(image, area)).loaded)
+				.poll(async () => {
+					found = await measure(image, area);
+					return found?.loaded ?? false;
+				})
 				.toBe(true);
-			const m = await measure(image, area);
+			const m = found!;
 			expect(m.content, 'transcript keeps a usable height').toBeGreaterThan(
 				100,
 			);
@@ -6249,7 +6260,7 @@ test.describe('Home: Bots', () => {
 		// A shorter window shrinks the cap with the transcript, and back again.
 		await mainWindow.setViewportSize({ width: 1280, height: 560 });
 		await expect
-			.poll(async () => (await measure(tall, '.bots-msgs')).content)
+			.poll(async () => (await measure(tall, '.bots-msgs'))?.content)
 			.toBeLessThan(tallShown.content - 100);
 		const shortShown = await expectBounded(tall, '.bots-msgs');
 		expect(shortShown.height).toBeLessThan(tallShown.height);
@@ -6257,7 +6268,7 @@ test.describe('Home: Bots', () => {
 		await shot('image-bounds-short-window');
 		await mainWindow.setViewportSize({ width: 1280, height: 850 });
 		await expect
-			.poll(async () => (await measure(tall, '.bots-msgs')).content)
+			.poll(async () => (await measure(tall, '.bots-msgs'))?.content)
 			.toBeCloseTo(tallShown.content, 0);
 		await expectBounded(tall, '.bots-msgs');
 
@@ -6267,7 +6278,7 @@ test.describe('Home: Bots', () => {
 			Array.from({ length: 12 }, (_, i) => `line ${i + 1}`).join('\n'),
 		);
 		await expect
-			.poll(async () => (await measure(tall, '.bots-msgs')).content)
+			.poll(async () => (await measure(tall, '.bots-msgs'))?.content)
 			.toBeLessThan(tallShown.content - 60);
 		const grownShown = await expectBounded(tall, '.bots-msgs');
 		expect(grownShown.height).toBeLessThan(tallShown.height);
