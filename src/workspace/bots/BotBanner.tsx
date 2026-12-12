@@ -19,6 +19,7 @@ import {
 	type ReactNode,
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -330,7 +331,11 @@ function BannerFrame({
 		[],
 	);
 
-	useEffect(() => {
+	// A layout effect, not a passive one: the proxy says it is ready once, as
+	// soon as it loads, and the frame is inserted in this same commit. A
+	// passive effect can run after that message on a busy renderer, and the
+	// banner would then wait forever for a page it was never sent.
+	useLayoutEffect(() => {
 		const bridge = new BannerViewBridge(html, () => frameRef.current?.contentWindow, {
 			post: (message) => frameRef.current?.contentWindow?.postMessage(message, '*'),
 			context: () => {
