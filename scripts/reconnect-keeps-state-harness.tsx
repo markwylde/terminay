@@ -16,8 +16,10 @@ import {
 	AutomationEditorPanel,
 	AutomationRunPanel,
 	type AutomationsData,
+	AutomationsListPanel,
 	type AutomationTabHost,
 } from '../src/workspace/automations/AutomationPanels';
+import { MissedRunsNotice } from '../src/workspace/automations/MissedRunsNotice';
 import { useServerAutomations } from '../src/workspace/automations/useServerAutomations';
 import { useServerBots } from '../src/workspace/bots/useServerBots';
 
@@ -92,7 +94,16 @@ function answer(op: string): unknown {
 			return { schemaVersion: 1, revision: 1, cursor: 'c1', automations: [] };
 		case 'automations.runs':
 			if (window.__failRuns) throw new Error('Runs refused for testing');
-			return { runs: server.runListed ? [RUN_ENTRY] : [], missed: [] };
+			return {
+				runs: server.runListed ? [RUN_ENTRY] : [],
+				missed: [
+					{
+						automationId: AUTOMATION,
+						missedCount: 2,
+						latestDueAt: NOW - 3_600_000,
+					},
+				],
+			};
 		default:
 			throw new Error(`${op} is not served here`);
 	}
@@ -181,22 +192,31 @@ function Harness() {
 	const automations = useServerAutomations(entries);
 	const bots = useServerBots(entries);
 	const data: AutomationsData = {
+		// As App builds them: a server between connections is not usable and
+		// reports no capabilities.
 		servers: [
 			{
 				serverId: SERVER,
 				label: 'Studio',
-				usable: true,
-				capabilities: CAPABILITIES,
+				usable: client !== undefined,
+				...(client === undefined ? {} : { capabilities: CAPABILITIES }),
 			},
 		],
 		automations,
 		now: NOW,
 	};
 	const editorHost = useMemo(() => host('editor', () => {}), []);
+	const listHost = useMemo(() => host('list', () => {}), []);
 	const runHost = useMemo(() => host('run', () => setRunOpen(false)), []);
 	const projection = bots.get(SERVER);
 	return (
 		<>
+			<section data-harness-tab="notice">
+				<MissedRunsNotice automations={automations} />
+			</section>
+			<section data-harness-tab="list">
+				<AutomationsListPanel data={data} host={listHost} />
+			</section>
 			<section data-harness-tab="editor">
 				<AutomationEditorPanel
 					data={data}

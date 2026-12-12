@@ -202,3 +202,43 @@ test('a Run tab whose runs cannot be read says so and offers Try again', async (
 	assert.deepEqual(await page.evaluate(() => window.__closed), []);
 	await page.close();
 });
+
+test('the automations list and the missed-runs notice stay on show while the link is down', async () => {
+	const page = await open();
+	const list = page.locator('[data-harness-tab="list"]');
+	const notice = page.locator(
+		'[data-harness-tab="notice"] [data-terminay-missed-runs]',
+	);
+	await list.getByText('No automations yet', { exact: false }).waitFor();
+	await notice.waitFor();
+	await harness(page, 'hold', 'automations.get');
+	await harness(page, 'hold', 'automations.runs');
+	await harness(page, 'disconnect');
+	await settle(page);
+	assert.equal(
+		await list.getByText('No automations yet', { exact: false }).count(),
+		1,
+		'the list keeps showing what was read',
+	);
+	assert.equal(
+		await list
+			.getByText('once a server is connected', { exact: false })
+			.count(),
+		0,
+	);
+	assert.equal(await notice.count(), 1, 'the missed-runs notice stays');
+	await harness(page, 'reconnect');
+	await settle(page);
+	assert.equal(
+		await notice.count(),
+		1,
+		'and stays while the new connection reads',
+	);
+	assert.equal(
+		await list.getByText('No automations yet', { exact: false }).count(),
+		1,
+	);
+	await harness(page, 'release', 'automations.get');
+	await harness(page, 'release', 'automations.runs');
+	await page.close();
+});

@@ -532,6 +532,7 @@ import type {
 	AutomationsSectionServer,
 } from './workspace/automations/AutomationPanels';
 import {
+	automationsOnShow,
 	describeTrigger as describeAutomationTrigger,
 	nextRunAt as nextAutomationRunAt,
 	overviewOutcome as automationOverviewOutcome,
@@ -9781,7 +9782,7 @@ function App({
 				return {
 					serverId: server.serverId,
 					serverLabel: server.label,
-					available: server.status === 'ready',
+					available: automationsOnShow(server),
 					automations: server.automations.map((automation) => {
 						const next = nextAutomationRunAt(
 							automation,

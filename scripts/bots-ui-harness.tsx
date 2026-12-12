@@ -33,7 +33,7 @@ import type {
 	ServerBots,
 } from '../src/workspace/bots/useServerBots';
 
-type Call = { op: string; args: unknown[] };
+type Call = { op: string; args: unknown[]; via?: number };
 type Scenario = {
 	view: 'dashboard' | 'tab' | 'sidebar' | 'engine';
 	/** How far this device has read each bot's chat, as Chat left it. */
@@ -130,6 +130,8 @@ declare global {
 			setEnvironment: (botId: string, state: string) => void;
 		};
 		__older: OlderControl;
+		/** While set, a thread's first page waits for this promise. */
+		__holdThreadList?: Promise<void>;
 		/** What the fake server's bookmarks are now. */
 		__bookmarks: () => Record<string, unknown>[];
 		/** The bot posts a top-level message, as another execution would. */
@@ -983,7 +985,10 @@ const environment = {
 
 // Keep the transport stable between projection updates, as a real connection is.
 let releaseEngineStatus = () => {};
+/** Which connection a command went through, counted from 1. */
+let connectionCount = 0;
 function serverConnection(serverId: string, holdStatus = false) {
+	const via = ++connectionCount;
 	const gate = holdStatus
 		? new Promise<void>((resolve) => {
 				releaseEngineStatus = resolve;
@@ -995,12 +1000,19 @@ function serverConnection(serverId: string, holdStatus = false) {
 			...transport,
 			query: async (...args: Parameters<typeof transport.query>) => {
 				if (args[0] === 'bots.engine.status') await gate;
+				if (
+					args[0] === 'bots.messages.list' &&
+					(args[1] as { threadId?: string } | undefined)?.threadId &&
+					window.__holdThreadList
+				)
+					await window.__holdThreadList;
 				return transport.query(...args);
 			},
 			command: async (...args: Parameters<typeof transport.command>) => {
 				window.__calls.push({
 					op: 'server.command',
 					args: [serverId, ...args],
+					via,
 				});
 				return transport.command(...args);
 			},

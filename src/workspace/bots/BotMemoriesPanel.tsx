@@ -410,7 +410,7 @@ function MemoryEditor({
 	// memory, after a reconnect, must not clear a new memory being written.
 	const openedOn = useRef<string | undefined>(undefined);
 	useEffect(() => {
-		const opening = `${bot.id}/${path ?? ''}`;
+		const opening = `${server.serverId}/${bot.id}/${path ?? ''}`;
 		const reopened = openedOn.current === opening;
 		openedOn.current = opening;
 		if (path === undefined) {

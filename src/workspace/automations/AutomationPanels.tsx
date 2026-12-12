@@ -86,6 +86,7 @@ import { AutomationTerminalView } from './AutomationTerminalView';
 import { ExitedAutomationTerminalView } from './ExitedAutomationTerminalView';
 import {
 	ACTION_LABELS,
+	AUTOMATIONS_FEATURE,
 	type AutomationForm,
 	type AutomationServerCandidate,
 	type AutomationSpaceTerminal,
@@ -763,8 +764,25 @@ export function AutomationsListPanel({ data: shared, host }: PanelProps) {
 	const compact = useCompactHome();
 	const [compactTab, setCompactTab] = useState<AutomationsCompactTab>('all');
 	const selection = useMemo(
-		() => selectAutomationServer(servers, requestedServer, workingServerId),
-		[requestedServer, servers, workingServerId],
+		() =>
+			selectAutomationServer(
+				// A server between connections whose automations are still held
+				// stays a choice, so the list keeps them on show (#1063).
+				servers.map((candidate) =>
+					candidate.usable ||
+					candidate.serverId === undefined ||
+					!automations.has(candidate.serverId)
+						? candidate
+						: {
+								...candidate,
+								usable: true,
+								capabilities: [AUTOMATIONS_FEATURE],
+							},
+				),
+				requestedServer,
+				workingServerId,
+			),
+		[automations, requestedServer, servers, workingServerId],
 	);
 	const serverId = selection.selected?.serverId;
 	const server = servers.find((candidate) => candidate.serverId === serverId);

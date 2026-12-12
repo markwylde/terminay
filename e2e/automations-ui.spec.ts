@@ -850,5 +850,13 @@ test.describe('Automations across a reconnect', () => {
 			body: await mainWindow.screenshot(),
 			contentType: 'image/png',
 		});
+
+		// The kept draft saves over the new connection.
+		await mainWindow.locator('[data-terminay-home-tab^="automation-new:"]').click();
+		await expect(field(mainWindow, 'name')).toHaveValue('Nightly backup');
+		await front(mainWindow).locator('[data-terminay-automation-save]').click();
+		await expect(
+			front(mainWindow).locator('[data-terminay-automation-detail]'),
+		).toContainText('Nightly backup');
 	});
 });

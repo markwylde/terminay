@@ -289,8 +289,8 @@ export function BotChat({
 		(id: string) => fullMessage(client, bot.id, id),
 		[client, bot.id],
 	);
-	// The bot whose messages are on show, so a new client for it re-reads in
-	// place rather than starting over.
+	// The server and bot whose messages are on show, so a new client for the
+	// same bot catches up in place rather than starting over.
 	const shownBot = useRef<string | undefined>(undefined);
 	useEffect(() => {
 		let live = true,
@@ -418,13 +418,14 @@ export function BotChat({
 		// up from the events cursor it holds, so a reconnect does not blank or
 		// shorten the chat (#1063). A cursor the server no longer has answers
 		// with a gap, which reads the newest page again.
-		if (shownBot.current === bot.id && cursor.current !== undefined) {
+		const showing = `${server.serverId}/${bot.id}`;
+		// What a read cut off by a dropped connection said no longer holds.
+		setError(undefined);
+		if (shownBot.current === showing && cursor.current !== undefined)
 			initialized = true;
-			// What a read cut off by the dropped connection said no longer holds.
-			setError(undefined);
-		} else {
+		else {
 			cursor.current = undefined;
-			shownBot.current = bot.id;
+			shownBot.current = showing;
 			setMessages(new Map());
 			setOlder(null);
 			setFloor(undefined);
@@ -446,7 +447,7 @@ export function BotChat({
 			live = false;
 			unwatch();
 		};
-	}, [client, bot.id, full]);
+	}, [client, server.serverId, bot.id, full]);
 	const ordered = useMemo(
 		() => [...messages.values()].sort((a, b) => a.sequence - b.sequence),
 		[messages],
@@ -1463,7 +1464,7 @@ export function BotChat({
 			</div>
 			{thread ? (
 				<BotThreadPanel
-					key={thread}
+					key={`${server.serverId}/${bot.id}/${thread}`}
 					separator={<BotPaneSeparator pane="botThread" width={threadPane} />}
 					client={client}
 					bot={bot}

@@ -19,6 +19,9 @@
 - [x] 4.2 `useBotOutbox` and `BotTab`: record the server id with each message, show entries by server and bot, and send or retry through the live client. Verified by the same bots-ui case with an unsent message.
 - [x] 4.3 `BotMemoriesPanel` memory editor: reset a new memory only when the bot or path changes. Verified by a bots-ui case typing a new memory across a reconnect.
 
+- [x] 4.4 `BotThreadPanel`: keep replies and catch up from its events cursor on a new client; key chat, thread and memory editor continuity by server and bot. Verified by the bots-ui reconnect case holding the thread's re-read, which fails on the old panel.
+- [x] 4.5 Missed-runs notice, Home overview and the Automations list keep a carried projection on show (`automationsOnShow`, list choice while held). Verified by the list and notice case in `scripts/reconnect-keeps-state.test.mjs`.
+
 ## 5. Wire up and check
 
 - [x] 5.1 Add the new test to `test:scripts:browser` in `package.json`. Verified: `scripts/script-test-reachability.test.mjs` passes and the suite runs it.
