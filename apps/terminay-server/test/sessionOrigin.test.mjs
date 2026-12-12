@@ -47,6 +47,7 @@ test('a fresh data root mints one session origin from the Session server templat
 		assert.equal((await stat(file)).mode & 0o777, 0o600);
 	}));
 
+// @covers remote-access: Uniform exposure for embedded and standalone servers
 test('a persisted session origin is reused across restarts', () =>
 	withDataRoot(async (root) => {
 		const first = loadOrCreateSessionOrigin(root, PRODUCTION);
@@ -65,6 +66,7 @@ test('a persisted session origin is reused across restarts', () =>
 		);
 	}));
 
+// @covers remote-access: Uniform exposure for embedded and standalone servers
 test('changing the Session server mints a new origin from the new template', () =>
 	withDataRoot(async (root) => {
 		const first = loadOrCreateSessionOrigin(root, PRODUCTION);

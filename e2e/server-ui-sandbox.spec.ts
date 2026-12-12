@@ -146,6 +146,7 @@ test.afterAll(async () => {
 });
 
 // @covers server-runtime-and-protocol: Data confinement and redaction
+// @covers remote-access: Desktop remote-code containment
 test('server UI has only the minimal bound host bridge and no Node or generic IPC', async () => {
 	const [profileA, profileB] = pagesByTitle();
 

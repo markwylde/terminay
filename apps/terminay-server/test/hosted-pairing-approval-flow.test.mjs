@@ -384,6 +384,7 @@ async function connectClient(relay, options) {
 	return api;
 }
 
+// @covers remote-access: Durable reconnect registration
 test('a device pairs only after the host approves its match code, and the ticket unlocks host context on that peer only', {
 	skip: runtimeStaged
 		? false

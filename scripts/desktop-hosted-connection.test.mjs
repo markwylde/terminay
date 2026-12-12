@@ -231,6 +231,7 @@ function codec() {
 	};
 }
 
+// @covers remote-access: Hosted services stay data-blind
 test('Desktop pairs over the authenticated channel, pins the host key, and reconnects with the device-join proof', {
 	skip: runtimeStaged
 		? false

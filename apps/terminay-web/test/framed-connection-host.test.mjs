@@ -146,6 +146,7 @@ test('the framed schema lists sanitized profiles and nothing else', async (t) =>
 });
 
 // @covers connections-and-client-hosts: Manager is not part of the credential path
+// @covers remote-access: Ownership boundaries
 test('attach transfers a byte port and never a credential', async (t) => {
 	const { posted, send, opened } = harness(t);
 	await send({ v: 1, type: 'connections.attach', requestId: 'r2', profileId: 'profile-a' });
@@ -461,4 +462,42 @@ test('a failed attach releases the profile so a later attach can retry', async (
 	// The opening claim must be released, or this second attach would be refused.
 	await send({ v: 1, type: 'connections.attach', requestId: 'retry2', profileId: 'profile-a' });
 	assert.equal(posted[1].message.result.kind, 'attached');
+});
+
+// @covers remote-access: Remote access non-goals
+test('a framed session asking for storage, IndexedDB, or cookies gets no proxy', async (t) => {
+	const calls = [];
+	const record = (name, value) => async (...args) => {
+		calls.push(name);
+		return value?.(...args);
+	};
+	const { posted, dispatch, send } = harness(t, {
+		listProfiles: record('listProfiles', () => [
+			{ id: 'profile-a', label: 'Build box', status: 'connected', serverId: 'server-a' },
+		]),
+		openConnection: record('openConnection'),
+		closeConnection: record('closeConnection'),
+		readComposition: record('readComposition'),
+		writeComposition: record('writeComposition'),
+	});
+	for (const type of [
+		'storage.get',
+		'storage.set',
+		'localStorage.getItem',
+		'indexedDB.open',
+		'idb.get',
+		'cookies.get',
+		'document.cookie',
+		'vault.read',
+		'vault.export',
+		'connections.storage',
+	]) {
+		dispatch({ v: 1, type, requestId: `storage-${type}`, key: 'device-key' });
+	}
+	// Requests are answered in order, so a closed-schema request sent after
+	// them is the first answer only if none of them was honoured.
+	await send({ v: 1, type: 'connections.list', requestId: 'after-storage' });
+	assert.deepEqual(posted.map((entry) => entry.message.requestId), ['after-storage']);
+	assert.deepEqual(calls, ['listProfiles']);
+	assert.equal(JSON.stringify(posted).includes('device-key'), false);
 });

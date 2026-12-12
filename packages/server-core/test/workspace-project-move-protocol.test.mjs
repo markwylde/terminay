@@ -72,6 +72,7 @@ test("protocol terminal creation registers its project and session with the work
 
 // @covers server-owned-workspace-state: Canonical model ownership and client role
 // @covers server-owned-workspace-state: Cross-client convergence for panel changes
+// @covers remote-access: Consistent workspace across clients
 test("a terminal panel created by one client converges to a second client with identical panel and session ids", async () => {
   const workspace = new WorkspaceStore(createInitialWorkspace("two-client-workspace-server"));
   const composition = createServerCoreComposition({

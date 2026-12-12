@@ -23,6 +23,7 @@ const requirements = {
 	optionalCapabilities: { nativeWindows: { minimum: 1, maximum: 2 } },
 };
 
+// @covers remote-access: Closed host-context schema
 test('host context is closed, immutable, and cannot select Electron mode', () => {
 	const context = parseTerminayHostContext({
 		schemaVersion: 1,
@@ -1023,6 +1024,53 @@ test('opaque byte packets preserve unknown future application operations unchang
 		'server-a',
 	);
 	assert.deepEqual(packet.frame, futureFrame);
+});
+
+// @covers server-runtime-and-protocol: Client facades never manufacture server state
+test('the host bridge has no channel that answers an application query or command', () => {
+	const context = parseTerminayHostContext({
+		schemaVersion: 1,
+		bootstrapVersion: 1,
+		sourceId: 'source-a',
+		windowId: 'window-a',
+		serverId: 'server-a',
+		profileId: 'profile-a',
+		bundleId: 'bundle_12345678',
+		applicationProtocolVersion: '1',
+		hostKind: 'desktop',
+		hostBridgeVersion: 1,
+		byteEndpointVersion: 1,
+		capabilities: { nativeMenus: 1 },
+	});
+	const envelope = (event) => ({
+		schemaVersion: 1,
+		bridgeVersion: 1,
+		sourceId: 'source-a',
+		windowId: 'window-a',
+		profileId: 'profile-a',
+		serverId: 'server-a',
+		event,
+	});
+	// A host cannot push feature state or a query result into the workspace.
+	for (const event of [
+		{ type: 'query.result', queryId: 'q1', operation: 'workspace.get', result: { projects: {} } },
+		{ type: 'command.result', commandId: 'c1', ok: true, result: {} },
+		{ type: 'workspace.snapshot', state: { projects: {} } },
+		{ type: 'settings.changed', settings: { theme: 'dark' } },
+	])
+		assert.throws(() => parseTerminayHostEvent(envelope(event), context), TypeError, event.type);
+	// Nor can application code ask the host to answer a feature query.
+	for (const action of [
+		{ type: 'query', operation: 'workspace.get', payload: {} },
+		{ type: 'command', operation: 'settings.update', payload: {} },
+		{ type: 'workspace.get' },
+		{ type: 'settings.get' },
+	])
+		assert.throws(() => parseTerminayHostAction(action), TypeError, action.type);
+	// The one path for application traffic carries the frame to the server
+	// opaquely, so the server, not the host, produces the answer.
+	const frame = new TextEncoder().encode(JSON.stringify({ type: 'query', queryId: 'q1', operation: 'workspace.get', payload: {} }));
+	assert.deepEqual(parseTerminayHostBytePacket(createTerminayHostBytePacket('server-a', frame), 'server-a').frame, frame);
 });
 
 test('one bundle serves many servers: host bootstrap identity no longer binds the bundle', () => {

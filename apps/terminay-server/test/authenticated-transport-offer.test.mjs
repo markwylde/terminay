@@ -47,6 +47,7 @@ test('reconnect proof omits pairing material and binds the fresh client nonce', 
 	}), /another connection/);
 });
 
+// @covers remote-access: Immutable signed SDP snapshot
 test('signaling keeps the signed SDP snapshot when the WebRTC runtime mutates its offer', async () => {
 	const offer = { sdp, type: 'offer' };
 	const signal = await createAuthenticatedTransportSignal({

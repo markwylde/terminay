@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SessionConnectGate } from '../src/web/sessionConnectAttempt.ts';
 
+// @covers remote-access: Single connection generation per mounted workspace
 test('first mount, recovery, and Retry share one in-flight attempt', () => {
 	const gate = new SessionConnectGate();
 	const first = gate.begin();
@@ -15,6 +16,7 @@ test('first mount, recovery, and Retry share one in-flight attempt', () => {
 	assert.equal(gate.begin(), undefined);
 });
 
+// @covers remote-access: Single connection generation per mounted workspace
 test('closed from a retired generation does not start recovery', () => {
 	const gate = new SessionConnectGate();
 	const first = gate.begin();

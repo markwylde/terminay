@@ -31,6 +31,7 @@ function association(runtime) {
 	return { peer, sctp: peer.sctpTransport.sctp };
 }
 
+// @covers remote-access: Outbound delivery recovers from a peer zero receive window
 test('a zero receive window with nothing in flight still transmits a probe', async (t) => {
 	const runtime = await loadRuntime().catch(() => undefined);
 	if (runtime === undefined) {
@@ -117,4 +118,60 @@ test('the data-channel flush is serialized against re-entrant sends', async () =
 	assert.match(bundle, /dataChannelFlushing/u);
 	assert.match(bundle, /dataChannelFlushRequested/u);
 	assert.doesNotMatch(bundle, /\n\s*this\.dataChannelQueue = \[\];\n\s*\}\n\s*assertSendableMessageSize/u);
+});
+
+// @covers remote-access: Serialized data-channel flush
+test('sends issued during a running flush never start a second flush loop and stay in order per stream', async (t) => {
+	const runtime = await loadRuntime().catch(() => undefined);
+	if (runtime === undefined) {
+		t.skip('the selected WebRTC runtime artifact is not staged');
+		return;
+	}
+	const peer = new runtime.RTCPeerConnection({});
+	try {
+		const first = peer.createDataChannel('flush-a');
+		const second = peer.createDataChannel('flush-b');
+		const transport = peer.sctpTransport;
+		if (first.id === undefined || first.id === null) first.setId(1);
+		if (second.id === undefined || second.id === null) second.setId(3);
+		// Only the frames this test sends are of interest, not channel-open control.
+		transport.dataChannelQueue = [];
+		transport.sctp.associationState = 4;
+
+		const total = 5;
+		const delivered = [];
+		let active = 0;
+		let maxActive = 0;
+		let allDelivered;
+		const done = new Promise((resolve) => {
+			allDelivered = resolve;
+		});
+		transport.sctp.send = async (streamId, _protocol, userData) => {
+			active += 1;
+			maxActive = Math.max(maxActive, active);
+			// Yield, as a real send does, so further sends arrive mid-flush.
+			await new Promise((resolve) => setImmediate(resolve));
+			delivered.push({ streamId, text: userData.toString('utf8') });
+			active -= 1;
+			if (delivered.length === total) allDelivered();
+		};
+
+		transport.datachannelSend(first, 'a1');
+		transport.datachannelSend(second, 'b1');
+		transport.datachannelSend(first, 'a2');
+		transport.datachannelSend(second, 'b2');
+		transport.datachannelSend(first, 'a3');
+		await done;
+		// Let any second, concurrent loop show itself before asserting.
+		await new Promise((resolve) => setImmediate(resolve));
+
+		assert.equal(maxActive, 1, 'only one flush loop draws from the shared queue');
+		assert.equal(delivered.length, total, 'no queued frame is dropped');
+		const onStream = (id) => delivered.filter((frame) => frame.streamId === id).map((frame) => frame.text);
+		assert.deepEqual(onStream(first.id), ['a1', 'a2', 'a3']);
+		assert.deepEqual(onStream(second.id), ['b1', 'b2']);
+		assert.deepEqual(transport.dataChannelQueue, []);
+	} finally {
+		peer.close();
+	}
 });

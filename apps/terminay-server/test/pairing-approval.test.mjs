@@ -39,6 +39,7 @@ function request(exposure, handoff, overrides = {}) {
 
 // @covers remote-access: Consumed pairing links stop admitting new peers
 // @covers remote-access: Host approval with a match code
+// @covers remote-access: Ticket bound to its peer
 test('approval enrolls the device, consumes the room, and mints a ticket bound to the requesting peer', () => {
 	const { exposure, handoff } = exposureWithRoom();
 	const resolutions = [];
