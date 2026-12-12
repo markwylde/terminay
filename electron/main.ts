@@ -27,7 +27,7 @@ import {
 	statSync,
 	watch as watchFileSystemPath,
 } from 'node:fs';
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { rename, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -194,6 +194,7 @@ import {
 	unreadableDesktopInstanceIdentity,
 } from './desktopInstanceIdentity';
 import {
+	backupDesktopServerSettings,
 	commitDesktopMacros,
 	commitDesktopServerSettings,
 	loadDesktopMacros,
@@ -1992,19 +1993,8 @@ const embeddedServerSettings = new ServerSettingsRepository({
 			assertStartupStoreWritable('remote-access-settings');
 			return readTerminalSettings();
 		}),
-	backup: async (source) => {
-		const backupPath = `${embeddedServerSettingsPath}.pre-migration.json`;
-		await mkdir(path.dirname(backupPath), { recursive: true, mode: 0o700 });
-		try {
-			await writeFile(backupPath, JSON.stringify(source), {
-				encoding: 'utf8',
-				flag: 'wx',
-				mode: 0o600,
-			});
-		} catch (error) {
-			if ((error as { code?: string }).code !== 'EEXIST') throw error;
-		}
-	},
+	backup: (source) =>
+		backupDesktopServerSettings(embeddedServerSettingsPath, source),
 	commit: (state) =>
 		commitDesktopServerSettings(embeddedServerSettingsPath, state),
 });

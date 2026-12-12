@@ -75,7 +75,7 @@ function unregisteredStateFiles(userDataDir: string): string[] {
 			const stats = lstatSync(full);
 			if (stats.isSymbolicLink()) continue;
 			if (stats.isDirectory()) walk(full);
-			else if (/\.json$/u.test(name) && !name.includes('.corrupt-') && !name.endsWith('.pre-migration.json') && !registered.has(full))
+			else if (/\.json$/u.test(name) && !name.includes('.corrupt-') && !/\.pre-migration(?:\.[^/]+)?\.json$/u.test(name) && !registered.has(full))
 				unknown.push(path.relative(userDataDir, full));
 		}
 	};
