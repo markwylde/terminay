@@ -13,7 +13,8 @@
 
 - [x] 3.1 `BotsClient.writeMemory` accepts `create?: boolean` with its command options and sends `create: true` in the command data only when set. Verified by a `packages/client-core/test/bots.test.mjs` test.
 - [x] 3.2 `BotMemoriesPanel` create path: pre-check the loaded names, the index and Undo-held memories; send `create: true`; on a taken name (pre-check or server `conflict`) show the error on the Title field, focus it, keep the draft, and clear the error when the title changes; ignore Create memory while a save is in flight. Verified by a `scripts/bots-ui.test.mjs` test (pre-check refusal on the field, `writeMemory` called with `{ create: true }` on create and without it on save) and the E2E test.
-- [x] 3.3 Check the change against the `terminay-ui` rules (`npm run check:ui`). Verified by its output.
+- [x] 3.3 A name held by an Undo toast is refused on the Title field. Verified by the E2E test `deleting a memory offers Undo`.
+- [x] 3.4 Check the change against the `terminay-ui` rules (`npm run check:ui`). Verified by its output.
 
 ## 4. Verify
 

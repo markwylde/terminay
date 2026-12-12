@@ -3261,6 +3261,16 @@ test.describe('Home: Bots', () => {
 		await mainWindow.screenshot({
 			path: testInfo.outputPath('memory-delete-undo.png'),
 		});
+		// While Undo is offered the file is still there, so its name is taken.
+		await panel.locator('[data-terminay-bot-memory-new]').click();
+		const again = panel.locator('[data-terminay-bot-memory-editor="new"]');
+		await again
+			.locator('[data-terminay-bot-memory-title]')
+			.fill('Deploy notes');
+		await again.locator('[data-terminay-bot-memory-save]').click();
+		await expect(again).toContainText(
+			'deploy-notes.md already exists and was not changed.',
+		);
 		await toast.getByRole('button', { name: 'Undo' }).click();
 		await expect(toast).toHaveCount(0);
 		await expect(row).toBeVisible();
