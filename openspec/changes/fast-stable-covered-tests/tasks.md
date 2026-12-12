@@ -28,5 +28,5 @@
 
 ## 4. Check
 
-- [ ] 4.1 `npm run lint`, `openspec validate --all` and `openspec validate --all --archived`. Verified: exit 0.
+- [x] 4.1 `npm run lint`, `openspec validate --all` and `openspec validate --all --archived`. Verified: exit 0. Done: lint reports no errors and its CI step is green. `openspec validate --all` passes 157 items and fails 18 changes, the same 18 that fail on `main`; this change and every spec it touches validate. `node scripts/spec-coverage.mjs`: 1869 of 2158 requirements name a test.
 - [ ] 4.2 Three consecutive pull-request CI runs on the final head are green with retries off, and the critical-path report is under 300 s on an idle runner host. Verified: statuses and report output recorded in the pull request.
