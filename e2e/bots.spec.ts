@@ -1935,8 +1935,11 @@ test.describe('Home: Bots', () => {
 			return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 		};
 		const drag = async (separator: Locator, by: number) => {
+			// hover() waits until the separator has stopped moving and takes the
+			// pointer, so a panel still settling cannot slide it out from under
+			// the press; the drag starts from where it then is.
+			await separator.hover();
 			const { x, y } = await centre(separator);
-			await mainWindow.mouse.move(x, y);
 			await mainWindow.mouse.down();
 			await mainWindow.mouse.move(x + by, y, { steps: 5 });
 			await mainWindow.mouse.up();
