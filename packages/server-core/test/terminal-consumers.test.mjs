@@ -95,3 +95,45 @@ test("consumer ids are bounded and cannot smuggle renderer ownership fields", ()
     assert.throws(() => consumers.attach(identity, value), /consumer id is invalid/);
   }
 });
+
+// @covers terminal-workspace: Output fan-out to integrations
+test("recording, activity and agent observers see PTY output without changing the client stream", async () => {
+  const pty = createPtyFactory();
+  const service = new TerminalService({ serverId: identity.serverId, ptyFactory: pty, generateSessionId: () => identity.sessionId });
+  await service.createSession({ projectId: identity.projectId, cols: 80, rows: 24 });
+  const decode = (bytes) => new TextDecoder().decode(bytes);
+  const recorded = [];
+  const activity = [];
+  // A recording integration keeps a copy; an activity integration scribbles
+  // over the bytes it was handed; an agent integration fails outright.
+  const removeRecording = service.onEvent((event) => {
+    if (event.type === "output") recorded.push(decode(event.bytes));
+  });
+  const removeActivity = service.onEvent((event) => {
+    if (event.type !== "output") return;
+    activity.push(decode(event.bytes));
+    event.bytes.fill(0x58);
+  });
+  const removeAgent = service.onEvent((event) => {
+    if (event.type === "output") throw new Error("agent integration failed");
+  });
+  const consumers = new DetachableTerminalConsumerRegistry(service);
+  const clientEvents = [];
+  consumers.attach(identity, "desktop-client", { onEvent: (event) => clientEvents.push(event) });
+
+  pty.processes[0].emitData("hello ");
+  pty.processes[0].emitData("world");
+
+  const output = clientEvents.filter((event) => event.type === "output");
+  assert.deepEqual(output.map((event) => decode(event.bytes)), ["hello ", "world"]);
+  // The client's positions stay contiguous from the start of the stream.
+  assert.equal(output.at(-1).position + output.at(-1).bytes.byteLength, "hello world".length);
+  assert.deepEqual(recorded, ["hello ", "world"]);
+  assert.deepEqual(activity, ["hello ", "world"]);
+
+  removeRecording();
+  removeActivity();
+  removeAgent();
+  consumers.clear();
+  await service.shutdown();
+});

@@ -160,6 +160,7 @@ for (const [name, interrupt] of [
   ["completion", (transport) => transport.end()],
   ["error", (transport) => transport.fail(new Error("reader failed"))],
 ]) {
+  // @covers terminal-stream-congestion-and-recovery: Protocol liveness is transport-generation liveness
   test(`unexpected incoming ${name} terminalizes the owned transport exactly once`, async () => {
     const { client, transport } = await connectedClient();
 

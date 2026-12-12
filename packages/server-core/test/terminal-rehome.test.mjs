@@ -115,6 +115,7 @@ test("re-homing is a no-op for an unknown session or the project it is already i
 });
 
 // @covers terminal-workspace: Terminal authorization identity
+// @covers terminal-stream-congestion-and-recovery: Skip exactness at the transmitted boundary
 test("nothing bound to the retired identity survives a re-home", async () => {
   const value = await fixture();
   try {

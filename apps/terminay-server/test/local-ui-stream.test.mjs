@@ -119,6 +119,62 @@ test('direct pairing browser navigation gets a Desktop instruction page', async 
 	}
 });
 
+// @covers server-runtime-and-protocol: Local credential transmission restrictions
+test('local UI rejects credentials in query parameters and sends no referrer', async () => {
+	const token = 'local-query-token-1234567';
+	let accepted = 0;
+	const server = createLocalUiServer({
+		serverId: 'query-server',
+		serverVersion: '1.0.0',
+		authToken: token,
+		protocolCore: {
+			accept: () => {
+				accepted += 1;
+				throw new Error('a query credential must not reach the protocol');
+			},
+		},
+	});
+	const address = await server.start();
+	try {
+		const plain = await fetch(`${address.origin}/host-bootstrap.json`);
+		assert.equal(plain.status, 200);
+		assert.equal(plain.headers.get('referrer-policy'), 'no-referrer');
+		await plain.arrayBuffer();
+		for (const key of [
+			'token',
+			'access_token',
+			'bootstrap_credential',
+			'credential',
+			'Access_Token',
+		]) {
+			const response = await fetch(
+				`${address.origin}/host-bootstrap.json?${key}=${token}`,
+			);
+			assert.equal(response.status, 400, `${key} is rejected`);
+			assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
+			assert.doesNotMatch(await response.text(), new RegExp(token, 'u'));
+		}
+		// A query credential on the stream upgrade is refused even alongside a
+		// valid authorization subprotocol.
+		const socket = new WebSocket(
+			`${address.origin.replace(/^http:/, 'ws:')}/protocol/stream?access_token=${token}`,
+			['terminay.v1', `terminay.auth.${base64url(token)}`],
+		);
+		const status = await new Promise((resolve, reject) => {
+			socket.once('unexpected-response', (_request, response) => {
+				resolve(response.statusCode);
+				socket.terminate();
+			});
+			socket.once('open', () => reject(new Error('upgrade was accepted')));
+			socket.once('error', () => {});
+		});
+		assert.equal(status, 400);
+		assert.equal(accepted, 0);
+	} finally {
+		await server.stop();
+	}
+});
+
 test('local UI stream reports a contained protocol connection failure', async () => {
 	const token = 'local-stream-token-123456';
 	const failures = [];

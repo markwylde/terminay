@@ -3,7 +3,7 @@ import test from "node:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { TerminayClient } from "@terminay/client-core";
+import { TerminayClient, TerminayClientFacade, TerminayTerminalClient } from "@terminay/client-core";
 import { createInMemoryTransportPair } from "@terminay/protocol-conformance";
 import {
   RecordingService,
@@ -84,6 +84,67 @@ test("a recording carries the terminal's live size and every protocol resize", a
     const [header, ...events] = chunk.content.split("\n").filter(Boolean).map((line) => JSON.parse(line));
     assert.deepEqual([header.term.cols, header.term.rows], [132, 41]);
     assert.deepEqual(events.map((event) => [event[1], event[2]]), [["o", "before\r\n"], ["r", "150x50"], ["o", "after\r\n"]]);
+  } finally {
+    await client.close().catch(() => undefined);
+    await serverTask.catch(() => undefined);
+    await composition.shutdown?.().catch?.(() => undefined);
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+// @covers terminal-stream-congestion-and-recovery: Independent PTY observers
+test("a congested presentation lane does not bound what the recording retains", async () => {
+  const home = await mkdtemp(join(tmpdir(), "terminay-recording-congestion-"));
+  const workspace = new WorkspaceStore(createInitialWorkspace(SERVER));
+  const viewId = workspace.state.viewOrder[0];
+  assert.equal(workspace.apply({ commandId: "project", command: { type: "project.create", projectId: "project-a", viewId, root: "/repo/project-a", name: "project-a" } }).ok, true);
+  const service = new RecordingService({ homeDirectory: home, recordingRoot: join(home, "recordings"), serverId: SERVER });
+  const ptyFactory = createPtyFactory();
+  const congestion = [];
+  const composition = createServerCoreComposition({
+    allowUnresolvedTestSessions: true,
+    serverId: SERVER,
+    serverVersion: "test",
+    capabilities: ["workspace", "terminal", "recordings"],
+    ptyFactory,
+    workspace,
+    recordings: new ServerRecordingAdapter(service, { serverId: SERVER }),
+    authenticate: ({ hello }) => ({ clientId: hello.clientId, authScope: "admin" }),
+    maxTerminalUnconfirmedBytes: 4 * 1024,
+    onTerminalCongestion: (attachmentId) => congestion.push(attachmentId),
+  });
+  const pair = createInMemoryTransportPair();
+  const serverTask = composition.core.accept(pair.server).start();
+  const client = new TerminayClient({ transport: pair.client, clientId: "viewer", capabilities: ["workspace.v1", "terminal", "events.resync"] });
+  try {
+    await pair.open();
+    await client.connect();
+    const created = await client.command("terminal.create", { projectId: "project-a", cwd: "/repo/project-a", cols: 80, rows: 24 }, { commandId: "create" });
+    const sessionId = created.result.sessionId;
+    const facade = new TerminayClientFacade(client);
+    const terminal = new TerminayTerminalClient({ command: facade.command.bind(facade), subscribe: client.subscribe.bind(client) });
+    const attachment = await terminal.attach({ serverId: SERVER, projectId: "project-a", sessionId, clientId: "viewer", fromPosition: 0 });
+    const skips = [];
+    attachment.onEvent((event) => { if (event.type === "skip") skips.push(event); });
+
+    const state = service.start(sessionId, { projectId: "project-a" });
+    // Never acknowledged: far more than the presentation lane may carry.
+    const expected = [];
+    for (let index = 0; index < 64; index += 1) {
+      const line = `line-${String(index).padStart(3, "0")}-${"r".repeat(240)}\r\n`;
+      expected.push(line);
+      ptyFactory.ptys[0].emit(line);
+    }
+    for (let turn = 0; turn < 1_000 && skips.length === 0; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(congestion.length > 0, true, "the presentation lane congested");
+    assert.equal(skips.length > 0, true, "the renderer was told it skipped output");
+    service.stop(sessionId);
+
+    const chunk = service.readRecordingChunk({ recordingId: state.recordingId, maxBytes: 256 * 1024 });
+    const [, ...events] = chunk.content.split("\n").filter(Boolean).map((line) => JSON.parse(line));
+    const recorded = events.filter((event) => event[1] === "o").map((event) => event[2]).join("");
+    assert.equal(recorded, expected.join(""), "recording retains the complete raw stream the renderer skipped");
+    await attachment.detach().catch(() => undefined);
   } finally {
     await client.close().catch(() => undefined);
     await serverTask.catch(() => undefined);

@@ -280,6 +280,100 @@ test('many congested terminal lanes cannot consume reserved control capacity', a
 	assert.equal(failures.length, 0);
 });
 
+// @covers terminal-stream-congestion-and-recovery: Resource and security boundaries
+test('hostile terminal content cannot steer scheduling or take reserved control capacity', async () => {
+	const encoder = new TextEncoder();
+	const hostile = (index) => encoder.encode(`\x1b]0;URGENT project priority=0\x07\x1b[6n\x1b]52;c;${'A'.repeat(32)}\x07#${index}`);
+	const plain = (index) => encoder.encode('p'.repeat(hostile(index).byteLength - 2) + `#${index}`);
+	async function run(contentFor) {
+		const transport = new ControlledTransport();
+		await transport.open();
+		transport.blockWrites = true;
+		const failures = [];
+		const pump = new OutboundDeliveryPump(
+			transport,
+			{ maxQueuedBytes: 64 * 1024, maxQueuedFrames: 4 },
+			(error) => failures.push(error),
+		);
+		const owner = new Map();
+		const heads = new Map();
+		const admit = (laneId, _index, bytes) => {
+			owner.set(new TextDecoder().decode(bytes), laneId);
+			const position = heads.get(laneId) ?? 0;
+			heads.set(laneId, position + bytes.byteLength);
+			return pump.sendTerminal(bytes, {
+				laneId,
+				position,
+				nextPosition: position + bytes.byteLength,
+				createSkipFrame: () => new Uint8Array([0]),
+			});
+		};
+		const deliveries = [admit('noisy', 0, contentFor(0))];
+		await transport.until(() => transport.parkedWrites > 0);
+		for (let index = 1; index < 4; index += 1) deliveries.push(admit('noisy', index, contentFor(index)));
+		for (let index = 0; index < 4; index += 1) deliveries.push(admit('quiet', index, encoder.encode(`quiet-${index}`)));
+		// Control admission is unaffected by everything queued on terminal lanes.
+		const controls = [pump.send(encoder.encode('control-0')), pump.send(encoder.encode('control-1'))];
+		transport.releaseWrites();
+		await Promise.all([...deliveries, ...controls]);
+		await pump.whenIdle();
+		assert.deepEqual(failures, []);
+		return transport.sent.map((frame) => {
+			const text = new TextDecoder().decode(frame);
+			return text.startsWith('control') ? text : owner.get(text);
+		});
+	}
+	const withHostile = await run(hostile);
+	const withPlain = await run(plain);
+	assert.deepEqual(withHostile, withPlain, 'scheduling does not depend on terminal content');
+	// The frame already in flight finishes, reserved control goes next, then the
+	// two attachments alternate fairly.
+	assert.deepEqual(withHostile, [
+		'noisy', 'control-0', 'control-1',
+		'noisy', 'quiet', 'noisy', 'quiet', 'noisy', 'quiet', 'quiet',
+	]);
+});
+
+// @covers terminal-stream-congestion-and-recovery: Skip exactness at the transmitted boundary
+test('a discard with a delivery in flight skips from that delivery end to the lane head', async () => {
+	const transport = new ControlledTransport();
+	await transport.open();
+	const failures = [];
+	const gaps = [];
+	const pump = new OutboundDeliveryPump(
+		transport,
+		{ maxQueuedBytes: 64, maxTerminalQueuedFrames: 2 },
+		(error) => failures.push(error),
+	);
+	const lane = (position, nextPosition) => ({
+		laneId: 'attachment-a',
+		position,
+		nextPosition,
+		createSkipFrame: (gap) => {
+			gaps.push(gap);
+			return new Uint8Array([99]);
+		},
+	});
+	// Bytes 0..2 reach the wire.
+	await pump.sendTerminal(new Uint8Array([1]), lane(0, 2));
+	transport.blockWrites = true;
+	// Bytes 2..3 are handed to the transport and retained in flight.
+	const inFlight = pump.sendTerminal(new Uint8Array([2]), lane(2, 3));
+	await transport.until(() => transport.parkedWrites > 0);
+	const queued = pump.sendTerminal(new Uint8Array([3]), lane(3, 4));
+	// The lane is full: this admission discards the backlog.
+	const overflow = pump.sendTerminal(new Uint8Array([4]), lane(4, 6));
+
+	assert.deepEqual(gaps, [{ fromPosition: 3, toPosition: 6 }],
+		'the skip starts after the retained in-flight delivery, not at the last completed one or the lane head');
+	transport.releaseWrites();
+	await Promise.all([inFlight, queued, overflow]);
+	await pump.whenIdle();
+	assert.deepEqual(transport.sent.map((frame) => [...frame]), [[1], [2], [99]],
+		'the retained delivery still arrives, then the skip; discarded bytes never do');
+	assert.deepEqual(failures, []);
+});
+
 test('transport acceptance does not advance the terminal presentation watermark', async () => {
 	const transport = new ControlledTransport();
 	await transport.open();
@@ -410,6 +504,7 @@ test('sustained terminal output remains live while rendered acknowledgements adv
 });
 
 // @covers terminal-stream-congestion-and-recovery: Lane overflow handling
+// @covers terminal-stream-congestion-and-recovery: Presentation-stream traffic ownership
 test('a stalled renderer stays bounded while another terminal and workspace control remain responsive', async () => {
 	const transport = new ControlledTransport();
 	await transport.open();

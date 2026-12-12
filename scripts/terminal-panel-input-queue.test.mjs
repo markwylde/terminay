@@ -709,6 +709,7 @@ for (const failure of [new Error('transport ended'), failWith('unknown_command_o
 }
 
 for (const kind of ['overflow', 'unknown_outcome']) {
+ // @covers terminal-workspace: Input interruption notices reflect readiness
  test(`${kind} notice waits through pending and read-only replacements`, async () => {
   const notices = []; const errors = []; const old = heldAttachment();
   const queue = new ServerTerminalInputQueue(error => errors.push(error), undefined, notice => notices.push(notice));
@@ -779,6 +780,7 @@ test('abort after admission grants a slot but before send transmits nothing', as
 });
 
 for (const kind of ['overflow', 'unknown_outcome']) {
+ // @covers terminal-workspace: Input interruption notices reflect readiness
  test(`${kind} notice clears when its queue closes`, async () => {
   const notices = []; const old = heldAttachment();
   const queue = new ServerTerminalInputQueue(() => {}, undefined, notice => notices.push(notice));

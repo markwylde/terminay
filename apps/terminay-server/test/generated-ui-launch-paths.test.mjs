@@ -7,6 +7,7 @@ import { UiBundleStore } from "@terminay/server-core";
 import { buildUiBundleManifest } from "../../../scripts/build-ui-bundle-manifest.mjs";
 import { createEmbeddedServer, createLocalUiServer, createStandaloneServer } from "../dist/index.js";
 
+// @covers server-runtime-and-protocol: Servers bundle their own workspace UI
 test("one generated content-addressed UI bundle launches through standalone, embedded, and verified remote installation", async () => {
   const root = await mkdtemp(join(tmpdir(), "terminay-generated-launch-"));
   try {

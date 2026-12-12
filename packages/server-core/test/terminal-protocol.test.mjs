@@ -115,6 +115,27 @@ test("terminal operation registry binds the client contract to one server-owned 
   assert.equal(service.getSession(identity).status, "running");
 });
 
+// @covers server-runtime-and-protocol: Bounded extension protocol operations
+test("a project operation takes its project from the server-owned session, not the client's claim", async () => {
+  const pty = createPtyFactory();
+  const service = new TerminalService({ serverId: "server-a", ptyFactory: pty, generateSessionId: () => "session-owned" });
+  const session = await service.createSession({ projectId: "project-a", cols: 80, rows: 24 });
+  const registry = createTerminalOperationRegistry({ service, eventJournal: new OrderedEventJournal(), allowUnresolvedTestSessions: true });
+  const dispatcher = createOperationDispatcher(registry.operations);
+  const forged = { serverId: "server-a", projectId: "project-b", sessionId: session.sessionId };
+  for (const [operation, payload] of [
+    ["terminal.attach", { clientId: "client-a", identity: forged, fromPosition: 0 }],
+    ["terminal.input", { clientId: "client-a", identity: forged, attachmentId: "attachment-x", dataBase64: "eA==" }],
+  ]) {
+    const result = await dispatcher.command(request(operation, payload, `forged-${operation}`));
+    assert.equal(result.ok, false, operation);
+  }
+  assert.equal(pty.processes[0].writes.length, 0);
+  const genuine = await dispatcher.command(request("terminal.attach", { clientId: "client-a", identity: { ...forged, projectId: "project-a" }, fromPosition: 0 }, "genuine"));
+  assert.equal(genuine.ok, true, JSON.stringify(genuine));
+  registry.closeConnection("connection-client-a");
+});
+
 // @covers terminal-stream-congestion-and-recovery: Server continues consuming PTY output
 test("congestion suppression stops publishing raw output without stopping the PTY", async () => {
   const pty = createPtyFactory();
@@ -720,4 +741,42 @@ test("runtime shutdown owns the terminal service without exposing terminal conte
   assert.equal(session.status, "interrupted");
   assert.equal(runtime.diagnostics().terminal.runningSessions, 0);
   assert.equal(JSON.stringify(runtime.diagnostics()).includes("hello"), false);
+});
+
+// @covers terminal-workspace: Presentation command result envelope
+test("acquire, takeover and renew answer with presentation state in exactly one command result envelope", async () => {
+  const pty = createPtyFactory();
+  const service = new TerminalService({ serverId: "server-envelope", ptyFactory: pty, generateSessionId: () => "session-envelope" });
+  const session = await service.createSession({ projectId: "project-envelope", cols: 80, rows: 24 });
+  const registry = createTerminalOperationRegistry({ service, eventJournal: new OrderedEventJournal(), allowUnresolvedTestSessions: true });
+  const dispatcher = createOperationDispatcher(registry.operations);
+  const identity = { serverId: service.serverId, projectId: "project-envelope", sessionId: session.sessionId };
+  const attach = async (clientId) => (await dispatcher.command(request("terminal.attach", { clientId, identity, fromPosition: 0 }, `attach-${clientId}`, "write", clientId))).result;
+  const desktop = await attach("desktop");
+  const browser = await attach("browser");
+  const change = (clientId, attachment, mode) =>
+    dispatcher.command(request("terminal.presentation", { clientId, identity, attachmentId: attachment.attachmentId, mode }, `${mode}-${clientId}`, "write", clientId));
+
+  let lastRevision = 0;
+  for (const [clientId, attachment, mode, holder] of [
+    ["desktop", desktop, "acquire", desktop],
+    ["browser", browser, "takeover", browser],
+    ["browser", browser, "renew", browser],
+  ]) {
+    const response = await change(clientId, attachment, mode);
+    assert.equal(response.ok, true, JSON.stringify(response));
+    // One envelope: the presentation state is the result itself, not wrapped again.
+    assert.equal(Object.hasOwn(response.result, "result"), false, `${mode}: ${JSON.stringify(response)}`);
+    assert.equal(response.result.role, "controller", mode);
+    assert.equal(response.result.holder.attachmentId, holder.attachmentId, mode);
+    // The domain revision stays in the presentation state and is not lifted
+    // into transport metadata.
+    assert.equal(typeof response.result.revision, "number", mode);
+    assert.ok(response.result.revision >= lastRevision, mode);
+    assert.equal(response.revision, undefined, `${mode}: ${JSON.stringify(response)}`);
+    lastRevision = response.result.revision;
+  }
+  registry.closeConnection("connection-desktop");
+  registry.closeConnection("connection-browser");
+  await service.shutdown();
 });

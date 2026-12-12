@@ -1157,6 +1157,7 @@ test.describe('terminal behavior', () => {
 	});
 
 	// @covers terminal-workspace: Core terminal interactions
+	// @covers terminal-workspace: The chrome around a terminal uses shared parts
 	test('opens terminal search and navigates between matches', async ({
 		mainWindow,
 	}) => {
@@ -1167,6 +1168,15 @@ test.describe('terminal behavior', () => {
 		);
 
 		await mainWindow.locator('.terminal-panel').first().click();
+		const grid = mainWindow
+			.locator('.terminal-panel')
+			.first()
+			.locator('.terminal-panel-root');
+		const gridSize = async () => ({
+			cols: await grid.getAttribute('data-terminal-cols'),
+			rows: await grid.getAttribute('data-terminal-rows'),
+		});
+		const sizeBeforeSearch = await gridSize();
 		await mainWindow.keyboard.press(
 			process.platform === 'darwin' ? 'Meta+F' : 'Control+F',
 		);
@@ -1178,6 +1188,12 @@ test.describe('terminal behavior', () => {
 
 		const input = search.getByLabel('Find in terminal');
 		await input.fill('terminay-search-hit');
+		// Previous and Next say so in words, beside Close.
+		await expect(search.getByLabel('Previous match')).toHaveText('Previous');
+		await expect(search.getByLabel('Next match')).toHaveText('Next');
+		await expect(search.getByLabel('Close search')).toBeVisible();
+		// The bar does not resize the terminal.
+		expect(await gridSize()).toEqual(sizeBeforeSearch);
 
 		const initialCount = await expect
 			.poll(

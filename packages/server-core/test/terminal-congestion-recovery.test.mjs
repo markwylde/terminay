@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { TerminayClient, TerminayClientFacade, TerminayTerminalClient, TerminalRecoveryController } from "@terminay/client-core";
+import { TerminayClient, TerminayClientFacade, TerminayTerminalClient, TerminalRecoveryController, terminalStreamDiagnosticConsole } from "@terminay/client-core";
 import { createInMemoryTransportPair } from "@terminay/protocol-conformance";
 import {
   createServerCore,
@@ -9,6 +9,9 @@ import {
   TerminalPresentationCheckpointAuthority,
   TerminalService,
   checkpointCatchupBytes,
+  onStreamDiagnostic,
+  setStreamDiagnosticsVerbose,
+  streamDiagnosticSnapshot,
 } from "../dist/index.js";
 
 /**
@@ -485,6 +488,8 @@ test("permanent overload on a slow link recovers at the retry cadence without ex
  * that lowers that limit below the old 128 KiB constant must skip the gap
  * rather than replay it into a lane that cannot carry it.
  */
+// @covers terminal-stream-congestion-and-recovery: Bounded checkpoint catch-up
+// @covers terminal-stream-congestion-and-recovery: Skip exactness at the transmitted boundary
 test("a lowered unconfirmed-bytes limit cannot hydrate into congestion", async () => {
   const UNCONFIRMED = 32 * 1024;
   const OLD_CONSTANT = 128 * 1024;
@@ -563,6 +568,102 @@ test("a lowered unconfirmed-bytes limit cannot hydrate into congestion", async (
     // A display that skipped catch-up must still stream live output.
     await when(() => rendered.join("").includes("LOWERED-LIMIT-LIVE"));
   } finally {
+    await h.client.close().catch(() => undefined);
+    await h.task;
+    await h.service.shutdown();
+  }
+});
+
+/**
+ * The skip a congested client receives starts exactly where its rendered
+ * output ends and says the gap came from congestion.
+ */
+// @covers terminal-stream-congestion-and-recovery: Skip exactness at the transmitted boundary
+test("a congestion skip starts at the last delivered byte and states congestion as its reason", async () => {
+  const h = await harness();
+  const { changed, when } = h.progress;
+  try {
+    const attachment = await h.terminal.attach({ ...h.identity, clientId: "device-web", fromPosition: 0 });
+    const seen = [];
+    attachment.onEvent((event) => { seen.push(event); changed(); });
+    let produced = 0;
+    // Never acknowledged: the lane passes its unconfirmed-bytes bound.
+    for (let index = 0; index < 400; index += 1) {
+      h.pty.processes[0].emitData("z".repeat(1024));
+      produced += 1024;
+    }
+    await when(() => seen.some((event) => event.type === "skip"));
+    const skipIndex = seen.findIndex((event) => event.type === "skip");
+    const skip = seen[skipIndex];
+    const delivered = seen.slice(0, skipIndex).filter((event) => event.type === "output");
+    const deliveredEnd = delivered.at(-1)?.nextPosition ?? 0;
+    assert.equal(h.congestion.length, 1);
+    assert.equal(skip.reason, "congestion");
+    assert.equal(skip.fromPosition, deliveredEnd, "the gap starts at the end of the last transmitted byte");
+    assert.equal(skip.toPosition > skip.fromPosition && skip.toPosition <= produced, true,
+      `the gap ends at the lane head (from=${skip.fromPosition}, to=${skip.toPosition}, produced=${produced})`);
+    assert.equal(seen.slice(skipIndex + 1).some((event) => event.type === "output"), false,
+      "no output from inside the skipped range is delivered after it");
+    assert.equal(attachment.position, skip.toPosition);
+  } finally {
+    await h.client.close().catch(() => undefined);
+    await h.task;
+    await h.service.shutdown();
+  }
+});
+
+/**
+ * Every queue and recovery diagnostic names opaque lanes and counts, never
+ * the terminal content that flowed through them.
+ */
+// @covers terminal-stream-congestion-and-recovery: Content-free diagnostics
+test("congestion and recovery diagnostics identify opaque lanes and carry no terminal content", async () => {
+  const SECRET = "hunter2-SECRET-TOKEN";
+  const PATH = "/home/alice/private-project";
+  const COMMAND = "export API_KEY=sk-live-0123456789";
+  const records = [];
+  const stop = onStreamDiagnostic((record) => records.push(record));
+  setStreamDiagnosticsVerbose(true);
+  const clientConsole = terminalStreamDiagnosticConsole();
+  const previousEcho = clientConsole.echo();
+  clientConsole.echo(false);
+  clientConsole.verbose(true);
+  const h = await harness();
+  const { changed, when } = h.progress;
+  try {
+    const attachment = await h.terminal.attach({ ...h.identity, clientId: "device-web", fromPosition: 0 });
+    let recovered;
+    attachment.onEvent((event) => {
+      if (event.type === "skip" && recovered === undefined) {
+        recovered = h.terminal.attach({ ...h.identity, clientId: "device-web", fromPosition: 0, freshPresentation: true });
+        void recovered.then(changed, changed);
+      }
+      changed();
+    });
+    const chunk = `\x1b]0;${PATH}\x07${COMMAND}\r\n${SECRET}\r\n`.repeat(32);
+    // Never acknowledged: the lane congests, then the client recovers.
+    while (h.congestion.length === 0) h.pty.processes[0].emitData(chunk);
+    await when(() => recovered !== undefined);
+    await recovered;
+
+    const suppressed = records.find((record) => record.event === "lane_suppressed");
+    assert.notEqual(suppressed, undefined, "the congestion transition is recorded");
+    assert.equal(suppressed.detail.laneId, h.congestion[0].attachmentId, "the lane is identified by its opaque attachment id");
+    for (const key of ["fromPosition", "toPosition", "queuedBytes", "queuedFrames", "confirmedPosition", "sentPosition"])
+      assert.equal(typeof suppressed.detail[key], "number", `${key} is a count or position`);
+
+    const everything = JSON.stringify({
+      server: records,
+      serverSnapshot: streamDiagnosticSnapshot(),
+      client: clientConsole.snapshot(),
+    });
+    for (const secret of [SECRET, PATH, COMMAND, "API_KEY", "sk-live"])
+      assert.equal(everything.includes(secret), false, `diagnostics must not contain ${secret}`);
+  } finally {
+    stop();
+    setStreamDiagnosticsVerbose(false);
+    clientConsole.verbose(false);
+    clientConsole.echo(previousEcho);
     await h.client.close().catch(() => undefined);
     await h.task;
     await h.service.shutdown();

@@ -199,6 +199,7 @@ test('host peer configuration uses the advertised ICE servers', () => {
 });
 
 // @covers terminal-stream-congestion-and-recovery: ICE state handling outcomes
+// @covers terminal-stream-congestion-and-recovery: Protocol liveness is transport-generation liveness
 test('ICE disconnected while the peer stays connected does not close the session', () => {
 	mock.timers.enable({ apis: ['setTimeout'] });
 	try {
@@ -271,6 +272,7 @@ test('ICE disconnected recovers inside grace without closing the session', () =>
 });
 
 // @covers remote-access: Explicit generation liveness signals
+// @covers terminal-stream-congestion-and-recovery: Protocol liveness is transport-generation liveness
 test('ICE failed closes the session immediately', () => {
 	const peer = { connectionState: 'connected', iceConnectionState: 'failed' };
 	const reasons = [];

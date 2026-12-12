@@ -198,6 +198,7 @@ test("hydrating a stale checkpoint does not re-trigger its own recovery", async 
   }
 });
 
+// @covers terminal-stream-congestion-and-recovery: Bounded checkpoint catch-up
 test('a forced stale hydration converges to the final checkpoint after output stops', async () => {
  let forceStale = true;
  const h = await harness({ setTimeout: (finish) => { if (forceStale) queueMicrotask(finish); }, clearTimeout: () => {} });
@@ -229,4 +230,35 @@ test('a forced stale hydration converges to the final checkpoint after output st
   assert.ok(screens.at(-1).includes('QUIET-FINAL-MARKER'));
   assert.equal(gaps.length, 1);
  } finally { controller.dispose(); await h.client.close(); await h.task; await h.service.shutdown(); }
+});
+
+/**
+ * A fresh presentation requested while the checkpoint authority still trails
+ * the PTY must wait for it, under a named bounded deadline, and pin a screen
+ * that already contains everything written before the request.
+ */
+// @covers terminal-stream-congestion-and-recovery: Bounded checkpoint catch-up
+test('a fresh presentation waits within a bounded deadline and pins a current checkpoint', async () => {
+  const deadlines = [];
+  // Record every settle deadline but never fire one, so the attach can only
+  // complete by the drain catching up.
+  const h = await harness({ setTimeout: (_finish, ms) => { deadlines.push(ms); return deadlines.length; }, clearTimeout: () => {} });
+  try {
+    // Leave the checkpoint authority far behind, then request a fresh
+    // presentation straight away, without settling it first.
+    for (let i = 0; i < 400; i++) h.pty.processes[0].emitData('x'.repeat(1024));
+    h.pty.processes[0].emitData('\r\nCURRENT-SCREEN-MARKER\r\n');
+    const attachment = await h.terminal.attach({ ...h.identity, clientId: 'device-web', fromPosition: 0, freshPresentation: true });
+    const screens = [];
+    const skips = [];
+    for (const event of attachment.initialEvents) {
+      if (event.type === 'checkpoint') screens.push(new TextDecoder().decode(event.bytes));
+      if (event.type === 'skip') skips.push(event);
+    }
+    assert.equal(deadlines.length > 0, true, 'a fresh presentation waits for the checkpoint authority');
+    assert.equal(deadlines.every((ms) => Number.isFinite(ms) && ms > 0), true, `every wait is bounded (${deadlines.join(',')})`);
+    assert.equal(screens.length, 1);
+    assert.equal(screens[0].includes('CURRENT-SCREEN-MARKER'), true, 'the pinned checkpoint is current');
+    assert.deepEqual(skips.map((event) => event.reason), [], 'a caught-up checkpoint needs no skip');
+  } finally { await h.client.close(); await h.task; await h.service.shutdown(); }
 });

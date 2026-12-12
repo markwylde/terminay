@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createExtensionOperationHandlers } from "../dist/extensions/index.js";
+import { validManifestFixture } from "@terminay/extension-api";
+import { createExtensionOperationHandlers, extensionLaunchDescriptor } from "../dist/extensions/index.js";
 import { createServerCoreComposition } from "../dist/index.js";
 
 const context = (permissions, expectedRevision) => ({ connectionId: "conn", clientId: "client", authScope: "write", permissions, claims: {}, signal: new AbortController().signal, expectedRevision });
@@ -25,6 +26,25 @@ test("fixed extension operations expose bounded catalogue and preview DTOs", asy
   assert.equal(list.authorityLabel, "Remote Terminay"); assert.equal(list.catalogue.length, 4); assert.equal(list.catalogue[0].official, true);
   const preview = await handlers.queries["extensions.preview-install"](query("extensions.preview-install", { spec: "fixture-extension" }, ["extensions:manage"]));
   assert.equal(preview.exactVersion, "1.2.3"); assert.equal(preview.extensionId, "dev.example.fixture"); assert.deepEqual(preview.permissions, ["network"]); assert.equal(preview.trustedCodeWarning, "trusted code");
+});
+
+// @covers server-runtime-and-protocol: Bounded extension protocol operations
+test("extensions cannot register public operations; only the fixed extensions.* set is exposed", async () => {
+  const handlers = createExtensionOperationHandlers({ installer: installer(), authorityLabel: "This server" });
+  const names = [...Object.keys(handlers.queries), ...Object.keys(handlers.commands)];
+  assert.ok(names.length > 0);
+  for (const name of names) assert.match(name, /^extensions\.[a-z-]+$/u, name);
+  for (const contribution of ["operations", "commands", "queries", "protocolOperations"]) {
+    const manifest = { ...validManifestFixture, contributes: { ...validManifestFixture.contributes, [contribution]: [{ operation: "projects.delete", handler: "./x.js" }] } };
+    await assert.rejects(
+      extensionLaunchDescriptor({ manifest, packageRoot: "/nonexistent/extension", configDirectory: "/nonexistent/c", dataDirectory: "/nonexistent/d", cacheDirectory: "/nonexistent/k" }),
+      (error) => JSON.stringify(error.issues ?? error.message).includes(`contributes.${contribution}`),
+      contribution,
+    );
+  }
+  // The fixed set is unchanged by an installed extension that declared contributions.
+  const after = createExtensionOperationHandlers({ installer: installer(), authorityLabel: "This server" });
+  assert.deepEqual([...Object.keys(after.queries), ...Object.keys(after.commands)], names);
 });
 
 // @covers extension-platform: Uploaded package labelling

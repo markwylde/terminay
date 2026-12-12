@@ -166,6 +166,7 @@ test("checkpoint tails preserve resize transitions in exact output order", async
 });
 
 // @covers terminal-workspace: Checkpoint hydration authorization
+// @covers terminal-stream-congestion-and-recovery: Resource and security boundaries
 test("pins are attachment scoped, one-time, and expire without changing canonical state", async () => {
   let now = 100;
   const value = authority({ now: () => now, maxPinLifetimeMs: 10 });

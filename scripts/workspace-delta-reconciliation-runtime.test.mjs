@@ -149,6 +149,7 @@ test('coalesces changes arriving during refresh and cannot publish a regressing 
 	store.close()
 })
 
+// @covers terminal-workspace: Terminal creation is a server-owned workspace mutation
 test('command convergence refreshes authority when the workspace change notification is lost', async (t) => {
 	// The wait's own give-up timer is held, so only convergence can settle it.
 	t.mock.timers.enable({ apis: ['setTimeout'] })
