@@ -111,18 +111,6 @@ RUN set -eu; \
 
 FROM ${DOCKER_HUB}/debian:bookworm-slim AS runtime
 
-ARG OCI_VERSION=0.0.0
-ARG OCI_REVISION=unknown
-ARG OCI_SOURCE=https://github.com/markwylde/terminay
-
-LABEL org.opencontainers.image.title="Terminay Server" \
-  org.opencontainers.image.description="Standalone Terminay server" \
-  org.opencontainers.image.url="https://github.com/markwylde/terminay" \
-  org.opencontainers.image.source="${OCI_SOURCE}" \
-  org.opencontainers.image.version="${OCI_VERSION}" \
-  org.opencontainers.image.revision="${OCI_REVISION}" \
-  org.opencontainers.image.licenses="AGPL-3.0-or-later"
-
 RUN --mount=type=cache,id=terminay-apt-cache-bookworm,target=/var/cache/apt,sharing=locked \
   --mount=type=cache,id=terminay-apt-lists-bookworm,target=/var/lib/apt/lists,sharing=locked \
   rm -f /etc/apt/apt.conf.d/docker-clean \
@@ -147,6 +135,21 @@ COPY --from=build /out/terminay /opt/terminay
 COPY docker/terminay /usr/local/bin/terminay
 COPY docker/terminay-server-entrypoint /usr/local/bin/terminay-server-entrypoint
 RUN chmod 0755 /usr/local/bin/terminay /usr/local/bin/terminay-server-entrypoint
+
+# The release's identity changes with every commit. A build argument in scope
+# reruns every RUN after it, so they are declared only after the package
+# install and the account setup, which then stay cached between commits.
+ARG OCI_VERSION=0.0.0
+ARG OCI_REVISION=unknown
+ARG OCI_SOURCE=https://github.com/markwylde/terminay
+
+LABEL org.opencontainers.image.title="Terminay Server" \
+  org.opencontainers.image.description="Standalone Terminay server" \
+  org.opencontainers.image.url="https://github.com/markwylde/terminay" \
+  org.opencontainers.image.source="${OCI_SOURCE}" \
+  org.opencontainers.image.version="${OCI_VERSION}" \
+  org.opencontainers.image.revision="${OCI_REVISION}" \
+  org.opencontainers.image.licenses="AGPL-3.0-or-later"
 
 # Hosted and direct exposure are on, so a bare `docker run` yields a server a
 # device can pair with. The public host defaults to loopback, which names a
