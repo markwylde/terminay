@@ -3275,6 +3275,75 @@ test.describe('Home: Bots', () => {
 		await expect(panel.getByText('No memories match.')).toBeVisible();
 	});
 
+	test('creating a memory whose title matches an existing one refuses and keeps the existing memory', async ({
+		mainWindow,
+		tempDir,
+	}, testInfo) => {
+		test.setTimeout(180_000);
+		await setEngineDown(tempDir, false);
+		await engineReady(mainWindow);
+		const tab = await createBot(mainWindow, 'Archivist');
+		await tab.locator('[data-terminay-bot-config-tab="memories"]').click();
+		const panel = tab.locator('[data-terminay-bot-panel="memories"]');
+		const create = async (body: string) => {
+			await panel.locator('[data-terminay-bot-memory-new]').click();
+			const draft = panel.locator('[data-terminay-bot-memory-editor="new"]');
+			await draft
+				.locator('[data-terminay-bot-memory-title]')
+				.fill('Deploy notes');
+			await draft.locator('[data-terminay-bot-memory-text]').fill(body);
+			await draft.locator('[data-terminay-bot-memory-save]').click();
+			return draft;
+		};
+		// No final line break: a create carries any text, not only whole lines.
+		await create('Deploy on Fridays.');
+		const row = panel.locator('[data-terminay-bot-memory="deploy-notes.md"]');
+		await expect(row).toBeVisible();
+
+		// The same title again slugs to the same file: Create refuses it on the
+		// Title field and the draft stays open with what was typed.
+		const draft = await create('Never deploy.\n');
+		const title = draft.locator('[data-terminay-bot-memory-title]');
+		await expect
+			.soft(draft)
+			.toContainText(
+				'deploy-notes.md already exists and was not changed. Choose another title.',
+			);
+		await expect.soft(title).toBeFocused();
+		await expect
+			.soft(draft.locator('[data-terminay-bot-memory-text]'))
+			.toHaveValue('Never deploy.\n');
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('memory-create-duplicate-refused.png'),
+		});
+
+		// The existing memory still holds what it held.
+		await row.click();
+		await expect(
+			panel
+				.locator('[data-terminay-bot-memory-editor="deploy-notes.md"]')
+				.locator('[data-terminay-bot-memory-text]'),
+		).toHaveValue('# Deploy notes\n\nDeploy on Fridays.');
+		await expect(row).toHaveCount(1);
+
+		// Another title creates a second memory beside it.
+		const again = await create('Never deploy.\n');
+		await again
+			.locator('[data-terminay-bot-memory-title]')
+			.fill('Deploy checklist');
+		await expect(again).not.toContainText('already exists');
+		await again.locator('[data-terminay-bot-memory-save]').click();
+		await expect(
+			panel.locator('[data-terminay-bot-memory="deploy-checklist.md"]'),
+		).toBeVisible();
+		await row.click();
+		await expect(
+			panel
+				.locator('[data-terminay-bot-memory-editor="deploy-notes.md"]')
+				.locator('[data-terminay-bot-memory-text]'),
+		).toHaveValue('# Deploy notes\n\nDeploy on Fridays.');
+	});
+
 	test('Stop ends a held turn, whether the agent honours the cancel or not', async ({
 		mainWindow,
 		tempDir,

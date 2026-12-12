@@ -44,6 +44,19 @@ import {
 import { useNow } from './useNow';
 import { refusalText, type ServerBots } from './useServerBots';
 
+/**
+ * The protocol error code a refused request carries, if any, looking through
+ * the causes a client wraps it in.
+ */
+function refusalCode(cause: unknown): string | undefined {
+	for (let at = cause, depth = 0; depth < 4; depth++) {
+		if (typeof at !== 'object' || at === null) return undefined;
+		if ('code' in at && typeof at.code === 'string') return at.code;
+		at = 'cause' in at ? at.cause : undefined;
+	}
+	return undefined;
+}
+
 export const PINNED_CONTEXT_BYTES = 16 * 1024;
 
 /** A file name for a new memory's title. */
@@ -103,6 +116,16 @@ export function BotMemoriesPanel({
 		[loaded, removals.held],
 	);
 	const [index, setIndex] = useState<BotMemoryIndex | null>();
+	// Names a new memory cannot take: every loaded memory, including one held
+	// by an Undo toast (its file is still there), and the index.
+	const taken = useMemo(
+		() =>
+			new Set([
+				...(loaded ?? []).map((memory) => memory.path),
+				...(index ? [BOT_MEMORY_INDEX] : []),
+			]),
+		[loaded, index],
+	);
 	const [selected, setSelected] = useState<string>();
 	const [creating, setCreating] = useState(false);
 	// Under 600px the list and a memory are one at a time (rule 10): the memory
@@ -306,6 +329,7 @@ export function BotMemoriesPanel({
 						server={server}
 						bot={bot}
 						memory={undefined}
+						taken={taken}
 						onSaved={(path) => {
 							setCreating(false);
 							setSelected(path);
@@ -351,12 +375,15 @@ function MemoryEditor({
 	server,
 	bot,
 	memory,
+	taken,
 	onSaved,
 	onDeleted,
 }: Readonly<{
 	server: ServerBots;
 	bot: BotProfile;
 	memory: (BotMemory & { index?: true }) | undefined;
+	/** For a new memory: the file names already in use. */
+	taken?: ReadonlySet<string>;
 	onSaved: (path: string) => void;
 	onDeleted: () => void;
 }>) {
@@ -395,29 +422,54 @@ function MemoryEditor({
 
 	const dirty = text !== undefined && text !== saved;
 	const [asked, setAsked] = useState(false);
+	// A new memory's file name that is already in use; nothing was written.
+	const [nameTaken, setNameTaken] = useState<string>();
+	const saving = useRef(false);
 	const titleRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+	const refuseName = (name: string) => {
+		setNameTaken(name);
+		titleRef.current?.focus();
+	};
 	const save = () => {
-		if (text === undefined) return;
+		if (text === undefined || saving.current) return;
 		if (path === undefined && title.trim().length === 0) {
 			setAsked(true);
 			titleRef.current?.focus();
 			return;
 		}
 		const target = path ?? memoryFileName(title);
+		if (path === undefined && taken?.has(target)) {
+			refuseName(target);
+			return;
+		}
 		const contents =
 			path === undefined && title.trim().length > 0 && !text.startsWith('#')
 				? `# ${title.trim()}\n\n${text}`
 				: text;
 		setError(undefined);
+		saving.current = true;
 		client
-			.writeMemory(bot.id, target, contents)
+			.writeMemory(
+				bot.id,
+				target,
+				contents,
+				path === undefined ? { create: true } : undefined,
+			)
 			.then(() => {
 				setSaved(contents);
 				setText(contents);
 				server.refreshBot(bot.id);
 				onSaved(target);
 			})
-			.catch((cause: unknown) => setError(refusalText(cause)));
+			.catch((cause: unknown) => {
+				// The server's exclusive create found the name in use.
+				if (path === undefined && refusalCode(cause) === 'conflict')
+					refuseName(target);
+				else setError(refusalText(cause));
+			})
+			.finally(() => {
+				saving.current = false;
+			});
 	};
 
 	const remove = () => {
@@ -489,10 +541,15 @@ function MemoryEditor({
 							error={
 								asked && title.trim().length === 0
 									? 'Give the memory a title.'
-									: undefined
+									: nameTaken !== undefined
+										? `${nameTaken} already exists and was not changed. Choose another title.`
+										: undefined
 							}
 							placeholder="Deploy notes"
-							onChange={setTitle}
+							onChange={(value) => {
+								setTitle(value);
+								setNameTaken(undefined);
+							}}
 							data={{ 'data-terminay-bot-memory-title': 'true' }}
 						/>
 					) : null}

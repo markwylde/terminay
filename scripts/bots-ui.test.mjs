@@ -2234,6 +2234,46 @@ test('Memories lists, pins and edits memories', async () => {
 			true,
 		);
 		assert.equal((await calls(page, 'writeMemory')).length, written);
+		// Saving an existing memory wrote in place, without asking for a create.
+		const [edit] = await calls(page, 'writeMemory');
+		assert.deepEqual(edit.args.slice(0, 2), [BIRD, 'deploy-notes.md']);
+		assert.ok(edit.args[3] == null);
+		// A title whose file name is taken is refused on the Title field, with
+		// nothing sent and the draft kept (#1062).
+		const title = page.locator('[data-terminay-bot-memory-title]');
+		await title.fill('Deploy  Notes!');
+		await page.locator('[data-terminay-bot-memory-text]').fill('Never deploy.');
+		await make.click();
+		await page
+			.getByText(
+				'deploy-notes.md already exists and was not changed. Choose another title.',
+			)
+			.waitFor();
+		assert.equal(
+			await title.evaluate((field) => field === document.activeElement),
+			true,
+		);
+		assert.equal((await calls(page, 'writeMemory')).length, written);
+		assert.equal(
+			await page.locator('[data-terminay-bot-memory-text]').inputValue(),
+			'Never deploy.',
+		);
+		// Another title clears the message and creates, asking the server for a
+		// create so it refuses a file it has and the tab has not listed.
+		await title.fill('Deploy checklist');
+		assert.equal(await page.getByText('already exists').count(), 0);
+		await make.click();
+		await page.waitForFunction(
+			(n) => window.__calls.filter((c) => c.op === 'writeMemory').length > n,
+			written,
+		);
+		const made = (await calls(page, 'writeMemory')).at(-1);
+		assert.deepEqual(made.args, [
+			BIRD,
+			'deploy-checklist.md',
+			'# Deploy checklist\n\nNever deploy.',
+			{ create: true },
+		]);
 	} finally {
 		await page.close();
 	}

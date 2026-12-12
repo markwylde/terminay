@@ -307,6 +307,36 @@ test('5.8 binary pages carry a near-cap transcript and runner output through the
 	assert.equal((await facade.memory(r.bot.id, 'large.md')).length, 256 * 1024);
 });
 
+test('a create-only memory write answers conflict over an existing memory, validates its flag, and saves in place without it (#1062)', async (t) => {
+	const r = await setup(t);
+	const composition = compose(r.service);
+	await composition.start();
+	t.after(() => composition.shutdown());
+	const { client } = await connect(t, composition, {
+		clientId: 'writer',
+		authScope: 'write',
+	});
+	const facade = new BotsClient(new TerminayClientFacade(client));
+	await facade.writeMemory(r.bot.id, 'deploy-notes.md', 'Fridays', { create: true });
+	await assert.rejects(
+		facade.writeMemory(r.bot.id, 'deploy-notes.md', 'Never', { create: true }),
+		(e) => e.code === 'conflict' && /deploy-notes\.md already exists/.test(e.message),
+	);
+	assert.equal(await facade.memory(r.bot.id, 'deploy-notes.md'), 'Fridays');
+	await assert.rejects(
+		client.command(op.writeMemory, {
+			botId: r.bot.id,
+			path: 'deploy-notes.md',
+			contents: 'Never',
+			create: 'true',
+		}),
+		(e) => e.code === 'validation',
+	);
+	assert.equal(await facade.memory(r.bot.id, 'deploy-notes.md'), 'Fridays');
+	await facade.writeMemory(r.bot.id, 'deploy-notes.md', 'Tuesdays');
+	assert.equal(await facade.memory(r.bot.id, 'deploy-notes.md'), 'Tuesdays');
+});
+
 test('6.1 trigger wire operations use binary bodies, expose firings/next times, and send only invalidations until revocation', async (t) => {
 	const r = await setup(t);
 	const composition = compose(r.service);

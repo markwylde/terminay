@@ -317,10 +317,36 @@ export class BotMemories extends EventEmitter {
 			f.readText(`memories/${memoryPath(path)}`, 1024 * 1024),
 		);
 	}
-	async write(botId: string, path: string, contents: string): Promise<void> {
+	/**
+	 * Writes a memory. With `create`, the memory must be new: the name is
+	 * claimed with an exclusive create before any text is written, so a file
+	 * that already exists, whoever wrote it, is refused and never changed.
+	 */
+	async write(
+		botId: string,
+		path: string,
+		contents: string,
+		options: { readonly create?: boolean } = {},
+	): Promise<void> {
 		text(contents, 1024 * 1024, 'memory', true);
 		const name = memoryPath(path);
 		const created = await this.use(botId, async (f) => {
+			if (options.create === true) {
+				// The helper's exclusive create carries only whole lines up to
+				// 64 KiB, so it claims the name empty and the atomic write fills it.
+				if (!(await f.createText(`memories/${name}`, '')))
+					throw new BotError(
+						'conflict',
+						`A memory named ${name} already exists`,
+					);
+				try {
+					await f.writeText(`memories/${name}`, contents);
+				} catch (cause) {
+					await f.remove(`memories/${name}`).catch(() => undefined);
+					throw cause;
+				}
+				return true;
+			}
 			const existed = (await f.list('memories')).some((e) => e.name === name);
 			await f.writeText(`memories/${name}`, contents);
 			return !existed;

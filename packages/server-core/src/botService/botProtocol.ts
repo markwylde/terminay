@@ -339,8 +339,10 @@ export function createBotOperations(service: BotService): OperationRegistries {
 				service.bots.get(bot(d));
 				service.queue.cancel(bot(d), text(d.queueId, 24, 'queue id'));
 			}),
-			[op.writeMemory]: command((d, r) =>
-				service.memories.write(
+			[op.writeMemory]: command((d, r) => {
+				if (d.create !== undefined && typeof d.create !== 'boolean')
+					throw new BotError('validation', 'create must be boolean');
+				return service.memories.write(
 					bot(d),
 					text(d.path, 255, 'memory path'),
 					text(
@@ -351,8 +353,9 @@ export function createBotOperations(service: BotService): OperationRegistries {
 						'memory',
 						true,
 					),
-				),
-			),
+					{ create: d.create === true },
+				);
+			}),
 			[op.pinMemory]: command((d) => {
 				if (typeof d.pinned !== 'boolean')
 					throw new BotError('validation', 'pinned must be boolean');

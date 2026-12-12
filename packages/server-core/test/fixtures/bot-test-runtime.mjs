@@ -111,6 +111,12 @@ export function memoryHelper() {
 					};
 				},
 				async createText(path, text) {
+					// As the confined helper: empty or whole lines, at most 64 KiB.
+					if (
+						Buffer.byteLength(text) > 64 * 1024 ||
+						(text.length > 0 && !text.endsWith('\n'))
+					)
+						throw new RangeError('create must be empty or whole lines');
 					const name = path.slice(9);
 					if (files.has(name)) return false;
 					creates.push(path);
