@@ -1176,7 +1176,10 @@ jobs:
             cat "$image_log"
             exit 1
           fi
-          tail -n 40 "$image_log"
+          # Each build step with how long it took or whether the cache held
+          # it, so a slow image build names its slow step.
+          awk '/^#[0-9]+ \[/ { name[$1] = $0 } /^#[0-9]+ (DONE|CACHED)/ { print $2, $3, (name[$1] != "" ? name[$1] : $1) }' "$image_log"
+          tail -n 10 "$image_log"
 
       - name: Validate image packaging contract
         shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
