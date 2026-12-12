@@ -2049,6 +2049,20 @@ test.describe('Home: Bots', () => {
 		await setTabWidth('861px');
 		await expect(separator).toBeVisible();
 		await expect.poll(() => widthOf(panel)).toBe(441);
+		// Record every write of the remembered widths, and what made it, so an
+		// intermittent commit during the interrupted drag names its cause.
+		await mainWindow.evaluate(() => {
+			const log: string[] = [];
+			(window as unknown as { __widthWrites: string[] }).__widthWrites = log;
+			const set = Storage.prototype.setItem;
+			Storage.prototype.setItem = function (key: string, value: string) {
+				if (key === 'terminay.view.column-widths.v1')
+					log.push(`${value} ${new Error().stack?.split('\n').slice(2, 9).join(' | ')}`);
+				return set.call(this, key, value);
+			};
+			for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'blur'])
+				window.addEventListener(type, (event) => log.push(`${type} ${(event.target as Element)?.className ?? ''}`), true);
+		});
 		const narrowEdge = await centre(separator);
 		await mainWindow.mouse.move(narrowEdge.x, narrowEdge.y);
 		await mainWindow.mouse.down();
@@ -2060,7 +2074,10 @@ test.describe('Home: Bots', () => {
 			.poll(() => panel.evaluate((el) => getComputedStyle(el).position))
 			.toBe('absolute');
 		await expect.poll(() => widthOf(panel)).toBe(599);
-		expect(await remembered('botThread')).toBe(516);
+		expect(
+			await remembered('botThread'),
+			JSON.stringify(await mainWindow.evaluate(() => (window as unknown as { __widthWrites: string[] }).__widthWrites)),
+		).toBe(516);
 		await shot('bot-panes-03-thread-over-chat');
 		// Focus on a separator that goes away stays in the panel.
 		await setTabWidth('861px');
