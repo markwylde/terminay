@@ -121,7 +121,11 @@ jobs:
             scripts/advertised-address-documentation.test.mjs \
             scripts/hosted-deployment-order.test.mjs \
             scripts/e2e-container-contract.test.mjs \
-            scripts/ghcr-image.test.mjs
+            scripts/ghcr-image.test.mjs \
+            scripts/spec-coverage.test.mjs
+
+      - name: Check every requirement names its tests or is a listed gap
+        run: node scripts/spec-coverage.mjs
 
   e2e-image:
     name: Build E2E image
