@@ -227,3 +227,36 @@ test('a live source names only the harnesses that are not live', () => {
 	assert.match(lost, /Working, reconnecting/u);
 	assert.doesNotMatch(lost, /Starting…|Could not start/u);
 });
+
+// @covers extension-platform: Extension actions and blocked-action reporting
+test('an extension other extensions depend on lists them and cannot be uninstalled', () => {
+	const offer = (dependants) =>
+		renderToStaticMarkup(
+			React.createElement(ExtensionManager, {
+				extensions: [{ ...agentsExtension, dependants }],
+				serverName: 'This Mac',
+				revision: 1,
+				onPreview: async () => ({}),
+				onPreviewPackageFile: async () => ({}),
+				onInstall: async () => {},
+				onUpdate: async () => {},
+				onAction: async () => {},
+			}),
+		);
+	const uninstallButton = (markup) => markup.match(/<button[^>]*>[^<]*Uninstall…[^<]*<\/button>/u)?.[0];
+
+	const blocked = offer(['Workflow Pack', 'Gitea Forge']);
+	assert.match(blocked, /Used by Workflow Pack, Gitea Forge\. Uninstall them first\./u);
+	assert.match(uninstallButton(blocked) ?? '', /aria-disabled="true"/u);
+	// The other actions stay offered.
+	for (const action of ['Update', 'Restart', 'Roll back'])
+		assert.match(blocked, new RegExp(`>${action}<`, 'u'), action);
+
+	const one = offer(['Workflow Pack']);
+	assert.match(one, /Used by Workflow Pack\. Uninstall it first\./u);
+
+	const free = offer([]);
+	assert.doesNotMatch(free, /Used by/u);
+	assert.ok(uninstallButton(free), 'Uninstall is offered');
+	assert.doesNotMatch(uninstallButton(free), /aria-disabled="true"/u);
+});

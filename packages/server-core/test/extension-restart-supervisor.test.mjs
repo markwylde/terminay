@@ -297,6 +297,7 @@ test("a host that crashes before its contributions are published is still restar
 });
 
 // @covers extension-platform: A failed host is restarted under supervision
+// @covers extension-platform: Isolated extension child process
 test("backoff grows with consecutive failures and stops at quarantine", async () => {
   const value = await fixture(99);
   try {

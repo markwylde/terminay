@@ -7,12 +7,16 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import {
 	ControlFrameDecoder,
 	CONTROL_MAX_RESPONSE_BYTES,
 	encodeControlMessage,
 } from '../dist/mcp/controlEndpoint.js';
-import { runServerMcpStdio } from '../dist/mcp/stdio.js';
+import {
+	createTerminayMcpSession,
+	runServerMcpStdio,
+} from '../dist/mcp/stdio.js';
 
 const expectedTools = [
 	'close_terminal',
@@ -110,6 +114,39 @@ test('headless MCP rejects non-local sockets and malformed inherited capabilitie
 		}),
 		/inherited terminal capability/,
 	);
+});
+
+// @covers mcp-server: MCP failure behaviour
+test('with no local endpoint listening, a tool call fails as an ordinary bounded error', async () => {
+	const directory = await mkdtemp(join(tmpdir(), 'terminay-mcp-stopped-'));
+	// The registration is installed and the terminal holds its capability,
+	// but the server is stopped: nothing listens on the inherited socket.
+	const socketPath = join(directory, 'control.sock');
+	const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+	const session = await createTerminayMcpSession({
+		socketPath,
+		token: 'inherited-capability-token',
+		transport: serverSide,
+	});
+	const client = new Client({ name: 'terminay-stopped-test', version: '1.0.0' });
+	try {
+		await client.connect(clientSide);
+		for (const name of ['list_terminals', 'get_mcp_capabilities']) {
+			const result = await client.callTool({ name, arguments: {} });
+			assert.equal(result.isError, true, name);
+			assert.equal(typeof result.structuredContent.error.code, 'string', name);
+			// A failure, never a broadened scope: no terminals, no capability.
+			assert.equal('terminals' in result.structuredContent, false, name);
+			assert.equal(
+				JSON.stringify(result).includes('inherited-capability-token'),
+				false,
+			);
+		}
+	} finally {
+		await client.close().catch(() => {});
+		session.close();
+		await rm(directory, { recursive: true, force: true });
+	}
 });
 
 // @covers mcp-server: Stdio adapter lifecycle

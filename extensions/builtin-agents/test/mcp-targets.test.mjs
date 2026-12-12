@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -73,6 +73,56 @@ test('the Claude Code target writes the host command and nothing else', async (t
 	await harness.mcpInstall(target('claude-code'));
 	const config = JSON.parse(await readFile(join(home, '.claude.json'), 'utf8'));
 	assert.deepEqual(config.mcpServers.terminay, fixtureMcpServerCommand);
+});
+
+/** Every file under `root`, keyed by its path relative to it. */
+async function filesUnder(root) {
+	const files = {};
+	for (const entry of await readdir(root, { recursive: true, withFileTypes: true }))
+		if (entry.isFile()) {
+			const path = join(entry.parentPath, entry.name);
+			files[path.slice(root.length + 1)] = await readFile(path, 'utf8');
+		}
+	return files;
+}
+
+// @covers mcp-server: MCP is independent of agent status observation
+test('installing, replacing, and removing every target leaves provider hook configuration untouched', async (t) => {
+	const { harness, home } = await harnessIn(t);
+	// Hook and agent-status configuration a person or another tool set up.
+	const hooks = {
+		'.claude/settings.json': JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'notify' }] }] } }),
+		'.codex/hooks.json': JSON.stringify({ hooks: { stop: ['notify'] } }),
+		'.cursor/hooks.json': JSON.stringify({ version: 1, hooks: { stop: [{ command: 'notify' }] } }),
+		'.gemini/settings.json': JSON.stringify({ hooks: { AfterAgent: [{ command: 'notify' }] } }),
+		'.omp/agent/settings.json': JSON.stringify({ hooks: ['notify'] }),
+	};
+	for (const [path, content] of Object.entries(hooks)) {
+		await mkdir(join(home, path, '..'), { recursive: true });
+		await writeFile(join(home, path), content);
+	}
+	const mcpConfig = new Set([
+		'.claude.json',
+		'.codex/config.toml',
+		'.cursor/mcp.json',
+		'.gemini/config/mcp_config.json',
+		'.grok/config.toml',
+		'.config/opencode/opencode.json',
+	]);
+	const ids = ['claude-code', 'codex', 'cursor', 'antigravity', 'grok', 'opencode'];
+	const check = async (step) => {
+		const files = await filesUnder(home);
+		for (const [path, content] of Object.entries(hooks))
+			assert.equal(files[path], content, `${step}: ${path} is untouched`);
+		for (const path of Object.keys(files))
+			assert.ok(path in hooks || mcpConfig.has(path), `${step}: only MCP configuration was written, not ${path}`);
+	};
+	for (const id of ids) assert.equal((await harness.mcpInstall(target(id))).installed, true, id);
+	await check('install');
+	for (const id of ids) assert.equal((await harness.mcpReplace(target(id))).ok, true, id);
+	await check('replace');
+	for (const id of ids) assert.equal((await harness.mcpUninstall(target(id))).installed, false, id);
+	await check('uninstall');
 });
 
 // @covers builtin-agents-extension: Built-in MCP install targets

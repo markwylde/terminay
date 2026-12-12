@@ -157,6 +157,7 @@ test("headless endpoint resolves an implicit project scope without renderer or P
 })
 
 // @covers mcp-server: Local-only control endpoint
+// @covers mcp-server: MCP verification coverage
 test("invalid, copied, and forged credentials are rejected before dispatch", async () => {
   let dispatches = 0
   await withEndpoint({ dispatch: () => { dispatches += 1; return {} } }, async ({ socketPath, capabilities }) => {
@@ -214,6 +215,7 @@ test("moving a calling terminal keeps its token, now scoped to the new project, 
   assert.equal(capabilities.resolve(lease.token), null)
 })
 
+// @covers mcp-server: MCP failure behaviour
 test("a terminal moving project ends requests in flight under its old scope and serves later ones in the new", async () => {
   let dispatched
   const active = new Promise((resolve) => { dispatched = resolve })
@@ -268,6 +270,7 @@ test("server MCP setting disables and revokes capabilities immediately", async (
 })
 
 // @covers mcp-server: Bounded local control protocol
+// @covers mcp-server: MCP verification coverage
 test("malformed and oversized partial frames never reach dispatch", async () => {
   let dispatches = 0
   await withEndpoint({ maxFrameBytes: 128, dispatch: () => { dispatches += 1; return {} } }, async ({ socketPath }) => {

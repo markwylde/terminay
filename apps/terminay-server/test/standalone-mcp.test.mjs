@@ -30,6 +30,7 @@ const INHERITED_TOKEN = 'tc_inherited';
 // (ADR-0108): its terminals get the control socket and a capability, and an
 // agent in one of them reaches the server's MCP tools through the stdio entry.
 // @covers mcp-server: Server ownership of the MCP surface
+// @covers mcp-server: MCP product outcomes
 test('a standalone server terminal reaches Terminay MCP', {
 	skip: process.platform === 'win32',
 }, async (t) => {

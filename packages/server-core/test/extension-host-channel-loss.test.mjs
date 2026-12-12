@@ -133,6 +133,7 @@ test("a child dying with publications in flight counts one death, not one per ac
 });
 
 // @covers extension-platform: A closed channel is not a protocol violation
+// @covers extension-platform: Crash containment
 test("a write refused after the child has gone and repeated child errors never become uncaught", async () => {
   const value = await fixture();
   const { records, onDiagnostic, until } = diagnostics();

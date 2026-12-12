@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { connect } from 'node:net';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
 	AUTOMATION_SPACE_PROJECT_ID,
+	agentIntegrationEnabledFromSettings,
 	McpApprovalService,
+	ServerSettingsRepository,
 	StateReadError,
 } from '@terminay/server-core';
 // Imported from the built package in plain Node: the host must load with no
@@ -129,6 +132,166 @@ test('a launched terminal gets the socket and a capability that its exit revokes
 		fake.exit('s1');
 		assert.equal(host.capabilities.resolve(env.TERMINAY_CONTROL_TOKEN), null);
 	});
+});
+
+/** One newline-framed control request and its single response. */
+async function controlRequest(socketPath, value) {
+	const socket = connect(socketPath);
+	try {
+		await new Promise((resolve, reject) => {
+			socket.once('connect', resolve);
+			socket.once('error', reject);
+		});
+		const reply = new Promise((resolve, reject) => {
+			let buffer = '';
+			socket.on('data', (chunk) => {
+				buffer += chunk.toString('utf8');
+				const end = buffer.indexOf('\n');
+				if (end >= 0) resolve(buffer.slice(0, end));
+			});
+			socket.once('error', reject);
+			socket.once('close', () => resolve(buffer));
+		});
+		socket.write(`${JSON.stringify(value)}\n`);
+		return await reply;
+	} finally {
+		socket.destroy();
+	}
+}
+
+async function filesUnder(directory) {
+	const contents = [];
+	for (const entry of await readdir(directory, {
+		recursive: true,
+		withFileTypes: true,
+	})) {
+		if (!entry.isFile()) continue;
+		contents.push(await readFile(join(entry.parentPath, entry.name), 'utf8'));
+	}
+	return contents;
+}
+
+// @covers mcp-server: Token secrecy
+test('a raw capability token never reaches the saved file, metadata, logs, or control responses', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'tmh-'));
+	const logged = [];
+	const originals = {};
+	for (const method of ['log', 'info', 'warn', 'error', 'debug']) {
+		originals[method] = console[method];
+		console[method] = (...args) => {
+			logged.push(args.map((value) => String(value?.stack ?? value)).join(' '));
+		};
+	}
+	let token;
+	try {
+		await withHost(
+			async ({ host }) => {
+				const fake = fakeServer({ keepsTerminalsAcrossRestart: true });
+				fake.sessions.set('s1', 'running');
+				await host.bind(fake.server);
+				const env = launch(host, 's1');
+				token = env.TERMINAY_CONTROL_TOKEN;
+				assert.ok(token);
+
+				assert.equal(JSON.stringify(host.capabilities.metadata()).includes(token), false);
+				assert.equal(JSON.stringify(host.capabilities.snapshot()).includes(token), false);
+
+				const request = (id) => ({ id, token, version: 1, op: 'get_mcp_capabilities', params: {} });
+				const live = await controlRequest(env.TERMINAY_CONTROL_SOCKET, request('live'));
+				assert.equal(JSON.parse(live).id, 'live');
+				assert.equal(live.includes(token), false);
+
+				// Keep the saved copy holding this capability, as a server that
+				// keeps its terminals does at shutdown.
+				host.stopPersisting();
+				fake.exit('s1');
+				const stale = await controlRequest(env.TERMINAY_CONTROL_SOCKET, request('stale'));
+				assert.equal(JSON.parse(stale).error.code, 'invalid_token');
+				assert.equal(stale.includes(token), false);
+			},
+			{ dataRoot: root },
+		);
+		const atRest = await filesUnder(root);
+		assert.ok(
+			atRest.some((content) => content.includes('"s1"')),
+			'the capability for s1 was saved',
+		);
+		for (const content of atRest) assert.equal(content.includes(token), false);
+		for (const line of logged) assert.equal(line.includes(token), false);
+	} finally {
+		Object.assign(console, originals);
+		await rm(root, { recursive: true, force: true });
+	}
+});
+
+// @covers mcp-server: MCP and agent status settings independence
+test('Terminay MCP and agent status switch independently in all four combinations', async () => {
+	let persisted;
+	const repository = new ServerSettingsRepository({
+		async load() {
+			return persisted;
+		},
+		async commit(value) {
+			persisted = value;
+		},
+	});
+	await repository.load();
+	const root = await mkdtemp(join(tmpdir(), 'tmh-'));
+	const host = createMcpHost({
+		serverId: SERVER,
+		dataRoot: root,
+		placement: {
+			dataDirectory: root,
+			platform: process.platform,
+			temporaryDirectory: tmpdir(),
+		},
+		serverCommand: () => ({ command: process.execPath, args: ['entry.js'] }),
+		clientVersion: 'test',
+		homeDirectory: root,
+		initialSettings: repository.settings,
+		onSettingsChange: (listener) =>
+			repository.onChange((state) => listener(state.settings)),
+		openTerminal: async () => {
+			throw new Error('not used');
+		},
+	});
+	try {
+		const fake = fakeServer();
+		await host.bind(fake.server);
+		let session = 0;
+		for (const mcp of [true, false])
+			for (const agents of [true, false]) {
+				await repository.set('terminayMcp.enabled', mcp);
+				await repository.set('agentIntegration.enabled', agents);
+				const combination = `mcp ${mcp}, agent status ${agents}`;
+				// Setting one never moved the other.
+				assert.equal(repository.settings.terminayMcp.enabled, mcp, combination);
+				assert.equal(repository.settings.agentIntegration.enabled, agents, combination);
+				await repository.set('terminayMcp.enabled', mcp);
+				assert.equal(
+					repository.settings.agentIntegration.enabled,
+					agents,
+					`${combination}: re-applying MCP keeps agent status`,
+				);
+				// Each feature follows only its own switch.
+				assert.equal(
+					agentIntegrationEnabledFromSettings(repository.settings),
+					agents,
+					combination,
+				);
+				const id = `s${++session}`;
+				fake.sessions.set(id, 'running');
+				assert.equal(host.capabilities.isEnabled(), mcp, combination);
+				assert.equal(
+					launch(host, id)?.TERMINAY_CONTROL_TOKEN !== undefined,
+					mcp,
+					combination,
+				);
+			}
+	} finally {
+		await host.stop();
+		await rm(root, { recursive: true, force: true });
+	}
 });
 
 test('a server started with Terminay MCP off mints nothing until it is turned on', async () => {

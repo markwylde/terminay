@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { realpathSync } from "node:fs";
+import { mkdtemp, mkdir, readFile, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EXTENSION_API_VERSION } from "@terminay/extension-api";
@@ -63,6 +64,85 @@ test("the extension child inherits host PATH and HOME without installer-style NO
   assert.equal(env.DYLD_INSERT_LIBRARIES, undefined);
   assert.equal(env.ELECTRON_RUN_AS_NODE, "1");
   assert.equal(env.TERMINAY_EXTENSION_HOST, "1");
+});
+
+// @covers extension-platform: Isolated extension child process
+test("an extension child starts with no credential in its argv or environment, in its package directory", async () => {
+  const descriptor = await fixture("example.hygiene", `
+    export function activate() {
+      return { methods: { launch() { return { argv: process.argv, execArgv: process.execArgv, env: process.env, cwd: process.cwd(), connected: typeof process.send === "function" }; } } };
+    }
+  `);
+  const secrets = {
+    TERMINAY_CONTROL_TOKEN: "tc_secret-control-token",
+    GITHUB_TOKEN: "ghp_secret-github-token",
+    AWS_SECRET_ACCESS_KEY: "secret-aws-key",
+    TERMINAY_VAULT_KEY: "secret-vault-key",
+  };
+  const saved = Object.fromEntries(Object.keys(secrets).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, secrets);
+  const host = new ExtensionHost(descriptor.extensionId, { broker: { async request() {} } });
+  try {
+    await host.start(descriptor);
+    const launched = await host.invoke({ method: "launch" });
+    const text = JSON.stringify(launched);
+    for (const [key, value] of Object.entries(secrets)) {
+      assert.equal(text.includes(value), false, `${key}'s value reached the child`);
+      assert.equal(key in launched.env, false, `${key} reached the child`);
+    }
+    assert.deepEqual(launched.execArgv, []);
+    // argv is the runtime and the host's child entrypoint, nothing more.
+    assert.equal(launched.argv.length, 2);
+    assert.equal(realpathSync(launched.cwd), realpathSync(descriptor.packageRoot));
+    assert.equal(launched.connected, true, "the child talks over its private channel");
+  } finally {
+    await host.stop();
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+// @covers extension-platform: Extensions are trusted Node programs
+test("an extension uses public Node filesystem and network APIs with the server account's authority", async () => {
+  const descriptor = await fixture("example.node", `
+    import { readFileSync, writeFileSync } from "node:fs";
+    import { createServer, connect } from "node:net";
+    export function activate() {
+      return { methods: {
+        async exercise({ outside }) {
+          writeFileSync(outside, "written by an extension");
+          const server = createServer((socket) => socket.end("pong"));
+          await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+          const reply = await new Promise((resolve, reject) => {
+            let data = "";
+            const socket = connect(server.address().port, "127.0.0.1");
+            socket.on("data", (chunk) => { data += chunk; });
+            socket.on("end", () => resolve(data));
+            socket.on("error", reject);
+          });
+          await new Promise((resolve) => server.close(resolve));
+          return { read: readFileSync(outside, "utf8"), reply, uid: process.getuid?.() ?? null };
+        },
+      } };
+    }
+  `);
+  // A file outside the extension's own package and data directories.
+  const outsideDirectory = await mkdtemp(join(tmpdir(), "terminay-extension-outside-"));
+  const outside = join(outsideDirectory, "file.txt");
+  const host = new ExtensionHost(descriptor.extensionId, { broker: { async request() {} } });
+  try {
+    await host.start(descriptor);
+    const result = await host.invoke({ method: "exercise", input: { outside } });
+    assert.equal(result.read, "written by an extension");
+    assert.equal(await readFile(outside, "utf8"), "written by an extension");
+    assert.equal(result.reply, "pong");
+    assert.equal(result.uid, process.getuid?.() ?? null, "the child runs as the server account");
+  } finally {
+    await host.stop();
+    await rm(outsideDirectory, { recursive: true, force: true });
+  }
 });
 
 test("one extension child activates, invokes methods, and uses an identity-scoped broker", async () => {
@@ -129,7 +209,46 @@ test("cancellation and deadlines are bounded and do not block the server", async
   await host.stop();
 });
 
+// @covers extension-platform: Shutdown sequence
+test("stopping a child that never finishes deactivate cancels its work, then terminates it", async () => {
+  const descriptor = await fixture("example.unresponsive", `
+    import { writeFileSync } from "node:fs";
+    import { join } from "node:path";
+    export function activate(context) {
+      return {
+        methods: {
+          pid() { return process.pid; },
+          hang() { return new Promise(() => {}); },
+        },
+        deactivate() {
+          writeFileSync(join(context.directories.data, "deactivated"), "yes");
+          return new Promise(() => {});
+        },
+      };
+    }
+  `);
+  const host = new ExtensionHost(descriptor.extensionId, {
+    broker: { async request() {} },
+    limits: { shutdownTimeoutMs: 50 },
+  });
+  await host.start(descriptor);
+  const pid = await host.invoke({ method: "pid" });
+  const inFlight = host.invoke({ method: "hang" });
+  inFlight.catch(() => {});
+  await host.stop();
+  assert.equal(host.status().state, "stopped");
+  // deactivate was called, and the child that never answered it is gone.
+  assert.equal(await readFile(join(descriptor.dataDirectory, "deactivated"), "utf8"), "yes");
+  await assert.rejects(inFlight);
+  const alive = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  for (let attempt = 0; alive() && attempt < 200; attempt += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(alive(), false, "the unresponsive child was terminated");
+  // No new work is admitted once stopped.
+  await assert.rejects(host.invoke({ method: "pid" }));
+});
+
 // @covers server-runtime-and-protocol: Extension runtime hosting
+// @covers extension-platform: Crash containment
 test("a crashing extension is isolated from another running provider", async () => {
   const healthy = await fixture("example.healthy", `export function activate() { return { methods: { ping() { return "pong"; } } }; }`);
   const crashing = await fixture("example.crashing", `export function activate() { return { methods: { crash() { process.exit(23); } } }; }`);
@@ -432,6 +551,7 @@ test("repeated activation failures quarantine only that extension", async () => 
 });
 
 // @covers extension-platform: Independent version axes and exact API compatibility
+// @covers extension-platform: Extension dependencies are declared, not imported
 test("compatibility axes and extension dependencies fail before entrypoint import", () => {
   const base = {
     manifestVersion: 1, id: "example.compat", displayName: "Compatibility", api: "^3.0.0",
