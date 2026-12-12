@@ -1,0 +1,15 @@
+## 1. Reproduce
+
+- [x] 1.1 Add `packages/server-core/test/incompatible-hello.test.mjs`: over an in-memory protocol connection, send a hello with range 0–0, a future range, and an inverted range (3–2). Verified: on unchanged code all three fail with "the server answered ... with silence".
+
+## 2. Fix
+
+- [x] 2.1 In `handleHello`, catch the `ProtocolException` from `negotiateVersion`; answer `incompatible` with `incompatible_version` (supported and requested ranges, error) and any other code with an `error` envelope, then `close()`; a failed send still closes without rejecting. Verified by 1.1 passing: the reply is the only frame, the client transport ends, `start()` resolves and the connection state is `closed`.
+- [x] 2.2 In `readLoop`'s `finally`, treat a connection whose `close()` has started as not disconnected. Verified by a test that a refused hello and a failed authentication each emit exactly one `closed` delivery diagnostic.
+- [x] 2.3 Extend the test: an unauthenticated client with an incompatible range gets only `unauthorized`; a query pipelined behind a refused hello is not dispatched, `onConnectionOpened` is not called, and a second connection fits under `maxConnections: 1`; a transport whose send fails during the refusal still closes and `start()` resolves. Verified: all pass.
+
+## 3. Verify
+
+- [ ] 3.1 `npx turbo run build --filter=@terminay/server-core...`, then `npm run test:ci` in `packages/server-core` passes with no failures.
+- [ ] 3.2 `npm run lint` at the root and `npm run typecheck` in `packages/server-core` pass.
+- [ ] 3.3 `openspec validate --all` passes.
