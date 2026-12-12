@@ -7,6 +7,7 @@ import {
 	useEffect,
 	useRef,
 } from 'react';
+import { followPanelTitles } from './followPanelTitles';
 import { rememberActiveSession } from './localViewState';
 
 type LifecycleOptions = {
@@ -127,7 +128,18 @@ export function useDockviewPanelLifecycle(options: LifecycleOptions) {
 
 		event.api.onDidAddPanel(() => {
 			if (rendererUnloadingRef.current) return;
-			window.requestAnimationFrame(optionsRef.current.publishWorkspaceInventory);
+			window.requestAnimationFrame(
+				optionsRef.current.publishWorkspaceInventory,
+			);
+		});
+
+		// A panel that names itself after it was added, as a desktop tab does
+		// once its server's label is known, is listed under that name too.
+		followPanelTitles(event.api, () => {
+			if (rendererUnloadingRef.current) return;
+			window.requestAnimationFrame(
+				optionsRef.current.publishWorkspaceInventory,
+			);
 		});
 
 		event.api.onDidMovePanel((move) => {
