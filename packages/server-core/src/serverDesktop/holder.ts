@@ -82,9 +82,21 @@ export interface DesktopHolderOptions {
 	readonly preferredDisplay?: number;
 	/** Runs when the holder has stopped everything it started. */
 	readonly onClosed?: () => void;
+	/** `BEGIN EXCLUSIVE` climbs through SQLite's shared, reserved and pending
+	 * locks. Holders racing for a free lock each hold one of those for a
+	 * moment, and one that gives up on the first busy answer can be refused by
+	 * another that is itself about to give up, so every holder is refused. The
+	 * lock is therefore taken with SQLite's busy handler waiting up to this
+	 * long; the holder that reaches the pending lock then takes it. A lock a
+	 * live holder holds is refused once it expires. Defaults to 1000 ms;
+	 * non-finite values fall back to it. */
+	readonly contentionWaitMs?: number;
 }
 
 const FILE_MODE = 0o600;
+/** How long taking the lock waits out another holder's transient lock. */
+const DEFAULT_CONTENTION_WAIT_MS = 1_000;
+const MAX_CONTENTION_WAIT_MS = 2 ** 31 - 1;
 /** How long the display server may take to answer on its sockets. */
 const DISPLAY_START_MS = 20_000;
 /** A display or session that dies this many times within the window is not
@@ -269,7 +281,20 @@ export class DesktopHolder {
 			.catch((error: NodeJS.ErrnoException) => {
 				if (error.code !== 'EEXIST') throw error;
 			});
-		const database = new DatabaseSync(this.paths.lock);
+		const wait = this.options.contentionWaitMs;
+		// SQLite takes a whole number of milliseconds up to a 32-bit limit.
+		const timeout = Math.min(
+			MAX_CONTENTION_WAIT_MS,
+			Math.max(
+				0,
+				Math.ceil(
+					typeof wait === 'number' && Number.isFinite(wait)
+						? wait
+						: DEFAULT_CONTENTION_WAIT_MS,
+				),
+			),
+		);
+		const database = new DatabaseSync(this.paths.lock, { timeout });
 		try {
 			database.exec('BEGIN EXCLUSIVE');
 		} catch {
