@@ -16,10 +16,14 @@ import {
 	type AutomationDefinition,
 	type AutomationMissedRecord,
 	type AutomationRunEntry,
-	TerminayClientFacade,
 	type TerminayClient,
+	TerminayClientFacade,
 } from '@terminay/client-core';
-import { useEffect, useRef, useState } from 'react';
+import {
+	type ProjectionController,
+	type PublishProjection,
+	useServerProjections,
+} from '../useServerProjections';
 import { refusalMessage, supportsAutomations } from './automationsModel';
 
 /** One connection, as the projection needs it. */
@@ -45,24 +49,23 @@ export type ServerAutomations = Readonly<{
 	/** The IANA zone the server evaluates schedules in, once known. Next-run
 	 * previews use it, never this device's zone. */
 	timeZone?: string;
-	/** Newest first. */
+	/** Newest first. Empty and meaningless until `runsLoaded`. */
 	runs: readonly AutomationRunEntry[];
+	/** Whether a runs read has answered. Until then the runs are unknown, not
+	 * empty, so no run can be judged removed. */
+	runsLoaded: boolean;
 	missed: readonly AutomationMissedRecord[];
 	/** Refetch definitions and runs now. */
 	refresh: () => void;
-}>;
-
-type Controller = Readonly<{
-	applicationClient: TerminayClient;
-	dispose: () => void;
 }>;
 
 const RUN_REFETCH_DELAY_MS = 120;
 
 function startController(
 	entry: AutomationConnectionEntry & { applicationClient: TerminayClient },
-	publish: (serverId: string, next: ServerAutomations | undefined) => void,
-): Controller {
+	publish: PublishProjection<ServerAutomations>,
+	previous: ServerAutomations | undefined,
+): ProjectionController {
 	const client = new AutomationClient(
 		new TerminayClientFacade(entry.applicationClient),
 	);
@@ -94,7 +97,7 @@ function startController(
 	const loadRuns = async () => {
 		try {
 			const snapshot = await client.runs();
-			set({ runs: snapshot.runs, missed: snapshot.missed });
+			set({ runs: snapshot.runs, missed: snapshot.missed, runsLoaded: true });
 		} catch {
 			// The definitions request reports why the server cannot be read.
 		}
@@ -110,15 +113,33 @@ function startController(
 		void loadDefinitions();
 		void loadRuns();
 	};
+	// A restart after a reconnect starts from what was read before, so tabs
+	// keep their place until the new connection answers.
 	current = Object.freeze({
+		automations: Object.freeze([]),
+		revision: 0,
+		runs: Object.freeze([]),
+		runsLoaded: false,
+		missed: Object.freeze([]),
+		...(previous === undefined
+			? {}
+			: {
+					automations: previous.automations,
+					revision: previous.revision,
+					runs: previous.runs,
+					runsLoaded: previous.runsLoaded,
+					missed: previous.missed,
+					...(previous.loadedAt === undefined
+						? {}
+						: { loadedAt: previous.loadedAt }),
+					...(previous.timeZone === undefined
+						? {}
+						: { timeZone: previous.timeZone }),
+				}),
 		serverId: entry.serverId,
 		label: entry.label,
 		client,
 		status: 'loading',
-		automations: Object.freeze([]),
-		revision: 0,
-		runs: Object.freeze([]),
-		missed: Object.freeze([]),
 		refresh,
 	});
 	publish(entry.serverId, current);
@@ -147,51 +168,5 @@ function startController(
 export function useServerAutomations(
 	entries: readonly AutomationConnectionEntry[],
 ): ReadonlyMap<string, ServerAutomations> {
-	const [byServer, setByServer] = useState<
-		ReadonlyMap<string, ServerAutomations>
-	>(() => new Map());
-	const controllers = useRef(new Map<string, Controller>());
-
-	useEffect(() => {
-		const publish = (serverId: string, next: ServerAutomations | undefined) =>
-			setByServer((previous) => {
-				const map = new Map(previous);
-				if (next === undefined) map.delete(serverId);
-				else map.set(serverId, next);
-				return map;
-			});
-		const wanted = new Set<string>();
-		for (const entry of entries) {
-			const { applicationClient } = entry;
-			if (
-				applicationClient === undefined ||
-				!supportsAutomations(entry.capabilities)
-			)
-				continue;
-			wanted.add(entry.serverId);
-			const existing = controllers.current.get(entry.serverId);
-			if (existing?.applicationClient === applicationClient) continue;
-			existing?.dispose();
-			controllers.current.set(
-				entry.serverId,
-				startController({ ...entry, applicationClient }, publish),
-			);
-		}
-		for (const [serverId, controller] of controllers.current) {
-			if (wanted.has(serverId)) continue;
-			controller.dispose();
-			controllers.current.delete(serverId);
-			publish(serverId, undefined);
-		}
-	}, [entries]);
-
-	useEffect(() => {
-		const owned = controllers.current;
-		return () => {
-			for (const controller of owned.values()) controller.dispose();
-			owned.clear();
-		};
-	}, []);
-
-	return byServer;
+	return useServerProjections(entries, supportsAutomations, startController);
 }

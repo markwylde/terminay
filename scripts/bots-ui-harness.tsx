@@ -123,6 +123,8 @@ declare global {
 			setTranscript: (sessionId: string, updates: unknown[]) => void;
 			setVisible: (visible: boolean) => void;
 			switchServer: (serverId: string) => void;
+			/** The same server over a new connection: new client identities. */
+			reconnect: () => void;
 			releaseEngineStatus: () => void;
 			/** The watched environment state changes, as a projection would. */
 			setEnvironment: (botId: string, state: string) => void;
@@ -1042,7 +1044,9 @@ function Harness() {
 	const [revision, setRevision] = useState(1);
 	const [visible, setVisible] = useState(true);
 	const [tabView, setTabView] = useState<BotTabView>('chat');
-	const [connection, setConnection] = useState(() => serverConnection('local'));
+	const [connection, setConnection] = useState<
+		ReturnType<typeof serverConnection> & { client?: typeof client }
+	>(() => serverConnection('local'));
 	window.__harness = {
 		setSessions: (botId, next) => {
 			sessionsNow = new Map(sessionsNow).set(botId, next);
@@ -1054,6 +1058,11 @@ function Harness() {
 		},
 		setVisible,
 		switchServer: (id) => setConnection(serverConnection(id, true)),
+		reconnect: () =>
+			setConnection((current) => ({
+				...serverConnection(current.serverId),
+				client: { ...client },
+			})),
 		releaseEngineStatus: () => releaseEngineStatus(),
 		setEnvironment: (botId, state) => {
 			scenario.environments = { ...scenario.environments, [botId]: state };

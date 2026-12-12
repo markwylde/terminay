@@ -62,9 +62,13 @@ const revoke = (entry: OutboxEntry) => {
 
 export function useBotOutbox({
 	client,
+	serverId,
 	botId,
 }: Readonly<{
+	/** The live connection's client for `serverId`. A reconnect replaces it;
+	 * messages already in the outbox go through the new one. */
 	client: BotMessagesClient;
+	serverId: string;
 	botId: string;
 }>): BotOutbox {
 	const [entries, setEntries] = useState<Outbox>([]);
@@ -75,13 +79,17 @@ export function useBotOutbox({
 		running = useRef(false),
 		// Each file's upload token, by the composer's key for the file.
 		tokens = useRef(new Map<string, string>()),
-		// The server and bot each message was sent to, fixed when it was sent.
+		// The server and bot each message was sent to, fixed when it was sent,
+		// with the client it was sent through.
 		targets = useRef(
-			new Map<string, { client: BotMessagesClient; botId: string }>(),
+			new Map<
+				string,
+				{ client: BotMessagesClient; serverId: string; botId: string }
+			>(),
 		),
 		handlers = useRef<OutboxHandlers | undefined>(undefined),
-		latest = useRef({ client, botId });
-	latest.current = { client, botId };
+		latest = useRef({ client, serverId, botId });
+	latest.current = { client, serverId, botId };
 	const apply = useCallback((change: (outbox: Outbox) => Outbox) => {
 		const before = box.current,
 			after = change(before);
@@ -107,7 +115,13 @@ export function useBotOutbox({
 				const entry = outboxNext(box.current);
 				if (!entry) return;
 				const target = targets.current.get(entry.key) ?? latest.current;
-				const { client, botId } = target;
+				const { botId, serverId } = target;
+				// Over the server's live connection: one sent before a reconnect is
+				// sent, or retried, over the connection that replaced it.
+				const client =
+					serverId === latest.current.serverId
+						? latest.current.client
+						: target.client;
 				apply((outbox) =>
 					outboxStart(
 						outbox,
@@ -148,7 +162,7 @@ export function useBotOutbox({
 						mounted.current &&
 						!dropped() &&
 						botId === latest.current.botId &&
-						client === latest.current.client
+						serverId === latest.current.serverId
 					)
 						handlers.current?.onAnswered(result);
 					apply((outbox) => outboxSucceed(outbox, entry.key));
@@ -186,6 +200,7 @@ export function useBotOutbox({
 			const key = crypto.randomUUID();
 			targets.current.set(key, {
 				client: latest.current.client,
+				serverId: latest.current.serverId,
 				botId: latest.current.botId,
 			});
 			apply((outbox) =>
@@ -225,10 +240,11 @@ export function useBotOutbox({
 	const bind = useCallback((next: OutboxHandlers | undefined) => {
 		handlers.current = next;
 	}, []);
-	// A chat shows only what was sent to the bot it shows now.
+	// A chat shows only what was sent to the bot it shows now, on any of its
+	// server's connections.
 	const shown = entries.filter((entry) => {
 		const target = targets.current.get(entry.key);
-		return target?.botId === botId && target.client === client;
+		return target?.botId === botId && target.serverId === serverId;
 	});
 	return { entries: shown, send, retry, discard, seen, forget, bind };
 }

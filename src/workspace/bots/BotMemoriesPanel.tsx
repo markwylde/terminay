@@ -406,10 +406,18 @@ function MemoryEditor({
 	const path = memory?.path;
 	const wide = usePageWide();
 
+	// The memory this editor was last opened on. A new client for the same
+	// memory, after a reconnect, must not clear a new memory being written.
+	const openedOn = useRef<string | undefined>(undefined);
 	useEffect(() => {
+		const opening = `${bot.id}/${path ?? ''}`;
+		const reopened = openedOn.current === opening;
+		openedOn.current = opening;
 		if (path === undefined) {
-			setText('');
-			setSaved('');
+			if (!reopened) {
+				setText('');
+				setSaved('');
+			}
 			return;
 		}
 		let live = true;

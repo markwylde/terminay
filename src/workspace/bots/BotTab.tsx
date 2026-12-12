@@ -205,7 +205,11 @@ export function BotTab({
 		() => new BotMessagesClient(server?.transport as never),
 		[server?.transport],
 	);
-	const outbox = useBotOutbox({ client: outboxClient, botId });
+	const outbox = useBotOutbox({
+		client: outboxClient,
+		serverId: server?.serverId ?? '',
+		botId,
+	});
 	// Whether Chat shows its context rail, chosen once on the device; and
 	// whether a thread's panel is in the rail's place, which Chat reports.
 	const [railVisible, setRailVisible] = useBotRailVisible();

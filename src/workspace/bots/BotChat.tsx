@@ -289,6 +289,9 @@ export function BotChat({
 		(id: string) => fullMessage(client, bot.id, id),
 		[client, bot.id],
 	);
+	// The bot whose messages are on show, so a new client for it re-reads in
+	// place rather than starting over.
+	const shownBot = useRef<string | undefined>(undefined);
 	useEffect(() => {
 		let live = true,
 			busy = false,
@@ -410,13 +413,19 @@ export function BotChat({
 			}
 		};
 		generation.current++;
-		setMessages(new Map());
-		setOlder(null);
-		setFloor(undefined);
-		setLoading(true);
-		setThread(undefined);
 		cursor.current = undefined;
-		pinned.current = true;
+		// Another bot starts from nothing. The same bot over a new connection
+		// keeps its messages, open thread and scroll while it is read again,
+		// so a reconnect does not blank the chat (#1063).
+		if (shownBot.current !== bot.id) {
+			shownBot.current = bot.id;
+			setMessages(new Map());
+			setOlder(null);
+			setFloor(undefined);
+			setLoading(true);
+			setThread(undefined);
+			pinned.current = true;
+		}
 		const unwatch = client.watch(bot.id, () => {
 			void read();
 		});

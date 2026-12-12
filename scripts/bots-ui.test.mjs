@@ -5353,6 +5353,79 @@ test('a refused post shows its message as not sent and leaves the composer empty
 	}
 });
 
+test('a reconnect keeps the chat, its open thread, an unsent message and a new memory', async () => {
+	const page = await open(
+		TAB({
+			sendRefusal: 'Post refused for testing',
+			messages: {
+				[BIRD]: [
+					{
+						author: 'user',
+						text: 'Watch the deploy',
+						thread: {
+							replyCount: 1,
+							lastReplyAt: NOW,
+							lastReplySequence: 3,
+							lastBotReplySequence: 0,
+							authors: ['user'],
+							replyBots: [],
+						},
+					},
+					{ author: 'bot', text: 'Watching it.' },
+					{ author: 'user', text: 'Tell me when done', threadId: 'm1' },
+				],
+			},
+		}),
+	);
+	try {
+		await page.getByText('Watching it.', { exact: true }).waitFor();
+		await page.locator('[data-terminay-bot-thread-replies="1"]').click();
+		await page.locator('[data-terminay-bot-thread="m1"]').waitFor();
+		const composer = page.locator('[data-terminay-bot-composer]').first();
+		await composer.fill('Not sent');
+		await composer.press('Enter');
+		const failed = page.locator(
+			'[data-terminay-bot-outgoing][data-state="failed"]',
+		);
+		await failed.waitFor();
+		await composer.fill('A draft in progress');
+
+		await page.evaluate(() => window.__harness.reconnect());
+		await page.waitForTimeout(300);
+		assert.equal(
+			await page.getByText('Watching it.', { exact: true }).count(),
+			1,
+			'the chat keeps its messages while it re-reads',
+		);
+		assert.equal(
+			await page.locator('[data-terminay-bot-thread="m1"]').count(),
+			1,
+			'the open thread stays open',
+		);
+		assert.equal(await failed.count(), 1, 'the unsent message stays');
+		assert.equal(await composer.inputValue(), 'A draft in progress');
+
+		// A new memory being written keeps its text across a reconnect.
+		await botMenu(page, 'settings');
+		await page.locator('[data-terminay-bot-config-tab="memories"]').click();
+		await page.locator('[data-terminay-bot-memory-new]').click();
+		await page.locator('[data-terminay-bot-memory-title]').fill('Deploy steps');
+		await page.locator('[data-terminay-bot-memory-text]').fill('Run it twice.');
+		await page.evaluate(() => window.__harness.reconnect());
+		await page.waitForTimeout(300);
+		assert.equal(
+			await page.locator('[data-terminay-bot-memory-title]').inputValue(),
+			'Deploy steps',
+		);
+		assert.equal(
+			await page.locator('[data-terminay-bot-memory-text]').inputValue(),
+			'Run it twice.',
+		);
+	} finally {
+		await page.close();
+	}
+});
+
 test('composing Enter preserves the grown composer and sends nothing', async () => {
 	const page = await open(TAB());
 	try {

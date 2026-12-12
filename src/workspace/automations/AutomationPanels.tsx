@@ -1641,13 +1641,16 @@ export function AutomationRunPanel({
 	Readonly<{ serverId: string; automationId: string; runId: string }>) {
 	const { now } = shared;
 	const binding = useBinding(shared, serverId, host);
-	const ready = binding.state === 'ready' ? binding : undefined;
+	// Runs not yet read are unknown, not empty: until a runs read answers, the
+	// tab waits rather than judging its run removed.
+	const ready =
+		binding.state === 'ready' && binding.data.runsLoaded ? binding : undefined;
 	const { space } = useAutomationSpace(ready?.context);
 	const { errorBanner, perform } = useActionError();
 
-	const automation = ready?.data.automations.find(
-		(candidate) => candidate.id === automationId,
-	);
+	const automation = (
+		binding.state === 'ready' ? binding.data : undefined
+	)?.automations.find((candidate) => candidate.id === automationId);
 	const run = ready?.data.runs.find((candidate) => candidate.runId === runId);
 	const terminals = useMemo(
 		() =>
@@ -1672,9 +1675,9 @@ export function AutomationRunPanel({
 		'the run was removed',
 	);
 
-	if (ready === undefined)
+	if (binding.state !== 'ready')
 		return <BindingPlaceholder binding={binding} host={host} title="Run" />;
-	if (run === undefined)
+	if (ready === undefined || run === undefined)
 		return (
 			<AutomationPage
 				title={name}
