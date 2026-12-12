@@ -42,6 +42,23 @@ custom profile of the same name SHALL NOT satisfy it.
 - **WHEN** the target has two discovered profiles named "Zsh"
 - **THEN** review blocks the automation saying more than one shell profile has that name
 
+### Requirement: Review warns about an unavailable built-in shell
+
+When a built-in shell profile reference binds to a target profile that reports
+itself unavailable, review SHALL warn with the target's reason. Built-in
+profiles SHALL be read from the target's catalogue alone, so a custom profile
+that cannot be read does not hide them.
+
+#### Scenario: System default has no usable shell
+
+- **WHEN** the user copies an automation that runs in "System default" to a target whose System default reports no usable system shell
+- **THEN** review warns that "System default" is unavailable there, with that reason
+
+#### Scenario: A custom profile cannot be read
+
+- **WHEN** the target's catalogue loads but one custom profile's detail cannot be read
+- **THEN** an automation that runs in "System default" still binds to the target's System default
+
 ### Requirement: Bundles with built-in shell profile references are version 2
 
 A bundle that carries a built-in shell profile reference SHALL record format

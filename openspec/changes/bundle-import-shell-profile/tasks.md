@@ -9,6 +9,8 @@
 - [x] 2.3 The shell profile column snapshot lists built-in profiles; `buildPlan` binds a built-in reference by folded name to exactly one of them, otherwise blocks naming the profile (none, several, unreadable column; a custom profile never satisfies it); `automationDraft` writes it as `shellProfileId`. Verified by tests for each case.
 - [x] 2.4 `encodeBundle` writes version 2 when any item carries a built-in reference, else 1; `decodeBundle` accepts 1 and 2. Verified by version assertions in the tests and the existing `version 3`-style refusal.
 
+- [x] 2.5 Read built-in profiles from the catalogue alone (`ColumnSnapshot.builtInShellProfiles`), and have `reviewWarnings` warn when the bound built-in profile is unavailable. Verified by tests for a failing custom detail read and an unavailable System default.
+
 ## 3. Structural forbidden-field check
 
 - [x] 3.1 Replace the recursive `rejectIds` with a shallow check at each kind's structural positions. Verified by the user-keyed-maps test passing while structural ids (a macro field `id`, an action `shellProfileId`) and the existing refusal test still throw.

@@ -6,7 +6,6 @@
  */
 
 import {
-	type BuiltInShellProfile,
 	type ColumnSnapshot,
 	type ImportExportClients,
 	referenceKey,
@@ -73,11 +72,6 @@ function choicesFor(kind: ItemKind): readonly Decision[] {
 function targetItems(snapshot: ColumnSnapshot, kind: ItemKind): readonly ServerItem[] {
 	const data = snapshot[kind];
 	return data.state === 'ok' ? data.items : [];
-}
-
-function builtInsOf(snapshot: ColumnSnapshot): readonly BuiltInShellProfile[] {
-	const data = snapshot.shellProfile;
-	return data.state === 'ok' ? (data.builtIns ?? []) : [];
 }
 
 function revisionsOf(snapshot: ColumnSnapshot): Partial<Record<RevisionDomain, number>> {
@@ -165,11 +159,12 @@ export function buildPlan(input: Readonly<{
 				const key = referenceKey(reference);
 				if (!isItemReference(reference)) {
 					// A system or discovered profile: the target's own, by name.
-					if (target.snapshot.shellProfile.state !== 'ok') {
+					const builtIns = target.snapshot.builtInShellProfiles;
+					if (builtIns === undefined) {
 						blockedReason ??= `This server's shell profiles cannot be read, so "${reference.name}" cannot be found.`;
 						continue;
 					}
-					const matches = builtInsOf(target.snapshot).filter(
+					const matches = builtIns.filter(
 						(profile) => referenceKey({ kind: reference.kind, name: profile.name }) === key,
 					);
 					if (matches.length === 1) bindings.push({ reference, existingId: matches[0].id });

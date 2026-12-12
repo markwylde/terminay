@@ -11,6 +11,7 @@ import {
 	type ImportExportClients,
 	PORTABLE_SETTINGS_CATEGORIES,
 	readColumn,
+	reviewWarnings,
 	settingsCategoriesToPortable,
 	settingsCategoryKeys,
 	validatePortable,
@@ -75,7 +76,7 @@ function fakeServer(
 		automations: Automation[];
 		settings: Record<string, unknown>;
 		/** System and discovered catalogue entries, which are never rows. */
-		builtInProfiles: { id: string; name: string; kind: 'system' | 'discovered' }[];
+		builtInProfiles: { id: string; name: string; kind: 'system' | 'discovered'; availability?: { available: boolean; reason?: string } }[];
 	}> = {},
 ) {
 	const state = {
@@ -439,7 +440,6 @@ test('templates: step ids omitted; shell profiles: custom only, validation warni
 	assert.deepEqual(results.map((r) => r.outcome), ['added', 'added']);
 	assert.equal(vms.state.templates[0].steps.length, 2);
 	assert.equal(vms.state.profiles[0].name, 'Fish');
-	const { reviewWarnings } = await import('./kinds.ts');
 	const warnings = await reviewWarnings(vms.clients, rows.find((r) => r.kind === 'shellProfile')!.sourceItem!.portable);
 	assert.match(warnings.join(' '), /Unavailable/);
 });
@@ -646,6 +646,20 @@ test('built-in shell profiles: System default, case folding, duplicates, custom 
 		shellProfiles: { ...denied.clients.shellProfiles!, catalogue: async () => { throw Object.assign(new Error('no'), { code: 'forbidden' }); } },
 	});
 	assert.match(built.targets[0].nodes[0].blockedReason ?? '', /cannot be read/);
+
+	// A failed custom detail read leaves built-in profiles bindable.
+	const flaky = fakeServer({
+		builtInProfiles: [builtInOn('profile:system-3', 'System default', 'system')],
+		profiles: [{ id: 'profile:broken', name: 'Broken', target: { kind: 'system' }, args: [], startupMode: 'default', environment: {} }],
+	});
+	built = await plan(flaky, { ...flaky.clients, shellProfiles: { ...flaky.clients.shellProfiles!, detail: async () => { throw new Error('corrupt'); } } });
+	assert.equal(built.targets[0].nodes[0].status, 'add');
+
+	// An unavailable built-in shell binds, and review warns.
+	const unavailable = fakeServer({ builtInProfiles: [{ ...builtInOn('profile:system-4', 'System default', 'system'), availability: { available: false, reason: 'No usable system shell was found.' } }] });
+	const automation = (await readColumn(local.clients)).automation;
+	const warnings = await reviewWarnings(unavailable.clients, automation.state === 'ok' ? automation.items[0].portable : assert.fail('no automation'));
+	assert.match(warnings.join(' '), /"System default" is unavailable on this server: No usable system shell was found/);
 
 	// A custom profile reference still has to travel in the bundle.
 	const custom = fakeServer({

@@ -52,7 +52,12 @@ type RawTemplateState = Readonly<{
 	categories: readonly string[];
 	templates: readonly RawTemplate[];
 }>;
-type RawProfileEntry = Readonly<{ id: string; name: string; kind: string }>;
+type RawProfileEntry = Readonly<{
+	id: string;
+	name: string;
+	kind: string;
+	availability?: Readonly<{ available: boolean; reason?: string }>;
+}>;
 type RawProfileCatalogue = Readonly<{
 	settingsRevision: number;
 	entries: readonly RawProfileEntry[];
@@ -122,16 +127,19 @@ export type ImportExportClients = Readonly<{
 export type BuiltInShellProfile = Readonly<{ id: string; name: string }>;
 
 export type KindSnapshot =
-	| Readonly<{
-			state: 'ok';
-			revision: number;
-			items: readonly ServerItem[];
-			/** Shell profiles only: the server's system and discovered profiles. */
-			builtIns?: readonly BuiltInShellProfile[];
-		}>
+	| Readonly<{ state: 'ok'; revision: number; items: readonly ServerItem[] }>
 	| Readonly<{ state: 'unsupported' | 'denied' | 'failed'; message: string }>;
 
-export type ColumnSnapshot = Readonly<Record<ItemKind, KindSnapshot>>;
+export type ColumnSnapshot = Readonly<Record<ItemKind, KindSnapshot>> &
+	Readonly<{
+		/** The server's system and discovered shell profiles, read from its
+		 * catalogue alone; absent when the catalogue cannot be read. */
+		builtInShellProfiles?: readonly BuiltInShellProfile[];
+	}>;
+
+function isBuiltInEntry(entry: RawProfileEntry): boolean {
+	return entry.kind === 'system' || entry.kind === 'discovered';
+}
 
 /** Each kind's revision lives in one revision domain; shell profiles are settings. */
 export type RevisionDomain = 'macro' | 'workflowTemplate' | 'automation' | 'settings';
@@ -356,16 +364,20 @@ export async function readColumn(clients: ImportExportClients): Promise<ColumnSn
 	const templates = clients.workflows
 		? await guarded(() => clients.workflows!.templates())
 		: ({ ok: false, snapshot: UNSUPPORTED } as const);
-	const profiles = clients.shellProfiles
+	// The catalogue alone names built-in profiles, so a failed custom detail
+	// read does not hide them.
+	const catalogue = clients.shellProfiles
+		? await guarded(() => clients.shellProfiles!.catalogue())
+		: ({ ok: false, snapshot: UNSUPPORTED } as const);
+	const profiles = catalogue.ok
 		? await guarded(async () => {
-				const catalogue = await clients.shellProfiles!.catalogue();
-				const custom = catalogue.entries.filter((entry) => entry.kind === 'custom');
+				const custom = catalogue.value.entries.filter((entry) => entry.kind === 'custom');
 				const details = await Promise.all(
 					custom.map((entry) => clients.shellProfiles!.detail(entry.id)),
 				);
-				return { catalogue, details };
+				return { catalogue: catalogue.value, details };
 			})
-		: ({ ok: false, snapshot: UNSUPPORTED } as const);
+		: catalogue;
 	const automations = clients.automations
 		? await guarded(() => clients.automations!.get())
 		: ({ ok: false, snapshot: UNSUPPORTED } as const);
@@ -377,14 +389,20 @@ export async function readColumn(clients: ImportExportClients): Promise<ColumnSn
 	if (macros.ok) for (const macro of macros.value.macros) macroNames.set(macro.id, macro.title);
 	const profileNames = new Map<string, string>();
 	const builtInProfileNames = new Map<string, string>();
-	if (profiles.ok)
-		for (const entry of profiles.value.catalogue.entries) {
+	if (catalogue.ok)
+		for (const entry of catalogue.value.entries) {
 			if (entry.kind === 'custom') profileNames.set(entry.id, entry.name);
-			else if (entry.kind === 'system' || entry.kind === 'discovered')
-				builtInProfileNames.set(entry.id, entry.name);
+			else if (isBuiltInEntry(entry)) builtInProfileNames.set(entry.id, entry.name);
 		}
 
-	return Object.freeze({
+	const snapshot: ColumnSnapshot = {
+		...(catalogue.ok
+			? {
+					builtInShellProfiles: [...builtInProfileNames].map(([id, name]) =>
+						Object.freeze({ id, name }),
+					),
+				}
+			: {}),
 		macro: macros.ok
 			? {
 					state: 'ok',
@@ -408,7 +426,6 @@ export async function readColumn(clients: ImportExportClients): Promise<ColumnSn
 					items: profiles.value.details.map((profile) =>
 						serverItem(profileToPortable(profile), profile.id),
 					),
-					builtIns: [...builtInProfileNames].map(([id, name]) => Object.freeze({ id, name })),
 				}
 			: profiles.snapshot,
 		automation: automations.ok
@@ -438,7 +455,8 @@ export async function readColumn(clients: ImportExportClients): Promise<ColumnSn
 					items: settings.value.items.map((item) => serverItem(item)),
 				}
 			: settings.snapshot,
-	});
+	};
+	return Object.freeze(snapshot);
 }
 
 // ---------------------------------------------------------------------------
@@ -848,6 +866,25 @@ export async function reviewWarnings(
 		const action = item.content.action;
 		if (isRecord(action) && typeof action.cwd === 'string' && action.cwd)
 			warnings.push(`Working directory "${action.cwd}" is a path on the target's machine.`);
+		if (isRecord(action) && typeof action.builtInShellProfile === 'string' && clients.shellProfiles) {
+			const name = action.builtInShellProfile;
+			const key = referenceKey({ kind: 'builtInShellProfile', name });
+			try {
+				const catalogue = await clients.shellProfiles.catalogue();
+				const matches = catalogue.entries.filter(
+					(entry) =>
+						isBuiltInEntry(entry) &&
+						referenceKey({ kind: 'builtInShellProfile', name: entry.name }) === key,
+				);
+				const availability = matches.length === 1 ? matches[0].availability : undefined;
+				if (availability && !availability.available)
+					warnings.push(
+						`The shell profile "${name}" is unavailable on this server: ${availability.reason ?? 'its shell was not found'}.`,
+					);
+			} catch {
+				warnings.push('This server could not check the shell profile.');
+			}
+		}
 	}
 	if (item.kind === 'shellProfile' && clients.shellProfiles) {
 		try {

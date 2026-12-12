@@ -151,5 +151,5 @@ export function bundleSnapshot(bundle: Bundle): ColumnSnapshot {
 			kind,
 			{ state: 'ok', revision: 0, items: byKind[kind] },
 		]),
-	) as ColumnSnapshot;
+	) as Readonly<Record<ItemKind, KindSnapshot>>;
 }

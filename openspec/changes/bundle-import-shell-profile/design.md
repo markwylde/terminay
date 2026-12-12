@@ -39,7 +39,11 @@ opaque step, trigger, or field-value payloads.
    binds a built-in reference to the single built-in profile with that folded
    name. None, several, or an unreadable shell-profile column blocks the
    automation in review with a reason naming the profile. Apply maps it to
-   `shellProfileId` like any other binding.
+   `shellProfileId` like any other binding. Built-in names come from the
+   catalogue read alone, kept apart from custom profile details, so one
+   unreadable custom profile does not block every built-in reference. Review
+   warns, as it does for a copied custom profile, when the bound profile
+   reports itself unavailable on the target.
 3. **Version 2 only when needed.** An older client accepts unknown action keys,
    ignores `builtInShellProfile`, and the server drops it, so the automation
    would silently run in the server default shell. Writing version 2 when any
@@ -50,8 +54,9 @@ opaque step, trigger, or field-value payloads.
    applied at listed structural positions per kind, instead of a recursive walk
    of all content. Environment and macro field-value keys are names the user
    chose; settings values keys are already restricted to their category's
-   setting keys. Opaque nested objects inside steps or triggers are not walked:
-   the target assigns every id it writes and ignores what it does not know.
+   setting keys. Opaque nested objects inside steps, field options, or triggers
+   are not walked: the target normalises what it stores, assigns every id it
+   writes, and ignores keys it does not know.
 
 ## Boundaries
 
