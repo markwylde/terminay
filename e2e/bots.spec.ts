@@ -70,6 +70,53 @@ async function pick(
 	value: string,
 ): Promise<void> {
 	const box = scope.getByRole('combobox', { name: label, exact: true });
+	// Record each listbox that comes and goes around the click, and what else
+	// changed with it, for the report below.
+	await scope
+		.page()
+		.evaluate(() => {
+			const log: string[] = [];
+			const start = performance.now();
+			const describe = (node: Node) =>
+				node instanceof Element
+					? `${node.tagName.toLowerCase()}${node.getAttribute('role') ? `[role=${node.getAttribute('role')}]` : ''}.${String(node.className).slice(0, 60)}`
+					: '';
+			const observer = new MutationObserver((records) => {
+				for (const record of records) {
+					for (const [kind, nodes] of [
+						['+', record.addedNodes],
+						['-', record.removedNodes],
+					] as const) {
+						for (const node of nodes) {
+							if (!(node instanceof Element)) continue;
+							const lists = node.matches('[role="listbox"]')
+								? [node]
+								: [...node.querySelectorAll('[role="listbox"]')];
+							const big = node.querySelectorAll('*').length > 20;
+							if (lists.length || big)
+								log.push(
+									`${Math.round(performance.now() - start)}ms ${kind}${describe(node)}${lists.length ? ` listbox=${lists.map((list) => list.getAttribute('aria-label')).join(',')}` : ''}`,
+								);
+						}
+					}
+					if (record.type === 'attributes' && record.attributeName === 'aria-expanded')
+						log.push(
+							`${Math.round(performance.now() - start)}ms aria-expanded=${(record.target as Element).getAttribute('aria-expanded')} ${describe(record.target)}`,
+						);
+				}
+			});
+			observer.observe(document.body, {
+				childList: true,
+				subtree: true,
+				attributes: true,
+				attributeFilter: ['aria-expanded'],
+			});
+			const state = window as unknown as { __pickLog?: string[]; __pickObserver?: MutationObserver };
+			state.__pickObserver?.disconnect();
+			state.__pickObserver = observer;
+			state.__pickLog = log;
+		})
+		.catch(() => undefined);
 	await box.click();
 	const list = scope.page().getByRole('listbox', { name: label, exact: true });
 	try {
@@ -97,6 +144,7 @@ async function pick(
 					dialogs: document.querySelectorAll('.tds-dialog').length,
 					scrims: document.querySelectorAll('.tds-scrim').length,
 					focus: `${document.activeElement?.tagName}.${document.activeElement?.className}`,
+					changes: ((window as unknown as { __pickLog?: string[] }).__pickLog ?? []).slice(0, 40),
 				};
 			}, label)
 			.catch((error: unknown) => String(error));
