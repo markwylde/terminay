@@ -23,8 +23,8 @@ test('actual Playwright identities are covered once and accepted by its test-lis
     assert.equal(selected.length, E2E_SHARDS);
     // The suite outgrows its shards before a pull request waits on it: raise
     // E2E_SHARDS (and ci.yml's matrix) or refresh the duration snapshot.
-    const slowest = Math.max(...estimates);
-    assert.ok(slowest <= SHARD_BUDGET_SECONDS, `a shard is planned at ${Math.round(slowest)}s of tests, over the ${SHARD_BUDGET_SECONDS}s budget`);
+    const over = estimates.map((seconds, index) => ({ shard: index + 1, seconds })).filter(({ seconds }) => seconds > SHARD_BUDGET_SECONDS);
+    assert.deepEqual(over.map(({ shard, seconds }) => `shard ${shard}/${E2E_SHARDS}: ${Math.round(seconds)}s`), [], `shards planned over the ${SHARD_BUDGET_SECONDS}s budget`);
     assert.ok(selected.every(identities => identities.length));
     // Compare a multiset, preserving duplicate selections across actual shards.
     assertExactlyOnce(expected, selected);

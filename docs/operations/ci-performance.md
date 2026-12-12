@@ -138,7 +138,7 @@ were busy and one idle at that instant; availability changes with live work.
 The GPU label does not provide `ubuntu-latest` capacity. Query instance-level
 fleet state with `tea api` when authorized; repository-local runners may be empty.
 
-Optimize scheduling and total work for these thirteen Linux slots. Eighteen
+Optimize scheduling and total work for these thirteen Linux slots. Thirty
 shards necessarily use more than one scheduling wave when other jobs occupy
 slots. Start shared-image producers early, shorten long jobs and balance actual
 shard durations; measure execution paths, queues and actual full readiness time.
@@ -312,7 +312,7 @@ The allocator now reserves the native-packaging bin at capacity one and assigns
 remaining units by predicted completion time at each bin’s worker capacity.
 On run 25350 evidence this reduces the native bin from about 165 to 85 seconds
 and keeps ordinary bins near 85 seconds, with exactly-once native selection
-validated for all 718 identities. Twenty-four shards are the selected plan: with the run 32091 snapshot each is planned at about 98 seconds of tests, under the 120-second shard budget that e2e-real-shard-list.test.mjs enforces.
+validated for all 718 identities. Thirty shards are the selected plan: with the run 32127 snapshot each is planned at about 77 seconds of tests, under the 120-second shard budget that e2e-real-shard-list.test.mjs enforces.
 
 E2E runs each test once, with no retries: a pass on a second attempt hides an
 intermittent failure. CI keeps the failing attempt's trace, screenshot and error

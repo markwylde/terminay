@@ -133,7 +133,7 @@ jobs:
 
 
   hunt:
-    name: Flake hunt (${{ matrix.shard }}/24)
+    name: Flake hunt (${{ matrix.shard }}/30)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -145,7 +145,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
 
     steps:
       - name: Arm the timeout watchdog
@@ -180,9 +180,9 @@ jobs:
           TERMINAY_E2E_CPUS: "0"
           TERMINAY_E2E_REPEAT_EACH: ${{ inputs.repeat_each || '3' }}
           HUNT_GREP: ${{ inputs.grep }}
-          TERMINAY_E2E_ARTIFACT_DIR: ${{ github.workspace }}/.docker-cache/e2e/hunt-${{ matrix.shard }}-of-24
+          TERMINAY_E2E_ARTIFACT_DIR: ${{ github.workspace }}/.docker-cache/e2e/hunt-${{ matrix.shard }}-of-30
         run: |
-          set -- --shard=${{ matrix.shard }}/24 --repeat-each="$TERMINAY_E2E_REPEAT_EACH" --retries=0 --pass-with-no-tests
+          set -- --shard=${{ matrix.shard }}/30 --repeat-each="$TERMINAY_E2E_REPEAT_EACH" --retries=0 --pass-with-no-tests
           if [ -n "$HUNT_GREP" ]; then set -- "$@" --grep "$HUNT_GREP"; fi
           npm run test:e2e -- "$@"
 
