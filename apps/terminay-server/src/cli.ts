@@ -109,6 +109,7 @@ import {
 	ServerRecordingAdapter,
 	type ServerRuntimeServices,
 	ServerSettingsRepository,
+	writeSettingsMigrationBackup,
 	ServerUpgradeService,
 	createFileServerUpgradeAttemptStore,
 	type SessionHolderObservationReport,
@@ -1665,17 +1666,7 @@ function createStandaloneSettingsRepository(
 			}
 		},
 		backup: async (source) => {
-			const backupPath = `${path}.pre-migration.json`;
-			await mkdir(dirname(backupPath), { recursive: true, mode: 0o700 });
-			try {
-				await writeFile(backupPath, JSON.stringify(source), {
-					encoding: 'utf8',
-					mode: 0o600,
-					flag: 'wx',
-				});
-			} catch (error) {
-				if ((error as { code?: string }).code !== 'EEXIST') throw error;
-			}
+			await writeSettingsMigrationBackup(path, source);
 		},
 		commit: async (state) => {
 			await mkdir(dirname(path), { recursive: true, mode: 0o700 });

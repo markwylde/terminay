@@ -9,6 +9,7 @@ import {
 	writeFileDurably,
 	writeFileDurablySync,
 } from '../packages/server-core/src/durableFile.ts';
+import { writeSettingsMigrationBackup } from '../packages/server-core/src/settings/migrationBackup.ts';
 
 /**
  * Desktop's own state files in the user-data root, read and replaced as
@@ -57,6 +58,15 @@ export async function loadDesktopServerSettings(
 		mode: 0o600,
 	});
 	return stored === undefined ? migrate() : stored;
+}
+
+/** Keep the source of a settings migration before it is replaced, named by
+ * its schema version and revision as the standalone server names it. */
+export async function backupDesktopServerSettings(
+	file: string,
+	source: unknown,
+): Promise<void> {
+	await writeSettingsMigrationBackup(file, source);
 }
 
 export function commitDesktopServerSettings(

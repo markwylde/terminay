@@ -32,8 +32,9 @@ export interface DesktopStateFile {
  *
  * Not listed: the holder runtime copy (`holder-runtime/`), which proves
  * itself with a manifest; recordings, which are user documents with their own
- * durable writer; the write-once settings `.pre-migration.json` backup, which
- * nothing reads; the process lock; Chromium's
+ * durable writer; the write-once settings migration backups
+ * (`.pre-migration.json`, and `.pre-migration.schema-<S>.revision-<R>[.<digest>].json`
+ * for each migrated source), which nothing reads; the process lock; Chromium's
  * own profile files; and the dead `macros.json`, `remote-host-key.v1.json`
  * and `remote-pairing-pin-verifier`, which are only migrated from or removed.
  */
