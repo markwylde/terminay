@@ -9,6 +9,7 @@ import type { ColumnSnapshot, KindSnapshot } from './kinds.ts';
 import { referencesOf, validatePortable } from './kinds.ts';
 import {
 	ITEM_KINDS,
+	isItemReference,
 	isRecord,
 	itemKey,
 	type ItemKind,
@@ -17,12 +18,18 @@ import {
 } from './model.ts';
 
 export const BUNDLE_FORMAT = 'terminay.import-export';
+/** The version a bundle records: 2 when it carries a built-in shell profile
+ * reference, which a version 1 reader would drop, and 1 otherwise. */
 export const BUNDLE_VERSION = 1;
+export const BUILT_IN_REFERENCE_BUNDLE_VERSION = 2;
+const SUPPORTED_VERSIONS: readonly number[] = [BUNDLE_VERSION, BUILT_IN_REFERENCE_BUNDLE_VERSION];
+
+export type BundleVersion = typeof BUNDLE_VERSION | typeof BUILT_IN_REFERENCE_BUNDLE_VERSION;
 export const MAX_BUNDLE_BYTES = 4 * 1024 * 1024;
 
 export type Bundle = Readonly<{
 	format: typeof BUNDLE_FORMAT;
-	version: typeof BUNDLE_VERSION;
+	version: BundleVersion;
 	exportedAt: string;
 	source: Readonly<{ label: string }>;
 	items: readonly PortableItem[];
@@ -46,7 +53,7 @@ export function withDependencies(
 		const key = itemKey(item.portable.kind, item.portable.name);
 		if (chosen.has(key)) return;
 		chosen.set(key, item);
-		for (const reference of item.references) {
+		for (const reference of item.references.filter(isItemReference)) {
 			const dependency = byKey.get(itemKey(reference.kind, reference.name));
 			if (dependency) visit(dependency);
 		}
@@ -62,7 +69,9 @@ export function encodeBundle(
 ): string {
 	const bundle: Bundle = {
 		format: BUNDLE_FORMAT,
-		version: BUNDLE_VERSION,
+		version: items.some((item) => item.references.some((reference) => !isItemReference(reference)))
+			? BUILT_IN_REFERENCE_BUNDLE_VERSION
+			: BUNDLE_VERSION,
 		exportedAt: now.toISOString(),
 		source: { label: sourceLabel },
 		items: items.map((item) => item.portable),
@@ -86,7 +95,7 @@ export function decodeBundle(text: string): Bundle {
 	if (!isRecord(value)) throw new BundleError('The file is not an Import & export bundle.');
 	if (value.format !== BUNDLE_FORMAT)
 		throw new BundleError('The file is not an Import & export bundle.');
-	if (value.version !== BUNDLE_VERSION)
+	if (typeof value.version !== 'number' || !SUPPORTED_VERSIONS.includes(value.version))
 		throw new BundleError(`Bundle version ${String(value.version)} is not supported.`);
 	for (const key of Object.keys(value)) {
 		if (!['format', 'version', 'exportedAt', 'source', 'items'].includes(key))
@@ -112,7 +121,8 @@ export function decodeBundle(text: string): Bundle {
 		items.push(item);
 	}
 	for (const item of items) {
-		for (const reference of referencesOf(item)) {
+		// A built-in shell profile is bound on the target, never carried.
+		for (const reference of referencesOf(item).filter(isItemReference)) {
 			if (!keys.has(itemKey(reference.kind, reference.name)))
 				throw new BundleError(
 					`"${item.name}" names "${reference.name}", which is not in the bundle.`,
@@ -121,7 +131,7 @@ export function decodeBundle(text: string): Bundle {
 	}
 	return {
 		format: BUNDLE_FORMAT,
-		version: BUNDLE_VERSION,
+		version: value.version as BundleVersion,
 		exportedAt: value.exportedAt,
 		source: { label: value.source.label },
 		items,
@@ -141,5 +151,5 @@ export function bundleSnapshot(bundle: Bundle): ColumnSnapshot {
 			kind,
 			{ state: 'ok', revision: 0, items: byKind[kind] },
 		]),
-	) as ColumnSnapshot;
+	) as Readonly<Record<ItemKind, KindSnapshot>>;
 }

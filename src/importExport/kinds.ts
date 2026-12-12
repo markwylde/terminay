@@ -16,6 +16,7 @@ import {
 	type JsonObject,
 	type NamedReference,
 	type PortableItem,
+	type ReferenceKind,
 	type ServerItem,
 } from './model.ts';
 
@@ -51,7 +52,12 @@ type RawTemplateState = Readonly<{
 	categories: readonly string[];
 	templates: readonly RawTemplate[];
 }>;
-type RawProfileEntry = Readonly<{ id: string; name: string; kind: string }>;
+type RawProfileEntry = Readonly<{
+	id: string;
+	name: string;
+	kind: string;
+	availability?: Readonly<{ available: boolean; reason?: string }>;
+}>;
 type RawProfileCatalogue = Readonly<{
 	settingsRevision: number;
 	entries: readonly RawProfileEntry[];
@@ -117,11 +123,23 @@ export type ImportExportClients = Readonly<{
 // ---------------------------------------------------------------------------
 // Reading a column.
 
+/** A system or discovered shell profile: referenced by name, never an item. */
+export type BuiltInShellProfile = Readonly<{ id: string; name: string }>;
+
 export type KindSnapshot =
 	| Readonly<{ state: 'ok'; revision: number; items: readonly ServerItem[] }>
 	| Readonly<{ state: 'unsupported' | 'denied' | 'failed'; message: string }>;
 
-export type ColumnSnapshot = Readonly<Record<ItemKind, KindSnapshot>>;
+export type ColumnSnapshot = Readonly<Record<ItemKind, KindSnapshot>> &
+	Readonly<{
+		/** The server's system and discovered shell profiles, read from its
+		 * catalogue alone; absent when the catalogue cannot be read. */
+		builtInShellProfiles?: readonly BuiltInShellProfile[];
+	}>;
+
+function isBuiltInEntry(entry: RawProfileEntry): boolean {
+	return entry.kind === 'system' || entry.kind === 'discovered';
+}
 
 /** Each kind's revision lives in one revision domain; shell profiles are settings. */
 export type RevisionDomain = 'macro' | 'workflowTemplate' | 'automation' | 'settings';
@@ -207,11 +225,17 @@ export function profileToPortable(profile: RawProfile): PortableItem {
 	};
 }
 
-/** An automation with its macro and shell-profile ids turned into names. */
+/**
+ * An automation with its macro and shell-profile ids turned into names. A
+ * custom profile becomes a `shellProfile` reference, which travels with the
+ * automation as an item; a system or discovered one becomes a
+ * `builtInShellProfile` reference, bound by name on the target.
+ */
 export function automationToPortable(
 	automation: RawAutomation,
 	macroNames: ReadonlyMap<string, string>,
 	profileNames: ReadonlyMap<string, string>,
+	builtInProfileNames: ReadonlyMap<string, string> = new Map(),
 ): Readonly<{ portable: PortableItem; references: NamedReference[]; dangling: boolean }> {
 	const references: NamedReference[] = [];
 	let dangling = false;
@@ -224,10 +248,16 @@ export function automationToPortable(
 		references.push({ kind: 'macro', name: name ?? '' });
 	}
 	if (typeof shellProfileId === 'string') {
-		const name = profileNames.get(shellProfileId);
-		if (name === undefined) dangling = true;
-		action.shellProfile = name ?? '';
-		references.push({ kind: 'shellProfile', name: name ?? '' });
+		const builtIn = builtInProfileNames.get(shellProfileId);
+		if (builtIn !== undefined) {
+			action.builtInShellProfile = builtIn;
+			references.push({ kind: 'builtInShellProfile', name: builtIn });
+		} else {
+			const name = profileNames.get(shellProfileId);
+			if (name === undefined) dangling = true;
+			action.shellProfile = name ?? '';
+			references.push({ kind: 'shellProfile', name: name ?? '' });
+		}
 	}
 	return {
 		portable: {
@@ -253,6 +283,8 @@ export function referencesOf(item: PortableItem): NamedReference[] {
 	if (typeof action.macro === 'string') references.push({ kind: 'macro', name: action.macro });
 	if (typeof action.shellProfile === 'string')
 		references.push({ kind: 'shellProfile', name: action.shellProfile });
+	if (typeof action.builtInShellProfile === 'string')
+		references.push({ kind: 'builtInShellProfile', name: action.builtInShellProfile });
 	return references;
 }
 
@@ -332,16 +364,20 @@ export async function readColumn(clients: ImportExportClients): Promise<ColumnSn
 	const templates = clients.workflows
 		? await guarded(() => clients.workflows!.templates())
 		: ({ ok: false, snapshot: UNSUPPORTED } as const);
-	const profiles = clients.shellProfiles
+	// The catalogue alone names built-in profiles, so a failed custom detail
+	// read does not hide them.
+	const catalogue = clients.shellProfiles
+		? await guarded(() => clients.shellProfiles!.catalogue())
+		: ({ ok: false, snapshot: UNSUPPORTED } as const);
+	const profiles = catalogue.ok
 		? await guarded(async () => {
-				const catalogue = await clients.shellProfiles!.catalogue();
-				const custom = catalogue.entries.filter((entry) => entry.kind === 'custom');
+				const custom = catalogue.value.entries.filter((entry) => entry.kind === 'custom');
 				const details = await Promise.all(
 					custom.map((entry) => clients.shellProfiles!.detail(entry.id)),
 				);
-				return { catalogue, details };
+				return { catalogue: catalogue.value, details };
 			})
-		: ({ ok: false, snapshot: UNSUPPORTED } as const);
+		: catalogue;
 	const automations = clients.automations
 		? await guarded(() => clients.automations!.get())
 		: ({ ok: false, snapshot: UNSUPPORTED } as const);
@@ -352,10 +388,24 @@ export async function readColumn(clients: ImportExportClients): Promise<ColumnSn
 	const macroNames = new Map<string, string>();
 	if (macros.ok) for (const macro of macros.value.macros) macroNames.set(macro.id, macro.title);
 	const profileNames = new Map<string, string>();
-	if (profiles.ok)
-		for (const entry of profiles.value.catalogue.entries) profileNames.set(entry.id, entry.name);
+	const builtInProfileNames = new Map<string, string>();
+	// A custom profile is named only when its item could be read, so an
+	// automation in it is never exported without the profile it needs.
+	if (catalogue.ok)
+		for (const entry of catalogue.value.entries) {
+			if (entry.kind === 'custom') {
+				if (profiles.ok) profileNames.set(entry.id, entry.name);
+			} else if (isBuiltInEntry(entry)) builtInProfileNames.set(entry.id, entry.name);
+		}
 
-	return Object.freeze({
+	const snapshot: ColumnSnapshot = {
+		...(catalogue.ok
+			? {
+					builtInShellProfiles: [...builtInProfileNames].map(([id, name]) =>
+						Object.freeze({ id, name }),
+					),
+				}
+			: {}),
 		macro: macros.ok
 			? {
 					state: 'ok',
@@ -386,7 +436,12 @@ export async function readColumn(clients: ImportExportClients): Promise<ColumnSn
 					state: 'ok',
 					revision: automations.value.revision,
 					items: automations.value.automations.map((automation) => {
-						const converted = automationToPortable(automation, macroNames, profileNames);
+						const converted = automationToPortable(
+							automation,
+							macroNames,
+							profileNames,
+							builtInProfileNames,
+						);
 						return serverItem(
 							converted.portable,
 							automation.id,
@@ -403,7 +458,8 @@ export async function readColumn(clients: ImportExportClients): Promise<ColumnSn
 					items: settings.value.items.map((item) => serverItem(item)),
 				}
 			: settings.snapshot,
-	});
+	};
+	return Object.freeze(snapshot);
 }
 
 // ---------------------------------------------------------------------------
@@ -434,16 +490,42 @@ function onlyKeys(value: Record<string, unknown>, allowed: readonly string[], la
 
 const FORBIDDEN_KEYS = new Set(['id', 'revision', 'cursor', 'evaluatedThrough', 'schemaVersion']);
 
+/**
+ * Refuses a server id or revision among an object's own keys. It is applied
+ * only at an item's structural positions, never walked into a map whose keys
+ * the user names (an environment, macro field values, settings values).
+ */
 function rejectIds(value: unknown, label: string): void {
-	if (Array.isArray(value)) {
-		for (const entry of value) rejectIds(entry, label);
-		return;
-	}
 	if (!isRecord(value)) return;
-	for (const [key, entry] of Object.entries(value)) {
+	for (const key of Object.keys(value)) {
 		if (FORBIDDEN_KEYS.has(key) || key === 'macroId' || key === 'shellProfileId')
 			throw new PortableItemError(`${label} carries a server id or revision (${key})`);
-		rejectIds(entry, label);
+	}
+}
+
+function rejectIdsInEach(value: unknown, label: string): void {
+	if (Array.isArray(value)) for (const entry of value) rejectIds(entry, label);
+}
+
+/** The structural positions of each kind's content that may carry no id. */
+function rejectStructuralIds(kind: unknown, content: Record<string, unknown>, label: string): void {
+	rejectIds(content, label);
+	switch (kind) {
+		case 'macro':
+			rejectIdsInEach(content.fields, label);
+			rejectIdsInEach(content.steps, label);
+			break;
+		case 'workflowTemplate':
+			rejectIdsInEach(content.steps, label);
+			break;
+		case 'shellProfile':
+			rejectIds(content.target, label);
+			break;
+		case 'automation':
+			rejectIds(content.trigger, label);
+			rejectIds(content.action, label);
+			rejectIds(content.settings, label);
+			break;
 	}
 }
 
@@ -460,7 +542,7 @@ export function validatePortable(value: unknown): PortableItem {
 	const label = `"${name}"`;
 	if (!isRecord(value.content)) throw new PortableItemError(`${label} has no content`);
 	const content = value.content;
-	rejectIds(content, label);
+	rejectStructuralIds(kind, content, label);
 	switch (kind) {
 		case 'macro': {
 			onlyKeys(content, ['description', 'category', 'fields', 'steps'], label);
@@ -533,6 +615,10 @@ export function validatePortable(value: unknown): PortableItem {
 			if (action.kind === 'runMacro') text(action.macro, `${label} macro reference`, 256, false);
 			if (action.shellProfile !== undefined)
 				text(action.shellProfile, `${label} shell profile reference`, 128, false);
+			if (action.builtInShellProfile !== undefined)
+				text(action.builtInShellProfile, `${label} shell profile reference`, 128, false);
+			if (action.shellProfile !== undefined && action.builtInShellProfile !== undefined)
+				throw new PortableItemError(`${label} names two shell profiles`);
 			for (const key of ['command', 'text'] as const)
 				if (action[key] !== undefined) text(action[key], `${label} ${key}`, MAX_TEXT);
 			if (action.prompt !== undefined) text(action.prompt, `${label} prompt`, MAX_PROMPT);
@@ -624,12 +710,21 @@ function macroDefinition(request: WriteRequest, id: string): Record<string, unkn
 
 function automationDraft(request: WriteRequest): Record<string, unknown> {
 	const content = request.item.content;
-	const { macro, shellProfile, ...action } = content.action as Record<string, unknown>;
-	const resolve = (kind: 'macro' | 'shellProfile', name: unknown): string => {
+	const { macro, shellProfile, builtInShellProfile, ...action } = content.action as Record<
+		string,
+		unknown
+	>;
+	const resolve = (kind: ReferenceKind, name: unknown): string => {
 		const id = request.references.get(referenceKey({ kind, name: String(name) }));
 		if (id === undefined) throw new Error(`The ${kind === 'macro' ? 'macro' : 'shell profile'} "${String(name)}" is not on this server.`);
 		return id;
 	};
+	const profileId =
+		shellProfile !== undefined
+			? resolve('shellProfile', shellProfile)
+			: builtInShellProfile !== undefined
+				? resolve('builtInShellProfile', builtInShellProfile)
+				: undefined;
 	return {
 		...(request.mode === 'replace' && request.targetId !== undefined ? { id: request.targetId } : {}),
 		name: request.name,
@@ -638,7 +733,7 @@ function automationDraft(request: WriteRequest): Record<string, unknown> {
 		action: {
 			...action,
 			...(macro === undefined ? {} : { macroId: resolve('macro', macro) }),
-			...(shellProfile === undefined ? {} : { shellProfileId: resolve('shellProfile', shellProfile) }),
+			...(profileId === undefined ? {} : { shellProfileId: profileId }),
 		},
 		settings: content.settings,
 	};
@@ -776,6 +871,25 @@ export async function reviewWarnings(
 		const action = item.content.action;
 		if (isRecord(action) && typeof action.cwd === 'string' && action.cwd)
 			warnings.push(`Working directory "${action.cwd}" is a path on the target's machine.`);
+		if (isRecord(action) && typeof action.builtInShellProfile === 'string' && clients.shellProfiles) {
+			const name = action.builtInShellProfile;
+			const key = referenceKey({ kind: 'builtInShellProfile', name });
+			try {
+				const catalogue = await clients.shellProfiles.catalogue();
+				const matches = catalogue.entries.filter(
+					(entry) =>
+						isBuiltInEntry(entry) &&
+						referenceKey({ kind: 'builtInShellProfile', name: entry.name }) === key,
+				);
+				const availability = matches.length === 1 ? matches[0].availability : undefined;
+				if (availability && !availability.available) {
+					const reason = availability.reason?.trim().replace(/\.+$/u, '') || 'its shell was not found';
+					warnings.push(`The shell profile "${name}" is unavailable on this server: ${reason}.`);
+				}
+			} catch {
+				warnings.push('This server could not check the shell profile.');
+			}
+		}
 	}
 	if (item.kind === 'shellProfile' && clients.shellProfiles) {
 		try {
