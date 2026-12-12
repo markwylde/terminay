@@ -5080,6 +5080,201 @@ test('an empty composer folds to one line until focused, then stays at three lin
 	}
 });
 
+// #1091: pressing a control in Chat while the composer is open blurs it, and
+// the composer folds. The fold must wait for the press to end, or the
+// transcript moves under the pointer and the click lands somewhere else.
+test('pressing a reply bar while the composer is open opens the thread, though the composer folds', async () => {
+	const rows = HISTORY(30, (i) =>
+		i === 29
+			? {
+					author: 'user',
+					text: 'Root with replies',
+					thread: {
+						replyCount: 30,
+						lastReplyAt: 0,
+						lastReplySequence: 60,
+						lastBotReplySequence: 60,
+						authors: ['bot'],
+					},
+				}
+			: {},
+	).concat(
+		// Enough replies that the thread panel scrolls and keeps to its bottom.
+		Array.from({ length: 30 }, (_, i) => ({
+			threadId: 'm30',
+			author: 'bot',
+			text: `Thread reply ${i}`,
+		})),
+	);
+	const page = await open(TAB({ messages: { [BIRD]: rows } }));
+	try {
+		const form = page.locator('[data-terminay-bot-composer-form]');
+		const bar = page.locator('[data-terminay-bot-thread-replies="30"]');
+		await bar.waitFor();
+		await page.locator('[data-terminay-bot-composer]').click();
+		assert.equal(await form.getAttribute('data-folded'), 'false');
+		// Let the transcript settle at the bottom with the composer open.
+		await page.waitForTimeout(300);
+		await shot(page, 'composer-open-before-press');
+		const box = await bar.boundingBox();
+		assert.ok(box);
+		// A real press: down, held a moment as a hand holds it, then up.
+		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+		await page.mouse.down();
+		await page.waitForTimeout(120);
+		const held = await bar.boundingBox();
+		await shot(page, 'reply-bar-held');
+		await page.mouse.up();
+		// Nothing moved under the pointer while it was down.
+		assert.ok(
+			held && Math.abs(held.y - box.y) < 1,
+			`reply bar moved from ${box.y} to ${held?.y} while pressed`,
+		);
+		await page
+			.locator('.bots-thread__body')
+			.getByText('Thread reply 29', { exact: true })
+			.waitFor({ timeout: 3_000 });
+		// Once the press has ended, the composer folds as before.
+		await page.waitForFunction(
+			() =>
+				document
+					.querySelector('[data-terminay-bot-composer-form]')
+					?.getAttribute('data-folded') === 'true',
+		);
+		await shot(page, 'composer-folded-thread-open');
+		// The thread's own reply box: what sits above it stays put while held.
+		const reply = page.locator(
+			'[data-terminay-bot-composer-thread] [data-terminay-bot-composer]',
+		);
+		const replyForm = page.locator(
+			'[data-terminay-bot-composer-thread] [data-terminay-bot-composer-form]',
+		);
+		await reply.click();
+		assert.equal(await replyForm.getAttribute('data-folded'), 'false');
+		await page.waitForTimeout(300);
+		const last = page
+			.locator('.bots-thread__body')
+			.getByText('Thread reply 29', { exact: true });
+		const before = await last.boundingBox();
+		assert.ok(before);
+		await page.mouse.move(before.x + 4, before.y + before.height / 2);
+		await page.mouse.down();
+		await page.waitForTimeout(120);
+		const during = await last.boundingBox();
+		assert.equal(await replyForm.getAttribute('data-folded'), 'false');
+		await page.mouse.up();
+		assert.ok(
+			during && Math.abs(during.y - before.y) < 1,
+			`thread reply moved from ${before.y} to ${during?.y} while pressed`,
+		);
+		await page.waitForFunction(
+			() =>
+				document
+					.querySelector(
+						'[data-terminay-bot-composer-thread] [data-terminay-bot-composer-form]',
+					)
+					?.getAttribute('data-folded') === 'true',
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a press ends on release, cancel, a buttonless move or the window blur, and Tab folds at once', async () => {
+	const page = await open(TAB({ messages: { [BIRD]: HISTORY(30) } }));
+	const folded = () =>
+		page
+			.locator('[data-terminay-bot-composer-form]')
+			.getAttribute('data-folded');
+	try {
+		const composer = page.locator('[data-terminay-bot-composer]');
+		await page.getByText('Historical message 29', { exact: true }).waitFor();
+		await composer.click();
+		assert.equal(await folded(), 'false');
+		// A press on the transcript, held, then taken over by the browser.
+		const message = await page
+			.getByText('Historical message 20', { exact: true })
+			.boundingBox();
+		assert.ok(message);
+		await page.mouse.move(message.x + 4, message.y + message.height / 2);
+		await page.mouse.down();
+		await page.waitForTimeout(100);
+		assert.equal(await folded(), 'false');
+		await page.evaluate(() =>
+			window.dispatchEvent(
+				new PointerEvent('pointercancel', { pointerId: 1, bubbles: true }),
+			),
+		);
+		await page.waitForFunction(
+			() =>
+				document
+					.querySelector('[data-terminay-bot-composer-form]')
+					?.getAttribute('data-folded') === 'true',
+		);
+		await page.mouse.up();
+		const isFolded = () =>
+			page.waitForFunction(
+				() =>
+					document
+						.querySelector('[data-terminay-bot-composer-form]')
+						?.getAttribute('data-folded') === 'true',
+			);
+		const pressElsewhere = async () => {
+			await composer.click();
+			assert.equal(await folded(), 'false');
+			const at = await page
+				.getByText('Historical message 20', { exact: true })
+				.boundingBox();
+			assert.ok(at);
+			await page.mouse.move(at.x + 4, at.y + at.height / 2);
+			await page.mouse.down();
+			await page.waitForTimeout(100);
+			assert.equal(await folded(), 'false');
+		};
+		const fire = (script) => page.evaluate(script);
+		// Another pointer's release, a move with the button still held, and an
+		// element's own blur do not end the press; the window's blur does.
+		await pressElsewhere();
+		await fire(() => {
+			window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 99 }));
+			window.dispatchEvent(
+				new PointerEvent('pointermove', { pointerId: 1, buttons: 1 }),
+			);
+			document.body.dispatchEvent(new FocusEvent('blur'));
+		});
+		await page.waitForTimeout(100);
+		assert.equal(await folded(), 'false');
+		await fire(() => window.dispatchEvent(new FocusEvent('blur')));
+		await isFolded();
+		await page.mouse.up();
+		// A release the window never saw shows as a move with nothing held.
+		await pressElsewhere();
+		await fire(() =>
+			window.dispatchEvent(
+				new PointerEvent('pointermove', { pointerId: 1, buttons: 0 }),
+			),
+		);
+		await isFolded();
+		await page.mouse.up();
+		// Keyboard: Shift+Tab out of the open box folds it with no pointer.
+		await composer.click();
+		assert.equal(await folded(), 'false');
+		await composer.press('Shift+Tab');
+		await page.waitForFunction(
+			() =>
+				document
+					.querySelector('[data-terminay-bot-composer-form]')
+					?.getAttribute('data-folded') === 'true',
+		);
+		assert.equal(
+			await composer.evaluate((el) => document.activeElement === el),
+			false,
+		);
+	} finally {
+		await page.close();
+	}
+});
+
 test('a refused post shows its message as not sent and leaves the composer empty', async () => {
 	const page = await open(TAB({ sendRefusal: 'Post refused for testing' }));
 	try {

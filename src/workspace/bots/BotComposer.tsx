@@ -43,6 +43,7 @@ import {
 	mentionQuery,
 } from './mentionPicker';
 import { needsSignIn } from './outboxModel';
+import { useAfterPress } from './useAfterPress';
 import type { OutgoingMessage } from './useBotOutbox';
 import { useFitTextarea } from './useFitTextarea';
 
@@ -186,6 +187,7 @@ export function BotComposer({
 		[dragging, setDragging] = useState(false),
 		// Focus is somewhere in the composer.
 		[focused, setFocused] = useState(false);
+	const afterPress = useAfterPress();
 	const picker = useRef<HTMLInputElement>(null),
 		form = useRef<HTMLFormElement>(null),
 		mounted = useRef(false),
@@ -518,7 +520,10 @@ export function BotComposer({
 					// window, a frame included, folds it.
 					const form = event.currentTarget;
 					if (form.contains(event.relatedTarget as Node | null)) return;
-					setTimeout(() => {
+					// Folding moves what is above the composer. A press elsewhere
+					// blurs it on the way down, so the fold waits for that press
+					// to end and its click to land where it started (#1091).
+					afterPress(() => {
 						if (!form.contains(document.activeElement)) setFocused(false);
 					});
 				}}
