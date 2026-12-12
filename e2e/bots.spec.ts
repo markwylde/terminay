@@ -69,8 +69,42 @@ async function pick(
 	label: string,
 	value: string,
 ): Promise<void> {
-	await scope.getByRole('combobox', { name: label, exact: true }).click();
+	const box = scope.getByRole('combobox', { name: label, exact: true });
+	await box.click();
 	const list = scope.page().getByRole('listbox', { name: label, exact: true });
+	try {
+		await expect(list).toBeVisible({ timeout: 5_000 });
+	} catch (cause) {
+		// Say what the click met, so an intermittent miss names its cause.
+		const state = await scope
+			.page()
+			.evaluate((name) => {
+				const boxes = [...document.querySelectorAll('[role="combobox"]')].filter(
+					(element) =>
+						element.getAttribute('aria-label') === name ||
+						document.getElementById(element.getAttribute('aria-labelledby') ?? '')
+							?.textContent === name,
+				);
+				return {
+					boxes: boxes.map((element) => ({
+						expanded: element.getAttribute('aria-expanded'),
+						disabled: element.getAttribute('aria-disabled'),
+						connected: element.isConnected,
+					})),
+					listboxes: [...document.querySelectorAll('[role="listbox"]')].map((element) =>
+						element.getAttribute('aria-label'),
+					),
+					dialogs: document.querySelectorAll('.tds-dialog').length,
+					scrims: document.querySelectorAll('.tds-scrim').length,
+					focus: `${document.activeElement?.tagName}.${document.activeElement?.className}`,
+				};
+			}, label)
+			.catch((error: unknown) => String(error));
+		throw new Error(
+			`the "${label}" options did not open after a click: ${JSON.stringify(state)}`,
+			{ cause },
+		);
+	}
 	await list
 		.locator(`[role="option"][data-value=${JSON.stringify(value)}]`)
 		.click();

@@ -98,6 +98,12 @@ test.describe('local Desktop diagnostics', () => {
 				userDataDirectory: launch.userData,
 			});
 			const window = await app.firstWindow();
+			// The window opens on the startup loading document and then navigates
+			// to the application; evaluating before that runs in a page that is
+			// about to go.
+			await expect
+				.poll(() => window.url(), { timeout: 30_000 })
+				.not.toMatch(/^(?:data:|about:blank)/u);
 			await window.waitForLoadState('domcontentloaded');
 			const started = await waitForEvent(
 				launch.userData,
