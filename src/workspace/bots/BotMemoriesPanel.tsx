@@ -429,6 +429,7 @@ function MemoryEditor({
 					current === undefined || current === saved ? contents : current,
 				);
 				setSaved(contents);
+				setError(undefined);
 			})
 			.catch((cause: unknown) => {
 				if (live) setError(refusalText(cause));

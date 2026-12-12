@@ -1677,19 +1677,30 @@ export function AutomationRunPanel({
 
 	if (binding.state !== 'ready')
 		return <BindingPlaceholder binding={binding} host={host} title="Run" />;
-	if (ready === undefined || run === undefined)
+	if (ready === undefined || run === undefined) {
+		const runsError = ready === undefined ? binding.data.runsError : undefined;
 		return (
 			<AutomationPage
 				title={name}
 				{...(host.compact ? { onBack: host.requestClose } : {})}
 			>
 				<Body>
-					<CardNote label="Run">
-						<Placeholder two waitingFor="Loading this run" />
-					</CardNote>
+					{runsError === undefined ? (
+						<CardNote label="Run">
+							<Placeholder two waitingFor="Loading this run" />
+						</CardNote>
+					) : (
+						<Banner
+							role="alert"
+							title="This server’s runs could not be read"
+							detail={runsError}
+							action={{ label: 'Try again', onPress: binding.data.refresh }}
+						/>
+					)}
 				</Body>
 			</AutomationPage>
 		);
+	}
 
 	const server = serverNote(shared, serverId);
 	return (

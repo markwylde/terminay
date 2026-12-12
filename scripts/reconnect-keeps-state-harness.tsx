@@ -33,6 +33,8 @@ declare global {
 		};
 		__closed: { tab: string; why?: string }[];
 		__reads: string[];
+		/** While set, the runs read is refused. */
+		__failRuns?: boolean;
 	}
 }
 
@@ -89,6 +91,7 @@ function answer(op: string): unknown {
 		case 'automations.get':
 			return { schemaVersion: 1, revision: 1, cursor: 'c1', automations: [] };
 		case 'automations.runs':
+			if (window.__failRuns) throw new Error('Runs refused for testing');
 			return { runs: server.runListed ? [RUN_ENTRY] : [], missed: [] };
 		default:
 			throw new Error(`${op} is not served here`);

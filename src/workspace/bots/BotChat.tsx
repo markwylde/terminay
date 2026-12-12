@@ -413,11 +413,17 @@ export function BotChat({
 			}
 		};
 		generation.current++;
-		cursor.current = undefined;
 		// Another bot starts from nothing. The same bot over a new connection
-		// keeps its messages, open thread and scroll while it is read again,
-		// so a reconnect does not blank the chat (#1063).
-		if (shownBot.current !== bot.id) {
+		// keeps its messages, older pages, open thread and scroll, and catches
+		// up from the events cursor it holds, so a reconnect does not blank or
+		// shorten the chat (#1063). A cursor the server no longer has answers
+		// with a gap, which reads the newest page again.
+		if (shownBot.current === bot.id && cursor.current !== undefined) {
+			initialized = true;
+			// What a read cut off by the dropped connection said no longer holds.
+			setError(undefined);
+		} else {
+			cursor.current = undefined;
 			shownBot.current = bot.id;
 			setMessages(new Map());
 			setOlder(null);

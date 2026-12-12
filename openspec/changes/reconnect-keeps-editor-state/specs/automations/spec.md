@@ -18,6 +18,10 @@ A server's runs SHALL be unknown until a runs read on one of its connections has
 - **WHEN** a Run tab is open, the connection is replaced, and the new connection answers the automations read before the runs read
 - **THEN** the Run tab stays open showing its run, and stays open once the runs read lists the run
 
+#### Scenario: Runs cannot be read
+- **WHEN** a Run tab is open and the server answers the automations read but refuses the runs read, before runs were ever read
+- **THEN** the tab says the server's runs could not be read, with the reason and Try again, and does not close
+
 #### Scenario: A run removed while disconnected
 - **WHEN** a run was removed on another client while this device was reconnecting
 - **THEN** its Run tab stays open until a runs read on the new connection answers, and closes when that read no longer lists the run

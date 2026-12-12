@@ -181,3 +181,24 @@ test('a bot deleted while reconnecting leaves the projection once the new list a
 	);
 	await page.close();
 });
+
+test('a Run tab whose runs cannot be read says so and offers Try again', async () => {
+	const page = await browser.newPage();
+	page.setDefaultTimeout(10_000);
+	await page.setContent(`<style>${css}</style><div id="root"></div>`);
+	await page.evaluate(() => {
+		window.__failRuns = true;
+	});
+	await page.addScriptTag({ path: bundle, type: 'module' });
+	const alert = page.locator('[data-harness-tab="run"] [role="alert"]');
+	await alert.waitFor();
+	assert.match((await alert.textContent()) ?? '', /runs could not be read/);
+	assert.match((await alert.textContent()) ?? '', /Runs refused for testing/);
+	await page.evaluate(() => {
+		window.__failRuns = false;
+	});
+	await alert.getByRole('button', { name: 'Try again' }).click();
+	await runPage(page).waitFor();
+	assert.deepEqual(await page.evaluate(() => window.__closed), []);
+	await page.close();
+});

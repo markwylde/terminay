@@ -9,6 +9,9 @@
  * reconnect, a server that stays attached keeps its last projection on show,
  * marked as loading. A server is dropped only when it leaves the list or its
  * connection says it does not serve the feature.
+ *
+ * `supports` and `start` must be stable (module-level) functions: a new one
+ * on each render would restart every controller.
  */
 
 import type { TerminayClient } from '@terminay/client-core';
@@ -42,7 +45,7 @@ export function useServerProjections<
 		previous: P | undefined,
 	) => ProjectionController,
 ): ReadonlyMap<string, P> {
-	const [byServer, setByServer] = useState<ReadonlyMap<string, P>>(
+	const [projections, setProjections] = useState<ReadonlyMap<string, P>>(
 		() => new Map(),
 	);
 	const controllers = useRef(new Map<string, ProjectionController>());
@@ -51,7 +54,7 @@ export function useServerProjections<
 	const publish = useRef<PublishProjection<P>>((serverId, next) => {
 		if (next === undefined) latest.current.delete(serverId);
 		else latest.current.set(serverId, next);
-		setByServer((previous) => {
+		setProjections((previous) => {
 			const map = new Map(previous);
 			if (next === undefined) map.delete(serverId);
 			else map.set(serverId, next);
@@ -60,8 +63,20 @@ export function useServerProjections<
 	}).current;
 
 	useEffect(() => {
-		const wanted = new Set<string>();
+		// One entry per server: a connected one wins over one between
+		// connections, so a stale duplicate never stops a live controller.
+		const byServer = new Map<string, E>();
 		for (const entry of entries) {
+			const held = byServer.get(entry.serverId);
+			if (
+				held === undefined ||
+				(held.applicationClient === undefined &&
+					entry.applicationClient !== undefined)
+			)
+				byServer.set(entry.serverId, entry);
+		}
+		const wanted = new Set<string>();
+		for (const entry of byServer.values()) {
 			const { applicationClient, serverId } = entry;
 			if (applicationClient === undefined) {
 				// Attached, but between connections: keep what was read on show.
@@ -108,5 +123,5 @@ export function useServerProjections<
 		};
 	}, []);
 
-	return byServer;
+	return projections;
 }

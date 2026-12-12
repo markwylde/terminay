@@ -54,6 +54,8 @@ export type ServerAutomations = Readonly<{
 	/** Whether a runs read has answered. Until then the runs are unknown, not
 	 * empty, so no run can be judged removed. */
 	runsLoaded: boolean;
+	/** Why the newest runs read failed, until one works. */
+	runsError?: string;
 	missed: readonly AutomationMissedRecord[];
 	/** Refetch definitions and runs now. */
 	refresh: () => void;
@@ -97,9 +99,15 @@ function startController(
 	const loadRuns = async () => {
 		try {
 			const snapshot = await client.runs();
-			set({ runs: snapshot.runs, missed: snapshot.missed, runsLoaded: true });
-		} catch {
-			// The definitions request reports why the server cannot be read.
+			set({
+				runs: snapshot.runs,
+				missed: snapshot.missed,
+				runsLoaded: true,
+				runsError: undefined,
+			});
+		} catch (error) {
+			// Runs never read stay unknown; a Run tab says why and offers a retry.
+			set({ runsError: refusalMessage(error) });
 		}
 	};
 	const scheduleRuns = () => {
