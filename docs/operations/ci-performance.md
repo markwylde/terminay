@@ -8,6 +8,10 @@ jobs or subtract overlapping queue waits from one wall-clock total. Report the
 original creation-to-green elapsed time and queue waits alongside that metric.
 Every required check must still succeed or be legitimately skipped.
 
+Every green pull-request run measures this itself. The `Critical path` job
+(`scripts/ci-critical-path.mjs`) prints the chain and its seconds. It adds a
+warning annotation when the chain reaches 300 seconds, and never fails the run.
+
 The owner accepted the observed improvement and disclosed variation: run 25369
 has a qualifying 288-second execution path, while latest run 25375 has a
 391-second execution path and misses the target. This is not a guarantee that
@@ -248,17 +252,15 @@ used as evidence of a five-minute green run.
 
 ## Linux artifact producer and independent consumers
 
-`Build Linux floor artifacts (linux-x64)` builds the standalone archive and
-AppImage once in the floor environment, records their SHA-256 digests and
-uploads two revision-named artifacts. It copies only those distributable bytes
-out of Docker; the unpacked Electron staging directory stays in the producer.
-Both `Linux glibc floor (linux-x64)` and `Standalone systemd restart (linux-x64)`
-depend directly on that producer. Each checks transferred digests before use;
-the floor's static and clean-runtime probes can run alongside the real systemd
-scenarios. Readiness requires the producer and both consumers successful.
-Record both artifact transfers when comparing the added handoff cost with the
-removed serial dependency. Queue delays from overlapping runs remain separate
-from the dependency wait.
+Two producers build the Linux distributables in the floor environment, in
+parallel. `Build Linux standalone archive (linux-x64)` builds the standalone
+archive; `Build Linux AppImage (linux-x64)` builds the AppImage. Each records
+its SHA-256 digest and uploads one revision-named artifact, copying only the
+distributable bytes out of Docker. `Standalone systemd restart (linux-x64)`
+needs only the archive, so it starts as soon as the archive is uploaded.
+`Linux glibc floor (linux-x64)` needs both. `Desktop setup under systemd` runs
+as its own job, with no producer. Each consumer checks the digests it was handed
+before use. Readiness requires every producer and consumer to succeed.
 
 The final local workspace concurrency comparison capped server-core at six test
 files: all 31 tasks passed in 168.502 seconds, with core tests in 70.812 seconds.
@@ -312,13 +314,12 @@ On run 25350 evidence this reduces the native bin from about 165 to 85 seconds
 and keeps ordinary bins near 85 seconds, with exactly-once native selection
 validated for all 718 identities. Eighteen shards remain the selected plan.
 
-CI collects trace/video on the first retry; local retain-on-failure defaults,
-first-failure screenshots/logs and retry counts are unchanged. Four serialized
-Docker trials (32 passed cases) measured mean wall time 87.868 versus 63.617
-seconds and CPU time 208.332 versus 135.749 seconds. A deliberate first-attempt
-failure separately proved screenshot/error context retention and successful
-retry trace/video files. This saves routine recording work but an initial
-failure’s trace/video comes from the retry, not the original attempt.
+E2E runs each test once, with no retries: a pass on a second attempt hides an
+intermittent failure. CI keeps the failing attempt's trace, screenshot and error
+context. The shard log prints each failure's error context and a "Failed tests"
+summary. The nightly flake hunt (`.gitea/workflows/flake-hunt.yml`) runs the
+suite with `--repeat-each` and finds tests that fail only sometimes. Dispatch it
+with `grep` to soak a single test.
 
 
 Run 25369 (head `550f714f`) is fully green: all 30 required commit statuses
