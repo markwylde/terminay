@@ -124,14 +124,18 @@ function MobileServerLifecycleWorkflow() {
 						'connecting',
 					);
 					refresh();
-					window.setTimeout(() => {
+					// The connection completes when the test says so, so the
+					// connecting state stays on screen until it has been seen.
+					(
+						window as unknown as { __completeMobileReconnect?: () => void }
+					).__completeMobileReconnect = () => {
 						mobileLifecycleActions.push('recovered');
 						mobileLifecycleProfiles.markStatus(
 							mobileLifecycleProfile.id,
 							'connected',
 						);
 						refresh();
-					}, 50);
+					};
 				}}
 			>
 				Retry connection

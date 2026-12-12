@@ -151,6 +151,11 @@ test('locally emulated touch-mobile Chromium observes restart and recovers its s
 	await expect(profile).toContainText('offline');
 	await lifecycle.getByRole('button', { name: 'Retry connection' }).tap();
 	await expect(profile).toContainText('connecting');
+	await page.evaluate(() =>
+		(
+			window as unknown as { __completeMobileReconnect: () => void }
+		).__completeMobileReconnect(),
+	);
 	await expect(profile).toContainText('connected');
 	await expect
 		.poll(() =>
