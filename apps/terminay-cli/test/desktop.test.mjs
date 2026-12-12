@@ -306,6 +306,21 @@ if [ "$n" -le 3 ]; then echo "dpkg: error: dpkg frontend lock was locked by anot
 	);
 });
 
+// add-server-desktop, daemon-cli: Desktop setup command, Interrupted install.
+test('an install killed before a dependency was unpacked is finished by apt', async (t) => {
+	// What dpkg says when a run was killed after unpacking a package but
+	// before unpacking what it depends on: --configure -a cannot finish it.
+	const m = await machine(t, {
+		dpkg: `echo "dpkg: dependency problems prevent configuration of libopus0:amd64:" >&2
+echo "dpkg: error processing package libopus0:amd64 (--configure):" >&2; exit 1`,
+	});
+	assert.equal(await runDesktopInstall([], m.write, m.host), DESKTOP_INSTALL_EXIT.ok);
+	const calls = m.fake.invocations();
+	assert.equal(calls[0], 'dpkg --configure -a');
+	assert.match(calls.at(-1), /^apt-get install --yes --no-install-recommends --fix-broken /u);
+	assert.equal(m.sleeps.length, 0);
+});
+
 test("a failure names its step and gives the package manager's reason", async (t) => {
 	const download = await machine(t, {
 		aptGet: `if [ "$1" = update ]; then exit 0; fi

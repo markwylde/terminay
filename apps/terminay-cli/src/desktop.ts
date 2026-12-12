@@ -503,9 +503,17 @@ export async function runDesktopInstall(
 		// first: apt refuses to do anything else until it is.
 		await record({ step: 'preparing', fraction: FRACTIONS.preparing[0] });
 		const waitUntil = host.now() + PACKAGE_LOCK_WAIT_SECONDS * 1000;
+		// A run killed after unpacking a package but before unpacking what it
+		// depends on leaves dpkg unable to configure it alone; apt finishes that
+		// install, fetching the missing dependencies, with --fix-broken.
+		let broken = false;
 		while (true) {
 			const configured = await run(host.dpkg, ['--configure', '-a']);
 			if (configured.code === 0) break;
+			if (/dependency problems/iu.test(configured.output)) {
+				broken = true;
+				break;
+			}
 			if (!/lock/iu.test(configured.output) || host.now() >= waitUntil)
 				return await finish({
 					ok: false,
@@ -544,6 +552,7 @@ export async function runDesktopInstall(
 				'install',
 				'--yes',
 				'--no-install-recommends',
+				...(broken ? ['--fix-broken'] : []),
 				...lockWait,
 				'-o',
 				'APT::Status-Fd=3',
