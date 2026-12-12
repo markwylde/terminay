@@ -241,8 +241,11 @@ test("stopping a child that never finishes deactivate cancels its work, then ter
   assert.equal(await readFile(join(descriptor.dataDirectory, "deactivated"), "utf8"), "yes");
   await assert.rejects(inFlight);
   const alive = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
-  for (let attempt = 0; alive() && attempt < 200; attempt += 1) await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(alive(), false, "the unresponsive child was terminated");
+  // stop() sends the kill; the child is gone once the OS has ended and reaped
+  // it, which takes a moment on a loaded machine, so wait a bounded while.
+  const deadline = Date.now() + 10_000;
+  while (alive() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(alive(), false, "the unresponsive child was terminated within 10 s");
   // No new work is admitted once stopped.
   await assert.rejects(host.invoke({ method: "pid" }));
 });
