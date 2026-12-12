@@ -37,8 +37,21 @@ export const ITEM_KIND_LABELS: Readonly<Record<ItemKind, { one: string; many: st
 		settingsCategory: { one: 'Settings', many: 'Settings' },
 	});
 
-/** The kinds that a named reference can point at. */
-export type ReferenceKind = 'macro' | 'shellProfile';
+/**
+ * The kinds that a named reference can point at. A built-in shell profile is
+ * a system or discovered profile: never an item, so never copied or exported,
+ * and bound by name to the target's own profile of that name.
+ */
+export type ReferenceKind = 'macro' | 'shellProfile' | 'builtInShellProfile';
+
+/** The reference kinds that name an item, and so must travel with it. */
+export type ItemReferenceKind = Exclude<ReferenceKind, 'builtInShellProfile'>;
+
+export function isItemReference(
+	reference: NamedReference,
+): reference is Readonly<{ kind: ItemReferenceKind; name: string }> {
+	return reference.kind !== 'builtInShellProfile';
+}
 
 /** A reference that travels between servers by the name of what it names. */
 export type NamedReference = Readonly<{ kind: ReferenceKind; name: string }>;
