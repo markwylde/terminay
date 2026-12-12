@@ -686,7 +686,7 @@ export class BotExecutionRuntime {
 		// inflate the count nor crowd running executions out of the list.
 		// Remember executions stay in the background: never a peer.
 		const peers = this.service.sessions
-			.list(r.botId)
+			.active(r.botId)
 			.filter((s) => s.id !== id && s.origin.kind !== 'remember');
 		const active = peers.filter(
 			(s) => ['running', 'needs-you'].includes(s.state) && !s.runtime?.revoked,
@@ -695,7 +695,12 @@ export class BotExecutionRuntime {
 		const others = active.slice(0, 5).map((s) => this.summary(s));
 		const now = this.service.now();
 		const recentFailures = this.service.sessions
-			.list(r.botId)
+			.records(
+				r.botId,
+				{ states: ['failed', 'timed-out'], endedSince: now - 86_400_000 },
+				6,
+				{ byEnd: true },
+			)
 			.filter(
 				(s) =>
 					s.id !== id &&
@@ -1384,24 +1389,22 @@ export class BotExecutionRuntime {
 			case 'sessions_list': {
 				if (a.activeOnly !== undefined && typeof a.activeOnly !== 'boolean')
 					throw new BotError('validation', 'activeOnly must be boolean');
-				const rows = this.service.sessions
-					.list(source.botId)
-					.filter(
-						(r) =>
-							r.origin.kind !== 'remember' &&
-							(!a.activeOnly ||
-								['queued', 'running', 'needs-you'].includes(r.state)),
-					)
-					.sort(
-						(x, y) =>
-							(y.runtime?.order ?? 0) - (x.runtime?.order ?? 0) ||
-							y.id.localeCompare(x.id),
-					);
+				const activeOnly = a.activeOnly === true;
 				result = this.service.messages.pageRecords(
 					source.botId,
 					'executions',
 					String(a.activeOnly ?? false),
-					rows.map((r) => this.summary(r)),
+					// Only the rows the page can reach, from the index.
+					(c, count) =>
+						this.service.sessions
+							.byOrder(source.botId, {
+								activeOnly,
+								through: c.through,
+								order: c.position,
+								afterId: c.afterId,
+								limit: count + 1,
+							})
+							.map((r) => this.summary(r)),
 					page.cursor,
 					page.limit,
 				);

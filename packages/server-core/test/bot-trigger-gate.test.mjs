@@ -425,7 +425,7 @@ test('a gate that prints text skips the firing without failing it', async (t) =>
 	assert.equal(firing.reason, 'gate: no pull requests today');
 	assert.equal(firing.sessionId, null);
 	assert.equal(r.turns.length, 0);
-	assert.equal(r.sessions.list(r.bot.id).length, 0);
+	assert.equal([...r.sessions.each(r.bot.id)].length, 0);
 	assert.deepEqual(healthOf(r, trigger), before);
 });
 
@@ -586,7 +586,7 @@ for (const [label, gate, expect] of [
 		expect(context.gate);
 		assert.deepEqual(healthOf(r, trigger), before);
 		assert.equal(
-			r.sessions.list(r.bot.id).filter((s) => s.origin.kind === 'failure')
+			[...r.sessions.each(r.bot.id)].filter((s) => s.origin.kind === 'failure')
 				.length,
 			0,
 		);

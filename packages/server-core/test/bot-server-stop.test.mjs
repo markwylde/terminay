@@ -110,7 +110,7 @@ test('an orderly shutdown records a running execution as interrupted, ends its p
 	const second = await r.start();
 	interrupted(second, id);
 	assert.equal(notices(second, r.bot.id, id).length, 1);
-	assert.equal(second.sessions.list(r.bot.id).length, 1);
+	assert.equal([...second.sessions.each(r.bot.id)].length, 1);
 	await second.service.shutdown();
 	const third = await r.start();
 	assert.equal(notices(third, r.bot.id, id).length, 1);
@@ -356,7 +356,7 @@ test('each interrupted chat and trigger execution of a bot gets its own notice, 
 		assert.equal(notices(second, r.bot.id, id).length, 1);
 	}
 	await second.service.failureFollowUps.idle(r.bot.id);
-	assert.equal(second.sessions.list(r.bot.id).length, 2);
+	assert.equal([...second.sessions.each(r.bot.id)].length, 2);
 });
 
 test('a killed server leaves records that the next start interrupts with the same reason and notice', async (t) => {
@@ -481,7 +481,7 @@ for (const how of ['shutdown', 'crash'])
 				await followUps.idle(r.bot.id);
 			}
 			const runs = () =>
-				r.sessions.list(r.bot.id).filter((s) => s.origin.kind === 'failure')
+				[...r.sessions.each(r.bot.id)].filter((s) => s.origin.kind === 'failure')
 					.length;
 			const before = runs();
 			const id =

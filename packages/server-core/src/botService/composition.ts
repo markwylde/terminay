@@ -378,7 +378,7 @@ export function createBotServerService(options: BotServerOptions): BotService {
 							.some(
 								(b) =>
 									b.agentId === a.id &&
-									sessions.list(b.id).some((s) => s.canLoad),
+									sessions.exists(b.id, { canLoad: true }),
 							),
 						signInMethods: [
 							...(a.deviceSignIn ? ['device' as const] : []),

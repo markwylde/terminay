@@ -739,7 +739,7 @@ test('reading changes nothing on either bot', async (t) => {
 		JSON.stringify({
 			bots: r.bots.list(),
 			revision: r.bots.revision,
-			sessions: [r.sessions.list(r.other.id), r.sessions.list(r.reader.id)],
+			sessions: [[...r.sessions.each(r.other.id)], [...r.sessions.each(r.reader.id)]],
 			sequences: [
 				r.messages.sequence(r.other.id),
 				r.messages.sequence(r.reader.id),

@@ -598,7 +598,7 @@ test('9.4 unsigned messages and trigger firings fail before sessions, helpers or
 	assert.equal(firing.outcome, 'failed');
 	assert.equal(firing.sessionId, null);
 	assert.match(firing.reason, /Configure › Agent › Sign-in/);
-	assert.deepEqual(r.service.sessions.list(bot.id), []);
+	assert.deepEqual([...r.service.sessions.each(bot.id)], []);
 	assert.equal(r.calls().length, before);
 });
 

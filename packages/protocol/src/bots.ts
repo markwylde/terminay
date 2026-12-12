@@ -38,6 +38,8 @@ export const BOT_OPERATIONS = Object.freeze({
 	/** Puts a server's bots in the order named (ADR-0181). */
 	reorder: 'bots.reorder',
 	sessions: 'bots.sessions',
+	/** One page of a bot's sessions (`bots.sessions.page.v1`, ADR-0200). */
+	sessionPage: 'bots.sessions.page',
 	session: 'bots.session',
 	send: 'bots.send',
 	stop: 'bots.stop',
@@ -370,6 +372,28 @@ export interface BotTriggerBlocker {
 export type BotNeedsHumanPolicy = 'pause' | 'keep-running';
 export const BOT_STARTUP_RETRIES_DEFAULT = 3;
 export const BOT_STARTUP_RETRIES_MAX = 3;
+/**
+ * A session as lists show it: the record without its runner output, runtime
+ * state and permission history, and with only the snapshot's agent, model and
+ * approval mode. The full record comes with the session's transcript.
+ */
+export type BotSessionSummary = Omit<
+	BotSessionRecord,
+	'runnerOutput' | 'runtime' | 'permissions' | 'snapshot'
+> & {
+	readonly snapshot: Pick<
+		BotSessionSnapshot,
+		'agentId' | 'modelId' | 'approvalMode'
+	>;
+};
+/** The most sessions one page may ask for. */
+export const BOT_SESSION_PAGE_LIMIT = 200;
+/** A page of a bot's sessions, active first, each group newest first. */
+export interface BotSessionPage {
+	readonly sessions: readonly BotSessionSummary[];
+	/** Where the next page starts; null after the last. */
+	readonly cursor: string | null;
+}
 export interface BotSession extends BotSessionRecord {
 	readonly updates: readonly JsonValue[];
 }

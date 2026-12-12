@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
 import {
 	assertJsonValue,
-	botTriggerOrigin,
+	BOT_SESSION_PAGE_LIMIT,
 	type BotDraft,
 	type BotTriggerDraft,
 	type BotUpcomingCursor,
+	botTriggerOrigin,
 	type JsonValue,
 	BOT_OPERATIONS as op,
 } from '@terminay/protocol';
@@ -15,8 +16,30 @@ import type {
 } from '../types.js';
 import { assertBotAuthority } from './authority.js';
 import type { BotService } from './service.js';
+import type { BotSessionFilter } from './sessions.js';
 import { BotError, object, text } from './store.js';
 
+/** A session list filter from a request, each field bounded. */
+function sessionFilter(d: Record<string, unknown>): BotSessionFilter {
+	const optional = (value: unknown, max: number, name: string) =>
+		typeof value === 'string' && value !== ''
+			? text(value, max, name)
+			: undefined;
+	return {
+		origin: optional(d.origin, 32, 'origin'),
+		state: optional(d.state, 32, 'state'),
+		search:
+			typeof d.search === 'string' && d.search !== ''
+				? text(d.search, 1024, 'search', true)
+				: undefined,
+		triggerId:
+			typeof d.triggerId === 'string'
+				? text(d.triggerId, 256, 'trigger id')
+				: undefined,
+		hideRemember: d.hideRemember === true,
+		include: optional(d.include, 24, 'session id'),
+	};
+}
 /** Every handler revalidates authority. Only invalidations enter the event journal. */
 export function createBotOperations(service: BotService): OperationRegistries {
 	const payload = (request: QueryRequest | CommandRequest) => {
@@ -122,17 +145,50 @@ export function createBotOperations(service: BotService): OperationRegistries {
 					payload(request);
 					return json(await service.agents());
 				},
+				// Bundles without paged lists (bots.sessions.page.v1): the newest
+				// matching sessions, at most 200, as records without their runner
+				// output and context, so a running session cannot change the
+				// answer between its pieces.
 				[op.sessions]: (request) => {
 					const d = payload(request);
 					service.bots.get(bot(d));
+					const page = service.sessions.page(
+						bot(d),
+						sessionFilter(d),
+						BOT_SESSION_PAGE_LIMIT,
+					);
 					return json(
-						service.sessions.list(bot(d), {
-							origin: typeof d.origin === 'string' ? d.origin : undefined,
-							state: typeof d.state === 'string' ? d.state : undefined,
-							search: typeof d.search === 'string' ? d.search : undefined,
-							triggerId:
-								typeof d.triggerId === 'string' ? d.triggerId : undefined,
+						page.sessions.flatMap((s) => {
+							const r = service.sessions.find(s.id);
+							return r
+								? [
+										{
+											...r,
+											runnerOutput: '',
+											snapshot: { ...r.snapshot, context: '' },
+										},
+									]
+								: [];
 						}),
+					);
+				},
+				[op.sessionPage]: (request) => {
+					const d = payload(request);
+					service.bots.get(bot(d));
+					const limit = d.limit ?? 50;
+					if (
+						!Number.isSafeInteger(limit) ||
+						(limit as number) < 1 ||
+						(limit as number) > BOT_SESSION_PAGE_LIMIT
+					)
+						throw new BotError('validation', 'invalid session page limit');
+					return json(
+						service.sessions.page(
+							bot(d),
+							sessionFilter(d),
+							limit as number,
+							d.cursor,
+						),
 					);
 				},
 				[op.session]: (request) => json(owned(payload(request))),

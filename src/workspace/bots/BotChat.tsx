@@ -6,7 +6,7 @@ import {
 	type BotBookmark,
 	type BotMessage,
 	type BotProfile,
-	type BotSessionRecord,
+	type BotSessionSummary,
 	botAttachmentOnlyExcerpt,
 	botBookmarkExcerpt,
 } from '@terminay/protocol';
@@ -106,7 +106,7 @@ export function BotChat({
 	onRevealAction?: (target: BotActionTarget) => Promise<BotActionReveal>;
 	server: ServerBots;
 	bot: BotProfile;
-	sessions: readonly BotSessionRecord[];
+	sessions: readonly BotSessionSummary[];
 	environment: string;
 	/** Show one of the bot's sessions in its settings. */
 	onOpenSession: (id: string) => void;

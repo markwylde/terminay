@@ -29,7 +29,7 @@ if (process.argv[3] === 'first') {
 } else {
 	process.send({
 		kind: 'restored',
-		sessions: r.sessions.list(bot.id),
+		sessions: [...r.sessions.each(bot.id)],
 		calls: r.calls,
 		activity: r.activity,
 	});

@@ -33,6 +33,9 @@ export const FEATURE_CAPABILITIES = Object.freeze({
 	/** A server keeps the user's bookmarks of bot messages and threads
 	 * (bot-bookmarks). */
 	botBookmarks: 'bots.bookmarks.v1',
+	/** A server pages a bot's sessions from an index, `bots.sessions.page`
+	 * (ADR-0200). */
+	botSessionPages: 'bots.sessions.page.v1',
 	/** Server-owned MCP permission approvals answered inline by clients. */
 	mcpApprovals: 'mcp-approvals.v1',
 	/** Server-owned app windows shown beside the terminal that opened them. */
@@ -135,6 +138,7 @@ export const CLIENT_SERVER_COMPATIBILITY: ServerCompatibilityRequirements =
 			FEATURE_CAPABILITIES.botOrder,
 			FEATURE_CAPABILITIES.botMessageSearch,
 			FEATURE_CAPABILITIES.botBookmarks,
+			FEATURE_CAPABILITIES.botSessionPages,
 			FEATURE_CAPABILITIES.mcpApprovals,
 			FEATURE_CAPABILITIES.appWindows,
 			FEATURE_CAPABILITIES.appWindowMirror,

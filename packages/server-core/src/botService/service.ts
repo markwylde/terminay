@@ -423,7 +423,22 @@ export class BotService extends EventEmitter {
 						return false;
 					}
 				},
-				sessions: (botId) => this.sessions.list(botId),
+				// Active sessions and failure sessions of the last hour: all the
+				// hourly limit and the one-at-a-time rule read.
+				sessions: (botId) => {
+					const active = this.sessions.active(botId);
+					const seen = new Set(active.map((s) => s.id));
+					return [
+						...active,
+						...this.sessions
+							.records(
+								botId,
+								{ origin: 'failure', startedSince: this.now() - 3_600_000 },
+								1_000,
+							)
+							.filter((s) => !seen.has(s.id)),
+					];
+				},
 				redact: (botId, value) => this.redactMessage(botId, value),
 				dispatch: (botId, prompt, origin, id) =>
 					this.send(botId, prompt, undefined, origin, () => true, id),
@@ -539,7 +554,7 @@ export class BotService extends EventEmitter {
 					return undefined;
 				}
 			},
-			sessions: (botId) => this.sessions.list(botId),
+			sessions: (botId) => this.sessions.active(botId),
 			dispatch: async (botId, prompt, origin) => {
 				const reserved = randomBytes(12).toString('hex');
 				try {
@@ -721,11 +736,16 @@ export class BotService extends EventEmitter {
 			);
 		}
 	}
+	/** A bot's sessions that have not ended or still have a live process. */
+	private liveOrActive(botId: string): string[] {
+		const ids = new Set(this.sessions.active(botId).map((s) => s.id));
+		for (const id of this.live.keys())
+			if (this.sessions.botOf(id) === botId) ids.add(id);
+		return [...ids];
+	}
 	private importMessages(botId: string): void {
 		if (this.messages.imported(botId)) return;
-		for (const session of [...this.sessions.list(botId)]
-			.filter((s) => s.origin.kind === 'chat')
-			.sort((a, b) => a.startedAt - b.startedAt)) {
+		for (const session of this.sessions.each(botId, { origin: 'chat' }, true)) {
 			for (const item of foldTranscript(this.sessions.get(session.id).updates))
 				if (item.kind === 'user' || item.kind === 'agent') {
 					const message = this.messages.post(
@@ -830,7 +850,7 @@ export class BotService extends EventEmitter {
 							.some(
 								(b) =>
 									b.agentId === entry.contribution.id &&
-									this.sessions.list(b.id).some((s) => s.canLoad),
+									this.sessions.exists(b.id, { canLoad: true }),
 							),
 						signInMethods: [
 							...(entry.contribution.deviceSignIn ? ['device' as const] : []),
@@ -1009,16 +1029,15 @@ export class BotService extends EventEmitter {
 		this.handOvers.clear(botId);
 		// Revocation happens before any engine-dependent process cleanup.
 		this.revokeTerminayMcp(botId);
-		for (const record of this.sessions.list(botId))
-			this.runtime.revoke(record.id);
+		for (const id of this.liveOrActive(botId)) this.runtime.revoke(id);
 		await this.stopBot(botId).catch(() => undefined);
 		await this.mutations.get(botId)?.catch(() => undefined);
 		// An unreachable engine cannot confirm process cleanup, but local ACP
 		// observations must settle before their diagnostic records are removed.
 		await Promise.allSettled(
-			this.sessions.list(botId).map(async (record) => {
-				this.live.get(record.id)?.client?.dispose();
-				await this.closeLive(record.id, 'bot-stop');
+			this.liveOrActive(botId).map(async (id) => {
+				this.live.get(id)?.client?.dispose();
+				await this.closeLive(id, 'bot-stop');
 			}),
 		);
 		await Promise.allSettled(
@@ -1745,7 +1764,7 @@ export class BotService extends EventEmitter {
 	async clearMessages(botId: string): Promise<void> {
 		await this.serialize(botId, async () => {
 			this.bots.get(botId);
-			for (const r of this.sessions.list(botId))
+			for (const r of this.sessions.active(botId))
 				if (['queued', 'running', 'needs-you'].includes(r.state))
 					this.runtime.revoke(r.id);
 			// Before stopping anything, so a session ending meanwhile hands
@@ -1832,13 +1851,10 @@ export class BotService extends EventEmitter {
 				if (!this.rememberAvailable(bot))
 					throw new BotSkippedError('Remember rules is off or unavailable.');
 				if (
-					this.sessions
-						.list(botId, { origin: 'remember' })
-						.some(
-							(r) =>
-								r.origin.kind === 'remember' &&
-								r.origin.messageId === origin.messageId,
-						)
+					this.sessions.exists(botId, {
+						origin: 'remember',
+						ref: origin.messageId,
+					})
 				)
 					throw new BotSkippedError('This message is already remembered.');
 				// A full remember queue skips the pass without recording it.
@@ -1849,9 +1865,8 @@ export class BotService extends EventEmitter {
 			if (id) this.ownedSession(botId, id);
 			let record: BotSessionRecord | undefined;
 			if (reservedId) {
-				const existing = this.sessions
-					.list(botId)
-					.find((r) => r.id === reservedId);
+				const found = this.sessions.find(reservedId);
+				const existing = found?.botId === botId ? found : undefined;
 				if (existing) {
 					if (
 						existing.state !== 'queued' ||
@@ -2052,7 +2067,10 @@ export class BotService extends EventEmitter {
 					botId,
 					reason === 'shutdown' ? 'server restarted' : undefined,
 				);
-			for (const record of this.sessions.list(botId))
+			for (const record of this.liveOrActive(botId).flatMap((id) => {
+				const r = this.sessions.find(id);
+				return r ? [r] : [];
+			}))
 				if (
 					this.live.has(record.id) ||
 					['running', 'needs-you'].includes(record.state)
@@ -3171,7 +3189,8 @@ export class BotService extends EventEmitter {
 		}
 		let cleaned = !!driver;
 		for (const bot of this.bots.list()) {
-			for (const r of this.sessions.list(bot.id)) {
+			// Only unfinished sessions have anything to recover.
+			for (const r of this.sessions.unfinished(bot.id)) {
 				if (
 					r.state === 'queued' &&
 					r.origin.kind !== 'chat' &&
@@ -3226,7 +3245,10 @@ export class BotService extends EventEmitter {
 				}
 			}
 			// Before retention, which may remove an old execution's record.
-			for (const session of this.sessions.list(bot.id))
+			for (const session of this.sessions.each(bot.id, {
+				notice: 'server-stopped',
+				endedSince: this.messages.clearedAt(bot.id) + 1,
+			}))
 				this.postServerStoppedNotice(session);
 			this.sessions.retain(bot.id);
 		}
@@ -3239,13 +3261,11 @@ export class BotService extends EventEmitter {
 		}
 		for (const bot of this.bots.list())
 			for (const message of this.messages.pending(bot.id)) {
-				const execution = this.sessions
-					.list(bot.id)
-					.find(
-						(record) =>
-							record.origin.kind === 'chat' &&
-							record.origin.messageId === message.id,
-					);
+				const execution = this.sessions.records(
+					bot.id,
+					{ origin: 'chat', ref: message.id },
+					1,
+				)[0];
 				this.messages.setDispatch(
 					bot.id,
 					message.id,
@@ -3272,7 +3292,10 @@ export class BotService extends EventEmitter {
 		// The failure and its notice are separate writes; the keyed post replays
 		// a notice lost to a failed write or a crash between them.
 		for (const bot of this.bots.list())
-			for (const session of this.sessions.list(bot.id))
+			for (const session of this.sessions.each(bot.id, {
+				notice: 'background-stopped',
+				endedSince: this.messages.clearedAt(bot.id) + 1,
+			}))
 				if (
 					session.state === 'failed' &&
 					session.reason === BOT_BACKGROUND_STOPPED_REASON &&
@@ -3280,7 +3303,7 @@ export class BotService extends EventEmitter {
 				)
 					this.postBackgroundStoppedNotice(session);
 		this.checkIns.reconcile(
-			this.bots.list().flatMap((bot) => this.sessions.list(bot.id)),
+			this.bots.list().flatMap((bot) => this.sessions.active(bot.id)),
 		);
 		if (cleaned)
 			void this.failureFollowUps.reconcile(this.bots.list().map((b) => b.id));

@@ -305,7 +305,7 @@ async function service(t, options) {
 	return { ...r, bot };
 }
 const failureRuns = (r) =>
-	r.sessions.list(r.bot.id).filter((s) => s.origin.kind === 'failure');
+	[...r.sessions.each(r.bot.id)].filter((s) => s.origin.kind === 'failure');
 const ended = (r, id) =>
 	until(r.service, 'changed', () =>
 		!['queued', 'running', 'needs-you'].includes(r.sessions.get(id).state),
@@ -330,7 +330,7 @@ test('a failed execution wakes its bot once with a failure execution that names 
 	assert.equal(runs[0].origin.failures[0].reason, 'The agent could not start a process (EAGAIN).');
 	// The fixture agent fails any prompt that mentions EAGAIN, which this one quotes.
 	assert.ok(['completed', 'failed'].includes(runs[0].state));
-	assert.equal(r.sessions.list(r.bot.id).length, 2);
+	assert.equal([...r.sessions.each(r.bot.id)].length, 2);
 });
 
 test('a clean Claude exit after approval stream closure persists failure and wakes its bot', async (t) => {
@@ -389,7 +389,7 @@ test('a failure execution that fails does not chain', async (t) => {
 	const runs = failureRuns(r);
 	assert.equal(runs.length, 1);
 	assert.equal(runs[0].state, 'failed');
-	assert.equal(r.sessions.list(r.bot.id).length, 2);
+	assert.equal([...r.sessions.each(r.bot.id)].length, 2);
 });
 
 test('the stored origin, prompt and sessions_get show only the redacted failure', async (t) => {
@@ -543,11 +543,11 @@ test('a remember pass that fails starts no failure execution and leaves the repl
 	const posted = await r.service.postUserMessage(r.bot.id, 'remember-fail', 'k');
 	await ended(r, posted.sessionId);
 	await until(r.service, 'changed', () => {
-		const passes = r.sessions.list(r.bot.id, { origin: 'remember' });
+		const passes = [...r.sessions.each(r.bot.id, { origin: 'remember' })];
 		return passes.length === 1 && !['queued', 'running'].includes(passes[0].state);
 	});
 	await quiet(r);
-	const [pass] = r.sessions.list(r.bot.id, { origin: 'remember' });
+	const [pass] = [...r.sessions.each(r.bot.id, { origin: 'remember' })];
 	assert.equal(pass.state, 'failed');
 	assert.equal(r.sessions.get(posted.sessionId).state, 'completed');
 	assert.deepEqual(failureRuns(r), []);

@@ -63,6 +63,8 @@ type Scenario = {
 	 * the server does; by default it applies only the origin filter.
 	 */
 	filterSessions?: boolean;
+	/** The fake server pages sessions (`bots.sessions.page.v1`). */
+	sessionPages?: boolean;
 	/** Triggers listed after the fixed `tr1`. */
 	/** The bot has no triggers at all. */
 	noTriggers?: boolean;
@@ -760,6 +762,43 @@ const client = {
 					: reject(new Error(hold.refuse));
 		});
 	}),
+	// Pages of the active-first list; the cursor is the next row's index.
+	sessionPage: record('sessionPage', (botId, filter, page) => {
+		const f = (filter ?? {}) as {
+			origin?: string;
+			state?: string;
+			triggerId?: string;
+			hideRemember?: boolean;
+			include?: string;
+		};
+		const { limit = 50, cursor } = (page ?? {}) as {
+			limit?: number;
+			cursor?: string;
+		};
+		const active = new Set(['queued', 'running', 'needs-you']);
+		const rows = (sessionsNow.get(String(botId)) ?? [])
+			.filter(
+				(s) =>
+					(f.origin === undefined || s.origin.kind === f.origin) &&
+					(f.state === undefined || s.state === f.state) &&
+					(f.triggerId === undefined ||
+						(s.origin as { triggerId?: string }).triggerId === f.triggerId) &&
+					(!f.hideRemember ||
+						s.origin.kind !== 'remember' ||
+						s.id === f.include),
+			)
+			.sort(
+				(a, b) =>
+					Number(active.has(b.state)) - Number(active.has(a.state)) ||
+					b.startedAt - a.startedAt,
+			);
+		const from = cursor === undefined ? 0 : Number(cursor);
+		const to = from + limit;
+		return {
+			sessions: structuredClone(rows.slice(from, to)),
+			cursor: to < rows.length ? String(to) : null,
+		};
+	}),
 	session: record('session', (botId, id) => session(String(botId), String(id))),
 	send: record('send', (botId) => {
 		if (scenario.sendRefusal) throw new Error(scenario.sendRefusal);
@@ -1019,6 +1058,7 @@ function makeServer(
 		status: 'ready',
 		revision,
 		...(scenario.bookmarks ? { bookmarksSupported: true } : {}),
+		...(scenario.sessionPages ? { sessionPagesSupported: true } : {}),
 		bots: scenario.bots,
 		...(scenario.botsLoaded ? { loadedAt: 1 } : {}),
 		sessions,

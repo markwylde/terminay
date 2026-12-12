@@ -3009,7 +3009,8 @@ function uniqueCapabilities(
 						capability !== FEATURE_CAPABILITIES.botSources &&
 						capability !== FEATURE_CAPABILITIES.botOrder &&
 						capability !== FEATURE_CAPABILITIES.botMessageSearch &&
-						capability !== FEATURE_CAPABILITIES.botBookmarks) ||
+						capability !== FEATURE_CAPABILITIES.botBookmarks &&
+						capability !== FEATURE_CAPABILITIES.botSessionPages) ||
 						options.bots !== undefined),
 			),
 			...(options.serverDesktop === undefined
@@ -3054,6 +3055,7 @@ function uniqueCapabilities(
 						FEATURE_CAPABILITIES.botOrder,
 						FEATURE_CAPABILITIES.botMessageSearch,
 						FEATURE_CAPABILITIES.botBookmarks,
+						FEATURE_CAPABILITIES.botSessionPages,
 					]),
 			...(options.macros === undefined ? [] : [FEATURE_CAPABILITIES.macros]),
 			...(options.workflows === undefined
