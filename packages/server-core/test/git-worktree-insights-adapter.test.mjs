@@ -187,3 +187,70 @@ test('worktree listings carry published properties and sign-in prompts to their 
 		await rm(rootB, { recursive: true, force: true });
 	}
 });
+
+// The e2e "without a pull request, nothing is shown" step, without Electron.
+// @covers extension-platform: Host-issued repository context
+// @covers worktree-properties: Worktree properties are project-scoped
+test('a branch-only checkout re-issues the context with the new branch, and the listing that shows it carries no pull request', async () => {
+	const { GitService, ServerGitAdapter, GIT_OPERATIONS, WorktreeInsightService } =
+		await import('../dist/index.js');
+	const root = await repository();
+	try {
+		const git = new GitService({ statusPollIntervalMs: false });
+		const observed = changes();
+		const insights = new WorktreeInsightService({
+			onProjectChanged: (projectId, worktreeId) => git.announceWorktreeChange(projectId, worktreeId),
+		});
+		const contexts = [];
+		// The e2e extension: a pull request on `main`, null on any other branch.
+		insights.attach({
+			worktreeInsightContributions: () => [{ extensionId: 'com.example.forge', contribution: { id: 'com.example.forge/forge', displayName: 'Forge' } }],
+			onContributionsChanged: () => () => {},
+			async startWorktreeInsightSource() {},
+			async stopWorktreeInsightSource() {},
+			async setWorktreeInsightContexts(sourceId, live) {
+				contexts.push(structuredClone(live));
+				for (const repository of live)
+					for (const worktree of repository.worktrees)
+						insights.publish({
+							extensionId: 'com.example.forge',
+							sourceId,
+							contextId: repository.id,
+							worktreeId: worktree.id,
+							properties: worktree.branch === 'main'
+								? { pullRequest: { number: 285, title: 'Lockout', url: `${ORIGIN}/owner/repo/pulls/285`, state: 'open' } }
+								: null,
+						});
+				observed.changed();
+			},
+			async notifyWorktreeCredential() {},
+		});
+		const adapter = new ServerGitAdapter({ serverId: 'server-a', git, resolveProjectRoot: () => root, insights });
+		const list = () =>
+			adapter.operations().queries[GIT_OPERATIONS.listWorktrees]({
+				...envelope(GIT_OPERATIONS.listWorktrees, { projectId: 'project-a', fresh: true }),
+				context: context('read', 'project-a'),
+			});
+
+		await list();
+		await observed.until(() => contexts.length === 1);
+		const onMain = await list();
+		assert.equal(onMain.worktrees[0].properties?.pullRequest?.number, 285);
+		const head = onMain.worktrees[0].head;
+
+		await execFileAsync('git', ['checkout', '-b', 'no-pull-request'], { cwd: root });
+		const switched = await list();
+		assert.equal(switched.worktrees[0].branch, 'no-pull-request');
+		assert.equal(switched.worktrees[0].head, head, 'the checkout kept the commit');
+		assert.equal(switched.worktrees[0].properties, undefined, 'the listing that shows the switch carries no pull request');
+		await observed.until(() => contexts.length === 2);
+		assert.deepEqual(
+			contexts[1][0].worktrees.map(({ branch, head: commit }) => [branch, commit]),
+			[['no-pull-request', head]],
+		);
+		assert.equal((await list()).worktrees[0].properties, undefined, 'the null publication keeps it clear');
+		git.close();
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
+});

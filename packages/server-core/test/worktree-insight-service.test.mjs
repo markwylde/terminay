@@ -161,6 +161,56 @@ test("closing a project, losing a worktree, or stopping a source drops its prope
   assert.ok(changes.some(([projectId, worktreeId]) => projectId === "p1" && worktreeId === "wt-x"));
 });
 
+// The e2e "without a pull request, nothing is shown" step: `git checkout -b`
+// at the same commit. The listing that reports the new branch must not carry
+// the old branch's pull request, or it stays on Home until the source answers
+// and a client lists again behind the refresh ramp.
+// @covers extension-platform: Host-issued repository context
+// @covers worktree-properties: Worktree properties are project-scoped
+test("a branch-only checkout re-issues the context with the new branch and drops the old branch's properties at once", async () => {
+  const { insights, hosts, changes } = service();
+  await insights.observeListing(listing("p1", [["wt-main", "main"]]));
+  const contextId = hosts.calls.contexts[0].contexts[0].id;
+  insights.publish({ extensionId: EXTENSION, sourceId: SOURCE, contextId, worktreeId: "wt-main", properties: PROPS });
+  assert.deepEqual(insights.propertiesFor("p1").get("wt-main"), PROPS);
+  changes.length = 0;
+
+  // Same worktree, same head commit, another branch.
+  const switched = listing("p1", [["wt-main", "no-pull-request"]]);
+  assert.equal(switched.worktrees[0].head, hosts.calls.contexts[0].contexts[0].worktrees[0].head);
+  const settled = insights.observeListing(switched);
+  // The adapter reads properties in the same turn it hands the listing over.
+  assert.equal(insights.propertiesFor("p1").has("wt-main"), false, "the listing that shows the switch carries no pull request");
+  assert.deepEqual(changes, [["p1", "wt-main"]], "clients are told the properties changed");
+  await settled;
+
+  assert.equal(hosts.calls.contexts.length, 2, "a branch-only change re-issues the context");
+  const [reissued] = hosts.calls.contexts[1].contexts;
+  assert.equal(reissued.id, contextId);
+  assert.deepEqual(reissued.worktrees.map(({ id, branch, head }) => [id, branch, head]), [["wt-main", "no-pull-request", "head-wt-main"]]);
+
+  // The source answers the new branch with null: nothing comes back.
+  insights.publish({ extensionId: EXTENSION, sourceId: SOURCE, contextId, worktreeId: "wt-main", properties: null });
+  assert.equal(insights.propertiesFor("p1").size, 0);
+
+  // A null publication clears properties published for the current branch.
+  insights.publish({ extensionId: EXTENSION, sourceId: SOURCE, contextId, worktreeId: "wt-main", properties: PROPS });
+  assert.deepEqual(insights.propertiesFor("p1").get("wt-main"), PROPS);
+  changes.length = 0;
+  insights.publish({ extensionId: EXTENSION, sourceId: SOURCE, contextId, worktreeId: "wt-main", properties: null });
+  assert.equal(insights.propertiesFor("p1").size, 0);
+  assert.deepEqual(changes, [["p1", "wt-main"]]);
+
+  // A head-only change (a commit) keeps the branch's pull request until the source re-publishes.
+  insights.publish({ extensionId: EXTENSION, sourceId: SOURCE, contextId, worktreeId: "wt-main", properties: PROPS });
+  const committed = listing("p1", [["wt-main", "no-pull-request"]]);
+  committed.worktrees[0].head = "head-after-commit";
+  const recommitted = insights.observeListing(committed);
+  assert.deepEqual(insights.propertiesFor("p1").get("wt-main"), PROPS);
+  await recommitted;
+  assert.equal(hosts.calls.contexts.length, 3);
+});
+
 test("closed projects are cancelled on the next listing", async () => {
   const open = new Set(["p1", "p2"]);
   const { insights, hosts } = service({ isProjectOpen: (projectId) => open.has(projectId) });
