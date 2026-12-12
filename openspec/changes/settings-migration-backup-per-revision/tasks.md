@@ -15,5 +15,5 @@
 
 ## 4. Check
 
-- [ ] 4.1 `npm run lint`, root `npx tsc --noEmit`, `npm run typecheck:workspaces`, `npm run check:boundaries`, and the server-core and terminay-server Node suites pass (workspace dependencies built first). Verified by their exit status.
-- [ ] 4.2 `openspec validate --specs --no-interactive` and `openspec validate settings-migration-backup-per-revision --type change --no-interactive` pass, as in CI. Verified by their output.
+- [x] 4.1 `npm run lint`, root `npx tsc --noEmit`, `npm run typecheck:workspaces`, `npm run check:boundaries`, and the server-core and terminay-server Node suites pass (workspace dependencies built first). Verified by their exit status.
+- [x] 4.2 `openspec validate --specs --no-interactive` and `openspec validate settings-migration-backup-per-revision --type change --no-interactive` pass, as in CI. Verified by their output.
