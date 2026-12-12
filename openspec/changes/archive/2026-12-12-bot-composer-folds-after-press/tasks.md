@@ -15,4 +15,4 @@
 - [x] 3.2 `npx tsc --noEmit -p tsconfig.json`, `npm run lint`, `npm run check:ui` and `openspec validate bot-composer-folds-after-press` pass, and `openspec validate --all` reports no failures in this change (its 18 failures are in other changes, as on main)
 - [x] 3.3 `bots` E2E cases pass — verified by `timeout 3600 npm run test:e2e -- e2e/bots.spec.ts` (62 passed before the local 8-minute global timeout, which CI does not hit because it shards) plus `npm run test:e2e -- e2e/bots.spec.ts --shard=2/2` (35 passed), together all 72
 - [x] 3.4 Before/after screenshots of a held press on the reply bar are captured with `BOTS_UI_SCREENSHOTS=<dir>` on unchanged and changed code and attached inline to the pull request — verified by viewing the pull request
-- [ ] 3.5 Every Gitea commit status on the pull request head SHA is `success` or `skipped` — verified by `~/work/terminay-bin/pr-wait-ci.sh <pr>` reading the statuses back
+- [x] 3.5 Every Gitea commit status on the pull request head SHA is `success` or `skipped` — verified by `~/work/terminay-bin/pr-wait-ci.sh 1156` reading the statuses back (all 30 `success` on a301b7f)
