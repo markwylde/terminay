@@ -124,7 +124,8 @@ jobs:
             scripts/hosted-deployment-order.test.mjs \
             scripts/e2e-container-contract.test.mjs \
             scripts/ghcr-image.test.mjs \
-            scripts/spec-coverage.test.mjs
+            scripts/spec-coverage.test.mjs \
+            scripts/ci-critical-path.test.mjs
 
       - name: Check every requirement names its tests or is a listed gap
         shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
@@ -1445,3 +1446,60 @@ jobs:
           IMAGE_TAG: ${{ needs.e2e-image.outputs.image }}
           BASE_TAG: ${{ needs.e2e-image.outputs.base-image }}
         run: sh scripts/prune-ci-docker-images.sh "$IMAGE_TAG" "$BASE_TAG"
+
+  # Reports the run's critical path with a free runner for every job, and
+  # warns when it reaches the 300-second budget. It never fails the run, and
+  # is skipped when another job fails.
+  critical-path:
+    name: Critical path
+    runs-on: ubuntu-latest
+    needs:
+      - changes
+      - spec-checks
+      - e2e-image
+      - linux-artifacts
+      - linux-appimage
+      - packaged-macos-smoke
+      - packaged-linux-built-in-lifecycle
+      - linux-glibc-floor
+      - standalone-systemd-restart
+      - desktop-setup-systemd
+      - build-and-test
+      - workspace-tests
+      - script-tests
+      - script-tests-built
+      - script-tests-browser
+      - script-tests-bots-1
+      - script-tests-bots-2
+      - real-webrtc
+      - container-image-smoke
+      - bot-mcp-runtime
+      - mcp-cli-compatibility
+      - e2e-test
+      - ui-review
+    # Only a run whose every job passed has a path worth measuring.
+    if: needs.changes.outputs.code == 'true'
+    timeout-minutes: 5
+    env:
+      TERMINAY_CI_JOB_TIMEOUT_MINUTES: 5
+
+    steps:
+      - name: Arm the timeout watchdog
+        run: echo "TERMINAY_CI_JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Check out code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24.15.0
+          package-manager-cache: false
+
+      - name: Report the critical path
+        shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
+        env:
+          CI_TOKEN: ${{ github.token }}
+        run: node scripts/ci-critical-path.mjs
