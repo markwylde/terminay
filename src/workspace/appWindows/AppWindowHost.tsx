@@ -49,6 +49,7 @@ import type { AppWindowMirrorHub } from './mirror/mirrorHub.ts';
 import { MIRROR_MESSAGE_KEY, type MirrorLoaderControl } from './mirror/mirrorProtocol.ts';
 import { ViewRecorderLink } from './mirror/recorderLink.ts';
 import { AppViewBridge, type ViewHostContext } from './viewBridge';
+import { refuseUnlessFocused } from './viewFocus';
 import { buildViewDocument } from './viewDocument';
 import {
 	layoutAppWindows,
@@ -945,9 +946,12 @@ function AppWindowView(props: ViewProps): ReactElement {
 					// The server honours a view only from the client controlling its
 					// terminal. This client is that one, but its lease may have lapsed
 					// while its timers were paused, so it renews its own lease first.
-					sendMessage: (text) =>
-						asController(() => client.sendMessage(appWindow.id, text)),
+					sendMessage: (text) => {
+						refuseUnlessFocused(frameRef.current);
+						return asController(() => client.sendMessage(appWindow.id, text));
+					},
 					sendAttachments: async (text, files, readPart) => {
+						refuseUnlessFocused(frameRef.current);
 						if (sendingRef.current !== null)
 							throw new Error('This window is already sending a message');
 						const stop = new AbortController();
@@ -1268,3 +1272,4 @@ export const APP_WINDOW_HEADER_HEIGHTS = {
 	desktop: WINDOW_HEADER_HEIGHT,
 	narrow: WINDOW_HEADER_HEIGHT_NARROW,
 } as const;
+
