@@ -234,7 +234,7 @@ jobs:
         run: sh scripts/prune-ci-docker-images.sh "$IMAGE_TAG" "$BASE_TAG"
 
   linux-artifacts:
-    name: Build Linux floor artifacts (linux-x64)
+    name: Build Linux standalone archive (linux-x64)
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -265,7 +265,7 @@ jobs:
       - name: Require an x64 Docker daemon
         run: test "$(docker info --format '{{.Architecture}}')" = x86_64
 
-      - name: Build the AppImage and the standalone archive in the floor image
+      - name: Build the standalone archive in the floor image
         shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
         env:
           TERMINAY_REVISION: ${{ github.sha }}
@@ -274,21 +274,71 @@ jobs:
           TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
         run: |
           test ! -e release
-          sh scripts/run-in-linux-floor.sh --output release/0.0.0/Terminay-Linux-0.0.0.AppImage --output release/standalone --env TERMINAY_REVISION --env TURBO_TEAM --env TURBO_TOKEN --env TURBO_REMOTE_CACHE_SIGNATURE_KEY -- \
-            sh -c 'node scripts/stage-selected-secure-werift-runtime.mjs && node scripts/standalone-prebuilt-application.mjs build linux-x64 "$TERMINAY_REVISION" && sh scripts/build-linux-standalone-archive.sh --prebuilt --compression-level 1 linux-x64 main "$TERMINAY_REVISION" release/standalone/terminay-server-main-linux-x64.tar.gz && npx electron-builder --linux AppImage --x64 --publish never'
-          # Stage Node-native archive bytes before electron-builder may rebuild native modules.
+          sh scripts/run-in-linux-floor.sh --output release/standalone --env TERMINAY_REVISION --env TURBO_TEAM --env TURBO_TOKEN --env TURBO_REMOTE_CACHE_SIGNATURE_KEY -- \
+            sh -c 'node scripts/stage-selected-secure-werift-runtime.mjs && node scripts/standalone-prebuilt-application.mjs build linux-x64 "$TERMINAY_REVISION" && sh scripts/build-linux-standalone-archive.sh --prebuilt --compression-level 1 linux-x64 main "$TERMINAY_REVISION" release/standalone/terminay-server-main-linux-x64.tar.gz'
 
-      - name: Record the revision-matched artifact digests
-        run: |
-          (cd release/standalone && sha256sum terminay-server-main-linux-x64.tar.gz > SHA256SUMS)
-          (cd release/0.0.0 && sha256sum Terminay-Linux-0.0.0.AppImage > SHA256SUMS)
+      - name: Record the revision-matched archive digest
+        run: (cd release/standalone && sha256sum terminay-server-main-linux-x64.tar.gz > SHA256SUMS)
 
-      - name: Publish this revision's standalone archive for restart verification
+      - name: Publish this revision's standalone archive for restart and floor verification
         uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3
         with:
           name: standalone-floor-${{ github.sha }}
           path: release/standalone
           retention-days: 1
+
+      - name: Free this job's Docker images
+        if: ${{ always() }}
+        run: sh scripts/prune-ci-docker-images.sh
+
+  # The AppImage is built apart from the archive, in parallel, so the
+  # archive's consumers do not wait for electron-builder.
+  linux-appimage:
+    name: Build Linux AppImage (linux-x64)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TERMINAY_CI_JOB_TIMEOUT_MINUTES: 45
+
+    steps:
+      - name: Arm the timeout watchdog
+        run: echo "TERMINAY_CI_JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Check out code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Authenticate internal container registry
+        env:
+          REGISTRY_TOKEN: ${{ secrets.TERMINAY_E2E_REGISTRY_TOKEN }}
+        run: printf '%s' "$REGISTRY_TOKEN" | docker login git.i.wylde.net --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Set up Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24.15.0
+          package-manager-cache: false
+
+      - name: Require an x64 Docker daemon
+        run: test "$(docker info --format '{{.Architecture}}')" = x86_64
+
+      - name: Build the AppImage in the floor image
+        shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
+        env:
+          TERMINAY_REVISION: ${{ github.sha }}
+          TURBO_TEAM: wylde
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
+        run: |
+          test ! -e release
+          sh scripts/run-in-linux-floor.sh --output release/0.0.0/Terminay-Linux-0.0.0.AppImage --env TERMINAY_REVISION --env TURBO_TEAM --env TURBO_TOKEN --env TURBO_REMOTE_CACHE_SIGNATURE_KEY -- \
+            sh -c 'node scripts/stage-selected-secure-werift-runtime.mjs && node scripts/standalone-prebuilt-application.mjs build linux-x64 "$TERMINAY_REVISION" && npx electron-builder --linux AppImage --x64 --publish never'
+
+      - name: Record the revision-matched AppImage digest
+        run: (cd release/0.0.0 && sha256sum Terminay-Linux-0.0.0.AppImage > SHA256SUMS)
 
       - name: Publish this revision's AppImage for floor verification
         uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3
@@ -441,7 +491,7 @@ jobs:
   linux-glibc-floor:
     name: Linux glibc floor (linux-x64)
     runs-on: ubuntu-latest
-    needs: [changes, linux-artifacts]
+    needs: [changes, linux-artifacts, linux-appimage]
     if: needs.changes.outputs.code == 'true'
     timeout-minutes: 45
     env:
@@ -566,12 +616,61 @@ jobs:
         shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
         run: node scripts/standalone-systemd-restart.mjs --archive release/standalone/terminay-server-main-linux-x64.tar.gz
 
-      # The server desktop's root helper, with the real package manager: the
-      # trigger starts one fixed command, a killed install is recovered from,
-      # and the packages enable and start no unit.
+  # The server desktop's root helper under a real systemd. It drives the CLI,
+  # not the standalone archive, so it waits for nothing but the docs-only
+  # decision.
+  desktop-setup-systemd:
+    name: Desktop setup under systemd (linux-x64)
+    runs-on: ubuntu-latest
+    container:
+      image: git.i.wylde.net/docker/dind:latest
+      volumes:
+        - terminay-ci-npm-cache:/var/cache/terminay-npm
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    timeout-minutes: 30
+    env:
+      TERMINAY_CI_JOB_TIMEOUT_MINUTES: 30
+
+    steps:
+      - name: Arm the timeout watchdog
+        run: echo "TERMINAY_CI_JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Check out code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Authenticate internal container registry
+        env:
+          REGISTRY_TOKEN: ${{ secrets.TERMINAY_E2E_REGISTRY_TOKEN }}
+        run: printf '%s' "$REGISTRY_TOKEN" | docker login git.i.wylde.net --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Set up Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24.15.0
+          package-manager-cache: false
+
+      - name: Require an x64 Docker daemon
+        run: test "$(docker info --format '{{.Architecture}}')" = x86_64
+
+      - name: Install dependencies and build the CLI that drives the install
+        shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
+        env:
+          npm_config_cache: /var/cache/terminay-npm
+        run: |
+          node scripts/prepare-systemd-ci.mjs
+
+      # The trigger starts one fixed command, a killed install is recovered
+      # from, and the packages enable and start no unit.
       - name: Desktop setup under systemd
         shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
         run: node scripts/desktop-setup-systemd.mjs
+
+      - name: Free this job's Docker images
+        if: ${{ always() }}
+        run: sh scripts/prune-ci-docker-images.sh
 
       - name: Free this job's Docker images
         if: ${{ always() }}

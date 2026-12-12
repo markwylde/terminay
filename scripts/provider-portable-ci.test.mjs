@@ -40,7 +40,7 @@ test("Gitea is the only provider that runs verification CI", async () => {
   }
   assert.deepEqual(
     [...giteaCi.slice(giteaCi.indexOf("jobs:\n")).matchAll(/^ {2}([a-z][a-z0-9-]+):$/gmu)].map((match) => match[1]),
-    ["changes", "spec-checks", "e2e-image", "linux-artifacts", "packaged-macos-smoke", "packaged-linux-built-in-lifecycle", "linux-glibc-floor", "standalone-systemd-restart", "build-and-test", "workspace-tests", "script-tests", "script-tests-built", "script-tests-browser", "script-tests-bots-1", "script-tests-bots-2", "real-webrtc", "container-image-smoke", "bot-mcp-runtime", "mcp-cli-compatibility", "e2e-test", "ui-review"],
+    ["changes", "spec-checks", "e2e-image", "linux-artifacts", "linux-appimage", "packaged-macos-smoke", "packaged-linux-built-in-lifecycle", "linux-glibc-floor", "standalone-systemd-restart", "desktop-setup-systemd", "build-and-test", "workspace-tests", "script-tests", "script-tests-built", "script-tests-browser", "script-tests-bots-1", "script-tests-bots-2", "real-webrtc", "container-image-smoke", "bot-mcp-runtime", "mcp-cli-compatibility", "e2e-test", "ui-review"],
   );
   // The official image is built and paired with on every pull request, by the
   // same client code Desktop ships, before a release can publish it.
@@ -95,7 +95,7 @@ test("Gitea is the only provider that runs verification CI", async () => {
   assert.match(giteaGlibcFloor, /test "\$\(docker info --format '\{\{\.Architecture\}\}'\)" = x86_64/u);
   const producer = job(giteaCi, "linux-artifacts");
   assert.match(producer, /standalone-prebuilt-application\.mjs build linux-x64.*&& sh scripts\/build-linux-standalone-archive\.sh --prebuilt/u);
-  assert.match(producer, /electron-builder --linux AppImage --x64 --publish never/u);
+  assert.match(job(giteaCi, "linux-appimage"), /standalone-prebuilt-application\.mjs build linux-x64.*&& npx electron-builder --linux AppImage --x64 --publish never/u);
   assert.match(producer, /build-linux-standalone-archive\.sh --prebuilt --compression-level 1 linux-x64 main/u);
   assert.match(giteaGlibcFloor, /node scripts\/linux-glibc-floor\.mjs check --target linux-x64 \\\n\s+release\/0\.0\.0\/Terminay-Linux-0\.0\.0\.AppImage \\\n\s+release\/standalone\/terminay-server-main-linux-x64\.tar\.gz/u);
   assert.match(giteaGlibcFloor, /sh scripts\/probe-linux-glibc-floor\.sh appimage release\/0\.0\.0\/Terminay-Linux-0\.0\.0\.AppImage/u);
@@ -148,7 +148,7 @@ test("Gitea CI retains its shared-image fan-out and declared runner bounds", () 
     (giteaCi.match(/uses: actions\/setup-node@/gu) ?? []).length,
     (giteaCi.match(/^ {10}package-manager-cache: false$/gmu) ?? []).length,
   );
-  assert.equal((giteaCi.match(/npm_config_cache: \/var\/cache\/terminay-npm/gu) ?? []).length, 9);
+  assert.equal((giteaCi.match(/npm_config_cache: \/var\/cache\/terminay-npm/gu) ?? []).length, 10);
   assert.match(job(giteaCi, "e2e-test"), /^ {4}needs: \[changes, e2e-image\]$/mu);
   assert.equal((giteaCi.match(/name: Require amd64 Docker host/g) ?? []).length, 5);
   assert.equal((giteaCi.match(/x86_64\|amd64/g) ?? []).length, 5);
@@ -389,31 +389,45 @@ test('portable CI deadline propagates failure and terminates a stalled command',
   }
 });
 
-test('Linux floor and systemd gates consume one producer directly and verify revision-matched transfers', () => {
-  const producer = job(giteaCi, 'linux-artifacts');
+test('Linux floor and systemd gates consume parallel producers directly and verify revision-matched transfers', () => {
+  const archive = job(giteaCi, 'linux-artifacts');
+  const appimage = job(giteaCi, 'linux-appimage');
   const floor = job(giteaCi, 'linux-glibc-floor');
   const restart = job(giteaCi, 'standalone-systemd-restart');
-  assert.ok(giteaCi.indexOf('\n  linux-artifacts:') < giteaCi.indexOf('\n  packaged-macos-smoke:'), 'the producer is admitted before unrelated consumers');
-  assert.match(producer, /^ {4}needs: changes$/mu, 'the producer waits only for the docs-only decision');
-  assert.match(producer, /--output release\/0\.0\.0\/Terminay-Linux-0\.0\.0\.AppImage --output release\/standalone/u);
-  assert.doesNotMatch(producer, /--output release(?:\s|$)/mu, 'the unpacked Electron staging tree is not transferred');
-  assert.match(producer, /sha256sum Terminay-Linux-0\.0\.0\.AppImage > SHA256SUMS/u);
-  assert.match(producer, /sha256sum terminay-server-main-linux-x64\.tar\.gz > SHA256SUMS/u);
+  const desktop = job(giteaCi, 'desktop-setup-systemd');
+  assert.ok(giteaCi.indexOf('\n  linux-artifacts:') < giteaCi.indexOf('\n  packaged-macos-smoke:'), 'the producers are admitted before unrelated consumers');
+  assert.ok(giteaCi.indexOf('\n  linux-appimage:') < giteaCi.indexOf('\n  packaged-macos-smoke:'), 'the producers are admitted before unrelated consumers');
+  for (const producer of [archive, appimage]) {
+    assert.match(producer, /^ {4}needs: changes$/mu, 'a producer waits only for the docs-only decision');
+    assert.doesNotMatch(producer, /--output release(?:\s|$)/mu, 'the unpacked Electron staging tree is not transferred');
+    assert.match(producer, /scripts\/run-in-linux-floor\.sh/u, 'each artifact is built inside the supported floor');
+  }
+  // The archive's consumers never wait for electron-builder.
+  assert.match(archive, /--output release\/standalone /u);
+  assert.doesNotMatch(archive, /npx electron-builder/u);
+  assert.match(archive, /sha256sum terminay-server-main-linux-x64\.tar\.gz > SHA256SUMS/u);
+  assert.match(appimage, /--output release\/0\.0\.0\/Terminay-Linux-0\.0\.0\.AppImage /u);
+  assert.match(appimage, /sha256sum Terminay-Linux-0\.0\.0\.AppImage > SHA256SUMS/u);
+  assert.match(appimage, /appimage-floor-\$\{\{ github.sha \}\}/u);
+  assert.match(floor, /^ {4}needs: \[changes, linux-artifacts, linux-appimage\]$/mu);
+  assert.match(restart, /^ {4}needs: \[changes, linux-artifacts\]$/mu);
   for (const consumer of [floor, restart]) {
-    assert.match(consumer, /^ {4}needs: \[changes, linux-artifacts\]$/mu);
     assert.match(consumer, /standalone-floor-\$\{\{ github.sha \}\}/u);
     assert.match(consumer, /sha256sum --check SHA256SUMS/u);
     assert.doesNotMatch(consumer, /build-linux-standalone-archive\.sh/u, 'a consumer does not rebuild the transferred archive');
   }
   assert.match(floor, /appimage-floor-\$\{\{ github.sha \}\}/u);
-  assert.match(producer, /appimage-floor-\$\{\{ github.sha \}\}/u);
   assert.ok(floor.indexOf('Verify both transferred artifacts') < floor.indexOf('Check every ELF file'));
   assert.ok(restart.indexOf('Verify the transferred archive') < restart.indexOf('Restart under systemd'));
+  // Desktop setup drives the CLI, not the archive, so it waits for no producer.
+  assert.match(desktop, /^ {4}needs: changes$/mu);
+  assert.match(desktop, /node scripts\/desktop-setup-systemd\.mjs/u);
+  assert.doesNotMatch(restart, /desktop-setup-systemd/u);
 });
 
 
 test('Linux verification uses the shared runner pool', () => {
-  for (const name of ['e2e-image', 'linux-artifacts', 'linux-glibc-floor', 'standalone-systemd-restart', 'e2e-test']) {
+  for (const name of ['e2e-image', 'linux-artifacts', 'linux-appimage', 'linux-glibc-floor', 'standalone-systemd-restart', 'desktop-setup-systemd', 'e2e-test']) {
     assert.match(job(giteaCi, name), /^ {4}runs-on: ubuntu-latest$/mu);
   }
   assert.doesNotMatch(giteaCi, /TERMINAY_CI_BUILD_RUNNER|terminay-ci-build/);
