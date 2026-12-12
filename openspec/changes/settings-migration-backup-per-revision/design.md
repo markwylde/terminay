@@ -49,9 +49,15 @@ first backup, but it equally makes every later migration (schema 2 → 3 today)
    are written to a temporary file in the same directory (mode `0600`), flushed
    with `fsync`, then published with an exclusive `link(temporary, target)`, the
    directory flushed and the temporary removed. A crash therefore leaves either no
-   backup or a complete one, never a torn file under the backup's name. Where the
-   filesystem refuses hard links (`EPERM`, `ENOTSUP`, `ENOSYS`, `EXDEV`), the
-   writer falls back to an exclusive `wx` open, write and `fsync` of the target.
+   backup or a complete one, never a torn file under the backup's name. When
+   `link` fails for any reason other than `EEXIST` (filesystems without hard
+   links report that with many codes, e.g. `EPERM`, `ENOTSUP`, or `EISDIR` on
+   Windows FAT/exFAT), the writer falls back to an exclusive `wx` open, write and
+   `fsync` of the target, and only that write's failure stops the migration. A
+   write that fails after creating its file removes that file again, so a
+   failed attempt never leaves a partial backup that blocks the next one, and
+   cleanup of the temporary file is best-effort so it never changes the
+   outcome of a backup that was published.
    The parent directory is created with mode `0700`.
 
 3. **Same name, same bytes = the same backup; otherwise keep both.** On `EEXIST`

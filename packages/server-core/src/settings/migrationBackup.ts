@@ -18,8 +18,6 @@ import { basename, dirname, join } from 'node:path';
 const PREFIX = '.pre-migration.';
 const DIGEST_HEX_LENGTH = 16;
 const DIRECTORY_FLUSH = process.platform !== 'win32';
-/** Errors from `link` that mean the filesystem has no hard links. */
-const NO_HARD_LINKS = new Set(['EPERM', 'ENOTSUP', 'ENOSYS', 'EXDEV', 'EOPNOTSUPP']);
 
 /** A non-negative safe integer as digits, or `none`: nothing from the source
  * other than digits ever reaches the file name. */
@@ -74,13 +72,27 @@ async function flushDirectory(directory: string): Promise<void> {
 	}
 }
 
+/** Create `path` holding `bytes`, flushed. A write that fails after the file
+ * was created removes it again, so no partial file is left under that name. */
 async function writeFlushed(path: string, bytes: Uint8Array): Promise<void> {
 	const handle = await fsp.open(path, 'wx', 0o600);
 	try {
 		await handle.writeFile(bytes);
 		await handle.sync();
-	} finally {
-		await handle.close();
+	} catch (error) {
+		await handle.close().catch(() => undefined);
+		await removeQuietly(path);
+		throw error;
+	}
+	await handle.close();
+}
+
+/** Best-effort cleanup: a failure here never hides the outcome it follows. */
+async function removeQuietly(path: string): Promise<void> {
+	try {
+		await fsp.rm(path, { force: true });
+	} catch {
+		/* left for the next start to ignore; the backup's outcome stands */
 	}
 }
 
@@ -100,10 +112,10 @@ async function createExclusively(
 		try {
 			await fsp.link(temporary, target);
 		} catch (error) {
-			const code = (error as NodeJS.ErrnoException).code;
-			if (code === 'EEXIST') return 'exists';
-			if (code === undefined || !NO_HARD_LINKS.has(code)) throw error;
-			// No hard links here: an exclusive create, flushed before return.
+			if ((error as NodeJS.ErrnoException).code === 'EEXIST') return 'exists';
+			// No hard links here (filesystems report that with many different
+			// codes): an exclusive create, flushed before return. A real failure
+			// to write the backup is reported by this write instead.
 			try {
 				await writeFlushed(target, bytes);
 			} catch (fallbackError) {
@@ -115,7 +127,7 @@ async function createExclusively(
 		await flushDirectory(dirname(target));
 		return 'created';
 	} finally {
-		await fsp.rm(temporary, { force: true });
+		await removeQuietly(temporary);
 	}
 }
 
