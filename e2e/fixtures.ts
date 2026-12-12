@@ -105,6 +105,20 @@ async function printFailureDiagnostics(
 	userDataDir: string,
 ): Promise<void> {
 	const lines: string[] = [];
+	// Whether the main process is blocked, and where: each thread's state and
+	// the kernel call it waits in. A main thread stuck in a system call leaves
+	// the window on its startup phase and the close hanging.
+	const pid = electronApp.process().pid;
+	if (pid !== undefined && process.platform === 'linux') {
+		const tasks = await readdir(`/proc/${pid}/task`).catch(() => [] as string[]);
+		for (const task of tasks.slice(0, 40)) {
+			const read = (name: string) =>
+				readFile(`/proc/${pid}/task/${task}/${name}`, 'utf8').then((text) => text.trim()).catch(() => '?');
+			const stat = await read('stat');
+			const state = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[0];
+			lines.push(`main thread ${task} ${await read('comm')} state=${state} wchan=${await read('wchan')}`);
+		}
+	}
 	for (const page of electronApp.windows()) {
 		if (page.isClosed()) continue;
 		const banners = await page

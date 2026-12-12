@@ -1,6 +1,6 @@
 // Runs only inside the bot image against a loopback fake model. No real credentials.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -296,7 +296,13 @@ async function checkCodex(action = 'tool') {
 	];
 	const child = spawn('codex', args, {
 		cwd: '/home/bot',
-		env: { PATH: process.env.PATH, HOME: '/home/bot', CODEX_API_KEY: key },
+		env: {
+			PATH: process.env.PATH,
+			HOME: '/home/bot',
+			CODEX_API_KEY: key,
+			// Where the time goes, if a turn stalls: shown with its failure.
+			RUST_LOG: 'codex_core=info,codex_exec=info,codex_mcp_client=info',
+		},
 		stdio: ['pipe', 'pipe', 'pipe'],
 		// Lead its own process group so the check can kill the CLI's MCP server
 		// with it when a turn completes but the process does not exit.
@@ -373,6 +379,17 @@ try {
 		await checkClaude(true, 'mcp');
 	}
 	if (selected !== 'claude-code') {
+		// The first codex launch in a fresh container paid about 18 s of cold
+		// start (24 s against 6 s for the next turn in run 32133), most of the
+		// 30 s turn bound, and went over it on a loaded host (run 32157). Load
+		// the CLI and Node from disk once, untimed and bounded on its own, so
+		// each turn measures the turn.
+		const started = Date.now();
+		for (const [command, args] of [['codex', ['--version']], ['node', ['-e', '0']]]) {
+			const warm = spawnSync(command, args, { encoding: 'utf8', timeout: 60_000, env: { PATH: process.env.PATH, HOME: '/home/bot' } });
+			assert.equal(warm.status, 0, `${command} ${args.join(' ')}: ${warm.error ?? warm.stderr}`);
+		}
+		console.log(`codex warm-up ${Date.now() - started}ms`);
 		await checkCodex();
 		await checkCodex('mcp');
 	}
